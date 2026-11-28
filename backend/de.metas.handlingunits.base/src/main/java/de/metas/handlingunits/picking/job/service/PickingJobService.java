@@ -6,13 +6,13 @@ import de.metas.ad_reference.ADRefList;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.common.util.Check;
-import de.metas.common.util.CoalesceUtil;
 import de.metas.dao.ValueRestriction;
 import de.metas.document.location.DocumentLocation;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.HuPackingInstructionsId;
 import de.metas.handlingunits.HuPackingInstructionsIdAndCaption;
 import de.metas.handlingunits.HuPackingInstructionsItemId;
+import de.metas.handlingunits.ParentLUPIsQuery;
 import de.metas.handlingunits.grai.DummyGRAITemplate;
 import de.metas.handlingunits.grai.GRAI;
 import de.metas.handlingunits.grai.GRAIRequired;
@@ -25,6 +25,7 @@ import de.metas.handlingunits.picking.config.mobileui.PickingJobOptions;
 import de.metas.handlingunits.picking.job.model.HUInfo;
 import de.metas.handlingunits.picking.job.model.LUIdsAndTopLevelTUIdsCollector;
 import de.metas.handlingunits.picking.job.model.LUPickingTarget;
+import de.metas.handlingunits.picking.job.model.PickedHUsBySchedule;
 import de.metas.handlingunits.picking.job.model.PickingJob;
 import de.metas.handlingunits.picking.job.model.PickingJobCandidate;
 import de.metas.handlingunits.picking.job.model.PickingJobId;
@@ -126,6 +127,7 @@ public class PickingJobService implements PickingSlotListener
 	@NonNull private final PickingJobGraiTargetService graiTargetService;
 	@NonNull private final PickingJobUnpickProductResolver unpickProductResolver;
 	@NonNull private final PickingShelfLifeCheck shelfLifeCheck;
+	@NonNull private final PickingCULabelService cuLabelService;
 
 	@NonNull
 	public PickingJob getById(final PickingJobId pickingJobId)
@@ -438,6 +440,7 @@ public class PickingJobService implements PickingSlotListener
 						.isSetGrais(event.isSetGrais())
 						.graiCodes(event.getGraiCodes())
 						.isShelfLifeConfirmed(event.isShelfLifeConfirmed())
+						.cuLabel(event.getCuLabel())
 						//
 						.build()
 						.execute();
@@ -479,7 +482,8 @@ public class PickingJobService implements PickingSlotListener
 				.pickingJobRepository(pickingJobRepository)
 				.pickingSlotService(pickingSlotService)
 				.huService(huService)
-				.shelfLifeCheck(shelfLifeCheck);
+				.shelfLifeCheck(shelfLifeCheck)
+				.cuLabelService(cuLabelService);
 	}
 
 	public void unassignAllByUserId(@NonNull final UserId userId)
@@ -616,16 +620,61 @@ public class PickingJobService implements PickingSlotListener
 		return pickingJobChanged;
 	}
 
+	/**
+	 * A pallet type (LU PI) is offered only if it has an LU-TU item that can be used when picking onto a new LU.
+	 * Nothing is scanned yet, so the line's picking unit stands for how the line is picked:
+	 * <ul>
+	 * <li>a line picked in TUs is assumed to put whole TUs of its product onto the new LU, so it can use items without product and items for its product
+	 * (if such a line is picked from loose stock, the pick can still fail on a pallet type that has only product-specific items);</li>
+	 * <li>a line picked in CUs (loose quantity) builds its new LU without product, so it can only use items without product.</li>
+	 * </ul>
+	 * Without {@code lineId}, a pallet type is offered if it is offered for at least one of the job's lines.
+	 */
 	@NonNull
 	public List<LUPickingTarget> getLUAvailableTargets(
 			@NonNull final PickingJob pickingJob,
 			@Nullable final PickingJobLineId lineId)
 	{
-		return huService.getLUPIs(getTUPIItems(pickingJob, lineId), pickingJob.getCustomerId())
+		final BPartnerId customerId = pickingJob.getCustomerId();
+
+		final ImmutableSet<ParentLUPIsQuery> queries;
+		if (lineId != null)
+		{
+			final PickingJobLine line = pickingJob.getLineById(lineId);
+			queries = ImmutableSet.of(ParentLUPIsQuery.of(getTUPIItems(pickingJob, lineId), getProductForNewLU(line)));
+		}
+		else
+		{
+			// The TU items of all the job's products, looked up once with the job's customer (as before).
+			final List<I_M_HU_PI_Item_Product> tuPIItemProducts = huService.getPIItemProducts(pickingJob.getProductIds(), customerId);
+			queries = pickingJob.streamLines()
+					.map(line -> ParentLUPIsQuery.of(toTUPIItemIdsUsableFor(tuPIItemProducts, line.getProductId()), getProductForNewLU(line)))
+					.collect(ImmutableSet.toImmutableSet()); // several lines of the same product and picking unit make one query
+		}
+
+		return huService.getLUPIsForProducts(queries, customerId)
 				.stream()
 				.map(PickingJobService::toPickingTarget)
 				.collect(ImmutableList.toImmutableList());
+	}
 
+	private static ImmutableSet<HuPackingInstructionsItemId> toTUPIItemIdsUsableFor(
+			@NonNull final List<I_M_HU_PI_Item_Product> tuPIItemProducts,
+			@NonNull final ProductId productId)
+	{
+		return tuPIItemProducts.stream()
+				.filter(itemProduct -> itemProduct.isAllowAnyProduct() || itemProduct.getM_Product_ID() == productId.getRepoId())
+				.map(itemProduct -> HuPackingInstructionsItemId.ofRepoId(itemProduct.getM_HU_PI_Item_ID()))
+				.collect(ImmutableSet.toImmutableSet());
+	}
+
+	/**
+	 * @return the line's product if the line is picked in whole TUs; {@code null} if it is picked in CUs, because then the new LU is built without product
+	 */
+	@Nullable
+	private static ProductId getProductForNewLU(@NonNull final PickingJobLine line)
+	{
+		return line.getPickingUnit().isTU() ? line.getProductId() : null;
 	}
 
 	@NonNull
@@ -655,20 +704,22 @@ public class PickingJobService implements PickingSlotListener
 			@NonNull final PickingJob pickingJob,
 			@Nullable final PickingJobLineId lineId)
 	{
-		final ImmutableSet<ProductId> productIds;
-		final BPartnerId customerId;
 		if (lineId != null)
 		{
 			final PickingJobLine line = pickingJob.getLineById(lineId);
-			productIds = ImmutableSet.of(line.getProductId());
-			customerId = CoalesceUtil.coalesce(line.getCustomerId(), pickingJob.getCustomerId());
+			return getTUPIItems(ImmutableSet.of(line.getProductId()), line.getCustomerId());
 		}
 		else
 		{
-			productIds = pickingJob.getProductIds();
-			customerId = pickingJob.getCustomerId();
+			return getTUPIItems(pickingJob.getProductIds(), pickingJob.getCustomerId());
 		}
+	}
 
+	@NonNull
+	private ImmutableSet<HuPackingInstructionsItemId> getTUPIItems(
+			@NonNull final ImmutableSet<ProductId> productIds,
+			@Nullable final BPartnerId customerId)
+	{
 		return huService.getPIItemProducts(productIds, customerId)
 				.stream()
 				.map(I_M_HU_PI_Item_Product::getM_HU_PI_Item_ID)
@@ -846,9 +897,44 @@ public class PickingJobService implements PickingSlotListener
 		DummyGRAITemplate.assertValidSerialPrefix(serialPrefix);
 	}
 
+	/** Closes the job's targets and every line's targets; closed HUs of lines in a label-required CU quantity entry mode go to their own line's picking slot, the others to the slot scanned last. Switching the mode while a job runs is not supported. */
 	public PickingJob closeLUAndTUPickingTargets(@NonNull final PickingJob pickingJob)
 	{
+		final List<PickingJobLine> linesClosedOnTheirOwnSlot = pickingJob.getLines(configService::isLabelRequired);
+		if (linesClosedOnTheirOwnSlot.isEmpty())
+		{
+			return closeAllTargetsOnLastScannedSlot(pickingJob);
+		}
+		else
+		{
+			return closeTargetsPerOwnLineSlot(pickingJob, linesClosedOnTheirOwnSlot);
+		}
+	}
+
+	private PickingJob closeAllTargetsOnLastScannedSlot(@NonNull final PickingJob pickingJob)
+	{
 		return closeLUAndTUPickingTargets(pickingJob, true, true, null, false);
+	}
+
+	private PickingJob closeTargetsPerOwnLineSlot(@NonNull final PickingJob pickingJob, @NonNull final List<PickingJobLine> linesClosedOnTheirOwnSlot)
+	{
+		PickingJob pickingJobChanged = closeHeaderTargets(pickingJob);
+		for (final PickingJobLine line : linesClosedOnTheirOwnSlot)
+		{
+			pickingJobChanged = closeLineTargets(pickingJobChanged, line.getId());
+		}
+		return closeLineTargets(pickingJobChanged, null);
+	}
+
+	private PickingJob closeHeaderTargets(@NonNull final PickingJob pickingJob)
+	{
+		return closeLUAndTUPickingTargets(pickingJob, true, false, null, false);
+	}
+
+	/** @param lineId null = the targets of all lines */
+	private PickingJob closeLineTargets(@NonNull final PickingJob pickingJob, @Nullable final PickingJobLineId lineId)
+	{
+		return closeLUAndTUPickingTargets(pickingJob, false, true, lineId, false);
 	}
 
 	public PickingJob closeLUAndTUPickingTargets(
@@ -1028,6 +1114,15 @@ public class PickingJobService implements PickingSlotListener
 				.collect(ImmutableSet.toImmutableSet());
 	}
 
+	/**
+	 * @return per shipment schedule, the HUs recorded as picked by its active picking job steps
+	 */
+	@NonNull
+	public PickedHUsBySchedule getPickedHuIdsByShipmentScheduleIds(@NonNull final Set<ShipmentScheduleId> shipmentScheduleIds)
+	{
+		return pickingJobRepository.getPickedHuIdsByShipmentScheduleIds(shipmentScheduleIds);
+	}
+
 	public void reopenPickingJobs(@NonNull final ReopenPickingJobRequest request)
 	{
 		final Map<ShipmentScheduleId, List<PickingJobId>> scheduleId2JobIds = pickingJobRepository
@@ -1064,6 +1159,7 @@ public class PickingJobService implements PickingSlotListener
 	{
 		return PickingJobPickAllCommand.builder()
 				.pickingJobService(this)
+				.configService(configService)
 				//
 				.pickingJobId(pickingJobId)
 				.callerId(callerId)

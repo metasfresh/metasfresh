@@ -36,6 +36,8 @@ import de.metas.frontend_testing.masterdata.hu_package.PackageCommand;
 import de.metas.frontend_testing.masterdata.huQRCodes.GenerateHUQRCodeCommand;
 import de.metas.frontend_testing.masterdata.huQRCodes.JsonGenerateHUQRCodeRequest;
 import de.metas.frontend_testing.masterdata.huQRCodes.JsonGenerateHUQRCodeResponse;
+import de.metas.frontend_testing.masterdata.hu_label_config.CreateHULabelConfigCommand;
+import de.metas.frontend_testing.masterdata.hu_label_config.JsonHULabelConfigRequest;
 import de.metas.frontend_testing.masterdata.inventory.InventoryCreateCommand;
 import de.metas.frontend_testing.masterdata.inventory.JsonInventoryRequest;
 import de.metas.frontend_testing.masterdata.inventory.JsonInventoryResponse;
@@ -92,6 +94,7 @@ import de.metas.frontend_testing.masterdata.shipment.ShipmentCreateCommand;
 import de.metas.frontend_testing.masterdata.shipper.CreateShipperCommand;
 import de.metas.frontend_testing.masterdata.shipper.JsonCreateShipperRequest;
 import de.metas.frontend_testing.masterdata.shipper.JsonCreateShipperResponse;
+import de.metas.frontend_testing.masterdata.shipment_schedule.EnsureShipmentScheduleAttributeConfigCommand;
 import de.metas.frontend_testing.masterdata.sysconfig.PreviousSysconfigsCollector;
 import de.metas.frontend_testing.masterdata.sysconfig.SysconfigCommand;
 import de.metas.frontend_testing.masterdata.sysconfig.SystemSysconfigCommand;
@@ -186,6 +189,8 @@ public class CreateMasterdataCommand
 		final ImmutableMap<String, JsonCreateResourceResponse> resources = createResources();
 		final ImmutableMap<String, JsonCreateProductPlanningResponse> productPlannings = createProductPlannings();
 		final Map<String, JsonPackingInstructionsResponse> packingInstructions = createPackingInstructions();
+		createHULabelConfigs();
+		createCustomQRCodeFormats(); // before mobileConfig: the CU label format names of the mobile config refer to these formats
 		final JsonMobileConfigResponse mobileConfig = createMobileConfiguration();
 		final ImmutableMap<String, JsonCreateShipperResponse> shippers = createShippers();
 		// Post-pass: needs every warehouse (the replenishment source is named by identifier) and the shippers
@@ -198,6 +203,8 @@ public class CreateMasterdataCommand
 		final ImmutableMap<String, JsonCreateHUResponse> hus = createHUs();
 		final ImmutableMap<String, JsonPackageResponse> packages = createPackages();
 		final ImmutableMap<String, JsonGenerateHUQRCodeResponse> generatedHUQRCodes = generateHUQRCodes();
+		// Before createShipments(): the shipment-line split by attribute is read when a shipment is created.
+		ensureShipmentScheduleAttributeConfigs();
 		final ImmutableMap<String, JsonSalesOrderCreateResponse> salesOrders = createSalesOrders();
 		registerOrderIdsInContext(salesOrders);
 		final ImmutableMap<String, JsonPurchaseOrderCreateResponse> purchaseOrders = createPurchaseOrders();
@@ -211,7 +218,6 @@ public class CreateMasterdataCommand
 		final ImmutableMap<String, JsonDDOrderResponse> distributionOrders = createDistributionOrders();
 		final ImmutableMap<String, JsonDDOrderResponse> distributionOrdersFromCandidates = createDistributionOrdersFromCandidates();
 		final ImmutableMap<String, JsonInventoryResponse> inventories = createInventories();
-		createCustomQRCodeFormats();
 
 		// Late pass: flip already-created products to a life-cycle status (e.g. G=Gesperrt). Runs after
 		// order creation so a product can be blocked only once its order/picking-job setup exists (a
@@ -633,6 +639,22 @@ public class CreateMasterdataCommand
 				.build().execute();
 	}
 
+	private void createHULabelConfigs()
+	{
+		process(request.getHuLabelConfigs(), this::createHULabelConfig);
+	}
+
+	private Object createHULabelConfig(final String identifier, final JsonHULabelConfigRequest request)
+	{
+		CreateHULabelConfigCommand.builder()
+				.huLabelConfigRepository(services.huLabelConfigRepository)
+				.context(context)
+				.request(request)
+				.build()
+				.execute();
+		return identifier;
+	}
+
 	@Nullable
 	private JsonMobileConfigResponse createMobileConfiguration()
 	{
@@ -646,6 +668,7 @@ public class CreateMasterdataCommand
 				.mobilePickingConfigService(services.mobilePickingConfigService)
 				.mobileDistributionConfigRepository(services.mobileDistributionConfigRepository)
 				.mobileManufacturingConfigRepository(services.mobileManufacturingConfigRepository)
+				.scannableCodeFormatService(services.scannableCodeFormatService)
 				//
 				.context(context)
 				.request(request.getMobileConfig())
@@ -909,7 +932,6 @@ public class CreateMasterdataCommand
 				.requests(request.getCustomQRCodeFormats())
 				.build()
 				.execute();
-
 	}
 
 	private void applySysconfigs()
@@ -917,6 +939,14 @@ public class CreateMasterdataCommand
 		SysconfigCommand.builder()
 				.sysconfigs(request.getSysconfigs())
 				.previousSysconfigsCollector(previousSysconfigs)
+				.build()
+				.execute();
+	}
+
+	private void ensureShipmentScheduleAttributeConfigs()
+	{
+		EnsureShipmentScheduleAttributeConfigCommand.builder()
+				.attributeCodes(request.getShipmentScheduleAttributeConfigs())
 				.build()
 				.execute();
 	}

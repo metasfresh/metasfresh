@@ -31,10 +31,30 @@ public class JsonPackingInstructionsRequest
 	@Nullable BigDecimal qtyCUsPerTU;
 	@Nullable EAN13 tu_ean;
 
+	/**
+	 * When true, the TU's material item gets, next to the regular capacity row for {@link #product}, a second
+	 * {@code M_HU_PI_Item_Product} with no product ({@code M_Product_ID} null) and {@code IsAllowAnyProduct=N}.
+	 * The {@code M_HU_PI_Item_Product} model interceptor accepts such a row, and it occurs in real master data.
+	 * Requires {@link #tu}.
+	 */
+	boolean tuProductlessItemProduct;
+
 	//
 	// LU
 	@Nullable Identifier lu;
 	int qtyTUsPerLU;
+
+	/**
+	 * Optional product of the LU->TU item ({@link #qtyTUsPerLU}): the item is then bound to that product
+	 * ({@code M_HU_PI_Item.M_Product_ID}) instead of being generic, so the LU has no generic item. Requires {@link #lu}.
+	 */
+	@Nullable Identifier luProduct;
+
+	/**
+	 * When true, an {@code M_HU_PI_Attribute} for the {@code SSCC18} attribute is added to the LU packing instruction version,
+	 * so that LUs built from it carry an SSCC18. Requires {@link #lu}.
+	 */
+	boolean luSSCC18;
 
 	/**
 	 * Optional extra LU->TU items of the same LU packing instruction, each bound to a product
