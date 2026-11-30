@@ -35,18 +35,18 @@ class InvoiceVATaxIdsTest
 	@Test
 	void vatTaxIds_areNormalised()
 	{
-		final InvoiceVATaxIds vatTaxIds = new InvoiceVATaxIds(" nl 8277 64364 b01 ", "el 094259216", FiscalRepresentationId.ofRepoId(540001));
+		final InvoiceVATaxIds vatTaxIds = new InvoiceVATaxIds(" nl 3333 33330 b01 ", "el 094259216", FiscalRepresentationId.ofRepoId(540001));
 
-		assertThat(vatTaxIds.getBuyerVATaxId()).isEqualTo("NL827764364B01");
+		assertThat(vatTaxIds.getBuyerVATaxId()).isEqualTo("NL333333330B01");
 		assertThat(vatTaxIds.getSellerVATaxId()).isEqualTo("EL094259216");
 	}
 
 	@Test
 	void sameVATaxIdWrittenDifferently_isEqual()
 	{
-		assertThat(new InvoiceVATaxIds("NL 827764364 B01", null, null))
-				.isEqualTo(new InvoiceVATaxIds("NL827764364B01", null, null))
-				.hasSameHashCodeAs(new InvoiceVATaxIds("NL827764364B01", null, null));
+		assertThat(new InvoiceVATaxIds("NL 333333330 B01", null, null))
+				.isEqualTo(new InvoiceVATaxIds("NL333333330B01", null, null))
+				.hasSameHashCodeAs(new InvoiceVATaxIds("NL333333330B01", null, null));
 	}
 
 	@Test
