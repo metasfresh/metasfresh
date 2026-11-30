@@ -703,7 +703,7 @@ public class CiiMapper
 		// the same address as the printed footer: the location the registration links, by its ID
 		party.setPostalTradeAddress(registration.getC_BPartner_Location_ID() > 0
 				? buildAddress(repo.getLocation(bPartnerDAO.getBPartnerLocationByIdEvenInactiveNotNull(
-						BPartnerLocationId.ofRepoId(registration.getC_BPartner_Representative_ID(), registration.getC_BPartner_Location_ID())).getC_Location_ID()))
+						bPartnerDAO.getBPartnerLocationIdByRepoId(registration.getC_BPartner_Location_ID())).getC_Location_ID()))
 				: buildSellerAddress(representative, "tax representative"));
 
 		final String vatId = invoice.getSellerVATaxID();

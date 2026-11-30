@@ -3331,6 +3331,29 @@ public class CiiMapperTest
 		xml.valueByXPath(BG11 + "/ram:PostalTradeAddress/ram:CountryID").as("BG-12 country").isEqualTo("GR");
 	}
 
+	/**
+	 * BG-12: the address the fiscal representation links is taken by its ID, as the printed footer does, also if it is not one of the representative's
+	 * (e.g. an address of another partner, written by an import): the e-invoice is built with that address instead of failing.
+	 */
+	@Test
+	void bg11_representative_addressOfTheRegistration_ofAnotherPartner() throws Exception
+	{
+		final I_C_Invoice invoice = newInvoiceWithHeaderVatIds();
+		final I_C_BPartner representative = newBPartnerWithLocation("Vertreter SA", "EL000000000", "GR", "Athens");
+		final I_C_BPartner otherPartner = newBPartnerWithLocation("Other SA", null, "GR", "Patras");
+		final I_C_BPartner_Location registrationLocation = newBPartnerLocation(otherPartner, "GR", "Thessaloniki");
+		final I_C_Fiscal_Representation registration = newInstance(I_C_Fiscal_Representation.class);
+		registration.setAD_Org_ID(invoice.getAD_Org_ID());
+		registration.setC_BPartner_Representative_ID(representative.getC_BPartner_ID());
+		registration.setC_BPartner_Location_ID(registrationLocation.getC_BPartner_Location_ID());
+		saveRecord(registration);
+		invoice.setC_Fiscal_Representation_ID(registration.getC_Fiscal_Representation_ID());
+		invoice.setSellerVATaxID("EL998877666");
+
+		final XmlAssert xml = mapVatIdInvoice(invoice);
+		xml.valueByXPath(BG11 + "/ram:PostalTradeAddress/ram:CityName").as("BG-12 city").isEqualTo("Thessaloniki");
+	}
+
 	private I_C_BPartner_Location newBPartnerLocation(final I_C_BPartner bpartner, final String countryCode, final String city)
 	{
 		final I_C_Country country = newInstance(I_C_Country.class);
