@@ -1026,6 +1026,7 @@ public class C_Invoice_StepDef
 	 *   <li>{@code C_Invoice_ID.Identifier} (or {@code Identifier}) — the invoice</li>
 	 *   <li>{@code OPT.DateInvoiced} — optional, the new invoice date</li>
 	 *   <li>{@code M_Warehouse_ID} — optional, identifier of the new warehouse</li>
+	 *   <li>{@code C_BPartner_Location_ID} — optional, identifier of the new bill location (also sets its partner)</li>
 	 *   <li>{@code C_PaymentTerm_ID} — optional, the new payment term</li>
 	 *   <li>{@code BuyerVATaxID}, {@code SellerVATaxID}, {@code C_Fiscal_Representation_ID} — optional; a present column with an empty cell sets NULL</li>
 	 * </ul>
@@ -1067,6 +1068,13 @@ public class C_Invoice_StepDef
 		tableRow.getAsOptionalIdentifier(COLUMNNAME_M_Warehouse_ID)
 				.map(warehouseTable::getId)
 				.ifPresent(warehouseId -> invoice.setM_Warehouse_ID(warehouseId.getRepoId()));
+		tableRow.getAsOptionalIdentifier(COLUMNNAME_C_BPartner_Location_ID)
+				.map(bPartnerLocationTable::get)
+				.ifPresent(billLocation -> {
+					invoice.setC_BPartner_ID(billLocation.getC_BPartner_ID());
+					invoice.setC_BPartner_Location_ID(billLocation.getC_BPartner_Location_ID());
+					invoice.setC_BPartner_Location_Value_ID(billLocation.getC_Location_ID());
+				});
 		if (hasColumn(tableRow, COLUMNNAME_BuyerVATaxID))
 		{
 			invoice.setBuyerVATaxID(getNullableString(tableRow, COLUMNNAME_BuyerVATaxID));

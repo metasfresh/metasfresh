@@ -34,6 +34,7 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.modelvalidator.annotations.DocValidate;
 import org.adempiere.ad.modelvalidator.annotations.Interceptor;
+import org.adempiere.ad.modelvalidator.annotations.ModelChange;
 import org.compiere.model.ModelValidator;
 import org.slf4j.MDC.MDCCloseable;
 import org.springframework.stereotype.Component;
@@ -57,6 +58,15 @@ public class C_Invoice
 		{
 			invoiceVATaxIdStamper.stampOrCheck(invoice);
 		}
+	}
+
+	/**
+	 * A copy carries the VAT IDs of the invoice it was copied from; they do not apply to another bill partner or bill location (see {@link InvoiceVATaxIdStamper#dropCarriedVATaxIds}).
+	 */
+	@ModelChange(timings = ModelValidator.TYPE_BEFORE_CHANGE, ifColumnsChanged = { I_C_Invoice.COLUMNNAME_C_BPartner_ID, I_C_Invoice.COLUMNNAME_C_BPartner_Location_ID })
+	public void dropCarriedVATaxIdsOnBillToChange(final I_C_Invoice invoice)
+	{
+		invoiceVATaxIdStamper.dropCarriedVATaxIds(invoice);
 	}
 
 	@DocValidate(timings = { ModelValidator.TIMING_AFTER_COMPLETE, ModelValidator.TIMING_AFTER_VOID, ModelValidator.TIMING_AFTER_CLOSE })

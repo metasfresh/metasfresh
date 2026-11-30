@@ -190,11 +190,22 @@ public class InvoiceVATaxIdStamper
 	}
 
 	/**
-	 * A pure optimisation, it never changes a result: {@code false} only if no line can resolve to values
+	 * Drops the values an invoice carries (a copy those of the invoice it was copied from) when its bill partner or bill location is changed:
+	 * they were resolved for the source's bill partner, so the invoice is resolved like any other one when it is completed.
+	 * A reversal, the candidate lines of a candidate invoice and the crediting lines of a credit memo are resolved without the carried values (see {@link #stampOrCheck}), so dropping them changes nothing there.
+	 */
+	public void dropCarriedVATaxIds(@NonNull final I_C_Invoice invoice)
+	{
+		setVATaxIds(invoice, InvoiceVATaxIds.NONE);
+	}
+
+	/**
+	 * An optimisation: {@code false} only if no line can resolve to values
 	 * (see {@link InvoiceVATaxIdService#isVATaxIdByDeliveryPossible}): no org has a fiscal representation, no location has a VAT ID,
 	 * no line's tax is exempt on a VAT ID, the completion does not re-tax the lines and a credited invoice has no stored values.
-	 * The values a copy carries are not looked at: without registrations and location VAT IDs they can only rest on exempt lines, which are looked at
-	 * (a copy of an invoice whose registration or location VAT ID was removed since stores none).
+	 * It never changes a result except for a copy: the values a copy carries are not looked at. Without registrations and location VAT IDs they can only rest on exempt lines,
+	 * which are looked at; but a copy of an invoice whose registration or location VAT ID was removed since, and whose carried values rest on lines that are not exempt,
+	 * stores none here, while the full path would keep the carried values.
 	 * For invoices of customers who cannot use VAT IDs by delivery this costs no query beyond the lines (the taxes and the doc type are cached).
 	 */
 	private boolean isAnyLineByDeliveryPossible(
@@ -392,7 +403,7 @@ public class InvoiceVATaxIdStamper
 
 	/**
 	 * All non-description lines must resolve to the same values, which are stored; an invoice without such lines stores none.
-	 * If the invoice already carries values (a copy carries those of the invoice it was copied from, a reactivated invoice its own), a line that kept a tax from elsewhere
+	 * If the invoice already carries values (a copy carries those of the invoice it was copied from, unless its bill partner or bill location was changed since), a line that kept a tax from elsewhere
 	 * (see {@link LineResolver#isTaxedElsewhere}, e.g. a copied line that kept the exempt tax of a delivery but lost its shipment line) resolves to them;
 	 * any other line from its own tax location. Without carried values such a line resolves from its own tax location too, as before
 	 * (e.g. an exempt line on a manual invoice without shipment line resolves from the bill-to, i.e. normally to none).
@@ -618,8 +629,9 @@ public class InvoiceVATaxIdStamper
 
 		/**
 		 * @return {@code true} if the line kept a tax that its own tax location did not give it (e.g. a copied line that kept its source line's tax, but lost its shipment line):
-		 * it has neither shipment line nor an order line that taxed it (see {@link #getTaxLocation(I_C_InvoiceLine)}), and the re-tax ({@link IInvoiceBL#getReTaxInput}) gives it another tax.
-		 * A line the re-tax leaves alone (no product) or finds no tax for is taken as taxed where it is.
+		 * it has neither shipment line nor an order line that taxed it (see {@link #getTaxLocation(I_C_InvoiceLine)}), and the re-tax ({@link IInvoiceBL#getReTaxInput}) does not give it its tax.
+		 * That includes a line the re-tax leaves alone (no product, e.g. a charge or freight line) or finds no tax for: the re-tax never changed its tax, so it still has the tax it was given elsewhere.
+		 * Only a line that has the tax the re-tax gives it is taken as taxed where it is.
 		 */
 		private boolean isTaxedElsewhere(@NonNull final I_C_InvoiceLine line)
 		{
@@ -633,7 +645,7 @@ public class InvoiceVATaxIdStamper
 				return false;
 			}
 			final TaxId reTaxTaxId = predictReTaxTax(line, getReTaxInput(line));
-			return reTaxTaxId != null && !reTaxTaxId.equals(TaxId.ofRepoId(line.getC_Tax_ID()));
+			return !TaxId.ofRepoId(line.getC_Tax_ID()).equals(reTaxTaxId);
 		}
 
 		@NonNull

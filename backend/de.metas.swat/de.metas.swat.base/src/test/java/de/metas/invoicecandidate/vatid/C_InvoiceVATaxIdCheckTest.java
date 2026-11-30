@@ -22,6 +22,7 @@
 
 package de.metas.invoicecandidate.vatid;
 
+import de.metas.invoice.detail.InvoiceWithDetailsService;
 import de.metas.invoice.vatid.InvoiceVATaxIdService;
 import de.metas.invoicecandidate.model.I_C_Invoice_Line_Alloc;
 import de.metas.location.ICountryAreaBL;
@@ -30,6 +31,7 @@ import de.metas.pricing.tax.ProductTaxCategoryService;
 import de.metas.tax.api.ITaxDAO;
 import de.metas.tax.api.SOPOType;
 import de.metas.util.Services;
+import org.adempiere.ad.modelvalidator.IModelInterceptorRegistry;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.SpringContextHolder;
@@ -675,6 +677,106 @@ class C_InvoiceVATaxIdCheckTest
 	}
 
 	/**
+	 * A copy with a product line and a line without product (e.g. a charge or freight line), both with the source's exempt Dutch tax.
+	 * The re-tax never changes a line without product, so that line kept its source line's tax too: the copy keeps the source's values instead of being rejected as mixed.
+	 */
+	@Test
+	void copy_productLineAndLineWithoutProductKeptSourceTax_keepsSourceVATaxIds()
+	{
+		createDomesticTaxForAnyBuyer();
+		final I_C_Invoice copy = createCopyOfStampedInvoice();
+		createProductLine(copy, taxDENL0Exempt);
+		createLine(copy, taxDENL0Exempt);
+
+		assertThatCode(() -> stamper.stampOrCheck(copy)).doesNotThrowAnyException();
+		assertOriginalVATaxIds(copy);
+	}
+
+	/**
+	 * A copy whose only line has no product and kept the source's exempt Dutch tax: it keeps the source's values.
+	 */
+	@Test
+	void copy_lineWithoutProductKeptSourceTax_keepsSourceVATaxIds()
+	{
+		final I_C_Invoice copy = createCopyOfStampedInvoice();
+		createLine(copy, taxDENL0Exempt);
+
+		assertThatCode(() -> stamper.stampOrCheck(copy)).doesNotThrowAnyException();
+		assertOriginalVATaxIds(copy);
+	}
+
+	/**
+	 * A copy whose product line kept the source's exempt Dutch tax, and for which the re-tax from the German bill-to finds no tax (there is no domestic tax):
+	 * the re-tax would not change it either, so it kept its source line's tax and the copy keeps the source's values.
+	 */
+	@Test
+	void copy_lineWhoseReTaxFindsNoTaxKeptSourceTax_keepsSourceVATaxIds()
+	{
+		final I_C_Invoice copy = createCopyOfStampedInvoice();
+		createProductLine(copy, taxDENL0Exempt);
+
+		assertThatCode(() -> stamper.stampOrCheck(copy)).doesNotThrowAnyException();
+		assertOriginalVATaxIds(copy);
+	}
+
+	/**
+	 * A copy that is switched to another customer before completion must not declare the source customer's VAT IDs:
+	 * changing the bill partner drops the carried values, so its line (which kept the source's exempt Dutch tax) is resolved from the new German bill-to, i.e. to none.
+	 */
+	@Test
+	void copy_billPartnerChangedBeforeCompletion_doesNotCarrySourceVATaxIds()
+	{
+		registerInvoiceInterceptor();
+		final I_C_Invoice copy = createCopyOfStampedInvoice();
+		final I_C_BPartner otherCustomer = createBPartner(OTHER_DE_VAT);
+		setBillTo(copy, createLocation(otherCustomer, deId, OTHER_DE_VAT));
+		createLine(copy, taxDENL0Exempt);
+
+		assertThat(copy.getBuyerVATaxID()).as("dropped when the bill partner changed").isNull();
+		stamper.stampOrCheck(copy);
+
+		assertThat(copy.getBuyerVATaxID()).isNull();
+		assertThat(copy.getSellerVATaxID()).isNull();
+		assertThat(copy.getC_Fiscal_Representation_ID()).isLessThanOrEqualTo(0);
+	}
+
+	/**
+	 * Like {@link #copy_billPartnerChangedBeforeCompletion_doesNotCarrySourceVATaxIds()}, for a copy that is switched to another bill location of the same customer.
+	 */
+	@Test
+	void copy_billLocationChangedBeforeCompletion_doesNotCarrySourceVATaxIds()
+	{
+		registerInvoiceInterceptor();
+		final I_C_Invoice copy = createCopyOfStampedInvoice();
+		final I_C_BPartner customer = load(billToDE.getC_BPartner_ID(), I_C_BPartner.class);
+		setBillTo(copy, createLocation(customer, deId, DE_VAT));
+		createLine(copy, taxDENL0Exempt);
+
+		stamper.stampOrCheck(copy);
+
+		assertThat(copy.getBuyerVATaxID()).isNull();
+		assertThat(copy.getSellerVATaxID()).isNull();
+		assertThat(copy.getC_Fiscal_Representation_ID()).isLessThanOrEqualTo(0);
+	}
+
+	/**
+	 * Counterpart of {@link #copy_billPartnerChangedBeforeCompletion_doesNotCarrySourceVATaxIds()}: a copy changed otherwise (here its description) keeps the carried values.
+	 */
+	@Test
+	void copy_otherwiseChangedBeforeCompletion_keepsSourceVATaxIds()
+	{
+		registerInvoiceInterceptor();
+		final I_C_Invoice copy = createCopyOfStampedInvoice();
+		copy.setDescription("changed");
+		save(copy);
+		createLine(copy, taxDENL0Exempt);
+
+		stamper.stampOrCheck(copy);
+
+		assertOriginalVATaxIds(copy);
+	}
+
+	/**
 	 * Two shipments to two Dutch addresses whose VAT IDs are the same one, written differently: the lines resolve the same VAT ID,
 	 * so the invoice is not rejected as mixed and stores the VAT ID in its normalised form.
 	 */
@@ -752,6 +854,19 @@ class C_InvoiceVATaxIdCheckTest
 		copy.setM_Warehouse_ID(warehouseDEId);
 		save(copy);
 		return copy;
+	}
+
+	private void registerInvoiceInterceptor()
+	{
+		Services.get(IModelInterceptorRegistry.class).addModelInterceptor(new de.metas.invoicecandidate.modelvalidator.C_Invoice(Mockito.mock(InvoiceWithDetailsService.class), stamper));
+	}
+
+	private static void setBillTo(final I_C_Invoice invoice, final I_C_BPartner_Location billTo)
+	{
+		invoice.setC_BPartner_ID(billTo.getC_BPartner_ID());
+		invoice.setC_BPartner_Location_ID(billTo.getC_BPartner_Location_ID());
+		invoice.setC_BPartner_Location_Value_ID(billTo.getC_Location_ID());
+		save(invoice);
 	}
 
 	private I_C_Invoice createCreditMemo(final I_C_Invoice original)

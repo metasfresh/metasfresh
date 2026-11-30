@@ -8,7 +8,8 @@ Feature: Reversals, credit memos and copies keep the VAT IDs of their invoice
   would resolve other VAT IDs from today's master data and even without shipment lines. A credit memo whose
   lines are re-taxed gets the VAT IDs of its new taxes instead (see reTaxOnInvoiceDateChange.feature).
   A credit memo made by hand that references the invoice in its header only keeps them too, for its lines that still have one of the
-  invoice's taxes. A plain copy of an invoice carries the stored values and keeps them for its lines that kept the invoice's taxes;
+  invoice's taxes. A plain copy of an invoice carries the stored values and keeps them for its lines that kept the invoice's taxes,
+  unless its billing address is changed before completion;
   a manual invoice without source invoice whose exempt line has no delivery completes as before and stores none.
 
   A German customer is billed at its German head office (VAT ID on the partner and the billing address) and
@@ -400,6 +401,59 @@ Feature: Reversals, credit memos and copies keep the VAT IDs of their invoice
     Then validate created invoices
       | Identifier  | DocStatus | BuyerVATaxID   | SellerVATaxID | C_Fiscal_Representation_ID |
       | invoiceCopy | CO        | NL333333330B01 |               |                            |
+
+  @Id:S32533_TC15c
+  Scenario: the copy of an invoice for goods shipped to the Dutch address, switched to another billing address before completion, does not keep the Dutch VAT ID
+    Given metasfresh contains C_Location:
+      | C_Location_ID.Identifier | CountryCode |
+      | location_billing2        | DE          |
+    And metasfresh contains C_BPartner_Locations:
+      | Identifier        | GLN           | C_BPartner_ID.Identifier | IsShipTo | IsShipToDefault | IsBillTo | IsBillToDefault | OPT.C_Location_ID.Identifier |
+      | customer_billing2 | 0123456789404 | customer                 | N        | N               | Y        | N               | location_billing2            |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.Bill_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier | DeliveryRule |
+      | order      | true    | customer                 | 2026-09-02  | customer_NL                           | customer_billing                | wh_DE                         | F            |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered |
+      | orderLine  | order                 | product                 | 10         |
+    And the order identified by order is completed
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier       | C_OrderLine_ID.Identifier | IsToRecompute |
+      | shipmentSchedule | orderLine                 | N             |
+    And shipment is generated for the following shipment schedule
+      | M_InOut_ID.Identifier | M_ShipmentSchedule_ID.Identifier | quantityTypeToUse | isCompleteShipment |
+      | shipment              | shipmentSchedule                 | D                 | Y                  |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier | QtyToInvoice |
+      | invoiceCandidate                  | orderLine                 | 10           |
+    And process invoice candidates
+      | C_Invoice_Candidate_ID.Identifier |
+      | invoiceCandidate                  |
+    And after not more than 60s, C_Invoice are found:
+      | C_Invoice_Candidate_ID.Identifier | C_Invoice_ID.Identifier |
+      | invoiceCandidate                  | invoice                 |
+    And validate created invoices
+      | Identifier | DocStatus | BuyerVATaxID   |
+      | invoice    | CO        | NL333333330B01 |
+
+    When the invoice identified by "invoice" is copied as "invoiceCopy"
+    # the carried VAT IDs were resolved for the source's billing address: changing it drops them
+    And update C_Invoice:
+      | Identifier  | C_BPartner_Location_ID |
+      | invoiceCopy | customer_billing2      |
+    Then validate created invoices
+      | Identifier  | DocStatus | BuyerVATaxID | SellerVATaxID | C_Fiscal_Representation_ID |
+      | invoiceCopy | DR        |              |               |                            |
+
+    # the copied line keeps the exempt Dutch tax, but nothing is carried any more: it resolves from the new German billing address
+    # (no VAT ID of its own), so the copy stores none and its outputs show the partner's German VAT ID
+    And validate created invoice lines
+      | C_InvoiceLine_ID.Identifier | C_Invoice_ID.Identifier | M_Product_ID.Identifier | QtyInvoiced | C_Tax_ID |
+      | copyLine                    | invoiceCopy             | product                 | 10          | taxDENL0 |
+    And the invoice identified by invoiceCopy is completed
+    Then validate created invoices
+      | Identifier  | DocStatus | BuyerVATaxID | SellerVATaxID | C_Fiscal_Representation_ID |
+      | invoiceCopy | CO        |              |               |                            |
 
   @Id:S32533_TC15b
   Scenario: a manual invoice without source invoice whose line has the exempt Dutch tax but no delivery completes as before and stores no VAT ID
