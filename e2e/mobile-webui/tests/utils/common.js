@@ -50,7 +50,7 @@ export const revealForCaptureIfEnabled = async (locator) => {
     await holdForCaptureIfEnabled();
 };
 
-export const step =async (title, func) => await test.step(title, async () => await runAndWatchForErrors(func));
+export const step = async (title, func) => await test.step(title, async () => await runAndWatchForErrors(func));
 
 /**
  * Simulate a device / browser Back button press (the hardware Back key on a handheld, or the browser
