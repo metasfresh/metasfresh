@@ -2,14 +2,14 @@
 @allure.label.epic:E2200_Automatic_Tax_Determination
 @allure.label.feature:F66040_Business_Partner_VAT_ID_Validation
 @ghActions:run_on_executor7
-Feature: Reversals and credit memos keep the VAT IDs of their invoice, copies do not
+Feature: Reversals, credit memos and copies keep the VAT IDs of their invoice
   The reversal of a sales invoice and a credit memo that references it show the buyer VAT ID, seller VAT ID and
   fiscal representation stored on that invoice, as they are (also when they are empty), even if their lines
   would resolve other VAT IDs from today's master data and even without shipment lines. A credit memo whose
   lines are re-taxed gets the VAT IDs of its new taxes instead (see reTaxOnInvoiceDateChange.feature).
   A credit memo made by hand that references the invoice in its header only keeps them too, for its lines that still have one of the
-  invoice's taxes. A plain copy of an invoice does not carry the stored values; it gets its own when it is completed, and it is not
-  completed while an exempt line has no delivery to its tax's destination country (the VAT ID that justified the exemption is unknown).
+  invoice's taxes. A plain copy of an invoice carries the stored values and keeps them for its lines that kept the invoice's taxes;
+  a manual invoice without source invoice whose exempt line has no delivery completes as before and stores none.
 
   A German customer is billed at its German head office (VAT ID on the partner and the billing address) and
   receives goods and services at a Dutch address with its own Dutch VAT ID, and goods at a German address without
@@ -359,7 +359,7 @@ Feature: Reversals and credit memos keep the VAT IDs of their invoice, copies do
       | creditMemo | CO        | NL333333330B01 |               |                            |
 
   @Id:S32533_TC15
-  Scenario: the copy of an invoice for goods shipped to the Dutch address has no VAT IDs; its exempt line lost the shipment that justified the exemption, so it cannot be completed
+  Scenario: the copy of an invoice for goods shipped to the Dutch address keeps its Dutch VAT ID, as its line kept the exempt Dutch tax
     Given metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.Bill_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier | DeliveryRule |
       | order      | true    | customer                 | 2026-09-02  | customer_NL                           | customer_billing                | wh_DE                         | F            |
@@ -388,16 +388,34 @@ Feature: Reversals and credit memos keep the VAT IDs of their invoice, copies do
 
     When the invoice identified by "invoice" is copied as "invoiceCopy"
     Then validate created invoices
-      | Identifier  | DocStatus | BuyerVATaxID | SellerVATaxID | C_Fiscal_Representation_ID |
-      | invoiceCopy | DR        |              |               |                            |
+      | Identifier  | DocStatus | BuyerVATaxID   | SellerVATaxID | C_Fiscal_Representation_ID |
+      | invoiceCopy | DR        | NL333333330B01 |               |                            |
 
-    # the copied line keeps the exempt Dutch tax, but has neither shipment line nor order line: the only address found for it is the
-    # German billing address, whose VAT ID did not justify the exemption. The VAT ID that did is unknown, so the copy is not completed
-    # (it would show the partner's German VAT ID on a line exempt for a delivery to the Netherlands)
+    # the copied line keeps the exempt Dutch tax, but has neither shipment line nor order line: its German billing address would give
+    # another tax, so it was taxed where the source line was, and the copy keeps the source's Dutch VAT ID (not the partner's German one)
     And validate created invoice lines
       | C_InvoiceLine_ID.Identifier | C_Invoice_ID.Identifier | M_Product_ID.Identifier | QtyInvoiced | C_Tax_ID |
       | copyLine                    | invoiceCopy             | product                 | 10          | taxDENL0 |
-    Then the invoice identified by "invoiceCopy" cannot be completed with AD_Message "C_Invoice_ExemptLineNoDeliveryToTaxCountry"
+    And the invoice identified by invoiceCopy is completed
+    Then validate created invoices
+      | Identifier  | DocStatus | BuyerVATaxID   | SellerVATaxID | C_Fiscal_Representation_ID |
+      | invoiceCopy | CO        | NL333333330B01 |               |                            |
+
+  @Id:S32533_TC15b
+  Scenario: a manual invoice without source invoice whose line has the exempt Dutch tax but no delivery completes as before and stores no VAT ID
+    When metasfresh contains C_Invoice:
+      | Identifier | C_BPartner_ID | C_BPartner_Location_ID | M_PriceList_ID | C_DocTypeTarget_ID.Name | DateInvoiced | IsSOTrx | C_Currency.ISO_Code |
+      | invoice    | customer      | customer_billing       | pl_DE          | Ausgangsrechnung        | 2026-09-02   | true    | EUR                 |
+    And metasfresh contains C_InvoiceLines
+      | Identifier  | C_Invoice_ID | M_Product_ID | QtyInvoiced | C_Tax_ID$set |
+      | invoiceLine | invoice      | product      | 10 PCE      | taxDENL0     |
+    And the invoice identified by invoice is completed
+
+    # no shipment, no order line and no source invoice: the line resolves from the German billing address, so nothing is stored
+    # and the invoice's outputs show the partner's VAT ID, as before
+    Then validate created invoice lines
+      | C_InvoiceLine_ID.Identifier | C_Invoice_ID.Identifier | M_Product_ID.Identifier | QtyInvoiced | C_Tax_ID |
+      | invoiceLine                 | invoice                 | product                 | 10          | taxDENL0 |
     And validate created invoices
-      | Identifier  | BuyerVATaxID | SellerVATaxID | C_Fiscal_Representation_ID |
-      | invoiceCopy |              |               |                            |
+      | Identifier | DocStatus | BuyerVATaxID | SellerVATaxID | C_Fiscal_Representation_ID |
+      | invoice    | CO        |              |               |                            |

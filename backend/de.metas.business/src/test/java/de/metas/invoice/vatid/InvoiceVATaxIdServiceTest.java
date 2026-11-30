@@ -227,21 +227,6 @@ public class InvoiceVATaxIdServiceTest
 	}
 
 	/**
-	 * An exempt tax to NL: a location in NL may have justified it, a German one did not.
-	 */
-	@Test
-	public void getExemptTaxDestinationCountryIfLocationNotThere()
-	{
-		final TaxId exemptToNL = createExemptTax(nl);
-		final TaxId notExemptToNL = createTax(false);
-
-		assertThat(service.getExemptTaxDestinationCountryIfLocationNotThere(taxLocation(createLocation(nl, null)), exemptToNL)).isEmpty();
-		assertThat(service.getExemptTaxDestinationCountryIfLocationNotThere(taxLocation(createLocation(de, null)), exemptToNL)).contains(nl);
-		assertThat(service.getExemptTaxDestinationCountryIfLocationNotThere(taxLocation(createLocation(de, null)), notExemptToNL)).isEmpty();
-		assertThat(service.getExemptTaxDestinationCountryIfLocationNotThere(taxLocation(createLocation(de, null)), createExemptTax())).as("exempt tax without destination country").isEmpty();
-	}
-
-	/**
 	 * Drop-ship: the delivery partner is not the bill partner; its address VAT ID is compared with the bill partner's VAT ID.
 	 */
 	@Test
@@ -395,16 +380,7 @@ public class InvoiceVATaxIdServiceTest
 
 	private static TaxId createExemptTax()
 	{
-		return createExemptTax(null);
-	}
-
-	private static TaxId createExemptTax(@Nullable final CountryId toCountryId)
-	{
 		final I_C_Tax tax = InterfaceWrapperHelper.newInstance(I_C_Tax.class);
-		if (toCountryId != null)
-		{
-			tax.setTo_Country_ID(toCountryId.getRepoId());
-		}
 		tax.setName("test-exempt-tax");
 		tax.setAD_Org_ID(ORG.getRepoId());
 		tax.setValidFrom(Timestamp.valueOf("2026-01-01 00:00:00"));

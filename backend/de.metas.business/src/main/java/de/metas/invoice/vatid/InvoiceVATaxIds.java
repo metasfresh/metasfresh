@@ -26,15 +26,22 @@ import de.metas.organization.FiscalRepresentationId;
 import lombok.Value;
 
 import javax.annotation.Nullable;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * The VAT IDs of an invoice. A {@code null} seller VAT ID means the organization's main VAT ID;
  * the fiscal representation may be set while the seller VAT ID is {@code null}
  * (a registration that has no VAT ID of its own and no representative VAT ID).
+ * <p>
+ * The VAT IDs are held normalised (see {@link #normalizeVATaxId}), so the same VAT ID written differently gives equal values:
+ * the invoice grouping, the check that all lines of an invoice resolve the same values and the stored values all use this one form.
  */
 @Value
 public class InvoiceVATaxIds
 {
+	private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+
 	/**
 	 * No values: the invoice's outputs show the bill partner's and the organization's main VAT ID.
 	 */
@@ -43,6 +50,30 @@ public class InvoiceVATaxIds
 	@Nullable String buyerVATaxId;
 	@Nullable String sellerVATaxId;
 	@Nullable FiscalRepresentationId fiscalRepresentationId;
+
+	public InvoiceVATaxIds(
+			@Nullable final String buyerVATaxId,
+			@Nullable final String sellerVATaxId,
+			@Nullable final FiscalRepresentationId fiscalRepresentationId)
+	{
+		this.buyerVATaxId = normalizeVATaxId(buyerVATaxId);
+		this.sellerVATaxId = normalizeVATaxId(sellerVATaxId);
+		this.fiscalRepresentationId = fiscalRepresentationId;
+	}
+
+	/**
+	 * @return the given VAT ID upper-cased and without whitespace (e.g. {@code de 123 456 788} gives {@code DE123456788}); {@code null} for a blank one
+	 */
+	@Nullable
+	public static String normalizeVATaxId(@Nullable final String vatTaxId)
+	{
+		if (vatTaxId == null)
+		{
+			return null;
+		}
+		final String normalized = WHITESPACE.matcher(vatTaxId).replaceAll("").toUpperCase(Locale.ROOT);
+		return normalized.isEmpty() ? null : normalized;
+	}
 
 	public boolean isNone()
 	{

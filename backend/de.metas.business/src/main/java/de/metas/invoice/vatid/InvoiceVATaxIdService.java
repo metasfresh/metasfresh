@@ -33,7 +33,6 @@ import de.metas.organization.FiscalRepresentationId;
 import de.metas.organization.IFiscalRepresentationBL;
 import de.metas.organization.OrgId;
 import de.metas.tax.api.ITaxDAO;
-import de.metas.tax.api.Tax;
 import de.metas.tax.api.TaxId;
 import de.metas.tax.api.VATIdentifier;
 import de.metas.util.Check;
@@ -48,9 +47,7 @@ import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
 import java.util.Objects;
-import java.util.Locale;
 import java.util.Optional;
-import java.util.regex.Pattern;
 
 /**
  * Resolves the buyer and seller VAT IDs of an invoice from the {@link TaxLocation} of its lines.
@@ -58,8 +55,6 @@ import java.util.regex.Pattern;
 @Service
 public class InvoiceVATaxIdService
 {
-	private static final Pattern WHITESPACE = Pattern.compile("\\s+");
-
 	@NonNull private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
 	@NonNull private final IBPartnerBL bpartnerBL = Services.get(IBPartnerBL.class);
 	@NonNull private final ITaxDAO taxDAO = Services.get(ITaxDAO.class);
@@ -162,40 +157,12 @@ public class InvoiceVATaxIdService
 	}
 
 	/**
-	 * @return {@code true} if both VAT IDs are the same one, written alike or not: they are compared trimmed, upper-cased and without spaces (e.g. {@code de 123 456 788} = {@code DE123456788}).
-	 * The values themselves are stored as entered.
+	 * @return {@code true} if both VAT IDs are the same one, written alike or not: they are compared in the form {@link InvoiceVATaxIds} holds them
+	 * (see {@link InvoiceVATaxIds#normalizeVATaxId}, e.g. {@code de 123 456 788} = {@code DE123456788}).
 	 */
 	public static boolean isSameVATaxId(@Nullable final String vatTaxId1, @Nullable final String vatTaxId2)
 	{
-		return Objects.equals(normalizeForComparison(vatTaxId1), normalizeForComparison(vatTaxId2));
-	}
-
-	@Nullable
-	private static String normalizeForComparison(@Nullable final String vatTaxId)
-	{
-		if (vatTaxId == null)
-		{
-			return null;
-		}
-		final String normalized = WHITESPACE.matcher(vatTaxId).replaceAll("").toUpperCase(Locale.ROOT);
-		return normalized.isEmpty() ? null : normalized;
-	}
-
-	/**
-	 * @return the destination country of the given tax if that tax requires a tax certificate (i.e. is exempt on the buyer's VAT ID) and the given location is not in that country:
-	 * then that location's VAT ID did not justify the exemption, and the VAT ID that did is not known.
-	 * Empty otherwise, also for a tax without destination country.
-	 */
-	@NonNull
-	public Optional<CountryId> getExemptTaxDestinationCountryIfLocationNotThere(@NonNull final TaxLocation taxLocation, @NonNull final TaxId lineTax)
-	{
-		final Tax tax = taxDAO.getTaxById(lineTax);
-		final CountryId taxDestinationCountryId = tax.getToCountryId();
-		if (!tax.isRequiresTaxCertificate() || taxDestinationCountryId == null)
-		{
-			return Optional.empty();
-		}
-		return taxDestinationCountryId.equals(getCountryId(taxLocation)) ? Optional.empty() : Optional.of(taxDestinationCountryId);
+		return Objects.equals(InvoiceVATaxIds.normalizeVATaxId(vatTaxId1), InvoiceVATaxIds.normalizeVATaxId(vatTaxId2));
 	}
 
 	/**

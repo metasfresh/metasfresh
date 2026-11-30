@@ -36,8 +36,6 @@ import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationAndCaptureId;
 import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.bpartner.service.IBPartnerOrgBL;
-import de.metas.location.CountryId;
-import de.metas.location.ICountryDAO;
 import de.metas.util.StringUtils;
 import org.compiere.model.I_C_BPartner;
 import de.metas.common.util.CoalesceUtil;
@@ -111,8 +109,8 @@ import java.util.stream.Collectors;
  *     (or, if no line references a line of the credited invoice, one of that invoice's line taxes) was taxed where that line was,
  *     so it resolves to the values stored on the credited invoice (also when empty); a re-taxed one resolves from its own tax location;
  *     a line of such a credit memo that credits nothing was added by hand and is only checked like one on a candidate invoice.
- *     An exempt line whose tax location is not in its tax's destination country blocks the completion (the VAT ID that justified the exemption is unknown),
- *     if VAT IDs by delivery are used at all (see {@link #stampManualInvoice}).
+ *     A copy carries the values of the invoice it was copied from ({@code AbstractInvoiceBL.copyFrom}): a line that kept its source line's tax
+ *     (it does not have the tax its own tax location gives) resolves to those values, a re-taxed one from its own tax location (see {@link #stampManualInvoice}).
  *     Lines that do not use VAT IDs by delivery resolve to none, so an invoice of only such lines stores none and completes as before.</li>
  * </ol>
  * In each case, lines that resolve different values block the completion.
@@ -126,7 +124,6 @@ public class InvoiceVATaxIdStamper
 	private static final AdMessageKey MSG_MixedVATaxIds = AdMessageKey.of("C_Invoice_MixedVATaxIds");
 	private static final AdMessageKey MSG_ExemptLineVATaxIdMismatch = AdMessageKey.of("C_Invoice_ExemptLineVATaxIdMismatch");
 	private static final AdMessageKey MSG_SellerVATaxIdMismatch = AdMessageKey.of("C_Invoice_SellerVATaxIdMismatch");
-	private static final AdMessageKey MSG_ExemptLineNoDeliveryToTaxCountry = AdMessageKey.of("C_Invoice_ExemptLineNoDeliveryToTaxCountry");
 	private static final String NO_VALUE = "-";
 
 	@NonNull private final IInvoiceDAO invoiceDAO = Services.get(IInvoiceDAO.class);
@@ -141,7 +138,6 @@ public class InvoiceVATaxIdStamper
 	@NonNull private final ITaxDAO taxDAO = Services.get(ITaxDAO.class);
 	@NonNull private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
 	@NonNull private final IBPartnerOrgBL bpartnerOrgBL = Services.get(IBPartnerOrgBL.class);
-	@NonNull private final ICountryDAO countryDAO = Services.get(ICountryDAO.class);
 	@NonNull private final InvoiceVATaxIdService invoiceVATaxIdService;
 
 	@VisibleForTesting
@@ -197,6 +193,8 @@ public class InvoiceVATaxIdStamper
 	 * A pure optimisation, it never changes a result: {@code false} only if no line can resolve to values
 	 * (see {@link InvoiceVATaxIdService#isVATaxIdByDeliveryPossible}): no org has a fiscal representation, no location has a VAT ID,
 	 * no line's tax is exempt on a VAT ID, the completion does not re-tax the lines and a credited invoice has no stored values.
+	 * The values a copy carries are not looked at: without registrations and location VAT IDs they can only rest on exempt lines, which are looked at
+	 * (a copy of an invoice whose registration or location VAT ID was removed since stores none).
 	 * For invoices of customers who cannot use VAT IDs by delivery this costs no query beyond the lines (the taxes and the doc type are cached).
 	 */
 	private boolean isAnyLineByDeliveryPossible(
@@ -394,9 +392,10 @@ public class InvoiceVATaxIdStamper
 
 	/**
 	 * All non-description lines must resolve to the same values, which are stored; an invoice without such lines stores none.
-	 * A line whose tax is exempt on the buyer's VAT ID, but whose tax location (see {@link LineResolver#getTaxLocation(I_C_InvoiceLine)}) is not in that tax's destination country,
-	 * blocks the completion if VAT IDs by delivery are used (see {@link LineResolver#resolveManualLine}): the VAT ID that justified the exemption is not known
-	 * (e.g. a copy whose line kept the exempt tax of a delivery but lost its shipment line).
+	 * If the invoice already carries values (a copy carries those of the invoice it was copied from, a reactivated invoice its own), a line that kept a tax from elsewhere
+	 * (see {@link LineResolver#isTaxedElsewhere}, e.g. a copied line that kept the exempt tax of a delivery but lost its shipment line) resolves to them;
+	 * any other line from its own tax location. Without carried values such a line resolves from its own tax location too, as before
+	 * (e.g. an exempt line on a manual invoice without shipment line resolves from the bill-to, i.e. normally to none).
 	 * <p>
 	 * A credit memo of a sales invoice resolves only its lines that credit that invoice:
 	 * <ul>
@@ -423,8 +422,9 @@ public class InvoiceVATaxIdStamper
 		final CreditingLines creditingLines = creditedInvoice != null ? getCreditingLines(nonDescriptionLines, creditedInvoice) : null;
 		if (creditingLines == null || creditingLines.isEmpty())
 		{
+			final InvoiceVATaxIds carried = getStoredVATaxIds(invoice);
 			final Set<InvoiceVATaxIds> distinctVATaxIds = nonDescriptionLines.stream()
-					.map(lineResolver::resolveManualLine)
+					.map(line -> lineResolver.resolveManualLine(line, carried))
 					.collect(Collectors.toCollection(LinkedHashSet::new));
 			if (distinctVATaxIds.isEmpty())
 			{
@@ -442,7 +442,7 @@ public class InvoiceVATaxIdStamper
 			{
 				continue;
 			}
-			distinctVATaxIds.add(creditingLines.isTaxedLikeCreditedLine(line) ? getStoredVATaxIds(creditedInvoice) : lineResolver.resolveManualLine(line));
+			distinctVATaxIds.add(creditingLines.isTaxedLikeCreditedLine(line) ? getStoredVATaxIds(creditedInvoice) : lineResolver.resolve(line));
 		}
 		setUniqueVATaxIds(invoice, distinctVATaxIds);
 
@@ -603,26 +603,37 @@ public class InvoiceVATaxIdStamper
 		}
 
 		/**
-		 * Like {@link #resolve(I_C_InvoiceLine)}, for a line of a manual invoice (incl. copies and credit memos): if VAT IDs by delivery are used
-		 * ({@link InvoiceVATaxIdService#isVATaxIdByDeliveryPossible}) and the line's tax is exempt on the buyer's VAT ID, its tax location must be in the tax's destination country.
-		 * Else that location's VAT ID did not justify the exemption, and the one that did is unknown: the completion fails instead of declaring another VAT ID.
-		 * Without VAT IDs by delivery such a line resolves as before.
+		 * Like {@link #resolve(I_C_InvoiceLine)}, for a line of a manual invoice (incl. copies): a line that kept a tax from elsewhere ({@link #isTaxedElsewhere})
+		 * resolves to the values the invoice carries (a copy those of the invoice it was copied from), if it carries any.
 		 */
 		@NonNull
-		private InvoiceVATaxIds resolveManualLine(@NonNull final I_C_InvoiceLine line)
+		private InvoiceVATaxIds resolveManualLine(@NonNull final I_C_InvoiceLine line, @NonNull final InvoiceVATaxIds carried)
 		{
-			final TaxLocation taxLocation = getTaxLocation(line);
-			final TaxId taxId = TaxId.ofRepoId(line.getC_Tax_ID());
-			if (invoiceVATaxIdService.isVATaxIdByDeliveryPossible())
+			if (!carried.isNone() && isTaxedElsewhere(line))
 			{
-				final CountryId taxCountryId = invoiceVATaxIdService.getExemptTaxDestinationCountryIfLocationNotThere(taxLocation, taxId).orElse(null);
-				if (taxCountryId != null)
-				{
-					throw new AdempiereException(MSG_ExemptLineNoDeliveryToTaxCountry, line.getLine(), countryDAO.getCountryNameById(taxCountryId))
-							.markAsUserValidationError();
-				}
+				return carried;
 			}
-			return resolve(taxLocation, taxId);
+			return resolve(line);
+		}
+
+		/**
+		 * @return {@code true} if the line kept a tax that its own tax location did not give it (e.g. a copied line that kept its source line's tax, but lost its shipment line):
+		 * it has neither shipment line nor an order line that taxed it (see {@link #getTaxLocation(I_C_InvoiceLine)}), and the re-tax ({@link IInvoiceBL#getReTaxInput}) gives it another tax.
+		 * A line the re-tax leaves alone (no product) or finds no tax for is taken as taxed where it is.
+		 */
+		private boolean isTaxedElsewhere(@NonNull final I_C_InvoiceLine line)
+		{
+			if (line.getM_InOutLine_ID() > 0)
+			{
+				return false;
+			}
+			final OrderLineId orderLineId = OrderLineId.ofRepoIdOrNull(line.getC_OrderLine_ID());
+			if (orderLineId != null && getOrderLineTaxLocationIfItTaxedLine(line, orderLineId) != null)
+			{
+				return false;
+			}
+			final TaxId reTaxTaxId = predictReTaxTax(line, getReTaxInput(line));
+			return reTaxTaxId != null && !reTaxTaxId.equals(TaxId.ofRepoId(line.getC_Tax_ID()));
 		}
 
 		@NonNull

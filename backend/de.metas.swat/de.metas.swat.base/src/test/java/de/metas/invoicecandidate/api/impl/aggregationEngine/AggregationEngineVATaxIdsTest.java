@@ -186,6 +186,43 @@ public class AggregationEngineVATaxIdsTest extends AbstractAggregationEngineTest
 				.containsExactlyInAnyOrder(InvoiceVATaxIds.NONE, new InvoiceVATaxIds("NL333333330B01", null, null));
 	}
 
+	/**
+	 * Two candidates whose deliveries resolve the same VAT ID, written differently (spaces, lower case): they get the same key part and go on one invoice,
+	 * which carries the VAT ID in its normalised form.
+	 */
+	@Test
+	public void sameVATaxIdWrittenDifferently_oneInvoice()
+	{
+		final I_C_BPartner billPartner = createBPartner();
+		final I_C_BPartner_Location billing = BusinessTestHelper.createBPartnerLocation(billPartner);
+		final BPartnerLocationId billLocationId = BPartnerLocationId.ofRepoId(billPartner.getC_BPartner_ID(), billing.getC_BPartner_Location_ID());
+		final I_C_Invoice_Candidate ic1 = createInvoiceCandidate().setBillBPartnerAndLocationId(billLocationId).setPriceEntered(1).setQtyOrdered(10).setSOTrx(true).build();
+		final I_C_Invoice_Candidate ic2 = createInvoiceCandidate().setBillBPartnerAndLocationId(billLocationId).setPriceEntered(1).setQtyOrdered(10).setSOTrx(true).build();
+		updateInvalidCandidates();
+
+		final InvoiceCandidateVATaxIdResolver resolver = Mockito.mock(InvoiceCandidateVATaxIdResolver.class);
+		Mockito.when(resolver.resolve(any(), any(), any()))
+				.thenAnswer(invocation -> invocation.<I_C_Invoice_Candidate>getArgument(0).getC_Invoice_Candidate_ID() == ic1.getC_Invoice_Candidate_ID()
+						? new InvoiceVATaxIds("NL333333330B01", null, null)
+						: new InvoiceVATaxIds(" nl 3333 33330 b01", null, null));
+
+		final AggregationEngine engine = AggregationEngine.newInstanceForUnitTesting()
+				.vatTaxIdResolver(resolver)
+				.build();
+		for (final I_C_Invoice_Candidate ic : ImmutableList.of(ic1, ic2))
+		{
+			InterfaceWrapperHelper.refresh(ic);
+			engine.addInvoiceCandidate(ic);
+		}
+		final List<IInvoiceHeader> invoices = engine.aggregate();
+
+		assertThat(invoices).hasSize(1);
+		assertThat(engine.getHeaderAggregationKeyStrings()).hasSize(1)
+				.allSatisfy(key -> assertThat(key).contains("BuyerVAT=NL333333330B01"));
+		assertThat(invoices.get(0).getInvoiceVATaxIds()).isEqualTo(new InvoiceVATaxIds("NL333333330B01", null, null));
+		assertThat(invoices.get(0).getInvoiceVATaxIds().getBuyerVATaxId()).isEqualTo("NL333333330B01");
+	}
+
 	private void createEUArea()
 	{
 		final I_C_CountryArea countryArea = newInstance(I_C_CountryArea.class);

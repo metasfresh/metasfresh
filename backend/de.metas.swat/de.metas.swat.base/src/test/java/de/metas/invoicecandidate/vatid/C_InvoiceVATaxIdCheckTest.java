@@ -625,23 +625,75 @@ class C_InvoiceVATaxIdCheckTest
 	}
 
 	/**
-	 * A copy (or manual invoice) whose line kept an exempt Dutch tax but has neither shipment line nor order line: the only location found for it is the German bill-to,
-	 * which is not in the tax's destination country, so the VAT ID that justified the exemption is unknown and the completion is rejected
-	 * (instead of silently showing the bill partner's German VAT ID).
+	 * A manual invoice (no source invoice, no stored values) whose line has an exempt Dutch tax but neither shipment line nor order line:
+	 * the only location found for it is the German bill-to, which resolves no VAT ID by delivery, so the invoice completes as before and stores none
+	 * (its outputs show the bill partner's VAT ID).
 	 */
 	@Test
-	void manualInvoice_exemptLineWithoutDeliveryToTaxDestinationCountry_fails()
+	void manualInvoiceWithoutSource_exemptLineWithoutDeliveryToTaxDestinationCountry_storesNone()
 	{
 		final I_C_Invoice invoice = createInvoice(null);
-		createLine(invoice, taxDENL0Exempt);
+		createProductLine(invoice, taxDENL0Exempt);
 
-		assertThatThrownBy(() -> stamper.stampOrCheck(invoice))
-				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining("C_Invoice_ExemptLineNoDeliveryToTaxCountry");
+		assertThatCode(() -> stamper.stampOrCheck(invoice)).doesNotThrowAnyException();
+		assertThat(invoice.getBuyerVATaxID()).isNull();
+		assertThat(invoice.getSellerVATaxID()).isNull();
+		assertThat(invoice.getC_Fiscal_Representation_ID()).isLessThanOrEqualTo(0);
 	}
 
 	/**
-	 * Counterpart of {@link #manualInvoice_exemptLineWithoutDeliveryToTaxDestinationCountry_fails()}: with the shipment to the Dutch address the line resolves the Dutch VAT ID.
+	 * A copy carries the source invoice's stored values (see {@code AbstractInvoiceBL.copyFrom}). Its line kept the source's exempt Dutch tax,
+	 * although the copy has neither shipment line nor order line and its German bill-to would give another tax: the line was taxed where the source's was,
+	 * so the copy keeps the source's values.
+	 */
+	@Test
+	void copy_lineKeptSourceTax_keepsSourceVATaxIds()
+	{
+		createDomesticTaxForAnyBuyer();
+		final I_C_Invoice copy = createCopyOfStampedInvoice();
+		createProductLine(copy, taxDENL0Exempt);
+
+		assertThatCode(() -> stamper.stampOrCheck(copy)).doesNotThrowAnyException();
+		assertOriginalVATaxIds(copy);
+	}
+
+	/**
+	 * A copy whose line was re-taxed from its German bill-to (it has the tax that location gives) is resolved like any invoice: it stores none.
+	 */
+	@Test
+	void copy_reTaxedLine_resolvesItsOwnVATaxIds()
+	{
+		final I_C_Tax taxDEDE19AnyBuyer = createDomesticTaxForAnyBuyer();
+		final I_C_Invoice copy = createCopyOfStampedInvoice();
+		createProductLine(copy, taxDEDE19AnyBuyer);
+
+		stamper.stampOrCheck(copy);
+
+		assertThat(copy.getBuyerVATaxID()).isNull();
+		assertThat(copy.getSellerVATaxID()).isNull();
+		assertThat(copy.getC_Fiscal_Representation_ID()).isLessThanOrEqualTo(0);
+	}
+
+	/**
+	 * Two shipments to two Dutch addresses whose VAT IDs are the same one, written differently: the lines resolve the same VAT ID,
+	 * so the invoice is not rejected as mixed and stores the VAT ID in its normalised form.
+	 */
+	@Test
+	void manualInvoice_sameVATaxIdWrittenDifferently_isNotMixed()
+	{
+		final I_C_BPartner customer = load(billToDE.getC_BPartner_ID(), I_C_BPartner.class);
+		final int nlId = load(deliveryNL.getC_Location_ID(), I_C_Location.class).getC_Country_ID();
+		final I_C_BPartner_Location deliveryNLWrittenDifferently = createLocation(customer, nlId, " nl 1234 56782 b01 ");
+		final I_C_Invoice invoice = createInvoice(null);
+		createLineForShipment(invoice, deliveryNL);
+		createLineForShipment(invoice, deliveryNLWrittenDifferently);
+
+		assertThatCode(() -> stamper.stampOrCheck(invoice)).doesNotThrowAnyException();
+		assertThat(invoice.getBuyerVATaxID()).isEqualTo(NL_VAT);
+	}
+
+	/**
+	 * Counterpart of {@link #manualInvoiceWithoutSource_exemptLineWithoutDeliveryToTaxDestinationCountry_storesNone()}: with the shipment to the Dutch address the line resolves the Dutch VAT ID.
 	 */
 	@Test
 	void manualInvoice_exemptLineWithDeliveryToTaxDestinationCountry_storesItsVATaxId()
@@ -678,6 +730,28 @@ class C_InvoiceVATaxIdCheckTest
 		original.setC_Fiscal_Representation_ID(FISCAL_REPRESENTATION_ID);
 		save(original);
 		return original;
+	}
+
+	/**
+	 * The domestic standard rate the re-tax gives a line billed to the German bill-to, whose partner has a VAT ID (empty {@code RequiresTaxCertificate}, i.e. with and without VAT ID).
+	 */
+	private I_C_Tax createDomesticTaxForAnyBuyer()
+	{
+		final I_C_Tax tax = createTax(false, deId, deId);
+		tax.setRequiresTaxCertificate(null);
+		save(tax);
+		return tax;
+	}
+
+	/**
+	 * A copy of an invoice with stored values, as {@code AbstractInvoiceBL.copyFrom} creates it: it carries them; it leaves from the German warehouse.
+	 */
+	private I_C_Invoice createCopyOfStampedInvoice()
+	{
+		final I_C_Invoice copy = createStampedInvoice();
+		copy.setM_Warehouse_ID(warehouseDEId);
+		save(copy);
+		return copy;
 	}
 
 	private I_C_Invoice createCreditMemo(final I_C_Invoice original)
