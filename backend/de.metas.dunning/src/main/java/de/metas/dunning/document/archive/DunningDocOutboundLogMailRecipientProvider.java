@@ -101,6 +101,7 @@ public class DunningDocOutboundLogMailRecipientProvider
 				.getModel(I_C_DunningDoc.class);
 
 		final DunningDocId dunningDocId = DunningDocId.ofRepoId(dunningRecord.getC_DunningDoc_ID());
+		final BPartnerId bpartnerId = BPartnerId.ofRepoId(dunningRecord.getC_BPartner_ID());
 		final List<I_C_Invoice> dunnedInvoices = dunningService.retrieveDunnedInvoices(dunningDocId);
 		final int singleCommonInvoiceContactId = CollectionUtils.extractSingleElementOrDefault(dunnedInvoices, I_C_Invoice::getAD_User_ID, -1);
 
@@ -108,14 +109,18 @@ public class DunningDocOutboundLogMailRecipientProvider
 
 		final boolean propagateToDocOutboundLog = orderEmailPropagationSysConfigRepository.isPropagateToDocOutboundLog(ClientAndOrgId.ofClientAndOrg(request.getClientId(), request.getOrgId()));
 
-		final String invoiceEmail = propagateToDocOutboundLog ? CollectionUtils.extractSingleElementOrDefault(dunnedInvoices,
-																											  invoice -> CoalesceUtil.coalesce(invoice.getEMail(), ""),
-																											  "") : null;
+		// an invoice e-mail that only belongs to an inactive contact or location is not usable
+		final String invoiceEmail = propagateToDocOutboundLog
+				? recipientRepository.toUsableEMailOrNull(bpartnerId, CollectionUtils.extractSingleElementOrDefault(dunnedInvoices,
+																													invoice -> CoalesceUtil.coalesce(invoice.getEMail(), ""),
+																													""))
+				: null;
 
 		final String locationEmail = dunningService.getLocationEmail(dunningDocId);
 
 
-		if (dunningContact!= null  && dunningContact.isDunningContact())
+		// the stored dunning contact is kept on the dunning doc; if it was deactivated since, it is just not used for mailing
+		if (dunningContact != null && dunningContact.isActive() && dunningContact.isDunningContact())
 		{
 			final DocOutBoundRecipient dunningRecipient = recipientRepository.getById(DocOutBoundRecipientId.ofRepoId(dunningContact.getAD_User_ID()));
 
@@ -150,9 +155,12 @@ public class DunningDocOutboundLogMailRecipientProvider
 
 
 
-		if (singleCommonInvoiceContactId > 0)
+		final Optional<DocOutBoundRecipient> commonInvoiceUser = singleCommonInvoiceContactId > 0
+				? recipientRepository.getByIdIfActive(DocOutBoundRecipientId.ofRepoId(singleCommonInvoiceContactId))
+				: Optional.empty();
+		if (commonInvoiceUser.isPresent())
 		{
-			final DocOutBoundRecipient invoiceUser = recipientRepository.getById(DocOutBoundRecipientId.ofRepoId(singleCommonInvoiceContactId));
+			final DocOutBoundRecipient invoiceUser = commonInvoiceUser.get();
 
 			if (Check.isNotBlank(invoiceEmail))
 			{
@@ -176,7 +184,6 @@ public class DunningDocOutboundLogMailRecipientProvider
 
 		}
 
-		final BPartnerId bpartnerId = BPartnerId.ofRepoId(dunningRecord.getC_BPartner_ID());
 		final BPartnerLocationId bPartnerLocationId = BPartnerLocationId.ofRepoId(bpartnerId, dunningRecord.getC_BPartner_Location_ID());
 		final User billContact = bpartnerBL.retrieveContactOrNull(
 				RetrieveContactRequest

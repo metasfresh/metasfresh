@@ -365,6 +365,135 @@ public class DunningDocOutboundLogMailRecipientProviderTest extends DunningTestB
 		assertThat(result.get().getTo().getEmailAddress()).isEqualTo("bPartnerUserRecord.EMail");
 	}
 
+	private I_AD_User createContact(final String identifier, final boolean isActive, final boolean atLocation)
+	{
+		final I_AD_User user = newInstance(I_AD_User.class);
+		user.setName(identifier);
+		user.setEMail(identifier + "@contact.test");
+		user.setC_BPartner_ID(bPartnerRecord.getC_BPartner_ID());
+		if (atLocation)
+		{
+			user.setC_BPartner_Location_ID(bPartnerLocationRecord.getC_BPartner_Location_ID());
+		}
+		user.setIsActive(isActive);
+		saveRecord(user);
+		return user;
+	}
+
+	/** Creates a dunning doc that dunns one invoice (with the given contact and e-mail), optionally naming a dunning contact. */
+	private I_C_DunningDoc createDunningDocForInvoice(
+			@Nullable final I_AD_User invoiceContact,
+			@Nullable final String invoiceEmail,
+			@Nullable final I_AD_User dunningContact)
+	{
+		final I_C_Invoice invoice = createInvoiceRecord(invoiceContact, invoiceEmail);
+		final I_C_Dunning_Candidate candidate = createCandidateRecord(invoice);
+		final I_C_DunningDoc dunningDoc = createDunningDocRecord();
+		if (dunningContact != null)
+		{
+			dunningDoc.setC_Dunning_Contact_ID(dunningContact.getAD_User_ID());
+			saveRecord(dunningDoc);
+		}
+		createDocLineSourceRecord(candidate, createDocLineRecord(dunningDoc));
+		return dunningDoc;
+	}
+
+	private Optional<DocOutBoundRecipients> provide(final I_C_DunningDoc dunningDoc)
+	{
+		return dunningDocOutboundLogMailRecipientProvider.provideMailRecipient(
+				DocOutboundLogMailRecipientRequest.builder()
+						.recordRef(TableRecordReference.of(I_C_DunningDoc.Table_Name, dunningDoc.getC_DunningDoc_ID()))
+						.clientId(ClientId.ofRepoId(dunningDoc.getAD_Client_ID()))
+						.orgId(OrgId.ofRepoId(dunningDoc.getAD_Org_ID()))
+						.build());
+	}
+
+	@Test
+	public void dunningContactInactive_usesActiveBillContact()
+	{
+		final I_AD_User inactiveDunningContact = createContact("contactA_inactive", false, true);
+		inactiveDunningContact.setIsDunningContact(true);
+		saveRecord(inactiveDunningContact);
+		final I_AD_User active = createContact("contactB_active", true, true);
+
+		final Optional<DocOutBoundRecipients> result = provide(createDunningDocForInvoice(null, null, inactiveDunningContact));
+
+		assertThat(result).isPresent();
+		assertThat(result.get().getTo().getId().getRepoId()).isEqualTo(active.getAD_User_ID());
+		assertThat(result.get().getTo().getEmailAddress()).isEqualTo("contactB_active@contact.test");
+	}
+
+	@Test
+	public void commonInvoiceContactInactive_usesActiveBillContact()
+	{
+		final I_AD_User inactiveInvoiceContact = createContact("contactA_inactive", false, true);
+		final I_AD_User active = createContact("contactB_active", true, true);
+
+		final Optional<DocOutBoundRecipients> result = provide(createDunningDocForInvoice(inactiveInvoiceContact, null, null));
+
+		assertThat(result).isPresent();
+		assertThat(result.get().getTo().getId().getRepoId()).isEqualTo(active.getAD_User_ID());
+		assertThat(result.get().getTo().getEmailAddress()).isEqualTo("contactB_active@contact.test");
+	}
+
+	// customer reference case - one location without e-mail, four contacts at it (one active), one inactive without location
+	@Test
+	public void referenceCase_noContacts_activeContact()
+	{
+		createContact("contactA_inactive", false, true); // alphabetically first
+		final I_AD_User active = createContact("contactB_active", true, true);
+		createContact("contactC_inactive", false, true);
+		createContact("contactD_inactive", false, true);
+		createContact("contactE_inactive_noLocation", false, false);
+
+		final Optional<DocOutBoundRecipients> result = provide(createDunningDocForInvoice(null, null, null));
+
+		assertThat(result).isPresent();
+		assertThat(result.get().getTo().getId().getRepoId()).isEqualTo(active.getAD_User_ID());
+		assertThat(result.get().getTo().getEmailAddress()).isEqualTo("contactB_active@contact.test");
+	}
+
+	@Test
+	public void documentEMailOfInactiveContact_propagationOn_notUsed()
+	{
+		createSysConfigOrderEmailPropagation(I_C_Doc_Outbound_Log.Table_Name);
+		createContact("contactA_inactive", false, true);
+		final I_AD_User active = createContact("contactB_active", true, true);
+
+		final Optional<DocOutBoundRecipients> result = provide(createDunningDocForInvoice(null, "contactA_inactive@contact.test", null));
+
+		assertThat(result).isPresent();
+		assertThat(result.get().getTo().getId().getRepoId()).isEqualTo(active.getAD_User_ID());
+		assertThat(result.get().getTo().getEmailAddress()).isEqualTo("contactB_active@contact.test");
+	}
+
+	@Test
+	public void documentEMailEqualsPartnerEMail_propagationOn_used()
+	{
+		createSysConfigOrderEmailPropagation(I_C_Doc_Outbound_Log.Table_Name);
+		bPartnerRecord.setEMail("partner@contact.test");
+		saveRecord(bPartnerRecord);
+		final I_AD_User active = createContact("contactB_active", true, true);
+
+		final Optional<DocOutBoundRecipients> result = provide(createDunningDocForInvoice(null, "partner@contact.test", null));
+
+		assertThat(result).isPresent();
+		assertThat(result.get().getTo().getId().getRepoId()).isEqualTo(active.getAD_User_ID());
+		assertThat(result.get().getTo().getEmailAddress()).isEqualTo("partner@contact.test");
+	}
+
+	@Test
+	public void allContactsInactive_noRecipient()
+	{
+		createContact("contactA_inactive", false, true);
+		createContact("contactC_inactive", false, true);
+		createContact("contactE_inactive_noLocation", false, false);
+
+		final Optional<DocOutBoundRecipients> result = provide(createDunningDocForInvoice(null, null, null));
+
+		assertThat(result).isEmpty();
+	}
+
 	@SuppressWarnings("SameParameterValue")
 	private org.compiere.model.I_AD_User createUserRecord(final String eMail)
 	{
