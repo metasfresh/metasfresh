@@ -22,6 +22,7 @@
 
 package de.metas.cucumber.stepdefs.einvoice;
 
+import com.google.common.collect.ImmutableMap;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
@@ -41,6 +42,7 @@ import org.assertj.core.api.SoftAssertions;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_Invoice;
 import org.w3c.dom.Document;
+import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
 import javax.xml.namespace.NamespaceContext;
@@ -49,6 +51,7 @@ import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathFactory;
 import java.io.StringReader;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -70,17 +73,14 @@ public class EInvoiceCii_StepDef
 	private static final String SHIP_TO = "//rsm:CrossIndustryInvoice/rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeDelivery/ram:ShipToTradeParty";
 
 	/** the column of the assertion table and the e-invoice element (EN 16931 business term) it is read from */
-	private static final Map<String, String> XPATH_BY_COLUMN = new HashMap<String, String>()
-	{
-		{
-			put("BuyerVATaxID", BUYER + "/ram:SpecifiedTaxRegistration[ram:ID/@schemeID='VA']/ram:ID"); // BT-48
-			put("DeliverToName", SHIP_TO + "/ram:Name"); // BT-70
-			put("DeliverToAddress1", SHIP_TO + "/ram:PostalTradeAddress/ram:LineOne"); // BT-75
-			put("DeliverToCity", SHIP_TO + "/ram:PostalTradeAddress/ram:CityName"); // BT-77
-			put("DeliverToPostal", SHIP_TO + "/ram:PostalTradeAddress/ram:PostcodeCode"); // BT-78
-			put("DeliverToCountry", SHIP_TO + "/ram:PostalTradeAddress/ram:CountryID"); // BT-80
-		}
-	};
+	private static final Map<String, String> XPATH_BY_COLUMN = ImmutableMap.<String, String>builder()
+			.put("BuyerVATaxID", BUYER + "/ram:SpecifiedTaxRegistration[ram:ID/@schemeID='VA']/ram:ID") // BT-48
+			.put("DeliverToName", SHIP_TO + "/ram:Name") // BT-70
+			.put("DeliverToAddress1", SHIP_TO + "/ram:PostalTradeAddress/ram:LineOne") // BT-75
+			.put("DeliverToCity", SHIP_TO + "/ram:PostalTradeAddress/ram:CityName") // BT-77
+			.put("DeliverToPostal", SHIP_TO + "/ram:PostalTradeAddress/ram:PostcodeCode") // BT-78
+			.put("DeliverToCountry", SHIP_TO + "/ram:PostalTradeAddress/ram:CountryID") // BT-80
+			.build();
 
 	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
 	@NonNull private final C_Invoice_StepDefData invoiceTable;
@@ -234,8 +234,8 @@ public class EInvoiceCii_StepDef
 				public Iterator<String> getPrefixes(final String namespaceURI) {throw new UnsupportedOperationException();}
 			});
 
-			final org.w3c.dom.NodeList nodes = (org.w3c.dom.NodeList)xpath.evaluate(xpathExpression, document, XPathConstants.NODESET);
-			final java.util.ArrayList<String> values = new java.util.ArrayList<>();
+			final NodeList nodes = (NodeList)xpath.evaluate(xpathExpression, document, XPathConstants.NODESET);
+			final List<String> values = new ArrayList<>();
 			for (int i = 0; i < nodes.getLength(); i++)
 			{
 				values.add(nodes.item(i).getTextContent());

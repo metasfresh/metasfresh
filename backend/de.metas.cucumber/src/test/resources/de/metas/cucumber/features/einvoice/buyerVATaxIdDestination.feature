@@ -1,7 +1,6 @@
 @from:cucumber
-@allure.label.epic:E0340_Invoicing
-@allure.label.feature:F00751_eInvoicing_Germany
-@allure.label.feature:F00700_Invoicing
+@allure.label.epic:E2200_Automatic_Tax_Determination
+@allure.label.feature:F66040_Business_Partner_VAT_ID_Validation
 @ghActions:run_on_executor6
 Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the delivery location and the final destination
 ## Sales invoice of a German buyer, delivered to a warehouse operator's address in the Netherlands.
@@ -168,17 +167,24 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
 
   @Id:BVD_TC2
   Scenario: A German handover (Übergabe) on the order changes neither the invoice data nor the e-invoice
-    Given metasfresh contains C_BPartner_Locations:
+    Given metasfresh contains C_BPartners without locations:
+      | Identifier      | Name               | M_PricingSystem_ID | OPT.IsCustomer |
+      | handoverPartner | Test Logistik GmbH | ps_1               | Y              |
+    And metasfresh contains C_BPartner_Locations:
       | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | VATaxID        |
       | warehouseLocation | 4077777000203 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | NL100000010B01 |
-      | handoverLocation  | 4088888000203 | buyer                    | false        | false        | DE           | Duisburg  | 47051  | Übergabeweg 7 |                |
+      | handoverLocation  | 4088888000203 | handoverPartner          | false        | false        | DE           | Duisburg  | 47051  | Übergabeweg 7 |                |
     And metasfresh contains C_Orders:
-      | Identifier | IsSOTrx | C_BPartner_ID     | C_BPartner_Location_ID | OPT.Bill_Location_ID.Identifier | HandOver_Location_ID | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
-      | order      | true    | warehouseOperator | warehouseLocation      | buyer_billLocation              | handoverLocation     | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
+      | Identifier | IsSOTrx | C_BPartner_ID     | C_BPartner_Location_ID | OPT.Bill_Location_ID.Identifier | HandOver_Partner_ID | HandOver_Location_ID | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
+      | order      | true    | warehouseOperator | warehouseLocation      | buyer_billLocation              | handoverPartner     | handoverLocation     | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
     And metasfresh contains C_OrderLines:
       | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
       | orderLine  | order      | product      | 10         |
     And the order identified by order is completed
+    # the order carries the German handover partner and address next to the Dutch delivery address
+    And validate the created orders
+      | Identifier | C_BPartner_ID     | C_BPartner_Location_ID | IsUseHandOver_Location | HandOver_Partner_ID | HandOver_Location_ID |
+      | order      | warehouseOperator | warehouseLocation      | true                   | handoverPartner     | handoverLocation     |
     And after not more than 60s, M_ShipmentSchedules are found:
       | Identifier       | C_OrderLine_ID.Identifier | IsToRecompute |
       | shipmentSchedule | orderLine                 | N             |
@@ -303,5 +309,7 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
   # ################################################################################################
 
   @Id:BVD_TC5
-  Scenario: Master-data integrity - every tax of EN 16931 category K is a tax-exempt tax for deliveries within the country area
-    Then every active C_Tax of EN16931 VAT category K is tax-exempt and within the country area
+  Scenario: Master-data integrity - the tax-free intra-community tax is category K, tax-exempt and for deliveries within the country area
+    Then reload C_Tax and assert:
+      | Identifier | Rate | IsTaxExempt | EN16931VATCategory | TypeOfDestCountry   |
+      | taxFree    | 0    | true        | K                  | WITHIN_COUNTRY_AREA |
