@@ -41,6 +41,8 @@ import de.metas.invoice.InvoiceId;
 import de.metas.invoice.service.IInvoiceBL;
 import de.metas.invoice.service.IInvoiceDAO;
 import de.metas.location.LocationId;
+import de.metas.organization.IOrgDAO;
+import de.metas.organization.OrgId;
 import de.metas.tax.api.TaxId;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
@@ -66,7 +68,8 @@ import java.util.stream.Collectors;
 
 /**
  * Snapshots the buyer's own VAT ID and the final destination onto a sales invoice with tax-free intra-Community
- * lines (EN 16931 category K), and blocks completion when such a line is shipped to a location without a VAT ID of its own.
+ * lines (EN 16931 category K), and - only for organizations that switched it on (AD_Org.IsBuyerVATaxIDRequiredOnDelivery) -
+ * blocks completion when such a line is shipped to a location without a VAT ID of its own.
  */
 @Service
 @RequiredArgsConstructor
@@ -80,6 +83,7 @@ public class InvoiceBuyerVATSnapshotService
 	@NonNull private final IInvoiceDAO invoiceDAO = Services.get(IInvoiceDAO.class);
 	@NonNull private final IInOutDAO inOutDAO = Services.get(IInOutDAO.class);
 	@NonNull private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
+	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 
 	public static InvoiceBuyerVATSnapshotService newInstanceForUnitTesting()
 	{
@@ -112,10 +116,21 @@ public class InvoiceBuyerVATSnapshotService
 		if (!shipToLocationIdsByLine.isEmpty())
 		{
 			final Map<BPartnerLocationId, String> ownVATaxIDs = getOwnVATaxIDs(shipToLocationIdsByLine.values());
-			assertShipToLocationsHaveOwnVATaxID(shipToLocationIdsByLine, ownVATaxIDs);
+			if (orgDAO.isBuyerVATaxIDRequiredOnDelivery(OrgId.ofRepoId(invoice.getAD_Org_ID())))
+			{
+				assertShipToLocationsHaveOwnVATaxID(shipToLocationIdsByLine, ownVATaxIDs);
+			}
 
 			final BPartnerLocationId snapshotLocationId = shipToLocationIdsByLine.values().iterator().next();
-			setSnapshot(invoice, snapshotLocationId, ownVATaxIDs.get(snapshotLocationId));
+			final String buyerVATaxID = ownVATaxIDs.get(snapshotLocationId);
+			if (buyerVATaxID != null)
+			{
+				setSnapshot(invoice, snapshotLocationId, buyerVATaxID);
+			}
+			else
+			{
+				clearSnapshot(invoice);
+			}
 			return;
 		}
 

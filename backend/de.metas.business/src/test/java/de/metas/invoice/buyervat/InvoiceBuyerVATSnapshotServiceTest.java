@@ -30,6 +30,7 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.SpringContextHolder;
+import org.compiere.model.I_AD_Org;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Country;
@@ -57,6 +58,7 @@ class InvoiceBuyerVATSnapshotServiceTest
 
 	private InvoiceBuyerVATSnapshotService service;
 
+	private I_AD_Org org;
 	private I_C_BPartner billToPartner;
 	private I_C_BPartner warehousePartner;
 	private int nextLineNo;
@@ -69,6 +71,7 @@ class InvoiceBuyerVATSnapshotServiceTest
 
 		service = InvoiceBuyerVATSnapshotService.newInstanceForUnitTesting();
 
+		org = org(true);
 		billToPartner = bpartner("Bill-to DE", DE_VAT_ID);
 		warehousePartner = bpartner("Warehouse operator", DE_VAT_ID);
 		nextLineNo = 10;
@@ -101,6 +104,49 @@ class InvoiceBuyerVATSnapshotServiceTest
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining(InvoiceBuyerVATSnapshotService.MSG_BuyerVATaxIDMissing.toAD_Message());
 		assertThat(invoice.getBuyerVATaxID()).isNull();
+	}
+
+	@Test
+	void orgSwitchOff_kLine_locationVatIdBlank_completesWithoutSnapshot()
+	{
+		org = org(false);
+		final I_C_BPartner_Location nlLocation = location(warehousePartner, "NL", null);
+		final I_C_Invoice invoice = salesInvoice();
+		kLine(invoice, shipmentTo(warehousePartner, nlLocation));
+
+		service.snapshotAndGuard(invoice);
+
+		assertSnapshotEmpty(invoice);
+	}
+
+	@Test
+	void orgSwitchOff_kLine_locationHasOwnVatId_snapshotsAsWithSwitchOn()
+	{
+		org = org(false);
+		final I_C_BPartner_Location nlLocation = location(warehousePartner, "NL", NL_VAT_ID);
+		final I_C_Invoice invoice = salesInvoice();
+		kLine(invoice, shipmentTo(warehousePartner, nlLocation));
+
+		service.snapshotAndGuard(invoice);
+
+		assertThat(invoice.getBuyerVATaxID()).isEqualTo(NL_VAT_ID);
+		assertThat(invoice.getDeliverTo_Location_ID()).isEqualTo(nlLocation.getC_Location_ID());
+		assertThat(invoice.getDeliverToName()).isEqualTo(warehousePartner.getName());
+	}
+
+	@Test
+	void orgSwitchOff_clearsStaleSnapshotWhenLocationHasNoVatId()
+	{
+		org = org(false);
+		final I_C_BPartner_Location nlLocation = location(warehousePartner, "NL", null);
+		final I_C_Invoice invoice = salesInvoice();
+		invoice.setBuyerVATaxID("NL999999999B99");
+		invoice.setDeliverToName("stale");
+		kLine(invoice, shipmentTo(warehousePartner, nlLocation));
+
+		service.snapshotAndGuard(invoice);
+
+		assertSnapshotEmpty(invoice);
 	}
 
 	@Test
@@ -289,6 +335,15 @@ class InvoiceBuyerVATSnapshotServiceTest
 		assertThat(invoice.getDeliverToAddress()).isNull();
 	}
 
+	private static I_AD_Org org(final boolean buyerVATaxIDRequiredOnDelivery)
+	{
+		final I_AD_Org org = InterfaceWrapperHelper.newInstance(I_AD_Org.class);
+		org.setName("Org");
+		org.setIsBuyerVATaxIDRequiredOnDelivery(buyerVATaxIDRequiredOnDelivery);
+		InterfaceWrapperHelper.saveRecord(org);
+		return org;
+	}
+
 	private I_C_BPartner bpartner(final String name, @Nullable final String vatId)
 	{
 		final I_C_BPartner bpartner = BusinessTestHelper.createBPartner(name);
@@ -322,6 +377,7 @@ class InvoiceBuyerVATSnapshotServiceTest
 	{
 		final I_C_Invoice invoice = InterfaceWrapperHelper.newInstance(I_C_Invoice.class);
 		invoice.setIsSOTrx(true);
+		invoice.setAD_Org_ID(org.getAD_Org_ID());
 		invoice.setC_BPartner_ID(billToPartner.getC_BPartner_ID());
 		InterfaceWrapperHelper.saveRecord(invoice);
 		return invoice;
