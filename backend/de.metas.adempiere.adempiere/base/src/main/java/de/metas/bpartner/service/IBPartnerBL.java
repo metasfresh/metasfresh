@@ -115,6 +115,12 @@ public interface IBPartnerBL extends ISingletonService
 	List<I_AD_User> retrieveActiveContacts(@NonNull I_C_BPartner bpartner);
 
 	/**
+	 * @return true iff the given e-mail (compared trimmed and case-insensitively) is held by an inactive contact or inactive location of the partner,
+	 * and by no active contact, no active location and not by the partner's own e-mail, i.e. it must not be used as a recipient.
+	 */
+	boolean isEMailOfInactiveContactOrLocationOnly(@NonNull BPartnerId bpartnerId, @Nullable String eMail);
+
+	/**
 	 * Creates a draft contact linked to given partner.
 	 * <p>
 	 * It's up to the caller to set the other fields and then save it or not.

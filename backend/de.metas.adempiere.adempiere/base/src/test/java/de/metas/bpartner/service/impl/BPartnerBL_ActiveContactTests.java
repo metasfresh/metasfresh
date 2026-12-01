@@ -136,4 +136,91 @@ public class BPartnerBL_ActiveContactTests
 
 		assertThat(bpartnerBL.retrieveUserForLoc(location)).isNull();
 	}
+
+	private I_AD_User contactWithEMail(final String eMail, final boolean active)
+	{
+		final I_AD_User user = newInstance(I_AD_User.class);
+		user.setC_BPartner_ID(bpartner.getC_BPartner_ID());
+		user.setName("contact");
+		user.setEMail(eMail);
+		user.setIsActive(active);
+		saveRecord(user);
+		return user;
+	}
+
+	private I_C_BPartner_Location locationWithEMail(final String eMail, final boolean active)
+	{
+		final I_C_BPartner_Location loc = newInstance(I_C_BPartner_Location.class);
+		loc.setC_BPartner_ID(bpartner.getC_BPartner_ID());
+		loc.setEMail(eMail);
+		loc.setIsActive(active);
+		saveRecord(loc);
+		return loc;
+	}
+
+	private BPartnerId bpartnerId()
+	{
+		return BPartnerId.ofRepoId(bpartner.getC_BPartner_ID());
+	}
+
+	@Test
+	public void eMailOfInactiveContactOnly_isRejected()
+	{
+		contactWithEMail("old@example.org", false);
+		assertThat(bpartnerBL.isEMailOfInactiveContactOrLocationOnly(bpartnerId(), "old@example.org")).isTrue();
+	}
+
+	@Test
+	public void eMailOfInactiveLocationOnly_isRejected()
+	{
+		locationWithEMail("oldloc@example.org", false);
+		assertThat(bpartnerBL.isEMailOfInactiveContactOrLocationOnly(bpartnerId(), "oldloc@example.org")).isTrue();
+	}
+
+	@Test
+	public void eMailShared_activeAndInactiveContact_isUsable()
+	{
+		contactWithEMail("shared@example.org", false);
+		contactWithEMail("shared@example.org", true);
+		assertThat(bpartnerBL.isEMailOfInactiveContactOrLocationOnly(bpartnerId(), "shared@example.org")).isFalse();
+	}
+
+	@Test
+	public void eMailOfInactiveContactAndActiveLocation_isUsable()
+	{
+		contactWithEMail("mix@example.org", false);
+		locationWithEMail("mix@example.org", true);
+		assertThat(bpartnerBL.isEMailOfInactiveContactOrLocationOnly(bpartnerId(), "mix@example.org")).isFalse();
+	}
+
+	@Test
+	public void eMailOfInactiveContactEqualsPartnerEMail_isUsable()
+	{
+		bpartner.setEMail("partner@example.org");
+		saveRecord(bpartner);
+		contactWithEMail("partner@example.org", false);
+		assertThat(bpartnerBL.isEMailOfInactiveContactOrLocationOnly(bpartnerId(), "partner@example.org")).isFalse();
+	}
+
+	@Test
+	public void eMailUnknownToPartner_isUsable()
+	{
+		contactWithEMail("old@example.org", false);
+		assertThat(bpartnerBL.isEMailOfInactiveContactOrLocationOnly(bpartnerId(), "other@example.org")).isFalse();
+	}
+
+	@Test
+	public void eMailDiffersOnlyInCaseAndBlanks_isRejected()
+	{
+		contactWithEMail("old@example.org", false);
+		assertThat(bpartnerBL.isEMailOfInactiveContactOrLocationOnly(bpartnerId(), "  Old@Example.ORG ")).isTrue();
+	}
+
+	@Test
+	public void blankEMail_notRejected()
+	{
+		contactWithEMail("old@example.org", false);
+		assertThat(bpartnerBL.isEMailOfInactiveContactOrLocationOnly(bpartnerId(), null)).isFalse();
+		assertThat(bpartnerBL.isEMailOfInactiveContactOrLocationOnly(bpartnerId(), "  ")).isFalse();
+	}
 }
