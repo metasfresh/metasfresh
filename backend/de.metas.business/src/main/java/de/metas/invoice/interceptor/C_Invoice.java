@@ -6,29 +6,23 @@ import de.metas.adempiere.model.I_C_InvoiceLine;
 import de.metas.allocation.api.IAllocationBL;
 import de.metas.allocation.api.IAllocationDAO;
 import de.metas.bpartner.BPartnerId;
-import de.metas.bpartner.BPartnerLocationId;
 import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.time.SystemTime;
 import de.metas.document.DocTypeId;
 import de.metas.document.IDocTypeDAO;
 import de.metas.document.engine.DocStatus;
-import de.metas.document.location.DocumentLocation;
 import de.metas.document.location.IDocumentLocationBL;
-import de.metas.document.location.adapter.IDocumentLocationAdapter;
 import de.metas.i18n.AdMessageKey;
-import de.metas.inout.IInOutDAO;
-import de.metas.inout.InOutId;
 import de.metas.inout.InOutLineId;
-import de.metas.inout.location.adapter.InOutDocumentLocationAdapterFactory;
 import de.metas.invoice.InvoiceId;
+import de.metas.invoice.buyervat.InvoiceBuyerVATSnapshotService;
 import de.metas.invoice.IsPartialInvoice;
 import de.metas.invoice.due_date.InvoiceDueDateProviderService;
 import de.metas.invoice.export.async.C_Invoice_CreateExportData;
 import de.metas.invoice.location.InvoiceLocationsUpdater;
 import de.metas.invoice.service.IInvoiceBL;
 import de.metas.invoice.service.IInvoiceDAO;
-import de.metas.location.LocationId;
 import de.metas.logging.LogManager;
 import de.metas.money.CurrencyId;
 import de.metas.money.Money;
@@ -49,10 +43,8 @@ import de.metas.pricing.PriceListId;
 import de.metas.pricing.service.IPriceListDAO;
 import de.metas.pricing.service.ProductPrices;
 import de.metas.product.ProductId;
-import de.metas.tax.api.TaxId;
 import de.metas.util.Check;
 import de.metas.util.Services;
-import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.modelvalidator.annotations.DocValidate;
@@ -65,23 +57,17 @@ import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_DocType;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_Payment;
-import org.compiere.model.I_C_Tax;
-import org.compiere.model.I_M_InOut;
-import org.compiere.model.I_M_InOutLine;
-import org.compiere.model.X_C_Tax;
 import org.compiere.model.I_M_PriceList_Version;
 import org.compiere.model.ModelValidator;
 import org.compiere.util.TimeUtil;
 import org.slf4j.Logger;
 import org.springframework.stereotype.Component;
 
-import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -105,11 +91,6 @@ public class C_Invoice // 03771
 	static final AdMessageKey MSG_CreditMemoReasonMandatory = AdMessageKey.of("de.metas.invoice.CreditMemoReasonMandatory");
 
 	/**
-	 * Error shown when a tax-free intra-Community line is shipped to a location that carries no VAT ID of its own.
-	 */
-	static final AdMessageKey MSG_BuyerVATaxIDMissing = AdMessageKey.of("C_Invoice_BuyerVATaxIDMissing");
-
-	/**
 	 * CSV of {@code C_DocType_ID}s for which the {@code Line_CreditMemoReason} is mandatory before a credit memo can be
 	 * completed. Empty/unset (the core default) disables the validation entirely.
 	 */
@@ -118,6 +99,7 @@ public class C_Invoice // 03771
 	@NonNull private final PaymentReservationService paymentReservationService;
 	@NonNull private final IDocumentLocationBL documentLocationBL;
 	@NonNull private final InvoiceDueDateProviderService invoiceDueDateProviderService;
+	@NonNull private final InvoiceBuyerVATSnapshotService buyerVATSnapshotService;
 
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	@NonNull private final IPaymentTermRepository paymentTermRepository = Services.get(IPaymentTermRepository.class);
@@ -132,7 +114,6 @@ public class C_Invoice // 03771
 	@NonNull private final IOrderBL orderBL = Services.get(IOrderBL.class);
 	@NonNull private final IDocTypeDAO docTypeDAO = Services.get(IDocTypeDAO.class);
 	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
-	@NonNull private final IInOutDAO inOutDAO = Services.get(IInOutDAO.class);
 
 	// ==========================================================================
 	// Default IsPartialInvoice from C_DocType on BEFORE_NEW
@@ -612,106 +593,10 @@ public class C_Invoice // 03771
 		}
 	}
 
-	/**
-	 * Snapshots the buyer's own VAT ID and the final destination of a sales invoice with tax-free intra-Community
-	 * lines (EN 16931 category K); blocks completion when the ship-to location carries no VAT ID of its own.
-	 * Recomputed on every completion, so values copied from another invoice never survive.
-	 */
 	@DocValidate(timings = { ModelValidator.TIMING_BEFORE_COMPLETE })
 	public void snapshotBuyerVATaxID(@NonNull final I_C_Invoice invoice)
 	{
-		if (!invoice.isSOTrx())
-		{
-			return;
-		}
-
-		if (invoiceBL.isReversal(invoice))
-		{
-			copyBuyerVATSnapshot(invoiceDAO.getByIdInTrx(InvoiceId.ofRepoId(invoice.getReversal_ID())), invoice);
-			return;
-		}
-
-		final List<I_C_InvoiceLine> intraCommunityTaxFreeLines = invoiceBL.getLines(InvoiceId.ofRepoId(invoice.getC_Invoice_ID()))
-				.stream()
-				.filter(C_Invoice::isIntraCommunityTaxFree)
-				.sorted(Comparator.comparingInt(I_C_InvoiceLine::getLine))
-				.collect(Collectors.toList());
-
-		final BPartnerLocationId shipToLocationId = intraCommunityTaxFreeLines.stream()
-				.map(this::getShipmentShipToLocationIdOrNull)
-				.filter(Objects::nonNull)
-				.findFirst()
-				.orElse(null);
-
-		if (shipToLocationId != null)
-		{
-			setBuyerVATSnapshot(invoice, shipToLocationId);
-			return;
-		}
-
-		final InvoiceId sourceInvoiceId = InvoiceId.ofRepoIdOrNull(invoice.getRef_Invoice_ID());
-		if (!intraCommunityTaxFreeLines.isEmpty() && sourceInvoiceId != null)
-		{
-			copyBuyerVATSnapshot(invoiceDAO.getByIdInTrx(sourceInvoiceId), invoice);
-		}
-		else
-		{
-			clearBuyerVATSnapshot(invoice);
-		}
-	}
-
-	private static boolean isIntraCommunityTaxFree(@NonNull final I_C_InvoiceLine line)
-	{
-		final TaxId taxId = TaxId.ofRepoIdOrNull(line.getC_Tax_ID());
-		return taxId != null
-				&& X_C_Tax.EN16931VATCATEGORY_K.equals(InterfaceWrapperHelper.load(taxId, I_C_Tax.class).getEN16931VATCategory());
-	}
-
-	@Nullable
-	private BPartnerLocationId getShipmentShipToLocationIdOrNull(@NonNull final I_C_InvoiceLine line)
-	{
-		final InOutLineId shipmentLineId = InOutLineId.ofRepoIdOrNull(line.getM_InOutLine_ID());
-		if (shipmentLineId == null)
-		{
-			return null;
-		}
-
-		final I_M_InOutLine shipmentLine = inOutDAO.getLineByIdInTrx(shipmentLineId);
-		final I_M_InOut shipment = inOutDAO.getById(InOutId.ofRepoId(shipmentLine.getM_InOut_ID()));
-		final IDocumentLocationAdapter shipToAdapter = InOutDocumentLocationAdapterFactory.locationAdapter(shipment);
-		return BPartnerLocationId.ofRepoIdOrNull(shipToAdapter.getC_BPartner_ID(), shipToAdapter.getC_BPartner_Location_ID());
-	}
-
-	private void setBuyerVATSnapshot(@NonNull final I_C_Invoice invoice, @NonNull final BPartnerLocationId shipToLocationId)
-	{
-		// the location's own VAT ID only: the partner header may belong to a warehouse operator, never to the buyer
-		final String buyerVATaxID = StringUtils.trimBlankToNull(bpartnerDAO.getBPartnerLocationByIdEvenInactive(shipToLocationId).getVATaxID());
-		if (buyerVATaxID == null)
-		{
-			throw new AdempiereException(MSG_BuyerVATaxIDMissing).markAsUserValidationError();
-		}
-
-		final DocumentLocation deliverTo = documentLocationBL.getDocumentLocation(shipToLocationId);
-		invoice.setBuyerVATaxID(buyerVATaxID);
-		invoice.setDeliverTo_Location_ID(LocationId.toRepoId(deliverTo.getLocationId()));
-		invoice.setDeliverToName(bpartnerDAO.getById(shipToLocationId.getBpartnerId()).getName());
-		invoice.setDeliverToAddress(deliverTo.getBpartnerAddress());
-	}
-
-	private static void copyBuyerVATSnapshot(@NonNull final org.compiere.model.I_C_Invoice from, @NonNull final I_C_Invoice to)
-	{
-		to.setBuyerVATaxID(from.getBuyerVATaxID());
-		to.setDeliverTo_Location_ID(from.getDeliverTo_Location_ID());
-		to.setDeliverToName(from.getDeliverToName());
-		to.setDeliverToAddress(from.getDeliverToAddress());
-	}
-
-	private static void clearBuyerVATSnapshot(@NonNull final I_C_Invoice invoice)
-	{
-		invoice.setBuyerVATaxID(null);
-		invoice.setDeliverTo_Location_ID(-1);
-		invoice.setDeliverToName(null);
-		invoice.setDeliverToAddress(null);
+		buyerVATSnapshotService.snapshotAndGuard(invoice);
 	}
 
 	@DocValidate(timings = { ModelValidator.TIMING_BEFORE_COMPLETE })

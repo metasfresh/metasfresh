@@ -20,27 +20,12 @@
  * #L%
  */
 
-package de.metas.invoice.interceptor;
+package de.metas.invoice.buyervat;
 
-import com.google.common.collect.ImmutableList;
 import de.metas.adempiere.model.I_C_Invoice;
 import de.metas.adempiere.model.I_C_InvoiceLine;
-import de.metas.allocation.api.IAllocationBL;
-import de.metas.allocation.api.IAllocationDAO;
 import de.metas.business.BusinessTestHelper;
-import de.metas.document.location.impl.DocumentLocationBL;
 import de.metas.greeting.GreetingRepository;
-import de.metas.invoice.InvoiceId;
-import de.metas.invoice.due_date.InvoiceDueDateProviderService;
-import de.metas.invoice.service.IInvoiceBL;
-import de.metas.order.IOrderBL;
-import de.metas.organization.IOrgDAO;
-import de.metas.payment.api.IPaymentBL;
-import de.metas.payment.api.IPaymentDAO;
-import de.metas.payment.paymentterm.repository.IPaymentTermRepository;
-import de.metas.payment.reservation.PaymentReservationService;
-import de.metas.pricing.service.IPriceListDAO;
-import de.metas.util.Services;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
@@ -54,14 +39,8 @@ import org.compiere.model.I_M_InOut;
 import org.compiere.model.I_M_InOutLine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 
 import javax.annotation.Nullable;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -70,14 +49,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * BEFORE_COMPLETE snapshot of the buyer's own VAT ID and the final destination onto a sales invoice, and the
  * no-fallback guard for tax-free intra-Community (EN16931 category K) lines.
  */
-class C_Invoice_BuyerVATSnapshotTest
+class InvoiceBuyerVATSnapshotServiceTest
 {
 	private static final String NL_VAT_ID = "NL000000000B01";
 	private static final String NL_VAT_ID_2 = "NL000000001B01";
 	private static final String DE_VAT_ID = "DE000000000";
 
-	private IInvoiceBL invoiceBL;
-	private C_Invoice interceptor;
+	private InvoiceBuyerVATSnapshotService service;
 
 	private I_C_BPartner billToPartner;
 	private I_C_BPartner warehousePartner;
@@ -89,22 +67,7 @@ class C_Invoice_BuyerVATSnapshotTest
 		AdempiereTestHelper.get().init();
 		SpringContextHolder.registerJUnitBean(new GreetingRepository()); // required by the address renderer
 
-		Services.registerService(IOrgDAO.class, Mockito.mock(IOrgDAO.class));
-		Services.registerService(IPriceListDAO.class, Mockito.mock(IPriceListDAO.class));
-		Services.registerService(IPaymentDAO.class, Mockito.mock(IPaymentDAO.class));
-		Services.registerService(IPaymentBL.class, Mockito.mock(IPaymentBL.class));
-		Services.registerService(IAllocationBL.class, Mockito.mock(IAllocationBL.class));
-		Services.registerService(IAllocationDAO.class, Mockito.mock(IAllocationDAO.class));
-		Services.registerService(IOrderBL.class, Mockito.mock(IOrderBL.class));
-		Services.registerService(IPaymentTermRepository.class, Mockito.mock(IPaymentTermRepository.class));
-
-		invoiceBL = Mockito.mock(IInvoiceBL.class);
-		Services.registerService(IInvoiceBL.class, invoiceBL);
-
-		interceptor = new C_Invoice(
-				Mockito.mock(PaymentReservationService.class),
-				DocumentLocationBL.newInstanceForUnitTesting(),
-				Mockito.mock(InvoiceDueDateProviderService.class));
+		service = InvoiceBuyerVATSnapshotService.newInstanceForUnitTesting();
 
 		billToPartner = bpartner("Bill-to DE", DE_VAT_ID);
 		warehousePartner = bpartner("Warehouse operator", DE_VAT_ID);
@@ -119,7 +82,7 @@ class C_Invoice_BuyerVATSnapshotTest
 		final I_M_InOut shipment = shipmentTo(warehousePartner, nlLocation);
 		kLine(invoice, shipment);
 
-		interceptor.snapshotBuyerVATaxID(invoice);
+		service.snapshotAndGuard(invoice);
 
 		assertThat(invoice.getBuyerVATaxID()).isEqualTo(NL_VAT_ID);
 		assertThat(invoice.getDeliverTo_Location_ID()).isEqualTo(nlLocation.getC_Location_ID());
@@ -134,9 +97,9 @@ class C_Invoice_BuyerVATSnapshotTest
 		final I_C_Invoice invoice = salesInvoice();
 		kLine(invoice, shipmentTo(warehousePartner, nlLocation));
 
-		assertThatThrownBy(() -> interceptor.snapshotBuyerVATaxID(invoice))
+		assertThatThrownBy(() -> service.snapshotAndGuard(invoice))
 				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining(C_Invoice.MSG_BuyerVATaxIDMissing.toAD_Message());
+				.hasMessageContaining(InvoiceBuyerVATSnapshotService.MSG_BuyerVATaxIDMissing.toAD_Message());
 		assertThat(invoice.getBuyerVATaxID()).isNull();
 	}
 
@@ -147,7 +110,7 @@ class C_Invoice_BuyerVATSnapshotTest
 		final I_C_Invoice invoice = salesInvoice();
 		line(invoice, shipmentTo(warehousePartner, nlLocation), "S");
 
-		interceptor.snapshotBuyerVATaxID(invoice);
+		service.snapshotAndGuard(invoice);
 
 		assertSnapshotEmpty(invoice);
 	}
@@ -162,7 +125,7 @@ class C_Invoice_BuyerVATSnapshotTest
 		invoice.setDeliverToAddress("stale address");
 		line(invoice, null, "S");
 
-		interceptor.snapshotBuyerVATaxID(invoice);
+		service.snapshotAndGuard(invoice);
 
 		assertSnapshotEmpty(invoice);
 	}
@@ -176,7 +139,7 @@ class C_Invoice_BuyerVATSnapshotTest
 		invoice.setDeliverToName("stale");
 		kLine(invoice, shipmentTo(warehousePartner, nlLocation));
 
-		interceptor.snapshotBuyerVATaxID(invoice);
+		service.snapshotAndGuard(invoice);
 
 		assertThat(invoice.getBuyerVATaxID()).isEqualTo(NL_VAT_ID);
 		assertThat(invoice.getDeliverToName()).isEqualTo(warehousePartner.getName());
@@ -197,9 +160,8 @@ class C_Invoice_BuyerVATSnapshotTest
 		final I_C_Invoice reversal = salesInvoice();
 		reversal.setReversal_ID(original.getC_Invoice_ID());
 		kLine(reversal, shipmentTo(warehousePartner, nlLocation));
-		Mockito.when(invoiceBL.isReversal(reversal)).thenReturn(true);
 
-		interceptor.snapshotBuyerVATaxID(reversal);
+		service.snapshotAndGuard(reversal);
 
 		assertThat(reversal.getBuyerVATaxID()).isEqualTo(NL_VAT_ID);
 		assertThat(reversal.getDeliverTo_Location_ID()).isEqualTo(4711);
@@ -221,7 +183,7 @@ class C_Invoice_BuyerVATSnapshotTest
 		creditMemo.setRef_Invoice_ID(source.getC_Invoice_ID());
 		kLine(creditMemo, null);
 
-		interceptor.snapshotBuyerVATaxID(creditMemo);
+		service.snapshotAndGuard(creditMemo);
 
 		assertThat(creditMemo.getBuyerVATaxID()).isEqualTo(NL_VAT_ID);
 		assertThat(creditMemo.getDeliverTo_Location_ID()).isEqualTo(4711);
@@ -241,9 +203,9 @@ class C_Invoice_BuyerVATSnapshotTest
 		invoice.setRef_Invoice_ID(source.getC_Invoice_ID());
 		kLine(invoice, shipmentTo(warehousePartner, nlLocation));
 
-		assertThatThrownBy(() -> interceptor.snapshotBuyerVATaxID(invoice))
+		assertThatThrownBy(() -> service.snapshotAndGuard(invoice))
 				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining(C_Invoice.MSG_BuyerVATaxIDMissing.toAD_Message());
+				.hasMessageContaining(InvoiceBuyerVATSnapshotService.MSG_BuyerVATaxIDMissing.toAD_Message());
 	}
 
 	@Test
@@ -252,7 +214,7 @@ class C_Invoice_BuyerVATSnapshotTest
 		final I_C_Invoice invoice = salesInvoice();
 		kLine(invoice, null);
 
-		interceptor.snapshotBuyerVATaxID(invoice);
+		service.snapshotAndGuard(invoice);
 
 		assertSnapshotEmpty(invoice);
 	}
@@ -263,15 +225,30 @@ class C_Invoice_BuyerVATSnapshotTest
 		final I_C_BPartner_Location nlLocation1 = location(warehousePartner, "NL", NL_VAT_ID);
 		final I_C_BPartner_Location nlLocation2 = location(warehousePartner, "NL", NL_VAT_ID_2);
 		final I_C_Invoice invoice = salesInvoice();
-		final I_C_InvoiceLine lineB = kLine(invoice, shipmentTo(warehousePartner, nlLocation2), 20);
-		final I_C_InvoiceLine lineA = kLine(invoice, shipmentTo(warehousePartner, nlLocation1), 10);
-		Mockito.when(invoiceBL.getLines(InvoiceId.ofRepoId(invoice.getC_Invoice_ID())))
-				.thenReturn(ImmutableList.of(lineB, lineA)); // deliberately not in line order
+		kLine(invoice, shipmentTo(warehousePartner, nlLocation2), 20); // deliberately created before the lower line number
+		kLine(invoice, shipmentTo(warehousePartner, nlLocation1), 10);
 
-		interceptor.snapshotBuyerVATaxID(invoice);
+		service.snapshotAndGuard(invoice);
 
 		assertThat(invoice.getBuyerVATaxID()).isEqualTo(NL_VAT_ID);
 		assertThat(invoice.getDeliverTo_Location_ID()).isEqualTo(nlLocation1.getC_Location_ID());
+	}
+
+	@Test
+	void severalKLines_laterLineShippedToLocationWithoutOwnVatId_blocksCompletion()
+	{
+		final I_C_BPartner_Location nlLocationWithVat = location(warehousePartner, "NL", NL_VAT_ID);
+		final I_C_BPartner_Location nlLocationWithoutVat = location(warehousePartner, "NL", null);
+		final I_C_Invoice invoice = salesInvoice();
+		kLine(invoice, shipmentTo(warehousePartner, nlLocationWithVat), 10);
+		kLine(invoice, shipmentTo(warehousePartner, nlLocationWithoutVat), 20);
+
+		assertThatThrownBy(() -> service.snapshotAndGuard(invoice))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(InvoiceBuyerVATSnapshotService.MSG_BuyerVATaxIDMissing.toAD_Message());
+		// the message names the offending line and its delivery address
+		assertThatThrownBy(() -> service.snapshotAndGuard(invoice))
+				.hasMessageContaining("20: " + warehousePartner.getName());
 	}
 
 	@Test
@@ -282,7 +259,7 @@ class C_Invoice_BuyerVATSnapshotTest
 		invoice.setBuyerVATaxID("untouched");
 		line(invoice, null, "S");
 
-		interceptor.snapshotBuyerVATaxID(invoice);
+		service.snapshotAndGuard(invoice);
 
 		assertThat(invoice.getBuyerVATaxID()).isEqualTo("untouched");
 	}
@@ -332,15 +309,7 @@ class C_Invoice_BuyerVATSnapshotTest
 		invoice.setIsSOTrx(true);
 		invoice.setC_BPartner_ID(billToPartner.getC_BPartner_ID());
 		InterfaceWrapperHelper.saveRecord(invoice);
-		Mockito.when(invoiceBL.getLines(InvoiceId.ofRepoId(invoice.getC_Invoice_ID()))).thenAnswer(inv -> invoiceLines(invoice));
 		return invoice;
-	}
-
-	private final Map<Integer, List<I_C_InvoiceLine>> linesByInvoiceId = new HashMap<>();
-
-	private List<I_C_InvoiceLine> invoiceLines(final I_C_Invoice invoice)
-	{
-		return linesByInvoiceId.getOrDefault(invoice.getC_Invoice_ID(), Collections.emptyList());
 	}
 
 	private I_M_InOut shipmentTo(final I_C_BPartner partner, final I_C_BPartner_Location location)
@@ -387,7 +356,6 @@ class C_Invoice_BuyerVATSnapshotTest
 		}
 		InterfaceWrapperHelper.saveRecord(line);
 
-		linesByInvoiceId.computeIfAbsent(invoice.getC_Invoice_ID(), k -> new ArrayList<>()).add(line);
 		return line;
 	}
 }
