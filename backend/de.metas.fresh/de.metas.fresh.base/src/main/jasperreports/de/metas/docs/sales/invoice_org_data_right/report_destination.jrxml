@@ -11,7 +11,7 @@
 	<field name="destination_address" class="java.lang.String"/>
 	<field name="destination_vataxid" class="java.lang.String"/>
 	<title>
-		<band height="52" splitType="Stretch">
+		<band height="65" splitType="Stretch">
 			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
 				<reportElement positionType="Float" x="0" y="0" width="410" height="13" isRemoveLineWhenBlank="true" uuid="6d2b8f31-4c5e-4a7b-8f22-1b2c3d4e5f62"/>
 				<textElement textAlignment="Left">
