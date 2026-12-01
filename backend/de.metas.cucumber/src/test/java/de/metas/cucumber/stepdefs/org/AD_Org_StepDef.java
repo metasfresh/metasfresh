@@ -23,8 +23,10 @@
 package de.metas.cucumber.stepdefs.org;
 
 import de.metas.common.util.CoalesceUtil;
+import de.metas.cucumber.stepdefs.DataTableRow;
+import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
-import de.metas.cucumber.stepdefs.StepDefConstants;
+import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.ValueAndName;
 import de.metas.organization.IOrgDAO;
 import de.metas.util.Services;
@@ -37,7 +39,6 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.assertj.core.api.Assertions;
 import org.compiere.model.I_AD_Org;
 
-import java.util.List;
 import java.util.Map;
 
 import static de.metas.cucumber.stepdefs.StepDefConstants.TABLECOLUMN_IDENTIFIER;
@@ -55,40 +56,53 @@ public class AD_Org_StepDef
 		this.orgTable = orgTable;
 	}
 
+	/**
+	 * Creates an AD_Org, or updates the existing one with the same Value (upsert by Value).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns <b>AD_Org_ID.Identifier</b> — (required) step-def identifier of the organization<br>
+	 *                   <b>Name</b> — (required) organization name<br>
+	 *                   <b>Value</b> — (optional) search key; when absent, a unique one is generated<br>
+	 *                   <b>IsBuyerVATaxIDRequiredOnDelivery</b> — (optional) {@code Y}/{@code N}; when absent, an existing organization keeps its setting<br>
+	 * @cucumber.depends StepDefData: AD_Org_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And metasfresh contains AD_Org:
+	 *   | AD_Org_ID.Identifier | Value   | Name     | IsBuyerVATaxIDRequiredOnDelivery |
+	 *   | org_1                | ORG1    | Org One  | true                             |
+	 * </pre>
+	 */
 	@Given("metasfresh contains AD_Org:")
 	public void metasfresh_contains_ad_orgs(@NonNull final DataTable dataTable)
 	{
-		final List<Map<String, String>> tableRows = dataTable.asMaps(String.class, String.class);
-		for (final Map<String, String> tableRow : tableRows)
-		{
-			final String orgIdentifier = DataTableUtil.extractStringForColumnName(tableRow, I_AD_Org.COLUMNNAME_AD_Org_ID + "." + StepDefConstants.TABLECOLUMN_IDENTIFIER);
-			final String name = DataTableUtil.extractStringForColumnName(tableRow, I_AD_Org.COLUMNNAME_Name);
-			// Value is optional: without it a unique one is generated, so each run gets a new organisation instead of the one of a previous run
-			final String value = CoalesceUtil.coalesceSuppliersNotNull(
-					() -> DataTableUtil.extractStringOrNullForColumnName(tableRow, I_AD_Org.COLUMNNAME_Value),
-					() -> ValueAndName.unique(orgIdentifier).getValue());
+		DataTableRows.of(dataTable)
+				.setAdditionalRowIdentifierColumnName(I_AD_Org.COLUMNNAME_AD_Org_ID)
+				.forEach(this::createOrUpdateOrg);
+	}
 
-			final I_AD_Org orgRecord = CoalesceUtil.coalesce(queryBL.createQueryBuilder(I_AD_Org.class)
-																	 .addEqualsFilter(I_AD_Org.COLUMNNAME_Value, value)
-																	 .create()
-																	 .firstOnly(I_AD_Org.class),
-															 InterfaceWrapperHelper.newInstanceOutOfTrx(I_AD_Org.class));
+	private void createOrUpdateOrg(@NonNull final DataTableRow row)
+	{
+		final StepDefDataIdentifier orgIdentifier = row.getAsIdentifier();
+		final String name = row.getAsString(I_AD_Org.COLUMNNAME_Name);
+		// Value is optional: without it a unique one is generated, so each run gets a new organisation instead of the one of a previous run
+		final String value = row.getAsOptionalString(I_AD_Org.COLUMNNAME_Value)
+				.orElseGet(() -> ValueAndName.unique(orgIdentifier.getAsString()).getValue());
 
-			Assertions.assertThat(orgRecord).isNotNull();
+		final I_AD_Org orgRecord = CoalesceUtil.coalesce(queryBL.createQueryBuilder(I_AD_Org.class)
+																 .addEqualsFilter(I_AD_Org.COLUMNNAME_Value, value)
+																 .create()
+																 .firstOnly(I_AD_Org.class),
+														 InterfaceWrapperHelper.newInstanceOutOfTrx(I_AD_Org.class));
 
-			orgRecord.setName(name);
-			orgRecord.setValue(value);
-			// optional: when the column is absent, an existing organization keeps its current setting
-			final Boolean buyerVATaxIDRequiredOnDelivery = DataTableUtil.extractBooleanForColumnNameOrNull(tableRow, "OPT." + I_AD_Org.COLUMNNAME_IsBuyerVATaxIDRequiredOnDelivery);
-			if (buyerVATaxIDRequiredOnDelivery != null)
-			{
-				orgRecord.setIsBuyerVATaxIDRequiredOnDelivery(buyerVATaxIDRequiredOnDelivery);
-			}
+		Assertions.assertThat(orgRecord).isNotNull();
 
-			orgDAO.save(orgRecord);
+		orgRecord.setName(name);
+		orgRecord.setValue(value);
+		row.getAsOptionalBoolean(I_AD_Org.COLUMNNAME_IsBuyerVATaxIDRequiredOnDelivery).ifPresent(orgRecord::setIsBuyerVATaxIDRequiredOnDelivery);
 
-			orgTable.putOrReplace(orgIdentifier, orgRecord);
-		}
+		orgDAO.save(orgRecord);
+
+		orgTable.putOrReplace(orgIdentifier, orgRecord);
 	}
 
 	@And("load AD_Org:")

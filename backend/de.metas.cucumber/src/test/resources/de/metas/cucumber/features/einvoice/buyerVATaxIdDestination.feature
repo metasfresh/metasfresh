@@ -21,8 +21,8 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
 
     # ── Seller: own organization with a conformant organization business partner (as the CII mapper reads it) ──
     And metasfresh contains AD_Org:
-      | AD_Org_ID.Identifier | Value     | Name           | OPT.IsBuyerVATaxIDRequiredOnDelivery |
-      | sellerOrg            | BVDSELLER | Seller Org BVD | true                                 |
+      | AD_Org_ID.Identifier | Value     | Name           | IsBuyerVATaxIDRequiredOnDelivery |
+      | sellerOrg            | BVDSELLER | Seller Org BVD | true                             |
     And metasfresh contains M_PricingSystems
       | Identifier | Name           | Value          |
       | ps_1       | pricing_system | pricing_system |
@@ -309,9 +309,9 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
   @Id:BVD_TC6
   Scenario: Organization switch off - a delivery address without a VAT ID of its own does not block completing the invoice, and no buyer VAT ID is snapshotted
     Given metasfresh contains AD_Org:
-      | AD_Org_ID.Identifier | Value     | Name           | OPT.IsBuyerVATaxIDRequiredOnDelivery |
-      | sellerOrg            | BVDSELLER | Seller Org BVD | false                                |
-    # a ZUGFeRD recipient additionally needs the destination country (BR-IC-12) from the snapshot, so the switched-off case is a plain invoice recipient
+      | AD_Org_ID.Identifier | Value     | Name           | IsBuyerVATaxIDRequiredOnDelivery |
+      | sellerOrg            | BVDSELLER | Seller Org BVD | false                            |
+    # the guard in snapshotAndGuard runs before the ZUGFeRD gate, so only the switch decides here; a ZUGFeRD recipient additionally needs the destination country (BR-IC-12) from the snapshot, so the switched-off case is a plain invoice recipient
     And update C_BPartner:
       | Identifier | IsEInvoiceRecipeint |
       | buyer      | N                   |

@@ -150,6 +150,22 @@ class InvoiceBuyerVATSnapshotServiceTest
 	}
 
 	@Test
+	void orgSwitchOff_severalKLines_firstLocationWithoutVatId_snapshotsFirstLocationWithOwnVatId()
+	{
+		org = org(false);
+		final I_C_BPartner_Location withoutVat = location(warehousePartner, "NL", null);
+		final I_C_BPartner_Location withVat = location(warehousePartner, "NL", NL_VAT_ID);
+		final I_C_Invoice invoice = salesInvoice();
+		kLine(invoice, shipmentTo(warehousePartner, withoutVat), 10);
+		kLine(invoice, shipmentTo(warehousePartner, withVat), 20);
+
+		service.snapshotAndGuard(invoice);
+
+		assertThat(invoice.getBuyerVATaxID()).isEqualTo(NL_VAT_ID);
+		assertThat(invoice.getDeliverTo_Location_ID()).isEqualTo(withVat.getC_Location_ID());
+	}
+
+	@Test
 	void nonKLine_locationVatIdBlank_noGuard_noSnapshot()
 	{
 		final I_C_BPartner_Location nlLocation = location(warehousePartner, "NL", null);

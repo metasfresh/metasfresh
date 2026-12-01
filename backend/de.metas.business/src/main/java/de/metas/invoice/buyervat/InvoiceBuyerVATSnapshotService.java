@@ -121,11 +121,14 @@ public class InvoiceBuyerVATSnapshotService
 				assertShipToLocationsHaveOwnVATaxID(shipToLocationIdsByLine, ownVATaxIDs);
 			}
 
-			final BPartnerLocationId snapshotLocationId = shipToLocationIdsByLine.values().iterator().next();
-			final String buyerVATaxID = ownVATaxIDs.get(snapshotLocationId);
-			if (buyerVATaxID != null)
+			// first ship-to (by line number) that has a VAT ID of its own; with the switch on, that is the first ship-to, as all have one
+			final BPartnerLocationId snapshotLocationId = shipToLocationIdsByLine.values().stream()
+					.filter(ownVATaxIDs::containsKey)
+					.findFirst()
+					.orElse(null);
+			if (snapshotLocationId != null)
 			{
-				setSnapshot(invoice, snapshotLocationId, buyerVATaxID);
+				setSnapshot(invoice, snapshotLocationId, ownVATaxIDs.get(snapshotLocationId));
 			}
 			else
 			{
