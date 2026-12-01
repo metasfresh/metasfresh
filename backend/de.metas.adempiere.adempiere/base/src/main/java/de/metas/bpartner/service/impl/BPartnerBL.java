@@ -232,6 +232,22 @@ public class BPartnerBL implements IBPartnerBL
 	}
 
 	@Override
+	public boolean isActiveContact(@NonNull final UserId contactId)
+	{
+		final I_AD_User contact = InterfaceWrapperHelper.load(contactId.getRepoId(), I_AD_User.class);
+		return contact != null && contact.isActive();
+	}
+
+	@Override
+	public List<I_AD_User> retrieveActiveContacts(@NonNull final I_C_BPartner bpartner)
+	{
+		return bpartnersRepo.retrieveContacts(bpartner)
+				.stream()
+				.filter(I_AD_User::isActive)
+				.collect(ImmutableList.toImmutableList());
+	}
+
+	@Override
 	public I_AD_User createDraftContact(final org.compiere.model.I_C_BPartner bpartner)
 	{
 		final I_AD_User contact = InterfaceWrapperHelper.newInstance(I_AD_User.class, bpartner);
@@ -376,7 +392,10 @@ public class BPartnerBL implements IBPartnerBL
 	@Nullable
 	private I_AD_User retrieveUserForLoc(final Properties ctx, final int bPartnerId, final int bPartnerLocationId, final String trxName)
 	{
-		final List<I_AD_User> users = bpartnersRepo.retrieveContacts(ctx, bPartnerId, trxName);
+		final List<I_AD_User> users = bpartnersRepo.retrieveContacts(ctx, bPartnerId, trxName)
+				.stream()
+				.filter(I_AD_User::isActive)
+				.collect(ImmutableList.toImmutableList());
 
 		if (bPartnerLocationId > 0)
 		{

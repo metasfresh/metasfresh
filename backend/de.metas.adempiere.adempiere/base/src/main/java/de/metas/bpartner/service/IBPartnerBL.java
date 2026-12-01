@@ -105,6 +105,16 @@ public interface IBPartnerBL extends ISingletonService
 	I_AD_User retrieveShipContact(I_C_BPartner bpartner);
 
 	/**
+	 * @return true iff the given contact exists and is active
+	 */
+	boolean isActiveContact(@NonNull UserId contactId);
+
+	/**
+	 * @return the active contacts of the given partner, in the same order as {@link IBPartnerDAO#retrieveContacts(I_C_BPartner)}
+	 */
+	List<I_AD_User> retrieveActiveContacts(@NonNull I_C_BPartner bpartner);
+
+	/**
 	 * Creates a draft contact linked to given partner.
 	 * <p>
 	 * It's up to the caller to set the other fields and then save it or not.
