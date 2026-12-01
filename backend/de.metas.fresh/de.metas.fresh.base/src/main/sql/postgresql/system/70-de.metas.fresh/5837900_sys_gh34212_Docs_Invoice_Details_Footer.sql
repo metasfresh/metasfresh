@@ -71,7 +71,7 @@ SELECT i.descriptionbottom,
        report.TaxNote(NULL, p_Invoice_ID, p_Language)                                                 AS taxnote,
        de_metas_endcustomer_fresh_reports.Is_Advance_Payment_Invoice(i.C_Invoice_ID)                  AS isAdvancePayment,
        CASE
-           WHEN dt.docbasetype = 'ARC'
+           WHEN dt.docbasetype IN ('ARC', 'APC')
                THEN 'Y'
                ELSE 'N'
        END                                                                              AS isCreditMemo
