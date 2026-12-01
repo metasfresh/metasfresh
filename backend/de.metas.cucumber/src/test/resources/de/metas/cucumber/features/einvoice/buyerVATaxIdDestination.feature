@@ -411,10 +411,13 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
       | invoiceCandidate                  | invoice                 | IP        |
     And the invoice identified by invoice is completed
 
-    # one invoice line for both shipments; it is linked to them by its two material matches
-    Then validate created invoice lines
-      | C_InvoiceLine_ID.Identifier | C_Invoice_ID.Identifier | M_Product_ID.Identifier | QtyInvoiced | C_Tax_ID | Processed |
-      | invoiceLine                 | invoice                 | product                 | 10          | taxFree  | true      |
+    # exactly one invoice line for both shipments: it has no shipment line of its own and is linked to them by its two material matches
+    Then validate invoice lines for invoice:
+      | M_Product_ID | QtyInvoiced | M_InOutLine_ID | C_Tax_ID | Processed |
+      | product      | 10          | null           | taxFree  | true      |
+    And validate created invoice lines
+      | C_InvoiceLine_ID | C_Invoice_ID | M_Product_ID | QtyInvoiced |
+      | invoiceLine      | invoice      | product      | 10          |
     And M_MatchInv are found
       | M_MatchInv_ID | C_InvoiceLine_ID | M_InOutLine_ID |
       | matchInv1     | invoiceLine      | shipmentLine1  |
