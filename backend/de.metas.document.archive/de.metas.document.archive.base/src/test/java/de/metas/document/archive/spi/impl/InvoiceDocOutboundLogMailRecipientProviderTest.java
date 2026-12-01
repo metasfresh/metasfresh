@@ -387,6 +387,140 @@ public class InvoiceDocOutboundLogMailRecipientProviderTest
 		}
 	}
 
+	@Nested
+	class inactiveContacts
+	{
+		private I_AD_User createUser(final String identifier, final org.compiere.model.I_C_BPartner partner, final boolean active)
+		{
+			final I_AD_User user = newInstance(I_AD_User.class);
+			user.setName(identifier);
+			user.setEMail(identifier + "@contact.test");
+			user.setC_BPartner_ID(partner.getC_BPartner_ID());
+			user.setIsActive(active);
+			saveRecord(user);
+			return user;
+		}
+
+		private I_AD_User createActiveInvoiceEmailContact()
+		{
+			final I_AD_User user = newInstance(I_AD_User.class);
+			user.setName("billContactActive");
+			user.setEMail("billContactActive@contact.test");
+			user.setC_BPartner_ID(billBPartnerRecord.getC_BPartner_ID());
+			user.setIsInvoiceEmailEnabled("Y");
+			saveRecord(user);
+			return user;
+		}
+
+		private Optional<DocOutBoundRecipients> provide()
+		{
+			return invoiceDocOutboundLogMailRecipientProvider.provideMailRecipient(
+					DocOutboundLogMailRecipientRequest.builder()
+							.recordRef(TableRecordReference.of(I_C_Invoice.Table_Name, invoiceRecord.getC_Invoice_ID()))
+							.clientId(ClientId.ofRepoId(invoiceRecord.getAD_Client_ID()))
+							.orgId(OrgId.ofRepoId(invoiceRecord.getAD_Org_ID()))
+							.build());
+		}
+
+		private DocOutBoundRecipientCC provideCC()
+		{
+			return provide().map(DocOutBoundRecipients::getCc).orElse(null);
+		}
+
+		private void enableCcToMemberAndSetOrderContact(final I_AD_User orderContact)
+		{
+			billBPartnerRecord.setIsInvoiceEmailCcToMember(true);
+			saveRecord(billBPartnerRecord);
+			orderRecord.setAD_User_ID(orderContact.getAD_User_ID());
+			saveRecord(orderRecord);
+		}
+
+		private I_AD_User createShipToDefault(final boolean active)
+		{
+			final I_AD_User user = createUser("defaultShipContact", shipToBPartnerRecord, active);
+			user.setIsShipToContact_Default(true);
+			saveRecord(user);
+			return user;
+		}
+
+		// TC3d
+		@Test
+		void invoiceContactInactive_mailsActiveInvoiceEmailContact()
+		{
+			final I_AD_User inactive = createUser("billContactInactive", billBPartnerRecord, false);
+			final I_AD_User active = createActiveInvoiceEmailContact();
+			invoiceRecord.setAD_User_ID(inactive.getAD_User_ID());
+			saveRecord(invoiceRecord);
+
+			final Optional<DocOutBoundRecipients> result = provide();
+
+			assertThat(result).isPresent();
+			assertThat(result.get().getTo().getId().getRepoId()).isEqualTo(active.getAD_User_ID());
+			assertThat(result.get().getTo().getEmailAddress()).isEqualTo("billContactActive@contact.test");
+		}
+
+		// TC3d
+		@Test
+		void ccOrderContactInactive_usesActiveShipToDefault()
+		{
+			final I_AD_User inactiveOrderContact = createUser("orderContactInactive", shipToBPartnerRecord, false);
+			final I_AD_User shipToDefault = createShipToDefault(true);
+			enableCcToMemberAndSetOrderContact(inactiveOrderContact);
+
+			final DocOutBoundRecipientCC cc = provideCC();
+
+			assertThat(cc).isNotNull();
+			assertThat(cc.getId().getRepoId()).isEqualTo(shipToDefault.getAD_User_ID());
+			assertThat(cc.getEmailAddress()).isEqualTo("defaultShipContact@contact.test");
+		}
+
+		// TC3d
+		@Test
+		void ccShipToDefaultInactive_noCc()
+		{
+			final I_AD_User inactiveOrderContact = createUser("orderContactInactive", shipToBPartnerRecord, false);
+			createShipToDefault(false);
+			enableCcToMemberAndSetOrderContact(inactiveOrderContact);
+
+			assertThat(provideCC()).isNull();
+		}
+
+		// TC4c
+		@Test
+		void documentEMailOfInactiveContact_propagationOn_notUsed()
+		{
+			createSysConfigOrderEmailPropagation(I_C_Doc_Outbound_Log.Table_Name);
+			createUser("billContactInactive", billBPartnerRecord, false);
+			final I_AD_User active = createActiveInvoiceEmailContact();
+			invoiceRecord.setEMail("billContactInactive@contact.test");
+			saveRecord(invoiceRecord);
+
+			final Optional<DocOutBoundRecipients> result = provide();
+
+			assertThat(result).isPresent();
+			assertThat(result.get().getTo().getId().getRepoId()).isEqualTo(active.getAD_User_ID());
+			assertThat(result.get().getTo().getEmailAddress()).isEqualTo("billContactActive@contact.test");
+		}
+
+		// TC4f2
+		@Test
+		void documentEMailEqualsPartnerEMail_propagationOn_used()
+		{
+			createSysConfigOrderEmailPropagation(I_C_Doc_Outbound_Log.Table_Name);
+			billBPartnerRecord.setEMail("partner@contact.test");
+			saveRecord(billBPartnerRecord);
+			final I_AD_User active = createActiveInvoiceEmailContact();
+			invoiceRecord.setEMail("partner@contact.test");
+			saveRecord(invoiceRecord);
+
+			final Optional<DocOutBoundRecipients> result = provide();
+
+			assertThat(result).isPresent();
+			assertThat(result.get().getTo().getId().getRepoId()).isEqualTo(active.getAD_User_ID());
+			assertThat(result.get().getTo().getEmailAddress()).isEqualTo("partner@contact.test");
+		}
+	}
+
 	private void createSysConfigOrderEmailPropagation(final String value)
 	{
 		final I_AD_SysConfig sysConfig = newInstance(I_AD_SysConfig.class);
