@@ -30,7 +30,6 @@ import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -71,7 +70,12 @@ public class CiiMapper_BuyerVATDeliverToTest
 		invoice.setDeliverTo_Location_ID(deliverToLocation.getC_Location_ID());
 		saveRecord(invoice);
 
-		final XmlAssert xml = toXmlAssert(map(invoice));
+		final CrossIndustryInvoiceType cii = map(invoice);
+		final XmlAssert xml = toXmlAssert(cii);
+
+		// EN 16931 schematron (bundled CiiValidator): BR-IC-02 / BR-IC-12 satisfied, no fatal/error rule at all
+		final CiiValidationResult validation = new CiiValidator().validate(toXml(cii));
+		assertThat(validation.getFatalAndErrorRuleIds()).isEmpty();
 
 		// BT-48 = snapshot (BR-IC-02), not the partner's header VAT id
 		xml.valueByXPath(BUYER + "/ram:SpecifiedTaxRegistration/ram:ID").isEqualTo(SNAPSHOT_NL_VAT_ID);
@@ -100,7 +104,11 @@ public class CiiMapper_BuyerVATDeliverToTest
 	{
 		final I_C_Invoice invoice = newKInvoice();
 
-		final XmlAssert xml = toXmlAssert(map(invoice));
+		final CrossIndustryInvoiceType cii = map(invoice);
+		final XmlAssert xml = toXmlAssert(cii);
+
+		// negative control: without the deliver-to party BR-IC-12 fires (proves the validator sees the difference)
+		assertThat(new CiiValidator().validate(toXml(cii)).getFatalAndErrorRuleIds()).contains("BR-IC-12");
 
 		xml.valueByXPath(BUYER + "/ram:SpecifiedTaxRegistration/ram:ID").isEqualTo(HEADER_VAT_ID);
 		xml.valueByXPath("count(" + SHIP_TO + ")").isEqualTo("0");
@@ -185,7 +193,7 @@ public class CiiMapper_BuyerVATDeliverToTest
 		final I_C_Invoice invoice = newInstance(I_C_Invoice.class);
 		invoice.setAD_Org_ID(org.getAD_Org_ID());
 		invoice.setDocumentNo("RE-2024-K001");
-		invoice.setDateInvoiced(Timestamp.from(LocalDate.of(2024, 6, 15).atStartOfDay(ZoneOffset.UTC).toInstant()));
+		invoice.setDateInvoiced(Timestamp.valueOf(LocalDate.of(2024, 6, 15).atStartOfDay()));
 		invoice.setC_Currency_ID(currency.getC_Currency_ID());
 		invoice.setC_DocType_ID(docType.getC_DocType_ID());
 		invoice.setC_BPartner_ID(buyerBP.getC_BPartner_ID());

@@ -72,6 +72,7 @@ import de.metas.tax.api.ITaxBL;
 import de.metas.tax.api.Tax;
 import de.metas.tax.api.TaxId;
 import de.metas.util.Check;
+import de.metas.util.StringUtils;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
@@ -422,7 +423,7 @@ public class CiiMapper
 
 		// BG-13 / BT-70 / BG-15 / BT-80 Deliver-to party — only for invoices carrying a buyer-VAT snapshot
 		// (tax-free intra-Community supply, EN16931 VAT category K; BR-IC-12). Built solely from the
-		// snapshot columns and the frozen C_Location copy, never from the live shipment or bpartner location.
+		// snapshot columns and the C_Location captured at completion, never from the live shipment or bpartner location.
 		if (hasBuyerVatSnapshot(invoice) && invoice.getDeliverTo_Location_ID() > 0)
 		{
 			delivery.setShipToTradeParty(buildDeliverToParty(invoice));
@@ -433,8 +434,7 @@ public class CiiMapper
 
 	private static boolean hasBuyerVatSnapshot(@NonNull final I_C_Invoice invoice)
 	{
-		final String snapshot = invoice.getBuyerVATaxID();
-		return snapshot != null && !snapshot.trim().isEmpty();
+		return StringUtils.trimBlankToNull(invoice.getBuyerVATaxID()) != null;
 	}
 
 	private TradePartyType buildDeliverToParty(@NonNull final I_C_Invoice invoice)
@@ -442,13 +442,13 @@ public class CiiMapper
 		final TradePartyType deliverTo = new TradePartyType();
 
 		// BT-70 Deliver to party name — snapshot DeliverToName
-		final String name = invoice.getDeliverToName();
-		if (name != null && !name.trim().isEmpty())
+		final String name = StringUtils.trimBlankToNull(invoice.getDeliverToName());
+		if (name != null)
 		{
 			deliverTo.setName(text(name));
 		}
 
-		// BG-15 Deliver to address incl. BT-80 country code — from the frozen C_Location copy
+		// BG-15 Deliver to address incl. BT-80 country code — from the C_Location captured at completion
 		deliverTo.setPostalTradeAddress(buildAddress(repo.getLocation(invoice.getDeliverTo_Location_ID())));
 		return deliverTo;
 	}
@@ -849,7 +849,7 @@ public class CiiMapper
 			// Source: the invoice snapshot BuyerVATaxID when present (tax-free intra-Community supply,
 			// frozen at completion so re-exports stay stable); otherwise the partner's VATaxID.
 			final String buyerVataxId = hasBuyerVatSnapshot(invoice)
-					? invoice.getBuyerVATaxID().trim()
+					? StringUtils.trimBlankToNull(invoice.getBuyerVATaxID())
 					: buyerBP.getVATaxID();
 			if (buyerVataxId != null && !buyerVataxId.isEmpty())
 			{
