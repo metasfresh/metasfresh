@@ -420,7 +420,37 @@ public class CiiMapper
 		event.setOccurrenceDateTime(toDateTime(invoice.getDateInvoiced()));
 		delivery.setActualDeliverySupplyChainEvent(event);
 
+		// BG-13 / BT-70 / BG-15 / BT-80 Deliver-to party — only for invoices carrying a buyer-VAT snapshot
+		// (tax-free intra-Community supply, EN16931 VAT category K; BR-IC-12). Built solely from the
+		// snapshot columns and the frozen C_Location copy, never from the live shipment or bpartner location.
+		if (hasBuyerVatSnapshot(invoice) && invoice.getDeliverTo_Location_ID() > 0)
+		{
+			delivery.setShipToTradeParty(buildDeliverToParty(invoice));
+		}
+
 		return delivery;
+	}
+
+	private static boolean hasBuyerVatSnapshot(@NonNull final I_C_Invoice invoice)
+	{
+		final String snapshot = invoice.getBuyerVATaxID();
+		return snapshot != null && !snapshot.trim().isEmpty();
+	}
+
+	private TradePartyType buildDeliverToParty(@NonNull final I_C_Invoice invoice)
+	{
+		final TradePartyType deliverTo = new TradePartyType();
+
+		// BT-70 Deliver to party name — snapshot DeliverToName
+		final String name = invoice.getDeliverToName();
+		if (name != null && !name.trim().isEmpty())
+		{
+			deliverTo.setName(text(name));
+		}
+
+		// BG-15 Deliver to address incl. BT-80 country code — from the frozen C_Location copy
+		deliverTo.setPostalTradeAddress(buildAddress(repo.getLocation(invoice.getDeliverTo_Location_ID())));
+		return deliverTo;
 	}
 
 	// ===== BG-25 Invoice line item =====
@@ -815,8 +845,12 @@ public class CiiMapper
 					? companyName
 					: buyerBP.getName()));
 
-			// BT-48 Buyer VAT identifier (Umsatzsteuer-ID, scheme VA) — source: VATaxID
-			final String buyerVataxId = buyerBP.getVATaxID();
+			// BT-48 Buyer VAT identifier (Umsatzsteuer-ID, scheme VA).
+			// Source: the invoice snapshot BuyerVATaxID when present (tax-free intra-Community supply,
+			// frozen at completion so re-exports stay stable); otherwise the partner's VATaxID.
+			final String buyerVataxId = hasBuyerVatSnapshot(invoice)
+					? invoice.getBuyerVATaxID().trim()
+					: buyerBP.getVATaxID();
 			if (buyerVataxId != null && !buyerVataxId.isEmpty())
 			{
 				final TaxRegistrationType vatReg = new TaxRegistrationType();
