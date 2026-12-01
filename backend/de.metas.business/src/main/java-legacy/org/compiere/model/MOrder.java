@@ -138,6 +138,7 @@ public class MOrder extends X_C_Order implements IDocument
 	private final IWarehouseAdvisor warehouseAdvisor = Services.get(IWarehouseAdvisor.class);
 	private final transient IOrderBL orderBL = Services.get(IOrderBL.class);
 	private final IBPartnerDAO bPartnerDAO = Services.get(IBPartnerDAO.class);
+	private final transient IBPartnerBL bPartnerBL = Services.get(IBPartnerBL.class);
 	@NonNull private final SpringContextHolder.Lazy<BPartnerEffectiveBL> bpartnerEffectiveBL = SpringContextHolder.lazyBean(BPartnerEffectiveBL.class);
 
 	/**************************************************************************
@@ -490,7 +491,7 @@ public class MOrder extends X_C_Order implements IDocument
 		setBillLocation(bp);
 
 		// Set Contact
-		final List<I_AD_User> contacts = Services.get(IBPartnerBL.class).retrieveActiveContacts(bp);
+		final List<I_AD_User> contacts = bPartnerBL.retrieveActiveContacts(bp);
 		if (!contacts.isEmpty())
 		{
 			setAD_User_ID(contacts.get(0).getAD_User_ID());

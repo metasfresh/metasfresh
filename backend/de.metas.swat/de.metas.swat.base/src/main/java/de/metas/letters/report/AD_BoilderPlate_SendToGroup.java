@@ -41,10 +41,11 @@ import de.metas.process.JavaProcess;
 import de.metas.process.ProcessInfoParameter;
 import de.metas.process.RunOutOfTrx;
 import de.metas.user.UserId;
+import de.metas.user.api.IUserDAO;
+import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.exceptions.FillMandatoryException;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_AD_User;
 import org.compiere.model.MGroup;
@@ -158,7 +159,7 @@ public class AD_BoilderPlate_SendToGroup extends JavaProcess
 		{
 			return null;
 		}
-		final I_AD_User user = InterfaceWrapperHelper.load(member.getAD_User_ID(), I_AD_User.class);
+		final I_AD_User user = Services.get(IUserDAO.class).getById(UserId.ofRepoId(member.getAD_User_ID()));
 		if (!user.isActive())
 		{
 			return "Skipped: contact " + user.getName() + " (AD_User_ID=" + user.getAD_User_ID() + ") is inactive";
