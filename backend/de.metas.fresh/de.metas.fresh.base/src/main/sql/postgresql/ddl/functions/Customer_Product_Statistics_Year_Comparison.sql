@@ -3,9 +3,11 @@ SELECT db_drop_functions('report.customer_product_statistics_year_comparison')
 
 CREATE FUNCTION report.Customer_Product_Statistics_Year_Comparison(
     p_AD_Org_ID numeric,
-    p_C_Year_ID numeric,
+    p_C_Year_ID numeric,             -- optional when DateFrom/DateTo are given; then derived from the dates
     p_M_Product_ID numeric DEFAULT NULL,
-    p_C_BPartner_ID numeric DEFAULT NULL
+    p_C_BPartner_ID numeric DEFAULT NULL,
+    p_DateFrom date DEFAULT NULL,    -- optional; prev. year uses the same window shifted back one year
+    p_DateTo date DEFAULT NULL
 )
     RETURNS TABLE
             (
@@ -91,7 +93,9 @@ CREATE FUNCTION report.Customer_Product_Statistics_Year_Comparison(
                 OrgName             varchar,
                 FiscalYear          varchar,
                 SelectedBPName      varchar, -- echo of the p_C_BPartner_ID parameter's name (same on every row; NULL when no partner filter)
-                SelectedProductName varchar  -- echo of the p_M_Product_ID parameter's name (same on every row; NULL when no product filter)
+                SelectedProductName varchar, -- echo of the p_M_Product_ID parameter's name (same on every row; NULL when no product filter)
+                DateFrom            date,    -- echo of p_DateFrom (NULL when no date filter)
+                DateTo              date     -- echo of p_DateTo (NULL when no date filter)
             )
     STABLE
     LANGUAGE plpgsql
@@ -108,8 +112,55 @@ DECLARE
     v_OrgName             varchar;
     v_SelectedBPName      varchar; -- echo of the p_C_BPartner_ID parameter's partner name (NULL when the param is NULL)
     v_SelectedProductName varchar; -- echo of the p_M_Product_ID parameter's product name (NULL when the param is NULL)
+    v_C_Year_ID           numeric; -- effective year: p_C_Year_ID, or derived from DateFrom/DateTo when NULL
+    v_YearStart           date;
+    v_YearEnd             date;
 BEGIN
+    IF (p_DateFrom IS NOT NULL AND p_DateTo IS NOT NULL AND p_DateFrom > p_DateTo)
+    THEN
+        RAISE EXCEPTION 'DateFrom (%) must not be after DateTo (%)', p_DateFrom, p_DateTo;
+    END IF;
+
     SELECT o.AD_Client_ID INTO v_AD_Client_ID FROM AD_Org o WHERE o.AD_Org_ID = p_AD_Org_ID;
+
+    -- Effective fiscal year: the selected one, or the one containing DateFrom (else DateTo)
+    v_C_Year_ID := p_C_Year_ID;
+    IF (v_C_Year_ID IS NULL)
+    THEN
+        IF (p_DateFrom IS NULL AND p_DateTo IS NULL)
+        THEN
+            RAISE EXCEPTION 'Either a fiscal year or a date range (DateFrom/DateTo) must be given';
+        END IF;
+
+        SELECT y.C_Year_ID
+        INTO v_C_Year_ID
+        FROM C_Period p
+                 JOIN C_Year y ON y.C_Year_ID = p.C_Year_ID
+                 JOIN AD_ClientInfo ci ON ci.AD_Client_ID = v_AD_Client_ID
+                 LEFT JOIN AD_OrgInfo oi ON oi.AD_Org_ID = p_AD_Org_ID
+        WHERE y.C_Calendar_ID = COALESCE(oi.C_Calendar_ID, ci.C_Calendar_ID)
+          AND p.PeriodType = 'S'
+          AND COALESCE(p_DateFrom, p_DateTo) BETWEEN p.StartDate::date AND p.EndDate::date
+        LIMIT 1;
+
+        IF (v_C_Year_ID IS NULL)
+        THEN
+            RAISE EXCEPTION 'No fiscal year found for date %', COALESCE(p_DateFrom, p_DateTo);
+        END IF;
+
+        -- A derived year must contain the whole range; otherwise part of it would be cut off silently
+        SELECT MIN(p.StartDate)::date, MAX(p.EndDate)::date
+        INTO v_YearStart, v_YearEnd
+        FROM C_Period p
+        WHERE p.C_Year_ID = v_C_Year_ID
+          AND p.PeriodType = 'S';
+
+        IF (p_DateFrom < v_YearStart OR p_DateTo > v_YearEnd)
+        THEN
+            RAISE EXCEPTION 'Date range %..% crosses a fiscal year boundary (%..%); please select a range within one fiscal year',
+                p_DateFrom, p_DateTo, v_YearStart, v_YearEnd;
+        END IF;
+    END IF;
     SELECT bp.Value || ' - ' || bp.Name INTO v_SelectedBPName FROM C_BPartner bp WHERE bp.C_BPartner_ID = p_C_BPartner_ID;
     SELECT pr.Value || ' - ' || pr.Name INTO v_SelectedProductName FROM M_Product pr WHERE pr.M_Product_ID = p_M_Product_ID;
     v_AcctSchema_ID := getC_AcctSchema_ID(v_AD_Client_ID, p_AD_Org_ID);
@@ -123,13 +174,13 @@ BEGIN
     FROM C_AcctSchema acs
     WHERE acs.C_AcctSchema_ID = v_AcctSchema_ID;
 
-    SELECT y.FiscalYear INTO v_FiscalYear FROM C_Year y WHERE y.C_Year_ID = p_C_Year_ID;
+    SELECT y.FiscalYear INTO v_FiscalYear FROM C_Year y WHERE y.C_Year_ID = v_C_Year_ID;
 
     SELECT py.C_Year_ID
     INTO v_PrevYear_ID
     FROM C_Year y
              JOIN C_Year py ON py.C_Calendar_ID = y.C_Calendar_ID AND py.FiscalYear < y.FiscalYear
-    WHERE y.C_Year_ID = p_C_Year_ID
+    WHERE y.C_Year_ID = v_C_Year_ID
     ORDER BY py.FiscalYear DESC
     LIMIT 1;
 
@@ -138,11 +189,13 @@ BEGIN
 
     RETURN QUERY
         WITH cur AS (SELECT a.*
-                     FROM report.Customer_Product_Statistics_Year_Comparison_Aggregate(p_AD_Org_ID, p_C_Year_ID) a
+                     FROM report.Customer_Product_Statistics_Year_Comparison_Aggregate(p_AD_Org_ID, v_C_Year_ID, p_DateFrom, p_DateTo) a
                      WHERE (p_M_Product_ID IS NULL OR a.M_Product_ID = p_M_Product_ID)
                        AND (p_C_BPartner_ID IS NULL OR a.C_BPartner_ID = p_C_BPartner_ID)),
              prv AS (SELECT a.*
-                     FROM report.Customer_Product_Statistics_Year_Comparison_Aggregate(p_AD_Org_ID, v_PrevYear_ID) a
+                     FROM report.Customer_Product_Statistics_Year_Comparison_Aggregate(p_AD_Org_ID, v_PrevYear_ID,
+                                                                                    (p_DateFrom - INTERVAL '1 year')::date,
+                                                                                    (p_DateTo - INTERVAL '1 year')::date) a
                      WHERE v_PrevYear_ID IS NOT NULL
                        AND (p_M_Product_ID IS NULL OR a.M_Product_ID = p_M_Product_ID)
                        AND (p_C_BPartner_ID IS NULL OR a.C_BPartner_ID = p_C_BPartner_ID)),
@@ -335,7 +388,9 @@ BEGIN
                v_OrgName,
                v_FiscalYear,
                v_SelectedBPName,
-               v_SelectedProductName
+               v_SelectedProductName,
+               p_DateFrom,
+               p_DateTo
         FROM x
                  JOIN M_Product p ON p.M_Product_ID = x.M_Product_ID
                  LEFT JOIN hdr h ON h.C_BPartner_ID = x.C_BPartner_ID
