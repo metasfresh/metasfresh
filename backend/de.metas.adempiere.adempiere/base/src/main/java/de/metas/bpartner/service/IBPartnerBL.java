@@ -265,7 +265,8 @@ public interface IBPartnerBL extends ISingletonService
 		@Default
 		boolean onlyIfInvoiceEmailEnabled = false;
 
-		boolean onlyActive;
+		@Default
+		boolean onlyActive = true;
 
 		@Default
 		IfNotFound ifNotFound = IfNotFound.RETURN_DEFAULT_CONTACT;
