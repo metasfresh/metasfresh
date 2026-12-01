@@ -87,7 +87,7 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
   # ################################################################################################
   # ################################################################################################
 
-  @Id:BVD_TC1
+  @Id:S32533_TC1
   Scenario: Reference case - invoice carries the buyer's Dutch VAT ID and the destination; later master-data edits change nothing
     Given metasfresh contains C_BPartner_Locations:
       | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | VATaxID        |
@@ -165,7 +165,7 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
   # ################################################################################################
   # ################################################################################################
 
-  @Id:BVD_TC2
+  @Id:S32533_TC2
   Scenario: A German handover (Übergabe) on the order changes neither the invoice data nor the e-invoice
     Given metasfresh contains C_BPartners without locations:
       | Identifier      | Name               | M_PricingSystem_ID | OPT.IsCustomer |
@@ -223,7 +223,7 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
   # ################################################################################################
   # ################################################################################################
 
-  @Id:BVD_TC3
+  @Id:S32533_TC3
   Scenario: Domestic delivery - no snapshot, no destination section, the e-invoice keeps the buyer's header VAT ID and has no deliver-to party
     Given metasfresh contains C_BPartner_Locations:
       | Identifier         | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City    | Postal | Address1   |
@@ -270,7 +270,7 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
   # ################################################################################################
   # ################################################################################################
 
-  @Id:BVD_TC4
+  @Id:S32533_TC4
   Scenario: Delivery address without a VAT ID of its own - completing the invoice is refused, the operator's own VAT ID is not presented as the buyer's
     Given metasfresh contains C_BPartner_Locations:
       | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      |
@@ -306,7 +306,7 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
 
   # ################################################################################################
 
-  @Id:BVD_TC6
+  @Id:S32533_TC6
   Scenario: Organization switch off - a delivery address without a VAT ID of its own does not block completing the invoice, and no buyer VAT ID is snapshotted
     Given metasfresh contains AD_Org:
       | AD_Org_ID.Identifier | Value     | Name           | IsBuyerVATaxIDRequiredOnDelivery |
@@ -354,6 +354,88 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
   # ################################################################################################
   # ################################################################################################
 
-  @Id:BVD_TC5
-  Scenario: Master-data integrity - every tax of EN 16931 category K is a tax-exempt tax for deliveries within the country area
-    Then every active C_Tax of EN16931 VAT category K is tax-exempt and within the country area
+  @Id:S32533_TC7
+  Scenario: One order line delivered in two partial shipments and invoiced together - the invoice line combines both shipments and still carries the buyer's Dutch VAT ID and the destination
+    # invoice the shipments of one order line in one invoice line (instead of one invoice line per shipment); restored after the scenario
+    Given update C_ILCandHandler:
+      | TableName   | IsAllowDifferentShipmentsInSameInvoiceLine |
+      | C_OrderLine | true                                       |
+    And metasfresh contains C_BPartner_Locations:
+      | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | VATaxID        |
+      | warehouseLocation | 4077777000703 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | NL100000010B01 |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID     | C_BPartner_Location_ID | OPT.Bill_Location_ID.Identifier | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
+      | order      | true    | warehouseOperator | warehouseLocation      | buyer_billLocation              | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
+      | orderLine  | order      | product      | 10         |
+    And the order identified by order is completed
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier       | C_OrderLine_ID.Identifier | IsToRecompute |
+      | shipmentSchedule | orderLine                 | N             |
+
+    # first partial delivery: 4 of 10
+    And update shipment schedules
+      | M_ShipmentSchedule_ID | QtyToDeliver_Override |
+      | shipmentSchedule      | 4                     |
+    And after not more than 60s, shipment schedule is recomputed
+      | M_ShipmentSchedule_ID |
+      | shipmentSchedule      |
+    And shipment is generated for the following shipment schedule
+      | M_InOut_ID.Identifier | M_ShipmentSchedule_ID.Identifier | quantityTypeToUse | isCompleteShipment |
+      | shipment1             | shipmentSchedule                 | D                 | Y                  |
+
+    # second partial delivery: the remaining 6
+    And update shipment schedules
+      | M_ShipmentSchedule_ID | QtyToDeliver_Override |
+      | shipmentSchedule      | 6                     |
+    And after not more than 60s, shipment schedule is recomputed
+      | M_ShipmentSchedule_ID |
+      | shipmentSchedule      |
+    And shipment is generated for the following shipment schedule
+      | M_InOut_ID.Identifier | M_ShipmentSchedule_ID.Identifier | quantityTypeToUse | isCompleteShipment |
+      | shipment1, shipment2  | shipmentSchedule                 | D                 | Y                  |
+    And validate the created shipment lines
+      | M_InOutLine_ID | M_InOut_ID | M_Product_ID | MovementQty |
+      | shipmentLine1  | shipment1  | product      | 4           |
+      | shipmentLine2  | shipment2  | product      | 6           |
+
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier | QtyToInvoice |
+      | invoiceCandidate                  | orderLine                 | 10           |
+    When process invoice candidates and wait 60s for C_Invoice_Candidate to be processed
+      | C_Invoice_Candidate_ID.Identifier | IsCompleteInvoices |
+      | invoiceCandidate                  | N                  |
+    And after not more than 60s, C_Invoice are found:
+      | C_Invoice_Candidate_ID.Identifier | C_Invoice_ID.Identifier | DocStatus |
+      | invoiceCandidate                  | invoice                 | IP        |
+    And the invoice identified by invoice is completed
+
+    # one invoice line for both shipments; it is linked to them by its two material matches
+    Then validate created invoice lines
+      | C_InvoiceLine_ID.Identifier | C_Invoice_ID.Identifier | M_Product_ID.Identifier | QtyInvoiced | C_Tax_ID | Processed |
+      | invoiceLine                 | invoice                 | product                 | 10          | taxFree  | true      |
+    And M_MatchInv are found
+      | M_MatchInv_ID | C_InvoiceLine_ID | M_InOutLine_ID |
+      | matchInv1     | invoiceLine      | shipmentLine1  |
+      | matchInv2     | invoiceLine      | shipmentLine2  |
+    And validate created invoices
+      | C_Invoice_ID.Identifier | DocStatus | GrandTotal | BuyerVATaxID   | DeliverToName          | DeliverToAddress | DeliverTo_BPartnerLocation_ID |
+      | invoice                 | CO        | 100 EUR    | NL100000010B01 | Test Warehouse NL B.V. | Havenstraat 1    | warehouseLocation             |
+    And the final destination printed on invoice invoice is:
+      | DestinationName        | DestinationAddress | DestinationVATaxID |
+      | Test Warehouse NL B.V. | Havenstraat 1      | NL100000010B01     |
+    When the CII e-invoice "cii" is generated for invoice "invoice"
+    Then the CII e-invoice "cii" passes the EN 16931 validation
+    And the CII e-invoice "cii" carries:
+      | BuyerVATaxID   | DeliverToName          | DeliverToAddress1 | DeliverToCity | DeliverToPostal | DeliverToCountry |
+      | NL100000010B01 | Test Warehouse NL B.V. | Havenstraat 1     | Rotterdam     | 3011AA          | NL               |
+
+
+  # ################################################################################################
+  # ################################################################################################
+  # ################################################################################################
+
+  @Id:S32533_TC5
+  Scenario: Master-data integrity - every preloaded tax of EN 16931 category K is a tax-exempt tax for deliveries within the country area
+    Then every active C_Tax of EN16931 VAT category K that existed before the test run is tax-exempt and within the country area

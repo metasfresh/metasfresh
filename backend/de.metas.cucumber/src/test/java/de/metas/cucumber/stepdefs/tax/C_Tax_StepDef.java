@@ -24,6 +24,7 @@ package de.metas.cucumber.stepdefs.tax;
 
 import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.StringUtils;
+import de.metas.cucumber.CucumberLifeCycleSupport;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
@@ -42,6 +43,7 @@ import io.cucumber.java.en.Then;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.exceptions.DBException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.assertj.core.api.SoftAssertions;
@@ -203,20 +205,22 @@ public class C_Tax_StepDef
 	/**
 	 * Asserts that every active tax of EN 16931 VAT category K (intra-community supply) is a tax-exempt tax for deliveries
 	 * within the country area, i.e. that the category agrees with the flags tax determination works with.
-	 * It scans all taxes, preloaded master data included.
+	 * It scans the taxes that existed before the test run started (the seed / master data), so taxes other features create
+	 * in the shared database cannot affect it.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
 	 * <pre>
-	 * Then every active C_Tax of EN16931 VAT category K is tax-exempt and within the country area
+	 * Then every active C_Tax of EN16931 VAT category K that existed before the test run is tax-exempt and within the country area
 	 * </pre>
 	 */
-	@Then("every active C_Tax of EN16931 VAT category K is tax-exempt and within the country area")
+	@Then("every active C_Tax of EN16931 VAT category K that existed before the test run is tax-exempt and within the country area")
 	public void assert_every_K_tax_is_exempt_and_within_country_area()
 	{
 		final List<String> offendingTaxes = queryBL.createQueryBuilder(I_C_Tax.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_C_Tax.COLUMNNAME_EN16931VATCategory, X_C_Tax.EN16931VATCATEGORY_K)
+				.addCompareFilter(I_C_Tax.COLUMNNAME_C_Tax_ID, CompareQueryFilter.Operator.LESS_OR_EQUAL, CucumberLifeCycleSupport.getLastC_Tax_IDBeforeTestRun())
 				.create()
 				.stream()
 				.filter(tax -> !tax.isTaxExempt() || !X_C_Tax.TYPEOFDESTCOUNTRY_EU_Foreign.equals(tax.getTypeOfDestCountry()))

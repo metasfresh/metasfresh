@@ -25,6 +25,7 @@ package de.metas.cucumber;
 import de.metas.CommandLineParser;
 import de.metas.ServerBoot;
 import de.metas.acct.housekeeping.AddMissingAcctRecords;
+import de.metas.util.Check;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
@@ -32,6 +33,7 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.compiere.SpringContextHolder;
+import org.compiere.model.I_C_Tax;
 import org.compiere.model.I_EXP_Processor;
 import org.compiere.model.I_IMP_Processor;
 import org.compiere.model.I_S_PostgREST_Config;
@@ -62,6 +64,12 @@ public class CucumberLifeCycleSupport
 	public static final String RELATIVE_PATH_TO_METASFRESH_ROOT = "../..";
 
 	private static boolean beforeAllMethodDone;
+
+	/**
+	 * The highest {@code C_Tax_ID} before the first scenario ran, i.e. the seed / master data taxes are the ones up to this ID.
+	 * {@code Created} cannot tell them apart from the taxes the features create, because scenarios mock the clock that {@code Created} is taken from.
+	 */
+	private static int lastC_Tax_IDBeforeTestRun = -1;
 
 	public static void beforeAll()
 	{
@@ -115,8 +123,19 @@ public class CucumberLifeCycleSupport
 
 			SpringContextHolder.instance.getBean(AddMissingAcctRecords.class).executeTask();
 
+			lastC_Tax_IDBeforeTestRun = Services.get(IQueryBL.class).createQueryBuilder(I_C_Tax.class).create().maxInt(I_C_Tax.COLUMNNAME_C_Tax_ID);
+
 			beforeAllMethodDone = true;
 		}
+	}
+
+	/**
+	 * @return the highest {@code C_Tax_ID} that existed before the first scenario of this test run; see {@link #beforeAll()}
+	 */
+	public static int getLastC_Tax_IDBeforeTestRun()
+	{
+		Check.assume(beforeAllMethodDone, "infrastructure and metasfresh are running");
+		return lastC_Tax_IDBeforeTestRun;
 	}
 
 	/**
