@@ -161,8 +161,8 @@ DELETE FROM AD_Element_Link WHERE AD_Field_ID=788241
 /* DDL */ select AD_Element_Link_Create_Missing_Field(788241)
 ;
 
--- UI Element: Rechnung(167,D) -> Rechnung(263,D) -> advanced edit -> BuyerVATaxID
-INSERT INTO AD_UI_Element (AD_Client_ID,AD_Field_ID,AD_Org_ID,AD_Tab_ID,AD_UI_ElementGroup_ID,AD_UI_Element_ID,AD_UI_ElementType,Created,CreatedBy,Description,IsActive,IsAdvancedField,IsAllowFiltering,IsDisplayed,IsDisplayedGrid,IsDisplayed_SideList,IsMultiLine,MultiLine_LinesCount,Name,SeqNo,SeqNoGrid,SeqNo_SideList,Updated,UpdatedBy) VALUES (0,788241,0,263,541214,656566 /*From ID Server*/,'F',TO_TIMESTAMP('2026-12-01 14:03:30','YYYY-MM-DD HH24:MI:SS'),100,'Umsatzsteuer-Identifikationsnummer des Käufers zum Zeitpunkt der Rechnungsstellung (steuerfreie innergemeinschaftliche Lieferung).','Y','Y','N','Y','N','N','N',0,'USt-IdNr. Käufer (Snapshot)',120,0,0,TO_TIMESTAMP('2026-12-01 14:03:30','YYYY-MM-DD HH24:MI:SS'),100)
+-- UI Element: Rechnung(167,D) -> Rechnung(263,D) -> default (header, after 'Rechnung an') -> BuyerVATaxID
+INSERT INTO AD_UI_Element (AD_Client_ID,AD_Field_ID,AD_Org_ID,AD_Tab_ID,AD_UI_ElementGroup_ID,AD_UI_Element_ID,AD_UI_ElementType,Created,CreatedBy,Description,IsActive,IsAdvancedField,IsAllowFiltering,IsDisplayed,IsDisplayedGrid,IsDisplayed_SideList,IsMultiLine,MultiLine_LinesCount,Name,SeqNo,SeqNoGrid,SeqNo_SideList,Updated,UpdatedBy) VALUES (0,788241,0,263,540022,656566 /*From ID Server*/,'F',TO_TIMESTAMP('2026-12-01 14:03:30','YYYY-MM-DD HH24:MI:SS'),100,'Umsatzsteuer-Identifikationsnummer des Käufers zum Zeitpunkt der Rechnungsstellung (steuerfreie innergemeinschaftliche Lieferung).','Y','N','N','Y','N','N','N',0,'USt-IdNr. Käufer (Snapshot)',20,0,0,TO_TIMESTAMP('2026-12-01 14:03:30','YYYY-MM-DD HH24:MI:SS'),100)
 ;
 
 -- AD_Message C_Invoice_BuyerVATaxIDMissing (base text German, en_US override)
