@@ -29,13 +29,16 @@ import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.compiere.model.I_C_Tax;
 import org.compiere.model.X_C_Tax;
+import org.springframework.stereotype.Repository;
 
 import java.util.Set;
 
 /**
  * Repository Tables: C_Tax (read-only; EN16931VATCategory only)
+ * Repository Cluster: TaxDAO
  */
-class InvoiceBuyerVATRepository
+@Repository
+public class InvoiceBuyerVATRepository
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 
@@ -43,7 +46,7 @@ class InvoiceBuyerVATRepository
 	 * @return those of the given taxes whose EN 16931 VAT category is K (intra-Community supply)
 	 */
 	@NonNull
-	ImmutableSet<TaxId> getIntraCommunityTaxFreeTaxIds(@NonNull final Set<TaxId> taxIds)
+	public ImmutableSet<TaxId> getIntraCommunityTaxFreeTaxIds(@NonNull final Set<TaxId> taxIds)
 	{
 		if (taxIds.isEmpty())
 		{

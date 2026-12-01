@@ -34,6 +34,7 @@ import de.metas.document.location.adapter.IDocumentLocationAdapter;
 import de.metas.document.location.impl.DocumentLocationBL;
 import de.metas.i18n.AdMessageKey;
 import de.metas.inout.IInOutDAO;
+import de.metas.inout.InOutId;
 import de.metas.inout.InOutLineId;
 import de.metas.inout.location.adapter.InOutDocumentLocationAdapterFactory;
 import de.metas.invoice.InvoiceId;
@@ -49,9 +50,12 @@ import org.adempiere.exceptions.AdempiereException;
 import org.compiere.Adempiere;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_M_InOut;
+import org.compiere.model.I_M_InOutLine;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -71,11 +75,11 @@ public class InvoiceBuyerVATSnapshotService
 	static final AdMessageKey MSG_BuyerVATaxIDMissing = AdMessageKey.of("C_Invoice_BuyerVATaxIDMissing");
 
 	@NonNull private final IDocumentLocationBL documentLocationBL;
+	@NonNull private final InvoiceBuyerVATRepository repository;
 	@NonNull private final IInvoiceBL invoiceBL = Services.get(IInvoiceBL.class);
 	@NonNull private final IInvoiceDAO invoiceDAO = Services.get(IInvoiceDAO.class);
 	@NonNull private final IInOutDAO inOutDAO = Services.get(IInOutDAO.class);
 	@NonNull private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
-	@NonNull private final InvoiceBuyerVATRepository repository = new InvoiceBuyerVATRepository();
 
 	public static InvoiceBuyerVATSnapshotService newInstanceForUnitTesting()
 	{
@@ -83,7 +87,7 @@ public class InvoiceBuyerVATSnapshotService
 		//noinspection DataFlowIssue
 		return SpringContextHolder.getBeanOrSupply(
 				InvoiceBuyerVATSnapshotService.class,
-				() -> new InvoiceBuyerVATSnapshotService(DocumentLocationBL.newInstanceForUnitTesting()));
+				() -> new InvoiceBuyerVATSnapshotService(DocumentLocationBL.newInstanceForUnitTesting(), new InvoiceBuyerVATRepository()));
 	}
 
 	/**
@@ -102,17 +106,21 @@ public class InvoiceBuyerVATSnapshotService
 			return;
 		}
 
-		final Map<I_C_InvoiceLine, BPartnerLocationId> shipToLocationIdsByLine = getShipToLocationIdsOfIntraCommunityTaxFreeLines(invoice);
+		final List<I_C_InvoiceLine> intraCommunityTaxFreeLines = getIntraCommunityTaxFreeLines(invoice);
+		final Map<I_C_InvoiceLine, BPartnerLocationId> shipToLocationIdsByLine = getShipToLocationIds(intraCommunityTaxFreeLines);
 
 		if (!shipToLocationIdsByLine.isEmpty())
 		{
-			assertShipToLocationsHaveOwnVATaxID(shipToLocationIdsByLine);
-			setSnapshot(invoice, shipToLocationIdsByLine.values().iterator().next());
+			final Map<BPartnerLocationId, String> ownVATaxIDs = getOwnVATaxIDs(shipToLocationIdsByLine.values());
+			assertShipToLocationsHaveOwnVATaxID(shipToLocationIdsByLine, ownVATaxIDs);
+
+			final BPartnerLocationId snapshotLocationId = shipToLocationIdsByLine.values().iterator().next();
+			setSnapshot(invoice, snapshotLocationId, ownVATaxIDs.get(snapshotLocationId));
 			return;
 		}
 
 		final InvoiceId sourceInvoiceId = InvoiceId.ofRepoIdOrNull(invoice.getRef_Invoice_ID());
-		if (sourceInvoiceId != null && hasIntraCommunityTaxFreeLines(invoice))
+		if (sourceInvoiceId != null && !intraCommunityTaxFreeLines.isEmpty())
 		{
 			copySnapshot(invoiceDAO.getByIdInTrx(sourceInvoiceId), invoice);
 		}
@@ -122,11 +130,13 @@ public class InvoiceBuyerVATSnapshotService
 		}
 	}
 
-	private void assertShipToLocationsHaveOwnVATaxID(@NonNull final Map<I_C_InvoiceLine, BPartnerLocationId> shipToLocationIdsByLine)
+	private void assertShipToLocationsHaveOwnVATaxID(
+			@NonNull final Map<I_C_InvoiceLine, BPartnerLocationId> shipToLocationIdsByLine,
+			@NonNull final Map<BPartnerLocationId, String> ownVATaxIDs)
 	{
 		final Set<BPartnerLocationId> checked = new HashSet<>();
 		shipToLocationIdsByLine.forEach((line, shipToLocationId) -> {
-			if (checked.add(shipToLocationId) && getOwnVATaxID(shipToLocationId) == null)
+			if (checked.add(shipToLocationId) && ownVATaxIDs.get(shipToLocationId) == null)
 			{
 				throw new AdempiereException(MSG_BuyerVATaxIDMissing, line.getLine() + ": " + documentLocationBL.getDocumentLocation(shipToLocationId).getBpartnerAddress())
 						.markAsUserValidationError();
@@ -138,20 +148,27 @@ public class InvoiceBuyerVATSnapshotService
 	 * @return the K lines that resolve a shipment ship-to location, in line-number order
 	 */
 	@NonNull
-	private Map<I_C_InvoiceLine, BPartnerLocationId> getShipToLocationIdsOfIntraCommunityTaxFreeLines(@NonNull final I_C_Invoice invoice)
+	private Map<I_C_InvoiceLine, BPartnerLocationId> getShipToLocationIds(@NonNull final List<I_C_InvoiceLine> lines)
 	{
-		final List<I_C_InvoiceLine> lines = getIntraCommunityTaxFreeLines(invoice);
-
 		final Set<InOutLineId> shipmentLineIds = lines.stream()
 				.map(line -> InOutLineId.ofRepoIdOrNull(line.getM_InOutLine_ID()))
 				.filter(Objects::nonNull)
 				.collect(ImmutableSet.toImmutableSet());
-		final ImmutableMap<InOutLineId, I_M_InOut> shipmentsByLineId = inOutDAO.retrieveInOutByLineIds(shipmentLineIds);
+		final Map<InOutLineId, I_M_InOutLine> shipmentLinesById = inOutDAO.getLinesByIds(shipmentLineIds, I_M_InOutLine.class)
+				.stream()
+				.collect(ImmutableMap.toImmutableMap(shipmentLine -> InOutLineId.ofRepoId(shipmentLine.getM_InOutLine_ID()), shipmentLine -> shipmentLine));
+		final Set<InOutId> shipmentIds = shipmentLinesById.values().stream()
+				.map(shipmentLine -> InOutId.ofRepoId(shipmentLine.getM_InOut_ID()))
+				.collect(ImmutableSet.toImmutableSet());
+		final Map<InOutId, I_M_InOut> shipmentsById = inOutDAO.getByIds(shipmentIds, I_M_InOut.class)
+				.stream()
+				.collect(ImmutableMap.toImmutableMap(shipment -> InOutId.ofRepoId(shipment.getM_InOut_ID()), shipment -> shipment));
 
 		final Map<I_C_InvoiceLine, BPartnerLocationId> result = new LinkedHashMap<>();
 		for (final I_C_InvoiceLine line : lines)
 		{
-			final I_M_InOut shipment = shipmentsByLineId.get(InOutLineId.ofRepoIdOrNull(line.getM_InOutLine_ID()));
+			final I_M_InOutLine shipmentLine = shipmentLinesById.get(InOutLineId.ofRepoIdOrNull(line.getM_InOutLine_ID()));
+			final I_M_InOut shipment = shipmentLine != null ? shipmentsById.get(InOutId.ofRepoId(shipmentLine.getM_InOut_ID())) : null;
 			if (shipment == null)
 			{
 				continue;
@@ -164,11 +181,6 @@ public class InvoiceBuyerVATSnapshotService
 			}
 		}
 		return result;
-	}
-
-	private boolean hasIntraCommunityTaxFreeLines(@NonNull final I_C_Invoice invoice)
-	{
-		return !getIntraCommunityTaxFreeLines(invoice).isEmpty();
 	}
 
 	@NonNull
@@ -189,17 +201,28 @@ public class InvoiceBuyerVATSnapshotService
 	}
 
 	/**
-	 * The location record's own VAT ID only: the partner header's VAT ID may be another country's or another party's.
+	 * The location records' own VAT IDs only: the partner header's VAT ID may be another country's or another party's.
+	 * Locations without a VAT ID of their own are absent from the result.
 	 */
-	private String getOwnVATaxID(@NonNull final BPartnerLocationId locationId)
+	@NonNull
+	private Map<BPartnerLocationId, String> getOwnVATaxIDs(@NonNull final Collection<BPartnerLocationId> locationIds)
 	{
-		return StringUtils.trimBlankToNull(bpartnerDAO.getBPartnerLocationByIdEvenInactive(locationId).getVATaxID());
+		final Map<BPartnerLocationId, String> result = new HashMap<>();
+		for (final BPartnerLocationId locationId : locationIds)
+		{
+			final String vatId = StringUtils.trimBlankToNull(bpartnerDAO.getBPartnerLocationByIdEvenInactive(locationId).getVATaxID());
+			if (vatId != null)
+			{
+				result.put(locationId, vatId);
+			}
+		}
+		return result;
 	}
 
-	private void setSnapshot(@NonNull final I_C_Invoice invoice, @NonNull final BPartnerLocationId shipToLocationId)
+	private void setSnapshot(@NonNull final I_C_Invoice invoice, @NonNull final BPartnerLocationId shipToLocationId, @NonNull final String buyerVATaxID)
 	{
 		final DocumentLocation deliverTo = documentLocationBL.getDocumentLocation(shipToLocationId);
-		invoice.setBuyerVATaxID(getOwnVATaxID(shipToLocationId));
+		invoice.setBuyerVATaxID(buyerVATaxID);
 		invoice.setDeliverTo_Location_ID(LocationId.toRepoId(deliverTo.getLocationId()));
 		invoice.setDeliverToName(bpartnerDAO.getById(shipToLocationId.getBpartnerId()).getName());
 		invoice.setDeliverToAddress(deliverTo.getBpartnerAddress());

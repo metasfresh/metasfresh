@@ -252,6 +252,21 @@ class InvoiceBuyerVATSnapshotServiceTest
 	}
 
 	@Test
+	void kLine_shipmentIsInactive_stillSnapshots()
+	{
+		final I_C_BPartner_Location nlLocation = location(warehousePartner, "NL", NL_VAT_ID);
+		final I_M_InOut shipment = shipmentTo(warehousePartner, nlLocation);
+		shipment.setIsActive(false);
+		InterfaceWrapperHelper.saveRecord(shipment);
+		final I_C_Invoice invoice = salesInvoice();
+		kLine(invoice, shipment);
+
+		service.snapshotAndGuard(invoice);
+
+		assertThat(invoice.getBuyerVATaxID()).isEqualTo(NL_VAT_ID);
+	}
+
+	@Test
 	void purchaseInvoice_isLeftUntouched()
 	{
 		final I_C_Invoice invoice = salesInvoice();
