@@ -22,9 +22,10 @@
 
 package de.metas.invoice.buyervat;
 
+import com.google.common.collect.ImmutableListMultimap;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
-import de.metas.adempiere.model.I_C_Invoice;
+import com.google.common.collect.ImmutableSetMultimap;
 import de.metas.adempiere.model.I_C_InvoiceLine;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.bpartner.service.IBPartnerDAO;
@@ -37,9 +38,10 @@ import de.metas.inout.IInOutDAO;
 import de.metas.inout.InOutId;
 import de.metas.inout.InOutLineId;
 import de.metas.inout.location.adapter.InOutDocumentLocationAdapterFactory;
+import de.metas.invoice.InvoiceAndLineId;
 import de.metas.invoice.InvoiceId;
+import de.metas.invoice.matchinv.service.MatchInvoiceService;
 import de.metas.invoice.service.IInvoiceBL;
-import de.metas.invoice.service.IInvoiceDAO;
 import de.metas.location.LocationId;
 import de.metas.organization.IOrgDAO;
 import de.metas.organization.OrgId;
@@ -51,25 +53,37 @@ import lombok.RequiredArgsConstructor;
 import org.adempiere.exceptions.AdempiereException;
 import org.compiere.Adempiere;
 import org.compiere.SpringContextHolder;
+import org.compiere.model.I_C_Invoice;
 import org.compiere.model.I_M_InOut;
 import org.compiere.model.I_M_InOutLine;
 import org.springframework.stereotype.Service;
 
+import javax.annotation.Nullable;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
- * Snapshots the buyer's own VAT ID and the final destination onto a sales invoice with tax-free intra-Community
- * lines (EN 16931 category K), and - only for organizations that switched it on (AD_Org.IsBuyerVATaxIDRequiredOnDelivery) -
- * blocks completion when such a line is shipped to a location without a VAT ID of its own.
+ * Snapshots the buyer's own VAT ID and the final destination ({@code BuyerVATaxID}, {@code DeliverTo_Location_ID}, {@code DeliverToName},
+ * {@code DeliverToAddress}) onto a sales invoice with tax-free intra-Community lines (EN 16931 category K). Recomputed on every completion:
+ * <ul>
+ *     <li>purchase invoice: left untouched;</li>
+ *     <li>reversal: takes the original's snapshot, without the guard;</li>
+ *     <li>no K line: cleared;</li>
+ *     <li>K lines and a source invoice ({@code Ref_Invoice_ID}, e.g. a credit memo) whose snapshot has a buyer VAT ID: takes the source's snapshot,
+ *     without the guard, whether or not the lines have shipments;</li>
+ *     <li>otherwise the ship-to of each K line's shipment lines - the line's own {@code M_InOutLine_ID}, or, for a line that combines several shipment
+ *     lines, its material matches ({@code M_MatchInv}). Only for organizations that switched it on ({@code AD_Org.IsBuyerVATaxIDRequiredOnDelivery}),
+ *     completion is blocked when one of these ship-to locations has no VAT ID of its own. The snapshot is taken from the first ship-to, by line number,
+ *     that has a VAT ID of its own; cleared when there is none, or when no K line has a shipment (e.g. a manual invoice).</li>
+ * </ul>
  */
 @Service
 @RequiredArgsConstructor
@@ -79,8 +93,8 @@ public class InvoiceBuyerVATSnapshotService
 
 	@NonNull private final IDocumentLocationBL documentLocationBL;
 	@NonNull private final InvoiceBuyerVATRepository repository;
+	@NonNull private final MatchInvoiceService matchInvoiceService;
 	@NonNull private final IInvoiceBL invoiceBL = Services.get(IInvoiceBL.class);
-	@NonNull private final IInvoiceDAO invoiceDAO = Services.get(IInvoiceDAO.class);
 	@NonNull private final IInOutDAO inOutDAO = Services.get(IInOutDAO.class);
 	@NonNull private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
@@ -91,11 +105,11 @@ public class InvoiceBuyerVATSnapshotService
 		//noinspection DataFlowIssue
 		return SpringContextHolder.getBeanOrSupply(
 				InvoiceBuyerVATSnapshotService.class,
-				() -> new InvoiceBuyerVATSnapshotService(DocumentLocationBL.newInstanceForUnitTesting(), new InvoiceBuyerVATRepository()));
+				() -> new InvoiceBuyerVATSnapshotService(DocumentLocationBL.newInstanceForUnitTesting(), new InvoiceBuyerVATRepository(), MatchInvoiceService.newInstanceForUnitTesting()));
 	}
 
 	/**
-	 * Recomputed on every completion, so values copied from another invoice never survive.
+	 * Recomputed on every completion; see the class Javadoc for the rules.
 	 */
 	public void snapshotAndGuard(@NonNull final I_C_Invoice invoice)
 	{
@@ -106,41 +120,39 @@ public class InvoiceBuyerVATSnapshotService
 
 		if (invoiceBL.isReversal(invoice))
 		{
-			copySnapshot(invoiceDAO.getByIdInTrx(InvoiceId.ofRepoId(invoice.getReversal_ID())), invoice);
+			copySnapshot(invoiceBL.getById(InvoiceId.ofRepoId(invoice.getReversal_ID())), invoice);
 			return;
 		}
 
 		final List<I_C_InvoiceLine> intraCommunityTaxFreeLines = getIntraCommunityTaxFreeLines(invoice);
-		final Map<I_C_InvoiceLine, BPartnerLocationId> shipToLocationIdsByLine = getShipToLocationIds(intraCommunityTaxFreeLines);
-
-		if (!shipToLocationIdsByLine.isEmpty())
+		if (intraCommunityTaxFreeLines.isEmpty())
 		{
-			final Map<BPartnerLocationId, String> ownVATaxIDs = getOwnVATaxIDs(shipToLocationIdsByLine.values());
-			if (orgDAO.isBuyerVATaxIDRequiredOnDelivery(OrgId.ofRepoId(invoice.getAD_Org_ID())))
-			{
-				assertShipToLocationsHaveOwnVATaxID(shipToLocationIdsByLine, ownVATaxIDs);
-			}
-
-			// first ship-to (by line number) that has a VAT ID of its own; with the switch on, that is the first ship-to, as all have one
-			final BPartnerLocationId snapshotLocationId = shipToLocationIdsByLine.values().stream()
-					.filter(ownVATaxIDs::containsKey)
-					.findFirst()
-					.orElse(null);
-			if (snapshotLocationId != null)
-			{
-				setSnapshot(invoice, snapshotLocationId, ownVATaxIDs.get(snapshotLocationId));
-			}
-			else
-			{
-				clearSnapshot(invoice);
-			}
+			clearSnapshot(invoice);
 			return;
 		}
 
-		final InvoiceId sourceInvoiceId = InvoiceId.ofRepoIdOrNull(invoice.getRef_Invoice_ID());
-		if (sourceInvoiceId != null && !intraCommunityTaxFreeLines.isEmpty())
+		final I_C_Invoice sourceInvoice = getSourceInvoiceWithBuyerVATaxIDOrNull(invoice);
+		if (sourceInvoice != null)
 		{
-			copySnapshot(invoiceDAO.getByIdInTrx(sourceInvoiceId), invoice);
+			copySnapshot(sourceInvoice, invoice);
+			return;
+		}
+
+		final Map<BPartnerLocationId, I_C_InvoiceLine> firstLineByShipToLocationId = getFirstLineByShipToLocationId(intraCommunityTaxFreeLines);
+		final Map<BPartnerLocationId, String> ownVATaxIDs = getOwnVATaxIDs(firstLineByShipToLocationId.keySet());
+		if (!firstLineByShipToLocationId.isEmpty() && orgDAO.isBuyerVATaxIDRequiredOnDelivery(OrgId.ofRepoId(invoice.getAD_Org_ID())))
+		{
+			assertShipToLocationsHaveOwnVATaxID(firstLineByShipToLocationId, ownVATaxIDs);
+		}
+
+		// first ship-to (by line number) that has a VAT ID of its own; with the switch on, that is the first ship-to, as all have one
+		final BPartnerLocationId snapshotLocationId = firstLineByShipToLocationId.keySet().stream()
+				.filter(ownVATaxIDs::containsKey)
+				.findFirst()
+				.orElse(null);
+		if (snapshotLocationId != null)
+		{
+			setSnapshot(invoice, snapshotLocationId, ownVATaxIDs.get(snapshotLocationId));
 		}
 		else
 		{
@@ -148,31 +160,50 @@ public class InvoiceBuyerVATSnapshotService
 		}
 	}
 
+	@Nullable
+	private I_C_Invoice getSourceInvoiceWithBuyerVATaxIDOrNull(@NonNull final I_C_Invoice invoice)
+	{
+		final InvoiceId sourceInvoiceId = InvoiceId.ofRepoIdOrNull(invoice.getRef_Invoice_ID());
+		if (sourceInvoiceId == null)
+		{
+			return null;
+		}
+		final I_C_Invoice sourceInvoice = invoiceBL.getById(sourceInvoiceId);
+		return StringUtils.trimBlankToNull(sourceInvoice.getBuyerVATaxID()) != null ? sourceInvoice : null;
+	}
+
 	private void assertShipToLocationsHaveOwnVATaxID(
-			@NonNull final Map<I_C_InvoiceLine, BPartnerLocationId> shipToLocationIdsByLine,
+			@NonNull final Map<BPartnerLocationId, I_C_InvoiceLine> firstLineByShipToLocationId,
 			@NonNull final Map<BPartnerLocationId, String> ownVATaxIDs)
 	{
-		final Set<BPartnerLocationId> checked = new HashSet<>();
-		shipToLocationIdsByLine.forEach((line, shipToLocationId) -> {
-			if (checked.add(shipToLocationId) && ownVATaxIDs.get(shipToLocationId) == null)
+		firstLineByShipToLocationId.forEach((shipToLocationId, line) -> {
+			if (!ownVATaxIDs.containsKey(shipToLocationId))
 			{
-				throw new AdempiereException(MSG_BuyerVATaxIDMissing, line.getLine() + ": " + documentLocationBL.getDocumentLocation(shipToLocationId).getBpartnerAddress())
+				final String address = documentLocationBL.getDocumentLocation(shipToLocationId).getBpartnerAddress();
+				throw new AdempiereException(MSG_BuyerVATaxIDMissing, String.valueOf(line.getLine()), toSingleLine(address))
 						.markAsUserValidationError();
 			}
 		});
 	}
 
+	@NonNull
+	private static String toSingleLine(@Nullable final String address)
+	{
+		return Stream.of(StringUtils.trimBlankToOptional(address).orElse("").split("\\R"))
+				.map(String::trim)
+				.filter(part -> !part.isEmpty())
+				.collect(Collectors.joining(", "));
+	}
+
 	/**
-	 * @return the K lines that resolve a shipment ship-to location, in line-number order
+	 * @return each distinct ship-to location of the given K lines' shipments, mapped to the first line (by line number) shipped there, in that order
 	 */
 	@NonNull
-	private Map<I_C_InvoiceLine, BPartnerLocationId> getShipToLocationIds(@NonNull final List<I_C_InvoiceLine> lines)
+	private Map<BPartnerLocationId, I_C_InvoiceLine> getFirstLineByShipToLocationId(@NonNull final List<I_C_InvoiceLine> lines)
 	{
-		final Set<InOutLineId> shipmentLineIds = lines.stream()
-				.map(line -> InOutLineId.ofRepoIdOrNull(line.getM_InOutLine_ID()))
-				.filter(Objects::nonNull)
-				.collect(ImmutableSet.toImmutableSet());
-		final Map<InOutLineId, I_M_InOutLine> shipmentLinesById = inOutDAO.getLinesByIds(shipmentLineIds, I_M_InOutLine.class)
+		final ImmutableListMultimap<I_C_InvoiceLine, InOutLineId> shipmentLineIdsByLine = getShipmentLineIdsByLine(lines);
+
+		final Map<InOutLineId, I_M_InOutLine> shipmentLinesById = inOutDAO.getLinesByIds(ImmutableSet.copyOf(shipmentLineIdsByLine.values()), I_M_InOutLine.class)
 				.stream()
 				.collect(ImmutableMap.toImmutableMap(shipmentLine -> InOutLineId.ofRepoId(shipmentLine.getM_InOutLine_ID()), shipmentLine -> shipmentLine));
 		final Set<InOutId> shipmentIds = shipmentLinesById.values().stream()
@@ -182,23 +213,53 @@ public class InvoiceBuyerVATSnapshotService
 				.stream()
 				.collect(ImmutableMap.toImmutableMap(shipment -> InOutId.ofRepoId(shipment.getM_InOut_ID()), shipment -> shipment));
 
-		final Map<I_C_InvoiceLine, BPartnerLocationId> result = new LinkedHashMap<>();
-		for (final I_C_InvoiceLine line : lines)
-		{
-			final I_M_InOutLine shipmentLine = shipmentLinesById.get(InOutLineId.ofRepoIdOrNull(line.getM_InOutLine_ID()));
+		final Map<BPartnerLocationId, I_C_InvoiceLine> result = new LinkedHashMap<>();
+		shipmentLineIdsByLine.forEach((line, shipmentLineId) -> {
+			final I_M_InOutLine shipmentLine = shipmentLinesById.get(shipmentLineId);
 			final I_M_InOut shipment = shipmentLine != null ? shipmentsById.get(InOutId.ofRepoId(shipmentLine.getM_InOut_ID())) : null;
 			if (shipment == null)
 			{
-				continue;
+				return;
 			}
 			final IDocumentLocationAdapter shipToAdapter = InOutDocumentLocationAdapterFactory.locationAdapter(shipment);
 			final BPartnerLocationId shipToLocationId = BPartnerLocationId.ofRepoIdOrNull(shipToAdapter.getC_BPartner_ID(), shipToAdapter.getC_BPartner_Location_ID());
 			if (shipToLocationId != null)
 			{
-				result.put(line, shipToLocationId);
+				result.putIfAbsent(shipToLocationId, line);
+			}
+		});
+		return result;
+	}
+
+	/**
+	 * A line created from exactly one shipment line carries it in {@code M_InOutLine_ID}; a line that combines several shipment lines
+	 * (e.g. one order line delivered in two partial shipments) has none and is linked to them only by its material matches.
+	 *
+	 * @return the shipment lines per K line, in line-number order
+	 */
+	@NonNull
+	private ImmutableListMultimap<I_C_InvoiceLine, InOutLineId> getShipmentLineIdsByLine(@NonNull final List<I_C_InvoiceLine> lines)
+	{
+		final Set<InvoiceAndLineId> linesWithoutOwnShipmentLine = lines.stream()
+				.filter(line -> line.getM_InOutLine_ID() <= 0)
+				.map(line -> InvoiceAndLineId.ofRepoId(line.getC_Invoice_ID(), line.getC_InvoiceLine_ID()))
+				.collect(ImmutableSet.toImmutableSet());
+		final ImmutableSetMultimap<InvoiceAndLineId, InOutLineId> matchedShipmentLineIds = matchInvoiceService.getMaterialInOutLineIdsByInvoiceLineId(linesWithoutOwnShipmentLine);
+
+		final ImmutableListMultimap.Builder<I_C_InvoiceLine, InOutLineId> result = ImmutableListMultimap.builder();
+		for (final I_C_InvoiceLine line : lines)
+		{
+			final InOutLineId ownShipmentLineId = InOutLineId.ofRepoIdOrNull(line.getM_InOutLine_ID());
+			if (ownShipmentLineId != null)
+			{
+				result.put(line, ownShipmentLineId);
+			}
+			else
+			{
+				result.putAll(line, matchedShipmentLineIds.get(InvoiceAndLineId.ofRepoId(line.getC_Invoice_ID(), line.getC_InvoiceLine_ID())));
 			}
 		}
-		return result;
+		return result.build();
 	}
 
 	@NonNull
@@ -246,7 +307,7 @@ public class InvoiceBuyerVATSnapshotService
 		invoice.setDeliverToAddress(deliverTo.getBpartnerAddress());
 	}
 
-	private static void copySnapshot(@NonNull final org.compiere.model.I_C_Invoice from, @NonNull final I_C_Invoice to)
+	private static void copySnapshot(@NonNull final I_C_Invoice from, @NonNull final I_C_Invoice to)
 	{
 		to.setBuyerVATaxID(from.getBuyerVATaxID());
 		to.setDeliverTo_Location_ID(from.getDeliverTo_Location_ID());

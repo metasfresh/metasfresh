@@ -38,6 +38,8 @@ import org.compiere.model.I_C_Location;
 import org.compiere.model.I_C_Tax;
 import org.compiere.model.I_M_InOut;
 import org.compiere.model.I_M_InOutLine;
+import org.compiere.model.I_M_MatchInv;
+import org.compiere.model.X_M_MatchInv;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -254,10 +256,34 @@ class InvoiceBuyerVATSnapshotServiceTest
 	}
 
 	@Test
-	void sourceInvoiceReferenced_butKLineHasShipment_ownShipToWinsAndGuardApplies()
+	void creditMemoFromSourceInvoice_kLineHasShipment_takesSourcesSnapshot_andNeverRunsTheGuard()
 	{
 		final I_C_Invoice source = salesInvoice();
 		source.setBuyerVATaxID(NL_VAT_ID);
+		source.setDeliverTo_Location_ID(4711);
+		source.setDeliverToName("Source destination");
+		source.setDeliverToAddress("Source address");
+		InterfaceWrapperHelper.saveRecord(source);
+
+		// the location lost its VAT ID since the source invoice was completed: a guard run would throw
+		final I_C_BPartner_Location nlLocation = location(warehousePartner, "NL", null);
+		final I_C_Invoice creditMemo = salesInvoice();
+		creditMemo.setRef_Invoice_ID(source.getC_Invoice_ID());
+		kLine(creditMemo, shipmentTo(warehousePartner, nlLocation));
+
+		service.snapshotAndGuard(creditMemo);
+
+		assertThat(creditMemo.getBuyerVATaxID()).isEqualTo(NL_VAT_ID);
+		assertThat(creditMemo.getDeliverTo_Location_ID()).isEqualTo(4711);
+		assertThat(creditMemo.getDeliverToName()).isEqualTo("Source destination");
+		assertThat(creditMemo.getDeliverToAddress()).isEqualTo("Source address");
+	}
+
+	@Test
+	void sourceInvoiceWithoutSnapshot_kLineHasShipment_ownShipToWinsAndGuardApplies()
+	{
+		final I_C_Invoice source = salesInvoice();
+		source.setDeliverToName("Source destination without a buyer VAT ID");
 		InterfaceWrapperHelper.saveRecord(source);
 
 		final I_C_BPartner_Location nlLocation = location(warehousePartner, "NL", null);
@@ -268,6 +294,47 @@ class InvoiceBuyerVATSnapshotServiceTest
 		assertThatThrownBy(() -> service.snapshotAndGuard(invoice))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining(InvoiceBuyerVATSnapshotService.MSG_BuyerVATaxIDMissing.toAD_Message());
+	}
+
+	@Test
+	void kLineCombiningTwoShipments_resolvesTheShipToThroughTheMaterialMatches_snapshots()
+	{
+		final I_C_BPartner_Location nlLocation = location(warehousePartner, "NL", NL_VAT_ID);
+		final I_C_Invoice invoice = salesInvoice();
+		kLineMatchedTo(invoice, 10, shipmentTo(warehousePartner, nlLocation), shipmentTo(warehousePartner, nlLocation));
+
+		service.snapshotAndGuard(invoice);
+
+		assertThat(invoice.getBuyerVATaxID()).isEqualTo(NL_VAT_ID);
+		assertThat(invoice.getDeliverTo_Location_ID()).isEqualTo(nlLocation.getC_Location_ID());
+		assertThat(invoice.getDeliverToName()).isEqualTo(warehousePartner.getName());
+	}
+
+	@Test
+	void kLineCombiningTwoShipments_secondShipToWithoutOwnVatId_blocksCompletion()
+	{
+		final I_C_BPartner_Location withVat = location(warehousePartner, "NL", NL_VAT_ID);
+		final I_C_BPartner_Location withoutVat = location(warehousePartner, "NL", null);
+		final I_C_Invoice invoice = salesInvoice();
+		kLineMatchedTo(invoice, 10, shipmentTo(warehousePartner, withVat), shipmentTo(warehousePartner, withoutVat));
+
+		assertThatThrownBy(() -> service.snapshotAndGuard(invoice))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(InvoiceBuyerVATSnapshotService.MSG_BuyerVATaxIDMissing.toAD_Message());
+	}
+
+	@Test
+	void kLineMatchedToAShipment_costMatchesAreIgnored_onlyMaterialMatchesCount()
+	{
+		final I_C_BPartner_Location withVat = location(warehousePartner, "NL", NL_VAT_ID);
+		final I_C_BPartner_Location withoutVat = location(warehousePartner, "NL", null);
+		final I_C_Invoice invoice = salesInvoice();
+		final I_C_InvoiceLine line = kLineMatchedTo(invoice, 10, shipmentTo(warehousePartner, withVat));
+		matchInv(line, shipmentTo(warehousePartner, withoutVat), X_M_MatchInv.TYPE_Cost);
+
+		service.snapshotAndGuard(invoice);
+
+		assertThat(invoice.getBuyerVATaxID()).isEqualTo(NL_VAT_ID);
 	}
 
 	@Test
@@ -310,7 +377,8 @@ class InvoiceBuyerVATSnapshotServiceTest
 				.hasMessageContaining(InvoiceBuyerVATSnapshotService.MSG_BuyerVATaxIDMissing.toAD_Message());
 		// the message names the offending line and its delivery address
 		assertThatThrownBy(() -> service.snapshotAndGuard(invoice))
-				.hasMessageContaining("20: " + warehousePartner.getName());
+				.hasMessageContaining("20")
+				.hasMessageContaining(warehousePartner.getName());
 	}
 
 	@Test
@@ -444,5 +512,34 @@ class InvoiceBuyerVATSnapshotServiceTest
 		InterfaceWrapperHelper.saveRecord(line);
 
 		return line;
+	}
+
+	/**
+	 * A K line that combines several shipment lines, as invoice-candidate processing creates it for one order line delivered in
+	 * several shipments: no M_InOutLine_ID of its own, one material match per shipment line.
+	 */
+	private I_C_InvoiceLine kLineMatchedTo(final I_C_Invoice invoice, final int lineNo, final I_M_InOut... shipments)
+	{
+		final I_C_InvoiceLine line = kLine(invoice, null, lineNo);
+		for (final I_M_InOut shipment : shipments)
+		{
+			matchInv(line, shipment, X_M_MatchInv.TYPE_Material);
+		}
+		return line;
+	}
+
+	private static void matchInv(final I_C_InvoiceLine invoiceLine, final I_M_InOut shipment, final String type)
+	{
+		final I_M_InOutLine shipmentLine = InterfaceWrapperHelper.newInstance(I_M_InOutLine.class);
+		shipmentLine.setM_InOut_ID(shipment.getM_InOut_ID());
+		InterfaceWrapperHelper.saveRecord(shipmentLine);
+
+		final I_M_MatchInv matchInv = InterfaceWrapperHelper.newInstance(I_M_MatchInv.class);
+		matchInv.setType(type);
+		matchInv.setC_Invoice_ID(invoiceLine.getC_Invoice_ID());
+		matchInv.setC_InvoiceLine_ID(invoiceLine.getC_InvoiceLine_ID());
+		matchInv.setM_InOut_ID(shipment.getM_InOut_ID());
+		matchInv.setM_InOutLine_ID(shipmentLine.getM_InOutLine_ID());
+		InterfaceWrapperHelper.saveRecord(matchInv);
 	}
 }
