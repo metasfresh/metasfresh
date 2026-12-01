@@ -17,7 +17,7 @@ import { BUSINESS_PARTNER_WINDOW_ID, SALES_ORDER_WINDOW_ID, SALES_INVOICE_WINDOW
  * Sales invoice window (167): the read-only "buyer VAT ID (snapshot)" field.
  *
  * Features tested (from Google Sheets):
- * - F66040: Business Partner VAT ID Validation
+ * - F66040: Business Partner VAT-ID Validation
  *
  * A completed sales invoice whose lines are tax-free intra-Community (EN 16931 category K) and shipped to a
  * location with a VAT ID of its own carries that VAT ID as a snapshot (C_Invoice.BuyerVATaxID, set at completion).
@@ -109,20 +109,17 @@ async function createInvoiceFor({ page, customerCode, productCode, label }) {
   await SalesOrderPage.openRelatedShipmentCandidate();
   await ShipmentSchedulePage.expectVisible();
   await ShipmentSchedulePage.createShipment();
-  await page.waitForTimeout(5000);
 
   const gotoOrder = async () => {
     await page.goto(`${FRONTEND_BASE_URL}/window/${SALES_ORDER_WINDOW_ID}/${orderId}`);
     await page.waitForLoadState('networkidle', { timeout: SLOW_ACTION_TIMEOUT }).catch(() => {});
     await page.locator('.rotating, .panel-spaced-lg').waitFor({ state: 'detached', timeout: SLOW_ACTION_TIMEOUT }).catch(() => {});
-    await page.waitForTimeout(500);
   };
 
   await gotoOrder();
   await SalesOrderPage.openRelatedInvoiceCandidate({ retryDelay: 5000 });
   await InvoiceCandidatePage.expectVisibleForSalesOrder();
   await InvoiceCandidatePage.createInvoiceForSalesOrder();
-  await page.waitForTimeout(5000);
 
   await gotoOrder();
   await SalesOrderPage.openRelatedInvoice({ refreshOnRetry: true, maxRetries: 10, retryDelay: 3000 });
@@ -143,14 +140,14 @@ testCases.forEach(({ language, label }) => {
   test.describe(`Sales invoice: buyer VAT ID snapshot field (${label})`, () => {
     test(`Field shows the Dutch VAT ID of a tax-free intra-EU invoice and is absent on a domestic one (${label})`, async ({ page }) => {
       allure.epic('E2200: Automatic Tax Determination');
-      allure.tag('F66040: Business Partner VAT ID Validation');
+      allure.tag('F66040: Business Partner VAT-ID Validation');
       allure.tag('F66040');
       allure.story('Read-only buyer VAT ID (snapshot) on the sales invoice');
       allure.severity('critical');
       allure.parameter('Language', language);
       allure.tag(language);
       allure.description(`
-## E2200: Automatic Tax Determination / F66040: Business Partner VAT ID Validation
+## E2200: Automatic Tax Determination / F66040: Business Partner VAT-ID Validation
 
 ### Test Scenario
 The completed tax-free intra-Community sales invoice carries the buyer's VAT ID of the delivery location.
@@ -204,19 +201,21 @@ The read-only field must show it on the invoice window (167); on a domestic invo
 
       await makePriceListsCountryIndependent(page, masterdata.bpartners.buyerNl.id);
 
-      await test.step('The Dutch delivery location carries a VAT ID of its own', async () => {
+      await test.step('Set VAT ID on the Dutch delivery location', async () => {
         await setLocationVATaxID(page, masterdata.bpartners.buyerNl.id, masterdata.bpartners.buyerNl.locations.buyerNlLoc.id, NL_LOCATION_VAT_ID);
       });
 
       // === In scope: tax-free intra-EU invoice to the Dutch buyer ===
-      const inScopeInvoiceId = await createInvoiceFor({
-        page,
-        customerCode: masterdata.bpartners.buyerNl.bpartnerCode,
-        productCode,
-        label: `${label} NL`,
-      });
+      const inScopeInvoiceId = await test.step('Dutch buyer: order, shipment and invoice', () =>
+        createInvoiceFor({
+          page,
+          customerCode: masterdata.bpartners.buyerNl.bpartnerCode,
+          productCode,
+          label: `${label} NL`,
+        })
+      );
 
-      await test.step('In scope: the invoice is completed and carries the Dutch VAT ID', async () => {
+      await test.step('Invoice shows the read-only buyer VAT ID', async () => {
         const docStatus = await getFieldData(SALES_INVOICE_WINDOW_ID, inScopeInvoiceId, 'DocStatus');
         expect(docStatus.value.key).toBe('CO');
 
@@ -235,19 +234,21 @@ The read-only field must show it on the invoice window (167); on a domestic invo
 
         await field.scrollIntoViewIfNeeded();
         const screenshot = await page.screenshot();
-        await test.info().attach('in-scope-field-visible.png', { path: await saveScreenshot(screenshot, 'in-scope-field-visible.png'), contentType: 'image/png' });
+        await test.info().attach(`in-scope-field-visible-${language}.png`, { path: await saveScreenshot(screenshot, `in-scope-field-visible-${language}.png`), contentType: 'image/png' });
         allure.attachment('In scope: buyer VAT ID field', screenshot, 'image/png');
       });
 
       // === Domestic: no snapshot, no field ===
-      const domesticInvoiceId = await createInvoiceFor({
-        page,
-        customerCode: masterdata.bpartners.buyerDe.bpartnerCode,
-        productCode,
-        label: `${label} DE`,
-      });
+      const domesticInvoiceId = await test.step('German buyer: order, shipment and invoice', () =>
+        createInvoiceFor({
+          page,
+          customerCode: masterdata.bpartners.buyerDe.bpartnerCode,
+          productCode,
+          label: `${label} DE`,
+        })
+      );
 
-      await test.step('Domestic: the invoice is completed, the snapshot is empty and the field is absent', async () => {
+      await test.step('Domestic invoice has no buyer VAT ID field', async () => {
         const docStatus = await getFieldData(SALES_INVOICE_WINDOW_ID, domesticInvoiceId, 'DocStatus');
         expect(docStatus.value.key).toBe('CO');
 
@@ -260,7 +261,7 @@ The read-only field must show it on the invoice window (167); on a domestic invo
         expect(snapshot === undefined || snapshot.value === null || snapshot.value === undefined || snapshot.value === '').toBeTruthy();
 
         const screenshot = await page.screenshot();
-        await test.info().attach('domestic-field-absent.png', { path: await saveScreenshot(screenshot, 'domestic-field-absent.png'), contentType: 'image/png' });
+        await test.info().attach(`domestic-field-absent-${language}.png`, { path: await saveScreenshot(screenshot, `domestic-field-absent-${language}.png`), contentType: 'image/png' });
         allure.attachment('Domestic: buyer VAT ID field absent', screenshot, 'image/png');
       });
     });

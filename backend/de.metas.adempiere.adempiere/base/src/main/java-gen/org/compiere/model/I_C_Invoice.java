@@ -198,7 +198,7 @@ public interface I_C_Invoice
 	String COLUMNNAME_BPartnerAddress = "BPartnerAddress";
 
 	/**
-	 * Set Buyer VAT ID (snapshot).
+	 * Set Buyer VAT ID.
 	 * VAT identification number of the buyer at invoicing time (tax-free intra-Community supply).
 	 *
 	 * <br>Type: String
@@ -208,7 +208,7 @@ public interface I_C_Invoice
 	void setBuyerVATaxID (@Nullable java.lang.String BuyerVATaxID);
 
 	/**
-	 * Get Buyer VAT ID (snapshot).
+	 * Get Buyer VAT ID.
 	 * VAT identification number of the buyer at invoicing time (tax-free intra-Community supply).
 	 *
 	 * <br>Type: String
