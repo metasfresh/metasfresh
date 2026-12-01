@@ -30,6 +30,7 @@ import de.metas.bpartner.exceptions.BPartnerNoBillToAddressException;
 import de.metas.bpartner.exceptions.BPartnerNoShipToAddressException;
 import de.metas.bpartner.effective.BPartnerEffective;
 import de.metas.bpartner.effective.BPartnerEffectiveBL;
+import de.metas.bpartner.service.IBPartnerBL;
 import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.bpartner.service.IBPartnerDAO.BPartnerLocationQuery;
 import de.metas.bpartner.service.IBPartnerDAO.BPartnerLocationQuery.Type;
@@ -489,7 +490,7 @@ public class MOrder extends X_C_Order implements IDocument
 		setBillLocation(bp);
 
 		// Set Contact
-		final List<I_AD_User> contacts = InterfaceWrapperHelper.createList(bPartnerDAO.retrieveContacts(bp), I_AD_User.class);
+		final List<I_AD_User> contacts = Services.get(IBPartnerBL.class).retrieveActiveContacts(bp);
 		if (!contacts.isEmpty())
 		{
 			setAD_User_ID(contacts.get(0).getAD_User_ID());

@@ -371,7 +371,10 @@ public class OrderBL implements IOrderBL
 				.map(BPartnerLocationAndCaptureId::getBpartnerLocationId)
 				.orElse(null);
 		final BPartnerContactId shipToContactId = BPartnerContactId.ofRepoIdOrNull(order.getC_BPartner_ID(), order.getAD_User_ID());
-		if (BPartnerLocationId.equals(shipToBPLocationId, billToBPLocationId) && shipToContactId != null)
+		final IBPartnerBL bpartnerBL = Services.get(IBPartnerBL.class);
+		if (BPartnerLocationId.equals(shipToBPLocationId, billToBPLocationId)
+				&& shipToContactId != null
+				&& bpartnerBL.isActiveContact(shipToContactId.getUserId()))
 		{
 			order.setBill_User_ID(shipToContactId.getRepoId());
 			return true;
@@ -385,7 +388,6 @@ public class OrderBL implements IOrderBL
 			retrieveBillContactRequest.bPartnerLocationId(billToBPLocationId);
 
 		}
-		final IBPartnerBL bpartnerBL = Services.get(IBPartnerBL.class);
 		final User billContact = bpartnerBL.retrieveContactOrNull(retrieveBillContactRequest.build());
 		if (billContact == null)
 		{

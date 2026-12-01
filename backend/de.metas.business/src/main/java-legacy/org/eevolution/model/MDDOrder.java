@@ -16,6 +16,7 @@
 
 package org.eevolution.model;
 
+import de.metas.bpartner.service.IBPartnerBL;
 import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.document.DocBaseType;
 import de.metas.document.engine.IDocument;
@@ -205,7 +206,7 @@ public class MDDOrder extends X_DD_Order implements IDocument
 		}
 
 		// Set Contact
-		final List<I_AD_User> contacts = bpartnersRepo.retrieveContacts(bp);
+		final List<I_AD_User> contacts = Services.get(IBPartnerBL.class).retrieveActiveContacts(bp);
 		if (contacts != null && contacts.size() == 1)
 		{
 			setAD_User_ID(contacts.get(0).getAD_User_ID());
