@@ -14,19 +14,19 @@ import { WEBAPI_BASE_URL, getFieldData, getRecordData } from '../utils/WebAPIVal
 import { BUSINESS_PARTNER_WINDOW_ID, SALES_ORDER_WINDOW_ID, SALES_INVOICE_WINDOW_ID } from '../utils/WindowIds';
 
 /**
- * Sales invoice window (167): the read-only "buyer VAT ID (snapshot)" field.
+ * Sales invoice window (167): the read-only "buyer VAT ID" field.
  *
  * Features tested (from Google Sheets):
  * - F66040: Business Partner VAT-ID Validation
  *
  * A completed sales invoice whose lines are tax-free intra-Community (EN 16931 category K) and shipped to a
- * location with a VAT ID of its own carries that VAT ID as a snapshot (C_Invoice.BuyerVATaxID, set at completion).
+ * location with a VAT ID of its own carries that VAT ID (C_Invoice.BuyerVATaxID, stored at completion).
  * The field sits in the invoice header, is read-only and shows only when it has a value (DisplayLogic).
  *
  * Two real flows (order -> shipment -> invoice candidates -> invoice, as in zugferd-invoice.spec.js):
  *  1. Dutch buyer whose delivery location carries its own Dutch VAT ID: the 0 % tax-free intra-Community tax of the
  *     core master data applies, the invoice shows the field with that VAT ID, read-only.
- *  2. German buyer (domestic, 19 %): no snapshot, the field is absent.
+ *  2. German buyer (domestic, 19 %): no buyer VAT ID stored, the field is absent.
  *
  * Assertions use only language-invariant identifiers (.form-field-<ColumnName>, fieldsByName.<ColumnName>),
  * and the spec runs in en_US and de_DE. Names and VAT IDs are synthetic.
@@ -38,7 +38,7 @@ const PRICING_SYSTEM_WINDOW_ID = 146;
 const PRICE_LIST_TAB_ID = 191;
 const BUYER_VAT_FIELD = '.form-field-BuyerVATaxID';
 
-const NL_LOCATION_VAT_ID = 'NL100000010B01'; // the VAT ID of the Dutch delivery location: what the snapshot must show
+const NL_LOCATION_VAT_ID = 'NL100000010B01'; // the VAT ID of the Dutch delivery location: what the invoice must show
 const NL_HEADER_VAT_ID = 'NL100000034B01'; // the partner header VAT ID: tax determination needs one for the tax-free tax
 
 const testCases = [
@@ -137,12 +137,12 @@ async function waitForInvoiceDetail(page) {
 }
 
 testCases.forEach(({ language, label }) => {
-  test.describe(`Sales invoice: buyer VAT ID snapshot field (${label})`, () => {
+  test.describe(`Sales invoice: buyer VAT ID field (${label})`, () => {
     test(`Field shows the Dutch VAT ID of a tax-free intra-EU invoice and is absent on a domestic one (${label})`, async ({ page }) => {
       allure.epic('E2200: Automatic Tax Determination');
       allure.tag('F66040: Business Partner VAT-ID Validation');
       allure.tag('F66040');
-      allure.story('Read-only buyer VAT ID (snapshot) on the sales invoice');
+      allure.story('Read-only buyer VAT ID on the sales invoice');
       allure.severity('critical');
       allure.parameter('Language', language);
       allure.tag(language);
@@ -157,7 +157,7 @@ The read-only field must show it on the invoice window (167); on a domestic invo
 1. createMasterdata: German seller (org bpartner), Dutch buyer + German buyer, product + prices
 2. Set the Dutch VAT ID on the Dutch delivery location (partner window, "Address" tab)
 3. Order -> shipment -> invoice for the Dutch buyer; assert the field shows the VAT ID and is read-only
-4. Same flow for the German buyer; assert the field is absent and the snapshot is empty
+4. Same flow for the German buyer; assert the field is absent and the stored buyer VAT ID is empty
       `);
 
       test.setTimeout(420000);
@@ -226,7 +226,7 @@ The read-only field must show it on the invoice window (167); on a domestic invo
         await expect(field).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
         const input = field.locator('input, textarea').first();
         await expect(input).toHaveValue(NL_LOCATION_VAT_ID);
-        await expect(input, 'the snapshot field is read-only').toBeDisabled();
+        await expect(input, 'the buyer VAT ID field is read-only').toBeDisabled();
 
         const apiField = await getFieldData(SALES_INVOICE_WINDOW_ID, inScopeInvoiceId, 'BuyerVATaxID');
         expect(apiField.value).toBe(NL_LOCATION_VAT_ID);
@@ -238,7 +238,7 @@ The read-only field must show it on the invoice window (167); on a domestic invo
         allure.attachment('In scope: buyer VAT ID field', screenshot, 'image/png');
       });
 
-      // === Domestic: no snapshot, no field ===
+      // === Domestic: no buyer VAT ID, no field ===
       const domesticInvoiceId = await test.step('German buyer: order, shipment and invoice', () =>
         createInvoiceFor({
           page,
@@ -257,8 +257,8 @@ The read-only field must show it on the invoice window (167); on a domestic invo
         await expect(page.locator(BUYER_VAT_FIELD)).toHaveCount(0);
 
         const record = await getRecordData(SALES_INVOICE_WINDOW_ID, domesticInvoiceId);
-        const snapshot = record.fieldsByName.BuyerVATaxID;
-        expect(snapshot === undefined || snapshot.value === null || snapshot.value === undefined || snapshot.value === '').toBeTruthy();
+        const buyerVatId = record.fieldsByName.BuyerVATaxID;
+        expect(buyerVatId === undefined || buyerVatId.value === null || buyerVatId.value === undefined || buyerVatId.value === '').toBeTruthy();
 
         const screenshot = await page.screenshot();
         await test.info().attach(`domestic-field-absent-${language}.png`, { path: await saveScreenshot(screenshot, `domestic-field-absent-${language}.png`), contentType: 'image/png' });
