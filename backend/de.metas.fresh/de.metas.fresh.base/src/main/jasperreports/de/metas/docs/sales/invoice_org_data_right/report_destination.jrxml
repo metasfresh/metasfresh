@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="report_destination" pageWidth="410" pageHeight="842" columnWidth="410" leftMargin="0" rightMargin="0" topMargin="0" bottomMargin="0" whenNoDataType="NoPages" resourceBundle="de/metas/docs/sales/invoice_org_data_right/report" uuid="6d2b8f31-4c5e-4a7b-8f22-1b2c3d4e5f61">
+	<property name="ireport.encoding" value="UTF-8"/>
+	<parameter name="RECORD_ID" class="java.lang.Integer"/>
+	<parameter name="ad_language" class="java.lang.String"/>
+	<!-- Final-destination band of the sales invoice. The function returns one row for a tax-free intra-EU invoice with a buyer VAT ID snapshot and NO row otherwise, so the band (and its spacing) only exists when there is something to show. -->
+	<queryString>
+		<![CDATA[SELECT * FROM de_metas_endcustomer_fresh_reports.docs_sales_invoice_destination($P{RECORD_ID}, $P{ad_language});]]>
+	</queryString>
+	<field name="destination_name" class="java.lang.String"/>
+	<field name="destination_address" class="java.lang.String"/>
+	<field name="destination_vataxid" class="java.lang.String"/>
+	<title>
+		<band height="52" splitType="Stretch">
+			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+				<reportElement positionType="Float" x="0" y="0" width="410" height="13" isRemoveLineWhenBlank="true" uuid="6d2b8f31-4c5e-4a7b-8f22-1b2c3d4e5f62"/>
+				<textElement textAlignment="Left">
+					<font fontName="Arial" size="9" isBold="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$R{Field.FinalDestination}]]></textFieldExpression>
+			</textField>
+			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+				<reportElement positionType="Float" x="0" y="13" width="410" height="13" isRemoveLineWhenBlank="true" uuid="6d2b8f31-4c5e-4a7b-8f22-1b2c3d4e5f63"/>
+				<textElement textAlignment="Left">
+					<font fontName="Arial" size="9"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{destination_name}]]></textFieldExpression>
+			</textField>
+			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+				<reportElement positionType="Float" x="0" y="26" width="410" height="13" isRemoveLineWhenBlank="true" uuid="6d2b8f31-4c5e-4a7b-8f22-1b2c3d4e5f64"/>
+				<textElement textAlignment="Left">
+					<font fontName="Arial" size="9"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{destination_address}]]></textFieldExpression>
+			</textField>
+			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+				<reportElement positionType="Float" x="0" y="39" width="410" height="13" isRemoveLineWhenBlank="true" uuid="6d2b8f31-4c5e-4a7b-8f22-1b2c3d4e5f65"/>
+				<textElement textAlignment="Left">
+					<font fontName="Arial" size="9"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$R{Field.DestinationBuyerVATaxID} + " " + ($F{destination_vataxid} != null ? $F{destination_vataxid} : "")]]></textFieldExpression>
+			</textField>
+		</band>
+	</title>
+</jasperReport>
