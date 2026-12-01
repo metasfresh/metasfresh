@@ -309,7 +309,5 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
   # ################################################################################################
 
   @Id:BVD_TC5
-  Scenario: Master-data integrity - the tax-free intra-community tax is category K, tax-exempt and for deliveries within the country area
-    Then reload C_Tax and assert:
-      | Identifier | Rate | IsTaxExempt | EN16931VATCategory | TypeOfDestCountry   |
-      | taxFree    | 0    | true        | K                  | WITHIN_COUNTRY_AREA |
+  Scenario: Master-data integrity - every tax of EN 16931 category K is a tax-exempt tax for deliveries within the country area
+    Then every active C_Tax of EN16931 VAT category K is tax-exempt and within the country area

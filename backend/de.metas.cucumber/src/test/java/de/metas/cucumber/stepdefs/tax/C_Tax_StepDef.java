@@ -46,12 +46,14 @@ import org.adempiere.exceptions.DBException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.assertj.core.api.SoftAssertions;
 import org.compiere.model.I_C_Tax;
+import org.compiere.model.X_C_Tax;
 import org.compiere.util.DB;
 import org.compiere.util.TimeUtil;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static de.metas.cucumber.stepdefs.StepDefConstants.DEFAULT_ValidFrom;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -196,6 +198,32 @@ public class C_Tax_StepDef
 		boilerPlate.setTextSnippet(taxNote);
 		InterfaceWrapperHelper.saveRecord(boilerPlate);
 		return boilerPlate.getAD_BoilerPlate_ID();
+	}
+
+	/**
+	 * Asserts that every active tax of EN 16931 VAT category K (intra-community supply) is a tax-exempt tax for deliveries
+	 * within the country area, i.e. that the category agrees with the flags tax determination works with.
+	 * It scans all taxes, preloaded master data included.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * Then every active C_Tax of EN16931 VAT category K is tax-exempt and within the country area
+	 * </pre>
+	 */
+	@Then("every active C_Tax of EN16931 VAT category K is tax-exempt and within the country area")
+	public void assert_every_K_tax_is_exempt_and_within_country_area()
+	{
+		final List<String> offendingTaxes = queryBL.createQueryBuilder(I_C_Tax.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_C_Tax.COLUMNNAME_EN16931VATCategory, X_C_Tax.EN16931VATCATEGORY_K)
+				.create()
+				.stream()
+				.filter(tax -> !tax.isTaxExempt() || !X_C_Tax.TYPEOFDESTCOUNTRY_EU_Foreign.equals(tax.getTypeOfDestCountry()))
+				.map(tax -> tax.getC_Tax_ID() + " " + tax.getName() + " (IsTaxExempt=" + tax.isTaxExempt() + ", TypeOfDestCountry=" + tax.getTypeOfDestCountry() + ")")
+				.collect(Collectors.toList());
+
+		assertThat(offendingTaxes).as("active K taxes that are not tax-exempt intra-community taxes").isEmpty();
 	}
 
 	/**
