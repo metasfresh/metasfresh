@@ -346,7 +346,6 @@ public class InvoiceDocOutboundLogMailRecipientProviderTest
 			saveRecord(billBPLocationRecord);
 		}
 
-		// TC1
 		@Test
 		void partnerY_locationEmail_noContact_emailsLocation()
 		{
@@ -361,7 +360,6 @@ public class InvoiceDocOutboundLogMailRecipientProviderTest
 			assertThat(result.get().getTo().isInvoiceAsEmail()).isTrue();
 		}
 
-		// TC2
 		@Test
 		void partnerBlank_locationEmail_noContact_noRecipient()
 		{
@@ -369,7 +367,6 @@ public class InvoiceDocOutboundLogMailRecipientProviderTest
 			assertThat(provide()).isEmpty();
 		}
 
-		// TC3
 		@Test
 		void partnerN_locationEmail_noContact_noRecipient()
 		{
@@ -378,7 +375,6 @@ public class InvoiceDocOutboundLogMailRecipientProviderTest
 			assertThat(provide()).isEmpty();
 		}
 
-		// TC4
 		@Test
 		void partnerY_noLocationEmail_noContact_noRecipient()
 		{
@@ -443,7 +439,6 @@ public class InvoiceDocOutboundLogMailRecipientProviderTest
 			return user;
 		}
 
-		// TC3d
 		@Test
 		void invoiceContactInactive_mailsActiveInvoiceEmailContact()
 		{
@@ -459,7 +454,6 @@ public class InvoiceDocOutboundLogMailRecipientProviderTest
 			assertThat(result.get().getTo().getEmailAddress()).isEqualTo("billContactActive@contact.test");
 		}
 
-		// TC3d
 		@Test
 		void ccOrderContactInactive_usesActiveShipToDefault()
 		{
@@ -474,7 +468,6 @@ public class InvoiceDocOutboundLogMailRecipientProviderTest
 			assertThat(cc.getEmailAddress()).isEqualTo("defaultShipContact@contact.test");
 		}
 
-		// TC3d
 		@Test
 		void ccShipToDefaultInactive_noCc()
 		{
@@ -485,7 +478,6 @@ public class InvoiceDocOutboundLogMailRecipientProviderTest
 			assertThat(provideCC()).isNull();
 		}
 
-		// TC4c
 		@Test
 		void documentEMailOfInactiveContact_propagationOn_notUsed()
 		{
@@ -502,7 +494,6 @@ public class InvoiceDocOutboundLogMailRecipientProviderTest
 			assertThat(result.get().getTo().getEmailAddress()).isEqualTo("billContactActive@contact.test");
 		}
 
-		// TC4f2
 		@Test
 		void documentEMailEqualsPartnerEMail_propagationOn_used()
 		{

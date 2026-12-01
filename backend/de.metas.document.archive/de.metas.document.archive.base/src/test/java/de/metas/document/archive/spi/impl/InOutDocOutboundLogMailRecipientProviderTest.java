@@ -129,7 +129,6 @@ public class InOutDocOutboundLogMailRecipientProviderTest
 		assertThat(result.get().getTo().getEmailAddress()).isEqualTo(expectedEMail);
 	}
 
-	// TC3c
 	@Test
 	void storedContactInactive_mailsActiveBillContact()
 	{
@@ -153,7 +152,6 @@ public class InOutDocOutboundLogMailRecipientProviderTest
 		assertRecipient(provide(createInOut(null, null)), contactB, "contactB_active@contact.test");
 	}
 
-	// TC4c
 	@Test
 	void documentEMailOfInactiveContact_propagationOn_notUsed()
 	{
@@ -164,7 +162,6 @@ public class InOutDocOutboundLogMailRecipientProviderTest
 		assertRecipient(result, contactB, "contactB_active@contact.test");
 	}
 
-	// TC4d
 	@Test
 	void documentEMailOfDeactivatedLocation_propagationOn_notUsed()
 	{
@@ -180,7 +177,7 @@ public class InOutDocOutboundLogMailRecipientProviderTest
 		assertRecipient(result, contactB, "contactB_active@contact.test");
 	}
 
-	// TC4c 2nd clause
+	// 2nd clause
 	@Test
 	void documentEMailUnknown_propagationOn_usedFirst()
 	{
@@ -191,7 +188,6 @@ public class InOutDocOutboundLogMailRecipientProviderTest
 		assertRecipient(result, contactB, "typed.by.hand@other.test");
 	}
 
-	// TC4f2
 	@Test
 	void documentEMailEqualsPartnerEMail_propagationOn_used()
 	{
@@ -204,7 +200,6 @@ public class InOutDocOutboundLogMailRecipientProviderTest
 		assertRecipient(result, contactB, "partner@contact.test");
 	}
 
-	// TC4f4
 	@Test
 	void documentEMailOfInactiveContact_partnerEMailDifferent_notUsed()
 	{

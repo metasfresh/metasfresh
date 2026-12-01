@@ -133,7 +133,6 @@ public class OrderDocOutboundLogMailRecipientProviderTest
 		assertThat(result.get().getTo().getEmailAddress()).isEqualTo(expectedEMail);
 	}
 
-	// TC3e
 	@Test
 	void orderContactInactive_skipped()
 	{
@@ -142,7 +141,6 @@ public class OrderDocOutboundLogMailRecipientProviderTest
 		assertRecipient(result, contactB, "contactB_active@contact.test");
 	}
 
-	// TC3e
 	@Test
 	void billContactInactive_skipped()
 	{
@@ -151,7 +149,6 @@ public class OrderDocOutboundLogMailRecipientProviderTest
 		assertRecipient(result, contactB, "contactB_active@contact.test");
 	}
 
-	// TC4f1
 	@Test
 	void activeContactWithoutEMail_noLocationEMail_partnerEMailEqualsInactiveContactEMail_usesPartnerEMail()
 	{
@@ -166,7 +163,6 @@ public class OrderDocOutboundLogMailRecipientProviderTest
 		assertRecipient(result, contactB, "contactA_inactive@contact.test");
 	}
 
-	// TC4f2
 	@Test
 	void documentEMailEqualsPartnerEMail_propagationOn_used()
 	{
@@ -179,7 +175,6 @@ public class OrderDocOutboundLogMailRecipientProviderTest
 		assertRecipient(result, contactB, "partner@contact.test");
 	}
 
-	// TC4c
 	@Test
 	void documentEMailOfInactiveContact_propagationOn_notUsed()
 	{

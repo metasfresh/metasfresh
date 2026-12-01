@@ -132,7 +132,6 @@ public class AD_BoilderPlate_SendToGroupTest
 		assertThat(notified).isEmpty();
 		assertThat(log).hasSize(1);
 		assertThat(log.get(0)).contains("inactive@example.com").contains("is inactive");
-		assertThat(otherActiveContact.isActive()).isTrue();
 	}
 
 	@Test

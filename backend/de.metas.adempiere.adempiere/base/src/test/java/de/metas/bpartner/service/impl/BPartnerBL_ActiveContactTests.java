@@ -217,6 +217,22 @@ public class BPartnerBL_ActiveContactTests
 	}
 
 	@Test
+	public void eMailOfInactiveLocationDiffersOnlyInCaseAndBlanks_isRejected()
+	{
+		locationWithEMail("oldloc@example.org", false);
+		assertThat(bpartnerBL.isEMailOfInactiveContactOrLocationOnly(bpartnerId(), "  OldLoc@Example.ORG ")).isTrue();
+	}
+
+	@Test
+	public void eMailOfInactiveContactDiffersOnlyInCaseAndBlanksFromPartnerEMail_isUsable()
+	{
+		bpartner.setEMail("Partner@Example.org");
+		saveRecord(bpartner);
+		contactWithEMail("partner@example.org", false);
+		assertThat(bpartnerBL.isEMailOfInactiveContactOrLocationOnly(bpartnerId(), "  PARTNER@example.ORG ")).isFalse();
+	}
+
+	@Test
 	public void blankEMail_notRejected()
 	{
 		contactWithEMail("old@example.org", false);

@@ -14,6 +14,7 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.modelvalidator.IModelInterceptorRegistry;
 import org.adempiere.ad.table.api.IADTableDAO;
+import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_AD_User;
 import org.compiere.model.I_C_BPartner;
@@ -52,7 +53,7 @@ class DocOutboundLogRecipientRecheckServiceTest
 		Services.registerService(IBPartnerBL.class, bpartnerBL);
 
 		final DocOutBoundRecipientService recipientService = new DocOutBoundRecipientService(bpartnerBL);
-		final OrderEmailPropagationSysConfigRepository propagationRepo = new OrderEmailPropagationSysConfigRepository(Services.get(org.adempiere.service.ISysConfigBL.class));
+		final OrderEmailPropagationSysConfigRepository propagationRepo = new OrderEmailPropagationSysConfigRepository(Services.get(ISysConfigBL.class));
 
 		final DocOutboundLogMailRecipientProvider defaultProvider = new DocOutboundLogMailRecipientProvider()
 		{
@@ -154,7 +155,7 @@ class DocOutboundLogRecipientRecheckServiceTest
 		return order;
 	}
 
-	// TC8a (invoice)
+	// invoice
 	@Test
 	void toContactDeactivated_reResolvedToActiveContact()
 	{
@@ -173,7 +174,7 @@ class DocOutboundLogRecipientRecheckServiceTest
 		assertThat(log.getCurrentEMailAddress()).isEqualTo("newContact@contact.test");
 	}
 
-	// TC8a (dunning-shaped: the table has no document/location e-mail, so the interceptor's recompute would erase the provider's address)
+	// dunning-shaped: the table has no document/location e-mail, so the interceptor's recompute would erase the provider's address
 	@Test
 	void toContactDeactivated_tableWithoutLocationEmailRecompute_keepsProviderAddress()
 	{
@@ -198,7 +199,6 @@ class DocOutboundLogRecipientRecheckServiceTest
 		assertThat(log.getCurrentEMailAddress()).isEqualTo("provider.address@contact.test");
 	}
 
-	// TC8b
 	@Test
 	void ccContactDeactivated_reResolvedCc()
 	{
@@ -234,7 +234,6 @@ class DocOutboundLogRecipientRecheckServiceTest
 		assertThat(log.getCurrentEMailAddressCC()).isEqualTo("shipToDefault@contact.test");
 	}
 
-	// TC8c
 	@Test
 	void addressOnlyRow_locationDeactivated_returnsFalse_noException()
 	{
@@ -251,7 +250,6 @@ class DocOutboundLogRecipientRecheckServiceTest
 		assertThat(log.getCurrentEMailAddress()).isNull();
 	}
 
-	// TC8d
 	@Test
 	void activeToWithoutOwnEMail_locationDeactivated_reResolved()
 	{
@@ -273,7 +271,6 @@ class DocOutboundLogRecipientRecheckServiceTest
 		assertThat(log.getCurrentEMailAddress()).isEqualTo("partner@contact.test");
 	}
 
-	// TC4f3
 	@Test
 	void partnerEMailEqualsInactiveContactEMail_orderRow_staysSendable()
 	{

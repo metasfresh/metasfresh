@@ -103,6 +103,20 @@ public class MADBoilerPlate_CreateEditorContextTest
 	}
 
 	@Test
+	public void storedActiveContact_ccUserInactive_keepsStoredContactAndNoCc()
+	{
+		final I_AD_User inactiveCc = createContact("cc-inactive@example.com", false, false, -1);
+		final I_AD_User stored = createContact("stored@example.com", true, false, inactiveCc.getAD_User_ID());
+		createContact("default@example.com", true, true, -1);
+
+		final BoilerPlateContext context = MADBoilerPlate.createEditorContext(sourceDocument(stored.getAD_User_ID()));
+
+		assertThat(context.getAD_User_ID()).isEqualTo(stored.getAD_User_ID());
+		assertThat(context.getEMail()).isEqualTo("stored@example.com");
+		assertThat(context.getCC_User_ID()).isNull();
+	}
+
+	@Test
 	public void allContactsInactive_noTo()
 	{
 		final I_AD_User inactive = createContact("inactive@example.com", false, true, -1);

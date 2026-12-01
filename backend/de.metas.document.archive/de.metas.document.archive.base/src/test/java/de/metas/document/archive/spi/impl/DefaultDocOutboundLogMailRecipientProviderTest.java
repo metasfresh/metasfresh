@@ -46,7 +46,6 @@ public class DefaultDocOutboundLogMailRecipientProviderTest
 		return user;
 	}
 
-	// TC3f
 	@Test
 	void userColumnHoldsInactiveUser_noRecipient()
 	{
