@@ -1275,7 +1275,7 @@ public class OrderBL implements IOrderBL
 		//
 		// Check main (ship) location
 		{
-			final I_C_BPartner_Location bpartnerLocation = bPartnerBL.getBPartnerLocationById(BPartnerLocationId.ofRepoId(bpartnerId, order.getC_BPartner_Location_ID()));
+			final I_C_BPartner_Location bpartnerLocation = bPartnerBL.getBPartnerLocationByIdInTrx(BPartnerLocationId.ofRepoId(bpartnerId, order.getC_BPartner_Location_ID()));
 			final String locationEmail = bpartnerLocation != null ? StringUtils.trimBlankToNull(bpartnerLocation.getEMail()) : null;
 			if (locationEmail != null)
 			{
@@ -1300,7 +1300,7 @@ public class OrderBL implements IOrderBL
 		final BPartnerLocationId billBPLocationId = BPartnerLocationId.ofRepoIdOrNull(order.getBill_BPartner_ID(), order.getBill_Location_ID());
 		if (billBPLocationId != null)
 		{
-			final I_C_BPartner_Location billLocationRecord = bPartnerBL.getBPartnerLocationById(billBPLocationId);
+			final I_C_BPartner_Location billLocationRecord = bPartnerBL.getBPartnerLocationByIdInTrx(billBPLocationId);
 			final String billLocationEmail = billLocationRecord != null ? StringUtils.trimBlankToNull(billLocationRecord.getEMail()) : null;
 			return billLocationEmail;
 		}

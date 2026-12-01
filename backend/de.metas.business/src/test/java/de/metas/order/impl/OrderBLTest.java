@@ -234,6 +234,61 @@ class OrderBLTest
 		assertThat(order.getBill_User_ID()).isEqualTo(contactB_active.getAD_User_ID());
 	}
 
+	// getLocationEmail - rule 3: only active locations and contacts
+	////////////////////////////////
+
+	private static I_C_BPartner_Location locationWithEMail(final I_C_BPartner partner, final String eMail, final boolean active)
+	{
+		final I_C_BPartner_Location location = InterfaceWrapperHelper.newInstance(I_C_BPartner_Location.class);
+		location.setC_BPartner_ID(partner.getC_BPartner_ID());
+		location.setEMail(eMail);
+		location.setIsActive(active);
+		saveRecord(location);
+		return location;
+	}
+
+	private I_C_BPartner savedPartnerWithBPartnerBL()
+	{
+		Services.registerService(IBPartnerBL.class, new BPartnerBL(new UserRepository()));
+		orderBL = new OrderBL();
+		final I_C_BPartner partner = InterfaceWrapperHelper.newInstance(I_C_BPartner.class);
+		saveRecord(partner);
+		return partner;
+	}
+
+	@Test
+	void getLocationEmail_activeLocation_returnsLocationEMail()
+	{
+		final I_C_BPartner partner = savedPartnerWithBPartnerBL();
+		final I_C_BPartner_Location location = locationWithEMail(partner, "location@location.test", true);
+		final I_C_Order order = orderWithPartnerAndLocation(true, partner, location);
+
+		assertThat(orderBL.getLocationEmail(order)).isEqualTo("location@location.test");
+	}
+
+	@Test
+	void getLocationEmail_inactiveDocumentLocation_returnsNullWithoutError()
+	{
+		final I_C_BPartner partner = savedPartnerWithBPartnerBL();
+		final I_C_BPartner_Location location = locationWithEMail(partner, "location@location.test", false);
+		final I_C_Order order = orderWithPartnerAndLocation(true, partner, location);
+
+		assertThat(orderBL.getLocationEmail(order)).isNull();
+	}
+
+	@Test
+	void getLocationEmail_inactiveStoredContactWithLocationEMail_null()
+	{
+		final I_C_BPartner partner = savedPartnerWithBPartnerBL();
+		final I_C_BPartner_Location documentLocation = locationWithEMail(partner, null, true);
+		final I_C_BPartner_Location contactLocation = locationWithEMail(partner, "contact-location@location.test", true);
+		final I_AD_User contactA_inactive = contactAtLocation(partner, contactLocation, "contactA_inactive", false);
+		final I_C_Order order = orderWithPartnerAndLocation(true, partner, documentLocation);
+		order.setAD_User_ID(contactA_inactive.getAD_User_ID());
+
+		assertThat(orderBL.getLocationEmail(order)).isNull();
+	}
+
 	// setBPartner - InvoiceRule + IsAutoInvoice resolution via BP group
 	////////////////////////////////
 
