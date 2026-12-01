@@ -78,6 +78,12 @@ public class AD_Org_StepDef
 
 			orgRecord.setName(name);
 			orgRecord.setValue(value);
+			// optional: when the column is absent, an existing organization keeps its current setting
+			final Boolean buyerVATaxIDRequiredOnDelivery = DataTableUtil.extractBooleanForColumnNameOrNull(tableRow, "OPT." + I_AD_Org.COLUMNNAME_IsBuyerVATaxIDRequiredOnDelivery);
+			if (buyerVATaxIDRequiredOnDelivery != null)
+			{
+				orgRecord.setIsBuyerVATaxIDRequiredOnDelivery(buyerVATaxIDRequiredOnDelivery);
+			}
 
 			orgDAO.save(orgRecord);
 

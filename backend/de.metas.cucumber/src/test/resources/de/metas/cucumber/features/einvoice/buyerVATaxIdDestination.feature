@@ -21,8 +21,8 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
 
     # ── Seller: own organization with a conformant organization business partner (as the CII mapper reads it) ──
     And metasfresh contains AD_Org:
-      | AD_Org_ID.Identifier | Value     | Name           |
-      | sellerOrg            | BVDSELLER | Seller Org BVD |
+      | AD_Org_ID.Identifier | Value     | Name           | OPT.IsBuyerVATaxIDRequiredOnDelivery |
+      | sellerOrg            | BVDSELLER | Seller Org BVD | true                                 |
     And metasfresh contains M_PricingSystems
       | Identifier | Name           | Value          |
       | ps_1       | pricing_system | pricing_system |
@@ -302,6 +302,52 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
       | C_InvoiceLine_ID.Identifier | C_Invoice_ID.Identifier | M_Product_ID.Identifier | QtyInvoiced | C_Tax_ID |
       | invoiceLine                 | invoice                 | product                 | 10          | taxFree  |
     And the invoice identified by invoice cannot be completed because of error code C_Invoice_BuyerVATaxIDMissing
+
+
+  # ################################################################################################
+
+  @Id:BVD_TC6
+  Scenario: Organization switch off - a delivery address without a VAT ID of its own does not block completing the invoice, and no buyer VAT ID is snapshotted
+    Given metasfresh contains AD_Org:
+      | AD_Org_ID.Identifier | Value     | Name           | OPT.IsBuyerVATaxIDRequiredOnDelivery |
+      | sellerOrg            | BVDSELLER | Seller Org BVD | false                                |
+    # a ZUGFeRD recipient additionally needs the destination country (BR-IC-12) from the snapshot, so the switched-off case is a plain invoice recipient
+    And update C_BPartner:
+      | Identifier | IsEInvoiceRecipeint |
+      | buyer      | N                   |
+    And metasfresh contains C_BPartner_Locations:
+      | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      |
+      | warehouseLocation | 4077777000403 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID     | C_BPartner_Location_ID | OPT.Bill_Location_ID.Identifier | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
+      | order      | true    | warehouseOperator | warehouseLocation      | buyer_billLocation              | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
+      | orderLine  | order      | product      | 10         |
+    And the order identified by order is completed
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier       | C_OrderLine_ID.Identifier | IsToRecompute |
+      | shipmentSchedule | orderLine                 | N             |
+    And shipment is generated for the following shipment schedule
+      | M_InOut_ID.Identifier | M_ShipmentSchedule_ID.Identifier | quantityTypeToUse | isCompleteShipment |
+      | shipment              | shipmentSchedule                 | D                 | Y                  |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier | QtyToInvoice |
+      | invoiceCandidate                  | orderLine                 | 10           |
+    When process invoice candidates and wait 60s for C_Invoice_Candidate to be processed
+      | C_Invoice_Candidate_ID.Identifier | IsCompleteInvoices |
+      | invoiceCandidate                  | N                  |
+    And after not more than 60s, C_Invoice are found:
+      | C_Invoice_Candidate_ID.Identifier | C_Invoice_ID.Identifier | DocStatus |
+      | invoiceCandidate                  | invoice                 | IP        |
+    # the tax-free tax applied, because tax determination falls back to the operator's header VAT ID
+    Then validate created invoice lines
+      | C_InvoiceLine_ID.Identifier | C_Invoice_ID.Identifier | M_Product_ID.Identifier | QtyInvoiced | C_Tax_ID |
+      | invoiceLine                 | invoice                 | product                 | 10          | taxFree  |
+    And the invoice identified by invoice is completed
+    Then validate created invoices
+      | C_Invoice_ID.Identifier | DocStatus | BuyerVATaxID | DeliverToName | DeliverToAddress |
+      | invoice                 | CO        | null         | null          | null             |
 
 
   # ################################################################################################
