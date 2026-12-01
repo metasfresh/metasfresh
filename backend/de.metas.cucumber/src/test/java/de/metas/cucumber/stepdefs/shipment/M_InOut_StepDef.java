@@ -33,6 +33,7 @@ import de.metas.common.rest_api.common.JsonMetasfreshId;
 import de.metas.common.shipping.v2.receipt.JsonCreateReceiptsResponse;
 import de.metas.common.util.StringUtils;
 import de.metas.common.util.time.SystemTime;
+import de.metas.cucumber.stepdefs.AD_User_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
@@ -160,6 +161,7 @@ public class M_InOut_StepDef
 	private final M_InOutLine_StepDefData inoutLineTable;
 	private final C_BPartner_StepDefData bpartnerTable;
 	private final C_BPartner_Location_StepDefData bpartnerLocationTable;
+	private final AD_User_StepDefData userTable;
 	private final M_ShipmentSchedule_StepDefData shipmentScheduleTable;
 	private final C_Order_StepDefData orderTable;
 	private final C_OrderLine_StepDefData orderLineTable;
@@ -208,9 +210,10 @@ public class M_InOut_StepDef
 	 * <b>ExternalId</b> — (optional) expected external ID<br>
 	 * <b>M_Warehouse_ID</b> — (optional, identifier-ref) expected warehouse<br>
 	 * <b>MovementType</b> — (optional) expected movement type code (e.g. {@code C+} for a customer return)<br>
+	 * <b>AD_User_ID</b> — (optional, identifier-ref) expected contact, an alias from AD_User_StepDefData<br>
 	 * <b>OPT.C_Order_ID</b> — (optional, identifier-ref, null-allowed) expected sales order; pass
 	 *   {@code null} to assert the shipment/receipt carries no order (e.g. a POS return, which is order-less)<br>
-	 * @cucumber.depends StepDefData: M_InOut_StepDefData, C_BPartner_StepDefData, C_BPartner_Location_StepDefData
+	 * @cucumber.depends StepDefData: M_InOut_StepDefData, C_BPartner_StepDefData, C_BPartner_Location_StepDefData, AD_User_StepDefData
 	 * @cucumber.example <pre>
 	 * And validate the created shipments
 	 *   | M_InOut_ID | C_BPartner_ID | C_BPartner_Location_ID | DateOrdered | processed | DocStatus |
@@ -302,6 +305,10 @@ public class M_InOut_StepDef
 					final int expectedOrderId = orderIdentifier.isNullPlaceholder() ? 0 : orderTable.get(orderIdentifier.getAsString()).getC_Order_ID();
 					softly.assertThat(inout.getC_Order_ID()).as("C_Order_ID").isEqualTo(expectedOrderId);
 				});
+
+		row.getAsOptionalIdentifier(I_M_InOut.COLUMNNAME_AD_User_ID)
+				.map(userTable::getIdOrParse)
+				.ifPresent(expectedUserId -> softly.assertThat(inout.getAD_User_ID()).as("AD_User_ID").isEqualTo(expectedUserId.getRepoId()));
 
 		softly.assertAll();
 	}
