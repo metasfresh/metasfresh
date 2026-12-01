@@ -2,13 +2,14 @@ package de.metas.document.archive.mailrecipient;
 
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.service.IBPartnerBL;
+import de.metas.document.archive.api.IDocOutboundDAO;
 import de.metas.document.archive.model.I_C_Doc_Outbound_Log;
 import de.metas.user.UserId;
 import de.metas.util.Check;
 import de.metas.util.Loggables;
+import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
@@ -25,6 +26,10 @@ public class DocOutboundLogRecipientRecheckService
 	@NonNull private final DocOutboundLogMailRecipientRegistry registry;
 	@NonNull private final DocOutBoundRecipientService recipientService;
 	@NonNull private final IBPartnerBL bpartnerBL;
+	// Services.get (not constructor-injected): routes the record save through the DAO so the
+	// no-direct-InterfaceWrapperHelper-outside-DAO architecture rule holds; also keeps the existing
+	// 3-arg constructor (Lombok excludes an initialized final field) so no Spring bean / test change is needed.
+	private final IDocOutboundDAO docOutboundDAO = Services.get(IDocOutboundDAO.class);
 
 	/**
 	 * Re-resolves the log's recipients if they are stale (inactive contact or e-mail of inactive data only).
@@ -87,13 +92,13 @@ public class DocOutboundLogRecipientRecheckService
 		recipients.ifPresent(r -> DocOutboundLogRecipientUpdater.updateRecordWithRecipient(log, r));
 
 		// 1st save: the interceptor fires on the changed recipient-id and recomputes the address
-		InterfaceWrapperHelper.saveRecord(log);
+		docOutboundDAO.save(log);
 
 		if (recipients.isPresent())
 		{
 			// 2nd save: restore the provider's addresses; the recipient-id is unchanged, so the interceptor does not fire again
 			DocOutboundLogRecipientUpdater.updateRecordWithRecipient(log, recipients.get());
-			InterfaceWrapperHelper.saveRecord(log);
+			docOutboundDAO.save(log);
 		}
 	}
 }

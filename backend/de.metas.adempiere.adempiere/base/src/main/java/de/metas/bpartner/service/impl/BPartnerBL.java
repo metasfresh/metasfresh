@@ -60,6 +60,7 @@ import de.metas.pricing.PricingSystemId;
 import de.metas.tax.api.VATIdentifier;
 import de.metas.user.User;
 import de.metas.user.UserId;
+import de.metas.user.api.IUserDAO;
 import de.metas.user.UserRepository;
 import de.metas.util.Check;
 import de.metas.util.Services;
@@ -103,6 +104,7 @@ public class BPartnerBL implements IBPartnerBL
 	private final UserRepository userRepository;
 	private final IBPGroupDAO bpGroupDAO;
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+	private final IUserDAO userDAO = Services.get(IUserDAO.class);
 
 	public BPartnerBL()
 	{
@@ -235,7 +237,7 @@ public class BPartnerBL implements IBPartnerBL
 	@Override
 	public boolean isActiveContact(@NonNull final UserId contactId)
 	{
-		final I_AD_User contact = InterfaceWrapperHelper.load(contactId.getRepoId(), I_AD_User.class);
+		final I_AD_User contact = userDAO.retrieveUserOrNull(Env.getCtx(), contactId.getRepoId());
 		return contact != null && contact.isActive();
 	}
 
