@@ -93,7 +93,7 @@ BEGIN
                          AND fa.C_AcctSchema_ID = v_C_AcctSchema_ID
                          AND fa.PostingType = 'A'
                          AND fa.IsActive = 'Y'
-                         AND fa.DateAcct::date BETWEEN v_DateFrom AND v_DateTo
+                         AND fa.DateAcct::date BETWEEN v_DateFrom AND v_DateTo -- normally same as i.DateAcct; guards against manual Fact_Acct entries with a shifted DateAcct
                               JOIN periods per ON fa.DateAcct::date BETWEEN per.StartDate AND per.EndDate
                      GROUP BY l.C_BPartner_ID, l.M_Product_ID, per.PeriodNo, per.StartDate),
              qty AS (SELECT COALESCE(ord.Bill_BPartner_ID, ord.C_BPartner_ID, io.C_BPartner_ID)                  AS C_BPartner_ID, -- resolve shipment to the SAME Debitor (bill-to)

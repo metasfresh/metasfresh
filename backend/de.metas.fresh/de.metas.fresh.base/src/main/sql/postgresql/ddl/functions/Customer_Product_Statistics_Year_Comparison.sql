@@ -20,7 +20,6 @@ CREATE FUNCTION report.Customer_Product_Statistics_Year_Comparison(
                 Phone               varchar,
                 Fax                 varchar,
                 EMail               varchar,
-                PricingSystemName   varchar, -- "Price System Name" (bp.M_PricingSystem_ID -> M_PricingSystem.Name)
                 Balance             numeric, -- (B-1 FROZEN 2026-10-29) — customer open-item AR balance "Saldo" via report.open_account_balance_report (#31560 logic); see gl_open/balance CTEs
                 M_Product_ID        numeric,
                 ProductValue        varchar,
@@ -93,9 +92,7 @@ CREATE FUNCTION report.Customer_Product_Statistics_Year_Comparison(
                 OrgName             varchar,
                 FiscalYear          varchar,
                 SelectedBPName      varchar, -- echo of the p_C_BPartner_ID parameter's name (same on every row; NULL when no partner filter)
-                SelectedProductName varchar, -- echo of the p_M_Product_ID parameter's name (same on every row; NULL when no product filter)
-                DateFrom            date,    -- echo of p_DateFrom (NULL when no date filter)
-                DateTo              date     -- echo of p_DateTo (NULL when no date filter)
+                SelectedProductName varchar  -- echo of the p_M_Product_ID parameter's name (same on every row; NULL when no product filter)
             )
     STABLE
     LANGUAGE plpgsql
@@ -269,8 +266,7 @@ BEGIN
                             loc.City     AS City,
                             u.Phone      AS Phone,
                             u.Fax        AS Fax,
-                            u.EMail      AS EMail,
-                            ps.Name      AS PricingSystemName
+                            u.EMail      AS EMail
                      FROM C_BPartner bp
                               LEFT JOIN LATERAL (SELECT cl.Address1, cl.Postal, cl.City
                                                  FROM C_BPartner_Location bpl
@@ -284,8 +280,7 @@ BEGIN
                                                  WHERE au.C_BPartner_ID = bp.C_BPartner_ID
                                                    AND au.IsActive = 'Y'
                                                  ORDER BY au.AD_User_ID
-                                                 LIMIT 1) u ON TRUE
-                              LEFT JOIN M_PricingSystem ps ON ps.M_PricingSystem_ID = bp.M_PricingSystem_ID),
+                                                 LIMIT 1) u ON TRUE),
              gl_open AS (SELECT fa.Record_ID::numeric AS c_invoice_id,
                                 SUM(d.oi_openamount)  AS open_amt_mw
                          FROM (SELECT oib.fact_acct_id, oib.oi_openamount
@@ -316,7 +311,6 @@ BEGIN
                h.Phone::varchar,
                h.Fax::varchar,
                h.EMail::varchar,
-               h.PricingSystemName::varchar,
                s.Balance,
                x.M_Product_ID,
                p.Value::varchar,
@@ -389,9 +383,7 @@ BEGIN
                v_OrgName,
                v_FiscalYear,
                v_SelectedBPName,
-               v_SelectedProductName,
-               p_DateFrom,
-               p_DateTo
+               v_SelectedProductName
         FROM x
                  JOIN M_Product p ON p.M_Product_ID = x.M_Product_ID
                  LEFT JOIN hdr h ON h.C_BPartner_ID = x.C_BPartner_ID

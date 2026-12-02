@@ -14,7 +14,9 @@
 	<parameter name="AD_Org_ID" class="java.math.BigDecimal">
 		<defaultValueExpression><![CDATA[new java.math.BigDecimal(1000000)]]></defaultValueExpression>
 	</parameter>
-	<parameter name="C_Year_ID" class="java.math.BigDecimal"/>
+	<parameter name="C_Year_ID" class="java.math.BigDecimal">
+		<defaultValueExpression><![CDATA[new java.math.BigDecimal(1000020)]]></defaultValueExpression>
+	</parameter>
 	<parameter name="M_Product_ID" class="java.math.BigDecimal"/>
 	<parameter name="C_BPartner_ID" class="java.math.BigDecimal"/>
 	<parameter name="DateFrom" class="java.util.Date"/>
@@ -64,10 +66,6 @@
 	<field name="email" class="java.lang.String">
 		<property name="com.jaspersoft.studio.field.name" value="email"/>
 		<property name="com.jaspersoft.studio.field.label" value="email"/>
-	</field>
-	<field name="pricingsystemname" class="java.lang.String">
-		<property name="com.jaspersoft.studio.field.name" value="pricingsystemname"/>
-		<property name="com.jaspersoft.studio.field.label" value="pricingsystemname"/>
 	</field>
 	<field name="balance" class="java.math.BigDecimal">
 		<property name="com.jaspersoft.studio.field.name" value="balance"/>
