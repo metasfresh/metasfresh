@@ -61,7 +61,7 @@ public class PickingJobStepEvent
 
 	//
 	// Event Type: UNPICK
-	/** The scanned or typed target of the unpick (a QR code or an HU id); {@code null} = unpick to the floor. Resolved by the unpick command. */
+	/** The scanned or typed target of the unpick (a QR code or an HU id); {@code null} = unpick to the floor. */
 	@Nullable ScannedCode unpickToTargetQRCode;
 
 	/**

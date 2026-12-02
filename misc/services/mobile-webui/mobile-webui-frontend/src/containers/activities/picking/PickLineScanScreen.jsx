@@ -375,7 +375,6 @@ const convertQRCodeObjectToResolvedResult = async ({
     // still needs, and cap the qty at what the HU holds.
     // Deliberately unguarded, like the whole-TU lookup above: swallowing a failure would leave the dialog without the HU
     // ceiling, offering the line's remaining qty, which can be more than the HU holds.
-    // An HU holding none of the line product is refused right away by the helper.
     const { huInfo } = await getLineHUInfoWithProductQty({ parsedQRCode, expectedProductNo, wfProcessId, lineId });
 
     // The HU qty in the line's UOM is needed to compare quantities; without it refuse the scan
@@ -400,11 +399,9 @@ const convertQRCodeObjectToResolvedResult = async ({
 };
 
 /**
- * Looks the scanned code up as an HU of the line being picked and refuses it when the HU holds none of the line product.
- * Number.isFinite is the predicate ScanHUAndGetQtyComponent gates the qtyMax ceiling on, so anything weaker would leave the pick unbounded.
- * Lookup failures are not caught: the caller must not continue without the HU qty.
- * @returns {Promise<{huInfo: object, productQty: number}>} the backend HU info and its `productQty` as a number, always > 0
- * @throws the translated `activities.picking.notEligibleHUBarcode` message when the HU holds none of the line product
+ * Looks the scanned code up as an HU of the given picking job line.
+ * @returns {Promise<{huInfo: object, productQty: number}>} the backend HU info and its `productQty` as a finite number > 0
+ * @throws the translated `activities.picking.notEligibleHUBarcode` message when the HU holds none of the line product; lookup errors propagate
  */
 const getLineHUInfoWithProductQty = async ({ parsedQRCode, expectedProductNo, wfProcessId, lineId }) => {
   const huInfo = await getScannedHUQRCodeInfo({
@@ -413,6 +410,7 @@ const getLineHUInfoWithProductQty = async ({ parsedQRCode, expectedProductNo, wf
     wfProcessId,
     lineId,
   });
+  // a finite qty > 0 is the guarantee of this function: NaN or Infinity would not bound a qty ceiling
   const productQty = parseFloat(huInfo?.productQty);
   if (!Number.isFinite(productQty) || productQty <= 0) {
     console.warn('Scanned barcode resolved to an HU carrying no qty of the expected product', {

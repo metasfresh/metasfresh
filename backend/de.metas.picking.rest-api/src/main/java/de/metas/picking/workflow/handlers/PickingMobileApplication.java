@@ -489,7 +489,6 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 				.isShelfLifeConfirmed(json.isShelfLifeConfirmed())
 				//
 				// A skipped target scan stays legal (unpick to the floor), so the blank-tolerant Optional chain is preserved.
-				// The unpick command resolves what the code identifies (a QR code, an HU id, ...).
 				.unpickToTargetQRCode(StringUtils.trimBlankToOptional(json.getUnpickToTargetQRCode())
 						.map(ScannedCode::ofString)
 						.orElse(null))

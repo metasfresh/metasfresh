@@ -18,7 +18,7 @@ public enum PickAboveHUQtyPolicy implements ReferenceListAwareEnum
 {
 	/** The missing qty is made up by a virtual inventory (M_Inventory+). */
 	ALLOW(X_MobileUI_UserProfile_Picking.PICKABOVEHUQTYPOLICY_ALLOW),
-	/** The pick is limited to the HU's qty: the backend refuses more, the app proposes and allows at most the HU qty. */
+	/** The pick is limited to the HU's qty: no more than the HU holds can be picked. */
 	BLOCK(X_MobileUI_UserProfile_Picking.PICKABOVEHUQTYPOLICY_BLOCK),
 	;
 
