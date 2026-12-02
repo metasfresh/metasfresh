@@ -14,9 +14,7 @@
 	<parameter name="AD_Org_ID" class="java.math.BigDecimal">
 		<defaultValueExpression><![CDATA[new java.math.BigDecimal(1000000)]]></defaultValueExpression>
 	</parameter>
-	<parameter name="C_Year_ID" class="java.math.BigDecimal">
-		<defaultValueExpression><![CDATA[new java.math.BigDecimal(1000020)]]></defaultValueExpression>
-	</parameter>
+	<parameter name="C_Year_ID" class="java.math.BigDecimal"/>
 	<parameter name="M_Product_ID" class="java.math.BigDecimal"/>
 	<parameter name="C_BPartner_ID" class="java.math.BigDecimal"/>
 	<parameter name="DateFrom" class="java.util.Date"/>
