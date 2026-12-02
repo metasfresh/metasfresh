@@ -1,6 +1,9 @@
 @from:cucumber
-@allure.label.epic:E0340_Invoicing
+@allure.label.epic:E0220_Financial
 @allure.label.feature:F00969_Umsatzliste_Jasper
+@allure.label.feature:F00969.2_Umsatzreport_Jasper
+@allure.label.feature:F00969.3_Umsatzreport_Geschaeftspartner_Jasper
+@allure.label.feature:F00969.4_Umsatzreport_Geschaeftspartner_mit_Menge_Jasper
 @ghActions:run_on_executor7
 Feature: Revenue reports list one row per billing partner
   Invoices of one billing partner with and without a sales order fall into one row; a real separate recipient
@@ -36,10 +39,10 @@ Feature: Revenue reports list one row per billing partner
       | pp_x       | plv_so                            | productX                | 10.00    | PCE               | Normal                        |
     And metasfresh contains C_BP_Groups:
       | Identifier |
-      | grpRevenue   |
+      | grpRevenue |
     And metasfresh contains C_BPartners:
       | Identifier | OPT.IsCustomer | M_PricingSystem_ID.Identifier | C_BP_Group_ID.Identifier | REST.Context.Value |
-      | billP      | Y              | ps                            | grpRevenue                 | billPValue         |
+      | billP      | Y              | ps                            | grpRevenue               | billPValue         |
     And metasfresh contains C_BPartners:
       | Identifier | OPT.IsCustomer | M_PricingSystem_ID.Identifier |
       | orderO     | Y              | ps                            |

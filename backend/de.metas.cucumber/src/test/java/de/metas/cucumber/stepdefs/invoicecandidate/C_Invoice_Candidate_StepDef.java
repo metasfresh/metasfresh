@@ -1067,6 +1067,8 @@ public class C_Invoice_Candidate_StepDef
 	 * <li>{@code ExternalHeaderId}: the external header id to search for. It may contain {@code @name@} tokens of the REST test context
 	 * (e.g. a value saved by an earlier REST step); they are resolved on each run, so the id can be unique per run and the scenario can be repeated.</li>
 	 * </ul>
+	 * The step waits until the number of found candidates equals the number of given identifiers; with more than one candidate the
+	 * assignment of identifiers to records is not ordered.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
