@@ -148,6 +148,7 @@ public class PickingJobPickCommand
 	private final boolean isPickWholeTU;
 	private final boolean checkIfAlreadyPacked;
 	private final boolean createInventoryForMissingQty;
+	private final boolean refuseIfPickQtyExceedsHUQty;
 	private final boolean isCloseTarget;
 	private final boolean isSetGrais;
 	@Nullable private final GRAISet graiCodes;
@@ -193,6 +194,7 @@ public class PickingJobPickCommand
 			final boolean isPickWholeTU,
 			final @Nullable Boolean checkIfAlreadyPacked,
 			final boolean createInventoryForMissingQty,
+			final boolean refuseIfPickQtyExceedsHUQty,
 			final boolean isSetBestBeforeDate,
 			final @Nullable LocalDate bestBeforeDate,
 			final boolean isSetLotNo,
@@ -233,6 +235,7 @@ public class PickingJobPickCommand
 		this.isPickWholeTU = isPickWholeTU;
 		this.checkIfAlreadyPacked = checkIfAlreadyPacked != null ? checkIfAlreadyPacked : true;
 		this.createInventoryForMissingQty = createInventoryForMissingQty;
+		this.refuseIfPickQtyExceedsHUQty = refuseIfPickQtyExceedsHUQty;
 
 		this.pickingUnit = line.getPickingUnit();
 		if (this.pickingUnit.isTU())
@@ -1244,6 +1247,7 @@ public class PickingJobPickCommand
 						.documentRef(getLineId().toTableRecordReference())
 						.checkIfAlreadyPacked(checkIfAlreadyPacked)
 						.createInventoryForMissingQty(createInventoryForMissingQty)
+						.refuseIfPickQtyExceedsHUQty(refuseIfPickQtyExceedsHUQty)
 						.allowedReservedVhuIds(getAllowedReservedVhuIds())
 						.recordLeafCUsAsTUParts(recordLeafCUsAsTUParts)
 						.build()

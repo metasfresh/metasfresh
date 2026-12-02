@@ -466,6 +466,7 @@ public class PickingJobService implements PickingSlotListener
 						.isPickWholeTU(event.isPickWholeTU())
 						.checkIfAlreadyPacked(event.isCheckIfAlreadyPacked())
 						.createInventoryForMissingQty(!isLimitPickToHUQty())
+						.refuseIfPickQtyExceedsHUQty(isLimitPickToHUQty())
 						.qtyRejectedBD(event.getQtyRejected())
 						.qtyRejectedReasonCode(event.getQtyRejectedReasonCode())
 						.catchWeightBD(event.getCatchWeight())
