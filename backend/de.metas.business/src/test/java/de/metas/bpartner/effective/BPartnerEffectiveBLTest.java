@@ -35,10 +35,12 @@ import de.metas.organization.OrgId;
 import de.metas.payment.PaymentRule;
 import de.metas.payment.paymentterm.PaymentTermId;
 import de.metas.pricing.PricingSystemId;
+import de.metas.user.UserId;
 import de.metas.util.StringUtils;
 import lombok.Builder;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_AD_User;
 import org.compiere.model.I_C_BP_Group;
 import org.compiere.model.I_C_BP_Relation;
 import org.compiere.model.I_C_BPartner;
@@ -459,6 +461,52 @@ public class BPartnerEffectiveBLTest
 		final I_C_BPartner memberBP = createBPartner(childGroup);
 
 		assertBillTo(bpartnerEffectiveBL.getEffectiveBillBPartner(BPartnerId.ofRepoId(memberBP.getC_BPartner_ID())), centralLoc);
+	}
+
+	@Test
+	public void groupBillUserInactive_billUserIdNull()
+	{
+		final I_C_BPartner centralBillingBP = createBPartner(null);
+		final I_AD_User inactiveUser = InterfaceWrapperHelper.newInstance(I_AD_User.class);
+		inactiveUser.setC_BPartner_ID(centralBillingBP.getC_BPartner_ID());
+		inactiveUser.setName("contactA_inactive");
+		inactiveUser.setIsActive(false);
+		saveRecord(inactiveUser);
+		final I_AD_User activeUser = InterfaceWrapperHelper.newInstance(I_AD_User.class);
+		activeUser.setC_BPartner_ID(centralBillingBP.getC_BPartner_ID());
+		activeUser.setName("contactB_active");
+		saveRecord(activeUser);
+
+		// member group: inactive bill user -> none
+		final I_C_BP_Group inactiveGroup = InterfaceWrapperHelper.newInstance(I_C_BP_Group.class);
+		inactiveGroup.setIsDeviatingBillBPartner(true);
+		inactiveGroup.setBill_BPartner_ID(centralBillingBP.getC_BPartner_ID());
+		inactiveGroup.setBill_User_ID(inactiveUser.getAD_User_ID());
+		saveRecord(inactiveGroup);
+		final I_C_BPartner inactiveMember = createBPartner(inactiveGroup);
+		assertThat(bpartnerEffectiveBL.getEffectiveBillBPartner(BPartnerId.ofRepoId(inactiveMember.getC_BPartner_ID())).getBillUserId()).isNull();
+
+		// parent group: inactive bill user -> none
+		final I_C_BP_Group inactiveParentGroup = InterfaceWrapperHelper.newInstance(I_C_BP_Group.class);
+		inactiveParentGroup.setIsDeviatingBillBPartner(true);
+		inactiveParentGroup.setBill_BPartner_ID(centralBillingBP.getC_BPartner_ID());
+		inactiveParentGroup.setBill_User_ID(inactiveUser.getAD_User_ID());
+		saveRecord(inactiveParentGroup);
+		final I_C_BP_Group childOfInactiveParent = InterfaceWrapperHelper.newInstance(I_C_BP_Group.class);
+		childOfInactiveParent.setParent_BP_Group_ID(inactiveParentGroup.getC_BP_Group_ID());
+		saveRecord(childOfInactiveParent);
+		final I_C_BPartner parentMember = createBPartner(childOfInactiveParent);
+		assertThat(bpartnerEffectiveBL.getEffectiveBillBPartner(BPartnerId.ofRepoId(parentMember.getC_BPartner_ID())).getBillUserId()).isNull();
+
+		// control: an active bill user is kept
+		final I_C_BP_Group activeGroup = InterfaceWrapperHelper.newInstance(I_C_BP_Group.class);
+		activeGroup.setIsDeviatingBillBPartner(true);
+		activeGroup.setBill_BPartner_ID(centralBillingBP.getC_BPartner_ID());
+		activeGroup.setBill_User_ID(activeUser.getAD_User_ID());
+		saveRecord(activeGroup);
+		final I_C_BPartner activeMember = createBPartner(activeGroup);
+		assertThat(bpartnerEffectiveBL.getEffectiveBillBPartner(BPartnerId.ofRepoId(activeMember.getC_BPartner_ID())).getBillUserId())
+				.isEqualTo(UserId.ofRepoId(activeUser.getAD_User_ID()));
 	}
 
 	@Test
