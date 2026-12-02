@@ -34,6 +34,10 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
+/**
+ * Repository Tables: M_HU_QRCode, M_HU_QRCode_Assignment
+ * Repository Cluster: HUQRCodesRepository
+ */
 @Repository
 public class HUQRCodesRepository
 {
