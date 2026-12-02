@@ -71,7 +71,7 @@ public class PickingJobOptions
 			@Nullable final PickingLineGroupBy pickingLineGroupBy,
 			@Nullable final PickingLineSortBy pickingLineSortBy,
 			@Nullable final CUQtyEntryMode cuQtyEntryMode,
-			@Nullable final ScannableCodeFormatId cuLabelFormatId)
+			@Nullable final ScannableCodeFormatId cuLabelFormatId,
 			@Nullable final PickAboveHUQtyPolicy pickAboveHUQtyPolicy)
 	{
 		this.aggregationType = aggregationType;
