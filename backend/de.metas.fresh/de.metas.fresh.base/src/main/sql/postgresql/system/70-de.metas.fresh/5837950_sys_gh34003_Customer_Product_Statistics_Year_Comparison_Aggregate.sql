@@ -48,8 +48,20 @@ BEGIN
     WHERE p.C_Year_ID = p_C_Year_ID
       AND p.PeriodType = 'S';
 
+    -- No periods for this year (e.g. p_C_Year_ID is NULL because there is no previous year): nothing to report
+    IF (v_DateFrom IS NULL OR v_DateTo IS NULL)
+    THEN
+        RETURN;
+    END IF;
+
     v_DateFrom := GREATEST(v_DateFrom, p_DateFrom);
     v_DateTo := LEAST(v_DateTo, p_DateTo);
+
+    -- Date filter does not overlap this year: skip the Fact_Acct / M_InOut scans
+    IF (v_DateFrom > v_DateTo)
+    THEN
+        RETURN;
+    END IF;
 
     RETURN QUERY
         WITH periods AS (SELECT p.C_Period_ID, p.PeriodNo::integer AS PeriodNo, p.StartDate::date AS StartDate, p.EndDate::date AS EndDate

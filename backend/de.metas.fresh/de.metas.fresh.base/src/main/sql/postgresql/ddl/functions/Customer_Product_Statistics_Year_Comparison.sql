@@ -155,7 +155,8 @@ BEGIN
         WHERE p.C_Year_ID = v_C_Year_ID
           AND p.PeriodType = 'S';
 
-        IF (p_DateFrom < v_YearStart OR p_DateTo > v_YearEnd)
+        IF (p_DateFrom IS NOT NULL AND p_DateFrom < v_YearStart)
+            OR (p_DateTo IS NOT NULL AND p_DateTo > v_YearEnd)
         THEN
             RAISE EXCEPTION 'Date range %..% crosses a fiscal year boundary (%..%); please select a range within one fiscal year',
                 p_DateFrom, p_DateTo, v_YearStart, v_YearEnd;
