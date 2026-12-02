@@ -2,21 +2,17 @@ package de.metas.document.archive.spi.impl;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
-import de.metas.adempiere.model.I_C_Invoice;
 import de.metas.attachments.AttachmentEntry;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.attachments.AttachmentEntryService.AttachmentEntryQuery;
 import de.metas.attachments.AttachmentTags;
 import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.time.SystemTime;
-import de.metas.document.DocTypeId;
 import de.metas.document.archive.DocOutboundUtils;
 import de.metas.document.archive.api.IDocOutboundDAO;
 import de.metas.document.archive.api.impl.DocOutboundService;
-import de.metas.document.archive.mailrecipient.DocOutBoundRecipientId;
-import de.metas.document.archive.mailrecipient.DocOutBoundRecipients;
 import de.metas.document.archive.mailrecipient.DocOutboundLogMailRecipientRegistry;
-import de.metas.document.archive.mailrecipient.DocOutboundLogMailRecipientRequest;
+import de.metas.document.archive.mailrecipient.DocOutboundLogRecipientUpdater;
 import de.metas.document.archive.model.I_C_Doc_Outbound_Log;
 import de.metas.document.archive.model.I_C_Doc_Outbound_Log_Line;
 import de.metas.document.archive.model.X_C_Doc_Outbound_Log_Line;
@@ -24,7 +20,6 @@ import de.metas.document.engine.DocStatus;
 import de.metas.document.engine.IDocumentBL;
 import de.metas.email.EMailAddress;
 import de.metas.email.mailboxes.UserEMailConfig;
-import de.metas.organization.OrgId;
 import de.metas.user.UserId;
 import de.metas.util.Check;
 import de.metas.util.Services;
@@ -36,7 +31,6 @@ import org.adempiere.archive.api.ArchiveEmailSentStatus;
 import org.adempiere.archive.api.ArchivePrintOutStatus;
 import org.adempiere.archive.spi.IArchiveEventListener;
 import org.adempiere.model.InterfaceWrapperHelper;
-import org.adempiere.service.ClientId;
 import org.adempiere.util.lang.ITableRecordReference;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.Adempiere;
@@ -269,37 +263,8 @@ public class DocOutboundArchiveEventListener implements IArchiveEventListener
 
 	private void setMailRecipients(@NonNull final I_C_Doc_Outbound_Log docOutboundLogRecord)
 	{
-		final DocOutboundLogMailRecipientRequest recipientRequest = DocOutboundLogMailRecipientRequest.builder()
-				.recordRef(TableRecordReference.ofOrNull(docOutboundLogRecord.getAD_Table_ID(), docOutboundLogRecord.getRecord_ID()))
-				.clientId(ClientId.ofRepoId(docOutboundLogRecord.getAD_Client_ID()))
-				.orgId(OrgId.ofRepoId(docOutboundLogRecord.getAD_Org_ID()))
-				.docTypeId(DocTypeId.ofRepoIdOrNull(docOutboundLogRecord.getC_DocType_ID()))
-				.build();
-
-		docOutboundLogMailRecipientRegistry.getRecipient(recipientRequest)
-				.ifPresent(recipients -> updateRecordWithRecipient(docOutboundLogRecord, recipients));
-	}
-
-	private void updateRecordWithRecipient(
-			@NonNull final I_C_Doc_Outbound_Log docOutboundLogRecord,
-			@NonNull final DocOutBoundRecipients recipients)
-	{
-		final String tableName = TableRecordReference.ofReferenced(docOutboundLogRecord).getTableName();
-		final boolean isInvoiceEmailEnabled = I_C_Invoice.Table_Name.equals(tableName) && recipients.isInvoiceAsEmail();
-		docOutboundLogRecord.setIsInvoiceEmailEnabled(isInvoiceEmailEnabled);
-
-		if (recipients.getTo() != null)
-		{
-			// an email-only recipient (e.g. the bill-to location fallback) has no AD_User => toRepoId returns -1
-			docOutboundLogRecord.setCurrentEMailRecipient_ID(DocOutBoundRecipientId.toRepoId(recipients.getTo().getId()));
-			docOutboundLogRecord.setCurrentEMailAddress(recipients.getTo().getEmailAddress());
-		}
-
-		if (recipients.getCc() != null)
-		{
-			docOutboundLogRecord.setCurrentEMailCCRecipient_ID(recipients.getCc().getId().getRepoId());
-			docOutboundLogRecord.setCurrentEMailAddressCC(recipients.getCc().getEmailAddress());
-		}
+		docOutboundLogMailRecipientRegistry.getRecipient(DocOutboundLogRecipientUpdater.toRecipientRequest(docOutboundLogRecord))
+				.ifPresent(recipients -> DocOutboundLogRecipientUpdater.updateRecordWithRecipient(docOutboundLogRecord, recipients));
 	}
 
 	private void shareDocumentAttachmentsWithDocoutBoundLog(
