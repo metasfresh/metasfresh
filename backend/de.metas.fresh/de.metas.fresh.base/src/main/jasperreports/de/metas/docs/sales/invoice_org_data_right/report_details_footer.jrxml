@@ -10,15 +10,14 @@
 		<![CDATA[SELECT * FROM de_metas_endcustomer_fresh_reports.Docs_Invoice_Details_Footer ( $P{c_invoice_id}, $P{ad_language});]]>
 	</queryString>
 	<field name="descriptionbottom" class="java.lang.String"/>
-	<field name="p_cond" class="java.lang.String"/>
 	<field name="p_term" class="java.lang.String"/>
 	<field name="textcenter" class="java.lang.String"/>
-	<field name="paymentterm" class="java.lang.String"/>
 	<field name="discount1" class="java.math.BigDecimal"/>
 	<field name="discount2" class="java.math.BigDecimal"/>
 	<field name="discount_date1" class="java.lang.String"/>
 	<field name="discount_date2" class="java.lang.String"/>
 	<field name="cursymbol" class="java.lang.String"/>
+	<field name="isadvancepayment" class="java.lang.String"/>
 	<background>
 		<band splitType="Stretch"/>
 	</background>
@@ -42,18 +41,12 @@
 				<reportElement x="56" y="2" width="123" height="14" uuid="68e8cedc-cb4d-46d0-bbde-7dd72f4851d1">
 					<property name="com.jaspersoft.studio.unit.height" value="pixel"/>
 					<property name="com.jaspersoft.studio.unit.x" value="pixel"/>
+					<printWhenExpression><![CDATA[new Boolean($F{p_term}!=null && "N".equals($F{isadvancepayment}))]]></printWhenExpression>
 				</reportElement>
 				<textElement>
 					<font fontName="Arial" isBold="true"/>
 				</textElement>
 				<textFieldExpression><![CDATA[$R{payment_term}]]></textFieldExpression>
-			</textField>
-			<textField isBlankWhenNull="true">
-				<reportElement x="56" y="16" width="444" height="14" uuid="7f1c0c9b-c234-46f1-96bb-095d61b7bf9d">
-					<property name="com.jaspersoft.studio.unit.height" value="pixel"/>
-					<property name="com.jaspersoft.studio.unit.x" value="pixel"/>
-				</reportElement>
-				<textFieldExpression><![CDATA[$F{paymentterm}]]></textFieldExpression>
 			</textField>
 			<textField isBlankWhenNull="true">
 				<reportElement x="56" y="30" width="124" height="14" uuid="80f9670f-69e5-4e8c-8f6f-f9195931c4f5">
@@ -92,6 +85,7 @@
 				<reportElement x="180" y="2" width="319" height="14" uuid="72e8566c-738e-434a-b1d1-f04fe7aacd46">
 					<property name="com.jaspersoft.studio.unit.height" value="pixel"/>
 					<property name="com.jaspersoft.studio.unit.x" value="pixel"/>
+					<printWhenExpression><![CDATA[new Boolean($F{p_term}!=null && "N".equals($F{isadvancepayment}))]]></printWhenExpression>
 				</reportElement>
 				<textFieldExpression><![CDATA[$F{p_term}]]></textFieldExpression>
 			</textField>

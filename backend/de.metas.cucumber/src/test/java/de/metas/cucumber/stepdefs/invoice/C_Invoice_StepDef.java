@@ -60,6 +60,7 @@ import de.metas.document.DocTypeQuery;
 import de.metas.document.IDocTypeBL;
 import de.metas.document.engine.DocStatus;
 import de.metas.document.engine.IDocument;
+import de.metas.i18n.AdMessageKey;
 import de.metas.document.engine.IDocumentBL;
 import de.metas.externalsystem.ExternalSystemId;
 import de.metas.externalsystem.ExternalSystemRepository;
@@ -95,6 +96,7 @@ import de.metas.payment.paymentterm.repository.IPaymentTermRepository;
 import de.metas.user.UserId;
 import de.metas.util.Check;
 import de.metas.util.Services;
+import de.metas.util.StringUtils;
 import de.metas.util.collections.CollectionUtils;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
@@ -252,6 +254,31 @@ public class C_Invoice_StepDef
 						.appendParametersToMessage()
 						.setParameter("action:", action);
 		}
+	}
+
+	/**
+	 * Asserts that completing the invoice is refused with the given AD_Message and leaves the invoice uncompleted.
+	 * The message must have its parameters filled in.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: C_Invoice_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And the invoice identified by invoice_1 cannot be completed because of error code C_Invoice_BuyerVATaxIDMissing
+	 * </pre>
+	 */
+	@And("^the invoice identified by (.*) cannot be completed because of error code (.*)$")
+	public void invoice_cannot_be_completed(@NonNull final String invoiceIdentifier, @NonNull final String errorCode)
+	{
+		final I_C_Invoice invoice = invoiceTable.get(invoiceIdentifier);
+
+		final AdempiereException exception = StepDefUtil.assertThrowsWithAdMessage(
+				() -> invoice_action(invoiceIdentifier, "completed"),
+				AdMessageKey.of(errorCode));
+		assertThat(exception.getMessage()).as("unresolved message parameter").doesNotContain("{0}");
+
+		InterfaceWrapperHelper.refresh(invoice);
+		assertThat(invoice.getDocStatus()).as("DocStatus of %s", invoiceIdentifier).isNotEqualTo(IDocument.STATUS_Completed);
 	}
 
 	@And("^the reversal of invoice (.*) is identified by (.*)$")
@@ -450,6 +477,37 @@ public class C_Invoice_StepDef
 
 		row.getAsOptionalString(COLUMNNAME_POReference)
 				.ifPresent(poReference -> softly.assertThat(invoice.getPOReference()).as("POReference for Identifier=%s", identifierStr).isEqualTo(poReference));
+
+		// buyer VAT snapshot, written at completion of an invoice with a tax-free intra-community line; the "null" token expects it empty
+		row.getAsOptionalString(I_C_Invoice.COLUMNNAME_BuyerVATaxID)
+				.ifPresent(expected -> softly.assertThat(StringUtils.trimBlankToNull(invoice.getBuyerVATaxID())).as("BuyerVATaxID for Identifier=%s", identifierStr).isEqualTo(DataTableUtil.nullToken2Null(expected)));
+		row.getAsOptionalString(I_C_Invoice.COLUMNNAME_DeliverToName)
+				.ifPresent(expected -> softly.assertThat(StringUtils.trimBlankToNull(invoice.getDeliverToName())).as("DeliverToName for Identifier=%s", identifierStr).isEqualTo(DataTableUtil.nullToken2Null(expected)));
+		row.getAsOptionalString(I_C_Invoice.COLUMNNAME_DeliverToAddress)
+				.ifPresent(expected -> {
+					final String actual = StringUtils.trimBlankToNull(invoice.getDeliverToAddress());
+					final String expectedPart = DataTableUtil.nullToken2Null(expected);
+					if (expectedPart == null)
+					{
+						softly.assertThat(actual).as("DeliverToAddress for Identifier=%s", identifierStr).isNull();
+					}
+					else
+					{
+						softly.assertThat(actual).as("DeliverToAddress for Identifier=%s", identifierStr).contains(expectedPart);
+					}
+				});
+		row.getAsOptionalIdentifier("DeliverTo_BPartnerLocation_ID")
+				.ifPresent(locationIdentifier -> {
+					if (locationIdentifier.isNullPlaceholder())
+					{
+						softly.assertThat(invoice.getDeliverTo_Location_ID()).as("DeliverTo_Location_ID for Identifier=%s", identifierStr).isLessThanOrEqualTo(0);
+					}
+					else
+					{
+						final I_C_BPartner_Location bpLocation = locationIdentifier.lookupNotNullIn(bPartnerLocationTable);
+						softly.assertThat(invoice.getDeliverTo_Location_ID()).as("DeliverTo_Location_ID for Identifier=%s", identifierStr).isEqualTo(bpLocation.getC_Location_ID());
+					}
+				});
 
 		row.getAsOptionalBoolean("processed")
 				.ifPresent(processed -> softly.assertThat(invoice.isProcessed()).as("Processed for Identifier=%s", identifierStr).isEqualTo(processed));

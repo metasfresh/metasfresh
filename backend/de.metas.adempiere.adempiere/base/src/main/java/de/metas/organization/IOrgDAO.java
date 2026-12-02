@@ -127,6 +127,11 @@ public interface IOrgDAO extends ISingletonService
 	 */
 	boolean isEUOneStopShop(@NonNull OrgId orgId);
 
+	/**
+	 * @return true if a tax-free intra-Community sales invoice of the given org must not be completed when its delivery address has no VAT ID of its own
+	 */
+	boolean isBuyerVATaxIDRequiredOnDelivery(@NonNull OrgId orgId);
+
 	UserGroupId getSupplierApprovalExpirationNotifyUserGroupID(OrgId ofRepoId);
 
 	UserGroupId getPartnerCreatedFromAnotherOrgNotifyUserGroupID(OrgId orgId);

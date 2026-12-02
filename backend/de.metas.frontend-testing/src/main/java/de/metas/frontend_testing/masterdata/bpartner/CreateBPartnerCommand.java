@@ -396,6 +396,9 @@ public class CreateBPartnerCommand
 		bankAccount.setAD_Org_ID(orgId.getRepoId());
 		bankAccount.setC_Currency_ID(currencyId.getRepoId());
 		bankAccount.setIBAN(req.getIban());
+		// IBAN is not an identifier column of C_BP_BankAccount; without a Name the account's dropdown caption is empty and cannot be picked in the UI.
+		// Name is only a caption (no unique constraint), so the raw IBAN / requested name is used rather than a per-run-unique value.
+		bankAccount.setName(CoalesceUtil.coalesceNotNull(req.getName(), req.getIban()));
 		bankAccount.setIsActive(true);
 		Services.get(IBPBankAccountDAO.class).save(bankAccount);
 	}

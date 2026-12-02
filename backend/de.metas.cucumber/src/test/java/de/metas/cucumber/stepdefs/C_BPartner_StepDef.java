@@ -261,6 +261,7 @@ public class C_BPartner_StepDef
 	 *                   <b>VATaxID</b> — (optional) new VAT-ID value; use {@code null} token to clear<br>
 	 *                   <b>Name</b> — (optional) new partner name<br>
 	 *                   <b>IsActive</b> — (optional) {@code Y}/{@code N}; activates or deactivates the partner<br>
+	 *                   <b>IsEInvoiceRecipeint</b> — (optional) {@code Y}/{@code N}; marks the partner as an e-invoice recipient (note: column name is misspelled in the DB)<br>
 	 * @cucumber.example
 	 * <pre>
 	 * And update C_BPartner:
@@ -627,6 +628,8 @@ public class C_BPartner_StepDef
 		row.getAsOptionalString(COLUMNNAME_PO_InvoiceRule)
 				.filter(EmptyUtil::isNotBlank)
 				.ifPresent(bPartner::setPO_InvoiceRule);
+
+		row.getAsOptionalBoolean(I_C_BPartner.COLUMNNAME_IsEInvoiceRecipeint).ifPresent(bPartner::setIsEInvoiceRecipeint);
 
 		row.getAsOptionalIdentifier(COLUMNNAME_M_PricingSystem_ID)
 				.map(pricingSystemTable::get)
