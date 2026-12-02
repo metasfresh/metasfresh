@@ -149,6 +149,7 @@ const translations = {
       pickQtyButton: 'Pack qty',
       notEligibleHUBarcode: 'HU barcode not matching',
       qtyAboveMax: '%(qtyDiff)s above max',
+      qtyAboveHUQty: 'The scanned HU holds only %(qtyHU)s',
       notPositiveQtyNotAllowed: 'Qty must be positive',
       confirmDone: 'Done',
       confirmDoneAndCloseTarget: 'Done and close target LU',

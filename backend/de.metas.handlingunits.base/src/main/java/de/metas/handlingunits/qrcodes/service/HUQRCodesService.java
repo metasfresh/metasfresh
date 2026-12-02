@@ -301,6 +301,27 @@ public class HUQRCodesService
 		return huQRCodesRepository.getSingleQRCodeByHuIdOrEmpty(huId);
 	}
 
+	/**
+	 * If the given code is the {@code M_HU.Value} of a destroyed HU, returns that HU and the QR code of its most recent assignment,
+	 * also when that assignment is inactive; otherwise returns empty.
+	 */
+	public Optional<DestroyedHUQRCode> getDestroyedHUByValue(@NonNull final ScannedCode scannedCode)
+	{
+		final HuId huId = HuId.ofHUValueOrNull(scannedCode.getAsString());
+		if (huId == null)
+		{
+			return Optional.empty();
+		}
+
+		final HUQRCode qrCode = huQRCodesRepository.getLastQRCodeByHuIdIncludingInactive(huId).orElse(null);
+		if (qrCode == null || !handlingUnitsBL.isDestroyed(huId))
+		{
+			return Optional.empty();
+		}
+
+		return Optional.of(DestroyedHUQRCode.of(huId, qrCode));
+	}
+
 	public Optional<HUQRCode> getFirstQRCodeByHuIdIfExists(@NonNull final HuId huId)
 	{
 		return huQRCodesRepository.getFirstQRCodeByHuId(huId);
@@ -344,6 +365,20 @@ public class HUQRCodesService
 	public void deactivateAssignmentsByHuId(@NonNull final HuId huId)
 	{
 		huQRCodesRepository.deactivateAssignmentsByHuId(huId);
+	}
+
+	/**
+	 * Makes the given QR code resolve to the given HU again, if an inactive assignment links them and the QR code has no active assignment;
+	 * otherwise does nothing. A QR code that is actively assigned to another HU keeps resolving to that HU only.
+	 */
+	public void reactivateAssignment(@NonNull final HUQRCode qrCode, @NonNull final HuId huId)
+	{
+		if (getHUAssignmentByQRCode(qrCode).isPresent())
+		{
+			return;
+		}
+
+		huQRCodesRepository.reactivateAssignment(qrCode, huId);
 	}
 
 	private List<HUQRCode> getOrCreateQRCodesByHuId(@NonNull final HuId huId, boolean isGenerateQRCodesIfMissing)
@@ -428,10 +463,19 @@ public class HUQRCodesService
 
 	public IHUQRCode parse(@NonNull final ScannedCode scannedCode)
 	{
+		return parseIfRecognized(scannedCode)
+				.orElseThrow(() -> MobileQRCodeMessages.newNotRecognizedException(scannedCode));
+	}
+
+	/**
+	 * Same as {@link #parse(ScannedCode)}, but returns empty instead of throwing when the code matches no known code format.
+	 */
+	private Optional<IHUQRCode> parseIfRecognized(@NonNull final ScannedCode scannedCode)
+	{
 		final PickOnTheFlyQRCode pickOnTheFlyQRCode = PickOnTheFlyQRCode.fromScannedCodeOrNullIfNotHandled(scannedCode);
 		if (pickOnTheFlyQRCode != null)
 		{
-			return pickOnTheFlyQRCode;
+			return Optional.of(pickOnTheFlyQRCode);
 		}
 
 		final GlobalQRCode globalQRCode = scannedCode.toGlobalQRCodeIfMatching().orNullIfError();
@@ -441,11 +485,11 @@ public class HUQRCodesService
 			{
 				if (HUQRCode.isHandled(globalQRCode))
 				{
-					return HUQRCode.fromGlobalQRCode(globalQRCode);
+					return Optional.of(HUQRCode.fromGlobalQRCode(globalQRCode));
 				}
 				else if (LMQRCode.isHandled(globalQRCode))
 				{
-					return LMQRCode.fromGlobalQRCode(globalQRCode);
+					return Optional.of(LMQRCode.fromGlobalQRCode(globalQRCode));
 				}
 			}
 			catch (final RuntimeException ex)
@@ -464,7 +508,7 @@ public class HUQRCodesService
 				.orElse(null);
 		if (customHUQRCode != null)
 		{
-			return customHUQRCode;
+			return Optional.of(customHUQRCode);
 		}
 
 		// M_HU.Value / ExternalBarcode attribute
@@ -472,27 +516,27 @@ public class HUQRCodesService
 			final HuId huId = handlingUnitsBL.getHUIdByValueOrExternalBarcode(scannedCode).orElse(null);
 			if (huId != null)
 			{
-				return getFirstQRCodeByHuId(huId);
+				return Optional.of(getFirstQRCodeByHuId(huId));
 			}
 		}
 
 		final GS1HUQRCode gs1HUQRCode = GS1HUQRCode.fromScannedCodeOrNullIfNotHandled(scannedCode);
 		if (gs1HUQRCode != null)
 		{
-			return gs1HUQRCode;
+			return Optional.of(gs1HUQRCode);
 		}
 
 		final EAN13HUQRCode ean13HUQRCode = EAN13HUQRCode.fromScannedCodeOrNullIfNotHandled(scannedCode);
 		if (ean13HUQRCode != null)
 		{
-			return ean13HUQRCode;
+			return Optional.of(ean13HUQRCode);
 		}
 
 		if (globalQRCode != null)
 		{
 			throw MobileQRCodeMessages.newWrongGlobalQRTypeException(globalQRCode);
 		}
-		throw MobileQRCodeMessages.newNotRecognizedException(scannedCode);
+		return Optional.empty();
 	}
 
 	/**
@@ -531,5 +575,17 @@ public class HUQRCodesService
 				.setParameter("scannedCode", scannedCode)
 				.setParameter("huQRCodeType", huQRCode.getClass().getSimpleName())
 				.setParameter("huQRCode", huQRCode);
+	}
+
+	/**
+	 * Same as {@link #getQRCodeByScannedCode(ScannedCode)}, but returns empty instead of throwing when the code identifies no unit:
+	 * it matches no known code format, or it parses to a code that describes goods or an intent ({@code GS1HUQRCode}, {@code EAN13HUQRCode}, ...).
+	 * A global QR code of another type (e.g. a locator QR code) is still refused with an exception.
+	 */
+	public Optional<HUQRCode> getQRCodeByScannedCodeIfUnit(@NonNull final ScannedCode scannedCode)
+	{
+		return parseIfRecognized(scannedCode)
+				.filter(HUQRCode.class::isInstance)
+				.map(HUQRCode.class::cast);
 	}
 }

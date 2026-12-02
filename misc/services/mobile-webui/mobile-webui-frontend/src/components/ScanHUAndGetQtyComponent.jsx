@@ -375,6 +375,13 @@ const ScanHUAndGetQtyComponent = ({
       return trl(DEFAULT_MSG_notPositiveQtyNotAllowed);
     }
 
+    // Qty shall not exceed what the scanned HU holds (set only when the pick is limited to the HU qty).
+    // Checked also when the over-pick confirmation prompt is enabled: that prompt is about the line, not about the HU's content.
+    const qtyHUErrorMsg = validateQtyAgainstHUQty({ qty: qtyEntered, qtyHU: resolvedBarcodeData.qtyHU, uom });
+    if (qtyHUErrorMsg) {
+      return qtyHUErrorMsg;
+    }
+
     // Qty shall be less than or equal to qtyMax
     // NOTE: skip qtyMax validation when over-pick confirmation prompt is enabled,
     // because the prompt handles the over-delivery scenario instead
@@ -708,6 +715,19 @@ const validateQtyAgainstMax = ({ qty, qtyMax, uom, invalidQtyMessageKey }) => {
 
   const qtyDiff = formatQtyToHumanReadableStr({ qty: diff, uom: diffUom });
   return trl(invalidQtyMessageKey || DEFAULT_MSG_qtyAboveMax, { qtyDiff });
+};
+
+/**
+ * The ceiling of a pick that is limited to what the scanned HU holds.
+ *
+ * @returns the translated error message naming the HU qty, or null when there is no HU ceiling or the qty is within it.
+ */
+const validateQtyAgainstHUQty = ({ qty, qtyHU, uom }) => {
+  if (!Number.isFinite(qtyHU) || qty <= qtyHU) {
+    return null;
+  }
+
+  return trl('activities.picking.qtyAboveHUQty', { qtyHU: formatQtyToHumanReadableStr({ qty: qtyHU, uom }) });
 };
 
 const isAskForQty = ({ resolvedBarcodeData }) => {

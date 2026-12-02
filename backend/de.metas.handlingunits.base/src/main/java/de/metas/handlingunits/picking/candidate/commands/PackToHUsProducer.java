@@ -36,6 +36,8 @@ import de.metas.handlingunits.picking.job.model.PickingJobId;
 import de.metas.handlingunits.picking.job.model.TUPickingTarget;
 import de.metas.handlingunits.qrcodes.model.HUQRCode;
 import de.metas.handlingunits.storage.IHUStorage;
+import de.metas.i18n.AdMessageKey;
+import de.metas.i18n.TranslatableStrings;
 import de.metas.organization.OrgId;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
@@ -70,6 +72,8 @@ import java.util.function.UnaryOperator;
 
 public class PackToHUsProducer
 {
+	private static final AdMessageKey PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG = AdMessageKey.of("de.metas.handlingunits.picking.job.PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG");
+
 	private final IProductBL productBL = Services.get(IProductBL.class);
 	private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
 
@@ -199,6 +203,22 @@ public class PackToHUsProducer
 					.hu(handlingUnitsBL.getById(pickFromHUId))
 					.build();
 			weightUpdater.capturePickFromHUBeforeTransfer(pickFromHU.toM_HU());
+
+			// no inventory+ to make up the missing qty: refuse a pick above the HU's qty with the dedicated user validation error
+			final Quantity huQty = pickFromHU.getQuantity(productId, qtyPicked.getUOM());
+			if (huQty.compareTo(qtyPicked) < 0)
+			{
+				throw new AdempiereException(
+						PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG,
+						TranslatableStrings.quantity(huQty.toBigDecimal(), huQty.getUOMSymbol()),
+						TranslatableStrings.quantity(qtyPicked.toBigDecimal(), qtyPicked.getUOMSymbol()),
+						productBL.getProductValueAndName(productId),
+						pickFromHU.getHUValue())
+						.setParameter("pickFromHUId", pickFromHUId)
+						.setParameter("productId", productId)
+						.setParameter("qtyPicked", qtyPicked)
+						.setParameter("qtyInHU", huQty);
+			}
 
 			pickFromHUs = new PickFromHUsList();
 			pickFromHUs.add(pickFromHU);
@@ -807,6 +827,8 @@ public class PackToHUsProducer
 		}
 
 		public I_M_HU toM_HU() {return hu;}
+
+		public String getHUValue() {return hu.getValue();}
 
 		public ClientId getClientId() {return ClientId.ofRepoId(hu.getAD_Client_ID());}
 

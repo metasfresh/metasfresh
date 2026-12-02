@@ -240,9 +240,15 @@ export const getClosedLUs = ({ wfProcessId, lineId }) => {
     .then((response) => unboxAxiosResponse(response));
 };
 
-export const getScannedHUQRCodeInfo = ({ qrCode, productNo, wfProcessId, lineId }) => {
+export const getScannedHUQRCodeInfo = ({ qrCode, productNo, wfProcessId, lineId, isQtyInLineUomRequested = false }) => {
   return axios
-    .post(`${apiBasePath}/picking/hu/byScannedCode`, { scannedCode: qrCode, productNo, wfProcessId, lineId })
+    .post(`${apiBasePath}/picking/hu/byScannedCode`, {
+      scannedCode: qrCode,
+      productNo,
+      wfProcessId,
+      lineId,
+      isQtyInLineUomRequested,
+    })
     .then((response) => unboxAxiosResponse(response));
 };
 

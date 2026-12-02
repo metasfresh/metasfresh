@@ -79,6 +79,10 @@ import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.location.impl.DummyDocumentLocationBL;
 import de.metas.order.IOrderBL;
 import de.metas.order.OrderAndLineId;
+import de.metas.picking.api.PickingSlotIdAndCaption;
+import de.metas.handlingunits.picking.job.model.PickingJob;
+import de.metas.handlingunits.picking.config.mobileui.PickingJobAggregationType;
+import de.metas.handlingunits.picking.config.mobileui.PickAboveHUQtyPolicy;
 import de.metas.order.OrderId;
 import de.metas.organization.OrgId;
 import de.metas.picking.api.IPackagingDAO;
@@ -387,6 +391,47 @@ public class PickingJobTestHelper
 	public void updateMobileProfile(final UnaryOperator<MobileUIPickingUserProfile> updater)
 	{
 		configService.update(updater);
+	}
+
+	/** the picker of the jobs {@link #createPickingJobForOneOrderLine} creates */
+	public static final UserId PICKER_ID = UserId.ofRepoId(1234);
+
+	public void setPickAboveHUQtyPolicy(@NonNull final PickAboveHUQtyPolicy policy)
+	{
+		updateMobileProfile(profile -> profile.toBuilder()
+				.defaultPickingJobOptions(profile.getDefaultPickingJobOptions().toBuilder().pickAboveHUQtyPolicy(policy).build())
+				.build());
+	}
+
+	/**
+	 * Creates a sales order line of the given qty and a picking job for it that may pick from any HU, with the test picking slot.
+	 */
+	public PickingJob createPickingJobForOneOrderLine(@NonNull final ProductId productId, @NonNull final String qtyToDeliver)
+	{
+		return createPickingJobForOneOrderLine(productId, qtyToDeliver, true);
+	}
+
+	/**
+	 * Creates a sales order line of the given qty and a picking job for it, with the test picking slot.
+	 */
+	public PickingJob createPickingJobForOneOrderLine(@NonNull final ProductId productId, @NonNull final String qtyToDeliver, final boolean isAllowPickingAnyHU)
+	{
+		final OrderAndLineId orderAndLineId = createOrderAndLineId("SO1");
+		packageable()
+				.orderAndLineId(orderAndLineId)
+				.productId(productId)
+				.qtyToDeliver(qtyToDeliver)
+				.build();
+
+		return pickingJobService.createPickingJob(
+						PickingJobCreateRequest.builder()
+								.pickerId(PICKER_ID)
+								.aggregationType(PickingJobAggregationType.SALES_ORDER)
+								.salesOrderId(orderAndLineId.getOrderId())
+								.deliveryBPLocationId(shipToBPLocationId)
+								.isAllowPickingAnyHU(isAllowPickingAnyHU)
+								.build())
+				.withPickingSlot(PickingSlotIdAndCaption.of(pickingSlotId, "TEST"));
 	}
 
 	public OrderAndLineId createOrderAndLineId(final String documentNo)

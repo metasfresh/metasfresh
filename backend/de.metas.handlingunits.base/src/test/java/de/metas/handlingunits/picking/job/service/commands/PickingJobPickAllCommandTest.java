@@ -127,6 +127,7 @@ class PickingJobPickAllCommandTest
 		profile.setPickingJobAggregationType("sales_order");
 		profile.setCreateShipmentPolicy(X_MobileUI_UserProfile_Picking.CREATESHIPMENTPOLICY_DO_NOT_CREATE);
 		profile.setCUQtyEntryMode(mode.getCode());
+		profile.setPickAboveHUQtyPolicy(X_MobileUI_UserProfile_Picking.PICKABOVEHUQTYPOLICY_ALLOW);
 		profile.setIsAllowQuickPackAll(isAllowQuickPackAll);
 		InterfaceWrapperHelper.saveRecord(profile);
 		return profile;

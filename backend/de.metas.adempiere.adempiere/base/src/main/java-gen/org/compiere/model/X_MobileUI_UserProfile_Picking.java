@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_MobileUI_UserProfile_Picking extends org.compiere.model.PO implements I_MobileUI_UserProfile_Picking, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1391627771L;
+	private static final long serialVersionUID = 1016212486L;
 
     /** Standard Constructor */
     public X_MobileUI_UserProfile_Picking (final Properties ctx, final int MobileUI_UserProfile_Picking_ID, @Nullable final String trxName)
@@ -446,6 +446,27 @@ public class X_MobileUI_UserProfile_Picking extends org.compiere.model.PO implem
 	public java.lang.String getName() 
 	{
 		return get_ValueAsString(COLUMNNAME_Name);
+	}
+
+	/** 
+	 * PickAboveHUQtyPolicy AD_Reference_ID=542161
+	 * Reference name: Pick above HU qty policy
+	 */
+	public static final int PICKABOVEHUQTYPOLICY_AD_Reference_ID=542161;
+	/** ALLOW = AL */
+	public static final String PICKABOVEHUQTYPOLICY_ALLOW = "AL";
+	/** BLOCK = BL */
+	public static final String PICKABOVEHUQTYPOLICY_BLOCK = "BL";
+	@Override
+	public void setPickAboveHUQtyPolicy (final java.lang.String PickAboveHUQtyPolicy)
+	{
+		set_Value (COLUMNNAME_PickAboveHUQtyPolicy, PickAboveHUQtyPolicy);
+	}
+
+	@Override
+	public java.lang.String getPickAboveHUQtyPolicy() 
+	{
+		return get_ValueAsString(COLUMNNAME_PickAboveHUQtyPolicy);
 	}
 
 	/** 

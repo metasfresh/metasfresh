@@ -134,6 +134,83 @@ describe('PickingLineScanScreen', () => {
 
     expect(result.isTUToBePickedAsWhole).toBe(true);
     expect(result.qtyInitial).toBe(3);
+    // a whole-TU pick does not use the HU qty in the line UOM, so it is not requested
+    expect(getScannedHUQRCodeInfo).toHaveBeenCalledWith(expect.not.objectContaining({ isQtyInLineUomRequested: true }));
+  });
+
+  describe('plain HU scan in CU picking', () => {
+    const HU_SCAN =
+      'HU#1#{"id":"59c0e3b5845d9fca58ccd9f2a906-30926","packingInfo":{"huUnitType":"V","packingInstructionsId":101,"caption":"No Packing Item"},"product":{"id":2009297,"code":"MyCode","name":"MyProduct"},"attributes":[]}';
+
+    const resolveHUScan = ({ isLimitPickToHUQty = true, qtyToPickRemaining = 30 } = {}) =>
+      convertScannedBarcodeToResolvedResult({
+        scannedBarcode: HU_SCAN,
+        expectedProductId: '2009297',
+        expectedProductNo: '1234',
+        wfProcessId: 'wfProcess-1',
+        lineId: 'line-1',
+        qtyToPickRemaining,
+        isLimitPickToHUQty,
+      });
+
+    const mockHUInfo = ({ huQty, huQtyInLineUom }) =>
+      getScannedHUQRCodeInfo.mockResolvedValue({
+        productNo: '1234',
+        productQty: huQty,
+        productUom: 'PCE',
+        productQtyInLineUom: huQtyInLineUom,
+      });
+
+    describe('pick limited to the HU qty', () => {
+      it('offers and caps at the HU qty when the HU holds less than the line still needs', async () => {
+        mockHUInfo({ huQty: 16, huQtyInLineUom: 16 });
+        const result = await resolveHUScan();
+        expect(result.qtyInitial).toBe(16);
+        expect(result.qtyHU).toBe(16);
+        expect(getScannedHUQRCodeInfo).toHaveBeenCalledWith(expect.objectContaining({ isQtyInLineUomRequested: true }));
+      });
+
+      it('offers at most what the line still needs when the HU holds more', async () => {
+        mockHUInfo({ huQty: 1000, huQtyInLineUom: 1000 });
+        const result = await resolveHUScan();
+        expect(result.qtyInitial).toBe(30);
+        expect(result.qtyHU).toBe(1000);
+      });
+
+      it('uses the HU qty converted to the line UOM (HU 16 pieces = 2 packs)', async () => {
+        mockHUInfo({ huQty: 16, huQtyInLineUom: 2 });
+        const result = await resolveHUScan({ qtyToPickRemaining: 4 });
+        expect(result.qtyInitial).toBe(2);
+        expect(result.qtyHU).toBe(2);
+      });
+
+      it('refuses the scan when the HU holds none of the line product', async () => {
+        mockHUInfo({ huQty: 0, huQtyInLineUom: 0 });
+        await expect(resolveHUScan()).rejects.toBe(trl('activities.picking.notEligibleHUBarcode'));
+      });
+
+      it('sets no HU ceiling when the backend gives no HU qty in the line UOM (it does not limit the pick)', async () => {
+        mockHUInfo({ huQty: 16, huQtyInLineUom: undefined });
+        const result = await resolveHUScan();
+        expect(result.qtyInitial).toBeUndefined();
+        expect(result.qtyHU).toBeUndefined();
+      });
+
+      it('fails the scan when the HU lookup fails, instead of offering the line qty without the HU ceiling', async () => {
+        getScannedHUQRCodeInfo.mockRejectedValue(new Error('lookup failed'));
+        await expect(resolveHUScan()).rejects.toThrow('lookup failed');
+      });
+    });
+
+    describe('pick not limited to the HU qty', () => {
+      it('does not look the HU up and keeps the dialog default (the line remaining qty)', async () => {
+        getScannedHUQRCodeInfo.mockClear();
+        const result = await resolveHUScan({ isLimitPickToHUQty: false });
+        expect(getScannedHUQRCodeInfo).not.toHaveBeenCalled();
+        expect(result.qtyInitial).toBeUndefined();
+        expect(result.qtyHU).toBeUndefined();
+      });
+    });
   });
 });
 
