@@ -118,14 +118,17 @@ public class InvoiceDocOutboundLogMailRecipientProvider
 	{
 		final ClientAndOrgId clientAndOrgId = ClientAndOrgId.ofClientAndOrg(invoiceRecord.getAD_Client_ID(), invoiceRecord.getAD_Org_ID());
 		final boolean propagateToDocOutboundLog = orderEmailPropagationSysConfigRepository.isPropagateToDocOutboundLog(clientAndOrgId);
-		final String invoiceEmail = propagateToDocOutboundLog ? invoiceRecord.getEMail() : null;
+		final BPartnerId billPartnerId = BPartnerId.ofRepoId(invoiceRecord.getC_BPartner_ID());
+		final String invoiceEmail = propagateToDocOutboundLog ? recipientRepository.toUsableEMailOrNull(billPartnerId, invoiceRecord.getEMail()) : null;
 
 		final String locationEmail = invoiceBL.getLocationEmail(InvoiceId.ofRepoId(invoiceRecord.getC_Invoice_ID()));
 
 		final UserId billContactId = UserId.ofRepoIdOrNull(invoiceRecord.getAD_User_ID());
-		if (billContactId != null && billContactId.isRegularUser())
+		final DocOutBoundRecipient billRecipient = billContactId != null && billContactId.isRegularUser()
+				? recipientRepository.getByIdIfActive(DocOutBoundRecipientId.ofUserId(billContactId)).orElse(null)
+				: null;
+		if (billRecipient != null)
 		{
-			final DocOutBoundRecipient billRecipient = recipientRepository.getById(DocOutBoundRecipientId.ofUserId(billContactId));
 			if (Check.isNotBlank(invoiceEmail))
 			{
 				return Optional.of(billRecipient.withEmailAddress(invoiceEmail));
@@ -140,7 +143,6 @@ public class InvoiceDocOutboundLogMailRecipientProvider
 			}
 		}
 
-		final BPartnerId billPartnerId = BPartnerId.ofRepoId(invoiceRecord.getC_BPartner_ID());
 		final User billContact = bpartnerBL.retrieveContactOrNull(
 				RetrieveContactRequest
 						.builder()
@@ -198,9 +200,12 @@ public class InvoiceDocOutboundLogMailRecipientProvider
 
 		final I_C_Order orderRecord = orderBL.getById(orderId);
 		final UserId shipToContactId = UserId.ofRepoIdOrNull(orderRecord.getAD_User_ID());
-		if (shipToContactId != null && shipToContactId.isRegularUser())
+		final DocOutBoundRecipient shipToContactRecipient = shipToContactId != null && shipToContactId.isRegularUser()
+				? recipientRepository.getByUserIdIfActive(shipToContactId).orElse(null)
+				: null;
+		if (shipToContactRecipient != null)
 		{
-			final DocOutBoundRecipient shipToRecipient = recipientRepository.getByUserId(shipToContactId)
+			final DocOutBoundRecipient shipToRecipient = shipToContactRecipient
 					.withEmailAddressIfEmpty(() -> orderBL.getLocationEmail(orderRecord));
 			return shipToRecipient.isEmailAddressSet() ? DocOutBoundRecipientCC.of(shipToRecipient) : null;
 		}
