@@ -28,6 +28,7 @@ import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.document.engine.DocStatus;
 import de.metas.document.location.IDocumentLocationBL;
 import de.metas.invoice.IsPartialInvoice;
+import de.metas.invoice.buyervat.InvoiceBuyerVATSnapshotService;
 import de.metas.invoice.due_date.InvoiceDueDateProviderService;
 import de.metas.invoice.service.IInvoiceBL;
 import de.metas.invoice.service.IInvoiceDAO;
@@ -90,7 +91,8 @@ class C_Invoice_IsPartialInvoiceTest
 		interceptor = new C_Invoice(
 				Mockito.mock(PaymentReservationService.class),
 				Mockito.mock(IDocumentLocationBL.class),
-				Mockito.mock(InvoiceDueDateProviderService.class));
+				Mockito.mock(InvoiceDueDateProviderService.class),
+				Mockito.mock(InvoiceBuyerVATSnapshotService.class));
 	}
 
 	// -------------------------------------------------------------------------

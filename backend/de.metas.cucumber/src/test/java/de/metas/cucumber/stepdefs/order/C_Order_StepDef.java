@@ -266,6 +266,7 @@ public class C_Order_StepDef
 	 *       delivery date (per-line {@code M_Packageable_V.DeliveryDate}) is reached before it may be shipped</li>
 	 *   <li>{@code IsFixedPreparationDate} (optional) — when {@code true}, holds each order line until its own
 	 *       preparation date (per-line {@code M_Packageable_V.PreparationDate}) is reached before it may be picked</li>
+	 *   <li>{@code HandOver_Partner_ID} (optional) — identifier referencing the hand-over {@code C_BPartner}</li>
 	 *   <li>{@code HandOver_Location_ID} (optional) — identifier referencing the delivery/hand-over {@code C_BPartner_Location} (also sets {@code IsUseHandOver_Location})</li>
 	 *   <li>{@code PriorityRule} (optional) — priority rule code (1=Urgent, 3=High, 5=Medium, 7=Low, 9=Minor);
 	 *       defaults to the AD column default (5, Medium) when omitted</li>
@@ -324,6 +325,11 @@ public class C_Order_StepDef
 		tableRow.getAsOptionalIdentifier(COLUMNNAME_DropShip_Location_ID)
 				.map(bpartnerLocationTable::getId)
 				.ifPresent(id -> order.setDropShip_Location_ID(id.getRepoId()));
+
+		// handover partner: the hand-over party the user picks together with the location
+		tableRow.getAsOptionalIdentifier(COLUMNNAME_HandOver_Partner_ID)
+				.map(bpartnerTable::getId)
+				.ifPresent(id -> order.setHandOver_Partner_ID(id.getRepoId()));
 
 		// handover (delivery) location — distinct from the bill/ship location
 		tableRow.getAsOptionalIdentifier(COLUMNNAME_HandOver_Location_ID)
