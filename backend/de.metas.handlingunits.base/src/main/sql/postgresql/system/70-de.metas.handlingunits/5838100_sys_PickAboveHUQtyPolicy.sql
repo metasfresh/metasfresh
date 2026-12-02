@@ -42,9 +42,9 @@ INSERT INTO AD_Element (AD_Client_ID,AD_Element_ID,AD_Org_ID,ColumnName,Created,
 ;
 INSERT INTO AD_Element_Trl (AD_Language,AD_Element_ID, CommitWarning,Description,Help,Name,PO_Description,PO_Help,PO_Name,PO_PrintName,PrintName,WEBUI_NameBrowse,WEBUI_NameNew,WEBUI_NameNewBreadcrumb, IsTranslated,AD_Client_ID,AD_Org_ID,Created,Createdby,Updated,UpdatedBy,IsActive) SELECT l.AD_Language, t.AD_Element_ID, t.CommitWarning,t.Description,t.Help,t.Name,t.PO_Description,t.PO_Help,t.PO_Name,t.PO_PrintName,t.PrintName,t.WEBUI_NameBrowse,t.WEBUI_NameNew,t.WEBUI_NameNewBreadcrumb, 'N',t.AD_Client_ID,t.AD_Org_ID,t.Created,t.Createdby,t.Updated,t.UpdatedBy,'Y' FROM AD_Language l, AD_Element t WHERE l.IsActive='Y'AND (l.IsSystemLanguage='Y' OR l.IsBaseLanguage='Y') AND t.AD_Element_ID=585652 AND NOT EXISTS (SELECT 1 FROM AD_Element_Trl tt WHERE tt.AD_Language=l.AD_Language AND tt.AD_Element_ID=t.AD_Element_ID)
 ;
-UPDATE AD_Element_Trl SET IsTranslated='Y',Updated=TO_TIMESTAMP('2026-12-02 15:30','YYYY-MM-DD HH24:MI'),UpdatedBy=100 WHERE AD_Element_ID=585652 AND AD_Language IN ('de_CH','de_DE')
+UPDATE AD_Element_Trl SET IsTranslated='Y',Updated=TO_TIMESTAMP('2026-12-02 15:31','YYYY-MM-DD HH24:MI'),UpdatedBy=100 WHERE AD_Element_ID=585652 AND AD_Language IN ('de_CH','de_DE')
 ;
-UPDATE AD_Element_Trl SET Description='What happens when more is picked than the scanned HU holds: Allow (the missing qty is made up by a virtual inventory) or Block', IsTranslated='Y', Name='Pick above HU qty policy', PrintName='Pick above HU qty policy',Updated=TO_TIMESTAMP('2026-12-02 15:30','YYYY-MM-DD HH24:MI'),UpdatedBy=100 WHERE AD_Element_ID=585652 AND AD_Language='en_US'
+UPDATE AD_Element_Trl SET Description='What happens when more is picked than the scanned HU holds: Allow (the missing qty is made up by a virtual inventory) or Block', IsTranslated='Y', Name='Pick above HU qty policy', PrintName='Pick above HU qty policy',Updated=TO_TIMESTAMP('2026-12-02 15:31','YYYY-MM-DD HH24:MI'),UpdatedBy=100 WHERE AD_Element_ID=585652 AND AD_Language='en_US'
 ;
 /* DDL */ select update_TRL_Tables_On_AD_Element_TRL_Update(585652,'de_CH')
 ;
@@ -75,9 +75,9 @@ DELETE FROM AD_Element_Link WHERE AD_Field_ID=788245
 /* DDL */ select AD_Element_Link_Create_Missing_Field(788245)
 ;
 
--- UI Element: Mobile UI Kommissionierprofil(541743,D) -> Mobile UI Kommissionierprofil(547258,D) -> main -> 10 -> job complete settings.Kommissionieren über HU-Menge
--- (group "job complete settings" = AD_UI_ElementGroup 553777, already holds CreateShipmentPolicy at SeqNo 10)
-INSERT INTO AD_UI_Element (AD_Client_ID,AD_Field_ID,AD_Org_ID,AD_Tab_ID,AD_UI_ElementGroup_ID,AD_UI_Element_ID,AD_UI_ElementType,Created,CreatedBy,Description,IsActive,IsAdvancedField,IsAllowFiltering,IsDisplayed,IsDisplayedGrid,IsDisplayed_SideList,IsMultiLine,MultiLine_LinesCount,Name,SeqNo,SeqNoGrid,SeqNo_SideList,Updated,UpdatedBy) VALUES (0,788245,0,547258,553777,656574 /*From ID Server*/,'F',TO_TIMESTAMP('2026-12-02 15:30','YYYY-MM-DD HH24:MI'),100,'Was passiert, wenn mehr kommissioniert wird, als die gescannte HU enthält: Erlauben (fehlende Menge per virtueller Inventur) oder Blockieren','Y','N','N','Y','N','N','N',0,'Kommissionieren über HU-Menge',20,0,0,TO_TIMESTAMP('2026-12-02 15:30','YYYY-MM-DD HH24:MI'),100)
+-- UI Element: Mobile UI Kommissionierprofil(541743,D) -> Mobile UI Kommissionierprofil(547258,D) -> main -> 20 -> flags.Kommissionieren über HU-Menge
+-- (group "flags" = AD_UI_ElementGroup 551252, next to the over-pick flag "Rückfragen bei Überkommissionierung" at SeqNo 90)
+INSERT INTO AD_UI_Element (AD_Client_ID,AD_Field_ID,AD_Org_ID,AD_Tab_ID,AD_UI_ElementGroup_ID,AD_UI_Element_ID,AD_UI_ElementType,Created,CreatedBy,Description,IsActive,IsAdvancedField,IsAllowFiltering,IsDisplayed,IsDisplayedGrid,IsDisplayed_SideList,IsMultiLine,MultiLine_LinesCount,Name,SeqNo,SeqNoGrid,SeqNo_SideList,Updated,UpdatedBy) VALUES (0,788245,0,547258,551252,656574 /*From ID Server*/,'F',TO_TIMESTAMP('2026-12-02 15:30','YYYY-MM-DD HH24:MI'),100,'Was passiert, wenn mehr kommissioniert wird, als die gescannte HU enthält: Erlauben (fehlende Menge per virtueller Inventur) oder Blockieren','Y','N','N','Y','N','N','N',0,'Kommissionieren über HU-Menge',95,0,0,TO_TIMESTAMP('2026-12-02 15:30','YYYY-MM-DD HH24:MI'),100)
 ;
 
 -- The earlier draft of this change used the AD_SysConfig de.metas.handlingunits.picking.job.BlockPickingAboveHUQty; the profile dropdown replaces it
