@@ -73,6 +73,7 @@ import de.metas.tax.api.Tax;
 import de.metas.tax.api.TaxId;
 import de.metas.util.Check;
 import de.metas.util.Services;
+import de.metas.util.StringUtils;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
@@ -420,7 +421,36 @@ public class CiiMapper
 		event.setOccurrenceDateTime(toDateTime(invoice.getDateInvoiced()));
 		delivery.setActualDeliverySupplyChainEvent(event);
 
+		// BG-13 / BT-70 / BG-15 / BT-80 Deliver-to party — only for invoices carrying a buyer-VAT snapshot
+		// (tax-free intra-Community supply, EN16931 VAT category K; BR-IC-12). Built solely from the
+		// snapshot columns and the C_Location captured at completion, never from the live shipment or bpartner location.
+		if (hasBuyerVatSnapshot(invoice) && invoice.getDeliverTo_Location_ID() > 0)
+		{
+			delivery.setShipToTradeParty(buildDeliverToParty(invoice));
+		}
+
 		return delivery;
+	}
+
+	private static boolean hasBuyerVatSnapshot(@NonNull final I_C_Invoice invoice)
+	{
+		return StringUtils.trimBlankToNull(invoice.getBuyerVATaxID()) != null;
+	}
+
+	private TradePartyType buildDeliverToParty(@NonNull final I_C_Invoice invoice)
+	{
+		final TradePartyType deliverTo = new TradePartyType();
+
+		// BT-70 Deliver to party name — snapshot DeliverToName
+		final String name = StringUtils.trimBlankToNull(invoice.getDeliverToName());
+		if (name != null)
+		{
+			deliverTo.setName(text(name));
+		}
+
+		// BG-15 Deliver to address incl. BT-80 country code — from the C_Location captured at completion
+		deliverTo.setPostalTradeAddress(buildAddress(repo.getLocation(invoice.getDeliverTo_Location_ID())));
+		return deliverTo;
 	}
 
 	// ===== BG-25 Invoice line item =====
@@ -815,8 +845,12 @@ public class CiiMapper
 					? companyName
 					: buyerBP.getName()));
 
-			// BT-48 Buyer VAT identifier (Umsatzsteuer-ID, scheme VA) — source: VATaxID
-			final String buyerVataxId = buyerBP.getVATaxID();
+			// BT-48 Buyer VAT identifier (Umsatzsteuer-ID, scheme VA).
+			// Source: the invoice snapshot BuyerVATaxID when present (tax-free intra-Community supply,
+			// frozen at completion so re-exports stay stable); otherwise the partner's VATaxID.
+			final String buyerVataxId = hasBuyerVatSnapshot(invoice)
+					? StringUtils.trimBlankToNull(invoice.getBuyerVATaxID())
+					: buyerBP.getVATaxID();
 			if (buyerVataxId != null && !buyerVataxId.isEmpty())
 			{
 				final TaxRegistrationType vatReg = new TaxRegistrationType();

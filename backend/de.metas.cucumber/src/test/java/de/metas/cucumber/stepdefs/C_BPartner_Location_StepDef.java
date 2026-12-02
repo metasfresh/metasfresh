@@ -78,6 +78,23 @@ public class C_BPartner_Location_StepDef
 
 	@Nullable private AdempiereException lastUpdateException = null;
 
+	/**
+	 * Creates {@code C_BPartner_Location} records, each with a new {@code C_Location}.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns <b>Identifier</b> — (required) step-def identifier of the location<br>
+	 *                   <b>C_BPartner_ID</b> — (required, identifier-ref) the partner<br>
+	 *                   <b>GLN</b> — (optional) the GLN; with the partner it identifies an existing location to reuse<br>
+	 *                   <b>C_Country_ID, City, Postal, Address1..Address4</b> — (optional) the address<br>
+	 *                   <b>VATaxID</b> — (optional) the VAT ID of the location itself, as opposed to the partner's<br>
+	 *                   <b>IsShipTo, IsShipToDefault, IsBillTo, IsBillToDefault, IsRemitTo, EMail, Name</b> — (optional)<br>
+	 * @cucumber.example
+	 * <pre>
+	 * Given metasfresh contains C_BPartner_Locations:
+	 *   | Identifier | GLN           | C_BPartner_ID | IsShipTo | C_Country_ID | VATaxID        |
+	 *   | location   | 4077777000103 | partner       | true     | NL           | NL100000010B01 |
+	 * </pre>
+	 */
 	@Given("metasfresh contains C_BPartner_Locations:")
 	public void createC_BPartner_Location(@NonNull final DataTable dataTable)
 	{
@@ -92,6 +109,7 @@ public class C_BPartner_Location_StepDef
 	 *                   <b>EMail</b> — (optional) new email address; use {@code null} token to clear<br>
 	 *                   <b>GLN</b> — (optional) new GLN; use {@code null} token to clear<br>
 	 *                   <b>VATaxID</b> — (optional) new VAT-ID value; use {@code null} token to clear<br>
+	 *                   <b>C_Location_ID</b> — (optional, identifier-ref) a {@code C_Location} to use as the new address<br>
 	 * @cucumber.example
 	 * <pre>
 	 * And update C_BPartner_Location:
@@ -261,6 +279,10 @@ public class C_BPartner_Location_StepDef
 			bPartnerLocationRecord.setName(name);
 		}
 
+		tableRow.getAsOptionalString(I_C_BPartner_Location.COLUMNNAME_VATaxID)
+				.filter(Check::isNotBlank)
+				.ifPresent(bPartnerLocationRecord::setVATaxID);
+
 		final String bpLocationBPartnerName = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_C_BPartner_Location.COLUMNNAME_BPartnerName);
 		if (Check.isNotBlank(bpLocationBPartnerName))
 		{
@@ -342,6 +364,14 @@ public class C_BPartner_Location_StepDef
 
 		row.getAsOptionalString(I_C_BPartner_Location.COLUMNNAME_VATaxID)
 				.ifPresent(vataxId -> bPartnerLocation.setVATaxID(DataTableUtil.nullToken2Null(vataxId)));
+
+		row.getAsOptionalIdentifier(I_C_BPartner_Location.COLUMNNAME_C_Location_ID)
+				.filter(StepDefDataIdentifier::isNotNullPlaceholder)
+				.map(locationIdentifier -> locationIdentifier.lookupNotNullIn(locationTable))
+				.ifPresent(location -> {
+					bPartnerLocation.setC_Location_ID(location.getC_Location_ID());
+					bPartnerLocation.setAddress(locationBL.mkAddress(location));
+				});
 
 		saveRecord(bPartnerLocation);
 		bPartnerLocationTable.putOrReplace(bPartnerLocationIdentifier, bPartnerLocation);
