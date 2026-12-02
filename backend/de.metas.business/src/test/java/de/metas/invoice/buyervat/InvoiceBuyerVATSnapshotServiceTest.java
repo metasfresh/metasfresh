@@ -92,7 +92,28 @@ class InvoiceBuyerVATSnapshotServiceTest
 		assertThat(invoice.getBuyerVATaxID()).isEqualTo(NL_VAT_ID);
 		assertThat(invoice.getDeliverTo_Location_ID()).isEqualTo(nlLocation.getC_Location_ID());
 		assertThat(invoice.getDeliverToName()).isEqualTo(warehousePartner.getName());
-		assertThat(invoice.getDeliverToAddress()).contains(warehousePartner.getName());
+		assertThat(invoice.getDeliverToAddress()).contains("Warehouse street 1").contains("Rotterdam");
+		assertThat(invoice.getDeliverToAddress()).doesNotContain(warehousePartner.getName()); // fixture names do not occur in the street or city
+	}
+
+	@Test
+	void kLine_locationHasOwnName_deliverToNameIsTheLocationsNameAndTheAddressHasNoPartnerBlock()
+	{
+		final I_C_BPartner_Location nlLocation = location(warehousePartner, "NL", NL_VAT_ID);
+		nlLocation.setBPartnerName("Warehouse NL B.V.");
+		nlLocation.setBPartnerName2("Dock 3");
+		InterfaceWrapperHelper.saveRecord(nlLocation);
+		final I_C_Invoice invoice = salesInvoice();
+		kLine(invoice, shipmentTo(warehousePartner, nlLocation));
+
+		service.snapshotAndGuard(invoice);
+
+		assertThat(invoice.getDeliverToName()).isEqualTo("Warehouse NL B.V. Dock 3");
+		assertThat(invoice.getDeliverToAddress())
+				.contains("Warehouse street 1")
+				.doesNotContain("Warehouse NL B.V.")
+				.doesNotContain("Dock 3")
+				.doesNotContain(warehousePartner.getName());
 	}
 
 	@Test

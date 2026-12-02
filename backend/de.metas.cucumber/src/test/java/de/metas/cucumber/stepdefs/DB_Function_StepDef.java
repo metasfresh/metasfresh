@@ -64,6 +64,7 @@ import org.compiere.util.Env;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -341,6 +342,7 @@ public class DB_Function_StepDef
 	 * Reads the final-destination section of the printed sales invoice (report function
 	 * <code>docs_sales_invoice_destination</code>): exactly one row, whose values are compared with the table.
 	 * A <code>null</code> cell expects an empty value; <code>DestinationAddress</code> must contain the cell text.
+	 * The printed address never repeats the printed name (the report shows the name on its own line above the address).
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
@@ -367,6 +369,15 @@ public class DB_Function_StepDef
 			assertFinalDestinationColumn(softly, invoiceId, row, "DestinationAddress", "destination_address", true);
 			assertFinalDestinationColumn(softly, invoiceId, row, "DestinationVATaxID", "destination_vataxid", false);
 		});
+
+		final String printedName = getPrintedFinalDestination(invoiceId, "destination_name");
+		final String printedAddress = getPrintedFinalDestination(invoiceId, "destination_address");
+		if (printedName != null && printedAddress != null)
+		{
+			softly.assertThat(Arrays.stream(printedAddress.split("\\R")).map(String::trim))
+					.as("lines of the printed DestinationAddress must not repeat the printed DestinationName")
+					.doesNotContain(printedName);
+		}
 		softly.assertAll();
 	}
 
@@ -403,6 +414,15 @@ public class DB_Function_StepDef
 		assertThat(taxNote).as("tax note printed on invoice " + invoiceIdentifier).isEqualTo(expectedTaxNote);
 	}
 
+	@Nullable
+	private static String getPrintedFinalDestination(final int invoiceId, @NonNull final String functionColumn)
+	{
+		return DB.getSQLValueStringEx(
+				ITrx.TRXNAME_None,
+				"SELECT " + functionColumn + " FROM de_metas_endcustomer_fresh_reports.docs_sales_invoice_destination(?::numeric, ?)",
+				invoiceId, "de_DE");
+	}
+
 	private static int countFinalDestinationRows(final int invoiceId)
 	{
 		return DB.getSQLValueEx(
@@ -420,10 +440,7 @@ public class DB_Function_StepDef
 			final boolean contains)
 	{
 		row.getAsOptionalString(column).ifPresent(expectedCell -> {
-			final String actual = DB.getSQLValueStringEx(
-					ITrx.TRXNAME_None,
-					"SELECT " + functionColumn + " FROM de_metas_endcustomer_fresh_reports.docs_sales_invoice_destination(?::numeric, ?)",
-					invoiceId, "de_DE");
+			final String actual = getPrintedFinalDestination(invoiceId, functionColumn);
 			final String expected = DataTableUtil.nullToken2Null(expectedCell);
 			if (expected == null)
 			{

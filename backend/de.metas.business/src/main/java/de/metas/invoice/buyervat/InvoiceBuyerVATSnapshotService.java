@@ -29,7 +29,6 @@ import com.google.common.collect.ImmutableSetMultimap;
 import de.metas.adempiere.model.I_C_InvoiceLine;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.bpartner.service.IBPartnerDAO;
-import de.metas.document.location.DocumentLocation;
 import de.metas.document.location.IDocumentLocationBL;
 import de.metas.document.location.adapter.IDocumentLocationAdapter;
 import de.metas.document.location.impl.DocumentLocationBL;
@@ -42,7 +41,9 @@ import de.metas.invoice.InvoiceAndLineId;
 import de.metas.invoice.InvoiceId;
 import de.metas.invoice.matchinv.service.MatchInvoiceService;
 import de.metas.invoice.service.IInvoiceBL;
+import de.metas.location.ILocationDAO;
 import de.metas.location.LocationId;
+import de.metas.location.impl.AddressBuilder;
 import de.metas.organization.IOrgDAO;
 import de.metas.organization.OrgId;
 import de.metas.tax.api.TaxId;
@@ -53,6 +54,8 @@ import lombok.RequiredArgsConstructor;
 import org.adempiere.exceptions.AdempiereException;
 import org.compiere.Adempiere;
 import org.compiere.SpringContextHolder;
+import org.compiere.model.I_C_BPartner;
+import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Invoice;
 import org.compiere.model.I_M_InOut;
 import org.compiere.model.I_M_InOutLine;
@@ -98,6 +101,7 @@ public class InvoiceBuyerVATSnapshotService
 	@NonNull private final IInOutDAO inOutDAO = Services.get(IInOutDAO.class);
 	@NonNull private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
+	@NonNull private final ILocationDAO locationDAO = Services.get(ILocationDAO.class);
 
 	public static InvoiceBuyerVATSnapshotService newInstanceForUnitTesting()
 	{
@@ -300,11 +304,35 @@ public class InvoiceBuyerVATSnapshotService
 
 	private void setSnapshot(@NonNull final I_C_Invoice invoice, @NonNull final BPartnerLocationId shipToLocationId, @NonNull final String buyerVATaxID)
 	{
-		final DocumentLocation deliverTo = documentLocationBL.getDocumentLocation(shipToLocationId);
+		final I_C_BPartner partner = bpartnerDAO.getById(shipToLocationId.getBpartnerId());
+		final I_C_BPartner_Location bpLocation = bpartnerDAO.getBPartnerLocationByIdEvenInactive(shipToLocationId);
+		final LocationId locationId = LocationId.ofRepoId(bpLocation.getC_Location_ID());
 		invoice.setBuyerVATaxID(buyerVATaxID);
-		invoice.setDeliverTo_Location_ID(LocationId.toRepoId(deliverTo.getLocationId()));
-		invoice.setDeliverToName(bpartnerDAO.getById(shipToLocationId.getBpartnerId()).getName());
-		invoice.setDeliverToAddress(deliverTo.getBpartnerAddress());
+		invoice.setDeliverTo_Location_ID(locationId.getRepoId());
+		invoice.setDeliverToName(toDeliverToName(partner, bpLocation));
+		// location only, no partner block: the name is snapshotted separately in DeliverToName
+		invoice.setDeliverToAddress(AddressBuilder.builder()
+				.orgId(OrgId.ofRepoId(partner.getAD_Org_ID()))
+				.adLanguage(partner.getAD_Language())
+				.build()
+				.buildAddressString(locationDAO.getById(locationId)));
+	}
+
+	/**
+	 * The delivery party's name, chosen like the address renderer's partner block for a company: the location's own name (and name 2)
+	 * if set, else the partner's name (and name 2); name and name 2 joined by a blank. (For a person with a contact, the renderer
+	 * prints the contact's name instead; the destination keeps the party's name.)
+	 */
+	@NonNull
+	private static String toDeliverToName(@NonNull final I_C_BPartner partner, @NonNull final I_C_BPartner_Location location)
+	{
+		final boolean useLocationName = StringUtils.trimBlankToNull(location.getBPartnerName()) != null;
+		final String name = useLocationName ? location.getBPartnerName() : partner.getName();
+		final String name2 = useLocationName ? location.getBPartnerName2() : partner.getName2();
+		return Stream.of(name, name2)
+				.map(StringUtils::trimBlankToNull)
+				.filter(Objects::nonNull)
+				.collect(Collectors.joining(" "));
 	}
 
 	private static void copySnapshot(@NonNull final I_C_Invoice from, @NonNull final I_C_Invoice to)
