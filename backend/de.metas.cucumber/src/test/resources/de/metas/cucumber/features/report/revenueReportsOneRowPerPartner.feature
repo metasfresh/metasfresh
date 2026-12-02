@@ -94,6 +94,10 @@ Feature: Revenue reports list one row per billing partner
     And after not more than 60s, locate C_Invoice_Candidates by externalHeaderId
       | C_Invoice_Candidate_ID.Identifier | ExternalHeaderId |
       | icB                               | @billPValue@_H   |
+    # candidates created via REST have no price UOM; set it so that the invoice books 3 x 10.00
+    And update C_Invoice_Candidate by plain SQL, without interceptors or recompute:
+      | C_Invoice_Candidate_ID.Identifier | OPT.Price_UOM_ID |
+      | icB                               | PCE              |
     And process invoice candidates and wait 60s for C_Invoice_Candidate to be processed
       | C_Invoice_Candidate_ID |
       | icB                    |

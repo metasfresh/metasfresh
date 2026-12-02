@@ -74,8 +74,15 @@ public class RevenueReport_StepDef
 	private static final List<String> VALUE_COLUMNS = Arrays.asList(
 			"SamePeriodSum", "SamePeriodQtySum", COLUMN_UnionOrder, COLUMN_M_Product_ID, "base_week_sum", "TotalInvoiced", COLUMN_delivery_bp_name);
 
+	// ISO week and ISO week-year of the accounting date; the week report parses "<week> <fiscal year>" with 'IW IYYY',
+	// so the base year is the C_Year (of the period's calendar) whose fiscal year is the ISO week-year, and the comparison year the one before
 	private static final String SQL_INVOICE_PERIOD = "SELECT fa.C_Period_ID AS c_period_id, p.C_Year_ID AS c_year_id, i.AD_Org_ID AS ad_org_id,"
-			+ " EXTRACT(WEEK FROM i.DateAcct)::int AS week"
+			+ " EXTRACT(WEEK FROM i.DateAcct)::int AS week,"
+			+ " (SELECT y2.C_Year_ID FROM C_Year y1 JOIN C_Year y2 ON y2.C_Calendar_ID = y1.C_Calendar_ID AND y2.IsActive = 'Y'"
+			+ "   WHERE y1.C_Year_ID = p.C_Year_ID AND y2.FiscalYear = EXTRACT(ISOYEAR FROM i.DateAcct)::int::text) AS base_year_id,"
+			+ " (SELECT y2.C_Year_ID FROM C_Year y1 JOIN C_Year y2 ON y2.C_Calendar_ID = y1.C_Calendar_ID AND y2.IsActive = 'Y'"
+			+ "   WHERE y1.C_Year_ID = p.C_Year_ID AND y2.FiscalYear = (EXTRACT(ISOYEAR FROM i.DateAcct)::int - 1)::text) AS comp_year_id,"
+			+ " EXTRACT(ISOYEAR FROM i.DateAcct)::int AS iso_year"
 			+ " FROM C_Invoice i"
 			+ " LEFT JOIN LATERAL (SELECT C_Period_ID FROM Fact_Acct WHERE AD_Table_ID = get_table_id('C_Invoice') AND Record_ID = i.C_Invoice_ID LIMIT 1) fa ON TRUE"
 			+ " LEFT JOIN C_Period p ON p.C_Period_ID = fa.C_Period_ID"
@@ -162,7 +169,7 @@ public class RevenueReport_StepDef
 	}
 
 	/**
-	 * Calls {@code report.umsatzreport_week_report_sub} for the ISO week of the invoice's accounting date (base year = year of the invoice's period, comparison week = week before).
+	 * Calls {@code report.umsatzreport_week_report_sub} for the ISO week of the invoice's accounting date (base year = the C_Year of the ISO week-year of that date, comparison = the same ISO week of the previous ISO year).
 	 *
 	 * @param invoiceIdentifier {@code C_Invoice} identifier; the invoice must be posted
 	 * @cucumber.stepdef
@@ -184,7 +191,7 @@ public class RevenueReport_StepDef
 
 		final List<Map<String, Object>> actualRows = DB.retrieveRowsOutOfTrx(
 				"SELECT * FROM report.umsatzreport_week_report_sub(?::numeric, ?::int, ?::numeric, ?::int, 'Y', NULL, ?::numeric)",
-				Arrays.<Object>asList(period.yearId, period.week, period.yearId, period.week - 1, invoice.getAD_Org_ID()),
+				Arrays.<Object>asList(period.baseYearId, period.week, period.compYearId, period.week, invoice.getAD_Org_ID()),
 				RevenueReport_StepDef::toRow);
 
 		assertRows("report.umsatzreport_week_report_sub", "name", actualRows, dataTable);
@@ -275,12 +282,21 @@ public class RevenueReport_StepDef
 				})
 				.collect(Collectors.toList());
 
+		if (scopePrefixes.isEmpty())
+		{
+			throw new AssertionError(function + ": the expected table has no rows");
+		}
 		final List<String> failures = new ArrayList<>();
+		if (scopeRows.isEmpty())
+		{
+			failures.add("no row of " + function + " starts with any of the label prefixes " + scopePrefixes + " (" + actualRows.size() + " row(s) returned in total)");
+		}
 		if (scopeRows.size() != expectedRows.size())
 		{
 			failures.add("expected " + expectedRows.size() + " row(s) but " + function + " returned " + scopeRows.size() + " row(s) for the partner(s) of the table");
 		}
 
+		final List<Map<String, Object>> unconsumedRows = new ArrayList<>(scopeRows);
 		for (final Map<String, String> expected : expectedRows)
 		{
 			final String billingName = getBPartnerName(expected.get(COLUMN_C_BPartner_ID));
@@ -289,35 +305,59 @@ public class RevenueReport_StepDef
 			final String expectedLabel = expectedLabel(billingName, recipientName);
 			final String rowDescription = "Row " + expected.get(COLUMN_C_BPartner_ID) + " / " + (recipientIdentifier == null ? "-" : recipientIdentifier) + " (label <" + expectedLabel + ">): ";
 
-			final List<Map<String, Object>> candidates = scopeRows.stream()
+			final List<Map<String, Object>> candidates = unconsumedRows.stream()
 					.filter(row -> expectedLabel.equals(row.get(labelColumn.toLowerCase())))
 					.filter(row -> productMatches(expected, row))
 					.filter(row -> unionOrderMatches(expected, row))
 					.collect(Collectors.toList());
-			if (candidates.size() != 1)
+			if (candidates.isEmpty())
 			{
-				failures.add(rowDescription + "expected exactly one matching row but found " + candidates.size());
+				failures.add(rowDescription + "no (further) matching row found");
 				continue;
 			}
 
-			final Map<String, Object> actual = candidates.get(0);
-			for (final Map.Entry<String, String> e : expected.entrySet())
-			{
-				final String column = e.getKey();
-				if (COLUMN_C_BPartner_ID.equals(column) || COLUMN_Recipient_BPartner_ID.equals(column)
-						|| COLUMN_M_Product_ID.equals(column) || COLUMN_UnionOrder.equals(column))
-				{
-					continue;
-				}
-				compareCell(failures, rowDescription, column, e.getValue(), actual);
-			}
+			// one-to-one: the row is consumed; prefer the candidate whose value columns all match
+			final Map<String, Object> actual = candidates.stream()
+					.filter(candidate -> {
+						final List<String> probe = new ArrayList<>();
+						compareValueCells(probe, rowDescription, expected, candidate);
+						return probe.isEmpty();
+					})
+					.findFirst()
+					.orElse(candidates.get(0));
+			unconsumedRows.remove(actual);
+			compareValueCells(failures, rowDescription, expected, actual);
+		}
+
+		if (!unconsumedRows.isEmpty())
+		{
+			failures.add(unconsumedRows.size() + " returned row(s) not matched by any expected row:"
+					+ unconsumedRows.stream().map(RevenueReport_StepDef::describeRow).map(s -> "\n    " + s).collect(Collectors.joining()));
 		}
 
 		if (!failures.isEmpty())
 		{
 			throw new AssertionError(function + ":\n  " + String.join("\n  ", failures)
-					+ "\nRows returned for the partner(s) " + scopePrefixes + " (" + scopeRows.size() + "):"
+					+ "\nRows returned for the partner(s) " + scopePrefixes + " (" + scopeRows.size() + " of " + actualRows.size() + " row(s) returned in total):"
 					+ scopeRows.stream().map(RevenueReport_StepDef::describeRow).map(s -> "\n  " + s).collect(Collectors.joining()));
+		}
+	}
+
+	private void compareValueCells(
+			@NonNull final List<String> failures,
+			@NonNull final String rowDescription,
+			@NonNull final Map<String, String> expected,
+			@NonNull final Map<String, Object> actual)
+	{
+		for (final Map.Entry<String, String> e : expected.entrySet())
+		{
+			final String column = e.getKey();
+			if (COLUMN_C_BPartner_ID.equals(column) || COLUMN_Recipient_BPartner_ID.equals(column)
+					|| COLUMN_M_Product_ID.equals(column) || COLUMN_UnionOrder.equals(column))
+			{
+				continue;
+			}
+			compareCell(failures, rowDescription, column, e.getValue(), actual);
 		}
 	}
 
@@ -458,13 +498,24 @@ public class RevenueReport_StepDef
 				Collections.<Object>singletonList(invoice.getC_Invoice_ID()),
 				rs -> {
 					final int periodId = rs.getInt("c_period_id");
-					return new InvoicePeriod(rs.wasNull() ? -1 : periodId, rs.getInt("c_year_id"), rs.getInt("week"));
+					final boolean hasPeriod = !rs.wasNull();
+					final int baseYearId = rs.getInt("base_year_id");
+					final boolean hasBaseYear = !rs.wasNull();
+					final int compYearId = rs.getInt("comp_year_id");
+					final boolean hasCompYear = !rs.wasNull();
+					return new InvoicePeriod(hasPeriod ? periodId : -1, hasBaseYear ? baseYearId : -1, hasCompYear ? compYearId : -1, rs.getInt("week"), rs.getInt("iso_year"));
 				});
 		if (periods.isEmpty() || periods.get(0).periodId <= 0)
 		{
 			throw new AssertionError("C_Invoice_ID=" + invoice.getC_Invoice_ID() + " has no accounting facts (Fact_Acct), so its period is unknown - the invoice is not posted");
 		}
-		return periods.get(0);
+		final InvoicePeriod period = periods.get(0);
+		if (period.baseYearId <= 0 || period.compYearId <= 0)
+		{
+			throw new AssertionError("C_Invoice_ID=" + invoice.getC_Invoice_ID() + ": no C_Year with fiscal year " + period.isoYear + " (found: " + (period.baseYearId > 0)
+					+ ") or " + (period.isoYear - 1) + " (found: " + (period.compYearId > 0) + ") in the calendar of its period");
+		}
+		return period;
 	}
 
 	@Nullable
@@ -490,7 +541,9 @@ public class RevenueReport_StepDef
 	private static final class InvoicePeriod
 	{
 		private final int periodId;
-		private final int yearId;
+		private final int baseYearId;
+		private final int compYearId;
 		private final int week;
+		private final int isoYear;
 	}
 }

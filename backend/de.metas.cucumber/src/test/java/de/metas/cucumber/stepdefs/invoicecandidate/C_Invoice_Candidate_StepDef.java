@@ -73,6 +73,7 @@ import de.metas.process.PInstanceId;
 import de.metas.project.ProjectId;
 import de.metas.security.RoleId;
 import de.metas.user.UserId;
+import de.metas.uom.IUOMDAO;
 import de.metas.util.Check;
 import de.metas.util.Loggables;
 import de.metas.util.Services;
@@ -181,6 +182,7 @@ public class C_Invoice_Candidate_StepDef
 	private final IInvoiceCandBL invoiceCandBL = Services.get(IInvoiceCandBL.class);
 	private final IInvoiceCandidateHandlerBL invoiceCandidateHandlerBL = Services.get(IInvoiceCandidateHandlerBL.class);
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	private final IInputDataSourceDAO inputDataSourceDAO = Services.get(IInputDataSourceDAO.class);
 
 	private final C_Invoice_Candidate_StepDefData invoiceCandTable;
@@ -1244,6 +1246,7 @@ public class C_Invoice_Candidate_StepDef
 	 *   <b>OPT.Updated</b> — (optional) instant, e.g. {@code 2026-01-01T00:00:00Z}<br>
 	 *   <b>OPT.C_Tax_Override_ID</b> — (optional) the tax override's numeric ID, e.g. {@code 100} (Tax_Not_Found)<br>
 	 *   <b>OPT.Processed</b> — (optional) boolean, written to both {@code Processed} and {@code Processed_Calc}, e.g. to restore the state of a candidate stored before a rule existed<br>
+	 *   <b>OPT.Price_UOM_ID</b> — (optional) UOM code (X12DE355), e.g. {@code PCE}; for candidates created without a price UOM (e.g. via REST)<br>
 	 * @cucumber.example
 	 * <pre>
 	 * And update C_Invoice_Candidate by plain SQL, without interceptors or recompute:
@@ -1275,6 +1278,12 @@ public class C_Invoice_Candidate_StepDef
 							.ifPresent(processed -> DB.executeUpdateAndThrowExceptionOnFail(
 									"UPDATE C_Invoice_Candidate SET Processed = ?, Processed_Calc = ? WHERE C_Invoice_Candidate_ID = ?",
 									new Object[] { processed ? "Y" : "N", processed ? "Y" : "N", invoiceCandidateId },
+									ITrx.TRXNAME_None));
+
+					row.getAsOptionalUOMCode(I_C_Invoice_Candidate.COLUMNNAME_Price_UOM_ID)
+							.ifPresent(uomCode -> DB.executeUpdateAndThrowExceptionOnFail(
+									"UPDATE C_Invoice_Candidate SET Price_UOM_ID = ? WHERE C_Invoice_Candidate_ID = ?",
+									new Object[] { uomDAO.getByX12DE355(uomCode).getC_UOM_ID(), invoiceCandidateId },
 									ITrx.TRXNAME_None));
 
 					InterfaceWrapperHelper.refresh(invoiceCandidate);
