@@ -359,6 +359,22 @@
 		<property name="com.jaspersoft.studio.field.name" value="selectedproductname"/>
 		<property name="com.jaspersoft.studio.field.label" value="selectedproductname"/>
 	</field>
+	<field name="effdatefrom" class="java.sql.Date">
+		<property name="com.jaspersoft.studio.field.name" value="effdatefrom"/>
+		<property name="com.jaspersoft.studio.field.label" value="effdatefrom"/>
+	</field>
+	<field name="effdateto" class="java.sql.Date">
+		<property name="com.jaspersoft.studio.field.name" value="effdateto"/>
+		<property name="com.jaspersoft.studio.field.label" value="effdateto"/>
+	</field>
+	<field name="prevdatefrom" class="java.sql.Date">
+		<property name="com.jaspersoft.studio.field.name" value="prevdatefrom"/>
+		<property name="com.jaspersoft.studio.field.label" value="prevdatefrom"/>
+	</field>
+	<field name="prevdateto" class="java.sql.Date">
+		<property name="com.jaspersoft.studio.field.name" value="prevdateto"/>
+		<property name="com.jaspersoft.studio.field.label" value="prevdateto"/>
+	</field>
 	<variable name="CustomerAmtTotal" class="java.math.BigDecimal" resetType="Group" resetGroup="Partner Group" calculation="Sum">
 		<variableExpression><![CDATA[$F{amt_total} == null ? java.math.BigDecimal.ZERO : $F{amt_total}]]></variableExpression>
 		<initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
@@ -525,7 +541,7 @@
 		<band splitType="Stretch"/>
 	</title>
 	<pageHeader>
-		<band height="85" splitType="Stretch">
+		<band height="94" splitType="Stretch">
 			<property name="com.jaspersoft.studio.unit.height" value="px"/>
 			<textField>
 				<reportElement x="37" y="10" width="302" height="14" uuid="9d42f643-2a33-45d7-ba5f-180e0f0b0dd6"/>
@@ -542,7 +558,7 @@
 				<textFieldExpression><![CDATA[$F{fiscalyear}]]></textFieldExpression>
 			</textField>
 			<textField isBlankWhenNull="true">
-				<reportElement x="100" y="48" width="239" height="10" uuid="6ce1da1d-d673-47d0-b031-eb1657e60f58"/>
+				<reportElement x="100" y="58" width="239" height="10" uuid="6ce1da1d-d673-47d0-b031-eb1657e60f58"/>
 				<textElement verticalAlignment="Middle">
 					<font fontName="Arial" size="7" isBold="false"/>
 				</textElement>
@@ -587,14 +603,14 @@
 				<textFieldExpression><![CDATA["" + $V{PAGE_NUMBER}]]></textFieldExpression>
 			</textField>
 			<textField isBlankWhenNull="true">
-				<reportElement x="100" y="58" width="239" height="10" uuid="074f46c4-247a-4ee2-9f33-f5e67daab64b"/>
+				<reportElement x="100" y="68" width="239" height="10" uuid="074f46c4-247a-4ee2-9f33-f5e67daab64b"/>
 				<textElement verticalAlignment="Middle">
 					<font fontName="Arial" size="7" isBold="false"/>
 				</textElement>
 				<textFieldExpression><![CDATA[$F{selectedbpname}]]></textFieldExpression>
 			</textField>
 			<textField isBlankWhenNull="true">
-				<reportElement x="100" y="68" width="239" height="10" uuid="ddbb1428-125f-4d4a-a21a-ceb9a8685ac4"/>
+				<reportElement x="100" y="78" width="239" height="10" uuid="ddbb1428-125f-4d4a-a21a-ceb9a8685ac4"/>
 				<textElement verticalAlignment="Middle">
 					<font fontName="Arial" size="7" isBold="false"/>
 				</textElement>
@@ -608,21 +624,21 @@
 				<textFieldExpression><![CDATA[$R{Periode}]]></textFieldExpression>
 			</textField>
 			<textField>
-				<reportElement x="37" y="48" width="63" height="10" uuid="d9989b7e-c067-4dcd-9e75-4d77a46a0e1f"/>
+				<reportElement x="37" y="58" width="63" height="10" uuid="d9989b7e-c067-4dcd-9e75-4d77a46a0e1f"/>
 				<textElement verticalAlignment="Middle">
 					<font fontName="Arial" size="7" isBold="false"/>
 				</textElement>
 				<textFieldExpression><![CDATA[$R{Org}]]></textFieldExpression>
 			</textField>
 			<textField>
-				<reportElement x="37" y="58" width="63" height="10" uuid="cdded100-68c9-410a-81ea-2840c333f242"/>
+				<reportElement x="37" y="68" width="63" height="10" uuid="cdded100-68c9-410a-81ea-2840c333f242"/>
 				<textElement verticalAlignment="Middle">
 					<font fontName="Arial" size="7" isBold="false"/>
 				</textElement>
 				<textFieldExpression><![CDATA[$R{CustomerNr}]]></textFieldExpression>
 			</textField>
 			<textField>
-				<reportElement x="37" y="68" width="63" height="10" uuid="1206a50f-5313-4a5f-b4e9-dfa8160bf075"/>
+				<reportElement x="37" y="78" width="63" height="10" uuid="1206a50f-5313-4a5f-b4e9-dfa8160bf075"/>
 				<textElement verticalAlignment="Middle">
 					<font fontName="Arial" size="7" isBold="false"/>
 				</textElement>
@@ -640,14 +656,14 @@
 				<textElement textAlignment="Left" verticalAlignment="Middle">
 					<font fontName="Arial" size="7" isBold="false"/>
 				</textElement>
-				<textFieldExpression><![CDATA[$P{DateFrom}]]></textFieldExpression>
+				<textFieldExpression><![CDATA[$F{effdatefrom}]]></textFieldExpression>
 			</textField>
 			<textField pattern="dd.MM.yyyy" isBlankWhenNull="true">
 				<reportElement x="160" y="38" width="50" height="10" uuid="8f5446ff-bd13-4e83-88d5-2cc1a00c1d9e"/>
 				<textElement textAlignment="Left" verticalAlignment="Middle">
 					<font fontName="Arial" size="7" isBold="false"/>
 				</textElement>
-				<textFieldExpression><![CDATA[$P{DateTo}]]></textFieldExpression>
+				<textFieldExpression><![CDATA[$F{effdateto}]]></textFieldExpression>
 			</textField>
 			<textField pattern="dd.MM.yyyy" isBlankWhenNull="true">
 				<reportElement x="150" y="38" width="10" height="10" uuid="40b3e9e3-2e9b-4093-a110-33494352744f"/>
@@ -655,6 +671,34 @@
 					<font fontName="Arial" size="7" isBold="false"/>
 				</textElement>
 				<textFieldExpression><![CDATA[" - "]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="37" y="48" width="63" height="10" uuid="3a583480-7619-4198-be0a-2d9233b5083a"/>
+				<textElement verticalAlignment="Middle">
+					<font fontName="Arial" size="7" isBold="false"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$R{PreviousPeriod}]]></textFieldExpression>
+			</textField>
+			<textField pattern="dd.MM.yyyy" isBlankWhenNull="true">
+				<reportElement x="100" y="48" width="50" height="10" uuid="70293e5b-5bb1-44f6-8642-0cb6518a4f31"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="Arial" size="7" isBold="false"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{prevdatefrom}]]></textFieldExpression>
+			</textField>
+			<textField pattern="dd.MM.yyyy" isBlankWhenNull="true">
+				<reportElement x="150" y="48" width="10" height="10" uuid="4705e417-93d4-4c34-9633-ba022db38f16"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="Arial" size="7" isBold="false"/>
+				</textElement>
+				<textFieldExpression><![CDATA[" - "]]></textFieldExpression>
+			</textField>
+			<textField pattern="dd.MM.yyyy" isBlankWhenNull="true">
+				<reportElement x="160" y="48" width="50" height="10" uuid="01a699bf-7dc2-48ce-a0de-0b3bc5a9bc28"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="Arial" size="7" isBold="false"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{prevdateto}]]></textFieldExpression>
 			</textField>
 		</band>
 	</pageHeader>

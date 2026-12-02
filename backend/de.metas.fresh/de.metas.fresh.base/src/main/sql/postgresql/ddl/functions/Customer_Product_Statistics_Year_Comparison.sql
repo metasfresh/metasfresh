@@ -92,7 +92,11 @@ CREATE FUNCTION report.Customer_Product_Statistics_Year_Comparison(
                 OrgName             varchar,
                 FiscalYear          varchar,
                 SelectedBPName      varchar, -- echo of the p_C_BPartner_ID parameter's name (same on every row; NULL when no partner filter)
-                SelectedProductName varchar  -- echo of the p_M_Product_ID parameter's name (same on every row; NULL when no product filter)
+                SelectedProductName varchar, -- echo of the p_M_Product_ID parameter's name (same on every row; NULL when no product filter)
+                EffDateFrom         date,    -- date range actually reported for the current year (DateFrom/DateTo clamped to the fiscal year)
+                EffDateTo           date,
+                PrevDateFrom        date,    -- date range actually reported for the previous year (NULL when there is no previous year)
+                PrevDateTo          date
             )
     STABLE
     LANGUAGE plpgsql
@@ -112,6 +116,10 @@ DECLARE
     v_C_Year_ID           numeric; -- effective year: p_C_Year_ID, or derived from DateFrom/DateTo when NULL
     v_YearStart           date;
     v_YearEnd             date;
+    v_EffDateFrom         date;    -- effective (clamped) current-year range, returned for the report header
+    v_EffDateTo           date;
+    v_PrevDateFrom        date;    -- effective (clamped) previous-year range
+    v_PrevDateTo          date;
 BEGIN
     IF (p_DateFrom IS NOT NULL AND p_DateTo IS NOT NULL AND p_DateFrom > p_DateTo)
     THEN
@@ -181,6 +189,27 @@ BEGIN
     WHERE y.C_Year_ID = v_C_Year_ID
     ORDER BY py.FiscalYear DESC
     LIMIT 1;
+
+    -- Effective ranges: same clamping as in the aggregate function, so the header shows what is actually reported
+    SELECT GREATEST(MIN(p.StartDate)::date, p_DateFrom), LEAST(MAX(p.EndDate)::date, p_DateTo)
+    INTO v_EffDateFrom, v_EffDateTo
+    FROM C_Period p
+    WHERE p.C_Year_ID = v_C_Year_ID
+      AND p.PeriodType = 'S';
+
+    IF (v_PrevYear_ID IS NOT NULL)
+    THEN
+        SELECT GREATEST(MIN(p.StartDate)::date, (p_DateFrom - INTERVAL '1 year')::date),
+               LEAST(MAX(p.EndDate)::date, (p_DateTo - INTERVAL '1 year')::date)
+        INTO v_PrevDateFrom, v_PrevDateTo
+        FROM C_Period p
+        WHERE p.C_Year_ID = v_PrevYear_ID
+          AND p.PeriodType = 'S';
+    END IF;
+
+    -- A range that doesn't overlap the year reports nothing; don't print an inverted range
+    IF (v_EffDateFrom > v_EffDateTo) THEN v_EffDateFrom := NULL; v_EffDateTo := NULL; END IF;
+    IF (v_PrevDateFrom > v_PrevDateTo) THEN v_PrevDateFrom := NULL; v_PrevDateTo := NULL; END IF;
 
     SELECT c.ISO_Code INTO v_Currency FROM C_Currency c WHERE c.C_Currency_ID = v_Currency_ID;
     SELECT o.Name INTO v_OrgName FROM AD_Org o WHERE o.AD_Org_ID = p_AD_Org_ID;
@@ -383,7 +412,11 @@ BEGIN
                v_OrgName,
                v_FiscalYear,
                v_SelectedBPName,
-               v_SelectedProductName
+               v_SelectedProductName,
+               v_EffDateFrom,
+               v_EffDateTo,
+               v_PrevDateFrom,
+               v_PrevDateTo
         FROM x
                  JOIN M_Product p ON p.M_Product_ID = x.M_Product_ID
                  LEFT JOIN hdr h ON h.C_BPartner_ID = x.C_BPartner_ID
