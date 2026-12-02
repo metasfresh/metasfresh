@@ -7,11 +7,13 @@ import de.metas.i18n.Language;
 import de.metas.user.User;
 import de.metas.user.UserId;
 import de.metas.util.OptionalBoolean;
+import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
+import java.util.Optional;
 
 /*
  * #%L
@@ -50,6 +52,32 @@ public class DocOutBoundRecipientService
 	{
 		final User user = bpartnerBL.getContactById(userId);
 		return ofUser(user);
+	}
+
+	public Optional<DocOutBoundRecipient> getByIdIfActive(@NonNull final DocOutBoundRecipientId id)
+	{
+		return getByUserIdIfActive(id.toUserId());
+	}
+
+	public Optional<DocOutBoundRecipient> getByUserIdIfActive(@NonNull final UserId userId)
+	{
+		return bpartnerBL.isActiveContact(userId)
+				? Optional.of(getByUserId(userId))
+				: Optional.empty();
+	}
+
+	/**
+	 * @return the trimmed e-mail, or {@code null} if it is blank or belongs only to an inactive contact or location of the given partner.
+	 */
+	@Nullable
+	public String toUsableEMailOrNull(@Nullable final BPartnerId bpartnerId, @Nullable final String eMail)
+	{
+		final String eMailNorm = StringUtils.trimBlankToNull(eMail);
+		if (eMailNorm != null && bpartnerId != null && bpartnerBL.isEMailOfInactiveContactOrLocationOnly(bpartnerId, eMailNorm))
+		{
+			return null;
+		}
+		return eMailNorm;
 	}
 
 	public DocOutBoundRecipient ofUser(@NonNull final User user)
