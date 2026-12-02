@@ -142,6 +142,7 @@ const translations = {
       pickQtyButton: 'Menge verpacken',
       notEligibleHUBarcode: 'HU Code passt nicht',
       qtyAboveMax: '%(qtyDiff)s über max',
+      qtyAboveHUQty: 'Die gescannte HU enthält nur %(qtyHU)s',
       notPositiveQtyNotAllowed: 'Null oder negative Menge nicht erlaubt', // TODO verify trl
       confirmDone: 'OK',
       confirmDoneAndCloseTarget: 'OK und LU schließen',

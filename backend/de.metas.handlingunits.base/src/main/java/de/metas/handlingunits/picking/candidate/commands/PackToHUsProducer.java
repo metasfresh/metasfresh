@@ -33,6 +33,7 @@ import de.metas.handlingunits.picking.job.model.PickingJobId;
 import de.metas.handlingunits.picking.job.model.TUPickingTarget;
 import de.metas.handlingunits.qrcodes.model.HUQRCode;
 import de.metas.handlingunits.storage.IHUStorage;
+import de.metas.i18n.AdMessageKey;
 import de.metas.organization.OrgId;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
@@ -64,6 +65,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public class PackToHUsProducer
 {
+	private static final AdMessageKey PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG = AdMessageKey.of("de.metas.handlingunits.picking.job.PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG");
+
 	private final IProductBL productBL = Services.get(IProductBL.class);
 
 	private final IHandlingUnitsBL handlingUnitsBL;
@@ -192,6 +195,19 @@ public class PackToHUsProducer
 					.hu(handlingUnitsBL.getById(pickFromHUId))
 					.build();
 			weightUpdater.capturePickFromHUBeforeTransfer(pickFromHU.toM_HU());
+
+			// we are not allowed to make up the missing qty (no inventory+), so refuse right away with a message the picker understands,
+			// instead of the technical "Cannot fully unload all qty" error from deep inside the HU transfer
+			final Quantity huQty = pickFromHU.getQuantity(productId, qtyPicked.getUOM());
+			if (huQty.compareTo(qtyPicked) < 0)
+			{
+				throw new AdempiereException(PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG, toDisplayString(huQty))
+						.markAsUserValidationError()
+						.setParameter("pickFromHUId", pickFromHUId)
+						.setParameter("productId", productId)
+						.setParameter("qtyPicked", qtyPicked)
+						.setParameter("qtyInHU", huQty);
+			}
 
 			pickFromHUs = new PickFromHUsList();
 			pickFromHUs.add(pickFromHU);
@@ -768,5 +784,10 @@ public class PackToHUsProducer
 			return TUPickingTarget.ofPackingInstructions(huPackingInstructionsId, caption);
 		}
 
+	}
+
+	private static String toDisplayString(@NonNull final Quantity qty)
+	{
+		return qty.toBigDecimal().stripTrailingZeros().toPlainString() + " " + qty.getUOMSymbol();
 	}
 }

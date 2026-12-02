@@ -103,6 +103,7 @@ public class JsonPickingJobConverterCommand
 				.allowedPickToStructures(pickingJobOptions.getAllowedPickToStructures().toAllowedSet())
 				.readAttributes(pickingJobOptions.getPickAttributes().getAttributesToReadSet())
 				.showPromptWhenOverPicking(pickingJobOptions.isShowConfirmationPromptWhenOverPick())
+				.limitPickToHUQty(pickingJobRestService.isLimitPickToHUQty())
 				.anonymousPickHUsOnTheFly(pickingJob.isAnonymousPickHUsOnTheFly())
 				.completeJobAutomatically(pickingJobOptions.getCompleteJobAutomatically().isTrue());
 

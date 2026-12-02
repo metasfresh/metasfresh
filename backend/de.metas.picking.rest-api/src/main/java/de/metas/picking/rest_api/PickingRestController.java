@@ -61,6 +61,7 @@ import de.metas.picking.rest_api.json.JsonUnpickResolveResponse;
 import de.metas.picking.workflow.handlers.PickingMobileApplication;
 import de.metas.scannable_code.ScannedCode;
 import de.metas.security.mobile_application.MobileApplicationPermissions;
+import de.metas.uom.X12DE355;
 import de.metas.user.UserId;
 import de.metas.util.web.MetasfreshRestAPIConstants;
 import de.metas.workflow.rest_api.controller.v2.WorkflowRestController;
@@ -301,7 +302,9 @@ public class PickingRestController
 						builder.productNo(p.getProductValue());
 						try
 						{
-							builder.productQty(new BigDecimal(p.getQty()));
+							final BigDecimal productQtyBD = new BigDecimal(p.getQty());
+							builder.productQty(productQtyBD);
+							builder.productQtyInLineUom(convertToLineUOMIfPossible(request, productQtyBD, p.getUom()));
 						}
 						catch (final NumberFormatException e)
 						{
@@ -312,6 +315,29 @@ public class PickingRestController
 		}
 
 		return builder.build();
+	}
+
+	@Nullable
+	private BigDecimal convertToLineUOMIfPossible(
+			@NonNull final JsonGetHUInfoByScannedCodeRequest request,
+			@NonNull final BigDecimal qty,
+			@Nullable final String uomCode)
+	{
+		if (request.getWfProcessId() == null || request.getLineId() == null || uomCode == null)
+		{
+			return null;
+		}
+
+		try
+		{
+			return pickingMobileApplication.convertToLineUOM(request.getWfProcessId(), request.getLineId(), qty, X12DE355.ofCode(uomCode));
+		}
+		catch (final RuntimeException ex)
+		{
+			// without the converted qty the client refuses a scan that has to be limited to the HU qty; other clients do not need it
+			log.warn("Cannot convert HU qty {} {} to the UOM of the picking line {}. Response omits productQtyInLineUom", qty, uomCode, request.getLineId(), ex);
+			return null;
+		}
 	}
 
 	/**

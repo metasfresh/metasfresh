@@ -57,6 +57,7 @@ import de.metas.picking.qrcode.PickingSlotQRCode;
 import de.metas.picking.rest_api.json.JsonUnpickResolveResponse;
 import de.metas.quantity.Quantity;
 import de.metas.scannable_code.ScannedCode;
+import de.metas.uom.X12DE355;
 import de.metas.user.UserId;
 import de.metas.util.Services;
 import lombok.NonNull;
@@ -64,6 +65,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -325,6 +327,18 @@ public class PickingJobRestService
 			@NonNull final UserId callerId)
 	{
 		return pickingJobService.resolvePickFromHU(pickingJobId, lineId, scannedCode, callerId);
+	}
+
+	public boolean isLimitPickToHUQty() {return pickingJobService.isLimitPickToHUQty();}
+
+	@NonNull
+	public BigDecimal convertToLineUOM(
+			@NonNull final PickingJobId pickingJobId,
+			@NonNull final PickingJobLineId lineId,
+			@NonNull final BigDecimal qty,
+			@NonNull final X12DE355 qtyUomCode)
+	{
+		return pickingJobService.convertToLineUOM(pickingJobId, lineId, qty, qtyUomCode);
 	}
 
 	@NonNull

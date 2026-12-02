@@ -10,7 +10,6 @@ import de.metas.handlingunits.IHUPIItemProductBL;
 import de.metas.handlingunits.IHUStatusBL;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.IHandlingUnitsDAO;
-import de.metas.handlingunits.allocation.transfer.LUTUResult;
 import de.metas.handlingunits.allocation.transfer.impl.LUTUProducerDestination;
 import de.metas.handlingunits.allocation.transfer.impl.LUTUProducerDestinationTestSupport;
 import de.metas.handlingunits.inventory.InventoryService;
@@ -26,13 +25,13 @@ import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.material.planning.ddorder.DistributionNetworkRepository;
 import de.metas.quantity.Quantity;
 import de.metas.uom.IUOMConversionBL;
+import de.metas.util.Services;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.assertj.core.api.Assertions;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
-import de.metas.util.Services;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -43,7 +42,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 /**
  * The picked-from HU holds 16, the picker asks for 30, and the pick is NOT allowed to make up stock
  * ({@code createInventoryForMissingQty=false}). The pick must be refused with the dedicated user message instead of
- * trying to split 30 out of a HU that holds 16.
+ * failing with a technical error while trying to split 30 out of an HU that holds 16.
  */
 public class PackToHUsProducer_PickMoreThanHUHoldsTest
 {

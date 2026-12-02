@@ -82,6 +82,7 @@ const PickLineScanScreen = () => {
     qtyRejectedReasons,
     catchWeightUom,
     isShowPromptWhenOverPicking,
+    isLimitPickToHUQty,
     customQRCodeFormats,
     readAttributes,
   } = useSelector((state) => getPropsFromState({ state, wfProcessId, activityId, lineId }), shallowEqual);
@@ -128,8 +129,19 @@ const PickLineScanScreen = () => {
         pickingUnit,
         wfProcessId,
         lineId,
+        qtyToPickRemaining,
+        isLimitPickToHUQty,
       }),
-    [productId, productNo, customQRCodeFormats, pickingUnit, wfProcessId, lineId]
+    [
+      productId,
+      productNo,
+      customQRCodeFormats,
+      pickingUnit,
+      wfProcessId,
+      lineId,
+      qtyToPickRemaining,
+      isLimitPickToHUQty,
+    ]
   );
 
   const onClose = useOnClose({ applicationId, wfProcessId, activity, lineId, next });
@@ -215,6 +227,7 @@ const getPropsFromState = ({ state, wfProcessId, activityId, lineId }) => {
     qtyRejectedReasons,
     catchWeightUom: line.catchWeightUOM,
     isShowPromptWhenOverPicking: activity?.dataStored?.isShowPromptWhenOverPicking,
+    isLimitPickToHUQty: !!activity?.dataStored?.isLimitPickToHUQty,
     customQRCodeFormats,
     // Per-line readAttributes (e.g. SerialNo for serial-no products); falls back to the job-level set.
     readAttributes: line?.readAttributes ?? getReadAttributesFromActivity({ activity }),
@@ -236,6 +249,8 @@ export const convertScannedBarcodeToResolvedResult = async ({
   pickingUnit,
   wfProcessId,
   lineId,
+  qtyToPickRemaining,
+  isLimitPickToHUQty,
 }) => {
   let parsedQRCode = parseQRCodeString({
     string: scannedBarcode,
@@ -277,6 +292,8 @@ export const convertScannedBarcodeToResolvedResult = async ({
     expectedProductNo,
     wfProcessId,
     lineId,
+    qtyToPickRemaining,
+    isLimitPickToHUQty,
   });
 };
 
@@ -293,6 +310,8 @@ const convertQRCodeObjectToResolvedResult = async ({
   expectedProductNo,
   wfProcessId,
   lineId,
+  qtyToPickRemaining,
+  isLimitPickToHUQty,
 }) => {
   const result = {
     qrCode: parsedQRCode,
@@ -307,9 +326,11 @@ const convertQRCodeObjectToResolvedResult = async ({
   result['bestBeforeDate'] = parsedQRCode.bestBeforeDate;
   result['productionDate'] = parsedQRCode.productionDate;
   result['lotNo'] = parsedQRCode.lotNo;
-  // Only a whole-TU code resolves to an HU quantity (below); every other code has to clear it, or the
-  // qty dialog pre-fills the previous HU's content and one OK books it.
+  // Only a whole-TU code, or a plain HU code while the pick is limited to the HU qty, resolves to an HU quantity (below);
+  // every other code has to clear it, or the qty dialog pre-fills the previous HU's content and one OK books it.
   result['qtyInitial'] = undefined;
+  // Same for the HU ceiling: a stale one would cap a later pick at the previous HU's content.
+  result['qtyHU'] = undefined;
 
   result.scannedHU = {
     huUnitType: parsedQRCode.huUnitType,
@@ -359,6 +380,46 @@ const convertQRCodeObjectToResolvedResult = async ({
       throw trl('activities.picking.notEligibleHUBarcode');
     }
     result.qtyInitial = productQty;
+  } else if (
+    isLimitPickToHUQty &&
+    pickingUnit !== PICKING_UNIT_TU &&
+    wfProcessId != null &&
+    lineId != null &&
+    expectedProductNo != null
+  ) {
+    // A plain HU scan while the pick is limited to the HU qty: offer what the scanned HU can give, never more than the line
+    // still needs, and cap the qty at what the HU holds.
+    // Deliberately unguarded, like the whole-TU lookup above: swallowing a failure would leave the dialog without the HU
+    // ceiling, offering the line's remaining qty, which can be more than the HU holds.
+    const huInfo = await getScannedHUQRCodeInfo({
+      qrCode: toQRCodeString(parsedQRCode),
+      productNo: expectedProductNo,
+      wfProcessId,
+      lineId,
+    });
+
+    // The HU holds none of the line product: nothing can be picked from it, so refuse the scan right away
+    const huQty = parseFloat(huInfo?.productQty);
+    if (!Number.isFinite(huQty) || huQty <= 0) {
+      throw trl('activities.picking.notEligibleHUBarcode');
+    }
+
+    // The backend converts the HU qty to the line's UOM; without that conversion the qty cannot be compared, so refuse the scan
+    // instead of offering a qty the HU might not hold
+    const huQtyInLineUom = parseFloat(huInfo?.productQtyInLineUom);
+    if (!Number.isFinite(huQtyInLineUom)) {
+      console.warn('Scanned HU qty could not be converted to the line UOM', {
+        expectedProductNo,
+        huInfo,
+        parsedQRCode,
+      });
+      throw trl('activities.picking.notEligibleHUBarcode');
+    }
+
+    result.qtyHU = huQtyInLineUom;
+    result.qtyInitial = Number.isFinite(qtyToPickRemaining)
+      ? Math.min(huQtyInLineUom, qtyToPickRemaining)
+      : huQtyInLineUom;
   }
 
   // console.log('convertQRCodeObjectToResolvedResult', { result, qrCodeObj: parsedQRCode, pickingUnit });

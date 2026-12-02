@@ -78,7 +78,11 @@ import de.metas.picking.api.PickingSlotId;
 import de.metas.picking.job_schedule.model.PickingJobScheduleCollection;
 import de.metas.picking.qrcode.PickingSlotQRCode;
 import de.metas.product.ProductId;
+import de.metas.quantity.Quantity;
 import de.metas.scannable_code.ScannedCode;
+import de.metas.uom.IUOMConversionBL;
+import de.metas.uom.IUOMDAO;
+import de.metas.uom.X12DE355;
 import de.metas.user.UserId;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
@@ -86,11 +90,13 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.service.ISysConfigBL;
 import org.compiere.util.Util;
 import org.slf4j.Logger;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
@@ -110,6 +116,17 @@ public class PickingJobService implements PickingSlotListener
 	private final static AdMessageKey JOB_ALREADY_ASSIGNED_ERROR_MSG = AdMessageKey.of("de.metas.handlingunits.picking.job.model.JOB_ALREADY_ASSIGNED_ERROR_MSG");
 	private final static AdMessageKey ONGOING_PICKING_JOBS_ERR_MSG = AdMessageKey.of("de.metas.handlingunits.picking.ONGOING_PICKING_JOBS_ERR_MSG");
 
+	/**
+	 * {@code Y}: a mobile pick is limited to what the scanned HU holds - the app proposes and caps at the HU qty and the backend refuses more.
+	 * {@code N}: the app proposes the line's open qty and the backend makes up a missing qty by a virtual inventory.
+	 */
+	public static final String SYSCONFIG_BlockPickingAboveHUQty = "de.metas.handlingunits.picking.job.BlockPickingAboveHUQty";
+	/** Applies when no sysconfig record exists; {@code false} keeps the virtual inventory behaviour. */
+	private static final boolean DEFAULT_BlockPickingAboveHUQty = false;
+
+	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
+	@NonNull private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
 	@NonNull private final PickingJobBPartnerService bpartnerService;
 	@NonNull private final PickingJobWarehouseService warehouseService;
 	@NonNull private final PickingJobProductService productService;
@@ -127,6 +144,29 @@ public class PickingJobService implements PickingSlotListener
 	@NonNull private final PickingJobGraiTargetService graiTargetService;
 	@NonNull private final PickingJobUnpickProductResolver unpickProductResolver;
 	@NonNull private final PickingShelfLifeCheck shelfLifeCheck;
+
+	/**
+	 * @return the given qty converted to the UOM the picking job line asks its qty in
+	 */
+	@NonNull
+	public BigDecimal convertToLineUOM(
+			@NonNull final PickingJobId pickingJobId,
+			@NonNull final PickingJobLineId lineId,
+			@NonNull final BigDecimal qty,
+			@NonNull final X12DE355 qtyUomCode)
+	{
+		final PickingJobLine line = getById(pickingJobId).getLineById(lineId);
+		final Quantity qtyToConvert = Quantity.of(qty, uomDAO.getByX12DE355(qtyUomCode));
+		return uomConversionBL.convertQuantityTo(qtyToConvert, line.getProductId(), line.getQtyToPick().getUOM()).toBigDecimal();
+	}
+
+	/**
+	 * @return {@code true} if a mobile pick shall be limited to the qty of the scanned HU, {@code false} if a missing qty shall be made up by a virtual inventory
+	 */
+	public boolean isLimitPickToHUQty()
+	{
+		return sysConfigBL.getBooleanValue(SYSCONFIG_BlockPickingAboveHUQty, DEFAULT_BlockPickingAboveHUQty);
+	}
 
 	@NonNull
 	public PickingJob getById(final PickingJobId pickingJobId)
@@ -425,7 +465,7 @@ public class PickingJobService implements PickingSlotListener
 						.qtyToPickBD(Objects.requireNonNull(event.getQtyPicked()))
 						.isPickWholeTU(event.isPickWholeTU())
 						.checkIfAlreadyPacked(event.isCheckIfAlreadyPacked())
-						.createInventoryForMissingQty(true)
+						.createInventoryForMissingQty(!isLimitPickToHUQty())
 						.qtyRejectedBD(event.getQtyRejected())
 						.qtyRejectedReasonCode(event.getQtyRejectedReasonCode())
 						.catchWeightBD(event.getCatchWeight())

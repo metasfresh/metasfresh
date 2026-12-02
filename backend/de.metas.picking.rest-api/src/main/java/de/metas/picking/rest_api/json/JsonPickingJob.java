@@ -68,6 +68,8 @@ public class JsonPickingJob
 	@Builder.Default Set<PickToStructure> allowedPickToStructures = AllowedPickToStructures.DEFAULT.toAllowedSet();
 	@Builder.Default Set<PickAttribute> readAttributes = PickAttributesConfig.DEFAULT.getAttributesToReadSet();
 	boolean showPromptWhenOverPicking;
+	/** {@code true}: after an HU scan the app proposes and caps the qty at what the HU holds */
+	boolean limitPickToHUQty;
 	boolean anonymousPickHUsOnTheFly;
 	boolean completeJobAutomatically;
 

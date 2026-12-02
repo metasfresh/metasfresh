@@ -5,21 +5,23 @@ import { LoginScreen } from '../../utils/screens/LoginScreen';
 import { ApplicationsListScreen } from '../../utils/screens/ApplicationsListScreen';
 import { PickingJobsListScreen } from '../../utils/screens/picking/PickingJobsListScreen';
 import { PickingJobScreen } from '../../utils/screens/picking/PickingJobScreen';
-import { GetQuantityDialog } from '../../utils/screens/picking/GetQuantityDialog';
+import { GetQuantityDialog, QTY_NOT_FOUND_REASON_NOT_FOUND } from '../../utils/screens/picking/GetQuantityDialog';
 import { BarcodeScannerComponent } from '../../utils/components/BarcodeScannerComponent';
 
 /**
- * The scanned HU holds 16, the sales order line asks for 30.
- * - the quantity dialog must offer what the HU can give (16), not what the order line still needs (30);
- * - picking 30 from that HU must not be possible: the missing 14 must not be made up as new stock.
+ * Picking by scanning an HU that holds less than the sales order line needs.
+ * With the sysconfig BlockPickingAboveHUQty on:
+ * - the quantity dialog offers what the HU can give, not what the order line still needs;
+ * - more than the HU holds cannot be confirmed, so no missing qty is made up as new stock.
+ * With it off, the dialog and the pick behave as before (the missing qty is made up by a virtual inventory).
  */
 
-const HU_QTY = 16;
-const ORDER_QTY = 30;
+const SYSCONFIG_BlockPickingAboveHUQty = 'de.metas.handlingunits.picking.job.BlockPickingAboveHUQty';
 
-const createMasterdata = async () => await Backend.createMasterdata({
+const createMasterdata = async ({ huQty, orderQty, limitPickToHUQty = true, showPromptWhenOverPicking = false }) => await Backend.createMasterdata({
     language: 'en_US',
     request: {
+        systemSysconfigs: { [SYSCONFIG_BlockPickingAboveHUQty]: limitPickToHUQty ? 'Y' : 'N' },
         login: { user: { language: 'en_US' } },
         mobileConfig: {
             picking: {
@@ -30,6 +32,9 @@ const createMasterdata = async () => await Backend.createMasterdata({
                 pickTo: ['LU_TU', 'TU', 'LU_CU', 'CU'],
                 shipOnCloseLU: false,
                 allowCompletingPartialPickingJob: true,
+                // sticky setting: set explicitly, so a partial pick always asks for the reason of the rest
+                allowSkippingRejectedReason: false,
+                showPromptWhenOverPicking,
             },
         },
         bpartners: { BP1: {} },
@@ -41,14 +46,14 @@ const createMasterdata = async () => await Backend.createMasterdata({
             LU_CU: { cu: true, lu: 'LU', qtyTUsPerLU: 1 },
         },
         handlingUnits: {
-            HU1: { product: 'P1', warehouse: 'wh', qty: HU_QTY, packingInstructions: 'LU_CU' },
+            HU1: { product: 'P1', warehouse: 'wh', qty: huQty, packingInstructions: 'LU_CU' },
         },
         salesOrders: {
             SO1: {
                 bpartner: 'BP1',
                 warehouse: 'wh',
                 datePromised: '2025-03-01T00:00:00.000+02:00',
-                lines: [{ product: 'P1', qty: ORDER_QTY }],
+                lines: [{ product: 'P1', qty: orderQty }],
             },
         },
     },
@@ -69,26 +74,30 @@ const startJobAndScanHU = async (masterdata) => {
     return { pickingJobId };
 };
 
+const expectNothingPicked = async ({ masterdata, pickingJobId, huQty }) => await Backend.expect({
+    pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [] } } } },
+    hus: { [masterdata.handlingUnits.HU1.qrCode]: { huStatus: 'A', storages: { P1: `${huQty} PCE` } } },
+});
+
 // noinspection JSUnusedLocalSymbols
-test('HU holds less than the order line needs - qty is pre-filled with the HU qty', async ({ page }) => {
+test('HU holds less than the order line needs - the HU qty is offered and picked, the rest gets a reason', async ({ page }) => {
     allure.epic('E0105: Picking');
     allure.tag('F00230: MobileUI Picking');
     allure.tag('F00230');
-    allure.story('Pick by HU - qty is limited by the HU content (HU 16, order line 30)');
+    allure.story('Pick by HU - qty limited to the HU content (HU 16, order line 30)');
     allure.severity('critical');
 
-    const masterdata = await createMasterdata();
+    const masterdata = await createMasterdata({ huQty: 16, orderQty: 30 });
     const { pickingJobId } = await startJobAndScanHU(masterdata);
 
-    await GetQuantityDialog.expectQtyEntered(HU_QTY);
-    await GetQuantityDialog.clickDone();
+    await GetQuantityDialog.fillAndPressDone({ expectQtyEntered: '16', qtyNotFoundReason: QTY_NOT_FOUND_REASON_NOT_FOUND });
     await PickingJobScreen.waitForScreen();
 
     await Backend.expect({
         pickings: {
             [pickingJobId]: {
                 shipmentSchedules: {
-                    P1: { qtyPicked: [{ qtyPicked: `${HU_QTY} PCE`, qtyTUs: 1, qtyLUs: 1, vhu: 'vhu1', tu: 'vhu1', lu: 'lu1', processed: false, shipmentLineId: '-' }] },
+                    P1: { qtyPicked: [{ qtyPicked: '16 PCE', qtyTUs: 1, qtyLUs: 1, vhu: 'vhu1', tu: 'vhu1', lu: 'lu1', processed: false, shipmentLineId: '-' }] },
                 },
             },
         },
@@ -99,29 +108,71 @@ test('HU holds less than the order line needs - qty is pre-filled with the HU qt
 });
 
 // noinspection JSUnusedLocalSymbols
-test('HU holds less than the order line needs - picking more than the HU holds does not make up stock', async ({ page }) => {
+test('HU holds less than the order line needs - the HU qty is offered (HU 2, order line 4)', async ({ page }) => {
     allure.epic('E0105: Picking');
     allure.tag('F00230: MobileUI Picking');
     allure.tag('F00230');
-    allure.story('Pick by HU - picking more than the HU holds is refused (HU 16, order line 30, typed 30)');
+    allure.story('Pick by HU - qty limited to the HU content (HU 2, order line 4)');
+    allure.severity('normal');
+
+    const masterdata = await createMasterdata({ huQty: 2, orderQty: 4 });
+    await startJobAndScanHU(masterdata);
+
+    await GetQuantityDialog.expectQtyEntered(2);
+});
+
+// noinspection JSUnusedLocalSymbols
+test('HU holds less than the order line needs - more than the HU holds cannot be confirmed', async ({ page }) => {
+    allure.epic('E0105: Picking');
+    allure.tag('F00230: MobileUI Picking');
+    allure.tag('F00230');
+    allure.story('Pick by HU - more than the HU holds is refused (HU 16, order line 30, typed 30)');
     allure.severity('critical');
 
-    const masterdata = await createMasterdata();
+    const masterdata = await createMasterdata({ huQty: 16, orderQty: 30 });
     const { pickingJobId } = await startJobAndScanHU(masterdata);
 
-    await GetQuantityDialog.typeQtyEntered(ORDER_QTY);
-    await GetQuantityDialog.pressDoneExpectingNothingBooked();
+    await GetQuantityDialog.typeQtyEntered(30);
+    await GetQuantityDialog.expectQtyValidationError('The scanned HU holds only 16');
+    await GetQuantityDialog.expectDoneDisabled();
+
+    await expectNothingPicked({ masterdata, pickingJobId, huQty: 16 });
+});
+
+// noinspection JSUnusedLocalSymbols
+test('over-pick prompt on - more than the HU holds still cannot be confirmed', async ({ page }) => {
+    allure.epic('E0105: Picking');
+    allure.tag('F00230: MobileUI Picking');
+    allure.tag('F00230');
+    allure.story('Pick by HU - over-pick prompt on, more than the HU holds is refused (HU 16, order line 30, typed 31)');
+    allure.severity('normal');
+
+    const masterdata = await createMasterdata({ huQty: 16, orderQty: 30, showPromptWhenOverPicking: true });
+    const { pickingJobId } = await startJobAndScanHU(masterdata);
+
+    await GetQuantityDialog.expectQtyEntered(16);
+    await GetQuantityDialog.typeQtyEntered(31);
+    await GetQuantityDialog.expectQtyValidationError('The scanned HU holds only 16');
+    await GetQuantityDialog.expectDoneDisabled();
+
+    await expectNothingPicked({ masterdata, pickingJobId, huQty: 16 });
+});
+
+// noinspection JSUnusedLocalSymbols
+test('setting off - the order line qty is offered and the missing qty is made up (unchanged behaviour)', async ({ page }) => {
+    allure.epic('E0105: Picking');
+    allure.tag('F00230: MobileUI Picking');
+    allure.tag('F00230');
+    allure.story('Pick by HU - setting off keeps the order line qty and the virtual inventory (HU 16, order line 30)');
+    allure.severity('normal');
+
+    const masterdata = await createMasterdata({ huQty: 16, orderQty: 30, limitPickToHUQty: false });
+    const { pickingJobId } = await startJobAndScanHU(masterdata);
+
+    await GetQuantityDialog.fillAndPressDone({ expectQtyEntered: '30' });
+    await PickingJobScreen.waitForScreen();
 
     await Backend.expect({
-        pickings: {
-            [pickingJobId]: {
-                shipmentSchedules: {
-                    P1: { qtyPicked: [] },
-                },
-            },
-        },
-        hus: {
-            [masterdata.handlingUnits.HU1.qrCode]: { huStatus: 'A', storages: { P1: `${HU_QTY} PCE` } },
-        },
+        pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [{ qtyPicked: '30 PCE', qtyTUs: 1, qtyLUs: 1, vhu: 'vhu1', tu: 'vhu1', lu: 'lu1', processed: false, shipmentLineId: '-' }] } } } },
     });
 });
