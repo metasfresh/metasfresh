@@ -76,8 +76,8 @@ Feature: Tax-free intra-community invoice carries the buyer's Dutch VAT ID of th
 
     # ── Buyer A in Germany, a ZUGFeRD e-invoice recipient, billed at its single German address ──
     And metasfresh contains C_BPartners without locations:
-      | Identifier | Name                    | M_PricingSystem_ID | OPT.IsCustomer | VATaxID     | IsEInvoiceRecipeint | EInvoiceType | EInvoice_BuyerReference | OPT.AD_Language | OPT.InvoiceRule |
-      | buyer      | Test Buyer A GmbH       | ps_1               | Y              | DE100000016 | Y                   | Z            | 991-1234512345-06       | de_DE           | D               |
+      | Identifier | Name              | M_PricingSystem_ID | OPT.IsCustomer | VATaxID     | IsEInvoiceRecipeint | EInvoiceType | EInvoice_BuyerReference | OPT.AD_Language | OPT.InvoiceRule |
+      | buyer      | Test Buyer A GmbH | ps_1               | Y              | DE100000016 | Y                   | Z            | 991-1234512345-06       | de_DE           | D               |
     And metasfresh contains C_BPartner_Locations:
       | Identifier         | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City    | Postal | Address1    |
       | buyer_billLocation | 4088888000103 | buyer                    | false        | true         | DE           | Hamburg | 20095  | Käuferweg 5 |
@@ -529,8 +529,8 @@ Feature: Tax-free intra-community invoice carries the buyer's Dutch VAT ID of th
   Scenario: Shared warehouse - two buyers order with a deviating delivery address to their own address at the same Dutch cold store; each invoice carries its own buyer's Dutch VAT ID
     # buyer A (Test Buyer A GmbH, identifier buyer) comes from the Background; buyer B is a second German buyer with its own German and Dutch VAT ID
     Given metasfresh contains C_BPartners without locations:
-      | Identifier | Name                    | M_PricingSystem_ID | OPT.IsCustomer | VATaxID     | IsEInvoiceRecipeint | EInvoiceType | EInvoice_BuyerReference | OPT.AD_Language | OPT.InvoiceRule |
-      | buyerB     | Test Buyer B GmbH       | ps_1               | Y              | DE100000024 | Y                   | Z            | 991-5432154321-08       | de_DE           | D               |
+      | Identifier | Name              | M_PricingSystem_ID | OPT.IsCustomer | VATaxID     | IsEInvoiceRecipeint | EInvoiceType | EInvoice_BuyerReference | OPT.AD_Language | OPT.InvoiceRule |
+      | buyerB     | Test Buyer B GmbH | ps_1               | Y              | DE100000024 | Y                   | Z            | 991-5432154321-08       | de_DE           | D               |
     And metasfresh contains C_BPartner_Locations:
       | Identifier          | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City   | Postal | Address1       |
       | buyerB_billLocation | 4088888000110 | buyerB                   | false        | true         | DE           | Bremen | 28195  | Beispielweg 12 |
