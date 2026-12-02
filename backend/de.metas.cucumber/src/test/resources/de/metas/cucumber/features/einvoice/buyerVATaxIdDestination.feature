@@ -438,7 +438,7 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
   Scenario: The buyer orders with a deviating delivery address (drop-ship to the warehouse operator) - invoice is billed to the buyer and carries the buyer's Dutch VAT ID and the destination
     Given metasfresh contains C_BPartner_Locations:
       | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | VATaxID        |
-      | warehouseLocation | 4077777000103 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | NL100000010B01 |
+      | warehouseLocation | 4077777000803 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | NL100000010B01 |
     And metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.IsDropShip | OPT.DropShip_BPartner_ID | OPT.DropShip_Location_ID | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
       | order      | true    | buyer         | buyer_billLocation     | true           | warehouseOperator        | warehouseLocation        | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
@@ -478,6 +478,15 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
     And validate created invoices
       | C_Invoice_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | DocStatus | TotalLines | GrandTotal | BuyerVATaxID   | DeliverToName          | DeliverToAddress | DeliverTo_BPartnerLocation_ID |
       | invoice                 | buyer                    | buyer_billLocation                | CO        | 100        | 100 EUR    | NL100000010B01 | Test Warehouse NL B.V. | Havenstraat 1    | warehouseLocation             |
+    And the final destination printed on invoice invoice is:
+      | DestinationName        | DestinationAddress | DestinationVATaxID |
+      | Test Warehouse NL B.V. | Havenstraat 1      | NL100000010B01     |
+    And the tax note printed on invoice invoice is "Steuerfreie innergemeinschaftliche Lieferung gemäß § 4 Nr. 1b i.V.m. § 6a UStG"
+    When the CII e-invoice "cii" is generated for invoice "invoice"
+    Then the CII e-invoice "cii" passes the EN 16931 validation
+    And the CII e-invoice "cii" carries:
+      | BuyerVATaxID   | DeliverToName          | DeliverToAddress1 | DeliverToCity | DeliverToPostal | DeliverToCountry |
+      | NL100000010B01 | Test Warehouse NL B.V. | Havenstraat 1     | Rotterdam     | 3011AA          | NL               |
 
   # ################################################################################################
   # ################################################################################################
