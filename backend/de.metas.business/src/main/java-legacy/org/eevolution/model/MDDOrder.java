@@ -70,6 +70,8 @@ public class MDDOrder extends X_DD_Order implements IDocument
 	 */
 	private static final long serialVersionUID = -2407222565384020843L;
 
+	private final IBPartnerBL bpartnerBL = Services.get(IBPartnerBL.class);
+
 	public MDDOrder(Properties ctx, int DD_Order_ID, String trxName)
 	{
 		super(ctx, DD_Order_ID, trxName);
@@ -206,7 +208,7 @@ public class MDDOrder extends X_DD_Order implements IDocument
 		}
 
 		// Set Contact
-		final List<I_AD_User> contacts = Services.get(IBPartnerBL.class).retrieveActiveContacts(bp);
+		final List<I_AD_User> contacts = bpartnerBL.retrieveActiveContacts(bp);
 		if (contacts != null && contacts.size() == 1)
 		{
 			setAD_User_ID(contacts.get(0).getAD_User_ID());

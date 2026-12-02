@@ -111,6 +111,8 @@ public class MInOut extends X_M_InOut implements IDocument
 {
 	private static final long serialVersionUID = 132321718005732306L;
 
+	private final IBPartnerBL bpartnerBL = Services.get(IBPartnerBL.class);
+
 	/**
 	 * Create new Shipment by copying
 	 *
@@ -947,7 +949,7 @@ public class MInOut extends X_M_InOut implements IDocument
 		}
 
 		// Set Contact
-		final List<I_AD_User> contacts = Services.get(IBPartnerBL.class).retrieveActiveContacts(bp);
+		final List<I_AD_User> contacts = bpartnerBL.retrieveActiveContacts(bp);
 		if (contacts != null && contacts.size() > 0)
 		{
 			setAD_User_ID(contacts.get(0).getAD_User_ID());
