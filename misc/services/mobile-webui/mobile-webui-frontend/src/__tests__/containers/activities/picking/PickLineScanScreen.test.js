@@ -111,4 +111,55 @@ describe('PickingLineScanScreen', () => {
     expect(result.isTUToBePickedAsWhole).toBe(true);
     expect(result.qtyInitial).toBe(3);
   });
+
+  describe('plain HU scan in CU picking', () => {
+    const HU_SCAN =
+      'HU#1#{"id":"59c0e3b5845d9fca58ccd9f2a906-30926","packingInfo":{"huUnitType":"V","packingInstructionsId":101,"caption":"No Packing Item"},"product":{"id":2009297,"code":"MyCode","name":"MyProduct"},"attributes":[]}';
+
+    const resolveHUScan = ({ huQty, huUom = 'Stk', qtyToPickRemaining = 30, uom = 'Stk' }) => {
+      getScannedHUQRCodeInfo.mockResolvedValue({ productNo: '1234', productQty: huQty, productUom: huUom });
+      return convertScannedBarcodeToResolvedResult({
+        scannedBarcode: HU_SCAN,
+        expectedProductId: '2009297',
+        expectedProductNo: '1234',
+        wfProcessId: 'wfProcess-1',
+        lineId: 'line-1',
+        qtyToPickRemaining,
+        uom,
+      });
+    };
+
+    it('pre-fills the HU qty when the HU holds less than the line still needs', async () => {
+      const result = await resolveHUScan({ huQty: 16 });
+      expect(result.qtyInitial).toBe(16);
+    });
+
+    it('pre-fills the line remaining qty when the HU holds more', async () => {
+      const result = await resolveHUScan({ huQty: 1000 });
+      expect(result.qtyInitial).toBe(30);
+    });
+
+    it('leaves the dialog default when the HU qty is in another UOM than the line', async () => {
+      const result = await resolveHUScan({ huQty: 16, huUom: 'kg' });
+      expect(result.qtyInitial).toBeUndefined();
+    });
+
+    it('refuses the scan right away when the HU holds none of the line product', async () => {
+      await expect(resolveHUScan({ huQty: 0 })).rejects.toBe(trl('activities.picking.notEligibleHUBarcode'));
+    });
+
+    it('leaves the dialog default when the HU lookup fails', async () => {
+      getScannedHUQRCodeInfo.mockRejectedValue(new Error('boom'));
+      const result = await convertScannedBarcodeToResolvedResult({
+        scannedBarcode: HU_SCAN,
+        expectedProductId: '2009297',
+        expectedProductNo: '1234',
+        wfProcessId: 'wfProcess-1',
+        lineId: 'line-1',
+        qtyToPickRemaining: 30,
+        uom: 'Stk',
+      });
+      expect(result.qtyInitial).toBeUndefined();
+    });
+  });
 });

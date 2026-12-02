@@ -496,6 +496,24 @@ export const GetQuantityDialog = {
     }),
 
     /**
+     * Presses Done for a quantity the operator must NOT be allowed to book (e.g. more than the scanned HU holds).
+     * Whatever mechanism refuses it (a blocked Done button, a validation message, a server error toast),
+     * the user-visible outcome is the same: nothing was booked, so the dialog stays open underneath.
+     */
+    pressDoneExpectingNothingBooked: async () => await test.step(`${NAME} - Press OK, expecting nothing to be booked`, async () => {
+        const doneButton = page.getByTestId('done-button');
+        if (await doneButton.isEnabled()) {
+            // an accepted pick is committed by the picking/event call and then closes the dialog: let that round-trip finish
+            // before judging, otherwise a still-open dialog only means "not closed yet". A refusal made by the UI alone fires no call.
+            const pickingEventSettled = page.waitForResponse((r) => r.url().includes('/picking/event'), { timeout: 5000 }).catch(() => null);
+            await doneButton.tap();
+            await pickingEventSettled;
+        }
+        // The dialog closes only when the pick was accepted; a refusal leaves the operator on this step.
+        await expect(containerElement()).toBeVisible({ timeout: VERY_SLOW_ACTION_TIMEOUT });
+    }),
+
+    /**
      * Presses Done and captures the POST request body it fires (matched by a URL substring) — for
      * asserting a wire-level field with no visible UI counterpart (e.g.
      * `issueTo.huWeightGrossBeforeIssue` on the manufacturing issue event).
