@@ -20,7 +20,7 @@ AS
 $$
 SELECT
 	bp.Value AS BP_Value,
-	report._merge_bp_name(bp.Name, COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name)) AS BP_Name,
+	report._merge_bp_name(bp.Name, NULLIF(COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name), bp.Name)) AS BP_Name,
 	p.value AS P_Value,
 	p.Name AS P_Name,
 	SUM( ic.QtyInvoiced * ic.PriceActual ) AS TotalInvoiced,
@@ -30,9 +30,9 @@ SELECT
 	date_trunc( 'month', ic.Date ) AS Month,
 	c.ISO_Code,
 	ic.ad_org_id,
-	COALESCE(
-		CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END,
-		bp_orderer.Name
+	NULLIF(
+		COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name),
+		bp.Name
 	) AS delivery_bp_name
 FROM
 	(
@@ -129,7 +129,7 @@ GROUP BY
 	c.ISO_Code,
 	ic.ad_org_id,
 	ic.ad_client_id,
-	COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name)
+	NULLIF(COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name), bp.Name)
 ORDER BY
 	date_trunc( 'month', ic.Date ),
 	bp.Value,
