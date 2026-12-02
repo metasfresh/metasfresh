@@ -434,6 +434,10 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
       | BuyerVATaxID   | DeliverToName          | DeliverToAddress1 | DeliverToCity | DeliverToPostal | DeliverToCountry |
       | NL100000010B01 | Test Warehouse NL B.V. | Havenstraat 1     | Rotterdam     | 3011AA          | NL               |
 
+  # ################################################################################################
+  # ################################################################################################
+  # ################################################################################################
+
   @Id:S32533_TC8
   Scenario: The buyer orders with a deviating delivery address (drop-ship to the warehouse operator) - invoice is billed to the buyer and carries the buyer's Dutch VAT ID and the destination
     Given metasfresh contains C_BPartner_Locations:
