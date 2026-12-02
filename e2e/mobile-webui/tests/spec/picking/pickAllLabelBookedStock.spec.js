@@ -119,11 +119,14 @@ test('KNOWN LIMITATION: line (15) larger than any single pack (2 x 10 booked by 
         pickAllResponse = await PickingJobScreen.tapPickAllButtonExpectingError();
     }, ({ textContent }) => {
         // the one pack the line is taken from (10 Stk) cannot cover the requested 15: refused, no virtual inventory makes up the rest
-        expect(textContent).toContain('Cannot pick more than the scanned HU contains (10 Stk)');
+        expect(textContent).toContain('Cannot pick more than the HU contains (10 Stk)');
     });
     expect(pickAllResponse.status()).toBe(422); // AdempiereException (user validation error)
     const errorMessage = JSON.stringify(await pickAllResponse.json());
-    expect(errorMessage).toContain('Cannot pick more than the scanned HU contains (10 Stk)');
+    expect(errorMessage).toContain('Cannot pick more than the HU contains (10 Stk)');
+    // the requested qty (15) and the HU's qty (10) travel as error parameters
+    expect(errorMessage).toContain('"qtyPicked":"15 Stk"');
+    expect(errorMessage).toContain('"qtyInHU":"10 Stk"');
     await PickingJobScreen.expectLineButton({ index: 1, qtyToPick: '15 Stk', qtyPicked: '0 Stk' });
     await Backend.expect({ hus: { [huId1]: { storages: { P1: '10 PCE' } }, [huId2]: { storages: { P1: '10 PCE' } } } });
 });
