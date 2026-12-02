@@ -55,6 +55,7 @@ import static org.compiere.model.I_AD_User.COLUMNNAME_AD_User_ID;
 import static org.compiere.model.I_AD_User.COLUMNNAME_C_BPartner_ID;
 import static org.compiere.model.I_AD_User.COLUMNNAME_C_BPartner_Location_ID;
 import static org.compiere.model.I_AD_User.COLUMNNAME_EMail;
+import static org.compiere.model.I_AD_User.COLUMNNAME_IsActive;
 import static org.compiere.model.I_AD_User.COLUMNNAME_IsBillToContact_Default;
 import static org.compiere.model.I_AD_User.COLUMNNAME_Login;
 import static org.compiere.model.I_AD_User.COLUMNNAME_Name;
@@ -75,6 +76,22 @@ public class AD_User_StepDef
 	private final C_BPartner_StepDefData bpartnerTable;
 	private final C_BPartner_Location_StepDefData bpartnerLocationTable;
 
+	/**
+	 * Creates (or re-uses an active user with the same e-mail) AD_User records.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns <b>AD_User_ID</b> — (required, identifier) alias registered in AD_User_StepDefData<br>
+	 * <b>Name</b>, <b>EMail</b>, <b>Login</b>, <b>Password</b>, <b>Phone</b>, <b>AD_Language</b>, <b>NotificationType</b> — (optional)<br>
+	 * <b>C_BPartner_ID</b> / <b>C_BPartner_Location_ID</b> — (optional, identifier-ref)<br>
+	 * <b>IsActive</b> — (optional) true/false — creates the contact inactive when false<br>
+	 * <b>IsDefaultContact</b>, <b>IsBillToContact_Default</b>, <b>IsInvoiceEmailEnabled</b>, <b>IsMFProcurementUser</b>, <b>ProcurementPassword</b>, <b>AD_Role_ID</b> — (optional)
+	 * @cucumber.depends StepDefData: C_BPartner_StepDefData, C_BPartner_Location_StepDefData
+	 * @cucumber.example <pre>
+	 * Given metasfresh contains AD_Users:
+	 *   | AD_User_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | EMail                   | IsActive |
+	 *   | contactA_inactive     | customer                 | customerLocation                  | contactA@contact.test   | N        |
+	 * </pre>
+	 */
 	@Given("metasfresh contains AD_Users:")
 	public void metasfresh_contains_ad_users(@NonNull final DataTable dataTable)
 	{
@@ -100,30 +117,43 @@ public class AD_User_StepDef
 		}
 	}
 
+	/**
+	 * Updates an AD_User that was registered earlier in the scenario.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns <b>AD_User_ID</b> — (required, identifier-ref) alias from AD_User_StepDefData<br>
+	 * <b>EMail</b> — (optional) new e-mail<br>
+	 * <b>Phone</b> — (optional) new phone<br>
+	 * <b>IsActive</b> — (optional) true/false — (de)activates the contact<br>
+	 * @cucumber.depends StepDefData: AD_User_StepDefData
+	 * @cucumber.example <pre>
+	 * And update AD_User:
+	 *   | AD_User_ID.Identifier | OPT.EMail                 | OPT.IsActive |
+	 *   | contactA              | contactA_new@contact.test | false        |
+	 * </pre>
+	 */
 	@And("update AD_User:")
 	public void update_ad_user(@NonNull final DataTable dataTable)
 	{
-		for (final Map<String, String> row : dataTable.asMaps())
-		{
-			final String userIdentifier = DataTableUtil.extractStringForColumnName(row, COLUMNNAME_AD_User_ID + "." + TABLECOLUMN_IDENTIFIER);
+		DataTableRows.of(dataTable).forEach(row -> {
+			final StepDefDataIdentifier userIdentifier = row.getAsIdentifier(COLUMNNAME_AD_User_ID);
 			final I_AD_User user = userTable.get(userIdentifier);
 			assertThat(user).isNotNull();
 
-			final String email = DataTableUtil.extractStringOrNullForColumnName(row, "OPT." + COLUMNNAME_EMail);
-			if (Check.isNotBlank(email))
-			{
-				user.setEMail(email);
-			}
+			row.getAsOptionalString(COLUMNNAME_EMail)
+					.filter(Check::isNotBlank)
+					.ifPresent(user::setEMail);
 
-			final String phone = DataTableUtil.extractStringOrNullForColumnName(row, "OPT." + COLUMNNAME_Phone);
-			if (Check.isNotBlank(phone))
-			{
-				user.setPhone(phone);
-			}
+			row.getAsOptionalString(COLUMNNAME_Phone)
+					.filter(Check::isNotBlank)
+					.ifPresent(user::setPhone);
+
+			row.getAsOptionalBoolean(COLUMNNAME_IsActive)
+					.ifPresent(user::setIsActive);
 
 			InterfaceWrapperHelper.saveRecord(user);
 			userTable.putOrReplace(userIdentifier, user);
-		}
+		});
 	}
 
 	private void createUser(@NonNull final DataTableRow tableRow)
@@ -168,6 +198,7 @@ public class AD_User_StepDef
 		tableRow.getAsOptionalBoolean(I_AD_User.COLUMNNAME_IsDefaultContact)
 				.ifPresent(userRecord::setIsDefaultContact);
 		tableRow.getAsOptionalString(COLUMNNAME_NotificationType).ifPresent(userRecord::setNotificationType);
+		tableRow.getAsOptionalBoolean(COLUMNNAME_IsActive).ifPresent(userRecord::setIsActive);
 
 		tableRow.getAsOptionalString(I_AD_User.COLUMNNAME_IsInvoiceEmailEnabled)
 				.ifPresent(value -> userRecord.setIsInvoiceEmailEnabled(DataTableUtil.nullToken2Null(value)));

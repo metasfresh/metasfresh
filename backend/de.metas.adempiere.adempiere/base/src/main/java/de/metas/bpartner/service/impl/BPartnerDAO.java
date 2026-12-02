@@ -347,7 +347,7 @@ public class BPartnerDAO implements IBPartnerDAO
 		}
 
 		final I_AD_User user = getContactById(contactId);
-		if (user == null)
+		if (user == null || !user.isActive())
 		{
 			return null;
 		}
