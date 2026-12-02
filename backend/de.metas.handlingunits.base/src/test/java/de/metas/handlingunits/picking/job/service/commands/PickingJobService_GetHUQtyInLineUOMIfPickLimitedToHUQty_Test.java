@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * it is read from the HU's storage, and a missing UOM conversion is then a user validation error, not an omitted value.
  */
 @ExtendWith(AdempiereTestWatcher.class)
-class PickingJobService_ConvertToLineUOMIfPickLimitedToHUQty_Test
+class PickingJobService_GetHUQtyInLineUOMIfPickLimitedToHUQty_Test
 {
 	private PickingJobTestHelper helper;
 	private ProductId productId;
