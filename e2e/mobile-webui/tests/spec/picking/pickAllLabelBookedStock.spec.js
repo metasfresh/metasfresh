@@ -118,15 +118,12 @@ test('KNOWN LIMITATION: line (15) larger than any single pack (2 x 10 booked by 
     await expectErrorToast('Pick all with a line larger than any single pack fails', async () => {
         pickAllResponse = await PickingJobScreen.tapPickAllButtonExpectingError();
     }, ({ textContent }) => {
-        expect(textContent).toContain('Please try again');
+        // the one pack the line is taken from (10 Stk) cannot cover the requested 15: refused, no virtual inventory makes up the rest
+        expect(textContent).toContain('Cannot pick more than the scanned HU contains (10 Stk)');
     });
-    // the generic toast is shared by every server error: pin the real server rejection
-    expect(pickAllResponse.status()).toBe(422); // AdempiereException
+    expect(pickAllResponse.status()).toBe(422); // AdempiereException (user validation error)
     const errorMessage = JSON.stringify(await pickAllResponse.json());
-    // the one pack the line is taken from (10) cannot cover the requested 15
-    expect(errorMessage).toContain('Cannot fully unload all qty for AllocationRequest');
-    expect(errorMessage).toContain('qty=15 Stk');
-    expect(errorMessage).toContain('qtyAllocated=10');
+    expect(errorMessage).toContain('Cannot pick more than the scanned HU contains (10 Stk)');
     await PickingJobScreen.expectLineButton({ index: 1, qtyToPick: '15 Stk', qtyPicked: '0 Stk' });
     await Backend.expect({ hus: { [huId1]: { storages: { P1: '10 PCE' } }, [huId2]: { storages: { P1: '10 PCE' } } } });
 });
