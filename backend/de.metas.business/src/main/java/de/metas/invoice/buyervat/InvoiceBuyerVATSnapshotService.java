@@ -41,9 +41,9 @@ import de.metas.invoice.InvoiceAndLineId;
 import de.metas.invoice.InvoiceId;
 import de.metas.invoice.matchinv.service.MatchInvoiceService;
 import de.metas.invoice.service.IInvoiceBL;
+import de.metas.location.ILocationBL;
 import de.metas.location.ILocationDAO;
 import de.metas.location.LocationId;
-import de.metas.location.impl.AddressBuilder;
 import de.metas.organization.IOrgDAO;
 import de.metas.organization.OrgId;
 import de.metas.tax.api.TaxId;
@@ -102,6 +102,7 @@ public class InvoiceBuyerVATSnapshotService
 	@NonNull private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	@NonNull private final ILocationDAO locationDAO = Services.get(ILocationDAO.class);
+	@NonNull private final ILocationBL locationBL = Services.get(ILocationBL.class);
 
 	public static InvoiceBuyerVATSnapshotService newInstanceForUnitTesting()
 	{
@@ -305,23 +306,20 @@ public class InvoiceBuyerVATSnapshotService
 	private void setSnapshot(@NonNull final I_C_Invoice invoice, @NonNull final BPartnerLocationId shipToLocationId, @NonNull final String buyerVATaxID)
 	{
 		final I_C_BPartner partner = bpartnerDAO.getById(shipToLocationId.getBpartnerId());
-		final I_C_BPartner_Location bpLocation = bpartnerDAO.getBPartnerLocationByIdEvenInactive(shipToLocationId);
+		final I_C_BPartner_Location bpLocation = bpartnerDAO.getBPartnerLocationByIdEvenInactiveNotNull(shipToLocationId);
 		final LocationId locationId = LocationId.ofRepoId(bpLocation.getC_Location_ID());
 		invoice.setBuyerVATaxID(buyerVATaxID);
 		invoice.setDeliverTo_Location_ID(locationId.getRepoId());
 		invoice.setDeliverToName(toDeliverToName(partner, bpLocation));
 		// location only, no partner block: the name is snapshotted separately in DeliverToName
-		invoice.setDeliverToAddress(AddressBuilder.builder()
-				.orgId(OrgId.ofRepoId(partner.getAD_Org_ID()))
-				.adLanguage(partner.getAD_Language())
-				.build()
-				.buildAddressString(locationDAO.getById(locationId)));
+		// (partner's language and org, as the full partner address uses)
+		invoice.setDeliverToAddress(locationBL.mkAddress(locationDAO.getById(locationId), partner, null, null));
 	}
 
 	/**
 	 * The delivery party's name, chosen like the address renderer's partner block for a company: the location's own name (and name 2)
-	 * if set, else the partner's name (and name 2); name and name 2 joined by a blank. (For a person with a contact, the renderer
-	 * prints the contact's name instead; the destination keeps the party's name.)
+	 * if set, else the partner's name (and name 2); name and name 2 joined by a blank. For a person with a greeting or a contact, the
+	 * renderer prints the greeting and the contact's name instead; the destination keeps the party's name.
 	 */
 	@NonNull
 	private static String toDeliverToName(@NonNull final I_C_BPartner partner, @NonNull final I_C_BPartner_Location location)

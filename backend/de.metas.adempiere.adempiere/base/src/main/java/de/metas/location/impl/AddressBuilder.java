@@ -139,15 +139,6 @@ public class AddressBuilder
 		return buildAddressString(location, displaySequence, bPartnerBlock, userBlock);
 	}
 
-	/**
-	 * Builds the address of the location alone, without partner and user block, in this builder's language and org,
-	 * with the same local / foreign display sequence as {@link #buildBPartnerFullAddressString}.
-	 */
-	public String buildAddressString(@NonNull final I_C_Location location)
-	{
-		return buildAddressString(location, extractDisplaySequence(location), null, null);
-	}
-
 	private String buildAddressString(
 			@NonNull final I_C_Location location,
 			@NonNull final AddressDisplaySequence displaySequence,
