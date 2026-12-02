@@ -2,13 +2,16 @@
 @allure.label.epic:E2200_Automatic_Tax_Determination
 @allure.label.feature:F66040_Business_Partner_VAT_ID_Validation
 @ghActions:run_on_executor6
-Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the delivery location and the final destination
-## Sales invoice of a German buyer, delivered to a warehouse operator's address in the Netherlands.
-  - The buyer's own Dutch VAT ID sits on that delivery address.
-  - The warehouse operator has a Dutch VAT ID of its own, which must never be presented as the buyer's.
-  - The invoice is billed to the buyer's German address and carries the tax-free intra-community tax (EN 16931 category K).
-  - At completion the buyer's VAT ID and the destination are stored on the invoice.
-  - The printed invoice and the CII e-invoice (ZUGFeRD) read them from there.
+Feature: Tax-free intra-community invoice carries the buyer's Dutch VAT ID of the delivery address and the final destination
+## The customer's case, as described by the customer: "Wenn Lieferung nach NL verwendet dann soll auch die NL Umsatzsteuer ID genommen werden."
+  - German buyers (juice makers) buy goods. Each buyer is billed at its single German address; its German VAT ID sits on the partner. There is no second German address.
+  - The goods always go to the Netherlands, to a logistics service provider's warehouse (a cold store), never to the buyer itself. ONE such warehouse serves SEVERAL buyers.
+  - Each buyer is VAT-registered in the Netherlands (fiscal representative) and has its own Dutch VAT ID.
+  - Master data: the warehouse partner holds ONE delivery address PER BUYER, each carrying THAT buyer's Dutch VAT ID. The warehouse partner has a Dutch VAT ID of its own on its header, which must never be presented as the buyer's.
+  - The buyer places the order itself and uses "Abweichende Lieferadresse" (drop-ship): the delivery partner is the warehouse operator and the delivery address is the buyer's address at the warehouse.
+  - Expected: the shipment goes to that warehouse address; the invoice is billed to the buyer's German address with the 0 % tax-free intra-community tax (EN 16931 category K); it carries the buyer's Dutch VAT ID (neither the German one nor the warehouse's), the final destination and the exemption note.
+  - At completion the buyer's VAT ID and the destination are stored on the invoice. The printed invoice and the CII e-invoice (ZUGFeRD, BT-48 = the buyer's Dutch VAT ID, deliver-to = the warehouse address) read them from there.
+  - A secondary route stays covered: the warehouse operator places the order and the buyer is the bill-to partner.
 
   Background:
     Given infrastructure and metasfresh are running
@@ -71,30 +74,31 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
       | plv_DE                 | product      | 10.0     | PCE      | taxCategory      |
       | plv_NL                 | product      | 10.0     | PCE      | taxCategory      |
 
-    # ── Buyer in Germany, a ZUGFeRD e-invoice recipient, billed at its German address ──
+    # ── Buyer A in Germany (a juice maker), a ZUGFeRD e-invoice recipient, billed at its single German address ──
     And metasfresh contains C_BPartners without locations:
-      | Identifier | Name            | M_PricingSystem_ID | OPT.IsCustomer | VATaxID     | IsEInvoiceRecipeint | EInvoiceType | EInvoice_BuyerReference | OPT.AD_Language | OPT.InvoiceRule |
-      | buyer      | Test Buyer GmbH | ps_1               | Y              | DE100000016 | Y                   | Z            | 991-1234512345-06       | de_DE           | D               |
+      | Identifier | Name                    | M_PricingSystem_ID | OPT.IsCustomer | VATaxID     | IsEInvoiceRecipeint | EInvoiceType | EInvoice_BuyerReference | OPT.AD_Language | OPT.InvoiceRule |
+      | buyer      | Test Juice Buyer A GmbH | ps_1               | Y              | DE100000016 | Y                   | Z            | 991-1234512345-06       | de_DE           | D               |
     And metasfresh contains C_BPartner_Locations:
       | Identifier         | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City    | Postal | Address1    |
       | buyer_billLocation | 4088888000103 | buyer                    | false        | true         | DE           | Hamburg | 20095  | Käuferweg 5 |
-    # ── Warehouse operator in the Netherlands, a separate partner with a VAT ID of its own; the delivery address carries the buyer's VAT ID ──
+    # ── Cold-store warehouse operator in the Netherlands, a separate partner with a VAT ID of its own; its delivery address for the buyer carries the buyer's VAT ID ──
     And metasfresh contains C_BPartners without locations:
-      | Identifier        | Name                   | M_PricingSystem_ID | OPT.IsCustomer | VATaxID        | OPT.InvoiceRule |
-      | warehouseOperator | Test Warehouse NL B.V. | ps_1               | Y              | NL100000034B01 | D               |
+      | Identifier        | Name                    | M_PricingSystem_ID | OPT.IsCustomer | VATaxID        | OPT.InvoiceRule |
+      | warehouseOperator | Test Cold Store NL B.V. | ps_1               | Y              | NL100000034B01 | D               |
+
 
   # ################################################################################################
   # ################################################################################################
   # ################################################################################################
 
   @Id:S32533_TC1
-  Scenario: Reference case - invoice carries the buyer's Dutch VAT ID and the destination; later master-data edits change nothing
+  Scenario: Reference case - the buyer orders with a deviating delivery address to its address at the warehouse; invoice carries the buyer's Dutch VAT ID and the destination; later master-data edits change nothing
     Given metasfresh contains C_BPartner_Locations:
-      | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | VATaxID        |
-      | warehouseLocation | 4077777000103 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | NL100000010B01 |
+      | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | VATaxID        | OPT.Name                    |
+      | warehouseLocation | 4077777000103 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | NL100000010B01 | Cold Store NL - for Buyer A |
     And metasfresh contains C_Orders:
-      | Identifier | IsSOTrx | C_BPartner_ID     | C_BPartner_Location_ID | OPT.Bill_Location_ID.Identifier | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
-      | order      | true    | warehouseOperator | warehouseLocation      | buyer_billLocation              | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
+      | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.IsDropShip | OPT.DropShip_BPartner_ID | OPT.DropShip_Location_ID | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
+      | order      | true    | buyer         | buyer_billLocation     | true           | warehouseOperator        | warehouseLocation        | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
     And metasfresh contains C_OrderLines:
       | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
       | orderLine  | order      | product      | 10         |
@@ -105,6 +109,11 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
     And shipment is generated for the following shipment schedule
       | M_InOut_ID.Identifier | M_ShipmentSchedule_ID.Identifier | quantityTypeToUse | isCompleteShipment |
       | shipment              | shipmentSchedule                 | D                 | Y                  |
+
+    # ── The goods go to the buyer's address at the warehouse (the deviating delivery address), not to the buyer's own German address ──
+    And validate the created shipments
+      | M_InOut_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | processed | DocStatus |
+      | shipment              | warehouseOperator        | warehouseLocation                 | true      | CO        |
     And after not more than 60s, C_Invoice_Candidate are found:
       | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier | QtyToInvoice |
       | invoiceCandidate                  | orderLine                 | 10           |
@@ -124,24 +133,24 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
       | C_InvoiceLine_ID.Identifier | C_Invoice_ID.Identifier | M_Product_ID.Identifier | QtyInvoiced | C_Tax_ID | Processed |
       | invoiceLine                 | invoice                 | product                 | 10          | taxFree  | true      |
     And validate created invoices
-      | C_Invoice_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | DocStatus | TotalLines | GrandTotal | BuyerVATaxID   | DeliverToName          | DeliverToAddress | DeliverTo_BPartnerLocation_ID |
-      | invoice                 | buyer                    | buyer_billLocation                | CO        | 100        | 100 EUR    | NL100000010B01 | Test Warehouse NL B.V. | Havenstraat 1    | warehouseLocation             |
+      | C_Invoice_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | DocStatus | TotalLines | GrandTotal | BuyerVATaxID   | DeliverToName           | DeliverToAddress | DeliverTo_BPartnerLocation_ID |
+      | invoice                 | buyer                    | buyer_billLocation                | CO        | 100        | 100 EUR    | NL100000010B01 | Test Cold Store NL B.V. | Havenstraat 1    | warehouseLocation             |
     And reload C_Tax and assert:
       | Identifier | Rate | IsTaxExempt | EN16931VATCategory | TypeOfDestCountry   |
       | taxFree    | 0    | true        | K                  | WITHIN_COUNTRY_AREA |
 
     # ── AC: printed invoice - final-destination section with the buyer's Dutch VAT ID; the exemption clause ──
     And the final destination printed on invoice invoice is:
-      | DestinationName        | DestinationAddress | DestinationVATaxID |
-      | Test Warehouse NL B.V. | Havenstraat 1      | NL100000010B01     |
+      | DestinationName         | DestinationAddress | DestinationVATaxID |
+      | Test Cold Store NL B.V. | Havenstraat 1      | NL100000010B01     |
     And the tax note printed on invoice invoice is "Steuerfreie innergemeinschaftliche Lieferung gemäß § 4 Nr. 1b i.V.m. § 6a UStG"
 
     # ── AC: e-invoice - BT-48 is the buyer's Dutch VAT ID; the deliver-to party carries the destination incl. the country (BT-80) ──
     When the CII e-invoice "originalCii" is generated for invoice "invoice"
     Then the CII e-invoice "originalCii" passes the EN 16931 validation
     And the CII e-invoice "originalCii" carries:
-      | BuyerVATaxID   | DeliverToName          | DeliverToAddress1 | DeliverToCity | DeliverToPostal | DeliverToCountry |
-      | NL100000010B01 | Test Warehouse NL B.V. | Havenstraat 1     | Rotterdam     | 3011AA          | NL               |
+      | BuyerVATaxID   | DeliverToName           | DeliverToAddress1 | DeliverToCity | DeliverToPostal | DeliverToCountry |
+      | NL100000010B01 | Test Cold Store NL B.V. | Havenstraat 1     | Rotterdam     | 3011AA          | NL               |
 
     # ── AC: the delivery address gets another VAT ID and another address after completion; the issued invoice does not change ──
     When metasfresh contains C_Location:
@@ -153,13 +162,12 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
     And the CII e-invoice "reexportedCii" is generated for invoice "invoice"
     Then the CII e-invoice "reexportedCii" is identical to the CII e-invoice "originalCii"
     And validate created invoices
-      | C_Invoice_ID.Identifier | BuyerVATaxID   | DeliverToName          | DeliverToAddress |
-      | invoice                 | NL100000010B01 | Test Warehouse NL B.V. | Havenstraat 1    |
+      | C_Invoice_ID.Identifier | BuyerVATaxID   | DeliverToName           | DeliverToAddress |
+      | invoice                 | NL100000010B01 | Test Cold Store NL B.V. | Havenstraat 1    |
     And the final destination printed on invoice invoice is:
-      | DestinationName        | DestinationAddress | DestinationVATaxID |
-      | Test Warehouse NL B.V. | Havenstraat 1      | NL100000010B01     |
+      | DestinationName         | DestinationAddress | DestinationVATaxID |
+      | Test Cold Store NL B.V. | Havenstraat 1      | NL100000010B01     |
     And the tax note printed on invoice invoice is "Steuerfreie innergemeinschaftliche Lieferung gemäß § 4 Nr. 1b i.V.m. § 6a UStG"
-
 
   # ################################################################################################
   # ################################################################################################
@@ -171,20 +179,20 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
       | Identifier      | Name               | M_PricingSystem_ID | OPT.IsCustomer |
       | handoverPartner | Test Logistik GmbH | ps_1               | Y              |
     And metasfresh contains C_BPartner_Locations:
-      | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | VATaxID        |
-      | warehouseLocation | 4077777000203 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | NL100000010B01 |
-      | handoverLocation  | 4088888000203 | handoverPartner          | false        | false        | DE           | Duisburg  | 47051  | Übergabeweg 7 |                |
+      | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | VATaxID        | OPT.Name                    |
+      | warehouseLocation | 4077777000203 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | NL100000010B01 | Cold Store NL - for Buyer A |
+      | handoverLocation  | 4088888000203 | handoverPartner          | false        | false        | DE           | Duisburg  | 47051  | Übergabeweg 7 |                |                             |
     And metasfresh contains C_Orders:
-      | Identifier | IsSOTrx | C_BPartner_ID     | C_BPartner_Location_ID | OPT.Bill_Location_ID.Identifier | HandOver_Partner_ID | HandOver_Location_ID | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
-      | order      | true    | warehouseOperator | warehouseLocation      | buyer_billLocation              | handoverPartner     | handoverLocation     | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
+      | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.IsDropShip | OPT.DropShip_BPartner_ID | OPT.DropShip_Location_ID | HandOver_Partner_ID | HandOver_Location_ID | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
+      | order      | true    | buyer         | buyer_billLocation     | true           | warehouseOperator        | warehouseLocation        | handoverPartner     | handoverLocation     | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
     And metasfresh contains C_OrderLines:
       | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
       | orderLine  | order      | product      | 10         |
     And the order identified by order is completed
-    # the order carries the German handover partner and address next to the Dutch delivery address
+    # the buyer's order carries the German handover partner and address next to the deviating Dutch delivery address
     And validate the created orders
-      | Identifier | C_BPartner_ID     | C_BPartner_Location_ID | IsUseHandOver_Location | HandOver_Partner_ID | HandOver_Location_ID |
-      | order      | warehouseOperator | warehouseLocation      | true                   | handoverPartner     | handoverLocation     |
+      | Identifier | C_BPartner_ID | C_BPartner_Location_ID | IsUseHandOver_Location | HandOver_Partner_ID | HandOver_Location_ID |
+      | order      | buyer         | buyer_billLocation     | true                   | handoverPartner     | handoverLocation     |
     And after not more than 60s, M_ShipmentSchedules are found:
       | Identifier       | C_OrderLine_ID.Identifier | IsToRecompute |
       | shipmentSchedule | orderLine                 | N             |
@@ -207,17 +215,16 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
       | C_InvoiceLine_ID.Identifier | C_Invoice_ID.Identifier | M_Product_ID.Identifier | QtyInvoiced | C_Tax_ID | Processed |
       | invoiceLine                 | invoice                 | product                 | 10          | taxFree  | true      |
     And validate created invoices
-      | C_Invoice_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | DocStatus | TotalLines | GrandTotal | BuyerVATaxID   | DeliverToName          | DeliverToAddress | DeliverTo_BPartnerLocation_ID |
-      | invoice                 | buyer                    | buyer_billLocation                | CO        | 100        | 100 EUR    | NL100000010B01 | Test Warehouse NL B.V. | Havenstraat 1    | warehouseLocation             |
+      | C_Invoice_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | DocStatus | TotalLines | GrandTotal | BuyerVATaxID   | DeliverToName           | DeliverToAddress | DeliverTo_BPartnerLocation_ID |
+      | invoice                 | buyer                    | buyer_billLocation                | CO        | 100        | 100 EUR    | NL100000010B01 | Test Cold Store NL B.V. | Havenstraat 1    | warehouseLocation             |
     And the final destination printed on invoice invoice is:
-      | DestinationName        | DestinationAddress | DestinationVATaxID |
-      | Test Warehouse NL B.V. | Havenstraat 1      | NL100000010B01     |
+      | DestinationName         | DestinationAddress | DestinationVATaxID |
+      | Test Cold Store NL B.V. | Havenstraat 1      | NL100000010B01     |
     When the CII e-invoice "cii" is generated for invoice "invoice"
     Then the CII e-invoice "cii" passes the EN 16931 validation
     And the CII e-invoice "cii" carries:
-      | BuyerVATaxID   | DeliverToName          | DeliverToAddress1 | DeliverToCity | DeliverToPostal | DeliverToCountry |
-      | NL100000010B01 | Test Warehouse NL B.V. | Havenstraat 1     | Rotterdam     | 3011AA          | NL               |
-
+      | BuyerVATaxID   | DeliverToName           | DeliverToAddress1 | DeliverToCity | DeliverToPostal | DeliverToCountry |
+      | NL100000010B01 | Test Cold Store NL B.V. | Havenstraat 1     | Rotterdam     | 3011AA          | NL               |
 
   # ################################################################################################
   # ################################################################################################
@@ -265,7 +272,6 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
       | BuyerVATaxID | DeliverToName | DeliverToAddress1 | DeliverToCity | DeliverToPostal | DeliverToCountry |
       | DE100000016  | null          | null              | null          | null            | null             |
 
-
   # ################################################################################################
   # ################################################################################################
   # ################################################################################################
@@ -273,11 +279,11 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
   @Id:S32533_TC4
   Scenario: Delivery address without a VAT ID of its own - completing the invoice is refused, the operator's own VAT ID is not presented as the buyer's
     Given metasfresh contains C_BPartner_Locations:
-      | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      |
-      | warehouseLocation | 4077777000403 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 |
+      | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | OPT.Name                    |
+      | warehouseLocation | 4077777000403 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | Cold Store NL - for Buyer A |
     And metasfresh contains C_Orders:
-      | Identifier | IsSOTrx | C_BPartner_ID     | C_BPartner_Location_ID | OPT.Bill_Location_ID.Identifier | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
-      | order      | true    | warehouseOperator | warehouseLocation      | buyer_billLocation              | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
+      | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.IsDropShip | OPT.DropShip_BPartner_ID | OPT.DropShip_Location_ID | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
+      | order      | true    | buyer         | buyer_billLocation     | true           | warehouseOperator        | warehouseLocation        | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
     And metasfresh contains C_OrderLines:
       | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
       | orderLine  | order      | product      | 10         |
@@ -303,7 +309,8 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
       | invoiceLine                 | invoice                 | product                 | 10          | taxFree  |
     And the invoice identified by invoice cannot be completed because of error code C_Invoice_BuyerVATaxIDMissing
 
-
+  # ################################################################################################
+  # ################################################################################################
   # ################################################################################################
 
   @Id:S32533_TC6
@@ -316,11 +323,11 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
       | Identifier | IsEInvoiceRecipeint |
       | buyer      | N                   |
     And metasfresh contains C_BPartner_Locations:
-      | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      |
-      | warehouseLocation | 4077777000403 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 |
+      | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | OPT.Name                    |
+      | warehouseLocation | 4077777000403 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | Cold Store NL - for Buyer A |
     And metasfresh contains C_Orders:
-      | Identifier | IsSOTrx | C_BPartner_ID     | C_BPartner_Location_ID | OPT.Bill_Location_ID.Identifier | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
-      | order      | true    | warehouseOperator | warehouseLocation      | buyer_billLocation              | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
+      | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.IsDropShip | OPT.DropShip_BPartner_ID | OPT.DropShip_Location_ID | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
+      | order      | true    | buyer         | buyer_billLocation     | true           | warehouseOperator        | warehouseLocation        | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
     And metasfresh contains C_OrderLines:
       | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
       | orderLine  | order      | product      | 10         |
@@ -349,7 +356,6 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
       | C_Invoice_ID.Identifier | DocStatus | BuyerVATaxID | DeliverToName | DeliverToAddress |
       | invoice                 | CO        | null         | null          | null             |
 
-
   # ################################################################################################
   # ################################################################################################
   # ################################################################################################
@@ -361,11 +367,11 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
       | TableName   | IsAllowDifferentShipmentsInSameInvoiceLine |
       | C_OrderLine | true                                       |
     And metasfresh contains C_BPartner_Locations:
-      | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | VATaxID        |
-      | warehouseLocation | 4077777000703 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | NL100000010B01 |
+      | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | VATaxID        | OPT.Name                    |
+      | warehouseLocation | 4077777000703 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | NL100000010B01 | Cold Store NL - for Buyer A |
     And metasfresh contains C_Orders:
-      | Identifier | IsSOTrx | C_BPartner_ID     | C_BPartner_Location_ID | OPT.Bill_Location_ID.Identifier | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
-      | order      | true    | warehouseOperator | warehouseLocation      | buyer_billLocation              | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
+      | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.IsDropShip | OPT.DropShip_BPartner_ID | OPT.DropShip_Location_ID | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
+      | order      | true    | buyer         | buyer_billLocation     | true           | warehouseOperator        | warehouseLocation        | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
     And metasfresh contains C_OrderLines:
       | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
       | orderLine  | order      | product      | 10         |
@@ -423,29 +429,29 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
       | matchInv1     | invoiceLine      | shipmentLine1  |
       | matchInv2     | invoiceLine      | shipmentLine2  |
     And validate created invoices
-      | C_Invoice_ID.Identifier | DocStatus | GrandTotal | BuyerVATaxID   | DeliverToName          | DeliverToAddress | DeliverTo_BPartnerLocation_ID |
-      | invoice                 | CO        | 100 EUR    | NL100000010B01 | Test Warehouse NL B.V. | Havenstraat 1    | warehouseLocation             |
+      | C_Invoice_ID.Identifier | DocStatus | GrandTotal | BuyerVATaxID   | DeliverToName           | DeliverToAddress | DeliverTo_BPartnerLocation_ID |
+      | invoice                 | CO        | 100 EUR    | NL100000010B01 | Test Cold Store NL B.V. | Havenstraat 1    | warehouseLocation             |
     And the final destination printed on invoice invoice is:
-      | DestinationName        | DestinationAddress | DestinationVATaxID |
-      | Test Warehouse NL B.V. | Havenstraat 1      | NL100000010B01     |
+      | DestinationName         | DestinationAddress | DestinationVATaxID |
+      | Test Cold Store NL B.V. | Havenstraat 1      | NL100000010B01     |
     When the CII e-invoice "cii" is generated for invoice "invoice"
     Then the CII e-invoice "cii" passes the EN 16931 validation
     And the CII e-invoice "cii" carries:
-      | BuyerVATaxID   | DeliverToName          | DeliverToAddress1 | DeliverToCity | DeliverToPostal | DeliverToCountry |
-      | NL100000010B01 | Test Warehouse NL B.V. | Havenstraat 1     | Rotterdam     | 3011AA          | NL               |
+      | BuyerVATaxID   | DeliverToName           | DeliverToAddress1 | DeliverToCity | DeliverToPostal | DeliverToCountry |
+      | NL100000010B01 | Test Cold Store NL B.V. | Havenstraat 1     | Rotterdam     | 3011AA          | NL               |
 
   # ################################################################################################
   # ################################################################################################
   # ################################################################################################
 
-  @Id:S32533_TC8
-  Scenario: The buyer orders with a deviating delivery address (drop-ship to the warehouse operator) - invoice is billed to the buyer and carries the buyer's Dutch VAT ID and the destination
+  @Id:S32533_TC9
+  Scenario: Alternative route - the warehouse operator places the order and the buyer is the bill-to partner; invoice carries the buyer's Dutch VAT ID and the destination; later master-data edits change nothing
     Given metasfresh contains C_BPartner_Locations:
-      | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | VATaxID        |
-      | warehouseLocation | 4077777000803 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | NL100000010B01 |
+      | Identifier        | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | VATaxID        | OPT.Name                    |
+      | warehouseLocation | 4077777000103 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | NL100000010B01 | Cold Store NL - for Buyer A |
     And metasfresh contains C_Orders:
-      | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.IsDropShip | OPT.DropShip_BPartner_ID | OPT.DropShip_Location_ID | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
-      | order      | true    | buyer         | buyer_billLocation     | true           | warehouseOperator        | warehouseLocation        | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
+      | Identifier | IsSOTrx | C_BPartner_ID     | C_BPartner_Location_ID | OPT.Bill_Location_ID.Identifier | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
+      | order      | true    | warehouseOperator | warehouseLocation      | buyer_billLocation              | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
     And metasfresh contains C_OrderLines:
       | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
       | orderLine  | order      | product      | 10         |
@@ -456,11 +462,6 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
     And shipment is generated for the following shipment schedule
       | M_InOut_ID.Identifier | M_ShipmentSchedule_ID.Identifier | quantityTypeToUse | isCompleteShipment |
       | shipment              | shipmentSchedule                 | D                 | Y                  |
-
-    # ── The shipment goes to the deviating delivery address (the warehouse operator), not to the buyer's own address ──
-    And validate the created shipments
-      | M_InOut_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | processed | DocStatus |
-      | shipment              | warehouseOperator        | warehouseLocation                 | true      | CO        |
     And after not more than 60s, C_Invoice_Candidate are found:
       | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier | QtyToInvoice |
       | invoiceCandidate                  | orderLine                 | 10           |
@@ -475,22 +476,157 @@ Feature: Tax-free intra-community invoice carries the buyer's VAT ID of the deli
       | invoice                 | buyer                    | buyer_billLocation                | IP        |
     And the invoice identified by invoice is completed
 
-    # ── AC: 0 % tax-free supply, billed to the German buyer; the snapshot holds the buyer's Dutch VAT ID of the delivery address and the destination ──
+    # ── AC: 0 % tax-free supply, billed to the German buyer; the snapshot holds the buyer's Dutch VAT ID (not the operator's) and the destination ──
     Then validate created invoice lines
       | C_InvoiceLine_ID.Identifier | C_Invoice_ID.Identifier | M_Product_ID.Identifier | QtyInvoiced | C_Tax_ID | Processed |
       | invoiceLine                 | invoice                 | product                 | 10          | taxFree  | true      |
     And validate created invoices
-      | C_Invoice_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | DocStatus | TotalLines | GrandTotal | BuyerVATaxID   | DeliverToName          | DeliverToAddress | DeliverTo_BPartnerLocation_ID |
-      | invoice                 | buyer                    | buyer_billLocation                | CO        | 100        | 100 EUR    | NL100000010B01 | Test Warehouse NL B.V. | Havenstraat 1    | warehouseLocation             |
+      | C_Invoice_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | DocStatus | TotalLines | GrandTotal | BuyerVATaxID   | DeliverToName           | DeliverToAddress | DeliverTo_BPartnerLocation_ID |
+      | invoice                 | buyer                    | buyer_billLocation                | CO        | 100        | 100 EUR    | NL100000010B01 | Test Cold Store NL B.V. | Havenstraat 1    | warehouseLocation             |
+    And reload C_Tax and assert:
+      | Identifier | Rate | IsTaxExempt | EN16931VATCategory | TypeOfDestCountry   |
+      | taxFree    | 0    | true        | K                  | WITHIN_COUNTRY_AREA |
+
+    # ── AC: printed invoice - final-destination section with the buyer's Dutch VAT ID; the exemption clause ──
     And the final destination printed on invoice invoice is:
-      | DestinationName        | DestinationAddress | DestinationVATaxID |
-      | Test Warehouse NL B.V. | Havenstraat 1      | NL100000010B01     |
+      | DestinationName         | DestinationAddress | DestinationVATaxID |
+      | Test Cold Store NL B.V. | Havenstraat 1      | NL100000010B01     |
     And the tax note printed on invoice invoice is "Steuerfreie innergemeinschaftliche Lieferung gemäß § 4 Nr. 1b i.V.m. § 6a UStG"
-    When the CII e-invoice "cii" is generated for invoice "invoice"
-    Then the CII e-invoice "cii" passes the EN 16931 validation
-    And the CII e-invoice "cii" carries:
-      | BuyerVATaxID   | DeliverToName          | DeliverToAddress1 | DeliverToCity | DeliverToPostal | DeliverToCountry |
-      | NL100000010B01 | Test Warehouse NL B.V. | Havenstraat 1     | Rotterdam     | 3011AA          | NL               |
+
+    # ── AC: e-invoice - BT-48 is the buyer's Dutch VAT ID; the deliver-to party carries the destination incl. the country (BT-80) ──
+    When the CII e-invoice "originalCii" is generated for invoice "invoice"
+    Then the CII e-invoice "originalCii" passes the EN 16931 validation
+    And the CII e-invoice "originalCii" carries:
+      | BuyerVATaxID   | DeliverToName           | DeliverToAddress1 | DeliverToCity | DeliverToPostal | DeliverToCountry |
+      | NL100000010B01 | Test Cold Store NL B.V. | Havenstraat 1     | Rotterdam     | 3011AA          | NL               |
+
+    # ── AC: the delivery address gets another VAT ID and another address after completion; the issued invoice does not change ──
+    When metasfresh contains C_Location:
+      | C_Location_ID.Identifier | CountryCode | OPT.Address1    | OPT.Postal | OPT.City  |
+      | editedLocation           | NL          | Nieuwestraat 99 | 3012BB     | Amsterdam |
+    And update C_BPartner_Location:
+      | C_BPartner_Location_ID | VATaxID        | C_Location_ID  |
+      | warehouseLocation      | NL100000046B01 | editedLocation |
+    And the CII e-invoice "reexportedCii" is generated for invoice "invoice"
+    Then the CII e-invoice "reexportedCii" is identical to the CII e-invoice "originalCii"
+    And validate created invoices
+      | C_Invoice_ID.Identifier | BuyerVATaxID   | DeliverToName           | DeliverToAddress |
+      | invoice                 | NL100000010B01 | Test Cold Store NL B.V. | Havenstraat 1    |
+    And the final destination printed on invoice invoice is:
+      | DestinationName         | DestinationAddress | DestinationVATaxID |
+      | Test Cold Store NL B.V. | Havenstraat 1      | NL100000010B01     |
+    And the tax note printed on invoice invoice is "Steuerfreie innergemeinschaftliche Lieferung gemäß § 4 Nr. 1b i.V.m. § 6a UStG"
+
+  # ################################################################################################
+  # ################################################################################################
+  # ################################################################################################
+
+  @Id:S32533_TC10
+  Scenario: Shared warehouse - two buyers order with a deviating delivery address to their own address at the same Dutch cold store; each invoice carries its own buyer's Dutch VAT ID
+    # buyer A (Test Juice Buyer A GmbH, identifier buyer) comes from the Background; buyer B is a second German juice maker with its own German and Dutch VAT ID
+    Given metasfresh contains C_BPartners without locations:
+      | Identifier | Name                    | M_PricingSystem_ID | OPT.IsCustomer | VATaxID     | IsEInvoiceRecipeint | EInvoiceType | EInvoice_BuyerReference | OPT.AD_Language | OPT.InvoiceRule |
+      | buyerB     | Test Juice Buyer B GmbH | ps_1               | Y              | DE100000024 | Y                   | Z            | 991-5432154321-08       | de_DE           | D               |
+    And metasfresh contains C_BPartner_Locations:
+      | Identifier          | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City   | Postal | Address1       |
+      | buyerB_billLocation | 4088888000110 | buyerB                   | false        | true         | DE           | Bremen | 28195  | Juicestraße 12 |
+    # the ONE warehouse partner holds one delivery address per buyer, each with that buyer's Dutch VAT ID (distinct GLNs)
+    And metasfresh contains C_BPartner_Locations:
+      | Identifier         | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | VATaxID        | OPT.Name                    |
+      | warehouseLocationA | 4077777001003 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | NL100000010B01 | Cold Store NL - for Buyer A |
+      | warehouseLocationB | 4077777001103 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | NL100000058B01 | Cold Store NL - for Buyer B |
+
+    # ── Buyer A orders with a deviating delivery address to its warehouse address ──
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.IsDropShip | OPT.DropShip_BPartner_ID | OPT.DropShip_Location_ID | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
+      | orderA     | true    | buyer         | buyer_billLocation     | true           | warehouseOperator        | warehouseLocationA       | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
+      | orderLineA | orderA     | product      | 10         |
+    And the order identified by orderA is completed
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier        | C_OrderLine_ID.Identifier | IsToRecompute |
+      | shipmentScheduleA | orderLineA                | N             |
+    And shipment is generated for the following shipment schedule
+      | M_InOut_ID.Identifier | M_ShipmentSchedule_ID.Identifier | quantityTypeToUse | isCompleteShipment |
+      | shipmentA             | shipmentScheduleA                | D                 | Y                  |
+    And validate the created shipments
+      | M_InOut_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | processed | DocStatus |
+      | shipmentA             | warehouseOperator        | warehouseLocationA                | true      | CO        |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier | QtyToInvoice |
+      | invoiceCandidateA                 | orderLineA                | 10           |
+    When process invoice candidates and wait 60s for C_Invoice_Candidate to be processed
+      | C_Invoice_Candidate_ID.Identifier | IsCompleteInvoices |
+      | invoiceCandidateA                 | N                  |
+    And after not more than 60s, C_Invoice are found:
+      | C_Invoice_Candidate_ID.Identifier | C_Invoice_ID.Identifier | DocStatus |
+      | invoiceCandidateA                 | invoiceA                | IP        |
+    And the invoice identified by invoiceA is completed
+
+    # ── Buyer B orders with a deviating delivery address to its own address at the same warehouse ──
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.IsDropShip | OPT.DropShip_BPartner_ID | OPT.DropShip_Location_ID | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
+      | orderB     | true    | buyerB        | buyerB_billLocation    | true           | warehouseOperator        | warehouseLocationB       | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
+      | orderLineB | orderB     | product      | 10         |
+    And the order identified by orderB is completed
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier        | C_OrderLine_ID.Identifier | IsToRecompute |
+      | shipmentScheduleB | orderLineB                | N             |
+    And shipment is generated for the following shipment schedule
+      | M_InOut_ID.Identifier | M_ShipmentSchedule_ID.Identifier | quantityTypeToUse | isCompleteShipment |
+      | shipmentB             | shipmentScheduleB                | D                 | Y                  |
+    And validate the created shipments
+      | M_InOut_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | processed | DocStatus |
+      | shipmentB             | warehouseOperator        | warehouseLocationB                | true      | CO        |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier | QtyToInvoice |
+      | invoiceCandidateB                 | orderLineB                | 10           |
+    When process invoice candidates and wait 60s for C_Invoice_Candidate to be processed
+      | C_Invoice_Candidate_ID.Identifier | IsCompleteInvoices |
+      | invoiceCandidateB                 | N                  |
+    And after not more than 60s, C_Invoice are found:
+      | C_Invoice_Candidate_ID.Identifier | C_Invoice_ID.Identifier | DocStatus |
+      | invoiceCandidateB                 | invoiceB                | IP        |
+    And the invoice identified by invoiceB is completed
+
+    # ── AC buyer A: billed to its German address, 0 % tax-free, its own Dutch VAT ID, its warehouse address ──
+    Then validate created invoice lines
+      | C_InvoiceLine_ID.Identifier | C_Invoice_ID.Identifier | M_Product_ID.Identifier | QtyInvoiced | C_Tax_ID | Processed |
+      | invoiceLineA                | invoiceA                | product                 | 10          | taxFree  | true      |
+    And validate created invoices
+      | C_Invoice_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | DocStatus | TotalLines | GrandTotal | BuyerVATaxID   | DeliverToName           | DeliverToAddress | DeliverTo_BPartnerLocation_ID |
+      | invoiceA                | buyer                    | buyer_billLocation                | CO        | 100        | 100 EUR    | NL100000010B01 | Test Cold Store NL B.V. | Havenstraat 1    | warehouseLocationA            |
+    And the final destination printed on invoice invoiceA is:
+      | DestinationName         | DestinationAddress | DestinationVATaxID |
+      | Test Cold Store NL B.V. | Havenstraat 1      | NL100000010B01     |
+    And the tax note printed on invoice invoiceA is "Steuerfreie innergemeinschaftliche Lieferung gemäß § 4 Nr. 1b i.V.m. § 6a UStG"
+
+    # ── AC buyer B: billed to its own German address, 0 % tax-free, ITS Dutch VAT ID (not buyer A's), its warehouse address ──
+    And validate created invoice lines
+      | C_InvoiceLine_ID.Identifier | C_Invoice_ID.Identifier | M_Product_ID.Identifier | QtyInvoiced | C_Tax_ID | Processed |
+      | invoiceLineB                | invoiceB                | product                 | 10          | taxFree  | true      |
+    And validate created invoices
+      | C_Invoice_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | DocStatus | TotalLines | GrandTotal | BuyerVATaxID   | DeliverToName           | DeliverToAddress | DeliverTo_BPartnerLocation_ID |
+      | invoiceB                | buyerB                   | buyerB_billLocation               | CO        | 100        | 100 EUR    | NL100000058B01 | Test Cold Store NL B.V. | Havenstraat 1    | warehouseLocationB            |
+    And the final destination printed on invoice invoiceB is:
+      | DestinationName         | DestinationAddress | DestinationVATaxID |
+      | Test Cold Store NL B.V. | Havenstraat 1      | NL100000058B01     |
+    And the tax note printed on invoice invoiceB is "Steuerfreie innergemeinschaftliche Lieferung gemäß § 4 Nr. 1b i.V.m. § 6a UStG"
+
+    # ── AC e-invoices: BT-48 is each buyer's own Dutch VAT ID; deliver-to is the shared warehouse ──
+    When the CII e-invoice "ciiA" is generated for invoice "invoiceA"
+    Then the CII e-invoice "ciiA" passes the EN 16931 validation
+    And the CII e-invoice "ciiA" carries:
+      | BuyerVATaxID   | DeliverToName           | DeliverToAddress1 | DeliverToCity | DeliverToPostal | DeliverToCountry |
+      | NL100000010B01 | Test Cold Store NL B.V. | Havenstraat 1     | Rotterdam     | 3011AA          | NL               |
+    When the CII e-invoice "ciiB" is generated for invoice "invoiceB"
+    Then the CII e-invoice "ciiB" passes the EN 16931 validation
+    And the CII e-invoice "ciiB" carries:
+      | BuyerVATaxID   | DeliverToName           | DeliverToAddress1 | DeliverToCity | DeliverToPostal | DeliverToCountry |
+      | NL100000058B01 | Test Cold Store NL B.V. | Havenstraat 1     | Rotterdam     | 3011AA          | NL               |
 
   # ################################################################################################
   # ################################################################################################
