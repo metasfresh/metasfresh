@@ -218,8 +218,9 @@ public class ManufacturingMovingAverageInvoiceCostingMethodHandler implements Co
 		// Accumulate to order costs
 		// NOTE: PP_Order_Cost keeps the stock-movement direction in the qty, but accumulates the cost that went
 		// INTO the order with the opposite sign - hence the negate() on the amount only.
-		orderCosts.accumulateInboundCostAmount(
+		orderCosts.accumulateInboundComponentIssueCostAmount(
 				utils.extractCostSegmentAndElement(request),
+				currentCosts.getCostPrice(),
 				requestEffective.getAmt().negate(),
 				requestEffective.getQty(),
 				utils.getQuantityUOMConverter());

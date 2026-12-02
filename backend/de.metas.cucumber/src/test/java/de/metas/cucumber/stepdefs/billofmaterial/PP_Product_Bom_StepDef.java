@@ -189,6 +189,12 @@ public class PP_Product_Bom_StepDef
 				.orElseGet(bom::getValidFrom);
 		bomLine.setValidFrom(validFrom);
 
+		final Boolean isAllowIssuingAnyProduct = row.getAsOptionalBoolean(I_PP_Product_BOMLine.COLUMNNAME_IsAllowIssuingAnyProduct).toBooleanOrNull();
+		if (isAllowIssuingAnyProduct != null)
+		{
+			bomLine.setIsAllowIssuingAnyProduct(isAllowIssuingAnyProduct);
+		}
+
 		final boolean isPercentage = row.getAsOptionalBoolean(I_PP_Product_BOMLine.COLUMNNAME_IsQtyPercentage).orElseFalse();
 		final BigDecimal qty = row.getAsBigDecimal(I_PP_Product_BOMLine.COLUMNNAME_QtyBatch);
 		if (isPercentage)

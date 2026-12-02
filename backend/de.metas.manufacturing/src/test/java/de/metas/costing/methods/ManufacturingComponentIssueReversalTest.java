@@ -218,6 +218,40 @@ class ManufacturingComponentIssueReversalTest
 		assertThat(materialIssueCost.getAccumulatedQty().toBigDecimal()).isEqualByComparingTo(BigDecimal.ZERO);
 	}
 
+	/**
+	 * A substitute component (issued product differs from the BOM line's product) is on no BOM line of the order,
+	 * so {@code CreatePPOrderCostsCommand} created no {@code PP_Order_Cost} row for it. Issuing it must still book,
+	 * and must add the missing MaterialIssue row instead of failing with "No order costs found".
+	 */
+	@ParameterizedTest
+	@EnumSource(ManufacturingHandlerUnderTest.class)
+	void componentIssue_ofProductWithoutOrderCostRow_createsTheMaterialIssueRow(final ManufacturingHandlerUnderTest handlerUnderTest)
+	{
+		setupOrderFor(handlerUnderTest, false);
+
+		handler.createOrUpdateCost(issueRequest());
+
+		final PPOrderCost materialIssueCost = materialIssueCost();
+		assertThat(materialIssueCost.getTrxType()).isEqualTo(PPOrderCostTrxType.MaterialIssue);
+		assertThat(materialIssueCost.getAccumulatedAmount().toBigDecimal()).isEqualByComparingTo(ISSUED_COST);
+		assertThat(materialIssueCost.getAccumulatedQty().toBigDecimal()).isEqualByComparingTo(ISSUED_QTY);
+	}
+
+	@ParameterizedTest
+	@EnumSource(ManufacturingHandlerUnderTest.class)
+	void componentIssue_ofProductWithoutOrderCostRow_thenReversal_netsAccumulatedAmountBackToZero(final ManufacturingHandlerUnderTest handlerUnderTest)
+	{
+		setupOrderFor(handlerUnderTest, false);
+
+		final CostDetailCreateRequest issueRequest = issueRequest();
+		handler.createOrUpdateCost(issueRequest);
+		handler.createOrUpdateCost(reversalRequestOf(issueRequest));
+
+		final PPOrderCost materialIssueCost = materialIssueCost();
+		assertThat(materialIssueCost.getAccumulatedAmount().toBigDecimal()).isEqualByComparingTo(BigDecimal.ZERO);
+		assertThat(materialIssueCost.getAccumulatedQty().toBigDecimal()).isEqualByComparingTo(BigDecimal.ZERO);
+	}
+
 	//
 	//
 	// fixture
@@ -225,6 +259,13 @@ class ManufacturingComponentIssueReversalTest
 	//
 
 	private void setupOrderFor(@NonNull final ManufacturingHandlerUnderTest handlerUnderTest)
+	{
+		setupOrderFor(handlerUnderTest, true);
+	}
+
+	private void setupOrderFor(
+			@NonNull final ManufacturingHandlerUnderTest handlerUnderTest,
+			final boolean orderHasMaterialIssueCostRow)
 	{
 		acctSchemaId = AcctSchemaTestHelper.newAcctSchema()
 				.costingLevel(CostingLevel.Client)
@@ -238,7 +279,7 @@ class ManufacturingComponentIssueReversalTest
 		reversalCollectorId = createComponentIssueCollector();
 
 		saveCurrentCost(componentProductId, COMPONENT_COST_PRICE, "100");
-		createOrderCosts();
+		createOrderCosts(orderHasMaterialIssueCostRow);
 	}
 
 	private PPCostCollectorId createComponentIssueCollector()
@@ -275,7 +316,7 @@ class ManufacturingComponentIssueReversalTest
 	 * The rows {@code CreatePPOrderCostsCommand} leaves behind for a freshly created order. The main-product row is
 	 * mandatory: post-calculation, which every handler runs after each collector, requires exactly one per cost element.
 	 */
-	private void createOrderCosts()
+	private void createOrderCosts(final boolean includeMaterialIssueCostRow)
 	{
 		final CostDetailCreateRequest issueRequest = issueRequest();
 
@@ -297,7 +338,7 @@ class ManufacturingComponentIssueReversalTest
 
 		Services.get(IPPOrderCostBL.class).save(PPOrderCosts.builder()
 				.orderId(orderId)
-				.costs(ImmutableList.of(materialIssue, mainProduct))
+				.costs(includeMaterialIssueCostRow ? ImmutableList.of(materialIssue, mainProduct) : ImmutableList.of(mainProduct))
 				.build());
 	}
 

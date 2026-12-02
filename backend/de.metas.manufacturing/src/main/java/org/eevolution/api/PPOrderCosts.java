@@ -11,6 +11,7 @@ import de.metas.currency.CurrencyPrecision;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.quantity.QuantityUOMConverter;
+import de.metas.quantity.Quantitys;
 import de.metas.util.Check;
 import de.metas.util.GuavaCollectors;
 import lombok.Builder;
@@ -143,6 +144,31 @@ public final class PPOrderCosts
 			@NonNull final QuantityUOMConverter uomConverter)
 	{
 		changeExistingCost(costSegmentAndElement, cost -> cost.addingAccumulatedAmountAndQty(amt, qty, uomConverter));
+	}
+
+	/**
+	 * Accumulates the cost of a component issue. A component which is on no BOM line of the order (e.g. a substitute product,
+	 * see {@code CostCollectorType#MethodChangeVariance}) has no {@link PPOrderCostTrxType#MaterialIssue} row yet, because
+	 * {@code CreatePPOrderCostsCommand} creates rows only for the main product, the BOM line products and the routing.
+	 * Such a row is added here, priced with the component's {@code currentCostPrice}, and then accumulated like any other.
+	 *
+	 * @param currentCostPrice the component's current cost price; its UOM is the UOM of the new row
+	 */
+	public void accumulateInboundComponentIssueCostAmount(
+			@NonNull final CostSegmentAndElement costSegmentAndElement,
+			@NonNull final CostPrice currentCostPrice,
+			@NonNull final CostAmount amt,
+			@NonNull final Quantity qty,
+			@NonNull final QuantityUOMConverter uomConverter)
+	{
+		costs.computeIfAbsent(costSegmentAndElement, k -> PPOrderCost.builder()
+				.trxType(PPOrderCostTrxType.MaterialIssue)
+				.costSegmentAndElement(costSegmentAndElement)
+				.price(currentCostPrice)
+				.accumulatedQty(Quantitys.zero(currentCostPrice.getUomId()))
+				.build());
+
+		accumulateInboundCostAmount(costSegmentAndElement, amt, qty, uomConverter);
 	}
 
 	/**
