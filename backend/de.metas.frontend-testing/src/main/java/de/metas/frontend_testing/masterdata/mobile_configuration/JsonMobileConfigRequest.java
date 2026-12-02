@@ -1,6 +1,7 @@
 package de.metas.frontend_testing.masterdata.mobile_configuration;
 
 import de.metas.frontend_testing.masterdata.Identifier;
+import de.metas.handlingunits.picking.config.mobileui.PickAboveHUQtyPolicy;
 import de.metas.handlingunits.picking.config.mobileui.PickAttribute;
 import de.metas.handlingunits.picking.config.mobileui.PickToStructure;
 import de.metas.handlingunits.picking.config.mobileui.PickingJobAggregationType;
@@ -65,6 +66,8 @@ public class JsonMobileConfigRequest
 		@Nullable Boolean massPrinting;
 		@Nullable Boolean showQtyAvailableForLines;
 		@Nullable Boolean showPromptWhenOverPicking;
+		/** {@code AL} = allow (default when omitted) or {@code BL} = block: what happens when a pick takes more than the scanned HU holds */
+		@Nullable PickAboveHUQtyPolicy pickAboveHUQtyPolicy;
 		@Nullable Boolean warnShelfLifeUndercut;
 		@Nullable String cuQtyEntryMode;
 		@Nullable String cuLabelFormatName;

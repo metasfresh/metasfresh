@@ -25,6 +25,7 @@ package de.metas.handlingunits.qrcodes.service;
 import com.google.common.collect.ImmutableList;
 import de.metas.business.BusinessTestHelper;
 import de.metas.handlingunits.HUTestHelper;
+import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.HuPackingInstructionsId;
 import de.metas.handlingunits.IHUContext;
@@ -39,7 +40,6 @@ import de.metas.handlingunits.model.I_M_HU_PI_Item_Product;
 import de.metas.handlingunits.model.I_M_HU_QRCode;
 import de.metas.handlingunits.model.X_M_HU_PI_Version;
 import org.adempiere.ad.dao.IQueryBL;
-import org.adempiere.model.InterfaceWrapperHelper;
 import de.metas.handlingunits.qrcodes.ean13.EAN13HUQRCode;
 import de.metas.handlingunits.qrcodes.gs1.GS1HUQRCode;
 import de.metas.handlingunits.qrcodes.mobile.MobileQRCodeMessages;
@@ -398,6 +398,85 @@ class HUQRCodesServiceTest
 			assertThatThrownBy(() -> huQRCodesService.getQRCodeByScannedCode(ScannedCode.ofString("PICK_ON_THE_FLY")))
 					.isInstanceOf(AdempiereException.class)
 					.hasMessageContaining("Invalid HU QR code");
+		}
+	}
+
+	@Nested
+	class getQRCodeByScannedCodeIfUnit
+	{
+		@Test
+		void huQRCode_isResolved()
+		{
+			setGenerateQRCodeIfMissing(true);
+			final HUQRCode qrCode = huQRCodesService.getQRCodeByHuId(createTU());
+
+			assertThat(huQRCodesService.getQRCodeByScannedCodeIfUnit(ScannedCode.ofString(qrCode.toGlobalQRCodeString()))).contains(qrCode);
+		}
+
+		@Test
+		void codeThatParsesToANonUnitCode_isEmpty()
+		{
+			// e.g. the id of a destroyed HU, which is no longer found by value, parses as a GS1 code with a lot number
+			assertThat(huQRCodesService.getQRCodeByScannedCodeIfUnit(ScannedCode.ofString("1000066"))).isEmpty();
+		}
+
+		@Test
+		void unrecognizedCode_isEmpty()
+		{
+			assertThat(huQRCodesService.getQRCodeByScannedCodeIfUnit(ScannedCode.ofString("TOTALLY_UNKNOWN_FORMAT_XYZ"))).isEmpty();
+		}
+
+		@Test
+		void globalQRCodeOfAnotherType_isRefused()
+		{
+			assertThatThrownBy(() -> huQRCodesService.getQRCodeByScannedCodeIfUnit(ScannedCode.ofString("LOC#1#{\"warehouseId\":1,\"locatorId\":2,\"caption\":\"Regal-01\"}")))
+					.isInstanceOf(AdempiereException.class);
+		}
+	}
+
+	@Nested
+	class getDestroyedHUByValue
+	{
+		private HuId createDestroyedTU()
+		{
+			final HuId tuId = createTU();
+			final IHandlingUnitsBL handlingUnitsBL = helper.handlingUnitsBL();
+			handlingUnitsBL.markDestroyed(helper.createMutableHUContext(), handlingUnitsBL.getById(tuId));
+			return tuId;
+		}
+
+		@Test
+		void destroyedHU_withDeactivatedAssignment_resolvesToItsQRCode()
+		{
+			setGenerateQRCodeIfMissing(true);
+			final HuId tuId = createDestroyedTU();
+			final HUQRCode qrCode = huQRCodesService.getQRCodeByHuId(tuId);
+			huQRCodesService.deactivateAssignmentsByHuId(tuId);
+
+			assertThat(huQRCodesService.getDestroyedHUByValue(ScannedCode.ofString(String.valueOf(tuId.getRepoId()))))
+					.contains(DestroyedHUQRCode.of(tuId, qrCode));
+		}
+
+		@Test
+		void destroyedHU_withActiveAssignment_resolvesToItsQRCode()
+		{
+			setGenerateQRCodeIfMissing(true);
+			final HuId tuId = createDestroyedTU();
+			final HUQRCode qrCode = huQRCodesService.getQRCodeByHuId(tuId);
+
+			assertThat(huQRCodesService.getDestroyedHUByValue(ScannedCode.ofString(String.valueOf(tuId.getRepoId()))))
+					.contains(DestroyedHUQRCode.of(tuId, qrCode));
+		}
+
+		@Test
+		void activeHU_isNotResolved()
+		{
+			setGenerateQRCodeIfMissing(true);
+			final HuId tuId = createTU();
+			huQRCodesService.getQRCodeByHuId(tuId);
+
+			assertThat(huQRCodesService.getDestroyedHUByValue(ScannedCode.ofString(String.valueOf(tuId.getRepoId()))))
+					.isEmpty();
 		}
 	}
 

@@ -20,6 +20,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 import java.util.function.UnaryOperator;
 
 @EqualsAndHashCode
@@ -58,6 +59,8 @@ public class PickingJobStepPickFromMap
 	{
 		return map.keySet();
 	}
+
+	public Stream<PickingJobStepPickFrom> stream() {return map.values().stream();}
 
 	public PickingJobStepPickFrom getMainPickFrom() {return getPickFrom(PickingJobStepPickFromKey.MAIN);}
 

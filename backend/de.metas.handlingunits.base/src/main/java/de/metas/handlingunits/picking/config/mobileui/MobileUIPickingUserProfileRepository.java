@@ -146,6 +146,7 @@ public class MobileUIPickingUserProfileRepository
 				.pickingLineSortBy(PickingLineSortBy.ofNullableCode(profileRecord.getPickingLineSortBy()))
 				.cuQtyEntryMode(CUQtyEntryMode.ofNullableCode(profileRecord.getCUQtyEntryMode()))
 				.cuLabelFormatId(ScannableCodeFormatId.ofRepoIdOrNull(profileRecord.getC_ScannableCode_Format_ID()))
+				.pickAboveHUQtyPolicy(PickAboveHUQtyPolicy.ofCode(profileRecord.getPickAboveHUQtyPolicy()))
 				.build();
 	}
 
@@ -369,6 +370,7 @@ public class MobileUIPickingUserProfileRepository
 		record.setPickingLineSortBy(from.getPickingLineSortBy().map(PickingLineSortBy::getCode).orElse(null));
 		record.setCUQtyEntryMode(from.getCUQtyEntryModeOrDefault().getCode());
 		record.setC_ScannableCode_Format_ID(ScannableCodeFormatId.toRepoId(from.getCULabelFormatId().orElse(null)));
+		record.setPickAboveHUQtyPolicy(from.getPickAboveHUQtyPolicyOrDefault().getCode());
 	}
 
 	private static void updateRecord(final @NonNull I_MobileUI_UserProfile_Picking record, final AllowedPickToStructures from)

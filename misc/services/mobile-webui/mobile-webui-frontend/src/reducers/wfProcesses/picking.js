@@ -251,6 +251,7 @@ const mergeActivityDataStoredAndAllocateAlternatives = ({ draftActivityDataStore
   draftActivityDataStored.readAttributes = fromPickingJob.readAttributes ?? [];
   draftActivityDataStored.isAllowSkippingRejectedReason = fromPickingJob.allowSkippingRejectedReason;
   draftActivityDataStored.isShowPromptWhenOverPicking = fromPickingJob.showPromptWhenOverPicking;
+  draftActivityDataStored.isLimitPickToHUQty = fromPickingJob.limitPickToHUQty;
   draftActivityDataStored.isAnonymousPickHUsOnTheFly = fromPickingJob.anonymousPickHUsOnTheFly;
   draftActivityDataStored.isCompleteJobAutomatically = fromPickingJob.completeJobAutomatically;
   draftActivityDataStored.isQuickPackAllAllowed = fromPickingJob.quickPackAllAllowed ?? false;
