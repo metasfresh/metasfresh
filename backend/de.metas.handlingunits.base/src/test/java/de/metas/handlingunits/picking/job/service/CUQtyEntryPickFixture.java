@@ -536,7 +536,7 @@ abstract class CUQtyEntryPickFixture
 				.pickFromKey(PickingJobStepPickFromKey.MAIN)
 				.eventType(PickingJobStepEventType.UNPICK)
 				.qrCode(sourceQr.toScannedCode())
-				.unpickToTargetQRCode(unpickToTargetQr)
+				.unpickToTargetQRCode(unpickToTargetQr != null ? unpickToTargetQr.toScannedCode() : null)
 				.build());
 	}
 

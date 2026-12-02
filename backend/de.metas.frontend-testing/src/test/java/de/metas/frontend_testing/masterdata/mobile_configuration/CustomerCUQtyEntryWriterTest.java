@@ -44,6 +44,7 @@ class CustomerCUQtyEntryWriterTest
 		profile.setAllowPickToStructure_TU(true);
 		profile.setC_ScannableCode_Format_ID(PROFILE_FORMAT_ID.getRepoId());
 		profile.setCreateShipmentPolicy("CO");
+		profile.setPickAboveHUQtyPolicy(X_MobileUI_UserProfile_Picking.PICKABOVEHUQTYPOLICY_ALLOW);
 		InterfaceWrapperHelper.saveRecord(profile);
 	}
 
