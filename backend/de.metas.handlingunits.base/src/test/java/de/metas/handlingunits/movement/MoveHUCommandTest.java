@@ -15,8 +15,10 @@ import de.metas.handlingunits.model.X_M_HU;
 import de.metas.handlingunits.model.X_M_HU_PI_Version;
 import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.product.ProductId;
+import de.metas.scannable_code.ScannedCode;
 import de.metas.util.Services;
 import de.metas.util.collections.CollectionUtils;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.warehouse.LocatorId;
 import org.adempiere.warehouse.WarehouseId;
@@ -28,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class MoveHUCommandTest
 {
@@ -90,6 +93,30 @@ class MoveHUCommandTest
 
 		assertThat(countTUs(sourceLU)).isEqualTo(QTY_TUs_per_LU - 2);
 		assertThat(countTUs(targetLU)).isEqualTo(QTY_TUs_per_LU + 2);
+	}
+
+	@Test
+	void neitherTargetQRCodeNorTargetHuId_isRefused()
+	{
+		assertThatThrownBy(() -> MoveHUCommand.builder()
+				.huQRCodesService(huQRCodesService)
+				.requestItems(ImmutableSet.of())
+				.build())
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining("Exactly one of targetQRCode and targetHuId is required");
+	}
+
+	@Test
+	void bothTargetQRCodeAndTargetHuId_isRefused()
+	{
+		assertThatThrownBy(() -> MoveHUCommand.builder()
+				.huQRCodesService(huQRCodesService)
+				.requestItems(ImmutableSet.of())
+				.targetHuId(HuId.ofRepoId(createLU().getM_HU_ID()))
+				.targetQRCode(ScannedCode.ofString("any-target-code"))
+				.build())
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining("Exactly one of targetQRCode and targetHuId is required");
 	}
 
 	private I_M_HU createLU()

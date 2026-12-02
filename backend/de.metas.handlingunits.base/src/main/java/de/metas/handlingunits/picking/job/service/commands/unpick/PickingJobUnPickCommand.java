@@ -498,7 +498,7 @@ public class PickingJobUnPickCommand
 		}
 		else
 		{
-			moveCommand.targetQRCode(unpickTarget.getQrCode().toScannedCode());
+			moveCommand.targetQRCode(unpickTarget.getQrCodeAsScannedCode());
 		}
 
 		moveCommand.build().execute();

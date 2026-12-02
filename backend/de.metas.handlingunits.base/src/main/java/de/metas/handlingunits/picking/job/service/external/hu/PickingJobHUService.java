@@ -493,6 +493,8 @@ public class PickingJobHUService
 		static UnpickTarget ofQRCode(@NonNull final HUQRCode qrCode) {return new UnpickTarget(qrCode, null);}
 
 		static UnpickTarget ofDestroyedHU(@NonNull final HuId huId, @NonNull final HUQRCode qrCode) {return new UnpickTarget(qrCode, huId);}
+
+		public ScannedCode getQrCodeAsScannedCode() {return qrCode.toScannedCode();}
 	}
 
 	public HuId createInventoryForMissingQty(@NonNull final CreateVirtualInventoryWithQtyReq req) {return inventoryService.createInventoryForMissingQty(req);}
