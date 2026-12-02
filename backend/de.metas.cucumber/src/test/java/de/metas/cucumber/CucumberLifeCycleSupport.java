@@ -66,9 +66,9 @@ public class CucumberLifeCycleSupport
 	private static boolean beforeAllMethodDone;
 
 	/**
-	 * The highest {@code C_Tax_ID} before the first scenario ran; see {@link #retrieveLastSeedC_Tax_ID()}.
+	 * The highest {@code C_Tax_ID} of the seed / master data taxes; set by {@link #initializeLastSeedC_Tax_ID()}.
 	 */
-	private static int lastC_Tax_IDBeforeTestRun = -1;
+	private static int lastSeedC_Tax_ID = -1;
 
 	public static void beforeAll()
 	{
@@ -122,35 +122,32 @@ public class CucumberLifeCycleSupport
 
 			SpringContextHolder.instance.getBean(AddMissingAcctRecords.class).executeTask();
 
-			lastC_Tax_IDBeforeTestRun = retrieveLastSeedC_Tax_ID();
+			initializeLastSeedC_Tax_ID();
 
 			beforeAllMethodDone = true;
 		}
 	}
 
 	/**
-	 * Determines where the seed / master data taxes end, so that steps can check the taxes the database ships with
-	 * without being affected by the taxes that features create in the shared database.
+	 * Remembers where the seed / master data taxes end (the highest {@code C_Tax_ID} before the first scenario runs),
+	 * so that steps can check the taxes the database ships with without being affected by the taxes that features create in the shared database.
 	 * <p>
 	 * An ID cut-off is used because {@code Created} cannot tell the two apart: scenarios mock the clock that {@code Created} is taken from.
-	 * Must be called before the first scenario runs.
-	 *
-	 * @return the highest {@code C_Tax_ID} currently in the database
 	 */
-	private static int retrieveLastSeedC_Tax_ID()
+	private static void initializeLastSeedC_Tax_ID()
 	{
-		return Services.get(IQueryBL.class).createQueryBuilder(I_C_Tax.class)
+		lastSeedC_Tax_ID = Services.get(IQueryBL.class).createQueryBuilder(I_C_Tax.class)
 				.create()
 				.maxInt(I_C_Tax.COLUMNNAME_C_Tax_ID);
 	}
 
 	/**
-	 * @return the highest {@code C_Tax_ID} that existed before the first scenario of this test run; see {@link #retrieveLastSeedC_Tax_ID()}
+	 * @return the highest {@code C_Tax_ID} of the seed / master data taxes; see {@link #initializeLastSeedC_Tax_ID()}
 	 */
-	public static int getLastC_Tax_IDBeforeTestRun()
+	public static int getLastSeedC_Tax_ID()
 	{
 		Check.assume(beforeAllMethodDone, "infrastructure and metasfresh are running");
-		return lastC_Tax_IDBeforeTestRun;
+		return lastSeedC_Tax_ID;
 	}
 
 	/**

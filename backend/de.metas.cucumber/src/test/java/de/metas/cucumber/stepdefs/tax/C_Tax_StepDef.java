@@ -220,7 +220,7 @@ public class C_Tax_StepDef
 		final List<String> offendingTaxes = queryBL.createQueryBuilder(I_C_Tax.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_C_Tax.COLUMNNAME_EN16931VATCategory, X_C_Tax.EN16931VATCATEGORY_K)
-				.addCompareFilter(I_C_Tax.COLUMNNAME_C_Tax_ID, CompareQueryFilter.Operator.LESS_OR_EQUAL, CucumberLifeCycleSupport.getLastC_Tax_IDBeforeTestRun())
+				.addCompareFilter(I_C_Tax.COLUMNNAME_C_Tax_ID, CompareQueryFilter.Operator.LESS_OR_EQUAL, CucumberLifeCycleSupport.getLastSeedC_Tax_ID())
 				.create()
 				.stream()
 				.filter(tax -> !tax.isTaxExempt() || !X_C_Tax.TYPEOFDESTCOUNTRY_EU_Foreign.equals(tax.getTypeOfDestCountry()))
