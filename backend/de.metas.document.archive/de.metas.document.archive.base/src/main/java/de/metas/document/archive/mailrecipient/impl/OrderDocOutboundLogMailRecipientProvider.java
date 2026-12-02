@@ -82,59 +82,66 @@ public class OrderDocOutboundLogMailRecipientProvider implements DocOutboundLogM
 		final I_C_Order orderRecord = request.getRecordRef()
 				.getModel(I_C_Order.class);
 
+		final BPartnerId bpartnerId = BPartnerId.ofRepoId(orderRecord.getC_BPartner_ID());
+
 		final String orderEmail = orderEmailPropagationSysConfigRepository.isPropagateToDocOutboundLog(
 				ClientAndOrgId.ofClientAndOrg(request.getClientId(), request.getOrgId())) ?
-				orderRecord.getEMail() : null;
+				recipientRepository.toUsableEMailOrNull(bpartnerId, orderRecord.getEMail()) : null;
 
 		final String locationEmail = orderBL.getLocationEmail(OrderId.ofRepoId(orderRecord.getC_Order_ID()));
 
-		final BPartnerId bpartnerId = BPartnerId.ofRepoId(orderRecord.getC_BPartner_ID());
 		final I_C_BPartner bpartnerPO = bpartnerBL.getById(bpartnerId);
 
 		final int orderUserRecordId = orderRecord.getAD_User_ID();
 		if (orderUserRecordId > 0)
 		{
-			final DocOutBoundRecipient orderUser = recipientRepository.getById(DocOutBoundRecipientId.ofRepoId(orderUserRecordId));
+			final DocOutBoundRecipient orderUser = recipientRepository.getByIdIfActive(DocOutBoundRecipientId.ofRepoId(orderUserRecordId)).orElse(null);
 
-			if (Check.isNotBlank(orderEmail))
+			if (orderUser != null)
 			{
-				return DocOutBoundRecipients.optionalOfTo(orderUser.withEmailAddress(orderEmail));
-			}
+				if (Check.isNotBlank(orderEmail))
+				{
+					return DocOutBoundRecipients.optionalOfTo(orderUser.withEmailAddress(orderEmail));
+				}
 
-			if (Check.isNotBlank(orderUser.getEmailAddress()))
-			{
-				return DocOutBoundRecipients.optionalOfTo(orderUser);
-			}
+				if (Check.isNotBlank(orderUser.getEmailAddress()))
+				{
+					return DocOutBoundRecipients.optionalOfTo(orderUser);
+				}
 
-			if (Check.isNotBlank(locationEmail))
-			{
-				return DocOutBoundRecipients.optionalOfTo(orderUser.withEmailAddress(locationEmail));
-			}
+				if (Check.isNotBlank(locationEmail))
+				{
+					return DocOutBoundRecipients.optionalOfTo(orderUser.withEmailAddress(locationEmail));
+				}
 
-			if (Check.isNotBlank(bpartnerPO.getEMail()))
-			{
-				return DocOutBoundRecipients.optionalOfTo(orderUser.withEmailAddress(bpartnerPO.getEMail()));
+				if (Check.isNotBlank(bpartnerPO.getEMail()))
+				{
+					return DocOutBoundRecipients.optionalOfTo(orderUser.withEmailAddress(bpartnerPO.getEMail()));
+				}
 			}
 		}
 
 		final int billingUserRecordId = orderRecord.getBill_User_ID();
 		if (billingUserRecordId > 0)
 		{
-			final DocOutBoundRecipient orderBillingUser = recipientRepository.getById(DocOutBoundRecipientId.ofRepoId(billingUserRecordId));
+			final DocOutBoundRecipient orderBillingUser = recipientRepository.getByIdIfActive(DocOutBoundRecipientId.ofRepoId(billingUserRecordId)).orElse(null);
 
-			if (Check.isNotBlank(orderEmail))
+			if (orderBillingUser != null)
 			{
-				return DocOutBoundRecipients.optionalOfTo(orderBillingUser.withEmailAddress(orderEmail));
-			}
+				if (Check.isNotBlank(orderEmail))
+				{
+					return DocOutBoundRecipients.optionalOfTo(orderBillingUser.withEmailAddress(orderEmail));
+				}
 
-			if (!Check.isBlank(orderBillingUser.getEmailAddress()))
-			{
-				return DocOutBoundRecipients.optionalOfTo(orderBillingUser);
-			}
+				if (!Check.isBlank(orderBillingUser.getEmailAddress()))
+				{
+					return DocOutBoundRecipients.optionalOfTo(orderBillingUser);
+				}
 
-			if (Check.isNotBlank(bpartnerPO.getEMail()))
-			{
-				return DocOutBoundRecipients.optionalOfTo(orderBillingUser.withEmailAddress(bpartnerPO.getEMail()));
+				if (Check.isNotBlank(bpartnerPO.getEMail()))
+				{
+					return DocOutBoundRecipients.optionalOfTo(orderBillingUser.withEmailAddress(bpartnerPO.getEMail()));
+				}
 			}
 		}
 
