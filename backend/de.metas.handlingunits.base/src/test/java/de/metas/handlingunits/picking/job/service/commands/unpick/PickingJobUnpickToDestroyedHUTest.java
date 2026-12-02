@@ -16,6 +16,7 @@ import de.metas.handlingunits.picking.job.model.PickingJobStepPickFromKey;
 import de.metas.handlingunits.picking.job.service.commands.PickingJobCreateRequest;
 import de.metas.handlingunits.picking.job.service.commands.PickingJobTestHelper;
 import de.metas.handlingunits.qrcodes.mobile.MobileQRCodeMessages;
+import de.metas.handlingunits.qrcodes.model.HUQRCode;
 import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.order.OrderAndLineId;
 import de.metas.picking.api.PickingSlotIdAndCaption;
@@ -39,8 +40,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Unpicking a step onto the QR code of a destroyed HU whose QR code assignment is inactive.
- * Only an HU this picking job picked from is made active again; any other destroyed HU stays unknown to the scan.
+ * Unpicking a step onto a QR code that belongs, or once belonged, to a destroyed HU: the scan resolves to the HU of the QR code's active
+ * assignment (a destroyed HU whose assignment is still active included); only when there is none, to the HU of its most recent assignment.
+ * A destroyed target is made active again only when this picking job picked from it, and refused otherwise; a live HU is never refused or replaced.
  * <p>
  * The positive case (the HU this job picked empty is revived and gets its goods back) needs the real HU destroy on a full pick,
  * which the in-memory fixture does not do (a full pick moves the HU itself); it is covered by the mobile Playwright E2E
@@ -78,37 +80,71 @@ class PickingJobUnpickToDestroyedHUTest
 	/**
 	 * One QR code with an older active assignment to a live HU and a newer, deactivated assignment to a destroyed HU
 	 * (e.g. an aggregate's QR code that was also assigned to an extracted TU which was later destroyed).
-	 * The scan resolves to the live HU: the unpick must not be refused and the destroyed HU must stay destroyed.
+	 * The scan resolves to the live HU: the unpick is not refused and the unpicked goods land on the live HU.
 	 */
 	@Test
 	void unpickOntoQRCodeWithActiveAssignmentToLiveHU_andNewerDeactivatedAssignmentToDestroyedHU_movesOntoLiveHU()
 	{
 		final PickedStep picked = pickPartOfStep("QR-SHARED");
-		final ProductId productId = picked.productId;
-		final HUInfo pickFromVHU = picked.pickFromVHU;
 		final HUInfo liveVHU = picked.otherVHU;
-		final PickingJobLine line = picked.line;
-		final PickingJobStepId stepId = picked.stepId;
-		final PickingJob pickingJob = picked.pickingJob;
 
-		// newer assignment of the same QR code, to an HU that is then destroyed (assignment deactivated as the M_HU interceptor does)
-		final HuId destroyedHUId = helper.createVHU(productId, "3");
+		final HuId destroyedHUId = helper.createVHU(picked.productId, "3");
+		assignQRCodeToHUThenDestroyHU(liveVHU.getQrCode(), destroyedHUId);
+
+		unpickOntoQRCode(picked, liveVHU.getQrCode());
+
+		assertThat(qtyOf(liveVHU.getId(), picked.productId)).isEqualByComparingTo("45");
+	}
+
+	/**
+	 * Same QR code state, but the newer deactivated assignment belongs to the HU this job picked from (and that is destroyed):
+	 * that HU must not be made active again, the goods go to the live HU of the active assignment.
+	 */
+	@Test
+	void unpickOntoQRCodeWithActiveAssignmentToLiveHU_andNewerDeactivatedAssignmentToPickedFromDestroyedHU_movesOntoLiveHU()
+	{
+		final PickedStep picked = pickPartOfStep("QR-SHARED");
+		final HUInfo liveVHU = picked.otherVHU;
+
+		final HuId pickFromHUId = picked.pickFromVHU.getId();
+		assignQRCodeToHUThenDestroyHU(liveVHU.getQrCode(), pickFromHUId);
+
+		unpickOntoQRCode(picked, liveVHU.getQrCode());
+
+		assertThat(handlingUnitsBL.isDestroyed(handlingUnitsBL.getById(pickFromHUId))).isTrue();
+		assertThat(qtyOf(liveVHU.getId(), picked.productId)).isEqualByComparingTo("45");
+	}
+
+	/**
+	 * Gives the QR code a newer assignment to the given HU, destroys that HU and deactivates its assignments, as the M_HU interceptor does on destroy.
+	 */
+	private void assignQRCodeToHUThenDestroyHU(final HUQRCode qrCode, final HuId huId)
+	{
 		final HUQRCodesService huQRCodesService = HUQRCodesService.newInstanceForUnitTesting();
-		huQRCodesService.assign(liveVHU.getQrCode(), destroyedHUId, false);
-		handlingUnitsBL.markDestroyed(handlingUnitsBL.createMutableHUContext(), handlingUnitsBL.getById(destroyedHUId));
-		huQRCodesService.deactivateAssignmentsByHuId(destroyedHUId);
+		huQRCodesService.assign(qrCode, huId, false);
+		handlingUnitsBL.markDestroyed(handlingUnitsBL.createMutableHUContext(), handlingUnitsBL.getById(huId));
+		huQRCodesService.deactivateAssignmentsByHuId(huId);
+	}
 
-		helper.pickingJobService.processStepEvent(pickingJob, PickingJobStepEvent.builder()
-				.pickingLineId(line.getId())
-				.pickingStepId(stepId)
+	private void unpickOntoQRCode(final PickedStep picked, final HUQRCode unpickToQRCode)
+	{
+		helper.pickingJobService.processStepEvent(picked.pickingJob, PickingJobStepEvent.builder()
+				.pickingLineId(picked.line.getId())
+				.pickingStepId(picked.stepId)
 				.pickFromKey(PickingJobStepPickFromKey.MAIN)
 				.eventType(PickingJobStepEventType.UNPICK)
-				.qrCode(pickFromVHU.getQrCode().toScannedCode())
-				.unpickToTargetQRCode(liveVHU.getQrCode())
+				.qrCode(picked.pickFromVHU.getQrCode().toScannedCode())
+				.unpickToTargetQRCode(unpickToQRCode)
 				.build());
+	}
 
-		assertThat(handlingUnitsBL.isDestroyed(handlingUnitsBL.getById(destroyedHUId))).isTrue();
-		assertThat(handlingUnitsBL.isDestroyed(handlingUnitsBL.getById(liveVHU.getId()))).isFalse();
+	private BigDecimal qtyOf(final HuId huId, final ProductId productId)
+	{
+		return handlingUnitsBL.getStorageFactory()
+				.getStorage(handlingUnitsBL.getById(huId))
+				.getProductStorage(productId)
+				.getQtyInStockingUOM()
+				.toBigDecimal();
 	}
 
 	private void unpickOntoDestroyedHUNotPickedFromByThisJob_isRefused(final boolean deactivateAssignment)
