@@ -471,7 +471,7 @@ public class PickingJobService implements PickingSlotListener
 						.lineId(event.getPickingLineId())
 						.onlyPickingJobStepId(event.getPickingStepId())
 						.onlyPickFromKey(event.getPickFromKey())
-						.unpickToHU(event.getUnpickToTargetQRCode())
+						.unpickToTarget(event.getUnpickToTargetQRCode())
 						.productId(event.getUnpickProductId())
 						.qtyToUnpick(event.getQtyToUnpick())
 						//

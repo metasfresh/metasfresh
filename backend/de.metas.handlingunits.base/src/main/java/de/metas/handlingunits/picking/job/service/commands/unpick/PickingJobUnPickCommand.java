@@ -29,6 +29,8 @@ import de.metas.handlingunits.picking.job.service.external.hu.PickingJobHUServic
 import de.metas.handlingunits.picking.job.service.external.shipmentschedule.PickingJobShipmentScheduleService;
 import de.metas.handlingunits.qrcodes.mobile.MobileQRCodeMessages;
 import de.metas.handlingunits.qrcodes.model.HUQRCode;
+import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
+import de.metas.scannable_code.ScannedCode;
 import de.metas.handlingunits.reservation.HUReservationDocRef;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.product.ProductId;
@@ -65,6 +67,7 @@ public class PickingJobUnPickCommand
 	@NonNull private final PickingJob initialPickingJob;
 	@NonNull private final PickingJobLineId lineId;
 	@NonNull private final ImmutableListMultimap<PickingJobStepId, StepUnpickInstructions> unpickInstructionsMap;
+	/** the resolved target of {@code unpickToTarget}; {@code null} = unpick to the floor */
 	@Nullable private final HUQRCode unpickToHU;
 
 	//
@@ -82,7 +85,7 @@ public class PickingJobUnPickCommand
 			final @NonNull PickingJobLineId lineId,
 			final @Nullable PickingJobStepId onlyPickingJobStepId,
 			final @Nullable PickingJobStepPickFromKey onlyPickFromKey,
-			final @Nullable HUQRCode unpickToHU,
+			final @Nullable ScannedCode unpickToTarget,
 			final @Nullable ProductId productId,
 			final @Nullable BigDecimal qtyToUnpick)
 	{
@@ -94,7 +97,7 @@ public class PickingJobUnPickCommand
 		this.initialPickingJob = pickingJob;
 		this.lineId = lineId;
 
-		this.unpickToHU = unpickToHU;
+		this.unpickToHU = unpickToTarget != null ? resolveUnpickToHU(unpickToTarget) : null;
 
 		if (productId == null ^ qtyToUnpick == null)
 		{
@@ -253,6 +256,18 @@ public class PickingJobUnPickCommand
 				remaining, qtyToUnpick);
 
 		return new LifoSelection(wholeHUsByStepPickFrom, boundaryByStepPickFrom);
+	}
+
+	/**
+	 * Resolves the scanned or typed unpick target: the HU id of a destroyed HU resolves to that HU's last QR code, also when its assignment is inactive;
+	 * any other code resolves as an HU QR code.
+	 */
+	@NonNull
+	private HUQRCode resolveUnpickToHU(@NonNull final ScannedCode scannedCode)
+	{
+		final HUQRCodesService huQRCodesService = huService.getHuQRCodesService();
+		return huQRCodesService.getQRCodeOfDestroyedHUByValue(scannedCode)
+				.orElseGet(() -> huQRCodesService.getQRCodeByScannedCode(scannedCode));
 	}
 
 	public PickingJob execute()

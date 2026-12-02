@@ -49,7 +49,6 @@ import de.metas.handlingunits.picking.job.model.TUPickingTarget;
 import de.metas.handlingunits.picking.job.service.commands.get_next_eligible_line.GetNextEligibleLineToPackRequest;
 import de.metas.handlingunits.picking.job.service.commands.get_next_eligible_line.GetNextEligibleLineToPackResponse;
 import de.metas.handlingunits.qrcodes.model.HUQRCode;
-import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.handlingunits.serialno.SerialNoSet;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.TranslatableStrings;
@@ -132,7 +131,6 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 	@NonNull private final PickingWorkflowLaunchersProvider wfLaunchersProvider;
 	@NonNull private final DisplayValueProviderService displayValueProviderService;
 	@NonNull private final PackedHUCarrierAdviseService packedHUCarrierAdviseService;
-	@NonNull private final HUQRCodesService huQRCodesService;
 
 	@Override
 	public MobileApplicationId getApplicationId() {return APPLICATION_ID;}
@@ -455,16 +453,6 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 		return pickingJobRestService.processStepEvents(pickingJob, events);
 	}
 
-	/**
-	 * Resolves the unpick target: the HU id of a destroyed HU resolves to that HU's last QR code, also when its assignment is inactive;
-	 * any other code resolves as an HU QR code.
-	 */
-	private HUQRCode toUnpickToTargetQRCode(@NonNull final ScannedCode scannedCode)
-	{
-		return huQRCodesService.getQRCodeOfDestroyedHUByValue(scannedCode)
-				.orElseGet(() -> huQRCodesService.getQRCodeByScannedCode(scannedCode));
-	}
-
 	private PickingJobStepEvent fromJson(
 			@NonNull final JsonPickingStepEvent json,
 			@NonNull final PickingJob pickingJob,
@@ -500,14 +488,10 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 				.graiCodes(json.getGraiCodes() != null ? GRAISet.parseStrings(json.getGraiCodes()) : null)
 				.isShelfLifeConfirmed(json.isShelfLifeConfirmed())
 				//
-				// Any supported HU label may identify the unpack target - a metasfresh global QR code, a
-				// configured scannable code format, or the plain M_HU.Value / ExternalBarcode printed on the
-				// unit. Resolving through the shared bridge keeps this in step with the pick-from side, which
-				// has always accepted all of them. A skipped target scan stays legal (unpick to the floor),
-				// so the blank-tolerant Optional chain is preserved.
+				// A skipped target scan stays legal (unpick to the floor), so the blank-tolerant Optional chain is preserved.
+				// The unpick command resolves what the code identifies (a QR code, an HU id, ...).
 				.unpickToTargetQRCode(StringUtils.trimBlankToOptional(json.getUnpickToTargetQRCode())
 						.map(ScannedCode::ofString)
-						.map(this::toUnpickToTargetQRCode)
 						.orElse(null))
 				.unpickProductId(ProductId.ofNullableString(json.getUnpickProductId()))
 				.qtyToUnpick(json.getUnpickQty())

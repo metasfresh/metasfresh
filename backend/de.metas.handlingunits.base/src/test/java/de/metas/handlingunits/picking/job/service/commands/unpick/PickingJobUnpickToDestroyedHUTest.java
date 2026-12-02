@@ -3,6 +3,7 @@ package de.metas.handlingunits.picking.job.service.commands.unpick;
 import com.google.common.collect.ImmutableSet;
 import de.metas.business.BusinessTestHelper;
 import de.metas.handlingunits.HuId;
+import de.metas.scannable_code.ScannedCode;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.picking.config.mobileui.PickingJobAggregationType;
 import de.metas.handlingunits.picking.job.model.HUInfo;
@@ -116,6 +117,32 @@ class PickingJobUnpickToDestroyedHUTest
 	}
 
 	/**
+	 * The picker types the HU id of a destroyed HU that this job did not pick from: the event carries the raw typed code, the unpick command
+	 * resolves it to that HU and refuses.
+	 */
+	@Test
+	void unpickOntoTypedHUIdOfDestroyedHU_notPickedFromByThisJob_isRefused()
+	{
+		final PickedStep picked = pickPartOfStep("QR-OTHER");
+		final HuId otherHUId = picked.otherVHU.getId();
+		handlingUnitsBL.markDestroyed(handlingUnitsBL.createMutableHUContext(), handlingUnitsBL.getById(otherHUId));
+		HUQRCodesService.newInstanceForUnitTesting().deactivateAssignmentsByHuId(otherHUId);
+
+		assertThatThrownBy(() -> helper.pickingJobService.processStepEvent(picked.pickingJob, PickingJobStepEvent.builder()
+				.pickingLineId(picked.line.getId())
+				.pickingStepId(picked.stepId)
+				.pickFromKey(PickingJobStepPickFromKey.MAIN)
+				.eventType(PickingJobStepEventType.UNPICK)
+				.qrCode(picked.pickFromVHU.getQrCode().toScannedCode())
+				.unpickToTargetQRCode(ScannedCode.ofString(String.valueOf(otherHUId.getRepoId())))
+				.build()))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(MobileQRCodeMessages.HU_NOT_FOUND.toAD_Message());
+
+		assertThat(handlingUnitsBL.isDestroyed(handlingUnitsBL.getById(otherHUId))).isTrue();
+	}
+
+	/**
 	 * Gives the QR code a newer assignment to the given HU, destroys that HU and deactivates its assignments, as the M_HU interceptor does on destroy.
 	 */
 	private void assignQRCodeToHUThenDestroyHU(final HUQRCode qrCode, final HuId huId)
@@ -134,7 +161,7 @@ class PickingJobUnpickToDestroyedHUTest
 				.pickFromKey(PickingJobStepPickFromKey.MAIN)
 				.eventType(PickingJobStepEventType.UNPICK)
 				.qrCode(picked.pickFromVHU.getQrCode().toScannedCode())
-				.unpickToTargetQRCode(unpickToQRCode)
+				.unpickToTargetQRCode(unpickToQRCode.toScannedCode())
 				.build());
 	}
 
@@ -173,7 +200,7 @@ class PickingJobUnpickToDestroyedHUTest
 				.pickFromKey(PickingJobStepPickFromKey.MAIN)
 				.eventType(PickingJobStepEventType.UNPICK)
 				.qrCode(pickFromVHU.getQrCode().toScannedCode())
-				.unpickToTargetQRCode(otherVHU.getQrCode())
+				.unpickToTargetQRCode(otherVHU.getQrCode().toScannedCode())
 				.build()))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining(MobileQRCodeMessages.HU_NOT_FOUND.toAD_Message());

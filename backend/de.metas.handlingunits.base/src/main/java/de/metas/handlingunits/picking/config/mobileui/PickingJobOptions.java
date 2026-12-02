@@ -3,8 +3,10 @@ package de.metas.handlingunits.picking.config.mobileui;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import de.metas.handlingunits.picking.job.service.CreateShipmentPolicy;
 import de.metas.util.OptionalBoolean;
+import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
+import lombok.Getter;
 import lombok.NonNull;
 import lombok.Value;
 
@@ -38,7 +40,7 @@ public class PickingJobOptions
 	@Nullable PickingLineGroupBy pickingLineGroupBy;
 	@Nullable PickingLineSortBy pickingLineSortBy;
 	/** {@code null} = not set on this level (a per-customer options record); falls back to the profile's value, see {@link #fallbackTo} */
-	@Nullable PickAboveHUQtyPolicy pickAboveHUQtyPolicy;
+	@Getter(AccessLevel.NONE) @Nullable PickAboveHUQtyPolicy pickAboveHUQtyPolicy;
 
 	@Builder(toBuilder = true)
 	private PickingJobOptions(
@@ -106,7 +108,8 @@ public class PickingJobOptions
 	}
 
 	@NonNull
-	public PickAboveHUQtyPolicy getPickAboveHUQtyPolicy()
+	@JsonIgnore
+	public PickAboveHUQtyPolicy getPickAboveHUQtyPolicyOrDefault()
 	{
 		return pickAboveHUQtyPolicy != null ? pickAboveHUQtyPolicy : PickAboveHUQtyPolicy.DEFAULT;
 	}
@@ -115,7 +118,7 @@ public class PickingJobOptions
 	@JsonIgnore
 	public boolean isLimitPickToHUQty()
 	{
-		return getPickAboveHUQtyPolicy().isBlock();
+		return getPickAboveHUQtyPolicyOrDefault().isBlock();
 	}
 
 	@JsonIgnore

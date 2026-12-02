@@ -63,6 +63,7 @@ class MobileUIPickingUserProfileRepositoryTest
 		record.setIsAllowAnyCustomer(true);
 		record.setPickingJobAggregationType(X_MobileUI_UserProfile_Picking.PICKINGJOBAGGREGATIONTYPE_Sales_order);
 		record.setCreateShipmentPolicy(X_MobileUI_UserProfile_Picking.CREATESHIPMENTPOLICY_DO_NOT_CREATE);
+		record.setPickAboveHUQtyPolicy(X_MobileUI_UserProfile_Picking.PICKABOVEHUQTYPOLICY_ALLOW);
 		return record;
 	}
 
@@ -160,7 +161,7 @@ class MobileUIPickingUserProfileRepositoryTest
 
 			final PickingJobOptions options = repository.getProfile().getDefaultPickingJobOptions();
 
-			assertThat(options.getPickAboveHUQtyPolicy()).isEqualTo(PickAboveHUQtyPolicy.BLOCK);
+			assertThat(options.getPickAboveHUQtyPolicyOrDefault()).isEqualTo(PickAboveHUQtyPolicy.BLOCK);
 			assertThat(options.isLimitPickToHUQty()).isTrue();
 		}
 
