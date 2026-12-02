@@ -57,7 +57,6 @@ import de.metas.picking.qrcode.PickingSlotQRCode;
 import de.metas.picking.rest_api.json.JsonUnpickResolveResponse;
 import de.metas.quantity.Quantity;
 import de.metas.scannable_code.ScannedCode;
-import de.metas.uom.X12DE355;
 import de.metas.user.UserId;
 import de.metas.util.Services;
 import lombok.NonNull;
@@ -334,10 +333,9 @@ public class PickingJobRestService
 	public Optional<Quantity> convertToLineUOMIfPickLimitedToHUQty(
 			@NonNull final PickingJobId pickingJobId,
 			@NonNull final PickingJobLineId lineId,
-			@NonNull final BigDecimal qty,
-			@NonNull final X12DE355 qtyUomCode)
+			@NonNull final Quantity qty)
 	{
-		return pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJobId, lineId, qty, qtyUomCode);
+		return pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJobId, lineId, qty);
 	}
 
 	@NonNull

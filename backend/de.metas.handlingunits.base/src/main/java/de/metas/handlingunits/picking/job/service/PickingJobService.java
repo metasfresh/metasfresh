@@ -80,7 +80,6 @@ import de.metas.picking.qrcode.PickingSlotQRCode;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.scannable_code.ScannedCode;
-import de.metas.uom.X12DE355;
 import de.metas.user.UserId;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
@@ -93,7 +92,6 @@ import org.slf4j.Logger;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
@@ -139,8 +137,7 @@ public class PickingJobService implements PickingSlotListener
 	public Optional<Quantity> convertToLineUOMIfPickLimitedToHUQty(
 			@NonNull final PickingJobId pickingJobId,
 			@NonNull final PickingJobLineId lineId,
-			@NonNull final BigDecimal qty,
-			@NonNull final X12DE355 qtyUomCode)
+			@NonNull final Quantity qty)
 	{
 		final PickingJob pickingJob = getById(pickingJobId);
 		if (!isLimitPickToHUQty(pickingJob))
@@ -149,7 +146,7 @@ public class PickingJobService implements PickingSlotListener
 		}
 
 		final PickingJobLine line = pickingJob.getLineById(lineId);
-		return Optional.of(productService.convertQty(line.getProductId(), qty, qtyUomCode, line.getUOM()));
+		return Optional.of(productService.convertQty(line.getProductId(), qty, line.getUOM()));
 	}
 
 	private boolean isLimitPickToHUQty(@NonNull final PickingJob pickingJob)

@@ -8,6 +8,7 @@ import de.metas.handlingunits.picking.job.model.PickingJobLine;
 import de.metas.order.OrderAndLineId;
 import de.metas.picking.api.PickingSlotIdAndCaption;
 import de.metas.product.ProductId;
+import de.metas.quantity.Quantitys;
 import de.metas.uom.CreateUOMConversionRequest;
 import de.metas.uom.UomId;
 import de.metas.uom.X12DE355;
@@ -92,7 +93,7 @@ class PickingJobService_ConvertToLineUOMIfPickLimitedToHUQty_Test
 		final PickingJob pickingJob = createPickingJob();
 		final PickingJobLine line = CollectionUtils.singleElement(pickingJob.getLines());
 
-		assertThat(helper.pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJob.getId(), line.getId(), new BigDecimal("16"), X12DE355.KILOGRAM))
+		assertThat(helper.pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJob.getId(), line.getId(), Quantitys.of(new BigDecimal("16"), X12DE355.KILOGRAM)))
 				.isEmpty();
 	}
 
@@ -103,7 +104,7 @@ class PickingJobService_ConvertToLineUOMIfPickLimitedToHUQty_Test
 		final PickingJob pickingJob = createPickingJob();
 		final PickingJobLine line = CollectionUtils.singleElement(pickingJob.getLines());
 
-		assertThat(helper.pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJob.getId(), line.getId(), new BigDecimal("16"), X12DE355.EACH))
+		assertThat(helper.pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJob.getId(), line.getId(), Quantitys.of(new BigDecimal("16"), X12DE355.EACH)))
 				.hasValueSatisfying(qty -> {
 					assertThat(qty.toBigDecimal()).isEqualByComparingTo("16");
 					assertThat(qty.getUomId()).isEqualTo(line.getQtyToPick().getUomId());
@@ -117,7 +118,7 @@ class PickingJobService_ConvertToLineUOMIfPickLimitedToHUQty_Test
 		final PickingJob pickingJob = createPickingJob();
 		final PickingJobLine line = CollectionUtils.singleElement(pickingJob.getLines());
 
-		assertThat(helper.pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJob.getId(), line.getId(), new BigDecimal("2"), X12DE355.COLI))
+		assertThat(helper.pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJob.getId(), line.getId(), Quantitys.of(new BigDecimal("2"), X12DE355.COLI)))
 				.hasValueSatisfying(qty -> {
 					assertThat(qty.toBigDecimal()).isEqualByComparingTo("16");
 					assertThat(qty.getUomId()).isEqualTo(line.getQtyToPick().getUomId());
@@ -131,7 +132,7 @@ class PickingJobService_ConvertToLineUOMIfPickLimitedToHUQty_Test
 		final PickingJob pickingJob = createPickingJob();
 		final PickingJobLine line = CollectionUtils.singleElement(pickingJob.getLines());
 
-		assertThatThrownBy(() -> helper.pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJob.getId(), line.getId(), new BigDecimal("16"), X12DE355.KILOGRAM))
+		assertThatThrownBy(() -> helper.pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJob.getId(), line.getId(), Quantitys.of(new BigDecimal("16"), X12DE355.KILOGRAM)))
 				.isInstanceOf(NoUOMConversionException.class)
 				// shown to the picker as is: the missing conversion is master data the user can have fixed
 				.satisfies(ex -> assertThat(AdempiereException.isUserValidationError(ex)).isTrue());

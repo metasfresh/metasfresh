@@ -17,7 +17,6 @@ import de.metas.quantity.Quantity;
 import de.metas.uom.IUOMConversionBL;
 import de.metas.uom.IUOMDAO;
 import de.metas.uom.UomId;
-import de.metas.uom.X12DE355;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +31,6 @@ import org.compiere.model.I_M_Product;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
-import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.Set;
 
@@ -130,17 +128,15 @@ public class PickingJobProductService
 	public ITranslatableString getUOMSymbolById(@NonNull final UomId uomId) {return uomDAO.getUOMSymbolById(uomId);}
 
 	/**
-	 * @return the given qty of the given product, given in the UOM with the given X12DE355 code, converted to the given UOM
+	 * @return the given qty of the given product converted to the given UOM
 	 */
 	@NonNull
 	public Quantity convertQty(
 			@NonNull final ProductId productId,
-			@NonNull final BigDecimal qty,
-			@NonNull final X12DE355 qtyUomCode,
+			@NonNull final Quantity qty,
 			@NonNull final I_C_UOM toUom)
 	{
-		final Quantity qtyToConvert = Quantity.of(qty, uomDAO.getByX12DE355(qtyUomCode));
-		return uomConversionBL.convertQuantityTo(qtyToConvert, productId, toUom);
+		return uomConversionBL.convertQuantityTo(qty, productId, toUom);
 	}
 
 	@NonNull

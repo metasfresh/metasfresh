@@ -80,7 +80,6 @@ import de.metas.picking.rest_api.json.JsonUnpickResolveRequest;
 import de.metas.picking.rest_api.json.JsonUnpickResolveResponse;
 import de.metas.product.ProductId;
 import de.metas.scannable_code.ScannedCode;
-import de.metas.uom.X12DE355;
 import de.metas.user.UserId;
 import de.metas.util.StringUtils;
 import de.metas.workflow.rest_api.model.WFActivity;
@@ -101,7 +100,6 @@ import org.jetbrains.annotations.NotNull;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.Nullable;
-import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -746,9 +744,8 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 	public Optional<Quantity> convertToLineUOMIfPickLimitedToHUQty(
 			@NonNull final WFProcessId wfProcessId,
 			@NonNull final PickingJobLineId lineId,
-			@NonNull final BigDecimal qty,
-			@NonNull final X12DE355 qtyUomCode)
+			@NonNull final Quantity qty)
 	{
-		return pickingJobRestService.convertToLineUOMIfPickLimitedToHUQty(toPickingJobId(wfProcessId), lineId, qty, qtyUomCode);
+		return pickingJobRestService.convertToLineUOMIfPickLimitedToHUQty(toPickingJobId(wfProcessId), lineId, qty);
 	}
 }
