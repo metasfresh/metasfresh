@@ -22,9 +22,13 @@
 
 package de.metas.cucumber.stepdefs.docoutbound;
 
+import de.metas.cucumber.stepdefs.AD_User_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
-import de.metas.cucumber.stepdefs.DataTableUtil;
+import de.metas.cucumber.stepdefs.DataTableRow;
+import de.metas.cucumber.stepdefs.DataTableRows;
+import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.StepDefUtil;
+import de.metas.cucumber.stepdefs.dunning.C_DunningDoc_StepDefData;
 import de.metas.cucumber.stepdefs.invoice.C_Invoice_StepDefData;
 import de.metas.cucumber.stepdefs.order.C_Order_StepDefData;
 import de.metas.cucumber.stepdefs.ordercheckup.C_Order_MFGWarehouse_Report_StepDefData;
@@ -32,6 +36,7 @@ import de.metas.cucumber.stepdefs.shipment.M_InOut_StepDefData;
 import de.metas.document.archive.api.IDocOutboundDAO;
 import de.metas.document.archive.model.I_C_Doc_Outbound_Log;
 import de.metas.document.archive.model.I_C_Doc_Outbound_Log_Line;
+import de.metas.dunning.model.I_C_DunningDoc;
 import de.metas.fresh.model.I_C_Order_MFGWarehouse_Report;
 import de.metas.printing.PrintOutputFacade;
 import de.metas.printing.api.IPrintingQueueBL;
@@ -51,14 +56,12 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_AD_Table;
+import org.compiere.model.I_AD_User;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_DocType;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_InOut;
 
-import java.util.Map;
-
-import static de.metas.cucumber.stepdefs.StepDefConstants.TABLECOLUMN_IDENTIFIER;
 import static de.metas.document.archive.model.I_C_Doc_Outbound_Log.COLUMNNAME_AD_Table_ID;
 import static de.metas.document.archive.model.I_C_Doc_Outbound_Log.COLUMNNAME_C_BPartner_ID;
 import static de.metas.document.archive.model.I_C_Doc_Outbound_Log.COLUMNNAME_Record_ID;
@@ -82,24 +85,60 @@ public class C_Doc_Outbound_Log_StepDef
 	@NonNull private final C_Invoice_StepDefData invoiceTable;
 	@NonNull private final M_InOut_StepDefData inOutTable;
 	@NonNull private final C_Order_MFGWarehouse_Report_StepDefData mfgWarehouseReportTable;
+	@NonNull private final C_DunningDoc_StepDefData dunningDocTable;
+	@NonNull private final AD_User_StepDefData userTable;
 
+	/**
+	 * Waits until the C_Doc_Outbound_Log of the given document exists, registers it and validates it.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns <b>C_Doc_Outbound_Log_ID</b> — (required, identifier) alias to register in C_Doc_Outbound_Log_StepDefData<br>
+	 * <b>Record_ID</b> — (required, identifier-ref) the document, resolved against the table given by <b>AD_Table.Name</b><br>
+	 * <b>AD_Table.Name</b> — (required) one of C_Order, C_Invoice, M_InOut, C_Order_MFGWarehouse_Report, C_DunningDoc<br>
+	 * <b>CurrentEMailAddress</b> — (optional) expected current e-mail address<br>
+	 * <b>CurrentEMailRecipient_ID</b> — (optional, identifier-ref) expected current e-mail recipient, an AD_User alias<br>
+	 * <b>C_BPartner_ID</b> — (optional, identifier-ref) expected business partner<br>
+	 * <b>DocBaseType</b> — (optional) expected doc base type of the log's doc type<br>
+	 * <b>DocStatus</b> — (optional) expected doc status
+	 * @cucumber.depends StepDefData: C_Order_StepDefData, C_Invoice_StepDefData, M_InOut_StepDefData, C_Order_MFGWarehouse_Report_StepDefData, C_DunningDoc_StepDefData, C_BPartner_StepDefData, AD_User_StepDefData
+	 * @cucumber.example <pre>
+	 * And after not more than 60s validate C_Doc_Outbound_Log:
+	 *   | C_Doc_Outbound_Log_ID.Identifier | Record_ID.Identifier | AD_Table.Name | CurrentEMailRecipient_ID.Identifier |
+	 *   | invoiceLog                       | invoice              | C_Invoice     | contactB_active                     |
+	 * </pre>
+	 */
 	@And("^after not more than (.*)s validate C_Doc_Outbound_Log:$")
 	public void validate_C_Doc_Outbound_Log(final int timeoutSec, @NonNull final DataTable dataTable) throws InterruptedException
 	{
-		for (final Map<String, String> row : dataTable.asMaps())
-		{
+		DataTableRows.of(dataTable).forEach(row -> {
 			StepDefUtil.tryAndWait(timeoutSec, 500, () -> retrieveDocOutboundLog(row));
 
 			validateDocOutboundLog(row);
-		}
+		});
 	}
 
+	/**
+	 * Validates the C_Doc_Outbound_Log_Line of a registered C_Doc_Outbound_Log and registers it.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns <b>C_Doc_Outbound_Log_ID</b> — (required, identifier-ref) alias from C_Doc_Outbound_Log_StepDefData<br>
+	 * <b>C_Doc_Outbound_Log_Line_ID</b> — (required, identifier) alias to register in C_Doc_Outbound_Log_Line_StepDefData<br>
+	 * <b>Record_ID</b> — (required, identifier-ref) the document, resolved against the table given by <b>AD_Table.Name</b><br>
+	 * <b>AD_Table.Name</b> — (required) one of C_Order, C_Invoice, M_InOut, C_Order_MFGWarehouse_Report, C_DunningDoc<br>
+	 * <b>DocBaseType</b> — (optional) expected doc base type<br>
+	 * <b>DocStatus</b> — (optional) expected doc status
+	 * @cucumber.depends StepDefData: C_Doc_Outbound_Log_StepDefData
+	 * @cucumber.example <pre>
+	 * And validate C_Doc_Outbound_Log_Line:
+	 *   | C_Doc_Outbound_Log_ID.Identifier | C_Doc_Outbound_Log_Line_ID.Identifier | Record_ID.Identifier | AD_Table.Name | DocStatus |
+	 *   | invoiceLog                       | invoiceLogLine                        | invoice              | C_Invoice     | CO        |
+	 * </pre>
+	 */
 	@And("validate C_Doc_Outbound_Log_Line:")
 	public void validate_C_Doc_Outbound_Log_Line(@NonNull final DataTable dataTable)
 	{
-		for (final Map<String, String> row : dataTable.asMaps())
-		{
-			final String docOutboundIdentifier = DataTableUtil.extractStringForColumnName(row, I_C_Doc_Outbound_Log_Line.COLUMNNAME_C_Doc_Outbound_Log_ID + "." + TABLECOLUMN_IDENTIFIER);
+		DataTableRows.of(dataTable).forEach(row -> {
+			final StepDefDataIdentifier docOutboundIdentifier = row.getAsIdentifier(I_C_Doc_Outbound_Log_Line.COLUMNNAME_C_Doc_Outbound_Log_ID);
 			final I_C_Doc_Outbound_Log docOutboundLog = docOutboundLogTable.get(docOutboundIdentifier);
 			assertThat(docOutboundLog).isNotNull();
 
@@ -114,63 +153,62 @@ public class C_Doc_Outbound_Log_StepDef
 			assertThat(docOutboundLogLine.getRecord_ID()).isEqualTo(recordReference.getRecord_ID());
 			assertThat(docOutboundLogLine.getAD_Table_ID()).isEqualTo(recordReference.getAD_Table_ID());
 
-			final String docBaseType = DataTableUtil.extractStringOrNullForColumnName(row, "OPT." + I_C_DocType.COLUMNNAME_DocBaseType);
-			if (Check.isNotBlank(docBaseType))
-			{
-				final I_C_DocType docType = load(docOutboundLogLine.getC_DocType_ID(), I_C_DocType.class);
-				assertThat(docType.getDocBaseType()).isEqualTo(docBaseType);
-			}
+			row.getAsOptionalString(I_C_DocType.COLUMNNAME_DocBaseType)
+					.filter(Check::isNotBlank)
+					.ifPresent(docBaseType -> {
+						final I_C_DocType docType = load(docOutboundLogLine.getC_DocType_ID(), I_C_DocType.class);
+						assertThat(docType.getDocBaseType()).isEqualTo(docBaseType);
+					});
 
-			final String docStatus = DataTableUtil.extractStringOrNullForColumnName(row, "OPT." + I_C_Doc_Outbound_Log_Line.COLUMNNAME_DocStatus);
-			if (Check.isNotBlank(docStatus))
-			{
-				assertThat(docOutboundLogLine.getDocStatus()).isEqualTo(docStatus);
-			}
+			row.getAsOptionalString(I_C_Doc_Outbound_Log_Line.COLUMNNAME_DocStatus)
+					.filter(Check::isNotBlank)
+					.ifPresent(docStatus -> assertThat(docOutboundLogLine.getDocStatus()).isEqualTo(docStatus));
 
-			final String docOutboundLineIdentifier = DataTableUtil.extractStringForColumnName(row, COLUMNNAME_C_Doc_Outbound_Log_Line_ID + "." + TABLECOLUMN_IDENTIFIER);
-			docOutboundLogLineTable.put(docOutboundLineIdentifier, docOutboundLogLine);
-		}
+			row.getAsIdentifier(COLUMNNAME_C_Doc_Outbound_Log_Line_ID).putOrReplace(docOutboundLogLineTable, docOutboundLogLine);
+		});
 	}
 
-	private void validateDocOutboundLog(@NonNull final Map<String, String> row)
+	private void validateDocOutboundLog(@NonNull final DataTableRow row)
 	{
-		final String docOutBoundIdentifier = DataTableUtil.extractStringForColumnName(row, I_C_Doc_Outbound_Log.COLUMNNAME_C_Doc_Outbound_Log_ID + "." + TABLECOLUMN_IDENTIFIER);
-		final I_C_Doc_Outbound_Log docOutboundLog = docOutboundLogTable.get(docOutBoundIdentifier);
+		final I_C_Doc_Outbound_Log docOutboundLog = docOutboundLogTable.get(row.getAsIdentifier(I_C_Doc_Outbound_Log.COLUMNNAME_C_Doc_Outbound_Log_ID));
 
-		final String currentEmailAddress = DataTableUtil.extractStringOrNullForColumnName(row, "OPT." + I_C_Doc_Outbound_Log.COLUMNNAME_CurrentEMailAddress);
-		if (Check.isNotBlank(currentEmailAddress))
-		{
-			assertThat(docOutboundLog.getCurrentEMailAddress()).isEqualTo(currentEmailAddress);
-		}
+		row.getAsOptionalString(I_C_Doc_Outbound_Log.COLUMNNAME_CurrentEMailAddress)
+				.filter(Check::isNotBlank)
+				.ifPresent(currentEmailAddress -> assertThat(docOutboundLog.getCurrentEMailAddress()).isEqualTo(currentEmailAddress));
 
-		final String bpIdentifier = DataTableUtil.extractStringOrNullForColumnName(row, "OPT." + COLUMNNAME_C_BPartner_ID + "." + TABLECOLUMN_IDENTIFIER);
-		if (Check.isNotBlank(bpIdentifier))
-		{
-			final I_C_BPartner bPartner = bpartnerTable.get(bpIdentifier);
-			assertThat(bPartner).isNotNull();
+		row.getAsOptionalIdentifier(I_C_Doc_Outbound_Log.COLUMNNAME_CurrentEMailRecipient_ID)
+				.ifPresent(recipientIdentifier -> {
+					final I_AD_User expectedRecipient = userTable.get(recipientIdentifier);
+					assertThat(docOutboundLog.getCurrentEMailRecipient_ID())
+							.as("CurrentEMailRecipient_ID")
+							.isEqualTo(expectedRecipient.getAD_User_ID());
+				});
 
-			assertThat(docOutboundLog.getC_BPartner_ID()).isEqualTo(bPartner.getC_BPartner_ID());
-		}
+		row.getAsOptionalIdentifier(COLUMNNAME_C_BPartner_ID)
+				.ifPresent(bpIdentifier -> {
+					final I_C_BPartner bPartner = bpartnerTable.get(bpIdentifier);
+					assertThat(bPartner).isNotNull();
 
-		final String docBaseType = DataTableUtil.extractStringOrNullForColumnName(row, "OPT." + I_C_DocType.COLUMNNAME_DocBaseType);
-		if (Check.isNotBlank(docBaseType))
-		{
-			final I_C_DocType docType = load(docOutboundLog.getC_DocType_ID(), I_C_DocType.class);
-			assertThat(docType.getDocBaseType()).isEqualTo(docBaseType);
-		}
+					assertThat(docOutboundLog.getC_BPartner_ID()).isEqualTo(bPartner.getC_BPartner_ID());
+				});
 
-		final String docStatus = DataTableUtil.extractStringOrNullForColumnName(row, "OPT." + I_C_Doc_Outbound_Log.COLUMNNAME_DocStatus);
-		if (Check.isNotBlank(docStatus))
-		{
-			assertThat(docOutboundLog.getDocStatus()).isEqualTo(docStatus);
-		}
+		row.getAsOptionalString(I_C_DocType.COLUMNNAME_DocBaseType)
+				.filter(Check::isNotBlank)
+				.ifPresent(docBaseType -> {
+					final I_C_DocType docType = load(docOutboundLog.getC_DocType_ID(), I_C_DocType.class);
+					assertThat(docType.getDocBaseType()).isEqualTo(docBaseType);
+				});
+
+		row.getAsOptionalString(I_C_Doc_Outbound_Log.COLUMNNAME_DocStatus)
+				.filter(Check::isNotBlank)
+				.ifPresent(docStatus -> assertThat(docOutboundLog.getDocStatus()).isEqualTo(docStatus));
 	}
 
 	@NonNull
-	private TableRecordReference getTableRecordReference(@NonNull final Map<String, String> row)
+	private TableRecordReference getTableRecordReference(@NonNull final DataTableRow row)
 	{
-		final String recordIdentifier = DataTableUtil.extractStringForColumnName(row, COLUMNNAME_Record_ID + "." + TABLECOLUMN_IDENTIFIER);
-		final String tableName = DataTableUtil.extractStringForColumnName(row, I_AD_Table.Table_Name + "." + I_AD_Table.COLUMNNAME_Name);
+		final StepDefDataIdentifier recordIdentifier = row.getAsIdentifier(COLUMNNAME_Record_ID);
+		final String tableName = row.getAsString(I_AD_Table.Table_Name + "." + I_AD_Table.COLUMNNAME_Name);
 
 		if (I_C_Order.Table_Name.equals(tableName))
 		{
@@ -199,6 +237,13 @@ public class C_Doc_Outbound_Log_StepDef
 			assertThat(report).isNotNull();
 
 			return TableRecordReference.of(report);
+		}
+		else if (I_C_DunningDoc.Table_Name.equals(tableName))
+		{
+			final I_C_DunningDoc dunningDoc = dunningDocTable.get(recordIdentifier);
+			assertThat(dunningDoc).isNotNull();
+
+			return TableRecordReference.of(dunningDoc);
 		}
 		else
 		{
@@ -251,7 +296,7 @@ public class C_Doc_Outbound_Log_StepDef
 		printingQueueBL.printArchive(printArchiveParameters);
 	}
 
-	private boolean retrieveDocOutboundLog(@NonNull final Map<String, String> row)
+	private boolean retrieveDocOutboundLog(@NonNull final DataTableRow row)
 	{
 		final TableRecordReference recordReference = getTableRecordReference(row);
 
@@ -266,8 +311,7 @@ public class C_Doc_Outbound_Log_StepDef
 			return false;
 		}
 
-		final String docOutBoundIdentifier = DataTableUtil.extractStringForColumnName(row, I_C_Doc_Outbound_Log.COLUMNNAME_C_Doc_Outbound_Log_ID + "." + TABLECOLUMN_IDENTIFIER);
-		docOutboundLogTable.putOrReplace(docOutBoundIdentifier, docOutboundLog);
+		row.getAsIdentifier(I_C_Doc_Outbound_Log.COLUMNNAME_C_Doc_Outbound_Log_ID).putOrReplace(docOutboundLogTable, docOutboundLog);
 		return true;
 	}
 }
