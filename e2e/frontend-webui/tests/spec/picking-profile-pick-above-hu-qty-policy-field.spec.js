@@ -80,15 +80,16 @@ Language under test: ${language}.
       await test.step('Open the picking-profile record', async () => {
         await MasterWindowPage.goto(PICKING_PROFILE_WINDOW_ID);
 
-        await page.locator('.table-row').first().waitFor({ state: 'visible', timeout: VERY_SLOW_ACTION_TIMEOUT });
-        await page.locator('.table-row').first().dblclick();
+        const firstRow = page.locator('[data-testid^="table-row-"]').first();
+        await firstRow.waitFor({ state: 'visible', timeout: VERY_SLOW_ACTION_TIMEOUT });
+        await firstRow.dblclick();
 
         await page.waitForURL(new RegExp(`/window/${PICKING_PROFILE_WINDOW_ID}/\\d+`), { timeout: VERY_SLOW_ACTION_TIMEOUT });
         const match = page.url().match(new RegExp(`/window/${PICKING_PROFILE_WINDOW_ID}/(\\d+)`));
         profileRecordId = match && match[1];
         expect(profileRecordId, 'picking-profile record id must be resolvable from the detail URL').toBeTruthy();
 
-        await page.locator('.panel-bordered, .header-breadcrumb-name').first().waitFor({ state: 'visible', timeout: VERY_SLOW_ACTION_TIMEOUT });
+        await page.locator(FIELD_WRAPPER).waitFor({ state: 'visible', timeout: VERY_SLOW_ACTION_TIMEOUT });
       });
 
       // Mandatory: the record must be valid, else field changes are silently discarded.
@@ -125,7 +126,7 @@ Language under test: ${language}.
       // 6. Reload and assert the stored value is BLOCK (end-state assertion).
       await test.step('Reload and assert BLOCK persisted', async () => {
         await page.reload();
-        await page.locator('.panel-bordered, .header-breadcrumb-name').first().waitFor({ state: 'visible', timeout: VERY_SLOW_ACTION_TIMEOUT });
+        await page.locator(FIELD_WRAPPER).waitFor({ state: 'visible', timeout: VERY_SLOW_ACTION_TIMEOUT });
         await fieldWrapper.waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
         await fieldWrapper.scrollIntoViewIfNeeded();
 
