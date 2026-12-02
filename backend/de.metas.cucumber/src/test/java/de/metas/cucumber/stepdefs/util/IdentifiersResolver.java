@@ -22,16 +22,22 @@
 
 package de.metas.cucumber.stepdefs.util;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.model.I_SAP_GLJournal;
 import de.metas.allocation.api.PaymentAllocationId;
+import de.metas.cucumber.stepdefs.C_BP_BankAccount_StepDefData;
+import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.M_Locator_StepDefData;
+import de.metas.cucumber.stepdefs.StepDefData;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.allocation.C_AllocationHdr_StepDefData;
+import de.metas.cucumber.stepdefs.bankStatement.C_BankStatement_StepDefData;
 import de.metas.cucumber.stepdefs.costing.M_CostRevaluation_StepDefData;
 import de.metas.cucumber.stepdefs.customs.C_Customs_Invoice_StepDefData;
 import de.metas.cucumber.stepdefs.dunning.C_DunningDoc_StepDefData;
+import de.metas.cucumber.stepdefs.gljournal.GL_Journal_StepDefData;
 import de.metas.cucumber.stepdefs.gljournal_sap.SAP_GLJournal_StepDefData;
 import de.metas.cucumber.stepdefs.inventory.M_Inventory_StepDefData;
 import de.metas.cucumber.stepdefs.invoice.C_Invoice_StepDefData;
@@ -40,6 +46,7 @@ import de.metas.cucumber.stepdefs.order.C_Order_MFGWarehouse_Report_StepDefData;
 import de.metas.cucumber.stepdefs.order.C_OrderLine_StepDefData;
 import de.metas.cucumber.stepdefs.order.C_Order_StepDefData;
 import de.metas.cucumber.stepdefs.payment.C_Payment_StepDefData;
+import de.metas.cucumber.stepdefs.payment.sepa.C_BP_BankAccount_DirectDebitMandate_StepDefData;
 import de.metas.cucumber.stepdefs.pporder.PP_Cost_Collector_StepDefData;
 import de.metas.cucumber.stepdefs.pporder.PP_Order_StepDefData;
 import de.metas.cucumber.stepdefs.shipment.M_InOut_StepDefData;
@@ -59,10 +66,14 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.adempiere.util.lang.impl.TableRecordReferenceSet;
 import org.compiere.model.I_C_AllocationHdr;
+import org.compiere.model.I_C_BP_BankAccount;
+import org.compiere.model.I_C_BPartner;
+import org.compiere.model.I_C_BankStatement;
 import org.compiere.model.I_C_Customs_Invoice;
 import org.compiere.model.I_C_Invoice;
 import org.compiere.model.I_C_OrderLine;
 import org.compiere.model.I_C_Payment;
+import org.compiere.model.I_GL_Journal;
 import org.compiere.model.I_M_CostRevaluation;
 import org.compiere.model.I_M_InOut;
 import org.compiere.model.I_M_Inventory;
@@ -95,8 +106,52 @@ public class IdentifiersResolver
 	@NonNull private final PP_Order_StepDefData ppOrderTable;
 	@NonNull private final C_Order_MFGWarehouse_Report_StepDefData checkupReportTable;
 	@NonNull private final SAP_GLJournal_StepDefData sapGLJournalTable;
+	@NonNull private final GL_Journal_StepDefData glJournalTable;
+	@NonNull private final C_BankStatement_StepDefData bankStatementTable;
 	@NonNull private final C_Customs_Invoice_StepDefData customsInvoiceTable;
 	@NonNull private final M_Locator_StepDefData locatorTable;
+	@NonNull private final C_BPartner_StepDefData bpartnerTable;
+	@NonNull private final C_BP_BankAccount_StepDefData bankAccountTable;
+	@NonNull private final C_BP_BankAccount_DirectDebitMandate_StepDefData mandateTable;
+
+	/**
+	 * @return every registered StepDefData; {@code checkupReportTable} is not a StepDefData, so it is not part of this list
+	 */
+	private ImmutableList<StepDefData<?>> getStepDefDatas()
+	{
+		return ImmutableList.of(invoiceTable, paymentTable, allocationTable, matchInvTable, inOutTable, inventoryTable, orderTable, orderLineTable,
+				dunningDocTable, ppCostCollectorTable, costRevaluationTable, shipperTransportationTable, ppOrderTable, sapGLJournalTable,
+				customsInvoiceTable, locatorTable, bpartnerTable, bankAccountTable, mandateTable, glJournalTable, bankStatementTable);
+	}
+
+	@NonNull
+	public StepDefData<?> getStepDefDataByTableName(@NonNull final String tableName)
+	{
+		final ImmutableList<StepDefData<?>> matches = getStepDefDatas().stream()
+				.filter(stepDefData -> tableName.equals(stepDefData.getTableName()))
+				.collect(ImmutableList.toImmutableList());
+		if (matches.isEmpty())
+		{
+			final ImmutableList<StepDefData<?>> pojoStepDefDatas = getStepDefDatas().stream()
+					.filter(stepDefData -> stepDefData.getTableName() == null)
+					.collect(ImmutableList.toImmutableList());
+			throw new AdempiereException("No StepDefData with a model interface registered for table " + tableName
+					+ "; StepDefData that hold POJOs cannot be looked up by table name: " + pojoStepDefDatas);
+		}
+		else if (matches.size() > 1)
+		{
+			throw new AdempiereException("More than one StepDefData registered for table " + tableName + ": " + matches);
+		}
+		return matches.get(0);
+	}
+
+	/**
+	 * Registers the record referenced by {@code recordRef} under {@code identifier}, in the StepDefData that is responsible for the record's table.
+	 */
+	public void putRecord(@NonNull final StepDefDataIdentifier identifier, @NonNull final TableRecordReference recordRef)
+	{
+		getStepDefDataByTableName(recordRef.getTableName()).putRecord(identifier, recordRef);
+	}
 
 	@NonNull
 	public ImmutableSet<TableRecordReference> getTableRecordReferencesOfCommaSeparatedIdentifiers(@Nullable final String commaSeparatedIdentifiers)
@@ -173,11 +228,27 @@ public class IdentifiersResolver
 		sapGLJournalTable.getIdOptional(identifier)
 				.map(id -> TableRecordReference.of(I_SAP_GLJournal.Table_Name, id))
 				.ifPresent(result::add);
+		glJournalTable.getOptional(identifier)
+				.map(glJournal -> TableRecordReference.of(I_GL_Journal.Table_Name, glJournal.getGL_Journal_ID()))
+				.ifPresent(result::add);
+		bankStatementTable.getOptional(identifier)
+				.map(bankStatement -> TableRecordReference.of(I_C_BankStatement.Table_Name, bankStatement.getC_BankStatement_ID()))
+				.ifPresent(result::add);
 		customsInvoiceTable.getIdOptional(identifier)
 				.map(id -> TableRecordReference.of(I_C_Customs_Invoice.Table_Name, id))
 				.ifPresent(result::add);
 		locatorTable.getIdOptional(identifier)
 				.map(id -> TableRecordReference.of(I_M_Locator.Table_Name, id))
+				.ifPresent(result::add);
+
+		bpartnerTable.getIdOptional(identifier)
+				.map(id -> TableRecordReference.of(I_C_BPartner.Table_Name, id))
+				.ifPresent(result::add);
+		bankAccountTable.getIdOptional(identifier)
+				.map(id -> TableRecordReference.of(I_C_BP_BankAccount.Table_Name, id))
+				.ifPresent(result::add);
+		mandateTable.getOptional(identifier)
+				.map(TableRecordReference::of)
 				.ifPresent(result::add);
 
 		if (result.isEmpty())

@@ -96,6 +96,7 @@ import static de.metas.contracts.bpartner.process.C_BPartner_MoveToAnotherOrg_Pr
 import static de.metas.cucumber.stepdefs.StepDefConstants.ORG_ID;
 import static de.metas.cucumber.stepdefs.StepDefConstants.TABLECOLUMN_IDENTIFIER;
 import static de.metas.invoicecandidate.model.I_C_BPartner.COLUMNNAME_PO_InvoiceLine_Aggregation_ID;
+import static de.metas.invoicecandidate.model.I_C_BPartner.COLUMNNAME_SO_InvoiceLine_Aggregation_ID;
 import static de.metas.invoicecandidate.model.I_C_BPartner.COLUMNNAME_SO_Invoice_Aggregation_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.compiere.model.I_C_BPartner.COLUMNNAME_AD_Language;
@@ -452,6 +453,13 @@ public class C_BPartner_StepDef
 					.value(paymentTermValue)
 					.build()).getRepoId());
 		}
+		else
+		{
+			// identifier of a payment term created by "metasfresh contains C_PaymentTerm"; unknown identifiers fail
+			row.getAsOptionalIdentifier(I_C_BPartner.COLUMNNAME_C_PaymentTerm_ID)
+					.map(paymentTermTable::getId)
+					.ifPresent(paymentTermId -> bPartnerRecord.setC_PaymentTerm_ID(paymentTermId.getRepoId()));
+		}
 
 		final String paymentTermPOValue = row.getAsOptionalString(I_C_BPartner.COLUMNNAME_PO_PaymentTerm_ID + ".Value").orElse(null);
 		if (Check.isNotBlank(paymentTermPOValue))
@@ -645,6 +653,10 @@ public class C_BPartner_StepDef
 		row.getAsOptionalIdentifier(COLUMNNAME_SO_Invoice_Aggregation_ID)
 				.map(aggregationTable::get)
 				.ifPresent(aggregationRecord -> bPartner.setSO_Invoice_Aggregation_ID(aggregationRecord.getC_Aggregation_ID()));
+
+		row.getAsOptionalIdentifier(COLUMNNAME_SO_InvoiceLine_Aggregation_ID)
+				.map(aggregationTable::get)
+				.ifPresent(aggregationRecord -> bPartner.setSO_InvoiceLine_Aggregation_ID(aggregationRecord.getC_Aggregation_ID()));
 
 		row.getAsOptionalIdentifier(COLUMNNAME_PO_InvoiceLine_Aggregation_ID)
 				.map(aggregationTable::get)

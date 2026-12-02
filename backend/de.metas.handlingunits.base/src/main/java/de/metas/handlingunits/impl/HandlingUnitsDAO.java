@@ -34,11 +34,13 @@ import de.metas.distribution.ddorder.movement.schedule.DDOrderMoveScheduleReposi
 import de.metas.handlingunits.HUItemType;
 import de.metas.handlingunits.HUIteratorListenerAdapter;
 import de.metas.handlingunits.HUPIItemProductId;
+import de.metas.product.ProductId;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.HuItemId;
 import de.metas.handlingunits.HuPackingInstructionsId;
 import de.metas.handlingunits.HuPackingInstructionsIdAndCaption;
 import de.metas.handlingunits.HuPackingInstructionsItemId;
+import de.metas.handlingunits.ParentLUPIsQuery;
 import de.metas.handlingunits.HuPackingInstructionsVersionId;
 import de.metas.handlingunits.HuPackingMaterialId;
 import de.metas.handlingunits.HuUnitType;
@@ -106,6 +108,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -520,7 +523,7 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 			@Nullable final BPartnerId bpartnerId)
 	{
 		final I_M_HU_PI_Version version = retrievePICurrentVersion(piId);
-		final List<I_M_HU_PI_Item> piItems = retrievePIItems(version, itemType, bpartnerId, null);
+		final List<I_M_HU_PI_Item> piItems = retrievePIItems(version, itemType, bpartnerId, null, null);
 		return !piItems.isEmpty() ? Optional.of(piItems.get(0)) : Optional.empty();
 	}
 
@@ -530,7 +533,7 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 			@Nullable final HUItemType itemType,
 			@Nullable final BPartnerId bpartnerId)
 	{
-		final List<I_M_HU_PI_Item> piItems = retrievePIItems(version, itemType != null ? itemType.getCode() : null, bpartnerId, null);
+		final List<I_M_HU_PI_Item> piItems = retrievePIItems(version, itemType != null ? itemType.getCode() : null, bpartnerId, null, null);
 		return !piItems.isEmpty() ? Optional.of(piItems.get(0)) : Optional.empty();
 	}
 
@@ -540,8 +543,18 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 			@NonNull final HuPackingInstructionsId includedPIId,
 			@Nullable final BPartnerId bpartnerId)
 	{
+		return retrieveFirstPIItem(piId, includedPIId, bpartnerId, null);
+	}
+
+	@Override
+	public Optional<I_M_HU_PI_Item> retrieveFirstPIItem(
+			@NonNull final HuPackingInstructionsId piId,
+			@NonNull final HuPackingInstructionsId includedPIId,
+			@Nullable final BPartnerId bpartnerId,
+			@Nullable final ProductId productId)
+	{
 		final I_M_HU_PI_Version version = retrievePICurrentVersion(piId);
-		final List<I_M_HU_PI_Item> piItems = retrievePIItems(version, X_M_HU_PI_Item.ITEMTYPE_HandlingUnit, bpartnerId, includedPIId);
+		final List<I_M_HU_PI_Item> piItems = retrievePIItems(version, X_M_HU_PI_Item.ITEMTYPE_HandlingUnit, bpartnerId, includedPIId, productId);
 		return !piItems.isEmpty() ? Optional.of(piItems.get(0)) : Optional.empty();
 	}
 
@@ -569,13 +582,13 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 			@NonNull final I_M_HU_PI_Version version,
 			@Nullable final BPartnerId bpartnerId)
 	{
-		return retrievePIItems(version, null, bpartnerId, null);
+		return retrievePIItems(version, null, bpartnerId, null, null);
 	}
 
 	@Override
 	public I_M_HU_PI_Item retrievePIItemMaterial(@NonNull final I_M_HU_PI_Version version)
 	{
-		final List<I_M_HU_PI_Item> materialItems = retrievePIItems(version, X_M_HU_PI_Item.ITEMTYPE_Material, null, null);
+		final List<I_M_HU_PI_Item> materialItems = retrievePIItems(version, X_M_HU_PI_Item.ITEMTYPE_Material, null, null, null);
 		if (materialItems.isEmpty())
 		{
 			throw new AdempiereException("No material items found for " + version);
@@ -594,7 +607,8 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 			@NonNull final I_M_HU_PI_Version version,
 			@Nullable final String expectedItemType,
 			@Nullable final BPartnerId bpartnerId,
-			@Nullable final HuPackingInstructionsId includedPIId)
+			@Nullable final HuPackingInstructionsId includedPIId,
+			@Nullable final ProductId productId)
 	{
 		final Properties ctx = InterfaceWrapperHelper.getCtx(version);
 		final String trxName = InterfaceWrapperHelper.getTrxName(version);
@@ -653,6 +667,13 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 					// does not matter if we were asked for a specific partner because this is a generic item
 				}
 
+				// an item carrying a product is eligible only for that very product (never for a product-less caller)
+				final ProductId itemProductId = ProductId.ofRepoIdOrNull(piItem.getM_Product_ID());
+				if (itemProductId != null && !ProductId.equals(itemProductId, productId))
+				{
+					continue;
+				}
+
 				if (includedPIId != null)
 				{
 					final HuPackingInstructionsId itemIncludedPIId = HuPackingInstructionsId.ofRepoIdOrNull(piItem.getIncluded_HU_PI_ID());
@@ -666,6 +687,9 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 
 			piItems.add(piItem);
 		}
+
+		// product-specific HU items first; the sort is stable, so the existing order is kept within each group
+		piItems.sort(Comparator.comparing((I_M_HU_PI_Item item) -> X_M_HU_PI_Item.ITEMTYPE_HandlingUnit.equals(item.getItemType()) && item.getM_Product_ID() > 0 ? 0 : 1));
 
 		return Collections.unmodifiableList(piItems);
 	}
@@ -844,11 +868,21 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 			@Nullable final HuUnitType huUnitType,
 			@Nullable final BPartnerId bpartnerId)
 	{
+		return retrieveParentPIItemsForParentPI(huPI, huUnitType, bpartnerId, null);
+	}
+
+	@Override
+	public List<I_M_HU_PI_Item> retrieveParentPIItemsForParentPI(
+			@NonNull final I_M_HU_PI huPI,
+			@Nullable final HuUnitType huUnitType,
+			@Nullable final BPartnerId bpartnerId,
+			@Nullable final ProductId productId)
+	{
 		final Properties ctx = InterfaceWrapperHelper.getCtx(huPI);
 		final String trxName = InterfaceWrapperHelper.getTrxName(huPI);
 		final HuPackingInstructionsId packingInstructionsId = HuPackingInstructionsId.ofRepoId(huPI.getM_HU_PI_ID());
 
-		return retrieveParentPIItemsForParentPI(ctx, packingInstructionsId, huUnitType, bpartnerId, trxName);
+		return retrieveParentPIItemsForParentPI(ctx, packingInstructionsId, huUnitType, bpartnerId, productId, trxName);
 	}
 
 	@Override
@@ -857,7 +891,17 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 			@Nullable final HuUnitType huUnitType,
 			@Nullable final BPartnerId bpartnerId)
 	{
-		return retrieveParentPIItemsForParentPI(Env.getCtx(), packingInstructionsId, huUnitType, bpartnerId, ITrx.TRXNAME_None);
+		return retrieveParentPIItemsForParentPI(packingInstructionsId, huUnitType, bpartnerId, null);
+	}
+
+	@Override
+	public List<I_M_HU_PI_Item> retrieveParentPIItemsForParentPI(
+			@NonNull final HuPackingInstructionsId packingInstructionsId,
+			@Nullable final HuUnitType huUnitType,
+			@Nullable final BPartnerId bpartnerId,
+			@Nullable final ProductId productId)
+	{
+		return retrieveParentPIItemsForParentPI(Env.getCtx(), packingInstructionsId, huUnitType, bpartnerId, productId, ITrx.TRXNAME_None);
 	}
 
 	List<I_M_HU_PI_Item> retrieveParentPIItemsForParentPI(
@@ -865,6 +909,7 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 			@NonNull final HuPackingInstructionsId packingInstructionsId,
 			@Nullable final HuUnitType huUnitType,
 			@Nullable final BPartnerId bpartnerId,
+			@Nullable final ProductId productId,
 			@CacheTrx final String trxName)
 	{
 		final IQueryBuilder<I_M_HU_PI_Item> piItemsQueryBuilder = queryBL.createQueryBuilder(I_M_HU_PI_Item.class, ctx, trxName)
@@ -882,7 +927,14 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 		// Fetch only those PI Items which have set our BPartner or who don't have set a BPartner at all
 		// ... and put first those with specific partner
 		piItemsQueryBuilder.addInArrayFilter(I_M_HU_PI_Item.COLUMNNAME_C_BPartner_ID, null, bpartnerId);
+
+		//
+		// Fetch only those PI Items which have set our product or who don't have set a product at all.
+		// Without a product, only the product-less items are eligible.
+		addProductFilter(piItemsQueryBuilder, productId);
+
 		piItemsQueryBuilder.orderBy()
+				.addColumn(I_M_HU_PI_Item.COLUMNNAME_M_Product_ID, Direction.Descending, Nulls.Last) // lines with product set, first
 				.addColumn(I_M_HU_PI_Item.COLUMNNAME_C_BPartner_ID, Direction.Descending, Nulls.Last) // lines with BPartner set, first
 				.addColumn(I_M_HU_PI_Item.COLUMNNAME_M_HU_PI_Item_ID, Direction.Ascending, Nulls.Last) // just to have a predictable order
 		;
@@ -932,8 +984,65 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 		return parentPIItems;
 	}
 
+	/**
+	 * Note: a parent built from a product-specific PI item keeps that item for any further child of the given PI (also if it holds aggregated TUs),
+	 * whatever the child's product is (different products on the same parent are allowed).
+	 */
 	@Override
 	public I_M_HU_PI_Item retrieveParentPIItemForChildHUOrNull(final I_M_HU parentHU, final I_M_HU_PI piOfChildHU, final IContextAware ctx)
+	{
+		// a parent that was built from a product-specific PI item keeps that item for the child PI
+		// (the query below has no product context, so it would never return it)
+		// (an LU holding aggregated TUs has them under an aggregate item; that item also carries the PI item)
+		for (final I_M_HU_Item existingItem : retrieveItems(parentHU))
+		{
+			if (!HUItemType.HandlingUnit.getCode().equals(existingItem.getItemType())
+					&& !HUItemType.HUAggregate.getCode().equals(existingItem.getItemType()))
+			{
+				continue;
+			}
+
+			final I_M_HU_PI_Item existingPIItem = existingItem.getM_HU_PI_Item();
+			if (existingPIItem != null
+					&& existingPIItem.isActive()
+					&& existingPIItem.getM_Product_ID() > 0
+					&& existingPIItem.getIncluded_HU_PI_ID() == piOfChildHU.getM_HU_PI_ID())
+			{
+				return existingPIItem;
+			}
+		}
+
+		final IQueryBuilder<I_M_HU_PI_Item> queryBuilder = createParentPIItemsForChildHUQuery(parentHU, piOfChildHU, ctx);
+
+		// no product in context: product-specific items are not eligible
+		addProductFilter(queryBuilder, null);
+
+		return orderParentPIItemsForChildHU(queryBuilder)
+				.create()
+				.first();
+	}
+
+	@Override
+	@Nullable
+	public I_M_HU_PI_Item retrieveProductSpecificParentPIItemForChildHUOrNull(
+			final I_M_HU parentHU,
+			final I_M_HU_PI piOfChildHU,
+			@Nullable final ProductId childProductId,
+			final IContextAware ctx)
+	{
+		final List<I_M_HU_PI_Item> productSpecificItems = orderParentPIItemsForChildHU(
+				createParentPIItemsForChildHUQuery(parentHU, piOfChildHU, ctx)
+						.addNotNull(I_M_HU_PI_Item.COLUMNNAME_M_Product_ID))
+				.create()
+				.list();
+
+		return productSpecificItems.stream()
+				.filter(productSpecificItem -> ProductId.equals(ProductId.ofRepoIdOrNull(productSpecificItem.getM_Product_ID()), childProductId))
+				.findFirst()
+				.orElseGet(() -> productSpecificItems.isEmpty() ? null : productSpecificItems.get(0));
+	}
+
+	private IQueryBuilder<I_M_HU_PI_Item> createParentPIItemsForChildHUQuery(final I_M_HU parentHU, final I_M_HU_PI piOfChildHU, final IContextAware ctx)
 	{
 		return queryBL.createQueryBuilder(I_M_HU_PI_Item.class, ctx)
 				.addOnlyActiveRecordsFilter()
@@ -945,19 +1054,88 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 				.addEqualsFilter(I_M_HU_PI_Item.COLUMNNAME_Included_HU_PI_ID, piOfChildHU.getM_HU_PI_ID())
 
 				// it either has no C_BPartner_ID or a matching one
-				.addInArrayFilter(I_M_HU_PI_Item.COLUMNNAME_C_BPartner_ID, null, parentHU.getC_BPartner_ID())
+				.addInArrayFilter(I_M_HU_PI_Item.COLUMNNAME_C_BPartner_ID, null, parentHU.getC_BPartner_ID());
+	}
 
-				// order by C_BPartner_ID descending to favor any piItem with a matching C_BPartner_ID
-				.orderByDescending(I_M_HU_PI_Item.COLUMNNAME_C_BPartner_ID)
-
-				.create()
-				.first();
+	private static IQueryBuilder<I_M_HU_PI_Item> orderParentPIItemsForChildHU(final IQueryBuilder<I_M_HU_PI_Item> queryBuilder)
+	{
+		return queryBuilder
+				.orderBy()
+				// NULLS FIRST is what orderByDescending(C_BPartner_ID) always did, so the order is unchanged
+				.addColumn(I_M_HU_PI_Item.COLUMNNAME_C_BPartner_ID, Direction.Descending, Nulls.First)
+				.addColumn(I_M_HU_PI_Item.COLUMNNAME_M_HU_PI_Item_ID)
+				.endOrderBy();
 	}
 
 	@Override
 	public ImmutableSet<HuPackingInstructionsIdAndCaption> retrieveParentLUPIs(
 			@NonNull final Set<HuPackingInstructionsItemId> piItemIds,
 			@Nullable final BPartnerId bpartnerId)
+	{
+		return retrieveParentLUPIs(piItemIds, bpartnerId, false, null);
+	}
+
+	@Override
+	public ImmutableSet<HuPackingInstructionsIdAndCaption> retrieveParentLUPIsForProduct(
+			@NonNull final Set<HuPackingInstructionsItemId> piItemIds,
+			@Nullable final BPartnerId bpartnerId,
+			@Nullable final ProductId productId)
+	{
+		return retrieveParentLUPIs(piItemIds, bpartnerId, true, productId);
+	}
+
+	@Override
+	public ImmutableSet<HuPackingInstructionsIdAndCaption> retrieveParentLUPIsForProducts(
+			@NonNull final Collection<ParentLUPIsQuery> queries,
+			@Nullable final BPartnerId bpartnerId)
+	{
+		final ImmutableSet<ParentLUPIsQuery> distinctQueries = ImmutableSet.copyOf(queries);
+		if (distinctQueries.isEmpty())
+		{
+			return ImmutableSet.of();
+		}
+		else if (distinctQueries.size() == 1)
+		{
+			final ParentLUPIsQuery query = distinctQueries.iterator().next();
+			return retrieveParentLUPIsForProduct(query.getPiItemIds(), bpartnerId, query.getProductId());
+		}
+
+		final ImmutableSet<HuPackingInstructionsItemId> allPIItemIds = distinctQueries.stream()
+				.flatMap(query -> query.getPiItemIds().stream())
+				.collect(ImmutableSet.toImmutableSet());
+
+		// One walk without product filter. If it passes no product-specific item, every product filter is a no-op, so its result is the union.
+		final AtomicBoolean productSpecificItemFound = new AtomicBoolean(false);
+		final ImmutableSet<HuPackingInstructionsIdAndCaption> luPIsOfAnyProduct = retrieveParentLUPIs(allPIItemIds, bpartnerId, false, null, productSpecificItemFound);
+		if (!productSpecificItemFound.get())
+		{
+			return luPIsOfAnyProduct;
+		}
+
+		return distinctQueries.stream()
+				.flatMap(query -> retrieveParentLUPIsForProduct(query.getPiItemIds(), bpartnerId, query.getProductId()).stream())
+				.collect(ImmutableSet.toImmutableSet());
+	}
+
+	private ImmutableSet<HuPackingInstructionsIdAndCaption> retrieveParentLUPIs(
+			@NonNull final Set<HuPackingInstructionsItemId> piItemIds,
+			@Nullable final BPartnerId bpartnerId,
+			final boolean isFilterByProduct,
+			@Nullable final ProductId productId)
+	{
+		return retrieveParentLUPIs(piItemIds, bpartnerId, isFilterByProduct, productId, null);
+	}
+
+	/**
+	 * @param isFilterByProduct        if {@code true}, every level only follows items without product and items for {@code productId} (see {@link #addProductFilter(IQueryBuilder, ProductId)})
+	 * @param productSpecificItemFound if not {@code null}, set to {@code true} when a followed parent item is product-specific (one extra query per level)
+	 */
+	private ImmutableSet<HuPackingInstructionsIdAndCaption> retrieveParentLUPIs(
+			@NonNull final Set<HuPackingInstructionsItemId> piItemIds,
+			@Nullable final BPartnerId bpartnerId,
+			final boolean isFilterByProduct,
+			@Nullable final ProductId productId,
+			@Nullable final AtomicBoolean productSpecificItemFound)
 	{
 		if (piItemIds.isEmpty())
 		{
@@ -973,10 +1151,22 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 		{
 			final HashSet<HuPackingInstructionsVersionId> parentPIVersionIdsToCheck = new HashSet<>();
 
-			queryBL.createQueryBuilder(I_M_HU_PI_Item.class)
+			final IQueryBuilder<I_M_HU_PI_Item> parentItemsQueryBuilder = queryBL.createQueryBuilder(I_M_HU_PI_Item.class)
 					.addOnlyActiveRecordsFilter()
 					.addInArrayFilter(I_M_HU_PI_Item.COLUMNNAME_Included_HU_PI_ID, piIdsToCheck)
-					.addInArrayFilter(I_M_HU_PI_Item.COLUMNNAME_C_BPartner_ID, null, bpartnerId)
+					.addInArrayFilter(I_M_HU_PI_Item.COLUMNNAME_C_BPartner_ID, null, bpartnerId);
+			if (isFilterByProduct)
+			{
+				addProductFilter(parentItemsQueryBuilder, productId);
+			}
+			if (productSpecificItemFound != null
+					&& !productSpecificItemFound.get()
+					&& parentItemsQueryBuilder.copy().addNotNull(I_M_HU_PI_Item.COLUMNNAME_M_Product_ID).create().anyMatch())
+			{
+				productSpecificItemFound.set(true);
+			}
+
+			parentItemsQueryBuilder
 					.andCollect(I_M_HU_PI_Item.COLUMNNAME_M_HU_PI_Version_ID, I_M_HU_PI_Version.class)
 					.addOnlyActiveRecordsFilter()
 					.create()
@@ -1187,9 +1377,20 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 			@Nullable final String huUnitType,
 			@Nullable final BPartnerId bpartnerId)
 	{
+		return retrieveDefaultParentPIItem(huPI, huUnitType, bpartnerId, null);
+	}
+
+	@Override
+	@Nullable
+	public I_M_HU_PI_Item retrieveDefaultParentPIItem(
+			@NonNull final I_M_HU_PI huPI,
+			@Nullable final String huUnitType,
+			@Nullable final BPartnerId bpartnerId,
+			@Nullable final ProductId productId)
+	{
 		//
 		// Fetch all eligible parent PI Items
-		final List<I_M_HU_PI_Item> parentPIItems = retrieveParentPIItemsForParentPI(huPI, HuUnitType.ofNullableCode(huUnitType), bpartnerId);
+		final List<I_M_HU_PI_Item> parentPIItems = retrieveParentPIItemsForParentPI(huPI, HuUnitType.ofNullableCode(huUnitType), bpartnerId, productId);
 
 		//
 		// Case: no parent PI items found
@@ -1214,7 +1415,8 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 			// Get those PI Items which are about Default LUs
 			final List<I_M_HU_PI_Item> defaultLUPIItems = parentPIItems
 					.stream()
-					.sorted(Comparator.<I_M_HU_PI_Item, Integer>comparing(item -> isDefaultLU(item) ? 0 : 1) // defaults first
+					.sorted(Comparator.<I_M_HU_PI_Item, Integer>comparing(item -> item.getM_Product_ID() > 0 ? 0 : 1) // product-specific items first
+							.thenComparing(item -> isDefaultLU(item) ? 0 : 1) // defaults first
 							.thenComparing(item -> item.getQty().signum() > 0 ? 0 : 1) // those who have a finite Qty TUs/LU first
 							.thenComparing(I_M_HU_PI_Item::getM_HU_PI_Item_ID)) // by ID just to have a deterministic order
 					.collect(Collectors.toList());
@@ -1387,13 +1589,19 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 	@Override
 	public Optional<I_M_HU_PI_Item> getTUPIItemForLUPIAndItemProduct(final BPartnerId bpartnerId, final @NonNull HuPackingInstructionsId luPIId, final @NonNull HUPIItemProductId piItemProductId)
 	{
+		return getTUPIItemForLUPIAndItemProduct(bpartnerId, luPIId, piItemProductId, null);
+	}
+
+	@Override
+	public Optional<I_M_HU_PI_Item> getTUPIItemForLUPIAndItemProduct(final BPartnerId bpartnerId, final @NonNull HuPackingInstructionsId luPIId, final @NonNull HUPIItemProductId piItemProductId, @Nullable final ProductId productId)
+	{
 		final I_M_HU_PI_Version luPIVersion = retrievePICurrentVersionOrNull(luPIId);
 		if (luPIVersion == null || !luPIVersion.isActive() || !luPIVersion.isCurrent() || !X_M_HU_PI_Version.HU_UNITTYPE_LoadLogistiqueUnit.equals(luPIVersion.getHU_UnitType()))
 		{
 			return Optional.empty();
 		}
 
-		return queryBL.createQueryBuilder(I_M_HU_PI_Item_Product.class)
+		final IQueryBuilder<I_M_HU_PI_Item> luItemsQueryBuilder = queryBL.createQueryBuilder(I_M_HU_PI_Item_Product.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_HU_PI_Item_Product.COLUMNNAME_M_HU_PI_Item_Product_ID, piItemProductId)
 				.andCollect(I_M_HU_PI_Item_Product.COLUMNNAME_M_HU_PI_Item_ID, I_M_HU_PI_Item.class)
@@ -1409,8 +1617,34 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_HU_PI_Item.COLUMNNAME_ItemType, X_M_HU_PI_Item.ITEMTYPE_HandlingUnit)
 				.addEqualsFilter(I_M_HU_PI_Item.COLUMNNAME_M_HU_PI_Version_ID, luPIVersion.getM_HU_PI_Version_ID())
-				.orderBy(I_M_HU_PI_Item.COLUMNNAME_M_HU_PI_Version_ID)
+				.addInArrayFilter(I_M_HU_PI_Item.COLUMNNAME_C_BPartner_ID, bpartnerId, null) // the LU item, too, has to be for our partner or for none
+				;
+
+		addProductFilter(luItemsQueryBuilder, productId);
+
+		// same filter and order as retrieveParentPIItemsForParentPI, so this method and retrieveDefaultParentPIItem pick the same item of an LU PI
+		return luItemsQueryBuilder
+				.orderBy()
+				.addColumn(I_M_HU_PI_Item.COLUMNNAME_M_Product_ID, Direction.Descending, Nulls.Last) // lines with product set, first
+				.addColumn(I_M_HU_PI_Item.COLUMNNAME_C_BPartner_ID, Direction.Descending, Nulls.Last) // lines with BPartner set, first
+				.addColumn(I_M_HU_PI_Item.COLUMNNAME_M_HU_PI_Item_ID, Direction.Ascending, Nulls.Last) // just to have a predictable order
+				.endOrderBy()
 				.create()
 				.firstOptional(I_M_HU_PI_Item.class);
+	}
+
+	/**
+	 * Keeps only the items without product and, if {@code productId} is set, the items of that product.
+	 */
+	private static void addProductFilter(@NonNull final IQueryBuilder<I_M_HU_PI_Item> queryBuilder, @Nullable final ProductId productId)
+	{
+		if (productId != null)
+		{
+			queryBuilder.addInArrayFilter(I_M_HU_PI_Item.COLUMNNAME_M_Product_ID, null, productId);
+		}
+		else
+		{
+			queryBuilder.addEqualsFilter(I_M_HU_PI_Item.COLUMNNAME_M_Product_ID, null);
+		}
 	}
 }

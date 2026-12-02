@@ -1,6 +1,9 @@
 import { test, testContext } from '../../playwright.config';
-import { getPage } from './common';
+import { getPage, rememberSysconfigsToRestore, getSysconfigsToRestore, forgetSysconfigsToRestore } from './common';
 import { WEBAPI_BASE_URL } from './WebAPIValidation';
+
+// The webapi node (mailbox/cache endpoints live here), distinct from the app-node testing API.
+export { WEBAPI_BASE_URL };
 
 /**
  * Backend API client for interacting with /rest/api/v2/frontendTesting endpoints.
@@ -37,6 +40,7 @@ export const Backend = {
       );
 
       const responseBody = await response.json();
+      rememberSysconfigsToRestore(responseBody, request?.sysconfigs);
       assertNoErrors({ responseBody });
 
       // Mailboxes are created on the app node (:8282). MailService.findMailbox runs on
@@ -86,14 +90,10 @@ export const Backend = {
   /**
    * Set sysconfigs directly via /frontendTesting/setSysconfigs, independent of
    * masterdata creation. Unlike createMasterdata's `sysconfigs` option (which only
-   * runs once, before login), this can be called at ANY point in a test — including
-   * post-login cleanup (test.afterEach) — because the frontendTesting endpoint is
-   * exempted from auth (see FrontendTestingRestController#postConstruct:
-   * doNotAuthenticatePathsContaining(ENDPOINT)).
-   *
-   * Note: SysconfigCommand (the handler behind this endpoint) also resets the
-   * barcode-scanner sysconfigs to their defaults as a side effect on every call —
-   * harmless here since tests using this for cleanup don't touch those.
+   * runs once, before login), this can be called at ANY point in a test, because the
+   * frontendTesting endpoint is exempted from auth (see
+   * FrontendTestingRestController#postConstruct: doNotAuthenticatePathsContaining(ENDPOINT)).
+   * The previous values are restored after the test by the page fixture.
    *
    * Does NOT reset the AD_SysConfig cache on the webapi node — call
    * resetWebApiCaches() afterwards if a webapi-node-cached view depends on the
@@ -115,7 +115,45 @@ export const Backend = {
           `Failed to set sysconfigs: HTTP ${response.status()} ${response.statusText()}`
         );
       }
+      rememberSysconfigsToRestore(await response.json(), sysconfigs);
     }),
+
+  /**
+   * Restore the sysconfigs the current test overwrote (via createMasterdata or setSysconfigs) to
+   * their values from before the test. Called by the page fixture after every test, also a failed one.
+   * Afterwards the webapi caches are dropped, because a sysconfig can feed a webapi cache that no
+   * AD_SysConfig reset reaches (see resetWebApiCaches).
+   */
+  restoreSysconfigsChangedByTest: async () => {
+    const previousSysconfigs = getSysconfigsToRestore();
+    if (previousSysconfigs.length === 0) {
+      return;
+    }
+    await test.step('Backend: restore sysconfigs changed by the test', async () => {
+      const page = getPage();
+      const backendBaseUrl = await getBackendBaseUrl();
+      const response = await page.request.post(`${backendBaseUrl}/frontendTesting/restoreSysconfigs`, {
+        data: previousSysconfigs,
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!response.ok()) {
+        // The rows stay remembered, so the next test's restore retries them instead of starting on a dirty DB.
+        throw new Error(
+          `restoreSysconfigs failed: HTTP ${response.status()} ${response.statusText()} ${await response.text()}; ` +
+            `not restored: ${JSON.stringify(previousSysconfigs)}`
+        );
+      }
+      forgetSysconfigsToRestore();
+      // Both resets are needed: the AD_SysConfig one needs no login, the full one below does (401 before login).
+      await resetWebApiSysConfigCache();
+      // The full reset needs a logged-in webapi session (GET /cache/reset -> 401 otherwise). A test that
+      // failed before login never opened a sysconfig-dependent cached view, so only that case is skipped.
+      const resetResponse = await page.request.get(`${WEBAPI_BASE_URL}/cache/reset`);
+      if (!resetResponse.ok() && resetResponse.status() !== 401) {
+        throw new Error(`Failed to reset webapi caches: HTTP ${resetResponse.status()} ${resetResponse.statusText()}`);
+      }
+    });
+  },
 
   /**
    * Force the webapi node (8080) to drop ALL caches (global cacheMgt.reset()).
@@ -172,6 +210,61 @@ export const Backend = {
       assertNoErrors({ responseBody });
 
       return responseBody;
+    }),
+
+  /**
+   * Call a REST endpoint of the app server's API (the base of the testing API, e.g. the mobile picking API `/picking/...`)
+   * as the given user.
+   * @param {Object} options
+   * @param {string} options.method - HTTP method
+   * @param {string} options.path - path below the API base, e.g. `/picking/event`
+   * @param {Object} [options.data] - JSON request body
+   * @param {string} options.authToken - the user's auth token (e.g. `masterdata.login.user.token`)
+   * @returns {Promise<Object|null>} the parsed JSON response, null for an empty one
+   */
+  callAppApi: async ({ method, path, data, authToken }) => {
+    const page = getPage();
+    const backendBaseUrl = await getBackendBaseUrl();
+    const response = await page.request.fetch(`${backendBaseUrl}${path}`, {
+      method,
+      data,
+      headers: { 'Content-Type': 'application/json', Authorization: authToken },
+    });
+    const text = await response.text();
+    if (!response.ok()) {
+      throw Error(`${method} ${path} failed with HTTP ${response.status()}: ${text.substring(0, 1000)}`);
+    }
+    return text ? JSON.parse(text) : null;
+  },
+
+  /**
+   * Describe HUs by id (read-only), e.g. pallets built by a WebUI action whose ids are known only at runtime.
+   * @param {Object} options
+   * @param {Array<number|string>} [options.huIds] - M_HU_IDs to describe
+   * @param {number|string} [options.inventoryId] - M_Inventory_ID: also describe the HUs of its lines (e.g. the pallets built on completion)
+   * @returns {Promise<Array<{huId: number, topLevelHuId: number, huUnitType: string, storages: Object<string, string>, includedTUsCount: number, tuParentPIItemQtys: number[]}>>}
+   *   one entry per HU; storages map M_Product.Value to "<qty> <X12DE355>" (e.g. "160 PCE")
+   */
+  describeHUs: async ({ huIds = [], inventoryId = null }) =>
+    await test.step(`Backend: describe HUs ${[huIds.length ? huIds : null, inventoryId ? `of inventory ${inventoryId}` : null].filter(Boolean).join(' ')}`, async () => {
+      const page = getPage();
+      const backendBaseUrl = await getBackendBaseUrl();
+
+      const response = await page.request.post(
+        `${backendBaseUrl}/frontendTesting/describeHUs`,
+        {
+          data: {
+            huIds: huIds.map((huId) => Number(huId)),
+            ...(inventoryId ? { inventoryId: Number(inventoryId) } : {}),
+          },
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+
+      const responseBody = await response.json();
+      assertNoErrors({ responseBody });
+
+      return responseBody.hus;
     }),
 };
 

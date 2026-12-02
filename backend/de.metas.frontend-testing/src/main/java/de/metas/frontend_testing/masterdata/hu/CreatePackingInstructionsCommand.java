@@ -1,19 +1,25 @@
 package de.metas.frontend_testing.masterdata.hu;
 
+import com.google.common.collect.ImmutableList;
 import de.metas.bpartner.BPartnerId;
 import de.metas.common.util.time.SystemTime;
 import de.metas.frontend_testing.JsonTestId;
 import de.metas.frontend_testing.masterdata.Identifier;
 import de.metas.frontend_testing.masterdata.MasterdataContext;
 import de.metas.gs1.ean13.EAN13;
+import de.metas.handlingunits.attribute.HUPIAttributeCreateRequest;
+import de.metas.handlingunits.attribute.IHUPIAttributesDAO;
+import de.metas.handlingunits.attribute.strategy.impl.CopyHUAttributeTransferStrategy;
 import de.metas.handlingunits.grai.GRAI;
 import de.metas.handlingunits.grai.HUPIGraiRepository;
 import de.metas.handlingunits.HUItemType;
+import de.metas.handlingunits.HUPIItemProductCreateRequest;
 import de.metas.handlingunits.HUPIItemProductId;
 import de.metas.handlingunits.HuPackingInstructionsId;
 import de.metas.handlingunits.HuPackingInstructionsItemId;
 import de.metas.handlingunits.HuPackingInstructionsVersionId;
 import de.metas.handlingunits.HuUnitType;
+import de.metas.handlingunits.IHUPIItemProductDAO;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.IHandlingUnitsDAO;
 import de.metas.handlingunits.QtyTU;
@@ -27,6 +33,7 @@ import de.metas.handlingunits.model.I_M_HU_PI_Version;
 import de.metas.handlingunits.model.X_M_HU_PI_Attribute;
 import de.metas.javaclasses.JavaClassId;
 import de.metas.handlingunits.model.I_M_HU_PackingMaterial;
+import de.metas.javaclasses.IJavaClassDAO;
 import de.metas.logging.LogManager;
 import de.metas.manufacturing.workflows_api.activity_handlers.generateHUQRCodes.GenerateHUQRCodesActivityHandler;
 import de.metas.manufacturing.workflows_api.activity_handlers.receive.MaterialReceiptActivityHandler;
@@ -34,7 +41,6 @@ import de.metas.pricing.PriceListVersionId;
 import de.metas.product.IProductBL;
 import de.metas.product.IProductDAO;
 import de.metas.product.ProductId;
-import de.metas.uom.UomId;
 import de.metas.util.Check;
 import de.metas.util.Services;
 import org.adempiere.mm.attributes.AttributeCode;
@@ -53,7 +59,7 @@ import org.slf4j.Logger;
 import javax.annotation.Nullable;
 
 import java.math.BigDecimal;
-import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -71,6 +77,9 @@ public class CreatePackingInstructionsCommand
 	@NonNull private final IProductBL productBL = Services.get(IProductBL.class);
 	@NonNull private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 	@NonNull private final IAttributeDAO attributeDAO = Services.get(IAttributeDAO.class);
+	@NonNull private final IJavaClassDAO javaClassDAO = Services.get(IJavaClassDAO.class);
+	@NonNull private final IHUPIAttributesDAO huPIAttributesDAO = Services.get(IHUPIAttributesDAO.class);
+	@NonNull private final IHUPIItemProductDAO huPIItemProductDAO = Services.get(IHUPIItemProductDAO.class);
 	@NonNull private final HUPIGraiRepository huPIGraiRepository = new HUPIGraiRepository();
 	@NonNull private final ProductPricePackingInstructionRepository productPricePackingInstructionRepository = new ProductPricePackingInstructionRepository();
 	@NonNull private final IHUPackingMaterialDAO packingMaterialDAO = Services.get(IHUPackingMaterialDAO.class);
@@ -90,6 +99,10 @@ public class CreatePackingInstructionsCommand
 		final JsonTestId tuPIItemProductTestId;
 		if (request.isCu())
 		{
+			if (request.isTuProductlessItemProduct())
+			{
+				throw new AdempiereException("tuProductlessItemProduct requires tu to be set: " + request);
+			}
 			tu = loadPI_CU();
 			tuPIItemProductTestId = null;
 		}
@@ -104,6 +117,11 @@ public class CreatePackingInstructionsCommand
 			{
 				createPIItem_PackingMaterial(tu, request.getTuPackingMaterial());
 			}
+
+			if (request.isTuProductlessItemProduct())
+			{
+				createProductlessPIItemProduct(tuPIItemId);
+			}
 		}
 
 		//
@@ -111,15 +129,41 @@ public class CreatePackingInstructionsCommand
 		final PIResult lu;
 		final I_M_HU_PI_Item luPIItem;
 		final JsonTestId luPIItemTestId;
+		final ImmutableList.Builder<JsonTestId> additionalLUPIItemTestIds = ImmutableList.builder();
 		if (request.getLu() != null)
 		{
 			lu = createPI(request.getLu(), HuUnitType.LU);
-			luPIItem = createPIItem_IncludedHU(lu, tu, request.getQtyTUsPerLU());
+			final ProductId luProductId = request.getLuProduct() != null ? context.getId(request.getLuProduct(), ProductId.class) : null;
+			luPIItem = createPIItem_IncludedHU(lu, tu, request.getQtyTUsPerLU(), luProductId);
+			for (final JsonPackingInstructionsRequest.AdditionalLUItem additionalLUItem : request.getAdditionalLUItems())
+			{
+				final ProductId productId = context.getId(additionalLUItem.getProduct(), ProductId.class);
+				final I_M_HU_PI_Item additionalLUPIItem = createPIItem_IncludedHU(lu, tu, additionalLUItem.getQtyTUsPerLU(), productId);
+				additionalLUPIItemTestIds.add(MaterialReceiptActivityHandler.extractNewLUTargetTestId(additionalLUPIItem));
+			}
 			luPIItemTestId = MaterialReceiptActivityHandler.extractNewLUTargetTestId(luPIItem);
+
+			if (request.isLuSSCC18())
+			{
+				assignSSCC18Attribute(lu);
+			}
 		}
 		else
 		{
 			Check.assumeNull(request.getBpartner(), "bpartner is only supported together with lu: {}", request);
+			if (!request.getAdditionalLUItems().isEmpty())
+			{
+				throw new AdempiereException("additionalLUItems require lu to be set: " + request);
+			}
+			if (request.isLuSSCC18())
+			{
+				throw new AdempiereException("luSSCC18 requires lu to be set: " + request);
+			}
+			if (request.getLuProduct() != null)
+			{
+				throw new AdempiereException("luProduct requires lu to be set: " + request);
+			}
+
 			lu = null;
 			luPIItem = null;
 			luPIItemTestId = null;
@@ -149,6 +193,7 @@ public class CreatePackingInstructionsCommand
 				//
 				.luName(lu != null ? lu.getPiName() : null)
 				.luPIItemTestId(luPIItemTestId)
+				.additionalLUPIItemTestIds(additionalLUPIItemTestIds.build())
 				.luPITestId(lu != null ? GenerateHUQRCodesActivityHandler.toPITestId(lu.getPiId()) : null)
 				//
 				.grai(grai)
@@ -238,6 +283,30 @@ public class CreatePackingInstructionsCommand
 		saveRecord(piAttribute);
 
 		logger.info("Declared GRAI HU-attribute slot (M_Attribute_ID={}) on M_HU_PI_Version_ID={}", graiAttributeId, pivId);
+	}
+
+	/**
+	 * Declares the {@code SSCC18} HU-attribute slot on the given LU packing-instruction version, so that LUs
+	 * materialised from this PI get an SSCC18 (as the EUR pallet LU PI of a real instance does).
+	 * Column values mirror the standard EUR-pallet LU SSCC18 {@code M_HU_PI_Attribute} row (incl.
+	 * {@code IsOnlyIfInProductAttributeSet=Y}: its display in the WebUI HU editor depends on the product's attribute set).
+	 */
+	private void assignSSCC18Attribute(@NonNull final PIResult lu)
+	{
+		final AttributeId sscc18AttributeId = attributeDAO.getAttributeIdByCode(AttributeConstants.ATTR_SSCC18_Value);
+
+		huPIAttributesDAO.createPIAttribute(HUPIAttributeCreateRequest.builder()
+				.piVersionId(lu.getPivId())
+				.attributeId(sscc18AttributeId)
+				.propagationType(X_M_HU_PI_Attribute.PROPAGATIONTYPE_NoPropagation)
+				.transferStrategyJavaClassId(javaClassDAO.getJavaClassIdByClassname(CopyHUAttributeTransferStrategy.class.getName()))
+				.displayed(true)
+				.readOnly(true)
+				.onlyIfInProductAttributeSet(true)
+				.useInASI(true)
+				.build());
+
+		logger.info("Declared SSCC18 HU-attribute slot (M_Attribute_ID={}) on LU M_HU_PI_Version_ID={}", sscc18AttributeId, lu.getPivId());
 	}
 
 	/**
@@ -433,7 +502,7 @@ public class CreatePackingInstructionsCommand
 				.build();
 	}
 
-	private I_M_HU_PI_Item createPIItem_IncludedHU(final PIResult lu, final PIResult tu, final int qtyTUsPerLU)
+	private I_M_HU_PI_Item createPIItem_IncludedHU(final PIResult lu, final PIResult tu, final int qtyTUsPerLU, @Nullable final ProductId productId)
 	{
 		final I_M_HU_PI_Item luPIItemRecord = InterfaceWrapperHelper.newInstance(I_M_HU_PI_Item.class);
 		luPIItemRecord.setM_HU_PI_Version_ID(lu.getPivId().getRepoId());
@@ -445,12 +514,29 @@ public class CreatePackingInstructionsCommand
 		{
 			luPIItemRecord.setC_BPartner_ID(BPartnerId.toRepoId(context.getId(bpartnerIdentifier, BPartnerId.class)));
 		}
+		luPIItemRecord.setM_Product_ID(ProductId.toRepoId(productId));
 		saveRecord(luPIItemRecord);
 		return luPIItemRecord;
 	}
 
+	/**
+	 * Creates the TU's material item, or returns the existing one if the TU was already created by another entry (reused by identifier):
+	 * a TU packing instruction has one material item, which holds the item products of all its products.
+	 */
 	private HuPackingInstructionsItemId createPIItem_Material(final PIResult tu)
 	{
+		final I_M_HU_PI_Item existingItem = queryBL.createQueryBuilder(I_M_HU_PI_Item.class)
+				.addEqualsFilter(I_M_HU_PI_Item.COLUMNNAME_M_HU_PI_Version_ID, tu.getPivId())
+				.addEqualsFilter(I_M_HU_PI_Item.COLUMNNAME_ItemType, HUItemType.Material.getCode())
+				.addOnlyActiveRecordsFilter()
+				.orderBy(I_M_HU_PI_Item.COLUMNNAME_M_HU_PI_Item_ID)
+				.create()
+				.first(I_M_HU_PI_Item.class);
+		if (existingItem != null)
+		{
+			return HuPackingInstructionsItemId.ofRepoId(existingItem.getM_HU_PI_Item_ID());
+		}
+
 		final I_M_HU_PI_Item huPiItemRecord = InterfaceWrapperHelper.newInstance(I_M_HU_PI_Item.class);
 		huPiItemRecord.setM_HU_PI_Version_ID(tu.getPivId().getRepoId());
 		huPiItemRecord.setItemType(HUItemType.Material.getCode());
@@ -479,6 +565,19 @@ public class CreatePackingInstructionsCommand
 			packingMaterialDAO.save(packingMaterialRecord);
 		}
 
+		// the TU was already created by another entry (reused by identifier) with this packing material: keep its one item, like createPIItem_Material
+		final boolean itemExists = queryBL.createQueryBuilder(I_M_HU_PI_Item.class)
+				.addEqualsFilter(I_M_HU_PI_Item.COLUMNNAME_M_HU_PI_Version_ID, tu.getPivId())
+				.addEqualsFilter(I_M_HU_PI_Item.COLUMNNAME_ItemType, HUItemType.PackingMaterial.getCode())
+				.addEqualsFilter(I_M_HU_PI_Item.COLUMNNAME_M_HU_PackingMaterial_ID, packingMaterialRecord.getM_HU_PackingMaterial_ID())
+				.addOnlyActiveRecordsFilter()
+				.create()
+				.anyMatch();
+		if (itemExists)
+		{
+			return;
+		}
+
 		final I_M_HU_PI_Item packingMaterialPIItemRecord = InterfaceWrapperHelper.newInstance(I_M_HU_PI_Item.class);
 		packingMaterialPIItemRecord.setM_HU_PI_Version_ID(tu.getPivId().getRepoId());
 		packingMaterialPIItemRecord.setItemType(HUItemType.PackingMaterial.getCode());
@@ -492,26 +591,15 @@ public class CreatePackingInstructionsCommand
 		final Identifier tuIdentifier = request.getTuNotNull();
 		final Identifier productIdentifier = request.getProductNotNull();
 		final ProductId productId = context.getId(productIdentifier, ProductId.class);
-		final UomId uomId = productBL.getStockUOMId(productId);
 
-		final I_M_HU_PI_Item_Product record = InterfaceWrapperHelper.newInstance(I_M_HU_PI_Item_Product.class);
-
-		record.setM_Product_ID(productId.getRepoId());
-		record.setM_HU_PI_Item_ID(tuPIItemId.getRepoId());
-		final BigDecimal qtyCUsPerTU = request.getQtyCUsPerTU();
-		if (qtyCUsPerTU != null)
-		{
-			record.setIsInfiniteCapacity(false);
-			record.setQty(qtyCUsPerTU);
-		}
-		else
-		{
-			record.setIsInfiniteCapacity(true);
-			record.setQty(BigDecimal.ZERO);
-		}
-		record.setC_UOM_ID(uomId.getRepoId());
-		record.setValidFrom(Timestamp.from(MasterdataContext.DEFAULT_ValidFrom.atStartOfDay(SystemTime.zoneId()).toInstant()));
-		record.setEAN_TU(request.getTu_ean() != null ? request.getTu_ean().getAsString() : null);
+		final I_M_HU_PI_Item_Product record = huPIItemProductDAO.create(HUPIItemProductCreateRequest.builder()
+				.piItemId(tuPIItemId)
+				.productId(productId)
+				.uomId(productBL.getStockUOMId(productId))
+				.qtyCUsPerTU(request.getQtyCUsPerTU())
+				.validFrom(defaultValidFrom())
+				.eanTU(request.getTu_ean() != null ? request.getTu_ean().getAsString() : null)
+				.build());
 		record.setIsDefaultForProduct(request.isDefaultForProduct());
 		saveRecord(record);
 		final HUPIItemProductId piItemProductId = HUPIItemProductId.ofRepoId(record.getM_HU_PI_Item_Product_ID());
@@ -549,6 +637,27 @@ public class CreatePackingInstructionsCommand
 		Check.assume(updatedCount > 0,
 				"referencedByProductPrice needs product {} to have a price on price list version {} — give the product a price in the same request",
 				productId, priceListVersionId);
+	}
+
+	/**
+	 * Adds a capacity row without product ({@code M_Product_ID} null, {@code IsAllowAnyProduct=N}) to the given TU material item.
+	 * Not registered under any identifier: it only has to exist next to the regular row.
+	 */
+	private void createProductlessPIItemProduct(@NonNull final HuPackingInstructionsItemId tuPIItemId)
+	{
+		final ProductId productId = context.getId(request.getProductNotNull(), ProductId.class);
+		huPIItemProductDAO.create(HUPIItemProductCreateRequest.builder()
+				.piItemId(tuPIItemId)
+				.productId(null)
+				.uomId(productBL.getStockUOMId(productId))
+				.qtyCUsPerTU(request.getQtyCUsPerTU())
+				.validFrom(defaultValidFrom())
+				.build());
+	}
+
+	private static Instant defaultValidFrom()
+	{
+		return MasterdataContext.DEFAULT_ValidFrom.atStartOfDay(SystemTime.zoneId()).toInstant();
 	}
 
 	private void renamePreviousEANs()

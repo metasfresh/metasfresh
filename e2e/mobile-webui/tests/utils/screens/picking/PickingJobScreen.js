@@ -1,4 +1,4 @@
-import { FAST_ACTION_TIMEOUT, ID_BACK_BUTTON, page, revealForCaptureIfEnabled, SLOW_ACTION_TIMEOUT, step, VERY_FAST_ACTION_TIMEOUT, VERY_SLOW_ACTION_TIMEOUT } from "../../common";
+import { expectErrorToast, FAST_ACTION_TIMEOUT, ID_BACK_BUTTON, page, revealForCaptureIfEnabled, SLOW_ACTION_TIMEOUT, step, VERY_FAST_ACTION_TIMEOUT, VERY_SLOW_ACTION_TIMEOUT } from "../../common";
 import { SelectPickTargetLUScreen } from "./SelectPickTargetLUScreen";
 import { PickingJobScanHUScreen } from "./PickingJobScanHUScreen";
 import { PickingSlotScanScreen } from "./PickingSlotScanScreen";
@@ -27,7 +27,63 @@ const COMPLETE_CONFIRM_ATTEMPTS = 2;
 const ACTIVITY_ID_ScanPickFromHU = 'scanPickFromHU'; // keep in sync with PickingMobileApplication.ACTIVITY_ID_ScanPickFromHU
 const ACTIVITY_ID_ScanPickingSlot = 'scanPickingSlot'; // keep in sync with PickingMobileApplication.ACTIVITY_ID_ScanPickingSlot
 
+const PICKING_XHR = /\/picking\//;
+
+let pickEvents = [];
+let pickEventsListener = null;
+
+const stopCollectingPickEvents = () => {
+    if (pickEventsListener) {
+        page.off('request', pickEventsListener);
+        pickEventsListener = null;
+    }
+};
+
 export const PickingJobScreen = {
+    /**
+     * Records every PICK event the app posts from now on (api/picking.js postStepPicked -> POST .../picking/event), replacing any earlier recording.
+     */
+    startCollectingPickEvents: () => {
+        stopCollectingPickEvents();
+        const events = [];
+        pickEvents = events;
+        pickEventsListener = (request) => {
+            if (request.method() === 'POST' && request.url().includes('/picking/event')) {
+                const body = request.postDataJSON();
+                if (body?.type === 'PICK') {
+                    events.push(body);
+                }
+            }
+        };
+        page.on('request', pickEventsListener);
+    },
+
+    /** Waits for the pick POST(s) of one scan and checks every one carries the scanned code as huQRCode. */
+    expectPickPostedWithHUQRCode: async ({ huQRCode, expectedCount = 1 }) => await step(`${NAME} - Expect ${expectedCount} PICK event(s) with huQRCode ${huQRCode}`, async () => {
+        try {
+            await expect.poll(() => pickEvents.length, { timeout: SLOW_ACTION_TIMEOUT }).toBe(expectedCount);
+            // Reaching the count is not enough: a late extra PICK (e.g. from a re-mounted screen) would come after.
+            // Wait until every picking XHR has been handled by the app and the page has painted, then re-check.
+            await waitForNoInFlightXhr(page, { urlPattern: PICKING_XHR, timeout: SLOW_ACTION_TIMEOUT });
+            expect(pickEvents).toHaveLength(expectedCount);
+            for (const pickEvent of pickEvents) {
+                expect(pickEvent).toMatchObject({ type: 'PICK', huQRCode });
+            }
+        } finally {
+            stopCollectingPickEvents();
+        }
+    }),
+
+    /** Waits until no picking XHR is in flight, then checks that no PICK was posted; stops the recording. */
+    expectNoPickPosted: async () => await step(`${NAME} - Expect no PICK event`, async () => {
+        try {
+            await waitForNoInFlightXhr(page, { urlPattern: PICKING_XHR, timeout: SLOW_ACTION_TIMEOUT });
+            expect(pickEvents).toHaveLength(0);
+        } finally {
+            stopCollectingPickEvents();
+        }
+    }),
+
     waitForScreen: async () => await step(`${NAME} - Wait for screen`, async () => {
         await containerElement().waitFor({ timeout: SLOW_ACTION_TIMEOUT });
         await page.locator('.loading').waitFor({ state: 'detached', timeout: SLOW_ACTION_TIMEOUT });
@@ -142,6 +198,11 @@ export const PickingJobScreen = {
         await SelectPickTargetLUScreen.clickLUButton({ lu });
         await PickingJobScreen.waitForScreen();
     }),
+    expectLUTargets: async ({ offered = [], notOffered = [] }) => await step(`${NAME} - Expect LU targets`, async () => {
+        await PickingJobScreen.clickLUTargetButton();
+        await SelectPickTargetLUScreen.waitForScreen();
+        await SelectPickTargetLUScreen.expectLUButtons({ offered, notOffered });
+    }),
     closeTargetLU: async () => await step(`${NAME} - Close target LU`, async () => {
         await PickingJobScreen.clickLUTargetButton();
         await SelectPickTargetLUScreen.clickCloseTargetButton();
@@ -208,6 +269,8 @@ export const PickingJobScreen = {
         if (isScanDirectly) {
             await BarcodeScannerComponent.type({ scannedCode: qrCode, gapAtIndex, gapMs, terminator });
         } else {
+            // "Scan" sits below the LU/TU buttons; once an LU was closed, the late has-closed-lu answer adds "Reopen LU" above them
+            await waitForJobScreenToSettle();
             await page.locator('#scanQRCode-button').tap(); // click the Scan QR Code button
             await PickingJobScanHUScreen.waitForScreen();
             await PickingJobScanHUScreen.typeQRCode(qrCode);
@@ -301,6 +364,9 @@ export const PickingJobScreen = {
         await lineButton.getByTestId('picking-line-qty-available').waitFor({ state: 'detached', timeout: FAST_ACTION_TIMEOUT });
     }),
 
+    /** The Quick Pack All button; for layout checks (see utils/layout.js) */
+    pickAllButtonLocator: () => pickAllButton(),
+
     clickPickAllButton: async () => await step(`${NAME} - Click Pick All button`, async () => {
         const button = pickAllButton();
         await button.tap();
@@ -308,9 +374,29 @@ export const PickingJobScreen = {
         await PickingJobsListScreen.waitForScreen();
     }),
 
+    expectPickAllButtonVisible: async () => await step(`${NAME} - Expect Pick All button to be visible`, async () => {
+        await pickAllButton().waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
+    }),
+
+    /**
+     * Taps Pick All for a case where the server is expected to reject it (the caller wraps this in expectErrorToast).
+     * Does not wait for the jobs list. Returns the /pickAll response so the caller can assert the real rejection, not only the generic toast.
+     */
+    tapPickAllButtonExpectingError: async () => await step(`${NAME} - Tap Pick All button, expecting a server error`, async () => {
+        const responsePromise = page.waitForResponse((r) => r.url().includes('/pickAll') && r.request().method() === 'POST', { timeout: 30000 });
+        await pickAllButton().tap();
+        return await responsePromise;
+    }),
+
     expectPickAllButtonHidden: async () => await step(`${NAME} - Expect Pick All button to be hidden`, async () => {
         let button = page.getByTestId('pickAll-button');
         await button.waitFor({ state: 'detached', timeout: VERY_FAST_ACTION_TIMEOUT });
+    }),
+
+    expectPickAllButtonHiddenAfterQtyAvailable: async () => await step(`${NAME} - Expect Pick All button to be hidden (after qtyAvailable was answered)`, async () => {
+        await expect(locateLineButton({ index: 1 })).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+        await waitForNoInFlightXhr(page, { urlPattern: QTY_AVAILABLE_QUERY, timeout: SLOW_ACTION_TIMEOUT });
+        await expect(page.getByTestId('pickAll-button')).toHaveCount(0);
     }),
 
     abort: async () => await step(`${NAME} - Abort`, async () => {
@@ -326,6 +412,24 @@ export const PickingJobScreen = {
         await YesNoDialog.waitForDialog();
         await YesNoDialog.clickYesButton();
         await settleCompleteToJobsList();
+    }),
+
+    /** Presses "Fertigstellen" and confirms; the backend must refuse */
+    completeRefused: async ({ expectedError, whileToastShown }) => await step(`${NAME} - Complete, expect refusal '${expectedError}'`, async () => {
+        await waitForJobScreenToSettle();
+        await expectErrorToast(
+            `${NAME} complete refusal`,
+            async () => {
+                await page.locator('#last-confirm-button').tap();
+                await YesNoDialog.waitForDialog();
+                await YesNoDialog.clickYesButton();
+            },
+            async ({ textContent }) => {
+                expect(textContent).toContain(expectedError);
+                await whileToastShown?.();
+            }
+        );
+        await PickingJobScreen.waitForScreen();
     }),
 
     completeExpectingNetworkError: async () => await step(`${NAME} - Complete, expect network-error retry panel`, async () => {
@@ -482,9 +586,10 @@ const UNPICK_SUBMIT_ROUTE = '**/picking/event';
 // The job screen (and its line view) asks `has-closed-lu` every time it mounts; once an LU was closed
 // (and reopening is allowed) the answer adds "Reopen LU" ABOVE "Complete". Matches with or without the
 // `lineId` query string.
+const QTY_AVAILABLE_QUERY = /\/picking\/job\/[^/]+\/qtyAvailable(\?|$)/;
 const HAS_CLOSED_LU_QUERY = /\/picking\/job\/[^/]+\/has-closed-lu(\?|$)/;
 
-// Tapping "Complete" while that answer is still on its way loses the tap: the answer pushes the button
+// Tapping "Complete" (or "Scan") while that answer is still on its way loses the tap: the answer pushes the button
 // down between the tap's point and the click that follows the touch, so the click hits whatever moved
 // under the old point and the confirmation dialog never opens (flaky cases 58 / 95 / 103 / 175). An
 // operator sees the screen settle before reaching for the button; wait for the same.

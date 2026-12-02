@@ -25,6 +25,26 @@ const dispatchScanTerminator = async (key) => {
 };
 
 export const BarcodeScannerComponent = {
+    /** Records the frequency of every beep oscillator started from now on (the beep sets it with AudioParam.setValueAtTime; the volume uses .value, not recorded). */
+    startRecordingBeepTones: async () => await test.step(`${NAME} - Start recording beep tones`, async () => {
+        await page.evaluate(() => {
+            window.__beepTones = [];
+            if (!window.__beepRecorderInstalled) {
+                window.__beepRecorderInstalled = true;
+                const original = AudioParam.prototype.setValueAtTime;
+                AudioParam.prototype.setValueAtTime = function (value, time) {
+                    window.__beepTones.push(value);
+                    return original.call(this, value, time);
+                };
+            }
+        });
+    }),
+    /** @returns {Promise<number[]>} the beep frequencies (Hz) recorded since the last take; clears the record */
+    takeBeepTones: async () => await page.evaluate(() => window.__beepTones.splice(0)),
+    /** Waits until at least one beep was recorded (does not consume the record). */
+    waitForBeepTones: async ({ timeout = SLOW_ACTION_TIMEOUT } = {}) => await test.step(`${NAME} - Wait for a beep`, async () => {
+        await expect.poll(async () => (await page.evaluate(() => window.__beepTones.length)), { timeout }).toBeGreaterThan(0);
+    }),
     waitToAttach: async ({ testId }) => await test.step(`${NAME} - Wait for input element to attach  (${testId})`, async () => {
         let selector = '#input-text';
         if (testId) {
@@ -128,6 +148,60 @@ export const BarcodeScannerComponent = {
         console.log('Scanning scanned code without waiting for a scan target:\n' + scannedCode);
 
         await dispatchScanKeystrokes(scannedCode);
+    }),
+
+    /** Like {@link BarcodeScannerComponent.type}, but sends the code only once the scanner listens */
+    typeWhenScannerListens: async ({ scannedCode, testId }) => await test.step(`${NAME} - Type scanned code once the scanner listens`, async () => {
+        if (!scannedCode) {
+            throw new Error("Invalid scannedCode provided. Must not be empty.");
+        }
+        console.log('Scanning scanned code (once the scanner listens):\n' + scannedCode);
+
+        await BarcodeScannerComponent.waitToAttach({ testId });
+        const selector = testId ? `#input-text[data-testid="${testId}"]` : '#input-text';
+
+        const deadline = Date.now() + SLOW_ACTION_TIMEOUT;
+        for (; ;) {
+            const result = await page.evaluate(({ code, selector }) => {
+                const input = document.querySelector(selector);
+                const valueBefore = input?.value;
+                // A change of the marker during the keys also shows a reader that finished the code by itself (HU QR, JSON):
+                // it resets the marker on the last character, so only the recorded change tells that it listened.
+                const observer = input ? new MutationObserver(() => {}) : null;
+                observer?.observe(input, { attributes: true, attributeFilter: ['data-scan-in-progress'] });
+                for (const char of code) {
+                    document.dispatchEvent(new KeyboardEvent('keydown', { key: char, bubbles: true }));
+                    document.dispatchEvent(new KeyboardEvent('keyup', { key: char, bubbles: true }));
+                }
+                const markerChanged = (observer?.takeRecords().length ?? 0) > 0;
+                observer?.disconnect();
+                const valueAfter = input?.value;
+                // The reader either echoes the keys into the input or, without echoing them, marks the
+                // scanner's own input with data-scan-in-progress (set for visible and invisible scanners).
+                const echoedInInput = valueAfter !== valueBefore;
+                const markedInProgress = input?.dataset.scanInProgress === 'true';
+                if (!echoedInInput && !markerChanged) {
+                    return { sent: false }; // no listener saw the keys: nothing was collected
+                }
+                if (!echoedInInput && !markedInProgress) {
+                    return { sent: true, collected: null }; // the reader completed the code by itself: already delivered
+                }
+                document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+                document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
+                return { sent: true, collected: echoedInInput ? valueAfter : null };
+            }, { code: scannedCode, selector });
+
+            if (result.sent) {
+                if (result.collected !== null && result.collected !== scannedCode) {
+                    throw new Error(`The scanner collected '${result.collected}' instead of the scanned code '${scannedCode}'`);
+                }
+                return;
+            }
+            if (Date.now() > deadline) {
+                throw new Error(`The scanner (${selector}) did not listen within ${SLOW_ACTION_TIMEOUT} ms`);
+            }
+            await page.waitForTimeout(50);
+        }
     }),
 
     typeViaIME: async (params) => await test.step(`${NAME} - Type scanned code via IME`, async () => {
