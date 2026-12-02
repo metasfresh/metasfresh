@@ -173,6 +173,12 @@ public class DocOutboundDAO implements IDocOutboundDAO
 	}
 
 	@Override
+	public void save(@NonNull final I_C_Doc_Outbound_Log log)
+	{
+		saveRecord(log);
+	}
+
+	@Override
 	@NonNull
 	public ImmutableList<I_C_Doc_Outbound_Log> retrieveLogs(@NonNull final IQueryFilter<I_C_Doc_Outbound_Log> filter, final boolean isFilterCurrentMailSet)
 	{

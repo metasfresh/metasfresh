@@ -138,7 +138,6 @@ import org.adempiere.util.comparator.ComparatorChain;
 import org.adempiere.warehouse.WarehouseId;
 import org.adempiere.warehouse.api.IWarehouseBL;
 import org.compiere.SpringContextHolder;
-import org.compiere.model.I_AD_User;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Charge;
@@ -2067,38 +2066,20 @@ public abstract class AbstractInvoiceBL implements IInvoiceBL
 		final BPartnerId bpartnerId = BPartnerId.ofRepoId(invoice.getC_BPartner_ID());
 		final I_C_BPartner_Location bpartnerLocation = partnersRepo.getBPartnerLocationByIdEvenInactive(BPartnerLocationId.ofRepoId(bpartnerId, invoice.getC_BPartner_Location_ID()));
 
-		final String locationEmail = bpartnerLocation.getEMail();
+		// the invoice may still point to a location that was deactivated meanwhile: its e-mail is not used
+		final String locationEmail = bpartnerLocation != null && bpartnerLocation.isActive() ? bpartnerLocation.getEMail() : null;
 		if (!Check.isEmpty(locationEmail))
 		{
 			return locationEmail;
 		}
 
 		final BPartnerContactId invoiceContactId = BPartnerContactId.ofRepoIdOrNull(bpartnerId, invoice.getAD_User_ID());
-
 		if (invoiceContactId == null)
 		{
 			return null;
 		}
 
-		final I_AD_User invoiceContactRecord = partnersRepo.getContactById(invoiceContactId);
-
-		final BPartnerLocationId contactLocationId = BPartnerLocationId.ofRepoIdOrNull(bpartnerId, invoiceContactRecord.getC_BPartner_Location_ID());
-		if (contactLocationId != null)
-		{
-			final I_C_BPartner_Location contactLocationRecord = partnersRepo.getBPartnerLocationByIdEvenInactive(contactLocationId);
-			if (contactLocationRecord == null)
-			{
-				return null;
-			}
-			final String contactLocationEmail = contactLocationRecord.getEMail();
-			if (!Check.isEmpty(contactLocationEmail))
-			{
-				return contactLocationEmail;
-			}
-
-		}
-
-		return null;
+		return partnersRepo.getContactLocationEmail(invoiceContactId);
 	}
 
 	@Override
