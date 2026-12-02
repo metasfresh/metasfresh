@@ -5,6 +5,7 @@ import de.metas.business.BusinessTestHelper;
 import de.metas.handlingunits.HuId;
 import de.metas.scannable_code.ScannedCode;
 import de.metas.handlingunits.IHandlingUnitsBL;
+import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.picking.config.mobileui.PickingJobAggregationType;
 import de.metas.handlingunits.picking.job.model.HUInfo;
 import de.metas.handlingunits.picking.job.model.PickingJob;
@@ -45,9 +46,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * assignment (a destroyed HU whose assignment is still active included); only when there is none, to the HU of its most recent assignment.
  * A destroyed target is made active again only when this picking job picked from it, and refused otherwise; a live HU is never refused or replaced.
  * <p>
- * The positive case (the HU this job picked empty is revived and gets its goods back) needs the real HU destroy on a full pick,
+ * A typed HU id of a destroyed HU is taken as is, also when its QR code is actively assigned to a live HU.
+ * <p>
+ * The positive case end to end (the HU this job picked empty is revived and gets its goods back) needs the real HU destroy on a full pick,
  * which the in-memory fixture does not do (a full pick moves the HU itself); it is covered by the mobile Playwright E2E
- * {@code e2e/mobile-webui/tests/spec/picking/pick_qtyLimitedByHU.spec.js}, test "HU picked empty - unpack the step back onto the same HU".
+ * {@code e2e/mobile-webui/tests/spec/picking/pick_qtyLimitedByHU.spec.js}, tests "HU picked empty - unpack the step back onto the same HU ..."
+ * (scanned QR code and typed HU id).
  */
 @ExtendWith(AdempiereTestWatcher.class)
 class PickingJobUnpickToDestroyedHUTest
@@ -138,27 +142,29 @@ class PickingJobUnpickToDestroyedHUTest
 	}
 
 	/**
-	 * The picker types the HU id of the destroyed HU this job picked from, while that HU's last QR code also has an active assignment to a live HU:
-	 * the typed HU is the move target, not the live HU that shares the QR code.
+	 * The picker types the HU id of the destroyed HU this job picked from, while that HU's last QR code also has an active assignment to a live HU
+	 * (one QR code shared by several TUs, see {@code QRCode_Configuration.IsOneQRCodeForAggregatedHUs}):
+	 * the unpicked goods go onto the typed HU, the live HU is left alone, and the shared QR code still resolves to the live HU only.
 	 * <p>
-	 * The in-memory fixture does not destroy the HU on a full pick, so the picked-from HU still holds its picking reservation and the move onto it
-	 * is refused with {@code CannotTransformReservedHU} naming the typed HU; the live HU of the shared QR code is left alone.
+	 * Fixture: the in-memory pick neither empties nor destroys the picked-from HU, so it keeps its remaining 60 and its picking reservation;
+	 * the reservation is released here as for an HU that was picked empty, the 60 stay.
 	 */
 	@Test
-	void unpickOntoTypedHUIdOfPickedFromDestroyedHU_whoseQRCodeAlsoBelongsToLiveHU_targetsTheTypedHU()
+	void unpickOntoTypedHUIdOfPickedFromDestroyedHU_whoseQRCodeAlsoBelongsToLiveHU_movesOntoTheTypedHU()
 	{
 		final PickedStep picked = pickPartOfStep("QR-SHARED");
 		final HUInfo liveVHU = picked.otherVHU;
 
 		final HuId pickFromHUId = picked.pickFromVHU.getId();
+		releaseReservation(pickFromHUId);
 		assignQRCodeToHUThenDestroyHU(liveVHU.getQrCode(), pickFromHUId);
 
-		assertThatThrownBy(() -> unpickOntoQRCode(picked, ScannedCode.ofString(String.valueOf(pickFromHUId.getRepoId()))))
-				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining("CannotTransformReservedHU")
-				.satisfies(ex -> assertThat(((AdempiereException)ex).getParameter("M_HU_ID")).isEqualTo(pickFromHUId.getRepoId()));
+		unpickOntoQRCode(picked, ScannedCode.ofString(String.valueOf(pickFromHUId.getRepoId())));
 
+		assertThat(handlingUnitsBL.isDestroyed(handlingUnitsBL.getById(pickFromHUId))).isFalse();
+		assertThat(qtyOf(pickFromHUId, picked.productId)).isEqualByComparingTo("100");
 		assertThat(qtyOf(liveVHU.getId(), picked.productId)).isEqualByComparingTo("5");
+		assertThat(huQRCodesService.getHuIdByQRCode(liveVHU.getQrCode())).isEqualTo(liveVHU.getId());
 	}
 
 	/**
@@ -190,6 +196,13 @@ class PickingJobUnpickToDestroyedHUTest
 		huQRCodesService.assign(qrCode, huId, false);
 		handlingUnitsBL.markDestroyed(handlingUnitsBL.createMutableHUContext(), handlingUnitsBL.getById(huId));
 		huQRCodesService.deactivateAssignmentsByHuId(huId);
+	}
+
+	private void releaseReservation(final HuId huId)
+	{
+		final I_M_HU hu = handlingUnitsBL.getById(huId);
+		hu.setIsReserved(false);
+		InterfaceWrapperHelper.saveRecord(hu);
 	}
 
 	private void unpickOntoQRCode(final PickedStep picked, final ScannedCode unpickToTarget)

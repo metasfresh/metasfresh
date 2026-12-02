@@ -48,9 +48,7 @@ public class MoveHUCommand
 	private final HUQRCodesService huQRCodesService;
 
 	@NonNull private final ImmutableSet<MoveHURequestItem> requestItems;
-	/** {@code null} if the move target is given as an {@code M_HU_ID} */
-	@Nullable private final MoveTarget target;
-	@Nullable private final HuId targetHuId;
+	@NonNull private final MoveTarget target;
 
 	@Builder
 	private MoveHUCommand(
@@ -71,8 +69,7 @@ public class MoveHUCommand
 		this.huQRCodesService = huQRCodesService;
 		this.requestItems = ImmutableSet.copyOf(requestItems);
 
-		this.targetHuId = targetHuId;
-		this.target = targetQRCode != null ? new MoveTargetResolver().resolve(targetQRCode) : null;
+		this.target = targetHuId != null ? MoveTarget.ofHuId(targetHuId) : new MoveTargetResolver().resolve(targetQRCode);
 	}
 
 	public ImmutableSet<HuId> execute()
@@ -88,9 +85,9 @@ public class MoveHUCommand
 
 	private ImmutableSet<HuId> executeInTrx()
 	{
-		if (targetHuId != null)
+		if (target.getHuId() != null)
 		{
-			return getMoveToTargetHUFunction(targetHuId)
+			return getMoveToTargetHUFunction(target.getHuId())
 					.apply(extractHUIdsToMove());
 		}
 		else if (target.getLocatorId() != null)

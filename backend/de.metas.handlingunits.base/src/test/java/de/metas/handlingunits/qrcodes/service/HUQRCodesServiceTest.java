@@ -402,6 +402,39 @@ class HUQRCodesServiceTest
 	}
 
 	@Nested
+	class getQRCodeByScannedCodeIfUnit
+	{
+		@Test
+		void huQRCode_isResolved()
+		{
+			setGenerateQRCodeIfMissing(true);
+			final HUQRCode qrCode = huQRCodesService.getQRCodeByHuId(createTU());
+
+			assertThat(huQRCodesService.getQRCodeByScannedCodeIfUnit(ScannedCode.ofString(qrCode.toGlobalQRCodeString()))).contains(qrCode);
+		}
+
+		@Test
+		void codeThatParsesToANonUnitCode_isEmpty()
+		{
+			// e.g. the id of a destroyed HU, which is no longer found by value, parses as a GS1 code with a lot number
+			assertThat(huQRCodesService.getQRCodeByScannedCodeIfUnit(ScannedCode.ofString("1000066"))).isEmpty();
+		}
+
+		@Test
+		void unrecognizedCode_isEmpty()
+		{
+			assertThat(huQRCodesService.getQRCodeByScannedCodeIfUnit(ScannedCode.ofString("TOTALLY_UNKNOWN_FORMAT_XYZ"))).isEmpty();
+		}
+
+		@Test
+		void globalQRCodeOfAnotherType_isRefused()
+		{
+			assertThatThrownBy(() -> huQRCodesService.getQRCodeByScannedCodeIfUnit(ScannedCode.ofString("LOC#1#{\"warehouseId\":1,\"locatorId\":2,\"caption\":\"Regal-01\"}")))
+					.isInstanceOf(AdempiereException.class);
+		}
+	}
+
+	@Nested
 	class getDestroyedHUByValue
 	{
 		private HuId createDestroyedTU()

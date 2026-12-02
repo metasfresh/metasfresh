@@ -505,8 +505,9 @@ public class PickingJobUnPickCommand
 	}
 
 	/**
-	 * If the given QR code belongs to a destroyed HU, makes that HU and the QR code's assignment to it active again when this picking job
-	 * picked from that HU, and refuses the unpick otherwise; for any other QR code does nothing.
+	 * If the unpick target is a destroyed HU (the typed HU, or else the HU the QR code resolves to), makes that HU active again when this
+	 * picking job picked from it, and refuses the unpick otherwise; otherwise does nothing. The QR code's assignment to that HU is made active
+	 * again only if the QR code is not actively assigned to another HU.
 	 */
 	private void reactivateOrRefuseDestroyedUnpickToHU(@NonNull final PickingJobHUService.UnpickTarget target)
 	{
