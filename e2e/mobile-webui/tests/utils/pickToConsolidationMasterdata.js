@@ -80,10 +80,12 @@ export const createPickToConsolidationMasterdata = async ({ formatName }) => {
 };
 
 /**
- * Leaves the database as the chain test found it, for the next test: writes back the sysconfigs the test changed (the values found before) and empties
+ * Restores part of what the chain test changed: writes back the sysconfigs the test changed (the values found before) and empties
  * the test's picking slots (a non-empty picking slot is offered as an HU consolidation job to every later test). Both run, also when the test failed
  * and when one of them fails; the error is rethrown after both ran. The picking profile's quantity entry mode is not written back: every masterdata call
- * that sends a picking profile sets it again (empty = default).
+ * that sends a picking profile sets it again (empty = default). The other shared picking-profile fields the masterdata writes (e.g. `createShipmentPolicy`,
+ * `allowPickingAnyCustomer`, `aggregationType`, `allowPickingAnyHU`, `pickTo`) and the profile's customers list are not written back either: they stay as set,
+ * and every spec sets the ones it depends on.
  */
 export const cleanUpAfterPickToConsolidationTest = async () => {
     const sysconfigs = { ...sysconfigsToRestore };

@@ -25,7 +25,7 @@ import { cleanUpAfterPickToConsolidationTest, createPickToConsolidationMasterdat
 import { book, labelOf, openLine, qtyPickedRow, scanLabel, uniqueFormatName, uniqueLot } from '../../utils/cuQtyEntryCommon';
 import { graiAs8003, graiWithSerial } from '../../utils/grai';
 
-// the sysconfigs the test changed are written back and its picking slots emptied afterwards (also when it failed), so later tests see the DB as before
+// the sysconfigs the test changed are written back and its picking slots emptied afterwards (also when it failed); the shared picking-profile fields stay as set, every spec sets the ones it depends on
 test.afterEach(async () => {
     await cleanUpAfterPickToConsolidationTest();
 });
@@ -180,7 +180,7 @@ test('Crates picked by scan once, enter quantity: the same crates are scanned on
         hus: {
             [pallet]: {
                 bpartner: 'BP1',
-                // creation order = scan order
+                // creation order (the picking order g1, g2, g3)
                 tus: [g1, g2, g3].map((grai) => ({ storages: { P1: '4 PCE' }, attributes: { GRAI: grai }, archiveCount: 0 })),
                 attributesNotEmpty: ['SSCC18'],
                 isShipmentCompleted: true,
