@@ -836,6 +836,11 @@ public final class MADBoilerPlate extends X_AD_BoilerPlate
 		I_AD_User firstValidContact = null;
 		for (final I_AD_User contact : Services.get(IBPartnerDAO.class).retrieveContacts(bpartner))
 		{
+			if (!contact.isActive())
+			{
+				continue;
+			}
+
 			if (contact.isDefaultContact())
 			{
 				return contact;
@@ -922,6 +927,7 @@ public final class MADBoilerPlate extends X_AD_BoilerPlate
 
 		I_AD_User user = Optional.ofNullable(sourceDocument.getFieldValueAsRepoId("AD_User_ID", UserId::ofRepoIdOrNull))
 				.map(userBL::getById)
+				.filter(I_AD_User::isActive) // an inactive stored contact is never pre-filled; fall back to the default pick
 				.orElse(null);
 
 		final BPartnerId bPartnerId = getBPartnerId(sourceDocument, user);
@@ -951,7 +957,7 @@ public final class MADBoilerPlate extends X_AD_BoilerPlate
 			final Properties ctx = Env.getCtx();
 			final I_AD_User ccUser = userDAO.retrieveUserOrNull(ctx, user.getCC_User_ID());
 
-			if(ccUser != null)
+			if (ccUser != null && ccUser.isActive())
 			{
 				attributesBuilder.setCCUser(ccUser);
 				if(userBL.isEMailValid(ccUser))

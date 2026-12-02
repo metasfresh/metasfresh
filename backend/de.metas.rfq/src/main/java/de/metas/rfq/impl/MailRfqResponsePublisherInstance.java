@@ -102,7 +102,7 @@ import java.sql.Timestamp;
 		//
 		// Check and get the user's mail where we will send the email to
 		final I_AD_User userTo = rfqResponse.getAD_User();
-		if (userTo == null)
+		if (userTo == null || !userTo.isActive())
 		{
 			throw new RfQPublishException(request, "@NotFound@ @AD_User_ID@");
 		}
