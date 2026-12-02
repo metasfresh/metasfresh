@@ -104,7 +104,10 @@ class PickingJobService_ConvertToLineUOMIfPickLimitedToHUQty_Test
 		final PickingJobLine line = CollectionUtils.singleElement(pickingJob.getLines());
 
 		assertThat(helper.pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJob.getId(), line.getId(), new BigDecimal("16"), X12DE355.EACH))
-				.hasValueSatisfying(qty -> assertThat(qty).isEqualByComparingTo("16"));
+				.hasValueSatisfying(qty -> {
+					assertThat(qty.toBigDecimal()).isEqualByComparingTo("16");
+					assertThat(qty.getUomId()).isEqualTo(line.getQtyToPick().getUomId());
+				});
 	}
 
 	@Test
@@ -115,7 +118,10 @@ class PickingJobService_ConvertToLineUOMIfPickLimitedToHUQty_Test
 		final PickingJobLine line = CollectionUtils.singleElement(pickingJob.getLines());
 
 		assertThat(helper.pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJob.getId(), line.getId(), new BigDecimal("2"), X12DE355.COLI))
-				.hasValueSatisfying(qty -> assertThat(qty).isEqualByComparingTo("16"));
+				.hasValueSatisfying(qty -> {
+					assertThat(qty.toBigDecimal()).isEqualByComparingTo("16");
+					assertThat(qty.getUomId()).isEqualTo(line.getQtyToPick().getUomId());
+				});
 	}
 
 	@Test

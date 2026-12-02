@@ -331,7 +331,7 @@ public class PickingJobRestService
 	}
 
 	@NonNull
-	public Optional<BigDecimal> convertToLineUOMIfPickLimitedToHUQty(
+	public Optional<Quantity> convertToLineUOMIfPickLimitedToHUQty(
 			@NonNull final PickingJobId pickingJobId,
 			@NonNull final PickingJobLineId lineId,
 			@NonNull final BigDecimal qty,

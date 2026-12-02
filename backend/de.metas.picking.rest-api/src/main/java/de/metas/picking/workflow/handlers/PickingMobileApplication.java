@@ -73,6 +73,7 @@ import de.metas.picking.workflow.handlers.activity_handlers.CompletePickingWFAct
 import de.metas.picking.workflow.handlers.activity_handlers.SetPickFromHUWFActivityHandler;
 import de.metas.picking.workflow.handlers.activity_handlers.SetPickingSlotWFActivityHandler;
 import de.metas.picking.workflow.lauchers.PickingWorkflowLaunchersProvider;
+import de.metas.quantity.Quantity;
 import de.metas.rest_workflows.facets.WorkflowLaunchersFacetGroupList;
 import de.metas.rest_workflows.facets.WorkflowLaunchersFacetQuery;
 import de.metas.picking.rest_api.json.JsonUnpickResolveRequest;
@@ -742,7 +743,7 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 	}
 
 	@NonNull
-	public Optional<BigDecimal> convertToLineUOMIfPickLimitedToHUQty(
+	public Optional<Quantity> convertToLineUOMIfPickLimitedToHUQty(
 			@NonNull final WFProcessId wfProcessId,
 			@NonNull final PickingJobLineId lineId,
 			@NonNull final BigDecimal qty,

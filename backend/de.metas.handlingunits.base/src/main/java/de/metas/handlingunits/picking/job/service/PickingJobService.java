@@ -78,6 +78,7 @@ import de.metas.picking.api.PickingSlotId;
 import de.metas.picking.job_schedule.model.PickingJobScheduleCollection;
 import de.metas.picking.qrcode.PickingSlotQRCode;
 import de.metas.product.ProductId;
+import de.metas.quantity.Quantity;
 import de.metas.scannable_code.ScannedCode;
 import de.metas.uom.X12DE355;
 import de.metas.user.UserId;
@@ -135,20 +136,25 @@ public class PickingJobService implements PickingSlotListener
 	 * @throws org.adempiere.exceptions.NoUOMConversionException if the job limits a pick to the HU qty and there is no conversion to the line's UOM
 	 */
 	@NonNull
-	public Optional<BigDecimal> convertToLineUOMIfPickLimitedToHUQty(
+	public Optional<Quantity> convertToLineUOMIfPickLimitedToHUQty(
 			@NonNull final PickingJobId pickingJobId,
 			@NonNull final PickingJobLineId lineId,
 			@NonNull final BigDecimal qty,
 			@NonNull final X12DE355 qtyUomCode)
 	{
 		final PickingJob pickingJob = getById(pickingJobId);
-		if (!configService.getPickingJobOptions(pickingJob.getCustomerId()).isLimitPickToHUQty())
+		if (!isLimitPickToHUQty(pickingJob))
 		{
 			return Optional.empty();
 		}
 
 		final PickingJobLine line = pickingJob.getLineById(lineId);
-		return Optional.of(productService.convertQty(line.getProductId(), qty, qtyUomCode, line.getQtyToPick().getUOM()));
+		return Optional.of(productService.convertQty(line.getProductId(), qty, qtyUomCode, line.getUOM()));
+	}
+
+	private boolean isLimitPickToHUQty(@NonNull final PickingJob pickingJob)
+	{
+		return configService.getPickingJobOptions(pickingJob.getCustomerId()).isLimitPickToHUQty();
 	}
 
 	@NonNull
@@ -448,7 +454,7 @@ public class PickingJobService implements PickingSlotListener
 						.qtyToPickBD(Objects.requireNonNull(event.getQtyPicked()))
 						.isPickWholeTU(event.isPickWholeTU())
 						.checkIfAlreadyPacked(event.isCheckIfAlreadyPacked())
-						.createInventoryForMissingQty(!configService.getPickingJobOptions(pickingJob.getCustomerId()).isLimitPickToHUQty())
+						.createInventoryForMissingQty(!isLimitPickToHUQty(pickingJob))
 						.qtyRejectedBD(event.getQtyRejected())
 						.qtyRejectedReasonCode(event.getQtyRejectedReasonCode())
 						.catchWeightBD(event.getCatchWeight())

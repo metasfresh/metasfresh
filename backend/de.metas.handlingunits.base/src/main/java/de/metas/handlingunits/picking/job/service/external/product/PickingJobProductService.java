@@ -133,14 +133,14 @@ public class PickingJobProductService
 	 * @return the given qty of the given product, given in the UOM with the given X12DE355 code, converted to the given UOM
 	 */
 	@NonNull
-	public BigDecimal convertQty(
+	public Quantity convertQty(
 			@NonNull final ProductId productId,
 			@NonNull final BigDecimal qty,
 			@NonNull final X12DE355 qtyUomCode,
 			@NonNull final I_C_UOM toUom)
 	{
 		final Quantity qtyToConvert = Quantity.of(qty, uomDAO.getByX12DE355(qtyUomCode));
-		return uomConversionBL.convertQuantityTo(qtyToConvert, productId, toUom).toBigDecimal();
+		return uomConversionBL.convertQuantityTo(qtyToConvert, productId, toUom);
 	}
 
 	@NonNull

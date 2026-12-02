@@ -59,6 +59,7 @@ import de.metas.picking.rest_api.json.JsonTUPickingTarget;
 import de.metas.picking.rest_api.json.JsonUnpickResolveRequest;
 import de.metas.picking.rest_api.json.JsonUnpickResolveResponse;
 import de.metas.picking.workflow.handlers.PickingMobileApplication;
+import de.metas.quantity.Quantity;
 import de.metas.scannable_code.ScannedCode;
 import de.metas.security.mobile_application.MobileApplicationPermissions;
 import de.metas.uom.X12DE355;
@@ -329,6 +330,7 @@ public class PickingRestController
 		}
 
 		return pickingMobileApplication.convertToLineUOMIfPickLimitedToHUQty(request.getWfProcessId(), request.getLineId(), qty, X12DE355.ofCode(uomCode))
+				.map(Quantity::getAsBigDecimal)
 				.orElse(null);
 	}
 
