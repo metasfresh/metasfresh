@@ -29,6 +29,7 @@ import de.metas.common.util.EmptyUtil;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDefData;
+import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
@@ -72,6 +73,7 @@ import de.metas.process.PInstanceId;
 import de.metas.project.ProjectId;
 import de.metas.security.RoleId;
 import de.metas.user.UserId;
+import de.metas.uom.IUOMDAO;
 import de.metas.util.Check;
 import de.metas.util.Loggables;
 import de.metas.util.Services;
@@ -180,6 +182,7 @@ public class C_Invoice_Candidate_StepDef
 	private final IInvoiceCandBL invoiceCandBL = Services.get(IInvoiceCandBL.class);
 	private final IInvoiceCandidateHandlerBL invoiceCandidateHandlerBL = Services.get(IInvoiceCandidateHandlerBL.class);
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	private final IInputDataSourceDAO inputDataSourceDAO = Services.get(IInputDataSourceDAO.class);
 
 	private final C_Invoice_Candidate_StepDefData invoiceCandTable;
@@ -195,6 +198,7 @@ public class C_Invoice_Candidate_StepDef
 	private final C_Project_StepDefData projectTable;
 	private final C_PromotionCode_StepDefData promotionCodeTable;
 	private final C_ElementValue_StepDefData elementValueTable;
+	private final TestContext restTestContext;
 
 	public C_Invoice_Candidate_StepDef(
 			@NonNull final C_Invoice_Candidate_StepDefData invoiceCandTable,
@@ -209,7 +213,8 @@ public class C_Invoice_Candidate_StepDef
 			@NonNull final M_InOut_StepDefData shipmentTable,
 			@NonNull final C_Project_StepDefData projectTable,
 			@NonNull final C_PromotionCode_StepDefData promotionCodeTable,
-			@NonNull final C_ElementValue_StepDefData elementValueTable)
+			@NonNull final C_ElementValue_StepDefData elementValueTable,
+			@NonNull final TestContext restTestContext)
 	{
 		this.invoiceCandTable = invoiceCandTable;
 		this.invoiceTable = invoiceTable;
@@ -224,6 +229,7 @@ public class C_Invoice_Candidate_StepDef
 		this.projectTable = projectTable;
 		this.promotionCodeTable = promotionCodeTable;
 		this.elementValueTable = elementValueTable;
+		this.restTestContext = restTestContext;
 	}
 
 	@And("^locate invoice candidates for invoice: (.*)$")
@@ -1051,6 +1057,27 @@ public class C_Invoice_Candidate_StepDef
 				.forEach(row -> findInvoiceCandidateByOrderId(timeoutSec, row));
 	}
 
+	/**
+	 * Waits until the active {@code C_Invoice_Candidate}s with the given {@code ExternalHeaderId} exist (polled every 500 ms, up to the given
+	 * number of seconds) and registers them under the given identifier. Typically used after the invoice candidates were created through the REST API.
+	 * <p>
+	 * Columns (both required):
+	 * <ul>
+	 * <li>{@code C_Invoice_Candidate_ID.Identifier}: identifier (or comma-separated identifiers, one per found record) to register the candidate(s) under.</li>
+	 * <li>{@code ExternalHeaderId}: the external header id to search for. It may contain {@code @name@} tokens of the REST test context
+	 * (e.g. a value saved by an earlier REST step); they are resolved on each run, so the id can be unique per run and the scenario can be repeated.</li>
+	 * </ul>
+	 * The step waits until the number of found candidates equals the number of given identifiers; with more than one candidate the
+	 * assignment of identifiers to records is not ordered.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And after not more than 60s, locate C_Invoice_Candidates by externalHeaderId
+	 *   | C_Invoice_Candidate_ID.Identifier | ExternalHeaderId |
+	 *   | ic1                               | @billPValue@_H   |
+	 * </pre>
+	 */
 	@And("^after not more than (.*)s, locate C_Invoice_Candidates by externalHeaderId$")
 	public void locate_invoice_candidate_by_externalHeaderId(final int timeoutSec, @NonNull final DataTable dataTable) throws InterruptedException
 	{
@@ -1240,6 +1267,7 @@ public class C_Invoice_Candidate_StepDef
 	 *   <b>OPT.Updated</b> — (optional) instant, e.g. {@code 2026-01-01T00:00:00Z}<br>
 	 *   <b>OPT.C_Tax_Override_ID</b> — (optional) the tax override's numeric ID, e.g. {@code 100} (Tax_Not_Found)<br>
 	 *   <b>OPT.Processed</b> — (optional) boolean, written to both {@code Processed} and {@code Processed_Calc}, e.g. to restore the state of a candidate stored before a rule existed<br>
+	 *   <b>OPT.Price_UOM_ID</b> — (optional) UOM code (X12DE355), e.g. {@code PCE}; for candidates created without a price UOM (e.g. via REST)<br>
 	 * @cucumber.example
 	 * <pre>
 	 * And update C_Invoice_Candidate by plain SQL, without interceptors or recompute:
@@ -1271,6 +1299,12 @@ public class C_Invoice_Candidate_StepDef
 							.ifPresent(processed -> DB.executeUpdateAndThrowExceptionOnFail(
 									"UPDATE C_Invoice_Candidate SET Processed = ?, Processed_Calc = ? WHERE C_Invoice_Candidate_ID = ?",
 									new Object[] { processed ? "Y" : "N", processed ? "Y" : "N", invoiceCandidateId },
+									ITrx.TRXNAME_None));
+
+					row.getAsOptionalUOMCode(I_C_Invoice_Candidate.COLUMNNAME_Price_UOM_ID)
+							.ifPresent(uomCode -> DB.executeUpdateAndThrowExceptionOnFail(
+									"UPDATE C_Invoice_Candidate SET Price_UOM_ID = ? WHERE C_Invoice_Candidate_ID = ?",
+									new Object[] { uomDAO.getByX12DE355(uomCode).getC_UOM_ID(), invoiceCandidateId },
 									ITrx.TRXNAME_None));
 
 					InterfaceWrapperHelper.refresh(invoiceCandidate);
@@ -1743,7 +1777,7 @@ public class C_Invoice_Candidate_StepDef
 	@NonNull
 	private Boolean loadInvoiceCandidatesByExternalHeaderId(@NonNull final Map<String, String> row)
 	{
-		final String externalHeaderId = DataTableUtil.extractStringForColumnName(row, I_C_Invoice_Candidate.COLUMNNAME_ExternalHeaderId);
+		final String externalHeaderId = restTestContext.resolveVariables(DataTableUtil.extractStringForColumnName(row, I_C_Invoice_Candidate.COLUMNNAME_ExternalHeaderId));
 
 		final String invoiceCandidateIdentifier = DataTableUtil.extractStringForColumnName(row, COLUMNNAME_C_Invoice_Candidate_ID + "." + StepDefConstants.TABLECOLUMN_IDENTIFIER);
 
