@@ -25,6 +25,6 @@ public class JsonHUInfo
 	@Nullable @JsonInclude(JsonInclude.Include.NON_NULL) String productNo;
 	@Nullable @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal productQty;
 	@Nullable @JsonInclude(JsonInclude.Include.NON_NULL) String productUom;
-	/** {@link #productQty} converted to the UOM of the picking job line the request was made for, if it was and the conversion exists */
+	/** {@link #productQty} converted to the UOM of the picking job line the request was made for; set only if the request names a line and its job limits a pick to the HU qty */
 	@Nullable @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal productQtyInLineUom;
 }

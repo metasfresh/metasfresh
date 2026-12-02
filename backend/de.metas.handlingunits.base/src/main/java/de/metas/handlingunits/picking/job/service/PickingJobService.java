@@ -131,17 +131,24 @@ public class PickingJobService implements PickingSlotListener
 	@NonNull private final PickingShelfLifeCheck shelfLifeCheck;
 
 	/**
-	 * @return the given qty converted to the UOM the picking job line asks its qty in
+	 * @return the given qty converted to the UOM the picking job line asks its qty in, if the job limits a pick to the HU qty; otherwise empty
+	 * @throws org.adempiere.exceptions.NoUOMConversionException if the job limits a pick to the HU qty and there is no conversion to the line's UOM
 	 */
 	@NonNull
-	public BigDecimal convertToLineUOM(
+	public Optional<BigDecimal> convertToLineUOMIfPickLimitedToHUQty(
 			@NonNull final PickingJobId pickingJobId,
 			@NonNull final PickingJobLineId lineId,
 			@NonNull final BigDecimal qty,
 			@NonNull final X12DE355 qtyUomCode)
 	{
-		final PickingJobLine line = getById(pickingJobId).getLineById(lineId);
-		return productService.convertQty(line.getProductId(), qty, qtyUomCode, line.getQtyToPick().getUOM());
+		final PickingJob pickingJob = getById(pickingJobId);
+		if (!configService.getPickingJobOptions(pickingJob.getCustomerId()).isLimitPickToHUQty())
+		{
+			return Optional.empty();
+		}
+
+		final PickingJobLine line = pickingJob.getLineById(lineId);
+		return Optional.of(productService.convertQty(line.getProductId(), qty, qtyUomCode, line.getQtyToPick().getUOM()));
 	}
 
 	@NonNull

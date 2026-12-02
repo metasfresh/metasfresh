@@ -304,7 +304,7 @@ public class PickingRestController
 						{
 							final BigDecimal productQtyBD = new BigDecimal(p.getQty());
 							builder.productQty(productQtyBD);
-							builder.productQtyInLineUom(convertToLineUOMIfPossible(request, productQtyBD, p.getUom()));
+							builder.productQtyInLineUom(convertToLineUOMIfPickLimitedToHUQty(request, productQtyBD, p.getUom()));
 						}
 						catch (final NumberFormatException e)
 						{
@@ -318,7 +318,7 @@ public class PickingRestController
 	}
 
 	@Nullable
-	private BigDecimal convertToLineUOMIfPossible(
+	private BigDecimal convertToLineUOMIfPickLimitedToHUQty(
 			@NonNull final JsonGetHUInfoByScannedCodeRequest request,
 			@NonNull final BigDecimal qty,
 			@Nullable final String uomCode)
@@ -328,16 +328,8 @@ public class PickingRestController
 			return null;
 		}
 
-		try
-		{
-			return pickingMobileApplication.convertToLineUOM(request.getWfProcessId(), request.getLineId(), qty, X12DE355.ofCode(uomCode));
-		}
-		catch (final RuntimeException ex)
-		{
-			// conversion failure: the response omits productQtyInLineUom
-			log.warn("Cannot convert HU qty {} {} to the UOM of the picking line {}. Response omits productQtyInLineUom", qty, uomCode, request.getLineId(), ex);
-			return null;
-		}
+		return pickingMobileApplication.convertToLineUOMIfPickLimitedToHUQty(request.getWfProcessId(), request.getLineId(), qty, X12DE355.ofCode(uomCode))
+				.orElse(null);
 	}
 
 	/**

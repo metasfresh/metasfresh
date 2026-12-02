@@ -105,6 +105,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
 
@@ -741,12 +742,12 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 	}
 
 	@NonNull
-	public BigDecimal convertToLineUOM(
+	public Optional<BigDecimal> convertToLineUOMIfPickLimitedToHUQty(
 			@NonNull final WFProcessId wfProcessId,
 			@NonNull final PickingJobLineId lineId,
 			@NonNull final BigDecimal qty,
 			@NonNull final X12DE355 qtyUomCode)
 	{
-		return pickingJobRestService.convertToLineUOM(toPickingJobId(wfProcessId), lineId, qty, qtyUomCode);
+		return pickingJobRestService.convertToLineUOMIfPickLimitedToHUQty(toPickingJobId(wfProcessId), lineId, qty, qtyUomCode);
 	}
 }

@@ -67,6 +67,7 @@ import org.springframework.stereotype.Service;
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -330,13 +331,13 @@ public class PickingJobRestService
 	}
 
 	@NonNull
-	public BigDecimal convertToLineUOM(
+	public Optional<BigDecimal> convertToLineUOMIfPickLimitedToHUQty(
 			@NonNull final PickingJobId pickingJobId,
 			@NonNull final PickingJobLineId lineId,
 			@NonNull final BigDecimal qty,
 			@NonNull final X12DE355 qtyUomCode)
 	{
-		return pickingJobService.convertToLineUOM(pickingJobId, lineId, qty, qtyUomCode);
+		return pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJobId, lineId, qty, qtyUomCode);
 	}
 
 	@NonNull
