@@ -22,10 +22,14 @@
 
 package de.metas.cucumber.stepdefs.invoicecandidate;
 
+import de.metas.cucumber.stepdefs.DataTableRow;
+import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.invoicecandidate.model.I_C_ILCandHandler;
 import de.metas.util.Services;
+import io.cucumber.datatable.DataTable;
 import io.cucumber.java.After;
 import io.cucumber.java.en.And;
+import io.cucumber.java.en.Given;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
@@ -67,8 +71,40 @@ public class C_ILCandHandler_StepDef
 		{
 			throw new AdempiereException("Expected true or false but got: " + valueStr);
 		}
-		final boolean value = Boolean.parseBoolean(valueStr);
+		setAllowDifferentShipmentsInSameInvoiceLine(tableName, Boolean.parseBoolean(valueStr));
+	}
 
+	/**
+	 * Updates the active handler(s) of the given source table. The original values are restored after the scenario.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>TableName</b> — (required) the handler's source table, e.g. {@code C_OrderLine}<br>
+	 *   <b>IsAllowDifferentShipmentsInSameInvoiceLine</b> — (required) {@code true}: a sales invoice candidate's shipment lines of
+	 *     different shipments go into one invoice line; {@code false} (default): one invoice line per shipment<br>
+	 * @cucumber.depends (none)
+	 * @cucumber.example
+	 * <pre>
+	 * Given update C_ILCandHandler:
+	 *   | TableName   | IsAllowDifferentShipmentsInSameInvoiceLine |
+	 *   | C_OrderLine | true                                       |
+	 * </pre>
+	 */
+	@Given("update C_ILCandHandler:")
+	public void update_C_ILCandHandler(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(this::updateHandler);
+	}
+
+	private void updateHandler(@NonNull final DataTableRow row)
+	{
+		setAllowDifferentShipmentsInSameInvoiceLine(
+				row.getAsString(I_C_ILCandHandler.COLUMNNAME_TableName),
+				row.getAsBoolean(I_C_ILCandHandler.COLUMNNAME_IsAllowDifferentShipmentsInSameInvoiceLine));
+	}
+
+	private void setAllowDifferentShipmentsInSameInvoiceLine(@NonNull final String tableName, final boolean value)
+	{
 		final List<I_C_ILCandHandler> handlers = queryBL.createQueryBuilderOutOfTrx(I_C_ILCandHandler.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_C_ILCandHandler.COLUMNNAME_TableName, tableName)
