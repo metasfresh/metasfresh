@@ -771,8 +771,8 @@ public interface I_MobileUI_UserProfile_Picking
 	String COLUMNNAME_Name = "Name";
 
 	/**
-	 * Set Kommissionieren über HU-Menge.
-	 * Was passiert, wenn mehr kommissioniert wird, als die gescannte HU enthält: Erlauben (fehlende Menge per virtueller Inventur) oder Blockieren
+	 * Set Pick above HU qty policy.
+	 * What happens when more is picked than the scanned HU holds: Allow (the missing qty is made up by a virtual inventory) or Block
 	 *
 	 * <br>Type: List
 	 * <br>Mandatory: true
@@ -781,8 +781,8 @@ public interface I_MobileUI_UserProfile_Picking
 	void setPickAboveHUQtyPolicy (java.lang.String PickAboveHUQtyPolicy);
 
 	/**
-	 * Get Kommissionieren über HU-Menge.
-	 * Was passiert, wenn mehr kommissioniert wird, als die gescannte HU enthält: Erlauben (fehlende Menge per virtueller Inventur) oder Blockieren
+	 * Get Pick above HU qty policy.
+	 * What happens when more is picked than the scanned HU holds: Allow (the missing qty is made up by a virtual inventory) or Block
 	 *
 	 * <br>Type: List
 	 * <br>Mandatory: true

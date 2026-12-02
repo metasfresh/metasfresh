@@ -1,6 +1,7 @@
 package de.metas.handlingunits.picking.config.mobileui;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import de.metas.common.util.CoalesceUtil;
 import de.metas.handlingunits.picking.job.service.CreateShipmentPolicy;
 import de.metas.util.OptionalBoolean;
 import lombok.AccessLevel;
@@ -101,7 +102,7 @@ public class PickingJobOptions
 				.pickingSlotRequired(this.pickingSlotRequired.ifUnknown(fallback.getPickingSlotRequired()))
 				.displayPickingSlotSuggestions(this.displayPickingSlotSuggestions.ifUnknown(fallback.getDisplayPickingSlotSuggestions()))
 				.completeJobAutomatically(this.completeJobAutomatically.ifUnknown(fallback.getCompleteJobAutomatically()))
-				.pickAboveHUQtyPolicy(this.pickAboveHUQtyPolicy != null ? this.pickAboveHUQtyPolicy : fallback.pickAboveHUQtyPolicy)
+				.pickAboveHUQtyPolicy(CoalesceUtil.coalesce(this.pickAboveHUQtyPolicy, fallback.pickAboveHUQtyPolicy))
 				.build();
 
 		return Objects.equals(this, newValue) ? this : newValue;
@@ -111,7 +112,7 @@ public class PickingJobOptions
 	@JsonIgnore
 	public PickAboveHUQtyPolicy getPickAboveHUQtyPolicyOrDefault()
 	{
-		return pickAboveHUQtyPolicy != null ? pickAboveHUQtyPolicy : PickAboveHUQtyPolicy.DEFAULT;
+		return CoalesceUtil.coalesceNotNull(pickAboveHUQtyPolicy, PickAboveHUQtyPolicy.DEFAULT);
 	}
 
 	/** @return {@code true} if a mobile pick is limited to the pick-from HU's qty, {@code false} if a missing qty is made up by a virtual inventory */

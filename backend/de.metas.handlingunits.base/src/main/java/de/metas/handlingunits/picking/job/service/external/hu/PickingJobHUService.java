@@ -451,6 +451,17 @@ public class PickingJobHUService
 
 	public Optional<HuId> getHuIdByQRCodeIncludingInactiveIfExists(final HUQRCode huQRCode) {return huQRCodesService.getHuIdByQRCodeIncludingInactiveIfExists(huQRCode);}
 
+	/**
+	 * Resolves the scanned or typed target of a picking unpick: the HU id of a destroyed HU resolves to that HU's last QR code, also when its assignment is inactive;
+	 * any other code resolves as an HU QR code.
+	 */
+	@NonNull
+	public HUQRCode resolveUnpickTargetQRCode(@NonNull final ScannedCode scannedCode)
+	{
+		return huQRCodesService.getQRCodeOfDestroyedHUByValue(scannedCode)
+				.orElseGet(() -> huQRCodesService.getQRCodeByScannedCode(scannedCode));
+	}
+
 	public HuId createInventoryForMissingQty(@NonNull final CreateVirtualInventoryWithQtyReq req) {return inventoryService.createInventoryForMissingQty(req);}
 
 	/**

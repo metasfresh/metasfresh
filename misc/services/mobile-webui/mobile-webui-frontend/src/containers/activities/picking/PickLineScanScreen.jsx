@@ -362,23 +362,7 @@ const convertQRCodeObjectToResolvedResult = async ({
   if (parsedQRCode.isTUToBePickedAsWhole === true && wfProcessId != null && lineId != null) {
     // Deliberately unguarded, like the unparsed-barcode lookup above: swallowing a failure would leave
     // qtyInitial undefined, which compares as 0 against remaining, so the whole TU would book unasked.
-    const huInfo = await getScannedHUQRCodeInfo({
-      qrCode: toQRCodeString(parsedQRCode),
-      productNo: expectedProductNo,
-      wfProcessId,
-      lineId,
-    });
-    // Number.isFinite is the predicate ScanHUAndGetQtyComponent gates the qtyMax ceiling on, so anything
-    // weaker here leaves the whole-TU pick unbounded.
-    const productQty = parseFloat(huInfo?.productQty);
-    if (!Number.isFinite(productQty) || productQty <= 0) {
-      console.warn('Scanned barcode resolved to an HU carrying no qty of the expected product', {
-        expectedProductNo,
-        huInfo,
-        parsedQRCode,
-      });
-      throw trl('activities.picking.notEligibleHUBarcode');
-    }
+    const { productQty } = await getLineHUInfoWithProductQty({ parsedQRCode, expectedProductNo, wfProcessId, lineId });
     result.qtyInitial = productQty;
   } else if (
     isLimitPickToHUQty &&
@@ -391,18 +375,8 @@ const convertQRCodeObjectToResolvedResult = async ({
     // still needs, and cap the qty at what the HU holds.
     // Deliberately unguarded, like the whole-TU lookup above: swallowing a failure would leave the dialog without the HU
     // ceiling, offering the line's remaining qty, which can be more than the HU holds.
-    const huInfo = await getScannedHUQRCodeInfo({
-      qrCode: toQRCodeString(parsedQRCode),
-      productNo: expectedProductNo,
-      wfProcessId,
-      lineId,
-    });
-
-    // The HU holds none of the line product: nothing can be picked from it, so refuse the scan right away
-    const huQty = parseFloat(huInfo?.productQty);
-    if (!Number.isFinite(huQty) || huQty <= 0) {
-      throw trl('activities.picking.notEligibleHUBarcode');
-    }
+    // An HU holding none of the line product is refused right away by the helper.
+    const { huInfo } = await getLineHUInfoWithProductQty({ parsedQRCode, expectedProductNo, wfProcessId, lineId });
 
     // The HU qty in the line's UOM is needed to compare quantities; without it refuse the scan
     const huQtyInLineUom = parseFloat(huInfo?.productQtyInLineUom);
@@ -423,6 +397,32 @@ const convertQRCodeObjectToResolvedResult = async ({
 
   // console.log('convertQRCodeObjectToResolvedResult', { result, qrCodeObj: parsedQRCode, pickingUnit });
   return result;
+};
+
+/**
+ * Looks the scanned code up as an HU of the line being picked and refuses it when the HU holds none of the line product.
+ * Number.isFinite is the predicate ScanHUAndGetQtyComponent gates the qtyMax ceiling on, so anything weaker would leave the pick unbounded.
+ * Lookup failures are not caught: the caller must not continue without the HU qty.
+ * @returns {Promise<{huInfo: object, productQty: number}>} the backend HU info and its `productQty` as a number, always > 0
+ * @throws the translated `activities.picking.notEligibleHUBarcode` message when the HU holds none of the line product
+ */
+const getLineHUInfoWithProductQty = async ({ parsedQRCode, expectedProductNo, wfProcessId, lineId }) => {
+  const huInfo = await getScannedHUQRCodeInfo({
+    qrCode: toQRCodeString(parsedQRCode),
+    productNo: expectedProductNo,
+    wfProcessId,
+    lineId,
+  });
+  const productQty = parseFloat(huInfo?.productQty);
+  if (!Number.isFinite(productQty) || productQty <= 0) {
+    console.warn('Scanned barcode resolved to an HU carrying no qty of the expected product', {
+      expectedProductNo,
+      huInfo,
+      parsedQRCode,
+    });
+    throw trl('activities.picking.notEligibleHUBarcode');
+  }
+  return { huInfo, productQty };
 };
 
 //

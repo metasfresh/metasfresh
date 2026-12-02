@@ -32,6 +32,7 @@ import org.assertj.core.api.Assertions;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -57,8 +58,10 @@ public class PackToHUsProducer_PickMoreThanHUHoldsTest
 	private I_M_HU_PI_Item_Product piTUItemProduct;
 	private BPartnerLocationId shipTo;
 	private I_M_HU sourceLU;
+	private PackToHUsProducer packToHUsProducer;
 
-	private void setup()
+	@BeforeEach
+	void beforeEach()
 	{
 		data = new LUTUProducerDestinationTestSupport();
 		helper = data.helper;
@@ -112,24 +115,25 @@ public class PackToHUsProducer_PickMoreThanHUHoldsTest
 				saveRecord(vhu);
 			}
 		}
-	}
 
-	private void pick30From16()
-	{
-		final PackToHUsProducer producer = PackToHUsProducer.builder()
+		packToHUsProducer = PackToHUsProducer.builder()
 				.handlingUnitsBL(handlingUnitsBL)
 				.huPIItemProductBL(Services.get(IHUPIItemProductBL.class))
 				.uomConversionBL(Services.get(IUOMConversionBL.class))
 				.inventoryService(InventoryService.newInstanceForUnitTesting())
 				.build();
-		final PackToHUsProducer.PackToInfo packToInfo = producer.extractPackToInfo(
+	}
+
+	private void pick30From16()
+	{
+		final PackToHUsProducer.PackToInfo packToInfo = packToHUsProducer.extractPackToInfo(
 				helper.pSaladProductId,
 				PackToSpec.ofTUPackingInstructionsId(HUPIItemProductId.ofRepoId(piTUItemProduct.getM_HU_PI_Item_Product_ID())),
 				LUPickingTarget.ofPackingInstructions(HuPackingInstructionsId.ofRepoId(piLU.getM_HU_PI_ID()), "Pallet"),
 				null,
 				shipTo,
 				data.defaultLocatorId);
-		producer.packToHU(PackToHUsProducer.PackToHURequest.builder()
+		packToHUsProducer.packToHU(PackToHUsProducer.PackToHURequest.builder()
 				.huContext(helper.createMutableHUContext())
 				.pickFromHUId(HuId.ofRepoId(sourceLU.getM_HU_ID()))
 				.packToInfo(packToInfo)
@@ -143,8 +147,6 @@ public class PackToHUsProducer_PickMoreThanHUHoldsTest
 	@Test
 	void pickingMoreThanTheHUHolds_isRefusedWithAClearMessage()
 	{
-		setup();
-
 		Assertions.assertThatThrownBy(() -> pick30From16())
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining("PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG");

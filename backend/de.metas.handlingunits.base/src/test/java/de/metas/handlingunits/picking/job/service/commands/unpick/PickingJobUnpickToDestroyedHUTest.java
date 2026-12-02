@@ -54,12 +54,14 @@ class PickingJobUnpickToDestroyedHUTest
 {
 	private PickingJobTestHelper helper;
 	private IHandlingUnitsBL handlingUnitsBL;
+	private HUQRCodesService huQRCodesService;
 
 	@BeforeEach
 	void beforeEach()
 	{
 		helper = new PickingJobTestHelper();
 		handlingUnitsBL = helper.getHuTestHelper().handlingUnitsBL();
+		huQRCodesService = HUQRCodesService.newInstanceForUnitTesting();
 		Env.setClientId(Env.getCtx(), ClientId.METASFRESH);
 	}
 
@@ -92,7 +94,7 @@ class PickingJobUnpickToDestroyedHUTest
 		final HuId destroyedHUId = helper.createVHU(picked.productId, "3");
 		assignQRCodeToHUThenDestroyHU(liveVHU.getQrCode(), destroyedHUId);
 
-		unpickOntoQRCode(picked, liveVHU.getQrCode());
+		unpickOntoQRCode(picked, liveVHU.getQrCode().toScannedCode());
 
 		assertThat(qtyOf(liveVHU.getId(), picked.productId)).isEqualByComparingTo("45");
 	}
@@ -110,7 +112,7 @@ class PickingJobUnpickToDestroyedHUTest
 		final HuId pickFromHUId = picked.pickFromVHU.getId();
 		assignQRCodeToHUThenDestroyHU(liveVHU.getQrCode(), pickFromHUId);
 
-		unpickOntoQRCode(picked, liveVHU.getQrCode());
+		unpickOntoQRCode(picked, liveVHU.getQrCode().toScannedCode());
 
 		assertThat(handlingUnitsBL.isDestroyed(handlingUnitsBL.getById(pickFromHUId))).isTrue();
 		assertThat(qtyOf(liveVHU.getId(), picked.productId)).isEqualByComparingTo("45");
@@ -126,16 +128,9 @@ class PickingJobUnpickToDestroyedHUTest
 		final PickedStep picked = pickPartOfStep("QR-OTHER");
 		final HuId otherHUId = picked.otherVHU.getId();
 		handlingUnitsBL.markDestroyed(handlingUnitsBL.createMutableHUContext(), handlingUnitsBL.getById(otherHUId));
-		HUQRCodesService.newInstanceForUnitTesting().deactivateAssignmentsByHuId(otherHUId);
+		huQRCodesService.deactivateAssignmentsByHuId(otherHUId);
 
-		assertThatThrownBy(() -> helper.pickingJobService.processStepEvent(picked.pickingJob, PickingJobStepEvent.builder()
-				.pickingLineId(picked.line.getId())
-				.pickingStepId(picked.stepId)
-				.pickFromKey(PickingJobStepPickFromKey.MAIN)
-				.eventType(PickingJobStepEventType.UNPICK)
-				.qrCode(picked.pickFromVHU.getQrCode().toScannedCode())
-				.unpickToTargetQRCode(ScannedCode.ofString(String.valueOf(otherHUId.getRepoId())))
-				.build()))
+		assertThatThrownBy(() -> unpickOntoQRCode(picked, ScannedCode.ofString(String.valueOf(otherHUId.getRepoId()))))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining(MobileQRCodeMessages.HU_NOT_FOUND.toAD_Message());
 
@@ -147,13 +142,12 @@ class PickingJobUnpickToDestroyedHUTest
 	 */
 	private void assignQRCodeToHUThenDestroyHU(final HUQRCode qrCode, final HuId huId)
 	{
-		final HUQRCodesService huQRCodesService = HUQRCodesService.newInstanceForUnitTesting();
 		huQRCodesService.assign(qrCode, huId, false);
 		handlingUnitsBL.markDestroyed(handlingUnitsBL.createMutableHUContext(), handlingUnitsBL.getById(huId));
 		huQRCodesService.deactivateAssignmentsByHuId(huId);
 	}
 
-	private void unpickOntoQRCode(final PickedStep picked, final HUQRCode unpickToQRCode)
+	private void unpickOntoQRCode(final PickedStep picked, final ScannedCode unpickToTarget)
 	{
 		helper.pickingJobService.processStepEvent(picked.pickingJob, PickingJobStepEvent.builder()
 				.pickingLineId(picked.line.getId())
@@ -161,7 +155,7 @@ class PickingJobUnpickToDestroyedHUTest
 				.pickFromKey(PickingJobStepPickFromKey.MAIN)
 				.eventType(PickingJobStepEventType.UNPICK)
 				.qrCode(picked.pickFromVHU.getQrCode().toScannedCode())
-				.unpickToTargetQRCode(unpickToQRCode.toScannedCode())
+				.unpickToTargetQRCode(unpickToTarget)
 				.build());
 	}
 
@@ -177,31 +171,17 @@ class PickingJobUnpickToDestroyedHUTest
 	private void unpickOntoDestroyedHUNotPickedFromByThisJob_isRefused(final boolean deactivateAssignment)
 	{
 		final PickedStep picked = pickPartOfStep("QR-OTHER");
-		final ProductId productId = picked.productId;
-		final HUInfo pickFromVHU = picked.pickFromVHU;
 		final HUInfo otherVHU = picked.otherVHU;
-		final PickingJobLine line = picked.line;
-		final PickingJobStepId stepId = picked.stepId;
-		final PickingJob pickingJob = picked.pickingJob;
 
 		final HuId otherHUId = otherVHU.getId();
 		handlingUnitsBL.markDestroyed(handlingUnitsBL.createMutableHUContext(), handlingUnitsBL.getById(otherHUId));
-		final HUQRCodesService huQRCodesService = HUQRCodesService.newInstanceForUnitTesting();
 		if (deactivateAssignment)
 		{
 			// as the M_HU interceptor does on destroy
 			huQRCodesService.deactivateAssignmentsByHuId(otherHUId);
 		}
 
-		final PickingJob pickingJobAfterPick = pickingJob;
-		assertThatThrownBy(() -> helper.pickingJobService.processStepEvent(pickingJobAfterPick, PickingJobStepEvent.builder()
-				.pickingLineId(line.getId())
-				.pickingStepId(stepId)
-				.pickFromKey(PickingJobStepPickFromKey.MAIN)
-				.eventType(PickingJobStepEventType.UNPICK)
-				.qrCode(pickFromVHU.getQrCode().toScannedCode())
-				.unpickToTargetQRCode(otherVHU.getQrCode().toScannedCode())
-				.build()))
+		assertThatThrownBy(() -> unpickOntoQRCode(picked, otherVHU.getQrCode().toScannedCode()))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining(MobileQRCodeMessages.HU_NOT_FOUND.toAD_Message());
 

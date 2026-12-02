@@ -202,7 +202,6 @@ public class PackToHUsProducer
 			if (huQty.compareTo(qtyPicked) < 0)
 			{
 				throw new AdempiereException(PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG, TranslatableStrings.quantity(huQty.toBigDecimal(), huQty.getUOMSymbol()))
-						.markAsUserValidationError()
 						.setParameter("pickFromHUId", pickFromHUId)
 						.setParameter("productId", productId)
 						.setParameter("qtyPicked", qtyPicked)

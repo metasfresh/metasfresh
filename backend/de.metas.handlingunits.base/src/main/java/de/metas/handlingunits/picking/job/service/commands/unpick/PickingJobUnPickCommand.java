@@ -29,7 +29,6 @@ import de.metas.handlingunits.picking.job.service.external.hu.PickingJobHUServic
 import de.metas.handlingunits.picking.job.service.external.shipmentschedule.PickingJobShipmentScheduleService;
 import de.metas.handlingunits.qrcodes.mobile.MobileQRCodeMessages;
 import de.metas.handlingunits.qrcodes.model.HUQRCode;
-import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.scannable_code.ScannedCode;
 import de.metas.handlingunits.reservation.HUReservationDocRef;
 import de.metas.inout.ShipmentScheduleId;
@@ -97,7 +96,7 @@ public class PickingJobUnPickCommand
 		this.initialPickingJob = pickingJob;
 		this.lineId = lineId;
 
-		this.unpickToHU = unpickToTarget != null ? resolveUnpickToHU(unpickToTarget) : null;
+		this.unpickToHU = unpickToTarget != null ? huService.resolveUnpickTargetQRCode(unpickToTarget) : null;
 
 		if (productId == null ^ qtyToUnpick == null)
 		{
@@ -256,18 +255,6 @@ public class PickingJobUnPickCommand
 				remaining, qtyToUnpick);
 
 		return new LifoSelection(wholeHUsByStepPickFrom, boundaryByStepPickFrom);
-	}
-
-	/**
-	 * Resolves the scanned or typed unpick target: the HU id of a destroyed HU resolves to that HU's last QR code, also when its assignment is inactive;
-	 * any other code resolves as an HU QR code.
-	 */
-	@NonNull
-	private HUQRCode resolveUnpickToHU(@NonNull final ScannedCode scannedCode)
-	{
-		final HUQRCodesService huQRCodesService = huService.getHuQRCodesService();
-		return huQRCodesService.getQRCodeOfDestroyedHUByValue(scannedCode)
-				.orElseGet(() -> huQRCodesService.getQRCodeByScannedCode(scannedCode));
 	}
 
 	public PickingJob execute()
@@ -528,7 +515,6 @@ public class PickingJobUnPickCommand
 		if (!isPickedFromByThisJob(huId))
 		{
 			throw new AdempiereException(MobileQRCodeMessages.HU_NOT_FOUND)
-					.markAsUserValidationError()
 					.setParameter("qrCode", unpickToHUQRCode.toDisplayableQRCode())
 					.setParameter("huId", huId);
 		}

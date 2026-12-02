@@ -51,11 +51,13 @@ class PickingJobPick_LimitPickToHUQty_Test
 	private PickingJobTestHelper helper;
 	private ProductId productId;
 	private HUInfo hu16;
+	private IQueryBL queryBL;
 
 	@BeforeEach
 	void beforeEach()
 	{
 		helper = new PickingJobTestHelper();
+		queryBL = Services.get(IQueryBL.class);
 		Env.setClientId(Env.getCtx(), ClientId.METASFRESH);
 
 		final I_M_Product product = BusinessTestHelper.createProduct("P1", helper.uomEach);
@@ -112,7 +114,7 @@ class PickingJobPick_LimitPickToHUQty_Test
 
 	private int countVirtualInventories(final PickingJob pickingJob)
 	{
-		return Services.get(IQueryBL.class).createQueryBuilder(I_M_Inventory.class)
+		return queryBL.createQueryBuilder(I_M_Inventory.class)
 				.addEqualsFilter(I_M_Inventory.COLUMNNAME_M_Picking_Job_ID, pickingJob.getId())
 				.create()
 				.count();
