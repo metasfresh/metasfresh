@@ -51,7 +51,9 @@ test('Crates picked by scan once, enter quantity: the same crates are scanned on
 
     // 3 distinct crate codes of the crate's packing instruction (serial from the clock), all picked with the same label
     const serialBase = String(Date.now());
-    const [g1, g2, g3] = ['1', '2', '3'].map((suffix) => graiWithSerial(G1.grai, serialBase + suffix));
+    const g1 = graiWithSerial(G1.grai, serialBase + '1');
+    const g2 = graiWithSerial(G1.grai, serialBase + '2');
+    const g3 = graiWithSerial(G1.grai, serialBase + '3');
     const lot = uniqueLot();
     const label = labelOf({ masterdata, lot });
 
@@ -181,7 +183,11 @@ test('Crates picked by scan once, enter quantity: the same crates are scanned on
             [pallet]: {
                 bpartner: 'BP1',
                 // creation order (the picking order g1, g2, g3)
-                tus: [g1, g2, g3].map((grai) => ({ storages: { P1: '4 PCE' }, attributes: { GRAI: grai }, archiveCount: 0 })),
+                tus: [
+                    { storages: { P1: '4 PCE' }, attributes: { GRAI: g1 }, archiveCount: 0 },
+                    { storages: { P1: '4 PCE' }, attributes: { GRAI: g2 }, archiveCount: 0 },
+                    { storages: { P1: '4 PCE' }, attributes: { GRAI: g3 }, archiveCount: 0 },
+                ],
                 attributesNotEmpty: ['SSCC18'],
                 isShipmentCompleted: true,
                 shippedTUCount: 3,
