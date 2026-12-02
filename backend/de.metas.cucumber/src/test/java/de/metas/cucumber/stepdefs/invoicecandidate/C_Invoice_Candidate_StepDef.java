@@ -29,6 +29,7 @@ import de.metas.common.util.EmptyUtil;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDefData;
+import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
@@ -195,6 +196,7 @@ public class C_Invoice_Candidate_StepDef
 	private final C_Project_StepDefData projectTable;
 	private final C_PromotionCode_StepDefData promotionCodeTable;
 	private final C_ElementValue_StepDefData elementValueTable;
+	private final TestContext restTestContext;
 
 	public C_Invoice_Candidate_StepDef(
 			@NonNull final C_Invoice_Candidate_StepDefData invoiceCandTable,
@@ -209,7 +211,8 @@ public class C_Invoice_Candidate_StepDef
 			@NonNull final M_InOut_StepDefData shipmentTable,
 			@NonNull final C_Project_StepDefData projectTable,
 			@NonNull final C_PromotionCode_StepDefData promotionCodeTable,
-			@NonNull final C_ElementValue_StepDefData elementValueTable)
+			@NonNull final C_ElementValue_StepDefData elementValueTable,
+			@NonNull final TestContext restTestContext)
 	{
 		this.invoiceCandTable = invoiceCandTable;
 		this.invoiceTable = invoiceTable;
@@ -224,6 +227,7 @@ public class C_Invoice_Candidate_StepDef
 		this.projectTable = projectTable;
 		this.promotionCodeTable = promotionCodeTable;
 		this.elementValueTable = elementValueTable;
+		this.restTestContext = restTestContext;
 	}
 
 	@And("^locate invoice candidates for invoice: (.*)$")
@@ -1743,7 +1747,7 @@ public class C_Invoice_Candidate_StepDef
 	@NonNull
 	private Boolean loadInvoiceCandidatesByExternalHeaderId(@NonNull final Map<String, String> row)
 	{
-		final String externalHeaderId = DataTableUtil.extractStringForColumnName(row, I_C_Invoice_Candidate.COLUMNNAME_ExternalHeaderId);
+		final String externalHeaderId = restTestContext.resolveVariables(DataTableUtil.extractStringForColumnName(row, I_C_Invoice_Candidate.COLUMNNAME_ExternalHeaderId));
 
 		final String invoiceCandidateIdentifier = DataTableUtil.extractStringForColumnName(row, COLUMNNAME_C_Invoice_Candidate_ID + "." + StepDefConstants.TABLECOLUMN_IDENTIFIER);
 
