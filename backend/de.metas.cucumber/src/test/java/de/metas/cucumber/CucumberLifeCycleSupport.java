@@ -129,7 +129,7 @@ public class CucumberLifeCycleSupport
 	}
 
 	/**
-	 * Remembers where the seed / master data taxes end, so that steps can check the taxes the database ships with
+	 * Determines where the seed / master data taxes end, so that steps can check the taxes the database ships with
 	 * without being affected by the taxes that features create in the shared database.
 	 * <p>
 	 * An ID cut-off is used because {@code Created} cannot tell the two apart: scenarios mock the clock that {@code Created} is taken from.
