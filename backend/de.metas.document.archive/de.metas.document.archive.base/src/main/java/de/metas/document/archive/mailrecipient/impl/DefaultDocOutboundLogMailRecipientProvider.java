@@ -1,5 +1,6 @@
 package de.metas.document.archive.mailrecipient.impl;
 
+import com.google.common.annotations.VisibleForTesting;
 import de.metas.document.DocBaseAndSubType;
 import de.metas.document.DocTypeId;
 import de.metas.document.IDocTypeDAO;
@@ -117,29 +118,45 @@ public class DefaultDocOutboundLogMailRecipientProvider implements DocOutboundLo
 
 				// load the column content
 				final Integer userRepoId = getValueOrNull(referencedModel, userToColumnName);
-				if (userRepoId == null || userRepoId < 0)
-				{
-					Loggables.addLog("provideMailRecipient - Record model has {}={} => return 'no recipient'", userToColumnName, userRepoId);
-					return Optional.empty();
-				}
-				if (userRepoId == 0)
-				{
-					Loggables.addLog("provideMailRecipient - Record model has {}={} (system-user) => return 'no recipient'", userToColumnName, userRepoId);
-					return Optional.empty();
-				}
-
-				final DocOutBoundRecipientId docOutBoundRecipientId = DocOutBoundRecipientId.ofRepoId(userRepoId);
-				final DocOutBoundRecipient user = docOutBoundRecipientService.getById(docOutBoundRecipientId);
-				if (Check.isEmpty(user.getEmailAddress(), true))
-				{
-					Loggables.addLog("provideMailRecipient - user-id {} has no/empty emailAddress => return 'no recipient'; user={}", user.getId(), user);
-					return Optional.empty();
-				}
-				return DocOutBoundRecipients.optionalOfTo(user);
+				return provideRecipientForUserRepoId(userRepoId, userToColumnName);
 			}
 		}
 		Loggables.addLog("provideMailRecipient - return 'no recipient'; mailbox={}", mailbox);
 		return Optional.empty();
+	}
+
+	@VisibleForTesting
+	public Optional<DocOutBoundRecipients> provideRecipientForUserRepoId(@Nullable final Integer userRepoId)
+	{
+		return provideRecipientForUserRepoId(userRepoId, null);
+	}
+
+	private Optional<DocOutBoundRecipients> provideRecipientForUserRepoId(@Nullable final Integer userRepoId, @Nullable final String userToColumnName)
+	{
+		if (userRepoId == null || userRepoId < 0)
+		{
+			Loggables.addLog("provideMailRecipient - user column {} has value {} => return 'no recipient'", userToColumnName, userRepoId);
+			return Optional.empty();
+		}
+		if (userRepoId == 0)
+		{
+			Loggables.addLog("provideMailRecipient - user column {} has value {} (system-user) => return 'no recipient'", userToColumnName, userRepoId);
+			return Optional.empty();
+		}
+
+		final DocOutBoundRecipientId docOutBoundRecipientId = DocOutBoundRecipientId.ofRepoId(userRepoId);
+		final DocOutBoundRecipient user = docOutBoundRecipientService.getByIdIfActive(docOutBoundRecipientId).orElse(null);
+		if (user == null)
+		{
+			Loggables.addLog("provideMailRecipient - user column {}: user-id {} is inactive => return 'no recipient'", userToColumnName, userRepoId);
+			return Optional.empty();
+		}
+		if (Check.isEmpty(user.getEmailAddress(), true))
+		{
+			Loggables.addLog("provideMailRecipient - user column {}: user-id {} has no/empty emailAddress => return 'no recipient'; user={}", userToColumnName, user.getId(), user);
+			return Optional.empty();
+		}
+		return DocOutBoundRecipients.optionalOfTo(user);
 	}
 
 	private Mailbox findMailboxOrNull(@NonNull final DocOutboundLogMailRecipientRequest request)
