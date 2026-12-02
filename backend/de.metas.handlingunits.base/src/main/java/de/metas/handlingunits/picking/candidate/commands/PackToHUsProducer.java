@@ -117,8 +117,8 @@ public class PackToHUsProducer
 		boolean checkIfAlreadyPacked;
 		boolean createInventoryForMissingQty;
 		/**
-		 * When {@code true} (and {@link #createInventoryForMissingQty} is {@code false}), a pick above what the pick-from HU holds
-		 * is refused right away with a user message. When {@code false}, the HU transfer fails as before (e.g. Pick All, desktop picking).
+		 * When {@code true} and {@link #createInventoryForMissingQty} is {@code false}, a pick above the pick-from HU's qty
+		 * is refused with a user validation error. When {@code false}, no such check is done.
 		 */
 		boolean refuseIfPickQtyExceedsHUQty;
 		@NonNull @Builder.Default ImmutableSet<HuId> allowedReservedVhuIds = ImmutableSet.of();

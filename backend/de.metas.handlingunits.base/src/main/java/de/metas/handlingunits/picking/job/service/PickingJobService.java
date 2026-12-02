@@ -117,8 +117,8 @@ public class PickingJobService implements PickingSlotListener
 	private final static AdMessageKey ONGOING_PICKING_JOBS_ERR_MSG = AdMessageKey.of("de.metas.handlingunits.picking.ONGOING_PICKING_JOBS_ERR_MSG");
 
 	/**
-	 * {@code Y}: a mobile pick is limited to what the scanned HU holds - the app proposes and caps at the HU qty and the backend refuses more.
-	 * {@code N}: the app proposes the line's open qty and the backend makes up a missing qty by a virtual inventory.
+	 * {@code Y}: a pick is limited to the pick-from HU's qty (no virtual inventory for a missing qty).
+	 * {@code N}: a missing qty is made up by a virtual inventory.
 	 */
 	public static final String SYSCONFIG_BlockPickingAboveHUQty = "de.metas.handlingunits.picking.job.BlockPickingAboveHUQty";
 	/** Applies when no sysconfig record exists; {@code false} keeps the virtual inventory behaviour. */
@@ -161,7 +161,7 @@ public class PickingJobService implements PickingSlotListener
 	}
 
 	/**
-	 * @return {@code true} if a mobile pick shall be limited to the qty of the scanned HU, {@code false} if a missing qty shall be made up by a virtual inventory
+	 * @return {@code true} if a pick is limited to the pick-from HU's qty, {@code false} if a missing qty is made up by a virtual inventory
 	 */
 	public boolean isLimitPickToHUQty()
 	{
