@@ -10,12 +10,10 @@ import { updateWFProcess } from '../../../actions/WorkflowActions';
 
 // Self-contained guard: a dead deep-link still redirects home.
 //
-// The sibling suite ApplicationLayout.bounceHome.test.js jest.mocks apps/picking/ShelfLifeConfirmDialogHost.
-// On branches that lack that module the sibling dies with "Cannot find module" and reports `Tests: 0 total`,
-// so it cannot be met by citing it. This file therefore pins the same two behaviours here, independent of
-// that module, and must stay loadable on such branches: do NOT add an import or a jest.mock for anything
-// outside containers/applicationRoot/, reducers/wfProcesses/ and actions/WorkflowActions (the `apps` mock
-// below also provides getApplicationState, which ShelfLifeConfirmDialogHost reads on branches that have it).
+// This file pins the same two behaviours as the sibling suite ApplicationLayout.bounceHome.test.js. It
+// is kept as a faithful copy of the source PR's test, which was written for branches where that sibling
+// cannot load (it jest.mocks apps/picking/ShelfLifeConfirmDialogHost, absent there). The `apps` mock below
+// also provides getApplicationState, which ShelfLifeConfirmDialogHost reads on branches that have it.
 //
 // Both halves of the guarantee live below:
 //
