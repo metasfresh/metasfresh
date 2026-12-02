@@ -65,6 +65,7 @@ import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -325,6 +326,16 @@ public class PickingJobRestService
 			@NonNull final UserId callerId)
 	{
 		return pickingJobService.resolvePickFromHU(pickingJobId, lineId, scannedCode, callerId);
+	}
+
+	@NonNull
+	public Optional<Quantity> getHUQtyInLineUOMIfPickLimitedToHUQty(
+			@NonNull final PickingJobId pickingJobId,
+			@NonNull final PickingJobLineId lineId,
+			@NonNull final HuId huId,
+			@NonNull final UserId callerId)
+	{
+		return pickingJobService.getHUQtyInLineUOMIfPickLimitedToHUQty(pickingJobId, lineId, huId, callerId);
 	}
 
 	@NonNull

@@ -78,6 +78,7 @@ import de.metas.picking.api.PickingSlotId;
 import de.metas.picking.job_schedule.model.PickingJobScheduleCollection;
 import de.metas.picking.qrcode.PickingSlotQRCode;
 import de.metas.product.ProductId;
+import de.metas.quantity.Quantity;
 import de.metas.scannable_code.ScannedCode;
 import de.metas.user.UserId;
 import de.metas.util.Services;
@@ -127,6 +128,42 @@ public class PickingJobService implements PickingSlotListener
 	@NonNull private final PickingJobGraiTargetService graiTargetService;
 	@NonNull private final PickingJobUnpickProductResolver unpickProductResolver;
 	@NonNull private final PickingShelfLifeCheck shelfLifeCheck;
+
+	/**
+	 * @return the qty of the picking job line's product in the given HU, converted to the UOM the line asks its qty in, if the job limits a pick
+	 * to the HU qty and the HU holds that product; otherwise empty
+	 * @throws org.adempiere.exceptions.NoUOMConversionException if the job limits a pick to the HU qty and there is no conversion to the line's UOM
+	 * @throws AdempiereException if the caller may not edit the picking job
+	 */
+	@NonNull
+	public Optional<Quantity> getHUQtyInLineUOMIfPickLimitedToHUQty(
+			@NonNull final PickingJobId pickingJobId,
+			@NonNull final PickingJobLineId lineId,
+			@NonNull final HuId huId,
+			@NonNull final UserId callerId)
+	{
+		final PickingJob pickingJob = getById(pickingJobId);
+		pickingJob.assertCanBeEditedBy(callerId);
+
+		if (!isLimitPickToHUQty(pickingJob))
+		{
+			return Optional.empty();
+		}
+
+		final PickingJobLine line = pickingJob.getLineById(lineId);
+		return huService.getProductQty(huId, line.getProductId())
+				.map(huQty -> convertToLineUOM(line, huQty));
+	}
+
+	private Quantity convertToLineUOM(@NonNull final PickingJobLine line, @NonNull final Quantity qty)
+	{
+		return productService.convertQty(line.getProductId(), qty, line.getUOM());
+	}
+
+	private boolean isLimitPickToHUQty(@NonNull final PickingJob pickingJob)
+	{
+		return configService.getPickingJobOptions(pickingJob.getCustomerId()).isLimitPickToHUQty();
+	}
 
 	@NonNull
 	public PickingJob getById(final PickingJobId pickingJobId)
@@ -425,7 +462,7 @@ public class PickingJobService implements PickingSlotListener
 						.qtyToPickBD(Objects.requireNonNull(event.getQtyPicked()))
 						.isPickWholeTU(event.isPickWholeTU())
 						.checkIfAlreadyPacked(event.isCheckIfAlreadyPacked())
-						.createInventoryForMissingQty(true)
+						.createInventoryForMissingQty(!isLimitPickToHUQty(pickingJob))
 						.qtyRejectedBD(event.getQtyRejected())
 						.qtyRejectedReasonCode(event.getQtyRejectedReasonCode())
 						.catchWeightBD(event.getCatchWeight())
@@ -455,7 +492,7 @@ public class PickingJobService implements PickingSlotListener
 						.lineId(event.getPickingLineId())
 						.onlyPickingJobStepId(event.getPickingStepId())
 						.onlyPickFromKey(event.getPickFromKey())
-						.unpickToHU(event.getUnpickToTargetQRCode())
+						.unpickToTarget(event.getUnpickToTargetQRCode())
 						.productId(event.getUnpickProductId())
 						.qtyToUnpick(event.getQtyToUnpick())
 						//

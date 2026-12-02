@@ -49,6 +49,7 @@ import de.metas.handlingunits.movement.MoveHUCommand;
 import de.metas.handlingunits.picking.plan.generator.pickFromHUs.PickFromHUsSupplier;
 import de.metas.handlingunits.qrcodes.model.HUQRCode;
 import de.metas.handlingunits.qrcodes.model.IHUQRCode;
+import de.metas.handlingunits.qrcodes.service.DestroyedHUQRCode;
 import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.handlingunits.report.HUToReportWrapper;
 import de.metas.handlingunits.report.labels.HULabelPrintRequest;
@@ -74,6 +75,7 @@ import de.metas.workplace.WorkplaceUserAssignRepository;
 import lombok.Getter;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.mm.attributes.AttributeCode;
 import org.adempiere.mm.attributes.AttributeId;
@@ -451,7 +453,59 @@ public class PickingJobHUService
 
 	public Optional<HuId> getHuIdByQRCodeIncludingInactiveIfExists(final HUQRCode huQRCode) {return huQRCodesService.getHuIdByQRCodeIncludingInactiveIfExists(huQRCode);}
 
+	/**
+	 * Resolves a scanned or typed code to an unpick target: a code that identifies an HU resolves to that HU's QR code; otherwise the HU id
+	 * of a destroyed HU resolves to that HU and its last QR code, also when that QR code's assignment is inactive.
+	 * <p>
+	 * Unlike {@link HUQRCodesService#getQRCodeByScannedCode(ScannedCode)}, a code that parses to a non-unit code (GS1, EAN13, ...) is also
+	 * looked up as the id of a destroyed HU: a typed HU id can parse as such a code (e.g. {@code 1000066} as a GS1 code with a lot number).
+	 *
+	 * @throws AdempiereException if the code is neither, with the reason why it is no HU QR code
+	 */
+	@NonNull
+	public UnpickTarget resolveUnpickTarget(@NonNull final ScannedCode scannedCode)
+	{
+		final HUQRCode qrCode = huQRCodesService.getQRCodeByScannedCodeIfUnit(scannedCode).orElse(null);
+		if (qrCode != null)
+		{
+			return UnpickTarget.ofQRCode(qrCode);
+		}
+
+		final DestroyedHUQRCode destroyedHU = huQRCodesService.getDestroyedHUByValue(scannedCode).orElse(null);
+		if (destroyedHU != null)
+		{
+			return UnpickTarget.ofDestroyedHU(destroyedHU.getHuId(), destroyedHU.getQrCode());
+		}
+
+		// neither: the normal lookup throws the reason why the code is no HU QR code
+		return UnpickTarget.ofQRCode(huQRCodesService.getQRCodeByScannedCode(scannedCode));
+	}
+
+	@Value
+	public static class UnpickTarget
+	{
+		@NonNull HUQRCode qrCode;
+		/** the destroyed HU the picker typed the id of; {@code null} if the target was given as an HU QR code */
+		@Nullable HuId destroyedHuId;
+
+		static UnpickTarget ofQRCode(@NonNull final HUQRCode qrCode) {return new UnpickTarget(qrCode, null);}
+
+		static UnpickTarget ofDestroyedHU(@NonNull final HuId huId, @NonNull final HUQRCode qrCode) {return new UnpickTarget(qrCode, huId);}
+
+		public ScannedCode getQrCodeAsScannedCode() {return qrCode.toScannedCode();}
+	}
+
 	public HuId createInventoryForMissingQty(@NonNull final CreateVirtualInventoryWithQtyReq req) {return inventoryService.createInventoryForMissingQty(req);}
+
+	/**
+	 * Makes a destroyed HU active again, together with the given QR code's assignment to it, so that QR code resolves to the HU again;
+	 * the assignment stays inactive if the QR code is actively assigned to another HU (see {@link HUQRCodesService#reactivateAssignment(HUQRCode, HuId)}).
+	 */
+	public void reactivateDestroyedHU(@NonNull final HuId huId, @NonNull final HUQRCode qrCode)
+	{
+		handlingUnitsBL.reactivateDestroyedHU(handlingUnitsBL.getById(huId), PlainContextAware.newWithThreadInheritedTrx());
+		huQRCodesService.reactivateAssignment(qrCode, huId);
+	}
 
 	public MoveHUCommand.MoveHUCommandBuilder newMoveHUCommandBuilder()
 	{
@@ -625,10 +679,17 @@ public class PickingJobHUService
 
 	public boolean containsProduct(@NonNull final HuId huId, @NonNull ProductId productId)
 	{
-		return getHUProductStorage(huId, productId)
-				.map(IHUProductStorage::getQty)
+		return getProductQty(huId, productId)
 				.map(Quantity::isPositive)
 				.orElse(false);
+	}
+
+	/**
+	 * @return the qty of the given product in the given HU, in the HU storage's UOM; empty if the HU holds none of it
+	 */
+	public Optional<Quantity> getProductQty(@NonNull final HuId huId, @NonNull final ProductId productId)
+	{
+		return getHUProductStorage(huId, productId).map(IHUProductStorage::getQty);
 	}
 
 	private Optional<IHUProductStorage> getHUProductStorage(final @NonNull HuId huId, final @NonNull ProductId productId)

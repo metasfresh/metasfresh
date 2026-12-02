@@ -34,6 +34,10 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
+/**
+ * Repository Tables: M_HU_QRCode, M_HU_QRCode_Assignment
+ * Repository Cluster: HUQRCodesRepository
+ */
 @Repository
 public class HUQRCodesRepository
 {
@@ -173,6 +177,31 @@ public class HUQRCodesRepository
 				});
 	}
 
+	/**
+	 * Sets {@code IsActive='Y'} on the inactive {@code M_HU_QRCode_Assignment} rows linking the given QR code to the given HU,
+	 * so the QR code resolves to that HU again. Does nothing if no such row exists.
+	 */
+	public void reactivateAssignment(@NonNull final HUQRCode qrCode, @NonNull final HuId huId)
+	{
+		final I_M_HU_QRCode qrCodeRecord = getByUniqueId(qrCode.getId()).orElse(null);
+		if (qrCodeRecord == null)
+		{
+			return;
+		}
+
+		final List<I_M_HU_QRCode_Assignment> inactiveAssignments = queryBL.createQueryBuilder(I_M_HU_QRCode_Assignment.class)
+				.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_QRCode_ID, qrCodeRecord.getM_HU_QRCode_ID())
+				.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_ID, huId)
+				.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_IsActive, false)
+				.create()
+				.list();
+		for (final I_M_HU_QRCode_Assignment assignment : inactiveAssignments)
+		{
+			assignment.setIsActive(true);
+			InterfaceWrapperHelper.save(assignment);
+		}
+	}
+
 	public boolean isQRCodeAssignedToHU(@NonNull final HUQRCode qrCode, @NonNull final HuId huId)
 	{
 		return getHUAssignmentByQRCode(qrCode)
@@ -228,6 +257,20 @@ public class HUQRCodesRepository
 		return queryByHuId(huId)
 				.create()
 				.firstOptional(I_M_HU_QRCode.class)
+				.map(HUQRCodesRepository::toHUQRCode);
+	}
+
+	/**
+	 * Returns the QR code of the given HU's most recent {@code M_HU_QRCode_Assignment} row, whether that row is active or not.
+	 */
+	public Optional<HUQRCode> getLastQRCodeByHuIdIncludingInactive(@NonNull final HuId huId)
+	{
+		return queryBL.createQueryBuilder(I_M_HU_QRCode_Assignment.class)
+				.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_ID, huId)
+				.orderByDescending(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_QRCode_Assignment_ID)
+				.create()
+				.firstOptional(I_M_HU_QRCode_Assignment.class)
+				.map(assignment -> InterfaceWrapperHelper.load(assignment.getM_HU_QRCode_ID(), I_M_HU_QRCode.class))
 				.map(HUQRCodesRepository::toHUQRCode);
 	}
 

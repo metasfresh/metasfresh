@@ -27,7 +27,9 @@ import de.metas.handlingunits.picking.job.model.PickingJobStepUnpickInfo;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.handlingunits.picking.job.service.external.hu.PickingJobHUService;
 import de.metas.handlingunits.picking.job.service.external.shipmentschedule.PickingJobShipmentScheduleService;
+import de.metas.handlingunits.qrcodes.mobile.MobileQRCodeMessages;
 import de.metas.handlingunits.qrcodes.model.HUQRCode;
+import de.metas.scannable_code.ScannedCode;
 import de.metas.handlingunits.reservation.HUReservationDocRef;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.product.ProductId;
@@ -64,7 +66,8 @@ public class PickingJobUnPickCommand
 	@NonNull private final PickingJob initialPickingJob;
 	@NonNull private final PickingJobLineId lineId;
 	@NonNull private final ImmutableListMultimap<PickingJobStepId, StepUnpickInstructions> unpickInstructionsMap;
-	@Nullable private final HUQRCode unpickToHU;
+	/** the resolved {@code unpickToTarget}; {@code null} = unpick to the floor */
+	@Nullable private final PickingJobHUService.UnpickTarget unpickTarget;
 
 	//
 	// State
@@ -81,7 +84,7 @@ public class PickingJobUnPickCommand
 			final @NonNull PickingJobLineId lineId,
 			final @Nullable PickingJobStepId onlyPickingJobStepId,
 			final @Nullable PickingJobStepPickFromKey onlyPickFromKey,
-			final @Nullable HUQRCode unpickToHU,
+			final @Nullable ScannedCode unpickToTarget,
 			final @Nullable ProductId productId,
 			final @Nullable BigDecimal qtyToUnpick)
 	{
@@ -93,7 +96,7 @@ public class PickingJobUnPickCommand
 		this.initialPickingJob = pickingJob;
 		this.lineId = lineId;
 
-		this.unpickToHU = unpickToHU;
+		this.unpickTarget = unpickToTarget != null ? huService.resolveUnpickTarget(unpickToTarget) : null;
 
 		if (productId == null ^ qtyToUnpick == null)
 		{
@@ -123,11 +126,11 @@ public class PickingJobUnPickCommand
 		else
 		{
 			unpickInstructionsStream = initialPickingJob.streamSteps()
-					.flatMap(step -> step.getPickFromKeys().stream()
-							.filter(pickFromKey -> step.getPickFrom(pickFromKey).isPicked())
-							.map(pickFromKey -> StepUnpickInstructions.builder()
+					.flatMap(step -> step.streamPickFroms()
+							.filter(PickingJobStepPickFrom::isPicked)
+							.map(pickFrom -> StepUnpickInstructions.builder()
 									.stepId(step.getId())
-									.pickFromKey(pickFromKey)
+									.pickFromKey(pickFrom.getPickFromKey())
 									.build()));
 		}
 
@@ -144,8 +147,8 @@ public class PickingJobUnPickCommand
 	{
 		final Quantity referenceQty = pickingJob.streamSteps()
 				.filter(step -> ProductId.equals(step.getProductId(), productId))
-				.flatMap(step -> step.getPickFromKeys().stream()
-						.map(key -> step.getPickFrom(key).getQtyPicked().orElse(null))
+				.flatMap(step -> step.streamPickFroms()
+						.map(pickFrom -> pickFrom.getQtyPicked().orElse(null))
 						.filter(Objects::nonNull))
 				.findFirst()
 				.orElseThrow(() -> new AdempiereException("No packed qty found for product " + productId + " in picking job " + pickingJob.getId()));
@@ -171,15 +174,14 @@ public class PickingJobUnPickCommand
 	{
 		return pickingJob.streamSteps()
 				.filter(step -> ProductId.equals(step.getProductId(), productId))
-				.flatMap(step -> step.getPickFromKeys().stream()
-						.flatMap(pickFromKey -> {
-							final PickingJobStepPickFrom pickFrom = step.getPickFrom(pickFromKey);
+				.flatMap(step -> step.streamPickFroms()
+						.flatMap(pickFrom -> {
 							if (pickFrom.getPickedTo() == null)
 							{
 								return Stream.empty();
 							}
 							return pickFrom.getPickedTo().stream()
-									.map(pickedToHU -> new CandidateHU(step.getId(), pickFromKey, pickedToHU));
+									.map(pickedToHU -> new CandidateHU(step.getId(), pickFrom.getPickFromKey(), pickedToHU));
 						}))
 				.sorted(CandidateHU.ORDERBY_Created_DESC)
 				.collect(Collectors.toList());
@@ -270,6 +272,11 @@ public class PickingJobUnPickCommand
 
 	private PickingJob executeInTrx()
 	{
+		if (unpickTarget != null)
+		{
+			reactivateOrRefuseDestroyedUnpickToHU(unpickTarget);
+		}
+
 		PickingJob pickingJob = initialPickingJob.withChangedSteps(unpickInstructionsMap.keySet(), this::unpickStep);
 		pickingJob = reinitializePickingTargetIfDestroyed(pickingJob);
 		pickingJobRepository.save(pickingJob);
@@ -474,16 +481,70 @@ public class PickingJobUnPickCommand
 
 	private void moveToTargetHUIfNeeded(final ImmutableSet<HUIdAndQRCode> huIdAndQRCodeList)
 	{
-		if (unpickToHU == null)
+		if (unpickTarget == null)
 		{
 			return;
 		}
 
-		huService.newMoveHUCommandBuilder()
-				.requestItems(huIdAndQRCodeList.stream().map(MoveHURequestItem::ofHUIdAndQRCode).collect(ImmutableSet.toImmutableSet()))
-				.targetQRCode(unpickToHU.toScannedCode())
-				.build()
-				.execute();
+		final MoveHUCommand.MoveHUCommandBuilder moveCommand = huService.newMoveHUCommandBuilder()
+				.requestItems(huIdAndQRCodeList.stream().map(MoveHURequestItem::ofHUIdAndQRCode).collect(ImmutableSet.toImmutableSet()));
+
+		// a typed HU id is unambiguous, the QR code it carries may be shared with another HU
+		final HuId typedHuId = unpickTarget.getDestroyedHuId();
+		if (typedHuId != null)
+		{
+			moveCommand.targetHuId(typedHuId);
+		}
+		else
+		{
+			moveCommand.targetQRCode(unpickTarget.getQrCodeAsScannedCode());
+		}
+
+		moveCommand.build().execute();
+	}
+
+	/**
+	 * If the unpick target is a destroyed HU (the typed HU, or else the HU the QR code resolves to), makes that HU active again when this
+	 * picking job picked from it, and refuses the unpick otherwise; otherwise does nothing. The QR code's assignment to that HU is made active
+	 * again only if the QR code is not actively assigned to another HU.
+	 */
+	private void reactivateOrRefuseDestroyedUnpickToHU(@NonNull final PickingJobHUService.UnpickTarget target)
+	{
+		final HUQRCode unpickToHUQRCode = target.getQrCode();
+
+		// For a QR code the active assignment wins: it can carry several assignment rows
+		// (e.g. an aggregate's QR code also assigned to an extracted TU), and the newest row may belong to an HU that was destroyed
+		// while an older active row still points to a live HU.
+		HuId huId = target.getDestroyedHuId();
+		if (huId == null)
+		{
+			huId = huService.getHuIdByQRCodeIfExists(unpickToHUQRCode).orElse(null);
+		}
+		if (huId == null)
+		{
+			huId = huService.getHuIdByQRCodeIncludingInactiveIfExists(unpickToHUQRCode).orElse(null);
+		}
+		if (huId == null || !huService.isDestroyed(huId))
+		{
+			return;
+		}
+
+		if (!isPickedFromByThisJob(huId))
+		{
+			throw new AdempiereException(MobileQRCodeMessages.HU_NOT_FOUND)
+					.setParameter("qrCode", unpickToHUQRCode.toDisplayableQRCode())
+					.setParameter("huId", huId);
+		}
+
+		huService.reactivateDestroyedHU(huId, unpickToHUQRCode);
+	}
+
+	private boolean isPickedFromByThisJob(@NonNull final HuId huId)
+	{
+		return initialPickingJob.streamSteps()
+				.flatMap(PickingJobStep::streamPickFroms)
+				.filter(PickingJobStepPickFrom::isPicked)
+				.anyMatch(pickFrom -> HuId.equals(pickFrom.getPickFromHUId(), huId));
 	}
 
 	private List<I_M_HU> extractToTopLevelHUs(@NonNull final ImmutableSet<HUIdAndQRCode> huIdAndQRCodeList)

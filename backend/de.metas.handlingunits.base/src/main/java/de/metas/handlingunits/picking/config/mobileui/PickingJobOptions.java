@@ -1,10 +1,13 @@
 package de.metas.handlingunits.picking.config.mobileui;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import de.metas.common.util.CoalesceUtil;
 import de.metas.handlingunits.picking.job.service.CreateShipmentPolicy;
 import de.metas.util.OptionalBoolean;
+import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
+import lombok.Getter;
 import lombok.NonNull;
 import lombok.Value;
 
@@ -37,6 +40,8 @@ public class PickingJobOptions
 	@NonNull OptionalBoolean completeJobAutomatically;
 	@Nullable PickingLineGroupBy pickingLineGroupBy;
 	@Nullable PickingLineSortBy pickingLineSortBy;
+	/** {@code null} = not set on this level (a per-customer options record); falls back to the profile's value, see {@link #fallbackTo} */
+	@Getter(AccessLevel.NONE) @Nullable PickAboveHUQtyPolicy pickAboveHUQtyPolicy;
 
 	@Builder(toBuilder = true)
 	private PickingJobOptions(
@@ -59,7 +64,8 @@ public class PickingJobOptions
 			@NonNull final CreateShipmentPolicy createShipmentPolicy,
 			@Nullable final OptionalBoolean completeJobAutomatically,
 			@Nullable final PickingLineGroupBy pickingLineGroupBy,
-			@Nullable final PickingLineSortBy pickingLineSortBy)
+			@Nullable final PickingLineSortBy pickingLineSortBy,
+			@Nullable final PickAboveHUQtyPolicy pickAboveHUQtyPolicy)
 	{
 		this.aggregationType = aggregationType;
 		this.isAllowPickingAnyHU = isAllowPickingAnyHU;
@@ -81,6 +87,7 @@ public class PickingJobOptions
 		this.completeJobAutomatically = completeJobAutomatically != null ? completeJobAutomatically : OptionalBoolean.UNKNOWN;
 		this.pickingLineGroupBy = pickingLineGroupBy;
 		this.pickingLineSortBy = pickingLineSortBy;
+		this.pickAboveHUQtyPolicy = pickAboveHUQtyPolicy;
 	}
 
 	public Optional<PickingLineGroupBy> getPickingLineGroupBy() {return Optional.ofNullable(pickingLineGroupBy);}
@@ -95,9 +102,24 @@ public class PickingJobOptions
 				.pickingSlotRequired(this.pickingSlotRequired.ifUnknown(fallback.getPickingSlotRequired()))
 				.displayPickingSlotSuggestions(this.displayPickingSlotSuggestions.ifUnknown(fallback.getDisplayPickingSlotSuggestions()))
 				.completeJobAutomatically(this.completeJobAutomatically.ifUnknown(fallback.getCompleteJobAutomatically()))
+				.pickAboveHUQtyPolicy(CoalesceUtil.coalesce(this.pickAboveHUQtyPolicy, fallback.pickAboveHUQtyPolicy))
 				.build();
 
 		return Objects.equals(this, newValue) ? this : newValue;
+	}
+
+	@NonNull
+	@JsonIgnore
+	public PickAboveHUQtyPolicy getPickAboveHUQtyPolicyOrDefault()
+	{
+		return CoalesceUtil.coalesceNotNull(pickAboveHUQtyPolicy, PickAboveHUQtyPolicy.DEFAULT);
+	}
+
+	/** @return {@code true} if a mobile pick is limited to the pick-from HU's qty, {@code false} if a missing qty is made up by a virtual inventory */
+	@JsonIgnore
+	public boolean isLimitPickToHUQty()
+	{
+		return getPickAboveHUQtyPolicyOrDefault().isBlock();
 	}
 
 	@JsonIgnore

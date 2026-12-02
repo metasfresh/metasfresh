@@ -59,6 +59,7 @@ import de.metas.picking.rest_api.json.JsonTUPickingTarget;
 import de.metas.picking.rest_api.json.JsonUnpickResolveRequest;
 import de.metas.picking.rest_api.json.JsonUnpickResolveResponse;
 import de.metas.picking.workflow.handlers.PickingMobileApplication;
+import de.metas.quantity.Quantity;
 import de.metas.scannable_code.ScannedCode;
 import de.metas.security.mobile_application.MobileApplicationPermissions;
 import de.metas.user.UserId;
@@ -308,10 +309,26 @@ public class PickingRestController
 							log.warn("Cannot parse HU product qty '{}' for product {}. Response omits productQty, so the mobile client rejects the whole-TU scan and nothing is picked.", p.getQty(), productNo, e);
 						}
 						builder.productUom(p.getUom());
+						builder.productQtyInLineUom(getHUQtyInLineUOMIfPickLimitedToHUQty(request, hu));
 					});
 		}
 
 		return builder.build();
+	}
+
+	@Nullable
+	private BigDecimal getHUQtyInLineUOMIfPickLimitedToHUQty(
+			@NonNull final JsonGetHUInfoByScannedCodeRequest request,
+			@NonNull final JsonHU hu)
+	{
+		if (!request.isQtyInLineUomRequested() || request.getWfProcessId() == null || request.getLineId() == null || hu.getId() == null)
+		{
+			return null;
+		}
+
+		return pickingMobileApplication.getHUQtyInLineUOMIfPickLimitedToHUQty(request.getWfProcessId(), request.getLineId(), HuId.ofObject(hu.getId()), getLoggedUserId())
+				.map(Quantity::getAsBigDecimal)
+				.orElse(null);
 	}
 
 	/**

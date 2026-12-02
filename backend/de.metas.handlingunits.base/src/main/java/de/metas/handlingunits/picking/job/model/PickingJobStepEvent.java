@@ -4,7 +4,6 @@ import com.google.common.collect.ImmutableMap;
 import de.metas.common.util.time.SystemTime;
 import de.metas.handlingunits.grai.GRAISet;
 import de.metas.handlingunits.picking.QtyRejectedReasonCode;
-import de.metas.handlingunits.qrcodes.model.HUQRCode;
 import de.metas.handlingunits.serialno.SerialNoSet;
 import de.metas.product.ProductId;
 import de.metas.scannable_code.ScannedCode;
@@ -62,7 +61,8 @@ public class PickingJobStepEvent
 
 	//
 	// Event Type: UNPICK
-	@Nullable HUQRCode unpickToTargetQRCode;
+	/** The scanned or typed target of the unpick (a QR code or an HU id); {@code null} = unpick to the floor. */
+	@Nullable ScannedCode unpickToTargetQRCode;
 
 	/**
 	 * Optional partial-unpick selector — when both are set, only HUs carrying this product
