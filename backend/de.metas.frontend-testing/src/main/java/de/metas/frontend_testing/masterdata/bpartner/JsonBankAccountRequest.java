@@ -1,6 +1,7 @@
 package de.metas.frontend_testing.masterdata.bpartner;
 
 import lombok.Builder;
+import lombok.NonNull;
 import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
 
@@ -19,7 +20,7 @@ public class JsonBankAccountRequest
 	 * IBAN of the bank account (e.g. {@code "DE89370400440532013000"}).
 	 * Required.
 	 */
-	String iban;
+	@NonNull String iban;
 
 	/**
 	 * ISO currency code (e.g. {@code "EUR"}).
