@@ -42,7 +42,6 @@ import de.metas.invoice.InvoiceId;
 import de.metas.invoice.matchinv.service.MatchInvoiceService;
 import de.metas.invoice.service.IInvoiceBL;
 import de.metas.location.ILocationBL;
-import de.metas.location.ILocationDAO;
 import de.metas.location.LocationId;
 import de.metas.organization.IOrgDAO;
 import de.metas.organization.OrgId;
@@ -101,7 +100,6 @@ public class InvoiceBuyerVATSnapshotService
 	@NonNull private final IInOutDAO inOutDAO = Services.get(IInOutDAO.class);
 	@NonNull private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
-	@NonNull private final ILocationDAO locationDAO = Services.get(ILocationDAO.class);
 	@NonNull private final ILocationBL locationBL = Services.get(ILocationBL.class);
 
 	public static InvoiceBuyerVATSnapshotService newInstanceForUnitTesting()
@@ -313,13 +311,13 @@ public class InvoiceBuyerVATSnapshotService
 		invoice.setDeliverToName(toDeliverToName(partner, bpLocation));
 		// location only, no partner block: the name is snapshotted separately in DeliverToName
 		// (partner's language and org, as the full partner address uses)
-		invoice.setDeliverToAddress(locationBL.mkAddress(locationDAO.getById(locationId), partner, null, null));
+		invoice.setDeliverToAddress(locationBL.mkAddress(locationBL.getRecordById(locationId), partner, null, null));
 	}
 
 	/**
 	 * The delivery party's name, chosen like the address renderer's partner block for a company: the location's own name (and name 2)
-	 * if set, else the partner's name (and name 2); name and name 2 joined by a blank. For a person with a greeting or a contact, the
-	 * renderer prints the greeting and the contact's name instead; the destination keeps the party's name.
+	 * if set, else the partner's name (and name 2); name and name 2 joined by a blank. For a person, the renderer may print a greeting
+	 * with the partner's name, or a contact's name; the destination keeps the party's name.
 	 */
 	@NonNull
 	private static String toDeliverToName(@NonNull final I_C_BPartner partner, @NonNull final I_C_BPartner_Location location)
