@@ -23,6 +23,6 @@ WHERE AD_Language IN ('de_DE','de_CH') AND AD_Message_ID=546042
 -- SysConfig: limit a mobile pick to the qty of the scanned HU; off by default
 -- 2026-12-02 12:00
 INSERT INTO AD_SysConfig (AD_Client_ID,AD_Org_ID,AD_SysConfig_ID,ConfigurationLevel,Created,CreatedBy,Description,EntityType,IsActive,Name,Updated,UpdatedBy,Value)
-SELECT 0,0,541869 /*From ID Server*/,'S',TO_TIMESTAMP('2026-12-02 12:00','YYYY-MM-DD HH24:MI'),100,'Y = mobile UI picking proposes and allows at most the qty of the scanned HU; the backend refuses more. N = the app proposes the line''s open qty and a missing qty is made up by a virtual inventory (M_Inventory+).','de.metas.handlingunits','Y','de.metas.handlingunits.picking.job.BlockPickingAboveHUQty',TO_TIMESTAMP('2026-12-02 12:00','YYYY-MM-DD HH24:MI'),100,'N'
+SELECT 0,0,541869 /*From ID Server*/,'S',TO_TIMESTAMP('2026-12-02 12:00','YYYY-MM-DD HH24:MI'),100,'Y = a mobile pick is limited to the qty of the scanned HU: the backend refuses more, and in CU picking the app proposes and allows at most the HU qty after a plain HU scan. N = a missing qty is made up by a virtual inventory (M_Inventory+).','de.metas.handlingunits','Y','de.metas.handlingunits.picking.job.BlockPickingAboveHUQty',TO_TIMESTAMP('2026-12-02 12:00','YYYY-MM-DD HH24:MI'),100,'N'
 WHERE NOT EXISTS (SELECT 1 FROM AD_SysConfig WHERE Name='de.metas.handlingunits.picking.job.BlockPickingAboveHUQty')
 ;
