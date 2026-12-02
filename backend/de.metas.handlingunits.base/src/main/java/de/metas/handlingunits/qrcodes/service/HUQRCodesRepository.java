@@ -173,6 +173,25 @@ public class HUQRCodesRepository
 				});
 	}
 
+	/**
+	 * Sets {@code IsActive='Y'} on the inactive {@code M_HU_QRCode_Assignment} rows linking the given QR code to the given HU,
+	 * so the QR code resolves to that HU again. Does nothing if no such row exists.
+	 */
+	public void reactivateAssignment(@NonNull final HUQRCode qrCode, @NonNull final HuId huId)
+	{
+		getByUniqueId(qrCode.getId())
+				.ifPresent(qrCodeRecord -> queryBL.createQueryBuilder(I_M_HU_QRCode_Assignment.class)
+						.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_QRCode_ID, qrCodeRecord.getM_HU_QRCode_ID())
+						.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_ID, huId)
+						.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_IsActive, false)
+						.create()
+						.stream()
+						.forEach(assignment -> {
+							assignment.setIsActive(true);
+							InterfaceWrapperHelper.save(assignment);
+						}));
+	}
+
 	public boolean isQRCodeAssignedToHU(@NonNull final HUQRCode qrCode, @NonNull final HuId huId)
 	{
 		return getHUAssignmentByQRCode(qrCode)

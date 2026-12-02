@@ -102,4 +102,35 @@ class HUQRCodesRepositoryTest
 		assertThat(assignment.getM_HU_QRCode_ID()).isEqualTo(record.getM_HU_QRCode_ID());
 
 	}
+
+	@Test
+	void reactivateAssignment_after_deactivateAssignmentsByHuId_resolvesTheQRCodeAgain()
+	{
+		final HUQRCode qrCode = generateRandomQRCode();
+		final HuId huId = HuId.ofRepoId(667);
+
+		final HUQRCodesRepository repo = new HUQRCodesRepository();
+		repo.createNew(qrCode, huId);
+		repo.deactivateAssignmentsByHuId(huId);
+		assertThat(repo.getHUAssignmentByQRCode(qrCode)).isEmpty();
+
+		repo.reactivateAssignment(qrCode, huId);
+
+		assertThat(repo.getHUAssignmentByQRCode(qrCode))
+				.hasValueSatisfying(assignment -> assertThat(assignment.isAssignedToHuId(huId)).isTrue());
+	}
+
+	@Test
+	void reactivateAssignment_ofAnotherHU_keepsTheQRCodeUnresolved()
+	{
+		final HUQRCode qrCode = generateRandomQRCode();
+
+		final HUQRCodesRepository repo = new HUQRCodesRepository();
+		repo.createNew(qrCode, HuId.ofRepoId(667));
+		repo.deactivateAssignmentsByHuId(HuId.ofRepoId(667));
+
+		repo.reactivateAssignment(qrCode, HuId.ofRepoId(668));
+
+		assertThat(repo.getHUAssignmentByQRCode(qrCode)).isEmpty();
+	}
 }

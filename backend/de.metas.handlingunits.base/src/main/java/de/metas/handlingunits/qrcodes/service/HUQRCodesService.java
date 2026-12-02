@@ -340,6 +340,14 @@ public class HUQRCodesService
 		huQRCodesRepository.deactivateAssignmentsByHuId(huId);
 	}
 
+	/**
+	 * Makes the given QR code resolve to the given HU again, if an inactive assignment links them; otherwise does nothing.
+	 */
+	public void reactivateAssignment(@NonNull final HUQRCode qrCode, @NonNull final HuId huId)
+	{
+		huQRCodesRepository.reactivateAssignment(qrCode, huId);
+	}
+
 	private List<HUQRCode> getOrCreateQRCodesByHuId(@NonNull final HuId huId, boolean isGenerateQRCodesIfMissing)
 	{
 		if (isGenerateQRCodesIfMissing)

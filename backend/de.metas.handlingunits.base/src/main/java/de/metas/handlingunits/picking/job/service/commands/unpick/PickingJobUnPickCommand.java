@@ -479,11 +479,41 @@ public class PickingJobUnPickCommand
 			return;
 		}
 
+		reactivateUnpickToHUIfPickedEmptyByThisJob(unpickToHU);
+
 		huService.newMoveHUCommandBuilder()
 				.requestItems(huIdAndQRCodeList.stream().map(MoveHURequestItem::ofHUIdAndQRCode).collect(ImmutableSet.toImmutableSet()))
 				.targetQRCode(unpickToHU.toScannedCode())
 				.build()
 				.execute();
+	}
+
+	/**
+	 * If the given QR code has no active assignment and its last assignment is to a destroyed HU that this picking job picked from,
+	 * makes that HU and the QR code's assignment to it active again; otherwise does nothing.
+	 */
+	private void reactivateUnpickToHUIfPickedEmptyByThisJob(@NonNull final HUQRCode unpickToHUQRCode)
+	{
+		if (huService.getHuIdByQRCodeIfExists(unpickToHUQRCode).isPresent())
+		{
+			return;
+		}
+
+		final HuId huId = huService.getHuIdByQRCodeIncludingInactiveIfExists(unpickToHUQRCode).orElse(null);
+		if (huId == null || !huService.isDestroyed(huId) || !isPickedFromByThisJob(huId))
+		{
+			return;
+		}
+
+		huService.reactivateDestroyedHU(huId, unpickToHUQRCode);
+	}
+
+	private boolean isPickedFromByThisJob(@NonNull final HuId huId)
+	{
+		return initialPickingJob.streamSteps()
+				.flatMap(step -> step.getPickFromKeys().stream().map(step::getPickFrom))
+				.filter(PickingJobStepPickFrom::isPicked)
+				.anyMatch(pickFrom -> HuId.equals(pickFrom.getPickFromHUId(), huId));
 	}
 
 	private List<I_M_HU> extractToTopLevelHUs(@NonNull final ImmutableSet<HUIdAndQRCode> huIdAndQRCodeList)

@@ -5,6 +5,8 @@ import { LoginScreen } from '../../utils/screens/LoginScreen';
 import { ApplicationsListScreen } from '../../utils/screens/ApplicationsListScreen';
 import { PickingJobsListScreen } from '../../utils/screens/picking/PickingJobsListScreen';
 import { PickingJobScreen } from '../../utils/screens/picking/PickingJobScreen';
+import { PickingJobLineScreen } from '../../utils/screens/picking/PickingJobLineScreen';
+import { PickingJobStepScreen } from '../../utils/screens/picking/PickingJobStepScreen';
 import { GetQuantityDialog, QTY_NOT_FOUND_REASON_NOT_FOUND } from '../../utils/screens/picking/GetQuantityDialog';
 import { BarcodeScannerComponent } from '../../utils/components/BarcodeScannerComponent';
 
@@ -14,11 +16,12 @@ import { BarcodeScannerComponent } from '../../utils/components/BarcodeScannerCo
  * - the quantity dialog offers what the HU can give, not what the order line still needs;
  * - more than the HU holds cannot be confirmed, so no missing qty is made up as new stock.
  * With it off, the dialog offers the line's open qty and the pick is not limited (the missing qty is made up by a virtual inventory).
+ * Picking all of an HU's content destroys that HU; unpacking the step onto that same HU puts the goods back on it.
  */
 
 const SYSCONFIG_BlockPickingAboveHUQty = 'de.metas.handlingunits.picking.job.BlockPickingAboveHUQty';
 
-const createMasterdata = async ({ huQty, orderQty, limitPickToHUQty = true, showPromptWhenOverPicking = false }) => await Backend.createMasterdata({
+const createMasterdata = async ({ huQty, orderQty, limitPickToHUQty = true, showPromptWhenOverPicking = false, huPackingInstructions = 'LU_CU' }) => await Backend.createMasterdata({
     language: 'en_US',
     request: {
         systemSysconfigs: { [SYSCONFIG_BlockPickingAboveHUQty]: limitPickToHUQty ? 'Y' : 'N' },
@@ -46,7 +49,7 @@ const createMasterdata = async ({ huQty, orderQty, limitPickToHUQty = true, show
             LU_CU: { cu: true, lu: 'LU', qtyTUsPerLU: 1 },
         },
         handlingUnits: {
-            HU1: { product: 'P1', warehouse: 'wh', qty: huQty, packingInstructions: 'LU_CU' },
+            HU1: { product: 'P1', warehouse: 'wh', qty: huQty, ...(huPackingInstructions ? { packingInstructions: huPackingInstructions } : {}) },
         },
         salesOrders: {
             SO1: {
@@ -174,5 +177,39 @@ test('setting off - the order line qty is offered and the missing qty is made up
 
     await Backend.expect({
         pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [{ qtyPicked: '30 PCE', qtyTUs: 1, qtyLUs: 1, vhu: 'vhu1', tu: 'vhu1', lu: 'lu1', processed: false, shipmentLineId: '-' }] } } } },
+    });
+});
+
+// noinspection JSUnusedLocalSymbols
+test('HU picked empty - unpack the step back onto the same HU', async ({ page }) => {
+    allure.epic('E0105: Picking');
+    allure.tag('F00230: MobileUI Picking');
+    allure.tag('F00230');
+    allure.story('Unpack onto the scanned HU after it was picked empty (CU HU 16, order line 30, picked 16)');
+    allure.severity('critical');
+
+    // a plain CU HU, as scanned on the shop floor (HU QR code of unit type V)
+    const masterdata = await createMasterdata({ huQty: 16, orderQty: 30, huPackingInstructions: null });
+    const huQRCode = masterdata.handlingUnits.HU1.qrCode;
+    await startJobAndScanHU(masterdata);
+    await GetQuantityDialog.fillAndPressDone({ expectQtyEntered: '16', qtyNotFoundReason: QTY_NOT_FOUND_REASON_NOT_FOUND });
+    await PickingJobScreen.waitForScreen();
+    await Backend.expect({
+        title: 'after pick: the HU was picked empty and destroyed',
+        hus: { [huQRCode]: { huStatus: 'D', storages: { P1: '0 PCE' } } },
+    });
+
+    await PickingJobScreen.clickLineButton({ index: 1 });
+    await PickingJobLineScreen.waitForScreen();
+    await PickingJobLineScreen.clickStepButton({ index: 0 });
+    await PickingJobStepScreen.unpick({ targetHUQRCode: huQRCode });
+    await PickingJobLineScreen.goBack();
+    await PickingJobScreen.waitForScreen();
+    // the line falls back to 0 picked once the unpack has committed, so the backend read below sees the committed state
+    await PickingJobScreen.expectLineButton({ index: 1, qtyPicked: '0 Stk' });
+
+    await Backend.expect({
+        title: 'after unpack onto the same HU: it is active again and holds its 16 PCE',
+        hus: { [huQRCode]: { huStatus: 'A', storages: { P1: '16 PCE' } } },
     });
 });

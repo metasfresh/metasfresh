@@ -453,6 +453,15 @@ public class PickingJobHUService
 
 	public HuId createInventoryForMissingQty(@NonNull final CreateVirtualInventoryWithQtyReq req) {return inventoryService.createInventoryForMissingQty(req);}
 
+	/**
+	 * Makes a destroyed HU active again, together with the given QR code's assignment to it, so that QR code resolves to the HU again.
+	 */
+	public void reactivateDestroyedHU(@NonNull final HuId huId, @NonNull final HUQRCode qrCode)
+	{
+		handlingUnitsBL.reactivateDestroyedHU(handlingUnitsBL.getById(huId), PlainContextAware.newWithThreadInheritedTrx());
+		huQRCodesService.reactivateAssignment(qrCode, huId);
+	}
+
 	public MoveHUCommand.MoveHUCommandBuilder newMoveHUCommandBuilder()
 	{
 		return MoveHUCommand.builder().huQRCodesService(huQRCodesService);
