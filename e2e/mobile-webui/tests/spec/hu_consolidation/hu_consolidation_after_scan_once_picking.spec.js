@@ -21,7 +21,7 @@ import { HUConsolidationJobsListScreen } from '../../utils/screens/huConsolidati
 import { HUConsolidationJobScreen } from '../../utils/screens/huConsolidation/HUConsolidationJobScreen';
 import { GRAIScanScreen } from '../../utils/screens/huConsolidation/GRAIScanScreen';
 import { LU_LABEL_PROCESS_WITHOUT_HU_PROCESS_ID } from '../../utils/huConsolidationJobScanMasterdata';
-import { cleanUpAfterPickToConsolidationTest, createPickToConsolidationMasterdata } from '../../utils/pickToConsolidationMasterdata';
+import { cleanUpAfterPickToConsolidationTest, createPickToConsolidationMasterdata } from '../../utils/huConsolidation/pickToConsolidationMasterdata';
 import { book, labelOf, openLine, qtyPickedRow, scanLabel, uniqueFormatName, uniqueLot } from '../../utils/cuQtyEntryCommon';
 import { graiAs8003, graiWithSerial } from '../../utils/grai';
 

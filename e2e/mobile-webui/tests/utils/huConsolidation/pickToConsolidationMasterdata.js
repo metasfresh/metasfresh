@@ -1,7 +1,7 @@
-import { Backend } from './screens/Backend';
-import { buildCULabelFormat } from './cuLabel';
-import { LAUNCHERS_LIMIT_SYSCONFIGS } from './cuQtyEntryCommon';
-import { LIVE_DEFAULT_SYSCONFIGS, LU_LABEL_PROCESS_WITHOUT_HU_PROCESS_ID, jobScanSalesOrder } from './huConsolidationJobScanMasterdata';
+import { Backend } from '../screens/Backend';
+import { buildCULabelFormat } from '../cuLabel';
+import { LAUNCHERS_LIMIT_SYSCONFIGS } from '../cuQtyEntryCommon';
+import { LIVE_DEFAULT_SYSCONFIGS, LU_LABEL_PROCESS_WITHOUT_HU_PROCESS_ID, jobScanSalesOrder } from '../huConsolidationJobScanMasterdata';
 
 /**
  * The settings of the customer who picks crates with a crate code (GRAI) in "Einmal scannen, Menge eingeben" (scan once, enter quantity) and then
