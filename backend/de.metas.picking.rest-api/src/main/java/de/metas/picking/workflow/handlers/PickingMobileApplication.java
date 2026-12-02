@@ -744,8 +744,9 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 	public Optional<Quantity> getHUQtyInLineUOMIfPickLimitedToHUQty(
 			@NonNull final WFProcessId wfProcessId,
 			@NonNull final PickingJobLineId lineId,
-			@NonNull final HuId huId)
+			@NonNull final HuId huId,
+			@NonNull final UserId callerId)
 	{
-		return pickingJobRestService.getHUQtyInLineUOMIfPickLimitedToHUQty(toPickingJobId(wfProcessId), lineId, huId);
+		return pickingJobRestService.getHUQtyInLineUOMIfPickLimitedToHUQty(toPickingJobId(wfProcessId), lineId, huId, callerId);
 	}
 }

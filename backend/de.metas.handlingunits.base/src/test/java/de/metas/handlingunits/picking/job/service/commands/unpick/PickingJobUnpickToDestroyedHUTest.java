@@ -6,7 +6,6 @@ import de.metas.handlingunits.HuId;
 import de.metas.scannable_code.ScannedCode;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.model.I_M_HU;
-import de.metas.handlingunits.picking.config.mobileui.PickingJobAggregationType;
 import de.metas.handlingunits.picking.job.model.HUInfo;
 import de.metas.handlingunits.picking.job.model.PickingJob;
 import de.metas.handlingunits.picking.job.model.PickingJobLine;
@@ -15,15 +14,11 @@ import de.metas.handlingunits.picking.job.model.PickingJobStepEvent;
 import de.metas.handlingunits.picking.job.model.PickingJobStepEventType;
 import de.metas.handlingunits.picking.job.model.PickingJobStepId;
 import de.metas.handlingunits.picking.job.model.PickingJobStepPickFromKey;
-import de.metas.handlingunits.picking.job.service.commands.PickingJobCreateRequest;
 import de.metas.handlingunits.picking.job.service.commands.PickingJobTestHelper;
 import de.metas.handlingunits.qrcodes.mobile.MobileQRCodeMessages;
 import de.metas.handlingunits.qrcodes.model.HUQRCode;
 import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
-import de.metas.order.OrderAndLineId;
-import de.metas.picking.api.PickingSlotIdAndCaption;
 import de.metas.product.ProductId;
-import de.metas.user.UserId;
 import de.metas.util.collections.CollectionUtils;
 import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
@@ -256,22 +251,7 @@ class PickingJobUnpickToDestroyedHUTest
 		final HUInfo pickFromVHU = helper.createVHUInfo(productId, "100", "QR-PICK-FROM");
 		final HUInfo otherVHU = helper.createVHUInfo(productId, "5", otherQrCodeId);
 
-		final OrderAndLineId orderAndLineId = helper.createOrderAndLineId("SO1");
-		helper.packageable()
-				.orderAndLineId(orderAndLineId)
-				.productId(productId)
-				.qtyToDeliver("100")
-				.build();
-
-		PickingJob pickingJob = helper.pickingJobService.createPickingJob(
-						PickingJobCreateRequest.builder()
-								.aggregationType(PickingJobAggregationType.SALES_ORDER)
-								.pickerId(UserId.ofRepoId(1234))
-								.salesOrderId(orderAndLineId.getOrderId())
-								.deliveryBPLocationId(helper.shipToBPLocationId)
-								.isAllowPickingAnyHU(false)
-								.build())
-				.withPickingSlot(PickingSlotIdAndCaption.of(helper.pickingSlotId, "TEST"));
+		PickingJob pickingJob = helper.createPickingJobForOneOrderLine(productId, "100", false);
 		final PickingJobLine line = CollectionUtils.singleElement(pickingJob.getLines());
 		final PickingJobStepId stepId = CollectionUtils.singleElement(line.getSteps().stream().map(PickingJobStep::getId).collect(ImmutableSet.toImmutableSet()));
 

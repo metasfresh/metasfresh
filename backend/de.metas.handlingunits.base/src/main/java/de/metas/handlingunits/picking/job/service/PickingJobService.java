@@ -133,14 +133,18 @@ public class PickingJobService implements PickingSlotListener
 	 * @return the qty of the picking job line's product in the given HU, converted to the UOM the line asks its qty in, if the job limits a pick
 	 * to the HU qty and the HU holds that product; otherwise empty
 	 * @throws org.adempiere.exceptions.NoUOMConversionException if the job limits a pick to the HU qty and there is no conversion to the line's UOM
+	 * @throws AdempiereException if the caller may not edit the picking job
 	 */
 	@NonNull
 	public Optional<Quantity> getHUQtyInLineUOMIfPickLimitedToHUQty(
 			@NonNull final PickingJobId pickingJobId,
 			@NonNull final PickingJobLineId lineId,
-			@NonNull final HuId huId)
+			@NonNull final HuId huId,
+			@NonNull final UserId callerId)
 	{
 		final PickingJob pickingJob = getById(pickingJobId);
+		pickingJob.assertCanBeEditedBy(callerId);
+
 		if (!isLimitPickToHUQty(pickingJob))
 		{
 			return Optional.empty();

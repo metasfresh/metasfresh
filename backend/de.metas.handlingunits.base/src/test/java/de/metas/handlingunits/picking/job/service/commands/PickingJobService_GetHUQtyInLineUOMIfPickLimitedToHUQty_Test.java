@@ -12,6 +12,7 @@ import de.metas.quantity.Quantitys;
 import de.metas.uom.CreateUOMConversionRequest;
 import de.metas.uom.UomId;
 import de.metas.uom.X12DE355;
+import de.metas.user.UserId;
 import de.metas.util.collections.CollectionUtils;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.exceptions.NoUOMConversionException;
@@ -66,8 +67,13 @@ class PickingJobService_GetHUQtyInLineUOMIfPickLimitedToHUQty_Test
 
 	private Optional<Quantity> getHUQtyInLineUOM(final PickingJob pickingJob, final HuId huId)
 	{
+		return getHUQtyInLineUOM(pickingJob, huId, PickingJobTestHelper.PICKER_ID);
+	}
+
+	private Optional<Quantity> getHUQtyInLineUOM(final PickingJob pickingJob, final HuId huId, final UserId callerId)
+	{
 		final PickingJobLine line = CollectionUtils.singleElement(pickingJob.getLines());
-		return helper.pickingJobService.getHUQtyInLineUOMIfPickLimitedToHUQty(pickingJob.getId(), line.getId(), huId);
+		return helper.pickingJobService.getHUQtyInLineUOMIfPickLimitedToHUQty(pickingJob.getId(), line.getId(), huId, callerId);
 	}
 
 	@Test
@@ -121,5 +127,17 @@ class PickingJobService_GetHUQtyInLineUOMIfPickLimitedToHUQty_Test
 				.isInstanceOf(NoUOMConversionException.class)
 				// shown to the picker as is: the missing conversion is master data the user can have fixed
 				.satisfies(ex -> assertThat(AdempiereException.isUserValidationError(ex)).isTrue());
+	}
+
+	@Test
+	void callerWhoMayNotEditTheJob_isRefused()
+	{
+		helper.setPickAboveHUQtyPolicy(PickAboveHUQtyPolicy.BLOCK);
+		final HuId huId = createVHU("16", X12DE355.EACH);
+		final PickingJob pickingJob = helper.createPickingJobForOneOrderLine(productId, "30");
+
+		assertThatThrownBy(() -> getHUQtyInLineUOM(pickingJob, huId, UserId.ofRepoId(999)))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining("Can be edited only by the user who locked the job");
 	}
 }

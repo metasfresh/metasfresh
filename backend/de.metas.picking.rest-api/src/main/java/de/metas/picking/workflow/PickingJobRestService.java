@@ -332,9 +332,10 @@ public class PickingJobRestService
 	public Optional<Quantity> getHUQtyInLineUOMIfPickLimitedToHUQty(
 			@NonNull final PickingJobId pickingJobId,
 			@NonNull final PickingJobLineId lineId,
-			@NonNull final HuId huId)
+			@NonNull final HuId huId,
+			@NonNull final UserId callerId)
 	{
-		return pickingJobService.getHUQtyInLineUOMIfPickLimitedToHUQty(pickingJobId, lineId, huId);
+		return pickingJobService.getHUQtyInLineUOMIfPickLimitedToHUQty(pickingJobId, lineId, huId, callerId);
 	}
 
 	@NonNull

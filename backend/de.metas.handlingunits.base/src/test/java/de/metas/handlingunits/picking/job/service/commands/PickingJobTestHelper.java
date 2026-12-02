@@ -384,6 +384,9 @@ public class PickingJobTestHelper
 		configService.update(updater);
 	}
 
+	/** the picker of the jobs {@link #createPickingJobForOneOrderLine} creates */
+	public static final UserId PICKER_ID = UserId.ofRepoId(1234);
+
 	public void setPickAboveHUQtyPolicy(@NonNull final PickAboveHUQtyPolicy policy)
 	{
 		updateMobileProfile(profile -> profile.toBuilder()
@@ -396,6 +399,14 @@ public class PickingJobTestHelper
 	 */
 	public PickingJob createPickingJobForOneOrderLine(@NonNull final ProductId productId, @NonNull final String qtyToDeliver)
 	{
+		return createPickingJobForOneOrderLine(productId, qtyToDeliver, true);
+	}
+
+	/**
+	 * Creates a sales order line of the given qty and a picking job for it, with the test picking slot.
+	 */
+	public PickingJob createPickingJobForOneOrderLine(@NonNull final ProductId productId, @NonNull final String qtyToDeliver, final boolean isAllowPickingAnyHU)
+	{
 		final OrderAndLineId orderAndLineId = createOrderAndLineId("SO1");
 		packageable()
 				.orderAndLineId(orderAndLineId)
@@ -405,11 +416,11 @@ public class PickingJobTestHelper
 
 		return pickingJobService.createPickingJob(
 						PickingJobCreateRequest.builder()
-								.pickerId(UserId.ofRepoId(1234))
+								.pickerId(PICKER_ID)
 								.aggregationType(PickingJobAggregationType.SALES_ORDER)
 								.salesOrderId(orderAndLineId.getOrderId())
 								.deliveryBPLocationId(shipToBPLocationId)
-								.isAllowPickingAnyHU(true)
+								.isAllowPickingAnyHU(isAllowPickingAnyHU)
 								.build())
 				.withPickingSlot(PickingSlotIdAndCaption.of(pickingSlotId, "TEST"));
 	}

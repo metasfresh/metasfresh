@@ -326,7 +326,7 @@ public class PickingRestController
 			return null;
 		}
 
-		return pickingMobileApplication.getHUQtyInLineUOMIfPickLimitedToHUQty(request.getWfProcessId(), request.getLineId(), HuId.ofObject(hu.getId()))
+		return pickingMobileApplication.getHUQtyInLineUOMIfPickLimitedToHUQty(request.getWfProcessId(), request.getLineId(), HuId.ofObject(hu.getId()), getLoggedUserId())
 				.map(Quantity::getAsBigDecimal)
 				.orElse(null);
 	}
