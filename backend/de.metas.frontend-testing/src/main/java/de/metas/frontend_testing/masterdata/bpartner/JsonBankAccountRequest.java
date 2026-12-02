@@ -26,4 +26,10 @@ public class JsonBankAccountRequest
 	 * If null, defaults to EUR.
 	 */
 	@Nullable String currencyCode;
+
+	/**
+	 * Caption shown in bank-account dropdowns (stored as {@code C_BP_BankAccount.Name}).
+	 * If null, defaults to the IBAN, so the account can always be picked in the UI.
+	 */
+	@Nullable String name;
 }
