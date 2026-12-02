@@ -45,6 +45,7 @@ import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.exceptions.AdempiereException;
+import org.assertj.core.api.SoftAssertions;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
@@ -72,6 +73,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -588,5 +590,125 @@ public class DB_Function_StepDef
 				new Object[] { deletedMigrationScriptRowsJson },
 				ITrx.TRXNAME_None);
 		deletedMigrationScriptRowsJson = null;
+	}
+
+
+	/**
+	 * Reads the final-destination section of the printed sales invoice (report function
+	 * <code>docs_sales_invoice_destination</code>): exactly one row, whose values are compared with the table.
+	 * A <code>null</code> cell expects an empty value; <code>DestinationAddress</code> must contain the cell text.
+	 * The printed address never repeats the printed name (the report shows the name on its own line above the address).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>DestinationName</b> — (optional) the name of the party the goods are delivered to<br>
+	 *   <b>DestinationAddress</b> — (optional) a part of the delivery address<br>
+	 *   <b>DestinationVATaxID</b> — (optional) the buyer's VAT ID printed with the section<br>
+	 * @cucumber.depends StepDefData: C_Invoice_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Then the final destination printed on invoice invoice_1 is:
+	 *   | DestinationName | DestinationVATaxID |
+	 *   | Test Warehouse  | NL000000000B01     |
+	 * </pre>
+	 */
+	@Then("^the final destination printed on invoice (\\S+) is:$")
+	public void the_final_destination_printed_on_invoice_is(@NonNull final String invoiceIdentifier, @NonNull final DataTable dataTable)
+	{
+		final int invoiceId = getRecordId(invoiceIdentifier);
+		assertThat(countFinalDestinationRows(invoiceId)).as("rows of the final-destination section of invoice " + invoiceIdentifier).isEqualTo(1);
+
+		final SoftAssertions softly = new SoftAssertions();
+		DataTableRows.of(dataTable).forEach(row -> {
+			assertFinalDestinationColumn(softly, invoiceId, row, "DestinationName", "destination_name", false);
+			assertFinalDestinationColumn(softly, invoiceId, row, "DestinationAddress", "destination_address", true);
+			assertFinalDestinationColumn(softly, invoiceId, row, "DestinationVATaxID", "destination_vataxid", false);
+		});
+
+		final String printedName = getPrintedFinalDestination(invoiceId, "destination_name");
+		final String printedAddress = getPrintedFinalDestination(invoiceId, "destination_address");
+		if (printedName != null && printedAddress != null)
+		{
+			softly.assertThat(Arrays.stream(printedAddress.split("\\R")).map(String::trim))
+					.as("lines of the printed DestinationAddress must not repeat the printed DestinationName")
+					.doesNotContain(printedName);
+		}
+		softly.assertAll();
+	}
+
+	/**
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: C_Invoice_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Then the printed invoice invoice_1 has no final destination section
+	 * </pre>
+	 */
+	@Then("^the printed invoice (\\S+) has no final destination section$")
+	public void the_printed_invoice_has_no_final_destination_section(@NonNull final String invoiceIdentifier)
+	{
+		assertThat(countFinalDestinationRows(getRecordId(invoiceIdentifier))).as("rows of the final-destination section of invoice " + invoiceIdentifier).isZero();
+	}
+
+	/**
+	 * Reads the tax note (e.g. the exemption clause) that the invoice report prints in its footer
+	 * (report function <code>report.TaxNote</code>, the invoice's lines' taxes' notes).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: C_Invoice_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Then the tax note printed on invoice invoice_1 is "Steuerfreie innergemeinschaftliche Lieferung"
+	 * </pre>
+	 */
+	@Then("^the tax note printed on invoice (\\S+) is \"(.*)\"$")
+	public void the_tax_note_printed_on_invoice_is(@NonNull final String invoiceIdentifier, @NonNull final String expectedTaxNote)
+	{
+		final int invoiceId = getRecordId(invoiceIdentifier);
+		final String taxNote = DB.getSQLValueStringEx(ITrx.TRXNAME_None, "SELECT report.TaxNote(?::numeric, ?)", invoiceId, "de_DE");
+		assertThat(taxNote).as("tax note printed on invoice " + invoiceIdentifier).isEqualTo(expectedTaxNote);
+	}
+
+	@Nullable
+	private static String getPrintedFinalDestination(final int invoiceId, @NonNull final String functionColumn)
+	{
+		return DB.getSQLValueStringEx(
+				ITrx.TRXNAME_None,
+				"SELECT " + functionColumn + " FROM de_metas_endcustomer_fresh_reports.docs_sales_invoice_destination(?::numeric, ?)",
+				invoiceId, "de_DE");
+	}
+
+	private static int countFinalDestinationRows(final int invoiceId)
+	{
+		return DB.getSQLValueEx(
+				ITrx.TRXNAME_None,
+				"SELECT COUNT(*) FROM de_metas_endcustomer_fresh_reports.docs_sales_invoice_destination(?::numeric, ?)",
+				invoiceId, "de_DE");
+	}
+
+	private static void assertFinalDestinationColumn(
+			@NonNull final SoftAssertions softly,
+			final int invoiceId,
+			@NonNull final DataTableRow row,
+			@NonNull final String column,
+			@NonNull final String functionColumn,
+			final boolean contains)
+	{
+		row.getAsOptionalString(column).ifPresent(expectedCell -> {
+			final String actual = getPrintedFinalDestination(invoiceId, functionColumn);
+			final String expected = DataTableUtil.nullToken2Null(expectedCell);
+			if (expected == null)
+			{
+				softly.assertThat(actual).as(column).isNull();
+			}
+			else if (contains)
+			{
+				softly.assertThat(actual).as(column).contains(expected);
+			}
+			else
+			{
+				softly.assertThat(actual).as(column).isEqualTo(expected);
+			}
+		});
 	}
 }
