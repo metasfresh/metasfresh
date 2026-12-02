@@ -1057,6 +1057,25 @@ public class C_Invoice_Candidate_StepDef
 				.forEach(row -> findInvoiceCandidateByOrderId(timeoutSec, row));
 	}
 
+	/**
+	 * Waits until the active {@code C_Invoice_Candidate}s with the given {@code ExternalHeaderId} exist (polled every 500 ms, up to the given
+	 * number of seconds) and registers them under the given identifier. Typically used after the invoice candidates were created through the REST API.
+	 * <p>
+	 * Columns (both required):
+	 * <ul>
+	 * <li>{@code C_Invoice_Candidate_ID.Identifier}: identifier (or comma-separated identifiers, one per found record) to register the candidate(s) under.</li>
+	 * <li>{@code ExternalHeaderId}: the external header id to search for. It may contain {@code @name@} tokens of the REST test context
+	 * (e.g. a value saved by an earlier REST step); they are resolved on each run, so the id can be unique per run and the scenario can be repeated.</li>
+	 * </ul>
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And after not more than 60s, locate C_Invoice_Candidates by externalHeaderId
+	 *   | C_Invoice_Candidate_ID.Identifier | ExternalHeaderId |
+	 *   | ic1                               | @billPValue@_H   |
+	 * </pre>
+	 */
 	@And("^after not more than (.*)s, locate C_Invoice_Candidates by externalHeaderId$")
 	public void locate_invoice_candidate_by_externalHeaderId(final int timeoutSec, @NonNull final DataTable dataTable) throws InterruptedException
 	{

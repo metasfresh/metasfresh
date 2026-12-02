@@ -1,7 +1,6 @@
 @from:cucumber
 @allure.label.epic:E0340_Invoicing
-@allure.label.feature:F00969
-@F00969
+@allure.label.feature:F00969_Umsatzliste_Jasper
 @ghActions:run_on_executor7
 Feature: Revenue reports list one row per billing partner
   Invoices of one billing partner with and without a sales order fall into one row; a real separate recipient
@@ -94,7 +93,7 @@ Feature: Revenue reports list one row per billing partner
     And after not more than 60s, locate C_Invoice_Candidates by externalHeaderId
       | C_Invoice_Candidate_ID.Identifier | ExternalHeaderId |
       | icB                               | @billPValue@_H   |
-    # candidates created via REST have no price UOM; set it so that the invoice books 3 x 10.00
+    # until the REST API sets the price UOM on new invoice candidates, set it here so that the invoice books 3 x 10.00
     And update C_Invoice_Candidate by plain SQL, without interceptors or recompute:
       | C_Invoice_Candidate_ID.Identifier | OPT.Price_UOM_ID |
       | icB                               | PCE              |

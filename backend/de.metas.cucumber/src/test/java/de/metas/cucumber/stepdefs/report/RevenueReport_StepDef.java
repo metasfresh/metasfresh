@@ -27,6 +27,7 @@ import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.bpgroup.C_BP_Group_StepDefData;
 import de.metas.cucumber.stepdefs.invoice.C_Invoice_StepDefData;
+import com.google.common.collect.ImmutableMap;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Then;
 import lombok.NonNull;
@@ -58,6 +59,28 @@ import java.util.stream.Collectors;
  * The label of a report row is compared with {@code report._merge_bp_name(billing partner name, recipient name)}.
  * Only the rows whose label starts with the first 24 characters of the name of one of the billing partners of the expected table are considered,
  * so that rows of other partners in the same period do not matter.
+ * Keep the identifiers of the billing partners short (below about 10 characters): the partner names created by the test are made unique with a timestamp,
+ * and a name longer than 24 characters would lose that timestamp in the prefix, so that rows of earlier runs in the same period would come into scope.
+ * (The label itself truncates the billing name to 24 characters when a recipient is appended, so matching on the full name is not possible.)
+ *
+ * <h3>Expected DataTable (all four steps)</h3>
+ * One row per expected report row; the match is one-to-one, so every returned row in scope must be listed and no row may be listed twice.
+ * Column names are case-insensitive. Unknown columns, or columns that the called function does not know, fail the step up front with the list of allowed columns.
+ * <ul>
+ * <li>{@code C_BPartner_ID} (required): identifier of the billing partner.</li>
+ * <li>{@code Recipient_BPartner_ID} (required, may be empty): identifier of the recipient partner; empty = the plain billing partner row.</li>
+ * <li>Value columns, per function (all optional; a listed column is compared, an omitted one is not):
+ *   <ul>
+ *   <li>{@code umsatzreport_report_sub}: {@code SamePeriodSum}</li>
+ *   <li>{@code umsatzliste_bpartner_report}: {@code SamePeriodSum}, {@code SamePeriodQtySum}, {@code UnionOrder}, {@code M_Product_ID}</li>
+ *   <li>{@code umsatzreport_week_report_sub}: {@code base_week_sum}</li>
+ *   <li>{@code umsatzliste_report_details}: {@code TotalInvoiced}, {@code delivery_bp_name}</li>
+ *   </ul></li>
+ * <li>{@code M_Product_ID}: identifier of a product; the row is matched by the product <b>name</b>. Empty = a category or label row (no product).</li>
+ * <li>{@code UnionOrder}: the sort order of the row part (e.g. 1 = product line, 2/3 = subtotal rows); the row is selected by it.</li>
+ * <li>{@code delivery_bp_name}: identifier of a partner whose name is expected; empty = expected NULL.</li>
+ * <li>Numeric cells are compared as numbers, an empty cell means expected NULL.</li>
+ * </ul>
  */
 @RequiredArgsConstructor
 public class RevenueReport_StepDef
@@ -70,9 +93,12 @@ public class RevenueReport_StepDef
 
 	private static final int LABEL_PREFIX_LENGTH = 24;
 
-	/** Value columns (besides the identifier columns), in their canonical spelling. */
-	private static final List<String> VALUE_COLUMNS = Arrays.asList(
-			"SamePeriodSum", "SamePeriodQtySum", COLUMN_UnionOrder, COLUMN_M_Product_ID, "base_week_sum", "TotalInvoiced", COLUMN_delivery_bp_name);
+	/** Value columns (besides the identifier columns) that each function accepts, in their canonical spelling. */
+	private static final Map<String, List<String>> VALUE_COLUMNS_BY_FUNCTION = ImmutableMap.of(
+			"report.umsatzreport_report_sub", Arrays.asList("SamePeriodSum"),
+			"report.umsatzliste_bpartner_report", Arrays.asList("SamePeriodSum", "SamePeriodQtySum", COLUMN_UnionOrder, COLUMN_M_Product_ID),
+			"report.umsatzreport_week_report_sub", Arrays.asList("base_week_sum"),
+			"report.umsatzliste_report_details", Arrays.asList("TotalInvoiced", COLUMN_delivery_bp_name));
 
 	// ISO week and ISO week-year of the accounting date; the week report parses "<week> <fiscal year>" with 'IW IYYY',
 	// so the base year is the C_Year (of the period's calendar) whose fiscal year is the ISO week-year, and the comparison year the one before
@@ -101,6 +127,9 @@ public class RevenueReport_StepDef
 
 	/**
 	 * Calls {@code report.umsatzreport_report_sub} for the accounting period of the invoice and checks the rows of the listed billing partners.
+	 *
+	 * <p>Expected table: required columns {@code C_BPartner_ID} and {@code Recipient_BPartner_ID} (empty = plain billing partner row);
+	 * allowed value column: {@code SamePeriodSum}. Any other column fails the step up front. The match is one-to-one per row (see class Javadoc).</p>
 	 *
 	 * @param invoiceIdentifier  {@code C_Invoice} identifier; the invoice must be posted (the period is taken from its accounting facts)
 	 * @param partnerIdentifier  {@code C_BPartner} identifier, or {@code -} for all partners
@@ -138,6 +167,9 @@ public class RevenueReport_StepDef
 	/**
 	 * Calls {@code report.umsatzliste_bpartner_report} for the calendar month of the invoice's accounting date (comparison: the same month one year earlier).
 	 *
+	 * <p>Expected table: required columns {@code C_BPartner_ID} and {@code Recipient_BPartner_ID} (empty = plain billing partner row);
+	 * allowed value columns: {@code SamePeriodSum}, {@code SamePeriodQtySum}, {@code UnionOrder}, {@code M_Product_ID} (product name; empty = category/label row). Any other column fails the step up front. The match is one-to-one per row (see class Javadoc).</p>
+	 *
 	 * @param invoiceIdentifier {@code C_Invoice} identifier
 	 * @param partnerIdentifier {@code C_BPartner} identifier, or {@code -} for all partners
 	 * @cucumber.stepdef
@@ -171,6 +203,9 @@ public class RevenueReport_StepDef
 	/**
 	 * Calls {@code report.umsatzreport_week_report_sub} for the ISO week of the invoice's accounting date (base year = the C_Year of the ISO week-year of that date, comparison = the same ISO week of the previous ISO year).
 	 *
+	 * <p>Expected table: required columns {@code C_BPartner_ID} and {@code Recipient_BPartner_ID} (empty = plain billing partner row);
+	 * allowed value columns: {@code base_week_sum}. Any other column fails the step up front. The match is one-to-one per row (see class Javadoc).</p>
+	 *
 	 * @param invoiceIdentifier {@code C_Invoice} identifier; the invoice must be posted
 	 * @cucumber.stepdef
 	 * @cucumber.depends StepDefData: C_Invoice_StepDefData, C_BPartner_StepDefData, C_BP_Group_StepDefData, M_Product_StepDefData
@@ -199,6 +234,9 @@ public class RevenueReport_StepDef
 
 	/**
 	 * Calls {@code report.umsatzliste_report_details} for the calendar month of the invoice's accounting date.
+	 *
+	 * <p>Expected table: required columns {@code C_BPartner_ID} and {@code Recipient_BPartner_ID} (empty = plain billing partner row);
+	 * allowed value columns: {@code TotalInvoiced}, {@code delivery_bp_name} (partner identifier; empty = NULL). Any other column fails the step up front. The match is one-to-one per row (see class Javadoc).</p>
 	 *
 	 * @param invoiceIdentifier {@code C_Invoice} identifier
 	 * @param partnerIdentifier {@code C_BPartner} identifier, or {@code -} for all partners
@@ -243,15 +281,16 @@ public class RevenueReport_StepDef
 		final Map<String, String> canonicalByLower = new HashMap<>();
 		canonicalByLower.put(COLUMN_C_BPartner_ID.toLowerCase(), COLUMN_C_BPartner_ID);
 		canonicalByLower.put(COLUMN_Recipient_BPartner_ID.toLowerCase(), COLUMN_Recipient_BPartner_ID);
-		VALUE_COLUMNS.forEach(c -> canonicalByLower.put(c.toLowerCase(), c));
+		final List<String> valueColumns = VALUE_COLUMNS_BY_FUNCTION.get(function);
+		valueColumns.forEach(c -> canonicalByLower.put(c.toLowerCase(), c));
 
 		final List<String> allowedColumns = new ArrayList<>(Arrays.asList(COLUMN_C_BPartner_ID, COLUMN_Recipient_BPartner_ID));
-		allowedColumns.addAll(VALUE_COLUMNS);
+		allowedColumns.addAll(valueColumns);
 		for (final String column : dataTable.row(0))
 		{
 			if (!canonicalByLower.containsKey(column.toLowerCase()))
 			{
-				throw new AssertionError("Unknown column '" + column + "' in expected table; allowed: " + allowedColumns);
+				throw new AssertionError(function + ": column '" + column + "' is not allowed in the expected table; allowed columns for this function: " + allowedColumns);
 			}
 		}
 		for (final String required : Arrays.asList(COLUMN_C_BPartner_ID, COLUMN_Recipient_BPartner_ID))
