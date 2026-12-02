@@ -273,7 +273,7 @@ public class PickingJobUnPickCommand
 	{
 		if (unpickToHU != null)
 		{
-			reactivateUnpickToHUIfPickedEmptyByThisJob(unpickToHU);
+			reactivateOrRefuseDestroyedUnpickToHU(unpickToHU);
 		}
 
 		PickingJob pickingJob = initialPickingJob.withChangedSteps(unpickInstructionsMap.keySet(), this::unpickStep);
@@ -496,9 +496,15 @@ public class PickingJobUnPickCommand
 	 * If the given QR code belongs to a destroyed HU, makes that HU and the QR code's assignment to it active again when this picking job
 	 * picked from that HU, and refuses the unpick otherwise; for any other QR code does nothing.
 	 */
-	private void reactivateUnpickToHUIfPickedEmptyByThisJob(@NonNull final HUQRCode unpickToHUQRCode)
+	private void reactivateOrRefuseDestroyedUnpickToHU(@NonNull final HUQRCode unpickToHUQRCode)
 	{
-		final HuId huId = huService.getHuIdByQRCodeIncludingInactiveIfExists(unpickToHUQRCode).orElse(null);
+		// The active assignment wins: a QR code can carry several assignment rows (e.g. an aggregate's QR code also assigned to an extracted TU),
+		// and the newest row may belong to an HU that was destroyed while an older active row still points to a live HU.
+		HuId huId = huService.getHuIdByQRCodeIfExists(unpickToHUQRCode).orElse(null);
+		if (huId == null)
+		{
+			huId = huService.getHuIdByQRCodeIncludingInactiveIfExists(unpickToHUQRCode).orElse(null);
+		}
 		if (huId == null || !huService.isDestroyed(huId))
 		{
 			return;
