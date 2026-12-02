@@ -69,6 +69,7 @@ class InvoiceBuyerVATSnapshotServiceTest
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+		BusinessTestHelper.registerPostingServiceStandIn(); // MatchInvoiceService builds an invoice BL, which looks up IPostingService eagerly
 		SpringContextHolder.registerJUnitBean(new GreetingRepository()); // required by the address renderer
 
 		service = InvoiceBuyerVATSnapshotService.newInstanceForUnitTesting();
