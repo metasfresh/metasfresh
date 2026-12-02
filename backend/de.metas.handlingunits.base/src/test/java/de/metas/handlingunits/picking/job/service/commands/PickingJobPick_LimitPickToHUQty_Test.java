@@ -41,8 +41,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * A mobile pick of 30 from an HU holding 16, driven through {@link PickingJobService#processStepEvent} (the path the mobile UI calls).
  * With sysconfig {@value PickingJobService#SYSCONFIG_BlockPickingAboveHUQty} = Y the pick is refused and no virtual inventory is created.
  * <p>
- * The unchanged behaviour with the sysconfig off (the missing qty is made up by a virtual inventory) needs a completed inventory document,
- * which this in-memory fixture does not provide; it is covered by the mobile E2E {@code pick_qtyLimitedByHU.spec.js}.
+ * The sysconfig-off case (the missing qty is made up by a virtual inventory) needs a completed inventory document,
+ * which this in-memory fixture does not provide, so it is not tested here.
  */
 @ExtendWith(AdempiereTestWatcher.class)
 class PickingJobPick_LimitPickToHUQty_Test

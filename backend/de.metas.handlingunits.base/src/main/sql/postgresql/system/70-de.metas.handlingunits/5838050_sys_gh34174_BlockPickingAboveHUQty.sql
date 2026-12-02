@@ -1,6 +1,6 @@
 -- Mobile UI picking: optionally limit a pick to what the scanned HU holds, instead of making up the missing qty by a virtual inventory.
 -- 1. AD_Message for the backend refusal; {0} = the qty the HU holds
--- 2. AD_SysConfig de.metas.handlingunits.picking.job.BlockPickingAboveHUQty, seeded with 'N' (= unchanged behaviour). A customer switches it on with set_sysconfig_value.
+-- 2. AD_SysConfig de.metas.handlingunits.picking.job.BlockPickingAboveHUQty, seeded with 'N' (= off). A customer switches it on with set_sysconfig_value.
 
 -- Value: de.metas.handlingunits.picking.job.PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG
 -- 2026-12-02 12:00

@@ -334,7 +334,7 @@ public class PickingRestController
 		}
 		catch (final RuntimeException ex)
 		{
-			// without the converted qty the client refuses a scan that has to be limited to the HU qty; other clients do not need it
+			// conversion failure: the response omits productQtyInLineUom
 			log.warn("Cannot convert HU qty {} {} to the UOM of the picking line {}. Response omits productQtyInLineUom", qty, uomCode, request.getLineId(), ex);
 			return null;
 		}

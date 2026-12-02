@@ -202,8 +202,7 @@ public class PackToHUsProducer
 					.build();
 			weightUpdater.capturePickFromHUBeforeTransfer(pickFromHU.toM_HU());
 
-			// when limited to the HU qty (no inventory+ to make up the missing qty), refuse right away with a message the picker understands,
-			// instead of the technical "Cannot fully unload all qty" error from deep inside the HU transfer
+			// when limited to the HU qty (no inventory+ to make up the missing qty), refuse with the dedicated user validation error
 			if (request.isRefuseIfPickQtyExceedsHUQty())
 			{
 				final Quantity huQty = pickFromHU.getQuantity(productId, qtyPicked.getUOM());

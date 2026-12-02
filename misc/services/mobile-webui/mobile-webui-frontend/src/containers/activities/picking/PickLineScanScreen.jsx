@@ -327,7 +327,7 @@ const convertQRCodeObjectToResolvedResult = async ({
   result['productionDate'] = parsedQRCode.productionDate;
   result['lotNo'] = parsedQRCode.lotNo;
   // Only a whole-TU code, or a plain HU code while the pick is limited to the HU qty, resolves to an HU quantity (below);
-  // every other code has to clear it, or the qty dialog pre-fills the previous HU's content and one OK books it.
+  // every other code has to clear it, so a previous HU's quantity does not stay set.
   result['qtyInitial'] = undefined;
   // Same for the HU ceiling: a stale one would cap a later pick at the previous HU's content.
   result['qtyHU'] = undefined;
@@ -404,8 +404,7 @@ const convertQRCodeObjectToResolvedResult = async ({
       throw trl('activities.picking.notEligibleHUBarcode');
     }
 
-    // The backend converts the HU qty to the line's UOM; without that conversion the qty cannot be compared, so refuse the scan
-    // instead of offering a qty the HU might not hold
+    // The HU qty in the line's UOM is needed to compare quantities; without it refuse the scan
     const huQtyInLineUom = parseFloat(huInfo?.productQtyInLineUom);
     if (!Number.isFinite(huQtyInLineUom)) {
       console.warn('Scanned HU qty could not be converted to the line UOM', {

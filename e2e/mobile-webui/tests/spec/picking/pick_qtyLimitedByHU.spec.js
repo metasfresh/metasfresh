@@ -13,7 +13,7 @@ import { BarcodeScannerComponent } from '../../utils/components/BarcodeScannerCo
  * With the sysconfig BlockPickingAboveHUQty on:
  * - the quantity dialog offers what the HU can give, not what the order line still needs;
  * - more than the HU holds cannot be confirmed, so no missing qty is made up as new stock.
- * With it off, the dialog and the pick behave as before (the missing qty is made up by a virtual inventory).
+ * With it off, the dialog offers the line's open qty and the pick is not limited (the missing qty is made up by a virtual inventory).
  */
 
 const SYSCONFIG_BlockPickingAboveHUQty = 'de.metas.handlingunits.picking.job.BlockPickingAboveHUQty';

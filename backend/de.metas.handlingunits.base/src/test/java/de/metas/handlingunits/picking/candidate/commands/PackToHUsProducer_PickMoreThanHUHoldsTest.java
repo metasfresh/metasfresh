@@ -156,7 +156,7 @@ public class PackToHUsProducer_PickMoreThanHUHoldsTest
 	{
 		setup();
 
-		// not limited to the HU qty (e.g. Pick All, desktop picking): no dedicated refusal, the HU transfer fails as before
+		// refuseIfPickQtyExceedsHUQty=false: no dedicated refusal; the HU transfer itself fails
 		Assertions.assertThatThrownBy(() -> pick30From16(false))
 				.isInstanceOf(AdempiereException.class)
 				.message().doesNotContain("PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG");
