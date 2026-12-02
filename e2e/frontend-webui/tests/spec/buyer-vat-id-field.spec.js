@@ -171,6 +171,8 @@ The read-only field must show it on the invoice window (167); on a domestic invo
               isCustomer: false,
               isSoPriceList: true,
               locations: { sellerLoc: { city: 'Berlin', postal: '10115', address1: 'Musterstrasse 1', countryCode: 'DE' } },
+              // orgSeller makes this partner the org's partner; later specs (payment window) need its bank account
+              bankAccounts: { sellerBank: { iban: 'DE89370400440532013000', currencyCode: 'EUR' } },
             },
             buyerNl: {
               name: 'BVT Buyer NL B.V.',
