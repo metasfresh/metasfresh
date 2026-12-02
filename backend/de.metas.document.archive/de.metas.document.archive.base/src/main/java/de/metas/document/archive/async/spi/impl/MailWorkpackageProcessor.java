@@ -15,6 +15,7 @@ import de.metas.document.archive.api.ArchiveFileNameService;
 import de.metas.document.archive.mailrecipient.DocOutBoundRecipient;
 import de.metas.document.archive.mailrecipient.DocOutBoundRecipientId;
 import de.metas.document.archive.mailrecipient.DocOutBoundRecipientService;
+import de.metas.document.archive.mailrecipient.DocOutboundLogRecipientRecheckService;
 import de.metas.document.archive.model.I_C_Doc_Outbound_Log;
 import de.metas.document.archive.model.I_C_Doc_Outbound_Log_Line;
 import de.metas.document.archive.notification.delay.DocOutboundNotificationDelayService;
@@ -74,7 +75,7 @@ import static de.metas.attachments.AttachmentTags.TAGNAME_SEND_VIA_EMAIL;
 /**
  * Async processor that sends the PDFs of {@link I_C_Doc_Outbound_Log_Line}s' {@link I_AD_Archive}s as Email.
  * The recipient's email address is taken from {@link I_C_Doc_Outbound_Log#getCurrentEMailAddress()}.
- * Where this column is empty, no mail is sent.
+ * Right before sending, the recipients are re-checked against active data; where no usable address remains, no mail is sent.
  *
  * @author metas-dev <dev@metasfresh.com>
  */
@@ -95,6 +96,7 @@ public class MailWorkpackageProcessor implements IWorkpackageProcessor
 	private final transient DocOutBoundRecipientService docOutBoundRecipientService = SpringContextHolder.instance.getBean(DocOutBoundRecipientService.class);
 	private final transient AttachmentEntryService attachmentEntryService = SpringContextHolder.instance.getBean(AttachmentEntryService.class);
 	private final transient DocOutboundNotificationDelayService notificationDelayService = SpringContextHolder.instance.getBean(DocOutboundNotificationDelayService.class);
+	private final transient DocOutboundLogRecipientRecheckService recipientRecheckService = SpringContextHolder.instance.getBean(DocOutboundLogRecipientRecheckService.class);
 	private final transient ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 
 	private static final int DEFAULT_SkipTimeoutOnConnectionError = 1000 * 60 * 5; // 5min
@@ -118,18 +120,25 @@ public class MailWorkpackageProcessor implements IWorkpackageProcessor
 			Check.assumeNotNull(archive, "archive not null for C_Doc_Outbound_Log_Line={}", logLine);
 
 			final I_C_Doc_Outbound_Log docOutboundLogRecord = logLine.getC_Doc_Outbound_Log();
-			if (Check.isEmpty(docOutboundLogRecord.getCurrentEMailAddress(), true))
+			if (!isSendable(docOutboundLogRecord))
 			{
-				// maybe this was changed since the WP's enqueuing
+				// the recipients might have been deactivated or changed since the WP's enqueuing
 				Loggables.get()
-						.addLog("Skip C_Doc_Outbound_Log_Line_ID={} which has a C_Doc_Outbound_Log with an empty CurrentEMailAddress value; C_Doc_Outbound_Log={} ",
+						.addLog("Skip C_Doc_Outbound_Log_Line_ID={}: no recipient from active data; C_Doc_Outbound_Log={}",
 								logLine.getC_Doc_Outbound_Log_Line_ID(), docOutboundLogRecord);
+				continue;
 			}
 
 			sendEMail(docOutboundLogRecord, archive, workpackage.getAD_PInstance());
 		}
 
 		return Result.SUCCESS;
+	}
+
+	@VisibleForTesting
+	boolean isSendable(@NonNull final I_C_Doc_Outbound_Log log)
+	{
+		return recipientRecheckService.prepareForSending(log);
 	}
 
 	@VisibleForTesting
