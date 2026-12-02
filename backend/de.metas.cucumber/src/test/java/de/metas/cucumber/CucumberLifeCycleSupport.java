@@ -66,8 +66,7 @@ public class CucumberLifeCycleSupport
 	private static boolean beforeAllMethodDone;
 
 	/**
-	 * The highest {@code C_Tax_ID} before the first scenario ran, i.e. the seed / master data taxes are the ones up to this ID.
-	 * {@code Created} cannot tell them apart from the taxes the features create, because scenarios mock the clock that {@code Created} is taken from.
+	 * The highest {@code C_Tax_ID} before the first scenario ran; see {@link #retrieveLastSeedC_Tax_ID()}.
 	 */
 	private static int lastC_Tax_IDBeforeTestRun = -1;
 
@@ -123,14 +122,30 @@ public class CucumberLifeCycleSupport
 
 			SpringContextHolder.instance.getBean(AddMissingAcctRecords.class).executeTask();
 
-			lastC_Tax_IDBeforeTestRun = Services.get(IQueryBL.class).createQueryBuilder(I_C_Tax.class).create().maxInt(I_C_Tax.COLUMNNAME_C_Tax_ID);
+			lastC_Tax_IDBeforeTestRun = retrieveLastSeedC_Tax_ID();
 
 			beforeAllMethodDone = true;
 		}
 	}
 
 	/**
-	 * @return the highest {@code C_Tax_ID} that existed before the first scenario of this test run; see {@link #beforeAll()}
+	 * Remembers where the seed / master data taxes end, so that steps can check the taxes the database ships with
+	 * without being affected by the taxes that features create in the shared database.
+	 * <p>
+	 * An ID cut-off is used because {@code Created} cannot tell the two apart: scenarios mock the clock that {@code Created} is taken from.
+	 * Must be called before the first scenario runs.
+	 *
+	 * @return the highest {@code C_Tax_ID} currently in the database
+	 */
+	private static int retrieveLastSeedC_Tax_ID()
+	{
+		return Services.get(IQueryBL.class).createQueryBuilder(I_C_Tax.class)
+				.create()
+				.maxInt(I_C_Tax.COLUMNNAME_C_Tax_ID);
+	}
+
+	/**
+	 * @return the highest {@code C_Tax_ID} that existed before the first scenario of this test run; see {@link #retrieveLastSeedC_Tax_ID()}
 	 */
 	public static int getLastC_Tax_IDBeforeTestRun()
 	{
