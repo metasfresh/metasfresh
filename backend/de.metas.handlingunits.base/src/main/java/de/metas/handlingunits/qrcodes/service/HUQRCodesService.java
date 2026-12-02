@@ -296,10 +296,10 @@ public class HUQRCodesService
 	}
 
 	/**
-	 * If the given code is the {@code M_HU.Value} of a destroyed HU, returns the QR code of that HU's most recent assignment,
+	 * If the given code is the {@code M_HU.Value} of a destroyed HU, returns that HU and the QR code of its most recent assignment,
 	 * also when that assignment is inactive; otherwise returns empty.
 	 */
-	public Optional<HUQRCode> getQRCodeOfDestroyedHUByValue(@NonNull final ScannedCode scannedCode)
+	public Optional<DestroyedHUQRCode> getDestroyedHUByValue(@NonNull final ScannedCode scannedCode)
 	{
 		final HuId huId = HuId.ofHUValueOrNull(scannedCode.getAsString());
 		if (huId == null)
@@ -313,7 +313,7 @@ public class HUQRCodesService
 			return Optional.empty();
 		}
 
-		return Optional.of(qrCode);
+		return Optional.of(DestroyedHUQRCode.of(huId, qrCode));
 	}
 
 	public Optional<HUQRCode> getFirstQRCodeByHuIdIfExists(@NonNull final HuId huId)

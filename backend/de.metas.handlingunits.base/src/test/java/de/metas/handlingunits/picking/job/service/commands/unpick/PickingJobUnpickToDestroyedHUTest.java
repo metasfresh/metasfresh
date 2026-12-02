@@ -138,6 +138,51 @@ class PickingJobUnpickToDestroyedHUTest
 	}
 
 	/**
+	 * The picker types the HU id of the destroyed HU this job picked from, while that HU's last QR code also has an active assignment to a live HU:
+	 * the typed HU is the move target, not the live HU that shares the QR code.
+	 * <p>
+	 * The in-memory fixture does not destroy the HU on a full pick, so the picked-from HU still holds its picking reservation and the move onto it
+	 * is refused with {@code CannotTransformReservedHU} naming the typed HU; the live HU of the shared QR code is left alone.
+	 */
+	@Test
+	void unpickOntoTypedHUIdOfPickedFromDestroyedHU_whoseQRCodeAlsoBelongsToLiveHU_targetsTheTypedHU()
+	{
+		final PickedStep picked = pickPartOfStep("QR-SHARED");
+		final HUInfo liveVHU = picked.otherVHU;
+
+		final HuId pickFromHUId = picked.pickFromVHU.getId();
+		assignQRCodeToHUThenDestroyHU(liveVHU.getQrCode(), pickFromHUId);
+
+		assertThatThrownBy(() -> unpickOntoQRCode(picked, ScannedCode.ofString(String.valueOf(pickFromHUId.getRepoId()))))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining("CannotTransformReservedHU")
+				.satisfies(ex -> assertThat(((AdempiereException)ex).getParameter("M_HU_ID")).isEqualTo(pickFromHUId.getRepoId()));
+
+		assertThat(qtyOf(liveVHU.getId(), picked.productId)).isEqualByComparingTo("5");
+	}
+
+	/**
+	 * The picker types the HU id of a destroyed HU that this job did not pick from, while that HU's last QR code also has an active assignment
+	 * to a live HU: refused, nothing is moved onto the live HU.
+	 */
+	@Test
+	void unpickOntoTypedHUIdOfDestroyedHU_notPickedFromByThisJob_whoseQRCodeAlsoBelongsToLiveHU_isRefused()
+	{
+		final PickedStep picked = pickPartOfStep("QR-SHARED");
+		final HUInfo liveVHU = picked.otherVHU;
+
+		final HuId destroyedHUId = helper.createVHU(picked.productId, "3");
+		assignQRCodeToHUThenDestroyHU(liveVHU.getQrCode(), destroyedHUId);
+
+		assertThatThrownBy(() -> unpickOntoQRCode(picked, ScannedCode.ofString(String.valueOf(destroyedHUId.getRepoId()))))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(MobileQRCodeMessages.HU_NOT_FOUND.toAD_Message());
+
+		assertThat(handlingUnitsBL.isDestroyed(handlingUnitsBL.getById(destroyedHUId))).isTrue();
+		assertThat(qtyOf(liveVHU.getId(), picked.productId)).isEqualByComparingTo("5");
+	}
+
+	/**
 	 * Gives the QR code a newer assignment to the given HU, destroys that HU and deactivates its assignments, as the M_HU interceptor does on destroy.
 	 */
 	private void assignQRCodeToHUThenDestroyHU(final HUQRCode qrCode, final HuId huId)

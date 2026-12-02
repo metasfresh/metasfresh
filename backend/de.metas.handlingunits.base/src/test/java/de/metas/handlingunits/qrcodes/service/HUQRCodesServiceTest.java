@@ -402,7 +402,7 @@ class HUQRCodesServiceTest
 	}
 
 	@Nested
-	class getQRCodeOfDestroyedHUByValue
+	class getDestroyedHUByValue
 	{
 		private HuId createDestroyedTU()
 		{
@@ -420,8 +420,8 @@ class HUQRCodesServiceTest
 			final HUQRCode qrCode = huQRCodesService.getQRCodeByHuId(tuId);
 			huQRCodesService.deactivateAssignmentsByHuId(tuId);
 
-			assertThat(huQRCodesService.getQRCodeOfDestroyedHUByValue(ScannedCode.ofString(String.valueOf(tuId.getRepoId()))))
-					.contains(qrCode);
+			assertThat(huQRCodesService.getDestroyedHUByValue(ScannedCode.ofString(String.valueOf(tuId.getRepoId()))))
+					.contains(DestroyedHUQRCode.of(tuId, qrCode));
 		}
 
 		@Test
@@ -431,8 +431,8 @@ class HUQRCodesServiceTest
 			final HuId tuId = createDestroyedTU();
 			final HUQRCode qrCode = huQRCodesService.getQRCodeByHuId(tuId);
 
-			assertThat(huQRCodesService.getQRCodeOfDestroyedHUByValue(ScannedCode.ofString(String.valueOf(tuId.getRepoId()))))
-					.contains(qrCode);
+			assertThat(huQRCodesService.getDestroyedHUByValue(ScannedCode.ofString(String.valueOf(tuId.getRepoId()))))
+					.contains(DestroyedHUQRCode.of(tuId, qrCode));
 		}
 
 		@Test
@@ -442,7 +442,7 @@ class HUQRCodesServiceTest
 			final HuId tuId = createTU();
 			huQRCodesService.getQRCodeByHuId(tuId);
 
-			assertThat(huQRCodesService.getQRCodeOfDestroyedHUByValue(ScannedCode.ofString(String.valueOf(tuId.getRepoId()))))
+			assertThat(huQRCodesService.getDestroyedHUByValue(ScannedCode.ofString(String.valueOf(tuId.getRepoId()))))
 					.isEmpty();
 		}
 	}

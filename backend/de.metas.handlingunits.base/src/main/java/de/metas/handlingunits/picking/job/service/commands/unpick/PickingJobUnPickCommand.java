@@ -10,6 +10,7 @@ import de.metas.handlingunits.allocation.transfer.HUTransformService;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.X_M_HU;
 import de.metas.handlingunits.movement.HUIdAndQRCode;
+import de.metas.handlingunits.movement.MoveHUCommand;
 import de.metas.handlingunits.movement.MoveHURequestItem;
 import de.metas.handlingunits.picking.PickingCandidate;
 import de.metas.handlingunits.picking.PickingCandidateService;
@@ -65,8 +66,8 @@ public class PickingJobUnPickCommand
 	@NonNull private final PickingJob initialPickingJob;
 	@NonNull private final PickingJobLineId lineId;
 	@NonNull private final ImmutableListMultimap<PickingJobStepId, StepUnpickInstructions> unpickInstructionsMap;
-	/** the resolved target of {@code unpickToTarget}; {@code null} = unpick to the floor */
-	@Nullable private final HUQRCode unpickToHU;
+	/** the resolved {@code unpickToTarget}; {@code null} = unpick to the floor */
+	@Nullable private final PickingJobHUService.UnpickTarget unpickTarget;
 
 	//
 	// State
@@ -95,7 +96,7 @@ public class PickingJobUnPickCommand
 		this.initialPickingJob = pickingJob;
 		this.lineId = lineId;
 
-		this.unpickToHU = unpickToTarget != null ? huService.resolveUnpickTargetQRCode(unpickToTarget) : null;
+		this.unpickTarget = unpickToTarget != null ? huService.resolveUnpickTarget(unpickToTarget) : null;
 
 		if (productId == null ^ qtyToUnpick == null)
 		{
@@ -272,9 +273,9 @@ public class PickingJobUnPickCommand
 
 	private PickingJob executeInTrx()
 	{
-		if (unpickToHU != null)
+		if (unpickTarget != null)
 		{
-			reactivateOrRefuseDestroyedUnpickToHU(unpickToHU);
+			reactivateOrRefuseDestroyedUnpickToHU(unpickTarget);
 		}
 
 		PickingJob pickingJob = initialPickingJob.withChangedSteps(unpickInstructionsMap.keySet(), this::unpickStep);
@@ -481,27 +482,44 @@ public class PickingJobUnPickCommand
 
 	private void moveToTargetHUIfNeeded(final ImmutableSet<HUIdAndQRCode> huIdAndQRCodeList)
 	{
-		if (unpickToHU == null)
+		if (unpickTarget == null)
 		{
 			return;
 		}
 
-		huService.newMoveHUCommandBuilder()
-				.requestItems(huIdAndQRCodeList.stream().map(MoveHURequestItem::ofHUIdAndQRCode).collect(ImmutableSet.toImmutableSet()))
-				.targetQRCode(unpickToHU.toScannedCode())
-				.build()
-				.execute();
+		final MoveHUCommand.MoveHUCommandBuilder moveCommand = huService.newMoveHUCommandBuilder()
+				.requestItems(huIdAndQRCodeList.stream().map(MoveHURequestItem::ofHUIdAndQRCode).collect(ImmutableSet.toImmutableSet()));
+
+		// a typed HU id is unambiguous, the QR code it carries may be shared with another HU
+		final HuId typedHuId = unpickTarget.getDestroyedHuId();
+		if (typedHuId != null)
+		{
+			moveCommand.targetHuId(typedHuId);
+		}
+		else
+		{
+			moveCommand.targetQRCode(unpickTarget.getQrCode().toScannedCode());
+		}
+
+		moveCommand.build().execute();
 	}
 
 	/**
 	 * If the given QR code belongs to a destroyed HU, makes that HU and the QR code's assignment to it active again when this picking job
 	 * picked from that HU, and refuses the unpick otherwise; for any other QR code does nothing.
 	 */
-	private void reactivateOrRefuseDestroyedUnpickToHU(@NonNull final HUQRCode unpickToHUQRCode)
+	private void reactivateOrRefuseDestroyedUnpickToHU(@NonNull final PickingJobHUService.UnpickTarget target)
 	{
-		// The active assignment wins: a QR code can carry several assignment rows (e.g. an aggregate's QR code also assigned to an extracted TU),
-		// and the newest row may belong to an HU that was destroyed while an older active row still points to a live HU.
-		HuId huId = huService.getHuIdByQRCodeIfExists(unpickToHUQRCode).orElse(null);
+		final HUQRCode unpickToHUQRCode = target.getQrCode();
+
+		// A typed HU id is unambiguous. For a QR code the active assignment wins: it can carry several assignment rows
+		// (e.g. an aggregate's QR code also assigned to an extracted TU), and the newest row may belong to an HU that was destroyed
+		// while an older active row still points to a live HU.
+		HuId huId = target.getDestroyedHuId();
+		if (huId == null)
+		{
+			huId = huService.getHuIdByQRCodeIfExists(unpickToHUQRCode).orElse(null);
+		}
 		if (huId == null)
 		{
 			huId = huService.getHuIdByQRCodeIncludingInactiveIfExists(unpickToHUQRCode).orElse(null);

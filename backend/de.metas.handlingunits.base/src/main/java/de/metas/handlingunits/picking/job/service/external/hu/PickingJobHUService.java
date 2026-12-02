@@ -74,6 +74,7 @@ import de.metas.workplace.WorkplaceUserAssignRepository;
 import lombok.Getter;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.mm.attributes.AttributeCode;
 import org.adempiere.mm.attributes.AttributeId;
@@ -452,14 +453,38 @@ public class PickingJobHUService
 	public Optional<HuId> getHuIdByQRCodeIncludingInactiveIfExists(final HUQRCode huQRCode) {return huQRCodesService.getHuIdByQRCodeIncludingInactiveIfExists(huQRCode);}
 
 	/**
-	 * Resolves a scanned or typed code to an HU QR code: the HU id of a destroyed HU resolves to that HU's last QR code, also when its assignment is inactive;
-	 * any other code is parsed as an HU QR code.
+	 * Resolves a scanned or typed code to an unpick target: the code is parsed as an HU QR code; only when it is none, the HU id of a destroyed HU
+	 * resolves to that HU and its last QR code, also when its assignment is inactive.
+	 *
+	 * @throws AdempiereException if the code is neither
 	 */
 	@NonNull
-	public HUQRCode resolveUnpickTargetQRCode(@NonNull final ScannedCode scannedCode)
+	public UnpickTarget resolveUnpickTarget(@NonNull final ScannedCode scannedCode)
 	{
-		return huQRCodesService.getQRCodeOfDestroyedHUByValue(scannedCode)
-				.orElseGet(() -> huQRCodesService.getQRCodeByScannedCode(scannedCode));
+		try
+		{
+			return UnpickTarget.ofQRCode(huQRCodesService.getQRCodeByScannedCode(scannedCode));
+		}
+		catch (final AdempiereException notAnHUQRCode)
+		{
+			return huQRCodesService.getDestroyedHUByValue(scannedCode)
+					.map(destroyedHU -> UnpickTarget.ofDestroyedHU(destroyedHU.getHuId(), destroyedHU.getQrCode()))
+					.orElseThrow(() -> notAnHUQRCode);
+		}
+	}
+
+	/**
+	 * @param destroyedHuId the HU the picker typed the id of; {@code null} if the target was given as an HU QR code
+	 */
+	@Value
+	public static class UnpickTarget
+	{
+		@NonNull HUQRCode qrCode;
+		@Nullable HuId destroyedHuId;
+
+		static UnpickTarget ofQRCode(@NonNull final HUQRCode qrCode) {return new UnpickTarget(qrCode, null);}
+
+		static UnpickTarget ofDestroyedHU(@NonNull final HuId huId, @NonNull final HUQRCode qrCode) {return new UnpickTarget(qrCode, huId);}
 	}
 
 	public HuId createInventoryForMissingQty(@NonNull final CreateVirtualInventoryWithQtyReq req) {return inventoryService.createInventoryForMissingQty(req);}

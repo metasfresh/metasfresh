@@ -206,7 +206,7 @@ public class PackToHUsProducer
 						TranslatableStrings.quantity(huQty.toBigDecimal(), huQty.getUOMSymbol()),
 						TranslatableStrings.quantity(qtyPicked.toBigDecimal(), qtyPicked.getUOMSymbol()),
 						productBL.getProductValueAndName(productId),
-						pickFromHU.toM_HU().getValue())
+						pickFromHU.getHUValue())
 						.setParameter("pickFromHUId", pickFromHUId)
 						.setParameter("productId", productId)
 						.setParameter("qtyPicked", qtyPicked)
@@ -681,6 +681,8 @@ public class PackToHUsProducer
 		}
 
 		public I_M_HU toM_HU() {return hu;}
+
+		public String getHUValue() {return hu.getValue();}
 
 		public ClientId getClientId() {return ClientId.ofRepoId(hu.getAD_Client_ID());}
 
