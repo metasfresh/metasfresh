@@ -112,9 +112,9 @@ FROM
 
 			att.Attributes,
 			fa.ad_org_id,
-			COALESCE(
-				CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END,
-				bp_orderer.Name
+			NULLIF(
+				COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name),
+				bp.Name
 			) AS delivery_bp_name
 		FROM
 			Fact_Acct fa
@@ -179,7 +179,7 @@ FROM
 			cy.fiscalYear,
 			att.Attributes,
 			fa.ad_org_id,
-			COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name)
+			NULLIF(COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name), bp.Name)
 	) a
 ORDER BY
 	base_year_sum DESC
