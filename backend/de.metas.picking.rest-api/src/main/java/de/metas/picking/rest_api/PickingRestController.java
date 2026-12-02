@@ -323,7 +323,7 @@ public class PickingRestController
 			@NonNull final BigDecimal qty,
 			@Nullable final String uomCode)
 	{
-		if (request.getWfProcessId() == null || request.getLineId() == null || uomCode == null)
+		if (!request.isQtyInLineUomRequested() || request.getWfProcessId() == null || request.getLineId() == null || uomCode == null)
 		{
 			return null;
 		}

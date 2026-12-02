@@ -201,7 +201,12 @@ public class PackToHUsProducer
 			final Quantity huQty = pickFromHU.getQuantity(productId, qtyPicked.getUOM());
 			if (huQty.compareTo(qtyPicked) < 0)
 			{
-				throw new AdempiereException(PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG, TranslatableStrings.quantity(huQty.toBigDecimal(), huQty.getUOMSymbol()))
+				throw new AdempiereException(
+						PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG,
+						TranslatableStrings.quantity(huQty.toBigDecimal(), huQty.getUOMSymbol()),
+						TranslatableStrings.quantity(qtyPicked.toBigDecimal(), qtyPicked.getUOMSymbol()),
+						productBL.getProductValueAndName(productId),
+						pickFromHU.toM_HU().getValue())
 						.setParameter("pickFromHUId", pickFromHUId)
 						.setParameter("productId", productId)
 						.setParameter("qtyPicked", qtyPicked)

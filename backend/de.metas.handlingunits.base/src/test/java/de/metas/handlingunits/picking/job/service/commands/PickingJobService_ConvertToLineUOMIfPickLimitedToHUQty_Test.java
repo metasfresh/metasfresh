@@ -8,6 +8,8 @@ import de.metas.handlingunits.picking.job.model.PickingJobLine;
 import de.metas.order.OrderAndLineId;
 import de.metas.picking.api.PickingSlotIdAndCaption;
 import de.metas.product.ProductId;
+import de.metas.uom.CreateUOMConversionRequest;
+import de.metas.uom.UomId;
 import de.metas.uom.X12DE355;
 import de.metas.user.UserId;
 import de.metas.util.collections.CollectionUtils;
@@ -45,6 +47,15 @@ class PickingJobService_ConvertToLineUOMIfPickLimitedToHUQty_Test
 		final I_M_Product product = BusinessTestHelper.createProduct("P1", helper.uomEach);
 		productId = ProductId.ofRepoId(product.getM_Product_ID());
 		BusinessTestHelper.createUomKg();
+
+		// one pack (COLI) is 8 pieces
+		final UomId coliUomId = UomId.ofRepoId(BusinessTestHelper.createUOM("Pack", 0, X12DE355.COLI).getC_UOM_ID());
+		BusinessTestHelper.createUOMConversion(CreateUOMConversionRequest.builder()
+				.productId(productId)
+				.fromUomId(UomId.ofRepoId(helper.uomEach.getC_UOM_ID()))
+				.toUomId(coliUomId)
+				.fromToMultiplier(new BigDecimal("0.125"))
+				.build());
 	}
 
 	private void setPickAboveHUQtyPolicy(final PickAboveHUQtyPolicy policy)
@@ -93,6 +104,17 @@ class PickingJobService_ConvertToLineUOMIfPickLimitedToHUQty_Test
 		final PickingJobLine line = CollectionUtils.singleElement(pickingJob.getLines());
 
 		assertThat(helper.pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJob.getId(), line.getId(), new BigDecimal("16"), X12DE355.EACH))
+				.hasValueSatisfying(qty -> assertThat(qty).isEqualByComparingTo("16"));
+	}
+
+	@Test
+	void block_convertsWithTheProductUOMConversion()
+	{
+		setPickAboveHUQtyPolicy(PickAboveHUQtyPolicy.BLOCK);
+		final PickingJob pickingJob = createPickingJob();
+		final PickingJobLine line = CollectionUtils.singleElement(pickingJob.getLines());
+
+		assertThat(helper.pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJob.getId(), line.getId(), new BigDecimal("2"), X12DE355.COLI))
 				.hasValueSatisfying(qty -> assertThat(qty).isEqualByComparingTo("16"));
 	}
 

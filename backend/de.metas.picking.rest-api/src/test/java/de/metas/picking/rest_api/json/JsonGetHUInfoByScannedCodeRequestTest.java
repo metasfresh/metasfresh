@@ -24,4 +24,15 @@ class JsonGetHUInfoByScannedCodeRequestTest
 				.usingRecursiveComparison()
 				.isEqualTo(request);
 	}
+
+	@Test
+	void isQtyInLineUomRequested_readFromJson_falseWhenOmitted() throws JsonProcessingException
+	{
+		final ObjectMapper objectMapper = JsonObjectMapperHolder.newJsonObjectMapper();
+
+		Assertions.assertThat(objectMapper.readValue("{\"scannedCode\":\"123\",\"isQtyInLineUomRequested\":true}", JsonGetHUInfoByScannedCodeRequest.class).isQtyInLineUomRequested())
+				.isTrue();
+		Assertions.assertThat(objectMapper.readValue("{\"scannedCode\":\"123\"}", JsonGetHUInfoByScannedCodeRequest.class).isQtyInLineUomRequested())
+				.isFalse();
+	}
 }

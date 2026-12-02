@@ -375,23 +375,25 @@ const convertQRCodeObjectToResolvedResult = async ({
     // still needs, and cap the qty at what the HU holds.
     // Deliberately unguarded, like the whole-TU lookup above: swallowing a failure would leave the dialog without the HU
     // ceiling, offering the line's remaining qty, which can be more than the HU holds.
-    const { huInfo } = await getLineHUInfoWithProductQty({ parsedQRCode, expectedProductNo, wfProcessId, lineId });
+    const { huInfo } = await getLineHUInfoWithProductQty({
+      parsedQRCode,
+      expectedProductNo,
+      wfProcessId,
+      lineId,
+      isQtyInLineUomRequested: true,
+    });
 
-    // The HU qty in the line's UOM is needed to compare quantities; without it refuse the scan
+    // No HU qty in the line's UOM means the backend does not limit this pick to the HU qty (e.g. the profile was switched
+    // meanwhile): keep the dialog default and set no HU ceiling, like an unlimited pick.
     const huQtyInLineUom = parseFloat(huInfo?.productQtyInLineUom);
-    if (!Number.isFinite(huQtyInLineUom)) {
-      console.warn('Scanned HU qty could not be converted to the line UOM', {
-        expectedProductNo,
-        huInfo,
-        parsedQRCode,
-      });
-      throw trl('activities.picking.notEligibleHUBarcode');
+    if (Number.isFinite(huQtyInLineUom)) {
+      result.qtyHU = huQtyInLineUom;
+      result.qtyInitial = Number.isFinite(qtyToPickRemaining)
+        ? Math.min(huQtyInLineUom, qtyToPickRemaining)
+        : huQtyInLineUom;
+    } else {
+      console.warn('No HU qty in the line UOM: the pick is not limited to the HU qty', { expectedProductNo, huInfo });
     }
-
-    result.qtyHU = huQtyInLineUom;
-    result.qtyInitial = Number.isFinite(qtyToPickRemaining)
-      ? Math.min(huQtyInLineUom, qtyToPickRemaining)
-      : huQtyInLineUom;
   }
 
   // console.log('convertQRCodeObjectToResolvedResult', { result, qrCodeObj: parsedQRCode, pickingUnit });
@@ -400,15 +402,23 @@ const convertQRCodeObjectToResolvedResult = async ({
 
 /**
  * Looks the scanned code up as an HU of the given picking job line.
+ * With `isQtyInLineUomRequested`, asks the backend also for the HU qty in the line's UOM (`productQtyInLineUom`).
  * @returns {Promise<{huInfo: object, productQty: number}>} the backend HU info and its `productQty` as a finite number > 0
  * @throws the translated `activities.picking.notEligibleHUBarcode` message when the HU holds none of the line product; lookup errors propagate
  */
-const getLineHUInfoWithProductQty = async ({ parsedQRCode, expectedProductNo, wfProcessId, lineId }) => {
+const getLineHUInfoWithProductQty = async ({
+  parsedQRCode,
+  expectedProductNo,
+  wfProcessId,
+  lineId,
+  isQtyInLineUomRequested,
+}) => {
   const huInfo = await getScannedHUQRCodeInfo({
     qrCode: toQRCodeString(parsedQRCode),
     productNo: expectedProductNo,
     wfProcessId,
     lineId,
+    isQtyInLineUomRequested,
   });
   // a finite qty > 0 is the guarantee of this function: NaN or Infinity would not bound a qty ceiling
   const productQty = parseFloat(huInfo?.productQty);

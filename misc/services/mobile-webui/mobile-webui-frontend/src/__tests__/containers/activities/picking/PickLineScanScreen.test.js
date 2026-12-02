@@ -110,6 +110,8 @@ describe('PickingLineScanScreen', () => {
 
     expect(result.isTUToBePickedAsWhole).toBe(true);
     expect(result.qtyInitial).toBe(3);
+    // a whole-TU pick does not use the HU qty in the line UOM, so it is not requested
+    expect(getScannedHUQRCodeInfo).toHaveBeenCalledWith(expect.not.objectContaining({ isQtyInLineUomRequested: true }));
   });
 
   describe('plain HU scan in CU picking', () => {
@@ -141,6 +143,7 @@ describe('PickingLineScanScreen', () => {
         const result = await resolveHUScan();
         expect(result.qtyInitial).toBe(16);
         expect(result.qtyHU).toBe(16);
+        expect(getScannedHUQRCodeInfo).toHaveBeenCalledWith(expect.objectContaining({ isQtyInLineUomRequested: true }));
       });
 
       it('offers at most what the line still needs when the HU holds more', async () => {
@@ -162,9 +165,11 @@ describe('PickingLineScanScreen', () => {
         await expect(resolveHUScan()).rejects.toBe(trl('activities.picking.notEligibleHUBarcode'));
       });
 
-      it('refuses the scan when the backend could not convert the HU qty to the line UOM', async () => {
+      it('sets no HU ceiling when the backend gives no HU qty in the line UOM (it does not limit the pick)', async () => {
         mockHUInfo({ huQty: 16, huQtyInLineUom: undefined });
-        await expect(resolveHUScan()).rejects.toBe(trl('activities.picking.notEligibleHUBarcode'));
+        const result = await resolveHUScan();
+        expect(result.qtyInitial).toBeUndefined();
+        expect(result.qtyHU).toBeUndefined();
       });
 
       it('fails the scan when the HU lookup fails, instead of offering the line qty without the HU ceiling', async () => {

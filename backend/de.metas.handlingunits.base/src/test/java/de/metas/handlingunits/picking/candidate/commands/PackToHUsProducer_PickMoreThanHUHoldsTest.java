@@ -23,6 +23,7 @@ import de.metas.handlingunits.picking.PackToSpec;
 import de.metas.handlingunits.picking.job.model.LUPickingTarget;
 import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.material.planning.ddorder.DistributionNetworkRepository;
+import de.metas.product.IProductBL;
 import de.metas.quantity.Quantity;
 import de.metas.uom.IUOMConversionBL;
 import de.metas.util.Services;
@@ -54,6 +55,7 @@ public class PackToHUsProducer_PickMoreThanHUHoldsTest
 	private HUTestHelper helper;
 	private IHandlingUnitsBL handlingUnitsBL;
 	private IHandlingUnitsDAO handlingUnitsDAO;
+	private IProductBL productBL;
 	private I_M_HU_PI piLU;
 	private I_M_HU_PI_Item_Product piTUItemProduct;
 	private BPartnerLocationId shipTo;
@@ -67,6 +69,7 @@ public class PackToHUsProducer_PickMoreThanHUHoldsTest
 		helper = data.helper;
 		handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 		handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
+		productBL = Services.get(IProductBL.class);
 		SpringContextHolder.registerJUnitBean(HUQRCodesService.newInstanceForUnitTesting());
 		SpringContextHolder.registerJUnitBean(new DistributionNetworkRepository());
 
@@ -102,6 +105,7 @@ public class PackToHUsProducer_PickMoreThanHUHoldsTest
 		helper.load(producer, helper.pSaladProductId, HU_QTY, helper.uomEach);
 		sourceLU = producer.getCreatedHUs().get(0);
 		Services.get(IHUStatusBL.class).setHUStatus(helper.createMutableHUContextOutOfTransaction(), sourceLU, X_M_HU.HUSTATUS_Active);
+		sourceLU.setValue(String.valueOf(sourceLU.getM_HU_ID())); // as the HU number sequence does on a real DB
 		saveRecord(sourceLU);
 		for (final I_M_HU tu : handlingUnitsDAO.retrieveIncludedHUs(sourceLU))
 		{
@@ -149,6 +153,11 @@ public class PackToHUsProducer_PickMoreThanHUHoldsTest
 	{
 		Assertions.assertThatThrownBy(() -> pick30From16())
 				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining("PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG");
+				.hasMessageContaining("PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG")
+				// the message names what was requested, the product and the HU it was to be taken from, besides what that HU holds
+				.hasMessageContaining("30")
+				.hasMessageContaining(productBL.getProductValueAndName(helper.pSaladProductId))
+				.hasMessageContaining(sourceLU.getValue())
+				.hasMessageContaining("16");
 	}
 }

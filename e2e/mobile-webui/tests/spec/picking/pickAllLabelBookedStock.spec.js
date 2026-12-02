@@ -114,16 +114,18 @@ test('KNOWN LIMITATION: line (15) larger than any single pack (2 x 10 booked by 
     // Known limitation: Pick all fills each line from ONE pack only (the button is offered because the total stock, 20, covers 15).
     // When multi-pack auto-pick is implemented, change this case to expect 15 picked from both packs.
     await PickingJobScreen.expectPickAllButtonVisible();
+    // the refusal names the requested qty, the product and the one pack (either of the two) the line is taken from, with what it holds
+    const expectedRefusal = new RegExp(`Cannot pick 15 Stk of product .+ from HU (${huId1}|${huId2}): it contains only 10 Stk\\.`);
     let pickAllResponse;
     await expectErrorToast('Pick all with a line larger than any single pack fails', async () => {
         pickAllResponse = await PickingJobScreen.tapPickAllButtonExpectingError();
     }, ({ textContent }) => {
         // the one pack the line is taken from (10 Stk) cannot cover the requested 15: refused, no virtual inventory makes up the rest
-        expect(textContent).toContain('Cannot pick more than the HU contains (10 Stk)');
+        expect(textContent).toMatch(expectedRefusal);
     });
     expect(pickAllResponse.status()).toBe(422); // AdempiereException (user validation error)
     const errorMessage = JSON.stringify(await pickAllResponse.json());
-    expect(errorMessage).toContain('Cannot pick more than the HU contains (10 Stk)');
+    expect(errorMessage).toMatch(expectedRefusal);
     // the requested qty (15) and the HU's qty (10) travel as error parameters
     expect(errorMessage).toContain('"qtyPicked":"15 Stk"');
     expect(errorMessage).toContain('"qtyInHU":"10 Stk"');
