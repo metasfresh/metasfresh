@@ -329,8 +329,6 @@ public class PickingJobRestService
 		return pickingJobService.resolvePickFromHU(pickingJobId, lineId, scannedCode, callerId);
 	}
 
-	public boolean isLimitPickToHUQty() {return pickingJobService.isLimitPickToHUQty();}
-
 	@NonNull
 	public BigDecimal convertToLineUOM(
 			@NonNull final PickingJobId pickingJobId,

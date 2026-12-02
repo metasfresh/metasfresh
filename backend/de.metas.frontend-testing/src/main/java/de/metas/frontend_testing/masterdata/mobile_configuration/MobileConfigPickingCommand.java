@@ -14,6 +14,7 @@ import de.metas.handlingunits.picking.config.mobileui.PickingCustomerConfigsColl
 import de.metas.handlingunits.picking.config.mobileui.PickingFilter;
 import de.metas.handlingunits.picking.config.mobileui.PickingFiltersList;
 import de.metas.handlingunits.picking.config.mobileui.PickingJobField;
+import de.metas.handlingunits.picking.config.mobileui.PickAboveHUQtyPolicy;
 import de.metas.handlingunits.picking.config.mobileui.PickingJobOptions;
 import de.metas.handlingunits.picking.job.model.facets.PickingJobFacetGroup;
 import de.metas.util.OptionalBoolean;
@@ -157,6 +158,9 @@ class MobileConfigPickingCommand
 		builder.isCatchWeightTUPickingEnabled(Boolean.TRUE.equals(from.getCatchWeightTUPickingEnabled()));
 
 		builder.isShowConfirmationPromptWhenOverPick(Boolean.TRUE.equals(from.getShowPromptWhenOverPicking()));
+
+		// not sticky, like the other flags above: a spec that omits it gets ALLOW
+		builder.pickAboveHUQtyPolicy(from.getPickAboveHUQtyPolicy() != null ? from.getPickAboveHUQtyPolicy() : PickAboveHUQtyPolicy.DEFAULT);
 
 		if (from.getWarnShelfLifeUndercut() != null)
 		{

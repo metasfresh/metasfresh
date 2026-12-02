@@ -116,11 +116,6 @@ public class PackToHUsProducer
 		@NonNull TableRecordReference documentRef;
 		boolean checkIfAlreadyPacked;
 		boolean createInventoryForMissingQty;
-		/**
-		 * When {@code true} and {@link #createInventoryForMissingQty} is {@code false}, a pick above the pick-from HU's qty
-		 * is refused with a user validation error. When {@code false}, no such check is done.
-		 */
-		boolean refuseIfPickQtyExceedsHUQty;
 		@NonNull @Builder.Default ImmutableSet<HuId> allowedReservedVhuIds = ImmutableSet.of();
 
 		/**
@@ -202,19 +197,16 @@ public class PackToHUsProducer
 					.build();
 			weightUpdater.capturePickFromHUBeforeTransfer(pickFromHU.toM_HU());
 
-			// when limited to the HU qty (no inventory+ to make up the missing qty), refuse with the dedicated user validation error
-			if (request.isRefuseIfPickQtyExceedsHUQty())
+			// no inventory+ to make up the missing qty: refuse a pick above the HU's qty with the dedicated user validation error
+			final Quantity huQty = pickFromHU.getQuantity(productId, qtyPicked.getUOM());
+			if (huQty.compareTo(qtyPicked) < 0)
 			{
-				final Quantity huQty = pickFromHU.getQuantity(productId, qtyPicked.getUOM());
-				if (huQty.compareTo(qtyPicked) < 0)
-				{
-					throw new AdempiereException(PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG, TranslatableStrings.quantity(huQty.toBigDecimal(), huQty.getUOMSymbol()))
-							.markAsUserValidationError()
-							.setParameter("pickFromHUId", pickFromHUId)
-							.setParameter("productId", productId)
-							.setParameter("qtyPicked", qtyPicked)
-							.setParameter("qtyInHU", huQty);
-				}
+				throw new AdempiereException(PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG, TranslatableStrings.quantity(huQty.toBigDecimal(), huQty.getUOMSymbol()))
+						.markAsUserValidationError()
+						.setParameter("pickFromHUId", pickFromHUId)
+						.setParameter("productId", productId)
+						.setParameter("qtyPicked", qtyPicked)
+						.setParameter("qtyInHU", huQty);
 			}
 
 			pickFromHUs = new PickFromHUsList();

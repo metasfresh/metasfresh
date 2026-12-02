@@ -143,6 +143,7 @@ public class MobileUIPickingUserProfileRepository
 				.completeJobAutomatically(OptionalBoolean.ofBoolean(profileRecord.isCompleteJobAutomatically()))
 				.pickingLineGroupBy(PickingLineGroupBy.ofNullableCode(profileRecord.getPickingLineGroupBy()))
 				.pickingLineSortBy(PickingLineSortBy.ofNullableCode(profileRecord.getPickingLineSortBy()))
+				.pickAboveHUQtyPolicy(PickAboveHUQtyPolicy.ofNullableCode(profileRecord.getPickAboveHUQtyPolicy()))
 				.build();
 	}
 
@@ -364,6 +365,7 @@ public class MobileUIPickingUserProfileRepository
 		record.setIsCompleteJobAutomatically(from.getCompleteJobAutomatically().orElse(false));
 		record.setPickingLineGroupBy(from.getPickingLineGroupBy().map(PickingLineGroupBy::getCode).orElse(null));
 		record.setPickingLineSortBy(from.getPickingLineSortBy().map(PickingLineSortBy::getCode).orElse(null));
+		record.setPickAboveHUQtyPolicy(from.getPickAboveHUQtyPolicy().getCode());
 	}
 
 	private static void updateRecord(final @NonNull I_MobileUI_UserProfile_Picking record, final AllowedPickToStructures from)

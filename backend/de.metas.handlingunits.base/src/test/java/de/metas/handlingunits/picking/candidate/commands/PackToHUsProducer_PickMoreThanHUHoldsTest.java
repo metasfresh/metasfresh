@@ -114,7 +114,7 @@ public class PackToHUsProducer_PickMoreThanHUHoldsTest
 		}
 	}
 
-	private void pick30From16(final boolean refuseIfPickQtyExceedsHUQty)
+	private void pick30From16()
 	{
 		final PackToHUsProducer producer = PackToHUsProducer.builder()
 				.handlingUnitsBL(handlingUnitsBL)
@@ -137,7 +137,6 @@ public class PackToHUsProducer_PickMoreThanHUHoldsTest
 				.qtyPicked(Quantity.of(PICK_QTY, helper.uomEach))
 				.documentRef(TableRecordReference.of("M_HU", sourceLU.getM_HU_ID()))
 				.createInventoryForMissingQty(false)
-				.refuseIfPickQtyExceedsHUQty(refuseIfPickQtyExceedsHUQty)
 				.build());
 	}
 
@@ -146,19 +145,8 @@ public class PackToHUsProducer_PickMoreThanHUHoldsTest
 	{
 		setup();
 
-		Assertions.assertThatThrownBy(() -> pick30From16(true))
+		Assertions.assertThatThrownBy(() -> pick30From16())
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining("PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG");
-	}
-
-	@Test
-	void switchOff_pickingMoreThanTheHUHolds_keepsTheTechnicalBehaviour()
-	{
-		setup();
-
-		// refuseIfPickQtyExceedsHUQty=false: no dedicated refusal; the HU transfer itself fails
-		Assertions.assertThatThrownBy(() -> pick30From16(false))
-				.isInstanceOf(AdempiereException.class)
-				.message().doesNotContain("PICK_QTY_EXCEEDS_HU_QTY_ERROR_MSG");
 	}
 }

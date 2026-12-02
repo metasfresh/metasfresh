@@ -5,7 +5,7 @@ import de.metas.document.DocBaseAndSubType;
 import de.metas.document.DocBaseType;
 import de.metas.document.DocSubType;
 import de.metas.handlingunits.inventory.InventoryTestHelper;
-import de.metas.handlingunits.picking.config.mobileui.MobileUIPickingUserProfileService;
+import de.metas.handlingunits.picking.config.mobileui.PickAboveHUQtyPolicy;
 import de.metas.handlingunits.picking.config.mobileui.PickingJobAggregationType;
 import de.metas.handlingunits.picking.job.model.HUInfo;
 import de.metas.handlingunits.picking.job.model.PickingJob;
@@ -14,7 +14,6 @@ import de.metas.handlingunits.picking.job.model.PickingJobStepEvent;
 import de.metas.handlingunits.picking.job.model.PickingJobStepEventType;
 import de.metas.handlingunits.picking.job.service.PickingJobService;
 import de.metas.order.OrderAndLineId;
-import de.metas.organization.OrgId;
 import de.metas.picking.api.Packageable;
 import de.metas.picking.api.PickingSlotIdAndCaption;
 import de.metas.product.ProductId;
@@ -24,7 +23,6 @@ import de.metas.util.collections.CollectionUtils;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.service.ClientId;
-import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestWatcher;
 import org.compiere.model.I_M_Inventory;
 import org.compiere.model.I_M_Product;
@@ -40,9 +38,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * A mobile pick of 30 from an HU holding 16, driven through {@link PickingJobService#processStepEvent} (the path the mobile UI calls).
- * With sysconfig {@value MobileUIPickingUserProfileService#SYSCONFIG_BlockPickingAboveHUQty} = Y the pick is refused and no virtual inventory is created.
+ * With the picking profile's {@link PickAboveHUQtyPolicy#BLOCK} the pick is refused and no virtual inventory is created.
  * <p>
- * The sysconfig-off case (the missing qty is made up by a virtual inventory) needs a completed inventory document,
+ * The {@link PickAboveHUQtyPolicy#ALLOW} case (the missing qty is made up by a virtual inventory) needs a completed inventory document,
  * which this in-memory fixture does not provide, so it is not tested here.
  */
 @ExtendWith(AdempiereTestWatcher.class)
@@ -67,9 +65,11 @@ class PickingJobPick_LimitPickToHUQty_Test
 		InventoryTestHelper.createDocType(DocBaseAndSubType.of(DocBaseType.MaterialPhysicalInventory, DocSubType.VirtualInventory));
 	}
 
-	private static void enableLimitPickToHUQty()
+	private void setPickAboveHUQtyPolicy(final PickAboveHUQtyPolicy policy)
 	{
-		Services.get(ISysConfigBL.class).setValue(MobileUIPickingUserProfileService.SYSCONFIG_BlockPickingAboveHUQty, true, ClientId.SYSTEM, OrgId.ANY);
+		helper.updateMobileProfile(profile -> profile.toBuilder()
+				.defaultPickingJobOptions(profile.getDefaultPickingJobOptions().toBuilder().pickAboveHUQtyPolicy(policy).build())
+				.build());
 	}
 
 	/**
@@ -121,7 +121,7 @@ class PickingJobPick_LimitPickToHUQty_Test
 	@Test
 	void limitOn_pickAboveHUQty_isRefused_andNoInventoryIsCreated()
 	{
-		enableLimitPickToHUQty();
+		setPickAboveHUQtyPolicy(PickAboveHUQtyPolicy.BLOCK);
 		final PickingJob pickingJob = createPickingJob_HU16_LineQty30();
 
 		assertThatThrownBy(() -> pick30(pickingJob))

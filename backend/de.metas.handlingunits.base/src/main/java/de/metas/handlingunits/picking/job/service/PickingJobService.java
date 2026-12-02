@@ -144,14 +144,6 @@ public class PickingJobService implements PickingSlotListener
 		return productService.convertQty(line.getProductId(), qty, qtyUomCode, line.getQtyToPick().getUOM());
 	}
 
-	/**
-	 * @return {@code true} if a pick is limited to the pick-from HU's qty, {@code false} if a missing qty is made up by a virtual inventory
-	 */
-	public boolean isLimitPickToHUQty()
-	{
-		return configService.isLimitPickToHUQty();
-	}
-
 	@NonNull
 	public PickingJob getById(final PickingJobId pickingJobId)
 	{
@@ -449,8 +441,7 @@ public class PickingJobService implements PickingSlotListener
 						.qtyToPickBD(Objects.requireNonNull(event.getQtyPicked()))
 						.isPickWholeTU(event.isPickWholeTU())
 						.checkIfAlreadyPacked(event.isCheckIfAlreadyPacked())
-						.createInventoryForMissingQty(!isLimitPickToHUQty())
-						.refuseIfPickQtyExceedsHUQty(isLimitPickToHUQty())
+						.createInventoryForMissingQty(!configService.getPickingJobOptions(pickingJob.getCustomerId()).isLimitPickToHUQty())
 						.qtyRejectedBD(event.getQtyRejected())
 						.qtyRejectedReasonCode(event.getQtyRejectedReasonCode())
 						.catchWeightBD(event.getCatchWeight())

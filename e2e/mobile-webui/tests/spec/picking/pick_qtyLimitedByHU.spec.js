@@ -12,19 +12,16 @@ import { BarcodeScannerComponent } from '../../utils/components/BarcodeScannerCo
 
 /**
  * Picking by scanning an HU that holds less than the sales order line needs.
- * With the sysconfig BlockPickingAboveHUQty on:
+ * With the picking profile's pick above HU qty policy = BLOCK:
  * - the quantity dialog offers what the HU can give, not what the order line still needs;
  * - more than the HU holds cannot be confirmed, so no missing qty is made up as new stock.
- * With it off, the dialog offers the line's open qty and the pick is not limited (the missing qty is made up by a virtual inventory).
+ * With ALLOW, the dialog offers the line's open qty and the pick is not limited (the missing qty is made up by a virtual inventory).
  * Picking all of an HU's content destroys that HU; unpacking the step onto that same HU puts the goods back on it.
  */
-
-const SYSCONFIG_BlockPickingAboveHUQty = 'de.metas.handlingunits.picking.job.BlockPickingAboveHUQty';
 
 const createMasterdata = async ({ huQty, orderQty, limitPickToHUQty = true, showPromptWhenOverPicking = false, huPackingInstructions = 'LU_CU' }) => await Backend.createMasterdata({
     language: 'en_US',
     request: {
-        systemSysconfigs: { [SYSCONFIG_BlockPickingAboveHUQty]: limitPickToHUQty ? 'Y' : 'N' },
         login: { user: { language: 'en_US' } },
         mobileConfig: {
             picking: {
@@ -38,6 +35,7 @@ const createMasterdata = async ({ huQty, orderQty, limitPickToHUQty = true, show
                 // sticky setting: set explicitly, so a partial pick always asks for the reason of the rest
                 allowSkippingRejectedReason: false,
                 showPromptWhenOverPicking,
+                pickAboveHUQtyPolicy: limitPickToHUQty ? 'BLOCK' : 'ALLOW',
             },
         },
         bpartners: { BP1: {} },

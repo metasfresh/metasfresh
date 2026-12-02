@@ -149,6 +149,39 @@ class MobileUIPickingUserProfileRepositoryTest
 	}
 
 	@Nested
+	class PickAboveHUQtyPolicyOption
+	{
+		@Test
+		void block_isReadAsLimitPickToHUQty()
+		{
+			final I_MobileUI_UserProfile_Picking record = newProfileRecord();
+			record.setPickAboveHUQtyPolicy(X_MobileUI_UserProfile_Picking.PICKABOVEHUQTYPOLICY_BLOCK);
+			saveRecord(record);
+
+			final PickingJobOptions options = repository.getProfile().getDefaultPickingJobOptions();
+
+			assertThat(options.getPickAboveHUQtyPolicy()).isEqualTo(PickAboveHUQtyPolicy.BLOCK);
+			assertThat(options.isLimitPickToHUQty()).isTrue();
+		}
+
+		@Test
+		void allow_isNotLimited()
+		{
+			final I_MobileUI_UserProfile_Picking record = newProfileRecord();
+			record.setPickAboveHUQtyPolicy(X_MobileUI_UserProfile_Picking.PICKABOVEHUQTYPOLICY_ALLOW);
+			saveRecord(record);
+
+			assertThat(repository.getProfile().getDefaultPickingJobOptions().isLimitPickToHUQty()).isFalse();
+		}
+
+		@Test
+		void noProfileRecord_isNotLimited()
+		{
+			assertThat(repository.getProfile().getDefaultPickingJobOptions().isLimitPickToHUQty()).isFalse();
+		}
+	}
+
+	@Nested
 	class IsMassPrinting
 	{
 		@Test
