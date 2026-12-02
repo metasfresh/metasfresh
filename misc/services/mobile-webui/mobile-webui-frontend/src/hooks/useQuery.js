@@ -2,12 +2,11 @@ import { useEffect, useState } from 'react';
 
 let nextQueryId = 1;
 
-export const useQuery = ({ queryFn, queryKey = [], enabled = true, onSuccess, onError }) => {
+export const useQuery = ({ queryFn, queryKey = [], enabled = true, onSuccess }) => {
   // isPending is true from the first render when the query is enabled (no false -> true flip)
   const [isPending, setIsPending] = useState(enabled);
   const [isSuccess, setIsSuccess] = useState(false);
   const [data, setData] = useState();
-  const [error, setError] = useState();
 
   useEffect(() => {
     const doLog = window.logUseQuery;
@@ -25,7 +24,6 @@ export const useQuery = ({ queryFn, queryKey = [], enabled = true, onSuccess, on
     // Load data
     if (doLog) console.log(`useQuery(${queryId}) - started`, { queryKey, queryFn });
     setIsPending(true);
-    setError(undefined);
     queryFn()
       .then((data) => {
         if (interrupted) {
@@ -36,15 +34,6 @@ export const useQuery = ({ queryFn, queryKey = [], enabled = true, onSuccess, on
         setData(data);
         setIsSuccess(true);
         if (doLog) console.log(`useQuery(${queryId}) - success`, { data, queryKey, queryFn });
-      })
-      .catch((error) => {
-        // opt-in: callers without onError keep the previous behaviour (the rejection stays unhandled)
-        if (!onError) throw error;
-        if (interrupted) return;
-
-        setError(error);
-        onError(error);
-        if (doLog) console.log(`useQuery(${queryId}) - error`, { error, queryKey, queryFn });
       })
       .finally(() => {
         if (interrupted) {
@@ -74,5 +63,5 @@ export const useQuery = ({ queryFn, queryKey = [], enabled = true, onSuccess, on
 
   //
   //
-  return { isPending, data, error, setData };
+  return { isPending, data, setData };
 };
