@@ -488,7 +488,7 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 				.graiCodes(json.getGraiCodes() != null ? GRAISet.parseStrings(json.getGraiCodes()) : null)
 				.isShelfLifeConfirmed(json.isShelfLifeConfirmed())
 				//
-				// A skipped target scan stays legal (unpick to the floor), so the blank-tolerant Optional chain is preserved.
+				// A skipped target scan stays legal (unpick to the floor).
 				.unpickToTargetQRCode(StringUtils.trimBlankToOptional(json.getUnpickToTargetQRCode())
 						.map(ScannedCode::ofString)
 						.orElse(null))
@@ -741,11 +741,11 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 	}
 
 	@NonNull
-	public Optional<Quantity> convertToLineUOMIfPickLimitedToHUQty(
+	public Optional<Quantity> getHUQtyInLineUOMIfPickLimitedToHUQty(
 			@NonNull final WFProcessId wfProcessId,
 			@NonNull final PickingJobLineId lineId,
-			@NonNull final Quantity qty)
+			@NonNull final HuId huId)
 	{
-		return pickingJobRestService.convertToLineUOMIfPickLimitedToHUQty(toPickingJobId(wfProcessId), lineId, qty);
+		return pickingJobRestService.getHUQtyInLineUOMIfPickLimitedToHUQty(toPickingJobId(wfProcessId), lineId, huId);
 	}
 }

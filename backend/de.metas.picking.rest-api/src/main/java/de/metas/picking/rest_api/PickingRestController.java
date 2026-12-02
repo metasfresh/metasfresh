@@ -60,10 +60,8 @@ import de.metas.picking.rest_api.json.JsonUnpickResolveRequest;
 import de.metas.picking.rest_api.json.JsonUnpickResolveResponse;
 import de.metas.picking.workflow.handlers.PickingMobileApplication;
 import de.metas.quantity.Quantity;
-import de.metas.quantity.Quantitys;
 import de.metas.scannable_code.ScannedCode;
 import de.metas.security.mobile_application.MobileApplicationPermissions;
-import de.metas.uom.X12DE355;
 import de.metas.user.UserId;
 import de.metas.util.web.MetasfreshRestAPIConstants;
 import de.metas.workflow.rest_api.controller.v2.WorkflowRestController;
@@ -304,15 +302,14 @@ public class PickingRestController
 						builder.productNo(p.getProductValue());
 						try
 						{
-							final BigDecimal productQtyBD = new BigDecimal(p.getQty());
-							builder.productQty(productQtyBD);
-							builder.productQtyInLineUom(convertToLineUOMIfPickLimitedToHUQty(request, productQtyBD, p.getUom()));
+							builder.productQty(new BigDecimal(p.getQty()));
 						}
 						catch (final NumberFormatException e)
 						{
 							log.warn("Cannot parse HU product qty '{}' for product {}. Response omits productQty, so the mobile client rejects the whole-TU scan and nothing is picked.", p.getQty(), productNo, e);
 						}
 						builder.productUom(p.getUom());
+						builder.productQtyInLineUom(getHUQtyInLineUOMIfPickLimitedToHUQty(request, hu));
 					});
 		}
 
@@ -320,17 +317,16 @@ public class PickingRestController
 	}
 
 	@Nullable
-	private BigDecimal convertToLineUOMIfPickLimitedToHUQty(
+	private BigDecimal getHUQtyInLineUOMIfPickLimitedToHUQty(
 			@NonNull final JsonGetHUInfoByScannedCodeRequest request,
-			@NonNull final BigDecimal qty,
-			@Nullable final String uomCode)
+			@NonNull final JsonHU hu)
 	{
-		if (!request.isQtyInLineUomRequested() || request.getWfProcessId() == null || request.getLineId() == null || uomCode == null)
+		if (!request.isQtyInLineUomRequested() || request.getWfProcessId() == null || request.getLineId() == null || hu.getId() == null)
 		{
 			return null;
 		}
 
-		return pickingMobileApplication.convertToLineUOMIfPickLimitedToHUQty(request.getWfProcessId(), request.getLineId(), Quantitys.of(qty, X12DE355.ofCode(uomCode)))
+		return pickingMobileApplication.getHUQtyInLineUOMIfPickLimitedToHUQty(request.getWfProcessId(), request.getLineId(), HuId.ofObject(hu.getId()))
 				.map(Quantity::getAsBigDecimal)
 				.orElse(null);
 	}

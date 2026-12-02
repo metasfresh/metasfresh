@@ -226,14 +226,14 @@ class PickingJobUnpickToDestroyedHUTest
 				.toBigDecimal();
 	}
 
-	private void unpickOntoDestroyedHUNotPickedFromByThisJob_isRefused(final boolean deactivateAssignment)
+	private void unpickOntoDestroyedHUNotPickedFromByThisJob_isRefused(final boolean isDeactivateAssignment)
 	{
 		final PickedStep picked = pickPartOfStep("QR-OTHER");
 		final HUInfo otherVHU = picked.otherVHU;
 
 		final HuId otherHUId = otherVHU.getId();
 		handlingUnitsBL.markDestroyed(handlingUnitsBL.createMutableHUContext(), handlingUnitsBL.getById(otherHUId));
-		if (deactivateAssignment)
+		if (isDeactivateAssignment)
 		{
 			// as the M_HU interceptor does on destroy
 			huQRCodesService.deactivateAssignmentsByHuId(otherHUId);

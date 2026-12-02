@@ -126,11 +126,11 @@ public class PickingJobUnPickCommand
 		else
 		{
 			unpickInstructionsStream = initialPickingJob.streamSteps()
-					.flatMap(step -> step.getPickFromKeys().stream()
-							.filter(pickFromKey -> step.getPickFrom(pickFromKey).isPicked())
-							.map(pickFromKey -> StepUnpickInstructions.builder()
+					.flatMap(step -> step.streamPickFroms()
+							.filter(PickingJobStepPickFrom::isPicked)
+							.map(pickFrom -> StepUnpickInstructions.builder()
 									.stepId(step.getId())
-									.pickFromKey(pickFromKey)
+									.pickFromKey(pickFrom.getPickFromKey())
 									.build()));
 		}
 
@@ -147,8 +147,8 @@ public class PickingJobUnPickCommand
 	{
 		final Quantity referenceQty = pickingJob.streamSteps()
 				.filter(step -> ProductId.equals(step.getProductId(), productId))
-				.flatMap(step -> step.getPickFromKeys().stream()
-						.map(key -> step.getPickFrom(key).getQtyPicked().orElse(null))
+				.flatMap(step -> step.streamPickFroms()
+						.map(pickFrom -> pickFrom.getQtyPicked().orElse(null))
 						.filter(Objects::nonNull))
 				.findFirst()
 				.orElseThrow(() -> new AdempiereException("No packed qty found for product " + productId + " in picking job " + pickingJob.getId()));
@@ -174,15 +174,14 @@ public class PickingJobUnPickCommand
 	{
 		return pickingJob.streamSteps()
 				.filter(step -> ProductId.equals(step.getProductId(), productId))
-				.flatMap(step -> step.getPickFromKeys().stream()
-						.flatMap(pickFromKey -> {
-							final PickingJobStepPickFrom pickFrom = step.getPickFrom(pickFromKey);
+				.flatMap(step -> step.streamPickFroms()
+						.flatMap(pickFrom -> {
 							if (pickFrom.getPickedTo() == null)
 							{
 								return Stream.empty();
 							}
 							return pickFrom.getPickedTo().stream()
-									.map(pickedToHU -> new CandidateHU(step.getId(), pickFromKey, pickedToHU));
+									.map(pickedToHU -> new CandidateHU(step.getId(), pickFrom.getPickFromKey(), pickedToHU));
 						}))
 				.sorted(CandidateHU.ORDERBY_Created_DESC)
 				.collect(Collectors.toList());
@@ -513,7 +512,7 @@ public class PickingJobUnPickCommand
 	{
 		final HUQRCode unpickToHUQRCode = target.getQrCode();
 
-		// A typed HU id is unambiguous. For a QR code the active assignment wins: it can carry several assignment rows
+		// For a QR code the active assignment wins: it can carry several assignment rows
 		// (e.g. an aggregate's QR code also assigned to an extracted TU), and the newest row may belong to an HU that was destroyed
 		// while an older active row still points to a live HU.
 		HuId huId = target.getDestroyedHuId();
@@ -543,7 +542,7 @@ public class PickingJobUnPickCommand
 	private boolean isPickedFromByThisJob(@NonNull final HuId huId)
 	{
 		return initialPickingJob.streamSteps()
-				.flatMap(step -> step.getPickFromKeys().stream().map(step::getPickFrom))
+				.flatMap(PickingJobStep::streamPickFroms)
 				.filter(PickingJobStepPickFrom::isPicked)
 				.anyMatch(pickFrom -> HuId.equals(pickFrom.getPickFromHUId(), huId));
 	}

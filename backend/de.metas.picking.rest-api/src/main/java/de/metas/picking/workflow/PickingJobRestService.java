@@ -329,12 +329,12 @@ public class PickingJobRestService
 	}
 
 	@NonNull
-	public Optional<Quantity> convertToLineUOMIfPickLimitedToHUQty(
+	public Optional<Quantity> getHUQtyInLineUOMIfPickLimitedToHUQty(
 			@NonNull final PickingJobId pickingJobId,
 			@NonNull final PickingJobLineId lineId,
-			@NonNull final Quantity qty)
+			@NonNull final HuId huId)
 	{
-		return pickingJobService.convertToLineUOMIfPickLimitedToHUQty(pickingJobId, lineId, qty);
+		return pickingJobService.getHUQtyInLineUOMIfPickLimitedToHUQty(pickingJobId, lineId, huId);
 	}
 
 	@NonNull

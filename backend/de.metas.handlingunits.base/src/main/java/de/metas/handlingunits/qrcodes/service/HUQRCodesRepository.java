@@ -183,17 +183,23 @@ public class HUQRCodesRepository
 	 */
 	public void reactivateAssignment(@NonNull final HUQRCode qrCode, @NonNull final HuId huId)
 	{
-		getByUniqueId(qrCode.getId())
-				.ifPresent(qrCodeRecord -> queryBL.createQueryBuilder(I_M_HU_QRCode_Assignment.class)
-						.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_QRCode_ID, qrCodeRecord.getM_HU_QRCode_ID())
-						.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_ID, huId)
-						.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_IsActive, false)
-						.create()
-						.stream()
-						.forEach(assignment -> {
-							assignment.setIsActive(true);
-							InterfaceWrapperHelper.save(assignment);
-						}));
+		final I_M_HU_QRCode qrCodeRecord = getByUniqueId(qrCode.getId()).orElse(null);
+		if (qrCodeRecord == null)
+		{
+			return;
+		}
+
+		final List<I_M_HU_QRCode_Assignment> inactiveAssignments = queryBL.createQueryBuilder(I_M_HU_QRCode_Assignment.class)
+				.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_QRCode_ID, qrCodeRecord.getM_HU_QRCode_ID())
+				.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_ID, huId)
+				.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_IsActive, false)
+				.create()
+				.list();
+		for (final I_M_HU_QRCode_Assignment assignment : inactiveAssignments)
+		{
+			assignment.setIsActive(true);
+			InterfaceWrapperHelper.save(assignment);
+		}
 	}
 
 	public boolean isQRCodeAssignedToHU(@NonNull final HUQRCode qrCode, @NonNull final HuId huId)

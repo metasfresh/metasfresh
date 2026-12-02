@@ -130,14 +130,15 @@ public class PickingJobService implements PickingSlotListener
 	@NonNull private final PickingShelfLifeCheck shelfLifeCheck;
 
 	/**
-	 * @return the given qty converted to the UOM the picking job line asks its qty in, if the job limits a pick to the HU qty; otherwise empty
+	 * @return the qty of the picking job line's product in the given HU, converted to the UOM the line asks its qty in, if the job limits a pick
+	 * to the HU qty and the HU holds that product; otherwise empty
 	 * @throws org.adempiere.exceptions.NoUOMConversionException if the job limits a pick to the HU qty and there is no conversion to the line's UOM
 	 */
 	@NonNull
-	public Optional<Quantity> convertToLineUOMIfPickLimitedToHUQty(
+	public Optional<Quantity> getHUQtyInLineUOMIfPickLimitedToHUQty(
 			@NonNull final PickingJobId pickingJobId,
 			@NonNull final PickingJobLineId lineId,
-			@NonNull final Quantity qty)
+			@NonNull final HuId huId)
 	{
 		final PickingJob pickingJob = getById(pickingJobId);
 		if (!isLimitPickToHUQty(pickingJob))
@@ -146,7 +147,13 @@ public class PickingJobService implements PickingSlotListener
 		}
 
 		final PickingJobLine line = pickingJob.getLineById(lineId);
-		return Optional.of(productService.convertQty(line.getProductId(), qty, line.getUOM()));
+		return huService.getProductQty(huId, line.getProductId())
+				.map(huQty -> convertToLineUOM(line, huQty));
+	}
+
+	private Quantity convertToLineUOM(@NonNull final PickingJobLine line, @NonNull final Quantity qty)
+	{
+		return productService.convertQty(line.getProductId(), qty, line.getUOM());
 	}
 
 	private boolean isLimitPickToHUQty(@NonNull final PickingJob pickingJob)

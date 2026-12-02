@@ -19,7 +19,10 @@ import { BarcodeScannerComponent } from '../../utils/components/BarcodeScannerCo
  * Picking all of an HU's content destroys that HU; unpacking the step onto that same HU puts the goods back on it.
  */
 
-const createMasterdata = async ({ huQty, orderQty, pickAboveHUQtyPolicy = 'BLOCK', showPromptWhenOverPicking = false, huPackingInstructions = 'LU_CU' }) => await Backend.createMasterdata({
+// MobileUI_UserProfile_Picking.PickAboveHUQtyPolicy codes
+const PICK_ABOVE_HU_QTY_POLICY = { ALLOW: 'AL', BLOCK: 'BL' };
+
+const createMasterdata = async ({ huQty, orderQty, pickAboveHUQtyPolicy = PICK_ABOVE_HU_QTY_POLICY.BLOCK, isShowPromptWhenOverPicking = false, huPackingInstructions = 'LU_CU' }) => await Backend.createMasterdata({
     language: 'en_US',
     request: {
         login: { user: { language: 'en_US' } },
@@ -34,7 +37,7 @@ const createMasterdata = async ({ huQty, orderQty, pickAboveHUQtyPolicy = 'BLOCK
                 allowCompletingPartialPickingJob: true,
                 // sticky setting: set explicitly, so a partial pick always asks for the reason of the rest
                 allowSkippingRejectedReason: false,
-                showPromptWhenOverPicking,
+                showPromptWhenOverPicking: isShowPromptWhenOverPicking,
                 pickAboveHUQtyPolicy,
             },
         },
@@ -148,7 +151,7 @@ test('over-pick prompt on - more than the HU holds still cannot be confirmed', a
     allure.story('Pick by HU - over-pick prompt on, more than the HU holds is refused (HU 16, order line 30, typed 31)');
     allure.severity('normal');
 
-    const masterdata = await createMasterdata({ huQty: 16, orderQty: 30, showPromptWhenOverPicking: true });
+    const masterdata = await createMasterdata({ huQty: 16, orderQty: 30, isShowPromptWhenOverPicking: true });
     const { pickingJobId } = await startJobAndScanHU(masterdata);
 
     await GetQuantityDialog.expectQtyEntered(16);
@@ -167,7 +170,7 @@ test('policy ALLOW - the order line qty is offered and the missing qty is made u
     allure.story('Pick by HU - policy ALLOW keeps the order line qty and the virtual inventory (HU 16, order line 30)');
     allure.severity('normal');
 
-    const masterdata = await createMasterdata({ huQty: 16, orderQty: 30, pickAboveHUQtyPolicy: 'ALLOW' });
+    const masterdata = await createMasterdata({ huQty: 16, orderQty: 30, pickAboveHUQtyPolicy: PICK_ABOVE_HU_QTY_POLICY.ALLOW });
     const { pickingJobId } = await startJobAndScanHU(masterdata);
 
     await GetQuantityDialog.fillAndPressDone({ expectQtyEntered: '30' });
@@ -184,7 +187,7 @@ const pickHUEmptyThenUnpackOntoIt = async ({ pickAboveHUQtyPolicy, getTargetCode
     const huQRCode = masterdata.handlingUnits.HU1.qrCode;
     await startJobAndScanHU(masterdata);
     // with ALLOW the dialog offers the line's 30; the picker types what the HU holds
-    await GetQuantityDialog.fillAndPressDone(pickAboveHUQtyPolicy === 'BLOCK'
+    await GetQuantityDialog.fillAndPressDone(pickAboveHUQtyPolicy === PICK_ABOVE_HU_QTY_POLICY.BLOCK
         ? { expectQtyEntered: '16', qtyNotFoundReason: QTY_NOT_FOUND_REASON_NOT_FOUND }
         : { expectQtyEntered: '30', qtyEntered: 16, qtyNotFoundReason: QTY_NOT_FOUND_REASON_NOT_FOUND });
     await PickingJobScreen.waitForScreen();
@@ -216,7 +219,7 @@ test('HU picked empty - unpack the step back onto the same HU (policy ALLOW)', a
     allure.story('Unpack onto the scanned HU after it was picked empty, policy ALLOW (CU HU 16, order line 30, picked 16)');
     allure.severity('critical');
 
-    await pickHUEmptyThenUnpackOntoIt({ pickAboveHUQtyPolicy: 'ALLOW', getTargetCode: (hu) => hu.qrCode });
+    await pickHUEmptyThenUnpackOntoIt({ pickAboveHUQtyPolicy: PICK_ABOVE_HU_QTY_POLICY.ALLOW, getTargetCode: (hu) => hu.qrCode });
 });
 
 // noinspection JSUnusedLocalSymbols
@@ -227,5 +230,5 @@ test('HU picked empty - unpack the step back onto the same HU by typing its HU i
     allure.story('Unpack onto the HU picked empty, target given by typing the HU id, policy BLOCK (CU HU 16, order line 30, picked 16)');
     allure.severity('critical');
 
-    await pickHUEmptyThenUnpackOntoIt({ pickAboveHUQtyPolicy: 'BLOCK', getTargetCode: (hu) => hu.huId });
+    await pickHUEmptyThenUnpackOntoIt({ pickAboveHUQtyPolicy: PICK_ABOVE_HU_QTY_POLICY.BLOCK, getTargetCode: (hu) => hu.huId });
 });

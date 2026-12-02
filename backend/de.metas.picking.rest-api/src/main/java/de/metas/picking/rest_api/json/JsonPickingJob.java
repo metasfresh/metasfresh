@@ -22,6 +22,7 @@
 
 package de.metas.picking.rest_api.json;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.collect.ImmutableList;
 import de.metas.global_qrcodes.JsonDisplayableQRCode;
 import de.metas.handlingunits.picking.config.mobileui.AllowedPickToStructures;
@@ -69,7 +70,7 @@ public class JsonPickingJob
 	@Builder.Default Set<PickAttribute> readAttributes = PickAttributesConfig.DEFAULT.getAttributesToReadSet();
 	boolean showPromptWhenOverPicking;
 	/** {@code true}: a pick of this job is limited to the qty of the HU it picks from */
-	boolean limitPickToHUQty;
+	@JsonProperty("limitPickToHUQty") boolean isLimitPickToHUQty;
 	boolean anonymousPickHUsOnTheFly;
 	boolean completeJobAutomatically;
 

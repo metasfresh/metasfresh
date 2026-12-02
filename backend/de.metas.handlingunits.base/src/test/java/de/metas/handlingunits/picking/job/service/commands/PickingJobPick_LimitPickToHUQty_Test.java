@@ -6,18 +6,13 @@ import de.metas.document.DocBaseType;
 import de.metas.document.DocSubType;
 import de.metas.handlingunits.inventory.InventoryTestHelper;
 import de.metas.handlingunits.picking.config.mobileui.PickAboveHUQtyPolicy;
-import de.metas.handlingunits.picking.config.mobileui.PickingJobAggregationType;
 import de.metas.handlingunits.picking.job.model.HUInfo;
 import de.metas.handlingunits.picking.job.model.PickingJob;
 import de.metas.handlingunits.picking.job.model.PickingJobLine;
 import de.metas.handlingunits.picking.job.model.PickingJobStepEvent;
 import de.metas.handlingunits.picking.job.model.PickingJobStepEventType;
 import de.metas.handlingunits.picking.job.service.PickingJobService;
-import de.metas.order.OrderAndLineId;
-import de.metas.picking.api.Packageable;
-import de.metas.picking.api.PickingSlotIdAndCaption;
 import de.metas.product.ProductId;
-import de.metas.user.UserId;
 import de.metas.util.Services;
 import de.metas.util.collections.CollectionUtils;
 import org.adempiere.ad.dao.IQueryBL;
@@ -46,8 +41,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @ExtendWith(AdempiereTestWatcher.class)
 class PickingJobPick_LimitPickToHUQty_Test
 {
-	private static final UserId PICKER_ID = UserId.ofRepoId(1234);
-
 	private PickingJobTestHelper helper;
 	private ProductId productId;
 	private HUInfo hu16;
@@ -67,37 +60,13 @@ class PickingJobPick_LimitPickToHUQty_Test
 		InventoryTestHelper.createDocType(DocBaseAndSubType.of(DocBaseType.MaterialPhysicalInventory, DocSubType.VirtualInventory));
 	}
 
-	private void setPickAboveHUQtyPolicy(final PickAboveHUQtyPolicy policy)
-	{
-		helper.updateMobileProfile(profile -> profile.toBuilder()
-				.defaultPickingJobOptions(profile.getDefaultPickingJobOptions().toBuilder().pickAboveHUQtyPolicy(policy).build())
-				.build());
-	}
-
 	/**
 	 * Picking any HU, like the mobile pick by scanning an HU code: the job has no planned steps, so the HU is not checked at job creation.
 	 */
 	private PickingJob createPickingJob_HU16_LineQty30()
 	{
 		hu16 = helper.createVHUInfo(productId, "16", "QR-HU16");
-
-		final OrderAndLineId orderAndLineId = helper.createOrderAndLineId("SO1");
-		final Packageable packageable = helper.packageable()
-				.orderAndLineId(orderAndLineId)
-				.productId(productId)
-				.qtyToDeliver("30")
-				.build();
-		assertThat(packageable).isNotNull();
-
-		return helper.pickingJobService.createPickingJob(
-						PickingJobCreateRequest.builder()
-								.pickerId(PICKER_ID)
-								.aggregationType(PickingJobAggregationType.SALES_ORDER)
-								.salesOrderId(orderAndLineId.getOrderId())
-								.deliveryBPLocationId(helper.shipToBPLocationId)
-								.isAllowPickingAnyHU(true)
-								.build())
-				.withPickingSlot(PickingSlotIdAndCaption.of(helper.pickingSlotId, "TEST"));
+		return helper.createPickingJobForOneOrderLine(productId, "30");
 	}
 
 	private PickingJob pick30(final PickingJob pickingJob)
@@ -123,7 +92,7 @@ class PickingJobPick_LimitPickToHUQty_Test
 	@Test
 	void limitOn_pickAboveHUQty_isRefused_andNoInventoryIsCreated()
 	{
-		setPickAboveHUQtyPolicy(PickAboveHUQtyPolicy.BLOCK);
+		helper.setPickAboveHUQtyPolicy(PickAboveHUQtyPolicy.BLOCK);
 		final PickingJob pickingJob = createPickingJob_HU16_LineQty30();
 
 		assertThatThrownBy(() -> pick30(pickingJob))

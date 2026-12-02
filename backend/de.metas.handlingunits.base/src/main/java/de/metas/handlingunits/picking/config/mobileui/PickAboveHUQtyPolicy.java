@@ -1,5 +1,7 @@
 package de.metas.handlingunits.picking.config.mobileui;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonValue;
 import de.metas.util.lang.ReferenceListAwareEnum;
 import de.metas.util.lang.ReferenceListAwareEnums;
 import lombok.Getter;
@@ -14,6 +16,7 @@ import javax.annotation.Nullable;
  * Picking profile column {@code MobileUI_UserProfile_Picking.PickAboveHUQtyPolicy}.
  */
 @RequiredArgsConstructor
+@Getter
 public enum PickAboveHUQtyPolicy implements ReferenceListAwareEnum
 {
 	/** The missing qty is made up by a virtual inventory (M_Inventory+). */
@@ -22,20 +25,21 @@ public enum PickAboveHUQtyPolicy implements ReferenceListAwareEnum
 	BLOCK(X_MobileUI_UserProfile_Picking.PICKABOVEHUQTYPOLICY_BLOCK),
 	;
 
+	@NonNull private static final ReferenceListAwareEnums.ValuesIndex<PickAboveHUQtyPolicy> index = ReferenceListAwareEnums.index(values());
+
 	public static final PickAboveHUQtyPolicy DEFAULT = ALLOW;
 
-	private static final ReferenceListAwareEnums.ValuesIndex<PickAboveHUQtyPolicy> index = ReferenceListAwareEnums.index(values());
+	@NonNull private final String code;
 
-	@Getter @NonNull private final String code;
-
+	@JsonCreator
 	@NonNull
 	public static PickAboveHUQtyPolicy ofCode(@NonNull final String code) {return index.ofCode(code);}
 
-	@NonNull
-	public static PickAboveHUQtyPolicy ofCodeOrName(@NonNull final String code) {return index.ofCodeOrName(code);}
-
 	@Nullable
 	public static PickAboveHUQtyPolicy ofNullableCode(@Nullable final String code) {return index.ofNullableCode(code);}
+
+	@JsonValue
+	public String toJson() {return code;}
 
 	public boolean isBlock() {return BLOCK.equals(this);}
 }

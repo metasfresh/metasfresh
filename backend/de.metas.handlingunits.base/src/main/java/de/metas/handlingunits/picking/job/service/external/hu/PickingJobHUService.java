@@ -481,13 +481,11 @@ public class PickingJobHUService
 		return UnpickTarget.ofQRCode(huQRCodesService.getQRCodeByScannedCode(scannedCode));
 	}
 
-	/**
-	 * @param destroyedHuId the HU the picker typed the id of; {@code null} if the target was given as an HU QR code
-	 */
 	@Value
 	public static class UnpickTarget
 	{
 		@NonNull HUQRCode qrCode;
+		/** the destroyed HU the picker typed the id of; {@code null} if the target was given as an HU QR code */
 		@Nullable HuId destroyedHuId;
 
 		static UnpickTarget ofQRCode(@NonNull final HUQRCode qrCode) {return new UnpickTarget(qrCode, null);}
@@ -681,10 +679,17 @@ public class PickingJobHUService
 
 	public boolean containsProduct(@NonNull final HuId huId, @NonNull ProductId productId)
 	{
-		return getHUProductStorage(huId, productId)
-				.map(IHUProductStorage::getQty)
+		return getProductQty(huId, productId)
 				.map(Quantity::isPositive)
 				.orElse(false);
+	}
+
+	/**
+	 * @return the qty of the given product in the given HU, in the HU storage's UOM; empty if the HU holds none of it
+	 */
+	public Optional<Quantity> getProductQty(@NonNull final HuId huId, @NonNull final ProductId productId)
+	{
+		return getHUProductStorage(huId, productId).map(IHUProductStorage::getQty);
 	}
 
 	private Optional<IHUProductStorage> getHUProductStorage(final @NonNull HuId huId, final @NonNull ProductId productId)
