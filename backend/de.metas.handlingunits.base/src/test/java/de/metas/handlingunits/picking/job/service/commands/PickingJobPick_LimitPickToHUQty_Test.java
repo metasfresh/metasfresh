@@ -5,6 +5,7 @@ import de.metas.document.DocBaseAndSubType;
 import de.metas.document.DocBaseType;
 import de.metas.document.DocSubType;
 import de.metas.handlingunits.inventory.InventoryTestHelper;
+import de.metas.handlingunits.picking.config.mobileui.MobileUIPickingUserProfileService;
 import de.metas.handlingunits.picking.config.mobileui.PickingJobAggregationType;
 import de.metas.handlingunits.picking.job.model.HUInfo;
 import de.metas.handlingunits.picking.job.model.PickingJob;
@@ -39,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * A mobile pick of 30 from an HU holding 16, driven through {@link PickingJobService#processStepEvent} (the path the mobile UI calls).
- * With sysconfig {@value PickingJobService#SYSCONFIG_BlockPickingAboveHUQty} = Y the pick is refused and no virtual inventory is created.
+ * With sysconfig {@value MobileUIPickingUserProfileService#SYSCONFIG_BlockPickingAboveHUQty} = Y the pick is refused and no virtual inventory is created.
  * <p>
  * The sysconfig-off case (the missing qty is made up by a virtual inventory) needs a completed inventory document,
  * which this in-memory fixture does not provide, so it is not tested here.
@@ -68,7 +69,7 @@ class PickingJobPick_LimitPickToHUQty_Test
 
 	private static void enableLimitPickToHUQty()
 	{
-		Services.get(ISysConfigBL.class).setValue(PickingJobService.SYSCONFIG_BlockPickingAboveHUQty, true, ClientId.SYSTEM, OrgId.ANY);
+		Services.get(ISysConfigBL.class).setValue(MobileUIPickingUserProfileService.SYSCONFIG_BlockPickingAboveHUQty, true, ClientId.SYSTEM, OrgId.ANY);
 	}
 
 	/**

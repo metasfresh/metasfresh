@@ -180,12 +180,15 @@ test('setting off - the order line qty is offered and the missing qty is made up
     });
 });
 
-const pickHUEmptyThenUnpackOntoIt = async ({ getTargetCode }) => {
+const pickHUEmptyThenUnpackOntoIt = async ({ limitPickToHUQty, getTargetCode }) => {
     // a plain CU HU, as scanned on the shop floor (HU QR code of unit type V)
-    const masterdata = await createMasterdata({ huQty: 16, orderQty: 30, huPackingInstructions: null });
+    const masterdata = await createMasterdata({ huQty: 16, orderQty: 30, limitPickToHUQty, huPackingInstructions: null });
     const huQRCode = masterdata.handlingUnits.HU1.qrCode;
     await startJobAndScanHU(masterdata);
-    await GetQuantityDialog.fillAndPressDone({ expectQtyEntered: '16', qtyNotFoundReason: QTY_NOT_FOUND_REASON_NOT_FOUND });
+    // with the setting off the dialog offers the line's 30; the picker types what the HU holds
+    await GetQuantityDialog.fillAndPressDone(limitPickToHUQty
+        ? { expectQtyEntered: '16', qtyNotFoundReason: QTY_NOT_FOUND_REASON_NOT_FOUND }
+        : { expectQtyEntered: '30', qtyEntered: 16, qtyNotFoundReason: QTY_NOT_FOUND_REASON_NOT_FOUND });
     await PickingJobScreen.waitForScreen();
     await Backend.expect({
         title: 'after pick: the HU was picked empty and destroyed',
@@ -208,23 +211,23 @@ const pickHUEmptyThenUnpackOntoIt = async ({ getTargetCode }) => {
 };
 
 // noinspection JSUnusedLocalSymbols
-test('HU picked empty - unpack the step back onto the same HU', async ({ page }) => {
+test('HU picked empty - unpack the step back onto the same HU (setting off)', async ({ page }) => {
     allure.epic('E0105: Picking');
     allure.tag('F00230: MobileUI Picking');
     allure.tag('F00230');
-    allure.story('Unpack onto the scanned HU after it was picked empty (CU HU 16, order line 30, picked 16)');
+    allure.story('Unpack onto the scanned HU after it was picked empty, setting off (CU HU 16, order line 30, picked 16)');
     allure.severity('critical');
 
-    await pickHUEmptyThenUnpackOntoIt({ getTargetCode: (hu) => hu.qrCode });
+    await pickHUEmptyThenUnpackOntoIt({ limitPickToHUQty: false, getTargetCode: (hu) => hu.qrCode });
 });
 
 // noinspection JSUnusedLocalSymbols
-test('HU picked empty - unpack the step back onto the same HU by typing its HU id', async ({ page }) => {
+test('HU picked empty - unpack the step back onto the same HU by typing its HU id (setting on)', async ({ page }) => {
     allure.epic('E0105: Picking');
     allure.tag('F00230: MobileUI Picking');
     allure.tag('F00230');
-    allure.story('Unpack onto the HU picked empty, target given by typing the HU id (CU HU 16, order line 30, picked 16)');
+    allure.story('Unpack onto the HU picked empty, target given by typing the HU id, setting on (CU HU 16, order line 30, picked 16)');
     allure.severity('critical');
 
-    await pickHUEmptyThenUnpackOntoIt({ getTargetCode: (hu) => hu.huId });
+    await pickHUEmptyThenUnpackOntoIt({ limitPickToHUQty: true, getTargetCode: (hu) => hu.huId });
 });

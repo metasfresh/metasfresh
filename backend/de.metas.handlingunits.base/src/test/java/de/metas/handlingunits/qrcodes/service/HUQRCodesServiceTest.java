@@ -25,6 +25,7 @@ package de.metas.handlingunits.qrcodes.service;
 import com.google.common.collect.ImmutableList;
 import de.metas.business.BusinessTestHelper;
 import de.metas.handlingunits.HUTestHelper;
+import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.HuPackingInstructionsId;
 import de.metas.handlingunits.IHUContext;
@@ -398,6 +399,52 @@ class HUQRCodesServiceTest
 			assertThatThrownBy(() -> huQRCodesService.getQRCodeByScannedCode(ScannedCode.ofString("PICK_ON_THE_FLY")))
 					.isInstanceOf(AdempiereException.class)
 					.hasMessageContaining("Invalid HU QR code");
+		}
+	}
+
+	@Nested
+	class getQRCodeOfDestroyedHUByValue
+	{
+		private HuId createDestroyedTU()
+		{
+			final HuId tuId = createTU();
+			final IHandlingUnitsBL handlingUnitsBL = helper.handlingUnitsBL();
+			handlingUnitsBL.markDestroyed(helper.createMutableHUContext(), handlingUnitsBL.getById(tuId));
+			return tuId;
+		}
+
+		@Test
+		void destroyedHU_withDeactivatedAssignment_resolvesToItsQRCode()
+		{
+			setGenerateQRCodeIfMissing(true);
+			final HuId tuId = createDestroyedTU();
+			final HUQRCode qrCode = huQRCodesService.getQRCodeByHuId(tuId);
+			huQRCodesService.deactivateAssignmentsByHuId(tuId);
+
+			assertThat(huQRCodesService.getQRCodeOfDestroyedHUByValue(ScannedCode.ofString(String.valueOf(tuId.getRepoId()))))
+					.contains(qrCode);
+		}
+
+		@Test
+		void destroyedHU_withActiveAssignment_resolvesToItsQRCode()
+		{
+			setGenerateQRCodeIfMissing(true);
+			final HuId tuId = createDestroyedTU();
+			final HUQRCode qrCode = huQRCodesService.getQRCodeByHuId(tuId);
+
+			assertThat(huQRCodesService.getQRCodeOfDestroyedHUByValue(ScannedCode.ofString(String.valueOf(tuId.getRepoId()))))
+					.contains(qrCode);
+		}
+
+		@Test
+		void activeHU_isNotResolved()
+		{
+			setGenerateQRCodeIfMissing(true);
+			final HuId tuId = createTU();
+			huQRCodesService.getQRCodeByHuId(tuId);
+
+			assertThat(huQRCodesService.getQRCodeOfDestroyedHUByValue(ScannedCode.ofString(String.valueOf(tuId.getRepoId()))))
+					.isEmpty();
 		}
 	}
 

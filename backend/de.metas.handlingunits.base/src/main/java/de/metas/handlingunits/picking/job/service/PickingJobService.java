@@ -78,10 +78,7 @@ import de.metas.picking.api.PickingSlotId;
 import de.metas.picking.job_schedule.model.PickingJobScheduleCollection;
 import de.metas.picking.qrcode.PickingSlotQRCode;
 import de.metas.product.ProductId;
-import de.metas.quantity.Quantity;
 import de.metas.scannable_code.ScannedCode;
-import de.metas.uom.IUOMConversionBL;
-import de.metas.uom.IUOMDAO;
 import de.metas.uom.X12DE355;
 import de.metas.user.UserId;
 import de.metas.util.Services;
@@ -90,7 +87,6 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
-import org.adempiere.service.ISysConfigBL;
 import org.compiere.util.Util;
 import org.slf4j.Logger;
 import org.springframework.stereotype.Service;
@@ -116,17 +112,6 @@ public class PickingJobService implements PickingSlotListener
 	private final static AdMessageKey JOB_ALREADY_ASSIGNED_ERROR_MSG = AdMessageKey.of("de.metas.handlingunits.picking.job.model.JOB_ALREADY_ASSIGNED_ERROR_MSG");
 	private final static AdMessageKey ONGOING_PICKING_JOBS_ERR_MSG = AdMessageKey.of("de.metas.handlingunits.picking.ONGOING_PICKING_JOBS_ERR_MSG");
 
-	/**
-	 * {@code Y}: a pick is limited to the pick-from HU's qty (no virtual inventory for a missing qty).
-	 * {@code N}: a missing qty is made up by a virtual inventory.
-	 */
-	public static final String SYSCONFIG_BlockPickingAboveHUQty = "de.metas.handlingunits.picking.job.BlockPickingAboveHUQty";
-	/** Applies when no sysconfig record exists; {@code false} keeps the virtual inventory behaviour. */
-	private static final boolean DEFAULT_BlockPickingAboveHUQty = false;
-
-	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
-	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
-	@NonNull private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
 	@NonNull private final PickingJobBPartnerService bpartnerService;
 	@NonNull private final PickingJobWarehouseService warehouseService;
 	@NonNull private final PickingJobProductService productService;
@@ -156,8 +141,7 @@ public class PickingJobService implements PickingSlotListener
 			@NonNull final X12DE355 qtyUomCode)
 	{
 		final PickingJobLine line = getById(pickingJobId).getLineById(lineId);
-		final Quantity qtyToConvert = Quantity.of(qty, uomDAO.getByX12DE355(qtyUomCode));
-		return uomConversionBL.convertQuantityTo(qtyToConvert, line.getProductId(), line.getQtyToPick().getUOM()).toBigDecimal();
+		return productService.convertQty(line.getProductId(), qty, qtyUomCode, line.getQtyToPick().getUOM());
 	}
 
 	/**
@@ -165,7 +149,7 @@ public class PickingJobService implements PickingSlotListener
 	 */
 	public boolean isLimitPickToHUQty()
 	{
-		return sysConfigBL.getBooleanValue(SYSCONFIG_BlockPickingAboveHUQty, DEFAULT_BlockPickingAboveHUQty);
+		return configService.isLimitPickToHUQty();
 	}
 
 	@NonNull

@@ -27,6 +27,7 @@ import de.metas.handlingunits.picking.job.model.PickingJobStepUnpickInfo;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.handlingunits.picking.job.service.external.hu.PickingJobHUService;
 import de.metas.handlingunits.picking.job.service.external.shipmentschedule.PickingJobShipmentScheduleService;
+import de.metas.handlingunits.qrcodes.mobile.MobileQRCodeMessages;
 import de.metas.handlingunits.qrcodes.model.HUQRCode;
 import de.metas.handlingunits.reservation.HUReservationDocRef;
 import de.metas.inout.ShipmentScheduleId;
@@ -270,6 +271,11 @@ public class PickingJobUnPickCommand
 
 	private PickingJob executeInTrx()
 	{
+		if (unpickToHU != null)
+		{
+			reactivateUnpickToHUIfPickedEmptyByThisJob(unpickToHU);
+		}
+
 		PickingJob pickingJob = initialPickingJob.withChangedSteps(unpickInstructionsMap.keySet(), this::unpickStep);
 		pickingJob = reinitializePickingTargetIfDestroyed(pickingJob);
 		pickingJobRepository.save(pickingJob);
@@ -479,8 +485,6 @@ public class PickingJobUnPickCommand
 			return;
 		}
 
-		reactivateUnpickToHUIfPickedEmptyByThisJob(unpickToHU);
-
 		huService.newMoveHUCommandBuilder()
 				.requestItems(huIdAndQRCodeList.stream().map(MoveHURequestItem::ofHUIdAndQRCode).collect(ImmutableSet.toImmutableSet()))
 				.targetQRCode(unpickToHU.toScannedCode())
@@ -489,20 +493,23 @@ public class PickingJobUnPickCommand
 	}
 
 	/**
-	 * If the given QR code has no active assignment and its last assignment is to a destroyed HU that this picking job picked from,
-	 * makes that HU and the QR code's assignment to it active again; otherwise does nothing.
+	 * If the given QR code belongs to a destroyed HU, makes that HU and the QR code's assignment to it active again when this picking job
+	 * picked from that HU, and refuses the unpick otherwise; for any other QR code does nothing.
 	 */
 	private void reactivateUnpickToHUIfPickedEmptyByThisJob(@NonNull final HUQRCode unpickToHUQRCode)
 	{
-		if (huService.getHuIdByQRCodeIfExists(unpickToHUQRCode).isPresent())
+		final HuId huId = huService.getHuIdByQRCodeIncludingInactiveIfExists(unpickToHUQRCode).orElse(null);
+		if (huId == null || !huService.isDestroyed(huId))
 		{
 			return;
 		}
 
-		final HuId huId = huService.getHuIdByQRCodeIncludingInactiveIfExists(unpickToHUQRCode).orElse(null);
-		if (huId == null || !huService.isDestroyed(huId) || !isPickedFromByThisJob(huId))
+		if (!isPickedFromByThisJob(huId))
 		{
-			return;
+			throw new AdempiereException(MobileQRCodeMessages.HU_NOT_FOUND)
+					.markAsUserValidationError()
+					.setParameter("qrCode", unpickToHUQRCode.toDisplayableQRCode())
+					.setParameter("huId", huId);
 		}
 
 		huService.reactivateDestroyedHU(huId, unpickToHUQRCode);

@@ -15,6 +15,7 @@ import de.metas.handlingunits.picking.job.model.PickingJobStepId;
 import de.metas.handlingunits.picking.job.model.PickingJobStepPickFromKey;
 import de.metas.handlingunits.picking.job.service.commands.PickingJobCreateRequest;
 import de.metas.handlingunits.picking.job.service.commands.PickingJobTestHelper;
+import de.metas.handlingunits.qrcodes.mobile.MobileQRCodeMessages;
 import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.order.OrderAndLineId;
 import de.metas.picking.api.PickingSlotIdAndCaption;
@@ -59,7 +60,21 @@ class PickingJobUnpickToDestroyedHUTest
 	}
 
 	@Test
-	void unpickOntoDestroyedHU_notPickedFromByThisJob_staysRefused()
+	void unpickOntoDestroyedHU_withDeactivatedAssignment_notPickedFromByThisJob_staysRefused()
+	{
+		unpickOntoDestroyedHUNotPickedFromByThisJob_isRefused(true);
+	}
+
+	/**
+	 * An HU destroyed before its QR code assignment was deactivated on destroy keeps an active assignment.
+	 */
+	@Test
+	void unpickOntoDestroyedHU_withActiveAssignment_notPickedFromByThisJob_staysRefused()
+	{
+		unpickOntoDestroyedHUNotPickedFromByThisJob_isRefused(false);
+	}
+
+	private void unpickOntoDestroyedHUNotPickedFromByThisJob_isRefused(final boolean deactivateAssignment)
 	{
 		final ProductId productId = BusinessTestHelper.createProductId("P1", helper.uomEach);
 		final I_M_Product product = InterfaceWrapperHelper.load(productId, I_M_Product.class);
@@ -97,11 +112,14 @@ class PickingJobUnpickToDestroyedHUTest
 				.qtyPicked(new BigDecimal("40"))
 				.build());
 
-		// the other HU is destroyed and its QR code assignment deactivated, as the M_HU interceptor does on destroy
 		final HuId otherHUId = otherVHU.getId();
 		handlingUnitsBL.markDestroyed(handlingUnitsBL.createMutableHUContext(), handlingUnitsBL.getById(otherHUId));
 		final HUQRCodesService huQRCodesService = HUQRCodesService.newInstanceForUnitTesting();
-		huQRCodesService.deactivateAssignmentsByHuId(otherHUId);
+		if (deactivateAssignment)
+		{
+			// as the M_HU interceptor does on destroy
+			huQRCodesService.deactivateAssignmentsByHuId(otherHUId);
+		}
 
 		final PickingJob pickingJobAfterPick = pickingJob;
 		assertThatThrownBy(() -> helper.pickingJobService.processStepEvent(pickingJobAfterPick, PickingJobStepEvent.builder()
@@ -112,9 +130,9 @@ class PickingJobUnpickToDestroyedHUTest
 				.qrCode(pickFromVHU.getQrCode().toScannedCode())
 				.unpickToTargetQRCode(otherVHU.getQrCode())
 				.build()))
-				.isInstanceOf(AdempiereException.class);
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(MobileQRCodeMessages.HU_NOT_FOUND.toAD_Message());
 
 		assertThat(handlingUnitsBL.isDestroyed(handlingUnitsBL.getById(otherHUId))).isTrue();
-		assertThat(huQRCodesService.getHuIdByQRCodeIfExists(otherVHU.getQrCode())).isEmpty();
 	}
 }
