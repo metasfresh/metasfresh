@@ -2079,7 +2079,6 @@ public abstract class AbstractInvoiceBL implements IInvoiceBL
 			return null;
 		}
 
-		// active contact + active contact location only
 		return partnersRepo.getContactLocationEmail(invoiceContactId);
 	}
 

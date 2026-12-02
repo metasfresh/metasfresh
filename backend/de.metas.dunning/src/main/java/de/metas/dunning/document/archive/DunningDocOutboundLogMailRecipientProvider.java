@@ -109,7 +109,6 @@ public class DunningDocOutboundLogMailRecipientProvider
 
 		final boolean propagateToDocOutboundLog = orderEmailPropagationSysConfigRepository.isPropagateToDocOutboundLog(ClientAndOrgId.ofClientAndOrg(request.getClientId(), request.getOrgId()));
 
-		// an invoice e-mail that only belongs to an inactive contact or location is not usable
 		final String invoiceEmail = propagateToDocOutboundLog
 				? recipientRepository.toUsableEMailOrNull(bpartnerId, CollectionUtils.extractSingleElementOrDefault(dunnedInvoices,
 																													invoice -> CoalesceUtil.coalesce(invoice.getEMail(), ""),

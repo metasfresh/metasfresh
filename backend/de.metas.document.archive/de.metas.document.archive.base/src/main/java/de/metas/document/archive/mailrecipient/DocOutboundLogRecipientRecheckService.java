@@ -26,9 +26,7 @@ public class DocOutboundLogRecipientRecheckService
 	@NonNull private final DocOutboundLogMailRecipientRegistry registry;
 	@NonNull private final DocOutBoundRecipientService recipientService;
 	@NonNull private final IBPartnerBL bpartnerBL;
-	// Services.get (not constructor-injected): routes the record save through the DAO so the
-	// no-direct-InterfaceWrapperHelper-outside-DAO architecture rule holds; also keeps the existing
-	// 3-arg constructor (Lombok excludes an initialized final field) so no Spring bean / test change is needed.
+	// Services.get (not injected) keeps the existing constructor: no new Spring bean / test change
 	private final IDocOutboundDAO docOutboundDAO = Services.get(IDocOutboundDAO.class);
 
 	/**
