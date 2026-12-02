@@ -133,4 +133,20 @@ class HUQRCodesRepositoryTest
 
 		assertThat(repo.getHUAssignmentByQRCode(qrCode)).isEmpty();
 	}
+
+	@Test
+	void getLastQRCodeByHuIdIncludingInactive_findsTheQRCodeOfADeactivatedAssignment()
+	{
+		final HUQRCode qrCode = generateRandomQRCode();
+		final HuId huId = HuId.ofRepoId(667);
+
+		final HUQRCodesRepository repo = new HUQRCodesRepository();
+		repo.createNew(qrCode, huId);
+		repo.deactivateAssignmentsByHuId(huId);
+		assertThat(repo.getFirstQRCodeByHuId(huId)).isEmpty();
+
+		assertThat(repo.getLastQRCodeByHuIdIncludingInactive(huId))
+				.hasValueSatisfying(found -> assertThat(found.getId()).isEqualTo(qrCode.getId()));
+		assertThat(repo.getLastQRCodeByHuIdIncludingInactive(HuId.ofRepoId(668))).isEmpty();
+	}
 }

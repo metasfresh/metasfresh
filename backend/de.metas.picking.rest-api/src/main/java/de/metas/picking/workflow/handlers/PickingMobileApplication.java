@@ -455,6 +455,16 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 		return pickingJobRestService.processStepEvents(pickingJob, events);
 	}
 
+	/**
+	 * Resolves the unpick target: the HU id of a destroyed HU resolves to that HU's last QR code, also when its assignment is inactive;
+	 * any other code resolves as an HU QR code.
+	 */
+	private HUQRCode toUnpickToTargetQRCode(@NonNull final ScannedCode scannedCode)
+	{
+		return huQRCodesService.getQRCodeOfDestroyedHUByValue(scannedCode)
+				.orElseGet(() -> huQRCodesService.getQRCodeByScannedCode(scannedCode));
+	}
+
 	private PickingJobStepEvent fromJson(
 			@NonNull final JsonPickingStepEvent json,
 			@NonNull final PickingJob pickingJob,
@@ -497,7 +507,7 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 				// so the blank-tolerant Optional chain is preserved.
 				.unpickToTargetQRCode(StringUtils.trimBlankToOptional(json.getUnpickToTargetQRCode())
 						.map(ScannedCode::ofString)
-						.map(huQRCodesService::getQRCodeByScannedCode)
+						.map(this::toUnpickToTargetQRCode)
 						.orElse(null))
 				.unpickProductId(ProductId.ofNullableString(json.getUnpickProductId()))
 				.qtyToUnpick(json.getUnpickQty())

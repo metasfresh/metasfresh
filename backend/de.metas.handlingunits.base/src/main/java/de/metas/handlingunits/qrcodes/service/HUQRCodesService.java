@@ -295,6 +295,27 @@ public class HUQRCodesService
 		return huQRCodesRepository.getSingleQRCodeByHuIdOrEmpty(huId);
 	}
 
+	/**
+	 * If the given code is the {@code M_HU.Value} of a destroyed HU, returns the QR code of that HU's most recent assignment,
+	 * also when that assignment is inactive; otherwise returns empty.
+	 */
+	public Optional<HUQRCode> getQRCodeOfDestroyedHUByValue(@NonNull final ScannedCode scannedCode)
+	{
+		final HuId huId = HuId.ofHUValueOrNull(scannedCode.getAsString());
+		if (huId == null)
+		{
+			return Optional.empty();
+		}
+
+		final HUQRCode qrCode = huQRCodesRepository.getLastQRCodeByHuIdIncludingInactive(huId).orElse(null);
+		if (qrCode == null || !handlingUnitsBL.isDestroyed(huId))
+		{
+			return Optional.empty();
+		}
+
+		return Optional.of(qrCode);
+	}
+
 	public Optional<HUQRCode> getFirstQRCodeByHuIdIfExists(@NonNull final HuId huId)
 	{
 		return huQRCodesRepository.getFirstQRCodeByHuId(huId);
