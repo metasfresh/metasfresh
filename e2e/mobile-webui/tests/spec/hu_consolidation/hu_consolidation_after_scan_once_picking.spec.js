@@ -25,7 +25,7 @@ import { cleanUpAfterPickToConsolidationTest, createPickToConsolidationMasterdat
 import { book, labelOf, openLine, qtyPickedRow, scanLabel, uniqueFormatName, uniqueLot } from '../../utils/cuQtyEntryCommon';
 import { graiAs8003, graiWithSerial } from '../../utils/grai';
 
-// the sysconfigs the test changed are written back and its picking slots emptied afterwards (also when it failed); the shared picking-profile fields stay as set, every spec sets the ones it depends on
+// the picking slots the test used are emptied afterwards (also when it failed); the page fixture writes the changed sysconfigs back; the shared picking-profile fields stay as set, every spec sets the ones it depends on
 test.afterEach(async () => {
     await cleanUpAfterPickToConsolidationTest();
 });
@@ -101,15 +101,13 @@ test('Crates picked by scan once, enter quantity: the same crates are scanned on
         pickings: {
             [job1]: {
                 shipmentSchedules: {
-                    P1: { qtyPicked: [qtyPickedRow({ qty: 4, vhu: 'vhu1', tu: 'tu1' }), qtyPickedRow({ qty: 4, vhu: 'vhu2', tu: 'tu2' })] },
+                    P1: { qtyPicked: [qtyPickedRow({ qty: 4, tu: 'tu1' }), qtyPickedRow({ qty: 4, tu: 'tu2' })] },
                 },
             },
         },
         hus: {
-            tu1: { storages: { P1: '4 PCE' }, attributes: { GRAI: g1 } },
-            tu2: { storages: { P1: '4 PCE' }, attributes: { GRAI: g2 } },
-            vhu1: { storages: { P1: '4 PCE' }, attributes: { 'Lot-Nummer': lot } },
-            vhu2: { storages: { P1: '4 PCE' }, attributes: { 'Lot-Nummer': lot } },
+            tu1: { storages: { P1: '4 PCE' }, attributes: { GRAI: g1 }, cus: [{ qty: '4 PCE', attributes: { 'Lot-Nummer': lot } }] },
+            tu2: { storages: { P1: '4 PCE' }, attributes: { GRAI: g2 }, cus: [{ qty: '4 PCE', attributes: { 'Lot-Nummer': lot } }] },
         },
     });
 
@@ -129,11 +127,10 @@ test('Crates picked by scan once, enter quantity: the same crates are scanned on
     await Backend.expect({
         title: 'order 2: 1 crate of 4 pieces; the 3 crates wait in the slots of their orders',
         pickings: {
-            [job2]: { shipmentSchedules: { P1: { qtyPicked: [qtyPickedRow({ qty: 4, vhu: 'vhu3', tu: 'tu3' })] } } },
+            [job2]: { shipmentSchedules: { P1: { qtyPicked: [qtyPickedRow({ qty: 4, tu: 'tu3' })] } } },
         },
         hus: {
-            tu3: { storages: { P1: '4 PCE' }, attributes: { GRAI: g3 } },
-            vhu3: { storages: { P1: '4 PCE' }, attributes: { 'Lot-Nummer': lot } },
+            tu3: { storages: { P1: '4 PCE' }, attributes: { GRAI: g3 }, cus: [{ qty: '4 PCE', attributes: { 'Lot-Nummer': lot } }] },
         },
         pickingSlots: {
             [slot1.qrCode]: { queue: [{ hu: 'tu1' }, { hu: 'tu2' }] },

@@ -6,7 +6,7 @@ import { LIVE_DEFAULT_SYSCONFIGS, LU_LABEL_PROCESS_WITHOUT_HU_PROCESS_ID, jobSca
 /**
  * The settings of the customer who picks crates with a crate code (GRAI) in "Einmal scannen, Menge eingeben" (scan once, enter quantity) and then
  * puts them on a pallet in HU consolidation: its scanner timing and legacy picking label setting, the GS1 company code the pallet's SSCC18 is built from,
- * and a high launcher limit so every job of the test is listed. The test writes them and the clean-up writes the previous values back.
+ * and a high launcher limit so every job of the test is listed. The test writes them; the page fixture writes the previous values back after the test.
  */
 export const CHAIN_SYSCONFIGS = {
     ...LIVE_DEFAULT_SYSCONFIGS,
@@ -15,8 +15,7 @@ export const CHAIN_SYSCONFIGS = {
     ...LAUNCHERS_LIMIT_SYSCONFIGS,
 };
 
-/** What the running test changed in shared settings (the first value seen per key), and the picking slots it created */
-let sysconfigsToRestore = {};
+/** The picking slots the running test created */
 let pickingSlotIdsToEmpty = [];
 
 /**
@@ -72,44 +71,21 @@ export const createPickToConsolidationMasterdata = async ({ formatName }) => {
         },
     });
 
-    Object.entries(masterdata.previousSysconfigs ?? {}).forEach(([name, value]) => {
-        if (!(name in sysconfigsToRestore)) sysconfigsToRestore[name] = value;
-    });
     pickingSlotIdsToEmpty = [...new Set([...pickingSlotIdsToEmpty, ...Object.values(masterdata.pickingSlots ?? {}).map((slot) => slot.id)])];
     return masterdata;
 };
 
 /**
- * Restores part of what the chain test changed: writes back the sysconfigs the test changed (the values found before) and empties
- * the test's picking slots (a non-empty picking slot is offered as an HU consolidation job to every later test). Both run, also when the test failed
- * and when one of them fails; the error is rethrown after both ran. The picking profile's quantity entry mode is not written back: every masterdata call
- * that sends a picking profile sets it again (empty = default). The other shared picking-profile fields the masterdata writes (e.g. `createShipmentPolicy`,
- * `allowPickingAnyCustomer`, `aggregationType`, `allowPickingAnyHU`, `pickTo`) and the profile's customers list are not written back either: they stay as set,
- * and every spec sets the ones it depends on.
+ * Empties the test's picking slots (a non-empty picking slot is offered as an HU consolidation job to every later test); runs also when the test failed.
+ * The sysconfigs the test changed are written back by the page fixture after every test. The picking profile's quantity entry mode is not written back:
+ * every masterdata call that sends a picking profile sets it again (empty = default). The other shared picking-profile fields the masterdata writes
+ * (e.g. `createShipmentPolicy`, `allowPickingAnyCustomer`, `aggregationType`, `allowPickingAnyHU`, `pickTo`) and the profile's customers list are not
+ * written back either: they stay as set, and every spec sets the ones it depends on.
  */
 export const cleanUpAfterPickToConsolidationTest = async () => {
-    const sysconfigs = { ...sysconfigsToRestore };
     const pickingSlotIds = [...pickingSlotIdsToEmpty];
-    const restores = [
-        Object.keys(sysconfigs).length > 0 ? () => Backend.setSysconfigs(sysconfigs) : null,
-        pickingSlotIds.length > 0 ? () => Backend.emptyPickingSlots({ pickingSlotIds }) : null,
-    ].filter(Boolean);
-    const errors = [];
-    for (const restore of restores) {
-        try {
-            await restore();
-        } catch (error) {
-            errors.push(error);
-        }
-    }
-
-    sysconfigsToRestore = {};
     pickingSlotIdsToEmpty = [];
-
-    if (errors.length === 1) {
-        throw errors[0];
-    }
-    if (errors.length > 1) {
-        throw new AggregateError(errors, `${errors.length} restores failed: ${errors.map((e) => e?.message ?? String(e)).join(' | ')}`);
+    if (pickingSlotIds.length > 0) {
+        await Backend.emptyPickingSlots({ pickingSlotIds });
     }
 };
