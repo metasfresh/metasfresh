@@ -58,6 +58,7 @@ const GetQuantityDialog = ({
   isRepeatedBooking = false,
   isLotAndBestBeforeShownReadOnly = false,
   isSubmitOnEnter = true,
+  confirmCaptionKey = 'activities.picking.confirmDone',
   bestBeforeDate: bestBeforeDateParam = '',
   lotNo: lotNoParam = '',
   isShowCloseTargetButton = false,
@@ -510,7 +511,7 @@ const GetQuantityDialog = ({
                 </>
               )}
               <DialogButton
-                captionKey="activities.picking.confirmDone"
+                captionKey={confirmCaptionKey}
                 className="is-success"
                 disabled={!allValid}
                 onClick={() => onDialogYes({ isCloseTarget: false })}
@@ -564,6 +565,8 @@ GetQuantityDialog.propTypes = {
   hideQtyInput: PropTypes.bool,
   readOnly: PropTypes.bool,
   userInfo: PropTypes.array,
+  /** translation key of the caption of the confirm button; the default is the plain "OK" / "Done" */
+  confirmCaptionKey: PropTypes.string,
   qtyTarget: PropTypes.number.isRequired,
   qtyTargetCaption: PropTypes.string,
   totalQty: PropTypes.number,

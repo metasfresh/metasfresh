@@ -111,6 +111,7 @@ const PickStepScanScreen = () => {
       uom={uom}
       qtyRejectedReasons={qtyRejectedReasons}
       graiScanEnabled={isInlineGraiCaptureEnabled}
+      confirmCaptionKey="activities.picking.confirmPick"
       existingLuGrais={existingLuGrais}
       //
       getConfirmationPromptForQty={isShowPromptWhenOverPicking ? getConfirmationPromptForQty : undefined}
