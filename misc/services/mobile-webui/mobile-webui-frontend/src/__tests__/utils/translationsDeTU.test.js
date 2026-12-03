@@ -9,8 +9,8 @@ describe('German texts of the next-TU flow', () => {
   it('busy message', () =>
     expect(picking.nextTUBusy).toBe('Es wird gerade ein TU geöffnet. Bitte gleich nochmal scannen.'));
   it('opened message: short, no packing name or code, in both languages', () => {
-    expect(picking.nextTUOpened).toBe('Neues TU geöffnet');
-    expect(translations_en.picking.nextTUOpened).toBe('New TU opened');
+    expect(picking.nextTUOpened).toBe('Neues TU geöffnet – noch nichts gebucht');
+    expect(translations_en.picking.nextTUOpened).toBe('New TU opened – nothing booked yet');
   });
   it('header line of the open TU', () =>
     expect(translations_de.activities.picking.tuPickingTarget.Current).toBe('Offenes TU'));
