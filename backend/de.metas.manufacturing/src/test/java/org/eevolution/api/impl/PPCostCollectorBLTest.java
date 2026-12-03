@@ -20,7 +20,7 @@
  * #L%
  */
 
-package de.metas.manufacturing.acct;
+package org.eevolution.api.impl;
 
 import de.metas.material.planning.pporder.IPPOrderBOMDAO;
 import de.metas.util.Services;
@@ -42,18 +42,21 @@ import static org.assertj.core.api.Assertions.assertThat;
  * is issued. Physically that is a normal goods issue and is posted like one. On a co-product / by-product BOM line it is
  * not an issue, so those collectors keep being posted as before (as a variance).
  */
-class CostCollectorPostingRulesTest
+class PPCostCollectorBLTest
 {
+	private PPCostCollectorBL costCollectorBL;
+
 	@BeforeEach
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+		costCollectorBL = new PPCostCollectorBL();
 	}
 
 	@Test
 	void componentIssue_isIssuedLikeComponent()
 	{
-		assertThat(CostCollectorPostingRules.isIssuedLikeComponent(costCollector(CostCollectorType.ComponentIssue, null))).isTrue();
+		assertThat(costCollectorBL.isIssuedLikeComponent(costCollector(CostCollectorType.ComponentIssue, null))).isTrue();
 	}
 
 	@Test
@@ -61,7 +64,7 @@ class CostCollectorPostingRulesTest
 	{
 		final I_PP_Order_BOMLine bomLine = bomLine(BOMComponentType.Component);
 
-		assertThat(CostCollectorPostingRules.isIssuedLikeComponent(costCollector(CostCollectorType.MethodChangeVariance, bomLine))).isTrue();
+		assertThat(costCollectorBL.isIssuedLikeComponent(costCollector(CostCollectorType.MethodChangeVariance, bomLine))).isTrue();
 	}
 
 	@ParameterizedTest
@@ -70,13 +73,13 @@ class CostCollectorPostingRulesTest
 	{
 		final I_PP_Order_BOMLine bomLine = bomLine(componentType);
 
-		assertThat(CostCollectorPostingRules.isIssuedLikeComponent(costCollector(CostCollectorType.MethodChangeVariance, bomLine))).isFalse();
+		assertThat(costCollectorBL.isIssuedLikeComponent(costCollector(CostCollectorType.MethodChangeVariance, bomLine))).isFalse();
 	}
 
 	@Test
 	void methodChangeVariance_withoutBOMLine_isNotIssuedLikeComponent()
 	{
-		assertThat(CostCollectorPostingRules.isIssuedLikeComponent(costCollector(CostCollectorType.MethodChangeVariance, null))).isFalse();
+		assertThat(costCollectorBL.isIssuedLikeComponent(costCollector(CostCollectorType.MethodChangeVariance, null))).isFalse();
 	}
 
 	@Test
@@ -84,9 +87,9 @@ class CostCollectorPostingRulesTest
 	{
 		final I_PP_Order_BOMLine bomLine = bomLine(BOMComponentType.Component);
 
-		assertThat(CostCollectorPostingRules.isIssuedLikeComponent(costCollector(CostCollectorType.MaterialReceipt, bomLine))).isFalse();
-		assertThat(CostCollectorPostingRules.isIssuedLikeComponent(costCollector(CostCollectorType.MixVariance, bomLine))).isFalse();
-		assertThat(CostCollectorPostingRules.isIssuedLikeComponent(costCollector(CostCollectorType.UsageVariance, bomLine))).isFalse();
+		assertThat(costCollectorBL.isIssuedLikeComponent(costCollector(CostCollectorType.MaterialReceipt, bomLine))).isFalse();
+		assertThat(costCollectorBL.isIssuedLikeComponent(costCollector(CostCollectorType.MixVariance, bomLine))).isFalse();
+		assertThat(costCollectorBL.isIssuedLikeComponent(costCollector(CostCollectorType.UsageVariance, bomLine))).isFalse();
 	}
 
 	private I_PP_Order_BOMLine bomLine(final BOMComponentType componentType)

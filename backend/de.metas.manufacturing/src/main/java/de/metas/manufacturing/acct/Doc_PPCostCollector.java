@@ -139,7 +139,7 @@ public class Doc_PPCostCollector extends Doc<DocLine_CostCollector>
 		{
 			facts.addAll(createFacts_MaterialReceipt(as));
 		}
-		else if (CostCollectorPostingRules.isIssuedLikeComponent(getPP_Cost_Collector()))
+		else if (ppCostCollectorBL.isIssuedLikeComponent(getPP_Cost_Collector()))
 		{
 			// includes a substitute / unplanned component issued on a normal component BOM line (type MethodChangeVariance):
 			// stock leaves the warehouse, so it posts like any component issue
