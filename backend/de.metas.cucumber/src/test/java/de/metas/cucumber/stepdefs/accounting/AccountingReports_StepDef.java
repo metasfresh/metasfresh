@@ -55,6 +55,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Steps to wait for the accounting summary ({@code Fact_Acct_Summary}) and to assert the output of the
  * DB functions {@code SummaryAndBalanceReport} (Summen- und Saldenliste) and {@code AccountSheetReport} (Kontenblatt).
@@ -97,6 +99,7 @@ public class AccountingReports_StepDef
 		final List<Integer> accountIds = StepDefUtil.extractIdentifiers(elementValueIdentifiers).stream()
 				.map(this::getElementValueId)
 				.collect(Collectors.toList());
+		assertThat(accountIds).as("C_ElementValue identifiers in step text '%s'", elementValueIdentifiers).isNotEmpty();
 		final String sqlCount = "SELECT COUNT(1) FROM Fact_Acct_Log WHERE C_ElementValue_ID IN ("
 				+ accountIds.stream().map(String::valueOf).collect(Collectors.joining(",")) + ")";
 

@@ -15,6 +15,7 @@ WITH calendar AS
                             (SELECT oi.c_calendar_id
                              FROM ad_orginfo oi
                              WHERE oi.ad_org_id = p_ad_org_id
+                               AND p_ad_org_id > 0
                                AND oi.c_calendar_id > 0),
                             (SELECT ci.c_calendar_id
                              FROM ad_clientinfo ci

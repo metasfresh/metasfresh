@@ -6,13 +6,13 @@
 Feature: P&L opening balance of Summen- und Saldenliste and Kontenblatt
 ## F01000: Accounting
 ##
-## Rule: at the start of a calendar year, the profit and loss accounts (expense, revenue) start with an opening balance of 0.
-## Only the postings of the report's calendar year up to the start date are carried into the opening line / Anfangssaldo.
+## Rule: when Datum von is 1 January and the organisation's business year starts on that day (first active standard period of its C_Year), expense and revenue accounts start with opening balance 0; Soll / Haben are the postings of the period.
+## Any other start date, and organisations whose business year is not the calendar year: unchanged.
 ## Balance sheet accounts (assets, liabilities) carry their balance over from all earlier years.
 ##
 ## TC1..TC5 pin this rule for the standard calendar (years start on 1 January).
-## TC6 pins today's values for an organisation whose business year does not start on 1 January (01.07.) ON PURPOSE:
-## the opening balance is derived from the 1 January of the report year, not from the organisation's business-year start.
+## TC6 pins TODAY's values for an organisation whose business year starts on 1 July ON PURPOSE: the rule does not apply there,
+## and the figures are the unchanged output of acctBalanceToDate (known limit for non-calendar business years).
 ## Amounts: SuSa = Anfangssaldo / Soll / Haben / Endsaldo; Kontenblatt = BeginningBalance / AmtAcctDr / AmtAcctCr / EndingBalance.
 
   Background:
@@ -497,3 +497,37 @@ Feature: P&L opening balance of Summen- und Saldenliste and Kontenblatt
       | C_ElementValue_ID | DateAcct   | BeginningBalance | AmtAcctDr | AmtAcctCr | EndingBalance |
       | exp6              |            | 400              |           |           | 400           |
       | exp6              | 2025-09-15 | 400              | 600       | 0         | 1000          |
+
+# ############################################################################################################################################
+  @Id:PnLOpening_070
+  Scenario: Datum von is 1 January but the organisation's calendar has no fiscal year for that date - today's values are pinned on purpose
+    # the calendar only knows the year 2025: no C_Year contains 2026-01-01, so the rule does not apply (isCalendarYearStart = false)
+    And metasfresh contains AD_Org:
+      | AD_Org_ID.Identifier | Name                 |
+      | org7                 | PnL opening only2025 |
+    And metasfresh contains C_Calendar "only2025" with fiscal years:
+      | C_Year_ID | FiscalYear | StartDate  |
+      | y2025     | 2025       | 2025-01-01 |
+    And the AD_OrgInfo of organisation "org7" uses the calendar of C_Year "y2025"
+    And metasfresh contains new C_ElementValues:
+      | Identifier | AccountType |
+      | exp7       | E           |
+      | cntr       | A           |
+    And metasfresh contains SAP_GLJournal:
+      | Identifier | DateDoc    | DateAcct   | AD_Org_ID |
+      | j1         | 2025-06-15 | 2025-06-15 | org7      |
+    And metasfresh contains SAP_GLJournalLines:
+      | SAP_GLJournal_ID | PostingSign | Amount | Account_ID |
+      | j1               | D           | 700    | exp7       |
+      | j1               | C           | 700    | cntr       |
+    And the SAP GL journal "j1" is completed
+    And Wait until documents j1 is posted
+    And the accounting summary contains the postings of C_ElementValues "exp7, cntr"
+    # unchanged behaviour: the opening balance is the 2025 expense (700, not reset to 0). acctBalanceToDate of the end date only counts
+    # the year of the end date (0), and Soll = Soll(end) - Soll(begin) = 0 - 700, so Soll -700 and Endsaldo 0 (a known oddity of the unchanged logic)
+    Then SummaryAndBalanceReport from "2026-01-01" to "2026-03-31" for organisation "org7" returns:
+      | C_ElementValue_ID | BeginningBalance | Debit | Credit | EndingBalance |
+      | exp7              | 700              | -700  | 0      | 0             |
+    And AccountSheetReport from "2026-01-01" to "2026-03-31" for organisation "org7" returns:
+      | C_ElementValue_ID | DateAcct | BeginningBalance | AmtAcctDr | AmtAcctCr | EndingBalance |
+      | exp7              |          | 700              |           |           | 700           |

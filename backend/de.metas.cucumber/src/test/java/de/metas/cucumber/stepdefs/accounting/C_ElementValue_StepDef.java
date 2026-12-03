@@ -6,6 +6,7 @@ import de.metas.acct.api.IAcctSchemaDAO;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
+import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.ValueAndName;
 import de.metas.elementvalue.ElementValue;
@@ -86,6 +87,7 @@ public class C_ElementValue_StepDef
 	@And("metasfresh contains new C_ElementValues:")
 	public void createNewC_ElementValues(@NonNull final DataTable dataTable)
 	{
+		final AcctSchema acctSchema = acctSchemaDAO.getById(acctSchemaDAO.getPrimaryAcctSchemaId(StepDefConstants.CLIENT_ID));
 		DataTableRows.of(dataTable).forEach(row -> {
 			final StepDefDataIdentifier identifier = row.getAsIdentifier();
 			final String accountType = row.getAsString("AccountType");
@@ -93,7 +95,6 @@ public class C_ElementValue_StepDef
 					.as("AccountType must be one of A, L, O, E, R, M")
 					.isIn("A", "L", "O", "E", "R", "M");
 
-			final AcctSchema acctSchema = acctSchemaDAO.getByClientAndOrg(Env.getCtx());
 			final String value = ValueAndName.unique(identifier.getAsString()).getValue();
 
 			final ElementValueId elementValueId = elementValueService.createOrUpdate(ElementValueCreateOrUpdateRequest.builder()
