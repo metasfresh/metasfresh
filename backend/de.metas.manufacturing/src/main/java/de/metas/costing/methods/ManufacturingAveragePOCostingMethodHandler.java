@@ -128,7 +128,7 @@ public class ManufacturingAveragePOCostingMethodHandler implements CostingMethod
 		{
 			orderCosts = ppOrderCostsService.getByOrderId(orderId);
 			currentCost = utils.getCurrentCostForUpdate(request);
-			result = createComponentIssue(request, cc, currentCost, orderCosts);
+			result = new ComponentIssueCostDetailCreator(utils, costCollectorsService).create(request, cc, currentCost, orderCosts);
 		}
 		else if (costCollectorType.isActivityControl())
 		{
@@ -219,46 +219,6 @@ public class ManufacturingAveragePOCostingMethodHandler implements CostingMethod
 				requestEffective.getAmt().negate(),
 				requestEffective.getQty().negate(),
 				utils.getQuantityUOMConverter());
-
-		return result;
-	}
-
-	private CostDetailCreateResult createComponentIssue(
-			@NonNull final CostDetailCreateRequest request,
-			@NonNull final I_PP_Cost_Collector cc,
-			@NonNull final CurrentCost currentCosts,
-			@NonNull final PPOrderCosts orderCosts)
-	{
-		final CostDetailPreviousAmounts previousCosts = CostDetailPreviousAmounts.of(currentCosts);
-
-		final CostDetailCreateRequest requestEffective;
-		final CostDetailCreateResult result;
-		if (request.isReversal())
-		{
-			requestEffective = request;
-			result = utils.createCostDetailRecordWithChangedCosts(requestEffective, previousCosts);
-			currentCosts.addWeightedAverage(requestEffective.getAmt(), requestEffective.getQty(), utils.getQuantityUOMConverter());
-		}
-		else
-		{
-			// Value the issue at the component's CURRENT M_Cost; the request itself carries no amount.
-			final CostPrice price = currentCosts.getCostPrice();
-			final Quantity qty = utils.convertToUOM(request.getQty(), price.getUomId(), request.getProductId());
-			final CostAmount amt = price.multiply(qty).roundToPrecisionIfNeeded(currentCosts.getPrecision());
-			requestEffective = request.withAmountAndQty(amt, qty);
-			result = utils.createCostDetailRecordWithChangedCosts(requestEffective, previousCosts);
-
-			currentCosts.addToCurrentQtyAndCumulate(requestEffective.getQty(), requestEffective.getAmt());
-		}
-
-		ComponentIssueOrderCostsAccumulator.builder()
-				.orderCosts(orderCosts)
-				.costSegmentAndElement(utils.extractCostSegmentAndElement(request))
-				.requestEffective(requestEffective)
-				.uomConverter(utils.getQuantityUOMConverter())
-				.materialIssuePriceIfRowMissing(costCollectorsService.isIssuedLikeComponent(cc) ? currentCosts.getCostPrice() : null)
-				.build()
-				.accumulate();
 
 		return result;
 	}

@@ -102,6 +102,25 @@ public class PP_Product_Bom_StepDef
 		this.adSequenceTable = adSequenceTable;
 	}
 
+	/**
+	 * Creates (or updates, if a BOM of the same product and BOMType exists) PP_Product_BOM records, creating the product's BOM version if needed.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>M_Product_ID</b> — (required, identifier-ref) the finished product<br>
+	 *   <b>ValidFrom</b> — (optional, date) defaults to {@code StepDefConstants.DEFAULT_ValidFrom}<br>
+	 *   <b>BOMType</b> — (optional, {@code BOMType}) defaults to CurrentActive<br>
+	 *   <b>PP_Product_BOMVersions_ID</b> — (optional, identifier) alias of the BOM version to use or to register<br>
+	 *   <b>M_AttributeSetInstance_ID</b> — (optional, identifier-ref) ASI of the BOM<br>
+	 *   <b>Identifier</b> — (optional) alias to register the BOM under<br>
+	 * @cucumber.depends StepDefData: M_Product_StepDefData, PP_Product_BOMVersions_StepDefData, M_AttributeSetInstance_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Given metasfresh contains PP_Product_BOM
+	 *   | Identifier | M_Product_ID | ValidFrom  | PP_Product_BOMVersions_ID |
+	 *   | bom        | finProd      | 2021-01-02 | bomVersion                |
+	 * </pre>
+	 */
 	@Given("metasfresh contains PP_Product_BOM")
 	public void add_PP_Product_Bom(@NonNull final DataTable dataTable)
 	{
@@ -139,6 +158,13 @@ public class PP_Product_Bom_StepDef
 				.forEach(this::createPP_Product_BOMLine);
 	}
 
+	/**
+	 * Completes the PP_Product_BOM registered under the given identifier.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: PP_Product_BOM_StepDefData
+	 * @cucumber.example {@code And the PP_Product_BOM identified by bom is completed}
+	 */
 	@And("^the PP_Product_BOM identified by (.*) is completed$")
 	public void product_BOM_is_completed(@NonNull final String productBOMIdentifier)
 	{

@@ -47,29 +47,29 @@ Feature: Manufacturing cost collector posting - substitute component issue
       | acctSchema      | subProd      | AveragePO        | 20 CHF           | 5 PCE      |
 
     And metasfresh contains M_HU_PI:
-      | M_HU_PI_ID | Name        |
-      | finPackLU             | finPackLU   |
-      | finPackTU             | finPackTU   |
+      | M_HU_PI_ID | Name      |
+      | finPackLU  | finPackLU |
+      | finPackTU  | finPackTU |
     And metasfresh contains M_HU_PI_Version:
       | M_HU_PI_Version_ID | M_HU_PI_ID | Name             | HU_UnitType | IsCurrent |
-      | finPackLUVersion              | finPackLU             | finPackLUVersion | LU          | Y         |
-      | finPackTUVersion              | finPackTU             | finPackTUVersion | TU          | Y         |
+      | finPackLUVersion   | finPackLU  | finPackLUVersion | LU          | Y         |
+      | finPackTUVersion   | finPackTU  | finPackTUVersion | TU          | Y         |
     And metasfresh contains M_HU_PI_Item:
       | M_HU_PI_Item_ID | M_HU_PI_Version_ID | Qty | ItemType | Included_HU_PI_ID |
-      | finPackLUItem              | finPackLUVersion              | 1   | HU       | finPackTU                        |
-      | finPackTUItem              | finPackTUVersion              | 1   | MI       |                                  |
+      | finPackLUItem   | finPackLUVersion   | 1   | HU       | finPackTU         |
+      | finPackTUItem   | finPackTUVersion   | 1   | MI       |                   |
     # The TU capacity has to cover the largest receipt in this feature in one go: receipt candidates are
     # aggregated per top-level HU, so a smaller capacity splits the receipt into one MaterialReceipt per TU.
     And metasfresh contains M_HU_PI_Item_Product:
       | M_HU_PI_Item_Product_ID | M_HU_PI_Item_ID | M_Product_ID | Qty | ValidFrom  |
-      | finProdItem                        | finPackTUItem              | finProd                 | 100 | 2022-01-01 |
+      | finProdItem             | finPackTUItem   | finProd      | 100 | 2022-01-01 |
 
     And metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID | ValidFrom  | PP_Product_BOMVersions_ID |
-      | bom        | finProd                 | 2021-01-02 | bomVersion                           |
+      | bom        | finProd      | 2021-01-02 | bomVersion                |
     And metasfresh contains PP_Product_BOMLines
       | Identifier | PP_Product_BOM_ID | M_Product_ID | ValidFrom  | QtyBatch | IsAllowIssuingAnyProduct |
-      | bomLine    | bom                          | compProd                | 2021-01-02 | 1        | Y                            |
+      | bomLine    | bom               | compProd     | 2021-01-02 | 1        | Y                        |
     And the PP_Product_BOM identified by bom is completed
 
     And load AD_Workflow:
@@ -77,7 +77,7 @@ Feature: Manufacturing cost collector posting - substitute component issue
       | mobileWorkflow            | mobileUI_workflow_test |
     And metasfresh contains PP_Product_Plannings
       | Identifier | AD_Workflow_ID | M_Product_ID | PP_Product_BOMVersions_ID | IsCreatePlan |
-      | prodPlan   | mobileWorkflow                | finProd                 | bomVersion                               | false        |
+      | prodPlan   | mobileWorkflow | finProd      | bomVersion                | false        |
 
     And load S_Resource:
       | S_Resource_ID.Identifier | S_Resource_ID |
@@ -91,10 +91,10 @@ Feature: Manufacturing cost collector posting - substitute component issue
   Scenario: Issue a substitute product, then check cost, order cost and Fact_Acct
     And create PP_Order:
       | PP_Order_ID | DocBaseType | M_Product_ID | QtyEntered | S_Resource_ID | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | PP_Product_Planning_ID |
-      | ppOrder                | MOP         | finProd                 | 1          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
+      | ppOrder     | MOP         | finProd      | 1          | testResource  | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan               |
     And after not more than 60s, PP_Order_BomLines are found
       | PP_Order_BOMLine_ID | PP_Order_ID | M_Product_ID | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
-      | ppOrderBomLine                 | ppOrder                | compProd                | 1            | false           | PCE               | CO            |
+      | ppOrderBomLine      | ppOrder     | compProd     | 1            | false           | PCE               | CO            |
     When complete planning for PP_Order:
       | PP_Order_ID.Identifier |
       | ppOrder                |
@@ -116,7 +116,7 @@ Feature: Manufacturing cost collector posting - substitute component issue
     # The order had no PP_Order_Cost row for the substitute: it was added as a material issue row
     And PP_Order_Cost are found:
       | PP_Order_ID | M_Product_ID | M_CostElement_ID | PP_Order_Cost_TrxType | CurrentCostPrice |
-      | ppOrder                | subProd                 | AveragePO        | MI                    | 20 CHF           |
+      | ppOrder     | subProd      | AveragePO        | MI                    | 20 CHF           |
 
     # DR P_WIP_Acct / CR P_Asset_Acct, like a component issue: 5 PCE x 20 CHF = 100 CHF
     And Fact_Acct records are matching
@@ -140,10 +140,10 @@ Feature: Manufacturing cost collector posting - substitute component issue
 
     And create PP_Order:
       | PP_Order_ID | DocBaseType | M_Product_ID | QtyEntered | S_Resource_ID | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | PP_Product_Planning_ID |
-      | ppOrder                | MOP         | finProd                 | 1          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
+      | ppOrder     | MOP         | finProd      | 1          | testResource  | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan               |
     And after not more than 60s, PP_Order_BomLines are found
       | PP_Order_BOMLine_ID | PP_Order_ID | M_Product_ID | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
-      | ppOrderBomLine                 | ppOrder                | compProd                | 1            | false           | PCE               | CO            |
+      | ppOrderBomLine      | ppOrder     | compProd     | 1            | false           | PCE               | CO            |
     When complete planning for PP_Order:
       | PP_Order_ID.Identifier |
       | ppOrder                |
