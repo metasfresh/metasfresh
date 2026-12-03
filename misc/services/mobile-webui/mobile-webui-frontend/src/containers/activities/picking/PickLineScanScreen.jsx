@@ -64,6 +64,7 @@ import { parseGraiFromRawInput } from '../../../utils/grai';
 import OpenNextTUButton from '../../../apps/picking/cuQtyEntry/OpenNextTUButton';
 import { useOpenNextTU } from '../../../apps/picking/cuQtyEntry/useOpenNextTU';
 import { UserMessageError } from '../../../utils/UserMessageError';
+import { computePickFromRefusalMessageKey, hasPickFromStepInState } from '../../../apps/picking/cuQtyEntry/pickFromStep';
 import {
   getCUQtyEntryPolicy,
   MANUAL_POLICY,
@@ -75,6 +76,7 @@ import { postStepPickedThunk } from '../../../apps/picking/redux/postStepPickedT
 import { formatPickedOfTarget } from '../../../apps/picking/cuQtyEntry/formatPickedOfTarget';
 import { formatQtyToHumanReadableStr } from '../../../utils/qtys';
 import { toastNotification } from '../../../utils/toast';
+
 
 export const NEXT_PickingJob = 'pickingJob';
 export const NEXT_NextPickingLine = 'nextPickingLine';
@@ -112,6 +114,7 @@ const PickLineScanScreen = () => {
     cuLabelFormatId,
     packingTuPIId,
     cuEntry,
+    hasPickFromStep,
   } = useSelector((state) => getPropsFromState({ state, wfProcessId, activityId, lineId }), shallowEqual);
 
   const cuLabelFormat = useMemo(
@@ -238,6 +241,7 @@ const PickLineScanScreen = () => {
     scanOnceMemory: isScanOnce ? { lastTypedQty: cuEntry?.lastTypedQty, suggestedQty } : undefined,
     cuQtyEntryPolicy,
     sourceHUQRCode: computeSourceHUQRCode({ qrCode, activity }),
+    hasPickFromStep,
     uom,
     onClose,
   });
@@ -392,9 +396,15 @@ export const computeSuggestedQtyOnScan = ({ pendingScan, suggestedQty }) => {
 
 /** The HU the PICK event takes the CUs from (`huQRCode`) */
 // @VisibleForTesting
-export const computePickFromHUQRCode = ({ cuQtyEntryPolicy = MANUAL_POLICY, sourceHUQRCode, scannedBarcode }) => {
+export const computePickFromHUQRCode = ({
+  cuQtyEntryPolicy = MANUAL_POLICY,
+  sourceHUQRCode,
+  scannedBarcode,
+  hasPickFromStep = true,
+}) => {
   if (!cuQtyEntryPolicy.isLabelRequired) return scannedBarcode;
-  if (!sourceHUQRCode) throw new UserMessageError('picking.pickFromRequired');
+  const refusalMessageKey = computePickFromRefusalMessageKey({ cuQtyEntryPolicy, sourceHUQRCode, hasPickFromStep });
+  if (refusalMessageKey) throw new UserMessageError(refusalMessageKey);
   return sourceHUQRCode;
 };
 
@@ -408,12 +418,14 @@ export const isInlineGraiCaptureEnabled = ({ graiScanEnabled, tuPickingTarget, c
 
 const getPropsFromState = ({ state, wfProcessId, activityId, lineId }) => {
   const activity = getActivityById(state, wfProcessId, activityId);
+  const hasPickFromStep = hasPickFromStepInState({ state, wfProcessId });
   const qtyRejectedReasons = getQtyRejectedReasonsFromActivity(activity);
   const customQRCodeFormats = getCustomQRCodeFormats({ activity });
   const line = getLineById(state, wfProcessId, activityId, lineId);
 
   return {
     activity,
+    hasPickFromStep,
     caption: line?.caption,
     productId: line.productId,
     productNo: line.productNo,
@@ -656,6 +668,7 @@ export const usePostQtyPicked = ({
   scanOnceMemory,
   cuQtyEntryPolicy = MANUAL_POLICY,
   sourceHUQRCode,
+  hasPickFromStep = true,
   uom,
   onClose,
 }) => {
@@ -697,7 +710,7 @@ export const usePostQtyPicked = ({
 
     let huQRCode;
     try {
-      huQRCode = computePickFromHUQRCode({ cuQtyEntryPolicy, sourceHUQRCode, scannedBarcode });
+      huQRCode = computePickFromHUQRCode({ cuQtyEntryPolicy, sourceHUQRCode, scannedBarcode, hasPickFromStep });
     } catch (error) {
       return Promise.reject(error);
     }

@@ -13,6 +13,7 @@ export const MESSAGES = {
     eachOnlyPieces: { en: "'Scan each CU' works only for lines counted in pieces", de: 'funktioniert nur für Zeilen, die in Stück geführt werden' },
     overPick: { en: 'Cannot pick more than the ordered quantity for this line.' },
     pickFromRequired: { en: "Please scan 'Pick From' first." },
+    pickFromNotAvailable: { en: "This job is per order and has no 'Pick From'." },
     noCapacity: { en: 'has no capacity configured for this product' },
     nextTUBusy: { en: 'A TU is just being opened.' },
     scanTU: { en: 'Scan TU', de: 'TU scannen' },

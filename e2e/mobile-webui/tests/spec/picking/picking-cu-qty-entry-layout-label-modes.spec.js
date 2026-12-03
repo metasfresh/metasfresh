@@ -1,6 +1,7 @@
 import { test } from "../../../playwright.config";
 import { expect } from "@playwright/test";
 import { delayRequests } from "../../utils/network";
+import { expectErrorToast } from "../../utils/common";
 import { LoadingSpinner, LOADING_SCOPE } from "../../utils/components/LoadingSpinner";
 import { expectLayoutSound, expectOnScreenWithoutScrolling, expectReachable, PHONE_VIEWPORTS, LAYOUT_LANGUAGES, expectInsideScreen, DIALOG_SCOPE, setViewport } from "../../utils/layout";
 import { PickingJobLineScreen } from "../../utils/screens/picking/PickingJobLineScreen";
@@ -206,24 +207,20 @@ for (const viewport of PHONE_VIEWPORTS) {
         });
 
         // noinspection JSUnusedLocalSymbols
-        test(`Once, no "Pick from" scanned: line screen, scan step and refusal are laid out soundly (${viewport.name})`, async ({ page: _page }) => {
+        test(`Once, no "Pick from" scanned: job screen and the refusal at the line tap are laid out soundly (${viewport.name})`, async ({ page: _page }) => {
             allureMeta('Responsive quantity block');
             const layout = (label, scope) => expectLayoutSound(label, viewport, scope);
 
             const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 12 }] });
             await startJob(masterdata, { qtyToDeliver: 12, scanPickFrom: false });
-            await PickingJobScreen.clickLineButton({ index: 1 });
-            await PickingJobLineScreen.waitForScreen();
-            await layout('Once line screen, no source HU');
-            await PickingJobLineScreen.clickScanButton();
-            await PickLineScanScreen.waitForScreen();
-            await layout('Once scan step, no source HU');
-            await scanLabel(labelOf({ masterdata }));
-            await GetQuantityDialog.typeQtyEntered(3);
-            await GetQuantityDialog.clickDoneRefused({
-                expectedError: txt('en_US', 'pickFromRequired'),
-                whileToastShown: async () => await layout('Once refusal "scan Pick from first" (quantity block + toast)', DIALOG_SCOPE),
+            await layout('Once job screen, no source HU');
+            await expectErrorToast('line tapped before "Pick from"', async () => {
+                await PickingJobScreen.clickLineButton({ index: 1 });
+            }, async ({ textContent }) => {
+                expect(textContent).toContain(txt('en_US', 'pickFromRequired'));
+                await layout('Once refusal "scan Pick from first" (job screen + toast)');
             });
+            await PickingJobScreen.waitForScreen();
         });
 
         // noinspection JSUnusedLocalSymbols

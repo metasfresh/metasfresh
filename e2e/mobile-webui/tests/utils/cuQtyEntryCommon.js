@@ -55,6 +55,7 @@ export const createMasterdata = async ({
                                            packingInstructions = {},
                                            products = {},
                                            pickTo = ['TU'],
+                                           aggregationType = 'product',
                                            sysconfigs = {},
                                            anonymousPickHUsOnTheFly = false,
                                            allowCompletingPartialPickingJob = false,
@@ -82,7 +83,7 @@ export const createMasterdata = async ({
             login: { user: { language } },
             mobileConfig: {
                 picking: {
-                    aggregationType: "product",
+                    aggregationType,
                     allowPickingAnyCustomer: true,
                     createShipmentPolicy: 'CL',
                     allowPickingAnyHU: true,

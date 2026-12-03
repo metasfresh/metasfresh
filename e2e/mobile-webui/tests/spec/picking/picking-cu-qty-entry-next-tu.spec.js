@@ -955,3 +955,66 @@ test('"Next TU" with a count typed: the tap books nothing, the next Pick books t
     await GetQuantityDialog.expectUserInfoValue({ captionKey: 'activities.picking.pickedOfTarget', expectedValue: '4 / 8' });
     await Backend.expect({ pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [qtyPickedRow({ qty: 4, vhu: 'vhu1', tu: 'tu1' })] } } } } });
 });
+
+// noinspection JSUnusedLocalSymbols
+test('"Gebinde" list: when the backend refuses the chosen crate type, the error is shown and the list stays', async ({ page }) => {
+    allureMeta('Next TU button');
+    const MSG_REFUSED = 'Gebinde nicht erlaubt (Testablehnung)';
+
+    const masterdata = await createScanEachMasterdata({
+        packFormatName: uniqueFormatName(),
+        orders: [{ key: 'A', qty: 2, graiRequired: 'Y', piItemProduct: null }],
+        packingInstructions: graiTuType('G1'),
+    });
+    const tuName = masterdata.packingInstructions.P1_20x4.tuName;
+    await startJob(masterdata, { qtyToDeliver: 2 });
+    await openScanEachLine({ index: 1, openTU: false });
+    await PickLineScanScreen.nextTU();
+    await SelectPickTargetTUScreen.waitForScreen();
+
+    // the backend refuses to set the target (stubbed answer, the real refusal depends on the masterdata)
+    await page.route(/\/picking\/job\/[^/]+\/target/, async (route) => {
+        if (route.request().method() === 'POST') {
+            await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ errors: [{ message: MSG_REFUSED }] }) });
+        } else {
+            await route.continue();
+        }
+    });
+    await expectErrorToast('crate type refused by the backend', async () => {
+        await SelectPickTargetTUScreen.clickTUButton({ tu: tuName });
+    }, async ({ textContent }) => {
+        expect(textContent).toContain(MSG_REFUSED);
+    });
+    await SelectPickTargetTUScreen.waitForScreen(); // still on the list
+    await page.unroute(/\/picking\/job\/[^/]+\/target/);
+});
+
+// noinspection JSUnusedLocalSymbols
+// noinspection JSUnusedLocalSymbols
+test('Job per order (no "Pick from" step): the line tap is refused with the way out named', async ({ page }) => {
+    allureMeta('Next TU button');
+
+    const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 8 }], aggregationType: 'sales_order' });
+    await startJob(masterdata, { qtyToDeliver: 8, scanPickFrom: false });
+    await expectErrorToast('line tapped on a job per order', async () => {
+        await PickingJobScreen.clickLineButton({ index: 1 });
+    }, async ({ textContent }) => {
+        expect(textContent).toContain(MESSAGES.pickFromNotAvailable.en);
+    });
+    await PickingJobScreen.waitForScreen();
+});
+
+
+// noinspection JSUnusedLocalSymbols
+test('"Pick from" not scanned: tapping the line stays on the job screen with the message', async ({ page }) => {
+    allureMeta('Next TU button');
+
+    const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 8 }] });
+    await startJob(masterdata, { qtyToDeliver: 8, scanPickFrom: false });
+    await expectErrorToast('line tapped before "Pick from"', async () => {
+        await PickingJobScreen.clickLineButton({ index: 1 });
+    }, async ({ textContent }) => {
+        expect(textContent).toContain(MESSAGES.pickFromRequired.en);
+    });
+    await PickingJobScreen.waitForScreen(); // still on the job screen
+});

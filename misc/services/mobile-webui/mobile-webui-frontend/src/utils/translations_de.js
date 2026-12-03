@@ -62,6 +62,8 @@ const translations = {
       noPackId: 'Das Etikett enthält keine Packungs-ID. Es wurde nichts gebucht.',
     },
     pickFromRequired: "Bitte zuerst 'Kommissionieren aus' scannen.",
+    pickFromNotAvailable:
+      "Diese Aufgabe ist pro Auftrag angelegt und hat kein 'Kommissionieren aus'. Bitte mit 'Rückgängig' abbrechen und die Aufgabe pro Produkt öffnen.",
     nextTU: 'Weiteres TU',
     nextTUOpened: 'Neues TU geöffnet – noch nichts gebucht',
     nextTUBusy: 'Es wird gerade ein TU geöffnet. Bitte gleich nochmal scannen.',

@@ -18,6 +18,7 @@ import {
 } from '../../../utils/picking';
 import { useMobileNavigation } from '../../../hooks/useMobileNavigation';
 import { NEXT_PickingJob } from './PickLineScanScreen';
+import { computePickFromRefusalMessageKey, hasPickFromStepInState } from '../../../apps/picking/cuQtyEntry/pickFromStep';
 import SelectCurrentLUTUButtons from './SelectCurrentLUTUButtons';
 import { PICK_ON_THE_FLY_QRCODE } from './PickConfig';
 import {
@@ -27,11 +28,13 @@ import {
 import { isCurrentTargetEligibleForActivityAndLine } from '../../../reducers/wfProcesses/picking/isCurrentTargetEligibleForLine';
 import { BarcodeScannerButton } from '../../../components/BarcodeScannerButton';
 import { usePickProductsScan } from './PickProductsScanScreen';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { forgetCUEntry } from '../../../apps/picking/redux/PickingActions';
 import { postPickAll } from '../../../api/picking';
 import { updateWFProcess } from '../../../actions/WorkflowActions';
 import { toastErrorFromObj } from '../../../utils/toast';
+import { UserMessageError } from '../../../utils/UserMessageError';
+import { getCUQtyEntryPolicy } from '../../../apps/picking/cuQtyEntry/cuQtyEntryPolicy';
 import { trl } from '../../../utils/translations';
 import { usePickingJobQtyAvailable } from './usePickingJobQtyAvailable';
 import { QtyAvailableStatus } from '../../../constants/QtyAvailableStatus';
@@ -60,7 +63,15 @@ const PickProductsActivity = ({ applicationId, wfProcessId, activityId, activity
   const onScanButtonClick = () => {
     history.push(pickingScanScreenLocation({ applicationId, wfProcessId, activityId }));
   };
-  const onLineButtonClick = useLineButtonClickHandler({ applicationId, wfProcessId, activity, history, dispatch });
+  const hasPickFromStep = useSelector((state) => hasPickFromStepInState({ state, wfProcessId }));
+  const onLineButtonClick = useLineButtonClickHandler({
+    applicationId,
+    wfProcessId,
+    activity,
+    history,
+    dispatch,
+    hasPickFromStep,
+  });
 
   const isAtLeastOneReadOnlyLine = (groupedLines) => {
     if (!isUserEditable) return false;
@@ -196,7 +207,14 @@ const groupLinesByDisplayKey = (lines) => {
 //
 
 // @VisibleForTesting
-export const useLineButtonClickHandler = ({ applicationId, wfProcessId, activity, history, dispatch }) => {
+export const useLineButtonClickHandler = ({
+  applicationId,
+  wfProcessId,
+  activity,
+  history,
+  dispatch,
+  hasPickFromStep = true,
+}) => {
   const { activityId } = activity;
   const allowAnonymousPickHUsOnTheFly = isAnonymousPickHUsOnTheFly({ activity });
 
@@ -207,6 +225,18 @@ export const useLineButtonClickHandler = ({ applicationId, wfProcessId, activity
     const startNewRound = () => dispatch(forgetCUEntry({ wfProcessId, activityId }));
 
     const pickFromHUQRCode = getCurrentPickFromHUQRCode({ activity });
+
+    // new label modes: refuse at the first wrong tap (not three screens later at the label scan)
+    const refusalMessageKey = computePickFromRefusalMessageKey({
+      cuQtyEntryPolicy: getCUQtyEntryPolicy(line),
+      sourceHUQRCode: pickFromHUQRCode,
+      hasPickFromStep,
+    });
+    if (qtyPicked <= 0 && refusalMessageKey && !allowAnonymousPickHUsOnTheFly) {
+      toastErrorFromObj(new UserMessageError(refusalMessageKey));
+      return;
+    }
+
     if (qtyPicked <= 0 && pickFromHUQRCode) {
       startNewRound();
       history.push(

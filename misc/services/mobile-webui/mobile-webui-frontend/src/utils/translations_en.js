@@ -58,6 +58,8 @@ const translations = {
       noPackId: 'The label contains no pack ID. Nothing was booked.',
     },
     pickFromRequired: "Please scan 'Pick From' first.",
+    pickFromNotAvailable:
+      "This job is per order and has no 'Pick From'. Cancel with 'Undo' and open the job per product.",
     nextTU: 'Next TU',
     nextTUOpened: 'New TU opened – nothing booked yet',
     nextTUBusy: 'A TU is just being opened. Scan again in a moment.',
