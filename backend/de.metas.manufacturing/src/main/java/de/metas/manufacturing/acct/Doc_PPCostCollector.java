@@ -141,8 +141,6 @@ public class Doc_PPCostCollector extends Doc<DocLine_CostCollector>
 		}
 		else if (ppCostCollectorBL.isIssuedLikeComponent(getPP_Cost_Collector()))
 		{
-			// includes a substitute / unplanned component issued on a normal component BOM line (type MethodChangeVariance):
-			// stock leaves the warehouse, so it posts like any component issue
 			facts.addAll(createFacts_ComponentIssue(as));
 		}
 		else if (CostCollectorType.MethodChangeVariance.equals(costCollectorType))

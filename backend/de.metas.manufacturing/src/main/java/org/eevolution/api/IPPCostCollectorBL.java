@@ -50,11 +50,8 @@ public interface IPPCostCollectorBL extends ISingletonService
 	}
 
 	/**
-	 * @return {@code true} if the collector takes stock out of the warehouse into WIP, i.e. it is a component issue
-	 * ({@link CostCollectorType#ComponentIssue}), or a substitute / unplanned component issued on a normal component BOM line
-	 * ({@link CostCollectorType#MethodChangeVariance}, the system sets it when the issued product differs from the BOM line's product).
-	 * <p>
-	 * A {@link CostCollectorType#MethodChangeVariance} on a co-product / by-product BOM line is NOT such an issue; it keeps being posted as a variance.
+	 * @return {@code true} if the collector is a {@link CostCollectorType#ComponentIssue}, or a {@link CostCollectorType#MethodChangeVariance}
+	 * on a BOM line that is not a co-product / by-product line
 	 */
 	boolean isIssuedLikeComponent(@NonNull I_PP_Cost_Collector cc);
 

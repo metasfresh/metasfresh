@@ -221,23 +221,13 @@ public class ManufacturingMovingAverageInvoiceCostingMethodHandler implements Co
 		// INTO the order with the opposite sign - hence the negate() on the amount only.
 		if (costCollectorsService.isIssuedLikeComponent(cc))
 		{
-			// a substitute component is on no BOM line, so its PP_Order_Cost row may be missing and is created here
-			orderCosts.accumulateInboundComponentIssueCostAmount(
-					utils.extractCostSegmentAndElement(request),
-					currentCosts.getCostPrice(),
-					requestEffective.getAmt().negate(),
-					requestEffective.getQty(),
-					utils.getQuantityUOMConverter());
+			orderCosts.addMaterialIssueCostIfMissing(utils.extractCostSegmentAndElement(request), currentCosts.getCostPrice());
 		}
-		else
-		{
-			// e.g. a method change variance on a co-product / by-product line: never creates a PP_Order_Cost row
-			orderCosts.accumulateInboundCostAmount(
-					utils.extractCostSegmentAndElement(request),
-					requestEffective.getAmt().negate(),
-					requestEffective.getQty(),
-					utils.getQuantityUOMConverter());
-		}
+		orderCosts.accumulateInboundCostAmount(
+				utils.extractCostSegmentAndElement(request),
+				requestEffective.getAmt().negate(),
+				requestEffective.getQty(),
+				utils.getQuantityUOMConverter());
 
 		return result;
 	}

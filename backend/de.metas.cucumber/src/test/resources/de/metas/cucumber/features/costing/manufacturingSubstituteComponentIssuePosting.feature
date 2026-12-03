@@ -127,7 +127,7 @@ Feature: Manufacturing cost collector posting - substitute component issue
   @from:cucumber
   Scenario Outline: Issue a substitute product under costing method <method>, then check cost and Fact_Acct
     # The substitute's stock of 5 PCE is costed under this method too, so the issue takes M_Cost.CurrentQty
-    # from 5 PCE to 0 PCE. Before the fix it went up, to 10 PCE.
+    # from 5 PCE to 0 PCE.
     # (LastPOPrice is no C_AcctSchema costing method, so its handler is covered by the JUnit test
     # ManufacturingComponentIssueReversalTest only.)
     And cost elements for material costing methods <method> are active

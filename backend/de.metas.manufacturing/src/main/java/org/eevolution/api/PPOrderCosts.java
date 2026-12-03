@@ -147,19 +147,11 @@ public final class PPOrderCosts
 	}
 
 	/**
-	 * Accumulates the cost of a component issue. A component which is on no BOM line of the order (e.g. a substitute product,
-	 * see {@code CostCollectorType#MethodChangeVariance}) has no {@link PPOrderCostTrxType#MaterialIssue} row yet, because
-	 * {@code CreatePPOrderCostsCommand} creates rows only for the main product, the BOM line products and the routing.
-	 * Such a row is added here, priced with the component's {@code currentCostPrice}, and then accumulated like any other.
-	 *
-	 * @param currentCostPrice the component's current cost price; its UOM is the UOM of the new row
+	 * Adds the {@link PPOrderCostTrxType#MaterialIssue} row, priced at {@code currentCostPrice}, if the order has none for this cost segment.
 	 */
-	public void accumulateInboundComponentIssueCostAmount(
+	public void addMaterialIssueCostIfMissing(
 			@NonNull final CostSegmentAndElement costSegmentAndElement,
-			@NonNull final CostPrice currentCostPrice,
-			@NonNull final CostAmount amt,
-			@NonNull final Quantity qty,
-			@NonNull final QuantityUOMConverter uomConverter)
+			@NonNull final CostPrice currentCostPrice)
 	{
 		costs.computeIfAbsent(costSegmentAndElement, k -> PPOrderCost.builder()
 				.trxType(PPOrderCostTrxType.MaterialIssue)
@@ -167,8 +159,6 @@ public final class PPOrderCosts
 				.price(currentCostPrice)
 				.accumulatedQty(Quantitys.zero(currentCostPrice.getUomId()))
 				.build());
-
-		accumulateInboundCostAmount(costSegmentAndElement, amt, qty, uomConverter);
 	}
 
 	/**

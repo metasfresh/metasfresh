@@ -47,7 +47,6 @@ public class DocLine_CostCollector extends DocLine<Doc_PPCostCollector>
 				// CO/BY product quantities are negative, so we are negating them here to get a positive "received" qty
 				.negateIf(costCollectorType.isCoOrByProductReceipt());
 
-		// a substitute / unplanned component (type MethodChangeVariance on a normal component BOM line) is a normal goods issue too
 		if (costCollectorBL.isIssuedLikeComponent(cc))
 		{
 			setQty(movementQty, true); // we can see it as a sales transactions
