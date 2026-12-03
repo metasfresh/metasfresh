@@ -990,7 +990,6 @@ test('"Gebinde" list: when the backend refuses the chosen crate type, the error 
 });
 
 // noinspection JSUnusedLocalSymbols
-// noinspection JSUnusedLocalSymbols
 test('Job per order (no "Pick from" step): the line tap is refused with the way out named', async ({ page }) => {
     allureMeta('Next TU button');
 
@@ -1003,7 +1002,6 @@ test('Job per order (no "Pick from" step): the line tap is refused with the way 
     });
     await PickingJobScreen.waitForScreen();
 });
-
 
 // noinspection JSUnusedLocalSymbols
 test('"Pick from" not scanned: tapping the line stays on the job screen with the message', async ({ page }) => {

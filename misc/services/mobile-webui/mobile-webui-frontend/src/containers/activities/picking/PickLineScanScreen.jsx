@@ -77,7 +77,6 @@ import { formatPickedOfTarget } from '../../../apps/picking/cuQtyEntry/formatPic
 import { formatQtyToHumanReadableStr } from '../../../utils/qtys';
 import { toastNotification } from '../../../utils/toast';
 
-
 export const NEXT_PickingJob = 'pickingJob';
 export const NEXT_NextPickingLine = 'nextPickingLine';
 
