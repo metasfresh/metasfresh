@@ -73,6 +73,9 @@ export const GetQuantityDialog = {
         await expect(page.getByTestId(testId)).toContainText(expectedValue);
     }),
 
+    /** The row of the dialog's table with the given user info caption key (by data-testid) */
+    userInfoRow: (captionKey) => page.getByTestId(`userInfo_${captionKey}`),
+
     typeQtyEntered: async (qty) => await test.step(`${NAME} - Type QtyEntered '${qty}'`, async () => {
         await GetQuantityDialog.qtyInputField().fill(`${qty}`);
     }),

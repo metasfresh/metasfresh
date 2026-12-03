@@ -934,3 +934,24 @@ test('Scan each CU: line without a TU type: first scan refused, "Next TU" opens 
         await Backend.expect({ pickings: { [pickingJobId]: { docStatus: 'Completed' } } });
     });
 });
+
+// noinspection JSUnusedLocalSymbols
+test('"Next TU" with a count typed: the tap books nothing, the next Pick books the count into the new TU', async ({ page }) => {
+    allureMeta('Next TU button');
+
+    const masterdata = await createMasterdata({
+        formatName: uniqueFormatName(),
+        orders: [{ key: 'A', qty: 8 }],
+        packingInstructions: graiTuType('G1'),
+    });
+    const { pickingJobId } = await startJob(masterdata, { qtyToDeliver: 8 });
+    await openLine({ index: 1 });
+    await scanLabel(labelOf({ masterdata }));
+    await PickLineScanScreen.openTU();
+    await GetQuantityDialog.typeQtyEntered(4);
+    await PickLineScanScreen.nextTU();
+    await GetQuantityDialog.expectUserInfoValue({ captionKey: 'activities.picking.pickedOfTarget', expectedValue: '0 / 8' });
+    await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 4 });
+    await GetQuantityDialog.expectUserInfoValue({ captionKey: 'activities.picking.pickedOfTarget', expectedValue: '4 / 8' });
+    await Backend.expect({ pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [qtyPickedRow({ qty: 4, vhu: 'vhu1', tu: 'tu1' })] } } } } });
+});

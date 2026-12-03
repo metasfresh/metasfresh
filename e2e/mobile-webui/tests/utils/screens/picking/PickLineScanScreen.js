@@ -180,6 +180,9 @@ export const PickLineScanScreen = {
         await BarcodeScannerComponent.typeWhenScannerListens({ scannedCode: label, testId: 'rescanCULabel-input' });
     }),
 
+    /** The caption of the open TU shown in the header (its last line, the TU name) */
+    readOpenTUCaption: async () => ((await page.getByTestId('openTU-caption').innerText()).trim().split('\n').pop()),
+
     expectOpenTUCaption: async (caption) => await step(`${NAME} - Expect open TU '${caption}'`, async () => {
         await expect(page.getByTestId('openTU-caption')).toContainText(caption, { timeout: SLOW_ACTION_TIMEOUT });
     }),

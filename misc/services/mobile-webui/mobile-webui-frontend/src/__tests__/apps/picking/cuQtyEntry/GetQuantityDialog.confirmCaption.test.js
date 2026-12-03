@@ -35,7 +35,13 @@ describe('GetQuantityDialog: caption of the confirm button', () => {
     counterpart.setLocale('en');
   });
 
-  it('default: Done', () => {
+  it('German: Picken', () => {
+    counterpart.setLocale('de');
+    renderDialog({ confirmCaptionKey: 'activities.picking.confirmPick' });
+    expect(screen.getByTestId('done-button')).toHaveTextContent('Picken');
+    counterpart.setLocale('en');
+  });
+  it('default (any caller that passes no caption): Done', () => {
     renderDialog();
     expect(screen.getByTestId('done-button')).toHaveTextContent('Done');
   });

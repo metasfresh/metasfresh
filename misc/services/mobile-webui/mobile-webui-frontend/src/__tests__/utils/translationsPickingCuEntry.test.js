@@ -1,8 +1,8 @@
 import translations_de from '../../utils/translations_de';
 import translations_en from '../../utils/translations_en';
 
-// Texts of the mobile picking UX follow-up: scan prompt, booking message, Pick button, opened-TU message
-describe('picking UX follow-up texts', () => {
+// Texts of the CU quantity entry: scan prompt, booking message, Pick button, opened-TU message
+describe('picking CU entry texts: scan prompt, booking message, Pick button', () => {
   const de = translations_de.activities.picking;
   const en = translations_en.activities.picking;
 
