@@ -52,7 +52,7 @@ UNION ALL
  FROM c_invoiceline il
           INNER JOIN c_invoice i ON il.c_invoice_id = i.c_invoice_id
           INNER JOIN c_doctype dt ON dt.c_doctype_id = i.c_doctype_id
- WHERE i.isactive = 'Y' AND i.processed = 'Y' AND i.docstatus IN ('CO', 'CL', 'RE', 'VO') AND il.isactive = 'Y')
+ WHERE i.isactive = 'Y' AND i.processed = 'Y' AND i.docstatus IN ('CO', 'CL', 'RE', 'VO'))
 UNION ALL
 (SELECT 'M_InOut'                                                                    AS TableName,
         (CASE WHEN io.isSOTrx = 'N' THEN 30 ELSE 100 END)::integer                   AS tablename_prio,
@@ -192,7 +192,7 @@ UNION ALL
  FROM m_movementline ml
           INNER JOIN m_movement m ON ml.m_movement_id = m.m_movement_id
           INNER JOIN c_doctype dt ON dt.c_doctype_id = m.c_doctype_id
- WHERE m.isactive = 'Y' AND m.processed = 'Y' AND m.docstatus IN ('CO', 'CL', 'RE', 'VO') AND ml.isactive = 'Y')
+ WHERE m.isactive = 'Y' AND m.processed = 'Y' AND m.docstatus IN ('CO', 'CL', 'RE', 'VO'))
 UNION ALL
 (SELECT 'PP_Order'      AS TableName,
         80::integer     AS tablename_prio,

@@ -1,6 +1,6 @@
 -- Source DDL: backend/de.metas.acct.base/src/main/sql/postgresql/ddl/views/accountable_docs_and_lines_v.sql
 --
--- accountable_docs_and_lines_v: skip inactive headers, inactive lines and documents that cannot be posted (not Processed, or DocStatus not CO/CL/RE/VO, i.e. drafts).
+-- accountable_docs_and_lines_v: skip inactive headers, inactive lines (except C_InvoiceLine and M_MovementLine, which posting loads regardless of IsActive) and documents that cannot be posted (not Processed, or DocStatus not CO/CL/RE/VO, i.e. drafts).
 -- Posting handles a document only if it is Processed='Y' AND IsActive='Y' (SqlAcctDocLockService.lock) and its
 -- DocStatus is Completed, Closed, Reversed or Voided (Doc.isDocStatusValidForPosting), so the cost-recompute / repost functions must not select one.
 -- Also in sync with the deployed view: no M_Shipping_Notification branch (it was commented out in 5704090).
@@ -59,7 +59,7 @@ UNION ALL
  FROM c_invoiceline il
           INNER JOIN c_invoice i ON il.c_invoice_id = i.c_invoice_id
           INNER JOIN c_doctype dt ON dt.c_doctype_id = i.c_doctype_id
- WHERE i.isactive = 'Y' AND i.processed = 'Y' AND i.docstatus IN ('CO', 'CL', 'RE', 'VO') AND il.isactive = 'Y')
+ WHERE i.isactive = 'Y' AND i.processed = 'Y' AND i.docstatus IN ('CO', 'CL', 'RE', 'VO'))
 UNION ALL
 (SELECT 'M_InOut'                                                                    AS TableName,
         (CASE WHEN io.isSOTrx = 'N' THEN 30 ELSE 100 END)::integer                   AS tablename_prio,
@@ -199,7 +199,7 @@ UNION ALL
  FROM m_movementline ml
           INNER JOIN m_movement m ON ml.m_movement_id = m.m_movement_id
           INNER JOIN c_doctype dt ON dt.c_doctype_id = m.c_doctype_id
- WHERE m.isactive = 'Y' AND m.processed = 'Y' AND m.docstatus IN ('CO', 'CL', 'RE', 'VO') AND ml.isactive = 'Y')
+ WHERE m.isactive = 'Y' AND m.processed = 'Y' AND m.docstatus IN ('CO', 'CL', 'RE', 'VO'))
 UNION ALL
 (SELECT 'PP_Order'      AS TableName,
         80::integer     AS tablename_prio,
