@@ -135,6 +135,7 @@ const translations = {
       notPositiveQtyNotAllowed: 'Null oder negative Menge nicht erlaubt', // TODO verify trl
       confirmDone: 'OK',
       confirmPick: 'Picken',
+      pickedOfTarget: 'Ist',
       scanTU: 'TU scannen',
       scanPackLabel: 'Packetikett scannen',
       bookedToast: '%(qtyBooked)s gebucht · Ist %(picked)s',

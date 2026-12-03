@@ -12,6 +12,10 @@ describe('picking UX follow-up texts', () => {
     expect(de.scanPackLabel).toBe('Packetikett scannen');
     expect(en.scanPackLabel).toBe('Scan pack label');
   });
+  it('picked row of the quantity window', () => {
+    expect(de.pickedOfTarget).toBe('Ist');
+    expect(en.pickedOfTarget).toBe('Picked');
+  });
   it('confirm button', () => {
     expect(de.confirmPick).toBe('Picken');
     expect(en.confirmPick).toBe('Pick');

@@ -29,11 +29,11 @@ describe('computeQtyWindowUserInfo', () => {
       computeQtyWindowUserInfo({ ...base, isLabelRequiredLine: true, tuPickingTarget: { caption: 'TU1' } })
     ).toEqual([
       { captionKey: 'activities.picking.tuPickingTarget.Current', value: 'TU1' },
-      { captionKey: 'activities.picking.picked', value: '4 / 8 Stk' },
+      { captionKey: 'activities.picking.pickedOfTarget', value: '4 / 8 Stk' },
     ]));
   it('label line without TU: picked row only', () =>
     expect(computeQtyWindowUserInfo({ ...base, isLabelRequiredLine: true, tuPickingTarget: null })).toEqual([
-      { captionKey: 'activities.picking.picked', value: '4 / 8 Stk' },
+      { captionKey: 'activities.picking.pickedOfTarget', value: '4 / 8 Stk' },
     ]));
   it('manual line: no rows', () =>
     expect(computeQtyWindowUserInfo({ ...base, isLabelRequiredLine: false, tuPickingTarget: null })).toBeUndefined());

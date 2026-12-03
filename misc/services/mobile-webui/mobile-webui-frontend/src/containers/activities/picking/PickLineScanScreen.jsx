@@ -364,7 +364,10 @@ export const computeQtyWindowUserInfo = ({ isLabelRequiredLine, tuPickingTarget,
   if (tuPickingTarget?.caption) {
     rows.push({ captionKey: 'activities.picking.tuPickingTarget.Current', value: tuPickingTarget.caption });
   }
-  rows.push({ captionKey: 'activities.picking.picked', value: formatPickedOfTarget({ qtyPicked, qtyToPick, uom }) });
+  rows.push({
+    captionKey: 'activities.picking.pickedOfTarget',
+    value: formatPickedOfTarget({ qtyPicked, qtyToPick, uom }),
+  });
   return rows;
 };
 

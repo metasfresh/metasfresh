@@ -131,6 +131,7 @@ const translations = {
       notPositiveQtyNotAllowed: 'Qty must be positive',
       confirmDone: 'Done',
       confirmPick: 'Pick',
+      pickedOfTarget: 'Picked',
       scanTU: 'Scan TU',
       scanPackLabel: 'Scan pack label',
       bookedToast: '%(qtyBooked)s booked · picked %(picked)s',
