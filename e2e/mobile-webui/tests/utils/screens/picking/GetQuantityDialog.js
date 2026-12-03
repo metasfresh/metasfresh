@@ -208,6 +208,11 @@ export const GetQuantityDialog = {
     /** The best-before date field, looked up inside the dialog */
     bestBeforeDateField: () => containerElement().getByTestId('bestBeforeDate'),
 
+    /** Asserts the caption of the OK button */
+    expectDoneCaption: async (expected) => await test.step(`${NAME} - Expect OK button caption '${expected}'`, async () => {
+        await expect(GetQuantityDialog.doneButton()).toHaveText(expected, { timeout: SLOW_ACTION_TIMEOUT });
+    }),
+
     /** The Cancel button, looked up inside the dialog */
     cancelButton: () => containerElement().getByTestId('cancel-button'),
 

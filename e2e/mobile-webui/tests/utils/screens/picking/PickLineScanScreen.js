@@ -32,6 +32,15 @@ export const PickLineScanScreen = {
     /** Reference layout for a check: the barcode icon of the Next TU button removed */
     removeNextTUIconForReference: async () => await removeNextTUIconForReference(page.locator('body')),
 
+    /** The prompt text of the (idle) scanner of the screen */
+    scanPromptText: () => page.locator('.scan-prompt-text-idle').first(),
+
+    /** Asserts the prompt text of the scanner */
+    expectScanPrompt: async (expected) => await step(`${NAME} - Expect scan prompt '${expected}'`, async () => {
+        await PickLineScanScreen.waitForScreen();
+        await expect(PickLineScanScreen.scanPromptText()).toHaveText(expected, { timeout: SLOW_ACTION_TIMEOUT });
+    }),
+
     /** The Close button of Scan each; for layout checks */
     scanEachCloseButton: () => page.getByTestId('scan-each-close-button'),
 
