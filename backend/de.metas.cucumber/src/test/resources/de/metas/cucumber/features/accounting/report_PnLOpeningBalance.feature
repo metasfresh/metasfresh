@@ -122,9 +122,9 @@ Feature: P&L opening balance of Summen- und Saldenliste and Kontenblatt
     And the accounting summary contains the postings of C_ElementValues "exp1, rev1, exp1z, cntr"
     Then SummaryAndBalanceReport from "2025-01-01" to "2025-08-31" returns:
       | C_ElementValue_ID | BeginningBalance | Debit | Credit | EndingBalance |
-      | exp1 | 0 | 500 | 200 | 300 |
-      | rev1 | 0 | 50 | 800 | -750 |
-      | exp1z | absent |  |  |  |
+      | exp1              | 0                | 500   | 200    | 300           |
+      | rev1              | 0                | 50    | 800    | -750          |
+      | exp1z             | absent           |       |        |               |
 
   @Id:PnLOpening_020
   Scenario: SuSa - expense account opening balance ignores the previous year
@@ -199,7 +199,7 @@ Feature: P&L opening balance of Summen- und Saldenliste and Kontenblatt
     And the accounting summary contains the postings of C_ElementValues "exp, bs, cntr"
     Then SummaryAndBalanceReport from "2025-01-01" to "2025-08-31" returns:
       | C_ElementValue_ID | BeginningBalance | Debit | Credit | EndingBalance |
-      | exp | 0 | 800 | 100 | 700 |
+      | exp               | 0                | 800   | 100    | 700           |
 
   @Id:PnLOpening_030
   Scenario: SuSa - mid-year start carries the P&L postings of the same year, balance sheet accounts carry all years
@@ -274,11 +274,11 @@ Feature: P&L opening balance of Summen- und Saldenliste and Kontenblatt
     And the accounting summary contains the postings of C_ElementValues "exp, bs, cntr"
     Then SummaryAndBalanceReport from "2025-03-01" to "2025-08-31" returns:
       | C_ElementValue_ID | BeginningBalance | Debit | Credit | EndingBalance |
-      | exp | 500 | 300 | 100 | 700 |
-      | bs | 2000 | 250 | 400 | 1850 |
+      | exp               | 500              | 300   | 100    | 700           |
+      | bs                | 2000             | 250   | 400    | 1850          |
     And SummaryAndBalanceReport from "2025-01-01" to "2025-08-31" returns:
       | C_ElementValue_ID | BeginningBalance | Debit | Credit | EndingBalance |
-      | bs | 2000 | 250 | 400 | 1850 |
+      | bs                | 2000             | 250   | 400    | 1850          |
 
   @Id:PnLOpening_040
   Scenario: Kontenblatt - no opening line for a P&L account at the start of the year
@@ -352,10 +352,10 @@ Feature: P&L opening balance of Summen- und Saldenliste and Kontenblatt
     And Wait until documents j7 is posted
     And the accounting summary contains the postings of C_ElementValues "exp, bs, cntr"
     Then AccountSheetReport from "2025-01-01" to "2025-08-31" returns:
-      | C_ElementValue_ID | DateAcct | BeginningBalance | AmtAcctDr | AmtAcctCr | EndingBalance |
-      | exp | 2025-02-15 | 0 | 500 | 0 | 500 |
-      | exp | 2025-04-15 | 500 | 300 | 0 | 800 |
-      | exp | 2025-05-15 | 800 | 0 | 100 | 700 |
+      | C_ElementValue_ID | DateAcct   | BeginningBalance | AmtAcctDr | AmtAcctCr | EndingBalance |
+      | exp               | 2025-02-15 | 0                | 500       | 0         | 500           |
+      | exp               | 2025-04-15 | 500              | 300       | 0         | 800           |
+      | exp               | 2025-05-15 | 800              | 0         | 100       | 700           |
 
   @Id:PnLOpening_050
   Scenario: Kontenblatt - mid-year opening line carries the P&L postings of the same year, balance sheet account carries all years
@@ -429,20 +429,20 @@ Feature: P&L opening balance of Summen- und Saldenliste and Kontenblatt
     And Wait until documents j7 is posted
     And the accounting summary contains the postings of C_ElementValues "exp, bs, cntr"
     Then AccountSheetReport from "2025-03-01" to "2025-08-31" returns:
-      | C_ElementValue_ID | DateAcct | BeginningBalance | AmtAcctDr | AmtAcctCr | EndingBalance |
-      | exp |  | 500 |  |  | 500 |
-      | exp | 2025-04-15 | 500 | 300 | 0 | 800 |
-      | exp | 2025-05-15 | 800 | 0 | 100 | 700 |
+      | C_ElementValue_ID | DateAcct   | BeginningBalance | AmtAcctDr | AmtAcctCr | EndingBalance |
+      | exp               |            | 500              |           |           | 500           |
+      | exp               | 2025-04-15 | 500              | 300       | 0         | 800           |
+      | exp               | 2025-05-15 | 800              | 0         | 100       | 700           |
     And AccountSheetReport from "2025-01-01" to "2025-08-31" returns:
-      | C_ElementValue_ID | DateAcct | BeginningBalance | AmtAcctDr | AmtAcctCr | EndingBalance |
-      | bs |  | 2000 |  |  | 2000 |
-      | bs | 2025-03-20 | 2000 | 0 | 400 | 1600 |
-      | bs | 2025-07-01 | 1600 | 250 | 0 | 1850 |
+      | C_ElementValue_ID | DateAcct   | BeginningBalance | AmtAcctDr | AmtAcctCr | EndingBalance |
+      | bs                |            | 2000             |           |           | 2000          |
+      | bs                | 2025-03-20 | 2000             | 0         | 400       | 1600          |
+      | bs                | 2025-07-01 | 1600             | 250       | 0         | 1850          |
 
   @Id:PnLOpening_060
   Scenario: organisation with a business year starting on 1 July - today's values are pinned on purpose
     And metasfresh contains AD_Org:
-      | AD_Org_ID.Identifier | Name              |
+      | AD_Org_ID.Identifier | Name               |
       | org6                 | PnL opening fy0701 |
     And metasfresh contains C_Calendar "fy0701" with fiscal years:
       | C_Year_ID | FiscalYear | StartDate  |
@@ -484,16 +484,16 @@ Feature: P&L opening balance of Summen- und Saldenliste and Kontenblatt
     # run A: report year 2026
     Then SummaryAndBalanceReport from "2026-01-01" to "2026-03-31" for organisation "org6" returns:
       | C_ElementValue_ID | BeginningBalance | Debit | Credit | EndingBalance |
-      | exp6 | 600 | 200 | 0 | 800 |
+      | exp6              | 600              | 200   | 0      | 800           |
     And AccountSheetReport from "2026-01-01" to "2026-03-31" for organisation "org6" returns:
-      | C_ElementValue_ID | DateAcct | BeginningBalance | AmtAcctDr | AmtAcctCr | EndingBalance |
-      | exp6 |  | 600 |  |  | 600 |
-      | exp6 | 2026-02-15 | 600 | 200 | 0 | 800 |
+      | C_ElementValue_ID | DateAcct   | BeginningBalance | AmtAcctDr | AmtAcctCr | EndingBalance |
+      | exp6              |            | 600              |           |           | 600           |
+      | exp6              | 2026-02-15 | 600              | 200       | 0         | 800           |
     # run B: report period inside the business year 2025/26
     And SummaryAndBalanceReport from "2025-07-01" to "2025-11-30" for organisation "org6" returns:
       | C_ElementValue_ID | BeginningBalance | Debit | Credit | EndingBalance |
-      | exp6 | 400 | 200 | 0 | 600 |
+      | exp6              | 400              | 200   | 0      | 600           |
     And AccountSheetReport from "2025-07-01" to "2025-11-30" for organisation "org6" returns:
-      | C_ElementValue_ID | DateAcct | BeginningBalance | AmtAcctDr | AmtAcctCr | EndingBalance |
-      | exp6 |  | 400 |  |  | 400 |
-      | exp6 | 2025-09-15 | 400 | 600 | 0 | 1000 |
+      | C_ElementValue_ID | DateAcct   | BeginningBalance | AmtAcctDr | AmtAcctCr | EndingBalance |
+      | exp6              |            | 400              |           |           | 400           |
+      | exp6              | 2025-09-15 | 400              | 600       | 0         | 1000          |
