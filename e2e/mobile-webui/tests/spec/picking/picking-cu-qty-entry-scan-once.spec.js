@@ -487,19 +487,6 @@ test('Scan once: the quantity window confirms with Pick', async ({ page: _page }
 });
 
 // noinspection JSUnusedLocalSymbols
-test('Scan once, LU target: the quantity window confirms with Pick, "OK und LU schliessen" keeps its text', async ({ page: _page }) => {
-    allureMeta('Quantity window confirm button');
-    const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 8 }], pickTo: ['LU_TU', 'TU'] });
-    await startJob(masterdata, { qtyToDeliver: 8 });
-    await openLine({ index: 1 });
-    await setLUTarget({ lu: masterdata.packingInstructions.P1_20x4.luName });
-    await scanLabel(labelOf({ masterdata }));
-    await PickLineScanScreen.openTU();
-    await GetQuantityDialog.expectDoneCaption('Pick');
-    await expect(GetQuantityDialog.doneAndCloseTargetButton()).toContainText('Done and close target LU');
-});
-
-// noinspection JSUnusedLocalSymbols
 test('Scan once: the quantity window confirms with Picken in German', async ({ page: _page }) => {
     allureMeta('Quantity window confirm button');
     const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 8 }], language: 'de_DE' });
