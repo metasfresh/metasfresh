@@ -65,6 +65,10 @@ import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.eevolution.model.I_PP_Product_BOMLine.COLUMNNAME_M_AttributeSetInstance_ID;
 
+/**
+ * Step definitions that set up PP_Product_BOM records, their BOM versions and their PP_Product_BOMLine records.
+ * Required and optional DataTable columns, and a Gherkin example, are documented on each step method.
+ */
 public class PP_Product_Bom_StepDef
 {
 	private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
@@ -109,22 +113,22 @@ public class PP_Product_Bom_StepDef
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
-	 *   <b>PP_Product_BOM_ID.Identifier</b> — (required, identifier-ref) BOM the line belongs to<br>
-	 *   <b>M_Product_ID.Identifier</b> — (required, identifier-ref) component product<br>
+	 *   <b>PP_Product_BOM_ID</b> — (required, identifier-ref) BOM the line belongs to<br>
+	 *   <b>M_Product_ID</b> — (required, identifier-ref) component product<br>
 	 *   <b>QtyBatch</b> — (required) quantity; stored as QtyBOM, or as QtyBatch if IsQtyPercentage is true<br>
-	 *   <b>OPT.C_UOM_ID.X12DE355</b> — (optional) UOM code; defaults to the product's UOM<br>
-	 *   <b>OPT.ComponentType</b> — (optional, {@code BOMComponentType}) defaults to Component<br>
-	 *   <b>OPT.ValidFrom</b> — (optional, date) defaults to the BOM's ValidFrom<br>
-	 *   <b>OPT.IsAllowIssuingAnyProduct</b> — (optional, boolean) if set, overrides the line's IsAllowIssuingAnyProduct<br>
-	 *   <b>OPT.IsQtyPercentage</b> — (optional, boolean) defaults to false<br>
-	 *   <b>OPT.M_AttributeSetInstance_ID</b> — (optional, identifier-ref) ASI of the line<br>
+	 *   <b>C_UOM_ID.X12DE355</b> — (optional) UOM code; defaults to the product's UOM<br>
+	 *   <b>ComponentType</b> — (optional, {@code BOMComponentType}) defaults to Component<br>
+	 *   <b>ValidFrom</b> — (optional, date) defaults to the BOM's ValidFrom<br>
+	 *   <b>IsAllowIssuingAnyProduct</b> — (optional, boolean) if set, overrides the line's IsAllowIssuingAnyProduct<br>
+	 *   <b>IsQtyPercentage</b> — (optional, boolean) defaults to false<br>
+	 *   <b>M_AttributeSetInstance_ID</b> — (optional, identifier-ref) ASI of the line<br>
 	 *   <b>Identifier</b> — (optional) alias to register the line under<br>
 	 * @cucumber.depends StepDefData: PP_Product_BOM_StepDefData, M_Product_StepDefData, M_AttributeSetInstance_StepDefData
 	 * @cucumber.example
 	 * <pre>
 	 * Given metasfresh contains PP_Product_BOMLines
-	 *   | Identifier | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | QtyBatch | OPT.IsAllowIssuingAnyProduct |
-	 *   | bomLine    | bom                          | component               | 1        | true                         |
+	 *   | Identifier | PP_Product_BOM_ID | M_Product_ID | QtyBatch | IsAllowIssuingAnyProduct |
+	 *   | bomLine    | bom               | component    | 1        | true                     |
 	 * </pre>
 	 */
 	@Given("metasfresh contains PP_Product_BOMLines")
@@ -150,7 +154,7 @@ public class PP_Product_Bom_StepDef
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>PP_Product_BOM_ID</b> — (required, identifier-ref) BOM to update<br>
-	 *   <b>OPT.LotNo_Sequence_ID</b> — (optional, identifier-ref) AD_Sequence to use for lot-number generation<br>
+	 *   <b>LotNo_Sequence_ID</b> — (optional, identifier-ref) AD_Sequence to use for lot-number generation<br>
 	 * @cucumber.depends StepDefData: PP_Product_BOM_StepDefData, AD_Sequence_StepDefData
 	 * @cucumber.example
 	 * <pre>

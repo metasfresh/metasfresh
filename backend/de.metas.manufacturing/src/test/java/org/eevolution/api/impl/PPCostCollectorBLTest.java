@@ -38,18 +38,19 @@ import org.junit.jupiter.params.provider.EnumSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * A {@link CostCollectorType#MethodChangeVariance} is set by the system when a component other than the BOM line's product
- * is issued. Physically that is a normal goods issue and is posted like one. On a co-product / by-product BOM line it is
- * not an issue, so those collectors keep being posted as before (as a variance).
+ * {@code isIssuedLikeComponent}: true for a component issue and for a {@link CostCollectorType#MethodChangeVariance} on a component BOM line;
+ * false on a co-product / by-product line, without a BOM line, and for other types.
  */
 class PPCostCollectorBLTest
 {
+	private IPPOrderBOMDAO ppOrderBOMDAO;
 	private PPCostCollectorBL costCollectorBL;
 
 	@BeforeEach
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+		ppOrderBOMDAO = Services.get(IPPOrderBOMDAO.class);
 		costCollectorBL = new PPCostCollectorBL();
 	}
 
@@ -96,7 +97,7 @@ class PPCostCollectorBLTest
 	{
 		final I_PP_Order_BOMLine bomLine = InterfaceWrapperHelper.newInstance(I_PP_Order_BOMLine.class);
 		bomLine.setComponentType(componentType.getCode());
-		Services.get(IPPOrderBOMDAO.class).save(bomLine);
+		ppOrderBOMDAO.save(bomLine);
 		return bomLine;
 	}
 

@@ -251,18 +251,14 @@ public class ManufacturingAveragePOCostingMethodHandler implements CostingMethod
 			currentCosts.addToCurrentQtyAndCumulate(requestEffective.getQty(), requestEffective.getAmt());
 		}
 
-		// Accumulate to order costs
-		// NOTE: PP_Order_Cost keeps the stock-movement direction in the qty, but accumulates the cost that went
-		// INTO the order with the opposite sign - hence the negate() on the amount only.
-		if (costCollectorsService.isIssuedLikeComponent(cc))
-		{
-			orderCosts.addMaterialIssueCostIfMissing(utils.extractCostSegmentAndElement(request), currentCosts.getCostPrice());
-		}
-		orderCosts.accumulateInboundCostAmount(
-				utils.extractCostSegmentAndElement(request),
-				requestEffective.getAmt().negate(),
-				requestEffective.getQty(),
-				utils.getQuantityUOMConverter());
+		ComponentIssueOrderCostsAccumulator.builder()
+				.orderCosts(orderCosts)
+				.costSegmentAndElement(utils.extractCostSegmentAndElement(request))
+				.requestEffective(requestEffective)
+				.uomConverter(utils.getQuantityUOMConverter())
+				.materialIssuePriceIfRowMissing(costCollectorsService.isIssuedLikeComponent(cc) ? currentCosts.getCostPrice() : null)
+				.build()
+				.accumulate();
 
 		return result;
 	}

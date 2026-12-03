@@ -112,6 +112,7 @@ class ManufacturingComponentIssueReversalTest
 	private ProductId mainProductId;
 	private ProductId componentProductId;
 
+	private IPPOrderBOMDAO ppOrderBOMDAO;
 	private CostElementRepository costElementRepo;
 	private CostingMethodHandlerUtils utils;
 	private PPOrderCostDifferenceDistributor distributor;
@@ -176,6 +177,7 @@ class ManufacturingComponentIssueReversalTest
 	{
 		AdempiereTestHelper.get().init();
 		Env.setClientId(Env.getCtx(), clientId);
+		ppOrderBOMDAO = Services.get(IPPOrderBOMDAO.class);
 
 		uomEach = BusinessTestHelper.createUomEach();
 		currencyId = PlainCurrencyDAO.createCurrencyId(CurrencyCode.EUR);
@@ -259,7 +261,7 @@ class ManufacturingComponentIssueReversalTest
 	/**
 	 * A {@code MethodChangeVariance} on a co-product / by-product BOM line is not posted like a component issue
 	 * (see {@code IPPCostCollectorBL#isIssuedLikeComponent}), so it must not get a new MaterialIssue row either:
-	 * it keeps failing with "No order costs found" as before, instead of silently creating the row.
+	 * it fails with "No order costs found" instead of silently creating the row.
 	 */
 	@ParameterizedTest
 	@EnumSource(ManufacturingHandlerUnderTest.class)
@@ -269,7 +271,7 @@ class ManufacturingComponentIssueReversalTest
 
 		final I_PP_Order_BOMLine coProductLine = InterfaceWrapperHelper.newInstance(I_PP_Order_BOMLine.class);
 		coProductLine.setComponentType(BOMComponentType.CoProduct.getCode());
-		Services.get(IPPOrderBOMDAO.class).save(coProductLine);
+		ppOrderBOMDAO.save(coProductLine);
 
 		final I_PP_Cost_Collector cc = InterfaceWrapperHelper.newInstance(I_PP_Cost_Collector.class);
 		cc.setCostCollectorType(CostCollectorType.MethodChangeVariance.getCode());
