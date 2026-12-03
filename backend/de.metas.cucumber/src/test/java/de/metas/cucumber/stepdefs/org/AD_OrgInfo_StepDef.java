@@ -27,10 +27,12 @@ import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.StepDefConstants;
+import de.metas.cucumber.stepdefs.calendar.C_Year_StepDefData;
 import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDefData;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.After;
+import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
@@ -39,6 +41,7 @@ import org.compiere.model.I_AD_Org;
 import org.compiere.model.I_AD_OrgInfo;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
+import org.compiere.model.I_C_Year;
 import org.compiere.model.I_M_Warehouse;
 
 import java.util.List;
@@ -53,6 +56,7 @@ public class AD_OrgInfo_StepDef
 	private final C_BPartner_Location_StepDefData bPartnerLocationTable;
 	private final AD_OrgInfo_StepDefData orgInfoTable;
 	private final M_Warehouse_StepDefData warehouseTable;
+	private final C_Year_StepDefData yearTable;
 
 	/** The main org's {@code DropShip_Warehouse_ID} from before this scenario changed it; {@code null} = not changed. */
 	private Integer priorDropShipWarehouseRepoId = null;
@@ -64,13 +68,15 @@ public class AD_OrgInfo_StepDef
 			@NonNull final C_BPartner_StepDefData bPartnerTable,
 			@NonNull final C_BPartner_Location_StepDefData bPartnerLocationTable,
 			@NonNull final AD_OrgInfo_StepDefData orgInfoTable,
-			@NonNull final M_Warehouse_StepDefData warehouseTable)
+			@NonNull final M_Warehouse_StepDefData warehouseTable,
+			@NonNull final C_Year_StepDefData yearTable)
 	{
 		this.orgTable = orgTable;
 		this.bPartnerTable = bPartnerTable;
 		this.bPartnerLocationTable = bPartnerLocationTable;
 		this.orgInfoTable = orgInfoTable;
 		this.warehouseTable = warehouseTable;
+		this.yearTable = yearTable;
 	}
 
 	@Given("metasfresh contains AD_OrgInfo:")
@@ -143,6 +149,34 @@ public class AD_OrgInfo_StepDef
 		assertThat(orgInfoRecord.getDropShip_Warehouse_ID())
 				.as("AD_OrgInfo.DropShip_Warehouse_ID after the save")
 				.isEqualTo(warehouse.getM_Warehouse_ID());
+	}
+
+	/**
+	 * Sets {@code AD_OrgInfo.C_Calendar_ID} of the given organisation to the calendar of the given year. Saving resets the
+	 * {@code AD_OrgInfo} cache, so a later posting resolves the new calendar. Fails if the organisation has no {@code AD_OrgInfo} row.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns (none — the organisation and year identifiers are in the step text)
+	 * @cucumber.depends StepDefData: AD_Org_StepDefData, C_Year_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And the AD_OrgInfo of organisation "org1" uses the calendar of C_Year "year2025"
+	 * </pre>
+	 */
+	@And("the AD_OrgInfo of organisation {string} uses the calendar of C_Year {string}")
+	public void set_orgInfo_calendar(@NonNull final String orgIdentifier, @NonNull final String yearIdentifier)
+	{
+		final I_AD_Org org = orgTable.get(orgIdentifier);
+		final I_C_Year year = yearTable.get(yearIdentifier);
+
+		final I_AD_OrgInfo orgInfoRecord = queryBL.createQueryBuilder(I_AD_OrgInfo.class)
+				.addEqualsFilter(I_AD_OrgInfo.COLUMNNAME_AD_Org_ID, org.getAD_Org_ID())
+				.create()
+				.firstOnly(I_AD_OrgInfo.class);
+		assertThat(orgInfoRecord).as("AD_OrgInfo of organisation " + orgIdentifier).isNotNull();
+
+		orgInfoRecord.setC_Calendar_ID(year.getC_Calendar_ID());
+		InterfaceWrapperHelper.saveRecord(orgInfoRecord);
 	}
 
 	@After
