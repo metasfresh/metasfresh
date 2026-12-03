@@ -185,8 +185,8 @@ public class PP_Product_Bom_StepDef
 	 * @cucumber.example
 	 * <pre>
 	 * And update PP_Product_BOM:
-	 *   | PP_Product_BOM_ID | OPT.LotNo_Sequence_ID |
-	 *   | bom               | seq_provider          |
+	 *   | PP_Product_BOM_ID | LotNo_Sequence_ID |
+	 *   | bom               | seq_provider      |
 	 * </pre>
 	 */
 	@And("update PP_Product_BOM:")

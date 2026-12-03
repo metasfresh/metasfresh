@@ -1,6 +1,7 @@
 @from:cucumber
 @allure.label.epic:E0226_Costing
 @allure.label.feature:F1500_Costing
+@allure.label.feature:F1514_Cost_Type_Moving_Average_Invoice
 @ghActions:run_on_executor6
 Feature: Manufacturing cost collector posting - substitute component issue
 ## F1500: Costing
@@ -47,13 +48,13 @@ Feature: Manufacturing cost collector posting - substitute component issue
       | acctSchema      | subProd      | AveragePO        | 20 CHF           | 5 PCE      |
 
     And metasfresh contains M_HU_PI:
-      | M_HU_PI_ID | Name      |
-      | finPackLU  | finPackLU |
-      | finPackTU  | finPackTU |
+      | M_HU_PI_ID |
+      | finPackLU  |
+      | finPackTU  |
     And metasfresh contains M_HU_PI_Version:
-      | M_HU_PI_Version_ID | M_HU_PI_ID | Name             | HU_UnitType | IsCurrent |
-      | finPackLUVersion   | finPackLU  | finPackLUVersion | LU          | Y         |
-      | finPackTUVersion   | finPackTU  | finPackTUVersion | TU          | Y         |
+      | M_HU_PI_Version_ID | M_HU_PI_ID | HU_UnitType | IsCurrent |
+      | finPackLUVersion   | finPackLU  | LU          | Y         |
+      | finPackTUVersion   | finPackTU  | TU          | Y         |
     And metasfresh contains M_HU_PI_Item:
       | M_HU_PI_Item_ID | M_HU_PI_Version_ID | Qty | ItemType | Included_HU_PI_ID |
       | finPackLUItem   | finPackLUVersion   | 1   | HU       | finPackTU         |
@@ -87,6 +88,11 @@ Feature: Manufacturing cost collector posting - substitute component issue
       | M_Warehouse_ID | Value        |
       | warehouseStd   | StdWarehouse |
 
+
+# ######################################################################################################################
+# ######################################################################################################################
+# ######################################################################################################################
+# ######################################################################################################################
   @from:cucumber
   Scenario: Issue a substitute product, then check cost, order cost and Fact_Acct
     And create PP_Order:
@@ -124,6 +130,11 @@ Feature: Manufacturing cost collector posting - substitute component issue
       | subIssueCostCollector | P_WIP_Acct            | subProd      | 100       | 0         | 5 PCE  |
       | subIssueCostCollector | P_Asset_Acct          | subProd      | 0         | 100       | -5 PCE |
 
+
+# ######################################################################################################################
+# ######################################################################################################################
+# ######################################################################################################################
+# ######################################################################################################################
   @from:cucumber
   Scenario Outline: Issue a substitute product under costing method <method>, then check cost and Fact_Acct
     # The substitute's stock of 5 PCE is costed under this method too, so the issue takes M_Cost.CurrentQty
