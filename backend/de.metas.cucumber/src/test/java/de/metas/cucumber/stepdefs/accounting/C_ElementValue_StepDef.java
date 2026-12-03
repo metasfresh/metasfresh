@@ -6,6 +6,9 @@ import de.metas.acct.api.IAcctSchemaDAO;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
+import de.metas.cucumber.stepdefs.StepDefConstants;
+import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
+import de.metas.cucumber.stepdefs.ValueAndName;
 import de.metas.elementvalue.ElementValue;
 import de.metas.elementvalue.ElementValueCreateOrUpdateRequest;
 import de.metas.elementvalue.ElementValueService;
@@ -19,6 +22,8 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_ElementValue;
 import org.compiere.util.Env;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Step definitions for creating and registering {@link I_C_ElementValue} (GL account) records.
@@ -57,6 +62,53 @@ public class C_ElementValue_StepDef
 			final I_C_ElementValue record = createOrLoad(row);
 			row.getAsOptionalIdentifier()
 					.ifPresent(identifier -> elementValueTable.putOrReplace(identifier, record));
+		});
+	}
+
+	/**
+	 * Always creates a new {@code C_ElementValue} (GL account) in the chart of accounts of the current client's primary
+	 * accounting schema. {@code Value} and {@code Name} are unique per call (the identifier followed by an underscore and the current ISO instant),
+	 * so the account never collides with an account of an earlier run; {@code AccountSign} is {@code N} (natural), the
+	 * account is not a summary account.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (required) alias for cross-step reference<br>
+	 *   <b>AccountType</b> — (required) {@code A} (asset), {@code L} (liability), {@code O} (owner's equity), {@code E} (expense), {@code R} (revenue) or {@code M} (memo)<br>
+	 * @cucumber.depends C_ElementValue_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And metasfresh contains new C_ElementValues:
+	 *   | Identifier | AccountType |
+	 *   | revenue    | R           |
+	 *   | expense    | E           |
+	 * </pre>
+	 */
+	@And("metasfresh contains new C_ElementValues:")
+	public void createNewC_ElementValues(@NonNull final DataTable dataTable)
+	{
+		final AcctSchema acctSchema = acctSchemaDAO.getById(acctSchemaDAO.getPrimaryAcctSchemaId(StepDefConstants.CLIENT_ID));
+		DataTableRows.of(dataTable).forEach(row -> {
+			final StepDefDataIdentifier identifier = row.getAsIdentifier();
+			final String accountType = row.getAsString("AccountType");
+			assertThat(accountType)
+					.as("AccountType must be one of A, L, O, E, R, M")
+					.isIn("A", "L", "O", "E", "R", "M");
+
+			final String value = ValueAndName.unique(identifier.getAsString()).getValue();
+
+			final ElementValueId elementValueId = elementValueService.createOrUpdate(ElementValueCreateOrUpdateRequest.builder()
+							.orgId(OrgId.ANY)
+							.chartOfAccountsId(acctSchema.getChartOfAccountsId())
+							.value(value)
+							.name(value)
+							.accountSign("N") // Natural
+							.accountType(accountType)
+							.isSummary(false)
+							.build())
+					.getId();
+
+			elementValueTable.putOrReplace(identifier, InterfaceWrapperHelper.load(elementValueId.getRepoId(), I_C_ElementValue.class));
 		});
 	}
 
