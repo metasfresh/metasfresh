@@ -25,21 +25,31 @@ WITH filteredElementValues AS
          (
              SELECT ev.c_elementvalue_id,
                     ev.name  AccountName,
-                    ev.value AccountValue
+                    ev.value AccountValue,
+                    ev.AccountType
              FROM c_elementvalue ev
              WHERE TRUE
                AND (p_account_id IS NULL OR ev.c_elementvalue_id = p_account_id)
              ORDER BY ev.c_elementvalue_id
          ),
+     yearStart AS
+         (
+             SELECT de_metas_acct.isCalendarYearStart(p_dateFrom, p_c_acctschema_id, p_ad_org_id) AS isYearStart
+         ),
      balances AS
          (
              SELECT --
-                    (de_metas_acct.acctBalanceToDate(ev.c_elementvalue_id, p_c_acctschema_id, (p_dateFrom - INTERVAL '1 day')::date, p_ad_org_id)::de_metas_acct.BalanceAmt) begining,
+                    (CASE
+                         WHEN ev.AccountType IN ('E', 'R') AND ys.isYearStart
+                             THEN ROW (0, 0, 0)::de_metas_acct.BalanceAmt
+                             ELSE de_metas_acct.acctBalanceToDate(ev.c_elementvalue_id, p_c_acctschema_id, (p_dateFrom - INTERVAL '1 day')::date, p_ad_org_id)::de_metas_acct.BalanceAmt
+                     END) begining,
                     (de_metas_acct.acctBalanceToDate(ev.c_elementvalue_id, p_c_acctschema_id, (p_dateTo)::date, p_ad_org_id)::de_metas_acct.BalanceAmt)                      ending,
                     ev.c_elementvalue_id,
                     ev.AccountName,
                     ev.AccountValue::text
-             FROM filteredElementValues ev
+             FROM filteredElementValues ev,
+                  yearStart ys
          ),
      data AS
          (
