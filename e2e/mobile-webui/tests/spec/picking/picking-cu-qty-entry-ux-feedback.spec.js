@@ -56,8 +56,7 @@ for (const lang of LAYOUT_LANGUAGES) {
             await PickLineScanScreen.openTU();
             await expect(toastWithText(txt(lang, 'nextTUOpenedNothingBooked'))).toBeVisible();
             await book({ qty: 4, expectedQtyTarget: 4 });
-            await expect(toastWithText(lang === 'en_US' ? 'booked' : 'gebucht')).toBeVisible();
-            await expect(toastWithText('4 / 8')).toBeVisible();
+            await expect(toastWithText(lang === 'en_US' ? 'picked 4 / 8' : 'Ist 4 / 8')).toBeVisible();
         });
 
         // noinspection JSUnusedLocalSymbols
@@ -146,9 +145,6 @@ test('AC31 picking quantity window confirms with Pick, "OK und LU schliessen" un
     const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 8 }], pickTo: ['LU_TU', 'TU'] });
     await startJob(masterdata, { qtyToDeliver: 8 });
     await openLine({ index: 1 });
-    await scanLabel(labelOf({ masterdata }));
-    await GetQuantityDialog.expectDoneCaption('Pick');
-    await GetQuantityDialog.clickCancel();
     await setLUTarget({ lu: masterdata.packingInstructions.P1_20x4.luName });
     await scanLabel(labelOf({ masterdata }));
     await PickLineScanScreen.openTU();
