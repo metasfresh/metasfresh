@@ -37,6 +37,7 @@ import io.cucumber.java.en.And;
 import io.cucumber.java.en.Then;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.adempiere.ad.dao.QueryLimit;
 import org.adempiere.ad.trx.api.ITrx;
 import org.assertj.core.api.SoftAssertions;
@@ -47,8 +48,8 @@ import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -102,19 +103,21 @@ public class AccountingReports_StepDef
 		final long deadline = System.currentTimeMillis() + WAIT_TIMEOUT_MILLIS;
 		while (true)
 		{
-			factAcctLogService.processAll(QueryLimit.ofInt(PROCESS_LIMIT));
-
 			final int remaining = DB.getSQLValueEx(ITrx.TRXNAME_None, sqlCount);
 			if (remaining <= 0)
 			{
 				return;
 			}
-			if (System.currentTimeMillis() > deadline)
+
+			final long millisLeft = deadline - System.currentTimeMillis();
+			if (millisLeft <= 0)
 			{
 				throw new AssertionError("Fact_Acct_Log still has " + remaining + " unprocessed rows for C_ElementValues " + elementValueIdentifiers
 						+ " (C_ElementValue_IDs " + accountIds + ") after " + (WAIT_TIMEOUT_MILLIS / 1000) + "s");
 			}
-			sleep();
+
+			factAcctLogService.processAll(QueryLimit.ofInt(PROCESS_LIMIT));
+			sleep(Math.min(WAIT_PAUSE_MILLIS, Math.max(0, deadline - System.currentTimeMillis())));
 		}
 	}
 
@@ -175,10 +178,10 @@ public class AccountingReports_StepDef
 		for (final DataTableRow row : DataTableRows.of(dataTable).toList())
 		{
 			final int accountId = getElementValueId(row.getAsIdentifier(COLUMN_C_ElementValue_ID));
-			final List<ReportRow> actualRows = DB.retrieveRowsOutOfTrx(
+			final List<SummaryRow> actualRows = DB.retrieveRowsOutOfTrx(
 					"SELECT * FROM SummaryAndBalanceReport(?::date, ?::date, ?::numeric, ?::numeric, ?::numeric, 'Y')",
 					Arrays.<Object>asList(dateFrom, dateTo, acctSchemaId, orgId, accountId),
-					rs -> ReportRow.of(rs, "accountvalue", "beginningbalance", "debit", "credit", "endingbalance"));
+					AccountingReports_StepDef::toSummaryRow);
 			final String ctx = "SummaryAndBalanceReport " + dateFrom + ".." + dateTo + " org=" + orgId + " account=" + row.getAsString(COLUMN_C_ElementValue_ID)
 					+ " (C_ElementValue_ID=" + accountId + "); actual rows=" + actualRows;
 
@@ -191,11 +194,11 @@ public class AccountingReports_StepDef
 			softly.assertThat(actualRows).as(ctx).hasSize(1);
 			if (actualRows.size() == 1)
 			{
-				final ReportRow actual = actualRows.get(0);
-				assertAmount(softly, ctx, COLUMN_BeginningBalance, row.getAsBigDecimal(COLUMN_BeginningBalance), actual.getAmount(0));
-				assertAmount(softly, ctx, COLUMN_Debit, row.getAsBigDecimal(COLUMN_Debit), actual.getAmount(1));
-				assertAmount(softly, ctx, COLUMN_Credit, row.getAsBigDecimal(COLUMN_Credit), actual.getAmount(2));
-				assertAmount(softly, ctx, COLUMN_EndingBalance, row.getAsBigDecimal(COLUMN_EndingBalance), actual.getAmount(3));
+				final SummaryRow actual = actualRows.get(0);
+				assertAmount(softly, ctx, COLUMN_BeginningBalance, row.getAsBigDecimal(COLUMN_BeginningBalance), actual.beginningBalance);
+				assertAmount(softly, ctx, COLUMN_Debit, row.getAsBigDecimal(COLUMN_Debit), actual.debit);
+				assertAmount(softly, ctx, COLUMN_Credit, row.getAsBigDecimal(COLUMN_Credit), actual.credit);
+				assertAmount(softly, ctx, COLUMN_EndingBalance, row.getAsBigDecimal(COLUMN_EndingBalance), actual.endingBalance);
 			}
 		}
 
@@ -212,7 +215,7 @@ public class AccountingReports_StepDef
 			final int accountId = getElementValueId(StepDefDataIdentifier.ofString(entry.getKey()));
 			final List<DataTableRow> expectedRows = entry.getValue().toList();
 
-			final List<ReportRow> actualRows = DB.retrieveRowsOutOfTrx(
+			final List<SheetRow> actualRows = DB.retrieveRowsOutOfTrx(
 					"SELECT * FROM AccountSheetReport(?::date, ?::date, ?::numeric, ?::numeric, ?::numeric, NULL, NULL, 'de_DE')",
 					Arrays.<Object>asList(dateFrom, dateTo, acctSchemaId, orgId, accountId),
 					AccountingReports_StepDef::toAccountSheetRow);
@@ -223,15 +226,15 @@ public class AccountingReports_StepDef
 			for (int i = 0; i < Math.min(actualRows.size(), expectedRows.size()); i++)
 			{
 				final DataTableRow expected = expectedRows.get(i);
-				final ReportRow actual = actualRows.get(i);
+				final SheetRow actual = actualRows.get(i);
 				final String rowCtx = ctx + " - row " + (i + 1);
 
 				final String expectedDate = expected.getAsOptionalString(COLUMN_DateAcct).map(String::trim).filter(s -> !s.isEmpty()).map(s -> LocalDate.parse(s).toString()).orElse(null);
-				softly.assertThat(actual.getText()).as(rowCtx + " - " + COLUMN_DateAcct).isEqualTo(expectedDate);
-				assertAmount(softly, rowCtx, COLUMN_BeginningBalance, optionalAmount(expected, COLUMN_BeginningBalance), actual.getAmount(0));
-				assertAmount(softly, rowCtx, COLUMN_AmtAcctDr, optionalAmount(expected, COLUMN_AmtAcctDr), actual.getAmount(1));
-				assertAmount(softly, rowCtx, COLUMN_AmtAcctCr, optionalAmount(expected, COLUMN_AmtAcctCr), actual.getAmount(2));
-				assertAmount(softly, rowCtx, COLUMN_EndingBalance, optionalAmount(expected, COLUMN_EndingBalance), actual.getAmount(3));
+				softly.assertThat(actual.dateAcct).as(rowCtx + " - " + COLUMN_DateAcct).isEqualTo(expectedDate);
+				assertAmount(softly, rowCtx, COLUMN_BeginningBalance, optionalAmount(expected, COLUMN_BeginningBalance), actual.beginningBalance);
+				assertAmount(softly, rowCtx, COLUMN_AmtAcctDr, optionalAmount(expected, COLUMN_AmtAcctDr), actual.amtAcctDr);
+				assertAmount(softly, rowCtx, COLUMN_AmtAcctCr, optionalAmount(expected, COLUMN_AmtAcctCr), actual.amtAcctCr);
+				assertAmount(softly, rowCtx, COLUMN_EndingBalance, optionalAmount(expected, COLUMN_EndingBalance), actual.endingBalance);
 			}
 		}
 
@@ -265,15 +268,17 @@ public class AccountingReports_StepDef
 		}
 	}
 
-	private static ReportRow toAccountSheetRow(final ResultSet rs) throws SQLException
+	private static SummaryRow toSummaryRow(final ResultSet rs) throws SQLException
 	{
-		final java.sql.Timestamp dateAcct = rs.getTimestamp("dateacct");
-		final List<BigDecimal> amounts = new ArrayList<>();
-		for (final String column : new String[] { "beginningbalance", "amtacctdr", "amtacctcr", "endingbalance" })
-		{
-			amounts.add(rs.getBigDecimal(column));
-		}
-		return new ReportRow(dateAcct != null ? dateAcct.toLocalDateTime().toLocalDate().toString() : null, amounts);
+		return new SummaryRow(rs.getBigDecimal("beginningbalance"), rs.getBigDecimal("debit"), rs.getBigDecimal("credit"), rs.getBigDecimal("endingbalance"));
+	}
+
+	private static SheetRow toAccountSheetRow(final ResultSet rs) throws SQLException
+	{
+		final Timestamp dateAcct = rs.getTimestamp("dateacct");
+		return new SheetRow(
+				dateAcct != null ? dateAcct.toLocalDateTime().toLocalDate().toString() : null,
+				rs.getBigDecimal("beginningbalance"), rs.getBigDecimal("amtacctdr"), rs.getBigDecimal("amtacctcr"), rs.getBigDecimal("endingbalance"));
 	}
 
 	private int getPrimaryAcctSchemaId()
@@ -287,11 +292,11 @@ public class AccountingReports_StepDef
 		return elementValueTable.getId(identifier).getRepoId();
 	}
 
-	private static void sleep()
+	private static void sleep(final long millis)
 	{
 		try
 		{
-			Thread.sleep(WAIT_PAUSE_MILLIS);
+			Thread.sleep(millis);
 		}
 		catch (final InterruptedException e)
 		{
@@ -300,33 +305,24 @@ public class AccountingReports_StepDef
 		}
 	}
 
-	/** One report row: a text (account value or DateAcct) and the amounts in the order the caller reads them; used for assertions and dumps. */
-	private static final class ReportRow
+	/** One row of {@code SummaryAndBalanceReport}, for assertions and dumps. */
+	@Value
+	private static class SummaryRow
 	{
-		private final String text;
-		private final List<BigDecimal> amounts;
+		@Nullable BigDecimal beginningBalance;
+		@Nullable BigDecimal debit;
+		@Nullable BigDecimal credit;
+		@Nullable BigDecimal endingBalance;
+	}
 
-		private ReportRow(@Nullable final String text, final List<BigDecimal> amounts)
-		{
-			this.text = text;
-			this.amounts = java.util.Collections.unmodifiableList(new ArrayList<>(amounts));
-		}
-
-		static ReportRow of(final ResultSet rs, final String textColumn, final String... amountColumns) throws SQLException
-		{
-			final List<BigDecimal> amounts = new ArrayList<>();
-			for (final String column : amountColumns)
-			{
-				amounts.add(rs.getBigDecimal(column));
-			}
-			return new ReportRow(rs.getString(textColumn), amounts);
-		}
-
-		@Nullable String getText() {return text;}
-
-		@Nullable BigDecimal getAmount(final int index) {return amounts.get(index);}
-
-		@Override
-		public String toString() {return "(" + text + ", " + amounts + ")";}
+	/** One row of {@code AccountSheetReport}; {@code dateAcct} is {@code yyyy-MM-dd}, null for the opening line. */
+	@Value
+	private static class SheetRow
+	{
+		@Nullable String dateAcct;
+		@Nullable BigDecimal beginningBalance;
+		@Nullable BigDecimal amtAcctDr;
+		@Nullable BigDecimal amtAcctCr;
+		@Nullable BigDecimal endingBalance;
 	}
 }
