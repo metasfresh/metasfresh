@@ -50,6 +50,12 @@ public interface IPPCostCollectorBL extends ISingletonService
 	}
 
 	/**
+	 * @return {@code true} if the collector is a {@link CostCollectorType#ComponentIssue}, or a {@link CostCollectorType#MethodChangeVariance}
+	 * on a BOM line that is not a co-product / by-product line
+	 */
+	boolean isIssuedLikeComponent(@NonNull I_PP_Cost_Collector cc);
+
+	/**
 	 * Create and process material issue cost collector. The given qtys are converted to the UOM of the given <code>orderBOMLine</code>. The Cost collector's type is determined from the given
 	 * <code>orderBOMLine</code> alone.
 	 * <p>

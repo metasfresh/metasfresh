@@ -104,6 +104,24 @@ public class PP_Product_Bom_StepDef
 		DataTableRows.of(dataTable).forEach(this::createPP_Product_BOM);
 	}
 
+	/**
+	 * Creates the lines of a PP_Product_BOM.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (optional) identifier of the line<br>
+	 *   <b>PP_Product_BOM_ID</b> — (required, identifier-ref) the BOM<br>
+	 *   <b>M_Product_ID</b> — (required, identifier-ref) the component<br>
+	 *   <b>QtyBatch</b> — (required) qty per finished good (percentage if IsQtyPercentage is Y)<br>
+	 *   <b>IsAllowIssuingAnyProduct</b> — (optional, boolean) if set, overrides the line's IsAllowIssuingAnyProduct<br>
+	 *   <b>ComponentType</b>, <b>ValidFrom</b>, <b>IsQtyPercentage</b>, <b>C_UOM_ID.X12DE355</b>, <b>M_AttributeSetInstance_ID</b> — (optional)
+	 * @cucumber.example
+	 * <pre>
+	 * Given metasfresh contains PP_Product_BOMLines
+	 *   | Identifier | PP_Product_BOM_ID | M_Product_ID | QtyBatch | IsAllowIssuingAnyProduct |
+	 *   | bomLineTwo | bom               | component    | 2        | Y                        |
+	 * </pre>
+	 */
 	@Given("metasfresh contains PP_Product_BOMLines")
 	public void add_PP_Product_BOMLine(@NonNull final DataTable dataTable)
 	{
@@ -112,6 +130,13 @@ public class PP_Product_Bom_StepDef
 				.forEach(this::createPP_Product_BOMLine);
 	}
 
+	/**
+	 * Completes the PP_Product_BOM registered under the given identifier.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: PP_Product_BOM_StepDefData
+	 * @cucumber.example {@code And the PP_Product_BOM identified by bom is completed}
+	 */
 	@And("^the PP_Product_BOM identified by (.*) is completed$")
 	public void product_BOM_is_completed(@NonNull final String productBOMIdentifier)
 	{
@@ -127,13 +152,13 @@ public class PP_Product_Bom_StepDef
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>PP_Product_BOM_ID</b> — (required, identifier-ref) BOM to update<br>
-	 *   <b>OPT.LotNo_Sequence_ID</b> — (optional, identifier-ref) AD_Sequence to use for lot-number generation<br>
+	 *   <b>LotNo_Sequence_ID</b> — (optional, identifier-ref) AD_Sequence to use for lot-number generation<br>
 	 * @cucumber.depends StepDefData: PP_Product_BOM_StepDefData, AD_Sequence_StepDefData
 	 * @cucumber.example
 	 * <pre>
 	 * And update PP_Product_BOM:
-	 *   | PP_Product_BOM_ID | OPT.LotNo_Sequence_ID |
-	 *   | bom               | seq_provider          |
+	 *   | PP_Product_BOM_ID | LotNo_Sequence_ID |
+	 *   | bom               | seq_provider      |
 	 * </pre>
 	 */
 	@And("update PP_Product_BOM:")
@@ -188,6 +213,12 @@ public class PP_Product_Bom_StepDef
 				.map(localDate -> Timestamp.valueOf(localDate.atStartOfDay()))
 				.orElseGet(bom::getValidFrom);
 		bomLine.setValidFrom(validFrom);
+
+		final Boolean isAllowIssuingAnyProduct = row.getAsOptionalBoolean(I_PP_Product_BOMLine.COLUMNNAME_IsAllowIssuingAnyProduct).toBooleanOrNull();
+		if (isAllowIssuingAnyProduct != null)
+		{
+			bomLine.setIsAllowIssuingAnyProduct(isAllowIssuingAnyProduct);
+		}
 
 		final boolean isPercentage = row.getAsOptionalBoolean(I_PP_Product_BOMLine.COLUMNNAME_IsQtyPercentage).orElseFalse();
 		final BigDecimal qty = row.getAsBigDecimal(I_PP_Product_BOMLine.COLUMNNAME_QtyBatch);
