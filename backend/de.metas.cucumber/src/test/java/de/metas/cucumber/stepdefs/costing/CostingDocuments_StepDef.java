@@ -54,6 +54,7 @@ import org.compiere.util.Env;
 import org.testcontainers.shaded.com.google.common.collect.ImmutableList;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 
@@ -179,17 +180,24 @@ public class CostingDocuments_StepDef
 	}
 
 	/**
-	 * Creates and completes an invoice from the invoice candidate of an order line.
-	 * <p>
-	 * Columns: required {@code C_OrderLine_ID}; optional {@code PriceEntered_Override}, {@code C_Invoice_ID} (identifier),
-	 * optional {@code M_MatchInv_ID} (identifier of the invoice's single material match) or optional {@code C_InvoiceLine_ID}
-	 * (identifier: registers the invoice's single line and loads no match, for invoices that are matched to several
-	 * receipt lines; the matches are then loaded by the step "M_MatchInv are found"). {@code C_InvoiceLine_ID} and
-	 * {@code M_MatchInv_ID} cannot be used together.
+	 * Invoices the order line's invoice candidate and loads the resulting completed invoice and either its material
+	 * invoice match or its single invoice line.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>C_OrderLine_ID</b> — (required, identifier-ref) the order line whose invoice candidate is invoiced<br>
+	 *   <b>PriceEntered_Override</b> — (optional) invoice price override<br>
+	 *   <b>DateInvoiced</b> — (optional) the invoice date; without it the invoice is dated today<br>
+	 *   <b>C_Invoice_ID</b> — (optional) identifier for the created invoice<br>
+	 *   <b>M_MatchInv_ID</b> — (optional) identifier for the invoice's single material match<br>
+	 *   <b>C_InvoiceLine_ID</b> — (optional) identifier: registers the invoice's single line and loads no match, for invoices
+	 *   that are matched to several receipt lines; the matches are then loaded by the step "M_MatchInv are found".
+	 *   {@code C_InvoiceLine_ID} and {@code M_MatchInv_ID} cannot be used together<br>
+	 * @cucumber.example
 	 * <pre>
 	 * When for costing, create completed invoice with one line
-	 *   | C_OrderLine_ID | PriceEntered_Override | C_Invoice_ID | C_InvoiceLine_ID |
-	 *   | po_l1          | 110.74                | invoice      | invoice_l1       |
+	 *   | C_OrderLine_ID | PriceEntered_Override | DateInvoiced | M_MatchInv_ID |
+	 *   | po_l1          | 12                    | 2021-04-15   | matchInv      |
 	 * </pre>
 	 *
 	 * @see M_MatchInv_StepDef#loadAndValidateMatchInvoices(DataTable)
@@ -224,7 +232,15 @@ public class CostingDocuments_StepDef
 		invoiceCandDAO.save(invoiceCandidate);
 		invoiceCandidateStepDef.waitUntilValid(invoiceCandidateId, 120);
 
-		invoiceCandidateStepDef.generateInvoices(ImmutableSet.of(invoiceCandidateId));
+		final LocalDate dateInvoiced = row.getAsOptionalLocalDate(I_C_Invoice.COLUMNNAME_DateInvoiced).orElse(null);
+		if (dateInvoiced != null)
+		{
+			invoiceCandidateStepDef.generateInvoices(ImmutableSet.of(invoiceCandidateId), dateInvoiced);
+		}
+		else
+		{
+			invoiceCandidateStepDef.generateInvoices(ImmutableSet.of(invoiceCandidateId));
+		}
 		final I_C_Invoice invoice = invoiceStepDef.waitAndLoadSingleInvoice(invoiceCandidateId);
 		final InvoiceId invoiceId = InvoiceId.ofRepoId(invoice.getC_Invoice_ID());
 		row.getAsOptionalIdentifier("C_Invoice_ID").ifPresent(invoiceIdentifier -> invoiceTable.putOrReplace(invoiceIdentifier, invoice));
