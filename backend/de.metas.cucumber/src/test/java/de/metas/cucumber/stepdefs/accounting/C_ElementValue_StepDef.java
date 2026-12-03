@@ -22,6 +22,8 @@ import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_ElementValue;
 import org.compiere.util.Env;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Step definitions for creating and registering {@link I_C_ElementValue} (GL account) records.
  */
@@ -64,7 +66,7 @@ public class C_ElementValue_StepDef
 
 	/**
 	 * Always creates a new {@code C_ElementValue} (GL account) in the chart of accounts of the current client's primary
-	 * accounting schema. {@code Value} and {@code Name} are unique per call (derived from the identifier plus a timestamp),
+	 * accounting schema. {@code Value} and {@code Name} are unique per call (the identifier followed by an underscore and the current ISO instant),
 	 * so the account never collides with an account of an earlier run; {@code AccountSign} is {@code N} (natural), the
 	 * account is not a summary account.
 	 *
@@ -87,6 +89,9 @@ public class C_ElementValue_StepDef
 		DataTableRows.of(dataTable).forEach(row -> {
 			final StepDefDataIdentifier identifier = row.getAsIdentifier();
 			final String accountType = row.getAsString("AccountType");
+			assertThat(accountType)
+					.as("AccountType must be one of A, L, O, E, R, M")
+					.isIn("A", "L", "O", "E", "R", "M");
 
 			final AcctSchema acctSchema = acctSchemaDAO.getByClientAndOrg(Env.getCtx());
 			final String value = ValueAndName.unique(identifier.getAsString()).getValue();

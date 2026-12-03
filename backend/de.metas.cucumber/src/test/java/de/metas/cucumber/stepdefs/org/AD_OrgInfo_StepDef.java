@@ -131,10 +131,7 @@ public class AD_OrgInfo_StepDef
 	{
 		final I_M_Warehouse warehouse = warehouseTable.get(warehouseIdentifier);
 
-		final I_AD_OrgInfo orgInfoRecord = queryBL.createQueryBuilder(I_AD_OrgInfo.class)
-				.addEqualsFilter(I_AD_OrgInfo.COLUMNNAME_AD_Org_ID, StepDefConstants.ORG_ID.getRepoId())
-				.create()
-				.firstOnly(I_AD_OrgInfo.class);
+		final I_AD_OrgInfo orgInfoRecord = getOrgInfoOrNull(StepDefConstants.ORG_ID.getRepoId());
 		assertThat(orgInfoRecord).as("AD_OrgInfo of the main organization").isNotNull();
 
 		if (priorDropShipWarehouseRepoId == null)
@@ -169,14 +166,19 @@ public class AD_OrgInfo_StepDef
 		final I_AD_Org org = orgTable.get(orgIdentifier);
 		final I_C_Year year = yearTable.get(yearIdentifier);
 
-		final I_AD_OrgInfo orgInfoRecord = queryBL.createQueryBuilder(I_AD_OrgInfo.class)
-				.addEqualsFilter(I_AD_OrgInfo.COLUMNNAME_AD_Org_ID, org.getAD_Org_ID())
-				.create()
-				.firstOnly(I_AD_OrgInfo.class);
+		final I_AD_OrgInfo orgInfoRecord = getOrgInfoOrNull(org.getAD_Org_ID());
 		assertThat(orgInfoRecord).as("AD_OrgInfo of organisation " + orgIdentifier).isNotNull();
 
 		orgInfoRecord.setC_Calendar_ID(year.getC_Calendar_ID());
 		InterfaceWrapperHelper.saveRecord(orgInfoRecord);
+	}
+
+	private I_AD_OrgInfo getOrgInfoOrNull(final int orgRepoId)
+	{
+		return queryBL.createQueryBuilder(I_AD_OrgInfo.class)
+				.addEqualsFilter(I_AD_OrgInfo.COLUMNNAME_AD_Org_ID, orgRepoId)
+				.create()
+				.firstOnly(I_AD_OrgInfo.class);
 	}
 
 	@After
@@ -186,10 +188,7 @@ public class AD_OrgInfo_StepDef
 		{
 			return;
 		}
-		final I_AD_OrgInfo orgInfoRecord = queryBL.createQueryBuilder(I_AD_OrgInfo.class)
-				.addEqualsFilter(I_AD_OrgInfo.COLUMNNAME_AD_Org_ID, StepDefConstants.ORG_ID.getRepoId())
-				.create()
-				.firstOnly(I_AD_OrgInfo.class);
+		final I_AD_OrgInfo orgInfoRecord = getOrgInfoOrNull(StepDefConstants.ORG_ID.getRepoId());
 		orgInfoRecord.setDropShip_Warehouse_ID(priorDropShipWarehouseRepoId);
 		InterfaceWrapperHelper.saveRecord(orgInfoRecord);
 		priorDropShipWarehouseRepoId = null;
