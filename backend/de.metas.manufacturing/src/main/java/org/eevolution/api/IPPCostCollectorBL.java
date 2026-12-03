@@ -50,6 +50,15 @@ public interface IPPCostCollectorBL extends ISingletonService
 	}
 
 	/**
+	 * @return {@code true} if the collector takes stock out of the warehouse into WIP, i.e. it is a component issue
+	 * ({@link CostCollectorType#ComponentIssue}), or a substitute / unplanned component issued on a normal component BOM line
+	 * ({@link CostCollectorType#MethodChangeVariance}, the system sets it when the issued product differs from the BOM line's product).
+	 * <p>
+	 * A {@link CostCollectorType#MethodChangeVariance} on a co-product / by-product BOM line is NOT such an issue; it keeps being posted as a variance.
+	 */
+	boolean isIssuedLikeComponent(@NonNull I_PP_Cost_Collector cc);
+
+	/**
 	 * Create and process material issue cost collector. The given qtys are converted to the UOM of the given <code>orderBOMLine</code>. The Cost collector's type is determined from the given
 	 * <code>orderBOMLine</code> alone.
 	 * <p>

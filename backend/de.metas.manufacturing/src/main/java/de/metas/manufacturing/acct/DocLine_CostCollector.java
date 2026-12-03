@@ -34,20 +34,21 @@ import org.eevolution.model.I_PP_Cost_Collector;
  */
 public class DocLine_CostCollector extends DocLine<Doc_PPCostCollector>
 {
+	private final IPPCostCollectorBL costCollectorBL = Services.get(IPPCostCollectorBL.class);
+
 	public DocLine_CostCollector(
 			final I_PP_Cost_Collector cc,
 			final Doc_PPCostCollector doc)
 	{
 		super(InterfaceWrapperHelper.getPO(cc), doc);
 
-		final IPPCostCollectorBL costCollectorBL = Services.get(IPPCostCollectorBL.class);
-
 		final CostCollectorType costCollectorType = CostCollectorType.ofCode(cc.getCostCollectorType());
 		final Quantity movementQty = costCollectorBL.getQuantities(cc).getMovementQty()
 				// CO/BY product quantities are negative, so we are negating them here to get a positive "received" qty
 				.negateIf(costCollectorType.isCoOrByProductReceipt());
 
-		if (CostCollectorType.ComponentIssue.equals(costCollectorType))
+		// a substitute / unplanned component (type MethodChangeVariance on a normal component BOM line) is a normal goods issue too
+		if (costCollectorBL.isIssuedLikeComponent(cc))
 		{
 			setQty(movementQty, true); // we can see it as a sales transactions
 		}

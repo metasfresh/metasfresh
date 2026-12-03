@@ -22,27 +22,100 @@
 
 package org.eevolution.api.impl;
 
+import de.metas.material.planning.pporder.IPPOrderBOMDAO;
 import de.metas.product.ProductId;
+import de.metas.util.Services;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
+import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.CostCollectorType;
+import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order_BOMLine;
 import org.eevolution.model.X_PP_Product_BOMLine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * A {@link CostCollectorType#MethodChangeVariance} is set by the system when a component other than the BOM line's product
+ * is issued. Physically that is a normal goods issue and is posted like one. On a co-product / by-product BOM line it is
+ * not an issue, so those collectors keep being posted as before (as a variance).
+ */
 class PPCostCollectorBLTest
 {
 	private static final ProductId PRODUCT_ID = ProductId.ofRepoId(1_000_000);
+
+	private PPCostCollectorBL costCollectorBL;
 
 	@BeforeEach
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+		costCollectorBL = new PPCostCollectorBL();
+	}
+
+	@Test
+	void componentIssue_isIssuedLikeComponent()
+	{
+		assertThat(costCollectorBL.isIssuedLikeComponent(costCollector(CostCollectorType.ComponentIssue, null))).isTrue();
+	}
+
+	@Test
+	void methodChangeVariance_onComponentLine_isIssuedLikeComponent()
+	{
+		final I_PP_Order_BOMLine bomLine = bomLine(BOMComponentType.Component);
+
+		assertThat(costCollectorBL.isIssuedLikeComponent(costCollector(CostCollectorType.MethodChangeVariance, bomLine))).isTrue();
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = BOMComponentType.class, names = { "CoProduct", "ByProduct" })
+	void methodChangeVariance_onCoOrByProductLine_isNotIssuedLikeComponent(final BOMComponentType componentType)
+	{
+		final I_PP_Order_BOMLine bomLine = bomLine(componentType);
+
+		assertThat(costCollectorBL.isIssuedLikeComponent(costCollector(CostCollectorType.MethodChangeVariance, bomLine))).isFalse();
+	}
+
+	@Test
+	void methodChangeVariance_withoutBOMLine_isNotIssuedLikeComponent()
+	{
+		assertThat(costCollectorBL.isIssuedLikeComponent(costCollector(CostCollectorType.MethodChangeVariance, null))).isFalse();
+	}
+
+	@Test
+	void otherTypes_areNotIssuedLikeComponent()
+	{
+		final I_PP_Order_BOMLine bomLine = bomLine(BOMComponentType.Component);
+
+		assertThat(costCollectorBL.isIssuedLikeComponent(costCollector(CostCollectorType.MaterialReceipt, bomLine))).isFalse();
+		assertThat(costCollectorBL.isIssuedLikeComponent(costCollector(CostCollectorType.MixVariance, bomLine))).isFalse();
+		assertThat(costCollectorBL.isIssuedLikeComponent(costCollector(CostCollectorType.UsageVariance, bomLine))).isFalse();
+	}
+
+	private I_PP_Order_BOMLine bomLine(final BOMComponentType componentType)
+	{
+		final I_PP_Order_BOMLine bomLine = InterfaceWrapperHelper.newInstance(I_PP_Order_BOMLine.class);
+		bomLine.setComponentType(componentType.getCode());
+		Services.get(IPPOrderBOMDAO.class).save(bomLine);
+		return bomLine;
+	}
+
+	private I_PP_Cost_Collector costCollector(final CostCollectorType type, final I_PP_Order_BOMLine bomLine)
+	{
+		final I_PP_Cost_Collector cc = InterfaceWrapperHelper.newInstance(I_PP_Cost_Collector.class);
+		cc.setCostCollectorType(type.getCode());
+		if (bomLine != null)
+		{
+			cc.setPP_Order_BOMLine_ID(bomLine.getPP_Order_BOMLine_ID());
+		}
+		InterfaceWrapperHelper.saveRecord(cc);
+		return cc;
 	}
 
 	private I_PP_Order_BOMLine createOrderBOMLine(
