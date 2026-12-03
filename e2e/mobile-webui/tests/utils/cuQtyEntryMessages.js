@@ -17,7 +17,6 @@ export const MESSAGES = {
     nextTUBusy: { en: 'A TU is just being opened.' },
     scanTU: { en: 'Scan TU', de: 'TU scannen' },
     scanPackLabel: { en: 'Scan pack label', de: 'Packetikett scannen' },
-    scanBarcode: { en: 'Scan barcode', de: 'Barcode scannen' },
     nextTUOpenedNothingBooked: { en: 'nothing booked yet', de: 'noch nichts gebucht' },
     confirmPick: { en: 'Pick', de: 'Picken' },
 };

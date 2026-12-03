@@ -443,6 +443,7 @@ for (const lang of LAYOUT_LANGUAGES) {
         await SuccessToast.expectText(txt(lang, 'nextTUOpenedNothingBooked'));
         await book({ qty: 4, expectedQtyTarget: 4 });
         await SuccessToast.expectBooked({ lang, qtyBooked: 4, picked: 4, toPick: 8 });
+        await SuccessToast.expectCount(1); // the booking message replaced the "nothing booked yet" one
     });
 
     // noinspection JSUnusedLocalSymbols
