@@ -290,6 +290,9 @@ export const GetQuantityDialog = {
     clickDoneAndCloseTarget: async ({ expectedError } = {}) => await test.step(`${NAME} - Press OK und LU schließen`, async () => {
         const doneAndCloseButton = GetQuantityDialog.doneAndCloseTargetButton();
 
+        // the caption must stay as is (`activities.picking.confirmDoneAndCloseTarget`, EN or DE depending on the session language)
+        await expect(doneAndCloseButton).toHaveText(/^\s*(Done and close target LU|OK und LU schließen)\s*$/);
+
         await expectErrorToastIf(
             !!expectedError,
             `${expectedError}`,
