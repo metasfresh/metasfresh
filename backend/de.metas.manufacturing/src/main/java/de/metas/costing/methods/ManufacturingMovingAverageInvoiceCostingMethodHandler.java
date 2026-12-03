@@ -93,7 +93,7 @@ public class ManufacturingMovingAverageInvoiceCostingMethodHandler implements Co
 		{
 			orderCosts = ppOrderCostsService.getByOrderId(orderId);
 			currentCost = utils.getCurrentCostForUpdate(request);
-			result = createComponentIssue(request, currentCost, orderCosts);
+			result = createComponentIssue(request, cc, currentCost, orderCosts);
 		}
 		else if (costCollectorType.isActivityControl())
 		{
@@ -190,6 +190,7 @@ public class ManufacturingMovingAverageInvoiceCostingMethodHandler implements Co
 
 	private CostDetailCreateResult createComponentIssue(
 			@NonNull final CostDetailCreateRequest request,
+			@NonNull final I_PP_Cost_Collector cc,
 			@NonNull final CurrentCost currentCosts,
 			@NonNull final PPOrderCosts orderCosts)
 	{
@@ -218,12 +219,25 @@ public class ManufacturingMovingAverageInvoiceCostingMethodHandler implements Co
 		// Accumulate to order costs
 		// NOTE: PP_Order_Cost keeps the stock-movement direction in the qty, but accumulates the cost that went
 		// INTO the order with the opposite sign - hence the negate() on the amount only.
-		orderCosts.accumulateInboundComponentIssueCostAmount(
-				utils.extractCostSegmentAndElement(request),
-				currentCosts.getCostPrice(),
-				requestEffective.getAmt().negate(),
-				requestEffective.getQty(),
-				utils.getQuantityUOMConverter());
+		if (costCollectorsService.isIssuedLikeComponent(cc))
+		{
+			// a substitute component is on no BOM line, so its PP_Order_Cost row may be missing and is created here
+			orderCosts.accumulateInboundComponentIssueCostAmount(
+					utils.extractCostSegmentAndElement(request),
+					currentCosts.getCostPrice(),
+					requestEffective.getAmt().negate(),
+					requestEffective.getQty(),
+					utils.getQuantityUOMConverter());
+		}
+		else
+		{
+			// e.g. a method change variance on a co-product / by-product line: never creates a PP_Order_Cost row
+			orderCosts.accumulateInboundCostAmount(
+					utils.extractCostSegmentAndElement(request),
+					requestEffective.getAmt().negate(),
+					requestEffective.getQty(),
+					utils.getQuantityUOMConverter());
+		}
 
 		return result;
 	}

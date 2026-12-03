@@ -61,7 +61,9 @@ import org.adempiere.test.AdempiereTestWatcher;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Cost;
 import org.compiere.util.Env;
+import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.CostCollectorType;
+import de.metas.material.planning.pporder.IPPOrderBOMDAO;
 import org.eevolution.api.IPPOrderCostBL;
 import org.eevolution.api.PPCostCollectorId;
 import org.eevolution.api.PPOrderCost;
@@ -70,6 +72,7 @@ import org.eevolution.api.PPOrderCosts;
 import org.eevolution.api.PPOrderId;
 import org.eevolution.api.impl.MockedProductCostingBL;
 import org.eevolution.model.I_PP_Cost_Collector;
+import org.eevolution.model.I_PP_Order_BOMLine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -80,6 +83,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Covers the {@code ComponentIssue} cost-collector path of the three manufacturing costing-method handlers:
@@ -252,6 +256,34 @@ class ManufacturingComponentIssueReversalTest
 		assertThat(materialIssueCost.getAccumulatedQty().toBigDecimal()).isEqualByComparingTo(BigDecimal.ZERO);
 	}
 
+	/**
+	 * A {@code MethodChangeVariance} on a co-product / by-product BOM line is not posted like a component issue
+	 * (see {@code IPPCostCollectorBL#isIssuedLikeComponent}), so it must not get a new MaterialIssue row either:
+	 * it keeps failing with "No order costs found" as before, instead of silently creating the row.
+	 */
+	@ParameterizedTest
+	@EnumSource(ManufacturingHandlerUnderTest.class)
+	void methodChangeVarianceOnCoProductLine_ofProductWithoutOrderCostRow_doesNotCreateTheMaterialIssueRow(final ManufacturingHandlerUnderTest handlerUnderTest)
+	{
+		setupOrderFor(handlerUnderTest, false);
+
+		final I_PP_Order_BOMLine coProductLine = InterfaceWrapperHelper.newInstance(I_PP_Order_BOMLine.class);
+		coProductLine.setComponentType(BOMComponentType.CoProduct.getCode());
+		Services.get(IPPOrderBOMDAO.class).save(coProductLine);
+
+		final I_PP_Cost_Collector cc = InterfaceWrapperHelper.newInstance(I_PP_Cost_Collector.class);
+		cc.setCostCollectorType(CostCollectorType.MethodChangeVariance.getCode());
+		cc.setPP_Order_ID(orderId.getRepoId());
+		cc.setPP_Order_BOMLine_ID(coProductLine.getPP_Order_BOMLine_ID());
+		cc.setMovementQty(ISSUED_QTY.negate());
+		InterfaceWrapperHelper.saveRecord(cc);
+
+		final CostDetailCreateRequest request = issueRequestOf(PPCostCollectorId.ofRepoId(cc.getPP_Cost_Collector_ID()));
+
+		assertThatThrownBy(() -> handler.createOrUpdateCost(request))
+				.hasMessageContaining("No order costs found");
+	}
+
 	//
 	//
 	// fixture
@@ -354,6 +386,11 @@ class ManufacturingComponentIssueReversalTest
 	/** what {@code DocLine_CostCollector} hands the handler for a ComponentIssue collector: a qty, and no amount */
 	private CostDetailCreateRequest issueRequest()
 	{
+		return issueRequestOf(issueCollectorId);
+	}
+
+	private CostDetailCreateRequest issueRequestOf(@NonNull final PPCostCollectorId collectorId)
+	{
 		return CostDetailCreateRequest.builder()
 				.acctSchemaId(acctSchemaId)
 				.clientId(clientId)
@@ -361,7 +398,7 @@ class ManufacturingComponentIssueReversalTest
 				.productId(componentProductId)
 				.attributeSetInstanceId(AttributeSetInstanceId.NONE)
 				.costElement(costElement)
-				.documentRef(CostingDocumentRef.ofCostCollectorId(issueCollectorId))
+				.documentRef(CostingDocumentRef.ofCostCollectorId(collectorId))
 				.qty(Quantity.of(ISSUED_QTY, uomEach))
 				.amt(CostAmount.zero(currencyId)) // N/A - the handler values the issue at the component's current cost
 				.date(DATE)
