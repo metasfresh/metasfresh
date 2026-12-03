@@ -153,11 +153,10 @@ describe('reopening a line from the job screen starts a new round: nothing is re
         activity: { activityId: 'a1' },
         history: mockHistory,
         dispatch: useDispatch(),
-        hasPickFromStep: false,
       });
     });
     onLineButtonClick({ line: { pickingLineId: 'l1', qtyPicked: 0, cuQtyEntryPolicy: { isLabelRequired: true } } });
-    expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({ messageKey: 'picking.pickFromNotAvailable' }));
+    expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({ messageKey: 'picking.pickFromRequired' }));
     expect(mockHistory.push).not.toHaveBeenCalled();
     expect(forgets()).toHaveLength(0);
     toastSpy.mockRestore();

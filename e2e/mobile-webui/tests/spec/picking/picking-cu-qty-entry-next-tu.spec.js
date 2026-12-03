@@ -990,20 +990,6 @@ test('"Gebinde" list: when the backend refuses the chosen crate type, the error 
 });
 
 // noinspection JSUnusedLocalSymbols
-test('Job per order (no "Pick from" step): the line tap is refused with the way out named', async ({ page }) => {
-    allureMeta('Next TU button');
-
-    const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 8 }], aggregationType: 'sales_order' });
-    await startJob(masterdata, { qtyToDeliver: 8, scanPickFrom: false });
-    await expectErrorToast('line tapped on a job per order', async () => {
-        await PickingJobScreen.clickLineButton({ index: 1 });
-    }, async ({ textContent }) => {
-        expect(textContent).toContain(MESSAGES.pickFromNotAvailable.en);
-    });
-    await PickingJobScreen.waitForScreen();
-});
-
-// noinspection JSUnusedLocalSymbols
 test('"Pick from" not scanned: tapping the line stays on the job screen with the message', async ({ page }) => {
     allureMeta('Next TU button');
 

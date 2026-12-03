@@ -18,7 +18,7 @@ import {
 } from '../../../utils/picking';
 import { useMobileNavigation } from '../../../hooks/useMobileNavigation';
 import { NEXT_PickingJob } from './PickLineScanScreen';
-import { computePickFromRefusalMessageKey, hasPickFromStepInState } from '../../../apps/picking/cuQtyEntry/pickFromStep';
+import { computePickFromRefusalMessageKey } from '../../../apps/picking/cuQtyEntry/pickFromStep';
 import SelectCurrentLUTUButtons from './SelectCurrentLUTUButtons';
 import { PICK_ON_THE_FLY_QRCODE } from './PickConfig';
 import {
@@ -28,7 +28,7 @@ import {
 import { isCurrentTargetEligibleForActivityAndLine } from '../../../reducers/wfProcesses/picking/isCurrentTargetEligibleForLine';
 import { BarcodeScannerButton } from '../../../components/BarcodeScannerButton';
 import { usePickProductsScan } from './PickProductsScanScreen';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch } from 'react-redux';
 import { forgetCUEntry } from '../../../apps/picking/redux/PickingActions';
 import { postPickAll } from '../../../api/picking';
 import { updateWFProcess } from '../../../actions/WorkflowActions';
@@ -63,14 +63,12 @@ const PickProductsActivity = ({ applicationId, wfProcessId, activityId, activity
   const onScanButtonClick = () => {
     history.push(pickingScanScreenLocation({ applicationId, wfProcessId, activityId }));
   };
-  const hasPickFromStep = useSelector((state) => hasPickFromStepInState({ state, wfProcessId }));
   const onLineButtonClick = useLineButtonClickHandler({
     applicationId,
     wfProcessId,
     activity,
     history,
     dispatch,
-    hasPickFromStep,
   });
 
   const isAtLeastOneReadOnlyLine = (groupedLines) => {
@@ -213,7 +211,6 @@ export const useLineButtonClickHandler = ({
   activity,
   history,
   dispatch,
-  hasPickFromStep = true,
 }) => {
   const { activityId } = activity;
   const allowAnonymousPickHUsOnTheFly = isAnonymousPickHUsOnTheFly({ activity });
@@ -230,7 +227,6 @@ export const useLineButtonClickHandler = ({
     const refusalMessageKey = computePickFromRefusalMessageKey({
       cuQtyEntryPolicy: getCUQtyEntryPolicy(line),
       sourceHUQRCode: pickFromHUQRCode,
-      hasPickFromStep,
     });
     if (qtyPicked <= 0 && refusalMessageKey && !allowAnonymousPickHUsOnTheFly) {
       toastErrorFromObj(new UserMessageError(refusalMessageKey));

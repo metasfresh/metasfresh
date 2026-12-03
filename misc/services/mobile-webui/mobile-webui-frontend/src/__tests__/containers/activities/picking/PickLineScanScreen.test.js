@@ -292,19 +292,6 @@ describe('PickingLineScanScreen: the HU the PICK event takes the CUs from', () =
     });
   });
 
-  it('a job without a "Kommissionieren aus" step (per order) is refused with the message naming the way out', () => {
-    [POLICY.SCAN_EACH_CU, POLICY.SCAN_ONCE_ENTER_QTY].forEach((cuQtyEntryPolicy) => {
-      expect(() =>
-        computePickFromHUQRCode({
-          cuQtyEntryPolicy,
-          sourceHUQRCode: undefined,
-          scannedBarcode: label,
-          hasPickFromStep: false,
-        })
-      ).toThrow(expect.objectContaining({ messageKey: 'picking.pickFromNotAvailable' }));
-    });
-  });
-
   it('Manual without a source HU: no refusal', () => {
     expect(computePickFromHUQRCode({ cuQtyEntryPolicy: POLICY.MANUAL, scannedBarcode: 'HU#1#{}' })).toBe('HU#1#{}');
   });
