@@ -65,6 +65,11 @@ const createMasterdata = async ({ huQty, huQty2 = null, orderQty, allowSkippingR
     },
 });
 
+const scanHU = async (hu) => {
+    await BarcodeScannerComponent.type(hu.qrCode);
+    await GetQuantityDialog.waitForDialog();
+};
+
 const startJobAndScanHU = async (masterdata) => {
     await LoginScreen.login(masterdata.login.user);
     await ApplicationsListScreen.expectVisible();
@@ -75,14 +80,8 @@ const startJobAndScanHU = async (masterdata) => {
     await PickingJobScreen.scanPickingSlot({ qrCode: masterdata.pickingSlots.slot1.qrCode, expectNextScreen: 'PickLineScanScreen', gotoPickingJobScreen: true });
     await PickingJobScreen.setTargetLU({ lu: masterdata.packingInstructions.PI1.luName });
 
-    await BarcodeScannerComponent.type(masterdata.handlingUnits.HU1.qrCode);
-    await GetQuantityDialog.waitForDialog();
+    await scanHU(masterdata.handlingUnits.HU1);
     return { pickingJobId };
-};
-
-const scanHU2 = async (masterdata) => {
-    await BarcodeScannerComponent.type(masterdata.handlingUnits.HU2.qrCode);
-    await GetQuantityDialog.waitForDialog();
 };
 
 const expectNothingPicked = async ({ masterdata, pickingJobId, huQty }) => await Backend.expect({
@@ -241,7 +240,7 @@ test('HU picked empty - unpack the step back onto the same HU by typing its HU i
 });
 
 // noinspection JSUnusedLocalSymbols
-test('HU1 closed short with the reason skipped - the next HU offers the qty still missing (policy BLOCK)', async ({ page }) => {
+test('short pick from HU1 with the reason skipped - the next HU offers the qty still missing (policy BLOCK)', async ({ page }) => {
     allure.epic('E0105: Picking');
     allure.tag('F00230: MobileUI Picking');
     allure.tag('F00230');
@@ -257,8 +256,7 @@ test('HU1 closed short with the reason skipped - the next HU offers the qty stil
     await PickingJobScreen.expectLineButton({ index: 1, qtyPicked: '2 Stk' });
 
     // HU2 offers what is still missing: not 0, not the whole 10, not what HU2 holds (150)
-    await scanHU2(masterdata);
-    await GetQuantityDialog.expectQtyEntered(8);
+    await scanHU(masterdata.handlingUnits.HU2);
     await GetQuantityDialog.fillAndPressDone({ expectQtyEntered: '8' });
     await PickingJobScreen.waitForScreen();
     await PickingJobScreen.expectLineButton({ index: 1, qtyPicked: '10 Stk' });
@@ -288,13 +286,16 @@ test('reject reason skipping off - the reason of a short pick stays mandatory', 
     allure.epic('E0105: Picking');
     allure.tag('F00230: MobileUI Picking');
     allure.tag('F00230');
-    allure.story('Pick by HU - skipping the reject reason off: no skip offered, Done disabled until a reason is chosen (HU 2, order line 10)');
+    allure.story('Pick by HU - skipping the reject reason off: no skip offered, Done disabled until a reason is chosen (HU holds 2, order line 10)');
     allure.severity('normal');
 
-    const masterdata = await createMasterdata({ huQty: 2, huQty2: 150, orderQty: 10, allowSkippingRejectedReason: false });
+    const masterdata = await createMasterdata({ huQty: 2, orderQty: 10, allowSkippingRejectedReason: false });
     await startJobAndScanHU(masterdata);
 
     await GetQuantityDialog.expectQtyEntered(2);
     await GetQuantityDialog.expectQtyNotFoundReasonOffered({ reason: QTY_NOT_FOUND_REASON_IGNORE, offered: false });
+    await GetQuantityDialog.expectQtyNotFoundReasonOffered({ reason: QTY_NOT_FOUND_REASON_NOT_FOUND });
     await GetQuantityDialog.expectDoneDisabled();
+    await GetQuantityDialog.clickQtyNotFoundReason({ reason: QTY_NOT_FOUND_REASON_NOT_FOUND });
+    await GetQuantityDialog.expectDoneEnabled();
 });
