@@ -32,7 +32,7 @@ WITH filteredElementValues AS
                AND (p_account_id IS NULL OR ev.c_elementvalue_id = p_account_id)
              ORDER BY ev.c_elementvalue_id
          ),
-     yearStart AS
+     yearStart AS MATERIALIZED
          (
              SELECT de_metas_acct.isCalendarYearStart(p_dateFrom, p_c_acctschema_id, p_ad_org_id) AS isYearStart
          ),

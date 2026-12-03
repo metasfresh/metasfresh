@@ -10,6 +10,8 @@ AS
 $$
 WITH calendar AS
          (
+             -- client fallback: client of the org, or of the accounting schema when no org is given
+             -- (equivalent to MPeriod.getC_Calendar_ID's context client when the report runs in the org's client)
              SELECT coalesce(
                             (SELECT oi.c_calendar_id
                              FROM ad_orginfo oi
@@ -35,14 +37,16 @@ WITH calendar AS
                AND p.startdate::date <= p_date
                AND p.enddate::date >= p_date
          )
-SELECT p_date = date_trunc('year', p_date)::date
-           AND EXISTS(SELECT 1
-                      FROM yearOfDate yd
-                      WHERE p_date = (SELECT min(p.startdate::date)
-                                      FROM c_period p
-                                      WHERE p.c_year_id = yd.c_year_id
-                                        AND p.isactive = 'Y'
-                                        AND p.periodtype = 'S'))
+SELECT CASE
+           WHEN p_date <> date_trunc('year', p_date)::date THEN FALSE
+           ELSE EXISTS(SELECT 1
+                       FROM yearOfDate yd
+                       WHERE p_date = (SELECT min(p.startdate::date)
+                                       FROM c_period p
+                                       WHERE p.c_year_id = yd.c_year_id
+                                         AND p.isactive = 'Y'
+                                         AND p.periodtype = 'S'))
+       END
 $$
     LANGUAGE sql STABLE;
 
