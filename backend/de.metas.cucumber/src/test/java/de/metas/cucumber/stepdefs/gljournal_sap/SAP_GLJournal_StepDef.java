@@ -46,6 +46,7 @@ import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDefData;
+import de.metas.cucumber.stepdefs.org.AD_Org_StepDefData;
 import de.metas.cucumber.stepdefs.tax.C_Tax_StepDefData;
 import de.metas.currency.CurrencyCode;
 import de.metas.currency.CurrencyRepository;
@@ -106,6 +107,7 @@ public class SAP_GLJournal_StepDef
 	@NonNull private final C_ElementValue_StepDefData elementValueTable;
 	@NonNull private final C_Tax_StepDefData taxTable;
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
+	@NonNull private final AD_Org_StepDefData orgTable;
 
 	private final SAPGLJournalService glJournalService = SpringContextHolder.instance.getBean(SAPGLJournalService.class);
 	private final CurrencyRepository currencyRepository = SpringContextHolder.instance.getBean(CurrencyRepository.class);
@@ -117,7 +119,7 @@ public class SAP_GLJournal_StepDef
 	private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
 
 	/**
-	 * Creates drafted SAP GL journal headers in the primary accounting schema of {@link StepDefConstants#CLIENT_ID}, organisation {@link StepDefConstants#ORG_ID},
+	 * Creates drafted SAP GL journal headers in the primary accounting schema of {@link StepDefConstants#CLIENT_ID}, organisation {@link StepDefConstants#ORG_ID} unless {@code AD_Org_ID} is given,
 	 * with the default GL journal document type ({@code DocBaseType=GLJ}).
 	 *
 	 * <p><b>Columns</b>:
@@ -126,6 +128,8 @@ public class SAP_GLJournal_StepDef
 	 *     <li>{@code DateDoc} — (required) document date</li>
 	 *     <li>{@code DateAcct} — (optional) accounting date; defaults to {@code DateDoc}</li>
 	 *     <li>{@code C_Currency_ID} — (optional) ISO code of the journal currency; defaults to the accounting schema currency</li>
+	 *     <li>{@code AD_Org_ID} — (optional) identifier of an {@code AD_Org}; defaults to {@link StepDefConstants#ORG_ID}.
+	 *         Used for the journal's organisation, the document type lookup and the currency conversion type lookup</li>
 	 *     <li>{@code Description} — (optional)</li>
 	 * </ul>
 	 */
@@ -139,7 +143,9 @@ public class SAP_GLJournal_StepDef
 	{
 		final StepDefDataIdentifier identifier = row.getAsIdentifier();
 		final AcctSchema acctSchema = acctSchemaBL.getPrimaryAcctSchema(StepDefConstants.CLIENT_ID);
-		final OrgId orgId = StepDefConstants.ORG_ID;
+		final OrgId orgId = row.getAsOptionalIdentifier("AD_Org_ID")
+				.map(orgTable::getId)
+				.orElse(StepDefConstants.ORG_ID);
 
 		final Timestamp dateDoc = row.getAsLocalDateTimestamp(I_SAP_GLJournal.COLUMNNAME_DateDoc);
 		final Timestamp dateAcct = row.getAsOptionalLocalDateTimestamp(I_SAP_GLJournal.COLUMNNAME_DateAcct).orElse(dateDoc);
