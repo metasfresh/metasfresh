@@ -63,13 +63,7 @@ const PickProductsActivity = ({ applicationId, wfProcessId, activityId, activity
   const onScanButtonClick = () => {
     history.push(pickingScanScreenLocation({ applicationId, wfProcessId, activityId }));
   };
-  const onLineButtonClick = useLineButtonClickHandler({
-    applicationId,
-    wfProcessId,
-    activity,
-    history,
-    dispatch,
-  });
+  const onLineButtonClick = useLineButtonClickHandler({ applicationId, wfProcessId, activity, history, dispatch });
 
   const isAtLeastOneReadOnlyLine = (groupedLines) => {
     if (!isUserEditable) return false;
@@ -205,13 +199,7 @@ const groupLinesByDisplayKey = (lines) => {
 //
 
 // @VisibleForTesting
-export const useLineButtonClickHandler = ({
-  applicationId,
-  wfProcessId,
-  activity,
-  history,
-  dispatch,
-}) => {
+export const useLineButtonClickHandler = ({ applicationId, wfProcessId, activity, history, dispatch }) => {
   const { activityId } = activity;
   const allowAnonymousPickHUsOnTheFly = isAnonymousPickHUsOnTheFly({ activity });
 
