@@ -18,6 +18,7 @@ import {
 } from '../../../utils/picking';
 import { useMobileNavigation } from '../../../hooks/useMobileNavigation';
 import { NEXT_PickingJob } from './PickLineScanScreen';
+import { computePickFromRefusalMessageKey } from '../../../apps/picking/cuQtyEntry/pickFromStep';
 import SelectCurrentLUTUButtons from './SelectCurrentLUTUButtons';
 import { PICK_ON_THE_FLY_QRCODE } from './PickConfig';
 import {
@@ -32,6 +33,8 @@ import { forgetCUEntry } from '../../../apps/picking/redux/PickingActions';
 import { postPickAll } from '../../../api/picking';
 import { updateWFProcess } from '../../../actions/WorkflowActions';
 import { toastErrorFromObj } from '../../../utils/toast';
+import { UserMessageError } from '../../../utils/UserMessageError';
+import { getCUQtyEntryPolicy } from '../../../apps/picking/cuQtyEntry/cuQtyEntryPolicy';
 import { trl } from '../../../utils/translations';
 import { usePickingJobQtyAvailable } from './usePickingJobQtyAvailable';
 import { QtyAvailableStatus } from '../../../constants/QtyAvailableStatus';
@@ -207,6 +210,17 @@ export const useLineButtonClickHandler = ({ applicationId, wfProcessId, activity
     const startNewRound = () => dispatch(forgetCUEntry({ wfProcessId, activityId }));
 
     const pickFromHUQRCode = getCurrentPickFromHUQRCode({ activity });
+
+    // new label modes: refuse at the first wrong tap (not three screens later at the label scan)
+    const refusalMessageKey = computePickFromRefusalMessageKey({
+      cuQtyEntryPolicy: getCUQtyEntryPolicy(line),
+      sourceHUQRCode: pickFromHUQRCode,
+    });
+    if (qtyPicked <= 0 && refusalMessageKey && !allowAnonymousPickHUsOnTheFly) {
+      toastErrorFromObj(new UserMessageError(refusalMessageKey));
+      return;
+    }
+
     if (qtyPicked <= 0 && pickFromHUQRCode) {
       startNewRound();
       history.push(

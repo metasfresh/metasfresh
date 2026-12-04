@@ -14,7 +14,7 @@ import { PickingTargetType } from '../../../constants/PickingTargetType';
 import { pickingJobOrLineLocation } from '../../../routes/picking';
 import BarcodeScannerComponent from '../../../components/BarcodeScannerComponent';
 import { parseGraiFromRawInput } from '../../../utils/grai';
-import { toastError } from '../../../utils/toast';
+import { toastError, toastErrorFromObj } from '../../../utils/toast';
 import { useSearchParams } from '../../../hooks/useSearchParams';
 
 const GRAI_DEBOUNCE_MILLIS = 1500;
@@ -32,6 +32,17 @@ export const leaveSelectTargetScreen = ({ history, returnTo }) => {
   }
 };
 
+/**
+ * Runs a picking-target call (choose / close target) and leaves the screen only when it succeeded.
+ * When the backend refuses, its error is shown as a red message and the picker stays on the list (never silent).
+ */
+// @VisibleForTesting
+export const runTargetCallAndLeave = ({ call, history, returnTo }) =>
+  call().then(
+    () => leaveSelectTargetScreen({ history, returnTo }),
+    (error) => toastErrorFromObj(error)
+  );
+
 export const SelectPickTargetScreen = () => {
   const { history, url, wfProcessId, activityId, lineId, type } = useScreenDefinition({
     screenId: 'SelectPickTargetScreen',
@@ -46,7 +57,7 @@ export const SelectPickTargetScreen = () => {
   useHeaderUpdate({ url, currentTarget });
 
   const onCloseTargetClicked = async () => {
-    closePickingTarget().then(() => leaveSelectTargetScreen({ history, returnTo }));
+    return runTargetCallAndLeave({ call: closePickingTarget, history, returnTo });
   };
 
   return (
@@ -76,9 +87,11 @@ const NewTargets = ({ wfProcessId, lineId, type, returnTo }) => {
   });
 
   const onSelectTargetClicked = async (target) => {
-    setPickingTarget({ target })
-      .then((wfProcess) => dispatch(updateWFProcess({ wfProcess })))
-      .then(() => leaveSelectTargetScreen({ history, returnTo })); // go back to Picking Job, or to the scan screen
+    return runTargetCallAndLeave({
+      call: () => setPickingTarget({ target }).then((wfProcess) => dispatch(updateWFProcess({ wfProcess }))),
+      history,
+      returnTo,
+    }); // on success: go back to Picking Job, or to the scan screen
   };
 
   const onGraiScanned = useGraiScanner({ wfProcessId, lineId, dispatch, history, returnTo });
