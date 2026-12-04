@@ -9,6 +9,7 @@ import de.metas.frontend_testing.expectations.request.QtyAndUOMString;
 import de.metas.frontend_testing.masterdata.Identifier;
 import de.metas.frontend_testing.masterdata.MasterdataContext;
 import de.metas.handlingunits.HuId;
+import de.metas.handlingunits.HuPackingInstructionsId;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.QtyTU;
 import de.metas.handlingunits.generichumodel.HUType;
@@ -155,6 +156,14 @@ class AssertHUExpectationsCommand
 			final I_M_HU hu = getHUById(huId);
 			final HUType expectedHuType = HUType.ofCode(expectation.getHuType());
 			assertThat(services.getHUUnitType(hu)).as("HUType").isEqualTo(expectedHuType);
+		}
+
+		if (expectation.getPackingInstructions() != null)
+		{
+			final I_M_HU hu = getHUById(huId);
+			assertThat(services.handlingUnitsBL.getPIId(hu))
+					.as("M_HU_PI_ID")
+					.isEqualTo(context.getId(expectation.getPackingInstructions(), HuPackingInstructionsId.class));
 		}
 
 		if (expectation.getIsAggregatedTU() != null)

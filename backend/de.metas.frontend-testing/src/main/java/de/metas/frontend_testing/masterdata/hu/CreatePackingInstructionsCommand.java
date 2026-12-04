@@ -96,6 +96,11 @@ public class CreatePackingInstructionsCommand
 		else
 		{
 			tu = createPI(request.getTuNotNull(), HuUnitType.TU);
+			if (request.isDefaultForPicking())
+			{
+				tu.getPi().setIsDefaultForPicking(true);
+				saveRecord(tu.getPi());
+			}
 			final HuPackingInstructionsItemId tuPIItemId = createPIItem_Material(tu);
 			tuPIItemProductTestId = createPIItemProduct(tuPIItemId);
 			assignCustomAttributes(tu);

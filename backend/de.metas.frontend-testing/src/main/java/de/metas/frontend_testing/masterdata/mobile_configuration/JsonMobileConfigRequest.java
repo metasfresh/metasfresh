@@ -65,6 +65,7 @@ public class JsonMobileConfigRequest
 		@Nullable Boolean allowQuickPackAll;
 		@Nullable Boolean massPrinting;
 		@Nullable Boolean showQtyAvailableForLines;
+		@Nullable Boolean autoSetCurrentTU;
 		@Nullable Boolean showPromptWhenOverPicking;
 		/** {@code AL} = allow (default when omitted) or {@code BL} = block: what happens when a pick takes more than the scanned HU holds */
 		@Nullable PickAboveHUQtyPolicy pickAboveHUQtyPolicy;
