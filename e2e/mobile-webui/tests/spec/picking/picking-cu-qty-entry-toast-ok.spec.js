@@ -7,8 +7,8 @@ import { allureMeta, book, createMasterdata, graiTuType, labelOf, openLine, rest
 restoreSysconfigsAfterEach(test);
 
 /**
- * The green message "Neues TU geöffnet" / "New TU opened" (shown after "Weiteres TU" and after a GRAI scan) stays visible,
- * but the picker must be able to tap OK of the quantity pop-up at once: the message must not sit on OK, the count field, the target quantity or Weiteres TU.
+ * The green message "Neues TU geöffnet" / "New TU opened" (shown after "Weitere TU" and after a GRAI scan) stays visible,
+ * but the picker must be able to tap OK of the quantity pop-up at once: the message must not sit on OK, the count field, the target quantity or Weitere TU.
  */
 const VIEWPORTS = [{ width: 393, height: 727 }, { width: 360, height: 640 }];
 
@@ -22,7 +22,7 @@ for (const viewport of VIEWPORTS) {
         test.use({ viewport });
 
         // noinspection JSUnusedLocalSymbols
-        test('"Weiteres TU": the message covers nothing and OK is tappable at once', async ({ page: _page }) => {
+        test('"Weitere TU": the message covers nothing and OK is tappable at once', async ({ page: _page }) => {
             const testName = 'weiteres-tu';
             allureMeta('TU opened message');
 
@@ -60,7 +60,7 @@ for (const viewport of VIEWPORTS) {
         });
 
         // noinspection JSUnusedLocalSymbols
-        test('"Weiteres TU" three times in a row: one message, nothing covered', async ({ page: _page }) => {
+        test('"Weitere TU" three times in a row: one message, nothing covered', async ({ page: _page }) => {
             allureMeta('TU opened message');
 
             const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 20 }] });
