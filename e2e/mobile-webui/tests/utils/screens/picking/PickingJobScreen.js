@@ -165,6 +165,17 @@ export const PickingJobScreen = {
         await SelectPickTargetTUScreen.clickTUButton({ tu });
         await PickingJobScreen.waitForScreen();
     }),
+    expectCurrentTU: async ({ tu }) => await step(`${NAME} - Expect current TU '${tu}'`, async () => {
+        const button = page.getByTestId('targetTU-button');
+        await button.waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
+        await expect(button).toContainText(`Current: ${tu}`, { timeout: SLOW_ACTION_TIMEOUT });
+    }),
+    expectNewTU: async () => await step(`${NAME} - Expect no current TU ('New TU')`, async () => {
+        const button = page.getByTestId('targetTU-button');
+        await button.waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
+        // en_US translation is 'New TU' (translations_en.js); the stack's backend message shows 'Neues TU' for the same key
+        await expect(button).toHaveText(/^(New TU|Neues TU)$/, { timeout: SLOW_ACTION_TIMEOUT });
+    }),
     closeTargetTU: async () => await step(`${NAME} - Close target TU`, async () => {
         await PickingJobScreen.clickTUTargetButton();
         await SelectPickTargetTUScreen.clickCloseTargetButton();
