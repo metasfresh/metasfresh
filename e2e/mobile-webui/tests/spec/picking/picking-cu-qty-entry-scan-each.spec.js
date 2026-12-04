@@ -1,9 +1,14 @@
 import { test } from "../../../playwright.config";
+import { expect } from "@playwright/test";
+import { SuccessToast } from "../../utils/components/SuccessToast";
+import { LAYOUT_LANGUAGES, setViewport } from "../../utils/layout";
+import { txt } from "../../utils/cuQtyEntryMessages";
 import { Backend } from "../../utils/screens/Backend";
 import { PickingJobScreen } from "../../utils/screens/picking/PickingJobScreen";
 import { PickingJobsListScreen } from "../../utils/screens/picking/PickingJobsListScreen";
 import { PickingJobLineScreen } from "../../utils/screens/picking/PickingJobLineScreen";
 import { PickLineScanScreen } from "../../utils/screens/picking/PickLineScanScreen";
+import { GetQuantityDialog } from "../../utils/screens/picking/GetQuantityDialog";
 import { allureMeta, createMasterdata, MSG_NO_OPEN_TU, uniqueFormatName, qtyPickedRow, restoreSysconfigsAfterEach, setLUTarget, startJob, uniqueLot, unpackFirstBooking } from "../../utils/cuQtyEntryCommon";
 import { buildCULabel, uniqueGTIN } from "../../utils/cuLabel";
 import { MESSAGES } from "../../utils/cuQtyEntryMessages";
@@ -26,9 +31,13 @@ test('scan IDs 1 and 2 book one CU each into the open TU, a rescan of ID 1 is wa
     const lot = uniqueLot();
     const { pickingJobId } = await startJob(masterdata, { qtyToDeliver: 3 });
     await openScanEachLine({ index: 1 });
+    await PickLineScanScreen.expectOpenTUCaption(masterdata.packingInstructions.P1_20x4.tuName);
+    await PickLineScanScreen.expectScanPrompt(txt('en_US', 'scanPackLabel'));
 
     await test.step('first scan books one CU of 1, no quantity block', async () => {
         await scanPack(packLabelOf({ masterdata, lot, packId: 1 }));
+        await SuccessToast.expectBooked({ lang: 'en_US', qtyBooked: 1, picked: 1, toPick: 3 });
+        await GetQuantityDialog.expectNotShown();
         await Backend.expect({
             pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [qtyPickedRow({ qty: 1, tu: 'tu1' })] } } } },
             hus: { tu1: { cus: [{ qty: '1 PCE', attributes: { 'Lot-Nummer': lot, PackId: '1' } }] } },
@@ -37,6 +46,7 @@ test('scan IDs 1 and 2 book one CU each into the open TU, a rescan of ID 1 is wa
 
     await test.step('second scan = a second CU in the same TU', async () => {
         await scanPack(packLabelOf({ masterdata, lot, packId: 2 }));
+        await SuccessToast.expectBooked({ lang: 'en_US', qtyBooked: 1, picked: 2, toPick: 3 });
         await Backend.expect({
             pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [qtyPickedRow({ qty: 1, tu: 'tu1' }), qtyPickedRow({ qty: 1, tu: 'tu1' })] } } } },
             hus: { tu1: { storages: { P1: '2 PCE' }, cus: [{ qty: '1 PCE' }, { qty: '1 PCE', attributes: { PackId: '2' } }] } },
@@ -53,6 +63,7 @@ test('scan IDs 1 and 2 book one CU each into the open TU, a rescan of ID 1 is wa
     await test.step('third CU finishes the line (back on the job screen), job completes', async () => {
         await scanPack(packLabelOf({ masterdata, lot, packId: 3 }));
         await PickingJobScreen.waitForScreen();
+        await PickingJobScreen.expectLineButton({ index: 1, color: 'green', qtyToPick: '3 Stk', qtyPicked: '3 Stk' });
         await PickingJobScreen.complete();
         await Backend.expect({
             pickings: { [pickingJobId]: { docStatus: 'Completed', shipmentSchedules: { P1: { qtyPicked: [
@@ -75,7 +86,7 @@ test('a scan after the line is done books nothing: the picker re-enters the fini
     await scanPack(packLabelOf({ masterdata, lot, packId: 3 }));
     // the third CU finishes the line: back on the job screen, 3 of 3 picked
     await PickingJobScreen.waitForScreen();
-    await PickingJobScreen.expectLineButton({ index: 1, qtyToPick: '3 Stk', qtyPicked: '3 Stk' });
+    await PickingJobScreen.expectLineButton({ index: 1, color: 'green', qtyToPick: '3 Stk', qtyPicked: '3 Stk' });
 
     const threeBooked = [qtyPickedRow({ qty: 1, tu: 'tu1' }), qtyPickedRow({ qty: 1, tu: 'tu1' }), qtyPickedRow({ qty: 1, tu: 'tu1' })];
 
@@ -316,11 +327,16 @@ test('Scan each CU: a label scan without an open TU is refused with the open-a-T
     const label = packLabelOf({ masterdata, packId: 1 });
     const { pickingJobId } = await startJob(masterdata, { qtyToDeliver: 2 });
     await openScanEachLine({ index: 1, openTU: false });
+    await PickLineScanScreen.expectScanPrompt(txt('en_US', 'scanTU'));
     await PickLineScanScreen.scanCULabelRefused(label, MSG_NO_OPEN_TU);
+    await SuccessToast.expectCount(0);
     await Backend.expect({ pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [] } } } } });
 
     await PickLineScanScreen.openTU();
+    await PickLineScanScreen.expectScanPrompt(txt('en_US', 'scanPackLabel'));
+    await PickLineScanScreen.expectOpenTUCaption(masterdata.packingInstructions.P1_20x4.tuName);
     await scanPack(label);
+    await SuccessToast.expectBooked({ lang: 'en_US', qtyBooked: 1, picked: 1, toPick: 2 });
     await Backend.expect({ pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [qtyPickedRow({ qty: 1, tu: 'tu1' })] } } } } });
 });
 
@@ -395,7 +411,9 @@ test('Pallet target (Scan each CU): pallet + new TU: every scan books one CU int
 
     await test.step('CUs 1 and 2: one CU of 1 each, in the same TU, the TU on the pallet', async () => {
         await scanPack(packLabelOf({ masterdata, lot, packId: 1 }));
+        await SuccessToast.expectBooked({ lang: 'en_US', qtyBooked: 1, picked: 1, toPick: 3 });
         await scanPack(packLabelOf({ masterdata, lot, packId: 2 }));
+        await SuccessToast.expectBooked({ lang: 'en_US', qtyBooked: 1, picked: 2, toPick: 3 });
         await Backend.expect({
             pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [1, 2].map((n) => ({ qtyPicked: '1 PCE', vhu: `vhu${n}`, tu: 'tu1', lu: 'lu1', processed: false })) } } } },
             hus: {
@@ -431,3 +449,65 @@ test('a line counted in kg: a CU scan is refused with the "pieces only" message,
     await PickLineScanScreen.scanCULabelRefused(packLabelOf({ masterdata, lot: uniqueLot(), packId: 1 }), MSG_EACH_ONLY_FOR_PIECES);
     await Backend.expect({ pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [] } } } } });
 });
+
+for (const lang of LAYOUT_LANGUAGES) {
+    // noinspection JSUnusedLocalSymbols
+    test(`Scan each CU: the scan prompt asks for the TU first, then for a pack label (${lang})`, async ({ page: _page }) => {
+        allureMeta('Scan prompt');
+        const masterdata = await masterdataOf({ orders: [{ key: 'A', qty: 8 }], language: lang });
+        await startJob(masterdata, { qtyToDeliver: 8 });
+        await openScanEachLine({ index: 1, openTU: false });
+        await PickLineScanScreen.expectScanPrompt(txt(lang, 'scanTU'));
+        await PickLineScanScreen.openTU();
+        await PickLineScanScreen.expectScanPrompt(txt(lang, 'scanPackLabel'));
+    });
+
+    // noinspection JSUnusedLocalSymbols
+    test(`Scan each CU: every pack label scan shows what was booked and the progress of the line (${lang})`, async ({ page: _page }) => {
+        allureMeta('Booking message');
+        const masterdata = await masterdataOf({ orders: [{ key: 'A', qty: 8 }], language: lang });
+        const lot = uniqueLot();
+        await startJob(masterdata, { qtyToDeliver: 8 });
+        await openScanEachLine({ index: 1 });
+        await scanPack(packLabelOf({ masterdata, lot, packId: 1 }));
+        await SuccessToast.expectBooked({ lang, qtyBooked: 1, picked: 1, toPick: 8 });
+        await scanPack(packLabelOf({ masterdata, lot, packId: 2 }));
+        await SuccessToast.expectBooked({ lang, qtyBooked: 1, picked: 2, toPick: 8 });
+    });
+
+    // noinspection JSUnusedLocalSymbols
+    test(`Scan each CU: the scan that completes the line leaves the screen without a booking message (${lang})`, async ({ page: _page }) => {
+        allureMeta('Booking message');
+        const masterdata = await masterdataOf({ orders: [{ key: 'A', qty: 1 }], language: lang });
+        await startJob(masterdata, { qtyToDeliver: 1 });
+        await openScanEachLine({ index: 1 });
+        await scanPack(packLabelOf({ masterdata, lot: uniqueLot(), packId: 1 }));
+        await PickingJobScreen.waitForScreen();
+        await SuccessToast.expectNoBookingMessage();
+    });
+}
+
+/** Zebra handheld and a current phone; an explicit list on purpose (not PHONE_VIEWPORTS) */
+for (const viewport of [{ width: 360, height: 720 }, { width: 393, height: 727 }]) {
+    test.describe(`screen ${viewport.width}x${viewport.height}`, () => {
+        test.use({ viewport });
+
+        // noinspection JSUnusedLocalSymbols
+        test(`Scan each CU: Next TU and Close share the full width, side by side (${viewport.width}x${viewport.height})`, async ({ page: _page }) => {
+            allureMeta('Button row');
+            await setViewport(viewport);
+            const masterdata = await masterdataOf({ orders: [{ key: 'A', qty: 8 }] });
+            await startJob(masterdata, { qtyToDeliver: 8 });
+            await openScanEachLine({ index: 1 });
+            const next = await PickLineScanScreen.nextTUButtonLocator().boundingBox();
+            const close = await PickLineScanScreen.scanEachCloseButton().boundingBox();
+            expect(Math.abs(next.y - close.y), 'same row').toBeLessThanOrEqual(2);
+            expect(Math.abs(next.width - close.width), 'equal widths').toBeLessThanOrEqual(2);
+            const left = Math.min(next.x, close.x);
+            const right = Math.max(next.x + next.width, close.x + close.width);
+            expect(right - left, 'spans the screen').toBeGreaterThanOrEqual(viewport.width * 0.9);
+            expect(left).toBeGreaterThanOrEqual(0);
+            expect(right).toBeLessThanOrEqual(viewport.width);
+        });
+    });
+}

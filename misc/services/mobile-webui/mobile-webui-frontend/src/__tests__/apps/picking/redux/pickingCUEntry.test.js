@@ -89,7 +89,7 @@ describe('picking reducer: count remembered per line', () => {
   });
 });
 
-describe('picking reducer: scan kept while the picker chooses the TU type ("Weiteres TU" on a line without TU type)', () => {
+describe('picking reducer: scan kept while the picker chooses the TU type ("Weitere TU" on a line without TU type)', () => {
   const pending = { wfProcessId, activityId, lineId: 'L1', scannedBarcode: 'LABEL#1', qtyEntered: 4 };
 
   it('keeps the scanned label and the entered count of the line, and the last typed count next to them', () => {
