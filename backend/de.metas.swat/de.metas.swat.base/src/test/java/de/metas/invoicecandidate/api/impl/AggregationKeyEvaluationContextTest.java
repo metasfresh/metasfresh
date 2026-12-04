@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Test;
 
 import javax.annotation.Nullable;
 
+import static de.metas.invoicecandidate.api.impl.AggregationKeyEvaluationContext.ATTRIBUTE_CODE_AggregatePer_InOut_BPLocation_ID;
 import static de.metas.invoicecandidate.api.impl.AggregationKeyEvaluationContext.ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID;
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
@@ -89,7 +90,27 @@ class AggregationKeyEvaluationContextTest
 					.build()
 					.get_ValueAsString(ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID);
 
+			assertThat(vatOfFirstShipTo).isEqualTo("NL100000010B01");
 			assertThat(vatOfFirstShipTo).isEqualTo(vatOfSecondShipTo);
+		}
+
+		@Test
+		void shipmentLines_toDifferentShipTos_withDifferentVATaxIDs_giveDifferentValues()
+		{
+			final String vatOfFirstShipTo = AggregationKeyEvaluationContext.builder()
+					.invoiceCandidate(salesInvoiceCandidate(null))
+					.inoutLine(shipmentLine(location("NL100000010B01")))
+					.build()
+					.get_ValueAsString(ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID);
+			final String vatOfSecondShipTo = AggregationKeyEvaluationContext.builder()
+					.invoiceCandidate(salesInvoiceCandidate(null))
+					.inoutLine(shipmentLine(location("NL100000058B01")))
+					.build()
+					.get_ValueAsString(ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID);
+
+			assertThat(vatOfFirstShipTo).isEqualTo("NL100000010B01");
+			assertThat(vatOfSecondShipTo).isEqualTo("NL100000058B01");
+			assertThat(vatOfFirstShipTo).isNotEqualTo(vatOfSecondShipTo);
 		}
 
 		@Test
@@ -180,6 +201,50 @@ class AggregationKeyEvaluationContextTest
 					.build();
 
 			assertThat(ctx.get_ValueAsString(ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID)).isEqualTo("-");
+		}
+	}
+
+	@Nested
+	class InOut_BPLocation_ID
+	{
+		@Test
+		void shipmentLine_takesTheShipmentsLocation()
+		{
+			final I_C_BPartner_Location shipTo = location(null);
+
+			final AggregationKeyEvaluationContext ctx = AggregationKeyEvaluationContext.builder()
+					.invoiceCandidate(salesInvoiceCandidate(null))
+					.inoutLine(shipmentLine(shipTo))
+					.build();
+
+			assertThat(ctx.get_ValueAsString(ATTRIBUTE_CODE_AggregatePer_InOut_BPLocation_ID)).isEqualTo(String.valueOf(shipTo.getC_BPartner_Location_ID()));
+		}
+
+		@Test
+		void noShipmentLine_takesTheOrdersLocation()
+		{
+			final I_C_BPartner_Location orderLocation = location(null);
+			final I_C_Order order = newInstance(I_C_Order.class);
+			order.setIsSOTrx(true);
+			order.setC_BPartner_ID(orderLocation.getC_BPartner_ID());
+			order.setC_BPartner_Location_ID(orderLocation.getC_BPartner_Location_ID());
+			saveRecord(order);
+
+			final AggregationKeyEvaluationContext ctx = AggregationKeyEvaluationContext.builder()
+					.invoiceCandidate(salesInvoiceCandidate(order))
+					.build();
+
+			assertThat(ctx.get_ValueAsString(ATTRIBUTE_CODE_AggregatePer_InOut_BPLocation_ID)).isEqualTo(String.valueOf(orderLocation.getC_BPartner_Location_ID()));
+		}
+
+		@Test
+		void noShipmentLineAndNoOrder()
+		{
+			final AggregationKeyEvaluationContext ctx = AggregationKeyEvaluationContext.builder()
+					.invoiceCandidate(salesInvoiceCandidate(null))
+					.build();
+
+			assertThat(ctx.get_ValueAsString(ATTRIBUTE_CODE_AggregatePer_InOut_BPLocation_ID)).isEqualTo("-1");
 		}
 	}
 
