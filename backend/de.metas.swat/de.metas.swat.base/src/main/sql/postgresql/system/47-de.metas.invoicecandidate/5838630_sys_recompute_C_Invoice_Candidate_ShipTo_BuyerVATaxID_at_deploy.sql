@@ -1,25 +1,32 @@
 -- The default header aggregation 1000000 "invoicing-agg-std" now contains the attribute "ShipTo_BuyerVATaxID" (5838600).
--- Open invoice candidates keep the header aggregation key stored when they were last recomputed, so until something recomputes them
--- they can still end up on one invoice although their deliveries carry different buyer VAT IDs.
--- Queue them once for recompute: the recompute rebuilds the header aggregation key from the current aggregation definition.
+-- The header aggregation key is stored unresolved on each invoice candidate and rebuilt only when the candidate is recomputed.
+-- A candidate that is not recomputed keeps its old key without the new attribute, while every candidate recomputed later gets it:
+-- the two would then end up on different invoices, and an old candidate is not split by buyer VAT ID.
+-- Changing an aggregation in the application invalidates all unprocessed candidates that use it (InvoiceCandDAO.invalidateCandsForAggregationBuilder);
+-- this SQL migration bypasses that, so it queues the same candidates once for recompute.
 --
--- Selected: active sales candidates, not processed, no Processed_Override, whose bill partner has at least one location
--- (active or inactive) with a VAT ID. The new attribute only resolves to the delivery location's own VAT ID,
--- so for any other bill partner all deliveries give the same value and nothing would split.
--- Candidates already queued for recompute are skipped, so running this again adds no row twice.
+-- Selected: active, unprocessed candidates (sales and purchase) without Processed_Override and without a header aggregation override,
+-- whose header aggregation is 1000000 or an aggregation that includes it (directly or indirectly),
+-- and whose stored header key does not yet contain the new attribute.
+-- Candidates already queued, or already carrying the new key, are skipped, so running this again adds no row twice.
 -- No candidate is changed here: the recompute (with all its interceptors) changes them, so no backup is taken.
 
 INSERT INTO C_Invoice_Candidate_Recompute (C_Invoice_Candidate_ID)
+WITH RECURSIVE agg AS (SELECT 1000000::numeric AS C_Aggregation_ID
+                       UNION
+                       SELECT ai.C_Aggregation_ID
+                       FROM C_AggregationItem ai
+                                JOIN agg ON ai.Included_Aggregation_ID = agg.C_Aggregation_ID
+                       WHERE ai.Type = 'INC'
+                         AND ai.IsActive = 'Y')
 SELECT ic.C_Invoice_Candidate_ID
 FROM C_Invoice_Candidate ic
 WHERE ic.IsActive = 'Y'
-  AND ic.IsSOTrx = 'Y'
   AND ic.Processed = 'N'
   AND ic.Processed_Override IS NULL
-  AND EXISTS (SELECT 1
-              FROM C_BPartner_Location bpl
-              WHERE bpl.C_BPartner_ID = ic.Bill_BPartner_ID
-                AND TRIM(COALESCE(bpl.VATaxID, '')) <> '')
+  AND ic.C_Invoice_Candidate_HeaderAggregation_Override_ID IS NULL
+  AND ic.HeaderAggregationKeyBuilder_ID IN (SELECT agg.C_Aggregation_ID FROM agg)
+  AND COALESCE(ic.HeaderAggregationKey, '') NOT LIKE '%@ShipTo_BuyerVATaxID@%'
   AND NOT EXISTS (SELECT 1 FROM C_Invoice_Candidate_Recompute r WHERE r.C_Invoice_Candidate_ID = ic.C_Invoice_Candidate_ID)
 ;
 

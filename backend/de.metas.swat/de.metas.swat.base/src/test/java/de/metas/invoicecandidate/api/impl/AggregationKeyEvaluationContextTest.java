@@ -41,6 +41,7 @@ import static de.metas.invoicecandidate.api.impl.AggregationKeyEvaluationContext
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AggregationKeyEvaluationContextTest
 {
@@ -176,6 +177,26 @@ class AggregationKeyEvaluationContextTest
 			final AggregationKey unparsed = new AggregationKey("1000000#123#@" + ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID + "@#456");
 
 			assertThat(unparsed.parse(ctx).getAggregationKeyString()).isEqualTo("1000000#123#NL100000010B01#456");
+		}
+
+		@Test
+		void shipmentLocationOfAnotherPartner_failsWithAClearMessage()
+		{
+			final I_C_BPartner_Location shipTo = location("NL100000010B01");
+			final I_M_InOutLine shipmentLine = shipmentLine(shipTo);
+			final I_C_BPartner otherPartner = newInstance(I_C_BPartner.class);
+			saveRecord(otherPartner);
+			final I_M_InOut shipment = shipmentLine.getM_InOut();
+			shipment.setC_BPartner_ID(otherPartner.getC_BPartner_ID());
+			saveRecord(shipment);
+
+			final AggregationKeyEvaluationContext ctx = AggregationKeyEvaluationContext.builder()
+					.invoiceCandidate(salesInvoiceCandidate(null))
+					.inoutLine(shipmentLine)
+					.build();
+
+			assertThatThrownBy(() -> ctx.get_ValueAsString(ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID))
+					.isNotInstanceOf(NullPointerException.class);
 		}
 
 		@Test

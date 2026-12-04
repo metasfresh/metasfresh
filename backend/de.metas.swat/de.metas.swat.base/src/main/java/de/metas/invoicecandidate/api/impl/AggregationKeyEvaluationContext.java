@@ -204,7 +204,7 @@ public class AggregationKeyEvaluationContext implements Evaluatee2
 			return Optional.empty();
 		}
 
-		return StringUtils.trimBlankToOptional(bpartnerDAO.getBPartnerLocationByIdEvenInactive(shipToLocationId).getVATaxID());
+		return StringUtils.trimBlankToOptional(bpartnerDAO.getBPartnerLocationByIdEvenInactiveNotNull(shipToLocationId).getVATaxID());
 	}
 
 	@Nullable
