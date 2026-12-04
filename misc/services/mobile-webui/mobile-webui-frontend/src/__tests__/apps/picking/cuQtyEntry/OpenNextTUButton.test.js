@@ -54,7 +54,7 @@ const createDeps = () => {
   };
 };
 
-describe('closeAndOpenNextTU: the "Weiteres TU" button', () => {
+describe('closeAndOpenNextTU: the "Weitere TU" button', () => {
   it('line names a TU type, a TU is open: closes it, then opens a new TU of that type', async () => {
     const deps = createDeps();
     await closeAndOpenNextTU({
@@ -386,7 +386,7 @@ describe('useOpenNextTU', () => {
       await exposed.nextTU.onNextTU();
     });
     expect(toastNotification).toHaveBeenCalledWith({
-      plainMessage: 'Neues TU geöffnet – noch nichts gebucht',
+      plainMessage: 'Neue TU geöffnet – noch nichts gebucht',
       position: 'top-center',
       replaceKey: 'picking.nextTUOpened',
     });
@@ -398,7 +398,7 @@ describe('useOpenNextTU', () => {
       await exposed.nextTU.onGraiScanned('graiX');
     });
     expect(toastNotification).toHaveBeenCalledWith({
-      plainMessage: 'Neues TU geöffnet – noch nichts gebucht',
+      plainMessage: 'Neue TU geöffnet – noch nichts gebucht',
       position: 'top-center',
       replaceKey: 'picking.nextTUOpened',
     });

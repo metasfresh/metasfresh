@@ -232,7 +232,7 @@ export const GetQuantityDialog = {
     /** The Cancel button, looked up inside the dialog */
     cancelButton: () => containerElement().getByTestId('cancel-button'),
 
-    /** The "Weiteres TU" (next TU) button, looked up inside the dialog */
+    /** The "Weitere TU" (next TU) button, looked up inside the dialog */
     nextTUButton: () => containerElement().getByTestId('next-tu-button'),
 
     /** The open quantity shown by the dialog (`qty-target`) */

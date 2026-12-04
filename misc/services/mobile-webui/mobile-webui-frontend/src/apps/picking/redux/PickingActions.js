@@ -17,7 +17,7 @@ export function forgetCUEntry({ wfProcessId, activityId }) {
 }
 
 /**
- * "Weiteres TU" on a line without a TU type leaves the scan screen for the TU list: keeps the scanned label and the count typed so far,
+ * "Weitere TU" on a line without a TU type leaves the scan screen for the TU list: keeps the scanned label and the count typed so far,
  * so the scan screen shows them again when the picker is back (nothing is scanned or typed twice).
  */
 export function rememberPendingScan({ wfProcessId, activityId, lineId, scannedBarcode, qtyEntered }) {

@@ -241,7 +241,7 @@ describe('PickingLineScanScreen: the open TU is shown in the header', () => {
         tuPickingTarget: { caption: 'TU 7' },
       });
       expect(entry.caption).not.toBe('Current');
-      expect(entry.caption).toBe('Offenes TU');
+      expect(entry.caption).toBe('Offene TU');
     } finally {
       counterpart.setLocale('en');
     }
@@ -353,7 +353,7 @@ describe('PickingLineScanScreen: Manual product mismatch stays synchronous', () 
   });
 });
 
-describe('PickingLineScanScreen: back from the TU list ("Weiteres TU" on a line without TU type)', () => {
+describe('PickingLineScanScreen: back from the TU list ("Weitere TU" on a line without TU type)', () => {
   const pendingScan = { scannedBarcode: 'LABEL#1', qtyEntered: 4 };
 
   it('the kept label is scanned again on its own, no matter the hop param', () => {
