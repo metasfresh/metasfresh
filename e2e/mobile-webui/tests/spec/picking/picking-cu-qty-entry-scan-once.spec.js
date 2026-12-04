@@ -37,8 +37,13 @@ test('TU opened with "Next TU", label scanned, count 5 (needs two source TUs) bo
     await scanLabel(labelOf({ masterdata, lot }));
     await PickLineScanScreen.openTU();
     await GetQuantityDialog.expectQtyEntered('');  // the field is empty after the scan
+    await GetQuantityDialog.expectOpenTURow(masterdata.packingInstructions.P1_20x4.tuName);
+    await GetQuantityDialog.expectPickedOfTarget({ picked: 0, toPick: 10 });
+    await GetQuantityDialog.expectDoneCaption('Pick');
     await GetQuantityDialog.typeQtyEntered(5);
     await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 5 }); // line open 5
+    await GetQuantityDialog.expectPickedOfTarget({ picked: 5, toPick: 10 });
+    await SuccessToast.expectBooked({ lang: 'en_US', qtyBooked: 5, picked: 5, toPick: 10 });
 
     await Backend.expect({
         pickings: {
@@ -112,13 +117,17 @@ test('Scan once: OK without an open TU is refused, nothing is booked; after "Nex
     await GetQuantityDialog.clickDoneRefused({ expectedError: MSG_NO_OPEN_TU });
 
     await GetQuantityDialog.expectQtyTarget(10);  // line still open 10
+    await GetQuantityDialog.expectPickedOfTarget({ picked: 0, toPick: 10 });
+    await SuccessToast.expectCount(0);
     await Backend.expect({
         pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [] } } } },
     });
 
     await test.step('open the TU, same booking succeeds', async () => {
         await PickLineScanScreen.openTU();
+        await GetQuantityDialog.expectOpenTURow(masterdata.packingInstructions.P1_20x4.tuName);
         await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 5 });
+        await GetQuantityDialog.expectPickedOfTarget({ picked: 5, toPick: 10 });
     });
 
     await Backend.expect({
@@ -169,14 +178,20 @@ test('open TU holding 3, count 5 (needs two source TUs) books ONE CU of 5 into i
     await scanLabel(labelOf({ masterdata, lot }));
     await PickLineScanScreen.openTU();
 
+    await GetQuantityDialog.expectPickedOfTarget({ picked: 0, toPick: 10 });
+
     await test.step('first booking: 3 into the TU (leaves 1 piece in the first source TU)', async () => {
         await GetQuantityDialog.typeQtyEntered(3);
         await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 7 });
+        await GetQuantityDialog.expectPickedOfTarget({ picked: 3, toPick: 10 });
+        await SuccessToast.expectBooked({ lang: 'en_US', qtyBooked: 3, picked: 3, toPick: 10 });
     });
 
     await test.step('second booking: 5 (1 + 4 from two source TUs), no "try again" error', async () => {
         await GetQuantityDialog.typeQtyEntered(5);
         await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 2 });
+        await GetQuantityDialog.expectPickedOfTarget({ picked: 8, toPick: 10 });
+        await SuccessToast.expectBooked({ lang: 'en_US', qtyBooked: 5, picked: 8, toPick: 10 });
     });
 
     await Backend.expect({
@@ -212,10 +227,11 @@ test('a count smaller than the open quantity is not a rejection', async ({ page 
     await GetQuantityDialog.typeQtyEntered(4);
     await GetQuantityDialog.expectNoQtyRejected();   // no reject reason asked
     await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 6 }); // line open 6
+    await GetQuantityDialog.expectPickedOfTarget({ picked: 4, toPick: 10 });
 
     await GetQuantityDialog.clickCancel();
     await PickingJobScreen.waitForScreen();
-    await PickingJobScreen.expectLineButton({ index: 1, qtyToPick: '10 Stk', qtyPicked: '4 Stk' });
+    await PickingJobScreen.expectLineButton({ index: 1, color: 'yellow', qtyToPick: '10 Stk', qtyPicked: '4 Stk' });
 
     await Backend.expect({
         pickings: {
@@ -238,13 +254,16 @@ test('the booking that reaches the open quantity finishes the line and goes back
     await scanLabel(labelOf({ masterdata }));
     await PickLineScanScreen.openTU();
 
+    await GetQuantityDialog.expectPickedOfTarget({ picked: 0, toPick: 10 });
     await GetQuantityDialog.typeQtyEntered(8);
     await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 2 });  // booked 8: the picker stays on the line
+    await GetQuantityDialog.expectPickedOfTarget({ picked: 8, toPick: 10 });
+    await SuccessToast.expectBooked({ lang: 'en_US', qtyBooked: 8, picked: 8, toPick: 10 });
 
     await GetQuantityDialog.typeQtyEntered(2);
     await GetQuantityDialog.clickDoneStayOpen();                          // booked 2: line done
     await PickingJobScreen.waitForScreen();
-    await PickingJobScreen.expectLineButton({ index: 1, qtyToPick: '10 Stk', qtyPicked: '10 Stk' });
+    await PickingJobScreen.expectLineButton({ index: 1, color: 'green', qtyToPick: '10 Stk', qtyPicked: '10 Stk' });
 
     await Backend.expect({
         pickings: {
