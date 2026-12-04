@@ -117,6 +117,7 @@ class MobileApplicationPermissionsCacheTest
 				.isAllowAction(applicationId(), actionId());
 	}
 
+	/** not in beforeEach: the interceptor resets the table cache itself, which would stand in for the reset that actionGrantSavedAfterFirstRead_isVisibleAfterTableCacheReset pins */
 	private void registerPermissionsCacheResetInterceptor()
 	{
 		SpringContextHolder.registerJUnitBean(new EventLogService(new EventLogsRepository()));

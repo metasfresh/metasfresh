@@ -126,11 +126,7 @@ public class PickingRestController
 		}
 	}
 
-	/**
-	 * An event carrying {@code unpickProductId} or {@code unpickQty} is an "Unpack item" event; one carrying neither is a plain pick or per-step unpick.
-	 * Deliberately stricter than the partial-unpick condition (both set, see {@link JsonPickingStepEvent}):
-	 * an event with only one of the two is also refused without the action.
-	 */
+	/** an "Unpack item" event carries {@code unpickProductId} or {@code unpickQty} (either one suffices, stricter than the partial-unpick condition of {@link JsonPickingStepEvent}) */
 	private static boolean isUnpickItemEvent(@NonNull final JsonPickingStepEvent event)
 	{
 		return event.getUnpickProductId() != null || event.getUnpickQty() != null;
