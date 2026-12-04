@@ -416,7 +416,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Set Automatically set current TU.
-	 * When a mobile picking job starts, sets the packing instruction marked 'Default for picking' as the current TU.
+	 * When a mobile picking job starts, sets the packing instruction marked 'Default For Picking' as the current TU.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -426,7 +426,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Get Automatically set current TU.
-	 * When a mobile picking job starts, sets the packing instruction marked 'Default for picking' as the current TU.
+	 * When a mobile picking job starts, sets the packing instruction marked 'Default For Picking' as the current TU.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true

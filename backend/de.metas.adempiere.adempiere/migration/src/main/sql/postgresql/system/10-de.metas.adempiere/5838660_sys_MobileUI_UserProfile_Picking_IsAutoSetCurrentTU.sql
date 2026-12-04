@@ -20,10 +20,6 @@ INSERT INTO AD_Element_Trl (AD_Language,AD_Element_ID, CommitWarning,Description
 UPDATE AD_Element_Trl SET IsTranslated='N',Updated=TO_TIMESTAMP('2026-12-04 21:17:02.000000','YYYY-MM-DD HH24:MI:SS.US')::timestamp without time zone AT TIME ZONE 'UTC',UpdatedBy=100 WHERE AD_Element_ID=585662 AND AD_Language='de_CH'
 ;
 
--- 2026-12-04T21:17:02.010Z
-/* DDL */  select update_ad_element_on_ad_element_trl_update(585662,'de_CH')
-;
-
 -- 2026-12-04T21:17:02.100Z
 /* DDL */  select update_TRL_Tables_On_AD_Element_TRL_Update(585662,'de_CH')
 ;
@@ -31,6 +27,10 @@ UPDATE AD_Element_Trl SET IsTranslated='N',Updated=TO_TIMESTAMP('2026-12-04 21:1
 -- Element: IsAutoSetCurrentTU (de_DE, base language)
 -- 2026-12-04T21:17:03.000Z
 UPDATE AD_Element_Trl SET IsTranslated='N',Updated=TO_TIMESTAMP('2026-12-04 21:17:03.000000','YYYY-MM-DD HH24:MI:SS.US')::timestamp without time zone AT TIME ZONE 'UTC',UpdatedBy=100 WHERE AD_Element_ID=585662 AND AD_Language='de_DE'
+;
+
+-- 2026-12-04T21:17:03.010Z
+/* DDL */  select update_ad_element_on_ad_element_trl_update(585662,'de_DE')
 ;
 
 -- 2026-12-04T21:17:03.100Z
