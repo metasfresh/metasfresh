@@ -32,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.util.Optional;
 
@@ -101,7 +102,7 @@ class PickingRestControllerUnpickItemAccessTest
 	}
 
 	/** logs in a new role with access to picking; {@code grantedAction} only matters when not {@code allowAllActions} */
-	private void loginWithPickingAccess(final boolean allowAllActions, final I_Mobile_Application_Action grantedAction)
+	private void loginWithPickingAccess(final boolean allowAllActions, @Nullable final I_Mobile_Application_Action grantedAction)
 	{
 		final I_AD_User user = InterfaceWrapperHelper.newInstance(I_AD_User.class);
 		user.setName("user" + (roleCounter + 1));

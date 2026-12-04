@@ -19,6 +19,10 @@ import org.compiere.model.I_Mobile_Application_Action_Access;
 
 import java.util.Map;
 
+/**
+ * Repository Tables: Mobile_Application_Access, Mobile_Application_Action_Access
+ * Repository Cluster: UserRolePermissionsDAO, MobileApplicationPermissionsRepository
+ */
 public class MobileApplicationPermissionsRepository
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);

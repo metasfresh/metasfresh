@@ -7,19 +7,12 @@ import { PickingJobLineScreen } from "../../../utils/screens/picking/PickingJobL
 import { PickingJobStepScreen } from "../../../utils/screens/picking/PickingJobStepScreen";
 import { Backend } from "../../../utils/screens/Backend";
 import { LoginScreen } from "../../../utils/screens/LoginScreen";
+import { uniqueGtin14 } from "../../../utils/gtin";
 
 // The picking action `unpickItem` controls the job-screen entry "Unpack item" (not the per-step unpick).
 // The role under test has a picking access row with isAllowAllActions=false and NO included role, so no
 // allow-all role can bring the button back: it is shown if and only if `unpickItem` is granted.
 
-// A valid 14-digit GS1 GTIN, unique per run and per call (the strict GTIN -> product resolve of the
-// unpick product scan throws if two products share a GTIN); same construction as picking_partial_unpack.spec.js.
-let _gtinSeq = 0;
-const uniqueGtin14 = () => {
-    const seq = `${(_gtinSeq++) % 100}`.padStart(2, '0');
-    const ts = `${Date.now()}`.slice(-11).padStart(11, '0');
-    return `9${seq}${ts}`;
-};
 const gs1GtinScan = (gtin14) => `01${gtin14}`;
 
 // Masterdata as picking_partial_unpack.spec.js (piece product P1, PI = 20 TU x 4 PCE per LU, SO1 with 3 TU of P1,
@@ -53,7 +46,7 @@ const createMasterdata = async ({ granted }) => {
             warehouses: { "wh": {} },
             pickingSlots: { slot1: {} },
             products: {
-                "P1": { gtin: uniqueGtin14(), prices: [{ price: 1 }] },
+                "P1": { gtin: uniqueGtin14('9'), prices: [{ price: 1 }] },
             },
             packingInstructions: {
                 "PI": { lu: "LU", qtyTUsPerLU: 20, tu: "TU", product: "P1", qtyCUsPerTU: 4 },

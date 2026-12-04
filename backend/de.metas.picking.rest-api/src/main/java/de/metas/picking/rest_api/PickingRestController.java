@@ -106,7 +106,7 @@ public class PickingRestController
 	private void assertApplicationAccess()
 	{
 		final MobileApplicationPermissions permissions = Env.getUserRolePermissions().getMobileApplicationPermissions();
-		mobileApplicationService.assertAccess(pickingMobileApplication.getApplicationId(), permissions);
+		mobileApplicationService.assertAccess(PickingMobileApplication.APPLICATION_ID, permissions);
 	}
 
 	private void assertActionAccess(@NonNull final PickingAction action)

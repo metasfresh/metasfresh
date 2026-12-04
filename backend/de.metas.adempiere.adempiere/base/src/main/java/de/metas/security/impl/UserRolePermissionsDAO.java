@@ -121,6 +121,10 @@ import java.util.function.Supplier;
 
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 
+/**
+ * Repository Tables: AD_Role, AD_Role_Included, AD_User_Roles, AD_User_OrgAccess, AD_Role_OrgAccess, AD_Role_TableOrg_Access, AD_Window_Access, AD_Process_Access, AD_Form_Access, AD_Workflow_Access, AD_Task_Access, AD_Document_Action_Access, AD_Table_Access, AD_Column_Access, AD_Private_Access, C_OrgAssignment, Mobile_Application_Access, Mobile_Application_Action_Access
+ * Repository Cluster: UserRolePermissionsDAO, MobileApplicationPermissionsRepository
+ */
 public class UserRolePermissionsDAO implements IUserRolePermissionsDAO
 {
 	private static final Logger logger = LogManager.getLogger(UserRolePermissionsDAO.class);
