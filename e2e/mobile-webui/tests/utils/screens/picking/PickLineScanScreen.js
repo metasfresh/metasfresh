@@ -172,7 +172,7 @@ export const PickLineScanScreen = {
         // the only barcode icon of the dialog is the one inside "Weiteres TU"
         await expect(GetQuantityDialog.container().locator('[class*="fa-barcode"]')).toHaveCount(1);
         await expect(nextTUButton().locator('[class*="fa-barcode"]')).toHaveCount(1);
-        await expect(nextTUButton()).toContainText('Weiteres TU');
+        await expect(nextTUButton()).toContainText('Weitere TU');
     }),
 
     /** Scans one raw CU label into the quantity block's own scanner (Scan once */

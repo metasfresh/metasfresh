@@ -5,7 +5,7 @@ import translations_en from '../../utils/translations_en';
 describe('German texts of the next-TU flow', () => {
   const picking = translations_de.picking;
 
-  it('button', () => expect(picking.nextTU).toBe('Weiteres TU'));
+  it('button', () => expect(picking.nextTU).toBe('Weitere TU'));
   it('busy message', () =>
     expect(picking.nextTUBusy).toBe('Es wird gerade ein TU geöffnet. Bitte gleich nochmal scannen.'));
   it('opened message: short, no packing name or code, in both languages', () => {

@@ -41,7 +41,7 @@ export const SuccessToast = {
     }),
 
     /**
-     * While the green message is shown, it covers no interactive or key element of the pop-up: OK, the count field, the target quantity, Weiteres TU, the footer Back button (when shown);
+     * While the green message is shown, it covers no interactive or key element of the pop-up: OK, the count field, the target quantity, Weitere TU, the footer Back button (when shown);
      * a real tap on OK and on the count field succeeds (a trial click fails when another element is on top).
      * `shotPath`: also saves a screenshot after the toast animation (when given).
      */
@@ -55,7 +55,7 @@ export const SuccessToast = {
             'OK': GetQuantityDialog.doneButton(),
             'count field': GetQuantityDialog.qtyInputField(),
             'target quantity': GetQuantityDialog.qtyTargetElement(),
-            'Weiteres TU': PickLineScanScreen.nextTUButtonLocator(),
+            'Weitere TU': PickLineScanScreen.nextTUButtonLocator(),
         };
         for (const [label, locator] of Object.entries(keyElements)) {
             await expect(locator, `${label} is shown`).toBeVisible();
@@ -71,7 +71,7 @@ export const SuccessToast = {
         await expect(toast).toBeVisible();
     }),
 
-    /** Several TUs opened in a row: still ONE green message, and it covers nothing of the pop-up: the first row (target quantity, its row label), the count field, OK, Weiteres TU */
+    /** Several TUs opened in a row: still ONE green message, and it covers nothing of the pop-up: the first row (target quantity, its row label), the count field, OK, Weitere TU */
     expectOneCoveringNothing: async ({ shotPath } = {}) => await step(`${NAME} - Expect ONE green message covering nothing`, async () => {
         await SuccessToast.expectCount(1);
         const firstRow = GetQuantityDialog.firstRow();

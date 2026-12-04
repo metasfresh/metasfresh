@@ -151,7 +151,7 @@ const PickLineScanScreen = () => {
 
   const isLabelRequiredLine = cuQtyEntryPolicy.isLabelRequired;
   const qtyUnitProps = computeQtyUnitProps({ pickingUnit, packingItemName });
-  // back from the TU list ("Weiteres TU" on a line without a TU type): the label and the count the picker had are shown again.
+  // back from the TU list ("Weitere TU" on a line without a TU type): the label and the count the picker had are shown again.
   // Taken once, when the screen opens (the redux copy is dropped at once, so a later visit of the screen starts clean).
   // The kept count is offered until its booking succeeded (see `onResult`); the next round is offered
   // the normal suggestion (last typed count, capped by the open quantity).

@@ -62,7 +62,7 @@ const translations = {
       noPackId: 'Das Etikett enthält keine Packungs-ID. Es wurde nichts gebucht.',
     },
     pickFromRequired: "Bitte zuerst 'Kommissionieren aus' scannen.",
-    nextTU: 'Weiteres TU',
+    nextTU: 'Weitere TU',
     nextTUOpened: 'Neues TU geöffnet – noch nichts gebucht',
     nextTUBusy: 'Es wird gerade ein TU geöffnet. Bitte gleich nochmal scannen.',
   },
