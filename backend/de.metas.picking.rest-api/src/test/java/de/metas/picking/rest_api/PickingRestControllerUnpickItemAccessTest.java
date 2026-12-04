@@ -91,7 +91,6 @@ class PickingRestControllerUnpickItemAccessTest
 		InterfaceWrapperHelper.saveRecord(unpickItemAction);
 
 		pickingMobileApplication = Mockito.mock(PickingMobileApplication.class);
-		when(pickingMobileApplication.getApplicationId()).thenReturn(PickingMobileApplication.APPLICATION_ID);
 		controller = new PickingRestController(
 				new MobileApplicationService(new MobileApplicationInfoRepository(), Optional.empty()),
 				pickingMobileApplication,
