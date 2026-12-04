@@ -120,20 +120,6 @@ public class PostingService implements IPostingService
 		}
 	}
 
-	private boolean isDocumentDeleted(@NonNull final TableRecordReference documentRef)
-	{
-		try
-		{
-			return !referencedRecordRepositoryHolder.get().exists(documentRef);
-		}
-		catch (final Exception ex)
-		{
-			// Called from a catch block: an exception thrown here would replace the actual posting error.
-			logger.warn("Failed checking if {} still exists. Considering it as still existing.", documentRef, ex);
-			return false;
-		}
-	}
-
 	//
 	//
 	// ----------
