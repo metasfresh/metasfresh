@@ -981,7 +981,7 @@ test('"Gebinde" list: when the backend refuses the chosen crate type, the error 
     // the backend refuses to set the target (stubbed answer, the real refusal depends on the masterdata)
     await page.route(/\/picking\/job\/[^/]+\/target/, async (route) => {
         if (route.request().method() === 'POST') {
-            await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ errors: [{ message: MSG_REFUSED }] }) });
+            await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ errors: [{ message: MSG_REFUSED, userFriendlyError: true }] }) });
         } else {
             await route.continue();
         }
