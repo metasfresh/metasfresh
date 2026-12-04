@@ -15,6 +15,7 @@ import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.quantity.QuantityUOMConverter;
+import de.metas.quantity.Quantitys;
 import de.metas.uom.UomId;
 import de.metas.util.Check;
 import de.metas.util.GuavaCollectors;
@@ -164,6 +165,21 @@ public final class PPOrderCosts
 			@NonNull final QuantityUOMConverter uomConverter)
 	{
 		changeExistingCost(costSegmentAndElement, cost -> cost.addingAccumulatedAmountAndQty(amt, qty, uomConverter));
+	}
+
+	/**
+	 * Adds the {@link PPOrderCostTrxType#MaterialIssue} row, priced at {@code currentCostPrice}, if the order has none for this cost segment.
+	 */
+	public void addMaterialIssueCostIfMissing(
+			@NonNull final CostSegmentAndElement costSegmentAndElement,
+			@NonNull final CostPrice currentCostPrice)
+	{
+		costs.computeIfAbsent(costSegmentAndElement, k -> PPOrderCost.builder()
+				.trxType(PPOrderCostTrxType.MaterialIssue)
+				.costSegmentAndElement(costSegmentAndElement)
+				.price(currentCostPrice)
+				.accumulatedQty(Quantitys.zero(currentCostPrice.getUomId()))
+				.build());
 	}
 
 	/**

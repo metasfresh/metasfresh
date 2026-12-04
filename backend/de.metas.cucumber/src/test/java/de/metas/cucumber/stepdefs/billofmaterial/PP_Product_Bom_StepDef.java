@@ -146,6 +146,7 @@ public class PP_Product_Bom_StepDef
 	 *   <b>QtyBatch</b> — (required) qty per finished good (percentage if IsQtyPercentage is Y)<br>
 	 *   <b>IsAdditionalLine</b> — (optional, default N) Y always adds another line, e.g. the same component twice in one BOM<br>
 	 *   <b>ValidTo</b> — (optional, local date) the line is left out when a PP_Order's BOM lines are created for a later start date<br>
+	 *   <b>IsAllowIssuingAnyProduct</b> — (optional, boolean) if set, overrides the line's IsAllowIssuingAnyProduct<br>
 	 *   <b>ComponentType</b>, <b>ValidFrom</b>, <b>IsQtyPercentage</b>, <b>C_UOM_ID.X12DE355</b>, <b>M_AttributeSetInstance_ID</b> — (optional)
 	 * @cucumber.example
 	 * <pre>
@@ -162,6 +163,13 @@ public class PP_Product_Bom_StepDef
 				.forEach(this::createPP_Product_BOMLine);
 	}
 
+	/**
+	 * Completes the PP_Product_BOM registered under the given identifier.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: PP_Product_BOM_StepDefData
+	 * @cucumber.example {@code And the PP_Product_BOM identified by bom is completed}
+	 */
 	@And("^the PP_Product_BOM identified by (.*) is completed$")
 	public void product_BOM_is_completed(@NonNull final String productBOMIdentifier)
 	{
@@ -177,13 +185,13 @@ public class PP_Product_Bom_StepDef
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>PP_Product_BOM_ID</b> — (required, identifier-ref) BOM to update<br>
-	 *   <b>OPT.LotNo_Sequence_ID</b> — (optional, identifier-ref) AD_Sequence to use for lot-number generation<br>
+	 *   <b>LotNo_Sequence_ID</b> — (optional, identifier-ref) AD_Sequence to use for lot-number generation<br>
 	 * @cucumber.depends StepDefData: PP_Product_BOM_StepDefData, AD_Sequence_StepDefData
 	 * @cucumber.example
 	 * <pre>
 	 * And update PP_Product_BOM:
-	 *   | PP_Product_BOM_ID | OPT.LotNo_Sequence_ID |
-	 *   | bom               | seq_provider          |
+	 *   | PP_Product_BOM_ID | LotNo_Sequence_ID |
+	 *   | bom               | seq_provider      |
 	 * </pre>
 	 */
 	@And("update PP_Product_BOM:")
@@ -242,6 +250,12 @@ public class PP_Product_Bom_StepDef
 				.map(localDate -> Timestamp.valueOf(localDate.atStartOfDay()))
 				.orElseGet(bom::getValidFrom);
 		bomLine.setValidFrom(validFrom);
+
+		final Boolean isAllowIssuingAnyProduct = row.getAsOptionalBoolean(I_PP_Product_BOMLine.COLUMNNAME_IsAllowIssuingAnyProduct).toBooleanOrNull();
+		if (isAllowIssuingAnyProduct != null)
+		{
+			bomLine.setIsAllowIssuingAnyProduct(isAllowIssuingAnyProduct);
+		}
 
 		row.getAsOptionalLocalDate(I_PP_Product_BOMLine.COLUMNNAME_ValidTo)
 				.map(localDate -> Timestamp.valueOf(localDate.atStartOfDay()))
