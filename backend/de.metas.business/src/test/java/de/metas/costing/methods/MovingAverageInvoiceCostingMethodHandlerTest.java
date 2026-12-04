@@ -103,6 +103,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ExtendWith(AdempiereTestWatcher.class)
 public class MovingAverageInvoiceCostingMethodHandlerTest
 {
+	private IQueryBL queryBL;
 	private CostElementRepository costElementRepo;
 	private CurrentCostsRepository currentCostsRepo;
 	private MovingAverageInvoiceCostingMethodHandler handler;
@@ -122,6 +123,7 @@ public class MovingAverageInvoiceCostingMethodHandlerTest
 	public void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+		queryBL = Services.get(IQueryBL.class);
 
 		orgId1 = AdempiereTestHelper.createOrgWithTimeZone(ZONE_ID);
 
@@ -620,7 +622,7 @@ public class MovingAverageInvoiceCostingMethodHandlerTest
 
 	private I_M_CostDetail retrieveCostDetailByInOutLine(final int inoutLineId)
 	{
-		return Services.get(IQueryBL.class)
+		return queryBL
 				.createQueryBuilderOutOfTrx(I_M_CostDetail.class)
 				.addEqualsFilter(I_M_CostDetail.COLUMN_M_InOutLine_ID, inoutLineId)
 				.create()
@@ -722,6 +724,9 @@ public class MovingAverageInvoiceCostingMethodHandlerTest
 	 * the receipt carried (133.444 for 0.914 matched), both are rounded to cents first (101.22 vs 133.44), and the
 	 * difference -32.22 is split by the qty still in stock (0.4 of 0.914): stock leg -14.10, sold leg -18.12.
 	 * Every booked cost detail amount is on the cent grid, so the posting of the match balances.
+	 * <p>
+	 * Test tier: a JUnit test on purpose. Playwright: no UI surface. Cucumber: no Cucumber step creates an {@code M_InOut_Cost}
+	 * (the receipt-side cost a cost-type match refers to), and the rounding lives in this handler alone, so it is pinned here at the cost-detail level.
 	 */
 	@Test
 	public void costTypeMatchInv_splitIsRoundedToCents()
@@ -743,7 +748,7 @@ public class MovingAverageInvoiceCostingMethodHandlerTest
 						.qty(Quantity.of("0.914", eachUOM))
 						.build());
 
-		final List<I_M_CostDetail> costDetails = Services.get(IQueryBL.class)
+		final List<I_M_CostDetail> costDetails = queryBL
 				.createQueryBuilderOutOfTrx(I_M_CostDetail.class)
 				.addEqualsFilter(I_M_CostDetail.COLUMNNAME_M_MatchInv_ID, matchInvId)
 				.create()
@@ -769,6 +774,7 @@ public class MovingAverageInvoiceCostingMethodHandlerTest
 		inoutLine.setM_InOut_ID(inout.getM_InOut_ID());
 		saveRecord(inoutLine);
 
+		// Ids 1 below are placeholders: they only need to be valid ids for the record-to-domain mapping; the costing handler never loads those records.
 		final I_M_InOut_Cost inoutCost = newInstanceOutOfTrx(I_M_InOut_Cost.class);
 		inoutCost.setAD_Org_ID(orgId1.getRepoId());
 		inoutCost.setC_Order_Cost_ID(1);
