@@ -12,11 +12,8 @@ import de.metas.user.UserId;
 import de.metas.util.Services;
 import org.adempiere.ad.modelvalidator.IModelInterceptorRegistry;
 import org.adempiere.model.InterfaceWrapperHelper;
-import org.adempiere.service.ClientId;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.SpringContextHolder;
-import org.compiere.model.I_AD_Client;
-import org.compiere.model.I_AD_ClientInfo;
 import org.compiere.model.I_AD_Role;
 import org.compiere.model.I_AD_User;
 import org.compiere.model.I_Mobile_Application;
@@ -37,6 +34,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class MobileApplicationPermissionsCacheTest
 {
+	private MobileApplicationPermissionsRepository repository;
+	private IUserRolePermissionsDAO userRolePermissionsDAO;
+	private IModelInterceptorRegistry modelInterceptorRegistry;
+
 	private I_Mobile_Application application;
 	private I_Mobile_Application_Action action;
 	private I_AD_Role role;
@@ -45,15 +46,13 @@ class MobileApplicationPermissionsCacheTest
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+		repository = new MobileApplicationPermissionsRepository();
+		userRolePermissionsDAO = Services.get(IUserRolePermissionsDAO.class);
+		modelInterceptorRegistry = Services.get(IModelInterceptorRegistry.class);
 
 		// the role's permissions are built with the client record
-		final I_AD_Client client = InterfaceWrapperHelper.newInstance(I_AD_Client.class);
-		client.setName("client");
-		InterfaceWrapperHelper.saveRecord(client);
-		final I_AD_ClientInfo clientInfo = InterfaceWrapperHelper.newInstance(I_AD_ClientInfo.class);
-		InterfaceWrapperHelper.setValue(clientInfo, I_AD_ClientInfo.COLUMNNAME_AD_Client_ID, client.getAD_Client_ID());
-		InterfaceWrapperHelper.saveRecord(clientInfo);
-		Env.setClientId(Env.getCtx(), ClientId.ofRepoId(client.getAD_Client_ID()));
+		AdempiereTestHelper.setupContext_AD_Client_IfNotSet();
+		AdempiereTestHelper.createClientInfo();
 		Env.setOrgId(Env.getCtx(), AdempiereTestHelper.createOrgWithTimeZone());
 
 		final I_AD_User user = InterfaceWrapperHelper.newInstance(I_AD_User.class);
@@ -121,14 +120,12 @@ class MobileApplicationPermissionsCacheTest
 	private void registerPermissionsCacheResetInterceptor()
 	{
 		SpringContextHolder.registerJUnitBean(new EventLogService(new EventLogsRepository()));
-		Services.get(IModelInterceptorRegistry.class).addModelInterceptor(new SecurityMainInterceptor());
+		modelInterceptorRegistry.addModelInterceptor(new SecurityMainInterceptor());
 	}
 
 	@Test
 	void actionGrantSavedAfterFirstRead_isVisibleAfterTableCacheReset()
 	{
-		final MobileApplicationPermissionsRepository repository = new MobileApplicationPermissionsRepository();
-
 		assertThat(repository.getMobileApplicationPermissions(roleId()).isAllowAction(applicationId(), actionId())).isFalse();
 
 		saveGrant();
@@ -140,7 +137,7 @@ class MobileApplicationPermissionsCacheTest
 	@Test
 	void roleDependentTableNames_containMobileApplicationActionAccess()
 	{
-		assertThat(Services.get(IUserRolePermissionsDAO.class).getRoleDependentTableNames())
+		assertThat(userRolePermissionsDAO.getRoleDependentTableNames())
 				.contains(I_Mobile_Application_Action_Access.Table_Name);
 	}
 

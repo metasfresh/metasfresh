@@ -16,10 +16,7 @@ import de.metas.user.UserId;
 import de.metas.workflow.rest_api.controller.v2.WorkflowRestController;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
-import org.adempiere.service.ClientId;
 import org.adempiere.test.AdempiereTestHelper;
-import org.compiere.model.I_AD_Client;
-import org.compiere.model.I_AD_ClientInfo;
 import org.compiere.model.I_AD_Role;
 import org.compiere.model.I_AD_User;
 import org.compiere.model.I_Mobile_Application;
@@ -52,16 +49,12 @@ import static org.mockito.Mockito.verify;
  */
 class PickingRestControllerUnpickItemAccessTest
 {
-	private static final String UNPICK_ITEM_EVENT = "{\"wfProcessId\":\"picking-1\",\"wfActivityId\":\"a\",\"pickingLineId\":\"l\",\"pickingStepId\":\"s\","
-			+ "\"type\":\"UNPICK\",\"huQRCode\":\"qr\",\"unpickProductId\":\"1000001\",\"unpickQty\":2}";
-	private static final String PICK_EVENT = "{\"wfProcessId\":\"picking-1\",\"wfActivityId\":\"a\",\"pickingLineId\":\"l\",\"pickingStepId\":\"s\","
-			+ "\"type\":\"PICK\",\"huQRCode\":\"qr\",\"qtyPicked\":1}";
-	private static final String STEP_UNPICK_EVENT = "{\"wfProcessId\":\"picking-1\",\"wfActivityId\":\"a\",\"pickingLineId\":\"l\",\"pickingStepId\":\"s\","
-			+ "\"type\":\"UNPICK\",\"huQRCode\":\"qr\"}";
-	private static final String ONLY_UNPICK_QTY_EVENT = "{\"wfProcessId\":\"picking-1\",\"wfActivityId\":\"a\",\"pickingLineId\":\"l\",\"pickingStepId\":\"s\","
-			+ "\"type\":\"UNPICK\",\"huQRCode\":\"qr\",\"unpickQty\":2}";
-	private static final String ONLY_UNPICK_PRODUCT_ID_EVENT = "{\"wfProcessId\":\"picking-1\",\"wfActivityId\":\"a\",\"pickingLineId\":\"l\",\"pickingStepId\":\"s\","
-			+ "\"type\":\"UNPICK\",\"huQRCode\":\"qr\",\"unpickProductId\":\"1000001\"}";
+	private static final String EVENT_HEAD = "{\"wfProcessId\":\"picking-1\",\"wfActivityId\":\"a\",\"pickingLineId\":\"l\",\"pickingStepId\":\"s\",";
+	private static final String UNPICK_ITEM_EVENT = EVENT_HEAD + "\"type\":\"UNPICK\",\"huQRCode\":\"qr\",\"unpickProductId\":\"1000001\",\"unpickQty\":2}";
+	private static final String PICK_EVENT = EVENT_HEAD + "\"type\":\"PICK\",\"huQRCode\":\"qr\",\"qtyPicked\":1}";
+	private static final String STEP_UNPICK_EVENT = EVENT_HEAD + "\"type\":\"UNPICK\",\"huQRCode\":\"qr\"}";
+	private static final String ONLY_UNPICK_QTY_EVENT = EVENT_HEAD + "\"type\":\"UNPICK\",\"huQRCode\":\"qr\",\"unpickQty\":2}";
+	private static final String ONLY_UNPICK_PRODUCT_ID_EVENT = EVENT_HEAD + "\"type\":\"UNPICK\",\"huQRCode\":\"qr\",\"unpickProductId\":\"1000001\"}";
 	private static final String RESOLVE_REQUEST = "{\"wfProcessId\":\"picking-1\",\"scannedCode\":\"code\"}";
 
 	private PickingMobileApplication pickingMobileApplication;
@@ -75,13 +68,8 @@ class PickingRestControllerUnpickItemAccessTest
 	{
 		AdempiereTestHelper.get().init();
 		// the role's permissions are built with the client record
-		final I_AD_Client client = InterfaceWrapperHelper.newInstance(I_AD_Client.class);
-		client.setName("client");
-		InterfaceWrapperHelper.saveRecord(client);
-		final I_AD_ClientInfo clientInfo = InterfaceWrapperHelper.newInstance(I_AD_ClientInfo.class);
-		InterfaceWrapperHelper.setValue(clientInfo, I_AD_ClientInfo.COLUMNNAME_AD_Client_ID, client.getAD_Client_ID());
-		InterfaceWrapperHelper.saveRecord(clientInfo);
-		Env.setClientId(Env.getCtx(), ClientId.ofRepoId(client.getAD_Client_ID()));
+		AdempiereTestHelper.setupContext_AD_Client_IfNotSet();
+		AdempiereTestHelper.createClientInfo();
 		Env.setOrgId(Env.getCtx(), AdempiereTestHelper.createOrgWithTimeZone());
 
 		application = InterfaceWrapperHelper.newInstance(I_Mobile_Application.class);
@@ -152,7 +140,7 @@ class PickingRestControllerUnpickItemAccessTest
 		return JsonObjectMapperHolder.sharedJsonObjectMapper().readValue(RESOLVE_REQUEST, JsonUnpickResolveRequest.class);
 	}
 
-	/** the migration, the frontend ({@code actions.includes('unpickItem')}) and the e2e spec use this literal */
+	/** the migration, the mobile frontend and the e2e spec use this literal */
 	@Test
 	void unpickItemAction_internalName_isUnpickItem()
 	{
@@ -220,7 +208,7 @@ class PickingRestControllerUnpickItemAccessTest
 	}
 
 	@Test
-	void noGrant_pickEvent_passes() throws IOException
+	void noGrant_pickEvent_postEvent_passes() throws IOException
 	{
 		loginWithPickingAccess(false, null);
 		final JsonPickingStepEvent event = event(PICK_EVENT);
@@ -231,7 +219,7 @@ class PickingRestControllerUnpickItemAccessTest
 	}
 
 	@Test
-	void noGrant_stepUnpickEvent_passes() throws IOException
+	void noGrant_stepUnpickEvent_postEvent_passes() throws IOException
 	{
 		loginWithPickingAccess(false, null);
 		final JsonPickingStepEvent event = event(STEP_UNPICK_EVENT);
@@ -270,7 +258,7 @@ class PickingRestControllerUnpickItemAccessTest
 	}
 
 	@Test
-	void allowAll_unpickItemEvents_postEvents_passes() throws IOException
+	void allowAll_eventsListWithOneUnpickItemEvent_postEvents_passes() throws IOException
 	{
 		loginWithPickingAccess(true, null);
 		final JsonPickingEventsList events = eventsList(PICK_EVENT, UNPICK_ITEM_EVENT);

@@ -103,16 +103,19 @@ public class PickingRestController
 	@NonNull private final HUQRCodesService huQRCodesService;
 	@NonNull private final MassPrintingService massPrintingService;
 
+	private static MobileApplicationPermissions getMobileApplicationPermissions()
+	{
+		return Env.getUserRolePermissions().getMobileApplicationPermissions();
+	}
+
 	private void assertApplicationAccess()
 	{
-		final MobileApplicationPermissions permissions = Env.getUserRolePermissions().getMobileApplicationPermissions();
-		mobileApplicationService.assertAccess(PickingMobileApplication.APPLICATION_ID, permissions);
+		mobileApplicationService.assertAccess(PickingMobileApplication.APPLICATION_ID, getMobileApplicationPermissions());
 	}
 
 	private void assertActionAccess(@NonNull final PickingAction action)
 	{
-		final MobileApplicationPermissions permissions = Env.getUserRolePermissions().getMobileApplicationPermissions();
-		mobileApplicationService.assertActionAccess(PickingMobileApplication.APPLICATION_ID, action.getInternalName(), permissions);
+		mobileApplicationService.assertActionAccess(PickingMobileApplication.APPLICATION_ID, action.getInternalName(), getMobileApplicationPermissions());
 	}
 
 	private void assertUnpickItemAccessIfNeeded(@NonNull final Collection<JsonPickingStepEvent> events)
