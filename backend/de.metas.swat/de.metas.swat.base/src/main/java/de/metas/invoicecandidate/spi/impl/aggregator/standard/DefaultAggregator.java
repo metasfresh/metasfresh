@@ -22,6 +22,8 @@
 
 package de.metas.invoicecandidate.spi.impl.aggregator.standard;
 
+import de.metas.bpartner.service.IBPartnerDAO;
+import de.metas.order.IOrderBL;
 import de.metas.aggregation.api.AggregationId;
 import de.metas.aggregation.api.AggregationKey;
 import de.metas.invoice.matchinv.service.MatchInvoiceService;
@@ -65,6 +67,8 @@ public class DefaultAggregator implements IAggregator
 {
 	// Services
 	private final transient IAggregationBL aggregationBL = Services.get(IAggregationBL.class);
+	@NonNull private final transient IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
+	@NonNull private final transient IOrderBL orderBL = Services.get(IOrderBL.class);
 	private transient MatchInvoiceService matchInvoiceService;
 
 	/**
@@ -150,6 +154,8 @@ public class DefaultAggregator implements IAggregator
 				final I_C_InvoiceCandidate_InOutLine iciol = request.getC_InvoiceCandidate_InOutLine();
 				final I_M_InOutLine inoutLine = iciol == null ? null : iciol.getM_InOutLine();
 				final AggregationKeyEvaluationContext evalCtx = AggregationKeyEvaluationContext.builder()
+						.bpartnerDAO(bpartnerDAO)
+						.orderBL(orderBL)
 						.invoiceCandidate(request.getC_Invoice_Candidate())
 						.inoutLine(inoutLine)
 						.invoiceLineAttributes(request.getAttributesFromInoutLines())

@@ -44,7 +44,7 @@ import de.metas.inout.invoicecandidate.M_InOutLine_Handler;
 import de.metas.invoicecandidate.api.IInvoiceLineAttribute;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import de.metas.order.IOrderBL;
-import de.metas.util.Services;
+import de.metas.order.OrderId;
 import de.metas.util.StringUtils;
 import lombok.Builder;
 import lombok.NonNull;
@@ -80,6 +80,9 @@ public class AggregationKeyEvaluationContext implements Evaluatee2
 			.add(ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID)
 			.build();
 
+	@NonNull private final IBPartnerDAO bpartnerDAO;
+	@NonNull private final IOrderBL orderBL;
+
 	private final I_C_Invoice_Candidate invoiceCandidate;
 	private final ImmutableSet<IInvoiceLineAttribute> invoiceLineAttributes;
 
@@ -90,10 +93,14 @@ public class AggregationKeyEvaluationContext implements Evaluatee2
 
 	@Builder
 	private AggregationKeyEvaluationContext(
+			@NonNull final IBPartnerDAO bpartnerDAO,
+			@NonNull final IOrderBL orderBL,
 			@NonNull final I_C_Invoice_Candidate invoiceCandidate,
 			@Nullable final I_M_InOutLine inoutLine,
 			@Nullable final Set<IInvoiceLineAttribute> invoiceLineAttributes)
 	{
+		this.bpartnerDAO = bpartnerDAO;
+		this.orderBL = orderBL;
 		this.invoiceCandidate = invoiceCandidate;
 		this._inoutLine = inoutLine != null ? Optional.of(inoutLine) : null;
 		this.invoiceLineAttributes = invoiceLineAttributes != null
@@ -196,23 +203,21 @@ public class AggregationKeyEvaluationContext implements Evaluatee2
 			return Optional.empty();
 		}
 
-		return StringUtils.trimBlankToOptional(Services.get(IBPartnerDAO.class).getBPartnerLocationByIdEvenInactive(shipToLocationId).getVATaxID());
+		return StringUtils.trimBlankToOptional(bpartnerDAO.getBPartnerLocationByIdEvenInactive(shipToLocationId).getVATaxID());
 	}
 
 	@Nullable
 	private BPartnerLocationId computeShipToLocationIdForBuyerVATaxID()
 	{
-		final I_M_InOutLine inoutLine = getInOutLine().orElse(null);
-		if (inoutLine != null)
+		if (getInOutLine().isPresent())
 		{
-			final I_M_InOut inout = inoutLine.getM_InOut();
-			return BPartnerLocationId.ofRepoIdOrNull(inout.getC_BPartner_ID(), inout.getC_BPartner_Location_ID());
+			return getShipReceiptBPLocationId().orElse(null);
 		}
 
-		final I_C_Order order = invoiceCandidate.getC_Order();
-		if (order != null)
+		final OrderId orderId = OrderId.ofRepoIdOrNull(invoiceCandidate.getC_Order_ID());
+		if (orderId != null)
 		{
-			return Services.get(IOrderBL.class).getShipToLocationId(order).getBpartnerLocationId();
+			return orderBL.getShipToLocationId(orderBL.getById(orderId)).getBpartnerLocationId();
 		}
 
 		return null;
