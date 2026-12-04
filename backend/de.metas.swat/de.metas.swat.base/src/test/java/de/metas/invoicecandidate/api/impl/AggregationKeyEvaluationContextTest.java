@@ -22,6 +22,7 @@
 
 package de.metas.invoicecandidate.api.impl;
 
+import de.metas.aggregation.api.AggregationKey;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_BPartner;
@@ -123,6 +124,37 @@ class AggregationKeyEvaluationContextTest
 					.build();
 
 			assertThat(ctx.get_ValueAsString(ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID)).isEqualTo("NL100000058B01");
+		}
+
+		@Test
+		void shipmentLine_winsOverTheOrdersShipTo()
+		{
+			final I_C_BPartner_Location orderShipTo = location("NL100000058B01");
+			final I_C_Order order = newInstance(I_C_Order.class);
+			order.setIsSOTrx(true);
+			order.setC_BPartner_ID(orderShipTo.getC_BPartner_ID());
+			order.setC_BPartner_Location_ID(orderShipTo.getC_BPartner_Location_ID());
+			saveRecord(order);
+
+			final AggregationKeyEvaluationContext ctx = AggregationKeyEvaluationContext.builder()
+					.invoiceCandidate(salesInvoiceCandidate(order))
+					.inoutLine(shipmentLine(location("NL100000010B01")))
+					.build();
+
+			assertThat(ctx.get_ValueAsString(ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID)).isEqualTo("NL100000010B01");
+		}
+
+		@Test
+		void headerAggregationKey_placeholderIsResolved()
+		{
+			final AggregationKeyEvaluationContext ctx = AggregationKeyEvaluationContext.builder()
+					.invoiceCandidate(salesInvoiceCandidate(null))
+					.inoutLine(shipmentLine(location("NL100000010B01")))
+					.build();
+
+			final AggregationKey unparsed = new AggregationKey("1000000#123#@" + ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID + "@#456");
+
+			assertThat(unparsed.parse(ctx).getAggregationKeyString()).isEqualTo("1000000#123#NL100000010B01#456");
 		}
 
 		@Test

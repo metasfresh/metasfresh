@@ -133,6 +133,23 @@ async function createInvoiceFor({ page, customerCode, productCode, label }) {
   return invoiceId;
 }
 
+/**
+ * Opens Advanced Edit of the invoice HEADER. Alt+E acts on the focused part of the window: after loading, the
+ * invoice line grid holds the focus (Alt+E would open the selected line), so focus the header first.
+ */
+async function openHeaderAdvancedEdit(page) {
+  await page.locator('.form-field-DocumentNo').first().click({ position: { x: 5, y: 5 } });
+  await AdvancedEdit.open();
+  await expect(page.locator('.panel-modal-content .form-field-DocumentNo'), 'Advanced Edit of the invoice header').toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+}
+
+/** Fields of the invoice header including the Advanced Edit ones (the plain GET leaves out advanced fields). */
+async function getAdvancedFieldsByName(page, invoiceId) {
+  const response = await page.request.get(`${WEBAPI_BASE_URL}/window/${SALES_INVOICE_WINDOW_ID}/${invoiceId}?advanced=true`);
+  expect(response.ok(), `GET invoice ${invoiceId} (advanced): HTTP ${response.status()}`).toBeTruthy();
+  return (await response.json())[0].fieldsByName;
+}
+
 async function waitForInvoiceDetail(page) {
   await page.locator('.form-field-DocumentNo, .form-field-C_BPartner_ID').first().waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
   await page.locator('.rotating, .indicator-pending').waitFor({ state: 'detached', timeout: SLOW_ACTION_TIMEOUT }).catch(() => {});
@@ -234,7 +251,7 @@ on a domestic invoice it must not be shown at all.
       });
 
       await test.step('Invoice: Advanced Edit shows the read-only buyer VAT ID', async () => {
-        await AdvancedEdit.open();
+        await openHeaderAdvancedEdit(page);
 
         const field = page.locator(`.panel-modal-content ${BUYER_VAT_FIELD}`);
         await expect(field).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
@@ -242,9 +259,11 @@ on a domestic invoice it must not be shown at all.
         await expect(input).toHaveValue(NL_LOCATION_VAT_ID);
         await expect(input, 'the buyer VAT ID field is read-only').toBeDisabled();
 
-        const apiField = await getFieldData(SALES_INVOICE_WINDOW_ID, inScopeInvoiceId, 'BuyerVATaxID');
-        expect(apiField.value).toBe(NL_LOCATION_VAT_ID);
-        expect(apiField.readonly).toBe(true);
+        const apiField = (await getAdvancedFieldsByName(page, inScopeInvoiceId)).BuyerVATaxID;
+        expect(apiField?.value).toBe(NL_LOCATION_VAT_ID);
+        expect(apiField?.readonly).toBe(true);
+        const standardRecord = await getRecordData(SALES_INVOICE_WINDOW_ID, inScopeInvoiceId);
+        expect(standardRecord.fieldsByName.BuyerVATaxID, 'the standard (non-advanced) layout has no buyer VAT ID field').toBeUndefined();
 
         await field.scrollIntoViewIfNeeded();
         const screenshot = await page.screenshot();
@@ -271,12 +290,11 @@ on a domestic invoice it must not be shown at all.
         await page.goto(`${FRONTEND_BASE_URL}/window/${SALES_INVOICE_WINDOW_ID}/${domesticInvoiceId}`);
         await waitForInvoiceDetail(page);
         await expect(page.locator(BUYER_VAT_FIELD)).toHaveCount(0);
-        await AdvancedEdit.open();
+        await openHeaderAdvancedEdit(page);
         await expect(page.locator(`.panel-modal-content ${BUYER_VAT_FIELD}`), 'no buyer VAT ID field in Advanced Edit either').toHaveCount(0);
         await AdvancedEdit.close();
 
-        const record = await getRecordData(SALES_INVOICE_WINDOW_ID, domesticInvoiceId);
-        const buyerVatId = record.fieldsByName.BuyerVATaxID;
+        const buyerVatId = (await getAdvancedFieldsByName(page, domesticInvoiceId)).BuyerVATaxID;
         expect(buyerVatId === undefined || buyerVatId.value === null || buyerVatId.value === undefined || buyerVatId.value === '').toBeTruthy();
 
         const screenshot = await page.screenshot();
