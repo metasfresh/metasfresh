@@ -958,7 +958,7 @@ test('"Next TU" with a count typed: the tap books nothing, the next Pick books t
     await GetQuantityDialog.expectUserInfoValue({ captionKey: 'activities.picking.pickedOfTarget', expectedValue: '6 / 8' });
     // the 4 went into a second TU, the 2 stay in the first
     await Backend.expect({
-        pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [qtyPickedRow({ qty: 2, vhu: 'vhu1', tu: 'tu1' }), qtyPickedRow({ qty: 4, vhu: 'vhu2', tu: 'tu2' })] } } } },
+        pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [qtyPickedRow({ qty: 2, tu: 'tu1' }), qtyPickedRow({ qty: 4, tu: 'tu2' })] } } } },
         hus: { tu1: { storages: { P1: '2 PCE' } }, tu2: { storages: { P1: '4 PCE' } } },
     });
 });
