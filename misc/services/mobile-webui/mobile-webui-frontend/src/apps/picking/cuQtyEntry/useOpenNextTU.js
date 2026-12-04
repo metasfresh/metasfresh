@@ -35,11 +35,11 @@ const withTimeout = (promise, millis) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
-/** Not at the bottom, where the toast would cover OK of the quantity pop-up that stays open right after "Weiteres TU" / a GRAI scan */
+/** Not at the bottom, where the toast would cover OK of the quantity pop-up that stays open right after "Weitere TU" / a GRAI scan */
 const NEXT_TU_TOAST_POSITION = 'top-center';
 
 /** One "New TU opened" message at a time: opening several TUs in a row replaces it, so they never pile up over the pop-up */
-const NEXT_TU_TOAST_KEY = 'picking.nextTUOpened';
+export const NEXT_TU_TOAST_KEY = 'picking.nextTUOpened';
 
 /** A second opening while one is in flight is refused with this message key */
 const NEXT_TU_BUSY_KEY = 'picking.nextTUBusy';
@@ -199,7 +199,7 @@ export const useOpenNextTU = ({
   };
 
   /**
-   * "Weiteres TU". On a line without a TU type the picker chooses it in the TU list; the choice leads back to the scan screen
+   * "Weitere TU". On a line without a TU type the picker chooses it in the TU list; the choice leads back to the scan screen
    * (as a GRAI scan stays on it), and the label and the count the picker had are kept for that trip.
    * Only where `isReturnToScanScreen` (Scan once); Scan each keeps its way back to the line screen.
    * @param pendingScan `{ scannedBarcode, qtyEntered }` of the open quantity block; absent when nothing was scanned yet

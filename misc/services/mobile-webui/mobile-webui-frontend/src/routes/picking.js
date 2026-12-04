@@ -34,7 +34,7 @@ export const reopenClosedLUScreenLocation = ({ applicationId, wfProcessId, activ
   return `${baseUrl}/reopen-lu/${activityId}${lineId ? `/${lineId}` : ''}`;
 };
 
-/** @param returnTo where the choice leads to, instead of the back location of the screen (e.g. the scan screen "Weiteres TU" was tapped on) */
+/** @param returnTo where the choice leads to, instead of the back location of the screen (e.g. the scan screen "Weitere TU" was tapped on) */
 export const selectPickingTargetScreenLocation = ({
   applicationId,
   wfProcessId,

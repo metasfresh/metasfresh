@@ -93,6 +93,22 @@ export const GetQuantityDialog = {
         await expect(qtyInput).toBeEnabled();
     }),
 
+    /**
+     * Asserts the "Picked" row of the quantity window of a label mode: `<picked> / <to pick> <uom>` (e.g. `4 / 8 Stk`).
+     * The numbers are matched whole (`4 / 8` does not pass for `14 / 8`).
+     */
+    expectPickedOfTarget: async ({ picked, toPick }) => await test.step(`${NAME} - Expect picked / to pick '${picked} / ${toPick}'`, async () => {
+        await expect(GetQuantityDialog.userInfoRow('activities.picking.pickedOfTarget')).toContainText(new RegExp(`(?:^|\\s)${picked} / ${toPick}(?:\\s|$)`), { timeout: SLOW_ACTION_TIMEOUT });
+    }),
+
+    /** Asserts the "Open TU" row of the quantity window of a label mode shows the given TU caption */
+    expectOpenTURow: async (caption) => await test.step(`${NAME} - Expect open TU row '${caption}'`, async () => {
+        await expect(GetQuantityDialog.userInfoRow('activities.picking.tuPickingTarget.Current')).toContainText(caption, { timeout: SLOW_ACTION_TIMEOUT });
+    }),
+
+    /** The row of the dialog's table with the given user info caption key (by data-testid) */
+    userInfoRow: (captionKey) => page.getByTestId(`userInfo_${captionKey}`),
+
     typeQtyEntered: async (qty) => await test.step(`${NAME} - Type QtyEntered '${qty}'`, async () => {
         await GetQuantityDialog.qtyInputField().fill(`${qty}`);
     }),
@@ -536,10 +552,15 @@ export const GetQuantityDialog = {
     /** The best-before date field, looked up inside the dialog */
     bestBeforeDateField: () => containerElement().getByTestId('bestBeforeDate'),
 
+    /** Asserts the caption of the OK button */
+    expectDoneCaption: async (expected) => await test.step(`${NAME} - Expect OK button caption '${expected}'`, async () => {
+        await expect(GetQuantityDialog.doneButton()).toHaveText(expected, { timeout: SLOW_ACTION_TIMEOUT });
+    }),
+
     /** The Cancel button, looked up inside the dialog */
     cancelButton: () => containerElement().getByTestId('cancel-button'),
 
-    /** The "Weiteres TU" (next TU) button, looked up inside the dialog */
+    /** The "Weitere TU" (next TU) button, looked up inside the dialog */
     nextTUButton: () => containerElement().getByTestId('next-tu-button'),
 
     /** The open quantity shown by the dialog (`qty-target`) */
@@ -609,6 +630,9 @@ export const GetQuantityDialog = {
 
     clickDoneAndCloseTarget: async ({ expectedError } = {}) => await test.step(`${NAME} - Press OK und LU schließen`, async () => {
         const doneAndCloseButton = GetQuantityDialog.doneAndCloseTargetButton();
+
+        // the caption must stay as is (`activities.picking.confirmDoneAndCloseTarget`, EN or DE depending on the session language)
+        await expect(doneAndCloseButton).toHaveText(/^\s*(Done and close target LU|OK und LU schließen)\s*$/);
 
         await expectErrorToastIf(
             !!expectedError,

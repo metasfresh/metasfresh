@@ -62,7 +62,7 @@ import {
 } from '../../../apps/picking/cuQtyEntry/cuLabel';
 import { parseGraiFromRawInput } from '../../../utils/grai';
 import OpenNextTUButton from '../../../apps/picking/cuQtyEntry/OpenNextTUButton';
-import { useOpenNextTU } from '../../../apps/picking/cuQtyEntry/useOpenNextTU';
+import { NEXT_TU_TOAST_KEY, useOpenNextTU } from '../../../apps/picking/cuQtyEntry/useOpenNextTU';
 import { UserMessageError } from '../../../utils/UserMessageError';
 import {
   getCUQtyEntryPolicy,
@@ -72,6 +72,9 @@ import {
 import { forgetPendingScan, rememberCUEntry } from '../../../apps/picking/redux/PickingActions';
 import { getCUEntry } from '../../../reducers/wfProcesses/picking';
 import { postStepPickedThunk } from '../../../apps/picking/redux/postStepPickedThunk';
+import { formatPickedOfTarget } from '../../../apps/picking/cuQtyEntry/formatPickedOfTarget';
+import { formatQtyToHumanReadableStr } from '../../../utils/qtys';
+import { toastNotification } from '../../../utils/toast';
 
 export const NEXT_PickingJob = 'pickingJob';
 export const NEXT_NextPickingLine = 'nextPickingLine';
@@ -149,7 +152,7 @@ const PickLineScanScreen = () => {
 
   const isLabelRequiredLine = cuQtyEntryPolicy.isLabelRequired;
   const qtyUnitProps = computeQtyUnitProps({ pickingUnit, packingItemName });
-  // back from the TU list ("Weiteres TU" on a line without a TU type): the label and the count the picker had are shown again.
+  // back from the TU list ("Weitere TU" on a line without a TU type): the label and the count the picker had are shown again.
   // Taken once, when the screen opens (the redux copy is dropped at once, so a later visit of the screen starts clean).
   // The kept count is offered until its booking succeeded (see `onResult`); the next round is offered
   // the normal suggestion (last typed count, capped by the open quantity).
@@ -212,6 +215,16 @@ const PickLineScanScreen = () => {
           isLimitPickToHUQty,
         });
 
+  const scanHUPlaceholderText = useMemo(
+    () => computeScanPromptText({ isLabelRequiredLine, tuPickingTarget }),
+    [isLabelRequiredLine, tuPickingTarget]
+  );
+  // MUST be memoized: ScanHUAndGetQtyComponent resets its state whenever the identity of `userInfo` changes
+  const qtyWindowUserInfo = useMemo(
+    () => computeQtyWindowUserInfo({ isLabelRequiredLine, tuPickingTarget, qtyPicked, qtyToPick, uom }),
+    [isLabelRequiredLine, tuPickingTarget?.caption, qtyPicked, qtyToPick, uom]
+  );
+
   const onClose = useOnClose({ applicationId, wfProcessId, activity, lineId, next });
 
   // scan once: the count offered for the next TU (the last typed count, capped by the open quantity)
@@ -229,6 +242,7 @@ const PickLineScanScreen = () => {
     scanOnceMemory: isScanOnce ? { lastTypedQty: cuEntry?.lastTypedQty, suggestedQty } : undefined,
     cuQtyEntryPolicy,
     sourceHUQRCode: computeSourceHUQRCode({ qrCode, activity }),
+    uom,
     onClose,
   });
 
@@ -281,13 +295,17 @@ const PickLineScanScreen = () => {
       catchWeightUom={catchWeightUom}
       customQRCodeFormats={customQRCodeFormats}
       readAttributes={readAttributes}
+      scanHUPlaceholderText={scanHUPlaceholderText}
+      userInfo={qtyWindowUserInfo}
+      confirmCaptionKey={computeConfirmCaptionKey({ isLabelRequiredLine })}
       {...toQtyEntryBehaviorProps(cuQtyEntryPolicy)}
       suggestedQty={computeSuggestedQtyOnScan({ pendingScan: isKeptQtyUsed ? null : pendingScan, suggestedQty })}
       isShowCloseTargetButton={!!luPickingTarget}
       nextTUActions={
         isLabelRequiredLine
-          ? ({ scanner, pendingScan: scanToKeep }) => (
+          ? ({ scanner, pendingScan: scanToKeep, isFullWidth }) => (
               <OpenNextTUButton
+                className={isFullWidth ? 'is-fullwidth' : undefined}
                 isProcessing={nextTU.isProcessing}
                 onNextTU={() => nextTU.onNextTU(scanToKeep)}
                 scanner={scanner}
@@ -323,6 +341,47 @@ export const computeOpenTUHeaderEntries = ({ isLabelRequiredLine, tuPickingTarge
         },
       ]
     : [];
+
+/**
+ * Text of the scanner on the scan screen: names the code that is expected next.
+ * Only lines of the two label modes (Scan once / Scan each CU, `isLabelRequiredLine`) get it; Manual lines keep the standard text
+ * (undefined). Limitation by decision: the other flows sharing the screen stay unchanged.
+ *
+ * @return the text: 'scan TU' while no TU is open, 'scan pack label' once a TU is open; undefined for a Manual line
+ */
+// @VisibleForTesting
+export const computeScanPromptText = ({ isLabelRequiredLine, tuPickingTarget }) => {
+  if (!isLabelRequiredLine) return undefined;
+  return tuPickingTarget ? trl('activities.picking.scanPackLabel') : trl('activities.picking.scanTU');
+};
+
+/**
+ * Extra rows of the quantity window: the open TU and "picked / to pick". Label modes only (see `computeScanPromptText`);
+ * a Manual line gets none.
+ *
+ * @return array of `{ captionKey, value }` rows; undefined for a Manual line
+ */
+// @VisibleForTesting
+export const computeQtyWindowUserInfo = ({ isLabelRequiredLine, tuPickingTarget, qtyPicked, qtyToPick, uom }) => {
+  if (!isLabelRequiredLine) return undefined;
+  const rows = [];
+  if (tuPickingTarget?.caption) {
+    rows.push({ captionKey: 'activities.picking.tuPickingTarget.Current', value: tuPickingTarget.caption });
+  }
+  rows.push({
+    captionKey: 'activities.picking.pickedOfTarget',
+    value: formatPickedOfTarget({ qtyPicked, qtyToPick, uom }),
+  });
+  return rows;
+};
+
+/**
+ * Caption of the confirm button of the quantity window: "Pick" in the two label modes (Scan once / Scan each CU);
+ * undefined for a Manual line, which keeps the standard "OK" / "Done".
+ */
+// @VisibleForTesting
+export const computeConfirmCaptionKey = ({ isLabelRequiredLine }) =>
+  isLabelRequiredLine ? 'activities.picking.confirmPick' : undefined;
 
 // @VisibleForTesting
 export const computeQtyUnitProps = ({ pickingUnit, packingItemName }) =>
@@ -683,6 +742,7 @@ export const usePostQtyPicked = ({
   scanOnceMemory,
   cuQtyEntryPolicy = MANUAL_POLICY,
   sourceHUQRCode,
+  uom,
   onClose,
 }) => {
   const dispatch = useDispatch();
@@ -763,8 +823,38 @@ export const usePostQtyPicked = ({
         dispatch(rememberCUEntry({ wfProcessId, activityId, lineId: lineIdEffective, ...cuEntryToRemember }));
       }
 
+      if (cuQtyEntryPolicy.isLabelRequired && !isPickingJobCompleted && !isDone && qty > 0) {
+        // a thunk, to read the line as the booking left it (the booking thunk updated the store before it resolved)
+        dispatch((_dispatch, getState) =>
+          showBookedToast({ state: getState(), wfProcessId, activityId, lineId: lineIdEffective, qty, uom })
+        );
+      }
+
       return !isPickingJobCompleted && isDone && onClose();
     });
     //.catch((axiosError) => toastError({ axiosError })); // no need to catch, will be handled by caller
   };
+};
+
+/**
+ * Green message after a booking that leaves the picker on the screen: what was booked and the line's progress (`4 Stk booked · picked 4 / 8 Stk`).
+ * Label modes only (the caller checks); a booking that completes the line leaves the screen and shows nothing.
+ */
+const showBookedToast = ({ state, wfProcessId, activityId, lineId, qty, uom }) => {
+  const line = getLineById(state, wfProcessId, activityId, lineId);
+  if (!line) return;
+
+  toastNotification({
+    plainMessage: trl('activities.picking.bookedToast', {
+      qtyBooked: formatQtyToHumanReadableStr({ qty, uom }),
+      picked: formatPickedOfTarget({
+        qtyPicked: getQtyPickedOrRejectedTotalForLine({ line }),
+        qtyToPick: getQtyToPickForLine({ line }),
+        uom,
+      }),
+    }),
+    position: 'top-center',
+    // replaces the "New TU opened - nothing booked yet" message: never both on screen
+    replaceKey: NEXT_TU_TOAST_KEY,
+  });
 };

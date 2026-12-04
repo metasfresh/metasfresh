@@ -49,7 +49,7 @@ const NEXT_TU_BUTTON = <button data-testid="next-tu-button">TU</button>;
 
 const countInput = () => document.querySelector('#qty-input');
 
-describe('ScanHUAndGetQtyComponent: what "Weiteres TU" hands over to the screen (scan once)', () => {
+describe('ScanHUAndGetQtyComponent: what "Weitere TU" hands over to the screen (scan once)', () => {
   it('the button gets the scanned label and the count typed so far', async () => {
     const nextTUActions = jest.fn(() => <button data-testid="next-tu-button">TU</button>);
     await renderBlock({ nextTUActions });
