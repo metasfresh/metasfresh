@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_MobileUI_UserProfile_Picking extends org.compiere.model.PO implements I_MobileUI_UserProfile_Picking, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -1907273078L;
+	private static final long serialVersionUID = -472061854L;
 
     /** Standard Constructor */
     public X_MobileUI_UserProfile_Picking (final Properties ctx, final int MobileUI_UserProfile_Picking_ID, @Nullable final String trxName)
@@ -213,6 +213,18 @@ public class X_MobileUI_UserProfile_Picking extends org.compiere.model.PO implem
 	public boolean isAnonymousHuPickedOnTheFly() 
 	{
 		return get_ValueAsBoolean(COLUMNNAME_IsAnonymousHuPickedOnTheFly);
+	}
+
+	@Override
+	public void setIsAutoSetCurrentTU (final boolean IsAutoSetCurrentTU)
+	{
+		set_Value (COLUMNNAME_IsAutoSetCurrentTU, IsAutoSetCurrentTU);
+	}
+
+	@Override
+	public boolean isAutoSetCurrentTU() 
+	{
+		return get_ValueAsBoolean(COLUMNNAME_IsAutoSetCurrentTU);
 	}
 
 	@Override
