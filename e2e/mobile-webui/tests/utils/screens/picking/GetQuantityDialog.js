@@ -73,6 +73,19 @@ export const GetQuantityDialog = {
         await expect(page.getByTestId(testId)).toContainText(expectedValue);
     }),
 
+    /**
+     * Asserts the "Picked" row of the quantity window of a label mode: `<picked> / <to pick> <uom>` (e.g. `4 / 8 Stk`).
+     * The numbers are matched whole (`4 / 8` does not pass for `14 / 8`).
+     */
+    expectPickedOfTarget: async ({ picked, toPick }) => await test.step(`${NAME} - Expect picked / to pick '${picked} / ${toPick}'`, async () => {
+        await expect(GetQuantityDialog.userInfoRow('activities.picking.pickedOfTarget')).toContainText(new RegExp(`(?:^|\\s)${picked} / ${toPick}(?:\\s|$)`), { timeout: SLOW_ACTION_TIMEOUT });
+    }),
+
+    /** Asserts the "Open TU" row of the quantity window of a label mode shows the given TU caption */
+    expectOpenTURow: async (caption) => await test.step(`${NAME} - Expect open TU row '${caption}'`, async () => {
+        await expect(GetQuantityDialog.userInfoRow('activities.picking.tuPickingTarget.Current')).toContainText(caption, { timeout: SLOW_ACTION_TIMEOUT });
+    }),
+
     /** The row of the dialog's table with the given user info caption key (by data-testid) */
     userInfoRow: (captionKey) => page.getByTestId(`userInfo_${captionKey}`),
 
