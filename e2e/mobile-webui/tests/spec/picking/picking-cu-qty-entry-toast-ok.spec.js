@@ -7,7 +7,7 @@ import { allureMeta, book, createMasterdata, graiTuType, labelOf, openLine, rest
 restoreSysconfigsAfterEach(test);
 
 /**
- * The green message "Neues TU geöffnet" / "New TU opened" (shown after "Weitere TU" and after a GRAI scan) stays visible,
+ * The green message "Neue TU geöffnet" / "New TU opened" (shown after "Weitere TU" and after a GRAI scan) stays visible,
  * but the picker must be able to tap OK of the quantity pop-up at once: the message must not sit on OK, the count field, the target quantity or Weitere TU.
  */
 const VIEWPORTS = [{ width: 393, height: 727 }, { width: 360, height: 640 }];

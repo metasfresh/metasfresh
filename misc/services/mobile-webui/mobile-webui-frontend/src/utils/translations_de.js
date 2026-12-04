@@ -63,8 +63,8 @@ const translations = {
     },
     pickFromRequired: "Bitte zuerst 'Kommissionieren aus' scannen.",
     nextTU: 'Weitere TU',
-    nextTUOpened: 'Neues TU geöffnet – noch nichts gebucht',
-    nextTUBusy: 'Es wird gerade ein TU geöffnet. Bitte gleich nochmal scannen.',
+    nextTUOpened: 'Neue TU geöffnet – noch nichts gebucht',
+    nextTUBusy: 'Es wird gerade eine TU geöffnet. Bitte gleich nochmal scannen.',
   },
   login: {
     submitButton: 'Login',
@@ -155,13 +155,13 @@ const translations = {
         differentProduct: 'Das gescannte QR Produkt stimmt nicht mit dem in der Packzeile überein',
       },
       pickingTarget: {
-        New: 'Neues LU',
+        New: 'Neue LU',
         Select: 'Gebinde',
         Current: 'Offenes Gebinde',
         CloseTarget: 'Schließen',
       },
       tuPickingTarget: {
-        New: 'Neues TU',
+        New: 'Neue TU',
         Select: 'Select Target',
         Current: 'Offenes TU',
         CloseTarget: 'Schließen',

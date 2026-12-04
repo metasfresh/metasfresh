@@ -26,7 +26,7 @@ describe('picking CU entry texts: scan prompt, booking message, Pick button', ()
     expect(en.bookedToast).toBe('%(qtyBooked)s booked · picked %(picked)s');
   });
   it('opened TU message says nothing is booked yet', () => {
-    expect(translations_de.picking.nextTUOpened).toBe('Neues TU geöffnet – noch nichts gebucht');
+    expect(translations_de.picking.nextTUOpened).toBe('Neue TU geöffnet – noch nichts gebucht');
     expect(translations_en.picking.nextTUOpened).toBe('New TU opened – nothing booked yet');
   });
 });
