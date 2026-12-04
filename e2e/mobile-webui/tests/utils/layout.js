@@ -148,7 +148,7 @@ export const measureButtonRow = async (root, testIds) => {
     return result;
 };
 
-/** Removes the barcode icon (span and button class) of the "Weiteres TU" button inside the root, to get the reference layout without it (for a layout check only) */
+/** Removes the barcode icon (span and button class) of the "Weitere TU" button inside the root, to get the reference layout without it (for a layout check only) */
 export const removeNextTUIconForReference = async (root) => {
     await root.getByTestId('next-tu-button').evaluate((el) => {
         el.querySelector('.dialog-button-icon')?.remove();

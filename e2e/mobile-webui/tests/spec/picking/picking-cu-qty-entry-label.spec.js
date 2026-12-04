@@ -78,7 +78,7 @@ const openLineScanScreen = async (masterdata) => {
     return { pickingJobId };
 };
 
-/** Scan once; `openTU`: tap "Weiteres TU" in the pop-up after the first scan (the scan screen has no such button) */
+/** Scan once; `openTU`: tap "Weitere TU" in the pop-up after the first scan (the scan screen has no such button) */
 const bookWithLabel = async ({ label, qty, expectedQtyTarget, isRescan = false, openTU = false }) => {
     if (isRescan) {
         await PickLineScanScreen.rescanCULabel(label);
@@ -248,7 +248,7 @@ test('product match uses the label product part against M_Product.Value, the GTI
 
 
 // noinspection JSUnusedLocalSymbols
-test('Scan once pop-up shows no scanner visuals, the barcode icon sits in "Weiteres TU", which is as big as OK and Abbrechen', async ({ page }) => {
+test('Scan once pop-up shows no scanner visuals, the barcode icon sits in "Weitere TU", which is as big as OK and Abbrechen', async ({ page }) => {
     allureMeta('CU label reading');
 
     const formatName = `cuqe-lbl-${uniqueProductValue()}`;
@@ -259,7 +259,7 @@ test('Scan once pop-up shows no scanner visuals, the barcode icon sits in "Weite
     await setViewport({ width: 360, height: 720 });
     await openLineScanScreen(masterdata);
 
-    await test.step('first scan screen: its own visible scanner stays, no "Weiteres TU" and so no second scanner', async () => {
+    await test.step('first scan screen: its own visible scanner stays, no "Weitere TU" and so no second scanner', async () => {
         await PickLineScanScreen.expectNextTUButtonHiddenOnLabelLine();
         await PickLineScanScreen.expectFirstScreenScannerVisuals();
     });
@@ -279,16 +279,16 @@ test('Scan once pop-up shows no scanner visuals, the barcode icon sits in "Weite
 
     const viewports = [{ width: 360, height: 720 }, { width: 393, height: 727 }];
     for (const viewport of viewports) {
-        await test.step(`pop-up at ${viewport.width}x${viewport.height}: "Weiteres TU" with icon is as high as OK and Abbrechen`, async () => {
+        await test.step(`pop-up at ${viewport.width}x${viewport.height}: "Weitere TU" with icon is as high as OK and Abbrechen`, async () => {
             await setViewport(viewport);
             await PickLineScanScreen.expectNextTUButtonVisible();
             const { ok, cancel, nextTU } = await GetQuantityDialog.measureButtons();
-            expect.soft(nextTU.height, 'height of Weiteres TU vs OK').toBe(ok.height);
-            expect.soft(nextTU.height, 'height of Weiteres TU vs Abbrechen').toBe(cancel.height);
+            expect.soft(nextTU.height, 'height of Weitere TU vs OK').toBe(ok.height);
+            expect.soft(nextTU.height, 'height of Weitere TU vs Abbrechen').toBe(cancel.height);
             for (const key of ['fontSize', 'fontFamily', 'lineHeight', 'paddingTop', 'paddingBottom', 'borderTopWidth']) {
-                expect.soft(nextTU[key], `${key} of Weiteres TU vs OK`).toBe(ok[key]);
+                expect.soft(nextTU[key], `${key} of Weitere TU vs OK`).toBe(ok[key]);
             }
-            expect.soft(nextTU.x + nextTU.width, 'Weiteres TU inside the screen').toBeLessThanOrEqual(viewport.width);
+            expect.soft(nextTU.x + nextTU.width, 'Weitere TU inside the screen').toBeLessThanOrEqual(viewport.width);
             await ErrorToast.expectNoToastOfAnyKind({ timeout: 15000 }); // clean picture: no toast over the buttons
             await PickLineScanScreen.scrollNextTUButtonIntoView();
         });

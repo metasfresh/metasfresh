@@ -72,9 +72,9 @@ const translations = {
       noPackId: 'Das Etikett enthält keine Packungs-ID. Es wurde nichts gebucht.',
     },
     pickFromRequired: "Bitte zuerst 'Kommissionieren aus' scannen.",
-    nextTU: 'Weiteres TU',
-    nextTUOpened: 'Neues TU geöffnet',
-    nextTUBusy: 'Es wird gerade ein TU geöffnet. Bitte gleich nochmal scannen.',
+    nextTU: 'Weitere TU',
+    nextTUOpened: 'Neue TU geöffnet – noch nichts gebucht',
+    nextTUBusy: 'Es wird gerade eine TU geöffnet. Bitte gleich nochmal scannen.',
   },
   login: {
     submitButton: 'Login',
@@ -156,6 +156,11 @@ const translations = {
       qtyAboveHUQty: 'Die gescannte HU enthält nur %(qtyHU)s',
       notPositiveQtyNotAllowed: 'Null oder negative Menge nicht erlaubt', // TODO verify trl
       confirmDone: 'OK',
+      confirmPick: 'Picken',
+      pickedOfTarget: 'Ist',
+      scanTU: 'TU scannen',
+      scanPackLabel: 'Packetikett scannen',
+      bookedToast: '%(qtyBooked)s gebucht · Ist %(picked)s',
       confirmDoneAndCloseTarget: 'OK und LU schließen',
       rejectedPrompt: 'Es gibt %(qtyRejected)s %(uom)s unverpackte Mengen. Warum?',
       unPickBtn: 'Entpacken',
@@ -190,15 +195,15 @@ const translations = {
         differentProduct: 'Das gescannte QR Produkt stimmt nicht mit dem in der Packzeile überein',
       },
       pickingTarget: {
-        New: 'Neues LU',
+        New: 'Neue LU',
         Select: 'Gebinde',
         Current: 'Offenes Gebinde',
         CloseTarget: 'Schließen',
       },
       tuPickingTarget: {
-        New: 'Neues TU',
+        New: 'Neue TU',
         Select: 'Select Target',
-        Current: 'Offenes TU',
+        Current: 'Offene TU',
         CloseTarget: 'Schließen',
       },
       graiScan: {

@@ -100,6 +100,7 @@ export const DistributionLinePickFromScreen = {
         }),
 
         fillQuantityDialog: async ({ qtyToMove, expectedQtyToMove, expectedError }) => await test.step(`${NAME} - Fill Quantity Dialog`, async () => {
+            await GetQuantityDialog.expectDoneCaption('Done'); // not a picking screen: the standard caption
             await GetQuantityDialog.fillAndPressDone({
                 qtyEntered: qtyToMove,
                 expectQtyEntered: expectedQtyToMove,
