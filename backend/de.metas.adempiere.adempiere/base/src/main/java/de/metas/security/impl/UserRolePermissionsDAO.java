@@ -101,6 +101,7 @@ import org.compiere.model.I_AD_Workflow;
 import org.compiere.model.I_AD_Workflow_Access;
 import org.compiere.model.I_C_OrgAssignment;
 import org.compiere.model.I_Mobile_Application_Access;
+import org.compiere.model.I_Mobile_Application_Action_Access;
 import org.compiere.model.POInfo;
 import org.compiere.util.DB;
 import org.slf4j.Logger;
@@ -149,6 +150,7 @@ public class UserRolePermissionsDAO implements IUserRolePermissionsDAO
 			I_AD_Task_Access.Table_Name,
 			I_AD_Document_Action_Access.Table_Name,
 			I_Mobile_Application_Access.Table_Name,
+			I_Mobile_Application_Action_Access.Table_Name,
 			// Table/Record access
 			I_AD_Table_Access.Table_Name);
 

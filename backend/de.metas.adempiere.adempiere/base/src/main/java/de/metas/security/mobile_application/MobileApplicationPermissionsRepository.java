@@ -25,6 +25,7 @@ public class MobileApplicationPermissionsRepository
 
 	private final CCache<RoleId, MobileApplicationPermissions> mobileApplicationPermissionsCache = CCache.<RoleId, MobileApplicationPermissions>builder()
 			.tableName(I_Mobile_Application_Access.Table_Name)
+			.additionalTableNameToResetFor(I_Mobile_Application_Action_Access.Table_Name)
 			.build();
 
 	public MobileApplicationPermissions getMobileApplicationPermissions(final RoleId adRoleId)
