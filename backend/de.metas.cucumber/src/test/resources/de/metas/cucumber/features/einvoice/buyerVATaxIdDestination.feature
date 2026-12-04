@@ -636,6 +636,95 @@ Feature: Tax-free intra-community invoice carries the buyer's Dutch VAT ID of th
   # ################################################################################################
   # ################################################################################################
 
+  @Id:S32533_TC11
+  Scenario: Invoice aggregation - shipments of the same buyer to delivery addresses with different buyer VAT IDs never end up on the same invoice; the same buyer VAT ID on two delivery addresses gives one invoice
+    # two delivery addresses at the warehouse carry the buyer's VAT ID NL100000010B01; a third one carries another buyer VAT ID (e.g. master data changed meanwhile)
+    Given metasfresh contains C_BPartner_Locations:
+      | Identifier         | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City      | Postal | Address1      | VATaxID        | OPT.Name                      |
+      | warehouseLocation1 | 4077777001203 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AA | Havenstraat 1 | NL100000010B01 | Cold Store NL - for Buyer A   |
+      | warehouseLocation2 | 4077777001303 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AB | Havenstraat 3 | NL100000010B01 | Cold Store NL - for Buyer A 2 |
+      | warehouseLocation3 | 4077777001403 | warehouseOperator        | true         | false        | NL           | Rotterdam | 3011AC | Havenstraat 5 | NL100000058B01 | Cold Store NL - other VAT ID  |
+
+    # ── Three orders of the same buyer with a deviating delivery address, each shipped ──
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.IsDropShip | OPT.DropShip_BPartner_ID | OPT.DropShip_Location_ID | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
+      | order1     | true    | buyer         | buyer_billLocation     | true           | warehouseOperator        | warehouseLocation1       | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
+      | orderLine1 | order1     | product      | 10         |
+    And the order identified by order1 is completed
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier        | C_OrderLine_ID.Identifier | IsToRecompute |
+      | shipmentSchedule1 | orderLine1                | N             |
+    And shipment is generated for the following shipment schedule
+      | M_InOut_ID.Identifier | M_ShipmentSchedule_ID.Identifier | quantityTypeToUse | isCompleteShipment |
+      | shipment1             | shipmentSchedule1                | D                 | Y                  |
+    And validate the created shipments
+      | M_InOut_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | processed | DocStatus |
+      | shipment1             | warehouseOperator        | warehouseLocation1                | true      | CO        |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier | QtyToInvoice |
+      | invoiceCandidate1                 | orderLine1                | 10           |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.IsDropShip | OPT.DropShip_BPartner_ID | OPT.DropShip_Location_ID | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
+      | order2     | true    | buyer         | buyer_billLocation     | true           | warehouseOperator        | warehouseLocation2       | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
+      | orderLine2 | order2     | product      | 10         |
+    And the order identified by order2 is completed
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier        | C_OrderLine_ID.Identifier | IsToRecompute |
+      | shipmentSchedule2 | orderLine2                | N             |
+    And shipment is generated for the following shipment schedule
+      | M_InOut_ID.Identifier | M_ShipmentSchedule_ID.Identifier | quantityTypeToUse | isCompleteShipment |
+      | shipment2             | shipmentSchedule2                | D                 | Y                  |
+    And validate the created shipments
+      | M_InOut_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | processed | DocStatus |
+      | shipment2             | warehouseOperator        | warehouseLocation2                | true      | CO        |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier | QtyToInvoice |
+      | invoiceCandidate2                 | orderLine2                | 10           |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.IsDropShip | OPT.DropShip_BPartner_ID | OPT.DropShip_Location_ID | AD_Org_ID | M_Warehouse_ID | DateOrdered | DeliveryRule | PreparationDate      |
+      | order3     | true    | buyer         | buyer_billLocation     | true           | warehouseOperator        | warehouseLocation3       | sellerOrg | warehouse      | 2024-05-10  | F            | 2024-05-09T21:00:00Z |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
+      | orderLine3 | order3     | product      | 10         |
+    And the order identified by order3 is completed
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier        | C_OrderLine_ID.Identifier | IsToRecompute |
+      | shipmentSchedule3 | orderLine3                | N             |
+    And shipment is generated for the following shipment schedule
+      | M_InOut_ID.Identifier | M_ShipmentSchedule_ID.Identifier | quantityTypeToUse | isCompleteShipment |
+      | shipment3             | shipmentSchedule3                | D                 | Y                  |
+    And validate the created shipments
+      | M_InOut_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | processed | DocStatus |
+      | shipment3             | warehouseOperator        | warehouseLocation3                | true      | CO        |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier | QtyToInvoice |
+      | invoiceCandidate3                 | orderLine3                | 10           |
+
+    # ── The three invoice candidates are invoiced together ──
+    When process invoice candidates together and wait 60s for C_Invoice_Candidate to be processed
+      | C_Invoice_Candidate_ID.Identifier |
+      | invoiceCandidate1                 |
+      | invoiceCandidate2                 |
+      | invoiceCandidate3                 |
+
+    # ── AC: same buyer VAT ID -> one invoice (two delivery addresses); other buyer VAT ID -> its own invoice ──
+    Then after not more than 60s, C_Invoice are found:
+      | C_Invoice_Candidate_ID.Identifier    | C_Invoice_ID.Identifier |
+      | invoiceCandidate1, invoiceCandidate2 | invoiceSameVATaxID      |
+      | invoiceCandidate3                    | invoiceOtherVATaxID     |
+    And validate created invoices
+      | C_Invoice_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | DocStatus | TotalLines | GrandTotal | BuyerVATaxID   |
+      | invoiceSameVATaxID      | buyer                    | buyer_billLocation                | CO        | 200        | 200 EUR    | NL100000010B01 |
+      | invoiceOtherVATaxID     | buyer                    | buyer_billLocation                | CO        | 100        | 100 EUR    | NL100000058B01 |
+
+  # ################################################################################################
+  # ################################################################################################
+  # ################################################################################################
+
   @Id:S32533_TC5
   Scenario: Master-data integrity - every preloaded tax of EN 16931 category K is a tax-exempt tax for deliveries within the country area
     Then every active C_Tax of EN16931 VAT category K that existed before the test run is tax-exempt and within the country area
