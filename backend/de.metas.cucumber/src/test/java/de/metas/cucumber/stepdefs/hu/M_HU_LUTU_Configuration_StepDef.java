@@ -114,14 +114,12 @@ public class M_HU_LUTU_Configuration_StepDef
 	 * line and can never be received, so a reference to one <b>fails the step loudly</b> rather than guessing.
 	 * Omitting the column keeps today's behaviour exactly (main-product receipt) — backward compatible.
 	 * <p>
-	 * {@code M_HU_ID.Identifier} accepts <b>one or several</b> comma-separated identifiers. The
-	 * received HUs are bound to them positionally, and the number of identifiers must match the
-	 * number of HUs the configuration actually produces — a mismatch fails the step rather than
-	 * silently registering only the first HU. So a receipt that packs into two TUs is written as:
+	 * {@code M_HU_ID.Identifier} names the <b>one</b> HU the configuration must produce; any other number of
+	 * received HUs fails the step. A main-product receipt into one TU is written as:
 	 * <pre>
 	 * And receive HUs for PP_Order with M_HU_LUTU_Configuration:
 	 *   | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-	 *   | ppOrder_1   | hu_a,hu_b          | N               | 0     | N               | 2     | N               | 10          | huPiItemProduct_1                  |
+	 *   | ppOrder_1   | hu_a               | N               | 0     | N               | 1     | N               | 10          | huPiItemProduct_1                  |
 	 * </pre>
 	 * And a co-product receipt of that same order by adding the BOM-line reference:
 	 * <pre>
@@ -129,9 +127,7 @@ public class M_HU_LUTU_Configuration_StepDef
 	 *   | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
 	 *   | ppOrder_1   | coProductBomLine    | huCo               | N               | 0     | N               | 1     | N               | 6           | coProductPiItemProduct             |
 	 * </pre>
-	 * With {@code QtyLU=0} there is no aggregate LU, so one physical HU is created per TU. The
-	 * positional binding is stable: {@code getCreatedHUs()} is backed by a {@code TreeSet} ordered by
-	 * ascending {@code M_HU_ID}, and ids are assigned in creation order within the scenario.
+	 * With {@code QtyLU=0} there is no aggregate LU, so one physical HU is created per TU.
 	 */
 	@And("receive HUs for PP_Order with M_HU_LUTU_Configuration:")
 	public void create_M_HU_LUTU_Configuration_for_pp_order(@NonNull final DataTable dataTable)
