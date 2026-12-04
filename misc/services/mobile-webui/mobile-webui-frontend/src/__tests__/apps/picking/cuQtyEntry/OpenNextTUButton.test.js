@@ -386,7 +386,7 @@ describe('useOpenNextTU', () => {
       await exposed.nextTU.onNextTU();
     });
     expect(toastNotification).toHaveBeenCalledWith({
-      plainMessage: 'Neues TU geöffnet',
+      plainMessage: 'Neues TU geöffnet – noch nichts gebucht',
       position: 'top-center',
       replaceKey: 'picking.nextTUOpened',
     });
@@ -398,7 +398,7 @@ describe('useOpenNextTU', () => {
       await exposed.nextTU.onGraiScanned('graiX');
     });
     expect(toastNotification).toHaveBeenCalledWith({
-      plainMessage: 'Neues TU geöffnet',
+      plainMessage: 'Neues TU geöffnet – noch nichts gebucht',
       position: 'top-center',
       replaceKey: 'picking.nextTUOpened',
     });

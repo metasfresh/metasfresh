@@ -15,6 +15,10 @@ export const MESSAGES = {
     pickFromRequired: { en: "Please scan 'Pick From' first." },
     noCapacity: { en: 'has no capacity configured for this product' },
     nextTUBusy: { en: 'A TU is just being opened.' },
+    scanTU: { en: 'Scan TU', de: 'TU scannen' },
+    scanPackLabel: { en: 'Scan pack label', de: 'Packetikett scannen' },
+    nextTUOpenedNothingBooked: { en: 'nothing booked yet', de: 'noch nichts gebucht' },
+    confirmPick: { en: 'Pick', de: 'Picken' },
 };
 
 /** Text of a message in the session language (`en_US` or `de_DE`) */

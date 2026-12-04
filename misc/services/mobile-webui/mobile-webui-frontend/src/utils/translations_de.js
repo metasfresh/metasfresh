@@ -63,7 +63,7 @@ const translations = {
     },
     pickFromRequired: "Bitte zuerst 'Kommissionieren aus' scannen.",
     nextTU: 'Weiteres TU',
-    nextTUOpened: 'Neues TU geöffnet',
+    nextTUOpened: 'Neues TU geöffnet – noch nichts gebucht',
     nextTUBusy: 'Es wird gerade ein TU geöffnet. Bitte gleich nochmal scannen.',
   },
   login: {
@@ -134,6 +134,11 @@ const translations = {
       qtyAboveMax: '%(qtyDiff)s über max',
       notPositiveQtyNotAllowed: 'Null oder negative Menge nicht erlaubt', // TODO verify trl
       confirmDone: 'OK',
+      confirmPick: 'Picken',
+      pickedOfTarget: 'Ist',
+      scanTU: 'TU scannen',
+      scanPackLabel: 'Packetikett scannen',
+      bookedToast: '%(qtyBooked)s gebucht · Ist %(picked)s',
       confirmDoneAndCloseTarget: 'OK und LU schließen',
       rejectedPrompt: 'Es gibt %(qtyRejected)s %(uom)s unverpackte Mengen. Warum?',
       unPickBtn: 'Entpacken',

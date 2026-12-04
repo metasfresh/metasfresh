@@ -32,6 +32,15 @@ export const PickLineScanScreen = {
     /** Reference layout for a check: the barcode icon of the Next TU button removed */
     removeNextTUIconForReference: async () => await removeNextTUIconForReference(page.locator('body')),
 
+    /** The prompt text of the (idle) scanner of the screen */
+    scanPromptText: () => page.locator('.scan-prompt-text-idle').first(),
+
+    /** Asserts the prompt text of the scanner */
+    expectScanPrompt: async (expected) => await step(`${NAME} - Expect scan prompt '${expected}'`, async () => {
+        await PickLineScanScreen.waitForScreen();
+        await expect(PickLineScanScreen.scanPromptText()).toHaveText(expected, { timeout: SLOW_ACTION_TIMEOUT });
+    }),
+
     /** The Close button of Scan each; for layout checks */
     scanEachCloseButton: () => page.getByTestId('scan-each-close-button'),
 
@@ -170,6 +179,9 @@ export const PickLineScanScreen = {
     rescanCULabel: async (label) => await step(`${NAME} - Rescan CU label in the quantity block`, async () => {
         await BarcodeScannerComponent.typeWhenScannerListens({ scannedCode: label, testId: 'rescanCULabel-input' });
     }),
+
+    /** The caption of the open TU shown in the header (its last line, the TU name) */
+    readOpenTUCaption: async () => ((await page.getByTestId('openTU-caption').innerText()).trim().split('\n').pop()),
 
     expectOpenTUCaption: async (caption) => await step(`${NAME} - Expect open TU '${caption}'`, async () => {
         await expect(page.getByTestId('openTU-caption')).toContainText(caption, { timeout: SLOW_ACTION_TIMEOUT });

@@ -14,6 +14,27 @@ const isCoveredByToast = (locator) => locator.evaluate((el) => {
 
 /** The non-blocking green message (e.g. "New TU opened"), see also dialogs/ErrorToast.js for the red one */
 export const SuccessToast = {
+    /** Asserts a green message containing the text (a string or a RegExp) is shown */
+    expectText: async (text) => await step(`${NAME} - Expect green message '${text}'`, async () => {
+        await expect(page.locator(SUCCESS_TOASTS).filter({ hasText: text })).toBeVisible();
+    }),
+
+    /**
+     * Asserts the booking message of a label line is shown: `<qty> <uom> gebucht · Ist <picked> / <to pick> <uom>` (en_US: `booked · picked`).
+     * `lang`: `en_US` or `de_DE`.
+     */
+    expectBooked: async ({ lang, qtyBooked, picked, toPick }) => await step(`${NAME} - Expect booking message ${qtyBooked} booked, ${picked} / ${toPick}`, async () => {
+        const text = lang === 'en_US'
+            ? `${qtyBooked} \\S+ booked · picked ${picked} / ${toPick} \\S+`
+            : `${qtyBooked} \\S+ gebucht · Ist ${picked} / ${toPick} \\S+`;
+        await SuccessToast.expectText(new RegExp(text));
+    }),
+
+    /** Asserts no booking message (the ones with the `·` separator) is shown */
+    expectNoBookingMessage: async () => await step(`${NAME} - Expect no booking message`, async () => {
+        await expect(page.locator(SUCCESS_TOASTS).filter({ hasText: ' · ' })).toHaveCount(0);
+    }),
+
     /** Asserts exactly `expectedCount` green messages are shown (Playwright default timeout, or `timeout`) */
     expectCount: async (expectedCount, { timeout } = {}) => await step(`${NAME} - Expect ${expectedCount} green message(s)`, async () => {
         await expect(page.locator(SUCCESS_TOASTS)).toHaveCount(expectedCount, timeout != null ? { timeout } : undefined);

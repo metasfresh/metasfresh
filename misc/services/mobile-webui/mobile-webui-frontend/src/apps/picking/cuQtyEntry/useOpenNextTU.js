@@ -39,7 +39,7 @@ const withTimeout = (promise, millis) => {
 const NEXT_TU_TOAST_POSITION = 'top-center';
 
 /** One "New TU opened" message at a time: opening several TUs in a row replaces it, so they never pile up over the pop-up */
-const NEXT_TU_TOAST_KEY = 'picking.nextTUOpened';
+export const NEXT_TU_TOAST_KEY = 'picking.nextTUOpened';
 
 /** A second opening while one is in flight is refused with this message key */
 const NEXT_TU_BUSY_KEY = 'picking.nextTUBusy';

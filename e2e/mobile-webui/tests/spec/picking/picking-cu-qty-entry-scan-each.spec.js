@@ -1,4 +1,8 @@
 import { test } from "../../../playwright.config";
+import { expect } from "@playwright/test";
+import { SuccessToast } from "../../utils/components/SuccessToast";
+import { LAYOUT_LANGUAGES, setViewport } from "../../utils/layout";
+import { txt } from "../../utils/cuQtyEntryMessages";
 import { Backend } from "../../utils/screens/Backend";
 import { PickingJobScreen } from "../../utils/screens/picking/PickingJobScreen";
 import { PickingJobsListScreen } from "../../utils/screens/picking/PickingJobsListScreen";
@@ -434,3 +438,65 @@ test('a line counted in kg: a CU scan is refused with the "pieces only" message,
     await PickLineScanScreen.scanCULabelRefused(packLabelOf({ masterdata, lot: uniqueLot(), packId: 1 }), MSG_EACH_ONLY_FOR_PIECES);
     await Backend.expect({ pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [] } } } } });
 });
+
+for (const lang of LAYOUT_LANGUAGES) {
+    // noinspection JSUnusedLocalSymbols
+    test(`Scan each CU: the scan prompt asks for the TU first, then for a pack label (${lang})`, async ({ page: _page }) => {
+        allureMeta('Scan prompt');
+        const masterdata = await masterdataOf({ orders: [{ key: 'A', qty: 8 }], language: lang });
+        await startJob(masterdata, { qtyToDeliver: 8 });
+        await openScanEachLine({ index: 1, openTU: false });
+        await PickLineScanScreen.expectScanPrompt(txt(lang, 'scanTU'));
+        await PickLineScanScreen.openTU();
+        await PickLineScanScreen.expectScanPrompt(txt(lang, 'scanPackLabel'));
+    });
+
+    // noinspection JSUnusedLocalSymbols
+    test(`Scan each CU: every pack label scan shows what was booked and the progress of the line (${lang})`, async ({ page: _page }) => {
+        allureMeta('Booking message');
+        const masterdata = await masterdataOf({ orders: [{ key: 'A', qty: 8 }], language: lang });
+        const lot = uniqueLot();
+        await startJob(masterdata, { qtyToDeliver: 8 });
+        await openScanEachLine({ index: 1 });
+        await scanPack(packLabelOf({ masterdata, lot, packId: 1 }));
+        await SuccessToast.expectBooked({ lang, qtyBooked: 1, picked: 1, toPick: 8 });
+        await scanPack(packLabelOf({ masterdata, lot, packId: 2 }));
+        await SuccessToast.expectBooked({ lang, qtyBooked: 1, picked: 2, toPick: 8 });
+    });
+
+    // noinspection JSUnusedLocalSymbols
+    test(`Scan each CU: the scan that completes the line leaves the screen without a booking message (${lang})`, async ({ page: _page }) => {
+        allureMeta('Booking message');
+        const masterdata = await masterdataOf({ orders: [{ key: 'A', qty: 1 }], language: lang });
+        await startJob(masterdata, { qtyToDeliver: 1 });
+        await openScanEachLine({ index: 1 });
+        await scanPack(packLabelOf({ masterdata, lot: uniqueLot(), packId: 1 }));
+        await PickingJobScreen.waitForScreen();
+        await SuccessToast.expectNoBookingMessage();
+    });
+}
+
+/** Zebra handheld and a current phone; an explicit list on purpose (not PHONE_VIEWPORTS) */
+for (const viewport of [{ width: 360, height: 720 }, { width: 393, height: 727 }]) {
+    test.describe(`screen ${viewport.width}x${viewport.height}`, () => {
+        test.use({ viewport });
+
+        // noinspection JSUnusedLocalSymbols
+        test(`Scan each CU: Next TU and Close share the full width, side by side (${viewport.width}x${viewport.height})`, async ({ page: _page }) => {
+            allureMeta('Button row');
+            await setViewport(viewport);
+            const masterdata = await masterdataOf({ orders: [{ key: 'A', qty: 8 }] });
+            await startJob(masterdata, { qtyToDeliver: 8 });
+            await openScanEachLine({ index: 1 });
+            const next = await PickLineScanScreen.nextTUButtonLocator().boundingBox();
+            const close = await PickLineScanScreen.scanEachCloseButton().boundingBox();
+            expect(Math.abs(next.y - close.y), 'same row').toBeLessThanOrEqual(2);
+            expect(Math.abs(next.width - close.width), 'equal widths').toBeLessThanOrEqual(2);
+            const left = Math.min(next.x, close.x);
+            const right = Math.max(next.x + next.width, close.x + close.width);
+            expect(right - left, 'spans the screen').toBeGreaterThanOrEqual(viewport.width * 0.9);
+            expect(left).toBeGreaterThanOrEqual(0);
+            expect(right).toBeLessThanOrEqual(viewport.width);
+        });
+    });
+}
