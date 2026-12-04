@@ -22,6 +22,7 @@
 
 package de.metas.picking.rest_api;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.Profiles;
 import de.metas.common.handlingunits.JsonHU;
@@ -85,6 +86,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 
 @Slf4j
@@ -105,6 +107,30 @@ public class PickingRestController
 	{
 		final MobileApplicationPermissions permissions = Env.getUserRolePermissions().getMobileApplicationPermissions();
 		mobileApplicationService.assertAccess(pickingMobileApplication.getApplicationId(), permissions);
+	}
+
+	private void assertActionAccess(@NonNull final PickingAction action)
+	{
+		final MobileApplicationPermissions permissions = Env.getUserRolePermissions().getMobileApplicationPermissions();
+		mobileApplicationService.assertActionAccess(PickingMobileApplication.APPLICATION_ID, action.getInternalName(), permissions);
+	}
+
+	private void assertUnpickItemAccessIfNeeded(@NonNull final Collection<JsonPickingStepEvent> events)
+	{
+		if (events.stream().anyMatch(PickingRestController::isUnpickItemEvent))
+		{
+			assertActionAccess(PickingAction.UnpickItem);
+		}
+	}
+
+	/**
+	 * An event carrying {@code unpickProductId} or {@code unpickQty} is an "Unpack item" event; one carrying neither is a plain pick or per-step unpick.
+	 * Deliberately stricter than the partial-unpick condition (both set, see {@link JsonPickingStepEvent}):
+	 * an event with only one of the two is also refused without the action.
+	 */
+	private static boolean isUnpickItemEvent(@NonNull final JsonPickingStepEvent event)
+	{
+		return event.getUnpickProductId() != null || event.getUnpickQty() != null;
 	}
 
 	private static @NotNull UserId getLoggedUserId() {return Env.getLoggedUserId();}
@@ -235,6 +261,7 @@ public class PickingRestController
 			@RequestBody @NonNull final JsonPickingEventsList eventsList)
 	{
 		assertApplicationAccess();
+		assertUnpickItemAccessIfNeeded(eventsList.getEvents());
 
 		pickingMobileApplication.processStepEvents(eventsList, getLoggedUserId());
 	}
@@ -244,6 +271,7 @@ public class PickingRestController
 			@RequestBody @NonNull final JsonPickingStepEvent event)
 	{
 		assertApplicationAccess();
+		assertUnpickItemAccessIfNeeded(ImmutableList.of(event));
 
 		final WFProcess wfProcess = pickingMobileApplication.processStepEvent(event, getLoggedUserId());
 		return workflowRestController.toJson(wfProcess);
@@ -396,6 +424,7 @@ public class PickingRestController
 	public @NonNull JsonUnpickResolveResponse resolveUnpick(@RequestBody @NonNull final JsonUnpickResolveRequest request)
 	{
 		assertApplicationAccess();
+		assertActionAccess(PickingAction.UnpickItem);
 		return pickingMobileApplication.resolveUnpick(request, getLoggedUserId(), Env.getADLanguageOrBaseLanguage());
 	}
 
