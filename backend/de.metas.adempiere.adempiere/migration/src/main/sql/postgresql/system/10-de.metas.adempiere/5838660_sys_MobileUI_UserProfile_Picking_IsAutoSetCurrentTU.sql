@@ -17,7 +17,7 @@ INSERT INTO AD_Element_Trl (AD_Language,AD_Element_ID, CommitWarning,Description
 
 -- Element: IsAutoSetCurrentTU (de_CH)
 -- 2026-12-04T21:17:02.000Z
-UPDATE AD_Element_Trl SET IsTranslated='Y',Updated=TO_TIMESTAMP('2026-12-04 21:17:02.000000','YYYY-MM-DD HH24:MI:SS.US')::timestamp without time zone AT TIME ZONE 'UTC',UpdatedBy=100 WHERE AD_Element_ID=585662 AND AD_Language='de_CH'
+UPDATE AD_Element_Trl SET IsTranslated='N',Updated=TO_TIMESTAMP('2026-12-04 21:17:02.000000','YYYY-MM-DD HH24:MI:SS.US')::timestamp without time zone AT TIME ZONE 'UTC',UpdatedBy=100 WHERE AD_Element_ID=585662 AND AD_Language='de_CH'
 ;
 
 -- 2026-12-04T21:17:02.010Z
@@ -30,7 +30,7 @@ UPDATE AD_Element_Trl SET IsTranslated='Y',Updated=TO_TIMESTAMP('2026-12-04 21:1
 
 -- Element: IsAutoSetCurrentTU (de_DE, base language)
 -- 2026-12-04T21:17:03.000Z
-UPDATE AD_Element_Trl SET IsTranslated='Y',Updated=TO_TIMESTAMP('2026-12-04 21:17:03.000000','YYYY-MM-DD HH24:MI:SS.US')::timestamp without time zone AT TIME ZONE 'UTC',UpdatedBy=100 WHERE AD_Element_ID=585662 AND AD_Language='de_DE'
+UPDATE AD_Element_Trl SET IsTranslated='N',Updated=TO_TIMESTAMP('2026-12-04 21:17:03.000000','YYYY-MM-DD HH24:MI:SS.US')::timestamp without time zone AT TIME ZONE 'UTC',UpdatedBy=100 WHERE AD_Element_ID=585662 AND AD_Language='de_DE'
 ;
 
 -- 2026-12-04T21:17:03.100Z
@@ -39,7 +39,7 @@ UPDATE AD_Element_Trl SET IsTranslated='Y',Updated=TO_TIMESTAMP('2026-12-04 21:1
 
 -- Element: IsAutoSetCurrentTU (en_US)
 -- 2026-12-04T21:17:04.000Z
-UPDATE AD_Element_Trl SET IsTranslated='Y', Name='Automatically set current TU', PrintName='Automatically set current TU', Description='When a mobile picking job starts, sets the packing instruction marked ''Default for picking'' as the current TU.', Updated=TO_TIMESTAMP('2026-12-04 21:17:04.000000','YYYY-MM-DD HH24:MI:SS.US')::timestamp without time zone AT TIME ZONE 'UTC',UpdatedBy=100 WHERE AD_Element_ID=585662 AND AD_Language='en_US'
+UPDATE AD_Element_Trl SET IsTranslated='Y', Name='Automatically set current TU', PrintName='Automatically set current TU', Description='When a mobile picking job starts, sets the packing instruction marked ''Default For Picking'' as the current TU.', Updated=TO_TIMESTAMP('2026-12-04 21:17:04.000000','YYYY-MM-DD HH24:MI:SS.US')::timestamp without time zone AT TIME ZONE 'UTC',UpdatedBy=100 WHERE AD_Element_ID=585662 AND AD_Language='en_US'
 ;
 
 -- 2026-12-04T21:17:04.100Z

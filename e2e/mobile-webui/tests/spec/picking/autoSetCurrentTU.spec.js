@@ -12,7 +12,7 @@ import { QTY_NOT_FOUND_REASON_IGNORE } from '../../utils/screens/picking/GetQuan
 // (M_HU_PI.IsDefaultForPicking) as its current target.
 //
 // PI1 "Karton" is both the default packing and a P1 packing, so the TU list shows its name twice
-// (default entry + item entry, PickingJobService.java:675-686); tests therefore never tap PI1.tuName in the list.
+// (default entry + item entry, PickingJobService.getTUAvailableTargets); tests therefore never tap PI1.tuName in the list.
 
 const PICKING_CONFIG = {
     aggregationType: 'sales_order',
@@ -86,7 +86,7 @@ const pick = async (masterdata, huId, qtyEntered) =>
     await PickingJobScreen.pickHU({ qrCode: masterdata.handlingUnits[huId].qrCode, qtyEntered, expectQtyNotFoundReason: QTY_NOT_FOUND_REASON_IGNORE });
 
 // noinspection JSUnusedLocalSymbols
-test('TC1 reference case: job starts with the box current; picks land in one new box', async ({ page }) => {
+test('Reference case: job starts with the box current; picks land in one new box', async ({ page }) => {
     allureMeta('Auto-set current TU: picks land in the one auto-set box');
 
     const masterdata = await createMasterdata({ autoSetCurrentTU: true });
@@ -106,7 +106,7 @@ test('TC1 reference case: job starts with the box current; picks land in one new
 });
 
 // noinspection JSUnusedLocalSymbols
-test('TC2 setting off: job starts without a current TU', async ({ page }) => {
+test('Setting off: job starts without a current TU', async ({ page }) => {
     allureMeta('Setting off: no current TU at job start');
 
     const masterdata = await createMasterdata({ autoSetCurrentTU: false });
@@ -115,7 +115,7 @@ test('TC2 setting off: job starts without a current TU', async ({ page }) => {
 });
 
 // noinspection JSUnusedLocalSymbols
-test('TC3 two products: one job-level box', async ({ page }) => {
+test('Two products: one job-level box', async ({ page }) => {
     allureMeta('Two products share the one auto-set box');
 
     const masterdata = await createMasterdata({ autoSetCurrentTU: true, withSecondProduct: true });
@@ -134,7 +134,7 @@ test('TC3 two products: one job-level box', async ({ page }) => {
 });
 
 // noinspection JSUnusedLocalSymbols
-test('TC4 reopening keeps the saved TU, never sets it again', async ({ page }) => {
+test('Reopening keeps the saved TU, never sets it again', async ({ page }) => {
     allureMeta('Reopened job keeps its saved current TU');
 
     const masterdata = await createMasterdata({ autoSetCurrentTU: true });
@@ -155,7 +155,7 @@ test('TC4 reopening keeps the saved TU, never sets it again', async ({ page }) =
 });
 
 // noinspection JSUnusedLocalSymbols
-test('TC7 closing the auto-set box: picks are packed as without a target', async ({ page }) => {
+test('Closing the auto-set box: picks are packed as without a target', async ({ page }) => {
     allureMeta('Closing the auto-set box behaves like no target');
 
     const masterdata = await createMasterdata({ autoSetCurrentTU: true });
@@ -170,7 +170,7 @@ test('TC7 closing the auto-set box: picks are packed as without a target', async
     await PickingJobScreen.waitForScreen();
     await PickingJobScreen.expectNewTU();
 
-    // no TU: CU pick of a line without packing (PickingJobPickCommand.java:726-734, PackToSpec.VIRTUAL)
+    // no TU: CU pick of a line without packing (PickingJobPickCommand CU branch, PackToSpec.VIRTUAL)
     await pick(masterdata, 'HU1', 3);
     await Backend.expect({
         pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [{ qtyTUs: 0, tu: '-', lu: '-' }] } } } },

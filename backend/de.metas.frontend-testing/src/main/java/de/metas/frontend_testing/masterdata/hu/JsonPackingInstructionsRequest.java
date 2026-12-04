@@ -69,7 +69,7 @@ public class JsonPackingInstructionsRequest
 	 */
 	boolean isDefaultForProduct;
 	/**
-	 * Sets {@code M_HU_PI.IsDefaultForPicking} on the created TU packing instruction; the save interceptor clears it on the previous active default. TU requests only.
+	 * Sets {@code M_HU_PI.IsDefaultForPicking} on the created TU packing instruction. TU requests only.
 	 */
 	boolean isDefaultForPicking;
 
