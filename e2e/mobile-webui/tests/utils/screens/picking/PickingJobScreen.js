@@ -355,7 +355,6 @@ export const PickingJobScreen = {
         await PickingJobsListScreen.waitForScreen();
     }),
 
-    // The "Unpack item" entry on the job screen is offered only to a role that holds the picking action `unpickItem`.
     expectUnpickItemButtonVisible: async () => await step(`${NAME} - Expect "Unpack item" button to be shown`, async () => {
         await expect(page.getByTestId('unpick-item-button')).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
     }),

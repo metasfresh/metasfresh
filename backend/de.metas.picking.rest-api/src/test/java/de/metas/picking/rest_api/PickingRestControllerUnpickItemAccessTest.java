@@ -17,6 +17,7 @@ import de.metas.workflow.rest_api.controller.v2.WorkflowRestController;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.compiere.model.I_AD_Role;
 import org.compiere.model.I_AD_User;
 import org.compiere.model.I_Mobile_Application;
@@ -26,8 +27,8 @@ import org.compiere.model.I_Mobile_Application_Action_Access;
 import org.compiere.model.X_AD_Role;
 import org.compiere.util.Env;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
@@ -36,6 +37,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -44,8 +46,7 @@ import static org.mockito.Mockito.verify;
  * The calls of the "Unpack item" flow (resolve the scanned code; a step event carrying {@code unpickProductId} / {@code unpickQty})
  * are open only to a role whose access to the picking application includes the action {@code unpickItem}
  * (granted explicitly, or by "allow all actions"). The logged-in role is the real in-memory role, built from
- * {@code Mobile_Application_Access} / {@code Mobile_Application_Action_Access} records; the picking application is a mock,
- * so "the delegate was not reached" is asserted with {@code verify}.
+ * {@code Mobile_Application_Access} / {@code Mobile_Application_Action_Access} records.
  */
 class PickingRestControllerUnpickItemAccessTest
 {
@@ -81,17 +82,16 @@ class PickingRestControllerUnpickItemAccessTest
 		unpickItemAction.setInternalName(PickingAction.UnpickItem.getInternalName());
 		InterfaceWrapperHelper.saveRecord(unpickItemAction);
 
-		pickingMobileApplication = Mockito.mock(PickingMobileApplication.class);
+		pickingMobileApplication = mock(PickingMobileApplication.class);
 		controller = new PickingRestController(
 				new MobileApplicationService(new MobileApplicationInfoRepository(), Optional.empty()),
 				pickingMobileApplication,
-				Mockito.mock(WorkflowRestController.class),
-				Mockito.mock(HandlingUnitsService.class),
-				Mockito.mock(HUQRCodesService.class),
-				Mockito.mock(MassPrintingService.class));
+				mock(WorkflowRestController.class),
+				mock(HandlingUnitsService.class),
+				mock(HUQRCodesService.class),
+				mock(MassPrintingService.class));
 	}
 
-	/** logs in a new role with access to picking; {@code grantedAction} only matters when not {@code allowAllActions} */
 	private void loginWithPickingAccess(final boolean allowAllActions, @Nullable final I_Mobile_Application_Action grantedAction)
 	{
 		final I_AD_User user = InterfaceWrapperHelper.newInstance(I_AD_User.class);
@@ -120,7 +120,7 @@ class PickingRestControllerUnpickItemAccessTest
 
 		Env.setLoggedRoleId(Env.getCtx(), RoleId.ofRepoId(role.getAD_Role_ID()));
 
-		// the role resolves from the records, so the controller below reads its real mobile-application permissions
+		// application access holds, so a refusal can only come from the action check
 		assertThat(Env.getUserRolePermissions().getMobileApplicationPermissions()
 				.isAllowAccess(MobileApplicationRepoId.ofRepoId(application.getMobile_Application_ID()))).isTrue();
 	}
@@ -140,6 +140,13 @@ class PickingRestControllerUnpickItemAccessTest
 		return JsonObjectMapperHolder.sharedJsonObjectMapper().readValue(RESOLVE_REQUEST, JsonUnpickResolveRequest.class);
 	}
 
+	private static void assertAccessDenied(final ThrowingCallable call)
+	{
+		assertThatThrownBy(call)
+				.isInstanceOf(AdempiereException.class)
+				.hasMessage("Access denied");
+	}
+
 	/** the migration, the mobile frontend and the e2e spec use this literal */
 	@Test
 	void unpickItemAction_internalName_isUnpickItem()
@@ -147,124 +154,153 @@ class PickingRestControllerUnpickItemAccessTest
 		assertThat(PickingAction.UnpickItem.getInternalName()).isEqualTo("unpickItem");
 	}
 
-	@Test
-	void noGrant_resolveUnpick_refused() throws IOException
+	@Nested
+	class ResolveUnpick
 	{
-		loginWithPickingAccess(false, null);
-		final JsonUnpickResolveRequest request = resolveRequest();
+		@Test
+		void withoutGrant_refused() throws IOException
+		{
+			loginWithPickingAccess(false, null);
+			final JsonUnpickResolveRequest request = resolveRequest();
 
-		assertThatThrownBy(() -> controller.resolveUnpick(request))
-				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining("Access denied");
-		verify(pickingMobileApplication, never()).resolveUnpick(any(), any(), any());
+			assertAccessDenied(() -> controller.resolveUnpick(request));
+			verify(pickingMobileApplication, never()).resolveUnpick(any(), any(), any());
+		}
+
+		@Test
+		void granted_passes() throws IOException
+		{
+			loginWithPickingAccess(false, unpickItemAction);
+			final JsonUnpickResolveRequest request = resolveRequest();
+
+			controller.resolveUnpick(request);
+
+			verify(pickingMobileApplication, times(1)).resolveUnpick(any(), any(), any());
+		}
+
+		@Test
+		void allowAll_passes() throws IOException
+		{
+			loginWithPickingAccess(true, null);
+			final JsonUnpickResolveRequest request = resolveRequest();
+
+			controller.resolveUnpick(request);
+
+			verify(pickingMobileApplication, times(1)).resolveUnpick(any(), any(), any());
+		}
 	}
 
-	@Test
-	void noGrant_unpickItemEvent_postEvent_refused() throws IOException
+	@Nested
+	class PostEvent
 	{
-		loginWithPickingAccess(false, null);
-		final JsonPickingStepEvent event = event(UNPICK_ITEM_EVENT);
+		@Test
+		void unpickItemEvent_withoutGrant_refused() throws IOException
+		{
+			loginWithPickingAccess(false, null);
+			final JsonPickingStepEvent event = event(UNPICK_ITEM_EVENT);
 
-		assertThatThrownBy(() -> controller.postEvent(event))
-				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining("Access denied");
-		verify(pickingMobileApplication, never()).processStepEvent(any(), any());
+			assertAccessDenied(() -> controller.postEvent(event));
+			verify(pickingMobileApplication, never()).processStepEvent(any(), any());
+		}
+
+		@Test
+		void eventWithOnlyUnpickQty_withoutGrant_refused() throws IOException
+		{
+			loginWithPickingAccess(false, null);
+			final JsonPickingStepEvent event = event(ONLY_UNPICK_QTY_EVENT);
+
+			assertAccessDenied(() -> controller.postEvent(event));
+			verify(pickingMobileApplication, never()).processStepEvent(any(), any());
+		}
+
+		@Test
+		void eventWithOnlyUnpickProductId_withoutGrant_refused() throws IOException
+		{
+			loginWithPickingAccess(false, null);
+			final JsonPickingStepEvent event = event(ONLY_UNPICK_PRODUCT_ID_EVENT);
+
+			assertAccessDenied(() -> controller.postEvent(event));
+			verify(pickingMobileApplication, never()).processStepEvent(any(), any());
+		}
+
+		@Test
+		void pickEvent_withoutGrant_passes() throws IOException
+		{
+			loginWithPickingAccess(false, null);
+			final JsonPickingStepEvent event = event(PICK_EVENT);
+
+			controller.postEvent(event);
+
+			verify(pickingMobileApplication, times(1)).processStepEvent(any(), any());
+		}
+
+		@Test
+		void stepUnpickEvent_withoutGrant_passes() throws IOException
+		{
+			loginWithPickingAccess(false, null);
+			final JsonPickingStepEvent event = event(STEP_UNPICK_EVENT);
+
+			controller.postEvent(event);
+
+			verify(pickingMobileApplication, times(1)).processStepEvent(any(), any());
+		}
+
+		@Test
+		void unpickItemEvent_granted_passes() throws IOException
+		{
+			loginWithPickingAccess(false, unpickItemAction);
+			final JsonPickingStepEvent event = event(UNPICK_ITEM_EVENT);
+
+			controller.postEvent(event);
+
+			verify(pickingMobileApplication, times(1)).processStepEvent(any(), any());
+		}
+
+		@Test
+		void unpickItemEvent_allowAll_passes() throws IOException
+		{
+			loginWithPickingAccess(true, null);
+			final JsonPickingStepEvent event = event(UNPICK_ITEM_EVENT);
+
+			controller.postEvent(event);
+
+			verify(pickingMobileApplication, times(1)).processStepEvent(any(), any());
+		}
 	}
 
-	@Test
-	void noGrant_eventWithOnlyUnpickQty_postEvent_refused() throws IOException
+	@Nested
+	class PostEvents
 	{
-		loginWithPickingAccess(false, null);
-		final JsonPickingStepEvent event = event(ONLY_UNPICK_QTY_EVENT);
+		@Test
+		void listWithOneUnpickItemEvent_withoutGrant_refused() throws IOException
+		{
+			loginWithPickingAccess(false, null);
+			final JsonPickingEventsList events = eventsList(PICK_EVENT, UNPICK_ITEM_EVENT);
 
-		assertThatThrownBy(() -> controller.postEvent(event))
-				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining("Access denied");
-		verify(pickingMobileApplication, never()).processStepEvent(any(), any());
-	}
+			assertAccessDenied(() -> controller.postEvents(events));
+			verify(pickingMobileApplication, never()).processStepEvents(any(), any());
+		}
 
-	@Test
-	void noGrant_eventWithOnlyUnpickProductId_postEvent_refused() throws IOException
-	{
-		loginWithPickingAccess(false, null);
-		final JsonPickingStepEvent event = event(ONLY_UNPICK_PRODUCT_ID_EVENT);
+		@Test
+		void listWithOneUnpickItemEvent_granted_passes() throws IOException
+		{
+			loginWithPickingAccess(false, unpickItemAction);
+			final JsonPickingEventsList events = eventsList(PICK_EVENT, UNPICK_ITEM_EVENT);
 
-		assertThatThrownBy(() -> controller.postEvent(event))
-				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining("Access denied");
-		verify(pickingMobileApplication, never()).processStepEvent(any(), any());
-	}
+			controller.postEvents(events);
 
-	@Test
-	void noGrant_eventsListWithOneUnpickItemEvent_postEvents_refused() throws IOException
-	{
-		loginWithPickingAccess(false, null);
-		final JsonPickingEventsList events = eventsList(PICK_EVENT, UNPICK_ITEM_EVENT);
+			verify(pickingMobileApplication, times(1)).processStepEvents(any(), any());
+		}
 
-		assertThatThrownBy(() -> controller.postEvents(events))
-				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining("Access denied");
-		verify(pickingMobileApplication, never()).processStepEvents(any(), any());
-	}
+		@Test
+		void listWithOneUnpickItemEvent_allowAll_passes() throws IOException
+		{
+			loginWithPickingAccess(true, null);
+			final JsonPickingEventsList events = eventsList(PICK_EVENT, UNPICK_ITEM_EVENT);
 
-	@Test
-	void noGrant_pickEvent_postEvent_passes() throws IOException
-	{
-		loginWithPickingAccess(false, null);
-		final JsonPickingStepEvent event = event(PICK_EVENT);
+			controller.postEvents(events);
 
-		controller.postEvent(event);
-
-		verify(pickingMobileApplication, times(1)).processStepEvent(any(), any());
-	}
-
-	@Test
-	void noGrant_stepUnpickEvent_postEvent_passes() throws IOException
-	{
-		loginWithPickingAccess(false, null);
-		final JsonPickingStepEvent event = event(STEP_UNPICK_EVENT);
-
-		controller.postEvent(event);
-
-		verify(pickingMobileApplication, times(1)).processStepEvent(any(), any());
-	}
-
-	@Test
-	void granted_resolveUnpick_and_unpickItemEvent_pass() throws IOException
-	{
-		loginWithPickingAccess(false, unpickItemAction);
-		final JsonUnpickResolveRequest request = resolveRequest();
-		final JsonPickingStepEvent event = event(UNPICK_ITEM_EVENT);
-
-		controller.resolveUnpick(request);
-		controller.postEvent(event);
-
-		verify(pickingMobileApplication, times(1)).resolveUnpick(any(), any(), any());
-		verify(pickingMobileApplication, times(1)).processStepEvent(any(), any());
-	}
-
-	@Test
-	void allowAll_resolveUnpick_and_unpickItemEvent_pass() throws IOException
-	{
-		loginWithPickingAccess(true, null);
-		final JsonUnpickResolveRequest request = resolveRequest();
-		final JsonPickingStepEvent event = event(UNPICK_ITEM_EVENT);
-
-		controller.resolveUnpick(request);
-		controller.postEvent(event);
-
-		verify(pickingMobileApplication, times(1)).resolveUnpick(any(), any(), any());
-		verify(pickingMobileApplication, times(1)).processStepEvent(any(), any());
-	}
-
-	@Test
-	void allowAll_eventsListWithOneUnpickItemEvent_postEvents_passes() throws IOException
-	{
-		loginWithPickingAccess(true, null);
-		final JsonPickingEventsList events = eventsList(PICK_EVENT, UNPICK_ITEM_EVENT);
-
-		controller.postEvents(events);
-
-		verify(pickingMobileApplication, times(1)).processStepEvents(any(), any());
+			verify(pickingMobileApplication, times(1)).processStepEvents(any(), any());
+		}
 	}
 }

@@ -23,6 +23,7 @@ import org.compiere.model.I_Mobile_Application_Action_Access;
 import org.compiere.model.X_AD_Role;
 import org.compiere.util.Env;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -70,7 +71,6 @@ class MobileApplicationPermissionsCacheTest
 		action.setInternalName("unpickItem");
 		InterfaceWrapperHelper.saveRecord(action);
 
-		// a role with access to the application, but without allow-all-actions and without any action grant
 		role = InterfaceWrapperHelper.newInstance(I_AD_Role.class);
 		role.setName("role");
 		role.setUserLevel(X_AD_Role.USERLEVEL_Organization);
@@ -108,7 +108,6 @@ class MobileApplicationPermissionsCacheTest
 		return grant;
 	}
 
-	/** the role's mobile application permissions as a logged-in role gets them: through the permissions DAO */
 	private boolean loggedInRoleMayUseAction()
 	{
 		Env.setLoggedRoleId(Env.getCtx(), roleId());
@@ -117,13 +116,7 @@ class MobileApplicationPermissionsCacheTest
 				.isAllowAction(applicationId(), actionId());
 	}
 
-	/** not in beforeEach: the interceptor resets the table cache itself, which would stand in for the reset that actionGrantSavedAfterFirstRead_isVisibleAfterTableCacheReset pins */
-	private void registerPermissionsCacheResetInterceptor()
-	{
-		SpringContextHolder.registerJUnitBean(new EventLogService(new EventLogsRepository()));
-		modelInterceptorRegistry.addModelInterceptor(new SecurityMainInterceptor());
-	}
-
+	/** without {@link SecurityMainInterceptor}, so only the repository's own table cache reset can make the grant visible */
 	@Test
 	void actionGrantSavedAfterFirstRead_isVisibleAfterTableCacheReset()
 	{
@@ -142,28 +135,37 @@ class MobileApplicationPermissionsCacheTest
 				.contains(I_Mobile_Application_Action_Access.Table_Name);
 	}
 
-	@Test
-	void actionGrantSavedThroughTheInterceptor_reachesTheLoggedInRole()
+	/** saves and deletes as the Role window does: with {@link SecurityMainInterceptor} registered, no manual cache reset */
+	@Nested
+	class ThroughSecurityMainInterceptor
 	{
-		registerPermissionsCacheResetInterceptor();
+		@BeforeEach
+		void registerSecurityMainInterceptor()
+		{
+			SpringContextHolder.registerJUnitBean(new EventLogService(new EventLogsRepository()));
+			modelInterceptorRegistry.addModelInterceptor(new SecurityMainInterceptor());
+		}
 
-		assertThat(loggedInRoleMayUseAction()).isFalse(); // cached now
+		@Test
+		void savedGrant_reachesTheLoggedInRole()
+		{
+			assertThat(loggedInRoleMayUseAction()).isFalse(); // cached now
 
-		saveGrant(); // as the Role window does; no manual cache reset
+			saveGrant();
 
-		assertThat(loggedInRoleMayUseAction()).isTrue();
-	}
+			assertThat(loggedInRoleMayUseAction()).isTrue();
+		}
 
-	@Test
-	void actionGrantDeletedThroughTheInterceptor_isRevokedForTheLoggedInRole()
-	{
-		registerPermissionsCacheResetInterceptor();
-		final I_Mobile_Application_Action_Access grant = saveGrant();
+		@Test
+		void deletedGrant_isRevokedForTheLoggedInRole()
+		{
+			final I_Mobile_Application_Action_Access grant = saveGrant();
 
-		assertThat(loggedInRoleMayUseAction()).isTrue(); // cached now
+			assertThat(loggedInRoleMayUseAction()).isTrue(); // cached now
 
-		InterfaceWrapperHelper.delete(grant);
+			InterfaceWrapperHelper.delete(grant);
 
-		assertThat(loggedInRoleMayUseAction()).isFalse();
+			assertThat(loggedInRoleMayUseAction()).isFalse();
+		}
 	}
 }
