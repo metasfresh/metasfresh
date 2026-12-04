@@ -42,7 +42,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 /**
  * The calls of the "Unpack item" flow (resolve the scanned code; a step event carrying {@code unpickProductId} / {@code unpickQty})
