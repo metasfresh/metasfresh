@@ -725,8 +725,9 @@ public class MovingAverageInvoiceCostingMethodHandlerTest
 	 * difference -32.22 is split by the qty still in stock (0.4 of 0.914): stock leg -14.10, sold leg -18.12.
 	 * Every booked cost detail amount is on the cent grid, so the posting of the match balances.
 	 * <p>
-	 * Test tier: a JUnit test on purpose. Playwright: no UI surface. Cucumber: no Cucumber step creates an {@code M_InOut_Cost}
-	 * (the receipt-side cost a cost-type match refers to), and the rounding lives in this handler alone, so it is pinned here at the cost-detail level.
+	 * Test tier: a JUnit test on purpose. Playwright: no UI surface. Cucumber: the split, the rounding and the posting are shared
+	 * with material matches and are covered there by Cucumber (matchInvRoundingCent.feature); only the cost-type receipt amount
+	 * ({@code getReceiptAmount}, {@code type.isCost()} branch) is specific, and it is computed in this handler alone, so it is pinned here.
 	 */
 	@Test
 	public void costTypeMatchInv_splitIsRoundedToCents()
