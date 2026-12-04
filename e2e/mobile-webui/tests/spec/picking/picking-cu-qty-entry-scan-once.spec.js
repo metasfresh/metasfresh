@@ -1,15 +1,19 @@
 import { test } from "../../../playwright.config";
+import { expect } from "@playwright/test";
+import { SuccessToast } from "../../utils/components/SuccessToast";
+import { LAYOUT_LANGUAGES } from "../../utils/layout";
+import { txt } from "../../utils/cuQtyEntryMessages";
 import { Backend } from "../../utils/screens/Backend";
 import { PickingJobScreen } from "../../utils/screens/picking/PickingJobScreen";
 import { PickLineScanScreen } from "../../utils/screens/picking/PickLineScanScreen";
 import { GetQuantityDialog } from "../../utils/screens/picking/GetQuantityDialog";
-import { allureMeta, BEST_BEFORE, createMasterdata, restoreSysconfigsAfterEach, labelOf, MODE_MANUAL, MODE_SCAN_ONCE, MSG_NO_OPEN_TU, uniqueFormatName, openLine, scanLabel, setLUTarget, SOURCE_QTY, startJob, uniqueLot, unpackFirstBooking } from "../../utils/cuQtyEntryCommon";
+import { allureMeta, book, BEST_BEFORE, createMasterdata, restoreSysconfigsAfterEach, labelOf, MODE_MANUAL, MODE_SCAN_ONCE, MSG_NO_OPEN_TU, uniqueFormatName, openLine, scanLabel, setLUTarget, SOURCE_QTY, startJob, uniqueLot, unpackFirstBooking } from "../../utils/cuQtyEntryCommon";
 
 restoreSysconfigsAfterEach(test);
 
 /** CU quantity entry, Scan once ("one label, type a count") */
 // noinspection JSUnusedLocalSymbols
-test('Scan once: the scan screen before the first label scan has no "Weiteres TU"; the pop-up has it', async ({ page }) => {
+test('Scan once: the scan screen before the first label scan has no "Weitere TU"; the pop-up has it', async ({ page }) => {
     allureMeta('Scan once count');
 
     const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 10 }] });
@@ -33,8 +37,13 @@ test('TU opened with "Next TU", label scanned, count 5 (needs two source TUs) bo
     await scanLabel(labelOf({ masterdata, lot }));
     await PickLineScanScreen.openTU();
     await GetQuantityDialog.expectQtyEntered('');  // the field is empty after the scan
+    await GetQuantityDialog.expectOpenTURow(masterdata.packingInstructions.P1_20x4.tuName);
+    await GetQuantityDialog.expectPickedOfTarget({ picked: 0, toPick: 10 });
+    await GetQuantityDialog.expectDoneCaption('Pick');
     await GetQuantityDialog.typeQtyEntered(5);
     await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 5 }); // line open 5
+    await GetQuantityDialog.expectPickedOfTarget({ picked: 5, toPick: 10 });
+    await SuccessToast.expectBooked({ lang: 'en_US', qtyBooked: 5, picked: 5, toPick: 10 });
 
     await Backend.expect({
         pickings: {
@@ -99,13 +108,17 @@ test('Scan once: OK without an open TU is refused, nothing is booked; after "Nex
     await GetQuantityDialog.clickDoneRefused({ expectedError: MSG_NO_OPEN_TU });
 
     await GetQuantityDialog.expectQtyTarget(10);  // line still open 10
+    await GetQuantityDialog.expectPickedOfTarget({ picked: 0, toPick: 10 });
+    await SuccessToast.expectCount(0);
     await Backend.expect({
         pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [] } } } },
     });
 
     await test.step('open the TU, same booking succeeds', async () => {
         await PickLineScanScreen.openTU();
+        await GetQuantityDialog.expectOpenTURow(masterdata.packingInstructions.P1_20x4.tuName);
         await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 5 });
+        await GetQuantityDialog.expectPickedOfTarget({ picked: 5, toPick: 10 });
     });
 
     await Backend.expect({
@@ -156,14 +169,20 @@ test('open TU holding 3, count 5 (needs two source TUs) books ONE CU of 5 into i
     await scanLabel(labelOf({ masterdata, lot }));
     await PickLineScanScreen.openTU();
 
+    await GetQuantityDialog.expectPickedOfTarget({ picked: 0, toPick: 10 });
+
     await test.step('first booking: 3 into the TU (leaves 1 piece in the first source TU)', async () => {
         await GetQuantityDialog.typeQtyEntered(3);
         await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 7 });
+        await GetQuantityDialog.expectPickedOfTarget({ picked: 3, toPick: 10 });
+        await SuccessToast.expectBooked({ lang: 'en_US', qtyBooked: 3, picked: 3, toPick: 10 });
     });
 
     await test.step('second booking: 5 (1 + 4 from two source TUs), no "try again" error', async () => {
         await GetQuantityDialog.typeQtyEntered(5);
         await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 2 });
+        await GetQuantityDialog.expectPickedOfTarget({ picked: 8, toPick: 10 });
+        await SuccessToast.expectBooked({ lang: 'en_US', qtyBooked: 5, picked: 8, toPick: 10 });
     });
 
     await Backend.expect({
@@ -198,10 +217,11 @@ test('a count smaller than the open quantity is not a rejection', async ({ page 
     await GetQuantityDialog.typeQtyEntered(4);
     await GetQuantityDialog.expectNoQtyRejected();   // no reject reason asked
     await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 6 }); // line open 6
+    await GetQuantityDialog.expectPickedOfTarget({ picked: 4, toPick: 10 });
 
     await GetQuantityDialog.clickCancel();
     await PickingJobScreen.waitForScreen();
-    await PickingJobScreen.expectLineButton({ index: 1, qtyToPick: '10 Stk', qtyPicked: '4 Stk' });
+    await PickingJobScreen.expectLineButton({ index: 1, color: 'yellow', qtyToPick: '10 Stk', qtyPicked: '4 Stk' });
 
     await Backend.expect({
         pickings: {
@@ -224,13 +244,16 @@ test('the booking that reaches the open quantity finishes the line and goes back
     await scanLabel(labelOf({ masterdata }));
     await PickLineScanScreen.openTU();
 
+    await GetQuantityDialog.expectPickedOfTarget({ picked: 0, toPick: 10 });
     await GetQuantityDialog.typeQtyEntered(8);
     await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 2 });  // booked 8: the picker stays on the line
+    await GetQuantityDialog.expectPickedOfTarget({ picked: 8, toPick: 10 });
+    await SuccessToast.expectBooked({ lang: 'en_US', qtyBooked: 8, picked: 8, toPick: 10 });
 
     await GetQuantityDialog.typeQtyEntered(2);
     await GetQuantityDialog.clickDoneStayOpen();                          // booked 2: line done
     await PickingJobScreen.waitForScreen();
-    await PickingJobScreen.expectLineButton({ index: 1, qtyToPick: '10 Stk', qtyPicked: '10 Stk' });
+    await PickingJobScreen.expectLineButton({ index: 1, color: 'green', qtyToPick: '10 Stk', qtyPicked: '10 Stk' });
 
     await Backend.expect({
         pickings: {
@@ -406,4 +429,78 @@ test('Pallet target (Scan once): pallet + new TU: counts 3 and 2 book one CU eac
             hus: { tu1: { storages: { P1: '2 PCE' } }, tu2: { storages: { P1: '4 PCE' } } },
         });
     });
+});
+
+for (const lang of LAYOUT_LANGUAGES) {
+    // noinspection JSUnusedLocalSymbols
+    test(`Scan once: the scan prompt of the first screen asks for the TU (${lang})`, async ({ page: _page }) => {
+        allureMeta('Scan prompt');
+        const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 8 }], language: lang });
+        await startJob(masterdata, { qtyToDeliver: 8 });
+        await openLine({ index: 1 });
+        await PickLineScanScreen.expectScanPrompt(txt(lang, 'scanTU'));
+    });
+
+    // noinspection JSUnusedLocalSymbols
+    test(`Scan once: opening a TU says nothing is booked yet, a booking shows what was booked and the progress of the line (${lang})`, async ({ page: _page }) => {
+        allureMeta('Booking message');
+        const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 8 }], language: lang });
+        await startJob(masterdata, { qtyToDeliver: 8 });
+        await openLine({ index: 1 });
+        await scanLabel(labelOf({ masterdata }));
+        await PickLineScanScreen.openTU();
+        await SuccessToast.expectText(txt(lang, 'nextTUOpenedNothingBooked'));
+        await book({ qty: 4, expectedQtyTarget: 4 });
+        await SuccessToast.expectBooked({ lang, qtyBooked: 4, picked: 4, toPick: 8 });
+        await SuccessToast.expectCount(1); // the booking message replaced the "nothing booked yet" one
+    });
+
+    // noinspection JSUnusedLocalSymbols
+    test(`Scan once: the quantity window shows the open TU and picked / to pick (${lang})`, async ({ page: _page }) => {
+        allureMeta('Quantity window rows');
+        const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 8 }], language: lang });
+        await startJob(masterdata, { qtyToDeliver: 8 });
+        await openLine({ index: 1 });
+        await scanLabel(labelOf({ masterdata }));
+        await PickLineScanScreen.openTU();
+        await GetQuantityDialog.expectUserInfoValue({ captionKey: 'activities.picking.tuPickingTarget.Current', expectedValue: await PickLineScanScreen.readOpenTUCaption() });
+        await GetQuantityDialog.expectUserInfoValue({ captionKey: 'activities.picking.pickedOfTarget', expectedValue: '0 / 8' });
+        await book({ qty: 4, expectedQtyTarget: 4 });
+        await GetQuantityDialog.expectUserInfoValue({ captionKey: 'activities.picking.pickedOfTarget', expectedValue: '4 / 8' });
+    });
+}
+
+// noinspection JSUnusedLocalSymbols
+test('Manual line: the quantity window shows neither the open TU nor the picked row', async ({ page: _page }) => {
+    allureMeta('Quantity window rows');
+    const masterdata = await createMasterdata({
+        formatName: uniqueFormatName(),
+        orders: [{ key: 'A', qty: 8 }],
+        customers: [{ customer: 'custA', cuQtyEntryMode: MODE_MANUAL }],
+    });
+    await startJob(masterdata, { qtyToDeliver: 8 });
+    await PickingJobScreen.clickLineButton({ index: 1 });
+    await GetQuantityDialog.waitForDialog();
+    await expect(GetQuantityDialog.userInfoRow('activities.picking.tuPickingTarget.Current')).toHaveCount(0);
+    await expect(GetQuantityDialog.userInfoRow('activities.picking.pickedOfTarget')).toHaveCount(0);
+});
+
+// noinspection JSUnusedLocalSymbols
+test('Scan once: the quantity window confirms with Pick', async ({ page: _page }) => {
+    allureMeta('Quantity window confirm button');
+    const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 8 }] });
+    await startJob(masterdata, { qtyToDeliver: 8 });
+    await openLine({ index: 1 });
+    await scanLabel(labelOf({ masterdata }));
+    await GetQuantityDialog.expectDoneCaption('Pick');
+});
+
+// noinspection JSUnusedLocalSymbols
+test('Scan once: the quantity window confirms with Picken in German', async ({ page: _page }) => {
+    allureMeta('Quantity window confirm button');
+    const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 8 }], language: 'de_DE' });
+    await startJob(masterdata, { qtyToDeliver: 8 });
+    await openLine({ index: 1 });
+    await scanLabel(labelOf({ masterdata }));
+    await GetQuantityDialog.expectDoneCaption(txt('de_DE', 'confirmPick'));
 });

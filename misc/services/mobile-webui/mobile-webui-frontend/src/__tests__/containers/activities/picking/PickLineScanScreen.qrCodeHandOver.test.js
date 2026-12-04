@@ -68,7 +68,7 @@ jest.mock('../../../../reducers/wfProcesses', () => ({
   getLineById: () => ({
     productId: '1',
     productNo: 'P1',
-    packingTuPIId: null, // a line without a TU type: "Weiteres TU" goes to the TU list
+    packingTuPIId: null, // a line without a TU type: "Weitere TU" goes to the TU list
     cuQtyEntryPolicy: { isLabelRequired: true, isPackIdRequired: false, isScanOnce: true, isOneCUPerLabel: false },
   }),
   getQtyRejectedReasonsFromActivity: () => [],
@@ -104,7 +104,7 @@ describe('PickLineScanScreen: the source HU of the hop from the line screen (URL
   });
   afterAll(() => window.history.pushState({}, '', '/'));
 
-  it('"Weiteres TU" on a line without a TU type: the TU list returns to the scan screen with the same qrCode', async () => {
+  it('"Weitere TU" on a line without a TU type: the TU list returns to the scan screen with the same qrCode', async () => {
     render(
       <Provider store={createStore((state = {}) => state)}>
         <PickLineScanScreen />

@@ -11,7 +11,7 @@ import BarcodeScannerComponent from '../../../components/BarcodeScannerComponent
  * @param scanner `{ resolveScannedBarcode, onResolvedResult }` of the ONE hidden scanner of the quantity block (it reads TU (GRAI) codes
  *   and CU labels). Absent where the screen has its own visible scanner (first scan): the button then adds no second scanner.
  */
-const OpenNextTUButton = ({ isProcessing = false, onNextTU, scanner }) => (
+const OpenNextTUButton = ({ isProcessing = false, className, onNextTU, scanner }) => (
   <>
     {scanner && (
       <BarcodeScannerComponent
@@ -26,7 +26,7 @@ const OpenNextTUButton = ({ isProcessing = false, onNextTU, scanner }) => (
       captionKey="picking.nextTU"
       testId="next-tu-button"
       icon="fa-barcode"
-      className="is-link"
+      className={className ? `is-link ${className}` : 'is-link'}
       type="button"
       disabled={isProcessing}
       onClick={onNextTU}
@@ -36,6 +36,8 @@ const OpenNextTUButton = ({ isProcessing = false, onNextTU, scanner }) => (
 
 OpenNextTUButton.propTypes = {
   isProcessing: PropTypes.bool,
+  /** extra CSS class(es) of the button, e.g. `is-fullwidth` */
+  className: PropTypes.string,
   onNextTU: PropTypes.func.isRequired,
   scanner: PropTypes.shape({
     resolveScannedBarcode: PropTypes.func,

@@ -7,7 +7,7 @@ jest.mock('../../../../hooks/useMobileNavigation', () => ({ useMobileNavigation:
 describe('SelectPickTargetScreen: where the picker lands after the choice', () => {
   const history = () => ({ goBack: jest.fn(), goTo: jest.fn() });
 
-  it('opened from the scan screen ("Weiteres TU"): back to that scan screen', () => {
+  it('opened from the scan screen ("Weitere TU"): back to that scan screen', () => {
     const h = history();
     leaveSelectTargetScreen({ history: h, returnTo: '/picking/wf/w/pick/A/a/L/l/scanner' });
     expect(h.goTo).toHaveBeenCalledWith('/picking/wf/w/pick/A/a/L/l/scanner');
