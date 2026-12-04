@@ -45,6 +45,7 @@ import de.metas.invoicecandidate.api.IInvoiceLineAttribute;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import de.metas.order.IOrderBL;
 import de.metas.order.OrderId;
+import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.Builder;
 import lombok.NonNull;
@@ -80,8 +81,8 @@ public class AggregationKeyEvaluationContext implements Evaluatee2
 			.add(ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID)
 			.build();
 
-	@NonNull private final IBPartnerDAO bpartnerDAO;
-	@NonNull private final IOrderBL orderBL;
+	@NonNull private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
+	@NonNull private final IOrderBL orderBL = Services.get(IOrderBL.class);
 
 	private final I_C_Invoice_Candidate invoiceCandidate;
 	private final ImmutableSet<IInvoiceLineAttribute> invoiceLineAttributes;
@@ -93,14 +94,10 @@ public class AggregationKeyEvaluationContext implements Evaluatee2
 
 	@Builder
 	private AggregationKeyEvaluationContext(
-			@NonNull final IBPartnerDAO bpartnerDAO,
-			@NonNull final IOrderBL orderBL,
 			@NonNull final I_C_Invoice_Candidate invoiceCandidate,
 			@Nullable final I_M_InOutLine inoutLine,
 			@Nullable final Set<IInvoiceLineAttribute> invoiceLineAttributes)
 	{
-		this.bpartnerDAO = bpartnerDAO;
-		this.orderBL = orderBL;
 		this.invoiceCandidate = invoiceCandidate;
 		this._inoutLine = inoutLine != null ? Optional.of(inoutLine) : null;
 		this.invoiceLineAttributes = invoiceLineAttributes != null

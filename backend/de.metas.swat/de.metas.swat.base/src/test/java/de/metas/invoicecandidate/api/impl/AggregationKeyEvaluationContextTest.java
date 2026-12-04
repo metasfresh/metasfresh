@@ -23,9 +23,6 @@
 package de.metas.invoicecandidate.api.impl;
 
 import de.metas.aggregation.api.AggregationKey;
-import de.metas.bpartner.service.IBPartnerDAO;
-import de.metas.order.IOrderBL;
-import de.metas.util.Services;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_BPartner;
@@ -46,22 +43,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class AggregationKeyEvaluationContextTest
 {
-	private IBPartnerDAO bpartnerDAO;
-	private IOrderBL orderBL;
-
 	@BeforeEach
 	void init()
 	{
 		AdempiereTestHelper.get().init();
-		bpartnerDAO = Services.get(IBPartnerDAO.class);
-		orderBL = Services.get(IOrderBL.class);
-	}
-
-	private AggregationKeyEvaluationContext.AggregationKeyEvaluationContextBuilder contextBuilder()
-	{
-		return AggregationKeyEvaluationContext.builder()
-				.bpartnerDAO(bpartnerDAO)
-				.orderBL(orderBL);
 	}
 
 	@Nested
@@ -70,7 +55,7 @@ class AggregationKeyEvaluationContextTest
 		@Test
 		void isSupportedVariable()
 		{
-			final AggregationKeyEvaluationContext ctx = contextBuilder()
+			final AggregationKeyEvaluationContext ctx = AggregationKeyEvaluationContext.builder()
 					.invoiceCandidate(salesInvoiceCandidate(null))
 					.build();
 
@@ -82,7 +67,7 @@ class AggregationKeyEvaluationContextTest
 		{
 			final I_C_BPartner_Location shipTo = location(" NL100000010B01 ");
 
-			final AggregationKeyEvaluationContext ctx = contextBuilder()
+			final AggregationKeyEvaluationContext ctx = AggregationKeyEvaluationContext.builder()
 					.invoiceCandidate(salesInvoiceCandidate(null))
 					.inoutLine(shipmentLine(shipTo))
 					.build();
@@ -93,12 +78,12 @@ class AggregationKeyEvaluationContextTest
 		@Test
 		void shipmentLines_toDifferentShipTos_withSameVATaxID_giveSameValue()
 		{
-			final String vatOfFirstShipTo = contextBuilder()
+			final String vatOfFirstShipTo = AggregationKeyEvaluationContext.builder()
 					.invoiceCandidate(salesInvoiceCandidate(null))
 					.inoutLine(shipmentLine(location("NL100000010B01")))
 					.build()
 					.get_ValueAsString(ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID);
-			final String vatOfSecondShipTo = contextBuilder()
+			final String vatOfSecondShipTo = AggregationKeyEvaluationContext.builder()
 					.invoiceCandidate(salesInvoiceCandidate(null))
 					.inoutLine(shipmentLine(location("NL100000010B01")))
 					.build()
@@ -112,7 +97,7 @@ class AggregationKeyEvaluationContextTest
 		{
 			final I_C_BPartner_Location shipTo = location(null);
 
-			final AggregationKeyEvaluationContext ctx = contextBuilder()
+			final AggregationKeyEvaluationContext ctx = AggregationKeyEvaluationContext.builder()
 					.invoiceCandidate(salesInvoiceCandidate(null))
 					.inoutLine(shipmentLine(shipTo))
 					.build();
@@ -134,7 +119,7 @@ class AggregationKeyEvaluationContextTest
 			order.setDropShip_Location_ID(dropShipLocation.getC_BPartner_Location_ID());
 			saveRecord(order);
 
-			final AggregationKeyEvaluationContext ctx = contextBuilder()
+			final AggregationKeyEvaluationContext ctx = AggregationKeyEvaluationContext.builder()
 					.invoiceCandidate(salesInvoiceCandidate(order))
 					.build();
 
@@ -151,7 +136,7 @@ class AggregationKeyEvaluationContextTest
 			order.setC_BPartner_Location_ID(orderShipTo.getC_BPartner_Location_ID());
 			saveRecord(order);
 
-			final AggregationKeyEvaluationContext ctx = contextBuilder()
+			final AggregationKeyEvaluationContext ctx = AggregationKeyEvaluationContext.builder()
 					.invoiceCandidate(salesInvoiceCandidate(order))
 					.inoutLine(shipmentLine(location("NL100000010B01")))
 					.build();
@@ -162,7 +147,7 @@ class AggregationKeyEvaluationContextTest
 		@Test
 		void headerAggregationKey_placeholderIsResolved()
 		{
-			final AggregationKeyEvaluationContext ctx = contextBuilder()
+			final AggregationKeyEvaluationContext ctx = AggregationKeyEvaluationContext.builder()
 					.invoiceCandidate(salesInvoiceCandidate(null))
 					.inoutLine(shipmentLine(location("NL100000010B01")))
 					.build();
@@ -175,7 +160,7 @@ class AggregationKeyEvaluationContextTest
 		@Test
 		void noShipmentLineAndNoOrder()
 		{
-			final AggregationKeyEvaluationContext ctx = contextBuilder()
+			final AggregationKeyEvaluationContext ctx = AggregationKeyEvaluationContext.builder()
 					.invoiceCandidate(salesInvoiceCandidate(null))
 					.build();
 
@@ -189,7 +174,7 @@ class AggregationKeyEvaluationContextTest
 			purchaseCandidate.setIsSOTrx(false);
 			saveRecord(purchaseCandidate);
 
-			final AggregationKeyEvaluationContext ctx = contextBuilder()
+			final AggregationKeyEvaluationContext ctx = AggregationKeyEvaluationContext.builder()
 					.invoiceCandidate(purchaseCandidate)
 					.inoutLine(shipmentLine(location("NL100000010B01")))
 					.build();
