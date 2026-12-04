@@ -241,7 +241,7 @@ describe('PickingLineScanScreen: the open TU is shown in the header', () => {
         tuPickingTarget: { caption: 'TU 7' },
       });
       expect(entry.caption).not.toBe('Current');
-      expect(entry.caption).toBe('Offenes TU');
+      expect(entry.caption).toBe('Offene TU');
     } finally {
       counterpart.setLocale('en');
     }

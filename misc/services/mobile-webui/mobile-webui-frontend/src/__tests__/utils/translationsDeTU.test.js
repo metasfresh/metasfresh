@@ -13,7 +13,11 @@ describe('German texts of the next-TU flow', () => {
     expect(translations_en.picking.nextTUOpened).toBe('New TU opened – nothing booked yet');
   });
   it('header line of the open TU', () =>
-    expect(translations_de.activities.picking.tuPickingTarget.Current).toBe('Offenes TU'));
+    expect(translations_de.activities.picking.tuPickingTarget.Current).toBe('Offene TU'));
+  it('target buttons for a new LU / TU (feminine; the backend messages of the same keys are updated by migration 5837500)', () => {
+    expect(translations_de.activities.picking.pickingTarget.New).toBe('Neue LU');
+    expect(translations_de.activities.picking.tuPickingTarget.New).toBe('Neue TU');
+  });
   it('no "Kiste" left in the picking texts', () => {
     expect(JSON.stringify(translations_de)).not.toContain('Kiste');
   });

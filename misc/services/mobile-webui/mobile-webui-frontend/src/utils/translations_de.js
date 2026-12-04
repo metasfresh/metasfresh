@@ -163,7 +163,7 @@ const translations = {
       tuPickingTarget: {
         New: 'Neue TU',
         Select: 'Select Target',
-        Current: 'Offenes TU',
+        Current: 'Offene TU',
         CloseTarget: 'Schließen',
       },
       graiScan: {
