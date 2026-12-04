@@ -269,7 +269,7 @@ for (const viewport of PHONE_VIEWPORTS) {
                 mobileConfig: {
                     picking: {
                         aggregationType: 'product', createShipmentPolicy: 'CL', allowPickingAnyHU: true, allowQuickPackAll: true, shipOnCloseLU: false,
-                        pickTo: ['CU', 'LU_CU'], allowCompletingPartialPickingJob: false, allowPickingAnyCustomer: false, customers,
+                        pickTo: ['CU', 'LU_CU'], allowCompletingPartialPickingJob: false, allowPickingAnyCustomer: false, anonymousPickHUsOnTheFly: false, customers,
                     },
                 },
                 bpartners: { customer1: {}, customer2: {} },
@@ -303,8 +303,11 @@ for (const viewport of PHONE_VIEWPORTS) {
             await openProductJob(mixed);
             await PickingJobScreen.expectPickAllButtonHiddenAfterQtyAvailable();
             await layout('mixed job screen (Manual line + Scan once line), Quick Pack All hidden');
+            // AC37: a line tap without "Pick from" in a label mode is refused, so scan Pick from first (as a picker does); the tap then opens the Scan once line's scan screen
+            await PickingJobScreen.scanPickFromHU({ qrCode: mixed.handlingUnits.HU1.qrCode });
             await PickingJobScreen.clickLineButton({ index: 2 });
-            await layout('mixed job: line screen or scan screen of the Scan once line');
+            await PickLineScanScreen.waitForScreen();
+            await layout('mixed job: scan screen of the Scan once line (Pick from scanned)');
         });
 
         // noinspection JSUnusedLocalSymbols
