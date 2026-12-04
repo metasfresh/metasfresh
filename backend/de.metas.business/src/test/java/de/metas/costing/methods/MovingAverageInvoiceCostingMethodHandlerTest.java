@@ -13,6 +13,12 @@ import de.metas.costing.CostElement;
 import de.metas.costing.CostElementId;
 import de.metas.costing.CostElementType;
 import de.metas.costing.CostSegment;
+import de.metas.costing.CostSegmentAndElement;
+import de.metas.invoice.matchinv.MatchInvType;
+import org.compiere.model.I_C_Invoice;
+import org.compiere.model.I_M_InOut;
+import org.compiere.model.I_M_InOut_Cost;
+import org.compiere.model.I_M_MatchInv;
 import de.metas.costing.CostTypeId;
 import de.metas.costing.CostingDocumentRef;
 import de.metas.costing.CostingLevel;
@@ -62,7 +68,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.sql.Timestamp;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Properties;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
@@ -707,6 +715,96 @@ public class MovingAverageInvoiceCostingMethodHandlerTest
 		assertPrev(retrieveCostDetailByInOutLine(line1), "0", "0", "0", "0");
 		// second add-on: state after the first (10 @ 2, cumulated 20)
 		assertPrev(retrieveCostDetailByInOutLine(line2), "2", "10", "20", "10");
+	}
+
+	/**
+	 * A cost-type match ({@code M_MatchInv.Type} = Cost, e.g. freight): the invoiced amount 101.215 is above the cost
+	 * the receipt carried (133.444 for 0.914 matched), both are rounded to cents first (101.22 vs 133.44), and the
+	 * difference -32.22 is split by the qty still in stock (0.4 of 0.914): stock leg -14.10, sold leg -18.12.
+	 * Every booked cost detail amount is on the cent grid, so the posting of the match balances.
+	 */
+	@Test
+	public void costTypeMatchInv_splitIsRoundedToCents()
+	{
+		final CostElement overheadElement = createCostElement(CostElementType.Overhead);
+
+		final CurrentCost onHand = currentCostsRepo.getOrCreateForUpdate(CostSegmentAndElement.of(costSegment(orgId1), overheadElement.getId()));
+		onHand.addToCurrentQtyAndCumulate(Quantity.of("0.4", eachUOM), CostAmount.zero(euroCurrencyId));
+		currentCostsRepo.save(onHand);
+
+		final int matchInvId = createCostTypeMatchInv(overheadElement, "133.444", "0.914");
+
+		handler.createOrUpdateCost(
+				costDetailCreateRequest()
+						.costElement(overheadElement)
+						.documentRef(CostingDocumentRef.ofMatchInvoiceId(matchInvId))
+						.amt(CostAmount.of(new BigDecimal("101.215"), euroCurrencyId))
+						.qty(Quantity.of("0.914", eachUOM))
+						.build());
+
+		final List<I_M_CostDetail> costDetails = Services.get(IQueryBL.class)
+				.createQueryBuilderOutOfTrx(I_M_CostDetail.class)
+				.addEqualsFilter(I_M_CostDetail.COLUMNNAME_M_MatchInv_ID, matchInvId)
+				.create()
+				.list();
+		assertThat(costDetails)
+				.extracting(cd -> CostAmountType.ofCode(cd.getM_CostDetail_Type()) + "=" + cd.getAmt().stripTrailingZeros().toPlainString())
+				.containsExactlyInAnyOrder("MAIN=101.22", "ADJUSTMENT=-14.1", "ALREADY_SHIPPED=-18.12");
+	}
+
+	private int createCostTypeMatchInv(final CostElement costElement, final String inoutCostAmt, final String qty)
+	{
+		final Timestamp now = Timestamp.from(instant("2020-08-13"));
+
+		final I_C_Invoice invoice = newInstanceOutOfTrx(I_C_Invoice.class);
+		saveRecord(invoice);
+
+		final I_M_InOut inout = newInstanceOutOfTrx(I_M_InOut.class);
+		inout.setAD_Org_ID(orgId1.getRepoId());
+		inout.setDateAcct(now);
+		saveRecord(inout);
+
+		final I_M_InOutLine inoutLine = newInstanceOutOfTrx(I_M_InOutLine.class);
+		inoutLine.setM_InOut_ID(inout.getM_InOut_ID());
+		saveRecord(inoutLine);
+
+		final I_M_InOut_Cost inoutCost = newInstanceOutOfTrx(I_M_InOut_Cost.class);
+		inoutCost.setAD_Org_ID(orgId1.getRepoId());
+		inoutCost.setC_Order_Cost_ID(1);
+		inoutCost.setC_Order_Cost_Detail_ID(1);
+		inoutCost.setC_Order_ID(1);
+		inoutCost.setC_OrderLine_ID(1);
+		inoutCost.setM_InOut_ID(inout.getM_InOut_ID());
+		inoutCost.setM_InOutLine_ID(inoutLine.getM_InOutLine_ID());
+		inoutCost.setC_Cost_Type_ID(1);
+		inoutCost.setM_CostElement_ID(costElement.getId().getRepoId());
+		inoutCost.setC_UOM_ID(eachUOM.getC_UOM_ID());
+		inoutCost.setQty(new BigDecimal(qty));
+		inoutCost.setC_Currency_ID(euroCurrencyId.getRepoId());
+		inoutCost.setCostAmount(new BigDecimal(inoutCostAmt));
+		saveRecord(inoutCost);
+
+		final I_M_MatchInv matchInv = newInstanceOutOfTrx(I_M_MatchInv.class);
+		matchInv.setAD_Org_ID(orgId1.getRepoId());
+		matchInv.setType(MatchInvType.Cost.getCode());
+		matchInv.setC_Invoice_ID(invoice.getC_Invoice_ID());
+		matchInv.setC_InvoiceLine_ID(1);
+		matchInv.setM_InOut_ID(inout.getM_InOut_ID());
+		matchInv.setM_InOutLine_ID(inoutLine.getM_InOutLine_ID());
+		matchInv.setDateTrx(now);
+		matchInv.setDateAcct(now);
+		matchInv.setM_Product_ID(productId.getRepoId());
+		matchInv.setC_UOM_ID(eachUOM.getC_UOM_ID());
+		matchInv.setQty(new BigDecimal(qty));
+		matchInv.setQtyInUOM(new BigDecimal(qty));
+		matchInv.setM_InOut_Cost_ID(inoutCost.getM_InOut_Cost_ID());
+		matchInv.setC_Cost_Type_ID(1);
+		matchInv.setM_CostElement_ID(costElement.getId().getRepoId());
+		matchInv.setC_Currency_ID(euroCurrencyId.getRepoId());
+		matchInv.setCostAmount(new BigDecimal(inoutCostAmt));
+		matchInv.setCostAmountInvoiced(new BigDecimal("101.215"));
+		saveRecord(matchInv);
+		return matchInv.getM_MatchInv_ID();
 	}
 
 	private CostElement createCostElement(final CostElementType type)
