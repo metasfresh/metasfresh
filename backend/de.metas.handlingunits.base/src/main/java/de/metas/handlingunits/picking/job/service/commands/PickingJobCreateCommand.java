@@ -8,6 +8,7 @@ import de.metas.bpartner.BPartnerLocationId;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.picking.PickingCandidateService;
 import de.metas.handlingunits.picking.config.mobileui.MobileUIPickingUserProfileService;
+import de.metas.handlingunits.picking.config.mobileui.PickToStructure;
 import de.metas.handlingunits.picking.job.model.PickingJob;
 import de.metas.handlingunits.picking.job.model.ScheduledPackageable;
 import de.metas.handlingunits.picking.job.model.ScheduledPackageableList;
@@ -118,6 +119,7 @@ public class PickingJobCreateCommand
 			// caption is shown as soon as the job is opened — before any parcel (LU/TU select/close) event.
 			// All lines share one carrier → that carrier; divergent → null (shown per-line in the line view).
 			pickingJob = pickingJob.withHeaderCarrierFromUnprocessedLines();
+			pickingJob = withDefaultTUPickingTargetIfEnabled(pickingJob);
 			pickingJobRepository.save(pickingJob);
 
 			huService.reservePickFromHUs(pickingJob);
@@ -137,6 +139,25 @@ public class PickingJobCreateCommand
 
 			throw AdempiereException.wrapIfNeeded(createJobException);
 		}
+	}
+
+	/**
+	 * If the picking profile asks for it, starts the job with the default-for-picking packing instructions as its current TU.
+	 * Only for jobs with a job-level (not line-level) pick target, and only if the profile allows picking into TUs.
+	 */
+	@NonNull
+	private PickingJob withDefaultTUPickingTargetIfEnabled(@NonNull final PickingJob pickingJob)
+	{
+		if (!configService.getProfile().isAutoSetCurrentTU()
+				|| pickingJob.isLineLevelPickTarget()
+				|| !configService.getPickingJobOptions(pickingJob.getCustomerId()).getAllowedPickToStructures().isStrictlyAllowed(PickToStructure.TU))
+		{
+			return pickingJob;
+		}
+
+		return huService.getDefaultTUPickingTarget()
+				.map(target -> pickingJob.withTuPickingTarget(null, target))
+				.orElse(pickingJob);
 	}
 
 	@NonNull
