@@ -40,6 +40,8 @@ import com.google.common.collect.ImmutableSet;
 
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.bpartner.service.IBPartnerDAO;
+import de.metas.inout.IInOutDAO;
+import de.metas.inout.InOutId;
 import de.metas.inout.invoicecandidate.M_InOutLine_Handler;
 import de.metas.invoicecandidate.api.IInvoiceLineAttribute;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
@@ -83,6 +85,7 @@ public class AggregationKeyEvaluationContext implements Evaluatee2
 
 	@NonNull private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
 	@NonNull private final IOrderBL orderBL = Services.get(IOrderBL.class);
+	@NonNull private final IInOutDAO inoutDAO = Services.get(IInOutDAO.class);
 
 	private final I_C_Invoice_Candidate invoiceCandidate;
 	private final ImmutableSet<IInvoiceLineAttribute> invoiceLineAttributes;
@@ -170,13 +173,14 @@ public class AggregationKeyEvaluationContext implements Evaluatee2
 		final I_M_InOutLine inoutLine = getInOutLine().orElse(null);
 		if (inoutLine != null)
 		{
-			final I_M_InOut inout = inoutLine.getM_InOut();
+			final I_M_InOut inout = inoutDAO.getById(InOutId.ofRepoId(inoutLine.getM_InOut_ID()));
 			return Optional.of(BPartnerLocationId.ofRepoId(inout.getC_BPartner_ID(), inout.getC_BPartner_Location_ID()));
 		}
 
-		final I_C_Order order = invoiceCandidate.getC_Order();
-		if (order != null)
+		final OrderId orderId = OrderId.ofRepoIdOrNull(invoiceCandidate.getC_Order_ID());
+		if (orderId != null)
 		{
+			final I_C_Order order = orderBL.getById(orderId);
 			return Optional.of(BPartnerLocationId.ofRepoId(order.getC_BPartner_ID(), order.getC_BPartner_Location_ID()));
 		}
 
