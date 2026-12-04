@@ -9,6 +9,7 @@ import { SalesOrderPage } from '../utils/pages/SalesOrderPage';
 import { ShipmentSchedulePage } from '../utils/pages/ShipmentSchedulePage';
 import { InvoiceCandidatePage } from '../utils/pages/InvoiceCandidatePage';
 import { InvoicePage } from '../utils/pages/InvoicePage';
+import { AdvancedEdit } from '../utils/AdvancedEdit';
 import { FRONTEND_BASE_URL, SLOW_ACTION_TIMEOUT } from '../utils/common';
 import { WEBAPI_BASE_URL, getFieldData, getRecordData } from '../utils/WebAPIValidation';
 import { BUSINESS_PARTNER_WINDOW_ID, SALES_ORDER_WINDOW_ID, SALES_INVOICE_WINDOW_ID } from '../utils/WindowIds';
@@ -21,12 +22,13 @@ import { BUSINESS_PARTNER_WINDOW_ID, SALES_ORDER_WINDOW_ID, SALES_INVOICE_WINDOW
  *
  * A completed sales invoice whose lines are tax-free intra-Community (EN 16931 category K) and shipped to a
  * location with a VAT ID of its own carries that VAT ID (C_Invoice.BuyerVATaxID, stored at completion).
- * The field sits in the invoice header, is read-only and shows only when it has a value (DisplayLogic).
+ * The field is a snapshot of the master data at completion, so it sits in Advanced Edit (Alt+E), not in the standard
+ * header view; it is read-only and shows only when it has a value (DisplayLogic).
  *
  * Two real flows (order -> shipment -> invoice candidates -> invoice, as in zugferd-invoice.spec.js):
  *  1. Dutch buyer whose delivery location carries its own Dutch VAT ID: the 0 % tax-free intra-Community tax of the
- *     core master data applies, the invoice shows the field with that VAT ID, read-only.
- *  2. German buyer (domestic, 19 %): no buyer VAT ID stored, the field is absent.
+ *     core master data applies; the field is not in the standard view, and Advanced Edit shows it with that VAT ID, read-only.
+ *  2. German buyer (domestic, 19 %): no buyer VAT ID stored, the field is absent (standard view and Advanced Edit).
  *
  * Assertions use only language-invariant identifiers (.form-field-<ColumnName>, fieldsByName.<ColumnName>),
  * and the spec runs in en_US and de_DE. Names and VAT IDs are synthetic.
@@ -151,13 +153,14 @@ testCases.forEach(({ language, label }) => {
 
 ### Test Scenario
 The completed tax-free intra-Community sales invoice carries the buyer's VAT ID of the delivery location.
-The read-only field must show it on the invoice window (167); on a domestic invoice it must not be shown.
+The read-only field must show it in Advanced Edit (Alt+E) of the invoice window (167), not in the standard view;
+on a domestic invoice it must not be shown at all.
 
 ### Flow
 1. createMasterdata: German seller (org bpartner), Dutch buyer + German buyer, product + prices
 2. Set the Dutch VAT ID on the Dutch delivery location (partner window, "Address" tab)
-3. Order -> shipment -> invoice for the Dutch buyer; assert the field shows the VAT ID and is read-only
-4. Same flow for the German buyer; assert the field is absent and the stored buyer VAT ID is empty
+3. Order -> shipment -> invoice for the Dutch buyer; assert the field is not in the standard view, and Advanced Edit shows the VAT ID read-only
+4. Same flow for the German buyer; assert the field is absent (standard view and Advanced Edit) and the stored buyer VAT ID is empty
       `);
 
       test.setTimeout(420000);
@@ -217,14 +220,23 @@ The read-only field must show it on the invoice window (167); on a domestic invo
         })
       );
 
-      await test.step('Invoice shows the read-only buyer VAT ID', async () => {
+      await test.step('Invoice: the buyer VAT ID is not in the standard view', async () => {
         const docStatus = await getFieldData(SALES_INVOICE_WINDOW_ID, inScopeInvoiceId, 'DocStatus');
         expect(docStatus.value.key).toBe('CO');
 
         await page.goto(`${FRONTEND_BASE_URL}/window/${SALES_INVOICE_WINDOW_ID}/${inScopeInvoiceId}`);
         await waitForInvoiceDetail(page);
+        await expect(page.locator(BUYER_VAT_FIELD), 'the buyer VAT ID field is in Advanced Edit only').toHaveCount(0);
 
-        const field = page.locator(BUYER_VAT_FIELD);
+        const screenshot = await page.screenshot();
+        await test.info().attach(`in-scope-standard-view-${language}.png`, { path: await saveScreenshot(screenshot, `in-scope-standard-view-${language}.png`), contentType: 'image/png' });
+        allure.attachment('In scope: standard view without the buyer VAT ID field', screenshot, 'image/png');
+      });
+
+      await test.step('Invoice: Advanced Edit shows the read-only buyer VAT ID', async () => {
+        await AdvancedEdit.open();
+
+        const field = page.locator(`.panel-modal-content ${BUYER_VAT_FIELD}`);
         await expect(field).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
         const input = field.locator('input, textarea').first();
         await expect(input).toHaveValue(NL_LOCATION_VAT_ID);
@@ -237,7 +249,9 @@ The read-only field must show it on the invoice window (167); on a domestic invo
         await field.scrollIntoViewIfNeeded();
         const screenshot = await page.screenshot();
         await test.info().attach(`in-scope-field-visible-${language}.png`, { path: await saveScreenshot(screenshot, `in-scope-field-visible-${language}.png`), contentType: 'image/png' });
-        allure.attachment('In scope: buyer VAT ID field', screenshot, 'image/png');
+        allure.attachment('In scope: buyer VAT ID field in Advanced Edit', screenshot, 'image/png');
+
+        await AdvancedEdit.close();
       });
 
       // === Domestic: no buyer VAT ID, no field ===
@@ -257,6 +271,9 @@ The read-only field must show it on the invoice window (167); on a domestic invo
         await page.goto(`${FRONTEND_BASE_URL}/window/${SALES_INVOICE_WINDOW_ID}/${domesticInvoiceId}`);
         await waitForInvoiceDetail(page);
         await expect(page.locator(BUYER_VAT_FIELD)).toHaveCount(0);
+        await AdvancedEdit.open();
+        await expect(page.locator(`.panel-modal-content ${BUYER_VAT_FIELD}`), 'no buyer VAT ID field in Advanced Edit either').toHaveCount(0);
+        await AdvancedEdit.close();
 
         const record = await getRecordData(SALES_INVOICE_WINDOW_ID, domesticInvoiceId);
         const buyerVatId = record.fieldsByName.BuyerVATaxID;

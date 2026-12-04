@@ -39,9 +39,13 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableSet;
 
 import de.metas.bpartner.BPartnerLocationId;
+import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.inout.invoicecandidate.M_InOutLine_Handler;
 import de.metas.invoicecandidate.api.IInvoiceLineAttribute;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
+import de.metas.order.IOrderBL;
+import de.metas.util.Services;
+import de.metas.util.StringUtils;
 import lombok.Builder;
 import lombok.NonNull;
 
@@ -61,12 +65,19 @@ public class AggregationKeyEvaluationContext implements Evaluatee2
 	public static final String ATTRIBUTE_CODE_AggregatePer_InOut_BPLocation_ID = "InOut_BPL_ID";
 	@VisibleForTesting
 	public static final String ATTRIBUTE_CODE_AggregatePer_ProductAttributes = "ProductAttributes";
+	/**
+	 * Sales only: the delivery location's own VAT ID (the buyer's VAT ID of the delivery address, never the partner's header VAT ID),
+	 * so that invoice candidates whose deliveries carry different buyer VAT IDs never end up on the same invoice.
+	 */
+	@VisibleForTesting
+	public static final String ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID = "ShipTo_BuyerVATaxID";
 
 	/** All supported attribute codes */
 	private static final Set<String> ATTRIBUTE_CODES = ImmutableSet.<String> builder()
 			.add(ATTRIBUTE_CODE_AggregatePer_M_InOut_ID)
 			.add(ATTRIBUTE_CODE_AggregatePer_InOut_BPLocation_ID)
 			.add(ATTRIBUTE_CODE_AggregatePer_ProductAttributes)
+			.add(ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID)
 			.build();
 
 	private final I_C_Invoice_Candidate invoiceCandidate;
@@ -110,6 +121,10 @@ public class AggregationKeyEvaluationContext implements Evaluatee2
 		else if (ATTRIBUTE_CODE_AggregatePer_ProductAttributes.equals(variableName))
 		{
 			return getInvoiceLineAttributesKey().toString();
+		}
+		else if (ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID.equals(variableName))
+		{
+			return computeShipToBuyerVATaxID().orElse("-");
 		}
 
 		return null;
@@ -162,6 +177,45 @@ public class AggregationKeyEvaluationContext implements Evaluatee2
 		}
 
 		return Optional.empty();
+	}
+
+	/**
+	 * The ship-to of the shipment line; without a shipment line, the order's ship-to (the drop-ship location, if any).
+	 * Only the location's own VAT ID counts, like for the buyer VAT ID snapshot of the invoice.
+	 */
+	private Optional<String> computeShipToBuyerVATaxID()
+	{
+		if (!invoiceCandidate.isSOTrx())
+		{
+			return Optional.empty();
+		}
+
+		final BPartnerLocationId shipToLocationId = computeShipToLocationIdForBuyerVATaxID();
+		if (shipToLocationId == null)
+		{
+			return Optional.empty();
+		}
+
+		return StringUtils.trimBlankToOptional(Services.get(IBPartnerDAO.class).getBPartnerLocationByIdEvenInactive(shipToLocationId).getVATaxID());
+	}
+
+	@Nullable
+	private BPartnerLocationId computeShipToLocationIdForBuyerVATaxID()
+	{
+		final I_M_InOutLine inoutLine = getInOutLine().orElse(null);
+		if (inoutLine != null)
+		{
+			final I_M_InOut inout = inoutLine.getM_InOut();
+			return BPartnerLocationId.ofRepoIdOrNull(inout.getC_BPartner_ID(), inout.getC_BPartner_Location_ID());
+		}
+
+		final I_C_Order order = invoiceCandidate.getC_Order();
+		if (order != null)
+		{
+			return Services.get(IOrderBL.class).getShipToLocationId(order).getBpartnerLocationId();
+		}
+
+		return null;
 	}
 
 	public ArrayKey getInvoiceLineAttributesKey()
