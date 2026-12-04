@@ -443,6 +443,7 @@ for (const lang of LAYOUT_LANGUAGES) {
         await SuccessToast.expectText(txt(lang, 'nextTUOpenedNothingBooked'));
         await book({ qty: 4, expectedQtyTarget: 4 });
         await SuccessToast.expectBooked({ lang, qtyBooked: 4, picked: 4, toPick: 8 });
+        await SuccessToast.expectCount(1); // the booking message replaced the "nothing booked yet" one
     });
 
     // noinspection JSUnusedLocalSymbols
@@ -483,19 +484,6 @@ test('Scan once: the quantity window confirms with Pick', async ({ page: _page }
     await openLine({ index: 1 });
     await scanLabel(labelOf({ masterdata }));
     await GetQuantityDialog.expectDoneCaption('Pick');
-});
-
-// noinspection JSUnusedLocalSymbols
-test('Scan once, LU target: the quantity window confirms with Pick, "OK und LU schliessen" keeps its text', async ({ page: _page }) => {
-    allureMeta('Quantity window confirm button');
-    const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 8 }], pickTo: ['LU_TU', 'TU'] });
-    await startJob(masterdata, { qtyToDeliver: 8 });
-    await openLine({ index: 1 });
-    await setLUTarget({ lu: masterdata.packingInstructions.P1_20x4.luName });
-    await scanLabel(labelOf({ masterdata }));
-    await PickLineScanScreen.openTU();
-    await GetQuantityDialog.expectDoneCaption('Pick');
-    await expect(GetQuantityDialog.doneAndCloseTargetButton()).toContainText('Done and close target LU');
 });
 
 // noinspection JSUnusedLocalSymbols

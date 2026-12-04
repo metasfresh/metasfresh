@@ -1,4 +1,5 @@
 import {
+  computeConfirmCaptionKey,
   computeQtyWindowUserInfo,
   computeScanPromptText,
 } from '../../../../containers/activities/picking/PickLineScanScreen';
@@ -37,4 +38,11 @@ describe('computeQtyWindowUserInfo', () => {
     ]));
   it('manual line: no rows', () =>
     expect(computeQtyWindowUserInfo({ ...base, isLabelRequiredLine: false, tuPickingTarget: null })).toBeUndefined());
+});
+
+describe('computeConfirmCaptionKey', () => {
+  it('label line: Pick', () =>
+    expect(computeConfirmCaptionKey({ isLabelRequiredLine: true })).toBe('activities.picking.confirmPick'));
+  it('manual line: standard caption (undefined)', () =>
+    expect(computeConfirmCaptionKey({ isLabelRequiredLine: false })).toBeUndefined());
 });

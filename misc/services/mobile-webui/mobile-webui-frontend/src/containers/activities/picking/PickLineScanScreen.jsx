@@ -62,7 +62,7 @@ import {
 } from '../../../apps/picking/cuQtyEntry/cuLabel';
 import { parseGraiFromRawInput } from '../../../utils/grai';
 import OpenNextTUButton from '../../../apps/picking/cuQtyEntry/OpenNextTUButton';
-import { useOpenNextTU } from '../../../apps/picking/cuQtyEntry/useOpenNextTU';
+import { NEXT_TU_TOAST_KEY, useOpenNextTU } from '../../../apps/picking/cuQtyEntry/useOpenNextTU';
 import { UserMessageError } from '../../../utils/UserMessageError';
 import { computePickFromRefusalMessageKey } from '../../../apps/picking/cuQtyEntry/pickFromStep';
 import {
@@ -294,7 +294,7 @@ const PickLineScanScreen = () => {
       readAttributes={readAttributes}
       scanHUPlaceholderText={scanHUPlaceholderText}
       userInfo={qtyWindowUserInfo}
-      confirmCaptionKey="activities.picking.confirmPick"
+      confirmCaptionKey={computeConfirmCaptionKey({ isLabelRequiredLine })}
       {...toQtyEntryBehaviorProps(cuQtyEntryPolicy)}
       suggestedQty={computeSuggestedQtyOnScan({ pendingScan: isKeptQtyUsed ? null : pendingScan, suggestedQty })}
       isShowCloseTargetButton={!!luPickingTarget}
@@ -371,6 +371,14 @@ export const computeQtyWindowUserInfo = ({ isLabelRequiredLine, tuPickingTarget,
   });
   return rows;
 };
+
+/**
+ * Caption of the confirm button of the quantity window: "Pick" in the two label modes (Scan once / Scan each CU);
+ * undefined for a Manual line, which keeps the standard "OK" / "Done".
+ */
+// @VisibleForTesting
+export const computeConfirmCaptionKey = ({ isLabelRequiredLine }) =>
+  isLabelRequiredLine ? 'activities.picking.confirmPick' : undefined;
 
 // @VisibleForTesting
 export const computeQtyUnitProps = ({ pickingUnit, packingItemName }) =>
@@ -767,6 +775,7 @@ const showBookedToast = ({ state, wfProcessId, activityId, lineId, qty, uom }) =
       }),
     }),
     position: 'top-center',
-    replaceKey: 'picking.booked',
+    // replaces the "New TU opened - nothing booked yet" message: never both on screen
+    replaceKey: NEXT_TU_TOAST_KEY,
   });
 };

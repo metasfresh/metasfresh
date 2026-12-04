@@ -948,12 +948,18 @@ test('"Next TU" with a count typed: the tap books nothing, the next Pick books t
     await openLine({ index: 1 });
     await scanLabel(labelOf({ masterdata }));
     await PickLineScanScreen.openTU();
+    await book({ qty: 2, expectedQtyTarget: 6 });
     await GetQuantityDialog.typeQtyEntered(4);
     await PickLineScanScreen.nextTU();
-    await GetQuantityDialog.expectUserInfoValue({ captionKey: 'activities.picking.pickedOfTarget', expectedValue: '0 / 8' });
-    await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 4 });
-    await GetQuantityDialog.expectUserInfoValue({ captionKey: 'activities.picking.pickedOfTarget', expectedValue: '4 / 8' });
-    await Backend.expect({ pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [qtyPickedRow({ qty: 4, vhu: 'vhu1', tu: 'tu1' })] } } } } });
+    // the tap booked nothing
+    await GetQuantityDialog.expectUserInfoValue({ captionKey: 'activities.picking.pickedOfTarget', expectedValue: '2 / 8' });
+    await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 2 });
+    await GetQuantityDialog.expectUserInfoValue({ captionKey: 'activities.picking.pickedOfTarget', expectedValue: '6 / 8' });
+    // the 4 went into a second TU, the 2 stay in the first
+    await Backend.expect({
+        pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [qtyPickedRow({ qty: 2, vhu: 'vhu1', tu: 'tu1' }), qtyPickedRow({ qty: 4, vhu: 'vhu2', tu: 'tu2' })] } } } },
+        hus: { tu1: { storages: { P1: '2 PCE' } }, tu2: { storages: { P1: '4 PCE' } } },
+    });
 });
 
 // noinspection JSUnusedLocalSymbols
@@ -991,7 +997,7 @@ test('"Gebinde" list: when the backend refuses the chosen crate type, the error 
 
 // noinspection JSUnusedLocalSymbols
 test('"Pick from" not scanned: tapping the line stays on the job screen with the message', async ({ page }) => {
-    allureMeta('Next TU button');
+    allureMeta('Pick from refused');
 
     const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 8 }] });
     await startJob(masterdata, { qtyToDeliver: 8, scanPickFrom: false });

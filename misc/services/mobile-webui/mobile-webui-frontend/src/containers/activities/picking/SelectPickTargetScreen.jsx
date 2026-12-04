@@ -38,9 +38,10 @@ export const leaveSelectTargetScreen = ({ history, returnTo }) => {
  */
 // @VisibleForTesting
 export const runTargetCallAndLeave = ({ call, history, returnTo }) =>
-  call()
-    .then(() => leaveSelectTargetScreen({ history, returnTo }))
-    .catch((error) => toastErrorFromObj(error));
+  call().then(
+    () => leaveSelectTargetScreen({ history, returnTo }),
+    (error) => toastErrorFromObj(error)
+  );
 
 export const SelectPickTargetScreen = () => {
   const { history, url, wfProcessId, activityId, lineId, type } = useScreenDefinition({
