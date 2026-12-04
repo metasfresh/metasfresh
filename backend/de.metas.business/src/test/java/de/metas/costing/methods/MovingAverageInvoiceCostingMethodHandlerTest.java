@@ -14,11 +14,6 @@ import de.metas.costing.CostElementId;
 import de.metas.costing.CostElementType;
 import de.metas.costing.CostSegment;
 import de.metas.costing.CostSegmentAndElement;
-import de.metas.invoice.matchinv.MatchInvType;
-import org.compiere.model.I_C_Invoice;
-import org.compiere.model.I_M_InOut;
-import org.compiere.model.I_M_InOut_Cost;
-import org.compiere.model.I_M_MatchInv;
 import de.metas.costing.CostTypeId;
 import de.metas.costing.CostingDocumentRef;
 import de.metas.costing.CostingLevel;
@@ -32,6 +27,7 @@ import de.metas.currency.CurrencyCode;
 import de.metas.currency.CurrencyPrecision;
 import de.metas.currency.CurrencyRepository;
 import de.metas.currency.impl.PlainCurrencyDAO;
+import de.metas.invoice.matchinv.MatchInvType;
 import de.metas.invoice.matchinv.service.MatchInvoiceService;
 import de.metas.money.CurrencyId;
 import de.metas.order.costs.OrderCostService;
@@ -52,10 +48,14 @@ import org.adempiere.test.AdempiereTestWatcher;
 import org.compiere.model.I_C_AcctSchema;
 import org.compiere.model.I_C_AcctSchema_Default;
 import org.compiere.model.I_C_AcctSchema_GL;
+import org.compiere.model.I_C_Invoice;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_CostDetail;
 import org.compiere.model.I_M_CostElement;
+import org.compiere.model.I_M_InOut;
 import org.compiere.model.I_M_InOutLine;
+import org.compiere.model.I_M_InOut_Cost;
+import org.compiere.model.I_M_MatchInv;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_Product_Category_Acct;
 import org.compiere.util.Env;
@@ -66,9 +66,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.sql.Timestamp;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Properties;
@@ -718,7 +718,7 @@ public class MovingAverageInvoiceCostingMethodHandlerTest
 	}
 
 	/**
-	 * A cost-type match ({@code M_MatchInv.Type} = Cost, e.g. freight): the invoiced amount 101.215 is above the cost
+	 * A cost-type match ({@code M_MatchInv.Type} = Cost, e.g. freight): the invoiced amount 101.215 is below the cost
 	 * the receipt carried (133.444 for 0.914 matched), both are rounded to cents first (101.22 vs 133.44), and the
 	 * difference -32.22 is split by the qty still in stock (0.4 of 0.914): stock leg -14.10, sold leg -18.12.
 	 * Every booked cost detail amount is on the cent grid, so the posting of the match balances.
@@ -732,13 +732,14 @@ public class MovingAverageInvoiceCostingMethodHandlerTest
 		onHand.addToCurrentQtyAndCumulate(Quantity.of("0.4", eachUOM), CostAmount.zero(euroCurrencyId));
 		currentCostsRepo.save(onHand);
 
-		final int matchInvId = createCostTypeMatchInv(overheadElement, "133.444", "0.914");
+		final String invoicedAmt = "101.215";
+		final int matchInvId = createCostTypeMatchInv(overheadElement, "133.444", "0.914", invoicedAmt);
 
 		handler.createOrUpdateCost(
 				costDetailCreateRequest()
 						.costElement(overheadElement)
 						.documentRef(CostingDocumentRef.ofMatchInvoiceId(matchInvId))
-						.amt(CostAmount.of(new BigDecimal("101.215"), euroCurrencyId))
+						.amt(CostAmount.of(new BigDecimal(invoicedAmt), euroCurrencyId))
 						.qty(Quantity.of("0.914", eachUOM))
 						.build());
 
@@ -752,7 +753,7 @@ public class MovingAverageInvoiceCostingMethodHandlerTest
 				.containsExactlyInAnyOrder("MAIN=101.22", "ADJUSTMENT=-14.1", "ALREADY_SHIPPED=-18.12");
 	}
 
-	private int createCostTypeMatchInv(final CostElement costElement, final String inoutCostAmt, final String qty)
+	private int createCostTypeMatchInv(final CostElement costElement, final String inoutCostAmt, final String qty, final String invoicedAmt)
 	{
 		final Timestamp now = Timestamp.from(instant("2020-08-13"));
 
@@ -802,7 +803,7 @@ public class MovingAverageInvoiceCostingMethodHandlerTest
 		matchInv.setM_CostElement_ID(costElement.getId().getRepoId());
 		matchInv.setC_Currency_ID(euroCurrencyId.getRepoId());
 		matchInv.setCostAmount(new BigDecimal(inoutCostAmt));
-		matchInv.setCostAmountInvoiced(new BigDecimal("101.215"));
+		matchInv.setCostAmountInvoiced(new BigDecimal(invoicedAmt));
 		saveRecord(matchInv);
 		return matchInv.getM_MatchInv_ID();
 	}
