@@ -196,7 +196,8 @@ class AggregationKeyEvaluationContextTest
 					.build();
 
 			assertThatThrownBy(() -> ctx.get_ValueAsString(ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID))
-					.isNotInstanceOf(NullPointerException.class);
+					.isNotInstanceOf(NullPointerException.class)
+					.hasMessageContaining("BPartner location not found");
 		}
 
 		@Test
