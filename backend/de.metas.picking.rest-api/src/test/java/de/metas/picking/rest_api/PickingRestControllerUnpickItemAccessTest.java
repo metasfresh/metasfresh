@@ -58,6 +58,10 @@ class PickingRestControllerUnpickItemAccessTest
 			+ "\"type\":\"PICK\",\"huQRCode\":\"qr\",\"qtyPicked\":1}";
 	private static final String STEP_UNPICK_EVENT = "{\"wfProcessId\":\"picking-1\",\"wfActivityId\":\"a\",\"pickingLineId\":\"l\",\"pickingStepId\":\"s\","
 			+ "\"type\":\"UNPICK\",\"huQRCode\":\"qr\"}";
+	private static final String ONLY_UNPICK_QTY_EVENT = "{\"wfProcessId\":\"picking-1\",\"wfActivityId\":\"a\",\"pickingLineId\":\"l\",\"pickingStepId\":\"s\","
+			+ "\"type\":\"UNPICK\",\"huQRCode\":\"qr\",\"unpickQty\":2}";
+	private static final String ONLY_UNPICK_PRODUCT_ID_EVENT = "{\"wfProcessId\":\"picking-1\",\"wfActivityId\":\"a\",\"pickingLineId\":\"l\",\"pickingStepId\":\"s\","
+			+ "\"type\":\"UNPICK\",\"huQRCode\":\"qr\",\"unpickProductId\":\"1000001\"}";
 	private static final String RESOLVE_REQUEST = "{\"wfProcessId\":\"picking-1\",\"scannedCode\":\"code\"}";
 
 	private PickingMobileApplication pickingMobileApplication;
@@ -148,6 +152,13 @@ class PickingRestControllerUnpickItemAccessTest
 		return JsonObjectMapperHolder.sharedJsonObjectMapper().readValue(RESOLVE_REQUEST, JsonUnpickResolveRequest.class);
 	}
 
+	/** the migration, the frontend ({@code actions.includes('unpickItem')}) and the e2e spec use this literal */
+	@Test
+	void unpickItemAction_internalName_isUnpickItem()
+	{
+		assertThat(PickingAction.UnpickItem.getInternalName()).isEqualTo("unpickItem");
+	}
+
 	@Test
 	void noGrant_resolveUnpick_refused() throws IOException
 	{
@@ -165,6 +176,30 @@ class PickingRestControllerUnpickItemAccessTest
 	{
 		loginWithPickingAccess(false, null);
 		final JsonPickingStepEvent event = event(UNPICK_ITEM_EVENT);
+
+		assertThatThrownBy(() -> controller.postEvent(event))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining("Access denied");
+		verify(pickingMobileApplication, never()).processStepEvent(any(), any());
+	}
+
+	@Test
+	void noGrant_eventWithOnlyUnpickQty_postEvent_refused() throws IOException
+	{
+		loginWithPickingAccess(false, null);
+		final JsonPickingStepEvent event = event(ONLY_UNPICK_QTY_EVENT);
+
+		assertThatThrownBy(() -> controller.postEvent(event))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining("Access denied");
+		verify(pickingMobileApplication, never()).processStepEvent(any(), any());
+	}
+
+	@Test
+	void noGrant_eventWithOnlyUnpickProductId_postEvent_refused() throws IOException
+	{
+		loginWithPickingAccess(false, null);
+		final JsonPickingStepEvent event = event(ONLY_UNPICK_PRODUCT_ID_EVENT);
 
 		assertThatThrownBy(() -> controller.postEvent(event))
 				.isInstanceOf(AdempiereException.class)
