@@ -19,7 +19,8 @@ CREATE VIEW de_metas_endcustomer_fresh_reports.HU_MHD_V
              MHD,
              SourceReleaseStatus,
              LastCostPrice,
-             AverageCostPrice)
+             AverageCostPrice,
+             CalculatedCostPrice)
 AS
 WITH foo AS (SELECT CASE
                         WHEN hu_p1.m_hu_id IS NOT NULL AND hu_p2.m_hu_id IS NULL THEN 'TU'
@@ -53,6 +54,7 @@ WITH foo AS (SELECT CASE
                     mhd.valuedate::date       AS MHD,
                     hulu_clearancestatus.name AS SourceReleaseStatus,
                     mp.m_product_id           AS m_product_id,
+                    mp.SeedCost               AS SeedCost,
                     hu.ad_client_id           AS ad_client_id,
                     hu.ad_org_id              AS ad_org_id,
                     hu.m_hu_item_parent_id,
@@ -106,10 +108,12 @@ SELECT foo.hu_unittype,
        foo.SupplierLotNumber,
        foo.MHD,
        foo.SourceReleaseStatus,
-       -- Letzter EK: last completed purchase-order price (fallback M_Product.SeedCost), DE-formatted
-       REPLACE(TO_CHAR(ROUND(getLastCostPrice(foo.m_product_id), 2), 'FM999999990.00'), '.', ',')                            AS LastCostPrice,
+       -- Letzter EK: last completed vendor invoice price, as the product window "Letzter EK" (no fallback), DE-formatted
+       REPLACE(TO_CHAR(ROUND(getLastInvoicePrice(foo.m_product_id), 2), 'FM999999990.00'), '.', ',')                            AS LastCostPrice,
        -- Standard EK: maintained cost under the accounting schema's costing method (schema resolved per client+org), DE-formatted
-       REPLACE(TO_CHAR(ROUND(getAverageCostPrice(foo.m_product_id, foo.ad_client_id, foo.ad_org_id), 2), 'FM999999990.00'), '.', ',') AS AverageCostPrice
+       REPLACE(TO_CHAR(ROUND(getAverageCostPrice(foo.m_product_id, foo.ad_client_id, foo.ad_org_id), 2), 'FM999999990.00'), '.', ',') AS AverageCostPrice,
+       -- kalk. Einstandspreis: M_Product.SeedCost, as the product window "kalk. Einstandspreis", DE-formatted
+       REPLACE(TO_CHAR(ROUND(foo.SeedCost, 2), 'FM999999990.00'), '.', ',')                                                      AS CalculatedCostPrice
 FROM foo
 ORDER BY order_no
 ;

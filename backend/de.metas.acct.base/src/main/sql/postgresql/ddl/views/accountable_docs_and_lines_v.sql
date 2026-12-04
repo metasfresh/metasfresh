@@ -25,7 +25,8 @@ CREATE OR REPLACE VIEW "de_metas_acct".accountable_docs_and_lines_v AS
         ol.qtyordered                                                               AS qty
  FROM c_orderline ol
           INNER JOIN c_order o ON ol.c_order_id = o.c_order_id
-          INNER JOIN c_doctype dt ON dt.c_doctype_id = o.c_doctype_id)
+          INNER JOIN c_doctype dt ON dt.c_doctype_id = o.c_doctype_id
+ WHERE o.isactive = 'Y' AND o.processed = 'Y' AND o.docstatus IN ('CO', 'CL', 'RE', 'VO') AND ol.isactive = 'Y')
 UNION ALL
 (SELECT 'C_Invoice'                                                                 AS TableName,
         20::integer                                                                 AS tablename_prio,
@@ -50,32 +51,8 @@ UNION ALL
         il.qtyinvoiced                                                              AS qty
  FROM c_invoiceline il
           INNER JOIN c_invoice i ON il.c_invoice_id = i.c_invoice_id
-          INNER JOIN c_doctype dt ON dt.c_doctype_id = i.c_doctype_id)
-UNION ALL
-(SELECT 'M_Shipping_Notification'                                                    AS TableName,
-        90::integer                                                                  AS tablename_prio,
-        sn.m_shipping_notification_id                                                AS Record_ID,
-        sn.reversal_id                                                               AS reversal_id,
-        snl.m_shipping_notificationline_id                                           AS Line_ID,
-        snl.reversal_id                                                              AS reversalline_id,
-        'Y'                                                                          AS issotrx,
-        sn.docstatus,
-        sn.posted,
-        sn.dateacct                                                                  AS dateacct,
-        sn.ad_client_id                                                              AS ad_client_id,
-        sn.ad_org_id                                                                 AS ad_org_id,
-        --
-        dt.c_doctype_id                                                              AS c_doctype_id,
-        dt.docbasetype                                                               AS docbasetype,
-        --
-        snl.m_product_id,
-        NULL                                                                         AS c_currency_id,
-        NULL                                                                         AS price,
-        (SELECT p.c_uom_id FROM m_product p WHERE p.m_product_id = snl.m_product_id) AS c_uom_id,
-        snl.movementqty                                                              AS qty
- FROM m_shipping_notificationline snl
-          INNER JOIN m_shipping_notification sn ON snl.m_shipping_notification_id = sn.m_shipping_notification_id
-          INNER JOIN c_doctype dt ON dt.c_doctype_id = sn.c_doctype_id)
+          INNER JOIN c_doctype dt ON dt.c_doctype_id = i.c_doctype_id
+ WHERE i.isactive = 'Y' AND i.processed = 'Y' AND i.docstatus IN ('CO', 'CL', 'RE', 'VO'))
 UNION ALL
 (SELECT 'M_InOut'                                                                    AS TableName,
         (CASE WHEN io.isSOTrx = 'N' THEN 30 ELSE 100 END)::integer                   AS tablename_prio,
@@ -100,7 +77,8 @@ UNION ALL
         iol.movementqty                                                              AS qty
  FROM m_inoutline iol
           INNER JOIN m_inout io ON iol.m_inout_id = io.m_inout_id
-          INNER JOIN c_doctype dt ON dt.c_doctype_id = io.c_doctype_id)
+          INNER JOIN c_doctype dt ON dt.c_doctype_id = io.c_doctype_id
+ WHERE io.isactive = 'Y' AND io.processed = 'Y' AND io.docstatus IN ('CO', 'CL', 'RE', 'VO') AND iol.isactive = 'Y')
 UNION ALL
 (SELECT 'M_MatchPO'                                                                 AS TableName,
         40::integer                                                                 AS tablename_prio,
@@ -125,7 +103,8 @@ UNION ALL
         mpo.qty                                                                     AS qty
  FROM m_matchpo mpo
           INNER JOIN c_orderline ol ON ol.c_orderline_id = mpo.c_orderline_id
-          INNER JOIN c_order o ON ol.c_order_id = o.c_order_id)
+          INNER JOIN c_order o ON ol.c_order_id = o.c_order_id
+ WHERE mpo.isactive = 'Y' AND mpo.processed = 'Y')
 UNION ALL
 (SELECT 'M_MatchInv'                                                                AS TableName,
         50::integer                                                                 AS tablename_prio,
@@ -150,7 +129,8 @@ UNION ALL
         mi.qty                                                                      AS qty
  FROM m_matchinv mi
           INNER JOIN c_invoiceline il ON mi.c_invoiceline_id = il.c_invoiceline_id
-          INNER JOIN c_invoice i ON i.c_invoice_id = il.c_invoice_id)
+          INNER JOIN c_invoice i ON i.c_invoice_id = il.c_invoice_id
+ WHERE mi.isactive = 'Y' AND mi.processed = 'Y')
 UNION ALL
 (SELECT 'M_Inventory'                                                                 AS TableName,
         -- if the inventory is on first day of month, then process it before everything (we usually use that to create stock at the beginning of the month)
@@ -185,7 +165,8 @@ UNION ALL
          END)                                                                         AS qty
  FROM m_inventoryline invl
           INNER JOIN m_inventory inv ON invl.m_inventory_id = inv.m_inventory_id
-          INNER JOIN c_doctype dt ON dt.c_doctype_id = inv.c_doctype_id)
+          INNER JOIN c_doctype dt ON dt.c_doctype_id = inv.c_doctype_id
+ WHERE inv.isactive = 'Y' AND inv.processed = 'Y' AND inv.docstatus IN ('CO', 'CL', 'RE', 'VO') AND invl.isactive = 'Y')
 UNION ALL
 (SELECT 'M_Movement'                                                                AS TableName,
         70::integer                                                                 AS tablename_prio,
@@ -210,7 +191,8 @@ UNION ALL
         ml.movementqty                                                              AS qty
  FROM m_movementline ml
           INNER JOIN m_movement m ON ml.m_movement_id = m.m_movement_id
-          INNER JOIN c_doctype dt ON dt.c_doctype_id = m.c_doctype_id)
+          INNER JOIN c_doctype dt ON dt.c_doctype_id = m.c_doctype_id
+ WHERE m.isactive = 'Y' AND m.processed = 'Y' AND m.docstatus IN ('CO', 'CL', 'RE', 'VO'))
 UNION ALL
 (SELECT 'PP_Order'      AS TableName,
         80::integer     AS tablename_prio,
@@ -234,7 +216,8 @@ UNION ALL
         mo.c_uom_id     AS c_uom_id,
         mo.qtyordered   AS qty
  FROM pp_order mo
-          INNER JOIN c_doctype dt ON dt.c_doctype_id = mo.c_doctype_id)
+          INNER JOIN c_doctype dt ON dt.c_doctype_id = mo.c_doctype_id
+ WHERE mo.isactive = 'Y' AND mo.processed = 'Y' AND mo.docstatus IN ('CO', 'CL', 'RE', 'VO'))
 UNION ALL
 (SELECT 'PP_Cost_Collector'     AS TableName,
         90::integer             AS tablename_prio,
@@ -258,7 +241,8 @@ UNION ALL
         cc.c_uom_id             AS c_uom_id,
         cc.movementqty          AS qty
  FROM pp_cost_collector cc
-          INNER JOIN c_doctype dt ON dt.c_doctype_id = cc.c_doctype_id)
+          INNER JOIN c_doctype dt ON dt.c_doctype_id = cc.c_doctype_id
+ WHERE cc.isactive = 'Y' AND cc.processed = 'Y' AND cc.docstatus IN ('CO', 'CL', 'RE', 'VO'))
 UNION ALL
 (SELECT 'M_CostRevaluation'          AS TableName,
         990::integer                 AS tablename_prio,
@@ -283,7 +267,8 @@ UNION ALL
         0                            AS qty
  FROM m_costrevaluationline crl
           INNER JOIN m_costrevaluation cr ON crl.m_costrevaluation_id = cr.m_costrevaluation_id
-          INNER JOIN c_doctype dt ON dt.c_doctype_id = cr.c_doctype_id)
+          INNER JOIN c_doctype dt ON dt.c_doctype_id = cr.c_doctype_id
+ WHERE cr.isactive = 'Y' AND cr.processed = 'Y' AND cr.docstatus IN ('CO', 'CL', 'RE', 'VO') AND crl.isactive = 'Y')
 ;
 
 /*
