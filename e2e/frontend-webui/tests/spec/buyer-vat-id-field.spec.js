@@ -143,13 +143,6 @@ async function openHeaderAdvancedEdit(page) {
   await expect(page.locator('.panel-modal-content .form-field-DocumentNo'), 'Advanced Edit of the invoice header').toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
 }
 
-/** Fields of the invoice header including the Advanced Edit ones (the plain GET leaves out advanced fields). */
-async function getAdvancedFieldsByName(page, invoiceId) {
-  const response = await page.request.get(`${WEBAPI_BASE_URL}/window/${SALES_INVOICE_WINDOW_ID}/${invoiceId}?advanced=true`);
-  expect(response.ok(), `GET invoice ${invoiceId} (advanced): HTTP ${response.status()}`).toBeTruthy();
-  return (await response.json())[0].fieldsByName;
-}
-
 async function waitForInvoiceDetail(page) {
   await page.locator('.form-field-DocumentNo, .form-field-C_BPartner_ID').first().waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
   await page.locator('.rotating, .indicator-pending').waitFor({ state: 'detached', timeout: SLOW_ACTION_TIMEOUT }).catch(() => {});
@@ -259,7 +252,7 @@ on a domestic invoice it must not be shown at all.
         await expect(input).toHaveValue(NL_LOCATION_VAT_ID);
         await expect(input, 'the buyer VAT ID field is read-only').toBeDisabled();
 
-        const apiField = (await getAdvancedFieldsByName(page, inScopeInvoiceId)).BuyerVATaxID;
+        const apiField = (await getRecordData(SALES_INVOICE_WINDOW_ID, inScopeInvoiceId, { advanced: true })).fieldsByName.BuyerVATaxID;
         expect(apiField?.value).toBe(NL_LOCATION_VAT_ID);
         expect(apiField?.readonly).toBe(true);
         const standardRecord = await getRecordData(SALES_INVOICE_WINDOW_ID, inScopeInvoiceId);
@@ -294,7 +287,7 @@ on a domestic invoice it must not be shown at all.
         await expect(page.locator(`.panel-modal-content ${BUYER_VAT_FIELD}`), 'no buyer VAT ID field in Advanced Edit either').toHaveCount(0);
         await AdvancedEdit.close();
 
-        const buyerVatId = (await getAdvancedFieldsByName(page, domesticInvoiceId)).BuyerVATaxID;
+        const buyerVatId = (await getRecordData(SALES_INVOICE_WINDOW_ID, domesticInvoiceId, { advanced: true })).fieldsByName.BuyerVATaxID;
         expect(buyerVatId === undefined || buyerVatId.value === null || buyerVatId.value === undefined || buyerVatId.value === '').toBeTruthy();
 
         const screenshot = await page.screenshot();
