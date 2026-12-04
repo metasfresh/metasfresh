@@ -280,6 +280,24 @@ public class M_Product_StepDef
 		}
 	}
 
+	/**
+	 * Updates existing products, looked up by their feature-file identifier.
+	 * <p>
+	 * Required column:<br>
+	 *   <b>M_Product_ID.Identifier</b> — identifier of a product created/loaded earlier in the scenario<br>
+	 * Optional columns (only the ones present are written):<br>
+	 *   <b>Value</b>, <b>GTIN</b>, <b>UPC</b>, <b>EAN13_ProductCode</b>, <b>IsStocked</b>, <b>IsActive</b>,
+	 *   <b>CoProductCostDistributionPercent</b> — the co-product's cost distribution percent read live at
+	 *   production post-calculation (blank = the co-product carries zero cost, the main/finished product absorbs
+	 *   the entire total inbound costs — there is no fallback to a quantity-based distribution; the sum across a co-product's
+	 *   siblings must not exceed 100%, see the guard on {@code PPOrderCosts})
+	 *
+	 * <pre>{@code
+	 * When update M_Product:
+	 *   | M_Product_ID.Identifier | CoProductCostDistributionPercent |
+	 *   | coProduct               | 30                               |
+	 * }</pre>
+	 */
 	@Given("update M_Product:")
 	public void update_M_Product(@NonNull final DataTable dataTable)
 	{
@@ -462,6 +480,9 @@ public class M_Product_StepDef
 		row.getAsOptionalString(I_M_Product.COLUMNNAME_EAN13_ProductCode).ifPresent(value -> productRecord.setEAN13_ProductCode(nullToken2Null(value)));
 		row.getAsOptionalBoolean(I_M_Product.COLUMNNAME_IsStocked).ifPresent(productRecord::setIsStocked);
 		row.getAsOptionalBoolean(I_M_Product.COLUMNNAME_IsActive).ifPresent(productRecord::setIsActive);
+		// Co-product cost distribution percent (blank = zero cost carve; the main product absorbs the rest).
+		row.getAsOptionalBigDecimal(I_M_Product.COLUMNNAME_CoProductCostDistributionPercent)
+				.ifPresent(productRecord::setCoProductCostDistributionPercent);
 
 		saveRecord(productRecord);
 		productTable.putOrReplace(row.getAsIdentifier(), productRecord);
