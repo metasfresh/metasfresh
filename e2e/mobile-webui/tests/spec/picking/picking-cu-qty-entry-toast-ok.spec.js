@@ -23,7 +23,7 @@ for (const viewport of VIEWPORTS) {
 
         // noinspection JSUnusedLocalSymbols
         test('"Weitere TU": the message covers nothing and OK is tappable at once', async ({ page: _page }) => {
-            const testName = 'weiteres-tu';
+            const testName = 'weitere-tu';
             allureMeta('TU opened message');
 
             const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 20 }] });
@@ -71,7 +71,7 @@ for (const viewport of VIEWPORTS) {
                 await PickLineScanScreen.openTU();
             }
             await GetQuantityDialog.typeQtyEntered(5);
-            await SuccessToast.expectOneCoveringNothing({ shotPath: shotPath(`weiteres-tu-x3-${viewport.width}x${viewport.height}`) });
+            await SuccessToast.expectOneCoveringNothing({ shotPath: shotPath(`weitere-tu-x3-${viewport.width}x${viewport.height}`) });
             await GetQuantityDialog.clickDoneStayOpen({ expectedQtyTarget: 15 });
         });
 
