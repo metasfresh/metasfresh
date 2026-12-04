@@ -7,8 +7,8 @@ import de.metas.handlingunits.model.I_M_HU_PI;
 import de.metas.handlingunits.model.X_M_HU_PI_Version;
 import de.metas.handlingunits.picking.config.mobileui.AllowedPickToStructures;
 import de.metas.handlingunits.picking.config.mobileui.PickToStructure;
-import de.metas.handlingunits.picking.job.model.PickingJob;
 import de.metas.handlingunits.picking.config.mobileui.PickingJobAggregationType;
+import de.metas.handlingunits.picking.job.model.PickingJob;
 import de.metas.handlingunits.picking.job.model.TUPickingTarget;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.order.OrderAndLineId;
@@ -22,8 +22,6 @@ import org.compiere.util.Env;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-
-import java.util.Optional;
 
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -161,8 +159,8 @@ class PickingJobCreateCommand_AutoSetCurrentTU_Test
 
 		final PickingJob job = createPickingJob();
 
-		final Optional<TUPickingTarget> target = job.getTuPickingTargetEffective(null);
-		assertThat(target).isPresent();
-		assertThat(target.get().getTuPIId()).isEqualTo(HuPackingInstructionsId.ofRepoId(lowestId));
+		final TUPickingTarget target = job.getTuPickingTargetEffective(null).orElse(null);
+		assertThat(target).isNotNull();
+		assertThat(target.getTuPIId()).isEqualTo(HuPackingInstructionsId.ofRepoId(lowestId));
 	}
 }
