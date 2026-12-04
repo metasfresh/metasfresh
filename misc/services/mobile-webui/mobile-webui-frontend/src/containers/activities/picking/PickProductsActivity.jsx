@@ -32,7 +32,7 @@ import { postPickAll } from '../../../api/picking';
 import { updateWFProcess } from '../../../actions/WorkflowActions';
 import { toastErrorFromObj } from '../../../utils/toast';
 import { trl } from '../../../utils/translations';
-import { useApplicationInfoParameters } from '../../../reducers/applications';
+import { useApplicationInfo, useApplicationInfoParameters } from '../../../reducers/applications';
 import { usePickingJobQtyAvailable } from './usePickingJobQtyAvailable';
 import { QtyAvailableStatus } from '../../../constants/QtyAvailableStatus';
 
@@ -43,6 +43,8 @@ const PickProductsActivity = ({ applicationId, wfProcessId, activityId, activity
   const dispatch = useDispatch();
 
   const { allowQuickPackAll, isShowQtyAvailableForLines } = useApplicationInfoParameters({ applicationId });
+  const { actions } = useApplicationInfo({ applicationId });
+  const isAllowUnpickItem = (actions ?? []).includes('unpickItem');
   const qtyAvailable = usePickingJobQtyAvailable({
     wfProcessId,
     enabled: isShowQtyAvailableForLines || allowQuickPackAll,
@@ -93,7 +95,7 @@ const PickProductsActivity = ({ applicationId, wfProcessId, activityId, activity
       />
       <br />
 
-      {isUserEditable && (
+      {isUserEditable && isAllowUnpickItem && (
         <ButtonWithIndicator
           testId="unpick-item-button"
           captionKey="activities.picking.unpick.unpickItemBtn"
