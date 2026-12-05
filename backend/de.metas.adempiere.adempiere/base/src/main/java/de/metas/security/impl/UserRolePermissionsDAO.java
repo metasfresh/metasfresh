@@ -101,6 +101,7 @@ import org.compiere.model.I_AD_Workflow;
 import org.compiere.model.I_AD_Workflow_Access;
 import org.compiere.model.I_C_OrgAssignment;
 import org.compiere.model.I_Mobile_Application_Access;
+import org.compiere.model.I_Mobile_Application_Action_Access;
 import org.compiere.model.POInfo;
 import org.compiere.util.DB;
 import org.slf4j.Logger;
@@ -120,6 +121,10 @@ import java.util.function.Supplier;
 
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 
+/**
+ * Repository Tables: AD_Role_Included, AD_User_Roles, AD_User_OrgAccess, AD_Role_OrgAccess, AD_Role_TableOrg_Access, AD_Window_Access, AD_Process_Access, AD_Form_Access, AD_Workflow_Access, AD_Task_Access, AD_Document_Action_Access, AD_Table_Access, AD_Column_Access, AD_Private_Access, C_OrgAssignment, Mobile_Application_Access, Mobile_Application_Action_Access, AD_Window, AD_Process, AD_Task, AD_Form, AD_Workflow
+ * Repository Cluster: UserRolePermissionsDAO, MobileApplicationPermissionsRepository
+ */
 public class UserRolePermissionsDAO implements IUserRolePermissionsDAO
 {
 	private static final Logger logger = LogManager.getLogger(UserRolePermissionsDAO.class);
@@ -149,6 +154,7 @@ public class UserRolePermissionsDAO implements IUserRolePermissionsDAO
 			I_AD_Task_Access.Table_Name,
 			I_AD_Document_Action_Access.Table_Name,
 			I_Mobile_Application_Access.Table_Name,
+			I_Mobile_Application_Action_Access.Table_Name,
 			// Table/Record access
 			I_AD_Table_Access.Table_Name);
 
