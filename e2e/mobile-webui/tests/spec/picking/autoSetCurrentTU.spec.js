@@ -199,3 +199,37 @@ test('Closing the auto-set box: picks are packed as without a target', async ({ 
         pickings: { [controlJobId]: { shipmentSchedules: { P1: { qtyPicked: [{ qtyTUs: 0, tu: '-', lu: '-' }] } } } },
     });
 });
+
+// noinspection JSUnusedLocalSymbols
+test('Closing a box with picks opens the next box automatically', async ({ page }) => {
+    allureMeta('Closing a filled box opens a new box of the default packing');
+
+    const masterdata = await createMasterdata({ autoSetCurrentTU: true });
+    const { PI1 } = masterdata.packingInstructions;
+    const pickingJobId = await startJob(masterdata);
+    await PickingJobScreen.expectCurrentTU({ tu: PI1.tuName });
+
+    // below the open qty, so the job stays open and a next box is needed
+    await pick(masterdata, 'HU1', 3);
+
+    // the operator closes the box that holds the pick; no further tap: the next box is current at once
+    await PickingJobScreen.clickTUTargetButton();
+    await SelectPickTargetTUScreen.waitForScreen();
+    await SelectPickTargetTUScreen.clickCloseTargetButton();
+    await PickingJobScreen.waitForScreen();
+    await PickingJobScreen.expectCurrentTU({ tu: PI1.tuName });
+
+    await pick(masterdata, 'HU1', 4);
+
+    // two different boxes of the default packing, one pick each
+    await Backend.expect({
+        pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [
+            { qtyTUs: 1, tu: 'tu1', lu: '-' },
+            { qtyTUs: 1, tu: 'tu2', lu: '-' },
+        ] } } } },
+        hus: {
+            tu1: { huType: 'TU', packingInstructions: 'Karton', storages: { P1: '3 PCE' } },
+            tu2: { huType: 'TU', packingInstructions: 'Karton', storages: { P1: '4 PCE' } },
+        },
+    });
+});
