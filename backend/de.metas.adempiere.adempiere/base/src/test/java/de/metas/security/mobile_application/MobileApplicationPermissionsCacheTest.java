@@ -1,0 +1,171 @@
+package de.metas.security.mobile_application;
+
+import de.metas.cache.CacheMgt;
+import de.metas.event.log.EventLogService;
+import de.metas.event.log.EventLogsRepository;
+import de.metas.mobile.application.MobileApplicationActionId;
+import de.metas.mobile.application.MobileApplicationRepoId;
+import de.metas.security.IUserRolePermissionsDAO;
+import de.metas.security.RoleId;
+import de.metas.security.model.interceptor.SecurityMainInterceptor;
+import de.metas.user.UserId;
+import de.metas.util.Services;
+import org.adempiere.ad.modelvalidator.IModelInterceptorRegistry;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.SpringContextHolder;
+import org.compiere.model.I_AD_Role;
+import org.compiere.model.I_AD_User;
+import org.compiere.model.I_Mobile_Application;
+import org.compiere.model.I_Mobile_Application_Access;
+import org.compiere.model.I_Mobile_Application_Action;
+import org.compiere.model.I_Mobile_Application_Action_Access;
+import org.compiere.model.X_AD_Role;
+import org.compiere.util.Env;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * A grant saved in the Role window (table {@code Mobile_Application_Action_Access}) must reach a role whose mobile
+ * application permissions were already read: the table is a role dependent table, and the permissions cache of
+ * {@link MobileApplicationPermissionsRepository} is reset together with it.
+ */
+class MobileApplicationPermissionsCacheTest
+{
+	private MobileApplicationPermissionsRepository repository;
+	private IUserRolePermissionsDAO userRolePermissionsDAO;
+	private IModelInterceptorRegistry modelInterceptorRegistry;
+
+	private I_Mobile_Application application;
+	private I_Mobile_Application_Action action;
+	private I_AD_Role role;
+
+	@BeforeEach
+	void beforeEach()
+	{
+		AdempiereTestHelper.get().init();
+		repository = new MobileApplicationPermissionsRepository();
+		userRolePermissionsDAO = Services.get(IUserRolePermissionsDAO.class);
+		modelInterceptorRegistry = Services.get(IModelInterceptorRegistry.class);
+
+		// the role's permissions are built with the client record
+		AdempiereTestHelper.setupContext_AD_Client_IfNotSet();
+		AdempiereTestHelper.createClientInfo();
+		Env.setOrgId(Env.getCtx(), AdempiereTestHelper.createOrgWithTimeZone());
+
+		final I_AD_User user = InterfaceWrapperHelper.newInstance(I_AD_User.class);
+		user.setName("user");
+		InterfaceWrapperHelper.saveRecord(user);
+		Env.setLoggedUserId(Env.getCtx(), UserId.ofRepoId(user.getAD_User_ID())); // the role's UpdatedBy
+
+		application = InterfaceWrapperHelper.newInstance(I_Mobile_Application.class);
+		application.setValue("picking");
+		application.setName("Picking");
+		InterfaceWrapperHelper.saveRecord(application);
+
+		action = InterfaceWrapperHelper.newInstance(I_Mobile_Application_Action.class);
+		action.setMobile_Application_ID(application.getMobile_Application_ID());
+		action.setInternalName("unpickItem");
+		InterfaceWrapperHelper.saveRecord(action);
+
+		role = InterfaceWrapperHelper.newInstance(I_AD_Role.class);
+		role.setName("role");
+		role.setUserLevel(X_AD_Role.USERLEVEL_Organization);
+		role.setPreferenceType(X_AD_Role.PREFERENCETYPE_Organization);
+		InterfaceWrapperHelper.saveRecord(role);
+		final I_Mobile_Application_Access access = InterfaceWrapperHelper.newInstance(I_Mobile_Application_Access.class);
+		access.setAD_Role_ID(role.getAD_Role_ID());
+		access.setMobile_Application_ID(application.getMobile_Application_ID());
+		access.setIsAllowAllActions(false);
+		InterfaceWrapperHelper.saveRecord(access);
+	}
+
+	private RoleId roleId()
+	{
+		return RoleId.ofRepoId(role.getAD_Role_ID());
+	}
+
+	private MobileApplicationRepoId applicationId()
+	{
+		return MobileApplicationRepoId.ofRepoId(application.getMobile_Application_ID());
+	}
+
+	private MobileApplicationActionId actionId()
+	{
+		return MobileApplicationActionId.ofRepoId(action.getMobile_Application_Action_ID());
+	}
+
+	private I_Mobile_Application_Action_Access saveGrant()
+	{
+		final I_Mobile_Application_Action_Access grant = InterfaceWrapperHelper.newInstance(I_Mobile_Application_Action_Access.class);
+		grant.setAD_Role_ID(role.getAD_Role_ID());
+		grant.setMobile_Application_ID(application.getMobile_Application_ID());
+		grant.setMobile_Application_Action_ID(action.getMobile_Application_Action_ID());
+		InterfaceWrapperHelper.saveRecord(grant);
+		return grant;
+	}
+
+	private boolean loggedInRoleMayUseAction()
+	{
+		Env.setLoggedRoleId(Env.getCtx(), roleId());
+		return Env.getUserRolePermissions()
+				.getMobileApplicationPermissions()
+				.isAllowAction(applicationId(), actionId());
+	}
+
+	/** without {@link SecurityMainInterceptor}, so only the repository's own table cache reset can make the grant visible */
+	@Test
+	void actionGrantSavedAfterFirstRead_isVisibleAfterTableCacheReset()
+	{
+		assertThat(repository.getMobileApplicationPermissions(roleId()).isAllowAction(applicationId(), actionId())).isFalse();
+
+		saveGrant();
+		CacheMgt.get().reset(I_Mobile_Application_Action_Access.Table_Name);
+
+		assertThat(repository.getMobileApplicationPermissions(roleId()).isAllowAction(applicationId(), actionId())).isTrue();
+	}
+
+	@Test
+	void roleDependentTableNames_containMobileApplicationActionAccess()
+	{
+		assertThat(userRolePermissionsDAO.getRoleDependentTableNames())
+				.contains(I_Mobile_Application_Action_Access.Table_Name);
+	}
+
+	/** saves and deletes as the Role window does: with {@link SecurityMainInterceptor} registered, no manual cache reset */
+	@Nested
+	class ThroughSecurityMainInterceptor
+	{
+		@BeforeEach
+		void registerSecurityMainInterceptor()
+		{
+			SpringContextHolder.registerJUnitBean(new EventLogService(new EventLogsRepository()));
+			modelInterceptorRegistry.addModelInterceptor(new SecurityMainInterceptor());
+		}
+
+		@Test
+		void savedGrant_reachesTheLoggedInRole()
+		{
+			assertThat(loggedInRoleMayUseAction()).isFalse(); // cached now
+
+			saveGrant();
+
+			assertThat(loggedInRoleMayUseAction()).isTrue();
+		}
+
+		@Test
+		void deletedGrant_isRevokedForTheLoggedInRole()
+		{
+			final I_Mobile_Application_Action_Access grant = saveGrant();
+
+			assertThat(loggedInRoleMayUseAction()).isTrue(); // cached now
+
+			InterfaceWrapperHelper.delete(grant);
+
+			assertThat(loggedInRoleMayUseAction()).isFalse();
+		}
+	}
+}

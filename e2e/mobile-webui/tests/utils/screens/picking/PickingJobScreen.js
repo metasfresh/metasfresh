@@ -355,6 +355,14 @@ export const PickingJobScreen = {
         await PickingJobsListScreen.waitForScreen();
     }),
 
+    expectUnpickItemButtonVisible: async () => await step(`${NAME} - Expect "Unpack item" button to be shown`, async () => {
+        await expect(page.getByTestId('unpick-item-button')).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+    }),
+
+    expectUnpickItemButtonNotVisible: async () => await step(`${NAME} - Expect "Unpack item" button not to be shown`, async () => {
+        await expect(page.getByTestId('unpick-item-button')).toHaveCount(0, { timeout: FAST_ACTION_TIMEOUT });
+    }),
+
     clickUnpickItem: async () => await step(`${NAME} - Click "Unpack item"`, async () => {
         await page.getByTestId('unpick-item-button').tap();
         // The unpick panel replaces the job screen; wait for the job-screen scan button to be gone so
