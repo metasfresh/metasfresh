@@ -99,7 +99,7 @@ public class CreatePackingInstructionsCommand
 			if (request.isDefaultForPicking())
 			{
 				tu.getPi().setIsDefaultForPicking(true);
-				saveRecord(tu.getPi());
+				handlingUnitsDAO.save(tu.getPi());
 			}
 			final HuPackingInstructionsItemId tuPIItemId = createPIItem_Material(tu);
 			tuPIItemProductTestId = createPIItemProduct(tuPIItemId);
