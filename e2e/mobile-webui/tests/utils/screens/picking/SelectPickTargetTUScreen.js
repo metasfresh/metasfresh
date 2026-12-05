@@ -7,7 +7,7 @@ const NAME = 'SelectPickTargetTUScreen';
 /** @returns {import('@playwright/test').Locator} */
 const containerElement = () => page.locator('#SelectPickTargetScreen');
 /** The screen's own content block; the container also holds the footer Back / Home buttons. */
-const contentSection = () => containerElement().locator('.section').first();
+const contentSection = () => containerElement().getByTestId('select-pick-target-content').first();
 
 export const SelectPickTargetTUScreen = {
     waitForScreen: async () => await test.step(`${NAME} - Wait for screen`, async () => {
@@ -26,13 +26,11 @@ export const SelectPickTargetTUScreen = {
     }),
 
     expectOnlyCloseOffered: async () => await test.step(`${NAME} - Expect only the Close target button offered`, async () => {
-        await page.locator('.loading').first().waitFor({ state: 'detached', timeout: SLOW_ACTION_TIMEOUT });
         await contentSection().locator('#CloseTarget-button').waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
         await expect(contentSection().locator('button')).toHaveCount(1, { timeout: SLOW_ACTION_TIMEOUT });
     }),
 
     expectTargetOffered: async ({ tu }) => await test.step(`${NAME} - Expect TU '${tu}' offered`, async () => {
-        await page.locator('.loading').first().waitFor({ state: 'detached', timeout: SLOW_ACTION_TIMEOUT });
         await contentSection().locator('button').filter({ hasText: tu }).first().waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
     }),
 

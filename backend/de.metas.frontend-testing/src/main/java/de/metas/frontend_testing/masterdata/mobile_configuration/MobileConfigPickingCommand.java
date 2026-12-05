@@ -53,8 +53,8 @@ class MobileConfigPickingCommand
 					.isConsiderOnlyJobScheduledToWorkplace(request.getConsiderOnlyJobScheduledToWorkplace() != null ? request.getConsiderOnlyJobScheduledToWorkplace() : false)
 					.isAllowQuickPackAll(request.getAllowQuickPackAll() != null ? request.getAllowQuickPackAll() : false)
 					.isMassPrinting(request.getMassPrinting() != null ? request.getMassPrinting() : false)
-					.isShowQtyAvailableForLines(request.getShowQtyAvailableForLines() != null ? request.getShowQtyAvailableForLines() : false)
-					.isAutoSetCurrentTU(request.getAutoSetCurrentTU() != null ? request.getAutoSetCurrentTU() : false);
+					.isShowQtyAvailableForLines(CoalesceUtil.coalesceNotNull(request.getShowQtyAvailableForLines(), false))
+					.isAutoSetCurrentTU(CoalesceUtil.coalesceNotNull(request.getAutoSetCurrentTU(), false));
 
 			if (request.getAllowPickingAnyCustomer() != null)
 			{
