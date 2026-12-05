@@ -8,13 +8,13 @@ import de.metas.bpartner.BPartnerLocationId;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.picking.PickingCandidateService;
 import de.metas.handlingunits.picking.config.mobileui.MobileUIPickingUserProfileService;
-import de.metas.handlingunits.picking.config.mobileui.PickToStructure;
 import de.metas.handlingunits.picking.job.model.PickingJob;
 import de.metas.handlingunits.picking.job.model.ScheduledPackageable;
 import de.metas.handlingunits.picking.job.model.ScheduledPackageableList;
 import de.metas.handlingunits.picking.job.repository.PickingJobCreateRepoRequest;
 import de.metas.handlingunits.picking.job.repository.PickingJobLoaderSupportingServices;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
+import de.metas.handlingunits.picking.job.service.PickingJobAutoSetCurrentTU;
 import de.metas.handlingunits.picking.job.service.PickingJobLockService;
 import de.metas.handlingunits.picking.job.service.PickingJobSlotService;
 import de.metas.handlingunits.picking.job.service.external.hu.PickingJobHUService;
@@ -148,14 +148,7 @@ public class PickingJobCreateCommand
 	@NonNull
 	private PickingJob withDefaultTUPickingTargetIfEnabled(@NonNull final PickingJob pickingJob)
 	{
-		if (!configService.getProfile().isAutoSetCurrentTU()
-				|| pickingJob.isLineLevelPickTarget()
-				|| !configService.getPickingJobOptions(pickingJob.getCustomerId()).getAllowedPickToStructures().isStrictlyAllowed(PickToStructure.TU))
-		{
-			return pickingJob;
-		}
-
-		return huService.getDefaultTUPickingTarget()
+		return PickingJobAutoSetCurrentTU.getDefaultTUPickingTargetIfEnabled(pickingJob, configService, huService)
 				.map(target -> pickingJob.withTuPickingTarget(null, target))
 				.orElse(pickingJob);
 	}

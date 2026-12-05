@@ -1003,6 +1003,11 @@ public class PickingJobService implements PickingSlotListener
 		}
 	}
 
+	/**
+	 * Closes the current TU target. If it was an existing TU (i.e. it holds picks) and the profile flag
+	 * {@code isAutoSetCurrentTU} is on, a new TU of the default-for-picking packing instructions becomes the current TU
+	 * (see {@link PickingJobAutoSetCurrentTU}); not when the close is line-level, an LU is current or nothing is left to pick.
+	 */
 	@NonNull
 	public PickingJob closeTUPickingTarget(
 			@NonNull final PickingJob pickingJob,
@@ -1027,7 +1032,20 @@ public class PickingJobService implements PickingSlotListener
 			carrierAdviseConsistencyService.assertConsistentForClosedHUs(ImmutableSet.of(topLevelHuId));
 		}
 
-		return setTUPickingTarget(pickingJob, lineId, null);
+		final PickingJob jobAfterClose = setTUPickingTarget(pickingJob, lineId, null);
+
+		// closing a TU that holds picks: keep a current box (profile flag isAutoSetCurrentTU), unless the job is done or an LU is current
+		if (lineId == null
+				&& pickingTarget.isExistingTU()
+				&& !jobAfterClose.getLuPickingTargetEffective(null).isPresent()
+				&& !jobAfterClose.getProgress().isDone())
+		{
+			return PickingJobAutoSetCurrentTU.getDefaultTUPickingTargetIfEnabled(jobAfterClose, configService, huService)
+					.map(target -> setTUPickingTarget(jobAfterClose, null, target))
+					.orElse(jobAfterClose);
+		}
+
+		return jobAfterClose;
 	}
 
 	private Optional<TUPickingTarget> getTUPickingTarget(
