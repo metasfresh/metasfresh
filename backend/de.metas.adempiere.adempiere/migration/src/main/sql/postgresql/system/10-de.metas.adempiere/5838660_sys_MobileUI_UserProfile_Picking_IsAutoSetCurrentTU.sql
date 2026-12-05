@@ -4,7 +4,7 @@
 --   AD_Element    585662 (new IsAutoSetCurrentTU label for MobileUI_UserProfile_Picking)
 --   AD_Column     593874 (MobileUI_UserProfile_Picking.IsAutoSetCurrentTU, default 'N', NOT NULL)
 --   AD_Field      789482 (picking-profile window 541743 / tab 547258)
---   AD_UI_Element 656938 (group 551252 "flags", SeqNo 200)
+--   AD_UI_Element 656938 (group 551252 "flags", SeqNo 210)
 
 -- Element: IsAutoSetCurrentTU
 -- 2026-12-04T21:17:00.000Z

@@ -7,7 +7,7 @@ const NAME = 'SelectPickTargetTUScreen';
 /** @returns {import('@playwright/test').Locator} */
 const containerElement = () => page.locator('#SelectPickTargetScreen');
 /** The screen's own content block; the container also holds the footer Back / Home buttons. */
-const contentSection = () => containerElement().getByTestId('select-pick-target-content').first();
+const contentSection = () => containerElement().getByTestId('select-pick-target-content');
 
 export const SelectPickTargetTUScreen = {
     waitForScreen: async () => await test.step(`${NAME} - Wait for screen`, async () => {
