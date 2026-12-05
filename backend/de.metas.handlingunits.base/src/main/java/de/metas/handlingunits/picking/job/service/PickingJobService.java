@@ -672,13 +672,7 @@ public class PickingJobService implements PickingSlotListener
 			@Nullable final PickingJobLineId lineId)
 	{
 		final ImmutableList.Builder<TUPickingTarget> pickingTargetBuilder = ImmutableList.builder();
-		Optional.ofNullable(huService.retrievePIDefaultForPicking())
-				.map(defaultPI -> TUPickingTarget.builder()
-						.tuPIId(HuPackingInstructionsId.ofRepoId(defaultPI.getM_HU_PI_ID()))
-						.caption(defaultPI.getName())
-						.isDefaultPacking(true)
-						.build())
-				.ifPresent(pickingTargetBuilder::add);
+		huService.getDefaultTUPickingTarget().ifPresent(pickingTargetBuilder::add);
 
 		huService.retrievePIInfo(getTUPIItems(pickingJob, lineId))
 				.stream()

@@ -15,7 +15,6 @@ import de.metas.handlingunits.HuPackingInstructionsItemId;
 import de.metas.handlingunits.HuPackingInstructionsVersionId;
 import de.metas.handlingunits.HuUnitType;
 import de.metas.handlingunits.IHandlingUnitsBL;
-import de.metas.handlingunits.IHandlingUnitsDAO;
 import de.metas.handlingunits.QtyTU;
 import de.metas.handlingunits.inout.IHUPackingMaterialDAO;
 import de.metas.handlingunits.model.I_M_HU_PI;
@@ -32,7 +31,6 @@ import de.metas.manufacturing.workflows_api.activity_handlers.generateHUQRCodes.
 import de.metas.manufacturing.workflows_api.activity_handlers.receive.MaterialReceiptActivityHandler;
 import de.metas.pricing.PriceListVersionId;
 import de.metas.product.IProductBL;
-import de.metas.product.IProductDAO;
 import de.metas.product.ProductId;
 import de.metas.uom.UomId;
 import de.metas.util.Check;
@@ -74,8 +72,6 @@ public class CreatePackingInstructionsCommand
 	@NonNull private final HUPIGraiRepository huPIGraiRepository = new HUPIGraiRepository();
 	@NonNull private final ProductPricePackingInstructionRepository productPricePackingInstructionRepository = new ProductPricePackingInstructionRepository();
 	@NonNull private final IHUPackingMaterialDAO packingMaterialDAO = Services.get(IHUPackingMaterialDAO.class);
-	@NonNull private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
-	@NonNull private final IProductDAO productDAO = Services.get(IProductDAO.class);
 	@NonNull private final MasterdataContext context;
 	@NonNull private final JsonPackingInstructionsRequest request;
 	@NonNull private final Identifier identifier;
@@ -96,6 +92,11 @@ public class CreatePackingInstructionsCommand
 		else
 		{
 			tu = createPI(request.getTuNotNull(), HuUnitType.TU);
+			if (request.isDefaultForPicking())
+			{
+				tu.getPi().setIsDefaultForPicking(true);
+				handlingUnitsBL.save(tu.getPi());
+			}
 			final HuPackingInstructionsItemId tuPIItemId = createPIItem_Material(tu);
 			tuPIItemProductTestId = createPIItemProduct(tuPIItemId);
 			assignCustomAttributes(tu);
@@ -468,7 +469,7 @@ public class CreatePackingInstructionsCommand
 	private void createPIItem_PackingMaterial(final PIResult tu, @NonNull final Identifier packingMaterialProductIdentifier)
 	{
 		final ProductId productId = context.getId(packingMaterialProductIdentifier, ProductId.class);
-		final I_M_Product product = productDAO.getById(productId);
+		final I_M_Product product = productBL.getById(productId);
 
 		I_M_HU_PackingMaterial packingMaterialRecord = packingMaterialDAO.retrivePackingMaterialOfProduct(product);
 		if (packingMaterialRecord == null)
@@ -484,7 +485,7 @@ public class CreatePackingInstructionsCommand
 		packingMaterialPIItemRecord.setItemType(HUItemType.PackingMaterial.getCode());
 		packingMaterialPIItemRecord.setM_HU_PackingMaterial_ID(packingMaterialRecord.getM_HU_PackingMaterial_ID());
 		packingMaterialPIItemRecord.setQty(BigDecimal.ONE);
-		handlingUnitsDAO.save(packingMaterialPIItemRecord);
+		handlingUnitsBL.save(packingMaterialPIItemRecord);
 	}
 
 	private JsonTestId createPIItemProduct(@NonNull final HuPackingInstructionsItemId tuPIItemId)

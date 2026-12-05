@@ -43,6 +43,7 @@ import de.metas.handlingunits.picking.job.model.PickingJobId;
 import de.metas.handlingunits.picking.job.model.PickingJobLine;
 import de.metas.handlingunits.picking.job.model.PickingJobStep;
 import de.metas.handlingunits.picking.job.model.PickingJobStepPickFromKey;
+import de.metas.handlingunits.picking.job.model.TUPickingTarget;
 import de.metas.handlingunits.picking.job.service.external.product.PickingJobProductService;
 import de.metas.handlingunits.picking.job.service.external.warehouse.PickingJobWarehouseService;
 import de.metas.handlingunits.movement.MoveHUCommand;
@@ -368,7 +369,21 @@ public class PickingJobHUService
 		return handlingUnitsBL.getLUPIs(tuPIItemIds, bpartnerId);
 	}
 
-	public I_M_HU_PI retrievePIDefaultForPicking() {return handlingUnitsBL.retrievePIDefaultForPicking();}
+	private I_M_HU_PI retrievePIDefaultForPicking() {return handlingUnitsBL.retrievePIDefaultForPicking();}
+
+	/**
+	 * @return the TU picking target for the default-for-picking packing instructions, if there are any
+	 */
+	@NonNull
+	public Optional<TUPickingTarget> getDefaultTUPickingTarget()
+	{
+		return Optional.ofNullable(retrievePIDefaultForPicking())
+				.map(defaultPI -> TUPickingTarget.builder()
+						.tuPIId(HuPackingInstructionsId.ofRepoId(defaultPI.getM_HU_PI_ID()))
+						.caption(defaultPI.getName())
+						.isDefaultPacking(true)
+						.build());
+	}
 
 	public ImmutableSet<HuPackingInstructionsIdAndCaption> retrievePIInfo(@NonNull final Collection<HuPackingInstructionsItemId> piItemIds)
 	{
