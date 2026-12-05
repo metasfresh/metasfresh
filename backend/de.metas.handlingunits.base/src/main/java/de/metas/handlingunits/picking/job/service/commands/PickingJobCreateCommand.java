@@ -148,9 +148,9 @@ public class PickingJobCreateCommand
 	@NonNull
 	private PickingJob withDefaultTUPickingTargetIfEnabled(@NonNull final PickingJob pickingJob)
 	{
-		if (!configService.getProfile().isAutoSetCurrentTU()
+		if (!configService.isAutoSetCurrentTU()
 				|| pickingJob.isLineLevelPickTarget()
-				|| !configService.getPickingJobOptions(pickingJob.getCustomerId()).getAllowedPickToStructures().isStrictlyAllowed(PickToStructure.TU))
+				|| !configService.getPickingJobOptions(pickingJob.getCustomerId()).isStrictlyAllowed(PickToStructure.TU))
 		{
 			return pickingJob;
 		}

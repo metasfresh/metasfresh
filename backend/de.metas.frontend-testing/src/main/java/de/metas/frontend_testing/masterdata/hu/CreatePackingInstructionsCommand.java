@@ -15,7 +15,6 @@ import de.metas.handlingunits.HuPackingInstructionsItemId;
 import de.metas.handlingunits.HuPackingInstructionsVersionId;
 import de.metas.handlingunits.HuUnitType;
 import de.metas.handlingunits.IHandlingUnitsBL;
-import de.metas.handlingunits.IHandlingUnitsDAO;
 import de.metas.handlingunits.QtyTU;
 import de.metas.handlingunits.inout.IHUPackingMaterialDAO;
 import de.metas.handlingunits.model.I_M_HU_PI;
@@ -74,7 +73,6 @@ public class CreatePackingInstructionsCommand
 	@NonNull private final HUPIGraiRepository huPIGraiRepository = new HUPIGraiRepository();
 	@NonNull private final ProductPricePackingInstructionRepository productPricePackingInstructionRepository = new ProductPricePackingInstructionRepository();
 	@NonNull private final IHUPackingMaterialDAO packingMaterialDAO = Services.get(IHUPackingMaterialDAO.class);
-	@NonNull private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
 	@NonNull private final IProductDAO productDAO = Services.get(IProductDAO.class);
 	@NonNull private final MasterdataContext context;
 	@NonNull private final JsonPackingInstructionsRequest request;
@@ -99,7 +97,7 @@ public class CreatePackingInstructionsCommand
 			if (request.isDefaultForPicking())
 			{
 				tu.getPi().setIsDefaultForPicking(true);
-				handlingUnitsDAO.save(tu.getPi());
+				handlingUnitsBL.save(tu.getPi());
 			}
 			final HuPackingInstructionsItemId tuPIItemId = createPIItem_Material(tu);
 			tuPIItemProductTestId = createPIItemProduct(tuPIItemId);
@@ -489,7 +487,7 @@ public class CreatePackingInstructionsCommand
 		packingMaterialPIItemRecord.setItemType(HUItemType.PackingMaterial.getCode());
 		packingMaterialPIItemRecord.setM_HU_PackingMaterial_ID(packingMaterialRecord.getM_HU_PackingMaterial_ID());
 		packingMaterialPIItemRecord.setQty(BigDecimal.ONE);
-		handlingUnitsDAO.save(packingMaterialPIItemRecord);
+		handlingUnitsBL.save(packingMaterialPIItemRecord);
 	}
 
 	private JsonTestId createPIItemProduct(@NonNull final HuPackingInstructionsItemId tuPIItemId)
