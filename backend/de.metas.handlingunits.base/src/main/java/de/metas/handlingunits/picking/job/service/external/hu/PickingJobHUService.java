@@ -369,7 +369,7 @@ public class PickingJobHUService
 		return handlingUnitsBL.getLUPIs(tuPIItemIds, bpartnerId);
 	}
 
-	public I_M_HU_PI retrievePIDefaultForPicking() {return handlingUnitsBL.retrievePIDefaultForPicking();}
+	private I_M_HU_PI retrievePIDefaultForPicking() {return handlingUnitsBL.retrievePIDefaultForPicking();}
 
 	/**
 	 * @return the TU picking target for the default-for-picking packing instructions, if there are any
