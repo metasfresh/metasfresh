@@ -31,7 +31,6 @@ import de.metas.manufacturing.workflows_api.activity_handlers.generateHUQRCodes.
 import de.metas.manufacturing.workflows_api.activity_handlers.receive.MaterialReceiptActivityHandler;
 import de.metas.pricing.PriceListVersionId;
 import de.metas.product.IProductBL;
-import de.metas.product.IProductDAO;
 import de.metas.product.ProductId;
 import de.metas.uom.UomId;
 import de.metas.util.Check;
@@ -73,7 +72,6 @@ public class CreatePackingInstructionsCommand
 	@NonNull private final HUPIGraiRepository huPIGraiRepository = new HUPIGraiRepository();
 	@NonNull private final ProductPricePackingInstructionRepository productPricePackingInstructionRepository = new ProductPricePackingInstructionRepository();
 	@NonNull private final IHUPackingMaterialDAO packingMaterialDAO = Services.get(IHUPackingMaterialDAO.class);
-	@NonNull private final IProductDAO productDAO = Services.get(IProductDAO.class);
 	@NonNull private final MasterdataContext context;
 	@NonNull private final JsonPackingInstructionsRequest request;
 	@NonNull private final Identifier identifier;
@@ -471,7 +469,7 @@ public class CreatePackingInstructionsCommand
 	private void createPIItem_PackingMaterial(final PIResult tu, @NonNull final Identifier packingMaterialProductIdentifier)
 	{
 		final ProductId productId = context.getId(packingMaterialProductIdentifier, ProductId.class);
-		final I_M_Product product = productDAO.getById(productId);
+		final I_M_Product product = productBL.getById(productId);
 
 		I_M_HU_PackingMaterial packingMaterialRecord = packingMaterialDAO.retrivePackingMaterialOfProduct(product);
 		if (packingMaterialRecord == null)
