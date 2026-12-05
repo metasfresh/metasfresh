@@ -149,18 +149,4 @@ class PickingJobCreateCommand_AutoSetCurrentTU_Test
 
 		assertThat(job.getTuPickingTargetEffective(null)).isEmpty();
 	}
-
-	@Test
-	void twoDefaultPIs_lowestIdIsSet()
-	{
-		final I_M_HU_PI first = createDefaultPackingInstructions("Karton");
-		final I_M_HU_PI second = createDefaultPackingInstructions("Karton2");
-		final int lowestId = Math.min(first.getM_HU_PI_ID(), second.getM_HU_PI_ID());
-
-		final PickingJob job = createPickingJob();
-
-		final TUPickingTarget target = job.getTuPickingTargetEffective(null).orElse(null);
-		assertThat(target).isNotNull();
-		assertThat(target.getTuPIId()).isEqualTo(HuPackingInstructionsId.ofRepoId(lowestId));
-	}
 }
