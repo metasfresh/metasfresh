@@ -54,7 +54,7 @@ function de2(v) {
 	return (Math.round(n * 100) / 100).toFixed(2).replace('.', ',');
 }
 
-/** quantity: integer as is, otherwise German decimal */
+/** quantity: integer as is, otherwise German decimal. Assumes integer quantities (tires); a fractional qty is printed unrounded, with a decimal comma. */
 function qtyText(v) {
 	var n = Number(v);
 	return n % 1 === 0 ? String(n) : String(n).replace('.', ',');

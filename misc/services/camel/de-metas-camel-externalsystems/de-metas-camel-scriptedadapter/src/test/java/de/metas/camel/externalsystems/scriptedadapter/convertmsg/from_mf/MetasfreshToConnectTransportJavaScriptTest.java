@@ -28,6 +28,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -65,16 +67,39 @@ class MetasfreshToConnectTransportJavaScriptTest
 	{
 		final String[] lines = normalizeEol(helper.executeScript(REQUEST)).split("\n");
 		assertThat(lines).hasSize(8); // header + 4 + 1 + 1 + 1
-		assertThat(lines[0].split("\\|", -1)).hasSize(48);
+
+		final int headerFieldCount = splitFields(lines[0]).size();
+		assertThat(headerFieldCount).isEqualTo(48);
+		for (int i = 1; i < lines.length; i++)
+		{
+			assertThat(splitFields(lines[i])).as("field count of row %d", i).hasSize(headerFieldCount);
+		}
 	}
 
 	@Test
-	void givenPriceFlagAndNoKommission_thenItemDescriptionFollowsPriceAndKommissionRules() throws IOException
+	void givenRowWithQuotedSeparator_whenSplitFields_thenQuotedSeparatorIsNotCounted()
+	{
+		assertThat(splitFields("a|\"x \"\"q\"\" | y\"|c")).containsExactly("a", "\"x \"\"q\"\" | y\"", "c");
+		assertThat(splitFields("a||")).hasSize(3);
+		assertThat(splitFields("a|b")).hasSize(2); // a row with a missing field is detected
+	}
+
+	@Test
+	void givenPriceFlagAndOptionalKommission_thenItemDescriptionFollowsPriceAndKommissionRules() throws IOException
 	{
 		final String[] lines = normalizeEol(helper.executeScript(REQUEST)).split("\n");
 		assertThat(lines[2]).contains("| - 49,00 €  |".substring(1)); // price row without text
 		assertThat(lines[1]).contains(" - 56,38 €   (Kommission: Muster)|"); // price + text
 		assertThat(lines[5]).contains(" - 215/60R16 95V TOUR   (Kommission: Muster)|"); // text without price, no price flag
+	}
+
+	@Test
+	void givenItemWithoutBrand_whenExecuteScript_thenBrandSegmentIsOmitted() throws IOException
+	{
+		final String[] lines = normalizeEol(helper.executeScript("connecttransport/ct_export_request_no_brand.json")).split("\n");
+		assertThat(lines).hasSize(2); // header + 1 row
+		assertThat(lines[1]).contains("|1x SENSOR TPMS|"); // order description: no brand, no double space
+		assertThat(lines[1]).contains("|/ 7000009 / 1x 90000009 - SENSOR TPMS  |"); // item description: no brand segment
 	}
 
 	@Test
@@ -87,6 +112,32 @@ class MetasfreshToConnectTransportJavaScriptTest
 		assertThat(name1).matches("CT_\\d{8}_\\d{6}_1\\.csv");
 		assertThat(name2).matches("CT_\\d{8}_\\d{6}_2\\.csv");
 		assertThat(name1).isNotEqualTo(name2);
+	}
+
+	/** Splits one CSV row on {@code |}, ignoring separators inside double-quoted fields ({@code ""} is an escaped quote). */
+	private static List<String> splitFields(final String row)
+	{
+		final List<String> fields = new ArrayList<>();
+		final StringBuilder current = new StringBuilder();
+		boolean inQuotes = false;
+		for (final char c : row.toCharArray())
+		{
+			if (c == '"')
+			{
+				inQuotes = !inQuotes; // "" toggles twice, net unchanged
+			}
+			if (c == '|' && !inQuotes)
+			{
+				fields.add(current.toString());
+				current.setLength(0);
+			}
+			else
+			{
+				current.append(c);
+			}
+		}
+		fields.add(current.toString());
+		return fields;
 	}
 
 	private static String normalizeEol(final String s)
