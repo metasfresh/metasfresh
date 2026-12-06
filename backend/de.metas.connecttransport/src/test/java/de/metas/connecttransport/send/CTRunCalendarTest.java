@@ -187,7 +187,7 @@ public class CTRunCalendarTest
 	}
 
 	@Test
-	public void finalSentAtOfAnotherDeliveryDate_doesNotBlock()
+	public void finalSentAtOfAnotherRunDate_doesNotBlock()
 	{
 		tourInstance(CTTourType.NIGHT, TUE, Instant.now());
 		assertThat(dueOf(at(MON, 14, 45), CTTourType.NIGHT)).isPresent();

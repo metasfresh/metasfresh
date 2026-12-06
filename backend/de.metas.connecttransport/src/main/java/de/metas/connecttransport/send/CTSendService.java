@@ -19,6 +19,7 @@ import de.metas.common.util.CoalesceUtil;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.compiere.model.IQuery;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
@@ -45,6 +46,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -152,16 +154,22 @@ public class CTSendService
 	/** D24: a final re-send repeats the run's final snapshot, i.e. exactly the plannings that were finally sent. */
 	private ImmutableList<CTScheduleLine> getFinallySentLines(final CTDueSend dueSend)
 	{
-		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+		final IQuery<I_M_Delivery_Planning> plannings = queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(dueSend.getRunDate()))
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, dueSend.getTourType().getCode())
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent, true)
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
-				.create()
-				.stream(I_M_Delivery_Planning.class)
+				.create();
+		return toLines(plannings, dueSend);
+	}
+
+	/** The schedule lines of the (distinct) shipment schedules behind the given plannings. */
+	private ImmutableList<CTScheduleLine> toLines(final IQuery<I_M_Delivery_Planning> plannings, final CTDueSend dueSend)
+	{
+		return plannings.stream(I_M_Delivery_Planning.class)
 				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
-				.filter(java.util.Objects::nonNull)
+				.filter(Objects::nonNull)
 				.distinct()
 				.map(scheduleId -> scheduleSelector.getLine(scheduleId, dueSend))
 				.filter(Optional::isPresent)
@@ -228,7 +236,8 @@ public class CTSendService
 				final boolean sameStop = sentBefore
 						&& stop.getKey().equals(planning.getCT_StopKey())
 						&& runDate.equals(planning.getCT_RunDate());
-				if (sentBefore && !sameStop)
+				// a delivered planning is never reset (same guard as clearDroppedStops)
+				if (sentBefore && !sameStop && !X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()))
 				{
 					clearTourFields(planning);
 					planning.setCT_Status(null);
@@ -264,6 +273,7 @@ public class CTSendService
 	private void clearDroppedStops(final CTDueSend dueSend, final Set<Integer> keyedPlanningIds)
 	{
 		queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(dueSend.getRunDate()))
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, dueSend.getTourType().getCode())
 				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
@@ -315,21 +325,14 @@ public class CTSendService
 				.slotStart(send.getCT_SlotStart() != null ? send.getCT_SlotStart().toInstant() : Instant.EPOCH)
 				.build();
 
-		final ImmutableList<CTScheduleLine> lines = queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+		final IQuery<I_M_Delivery_Planning> plannings = queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, send.getCT_RunDate())
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, send.getCT_TourType())
 				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
-				.create()
-				.stream(I_M_Delivery_Planning.class)
-				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
-				.filter(java.util.Objects::nonNull)
-				.distinct()
-				.map(scheduleId -> scheduleSelector.getLine(scheduleId, dueSend))
-				.filter(Optional::isPresent)
-				.map(Optional::get)
-				.collect(ImmutableList.toImmutableList());
+				.create();
+		final ImmutableList<CTScheduleLine> lines = toLines(plannings, dueSend);
 
 		return stopBuilder.build(lines).stream()
 				.map(stop -> toJson(stop, tourInstance.getM_Tour_ID()))

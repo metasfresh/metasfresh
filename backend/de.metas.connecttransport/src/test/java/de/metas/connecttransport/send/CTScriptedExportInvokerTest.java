@@ -162,6 +162,20 @@ public class CTScriptedExportInvokerTest
 		Mockito.verify(conversionService, Mockito.never()).executeInvokeScriptedExportConversionActionAndGetResult(Mockito.any(), Mockito.anyInt(), Mockito.any());
 	}
 
+	@Test
+	public void malformedSysconfig_isFailed_andDoesNotThrow()
+	{
+		setConfigIdSysConfig("not-a-number");
+
+		invoker.recordPending(CT_SEND_ID);
+		final CTExportOutcome outcome = invoker.export(CT_SEND_ID);
+
+		assertThat(outcome.isFailed()).isTrue();
+		assertThat(outcome.getErrorMsg()).contains(CTScriptedExportInvoker.SYSCONFIG_ScriptedExportConfigId);
+		Mockito.verify(conversionService, Mockito.never()).recordPendingForConfig(Mockito.any(), Mockito.anyInt());
+		Mockito.verify(conversionService, Mockito.never()).executeInvokeScriptedExportConversionActionAndGetResult(Mockito.any(), Mockito.anyInt(), Mockito.any());
+	}
+
 	private ScriptedExportConversionStatus latestStatus()
 	{
 		final List<ScriptedExportConversionStatus> rows = statusService.getLatestStatusesBySourceRecord(sourceRecord);

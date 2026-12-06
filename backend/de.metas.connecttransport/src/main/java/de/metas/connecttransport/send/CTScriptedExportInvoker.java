@@ -17,6 +17,7 @@ import org.adempiere.service.ISysConfigBL;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.springframework.stereotype.Component;
 
+import javax.annotation.Nullable;
 import java.util.Optional;
 
 /**
@@ -50,7 +51,7 @@ public class CTScriptedExportInvoker implements CTExportInvoker
 		final Optional<ExternalSystemScriptedExportConversionConfig> config = getConfig();
 		if (!config.isPresent())
 		{
-			return CTExportOutcome.failed(null, "Sysconfig " + SYSCONFIG_ScriptedExportConfigId + " is not set: no scripted export is configured for Connect-Transport");
+			return CTExportOutcome.failed(null, "Sysconfig " + SYSCONFIG_ScriptedExportConfigId + " is not set to a valid config id: no scripted export is configured for Connect-Transport");
 		}
 
 		final ExternalSystemInvocationResult result = conversionService.executeInvokeScriptedExportConversionActionAndGetResult(
@@ -86,11 +87,26 @@ public class CTScriptedExportInvoker implements CTExportInvoker
 
 	private Optional<ExternalSystemScriptedExportConversionConfig> getConfig()
 	{
+		// a blank or malformed value counts as "not configured" (PLAN 0.3 failure rule): it must not crash the send transaction
 		final String value = StringUtils.trimBlankToNull(sysConfigBL.getValue(SYSCONFIG_ScriptedExportConfigId, ""));
+		final ExternalSystemScriptedExportConversionConfigId configId = parseConfigId(value);
+		return configId != null ? Optional.of(configRepository.getById(configId)) : Optional.empty();
+	}
+
+	@Nullable
+	private static ExternalSystemScriptedExportConversionConfigId parseConfigId(@Nullable final String value)
+	{
 		if (value == null)
 		{
-			return Optional.empty();
+			return null;
 		}
-		return Optional.of(configRepository.getById(ExternalSystemScriptedExportConversionConfigId.ofRepoId(Integer.parseInt(value.trim()))));
+		try
+		{
+			return ExternalSystemScriptedExportConversionConfigId.ofRepoIdOrNull(Integer.parseInt(value));
+		}
+		catch (final NumberFormatException e)
+		{
+			return null;
+		}
 	}
 }
