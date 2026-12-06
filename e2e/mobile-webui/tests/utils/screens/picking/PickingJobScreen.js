@@ -165,6 +165,19 @@ export const PickingJobScreen = {
         await SelectPickTargetTUScreen.clickTUButton({ tu });
         await PickingJobScreen.waitForScreen();
     }),
+    expectCurrentTU: async ({ tu }) => await step(`${NAME} - Expect current TU '${tu}'`, async () => {
+        const button = page.getByTestId('targetTU-button');
+        await button.waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
+        await expect(button).toContainText(`Current: ${tu}`, { timeout: SLOW_ACTION_TIMEOUT });
+    }),
+    expectNewTU: async () => await step(`${NAME} - Expect no current TU (target TU button without 'Current:')`, async () => {
+        const button = page.getByTestId('targetTU-button');
+        await button.waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
+        // Language-neutral: the 'New TU' caption comes from a backend message that the mobile app requests as lang=en,
+        // so its wording depends on the stack (translations_en.js 'New TU' vs base 'Neues TU'); 'Current: <tu>' is the same in en and de.
+        await expect(button).not.toContainText('Current:', { timeout: SLOW_ACTION_TIMEOUT });
+        await expect(button).not.toHaveText('', { timeout: SLOW_ACTION_TIMEOUT });
+    }),
     closeTargetTU: async () => await step(`${NAME} - Close target TU`, async () => {
         await PickingJobScreen.clickTUTargetButton();
         await SelectPickTargetTUScreen.clickCloseTargetButton();

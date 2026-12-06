@@ -48,7 +48,7 @@ export const SelectPickTargetScreen = () => {
   };
 
   return (
-    <div className="section pt-2">
+    <div className="section pt-2" data-testid="select-pick-target-content">
       {currentTarget && (
         <ButtonWithIndicator captionKey="activities.picking.pickingTarget.CloseTarget" onClick={onCloseTargetClicked} />
       )}

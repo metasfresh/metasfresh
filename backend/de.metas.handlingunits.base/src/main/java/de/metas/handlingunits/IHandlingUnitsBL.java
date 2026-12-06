@@ -125,6 +125,10 @@ public interface IHandlingUnitsBL extends ISingletonService
 
 	void saveHU(I_M_HU hu);
 
+	void save(@NonNull I_M_HU_PI huPi);
+
+	void save(@NonNull I_M_HU_PI_Item piItem);
+
 	/**
 	 * @return default storage factory
 	 */

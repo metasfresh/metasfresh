@@ -113,6 +113,7 @@ public class MobileUIPickingUserProfileRepository
 				.isAllowQuickPackAll(profileRecord.isAllowQuickPackAll())
 				.isMassPrinting(profileRecord.isMassPrinting())
 				.isShowQtyAvailableForLines(profileRecord.isShowQtyAvailableForLines())
+				.isAutoSetCurrentTU(profileRecord.isAutoSetCurrentTU())
 				.customerConfigs(retrievePickingCustomerConfigsCollection(profileId))
 				.defaultPickingJobOptions(extractPickingJobOptions(profileRecord))
 				.filters(retrieveFilters(profileId))
@@ -340,6 +341,7 @@ public class MobileUIPickingUserProfileRepository
 		record.setIsAllowQuickPackAll(from.isAllowQuickPackAll());
 		record.setIsMassPrinting(from.isMassPrinting());
 		record.setIsShowQtyAvailableForLines(from.isShowQtyAvailableForLines());
+		record.setIsAutoSetCurrentTU(from.isAutoSetCurrentTU());
 		updateRecord(record, from.getDefaultPickingJobOptions());
 	}
 
