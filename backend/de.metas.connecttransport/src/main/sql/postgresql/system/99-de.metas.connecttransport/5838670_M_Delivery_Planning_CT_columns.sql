@@ -42,7 +42,7 @@
 -- Connect-Transport (CT): stop and result columns on M_Delivery_Planning
 -- and the new list references "CT Tour Type" (reused by later CT migrations) and "CT Delivery Planning Status".
 
--- 1. Physical columns, check constraints and index
+-- 1. Physical columns and index
 ALTER TABLE M_Delivery_Planning ADD COLUMN CT_StopKey VARCHAR(48);
 ALTER TABLE M_Delivery_Planning ADD COLUMN CT_RunDate TIMESTAMP WITHOUT TIME ZONE;
 ALTER TABLE M_Delivery_Planning ADD COLUMN CT_DeliveryDate TIMESTAMP WITHOUT TIME ZONE;
@@ -58,9 +58,7 @@ ALTER TABLE M_Delivery_Planning ADD COLUMN CT_ResultCode VARCHAR(10);
 ALTER TABLE M_Delivery_Planning ADD COLUMN CT_ResultAt TIMESTAMP WITH TIME ZONE;
 ALTER TABLE M_Delivery_Planning ADD COLUMN CT_ResultText VARCHAR(2000);
 ALTER TABLE M_Delivery_Planning ADD COLUMN CT_LastEventAt TIMESTAMP WITH TIME ZONE;
-ALTER TABLE M_Delivery_Planning ADD CONSTRAINT CT_TourType_Check CHECK (CT_TourType IN ('N', 'T'));
 ALTER TABLE M_Delivery_Planning ADD CONSTRAINT M_Delivery_Planning_IsCT_FinalSent_Check CHECK (IsCT_FinalSent IN ('Y','N'));
-ALTER TABLE M_Delivery_Planning ADD CONSTRAINT CT_Status_Check CHECK (CT_Status IN ('O', 'P', 'D', 'F', 'C'));
 CREATE INDEX M_Delivery_Planning_CT_StopKey_RunDate ON M_Delivery_Planning (CT_StopKey, CT_RunDate);
 
 -- 2. AD_Element + AD_Reference/AD_Ref_List (translations seeded for all system languages)

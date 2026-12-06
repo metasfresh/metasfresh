@@ -58,8 +58,6 @@ CREATE TABLE CT_Send
     CONSTRAINT CT_Send_key PRIMARY KEY (CT_Send_ID),
     CONSTRAINT CT_Send_IsActive_check CHECK (IsActive IN ('Y', 'N')),
     CONSTRAINT CT_Send_IsCT_Final_check CHECK (IsCT_Final IN ('Y', 'N')),
-    CONSTRAINT CT_Send_CT_TourType_check CHECK (CT_TourType IN ('N', 'T')),
-    CONSTRAINT CT_Send_CT_SendStatus_check CHECK (CT_SendStatus IN ('P', 'S', 'E')),
     CONSTRAINT MTourInstance_CTSend FOREIGN KEY (M_Tour_Instance_ID) REFERENCES M_Tour_Instance (M_Tour_Instance_ID) DEFERRABLE INITIALLY DEFERRED,
     CONSTRAINT ADPInstance_CTSend FOREIGN KEY (AD_PInstance_ID) REFERENCES AD_PInstance (AD_PInstance_ID) DEFERRABLE INITIALLY DEFERRED
 );
@@ -221,7 +219,7 @@ VALUES
      NULL, 'D', 'NP', 0),
 (593915 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-06 10:00:36','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-06 10:00:36','YYYY-MM-DD HH24:MI:SS'), 100,
      542662, 542505, 'M_Tour_Instance_ID', 19, NULL, NULL, 10,
-     'N', 'Y', 'Y', 'Y', 'N', 'N', NULL,
+     'N', 'Y', 'Y', 'N', 'N', 'N', NULL,
      'Y', 'N', 'N', 'Y',
      NULL, 'D', 'NP', 0),
 (593916 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-06 10:00:37','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-06 10:00:37','YYYY-MM-DD HH24:MI:SS'), 100,
