@@ -37,6 +37,7 @@ import de.metas.document.engine.IDocument;
 import de.metas.document.engine.IDocumentBL;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
 import de.metas.i18n.AdMessageKey;
+import de.metas.i18n.BooleanWithReason;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
@@ -361,24 +362,17 @@ public class CT_Send_StepDef
 	public void loadScheduleOfOrder(@NonNull final String orderIdentifier, @NonNull final String scheduleIdentifier) throws InterruptedException
 	{
 		final int orderId = orderTable.get(orderIdentifier).getC_Order_ID();
-		I_M_ShipmentSchedule schedule = null;
-		for (int i = 0; i < 30 && schedule == null; i++)
-		{
-			schedule = queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
-					.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID, orderId)
-					.orderBy(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID)
-					.create()
-					.first(I_M_ShipmentSchedule.class);
-			if (schedule != null && shipmentScheduleInvalidateBL.isFlaggedForRecompute(ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID())))
-			{
-				schedule = null; // wait for the recompute
-			}
-			if (schedule == null)
-			{
-				Thread.sleep(1000);
-			}
-		}
-		assertThat(schedule).as("shipment schedule of order %s", orderIdentifier).isNotNull();
+		final I_M_ShipmentSchedule schedule = StepDefUtil.tryAndWaitForItem(
+						queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
+								.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID, orderId)
+								.orderBy(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID)
+								.create())
+				.validateUsingFunction(record -> shipmentScheduleInvalidateBL.isFlaggedForRecompute(ShipmentScheduleId.ofRepoId(record.getM_ShipmentSchedule_ID()))
+						? BooleanWithReason.falseBecause("shipment schedule still flagged for recompute")
+						: BooleanWithReason.TRUE)
+				.maxWaitSeconds(30)
+				.checkingIntervalMs(1000L)
+				.execute();
 		shipmentScheduleTable.putOrReplace(StepDefDataIdentifier.ofString(scheduleIdentifier), schedule);
 	}
 
@@ -567,7 +561,7 @@ public class CT_Send_StepDef
 	 * <pre>{@code
 	 * Then CT: the outbound JSON of send "hourlyN" has stops:
 	 *   | stopKey                        | weightKg | space | itemCount |
-	 *   | 20261123-N-{loc:loc}-D-0-88486 | 132.84   | 11    | 4         |
+	 *   | 20261123-N-{loc:loc}-D-0-55500 | 132.84   | 11    | 4         |
 	 * }</pre>
 	 */
 	@Then("CT: the outbound JSON of send {string} has stops:")

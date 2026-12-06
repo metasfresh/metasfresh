@@ -62,7 +62,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | depot      |
     And CT: the following columns are set on M_Warehouse depot:
       | CT_PlaceId |
-      | 0-88486    |
+      | 0-55500    |
     And contains M_Shippers
       | Identifier   |
       | ctShipper    |
@@ -115,10 +115,10 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: the current planning of shipment schedule schedule1 is loaded as planning1
     And CT: the following columns of M_Delivery_Planning planning1 are:
       | CT_StopKey                          | CT_RunDate | CT_DeliveryDate | CT_TourType | CT_Status | IsCT_FinalSent |
-      | 20261123-N-{loc:location}-D-0-88486 | 2026-11-23 | 2026-11-23      | N           | O         | N              |
+      | 20261123-N-{loc:location}-D-0-55500 | 2026-11-23 | 2026-11-23      | N           | O         | N              |
     And CT: the outbound JSON of send "hourlyN" has stops:
       | stopKey                             | weightKg | space | itemCount | orderNos                                                    |
-      | 20261123-N-{loc:location}-D-0-88486 | 132.84   | 11    | 4         | {order:order1},{order:order2},{order:order3},{order:order4} |
+      | 20261123-N-{loc:location}-D-0-55500 | 132.84   | 11    | 4         | {order:order1},{order:order2},{order:order3},{order:order4} |
 
   @Id:S34380_TC2
   Scenario: Order voided between two sends is dropped from the next snapshot and its planning is cleared
@@ -147,7 +147,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | firstT     | T           | N          | P             | 0            |
     And CT: the outbound JSON of send "firstN" has stops:
       | stopKey                             | weightKg | space | itemCount |
-      | 20261123-N-{loc:location}-D-0-88486 | 84.00    | 7     | 2         |
+      | 20261123-N-{loc:location}-D-0-55500 | 84.00    | 7     | 2         |
     And CT: the current planning of shipment schedule schedule_order2 is loaded as planning2
 
     When the order identified by order2 is voided
@@ -160,7 +160,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | secondT    | T           | N          | P             | 0            |
     And CT: the outbound JSON of send "secondN" has stops:
       | stopKey                             | weightKg | space | itemCount | orderNos       |
-      | 20261123-N-{loc:location}-D-0-88486 | 48.00    | 4     | 1         | {order:order1} |
+      | 20261123-N-{loc:location}-D-0-55500 | 48.00    | 4     | 1         | {order:order1} |
     And CT: the following columns of M_Delivery_Planning planning2 are:
       | CT_StopKey | CT_RunDate | CT_Status |
       | null       | null       | null      |
@@ -195,7 +195,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
     And CT: the following columns of M_Delivery_Planning planning1 are:
       | CT_StopKey                          | CT_TourType |
-      | 20261123-N-{loc:location}-D-0-88486 | N           |
+      | 20261123-N-{loc:location}-D-0-55500 | N           |
 
     # day <-> night switch on the order
     When CT: the following columns are set on C_Order order1:
@@ -208,7 +208,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | secondT    | T           | 1            |
     And CT: the following columns of M_Delivery_Planning planning1 are:
       | CT_StopKey                          | CT_TourType | CT_RunDate | CT_DeliveryDate |
-      | 20261123-T-{loc:location}-D-0-88486 | T           | 2026-11-23 | 2026-11-24      |
+      | 20261123-T-{loc:location}-D-0-55500 | T           | 2026-11-23 | 2026-11-24      |
 
     # delivery address change, with stale tour data on the planning
     When CT: the following columns are set on M_Delivery_Planning planning1:
@@ -224,7 +224,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | thirdT     | T           | 1            |
     And CT: the following columns of M_Delivery_Planning planning1 are:
       | CT_StopKey                               | CT_StopSeqNo | CT_ResultText |
-      | 20261123-T-{loc:otherLocation}-D-0-88486 | null         | null          |
+      | 20261123-T-{loc:otherLocation}-D-0-55500 | null         | null          |
 
   @Id:S34380_TC4
   Scenario: Final send locks the orders only after the upload succeeded; the locked order cannot be reactivated, voided or closed
@@ -256,7 +256,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     When the CT upload of send "finalN" is reported OK
     Then CT: the following columns of M_Delivery_Planning planning1 are:
       | IsCT_FinalSent | CT_StopKey                          |
-      | Y              | 20261123-N-{loc:location}-D-0-88486 |
+      | Y              | 20261123-N-{loc:location}-D-0-55500 |
     And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
       | IsCT_Locked | IsCT_ReadyForPicking |
       | Y           | N                    |
@@ -349,7 +349,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | nextT      | T           | N          | 0            |
     And CT: the outbound JSON of send "nextN" has stops:
       | stopKey                             | weightKg | space | orderNos       |
-      | 20261124-N-{loc:location}-D-0-88486 | 24.42    | 2     | {order:order2} |
+      | 20261124-N-{loc:location}-D-0-55500 | 24.42    | 2     | {order:order2} |
 
   @Id:S34380_TC7
   Scenario: Back-office release takes the order off the run: reactivation is allowed again and the order goes into the next delivery day's run
@@ -419,7 +419,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
     And CT: the following columns of M_Delivery_Planning planning1 are:
       | CT_StopKey                          |
-      | 20261123-N-{loc:location}-D-0-88486 |
+      | 20261123-N-{loc:location}-D-0-55500 |
 
   @Id:S34380_TC9
   Scenario: Final re-send repeats the final snapshot: an order entered later is not added, the final-sent time moves, the lock stays
@@ -461,7 +461,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | resendN    | N           | Y          | P             | 1            |
     And CT: the outbound JSON of send "resendN" has stops:
       | stopKey                             | weightKg | space | orderNos       |
-      | 20261123-N-{loc:location}-D-0-88486 | 48.00    | 4     | {order:order1} |
+      | 20261123-N-{loc:location}-D-0-55500 | 48.00    | 4     | {order:order1} |
     And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
       | IsCT_Locked |
       | Y           |
@@ -544,7 +544,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | mondayT    | T           | 1            |
     And CT: the outbound JSON of send "mondayT" has stops:
       | stopKey                                | orderNos         |
-      | 20261123-T-{loc:dayLocation}-D-0-88486 | {order:orderTue} |
+      | 20261123-T-{loc:dayLocation}-D-0-55500 | {order:orderTue} |
 
     # Tuesday: Tagtour delivery is Wednesday - not a day of the Tagtour customer
     When CT: the scheduler ticks at 2026-11-24T07:35
@@ -561,7 +561,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | thursdayT  | T           | 0            |
     And CT: the outbound JSON of send "thursdayN" has stops:
       | stopKey                                | orderNos         |
-      | 20261126-N-{loc:anyLocation}-D-0-88486 | {order:orderAny} |
+      | 20261126-N-{loc:anyLocation}-D-0-55500 | {order:orderAny} |
 
     # Friday: now the Mon/Wed/Fri customer is in the run
     When CT: the scheduler ticks at 2026-11-27T07:35
@@ -594,7 +594,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
     And CT: the following columns of M_Delivery_Planning planning1 are:
       | CT_StopKey                             | CT_TourType | CT_RunDate | CT_DeliveryDate |
-      | 20261127-T-{loc:dayLocation}-D-0-88486 | T           | 2026-11-27 | 2026-11-30      |
+      | 20261127-T-{loc:dayLocation}-D-0-55500 | T           | 2026-11-27 | 2026-11-30      |
     And CT: the following columns of CT_Send fridayT are:
       | CT_RunDate | DeliveryDate |
       | 2026-11-27 | 2026-11-30   |
@@ -649,7 +649,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | nextT      | T           | N          | 1            |
     And CT: the outbound JSON of send "nextT" has stops:
       | stopKey                                | orderNos       | space |
-      | 20261125-T-{loc:dayLocation}-D-0-88486 | {order:orderT} | 4     |
+      | 20261125-T-{loc:dayLocation}-D-0-55500 | {order:orderT} | 4     |
 
     When CT: the nightly re-entry runs at 2026-11-26T02:00
     Then CT: 1 notification contains "orders re-entered for picking: -; waiting remainders: {order:orderD}"
@@ -709,7 +709,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalT     | T           | Y          | 0            |
     And CT: the outbound JSON of send "finalN" has stops:
       | stopKey                             | weightKg | space | itemCount | orderNos                       |
-      | 20261123-N-{loc:location}-D-0-88486 | 72.42    | 6     | 2         | {order:oSent},{order:oOverdue} |
+      | 20261123-N-{loc:location}-D-0-55500 | 72.42    | 6     | 2         | {order:oSent},{order:oOverdue} |
     And CT: 1 notification contains "not sendable, delivery address not allowed for Connect-Transport: orders {order:oBlocked}"
 
   @Id:S34380_TC15
@@ -877,7 +877,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | nextT      | T           | 0            |
     And CT: the outbound JSON of send "nextN" has stops:
       | stopKey                             | space | weightKg | orderNos       |
-      | 20261124-N-{loc:location}-D-0-88486 | 2     | 24.00    | {order:order1} |
+      | 20261124-N-{loc:location}-D-0-55500 | 2     | 24.00    | {order:order1} |
     When CT: the nightly re-entry runs at 2026-11-25T02:00
     Then CT: 0 notifications contain "waiting remainders: {order:order1}"
 
