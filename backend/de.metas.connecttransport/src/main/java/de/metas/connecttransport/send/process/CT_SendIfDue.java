@@ -7,6 +7,7 @@ import de.metas.process.JavaProcess;
 import de.metas.shipping.ShipperId;
 import de.metas.util.Services;
 import lombok.NonNull;
+import lombok.extern.slf4j.Slf4j;
 import org.adempiere.ad.dao.IQueryBL;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_M_Shipper;
@@ -17,6 +18,7 @@ import java.util.List;
 /**
  * Scheduled process (see {@code AD_Scheduler}, every 5 minutes): for every Connect-Transport shipper, sends whatever is due now.
  */
+@Slf4j
 public class CT_SendIfDue extends JavaProcess
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
@@ -35,15 +37,36 @@ public class CT_SendIfDue extends JavaProcess
 				.listIds(ShipperId::ofRepoId);
 
 		int sendCount = 0;
+		int failedCount = 0;
 		for (final ShipperId shipperId : shipperIds)
 		{
-			for (final CTDueSend dueSend : runCalendar.getDueSends(now, shipperId))
+			final List<CTDueSend> dueSends;
+			try
 			{
-				sendService.send(dueSend);
-				sendCount++;
+				dueSends = runCalendar.getDueSends(now, shipperId);
+			}
+			catch (final Exception ex)
+			{
+				failedCount++;
+				log.error("Failed to determine the due sends of shipperId={}; continuing with the next shipper", shipperId.getRepoId(), ex);
+				continue;
+			}
+
+			for (final CTDueSend dueSend : dueSends)
+			{
+				try
+				{
+					sendService.send(dueSend);
+					sendCount++;
+				}
+				catch (final Exception ex)
+				{
+					failedCount++;
+					log.error("Failed to send shipperId={}, dueSend={}; continuing with the next send", shipperId.getRepoId(), dueSend, ex);
+				}
 			}
 		}
 
-		return "Shippers: " + shipperIds.size() + ", sends processed: " + sendCount;
+		return "Shippers: " + shipperIds.size() + ", sends succeeded: " + sendCount + ", failed: " + failedCount;
 	}
 }
