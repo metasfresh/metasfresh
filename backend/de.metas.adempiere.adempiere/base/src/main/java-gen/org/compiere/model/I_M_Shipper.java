@@ -96,7 +96,146 @@ public interface I_M_Shipper
 	String COLUMNNAME_CreatedBy = "CreatedBy";
 
 	/**
+	 * Set CT cut-off time.
+	 * Cut-off time for the send to Connect-Transport.
+	 *
+	 * <br>Type: Time
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setCT_CutOffTime (java.sql.Timestamp CT_CutOffTime);
+
+	/**
+	 * Get CT cut-off time.
+	 * Cut-off time for the send to Connect-Transport.
+	 *
+	 * <br>Type: Time
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	java.sql.Timestamp getCT_CutOffTime();
+
+	ModelColumn<I_M_Shipper, Object> COLUMN_CT_CutOffTime = new ModelColumn<>(I_M_Shipper.class, "CT_CutOffTime", null);
+	String COLUMNNAME_CT_CutOffTime = "CT_CutOffTime";
+
+	/**
+	 * Set CT delivery agreement text.
+	 * Delivery agreement text passed to Connect-Transport.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setCT_DeliveryAgreementText (java.lang.String CT_DeliveryAgreementText);
+
+	/**
+	 * Get CT delivery agreement text.
+	 * Delivery agreement text passed to Connect-Transport.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	java.lang.String getCT_DeliveryAgreementText();
+
+	ModelColumn<I_M_Shipper, Object> COLUMN_CT_DeliveryAgreementText = new ModelColumn<>(I_M_Shipper.class, "CT_DeliveryAgreementText", null);
+	String COLUMNNAME_CT_DeliveryAgreementText = "CT_DeliveryAgreementText";
+
+	/**
+	 * Set CT final send deadline (min).
+	 * Minutes after the cut-off until which the final send is retried.
+	 *
+	 * <br>Type: Integer
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setCT_FinalSendDeadlineMin (int CT_FinalSendDeadlineMin);
+
+	/**
+	 * Get CT final send deadline (min).
+	 * Minutes after the cut-off until which the final send is retried.
+	 *
+	 * <br>Type: Integer
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	int getCT_FinalSendDeadlineMin();
+
+	ModelColumn<I_M_Shipper, Object> COLUMN_CT_FinalSendDeadlineMin = new ModelColumn<>(I_M_Shipper.class, "CT_FinalSendDeadlineMin", null);
+	String COLUMNNAME_CT_FinalSendDeadlineMin = "CT_FinalSendDeadlineMin";
+
+	/**
+	 * Set CT final send delay (min).
+	 * Minutes after the cut-off until the final send.
+	 *
+	 * <br>Type: Integer
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setCT_FinalSendDelayMin (int CT_FinalSendDelayMin);
+
+	/**
+	 * Get CT final send delay (min).
+	 * Minutes after the cut-off until the final send.
+	 *
+	 * <br>Type: Integer
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	int getCT_FinalSendDelayMin();
+
+	ModelColumn<I_M_Shipper, Object> COLUMN_CT_FinalSendDelayMin = new ModelColumn<>(I_M_Shipper.class, "CT_FinalSendDelayMin", null);
+	String COLUMNNAME_CT_FinalSendDelayMin = "CT_FinalSendDelayMin";
+
+	/**
+	 * Set CT final send retry (min).
+	 * Minutes between retries of a failed final send.
+	 *
+	 * <br>Type: Integer
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setCT_FinalSendRetryMin (int CT_FinalSendRetryMin);
+
+	/**
+	 * Get CT final send retry (min).
+	 * Minutes between retries of a failed final send.
+	 *
+	 * <br>Type: Integer
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	int getCT_FinalSendRetryMin();
+
+	ModelColumn<I_M_Shipper, Object> COLUMN_CT_FinalSendRetryMin = new ModelColumn<>(I_M_Shipper.class, "CT_FinalSendRetryMin", null);
+	String COLUMNNAME_CT_FinalSendRetryMin = "CT_FinalSendRetryMin";
+
+	/**
+	 * Set CT send start time.
+	 * Time of day from which sends to Connect-Transport run hourly.
+	 *
+	 * <br>Type: Time
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setCT_SendStartTime (java.sql.Timestamp CT_SendStartTime);
+
+	/**
+	 * Get CT send start time.
+	 * Time of day from which sends to Connect-Transport run hourly.
+	 *
+	 * <br>Type: Time
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	java.sql.Timestamp getCT_SendStartTime();
+
+	ModelColumn<I_M_Shipper, Object> COLUMN_CT_SendStartTime = new ModelColumn<>(I_M_Shipper.class, "CT_SendStartTime", null);
+	String COLUMNNAME_CT_SendStartTime = "CT_SendStartTime";
+
+	/**
 	 * Set Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -106,6 +245,7 @@ public interface I_M_Shipper
 
 	/**
 	 * Get Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -209,6 +349,29 @@ public interface I_M_Shipper
 	String COLUMNNAME_IsCreateDeliveryPlanning = "IsCreateDeliveryPlanning";
 
 	/**
+	 * Set CT enabled.
+	 * The shipper is handled via Connect-Transport.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsCT_Enabled (boolean IsCT_Enabled);
+
+	/**
+	 * Get CT enabled.
+	 * The shipper is handled via Connect-Transport.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isCT_Enabled();
+
+	ModelColumn<I_M_Shipper, Object> COLUMN_IsCT_Enabled = new ModelColumn<>(I_M_Shipper.class, "IsCT_Enabled", null);
+	String COLUMNNAME_IsCT_Enabled = "IsCT_Enabled";
+
+	/**
 	 * Set Default.
 	 * Default value
 	 *
@@ -256,6 +419,7 @@ public interface I_M_Shipper
 
 	/**
 	 * Set Name.
+	 * Alphanumeric identifier of the entity.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: true
@@ -265,6 +429,7 @@ public interface I_M_Shipper
 
 	/**
 	 * Get Name.
+	 * Alphanumeric identifier of the entity.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: true

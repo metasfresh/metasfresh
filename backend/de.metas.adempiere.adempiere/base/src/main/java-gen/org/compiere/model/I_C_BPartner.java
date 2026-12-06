@@ -924,6 +924,7 @@ public interface I_C_BPartner
 
 	/**
 	 * Set Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -933,6 +934,7 @@ public interface I_C_BPartner
 
 	/**
 	 * Get Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -1683,6 +1685,29 @@ public interface I_C_BPartner
 	String COLUMNNAME_IsCreateDefaultPOReference = "IsCreateDefaultPOReference";
 
 	/**
+	 * Set CT price in item text.
+	 * The price is passed to Connect-Transport in the item text.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsCT_PriceInItemText (boolean IsCT_PriceInItemText);
+
+	/**
+	 * Get CT price in item text.
+	 * The price is passed to Connect-Transport in the item text.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isCT_PriceInItemText();
+
+	ModelColumn<I_C_BPartner, Object> COLUMN_IsCT_PriceInItemText = new ModelColumn<>(I_C_BPartner.class, "IsCT_PriceInItemText", null);
+	String COLUMNNAME_IsCT_PriceInItemText = "IsCT_PriceInItemText";
+
+	/**
 	 * Set Customer.
 	 * Indicates if this Business Partner is a Customer
 	 *
@@ -2123,6 +2148,29 @@ public interface I_C_BPartner
 
 	ModelColumn<I_C_BPartner, Object> COLUMN_IsShippingNotificationEmail = new ModelColumn<>(I_C_BPartner.class, "IsShippingNotificationEmail", null);
 	String COLUMNNAME_IsShippingNotificationEmail = "IsShippingNotificationEmail";
+
+	/**
+	 * Set Show Customs Tariff Number.
+	 * Show Customs Tariff Number in Sales invoice report
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsShowCustomsTariffNumber (boolean IsShowCustomsTariffNumber);
+
+	/**
+	 * Get Show Customs Tariff Number.
+	 * Show Customs Tariff Number in Sales invoice report
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isShowCustomsTariffNumber();
+
+	ModelColumn<I_C_BPartner, Object> COLUMN_IsShowCustomsTariffNumber = new ModelColumn<>(I_C_BPartner.class, "IsShowCustomsTariffNumber", null);
+	String COLUMNNAME_IsShowCustomsTariffNumber = "IsShowCustomsTariffNumber";
 
 	/**
 	 * Set Summary Level.
@@ -2621,6 +2669,7 @@ public interface I_C_BPartner
 
 	/**
 	 * Set Name.
+	 * Alphanumeric identifier of the entity.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: true
@@ -2630,6 +2679,7 @@ public interface I_C_BPartner
 
 	/**
 	 * Get Name.
+	 * Alphanumeric identifier of the entity.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: true
@@ -3218,6 +3268,48 @@ public interface I_C_BPartner
 	String COLUMNNAME_PO_TransportDays = "PO_TransportDays";
 
 	/**
+	 * Set Public Authority SIRET.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setPublicAuthoritySiret (@Nullable java.lang.String PublicAuthoritySiret);
+
+	/**
+	 * Get Public Authority SIRET.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getPublicAuthoritySiret();
+
+	ModelColumn<I_C_BPartner, Object> COLUMN_PublicAuthoritySiret = new ModelColumn<>(I_C_BPartner.class, "PublicAuthoritySiret", null);
+	String COLUMNNAME_PublicAuthoritySiret = "PublicAuthoritySiret";
+
+	/**
+	 * Set Public Procurement Service Code.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setPublicProcurementServiceCode (@Nullable java.lang.String PublicProcurementServiceCode);
+
+	/**
+	 * Get Public Procurement Service Code.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getPublicProcurementServiceCode();
+
+	ModelColumn<I_C_BPartner, Object> COLUMN_PublicProcurementServiceCode = new ModelColumn<>(I_C_BPartner.class, "PublicProcurementServiceCode", null);
+	String COLUMNNAME_PublicProcurementServiceCode = "PublicProcurementServiceCode";
+
+	/**
 	 * Set QMS Certificate.
 	 *
 	 * <br>Type: YesNo
@@ -3652,6 +3744,27 @@ public interface I_C_BPartner
 
 	ModelColumn<I_C_BPartner, Object> COLUMN_ShortDescription = new ModelColumn<>(I_C_BPartner.class, "ShortDescription", null);
 	String COLUMNNAME_ShortDescription = "ShortDescription";
+
+	/**
+	 * Set SIREN.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setSiren (@Nullable java.lang.String Siren);
+
+	/**
+	 * Get SIREN.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getSiren();
+
+	ModelColumn<I_C_BPartner, Object> COLUMN_Siren = new ModelColumn<>(I_C_BPartner.class, "Siren", null);
+	String COLUMNNAME_Siren = "Siren";
 
 	/**
 	 * Set Order Description.

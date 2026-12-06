@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_C_BPartner_Location extends org.compiere.model.PO implements I_C_BPartner_Location, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1727319638L;
+	private static final long serialVersionUID = -1367718360L;
 
     /** Standard Constructor */
     public X_C_BPartner_Location (final Properties ctx, final int C_BPartner_Location_ID, @Nullable final String trxName)
@@ -194,6 +194,39 @@ public class X_C_BPartner_Location extends org.compiere.model.PO implements I_C_
 	}
 
 	@Override
+	public void setCT_DriverNote (final @Nullable java.lang.String CT_DriverNote)
+	{
+		set_Value (COLUMNNAME_CT_DriverNote, CT_DriverNote);
+	}
+
+	@Override
+	public java.lang.String getCT_DriverNote() 
+	{
+		return get_ValueAsString(COLUMNNAME_CT_DriverNote);
+	}
+
+	/** 
+	 * CT_TourType AD_Reference_ID=542162
+	 * Reference name: CT Tour Type
+	 */
+	public static final int CT_TOURTYPE_AD_Reference_ID=542162;
+	/** N = N */
+	public static final String CT_TOURTYPE_N = "N";
+	/** T = T */
+	public static final String CT_TOURTYPE_T = "T";
+	@Override
+	public void setCT_TourType (final @Nullable java.lang.String CT_TourType)
+	{
+		set_Value (COLUMNNAME_CT_TourType, CT_TourType);
+	}
+
+	@Override
+	public java.lang.String getCT_TourType() 
+	{
+		return get_ValueAsString(COLUMNNAME_CT_TourType);
+	}
+
+	@Override
 	public void setEMail (final @Nullable java.lang.String EMail)
 	{
 		set_Value (COLUMNNAME_EMail, EMail);
@@ -323,6 +356,18 @@ public class X_C_BPartner_Location extends org.compiere.model.PO implements I_C_
 	public boolean isCommissionToDefault() 
 	{
 		return get_ValueAsBoolean(COLUMNNAME_IsCommissionToDefault);
+	}
+
+	@Override
+	public void setIsCT_ReifenexpressAllowed (final boolean IsCT_ReifenexpressAllowed)
+	{
+		set_Value (COLUMNNAME_IsCT_ReifenexpressAllowed, IsCT_ReifenexpressAllowed);
+	}
+
+	@Override
+	public boolean isCT_ReifenexpressAllowed() 
+	{
+		return get_ValueAsBoolean(COLUMNNAME_IsCT_ReifenexpressAllowed);
 	}
 
 	@Override

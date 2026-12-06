@@ -378,6 +378,7 @@ public interface I_M_ShipmentSchedule
 
 	/**
 	 * Set Carrier Material Assignment.
+	 * The goods type assigned to the carrier product for shipment handling.
 	 *
 	 * <br>Type: Search
 	 * <br>Mandatory: false
@@ -387,6 +388,7 @@ public interface I_M_ShipmentSchedule
 
 	/**
 	 * Get Carrier Material Assignment.
+	 * The goods type assigned to the carrier product for shipment handling.
 	 *
 	 * <br>Type: Search
 	 * <br>Mandatory: false
@@ -403,6 +405,7 @@ public interface I_M_ShipmentSchedule
 
 	/**
 	 * Set Carrier Product.
+	 * The carrier product for shipment handling.
 	 *
 	 * <br>Type: TableDir
 	 * <br>Mandatory: false
@@ -412,6 +415,7 @@ public interface I_M_ShipmentSchedule
 
 	/**
 	 * Get Carrier Product.
+	 * The carrier product for shipment handling.
 	 *
 	 * <br>Type: TableDir
 	 * <br>Mandatory: false
@@ -1231,6 +1235,75 @@ public interface I_M_ShipmentSchedule
 
 	ModelColumn<I_M_ShipmentSchedule, Object> COLUMN_IsClosed = new ModelColumn<>(I_M_ShipmentSchedule.class, "IsClosed", null);
 	String COLUMNNAME_IsClosed = "IsClosed";
+
+	/**
+	 * Set CT locked.
+	 * The shipment schedule was sent to Connect-Transport and is locked.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsCT_Locked (boolean IsCT_Locked);
+
+	/**
+	 * Get CT locked.
+	 * The shipment schedule was sent to Connect-Transport and is locked.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isCT_Locked();
+
+	ModelColumn<I_M_ShipmentSchedule, Object> COLUMN_IsCT_Locked = new ModelColumn<>(I_M_ShipmentSchedule.class, "IsCT_Locked", null);
+	String COLUMNNAME_IsCT_Locked = "IsCT_Locked";
+
+	/**
+	 * Set CT ready for picking.
+	 * The shipment schedule was released for picking by Connect-Transport.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsCT_ReadyForPicking (boolean IsCT_ReadyForPicking);
+
+	/**
+	 * Get CT ready for picking.
+	 * The shipment schedule was released for picking by Connect-Transport.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isCT_ReadyForPicking();
+
+	ModelColumn<I_M_ShipmentSchedule, Object> COLUMN_IsCT_ReadyForPicking = new ModelColumn<>(I_M_ShipmentSchedule.class, "IsCT_ReadyForPicking", null);
+	String COLUMNNAME_IsCT_ReadyForPicking = "IsCT_ReadyForPicking";
+
+	/**
+	 * Set CT relevant.
+	 * The shipping type of the shipment schedule is Reifenexpress (Connect-Transport).
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsCT_Relevant (boolean IsCT_Relevant);
+
+	/**
+	 * Get CT relevant.
+	 * The shipping type of the shipment schedule is Reifenexpress (Connect-Transport).
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isCT_Relevant();
+
+	ModelColumn<I_M_ShipmentSchedule, Object> COLUMN_IsCT_Relevant = new ModelColumn<>(I_M_ShipmentSchedule.class, "IsCT_Relevant", null);
+	String COLUMNNAME_IsCT_Relevant = "IsCT_Relevant";
 
 	/**
 	 * Set Delivery Stop.

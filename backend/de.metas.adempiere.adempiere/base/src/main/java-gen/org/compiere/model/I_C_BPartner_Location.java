@@ -282,6 +282,52 @@ public interface I_C_BPartner_Location
 	String COLUMNNAME_C_SalesRegion_ID = "C_SalesRegion_ID";
 
 	/**
+	 * Set CT driver note.
+	 * Note for the driver about this delivery location.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_DriverNote (@Nullable java.lang.String CT_DriverNote);
+
+	/**
+	 * Get CT driver note.
+	 * Note for the driver about this delivery location.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getCT_DriverNote();
+
+	ModelColumn<I_C_BPartner_Location, Object> COLUMN_CT_DriverNote = new ModelColumn<>(I_C_BPartner_Location.class, "CT_DriverNote", null);
+	String COLUMNNAME_CT_DriverNote = "CT_DriverNote";
+
+	/**
+	 * Set CT tour type.
+	 * Tour type (night tour or day tour) in Connect-Transport.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_TourType (@Nullable java.lang.String CT_TourType);
+
+	/**
+	 * Get CT tour type.
+	 * Tour type (night tour or day tour) in Connect-Transport.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getCT_TourType();
+
+	ModelColumn<I_C_BPartner_Location, Object> COLUMN_CT_TourType = new ModelColumn<>(I_C_BPartner_Location.class, "CT_TourType", null);
+	String COLUMNNAME_CT_TourType = "CT_TourType";
+
+	/**
 	 * Set eMail.
 	 *
 	 * <br>Type: String
@@ -546,6 +592,29 @@ public interface I_C_BPartner_Location
 
 	ModelColumn<I_C_BPartner_Location, Object> COLUMN_IsCommissionToDefault = new ModelColumn<>(I_C_BPartner_Location.class, "IsCommissionToDefault", null);
 	String COLUMNNAME_IsCommissionToDefault = "IsCommissionToDefault";
+
+	/**
+	 * Set CT Reifenexpress allowed.
+	 * The delivery location may be served via Reifenexpress (Connect-Transport).
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsCT_ReifenexpressAllowed (boolean IsCT_ReifenexpressAllowed);
+
+	/**
+	 * Get CT Reifenexpress allowed.
+	 * The delivery location may be served via Reifenexpress (Connect-Transport).
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isCT_ReifenexpressAllowed();
+
+	ModelColumn<I_C_BPartner_Location, Object> COLUMN_IsCT_ReifenexpressAllowed = new ModelColumn<>(I_C_BPartner_Location.class, "IsCT_ReifenexpressAllowed", null);
+	String COLUMNNAME_IsCT_ReifenexpressAllowed = "IsCT_ReifenexpressAllowed";
 
 	/**
 	 * Set Default Visitor Address.
@@ -915,6 +984,7 @@ public interface I_C_BPartner_Location
 
 	/**
 	 * Set Name.
+	 * Alphanumeric identifier of the entity.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: true
@@ -924,6 +994,7 @@ public interface I_C_BPartner_Location
 
 	/**
 	 * Get Name.
+	 * Alphanumeric identifier of the entity.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: true
