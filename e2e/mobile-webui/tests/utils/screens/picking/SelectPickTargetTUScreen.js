@@ -2,7 +2,6 @@ import { ID_BACK_BUTTON, page, SLOW_ACTION_TIMEOUT } from "../../common";
 import { expect } from '@playwright/test';
 import { PickingJobScreen } from './PickingJobScreen';
 import { test } from "../../../../playwright.config";
-import { expect } from "@playwright/test";
 
 const NAME = 'SelectPickTargetTUScreen';
 /** @returns {import('@playwright/test').Locator} */
