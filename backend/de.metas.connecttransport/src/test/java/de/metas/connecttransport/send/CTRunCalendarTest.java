@@ -1,0 +1,311 @@
+package de.metas.connecttransport.send;
+
+import de.metas.shipping.ShipperId;
+import de.metas.tourplanning.model.I_M_Tour;
+import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.X_CT_Send;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_C_Calendar;
+import org.compiere.model.I_C_NonBusinessDay;
+import org.compiere.model.I_M_Shipper;
+import org.compiere.util.Env;
+import org.compiere.util.TimeUtil;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+
+import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
+import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
+import static org.assertj.core.api.Assertions.assertThat;
+
+public class CTRunCalendarTest
+{
+	private static final ZoneId ORG_ZONE = ZoneId.of("Europe/Berlin");
+	// 2026-11-23 is a Monday
+	private static final LocalDate MON = LocalDate.of(2026, 11, 23);
+	private static final LocalDate TUE = MON.plusDays(1);
+	private static final LocalDate WED = MON.plusDays(2);
+	private static final LocalDate FRI = MON.plusDays(4);
+	private static final LocalDate SAT = MON.plusDays(5);
+	private static final LocalDate SUN = MON.plusDays(6);
+	private static final LocalDate NEXT_MON = MON.plusDays(7);
+
+	private CTRunCalendar calendar;
+	private ShipperId shipperId;
+	private I_M_Shipper shipper;
+
+	@BeforeEach
+	public void init()
+	{
+		AdempiereTestHelper.get().init();
+		Env.setOrgId(Env.getCtx(), AdempiereTestHelper.createOrgWithTimeZone(ORG_ZONE));
+		calendar = new CTRunCalendar();
+
+		shipper = newInstance(I_M_Shipper.class);
+		shipper.setCT_SendStartTime(time(6, 30));
+		shipper.setCT_CutOffTime(time(14, 30));
+		shipper.setCT_FinalSendDelayMin(10);
+		shipper.setCT_FinalSendRetryMin(5);
+		shipper.setCT_FinalSendDeadlineMin(60);
+		saveRecord(shipper);
+		shipperId = ShipperId.ofRepoId(shipper.getM_Shipper_ID());
+	}
+
+	// ---------------------------------------------------------------- hourly slots
+
+	@Test
+	public void firstHourlySlot_0630_forBothTourTypes()
+	{
+		assertThat(calendar.getDueSends(at(MON, 6, 29), shipperId)).isEmpty();
+
+		final List<CTDueSend> due = calendar.getDueSends(at(MON, 6, 30), shipperId);
+		assertThat(due).hasSize(2);
+		assertThat(due).extracting(CTDueSend::getTourType).containsExactlyInAnyOrder(CTTourType.NIGHT, CTTourType.DAY);
+		assertThat(due).allSatisfy(d -> {
+			assertThat(d.isFinal()).isFalse();
+			assertThat(d.getRunDate()).isEqualTo(MON);
+			assertThat(d.getSlotStart()).isEqualTo(at(MON, 6, 30));
+		});
+	}
+
+	@Test
+	public void hourlySlot_1330()
+	{
+		final CTDueSend due = dueOf(at(MON, 13, 32), CTTourType.NIGHT).orElseThrow(AssertionError::new);
+		assertThat(due.isFinal()).isFalse();
+		assertThat(due.getSlotStart()).isEqualTo(at(MON, 13, 30));
+	}
+
+	@Test
+	public void noHourlySlotAtOrAfterCutOff_andNoFinalBeforeDelay()
+	{
+		sent(MON, CTTourType.NIGHT, at(MON, 13, 30), false, X_CT_Send.CT_SENDSTATUS_S);
+		assertThat(dueOf(at(MON, 14, 30), CTTourType.NIGHT)).isEmpty();
+		assertThat(dueOf(at(MON, 14, 39), CTTourType.NIGHT)).isEmpty();
+	}
+
+	@Test
+	public void noDoubleSendInASlot_whateverTheStatus()
+	{
+		sent(MON, CTTourType.NIGHT, at(MON, 6, 30), false, X_CT_Send.CT_SENDSTATUS_P);
+		assertThat(dueOf(at(MON, 6, 35), CTTourType.NIGHT)).isEmpty();
+		// the other tour type has no send yet
+		assertThat(dueOf(at(MON, 6, 35), CTTourType.DAY)).isPresent();
+	}
+
+	@Test
+	public void failedHourlySend_isNotRetried_nextHourlySlotSends()
+	{
+		sent(MON, CTTourType.NIGHT, at(MON, 7, 30), false, X_CT_Send.CT_SENDSTATUS_E);
+		assertThat(dueOf(at(MON, 7, 35), CTTourType.NIGHT)).isEmpty();
+		assertThat(dueOf(at(MON, 7, 40), CTTourType.NIGHT)).isEmpty();
+
+		final CTDueSend next = dueOf(at(MON, 8, 30), CTTourType.NIGHT).orElseThrow(AssertionError::new);
+		assertThat(next.getSlotStart()).isEqualTo(at(MON, 8, 30));
+		assertThat(next.isFinal()).isFalse();
+	}
+
+	// ---------------------------------------------------------------- final + retries
+
+	@Test
+	public void finalSlot_1440_atCutOff1430()
+	{
+		assertThat(dueOf(at(MON, 14, 39), CTTourType.NIGHT)).isEmpty();
+		final CTDueSend due = dueOf(at(MON, 14, 40), CTTourType.NIGHT).orElseThrow(AssertionError::new);
+		assertThat(due.isFinal()).isTrue();
+		assertThat(due.getSlotStart()).isEqualTo(at(MON, 14, 40));
+	}
+
+	@Test
+	public void finalSlot_1540_afterMasterDataSwitchToCutOff1530_sameDay()
+	{
+		shipper.setCT_CutOffTime(time(15, 30));
+		saveRecord(shipper);
+
+		assertThat(dueOf(at(MON, 14, 40), CTTourType.NIGHT).map(CTDueSend::isFinal)).contains(false); // still an hourly slot (14:30)
+		assertThat(dueOf(at(MON, 15, 39), CTTourType.NIGHT)).isEmpty(); // nothing between cut-off and final
+		final CTDueSend due = dueOf(at(MON, 15, 40), CTTourType.NIGHT).orElseThrow(AssertionError::new);
+		assertThat(due.isFinal()).isTrue();
+		assertThat(due.getSlotStart()).isEqualTo(at(MON, 15, 40));
+	}
+
+	@Test
+	public void finalRetry_after_error_1445_1450_noneAfterDeadline()
+	{
+		sent(MON, CTTourType.NIGHT, at(MON, 14, 40), true, X_CT_Send.CT_SENDSTATUS_E);
+		assertThat(dueOf(at(MON, 14, 42), CTTourType.NIGHT)).isEmpty();
+
+		final CTDueSend retry1 = dueOf(at(MON, 14, 45), CTTourType.NIGHT).orElseThrow(AssertionError::new);
+		assertThat(retry1.isFinal()).isTrue();
+		assertThat(retry1.getSlotStart()).isEqualTo(at(MON, 14, 45));
+
+		sent(MON, CTTourType.NIGHT, at(MON, 14, 45), true, X_CT_Send.CT_SENDSTATUS_E);
+		assertThat(dueOf(at(MON, 14, 47), CTTourType.NIGHT)).isEmpty();
+		assertThat(dueOf(at(MON, 14, 50), CTTourType.NIGHT).map(CTDueSend::getSlotStart)).contains(at(MON, 14, 50));
+
+		// last retry slot is the deadline itself (cut-off 14:30 + 60 min = 15:30); after it nothing is due
+		assertThat(calendar.isFinalSendDeadlinePassed(shipperId, MON, CTTourType.NIGHT, at(MON, 15, 30))).isFalse();
+		assertThat(calendar.isFinalSendDeadlinePassed(shipperId, MON, CTTourType.NIGHT, at(MON, 15, 31))).isTrue();
+		assertThat(dueOf(at(MON, 15, 35), CTTourType.NIGHT)).isEmpty();
+		assertThat(dueOf(at(MON, 16, 0), CTTourType.NIGHT)).isEmpty();
+	}
+
+	@Test
+	public void noFinalRetry_afterSuccessfulOrPendingFinalSend()
+	{
+		sent(MON, CTTourType.NIGHT, at(MON, 14, 40), true, X_CT_Send.CT_SENDSTATUS_S);
+		sent(MON, CTTourType.DAY, at(MON, 14, 40), true, X_CT_Send.CT_SENDSTATUS_P);
+		assertThat(calendar.getDueSends(at(MON, 14, 45), shipperId)).isEmpty();
+		assertThat(calendar.getDueSends(at(MON, 15, 0), shipperId)).isEmpty();
+	}
+
+	@Test
+	public void noFinalRetry_whenTourInstanceHasFinalSentAt()
+	{
+		tourInstance(CTTourType.NIGHT, MON, Instant.now());
+		assertThat(dueOf(at(MON, 14, 45), CTTourType.NIGHT)).isEmpty();
+		assertThat(dueOf(at(MON, 14, 45), CTTourType.DAY)).isPresent();
+	}
+
+	@Test
+	public void finalSentAtOfAnotherDeliveryDate_doesNotBlock()
+	{
+		tourInstance(CTTourType.NIGHT, TUE, Instant.now());
+		assertThat(dueOf(at(MON, 14, 45), CTTourType.NIGHT)).isPresent();
+	}
+
+	@Test
+	public void sendsOfAnotherRunDate_doNotCount()
+	{
+		sent(MON.minusDays(1), CTTourType.NIGHT, at(MON.minusDays(1), 6, 30), false, X_CT_Send.CT_SENDSTATUS_S);
+		assertThat(dueOf(at(MON, 6, 35), CTTourType.NIGHT)).isPresent();
+	}
+
+	// ---------------------------------------------------------------- delivery date
+
+	@Test
+	public void deliveryDate_night_isRunDate()
+	{
+		assertThat(calendar.getDeliveryDate(MON, CTTourType.NIGHT)).isEqualTo(MON);
+		assertThat(calendar.getDeliveryDate(FRI, CTTourType.NIGHT)).isEqualTo(FRI);
+	}
+
+	@Test
+	public void deliveryDate_day_isNextWorkingDay()
+	{
+		assertThat(calendar.getDeliveryDate(MON, CTTourType.DAY)).isEqualTo(TUE);
+		assertThat(calendar.getDeliveryDate(FRI, CTTourType.DAY)).isEqualTo(NEXT_MON);
+	}
+
+	@Test
+	public void deliveryDate_day_skipsNonBusinessDay()
+	{
+		nonBusinessDay(TUE);
+		assertThat(calendar.getDeliveryDate(MON, CTTourType.DAY)).isEqualTo(WED);
+	}
+
+	@Test
+	public void dueSend_carriesDeliveryDate()
+	{
+		assertThat(dueOf(at(FRI, 6, 30), CTTourType.NIGHT).map(CTDueSend::getDeliveryDate)).contains(FRI);
+		assertThat(dueOf(at(FRI, 6, 30), CTTourType.DAY).map(CTDueSend::getDeliveryDate)).contains(NEXT_MON);
+	}
+
+	// ---------------------------------------------------------------- no send on weekend / non business day
+
+	@Test
+	public void noSendOnSaturdayOrSunday()
+	{
+		assertThat(calendar.getDueSends(at(SAT, 6, 30), shipperId)).isEmpty();
+		assertThat(calendar.getDueSends(at(SAT, 14, 40), shipperId)).isEmpty();
+		assertThat(calendar.getDueSends(at(SUN, 6, 30), shipperId)).isEmpty();
+		assertThat(calendar.getDueSends(at(SUN, 14, 40), shipperId)).isEmpty();
+	}
+
+	@Test
+	public void noSendOnNonBusinessDay()
+	{
+		nonBusinessDay(WED);
+		assertThat(calendar.getDueSends(at(WED, 6, 30), shipperId)).isEmpty();
+		assertThat(calendar.getDueSends(at(WED, 14, 40), shipperId)).isEmpty();
+		assertThat(calendar.getDueSends(at(TUE, 6, 30), shipperId)).hasSize(2);
+	}
+
+	@Test
+	public void runDateIsTheOrgLocalDate_notTheUtcDate()
+	{
+		// 2026-11-23 23:45 UTC is already Tuesday 00:45 in Berlin; Berlin 00:45 is before the first slot -> nothing due, and no Monday run
+		final Instant now = LocalDateTime.of(MON, LocalTime.of(23, 45)).atZone(ZoneId.of("UTC")).toInstant();
+		assertThat(calendar.getDueSends(now, shipperId)).isEmpty();
+		// Berlin 06:30 = 05:30 UTC
+		final Instant sixThirtyBerlin = LocalDateTime.of(TUE, LocalTime.of(5, 30)).atZone(ZoneId.of("UTC")).toInstant();
+		assertThat(calendar.getDueSends(sixThirtyBerlin, shipperId)).extracting(CTDueSend::getRunDate).containsOnly(TUE);
+	}
+
+	@Test
+	public void getDueSend_withoutTourType_returnsFirstDueSend()
+	{
+		assertThat(calendar.getDueSend(at(MON, 6, 30), shipperId)).isPresent();
+		assertThat(calendar.getDueSend(at(MON, 6, 29), shipperId)).isEmpty();
+	}
+
+	// ---------------------------------------------------------------- helpers
+
+	private Optional<CTDueSend> dueOf(final Instant now, final CTTourType tourType)
+	{
+		return calendar.getDueSend(now, shipperId, tourType);
+	}
+
+	private static Instant at(final LocalDate date, final int hour, final int minute)
+	{
+		return LocalDateTime.of(date, LocalTime.of(hour, minute)).atZone(ORG_ZONE).toInstant();
+	}
+
+	private static Timestamp time(final int hour, final int minute)
+	{
+		return Timestamp.valueOf(LocalDateTime.of(1970, 1, 1, hour, minute));
+	}
+
+	private void sent(final LocalDate runDate, final CTTourType tourType, final Instant slotStart, final boolean isFinal, final String status)
+	{
+		final I_CT_Send send = newInstance(I_CT_Send.class);
+		send.setCT_RunDate(TimeUtil.asTimestamp(runDate));
+		send.setCT_TourType(tourType.getCode());
+		send.setCT_SlotStart(Timestamp.from(slotStart));
+		send.setIsCT_Final(isFinal);
+		send.setCT_SendStatus(status);
+		saveRecord(send);
+	}
+
+	private void tourInstance(final CTTourType tourType, final LocalDate deliveryDate, final Instant finalSentAt)
+	{
+		final I_M_Tour tour = newInstance(I_M_Tour.class);
+		tour.setCT_TourType(tourType.getCode());
+		saveRecord(tour);
+		final I_M_Tour_Instance ti = newInstance(I_M_Tour_Instance.class);
+		ti.setM_Tour_ID(tour.getM_Tour_ID());
+		ti.setDeliveryDate(TimeUtil.asTimestamp(deliveryDate));
+		ti.setCT_FinalSentAt(Timestamp.from(finalSentAt));
+		saveRecord(ti);
+	}
+
+	private void nonBusinessDay(final LocalDate date)
+	{
+		final I_C_Calendar cal = newInstance(I_C_Calendar.class);
+		saveRecord(cal);
+		final I_C_NonBusinessDay nbd = newInstance(I_C_NonBusinessDay.class);
+		nbd.setC_Calendar_ID(cal.getC_Calendar_ID());
+		nbd.setDate1(TimeUtil.asTimestamp(date));
+		nbd.setName("holiday");
+		saveRecord(nbd);
+	}
+}
