@@ -217,6 +217,7 @@ public class CTLockServiceTest
 		refresh(delivered);
 		assertThat(delivered.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
 		assertThat(plannings(schedule)).hasSize(1);
+		Mockito.verify(commentsRepository, Mockito.never()).createCommentEntry(anyString(), any()); // nothing released, no comment
 	}
 
 	@Test

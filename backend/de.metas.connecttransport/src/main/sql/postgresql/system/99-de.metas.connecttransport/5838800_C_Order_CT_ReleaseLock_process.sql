@@ -6,7 +6,7 @@
 --   AD_Process_Para 543378
 --   AD_Table_Process 541709
 --   AD_Message 546045, 546046
--- The base-language texts of the process and the parameter are German (the dialog text is AD_Process.Description, shown as the confirmation); en_US is translated below.
+-- The base-language texts of the process, the parameter and the messages are German (the dialog text is AD_Process.Description, shown as the confirmation); en_US is translated below.
 
 -- 1. AD_Element for the process parameter (label de 'Grund' / en 'Reason'; not named "Description", so the dialog cannot prefill it from the sales order's own Description column)
 INSERT INTO AD_Element (AD_Element_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, ColumnName, Name, PrintName, Description, EntityType)
@@ -67,11 +67,30 @@ SELECT 0, 0, 541709 /*From ID Server*/, 585704, t.AD_Table_ID, TO_TIMESTAMP('202
 FROM AD_Table t WHERE t.TableName = 'C_Order'
 ;
 
--- 5. The two refusal messages ({0} = the order's DocumentNo)
+-- 5. The two refusal messages ({0} = the order's DocumentNo); German base text, en_US translated
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
-VALUES (0, 0, 546045 /*From ID Server*/, TO_TIMESTAMP('2026-12-07 10:00:10','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport reported order {0} delivered; a shipment of it is still in draft - complete or delete it first, then release the remainder', 'E', 'CT_RELEASE_SHIPMENT_IN_DRAFT', TO_TIMESTAMP('2026-12-07 10:00:10','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.ReleaseDeliveredShipmentInDraft')
+VALUES (0, 0, 546045 /*From ID Server*/, TO_TIMESTAMP('2026-12-07 10:00:10','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport hat Auftrag {0} als geliefert gemeldet; eine Lieferung dazu ist noch im Entwurf - bitte zuerst abschließen oder löschen, dann den Rest freigeben', 'E', 'CT_RELEASE_SHIPMENT_IN_DRAFT', TO_TIMESTAMP('2026-12-07 10:00:10','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.ReleaseDeliveredShipmentInDraft')
 ;
 
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
-VALUES (0, 0, 546046 /*From ID Server*/, TO_TIMESTAMP('2026-12-07 10:00:11','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport reported order {0} delivered; complete its shipment first, then release the remainder', 'E', 'CT_RELEASE_COMPLETE_SHIPMENT_FIRST', TO_TIMESTAMP('2026-12-07 10:00:11','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.ReleaseDeliveredCompleteShipmentFirst')
+VALUES (0, 0, 546046 /*From ID Server*/, TO_TIMESTAMP('2026-12-07 10:00:11','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport hat Auftrag {0} als geliefert gemeldet; bitte zuerst die Lieferung abschließen, dann den Rest freigeben', 'E', 'CT_RELEASE_COMPLETE_SHIPMENT_FIRST', TO_TIMESTAMP('2026-12-07 10:00:11','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.ReleaseDeliveredCompleteShipmentFirst')
+;
+
+INSERT INTO AD_Message_Trl (AD_Language, AD_Message_ID, MsgText, MsgTip, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy)
+SELECT l.AD_Language, t.AD_Message_ID, t.MsgText, t.MsgTip, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy
+FROM AD_Language l, AD_Message t
+WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND l.IsBaseLanguage = 'N' AND t.AD_Message_ID IN (546045, 546046)
+AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Message_ID = t.AD_Message_ID)
+;
+
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport reported order {0} delivered; a shipment of it is still in draft - complete or delete it first, then release the remainder', Updated = TO_TIMESTAMP('2026-12-07 10:00:12','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'en_US' AND AD_Message_ID = 546045
+;
+
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport reported order {0} delivered; complete its shipment first, then release the remainder', Updated = TO_TIMESTAMP('2026-12-07 10:00:12','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'en_US' AND AD_Message_ID = 546046
+;
+
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-07 10:00:13','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'de_CH' AND AD_Message_ID IN (546045, 546046)
 ;

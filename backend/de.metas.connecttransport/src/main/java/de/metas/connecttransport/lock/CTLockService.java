@@ -48,7 +48,7 @@ import java.util.Set;
  * current planning and the schedule is unlocked;</li>
  * <li>(i) not delivered: the planning re-enters ({@link CTReEntryReason#BACKOFFICE_RELEASE}).</li>
  * </ol>
- * A refusal of one schedule refuses the whole release before anything is changed. A successful release writes one comment on the sales order.
+ * A refusal of one schedule refuses the whole release before anything is changed. A release that changed something writes one comment on the sales order; a no-op release (everything delivered, nothing open) writes none.
  */
 @Service
 @RequiredArgsConstructor
@@ -81,12 +81,13 @@ public class CTLockService
 		assertNoDraftShipment(candidates, orderDocumentNo); // (iv) first
 		assertShippedPartOfOpenDelivered(candidates, orderDocumentNo); // (iii)
 
+		boolean released = false;
 		final List<DeliveryPlanningId> notDeliveredPlannings = new ArrayList<>();
 		for (final ScheduleAndPlanning candidate : candidates)
 		{
 			if (candidate.isDelivered())
 			{
-				releaseRemainder(candidate);
+				released |= releaseRemainder(candidate);
 			}
 			else
 			{
@@ -94,10 +95,20 @@ public class CTLockService
 			}
 		}
 		reEntryService.reset(notDeliveredPlannings, CTReEntryReason.BACKOFFICE_RELEASE); // (i)
+		released |= !notDeliveredPlannings.isEmpty();
 
+		if (!released)
+		{
+			return; // nothing was released, so nothing to note
+		}
 		commentsRepository.createCommentEntry(buildComment(reason), TableRecordReference.of(I_C_Order.Table_Name, orderId));
 	}
 
+	/**
+	 * A schedule without a current planning is skipped on purpose: the lock is only ever set by a final send, which sets it on the
+	 * schedule of a planning that carries a stop key ({@code CTSendService#lockFinallySentRun}), and the last planning of an order line
+	 * cannot be deleted ({@code DeliveryPlanningService#validateDeletion}). So a locked schedule always has a planning.
+	 */
 	private List<ScheduleAndPlanning> retrieveSchedulesWithPlanning(final OrderId orderId)
 	{
 		final ImmutableList.Builder<ScheduleAndPlanning> result = ImmutableList.builder();
@@ -136,12 +147,12 @@ public class CTLockService
 	}
 
 	/** (ii): the delivered planning is not touched; the open quantity gets a new current planning. */
-	private void releaseRemainder(final ScheduleAndPlanning candidate)
+	private boolean releaseRemainder(final ScheduleAndPlanning candidate)
 	{
 		final I_M_ShipmentSchedule schedule = candidate.schedule;
 		if (!isOpen(schedule))
 		{
-			return; // delivered completely: nothing to do
+			return false; // delivered completely: nothing to do
 		}
 
 		final Quantity qtyOpen = getQtyOpen(schedule);
@@ -155,6 +166,7 @@ public class CTLockService
 		schedule.setIsCT_Locked(false);
 		schedule.setIsCT_ReadyForPicking(false);
 		InterfaceWrapperHelper.saveRecord(schedule);
+		return true;
 	}
 
 	private boolean isOpen(final I_M_ShipmentSchedule schedule)
