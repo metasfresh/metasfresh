@@ -1,0 +1,129 @@
+package de.metas.connecttransport.reentry;
+
+import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.model.I_CT_Tour;
+import de.metas.deliveryplanning.DeliveryPlanningId;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_M_Delivery_Planning;
+import org.compiere.model.X_M_Delivery_Planning;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.Mockito;
+
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
+import static org.adempiere.model.InterfaceWrapperHelper.refresh;
+import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
+import static org.assertj.core.api.Assertions.assertThat;
+
+public class CTReEntryServiceTest
+{
+	private CTReEntryListener listener;
+	private CTReEntryService service;
+
+	@BeforeEach
+	public void init()
+	{
+		AdempiereTestHelper.get().init();
+		listener = Mockito.mock(CTReEntryListener.class);
+		service = new CTReEntryService(Optional.of(ImmutableList.of(listener)));
+	}
+
+	@ParameterizedTest
+	@EnumSource(CTReEntryReason.class)
+	public void reset_clearsPlanningFields_perReason(final CTReEntryReason reason)
+	{
+		final I_M_ShipmentSchedule schedule = newSchedule(true, true);
+		final I_M_Delivery_Planning planning = newSentPlanning(schedule);
+
+		service.reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), reason);
+
+		refresh(planning);
+		assertThat(planning.isCT_FinalSent()).isFalse();
+		assertThat(planning.getCT_StopKey()).isNull();
+		assertThat(planning.getCT_RunDate()).isNull();
+		assertThat(planning.getCT_DeliveryDate()).isNull();
+		assertThat(planning.getCT_Tour_ID()).isLessThanOrEqualTo(0);
+		assertThat(InterfaceWrapperHelper.isNull(planning, I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo)).isTrue();
+		assertThat(planning.getCT_ETA_Arrived()).isNull();
+		assertThat(planning.getCT_ETA_Done()).isNull();
+		assertThat(planning.getCT_AssignedReceivedAt()).isNull();
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
+	}
+
+	@ParameterizedTest
+	@EnumSource(CTReEntryReason.class)
+	public void reset_schedule_notReady_andUnlockedExceptNightly(final CTReEntryReason reason)
+	{
+		final I_M_ShipmentSchedule schedule = newSchedule(true, true);
+		final I_M_Delivery_Planning planning = newSentPlanning(schedule);
+
+		service.reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), reason);
+
+		refresh(schedule);
+		assertThat(schedule.isCT_ReadyForPicking()).isFalse();
+		assertThat(schedule.isCT_Locked()).isEqualTo(reason == CTReEntryReason.NIGHTLY);
+	}
+
+	@ParameterizedTest
+	@EnumSource(CTReEntryReason.class)
+	public void reset_firesListeners(final CTReEntryReason reason)
+	{
+		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true, true));
+		final List<DeliveryPlanningId> ids = ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()));
+
+		service.reset(ids, reason);
+
+		Mockito.verify(listener).onReEntry(ids, reason);
+	}
+
+	@Test
+	public void reset_noListeners_isFine()
+	{
+		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true, true));
+
+		new CTReEntryService(Optional.empty()).reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), CTReEntryReason.CT_FAILED);
+
+		refresh(planning);
+		assertThat(planning.getCT_StopKey()).isNull();
+	}
+
+	private static I_M_ShipmentSchedule newSchedule(final boolean locked, final boolean ready)
+	{
+		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
+		schedule.setIsCT_Locked(locked);
+		schedule.setIsCT_ReadyForPicking(ready);
+		saveRecord(schedule);
+		return schedule;
+	}
+
+	private static I_M_Delivery_Planning newSentPlanning(final I_M_ShipmentSchedule schedule)
+	{
+		final I_CT_Tour ctTour = newInstance(I_CT_Tour.class);
+		saveRecord(ctTour);
+
+		final Timestamp ts = Timestamp.valueOf("2026-11-23 10:00:00");
+		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);
+		planning.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
+		planning.setIsCT_FinalSent(true);
+		planning.setCT_StopKey("KEY-1");
+		planning.setCT_RunDate(Timestamp.valueOf(LocalDate.of(2026, 11, 23).atStartOfDay()));
+		planning.setCT_DeliveryDate(Timestamp.valueOf(LocalDate.of(2026, 11, 24).atStartOfDay()));
+		planning.setCT_Tour_ID(ctTour.getCT_Tour_ID());
+		planning.setCT_StopSeqNo(3);
+		planning.setCT_ETA_Arrived(ts);
+		planning.setCT_ETA_Done(ts);
+		planning.setCT_AssignedReceivedAt(ts);
+		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
+		saveRecord(planning);
+		return planning;
+	}
+}
