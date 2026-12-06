@@ -136,6 +136,17 @@ class M_ShipmentSchedule_CTLockTest
 		assertThatCode(() -> saveRecord(schedule)).doesNotThrowAnyException();
 	}
 
+	@Test
+	void interceptor_doesNotResolveTheUpdaterAtConstruction()
+	{
+		// The interceptor is a @Component constructed during Spring start-up, before IShipmentScheduleUpdater's
+		// implementation bean is registered. Resolving it in a field initializer threw "no default constructor" and
+		// stopped the app from starting (caught by the send-side cucumber E2E, not by the service-registering tests
+		// above). The guard must resolve the updater lazily, inside the method, so construction touches no service.
+		AdempiereTestHelper.get().init(); // reset the registry: no IShipmentScheduleUpdater registered
+		assertThatCode(M_ShipmentSchedule_CTLock::new).doesNotThrowAnyException();
+	}
+
 	private static I_M_ShipmentSchedule newSchedule(final boolean locked)
 	{
 		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);

@@ -28,8 +28,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class M_ShipmentSchedule_CTLock
 {
-	private final IShipmentScheduleUpdater shipmentScheduleUpdater = Services.get(IShipmentScheduleUpdater.class);
-
 	private static final String[] LOCKED_COLUMNS = {
 			I_M_ShipmentSchedule.COLUMNNAME_QtyOrdered_Override,
 			I_M_ShipmentSchedule.COLUMNNAME_QtyToDeliver_Override,
@@ -64,7 +62,9 @@ public class M_ShipmentSchedule_CTLock
 
 		// Skip the guard for the shipment-schedule recompute's own writes (see the class javadoc). A user edit never runs
 		// inside the updater, so the user-facing lock stays fully intact; only the system recompute bypasses it.
-		if (shipmentScheduleUpdater.isRunning())
+		// Resolve the updater lazily (as InOutCandidateValidator does): this interceptor is a @Component constructed during
+		// Spring start-up, before ShipmentScheduleUpdater's bean is registered, so a field initializer would throw there.
+		if (Services.get(IShipmentScheduleUpdater.class).isRunning())
 		{
 			return;
 		}
