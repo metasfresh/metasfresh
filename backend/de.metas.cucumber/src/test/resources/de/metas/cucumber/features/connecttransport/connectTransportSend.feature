@@ -1,0 +1,958 @@
+@from:cucumber
+@allure.label.epic:E0360_Transport_Extralogistik
+@allure.label.feature:F29093_Tour
+@ghActions:run_on_executor5
+Feature: Connect-Transport send side - from open sales orders to the final send and the order lock
+  ## Tyre sales orders of a Connect-Transport shipper are grouped into stops (one per customer address, run date, tour type and depot) and sent
+  ## to Connect-Transport hourly (Nachttour N and Tagtour T). The final send at the cut-off locks the orders. The upload result is simulated
+  ## by the real /externalstatus/{AD_PInstance_ID}/ok and /error callbacks; the clock is set by the scheduler step (org time zone).
+  ## Run day in all scenarios: Monday 2026-11-23, send start 06:30, cut-off 14:30, final send 14:40, retry every 5 min, deadline 15:30.
+
+  Background:
+    Given infrastructure and metasfresh are running
+    And CT: all leftover Connect-Transport state is cleaned
+    And the existing user with login 'metasfresh' receives a random a API token for the existing role with name 'WebUI'
+    And set sys config boolean value true for sys config de.metas.report.jasper.IsMockReportService
+    And metasfresh has date and time 2026-11-23T07:00:00+01:00[Europe/Berlin]
+    And the following API_Audit_Config records are created:
+      | Identifier  | SeqNo | OPT.Method | OPT.PathPrefix                       | IsForceProcessedAsync | IsSynchronousAuditLoggingEnabled | IsWrapApiResponse |
+      | wait4result | 9     | POST       | api/v2/externalsystem/externalstatus | N                     | Y                                | N                 |
+
+    And metasfresh contains M_PricingSystems
+      | Identifier |
+      | ps         |
+    And metasfresh contains M_PriceLists
+      | Identifier | M_PricingSystem_ID | C_Country.CountryCode | C_Currency.ISO_Code | SOTrx |
+      | pl         | ps                 | DE                    | EUR                 | true  |
+    And metasfresh contains M_PriceList_Versions
+      | Identifier | M_PriceList_ID |
+      | plv        | pl             |
+    And metasfresh contains M_Products:
+      | Identifier |
+      | tyreA      |
+      | tyreB      |
+    And CT: the following columns are set on M_Product tyreA:
+      | GrossWeight |
+      | 12.00       |
+    And CT: the following columns are set on M_Product tyreB:
+      | GrossWeight |
+      | 12.21       |
+    And metasfresh contains M_ProductPrices
+      | M_PriceList_Version_ID | M_Product_ID | PriceStd | C_UOM_ID.X12DE355 | C_TaxCategory_ID.InternalName |
+      | plv                    | tyreA        | 80.00    | PCE               | Normal                        |
+      | plv                    | tyreB        | 90.00    | PCE               | Normal                        |
+
+    And metasfresh contains C_BPartners without locations:
+      | Identifier  | IsCustomer | M_PricingSystem_ID |
+      | customer    | Y          | ps                 |
+      | dayCustomer | Y          | ps                 |
+    And metasfresh contains C_BPartner_Locations:
+      | Identifier  | C_BPartner_ID.Identifier | OPT.IsBillToDefault | OPT.IsShipToDefault |
+      | location    | customer                 | true                | true                |
+      | dayLocation | dayCustomer              | true                | true                |
+    And CT: the following columns are set on C_BPartner_Location location:
+      | IsCT_ReifenexpressAllowed | CT_TourType |
+      | Y                         | N           |
+    And CT: the following columns are set on C_BPartner_Location dayLocation:
+      | IsCT_ReifenexpressAllowed | CT_TourType |
+      | Y                         | T           |
+
+    And metasfresh contains M_Warehouse:
+      | Identifier |
+      | depot      |
+    And CT: the following columns are set on M_Warehouse depot:
+      | CT_PlaceId |
+      | 0-88486    |
+    And contains M_Shippers
+      | Identifier   |
+      | ctShipper    |
+      | otherShipper |
+    And CT: the following columns are set on M_Shipper ctShipper:
+      | IsCT_Enabled | CT_SendStartTime | CT_CutOffTime | CT_FinalSendDelayMin | CT_FinalSendRetryMin | CT_FinalSendDeadlineMin |
+      | Y            | 06:30            | 14:30         | 10                   | 5                    | 60                      |
+    And CT: M_Tour nightTour with CT_TourType N exists
+    And CT: M_Tour dayTour with CT_TourType T exists
+
+    And metasfresh contains ExternalSystem_Config with ScriptedExportConversion
+      | ExternalSystem_Config_ID | ExternalSystem_Config_ScriptedExportConversion_ID | AD_Process_OutboundData_ID.Value | TableName |
+      | ctConfig                 | ctScriptedConfig                                  | CT_Send_OutboundJSON             | CT_Send   |
+    And the CT scripted-export config "ctScriptedConfig" is used
+
+  @Id:S34380_TC1
+  Scenario: Hourly send - one stop per address with weight and space, keyed planning, outbound JSON
+  _Given 4 tyre orders of one customer at one location, all for today's Nachttour
+  _When the 07:30 slot is due
+  _Then one send per tour type is created, the plannings carry the stop key, and the outbound JSON has one stop of 132.84 kg / 11 pieces
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | order2     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | order3     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | order4     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+      | line2      | order2                | tyreA                   | 3          | 2026-11-23       | depot                         | ctShipper                   |
+      | line3      | order3                | tyreB                   | 2          | 2026-11-23       | depot                         | ctShipper                   |
+      | line4      | order4                | tyreB                   | 2          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And the order identified by order2 is completed
+    And the order identified by order3 is completed
+    And the order identified by order4 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule1  | line1                     | N             |
+      | schedule2  | line2                     | N             |
+      | schedule3  | line3                     | N             |
+      | schedule4  | line4                     | N             |
+
+    When CT: the scheduler ticks at 2026-11-23T07:35
+
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount | AD_PInstance_ID |
+      | hourlyN    | N           | N          | P             | 1            | <set>           |
+      | hourlyT    | T           | N          | P             | 0            | <set>           |
+    And CT: the current planning of shipment schedule schedule1 is loaded as planning1
+    And CT: the following columns of M_Delivery_Planning planning1 are:
+      | CT_StopKey                          | CT_RunDate | CT_DeliveryDate | CT_TourType | CT_Status | IsCT_FinalSent |
+      | 20261123-N-{loc:location}-D-0-88486 | 2026-11-23 | 2026-11-23      | N           | O         | N              |
+    And CT: the outbound JSON of send "hourlyN" has stops:
+      | stopKey                             | weightKg | space | itemCount | orderNos                                                    |
+      | 20261123-N-{loc:location}-D-0-88486 | 132.84   | 11    | 4         | {order:order1},{order:order2},{order:order3},{order:order4} |
+
+  @Id:S34380_TC2
+  Scenario: Order voided between two sends is dropped from the next snapshot and its planning is cleared
+  _Given 2 orders of one customer at one location, sent hourly at 07:30
+  _When one order is voided and the 08:30 slot is due
+  _Then the next send has the remaining order only, the voided order's planning lost its stop
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | order2     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+      | line_order2 | order2                | tyreA                   | 3          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And the order identified by order2 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+      | schedule_order2 | line_order2               | N             |
+
+    When CT: the scheduler ticks at 2026-11-23T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | firstN     | N           | N          | P             | 1            |
+      | firstT     | T           | N          | P             | 0            |
+    And CT: the outbound JSON of send "firstN" has stops:
+      | stopKey                             | weightKg | space | itemCount |
+      | 20261123-N-{loc:location}-D-0-88486 | 84.00    | 7     | 2         |
+    And CT: the current planning of shipment schedule schedule_order2 is loaded as planning2
+
+    When the order identified by order2 is voided
+    And the shipment schedule identified by schedule_order2 is processed after not more than 60 seconds
+    And CT: the scheduler ticks at 2026-11-23T08:35
+
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | secondN    | N           | N          | P             | 1            |
+      | secondT    | T           | N          | P             | 0            |
+    And CT: the outbound JSON of send "secondN" has stops:
+      | stopKey                             | weightKg | space | itemCount | orderNos       |
+      | 20261123-N-{loc:location}-D-0-88486 | 48.00    | 4     | 1         | {order:order1} |
+    And CT: the following columns of M_Delivery_Planning planning2 are:
+      | CT_StopKey | CT_RunDate | CT_Status |
+      | null       | null       | null      |
+
+  @Id:S34380_TC3
+  Scenario: Day to night switch of the order and a delivery address change move the stop and clear the old tour data
+  _Given a Nachttour order that was sent hourly
+  _When the order is switched to Tagtour, and later its delivery address is overridden
+  _Then each send moves the stop to the new key; the data of the old tour assignment is cleared
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    And metasfresh contains C_BPartner_Locations:
+      | Identifier    | C_BPartner_ID.Identifier | GLN           | OPT.IsBillToDefault | OPT.IsShipToDefault |
+      | otherLocation | customer                 | 4000000000011 | false               | false               |
+    And CT: the following columns are set on C_BPartner_Location otherLocation:
+      | IsCT_ReifenexpressAllowed | CT_TourType |
+      | Y                         | N           |
+
+    When CT: the scheduler ticks at 2026-11-23T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | CT_StopCount |
+      | firstN     | N           | 1            |
+      | firstT     | T           | 0            |
+    And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
+    And CT: the following columns of M_Delivery_Planning planning1 are:
+      | CT_StopKey                          | CT_TourType |
+      | 20261123-N-{loc:location}-D-0-88486 | N           |
+
+    # day <-> night switch on the order
+    When CT: the following columns are set on C_Order order1:
+      | CT_TourType |
+      | T           |
+    And CT: the scheduler ticks at 2026-11-23T08:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | CT_StopCount |
+      | secondN    | N           | 0            |
+      | secondT    | T           | 1            |
+    And CT: the following columns of M_Delivery_Planning planning1 are:
+      | CT_StopKey                          | CT_TourType | CT_RunDate | CT_DeliveryDate |
+      | 20261123-T-{loc:location}-D-0-88486 | T           | 2026-11-23 | 2026-11-24      |
+
+    # delivery address change, with stale tour data on the planning
+    When CT: the following columns are set on M_Delivery_Planning planning1:
+      | CT_StopSeqNo | CT_ResultText |
+      | 3            | delivered     |
+    And CT: the following columns are set on M_ShipmentSchedule schedule_order1:
+      | C_BPartner_Override_ID | C_BP_Location_Override_ID |
+      | customer               | otherLocation             |
+    And CT: the scheduler ticks at 2026-11-23T09:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | CT_StopCount |
+      | thirdN     | N           | 0            |
+      | thirdT     | T           | 1            |
+    And CT: the following columns of M_Delivery_Planning planning1 are:
+      | CT_StopKey                               | CT_StopSeqNo | CT_ResultText |
+      | 20261123-T-{loc:otherLocation}-D-0-88486 | null         | null          |
+
+  @Id:S34380_TC4
+  Scenario: Final send locks the orders only after the upload succeeded; the locked order cannot be reactivated, voided or closed
+  _Given an order, When the final send is made and its upload is reported OK
+  _Then plannings are final-sent, the schedule is locked and the tour instance carries the final-sent time
+  _And reactivating, voiding, closing the order and closing the schedule are rejected
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
+    And CT: the following columns of M_Delivery_Planning planning1 are:
+      | IsCT_FinalSent |
+      | N              |
+    And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked | IsCT_ReadyForPicking |
+      | N           | N                    |
+    When the CT upload of send "finalN" is reported OK
+    Then CT: the following columns of M_Delivery_Planning planning1 are:
+      | IsCT_FinalSent | CT_StopKey                          |
+      | Y              | 20261123-N-{loc:location}-D-0-88486 |
+    And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked | IsCT_ReadyForPicking |
+      | Y           | N                    |
+    And CT: the following columns of CT_Send finalN are:
+      | CT_SendStatus |
+      | S             |
+    And CT: the following columns of M_Tour_Instance finalN are:
+      | CT_FinalSentAt |
+      | <set>          |
+    And CT: the order order1 cannot be reactivated because it is CT-locked
+    And CT: the order order1 cannot be voided because it is CT-locked
+    And CT: the order order1 cannot be closed because it is CT-locked
+    And CT: closing shipment schedule schedule_order1 is rejected because it is CT-locked
+
+  @Id:S34380_TC5
+  Scenario Outline: Every delivery override of a locked shipment schedule is rejected (<column>)
+  _Given an order whose final send succeeded
+  _When <column> of its shipment schedule is changed
+  _Then the change is rejected with the lock message
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported OK
+    Then CT: setting <column> of shipment schedule schedule_order1 to <value> is rejected because it is CT-locked
+
+    Examples:
+      | column                    | value        |
+      | QtyOrdered_Override       | 5            |
+      | QtyToDeliver_Override     | 3            |
+      | DeliveryDate_Override     | 2026-11-30   |
+      | PreparationDate_Override  | 2026-11-30   |
+      | C_BP_Location_Override_ID | dayLocation  |
+      | C_BPartner_Override_ID    | dayCustomer  |
+      | M_Warehouse_Override_ID   | depot        |
+      | DeliveryRule_Override     | F            |
+      | DeliveryViaRule_Override  | P            |
+      | M_Shipper_ID              | otherShipper |
+
+  @Id:S34380_TC6
+  Scenario: Order created after the final send goes into the next delivery day's run
+  _Given order1 finally sent and locked
+  _When order2 is created afterwards
+  _Then no further send is due that day, and the next day's run has order2 only
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported OK
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order2     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order2 | order2                | tyreB                   | 2          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order2 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order2 | line_order2               | N             |
+
+    When CT: the scheduler ticks at 2026-11-23T14:50
+    Then CT: no new send exists
+
+    When CT: the scheduler ticks at 2026-11-24T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_StopCount |
+      | nextN      | N           | N          | 1            |
+      | nextT      | T           | N          | 0            |
+    And CT: the outbound JSON of send "nextN" has stops:
+      | stopKey                             | weightKg | space | orderNos       |
+      | 20261124-N-{loc:location}-D-0-88486 | 24.42    | 2     | {order:order2} |
+
+  @Id:S34380_TC7
+  Scenario: Back-office release takes the order off the run: reactivation is allowed again and the order goes into the next delivery day's run
+  _Given an order finally sent and locked
+  _When the back-office releases the lock
+  _Then the planning and schedule are reset, the order can be reactivated and the next day's run sends it
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported OK
+    And CT: the following columns are set on M_ShipmentSchedule schedule_order1:
+      | IsCT_ReadyForPicking |
+      | Y                    |
+
+    When CT: back-office releases order order1 with reason "customer postponed"
+    And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
+    Then CT: the following columns of M_Delivery_Planning planning1 are:
+      | IsCT_FinalSent | CT_StopKey | CT_Tour_ID | CT_Status |
+      | N              | null       | null       | O         |
+    And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked | IsCT_ReadyForPicking |
+      | N           | N                    |
+    And the order identified by order1 is reactivated
+
+    When the order identified by order1 is completed
+    And CT: the scheduler ticks at 2026-11-24T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | CT_StopCount |
+      | nextN      | N           | 1            |
+      | nextT      | T           | 0            |
+
+  @Id:S34380_TC8
+  Scenario: An order without delivery planning gets its planning from the send
+  _Given a Connect-Transport order whose shipper does not create delivery plannings
+  _When the send runs
+  _Then the planning exists and carries the stop key
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    Then CT: shipment schedule schedule_order1 has 0 active delivery plannings
+
+    When CT: the scheduler ticks at 2026-11-23T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | CT_StopCount |
+      | hourlyN    | N           | 1            |
+      | hourlyT    | T           | 0            |
+    And CT: shipment schedule schedule_order1 has 1 active delivery plannings
+    And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
+    And CT: the following columns of M_Delivery_Planning planning1 are:
+      | CT_StopKey                          |
+      | 20261123-N-{loc:location}-D-0-88486 |
+
+  @Id:S34380_TC9
+  Scenario: Final re-send repeats the final snapshot: an order entered later is not added, the final-sent time moves, the lock stays
+  _Given order1 finally sent, then order2 entered
+  _When 'send final now' is run (no tour assigned, no picking job)
+  _Then the re-send carries the stops of the first final send only, CT_FinalSentAt moves and the lock stays
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported OK
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order2     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order2 | order2                | tyreB                   | 2          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order2 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order2 | line_order2               | N             |
+    And CT: CT_FinalSentAt of the tour instance of send finalN is remembered
+
+    When metasfresh has date and time 2026-11-23T15:20:00+01:00[Europe/Berlin]
+    And CT: "send final now" is run for the tour instance of send finalN
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | resendN    | N           | Y          | P             | 1            |
+    And CT: the outbound JSON of send "resendN" has stops:
+      | stopKey                             | weightKg | space | orderNos       |
+      | 20261123-N-{loc:location}-D-0-88486 | 48.00    | 4     | {order:order1} |
+    And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked |
+      | Y           |
+
+    When the CT upload of send "resendN" is reported OK
+    Then CT: CT_FinalSentAt of the tour instance of send finalN is later than the remembered value
+    And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked |
+      | Y           |
+    And CT: the following columns of M_ShipmentSchedule schedule_order2 are:
+      | IsCT_Locked |
+      | N           |
+
+  @Id:S34380_TC10
+  Scenario: Send final now is rejected once Connect-Transport assigned a tour to the run
+  _Given an order finally sent and a CT_Tour under the run
+  _When 'send final now' is run
+  _Then it is rejected and no send is created
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported OK
+    And CT: a CT_Tour exists under the tour instance of send finalN
+
+    Then CT: "send final now" for the tour instance of send finalN is rejected with de.metas.connecttransport.FinalResendNotPossible
+    And CT: no new send exists
+
+  @Id:S34380_TC11
+  Scenario: Delivery days of the customer decide whether its order is in a run
+  _Given customer Mon/Wed/Fri (Nachttour), a Tagtour customer with Tuesday only, and a customer without delivery days
+  _When the runs of Monday, Tuesday, Thursday and Friday are sent
+  _Then Thursday's run lacks the Mon/Wed/Fri customer, Friday's has it; the Tagtour customer is in Monday's run (delivery Tuesday) and not in Tuesday's; the customer without rows is in every run it is due
+    Given metasfresh contains C_BPartners without locations:
+      | Identifier  | IsCustomer | M_PricingSystem_ID |
+      | anyCustomer | Y          | ps                 |
+    And metasfresh contains C_BPartner_Locations:
+      | Identifier  | C_BPartner_ID.Identifier | OPT.IsBillToDefault | OPT.IsShipToDefault |
+      | anyLocation | anyCustomer              | true                | true                |
+    And CT: the following columns are set on C_BPartner_Location anyLocation:
+      | IsCT_ReifenexpressAllowed | CT_TourType |
+      | Y                         | N           |
+    And CT: the delivery days of customer customer are Monday, Wednesday, Friday
+    And CT: the delivery days of customer dayCustomer are Tuesday
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | orderMWF   | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | orderTue   | true    | dayCustomer              | 2026-11-20  | dayLocation                           | depot                         |
+      | orderAny   | true    | anyCustomer              | 2026-11-20  | anyLocation                           | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier    | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_orderMWF | orderMWF              | tyreA                   | 4          | 2026-11-26       | depot                         | ctShipper                   |
+      | line_orderTue | orderTue              | tyreA                   | 3          | 2026-11-23       | depot                         | ctShipper                   |
+      | line_orderAny | orderAny              | tyreB                   | 2          | 2026-11-26       | depot                         | ctShipper                   |
+    And the order identified by orderMWF is completed
+    And the order identified by orderTue is completed
+    And the order identified by orderAny is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier        | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_orderMWF | line_orderMWF             | N             |
+      | schedule_orderTue | line_orderTue             | N             |
+      | schedule_orderAny | line_orderAny             | N             |
+
+    # Monday: Tagtour delivery is Tuesday, the Nachttour orders are due on Thursday
+    When CT: the scheduler ticks at 2026-11-23T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | CT_StopCount |
+      | mondayN    | N           | 0            |
+      | mondayT    | T           | 1            |
+    And CT: the outbound JSON of send "mondayT" has stops:
+      | stopKey                                | orderNos         |
+      | 20261123-T-{loc:dayLocation}-D-0-88486 | {order:orderTue} |
+
+    # Tuesday: Tagtour delivery is Wednesday - not a day of the Tagtour customer
+    When CT: the scheduler ticks at 2026-11-24T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | CT_StopCount |
+      | tuesdayN   | N           | 0            |
+      | tuesdayT   | T           | 0            |
+
+    # Thursday: the Mon/Wed/Fri customer is not scheduled, the customer without delivery days is
+    When CT: the scheduler ticks at 2026-11-26T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | CT_StopCount |
+      | thursdayN  | N           | 1            |
+      | thursdayT  | T           | 0            |
+    And CT: the outbound JSON of send "thursdayN" has stops:
+      | stopKey                                | orderNos         |
+      | 20261126-N-{loc:anyLocation}-D-0-88486 | {order:orderAny} |
+
+    # Friday: now the Mon/Wed/Fri customer is in the run
+    When CT: the scheduler ticks at 2026-11-27T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | CT_StopCount |
+      | fridayN    | N           | 2            |
+      | fridayT    | T           | 0            |
+
+  @Id:S34380_TC12
+  Scenario: Tagtour run on a Friday is keyed on Friday and delivers on Monday
+  _Given a Tagtour customer's order due Monday
+  _When Friday's run is sent
+  _Then stop key and run date are Friday, the delivery date is Monday
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | dayCustomer              | 2026-11-20  | dayLocation                           | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-30       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+
+    When CT: the scheduler ticks at 2026-11-27T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | CT_StopCount |
+      | fridayN    | N           | 0            |
+      | fridayT    | T           | 1            |
+    And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
+    And CT: the following columns of M_Delivery_Planning planning1 are:
+      | CT_StopKey                             | CT_TourType | CT_RunDate | CT_DeliveryDate |
+      | 20261127-T-{loc:dayLocation}-D-0-88486 | T           | 2026-11-27 | 2026-11-30      |
+    And CT: the following columns of CT_Send fridayT are:
+      | CT_RunDate | DeliveryDate |
+      | 2026-11-27 | 2026-11-30   |
+
+  @Id:S34380_TC13
+  Scenario: Nightly re-entry resets open orders of a finished Tagtour run, keeps the lock, and lists waiting remainders
+  _Given 2 Tagtour orders finally sent and locked; one planning is reported delivered by Connect-Transport (stub) while its schedule is still open
+  _When the nightly run after the delivery day runs
+  _Then the open order is reset (lock stays) and selected by the next run; the delivered one is not reset and is listed as waiting remainder, one notification, also on a night without resets
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | orderT     | true    | dayCustomer              | 2026-11-20  | dayLocation                           | depot                         |
+      | orderD     | true    | dayCustomer              | 2026-11-20  | dayLocation                           | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_orderT | orderT                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+      | line_orderD | orderD                | tyreA                   | 3          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by orderT is completed
+    And the order identified by orderD is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_orderT | line_orderT               | N             |
+      | schedule_orderD | line_orderD               | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 0            |
+      | finalT     | T           | Y          | P             | 1            |
+    When the CT upload of send "finalT" is reported OK
+    And CT: the current planning of shipment schedule schedule_orderD is loaded as planningD
+    And CT: the following columns are set on M_Delivery_Planning planningD:
+      | CT_Status |
+      | D         |
+
+    When CT: the nightly re-entry runs at 2026-11-25T02:00
+    And CT: the current planning of shipment schedule schedule_orderT is loaded as planningT
+    Then CT: the following columns of M_Delivery_Planning planningT are:
+      | IsCT_FinalSent | CT_StopKey | CT_Status |
+      | N              | null       | O         |
+    And CT: the following columns of M_ShipmentSchedule schedule_orderT are:
+      | IsCT_Locked | IsCT_ReadyForPicking |
+      | Y           | N                    |
+    And CT: the following columns of M_Delivery_Planning planningD are:
+      | IsCT_FinalSent | CT_Status |
+      | Y              | D         |
+    And CT: 1 notification contains "orders re-entered for picking: {order:orderT}; waiting remainders: {order:orderD}"
+
+    When CT: the scheduler ticks at 2026-11-25T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_StopCount |
+      | nextN      | N           | N          | 0            |
+      | nextT      | T           | N          | 1            |
+    And CT: the outbound JSON of send "nextT" has stops:
+      | stopKey                                | orderNos       | space |
+      | 20261125-T-{loc:dayLocation}-D-0-88486 | {order:orderT} | 4     |
+
+    When CT: the nightly re-entry runs at 2026-11-26T02:00
+    Then CT: 1 notification contains "orders re-entered for picking: -; waiting remainders: {order:orderD}"
+    And CT: the following columns of M_Delivery_Planning planningD are:
+      | IsCT_FinalSent | CT_Status |
+      | Y              | D         |
+
+  @Id:S34380_TC14
+  Scenario: Selection of a run: other shipper, blocked address, delivery stop and future orders are out; overdue and out-of-stock orders are in
+  _Given 6 open orders of Connect-Transport and other shippers / addresses
+  _When the final send runs
+  _Then only the due orders of allowed addresses are sent, and the order of the blocked address is reported as not sendable
+    Given metasfresh contains C_BPartner_Locations:
+      | Identifier      | C_BPartner_ID.Identifier | GLN           | OPT.IsBillToDefault | OPT.IsShipToDefault |
+      | blockedLocation | customer                 | 4000000000028 | false               | false               |
+    And CT: the following columns are set on C_BPartner_Location blockedLocation:
+      | IsCT_ReifenexpressAllowed | CT_TourType |
+      | N                         | N           |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | oSent      | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | oOverdue   | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | oFuture    | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | oOther     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | oBlocked   | true    | customer                 | 2026-11-20  | blockedLocation                       | depot                         |
+      | oStop      | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier    | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_oSent    | oSent                 | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+      | line_oOverdue | oOverdue              | tyreB                   | 2          | 2026-11-20       | depot                         | ctShipper                   |
+      | line_oFuture  | oFuture               | tyreA                   | 1          | 2026-11-30       | depot                         | ctShipper                   |
+      | line_oOther   | oOther                | tyreA                   | 1          | 2026-11-23       | depot                         | otherShipper                |
+      | line_oBlocked | oBlocked              | tyreA                   | 1          | 2026-11-23       | depot                         | ctShipper                   |
+      | line_oStop    | oStop                 | tyreA                   | 1          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by oSent is completed
+    And the order identified by oOverdue is completed
+    And the order identified by oFuture is completed
+    And the order identified by oOther is completed
+    And the order identified by oBlocked is completed
+    And the order identified by oStop is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier        | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_oSent    | line_oSent                | N             |
+      | schedule_oOverdue | line_oOverdue             | N             |
+      | schedule_oFuture  | line_oFuture              | N             |
+      | schedule_oOther   | line_oOther               | N             |
+      | schedule_oBlocked | line_oBlocked             | N             |
+      | schedule_oStop    | line_oStop                | N             |
+    And CT: the following columns are set on M_ShipmentSchedule schedule_oStop:
+      | IsDeliveryStop |
+      | Y              |
+
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_StopCount |
+      | finalN     | N           | Y          | 1            |
+      | finalT     | T           | Y          | 0            |
+    And CT: the outbound JSON of send "finalN" has stops:
+      | stopKey                             | weightKg | space | itemCount | orderNos                       |
+      | 20261123-N-{loc:location}-D-0-88486 | 72.42    | 6     | 2         | {order:oSent},{order:oOverdue} |
+    And CT: 1 notification contains "not sendable, delivery address not allowed for Connect-Transport: orders {order:oBlocked}"
+
+  @Id:S34380_TC15
+  Scenario: Failed final upload: no lock, the retry 5 minutes later succeeds and locks
+  _Given an order whose final upload failed
+  _When the retry slot 5 minutes later succeeds
+  _Then the first send is in error and nothing was locked; the retry locks the order
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported failed with "SFTP connection refused"
+    Then CT: the following columns of CT_Send finalN are:
+      | CT_SendStatus | ErrorMsg                 |
+      | E             | ~SFTP connection refused |
+    And CT: 1 notification contains "failed: SFTP connection refused"
+    And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked | IsCT_ReadyForPicking |
+      | N           | N                    |
+
+    When CT: the scheduler ticks at 2026-11-23T14:45
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | retryN     | N           | Y          | P             | 1            |
+    When the CT upload of send "retryN" is reported OK
+    Then CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked |
+      | Y           |
+
+  @Id:S34380_TC16
+  Scenario: Final send still failing at the deadline: one deadline notification, no lock
+  _Given an order whose final upload failed
+  _When the deadline (cut-off + 60 minutes) has passed without success
+  _Then one deadline notification is created, however often the scheduler runs, and nothing is locked
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    And the CT upload of send "finalN" is reported failed with "SFTP connection refused"
+
+    When CT: the scheduler ticks at 2026-11-23T15:31
+    And CT: the scheduler ticks at 2026-11-23T15:36
+    Then CT: 1 notification contains "final send of run 2026-11-23 N has not succeeded before its deadline"
+    And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked |
+      | N           |
+
+  @Id:S34380_TC17
+  Scenario: A copied sales order keeps the tour-type override and carries no Connect-Transport state
+  _Given a sent order with the tour-type override T
+  _When the order is copied and the copy completed
+  _Then the copy has the override, its schedule is not locked and has no CT state or planning
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    And CT: the following columns are set on C_Order order1:
+      | CT_TourType |
+      | T           |
+
+    When CT: the scheduler ticks at 2026-11-23T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | CT_StopCount |
+      | hourlyN    | N           | 0            |
+      | hourlyT    | T           | 1            |
+    And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Relevant |
+      | Y             |
+
+    When C_Order is cloned
+      | C_Order_ID.Identifier | ClonedOrder.C_Order_ID.Identifier |
+      | order1                | copy                              |
+    Then CT: the following columns of C_Order copy are:
+      | CT_TourType |
+      | T           |
+    When the order identified by copy is completed
+    And CT: the shipment schedule of order copy is loaded as copySchedule
+    Then CT: the following columns of M_ShipmentSchedule copySchedule are:
+      | IsCT_Relevant | IsCT_Locked | IsCT_ReadyForPicking |
+      | N             | N           | N                    |
+    And CT: shipment schedule copySchedule has 0 active delivery plannings
+
+  @Id:S34380_TC18
+  Scenario: Remainder release: delivered planning stays, the open rest gets a new planning and goes into the next run; it is no longer a waiting remainder
+  _Given an order of 4 finally sent, its planning reported delivered (stub), and a shipment completed for 2
+  _When the back-office releases the order
+  _Then the delivered planning is unchanged, a new current planning of 2 exists, the next run sends 2 pieces with a new key, and the nightly run does not list it as waiting remainder
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    And update shipment schedules
+      | M_ShipmentSchedule_ID | QtyToDeliver_Override |
+      | schedule_order1       | 2                     |
+    And after not more than 60s, validate shipment schedules:
+      | M_ShipmentSchedule_ID | QtyOrdered | QtyToDeliver_Override |
+      | schedule_order1       | 4          | 2                     |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    And the CT upload of send "finalN" is reported OK
+    And CT: the current planning of shipment schedule schedule_order1 is loaded as planningD
+    And CT: the following columns are set on M_Delivery_Planning planningD:
+      | CT_Status |
+      | D         |
+    And shipment is generated for the following shipment schedule
+      | M_ShipmentSchedule_ID | M_InOut_ID |
+      | schedule_order1       | shipment1  |
+    And after not more than 60s, validate shipment schedules:
+      | M_ShipmentSchedule_ID | QtyDelivered |
+      | schedule_order1       | 2            |
+
+    When CT: back-office releases order order1 with reason "rest postponed"
+    Then CT: the following columns of M_Delivery_Planning planningD are:
+      | IsCT_FinalSent | CT_Status |
+      | Y              | D         |
+    And CT: the current planning of shipment schedule schedule_order1 is loaded as planningNew
+    And CT: the following columns of M_Delivery_Planning planningNew are:
+      | PlannedLoadedQuantity | IsCT_FinalSent | CT_StopKey |
+      | 2                     | N              | null       |
+    And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked | IsCT_ReadyForPicking |
+      | N           | N                    |
+
+    When CT: the scheduler ticks at 2026-11-24T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | CT_StopCount |
+      | nextN      | N           | 1            |
+      | nextT      | T           | 0            |
+    And CT: the outbound JSON of send "nextN" has stops:
+      | stopKey                             | space | weightKg | orderNos       |
+      | 20261124-N-{loc:location}-D-0-88486 | 2     | 24.00    | {order:order1} |
+    When CT: the nightly re-entry runs at 2026-11-25T02:00
+    Then CT: 0 notifications contain "waiting remainders: {order:order1}"
+
+  @Id:S34380_TC19
+  Scenario: Remainder release is refused when nothing was shipped yet
+  _Given an order finally sent and reported delivered (stub) with nothing shipped
+  _When the back-office releases the order
+  _Then the release is refused with the 'complete the shipment first' message, nothing changes, and the next run does not send it
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    And the CT upload of send "finalN" is reported OK
+    And CT: the current planning of shipment schedule schedule_order1 is loaded as planningD
+    And CT: the following columns are set on M_Delivery_Planning planningD:
+      | CT_Status |
+      | D         |
+
+    Then CT: back-office release of order order1 is refused with de.metas.connecttransport.ReleaseDeliveredCompleteShipmentFirst
+    And CT: shipment schedule schedule_order1 has 1 active delivery plannings
+    And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked |
+      | Y           |
+
+    When CT: the scheduler ticks at 2026-11-24T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | CT_StopCount |
+      | nextN      | N           | 0            |
+      | nextT      | T           | 0            |
+
+  @Id:S34380_TC20
+  Scenario: Remainder release is refused while a shipment of the delivered order is still a draft
+  _Given an order finally sent and reported delivered (stub), with the shipment of the delivered 2 still in draft (not completed)
+  _When the back-office releases the order
+  _Then the release is refused with the 'shipment in draft' message and no new planning is created
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    And update shipment schedules
+      | M_ShipmentSchedule_ID | QtyToDeliver_Override |
+      | schedule_order1       | 2                     |
+    And after not more than 60s, validate shipment schedules:
+      | M_ShipmentSchedule_ID | QtyOrdered | QtyToDeliver_Override |
+      | schedule_order1       | 4          | 2                     |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    And the CT upload of send "finalN" is reported OK
+    And CT: the current planning of shipment schedule schedule_order1 is loaded as planningD
+    And CT: the following columns are set on M_Delivery_Planning planningD:
+      | CT_Status |
+      | D         |
+    And shipment is generated for the following shipment schedule
+      | M_ShipmentSchedule_ID | M_InOut_ID | isCompleteShipment |
+      | schedule_order1       | shipment1  | false              |
+
+    Then CT: back-office release of order order1 is refused with de.metas.connecttransport.ReleaseDeliveredShipmentInDraft
+    And CT: shipment schedule schedule_order1 has 1 active delivery plannings
