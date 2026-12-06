@@ -24,7 +24,9 @@ public class CTSendErrorListenerTest
 	{
 		AdempiereTestHelper.get().init();
 		notifier = Mockito.mock(CTNotifier.class);
-		listener = new CTSendErrorListener(new CTSendLookup(), notifier);
+		listener = new CTSendErrorListener(
+				new CTSendLookup(),
+				new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier));
 	}
 
 	private static I_CT_Send newSend(final int pInstanceId, final String status)
@@ -79,5 +81,19 @@ public class CTSendErrorListenerTest
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
 		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	@Test
+	public void secondErrorOnAlreadyErroredSend_isNoop()
+	{
+		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_P);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, "first failure");
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, "second failure");
+
+		InterfaceWrapperHelper.refresh(send);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
+		assertThat(send.getErrorMsg()).isEqualTo("first failure");
+		Mockito.verify(notifier, Mockito.times(1)).notifyUploadFailed(Mockito.any());
 	}
 }

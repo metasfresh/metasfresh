@@ -12,10 +12,10 @@ import org.springframework.stereotype.Component;
 import java.util.Optional;
 
 /**
- * Finds the {@code CT_Send} behind an external-system invocation callback (PLAN 0.3).
+ * Finds the {@code CT_Send} behind an external-system invocation callback.
  * <p>
  * First by {@code CT_Send.AD_PInstance_ID}; when the callback beat that write, by the {@code Record_ID} parameter of the
- * invocation's {@code AD_PInstance} (saved before the invocation is sent, SPIKE-1 Q1 iii; stored as a number, hence the number-tolerant read).
+ * invocation's {@code AD_PInstance} (saved before the invocation is sent and stored as a number, hence the number-tolerant read).
  */
 @Component
 public class CTSendLookup

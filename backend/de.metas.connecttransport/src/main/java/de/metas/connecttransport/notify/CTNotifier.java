@@ -40,7 +40,7 @@ public class CTNotifier
 {
 	public static final String SYSCONFIG_NotifyRoleId = "de.metas.connecttransport.NotifyRoleId";
 
-	/** AC29: a connect / auth failure repeats at every poll, so it notifies at most once per endpoint in this window. */
+	/** A connect / auth failure repeats at every poll, so it notifies at most once per endpoint in this window. */
 	static final Duration FETCH_FAILED_NOTIFICATION_WINDOW = Duration.ofMinutes(60);
 
 	private final IErrorManager errorManager = Services.get(IErrorManager.class);

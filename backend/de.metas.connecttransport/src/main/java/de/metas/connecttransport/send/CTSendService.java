@@ -81,10 +81,11 @@ public class CTSendService
 		final CTSendResult result = trxManager.callInNewTrx(() -> createSend(dueSend));
 
 		final CTExportOutcome outcome = invokeExport(result.getSendId());
-		final I_CT_Send applied = trxManager.callInNewTrx(() -> applyOutcome(result.getSendId(), outcome));
+		trxManager.runInNewTrx(() -> applyOutcome(result.getSendId(), outcome));
 		if (outcome.isFailed())
 		{
-			notifier.notifyUploadFailed(applied);
+			// after the apply-trx committed
+			markSendError(InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class), CoalesceUtil.coalesceNotNull(outcome.getErrorMsg(), "Export failed"));
 		}
 
 		return result;
@@ -103,7 +104,28 @@ public class CTSendService
 		}
 	}
 
-	private I_CT_Send applyOutcome(final int ctSendId, final CTExportOutcome outcome)
+	/**
+	 * Marks the given send as errored ({@code E} + error message), saves it and notifies the configured role.
+	 * <p>
+	 * Only a pending send ({@code P}) moves to {@code E}: the same failure can be reported twice (synchronously and by the
+	 * external-system error callback), and a late error must not undo a success.
+	 */
+	public void markSendError(@NonNull final I_CT_Send ctSend, @NonNull final String errorMsg)
+	{
+		if (!X_CT_Send.CT_SENDSTATUS_P.equals(ctSend.getCT_SendStatus()))
+		{
+			log.debug("CT_Send_ID={} is not pending (status={}): ignoring the error", ctSend.getCT_Send_ID(), ctSend.getCT_SendStatus());
+			return;
+		}
+
+		ctSend.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_E);
+		ctSend.setErrorMsg(errorMsg);
+		InterfaceWrapperHelper.saveRecord(ctSend);
+
+		notifier.notifyUploadFailed(ctSend);
+	}
+
+	private void applyOutcome(final int ctSendId, final CTExportOutcome outcome)
 	{
 		final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
 		final PInstanceId pInstanceId = outcome.getPInstanceId();
@@ -111,13 +133,7 @@ public class CTSendService
 		{
 			send.setAD_PInstance_ID(pInstanceId.getRepoId());
 		}
-		if (outcome.isFailed())
-		{
-			send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_E);
-			send.setErrorMsg(CoalesceUtil.coalesceNotNull(outcome.getErrorMsg(), "Export failed"));
-		}
 		InterfaceWrapperHelper.saveRecord(send);
-		return send;
 	}
 
 	// ------------------------------------------------------------------ the send transaction

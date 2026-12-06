@@ -1,15 +1,12 @@
 package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.model.I_CT_Send;
-import de.metas.connecttransport.model.X_CT_Send;
-import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
 import de.metas.externalsystem.IExternalSystemInvocationErrorListener;
 import de.metas.process.PInstanceId;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
@@ -18,8 +15,7 @@ import java.util.Optional;
  * Marks the {@code CT_Send} behind a failed external-system invocation as {@code E} and notifies. Applies to every context and
  * dispatches by {@code PInstanceId}, like {@code ScriptedExportStatusErrorListener}; an unrelated invocation is a no-op.
  * <p>
- * Only a pending send ({@code P}) moves to {@code E}: the same failure can be reported twice, and a late error must not undo a
- * success.
+ * The terminal-aware marking lives in {@link CTSendService#markSendError}.
  */
 @Component
 @Slf4j
@@ -27,7 +23,7 @@ import java.util.Optional;
 public class CTSendErrorListener implements IExternalSystemInvocationErrorListener
 {
 	@NonNull private final CTSendLookup sendLookup;
-	@NonNull private final CTNotifier notifier;
+	@NonNull private final CTSendService sendService;
 
 	@Override
 	public boolean applies(@NonNull final ExternalSystemInvocationContext context)
@@ -48,17 +44,6 @@ public class CTSendErrorListener implements IExternalSystemInvocationErrorListen
 			return;
 		}
 
-		final I_CT_Send send = sendOpt.get();
-		if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
-		{
-			log.debug("CT_Send_ID={} is not pending (status={}): ignoring the error for pInstanceId={}", send.getCT_Send_ID(), send.getCT_SendStatus(), pInstanceId);
-			return;
-		}
-
-		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_E);
-		send.setErrorMsg(errorMessage);
-		InterfaceWrapperHelper.saveRecord(send);
-
-		notifier.notifyUploadFailed(send);
+		sendService.markSendError(sendOpt.get(), errorMessage);
 	}
 }
