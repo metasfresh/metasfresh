@@ -106,8 +106,10 @@ public class CTLockService
 
 	/**
 	 * A schedule without a current planning is skipped on purpose: the lock is only ever set by a final send, which sets it on the
-	 * schedule of a planning that carries a stop key ({@code CTSendService#lockFinallySentRun}), and the last planning of an order line
-	 * cannot be deleted ({@code DeliveryPlanningService#validateDeletion}). So a locked schedule always has a planning.
+	 * schedule of a planning that carries a stop key ({@code CTSendService#lockFinallySentRun}), and a UI delete of the last planning of
+	 * an order line is blocked ({@code DeliveryPlanningService#validateDeletion} — which guards UI-action deletes only). So in practice a
+	 * locked schedule has a planning; only a non-UI delete/deactivation could bypass that, and such a schedule would simply be skipped
+	 * (left for the next release) rather than mishandled.
 	 */
 	private List<ScheduleAndPlanning> retrieveSchedulesWithPlanning(final OrderId orderId)
 	{
