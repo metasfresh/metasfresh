@@ -84,8 +84,10 @@ public class CTSendService
 		trxManager.runInNewTrx(() -> applyOutcome(result.getSendId(), outcome));
 		if (outcome.isFailed())
 		{
-			// after the apply-trx committed
-			markSendError(InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class), CoalesceUtil.coalesceNotNull(outcome.getErrorMsg(), "Export failed"));
+			// own transaction, so the E status is durable even if the surrounding process aborts later
+			trxManager.runInNewTrx(() -> markSendError(
+					InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class),
+					CoalesceUtil.coalesceNotNull(outcome.getErrorMsg(), "Export failed")));
 		}
 
 		return result;
