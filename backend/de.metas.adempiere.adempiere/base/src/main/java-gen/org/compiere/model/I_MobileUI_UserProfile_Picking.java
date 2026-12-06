@@ -459,6 +459,29 @@ public interface I_MobileUI_UserProfile_Picking
 	String COLUMNNAME_IsAnonymousHuPickedOnTheFly = "IsAnonymousHuPickedOnTheFly";
 
 	/**
+	 * Set Automatically set current TU.
+	 * When a mobile picking job starts, sets the packing instruction marked 'Default For Picking' as the current TU.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsAutoSetCurrentTU (boolean IsAutoSetCurrentTU);
+
+	/**
+	 * Get Automatically set current TU.
+	 * When a mobile picking job starts, sets the packing instruction marked 'Default For Picking' as the current TU.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isAutoSetCurrentTU();
+
+	ModelColumn<I_MobileUI_UserProfile_Picking, Object> COLUMN_IsAutoSetCurrentTU = new ModelColumn<>(I_MobileUI_UserProfile_Picking.class, "IsAutoSetCurrentTU", null);
+	String COLUMNNAME_IsAutoSetCurrentTU = "IsAutoSetCurrentTU";
+
+	/**
 	 * Set Allow picking TU with catch weight.
 	 * If activated and a packing instruction is included in the order line, it is assumed that it is a TU when Catch Weight is picked. Otherwise metasfresh assumes that it is a CU
 	 *
