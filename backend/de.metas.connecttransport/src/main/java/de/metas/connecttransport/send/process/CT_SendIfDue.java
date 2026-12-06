@@ -1,6 +1,7 @@
 package de.metas.connecttransport.send.process;
 
 import de.metas.connecttransport.send.CTDueSend;
+import de.metas.connecttransport.send.CTFinalSendDeadlineMonitor;
 import de.metas.connecttransport.send.CTRunCalendar;
 import de.metas.connecttransport.send.CTSendService;
 import de.metas.process.JavaProcess;
@@ -24,6 +25,7 @@ public class CT_SendIfDue extends JavaProcess
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final CTRunCalendar runCalendar = SpringContextHolder.instance.getBean(CTRunCalendar.class);
 	@NonNull private final CTSendService sendService = SpringContextHolder.instance.getBean(CTSendService.class);
+	@NonNull private final CTFinalSendDeadlineMonitor deadlineMonitor = SpringContextHolder.instance.getBean(CTFinalSendDeadlineMonitor.class);
 
 	@Override
 	protected String doIt()
@@ -50,6 +52,16 @@ public class CT_SendIfDue extends JavaProcess
 				failedCount++;
 				log.error("Failed to determine the due sends of shipperId={}; continuing with the next shipper", shipperId.getRepoId(), ex);
 				continue;
+			}
+
+			try
+			{
+				deadlineMonitor.notifyIfDeadlinePassed(shipperId, now);
+			}
+			catch (final Exception ex)
+			{
+				failedCount++;
+				log.error("Failed to check the final-send deadline of shipperId={}; continuing", shipperId.getRepoId(), ex);
 			}
 
 			for (final CTDueSend dueSend : dueSends)

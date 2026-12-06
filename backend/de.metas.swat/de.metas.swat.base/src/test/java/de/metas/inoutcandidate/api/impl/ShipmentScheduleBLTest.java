@@ -160,6 +160,31 @@ public class ShipmentScheduleBLTest
 		}
 
 		@Test
+		void lockedByCTFinalSend()
+		{
+			shipmentSchedule.setIsCT_Locked(true);
+			saveRecord(shipmentSchedule);
+
+			assertThatThrownBy(() -> shipmentScheduleBL.assertSalesOrderCanBeReactivated(salesOrderId))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining(ShipmentScheduleBL.MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED.toAD_Message());
+		}
+
+		@Test
+		void notLockedByCTFinalSend_otherOrderLockedDoesNotBlock()
+		{
+			final I_C_Order otherOrder = newInstance(I_C_Order.class);
+			otherOrder.setIsSOTrx(true);
+			saveRecord(otherOrder);
+			final I_M_ShipmentSchedule otherSchedule = newInstance(I_M_ShipmentSchedule.class);
+			otherSchedule.setC_Order_ID(otherOrder.getC_Order_ID());
+			otherSchedule.setIsCT_Locked(true);
+			saveRecord(otherSchedule);
+
+			shipmentScheduleBL.assertSalesOrderCanBeReactivated(salesOrderId);
+		}
+
+		@Test
 		void alreadyExported()
 		{
 			shipmentSchedule.setExportStatus(X_M_ShipmentSchedule.EXPORTSTATUS_EXPORTED);

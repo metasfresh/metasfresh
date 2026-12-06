@@ -245,6 +245,18 @@ public class ShipmentSchedulePA implements IShipmentSchedulePA
 				.anyMatch();
 	}
 
+	@Override
+	public boolean existsCTLockedShipmentScheduleForOrder(@NonNull final OrderId orderId)
+	{
+		return queryBL
+				.createQueryBuilder(I_M_ShipmentSchedule.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID, orderId)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_Processed, false)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, true)
+				.anyMatch();
+	}
+
 	private IQueryBuilder<I_M_ShipmentSchedule> getByOrderLineIdsQuery(@NonNull final OrderLineId... orderLineIds)
 	{
 		return getByOrderLineIdsQuery(ImmutableSet.copyOf(orderLineIds));

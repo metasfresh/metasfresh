@@ -1,0 +1,394 @@
+package de.metas.connecttransport.send;
+
+import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.I_CT_Tour;
+import de.metas.connecttransport.model.X_CT_Send;
+import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.externalsystem.ExternalSystemInvocationContext;
+import de.metas.handlingunits.model.I_M_Picking_Job_Line;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.process.PInstanceId;
+import de.metas.shipping.ShipperId;
+import de.metas.tourplanning.model.I_M_Tour;
+import de.metas.tourplanning.model.I_M_Tour_Instance;
+import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_M_Delivery_Planning;
+import org.compiere.util.TimeUtil;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.http.HttpStatus;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZonedDateTime;
+
+import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
+import static org.adempiere.model.InterfaceWrapperHelper.refresh;
+import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * The final-send lock: the success callback, "send final now" and the final-send deadline notification.
+ * (The schedule override block is covered by {@code M_ShipmentSchedule_CTLockTest} in the swat module.)
+ */
+public class CTLockTest
+{
+	private static final LocalDate RUN_DATE = LocalDate.of(2026, 11, 23);
+	private static final Instant NOW = ZonedDateTime.parse("2026-11-23T15:45:00+01:00").toInstant();
+	private static final int P_INSTANCE_ID = 777;
+
+	private CTNotifier notifier;
+	private CTSendSuccessListener listener;
+
+	private I_M_Tour tour;
+	private I_M_Tour_Instance tourInstance;
+
+	@BeforeEach
+	public void init()
+	{
+		AdempiereTestHelper.get().init();
+		SystemTime.setFixedTimeSource(NOW.atZone(java.time.ZoneId.of("Europe/Berlin")));
+
+		notifier = Mockito.mock(CTNotifier.class);
+		listener = new CTSendSuccessListener(new CTSendLookup(), newSendService());
+
+		tour = newInstance(I_M_Tour.class);
+		tour.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+		saveRecord(tour);
+		tourInstance = newInstance(I_M_Tour_Instance.class);
+		tourInstance.setM_Tour_ID(tour.getM_Tour_ID());
+		tourInstance.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE));
+		saveRecord(tourInstance);
+	}
+
+	@AfterEach
+	public void afterEach()
+	{
+		SystemTime.resetTimeSource();
+	}
+
+	private CTSendService newSendService()
+	{
+		return new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier);
+	}
+
+	// ---------------------------------------------------------------- success callback
+
+	@Test
+	public void appliesToEveryContext()
+	{
+		assertThat(listener.applies(ExternalSystemInvocationContext.UNKNOWN)).isTrue();
+	}
+
+	@Test
+	public void finalSuccess_marksPlanningsFinalSent_locksSchedules_stampsTourInstance()
+	{
+		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
+		final I_M_ShipmentSchedule schedule = newSchedule();
+		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1");
+
+		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		refresh(send);
+		refresh(planning);
+		refresh(schedule);
+		refresh(tourInstance);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
+		assertThat(planning.isCT_FinalSent()).isTrue();
+		assertThat(schedule.isCT_Locked()).isTrue();
+		assertThat(tourInstance.getCT_FinalSentAt()).isEqualTo(Timestamp.from(NOW));
+	}
+
+	@Test
+	public void finalSuccess_leavesPlanningsOfOtherRunsAndTourTypesAlone()
+	{
+		newSend(true, X_CT_Send.CT_SENDSTATUS_P);
+		final I_M_ShipmentSchedule otherRunSchedule = newSchedule();
+		final I_M_Delivery_Planning otherRun = newPlanning(otherRunSchedule, RUN_DATE.minusDays(1), X_CT_Send.CT_TOURTYPE_N, "KEY-OLD");
+		final I_M_ShipmentSchedule otherTypeSchedule = newSchedule();
+		final I_M_Delivery_Planning otherType = newPlanning(otherTypeSchedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_T, "KEY-DAY");
+
+		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		refresh(otherRun);
+		refresh(otherType);
+		refresh(otherRunSchedule);
+		refresh(otherTypeSchedule);
+		assertThat(otherRun.isCT_FinalSent()).isFalse();
+		assertThat(otherType.isCT_FinalSent()).isFalse();
+		assertThat(otherRunSchedule.isCT_Locked()).isFalse();
+		assertThat(otherTypeSchedule.isCT_Locked()).isFalse();
+	}
+
+	@Test
+	public void finalResendSuccess_restampsFinalSentAt()
+	{
+		final Timestamp firstFinalSentAt = Timestamp.from(NOW.minusSeconds(3600));
+		tourInstance.setCT_FinalSentAt(firstFinalSentAt);
+		saveRecord(tourInstance);
+		newSend(true, X_CT_Send.CT_SENDSTATUS_P);
+		final I_M_Delivery_Planning planning = newPlanning(newSchedule(), RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1");
+		planning.setIsCT_FinalSent(true);
+		saveRecord(planning);
+
+		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		refresh(tourInstance);
+		assertThat(tourInstance.getCT_FinalSentAt()).isEqualTo(Timestamp.from(NOW));
+	}
+
+	@Test
+	public void hourlySuccess_setsStatusOnly_noLock()
+	{
+		final I_CT_Send send = newSend(false, X_CT_Send.CT_SENDSTATUS_P);
+		final I_M_ShipmentSchedule schedule = newSchedule();
+		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1");
+
+		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		refresh(send);
+		refresh(planning);
+		refresh(schedule);
+		refresh(tourInstance);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
+		assertThat(planning.isCT_FinalSent()).isFalse();
+		assertThat(schedule.isCT_Locked()).isFalse();
+		assertThat(tourInstance.getCT_FinalSentAt()).isNull();
+	}
+
+	@Test
+	public void unknownPInstanceId_changesNothing()
+	{
+		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
+		final I_M_ShipmentSchedule schedule = newSchedule();
+		newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1");
+
+		listener.onInvocationSuccess(PInstanceId.ofRepoId(999), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		refresh(send);
+		refresh(schedule);
+		refresh(tourInstance);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
+		assertThat(schedule.isCT_Locked()).isFalse();
+		assertThat(tourInstance.getCT_FinalSentAt()).isNull();
+	}
+
+	@Test
+	public void secondCallback_isNoop()
+	{
+		newSend(true, X_CT_Send.CT_SENDSTATUS_P);
+		newPlanning(newSchedule(), RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1");
+		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		SystemTime.setFixedTimeSource(NOW.plusSeconds(60).atZone(java.time.ZoneId.of("Europe/Berlin")));
+		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		refresh(tourInstance);
+		assertThat(tourInstance.getCT_FinalSentAt()).as("the second callback must not re-stamp").isEqualTo(Timestamp.from(NOW));
+	}
+
+	@Test
+	public void successAfterError_isNotApplied()
+	{
+		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_E);
+		final I_M_ShipmentSchedule schedule = newSchedule();
+		newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1");
+
+		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		refresh(send);
+		refresh(schedule);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
+		assertThat(schedule.isCT_Locked()).isFalse();
+	}
+
+	// ---------------------------------------------------------------- send final now
+
+	@Test
+	public void sendFinalNow_noFinalSendYet_isOffered()
+	{
+		final CTFinalSendNow finalSendNow = newFinalSendNow();
+
+		assertThat(finalSendNow.isAllowed(tourInstance)).isTrue();
+		finalSendNow.assertAllowed(tourInstance);
+	}
+
+	@Test
+	public void sendFinalNow_finalSent_noTour_noPickingJob_isOfferedAsResend()
+	{
+		markFinallySent(newSchedule());
+
+		assertThat(newFinalSendNow().isAllowed(tourInstance)).isTrue();
+	}
+
+	@Test
+	public void sendFinalNow_finalSent_tourAssigned_isRejected()
+	{
+		markFinallySent(newSchedule());
+		final I_CT_Tour ctTour = newInstance(I_CT_Tour.class);
+		ctTour.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
+		saveRecord(ctTour);
+
+		final CTFinalSendNow finalSendNow = newFinalSendNow();
+
+		assertThat(finalSendNow.isAllowed(tourInstance)).isFalse();
+		assertThatThrownBy(() -> finalSendNow.assertAllowed(tourInstance))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTFinalSendNow.MSG_FinalResendNotPossible.toAD_Message());
+	}
+
+	@Test
+	public void sendFinalNow_finalSent_otherInstancesTourDoesNotBlock()
+	{
+		markFinallySent(newSchedule());
+		final I_M_Tour_Instance otherInstance = newInstance(I_M_Tour_Instance.class);
+		otherInstance.setM_Tour_ID(tour.getM_Tour_ID());
+		otherInstance.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE.minusDays(1)));
+		saveRecord(otherInstance);
+		final I_CT_Tour ctTour = newInstance(I_CT_Tour.class);
+		ctTour.setM_Tour_Instance_ID(otherInstance.getM_Tour_Instance_ID());
+		saveRecord(ctTour);
+
+		assertThat(newFinalSendNow().isAllowed(tourInstance)).isTrue();
+	}
+
+	@Test
+	public void sendFinalNow_finalSent_pickingJobStarted_isRejected()
+	{
+		final I_M_ShipmentSchedule schedule = newSchedule();
+		markFinallySent(schedule);
+		final I_M_Picking_Job_Line jobLine = newInstance(I_M_Picking_Job_Line.class);
+		jobLine.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
+		saveRecord(jobLine);
+
+		final CTFinalSendNow finalSendNow = newFinalSendNow();
+
+		assertThat(finalSendNow.isAllowed(tourInstance)).isFalse();
+		assertThatThrownBy(() -> finalSendNow.assertAllowed(tourInstance))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTFinalSendNow.MSG_FinalResendNotPossible.toAD_Message());
+	}
+
+	@Test
+	public void sendFinalNow_noFinalSentYet_pickingJobDoesNotBlock()
+	{
+		final I_M_ShipmentSchedule schedule = newSchedule();
+		newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1"); // sent hourly, not finally
+		final I_M_Picking_Job_Line jobLine = newInstance(I_M_Picking_Job_Line.class);
+		jobLine.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
+		saveRecord(jobLine);
+
+		assertThat(newFinalSendNow().isAllowed(tourInstance)).isTrue();
+	}
+
+	private CTFinalSendNow newFinalSendNow()
+	{
+		return new CTFinalSendNow(newSendService(), Mockito.mock(CTRunCalendar.class));
+	}
+
+	/** the state after a successful final send: stamp on the instance, planning flagged, schedule locked */
+	private void markFinallySent(final I_M_ShipmentSchedule schedule)
+	{
+		tourInstance.setCT_FinalSentAt(Timestamp.from(NOW.minusSeconds(3600)));
+		saveRecord(tourInstance);
+		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1");
+		planning.setIsCT_FinalSent(true);
+		saveRecord(planning);
+		schedule.setIsCT_Locked(true);
+		saveRecord(schedule);
+	}
+
+	// ---------------------------------------------------------------- deadline
+
+	@Test
+	public void deadlinePassed_noFinalSent_notifiesOnce_perRun()
+	{
+		final CTRunCalendar calendar = deadlineCalendar(true);
+		final CTFinalSendDeadlineMonitor monitor = new CTFinalSendDeadlineMonitor(calendar, notifier);
+		final ShipperId shipperId = ShipperId.ofRepoId(1);
+
+		monitor.notifyIfDeadlinePassed(shipperId, NOW);
+		monitor.notifyIfDeadlinePassed(shipperId, NOW.plusSeconds(300)); // next scheduler tick
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyFinalSendDeadlinePassed(Mockito.argThat(
+				run -> run.getRunDate().equals(RUN_DATE) && run.getTourType() == CTTourType.NIGHT && run.isFinal()));
+	}
+
+	@Test
+	public void deadlineNotPassed_noNotification()
+	{
+		new CTFinalSendDeadlineMonitor(deadlineCalendar(false), notifier).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
+
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	@Test
+	public void deadlinePassed_butFinalSent_noNotification()
+	{
+		tourInstance.setCT_FinalSentAt(Timestamp.from(NOW.minusSeconds(60)));
+		saveRecord(tourInstance);
+
+		new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
+
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	@Test
+	public void deadlinePassed_noRunInstance_noNotification()
+	{
+		InterfaceWrapperHelper.delete(tourInstance);
+
+		new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
+
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	private CTRunCalendar deadlineCalendar(final boolean deadlinePassed)
+	{
+		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
+		Mockito.when(calendar.getRunDate(Mockito.any(), Mockito.any())).thenReturn(RUN_DATE);
+		Mockito.when(calendar.getDeliveryDate(Mockito.any(), Mockito.any())).thenReturn(RUN_DATE);
+		Mockito.when(calendar.isFinalSendDeadlinePassed(Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(deadlinePassed);
+		return calendar;
+	}
+
+	// ---------------------------------------------------------------- fixtures
+
+	private I_CT_Send newSend(final boolean isFinal, final String status)
+	{
+		final I_CT_Send send = newInstance(I_CT_Send.class);
+		send.setAD_PInstance_ID(P_INSTANCE_ID);
+		send.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
+		send.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
+		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+		send.setIsCT_Final(isFinal);
+		send.setCT_SendStatus(status);
+		saveRecord(send);
+		return send;
+	}
+
+	private static I_M_ShipmentSchedule newSchedule()
+	{
+		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
+		saveRecord(schedule);
+		return schedule;
+	}
+
+	private static I_M_Delivery_Planning newPlanning(final I_M_ShipmentSchedule schedule, final LocalDate runDate, final String tourType, final String stopKey)
+	{
+		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);
+		planning.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
+		planning.setCT_RunDate(TimeUtil.asTimestamp(runDate));
+		planning.setCT_TourType(tourType);
+		planning.setCT_StopKey(stopKey);
+		saveRecord(planning);
+		return planning;
+	}
+}

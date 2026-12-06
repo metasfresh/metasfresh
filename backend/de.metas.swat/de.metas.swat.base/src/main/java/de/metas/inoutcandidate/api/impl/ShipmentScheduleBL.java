@@ -148,6 +148,8 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 {
 	static final AdMessageKey MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_ALREADY_EXPORTED = AdMessageKey.of("salesorder.shipmentschedule.exported");
 	static final AdMessageKey MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_SCHEDULED_FOR_PICKING = AdMessageKey.of("salesorder.shipmentschedule.cannotReactivateBecauseScheduledForPicking");
+	/** Also the message of the {@code M_ShipmentSchedule_CTLock} interceptor. */
+	public static final AdMessageKey MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED = AdMessageKey.of("de.metas.inoutcandidate.CTLockedByFinalSend");
 
 	static final String SYS_Config_M_ShipmentSchedule_Close_PartiallyShipped = "M_ShipmentSchedule_Close_PartiallyShipped";
 
@@ -1010,6 +1012,10 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 		if (shipmentSchedulePA.existsSheduledForPickingShipmentScheduleForOrder(salesOrderId))
 		{
 			throw new AdempiereException(MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_SCHEDULED_FOR_PICKING);
+		}
+		if (shipmentSchedulePA.existsCTLockedShipmentScheduleForOrder(salesOrderId))
+		{
+			throw new AdempiereException(MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED);
 		}
 	}
 

@@ -137,6 +137,12 @@ public class CTRunCalendar
 		}
 	}
 
+	/** @return the run date of {@code now}: the local date in the shipper's org time zone */
+	public LocalDate getRunDate(@NonNull final Instant now, @NonNull final ShipperId shipperId)
+	{
+		return now.atZone(getOrgZone(loadShipper(shipperId))).toLocalDate();
+	}
+
 	/** @return {@code true} if {@code now} is after cut-off + {@code CT_FinalSendDeadlineMin} of the run date, i.e. no final-send retry will happen any more */
 	public boolean isFinalSendDeadlinePassed(
 			@NonNull final ShipperId shipperId,

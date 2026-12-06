@@ -130,6 +130,66 @@ public class CTSendService
 		notifier.notifyUploadFailed(ctSend);
 	}
 
+	/**
+	 * Marks the given send as succeeded ({@code S}). A <b>final</b> send additionally locks the run: its plannings get
+	 * {@code IsCT_FinalSent = Y}, their shipment schedules {@code IsCT_Locked = Y} and the tour instance {@code CT_FinalSentAt = now}
+	 * (also for a final re-send). An hourly send changes nothing but its status.
+	 * <p>
+	 * Only a pending send ({@code P}) is acted upon: the success callback can arrive twice, and a late success must not undo an error.
+	 */
+	public void markSendSuccess(@NonNull final I_CT_Send ctSend)
+	{
+		if (!X_CT_Send.CT_SENDSTATUS_P.equals(ctSend.getCT_SendStatus()))
+		{
+			log.debug("CT_Send_ID={} is not pending (status={}): ignoring the success", ctSend.getCT_Send_ID(), ctSend.getCT_SendStatus());
+			return;
+		}
+
+		trxManager.runInThreadInheritedTrx(() -> {
+			ctSend.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_S);
+			InterfaceWrapperHelper.saveRecord(ctSend);
+
+			if (ctSend.isCT_Final())
+			{
+				lockFinallySentRun(ctSend);
+			}
+		});
+	}
+
+	/** The plannings of the final send are the ones the outbound JSON carries: those of its run date and tour type with a stop key. */
+	private void lockFinallySentRun(final I_CT_Send finalSend)
+	{
+		queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, finalSend.getCT_RunDate())
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, finalSend.getCT_TourType())
+				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+				.create()
+				.stream(I_M_Delivery_Planning.class)
+				.forEach(planning -> {
+					if (!planning.isCT_FinalSent())
+					{
+						planning.setIsCT_FinalSent(true);
+						InterfaceWrapperHelper.saveRecord(planning);
+					}
+
+					final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID());
+					if (scheduleId != null)
+					{
+						final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(scheduleId, I_M_ShipmentSchedule.class);
+						if (!schedule.isCT_Locked())
+						{
+							schedule.setIsCT_Locked(true);
+							InterfaceWrapperHelper.saveRecord(schedule);
+						}
+					}
+				});
+
+		final I_M_Tour_Instance tourInstance = InterfaceWrapperHelper.load(finalSend.getM_Tour_Instance_ID(), I_M_Tour_Instance.class);
+		tourInstance.setCT_FinalSentAt(SystemTime.asTimestamp());
+		InterfaceWrapperHelper.saveRecord(tourInstance);
+	}
+
 	private void applyOutcome(final int ctSendId, final CTExportOutcome outcome)
 	{
 		final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);

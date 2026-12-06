@@ -62,6 +62,9 @@ public interface IShipmentSchedulePA extends ISingletonService
 
 	boolean existsSheduledForPickingShipmentScheduleForOrder(@NonNull OrderId orderId);
 
+	/** @return {@code true} if an unprocessed schedule of the order is locked by the Connect-Transport final send ({@code IsCT_Locked}) */
+	boolean existsCTLockedShipmentScheduleForOrder(@NonNull OrderId orderId);
+
 	Set<ShipmentScheduleId> retrieveUnprocessedIdsByOrderId(OrderId orderId);
 
 	Set<ShipmentScheduleId> retrieveUnprocessedIdsByShipperId(@NonNull final ShipperId shipperId);
