@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import de.metas.bpartner.BPartnerLocationId;
 import de.metas.util.Check;
 import lombok.NonNull;
 import org.adempiere.exceptions.AdempiereException;
@@ -21,14 +22,14 @@ public final class CTStopKey
 	public static String of(
 			@NonNull final LocalDate runDate,
 			@NonNull final CTTourType tourType,
-			final int bpartnerLocationId,
+			@NonNull final BPartnerLocationId bpartnerLocationId,
 			@NonNull final CTDirection direction,
 			@NonNull final String ctPlaceId)
 	{
-		Check.assumeNotEmpty(ctPlaceId, "ctPlaceId is not empty");
+		Check.assumeNotEmpty(ctPlaceId, "ctPlaceId may not be empty");
 		final String key = runDate.format(DATE_FORMAT)
 				+ "-" + tourType.getCode()
-				+ "-" + bpartnerLocationId
+				+ "-" + bpartnerLocationId.getRepoId()
 				+ "-" + direction.getCode()
 				+ "-" + ctPlaceId;
 		if (key.length() > MAX_LENGTH)

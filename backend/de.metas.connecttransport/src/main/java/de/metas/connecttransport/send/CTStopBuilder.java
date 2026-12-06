@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import de.metas.bpartner.BPartnerLocationId;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.Value;
@@ -9,6 +10,7 @@ import org.adempiere.service.ISysConfigBL;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -32,7 +34,7 @@ public class CTStopBuilder
 		final Map<GroupKey, List<CTScheduleLine>> groups = new LinkedHashMap<>();
 		for (final CTScheduleLine line : lines)
 		{
-			groups.computeIfAbsent(GroupKey.of(line), k -> new java.util.ArrayList<>()).add(line);
+			groups.computeIfAbsent(GroupKey.of(line), k -> new ArrayList<>()).add(line);
 		}
 
 		final ImmutableList.Builder<CTStop> stops = ImmutableList.builder();
@@ -52,7 +54,6 @@ public class CTStopBuilder
 		final ImmutableList.Builder<CTStopItem> items = ImmutableList.builder();
 		for (final CTScheduleLine line : groupLines)
 		{
-			// same as ProductBL.computeGrossWeight: open qty x per-unit gross weight
 			weight = weight.add(line.getOpenQty().multiply(line.getUnitGrossWeightKg()));
 
 			if (line.getDirection() == CTDirection.DELIVERY && !isExcluded(line, excludedCategoryNames))
@@ -112,15 +113,15 @@ public class CTStopBuilder
 	private static class GroupKey
 	{
 		String customerNo;
-		int bpartnerLocationId;
+		BPartnerLocationId bpartnerLocationId;
 		CTDirection direction;
-		int warehouseId;
+		String ctPlaceId;
 		CTTourType tourType;
 		LocalDate runDate;
 
 		static GroupKey of(final CTScheduleLine line)
 		{
-			return new GroupKey(line.getCustomerNo(), line.getBpartnerLocationId(), line.getDirection(), line.getWarehouseId(), line.getTourType(), line.getRunDate());
+			return new GroupKey(line.getCustomerNo(), line.getBpartnerLocationId(), line.getDirection(), line.getCtPlaceId(), line.getTourType(), line.getRunDate());
 		}
 	}
 }

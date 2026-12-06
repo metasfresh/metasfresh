@@ -1,11 +1,15 @@
 package de.metas.connecttransport.send;
 
+import de.metas.bpartner.BPartnerId;
+import de.metas.bpartner.BPartnerLocationId;
+import de.metas.inout.ShipmentScheduleId;
 import de.metas.organization.OrgId;
 import de.metas.util.Services;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
+import org.adempiere.warehouse.WarehouseId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -30,7 +34,7 @@ public class CTStopBuilderTest
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
-		builder = new CTStopBuilder(); // after init(): the builder resolves ISysConfigBL on construction
+		builder = new CTStopBuilder();
 		Services.get(ISysConfigBL.class).setValue(
 				"de.metas.connecttransport.SpaceExcludedProductCategoryNames",
 				"Sonstiges,Ventile,Zubehör,Dienstleistungen",
@@ -41,13 +45,13 @@ public class CTStopBuilderTest
 	private CTScheduleLine.CTScheduleLineBuilder line(final String orderNo, final String qty, final String unitWeight, final String category)
 	{
 		return CTScheduleLine.builder()
-				.shipmentScheduleId(nextScheduleId++)
+				.shipmentScheduleId(ShipmentScheduleId.ofRepoId(nextScheduleId++))
 				.orderNo(orderNo)
 				.customerNo("10001")
-				.bpartnerLocationId(1012345)
+				.bpartnerLocationId(BPartnerLocationId.ofRepoId(BPartnerId.ofRepoId(2000001), 1012345))
 				.ctPlaceId("0-88486")
 				.direction(CTDirection.DELIVERY)
-				.warehouseId(1000001)
+				.warehouseId(WarehouseId.ofRepoId(1000001))
 				.tourType(CTTourType.NIGHT)
 				.runDate(RUN_DATE)
 				.deliveryDate(RUN_DATE)
@@ -117,14 +121,27 @@ public class CTStopBuilderTest
 	}
 
 	@Test
-	public void sameAddressTwoDepots_twoStops()
+	public void sameAddressTwoDepots_twoStops_distinctKeys()
 	{
 		final List<CTStop> stops = builder.build(ImmutableList.of(
-				line("5000030", "1", "10.00", "Reifen").warehouseId(1000001).build(),
-				line("5000031", "1", "10.00", "Reifen").warehouseId(1000002).build()));
+				line("5000030", "1", "10.00", "Reifen").ctPlaceId("0-88427").warehouseId(WarehouseId.ofRepoId(1000001)).build(),
+				line("5000031", "1", "10.00", "Reifen").ctPlaceId("0-88486").warehouseId(WarehouseId.ofRepoId(1000002)).build()));
 
 		assertThat(stops).hasSize(2);
-		assertThat(stops).extracting(CTStop::getWarehouseId).containsExactlyInAnyOrder(1000001, 1000002);
+		assertThat(stops).extracting(CTStop::getKey).containsExactlyInAnyOrder("20261123-N-1012345-D-0-88427", "20261123-N-1012345-D-0-88486");
+		assertThat(stops).extracting(CTStop::getWarehouseId).containsExactlyInAnyOrder(WarehouseId.ofRepoId(1000001), WarehouseId.ofRepoId(1000002));
+	}
+
+	@Test
+	public void sameAddressSameDepot_mergedIntoOneStop()
+	{
+		final List<CTStop> stops = builder.build(ImmutableList.of(
+				line("5000032", "1", "10.00", "Reifen").build(),
+				line("5000033", "2", "10.00", "Reifen").build()));
+
+		assertThat(stops).hasSize(1);
+		assertThat(stops.get(0).getItems()).hasSize(2);
+		assertThat(stops.get(0).getWarehouseId()).isEqualTo(WarehouseId.ofRepoId(1000001));
 	}
 
 	@Test

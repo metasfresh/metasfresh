@@ -1,8 +1,11 @@
 package de.metas.connecttransport.send;
 
+import de.metas.bpartner.BPartnerLocationId;
+import de.metas.inout.ShipmentScheduleId;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.Value;
+import org.adempiere.warehouse.WarehouseId;
 
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
@@ -15,14 +18,14 @@ import java.time.LocalDate;
 @Builder
 public class CTScheduleLine
 {
-	int shipmentScheduleId;
+	@NonNull ShipmentScheduleId shipmentScheduleId;
 	@NonNull String orderNo;
 	@NonNull String customerNo;
-	int bpartnerLocationId;
+	@NonNull BPartnerLocationId bpartnerLocationId;
 	/** {@code CT_PlaceId} of the address, e.g. {@code 0-88486}; part of the stop key. */
 	@NonNull String ctPlaceId;
 	@NonNull CTDirection direction;
-	int warehouseId;
+	@NonNull WarehouseId warehouseId;
 	@NonNull CTTourType tourType;
 	@NonNull LocalDate runDate;
 	@NonNull LocalDate deliveryDate;

@@ -1,8 +1,10 @@
 package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.bpartner.BPartnerLocationId;
 import lombok.NonNull;
 import lombok.Value;
+import org.adempiere.warehouse.WarehouseId;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -15,8 +17,8 @@ public class CTStop
 	@NonNull LocalDate deliveryDate;
 	@NonNull CTTourType tourType;
 	@NonNull CTDirection direction;
-	int bpartnerLocationId;
-	int warehouseId;
+	@NonNull BPartnerLocationId bpartnerLocationId;
+	@NonNull WarehouseId warehouseId;
 	@NonNull ImmutableList<CTStopItem> items;
 	/** ORDER_WEIGHT in kg, capped at {@link CTStopBuilder#MAX_WEIGHT_KG}. */
 	@NonNull BigDecimal weightKg;
