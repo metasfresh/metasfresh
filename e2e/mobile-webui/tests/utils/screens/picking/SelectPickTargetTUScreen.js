@@ -1,10 +1,13 @@
-import { page, SLOW_ACTION_TIMEOUT } from "../../common";
+import { ID_BACK_BUTTON, page, SLOW_ACTION_TIMEOUT } from "../../common";
+import { expect } from '@playwright/test';
+import { PickingJobScreen } from './PickingJobScreen';
 import { test } from "../../../../playwright.config";
-import { expect } from "@playwright/test";
 
 const NAME = 'SelectPickTargetTUScreen';
 /** @returns {import('@playwright/test').Locator} */
 const containerElement = () => page.locator('#SelectPickTargetScreen');
+/** The screen's own content block; the container also holds the footer Back / Home buttons. */
+const contentSection = () => containerElement().getByTestId('select-pick-target-content');
 
 export const SelectPickTargetTUScreen = {
     waitForScreen: async () => await test.step(`${NAME} - Wait for screen`, async () => {
@@ -25,5 +28,19 @@ export const SelectPickTargetTUScreen = {
 
     clickCloseTargetButton: async () => await test.step(`${NAME} - Click Close Target TU button`, async () => {
         await page.locator('#CloseTarget-button').tap();
+    }),
+
+    expectOnlyCloseOffered: async () => await test.step(`${NAME} - Expect only the Close target button offered`, async () => {
+        await contentSection().locator('#CloseTarget-button').waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
+        await expect(contentSection().locator('button')).toHaveCount(1, { timeout: SLOW_ACTION_TIMEOUT });
+    }),
+
+    expectTargetOffered: async ({ tu }) => await test.step(`${NAME} - Expect TU '${tu}' offered`, async () => {
+        await contentSection().locator('button').filter({ hasText: tu }).first().waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
+    }),
+
+    goBack: async () => await test.step(`${NAME} - Go back`, async () => {
+        await page.locator(ID_BACK_BUTTON).tap();
+        await PickingJobScreen.waitForScreen();
     }),
 };

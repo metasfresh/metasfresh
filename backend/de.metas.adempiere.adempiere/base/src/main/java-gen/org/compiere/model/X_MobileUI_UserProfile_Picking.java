@@ -254,6 +254,18 @@ public class X_MobileUI_UserProfile_Picking extends org.compiere.model.PO implem
 	}
 
 	@Override
+	public void setIsAutoSetCurrentTU (final boolean IsAutoSetCurrentTU)
+	{
+		set_Value (COLUMNNAME_IsAutoSetCurrentTU, IsAutoSetCurrentTU);
+	}
+
+	@Override
+	public boolean isAutoSetCurrentTU() 
+	{
+		return get_ValueAsBoolean(COLUMNNAME_IsAutoSetCurrentTU);
+	}
+
+	@Override
 	public void setIsCatchWeightTUPickingEnabled (final boolean IsCatchWeightTUPickingEnabled)
 	{
 		set_Value (COLUMNNAME_IsCatchWeightTUPickingEnabled, IsCatchWeightTUPickingEnabled);

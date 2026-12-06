@@ -45,6 +45,10 @@ public class JsonHUExpectation
 	 * if already known. Purely additive — an expectation that omits it is unaffected.
 	 */
 	@Nullable Identifier tu;
+	/**
+	 * TU packing-instruction identifier (the {@code tu} name of a {@code packingInstructions} request) the HU's {@code M_HU_PI} must be.
+	 */
+	@Nullable Identifier packingInstructions;
 	@Nullable Map<String, String> storages;
 	@Nullable Map<String, String> attributes;
 	/**
