@@ -1,6 +1,7 @@
 package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
@@ -29,6 +30,7 @@ import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Country;
 import org.compiere.model.I_C_Location;
+import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_OrderLine;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.I_M_Product;
@@ -148,6 +150,12 @@ public class CTSendService
 				? new CTSelection(getFinallySentLines(dueSend), ImmutableList.of())
 				: scheduleSelector.select(dueSend);
 
+		// only the final send reports; hourly sends see the same selection but must not notify
+		if (dueSend.isFinal() && !selection.getNotSendableAddress().isEmpty())
+		{
+			notifier.notifyNotSendable(dueSend, getOrderDocumentNos(selection.getNotSendableAddress()));
+		}
+
 		final List<CTStop> stops = stopBuilder.build(selection.getSelected());
 
 		final I_CT_Send send = InterfaceWrapperHelper.newInstance(I_CT_Send.class);
@@ -169,6 +177,17 @@ public class CTSendService
 		exportInvoker.recordPending(send.getCT_Send_ID());
 
 		return new CTSendResult(send.getCT_Send_ID(), selection);
+	}
+
+	private static List<String> getOrderDocumentNos(final List<ShipmentScheduleId> shipmentScheduleIds)
+	{
+		final Set<String> documentNos = new LinkedHashSet<>();
+		for (final I_M_ShipmentSchedule schedule : InterfaceWrapperHelper.loadByRepoIdAwares(ImmutableSet.copyOf(shipmentScheduleIds), I_M_ShipmentSchedule.class))
+		{
+			final I_C_Order order = InterfaceWrapperHelper.load(schedule.getC_Order_ID(), I_C_Order.class);
+			documentNos.add(order.getDocumentNo());
+		}
+		return new ArrayList<>(documentNos);
 	}
 
 	private boolean isFinalResend(final CTDueSend dueSend, final I_M_Tour_Instance tourInstance)

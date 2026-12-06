@@ -49,6 +49,7 @@ import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 
 import java.math.BigDecimal;
@@ -332,6 +333,41 @@ public class CTSendServiceTest
 		assertThat(resend.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(first.id());
 		assertThat(InterfaceWrapperHelper.load(resend.getSendId(), I_CT_Send.class).getCT_StopCount()).isEqualTo(1);
 		assertThat(currentPlanningOrNull(later)).isNull();
+	}
+
+	// ---------------------------------------------------------------- not-sendable notification
+
+	@Test
+	public void finalSend_notifiesOrdersNotSendableForTheirAddress()
+	{
+		final ScheduleBuilder blocked = schedule().orderNo("ORD-NS-1");
+		final CTDueSend dueSend = due(MON, MON, CTTourType.NIGHT, true);
+		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(blocked.id())));
+
+		serviceWithStubbedSelector.send(dueSend);
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyNotSendable(
+				ArgumentMatchers.eq(dueSend),
+				ArgumentMatchers.argThat((java.util.Collection<String> nos) -> nos.contains("ORD-NS-1")));
+	}
+
+	@Test
+	public void hourlySend_doesNotNotifyNotSendableOrders()
+	{
+		final ScheduleBuilder blocked = schedule().orderNo("ORD-NS-2");
+		final CTDueSend dueSend = due(MON, MON, CTTourType.NIGHT, false);
+		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(blocked.id())));
+
+		serviceWithStubbedSelector.send(dueSend);
+
+		Mockito.verify(notifier, Mockito.never()).notifyNotSendable(ArgumentMatchers.any(), ArgumentMatchers.any());
+	}
+
+	private CTSendService serviceSelecting(final CTDueSend dueSend, final CTSelection selection)
+	{
+		final CTScheduleSelector stubbedSelector = Mockito.mock(CTScheduleSelector.class);
+		Mockito.when(stubbedSelector.select(dueSend)).thenReturn(selection);
+		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService), invoker, notifier);
 	}
 
 	// ---------------------------------------------------------------- outbound JSON
