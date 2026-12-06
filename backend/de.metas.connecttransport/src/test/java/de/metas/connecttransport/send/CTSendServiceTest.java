@@ -5,6 +5,7 @@ import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
+import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.connecttransport.send.json.JsonCTStopItem;
 import de.metas.deliveryplanning.DeliveryInstructionRepository;
@@ -82,6 +83,7 @@ public class CTSendServiceTest
 	private I_M_Tour dayTour;
 
 	private StubInvoker invoker;
+	private CTNotifier notifier;
 	private CTSendService service;
 	private DeliveryPlanningService deliveryPlanningService;
 
@@ -112,7 +114,8 @@ public class CTSendServiceTest
 		final CTDeliveryDayFilter deliveryDayFilter = (scheduleId, deliveryDate) -> true;
 		final CTScheduleSelector selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(), deliveryDayFilter, planningEnsurer);
 		invoker = new StubInvoker();
-		service = new CTSendService(selector, planningEnsurer, invoker);
+		notifier = Mockito.mock(CTNotifier.class);
+		service = new CTSendService(selector, planningEnsurer, invoker, notifier);
 
 		ctShipper = newInstance(I_M_Shipper.class);
 		ctShipper.setAD_Org_ID(orgId.getRepoId());
@@ -413,6 +416,7 @@ public class CTSendServiceTest
 		assertThat(send.getAD_PInstance_ID()).isEqualTo(321);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
 		assertThat(send.getErrorMsg()).isNull();
+		Mockito.verifyZeroInteractions(notifier);
 	}
 
 	@Test
@@ -427,6 +431,7 @@ public class CTSendServiceTest
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
 		assertThat(send.getErrorMsg()).isEqualTo("Sysconfig not set");
 		assertThat(send.getAD_PInstance_ID()).isZero();
+		Mockito.verify(notifier).notifyUploadFailed(Mockito.argThat(n -> n.getCT_Send_ID() == result.getSendId()));
 	}
 
 	@Test
@@ -441,6 +446,7 @@ public class CTSendServiceTest
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
 		assertThat(send.getErrorMsg()).isEqualTo("script failed");
 		assertThat(send.getAD_PInstance_ID()).isEqualTo(555);
+		Mockito.verify(notifier).notifyUploadFailed(Mockito.argThat(n -> n.getCT_Send_ID() == result.getSendId()));
 	}
 
 	// ---------------------------------------------------------------- helpers

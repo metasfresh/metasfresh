@@ -6,6 +6,7 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
+import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.connecttransport.send.json.JsonCTStopItem;
 import de.metas.inout.ShipmentScheduleId;
@@ -73,13 +74,18 @@ public class CTSendService
 	@NonNull private final CTScheduleSelector scheduleSelector;
 	@NonNull private final CTPlanningEnsurer planningEnsurer;
 	@NonNull private final CTExportInvoker exportInvoker;
+	@NonNull private final CTNotifier notifier;
 
 	public CTSendResult send(@NonNull final CTDueSend dueSend)
 	{
 		final CTSendResult result = trxManager.callInNewTrx(() -> createSend(dueSend));
 
 		final CTExportOutcome outcome = invokeExport(result.getSendId());
-		trxManager.runInNewTrx(() -> applyOutcome(result.getSendId(), outcome));
+		final I_CT_Send applied = trxManager.callInNewTrx(() -> applyOutcome(result.getSendId(), outcome));
+		if (outcome.isFailed())
+		{
+			notifier.notifyUploadFailed(applied);
+		}
 
 		return result;
 	}
@@ -97,7 +103,7 @@ public class CTSendService
 		}
 	}
 
-	private void applyOutcome(final int ctSendId, final CTExportOutcome outcome)
+	private I_CT_Send applyOutcome(final int ctSendId, final CTExportOutcome outcome)
 	{
 		final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
 		final PInstanceId pInstanceId = outcome.getPInstanceId();
@@ -111,6 +117,7 @@ public class CTSendService
 			send.setErrorMsg(CoalesceUtil.coalesceNotNull(outcome.getErrorMsg(), "Export failed"));
 		}
 		InterfaceWrapperHelper.saveRecord(send);
+		return send;
 	}
 
 	// ------------------------------------------------------------------ the send transaction

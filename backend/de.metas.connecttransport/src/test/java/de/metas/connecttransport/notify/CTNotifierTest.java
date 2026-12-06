@@ -1,0 +1,254 @@
+package de.metas.connecttransport.notify;
+
+import com.google.common.collect.ImmutableList;
+import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.send.CTDueSend;
+import de.metas.connecttransport.send.CTTourType;
+import de.metas.notification.INotificationBL;
+import de.metas.notification.UserNotificationRequest;
+import de.metas.user.UserId;
+import de.metas.util.Services;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.service.ClientId;
+import org.adempiere.service.ISysConfigBL;
+import org.adempiere.test.AdempiereTestHelper;
+import org.adempiere.ad.wrapper.POJOLookupMap;
+import org.compiere.model.I_AD_Issue;
+import org.compiere.model.I_AD_User_Roles;
+import org.compiere.util.Env;
+import de.metas.organization.OrgId;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
+
+import java.time.ZonedDateTime;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+
+public class CTNotifierTest
+{
+	private static final int ROLE_ID = 540123;
+	private static final int USER_1 = 100001;
+	private static final int USER_2 = 100002;
+	private static final int OTHER_ROLE_USER = 100003;
+
+	private INotificationBL notificationBL;
+	private CTNotifier notifier;
+
+	@BeforeEach
+	public void init()
+	{
+		AdempiereTestHelper.get().init();
+		Env.setLoggedUserId(Env.getCtx(), UserId.METASFRESH);
+		notificationBL = Mockito.mock(INotificationBL.class);
+		Services.registerService(INotificationBL.class, notificationBL);
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T10:00:00+01:00"));
+
+		userRole(ROLE_ID, USER_1);
+		userRole(ROLE_ID, USER_2);
+		userRole(ROLE_ID + 1, OTHER_ROLE_USER);
+		setRoleSysConfig(String.valueOf(ROLE_ID));
+
+		notifier = new CTNotifier();
+	}
+
+	@AfterEach
+	public void cleanup()
+	{
+		SystemTime.resetTimeSource();
+	}
+
+	private static void userRole(final int roleId, final int userId)
+	{
+		final I_AD_User_Roles userRole = InterfaceWrapperHelper.newInstance(I_AD_User_Roles.class);
+		userRole.setAD_Role_ID(roleId);
+		userRole.setAD_User_ID(userId);
+		InterfaceWrapperHelper.saveRecord(userRole);
+	}
+
+	private static void setRoleSysConfig(final String value)
+	{
+		Services.get(ISysConfigBL.class).setValue(CTNotifier.SYSCONFIG_NotifyRoleId, value, ClientId.SYSTEM, OrgId.ANY);
+	}
+
+	private List<UserNotificationRequest> sentNotifications()
+	{
+		@SuppressWarnings("unchecked") final ArgumentCaptor<List<UserNotificationRequest>> captor = ArgumentCaptor.forClass(List.class);
+		Mockito.verify(notificationBL, Mockito.atLeast(0)).sendAfterCommit(captor.capture());
+		return captor.getAllValues().stream().flatMap(List::stream).collect(Collectors.toList());
+	}
+
+	private List<Integer> recipientUserIds(final List<UserNotificationRequest> requests)
+	{
+		return requests.stream().map(r -> r.getRecipient().getUserId().getRepoId()).sorted().collect(Collectors.toList());
+	}
+
+	private int issueCount()
+	{
+		return POJOLookupMap.get().getRecords(I_AD_Issue.class).size();
+	}
+
+	private void assertOneIssueAndNotificationToEveryRoleUser(final String expectedText)
+	{
+		assertThat(issueCount()).isEqualTo(1);
+		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary()).contains(expectedText);
+
+		final List<UserNotificationRequest> sent = sentNotifications();
+		assertThat(recipientUserIds(sent)).containsExactly(USER_1, USER_2);
+		assertThat(sent).allSatisfy(r -> assertThat(r.getContentPlain()).contains(expectedText));
+	}
+
+	private static CTDueSend run()
+	{
+		return CTDueSend.builder()
+				.runDate(java.time.LocalDate.of(2026, 12, 7))
+				.deliveryDate(java.time.LocalDate.of(2026, 12, 8))
+				.tourType(CTTourType.NIGHT)
+				.isFinal(true)
+				.slotStart(java.time.Instant.parse("2026-12-07T01:00:00Z"))
+				.build();
+	}
+
+	@Test
+	public void notifyUploadFailed()
+	{
+		final I_CT_Send send = InterfaceWrapperHelper.newInstance(I_CT_Send.class);
+		send.setDocumentNo("CT-1001");
+		send.setErrorMsg("SFTP refused");
+		InterfaceWrapperHelper.saveRecord(send);
+
+		notifier.notifyUploadFailed(send);
+
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1001");
+		assertThat(sentNotifications().get(0).getContentPlain()).contains("SFTP refused");
+	}
+
+	@Test
+	public void notifyFinalSendDeadlinePassed()
+	{
+		notifier.notifyFinalSendDeadlinePassed(run());
+		assertOneIssueAndNotificationToEveryRoleUser("2026-12-07");
+	}
+
+	@Test
+	public void notifyNotSendable()
+	{
+		notifier.notifyNotSendable(run(), ImmutableList.of("SO-1", "SO-2"));
+		assertOneIssueAndNotificationToEveryRoleUser("SO-1, SO-2");
+	}
+
+	@Test
+	public void notifyReEntered()
+	{
+		notifier.notifyReEntered(ImmutableList.of("SO-7"), ImmutableList.of("SO-8"));
+		assertOneIssueAndNotificationToEveryRoleUser("SO-7");
+		assertThat(sentNotifications().get(0).getContentPlain()).contains("SO-8");
+	}
+
+	@Test
+	public void notifyImportError()
+	{
+		notifier.notifyImportError("bad line 3");
+		assertOneIssueAndNotificationToEveryRoleUser("bad line 3");
+	}
+
+	@Test
+	public void notifyAfterPickingStarted()
+	{
+		notifier.notifyAfterPickingStarted("SO-9", "stop was re-pointed");
+		assertOneIssueAndNotificationToEveryRoleUser("SO-9");
+		assertThat(sentNotifications().get(0).getContentPlain()).contains("stop was re-pointed");
+	}
+
+	@Test
+	public void notifyLabelPrintFailed()
+	{
+		notifier.notifyLabelPrintFailed("SO-10", "no printer");
+		assertOneIssueAndNotificationToEveryRoleUser("SO-10");
+		assertThat(sentNotifications().get(0).getContentPlain()).contains("no printer");
+	}
+
+	@Test
+	public void noRoleConfigured_issueOnly_noException_noNotification()
+	{
+		setRoleSysConfig("");
+
+		assertThatCode(() -> notifier.notifyImportError("bad line 3")).doesNotThrowAnyException();
+
+		assertThat(issueCount()).isEqualTo(1);
+		assertThat(sentNotifications()).isEmpty();
+	}
+
+	@Test
+	public void roleWithoutUsers_issueOnly_noException()
+	{
+		setRoleSysConfig("999999");
+
+		assertThatCode(() -> notifier.notifyImportError("bad line 3")).doesNotThrowAnyException();
+
+		assertThat(issueCount()).isEqualTo(1);
+		assertThat(sentNotifications()).isEmpty();
+	}
+
+	// ---------------------------------------------------------------- notifyFetchFailed throttle (AC29)
+
+	@Test
+	public void notifyFetchFailed_textFormat()
+	{
+		notifier.notifyFetchFailed("ep1", "file1.csv", "parse error");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport file fetch / import failed: ep1 file1.csv: parse error");
+
+		POJOLookupMap.get().clear();
+		notifier.notifyFetchFailed("ep1", "", "auth failed");
+		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary())
+				.contains("Connect-Transport file fetch / import failed: ep1 -: auth failed");
+	}
+
+	@Test
+	public void notifyFetchFailed_emptyFileName_twiceWithin60Min_twoIssues_oneNotification()
+	{
+		notifier.notifyFetchFailed("ep1", "", "auth failed");
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T10:59:00+01:00"));
+		notifier.notifyFetchFailed("ep1", null, "auth failed");
+
+		assertThat(issueCount()).isEqualTo(2);
+		assertThat(sentNotifications()).hasSize(2); // one notification = one request per role user
+	}
+
+	@Test
+	public void notifyFetchFailed_emptyFileName_after61Min_secondNotification()
+	{
+		notifier.notifyFetchFailed("ep1", "", "auth failed");
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T11:01:00+01:00"));
+		notifier.notifyFetchFailed("ep1", "", "auth failed");
+
+		assertThat(issueCount()).isEqualTo(2);
+		assertThat(sentNotifications()).hasSize(4);
+	}
+
+	@Test
+	public void notifyFetchFailed_throttleIsPerEndpoint()
+	{
+		notifier.notifyFetchFailed("ep1", "", "auth failed");
+		notifier.notifyFetchFailed("ep2", "", "auth failed");
+
+		assertThat(issueCount()).isEqualTo(2);
+		assertThat(sentNotifications()).hasSize(4);
+	}
+
+	@Test
+	public void notifyFetchFailed_withFileName_notifiesEveryCall()
+	{
+		notifier.notifyFetchFailed("ep1", "a.csv", "bad");
+		notifier.notifyFetchFailed("ep1", "b.csv", "bad");
+
+		assertThat(issueCount()).isEqualTo(2);
+		assertThat(sentNotifications()).hasSize(4);
+	}
+}
