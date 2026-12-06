@@ -1,0 +1,126 @@
+package de.metas.connecttransport.send;
+
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+import de.metas.util.Services;
+import lombok.NonNull;
+import lombok.Value;
+import org.adempiere.service.ISysConfigBL;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Groups open schedule lines into Connect-Transport stops and computes key, weight and space.
+ */
+public class CTStopBuilder
+{
+	public static final String SYSCONFIG_SpaceExcludedProductCategoryNames = "de.metas.connecttransport.SpaceExcludedProductCategoryNames";
+	public static final BigDecimal MAX_WEIGHT_KG = new BigDecimal("1000");
+	public static final BigDecimal MAX_SPACE = new BigDecimal("120");
+
+	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+
+	public List<CTStop> build(@NonNull final List<CTScheduleLine> lines)
+	{
+		final ImmutableSet<String> excludedCategoryNames = getSpaceExcludedCategoryNames();
+
+		final Map<GroupKey, List<CTScheduleLine>> groups = new LinkedHashMap<>();
+		for (final CTScheduleLine line : lines)
+		{
+			groups.computeIfAbsent(GroupKey.of(line), k -> new java.util.ArrayList<>()).add(line);
+		}
+
+		final ImmutableList.Builder<CTStop> stops = ImmutableList.builder();
+		for (final List<CTScheduleLine> groupLines : groups.values())
+		{
+			stops.add(toStop(groupLines, excludedCategoryNames));
+		}
+		return stops.build();
+	}
+
+	private static CTStop toStop(final List<CTScheduleLine> groupLines, final ImmutableSet<String> excludedCategoryNames)
+	{
+		final CTScheduleLine first = groupLines.get(0);
+
+		BigDecimal weight = BigDecimal.ZERO;
+		BigDecimal space = BigDecimal.ZERO;
+		final ImmutableList.Builder<CTStopItem> items = ImmutableList.builder();
+		for (final CTScheduleLine line : groupLines)
+		{
+			// same as ProductBL.computeGrossWeight: open qty x per-unit gross weight
+			weight = weight.add(line.getOpenQty().multiply(line.getUnitGrossWeightKg()));
+
+			if (line.getDirection() == CTDirection.DELIVERY && !isExcluded(line, excludedCategoryNames))
+			{
+				space = space.add(line.getOpenQty());
+			}
+
+			items.add(new CTStopItem(
+					line.getShipmentScheduleId(),
+					line.getOrderNo(),
+					line.getProductNo(),
+					line.getProductName(),
+					line.getOpenQty(),
+					line.getUnitGrossWeightKg()));
+		}
+
+		return new CTStop(
+				CTStopKey.of(first.getRunDate(), first.getTourType(), first.getBpartnerLocationId(), first.getDirection(), first.getCtPlaceId()),
+				first.getRunDate(),
+				first.getDeliveryDate(),
+				first.getTourType(),
+				first.getDirection(),
+				first.getBpartnerLocationId(),
+				first.getWarehouseId(),
+				items.build(),
+				weight.min(MAX_WEIGHT_KG),
+				space.min(MAX_SPACE));
+	}
+
+	private static boolean isExcluded(final CTScheduleLine line, final ImmutableSet<String> excludedCategoryNames)
+	{
+		final String categoryName = line.getProductCategoryName();
+		return categoryName != null && excludedCategoryNames.contains(normalize(categoryName));
+	}
+
+	private ImmutableSet<String> getSpaceExcludedCategoryNames()
+	{
+		final String value = sysConfigBL.getValue(SYSCONFIG_SpaceExcludedProductCategoryNames, "");
+		final ImmutableSet.Builder<String> names = ImmutableSet.builder();
+		for (final String name : value.split(","))
+		{
+			final String normalized = normalize(name);
+			if (!normalized.isEmpty())
+			{
+				names.add(normalized);
+			}
+		}
+		return names.build();
+	}
+
+	private static String normalize(final String name)
+	{
+		return name.trim().toLowerCase(Locale.ROOT);
+	}
+
+	@Value
+	private static class GroupKey
+	{
+		String customerNo;
+		int bpartnerLocationId;
+		CTDirection direction;
+		int warehouseId;
+		CTTourType tourType;
+		LocalDate runDate;
+
+		static GroupKey of(final CTScheduleLine line)
+		{
+			return new GroupKey(line.getCustomerNo(), line.getBpartnerLocationId(), line.getDirection(), line.getWarehouseId(), line.getTourType(), line.getRunDate());
+		}
+	}
+}
