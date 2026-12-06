@@ -12,6 +12,7 @@ import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.connecttransport.send.json.JsonCTStopItem;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.order.OrderId;
 import de.metas.process.PInstanceId;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
@@ -181,10 +182,19 @@ public class CTSendService
 
 	private static List<String> getOrderDocumentNos(final List<ShipmentScheduleId> shipmentScheduleIds)
 	{
-		final Set<String> documentNos = new LinkedHashSet<>();
+		final Set<OrderId> orderIds = new LinkedHashSet<>();
 		for (final I_M_ShipmentSchedule schedule : InterfaceWrapperHelper.loadByRepoIdAwares(ImmutableSet.copyOf(shipmentScheduleIds), I_M_ShipmentSchedule.class))
 		{
-			final I_C_Order order = InterfaceWrapperHelper.load(schedule.getC_Order_ID(), I_C_Order.class);
+			final OrderId orderId = OrderId.ofRepoIdOrNull(schedule.getC_Order_ID());
+			if (orderId != null)
+			{
+				orderIds.add(orderId);
+			}
+		}
+
+		final Set<String> documentNos = new LinkedHashSet<>();
+		for (final I_C_Order order : InterfaceWrapperHelper.loadByRepoIdAwares(orderIds, I_C_Order.class))
+		{
 			documentNos.add(order.getDocumentNo());
 		}
 		return new ArrayList<>(documentNos);
