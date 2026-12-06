@@ -90,6 +90,11 @@ export default defineConfig({
             name: 'Mobile Chrome',
             use: {
                 ...devices['Pixel 5'],
+                // Smallest real handheld scanner we support (Zebra MC3300x, 320x534 CSS px): every spec must pass
+                // at this size, so a layout that works here works on the larger devices too (e.g. Zebra TC22, 360x720).
+                // Keeps the Pixel 5 touch / mobile / user-agent emulation; only the screen size is replaced.
+                viewport: { width: 320, height: 534 },
+                screen: { width: 320, height: 534 },
                 launchOptions: {
                     args: [...MOBILE_CHROME_LAUNCH_ARGS],
                 },
