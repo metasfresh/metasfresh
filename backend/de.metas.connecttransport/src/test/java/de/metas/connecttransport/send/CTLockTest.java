@@ -322,6 +322,19 @@ public class CTLockTest
 	}
 
 	@Test
+	public void deadlinePassed_twoShippers_bothNotifyOnce()
+	{
+		final CTFinalSendDeadlineMonitor monitor = new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier);
+
+		monitor.notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
+		monitor.notifyIfDeadlinePassed(ShipperId.ofRepoId(2), NOW);
+		monitor.notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW.plusSeconds(300));
+		monitor.notifyIfDeadlinePassed(ShipperId.ofRepoId(2), NOW.plusSeconds(300));
+
+		Mockito.verify(notifier, Mockito.times(2)).notifyFinalSendDeadlinePassed(Mockito.any());
+	}
+
+	@Test
 	public void deadlineNotPassed_noNotification()
 	{
 		new CTFinalSendDeadlineMonitor(deadlineCalendar(false), notifier).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);

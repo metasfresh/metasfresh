@@ -4,13 +4,14 @@
 --   AD_Message 546043, 546044
 --   AD_Process 585703
 --   AD_Table_Process 541708
+-- AD_Message 546043 is EntityType 'D': it is referenced by core (swat) code, which is always deployed.
 
-INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, Updated, UpdatedBy, Value)
-VALUES (0, 0, 546043 /*From ID Server*/, TO_TIMESTAMP('2026-12-06 21:40:00','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Order is locked by the Connect-Transport final send', 'E', TO_TIMESTAMP('2026-12-06 21:40:00','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.inoutcandidate.CTLockedByFinalSend')
+INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
+VALUES (0, 0, 546043 /*From ID Server*/, TO_TIMESTAMP('2026-12-06 21:40:00','YYYY-MM-DD HH24:MI:SS'), 100, 'D', 'Y', 'Order is locked by the Connect-Transport final send', 'E', 'CT_LOCKED_BY_FINAL_SEND', TO_TIMESTAMP('2026-12-06 21:40:00','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.inoutcandidate.CTLockedByFinalSend')
 ;
 
-INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, Updated, UpdatedBy, Value)
-VALUES (0, 0, 546044 /*From ID Server*/, TO_TIMESTAMP('2026-12-06 21:40:00','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Final re-send not possible: Connect-Transport assigned a tour or picking started', 'E', TO_TIMESTAMP('2026-12-06 21:40:00','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.FinalResendNotPossible')
+INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
+VALUES (0, 0, 546044 /*From ID Server*/, TO_TIMESTAMP('2026-12-06 21:40:00','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Final re-send not possible: Connect-Transport assigned a tour or picking started', 'E', 'CT_FINAL_RESEND_NOT_POSSIBLE', TO_TIMESTAMP('2026-12-06 21:40:00','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.FinalResendNotPossible')
 ;
 
 INSERT INTO AD_Process (AD_Client_ID, AD_Org_ID, AD_Process_ID /*From ID Server*/, AccessLevel, Classname, Created, CreatedBy, Description, EntityType, IsActive, IsBetaFunctionality, IsReport, Name, ShowHelp, Type, Updated, UpdatedBy, Value)

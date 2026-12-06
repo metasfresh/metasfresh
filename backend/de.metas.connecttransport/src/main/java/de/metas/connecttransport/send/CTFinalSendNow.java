@@ -17,6 +17,7 @@ import org.compiere.model.IQuery;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Component;
 
+import javax.annotation.Nullable;
 import java.time.LocalDate;
 
 /**
@@ -45,12 +46,17 @@ public class CTFinalSendNow
 
 	public boolean isAllowed(@NonNull final I_M_Tour_Instance tourInstance)
 	{
+		return isAllowed(tourInstance, getTourTypeOrNull(tourInstance));
+	}
+
+	private boolean isAllowed(final I_M_Tour_Instance tourInstance, @Nullable final CTTourType tourType)
+	{
 		if (tourInstance.getCT_FinalSentAt() == null)
 		{
 			return true;
 		}
 
-		return !existsCTTour(tourInstance) && !existsPickingJob(tourInstance);
+		return !existsCTTour(tourInstance) && !existsPickingJob(tourInstance, tourType);
 	}
 
 	public void assertAllowed(@NonNull final I_M_Tour_Instance tourInstance)
@@ -64,12 +70,14 @@ public class CTFinalSendNow
 	/** Re-checks {@link #assertAllowed} and sends the final snapshot of the run now. */
 	public CTSendResult sendNow(@NonNull final I_M_Tour_Instance tourInstance)
 	{
-		assertAllowed(tourInstance);
-
 		final CTTourType tourType = getTourTypeOrNull(tourInstance);
 		if (tourType == null)
 		{
 			throw new AdempiereException("Tour instance " + tourInstance.getM_Tour_Instance_ID() + " does not belong to a Connect-Transport tour");
+		}
+		if (!isAllowed(tourInstance, tourType))
+		{
+			throw new AdempiereException(MSG_FinalResendNotPossible);
 		}
 
 		final LocalDate runDate = TimeUtil.asLocalDate(tourInstance.getDeliveryDate()); // D21: the tour instance is keyed by the run date
@@ -99,9 +107,8 @@ public class CTFinalSendNow
 	}
 
 	/** @return {@code true} if a picking job exists for a shipment schedule behind a finally sent planning of the run */
-	private boolean existsPickingJob(final I_M_Tour_Instance tourInstance)
+	private boolean existsPickingJob(final I_M_Tour_Instance tourInstance, @Nullable final CTTourType tourType)
 	{
-		final CTTourType tourType = getTourTypeOrNull(tourInstance);
 		if (tourType == null)
 		{
 			return false;

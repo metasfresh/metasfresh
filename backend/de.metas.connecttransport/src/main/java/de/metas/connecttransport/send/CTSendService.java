@@ -145,15 +145,32 @@ public class CTSendService
 			return;
 		}
 
-		trxManager.runInThreadInheritedTrx(() -> {
-			ctSend.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_S);
-			InterfaceWrapperHelper.saveRecord(ctSend);
+		final int ctSendId = ctSend.getCT_Send_ID();
+		try
+		{
+			// own transaction (like markSendError): the S status and the lock are durable and succeed or fail together
+			trxManager.runInNewTrx(() -> {
+				final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
+				if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
+				{
+					return;
+				}
 
-			if (ctSend.isCT_Final())
-			{
-				lockFinallySentRun(ctSend);
-			}
-		});
+				send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_S);
+				InterfaceWrapperHelper.saveRecord(send);
+
+				if (send.isCT_Final())
+				{
+					lockFinallySentRun(send);
+				}
+			});
+		}
+		catch (final RuntimeException ex)
+		{
+			// the external-system dispatcher only logs listener exceptions: a failed lock must not go unnoticed
+			log.error("Failed to mark CT_Send_ID={} as succeeded / lock its run; the send stays pending", ctSendId, ex);
+			throw ex;
+		}
 	}
 
 	/** The plannings of the final send are the ones the outbound JSON carries: those of its run date and tour type with a stop key. */
