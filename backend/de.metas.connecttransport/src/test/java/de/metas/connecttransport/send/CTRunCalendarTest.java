@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import de.metas.organization.OrgId;
 import de.metas.shipping.ShipperId;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
@@ -9,7 +10,6 @@ import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_Calendar;
 import org.compiere.model.I_C_NonBusinessDay;
 import org.compiere.model.I_M_Shipper;
-import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,10 +47,12 @@ public class CTRunCalendarTest
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
-		Env.setOrgId(Env.getCtx(), AdempiereTestHelper.createOrgWithTimeZone(ORG_ZONE));
+		// deliberately NOT put into Env: the zone must come from the shipper's org
+		final OrgId shipperOrgId = AdempiereTestHelper.createOrgWithTimeZone(ORG_ZONE);
 		calendar = new CTRunCalendar();
 
 		shipper = newInstance(I_M_Shipper.class);
+		shipper.setAD_Org_ID(shipperOrgId.getRepoId());
 		shipper.setCT_SendStartTime(time(6, 30));
 		shipper.setCT_CutOffTime(time(14, 30));
 		shipper.setCT_FinalSendDelayMin(10);
@@ -153,8 +155,8 @@ public class CTRunCalendarTest
 		assertThat(dueOf(at(MON, 14, 50), CTTourType.NIGHT).map(CTDueSend::getSlotStart)).contains(at(MON, 14, 50));
 
 		// last retry slot is the deadline itself (cut-off 14:30 + 60 min = 15:30); after it nothing is due
-		assertThat(calendar.isFinalSendDeadlinePassed(shipperId, MON, CTTourType.NIGHT, at(MON, 15, 30))).isFalse();
-		assertThat(calendar.isFinalSendDeadlinePassed(shipperId, MON, CTTourType.NIGHT, at(MON, 15, 31))).isTrue();
+		assertThat(calendar.isFinalSendDeadlinePassed(shipperId, MON, at(MON, 15, 30))).isFalse();
+		assertThat(calendar.isFinalSendDeadlinePassed(shipperId, MON, at(MON, 15, 31))).isTrue();
 		assertThat(dueOf(at(MON, 15, 35), CTTourType.NIGHT)).isEmpty();
 		assertThat(dueOf(at(MON, 16, 0), CTTourType.NIGHT)).isEmpty();
 	}

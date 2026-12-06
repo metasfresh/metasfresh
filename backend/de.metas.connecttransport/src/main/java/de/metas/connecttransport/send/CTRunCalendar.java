@@ -7,6 +7,7 @@ import de.metas.calendar.ICalendarDAO;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.organization.IOrgDAO;
+import de.metas.organization.OrgId;
 import de.metas.shipping.ShipperId;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
@@ -18,7 +19,6 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_C_NonBusinessDay;
 import org.compiere.model.I_M_Shipper;
-import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
 import org.adempiere.ad.dao.IQueryBL;
 import org.compiere.model.IQuery;
@@ -72,25 +72,38 @@ public class CTRunCalendar
 	/** @return one due send per tour type that has a slot due now */
 	public ImmutableList<CTDueSend> getDueSends(@NonNull final Instant now, @NonNull final ShipperId shipperId)
 	{
+		final I_M_Shipper shipper = loadShipper(shipperId);
+		final ZoneId zone = getOrgZone(shipper);
+		final Predicate<LocalDate> nonBusinessDays = getNonBusinessDays();
+
 		final ImmutableList.Builder<CTDueSend> result = ImmutableList.builder();
 		for (final CTTourType tourType : CTTourType.values())
 		{
-			getDueSend(now, shipperId, tourType).ifPresent(result::add);
+			getDueSend(now, shipper, zone, nonBusinessDays, tourType).ifPresent(result::add);
 		}
 		return result.build();
 	}
 
 	public Optional<CTDueSend> getDueSend(@NonNull final Instant now, @NonNull final ShipperId shipperId, @NonNull final CTTourType tourType)
 	{
-		final ZoneId zone = getOrgZone();
+		final I_M_Shipper shipper = loadShipper(shipperId);
+		return getDueSend(now, shipper, getOrgZone(shipper), getNonBusinessDays(), tourType);
+	}
+
+	private Optional<CTDueSend> getDueSend(
+			final Instant now,
+			final I_M_Shipper shipper,
+			final ZoneId zone,
+			final Predicate<LocalDate> nonBusinessDays,
+			final CTTourType tourType)
+	{
 		final LocalDate runDate = now.atZone(zone).toLocalDate();
-		final Predicate<LocalDate> nonBusinessDays = getNonBusinessDays();
 		if (!isSendDay(runDate, nonBusinessDays))
 		{
 			return Optional.empty();
 		}
 
-		final Slots slots = getSlots(shipperId, runDate, zone);
+		final Slots slots = getSlots(shipper, runDate, zone);
 		final LocalDate deliveryDate = getDeliveryDate(runDate, tourType, nonBusinessDays);
 
 		if (now.isBefore(slots.getStart()))
@@ -128,10 +141,10 @@ public class CTRunCalendar
 	public boolean isFinalSendDeadlinePassed(
 			@NonNull final ShipperId shipperId,
 			@NonNull final LocalDate runDate,
-			@NonNull final CTTourType tourType,
 			@NonNull final Instant now)
 	{
-		return now.isAfter(getSlots(shipperId, runDate, getOrgZone()).getFinalDeadline());
+		final I_M_Shipper shipper = loadShipper(shipperId);
+		return now.isAfter(getSlots(shipper, runDate, getOrgZone(shipper)).getFinalDeadline());
 	}
 
 	/** Nachttour: the run date. Tagtour: the next working day after the run date (not Saturday/Sunday, not a {@code C_NonBusinessDay}). */
@@ -183,7 +196,7 @@ public class CTRunCalendar
 	{
 		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType.getCode())
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SlotStart, Timestamp.from(slotStart))
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, isFinal)
 				.create()
@@ -194,7 +207,7 @@ public class CTRunCalendar
 	{
 		final boolean finalSendExists = queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType.getCode())
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
 				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_S, X_CT_Send.CT_SENDSTATUS_P)
 				.create()
@@ -205,7 +218,7 @@ public class CTRunCalendar
 		}
 
 		final IQuery<I_M_Tour> toursOfType = queryBL.createQueryBuilderOutOfTrx(I_M_Tour.class)
-				.addEqualsFilter(I_M_Tour.COLUMNNAME_CT_TourType, tourType.getCode())
+				.addEqualsFilter(I_M_Tour.COLUMNNAME_CT_TourType, tourType)
 				.create();
 		return queryBL.createQueryBuilderOutOfTrx(I_M_Tour_Instance.class)
 				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_DeliveryDate, TimeUtil.asTimestamp(deliveryDate))
@@ -215,9 +228,13 @@ public class CTRunCalendar
 				.anyMatch();
 	}
 
-	private Slots getSlots(final ShipperId shipperId, final LocalDate runDate, final ZoneId zone)
+	private static I_M_Shipper loadShipper(final ShipperId shipperId)
 	{
-		final I_M_Shipper shipper = InterfaceWrapperHelper.loadOutOfTrx(shipperId, I_M_Shipper.class);
+		return InterfaceWrapperHelper.loadOutOfTrx(shipperId, I_M_Shipper.class);
+	}
+
+	private static Slots getSlots(final I_M_Shipper shipper, final LocalDate runDate, final ZoneId zone)
+	{
 		final Instant cutOff = toInstant(runDate, timeOfDay(shipper.getCT_CutOffTime(), "CT_CutOffTime"), zone);
 		return Slots.builder()
 				.start(toInstant(runDate, timeOfDay(shipper.getCT_SendStartTime(), "CT_SendStartTime"), zone))
@@ -242,9 +259,10 @@ public class CTRunCalendar
 		return LocalDateTime.of(date, time).atZone(zone).toInstant();
 	}
 
-	private ZoneId getOrgZone()
+	/** The time zone of the shipper's own org; the thread-local {@code Env} org is not reliable in a scheduler thread. */
+	private ZoneId getOrgZone(final I_M_Shipper shipper)
 	{
-		return orgDAO.getTimeZone(Env.getOrgId());
+		return orgDAO.getTimeZone(OrgId.ofRepoIdOrAny(shipper.getAD_Org_ID()));
 	}
 
 	private static CTDueSend newDueSend(final LocalDate runDate, final LocalDate deliveryDate, final CTTourType tourType, final boolean isFinal, final Instant slotStart)
