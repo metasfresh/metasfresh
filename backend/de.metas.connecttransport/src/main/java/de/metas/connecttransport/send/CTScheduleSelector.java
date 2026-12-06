@@ -104,6 +104,18 @@ public class CTScheduleSelector
 		return new CTSelection(selected.build(), notSendableAddress.build());
 	}
 
+	/**
+	 * The line of one schedule for the given run, without applying any selection condition (used by the final re-send, which
+	 * selects by the planning's {@code IsCT_FinalSent} instead).
+	 *
+	 * @return empty if the schedule's warehouse has no {@code CT_PlaceId}
+	 */
+	public Optional<CTScheduleLine> getLine(@NonNull final ShipmentScheduleId scheduleId, @NonNull final CTDueSend dueSend)
+	{
+		final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(scheduleId, I_M_ShipmentSchedule.class);
+		return toLine(schedule, scheduleId, scheduleEffectiveBL.getBPartnerLocationId(schedule), dueSend);
+	}
+
 	/** Every condition except the address one. */
 	private boolean isDue(final I_M_ShipmentSchedule schedule, final ShipmentScheduleId scheduleId, final CTDueSend dueSend)
 	{

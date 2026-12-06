@@ -1,0 +1,636 @@
+package de.metas.connecttransport.send;
+
+import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
+import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.I_CT_Tour;
+import de.metas.connecttransport.model.X_CT_Send;
+import de.metas.connecttransport.send.json.JsonCTStop;
+import de.metas.connecttransport.send.json.JsonCTStopItem;
+import de.metas.deliveryplanning.DeliveryInstructionRepository;
+import de.metas.deliveryplanning.DeliveryInstructionService;
+import de.metas.deliveryplanning.DeliveryPlanningAllocRepository;
+import de.metas.deliveryplanning.DeliveryPlanningRepository;
+import de.metas.deliveryplanning.DeliveryPlanningService;
+import de.metas.deliveryplanning.MeansOfTransportationService;
+import de.metas.document.dimension.DimensionService;
+import de.metas.inout.ShipmentScheduleId;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.notification.INotificationBL;
+import de.metas.organization.OrgId;
+import de.metas.process.PInstanceId;
+import de.metas.shipping.MPackageRepository;
+import de.metas.shipping.ShipperRepository;
+import de.metas.shipping.ShipperTransportationDocSubTypeGuard;
+import de.metas.tourplanning.model.I_M_Tour;
+import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.user.UserId;
+import de.metas.util.Services;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.service.ClientId;
+import org.adempiere.service.ISysConfigBL;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_C_BPartner;
+import org.compiere.model.I_C_BPartner_Location;
+import org.compiere.model.I_C_Country;
+import org.compiere.model.I_C_Location;
+import org.compiere.model.I_C_Order;
+import org.compiere.model.I_C_OrderLine;
+import org.compiere.model.I_C_UOM;
+import org.compiere.model.I_M_Delivery_Planning;
+import org.compiere.model.I_M_Product;
+import org.compiere.model.I_M_Product_Category;
+import org.compiere.model.I_M_Shipper;
+import org.compiere.model.I_M_Warehouse;
+import org.compiere.model.X_M_Delivery_Planning;
+import org.compiere.util.Env;
+import org.compiere.util.TimeUtil;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
+import static org.adempiere.model.InterfaceWrapperHelper.refresh;
+import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
+import static org.assertj.core.api.Assertions.assertThat;
+
+public class CTSendServiceTest
+{
+	private static final ZoneId ORG_ZONE = ZoneId.of("Europe/Berlin");
+	// 2026-11-23 is a Monday
+	private static final LocalDate MON = LocalDate.of(2026, 11, 23);
+	private static final LocalDate TUE = MON.plusDays(1);
+	private static final LocalDate FRI = MON.plusDays(4);
+	private static final LocalDate NEXT_MON = MON.plusDays(7);
+
+	private OrgId orgId;
+	private I_M_Shipper ctShipper;
+	private I_M_Warehouse warehouse;
+	private I_M_Product product;
+	private I_C_BPartner bpartner;
+	private I_M_Tour nightTour;
+	private I_M_Tour dayTour;
+
+	private StubInvoker invoker;
+	private CTSendService service;
+	private DeliveryPlanningService deliveryPlanningService;
+
+	@BeforeEach
+	public void init()
+	{
+		AdempiereTestHelper.get().init();
+		Env.setLoggedUserId(Env.getCtx(), UserId.METASFRESH);
+		Services.registerService(INotificationBL.class, Mockito.mock(INotificationBL.class));
+		Services.get(ISysConfigBL.class).setValue("de.metas.connecttransport.SpaceExcludedProductCategoryNames", "Sonstiges", ClientId.SYSTEM, OrgId.ANY);
+
+		orgId = AdempiereTestHelper.createOrgWithTimeZone(ORG_ZONE);
+
+		final DeliveryPlanningRepository deliveryPlanningRepository = new DeliveryPlanningRepository(Mockito.mock(DimensionService.class));
+		final DeliveryPlanningAllocRepository allocRepository = new DeliveryPlanningAllocRepository();
+		final DeliveryInstructionService instructionService = new DeliveryInstructionService(
+				deliveryPlanningRepository, allocRepository, new DeliveryInstructionRepository(Mockito.mock(DimensionService.class)), new MPackageRepository());
+		deliveryPlanningService = new DeliveryPlanningService(
+				Mockito.mock(ShipperRepository.class),
+				deliveryPlanningRepository,
+				allocRepository,
+				instructionService,
+				Mockito.mock(DimensionService.class),
+				Mockito.mock(MeansOfTransportationService.class),
+				new ShipperTransportationDocSubTypeGuard());
+
+		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService);
+		final CTDeliveryDayFilter deliveryDayFilter = (scheduleId, deliveryDate) -> true;
+		final CTScheduleSelector selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(), deliveryDayFilter, planningEnsurer);
+		invoker = new StubInvoker();
+		service = new CTSendService(selector, planningEnsurer, invoker);
+
+		ctShipper = newInstance(I_M_Shipper.class);
+		ctShipper.setAD_Org_ID(orgId.getRepoId());
+		ctShipper.setName("CT shipper");
+		ctShipper.setIsCT_Enabled(true);
+		ctShipper.setIsCreateDeliveryPlanning(false);
+		ctShipper.setCT_DeliveryAgreementText("Wie vertraglich vereinbart");
+		saveRecord(ctShipper);
+
+		nightTour = tour("Nachttour", X_CT_Send.CT_TOURTYPE_N);
+		dayTour = tour("Tagtour", X_CT_Send.CT_TOURTYPE_T);
+
+		final I_C_Location depotLocation = newCLocation("Depotweg 1", "88486", "Depotstadt");
+		warehouse = newInstance(I_M_Warehouse.class);
+		warehouse.setValue("DEPOT");
+		warehouse.setName("Depot Nord");
+		warehouse.setCT_PlaceId("0-90001");
+		warehouse.setC_Location_ID(depotLocation.getC_Location_ID());
+		saveRecord(warehouse);
+
+		final I_C_UOM uom = newInstance(I_C_UOM.class);
+		saveRecord(uom);
+
+		final I_C_BPartner manufacturer = newInstance(I_C_BPartner.class);
+		manufacturer.setValue("MAN-1");
+		manufacturer.setName("Marke GmbH");
+		saveRecord(manufacturer);
+
+		final I_M_Product_Category category = newInstance(I_M_Product_Category.class);
+		category.setName("Reifen");
+		saveRecord(category);
+
+		product = newInstance(I_M_Product.class);
+		product.setValue("90000001");
+		product.setName("Tyre 205/55R16");
+		product.setC_UOM_ID(uom.getC_UOM_ID());
+		product.setM_Product_Category_ID(category.getM_Product_Category_ID());
+		product.setGrossWeight(new BigDecimal("9.80"));
+		product.setGTIN("4000000000017");
+		product.setManufacturer_ID(manufacturer.getC_BPartner_ID());
+		saveRecord(product);
+
+		bpartner = newInstance(I_C_BPartner.class);
+		bpartner.setValue("10001");
+		bpartner.setName("Muster Kunde");
+		bpartner.setIsCT_PriceInItemText(true);
+		saveRecord(bpartner);
+	}
+
+	// ---------------------------------------------------------------- stop lifecycle
+
+	@Test
+	public void keysWrittenWithRunDate_statusO_relevantSet()
+	{
+		final ScheduleBuilder s = schedule();
+
+		final CTSendResult result = service.send(due(MON, MON, CTTourType.NIGHT, false));
+
+		final I_M_Delivery_Planning planning = currentPlanning(s);
+		assertThat(planning.getCT_StopKey()).isEqualTo("20261123-N-" + s.location.getC_BPartner_Location_ID() + "-D-0-90001");
+		assertThat(TimeUtil.asLocalDate(planning.getCT_RunDate())).isEqualTo(MON);
+		assertThat(TimeUtil.asLocalDate(planning.getCT_DeliveryDate())).isEqualTo(MON);
+		assertThat(planning.getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_N);
+		assertThat(planning.getCT_SentAt()).isNotNull();
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
+		assertThat(refreshed(s.record).isCT_Relevant()).isTrue();
+
+		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class);
+		assertThat(send.getCT_StopCount()).isEqualTo(1);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
+		assertThat(send.isCT_Final()).isFalse();
+		assertThat(TimeUtil.asLocalDate(send.getCT_RunDate())).isEqualTo(MON);
+		assertThat(result.getSelection().getSelected()).hasSize(1);
+	}
+
+	@Test
+	public void droppedStop_isCleared_keptStopStays()
+	{
+		final ScheduleBuilder kept = schedule();
+		final ScheduleBuilder dropped = schedule();
+		service.send(due(MON, MON, CTTourType.NIGHT, false));
+
+		final I_M_Delivery_Planning droppedPlanning = currentPlanning(dropped);
+		droppedPlanning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
+		droppedPlanning.setCT_Tour_ID(tourRecord().getCT_Tour_ID());
+		droppedPlanning.setCT_StopSeqNo(3);
+		droppedPlanning.setCT_AssignedReceivedAt(new Timestamp(1));
+		droppedPlanning.setCT_ETA_Arrived(new Timestamp(1));
+		droppedPlanning.setCT_ETA_Done(new Timestamp(1));
+		droppedPlanning.setCT_ResultCode("X");
+		droppedPlanning.setCT_ResultText("text");
+		droppedPlanning.setCT_ResultAt(new Timestamp(1));
+		droppedPlanning.setCT_LastEventAt(new Timestamp(1));
+		saveRecord(droppedPlanning);
+		dropped.closed(true);
+
+		service.send(due(MON, MON, CTTourType.NIGHT, false));
+
+		final I_M_Delivery_Planning cleared = currentPlanning(dropped);
+		assertThat(cleared.getCT_StopKey()).isNull();
+		assertThat(cleared.getCT_RunDate()).isNull();
+		assertThat(cleared.getCT_DeliveryDate()).isNull();
+		assertThat(cleared.getCT_TourType()).isNull();
+		assertThat(cleared.getCT_SentAt()).isNull();
+		assertThat(cleared.getCT_Status()).isNull();
+		assertThat(cleared.getCT_Tour_ID()).isZero();
+		assertThat(cleared.getCT_StopSeqNo()).isZero();
+		assertThat(cleared.getCT_AssignedReceivedAt()).isNull();
+		assertThat(cleared.getCT_ETA_Arrived()).isNull();
+		assertThat(cleared.getCT_ETA_Done()).isNull();
+		assertThat(cleared.getCT_ResultCode()).isNull();
+		assertThat(cleared.getCT_ResultText()).isNull();
+		assertThat(cleared.getCT_ResultAt()).isNull();
+		assertThat(cleared.getCT_LastEventAt()).isNull();
+
+		assertThat(currentPlanning(kept).getCT_StopKey()).isNotNull();
+	}
+
+	@Test
+	public void reSentForNextRun_startsWithoutTour()
+	{
+		final ScheduleBuilder s = schedule();
+		service.send(due(MON, MON, CTTourType.NIGHT, false));
+
+		final I_M_Delivery_Planning planning = currentPlanning(s);
+		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
+		planning.setCT_Tour_ID(tourRecord().getCT_Tour_ID());
+		planning.setCT_StopSeqNo(2);
+		planning.setCT_ETA_Done(new Timestamp(1));
+		saveRecord(planning);
+
+		s.deliveryDate(TUE);
+		service.send(due(TUE, TUE, CTTourType.NIGHT, false));
+
+		final I_M_Delivery_Planning resent = currentPlanning(s);
+		assertThat(TimeUtil.asLocalDate(resent.getCT_RunDate())).isEqualTo(TUE);
+		assertThat(resent.getCT_StopKey()).startsWith("20261124-N-");
+		assertThat(resent.getCT_Tour_ID()).isZero();
+		assertThat(resent.getCT_StopSeqNo()).isZero();
+		assertThat(resent.getCT_ETA_Done()).isNull();
+		assertThat(resent.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
+	}
+
+	@Test
+	public void plannedStatusIsKept_onResendOfTheSameRun()
+	{
+		final ScheduleBuilder s = schedule();
+		service.send(due(MON, MON, CTTourType.NIGHT, false));
+		final I_M_Delivery_Planning planning = currentPlanning(s);
+		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
+		planning.setCT_Tour_ID(tourRecord().getCT_Tour_ID());
+		saveRecord(planning);
+
+		service.send(due(MON, MON, CTTourType.NIGHT, false));
+
+		final I_M_Delivery_Planning after = currentPlanning(s);
+		assertThat(after.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(after.getCT_Tour_ID()).isEqualTo(planning.getCT_Tour_ID());
+	}
+
+	@Test
+	public void tourInstanceCreatedOncePerRun_andPerTourType()
+	{
+		schedule();
+		schedule().locationTourType(X_CT_Send.CT_TOURTYPE_T);
+
+		service.send(due(MON, MON, CTTourType.NIGHT, false));
+		service.send(due(MON, MON, CTTourType.NIGHT, false));
+		assertThat(tourInstances(nightTour)).hasSize(1);
+		assertThat(TimeUtil.asLocalDate(tourInstances(nightTour).get(0).getDeliveryDate())).isEqualTo(MON);
+
+		service.send(due(MON, TUE, CTTourType.DAY, false));
+		assertThat(tourInstances(nightTour)).hasSize(1);
+		assertThat(tourInstances(dayTour)).hasSize(1);
+
+		final I_CT_Send daySend = Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, X_CT_Send.CT_TOURTYPE_T).create().firstOnly(I_CT_Send.class);
+		assertThat(daySend.getM_Tour_Instance_ID()).isEqualTo(tourInstances(dayTour).get(0).getM_Tour_Instance_ID());
+	}
+
+	@Test
+	public void tagtour_keyOnRunDate_deliveryDateIsNextWorkingDay()
+	{
+		final ScheduleBuilder s = schedule().locationTourType(X_CT_Send.CT_TOURTYPE_T).deliveryDate(NEXT_MON);
+
+		service.send(due(FRI, NEXT_MON, CTTourType.DAY, false));
+
+		final I_M_Delivery_Planning planning = currentPlanning(s);
+		assertThat(planning.getCT_StopKey()).isEqualTo("20261127-T-" + s.location.getC_BPartner_Location_ID() + "-D-0-90001");
+		assertThat(TimeUtil.asLocalDate(planning.getCT_RunDate())).isEqualTo(FRI);
+		assertThat(TimeUtil.asLocalDate(planning.getCT_DeliveryDate())).isEqualTo(NEXT_MON);
+		assertThat(planning.getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_T);
+	}
+
+	// ---------------------------------------------------------------- final re-send
+
+	@Test
+	public void finalResend_selectsOnlyFinallySentPlannings_laterOrderNotAdded()
+	{
+		final ScheduleBuilder first = schedule();
+		final CTSendResult firstFinal = service.send(due(MON, MON, CTTourType.NIGHT, true));
+		final I_M_Delivery_Planning firstPlanning = currentPlanning(first);
+		firstPlanning.setIsCT_FinalSent(true);
+		saveRecord(firstPlanning);
+		final I_M_Tour_Instance instance = tourInstances(nightTour).get(0);
+		instance.setCT_FinalSentAt(new Timestamp(1));
+		saveRecord(instance);
+		assertThat(firstFinal.getSelection().getSelected()).hasSize(1);
+
+		final ScheduleBuilder later = schedule(); // order entered after the first final send
+
+		final CTSendResult resend = service.send(due(MON, MON, CTTourType.NIGHT, true));
+
+		assertThat(resend.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(first.id());
+		assertThat(InterfaceWrapperHelper.load(resend.getSendId(), I_CT_Send.class).getCT_StopCount()).isEqualTo(1);
+		assertThat(currentPlanningOrNull(later)).isNull();
+	}
+
+	// ---------------------------------------------------------------- outbound JSON
+
+	@Test
+	public void json_containsEveryField()
+	{
+		final ScheduleBuilder s = schedule().commissionText("Kommission: Muster").price("56.38").bpartnerName("Muster Reifen GmbH").email("kunde@example.com").driverNote("Hintereingang");
+		final I_CT_DepotTimeWindow window = newInstance(I_CT_DepotTimeWindow.class);
+		window.setM_Warehouse_ID(warehouse.getM_Warehouse_ID());
+		window.setM_Tour_ID(nightTour.getM_Tour_ID());
+		window.setCT_TimeEarliest(Timestamp.valueOf(LocalDateTime.of(1970, 1, 1, 7, 0)));
+		window.setCT_TimeLatest(Timestamp.valueOf(LocalDateTime.of(1970, 1, 1, 8, 0)));
+		saveRecord(window);
+		final ScheduleBuilder second = schedule().orderNo("ORD-2").qtyOrdered("2"); // same address, same stop
+
+		final CTSendResult result = service.send(due(MON, MON, CTTourType.NIGHT, false));
+
+		final List<JsonCTStop> stops = service.getStopsJson(result.getSendId());
+		assertThat(stops).hasSize(2); // two locations: s and second use different C_BPartner_Location records
+		final JsonCTStop stop = stops.stream().filter(st -> st.getStopKey().contains("-" + s.location.getC_BPartner_Location_ID() + "-")).findFirst().get();
+		assertThat(stop.getRunDate()).isEqualTo("2026-11-23");
+		assertThat(stop.getDeliveryDate()).isEqualTo("2026-11-23");
+		assertThat(stop.getTourType()).isEqualTo("N");
+		assertThat(stop.getDirection()).isEqualTo("D");
+		assertThat(stop.getWeightKg()).isEqualByComparingTo("39.20");
+		assertThat(stop.getSpace()).isEqualByComparingTo("4");
+		assertThat(stop.getDepotName()).isEqualTo("Depot Nord");
+		assertThat(stop.getDepotAddress1()).isEqualTo("Depotweg 1");
+		assertThat(stop.getDepotPostal()).isEqualTo("88486");
+		assertThat(stop.getDepotCity()).isEqualTo("Depotstadt");
+		assertThat(stop.getDepotCountryCode()).isEqualTo("DE");
+		assertThat(stop.getDepotPlaceId()).isEqualTo("0-90001");
+		assertThat(stop.getDepotTimeEarliest()).isEqualTo("07:00");
+		assertThat(stop.getDepotTimeLatest()).isEqualTo("08:00");
+		assertThat(stop.getCustomerNo()).isEqualTo("10001");
+		assertThat(stop.getCustomerName()).isEqualTo("Muster Reifen GmbH");
+		assertThat(stop.getAddress1()).isEqualTo("Musterstrasse 5");
+		assertThat(stop.getPostal()).isEqualTo("12345");
+		assertThat(stop.getCity()).isEqualTo("Musterstadt");
+		assertThat(stop.getCountryCode()).isEqualTo("DE");
+		assertThat(stop.getLatitude()).isEqualByComparingTo("48.1");
+		assertThat(stop.getLongitude()).isEqualByComparingTo("9.2");
+		assertThat(stop.getEmail()).isEqualTo("kunde@example.com");
+		assertThat(stop.getDriverNote()).isEqualTo("Hintereingang");
+		assertThat(stop.getDeliveryAgreementText()).isEqualTo("Wie vertraglich vereinbart");
+		assertThat(stop.getOrderNos()).containsExactly("ORD-1");
+		assertThat(stop.isPriceInItemText()).isTrue();
+		assertThat(stop.getItems()).hasSize(1);
+		final JsonCTStopItem item = stop.getItems().get(0);
+		assertThat(item.getOrderNo()).isEqualTo("ORD-1");
+		assertThat(item.getQty()).isEqualByComparingTo("4");
+		assertThat(item.getProductNo()).isEqualTo("90000001");
+		assertThat(item.getProductName()).isEqualTo("Tyre 205/55R16");
+		assertThat(item.getBrand()).isEqualTo("Marke GmbH");
+		assertThat(item.getGtin()).isEqualTo("4000000000017");
+		assertThat(item.getUnitGrossWeightKg()).isEqualByComparingTo("9.80");
+		assertThat(item.getSpaceQty()).isEqualByComparingTo("4");
+		assertThat(item.getPriceActual()).isEqualByComparingTo("56.38");
+		assertThat(item.getCommissionText()).isEqualTo("Kommission: Muster");
+		assertThat(item.getShipmentScheduleId()).isEqualTo(s.id().getRepoId());
+
+		// the other stop has no BPartnerName on its location: the partner name is used; no window of its own
+		final JsonCTStop other = stops.stream().filter(st -> st != stop).findFirst().get();
+		assertThat(other.getCustomerName()).isEqualTo("Muster Kunde");
+		assertThat(other.getItems().get(0).getShipmentScheduleId()).isEqualTo(second.id().getRepoId());
+		assertThat(other.getItems().get(0).getCommissionText()).isNull();
+	}
+
+	// ---------------------------------------------------------------- export invocation
+
+	@Test
+	public void exportInvoked_afterCommit_pendingRecordedBefore_pInstanceStored_statusStaysP()
+	{
+		schedule();
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+
+		final CTSendResult result = service.send(due(MON, MON, CTTourType.NIGHT, false));
+
+		assertThat(invoker.calls).containsExactly("pending:" + result.getSendId(), "export:" + result.getSendId());
+		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class);
+		assertThat(send.getAD_PInstance_ID()).isEqualTo(321);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
+		assertThat(send.getErrorMsg()).isNull();
+	}
+
+	@Test
+	public void exportFailedWithoutProcess_sendIsError()
+	{
+		schedule();
+		invoker.outcome = CTExportOutcome.failed(null, "Sysconfig not set");
+
+		final CTSendResult result = service.send(due(MON, MON, CTTourType.NIGHT, false));
+
+		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
+		assertThat(send.getErrorMsg()).isEqualTo("Sysconfig not set");
+		assertThat(send.getAD_PInstance_ID()).isZero();
+	}
+
+	@Test
+	public void exportProcessError_sendIsError_andPInstanceStored()
+	{
+		schedule();
+		invoker.outcome = CTExportOutcome.failed(PInstanceId.ofRepoId(555), "script failed");
+
+		final CTSendResult result = service.send(due(MON, MON, CTTourType.NIGHT, false));
+
+		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
+		assertThat(send.getErrorMsg()).isEqualTo("script failed");
+		assertThat(send.getAD_PInstance_ID()).isEqualTo(555);
+	}
+
+	// ---------------------------------------------------------------- helpers
+
+	private static class StubInvoker implements CTExportInvoker
+	{
+		final List<String> calls = new ArrayList<>();
+		CTExportOutcome outcome = CTExportOutcome.ok(null);
+
+		@Override
+		public void recordPending(final int ctSendId)
+		{
+			calls.add("pending:" + ctSendId);
+		}
+
+		@Override
+		public CTExportOutcome export(final int ctSendId)
+		{
+			calls.add("export:" + ctSendId);
+			return outcome;
+		}
+	}
+
+	private CTDueSend due(final LocalDate runDate, final LocalDate deliveryDate, final CTTourType tourType, final boolean isFinal)
+	{
+		return CTDueSend.builder()
+				.runDate(runDate)
+				.deliveryDate(deliveryDate)
+				.tourType(tourType)
+				.isFinal(isFinal)
+				.slotStart(Instant.parse("2026-11-23T05:30:00Z"))
+				.build();
+	}
+
+	private I_M_Tour tour(final String name, final String tourType)
+	{
+		final I_M_Tour tour = newInstance(I_M_Tour.class);
+		tour.setName(name);
+		tour.setCT_TourType(tourType);
+		saveRecord(tour);
+		return tour;
+	}
+
+	private I_CT_Tour tourRecord()
+	{
+		final I_CT_Tour ctTour = newInstance(I_CT_Tour.class);
+		ctTour.setM_Tour_Instance_ID(tourInstances(nightTour).get(0).getM_Tour_Instance_ID());
+		ctTour.setCT_TourRef("T-1");
+		saveRecord(ctTour);
+		return ctTour;
+	}
+
+	private List<I_M_Tour_Instance> tourInstances(final I_M_Tour tour)
+	{
+		return Services.get(IQueryBL.class).createQueryBuilder(I_M_Tour_Instance.class)
+				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_ID, tour.getM_Tour_ID())
+				.create()
+				.list(I_M_Tour_Instance.class);
+	}
+
+	private I_M_Delivery_Planning currentPlanning(final ScheduleBuilder s)
+	{
+		final I_M_Delivery_Planning planning = currentPlanningOrNull(s);
+		assertThat(planning).isNotNull();
+		return planning;
+	}
+
+	private I_M_Delivery_Planning currentPlanningOrNull(final ScheduleBuilder s)
+	{
+		return Services.get(IQueryBL.class).createQueryBuilder(I_M_Delivery_Planning.class)
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, s.id())
+				.orderByDescending(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.first(I_M_Delivery_Planning.class);
+	}
+
+	private static <T> T refreshed(final T record)
+	{
+		refresh(record);
+		return record;
+	}
+
+	private static I_C_Location newCLocation(final String address1, final String postal, final String city)
+	{
+		final I_C_Country country = Services.get(IQueryBL.class).createQueryBuilder(I_C_Country.class)
+				.addEqualsFilter(I_C_Country.COLUMNNAME_CountryCode, "DE").create().first(I_C_Country.class);
+		final I_C_Country de;
+		if (country == null)
+		{
+			de = newInstance(I_C_Country.class);
+			de.setCountryCode("DE");
+			saveRecord(de);
+		}
+		else
+		{
+			de = country;
+		}
+		final I_C_Location cLocation = newInstance(I_C_Location.class);
+		cLocation.setC_Country_ID(de.getC_Country_ID());
+		cLocation.setAddress1(address1);
+		cLocation.setPostal(postal);
+		cLocation.setCity(city);
+		cLocation.setLatitude(new BigDecimal("48.1"));
+		cLocation.setLongitude(new BigDecimal("9.2"));
+		saveRecord(cLocation);
+		return cLocation;
+	}
+
+	private ScheduleBuilder schedule()
+	{
+		return new ScheduleBuilder();
+	}
+
+	private class ScheduleBuilder
+	{
+		private final I_M_ShipmentSchedule record = newInstance(I_M_ShipmentSchedule.class);
+		private final I_C_BPartner_Location location = newInstance(I_C_BPartner_Location.class);
+		private final I_C_Order order = newInstance(I_C_Order.class);
+		private final I_C_OrderLine orderLine = newInstance(I_C_OrderLine.class);
+		private final I_C_Location cLocation = newCLocation("Musterstrasse 5", "12345", "Musterstadt");
+		private String locationTourType = X_CT_Send.CT_TOURTYPE_N;
+		private LocalDate deliveryDate = MON;
+		private String orderNo = "ORD-1";
+		private BigDecimal qtyOrdered = new BigDecimal("4");
+		private boolean closed;
+		private String commissionText;
+		private BigDecimal price;
+		private String bpartnerName;
+		private String email;
+		private String driverNote;
+
+		ScheduleBuilder()
+		{
+			saveAll();
+		}
+
+		ScheduleBuilder locationTourType(final String v) { locationTourType = v; return saveAll(); }
+		ScheduleBuilder deliveryDate(final LocalDate v) { deliveryDate = v; return saveAll(); }
+		ScheduleBuilder orderNo(final String v) { orderNo = v; return saveAll(); }
+		ScheduleBuilder qtyOrdered(final String v) { qtyOrdered = new BigDecimal(v); return saveAll(); }
+		ScheduleBuilder closed(final boolean v) { closed = v; return saveAll(); }
+		ScheduleBuilder commissionText(final String v) { commissionText = v; return saveAll(); }
+		ScheduleBuilder price(final String v) { price = new BigDecimal(v); return saveAll(); }
+		ScheduleBuilder bpartnerName(final String v) { bpartnerName = v; return saveAll(); }
+		ScheduleBuilder email(final String v) { email = v; return saveAll(); }
+		ScheduleBuilder driverNote(final String v) { driverNote = v; return saveAll(); }
+
+		ShipmentScheduleId id()
+		{
+			return ShipmentScheduleId.ofRepoId(record.getM_ShipmentSchedule_ID());
+		}
+
+		private ScheduleBuilder saveAll()
+		{
+			location.setC_BPartner_ID(bpartner.getC_BPartner_ID());
+			location.setC_Location_ID(cLocation.getC_Location_ID());
+			location.setIsCT_ReifenexpressAllowed(true);
+			location.setCT_TourType(locationTourType);
+			location.setBPartnerName(bpartnerName);
+			location.setEMail(email);
+			location.setCT_DriverNote(driverNote);
+			saveRecord(location);
+
+			order.setAD_Org_ID(orgId.getRepoId());
+			order.setDocumentNo(orderNo);
+			order.setC_BPartner_ID(bpartner.getC_BPartner_ID());
+			order.setC_BPartner_Location_ID(location.getC_BPartner_Location_ID());
+			order.setC_BPartner_Location_Value_ID(cLocation.getC_Location_ID());
+			saveRecord(order);
+
+			orderLine.setC_Order_ID(order.getC_Order_ID());
+			orderLine.setPriceActual(price == null ? BigDecimal.ZERO : price);
+			// custom column without a generated getter: the POJO wrapper only accepts it set directly
+			org.adempiere.ad.wrapper.POJOWrapper.getWrapper(orderLine).setValue("CT_CommissionText", commissionText);
+			saveRecord(orderLine);
+
+			record.setAD_Org_ID(orgId.getRepoId());
+			record.setC_Order_ID(order.getC_Order_ID());
+			record.setC_OrderLine_ID(orderLine.getC_OrderLine_ID());
+			record.setC_BPartner_ID(bpartner.getC_BPartner_ID());
+			record.setC_BPartner_Location_ID(location.getC_BPartner_Location_ID());
+			record.setM_Warehouse_ID(warehouse.getM_Warehouse_ID());
+			record.setM_Product_ID(product.getM_Product_ID());
+			record.setM_Shipper_ID(ctShipper.getM_Shipper_ID());
+			record.setDeliveryDate(TimeUtil.asTimestamp(deliveryDate.atTime(8, 0).atZone(ORG_ZONE)));
+			record.setQtyOrdered_Calculated(qtyOrdered);
+			record.setQtyDelivered(BigDecimal.ZERO);
+			record.setIsClosed(closed);
+			saveRecord(record);
+			return this;
+		}
+	}
+}

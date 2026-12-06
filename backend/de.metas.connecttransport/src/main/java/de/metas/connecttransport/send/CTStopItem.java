@@ -16,4 +16,6 @@ public class CTStopItem
 	@NonNull BigDecimal qty;
 	/** Per-unit gross weight in kg. */
 	@NonNull BigDecimal weightKg;
+	/** Quantity that counts as space: the open quantity of a delivery line of a non-excluded category, else 0. */
+	@NonNull BigDecimal spaceQty;
 }

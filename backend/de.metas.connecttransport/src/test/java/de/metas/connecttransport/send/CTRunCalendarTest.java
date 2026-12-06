@@ -179,6 +179,14 @@ public class CTRunCalendarTest
 	}
 
 	@Test
+	public void noFinalRetry_whenTagtourInstanceOfTheRunDateHasFinalSentAt()
+	{
+		// the tour instance is keyed by the run date (D21), not by the Tagtour's later delivery date
+		tourInstance(CTTourType.DAY, MON, Instant.now());
+		assertThat(dueOf(at(MON, 14, 45), CTTourType.DAY)).isEmpty();
+	}
+
+	@Test
 	public void finalSentAtOfAnotherDeliveryDate_doesNotBlock()
 	{
 		tourInstance(CTTourType.NIGHT, TUE, Instant.now());

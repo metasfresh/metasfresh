@@ -56,9 +56,11 @@ public class CTStopBuilder
 		{
 			weight = weight.add(line.getOpenQty().multiply(line.getUnitGrossWeightKg()));
 
+			BigDecimal lineSpace = BigDecimal.ZERO;
 			if (line.getDirection() == CTDirection.DELIVERY && !isExcluded(line, excludedCategoryNames))
 			{
-				space = space.add(line.getOpenQty());
+				lineSpace = line.getOpenQty();
+				space = space.add(lineSpace);
 			}
 
 			items.add(new CTStopItem(
@@ -67,7 +69,8 @@ public class CTStopBuilder
 					line.getProductNo(),
 					line.getProductName(),
 					line.getOpenQty(),
-					line.getUnitGrossWeightKg()));
+					line.getUnitGrossWeightKg(),
+					lineSpace));
 		}
 
 		return new CTStop(

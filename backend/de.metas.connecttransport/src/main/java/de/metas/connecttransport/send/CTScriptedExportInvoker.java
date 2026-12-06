@@ -1,0 +1,96 @@
+package de.metas.connecttransport.send;
+
+import de.metas.externalsystem.ExternalSystemExportStatus;
+import de.metas.externalsystem.ExternalSystemInvocationContext;
+import de.metas.externalsystem.scriptedexportconversion.ExternalSystemExportStatusService;
+import de.metas.externalsystem.scriptedexportconversion.ExternalSystemInvocationResult;
+import de.metas.externalsystem.scriptedexportconversion.ExternalSystemScriptedExportConversionConfig;
+import de.metas.externalsystem.scriptedexportconversion.ExternalSystemScriptedExportConversionConfigId;
+import de.metas.externalsystem.scriptedexportconversion.ExternalSystemScriptedExportConversionRepository;
+import de.metas.externalsystem.scriptedexportconversion.ExternalSystemScriptedExportConversionService;
+import de.metas.externalsystem.scriptedexportconversion.ScriptedExportConversionStatus;
+import de.metas.util.Services;
+import de.metas.util.StringUtils;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import org.adempiere.service.ISysConfigBL;
+import org.adempiere.util.lang.impl.TableRecordReference;
+import org.springframework.stereotype.Component;
+
+import java.util.Optional;
+
+/**
+ * Exports a {@code CT_Send} through the scripted-export config named by sysconfig {@value #SYSCONFIG_ScriptedExportConfigId}.
+ * <p>
+ * {@code CT_Send} is no document, so the complete-time trigger never fires for it; the export-status row is recorded here and the
+ * export is invoked explicitly (PLAN 0.3).
+ */
+@Component
+@RequiredArgsConstructor
+public class CTScriptedExportInvoker implements CTExportInvoker
+{
+	public static final String SYSCONFIG_ScriptedExportConfigId = "de.metas.connecttransport.ScriptedExportConfigId";
+
+	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+
+	@NonNull private final ExternalSystemScriptedExportConversionService conversionService;
+	@NonNull private final ExternalSystemScriptedExportConversionRepository configRepository;
+	@NonNull private final ExternalSystemExportStatusService exportStatusService;
+
+	@Override
+	public void recordPending(final int ctSendId)
+	{
+		getConfig().ifPresent(config -> conversionService.recordPendingForConfig(config, ctSendId));
+	}
+
+	@Override
+	@NonNull
+	public CTExportOutcome export(final int ctSendId)
+	{
+		final Optional<ExternalSystemScriptedExportConversionConfig> config = getConfig();
+		if (!config.isPresent())
+		{
+			return CTExportOutcome.failed(null, "Sysconfig " + SYSCONFIG_ScriptedExportConfigId + " is not set: no scripted export is configured for Connect-Transport");
+		}
+
+		final ExternalSystemInvocationResult result = conversionService.executeInvokeScriptedExportConversionActionAndGetResult(
+				config.get(), ctSendId, ExternalSystemInvocationContext.UNKNOWN);
+
+		// executeSync() does not throw on a process error: the service then marks the status row Invalid but still returns success
+		final Optional<ScriptedExportConversionStatus> invalidRow = exportStatusService
+				.getLatestStatusesBySourceRecord(TableRecordReference.of(config.get().getTableId(), ctSendId))
+				.stream()
+				.filter(row -> row.getConfigId().equals(config.get().getId()) && row.getStatus() == ExternalSystemExportStatus.Invalid)
+				.findFirst();
+
+		if (result.isSuccess() && !invalidRow.isPresent())
+		{
+			return CTExportOutcome.ok(result.getPInstanceId());
+		}
+
+		final String errorMsg;
+		if (!result.getExceptions().isEmpty())
+		{
+			errorMsg = result.getExceptions().get(0).getMessage();
+		}
+		else if (invalidRow.isPresent())
+		{
+			errorMsg = invalidRow.get().getStatusMessage();
+		}
+		else
+		{
+			errorMsg = "The scripted export did not return a process instance";
+		}
+		return CTExportOutcome.failed(result.getPInstanceId(), errorMsg);
+	}
+
+	private Optional<ExternalSystemScriptedExportConversionConfig> getConfig()
+	{
+		final String value = StringUtils.trimBlankToNull(sysConfigBL.getValue(SYSCONFIG_ScriptedExportConfigId, ""));
+		if (value == null)
+		{
+			return Optional.empty();
+		}
+		return Optional.of(configRepository.getById(ExternalSystemScriptedExportConversionConfigId.ofRepoId(Integer.parseInt(value.trim()))));
+	}
+}

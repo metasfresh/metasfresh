@@ -48,7 +48,7 @@ import java.util.stream.Collectors;
  * (or the cut-off is reached). It is due only if there is no non-final {@code CT_Send} of the same run date, tour type and slot start, in any status
  * (a failed hourly send is not retried, the next hourly slot carries the full snapshot).</li>
  * <li>final slot at cut-off + final send delay. It is due only if the run has no final send in status S or P and the tour type has no
- * {@code M_Tour_Instance.CT_FinalSentAt} for the delivery date. After a failed (E) final send, a retry slot is due every
+ * {@code M_Tour_Instance.CT_FinalSentAt} for the run date. After a failed (E) final send, a retry slot is due every
  * {@code CT_FinalSendRetryMin} until cut-off + {@code CT_FinalSendDeadlineMin} (inclusive).</li>
  * </ul>
  * Nachttour (N) and Tagtour (T) run in the same slots, one {@link CTDueSend} per tour type. Nothing is due on Saturday, Sunday or a
@@ -124,7 +124,7 @@ public class CTRunCalendar
 		}
 		else
 		{
-			if (isFinalSent(runDate, tourType, deliveryDate))
+			if (isFinalSent(runDate, tourType))
 			{
 				return Optional.empty();
 			}
@@ -203,7 +203,7 @@ public class CTRunCalendar
 				.anyMatch();
 	}
 
-	private boolean isFinalSent(final LocalDate runDate, final CTTourType tourType, final LocalDate deliveryDate)
+	private boolean isFinalSent(final LocalDate runDate, final CTTourType tourType)
 	{
 		final boolean finalSendExists = queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
@@ -221,7 +221,7 @@ public class CTRunCalendar
 				.addEqualsFilter(I_M_Tour.COLUMNNAME_CT_TourType, tourType)
 				.create();
 		return queryBL.createQueryBuilderOutOfTrx(I_M_Tour_Instance.class)
-				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_DeliveryDate, TimeUtil.asTimestamp(deliveryDate))
+				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_DeliveryDate, TimeUtil.asTimestamp(runDate)) // keyed by the run date (D21)
 				.addNotNull(I_M_Tour_Instance.COLUMNNAME_CT_FinalSentAt)
 				.addInSubQueryFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_ID, I_M_Tour.COLUMNNAME_M_Tour_ID, toursOfType)
 				.create()
