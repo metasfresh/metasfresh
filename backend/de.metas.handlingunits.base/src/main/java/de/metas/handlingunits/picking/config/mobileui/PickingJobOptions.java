@@ -145,11 +145,6 @@ public class PickingJobOptions
 		return getPickAboveHUQtyPolicyOrDefault().isBlock();
 	}
 
-	public boolean isStrictlyAllowed(@NonNull final PickToStructure structure)
-	{
-		return allowedPickToStructures.isStrictlyAllowed(structure);
-	}
-
 	@JsonIgnore
 	public boolean isPickingSlotRequired()
 	{
