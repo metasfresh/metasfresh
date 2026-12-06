@@ -335,8 +335,8 @@ SELECT AD_Element_Link_Create_Missing_Field(f.AD_Field_ID) FROM AD_Field f WHERE
 
 -- 4. UI layout
 -- 4a. new tab: one section, one column, ONE element group (detail tab)
-INSERT INTO AD_UI_Section (AD_UI_Section_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, AD_Tab_ID, SeqNo, Name)
-VALUES (548140 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-07 10:01:16','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-07 10:01:17','YYYY-MM-DD HH24:MI:SS'), 100, 549668, 10, 'default');
+INSERT INTO AD_UI_Section (AD_UI_Section_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, AD_Tab_ID, SeqNo, Value, Name)
+VALUES (548140 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-07 10:01:16','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-07 10:01:17','YYYY-MM-DD HH24:MI:SS'), 100, 549668, 10, 'main', 'default');
 INSERT INTO AD_UI_Column (AD_UI_Column_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, AD_UI_Section_ID, SeqNo)
 VALUES (549931 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-07 10:01:18','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-07 10:01:19','YYYY-MM-DD HH24:MI:SS'), 100, 548140, 10);
 INSERT INTO AD_UI_ElementGroup (AD_UI_ElementGroup_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, AD_UI_Column_ID, SeqNo, UIStyle, Name)
