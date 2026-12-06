@@ -1,12 +1,15 @@
 package de.metas.inoutcandidate.modelvalidator;
 
+import de.metas.inoutcandidate.api.IShipmentScheduleUpdater;
 import de.metas.inoutcandidate.api.impl.ShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.util.Services;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.junit.jupiter.api.BeforeEach;
+import org.mockito.Mockito;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -31,6 +34,16 @@ class M_ShipmentSchedule_CTLockTest
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+		// default: the shipment-schedule recompute is NOT running, so the guard is active
+		registerUpdater(false);
+	}
+
+	/** Registers the {@link IShipmentScheduleUpdater} the interceptor reads, with the given {@code isRunning()} value. */
+	private static void registerUpdater(final boolean running)
+	{
+		final IShipmentScheduleUpdater updater = Mockito.mock(IShipmentScheduleUpdater.class);
+		Mockito.when(updater.isRunning()).thenReturn(running);
+		Services.registerService(IShipmentScheduleUpdater.class, updater);
 	}
 
 	private static Stream<Object[]> overrideChanges()
@@ -103,6 +116,22 @@ class M_ShipmentSchedule_CTLockTest
 		registerInterceptorUnderTest();
 
 		schedule.setIsClosed(false);
+
+		assertThatCode(() -> saveRecord(schedule)).doesNotThrowAnyException();
+	}
+
+	@Test
+	void lockedSchedule_acceptsGuardedChangesWhileRecomputeRunning()
+	{
+		// The shipment-schedule recompute writes guarded override columns (clears QtyToDeliver_Override, fills
+		// PreparationDate_Override, ...) as system bookkeeping. While the updater is running the guard is skipped, so the
+		// recompute does not throw — otherwise its work package fails and poisons the system-wide recompute queue.
+		registerUpdater(true);
+		final I_M_ShipmentSchedule schedule = newSchedule(true);
+		registerInterceptorUnderTest();
+
+		schedule.setQtyToDeliver_Override(new BigDecimal("7")); // changes a USER would be rejected for while locked
+		schedule.setPreparationDate_Override(new Timestamp(1000000));
 
 		assertThatCode(() -> saveRecord(schedule)).doesNotThrowAnyException();
 	}

@@ -1,7 +1,9 @@
 package de.metas.inoutcandidate.modelvalidator;
 
+import de.metas.inoutcandidate.api.IShipmentScheduleUpdater;
 import de.metas.inoutcandidate.api.impl.ShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.util.Services;
 import org.adempiere.ad.modelvalidator.annotations.Interceptor;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
 import org.adempiere.exceptions.AdempiereException;
@@ -10,15 +12,24 @@ import org.compiere.model.ModelValidator;
 import org.springframework.stereotype.Component;
 
 /**
- * While a shipment schedule is locked by the Connect-Transport final send ({@code IsCT_Locked = Y}), its delivery data must not
- * change any more: the ten override columns below and closing the schedule are rejected.
+ * While a shipment schedule is locked by the Connect-Transport final send ({@code IsCT_Locked = Y}), a USER must not change
+ * its delivery data any more: the ten override columns below and closing the schedule are rejected.
  * <p>
  * The Connect-Transport code's own writes (the {@code IsCT_*} flags, re-entry) touch none of these columns and pass.
+ * <p>
+ * The shipment-schedule recompute ({@link IShipmentScheduleUpdater}) is a SYSTEM process that legitimately rewrites some of
+ * these override columns as bookkeeping (e.g. {@code ShipmentScheduleQtysHelper} clears {@code QtyToDeliver_Override} once the
+ * overridden qty has shipped; {@code ShipmentScheduleUpdater} fills {@code PreparationDate_Override} from a delivery-date
+ * override). Those are not user modifications, so the guard is skipped while the updater is running — otherwise the recompute
+ * work package throws, its batch rolls back, and the schedule stays flagged in {@code M_ShipmentSchedule_Recompute} and
+ * retries forever, so one locked order with such a write would stall ALL shipment-schedule computation on the instance.
  */
 @Interceptor(I_M_ShipmentSchedule.class)
 @Component
 public class M_ShipmentSchedule_CTLock
 {
+	private final IShipmentScheduleUpdater shipmentScheduleUpdater = Services.get(IShipmentScheduleUpdater.class);
+
 	private static final String[] LOCKED_COLUMNS = {
 			I_M_ShipmentSchedule.COLUMNNAME_QtyOrdered_Override,
 			I_M_ShipmentSchedule.COLUMNNAME_QtyToDeliver_Override,
@@ -30,20 +41,6 @@ public class M_ShipmentSchedule_CTLock
 			I_M_ShipmentSchedule.COLUMNNAME_DeliveryRule_Override,
 			I_M_ShipmentSchedule.COLUMNNAME_DeliveryViaRule_Override,
 			I_M_ShipmentSchedule.COLUMNNAME_M_Shipper_ID,
-	};
-
-	// every guarded column except QtyToDeliver_Override — used to confirm the system fulfilled-reset is the ONLY change
-	private static final String[] GUARDED_COLUMNS_EXCEPT_QTY_TO_DELIVER_OVERRIDE = {
-			I_M_ShipmentSchedule.COLUMNNAME_QtyOrdered_Override,
-			I_M_ShipmentSchedule.COLUMNNAME_DeliveryDate_Override,
-			I_M_ShipmentSchedule.COLUMNNAME_PreparationDate_Override,
-			I_M_ShipmentSchedule.COLUMNNAME_C_BP_Location_Override_ID,
-			I_M_ShipmentSchedule.COLUMNNAME_C_BPartner_Override_ID,
-			I_M_ShipmentSchedule.COLUMNNAME_M_Warehouse_Override_ID,
-			I_M_ShipmentSchedule.COLUMNNAME_DeliveryRule_Override,
-			I_M_ShipmentSchedule.COLUMNNAME_DeliveryViaRule_Override,
-			I_M_ShipmentSchedule.COLUMNNAME_M_Shipper_ID,
-			I_M_ShipmentSchedule.COLUMNNAME_IsClosed,
 	};
 
 	@ModelChange(timings = ModelValidator.TYPE_BEFORE_CHANGE, ifColumnsChanged = {
@@ -65,13 +62,9 @@ public class M_ShipmentSchedule_CTLock
 			return;
 		}
 
-		// The shipment-schedule recompute (ShipmentScheduleQtysHelper) CLEARS QtyToDeliver_Override to null once the
-		// user-set override quantity has been shipped. That is the system's own fulfilment bookkeeping, not a user
-		// modification of the locked order, so it must pass — otherwise the recompute work package throws, the whole batch
-		// rolls back, and the schedule stays flagged and poisons the system-wide recompute queue (one locked order would
-		// then stall ALL shipment-schedule computation). Only clearing it to null and nothing else is allowed; SETTING the
-		// override to a value, or changing any other guarded column in the same save, is still rejected.
-		if (isDeliveryQtyOverrideClearedOnly(schedule))
+		// Skip the guard for the shipment-schedule recompute's own writes (see the class javadoc). A user edit never runs
+		// inside the updater, so the user-facing lock stays fully intact; only the system recompute bypasses it.
+		if (shipmentScheduleUpdater.isRunning())
 		{
 			return;
 		}
@@ -82,21 +75,5 @@ public class M_ShipmentSchedule_CTLock
 		{
 			throw new AdempiereException(ShipmentScheduleBL.MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED);
 		}
-	}
-
-	/**
-	 * {@code true} when the only guarded change is clearing {@code QtyToDeliver_Override} to {@code null} — the system's
-	 * post-shipment reset of the delivery-quantity override ({@code ShipmentScheduleQtysHelper} nulls it once the user-set
-	 * override quantity has shipped; it also nulls {@code QtyToDeliver_OverrideFulfilled}, which is not a guarded column).
-	 * SETTING the override to a value, or changing any other guarded column in the same save, does not match and stays rejected.
-	 */
-	private static boolean isDeliveryQtyOverrideClearedOnly(final I_M_ShipmentSchedule schedule)
-	{
-		final boolean overrideClearedToNull =
-				InterfaceWrapperHelper.isValueChanged(schedule, I_M_ShipmentSchedule.COLUMNNAME_QtyToDeliver_Override)
-						&& schedule.getQtyToDeliver_Override() == null;
-		// clearing must be the ONLY guarded change; a user editing another override while locked stays rejected
-		return overrideClearedToNull
-				&& !InterfaceWrapperHelper.isValueChanged(schedule, GUARDED_COLUMNS_EXCEPT_QTY_TO_DELIVER_OVERRIDE);
 	}
 }
