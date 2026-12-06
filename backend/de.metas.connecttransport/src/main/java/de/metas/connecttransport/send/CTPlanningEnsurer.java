@@ -6,6 +6,7 @@ import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -23,15 +24,11 @@ import java.util.Optional;
  * {@code IsCreateDeliveryPlanning} gate: Connect-Transport needs a planning for its own shipper whether or not that flag is set.
  */
 @Service
+@RequiredArgsConstructor
 public class CTPlanningEnsurer
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
-	private final DeliveryPlanningService deliveryPlanningService;
-
-	public CTPlanningEnsurer(@NonNull final DeliveryPlanningService deliveryPlanningService)
-	{
-		this.deliveryPlanningService = deliveryPlanningService;
-	}
+	@NonNull private final DeliveryPlanningService deliveryPlanningService;
 
 	public Optional<I_M_Delivery_Planning> getCurrentPlanning(@NonNull final ShipmentScheduleId shipmentScheduleId)
 	{

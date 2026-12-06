@@ -5,11 +5,15 @@ import de.metas.bpartner.BPartnerLocationId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleEffectiveBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.common.util.CoalesceUtil;
+import de.metas.order.OrderId;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.compiere.model.IQuery;
 import org.adempiere.ad.dao.IQueryBL;
-import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.warehouse.WarehouseId;
 import org.compiere.model.I_C_BPartner;
@@ -18,6 +22,7 @@ import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_Product_Category;
+import org.compiere.model.I_M_Shipper;
 import org.compiere.model.I_M_Warehouse;
 import org.compiere.model.X_M_Delivery_Planning;
 import org.springframework.stereotype.Service;
@@ -46,36 +51,34 @@ import java.util.Optional;
  * {@link CTPlanningEnsurer} when the send happens.
  */
 @Service
+@Slf4j
+@RequiredArgsConstructor
 public class CTScheduleSelector
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final IShipmentScheduleEffectiveBL scheduleEffectiveBL = Services.get(IShipmentScheduleEffectiveBL.class);
 
-	private final CTShippingTypeFilter shippingTypeFilter;
-	private final CTDeliveryDayFilter deliveryDayFilter;
-	private final CTPlanningEnsurer planningEnsurer;
-
-	public CTScheduleSelector(
-			@NonNull final CTShippingTypeFilter shippingTypeFilter,
-			@NonNull final CTDeliveryDayFilter deliveryDayFilter,
-			@NonNull final CTPlanningEnsurer planningEnsurer)
-	{
-		this.shippingTypeFilter = shippingTypeFilter;
-		this.deliveryDayFilter = deliveryDayFilter;
-		this.planningEnsurer = planningEnsurer;
-	}
+	@NonNull private final CTShippingTypeFilter shippingTypeFilter;
+	@NonNull private final CTDeliveryDayFilter deliveryDayFilter;
+	@NonNull private final CTPlanningEnsurer planningEnsurer;
 
 	public CTSelection select(@NonNull final CTDueSend dueSend)
 	{
 		final ImmutableList.Builder<CTScheduleLine> selected = ImmutableList.builder();
 		final ImmutableList.Builder<ShipmentScheduleId> notSendableAddress = ImmutableList.builder();
 
+		// only schedules of Connect-Transport shippers are loaded; the (replaceable) shippingTypeFilter is still applied per candidate in isDue
+		final IQuery<I_M_Shipper> ctShippersQuery = queryBL.createQueryBuilder(I_M_Shipper.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Shipper.COLUMNNAME_IsCT_Enabled, true)
+				.create();
+
 		queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_Processed, false)
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsClosed, false)
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsDeliveryStop, false)
-				.addNotNull(I_M_ShipmentSchedule.COLUMNNAME_M_Shipper_ID)
+				.addInSubQueryFilter(I_M_ShipmentSchedule.COLUMNNAME_M_Shipper_ID, I_M_Shipper.COLUMNNAME_M_Shipper_ID, ctShippersQuery)
 				.orderBy(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID)
 				.create()
 				.stream(I_M_ShipmentSchedule.class)
@@ -90,7 +93,7 @@ public class CTScheduleSelector
 					final I_C_BPartner_Location location = InterfaceWrapperHelper.load(locationId, I_C_BPartner_Location.class);
 					if (location.isCT_ReifenexpressAllowed())
 					{
-						selected.add(toLine(schedule, scheduleId, locationId, dueSend));
+						toLine(schedule, scheduleId, locationId, dueSend).ifPresent(selected::add);
 					}
 					else
 					{
@@ -104,10 +107,8 @@ public class CTScheduleSelector
 	/** Every condition except the address one. */
 	private boolean isDue(final I_M_ShipmentSchedule schedule, final ShipmentScheduleId scheduleId, final CTDueSend dueSend)
 	{
-		if (!shippingTypeFilter.isCTShippingType(scheduleId)
-				|| schedule.isProcessed()
-				|| schedule.isClosed()
-				|| schedule.isDeliveryStop())
+		// Processed / IsClosed / IsDeliveryStop are already excluded by the select() query
+		if (!shippingTypeFilter.isCTShippingType(scheduleId))
 		{
 			return false;
 		}
@@ -140,14 +141,15 @@ public class CTScheduleSelector
 
 	private BigDecimal computeOpenQty(final I_M_ShipmentSchedule schedule)
 	{
-		final BigDecimal qtyDelivered = schedule.getQtyDelivered() != null ? schedule.getQtyDelivered() : BigDecimal.ZERO;
+		final BigDecimal qtyDelivered = CoalesceUtil.coalesce(schedule.getQtyDelivered(), BigDecimal.ZERO);
 		return scheduleEffectiveBL.computeQtyOrdered(schedule).subtract(qtyDelivered);
 	}
 
 	@Nullable
 	private CTTourType getTourType(final I_M_ShipmentSchedule schedule)
 	{
-		final I_C_Order order = schedule.getC_Order_ID() > 0 ? InterfaceWrapperHelper.load(schedule.getC_Order_ID(), I_C_Order.class) : null;
+		final OrderId orderId = OrderId.ofRepoIdOrNull(schedule.getC_Order_ID());
+		final I_C_Order order = orderId != null ? InterfaceWrapperHelper.load(orderId, I_C_Order.class) : null;
 		final String orderTourType = order != null ? StringUtils.trimBlankToNull(order.getCT_TourType()) : null;
 		if (orderTourType != null)
 		{
@@ -159,13 +161,18 @@ public class CTScheduleSelector
 		return locationTourType != null ? CTTourType.ofCode(locationTourType) : null;
 	}
 
-	private CTScheduleLine toLine(
+	/**
+	 * @return empty if the schedule's warehouse has no {@code CT_PlaceId}: the stop key needs the depot code, so the schedule is
+	 * excluded from the run (logged as a warning) instead of aborting the run for every other customer.
+	 */
+	private Optional<CTScheduleLine> toLine(
 			final I_M_ShipmentSchedule schedule,
 			final ShipmentScheduleId scheduleId,
 			final BPartnerLocationId locationId,
 			final CTDueSend dueSend)
 	{
-		final I_C_Order order = schedule.getC_Order_ID() > 0 ? InterfaceWrapperHelper.load(schedule.getC_Order_ID(), I_C_Order.class) : null;
+		final OrderId orderId = OrderId.ofRepoIdOrNull(schedule.getC_Order_ID());
+		final I_C_Order order = orderId != null ? InterfaceWrapperHelper.load(orderId, I_C_Order.class) : null;
 		final I_C_BPartner bpartner = InterfaceWrapperHelper.load(scheduleEffectiveBL.getBPartnerId(schedule), I_C_BPartner.class);
 		final I_M_Product product = InterfaceWrapperHelper.load(schedule.getM_Product_ID(), I_M_Product.class);
 		final I_M_Product_Category category = product.getM_Product_Category_ID() > 0
@@ -176,11 +183,13 @@ public class CTScheduleSelector
 		final String ctPlaceId = StringUtils.trimBlankToNull(InterfaceWrapperHelper.load(warehouseId, I_M_Warehouse.class).getCT_PlaceId());
 		if (ctPlaceId == null)
 		{
-			// the stop key needs the depot code; sending without it would produce a wrong key, so fail loudly
-			throw new AdempiereException("Warehouse " + warehouseId + " has no CT_PlaceId (depot code); needed to send " + scheduleId);
+			// configuration error of one warehouse: exclude the schedule and keep the run going.
+			// TODO Task 15a: the user-facing notification for this config error is wired via the CTNotifier; until then the warning is the only trace.
+			log.warn("Excluding {} from the Connect-Transport run: warehouse {} has no CT_PlaceId (depot code)", scheduleId, warehouseId);
+			return Optional.empty();
 		}
 
-		return CTScheduleLine.builder()
+		return Optional.of(CTScheduleLine.builder()
 				.shipmentScheduleId(scheduleId)
 				.orderNo(order != null ? order.getDocumentNo() : "")
 				.customerNo(bpartner.getValue())
@@ -195,7 +204,7 @@ public class CTScheduleSelector
 				.productName(product.getName())
 				.productCategoryName(category != null ? category.getName() : null)
 				.openQty(computeOpenQty(schedule))
-				.unitGrossWeightKg(product.getGrossWeight() != null ? product.getGrossWeight() : BigDecimal.ZERO)
-				.build();
+				.unitGrossWeightKg(CoalesceUtil.coalesce(product.getGrossWeight(), BigDecimal.ZERO))
+				.build());
 	}
 }

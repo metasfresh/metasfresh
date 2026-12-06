@@ -106,7 +106,7 @@ public class CTScheduleSelectorTest
 		warehouse = newInstance(I_M_Warehouse.class);
 		warehouse.setValue("DEPOT");
 		warehouse.setName("Depot");
-		warehouse.setCT_PlaceId("0-88486");
+		warehouse.setCT_PlaceId("DEPOT-1");
 		saveRecord(warehouse);
 
 		final I_M_Product_Category category = newInstance(I_M_Product_Category.class);
@@ -122,7 +122,7 @@ public class CTScheduleSelectorTest
 		saveRecord(product);
 
 		bpartner = newInstance(I_C_BPartner.class);
-		bpartner.setValue("19737");
+		bpartner.setValue("CUST-1");
 		bpartner.setName("Customer");
 		saveRecord(bpartner);
 	}
@@ -139,8 +139,8 @@ public class CTScheduleSelectorTest
 		assertThat(selection.getSelected()).hasSize(1);
 		final CTScheduleLine line = selection.getSelected().get(0);
 		assertThat(line.getShipmentScheduleId()).isEqualTo(s.id());
-		assertThat(line.getCustomerNo()).isEqualTo("19737");
-		assertThat(line.getCtPlaceId()).isEqualTo("0-88486");
+		assertThat(line.getCustomerNo()).isEqualTo("CUST-1");
+		assertThat(line.getCtPlaceId()).isEqualTo("DEPOT-1");
 		assertThat(line.getTourType()).isEqualTo(CTTourType.NIGHT);
 		assertThat(line.getDirection()).isEqualTo(CTDirection.DELIVERY);
 		assertThat(line.getRunDate()).isEqualTo(RUN_DATE);
@@ -149,6 +149,25 @@ public class CTScheduleSelectorTest
 		assertThat(line.getProductCategoryName()).isEqualTo("Reifen");
 		assertThat(line.getOpenQty()).isEqualByComparingTo("4");
 		assertThat(line.getUnitGrossWeightKg()).isEqualByComparingTo("9.80");
+	}
+
+	@Test
+	public void warehouseWithoutCtPlaceId_excluded_runContinuesWithOtherSchedules()
+	{
+		final I_M_Warehouse noDepotWarehouse = newInstance(I_M_Warehouse.class);
+		noDepotWarehouse.setValue("NODEPOT");
+		noDepotWarehouse.setName("No depot");
+		saveRecord(noDepotWarehouse);
+
+		final ScheduleBuilder broken = schedule().warehouse(noDepotWarehouse);
+		final ScheduleBuilder valid = schedule();
+
+		final CTSelection selection = select();
+
+		assertThat(selection.getNotSendableAddress()).isEmpty();
+		assertThat(selection.getSelected()).extracting(CTScheduleLine::getShipmentScheduleId)
+				.containsExactly(valid.id())
+				.doesNotContain(broken.id());
 	}
 
 	@Test
@@ -417,7 +436,7 @@ public class CTScheduleSelectorTest
 		saveRecord(country);
 		final I_C_Location cLocation = newInstance(I_C_Location.class);
 		cLocation.setC_Country_ID(country.getC_Country_ID());
-		cLocation.setPostal("88486");
+		cLocation.setPostal("12345");
 		saveRecord(cLocation);
 		return cLocation;
 	}
@@ -437,6 +456,7 @@ public class CTScheduleSelectorTest
 		private boolean addressAllowed = true;
 		private String orderTourType;
 		private I_M_Shipper shipper = ctShipper;
+		private I_M_Warehouse scheduleWarehouse = warehouse;
 		private LocalDate deliveryDate = DELIVERY_DATE;
 		private LocalDate deliveryDateOverride;
 		private BigDecimal qtyOrdered = new BigDecimal("4");
@@ -453,6 +473,7 @@ public class CTScheduleSelectorTest
 			saveAll();
 		}
 
+		ScheduleBuilder warehouse(final I_M_Warehouse v) { scheduleWarehouse = v; return saveAll(); }
 		ScheduleBuilder shipper(final I_M_Shipper v) { shipper = v; return saveAll(); }
 		ScheduleBuilder addressAllowed(final boolean v) { addressAllowed = v; return saveAll(); }
 		ScheduleBuilder locationTourType(final String v) { locationTourType = v; return saveAll(); }
@@ -482,7 +503,7 @@ public class CTScheduleSelectorTest
 			saveRecord(location);
 
 			order.setAD_Org_ID(orgId.getRepoId());
-			order.setDocumentNo("7676526");
+			order.setDocumentNo("ORD-1");
 			order.setCT_TourType(orderTourType);
 			order.setC_BPartner_ID(bpartner.getC_BPartner_ID());
 			order.setC_BPartner_Location_ID(location.getC_BPartner_Location_ID());
@@ -493,7 +514,7 @@ public class CTScheduleSelectorTest
 			record.setC_Order_ID(order.getC_Order_ID());
 			record.setC_BPartner_ID(bpartner.getC_BPartner_ID());
 			record.setC_BPartner_Location_ID(location.getC_BPartner_Location_ID());
-			record.setM_Warehouse_ID(warehouse.getM_Warehouse_ID());
+			record.setM_Warehouse_ID(scheduleWarehouse.getM_Warehouse_ID());
 			record.setM_Product_ID(product.getM_Product_ID());
 			record.setM_Shipper_ID(shipper.getM_Shipper_ID());
 			record.setDeliveryDate(TimeUtil.asTimestamp(deliveryDate.atTime(8, 0).atZone(ORG_ZONE)));
