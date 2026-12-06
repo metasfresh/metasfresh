@@ -1,0 +1,636 @@
+package de.metas.cucumber.stepdefs.connecttransport;
+
+import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
+import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.send.CTRunCalendar;
+import de.metas.connecttransport.send.CTSendService;
+import de.metas.connecttransport.send.CTStopBuilder;
+import de.metas.connecttransport.send.CTTourType;
+import de.metas.connecttransport.send.json.JsonCTStop;
+import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDef;
+import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
+import de.metas.cucumber.stepdefs.C_BPartner_StepDef;
+import de.metas.cucumber.stepdefs.DataTableRows;
+import de.metas.cucumber.stepdefs.StepDefConstants;
+import de.metas.cucumber.stepdefs.StepDefUtil;
+import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileComparator;
+import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser;
+import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser.CTUploadFile;
+import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser.Item;
+import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser.Row;
+import de.metas.cucumber.stepdefs.order.C_OrderLine_StepDef;
+import de.metas.cucumber.stepdefs.order.C_Order_StepDef;
+import de.metas.cucumber.stepdefs.order.C_Order_StepDefData;
+import de.metas.cucumber.stepdefs.pricing.M_PriceList_StepDef;
+import de.metas.cucumber.stepdefs.product.M_Product_StepDef;
+import de.metas.cucumber.stepdefs.shipper.M_Shipper_StepDef;
+import de.metas.cucumber.stepdefs.tourplanning.M_Tour_StepDefData;
+import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDef;
+import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDefData;
+import de.metas.inout.ShipmentScheduleId;
+import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateBL;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.util.Services;
+import io.cucumber.datatable.DataTable;
+import io.cucumber.datatable.DataTableTypeRegistry;
+import io.cucumber.datatable.DataTableTypeRegistryTableConverter;
+import io.cucumber.java.en.Given;
+import io.cucumber.java.en.Then;
+import io.cucumber.java.en.When;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.service.ClientId;
+import org.adempiere.service.ISysConfigBL;
+import org.compiere.SpringContextHolder;
+import org.compiere.model.I_C_BPartner_Location;
+import org.compiere.model.I_C_Location;
+import org.compiere.model.I_M_Product_Category;
+import org.compiere.util.TimeUtil;
+
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Step definitions to replay a Connect-Transport (CT) upload file: they rebuild the masterdata and the sales orders behind a reference file,
+ * run the final send of the run day and compare what the final send hands to the CT export with the reference file.
+ * <p>
+ * The masterdata is created with the existing step definitions (pricing, shipper, warehouse, partner, location, product, order); the CT
+ * columns are set with {@link CT_Send_StepDef#setColumns}. The file parsing and the comparison are in
+ * {@link de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser} and
+ * {@link de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileComparator}.
+ *
+ * @see CT_Send_StepDef
+ */
+@RequiredArgsConstructor
+public class CT_Replay_StepDef
+{
+	private static final String PRICING_SYSTEM = "replayPricingSystem";
+	private static final String PRICE_LIST = "replayPriceList";
+	private static final String PRICE_LIST_VERSION = "replayPriceListVersion";
+	private static final String SHIPPER = "replayShipper";
+	private static final String NIGHT_TOUR = "replayNightTour";
+	private static final String DAY_TOUR = "replayDayTour";
+	private static final String ACCESSORIES_CATEGORY_NAME = "Zubehör";
+	private static final String DEFAULT_PRICE = "50.00";
+	/** send start 06:30, cut-off 14:30 + final send delay 10 min = final send at 14:40 */
+	private static final String FINAL_SEND_TIME = "T14:40";
+
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+	@NonNull private final IShipmentScheduleInvalidateBL shipmentScheduleInvalidateBL = Services.get(IShipmentScheduleInvalidateBL.class);
+	@NonNull private final CTSendService sendService = SpringContextHolder.instance.getBean(CTSendService.class);
+	@NonNull private final CTRunCalendar runCalendar = SpringContextHolder.instance.getBean(CTRunCalendar.class);
+
+	@NonNull private final CT_Send_StepDef ctSendStepDef;
+	@NonNull private final CT_StepDefData ctSendTable;
+	@NonNull private final M_PriceList_StepDef priceListStepDef;
+	@NonNull private final M_Shipper_StepDef shipperStepDef;
+	@NonNull private final M_Warehouse_StepDef warehouseStepDef;
+	@NonNull private final C_BPartner_StepDef bpartnerStepDef;
+	@NonNull private final C_BPartner_Location_StepDef bpartnerLocationStepDef;
+	@NonNull private final M_Product_StepDef productStepDef;
+	@NonNull private final C_Order_StepDef orderStepDef;
+	@NonNull private final C_OrderLine_StepDef orderLineStepDef;
+	@NonNull private final C_Order_StepDefData orderTable;
+	@NonNull private final C_BPartner_Location_StepDefData bpartnerLocationTable;
+	@NonNull private final M_Warehouse_StepDefData warehouseTable;
+	@NonNull private final M_Tour_StepDefData tourTable;
+
+	/** The files whose pickup rows were left out when the data was built: the comparison leaves them out, too. */
+	private final Set<String> filesWithoutPickups = new HashSet<>();
+	/** The ids of the final sends of the last "final send" step. */
+	private List<Integer> finalSendIds = ImmutableList.of();
+
+	// ------------------------------------------------------------------------------------------------------------
+	// reference data
+	// ------------------------------------------------------------------------------------------------------------
+
+	/**
+	 * Rebuilds the masterdata and the completed sales orders behind a CT upload file: depots (warehouse, CT place id, time windows), customers
+	 * (partner, ship-to location allowed for Connect-Transport, tour type from {@code TOUR_NAME}, driver note, e-mail, price flag), products
+	 * (no., name, brand as manufacturer, GTIN, unit weight, category "Zubeh&ouml;r" for delivery rows without space), the Connect-Transport shipper and
+	 * one sales order per customer, order reference and tour type. The promised date of every order is the delivery date of its tour type
+	 * for the run date. Rebuilt customers get no delivery-day rows. Fails when the file has pickup rows.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: C_Order_StepDefData, C_OrderLine_StepDefData, M_Warehouse_StepDefData, C_BPartner_Location_StepDefData
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Given CT reference data is created from CT upload file "replay-smoke.csv" for run date "2026-11-23"
+	 * }</pre>
+	 */
+	@Given("CT reference data is created from CT upload file {string} for run date {string}")
+	public void createReferenceData(@NonNull final String fileName, @NonNull final String runDateString) throws Throwable
+	{
+		createReferenceData(fileName, runDateString, false);
+	}
+
+	/**
+	 * Like the step without {@code without pickups}, but rows with direction pickup ({@code Z_ITEM_RETURNCODE} = 400) are skipped, so the expected stop count
+	 * excludes them; the comparison step of the same scenario then skips the pickup rows of the reference file, too.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Given CT reference data is created from CT upload file "replay-smoke-pickup.csv" for run date "2026-11-23" without pickups
+	 * }</pre>
+	 */
+	@Given("CT reference data is created from CT upload file {string} for run date {string} without pickups")
+	public void createReferenceDataWithoutPickups(@NonNull final String fileName, @NonNull final String runDateString) throws Throwable
+	{
+		createReferenceData(fileName, runDateString, true);
+	}
+
+	private void createReferenceData(final String fileName, final String runDateString, final boolean withoutPickups) throws Throwable
+	{
+		CTUploadFile file = CTUploadFileParser.parse(fileName);
+		if (file.hasPickups())
+		{
+			if (!withoutPickups)
+			{
+				throw new AdempiereException("pickup rows need Task 35");
+			}
+			file = file.withoutPickups();
+			filesWithoutPickups.add(fileName);
+		}
+		assertThat(file.getRows()).as("rows of CT upload file %s", fileName).isNotEmpty();
+
+		final LocalDate runDate = LocalDate.parse(runDateString);
+		for (final Row row : file.getRows())
+		{
+			assertThat(row.getTourNameDate()).as("date of TOUR_NAME in record %s", row.getLineNo()).isEqualTo(runDate);
+		}
+
+		createPricing();
+		createShipperAndTours(file);
+		final Map<String, String> depotIdentifiers = createDepots(file);
+		createProducts(file);
+		createCustomers(file);
+		createOrders(file, runDate, depotIdentifiers);
+	}
+
+	private void createPricing()
+	{
+		priceListStepDef.add_M_PricingSystem(table(columns("Identifier"), values(PRICING_SYSTEM)));
+		priceListStepDef.add_M_PriceList(table(
+				columns("Identifier", "M_PricingSystem_ID", "C_Country.CountryCode", "C_Currency.ISO_Code", "SOTrx"),
+				values(PRICE_LIST, PRICING_SYSTEM, "DE", "EUR", "true")));
+		priceListStepDef.add_M_PriceListVersion(table(
+				columns("Identifier", "M_PriceList_ID"),
+				values(PRICE_LIST_VERSION, PRICE_LIST)));
+	}
+
+	private void createShipperAndTours(final CTUploadFile file)
+	{
+		shipperStepDef.createOrUpdateShippers(table(columns("Identifier"), values(SHIPPER)));
+
+		final String agreementText = file.getRows().stream()
+				.map(row -> row.getTrimmed("Z_ASG"))
+				.filter(text -> !text.isEmpty())
+				.findFirst()
+				.orElse(null);
+		final List<String> columns = new ArrayList<>(Arrays.asList("IsCT_Enabled", "CT_SendStartTime", "CT_CutOffTime", "CT_FinalSendDelayMin", "CT_FinalSendRetryMin", "CT_FinalSendDeadlineMin"));
+		final List<String> values = new ArrayList<>(Arrays.asList("Y", "06:30", "14:30", "10", "5", "60"));
+		if (agreementText != null)
+		{
+			columns.add("CT_DeliveryAgreementText");
+			values.add(agreementText);
+		}
+		ctSendStepDef.setColumns("M_Shipper", SHIPPER, table(columns, values));
+
+		ctSendStepDef.createTour(NIGHT_TOUR, "N");
+		ctSendStepDef.createTour(DAY_TOUR, "T");
+	}
+
+	/** @return the warehouse identifier by depot place id ({@code A_PLACE_ID}) */
+	private Map<String, String> createDepots(final CTUploadFile file)
+	{
+		final Map<String, String> identifierByPlaceId = new LinkedHashMap<>();
+		final Set<String> windows = new HashSet<>();
+		for (final Row row : file.getRows())
+		{
+			final String placeId = row.getTrimmed("A_PLACE_ID");
+			String identifier = identifierByPlaceId.get(placeId);
+			if (identifier == null)
+			{
+				identifier = "depot_" + placeId;
+				identifierByPlaceId.put(placeId, identifier);
+
+				warehouseStepDef.create_M_Warehouse(table(columns("Identifier"), values(identifier)));
+				final I_C_Location location = InterfaceWrapperHelper.newInstance(I_C_Location.class);
+				location.setC_Country_ID(StepDefConstants.COUNTRY_ID.getRepoId());
+				location.setAddress1(blankToNull(row.getTrimmed("A_ADDRESS_STREET")));
+				location.setPostal(blankToNull(row.getTrimmed("A_ADDRESS_POSTCODE")));
+				location.setCity(blankToNull(row.getTrimmed("A_ADDRESS_CITY")));
+				InterfaceWrapperHelper.saveRecord(location);
+				ctSendStepDef.setColumns("M_Warehouse", identifier, table(
+						columns("CT_PlaceId", "C_Location_ID"),
+						values(placeId, String.valueOf(location.getC_Location_ID()))));
+			}
+
+			final String earliest = row.getTrimmed("A_ORDER_TIME_EARLIEST");
+			final String latest = row.getTrimmed("A_ORDER_TIME_LATEST");
+			if (!earliest.isEmpty() && !latest.isEmpty() && windows.add(identifier + "/" + row.getTourType()))
+			{
+				final I_CT_DepotTimeWindow window = InterfaceWrapperHelper.newInstance(I_CT_DepotTimeWindow.class);
+				window.setM_Warehouse_ID(warehouseTable.get(identifier).getM_Warehouse_ID());
+				window.setM_Tour_ID(tourTable.get("N".equals(row.getTourType()) ? NIGHT_TOUR : DAY_TOUR).getM_Tour_ID());
+				window.setCT_TimeEarliest(timeOfDay(earliest));
+				window.setCT_TimeLatest(timeOfDay(latest));
+				InterfaceWrapperHelper.saveRecord(window);
+			}
+		}
+		return identifierByPlaceId;
+	}
+
+	private void createProducts(final CTUploadFile file) throws Throwable
+	{
+		// brands are the manufacturers of the products
+		final Map<String, String> brandIdentifiers = new LinkedHashMap<>();
+		for (final Row row : file.getRows())
+		{
+			final String brand = row.getItem().getBrand();
+			if (brand != null && !brandIdentifiers.containsKey(brand))
+			{
+				final String identifier = "brand_" + brandIdentifiers.size();
+				brandIdentifiers.put(brand, identifier);
+				bpartnerStepDef.metasfresh_contains_c_bpartners_without_locations(table(columns("Identifier", "Name", "IsVendor"), values(identifier, brand, "Y")));
+			}
+		}
+
+		final Map<String, List<Row>> rowsByProductNo = new LinkedHashMap<>();
+		for (final Row row : file.getRows())
+		{
+			rowsByProductNo.computeIfAbsent(row.getItem().getProductNo(), k -> new ArrayList<>()).add(row);
+		}
+
+		int accessoriesCategoryId = 0;
+		for (final Map.Entry<String, List<Row>> entry : rowsByProductNo.entrySet())
+		{
+			final String productNo = entry.getKey();
+			final Row first = entry.getValue().get(0);
+			final Item item = first.getItem();
+
+			final List<String> columns = new ArrayList<>(Arrays.asList("Identifier", "Value", "Name"));
+			final List<String> values = new ArrayList<>(Arrays.asList(productIdentifier(productNo), productNo, item.getName()));
+			if (!first.getTrimmed("ITEM_BARCODE").isEmpty())
+			{
+				columns.add("GTIN");
+				values.add(first.getTrimmed("ITEM_BARCODE"));
+			}
+			productStepDef.metasfresh_contains_m_product(table(columns, values));
+
+			final List<String> productColumns = new ArrayList<>();
+			final List<String> productValues = new ArrayList<>();
+			final BigDecimal unitWeight = first.getDecimal("ITEM_WEIGHT");
+			if (unitWeight != null)
+			{
+				productColumns.add("GrossWeight");
+				productValues.add(unitWeight.toPlainString());
+			}
+			if (item.getBrand() != null)
+			{
+				productColumns.add("Manufacturer_ID");
+				productValues.add(brandIdentifiers.get(item.getBrand()));
+			}
+			// deliveries without space (valves, sensors, ...) are the excluded category
+			final boolean isAccessory = entry.getValue().stream()
+					.allMatch(row -> row.getDecimal("ITEM_SPACE") != null && row.getDecimal("ITEM_SPACE").signum() == 0);
+			productColumns.add("M_Product_Category_ID");
+			if (isAccessory)
+			{
+				if (accessoriesCategoryId <= 0)
+				{
+					accessoriesCategoryId = getOrCreateAccessoriesCategoryId();
+					sysConfigBL.setValue(CTStopBuilder.SYSCONFIG_SpaceExcludedProductCategoryNames, ACCESSORIES_CATEGORY_NAME, ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
+				}
+				productValues.add(String.valueOf(accessoriesCategoryId));
+			}
+			else
+			{
+				productValues.add(String.valueOf(StepDefConstants.PRODUCT_CATEGORY_STANDARD_ID.getRepoId()));
+			}
+			ctSendStepDef.setColumns("M_Product", productIdentifier(productNo), table(productColumns, productValues));
+
+			priceListStepDef.add_M_ProductPrice(table(
+					columns("M_PriceList_Version_ID", "M_Product_ID", "PriceStd", "C_UOM_ID.X12DE355", "C_TaxCategory_ID.InternalName"),
+					values(PRICE_LIST_VERSION, productIdentifier(productNo), DEFAULT_PRICE, "PCE", "Normal")));
+		}
+	}
+
+	private int getOrCreateAccessoriesCategoryId()
+	{
+		final I_M_Product_Category existing = queryBL.createQueryBuilder(I_M_Product_Category.class)
+				.addEqualsFilter(I_M_Product_Category.COLUMNNAME_Name, ACCESSORIES_CATEGORY_NAME)
+				.addOnlyActiveRecordsFilter()
+				.create()
+				.first(I_M_Product_Category.class);
+		if (existing != null)
+		{
+			return existing.getM_Product_Category_ID();
+		}
+
+		final I_M_Product_Category category = InterfaceWrapperHelper.newInstance(I_M_Product_Category.class);
+		category.setAD_Org_ID(StepDefConstants.ORG_ID.getRepoId());
+		category.setValue(ACCESSORIES_CATEGORY_NAME);
+		category.setName(ACCESSORIES_CATEGORY_NAME);
+		InterfaceWrapperHelper.saveRecord(category);
+		return category.getM_Product_Category_ID();
+	}
+
+	private void createCustomers(final CTUploadFile file) throws Throwable
+	{
+		final Map<String, List<Row>> rowsByCustomerNo = new LinkedHashMap<>();
+		for (final Row row : file.getRows())
+		{
+			rowsByCustomerNo.computeIfAbsent(row.getCustomerNo(), k -> new ArrayList<>()).add(row);
+		}
+
+		for (final Map.Entry<String, List<Row>> entry : rowsByCustomerNo.entrySet())
+		{
+			final String customerNo = entry.getKey();
+			final List<Row> rows = entry.getValue();
+			final Row first = rows.get(0);
+
+			final long addressCount = rows.stream().map(row -> row.getTrimmed("Z_PLACE_ID")).distinct().count();
+			assertThat(addressCount).as("delivery addresses (Z_PLACE_ID) of customer %s: several addresses per customer are not supported", customerNo).isEqualTo(1);
+
+			bpartnerStepDef.metasfresh_contains_c_bpartners_without_locations(table(
+					columns("Identifier", "Value", "Name", "IsCustomer", "M_PricingSystem_ID"),
+					values(customerIdentifier(customerNo), customerNo, orDefault(first.getTrimmed("Z_NAME"), "Customer " + customerNo), "Y", PRICING_SYSTEM)));
+			// the price is printed in ITEM_DESCRIPTION for the customers that have a price there
+			final boolean isPriceInItemText = rows.stream().anyMatch(row -> row.getItem().getPrice() != null);
+			ctSendStepDef.setColumns("C_BPartner", customerIdentifier(customerNo), table(columns("IsCT_PriceInItemText"), values(isPriceInItemText ? "Y" : "N")));
+
+			bpartnerLocationStepDef.createC_BPartner_Location(table(
+					columns("Identifier", "C_BPartner_ID", "IsBillToDefault", "IsShipToDefault", "C_Country_ID", "City", "Postal", "Address1"),
+					values(locationIdentifier(customerNo), customerIdentifier(customerNo), "true", "true",
+							orDefault(first.getTrimmed("Z_ADDRESS_COUNTRYCODE"), "DE"), first.getTrimmed("Z_ADDRESS_CITY"), first.getTrimmed("Z_ADDRESS_POSTCODE"), first.getTrimmed("Z_ADDRESS_STREET"))));
+
+			final BigDecimal latitude = first.getDecimal("Z_ADDRESS_LATITUDE");
+			final BigDecimal longitude = first.getDecimal("Z_ADDRESS_LONGITUDE");
+			if (latitude != null || longitude != null)
+			{
+				final I_C_BPartner_Location bpLocation = bpartnerLocationTable.get(locationIdentifier(customerNo));
+				final I_C_Location location = InterfaceWrapperHelper.load(bpLocation.getC_Location_ID(), I_C_Location.class);
+				location.setLatitude(latitude);
+				location.setLongitude(longitude);
+				InterfaceWrapperHelper.saveRecord(location);
+			}
+
+			final List<String> columns = new ArrayList<>(Arrays.asList("IsCT_ReifenexpressAllowed", "CT_TourType"));
+			final List<String> values = new ArrayList<>(Arrays.asList("Y", first.getTourType()));
+			addIfNotBlank(columns, values, "EMail", firstNotBlank(rows, "Z_EMAIL"));
+			addIfNotBlank(columns, values, "CT_DriverNote", firstNotBlank(rows, "Z_ORDER_REMARK"));
+			ctSendStepDef.setColumns("C_BPartner_Location", locationIdentifier(customerNo), table(columns, values));
+		}
+	}
+
+	private void createOrders(final CTUploadFile file, final LocalDate runDate, final Map<String, String> depotIdentifiers) throws InterruptedException
+	{
+		// one order per customer, order reference (ITEM_DESCRIPTION) and tour type
+		final Map<String, List<Row>> rowsByOrder = new LinkedHashMap<>();
+		for (final Row row : file.getRows())
+		{
+			rowsByOrder.computeIfAbsent(row.getCustomerNo() + "/" + row.getItem().getOrderRef() + "/" + row.getTourType(), k -> new ArrayList<>()).add(row);
+		}
+
+		final List<String> orderColumns = columns("Identifier", "IsSOTrx", "C_BPartner_ID.Identifier", "DateOrdered", "OPT.C_BPartner_Location_ID.Identifier", "OPT.M_Warehouse_ID.Identifier");
+		final List<List<String>> orderValues = new ArrayList<>();
+		final List<String> lineColumns = columns("Identifier", "C_Order_ID.Identifier", "M_Product_ID.Identifier", "QtyEntered", "OPT.DatePromised", "OPT.M_Warehouse_ID.Identifier", "OPT.M_Shipper_ID.Identifier", "Price");
+		final List<List<String>> lineValues = new ArrayList<>();
+		final Map<String, Integer> lineCountByOrder = new LinkedHashMap<>();
+
+		int orderNo = 0;
+		int lineNo = 0;
+		for (final List<Row> rows : rowsByOrder.values())
+		{
+			final Row first = rows.get(0);
+			final String orderIdentifier = "replayOrder" + (++orderNo);
+			orderValues.add(values(orderIdentifier, "true", customerIdentifier(first.getCustomerNo()), runDate.minusDays(3).toString(),
+					locationIdentifier(first.getCustomerNo()), depotIdentifiers.get(first.getTrimmed("A_PLACE_ID"))));
+
+			final LocalDate deliveryDate = runCalendar.getDeliveryDate(runDate, CTTourType.ofCode(first.getTourType()));
+			for (final Row row : rows)
+			{
+				final Item item = row.getItem();
+				lineValues.add(values("replayLine" + (++lineNo), orderIdentifier, productIdentifier(item.getProductNo()), item.getQty().toPlainString(),
+						deliveryDate.toString(), depotIdentifiers.get(row.getTrimmed("A_PLACE_ID")), SHIPPER,
+						item.getPrice() != null ? item.getPrice().toPlainString() : DEFAULT_PRICE));
+			}
+			lineCountByOrder.put(orderIdentifier, rows.size());
+		}
+
+		orderStepDef.metasfresh_contains_c_orders(tableOfRows(orderColumns, orderValues));
+		orderLineStepDef.metasfresh_contains_c_order_lines(tableOfRows(lineColumns, lineValues));
+
+		// the tour type of the order is the one of its rows; the commission text is a column of the order line
+		orderNo = 0;
+		lineNo = 0;
+		for (final List<Row> rows : rowsByOrder.values())
+		{
+			ctSendStepDef.setColumns("C_Order", "replayOrder" + (++orderNo), table(columns("CT_TourType"), values(rows.get(0).getTourType())));
+			for (final Row row : rows)
+			{
+				lineNo++;
+				final String commissionText = row.getItem().getCommissionText();
+				if (commissionText != null && !commissionText.trim().isEmpty())
+				{
+					ctSendStepDef.setColumns("C_OrderLine", "replayLine" + lineNo, table(columns("CT_CommissionText"), values(commissionText.trim())));
+				}
+			}
+		}
+
+		for (final String orderIdentifier : lineCountByOrder.keySet())
+		{
+			orderStepDef.completeOrder(orderTable.get(orderIdentifier));
+		}
+
+		// the shipment schedules are created and recomputed asynchronously: wait before anything reads them
+		for (final Map.Entry<String, Integer> entry : lineCountByOrder.entrySet())
+		{
+			final int orderId = orderTable.get(entry.getKey()).getC_Order_ID();
+			final int expectedLineCount = entry.getValue();
+			StepDefUtil.tryAndWait(60, 1000, () -> areShipmentSchedulesReady(orderId, expectedLineCount));
+		}
+	}
+
+	private boolean areShipmentSchedulesReady(final int orderId, final int expectedLineCount)
+	{
+		final List<I_M_ShipmentSchedule> schedules = queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID, orderId)
+				.create()
+				.list();
+		return schedules.size() == expectedLineCount
+				&& schedules.stream().noneMatch(schedule -> shipmentScheduleInvalidateBL.isFlaggedForRecompute(ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID())));
+	}
+
+	// ------------------------------------------------------------------------------------------------------------
+	// final send + comparison
+	// ------------------------------------------------------------------------------------------------------------
+
+	/**
+	 * Runs the scheduler at the final send time of the run date (14:40 for the shipper of the reference data: cut-off 14:30 + 10 min) and reports
+	 * the upload of every final send (Nachttour and Tagtour) as successful, as Camel does after the SFTP put. Needs the scripted-export config
+	 * of the feature's Background.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * When the CT final send of run date "2026-11-23" is executed and reported uploaded
+	 * }</pre>
+	 */
+	@When("the CT final send of run date {string} is executed and reported uploaded")
+	public void executeFinalSend(@NonNull final String runDateString) throws java.io.IOException
+	{
+		final LocalDate runDate = LocalDate.parse(runDateString);
+		ctSendStepDef.schedulerTicks(runDate + FINAL_SEND_TIME);
+
+		final List<I_CT_Send> finalSends = queryBL.createQueryBuilder(I_CT_Send.class)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
+				.orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID)
+				.create()
+				.list();
+		assertThat(finalSends).as("final sends of run date %s (one per tour type)", runDate).hasSize(CTTourType.values().length);
+
+		final ImmutableList.Builder<Integer> ids = ImmutableList.builder();
+		for (final I_CT_Send send : finalSends)
+		{
+			final String identifier = "replayFinal" + send.getCT_TourType();
+			ctSendTable.putOrReplace(identifier, send);
+			ctSendStepDef.uploadReportedOk(identifier);
+			ids.add(send.getCT_Send_ID());
+		}
+		finalSendIds = ids.build();
+	}
+
+	/**
+	 * Compares the stops of the last final send with a CT upload file, per stop (tour x depot x delivery address x direction): weights, space, item
+	 * rows (unit weight, space, brand, price and Kommission part of the description), address fields, time windows, place ids, return codes. The
+	 * allowed differences of the replay (separator, empty skills, new order key and ERP references, order numbers, placeholders, e-mail, depot
+	 * coordinates, the depot split of one key, the pickup rows of a file read {@code without pickups}) are not differences. Fails with a report of
+	 * all differences per stop.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns <b>StopCount</b> — (required) the number of stops of the final send (and of the reference file, without its skipped pickup rows)
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Then the CT file of that final send matches CT upload file "replay-smoke.csv" with the AC33 allowed differences
+	 *   | StopCount |
+	 *   | 5         |
+	 * }</pre>
+	 */
+	@Then("the CT file of that final send matches CT upload file {string} with the AC33 allowed differences")
+	public void assertFinalSendMatches(@NonNull final String fileName, @NonNull final DataTable dataTable)
+	{
+		assertThat(finalSendIds).as("final sends (step 'the CT final send of run date ... is executed and reported uploaded')").isNotEmpty();
+		final int expectedStopCount = DataTableRows.of(dataTable).singleRow().getAsInt("StopCount");
+
+		CTUploadFile reference = CTUploadFileParser.parse(fileName);
+		if (filesWithoutPickups.contains(fileName))
+		{
+			reference = reference.withoutPickups();
+		}
+
+		final List<JsonCTStop> produced = new ArrayList<>();
+		for (final int sendId : finalSendIds)
+		{
+			produced.addAll(sendService.getStopsJson(sendId));
+		}
+
+		final List<String> diffs = CTUploadFileComparator.compare(reference, produced, expectedStopCount);
+		if (!diffs.isEmpty())
+		{
+			throw new AssertionError("The final send differs from CT upload file " + fileName + " in " + diffs.size() + " places:\n  " + String.join("\n  ", diffs));
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------------------------
+	// helpers
+	// ------------------------------------------------------------------------------------------------------------
+
+	private static String productIdentifier(final String productNo)
+	{
+		return "product_" + productNo;
+	}
+
+	private static String customerIdentifier(final String customerNo)
+	{
+		return "customer_" + customerNo;
+	}
+
+	private static String locationIdentifier(final String customerNo)
+	{
+		return "location_" + customerNo;
+	}
+
+	private static String blankToNull(final String value)
+	{
+		return value == null || value.trim().isEmpty() ? null : value;
+	}
+
+	private static String orDefault(final String value, final String defaultValue)
+	{
+		return value == null || value.trim().isEmpty() ? defaultValue : value;
+	}
+
+	private static String firstNotBlank(final List<Row> rows, final String column)
+	{
+		return rows.stream().map(row -> row.getTrimmed(column)).filter(value -> !value.isEmpty()).findFirst().orElse(null);
+	}
+
+	private static void addIfNotBlank(final List<String> columns, final List<String> values, final String column, final String value)
+	{
+		if (value != null && !value.isEmpty())
+		{
+			columns.add(column);
+			values.add(value);
+		}
+	}
+
+	private static Timestamp timeOfDay(final String hhmm)
+	{
+		final String[] parts = hhmm.split(":");
+		return Timestamp.valueOf(LocalDateTime.of(1970, 1, 1, Integer.parseInt(parts[0]), Integer.parseInt(parts[1])));
+	}
+
+	private static List<String> columns(final String... columns)
+	{
+		return Arrays.asList(columns);
+	}
+
+	private static List<String> values(final String... values)
+	{
+		return Arrays.asList(values);
+	}
+
+	private static DataTable table(final List<String> columns, final List<String> values)
+	{
+		return tableOfRows(columns, ImmutableList.of(values));
+	}
+
+	private static DataTable tableOfRows(final List<String> columns, final List<List<String>> rows)
+	{
+		final List<List<String>> raw = new ArrayList<>();
+		raw.add(columns);
+		raw.addAll(rows);
+		return DataTable.create(raw, new DataTableTypeRegistryTableConverter(new DataTableTypeRegistry(Locale.ENGLISH)));
+	}
+}
