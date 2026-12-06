@@ -1,0 +1,513 @@
+package de.metas.connecttransport.send;
+
+import de.metas.bpartner.BPartnerLocationId;
+import de.metas.deliveryplanning.DeliveryPlanningAllocRepository;
+import de.metas.deliveryplanning.DeliveryPlanningId;
+import de.metas.deliveryplanning.DeliveryPlanningRepository;
+import de.metas.deliveryplanning.DeliveryPlanningService;
+import de.metas.deliveryplanning.DeliveryInstructionRepository;
+import de.metas.deliveryplanning.DeliveryInstructionService;
+import de.metas.deliveryplanning.MeansOfTransportationService;
+import de.metas.document.dimension.DimensionService;
+import de.metas.inout.ShipmentScheduleId;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.notification.INotificationBL;
+import de.metas.organization.OrgId;
+import de.metas.shipping.MPackageRepository;
+import de.metas.shipping.ShipperId;
+import de.metas.shipping.ShipperRepository;
+import de.metas.shipping.ShipperTransportationDocSubTypeGuard;
+import de.metas.user.UserId;
+import de.metas.util.Services;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_C_BPartner;
+import org.compiere.model.I_C_BPartner_Location;
+import org.compiere.model.I_C_Country;
+import org.compiere.model.I_C_Location;
+import org.compiere.model.I_C_Order;
+import org.compiere.model.I_C_UOM;
+import org.compiere.model.I_M_Delivery_Planning;
+import org.compiere.model.I_M_Product;
+import org.compiere.model.I_M_Product_Category;
+import org.compiere.model.I_M_Shipper;
+import org.compiere.model.I_M_Warehouse;
+import org.compiere.model.X_M_Delivery_Planning;
+import org.compiere.util.Env;
+import org.compiere.util.TimeUtil;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.HashSet;
+import java.util.Set;
+
+import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
+import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
+import static org.assertj.core.api.Assertions.assertThat;
+
+public class CTScheduleSelectorTest
+{
+	private static final ZoneId ORG_ZONE = ZoneId.of("Europe/Berlin");
+	// 2026-11-23 is a Monday
+	private static final LocalDate RUN_DATE = LocalDate.of(2026, 11, 23);
+	private static final LocalDate DELIVERY_DATE = RUN_DATE;
+
+	private OrgId orgId;
+	private I_M_Shipper ctShipper;
+	private I_C_UOM uom;
+	private I_M_Warehouse warehouse;
+	private I_M_Product product;
+	private I_C_BPartner bpartner;
+
+	private final Set<ShipmentScheduleId> notScheduledOnDeliveryDay = new HashSet<>();
+	private CTScheduleSelector selector;
+	private CTPlanningEnsurer planningEnsurer;
+	private DeliveryPlanningService deliveryPlanningService;
+
+	@BeforeEach
+	public void init()
+	{
+		AdempiereTestHelper.get().init();
+		Env.setLoggedUserId(Env.getCtx(), UserId.METASFRESH);
+		Services.registerService(INotificationBL.class, Mockito.mock(INotificationBL.class));
+
+		orgId = AdempiereTestHelper.createOrgWithTimeZone(ORG_ZONE);
+
+		// the REAL planning service and repository, so that "planning created when missing" exercises the real creation code;
+		// the shipper repository is a mock that knows no shipper, i.e. the IsCreateDeliveryPlanning auto-create gate says "no" for every shipper
+		final DeliveryPlanningRepository deliveryPlanningRepository = new DeliveryPlanningRepository(Mockito.mock(DimensionService.class));
+		final DeliveryPlanningAllocRepository allocRepository = new DeliveryPlanningAllocRepository();
+		final DeliveryInstructionService instructionService = new DeliveryInstructionService(
+				deliveryPlanningRepository, allocRepository, new DeliveryInstructionRepository(Mockito.mock(DimensionService.class)), new MPackageRepository());
+		deliveryPlanningService = new DeliveryPlanningService(
+				Mockito.mock(ShipperRepository.class),
+				deliveryPlanningRepository,
+				allocRepository,
+				instructionService,
+				Mockito.mock(DimensionService.class),
+				Mockito.mock(MeansOfTransportationService.class),
+				new ShipperTransportationDocSubTypeGuard());
+
+		planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService);
+		final CTDeliveryDayFilter deliveryDayFilter = (scheduleId, runDeliveryDate) -> !notScheduledOnDeliveryDay.contains(scheduleId);
+		selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(), deliveryDayFilter, planningEnsurer);
+
+		ctShipper = shipper(true);
+
+		uom = newInstance(I_C_UOM.class);
+		saveRecord(uom);
+
+		warehouse = newInstance(I_M_Warehouse.class);
+		warehouse.setValue("DEPOT");
+		warehouse.setName("Depot");
+		warehouse.setCT_PlaceId("0-88486");
+		saveRecord(warehouse);
+
+		final I_M_Product_Category category = newInstance(I_M_Product_Category.class);
+		category.setName("Reifen");
+		saveRecord(category);
+
+		product = newInstance(I_M_Product.class);
+		product.setValue("P1");
+		product.setName("Tyre");
+		product.setC_UOM_ID(uom.getC_UOM_ID());
+		product.setM_Product_Category_ID(category.getM_Product_Category_ID());
+		product.setGrossWeight(new BigDecimal("9.80"));
+		saveRecord(product);
+
+		bpartner = newInstance(I_C_BPartner.class);
+		bpartner.setValue("19737");
+		bpartner.setName("Customer");
+		saveRecord(bpartner);
+	}
+
+	// ---------------------------------------------------------------- selection
+
+	@Test
+	public void plainOpenSchedule_selected_withLineData()
+	{
+		final ScheduleBuilder s = schedule();
+		final CTSelection selection = select();
+
+		assertThat(selection.getNotSendableAddress()).isEmpty();
+		assertThat(selection.getSelected()).hasSize(1);
+		final CTScheduleLine line = selection.getSelected().get(0);
+		assertThat(line.getShipmentScheduleId()).isEqualTo(s.id());
+		assertThat(line.getCustomerNo()).isEqualTo("19737");
+		assertThat(line.getCtPlaceId()).isEqualTo("0-88486");
+		assertThat(line.getTourType()).isEqualTo(CTTourType.NIGHT);
+		assertThat(line.getDirection()).isEqualTo(CTDirection.DELIVERY);
+		assertThat(line.getRunDate()).isEqualTo(RUN_DATE);
+		assertThat(line.getDeliveryDate()).isEqualTo(DELIVERY_DATE);
+		assertThat(line.getProductNo()).isEqualTo("P1");
+		assertThat(line.getProductCategoryName()).isEqualTo("Reifen");
+		assertThat(line.getOpenQty()).isEqualByComparingTo("4");
+		assertThat(line.getUnitGrossWeightKg()).isEqualByComparingTo("9.80");
+	}
+
+	@Test
+	public void otherShipper_notSelected()
+	{
+		schedule().shipper(shipper(false));
+		assertThat(select().getSelected()).isEmpty();
+	}
+
+	@Test
+	public void addressNotAllowed_goesToNotSendableAddress_notDropped()
+	{
+		final ScheduleBuilder s = schedule().addressAllowed(false);
+
+		final CTSelection selection = select();
+
+		assertThat(selection.getSelected()).isEmpty();
+		assertThat(selection.getNotSendableAddress()).containsExactly(s.id());
+	}
+
+	@Test
+	public void addressNotAllowed_andAlsoDeliveryStop_notListedAsNotSendable()
+	{
+		schedule().addressAllowed(false).deliveryStop(true);
+
+		final CTSelection selection = select();
+
+		assertThat(selection.getSelected()).isEmpty();
+		assertThat(selection.getNotSendableAddress()).isEmpty();
+	}
+
+	@Test
+	public void otherShipper_andAddressNotAllowed_notListedAsNotSendable()
+	{
+		schedule().shipper(shipper(false)).addressAllowed(false);
+
+		final CTSelection selection = select();
+
+		assertThat(selection.getSelected()).isEmpty();
+		assertThat(selection.getNotSendableAddress()).isEmpty();
+	}
+
+	@Test
+	public void deliveryStop_notSelected()
+	{
+		schedule().deliveryStop(true);
+		assertThat(select().getSelected()).isEmpty();
+	}
+
+	@Test
+	public void processedOrClosed_notSelected()
+	{
+		schedule().processed(true);
+		schedule().closed(true);
+		assertThat(select().getSelected()).isEmpty();
+	}
+
+	@Test
+	public void alreadyFinallySent_notSelected()
+	{
+		final ScheduleBuilder s = schedule();
+		planning(s, null, true);
+		assertThat(select().getSelected()).isEmpty();
+	}
+
+	@Test
+	public void futureEffectiveDate_notSelected()
+	{
+		schedule().deliveryDate(DELIVERY_DATE.plusDays(1));
+		assertThat(select().getSelected()).isEmpty();
+	}
+
+	@Test
+	public void overdueEffectiveDate_selected()
+	{
+		schedule().deliveryDate(DELIVERY_DATE.minusDays(3));
+		assertThat(select().getSelected()).hasSize(1);
+	}
+
+	@Test
+	public void effectiveDateIsTheOverrideWhenSet()
+	{
+		// DeliveryDate would be due, the override is in the future
+		schedule().deliveryDate(DELIVERY_DATE.minusDays(1)).deliveryDateOverride(DELIVERY_DATE.plusDays(2));
+		assertThat(select().getSelected()).isEmpty();
+	}
+
+	@Test
+	public void deliveryDayStubSaysNotScheduled_notSelected()
+	{
+		final ScheduleBuilder s = schedule();
+		notScheduledOnDeliveryDay.add(s.id());
+		assertThat(select().getSelected()).isEmpty();
+	}
+
+	@Test
+	public void ctDeliveredPlanning_withOpenSchedule_notSelected()
+	{
+		final ScheduleBuilder s = schedule();
+		planning(s, X_M_Delivery_Planning.CT_STATUS_D, false);
+		assertThat(select().getSelected()).isEmpty();
+	}
+
+	@Test
+	public void deliveredPlanning_plusNewerOpenPlanning_selectedViaTheNewer()
+	{
+		final ScheduleBuilder s = schedule();
+		planning(s, X_M_Delivery_Planning.CT_STATUS_D, false);
+		planning(s, null, false); // the remainder's planning (D36), created later => higher ID
+
+		assertThat(select().getSelected()).hasSize(1);
+	}
+
+	@Test
+	public void newerDeliveredPlanning_olderOpen_notSelected()
+	{
+		final ScheduleBuilder s = schedule();
+		planning(s, null, false);
+		planning(s, X_M_Delivery_Planning.CT_STATUS_D, false);
+
+		assertThat(select().getSelected()).isEmpty();
+	}
+
+	@Test
+	public void noStock_stillSelected()
+	{
+		// QtyOnHand / QtyReserved are never looked at (D23): open qty 4, nothing on stock
+		schedule().qtyOrdered("4").qtyOnHand("0");
+		assertThat(select().getSelected()).hasSize(1);
+	}
+
+	@Test
+	public void openQtyZero_notSelected()
+	{
+		schedule().qtyOrdered("4").qtyDelivered("4");
+		assertThat(select().getSelected()).isEmpty();
+	}
+
+	@Test
+	public void openQtyIsOrderedMinusDelivered()
+	{
+		schedule().qtyOrdered("10").qtyDelivered("3");
+		assertThat(select().getSelected().get(0).getOpenQty()).isEqualByComparingTo("7");
+	}
+
+	@Test
+	public void qtyOrderedOverrideWins()
+	{
+		schedule().qtyOrdered("10").qtyOrderedOverride("6").qtyDelivered("1");
+		assertThat(select().getSelected().get(0).getOpenQty()).isEqualByComparingTo("5");
+	}
+
+	@Test
+	public void reEnteredOrderWithLock_selected()
+	{
+		// D27: a case-(d) re-entered order keeps IsCT_Locked = Y until the next final send; the lock must NOT exclude it
+		final ScheduleBuilder s = schedule().locked(true);
+		planning(s, null, false);
+
+		assertThat(select().getSelected()).hasSize(1);
+	}
+
+	@Test
+	public void orderTourTypeOverride_winsOverLocation()
+	{
+		schedule().locationTourType(X_M_Delivery_Planning.CT_TOURTYPE_N).orderTourType(X_M_Delivery_Planning.CT_TOURTYPE_T);
+
+		assertThat(select(CTTourType.NIGHT).getSelected()).isEmpty();
+		assertThat(select(CTTourType.DAY).getSelected()).hasSize(1);
+	}
+
+	@Test
+	public void noOrderOverride_locationTourTypeUsed()
+	{
+		schedule().locationTourType(X_M_Delivery_Planning.CT_TOURTYPE_T);
+
+		assertThat(select(CTTourType.NIGHT).getSelected()).isEmpty();
+		assertThat(select(CTTourType.DAY).getSelected()).hasSize(1);
+	}
+
+	@Test
+	public void neitherOrderNorLocationHasTourType_notSelected()
+	{
+		schedule().locationTourType(null);
+		assertThat(select().getSelected()).isEmpty();
+	}
+
+	// ---------------------------------------------------------------- planning
+
+	@Test
+	public void planningCreatedWhenMissing_evenThoughShipperDoesNotAutoCreate()
+	{
+		final ScheduleBuilder s = schedule();
+		assertThat(ctShipper.isCreateDeliveryPlanning()).isFalse();
+		// the auto-create gate (used by the AFTER_NEW interceptor) says "no" for this shipper ...
+		assertThat(deliveryPlanningService.isAutoCreateEnabled(ShipperId.ofRepoId(ctShipper.getM_Shipper_ID()))).isFalse();
+		assertThat(planningEnsurer.getCurrentPlanning(s.id())).isEmpty();
+
+		// ... yet the ensurer creates the planning through DeliveryPlanningService.generateOutgoingDeliveryPlanning
+		final DeliveryPlanningId planningId = planningEnsurer.ensureCurrentPlanning(s.id());
+
+		final I_M_Delivery_Planning planning = InterfaceWrapperHelper.load(planningId, I_M_Delivery_Planning.class);
+		assertThat(planning.getM_ShipmentSchedule_ID()).isEqualTo(s.id().getRepoId());
+		assertThat(planning.getTransportDirection()).isEqualTo(X_M_Delivery_Planning.TRANSPORTDIRECTION_Outgoing);
+	}
+
+	@Test
+	public void existingPlanningReused_newestWins()
+	{
+		final ScheduleBuilder s = schedule();
+		final I_M_Delivery_Planning older = planning(s, X_M_Delivery_Planning.CT_STATUS_D, false);
+		final I_M_Delivery_Planning newer = planning(s, null, false);
+
+		final DeliveryPlanningId planningId = planningEnsurer.ensureCurrentPlanning(s.id());
+
+		assertThat(planningId.getRepoId()).isEqualTo(newer.getM_Delivery_Planning_ID());
+		assertThat(planningId.getRepoId()).isGreaterThan(older.getM_Delivery_Planning_ID());
+		assertThat(planningEnsurer.ensureCurrentPlanning(s.id())).isEqualTo(planningId); // idempotent, nothing created
+		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_M_Delivery_Planning.class).create().count()).isEqualTo(2);
+	}
+
+	// ---------------------------------------------------------------- helpers
+
+	private CTSelection select()
+	{
+		return select(CTTourType.NIGHT);
+	}
+
+	private CTSelection select(final CTTourType tourType)
+	{
+		return selector.select(CTDueSend.builder()
+				.runDate(RUN_DATE)
+				.deliveryDate(DELIVERY_DATE)
+				.tourType(tourType)
+				.isFinal(false)
+				.slotStart(Instant.parse("2026-11-23T05:30:00Z"))
+				.build());
+	}
+
+	private I_M_Shipper shipper(final boolean ctEnabled)
+	{
+		final I_M_Shipper shipper = newInstance(I_M_Shipper.class);
+		shipper.setAD_Org_ID(orgId.getRepoId());
+		shipper.setName("Shipper" + ctEnabled);
+		shipper.setIsCT_Enabled(ctEnabled);
+		shipper.setIsCreateDeliveryPlanning(false);
+		saveRecord(shipper);
+		return shipper;
+	}
+
+	private I_M_Delivery_Planning planning(final ScheduleBuilder s, final String ctStatus, final boolean finalSent)
+	{
+		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);
+		planning.setTransportDirection(X_M_Delivery_Planning.TRANSPORTDIRECTION_Outgoing);
+		planning.setM_ShipmentSchedule_ID(s.id().getRepoId());
+		planning.setCT_Status(ctStatus);
+		planning.setIsCT_FinalSent(finalSent);
+		saveRecord(planning);
+		return planning;
+	}
+
+	private static I_C_Location newCLocation()
+	{
+		final I_C_Country country = newInstance(I_C_Country.class);
+		country.setCountryCode("DE");
+		saveRecord(country);
+		final I_C_Location cLocation = newInstance(I_C_Location.class);
+		cLocation.setC_Country_ID(country.getC_Country_ID());
+		cLocation.setPostal("88486");
+		saveRecord(cLocation);
+		return cLocation;
+	}
+
+	private ScheduleBuilder schedule()
+	{
+		return new ScheduleBuilder();
+	}
+
+	private class ScheduleBuilder
+	{
+		private final I_M_ShipmentSchedule record = newInstance(I_M_ShipmentSchedule.class);
+		private final I_C_BPartner_Location location = newInstance(I_C_BPartner_Location.class);
+		private final I_C_Order order = newInstance(I_C_Order.class);
+		private final I_C_Location cLocation = newCLocation();
+		private String locationTourType = X_M_Delivery_Planning.CT_TOURTYPE_N;
+		private boolean addressAllowed = true;
+		private String orderTourType;
+		private I_M_Shipper shipper = ctShipper;
+		private LocalDate deliveryDate = DELIVERY_DATE;
+		private LocalDate deliveryDateOverride;
+		private BigDecimal qtyOrdered = new BigDecimal("4");
+		private BigDecimal qtyOrderedOverride;
+		private BigDecimal qtyDelivered = BigDecimal.ZERO;
+		private boolean processed;
+		private boolean closed;
+		private boolean deliveryStop;
+		private boolean locked;
+		private BigDecimal qtyOnHand = BigDecimal.ZERO;
+
+		ScheduleBuilder()
+		{
+			saveAll();
+		}
+
+		ScheduleBuilder shipper(final I_M_Shipper v) { shipper = v; return saveAll(); }
+		ScheduleBuilder addressAllowed(final boolean v) { addressAllowed = v; return saveAll(); }
+		ScheduleBuilder locationTourType(final String v) { locationTourType = v; return saveAll(); }
+		ScheduleBuilder orderTourType(final String v) { orderTourType = v; return saveAll(); }
+		ScheduleBuilder deliveryDate(final LocalDate v) { deliveryDate = v; return saveAll(); }
+		ScheduleBuilder deliveryDateOverride(final LocalDate v) { deliveryDateOverride = v; return saveAll(); }
+		ScheduleBuilder qtyOrdered(final String v) { qtyOrdered = new BigDecimal(v); return saveAll(); }
+		ScheduleBuilder qtyOrderedOverride(final String v) { qtyOrderedOverride = new BigDecimal(v); return saveAll(); }
+		ScheduleBuilder qtyDelivered(final String v) { qtyDelivered = new BigDecimal(v); return saveAll(); }
+		ScheduleBuilder qtyOnHand(final String v) { qtyOnHand = new BigDecimal(v); return saveAll(); }
+		ScheduleBuilder processed(final boolean v) { processed = v; return saveAll(); }
+		ScheduleBuilder closed(final boolean v) { closed = v; return saveAll(); }
+		ScheduleBuilder deliveryStop(final boolean v) { deliveryStop = v; return saveAll(); }
+		ScheduleBuilder locked(final boolean v) { locked = v; return saveAll(); }
+
+		ShipmentScheduleId id()
+		{
+			return ShipmentScheduleId.ofRepoId(record.getM_ShipmentSchedule_ID());
+		}
+
+		private ScheduleBuilder saveAll()
+		{
+			location.setC_BPartner_ID(bpartner.getC_BPartner_ID());
+			location.setC_Location_ID(cLocation.getC_Location_ID());
+			location.setIsCT_ReifenexpressAllowed(addressAllowed);
+			location.setCT_TourType(locationTourType);
+			saveRecord(location);
+
+			order.setAD_Org_ID(orgId.getRepoId());
+			order.setDocumentNo("7676526");
+			order.setCT_TourType(orderTourType);
+			order.setC_BPartner_ID(bpartner.getC_BPartner_ID());
+			order.setC_BPartner_Location_ID(location.getC_BPartner_Location_ID());
+			order.setC_BPartner_Location_Value_ID(cLocation.getC_Location_ID());
+			saveRecord(order);
+
+			record.setAD_Org_ID(orgId.getRepoId());
+			record.setC_Order_ID(order.getC_Order_ID());
+			record.setC_BPartner_ID(bpartner.getC_BPartner_ID());
+			record.setC_BPartner_Location_ID(location.getC_BPartner_Location_ID());
+			record.setM_Warehouse_ID(warehouse.getM_Warehouse_ID());
+			record.setM_Product_ID(product.getM_Product_ID());
+			record.setM_Shipper_ID(shipper.getM_Shipper_ID());
+			record.setDeliveryDate(TimeUtil.asTimestamp(deliveryDate.atTime(8, 0).atZone(ORG_ZONE)));
+			record.setDeliveryDate_Override(deliveryDateOverride == null ? null : TimeUtil.asTimestamp(deliveryDateOverride.atTime(8, 0).atZone(ORG_ZONE)));
+			record.setQtyOrdered_Calculated(qtyOrdered);
+			record.setQtyOrdered_Override(qtyOrderedOverride);
+			record.setQtyDelivered(qtyDelivered);
+			record.setQtyOnHand(qtyOnHand);
+			record.setProcessed(processed);
+			record.setIsClosed(closed);
+			record.setIsDeliveryStop(deliveryStop);
+			record.setIsCT_Locked(locked);
+			saveRecord(record);
+			return this;
+		}
+	}
+}
