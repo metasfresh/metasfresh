@@ -22,9 +22,9 @@
 
 package de.metas.cucumber.stepdefs.tax;
 
-import de.metas.acct.api.AccountId;
 import de.metas.acct.accounts.TaxAccountsRepository;
 import de.metas.acct.accounts.TaxAcctType;
+import de.metas.acct.api.AccountId;
 import de.metas.acct.api.AcctSchema;
 import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.IAcctSchemaBL;
