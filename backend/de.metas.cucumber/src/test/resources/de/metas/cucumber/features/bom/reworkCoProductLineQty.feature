@@ -4,7 +4,7 @@
 @ghActions:run_on_executor3
 Feature: Rework co-product BOM line with a negative quantity
 ## F00500: Product BOM
-  # me03 33508, milestone 1: the manual rework flow. The rework quantity is typed on the co-product (CP) BOM line as a
+  # The manual rework flow. The rework quantity is typed on the co-product (CP) BOM line as a
   # NEGATIVE quantity (an output). These scenarios pin that such a line saves, is copied by "PP_Product_BOM CopyFrom"
   # and is planned onto the manufacturing order as a negative PP_Order_BOMLine.QtyRequiered.
 
@@ -37,10 +37,10 @@ Feature: Rework co-product BOM line with a negative quantity
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S33508_TC2
+  @Id:S_reworkLine_savesAndPlans
   Scenario: A rework co-product line saves with a negative quantity and plans the rework on the order
     # BOM A: absolute quantities per finished good (raw 1.15 KGM, rework -0.375 KGM).
-    # BOM B: percentage quantities (raw 115 %, rework -15 %), the shape of the real BOM 2006813.
+    # BOM B: percentage quantities (raw 115 %, rework -15 %).
     Given metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
       | bomA       | mainProd                | 2021-01-02 | bomAVersion                          |
@@ -76,7 +76,7 @@ Feature: Rework co-product BOM line with a negative quantity
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S33508_TC3
+  @Id:S_reworkLine_copyFromBom
   Scenario: Copy from BOM keeps the rework line's negative quantity
     # The target BOM belongs to a SEPARATE product with no lines: the step "metasfresh contains PP_Product_BOM" reuses an
     # existing BOM of the same product, and CopyFromBOM returns without copying when source = target or when the target has lines.

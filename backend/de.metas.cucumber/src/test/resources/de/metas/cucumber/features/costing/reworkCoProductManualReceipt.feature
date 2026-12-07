@@ -64,9 +64,9 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
       | bom        | mainProd                | 2021-01-02 | bomVersion                           |
     And metasfresh contains PP_Product_BOMLines
-      | Identifier  | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | ValidFrom  | QtyBatch | ComponentType |
-      | inputLine   | bom                          | rawProduct              | 2021-01-02 | 30       | CO            |
-      | reworkLine  | bom                          | reworkProd              | 2021-01-02 | -5.625   | CP            |
+      | Identifier | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | ValidFrom  | QtyBatch | ComponentType |
+      | inputLine  | bom                          | rawProduct              | 2021-01-02 | 30       | CO            |
+      | reworkLine | bom                          | reworkProd              | 2021-01-02 | -5.625   | CP            |
     And the PP_Product_BOM identified by bom is completed
 
     And load AD_Workflow:
@@ -85,15 +85,15 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S33508_TC4a
+  @Id:S_reworkReceipt_postCalculation
   Scenario: By-hand rework receipt, order distributed by Post calculation
     # The rework TU holds exactly the received kg (the TU quantity must equal the packing instruction's).
     And metasfresh contains M_HU_PI_Item_Product:
-      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty   | ValidFrom  |
+      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty    | ValidFrom  |
       | reworkProdItem                     | packTUItem                 | reworkProd              | 16.875 | 2022-01-01 |
     And update current costs
       | M_Product_ID | CurrentCostPrice |
-      | mainProd     | 0 CHF |
+      | mainProd     | 0 CHF            |
     And create PP_Order:
       | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
       | ppOrder                | MOP         | mainProd                | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
@@ -108,7 +108,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     # The by-hand rework receipt on the rework BOM line.
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | reworkBomLine       | reworkHU           | N               | 0     | N               | 1     | N               | 16.875        | reworkProdItem                     |
+      | ppOrder     | reworkBomLine       | reworkHU           | N               | 0     | N               | 1     | N               | 16.875      | reworkProdItem                     |
     When complete planning for PP_Order:
       | PP_Order_ID.Identifier |
       | ppOrder                |
@@ -118,18 +118,18 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | ppOrder    | CL        |
     And after not more than 60s, PP_Cost_Collector are found:
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType |
-      | reworkReceiptCostCollector      | ppOrder                | reworkProd              | -16.875 | CO        | MixVariance       |
+      | reworkReceiptCostCollector      | ppOrder                | reworkProd              | -16.875     | CO        | MixVariance       |
     And Wait until documents reworkReceiptCostCollector are posted
     And PP_Order_Cost are found:
       | PP_Order_ID.Identifier | M_Product_ID.Identifier | M_CostElement_ID     | PP_Order_Cost_TrxType | CurrentCostPrice |
       | ppOrder                | rawProduct              | MovingAverageInvoice | MI                    | 5 CHF            |
       | ppOrder                | reworkProd              | MovingAverageInvoice | CO                    | 8 CHF            |
-    # G9: the receipt is valued at the rework product's current cost x received kg, not at the carve.
+    # The receipt is valued at the rework product's current cost x received kg, not at the carve.
     And Fact_Acct records are matching
-      | Record_ID                  | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty        |
-      | reworkReceiptCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 135 | 0         | 16.875 KGM  |
-      | reworkReceiptCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 135 | -16.875 KGM |
-    # Post calculation fills PostCalculationAmt (REQUIREMENTS TC4 (a) names CumulatedAmt; the step reads PostCalculationAmt, same figures).
+      | Record_ID                  | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty         |
+      | reworkReceiptCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 135       | 0         | 16.875 KGM  |
+      | reworkReceiptCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 135       | -16.875 KGM |
+    # Post calculation fills PP_Order_Cost.PostCalculationAmt, which this step reads.
     And PP_Order_Cost are found:
       | PP_Order_ID.Identifier | M_Product_ID.Identifier | M_CostElement_ID     | PP_Order_Cost_TrxType | PostCalculationAmt |
       | ppOrder                | rawProduct              | MovingAverageInvoice | MI                    | 450                |
@@ -150,16 +150,16 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S33508_TC4b_closeSelection
+  @Id:S_reworkReceipt_closeSelection
   Scenario Outline: Close selection leaves the residual on WIP (documented gap)
     # Close selection does not distribute the cost difference today; this outline documents that behaviour and is changed when the distribution on every close path is built.
     # The rework TU holds exactly the received kg (the TU quantity must equal the packing instruction's).
     And metasfresh contains M_HU_PI_Item_Product:
-      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty   | ValidFrom  |
+      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty  | ValidFrom  |
       | reworkProdItem                     | packTUItem                 | reworkProd              | <kg> | 2022-01-01 |
     And update current costs
       | M_Product_ID | CurrentCostPrice |
-      | mainProd     | <fgCost> CHF |
+      | mainProd     | <fgCost> CHF     |
     And create PP_Order:
       | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
       | ppOrder                | MOP         | mainProd                | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
@@ -189,15 +189,15 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | ppOrderDraft | DR        |
     And after not more than 60s, PP_Cost_Collector are found:
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType |
-      | reworkReceiptCostCollector      | ppOrder                | reworkProd              | -<kg> | CO        | MixVariance       |
+      | reworkReceiptCostCollector      | ppOrder                | reworkProd              | -<kg>       | CO        | MixVariance       |
     And Wait until documents reworkReceiptCostCollector are posted
     And PP_Order_Cost are found:
       | PP_Order_ID.Identifier | M_Product_ID.Identifier | M_CostElement_ID     | PP_Order_Cost_TrxType | CurrentCostPrice |
       | ppOrder                | rawProduct              | MovingAverageInvoice | MI                    | 5 CHF            |
       | ppOrder                | reworkProd              | MovingAverageInvoice | CO                    | 8 CHF            |
-    # G9: the receipt is valued at the rework product's current cost x received kg, not at the carve.
+    # The receipt is valued at the rework product's current cost x received kg, not at the carve.
     And Fact_Acct records are matching
-      | Record_ID                  | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty        |
+      | Record_ID                  | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty       |
       | reworkReceiptCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | <receipt> | 0         | <kg> KGM  |
       | reworkReceiptCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | <receipt> | -<kg> KGM |
     And no PP_Cost_Collector of type CostDifferenceDistribution exists for PP_Order ppOrder
@@ -210,24 +210,24 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | acctSchema      | mainProd     | MovingAverageInvoice | <fgCost> CHF     |
 
     Examples:
-      | fgCost | kg     | receipt | wip | source       |
-      | 0      | 16.875 | 135     | 315 | order 630019 |
-      | 105    | 16.875 | 135     | 0   | scenario 1   |
-      | 0      | 15     | 120     | 330 | scenario 8   |
-      | 105    | 15     | 120     | 15  | scenario 6   |
+      | fgCost | kg     | receipt | wip |
+      | 0      | 16.875 | 135     | 315 |
+      | 105    | 16.875 | 135     | 0   |
+      | 0      | 15     | 120     | 330 |
+      | 105    | 15     | 120     | 15  |
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S33508_TC4b_docActionClose
+  @Id:S_reworkReceipt_docActionClose
   Scenario Outline: Document action Close leaves the residual on WIP (documented gap)
-    # The document action Close does not distribute the cost difference today; this outline documents that behaviour and is changed when the distribution on every close path is built.
+    # The document action Close does not distribute the cost difference today (wip 330 = 315 + (135 - 120): the finished good's residual plus the rework carve minus the rework receipt); this outline documents that behaviour and is changed when the distribution on every close path is built.
     # The rework TU holds exactly the received kg (the TU quantity must equal the packing instruction's).
     And metasfresh contains M_HU_PI_Item_Product:
-      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty   | ValidFrom  |
+      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty  | ValidFrom  |
       | reworkProdItem                     | packTUItem                 | reworkProd              | <kg> | 2022-01-01 |
     And update current costs
       | M_Product_ID | CurrentCostPrice |
-      | mainProd     | <fgCost> CHF |
+      | mainProd     | <fgCost> CHF     |
     And create PP_Order:
       | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
       | ppOrder                | MOP         | mainProd                | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
@@ -252,15 +252,15 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | ppOrder    | CL        |
     And after not more than 60s, PP_Cost_Collector are found:
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType |
-      | reworkReceiptCostCollector      | ppOrder                | reworkProd              | -<kg> | CO        | MixVariance       |
+      | reworkReceiptCostCollector      | ppOrder                | reworkProd              | -<kg>       | CO        | MixVariance       |
     And Wait until documents reworkReceiptCostCollector are posted
     And PP_Order_Cost are found:
       | PP_Order_ID.Identifier | M_Product_ID.Identifier | M_CostElement_ID     | PP_Order_Cost_TrxType | CurrentCostPrice |
       | ppOrder                | rawProduct              | MovingAverageInvoice | MI                    | 5 CHF            |
       | ppOrder                | reworkProd              | MovingAverageInvoice | CO                    | 8 CHF            |
-    # G9: the receipt is valued at the rework product's current cost x received kg, not at the carve.
+    # The receipt is valued at the rework product's current cost x received kg, not at the carve.
     And Fact_Acct records are matching
-      | Record_ID                  | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty        |
+      | Record_ID                  | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty       |
       | reworkReceiptCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | <receipt> | 0         | <kg> KGM  |
       | reworkReceiptCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | <receipt> | -<kg> KGM |
     And no PP_Cost_Collector of type CostDifferenceDistribution exists for PP_Order ppOrder
@@ -273,7 +273,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | acctSchema      | mainProd     | MovingAverageInvoice | <fgCost> CHF     |
 
     Examples:
-      | fgCost | kg     | receipt | wip | source                                                                                                                                              |
-      | 0      | 16.875 | 135     | 315 | scenario 3                                                                                                                                          |
-      | 105    | 16.875 | 135     | 0   | scenario 2                                                                                                                                          |
-      | 0      | 15     | 120     | 330 | rule: TC4 formula 315 + (135 - 120); measured for Close selection, scenario 8; the document action Close never distributes, PPOrderBL.java:389-397 |
+      | fgCost | kg     | receipt | wip |
+      | 0      | 16.875 | 135     | 315 |
+      | 105    | 16.875 | 135     | 0   |
+      | 0      | 15     | 120     | 330 |
