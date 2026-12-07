@@ -16,6 +16,11 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
+/**
+ * Repository Tables: C_Tax_Acct
+ * <p>
+ * Repository Cluster: TaxAccountsRepository
+ */
 @Repository
 public class TaxAccountsRepository
 {
