@@ -2,15 +2,20 @@ package de.metas.frontend_testing.expectations;
 
 import com.google.common.base.Stopwatch;
 import de.metas.acct.api.AcctSchema;
+import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.IAcctSchemaDAO;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import de.metas.costing.CostElementId;
+import de.metas.costing.CurrentCost;
+import de.metas.costing.CurrentCostQuery;
+import de.metas.costing.ICurrentCostsRepository;
 import de.metas.product.ProductId;
 import de.metas.util.Services;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_Fact_Acct;
-import org.compiere.model.I_M_Cost;
 import org.compiere.model.I_M_CostElement;
 import org.compiere.model.I_M_Product_Acct;
 import org.eevolution.api.CostCollectorType;
@@ -28,6 +33,7 @@ import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_PP_Order_Qty;
 import de.metas.logging.LogManager;
+import de.metas.organization.OrgId;
 import de.metas.quantity.Quantity;
 import de.metas.quantity.Quantitys;
 import de.metas.uom.UomId;
@@ -54,6 +60,8 @@ public class AssertManufacturingExpectationsCommand
 {
 	@NonNull private static final Logger logger = LogManager.getLogger(AssertPickingExpectationsCommand.class);
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final IPPOrderDAO ppOrderDAO = Services.get(IPPOrderDAO.class);
+	@NonNull private final IAcctSchemaDAO acctSchemaDAO = Services.get(IAcctSchemaDAO.class);
 	@NonNull private final AssertExpectationsCommandServices services;
 	@NonNull private final MasterdataContext context;
 
@@ -108,7 +116,7 @@ public class AssertManufacturingExpectationsCommand
 
 			if (expectation.getDocStatus() != null || expectation.getCostDifference() != null)
 			{
-				final I_PP_Order order = Services.get(IPPOrderDAO.class).getById(ppOrderId);
+				final I_PP_Order order = ppOrderDAO.getById(ppOrderId);
 				if (expectation.getDocStatus() != null)
 				{
 					assertThat(order.getDocStatus()).as("docStatus").isEqualTo(expectation.getDocStatus());
@@ -149,7 +157,7 @@ public class AssertManufacturingExpectationsCommand
 
 			if (expectation.getCurrentCostPrices() != null)
 			{
-				expectation.getCurrentCostPrices().forEach(this::assertCurrentCostPrice);
+				expectation.getCurrentCostPrices().forEach((productIdentifier, expectedPrice) -> assertCurrentCostPrice(ppOrderId, productIdentifier, expectedPrice));
 			}
 		});
 	}
@@ -262,10 +270,9 @@ public class AssertManufacturingExpectationsCommand
 				.reduce(BigDecimal.ZERO, BigDecimal::add);
 	}
 
-	private void assertCurrentCostPrice(final String productIdentifier, final BigDecimal expectedPrice)
+	private void assertCurrentCostPrice(final PPOrderId ppOrderId, final String productIdentifier, final BigDecimal expectedPrice)
 	{
 		final ProductId productId = context.getId(Identifier.ofString(productIdentifier), ProductId.class);
-		final IAcctSchemaDAO acctSchemaDAO = Services.get(IAcctSchemaDAO.class);
 		final AcctSchema acctSchema = acctSchemaDAO.getByClientAndOrg(MasterdataContext.CLIENT_ID, MasterdataContext.ORG_ID);
 
 		final List<CostElementId> costElementIds = queryBL.createQueryBuilder(I_M_CostElement.class)
@@ -273,19 +280,45 @@ public class AssertManufacturingExpectationsCommand
 				.create()
 				.listIds(CostElementId::ofRepoId);
 
-		final List<I_M_Cost> costs = queryBL.createQueryBuilder(I_M_Cost.class)
-				.addEqualsFilter(I_M_Cost.COLUMNNAME_M_Product_ID, productId)
-				.addEqualsFilter(I_M_Cost.COLUMNNAME_C_AcctSchema_ID, acctSchema.getId())
-				.addInArrayFilter(I_M_Cost.COLUMNNAME_M_CostElement_ID, costElementIds)
-				.create()
-				.list();
+		final OrgId orderOrgId = OrgId.ofRepoId(ppOrderDAO.getById(ppOrderId).getAD_Org_ID());
+		final List<CurrentCost> costs = retrieveCostsToAssert(services.currentCostsRepository, productId, acctSchema.getId(), costElementIds, orderOrgId);
 
 		softlyPutContext("currentCostPrices." + productIdentifier, costs);
-		assertThat(costs).as("currentCostPrices: M_Cost rows of " + productIdentifier + " for costing method " + acctSchema.getCosting().getCostingMethod()).isNotEmpty();
-		for (final I_M_Cost cost : costs)
+		softlyPutContext("currentCostPrices.costingMethod", acctSchema.getCosting().getCostingMethod());
+		assertCostsHavePrice(costs, productIdentifier, expectedPrice);
+	}
+
+	static void assertCostsHavePrice(final List<CurrentCost> costs, final String productIdentifier, final BigDecimal expectedPrice)
+	{
+		assertThat(costs).as("currentCostPrices: M_Cost rows of " + productIdentifier).isNotEmpty();
+		for (final CurrentCost cost : costs)
 		{
-			assertThat(cost.getCurrentCostPrice()).as("currentCostPrices." + productIdentifier).isEqualByComparingTo(expectedPrice);
+			assertThat(cost.getCostPrice().getOwnCostPrice().toBigDecimal()).as("currentCostPrices." + productIdentifier).isEqualByComparingTo(expectedPrice);
 		}
+	}
+
+	/**
+	 * Only the rows an order can have booked: under {@code CostingLevel} O the system keeps one {@code M_Cost} row per org
+	 * and an order books only its own org's row; under {@code CostingLevel} C the one row has {@code AD_Org_ID} 0.
+	 */
+	static List<CurrentCost> retrieveCostsToAssert(
+			@NonNull final ICurrentCostsRepository currentCostsRepository,
+			@NonNull final ProductId productId,
+			@NonNull final AcctSchemaId acctSchemaId,
+			@NonNull final List<CostElementId> costElementIds,
+			@NonNull final OrgId orderOrgId)
+	{
+		final ImmutableList.Builder<CurrentCost> result = ImmutableList.builder();
+		for (final OrgId orgId : ImmutableSet.of(orderOrgId, OrgId.ANY))
+		{
+			result.addAll(currentCostsRepository.list(CurrentCostQuery.builder()
+					.orgId(orgId)
+					.productId(productId)
+					.acctSchemaId(acctSchemaId)
+					.costElementIds(costElementIds)
+					.build()));
+		}
+		return result.build();
 	}
 
 	private void assertIssuedHUs(final List<JsonManufacturingExpectation.IssuedHU> expectations, final ArrayList<I_PP_Order_Qty> actuals)
