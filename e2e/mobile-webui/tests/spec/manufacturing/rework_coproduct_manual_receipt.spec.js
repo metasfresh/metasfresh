@@ -57,7 +57,17 @@ const createMasterdata = async ({ fgCost }) =>
         language: 'en_US',
         request: {
             login: { user: { language: 'en_US' } },
-            mobileConfig: { manufacturing: { isScanResourceRequired: false } },
+            // the receive-target settings are set explicitly: the config is merged onto the global one, which differs between instances
+            // (finished good: the single pallet is selected right away; rework: the chooser is shown and a new TU is picked)
+            mobileConfig: {
+                manufacturing: {
+                    isScanResourceRequired: false,
+                    isAllowFinishedGoodsReceiveToLU: true,
+                    isAllowFinishedGoodsReceiveToTU: false,
+                    isSkipFinishedGoodsReceiveTargetStep: true,
+                    isCaptureCatchWeightAtReceipt: false,
+                },
+            },
             // the jobs list is capped by the launchers limit and sorted by DocumentNo; the orders of the sibling specs that
             // share the one E2E DB would crowd this spec's order out of the list
             sysconfigs: { [SYSCONFIG_LaunchersLimit]: '10000' },
