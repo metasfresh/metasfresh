@@ -1,6 +1,5 @@
 package de.metas.acct.gljournal_sap.interceptor;
 
-import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.gljournal_sap.SAPGLJournal;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
@@ -22,21 +21,16 @@ public class SAP_GLJournalLine
 {
 	@NonNull private final SAPGLJournalService glJournalService;
 
-	/**
-	 * Pre-fills {@code TaxSOPOType} on every save (UI or not): a new line without a value, and a line whose tax changed.
-	 * A new line that already has a value (copied, entered by the user or set by the callout) keeps it.
-	 */
-	@ModelChange(timings = { ModelValidator.TYPE_BEFORE_NEW, ModelValidator.TYPE_BEFORE_CHANGE })
-	public void beforeSave_updateTaxSOPOType(final I_SAP_GLJournalLine record, final ModelChangeType timing)
+	@ModelChange(timings = ModelValidator.TYPE_BEFORE_NEW)
+	public void beforeNew_updateTaxSOPOType(final I_SAP_GLJournalLine record)
 	{
-		final boolean update = timing.isNew()
-				? record.getTaxSOPOType() == null
-				: InterfaceWrapperHelper.isValueChanged(record, I_SAP_GLJournalLine.COLUMNNAME_C_Tax_ID);
-		if (update)
-		{
-			final AcctSchemaId acctSchemaId = glJournalService.getAcctSchemaId(SAPGLJournalId.ofRepoId(record.getSAP_GLJournal_ID()));
-			glJournalService.updateTaxSOPOType(record, acctSchemaId);
-		}
+		glJournalService.updateTaxSOPOTypeIfEmpty(record);
+	}
+
+	@ModelChange(timings = ModelValidator.TYPE_BEFORE_CHANGE, ifColumnsChanged = I_SAP_GLJournalLine.COLUMNNAME_C_Tax_ID)
+	public void beforeChange_updateTaxSOPOType(final I_SAP_GLJournalLine record)
+	{
+		glJournalService.updateTaxSOPOType(record);
 	}
 
 	@ModelChange(timings = { ModelValidator.TYPE_AFTER_NEW, ModelValidator.TYPE_AFTER_CHANGE })

@@ -151,7 +151,7 @@ public class SAPGLJournal
 	}
 
 	/**
-	 * @return the lines that have a tax and no {@code TaxSOPOType}; completion refuses them
+	 * @return the lines that have a tax and no {@code TaxSOPOType}
 	 */
 	@NonNull
 	public ImmutableList<SAPGLJournalLine> getLinesWithTaxAndNoTaxSOPOType()

@@ -1,5 +1,6 @@
 -- SAP GL Journal lines created before SAP_GLJournalLine.TaxSOPOType existed: set the VAT direction to Purchase ('P'),
--- which reproduces the posting these lines got until now (the tax account was always the input-VAT account).
+-- which reproduces the VAT code these lines got until now (the VAT code was always the purchase code, Doc.isSOTrx() = N).
+-- The accounts are stored on the lines and do not change.
 -- Not touched: lines without a tax, and old "calculate tax" lines (SAP_CalculateTax=Y, SAP_DetermineTaxBase=N, no Parent_ID);
 -- those keep posting as before and stay empty.
 SELECT backup_table('SAP_GLJournalLine');

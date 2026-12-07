@@ -326,7 +326,6 @@ public class SAPGLJournalLoaderAndSaver
 			InterfaceWrapperHelper.save(lineRecord);
 			lineId = extractId(lineRecord);
 			line.assignId(lineId);
-			// the model interceptor may have filled the value while saving
 			line.updateTaxSOPOTypeFromSavedRecord(TaxSOPOType.ofNullableCode(lineRecord.getTaxSOPOType()));
 
 			savedLineIds.add(lineId);

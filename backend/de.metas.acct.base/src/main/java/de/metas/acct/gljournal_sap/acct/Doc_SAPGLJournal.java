@@ -11,6 +11,7 @@ import de.metas.acct.gljournal_sap.SAPGLJournal;
 import de.metas.acct.gljournal_sap.SAPGLJournalCurrencyConversionCtx;
 import de.metas.acct.gljournal_sap.SAPGLJournalLine;
 import de.metas.acct.gljournal_sap.TaxSOPOType;
+import de.metas.i18n.TranslatableStrings;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalCurrencyConverter;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalLoaderAndSaver;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalTaxProvider;
@@ -149,7 +150,7 @@ public class Doc_SAPGLJournal extends Doc<DocLine<?>>
 			final TaxSOPOType taxSOPOType = line.getTaxSOPOType();
 			if (taxSOPOType == null)
 			{
-				throw newPostingException().setDetailMessage("SAP_GLJournalLine.TaxSOPOType missing on line " + line.getLine());
+				throw newPostingException().setDetailMessage(TranslatableStrings.adMessage(SAPGLJournal.MSG_TaxSOPOTypeMissing, glJournalTaxProvider.describeLine(line)));
 			}
 			factLine.setTaxIdAndUpdateVatCode(line.getTaxId(), taxSOPOType.isSales(), VATCodeAmountType.Tax);
 		}
@@ -187,7 +188,7 @@ public class Doc_SAPGLJournal extends Doc<DocLine<?>>
 		final TaxSOPOType taxSOPOType = grossLine.getTaxSOPOType();
 		if (taxSOPOType == null)
 		{
-			// a line without a stored VAT direction (an old line) posts as before
+			// a line without a stored VAT direction (an old line) posts by debit / credit, with the purchase VAT code
 			createLegs_withoutTaxSOPOType(fact, netAndTax);
 		}
 		else if (!isReverseCharge)

@@ -77,8 +77,13 @@ public class SAPGLJournalRepository
 	@NonNull
 	public AcctSchemaId getAcctSchemaId(@NonNull final SAPGLJournalId glJournalId)
 	{
-		final I_SAP_GLJournal record = InterfaceWrapperHelper.load(glJournalId, I_SAP_GLJournal.class);
-		return AcctSchemaId.ofRepoId(record.getC_AcctSchema_ID());
+		return AcctSchemaId.ofRepoId(getRecordById(glJournalId).getC_AcctSchema_ID());
+	}
+
+	@NonNull
+	private static I_SAP_GLJournal getRecordById(@NonNull final SAPGLJournalId glJournalId)
+	{
+		return InterfaceWrapperHelper.load(glJournalId, I_SAP_GLJournal.class);
 	}
 
 	public DocStatus getDocStatus(final SAPGLJournalId glJournalId)

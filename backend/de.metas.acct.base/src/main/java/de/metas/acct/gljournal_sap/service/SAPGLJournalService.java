@@ -255,6 +255,26 @@ public class SAPGLJournalService
 	}
 
 	/**
+	 * Calls {@link #updateTaxSOPOType(I_SAP_GLJournalLine, AcctSchemaId)} with the accounting schema of the line's journal.
+	 */
+	public void updateTaxSOPOType(@NonNull final I_SAP_GLJournalLine record)
+	{
+		updateTaxSOPOType(record, getAcctSchemaId(SAPGLJournalId.ofRepoId(record.getSAP_GLJournal_ID())));
+	}
+
+	/**
+	 * Calls {@link #updateTaxSOPOType(I_SAP_GLJournalLine)} only when the record has no {@code TaxSOPOType} yet:
+	 * a value that is already set (copied, entered by the user or set by the callout) stays.
+	 */
+	public void updateTaxSOPOTypeIfEmpty(@NonNull final I_SAP_GLJournalLine record)
+	{
+		if (record.getTaxSOPOType() == null)
+		{
+			updateTaxSOPOType(record);
+		}
+	}
+
+	/**
 	 * Sets {@code TaxSOPOType} on the record: empty without tax, else the suggestion (which may be empty).
 	 * Does nothing for a generated tax line ({@code Parent_ID} set): it keeps the value copied from its base line.
 	 */
@@ -336,11 +356,11 @@ public class SAPGLJournalService
 
 		// 4. the account type
 		final AccountType accountType = context.getLineAccountType();
-		if (accountType == AccountType.Revenue)
+		if (accountType != null && accountType.isRevenue())
 		{
 			return TaxSOPOType.SALES;
 		}
-		if (accountType == AccountType.Expense)
+		if (accountType != null && accountType.isExpense())
 		{
 			return TaxSOPOType.PURCHASE;
 		}

@@ -31,9 +31,7 @@ import de.metas.acct.api.AcctSchema;
 import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.IAccountDAO;
 import de.metas.acct.api.IAcctSchemaBL;
-import de.metas.acct.accounts.TaxAccountsRepository;
 import de.metas.acct.api.impl.ElementValueId;
-import de.metas.acct.accounts.TaxAcctType;
 import de.metas.acct.gljournal_sap.PostingSign;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
@@ -77,7 +75,6 @@ import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
@@ -134,12 +131,10 @@ public class SAP_GLJournal_StepDef
 	private final CurrencyRepository currencyRepository = SpringContextHolder.instance.getBean(CurrencyRepository.class);
 	private final GLCategoryRepository glCategoryRepository = SpringContextHolder.instance.getBean(GLCategoryRepository.class);
 	private final IAcctSchemaBL acctSchemaBL = Services.get(IAcctSchemaBL.class);
-	private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
+	@NonNull private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
 	private final ICurrencyDAO currencyDAO = Services.get(ICurrencyDAO.class);
 	private final IDocTypeDAO docTypeDAO = Services.get(IDocTypeDAO.class);
 	private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
-	private final TaxAccountsRepository taxAccountsRepository = SpringContextHolder.instance.getBean(TaxAccountsRepository.class);
 
 	/**
 	 * Creates drafted SAP GL journal headers in the primary accounting schema of {@link StepDefConstants#CLIENT_ID}, organisation {@link StepDefConstants#ORG_ID} unless {@code AD_Org_ID} is given,
@@ -421,16 +416,11 @@ public class SAP_GLJournal_StepDef
 
 		final SAPGLJournalId journalId = row.getAsIdentifier(I_SAP_GLJournal.COLUMNNAME_SAP_GLJournal_ID).lookupNotNullIdIn(glJournalTable);
 		final int lineNo = row.getAsInt(I_SAP_GLJournalLine.COLUMNNAME_Line);
-		final I_SAP_GLJournalLine record = queryBL.createQueryBuilder(I_SAP_GLJournalLine.class)
-				.addEqualsFilter(I_SAP_GLJournalLine.COLUMNNAME_SAP_GLJournal_ID, journalId)
-				.addEqualsFilter(I_SAP_GLJournalLine.COLUMNNAME_Line, lineNo)
-				.create()
-				.firstOnly(I_SAP_GLJournalLine.class);
-		if (record == null)
-		{
-			throw new AdempiereException("No SAP_GLJournalLine found for SAP_GLJournal_ID=" + journalId.getRepoId() + ", Line=" + lineNo);
-		}
-		return record;
+		return glJournalService.getById(journalId).getLines().stream()
+				.filter(line -> line.getLine().toInt() == lineNo)
+				.map(line -> loadLine(line.getIdNotNull()))
+				.findFirst()
+				.orElseThrow(() -> new AdempiereException("No SAP_GLJournalLine found for SAP_GLJournal_ID=" + journalId.getRepoId() + ", Line=" + lineNo));
 	}
 
 	private ElementValueId getElementValueId(@NonNull final I_SAP_GLJournalLine record)
@@ -549,10 +539,7 @@ public class SAP_GLJournal_StepDef
 
 	private int countLines(@NonNull final SAPGLJournalId journalId)
 	{
-		return queryBL.createQueryBuilder(I_SAP_GLJournalLine.class)
-				.addEqualsFilter(I_SAP_GLJournalLine.COLUMNNAME_SAP_GLJournal_ID, journalId)
-				.create()
-				.count();
+		return glJournalService.getById(journalId).getLines().size();
 	}
 
 	private void assertFailsWithLines(
@@ -589,7 +576,7 @@ public class SAP_GLJournal_StepDef
 		final I_SAP_GLJournalLine line = loadLine(glJournalLineTable.getId(StepDefDataIdentifier.ofString(lineIdentifier)));
 		final TaxId taxId = taxTable.getId(StepDefDataIdentifier.ofString(taxIdentifier));
 		final AcctSchemaId acctSchemaId = acctSchemaBL.getPrimaryAcctSchema(StepDefConstants.CLIENT_ID).getId();
-		final AccountId dueAccountId = taxAccountsRepository.getAccounts(taxId, acctSchemaId).getAccount(TaxAcctType.TaxDue).orElseThrow(() -> new AdempiereException("No TaxDue account for " + taxId)).getAccountId();
+		final AccountId dueAccountId = glJournalService.getTaxProvider().getTaxAccount(taxId, acctSchemaId, TaxSOPOType.SALES).getAccountId();
 
 		assertThat(line.getC_ValidCombination_ID())
 				.as("C_ValidCombination_ID of the line " + lineIdentifier + " vs T_Due_Acct of " + taxIdentifier)

@@ -1062,11 +1062,11 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | partner    | 2026-10-30 | EUR           |
       | zeroTax    | 2026-10-30 | EUR           |
     And metasfresh contains SAP_GLJournalLines:
-      | Identifier   | SAP_GLJournal_ID | PostingSign | Amount | Account_ID | C_Tax_ID | SAP_CalculateTax | C_BPartner_ID |
-      | partnerLine  | partner          | C           | 119.00 | revenue    | tax19    | Y                | customer      |
-      | partnerCnt   | partner          | D           | 119.00 | counter    |          |                  |               |
-      | zeroTaxLine  | zeroTax          | C           | 100.00 | revenue    | tax0     | Y                |               |
-      | zeroTaxCnt   | zeroTax          | D           | 100.00 | counter    |          |                  |               |
+      | Identifier  | SAP_GLJournal_ID | PostingSign | Amount | Account_ID | C_Tax_ID | SAP_CalculateTax | C_BPartner_ID |
+      | partnerLine | partner          | C           | 119.00 | revenue    | tax19    | Y                | customer      |
+      | partnerCnt  | partner          | D           | 119.00 | counter    |          |                  |               |
+      | zeroTaxLine | zeroTax          | C           | 100.00 | revenue    | tax0     | Y                |               |
+      | zeroTaxCnt  | zeroTax          | D           | 100.00 | counter    |          |                  |               |
     And metasfresh has SAP_GLJournalLines:
       | Identifier  | TaxSOPOType |
       | partnerLine | S           |

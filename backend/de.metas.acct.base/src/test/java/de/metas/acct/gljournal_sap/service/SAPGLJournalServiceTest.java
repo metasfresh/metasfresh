@@ -9,6 +9,7 @@ import de.metas.acct.api.ChartOfAccountsId;
 import de.metas.acct.api.IAccountDAO;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.gljournal_sap.PostingSign;
+import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.TaxSOPOType;
 import de.metas.acct.gljournal_sap.model.I_SAP_GLJournalLine;
 import de.metas.acct.open_items.FAOpenItemsService;
@@ -67,6 +68,7 @@ class SAPGLJournalServiceTest
 
 	private IAccountDAO accountDAO;
 	private TaxAccountsRepository taxAccountsRepository;
+	private SAPGLJournalRepository glJournalRepository;
 	private SAPGLJournalService service;
 
 	@BeforeEach
@@ -108,8 +110,9 @@ class SAPGLJournalServiceTest
 		when(elementValueService.getById(CREDIT_ELEMENT_VALUE_ID)).thenReturn(lineElementValue);
 
 		taxAccountsRepository = mock(TaxAccountsRepository.class);
+		glJournalRepository = mock(SAPGLJournalRepository.class);
 		service = new SAPGLJournalService(
-				mock(SAPGLJournalRepository.class),
+				glJournalRepository,
 				mock(SAPGLJournalCurrencyConverter.class),
 				new SAPGLJournalTaxProvider(taxAccountsRepository, mock(MoneyService.class), elementValueService),
 				elementValueService,
@@ -171,6 +174,34 @@ class SAPGLJournalServiceTest
 
 			// the tax accounts of the given accounting schema decide: the line account is the tax credit account => Purchase
 			assertThat(line.getTaxSOPOType()).isEqualTo(TaxSOPOType.PURCHASE.getCode());
+		}
+
+		@Test
+		void ifEmpty_fillsEmptyValue_andKeepsExistingValue()
+		{
+			when(glJournalRepository.getAcctSchemaId(SAPGLJournalId.ofRepoId(999))).thenReturn(ACCT_SCHEMA_ID);
+			when(taxAccountsRepository.getAccountsIfExists(TAX_ID, ACCT_SCHEMA_ID)).thenReturn(Optional.of(taxAccounts()));
+			givenAccount(DUE_ACCOUNT_ID, DUE_ELEMENT_VALUE_ID);
+			givenAccount(CREDIT_ACCOUNT_ID, CREDIT_ELEMENT_VALUE_ID);
+
+			final I_SAP_GLJournalLine emptyLine = newLine();
+			service.updateTaxSOPOTypeIfEmpty(emptyLine);
+			assertThat(emptyLine.getTaxSOPOType()).as("empty value is filled").isEqualTo(TaxSOPOType.PURCHASE.getCode());
+
+			final I_SAP_GLJournalLine lineWithValue = newLine();
+			lineWithValue.setTaxSOPOType(TaxSOPOType.SALES.getCode());
+			service.updateTaxSOPOTypeIfEmpty(lineWithValue);
+			assertThat(lineWithValue.getTaxSOPOType()).as("existing value stays").isEqualTo(TaxSOPOType.SALES.getCode());
+		}
+
+		private I_SAP_GLJournalLine newLine()
+		{
+			final I_SAP_GLJournalLine line = newInstance(I_SAP_GLJournalLine.class);
+			line.setSAP_GLJournal_ID(999);
+			line.setC_Tax_ID(TAX_ID.getRepoId());
+			line.setC_ValidCombination_ID(LINE_ACCOUNT_ID.getRepoId());
+			line.setPostingSign(PostingSign.DEBIT.getCode());
+			return line;
 		}
 	}
 

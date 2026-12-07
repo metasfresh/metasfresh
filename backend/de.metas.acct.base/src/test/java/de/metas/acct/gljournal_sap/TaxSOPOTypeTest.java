@@ -29,4 +29,11 @@ class TaxSOPOTypeTest
 		assertThat(TaxSOPOType.SALES.isSales()).isTrue();
 		assertThat(TaxSOPOType.PURCHASE.isSales()).isFalse();
 	}
+
+	@Test
+	void isPurchase()
+	{
+		assertThat(TaxSOPOType.PURCHASE.isPurchase()).isTrue();
+		assertThat(TaxSOPOType.SALES.isPurchase()).isFalse();
+	}
 }

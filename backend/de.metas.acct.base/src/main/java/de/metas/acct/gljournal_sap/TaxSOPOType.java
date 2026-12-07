@@ -49,4 +49,6 @@ public enum TaxSOPOType implements ReferenceListAwareEnum
 	}
 
 	public boolean isSales() {return this == SALES;}
+
+	public boolean isPurchase() {return this == PURCHASE;}
 }
