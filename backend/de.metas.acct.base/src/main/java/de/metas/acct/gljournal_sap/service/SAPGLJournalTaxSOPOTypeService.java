@@ -10,6 +10,7 @@ import de.metas.acct.gljournal_sap.PostingSign;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.TaxSOPOType;
 import de.metas.acct.model.I_SAP_GLJournalLine;
+import de.metas.common.util.CoalesceUtil;
 import de.metas.elementvalue.AccountType;
 import de.metas.elementvalue.ElementValueService;
 import de.metas.tax.api.ITaxBL;
@@ -18,7 +19,7 @@ import de.metas.tax.api.Tax;
 import de.metas.tax.api.TaxId;
 import de.metas.util.Services;
 import lombok.NonNull;
-import org.adempiere.exceptions.AdempiereException;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
@@ -28,23 +29,14 @@ import javax.annotation.Nullable;
  * The decision itself is {@link SAPGLJournalTaxSOPOTypeRule}; this service only collects its input.
  */
 @Service
+@RequiredArgsConstructor
 public class SAPGLJournalTaxSOPOTypeService
 {
 	private final ITaxBL taxBL = Services.get(ITaxBL.class);
 	private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
-	private final SAPGLJournalRepository glJournalRepository;
-	private final TaxAccountsRepository taxAccountsRepository;
-	private final ElementValueService elementValueService;
-
-	public SAPGLJournalTaxSOPOTypeService(
-			@NonNull final SAPGLJournalRepository glJournalRepository,
-			@NonNull final TaxAccountsRepository taxAccountsRepository,
-			@NonNull final ElementValueService elementValueService)
-	{
-		this.glJournalRepository = glJournalRepository;
-		this.taxAccountsRepository = taxAccountsRepository;
-		this.elementValueService = elementValueService;
-	}
+	@NonNull private final SAPGLJournalRepository glJournalRepository;
+	@NonNull private final TaxAccountsRepository taxAccountsRepository;
+	@NonNull private final ElementValueService elementValueService;
 
 	/**
 	 * @return the suggested VAT direction, or {@code null} when it cannot be decided yet (no account or no posting sign)
@@ -61,23 +53,14 @@ public class SAPGLJournalTaxSOPOTypeService
 		final ElementValueId lineElementValueId = lineAccountId != null ? getElementValueId(lineAccountId) : null;
 		final AccountType lineAccountType = lineElementValueId != null ? elementValueService.getById(lineElementValueId).getAccountType() : null;
 
-		ElementValueId taxDueElementValueId = null;
-		ElementValueId taxCreditElementValueId = null;
-		try
-		{
-			final TaxAccounts taxAccounts = taxAccountsRepository.getAccounts(taxId, acctSchemaId);
-			taxDueElementValueId = getElementValueId(taxAccounts.getT_Due_Acct().getAccountId());
-			taxCreditElementValueId = getElementValueId(taxAccounts.getT_Credit_Acct().getAccountId());
-		}
-		catch (final AdempiereException ex)
-		{
-			// no C_Tax_Acct row for this tax and accounting schema: the tax accounts cannot take part in the decision
-		}
+		// no C_Tax_Acct row for this tax and accounting schema: the tax accounts do not take part in the decision
+		final TaxAccounts taxAccounts = taxAccountsRepository.getAccountsIfExists(taxId, acctSchemaId).orElse(null);
+		final ElementValueId taxDueElementValueId = taxAccounts != null ? getElementValueId(taxAccounts.getT_Due_Acct().getAccountId()) : null;
+		final ElementValueId taxCreditElementValueId = taxAccounts != null ? getElementValueId(taxAccounts.getT_Credit_Acct().getAccountId()) : null;
 
-		final SOPOType taxSOPOType = tax.getSopoType();
 		return SAPGLJournalTaxSOPOTypeRule.decide(SAPGLJournalTaxSOPOTypeRule.Input.builder()
 				.reverseCharge(tax.isReverseCharge())
-				.taxSOPOType(taxSOPOType != null ? taxSOPOType : SOPOType.BOTH)
+				.taxSOPOType(CoalesceUtil.coalesceNotNull(tax.getSopoType(), SOPOType.BOTH))
 				.lineElementValueId(lineElementValueId)
 				.taxDueElementValueId(taxDueElementValueId)
 				.taxCreditElementValueId(taxCreditElementValueId)

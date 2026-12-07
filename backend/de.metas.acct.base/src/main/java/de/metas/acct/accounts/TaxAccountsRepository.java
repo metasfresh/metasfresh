@@ -13,6 +13,8 @@ import org.adempiere.exceptions.AdempiereException;
 import org.compiere.model.I_C_Tax_Acct;
 import org.springframework.stereotype.Repository;
 
+import java.util.Optional;
+
 @Repository
 public class TaxAccountsRepository
 {
@@ -26,13 +28,17 @@ public class TaxAccountsRepository
 
 	public TaxAccounts getAccounts(@NonNull final TaxId taxId, @NonNull final AcctSchemaId acctSchemaId)
 	{
+		return getAccountsIfExists(taxId, acctSchemaId)
+				.orElseThrow(() -> new AdempiereException("No Tax accounts defined for " + taxId + " and " + acctSchemaId));
+	}
+
+	/**
+	 * @return the tax accounts, or empty when there is no {@code C_Tax_Acct} row for the tax and the accounting schema
+	 */
+	public Optional<TaxAccounts> getAccountsIfExists(@NonNull final TaxId taxId, @NonNull final AcctSchemaId acctSchemaId)
+	{
 		final ImmutableMap<AcctSchemaId, TaxAccounts> map = cache.getOrLoad(taxId, this::retrieveAccounts);
-		final TaxAccounts accounts = map.get(acctSchemaId);
-		if (accounts == null)
-		{
-			throw new AdempiereException("No Tax accounts defined for " + taxId + " and " + acctSchemaId);
-		}
-		return accounts;
+		return Optional.ofNullable(map.get(acctSchemaId));
 	}
 
 	private ImmutableMap<AcctSchemaId, TaxAccounts> retrieveAccounts(@NonNull final TaxId taxId)

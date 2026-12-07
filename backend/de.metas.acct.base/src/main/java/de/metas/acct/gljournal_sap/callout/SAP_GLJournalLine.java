@@ -11,6 +11,7 @@ import de.metas.money.Money;
 import de.metas.util.Services;
 import de.metas.util.lang.SeqNo;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.callout.annotations.Callout;
 import org.adempiere.ad.callout.annotations.CalloutMethod;
 import org.adempiere.ad.callout.api.ICalloutRecord;
@@ -25,18 +26,11 @@ import javax.annotation.PostConstruct;
 @Callout(value = I_SAP_GLJournalLine.class, recursionAvoidanceLevel = Callout.RecursionAvoidanceLevel.CalloutMethod)
 @TabCallout(I_SAP_GLJournalLine.class)
 @Component
+@RequiredArgsConstructor
 public class SAP_GLJournalLine implements ITabCallout
 {
-	private final SAPGLJournalService glJournalService;
-	private final SAPGLJournalTaxSOPOTypeService taxSOPOTypeService;
-
-	public SAP_GLJournalLine(
-			@NonNull final SAPGLJournalService glJournalService,
-			@NonNull final SAPGLJournalTaxSOPOTypeService taxSOPOTypeService)
-	{
-		this.glJournalService = glJournalService;
-		this.taxSOPOTypeService = taxSOPOTypeService;
-	}
+	@NonNull private final SAPGLJournalService glJournalService;
+	@NonNull private final SAPGLJournalTaxSOPOTypeService taxSOPOTypeService;
 
 	@PostConstruct
 	public void postConstruct()

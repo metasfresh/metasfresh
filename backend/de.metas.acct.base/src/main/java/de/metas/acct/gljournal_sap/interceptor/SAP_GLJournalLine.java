@@ -7,6 +7,7 @@ import de.metas.acct.gljournal_sap.service.SAPGLJournalService;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalTaxSOPOTypeService;
 import de.metas.acct.model.I_SAP_GLJournalLine;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.modelvalidator.ModelChangeType;
 import org.adempiere.ad.modelvalidator.annotations.Interceptor;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
@@ -16,18 +17,11 @@ import org.springframework.stereotype.Component;
 
 @Interceptor(I_SAP_GLJournalLine.class)
 @Component
+@RequiredArgsConstructor
 public class SAP_GLJournalLine
 {
-	private final SAPGLJournalService glJournalService;
-	private final SAPGLJournalTaxSOPOTypeService taxSOPOTypeService;
-
-	public SAP_GLJournalLine(
-			@NonNull final SAPGLJournalService glJournalService,
-			@NonNull final SAPGLJournalTaxSOPOTypeService taxSOPOTypeService)
-	{
-		this.glJournalService = glJournalService;
-		this.taxSOPOTypeService = taxSOPOTypeService;
-	}
+	@NonNull private final SAPGLJournalService glJournalService;
+	@NonNull private final SAPGLJournalTaxSOPOTypeService taxSOPOTypeService;
 
 	/**
 	 * Pre-fills {@code TaxSOPOType} on every save (UI or not): a new line without a value, and a line whose tax changed.
