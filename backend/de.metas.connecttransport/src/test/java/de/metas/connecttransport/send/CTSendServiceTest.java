@@ -129,7 +129,7 @@ public class CTSendServiceTest
 		nightTour = tour("Nachttour", X_CT_Send.CT_TOURTYPE_N);
 		dayTour = tour("Tagtour", X_CT_Send.CT_TOURTYPE_T);
 
-		final I_C_Location depotLocation = newCLocation("Depotweg 1", "88486", "Depotstadt");
+		final I_C_Location depotLocation = newCLocation("Depotweg 1", "55500", "Depotstadt");
 		warehouse = newInstance(I_M_Warehouse.class);
 		warehouse.setValue("DEPOT");
 		warehouse.setName("Depot Nord");
@@ -397,7 +397,7 @@ public class CTSendServiceTest
 		assertThat(stop.getSpace()).isEqualByComparingTo("4");
 		assertThat(stop.getDepotName()).isEqualTo("Depot Nord");
 		assertThat(stop.getDepotAddress1()).isEqualTo("Depotweg 1");
-		assertThat(stop.getDepotPostal()).isEqualTo("88486");
+		assertThat(stop.getDepotPostal()).isEqualTo("55500");
 		assertThat(stop.getDepotCity()).isEqualTo("Depotstadt");
 		assertThat(stop.getDepotCountryCode()).isEqualTo("DE");
 		assertThat(stop.getDepotPlaceId()).isEqualTo("0-90001");
@@ -435,6 +435,22 @@ public class CTSendServiceTest
 		assertThat(other.getCustomerName()).isEqualTo("Muster Kunde");
 		assertThat(other.getItems().get(0).getShipmentScheduleId()).isEqualTo(second.id().getRepoId());
 		assertThat(other.getItems().get(0).getCommissionText()).isNull();
+	}
+
+	@Test
+	public void json_locationWithoutCoordinates_sendsNullNotZero()
+	{
+		// A delivery address with no coordinates must send empty lat/long, not 0 (0,0 is a real but wrong location).
+		// The generated I_C_Location getter returns BigDecimal.ZERO for a NULL column, so toJson must null-check first.
+		final ScheduleBuilder s = schedule().noCoordinates();
+
+		final CTSendResult result = service.send(due(MON, MON, CTTourType.NIGHT, false));
+
+		final JsonCTStop stop = service.getStopsJson(result.getSendId()).stream()
+				.filter(st -> st.getStopKey().contains("-" + s.location.getC_BPartner_Location_ID() + "-"))
+				.findFirst().get();
+		assertThat(stop.getLatitude()).as("latitude").isNull();
+		assertThat(stop.getLongitude()).as("longitude").isNull();
 	}
 
 	// ---------------------------------------------------------------- export invocation
@@ -629,6 +645,15 @@ public class CTSendServiceTest
 		ScheduleBuilder bpartnerName(final String v) { bpartnerName = v; return saveAll(); }
 		ScheduleBuilder email(final String v) { email = v; return saveAll(); }
 		ScheduleBuilder driverNote(final String v) { driverNote = v; return saveAll(); }
+
+		/** Clears the delivery address coordinates (NULL columns) — a location metasfresh has no lat/long for. */
+		ScheduleBuilder noCoordinates()
+		{
+			cLocation.setLatitude(null);
+			cLocation.setLongitude(null);
+			saveRecord(cLocation);
+			return this;
+		}
 
 		ShipmentScheduleId id()
 		{

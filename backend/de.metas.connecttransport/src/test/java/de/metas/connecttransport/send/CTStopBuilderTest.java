@@ -49,7 +49,7 @@ public class CTStopBuilderTest
 				.orderNo(orderNo)
 				.customerNo("10001")
 				.bpartnerLocationId(BPartnerLocationId.ofRepoId(BPartnerId.ofRepoId(2000001), 1012345))
-				.ctPlaceId("0-88486")
+				.ctPlaceId("0-55500")
 				.direction(CTDirection.DELIVERY)
 				.warehouseId(WarehouseId.ofRepoId(1000001))
 				.tourType(CTTourType.NIGHT)
@@ -75,7 +75,7 @@ public class CTStopBuilderTest
 
 		assertThat(stops).hasSize(1);
 		final CTStop stop = stops.get(0);
-		assertThat(stop.getKey()).isEqualTo("20261123-N-1012345-D-0-88486");
+		assertThat(stop.getKey()).isEqualTo("20261123-N-1012345-D-0-55500");
 		assertThat(stop.getItems()).hasSize(4);
 		assertThat(stop.getWeightKg()).isEqualByComparingTo("132.84");
 		assertThat(stop.getSpace()).isEqualByComparingTo("11");
@@ -124,11 +124,11 @@ public class CTStopBuilderTest
 	public void sameAddressTwoDepots_twoStops_distinctKeys()
 	{
 		final List<CTStop> stops = builder.build(ImmutableList.of(
-				line("5000030", "1", "10.00", "Reifen").ctPlaceId("0-88427").warehouseId(WarehouseId.ofRepoId(1000001)).build(),
-				line("5000031", "1", "10.00", "Reifen").ctPlaceId("0-88486").warehouseId(WarehouseId.ofRepoId(1000002)).build()));
+				line("5000030", "1", "10.00", "Reifen").ctPlaceId("0-55501").warehouseId(WarehouseId.ofRepoId(1000001)).build(),
+				line("5000031", "1", "10.00", "Reifen").ctPlaceId("0-55500").warehouseId(WarehouseId.ofRepoId(1000002)).build()));
 
 		assertThat(stops).hasSize(2);
-		assertThat(stops).extracting(CTStop::getKey).containsExactlyInAnyOrder("20261123-N-1012345-D-0-88427", "20261123-N-1012345-D-0-88486");
+		assertThat(stops).extracting(CTStop::getKey).containsExactlyInAnyOrder("20261123-N-1012345-D-0-55501", "20261123-N-1012345-D-0-55500");
 		assertThat(stops).extracting(CTStop::getWarehouseId).containsExactlyInAnyOrder(WarehouseId.ofRepoId(1000001), WarehouseId.ofRepoId(1000002));
 	}
 
@@ -154,7 +154,7 @@ public class CTStopBuilderTest
 		assertThat(stops).hasSize(2);
 		final CTStop pickup = stops.stream().filter(s -> s.getDirection() == CTDirection.PICKUP).findFirst().get();
 		assertThat(pickup.getSpace()).isEqualByComparingTo("0");
-		assertThat(pickup.getKey()).isEqualTo("20261123-N-1012345-P-0-88486");
+		assertThat(pickup.getKey()).isEqualTo("20261123-N-1012345-P-0-55500");
 	}
 
 	@Test
@@ -171,7 +171,7 @@ public class CTStopBuilderTest
 	@Test
 	public void keyLongerThan48_throws_neverTruncates()
 	{
-		final CTScheduleLine tooLong = line("5000060", "1", "1.00", "Reifen").ctPlaceId("0-884868848688486884868848688486").build();
+		final CTScheduleLine tooLong = line("5000060", "1", "1.00", "Reifen").ctPlaceId("0-555005550055500555005550055500").build();
 
 		assertThatThrownBy(() -> builder.build(ImmutableList.of(tooLong))).isInstanceOf(AdempiereException.class);
 	}

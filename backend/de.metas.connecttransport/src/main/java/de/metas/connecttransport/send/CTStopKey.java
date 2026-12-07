@@ -9,7 +9,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 
 /**
- * Stop key {@code <run yyyymmdd>-<N|T>-<C_BPartner_Location_ID>-<D|P>-<CT_PlaceId>}, e.g. {@code 20261123-N-1012345-D-0-88486}.
+ * Stop key {@code <run yyyymmdd>-<N|T>-<C_BPartner_Location_ID>-<D|P>-<CT_PlaceId>}, e.g. {@code 20261123-N-1012345-D-0-55500}.
  */
 public final class CTStopKey
 {

@@ -524,8 +524,10 @@ public class CTSendService
 				.postal(address != null ? address.getPostal() : null)
 				.city(address != null ? address.getCity() : null)
 				.countryCode(getCountryCode(address))
-				.latitude(address != null ? address.getLatitude() : null)
-				.longitude(address != null ? address.getLongitude() : null)
+				// The generated I_C_Location getter returns BigDecimal.ZERO for a NULL column, so a null-check is required:
+				// a location without coordinates must send empty, not 0 (0,0 is a real but wrong location).
+				.latitude(address != null && !InterfaceWrapperHelper.isNull(address, I_C_Location.COLUMNNAME_Latitude) ? address.getLatitude() : null)
+				.longitude(address != null && !InterfaceWrapperHelper.isNull(address, I_C_Location.COLUMNNAME_Longitude) ? address.getLongitude() : null)
 				.email(StringUtils.trimBlankToNull(location.getEMail()))
 				.driverNote(StringUtils.trimBlankToNull(location.getCT_DriverNote()))
 				.deliveryAgreementText(stop.getDirection() == CTDirection.DELIVERY && shipper != null ? StringUtils.trimBlankToNull(shipper.getCT_DeliveryAgreementText()) : null)

@@ -22,7 +22,7 @@ public class CTScheduleLine
 	@NonNull String orderNo;
 	@NonNull String customerNo;
 	@NonNull BPartnerLocationId bpartnerLocationId;
-	/** {@code CT_PlaceId} of the address, e.g. {@code 0-88486}; part of the stop key. */
+	/** {@code CT_PlaceId} of the address, e.g. {@code 0-55500}; part of the stop key. */
 	@NonNull String ctPlaceId;
 	@NonNull CTDirection direction;
 	@NonNull WarehouseId warehouseId;
