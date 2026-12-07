@@ -33,15 +33,32 @@ import java.util.regex.Pattern;
  * <li>the depot coordinates {@code A_ADDRESS_LATITUDE/LONGITUDE} (sent empty);</li>
  * <li>the depot split of one reference key: {@code ORDER_WEIGHT} / {@code ORDER_SPACE} of an old key that spans several depots are compared
  * as the sum of the new per-depot stops of the same tour and address;</li>
+ * <li>the {@code ORDER_WEIGHT} cap of 1000 kg is modelled (the reference file is capped, too) and the unit weights of the file are rounded: the sum may differ by 0,005 kg per unit;</li>
  * <li>the reference file's pickup rows, when the replay data was built {@code without pickups} (the caller removes them).</li>
  * </ul>
  */
 public final class CTUploadFileComparator
 {
-	/** the weight of the old system is the sum of rounded unit weights, so it may differ from the exact sum by rounding (the reference upload: within 0,03 kg) */
-	private static final BigDecimal WEIGHT_TOLERANCE = new BigDecimal("0.03");
+	/**
+	 * the old system sums the exact unit weights, but the reference file shows each unit weight rounded to two decimals, so the weight of a rebuilt
+	 * stop can differ from the file's {@code ORDER_WEIGHT} by at most this much per unit
+	 */
+	private static final BigDecimal UNIT_WEIGHT_ROUNDING = new BigDecimal("0.005");
+	/** the stop's own weight is computed from the same (rounded) unit weights: only the scale of the sum may differ */
+	private static final BigDecimal WEIGHT_TOLERANCE = new BigDecimal("0.001");
 	private static final BigDecimal UNIT_WEIGHT_TOLERANCE = new BigDecimal("0.005");
 	private static final BigDecimal COORDINATE_TOLERANCE = new BigDecimal("0.0000005");
+	/** {@code ORDER_WEIGHT} is capped per stop at this many kg ({@code CTStopBuilder.MAX_WEIGHT_KG}); the reference file's weights are capped, too */
+	private static final BigDecimal MAX_WEIGHT_KG = new BigDecimal("1000");
+
+	/** columns that are empty in every row of a delivery in the reference file, and that the final send does not fill either */
+	private static final ImmutableSet<String> ALWAYS_EMPTY_COLUMNS = ImmutableSet.of(
+			"A_ADDRESS_ADDITIONAL", "Z_ADDRESS_ADDITIONAL",
+			"A_PHONE", "Z_PHONE", "A_EMAIL",
+			"A_ORDER_REMARK",
+			"Z_ORDER_TIME_EARLIEST", "Z_ORDER_TIME_LATEST",
+			"A_ORDER_SERVICE_TIME", "Z_ORDER_SERVICE_TIME",
+			"A_ADDRESS_LATITUDE", "A_ADDRESS_LONGITUDE");
 
 	private static final ImmutableSet<String> PLACEHOLDERS = ImmutableSet.of(
 			"Sendername", "Liefername",
@@ -172,6 +189,33 @@ public final class CTUploadFileComparator
 			}
 		}
 
+		// the always-empty columns: empty in the reference (so the final send, which has no field for them, matches)
+		for (final Row row : rows)
+		{
+			for (final String column : ALWAYS_EMPTY_COLUMNS)
+			{
+				// the depot coordinates of the one key that has them are an allowed difference
+				if (!column.startsWith("A_ADDRESS_L") && !row.getTrimmed(column).isEmpty())
+				{
+					diffs.add(key + ": reference row " + row.getLineNo() + " has " + column + " '" + row.getTrimmed(column) + "' but the final send sends it empty");
+				}
+			}
+		}
+
+		// names and second address lines (the reference's placeholders are not compared); the address additions are empty in the reference
+		compareText(key, "A_NAME", first.getTrimmed("A_NAME"), stop.getDepotName(), diffs);
+		compareText(key, "Z_NAME", first.getTrimmed("Z_NAME"), stop.getCustomerName(), diffs);
+		compareText(key, "A_ADDRESS_ADDITIONAL", first.getTrimmed("A_ADDRESS_ADDITIONAL"), stop.getDepotAddress2(), diffs);
+		compareText(key, "Z_ADDRESS_ADDITIONAL", first.getTrimmed("Z_ADDRESS_ADDITIONAL"), stop.getAddress2(), diffs);
+
+		// ORDER_WEIGHT of the stop: the capped sum of its lines' weights
+		BigDecimal linesWeight = BigDecimal.ZERO;
+		for (final JsonCTStopItem item : stop.getItems())
+		{
+			linesWeight = linesWeight.add(item.getQty().multiply(item.getUnitGrossWeightKg()));
+		}
+		compareNumber(key, "ORDER_WEIGHT (capped sum of the lines)", linesWeight.min(MAX_WEIGHT_KG), stop.getWeightKg(), WEIGHT_TOLERANCE, diffs);
+
 		// depot (A) and delivery address (Z)
 		compareText(key, "A_ADDRESS_STREET", first.getTrimmed("A_ADDRESS_STREET"), stop.getDepotAddress1(), diffs);
 		compareText(key, "A_ADDRESS_POSTCODE", first.getTrimmed("A_ADDRESS_POSTCODE"), stop.getDepotPostal(), diffs);
@@ -274,12 +318,14 @@ public final class CTUploadFileComparator
 	{
 		final Map<String, BigDecimal> referenceWeight = new LinkedHashMap<>();
 		final Map<String, BigDecimal> referenceSpace = new LinkedHashMap<>();
+		final Map<String, BigDecimal> referenceQty = new LinkedHashMap<>();
 		final Map<String, Set<String>> seenOldKeys = new LinkedHashMap<>();
 		for (final List<Row> rows : referenceStops.values())
 		{
 			for (final Row row : rows)
 			{
 				final String addressKey = addressKey(row.getTrimmed("TOUR_NAME"), row.getTrimmed("Z_PLACE_ID"));
+				referenceQty.merge(addressKey, row.getItem().getQty(), BigDecimal::add);
 				// ORDER_WEIGHT / ORDER_SPACE repeat on every row of the old key: count each old key once
 				if (seenOldKeys.computeIfAbsent(addressKey, k -> new LinkedHashSet<>()).add(row.getTrimmed("ORDER_KEY")))
 				{
@@ -308,7 +354,9 @@ public final class CTUploadFileComparator
 				continue; // reported as a missing stop
 			}
 			final String what = addressKey + " " + producedStopsOfAddress.get(addressKey);
-			compareNumber(what, "ORDER_WEIGHT", referenceWeight.get(addressKey), producedWeight.get(addressKey), WEIGHT_TOLERANCE, diffs);
+			// the old key spans all depots and is capped once; the per-depot stops are capped each
+			compareNumber(what, "ORDER_WEIGHT", referenceWeight.get(addressKey), producedWeight.get(addressKey).min(MAX_WEIGHT_KG),
+					referenceQty.get(addressKey).multiply(UNIT_WEIGHT_ROUNDING), diffs);
 			compareNumber(what, "ORDER_SPACE", referenceSpace.get(addressKey), producedSpace.get(addressKey), BigDecimal.ZERO, diffs);
 		}
 	}
@@ -326,7 +374,7 @@ public final class CTUploadFileComparator
 	// ------------------------------------------------------------------------------------------------------------
 	// value comparison
 
-	private static boolean isPlaceholder(final String referenceValue)
+	public static boolean isPlaceholder(final String referenceValue)
 	{
 		return PLACEHOLDERS.contains(referenceValue) || NUMBERED_PLACEHOLDER.matcher(referenceValue).matches();
 	}

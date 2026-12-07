@@ -59,10 +59,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -116,6 +118,8 @@ public class CT_Replay_StepDef
 	private final Set<String> filesWithoutPickups = new HashSet<>();
 	/** The ids of the final sends of the last "final send" step. */
 	private List<Integer> finalSendIds = ImmutableList.of();
+	/** the price list versions of the last rebuilt reference data, one per delivery country */
+	private List<String> priceListVersionIdentifiers = ImmutableList.of();
 
 	// ------------------------------------------------------------------------------------------------------------
 	// reference data
@@ -177,7 +181,7 @@ public class CT_Replay_StepDef
 			assertThat(row.getTourNameDate()).as("date of TOUR_NAME in record %s", row.getLineNo()).isEqualTo(runDate);
 		}
 
-		createPricing();
+		createPricing(file);
 		createShipperAndTours(file);
 		final Map<String, String> depotIdentifiers = createDepots(file);
 		createProducts(file);
@@ -185,15 +189,26 @@ public class CT_Replay_StepDef
 		createOrders(file, runDate, depotIdentifiers);
 	}
 
-	private void createPricing()
+	/** one price list (and version) per delivery country of the file, all of the one pricing system */
+	private void createPricing(final CTUploadFile file)
 	{
 		priceListStepDef.add_M_PricingSystem(table(columns("Identifier"), values(PRICING_SYSTEM)));
-		priceListStepDef.add_M_PriceList(table(
-				columns("Identifier", "M_PricingSystem_ID", "C_Country.CountryCode", "C_Currency.ISO_Code", "SOTrx"),
-				values(PRICE_LIST, PRICING_SYSTEM, "DE", "EUR", "true")));
-		priceListStepDef.add_M_PriceListVersion(table(
-				columns("Identifier", "M_PriceList_ID"),
-				values(PRICE_LIST_VERSION, PRICE_LIST)));
+		final Set<String> countryCodes = new LinkedHashSet<>();
+		countryCodes.add("DE");
+		for (final Row row : file.getRows())
+		{
+			countryCodes.add(orDefault(row.getTrimmed("Z_ADDRESS_COUNTRYCODE"), "DE"));
+		}
+		for (final String countryCode : countryCodes)
+		{
+			priceListStepDef.add_M_PriceList(table(
+					columns("Identifier", "M_PricingSystem_ID", "C_Country.CountryCode", "C_Currency.ISO_Code", "SOTrx"),
+					values(PRICE_LIST + countryCode, PRICING_SYSTEM, countryCode, "EUR", "true")));
+			priceListStepDef.add_M_PriceListVersion(table(
+					columns("Identifier", "M_PriceList_ID"),
+					values(PRICE_LIST_VERSION + countryCode, PRICE_LIST + countryCode)));
+		}
+		priceListVersionIdentifiers = countryCodes.stream().map(countryCode -> PRICE_LIST_VERSION + countryCode).collect(Collectors.toList());
 	}
 
 	private void createShipperAndTours(final CTUploadFile file)
@@ -236,12 +251,16 @@ public class CT_Replay_StepDef
 				final I_C_Location location = InterfaceWrapperHelper.newInstance(I_C_Location.class);
 				location.setC_Country_ID(StepDefConstants.COUNTRY_ID.getRepoId());
 				location.setAddress1(blankToNull(row.getTrimmed("A_ADDRESS_STREET")));
-				location.setPostal(blankToNull(row.getTrimmed("A_ADDRESS_POSTCODE")));
+				location.setPostal(blankToNull(postcode(row.getTrimmed("A_ADDRESS_POSTCODE"), placeId)));
 				location.setCity(blankToNull(row.getTrimmed("A_ADDRESS_CITY")));
 				InterfaceWrapperHelper.saveRecord(location);
-				ctSendStepDef.setColumns("M_Warehouse", identifier, table(
-						columns("CT_PlaceId", "C_Location_ID"),
-						values(placeId, String.valueOf(location.getC_Location_ID()))));
+				final List<String> warehouseColumns = columns("CT_PlaceId", "C_Location_ID");
+				final List<String> warehouseValues = values(placeId, String.valueOf(location.getC_Location_ID()));
+				ctSendStepDef.setColumns("M_Warehouse", identifier, table(warehouseColumns, warehouseValues));
+				if (!row.getTrimmed("A_NAME").isEmpty() && !CTUploadFileComparator.isPlaceholder(row.getTrimmed("A_NAME")))
+				{
+					ctSendStepDef.setColumns("M_Warehouse", identifier, table(columns("Name"), values(row.getTrimmed("A_NAME"))));
+				}
 			}
 
 			final String earliest = row.getTrimmed("A_ORDER_TIME_EARLIEST");
@@ -328,9 +347,12 @@ public class CT_Replay_StepDef
 			}
 			ctSendStepDef.setColumns("M_Product", productIdentifier(productNo), table(productColumns, productValues));
 
-			priceListStepDef.add_M_ProductPrice(table(
-					columns("M_PriceList_Version_ID", "M_Product_ID", "PriceStd", "C_UOM_ID.X12DE355", "C_TaxCategory_ID.InternalName"),
-					values(PRICE_LIST_VERSION, productIdentifier(productNo), DEFAULT_PRICE, "PCE", "Normal")));
+			for (final String priceListVersionIdentifier : priceListVersionIdentifiers)
+			{
+				priceListStepDef.add_M_ProductPrice(table(
+						columns("M_PriceList_Version_ID", "M_Product_ID", "PriceStd", "C_UOM_ID.X12DE355", "C_TaxCategory_ID.InternalName"),
+						values(priceListVersionIdentifier, productIdentifier(productNo), DEFAULT_PRICE, "PCE", "Normal")));
+			}
 		}
 	}
 
@@ -368,9 +390,6 @@ public class CT_Replay_StepDef
 			final List<Row> rows = entry.getValue();
 			final Row first = rows.get(0);
 
-			final long addressCount = rows.stream().map(row -> row.getTrimmed("Z_PLACE_ID")).distinct().count();
-			assertThat(addressCount).as("delivery addresses (Z_PLACE_ID) of customer %s: several addresses per customer are not supported", customerNo).isEqualTo(1);
-
 			bpartnerStepDef.metasfresh_contains_c_bpartners_without_locations(table(
 					columns("Identifier", "Value", "Name", "IsCustomer", "M_PricingSystem_ID"),
 					values(customerIdentifier(customerNo), customerNo, orDefault(first.getTrimmed("Z_NAME"), "Customer " + customerNo), "Y", PRICING_SYSTEM)));
@@ -378,28 +397,47 @@ public class CT_Replay_StepDef
 			final boolean isPriceInItemText = rows.stream().anyMatch(row -> row.getItem().getPrice() != null);
 			ctSendStepDef.setColumns("C_BPartner", customerIdentifier(customerNo), table(columns("IsCT_PriceInItemText"), values(isPriceInItemText ? "Y" : "N")));
 
-			bpartnerLocationStepDef.createC_BPartner_Location(table(
-					columns("Identifier", "C_BPartner_ID", "IsBillToDefault", "IsShipToDefault", "C_Country_ID", "City", "Postal", "Address1"),
-					values(locationIdentifier(customerNo), customerIdentifier(customerNo), "true", "true",
-							orDefault(first.getTrimmed("Z_ADDRESS_COUNTRYCODE"), "DE"), first.getTrimmed("Z_ADDRESS_CITY"), first.getTrimmed("Z_ADDRESS_POSTCODE"), first.getTrimmed("Z_ADDRESS_STREET"))));
-
-			final BigDecimal latitude = first.getDecimal("Z_ADDRESS_LATITUDE");
-			final BigDecimal longitude = first.getDecimal("Z_ADDRESS_LONGITUDE");
-			if (latitude != null || longitude != null)
+			// one ship-to location per delivery address (Z_PLACE_ID) of the customer
+			final Map<String, List<Row>> rowsByPlaceId = new LinkedHashMap<>();
+			for (final Row row : rows)
 			{
-				final I_C_BPartner_Location bpLocation = bpartnerLocationTable.get(locationIdentifier(customerNo));
-				final I_C_Location location = InterfaceWrapperHelper.load(bpLocation.getC_Location_ID(), I_C_Location.class);
-				location.setLatitude(latitude);
-				location.setLongitude(longitude);
-				InterfaceWrapperHelper.saveRecord(location);
+				rowsByPlaceId.computeIfAbsent(row.getTrimmed("Z_PLACE_ID"), k -> new ArrayList<>()).add(row);
 			}
-
-			final List<String> columns = new ArrayList<>(Arrays.asList("IsCT_ReifenexpressAllowed", "CT_TourType"));
-			final List<String> values = new ArrayList<>(Arrays.asList("Y", first.getTourType()));
-			addIfNotBlank(columns, values, "EMail", firstNotBlank(rows, "Z_EMAIL"));
-			addIfNotBlank(columns, values, "CT_DriverNote", firstNotBlank(rows, "Z_ORDER_REMARK"));
-			ctSendStepDef.setColumns("C_BPartner_Location", locationIdentifier(customerNo), table(columns, values));
+			boolean isFirstLocation = true;
+			for (final Map.Entry<String, List<Row>> placeEntry : rowsByPlaceId.entrySet())
+			{
+				createLocation(customerNo, placeEntry.getKey(), placeEntry.getValue(), isFirstLocation);
+				isFirstLocation = false;
+			}
 		}
+	}
+
+	private void createLocation(final String customerNo, final String placeId, final List<Row> rows, final boolean isDefault) throws Throwable
+	{
+		final Row first = rows.get(0);
+		final String locationIdentifier = locationIdentifier(placeId);
+		// the GLN only keeps the locations of one customer apart (the step reuses the location with the same partner and GLN)
+		bpartnerLocationStepDef.createC_BPartner_Location(table(
+				columns("Identifier", "C_BPartner_ID", "IsBillToDefault", "IsShipToDefault", "C_Country_ID", "City", "Postal", "Address1", "GLN"),
+				values(locationIdentifier, customerIdentifier(customerNo), String.valueOf(isDefault), String.valueOf(isDefault),
+						orDefault(first.getTrimmed("Z_ADDRESS_COUNTRYCODE"), "DE"), first.getTrimmed("Z_ADDRESS_CITY"), postcode(first.getTrimmed("Z_ADDRESS_POSTCODE"), placeId), first.getTrimmed("Z_ADDRESS_STREET"), placeId)));
+
+		final BigDecimal latitude = first.getDecimal("Z_ADDRESS_LATITUDE");
+		final BigDecimal longitude = first.getDecimal("Z_ADDRESS_LONGITUDE");
+		if (latitude != null || longitude != null)
+		{
+			final I_C_BPartner_Location bpLocation = bpartnerLocationTable.get(locationIdentifier);
+			final I_C_Location location = InterfaceWrapperHelper.load(bpLocation.getC_Location_ID(), I_C_Location.class);
+			location.setLatitude(latitude);
+			location.setLongitude(longitude);
+			InterfaceWrapperHelper.saveRecord(location);
+		}
+
+		final List<String> columns = new ArrayList<>(Arrays.asList("IsCT_ReifenexpressAllowed", "CT_TourType"));
+		final List<String> values = new ArrayList<>(Arrays.asList("Y", first.getTourType()));
+		addIfNotBlank(columns, values, "EMail", firstNotBlank(rows, "Z_EMAIL"));
+		addIfNotBlank(columns, values, "CT_DriverNote", firstNotBlank(rows, "Z_ORDER_REMARK"));
+		ctSendStepDef.setColumns("C_BPartner_Location", locationIdentifier, table(columns, values));
 	}
 
 	private void createOrders(final CTUploadFile file, final LocalDate runDate, final Map<String, String> depotIdentifiers) throws InterruptedException
@@ -408,7 +446,7 @@ public class CT_Replay_StepDef
 		final Map<String, List<Row>> rowsByOrder = new LinkedHashMap<>();
 		for (final Row row : file.getRows())
 		{
-			rowsByOrder.computeIfAbsent(row.getCustomerNo() + "/" + row.getItem().getOrderRef() + "/" + row.getTourType(), k -> new ArrayList<>()).add(row);
+			rowsByOrder.computeIfAbsent(row.getTrimmed("Z_PLACE_ID") + "/" + row.getItem().getOrderRef() + "/" + row.getTourType(), k -> new ArrayList<>()).add(row);
 		}
 
 		final List<String> orderColumns = columns("Identifier", "IsSOTrx", "C_BPartner_ID.Identifier", "DateOrdered", "OPT.C_BPartner_Location_ID.Identifier", "OPT.M_Warehouse_ID.Identifier");
@@ -424,7 +462,7 @@ public class CT_Replay_StepDef
 			final Row first = rows.get(0);
 			final String orderIdentifier = "replayOrder" + (++orderNo);
 			orderValues.add(values(orderIdentifier, "true", customerIdentifier(first.getCustomerNo()), runDate.minusDays(3).toString(),
-					locationIdentifier(first.getCustomerNo()), depotIdentifiers.get(first.getTrimmed("A_PLACE_ID"))));
+					locationIdentifier(first.getTrimmed("Z_PLACE_ID")), depotIdentifiers.get(first.getTrimmed("A_PLACE_ID"))));
 
 			final LocalDate deliveryDate = runCalendar.getDeliveryDate(runDate, CTTourType.ofCode(first.getTourType()));
 			for (final Row row : rows)
@@ -576,9 +614,19 @@ public class CT_Replay_StepDef
 		return "customer_" + customerNo;
 	}
 
-	private static String locationIdentifier(final String customerNo)
+	private static String locationIdentifier(final String placeId)
 	{
-		return "location_" + customerNo;
+		return "location_" + placeId;
+	}
+
+	/** the postcode of an address: the file's, or - where the file has a placeholder - the one in the place id ({@code <no>-<postcode>}) */
+	private static String postcode(final String postcodeColumn, final String placeId)
+	{
+		if (!postcodeColumn.isEmpty() && !CTUploadFileComparator.isPlaceholder(postcodeColumn))
+		{
+			return postcodeColumn;
+		}
+		return placeId.substring(placeId.indexOf('-') + 1);
 	}
 
 	private static String blankToNull(final String value)
