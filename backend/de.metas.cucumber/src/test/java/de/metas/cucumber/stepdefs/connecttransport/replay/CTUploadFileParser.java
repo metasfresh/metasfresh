@@ -189,7 +189,10 @@ public final class CTUploadFileParser
 		return records;
 	}
 
-	/** German decimal ({@code 1.234,50} or {@code 9,99}); a value without a decimal comma is taken as is. */
+	/**
+	 * German decimal ({@code 1.234,50} or {@code 9,99}); a value without a decimal comma is taken as is — so a bare
+	 * {@code 1.234} parses to 1.234, not to thousands 1234 (the reference upload has no dot-grouped values without a comma).
+	 */
 	@Nullable
 	public static BigDecimal parseDecimal(@Nullable final String value)
 	{

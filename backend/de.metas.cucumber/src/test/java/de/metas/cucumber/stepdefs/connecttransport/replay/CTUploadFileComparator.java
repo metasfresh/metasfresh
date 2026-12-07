@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
  * Compares the stops that a final send hands to the Connect-Transport export (the outbound JSON, which the export script turns into the
  * CT file) with a reference CT upload file, per stop (tour x depot x delivery address x direction).
  * <p>
- * The allowed differences (AC33) are not compared, or are normalised before comparing:
+ * The allowed differences are not compared, or are normalised before comparing:
  * <ul>
  * <li>separator, encoding, number formatting (reference decimals are parsed; integer weights equal their two-decimal form);</li>
  * <li>{@code SKILLS} (sent empty), {@code ORDER_KEY} and {@code A_/Z_ORDER_ERP_REF} / {@code ITEM_ERP_REF} (new formats, the leading tour number is gone);</li>
@@ -38,14 +38,14 @@ import java.util.regex.Pattern;
  */
 public final class CTUploadFileComparator
 {
-	/** the weight of the old system is the sum of rounded unit weights, so it may differ from the exact sum by rounding (att-5: within 0,03 kg) */
+	/** the weight of the old system is the sum of rounded unit weights, so it may differ from the exact sum by rounding (the reference upload: within 0,03 kg) */
 	private static final BigDecimal WEIGHT_TOLERANCE = new BigDecimal("0.03");
 	private static final BigDecimal UNIT_WEIGHT_TOLERANCE = new BigDecimal("0.005");
 	private static final BigDecimal COORDINATE_TOLERANCE = new BigDecimal("0.0000005");
 
 	private static final ImmutableSet<String> PLACEHOLDERS = ImmutableSet.of(
 			"Sendername", "Liefername",
-			"Sender" + "straße", "Empfänger" + "straße",
+			"Senderstraße", "Empfängerstraße",
 			"Sender PLZ", "Empfänger PLZ",
 			"Sender Stadt", "Empfänger Stadt",
 			"Sender Adresse", "Empfänger Adresses",
@@ -66,7 +66,7 @@ public final class CTUploadFileComparator
 	{
 		if (reference.hasPickups())
 		{
-			throw new AdempiereException("pickup rows need Task 35");
+			throw new AdempiereException("pickup rows are not compared here; use the 'without pickups' variant");
 		}
 
 		final List<String> diffs = new ArrayList<>();

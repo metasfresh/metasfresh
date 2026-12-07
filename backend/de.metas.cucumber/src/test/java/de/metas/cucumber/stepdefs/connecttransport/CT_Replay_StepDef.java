@@ -164,7 +164,7 @@ public class CT_Replay_StepDef
 		{
 			if (!withoutPickups)
 			{
-				throw new AdempiereException("pickup rows need Task 35");
+				throw new AdempiereException("pickup rows are not rebuilt here; use the 'without pickups' variant");
 			}
 			file = file.withoutPickups();
 			filesWithoutPickups.add(fileName);
