@@ -72,7 +72,12 @@ public class C_Order
 		// However, if the order is created by the system (e.g. from EDI-olCands), we allow a fallback to DatePromised
 		final boolean fallbackToDatePromised = !isUIAction(order);
 
-		orderDeliveryDayBL.setPreparationDateAndTour(order, fallbackToDatePromised);
+		final boolean keepExistingTourIfNoneFound = orderDeliveryDayBL.isKeepExistingTourIfNoneFound(
+				order,
+				isValueChanged(order, I_C_Order.COLUMNNAME_DatePromised),
+				isValueChanged(order, I_C_Order.COLUMNNAME_C_BPartner_Location_ID));
+
+		orderDeliveryDayBL.setPreparationDateAndTour(order, fallbackToDatePromised, keepExistingTourIfNoneFound);
 	}
 
 	/**

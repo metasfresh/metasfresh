@@ -32,6 +32,19 @@ public interface IOrderDeliveryDayBL extends ISingletonService
 	boolean setPreparationDateAndTour(I_C_Order order, boolean fallbackToDatePromised);
 
 	/**
+	 * Like {@link #setPreparationDateAndTour(I_C_Order, boolean)}, but when {@code keepExistingTourIfNoneFound} is set,
+	 * a purchase order's existing tour is left untouched if no tour is computed and the order's partner location has no
+	 * active to-be-fetched delivery day (i.e. the tour cannot come from a pickup plan, so it was set by hand).
+	 */
+	boolean setPreparationDateAndTour(I_C_Order order, boolean fallbackToDatePromised, boolean keepExistingTourIfNoneFound);
+
+	/**
+	 * @return true for a saved purchase order whose promised date changed while its partner location did not: then a
+	 *         hand-set tour must survive the recomputation (see the 3-arg setPreparationDateAndTour).
+	 */
+	boolean isKeepExistingTourIfNoneFound(@NonNull I_C_Order order, boolean datePromisedChanged, boolean locationChanged);
+
+	/**
 	 * Resolves the per-line preparation date for the shipment-schedule provider: if
 	 * {@code C_OrderLine.PreparationDate} is set (normally the derived value written back by
 	 * {@link #setLinePreparationDate}) it is returned as-is; otherwise it is derived fresh from the given

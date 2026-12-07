@@ -27,6 +27,8 @@ import de.metas.tourplanning.TourPlanningTestBase;
 import de.metas.tourplanning.api.IOrderDeliveryDayBL;
 import de.metas.tourplanning.model.I_M_DeliveryDay;
 import de.metas.util.Services;
+import org.compiere.model.I_C_BPartner;
+import org.compiere.model.I_C_BPartner_Location;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ISysConfigBL;
 import de.metas.organization.OrgId;
@@ -182,6 +184,9 @@ class OrderDeliveryDayBLTest
 
 		private void createToBeFetchedDeliveryDay(final String deliveryDateTime)
 		{
+			// a to-be-fetched (pickup) delivery day requires a vendor partner (M_DeliveryDay interceptor)
+			bpartner.setIsVendor(true);
+			saveRecord(bpartner);
 			final I_M_DeliveryDay dd = createDeliveryDay(deliveryDateTime, 5, bpartner.getC_BPartner_ID(), bpLocation.getC_BPartner_Location_ID());
 			dd.setIsToBeFetched(true);
 			saveRecord(dd);
@@ -236,7 +241,10 @@ class OrderDeliveryDayBLTest
 		@Test
 		void sales_keep_tourIsCleared()
 		{
-			createDeliveryDay("07.09.2014 15:00:00.000", 5, -1, -1); // unrelated, other location
+			// delivery day of another partner location (a day without partner/location would match every order)
+			final I_C_BPartner otherBpartner = createBPartner("bp2");
+			final I_C_BPartner_Location otherLocation = createBPLocation(otherBpartner);
+			createDeliveryDay("07.09.2014 15:00:00.000", 5, otherBpartner.getC_BPartner_ID(), otherLocation.getC_BPartner_Location_ID());
 			final I_C_Order order = createOrderWithTour(true);
 
 			orderDeliveryDayBL.setPreparationDateAndTour(order, false, true);

@@ -15,6 +15,7 @@ import de.metas.order.OrderId;
 import de.metas.organization.OrgId;
 import de.metas.product.ProductId;
 import de.metas.tourplanning.api.IDeliveryDayBL;
+import de.metas.tourplanning.api.IDeliveryDayDAO;
 import de.metas.tourplanning.api.IOrderDeliveryDayBL;
 import de.metas.tourplanning.model.TourId;
 import de.metas.util.Check;
@@ -49,19 +50,35 @@ public class OrderDeliveryDayBL implements IOrderDeliveryDayBL
 
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 	private final IOrderBL orderBL = Services.get(IOrderBL.class);
+	private final IDeliveryDayDAO deliveryDayDAO = Services.get(IDeliveryDayDAO.class);
 	private final SpringContextHolder.Lazy<BPartnerProductEffectiveBL> bpartnerProductEffectiveBL = SpringContextHolder.lazyBean(BPartnerProductEffectiveBL.class);
 
 	@Override
 	public boolean setPreparationDateAndTour(@NonNull final I_C_Order order, final boolean fallbackToDatePromised)
 	{
+		return setPreparationDateAndTour(order, fallbackToDatePromised, false);
+	}
+
+	@Override
+	public boolean setPreparationDateAndTour(@NonNull final I_C_Order order, final boolean fallbackToDatePromised, final boolean keepExistingTourIfNoneFound)
+	{
 		try (final MDC.MDCCloseable ignored = TableRecordMDC.putTableRecordReference(order))
 		{
-			return setPreparationDateAndTour0(order, fallbackToDatePromised);
+			return setPreparationDateAndTour0(order, fallbackToDatePromised, keepExistingTourIfNoneFound);
 		}
 
 	}
 
-	private boolean setPreparationDateAndTour0(@NonNull final I_C_Order order, final boolean fallbackToDatePromised)
+	@Override
+	public boolean isKeepExistingTourIfNoneFound(@NonNull final I_C_Order order, final boolean datePromisedChanged, final boolean locationChanged)
+	{
+		return !order.isSOTrx()
+				&& !InterfaceWrapperHelper.isNew(order)
+				&& datePromisedChanged
+				&& !locationChanged;
+	}
+
+	private boolean setPreparationDateAndTour0(@NonNull final I_C_Order order, final boolean fallbackToDatePromised, final boolean keepExistingTourIfNoneFound)
 	{
 		// Don't touch processed orders
 		if (order.isProcessed())
@@ -88,7 +105,16 @@ public class OrderDeliveryDayBL implements IOrderDeliveryDayBL
 		final PreparationDateAndTour preparationDateAndTour = computePreparationDateAndTour0(order, datePromised, fallbackToDatePromised, timeZone);
 
 		order.setPreparationDate(TimeUtil.asTimestamp(preparationDateAndTour.getPreparationDate()));
-		order.setM_Tour_ID(TourId.toRepoId(preparationDateAndTour.getTourId()));
+
+		// a purchase order's tour is hand-set when there is no pickup plan to derive it from: don't clear it
+		final boolean keepTour = preparationDateAndTour.getTourId() == null
+				&& !order.isSOTrx()
+				&& keepExistingTourIfNoneFound
+				&& !deliveryDayDAO.hasActiveToBeFetchedDeliveryDays(bpartnerLocationId);
+		if (!keepTour)
+		{
+			order.setM_Tour_ID(TourId.toRepoId(preparationDateAndTour.getTourId()));
+		}
 
 		return true;
 	}
