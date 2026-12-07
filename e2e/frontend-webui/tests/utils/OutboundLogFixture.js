@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { Backend } from './Backend';
+import { Backend, getBackendBaseUrl } from './Backend';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { FRONTEND_BASE_URL, getPage, SLOW_ACTION_TIMEOUT, VERY_SLOW_ACTION_TIMEOUT } from './common';
@@ -16,8 +16,6 @@ export const OUTBOUND_LOG_WINDOW_ID = 540170;
 export const ARCHIVE_WINDOW_ID = 540176;
 
 const ROW_TIMEOUT_MS = 180_000;
-
-const TESTING_API_BASE_URL = process.env.TESTING_API_BASE_URL || 'http://localhost:8282/api/v2';
 
 /** `C_Doc_Outbound_Log.AD_Table_ID` (as listed by the window) -> document table and the window that shows the document */
 const DOC_TABLES = {
@@ -45,7 +43,7 @@ const buildMasterdataRequest = ({ language, orders, shipments, invoices }) => {
     request.salesOrders[`SO${i}`] = {
       bpartner: 'C1',
       warehouse: 'wh',
-      datePromised: '2026-12-10T00:00:00.000+02:00',
+      datePromised: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
       lines: [{ product: 'P1', qty: 1 }],
     };
   }
@@ -118,26 +116,27 @@ export const OutboundLogFixture = {
     await DashboardPage.expectVisible();
 
     const expectedCount = orders + shipments + invoices;
-    const deadline = Date.now() + ROW_TIMEOUT_MS;
     let rows = [];
-    while (Date.now() < deadline) {
-      rows = await fetchOutboundLogRows(page, bpartner.id);
-      if (rows.length >= expectedCount) {
-        break;
-      }
-      await page.waitForTimeout(3000);
-    }
-    expect(
-      rows.length,
-      `Expected ${expectedCount} outbound log rows (orders ${orders}, shipments ${shipments}, invoices ${invoices}) within ${ROW_TIMEOUT_MS / 1000}s, found: ${JSON.stringify(rows)}`
-    ).toBe(expectedCount);
+    await expect
+      .poll(
+        async () => {
+          rows = await fetchOutboundLogRows(page, bpartner.id);
+          return rows.length;
+        },
+        {
+          message: `outbound log rows (orders ${orders}, shipments ${shipments}, invoices ${invoices}) of ${bpartner.bpartnerCode}`,
+          timeout: ROW_TIMEOUT_MS,
+          intervals: [3000],
+        }
+      )
+      .toBe(expectedCount);
 
     return { bpartnerName: bpartner.bpartnerCode, rows };
   },
 
   /** Sets `C_Doc_Outbound_Log.IsActive` of the given rows via the frontendTesting endpoint. */
   setOutboundLogActive: async (logIds, active) => {
-    const response = await getPage().request.post(`${TESTING_API_BASE_URL}/frontendTesting/docOutboundLog/active`, {
+    const response = await getPage().request.post(`${await getBackendBaseUrl()}/frontendTesting/docOutboundLog/active`, {
       data: { docOutboundLogIds: logIds, active },
       headers: { 'Content-Type': 'application/json' },
     });
@@ -180,7 +179,7 @@ export const OutboundLogFixture = {
     await lookupInput.fill(bpartnerName);
     await page.locator('.input-dropdown-list-option').filter({ hasText: bpartnerName }).first().click();
     await page.getByTestId('filter-apply-button').click();
-    await page.locator('.filters-overlay').waitFor({ state: 'detached', timeout: SLOW_ACTION_TIMEOUT }).catch(() => {});
+    await page.locator('.filters-overlay').waitFor({ state: 'detached', timeout: SLOW_ACTION_TIMEOUT });
     await page.locator('tr[data-testid^="table-row-"]').first().waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
   },
 };

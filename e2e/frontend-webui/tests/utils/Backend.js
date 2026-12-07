@@ -186,7 +186,7 @@ let _testingApiBaseUrl = process.env.TESTING_API_BASE_URL
  * Get the testing API base URL for frontendTesting endpoints.
  * Defaults to http://localhost:8282/api/v2 (app-server component).
  */
-const getBackendBaseUrl = async () => {
+export const getBackendBaseUrl = async () => {
   if (!_testingApiBaseUrl) {
     // Default to port 8282 where the app-server (mobile UI + testing API) runs
     _testingApiBaseUrl = process.env.TESTING_API_BASE_URL || 'http://localhost:8282/api/v2';

@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from '../../playwright.config';
 import { allure } from 'allure-playwright';
+import pdfParse from 'pdf-parse';
 import { OutboundLogFixture } from '../utils/OutboundLogFixture';
 import { selectRows, SLOW_ACTION_TIMEOUT, VERY_SLOW_ACTION_TIMEOUT } from '../utils/common';
 
@@ -15,13 +16,13 @@ import { selectRows, SLOW_ACTION_TIMEOUT, VERY_SLOW_ACTION_TIMEOUT } from '../ut
  * `openReport`, URL /process/<id>/print/<file>, content-type application/pdf) and the process summary
  * notification (shown for 5 s) appears.
  *
- * Data: one per-run business partner with 1 completed sales order and its invoice, via OutboundLogFixture
- * (the human accepted PDFs-only data sets for TC1, so no real document sets). A document type that
- * yields no outbound log row within 180 s would be replaced by invoices to keep the row count; not needed so far.
+ * Data: one per-run business partner with 2 completed sales orders and the invoice of the first, created
+ * through OutboundLogFixture (the documents' PDFs are what the process merges). The first order's row and the
+ * invoice row are mass printed.
  *
- * Setup also smoke-checks the two fixture helpers used by later cases (TC11):
- * deactivateArchives (AD_Archive.IsActive = false via the Archive window) and setOutboundLogActive
- * (C_Doc_Outbound_Log.IsActive via the frontendTesting endpoint), each on an extra row.
+ * The setup also smoke-checks the two fixture helpers on the second order's row: deactivateArchives
+ * (AD_Archive.IsActive = false via the Archive window) and setOutboundLogActive
+ * (C_Doc_Outbound_Log.IsActive via the frontendTesting endpoint).
  */
 
 test.describe('Outbound Documents - mass print regression', () => {
@@ -79,7 +80,11 @@ test.describe('Outbound Documents - mass print regression', () => {
     await page.getByTestId('quick-action-C_Doc_Outbound_Log_MassPrint').click();
     // The process has no parameters, so a start dialog may or may not appear.
     const startButton = page.getByTestId('process-modal-start-button');
-    if (await startButton.isVisible({ timeout: 3000 }).catch(() => false)) {
+    const isStartDialogShown = await startButton
+      .waitFor({ state: 'visible', timeout: 3000 })
+      .then(() => true)
+      .catch(() => false);
+    if (isStartDialogShown) {
       await startButton.click();
     }
 
@@ -94,6 +99,10 @@ test.describe('Outbound Documents - mass print regression', () => {
     // the body of a download navigation is not readable from the response: fetch the same URL once more
     const pdfBytes = await (await page.request.get(pdfResponse.url())).body();
     expect(pdfBytes.subarray(0, 5).toString()).toBe('%PDF-');
+    // merged: the PDF holds both selected documents (one page each at least) and the invoice's number
+    const pdfData = await pdfParse(Buffer.from(pdfBytes));
+    expect(pdfData.numpages, 'pages of the merged PDF').toBeGreaterThanOrEqual(2);
+    expect(pdfData.text, 'text of the merged PDF').toContain(invoiceRow.documentNo);
     allure.attachment('merged-mass-print.pdf', Buffer.from(pdfBytes), 'application/pdf');
 
     // === ASSERT: the process summary notification (5 s) is visible ===
