@@ -10,6 +10,7 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_C_Tax_Acct;
 import org.springframework.stereotype.Repository;
 
@@ -39,6 +40,36 @@ public class TaxAccountsRepository
 	{
 		final ImmutableMap<AcctSchemaId, TaxAccounts> map = cache.getOrLoad(taxId, this::retrieveAccounts);
 		return Optional.ofNullable(map.get(acctSchemaId));
+	}
+
+	/**
+	 * Sets {@code C_Tax_Acct.T_Due_Acct} and {@code C_Tax_Acct.T_Credit_Acct} of the existing {@code C_Tax_Acct} row of the tax and the accounting schema;
+	 * the other accounts stay as they are.
+	 *
+	 * @throws AdempiereException if there is no {@code C_Tax_Acct} row for the tax and the accounting schema
+	 */
+	public void updateDueAndCreditAccounts(
+			@NonNull final TaxId taxId,
+			@NonNull final AcctSchemaId acctSchemaId,
+			@NonNull final AccountId dueAccountId,
+			@NonNull final AccountId creditAccountId)
+	{
+		final I_C_Tax_Acct record = queryBL.createQueryBuilder(I_C_Tax_Acct.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_C_Tax_Acct.COLUMNNAME_C_Tax_ID, taxId)
+				.addEqualsFilter(I_C_Tax_Acct.COLUMNNAME_C_AcctSchema_ID, acctSchemaId)
+				.create()
+				.firstOnly(I_C_Tax_Acct.class);
+		if (record == null)
+		{
+			throw new AdempiereException("No Tax accounts defined for " + taxId + " and " + acctSchemaId);
+		}
+
+		record.setT_Due_Acct(dueAccountId.getRepoId());
+		record.setT_Credit_Acct(creditAccountId.getRepoId());
+		InterfaceWrapperHelper.saveRecord(record);
+
+		cache.remove(taxId);
 	}
 
 	private ImmutableMap<AcctSchemaId, TaxAccounts> retrieveAccounts(@NonNull final TaxId taxId)

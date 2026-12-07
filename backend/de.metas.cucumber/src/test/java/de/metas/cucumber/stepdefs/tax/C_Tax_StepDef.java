@@ -58,7 +58,6 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.assertj.core.api.SoftAssertions;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_Tax;
-import org.compiere.model.I_C_Tax_Acct;
 import org.compiere.util.DB;
 import org.compiere.util.TimeUtil;
 import org.jetbrains.annotations.Nullable;
@@ -160,21 +159,9 @@ public class C_Tax_StepDef
 		final ElementValueId dueElementValueId = row.getAsIdentifier("T_Due_Acct").lookupNotNullIdIn(elementValueTable);
 		final ElementValueId creditElementValueId = row.getAsIdentifier("T_Credit_Acct").lookupNotNullIdIn(elementValueTable);
 
-		final I_C_Tax_Acct taxAcctRecord = queryBL.createQueryBuilder(I_C_Tax_Acct.class)
-				.addEqualsFilter(I_C_Tax_Acct.COLUMNNAME_C_Tax_ID, taxId)
-				.addEqualsFilter(I_C_Tax_Acct.COLUMNNAME_C_AcctSchema_ID, acctSchema.getId())
-				.create()
-				.firstOnly(I_C_Tax_Acct.class);
-		if (taxAcctRecord == null)
-		{
-			throw new AdempiereException("No C_Tax_Acct found for " + taxId + " and " + acctSchema.getId());
-		}
-
 		final AccountId dueAccountId = elementValueStepDef.getOrCreateAccountId(dueElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID, OrgId.ANY);
 		final AccountId creditAccountId = elementValueStepDef.getOrCreateAccountId(creditElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID, OrgId.ANY);
-		taxAcctRecord.setT_Due_Acct(dueAccountId.getRepoId());
-		taxAcctRecord.setT_Credit_Acct(creditAccountId.getRepoId());
-		InterfaceWrapperHelper.save(taxAcctRecord);
+		taxAccountsRepository.updateDueAndCreditAccounts(taxId, acctSchema.getId(), dueAccountId, creditAccountId);
 
 		assertThat(getTaxAccountId(taxId, acctSchema.getId(), TaxAcctType.TaxDue))
 				.as("TaxAccountsRepository T_Due_Acct of " + taxId)
