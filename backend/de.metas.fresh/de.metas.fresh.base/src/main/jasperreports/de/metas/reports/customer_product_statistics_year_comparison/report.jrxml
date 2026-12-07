@@ -17,8 +17,12 @@
 	<parameter name="C_Year_ID" class="java.math.BigDecimal"/>
 	<parameter name="M_Product_ID" class="java.math.BigDecimal"/>
 	<parameter name="C_BPartner_ID" class="java.math.BigDecimal"/>
-	<parameter name="DateFrom" class="java.util.Date"/>
-	<parameter name="DateTo" class="java.util.Date"/>
+	<parameter name="DateFrom" class="java.util.Date">
+		<defaultValueExpression><![CDATA[java.sql.Date.valueOf("2026-01-01")]]></defaultValueExpression>
+	</parameter>
+	<parameter name="DateTo" class="java.util.Date">
+		<defaultValueExpression><![CDATA[java.sql.Date.valueOf("2026-12-31")]]></defaultValueExpression>
+	</parameter>
 	<queryString>
 		<![CDATA[SELECT * FROM report.Customer_Product_Statistics_Year_Comparison(
         $P{AD_Org_ID}, 
@@ -64,6 +68,10 @@
 	<field name="email" class="java.lang.String">
 		<property name="com.jaspersoft.studio.field.name" value="email"/>
 		<property name="com.jaspersoft.studio.field.label" value="email"/>
+	</field>
+	<field name="pricingsystemname" class="java.lang.String">
+		<property name="com.jaspersoft.studio.field.name" value="pricingsystemname"/>
+		<property name="com.jaspersoft.studio.field.label" value="pricingsystemname"/>
 	</field>
 	<field name="balance" class="java.math.BigDecimal">
 		<property name="com.jaspersoft.studio.field.name" value="balance"/>
@@ -469,7 +477,7 @@
 					<textFieldExpression><![CDATA[$F{city}]]></textFieldExpression>
 				</textField>
 				<textField>
-					<reportElement x="621" y="10" width="63" height="10" uuid="a5b1895b-2eae-4679-b10a-f629072defeb">
+					<reportElement x="621" y="20" width="63" height="10" uuid="a5b1895b-2eae-4679-b10a-f629072defeb">
 						<property name="com.jaspersoft.studio.unit.width" value="px"/>
 						<property name="com.jaspersoft.studio.unit.y" value="px"/>
 					</reportElement>
@@ -480,6 +488,15 @@
 				</textField>
 				<textField pattern="#,##0.00" isBlankWhenNull="true">
 					<reportElement x="684" y="10" width="116" height="10" uuid="88525c76-3754-4f7b-b647-6f3656a28add">
+						<property name="com.jaspersoft.studio.unit.y" value="px"/>
+					</reportElement>
+					<textElement>
+						<font fontName="Arial" size="7" isBold="true"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{pricingsystemname}]]></textFieldExpression>
+				</textField>
+				<textField pattern="#,##0.00" isBlankWhenNull="true">
+					<reportElement x="684" y="20" width="116" height="10" uuid="63047772-f5f0-4d15-ab22-76c9eff3d742">
 						<property name="com.jaspersoft.studio.unit.y" value="px"/>
 					</reportElement>
 					<textElement>
