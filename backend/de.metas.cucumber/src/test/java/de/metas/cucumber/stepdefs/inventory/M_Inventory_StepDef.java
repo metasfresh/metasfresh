@@ -50,6 +50,7 @@ import de.metas.handlingunits.inventory.InventoryService;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_M_InventoryLine;
 import de.metas.handlingunits.model.I_M_ShipmentSchedule;
+import de.metas.inventory.IInventoryDAO;
 import de.metas.inventory.InventoryId;
 import de.metas.inventory.InventoryLineId;
 import de.metas.organization.OrgId;
@@ -93,6 +94,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class M_Inventory_StepDef
 {
 	@NonNull private final InventoryService inventoryService = SpringContextHolder.instance.getBean(InventoryService.class);
+	@NonNull private final IInventoryDAO inventoryDAO = Services.get(IInventoryDAO.class);
 	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
 	@NonNull private final IWarehouseBL warehouseBL = Services.get(IWarehouseBL.class);
 	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
@@ -180,9 +182,8 @@ public class M_Inventory_StepDef
 	{
 		inventory_is_reversed(inventoryIdentifier);
 
-		final I_M_Inventory inventory = inventoryTable.get(inventoryIdentifier);
-		InterfaceWrapperHelper.refresh(inventory);
-		final I_M_Inventory reversal = InterfaceWrapperHelper.load(inventory.getReversal_ID(), I_M_Inventory.class);
+		final I_M_Inventory inventory = inventoryDAO.getById(inventoryTable.getId(inventoryIdentifier));
+		final I_M_Inventory reversal = inventoryDAO.getById(InventoryId.ofRepoId(inventory.getReversal_ID()));
 		inventoryTable.putOrReplace(StepDefDataIdentifier.ofString(reversalIdentifier), reversal);
 	}
 

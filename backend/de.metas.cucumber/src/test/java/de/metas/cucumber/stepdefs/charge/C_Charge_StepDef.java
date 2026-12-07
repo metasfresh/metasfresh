@@ -1,6 +1,7 @@
 package de.metas.cucumber.stepdefs.charge;
 
 import de.metas.acct.api.AccountDimension;
+import de.metas.acct.api.AccountId;
 import de.metas.acct.api.AcctSchema;
 import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.IAccountDAO;
@@ -88,13 +89,7 @@ public class C_Charge_StepDef
 				.addEqualsFilter(I_C_Charge.COLUMNNAME_Name, name)
 				.create()
 				.firstOnlyOptional(I_C_Charge.class)
-				.orElseGet(() -> {
-					final I_C_Charge newCharge = InterfaceWrapperHelper.newInstance(I_C_Charge.class);
-					newCharge.setName(name);
-					newCharge.setC_TaxCategory_ID(taxCategoryStepDef.extractTaxCategoryIdOrDefault(row).getRepoId());
-					InterfaceWrapperHelper.saveRecord(newCharge); // MCharge.afterSave creates the C_Charge_Acct row
-					return newCharge;
-				});
+				.orElseGet(() -> createNewCharge(name, row));
 
 		final AcctSchema acctSchema = acctSchemaDAO.getByClientAndOrg(Env.getCtx());
 		final I_C_Charge_Acct chargeAcct = queryBL.createQueryBuilder(I_C_Charge_Acct.class)
@@ -102,8 +97,8 @@ public class C_Charge_StepDef
 				.addEqualsFilter(I_C_Charge_Acct.COLUMNNAME_C_AcctSchema_ID, acctSchema.getId())
 				.create()
 				.firstOnlyNotNull(I_C_Charge_Acct.class);
-		chargeAcct.setCh_Expense_Acct(getOrCreateAccountId(acctSchema.getId(), row.getAsIdentifier(I_C_Charge_Acct.COLUMNNAME_Ch_Expense_Acct)));
-		chargeAcct.setCh_Revenue_Acct(getOrCreateAccountId(acctSchema.getId(), row.getAsIdentifier(I_C_Charge_Acct.COLUMNNAME_Ch_Revenue_Acct)));
+		chargeAcct.setCh_Expense_Acct(getOrCreateAccountId(acctSchema.getId(), row.getAsIdentifier(I_C_Charge_Acct.COLUMNNAME_Ch_Expense_Acct)).getRepoId());
+		chargeAcct.setCh_Revenue_Acct(getOrCreateAccountId(acctSchema.getId(), row.getAsIdentifier(I_C_Charge_Acct.COLUMNNAME_Ch_Revenue_Acct)).getRepoId());
 		InterfaceWrapperHelper.saveRecord(chargeAcct);
 
 		CacheMgt.get().reset(I_C_Charge_Acct.Table_Name);
@@ -111,7 +106,16 @@ public class C_Charge_StepDef
 		chargeTable.putOrReplace(identifier, charge);
 	}
 
-	private int getOrCreateAccountId(@NonNull final AcctSchemaId acctSchemaId, @NonNull final StepDefDataIdentifier elementValueIdentifier)
+	private I_C_Charge createNewCharge(@NonNull final String name, @NonNull final DataTableRow row)
+	{
+		final I_C_Charge newCharge = InterfaceWrapperHelper.newInstance(I_C_Charge.class);
+		newCharge.setName(name);
+		newCharge.setC_TaxCategory_ID(taxCategoryStepDef.extractTaxCategoryIdOrDefault(row).getRepoId());
+		InterfaceWrapperHelper.saveRecord(newCharge); // MCharge.afterSave creates the C_Charge_Acct row
+		return newCharge;
+	}
+
+	private AccountId getOrCreateAccountId(@NonNull final AcctSchemaId acctSchemaId, @NonNull final StepDefDataIdentifier elementValueIdentifier)
 	{
 		final I_C_ElementValue elementValue = elementValueTable.get(elementValueIdentifier);
 		return accountDAO.getOrCreateOutOfTrx(
@@ -120,8 +124,7 @@ public class C_Charge_StepDef
 								.setC_ElementValue_ID(elementValue.getC_ElementValue_ID())
 								.setAD_Client_ID(Env.getAD_Client_ID(Env.getCtx()))
 								.setAD_Org_ID(OrgId.ANY.getRepoId())
-								.build())
-				.getRepoId();
+								.build());
 	}
 
 	/**
