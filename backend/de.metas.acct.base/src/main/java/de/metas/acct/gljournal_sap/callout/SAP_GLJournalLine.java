@@ -16,6 +16,7 @@ import org.adempiere.ad.callout.api.ICalloutRecord;
 import org.adempiere.ad.callout.spi.IProgramaticCalloutProvider;
 import org.adempiere.ad.ui.spi.ITabCallout;
 import org.adempiere.ad.ui.spi.TabCallout;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.PostConstruct;
@@ -75,8 +76,7 @@ public class SAP_GLJournalLine implements ITabCallout
 
 	private static SAPGLJournalCurrencyConversionCtx getConversionCtx(final I_SAP_GLJournalLine glJournalLine)
 	{
-		// NOTE: calling model getter because we expect to be fetched from webui Document
-		final I_SAP_GLJournal glJournal = glJournalLine.getSAP_GLJournal();
+		final I_SAP_GLJournal glJournal = InterfaceWrapperHelper.load(glJournalLine.getSAP_GLJournal_ID(), I_SAP_GLJournal.class);
 
 		return SAPGLJournalLoaderAndSaver.extractConversionCtx(glJournal);
 	}
