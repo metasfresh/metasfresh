@@ -1,5 +1,6 @@
 package de.metas.handlingunits.shipmentschedule.api.impl;
 
+import ch.qos.logback.classic.Level;
 import com.google.common.collect.ImmutableList;
 import de.metas.adempiere.gui.search.IHUPackingAwareBL;
 import de.metas.adempiere.gui.search.impl.ShipmentScheduleHUPackingAware;
@@ -34,11 +35,16 @@ import de.metas.handlingunits.model.I_M_ShipmentSchedule;
 import de.metas.handlingunits.model.I_M_ShipmentSchedule_QtyPicked;
 import de.metas.handlingunits.model.X_M_HU;
 import de.metas.handlingunits.model.X_M_HU_PI_Version;
+import de.metas.handlingunits.picking.job.model.PickedHUsBySchedule;
 import de.metas.handlingunits.shipmentschedule.api.AddQtyPickedRequest;
+import de.metas.handlingunits.shipmentschedule.api.CreateCandidatesRequest;
 import de.metas.handlingunits.shipmentschedule.api.IHUShipmentScheduleBL;
 import de.metas.handlingunits.shipmentschedule.api.IHUShipmentScheduleDAO;
 import de.metas.handlingunits.shipmentschedule.api.IInOutProducerFromShipmentScheduleWithHU;
+import de.metas.handlingunits.shipmentschedule.api.M_ShipmentSchedule_QuantityTypeToUse;
 import de.metas.handlingunits.shipmentschedule.api.ShipmentScheduleWithHU;
+import de.metas.handlingunits.shipmentschedule.api.ShipmentScheduleWithHUComparator;
+import de.metas.handlingunits.shipmentschedule.picked_tu.QtyPickedCandidatesCreator;
 import de.metas.handlingunits.shipmentschedule.spi.impl.InOutProducerFromShipmentScheduleWithHU;
 import de.metas.handlingunits.shipping.IHUShipperTransportationBL;
 import de.metas.i18n.AdMessageKey;
@@ -60,9 +66,11 @@ import de.metas.picking.api.ShipmentScheduleAndJobScheduleId;
 import de.metas.product.ProductId;
 import de.metas.project.ProjectId;
 import de.metas.quantity.Quantity;
+import de.metas.quantity.StockQtyAndUOMQty;
 import de.metas.shipping.model.I_M_ShipperTransportation;
 import de.metas.uom.UomId;
 import de.metas.util.Check;
+import de.metas.util.Loggables;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
@@ -71,6 +79,7 @@ import org.adempiere.ad.dao.IQueryOrderBy;
 import org.adempiere.ad.dao.IQueryOrderBy.Direction;
 import org.adempiere.ad.dao.IQueryOrderBy.Nulls;
 import org.adempiere.ad.dao.impl.DateTruncQueryFilterModifier;
+import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.service.ISysConfigBL;
 import org.adempiere.util.agg.key.IAggregationKeyBuilder;
@@ -84,9 +93,12 @@ import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -100,8 +112,7 @@ import static java.math.BigDecimal.ZERO;
 import static org.adempiere.model.InterfaceWrapperHelper.create;
 import static org.adempiere.model.InterfaceWrapperHelper.getContextAware;
 import static org.adempiere.model.InterfaceWrapperHelper.isNull;
-import static org.adempiere.model.InterfaceWrapperHelper.save;
-import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
+import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 
 /*
  * #%L
@@ -200,8 +211,8 @@ public class HUShipmentScheduleBL implements IHUShipmentScheduleBL
 		}
 		qtyPickedRecord.setIsAnonymousHuPickedOnTheFly(request.isAnonymousHuPickedOnTheFly()); // mark this as an 'anonymousOnTheFly` pick
 		setHUs(qtyPickedRecord, husPair); // Set HU specific stuff
-		ShipmentScheduleWithHU.ofShipmentScheduleQtyPicked(qtyPickedRecord, huContext).updateQtyTUAndQtyLU();
-		saveRecord(qtyPickedRecord);
+		createCandidatesOfRowAlone(qtyPickedRecord, huContext, M_ShipmentSchedule_QuantityTypeToUse.TYPE_QTY_TO_DELIVER).forEach(ShipmentScheduleWithHU::updateQtyTUAndQtyLU);
+		huShipmentScheduleDAO.saveQtyPicked(qtyPickedRecord);
 
 		//
 		// Update LU/TU/VHU
@@ -211,7 +222,164 @@ public class HUShipmentScheduleBL implements IHUShipmentScheduleBL
 		handlingUnitsDAO.saveHU(topLevelHU);
 		huContext.flush();
 
-		return ShipmentScheduleWithHU.ofShipmentScheduleQtyPicked(qtyPickedRecord, huContext);
+		return ShipmentScheduleWithHU.ofShipmentScheduleQtyPickedWithHuContext(qtyPickedRecord, huContext);
+	}
+
+	@Override
+	public boolean tryMergeQtyPickedIntoExistingForVHU(@NonNull final AddQtyPickedRequest request)
+	{
+		// Eligibility — only HU-trx-listener-shaped picks may be merged.
+		// Order: cheapest request-shape guards first; HU lookup last.
+		final ShipmentScheduleAndJobScheduleId scheduleId = request.getScheduleId();
+		if (scheduleId.getJobScheduleId() != null)
+		{
+			return false;
+		}
+		if (request.isAnonymousHuPickedOnTheFly())
+		{
+			return false;
+		}
+
+		// Catch-weight merging is not supported here — fall through to create-new so each
+		// catch reading keeps its own row.
+		final StockQtyAndUOMQty qtyToAdd = request.getQtyPicked();
+		if (qtyToAdd.isUOMQtySet())
+		{
+			return false;
+		}
+
+		// Only merge strictly positive allocations. Negative qty represents an un-allocation
+		// (see ShipmentScheduleHUTrxListener#trxLineProcessed Javadoc) and must remain its own
+		// audit row so the netting is visible — silently subtracting from a sibling can drive
+		// a row to zero/negative and mask a stock discrepancy.
+		if (qtyToAdd.getStockQty().signum() <= 0)
+		{
+			return false;
+		}
+
+		final I_M_HU vhu = request.getHu();
+		if (!handlingUnitsBL.isVirtual(vhu))
+		{
+			return false;
+		}
+
+		final HuId vhuId = HuId.ofRepoId(vhu.getM_HU_ID());
+		final List<I_M_ShipmentSchedule_QtyPicked> candidates = huShipmentScheduleDAO.retrieveMergeableListenerQtyPickedForVHU(
+				scheduleId.getShipmentScheduleId(),
+				vhuId);
+
+		if (candidates.isEmpty())
+		{
+			return false;
+		}
+		if (candidates.size() > 1)
+		{
+			// Pre-existing duplicates — not our job to silently collapse them. Log and fall through;
+			// the new-row path will leave the duplicates intact for human inspection.
+			Loggables.withLogger(logger, Level.WARN).addLog(
+					"tryMergeQtyPickedIntoExistingForVHU: found {} pre-existing un-shipped QtyPicked rows for shipmentScheduleId={} vhuId={} — falling through to create-new",
+					candidates.size(), scheduleId.getShipmentScheduleId(), vhuId);
+			return false;
+		}
+
+		final I_M_ShipmentSchedule_QtyPicked existing = candidates.get(0);
+		// Defensive: even though the request carries no catch UOM (guard above), reject merging
+		// into a row that was previously written with one. Could only happen if a different code
+		// path bypassed the request-side guard; better to fall through than risk arithmetic that
+		// loses the catch reading.
+		final BigDecimal existingCatchQty = existing.getQtyDeliveredCatch();
+		if (existing.getCatch_UOM_ID() > 0 || (existingCatchQty != null && existingCatchQty.signum() != 0))
+		{
+			return false;
+		}
+
+		existing.setQtyPicked(existing.getQtyPicked().add(qtyToAdd.getStockQty().toBigDecimal()));
+		final IHUContext huContext = request.getHuContext();
+		ShipmentScheduleWithHU.ofShipmentScheduleQtyPicked(existing, huContext)
+				.forEach(ShipmentScheduleWithHU::updateQtyTUAndQtyLU);
+		huShipmentScheduleDAO.saveQtyPicked(existing);
+
+		// Drive the same HU side-effects as the create-new path. On the well-formed reversal
+		// flow the topLevelHU is already Picked with the right partner/location (the FIRST
+		// trx-line in the same transaction went through addQtyPickedAndUpdateHU), so each call
+		// is a verified no-op:
+		//   - HUStatusBL.setHUStatus returns early when status is unchanged
+		//   - PO setters with equal values do not produce an UPDATE
+		// Re-running them here is a safety net for edge cases where the first row's flow
+		// didn't reach this point (e.g. a row pre-existed from a prior session).
+		final LUTUCUPair husPair = handlingUnitsBL.getTopLevelParentAsLUTUCUPair(vhu);
+		final I_M_HU topLevelHU = husPair.getTopLevelHU();
+		setHUStatusToPicked(topLevelHU);
+		setHUPartnerAndLocationFromSched(topLevelHU, getShipmentSchedule(request));
+		handlingUnitsDAO.saveHU(topLevelHU);
+		huContext.flush();
+
+		Loggables.withLogger(logger, Level.DEBUG).addLog(
+				"tryMergeQtyPickedIntoExistingForVHU: merged qty={} into M_ShipmentSchedule_QtyPicked_ID={} (shipmentScheduleId={} vhuId={})",
+				qtyToAdd.getStockQty(), existing.getM_ShipmentSchedule_QtyPicked_ID(), scheduleId.getShipmentScheduleId(), vhuId);
+		return true;
+	}
+
+	@Override
+	public void restoreUnshippedQtyPickedIfMissing(@NonNull final Collection<I_M_ShipmentSchedule_QtyPicked> reversedAllocations)
+	{
+		final Set<String> processedKeys = new HashSet<>();
+		for (final I_M_ShipmentSchedule_QtyPicked alloc : reversedAllocations)
+		{
+			final int vhuRepoId = alloc.getVHU_ID();
+			if (vhuRepoId <= 0)
+			{
+				continue; // only VHU-backed picked rows can be restored this way
+			}
+			final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoId(alloc.getM_ShipmentSchedule_ID());
+			final HuId vhuId = HuId.ofRepoId(vhuRepoId);
+			if (!processedKeys.add(scheduleId.getRepoId() + "|" + vhuId.getRepoId()))
+			{
+				continue; // already handled this (schedule, VHU) — allocations are consolidated to one row per VHU
+			}
+
+			// If the picking-job reopen (a Completed job) already restored an active un-shipped row, leave it.
+			if (huShipmentScheduleDAO.existsActiveUnshippedQtyPickedForVHU(scheduleId, vhuId))
+			{
+				continue;
+			}
+
+			// Nothing was restored (e.g. the shipment was recreated via "Generate Shipments", leaving the
+			// picking job Drafted, so its reopen was a no-op). Re-create an active copy of the consolidated
+			// reversed allocation so the picked qty survives this reverse. Direct copy — no step-replay, no
+			// tryMerge — so the qty is not inflated and exactly one active row per tuple is preserved.
+			// M_Picking_Job_Schedule_ID is intentionally NOT copied: the restored row is a plain picked row,
+			// matching the shape a Completed-job reopen produces.
+			final I_M_ShipmentSchedule_QtyPicked restored = newInstance(I_M_ShipmentSchedule_QtyPicked.class, alloc);
+			restored.setAD_Org_ID(alloc.getAD_Org_ID());
+			restored.setM_ShipmentSchedule_ID(alloc.getM_ShipmentSchedule_ID());
+			restored.setVHU_ID(alloc.getVHU_ID());
+			restored.setM_TU_HU_ID(alloc.getM_TU_HU_ID());
+			restored.setM_LU_HU_ID(alloc.getM_LU_HU_ID());
+			restored.setQtyPicked(alloc.getQtyPicked());
+			restored.setQtyTU(alloc.getQtyTU());
+			restored.setQtyLU(alloc.getQtyLU());
+			restored.setIsAnonymousHuPickedOnTheFly(alloc.isAnonymousHuPickedOnTheFly());
+			restored.setCatch_UOM_ID(alloc.getCatch_UOM_ID());
+			restored.setQtyDeliveredCatch(alloc.getQtyDeliveredCatch());
+			// M_InOutLine_ID stays null (un-shipped); IsActive defaults Y; Processed defaults N.
+			huShipmentScheduleDAO.saveQtyPicked(restored);
+
+			// The reverse reactivated the HU to Active; a picked row needs the HU to be Picked
+			// (retrieveNotShippedRecords keeps only Picked/Shipped HUs). Also re-stamp BPartner/Location
+			// from the schedule, exactly like addQtyPickedAndUpdateHU / tryMergeQtyPickedIntoExistingForVHU —
+			// every pick-creation path must leave the top-level HU with the delivery partner/location set.
+			final I_M_HU vhu = handlingUnitsDAO.getById(vhuId);
+			final LUTUCUPair husPair = handlingUnitsBL.getTopLevelParentAsLUTUCUPair(vhu);
+			final I_M_HU topLevelHU = husPair.getTopLevelHU();
+			setHUStatusToPicked(topLevelHU);
+			setHUPartnerAndLocationFromSched(topLevelHU, shipmentScheduleBL.getById(scheduleId));
+			handlingUnitsDAO.saveHU(topLevelHU);
+
+			Loggables.withLogger(logger, Level.INFO).addLog(
+					"restoreUnshippedQtyPickedIfMissing: re-created active QtyPicked_ID={} for shipmentScheduleId={} vhuId={} (reverse left no completed-job reopen to restore it)",
+					restored.getM_ShipmentSchedule_QtyPicked_ID(), scheduleId, vhuId);
+		}
 	}
 
 	private de.metas.inoutcandidate.model.I_M_ShipmentSchedule getShipmentSchedule(final AddQtyPickedRequest request)
@@ -287,11 +455,9 @@ public class HUShipmentScheduleBL implements IHUShipmentScheduleBL
 
 			// Update LU
 			ssQtyPicked.setM_LU_HU(luHU);
-			ShipmentScheduleWithHU
-					.ofShipmentScheduleQtyPicked(ssQtyPicked, huContext)
-					.updateQtyTUAndQtyLU();
+			createCandidatesOfRowAlone(ssQtyPicked, huContext, M_ShipmentSchedule_QuantityTypeToUse.TYPE_QTY_TO_DELIVER).forEach(ShipmentScheduleWithHU::updateQtyTUAndQtyLU);
 
-			save(ssQtyPicked);
+			huShipmentScheduleDAO.saveQtyPicked(ssQtyPicked);
 		}
 	}
 
@@ -319,9 +485,9 @@ public class HUShipmentScheduleBL implements IHUShipmentScheduleBL
 			// Update LU
 			ssQtyPicked.setM_TU_HU(tuHU);
 			ssQtyPicked.setM_LU_HU(luHU);
-			ShipmentScheduleWithHU.ofShipmentScheduleQtyPicked(ssQtyPicked, huContext).updateQtyTUAndQtyLU();
+			createCandidatesOfRowAlone(ssQtyPicked, huContext, M_ShipmentSchedule_QuantityTypeToUse.TYPE_QTY_TO_DELIVER).forEach(ShipmentScheduleWithHU::updateQtyTUAndQtyLU);
 
-			save(ssQtyPicked);
+			huShipmentScheduleDAO.saveQtyPicked(ssQtyPicked);
 		}
 	}
 
@@ -367,13 +533,11 @@ public class HUShipmentScheduleBL implements IHUShipmentScheduleBL
 			}
 
 			qtyPicked.setIsActive(false);
-			save(qtyPicked);
+			huShipmentScheduleDAO.saveQtyPicked(qtyPicked);
 		}
 
-		// also reset the HUs partner and location
-		tuHU.setC_BPartner_ID(0);
-		tuHU.setC_BPartner_Location_ID(0);
-		save(tuHU);
+		// also reset the HU's partner and location, unless another schedule still holds an active picked row on it
+		resetConsigneeIfNoActivePickedRows(tuHU);
 	}
 
 	@Override
@@ -759,8 +923,7 @@ public class HUShipmentScheduleBL implements IHUShipmentScheduleBL
 		if (!qtyTUCalculated.equals(shipmentSchedule.getQtyOrdered_TU()))
 		{
 			// Calculate and set QtyEntered(CU) from M_HU_PI_Item_Product and QtyEnteredTU(aka QtyPacks)
-			final int qtyTU = packingAware.getQtyTU().intValueExact();
-			huPackingAwareBL.setQtyCUFromQtyTU(packingAware, qtyTU);
+			huPackingAwareBL.setQtyCUFromQtyTU(packingAware, packingAware.getQtyTU());
 		}
 
 		final int hupipCalculatedID = shipmentSchedule.getM_HU_PI_Item_Product_Calculated_ID();
@@ -768,8 +931,7 @@ public class HUShipmentScheduleBL implements IHUShipmentScheduleBL
 
 		if (hupipCalculatedID != currentHUPIPID)
 		{
-			final BigDecimal qtyTU = packingAware.getQtyTU();
-			huPackingAwareBL.setQtyCUFromQtyTU(packingAware, qtyTU.intValueExact());
+			huPackingAwareBL.setQtyCUFromQtyTU(packingAware, packingAware.getQtyTU());
 
 			shipmentSchedule.setQtyOrdered_Override(packingAware.getQty());
 		}
@@ -803,11 +965,129 @@ public class HUShipmentScheduleBL implements IHUShipmentScheduleBL
 			assertNotAlreadyShipped(qtyPickedRecords, HuId.ofRepoId(topLevelHU.getM_HU_ID()));
 			shipmentScheduleAllocBL.deleteRecords(qtyPickedRecords);
 
-			// also reset the HU's partner and location (same pattern as unallocateTU)
-			topLevelHU.setC_BPartner_ID(0);
-			topLevelHU.setC_BPartner_Location_ID(0);
-			save(topLevelHU);
+			// also reset the HU's partner and location, unless another schedule still holds an active picked row on it
+			resetConsigneeIfNoActivePickedRows(topLevelHU);
 		}
+	}
+
+	@Override
+	public void reduceQtyPickedForPickToTU(
+			@NonNull final ShipmentScheduleId shipmentScheduleId,
+			@NonNull final HuId pickToTuId,
+			@NonNull final Quantity qtyToReduce)
+	{
+		if (qtyToReduce.isZeroOrNegative())
+		{
+			return;
+		}
+
+		final List<I_M_ShipmentSchedule_QtyPicked> qtyPickedRecords = huShipmentScheduleDAO.retrieveSchedsQtyPickedForTU(
+				shipmentScheduleId.getRepoId(), pickToTuId.getRepoId(), ITrx.TRXNAME_ThreadInherited);
+		if (qtyPickedRecords.isEmpty())
+		{
+			return;
+		}
+
+		assertNotAlreadyShipped(qtyPickedRecords, pickToTuId);
+
+		// Newest-first (highest M_ShipmentSchedule_QtyPicked_ID = newest pick), mirroring the HU-side
+		// LIFO order the unpick command already used to select which picked HUs to unpick.
+		final List<I_M_ShipmentSchedule_QtyPicked> newestFirst = qtyPickedRecords.stream()
+				.sorted(Comparator.comparingInt(I_M_ShipmentSchedule_QtyPicked::getM_ShipmentSchedule_QtyPicked_ID).reversed())
+				.collect(Collectors.toList());
+
+		final I_M_HU tuHU = handlingUnitsBL.getById(pickToTuId);
+		final IHUContext huContext = huContextFactory.createMutableHUContext(getContextAware(tuHU));
+
+		final List<I_M_ShipmentSchedule_QtyPicked> fullyConsumedRecords = new ArrayList<>();
+		BigDecimal remaining = qtyToReduce.getAsBigDecimal();
+
+		for (final I_M_ShipmentSchedule_QtyPicked qtyPickedRecord : newestFirst)
+		{
+			if (remaining.signum() <= 0)
+			{
+				break;
+			}
+
+			final BigDecimal rowQtyPicked = qtyPickedRecord.getQtyPicked();
+			if (rowQtyPicked.compareTo(remaining) <= 0)
+			{
+				// Row fully consumed by the unpick qty -> delete it entirely.
+				fullyConsumedRecords.add(qtyPickedRecord);
+				remaining = remaining.subtract(rowQtyPicked);
+			}
+			else
+			{
+				// Row only partially consumed -> reduce QtyPicked (+ QtyTU/QtyLU, QtyDeliveredCatch) and stop.
+				final BigDecimal newQtyPicked = rowQtyPicked.subtract(remaining);
+				reduceCatchWeightProportionally(qtyPickedRecord, rowQtyPicked, newQtyPicked);
+				qtyPickedRecord.setQtyPicked(newQtyPicked);
+				createCandidatesOfRowAlone(qtyPickedRecord, huContext, M_ShipmentSchedule_QuantityTypeToUse.TYPE_QTY_TO_DELIVER)
+						.forEach(ShipmentScheduleWithHU::updateQtyTUAndQtyLU);
+				huShipmentScheduleDAO.saveQtyPicked(qtyPickedRecord);
+				remaining = BigDecimal.ZERO;
+			}
+		}
+
+		Check.assume(remaining.signum() <= 0,
+				"qtyToReduce={} must not exceed the total active QtyPicked for shipmentScheduleId={} and pickToTuId={}",
+				qtyToReduce, shipmentScheduleId, pickToTuId);
+
+		if (!fullyConsumedRecords.isEmpty())
+		{
+			shipmentScheduleAllocBL.deleteRecords(fullyConsumedRecords);
+		}
+
+		// also reset the HU's partner and location, unless another schedule (or this one's partial
+		// remainder) still holds an active picked row on it. A bare TU can be shared across schedules,
+		// so we must not strip the consignee while another line still holds picked qty on it.
+		resetConsigneeIfNoActivePickedRows(tuHU);
+	}
+
+	/**
+	 * Resets the top-level HU's consignee (C_BPartner_ID / C_BPartner_Location_ID) back to none, UNLESS another
+	 * active {@link I_M_ShipmentSchedule_QtyPicked} row (this schedule's partial remainder, or another schedule
+	 * sharing the HU) still holds picked qty on it. Callers MUST delete/inactivate their own now-obsolete rows
+	 * BEFORE calling this, so the unscoped {@code topLevelHU} query below reflects the post-delete state.
+	 */
+	private void resetConsigneeIfNoActivePickedRows(@NonNull final I_M_HU topLevelHU)
+	{
+		if (huShipmentScheduleDAO.hasActiveQtyPickedForTopLevelHU(topLevelHU))
+		{
+			return; // another schedule (or this one's partial remainder) still holds picked qty on this HU
+		}
+
+		topLevelHU.setC_BPartner_ID(0);
+		topLevelHU.setC_BPartner_Location_ID(0);
+		handlingUnitsDAO.save(topLevelHU);
+	}
+
+	/**
+	 * Scales {@code QtyDeliveredCatch} by the stock-qty ratio {@code newQtyPicked / oldQtyPicked}, mirroring how
+	 * the pick side spreads catch weight across CUs ({@code PickingJobPickCommand#getCatchWeight().spreadEqually}).
+	 * No-op when the row does not track a catch qty (guard: an unset {@code Catch_UOM_ID} must never reach
+	 * {@code UomId.ofRepoId(...)}, which asserts a positive id).
+	 */
+	private static void reduceCatchWeightProportionally(
+			@NonNull final I_M_ShipmentSchedule_QtyPicked qtyPickedRecord,
+			@NonNull final BigDecimal oldQtyPicked,
+			@NonNull final BigDecimal newQtyPicked)
+	{
+		if (qtyPickedRecord.getCatch_UOM_ID() <= 0)
+		{
+			return;
+		}
+
+		final BigDecimal oldQtyDeliveredCatch = qtyPickedRecord.getQtyDeliveredCatch();
+		if (oldQtyDeliveredCatch == null || oldQtyPicked.signum() == 0)
+		{
+			return;
+		}
+
+		final BigDecimal newQtyDeliveredCatch = oldQtyDeliveredCatch
+				.multiply(newQtyPicked)
+				.divide(oldQtyPicked, Math.max(oldQtyDeliveredCatch.scale(), 2), RoundingMode.HALF_UP);
+		qtyPickedRecord.setQtyDeliveredCatch(newQtyDeliveredCatch);
 	}
 
 	private static void assertNotAlreadyShipped(final List<I_M_ShipmentSchedule_QtyPicked> qtyPickedRecords, @NonNull final HuId huIdInScope)
@@ -887,5 +1167,56 @@ public class HUShipmentScheduleBL implements IHUShipmentScheduleBL
 			return projectIdsFromShipmentSchedules.iterator().next();
 		}
 		return null;
+	}
+
+	@Override
+	public List<ShipmentScheduleWithHU> createCandidatesForQtyPicked(@NonNull final CreateCandidatesRequest request)
+	{
+		return new QtyPickedCandidatesCreator(request.getHuContext(), request.getQtyTypeToUse(), request.getPickedHuIdsBySchedule())
+				.createCandidates(request.getQtyPickedRecords());
+	}
+
+	/**
+	 * Candidates of one row, without regard to other rows of its TU.
+	 */
+	private List<ShipmentScheduleWithHU> createCandidatesOfRowAlone(
+			@NonNull final I_M_ShipmentSchedule_QtyPicked qtyPicked,
+			@NonNull final IHUContext huContext,
+			@NonNull final M_ShipmentSchedule_QuantityTypeToUse qtyTypeToUse)
+	{
+		return new QtyPickedCandidatesCreator(huContext, qtyTypeToUse, PickedHUsBySchedule.EMPTY).createCandidatesOfRowAlone(qtyPicked);
+	}
+
+	@Override
+	public List<ShipmentScheduleWithHU> retrieveShipmentSchedulesWithHUsFromHUs(@NonNull final List<I_M_HU> hus)
+	{
+		final IMutableHUContext huContext = huContextFactory.createMutableHUContext();
+		final ArrayList<ShipmentScheduleWithHU> result = new ArrayList<>();
+		for (final I_M_HU hu : hus)
+		{
+			if (!handlingUnitsBL.isTopLevel(hu))
+			{
+				throw new HUException("HU " + hu + " shall be top level");
+			}
+			// Each row alone: the list based creator also splits and saves the rows of a TU picked in several steps, which would keep them locked in this transaction.
+			final List<ShipmentScheduleWithHU> candidatesForHU = new ArrayList<>();
+			for (final I_M_ShipmentSchedule_QtyPicked qtyPicked : huShipmentScheduleDAO.retrieveQtyPickedNotDeliveredForTopLevelHU(hu))
+			{
+				if (!qtyPicked.isActive())
+				{
+					continue;
+				}
+				candidatesForHU.addAll(createCandidatesOfRowAlone(qtyPicked, huContext, M_ShipmentSchedule_QuantityTypeToUse.TYPE_QTY_TO_DELIVER));
+			}
+			result.addAll(candidatesForHU);
+			if (candidatesForHU.isEmpty())
+			{
+				Loggables.addLog("No eligible {} records found for hu {}",
+						I_M_ShipmentSchedule_QtyPicked.Table_Name,
+						handlingUnitsBL.getDisplayName(hu));
+			}
+		}
+		result.sort(new ShipmentScheduleWithHUComparator());
+		return result;
 	}
 }

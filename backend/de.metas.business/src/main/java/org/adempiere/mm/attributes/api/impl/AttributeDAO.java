@@ -357,6 +357,12 @@ public class AttributeDAO implements IAttributeDAO
 	}
 
 	@Override
+	public boolean isActive(@NonNull final AttributeCode attributeCode)
+	{
+		return retrieveActiveAttributeIdByValueOrNull(attributeCode) != null;
+	}
+
+	@Override
 	@Nullable
 	public AttributeId retrieveActiveAttributeIdByValueOrNull(final AttributeCode attributeCode)
 	{
@@ -812,6 +818,19 @@ public class AttributeDAO implements IAttributeDAO
 
 		return getAttributeRecordById(attributeId);
 	}
+
+	@Override
+	public boolean isStorageRelevant(@NonNull final AttributeCode attributeCode)
+	{
+		final Attribute attribute = getAttributesMap().getByCodeOrNull(attributeCode);
+		return attribute != null && attribute.isActive() && attribute.isStorageRelevant();
+	}
+
+	//
+	//
+	// -------------------------------------------------------------------------
+	//
+	//
 
 	private static final class AttributeListValueMap
 	{

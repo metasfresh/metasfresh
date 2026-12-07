@@ -4,6 +4,7 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.ImmutableSetMultimap;
 import de.metas.global_qrcodes.GlobalQRCode;
 import de.metas.global_qrcodes.service.GlobalQRCodeService;
 import de.metas.global_qrcodes.service.QRCodePDFResource;
@@ -19,6 +20,7 @@ import de.metas.handlingunits.qrcodes.model.HUQRCode;
 import de.metas.handlingunits.qrcodes.model.HUQRCodeAssignment;
 import de.metas.handlingunits.qrcodes.model.HUQRCodeUniqueId;
 import de.metas.handlingunits.qrcodes.model.IHUQRCode;
+import de.metas.handlingunits.qrcodes.mobile.MobileQRCodeMessages;
 import de.metas.handlingunits.qrcodes.special.PickOnTheFlyQRCode;
 import de.metas.printing.DoNothingMassPrintingService;
 import de.metas.process.AdProcessId;
@@ -201,13 +203,25 @@ public class HUQRCodesService
 	public HuId getHuIdByQRCode(@NonNull final HUQRCode qrCode)
 	{
 		return getHuIdByQRCodeIfExists(qrCode)
-				.orElseThrow(() -> new AdempiereException("No HU attached to QR Code `" + qrCode.toDisplayableQRCode() + "`"));
+				.orElseThrow(() -> new AdempiereException(MobileQRCodeMessages.HU_NOT_FOUND)
+						.setParameter("qrCode", qrCode.toDisplayableQRCode()));
 	}
 
 	public Optional<HuId> getHuIdByQRCodeIfExists(@NonNull final HUQRCode qrCode)
 	{
 		return getHUAssignmentByQRCode(qrCode)
 				.map(HUQRCodeAssignment::getSingleHUId);
+	}
+
+	/**
+	 * Variant of {@link #getHuIdByQRCodeIfExists(HUQRCode)} that also resolves through soft-deleted
+	 * assignments. Use when a stale sticker scan needs to surface a more specific cause than the
+	 * generic "no HU attached" exception (e.g. the HU was destroyed and the destroy interceptor
+	 * deactivated the assignment).
+	 */
+	public Optional<HuId> getHuIdByQRCodeIncludingInactiveIfExists(@NonNull final HUQRCode qrCode)
+	{
+		return huQRCodesRepository.getHuIdByQRCodeIncludingInactive(qrCode);
 	}
 
 	public Optional<HUQRCodeAssignment> getHUAssignmentByQRCode(@NonNull final HUQRCode huQRCode)
@@ -232,6 +246,32 @@ public class HUQRCodesService
 		}
 	}
 
+	/**
+	 * Batch, cache-warm-up variant of {@link #getQRCodeByHuId(HuId)}: resolves the assigned QR codes for many HUs in a
+	 * single DB round-trip instead of one query per HU.
+	 * <p>
+	 * Returns a mapping only for HUs that have <b>exactly one</b> assigned QR code — the unambiguous, overwhelmingly
+	 * common case. HUs with no assigned QR code, or with more than one, are intentionally omitted so the caller falls
+	 * back to the single-HU {@link #getQRCodeByHuId(HuId)}, which preserves the exact generate-if-missing and
+	 * first-QR-by-id semantics for those edge cases. Because of that fallback this method never changes behaviour; it
+	 * only removes the per-HU query for the common case.
+	 */
+	public Map<HuId, HUQRCode> getSingleQRCodeByHuIds(@NonNull final Collection<HuId> huIds)
+	{
+		final ImmutableSetMultimap<HuId, HUQRCode> qrCodesByHuId = huQRCodesRepository.getQRCodeByHuIds(huIds);
+
+		final ImmutableMap.Builder<HuId, HUQRCode> result = ImmutableMap.builder();
+		for (final HuId huId : qrCodesByHuId.keySet())
+		{
+			final ImmutableSet<HUQRCode> qrCodes = qrCodesByHuId.get(huId);
+			if (qrCodes.size() == 1)
+			{
+				result.put(huId, qrCodes.iterator().next());
+			}
+		}
+		return result.build();
+	}
+
 	@NonNull
 	public HUQRCode getFirstQRCodeByHuId(@NonNull final HuId huId)
 	{
@@ -253,6 +293,27 @@ public class HUQRCodesService
 	public Optional<HUQRCode> getSingleQRCodeByHuIdOrEmpty(@NonNull final HuId huId)
 	{
 		return huQRCodesRepository.getSingleQRCodeByHuIdOrEmpty(huId);
+	}
+
+	/**
+	 * If the given code is the {@code M_HU.Value} of a destroyed HU, returns that HU and the QR code of its most recent assignment,
+	 * also when that assignment is inactive; otherwise returns empty.
+	 */
+	public Optional<DestroyedHUQRCode> getDestroyedHUByValue(@NonNull final ScannedCode scannedCode)
+	{
+		final HuId huId = HuId.ofHUValueOrNull(scannedCode.getAsString());
+		if (huId == null)
+		{
+			return Optional.empty();
+		}
+
+		final HUQRCode qrCode = huQRCodesRepository.getLastQRCodeByHuIdIncludingInactive(huId).orElse(null);
+		if (qrCode == null || !handlingUnitsBL.isDestroyed(huId))
+		{
+			return Optional.empty();
+		}
+
+		return Optional.of(DestroyedHUQRCode.of(huId, qrCode));
 	}
 
 	public Optional<HUQRCode> getFirstQRCodeByHuIdIfExists(@NonNull final HuId huId)
@@ -291,6 +352,29 @@ public class HUQRCodesService
 		return getOrCreateQRCodesByHuId(huId, isGenerateQRCodesIfMissing());
 	}
 
+	/**
+	 * Soft-delete every active {@code M_HU_QRCode_Assignment} row pointing at the given HU.
+	 * Preserves the row for audit/traceability; existing scan-time lookups already filter on {@code IsActive='Y'}.
+	 */
+	public void deactivateAssignmentsByHuId(@NonNull final HuId huId)
+	{
+		huQRCodesRepository.deactivateAssignmentsByHuId(huId);
+	}
+
+	/**
+	 * Makes the given QR code resolve to the given HU again, if an inactive assignment links them and the QR code has no active assignment;
+	 * otherwise does nothing. A QR code that is actively assigned to another HU keeps resolving to that HU only.
+	 */
+	public void reactivateAssignment(@NonNull final HUQRCode qrCode, @NonNull final HuId huId)
+	{
+		if (getHUAssignmentByQRCode(qrCode).isPresent())
+		{
+			return;
+		}
+
+		huQRCodesRepository.reactivateAssignment(qrCode, huId);
+	}
+
 	private List<HUQRCode> getOrCreateQRCodesByHuId(@NonNull final HuId huId, boolean isGenerateQRCodesIfMissing)
 	{
 		if (isGenerateQRCodesIfMissing)
@@ -322,7 +406,8 @@ public class HUQRCodesService
 	{
 		if (!huQRCodesRepository.isQRCodeAssignedToHU(qrCode, huId))
 		{
-			throw new AdempiereException("QR Code " + qrCode.toDisplayableQRCode() + " is not assigned to HU " + huId);
+			throw new AdempiereException("QR Code " + qrCode.toDisplayableQRCode() + " is not assigned to HU " + huId
+					+ " (" + huQRCodesRepository.diagnoseAssignmentFailure(qrCode, huId) + ")");
 		}
 	}
 
@@ -372,22 +457,43 @@ public class HUQRCodesService
 
 	public IHUQRCode parse(@NonNull final ScannedCode scannedCode)
 	{
+		return parseIfRecognized(scannedCode)
+				.orElseThrow(() -> MobileQRCodeMessages.newNotRecognizedException(scannedCode));
+	}
+
+	/**
+	 * Same as {@link #parse(ScannedCode)}, but returns empty instead of throwing when the code matches no known code format.
+	 */
+	private Optional<IHUQRCode> parseIfRecognized(@NonNull final ScannedCode scannedCode)
+	{
 		final PickOnTheFlyQRCode pickOnTheFlyQRCode = PickOnTheFlyQRCode.fromScannedCodeOrNullIfNotHandled(scannedCode);
 		if (pickOnTheFlyQRCode != null)
 		{
-			return pickOnTheFlyQRCode;
+			return Optional.of(pickOnTheFlyQRCode);
 		}
 
 		final GlobalQRCode globalQRCode = scannedCode.toGlobalQRCodeIfMatching().orNullIfError();
 		if (globalQRCode != null)
 		{
-			if (HUQRCode.isHandled(globalQRCode))
+			try
 			{
-				return HUQRCode.fromGlobalQRCode(globalQRCode);
+				if (HUQRCode.isHandled(globalQRCode))
+				{
+					return Optional.of(HUQRCode.fromGlobalQRCode(globalQRCode));
+				}
+				else if (LMQRCode.isHandled(globalQRCode))
+				{
+					return Optional.of(LMQRCode.fromGlobalQRCode(globalQRCode));
+				}
 			}
-			else if (LMQRCode.isHandled(globalQRCode))
+			catch (final RuntimeException ex)
 			{
-				return LMQRCode.fromGlobalQRCode(globalQRCode);
+				// The type prefix (HU#/LM#) matched but the payload could not be converted into a QR code. This
+				// covers a long QR code split mid-stream on a slow scanner device (the head fragment keeps the valid
+				// prefix but carries truncated JSON) as well as an incompatible version field - the user can fix
+				// neither in the field. Surface the same user-friendly "not recognized" message as any other bad
+				// code instead of leaking the raw conversion error.
+				throw MobileQRCodeMessages.newNotRecognizedException(scannedCode, ex);
 			}
 		}
 
@@ -396,7 +502,7 @@ public class HUQRCodesService
 				.orElse(null);
 		if (customHUQRCode != null)
 		{
-			return customHUQRCode;
+			return Optional.of(customHUQRCode);
 		}
 
 		// M_HU.Value / ExternalBarcode attribute
@@ -404,22 +510,76 @@ public class HUQRCodesService
 			final HuId huId = handlingUnitsBL.getHUIdByValueOrExternalBarcode(scannedCode).orElse(null);
 			if (huId != null)
 			{
-				return getFirstQRCodeByHuId(huId);
+				return Optional.of(getFirstQRCodeByHuId(huId));
 			}
 		}
 
 		final GS1HUQRCode gs1HUQRCode = GS1HUQRCode.fromScannedCodeOrNullIfNotHandled(scannedCode);
 		if (gs1HUQRCode != null)
 		{
-			return gs1HUQRCode;
+			return Optional.of(gs1HUQRCode);
 		}
 
 		final EAN13HUQRCode ean13HUQRCode = EAN13HUQRCode.fromScannedCodeOrNullIfNotHandled(scannedCode);
 		if (ean13HUQRCode != null)
 		{
-			return ean13HUQRCode;
+			return Optional.of(ean13HUQRCode);
 		}
 
-		throw new AdempiereException("QR code is not handled: " + scannedCode);
+		if (globalQRCode != null)
+		{
+			throw MobileQRCodeMessages.newWrongGlobalQRTypeException(globalQRCode);
+		}
+		return Optional.empty();
+	}
+
+	/**
+	 * Returns the {@link HUQRCode} of the handling unit that the scanned code refers to.
+	 * <p>
+	 * Accepted are the two code kinds that identify one specific unit: a metasfresh global QR code, and
+	 * the plain {@code M_HU.Value} / {@code ExternalBarcode} printed on the unit (which
+	 * {@link #parse(ScannedCode)} resolves by looking the unit up and returning <em>its</em> QR code).
+	 * <p>
+	 * Every other {@link IHUQRCode} that {@code parse} can return describes goods or an intent rather
+	 * than a unit — {@code PickOnTheFlyQRCode}, {@code LMQRCode}, {@code CustomHUQRCode} (a configured
+	 * scannable code format), {@code GS1HUQRCode}, {@code EAN13HUQRCode} — and is rejected here. Such a
+	 * code is deliberately not retried as an {@code M_HU.Value} / {@code ExternalBarcode} lookup: it
+	 * could coincidentally equal some unit's value, and picking from the wrong unit would be worse than
+	 * a clear rejection.
+	 * <p>
+	 * Note that resolving a product-scoped code to a unit is possible where a product context exists —
+	 * {@code PickFromHUQRCodeResolveCommand} does it for the pick-from side — but that needs a
+	 * {@code ProductId}, which a caller identifying a bare target unit does not have.
+	 */
+	@NonNull
+	public HUQRCode getQRCodeByScannedCode(@NonNull final ScannedCode scannedCode)
+	{
+		final IHUQRCode huQRCode = parse(scannedCode);
+		if (huQRCode instanceof HUQRCode)
+		{
+			return (HUQRCode)huQRCode;
+		}
+
+		// huQRCodeType is the load-bearing parameter: it names WHY the code was rejected (a GS1,
+		// EAN13, LM, custom-format or pick-on-the-fly code identifies no existing unit). The instance
+		// alone would not convey that - every IHUQRCode reachable here renders via getAsString(),
+		// which echoes back the scanned string, so it would just duplicate scannedCode.
+		throw new AdempiereException("Invalid HU QR code")
+				.appendParametersToMessage()
+				.setParameter("scannedCode", scannedCode)
+				.setParameter("huQRCodeType", huQRCode.getClass().getSimpleName())
+				.setParameter("huQRCode", huQRCode);
+	}
+
+	/**
+	 * Same as {@link #getQRCodeByScannedCode(ScannedCode)}, but returns empty instead of throwing when the code identifies no unit:
+	 * it matches no known code format, or it parses to a code that describes goods or an intent ({@code GS1HUQRCode}, {@code EAN13HUQRCode}, ...).
+	 * A global QR code of another type (e.g. a locator QR code) is still refused with an exception.
+	 */
+	public Optional<HUQRCode> getQRCodeByScannedCodeIfUnit(@NonNull final ScannedCode scannedCode)
+	{
+		return parseIfRecognized(scannedCode)
+				.filter(HUQRCode.class::isInstance)
+				.map(HUQRCode.class::cast);
 	}
 }

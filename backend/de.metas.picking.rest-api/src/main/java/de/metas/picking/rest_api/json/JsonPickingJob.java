@@ -22,6 +22,7 @@
 
 package de.metas.picking.rest_api.json;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.collect.ImmutableList;
 import de.metas.global_qrcodes.JsonDisplayableQRCode;
 import de.metas.handlingunits.picking.config.mobileui.AllowedPickToStructures;
@@ -51,6 +52,14 @@ public class JsonPickingJob
 	boolean lineLevelPickTarget;
 	@Nullable JsonLUPickingTarget luPickingTarget;
 	@Nullable JsonTUPickingTarget tuPickingTarget;
+	// Job-level carrier advise — the fallback the mobile UI shows when there is no LU/TU pick target
+	// (e.g. a header-level CU-direct pick): the job-scoped carrier product for the whole job.
+	boolean carrierAdviseAvailable;
+	boolean carrierAdviseReadOnly;
+	@Nullable String carrierProductCaption;
+	/** Translated human-readable reason why the "Advise Carrier" button is disabled.
+	 * {@code null} when the button is enabled or carrier advise is unavailable. */
+	@Nullable String carrierAdviseDisabledReason;
 	@NonNull List<JsonPickingJobLine> lines;
 	@NonNull List<JsonPickFromAlternative> pickFromAlternatives;
 
@@ -60,6 +69,8 @@ public class JsonPickingJob
 	@Builder.Default Set<PickToStructure> allowedPickToStructures = AllowedPickToStructures.DEFAULT.toAllowedSet();
 	@Builder.Default Set<PickAttribute> readAttributes = PickAttributesConfig.DEFAULT.getAttributesToReadSet();
 	boolean showPromptWhenOverPicking;
+	/** {@code true}: a pick of this job is limited to the qty of the HU it picks from */
+	@JsonProperty("limitPickToHUQty") boolean isLimitPickToHUQty;
 	boolean anonymousPickHUsOnTheFly;
 	boolean completeJobAutomatically;
 

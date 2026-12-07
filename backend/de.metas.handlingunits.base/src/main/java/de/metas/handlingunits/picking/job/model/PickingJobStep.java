@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 @Value
 @ToString
@@ -113,6 +114,11 @@ public class PickingJobStep
 		return pickFroms.getQtyPicked().orElseGet(qtyToPick::toZero);
 	}
 
+	public Optional<Quantity> getPackedQty()
+	{
+		return pickFroms.getQtyPicked();
+	}
+
 	public Quantity getQtyRejected()
 	{
 		return pickFroms.getQtyRejected().orElseGet(qtyToPick::toZero);
@@ -144,6 +150,8 @@ public class PickingJobStep
 	{
 		return pickFroms.getKeys();
 	}
+
+	public Stream<PickingJobStepPickFrom> streamPickFroms() {return pickFroms.stream();}
 
 	public PickingJobStepPickFrom getPickFrom(@NonNull final PickingJobStepPickFromKey key)
 	{

@@ -52,6 +52,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Set Pick to top level CU structure.
+	 * Allows picking into a loose CU with no LU or TU packaging (CU as the top level).
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -61,6 +62,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Get Pick to top level CU structure.
+	 * Allows picking into a loose CU with no LU or TU packaging (CU as the top level).
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -73,6 +75,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Set Pick to LU/CU structure.
+	 * Allows picking directly into an LU that holds CUs without an intermediate TU (pallet without cartons).
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -82,6 +85,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Get Pick to LU/CU structure.
+	 * Allows picking directly into an LU that holds CUs without an intermediate TU (pallet without cartons).
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -94,6 +98,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Set Pick to LU/TU structure.
+	 * Allows picking into a nested LU/TU structure (pallet with cartons/TUs).
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -103,6 +108,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Get Pick to LU/TU structure.
+	 * Allows picking into a nested LU/TU structure (pallet with cartons/TUs).
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -115,6 +121,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Set Pick to top level TU structure.
+	 * Allows picking into a standalone TU with no parent LU (TU as the top packaging level).
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -124,6 +131,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Get Pick to top level TU structure.
+	 * Allows picking into a standalone TU with no parent LU (TU as the top packaging level).
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -314,6 +322,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Set Allow Quick Pack All.
+	 * Shows the "Schnelldruck" (quick-pack) button on the picking job: it fully picks all remaining open lines and completes the job. Despite its caption, nothing is printed.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -323,6 +332,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Get Allow Quick Pack All.
+	 * Shows the "Schnelldruck" (quick-pack) button on the picking job: it fully picks all remaining open lines and completes the job. Despite its caption, nothing is printed.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -334,8 +344,8 @@ public interface I_MobileUI_UserProfile_Picking
 	String COLUMNNAME_IsAllowQuickPackAll = "IsAllowQuickPackAll";
 
 	/**
-	 * Set Allow picking with no rejected qty reason.
-	 * If activated, a smaller quantity may be picked. An additional option then appears in the picking dialog.
+	 * Set Allow under-pick w/o reason.
+	 * When enabled, the picker can record a lower quantity without specifying a reason (the dropdown gets an additional «Without reason» option).
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -344,8 +354,8 @@ public interface I_MobileUI_UserProfile_Picking
 	void setIsAllowSkippingRejectedReason (boolean IsAllowSkippingRejectedReason);
 
 	/**
-	 * Get Allow picking with no rejected qty reason.
-	 * If activated, a smaller quantity may be picked. An additional option then appears in the picking dialog.
+	 * Get Allow under-pick w/o reason.
+	 * When enabled, the picker can record a lower quantity without specifying a reason (the dropdown gets an additional «Without reason» option).
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -381,6 +391,8 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Set Anonymous HU Picked On the Fly.
+	 * Allows picking a quantity without first scanning a source HU;
+ the system automatically creates a new anonymous HU for it. Such picks are excluded from automatic transport-order assignment unless explicitly allowed.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -390,6 +402,8 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Get Anonymous HU Picked On the Fly.
+	 * Allows picking a quantity without first scanning a source HU;
+ the system automatically creates a new anonymous HU for it. Such picks are excluded from automatic transport-order assignment unless explicitly allowed.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -399,6 +413,29 @@ public interface I_MobileUI_UserProfile_Picking
 
 	ModelColumn<I_MobileUI_UserProfile_Picking, Object> COLUMN_IsAnonymousHuPickedOnTheFly = new ModelColumn<>(I_MobileUI_UserProfile_Picking.class, "IsAnonymousHuPickedOnTheFly", null);
 	String COLUMNNAME_IsAnonymousHuPickedOnTheFly = "IsAnonymousHuPickedOnTheFly";
+
+	/**
+	 * Set Automatically set current TU.
+	 * When a mobile picking job starts, sets the packing instruction marked 'Default For Picking' as the current TU.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsAutoSetCurrentTU (boolean IsAutoSetCurrentTU);
+
+	/**
+	 * Get Automatically set current TU.
+	 * When a mobile picking job starts, sets the packing instruction marked 'Default For Picking' as the current TU.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isAutoSetCurrentTU();
+
+	ModelColumn<I_MobileUI_UserProfile_Picking, Object> COLUMN_IsAutoSetCurrentTU = new ModelColumn<>(I_MobileUI_UserProfile_Picking.class, "IsAutoSetCurrentTU", null);
+	String COLUMNNAME_IsAutoSetCurrentTU = "IsAutoSetCurrentTU";
 
 	/**
 	 * Set Allow picking TU with catch weight.
@@ -448,6 +485,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Set Consider only scheduled jobs.
+	 * When mass printing, only considers picking jobs that have been assigned to the operator's current workplace via Traffic Management. Distinct from "Active workplace required".
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -457,6 +495,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Get Consider only scheduled jobs.
+	 * When mass printing, only considers picking jobs that have been assigned to the operator's current workplace via Traffic Management. Distinct from "Active workplace required".
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -468,8 +507,8 @@ public interface I_MobileUI_UserProfile_Picking
 	String COLUMNNAME_IsConsideredOnlyScheduledJobs = "IsConsideredOnlyScheduledJobs";
 
 	/**
-	 * Set Consider sales order capacity.
-	 * If not activated, the quantity allocation for TU Catch Weight is taken from the master data of the product
+	 * Set Cap TU content to remaining qty.
+	 * When enabled, the CU quantity taken from a scanned TU is capped to the remaining order qty (a TU may be picked partially). When disabled, the full TU capacity is always picked, even if that exceeds the order qty.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -478,8 +517,8 @@ public interface I_MobileUI_UserProfile_Picking
 	void setIsConsiderSalesOrderCapacity (boolean IsConsiderSalesOrderCapacity);
 
 	/**
-	 * Get Consider sales order capacity.
-	 * If not activated, the quantity allocation for TU Catch Weight is taken from the master data of the product
+	 * Get Cap TU content to remaining qty.
+	 * When enabled, the CU quantity taken from a scanned TU is capped to the remaining order qty (a TU may be picked partially). When disabled, the full TU capacity is always picked, even if that exceeds the order qty.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -513,6 +552,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Set Filter by Barcode.
+	 * Shows a button in the picking-jobs list that lets the list be filtered by scanning a barcode.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -522,6 +562,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Get Filter by Barcode.
+	 * Shows a button in the picking-jobs list that lets the list be filtered by scanning a barcode.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -531,6 +572,50 @@ public interface I_MobileUI_UserProfile_Picking
 
 	ModelColumn<I_MobileUI_UserProfile_Picking, Object> COLUMN_IsFilterByBarcode = new ModelColumn<>(I_MobileUI_UserProfile_Picking.class, "IsFilterByBarcode", null);
 	String COLUMNNAME_IsFilterByBarcode = "IsFilterByBarcode";
+
+	/**
+	 * Set Mass Printing.
+	 * When enabled, the user can perform mass-printing of shipping labels for self-packed products by scanning one LU.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsMassPrinting (boolean IsMassPrinting);
+
+	/**
+	 * Get Mass Printing.
+	 * When enabled, the user can perform mass-printing of shipping labels for self-packed products by scanning one LU.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isMassPrinting();
+
+	ModelColumn<I_MobileUI_UserProfile_Picking, Object> COLUMN_IsMassPrinting = new ModelColumn<>(I_MobileUI_UserProfile_Picking.class, "IsMassPrinting", null);
+	String COLUMNNAME_IsMassPrinting = "IsMassPrinting";
+
+	/**
+	 * Set Kommissionierfach erforderlich.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsPickingSlotRequired (boolean IsPickingSlotRequired);
+
+	/**
+	 * Get Kommissionierfach erforderlich.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isPickingSlotRequired();
+
+	ModelColumn<I_MobileUI_UserProfile_Picking, Object> COLUMN_IsPickingSlotRequired = new ModelColumn<>(I_MobileUI_UserProfile_Picking.class, "IsPickingSlotRequired", null);
+	String COLUMNNAME_IsPickingSlotRequired = "IsPickingSlotRequired";
 
 	/**
 	 * Set Ship after closing LU.
@@ -554,7 +639,9 @@ public interface I_MobileUI_UserProfile_Picking
 	String COLUMNNAME_IsShipOnCloseLU = "IsShipOnCloseLU";
 
 	/**
-	 * Set Ask User when Over Picking.
+	 * Set Allow over-pick with prompt.
+	 * When enabled, the picker can record more than the ordered qty;
+ the over-delivery must be confirmed via a prompt. When disabled, over-picking is hard-blocked in the frontend ("N above max").
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -563,7 +650,9 @@ public interface I_MobileUI_UserProfile_Picking
 	void setIsShowConfirmationPromptWhenOverPick (boolean IsShowConfirmationPromptWhenOverPick);
 
 	/**
-	 * Get Ask User when Over Picking.
+	 * Get Allow over-pick with prompt.
+	 * When enabled, the picker can record more than the ordered qty;
+ the over-delivery must be confirmed via a prompt. When disabled, over-picking is hard-blocked in the frontend ("N above max").
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -596,6 +685,48 @@ public interface I_MobileUI_UserProfile_Picking
 
 	ModelColumn<I_MobileUI_UserProfile_Picking, Object> COLUMN_IsShowLastPickedBestBeforeDateForLines = new ModelColumn<>(I_MobileUI_UserProfile_Picking.class, "IsShowLastPickedBestBeforeDateForLines", null);
 	String COLUMNNAME_IsShowLastPickedBestBeforeDateForLines = "IsShowLastPickedBestBeforeDateForLines";
+
+	/**
+	 * Set Show available qty per line.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsShowQtyAvailableForLines (boolean IsShowQtyAvailableForLines);
+
+	/**
+	 * Get Show available qty per line.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isShowQtyAvailableForLines();
+
+	ModelColumn<I_MobileUI_UserProfile_Picking, Object> COLUMN_IsShowQtyAvailableForLines = new ModelColumn<>(I_MobileUI_UserProfile_Picking.class, "IsShowQtyAvailableForLines", null);
+	String COLUMNNAME_IsShowQtyAvailableForLines = "IsShowQtyAvailableForLines";
+
+	/**
+	 * Set Warn when guaranteed remaining shelf life is undercut.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsWarnShelfLifeUndercut (boolean IsWarnShelfLifeUndercut);
+
+	/**
+	 * Get Warn when guaranteed remaining shelf life is undercut.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isWarnShelfLifeUndercut();
+
+	ModelColumn<I_MobileUI_UserProfile_Picking, Object> COLUMN_IsWarnShelfLifeUndercut = new ModelColumn<>(I_MobileUI_UserProfile_Picking.class, "IsWarnShelfLifeUndercut", null);
+	String COLUMNNAME_IsWarnShelfLifeUndercut = "IsWarnShelfLifeUndercut";
 
 	/**
 	 * Set Lot number.
@@ -641,6 +772,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Set Name.
+	 * Alphanumeric identifier of the entity.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: true
@@ -650,6 +782,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Get Name.
+	 * Alphanumeric identifier of the entity.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: true
@@ -661,7 +794,31 @@ public interface I_MobileUI_UserProfile_Picking
 	String COLUMNNAME_Name = "Name";
 
 	/**
+	 * Set Pick above HU qty policy.
+	 * What happens when more is picked than the scanned HU holds: Allow (the missing qty is made up by a virtual inventory) or Block
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setPickAboveHUQtyPolicy (java.lang.String PickAboveHUQtyPolicy);
+
+	/**
+	 * Get Pick above HU qty policy.
+	 * What happens when more is picked than the scanned HU holds: Allow (the missing qty is made up by a virtual inventory) or Block
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	java.lang.String getPickAboveHUQtyPolicy();
+
+	ModelColumn<I_MobileUI_UserProfile_Picking, Object> COLUMN_PickAboveHUQtyPolicy = new ModelColumn<>(I_MobileUI_UserProfile_Picking.class, "PickAboveHUQtyPolicy", null);
+	String COLUMNNAME_PickAboveHUQtyPolicy = "PickAboveHUQtyPolicy";
+
+	/**
 	 * Set Aggregation Type.
+	 * Defines how lines are grouped into one picking job: by order (with one shared LU for the whole order), by product (with the pick target at line level), or by delivery location.
 	 *
 	 * <br>Type: List
 	 * <br>Mandatory: true
@@ -671,6 +828,7 @@ public interface I_MobileUI_UserProfile_Picking
 
 	/**
 	 * Get Aggregation Type.
+	 * Defines how lines are grouped into one picking job: by order (with one shared LU for the whole order), by product (with the pick target at line level), or by delivery location.
 	 *
 	 * <br>Type: List
 	 * <br>Mandatory: true

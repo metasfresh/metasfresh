@@ -51,6 +51,11 @@ import java.util.Objects;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
+/**
+ * Repository Tables: MobileUI_UserProfile_Picking, MobileUI_UserProfile_Picking_BPartner,
+ * MobileUI_UserProfile_Picking_Job, PickingProfile_PickingJobConfig, PickingProfile_Filter
+ * Repository Cluster: MobileUIPickingUserProfileRepository
+ */
 @Repository
 public class MobileUIPickingUserProfileRepository
 {
@@ -106,6 +111,9 @@ public class MobileUIPickingUserProfileRepository
 				.isActiveWorkplaceRequired(profileRecord.isActiveWorkplaceRequired())
 				.isConsiderOnlyJobScheduledToWorkplace(profileRecord.isConsideredOnlyScheduledJobs())
 				.isAllowQuickPackAll(profileRecord.isAllowQuickPackAll())
+				.isMassPrinting(profileRecord.isMassPrinting())
+				.isShowQtyAvailableForLines(profileRecord.isShowQtyAvailableForLines())
+				.isAutoSetCurrentTU(profileRecord.isAutoSetCurrentTU())
 				.customerConfigs(retrievePickingCustomerConfigsCollection(profileId))
 				.defaultPickingJobOptions(extractPickingJobOptions(profileRecord))
 				.filters(retrieveFilters(profileId))
@@ -129,11 +137,14 @@ public class MobileUIPickingUserProfileRepository
 				.isAllowCompletingPartialPickingJob(profileRecord.isAllowCompletingPartialPickingJob())
 				.isShowLastPickedBestBeforeDateForLines(profileRecord.isShowLastPickedBestBeforeDateForLines())
 				.isAnonymousPickHUsOnTheFly(profileRecord.isAnonymousHuPickedOnTheFly())
+				.pickingSlotRequired(OptionalBoolean.ofBoolean(profileRecord.isPickingSlotRequired()))
+				.isWarnShelfLifeUndercut(profileRecord.isWarnShelfLifeUndercut())
 				.displayPickingSlotSuggestions(OptionalBoolean.ofBoolean(profileRecord.isDisplayPickingSlotSuggestions()))
 				.createShipmentPolicy(CreateShipmentPolicy.ofCode(profileRecord.getCreateShipmentPolicy()))
 				.completeJobAutomatically(OptionalBoolean.ofBoolean(profileRecord.isCompleteJobAutomatically()))
 				.pickingLineGroupBy(PickingLineGroupBy.ofNullableCode(profileRecord.getPickingLineGroupBy()))
 				.pickingLineSortBy(PickingLineSortBy.ofNullableCode(profileRecord.getPickingLineSortBy()))
+				.pickAboveHUQtyPolicy(PickAboveHUQtyPolicy.ofCode(profileRecord.getPickAboveHUQtyPolicy()))
 				.build();
 	}
 
@@ -308,6 +319,7 @@ public class MobileUIPickingUserProfileRepository
 		record.setSeqNo(from.getSeqNo());
 		record.setIsDisplayInSummary(from.isShowInSummary());
 		record.setIsDisplayInDetailed(from.isShowInDetailed());
+		record.setIsBlockLayout(from.isBlockLayout());
 		record.setFormatPattern(from.getPattern());
 	}
 
@@ -327,6 +339,9 @@ public class MobileUIPickingUserProfileRepository
 		record.setIsActiveWorkplaceRequired(from.isActiveWorkplaceRequired());
 		record.setIsConsideredOnlyScheduledJobs(from.isConsiderOnlyJobScheduledToWorkplace());
 		record.setIsAllowQuickPackAll(from.isAllowQuickPackAll());
+		record.setIsMassPrinting(from.isMassPrinting());
+		record.setIsShowQtyAvailableForLines(from.isShowQtyAvailableForLines());
+		record.setIsAutoSetCurrentTU(from.isAutoSetCurrentTU());
 		updateRecord(record, from.getDefaultPickingJobOptions());
 	}
 
@@ -345,11 +360,14 @@ public class MobileUIPickingUserProfileRepository
 		record.setIsShowConfirmationPromptWhenOverPick(from.isShowConfirmationPromptWhenOverPick());
 		record.setIsShowLastPickedBestBeforeDateForLines(from.isShowLastPickedBestBeforeDateForLines());
 		record.setIsAnonymousHuPickedOnTheFly(from.isAnonymousPickHUsOnTheFly());
+		record.setIsPickingSlotRequired(from.isPickingSlotRequired());
+		record.setIsWarnShelfLifeUndercut(from.isWarnShelfLifeUndercut());
 		record.setIsDisplayPickingSlotSuggestions(from.getDisplayPickingSlotSuggestions().orElse(false));
 		record.setCreateShipmentPolicy(from.getCreateShipmentPolicy().getCode());
 		record.setIsCompleteJobAutomatically(from.getCompleteJobAutomatically().orElse(false));
 		record.setPickingLineGroupBy(from.getPickingLineGroupBy().map(PickingLineGroupBy::getCode).orElse(null));
 		record.setPickingLineSortBy(from.getPickingLineSortBy().map(PickingLineSortBy::getCode).orElse(null));
+		record.setPickAboveHUQtyPolicy(from.getPickAboveHUQtyPolicyOrDefault().getCode());
 	}
 
 	private static void updateRecord(final @NonNull I_MobileUI_UserProfile_Picking record, final AllowedPickToStructures from)
@@ -384,6 +402,8 @@ public class MobileUIPickingUserProfileRepository
 		return queryBL.createQueryBuilder(I_PickingProfile_Filter.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_PickingProfile_Filter.COLUMNNAME_MobileUI_UserProfile_Picking_ID, profileId)
+				// deliberately unordered: both callers are order-insensitive (retrieveFilters re-sorts via
+				// PickingFiltersList, save_Filters collects into a map keyed by facet group)
 				.create()
 				.stream();
 	}
@@ -414,6 +434,7 @@ public class MobileUIPickingUserProfileRepository
 				.seqNo(record.getSeqNo())
 				.isShowInDetailed(record.isDisplayInDetailed())
 				.isShowInSummary(record.isDisplayInSummary())
+				.isBlockLayout(record.isBlockLayout())
 				.pattern(record.getFormatPattern())
 				.build();
 	}
@@ -447,6 +468,7 @@ public class MobileUIPickingUserProfileRepository
 				.createShipmentPolicy(CreateShipmentPolicy.ofCode(record.getCreateShipmentPolicy()))
 				.isAllowCompletingPartialPickingJob(record.isAllowCompletingPartialPickingJob())
 				.isAnonymousPickHUsOnTheFly(record.isAnonymousHuPickedOnTheFly())
+				.pickingSlotRequired(OptionalBoolean.ofNullableString(record.getIsPickingSlotRequired()))
 				.displayPickingSlotSuggestions(OptionalBoolean.ofNullableString(record.getIsDisplayPickingSlotSuggestions()))
 				.pickingLineGroupBy(PickingLineGroupBy.ofNullableCode(record.getPickingLineGroupBy()))
 				.pickingLineSortBy(PickingLineSortBy.ofNullableCode(record.getPickingLineSortBy()))

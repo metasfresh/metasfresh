@@ -30,6 +30,11 @@ public class MobileUIPickingUserProfileService
 		return profileRepository.getProfile();
 	}
 
+	public boolean isAutoSetCurrentTU()
+	{
+		return getProfile().isAutoSetCurrentTU();
+	}
+
 	@NonNull
 	public PickingJobOptions getPickingJobOptions(@Nullable final BPartnerId customerId)
 	{
