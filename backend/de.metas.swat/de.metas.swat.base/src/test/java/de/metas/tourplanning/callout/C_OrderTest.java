@@ -42,7 +42,7 @@ class C_OrderTest extends TourPlanningTestBase
 	{
 		final I_C_Order order = createPurchaseOrderWithTour();
 
-		new C_Order().setPreparationDate(order, field("DatePromised", false));
+		new C_Order().setPreparationDate(order, field(I_C_Order.COLUMNNAME_DatePromised, false));
 
 		assertThat(order.getM_Tour_ID()).isEqualTo(tour.getM_Tour_ID());
 	}
@@ -52,7 +52,7 @@ class C_OrderTest extends TourPlanningTestBase
 	{
 		final I_C_Order order = createPurchaseOrderWithTour();
 
-		new C_Order().setPreparationDate(order, field("C_BPartner_Location_ID", false));
+		new C_Order().setPreparationDate(order, field(I_C_Order.COLUMNNAME_C_BPartner_Location_ID, false));
 
 		assertThat(order.getM_Tour_ID()).isLessThanOrEqualTo(0);
 	}
@@ -62,7 +62,7 @@ class C_OrderTest extends TourPlanningTestBase
 	{
 		final I_C_Order order = createPurchaseOrderWithTour();
 
-		new C_Order().setPreparationDate(order, field("DatePromised", true));
+		new C_Order().setPreparationDate(order, field(I_C_Order.COLUMNNAME_DatePromised, true));
 
 		assertThat(order.getM_Tour_ID()).isLessThanOrEqualTo(0);
 		// fallbackToDatePromised = true => the preparation date falls back to the promised date

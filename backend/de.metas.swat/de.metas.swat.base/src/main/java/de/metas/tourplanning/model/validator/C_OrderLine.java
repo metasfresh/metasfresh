@@ -1,7 +1,7 @@
 package de.metas.tourplanning.model.validator;
 
-import de.metas.tourplanning.api.IOrderDeliveryDayBL;
 import de.metas.product.ProductId;
+import de.metas.tourplanning.api.IOrderDeliveryDayBL;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.modelvalidator.ModelChangeType;

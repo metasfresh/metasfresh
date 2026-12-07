@@ -158,6 +158,9 @@ Feature: Purchase order — tour and hand-entered preparation date are kept when
     And update order
       | C_Order_ID | M_Tour_ID |
       | o | tourDelivered |
+    And validate the created orders
+      | Identifier | M_Tour_ID |
+      | o | tourDelivered |
     And metasfresh contains C_OrderLines:
       | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
       | ol1 | o | p0 | 10 |
@@ -182,6 +185,9 @@ Feature: Purchase order — tour and hand-entered preparation date are kept when
     And update order
       | C_Order_ID | PreparationDate |
       | o | 2022-06-15T21:59:59Z |
+    And validate the created orders
+      | Identifier | M_Tour_ID | PreparationDate |
+      | o | tourDelivered | 2022-06-15 |
     And metasfresh contains C_OrderLines:
       | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
       | ol1 | o | p0 | 10 |
@@ -196,6 +202,9 @@ Feature: Purchase order — tour and hand-entered preparation date are kept when
       | o | N | vendorPO | 2022-06-01 | 2022-06-15T21:59:59Z | ps | locDelivered |
     And update order
       | C_Order_ID | M_Tour_ID |
+      | o | tourDelivered |
+    And validate the created orders
+      | Identifier | M_Tour_ID |
       | o | tourDelivered |
     And metasfresh contains C_OrderLines:
       | Identifier | C_Order_ID | M_Product_ID | QtyEntered |
