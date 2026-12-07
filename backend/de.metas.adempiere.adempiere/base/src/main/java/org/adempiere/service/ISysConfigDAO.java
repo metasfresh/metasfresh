@@ -51,6 +51,24 @@ public interface ISysConfigDAO extends ISingletonService
 
 	void setValue(@NonNull final String name, final int value, @NonNull final ClientAndOrgId clientAndOrgId);
 
+	/**
+	 * Reads the raw value of the one {@code AD_SysConfig} record with exactly the given name, client and org, whether it is active or not.
+	 * Unlike {@link #getValue(String, ClientAndOrgId)} it ignores the client/org fallback, the cache and the spring properties.
+	 *
+	 * @return the record's {@code Value} (as stored, i.e. including a no-value marker), or empty if there is no such record
+	 */
+	Optional<String> getRecordValue(@NonNull String name, @NonNull ClientAndOrgId clientAndOrgId);
+
+	/**
+	 * @return {@code true} if the one {@code AD_SysConfig} record with exactly the given name, client and org exists and is active; {@code false} if it is inactive or does not exist
+	 */
+	boolean isRecordActive(@NonNull String name, @NonNull ClientAndOrgId clientAndOrgId);
+
+	/**
+	 * Deletes the one {@code AD_SysConfig} record with exactly the given name, client and org (active or not); does nothing if there is none.
+	 */
+	void deleteRecord(@NonNull String name, @NonNull ClientAndOrgId clientAndOrgId);
+
 	/** @return the ConfigurationLevel ('S'/'C'/'O') declared on the System-level (client=0,org=0) record, or empty if none. */
 	Optional<String> getConfigurationLevel(@NonNull String name);
 }

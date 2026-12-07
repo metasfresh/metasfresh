@@ -15,6 +15,7 @@ import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDefData;
 import de.metas.cucumber.stepdefs.tax.C_TaxCategory_StepDef;
 import de.metas.inventory.impl.InventoryBL;
+import de.metas.organization.ClientAndOrgId;
 import de.metas.organization.OrgId;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
@@ -23,12 +24,10 @@ import io.cucumber.java.en.And;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
-import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
-import org.compiere.model.I_AD_SysConfig;
+import org.adempiere.service.ISysConfigDAO;
 import org.compiere.model.I_C_Charge;
 import org.compiere.model.I_C_Charge_Acct;
 import org.compiere.model.I_C_ElementValue;
@@ -36,7 +35,6 @@ import org.compiere.SpringContextHolder;
 import org.compiere.util.Env;
 
 import javax.annotation.Nullable;
-import java.util.Optional;
 
 /**
  * Step definitions for {@link I_C_Charge} records and their {@link I_C_Charge_Acct} accounts.
@@ -44,8 +42,10 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class C_Charge_StepDef
 {
+	private static final ClientAndOrgId SYSTEM_LEVEL = ClientAndOrgId.ofClientAndOrg(ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
+
 	@NonNull private final IAcctSchemaDAO acctSchemaDAO = Services.get(IAcctSchemaDAO.class);
-	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final ISysConfigDAO sysConfigDAO = Services.get(ISysConfigDAO.class);
 	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 	@NonNull private final ChargeRepository chargeRepository = SpringContextHolder.instance.getBean(ChargeRepository.class);
 	@NonNull private final ChargeAccountsRepository chargeAccountsRepository = SpringContextHolder.instance.getBean(ChargeAccountsRepository.class);
@@ -89,18 +89,18 @@ public class C_Charge_StepDef
 
 		final String name = row.getAsOptionalString("Name").orElseGet(() -> "TEST_" + identifier.getAsString());
 
-		// C_Charge.Name is unique and the test DB is not reset between scenarios: reuse the charge of an earlier scenario
-		final I_C_Charge charge = chargeRepository.getByName(name)
+		// C_Charge.Name is unique per client and the test DB is not reset between scenarios: reuse the charge of an earlier scenario
+		final ChargeId chargeId = chargeRepository.getIdByName(name)
 				.orElseGet(() -> chargeRepository.create(name, taxCategoryStepDef.extractTaxCategoryIdOrDefault(row)));
 
 		final AcctSchemaId acctSchemaId = acctSchemaDAO.getByClientAndOrg(Env.getCtx()).getId();
 		chargeAccountsRepository.updateAccounts(
-				ChargeId.ofRepoId(charge.getC_Charge_ID()),
+				chargeId,
 				acctSchemaId,
 				getOrCreateAccountId(acctSchemaId, row.getAsIdentifier(I_C_Charge_Acct.COLUMNNAME_Ch_Expense_Acct)),
 				getOrCreateAccountId(acctSchemaId, row.getAsIdentifier(I_C_Charge_Acct.COLUMNNAME_Ch_Revenue_Acct)));
 
-		chargeTable.putOrReplace(identifier, charge);
+		chargeTable.putOrReplace(identifier, chargeRepository.getById(chargeId));
 	}
 
 	private AccountId getOrCreateAccountId(@NonNull final AcctSchemaId acctSchemaId, @NonNull final StepDefDataIdentifier elementValueIdentifier)
@@ -134,13 +134,13 @@ public class C_Charge_StepDef
 
 		if (defaultChargeSysConfigBackup == null)
 		{
-			final I_AD_SysConfig existing = retrieveSystemLevelSysConfig().orElse(null);
-			if (existing != null && !existing.isActive())
+			final String previousValue = sysConfigDAO.getRecordValue(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, SYSTEM_LEVEL).orElse(null);
+			if (previousValue != null && !sysConfigDAO.isRecordActive(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, SYSTEM_LEVEL))
 			{
 				// SysConfigDAO.setValue would write into the inactive row without activating it, so the step would have no effect
 				throw new AdempiereException("AD_SysConfig " + InventoryBL.SYSCONFIG_QuickInput_Charge_ID + " exists but is inactive; activate or delete it before running this scenario");
 			}
-			defaultChargeSysConfigBackup = new DefaultChargeSysConfigBackup(existing != null ? existing.getValue() : null);
+			defaultChargeSysConfigBackup = new DefaultChargeSysConfigBackup(previousValue);
 		}
 
 		sysConfigBL.setValue(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, charge.getC_Charge_ID(), ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
@@ -166,18 +166,8 @@ public class C_Charge_StepDef
 		}
 		else
 		{
-			retrieveSystemLevelSysConfig().ifPresent(InterfaceWrapperHelper::delete);
+			sysConfigDAO.deleteRecord(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, SYSTEM_LEVEL);
 		}
-	}
-
-	private Optional<I_AD_SysConfig> retrieveSystemLevelSysConfig()
-	{
-		return queryBL.createQueryBuilder(I_AD_SysConfig.class)
-				.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_Name, InventoryBL.SYSCONFIG_QuickInput_Charge_ID)
-				.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_AD_Client_ID, ClientId.SYSTEM)
-				.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_AD_Org_ID, StepDefConstants.ORG_ID_SYSTEM)
-				.create()
-				.firstOnlyOptional(I_AD_SysConfig.class);
 	}
 
 	@Value

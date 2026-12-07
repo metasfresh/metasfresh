@@ -120,6 +120,35 @@ public class SysConfigDAO implements ISysConfigDAO
 	}
 
 	@Override
+	public Optional<String> getRecordValue(@NonNull final String name, @NonNull final ClientAndOrgId clientAndOrgId)
+	{
+		return retrieveRecord(name, clientAndOrgId).map(I_AD_SysConfig::getValue);
+	}
+
+	@Override
+	public boolean isRecordActive(@NonNull final String name, @NonNull final ClientAndOrgId clientAndOrgId)
+	{
+		return retrieveRecord(name, clientAndOrgId).map(I_AD_SysConfig::isActive).orElse(false);
+	}
+
+	@Override
+	public void deleteRecord(@NonNull final String name, @NonNull final ClientAndOrgId clientAndOrgId)
+	{
+		retrieveRecord(name, clientAndOrgId).ifPresent(InterfaceWrapperHelper::delete);
+		logger.info("Deleted SysConfig `{}` (Client/Org: {}) if it existed", name, clientAndOrgId);
+	}
+
+	private Optional<I_AD_SysConfig> retrieveRecord(@NonNull final String name, @NonNull final ClientAndOrgId clientAndOrgId)
+	{
+		return queryBL.createQueryBuilder(I_AD_SysConfig.class)
+				.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_Name, name)
+				.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_AD_Client_ID, clientAndOrgId.getClientId())
+				.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_AD_Org_ID, clientAndOrgId.getOrgId())
+				.create()
+				.firstOnlyOptional(I_AD_SysConfig.class);
+	}
+
+	@Override
 	public Optional<String> getConfigurationLevel(@NonNull final String name)
 	{
 		final String level = DB.getSQLValueStringEx(

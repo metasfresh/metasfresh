@@ -14,6 +14,10 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_C_Charge_Acct;
 import org.springframework.stereotype.Repository;
 
+/**
+ * Repository Tables: C_Charge_Acct
+ * Repository Cluster: ChargeAccountsRepository
+ */
 @Repository
 public class ChargeAccountsRepository
 {

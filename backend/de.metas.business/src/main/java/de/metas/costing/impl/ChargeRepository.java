@@ -37,6 +37,10 @@ import java.util.Optional;
 
 import static org.adempiere.model.InterfaceWrapperHelper.loadOutOfTrx;
 
+/**
+ * Repository Tables: C_Charge
+ * Repository Cluster: ChargeRepository
+ */
 @Repository
 public class ChargeRepository
 {
@@ -54,23 +58,31 @@ public class ChargeRepository
 		return chargeRecord;
 	}
 
-	public Optional<I_C_Charge> getByName(@NonNull final String name)
+	/**
+	 * Looks up a charge by its name within the context client ({@code C_Charge} is unique per {@code AD_Client_ID} and {@code Name}).
+	 *
+	 * @return the charge's ID, or empty if the context client has no charge of that name
+	 */
+	public Optional<ChargeId> getIdByName(@NonNull final String name)
 	{
 		return queryBL.createQueryBuilder(I_C_Charge.class)
+				.addOnlyContextClient()
 				.addEqualsFilter(I_C_Charge.COLUMNNAME_Name, name)
 				.create()
-				.firstOnlyOptional(I_C_Charge.class);
+				.firstIdOnlyOptional(ChargeId::ofRepoIdOrNull);
 	}
 
 	/**
-	 * Creates a charge; its {@code C_Charge_Acct} rows are created by {@code MCharge.afterSave}.
+	 * Creates a charge for the context client; its {@code C_Charge_Acct} rows are created by {@code MCharge.afterSave}.
+	 *
+	 * @return the ID of the new charge
 	 */
-	public I_C_Charge create(@NonNull final String name, @NonNull final TaxCategoryId taxCategoryId)
+	public ChargeId create(@NonNull final String name, @NonNull final TaxCategoryId taxCategoryId)
 	{
 		final I_C_Charge charge = InterfaceWrapperHelper.newInstance(I_C_Charge.class);
 		charge.setName(name);
 		charge.setC_TaxCategory_ID(taxCategoryId.getRepoId());
 		InterfaceWrapperHelper.saveRecord(charge);
-		return charge;
+		return ChargeId.ofRepoId(charge.getC_Charge_ID());
 	}
 }
