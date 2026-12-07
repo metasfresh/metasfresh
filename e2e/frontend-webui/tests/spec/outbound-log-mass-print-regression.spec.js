@@ -6,7 +6,7 @@ import { OutboundLogFixture } from '../utils/OutboundLogFixture';
 import { selectRows, SLOW_ACTION_TIMEOUT, VERY_SLOW_ACTION_TIMEOUT } from '../utils/common';
 
 /**
- * Outbound Documents: mass print regression (TC8).
+ * Outbound Documents: mass print regression.
  *
  * Features tested (from Google Sheets):
  * - F36020: Outbound Documents
@@ -99,7 +99,7 @@ test.describe('Outbound Documents - mass print regression', () => {
     // the body of a download navigation is not readable from the response: fetch the same URL once more
     const pdfBytes = await (await page.request.get(pdfResponse.url())).body();
     expect(pdfBytes.subarray(0, 5).toString()).toBe('%PDF-');
-    // merged: the PDF holds both selected documents (one page each at least) and the invoice's number
+    // merged: at least 2 pages (one per selected document) and the invoice's number
     const pdfData = await pdfParse(Buffer.from(pdfBytes));
     expect(pdfData.numpages, 'pages of the merged PDF').toBeGreaterThanOrEqual(2);
     expect(pdfData.text, 'text of the merged PDF').toContain(invoiceRow.documentNo);

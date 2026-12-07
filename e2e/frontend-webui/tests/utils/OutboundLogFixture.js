@@ -117,19 +117,23 @@ export const OutboundLogFixture = {
 
     const expectedCount = orders + shipments + invoices;
     let rows = [];
-    await expect
-      .poll(
-        async () => {
-          rows = await fetchOutboundLogRows(page, bpartner.id);
-          return rows.length;
-        },
-        {
-          message: `outbound log rows (orders ${orders}, shipments ${shipments}, invoices ${invoices}) of ${bpartner.bpartnerCode}`,
-          timeout: ROW_TIMEOUT_MS,
-          intervals: [3000],
-        }
-      )
-      .toBe(expectedCount);
+    try {
+      await expect
+        .poll(
+          async () => {
+            rows = await fetchOutboundLogRows(page, bpartner.id);
+            return rows.length;
+          },
+          {
+            message: `outbound log rows (orders ${orders}, shipments ${shipments}, invoices ${invoices}) of ${bpartner.bpartnerCode}`,
+            timeout: ROW_TIMEOUT_MS,
+            intervals: [3000],
+          }
+        )
+        .toBe(expectedCount);
+    } catch (error) {
+      throw new Error(`${error.message}\nOutbound log rows found: ${JSON.stringify(rows)}`);
+    }
 
     return { bpartnerName: bpartner.bpartnerCode, rows };
   },
