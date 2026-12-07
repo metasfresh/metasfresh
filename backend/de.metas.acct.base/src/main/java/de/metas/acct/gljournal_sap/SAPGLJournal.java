@@ -42,7 +42,7 @@ import java.util.stream.Collectors;
 @ToString
 public class SAPGLJournal
 {
-	private static final AdMessageKey MSG_TaxSOPOTypeMissing = AdMessageKey.of("SAP_GLJournal_TaxSOPOTypeMissing");
+	public static final AdMessageKey MSG_TaxSOPOTypeMissing = AdMessageKey.of("SAP_GLJournal_TaxSOPOTypeMissing");
 
 	@NonNull @Getter private final SAPGLJournalId id;
 	@NonNull @Getter private final SAPGLJournalCurrencyConversionCtx conversionCtx;

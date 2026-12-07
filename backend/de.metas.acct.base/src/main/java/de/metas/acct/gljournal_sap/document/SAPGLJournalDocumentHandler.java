@@ -9,7 +9,6 @@ import de.metas.acct.model.I_SAP_GLJournal;
 import de.metas.document.engine.DocumentHandler;
 import de.metas.document.engine.DocumentTableFields;
 import de.metas.document.engine.IDocument;
-import de.metas.i18n.AdMessageKey;
 import de.metas.util.Services;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -24,8 +23,6 @@ import java.util.stream.Collectors;
 
 public class SAPGLJournalDocumentHandler implements DocumentHandler
 {
-	private static final AdMessageKey MSG_TaxSOPOTypeMissing = AdMessageKey.of("SAP_GLJournal_TaxSOPOTypeMissing");
-
 	private final IFactAcctDAO factAcctDAO = Services.get(IFactAcctDAO.class);
 	private final SAPGLJournalService glJournalService;
 
@@ -118,7 +115,7 @@ public class SAPGLJournalDocumentHandler implements DocumentHandler
 		final String linesDescription = lines.stream()
 				.map(glJournalService::describeLine)
 				.collect(Collectors.joining(", "));
-		throw new AdempiereException(MSG_TaxSOPOTypeMissing, linesDescription);
+		throw new AdempiereException(SAPGLJournal.MSG_TaxSOPOTypeMissing, linesDescription);
 	}
 
 	private static void assertPeriodOpen(final I_SAP_GLJournal glJournalRecord)
