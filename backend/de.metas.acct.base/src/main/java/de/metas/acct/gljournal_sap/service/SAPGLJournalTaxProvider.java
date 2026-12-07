@@ -5,6 +5,7 @@ import de.metas.acct.accounts.TaxAccountsRepository;
 import de.metas.acct.accounts.TaxAcctType;
 import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.gljournal_sap.PostingSign;
+import de.metas.acct.gljournal_sap.TaxSOPOType;
 import de.metas.currency.CurrencyPrecision;
 import de.metas.money.CurrencyId;
 import de.metas.money.Money;
@@ -49,11 +50,35 @@ public class SAPGLJournalTaxProvider
 				? TaxAcctType.TaxCredit
 				: TaxAcctType.TaxDue;
 
+		return getTaxAccount(taxId, acctSchemaId, taxAcctType);
+	}
+
+	/**
+	 * @return the output VAT account ({@code T_Due_Acct}) for {@link TaxSOPOType#SALES}, the input VAT account ({@code T_Credit_Acct}) for {@link TaxSOPOType#PURCHASE}
+	 */
+	@NonNull
+	public Account getTaxAccount(
+			@NonNull final TaxId taxId,
+			@NonNull final AcctSchemaId acctSchemaId,
+			@NonNull final TaxSOPOType taxSOPOType)
+	{
+		final TaxAcctType taxAcctType = taxSOPOType.isSales()
+				? TaxAcctType.TaxDue
+				: TaxAcctType.TaxCredit;
+
+		return getTaxAccount(taxId, acctSchemaId, taxAcctType);
+	}
+
+	@NonNull
+	private Account getTaxAccount(
+			@NonNull final TaxId taxId,
+			@NonNull final AcctSchemaId acctSchemaId,
+			@NonNull final TaxAcctType taxAcctType)
+	{
 		return taxAccountsRepository.getAccounts(taxId, acctSchemaId)
 				.getAccount(taxAcctType)
 				.orElseThrow(() -> new AdempiereException("No account found for " + taxId + ", " + acctSchemaId + ", " + taxAcctType));
 	}
-
 
 	public Money calculateTaxAmt(
 			@NonNull final Money lineAmt,
