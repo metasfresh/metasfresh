@@ -93,6 +93,10 @@ public class JsonExternalSystemEndpoint
 	@JsonInclude(JsonInclude.Include.NON_EMPTY)
 	String sftpFilenamePattern;
 
+	/** Optional charset (e.g. "cp1252") the outbound SFTP file is written in; unset = Camel's default. */
+	@JsonInclude(JsonInclude.Include.NON_EMPTY)
+	String sftpCharset;
+
 	/**
 	 * If TRUE and the upstream scripted-adapter conversion returns a JSON array, the downstream
 	 * Camel route dispatches one HTTP/SFTP request per array element. If null/FALSE or the payload

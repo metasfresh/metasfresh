@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_ExternalSystem_Endpoint extends org.compiere.model.PO implements I_ExternalSystem_Endpoint, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1992019459L;
+	private static final long serialVersionUID = 208833395L;
 
     /** Standard Constructor */
     public X_ExternalSystem_Endpoint (final Properties ctx, final int ExternalSystem_Endpoint_ID, @Nullable final String trxName)
@@ -357,6 +357,18 @@ public class X_ExternalSystem_Endpoint extends org.compiere.model.PO implements 
 	public java.lang.String getSftpAuthType() 
 	{
 		return get_ValueAsString(COLUMNNAME_SftpAuthType);
+	}
+
+	@Override
+	public void setSftpCharset (final @Nullable java.lang.String SftpCharset)
+	{
+		set_Value (COLUMNNAME_SftpCharset, SftpCharset);
+	}
+
+	@Override
+	public java.lang.String getSftpCharset() 
+	{
+		return get_ValueAsString(COLUMNNAME_SftpCharset);
 	}
 
 	@Override

@@ -188,6 +188,7 @@ public interface I_ExternalSystem_Endpoint
 
 	/**
 	 * Set Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -197,6 +198,7 @@ public interface I_ExternalSystem_Endpoint
 
 	/**
 	 * Get Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -609,12 +611,46 @@ timestamp}
 	String COLUMNNAME_SftpAuthType = "SftpAuthType";
 
 	/**
+	 * Set SFTP Charset.
+	 * Charset the outbound SFTP file is written in.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setSftpCharset (@Nullable java.lang.String SftpCharset);
+
+	/**
+	 * Get SFTP Charset.
+	 * Charset the outbound SFTP file is written in.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getSftpCharset();
+
+	ModelColumn<I_ExternalSystem_Endpoint, Object> COLUMN_SftpCharset = new ModelColumn<>(I_ExternalSystem_Endpoint.class, "SftpCharset", null);
+	String COLUMNNAME_SftpCharset = "SftpCharset";
+
+	/**
 	 * Set SFTP Filename Pattern.
-	 * Pattern for outbound file names;
- 
+	 * Pattern for outbound file names (export only). Placeholders: 
 {
-...}
- placeholders are replaced at send time. (export only)
+timestamp}
+ = send time (yyyyMMdd_HHmmss), 
+{
+documentno}
+ = document number, 
+{
+table}
+ = table name, 
+{
+recordid}
+ = record ID, 
+{
+index}
+ = running number of the file in a split export (empty otherwise).
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -624,11 +660,22 @@ timestamp}
 
 	/**
 	 * Get SFTP Filename Pattern.
-	 * Pattern for outbound file names;
- 
+	 * Pattern for outbound file names (export only). Placeholders: 
 {
-...}
- placeholders are replaced at send time. (export only)
+timestamp}
+ = send time (yyyyMMdd_HHmmss), 
+{
+documentno}
+ = document number, 
+{
+table}
+ = table name, 
+{
+recordid}
+ = record ID, 
+{
+index}
+ = running number of the file in a split export (empty otherwise).
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -664,7 +711,7 @@ timestamp}
 
 	/**
 	 * Set SFTP Polling Interval (ms).
-	 * How often to check the SFTP server for new files, in milliseconds (default: 60000 = 1 minute) (import only)
+	 * Time between two polls of the SFTP server for new files, in milliseconds (default: 60000 = 1 minute) (import only)
 	 *
 	 * <br>Type: Integer
 	 * <br>Mandatory: false
@@ -674,7 +721,7 @@ timestamp}
 
 	/**
 	 * Get SFTP Polling Interval (ms).
-	 * How often to check the SFTP server for new files, in milliseconds (default: 60000 = 1 minute) (import only)
+	 * Time between two polls of the SFTP server for new files, in milliseconds (default: 60000 = 1 minute) (import only)
 	 *
 	 * <br>Type: Integer
 	 * <br>Mandatory: false
