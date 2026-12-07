@@ -2,15 +2,15 @@ package de.metas.process;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
 import de.metas.JsonObjectMapperHolder;
 import de.metas.adempiere.model.I_C_Invoice;
 import de.metas.process.ProcessExecutionResult.DisplayQRCode;
 import de.metas.process.ProcessExecutionResult.ViewOpenTarget;
 import de.metas.process.ProcessExecutionResult.WebuiViewToOpen;
-import com.google.common.collect.ImmutableList;
 import de.metas.report.ReportResultData;
-import org.adempiere.archive.ArchiveId;
 import org.adempiere.ad.trx.api.ITrx;
+import org.adempiere.archive.ArchiveId;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;

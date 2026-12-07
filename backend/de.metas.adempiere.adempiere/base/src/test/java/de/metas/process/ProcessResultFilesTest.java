@@ -74,4 +74,21 @@ public class ProcessResultFilesTest
 		final ProcessResultFiles download = ProcessResultFiles.ofDownload(ImmutableList.of(archiveFile(), tempFile()));
 		assertThat(mapper.readValue(mapper.writeValueAsString(download), ProcessResultFiles.class)).isEqualTo(download);
 	}
+
+	@Test
+	public void json_openWithDownloadFiles_throws()
+	{
+		final ObjectMapper mapper = JsonObjectMapperHolder.newJsonObjectMapper();
+		final String json = "{\"disposition\":\"OPEN\",\"downloadFiles\":[{\"filename\":\"a.pdf\",\"contentType\":\"application/pdf\",\"archiveId\":1}]}";
+		assertThatThrownBy(() -> mapper.readValue(json, ProcessResultFiles.class)).hasRootCauseInstanceOf(AdempiereException.class);
+	}
+
+	@Test
+	public void json_downloadWithReport_throws()
+	{
+		final ObjectMapper mapper = JsonObjectMapperHolder.newJsonObjectMapper();
+		final String json = "{\"disposition\":\"DOWNLOAD\",\"openReport\":{\"reportData\":\"AQ==\",\"reportFilename\":\"r.pdf\",\"reportContentType\":\"application/pdf\"},"
+				+ "\"downloadFiles\":[{\"filename\":\"a.pdf\",\"contentType\":\"application/pdf\",\"archiveId\":1}]}";
+		assertThatThrownBy(() -> mapper.readValue(json, ProcessResultFiles.class)).hasRootCauseInstanceOf(AdempiereException.class);
+	}
 }
