@@ -2,6 +2,7 @@ package de.metas.acct.gljournal_sap;
 
 import de.metas.acct.Account;
 import de.metas.acct.api.AccountId;
+import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.PostingType;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalCurrencyConverter;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalLineCreateRequest;
@@ -131,6 +132,12 @@ class SAPGLJournalTaxSOPOTypePersistenceTest
 			assertThat(line.getTaxSOPOType()).isEqualTo(TaxSOPOType.PURCHASE);
 			assertThat(line.isExplodeToNetAndTaxLines()).isTrue();
 		}
+	}
+
+	@Test
+	void getAcctSchemaId_readsHeaderColumn()
+	{
+		assertThat(repository.getAcctSchemaId(journalId)).isEqualTo(AcctSchemaId.ofRepoId(1));
 	}
 
 	@Test

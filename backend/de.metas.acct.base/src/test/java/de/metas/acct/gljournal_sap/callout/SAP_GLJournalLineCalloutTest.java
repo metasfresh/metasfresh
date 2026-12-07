@@ -1,5 +1,6 @@
 package de.metas.acct.gljournal_sap.callout;
 
+import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.gljournal_sap.SAPGLJournalCurrencyConversionCtx;
 import de.metas.acct.gljournal_sap.model.I_SAP_GLJournalLine;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalCurrencyConverter;
@@ -76,5 +77,20 @@ class SAP_GLJournalLineCalloutTest
 		assertThat(ctx.getValue().getCurrencyId().getRepoId()).isEqualTo(currency.getC_Currency_ID());
 		assertThat(ctx.getValue().getAcctCurrencyId().getRepoId()).isEqualTo(acctCurrency.getC_Currency_ID());
 		assertThat(line.getAmtAcct()).isEqualByComparingTo("12");
+	}
+
+	@Test
+	void onC_Tax_ID_passesAcctSchemaOfHeader()
+	{
+		final I_SAP_GLJournal header = newInstance(I_SAP_GLJournal.class);
+		header.setC_AcctSchema_ID(5);
+		saveRecord(header);
+
+		final I_SAP_GLJournalLine line = newInstance(I_SAP_GLJournalLine.class);
+		line.setSAP_GLJournal_ID(header.getSAP_GLJournal_ID());
+
+		callout.onC_Tax_ID(line);
+
+		verify(service).updateTaxSOPOType(line, AcctSchemaId.ofRepoId(5));
 	}
 }

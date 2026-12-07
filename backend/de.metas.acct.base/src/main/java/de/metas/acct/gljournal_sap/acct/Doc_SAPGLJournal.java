@@ -174,7 +174,7 @@ public class Doc_SAPGLJournal extends Doc<DocLine<?>>
 			taxAmt = glJournalTaxProvider.calculateTaxAmt(netAmt, taxId, false);
 		}
 
-		final ExplodedGrossLine exploded = ExplodedGrossLine.builder()
+		final NetAndTaxAmounts netAndTax = NetAndTaxAmounts.builder()
 				.grossLine(grossLine)
 				.taxId(taxId)
 				.reverseCharge(isReverseCharge)
@@ -188,66 +188,66 @@ public class Doc_SAPGLJournal extends Doc<DocLine<?>>
 		if (taxSOPOType == null)
 		{
 			// a line without a stored VAT direction (an old line) posts as before
-			createLegs_withoutTaxSOPOType(fact, exploded);
+			createLegs_withoutTaxSOPOType(fact, netAndTax);
 		}
 		else if (!isReverseCharge)
 		{
-			createLegs_byTaxSOPOType(fact, exploded, taxSOPOType);
+			createLegs_byTaxSOPOType(fact, netAndTax, taxSOPOType);
 		}
 		else
 		{
-			createLegs_reverseCharge_byTaxSOPOType(fact, exploded, taxSOPOType);
+			createLegs_reverseCharge_byTaxSOPOType(fact, netAndTax, taxSOPOType);
 		}
 	}
 
-	private void createLegs_withoutTaxSOPOType(@NonNull final Fact fact, @NonNull final ExplodedGrossLine exploded)
+	private void createLegs_withoutTaxSOPOType(@NonNull final Fact fact, @NonNull final NetAndTaxAmounts netAndTax)
 	{
 		final AcctSchemaId acctSchemaId = fact.getAcctSchemaId();
-		final PostingSign postingSign = exploded.getGrossLine().getPostingSign();
-		final TaxId taxId = exploded.getTaxId();
+		final PostingSign postingSign = netAndTax.getGrossLine().getPostingSign();
+		final TaxId taxId = netAndTax.getTaxId();
 
-		createLeg(fact, exploded.getGrossLine(), exploded.netLeg(exploded.getGrossLine().getAccount()).withTaxId(taxId));
-		createLeg(fact, exploded.getGrossLine(), exploded.taxLeg(glJournalTaxProvider.getTaxAccount(taxId, acctSchemaId, postingSign), postingSign).withTaxId(taxId));
+		createLeg(fact, netAndTax.getGrossLine(), netAndTax.netLeg(netAndTax.getGrossLine().getAccount()).withTaxId(taxId));
+		createLeg(fact, netAndTax.getGrossLine(), netAndTax.taxLeg(glJournalTaxProvider.getTaxAccount(taxId, acctSchemaId, postingSign), postingSign).withTaxId(taxId));
 
-		if (exploded.isReverseCharge())
+		if (netAndTax.isReverseCharge())
 		{
-			createLeg(fact, exploded.getGrossLine(), exploded.taxLeg(glJournalTaxProvider.getTaxAccount(taxId, acctSchemaId, postingSign.reverse()), postingSign.reverse()).withTaxId(taxId));
+			createLeg(fact, netAndTax.getGrossLine(), netAndTax.taxLeg(glJournalTaxProvider.getTaxAccount(taxId, acctSchemaId, postingSign.reverse()), postingSign.reverse()).withTaxId(taxId));
 		}
 	}
 
-	private void createLegs_byTaxSOPOType(@NonNull final Fact fact, @NonNull final ExplodedGrossLine exploded, @NonNull final TaxSOPOType taxSOPOType)
+	private void createLegs_byTaxSOPOType(@NonNull final Fact fact, @NonNull final NetAndTaxAmounts netAndTax, @NonNull final TaxSOPOType taxSOPOType)
 	{
-		final SAPGLJournalLine grossLine = exploded.getGrossLine();
-		final TaxId taxId = exploded.getTaxId();
+		final SAPGLJournalLine grossLine = netAndTax.getGrossLine();
+		final TaxId taxId = netAndTax.getTaxId();
 		final PostingSign postingSign = grossLine.getPostingSign();
 
-		createLeg(fact, grossLine, exploded.netLeg(grossLine.getAccount()))
+		createLeg(fact, grossLine, netAndTax.netLeg(grossLine.getAccount()))
 				.setTaxIdAndUpdateVatCode(taxId, taxSOPOType.isSales(), VATCodeAmountType.Net);
 
 		final Account taxAccount = glJournalTaxProvider.getTaxAccount(taxId, fact.getAcctSchemaId(), taxSOPOType);
-		createLeg(fact, grossLine, exploded.taxLeg(taxAccount, postingSign))
+		createLeg(fact, grossLine, netAndTax.taxLeg(taxAccount, postingSign))
 				.setTaxIdAndUpdateVatCode(taxId, taxSOPOType.isSales(), VATCodeAmountType.Tax);
 	}
 
 	/**
 	 * The input VAT leg keeps the line's posting sign on the input VAT account; the output VAT leg is on the output VAT account with the reversed sign.
 	 */
-	private void createLegs_reverseCharge_byTaxSOPOType(@NonNull final Fact fact, @NonNull final ExplodedGrossLine exploded, @NonNull final TaxSOPOType taxSOPOType)
+	private void createLegs_reverseCharge_byTaxSOPOType(@NonNull final Fact fact, @NonNull final NetAndTaxAmounts netAndTax, @NonNull final TaxSOPOType taxSOPOType)
 	{
-		final SAPGLJournalLine grossLine = exploded.getGrossLine();
-		final TaxId taxId = exploded.getTaxId();
+		final SAPGLJournalLine grossLine = netAndTax.getGrossLine();
+		final TaxId taxId = netAndTax.getTaxId();
 		final AcctSchemaId acctSchemaId = fact.getAcctSchemaId();
 		final PostingSign postingSign = grossLine.getPostingSign();
 
-		createLeg(fact, grossLine, exploded.netLeg(grossLine.getAccount()))
+		createLeg(fact, grossLine, netAndTax.netLeg(grossLine.getAccount()))
 				.setTaxIdAndUpdateVatCode(taxId, taxSOPOType.isSales(), VATCodeAmountType.Net);
 
 		final Account inputVatAccount = glJournalTaxProvider.getTaxAccount(taxId, acctSchemaId, TaxSOPOType.PURCHASE);
-		createLeg(fact, grossLine, exploded.taxLeg(inputVatAccount, postingSign))
+		createLeg(fact, grossLine, netAndTax.taxLeg(inputVatAccount, postingSign))
 				.setTaxIdAndUpdateVatCode(taxId, taxSOPOType.isSales(), VATCodeAmountType.Tax);
 
 		final Account outputVatAccount = glJournalTaxProvider.getTaxAccount(taxId, acctSchemaId, TaxSOPOType.SALES);
-		createLeg(fact, grossLine, exploded.taxLeg(outputVatAccount, postingSign.reverse()))
+		createLeg(fact, grossLine, netAndTax.taxLeg(outputVatAccount, postingSign.reverse()))
 				.setTaxIdAndUpdateVatCode(taxId, true, VATCodeAmountType.Tax);
 	}
 
@@ -266,11 +266,11 @@ public class Doc_SAPGLJournal extends Doc<DocLine<?>>
 	}
 
 	/**
-	 * A gross line exploded to its net and tax amounts (in the journal currency and in the accounting currency), computed once.
+	 * A gross line netAndTax to its net and tax amounts (in the journal currency and in the accounting currency), computed once.
 	 */
 	@Value
 	@Builder
-	private static class ExplodedGrossLine
+	private static class NetAndTaxAmounts
 	{
 		@NonNull SAPGLJournalLine grossLine;
 		@NonNull TaxId taxId;

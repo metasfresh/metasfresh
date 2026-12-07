@@ -253,7 +253,7 @@ public class SAPGLJournalService
 	 * Sets {@code TaxSOPOType} on the record: empty without tax, else the suggestion (which may be empty).
 	 * Does nothing for a generated tax line ({@code Parent_ID} set): it keeps the value copied from its base line.
 	 */
-	public void updateTaxSOPOType(@NonNull final I_SAP_GLJournalLine record)
+	public void updateTaxSOPOType(@NonNull final I_SAP_GLJournalLine record, @NonNull final AcctSchemaId acctSchemaId)
 	{
 		if (record.getParent_ID() > 0)
 		{
@@ -267,8 +267,6 @@ public class SAPGLJournalService
 			return;
 		}
 
-		final I_SAP_GLJournal glJournal = record.getSAP_GLJournal();
-		final AcctSchemaId acctSchemaId = AcctSchemaId.ofRepoId(glJournal.getC_AcctSchema_ID());
 		final AccountId lineAccountId = AccountId.ofRepoIdOrNull(record.getC_ValidCombination_ID());
 		final String postingSignCode = record.getPostingSign();
 		final PostingSign postingSign = postingSignCode != null ? PostingSign.ofCode(postingSignCode) : null;

@@ -1,5 +1,6 @@
 package de.metas.acct.gljournal_sap.callout;
 
+import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.gljournal_sap.SAPGLJournalCurrencyConversionCtx;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.model.I_SAP_GLJournalLine;
@@ -65,7 +66,9 @@ public class SAP_GLJournalLine implements ITabCallout
 	@CalloutMethod(columnNames = I_SAP_GLJournalLine.COLUMNNAME_C_Tax_ID)
 	public void onC_Tax_ID(final I_SAP_GLJournalLine glJournalLine)
 	{
-		glJournalService.updateTaxSOPOType(glJournalLine);
+		// model getter on purpose: in the webui the header is the parent Document, not yet saved
+		final AcctSchemaId acctSchemaId = AcctSchemaId.ofRepoId(glJournalLine.getSAP_GLJournal().getC_AcctSchema_ID());
+		glJournalService.updateTaxSOPOType(glJournalLine, acctSchemaId);
 	}
 
 	private void updateAmtAcct(final I_SAP_GLJournalLine glJournalLine)

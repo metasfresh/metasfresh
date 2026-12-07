@@ -11,7 +11,6 @@ import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.gljournal_sap.PostingSign;
 import de.metas.acct.gljournal_sap.TaxSOPOType;
 import de.metas.acct.gljournal_sap.model.I_SAP_GLJournalLine;
-import de.metas.acct.model.I_SAP_GLJournal;
 import de.metas.acct.open_items.FAOpenItemsService;
 import de.metas.elementvalue.AccountType;
 import de.metas.elementvalue.ElementValue;
@@ -49,7 +48,7 @@ import static org.mockito.Mockito.when;
 /**
  * {@link SAPGLJournalService#suggest}: only a missing {@code C_Tax_Acct} row lets it fall back (the tax accounts then
  * do not take part in the decision); any other failure is not swallowed.
- * {@link SAPGLJournalService#updateTaxSOPOType}: takes the accounting schema from the line's header.
+ * {@link SAPGLJournalService#updateTaxSOPOType}: uses the accounting schema it is given; it loads no header.
  * {@link SAPGLJournalService#decide}: the decision order of the VAT direction.
  */
 class SAPGLJournalServiceTest
@@ -155,25 +154,22 @@ class SAPGLJournalServiceTest
 	class UpdateTaxSOPOType
 	{
 		@Test
-		void takesAcctSchemaFromHeader()
+		void usesGivenAcctSchema()
 		{
 			when(taxAccountsRepository.getAccountsIfExists(TAX_ID, ACCT_SCHEMA_ID)).thenReturn(Optional.of(taxAccounts()));
 			givenAccount(DUE_ACCOUNT_ID, DUE_ELEMENT_VALUE_ID);
 			givenAccount(CREDIT_ACCOUNT_ID, CREDIT_ELEMENT_VALUE_ID);
 
-			final I_SAP_GLJournal header = newInstance(I_SAP_GLJournal.class);
-			header.setC_AcctSchema_ID(ACCT_SCHEMA_ID.getRepoId());
-			saveRecord(header);
-
+			// no header record exists: the service must not load it
 			final I_SAP_GLJournalLine line = newInstance(I_SAP_GLJournalLine.class);
-			line.setSAP_GLJournal_ID(header.getSAP_GLJournal_ID());
+			line.setSAP_GLJournal_ID(999);
 			line.setC_Tax_ID(TAX_ID.getRepoId());
 			line.setC_ValidCombination_ID(LINE_ACCOUNT_ID.getRepoId());
 			line.setPostingSign(PostingSign.DEBIT.getCode());
 
-			service.updateTaxSOPOType(line);
+			service.updateTaxSOPOType(line, ACCT_SCHEMA_ID);
 
-			// the tax accounts of the header's accounting schema decide: the line account is the tax credit account => Purchase
+			// the tax accounts of the given accounting schema decide: the line account is the tax credit account => Purchase
 			assertThat(line.getTaxSOPOType()).isEqualTo(TaxSOPOType.PURCHASE.getCode());
 		}
 	}

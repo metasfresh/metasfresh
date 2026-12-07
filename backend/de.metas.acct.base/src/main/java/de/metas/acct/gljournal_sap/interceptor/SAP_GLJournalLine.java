@@ -1,9 +1,11 @@
 package de.metas.acct.gljournal_sap.interceptor;
 
+import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.gljournal_sap.SAPGLJournal;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
 import de.metas.acct.gljournal_sap.model.I_SAP_GLJournalLine;
+import de.metas.acct.gljournal_sap.service.SAPGLJournalRepository;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalService;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +22,7 @@ import org.springframework.stereotype.Component;
 public class SAP_GLJournalLine
 {
 	@NonNull private final SAPGLJournalService glJournalService;
+	@NonNull private final SAPGLJournalRepository glJournalRepository;
 
 	/**
 	 * Pre-fills {@code TaxSOPOType} on every save (UI or not): a new line without a value, and a line whose tax changed.
@@ -33,7 +36,8 @@ public class SAP_GLJournalLine
 				: InterfaceWrapperHelper.isValueChanged(record, I_SAP_GLJournalLine.COLUMNNAME_C_Tax_ID);
 		if (update)
 		{
-			glJournalService.updateTaxSOPOType(record);
+			final AcctSchemaId acctSchemaId = glJournalRepository.getAcctSchemaId(SAPGLJournalId.ofRepoId(record.getSAP_GLJournal_ID()));
+			glJournalService.updateTaxSOPOType(record, acctSchemaId);
 		}
 	}
 
