@@ -17,8 +17,8 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
     And metasfresh has date and time 2021-04-14T08:00:00+00:00
     And documents are accounted immediately
     And metasfresh contains M_Warehouse:
-      | M_Warehouse_ID |
-      | wh             |
+      | M_Warehouse_ID | M_Locator_ID |
+      | wh             | locator      |
     And load C_AcctSchema:
       | C_AcctSchema_ID | Name                  |
       | acctSchema      | metas fresh UN/34 CHF |
@@ -48,9 +48,9 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
       | hu1     | 2021-04-14   | wd1            |
     And Wait until documents wd1 is posted
     Then Fact_Acct records are matching
-      | Record_ID | AccountConceptualName | Account_ID | M_Product_ID | AmtAcctDr | AmtAcctCr | Qty     |
-      | wd1       | P_Asset_Acct          |            | P1           | 0         | 10        | -1 PCE  |
-      | wd1       | Ch_Expense_Acct       | chExpense  | P1           | 10        | 0         | 1 PCE   |
+      | Record_ID | AccountConceptualName | Account_ID | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty    |
+      | wd1       | P_Asset_Acct          |            | P1           | locator      | 0         | 10        | -1 PCE |
+      | wd1       | Ch_Expense_Acct       | chExpense  | P1           | locator      | 10        | 0         | 1 PCE  |
 
   @from:cucumber
   @Id:S34410_TC2
@@ -62,9 +62,9 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
       | M_Inventory_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | C_Charge_ID | M_HU_ID |
       | gain1          | 2021-04-14   | wh             | P1           | 0       | 1        | PCE          | 10        | charge1     | hu1     |
     Then Fact_Acct records are matching
-      | Record_ID | AccountConceptualName | Account_ID | M_Product_ID | AmtAcctDr | AmtAcctCr | Qty     |
-      | gain1     | P_Asset_Acct          |            | P1           | 10        | 0         | 1 PCE   |
-      | gain1     | Ch_Revenue_Acct       | chRevenue  | P1           | 0         | 10        | -1 PCE  |
+      | Record_ID | AccountConceptualName | Account_ID | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty    |
+      | gain1     | P_Asset_Acct          |            | P1           | locator      | 10        | 0         | 1 PCE  |
+      | gain1     | Ch_Revenue_Acct       | chRevenue  | P1           | locator      | 0         | 10        | -1 PCE |
 
   @from:cucumber
   @Id:S34410_TC3
@@ -77,11 +77,11 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
       | gain0          | 2021-04-14   | wh             | P1           | 0       | 1        | PCE          | 10        | hu1     |
       | loss0          | 2021-04-14   | wh             | P1           | 1       | 0        | PCE          |           | hu1     |
     Then Fact_Acct records are matching
-      | Record_ID | AccountConceptualName | M_Product_ID | AmtAcctDr | AmtAcctCr | Qty     |
-      | gain0     | P_Asset_Acct          | P1           | 10        | 0         | 1 PCE   |
-      | gain0     | W_Differences_Acct    | P1           | 0         | 10        | -1 PCE  |
-      | loss0     | P_Asset_Acct          | P1           | 0         | 10        | -1 PCE  |
-      | loss0     | W_Differences_Acct    | P1           | 10        | 0         | 1 PCE   |
+      | Record_ID | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty    |
+      | gain0     | P_Asset_Acct          | P1           | locator      | 10        | 0         | 1 PCE  |
+      | gain0     | W_Differences_Acct    | P1           | locator      | 0         | 10        | -1 PCE |
+      | loss0     | P_Asset_Acct          | P1           | locator      | 0         | 10        | -1 PCE |
+      | loss0     | W_Differences_Acct    | P1           | locator      | 10        | 0         | 1 PCE  |
 
   @from:cucumber
   @Id:S34410_TC9
@@ -96,9 +96,9 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
       | M_Inventory_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | C_Charge_ID | M_HU_ID |
       | loss1          | 2021-04-14   | wh             | P1           | 1       | 0        | PCE          | charge1     | hu1     |
     Then Fact_Acct records are matching
-      | Record_ID | AccountConceptualName | Account_ID | M_Product_ID | AmtAcctDr | AmtAcctCr | Qty     |
-      | loss1     | P_Asset_Acct          |            | P1           | 0         | 10        | -1 PCE  |
-      | loss1     | Ch_Expense_Acct       | chExpense  | P1           | 10        | 0         | 1 PCE   |
+      | Record_ID | AccountConceptualName | Account_ID | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty    |
+      | loss1     | P_Asset_Acct          |            | P1           | locator      | 0         | 10        | -1 PCE |
+      | loss1     | Ch_Expense_Acct       | chExpense  | P1           | locator      | 10        | 0         | 1 PCE  |
 
   @from:cucumber
   @Id:S34410_TC4
@@ -120,11 +120,11 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
     And the inventory identified by gain1 is reversed as gain1_rev
     And Wait until documents wd1_rev, gain1_rev are posted
     Then Fact_Acct records are matching
-      | Record_ID | AccountConceptualName | Account_ID | M_Product_ID | AmtAcctDr | AmtAcctCr |
-      | wd1_rev   | P_Asset_Acct          |            | P1           | 10        | 0         |
-      | wd1_rev   | Ch_Expense_Acct       | chExpense  | P1           | 0         | 10        |
-      | gain1_rev | P_Asset_Acct          |            | P1           | 0         | 10        |
-      | gain1_rev | Ch_Revenue_Acct       | chRevenue  | P1           | 10        | 0         |
+      | Record_ID | AccountConceptualName | Account_ID | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr |
+      | wd1_rev   | P_Asset_Acct          |            | P1           | locator      | 10        | 0         |
+      | wd1_rev   | Ch_Expense_Acct       | chExpense  | P1           | locator      | 0         | 10        |
+      | gain1_rev | P_Asset_Acct          |            | P1           | locator      | 0         | 10        |
+      | gain1_rev | Ch_Revenue_Acct       | chRevenue  | P1           | locator      | 10        | 0         |
     And Fact_Acct records balances for documents wd1,wd1_rev are matching
       | AccountConceptualName | AcctBalance |
       | Ch_Expense_Acct       | 0           |
@@ -146,9 +146,9 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
       | hu1     | 2021-04-14   | wd0            |
     And Wait until documents wd0 is posted
     Then Fact_Acct records are matching
-      | Record_ID | AccountConceptualName | Account_ID | M_Product_ID | AmtAcctDr | AmtAcctCr |
-      | wd0       | P_Asset_Acct          |            | P1           | 0         | 0         |
-      | wd0       | Ch_Expense_Acct       | chExpense  | P1           | 0         | 0         |
+      | Record_ID | AccountConceptualName | Account_ID | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr |
+      | wd0       | P_Asset_Acct          |            | P1           | locator      | 0         | 0         |
+      | wd0       | Ch_Expense_Acct       | chExpense  | P1           | locator      | 0         | 0         |
 
   @from:cucumber
   @Id:S34410_TC6
@@ -166,6 +166,6 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
       | hu1     | 2021-04-14   | wd_ref         |
     And Wait until documents wd_ref is posted
     Then Fact_Acct records are matching
-      | Record_ID | AccountConceptualName | Account_ID | M_Product_ID | AmtAcctDr | AmtAcctCr | Qty        |
-      | wd_ref    | P_Asset_Acct          |            | P_kg         | 0         | 57.54     | -1.18 KGM  |
-      | wd_ref    | Ch_Expense_Acct       | chExpense  | P_kg         | 57.54     | 0         | 1.18 KGM   |
+      | Record_ID | AccountConceptualName | Account_ID | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty       |
+      | wd_ref    | P_Asset_Acct          |            | P_kg         | locator      | 0         | 57.54     | -1.18 KGM |
+      | wd_ref    | Ch_Expense_Acct       | chExpense  | P_kg         | locator      | 57.54     | 0         | 1.18 KGM  |
