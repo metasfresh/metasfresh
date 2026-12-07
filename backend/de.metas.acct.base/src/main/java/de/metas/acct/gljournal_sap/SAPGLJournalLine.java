@@ -48,7 +48,7 @@ public class SAPGLJournalLine
 	@Getter private final boolean determineTaxBaseSAP;
 	@Getter private final boolean isExplodeToNetAndTaxLines;
 	@Getter @Setter private boolean isTaxIncluded;
-	/** VAT direction; {@code null} = not set (line without tax, or an old "calculate tax" line left empty by the data migration) */
+	/** VAT direction; {@code null} = not set */
 	@Nullable @Getter @Setter(AccessLevel.PACKAGE) private TaxSOPOType taxSOPOType;
 
 	@Nullable @Getter private final FAOpenItemTrxInfo openItemTrxInfo;

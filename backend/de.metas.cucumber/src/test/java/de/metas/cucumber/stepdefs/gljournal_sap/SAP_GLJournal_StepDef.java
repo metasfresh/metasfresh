@@ -26,13 +26,11 @@ import de.metas.acct.Account;
 import de.metas.acct.GLCategoryId;
 import de.metas.acct.GLCategoryRepository;
 import de.metas.acct.GLCategoryType;
-import de.metas.acct.api.AccountDimension;
 import de.metas.acct.api.AccountId;
 import de.metas.acct.api.AcctSchema;
 import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.IAccountDAO;
 import de.metas.acct.api.IAcctSchemaBL;
-import de.metas.acct.accounts.TaxAccounts;
 import de.metas.acct.accounts.TaxAccountsRepository;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.accounts.TaxAcctType;
@@ -48,12 +46,13 @@ import de.metas.acct.model.I_SAP_GLJournal;
 import de.metas.acct.model.I_SAP_GLJournalLine;
 import de.metas.acct.model.X_SAP_GLJournal;
 import de.metas.bpartner.BPartnerId;
-import de.metas.cache.CacheMgt;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
+import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
+import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDef;
 import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDefData;
 import de.metas.cucumber.stepdefs.org.AD_Org_StepDefData;
 import de.metas.cucumber.stepdefs.tax.C_Tax_StepDefData;
@@ -84,7 +83,6 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.assertj.core.api.SoftAssertions;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_ElementValue;
-import org.compiere.model.I_C_Tax_Acct;
 import org.compiere.util.TimeUtil;
 
 import javax.annotation.Nullable;
@@ -126,6 +124,7 @@ public class SAP_GLJournal_StepDef
 	@NonNull private final SAP_GLJournal_StepDefData glJournalTable;
 	@NonNull private final SAP_GLJournalLine_StepDefData glJournalLineTable;
 	@NonNull private final C_ElementValue_StepDefData elementValueTable;
+	@NonNull private final C_ElementValue_StepDef elementValueStepDef;
 	@NonNull private final C_Tax_StepDefData taxTable;
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
 	@NonNull private final AD_Org_StepDefData orgTable;
@@ -295,14 +294,14 @@ public class SAP_GLJournal_StepDef
 	}
 
 	/**
-	 * @return {@code null} if the column is absent, empty or {@code -}; never an empty string
+	 * @return {@code null} if the column is absent or holds the null placeholder
 	 */
 	@Nullable
 	private static TaxSOPOType extractTaxSOPOType(@NonNull final DataTableRow row)
 	{
 		return row.getAsOptionalString("TaxSOPOType")
 				.map(String::trim)
-				.filter(code -> !code.isEmpty() && !"-".equals(code))
+				.filter(code -> !DataTableUtil.isNullPlaceholder(code))
 				.map(TaxSOPOType::ofCode)
 				.orElse(null);
 	}
@@ -323,18 +322,7 @@ public class SAP_GLJournal_StepDef
 
 	private Account getAccountByElementValue(@NonNull final ElementValueId elementValueId, @NonNull final I_SAP_GLJournal journalRecord, @NonNull final OrgId orgId)
 	{
-		return Account.ofId(getAccountIdByElementValue(elementValueId, acctSchemaIdOf(journalRecord), journalRecord.getAD_Client_ID(), orgId));
-	}
-
-	private AccountId getAccountIdByElementValue(@NonNull final ElementValueId elementValueId, @NonNull final AcctSchemaId acctSchemaId, final int adClientId, @NonNull final OrgId orgId)
-	{
-		return accountDAO.getOrCreateOutOfTrx(
-				AccountDimension.builder()
-						.setAcctSchemaId(acctSchemaId)
-						.setC_ElementValue_ID(elementValueId.getRepoId())
-						.setAD_Client_ID(adClientId)
-						.setAD_Org_ID(orgId.getRepoId())
-						.build());
+		return Account.ofId(elementValueStepDef.getOrCreateAccountId(elementValueId, acctSchemaIdOf(journalRecord), journalRecord.getAD_Client_ID(), orgId));
 	}
 
 	private static AcctSchemaId acctSchemaIdOf(@NonNull final I_SAP_GLJournal journalRecord)
@@ -581,70 +569,12 @@ public class SAP_GLJournal_StepDef
 			final I_C_ElementValue elementValue = InterfaceWrapperHelper.load(getElementValueId(line), I_C_ElementValue.class);
 			softly.assertThat(message)
 					.as("error message, to contain the line " + line.getLine() + " and its account " + elementValue.getValue())
-					.contains(String.valueOf(line.getLine()))
-					.contains(elementValue.getValue());
+					.contains(line.getLine() + " (" + elementValue.getValue() + " ");
 		});
 		softly.assertAll();
 
 		InterfaceWrapperHelper.refresh(record);
 		assertThat(record.getDocStatus()).as("SAP_GLJournal.DocStatus after the failure").isEqualTo(IDocument.STATUS_Drafted);
-	}
-
-	/**
-	 * Sets the VAT accounts of the tax in the primary accounting schema: {@code C_Tax_Acct.T_Due_Acct} and {@code C_Tax_Acct.T_Credit_Acct} become the
-	 * {@code C_ValidCombination} of the given {@code C_ElementValue}s ({@link OrgId#ANY}), so a scenario can give each tax its own accounts of a chosen
-	 * {@code C_ElementValue.AccountType}. Fails if {@code TaxAccountsRepository} still returns other accounts afterwards (stale cache).
-	 *
-	 * <p><b>Columns</b>:
-	 * <ul>
-	 *     <li>{@code T_Due_Acct} — identifier of a {@code C_ElementValue}</li>
-	 *     <li>{@code T_Credit_Acct} — identifier of a {@code C_ElementValue}</li>
-	 * </ul>
-	 */
-	@And("the VAT accounts of tax {string} are:")
-	public void setVATAccountsOfTax(@NonNull final String taxIdentifier, @NonNull final DataTable dataTable)
-	{
-		final TaxId taxId = taxTable.getId(StepDefDataIdentifier.ofString(taxIdentifier));
-		final AcctSchema acctSchema = acctSchemaBL.getPrimaryAcctSchema(StepDefConstants.CLIENT_ID);
-		final DataTableRow row = DataTableRow.singleRow(dataTable);
-		final ElementValueId dueElementValueId = row.getAsIdentifier("T_Due_Acct").lookupNotNullIdIn(elementValueTable);
-		final ElementValueId creditElementValueId = row.getAsIdentifier("T_Credit_Acct").lookupNotNullIdIn(elementValueTable);
-
-		final I_C_Tax_Acct taxAcctRecord = queryBL.createQueryBuilder(I_C_Tax_Acct.class)
-				.addEqualsFilter(I_C_Tax_Acct.COLUMNNAME_C_Tax_ID, taxId)
-				.addEqualsFilter(I_C_Tax_Acct.COLUMNNAME_C_AcctSchema_ID, acctSchema.getId())
-				.create()
-				.firstOnly(I_C_Tax_Acct.class);
-		if (taxAcctRecord == null)
-		{
-			throw new AdempiereException("No C_Tax_Acct found for " + taxId + " and " + acctSchema.getId());
-		}
-
-		final AccountId dueAccountId = getAccountIdByElementValue(dueElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID.getRepoId(), OrgId.ANY);
-		final AccountId creditAccountId = getAccountIdByElementValue(creditElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID.getRepoId(), OrgId.ANY);
-		taxAcctRecord.setT_Due_Acct(dueAccountId.getRepoId());
-		taxAcctRecord.setT_Credit_Acct(creditAccountId.getRepoId());
-		InterfaceWrapperHelper.save(taxAcctRecord);
-
-		if (!hasTaxAccounts(taxId, acctSchema.getId(), dueAccountId, creditAccountId))
-		{
-			// the cache of TaxAccountsRepository did not notice the change
-			CacheMgt.get().reset(I_C_Tax_Acct.Table_Name);
-			assertThat(hasTaxAccounts(taxId, acctSchema.getId(), dueAccountId, creditAccountId))
-					.as("TaxAccountsRepository.getAccounts(" + taxId + ") shall return T_Due_Acct=" + dueAccountId + ", T_Credit_Acct=" + creditAccountId)
-					.isTrue();
-		}
-	}
-
-	private boolean hasTaxAccounts(
-			@NonNull final TaxId taxId,
-			@NonNull final AcctSchemaId acctSchemaId,
-			@NonNull final AccountId dueAccountId,
-			@NonNull final AccountId creditAccountId)
-	{
-		final TaxAccounts accounts = taxAccountsRepository.getAccounts(taxId, acctSchemaId);
-		return AccountId.equals(accounts.getAccount(TaxAcctType.TaxDue).orElseThrow(() -> new AdempiereException("No such tax account")).getAccountId(), dueAccountId)
-				&& AccountId.equals(accounts.getAccount(TaxAcctType.TaxCredit).orElseThrow(() -> new AdempiereException("No such tax account")).getAccountId(), creditAccountId);
 	}
 
 	/**
@@ -658,7 +588,7 @@ public class SAP_GLJournal_StepDef
 		final I_SAP_GLJournalLine line = loadLine(glJournalLineTable.getId(StepDefDataIdentifier.ofString(lineIdentifier)));
 		final TaxId taxId = taxTable.getId(StepDefDataIdentifier.ofString(taxIdentifier));
 		final AcctSchemaId acctSchemaId = acctSchemaBL.getPrimaryAcctSchema(StepDefConstants.CLIENT_ID).getId();
-		final AccountId dueAccountId = taxAccountsRepository.getAccounts(taxId, acctSchemaId).getAccount(TaxAcctType.TaxDue).orElseThrow(() -> new AdempiereException("No such tax account")).getAccountId();
+		final AccountId dueAccountId = taxAccountsRepository.getAccounts(taxId, acctSchemaId).getAccount(TaxAcctType.TaxDue).orElseThrow(() -> new AdempiereException("No TaxDue account for " + taxId)).getAccountId();
 
 		assertThat(line.getC_ValidCombination_ID())
 				.as("C_ValidCombination_ID of the line " + lineIdentifier + " vs T_Due_Acct of " + taxIdentifier)

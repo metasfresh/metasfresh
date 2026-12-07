@@ -28,8 +28,7 @@ import static org.mockito.Mockito.when;
 /**
  * Pins that the callout takes the conversion context from the line's header ({@code SAP_GLJournal}).
  * <p>
- * Why a JUnit test and not cucumber / Playwright: it is a refactor pin of the callout's header lookup (the generated FK getter was removed);
- * cucumber has no step that runs a callout, and the webui callout path itself is covered later by the Playwright / UI evidence of this issue.
+ * Why a JUnit test and not cucumber: cucumber has no step that runs a callout; the webui callout path itself is covered by UI tests.
  */
 class SAP_GLJournalLineCalloutTest
 {

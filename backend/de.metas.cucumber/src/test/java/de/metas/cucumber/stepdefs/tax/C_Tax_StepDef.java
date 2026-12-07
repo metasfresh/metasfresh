@@ -22,14 +22,25 @@
 
 package de.metas.cucumber.stepdefs.tax;
 
+import de.metas.acct.api.AccountId;
+import de.metas.acct.accounts.TaxAccountsRepository;
+import de.metas.acct.accounts.TaxAcctType;
+import de.metas.acct.api.AcctSchema;
+import de.metas.acct.api.AcctSchemaId;
+import de.metas.acct.api.IAcctSchemaBL;
+import de.metas.acct.api.impl.ElementValueId;
 import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.StringUtils;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
+import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.ValueAndName;
+import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDef;
+import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDefData;
 import de.metas.cucumber.stepdefs.org.AD_Org_StepDefData;
 import de.metas.location.ICountryDAO;
+import de.metas.organization.OrgId;
 import de.metas.tax.api.Tax;
 import de.metas.tax.api.TaxCategoryId;
 import de.metas.tax.api.TaxId;
@@ -41,10 +52,13 @@ import io.cucumber.java.en.Then;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.exceptions.DBException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.assertj.core.api.SoftAssertions;
+import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_Tax;
+import org.compiere.model.I_C_Tax_Acct;
 import org.compiere.util.DB;
 import org.compiere.util.TimeUtil;
 import org.jetbrains.annotations.Nullable;
@@ -71,6 +85,10 @@ public class C_Tax_StepDef
 	@NonNull private final C_Tax_StepDefData taxTable;
 	@NonNull private final C_TaxCategory_StepDef taxCategoryStepDef;
 	@NonNull private final AD_Org_StepDefData orgTable;
+	@NonNull private final C_ElementValue_StepDefData elementValueTable;
+	@NonNull private final C_ElementValue_StepDef elementValueStepDef;
+	@NonNull private final IAcctSchemaBL acctSchemaBL = Services.get(IAcctSchemaBL.class);
+	@NonNull private final TaxAccountsRepository taxAccountsRepository = SpringContextHolder.instance.getBean(TaxAccountsRepository.class);
 
 	/**
 	 * Create / upsert a {@link I_C_Tax} per data-table row.
@@ -120,6 +138,59 @@ public class C_Tax_StepDef
 		DataTableRows.of(dataTable)
 				.setAdditionalRowIdentifierColumnName(I_C_Tax.COLUMNNAME_C_Tax_ID)
 				.forEach(this::createC_Tax);
+	}
+
+	/**
+	 * Sets the VAT accounts of the tax in the primary accounting schema: {@code C_Tax_Acct.T_Due_Acct} and {@code C_Tax_Acct.T_Credit_Acct} become the
+	 * {@code C_ValidCombination} of the given {@code C_ElementValue}s ({@link OrgId#ANY}), so a scenario can give each tax its own accounts of a chosen
+	 * {@code C_ElementValue.AccountType}. Fails if {@code TaxAccountsRepository} still returns other accounts afterwards.
+	 *
+	 * <p><b>Columns</b>:
+	 * <ul>
+	 *     <li>{@code T_Due_Acct} — identifier of a {@code C_ElementValue}</li>
+	 *     <li>{@code T_Credit_Acct} — identifier of a {@code C_ElementValue}</li>
+	 * </ul>
+	 */
+	@And("the VAT accounts of tax {string} are:")
+	public void setVATAccountsOfTax(@NonNull final String taxIdentifier, @NonNull final DataTable dataTable)
+	{
+		final TaxId taxId = taxTable.getId(StepDefDataIdentifier.ofString(taxIdentifier));
+		final AcctSchema acctSchema = acctSchemaBL.getPrimaryAcctSchema(StepDefConstants.CLIENT_ID);
+		final DataTableRow row = DataTableRow.singleRow(dataTable);
+		final ElementValueId dueElementValueId = row.getAsIdentifier("T_Due_Acct").lookupNotNullIdIn(elementValueTable);
+		final ElementValueId creditElementValueId = row.getAsIdentifier("T_Credit_Acct").lookupNotNullIdIn(elementValueTable);
+
+		final I_C_Tax_Acct taxAcctRecord = queryBL.createQueryBuilder(I_C_Tax_Acct.class)
+				.addEqualsFilter(I_C_Tax_Acct.COLUMNNAME_C_Tax_ID, taxId)
+				.addEqualsFilter(I_C_Tax_Acct.COLUMNNAME_C_AcctSchema_ID, acctSchema.getId())
+				.create()
+				.firstOnly(I_C_Tax_Acct.class);
+		if (taxAcctRecord == null)
+		{
+			throw new AdempiereException("No C_Tax_Acct found for " + taxId + " and " + acctSchema.getId());
+		}
+
+		final AccountId dueAccountId = elementValueStepDef.getOrCreateAccountId(dueElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID.getRepoId(), OrgId.ANY);
+		final AccountId creditAccountId = elementValueStepDef.getOrCreateAccountId(creditElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID.getRepoId(), OrgId.ANY);
+		taxAcctRecord.setT_Due_Acct(dueAccountId.getRepoId());
+		taxAcctRecord.setT_Credit_Acct(creditAccountId.getRepoId());
+		InterfaceWrapperHelper.save(taxAcctRecord);
+
+		assertThat(getTaxAccountId(taxId, acctSchema.getId(), TaxAcctType.TaxDue))
+				.as("TaxAccountsRepository T_Due_Acct of " + taxId)
+				.isEqualTo(dueAccountId);
+		assertThat(getTaxAccountId(taxId, acctSchema.getId(), TaxAcctType.TaxCredit))
+				.as("TaxAccountsRepository T_Credit_Acct of " + taxId)
+				.isEqualTo(creditAccountId);
+	}
+
+	@NonNull
+	private AccountId getTaxAccountId(@NonNull final TaxId taxId, @NonNull final AcctSchemaId acctSchemaId, @NonNull final TaxAcctType type)
+	{
+		return taxAccountsRepository.getAccounts(taxId, acctSchemaId)
+				.getAccount(type)
+				.orElseThrow(() -> new AdempiereException("No " + type + " account for " + taxId))
+				.getAccountId();
 	}
 
 	private void createC_Tax(@NonNull final DataTableRow tableRow)

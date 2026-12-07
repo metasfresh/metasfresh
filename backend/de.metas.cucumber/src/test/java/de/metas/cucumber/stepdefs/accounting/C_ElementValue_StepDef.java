@@ -1,6 +1,10 @@
 package de.metas.cucumber.stepdefs.accounting;
 
+import de.metas.acct.api.AccountDimension;
 import de.metas.acct.api.AcctSchema;
+import de.metas.acct.api.AcctSchemaId;
+import de.metas.acct.api.IAccountDAO;
+import de.metas.acct.api.AccountId;
 import de.metas.acct.api.ChartOfAccountsId;
 import de.metas.acct.api.IAcctSchemaDAO;
 import de.metas.acct.api.impl.ElementValueId;
@@ -32,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class C_ElementValue_StepDef
 {
 	private final IAcctSchemaDAO acctSchemaDAO = Services.get(IAcctSchemaDAO.class);
+	private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
 	private final ElementValueService elementValueService = SpringContextHolder.instance.getBean(ElementValueService.class);
 
 	private final C_ElementValue_StepDefData elementValueTable;
@@ -142,5 +147,24 @@ public class C_ElementValue_StepDef
 				});
 
 		return InterfaceWrapperHelper.load(elementValueId.getRepoId(), I_C_ElementValue.class);
+	}
+
+	/**
+	 * @return the {@code C_ValidCombination} of the {@code C_ElementValue} in the given accounting schema and organisation, created if missing
+	 */
+	@NonNull
+	public AccountId getOrCreateAccountId(
+			@NonNull final ElementValueId elementValueId,
+			@NonNull final AcctSchemaId acctSchemaId,
+			final int adClientId,
+			@NonNull final OrgId orgId)
+	{
+		return accountDAO.getOrCreateOutOfTrx(
+				AccountDimension.builder()
+						.setAcctSchemaId(acctSchemaId)
+						.setC_ElementValue_ID(elementValueId.getRepoId())
+						.setAD_Client_ID(adClientId)
+						.setAD_Org_ID(orgId.getRepoId())
+						.build());
 	}
 }

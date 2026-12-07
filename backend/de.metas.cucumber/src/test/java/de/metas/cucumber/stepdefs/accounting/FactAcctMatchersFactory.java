@@ -11,6 +11,7 @@ import de.metas.cucumber.stepdefs.tax.C_Tax_StepDefData;
 import de.metas.cucumber.stepdefs.tax.C_VAT_Code_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
+import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.M_Locator_StepDefData;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefConstants;
@@ -218,16 +219,16 @@ public class FactAcctMatchersFactory
 	@Nullable
 	private Optional<String> extractVatCodeAmountType(final @NonNull DataTableRow row)
 	{
-		final StepDefDataIdentifier identifier = row.getAsOptionalIdentifier(I_Fact_Acct.COLUMNNAME_VATCodeAmountType).orElse(null);
-		if (identifier == null)
+		final String code = row.getAsOptionalString(I_Fact_Acct.COLUMNNAME_VATCodeAmountType).orElse(null);
+		if (code == null)
 		{
 			return null;
 		}
-		if (identifier.isNullPlaceholder())
+		if (DataTableUtil.isNullPlaceholder(code))
 		{
 			return Optional.empty();
 		}
-		return Optional.of(identifier.getAsString());
+		return Optional.of(code.trim());
 	}
 
 	@SuppressWarnings("OptionalAssignedToNull")

@@ -236,7 +236,7 @@ public class SAPGLJournalLoaderAndSaver
 				//
 				.isTaxIncluded(record.isTaxIncluded())
 				//
-				.taxSOPOType(TaxSOPOType.ofNullableCode(StringUtils.trimBlankToNull(record.getTaxSOPOType())))
+				.taxSOPOType(TaxSOPOType.ofNullableCode(record.getTaxSOPOType()))
 				//
 				.build();
 	}
@@ -327,7 +327,7 @@ public class SAPGLJournalLoaderAndSaver
 			lineId = extractId(lineRecord);
 			line.assignId(lineId);
 			// the model interceptor may have filled the value while saving
-			line.updateTaxSOPOTypeFromSavedRecord(TaxSOPOType.ofNullableCode(StringUtils.trimBlankToNull(lineRecord.getTaxSOPOType())));
+			line.updateTaxSOPOTypeFromSavedRecord(TaxSOPOType.ofNullableCode(lineRecord.getTaxSOPOType()));
 
 			savedLineIds.add(lineId);
 		}
@@ -365,7 +365,6 @@ public class SAPGLJournalLoaderAndSaver
 		lineRecord.setAmtAcct(line.getAmountAcct().toBigDecimal());
 		lineRecord.setC_Tax_ID(TaxId.toRepoId(line.getTaxId()));
 		lineRecord.setIsTaxIncluded(line.isTaxIncluded());
-		// null, never "": PO would save "" as '' which the DB check constraint TaxSOPOType_Check rejects
 		lineRecord.setTaxSOPOType(TaxSOPOType.toCodeOrNull(line.getTaxSOPOType()));
 
 		lineRecord.setAD_Org_ID(line.getOrgId().getRepoId());
