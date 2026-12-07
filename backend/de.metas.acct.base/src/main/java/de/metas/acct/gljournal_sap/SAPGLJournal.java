@@ -150,6 +150,17 @@ public class SAPGLJournal
 		}
 	}
 
+	/**
+	 * @return the lines that have a tax and no {@code TaxSOPOType}; completion refuses them
+	 */
+	@NonNull
+	public ImmutableList<SAPGLJournalLine> getLinesWithTaxAndNoTaxSOPOType()
+	{
+		return lines.stream()
+				.filter(line -> line.getTaxId() != null && line.getTaxSOPOType() == null)
+				.collect(ImmutableList.toImmutableList());
+	}
+
 	public void removeAllLines()
 	{
 		lines.clear();

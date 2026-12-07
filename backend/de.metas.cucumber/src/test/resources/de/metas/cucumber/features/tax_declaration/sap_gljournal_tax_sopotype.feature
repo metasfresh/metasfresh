@@ -636,14 +636,16 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | copyNegated      | 50   | -           |
     When the SAP GL journal "copyNegated" is completed
     And Wait until documents copyNegated is posted
-    # A negated amount is posted on the opposite side.
+    # The run fixed the sign: this acctSchema has C_AcctSchema.IsAllowNegativePosting=Y, so a negated amount stays on its own
+    # side as a negative amount (FactLine.setAmtAcct moves it to the opposite side only when the schema does not allow
+    # negative posting; same note in invoicePaymentAllocation.feature). Same accounts and VAT code as the original, amounts negated.
     Then Fact_Acct records are matching
       | Record_ID   | AccountConceptualName | Account_ID | AmtAcctDr | AmtAcctCr | C_Tax_ID | C_VAT_Code_ID | VATCodeAmountType |
-      | copyNegated | *                     | revenue    | 3954.00   |           |          |               |                   |
-      | copyNegated | *                     | revenue    | 3322.69   |           |          | -             | -                 |
-      | copyNegated | *                     | due        | 631.31    |           | tax19    | v81a          | T                 |
-      | copyNegated | *                     | expense    | 119.00    |           |          | -             | -                 |
-      | copyNegated | *                     | counter    |           | 8027.00   |          | -             | -                 |
+      | copyNegated | *                     | revenue    |           | -3954.00  |          |               |                   |
+      | copyNegated | *                     | revenue    |           | -3322.69  |          | -             | -                 |
+      | copyNegated | *                     | due        |           | -631.31   | tax19    | v81a          | T                 |
+      | copyNegated | *                     | expense    |           | -119.00   |          | -             | -                 |
+      | copyNegated | *                     | counter    | -8027.00  |           |          | -             | -                 |
 
   @Id:S34245_TC16
   Scenario: the generated tax line of a base line on a revenue account is Sales and goes to the output VAT account

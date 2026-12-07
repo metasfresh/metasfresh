@@ -4,6 +4,7 @@ import de.metas.acct.api.AccountId;
 import de.metas.acct.api.IAccountDAO;
 import de.metas.acct.gljournal_sap.SAPGLJournal;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
+import de.metas.acct.gljournal_sap.SAPGLJournalLine;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
 import de.metas.acct.model.I_SAP_GLJournal;
 import de.metas.acct.model.I_SAP_GLJournalLine;
@@ -49,6 +50,12 @@ public class SAPGLJournalService
 		this.elementValueService = elementValueService;
 		this.faOpenItemsService = faOpenItemsService;
 	}
+
+	/**
+	 * @return the line number and the account of the line, to name the line in an error message
+	 */
+	@NonNull
+	public String describeLine(@NonNull final SAPGLJournalLine line) {return taxProvider.describeLine(line);}
 
 	@NonNull
 	public SAPGLJournal getById(@NonNull final SAPGLJournalId id) {return glJournalRepository.getById(id);}
