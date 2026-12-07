@@ -115,6 +115,7 @@ public class IdentifiersResolver
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
 	@NonNull private final C_BP_BankAccount_StepDefData bankAccountTable;
 	@NonNull private final C_BP_BankAccount_DirectDebitMandate_StepDefData mandateTable;
+	@NonNull private final PP_Product_BOM_StepDefData productBomTable;
 
 	/**
 	 * @return every registered StepDefData; {@code checkupReportTable} is not a StepDefData, so it is not part of this list
@@ -123,7 +124,7 @@ public class IdentifiersResolver
 	{
 		return ImmutableList.of(invoiceTable, paymentTable, allocationTable, matchInvTable, inOutTable, inventoryTable, orderTable, orderLineTable,
 				dunningDocTable, ppCostCollectorTable, costRevaluationTable, shipperTransportationTable, ppOrderTable, sapGLJournalTable,
-				customsInvoiceTable, locatorTable, bpartnerTable, bankAccountTable, mandateTable, glJournalTable, bankStatementTable);
+				customsInvoiceTable, locatorTable, bpartnerTable, bankAccountTable, mandateTable, glJournalTable, bankStatementTable, productBomTable);
 	}
 
 	@NonNull
@@ -154,7 +155,6 @@ public class IdentifiersResolver
 	{
 		getStepDefDataByTableName(recordRef.getTableName()).putRecord(identifier, recordRef);
 	}
-	@NonNull private final PP_Product_BOM_StepDefData productBomTable;
 
 	@NonNull
 	public ImmutableSet<TableRecordReference> getTableRecordReferencesOfCommaSeparatedIdentifiers(@Nullable final String commaSeparatedIdentifiers)
