@@ -32,6 +32,7 @@ import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.attribute.M_AttributeSetInstance_StepDefData;
+import de.metas.cucumber.stepdefs.charge.C_Charge_StepDefData;
 import de.metas.cucumber.stepdefs.context.SharedTestContext;
 import de.metas.cucumber.stepdefs.hu.M_HU_PI_Item_Product_StepDefData;
 import de.metas.cucumber.stepdefs.hu.M_HU_PI_StepDefData;
@@ -75,6 +76,7 @@ import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Inventory;
 import org.compiere.model.I_M_Product;
+import org.compiere.model.X_M_InventoryLine;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -106,6 +108,7 @@ public class M_Inventory_StepDef
 	@NonNull private final M_AttributeSetInstance_StepDefData attributeSetInstanceTable;
 	@NonNull private final M_HU_PI_Item_Product_StepDefData huPIItemProductTable;
 	@NonNull private final M_HU_PI_StepDefData huPITable;
+	@NonNull private final C_Charge_StepDefData chargeTable;
 
 	@Given("metasfresh contains M_Inventories:")
 	public void createInventories(@NonNull final DataTable dataTable)
@@ -136,6 +139,27 @@ public class M_Inventory_StepDef
 	{
 		final I_M_Inventory inventory = inventoryTable.get(inventoryIdentifier);
 		documentBL.processEx(inventory, IDocument.ACTION_Reverse_Correct, IDocument.STATUS_Reversed);
+	}
+
+	/**
+	 * Reverses (Reverse-Correct) the inventory and stores its reversal document under a second identifier.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends M_Inventory_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Given the inventory identified by inventory_1 is reversed as inventory_1_reversal
+	 * </pre>
+	 */
+	@Given("^the inventory identified by (.*) is reversed as (.*)$")
+	public void inventory_is_reversed_as(@NonNull final String inventoryIdentifier, @NonNull final String reversalIdentifier)
+	{
+		inventory_is_reversed(inventoryIdentifier);
+
+		final I_M_Inventory inventory = inventoryTable.get(inventoryIdentifier);
+		InterfaceWrapperHelper.refresh(inventory);
+		final I_M_Inventory reversal = InterfaceWrapperHelper.load(inventory.getReversal_ID(), I_M_Inventory.class);
+		inventoryTable.putOrReplace(StepDefDataIdentifier.ofString(reversalIdentifier), reversal);
 	}
 
 	@And("the following virtual inventory is created")
@@ -243,6 +267,14 @@ public class M_Inventory_StepDef
 
 		row.getAsOptionalBigDecimal(I_M_InventoryLine.COLUMNNAME_QtyInternalUse)
 				.ifPresent(inventoryLine::setQtyInternalUse);
+
+		row.getAsOptionalIdentifier(I_M_InventoryLine.COLUMNNAME_C_Charge_ID)
+				.map(chargeTable::get)
+				.ifPresent(charge -> {
+					// the charge is only kept by MInventoryLine.beforeSave for the inventory type "Charge Account"
+					inventoryLine.setInventoryType(X_M_InventoryLine.INVENTORYTYPE_ChargeAccount);
+					inventoryLine.setC_Charge_ID(charge.getC_Charge_ID());
+				});
 
 		row.getAsOptionalBigDecimal(I_M_InventoryLine.COLUMNNAME_CostPrice)
 				.ifPresent(costPrice -> {

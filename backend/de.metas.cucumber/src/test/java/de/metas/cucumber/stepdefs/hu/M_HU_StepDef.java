@@ -52,6 +52,7 @@ import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.context.SharedTestContext;
 import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.cucumber.stepdefs.inventory.M_InventoryLine_StepDefData;
+import de.metas.cucumber.stepdefs.inventory.M_Inventory_StepDefData;
 import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDefData;
 import de.metas.handlingunits.HUPIItemProductId;
 import de.metas.handlingunits.HuId;
@@ -150,6 +151,7 @@ import static de.metas.handlingunits.model.I_M_HU_PI_Version.COLUMNNAME_M_HU_PI_
 import static org.adempiere.model.InterfaceWrapperHelper.load;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.compiere.model.I_M_Inventory.COLUMNNAME_MovementDate;
+import static org.compiere.model.I_M_Inventory.COLUMNNAME_M_Inventory_ID;
 import static org.compiere.model.I_M_Locator.COLUMNNAME_M_Locator_ID;
 import static org.compiere.model.I_M_Product.COLUMNNAME_M_Product_ID;
 
@@ -175,6 +177,7 @@ public class M_HU_StepDef
 	private final M_HU_PI_Version_StepDefData huPiVersionTable;
 	private final M_HU_PI_StepDefData huPiTable;
 	private final M_InventoryLine_StepDefData inventoryLineTable;
+	private final M_Inventory_StepDefData inventoryTable;
 	private final M_Locator_StepDefData locatorTable;
 	private final M_Warehouse_StepDefData warehouseTable;
 	private final M_HU_QRCode_StepDefData qrCodesTable;
@@ -784,12 +787,13 @@ public class M_HU_StepDef
 	 * @cucumber.columns
 	 *   <b>M_HU_ID</b> — (required, identifier-ref) alias from M_HU_StepDefData<br>
 	 *   <b>MovementDate</b> — (required) disposal date, e.g., "2022-05-17"<br>
-	 * @cucumber.depends StepDefData: M_HU_StepDefData
+	 *   <b>M_Inventory_ID</b> — (optional, identifier) alias under which the created internal-use inventory is stored in M_Inventory_StepDefData<br>
+	 * @cucumber.depends StepDefData: M_HU_StepDefData, M_Inventory_StepDefData
 	 * @cucumber.example
 	 * <pre>
 	 * Given M_HU are disposed:
-	 *   | M_HU_ID | MovementDate |
-	 *   | vhu_1   | 2022-05-17   |
+	 *   | M_HU_ID | MovementDate | M_Inventory_ID |
+	 *   | vhu_1   | 2022-05-17   | disposal_1     |
 	 * </pre>
 	 */
 	@Given("M_HU are disposed:")
@@ -1199,6 +1203,9 @@ public class M_HU_StepDef
 		);
 
 		assertThat(result.getInventories()).isNotEmpty();
+
+		row.getAsOptionalIdentifier(COLUMNNAME_M_Inventory_ID)
+				.ifPresent(inventoryIdentifier -> inventoryTable.putOrReplace(inventoryIdentifier, result.getInventories().get(0)));
 	}
 
 	@And("load M_HU from REST response JSON path")
