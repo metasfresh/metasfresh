@@ -2,6 +2,7 @@ package de.metas.frontend_testing.expectations;
 
 import com.google.common.base.Stopwatch;
 import de.metas.acct.api.AcctSchema;
+import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.IAcctSchemaDAO;
 import de.metas.costing.CostElementId;
 import de.metas.product.ProductId;
@@ -28,6 +29,7 @@ import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_PP_Order_Qty;
 import de.metas.logging.LogManager;
+import de.metas.organization.OrgId;
 import de.metas.quantity.Quantity;
 import de.metas.quantity.Quantitys;
 import de.metas.uom.UomId;
@@ -149,7 +151,7 @@ public class AssertManufacturingExpectationsCommand
 
 			if (expectation.getCurrentCostPrices() != null)
 			{
-				expectation.getCurrentCostPrices().forEach(this::assertCurrentCostPrice);
+				expectation.getCurrentCostPrices().forEach((productIdentifier, expectedPrice) -> assertCurrentCostPrice(ppOrderId, productIdentifier, expectedPrice));
 			}
 		});
 	}
@@ -262,7 +264,7 @@ public class AssertManufacturingExpectationsCommand
 				.reduce(BigDecimal.ZERO, BigDecimal::add);
 	}
 
-	private void assertCurrentCostPrice(final String productIdentifier, final BigDecimal expectedPrice)
+	private void assertCurrentCostPrice(final PPOrderId ppOrderId, final String productIdentifier, final BigDecimal expectedPrice)
 	{
 		final ProductId productId = context.getId(Identifier.ofString(productIdentifier), ProductId.class);
 		final IAcctSchemaDAO acctSchemaDAO = Services.get(IAcctSchemaDAO.class);
@@ -273,19 +275,36 @@ public class AssertManufacturingExpectationsCommand
 				.create()
 				.listIds(CostElementId::ofRepoId);
 
-		final List<I_M_Cost> costs = queryBL.createQueryBuilder(I_M_Cost.class)
-				.addEqualsFilter(I_M_Cost.COLUMNNAME_M_Product_ID, productId)
-				.addEqualsFilter(I_M_Cost.COLUMNNAME_C_AcctSchema_ID, acctSchema.getId())
-				.addInArrayFilter(I_M_Cost.COLUMNNAME_M_CostElement_ID, costElementIds)
-				.create()
-				.list();
+		final OrgId orderOrgId = OrgId.ofRepoId(Services.get(IPPOrderDAO.class).getById(ppOrderId).getAD_Org_ID());
+		final List<I_M_Cost> costs = retrieveCostsToAssert(productId, acctSchema.getId(), costElementIds, orderOrgId);
 
 		softlyPutContext("currentCostPrices." + productIdentifier, costs);
-		assertThat(costs).as("currentCostPrices: M_Cost rows of " + productIdentifier + " for costing method " + acctSchema.getCosting().getCostingMethod()).isNotEmpty();
+		softlyPutContext("currentCostPrices.costingMethod", acctSchema.getCosting().getCostingMethod());
+		assertCostsHavePrice(costs, productIdentifier, expectedPrice);
+	}
+
+	static void assertCostsHavePrice(final List<I_M_Cost> costs, final String productIdentifier, final BigDecimal expectedPrice)
+	{
+		assertThat(costs).as("currentCostPrices: M_Cost rows of " + productIdentifier).isNotEmpty();
 		for (final I_M_Cost cost : costs)
 		{
 			assertThat(cost.getCurrentCostPrice()).as("currentCostPrices." + productIdentifier).isEqualByComparingTo(expectedPrice);
 		}
+	}
+
+	/**
+	 * Only the rows an order can have booked: under {@code CostingLevel} O the system keeps one {@code M_Cost} row per org
+	 * and an order books only its own org's row; under {@code CostingLevel} C the one row has {@code AD_Org_ID} 0.
+	 */
+	static List<I_M_Cost> retrieveCostsToAssert(final ProductId productId, final AcctSchemaId acctSchemaId, final List<CostElementId> costElementIds, final OrgId orderOrgId)
+	{
+		return Services.get(IQueryBL.class).createQueryBuilder(I_M_Cost.class)
+				.addEqualsFilter(I_M_Cost.COLUMNNAME_M_Product_ID, productId)
+				.addEqualsFilter(I_M_Cost.COLUMNNAME_C_AcctSchema_ID, acctSchemaId)
+				.addInArrayFilter(I_M_Cost.COLUMNNAME_M_CostElement_ID, costElementIds)
+				.addInArrayFilter(I_M_Cost.COLUMNNAME_AD_Org_ID, orderOrgId, OrgId.ANY)
+				.create()
+				.list();
 	}
 
 	private void assertIssuedHUs(final List<JsonManufacturingExpectation.IssuedHU> expectations, final ArrayList<I_PP_Order_Qty> actuals)
