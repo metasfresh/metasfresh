@@ -3,6 +3,7 @@ package de.metas.frontend_testing.expectations;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import de.metas.costing.ICurrentCostsRepository;
 import de.metas.document.engine.DocStatus;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.IHandlingUnitsBL;
@@ -137,6 +138,7 @@ public class AssertExpectationsCommandServices
 	@NonNull private final IAttributeSetInstanceBL attributeSetInstanceBL = Services.get(IAttributeSetInstanceBL.class);
 	@NonNull private final InventoryService inventoryService;
 	@NonNull private final InventoryCandidateService inventoryCandidateService;
+	@NonNull public final ICurrentCostsRepository currentCostsRepository;
 	@NonNull private final IPPOrderBOMDAO ppOrderBOMDAO = Services.get(IPPOrderBOMDAO.class);
 	@NonNull private final IArchiveDAO archiveDAO = Services.get(IArchiveDAO.class);
 	@NonNull private final IPrintingDAO printingDAO = Services.get(IPrintingDAO.class);

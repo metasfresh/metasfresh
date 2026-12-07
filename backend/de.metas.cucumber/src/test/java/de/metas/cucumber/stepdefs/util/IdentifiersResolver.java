@@ -34,6 +34,7 @@ import de.metas.cucumber.stepdefs.StepDefData;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.allocation.C_AllocationHdr_StepDefData;
 import de.metas.cucumber.stepdefs.bankStatement.C_BankStatement_StepDefData;
+import de.metas.cucumber.stepdefs.billofmaterial.PP_Product_BOM_StepDefData;
 import de.metas.cucumber.stepdefs.costing.M_CostRevaluation_StepDefData;
 import de.metas.cucumber.stepdefs.customs.C_Customs_Invoice_StepDefData;
 import de.metas.cucumber.stepdefs.dunning.C_DunningDoc_StepDefData;
@@ -81,6 +82,7 @@ import org.compiere.model.I_M_Locator;
 import org.compiere.model.I_M_MatchInv;
 import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order;
+import org.eevolution.model.I_PP_Product_BOM;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -113,6 +115,7 @@ public class IdentifiersResolver
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
 	@NonNull private final C_BP_BankAccount_StepDefData bankAccountTable;
 	@NonNull private final C_BP_BankAccount_DirectDebitMandate_StepDefData mandateTable;
+	@NonNull private final PP_Product_BOM_StepDefData productBomTable;
 
 	/**
 	 * @return every registered StepDefData; {@code checkupReportTable} is not a StepDefData, so it is not part of this list
@@ -121,7 +124,7 @@ public class IdentifiersResolver
 	{
 		return ImmutableList.of(invoiceTable, paymentTable, allocationTable, matchInvTable, inOutTable, inventoryTable, orderTable, orderLineTable,
 				dunningDocTable, ppCostCollectorTable, costRevaluationTable, shipperTransportationTable, ppOrderTable, sapGLJournalTable,
-				customsInvoiceTable, locatorTable, bpartnerTable, bankAccountTable, mandateTable, glJournalTable, bankStatementTable);
+				customsInvoiceTable, locatorTable, bpartnerTable, bankAccountTable, mandateTable, glJournalTable, bankStatementTable, productBomTable);
 	}
 
 	@NonNull
@@ -239,6 +242,9 @@ public class IdentifiersResolver
 				.ifPresent(result::add);
 		locatorTable.getIdOptional(identifier)
 				.map(id -> TableRecordReference.of(I_M_Locator.Table_Name, id))
+				.ifPresent(result::add);
+		productBomTable.getOptional(identifier)
+				.map(bom -> TableRecordReference.of(I_PP_Product_BOM.Table_Name, bom.getPP_Product_BOM_ID()))
 				.ifPresent(result::add);
 
 		bpartnerTable.getIdOptional(identifier)
