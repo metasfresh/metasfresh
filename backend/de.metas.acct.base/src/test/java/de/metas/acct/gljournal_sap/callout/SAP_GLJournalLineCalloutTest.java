@@ -3,7 +3,6 @@ package de.metas.acct.gljournal_sap.callout;
 import de.metas.acct.gljournal_sap.SAPGLJournalCurrencyConversionCtx;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalCurrencyConverter;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalService;
-import de.metas.acct.gljournal_sap.service.SAPGLJournalTaxSOPOTypeService;
 import de.metas.acct.model.I_SAP_GLJournal;
 import de.metas.acct.model.I_SAP_GLJournalLine;
 import de.metas.money.CurrencyId;
@@ -45,7 +44,7 @@ class SAP_GLJournalLineCalloutTest
 		converter = mock(SAPGLJournalCurrencyConverter.class);
 		service = mock(SAPGLJournalService.class);
 		when(service.getCurrencyConverter()).thenReturn(converter);
-		callout = new SAP_GLJournalLine(service, mock(SAPGLJournalTaxSOPOTypeService.class));
+		callout = new SAP_GLJournalLine(service);
 	}
 
 	@Test

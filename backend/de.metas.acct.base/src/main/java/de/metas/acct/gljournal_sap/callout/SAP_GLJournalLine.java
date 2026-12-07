@@ -4,7 +4,6 @@ import de.metas.acct.gljournal_sap.SAPGLJournalCurrencyConversionCtx;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalLoaderAndSaver;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalService;
-import de.metas.acct.gljournal_sap.service.SAPGLJournalTaxSOPOTypeService;
 import de.metas.acct.model.I_SAP_GLJournal;
 import de.metas.acct.model.I_SAP_GLJournalLine;
 import de.metas.money.Money;
@@ -30,7 +29,6 @@ import javax.annotation.PostConstruct;
 public class SAP_GLJournalLine implements ITabCallout
 {
 	@NonNull private final SAPGLJournalService glJournalService;
-	@NonNull private final SAPGLJournalTaxSOPOTypeService taxSOPOTypeService;
 
 	@PostConstruct
 	public void postConstruct()
@@ -68,7 +66,7 @@ public class SAP_GLJournalLine implements ITabCallout
 	@CalloutMethod(columnNames = I_SAP_GLJournalLine.COLUMNNAME_C_Tax_ID)
 	public void onC_Tax_ID(final I_SAP_GLJournalLine glJournalLine)
 	{
-		taxSOPOTypeService.updateTaxSOPOType(glJournalLine);
+		glJournalService.updateTaxSOPOType(glJournalLine);
 	}
 
 	private void updateAmtAcct(final I_SAP_GLJournalLine glJournalLine)

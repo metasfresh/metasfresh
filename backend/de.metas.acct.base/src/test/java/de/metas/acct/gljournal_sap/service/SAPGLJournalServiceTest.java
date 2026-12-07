@@ -12,6 +12,7 @@ import de.metas.acct.gljournal_sap.PostingSign;
 import de.metas.acct.gljournal_sap.TaxSOPOType;
 import de.metas.acct.model.I_SAP_GLJournal;
 import de.metas.acct.model.I_SAP_GLJournalLine;
+import de.metas.acct.open_items.FAOpenItemsService;
 import de.metas.elementvalue.AccountType;
 import de.metas.elementvalue.ElementValue;
 import de.metas.elementvalue.ElementValueService;
@@ -46,12 +47,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * {@link SAPGLJournalTaxSOPOTypeService#suggest}: only a missing {@code C_Tax_Acct} row lets it fall back (the tax accounts then
+ * {@link SAPGLJournalService#suggest}: only a missing {@code C_Tax_Acct} row lets it fall back (the tax accounts then
  * do not take part in the decision); any other failure is not swallowed.
- * {@link SAPGLJournalTaxSOPOTypeService#updateTaxSOPOType}: takes the accounting schema from the line's header.
- * {@link SAPGLJournalTaxSOPOTypeService#decide}: the decision order of the VAT direction.
+ * {@link SAPGLJournalService#updateTaxSOPOType}: takes the accounting schema from the line's header.
+ * {@link SAPGLJournalService#decide}: the decision order of the VAT direction.
  */
-class SAPGLJournalTaxSOPOTypeServiceTest
+class SAPGLJournalServiceTest
 {
 	private static final TaxId TAX_ID = TaxId.ofRepoId(1);
 	private static final AcctSchemaId ACCT_SCHEMA_ID = AcctSchemaId.ofRepoId(1);
@@ -67,7 +68,7 @@ class SAPGLJournalTaxSOPOTypeServiceTest
 
 	private IAccountDAO accountDAO;
 	private TaxAccountsRepository taxAccountsRepository;
-	private SAPGLJournalTaxSOPOTypeService service;
+	private SAPGLJournalService service;
 
 	@BeforeEach
 	void init()
@@ -108,7 +109,13 @@ class SAPGLJournalTaxSOPOTypeServiceTest
 		when(elementValueService.getById(CREDIT_ELEMENT_VALUE_ID)).thenReturn(lineElementValue);
 
 		taxAccountsRepository = mock(TaxAccountsRepository.class);
-		service = new SAPGLJournalTaxSOPOTypeService(taxAccountsRepository, elementValueService);
+		service = new SAPGLJournalService(
+				mock(SAPGLJournalRepository.class),
+				mock(SAPGLJournalCurrencyConverter.class),
+				mock(SAPGLJournalTaxProvider.class),
+				elementValueService,
+				mock(FAOpenItemsService.class),
+				taxAccountsRepository);
 	}
 
 	@Nested
@@ -179,10 +186,10 @@ class SAPGLJournalTaxSOPOTypeServiceTest
 	class Decide
 	{
 		@ParameterizedTest(name = "{0}")
-		@MethodSource("de.metas.acct.gljournal_sap.service.SAPGLJournalTaxSOPOTypeServiceTest#decideCases")
-		void decide(final String description, final SAPGLJournalTaxSOPOTypeService.DecisionInput input, @Nullable final TaxSOPOType expected)
+		@MethodSource("de.metas.acct.gljournal_sap.service.SAPGLJournalServiceTest#decideCases")
+		void decide(final String description, final SAPGLJournalService.DecisionContext context, @Nullable final TaxSOPOType expected)
 		{
-			assertThat(SAPGLJournalTaxSOPOTypeService.decide(input)).as(description).isEqualTo(expected);
+			assertThat(SAPGLJournalService.decide(context)).as(description).isEqualTo(expected);
 		}
 	}
 
@@ -235,7 +242,7 @@ class SAPGLJournalTaxSOPOTypeServiceTest
 			@Nullable final PostingSign sign,
 			@Nullable final TaxSOPOType expected)
 	{
-		return Arguments.of(description, SAPGLJournalTaxSOPOTypeService.DecisionInput.builder()
+		return Arguments.of(description, SAPGLJournalService.DecisionContext.builder()
 				.reverseCharge(reverseCharge)
 				.taxSOPOType(taxSOPOType)
 				.lineElementValueId(line)
