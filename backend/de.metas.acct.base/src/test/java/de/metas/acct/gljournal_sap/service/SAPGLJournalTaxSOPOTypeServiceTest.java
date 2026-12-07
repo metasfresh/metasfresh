@@ -10,6 +10,8 @@ import de.metas.acct.api.IAccountDAO;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.gljournal_sap.PostingSign;
 import de.metas.acct.gljournal_sap.TaxSOPOType;
+import de.metas.acct.model.I_SAP_GLJournal;
+import de.metas.acct.model.I_SAP_GLJournalLine;
 import de.metas.elementvalue.AccountType;
 import de.metas.elementvalue.ElementValue;
 import de.metas.elementvalue.ElementValueService;
@@ -36,6 +38,8 @@ import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
+import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -44,6 +48,7 @@ import static org.mockito.Mockito.when;
 /**
  * {@link SAPGLJournalTaxSOPOTypeService#suggest}: only a missing {@code C_Tax_Acct} row lets it fall back (the tax accounts then
  * do not take part in the decision); any other failure is not swallowed.
+ * {@link SAPGLJournalTaxSOPOTypeService#updateTaxSOPOType}: takes the accounting schema from the line's header.
  * {@link SAPGLJournalTaxSOPOTypeService#decide}: the decision order of the VAT direction.
  */
 class SAPGLJournalTaxSOPOTypeServiceTest
@@ -103,7 +108,7 @@ class SAPGLJournalTaxSOPOTypeServiceTest
 		when(elementValueService.getById(CREDIT_ELEMENT_VALUE_ID)).thenReturn(lineElementValue);
 
 		taxAccountsRepository = mock(TaxAccountsRepository.class);
-		service = new SAPGLJournalTaxSOPOTypeService(mock(SAPGLJournalRepository.class), taxAccountsRepository, elementValueService);
+		service = new SAPGLJournalTaxSOPOTypeService(taxAccountsRepository, elementValueService);
 	}
 
 	@Nested
@@ -137,6 +142,33 @@ class SAPGLJournalTaxSOPOTypeServiceTest
 			assertThatThrownBy(() -> service.suggest(TAX_ID, ACCT_SCHEMA_ID, LINE_ACCOUNT_ID, PostingSign.DEBIT))
 					.isInstanceOf(AdempiereException.class)
 					.hasMessageContaining("broken C_ValidCombination");
+		}
+	}
+
+	@Nested
+	class UpdateTaxSOPOType
+	{
+		@Test
+		void takesAcctSchemaFromHeader()
+		{
+			when(taxAccountsRepository.getAccountsIfExists(TAX_ID, ACCT_SCHEMA_ID)).thenReturn(Optional.of(taxAccounts()));
+			givenAccount(DUE_ACCOUNT_ID, DUE_ELEMENT_VALUE_ID);
+			givenAccount(CREDIT_ACCOUNT_ID, CREDIT_ELEMENT_VALUE_ID);
+
+			final I_SAP_GLJournal header = newInstance(I_SAP_GLJournal.class);
+			header.setC_AcctSchema_ID(ACCT_SCHEMA_ID.getRepoId());
+			saveRecord(header);
+
+			final I_SAP_GLJournalLine line = newInstance(I_SAP_GLJournalLine.class);
+			line.setSAP_GLJournal_ID(header.getSAP_GLJournal_ID());
+			line.setC_Tax_ID(TAX_ID.getRepoId());
+			line.setC_ValidCombination_ID(LINE_ACCOUNT_ID.getRepoId());
+			line.setPostingSign(PostingSign.DEBIT.getCode());
+
+			service.updateTaxSOPOType(line);
+
+			// the tax accounts of the header's accounting schema decide: the line account is the tax credit account => Purchase
+			assertThat(line.getTaxSOPOType()).isEqualTo(TaxSOPOType.PURCHASE.getCode());
 		}
 	}
 

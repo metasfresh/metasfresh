@@ -3,7 +3,6 @@ package de.metas.acct.gljournal_sap.service;
 import de.metas.acct.api.AccountId;
 import de.metas.acct.api.IAccountDAO;
 import de.metas.acct.gljournal_sap.SAPGLJournal;
-import de.metas.acct.gljournal_sap.SAPGLJournalCurrencyConversionCtx;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.SAPGLJournalLine;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
@@ -60,15 +59,6 @@ public class SAPGLJournalService
 
 	@NonNull
 	public SAPGLJournal getById(@NonNull final SAPGLJournalId id) {return glJournalRepository.getById(id);}
-
-	/**
-	 * Reads the saved header from the DB (not an unsaved in-memory parent).
-	 */
-	@NonNull
-	public SAPGLJournalCurrencyConversionCtx getCurrencyConversionCtx(@NonNull final SAPGLJournalId id)
-	{
-		return glJournalRepository.getCurrencyConversionCtx(id);
-	}
 
 	public SeqNo getNextSeqNo(@NonNull final SAPGLJournalId glJournalId)
 	{
