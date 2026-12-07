@@ -26,6 +26,14 @@ export const MOBILE_CHROME_LAUNCH_ARGS = [
     '--use-fake-device-for-media-stream',
 ];
 
+// Larger screen kept for the POS specs (tests/spec/pos): the POS UI is not a handheld-scanner screen, so it
+// stays on the Pixel 5 screen size instead of the 320x534 default of the Mobile Chrome project below.
+// A POS spec applies it with `test.use(POS_SCREEN)`, which is scoped to that file.
+export const POS_SCREEN = {
+    viewport: devices['Pixel 5'].viewport,
+    screen: devices['Pixel 5'].screen,
+};
+
 /**
  * @see https://playwright.dev/docs/test-configuration
  */
