@@ -98,7 +98,7 @@ class SAPGLJournalTaxSOPOTypePersistenceTest
 	}
 
 	@Nested
-	class createLine
+	class CreateLine
 	{
 		@Test
 		void roundTrip_taxSOPOType_and_explodeToNetAndTaxLines()

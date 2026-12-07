@@ -35,7 +35,7 @@ public class SAPGLJournalTaxProvider
 	@NonNull private final ElementValueService elementValueService;
 
 	/**
-	 * @return the line number and the account of the line, as {@code <line> (<C_ElementValue.Value> <C_ElementValue.Name>)}, to name the line in an error message
+	 * @return the line number and the account of the line, as {@code <line> (<C_ElementValue.Value> <C_ElementValue.Name>)}
 	 */
 	@NonNull
 	public String describeLine(@NonNull final SAPGLJournalLine line)

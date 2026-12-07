@@ -52,7 +52,7 @@ public class SAPGLJournalService
 	}
 
 	/**
-	 * @return the line number and the account of the line, to name the line in an error message
+	 * @return the line number and the account of the line
 	 */
 	@NonNull
 	public String describeLine(@NonNull final SAPGLJournalLine line) {return taxProvider.describeLine(line);}

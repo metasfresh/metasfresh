@@ -1,7 +1,7 @@
 package de.metas.acct.gljournal_sap.document;
 
-import de.metas.acct.api.IFactAcctDAO;
 import com.google.common.collect.ImmutableList;
+import de.metas.acct.api.IFactAcctDAO;
 import de.metas.acct.gljournal_sap.SAPGLJournal;
 import de.metas.acct.gljournal_sap.SAPGLJournalLine;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalService;

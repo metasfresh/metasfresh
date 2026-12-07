@@ -636,9 +636,8 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | copyNegated      | 50   | -           |
     When the SAP GL journal "copyNegated" is completed
     And Wait until documents copyNegated is posted
-    # The run fixed the sign: this acctSchema has C_AcctSchema.IsAllowNegativePosting=Y, so a negated amount stays on its own
-    # side as a negative amount (FactLine.setAmtAcct moves it to the opposite side only when the schema does not allow
-    # negative posting; same note in invoicePaymentAllocation.feature). Same accounts and VAT code as the original, amounts negated.
+    # C_AcctSchema.IsAllowNegativePosting=Y: a negated amount stays on its own side as a negative amount.
+    # Same accounts and VAT code as the original.
     Then Fact_Acct records are matching
       | Record_ID   | AccountConceptualName | Account_ID | AmtAcctDr | AmtAcctCr | C_Tax_ID | C_VAT_Code_ID | VATCodeAmountType |
       | copyNegated | *                     | revenue    |           | -3954.00  |          |               |                   |
