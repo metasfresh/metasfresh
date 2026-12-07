@@ -178,6 +178,31 @@ public class CTReEntryNightlyTest
 	}
 
 	@Test
+	public void processedSchedule_planningIsNotEvenScanned()
+	{
+		final Fixture open = sent(CTTourType.DAY, X);
+		final Fixture processed = sent(CTTourType.DAY, X);
+		processed.schedule.setProcessed(true);
+		saveRecord(processed.schedule);
+		final Fixture processedDelivered = sent(CTTourType.DAY, X, 4, 2);
+		processedDelivered.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		saveRecord(processedDelivered.planning);
+		processedDelivered.schedule.setProcessed(true);
+		saveRecord(processedDelivered.schedule);
+		final Fixture openDelivered = sent(CTTourType.DAY, X, 4, 2);
+		openDelivered.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		saveRecord(openDelivered.planning);
+
+		assertThat(service.retrieveFinallySentPlannings())
+				.extracting(I_M_Delivery_Planning::getM_Delivery_Planning_ID)
+				.contains(open.planning.getM_Delivery_Planning_ID(), openDelivered.planning.getM_Delivery_Planning_ID())
+				.doesNotContain(processed.planning.getM_Delivery_Planning_ID(), processedDelivered.planning.getM_Delivery_Planning_ID());
+		assertThat(service.retrieveDeliveredPlannings())
+				.extracting(I_M_Delivery_Planning::getM_Delivery_Planning_ID)
+				.containsExactly(openDelivered.planning.getM_Delivery_Planning_ID());
+	}
+
+	@Test
 	public void olderPlanningOfTheSchedule_isNotCurrent_notReset()
 	{
 		final Fixture f = sent(CTTourType.DAY, X);

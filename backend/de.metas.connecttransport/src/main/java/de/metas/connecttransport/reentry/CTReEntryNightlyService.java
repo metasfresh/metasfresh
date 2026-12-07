@@ -1,5 +1,6 @@
 package de.metas.connecttransport.reentry;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
@@ -12,6 +13,7 @@ import de.metas.order.OrderId;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.compiere.model.IQuery;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_C_Order;
@@ -90,24 +92,38 @@ public class CTReEntryNightlyService
 		return new CTReEntryNightlyResult(resetCount, waitingRemainderOrderNos.size());
 	}
 
-	private List<I_M_Delivery_Planning> retrieveFinallySentPlannings()
+	@VisibleForTesting
+	List<I_M_Delivery_Planning> retrieveFinallySentPlannings()
 	{
 		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent, true)
+				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID, unprocessedSchedules())
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
 				.create()
 				.list(I_M_Delivery_Planning.class);
 	}
 
-	private List<I_M_Delivery_Planning> retrieveDeliveredPlannings()
+	@VisibleForTesting
+	List<I_M_Delivery_Planning> retrieveDeliveredPlannings()
 	{
 		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Status, X_M_Delivery_Planning.CT_STATUS_D)
+				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID, unprocessedSchedules())
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
 				.create()
 				.list(I_M_Delivery_Planning.class);
+	}
+
+	/**
+	 * Only open schedules are ever acted on; bounding the scans to unprocessed schedules keeps them from growing with every completed delivery.
+	 */
+	private IQuery<I_M_ShipmentSchedule> unprocessedSchedules()
+	{
+		return queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_Processed, false)
+				.create();
 	}
 
 	/** @return the planning's schedule if the planning is the schedule's current one and the schedule is open; else {@code null} */
