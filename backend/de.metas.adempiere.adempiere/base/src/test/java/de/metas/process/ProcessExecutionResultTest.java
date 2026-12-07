@@ -7,7 +7,11 @@ import de.metas.adempiere.model.I_C_Invoice;
 import de.metas.process.ProcessExecutionResult.DisplayQRCode;
 import de.metas.process.ProcessExecutionResult.ViewOpenTarget;
 import de.metas.process.ProcessExecutionResult.WebuiViewToOpen;
+import com.google.common.collect.ImmutableList;
+import de.metas.report.ReportResultData;
+import org.adempiere.archive.ArchiveId;
 import org.adempiere.ad.trx.api.ITrx;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.adempiere.util.lang.impl.TableRecordReference;
@@ -17,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.springframework.core.io.ByteArrayResource;
 
 import java.io.IOException;
@@ -172,5 +177,54 @@ public class ProcessExecutionResultTest
 		resultCopy.updateFrom(result);
 
 		assertEqualsAsJson(result, resultCopy);
+	}
+
+	private static ImmutableList<ProcessResultFile> downloadFiles()
+	{
+		return ImmutableList.of(
+				ProcessResultFile.builder().filename("a.pdf").contentType("application/pdf").archiveId(ArchiveId.ofRepoId(123)).build(),
+				ProcessResultFile.builder().filename("b.zip").contentType("application/zip").tempFilePath("/tmp/b123.zip").build());
+	}
+
+	@Test
+	public void downloadFiles_jsonRoundTrip() throws Exception
+	{
+		final ProcessExecutionResult result = ProcessExecutionResult.newInstanceForADPInstanceId(PInstanceId.ofRepoId(12346));
+		result.setDownloadFiles(downloadFiles());
+
+		final ProcessExecutionResult resultFromJson = fromJson(toJson(result));
+
+		assertThat(resultFromJson.getResultFiles()).isEqualTo(result.getResultFiles());
+		assertThat(resultFromJson.isDownloadFiles()).isTrue();
+		assertThat(toJson(result)).doesNotContain("downloadFiles\" : true");
+		assertEqualsAsJson(result, resultFromJson);
+	}
+
+	@Test
+	public void downloadFiles_singleReportReadersThrow()
+	{
+		final ProcessExecutionResult result = ProcessExecutionResult.newInstanceForADPInstanceId(PInstanceId.ofRepoId(1));
+		result.setDownloadFiles(downloadFiles());
+
+		assertThat(result.isReportDataResourceAvailable()).isFalse();
+		assertThatThrownBy(result::getReportData).isInstanceOf(AdempiereException.class);
+		assertThatThrownBy(result::getReportDataResource).isInstanceOf(AdempiereException.class);
+		assertThatThrownBy(result::getReportFilename).isInstanceOf(AdempiereException.class);
+		assertThatThrownBy(result::getReportContentType).isInstanceOf(AdempiereException.class);
+	}
+
+	@Test
+	public void setReportData_nullOrEmpty_meansNoResultFiles()
+	{
+		final ProcessExecutionResult result = ProcessExecutionResult.newInstanceForADPInstanceId(PInstanceId.ofRepoId(1));
+		result.setReportData(new ByteArrayResource(new byte[] { 1 }), "r.pdf", "application/pdf");
+		assertThat(result.getResultFiles()).isNotNull();
+
+		result.setReportData((ReportResultData)null);
+		assertThat(result.getResultFiles()).isNull();
+
+		result.setReportData(new ByteArrayResource(new byte[] {}), "e.pdf", "application/pdf");
+		assertThat(result.getResultFiles()).isNull();
+		assertThat(result.isReportDataResourceAvailable()).isFalse();
 	}
 }
