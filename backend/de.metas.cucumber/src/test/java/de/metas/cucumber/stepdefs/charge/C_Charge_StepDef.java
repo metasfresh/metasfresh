@@ -59,7 +59,7 @@ public class C_Charge_StepDef
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>Identifier</b> — (required) alias for cross-step reference<br>
-	 *   <b>Name</b> — (optional) charge name; defaults to {@code TEST_<identifier>}<br>
+	 *   <b>Name</b> — (optional) charge name; defaults to {@code TEST_<identifier>}; an existing charge of that name is reused (its accounts are set again)<br>
 	 *   <b>C_TaxCategory_ID</b> — (optional) tax category identifier or internal name; defaults to the default tax category<br>
 	 *   <b>Ch_Expense_Acct</b> — (required, identifier-ref) alias from C_ElementValue_StepDefData<br>
 	 *   <b>Ch_Revenue_Acct</b> — (required, identifier-ref) alias from C_ElementValue_StepDefData<br>
@@ -81,10 +81,20 @@ public class C_Charge_StepDef
 	{
 		final StepDefDataIdentifier identifier = row.getAsIdentifier();
 
-		final I_C_Charge charge = InterfaceWrapperHelper.newInstance(I_C_Charge.class);
-		charge.setName(row.getAsOptionalString("Name").orElseGet(() -> "TEST_" + identifier.getAsString()));
-		charge.setC_TaxCategory_ID(taxCategoryStepDef.extractTaxCategoryIdOrDefault(row).getRepoId());
-		InterfaceWrapperHelper.saveRecord(charge); // MCharge.afterSave creates the C_Charge_Acct row
+		final String name = row.getAsOptionalString("Name").orElseGet(() -> "TEST_" + identifier.getAsString());
+
+		// C_Charge.Name is unique and the test DB is not reset between scenarios: reuse the charge of an earlier scenario
+		final I_C_Charge charge = queryBL.createQueryBuilder(I_C_Charge.class)
+				.addEqualsFilter(I_C_Charge.COLUMNNAME_Name, name)
+				.create()
+				.firstOnlyOptional(I_C_Charge.class)
+				.orElseGet(() -> {
+					final I_C_Charge newCharge = InterfaceWrapperHelper.newInstance(I_C_Charge.class);
+					newCharge.setName(name);
+					newCharge.setC_TaxCategory_ID(taxCategoryStepDef.extractTaxCategoryIdOrDefault(row).getRepoId());
+					InterfaceWrapperHelper.saveRecord(newCharge); // MCharge.afterSave creates the C_Charge_Acct row
+					return newCharge;
+				});
 
 		final AcctSchema acctSchema = acctSchemaDAO.getByClientAndOrg(Env.getCtx());
 		final I_C_Charge_Acct chargeAcct = queryBL.createQueryBuilder(I_C_Charge_Acct.class)
