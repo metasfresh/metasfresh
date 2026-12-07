@@ -57,6 +57,7 @@ import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.impl.ModelColumnNameValue;
 import org.adempiere.ad.table.api.impl.TableIdsCache;
 import org.adempiere.ad.trx.api.ITrxManager;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.warehouse.api.IWarehouseDAO;
 import org.compiere.model.I_M_Inventory;
 import org.compiere.util.TimeUtil;
@@ -134,6 +135,20 @@ public final class InventoryRepository
 	I_M_Inventory getRecordById(@NonNull final InventoryId inventoryId)
 	{
 		return inventoryDAO.getById(inventoryId);
+	}
+
+	/**
+	 * @return the reversal document of the given inventory, freshly loaded; fails if the inventory has not been reversed
+	 */
+	@NonNull
+	I_M_Inventory getReversalRecord(@NonNull final InventoryId inventoryId)
+	{
+		final InventoryId reversalId = InventoryId.ofRepoIdOrNull(getRecordById(inventoryId).getReversal_ID());
+		if (reversalId == null)
+		{
+			throw new AdempiereException("M_Inventory " + inventoryId + " has no reversal document");
+		}
+		return getRecordById(reversalId);
 	}
 
 	public Inventory toInventory(@NonNull final I_M_Inventory inventoryRecord)
