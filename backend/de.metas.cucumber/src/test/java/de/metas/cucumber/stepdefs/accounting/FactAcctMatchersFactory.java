@@ -103,6 +103,7 @@ public class FactAcctMatchersFactory
 				.documentRef(documentRef)
 				.taxId(extractTaxId(row))
 				.vatCode(extractVatCode(row))
+				.vatCodeAmountType(extractVatCodeAmountType(row))
 				.bpartnerId(extractBPartnerId(row))
 				.productId(extractProductId(row))
 				.invoiceId(extractInvoiceId(row))
@@ -207,6 +208,26 @@ public class FactAcctMatchersFactory
 			return Optional.empty();
 		}
 		return Optional.of(vatCodeTable.get(identifier).getCode());
+	}
+
+	/**
+	 * Resolves the optional {@code VATCodeAmountType} column ({@code Fact_Acct.VATCodeAmountType}): {@code N} (net), {@code T} (tax) or {@code -} (empty).
+	 * Returns {@code null} (skip matching) if the column is absent, {@code Optional.empty()} for the null placeholder, same convention as {@code C_VAT_Code_ID}.
+	 */
+	@SuppressWarnings("OptionalAssignedToNull")
+	@Nullable
+	private Optional<String> extractVatCodeAmountType(final @NonNull DataTableRow row)
+	{
+		final StepDefDataIdentifier identifier = row.getAsOptionalIdentifier(I_Fact_Acct.COLUMNNAME_VATCodeAmountType).orElse(null);
+		if (identifier == null)
+		{
+			return null;
+		}
+		if (identifier.isNullPlaceholder())
+		{
+			return Optional.empty();
+		}
+		return Optional.of(identifier.getAsString());
 	}
 
 	@SuppressWarnings("OptionalAssignedToNull")

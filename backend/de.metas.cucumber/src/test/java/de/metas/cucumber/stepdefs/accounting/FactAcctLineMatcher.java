@@ -53,6 +53,8 @@ public class FactAcctLineMatcher
 	@NonNull @Getter private final TableRecordReference documentRef;
 	@Nullable private final Optional<TaxId> taxId;
 	@Nullable private final Optional<String> vatCode;
+	/** Expected {@code Fact_Acct.VATCodeAmountType} ({@code N} / {@code T}); {@code Optional.empty()} = must be empty; {@code null} = skip check. */
+	@Nullable private final Optional<String> vatCodeAmountType;
 	@Nullable private final Optional<BPartnerId> bpartnerId;
 	@Nullable private final Optional<ProductId> productId;
 	@Nullable private final Optional<InvoiceId> invoiceId;
@@ -207,6 +209,12 @@ public class FactAcctLineMatcher
 			softly.assertThat(record.getVATCode())
 					.as(description.newWithMessage("C_VAT_Code_ID"))
 					.isEqualTo(vatCode.orElse(null));
+		}
+		if (vatCodeAmountType != null)
+		{
+			softly.assertThat(record.getVATCodeAmountType())
+					.as(description.newWithMessage("VATCodeAmountType"))
+					.isEqualTo(vatCodeAmountType.orElse(null));
 		}
 		if (bpartnerId != null)
 		{

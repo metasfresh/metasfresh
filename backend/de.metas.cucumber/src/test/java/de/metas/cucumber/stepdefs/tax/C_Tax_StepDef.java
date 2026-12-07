@@ -96,6 +96,8 @@ public class C_Tax_StepDef
 	 *     <li>{@code IsActive} — {@code Y}/{@code N}/{@code true}/{@code false}; defaults to {@code Y}.
 	 *         Set it to {@code N} to make a tax invisible to tax determination, which only ever
 	 *         considers active records</li>
+	 *     <li>{@code SOPOType} — {@code S} (sales), {@code P} (purchase) or {@code B} (both): the VAT direction of the tax
+	 *         ({@code C_Tax.SOPOType}); omitted leaves the DB default</li>
 	 *     <li>{@code RequiresTaxCertificate} — {@code Y}/{@code N}/{@code true}/{@code false}; tri-state column
 	 *         (blank/omitted leaves it unset, i.e. matches regardless) — this tax only applies to a BPartner
 	 *         that holds (or lacks) a tax certificate, as resolved during tax determination in
@@ -172,6 +174,8 @@ public class C_Tax_StepDef
 				.ifPresent(taxRecord::setIsDocumentLevel);
 		tableRow.getAsOptionalString(I_C_Tax.COLUMNNAME_EN16931VATCategory)
 				.ifPresent(taxRecord::setEN16931VATCategory);
+		tableRow.getAsOptionalString(I_C_Tax.COLUMNNAME_SOPOType)
+				.ifPresent(taxRecord::setSOPOType);
 		tableRow.getAsOptionalBoolean(I_C_Tax.COLUMNNAME_RequiresTaxCertificate)
 				.ifPresent(value -> taxRecord.setRequiresTaxCertificate(StringUtils.ofBoolean(value)));
 
