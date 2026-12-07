@@ -177,7 +177,7 @@ public class M_HU_StepDef
 	private final M_HU_PI_Version_StepDefData huPiVersionTable;
 	private final M_HU_PI_StepDefData huPiTable;
 	private final M_InventoryLine_StepDefData inventoryLineTable;
-	private final M_Inventory_StepDefData inventoryTable;
+	@NonNull private final M_Inventory_StepDefData inventoryTable;
 	private final M_Locator_StepDefData locatorTable;
 	private final M_Warehouse_StepDefData warehouseTable;
 	private final M_HU_QRCode_StepDefData qrCodesTable;

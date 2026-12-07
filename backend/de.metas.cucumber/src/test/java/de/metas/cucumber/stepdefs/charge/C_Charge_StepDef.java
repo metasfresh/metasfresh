@@ -1,7 +1,9 @@
 package de.metas.cucumber.stepdefs.charge;
 
+import de.metas.acct.api.AccountDimension;
 import de.metas.acct.api.AcctSchema;
 import de.metas.acct.api.AcctSchemaId;
+import de.metas.acct.api.IAccountDAO;
 import de.metas.acct.api.IAcctSchemaDAO;
 import de.metas.cache.CacheMgt;
 import de.metas.cucumber.stepdefs.DataTableRow;
@@ -19,11 +21,10 @@ import io.cucumber.java.en.And;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
-import de.metas.acct.api.IAccountDAO;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
-import de.metas.acct.api.AccountDimension;
 import org.compiere.model.I_AD_SysConfig;
 import org.compiere.model.I_C_Charge;
 import org.compiere.model.I_C_Charge_Acct;
@@ -39,14 +40,14 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class C_Charge_StepDef
 {
-	private final IAcctSchemaDAO acctSchemaDAO = Services.get(IAcctSchemaDAO.class);
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
-	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
-	private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
+	@NonNull private final IAcctSchemaDAO acctSchemaDAO = Services.get(IAcctSchemaDAO.class);
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+	@NonNull private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
 
-	private final C_Charge_StepDefData chargeTable;
-	private final C_ElementValue_StepDefData elementValueTable;
-	private final C_TaxCategory_StepDef taxCategoryStepDef;
+	@NonNull private final C_Charge_StepDefData chargeTable;
+	@NonNull private final C_ElementValue_StepDefData elementValueTable;
+	@NonNull private final C_TaxCategory_StepDef taxCategoryStepDef;
 
 	/** The default-charge sys config as it was before a scenario changed it; restored by {@link #restoreDefaultChargeSysConfig()}. */
 	@Nullable private DefaultChargeSysConfigBackup defaultChargeSysConfigBackup;
@@ -132,7 +133,13 @@ public class C_Charge_StepDef
 
 		if (defaultChargeSysConfigBackup == null)
 		{
-			defaultChargeSysConfigBackup = new DefaultChargeSysConfigBackup(retrieveSystemLevelSysConfig().map(I_AD_SysConfig::getValue).orElse(null));
+			final I_AD_SysConfig existing = retrieveSystemLevelSysConfig().orElse(null);
+			if (existing != null && !existing.isActive())
+			{
+				// SysConfigDAO.setValue would write into the inactive row without activating it, so the step would have no effect
+				throw new AdempiereException("AD_SysConfig " + InventoryBL.SYSCONFIG_QuickInput_Charge_ID + " exists but is inactive; activate or delete it before running this scenario");
+			}
+			defaultChargeSysConfigBackup = new DefaultChargeSysConfigBackup(existing != null ? existing.getValue() : null);
 		}
 
 		sysConfigBL.setValue(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, charge.getC_Charge_ID(), ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
