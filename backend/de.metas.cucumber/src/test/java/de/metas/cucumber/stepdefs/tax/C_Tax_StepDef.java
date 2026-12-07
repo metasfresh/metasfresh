@@ -170,8 +170,8 @@ public class C_Tax_StepDef
 			throw new AdempiereException("No C_Tax_Acct found for " + taxId + " and " + acctSchema.getId());
 		}
 
-		final AccountId dueAccountId = elementValueStepDef.getOrCreateAccountId(dueElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID.getRepoId(), OrgId.ANY);
-		final AccountId creditAccountId = elementValueStepDef.getOrCreateAccountId(creditElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID.getRepoId(), OrgId.ANY);
+		final AccountId dueAccountId = elementValueStepDef.getOrCreateAccountId(dueElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID, OrgId.ANY);
+		final AccountId creditAccountId = elementValueStepDef.getOrCreateAccountId(creditElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID, OrgId.ANY);
 		taxAcctRecord.setT_Due_Acct(dueAccountId.getRepoId());
 		taxAcctRecord.setT_Credit_Acct(creditAccountId.getRepoId());
 		InterfaceWrapperHelper.save(taxAcctRecord);

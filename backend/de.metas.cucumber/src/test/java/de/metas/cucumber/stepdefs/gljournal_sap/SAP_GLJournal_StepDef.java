@@ -80,6 +80,7 @@ import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.service.ClientId;
 import org.assertj.core.api.SoftAssertions;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_ElementValue;
@@ -322,7 +323,7 @@ public class SAP_GLJournal_StepDef
 
 	private Account getAccountByElementValue(@NonNull final ElementValueId elementValueId, @NonNull final I_SAP_GLJournal journalRecord, @NonNull final OrgId orgId)
 	{
-		return Account.ofId(elementValueStepDef.getOrCreateAccountId(elementValueId, acctSchemaIdOf(journalRecord), journalRecord.getAD_Client_ID(), orgId));
+		return Account.ofId(elementValueStepDef.getOrCreateAccountId(elementValueId, acctSchemaIdOf(journalRecord), ClientId.ofRepoId(journalRecord.getAD_Client_ID()), orgId));
 	}
 
 	private static AcctSchemaId acctSchemaIdOf(@NonNull final I_SAP_GLJournal journalRecord)

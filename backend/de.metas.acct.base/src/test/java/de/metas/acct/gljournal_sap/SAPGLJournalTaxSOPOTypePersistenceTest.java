@@ -21,6 +21,7 @@ import org.compiere.model.I_C_Currency;
 import org.compiere.model.ModelValidator;
 import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -96,36 +97,40 @@ class SAPGLJournalTaxSOPOTypePersistenceTest
 		return reloaded.getLines().get(0);
 	}
 
-	@Test
-	void createLine_and_roundTrip_taxSOPOType_and_explodeToNetAndTaxLines()
+	@Nested
+	class createLine
 	{
-		final SAPGLJournalLine line = addLineAndSave(lineRequest()
-				.taxSOPOType(TaxSOPOType.SALES)
-				.isExplodeToNetAndTaxLines(true)
-				.build());
+		@Test
+		void roundTrip_taxSOPOType_and_explodeToNetAndTaxLines()
+		{
+			final SAPGLJournalLine line = addLineAndSave(lineRequest()
+					.taxSOPOType(TaxSOPOType.SALES)
+					.isExplodeToNetAndTaxLines(true)
+					.build());
 
-		assertThat(line.getTaxSOPOType()).isEqualTo(TaxSOPOType.SALES);
-		assertThat(line.isExplodeToNetAndTaxLines()).isTrue();
-	}
+			assertThat(line.getTaxSOPOType()).isEqualTo(TaxSOPOType.SALES);
+			assertThat(line.isExplodeToNetAndTaxLines()).isTrue();
+		}
 
-	@Test
-	void createLine_and_roundTrip_withoutTaxSOPOType()
-	{
-		final SAPGLJournalLine line = addLineAndSave(lineRequest().build());
+		@Test
+		void roundTrip_withoutTaxSOPOType()
+		{
+			final SAPGLJournalLine line = addLineAndSave(lineRequest().build());
 
-		assertThat(line.getTaxSOPOType()).isNull();
-		assertThat(line.isExplodeToNetAndTaxLines()).isFalse();
-	}
+			assertThat(line.getTaxSOPOType()).isNull();
+			assertThat(line.isExplodeToNetAndTaxLines()).isFalse();
+		}
 
-	@Test
-	void createLine_mapsRequestToDomainLine()
-	{
-		final SAPGLJournal journal = repository.getById(journalId);
-		journal.addLine(lineRequest().taxSOPOType(TaxSOPOType.PURCHASE).isExplodeToNetAndTaxLines(true).build(), converter);
+		@Test
+		void mapsRequestToDomainLine()
+		{
+			final SAPGLJournal journal = repository.getById(journalId);
+			journal.addLine(lineRequest().taxSOPOType(TaxSOPOType.PURCHASE).isExplodeToNetAndTaxLines(true).build(), converter);
 
-		final SAPGLJournalLine line = journal.getLines().get(0);
-		assertThat(line.getTaxSOPOType()).isEqualTo(TaxSOPOType.PURCHASE);
-		assertThat(line.isExplodeToNetAndTaxLines()).isTrue();
+			final SAPGLJournalLine line = journal.getLines().get(0);
+			assertThat(line.getTaxSOPOType()).isEqualTo(TaxSOPOType.PURCHASE);
+			assertThat(line.isExplodeToNetAndTaxLines()).isTrue();
+		}
 	}
 
 	@Test

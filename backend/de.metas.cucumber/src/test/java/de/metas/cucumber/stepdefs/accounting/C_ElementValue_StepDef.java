@@ -17,6 +17,7 @@ import de.metas.elementvalue.ElementValue;
 import de.metas.elementvalue.ElementValueCreateOrUpdateRequest;
 import de.metas.elementvalue.ElementValueService;
 import de.metas.organization.OrgId;
+import org.adempiere.service.ClientId;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
@@ -156,14 +157,14 @@ public class C_ElementValue_StepDef
 	public AccountId getOrCreateAccountId(
 			@NonNull final ElementValueId elementValueId,
 			@NonNull final AcctSchemaId acctSchemaId,
-			final int adClientId,
+			@NonNull final ClientId clientId,
 			@NonNull final OrgId orgId)
 	{
 		return accountDAO.getOrCreateOutOfTrx(
 				AccountDimension.builder()
 						.setAcctSchemaId(acctSchemaId)
 						.setC_ElementValue_ID(elementValueId.getRepoId())
-						.setAD_Client_ID(adClientId)
+						.setAD_Client_ID(clientId.getRepoId())
 						.setAD_Org_ID(orgId.getRepoId())
 						.build());
 	}

@@ -7,8 +7,8 @@ import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.IAccountDAO;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.gljournal_sap.PostingSign;
+import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.TaxSOPOType;
-import de.metas.acct.model.I_SAP_GLJournal;
 import de.metas.acct.model.I_SAP_GLJournalLine;
 import de.metas.elementvalue.AccountType;
 import de.metas.elementvalue.ElementValueService;
@@ -19,7 +19,6 @@ import de.metas.tax.api.TaxId;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.exceptions.AdempiereException;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
@@ -33,13 +32,16 @@ public class SAPGLJournalTaxSOPOTypeService
 {
 	private final ITaxBL taxBL = Services.get(ITaxBL.class);
 	private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
+	private final SAPGLJournalRepository glJournalRepository;
 	private final TaxAccountsRepository taxAccountsRepository;
 	private final ElementValueService elementValueService;
 
 	public SAPGLJournalTaxSOPOTypeService(
+			@NonNull final SAPGLJournalRepository glJournalRepository,
 			@NonNull final TaxAccountsRepository taxAccountsRepository,
 			@NonNull final ElementValueService elementValueService)
 	{
+		this.glJournalRepository = glJournalRepository;
 		this.taxAccountsRepository = taxAccountsRepository;
 		this.elementValueService = elementValueService;
 	}
@@ -103,8 +105,7 @@ public class SAPGLJournalTaxSOPOTypeService
 		}
 
 		// reads the saved header from the DB (not an unsaved in-memory parent)
-		final I_SAP_GLJournal header = InterfaceWrapperHelper.load(record.getSAP_GLJournal_ID(), I_SAP_GLJournal.class);
-		final AcctSchemaId acctSchemaId = AcctSchemaId.ofRepoId(header.getC_AcctSchema_ID());
+		final AcctSchemaId acctSchemaId = glJournalRepository.getAcctSchemaId(SAPGLJournalId.ofRepoId(record.getSAP_GLJournal_ID()));
 		final AccountId lineAccountId = AccountId.ofRepoIdOrNull(record.getC_ValidCombination_ID());
 		final String postingSignCode = record.getPostingSign();
 		final PostingSign postingSign = postingSignCode != null ? PostingSign.ofCode(postingSignCode) : null;

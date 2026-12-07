@@ -636,7 +636,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | copyNegated      | 50   | -           |
     When the SAP GL journal "copyNegated" is completed
     And Wait until documents copyNegated is posted
-    # A negated amount is posted on the opposite side: these sides are derived from the posting code, not from a run of the feature.
+    # A negated amount is posted on the opposite side.
     Then Fact_Acct records are matching
       | Record_ID   | AccountConceptualName | Account_ID | AmtAcctDr | AmtAcctCr | C_Tax_ID | C_VAT_Code_ID | VATCodeAmountType |
       | copyNegated | *                     | revenue    | 3954.00   |           |          |               |                   |
@@ -828,7 +828,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
 # ############################################################################################################################################
 # Old lines: the generation refuses a "calculate tax" line without the value; re-posting old journals gives today's rows (guard)
 # ############################################################################################################################################
-  @Id:S34245_TC18_gen
+  @Id:S34245_TC18
   Scenario: generating the tax lines refuses an old "calculate tax" line without the value and names it; with the value the generation works
 
     And metasfresh contains C_Tax
@@ -868,7 +868,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | SAP_GLJournal_ID | Line | TaxSOPOType | Account_ID | PostingSign |
       | journal          | 20   | P           | credit     | D           |
 
-  @Id:S34245_TC18_old
+  @Id:S34245_TC18b
   Scenario: GUARD: re-posting old journals, whose lines got their value by migration, gives the rows they had before the value existed
 
     And metasfresh contains C_Tax

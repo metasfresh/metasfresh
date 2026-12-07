@@ -1,5 +1,6 @@
 package de.metas.acct.gljournal_sap.service;
 
+import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.gljournal_sap.SAPGLJournal;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
@@ -8,6 +9,7 @@ import de.metas.acct.model.I_SAP_GLJournalLine;
 import de.metas.document.engine.DocStatus;
 import de.metas.util.lang.SeqNo;
 import lombok.NonNull;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.compiere.util.DB;
 import org.springframework.stereotype.Repository;
@@ -23,6 +25,16 @@ public class SAPGLJournalRepository
 	{
 		final SAPGLJournalLoaderAndSaver loader = new SAPGLJournalLoaderAndSaver();
 		return loader.getById(id);
+	}
+
+	/**
+	 * Reads the accounting schema from the saved header record only (the lines are not loaded).
+	 */
+	@NonNull
+	public AcctSchemaId getAcctSchemaId(@NonNull final SAPGLJournalId id)
+	{
+		final I_SAP_GLJournal header = InterfaceWrapperHelper.load(id.getRepoId(), I_SAP_GLJournal.class);
+		return AcctSchemaId.ofRepoId(header.getC_AcctSchema_ID());
 	}
 
 	@NonNull
