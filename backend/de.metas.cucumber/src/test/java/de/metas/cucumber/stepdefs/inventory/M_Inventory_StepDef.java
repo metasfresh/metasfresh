@@ -133,7 +133,7 @@ public class M_Inventory_StepDef
 	 *   <b>C_Charge_ID</b> — (optional, identifier-ref) charge from C_Charge_StepDefData; also sets InventoryType = Charge Account, which is the only type that keeps the charge; default: no charge<br>
 	 *   <b>CostPrice</b> — (optional) sets IsExplicitCostPrice = Y and the line cost price; default: not explicit<br>
 	 *   <b>M_HU_PI_Item_Product_ID</b>, <b>M_LU_HU_PI_ID</b> — (optional, identifier-ref)<br>
-	 *   <b>M_HU_ID</b> — (identifier) required when stock leaves (QtyCount below QtyBook), optional otherwise; an inbound line registers the HU created by completing the inventory under this identifier<br>
+	 *   <b>M_HU_ID</b> — (identifier-ref) sets M_InventoryLine.M_HU_ID from M_HU_StepDefData; required when stock leaves (QtyCount below QtyBook); for an inbound line (QtyCount not below QtyBook) optional, and used only if the identifier already exists in M_HU_StepDefData; this step does not complete the inventory and registers no HU<br>
 	 * @cucumber.depends StepDefData: M_Inventory_StepDefData, M_Product_StepDefData, M_Locator_StepDefData, C_Charge_StepDefData, M_HU_StepDefData
 	 * @cucumber.example
 	 * <pre>
