@@ -5,6 +5,7 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.logging.LogManager;
 import de.metas.ui.web.WebuiURLs;
 import de.metas.ui.web.session.UserSession;
+import de.metas.user.UserId;
 import de.metas.util.StringUtils;
 import de.metas.websocket.OutboundWebsocketTopicNamePrefixAware;
 import de.metas.websocket.producers.WebSocketProducerFactory;
@@ -16,10 +17,13 @@ import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.MessagingException;
 import org.springframework.messaging.converter.MappingJackson2MessageConverter;
 import org.springframework.messaging.converter.MessageConverter;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
@@ -149,7 +153,7 @@ public class WebsocketConfig implements WebSocketMessageBrokerConfigurer
 	@Override
 	public void configureClientInboundChannel(final ChannelRegistration registration)
 	{
-		registration.interceptors(new LoggingChannelInterceptor());
+		registration.interceptors(new LoggingChannelInterceptor(), new UserTopicSubscriptionInterceptor());
 
 		// NOTE: atm we don't care if the inbound messages arrived in the right order
 		// When and If we would care we would restrict the taskExecutor()'s corePoolSize to ONE.
@@ -187,6 +191,54 @@ public class WebsocketConfig implements WebSocketMessageBrokerConfigurer
 
 	}
 
+	private static final String ATTR_LoggedUserId = "metasfresh.loggedUserId";
+
+	/**
+	 * Makes sure a websocket session can only subscribe to the per-user topics of its own logged in user.
+	 */
+	private static class UserTopicSubscriptionInterceptor implements ChannelInterceptor
+	{
+		@Override
+		public Message<?> preSend(@NonNull final Message<?> message, @NonNull final MessageChannel channel)
+		{
+			final StompHeaderAccessor accessor = StompHeaderAccessor.wrap(message);
+			if (!StompCommand.SUBSCRIBE.equals(accessor.getCommand()))
+			{
+				return message;
+			}
+
+			final String destination = accessor.getDestination();
+			if (destination == null)
+			{
+				return message;
+			}
+
+			final String userIdStr;
+			if (destination.startsWith(WebsocketTopicNames.TOPIC_Notifications + "/"))
+			{
+				userIdStr = destination.substring(WebsocketTopicNames.TOPIC_Notifications.length() + 1);
+			}
+			else if (destination.startsWith(WebsocketTopicNames.TOPIC_UserSession + "/"))
+			{
+				userIdStr = destination.substring(WebsocketTopicNames.TOPIC_UserSession.length() + 1);
+			}
+			else
+			{
+				return message;
+			}
+
+			final Map<String, Object> sessionAttributes = accessor.getSessionAttributes();
+			final Object loggedUserId = sessionAttributes != null ? sessionAttributes.get(ATTR_LoggedUserId) : null;
+			if (!(loggedUserId instanceof UserId) || !String.valueOf(((UserId)loggedUserId).getRepoId()).equals(userIdStr))
+			{
+				logger.warn("Websocket subscription to {} not allowed for loggedUserId={}", destination, loggedUserId);
+				throw new MessagingException(message, "Subscription not allowed: " + destination);
+			}
+
+			return message;
+		}
+	}
+
 	private static class AuthorizationHandshakeInterceptor implements HandshakeInterceptor
 	{
 		private static final Logger logger = LogManager.getLogger(AuthorizationHandshakeInterceptor.class);
@@ -209,6 +261,7 @@ public class WebsocketConfig implements WebSocketMessageBrokerConfigurer
 				return false;
 			}
 
+			attributes.put(ATTR_LoggedUserId, userSession.getLoggedUserId());
 			return true;
 		}
 
