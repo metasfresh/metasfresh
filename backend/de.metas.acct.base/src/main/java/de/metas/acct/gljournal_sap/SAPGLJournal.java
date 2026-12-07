@@ -206,6 +206,8 @@ public class SAPGLJournal
 				.dimension(request.getDimension())
 				.determineTaxBaseSAP(request.isDetermineTaxBaseSAP())
 				.isTaxIncluded(request.isTaxIncluded())
+				.taxSOPOType(request.getTaxSOPOType())
+				.isExplodeToNetAndTaxLines(request.isExplodeToNetAndTaxLines())
 				.openItemTrxInfo(request.getOpenItemTrxInfo())
 				.isFieldsReadOnlyInUI(request.isFieldsReadOnlyInUI())
 				.build();

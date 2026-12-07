@@ -4,6 +4,7 @@ import de.metas.acct.Account;
 import de.metas.acct.gljournal_sap.PostingSign;
 import de.metas.acct.gljournal_sap.SAPGLJournalLine;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
+import de.metas.acct.gljournal_sap.TaxSOPOType;
 import de.metas.acct.open_items.FAOpenItemTrxInfo;
 import de.metas.bpartner.BPartnerId;
 import de.metas.document.dimension.Dimension;
@@ -31,6 +32,8 @@ public class SAPGLJournalLineCreateRequest
 	@NonNull Dimension dimension;
 	boolean determineTaxBaseSAP;
 	boolean isTaxIncluded;
+	@Nullable TaxSOPOType taxSOPOType;
+	boolean isExplodeToNetAndTaxLines;
 	@Nullable @With FAOpenItemTrxInfo openItemTrxInfo;
 	boolean isFieldsReadOnlyInUI;
 

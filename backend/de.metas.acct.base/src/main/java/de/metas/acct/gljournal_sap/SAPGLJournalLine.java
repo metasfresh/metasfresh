@@ -48,6 +48,8 @@ public class SAPGLJournalLine
 	@Getter private final boolean determineTaxBaseSAP;
 	@Getter private final boolean isExplodeToNetAndTaxLines;
 	@Getter @Setter private boolean isTaxIncluded;
+	/** VAT direction; {@code null} = not set (line without tax, or an old "calculate tax" line left empty by the data migration) */
+	@Nullable @Getter @Setter(AccessLevel.PACKAGE) private TaxSOPOType taxSOPOType;
 
 	@Nullable @Getter private final FAOpenItemTrxInfo openItemTrxInfo;
 
@@ -76,6 +78,15 @@ public class SAPGLJournalLine
 		}
 
 		this.id = id;
+	}
+
+	/**
+	 * Copies the value back after the record was saved: the model interceptor may have filled it.
+	 * Public because the saver is in another package.
+	 */
+	public void updateTaxSOPOTypeFromSavedRecord(@Nullable final TaxSOPOType taxSOPOType)
+	{
+		this.taxSOPOType = taxSOPOType;
 	}
 
 	public boolean isGeneratedTaxLine()
