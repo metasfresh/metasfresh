@@ -20,6 +20,7 @@ CREATE FUNCTION report.Customer_Product_Statistics_Year_Comparison(
                 Phone               varchar,
                 Fax                 varchar,
                 EMail               varchar,
+                PricingSystemName   varchar, -- "Price System Name" (bp.M_PricingSystem_ID -> M_PricingSystem.Name)
                 Balance             numeric, -- (B-1 FROZEN 2026-10-29) — customer open-item AR balance "Saldo" via report.open_account_balance_report (#31560 logic); see gl_open/balance CTEs
                 M_Product_ID        numeric,
                 ProductValue        varchar,
@@ -295,7 +296,8 @@ BEGIN
                             loc.City     AS City,
                             u.Phone      AS Phone,
                             u.Fax        AS Fax,
-                            u.EMail      AS EMail
+                            u.EMail      AS EMail,
+                            ps.Name      AS PricingSystemName
                      FROM C_BPartner bp
                               LEFT JOIN LATERAL (SELECT cl.Address1, cl.Postal, cl.City
                                                  FROM C_BPartner_Location bpl
@@ -309,7 +311,8 @@ BEGIN
                                                  WHERE au.C_BPartner_ID = bp.C_BPartner_ID
                                                    AND au.IsActive = 'Y'
                                                  ORDER BY au.AD_User_ID
-                                                 LIMIT 1) u ON TRUE),
+                                                 LIMIT 1) u ON TRUE
+                              LEFT JOIN M_PricingSystem ps ON ps.M_PricingSystem_ID = bp.M_PricingSystem_ID),
              gl_open AS (SELECT fa.Record_ID::numeric AS c_invoice_id,
                                 SUM(d.oi_openamount)  AS open_amt_mw
                          FROM (SELECT oib.fact_acct_id, oib.oi_openamount
@@ -340,6 +343,7 @@ BEGIN
                h.Phone::varchar,
                h.Fax::varchar,
                h.EMail::varchar,
+               h.PricingSystemName::varchar,
                s.Balance,
                x.M_Product_ID,
                p.Value::varchar,
