@@ -27,9 +27,14 @@ import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -37,8 +42,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Pins that only a missing {@code C_Tax_Acct} row lets {@link SAPGLJournalTaxSOPOTypeService#suggest} fall back (the tax accounts then
+ * {@link SAPGLJournalTaxSOPOTypeService#suggest}: only a missing {@code C_Tax_Acct} row lets it fall back (the tax accounts then
  * do not take part in the decision); any other failure is not swallowed.
+ * {@link SAPGLJournalTaxSOPOTypeService#decide}: the decision order of the VAT direction.
  */
 class SAPGLJournalTaxSOPOTypeServiceTest
 {
@@ -49,6 +55,10 @@ class SAPGLJournalTaxSOPOTypeServiceTest
 	private static final AccountId CREDIT_ACCOUNT_ID = AccountId.ofRepoId(12);
 	private static final ElementValueId DUE_ELEMENT_VALUE_ID = ElementValueId.ofRepoId(21);
 	private static final ElementValueId CREDIT_ELEMENT_VALUE_ID = ElementValueId.ofRepoId(22);
+	// decide(): line account, tax due account and tax credit account
+	private static final ElementValueId DECIDE_LINE = ElementValueId.ofRepoId(1);
+	private static final ElementValueId DECIDE_DUE = ElementValueId.ofRepoId(2);
+	private static final ElementValueId DECIDE_CREDIT = ElementValueId.ofRepoId(3);
 
 	private IAccountDAO accountDAO;
 	private TaxAccountsRepository taxAccountsRepository;
@@ -128,6 +138,80 @@ class SAPGLJournalTaxSOPOTypeServiceTest
 					.isInstanceOf(AdempiereException.class)
 					.hasMessageContaining("broken C_ValidCombination");
 		}
+	}
+
+	/**
+	 * Decision order of the VAT direction: reverse charge, tax direction, tax account, account type, debit / credit.
+	 */
+	@Nested
+	class Decide
+	{
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("de.metas.acct.gljournal_sap.service.SAPGLJournalTaxSOPOTypeServiceTest#decideCases")
+		void decide(final String description, final SAPGLJournalTaxSOPOTypeService.DecisionInput input, @Nullable final TaxSOPOType expected)
+		{
+			assertThat(SAPGLJournalTaxSOPOTypeService.decide(input)).as(description).isEqualTo(expected);
+		}
+	}
+
+	static Stream<Arguments> decideCases()
+	{
+		final TaxSOPOType S = TaxSOPOType.SALES;
+		final TaxSOPOType P = TaxSOPOType.PURCHASE;
+		final PostingSign D = PostingSign.DEBIT;
+		final PostingSign C = PostingSign.CREDIT;
+		final SOPOType BOTH = SOPOType.BOTH;
+
+		return Stream.of(
+				decideRow("reverse charge beats a sales tax", true, SOPOType.SALES_TAX, DECIDE_LINE, DECIDE_DUE, DECIDE_CREDIT, AccountType.Revenue, C, P),
+				decideRow("reverse charge, sales tax, nothing else known", true, SOPOType.SALES_TAX, null, null, null, null, null, P),
+				decideRow("reverse charge, tax for both, nothing else known", true, BOTH, null, null, null, null, null, P),
+				decideRow("sales tax", false, SOPOType.SALES_TAX, DECIDE_LINE, DECIDE_DUE, DECIDE_CREDIT, AccountType.Expense, D, S),
+				decideRow("sales tax, line account null", false, SOPOType.SALES_TAX, null, null, null, null, null, S),
+				decideRow("purchase tax", false, SOPOType.PURCHASE_TAX, DECIDE_LINE, DECIDE_DUE, DECIDE_CREDIT, AccountType.Revenue, C, P),
+				decideRow("purchase tax on the due account, credit", false, SOPOType.PURCHASE_TAX, DECIDE_DUE, DECIDE_DUE, DECIDE_CREDIT, AccountType.Liability, C, P),
+				decideRow("tax for both, line on the credit account, credit", false, BOTH, DECIDE_CREDIT, DECIDE_DUE, DECIDE_CREDIT, AccountType.Liability, C, P),
+				decideRow("tax for both, line on the due account, debit", false, BOTH, DECIDE_DUE, DECIDE_DUE, DECIDE_CREDIT, AccountType.Asset, D, S),
+				decideRow("tax for both, due = credit = line, liability, credit", false, BOTH, DECIDE_LINE, DECIDE_LINE, DECIDE_LINE, AccountType.Liability, C, S),
+				decideRow("tax for both, due = credit = line, liability, debit", false, BOTH, DECIDE_LINE, DECIDE_LINE, DECIDE_LINE, AccountType.Liability, D, P),
+				decideRow("tax for both, revenue account, debit", false, BOTH, DECIDE_LINE, DECIDE_DUE, DECIDE_CREDIT, AccountType.Revenue, D, S),
+				decideRow("tax for both, expense account, credit", false, BOTH, DECIDE_LINE, DECIDE_DUE, DECIDE_CREDIT, AccountType.Expense, C, P),
+				decideRow("tax for both, asset, credit", false, BOTH, DECIDE_LINE, DECIDE_DUE, DECIDE_CREDIT, AccountType.Asset, C, S),
+				decideRow("tax for both, asset, debit", false, BOTH, DECIDE_LINE, DECIDE_DUE, DECIDE_CREDIT, AccountType.Asset, D, P),
+				decideRow("tax for both, liability, credit", false, BOTH, DECIDE_LINE, DECIDE_DUE, DECIDE_CREDIT, AccountType.Liability, C, S),
+				decideRow("tax for both, liability, debit", false, BOTH, DECIDE_LINE, DECIDE_DUE, DECIDE_CREDIT, AccountType.Liability, D, P),
+				decideRow("tax for both, owner's equity, credit", false, BOTH, DECIDE_LINE, DECIDE_DUE, DECIDE_CREDIT, AccountType.OwnerSEquity, C, S),
+				decideRow("tax for both, owner's equity, debit", false, BOTH, DECIDE_LINE, DECIDE_DUE, DECIDE_CREDIT, AccountType.OwnerSEquity, D, P),
+				decideRow("tax for both, memo, credit", false, BOTH, DECIDE_LINE, DECIDE_DUE, DECIDE_CREDIT, AccountType.Memo, C, S),
+				decideRow("tax for both, memo, debit", false, BOTH, DECIDE_LINE, DECIDE_DUE, DECIDE_CREDIT, AccountType.Memo, D, P),
+				decideRow("tax for both, no tax accounts (no C_Tax_Acct row), revenue, debit", false, BOTH, DECIDE_LINE, null, null, AccountType.Revenue, D, S),
+				decideRow("tax for both, no tax accounts, no account type, credit", false, BOTH, DECIDE_LINE, null, null, null, C, S),
+				decideRow("tax for both, line account null", false, BOTH, null, DECIDE_DUE, DECIDE_CREDIT, AccountType.Revenue, C, null),
+				decideRow("tax for both, posting sign null", false, BOTH, DECIDE_LINE, DECIDE_DUE, DECIDE_CREDIT, AccountType.Revenue, null, null),
+				decideRow("purchase tax, line account null", false, SOPOType.PURCHASE_TAX, null, null, null, null, null, P)
+		);
+	}
+
+	private static Arguments decideRow(
+			final String description,
+			final boolean reverseCharge,
+			final SOPOType taxSOPOType,
+			@Nullable final ElementValueId line,
+			@Nullable final ElementValueId due,
+			@Nullable final ElementValueId credit,
+			@Nullable final AccountType accountType,
+			@Nullable final PostingSign sign,
+			@Nullable final TaxSOPOType expected)
+	{
+		return Arguments.of(description, SAPGLJournalTaxSOPOTypeService.DecisionInput.builder()
+				.reverseCharge(reverseCharge)
+				.taxSOPOType(taxSOPOType)
+				.lineElementValueId(line)
+				.taxDueElementValueId(due)
+				.taxCreditElementValueId(credit)
+				.lineAccountType(accountType)
+				.postingSign(sign)
+				.build(), expected);
 	}
 
 	private void givenAccount(final AccountId accountId, final ElementValueId elementValueId)

@@ -1,5 +1,6 @@
 package de.metas.acct.gljournal_sap.service;
 
+import com.google.common.annotations.VisibleForTesting;
 import de.metas.acct.accounts.TaxAccounts;
 import de.metas.acct.accounts.TaxAccountsRepository;
 import de.metas.acct.api.AccountId;
@@ -18,15 +19,18 @@ import de.metas.tax.api.SOPOType;
 import de.metas.tax.api.Tax;
 import de.metas.tax.api.TaxId;
 import de.metas.util.Services;
+import lombok.Builder;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
+import java.util.Objects;
 
 /**
  * Pre-fills the VAT direction ({@code SAP_GLJournalLine.TaxSOPOType}) of a journal line that has a tax.
- * The decision itself is {@link SAPGLJournalTaxSOPOTypeRule}; this service only collects its input.
+ * The decision order is documented on {@link #decide(DecisionInput)}.
  */
 @Service
 @RequiredArgsConstructor
@@ -58,7 +62,7 @@ public class SAPGLJournalTaxSOPOTypeService
 		final ElementValueId taxDueElementValueId = taxAccounts != null ? getElementValueId(taxAccounts.getT_Due_Acct().getAccountId()) : null;
 		final ElementValueId taxCreditElementValueId = taxAccounts != null ? getElementValueId(taxAccounts.getT_Credit_Acct().getAccountId()) : null;
 
-		return SAPGLJournalTaxSOPOTypeRule.decide(SAPGLJournalTaxSOPOTypeRule.Input.builder()
+		return decide(DecisionInput.builder()
 				.reverseCharge(tax.isReverseCharge())
 				.taxSOPOType(CoalesceUtil.coalesceNotNull(tax.getSopoType(), SOPOType.BOTH))
 				.lineElementValueId(lineElementValueId)
@@ -96,8 +100,92 @@ public class SAPGLJournalTaxSOPOTypeService
 		record.setTaxSOPOType(TaxSOPOType.toCodeOrNull(suggest(taxId, acctSchemaId, lineAccountId, postingSign)));
 	}
 
+	/**
+	 * Decides the VAT direction ({@code SAP_GLJournalLine.TaxSOPOType}) of a journal line that has a tax.
+	 * <p>
+	 * Decision order, the first step that decides wins:
+	 * <ol>
+	 *     <li>reverse charge: {@link TaxSOPOType#PURCHASE}</li>
+	 *     <li>the tax is only for sales / only for purchase: {@link TaxSOPOType#SALES} / {@link TaxSOPOType#PURCHASE}</li>
+	 *     <li>the line account is the tax's output VAT account (sales) or input VAT account (purchase); only when both differ</li>
+	 *     <li>the line account type: revenue = sales, expense = purchase</li>
+	 *     <li>debit / credit of the line: credit = sales, debit = purchase</li>
+	 * </ol>
+	 * Without line account or without posting sign there is no decision after step 2: the result is {@code null}
+	 * (the tax was picked before the account or debit / credit).
+	 */
+	@VisibleForTesting
+	@Nullable
+	static TaxSOPOType decide(@NonNull final DecisionInput input)
+	{
+		// 1. reverse charge
+		if (input.isReverseCharge())
+		{
+			return TaxSOPOType.PURCHASE;
+		}
+
+		// 2. the tax itself
+		switch (input.getTaxSOPOType())
+		{
+			case SALES_TAX:
+				return TaxSOPOType.SALES;
+			case PURCHASE_TAX:
+				return TaxSOPOType.PURCHASE;
+			default:
+				break;
+		}
+
+		if (input.getLineElementValueId() == null || input.getPostingSign() == null)
+		{
+			return null;
+		}
+
+		// 3. the line account is one of the tax accounts
+		final ElementValueId due = input.getTaxDueElementValueId();
+		final ElementValueId credit = input.getTaxCreditElementValueId();
+		if (due != null && credit != null && !Objects.equals(due, credit))
+		{
+			if (Objects.equals(input.getLineElementValueId(), due))
+			{
+				return TaxSOPOType.SALES;
+			}
+			if (Objects.equals(input.getLineElementValueId(), credit))
+			{
+				return TaxSOPOType.PURCHASE;
+			}
+		}
+
+		// 4. the account type
+		final AccountType accountType = input.getLineAccountType();
+		if (accountType == AccountType.Revenue)
+		{
+			return TaxSOPOType.SALES;
+		}
+		if (accountType == AccountType.Expense)
+		{
+			return TaxSOPOType.PURCHASE;
+		}
+
+		// 5. debit / credit
+		return input.getPostingSign().isCredit() ? TaxSOPOType.SALES : TaxSOPOType.PURCHASE;
+	}
+
 	private ElementValueId getElementValueId(@NonNull final AccountId accountId)
 	{
 		return accountDAO.getById(accountId).getElementValueId();
+	}
+
+	@Value
+	@Builder
+	@VisibleForTesting
+	static class DecisionInput
+	{
+		boolean reverseCharge;
+		@NonNull SOPOType taxSOPOType;
+		@Nullable ElementValueId lineElementValueId;
+		@Nullable ElementValueId taxDueElementValueId;
+		@Nullable ElementValueId taxCreditElementValueId;
+		@Nullable AccountType lineAccountType;
+		@Nullable PostingSign postingSign;
 	}
 }
