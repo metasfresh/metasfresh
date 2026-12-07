@@ -986,3 +986,100 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | generatedRc   | *                     | credit     | 19.00     |           | rcTax    | v61           | T                 |
       | generatedRc   | *                     | due        |           | 19.00     | rcTax    | v61           | T                 |
       | generatedRc   | *                     | counter    |           | 100.00    |          | -             | -                 |
+
+  @Id:S34245_TC19
+  Scenario: a manual tax line without the value is not posted: the repost fails (posting status stays Posted) and the earlier posting stays
+
+    And metasfresh contains C_Tax
+      | Identifier | C_TaxCategory_ID | Rate | C_Country_ID.CountryCode | To_Country_ID.CountryCode | SOPOType |
+      | tax19      | taxCategory      | 19   | DE                       | DE                        | B        |
+    And metasfresh contains C_VAT_Codes:
+      | Identifier | C_Tax_ID | IsSOTrx | AmountType |
+      | v81a       | tax19    | Y       | T          |
+    And metasfresh contains new C_ElementValues:
+      | Identifier | AccountType |
+      | due        | L           |
+      | credit     | A           |
+      | counter    | E           |
+    And the VAT accounts of tax "tax19" are:
+      | T_Due_Acct | T_Credit_Acct |
+      | due        | credit        |
+    And metasfresh contains SAP_GLJournal:
+      | Identifier | DateDoc    | C_Currency_ID |
+      | journal    | 2026-10-30 | EUR           |
+    And metasfresh contains SAP_GLJournalLines:
+      | Identifier  | SAP_GLJournal_ID | PostingSign | Amount | Account_ID | C_Tax_ID | SAP_DetermineTaxBase |
+      | taxLine     | journal          | C           | 631.31 | due        | tax19    | Y                    |
+      | counterLine | journal          | D           | 631.31 | counter    |          |                      |
+    And metasfresh has SAP_GLJournalLines:
+      | Identifier | TaxSOPOType |
+      | taxLine    | S           |
+    And the SAP GL journal "journal" is completed
+    And Wait until documents journal is posted
+
+    # the state of an old journal whose line lost the value: the posting refuses to guess the VAT direction
+    When the SAP_GLJournalLines are updated:
+      | Identifier | TaxSOPOType |
+      | taxLine    | -           |
+    And reposting the documents journal fails with posting status Y
+
+    # the failed repost keeps the posting of the first time
+    Then Fact_Acct records are matching
+      | Record_ID | AccountConceptualName | Account_ID | AmtAcctDr | AmtAcctCr | C_Tax_ID | C_VAT_Code_ID | VATCodeAmountType |
+      | journal   | *                     | due        |           | 631.31    | tax19    | v81a          | T                 |
+      | journal   | *                     | counter    | 631.31    |           |          | -             | -                 |
+
+  @Id:S34245_TC20
+  Scenario: every leg of a line with a tax takes the business partner of the line; a tax of 0 % still books its zero tax leg
+
+    And metasfresh contains C_Tax
+      | Identifier | C_TaxCategory_ID | Rate | C_Country_ID.CountryCode | To_Country_ID.CountryCode | SOPOType |
+      | tax19      | taxCategory      | 19   | DE                       | DE                        | B        |
+      | tax0       | taxCategory      | 0    | DE                       | DE                        | B        |
+    And metasfresh contains C_VAT_Codes:
+      | Identifier | C_Tax_ID | IsSOTrx | AmountType |
+      | v81        | tax19    | Y       | N          |
+      | v81a       | tax19    | Y       | T          |
+      | z81        | tax0     | Y       | N          |
+      | z81a       | tax0     | Y       | T          |
+    And metasfresh contains new C_ElementValues:
+      | Identifier | AccountType |
+      | due        | L           |
+      | credit     | A           |
+      | revenue    | R           |
+      | counter    | E           |
+    And the VAT accounts of tax "tax19" are:
+      | T_Due_Acct | T_Credit_Acct |
+      | due        | credit        |
+    And the VAT accounts of tax "tax0" are:
+      | T_Due_Acct | T_Credit_Acct |
+      | due        | credit        |
+    And metasfresh contains C_BPartners without locations:
+      | Identifier | IsCustomer |
+      | customer   | Y          |
+    And metasfresh contains SAP_GLJournal:
+      | Identifier | DateDoc    | C_Currency_ID |
+      | partner    | 2026-10-30 | EUR           |
+      | zeroTax    | 2026-10-30 | EUR           |
+    And metasfresh contains SAP_GLJournalLines:
+      | Identifier   | SAP_GLJournal_ID | PostingSign | Amount | Account_ID | C_Tax_ID | SAP_CalculateTax | C_BPartner_ID |
+      | partnerLine  | partner          | C           | 119.00 | revenue    | tax19    | Y                | customer      |
+      | partnerCnt   | partner          | D           | 119.00 | counter    |          |                  |               |
+      | zeroTaxLine  | zeroTax          | C           | 100.00 | revenue    | tax0     | Y                |               |
+      | zeroTaxCnt   | zeroTax          | D           | 100.00 | counter    |          |                  |               |
+    And metasfresh has SAP_GLJournalLines:
+      | Identifier  | TaxSOPOType |
+      | partnerLine | S           |
+      | zeroTaxLine | S           |
+    And the SAP GL journal "partner" is completed
+    And the SAP GL journal "zeroTax" is completed
+    And Wait until documents partner, zeroTax are posted
+
+    Then Fact_Acct records are matching
+      | Record_ID | AccountConceptualName | Account_ID | AmtAcctDr | AmtAcctCr | C_Tax_ID | C_VAT_Code_ID | VATCodeAmountType | C_BPartner_ID |
+      | partner   | *                     | revenue    |           | 100.00    | tax19    | v81           | N                 | customer      |
+      | partner   | *                     | due        |           | 19.00     | tax19    | v81a          | T                 | customer      |
+      | partner   | *                     | counter    | 119.00    |           |          | -             | -                 |               |
+      | zeroTax   | *                     | revenue    |           | 100.00    | tax0     | z81           | N                 |               |
+      | zeroTax   | *                     | due        |           | 0.00      | tax0     | z81a          | T                 |               |
+      | zeroTax   | *                     | counter    | 100.00    |           |          | -             | -                 |               |
