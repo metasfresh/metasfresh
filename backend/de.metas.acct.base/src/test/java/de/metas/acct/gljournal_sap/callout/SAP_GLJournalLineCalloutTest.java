@@ -27,13 +27,25 @@ import static org.mockito.Mockito.when;
 
 /**
  * Pins that the callout takes the conversion context from the line's header ({@code SAP_GLJournal}).
+ * <p>
+ * Why a JUnit test and not cucumber / Playwright: it is a refactor pin of the callout's header lookup (the generated FK getter was removed);
+ * cucumber has no step that runs a callout, and the webui callout path itself is covered later by the Playwright / UI evidence of this issue.
  */
 class SAP_GLJournalLineCalloutTest
 {
+	private SAPGLJournalCurrencyConverter converter;
+	private SAPGLJournalService service;
+	private SAP_GLJournalLine callout;
+
 	@BeforeEach
 	void init()
 	{
 		AdempiereTestHelper.get().init();
+
+		converter = mock(SAPGLJournalCurrencyConverter.class);
+		service = mock(SAPGLJournalService.class);
+		when(service.getCurrencyConverter()).thenReturn(converter);
+		callout = new SAP_GLJournalLine(service);
 	}
 
 	@Test
@@ -55,13 +67,10 @@ class SAP_GLJournalLineCalloutTest
 		line.setSAP_GLJournal_ID(header.getSAP_GLJournal_ID());
 		line.setAmount(new BigDecimal("10"));
 
-		final SAPGLJournalCurrencyConverter converter = mock(SAPGLJournalCurrencyConverter.class);
 		when(converter.convertToAcctCurrency(any(BigDecimal.class), any()))
 				.thenReturn(Money.of(new BigDecimal("12"), CurrencyId.ofRepoId(acctCurrency.getC_Currency_ID())));
-		final SAPGLJournalService service = mock(SAPGLJournalService.class);
-		when(service.getCurrencyConverter()).thenReturn(converter);
 
-		new SAP_GLJournalLine(service).onAmount(line);
+		callout.onAmount(line);
 
 		final ArgumentCaptor<SAPGLJournalCurrencyConversionCtx> ctx = ArgumentCaptor.forClass(SAPGLJournalCurrencyConversionCtx.class);
 		verify(converter).convertToAcctCurrency(eq(new BigDecimal("10")), ctx.capture());

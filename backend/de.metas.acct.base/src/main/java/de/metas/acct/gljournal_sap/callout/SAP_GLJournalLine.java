@@ -76,6 +76,10 @@ public class SAP_GLJournalLine implements ITabCallout
 
 	private static SAPGLJournalCurrencyConversionCtx getConversionCtx(final I_SAP_GLJournalLine glJournalLine)
 	{
+		// The header is read from the DB, not from the webui Document in memory (the generated FK getter is gone, and no callout API gives the parent Document).
+		// That is current: the webui allows a new line only while the header is saved and valid (IncludedDocumentsCollectionActions.computeAllowCreateNewDocument),
+		// and it saves a valid header on every change (DocumentCollection.commitRootDocument).
+		// We do not use SAPGLJournalService.getById: it would also load all lines on every amount change.
 		final I_SAP_GLJournal glJournal = InterfaceWrapperHelper.load(glJournalLine.getSAP_GLJournal_ID(), I_SAP_GLJournal.class);
 
 		return SAPGLJournalLoaderAndSaver.extractConversionCtx(glJournal);
