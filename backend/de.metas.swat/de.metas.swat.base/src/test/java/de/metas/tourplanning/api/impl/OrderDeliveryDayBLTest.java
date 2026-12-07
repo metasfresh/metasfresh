@@ -23,6 +23,16 @@
 package de.metas.tourplanning.api.impl;
 
 import de.metas.interfaces.I_C_OrderLine;
+import de.metas.tourplanning.TourPlanningTestBase;
+import de.metas.tourplanning.api.IOrderDeliveryDayBL;
+import de.metas.tourplanning.model.I_M_DeliveryDay;
+import de.metas.util.Services;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.service.ISysConfigBL;
+import de.metas.organization.OrgId;
+import org.adempiere.service.ClientId;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import lombok.Builder;
 import lombok.NonNull;
 import org.adempiere.test.AdempiereTestHelper;
@@ -133,6 +143,127 @@ class OrderDeliveryDayBLTest
 			orderLine.setPresetDateShipped(TimeUtil.asTimestamp(presetDateShipped));
 			saveRecord(orderLine);
 			return orderLine;
+		}
+	}
+
+	@Nested
+	class keepExistingTourIfNoneFound extends TourPlanningTestBase
+	{
+		private static final String SYSCONFIG_Fallback_PreparationDate = "de.metas.tourplanning.api.impl.OrderDeliveryDay.Fallback_PreparationDate";
+
+		private IOrderDeliveryDayBL orderDeliveryDayBL;
+
+		@Override
+		protected void afterInit()
+		{
+			tour = createTour("tour01");
+			tourVersion = createTourVersion(tour, LocalDate.of(2014, 1, 1));
+			bpartner = createBPartner("bp1");
+			bpLocation = createBPLocation(bpartner);
+
+			setSystemTime("07.09.2014 00:00:00.000");
+			Services.get(ISysConfigBL.class).setValue(SYSCONFIG_Fallback_PreparationDate, false, ClientId.METASFRESH, OrgId.ANY);
+			orderDeliveryDayBL = Services.get(IOrderDeliveryDayBL.class);
+		}
+
+		/** Saved (so not new) order with the tour set only in memory, so that no model interceptor touches it. */
+		private I_C_Order createOrderWithTour(final boolean isSOTrx)
+		{
+			final I_C_Order order = newInstance(I_C_Order.class, contextProvider);
+			order.setC_BPartner_ID(bpartner.getC_BPartner_ID());
+			order.setC_BPartner_Location_ID(bpLocation.getC_BPartner_Location_ID());
+			order.setIsSOTrx(isSOTrx);
+			order.setDatePromised(toDateTimeTimestamp("08.09.2014 23:59:59.999"));
+			saveRecord(order);
+
+			order.setM_Tour_ID(tour.getM_Tour_ID());
+			return order;
+		}
+
+		private void createToBeFetchedDeliveryDay(final String deliveryDateTime)
+		{
+			final I_M_DeliveryDay dd = createDeliveryDay(deliveryDateTime, 5, bpartner.getC_BPartner_ID(), bpLocation.getC_BPartner_Location_ID());
+			dd.setIsToBeFetched(true);
+			saveRecord(dd);
+		}
+
+		@Test
+		void purchase_keep_noToBeFetchedPlan_tourIsKept()
+		{
+			// only a not-to-be-fetched day exists for the location
+			createDeliveryDay("08.09.2014 15:00:00.000", 5, bpartner.getC_BPartner_ID(), bpLocation.getC_BPartner_Location_ID());
+			final I_C_Order order = createOrderWithTour(false);
+
+			orderDeliveryDayBL.setPreparationDateAndTour(order, false, true);
+
+			assertThat(order.getM_Tour_ID()).isEqualTo(tour.getM_Tour_ID());
+		}
+
+		@Test
+		void purchase_keep_toBeFetchedPlanExistsButNotMatching_tourIsCleared()
+		{
+			// to-be-fetched day exists but is after the promised date => no match
+			createToBeFetchedDeliveryDay("15.09.2014 15:00:00.000");
+			final I_C_Order order = createOrderWithTour(false);
+
+			orderDeliveryDayBL.setPreparationDateAndTour(order, false, true);
+
+			assertThat(order.getM_Tour_ID()).isLessThanOrEqualTo(0);
+		}
+
+		@Test
+		void purchase_noKeep_noToBeFetchedPlan_tourIsCleared()
+		{
+			createDeliveryDay("08.09.2014 15:00:00.000", 5, bpartner.getC_BPartner_ID(), bpLocation.getC_BPartner_Location_ID());
+			final I_C_Order order = createOrderWithTour(false);
+
+			orderDeliveryDayBL.setPreparationDateAndTour(order, false, false);
+
+			assertThat(order.getM_Tour_ID()).isLessThanOrEqualTo(0);
+		}
+
+		@Test
+		void purchase_twoArgOverload_meansNoKeep_tourIsCleared()
+		{
+			createDeliveryDay("08.09.2014 15:00:00.000", 5, bpartner.getC_BPartner_ID(), bpLocation.getC_BPartner_Location_ID());
+			final I_C_Order order = createOrderWithTour(false);
+
+			orderDeliveryDayBL.setPreparationDateAndTour(order, false);
+
+			assertThat(order.getM_Tour_ID()).isLessThanOrEqualTo(0);
+		}
+
+		@Test
+		void sales_keep_tourIsCleared()
+		{
+			createDeliveryDay("07.09.2014 15:00:00.000", 5, -1, -1); // unrelated, other location
+			final I_C_Order order = createOrderWithTour(true);
+
+			orderDeliveryDayBL.setPreparationDateAndTour(order, false, true);
+
+			assertThat(order.getM_Tour_ID()).isLessThanOrEqualTo(0);
+		}
+
+		@ParameterizedTest
+		@CsvSource({
+				// isSOTrx, isNew, datePromisedChanged, locationChanged, expected
+				"false, false, true,  false, true",
+				"true,  false, true,  false, false",
+				"false, true,  true,  false, false",
+				"false, false, false, false, false",
+				"false, false, true,  true,  false",
+		})
+		void isKeepExistingTourIfNoneFound(final boolean isSOTrx, final boolean isNew, final boolean datePromisedChanged, final boolean locationChanged, final boolean expected)
+		{
+			final I_C_Order order = newInstance(I_C_Order.class, contextProvider);
+			order.setIsSOTrx(isSOTrx);
+			if (!isNew)
+			{
+				saveRecord(order);
+			}
+			assertThat(InterfaceWrapperHelper.isNew(order)).isEqualTo(isNew);
+
+			assertThat(orderDeliveryDayBL.isKeepExistingTourIfNoneFound(order, datePromisedChanged, locationChanged)).isEqualTo(expected);
 		}
 	}
 }
