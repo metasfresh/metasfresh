@@ -9,6 +9,7 @@ import de.metas.document.dimension.Dimension;
 import de.metas.money.Money;
 import de.metas.organization.OrgId;
 import de.metas.tax.api.TaxId;
+import de.metas.util.Check;
 import de.metas.util.lang.SeqNo;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -114,6 +115,13 @@ public class SAPGLJournalLine
 		return parentId == null && taxId != null && !determineTaxBaseSAP;
 	}
 
+	/**
+	 * Call it on a generated tax line (its {@code taxSOPOType} is the one of its base line).
+	 *
+	 * @return for a reverse-charge tax: the counterpart line, with the reversed posting sign, on the VAT account other than the one of this line
+	 * (this line {@link TaxSOPOType#PURCHASE}: output VAT account, {@link TaxSOPOType#SALES}: input VAT account), and the VAT direction of that account;
+	 * empty otherwise
+	 */
 	@NonNull
 	public Optional<SAPGLJournalLine> getReverseChargeCounterPart(
 			@NonNull final SAPGLJournalTaxProvider taxProvider,
@@ -121,9 +129,14 @@ public class SAPGLJournalLine
 	{
 		return Optional.ofNullable(taxId)
 				.filter(taxProvider::isReverseCharge)
-				.map(reverseChargeTaxId -> toBuilder()
-						.postingSign(getPostingSign().reverse())
-						.account(taxProvider.getTaxAccount(reverseChargeTaxId, acctSchemaId, getPostingSign().reverse()))
-						.build());
+				.map(reverseChargeTaxId -> {
+					final TaxSOPOType thisTaxSOPOType = Check.assumeNotNull(taxSOPOType, "generated tax line shall have the VAT direction set: {}", this);
+					final TaxSOPOType counterPartTaxSOPOType = thisTaxSOPOType.isSales() ? TaxSOPOType.PURCHASE : TaxSOPOType.SALES;
+					return toBuilder()
+							.postingSign(getPostingSign().reverse())
+							.account(taxProvider.getTaxAccount(reverseChargeTaxId, acctSchemaId, counterPartTaxSOPOType))
+							.taxSOPOType(counterPartTaxSOPOType)
+							.build();
+				});
 	}
 }

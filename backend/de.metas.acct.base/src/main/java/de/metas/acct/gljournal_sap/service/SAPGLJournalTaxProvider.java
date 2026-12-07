@@ -4,9 +4,13 @@ import de.metas.acct.Account;
 import de.metas.acct.accounts.TaxAccountsRepository;
 import de.metas.acct.accounts.TaxAcctType;
 import de.metas.acct.api.AcctSchemaId;
+import de.metas.acct.api.IAccountDAO;
 import de.metas.acct.gljournal_sap.PostingSign;
+import de.metas.acct.gljournal_sap.SAPGLJournalLine;
 import de.metas.acct.gljournal_sap.TaxSOPOType;
 import de.metas.currency.CurrencyPrecision;
+import de.metas.elementvalue.ElementValue;
+import de.metas.elementvalue.ElementValueService;
 import de.metas.money.CurrencyId;
 import de.metas.money.Money;
 import de.metas.money.MoneyService;
@@ -23,15 +27,29 @@ import org.springframework.stereotype.Service;
 public class SAPGLJournalTaxProvider
 {
 	private final ITaxBL taxBL = Services.get(ITaxBL.class);
+	private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
 	private final TaxAccountsRepository taxAccountsRepository;
 	private final MoneyService moneyService;
+	private final ElementValueService elementValueService;
 
 	public SAPGLJournalTaxProvider(
 			@NonNull final TaxAccountsRepository taxAccountsRepository,
-			@NonNull final MoneyService moneyService)
+			@NonNull final MoneyService moneyService,
+			@NonNull final ElementValueService elementValueService)
 	{
 		this.taxAccountsRepository = taxAccountsRepository;
 		this.moneyService = moneyService;
+		this.elementValueService = elementValueService;
+	}
+
+	/**
+	 * @return the line number and the account of the line, as {@code <line> (<C_ElementValue.Value> <C_ElementValue.Name>)}, to name the line in an error message
+	 */
+	@NonNull
+	public String describeLine(@NonNull final SAPGLJournalLine line)
+	{
+		final ElementValue elementValue = elementValueService.getById(accountDAO.getElementValueIdByAccountId(line.getAccount().getAccountId()));
+		return line.getLine().toInt() + " (" + elementValue.getValue() + " " + elementValue.getName() + ")";
 	}
 
 	public boolean isReverseCharge(final TaxId taxId)
