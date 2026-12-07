@@ -5,7 +5,7 @@
 SELECT backup_table('SAP_GLJournalLine');
 
 UPDATE SAP_GLJournalLine
-SET TaxSOPOType = 'P', Updated = NOW(), UpdatedBy = 99
+SET TaxSOPOType = 'P', Updated = TO_TIMESTAMP('2026-12-07 22:05:00','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 99
 WHERE C_Tax_ID IS NOT NULL
   AND TaxSOPOType IS NULL
   AND NOT (SAP_CalculateTax = 'Y' AND SAP_DetermineTaxBase = 'N' AND Parent_ID IS NULL);
