@@ -30,6 +30,7 @@ import de.metas.cucumber.stepdefs.M_Locator_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.allocation.C_AllocationHdr_StepDefData;
 import de.metas.cucumber.stepdefs.bankStatement.C_BankStatement_StepDefData;
+import de.metas.cucumber.stepdefs.billofmaterial.PP_Product_BOM_StepDefData;
 import de.metas.cucumber.stepdefs.costing.M_CostRevaluation_StepDefData;
 import de.metas.cucumber.stepdefs.customs.C_Customs_Invoice_StepDefData;
 import de.metas.cucumber.stepdefs.dunning.C_DunningDoc_StepDefData;
@@ -74,6 +75,7 @@ import org.compiere.model.I_M_Locator;
 import org.compiere.model.I_M_MatchInv;
 import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order;
+import org.eevolution.model.I_PP_Product_BOM;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -103,6 +105,7 @@ public class IdentifiersResolver
 	@NonNull private final C_BankStatement_StepDefData bankStatementTable;
 	@NonNull private final C_Customs_Invoice_StepDefData customsInvoiceTable;
 	@NonNull private final M_Locator_StepDefData locatorTable;
+	@NonNull private final PP_Product_BOM_StepDefData productBomTable;
 
 	@NonNull
 	public ImmutableSet<TableRecordReference> getTableRecordReferencesOfCommaSeparatedIdentifiers(@Nullable final String commaSeparatedIdentifiers)
@@ -190,6 +193,9 @@ public class IdentifiersResolver
 				.ifPresent(result::add);
 		locatorTable.getIdOptional(identifier)
 				.map(id -> TableRecordReference.of(I_M_Locator.Table_Name, id))
+				.ifPresent(result::add);
+		productBomTable.getOptional(identifier)
+				.map(bom -> TableRecordReference.of(I_PP_Product_BOM.Table_Name, bom.getPP_Product_BOM_ID()))
 				.ifPresent(result::add);
 
 		if (result.isEmpty())
