@@ -5,9 +5,11 @@
 @ghActions:run_on_executor7
 Feature: Inventory lines with a charge post to the charge accounts / Inventarzeilen mit Kostenart
 ## F01010: Automatic Accounting
-# An M_InventoryLine with a charge books its counter line on C_Charge_Acct.Ch_Expense_Acct when stock leaves
-# (withdrawal, count loss) and on C_Charge_Acct.Ch_Revenue_Acct when stock comes in (count gain). A reversal
-# lands on the account of the line it reverses. A line without a charge books on the warehouse differences account.
+# An M_InventoryLine with a charge books its counter line on the charge account:
+# - stock leaves (withdrawal, count loss): C_Charge_Acct.Ch_Expense_Acct
+# - stock comes in (count gain): C_Charge_Acct.Ch_Revenue_Acct
+# A reversal books on the account of the line it reverses.
+# A line without a charge books on the warehouse differences account.
 # No currency is named: amounts are asserted with AmtAcctDr / AmtAcctCr, so the scenarios hold for any schema currency.
 
   Background:
@@ -34,9 +36,14 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
       | charge1    | chExpense       | chRevenue       |
     And the charge charge1 is the default internal-use charge
 
+
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+
   @from:cucumber
   @Id:S34410_TC1
-  Scenario: TC1 - a withdrawal through the disposal path books on the charge expense account
+  Scenario: a withdrawal through the disposal path books on the charge expense account
     Given metasfresh contains M_Products:
       | Identifier | X12DE355 |
       | P1         | PCE      |
@@ -52,9 +59,14 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
       | wd1       | P_Asset_Acct          |            | P1           | locator      | 0         | 10        | -1 PCE |
       | wd1       | Ch_Expense_Acct       | chExpense  | P1           | locator      | 10        | 0         | 1 PCE  |
 
+
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+
   @from:cucumber
   @Id:S34410_TC2
-  Scenario: TC2 - a count gain with a charge books on the charge revenue account
+  Scenario: a count gain with a charge books on the charge revenue account
     Given metasfresh contains M_Products:
       | Identifier | X12DE355 |
       | P1         | PCE      |
@@ -66,9 +78,14 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
       | gain1     | P_Asset_Acct          |            | P1           | locator      | 10        | 0         | 1 PCE  |
       | gain1     | Ch_Revenue_Acct       | chRevenue  | P1           | locator      | 0         | 10        | -1 PCE |
 
+
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+
   @from:cucumber
   @Id:S34410_TC3
-  Scenario: TC3 - a count gain and a count loss without a charge book on the warehouse differences account
+  Scenario: a count gain and a count loss without a charge book on the warehouse differences account
     Given metasfresh contains M_Products:
       | Identifier | X12DE355 |
       | P1         | PCE      |
@@ -83,9 +100,14 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
       | loss0     | P_Asset_Acct          | P1           | locator      | 0         | 10        | -1 PCE |
       | loss0     | W_Differences_Acct    | P1           | locator      | 10        | 0         | 1 PCE  |
 
+
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+
   @from:cucumber
   @Id:S34410_TC9
-  Scenario: TC9 - a count loss with a charge books on the charge expense account
+  Scenario: a count loss with a charge books on the charge expense account
     Given metasfresh contains M_Products:
       | Identifier | X12DE355 |
       | P1         | PCE      |
@@ -100,9 +122,14 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
       | loss1     | P_Asset_Acct          |            | P1           | locator      | 0         | 10        | -1 PCE |
       | loss1     | Ch_Expense_Acct       | chExpense  | P1           | locator      | 10        | 0         | 1 PCE  |
 
+
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+
   @from:cucumber
   @Id:S34410_TC4
-  Scenario: TC4 - the reversal of a withdrawal and of a count gain lands on the account of the line it reverses
+  Scenario: the reversal of a withdrawal and of a count gain lands on the account of the line it reverses
     Given metasfresh contains M_Products:
       | Identifier | X12DE355 |
       | P1         | PCE      |
@@ -132,9 +159,14 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
       | AccountConceptualName | AcctBalance |
       | Ch_Revenue_Acct       | 0           |
 
+
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+
   @from:cucumber
   @Id:S34410_TC5
-  Scenario: TC5 - a withdrawal at zero value stays on the charge expense account
+  Scenario: a withdrawal at zero value stays on the charge expense account
     Given metasfresh contains M_Products:
       | Identifier | X12DE355 |
       | P1         | PCE      |
@@ -150,10 +182,15 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
       | wd0       | P_Asset_Acct          |            | P1           | locator      | 0         | 0         |
       | wd0       | Ch_Expense_Acct       | chExpense  | P1           | locator      | 0         | 0         |
 
+
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+
   @from:cucumber
   @Id:S34410_TC6
-  Scenario: TC6 - the customer's withdrawal of 1.18 kg at 48.7612 per kg books 57.54 on the charge expense account
-    # Replays the customer's withdrawal with the default internal-use charge; no currency is named
+  Scenario: a withdrawal of 1.18 kg at 48.7612 per kg books 57.54 on the charge expense account
+    # Replays a real withdrawal with the default internal-use charge; no currency is named
     # (amounts are in whatever currency the schema has).
     Given metasfresh contains M_Products:
       | Identifier | X12DE355 |

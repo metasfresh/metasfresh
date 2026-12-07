@@ -118,6 +118,30 @@ public class M_Inventory_StepDef
 				.forEach(this::createInventory);
 	}
 
+	/**
+	 * Adds one inventory line per row to an existing inventory; the inventory is not completed.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (optional) alias for the created M_InventoryLine<br>
+	 *   <b>M_Inventory_ID</b> — (required, identifier-ref) the inventory header, from M_Inventory_StepDefData<br>
+	 *   <b>M_Product_ID</b> — (required, identifier-ref) product, from M_Product_StepDefData or a product id<br>
+	 *   <b>QtyBook</b>, <b>QtyCount</b>, <b>UOM.X12DE355</b> — (required) quantities and their UOM, e.g. "1 PCE"<br>
+	 *   <b>M_Locator_ID</b> — (optional, identifier-ref) default: the default locator of the header's warehouse<br>
+	 *   <b>M_AttributeSetInstance_ID</b> — (optional, identifier-ref)<br>
+	 *   <b>QtyInternalUse</b> — (optional) quantity for an internal-use line<br>
+	 *   <b>C_Charge_ID</b> — (optional, identifier-ref) charge from C_Charge_StepDefData; also sets InventoryType = Charge Account, which is the only type that keeps the charge; default: no charge<br>
+	 *   <b>CostPrice</b> — (optional) sets IsExplicitCostPrice = Y and the line cost price; default: not explicit<br>
+	 *   <b>M_HU_PI_Item_Product_ID</b>, <b>M_LU_HU_PI_ID</b> — (optional, identifier-ref)<br>
+	 *   <b>M_HU_ID</b> — (identifier) required when stock leaves (QtyCount below QtyBook), optional otherwise; an inbound line registers the HU created by completing the inventory under this identifier<br>
+	 * @cucumber.depends StepDefData: M_Inventory_StepDefData, M_Product_StepDefData, M_Locator_StepDefData, C_Charge_StepDefData, M_HU_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Given metasfresh contains M_InventoriesLines:
+	 *   | Identifier | M_Inventory_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | C_Charge_ID | M_HU_ID |
+	 *   | line1      | inv1           | p1           | 1       | 0        | PCE          | charge1     | hu1     |
+	 * </pre>
+	 */
 	@Given("metasfresh contains M_InventoriesLines:")
 	public void addNewInventoryLines(@NonNull final io.cucumber.datatable.DataTable dataTable)
 	{
@@ -314,6 +338,28 @@ public class M_Inventory_StepDef
 		return inventoryLine.getQtyCount().subtract(inventoryLine.getQtyBook()).signum() >= 0;
 	}
 
+	/**
+	 * Creates one inventory with one line per row and completes it; waits until the inventory is posted.
+	 * The row columns are those of M_Inventories (header) and M_InventoriesLines (line).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>M_Inventory_ID</b> — (required) identifier of the created inventory; also read as the line's header<br>
+	 *   <b>MovementDate</b> — (required) header movement date<br>
+	 *   <b>M_Warehouse_ID</b> — (required, identifier-ref) header warehouse<br>
+	 *   <b>DocumentNo</b> — (optional) default: "not_important"<br>
+	 *   <b>M_Product_ID</b>, <b>QtyBook</b>, <b>QtyCount</b>, <b>UOM.X12DE355</b>, <b>M_Locator_ID</b>, <b>M_AttributeSetInstance_ID</b>, <b>QtyInternalUse</b>, <b>M_HU_PI_Item_Product_ID</b>, <b>M_LU_HU_PI_ID</b> — as step "metasfresh contains M_InventoriesLines:"<br>
+	 *   <b>C_Charge_ID</b> — (optional, identifier-ref) charge from C_Charge_StepDefData; also sets InventoryType = Charge Account, which is the only type that keeps the charge; default: no charge, the line books on the warehouse differences account<br>
+	 *   <b>CostPrice</b> — (optional) sets IsExplicitCostPrice = Y and the line cost price; default: not explicit<br>
+	 *   <b>M_HU_ID</b> — (identifier) required when stock leaves (QtyCount below QtyBook); for an inbound line (count gain) optional, the HU created by the completion is registered under it (M_HU_ID1 … M_HU_ID10 for several HUs)<br>
+	 * @cucumber.depends StepDefData: M_Warehouse_StepDefData, M_Product_StepDefData, M_Locator_StepDefData, C_Charge_StepDefData, M_HU_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Given metasfresh contains single line completed inventories
+	 *   | M_Inventory_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | C_Charge_ID | M_HU_ID |
+	 *   | gain1          | 2021-04-14   | wh             | P1           | 0       | 1        | PCE          | 10        | charge1     | hu1     |
+	 * </pre>
+	 */
 	@Given("metasfresh contains single line completed inventories")
 	public void addSingleLineInventories(@NonNull final DataTable dataTable)
 	{
