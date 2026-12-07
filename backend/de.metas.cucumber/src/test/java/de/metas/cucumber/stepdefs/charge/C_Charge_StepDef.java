@@ -2,11 +2,12 @@ package de.metas.cucumber.stepdefs.charge;
 
 import de.metas.acct.api.AccountDimension;
 import de.metas.acct.api.AccountId;
-import de.metas.acct.api.AcctSchema;
 import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.IAccountDAO;
 import de.metas.acct.api.IAcctSchemaDAO;
-import de.metas.cache.CacheMgt;
+import de.metas.acct.accounts.ChargeAccountsRepository;
+import de.metas.costing.ChargeId;
+import de.metas.costing.impl.ChargeRepository;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.StepDefConstants;
@@ -21,6 +22,7 @@ import io.cucumber.java.After;
 import io.cucumber.java.en.And;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -30,6 +32,7 @@ import org.compiere.model.I_AD_SysConfig;
 import org.compiere.model.I_C_Charge;
 import org.compiere.model.I_C_Charge_Acct;
 import org.compiere.model.I_C_ElementValue;
+import org.compiere.SpringContextHolder;
 import org.compiere.util.Env;
 
 import javax.annotation.Nullable;
@@ -44,6 +47,8 @@ public class C_Charge_StepDef
 	@NonNull private final IAcctSchemaDAO acctSchemaDAO = Services.get(IAcctSchemaDAO.class);
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+	@NonNull private final ChargeRepository chargeRepository = SpringContextHolder.instance.getBean(ChargeRepository.class);
+	@NonNull private final ChargeAccountsRepository chargeAccountsRepository = SpringContextHolder.instance.getBean(ChargeAccountsRepository.class);
 	@NonNull private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
 
 	@NonNull private final C_Charge_StepDefData chargeTable;
@@ -85,34 +90,17 @@ public class C_Charge_StepDef
 		final String name = row.getAsOptionalString("Name").orElseGet(() -> "TEST_" + identifier.getAsString());
 
 		// C_Charge.Name is unique and the test DB is not reset between scenarios: reuse the charge of an earlier scenario
-		final I_C_Charge charge = queryBL.createQueryBuilder(I_C_Charge.class)
-				.addEqualsFilter(I_C_Charge.COLUMNNAME_Name, name)
-				.create()
-				.firstOnlyOptional(I_C_Charge.class)
-				.orElseGet(() -> createNewCharge(name, row));
+		final I_C_Charge charge = chargeRepository.getByName(name)
+				.orElseGet(() -> chargeRepository.create(name, taxCategoryStepDef.extractTaxCategoryIdOrDefault(row)));
 
-		final AcctSchema acctSchema = acctSchemaDAO.getByClientAndOrg(Env.getCtx());
-		final I_C_Charge_Acct chargeAcct = queryBL.createQueryBuilder(I_C_Charge_Acct.class)
-				.addEqualsFilter(I_C_Charge_Acct.COLUMNNAME_C_Charge_ID, charge.getC_Charge_ID())
-				.addEqualsFilter(I_C_Charge_Acct.COLUMNNAME_C_AcctSchema_ID, acctSchema.getId())
-				.create()
-				.firstOnlyNotNull(I_C_Charge_Acct.class);
-		chargeAcct.setCh_Expense_Acct(getOrCreateAccountId(acctSchema.getId(), row.getAsIdentifier(I_C_Charge_Acct.COLUMNNAME_Ch_Expense_Acct)).getRepoId());
-		chargeAcct.setCh_Revenue_Acct(getOrCreateAccountId(acctSchema.getId(), row.getAsIdentifier(I_C_Charge_Acct.COLUMNNAME_Ch_Revenue_Acct)).getRepoId());
-		InterfaceWrapperHelper.saveRecord(chargeAcct);
-
-		CacheMgt.get().reset(I_C_Charge_Acct.Table_Name);
+		final AcctSchemaId acctSchemaId = acctSchemaDAO.getByClientAndOrg(Env.getCtx()).getId();
+		chargeAccountsRepository.updateAccounts(
+				ChargeId.ofRepoId(charge.getC_Charge_ID()),
+				acctSchemaId,
+				getOrCreateAccountId(acctSchemaId, row.getAsIdentifier(I_C_Charge_Acct.COLUMNNAME_Ch_Expense_Acct)),
+				getOrCreateAccountId(acctSchemaId, row.getAsIdentifier(I_C_Charge_Acct.COLUMNNAME_Ch_Revenue_Acct)));
 
 		chargeTable.putOrReplace(identifier, charge);
-	}
-
-	private I_C_Charge createNewCharge(@NonNull final String name, @NonNull final DataTableRow row)
-	{
-		final I_C_Charge newCharge = InterfaceWrapperHelper.newInstance(I_C_Charge.class);
-		newCharge.setName(name);
-		newCharge.setC_TaxCategory_ID(taxCategoryStepDef.extractTaxCategoryIdOrDefault(row).getRepoId());
-		InterfaceWrapperHelper.saveRecord(newCharge); // MCharge.afterSave creates the C_Charge_Acct row
-		return newCharge;
 	}
 
 	private AccountId getOrCreateAccountId(@NonNull final AcctSchemaId acctSchemaId, @NonNull final StepDefDataIdentifier elementValueIdentifier)
@@ -156,7 +144,6 @@ public class C_Charge_StepDef
 		}
 
 		sysConfigBL.setValue(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, charge.getC_Charge_ID(), ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
-		CacheMgt.get().reset(I_AD_SysConfig.Table_Name);
 	}
 
 	/**
@@ -181,7 +168,6 @@ public class C_Charge_StepDef
 		{
 			retrieveSystemLevelSysConfig().ifPresent(InterfaceWrapperHelper::delete);
 		}
-		CacheMgt.get().reset(I_AD_SysConfig.Table_Name);
 	}
 
 	private Optional<I_AD_SysConfig> retrieveSystemLevelSysConfig()
@@ -194,7 +180,7 @@ public class C_Charge_StepDef
 				.firstOnlyOptional(I_AD_SysConfig.class);
 	}
 
-	@lombok.Value
+	@Value
 	private static class DefaultChargeSysConfigBackup
 	{
 		@Nullable String previousValue;

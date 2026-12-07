@@ -24,16 +24,24 @@ package de.metas.costing.impl;
 
 import de.metas.costing.ChargeId;
 
+import de.metas.tax.api.TaxCategoryId;
+import de.metas.util.Services;
 import lombok.NonNull;
+import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_C_Charge;
 import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
 
 import static org.adempiere.model.InterfaceWrapperHelper.loadOutOfTrx;
 
 @Repository
 public class ChargeRepository
 {
+	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+
 	public I_C_Charge getById(@NonNull final ChargeId chargeId)
 	{
 		final I_C_Charge chargeRecord = loadOutOfTrx(chargeId.getRepoId(), I_C_Charge.class);
@@ -44,5 +52,25 @@ public class ChargeRepository
 		}
 
 		return chargeRecord;
+	}
+
+	public Optional<I_C_Charge> getByName(@NonNull final String name)
+	{
+		return queryBL.createQueryBuilder(I_C_Charge.class)
+				.addEqualsFilter(I_C_Charge.COLUMNNAME_Name, name)
+				.create()
+				.firstOnlyOptional(I_C_Charge.class);
+	}
+
+	/**
+	 * Creates a charge; its {@code C_Charge_Acct} rows are created by {@code MCharge.afterSave}.
+	 */
+	public I_C_Charge create(@NonNull final String name, @NonNull final TaxCategoryId taxCategoryId)
+	{
+		final I_C_Charge charge = InterfaceWrapperHelper.newInstance(I_C_Charge.class);
+		charge.setName(name);
+		charge.setC_TaxCategory_ID(taxCategoryId.getRepoId());
+		InterfaceWrapperHelper.saveRecord(charge);
+		return charge;
 	}
 }

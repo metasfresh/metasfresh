@@ -74,6 +74,7 @@ import org.adempiere.warehouse.LocatorId;
 import org.adempiere.warehouse.WarehouseId;
 import org.adempiere.warehouse.api.IWarehouseBL;
 import org.compiere.SpringContextHolder;
+import org.compiere.model.I_C_Charge;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Inventory;
 import org.compiere.model.I_M_Product;
@@ -295,11 +296,7 @@ public class M_Inventory_StepDef
 
 		row.getAsOptionalIdentifier(I_M_InventoryLine.COLUMNNAME_C_Charge_ID)
 				.map(chargeTable::get)
-				.ifPresent(charge -> {
-					// the charge is only kept by MInventoryLine.beforeSave for the inventory type "Charge Account"
-					inventoryLine.setInventoryType(X_M_InventoryLine.INVENTORYTYPE_ChargeAccount);
-					inventoryLine.setC_Charge_ID(charge.getC_Charge_ID());
-				});
+				.ifPresent(charge -> setCharge(inventoryLine, charge));
 
 		row.getAsOptionalBigDecimal(I_M_InventoryLine.COLUMNNAME_CostPrice)
 				.ifPresent(costPrice -> {
@@ -332,6 +329,13 @@ public class M_Inventory_StepDef
 		row.getAsOptionalIdentifier().ifPresent(identifier -> inventoryLineTable.put(identifier, inventoryLine));
 
 		return inventoryLine;
+	}
+
+	private static void setCharge(@NonNull final I_M_InventoryLine inventoryLine, @NonNull final I_C_Charge charge)
+	{
+		// the charge is only kept by MInventoryLine.beforeSave for the inventory type "Charge Account"
+		inventoryLine.setInventoryType(X_M_InventoryLine.INVENTORYTYPE_ChargeAccount);
+		inventoryLine.setC_Charge_ID(charge.getC_Charge_ID());
 	}
 
 	private static boolean isInboundTrx(final I_M_InventoryLine inventoryLine)

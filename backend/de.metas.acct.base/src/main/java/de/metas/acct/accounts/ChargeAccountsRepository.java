@@ -10,6 +10,7 @@ import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import de.metas.acct.Account;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_C_Charge_Acct;
 import org.springframework.stereotype.Repository;
 
@@ -33,6 +34,28 @@ public class ChargeAccountsRepository
 			throw new AdempiereException("No Charge accounts defined for " + chargeId + " and " + acctSchemaId);
 		}
 		return accounts;
+	}
+
+	/**
+	 * Sets the expense and revenue accounts of the existing {@code C_Charge_Acct} of the given charge and accounting schema.
+	 */
+	public void updateAccounts(
+			@NonNull final ChargeId chargeId,
+			@NonNull final AcctSchemaId acctSchemaId,
+			@NonNull final AccountId expenseAccountId,
+			@NonNull final AccountId revenueAccountId)
+	{
+		final I_C_Charge_Acct record = queryBL.createQueryBuilder(I_C_Charge_Acct.class)
+				.addEqualsFilter(I_C_Charge_Acct.COLUMNNAME_C_Charge_ID, chargeId)
+				.addEqualsFilter(I_C_Charge_Acct.COLUMNNAME_C_AcctSchema_ID, acctSchemaId)
+				.create()
+				.firstOnlyNotNull(I_C_Charge_Acct.class);
+		record.setCh_Expense_Acct(expenseAccountId.getRepoId());
+		record.setCh_Revenue_Acct(revenueAccountId.getRepoId());
+		InterfaceWrapperHelper.saveRecord(record);
+
+		// C_Charge_Acct has a composite key, so saving it does not reset this cache
+		cache.reset();
 	}
 
 	private ImmutableMap<AcctSchemaId, ChargeAccounts> retrieveAccounts(@NonNull final ChargeId chargeId)
