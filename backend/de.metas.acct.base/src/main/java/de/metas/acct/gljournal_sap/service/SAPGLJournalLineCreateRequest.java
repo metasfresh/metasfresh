@@ -53,6 +53,7 @@ public class SAPGLJournalLineCreateRequest
 				.taxId(line.getTaxId())
 				.determineTaxBaseSAP(line.isDetermineTaxBaseSAP())
 				.isTaxIncluded(line.isTaxIncluded())
+				.taxSOPOType(line.getTaxSOPOType())
 				.build();
 	}
 }
