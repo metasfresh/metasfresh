@@ -4,14 +4,18 @@ import com.google.common.base.Stopwatch;
 import de.metas.acct.api.AcctSchema;
 import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.IAcctSchemaDAO;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import de.metas.costing.CostElementId;
+import de.metas.costing.CurrentCost;
+import de.metas.costing.CurrentCostQuery;
+import de.metas.costing.ICurrentCostsRepository;
 import de.metas.product.ProductId;
 import de.metas.util.Services;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_Fact_Acct;
-import org.compiere.model.I_M_Cost;
 import org.compiere.model.I_M_CostElement;
 import org.compiere.model.I_M_Product_Acct;
 import org.eevolution.api.CostCollectorType;
@@ -56,6 +60,8 @@ public class AssertManufacturingExpectationsCommand
 {
 	@NonNull private static final Logger logger = LogManager.getLogger(AssertPickingExpectationsCommand.class);
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final IPPOrderDAO ppOrderDAO = Services.get(IPPOrderDAO.class);
+	@NonNull private final IAcctSchemaDAO acctSchemaDAO = Services.get(IAcctSchemaDAO.class);
 	@NonNull private final AssertExpectationsCommandServices services;
 	@NonNull private final MasterdataContext context;
 
@@ -110,7 +116,7 @@ public class AssertManufacturingExpectationsCommand
 
 			if (expectation.getDocStatus() != null || expectation.getCostDifference() != null)
 			{
-				final I_PP_Order order = Services.get(IPPOrderDAO.class).getById(ppOrderId);
+				final I_PP_Order order = ppOrderDAO.getById(ppOrderId);
 				if (expectation.getDocStatus() != null)
 				{
 					assertThat(order.getDocStatus()).as("docStatus").isEqualTo(expectation.getDocStatus());
@@ -267,7 +273,6 @@ public class AssertManufacturingExpectationsCommand
 	private void assertCurrentCostPrice(final PPOrderId ppOrderId, final String productIdentifier, final BigDecimal expectedPrice)
 	{
 		final ProductId productId = context.getId(Identifier.ofString(productIdentifier), ProductId.class);
-		final IAcctSchemaDAO acctSchemaDAO = Services.get(IAcctSchemaDAO.class);
 		final AcctSchema acctSchema = acctSchemaDAO.getByClientAndOrg(MasterdataContext.CLIENT_ID, MasterdataContext.ORG_ID);
 
 		final List<CostElementId> costElementIds = queryBL.createQueryBuilder(I_M_CostElement.class)
@@ -275,20 +280,20 @@ public class AssertManufacturingExpectationsCommand
 				.create()
 				.listIds(CostElementId::ofRepoId);
 
-		final OrgId orderOrgId = OrgId.ofRepoId(Services.get(IPPOrderDAO.class).getById(ppOrderId).getAD_Org_ID());
-		final List<I_M_Cost> costs = retrieveCostsToAssert(productId, acctSchema.getId(), costElementIds, orderOrgId);
+		final OrgId orderOrgId = OrgId.ofRepoId(ppOrderDAO.getById(ppOrderId).getAD_Org_ID());
+		final List<CurrentCost> costs = retrieveCostsToAssert(services.currentCostsRepository, productId, acctSchema.getId(), costElementIds, orderOrgId);
 
 		softlyPutContext("currentCostPrices." + productIdentifier, costs);
 		softlyPutContext("currentCostPrices.costingMethod", acctSchema.getCosting().getCostingMethod());
 		assertCostsHavePrice(costs, productIdentifier, expectedPrice);
 	}
 
-	static void assertCostsHavePrice(final List<I_M_Cost> costs, final String productIdentifier, final BigDecimal expectedPrice)
+	static void assertCostsHavePrice(final List<CurrentCost> costs, final String productIdentifier, final BigDecimal expectedPrice)
 	{
 		assertThat(costs).as("currentCostPrices: M_Cost rows of " + productIdentifier).isNotEmpty();
-		for (final I_M_Cost cost : costs)
+		for (final CurrentCost cost : costs)
 		{
-			assertThat(cost.getCurrentCostPrice()).as("currentCostPrices." + productIdentifier).isEqualByComparingTo(expectedPrice);
+			assertThat(cost.getCostPrice().getOwnCostPrice().toBigDecimal()).as("currentCostPrices." + productIdentifier).isEqualByComparingTo(expectedPrice);
 		}
 	}
 
@@ -296,15 +301,24 @@ public class AssertManufacturingExpectationsCommand
 	 * Only the rows an order can have booked: under {@code CostingLevel} O the system keeps one {@code M_Cost} row per org
 	 * and an order books only its own org's row; under {@code CostingLevel} C the one row has {@code AD_Org_ID} 0.
 	 */
-	static List<I_M_Cost> retrieveCostsToAssert(final ProductId productId, final AcctSchemaId acctSchemaId, final List<CostElementId> costElementIds, final OrgId orderOrgId)
+	static List<CurrentCost> retrieveCostsToAssert(
+			@NonNull final ICurrentCostsRepository currentCostsRepository,
+			@NonNull final ProductId productId,
+			@NonNull final AcctSchemaId acctSchemaId,
+			@NonNull final List<CostElementId> costElementIds,
+			@NonNull final OrgId orderOrgId)
 	{
-		return Services.get(IQueryBL.class).createQueryBuilder(I_M_Cost.class)
-				.addEqualsFilter(I_M_Cost.COLUMNNAME_M_Product_ID, productId)
-				.addEqualsFilter(I_M_Cost.COLUMNNAME_C_AcctSchema_ID, acctSchemaId)
-				.addInArrayFilter(I_M_Cost.COLUMNNAME_M_CostElement_ID, costElementIds)
-				.addInArrayFilter(I_M_Cost.COLUMNNAME_AD_Org_ID, orderOrgId, OrgId.ANY)
-				.create()
-				.list();
+		final ImmutableList.Builder<CurrentCost> result = ImmutableList.builder();
+		for (final OrgId orgId : ImmutableSet.of(orderOrgId, OrgId.ANY))
+		{
+			result.addAll(currentCostsRepository.list(CurrentCostQuery.builder()
+					.orgId(orgId)
+					.productId(productId)
+					.acctSchemaId(acctSchemaId)
+					.costElementIds(costElementIds)
+					.build()));
+		}
+		return result.build();
 	}
 
 	private void assertIssuedHUs(final List<JsonManufacturingExpectation.IssuedHU> expectations, final ArrayList<I_PP_Order_Qty> actuals)
