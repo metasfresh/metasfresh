@@ -41,21 +41,18 @@ public class ChargeAccountsRepository
 	}
 
 	/**
-	 * Sets the expense and revenue accounts of the existing {@code C_Charge_Acct} of the given charge and accounting schema.
+	 * Sets the expense and revenue accounts of the existing {@code C_Charge_Acct} of the given charge and the accounting schema of {@code accounts}.
+	 * Counterpart of {@link #getAccounts(ChargeId, AcctSchemaId)}, hence the name.
 	 */
-	public void updateAccounts(
-			@NonNull final ChargeId chargeId,
-			@NonNull final AcctSchemaId acctSchemaId,
-			@NonNull final AccountId expenseAccountId,
-			@NonNull final AccountId revenueAccountId)
+	public void updateAccounts(@NonNull final ChargeId chargeId, @NonNull final ChargeAccounts accounts)
 	{
 		final I_C_Charge_Acct record = queryBL.createQueryBuilder(I_C_Charge_Acct.class)
 				.addEqualsFilter(I_C_Charge_Acct.COLUMNNAME_C_Charge_ID, chargeId)
-				.addEqualsFilter(I_C_Charge_Acct.COLUMNNAME_C_AcctSchema_ID, acctSchemaId)
+				.addEqualsFilter(I_C_Charge_Acct.COLUMNNAME_C_AcctSchema_ID, accounts.getAcctSchemaId())
 				.create()
 				.firstOnlyNotNull(I_C_Charge_Acct.class);
-		record.setCh_Expense_Acct(expenseAccountId.getRepoId());
-		record.setCh_Revenue_Acct(revenueAccountId.getRepoId());
+		record.setCh_Expense_Acct(accounts.getCh_Expense_Acct().getAccountId().getRepoId());
+		record.setCh_Revenue_Acct(accounts.getCh_Revenue_Acct().getAccountId().getRepoId());
 		InterfaceWrapperHelper.saveRecord(record);
 
 		// C_Charge_Acct has a composite key, so saving it does not reset this cache

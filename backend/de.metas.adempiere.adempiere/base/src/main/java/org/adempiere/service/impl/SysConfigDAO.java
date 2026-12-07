@@ -50,6 +50,10 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Repository Tables: AD_SysConfig
+ * Repository Cluster: SysConfigDAO, PlainSysConfigDAO
+ */
 public class SysConfigDAO implements ISysConfigDAO
 {
 	private final Logger logger = LogManager.getLogger(SysConfigDAO.class);

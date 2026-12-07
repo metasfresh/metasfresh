@@ -47,6 +47,7 @@ import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.IntFunction;
 import java.util.Set;
 
@@ -221,6 +222,24 @@ public class SysConfigBL implements ISysConfigBL
 			@NonNull final OrgId orgId)
 	{
 		sysConfigDAO.setValue(name, value, ClientAndOrgId.ofClientAndOrg(clientId, orgId));
+	}
+
+	@Override
+	public Optional<String> getRecordValue(@NonNull final String name, @NonNull final ClientAndOrgId clientAndOrgId)
+	{
+		return sysConfigDAO.getRecordValue(name, clientAndOrgId);
+	}
+
+	@Override
+	public boolean isRecordActive(@NonNull final String name, @NonNull final ClientAndOrgId clientAndOrgId)
+	{
+		return sysConfigDAO.isRecordActive(name, clientAndOrgId);
+	}
+
+	@Override
+	public void deleteRecord(@NonNull final String name, @NonNull final ClientAndOrgId clientAndOrgId)
+	{
+		sysConfigDAO.deleteRecord(name, clientAndOrgId);
 	}
 
 	@Override

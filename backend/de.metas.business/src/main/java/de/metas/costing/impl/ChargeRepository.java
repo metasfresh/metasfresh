@@ -24,11 +24,13 @@ package de.metas.costing.impl;
 
 import de.metas.costing.ChargeId;
 
+import de.metas.organization.ClientAndOrgId;
 import de.metas.tax.api.TaxCategoryId;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.service.ClientId;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_C_Charge;
 import org.springframework.stereotype.Repository;
@@ -44,7 +46,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.loadOutOfTrx;
 @Repository
 public class ChargeRepository
 {
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 
 	public I_C_Charge getById(@NonNull final ChargeId chargeId)
 	{
@@ -59,27 +61,29 @@ public class ChargeRepository
 	}
 
 	/**
-	 * Looks up a charge by its name within the context client ({@code C_Charge} is unique per {@code AD_Client_ID} and {@code Name}).
+	 * Looks up a charge by its name within the given client ({@code C_Charge} is unique per {@code AD_Client_ID} and {@code Name}).
 	 *
-	 * @return the charge's ID, or empty if the context client has no charge of that name
+	 * @return the charge's ID, or empty if the client has no charge of that name
 	 */
-	public Optional<ChargeId> getIdByName(@NonNull final String name)
+	public Optional<ChargeId> getIdByName(@NonNull final ClientId clientId, @NonNull final String name)
 	{
 		return queryBL.createQueryBuilder(I_C_Charge.class)
-				.addOnlyContextClient()
+				.addEqualsFilter(I_C_Charge.COLUMNNAME_AD_Client_ID, clientId)
 				.addEqualsFilter(I_C_Charge.COLUMNNAME_Name, name)
 				.create()
 				.firstIdOnlyOptional(ChargeId::ofRepoIdOrNull);
 	}
 
 	/**
-	 * Creates a charge for the context client; its {@code C_Charge_Acct} rows are created by {@code MCharge.afterSave}.
+	 * Creates a charge for the given client and org; its {@code C_Charge_Acct} rows are created by {@code MCharge.afterSave}.
 	 *
 	 * @return the ID of the new charge
 	 */
-	public ChargeId create(@NonNull final String name, @NonNull final TaxCategoryId taxCategoryId)
+	public ChargeId create(@NonNull final ClientAndOrgId clientAndOrgId, @NonNull final String name, @NonNull final TaxCategoryId taxCategoryId)
 	{
 		final I_C_Charge charge = InterfaceWrapperHelper.newInstance(I_C_Charge.class);
+		InterfaceWrapperHelper.setValue(charge, I_C_Charge.COLUMNNAME_AD_Client_ID, clientAndOrgId.getClientId().getRepoId());
+		charge.setAD_Org_ID(clientAndOrgId.getOrgId().getRepoId());
 		charge.setName(name);
 		charge.setC_TaxCategory_ID(taxCategoryId.getRepoId());
 		InterfaceWrapperHelper.saveRecord(charge);

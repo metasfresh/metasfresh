@@ -1,5 +1,7 @@
 package de.metas.cucumber.stepdefs.charge;
 
+import de.metas.acct.Account;
+import de.metas.acct.accounts.ChargeAccounts;
 import de.metas.acct.api.AccountDimension;
 import de.metas.acct.api.AccountId;
 import de.metas.acct.api.AcctSchemaId;
@@ -27,7 +29,6 @@ import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
-import org.adempiere.service.ISysConfigDAO;
 import org.compiere.model.I_C_Charge;
 import org.compiere.model.I_C_Charge_Acct;
 import org.compiere.model.I_C_ElementValue;
@@ -45,7 +46,6 @@ public class C_Charge_StepDef
 	private static final ClientAndOrgId SYSTEM_LEVEL = ClientAndOrgId.ofClientAndOrg(ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 
 	@NonNull private final IAcctSchemaDAO acctSchemaDAO = Services.get(IAcctSchemaDAO.class);
-	@NonNull private final ISysConfigDAO sysConfigDAO = Services.get(ISysConfigDAO.class);
 	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 	@NonNull private final ChargeRepository chargeRepository = SpringContextHolder.instance.getBean(ChargeRepository.class);
 	@NonNull private final ChargeAccountsRepository chargeAccountsRepository = SpringContextHolder.instance.getBean(ChargeAccountsRepository.class);
@@ -90,29 +90,37 @@ public class C_Charge_StepDef
 		final String name = row.getAsOptionalString("Name").orElseGet(() -> "TEST_" + identifier.getAsString());
 
 		// C_Charge.Name is unique per client and the test DB is not reset between scenarios: reuse the charge of an earlier scenario
-		final ChargeId chargeId = chargeRepository.getIdByName(name)
-				.orElseGet(() -> chargeRepository.create(name, taxCategoryStepDef.extractTaxCategoryIdOrDefault(row)));
+		final ClientAndOrgId clientAndOrgId = Env.getClientAndOrgId();
+		final ChargeId chargeId = chargeRepository.getIdByName(clientAndOrgId.getClientId(), name)
+				.orElseGet(() -> chargeRepository.create(clientAndOrgId, name, taxCategoryStepDef.extractTaxCategoryIdOrDefault(row)));
 
-		final AcctSchemaId acctSchemaId = acctSchemaDAO.getByClientAndOrg(Env.getCtx()).getId();
+		final AcctSchemaId acctSchemaId = acctSchemaDAO.getByClientAndOrg(clientAndOrgId.getClientId(), clientAndOrgId.getOrgId()).getId();
 		chargeAccountsRepository.updateAccounts(
 				chargeId,
-				acctSchemaId,
-				getOrCreateAccountId(acctSchemaId, row.getAsIdentifier(I_C_Charge_Acct.COLUMNNAME_Ch_Expense_Acct)),
-				getOrCreateAccountId(acctSchemaId, row.getAsIdentifier(I_C_Charge_Acct.COLUMNNAME_Ch_Revenue_Acct)));
+				ChargeAccounts.builder()
+						.acctSchemaId(acctSchemaId)
+						.Ch_Expense_Acct(getOrCreateAccount(clientAndOrgId, acctSchemaId, row, I_C_Charge_Acct.COLUMNNAME_Ch_Expense_Acct))
+						.Ch_Revenue_Acct(getOrCreateAccount(clientAndOrgId, acctSchemaId, row, I_C_Charge_Acct.COLUMNNAME_Ch_Revenue_Acct))
+						.build());
 
 		chargeTable.putOrReplace(identifier, chargeRepository.getById(chargeId));
 	}
 
-	private AccountId getOrCreateAccountId(@NonNull final AcctSchemaId acctSchemaId, @NonNull final StepDefDataIdentifier elementValueIdentifier)
+	private Account getOrCreateAccount(
+			@NonNull final ClientAndOrgId clientAndOrgId,
+			@NonNull final AcctSchemaId acctSchemaId,
+			@NonNull final DataTableRow row,
+			@NonNull final String accountColumnName)
 	{
-		final I_C_ElementValue elementValue = elementValueTable.get(elementValueIdentifier);
-		return accountDAO.getOrCreateOutOfTrx(
-						AccountDimension.builder()
-								.setAcctSchemaId(acctSchemaId)
-								.setC_ElementValue_ID(elementValue.getC_ElementValue_ID())
-								.setAD_Client_ID(Env.getAD_Client_ID(Env.getCtx()))
-								.setAD_Org_ID(OrgId.ANY.getRepoId())
-								.build());
+		final I_C_ElementValue elementValue = elementValueTable.get(row.getAsIdentifier(accountColumnName));
+		final AccountId accountId = accountDAO.getOrCreateOutOfTrx(
+				AccountDimension.builder()
+						.setAcctSchemaId(acctSchemaId)
+						.setC_ElementValue_ID(elementValue.getC_ElementValue_ID())
+						.setAD_Client_ID(clientAndOrgId.getClientId().getRepoId())
+						.setAD_Org_ID(OrgId.ANY.getRepoId())
+						.build());
+		return Account.of(accountId, accountColumnName);
 	}
 
 	/**
@@ -134,8 +142,8 @@ public class C_Charge_StepDef
 
 		if (defaultChargeSysConfigBackup == null)
 		{
-			final String previousValue = sysConfigDAO.getRecordValue(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, SYSTEM_LEVEL).orElse(null);
-			if (previousValue != null && !sysConfigDAO.isRecordActive(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, SYSTEM_LEVEL))
+			final String previousValue = sysConfigBL.getRecordValue(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, SYSTEM_LEVEL).orElse(null);
+			if (previousValue != null && !sysConfigBL.isRecordActive(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, SYSTEM_LEVEL))
 			{
 				// SysConfigDAO.setValue would write into the inactive row without activating it, so the step would have no effect
 				throw new AdempiereException("AD_SysConfig " + InventoryBL.SYSCONFIG_QuickInput_Charge_ID + " exists but is inactive; activate or delete it before running this scenario");
@@ -166,7 +174,7 @@ public class C_Charge_StepDef
 		}
 		else
 		{
-			sysConfigDAO.deleteRecord(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, SYSTEM_LEVEL);
+			sysConfigBL.deleteRecord(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, SYSTEM_LEVEL);
 		}
 	}
 

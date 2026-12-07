@@ -27,6 +27,7 @@ import de.metas.handlingunits.sourcehu.SourceHUsService;
 import de.metas.i18n.AdMessageKey;
 import de.metas.inventory.AggregationType;
 import de.metas.inventory.HUAggregationType;
+import de.metas.inventory.IInventoryDAO;
 import de.metas.inventory.InventoryDocSubType;
 import de.metas.inventory.InventoryId;
 import de.metas.inventory.InventoryLineId;
@@ -88,6 +89,7 @@ public class InventoryService
 	@NonNull private final IDocTypeDAO docTypeDAO = Services.get(IDocTypeDAO.class);
 	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
 	@NonNull private final IWarehouseBL warehouseBL = Services.get(IWarehouseBL.class);
+	@NonNull private final IInventoryDAO inventoryDAO = Services.get(IInventoryDAO.class);
 	@NonNull private final IHUAttributesBL huAttributesBL = Services.get(IHUAttributesBL.class);
 	@NonNull @Getter private final InventoryRepository inventoryRepository = new InventoryRepository();
 	@NonNull HuForInventoryLineFactory huForInventoryLineFactory;
@@ -112,6 +114,20 @@ public class InventoryService
 	public Inventory getById(@NonNull final InventoryId inventoryId)
 	{
 		return inventoryRepository.getById(inventoryId);
+	}
+
+	/**
+	 * @return the reversal document of the given inventory, freshly loaded; fails if the inventory has not been reversed
+	 */
+	@NonNull
+	public I_M_Inventory getReversalRecord(@NonNull final InventoryId inventoryId)
+	{
+		final InventoryId reversalId = InventoryId.ofRepoIdOrNull(inventoryDAO.getById(inventoryId).getReversal_ID());
+		if (reversalId == null)
+		{
+			throw new AdempiereException("M_Inventory " + inventoryId + " has no reversal document");
+		}
+		return inventoryDAO.getById(reversalId);
 	}
 
 	public Inventory toInventory(@NonNull final I_M_Inventory inventoryRecord) {return inventoryRepository.toInventory(inventoryRecord);}
