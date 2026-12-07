@@ -96,6 +96,10 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
  * #L%
  */
 
+/**
+ * Repository Tables: M_Inventory, M_InventoryLine, M_InventoryLine_HU, M_HU_Assignment
+ * Repository Cluster: InventoryRepository, InventoryLoaderAndSaver, InventoryDAO
+ */
 public final class InventoryRepository
 {
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
