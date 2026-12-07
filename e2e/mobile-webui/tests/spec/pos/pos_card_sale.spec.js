@@ -1,4 +1,4 @@
-import { test } from "../../../playwright.config";
+import { test, POS_SCREEN } from "../../../playwright.config";
 import { allure } from 'allure-playwright';
 import { Backend } from "../../utils/screens/Backend";
 import { LoginScreen } from "../../utils/screens/LoginScreen";
@@ -6,6 +6,9 @@ import { POSScreen } from "../../utils/screens/pos/POSScreen";
 import { POSOrderPanel } from "../../utils/screens/pos/POSOrderPanel";
 import { POSPaymentPanel } from "../../utils/screens/pos/POSPaymentPanel";
 import { SumUpStub } from "../../utils/sumupStub";
+
+// POS keeps the larger Pixel 5 screen (see POS_SCREEN in playwright.config.js).
+test.use(POS_SCREEN);
 
 // Paying a till sale by card, against a SumUp stub on the stack's WireMock (see sumupStub.js).
 // WireMock state is global, hence serial, and every test removes its stubs.
