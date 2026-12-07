@@ -25,6 +25,7 @@ import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.MAccount;
 import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -95,34 +96,38 @@ class SAPGLJournalTaxSOPOTypeServiceTest
 		service = new SAPGLJournalTaxSOPOTypeService(mock(SAPGLJournalRepository.class), taxAccountsRepository, elementValueService);
 	}
 
-	@Test
-	void suggest_noTaxAcctRow_fallsBackToAccountType()
+	@Nested
+	class Suggest
 	{
-		when(taxAccountsRepository.getAccountsIfExists(TAX_ID, ACCT_SCHEMA_ID)).thenReturn(Optional.empty());
+		@Test
+		void noTaxAcctRow_fallsBackToAccountType()
+		{
+			when(taxAccountsRepository.getAccountsIfExists(TAX_ID, ACCT_SCHEMA_ID)).thenReturn(Optional.empty());
 
-		// step 3 (line account is the tax credit account => Purchase) is skipped, so the account type Revenue decides
-		assertThat(service.suggest(TAX_ID, ACCT_SCHEMA_ID, LINE_ACCOUNT_ID, PostingSign.DEBIT)).isEqualTo(TaxSOPOType.SALES);
-	}
+			// step 3 (line account is the tax credit account => Purchase) is skipped, so the account type Revenue decides
+			assertThat(service.suggest(TAX_ID, ACCT_SCHEMA_ID, LINE_ACCOUNT_ID, PostingSign.DEBIT)).isEqualTo(TaxSOPOType.SALES);
+		}
 
-	@Test
-	void suggest_withTaxAcctRow_lineAccountIsTaxCreditAccount_isPurchase()
-	{
-		when(taxAccountsRepository.getAccountsIfExists(TAX_ID, ACCT_SCHEMA_ID)).thenReturn(Optional.of(taxAccounts()));
-		givenAccount(DUE_ACCOUNT_ID, DUE_ELEMENT_VALUE_ID);
-		givenAccount(CREDIT_ACCOUNT_ID, CREDIT_ELEMENT_VALUE_ID);
+		@Test
+		void withTaxAcctRow_lineAccountIsTaxCreditAccount_isPurchase()
+		{
+			when(taxAccountsRepository.getAccountsIfExists(TAX_ID, ACCT_SCHEMA_ID)).thenReturn(Optional.of(taxAccounts()));
+			givenAccount(DUE_ACCOUNT_ID, DUE_ELEMENT_VALUE_ID);
+			givenAccount(CREDIT_ACCOUNT_ID, CREDIT_ELEMENT_VALUE_ID);
 
-		assertThat(service.suggest(TAX_ID, ACCT_SCHEMA_ID, LINE_ACCOUNT_ID, PostingSign.DEBIT)).isEqualTo(TaxSOPOType.PURCHASE);
-	}
+			assertThat(service.suggest(TAX_ID, ACCT_SCHEMA_ID, LINE_ACCOUNT_ID, PostingSign.DEBIT)).isEqualTo(TaxSOPOType.PURCHASE);
+		}
 
-	@Test
-	void suggest_otherError_isNotSwallowed()
-	{
-		when(taxAccountsRepository.getAccountsIfExists(TAX_ID, ACCT_SCHEMA_ID)).thenReturn(Optional.of(taxAccounts()));
-		when(accountDAO.getById(DUE_ACCOUNT_ID)).thenThrow(new AdempiereException("broken C_ValidCombination"));
+		@Test
+		void otherError_isNotSwallowed()
+		{
+			when(taxAccountsRepository.getAccountsIfExists(TAX_ID, ACCT_SCHEMA_ID)).thenReturn(Optional.of(taxAccounts()));
+			when(accountDAO.getById(DUE_ACCOUNT_ID)).thenThrow(new AdempiereException("broken C_ValidCombination"));
 
-		assertThatThrownBy(() -> service.suggest(TAX_ID, ACCT_SCHEMA_ID, LINE_ACCOUNT_ID, PostingSign.DEBIT))
-				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining("broken C_ValidCombination");
+			assertThatThrownBy(() -> service.suggest(TAX_ID, ACCT_SCHEMA_ID, LINE_ACCOUNT_ID, PostingSign.DEBIT))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining("broken C_ValidCombination");
+		}
 	}
 
 	private void givenAccount(final AccountId accountId, final ElementValueId elementValueId)

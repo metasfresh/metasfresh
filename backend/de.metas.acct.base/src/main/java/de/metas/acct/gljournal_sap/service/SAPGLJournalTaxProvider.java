@@ -20,27 +20,19 @@ import de.metas.tax.api.Tax;
 import de.metas.tax.api.TaxId;
 import de.metas.util.Services;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.adempiere.exceptions.AdempiereException;
 import org.springframework.stereotype.Service;
 
 @Service
+@RequiredArgsConstructor
 public class SAPGLJournalTaxProvider
 {
 	private final ITaxBL taxBL = Services.get(ITaxBL.class);
 	private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
-	private final TaxAccountsRepository taxAccountsRepository;
-	private final MoneyService moneyService;
-	private final ElementValueService elementValueService;
-
-	public SAPGLJournalTaxProvider(
-			@NonNull final TaxAccountsRepository taxAccountsRepository,
-			@NonNull final MoneyService moneyService,
-			@NonNull final ElementValueService elementValueService)
-	{
-		this.taxAccountsRepository = taxAccountsRepository;
-		this.moneyService = moneyService;
-		this.elementValueService = elementValueService;
-	}
+	@NonNull private final TaxAccountsRepository taxAccountsRepository;
+	@NonNull private final MoneyService moneyService;
+	@NonNull private final ElementValueService elementValueService;
 
 	/**
 	 * @return the line number and the account of the line, as {@code <line> (<C_ElementValue.Value> <C_ElementValue.Name>)}, to name the line in an error message
