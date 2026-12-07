@@ -583,33 +583,33 @@ public class ProcessExecutionResult
 	}
 
 	@Nullable
-	public ReportResultData getReportData()
+	public ReportResultData getSingleReportData()
 	{
 		return getSingleReportOrNull();
 	}
 
 	@Nullable
-	public Resource getReportDataResource()
+	public Resource getSingleReportDataResource()
 	{
 		final ReportResultData reportData = getSingleReportOrNull();
 		return reportData != null ? reportData.getReportData() : null;
 	}
 
 	@JsonIgnore
-	public boolean isReportDataResourceAvailable()
+	public boolean isSingleReportDataAvailable()
 	{
 		return resultFiles != null && !resultFiles.isDownload();
 	}
 
 	@Nullable
-	public String getReportFilename()
+	public String getSingleReportFilename()
 	{
 		final ReportResultData reportData = getSingleReportOrNull();
 		return reportData != null ? reportData.getReportFilename() : null;
 	}
 
 	@Nullable
-	public String getReportContentType()
+	public String getSingleReportContentType()
 	{
 		final ReportResultData reportData = getSingleReportOrNull();
 		return reportData != null ? reportData.getReportContentType() : null;

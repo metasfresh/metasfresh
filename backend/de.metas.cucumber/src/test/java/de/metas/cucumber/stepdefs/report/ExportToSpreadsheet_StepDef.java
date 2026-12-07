@@ -114,7 +114,7 @@ public class ExportToSpreadsheet_StepDef
 				.isFalse();
 
 		// Read the Excel result
-		final Resource reportResource = result.getReportDataResource();
+		final Resource reportResource = result.getSingleReportDataResource();
 		assertThat(reportResource)
 				.as("Process " + processValue + " should produce an Excel file")
 				.isNotNull();

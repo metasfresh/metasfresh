@@ -205,7 +205,7 @@ public class ADProcessPostProcessService
 	{
 		//
 		// If we are not dealing with a report, stop here
-		final ReportResultData reportData = processExecutionResult.getReportData();
+		final ReportResultData reportData = processExecutionResult.getSingleReportData();
 		if (reportData == null || reportData.isEmpty())
 		{
 			return null;
@@ -332,8 +332,8 @@ public class ADProcessPostProcessService
 		{
 			logger.debug("The processExecutionResult specifies reportTempFile={}", reportTempFile);
 			return OpenReportAction.builder()
-					.filename(processExecutionResult.getReportFilename())
-					.contentType(processExecutionResult.getReportContentType())
+					.filename(processExecutionResult.getSingleReportFilename())
+					.contentType(processExecutionResult.getSingleReportContentType())
 					.reportData(reportTempFile)
 					.build();
 		}

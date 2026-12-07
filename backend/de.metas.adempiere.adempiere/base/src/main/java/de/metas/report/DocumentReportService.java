@@ -258,7 +258,7 @@ public class DocumentReportService
 		reportProcessResult.propagateErrorIfAny();
 
 		return ExecuteReportProcessResult.builder()
-				.reportData(reportProcessResult.getReportData())
+				.reportData(reportProcessResult.getSingleReportData())
 				.reportPInstanceId(reportProcessResult.getPinstanceId())
 				.build();
 	}

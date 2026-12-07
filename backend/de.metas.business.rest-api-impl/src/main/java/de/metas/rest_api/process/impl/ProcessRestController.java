@@ -167,17 +167,17 @@ public class ProcessRestController
 				throw new AdempiereException(processExecutionResult.getSummary());
 			}
 		}
-		else if (processExecutionResult.isReportDataResourceAvailable())
+		else if (processExecutionResult.isSingleReportDataAvailable())
 		{
-			final String contentType = Check.isNotBlank(processExecutionResult.getReportContentType())
-					? processExecutionResult.getReportContentType()
+			final String contentType = Check.isNotBlank(processExecutionResult.getSingleReportContentType())
+					? processExecutionResult.getSingleReportContentType()
 					: MediaType.APPLICATION_OCTET_STREAM_VALUE;
 
 			return ResponseEntity.ok()
 					.contentType(MediaType.parseMediaType(contentType))
-					.header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + processExecutionResult.getReportFilename() + "\"")
+					.header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + processExecutionResult.getSingleReportFilename() + "\"")
 					.header(HttpHeaders.ACCEPT_RANGES, "none") // the download is not resumable
-					.body(processExecutionResult.getReportDataResource());
+					.body(processExecutionResult.getSingleReportDataResource());
 		}
 		else
 		{

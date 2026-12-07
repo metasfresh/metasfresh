@@ -66,7 +66,7 @@ public class M_Pricelist_Excel extends JavaProcess
 				.executeSync()
 				.getResult();
 
-		getProcessInfo().getResult().setReportData(result.getReportData());
+		getProcessInfo().getResult().setReportData(result.getSingleReportData());
 
 		return MSG_OK;
 	}

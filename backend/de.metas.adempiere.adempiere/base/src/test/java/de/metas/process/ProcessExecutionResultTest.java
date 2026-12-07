@@ -139,9 +139,9 @@ public class ProcessExecutionResultTest
 		Assertions.assertEquals(result.isRefreshAllAfterExecution(), resultFromJson.isRefreshAllAfterExecution());
 		Assertions.assertEquals(result.isRecreateViewSelectionAfterExecution(), resultFromJson.isRecreateViewSelectionAfterExecution());
 		//
-		Assertions.assertEquals(result.getReportData(), resultFromJson.getReportData());
-		Assertions.assertEquals(result.getReportFilename(), resultFromJson.getReportFilename());
-		Assertions.assertEquals(result.getReportContentType(), resultFromJson.getReportContentType());
+		Assertions.assertEquals(result.getSingleReportData(), resultFromJson.getSingleReportData());
+		Assertions.assertEquals(result.getSingleReportFilename(), resultFromJson.getSingleReportFilename());
+		Assertions.assertEquals(result.getSingleReportContentType(), resultFromJson.getSingleReportContentType());
 		//
 		Assertions.assertEquals(result.getRecordToSelectAfterExecution(), resultFromJson.getRecordToSelectAfterExecution());
 		//
@@ -206,11 +206,11 @@ public class ProcessExecutionResultTest
 		final ProcessExecutionResult result = ProcessExecutionResult.newInstanceForADPInstanceId(PInstanceId.ofRepoId(1));
 		result.setDownloadFiles(downloadFiles());
 
-		assertThat(result.isReportDataResourceAvailable()).isFalse();
-		assertThatThrownBy(result::getReportData).isInstanceOf(AdempiereException.class);
-		assertThatThrownBy(result::getReportDataResource).isInstanceOf(AdempiereException.class);
-		assertThatThrownBy(result::getReportFilename).isInstanceOf(AdempiereException.class);
-		assertThatThrownBy(result::getReportContentType).isInstanceOf(AdempiereException.class);
+		assertThat(result.isSingleReportDataAvailable()).isFalse();
+		assertThatThrownBy(result::getSingleReportData).isInstanceOf(AdempiereException.class);
+		assertThatThrownBy(result::getSingleReportDataResource).isInstanceOf(AdempiereException.class);
+		assertThatThrownBy(result::getSingleReportFilename).isInstanceOf(AdempiereException.class);
+		assertThatThrownBy(result::getSingleReportContentType).isInstanceOf(AdempiereException.class);
 	}
 
 	@Test
@@ -225,6 +225,6 @@ public class ProcessExecutionResultTest
 
 		result.setReportData(new ByteArrayResource(new byte[] {}), "e.pdf", "application/pdf");
 		assertThat(result.getResultFiles()).isNull();
-		assertThat(result.isReportDataResourceAvailable()).isFalse();
+		assertThat(result.isSingleReportDataAvailable()).isFalse();
 	}
 }
