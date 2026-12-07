@@ -1,0 +1,11 @@
+-- SAP GL Journal lines created before SAP_GLJournalLine.TaxSOPOType existed: set the VAT direction to Purchase ('P'),
+-- which reproduces the posting these lines got until now (the tax account was always the input-VAT account).
+-- Not touched: lines without a tax, and old "calculate tax" lines (SAP_CalculateTax=Y, SAP_DetermineTaxBase=N, no Parent_ID);
+-- those keep posting as before and stay empty.
+SELECT backup_table('SAP_GLJournalLine');
+
+UPDATE SAP_GLJournalLine
+SET TaxSOPOType = 'P', Updated = NOW(), UpdatedBy = 99
+WHERE C_Tax_ID IS NOT NULL
+  AND TaxSOPOType IS NULL
+  AND NOT (SAP_CalculateTax = 'Y' AND SAP_DetermineTaxBase = 'N' AND Parent_ID IS NULL);
