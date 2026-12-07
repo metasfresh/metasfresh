@@ -1,6 +1,7 @@
 package de.metas.frontend_testing;
 
 import de.metas.Profiles;
+import de.metas.frontend_testing.doc_outbound.SetDocOutboundLogActiveCommand;
 import de.metas.frontend_testing.expectations.AssertExpectationsCommand;
 import de.metas.frontend_testing.expectations.request.JsonExpectations;
 import de.metas.frontend_testing.expectations.request.JsonExpectationsResponse;
@@ -249,6 +250,18 @@ public class FrontendTestingRestController
 	{
 		callInContext(() -> {
 			SetPPOrderDateStartScheduleCommand.builder()
+					.request(request)
+					.build()
+					.execute();
+			return null;
+		});
+	}
+
+	@PostMapping("docOutboundLog/active")
+	public void setDocOutboundLogActive(@RequestBody @NonNull final SetDocOutboundLogActiveCommand.Request request)
+	{
+		callInContext(() -> {
+			SetDocOutboundLogActiveCommand.builder()
 					.request(request)
 					.build()
 					.execute();
