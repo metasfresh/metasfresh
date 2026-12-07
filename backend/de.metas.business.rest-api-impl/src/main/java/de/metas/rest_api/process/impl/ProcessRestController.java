@@ -23,6 +23,7 @@
 package de.metas.rest_api.process.impl;
 
 import ch.qos.logback.classic.Level;
+import com.google.common.annotations.VisibleForTesting;
 import de.metas.Profiles;
 import de.metas.logging.LogManager;
 import de.metas.process.AdProcessId;
@@ -154,6 +155,15 @@ public class ProcessRestController
 				.body(response);
 	}
 
+	@VisibleForTesting
+	static void assertNotDownloadFiles(@NonNull final ProcessExecutionResult processExecutionResult)
+	{
+		if (processExecutionResult.isDownloadFiles())
+		{
+			throw new AdempiereException("process returns several files; not supported via this API");
+		}
+	}
+
 	private ResponseEntity<?> getResponse(@NonNull final ProcessExecutionResult processExecutionResult)
 	{
 		if (processExecutionResult.isError())
@@ -167,7 +177,10 @@ public class ProcessRestController
 				throw new AdempiereException(processExecutionResult.getSummary());
 			}
 		}
-		else if (processExecutionResult.isSingleReportDataAvailable())
+
+		assertNotDownloadFiles(processExecutionResult);
+
+		if (processExecutionResult.isSingleReportDataAvailable())
 		{
 			final String contentType = Check.isNotBlank(processExecutionResult.getSingleReportContentType())
 					? processExecutionResult.getSingleReportContentType()
