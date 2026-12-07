@@ -17,6 +17,11 @@ import org.springframework.stereotype.Repository;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+/**
+ * Repository Tables: SAP_GLJournal, SAP_GLJournalLine
+ * <p>
+ * Repository Cluster: SAPGLJournalRepository
+ */
 @Repository
 public class SAPGLJournalRepository
 {

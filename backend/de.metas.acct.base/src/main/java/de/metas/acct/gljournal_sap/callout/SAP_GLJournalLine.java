@@ -66,7 +66,7 @@ public class SAP_GLJournalLine implements ITabCallout
 	@CalloutMethod(columnNames = I_SAP_GLJournalLine.COLUMNNAME_C_Tax_ID)
 	public void onC_Tax_ID(final I_SAP_GLJournalLine glJournalLine)
 	{
-		// model getter on purpose: in the webui the header is the parent Document, not yet saved
+		// model getter on purpose: in the webui it returns the parent header Document, incl. unsaved changes
 		final AcctSchemaId acctSchemaId = AcctSchemaId.ofRepoId(glJournalLine.getSAP_GLJournal().getC_AcctSchema_ID());
 		glJournalService.updateTaxSOPOType(glJournalLine, acctSchemaId);
 	}

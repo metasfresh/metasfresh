@@ -141,6 +141,11 @@ public class SAPGLJournalService
 		updateById(glJournalId, glJournal -> glJournal.regenerateTaxLines(taxProvider, currencyConverter));
 	}
 
+	public AcctSchemaId getAcctSchemaId(@NonNull final SAPGLJournalId glJournalId)
+	{
+		return glJournalRepository.getAcctSchemaId(glJournalId);
+	}
+
 	public DocStatus getDocStatus(final SAPGLJournalId glJournalId)
 	{
 		return glJournalRepository.getDocStatus(glJournalId);

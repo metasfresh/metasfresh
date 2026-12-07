@@ -266,7 +266,7 @@ public class Doc_SAPGLJournal extends Doc<DocLine<?>>
 	}
 
 	/**
-	 * A gross line netAndTax to its net and tax amounts (in the journal currency and in the accounting currency), computed once.
+	 * A gross line split into its net and tax amounts (in the journal currency and in the accounting currency), computed once.
 	 */
 	@Value
 	@Builder
