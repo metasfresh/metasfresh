@@ -2,10 +2,10 @@ package de.metas.acct.gljournal_sap.callout;
 
 import de.metas.acct.gljournal_sap.SAPGLJournalCurrencyConversionCtx;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
+import de.metas.acct.gljournal_sap.model.I_SAP_GLJournalLine;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalLoaderAndSaver;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalService;
 import de.metas.acct.model.I_SAP_GLJournal;
-import de.metas.acct.model.I_SAP_GLJournalLine;
 import de.metas.money.Money;
 import de.metas.util.Services;
 import de.metas.util.lang.SeqNo;
@@ -17,7 +17,6 @@ import org.adempiere.ad.callout.api.ICalloutRecord;
 import org.adempiere.ad.callout.spi.IProgramaticCalloutProvider;
 import org.adempiere.ad.ui.spi.ITabCallout;
 import org.adempiere.ad.ui.spi.TabCallout;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.PostConstruct;
@@ -79,7 +78,7 @@ public class SAP_GLJournalLine implements ITabCallout
 	private static SAPGLJournalCurrencyConversionCtx getConversionCtx(final I_SAP_GLJournalLine glJournalLine)
 	{
 		// NOTE: calling model getter because we expect to be fetched from webui Document
-		final I_SAP_GLJournal glJournal = InterfaceWrapperHelper.create(glJournalLine, de.metas.acct.gljournal_sap.model.I_SAP_GLJournalLine.class).getSAP_GLJournal();
+		final I_SAP_GLJournal glJournal = glJournalLine.getSAP_GLJournal();
 
 		return SAPGLJournalLoaderAndSaver.extractConversionCtx(glJournal);
 	}

@@ -1,10 +1,13 @@
 package de.metas.acct.gljournal_sap.service;
 
 import de.metas.acct.Account;
+import de.metas.acct.accounts.TaxAccounts;
 import de.metas.acct.accounts.TaxAccountsRepository;
 import de.metas.acct.accounts.TaxAcctType;
+import de.metas.acct.api.AccountId;
 import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.IAccountDAO;
+import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.gljournal_sap.PostingSign;
 import de.metas.acct.gljournal_sap.SAPGLJournalLine;
 import de.metas.acct.gljournal_sap.TaxSOPOType;
@@ -24,6 +27,8 @@ import lombok.RequiredArgsConstructor;
 import org.adempiere.exceptions.AdempiereException;
 import org.springframework.stereotype.Service;
 
+import java.util.Optional;
+
 @Service
 @RequiredArgsConstructor
 public class SAPGLJournalTaxProvider
@@ -40,14 +45,31 @@ public class SAPGLJournalTaxProvider
 	@NonNull
 	public String describeLine(@NonNull final SAPGLJournalLine line)
 	{
-		final ElementValue elementValue = elementValueService.getById(accountDAO.getElementValueIdByAccountId(line.getAccount().getAccountId()));
+		final ElementValue elementValue = elementValueService.getById(getElementValueId(line.getAccount().getAccountId()));
 		return line.getLine().toInt() + " (" + elementValue.getValue() + " " + elementValue.getName() + ")";
 	}
 
+	@NonNull
+	public Tax getTax(@NonNull final TaxId taxId) {return taxBL.getTaxById(taxId);}
+
 	public boolean isReverseCharge(final TaxId taxId)
 	{
-		final Tax tax = taxBL.getTaxById(taxId);
-		return tax.isReverseCharge();
+		return getTax(taxId).isReverseCharge();
+	}
+
+	/**
+	 * @return the tax accounts, or empty when there is no {@code C_Tax_Acct} row for the tax and the accounting schema
+	 */
+	@NonNull
+	public Optional<TaxAccounts> getTaxAccountsIfExists(@NonNull final TaxId taxId, @NonNull final AcctSchemaId acctSchemaId)
+	{
+		return taxAccountsRepository.getAccountsIfExists(taxId, acctSchemaId);
+	}
+
+	@NonNull
+	public ElementValueId getElementValueId(@NonNull final AccountId accountId)
+	{
+		return accountDAO.getElementValueIdByAccountId(accountId);
 	}
 
 	@NonNull

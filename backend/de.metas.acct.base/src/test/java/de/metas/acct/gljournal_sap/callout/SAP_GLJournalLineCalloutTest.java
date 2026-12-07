@@ -1,10 +1,10 @@
 package de.metas.acct.gljournal_sap.callout;
 
 import de.metas.acct.gljournal_sap.SAPGLJournalCurrencyConversionCtx;
+import de.metas.acct.gljournal_sap.model.I_SAP_GLJournalLine;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalCurrencyConverter;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalService;
 import de.metas.acct.model.I_SAP_GLJournal;
-import de.metas.acct.model.I_SAP_GLJournalLine;
 import de.metas.money.CurrencyId;
 import de.metas.money.Money;
 import org.adempiere.test.AdempiereTestHelper;

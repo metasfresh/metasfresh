@@ -2,10 +2,8 @@ package de.metas.acct.gljournal_sap.service;
 
 import com.google.common.annotations.VisibleForTesting;
 import de.metas.acct.accounts.TaxAccounts;
-import de.metas.acct.accounts.TaxAccountsRepository;
 import de.metas.acct.api.AccountId;
 import de.metas.acct.api.AcctSchemaId;
-import de.metas.acct.api.IAccountDAO;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.gljournal_sap.PostingSign;
 import de.metas.acct.gljournal_sap.SAPGLJournal;
@@ -13,27 +11,25 @@ import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.SAPGLJournalLine;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
 import de.metas.acct.gljournal_sap.TaxSOPOType;
+import de.metas.acct.gljournal_sap.model.I_SAP_GLJournalLine;
 import de.metas.acct.model.I_SAP_GLJournal;
-import de.metas.acct.model.I_SAP_GLJournalLine;
 import de.metas.acct.open_items.FAOpenItemTrxInfo;
 import de.metas.acct.open_items.FAOpenItemsService;
 import de.metas.common.util.CoalesceUtil;
 import de.metas.document.engine.DocStatus;
 import de.metas.elementvalue.AccountType;
 import de.metas.elementvalue.ElementValueService;
-import de.metas.tax.api.ITaxBL;
 import de.metas.tax.api.SOPOType;
 import de.metas.tax.api.Tax;
 import de.metas.tax.api.TaxId;
 import de.metas.util.Check;
-import de.metas.util.Services;
 import de.metas.util.lang.SeqNo;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
@@ -44,34 +40,14 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 @Service
+@RequiredArgsConstructor
 public class SAPGLJournalService
 {
-	private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
-	private final ITaxBL taxBL = Services.get(ITaxBL.class);
-	private final SAPGLJournalRepository glJournalRepository;
-	@Getter
-	private final SAPGLJournalCurrencyConverter currencyConverter;
-	@Getter
-	private final SAPGLJournalTaxProvider taxProvider;
-	private final ElementValueService elementValueService;
-	private final FAOpenItemsService faOpenItemsService;
-	private final TaxAccountsRepository taxAccountsRepository;
-
-	public SAPGLJournalService(
-			@NonNull final SAPGLJournalRepository glJournalRepository,
-			@NonNull final SAPGLJournalCurrencyConverter currencyConverter,
-			@NonNull final SAPGLJournalTaxProvider taxProvider,
-			@NonNull final ElementValueService elementValueService,
-			@NonNull final FAOpenItemsService faOpenItemsService,
-			@NonNull final TaxAccountsRepository taxAccountsRepository)
-	{
-		this.glJournalRepository = glJournalRepository;
-		this.currencyConverter = currencyConverter;
-		this.taxProvider = taxProvider;
-		this.elementValueService = elementValueService;
-		this.faOpenItemsService = faOpenItemsService;
-		this.taxAccountsRepository = taxAccountsRepository;
-	}
+	@NonNull private final SAPGLJournalRepository glJournalRepository;
+	@Getter @NonNull private final SAPGLJournalCurrencyConverter currencyConverter;
+	@Getter @NonNull private final SAPGLJournalTaxProvider taxProvider;
+	@NonNull private final ElementValueService elementValueService;
+	@NonNull private final FAOpenItemsService faOpenItemsService;
 
 	/**
 	 * @return the line number and the account of the line
@@ -244,22 +220,23 @@ public class SAPGLJournalService
 	/**
 	 * @return the suggested VAT direction, or {@code null} when it cannot be decided yet (no account or no posting sign)
 	 */
+	@VisibleForTesting
 	@Nullable
-	public TaxSOPOType suggest(
+	TaxSOPOType suggest(
 			@NonNull final TaxId taxId,
 			@NonNull final AcctSchemaId acctSchemaId,
 			@Nullable final AccountId lineAccountId,
 			@Nullable final PostingSign postingSign)
 	{
-		final Tax tax = taxBL.getTaxById(taxId);
+		final Tax tax = taxProvider.getTax(taxId);
 
-		final ElementValueId lineElementValueId = lineAccountId != null ? getElementValueId(lineAccountId) : null;
+		final ElementValueId lineElementValueId = lineAccountId != null ? taxProvider.getElementValueId(lineAccountId) : null;
 		final AccountType lineAccountType = lineElementValueId != null ? elementValueService.getById(lineElementValueId).getAccountType() : null;
 
 		// no C_Tax_Acct row for this tax and accounting schema: the tax accounts do not take part in the decision
-		final TaxAccounts taxAccounts = taxAccountsRepository.getAccountsIfExists(taxId, acctSchemaId).orElse(null);
-		final ElementValueId taxDueElementValueId = taxAccounts != null ? getElementValueId(taxAccounts.getT_Due_Acct().getAccountId()) : null;
-		final ElementValueId taxCreditElementValueId = taxAccounts != null ? getElementValueId(taxAccounts.getT_Credit_Acct().getAccountId()) : null;
+		final TaxAccounts taxAccounts = taxProvider.getTaxAccountsIfExists(taxId, acctSchemaId).orElse(null);
+		final ElementValueId taxDueElementValueId = taxAccounts != null ? taxProvider.getElementValueId(taxAccounts.getT_Due_Acct().getAccountId()) : null;
+		final ElementValueId taxCreditElementValueId = taxAccounts != null ? taxProvider.getElementValueId(taxAccounts.getT_Credit_Acct().getAccountId()) : null;
 
 		return decide(DecisionContext.builder()
 				.reverseCharge(tax.isReverseCharge())
@@ -290,8 +267,7 @@ public class SAPGLJournalService
 			return;
 		}
 
-		// NOTE: calling model getter because we expect to be fetched from webui Document
-		final I_SAP_GLJournal glJournal = InterfaceWrapperHelper.create(record, de.metas.acct.gljournal_sap.model.I_SAP_GLJournalLine.class).getSAP_GLJournal();
+		final I_SAP_GLJournal glJournal = record.getSAP_GLJournal();
 		final AcctSchemaId acctSchemaId = AcctSchemaId.ofRepoId(glJournal.getC_AcctSchema_ID());
 		final AccountId lineAccountId = AccountId.ofRepoIdOrNull(record.getC_ValidCombination_ID());
 		final String postingSignCode = record.getPostingSign();
@@ -368,11 +344,6 @@ public class SAPGLJournalService
 
 		// 5. debit / credit
 		return context.getPostingSign().isCredit() ? TaxSOPOType.SALES : TaxSOPOType.PURCHASE;
-	}
-
-	private ElementValueId getElementValueId(@NonNull final AccountId accountId)
-	{
-		return accountDAO.getById(accountId).getElementValueId();
 	}
 
 	@Value

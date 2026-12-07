@@ -10,12 +10,13 @@ import de.metas.acct.api.IAccountDAO;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.gljournal_sap.PostingSign;
 import de.metas.acct.gljournal_sap.TaxSOPOType;
+import de.metas.acct.gljournal_sap.model.I_SAP_GLJournalLine;
 import de.metas.acct.model.I_SAP_GLJournal;
-import de.metas.acct.model.I_SAP_GLJournalLine;
 import de.metas.acct.open_items.FAOpenItemsService;
 import de.metas.elementvalue.AccountType;
 import de.metas.elementvalue.ElementValue;
 import de.metas.elementvalue.ElementValueService;
+import de.metas.money.MoneyService;
 import de.metas.organization.OrgId;
 import de.metas.tax.api.ITaxBL;
 import de.metas.tax.api.SOPOType;
@@ -25,7 +26,6 @@ import de.metas.tax.api.TaxId;
 import de.metas.util.Services;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.test.AdempiereTestHelper;
-import org.compiere.model.MAccount;
 import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -112,10 +112,9 @@ class SAPGLJournalServiceTest
 		service = new SAPGLJournalService(
 				mock(SAPGLJournalRepository.class),
 				mock(SAPGLJournalCurrencyConverter.class),
-				mock(SAPGLJournalTaxProvider.class),
+				new SAPGLJournalTaxProvider(taxAccountsRepository, mock(MoneyService.class), elementValueService),
 				elementValueService,
-				mock(FAOpenItemsService.class),
-				taxAccountsRepository);
+				mock(FAOpenItemsService.class));
 	}
 
 	@Nested
@@ -144,7 +143,7 @@ class SAPGLJournalServiceTest
 		void otherError_isNotSwallowed()
 		{
 			when(taxAccountsRepository.getAccountsIfExists(TAX_ID, ACCT_SCHEMA_ID)).thenReturn(Optional.of(taxAccounts()));
-			when(accountDAO.getById(DUE_ACCOUNT_ID)).thenThrow(new AdempiereException("broken C_ValidCombination"));
+			when(accountDAO.getElementValueIdByAccountId(DUE_ACCOUNT_ID)).thenThrow(new AdempiereException("broken C_ValidCombination"));
 
 			assertThatThrownBy(() -> service.suggest(TAX_ID, ACCT_SCHEMA_ID, LINE_ACCOUNT_ID, PostingSign.DEBIT))
 					.isInstanceOf(AdempiereException.class)
@@ -255,9 +254,7 @@ class SAPGLJournalServiceTest
 
 	private void givenAccount(final AccountId accountId, final ElementValueId elementValueId)
 	{
-		final MAccount account = mock(MAccount.class);
-		when(account.getElementValueId()).thenReturn(elementValueId);
-		when(accountDAO.getById(accountId)).thenReturn(account);
+		when(accountDAO.getElementValueIdByAccountId(accountId)).thenReturn(elementValueId);
 	}
 
 	private static TaxAccounts taxAccounts()
