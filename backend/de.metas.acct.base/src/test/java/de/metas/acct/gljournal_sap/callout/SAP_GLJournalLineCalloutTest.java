@@ -1,7 +1,9 @@
 package de.metas.acct.gljournal_sap.callout;
 
 import de.metas.acct.gljournal_sap.SAPGLJournalCurrencyConversionCtx;
+import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalCurrencyConverter;
+import de.metas.acct.gljournal_sap.service.SAPGLJournalRepository;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalService;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalTaxSOPOTypeService;
 import de.metas.acct.model.I_SAP_GLJournal;
@@ -45,6 +47,9 @@ class SAP_GLJournalLineCalloutTest
 		converter = mock(SAPGLJournalCurrencyConverter.class);
 		service = mock(SAPGLJournalService.class);
 		when(service.getCurrencyConverter()).thenReturn(converter);
+		// the real repository reads the saved header from the DB, as in production
+		final SAPGLJournalRepository repository = new SAPGLJournalRepository();
+		when(service.getCurrencyConversionCtx(any(SAPGLJournalId.class))).thenAnswer(invocation -> repository.getCurrencyConversionCtx(invocation.getArgument(0)));
 		callout = new SAP_GLJournalLine(service, mock(SAPGLJournalTaxSOPOTypeService.class));
 	}
 
