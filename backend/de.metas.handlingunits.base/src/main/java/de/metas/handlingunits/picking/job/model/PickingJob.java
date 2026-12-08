@@ -447,6 +447,14 @@ public final class PickingJob implements PickingJobHeaderOrLine
 	@NonNull
 	public PickingJob withTuPickingTarget(
 			@Nullable final PickingJobLineId lineId,
+			@NonNull final UnaryOperator<TUPickingTarget> tuPickingTargetMapper)
+	{
+		return withCurrentPickingTarget(lineId, currentPickingTarget -> currentPickingTarget.withTuPickingTarget(tuPickingTargetMapper));
+	}
+
+	@NonNull
+	public PickingJob withTuPickingTarget(
+			@Nullable final PickingJobLineId lineId,
 			@Nullable final TUPickingTarget tuPickingTarget)
 	{
 		return withCurrentPickingTarget(lineId, currentPickingTarget -> currentPickingTarget.withTuPickingTarget(tuPickingTarget));
