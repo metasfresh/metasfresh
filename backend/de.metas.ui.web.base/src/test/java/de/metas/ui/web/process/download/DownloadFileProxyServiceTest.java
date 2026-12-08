@@ -42,6 +42,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import javax.annotation.Nullable;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -72,6 +73,7 @@ class DownloadFileProxyServiceTest
 		Services.registerService(IArchiveDAO.class, new ArchiveDAO()
 		{
 			@Override
+			@Nullable
 			public I_AD_Archive retrieveArchive(@NonNull final ArchiveId archiveId)
 			{
 				try

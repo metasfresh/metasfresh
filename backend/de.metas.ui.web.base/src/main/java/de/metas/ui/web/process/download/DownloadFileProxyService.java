@@ -126,6 +126,7 @@ public class DownloadFileProxyService
 				: Optional.of(new DownloadFile(file.getFilename(), file.getContentType(), data));
 	}
 
+	@Nullable
 	private Resource archiveData(final ArchiveId archiveId)
 	{
 		// null for a missing archive; any other failure (e.g. DB) propagates instead of turning into a 404
@@ -143,6 +144,7 @@ public class DownloadFileProxyService
 		return bytes != null ? new ByteArrayResource(bytes) : null;
 	}
 
+	@Nullable
 	private static Resource tempFileData(final String tempFilePath)
 	{
 		final File file = new File(tempFilePath);
