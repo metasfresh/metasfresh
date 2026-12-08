@@ -56,8 +56,8 @@ import java.util.concurrent.TimeUnit;
 @Service
 public class DownloadFileProxyService
 {
-	private final IArchiveDAO archiveDAO = Services.get(IArchiveDAO.class);
-	private final IArchiveBL archiveBL = Services.get(IArchiveBL.class);
+	@NonNull private final IArchiveDAO archiveDAO = Services.get(IArchiveDAO.class);
+	@NonNull private final IArchiveBL archiveBL = Services.get(IArchiveBL.class);
 	private final SecureRandom secureRandom = new SecureRandom();
 
 	private final Cache<String, Entry> cache;
