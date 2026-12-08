@@ -11,7 +11,21 @@ import { SLOW_ACTION_TIMEOUT, VERY_SLOW_ACTION_TIMEOUT } from './common';
  * the download capture, the process run, the select-all, and the expected name / bytes of a row's PDF.
  */
 
-export const DOWNLOAD_PROCESS_TESTID = 'quick-action-C_Doc_Outbound_Log_DownloadPDF';
+// bound as a view action (AD_Table_Process.WEBUI_ViewAction=Y), so it is in the view header's "Actions" menu (Alt+1)
+export const DOWNLOAD_PROCESS_TESTID = 'action-C_Doc_Outbound_Log_DownloadPDF';
+const ACTIONS_MENU = '.subheader-container';
+
+/** Opens the view header's "Actions" menu (Alt+1). */
+export const openActionsMenu = async (page) => {
+  // no click elsewhere first: it would clear the row selection the menu's preconditions are computed for
+  await page.keyboard.press('Alt+1');
+  await page.locator(ACTIONS_MENU).waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
+};
+
+export const closeActionsMenu = async (page) => {
+  await page.keyboard.press('Escape');
+  await page.locator(ACTIONS_MENU).waitFor({ state: 'hidden', timeout: SLOW_ACTION_TIMEOUT });
+};
 const ORG_ANY_KEY = '0'; // AD_Org '*'
 const EXTRA_WAIT_AFTER_NOTIFICATION_MS = 2000;
 
@@ -71,7 +85,7 @@ const DOWNLOAD_PAUSE_ALLOWANCE_MS = 1000; // per expected file, on top of the fr
 const MIN_DOWNLOADS_TIMEOUT_MS = 30_000;
 
 /**
- * The selection's process run: starts "Download PDF" from the quick actions, returns the notification text and the downloads.
+ * The selection's process run: starts "Download PDF" from the Actions menu, returns the notification text and the downloads.
  *
  * The frontend starts the files one after another with a pause, so the run waits until `expectedCount` downloads
  * have started (at most 30 s + 1 s per file), then 2 s more to catch a surplus file, then returns every file.
@@ -83,7 +97,7 @@ const MIN_DOWNLOADS_TIMEOUT_MS = 30_000;
 export const runDownloadPdf = async (page, outDir, { expectedCount, notificationFragment }) => {
   await expect(page.locator('.notification-content'), 'notifications of an earlier run are gone').toHaveCount(0, { timeout: SLOW_ACTION_TIMEOUT });
   const capture = startDownloadCapture(page, outDir);
-  await page.getByTestId('quick-action-dropdown-toggle').click();
+  await openActionsMenu(page);
   await page.getByTestId(DOWNLOAD_PROCESS_TESTID).click({ timeout: SLOW_ACTION_TIMEOUT });
   // The process has no parameters, so a start dialog may or may not appear.
   const startButton = page.getByTestId('process-modal-start-button');

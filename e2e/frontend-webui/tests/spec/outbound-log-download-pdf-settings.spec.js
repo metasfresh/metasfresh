@@ -6,7 +6,7 @@ import { Backend } from '../utils/Backend';
 import { OutboundLogFixture } from '../utils/OutboundLogFixture';
 import { selectRows, SLOW_ACTION_TIMEOUT } from '../utils/common';
 import { readZipEntries } from '../utils/ZipReader';
-import { DOWNLOAD_PROCESS_TESTID, expectedPdfName, lastArchiveSha256, rowLocatorOf, runDownloadPdf, selectAllRows, sha256 } from '../utils/DownloadPdfHelpers';
+import { closeActionsMenu, DOWNLOAD_PROCESS_TESTID, openActionsMenu, expectedPdfName, lastArchiveSha256, rowLocatorOf, runDownloadPdf, selectAllRows, sha256 } from '../utils/DownloadPdfHelpers';
 
 /**
  * Outbound Documents: process "Download PDF" (`C_Doc_Outbound_Log_DownloadPDF`), the selection limit
@@ -25,8 +25,8 @@ import { DOWNLOAD_PROCESS_TESTID, expectedPdfName, lastArchiveSha256, rowLocator
 
 const MAX_SELECTION_SIZE = 'de.metas.archive.download.MaxSelectionSize';
 const ZIP_IF_MORE_THAN = 'de.metas.archive.download.ZipIfMoreThan';
-const MASS_PRINT_TESTID = 'quick-action-C_Doc_Outbound_Log_MassPrint';
-const DISABLED_ITEM_CLASS = /quick-actions-item-disabled/;
+const MASS_PRINT_TESTID = 'action-C_Doc_Outbound_Log_MassPrint';
+const DISABLED_ITEM_CLASS = /subheader-item-disabled/;
 
 const writeSettings = async ({ maxSelectionSize, zipIfMoreThan }) => {
   await Backend.setSysconfigs({
@@ -56,35 +56,25 @@ const allureMeta = (story) => {
   allure.tag('en_US');
 };
 
-const openActions = async (page) => {
-  await page.getByTestId('quick-action-dropdown-toggle').click();
-  await page.locator('.quick-actions-dropdown').waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
-};
-
-const closeActions = async (page) => {
-  await page.getByTestId('quick-action-dropdown-toggle').click();
-  await page.locator('.quick-actions-dropdown').waitFor({ state: 'detached', timeout: SLOW_ACTION_TIMEOUT });
-};
-
-/** The greyed-out reason line (`<small>`) of a quick action item. */
+/** The greyed-out reason line (`<small>`) of an Actions menu item. */
 const reasonOf = async (item) => (await item.locator('small').innerText()).trim();
 
 /** Opens the actions list and asserts "Download PDF" is shown greyed out with the given reason. */
 const expectDownloadDisabled = async (page, reason) => {
-  await openActions(page);
+  await openActionsMenu(page);
   const item = page.getByTestId(DOWNLOAD_PROCESS_TESTID);
-  await expect(item, 'Download PDF is offered in the actions list').toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+  await expect(item, 'Download PDF is offered in the Actions menu').toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
   await expect(item, 'Download PDF is greyed out').toHaveClass(DISABLED_ITEM_CLASS);
   expect((await reasonOf(item)).replace(/^\(|\)$/g, '')).toBe(reason);
-  await closeActions(page);
+  await closeActionsMenu(page);
 };
 
 const expectDownloadEnabled = async (page) => {
-  await openActions(page);
+  await openActionsMenu(page);
   const item = page.getByTestId(DOWNLOAD_PROCESS_TESTID);
-  await expect(item, 'Download PDF is offered in the actions list').toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+  await expect(item, 'Download PDF is offered in the Actions menu').toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
   await expect(item, 'Download PDF is enabled').not.toHaveClass(DISABLED_ITEM_CLASS);
-  await closeActions(page);
+  await closeActionsMenu(page);
 };
 
 test.describe('Outbound Documents - Download PDF settings and limits', () => {
@@ -112,14 +102,14 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     }
     await expect(page.locator('tr.row-selected'), 'no row is selected').toHaveCount(0, { timeout: SLOW_ACTION_TIMEOUT });
 
-    await openActions(page);
+    await openActionsMenu(page);
     const massPrint = page.getByTestId(MASS_PRINT_TESTID);
     await expect(massPrint, 'Mass Print PDF is greyed out while no row is selected').toHaveClass(DISABLED_ITEM_CLASS, { timeout: SLOW_ACTION_TIMEOUT });
     const noRowsReason = await reasonOf(massPrint);
     expect(noRowsReason, 'reason of Mass Print PDF').toBeTruthy();
 
     const download = page.getByTestId(DOWNLOAD_PROCESS_TESTID);
-    await expect(download, 'Download PDF is offered in the actions list').toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+    await expect(download, 'Download PDF is offered in the Actions menu').toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
     await expect(download, 'Download PDF is greyed out').toHaveClass(DISABLED_ITEM_CLASS);
     expect(await reasonOf(download), 'reason of Download PDF = reason of Mass Print PDF').toBe(noRowsReason);
   });
