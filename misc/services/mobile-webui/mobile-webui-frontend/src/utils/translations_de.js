@@ -208,7 +208,7 @@ const translations = {
       },
       graiScan: {
         multipleScanned:
-          'Mehrere GRAIs erkannt. Halten Sie den Leser näher an ein einzelnes TU und scannen Sie erneut.',
+          'Mehrere GRAIs erkannt. Halten Sie den Leser näher an eine einzelne TU und scannen Sie erneut.',
         count: '%(scanned)s / %(total)s GRAIs gescannt',
         countExtra: '(%(extra)s extra)',
         countSkipped: '(%(count)s übersprungen — bereits auf dieser Ladeeinheit)',
