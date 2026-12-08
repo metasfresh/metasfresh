@@ -9,7 +9,6 @@ import lombok.NonNull;
 import lombok.Singular;
 import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
-
 import org.adempiere.exceptions.AdempiereException;
 
 import java.util.List;
@@ -48,7 +47,7 @@ public class FormatADMessageCommand
 	}
 
 	/**
-	 * Returns the matching AD_Language from the available languages, never the raw request value; an unknown language is rejected.
+	 * Returns the matching value from the available AD_Languages and rejects an unknown one.
 	 */
 	private String resolveAvailableADLanguage(@NonNull final String requestedADLanguage)
 	{

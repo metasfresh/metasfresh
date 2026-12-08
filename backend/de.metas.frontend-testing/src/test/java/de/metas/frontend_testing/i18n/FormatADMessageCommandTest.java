@@ -31,7 +31,6 @@ public class FormatADMessageCommandTest
 		createADLanguage("en_US", "English", true);
 		createADLanguage("de_DE", "Deutsch", false);
 		languageBL = new LanguageBL();
-		Services.registerService(ILanguageBL.class, languageBL);
 		jsonMapper = JsonObjectMapperHolder.newJsonObjectMapper();
 	}
 
