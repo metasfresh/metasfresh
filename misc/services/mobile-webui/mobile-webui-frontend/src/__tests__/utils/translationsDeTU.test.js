@@ -21,4 +21,12 @@ describe('German texts of the next-TU flow', () => {
   it('no "Kiste" left in the picking texts', () => {
     expect(JSON.stringify(translations_de)).not.toContain('Kiste');
   });
+  it('GRAI scan hint: TU is feminine ("eine einzelne TU")', () => {
+    expect(translations_de.activities.picking.graiScan.multipleScanned).toContain('eine einzelne TU');
+  });
+  it('no masculine/neuter article or case form before TU or LU', () => {
+    expect(JSON.stringify(translations_de)).not.toMatch(
+      /\b(ein|einzelnes|kein|das|Das|neues|Neues|weiteres|Weiteres|offenes|Offenes|aktuelles|einen|einem|keinen|keinem|dem|den) (TU|LU)\b/
+    );
+  });
 });
