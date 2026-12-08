@@ -117,14 +117,14 @@ public class SysConfigDAO implements ISysConfigDAO
 	@Override
 	public OptionalBoolean isActiveExactRow(@NonNull final String name, @NonNull final ClientAndOrgId clientAndOrgId)
 	{
-		final I_AD_SysConfig sysConfig = retrieveExactRow(name, clientAndOrgId);
+		final I_AD_SysConfig sysConfig = retrieveRecord(name, clientAndOrgId).orElse(null);
 		return sysConfig != null ? OptionalBoolean.ofBoolean(sysConfig.isActive()) : OptionalBoolean.UNKNOWN;
 	}
 
 	@Override
 	public void setActiveExactRow(@NonNull final String name, @NonNull final ClientAndOrgId clientAndOrgId, final boolean active)
 	{
-		final I_AD_SysConfig sysConfig = retrieveExactRow(name, clientAndOrgId);
+		final I_AD_SysConfig sysConfig = retrieveRecord(name, clientAndOrgId).orElse(null);
 		if (sysConfig == null || sysConfig.isActive() == active)
 		{
 			return;
