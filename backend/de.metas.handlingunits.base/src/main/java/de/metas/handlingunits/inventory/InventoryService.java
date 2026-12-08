@@ -114,6 +114,15 @@ public class InventoryService
 		return inventoryRepository.getById(inventoryId);
 	}
 
+	/**
+	 * @return the reversal document of the given inventory; fails if the inventory has not been reversed
+	 */
+	@NonNull
+	public I_M_Inventory getReversalRecord(@NonNull final InventoryId inventoryId)
+	{
+		return inventoryRepository.getReversalRecord(inventoryId);
+	}
+
 	public Inventory toInventory(@NonNull final I_M_Inventory inventoryRecord) {return inventoryRepository.toInventory(inventoryRecord);}
 
 	@Nullable
@@ -418,6 +427,15 @@ public class InventoryService
 	public Set<HuId> getAssignedHUIds(@NonNull final InventoryLineId inventoryLineId)
 	{
 		return inventoryRepository.getAssignedHUIds(inventoryLineId);
+	}
+
+	/**
+	 * @return the {@code M_InventoryLine.M_HU_ID} of the given line, or {@code null} if the line has no HU set
+	 */
+	@Nullable
+	public HuId getLineHuId(@NonNull final InventoryLineId inventoryLineId)
+	{
+		return inventoryRepository.getLineHuId(inventoryLineId);
 	}
 
 }
