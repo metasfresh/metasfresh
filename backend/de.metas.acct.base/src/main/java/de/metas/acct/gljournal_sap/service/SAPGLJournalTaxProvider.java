@@ -45,7 +45,7 @@ public class SAPGLJournalTaxProvider
 	@NonNull
 	public String describeLine(@NonNull final SAPGLJournalLine line)
 	{
-		final ElementValue elementValue = elementValueService.getById(getElementValueId(line.getAccount().getAccountId()));
+		final ElementValue elementValue = elementValueService.getById(getElementValueId(line.getAccountId()));
 		return line.getLine().toInt() + " (" + elementValue.getValue() + " " + elementValue.getName() + ")";
 	}
 

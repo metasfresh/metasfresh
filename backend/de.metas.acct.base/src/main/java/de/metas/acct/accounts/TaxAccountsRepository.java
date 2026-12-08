@@ -24,7 +24,7 @@ import java.util.Optional;
 @Repository
 public class TaxAccountsRepository
 {
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 
 	private final CCache<TaxId, ImmutableMap<AcctSchemaId, TaxAccounts>> cache = CCache.<TaxId, ImmutableMap<AcctSchemaId, TaxAccounts>>builder()
 			.tableName(I_C_Tax_Acct.Table_Name)

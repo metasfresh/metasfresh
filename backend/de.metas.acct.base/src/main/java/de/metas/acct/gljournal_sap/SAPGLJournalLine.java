@@ -1,6 +1,7 @@
 package de.metas.acct.gljournal_sap;
 
 import de.metas.acct.Account;
+import de.metas.acct.api.AccountId;
 import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalTaxProvider;
 import de.metas.acct.open_items.FAOpenItemTrxInfo;
@@ -55,6 +56,9 @@ public class SAPGLJournalLine
 	@Nullable @Getter private final FAOpenItemTrxInfo openItemTrxInfo;
 
 	@Getter private final boolean isFieldsReadOnlyInUI;
+
+	@NonNull
+	public AccountId getAccountId() {return account.getAccountId();}
 
 	public SAPGLJournalLineId getIdNotNull()
 	{

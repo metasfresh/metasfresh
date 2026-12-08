@@ -64,6 +64,8 @@ import de.metas.document.IDocTypeDAO;
 import de.metas.document.dimension.Dimension;
 import de.metas.document.engine.IDocument;
 import de.metas.document.engine.IDocumentBL;
+import de.metas.elementvalue.ElementValue;
+import de.metas.elementvalue.ElementValueService;
 import de.metas.money.CurrencyConversionTypeId;
 import de.metas.money.CurrencyId;
 import de.metas.organization.OrgId;
@@ -80,7 +82,6 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.assertj.core.api.SoftAssertions;
 import org.compiere.SpringContextHolder;
-import org.compiere.model.I_C_ElementValue;
 import org.compiere.util.TimeUtil;
 
 import javax.annotation.Nullable;
@@ -127,6 +128,7 @@ public class SAP_GLJournal_StepDef
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
 	@NonNull private final AD_Org_StepDefData orgTable;
 
+	private final ElementValueService elementValueService = SpringContextHolder.instance.getBean(ElementValueService.class);
 	private final SAPGLJournalService glJournalService = SpringContextHolder.instance.getBean(SAPGLJournalService.class);
 	private final CurrencyRepository currencyRepository = SpringContextHolder.instance.getBean(CurrencyRepository.class);
 	private final GLCategoryRepository glCategoryRepository = SpringContextHolder.instance.getBean(GLCategoryRepository.class);
@@ -554,7 +556,7 @@ public class SAP_GLJournal_StepDef
 		final SoftAssertions softly = new SoftAssertions();
 		DataTableRows.of(dataTable).forEach(row -> {
 			final I_SAP_GLJournalLine line = loadLine(glJournalLineTable.getId(row.getAsIdentifier("SAP_GLJournalLine")));
-			final I_C_ElementValue elementValue = InterfaceWrapperHelper.load(getElementValueId(line), I_C_ElementValue.class);
+			final ElementValue elementValue = elementValueService.getById(getElementValueId(line));
 			softly.assertThat(message)
 					.as("error message, to contain the line " + line.getLine() + " and its account " + elementValue.getValue())
 					.contains(line.getLine() + " (" + elementValue.getValue() + " ");

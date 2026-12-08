@@ -240,8 +240,8 @@ public class SAPGLJournalService
 
 		// no C_Tax_Acct row for this tax and accounting schema: the tax accounts do not take part in the decision
 		final TaxAccounts taxAccounts = taxProvider.getTaxAccountsIfExists(taxId, acctSchemaId).orElse(null);
-		final ElementValueId taxDueElementValueId = taxAccounts != null ? taxProvider.getElementValueId(taxAccounts.getT_Due_Acct().getAccountId()) : null;
-		final ElementValueId taxCreditElementValueId = taxAccounts != null ? taxProvider.getElementValueId(taxAccounts.getT_Credit_Acct().getAccountId()) : null;
+		final ElementValueId taxDueElementValueId = taxAccounts != null ? taxProvider.getElementValueId(taxAccounts.getT_Due_AccountId()) : null;
+		final ElementValueId taxCreditElementValueId = taxAccounts != null ? taxProvider.getElementValueId(taxAccounts.getT_Credit_AccountId()) : null;
 
 		return decide(DecisionContext.builder()
 				.isReverseCharge(tax.isReverseCharge())

@@ -10,6 +10,8 @@ import de.metas.document.engine.DocumentHandler;
 import de.metas.document.engine.DocumentTableFields;
 import de.metas.document.engine.IDocument;
 import de.metas.util.Services;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.MPeriod;
@@ -21,12 +23,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.stream.Collectors;
 
+@RequiredArgsConstructor
 public class SAPGLJournalDocumentHandler implements DocumentHandler
 {
-	private final IFactAcctDAO factAcctDAO = Services.get(IFactAcctDAO.class);
-	private final SAPGLJournalService glJournalService;
-
-	public SAPGLJournalDocumentHandler(final SAPGLJournalService glJournalService) {this.glJournalService = glJournalService;}
+	@NonNull private final IFactAcctDAO factAcctDAO = Services.get(IFactAcctDAO.class);
+	@NonNull private final SAPGLJournalService glJournalService;
 
 	private static I_SAP_GLJournal extractRecord(final DocumentTableFields docFields)
 	{

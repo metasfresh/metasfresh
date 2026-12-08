@@ -37,8 +37,8 @@ import java.util.List;
 
 public class Doc_SAPGLJournal extends Doc<DocLine<?>>
 {
-	private final SAPGLJournalTaxProvider glJournalTaxProvider = SpringContextHolder.instance.getBean(SAPGLJournalTaxProvider.class);
-	private final SAPGLJournalCurrencyConverter glJournalCurrencyConverter = SpringContextHolder.instance.getBean(SAPGLJournalCurrencyConverter.class);
+	@NonNull private final SAPGLJournalTaxProvider glJournalTaxProvider = SpringContextHolder.instance.getBean(SAPGLJournalTaxProvider.class);
+	@NonNull private final SAPGLJournalCurrencyConverter glJournalCurrencyConverter = SpringContextHolder.instance.getBean(SAPGLJournalCurrencyConverter.class);
 
 	private SAPGLJournal glJournal;
 
