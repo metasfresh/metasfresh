@@ -24,6 +24,7 @@ import de.metas.handlingunits.picking.job.model.PickingJobStepPickFrom;
 import de.metas.handlingunits.picking.job.model.PickingJobStepPickFromKey;
 import de.metas.handlingunits.picking.job.model.PickingJobStepPickedToHU;
 import de.metas.handlingunits.picking.job.model.PickingJobStepUnpickInfo;
+import de.metas.handlingunits.picking.job.model.TUPickingTarget;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.handlingunits.picking.job.service.external.hu.PickingJobHUService;
 import de.metas.handlingunits.picking.job.service.external.shipmentschedule.PickingJobShipmentScheduleService;
@@ -549,14 +550,12 @@ public class PickingJobUnPickCommand
 	@NonNull
 	private PickingJob reinitializePickingTargetIfDestroyed(final PickingJob pickingJob)
 	{
-		if (isLineLevelPickTarget(pickingJob))
-		{
-			return pickingJob.withLuPickingTarget(lineId, this::reinitializeLUPickingTarget);
-		}
-		else
-		{
-			return pickingJob.withLuPickingTarget(null, this::reinitializeLUPickingTarget);
-		}
+		// LU first, then TU: resetting the LU keeps the TU (see CurrentPickingTarget#withLuPickingTarget),
+		// so a destroyed TU under a live LU is still reset by the TU step below.
+		final PickingJobLineId targetLineId = isLineLevelPickTarget(pickingJob) ? lineId : null;
+		return pickingJob
+				.withLuPickingTarget(targetLineId, this::reinitializeLUPickingTarget)
+				.withTuPickingTarget(targetLineId, this::reinitializeTUPickingTarget);
 	}
 
 	private boolean isLineLevelPickTarget(final PickingJob pickingJob) {return pickingJob.isLineLevelPickTarget();}
@@ -583,5 +582,29 @@ public class PickingJobUnPickCommand
 
 		final HuPackingInstructionsIdAndCaption luPI = huService.getEffectivePackingInstructionsIdAndCaption(lu);
 		return LUPickingTarget.ofPackingInstructions(luPI);
+	}
+
+	@Nullable
+	private TUPickingTarget reinitializeTUPickingTarget(@Nullable final TUPickingTarget tuPickingTarget)
+	{
+		if (tuPickingTarget == null)
+		{
+			return null;
+		}
+
+		final HuId tuId = tuPickingTarget.getTuId();
+		if (tuId == null)
+		{
+			return tuPickingTarget;
+		}
+
+		final I_M_HU tu = huService.getById(tuId);
+		if (!huService.isDestroyedOrEmptyStorage(tu))
+		{
+			return tuPickingTarget;
+		}
+
+		final HuPackingInstructionsIdAndCaption tuPI = huService.getEffectivePackingInstructionsIdAndCaption(tu);
+		return TUPickingTarget.ofPackingInstructions(tuPI.getId(), tuPI.getCaption());
 	}
 }
