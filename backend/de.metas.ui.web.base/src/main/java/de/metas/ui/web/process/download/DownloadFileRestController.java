@@ -26,6 +26,7 @@ import de.metas.ui.web.config.WebConfig;
 import de.metas.ui.web.exceptions.EntityNotFoundException;
 import de.metas.ui.web.session.UserSession;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -41,21 +42,14 @@ import java.nio.charset.StandardCharsets;
  * Serves a file that was registered in {@link DownloadFileProxyService}, addressed by its random token.
  */
 @RestController
+@RequiredArgsConstructor
 @RequestMapping(DownloadFileRestController.ENDPOINT)
 public class DownloadFileRestController
 {
 	public static final String ENDPOINT = WebConfig.ENDPOINT_ROOT + "/files";
 
-	private final UserSession userSession;
-	private final DownloadFileProxyService downloadFileProxyService;
-
-	public DownloadFileRestController(
-			@NonNull final UserSession userSession,
-			@NonNull final DownloadFileProxyService downloadFileProxyService)
-	{
-		this.userSession = userSession;
-		this.downloadFileProxyService = downloadFileProxyService;
-	}
+	@NonNull private final UserSession userSession;
+	@NonNull private final DownloadFileProxyService downloadFileProxyService;
 
 	@GetMapping("/{token}")
 	public ResponseEntity<Resource> getFile(@PathVariable("token") final String token)

@@ -31,7 +31,6 @@ import org.adempiere.archive.ArchiveId;
 import org.adempiere.archive.api.IArchiveBL;
 import org.adempiere.archive.api.IArchiveDAO;
 import org.adempiere.archive.api.impl.ArchiveDAO;
-import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.apache.commons.io.IOUtils;
@@ -65,25 +64,20 @@ class DownloadFileProxyServiceTest
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
-		// The in-memory lookup throws a plain RuntimeException for a missing id; production's loadOutOfTrx returns null,
-		// which ArchiveDAO.retrieveArchive turns into an AdempiereException "@NotFound@". Emulate the latter;
-		// what the tests pin is the service's handling of that AdempiereException.
+		// The in-memory lookup throws a plain RuntimeException for a missing id; production's load returns null.
+		// Emulate production: what the tests pin is the service's handling of that null.
 		Services.registerService(IArchiveDAO.class, new ArchiveDAO()
 		{
 			@Override
-			public <T extends I_AD_Archive> T retrieveArchive(@NonNull final ArchiveId archiveId, @NonNull final Class<T> modelClass)
+			public I_AD_Archive retrieveArchive(@NonNull final ArchiveId archiveId)
 			{
 				try
 				{
-					return super.retrieveArchive(archiveId, modelClass);
-				}
-				catch (final AdempiereException e)
-				{
-					throw e;
+					return super.retrieveArchive(archiveId);
 				}
 				catch (final RuntimeException e)
 				{
-					throw new AdempiereException("@NotFound@ @AD_Archive_ID@: " + archiveId, e);
+					return null;
 				}
 			}
 		});

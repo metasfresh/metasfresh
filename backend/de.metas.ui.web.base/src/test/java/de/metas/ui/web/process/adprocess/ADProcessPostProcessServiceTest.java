@@ -22,6 +22,7 @@
 
 package de.metas.ui.web.process.adprocess;
 
+import com.google.common.collect.ImmutableList;
 import de.metas.process.PInstanceId;
 import de.metas.process.ProcessExecutionResult;
 import de.metas.process.ProcessInfo;
@@ -34,12 +35,9 @@ import de.metas.ui.web.view.IViewsRepository;
 import de.metas.ui.web.view.ViewId;
 import de.metas.ui.web.window.datatypes.WindowId;
 import de.metas.ui.web.window.model.DocumentCollection;
-import de.metas.websocket.sender.WebsocketSender;
 import de.metas.user.UserId;
+import de.metas.websocket.sender.WebsocketSender;
 import lombok.NonNull;
-
-import com.google.common.collect.ImmutableList;
-import java.util.function.Consumer;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.adempiere.test.AdempiereTestWatcher;
@@ -53,12 +51,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mockito;
 
+import java.io.File;
+import java.io.IOException;
+import java.util.function.Consumer;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Covers how {@link ADProcessPostProcessService} invalidates the view a process was run from. */
 @ExtendWith(AdempiereTestWatcher.class)
 class ADProcessPostProcessServiceTest
 {
+	private static final UserId OTHER_USER = UserId.ofRepoId(UserId.METASFRESH.getRepoId() + 1);
 	private static final WindowId windowId = WindowId.of(542175);
 
 	private IViewsRepository viewsRepo;
@@ -133,18 +136,37 @@ class ADProcessPostProcessServiceTest
 
 	/** A DOWNLOAD result must not reach {@code getSingleReportData()}, which throws for it. */
 	@Test
-	void downloadResult_yieldsDownloadFilesActionWithOneTokenPerFile()
+	void downloadResult_yieldsDownloadFilesActionWithOneTokenPerFile() throws IOException
 	{
-		final ProcessInstanceResult result = postProcess(r -> r.setDownloadFiles(ImmutableList.of(
-				ProcessResultFile.builder().filename("a.pdf").contentType("application/pdf").tempFilePath("/tmp/a.pdf").build(),
-				ProcessResultFile.builder().filename("b.zip").contentType("application/zip").tempFilePath("/tmp/b.zip").build())));
+		final File fileA = File.createTempFile("download-a", ".pdf");
+		final File fileB = File.createTempFile("download-b", ".zip");
+		try
+		{
+			final ProcessInstanceResult result = postProcess(r -> r.setDownloadFiles(ImmutableList.of(
+					ProcessResultFile.builder().filename("a.pdf").contentType("application/pdf").tempFilePath(fileA.getAbsolutePath()).build(),
+					ProcessResultFile.builder().filename("b.zip").contentType("application/zip").tempFilePath(fileB.getAbsolutePath()).build())));
 
-		final DownloadFilesAction action = result.getAction(DownloadFilesAction.class);
-		assertThat(action.getFiles()).hasSize(2);
-		assertThat(action.getFiles().get(0).getFilename()).isEqualTo("a.pdf");
-		assertThat(action.getFiles().get(0).getContentType()).isEqualTo("application/pdf");
-		assertThat(action.getFiles().get(1).getFilename()).isEqualTo("b.zip");
-		assertThat(action.getFiles().get(0).getToken()).isNotEmpty().isNotEqualTo(action.getFiles().get(1).getToken());
+			final DownloadFilesAction action = result.getAction(DownloadFilesAction.class);
+			assertThat(action.getFiles()).hasSize(2);
+			assertThat(action.getFiles().get(0).getFilename()).isEqualTo("a.pdf");
+			assertThat(action.getFiles().get(0).getContentType()).isEqualTo("application/pdf");
+			assertThat(action.getFiles().get(1).getFilename()).isEqualTo("b.zip");
+			final String tokenA = action.getFiles().get(0).getToken();
+			final String tokenB = action.getFiles().get(1).getToken();
+			assertThat(tokenA).isNotEmpty().isNotEqualTo(tokenB);
+
+			// the files are registered for the user who ran the process, and for nobody else
+			final DownloadFileProxyService proxyService = SpringContextHolder.instance.getBean(DownloadFileProxyService.class);
+			assertThat(proxyService.getFile(tokenA, UserId.METASFRESH)).isPresent();
+			assertThat(proxyService.getFile(tokenB, UserId.METASFRESH)).isPresent();
+			assertThat(proxyService.getFile(tokenA, OTHER_USER)).isEmpty();
+			assertThat(proxyService.getFile(tokenB, OTHER_USER)).isEmpty();
+		}
+		finally
+		{
+			fileA.delete();
+			fileB.delete();
+		}
 	}
 
 	private ProcessInstanceResult postProcess(@NonNull final Consumer<ProcessExecutionResult> resultCustomizer)
@@ -167,6 +189,7 @@ class ADProcessPostProcessServiceTest
 	private PInstanceId createPInstanceId()
 	{
 		final I_AD_PInstance pinstance = InterfaceWrapperHelper.newInstance(I_AD_PInstance.class);
+		pinstance.setAD_User_ID(UserId.METASFRESH.getRepoId());
 		InterfaceWrapperHelper.saveRecord(pinstance);
 		return PInstanceId.ofRepoId(pinstance.getAD_PInstance_ID());
 	}

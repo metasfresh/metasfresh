@@ -35,7 +35,6 @@ import lombok.Value;
 import org.adempiere.archive.ArchiveId;
 import org.adempiere.archive.api.IArchiveBL;
 import org.adempiere.archive.api.IArchiveDAO;
-import org.adempiere.exceptions.AdempiereException;
 import org.compiere.model.I_AD_Archive;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
@@ -115,14 +114,11 @@ public class DownloadFileProxyService
 
 	private Resource archiveData(final ArchiveId archiveId)
 	{
-		final I_AD_Archive archive;
-		try
+		// null for a missing archive; any other failure (e.g. DB) propagates instead of turning into a 404
+		final I_AD_Archive archive = archiveDAO.retrieveArchive(archiveId);
+		if (archive == null)
 		{
-			archive = archiveDAO.retrieveArchive(archiveId, I_AD_Archive.class);
-		}
-		catch (final AdempiereException e)
-		{
-			return null; // not found
+			return null;
 		}
 		if (!archive.isActive())
 		{
