@@ -221,9 +221,8 @@
 	<variable name="discountmax" class="java.math.BigDecimal" calculation="Highest">
 		<variableExpression><![CDATA[$F{discount}]]></variableExpression>
 	</variable>
-	<variable name="weightSum" class="java.math.BigDecimal" calculation="Sum">
+	<variable name="weightTotal" class="java.math.BigDecimal" incrementType="Group" incrementGroup="m_inout_id" calculation="Sum">
 		<variableExpression><![CDATA[$F{catchweight}]]></variableExpression>
-		<initialValueExpression><![CDATA[new BigDecimal(0)]]></initialValueExpression>
 	</variable>
 	<group name="m_inout_id" isReprintHeaderOnEachPage="true">
 		<groupExpression><![CDATA[$F{inouts}]]></groupExpression>
@@ -964,7 +963,7 @@ $F{shiplocation}
 				<textElement textAlignment="Right">
 					<font fontName="Arial" size="9"/>
 				</textElement>
-				<textFieldExpression><![CDATA[$F{catchweight}]]></textFieldExpression>
+				<textFieldExpression><![CDATA[$V{weightTotal}]]></textFieldExpression>
 			</textField>
 		</band>
 	</lastPageFooter>
