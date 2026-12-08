@@ -22,24 +22,19 @@
 
 package de.metas.archive.process;
 
-import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import com.lowagie.text.Document;
 import com.lowagie.text.pdf.BadPdfFormatException;
 import com.lowagie.text.pdf.PdfCopy;
 import com.lowagie.text.pdf.PdfReader;
-import de.metas.document.archive.DocOutboundLogId;
 import de.metas.document.archive.api.IDocOutboundDAO;
 import de.metas.document.archive.model.I_C_Doc_Outbound_Log;
 import de.metas.process.IProcessPrecondition;
 import de.metas.process.ProcessPreconditionsResolution;
 import de.metas.ui.web.process.adprocess.ViewBasedProcessTemplate;
-import de.metas.ui.web.view.IViewRow;
 import de.metas.ui.web.window.datatypes.DocumentIdsSelection;
 import de.metas.util.Services;
-import de.metas.util.StreamUtils;
 import lombok.NonNull;
-import org.adempiere.ad.dao.QueryLimit;
 import org.adempiere.archive.AdArchive;
 import org.adempiere.archive.ArchiveId;
 import org.adempiere.archive.api.IArchiveBL;
@@ -50,7 +45,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.Collection;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -60,8 +54,6 @@ public class MassConcatenateOutboundPdfs extends ViewBasedProcessTemplate implem
 {
 	private final IArchiveBL archiveBL = Services.get(IArchiveBL.class);
 	private final IDocOutboundDAO docOutboundDAO = Services.get(IDocOutboundDAO.class);
-
-	private static final int CHUNK_SIZE = 500;
 
 	@Override
 	public ProcessPreconditionsResolution checkPreconditionsApplicable()
@@ -100,37 +92,7 @@ public class MassConcatenateOutboundPdfs extends ViewBasedProcessTemplate implem
 	@NonNull
 	private Stream<AdArchive> streamArchivesForFilter()
 	{
-		final DocumentIdsSelection selectedRowIds = getSelectedRowIds();
-		if (selectedRowIds.isEmpty())
-		{
-			// shall not happen
-			return Stream.empty();
-		}
-		else if (selectedRowIds.isAll())
-		{
-			final Stream<? extends IViewRow> rowIdsStream = getView().streamByIds(selectedRowIds, getViewOrderBys(), QueryLimit.NO_LIMIT);
-			return StreamUtils.dice(rowIdsStream, CHUNK_SIZE) // take CHUNK_SIZE Ids at one time and load their archives
-					.flatMap(this::streamArchivesForRows);
-		}
-		else
-		{
-			final ImmutableList<DocOutboundLogId> ids = selectedRowIds.toIdsList(DocOutboundLogId::ofRepoId);
-			return streamArchivesForLogIds(ids);
-		}
-	}
-
-	private Stream<AdArchive> streamArchivesForRows(final List<? extends IViewRow> rows)
-	{
-		final ImmutableList<DocOutboundLogId> logIds = rows.stream()
-				.map(row -> row.getId().toId(DocOutboundLogId::ofRepoId))
-				.collect(ImmutableList.toImmutableList());
-
-		return streamArchivesForLogIds(logIds);
-	}
-
-	private Stream<AdArchive> streamArchivesForLogIds(final ImmutableList<DocOutboundLogId> logIds)
-	{
-		return docOutboundDAO.streamByIdsInOrder(logIds)
+		return OutboundLogSelection.streamLogs(getView(), getSelectedRowIds(), getViewOrderBys(), docOutboundDAO)
 				.filter(I_C_Doc_Outbound_Log::isActive)
 				.map(log -> getLastArchive(log).orElse(null))
 				.filter(Objects::nonNull);

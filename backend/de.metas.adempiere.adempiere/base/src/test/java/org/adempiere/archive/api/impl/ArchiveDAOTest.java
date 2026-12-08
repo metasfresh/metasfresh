@@ -1,0 +1,110 @@
+/*
+ * #%L
+ * de.metas.adempiere.adempiere.base
+ * %%
+ * Copyright (C) 2026 metas GmbH
+ * %%
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation, either version 2 of the
+ * License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this program. If not, see
+ * <http://www.gnu.org/licenses/gpl-2.0.html>.
+ * #L%
+ */
+
+package org.adempiere.archive.api.impl;
+
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import org.adempiere.test.AdempiereTestHelper;
+import org.adempiere.util.lang.impl.TableRecordReference;
+import org.compiere.model.I_AD_Archive;
+import org.compiere.model.I_C_Invoice;
+import org.compiere.model.I_C_Order;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+
+import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
+import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
+import static org.adempiere.model.InterfaceWrapperHelper.setValue;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class ArchiveDAOTest
+{
+	private ArchiveDAO archiveDAO;
+
+	@BeforeEach
+	void init()
+	{
+		AdempiereTestHelper.get().init();
+		archiveDAO = new ArchiveDAO();
+	}
+
+	@SuppressWarnings("SameParameterValue")
+	private I_AD_Archive archive(final TableRecordReference recordRef, final String created, final boolean active)
+	{
+		final I_AD_Archive archive = newInstance(I_AD_Archive.class);
+		archive.setAD_Table_ID(recordRef.getAD_Table_ID());
+		archive.setRecord_ID(recordRef.getRecord_ID());
+		archive.setIsActive(active);
+		saveRecord(archive);
+		// set after the first save, so the save does not overwrite it
+		setValue(archive, I_AD_Archive.COLUMNNAME_Created, Timestamp.from(Instant.parse(created)));
+		saveRecord(archive);
+		return archive;
+	}
+
+	@Test
+	void retrieveLastArchivesByRecordRef_newestActivePerRecord_recordsWithoutArchiveAbsent()
+	{
+		final TableRecordReference order1 = TableRecordReference.of(I_C_Order.Table_Name, 1);
+		final TableRecordReference order2 = TableRecordReference.of(I_C_Order.Table_Name, 2);
+		final TableRecordReference invoice1 = TableRecordReference.of(I_C_Invoice.Table_Name, 1);
+		final TableRecordReference orderWithoutArchive = TableRecordReference.of(I_C_Order.Table_Name, 3);
+		final TableRecordReference notAsked = TableRecordReference.of(I_C_Order.Table_Name, 4);
+
+		archive(order1, "2026-01-01T10:00:00Z", true);
+		final I_AD_Archive order1Newest = archive(order1, "2026-01-02T10:00:00Z", true);
+		archive(order1, "2026-01-03T10:00:00Z", false); // inactive: never the last archive
+		final I_AD_Archive order2Only = archive(order2, "2026-01-01T10:00:00Z", true);
+		final I_AD_Archive invoice1Only = archive(invoice1, "2026-01-01T10:00:00Z", true);
+		archive(notAsked, "2026-01-05T10:00:00Z", true);
+
+		final ImmutableMap<TableRecordReference, I_AD_Archive> result = archiveDAO.retrieveLastArchivesByRecordRef(
+				ImmutableList.of(order1, order2, invoice1, orderWithoutArchive));
+
+		assertThat(result).containsOnlyKeys(order1, order2, invoice1);
+		assertThat(result.get(order1).getAD_Archive_ID()).isEqualTo(order1Newest.getAD_Archive_ID());
+		assertThat(result.get(order2).getAD_Archive_ID()).isEqualTo(order2Only.getAD_Archive_ID());
+		assertThat(result.get(invoice1).getAD_Archive_ID()).isEqualTo(invoice1Only.getAD_Archive_ID());
+	}
+
+	@Test
+	void retrieveLastArchivesByRecordRef_sameCreated_higherIdWins()
+	{
+		final TableRecordReference order1 = TableRecordReference.of(I_C_Order.Table_Name, 1);
+		archive(order1, "2026-01-01T10:00:00Z", true);
+		final I_AD_Archive second = archive(order1, "2026-01-01T10:00:00Z", true);
+
+		final ImmutableMap<TableRecordReference, I_AD_Archive> result = archiveDAO.retrieveLastArchivesByRecordRef(ImmutableList.of(order1));
+
+		assertThat(result.get(order1).getAD_Archive_ID()).isEqualTo(second.getAD_Archive_ID());
+	}
+
+	@Test
+	void retrieveLastArchivesByRecordRef_emptyInput()
+	{
+		assertThat(archiveDAO.retrieveLastArchivesByRecordRef(ImmutableList.of())).isEmpty();
+	}
+}

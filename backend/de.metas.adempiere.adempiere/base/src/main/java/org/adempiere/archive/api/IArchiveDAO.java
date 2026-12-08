@@ -22,6 +22,7 @@ package org.adempiere.archive.api;
  * #L%
  */
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.user.UserId;
 import de.metas.util.ISingletonService;
@@ -32,6 +33,7 @@ import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_AD_Archive;
 
 import javax.annotation.Nullable;
+import java.util.Collection;
 import java.util.List;
 import java.util.Properties;
 
@@ -57,6 +59,14 @@ public interface IArchiveDAO extends ISingletonService
 	 * Retrieve the latest {@code limit} archives, ordered by their {@code Created} timestamp
 	 */
 	List<I_AD_Archive> retrieveLastArchives(Properties ctx, TableRecordReference recordRef, QueryLimit limit);
+
+	/**
+	 * Batch variant of {@link #retrieveLastArchives(Properties, TableRecordReference, QueryLimit)} with limit one:
+	 * the newest active archive per given record (by {@code Created}, then by ID), in two queries for all records.
+	 *
+	 * @return records without an active archive are not in the map
+	 */
+	ImmutableMap<TableRecordReference, I_AD_Archive> retrieveLastArchivesByRecordRef(@NonNull Collection<TableRecordReference> recordRefs);
 
 	/**
 	 * Retrieves the archive with given ID and which is linked to given recordRef.
