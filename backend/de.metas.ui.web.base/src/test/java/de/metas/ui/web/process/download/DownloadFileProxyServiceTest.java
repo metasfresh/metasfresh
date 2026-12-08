@@ -24,6 +24,7 @@ package de.metas.ui.web.process.download;
 
 import com.google.common.base.Ticker;
 import de.metas.process.ProcessResultFile;
+import de.metas.organization.OrgId;
 import de.metas.user.UserId;
 import de.metas.util.Services;
 import lombok.NonNull;
@@ -32,6 +33,8 @@ import org.adempiere.archive.api.IArchiveBL;
 import org.adempiere.archive.api.IArchiveDAO;
 import org.adempiere.archive.api.impl.ArchiveDAO;
 import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.service.ClientId;
+import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
 import org.apache.commons.io.IOUtils;
 import org.compiere.model.I_AD_Archive;
@@ -82,7 +85,12 @@ class DownloadFileProxyServiceTest
 			}
 		});
 		nowNanos = 0;
-		service = new DownloadFileProxyService(new Ticker()
+		service = newService();
+	}
+
+	private DownloadFileProxyService newService()
+	{
+		return new DownloadFileProxyService(new Ticker()
 		{
 			@Override
 			public long read()
@@ -90,6 +98,11 @@ class DownloadFileProxyServiceTest
 				return nowNanos;
 			}
 		});
+	}
+
+	private static void setExpirationSysConfig(final int minutes)
+	{
+		Services.get(ISysConfigBL.class).setValue(DownloadFileProxyService.SYSCONFIG_FileExpirationTimeoutInMinutes, minutes, ClientId.SYSTEM, OrgId.ANY);
 	}
 
 	@AfterEach
@@ -219,6 +232,49 @@ class DownloadFileProxyServiceTest
 		service.register(archiveFile(createArchive(BYTES, true)), USER);
 
 		assertThat(tempFile).doesNotExist();
+	}
+
+	@Test
+	void expiry_isMeasuredFromTheLastAccess()
+	{
+		final String token = service.register(archiveFile(createArchive(BYTES, true)), USER);
+
+		advanceMinutes(50);
+		assertThat(service.getFile(token, USER)).isPresent();
+		advanceMinutes(50); // 100 min after registration, 50 min after the last access
+		assertThat(service.getFile(token, USER)).isPresent();
+		advanceMinutes(61); // 161 min, 61 min after the last access
+		assertThat(service.getFile(token, USER)).isEmpty();
+	}
+
+	@Test
+	void expiry_usesTheConfiguredMinutes()
+	{
+		setExpirationSysConfig(5);
+		service = newService();
+		final String token = service.register(archiveFile(createArchive(BYTES, true)), USER);
+
+		advanceMinutes(4);
+		assertThat(service.getFile(token, USER)).isPresent();
+		advanceMinutes(6);
+		assertThat(service.getFile(token, USER)).isEmpty();
+	}
+
+	@Test
+	void expiry_zeroOrNegativeConfiguredMinutes_fallBackTo60()
+	{
+		for (final int configured : new int[] { 0, -5 })
+		{
+			setExpirationSysConfig(configured);
+			service = newService();
+			nowNanos = 0;
+			final String token = service.register(archiveFile(createArchive(BYTES, true)), USER);
+
+			advanceMinutes(59);
+			assertThat(service.getFile(token, USER)).as("configured %s", configured).isPresent();
+			advanceMinutes(61);
+			assertThat(service.getFile(token, USER)).as("configured %s", configured).isEmpty();
+		}
 	}
 
 	@Test

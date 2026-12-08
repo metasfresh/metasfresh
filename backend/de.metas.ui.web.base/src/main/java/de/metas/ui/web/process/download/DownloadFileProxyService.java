@@ -35,6 +35,7 @@ import lombok.Value;
 import org.adempiere.archive.ArchiveId;
 import org.adempiere.archive.api.IArchiveBL;
 import org.adempiere.archive.api.IArchiveDAO;
+import org.adempiere.service.ISysConfigBL;
 import org.compiere.model.I_AD_Archive;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
@@ -48,13 +49,17 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Maps a random token to one file a process offers for download (an archived PDF or a temporary file).
- * An entry belongs to the user who registered it and expires 60 minutes after its last access.
+ * An entry belongs to the user who registered it and expires after its last access, by default 60 minutes (AD_SysConfig {@value #SYSCONFIG_FileExpirationTimeoutInMinutes}, read once at startup).
  * <p>
  * Deliberately a plain Guava cache, not a {@code CCache}: the cache-reset endpoint must not clear it.
  */
 @Service
 public class DownloadFileProxyService
 {
+	@VisibleForTesting
+	static final String SYSCONFIG_FileExpirationTimeoutInMinutes = "de.metas.ui.web.process.download.FileExpirationTimeoutInMinutes";
+	private static final int DEFAULT_FileExpirationTimeoutInMinutes = 60;
+
 	@NonNull private final IArchiveDAO archiveDAO = Services.get(IArchiveDAO.class);
 	@NonNull private final IArchiveBL archiveBL = Services.get(IArchiveBL.class);
 	private final SecureRandom secureRandom = new SecureRandom();
@@ -70,10 +75,17 @@ public class DownloadFileProxyService
 	DownloadFileProxyService(@NonNull final Ticker ticker)
 	{
 		this.cache = CacheBuilder.newBuilder()
-				.expireAfterAccess(60, TimeUnit.MINUTES)
+				.expireAfterAccess(getFileExpirationTimeoutInMinutes(), TimeUnit.MINUTES)
 				.ticker(ticker)
 				.<String, Entry>removalListener(notification -> deleteTempFile(notification.getValue()))
 				.build();
+	}
+
+	/** A value of 0 or below (Guava rejects a negative duration; 0 would expire every token at once) falls back to the default. */
+	private static int getFileExpirationTimeoutInMinutes()
+	{
+		final int minutes = Services.get(ISysConfigBL.class).getIntValue(SYSCONFIG_FileExpirationTimeoutInMinutes, DEFAULT_FileExpirationTimeoutInMinutes);
+		return minutes > 0 ? minutes : DEFAULT_FileExpirationTimeoutInMinutes;
 	}
 
 	/**
