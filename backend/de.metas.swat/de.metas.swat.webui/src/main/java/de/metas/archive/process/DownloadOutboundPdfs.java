@@ -43,7 +43,7 @@ import lombok.Value;
 import org.adempiere.ad.dao.QueryLimit;
 import org.adempiere.archive.ArchiveId;
 import org.adempiere.archive.api.IArchiveBL;
-import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.archive.api.IArchiveDAO;
 import org.adempiere.service.ISysConfigBL;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.SpringContextHolder;
@@ -77,6 +77,7 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 	private static final int CHUNK_SIZE = 500;
 
 	private final IArchiveBL archiveBL = Services.get(IArchiveBL.class);
+	private final IArchiveDAO archiveDAO = Services.get(IArchiveDAO.class);
 	private final IDocOutboundDAO docOutboundDAO = Services.get(IDocOutboundDAO.class);
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 	private final IMsgBL msgBL = Services.get(IMsgBL.class);
@@ -185,7 +186,7 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 			final ArchiveId archiveId = pdfs.get(i).getArchiveId();
 			// loaded by id when its entry is written, so only one PDF is in memory at a time
 			namedPdfs.add(new OutboundPdfsZipWriter.NamedPdf(entryNames.get(i),
-					() -> archiveBL.getBinaryData(InterfaceWrapperHelper.load(archiveId, I_AD_Archive.class))));
+					() -> archiveBL.getBinaryData(archiveDAO.retrieveArchive(archiveId, I_AD_Archive.class))));
 		}
 		OutboundPdfsZipWriter.writeZip(zipFile, namedPdfs);
 
