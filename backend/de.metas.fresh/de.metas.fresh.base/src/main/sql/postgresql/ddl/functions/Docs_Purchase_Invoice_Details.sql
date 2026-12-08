@@ -201,10 +201,10 @@ FROM C_InvoiceLine il
     -- and these are also the only M_Attributes's instance values that we show
 
          LEFT OUTER JOIN
-     (SELECT DISTINCT ON (C_InvoiceLine_ID) STRING_AGG(att.ai_value, ', ' ORDER BY LENGTH(att.ai_value),att.ai_value) AS Attributes, att.M_AttributeSetInstance_ID, il.c_invoiceline_id
+     (SELECT DISTINCT ON (il.C_InvoiceLine_ID) STRING_AGG(att.at_Name || ': ' || att.ai_value, ', ' ORDER BY LENGTH(att.ai_value),att.ai_value) AS Attributes, att.M_AttributeSetInstance_ID, il.c_invoiceline_id
       FROM c_invoiceline il
-               JOIN m_matchinv mi ON mi.c_invoiceline_id = il.c_invoiceline_id AND mi.isActive = 'Y'
-               JOIN Report.fresh_Attributes att ON mi.m_attributesetinstance_id = att.m_attributesetinstance_id
+               JOIN m_matchinv mi ON mi.c_invoiceline_id = il.c_invoiceline_id
+               JOIN Report.fresh_Attributes(il.M_AttributeSetInstance_ID) att ON TRUE
       WHERE att.IsPrintedInDocument = 'Y'
         AND il.c_invoice_id = p_C_Invoice_ID
         AND il.isActive = 'Y'
