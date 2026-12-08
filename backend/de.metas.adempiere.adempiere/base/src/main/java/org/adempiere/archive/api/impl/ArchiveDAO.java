@@ -139,6 +139,7 @@ public class ArchiveDAO implements IArchiveDAO
 	}
 
 	@Override
+	@Nullable
 	public I_AD_Archive retrieveArchive(@NonNull final ArchiveId archiveId)
 	{
 		return InterfaceWrapperHelper.load(archiveId, I_AD_Archive.class);

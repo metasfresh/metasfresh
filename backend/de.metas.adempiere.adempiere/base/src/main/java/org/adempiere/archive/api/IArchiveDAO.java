@@ -75,6 +75,7 @@ public interface IArchiveDAO extends ISingletonService
 	@Nullable
 	<T> T retrieveReferencedModel(I_AD_Archive archive, Class<T> modelClass);
 
+	@Nullable
 	I_AD_Archive retrieveArchive(ArchiveId archiveId);
 
 	void updatePrintedRecords(ImmutableSet<ArchiveId> ids, UserId userId);
