@@ -32,6 +32,7 @@ import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.attribute.M_AttributeSetInstance_StepDefData;
+import de.metas.cucumber.stepdefs.charge.C_Charge_StepDefData;
 import de.metas.cucumber.stepdefs.context.SharedTestContext;
 import de.metas.cucumber.stepdefs.hu.M_HU_PI_Item_Product_StepDefData;
 import de.metas.cucumber.stepdefs.hu.M_HU_PI_StepDefData;
@@ -76,9 +77,11 @@ import org.adempiere.warehouse.LocatorId;
 import org.adempiere.warehouse.WarehouseId;
 import org.adempiere.warehouse.api.IWarehouseBL;
 import org.compiere.SpringContextHolder;
+import org.compiere.model.I_C_Charge;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Inventory;
 import org.compiere.model.I_M_Product;
+import org.compiere.model.X_M_InventoryLine;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -113,6 +116,7 @@ public class M_Inventory_StepDef
 	@NonNull private final M_HU_PI_Item_Product_StepDefData huPIItemProductTable;
 	@NonNull private final M_HU_PI_StepDefData huPITable;
 	@NonNull private final ShipmentScheduleRecomputeRaceHarness recomputeRaceHarness;
+	@NonNull private final C_Charge_StepDefData chargeTable;
 
 	@Given("metasfresh contains M_Inventories:")
 	public void createInventories(@NonNull final DataTable dataTable)
@@ -122,6 +126,30 @@ public class M_Inventory_StepDef
 				.forEach(this::createInventory);
 	}
 
+	/**
+	 * Adds one inventory line per row to an existing inventory; the inventory is not completed.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (optional) alias for the created M_InventoryLine<br>
+	 *   <b>M_Inventory_ID</b> — (required, identifier-ref) the inventory header, from M_Inventory_StepDefData<br>
+	 *   <b>M_Product_ID</b> — (required, identifier-ref) product, from M_Product_StepDefData or a product id<br>
+	 *   <b>QtyBook</b>, <b>QtyCount</b>, <b>UOM.X12DE355</b> — (required) quantities and their UOM, e.g. "1 PCE"<br>
+	 *   <b>M_Locator_ID</b> — (optional, identifier-ref) default: the default locator of the header's warehouse<br>
+	 *   <b>M_AttributeSetInstance_ID</b> — (optional, identifier-ref)<br>
+	 *   <b>QtyInternalUse</b> — (optional) quantity for an internal-use line<br>
+	 *   <b>C_Charge_ID</b> — (optional, identifier-ref) charge from C_Charge_StepDefData; also sets InventoryType = Charge Account, which is the only type that keeps the charge; default: no charge<br>
+	 *   <b>CostPrice</b> — (optional) sets IsExplicitCostPrice = Y and the line cost price; default: not explicit<br>
+	 *   <b>M_HU_PI_Item_Product_ID</b>, <b>M_LU_HU_PI_ID</b> — (optional, identifier-ref)<br>
+	 *   <b>M_HU_ID</b> — (identifier-ref) sets M_InventoryLine.M_HU_ID from M_HU_StepDefData; required when stock leaves (QtyCount below QtyBook); for an inbound line (QtyCount not below QtyBook) optional, and used only if the identifier already exists in M_HU_StepDefData; this step does not complete the inventory and registers no HU<br>
+	 * @cucumber.depends StepDefData: M_Inventory_StepDefData, M_Product_StepDefData, M_Locator_StepDefData, C_Charge_StepDefData, M_HU_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Given metasfresh contains M_InventoriesLines:
+	 *   | Identifier | M_Inventory_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | C_Charge_ID | M_HU_ID |
+	 *   | line1      | inv1           | p1           | 1       | 0        | PCE          | charge1     | hu1     |
+	 * </pre>
+	 */
 	@Given("metasfresh contains M_InventoriesLines:")
 	public void addNewInventoryLines(@NonNull final io.cucumber.datatable.DataTable dataTable)
 	{
@@ -180,6 +208,25 @@ public class M_Inventory_StepDef
 	{
 		final I_M_Inventory inventory = inventoryTable.get(inventoryIdentifier);
 		documentBL.processEx(inventory, IDocument.ACTION_Reverse_Correct, IDocument.STATUS_Reversed);
+	}
+
+	/**
+	 * Reverses (Reverse-Correct) the inventory and stores its reversal document under a second identifier.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends M_Inventory_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Given the inventory identified by inventory_1 is reversed as inventory_1_reversal
+	 * </pre>
+	 */
+	@Given("^the inventory identified by (.*) is reversed as (.*)$")
+	public void inventory_is_reversed_as(@NonNull final String inventoryIdentifier, @NonNull final String reversalIdentifier)
+	{
+		inventory_is_reversed(inventoryIdentifier);
+
+		final I_M_Inventory reversal = inventoryService.getReversalRecord(inventoryTable.getId(inventoryIdentifier));
+		inventoryTable.putOrReplace(StepDefDataIdentifier.ofString(reversalIdentifier), reversal);
 	}
 
 	@And("the following virtual inventory is created")
@@ -288,6 +335,10 @@ public class M_Inventory_StepDef
 		row.getAsOptionalBigDecimal(I_M_InventoryLine.COLUMNNAME_QtyInternalUse)
 				.ifPresent(inventoryLine::setQtyInternalUse);
 
+		row.getAsOptionalIdentifier(I_M_InventoryLine.COLUMNNAME_C_Charge_ID)
+				.map(chargeTable::get)
+				.ifPresent(charge -> setCharge(inventoryLine, charge));
+
 		row.getAsOptionalBigDecimal(I_M_InventoryLine.COLUMNNAME_CostPrice)
 				.ifPresent(costPrice -> {
 					inventoryLine.setIsExplicitCostPrice(true);
@@ -321,11 +372,40 @@ public class M_Inventory_StepDef
 		return inventoryLine;
 	}
 
+	private static void setCharge(@NonNull final I_M_InventoryLine inventoryLine, @NonNull final I_C_Charge charge)
+	{
+		// the charge is only kept by MInventoryLine.beforeSave for the inventory type "Charge Account"
+		inventoryLine.setInventoryType(X_M_InventoryLine.INVENTORYTYPE_ChargeAccount);
+		inventoryLine.setC_Charge_ID(charge.getC_Charge_ID());
+	}
+
 	private static boolean isInboundTrx(final I_M_InventoryLine inventoryLine)
 	{
 		return inventoryLine.getQtyCount().subtract(inventoryLine.getQtyBook()).signum() >= 0;
 	}
 
+	/**
+	 * Creates a separate inventory for each row, each with one line, and completes it; waits until each inventory is posted.
+	 * The row columns are those of M_Inventories (header) and M_InventoriesLines (line).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>M_Inventory_ID</b> — (required) identifier of the created inventory; also read as the line's header<br>
+	 *   <b>MovementDate</b> — (required) header movement date<br>
+	 *   <b>M_Warehouse_ID</b> — (required, identifier-ref) header warehouse<br>
+	 *   <b>DocumentNo</b> — (optional) default: "not_important"<br>
+	 *   <b>M_Product_ID</b>, <b>QtyBook</b>, <b>QtyCount</b>, <b>UOM.X12DE355</b>, <b>M_Locator_ID</b>, <b>M_AttributeSetInstance_ID</b>, <b>QtyInternalUse</b>, <b>M_HU_PI_Item_Product_ID</b>, <b>M_LU_HU_PI_ID</b> — as step "metasfresh contains M_InventoriesLines:"<br>
+	 *   <b>C_Charge_ID</b> — (optional, identifier-ref) charge from C_Charge_StepDefData; also sets InventoryType = Charge Account, which is the only type that keeps the charge; default: no charge, the line books on the warehouse differences account<br>
+	 *   <b>CostPrice</b> — (optional) sets IsExplicitCostPrice = Y and the line cost price; default: not explicit<br>
+	 *   <b>M_HU_ID</b> — (identifier) required when stock leaves (QtyCount below QtyBook); for an inbound line (count gain) optional, the HU created by the completion is registered under it (M_HU_ID1 … M_HU_ID10 for several HUs)<br>
+	 * @cucumber.depends StepDefData: M_Warehouse_StepDefData, M_Product_StepDefData, M_Locator_StepDefData, C_Charge_StepDefData, M_HU_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Given metasfresh contains single line completed inventories
+	 *   | M_Inventory_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | C_Charge_ID | M_HU_ID |
+	 *   | gain1          | 2021-04-14   | wh             | P1           | 0       | 1        | PCE          | 10        | charge1     | hu1     |
+	 * </pre>
+	 */
 	@Given("metasfresh contains single line completed inventories")
 	public void addSingleLineInventories(@NonNull final DataTable dataTable)
 	{

@@ -1,5 +1,6 @@
 package de.metas.acct.accounts;
 
+import de.metas.acct.api.AccountId;
 import de.metas.acct.api.AcctSchemaId;
 import lombok.Builder;
 import lombok.NonNull;
@@ -16,6 +17,12 @@ public class ChargeAccounts
 	@NonNull AcctSchemaId acctSchemaId;
 	@NonNull Account Ch_Expense_Acct;
 	@NonNull Account Ch_Revenue_Acct;
+
+	@NonNull
+	public AccountId getCh_Expense_AccountId() {return Ch_Expense_Acct.getAccountId();}
+
+	@NonNull
+	public AccountId getCh_Revenue_AccountId() {return Ch_Revenue_Acct.getAccountId();}
 
 	@NonNull
 	public Account getAccountByAmt(@Nullable final BigDecimal chargeAmt)

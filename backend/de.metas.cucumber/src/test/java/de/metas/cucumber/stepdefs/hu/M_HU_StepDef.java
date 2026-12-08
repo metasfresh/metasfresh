@@ -52,6 +52,7 @@ import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.context.SharedTestContext;
 import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.cucumber.stepdefs.inventory.M_InventoryLine_StepDefData;
+import de.metas.cucumber.stepdefs.inventory.M_Inventory_StepDefData;
 import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDefData;
 import de.metas.handlingunits.HUPIItemProductId;
 import de.metas.handlingunits.HuId;
@@ -86,7 +87,6 @@ import de.metas.handlingunits.model.I_M_Picking_Candidate;
 import de.metas.handlingunits.model.X_M_HU_PI_Version;
 import de.metas.handlingunits.rest_api.HandlingUnitsService;
 import de.metas.handlingunits.storage.IHUProductStorage;
-import de.metas.inventory.IInventoryDAO;
 import de.metas.inventory.InventoryLineId;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
@@ -94,6 +94,7 @@ import de.metas.uom.IUOMDAO;
 import de.metas.uom.X12DE355;
 import de.metas.util.Check;
 import de.metas.util.Services;
+import de.metas.util.collections.CollectionUtils;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
@@ -150,6 +151,7 @@ import static de.metas.handlingunits.model.I_M_HU_PI_Version.COLUMNNAME_M_HU_PI_
 import static org.adempiere.model.InterfaceWrapperHelper.load;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.compiere.model.I_M_Inventory.COLUMNNAME_MovementDate;
+import static org.compiere.model.I_M_Inventory.COLUMNNAME_M_Inventory_ID;
 import static org.compiere.model.I_M_Locator.COLUMNNAME_M_Locator_ID;
 import static org.compiere.model.I_M_Product.COLUMNNAME_M_Product_ID;
 
@@ -160,7 +162,6 @@ public class M_HU_StepDef
 	private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 
 	private final InventoryService inventoryService = SpringContextHolder.instance.getBean(InventoryService.class);
-	private final IInventoryDAO inventoryDAO = Services.get(IInventoryDAO.class);
 	private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 	private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
 	private final IHUTrxBL huTrxBL = Services.get(IHUTrxBL.class);
@@ -175,6 +176,7 @@ public class M_HU_StepDef
 	private final M_HU_PI_Version_StepDefData huPiVersionTable;
 	private final M_HU_PI_StepDefData huPiTable;
 	private final M_InventoryLine_StepDefData inventoryLineTable;
+	@NonNull private final M_Inventory_StepDefData inventoryTable;
 	private final M_Locator_StepDefData locatorTable;
 	private final M_Warehouse_StepDefData warehouseTable;
 	private final M_HU_QRCode_StepDefData qrCodesTable;
@@ -425,7 +427,7 @@ public class M_HU_StepDef
 
 	private void findSingleHUForInventoryLine(final int timeoutSec, final DataTableRow row, final InventoryLineId inventoryLineId) throws InterruptedException
 	{
-		final HuId huId = HuId.ofRepoIdOrNull(inventoryDAO.getLineById(inventoryLineId, de.metas.handlingunits.model.I_M_InventoryLine.class).getM_HU_ID());
+		final HuId huId = inventoryService.getLineHuId(inventoryLineId);
 		assertThat(huId).as("inventory line has HU set").isNotNull();
 		final StepDefDataIdentifier huIdentifier = row.getAsIdentifier(COLUMNNAME_M_HU_ID);
 		StepDefUtil.tryAndWait(timeoutSec, 500, () -> loadHU(LoadHURequest.builder()
@@ -814,12 +816,13 @@ public class M_HU_StepDef
 	 * @cucumber.columns
 	 *   <b>M_HU_ID</b> — (required, identifier-ref) alias from M_HU_StepDefData<br>
 	 *   <b>MovementDate</b> — (required) disposal date, e.g., "2022-05-17"<br>
-	 * @cucumber.depends StepDefData: M_HU_StepDefData
+	 *   <b>M_Inventory_ID</b> — (optional, identifier) alias under which the created internal-use inventory is stored in M_Inventory_StepDefData<br>
+	 * @cucumber.depends StepDefData: M_HU_StepDefData, M_Inventory_StepDefData
 	 * @cucumber.example
 	 * <pre>
 	 * Given M_HU are disposed:
-	 *   | M_HU_ID | MovementDate |
-	 *   | vhu_1   | 2022-05-17   |
+	 *   | M_HU_ID | MovementDate | M_Inventory_ID |
+	 *   | vhu_1   | 2022-05-17   | disposal_1     |
 	 * </pre>
 	 */
 	@Given("M_HU are disposed:")
@@ -1239,6 +1242,9 @@ public class M_HU_StepDef
 		);
 
 		assertThat(result.getInventories()).isNotEmpty();
+
+		row.getAsOptionalIdentifier(COLUMNNAME_M_Inventory_ID)
+				.ifPresent(inventoryIdentifier -> inventoryTable.putOrReplace(inventoryIdentifier, CollectionUtils.singleElement(result.getInventories())));
 	}
 
 	@And("load M_HU from REST response JSON path")
