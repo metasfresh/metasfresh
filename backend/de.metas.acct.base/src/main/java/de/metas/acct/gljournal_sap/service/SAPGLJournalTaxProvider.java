@@ -33,8 +33,8 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class SAPGLJournalTaxProvider
 {
-	private final ITaxBL taxBL = Services.get(ITaxBL.class);
-	private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
+	@NonNull private final ITaxBL taxBL = Services.get(ITaxBL.class);
+	@NonNull private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
 	@NonNull private final TaxAccountsRepository taxAccountsRepository;
 	@NonNull private final MoneyService moneyService;
 	@NonNull private final ElementValueService elementValueService;

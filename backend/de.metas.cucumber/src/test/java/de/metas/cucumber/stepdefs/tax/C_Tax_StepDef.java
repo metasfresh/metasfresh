@@ -24,6 +24,7 @@ package de.metas.cucumber.stepdefs.tax;
 
 import de.metas.acct.accounts.TaxAccountsRepository;
 import de.metas.acct.accounts.TaxAcctType;
+import de.metas.acct.accounts.TaxDueAndCreditAccountIds;
 import de.metas.acct.api.AccountId;
 import de.metas.acct.api.AcctSchema;
 import de.metas.acct.api.AcctSchemaId;
@@ -161,7 +162,7 @@ public class C_Tax_StepDef
 
 		final AccountId dueAccountId = elementValueStepDef.getOrCreateAccountId(dueElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID, OrgId.ANY);
 		final AccountId creditAccountId = elementValueStepDef.getOrCreateAccountId(creditElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID, OrgId.ANY);
-		taxAccountsRepository.updateDueAndCreditAccounts(taxId, acctSchema.getId(), dueAccountId, creditAccountId);
+		taxAccountsRepository.updateDueAndCreditAccounts(taxId, acctSchema.getId(), TaxDueAndCreditAccountIds.builder().dueAccountId(dueAccountId).creditAccountId(creditAccountId).build());
 
 		assertThat(getTaxAccountId(taxId, acctSchema.getId(), TaxAcctType.TaxDue))
 				.as("TaxAccountsRepository T_Due_Acct of " + taxId)

@@ -244,7 +244,7 @@ public class SAPGLJournalService
 		final ElementValueId taxCreditElementValueId = taxAccounts != null ? taxProvider.getElementValueId(taxAccounts.getT_Credit_Acct().getAccountId()) : null;
 
 		return decide(DecisionContext.builder()
-				.reverseCharge(tax.isReverseCharge())
+				.isReverseCharge(tax.isReverseCharge())
 				.taxSOPOType(CoalesceUtil.coalesceNotNull(tax.getSopoType(), SOPOType.BOTH))
 				.lineElementValueId(lineElementValueId)
 				.taxDueElementValueId(taxDueElementValueId)
@@ -374,7 +374,7 @@ public class SAPGLJournalService
 	@VisibleForTesting
 	static class DecisionContext
 	{
-		boolean reverseCharge;
+		boolean isReverseCharge;
 		@NonNull SOPOType taxSOPOType;
 		@Nullable ElementValueId lineElementValueId;
 		@Nullable ElementValueId taxDueElementValueId;

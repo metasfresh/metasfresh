@@ -56,8 +56,7 @@ public class TaxAccountsRepository
 	public void updateDueAndCreditAccounts(
 			@NonNull final TaxId taxId,
 			@NonNull final AcctSchemaId acctSchemaId,
-			@NonNull final AccountId dueAccountId,
-			@NonNull final AccountId creditAccountId)
+			@NonNull final TaxDueAndCreditAccountIds accountIds)
 	{
 		final I_C_Tax_Acct record = queryBL.createQueryBuilder(I_C_Tax_Acct.class)
 				.addOnlyActiveRecordsFilter()
@@ -70,8 +69,8 @@ public class TaxAccountsRepository
 			throw new AdempiereException("No Tax accounts defined for " + taxId + " and " + acctSchemaId);
 		}
 
-		record.setT_Due_Acct(dueAccountId.getRepoId());
-		record.setT_Credit_Acct(creditAccountId.getRepoId());
+		record.setT_Due_Acct(accountIds.getDueAccountId().getRepoId());
+		record.setT_Credit_Acct(accountIds.getCreditAccountId().getRepoId());
 		InterfaceWrapperHelper.saveRecord(record);
 
 		cache.remove(taxId);

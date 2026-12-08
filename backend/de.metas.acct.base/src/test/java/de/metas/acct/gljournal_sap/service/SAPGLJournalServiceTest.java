@@ -259,7 +259,7 @@ class SAPGLJournalServiceTest
 
 	private static Arguments decideRow(
 			final String description,
-			final boolean reverseCharge,
+			final boolean isReverseCharge,
 			final SOPOType taxSOPOType,
 			@Nullable final ElementValueId line,
 			@Nullable final ElementValueId due,
@@ -269,7 +269,7 @@ class SAPGLJournalServiceTest
 			@Nullable final TaxSOPOType expected)
 	{
 		return Arguments.of(description, SAPGLJournalService.DecisionContext.builder()
-				.reverseCharge(reverseCharge)
+				.isReverseCharge(isReverseCharge)
 				.taxSOPOType(taxSOPOType)
 				.lineElementValueId(line)
 				.taxDueElementValueId(due)

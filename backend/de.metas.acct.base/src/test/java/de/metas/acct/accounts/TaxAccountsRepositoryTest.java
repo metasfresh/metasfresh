@@ -9,6 +9,7 @@ import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_Tax;
 import org.compiere.model.I_C_Tax_Acct;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
@@ -46,29 +47,41 @@ class TaxAccountsRepositoryTest
 		return TaxId.ofRepoId(tax.getC_Tax_ID());
 	}
 
-	@Test
-	void updateDueAndCreditAccounts_changesOnlyDueAndCredit_andRepositoryReturnsThem()
+	@Nested
+	class UpdateDueAndCreditAccounts
 	{
-		final TaxId taxId = createTaxWithAccounts();
-		assertThat(repository.getAccounts(taxId, acctSchemaId).getT_Due_Acct().getAccountId()).isEqualTo(AccountId.ofRepoId(1));
+		private TaxDueAndCreditAccountIds accountIds(final int dueRepoId, final int creditRepoId)
+		{
+			return TaxDueAndCreditAccountIds.builder()
+					.dueAccountId(AccountId.ofRepoId(dueRepoId))
+					.creditAccountId(AccountId.ofRepoId(creditRepoId))
+					.build();
+		}
 
-		repository.updateDueAndCreditAccounts(taxId, acctSchemaId, AccountId.ofRepoId(10), AccountId.ofRepoId(11));
+		@Test
+		void changesOnlyDueAndCredit_andRepositoryReturnsThem()
+		{
+			final TaxId taxId = createTaxWithAccounts();
+			assertThat(repository.getAccounts(taxId, acctSchemaId).getT_Due_Acct().getAccountId()).isEqualTo(AccountId.ofRepoId(1));
 
-		final TaxAccounts accounts = repository.getAccounts(taxId, acctSchemaId);
-		assertThat(accounts.getT_Due_Acct().getAccountId()).isEqualTo(AccountId.ofRepoId(10));
-		assertThat(accounts.getT_Credit_Acct().getAccountId()).isEqualTo(AccountId.ofRepoId(11));
-		assertThat(accounts.getT_Liability_Acct().getAccountId()).isEqualTo(AccountId.ofRepoId(2));
-		assertThat(accounts.getT_Receivables_Acct().getAccountId()).isEqualTo(AccountId.ofRepoId(4));
-	}
+			repository.updateDueAndCreditAccounts(taxId, acctSchemaId, accountIds(10, 11));
 
-	@Test
-	void updateDueAndCreditAccounts_failsWhenNoTaxAcctRecord()
-	{
-		final I_C_Tax tax = newInstance(I_C_Tax.class);
-		saveRecord(tax);
+			final TaxAccounts accounts = repository.getAccounts(taxId, acctSchemaId);
+			assertThat(accounts.getT_Due_Acct().getAccountId()).isEqualTo(AccountId.ofRepoId(10));
+			assertThat(accounts.getT_Credit_Acct().getAccountId()).isEqualTo(AccountId.ofRepoId(11));
+			assertThat(accounts.getT_Liability_Acct().getAccountId()).isEqualTo(AccountId.ofRepoId(2));
+			assertThat(accounts.getT_Receivables_Acct().getAccountId()).isEqualTo(AccountId.ofRepoId(4));
+		}
 
-		assertThatThrownBy(() -> repository.updateDueAndCreditAccounts(TaxId.ofRepoId(tax.getC_Tax_ID()), acctSchemaId, AccountId.ofRepoId(10), AccountId.ofRepoId(11)))
-				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining("No Tax accounts defined");
+		@Test
+		void failsWhenNoTaxAcctRecord()
+		{
+			final I_C_Tax tax = newInstance(I_C_Tax.class);
+			saveRecord(tax);
+
+			assertThatThrownBy(() -> repository.updateDueAndCreditAccounts(TaxId.ofRepoId(tax.getC_Tax_ID()), acctSchemaId, accountIds(10, 11)))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining("No Tax accounts defined");
+		}
 	}
 }
