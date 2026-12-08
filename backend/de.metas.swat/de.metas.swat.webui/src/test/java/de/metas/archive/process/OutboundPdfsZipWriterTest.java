@@ -24,6 +24,7 @@
 package de.metas.archive.process;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import org.adempiere.exceptions.AdempiereException;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -103,7 +106,7 @@ public class OutboundPdfsZipWriterTest
 		void writesAllEntries() throws IOException
 		{
 			final File target = new File(tempDir, "out.zip");
-			OutboundPdfsZipWriter.writeZip(target, ImmutableList.of(
+			OutboundPdfsZipWriter.writeZip(target, Stream.of(
 					new OutboundPdfsZipWriter.NamedPdf("a.pdf", () -> new byte[] { 1, 2, 3 }),
 					new OutboundPdfsZipWriter.NamedPdf("b.pdf", () -> new byte[] { 4 }),
 					new OutboundPdfsZipWriter.NamedPdf("c.pdf", () -> new byte[] { 5, 6 })));
@@ -119,12 +122,12 @@ public class OutboundPdfsZipWriterTest
 		void entryWithoutData_isLeftOutAndReturned() throws IOException
 		{
 			final File target = new File(tempDir, "partial.zip");
-			final List<String> entryNamesWithoutData = OutboundPdfsZipWriter.writeZip(target, ImmutableList.of(
+			final Set<String> entryNamesWithoutData = OutboundPdfsZipWriter.writeZip(target, Stream.of(
 					new OutboundPdfsZipWriter.NamedPdf("a.pdf", () -> new byte[] { 1 }),
 					new OutboundPdfsZipWriter.NamedPdf("b.pdf", () -> null),
 					new OutboundPdfsZipWriter.NamedPdf("c.pdf", () -> new byte[] { 3 })));
 
-			assertEquals(ImmutableList.of("b.pdf"), entryNamesWithoutData);
+			assertEquals(ImmutableSet.of("b.pdf"), entryNamesWithoutData);
 			final Map<String, byte[]> entries = readEntries(target);
 			assertEquals(ImmutableList.of("a.pdf", "c.pdf"), new ArrayList<>(entries.keySet()));
 		}
@@ -139,7 +142,7 @@ public class OutboundPdfsZipWriterTest
 						throw new RuntimeException("boom");
 					}));
 
-			assertThrows(AdempiereException.class, () -> OutboundPdfsZipWriter.writeZip(target, pdfs));
+			assertThrows(AdempiereException.class, () -> OutboundPdfsZipWriter.writeZip(target, pdfs.stream()));
 			assertFalse(target.exists());
 		}
 
@@ -153,7 +156,7 @@ public class OutboundPdfsZipWriterTest
 						throw new OutOfMemoryError("boom");
 					}));
 
-			assertThrows(OutOfMemoryError.class, () -> OutboundPdfsZipWriter.writeZip(target, pdfs));
+			assertThrows(OutOfMemoryError.class, () -> OutboundPdfsZipWriter.writeZip(target, pdfs.stream()));
 			assertFalse(target.exists());
 		}
 	}

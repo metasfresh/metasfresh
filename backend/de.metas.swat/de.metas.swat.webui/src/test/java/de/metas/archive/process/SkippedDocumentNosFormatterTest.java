@@ -37,7 +37,7 @@ public class SkippedDocumentNosFormatterTest
 {
 	private static List<String> nos(final int n)
 	{
-		return IntStream.rangeClosed(1, n).mapToObj(i -> "D" + i).collect(Collectors.toList());
+		return IntStream.rangeClosed(1, n).mapToObj(number -> "D" + number).collect(Collectors.toList());
 	}
 
 	private static String first10()

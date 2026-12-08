@@ -9,7 +9,6 @@ import de.metas.process.JavaProcess;
 import de.metas.process.Param;
 import de.metas.process.ProcessExecutionResult;
 import de.metas.process.ProcessInfo;
-import de.metas.report.ReportResultData;
 import de.metas.report.server.OutputType;
 
 /*

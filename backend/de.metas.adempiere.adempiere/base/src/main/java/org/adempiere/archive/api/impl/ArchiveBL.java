@@ -62,7 +62,6 @@ import org.compiere.model.X_AD_Client;
 import org.compiere.util.Env;
 import org.springframework.core.io.Resource;
 
-import javax.annotation.Nullable;
 import java.io.InputStream;
 import java.util.Collection;
 import java.util.List;
@@ -402,10 +401,15 @@ public class ArchiveBL implements IArchiveBL
 	}
 
 	@Override
-	@Nullable
-	public I_AD_Archive getArchiveRecordByIdOrNull(@NonNull final ArchiveId archiveId)
+	public Optional<I_AD_Archive> getArchiveRecordById(@NonNull final ArchiveId archiveId)
 	{
-		return archiveDAO.retrieveArchive(archiveId);
+		return Optional.ofNullable(archiveDAO.retrieveArchive(archiveId));
+	}
+
+	@Override
+	public ImmutableMap<ArchiveId, I_AD_Archive> getArchiveRecordsByIds(@NonNull final Collection<ArchiveId> archiveIds)
+	{
+		return archiveDAO.retrieveArchivesByIds(archiveIds);
 	}
 
 	@Override

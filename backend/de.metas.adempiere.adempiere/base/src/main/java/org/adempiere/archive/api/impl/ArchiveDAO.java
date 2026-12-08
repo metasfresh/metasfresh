@@ -62,6 +62,10 @@ import java.util.Properties;
 import static org.adempiere.model.InterfaceWrapperHelper.loadOutOfTrx;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 
+/**
+ * Repository Tables: AD_Archive
+ * Repository Cluster: ArchiveDAO
+ */
 public class ArchiveDAO implements IArchiveDAO
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
@@ -122,36 +126,55 @@ public class ArchiveDAO implements IArchiveDAO
 				.filter(recordsFilter)
 				.create()
 				.listColumns(I_AD_Archive.COLUMNNAME_AD_Archive_ID, I_AD_Archive.COLUMNNAME_AD_Table_ID, I_AD_Archive.COLUMNNAME_Record_ID, I_AD_Archive.COLUMNNAME_Created)
-				.forEach(row -> {
-					final ArchiveCandidate candidate = new ArchiveCandidate(
-							ArchiveId.ofRepoId(NumberUtils.asInt(row.get(I_AD_Archive.COLUMNNAME_AD_Archive_ID), -1)),
-							TimeUtil.asInstantNonNull((Timestamp)row.get(I_AD_Archive.COLUMNNAME_Created)));
-					final TableRecordReference recordRef = TableRecordReference.of(
-							NumberUtils.asInt(row.get(I_AD_Archive.COLUMNNAME_AD_Table_ID), -1),
-							NumberUtils.asInt(row.get(I_AD_Archive.COLUMNNAME_Record_ID), -1));
-					lastByRecordRef.merge(recordRef, candidate, (c1, c2) -> c1.isNewerThan(c2) ? c1 : c2);
-				});
+				.forEach(row -> lastByRecordRef.merge(toRecordRef(row), toArchiveCandidate(row), ArchiveCandidate::newerOf));
 		if (lastByRecordRef.isEmpty())
 		{
 			return ImmutableMap.of();
 		}
 
 		// 2nd query: the last archive records themselves
-		final ImmutableMap<ArchiveId, I_AD_Archive> archivesById = queryBL.createQueryBuilderOutOfTrx(I_AD_Archive.class)
-				.addInArrayFilter(I_AD_Archive.COLUMNNAME_AD_Archive_ID, lastByRecordRef.values().stream().map(ArchiveCandidate::getArchiveId).collect(ImmutableSet.toImmutableSet()))
-				.create()
-				.stream()
-				.collect(ImmutableMap.toImmutableMap(archive -> ArchiveId.ofRepoId(archive.getAD_Archive_ID()), archive -> archive));
+		final ImmutableMap<ArchiveId, I_AD_Archive> archivesById = retrieveArchivesByIds(
+				lastByRecordRef.values().stream().map(ArchiveCandidate::getArchiveId).collect(ImmutableSet.toImmutableSet()));
 
 		final ImmutableMap.Builder<TableRecordReference, I_AD_Archive> result = ImmutableMap.builder();
-		lastByRecordRef.forEach((recordRef, candidate) -> {
+		for (final Map.Entry<TableRecordReference, ArchiveCandidate> recordRefAndCandidate : lastByRecordRef.entrySet())
+		{
+			final ArchiveCandidate candidate = recordRefAndCandidate.getValue();
 			final I_AD_Archive archive = archivesById.get(candidate.getArchiveId());
 			if (archive != null) // deleted between the two queries
 			{
-				result.put(recordRef, archive);
+				result.put(recordRefAndCandidate.getKey(), archive);
 			}
-		});
+		}
 		return result.build();
+	}
+
+	private static TableRecordReference toRecordRef(@NonNull final Map<String, Object> row)
+	{
+		return TableRecordReference.of(
+				NumberUtils.asInt(row.get(I_AD_Archive.COLUMNNAME_AD_Table_ID), -1),
+				NumberUtils.asInt(row.get(I_AD_Archive.COLUMNNAME_Record_ID), -1));
+	}
+
+	private static ArchiveCandidate toArchiveCandidate(@NonNull final Map<String, Object> row)
+	{
+		return new ArchiveCandidate(
+				ArchiveId.ofRepoId(NumberUtils.asInt(row.get(I_AD_Archive.COLUMNNAME_AD_Archive_ID), -1)),
+				TimeUtil.asInstantNonNull((Timestamp)row.get(I_AD_Archive.COLUMNNAME_Created)));
+	}
+
+	@Override
+	public ImmutableMap<ArchiveId, I_AD_Archive> retrieveArchivesByIds(@NonNull final Collection<ArchiveId> archiveIds)
+	{
+		if (archiveIds.isEmpty())
+		{
+			return ImmutableMap.of();
+		}
+		return queryBL.createQueryBuilderOutOfTrx(I_AD_Archive.class)
+				.addInArrayFilter(I_AD_Archive.COLUMNNAME_AD_Archive_ID, archiveIds)
+				.create()
+				.stream()
+				.collect(ImmutableMap.toImmutableMap(archive -> ArchiveId.ofRepoId(archive.getAD_Archive_ID()), archive -> archive));
 	}
 
 	@Value
@@ -164,6 +187,11 @@ public class ArchiveDAO implements IArchiveDAO
 		{
 			final int cmp = created.compareTo(other.created);
 			return cmp != 0 ? cmp > 0 : archiveId.getRepoId() > other.archiveId.getRepoId();
+		}
+
+		static ArchiveCandidate newerOf(@NonNull final ArchiveCandidate candidate, @NonNull final ArchiveCandidate otherCandidate)
+		{
+			return candidate.isNewerThan(otherCandidate) ? candidate : otherCandidate;
 		}
 	}
 

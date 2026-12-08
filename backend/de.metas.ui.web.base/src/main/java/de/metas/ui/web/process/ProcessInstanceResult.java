@@ -1,6 +1,7 @@
 package de.metas.ui.web.process;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.ui.web.process.download.DownloadFileToken;
 import de.metas.process.ProcessExecutionResult;
 import de.metas.ui.web.view.CreateViewRequest;
 import de.metas.ui.web.view.ViewId;
@@ -198,7 +199,7 @@ public class ProcessInstanceResult
 	@Value
 	public static class DownloadFileRef
 	{
-		@NonNull String token;
+		@NonNull DownloadFileToken token;
 		@NonNull String filename;
 		@NonNull String contentType;
 	}

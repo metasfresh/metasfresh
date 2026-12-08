@@ -35,7 +35,6 @@ import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_AD_Archive;
 import org.springframework.core.io.Resource;
 
-import javax.annotation.Nullable;
 import java.io.InputStream;
 import java.util.Collection;
 import java.util.Optional;
@@ -95,10 +94,14 @@ public interface IArchiveBL extends ISingletonService
 	ImmutableMap<TableRecordReference, I_AD_Archive> getLastArchiveRecordsByRecordRef(@NonNull Collection<TableRecordReference> recordRefs);
 
 	/**
-	 * @return {@code null} if there is no archive with the given ID
+	 * @return empty if there is no archive with the given ID
 	 */
-	@Nullable
-	I_AD_Archive getArchiveRecordByIdOrNull(@NonNull ArchiveId archiveId);
+	Optional<I_AD_Archive> getArchiveRecordById(@NonNull ArchiveId archiveId);
+
+	/**
+	 * @return IDs without an archive are not in the map
+	 */
+	ImmutableMap<ArchiveId, I_AD_Archive> getArchiveRecordsByIds(@NonNull Collection<ArchiveId> archiveIds);
 
 	void updatePrintedRecords(ImmutableSet<ArchiveId> ids, UserId userId);
 }

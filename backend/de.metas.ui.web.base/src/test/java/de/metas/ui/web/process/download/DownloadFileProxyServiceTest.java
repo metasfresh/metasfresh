@@ -161,13 +161,13 @@ class DownloadFileProxyServiceTest
 	@Test
 	void unknownToken_isEmpty()
 	{
-		assertThat(service.getFile("0123456789abcdef0123456789abcdef", USER)).isEmpty();
+		assertThat(service.getFile(DownloadFileToken.ofString("0123456789abcdef0123456789abcdef"), USER)).isEmpty();
 	}
 
 	@Test
 	void otherUser_isEmpty()
 	{
-		final String token = service.register(archiveFile(createArchive(BYTES, true)), USER);
+		final DownloadFileToken token = service.register(archiveFile(createArchive(BYTES, true)), USER);
 		assertThat(service.getFile(token, OTHER_USER)).isEmpty();
 		assertThat(service.getFile(token, USER)).isPresent();
 	}
@@ -175,7 +175,7 @@ class DownloadFileProxyServiceTest
 	@Test
 	void after61MinutesWithoutAccess_isEmpty()
 	{
-		final String token = service.register(archiveFile(createArchive(BYTES, true)), USER);
+		final DownloadFileToken token = service.register(archiveFile(createArchive(BYTES, true)), USER);
 		advanceMinutes(61);
 		assertThat(service.getFile(token, USER)).isEmpty();
 	}
@@ -183,7 +183,7 @@ class DownloadFileProxyServiceTest
 	@Test
 	void archiveSource_returnsBytesNameAndContentType() throws IOException
 	{
-		final String token = service.register(archiveFile(createArchive(BYTES, true)), USER);
+		final DownloadFileToken token = service.register(archiveFile(createArchive(BYTES, true)), USER);
 		final DownloadFileProxyService.DownloadFile file = service.getFile(token, USER).orElseThrow(() -> new AssertionError("file expected"));
 		assertThat(file.getFilename()).isEqualTo("a.pdf");
 		assertThat(file.getContentType()).isEqualTo("application/pdf");
@@ -193,28 +193,28 @@ class DownloadFileProxyServiceTest
 	@Test
 	void inactiveArchive_isEmpty()
 	{
-		final String token = service.register(archiveFile(createArchive(BYTES, false)), USER);
+		final DownloadFileToken token = service.register(archiveFile(createArchive(BYTES, false)), USER);
 		assertThat(service.getFile(token, USER)).isEmpty();
 	}
 
 	@Test
 	void unknownArchiveId_isEmpty()
 	{
-		final String token = service.register(archiveFile(ArchiveId.ofRepoId(999999)), USER);
+		final DownloadFileToken token = service.register(archiveFile(ArchiveId.ofRepoId(999999)), USER);
 		assertThat(service.getFile(token, USER)).isEmpty();
 	}
 
 	@Test
 	void archiveWithNullBinaryData_isEmpty()
 	{
-		final String token = service.register(archiveFile(createArchive(null, true)), USER);
+		final DownloadFileToken token = service.register(archiveFile(createArchive(null, true)), USER);
 		assertThat(service.getFile(token, USER)).isEmpty();
 	}
 
 	@Test
 	void tempFileSource_sameBytesOnTwoGets() throws IOException
 	{
-		final String token = service.register(tempFileResult(), USER);
+		final DownloadFileToken token = service.register(tempFileResult(), USER);
 		assertThat(bytesOf(service.getFile(token, USER).get())).isEqualTo(BYTES);
 		assertThat(bytesOf(service.getFile(token, USER).get())).isEqualTo(BYTES);
 	}
@@ -222,7 +222,7 @@ class DownloadFileProxyServiceTest
 	@Test
 	void missingTempFile_isEmpty() throws IOException
 	{
-		final String token = service.register(tempFileResult(), USER);
+		final DownloadFileToken token = service.register(tempFileResult(), USER);
 		assertThat(tempFile.delete()).isTrue();
 		assertThat(service.getFile(token, USER)).isEmpty();
 	}
@@ -245,7 +245,7 @@ class DownloadFileProxyServiceTest
 		@Test
 		void isMeasuredFromTheLastAccess()
 		{
-			final String token = service.register(archiveFile(createArchive(BYTES, true)), USER);
+			final DownloadFileToken token = service.register(archiveFile(createArchive(BYTES, true)), USER);
 
 			advanceMinutes(50);
 			assertThat(service.getFile(token, USER)).isPresent();
@@ -260,7 +260,7 @@ class DownloadFileProxyServiceTest
 		{
 			setExpirationSysConfig(5);
 			service = newService();
-			final String token = service.register(archiveFile(createArchive(BYTES, true)), USER);
+			final DownloadFileToken token = service.register(archiveFile(createArchive(BYTES, true)), USER);
 
 			advanceMinutes(4);
 			assertThat(service.getFile(token, USER)).isPresent();
@@ -276,7 +276,7 @@ class DownloadFileProxyServiceTest
 				setExpirationSysConfig(configured);
 				service = newService();
 				nowNanos = 0;
-				final String token = service.register(archiveFile(createArchive(BYTES, true)), USER);
+				final DownloadFileToken token = service.register(archiveFile(createArchive(BYTES, true)), USER);
 
 				advanceMinutes(59);
 				assertThat(service.getFile(token, USER)).as("configured %s", configured).isPresent();
@@ -290,11 +290,11 @@ class DownloadFileProxyServiceTest
 	void tokens_areUnique_and32HexChars()
 	{
 		final ProcessResultFile file = archiveFile(ArchiveId.ofRepoId(1));
-		final Set<String> tokens = new HashSet<>();
+		final Set<DownloadFileToken> tokens = new HashSet<>();
 		for (int i = 0; i < 1000; i++)
 		{
-			final String token = service.register(file, USER);
-			assertThat(token).matches("[0-9a-f]{32}");
+			final DownloadFileToken token = service.register(file, USER);
+			assertThat(token.getAsString()).matches("[0-9a-f]{32}");
 			tokens.add(token);
 		}
 		assertThat(tokens).hasSize(1000);

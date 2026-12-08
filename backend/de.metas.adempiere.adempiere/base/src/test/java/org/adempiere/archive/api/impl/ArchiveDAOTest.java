@@ -24,6 +24,7 @@ package org.adempiere.archive.api.impl;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import org.adempiere.archive.ArchiveId;
 import org.adempiere.test.AdempiereTestHelper;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_AD_Archive;
@@ -52,7 +53,6 @@ class ArchiveDAOTest
 		archiveDAO = new ArchiveDAO();
 	}
 
-	@SuppressWarnings("SameParameterValue")
 	private I_AD_Archive archive(final TableRecordReference recordRef, final String created, final boolean isActive)
 	{
 		final I_AD_Archive archive = newInstance(I_AD_Archive.class);
@@ -111,5 +111,18 @@ class ArchiveDAOTest
 		{
 			assertThat(archiveDAO.retrieveLastArchivesByRecordRef(ImmutableList.of())).isEmpty();
 		}
+	}
+
+	@Test
+	void retrieveArchivesByIds_unknownIdsAbsent()
+	{
+		final I_AD_Archive archive1 = archive(TableRecordReference.of(I_C_Order.Table_Name, 1), "2026-01-01T10:00:00Z", true);
+		final I_AD_Archive archive2 = archive(TableRecordReference.of(I_C_Order.Table_Name, 2), "2026-01-01T10:00:00Z", false);
+		final ArchiveId archiveId1 = ArchiveId.ofRepoId(archive1.getAD_Archive_ID());
+		final ArchiveId archiveId2 = ArchiveId.ofRepoId(archive2.getAD_Archive_ID());
+
+		final ImmutableMap<ArchiveId, I_AD_Archive> result = archiveDAO.retrieveArchivesByIds(ImmutableList.of(archiveId1, archiveId2, ArchiveId.ofRepoId(999999)));
+
+		assertThat(result).containsOnlyKeys(archiveId1, archiveId2);
 	}
 }

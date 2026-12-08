@@ -6,7 +6,7 @@ import { Backend } from '../utils/Backend';
 import { OutboundLogFixture, OUTBOUND_LOG_WINDOW_ID } from '../utils/OutboundLogFixture';
 import { getFieldData, getTabRows } from '../utils/WebAPIValidation';
 import { selectRows, SLOW_ACTION_TIMEOUT } from '../utils/common';
-import { expectedPdfName, lastArchiveSha256, rowLocatorOf, runDownloadPdf, selectAllRows, sha256 } from '../utils/DownloadPdfHelpers';
+import { downloadPdfMessages, expectedPdfName, lastArchiveSha256, rowLocatorOf, runDownloadPdf, selectAllRows, sha256 } from '../utils/DownloadPdfHelpers';
 
 /**
  * Outbound Documents: process "Download PDF" (`C_Doc_Outbound_Log_DownloadPDF`), main flow with the default
@@ -38,9 +38,11 @@ const readLogState = async (rows) => {
 const OUTBOUND_LOG_LINES_TAB_ID = 'AD_Tab-540475';
 
 const sendTests = [
-  { language: 'en_US', label: 'English', sent: (n) => `PDFs sent as separate files: ${n}` },
-  { language: 'de_DE', label: 'German', sent: (n) => `PDFs als einzelne Dateien gesendet: ${n}` },
+  { language: 'en_US', label: 'English' },
+  { language: 'de_DE', label: 'German' },
 ];
+
+const messagesEn = downloadPdfMessages('en_US');
 
 const allureMeta = (story, language) => {
   allure.epic('E0280: Document and Email Management');
@@ -58,7 +60,7 @@ test.describe('Outbound Documents - Download PDF', () => {
     await Backend.setSysconfigs({ SKIP_WP_PROCESSOR_FOR_AUTOMATION: 'N' });
   });
 
-  for (const { language, label, sent } of sendTests) {
+  for (const { language, label } of sendTests) {
     test(`3 selected rows, then all 20 rows are downloaded as separate PDFs (${label})`, async ({ page }, testInfo) => {
       allureMeta('Download PDF on selected outbound documents sends one file per PDF', language);
       test.setTimeout(600_000);
@@ -75,8 +77,10 @@ test.describe('Outbound Documents - Download PDF', () => {
       // === (a) 3 rows of page 1 ===
       const selected = rows.slice(0, 3);
       await selectRows(selected.map((row) => rowLocatorOf(page, row)));
-      const resultA = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads-a'), { expectedCount: 3, notificationFragment: sent(3) });
-      expect(resultA.notificationText).toBe(sent(3));
+      const messages = downloadPdfMessages(language);
+      const sentA = await messages.sentAsSeparateFiles(3);
+      const resultA = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads-a'), { expectedCount: 3, notificationFragment: sentA });
+      expect(resultA.notificationText).toBe(sentA);
       await expectDownloads(page, selected, resultA.downloads);
       if (shouldCheckState) {
         expect(await readLogState(rows), 'C_Doc_Outbound_Log.DateLastPrint, DateLastEMail and C_Doc_Outbound_Log_Line count after run (a)').toEqual(stateBefore);
@@ -85,8 +89,9 @@ test.describe('Outbound Documents - Download PDF', () => {
       // === (b) "select all": 20 rows over both pages (a reload of the list clears the selection of (a)) ===
       await OutboundLogFixture.openFilteredOutboundLog(page, bpartnerName);
       await selectAllRows(page, 20);
-      const resultB = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads-b'), { expectedCount: 20, notificationFragment: sent(20) });
-      expect(resultB.notificationText).toBe(sent(20));
+      const sentB = await messages.sentAsSeparateFiles(20);
+      const resultB = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads-b'), { expectedCount: 20, notificationFragment: sentB });
+      expect(resultB.notificationText).toBe(sentB);
       await expectDownloads(page, rows, resultB.downloads);
 
       // === no data change (no print mark, no e-mail, no history line) ===
@@ -107,8 +112,8 @@ test.describe('Outbound Documents - Download PDF', () => {
     // one of 5 rows has no PDF: 4 files, the row named
     await OutboundLogFixture.deactivateArchives(rows[1]);
     await selectRows(rows.map((row) => rowLocatorOf(page, row)));
-    const expectedOne = `PDFs sent as separate files: 4. Without PDF skipped (1): ${rows[1].documentNo}`;
-    const resultOne = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads-one'), { expectedCount: 4, notificationFragment: 'Without PDF skipped' });
+    const expectedOne = `${await messagesEn.sentAsSeparateFiles(4)}. ${await messagesEn.skippedWithoutPdf(1, rows[1].documentNo)}`;
+    const resultOne = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads-one'), { expectedCount: 4, notificationFragment: expectedOne });
     expect(resultOne.notificationText).toBe(expectedOne);
     await expectDownloads(
       page,
@@ -121,8 +126,8 @@ test.describe('Outbound Documents - Download PDF', () => {
     // a reload of the list clears the selection of the first run
     await OutboundLogFixture.openFilteredOutboundLog(page, bpartnerName);
     await selectRows([rowLocatorOf(page, rows[1]), rowLocatorOf(page, rows[3])]);
-    const expectedNone = `Without PDF skipped (2): ${rows[1].documentNo}, ${rows[3].documentNo}`;
-    const resultNone = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads-none'), { expectedCount: 0, notificationFragment: 'Without PDF skipped' });
+    const expectedNone = await messagesEn.skippedWithoutPdf(2, `${rows[1].documentNo}, ${rows[3].documentNo}`);
+    const resultNone = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads-none'), { expectedCount: 0, notificationFragment: expectedNone });
     expect(resultNone.notificationText).toBe(expectedNone);
     expect(resultNone.downloads, 'files of two rows without PDF').toHaveLength(0);
   });
@@ -141,8 +146,9 @@ test.describe('Outbound Documents - Download PDF', () => {
     await showInactiveRows(page);
     await selectRows(rows.map((row) => rowLocatorOf(page, row)));
 
-    const result = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads'), { expectedCount: 3, notificationFragment: 'PDFs sent as separate files' });
-    expect(result.notificationText).toBe('PDFs sent as separate files: 3');
+    const expected = await messagesEn.sentAsSeparateFiles(3);
+    const result = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads'), { expectedCount: 3, notificationFragment: expected });
+    expect(result.notificationText).toBe(expected);
     await expectDownloads(page, rows, result.downloads);
   });
 
@@ -160,8 +166,8 @@ test.describe('Outbound Documents - Download PDF', () => {
     await selectAllRows(page, 20);
 
     const firstTen = withoutPdf.slice(0, 10).map((row) => row.documentNo);
-    const expected = `PDFs sent as separate files: 8. Without PDF skipped (12): ${firstTen.join(', ')}, …`;
-    const result = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads'), { expectedCount: 8, notificationFragment: 'Without PDF skipped' });
+    const expected = `${await messagesEn.sentAsSeparateFiles(8)}. ${await messagesEn.skippedWithoutPdf(12, `${firstTen.join(', ')}, …`)}`;
+    const result = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads'), { expectedCount: 8, notificationFragment: expected });
     expect(result.notificationText).toBe(expected);
     await expectDownloads(
       page,

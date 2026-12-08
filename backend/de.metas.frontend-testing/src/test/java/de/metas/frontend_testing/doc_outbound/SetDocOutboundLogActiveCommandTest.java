@@ -88,6 +88,6 @@ public class SetDocOutboundLogActiveCommandTest
 
 		assertThat(request.isActive()).isTrue();
 		assertThat(request.getDocOutboundLogIds()).containsExactly(DocOutboundLogId.ofRepoId(7));
-		assertThat(mapper.writeValueAsString(request)).contains("\"active\"").doesNotContain("isActive");
+		assertThat(mapper.writeValueAsString(request)).isEqualTo("{\"docOutboundLogIds\":[7],\"active\":true}");
 	}
 }

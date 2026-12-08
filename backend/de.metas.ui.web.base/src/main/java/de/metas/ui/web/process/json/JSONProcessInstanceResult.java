@@ -12,6 +12,7 @@ import de.metas.ui.web.process.ProcessInstanceResult;
 import de.metas.ui.web.process.ProcessInstanceResult.CloseViewAction;
 import de.metas.ui.web.process.ProcessInstanceResult.DisplayQRCodeAction;
 import de.metas.ui.web.process.ProcessInstanceResult.DownloadFilesAction;
+import de.metas.ui.web.process.download.DownloadFileToken;
 import de.metas.ui.web.process.ProcessInstanceResult.NewRecordAction;
 import de.metas.ui.web.process.ProcessInstanceResult.OpenIncludedViewAction;
 import de.metas.ui.web.process.ProcessInstanceResult.OpenReportAction;
@@ -331,7 +332,7 @@ public final class JSONProcessInstanceResult
 	@Value
 	public static class JSONDownloadFile
 	{
-		String token;
+		DownloadFileToken token;
 		String filename;
 		String contentType;
 	}

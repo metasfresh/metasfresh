@@ -88,6 +88,11 @@ public interface IArchiveDAO extends ISingletonService
 	@Nullable
 	I_AD_Archive retrieveArchive(ArchiveId archiveId);
 
+	/**
+	 * @return IDs without an archive are not in the map
+	 */
+	ImmutableMap<ArchiveId, I_AD_Archive> retrieveArchivesByIds(@NonNull Collection<ArchiveId> archiveIds);
+
 	void updatePrintedRecords(ImmutableSet<ArchiveId> ids, UserId userId);
 
 	<T extends I_AD_Archive> T retrieveArchive(@NonNull ArchiveId archiveId, @NonNull Class<T> modelClass);

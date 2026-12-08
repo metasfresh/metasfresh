@@ -24,6 +24,7 @@ import de.metas.ui.web.process.ProcessInstanceResult.OpenSingleDocument;
 import de.metas.ui.web.process.ProcessInstanceResult.OpenViewAction;
 import de.metas.ui.web.process.ProcessInstanceResult.ResultAction;
 import de.metas.ui.web.process.download.DownloadFileProxyService;
+import de.metas.ui.web.process.download.DownloadFileToken;
 import de.metas.ui.web.view.CreateViewRequest;
 import de.metas.ui.web.view.IView;
 import de.metas.ui.web.view.IViewsRepository;
@@ -85,7 +86,7 @@ public class ADProcessPostProcessService
 
 	private final IViewsRepository viewsRepo;
 	private final DocumentCollection documentsCollection;
-	private final DownloadFileProxyService downloadFileProxyService;
+	@NonNull private final DownloadFileProxyService downloadFileProxyService;
 
 	// TODO: hardcoded limit. It shall be much more obvious!!!
 	private static final int MAX_REFERENCED_DOCUMENTPATHS_ALLOWED = 200;
@@ -333,7 +334,7 @@ public class ADProcessPostProcessService
 			@NonNull final ProcessResultFile file,
 			@NonNull final ProcessInfo processInfo)
 	{
-		final String token = downloadFileProxyService.register(file, processInfo.getUserId());
+		final DownloadFileToken token = downloadFileProxyService.register(file, processInfo.getUserId());
 		return new DownloadFileRef(token, file.getFilename(), file.getContentType());
 	}
 

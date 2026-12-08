@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { Backend } from './Backend';
 import { OutboundLogFixture, OUTBOUND_LOG_WINDOW_ID } from './OutboundLogFixture';
 import { getRecordData, WEBAPI_BASE_URL } from './WebAPIValidation';
 import { SLOW_ACTION_TIMEOUT, VERY_SLOW_ACTION_TIMEOUT } from './common';
@@ -26,6 +27,21 @@ export const closeActionsMenu = async (page) => {
   await page.keyboard.press('Escape');
   await page.locator(ACTIONS_MENU).waitFor({ state: 'hidden', timeout: SLOW_ACTION_TIMEOUT });
 };
+/**
+ * The messages of "Download PDF" in `adLanguage` (AD_Message / AD_Message_Trl), formatted by the backend.
+ * `shownDocumentNos` is the list as the message shows it (comma-separated, `, …` after the first 10).
+ */
+export const downloadPdfMessages = (adLanguage) => ({
+  sentAsSeparateFiles: async (count) =>
+    await Backend.formatADMessage({ adMessage: 'DownloadOutboundPdfs.SentAsSeparateFiles', adLanguage, params: [String(count)] }),
+  sentAsOneZip: async (count) =>
+    await Backend.formatADMessage({ adMessage: 'DownloadOutboundPdfs.SentAsOneZip', adLanguage, params: [String(count)] }),
+  skippedWithoutPdf: async (count, shownDocumentNos) =>
+    await Backend.formatADMessage({ adMessage: 'DownloadOutboundPdfs.SkippedWithoutPdf', adLanguage, params: [String(count), shownDocumentNos] }),
+  tooManyRecordsSelected: async (maxSelectionSize) =>
+    await Backend.formatADMessage({ adMessage: 'ProcessPreconditionsResolution_TooManyRecordsSelected', adLanguage, params: [maxSelectionSize] }),
+});
+
 const ORG_ANY_KEY = '0'; // AD_Org '*'
 const EXTRA_WAIT_AFTER_NOTIFICATION_MS = 2000;
 

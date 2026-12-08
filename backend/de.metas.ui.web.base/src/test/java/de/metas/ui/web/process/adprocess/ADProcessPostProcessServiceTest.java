@@ -30,6 +30,7 @@ import de.metas.process.ProcessResultFile;
 import de.metas.ui.web.process.ProcessInstanceResult;
 import de.metas.ui.web.process.ProcessInstanceResult.DownloadFilesAction;
 import de.metas.ui.web.process.download.DownloadFileProxyService;
+import de.metas.ui.web.process.download.DownloadFileToken;
 import de.metas.ui.web.view.IView;
 import de.metas.ui.web.view.IViewsRepository;
 import de.metas.ui.web.view.ViewId;
@@ -144,7 +145,7 @@ class ADProcessPostProcessServiceTest
 		final File fileB = File.createTempFile("download-b", ".zip");
 		try
 		{
-			final ProcessInstanceResult result = postProcess(r -> r.setDownloadFiles(ImmutableList.of(
+			final ProcessInstanceResult result = postProcess(executionResult -> executionResult.setDownloadFiles(ImmutableList.of(
 					ProcessResultFile.builder().filename("a.pdf").contentType("application/pdf").tempFilePath(fileA.getAbsolutePath()).build(),
 					ProcessResultFile.builder().filename("b.zip").contentType("application/zip").tempFilePath(fileB.getAbsolutePath()).build())));
 
@@ -153,9 +154,9 @@ class ADProcessPostProcessServiceTest
 			assertThat(action.getFiles().get(0).getFilename()).isEqualTo("a.pdf");
 			assertThat(action.getFiles().get(0).getContentType()).isEqualTo("application/pdf");
 			assertThat(action.getFiles().get(1).getFilename()).isEqualTo("b.zip");
-			final String tokenA = action.getFiles().get(0).getToken();
-			final String tokenB = action.getFiles().get(1).getToken();
-			assertThat(tokenA).isNotEmpty().isNotEqualTo(tokenB);
+			final DownloadFileToken tokenA = action.getFiles().get(0).getToken();
+			final DownloadFileToken tokenB = action.getFiles().get(1).getToken();
+			assertThat(tokenA).isNotEqualTo(tokenB);
 
 			// the files are registered for the user who ran the process, and for nobody else
 			assertThat(downloadFileProxyService.getFile(tokenA, UserId.METASFRESH)).isPresent();

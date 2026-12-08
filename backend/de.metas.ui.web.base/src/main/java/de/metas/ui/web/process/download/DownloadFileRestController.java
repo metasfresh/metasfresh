@@ -56,7 +56,7 @@ public class DownloadFileRestController
 	{
 		userSession.assertLoggedIn();
 
-		final DownloadFileProxyService.DownloadFile file = downloadFileProxyService.getFile(token, userSession.getLoggedUserId())
+		final DownloadFileProxyService.DownloadFile file = downloadFileProxyService.getFile(DownloadFileToken.ofString(token), userSession.getLoggedUserId())
 				.orElseThrow(() -> new EntityNotFoundException("File not found or expired"));
 
 		return ResponseEntity.ok()

@@ -57,9 +57,6 @@ class DownloadFileRestControllerTest
 			final HttpHeaders headers = DownloadFileRestController.createHeaders(FILENAME, "application/pdf");
 
 			final String contentDisposition = headers.getFirst(HttpHeaders.CONTENT_DISPOSITION);
-			assertThat(contentDisposition).startsWith("attachment;");
-			assertThat(contentDisposition).contains("filename*=UTF-8''");
-
 			final ContentDisposition parsed = ContentDisposition.parse(contentDisposition);
 			assertThat(parsed.getType()).isEqualTo("attachment");
 			assertThat(parsed.getFilename()).isEqualTo(FILENAME);

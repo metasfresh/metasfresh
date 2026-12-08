@@ -117,7 +117,7 @@ public class ProcessRestController
 	private final UserSession userSession;
 	private final IViewsRepository viewsRepo;
 	private final DocumentCollection documentsCollection;
-	private final DownloadFileProxyService downloadFileProxyService;
+	@NonNull private final DownloadFileProxyService downloadFileProxyService;
 
 	private static final ReasonSupplier REASON_Value_DirectSetFromCommitAPI = () -> "direct set from commit API";
 

@@ -6,7 +6,7 @@ import { Backend } from '../utils/Backend';
 import { OutboundLogFixture } from '../utils/OutboundLogFixture';
 import { selectRows, SLOW_ACTION_TIMEOUT } from '../utils/common';
 import { readZipEntries } from '../utils/ZipReader';
-import { closeActionsMenu, DOWNLOAD_PROCESS_TESTID, openActionsMenu, expectedPdfName, lastArchiveSha256, rowLocatorOf, runDownloadPdf, selectAllRows, sha256 } from '../utils/DownloadPdfHelpers';
+import { closeActionsMenu, DOWNLOAD_PROCESS_TESTID, downloadPdfMessages, openActionsMenu, expectedPdfName, lastArchiveSha256, rowLocatorOf, runDownloadPdf, selectAllRows, sha256 } from '../utils/DownloadPdfHelpers';
 
 /**
  * Outbound Documents: process "Download PDF" (`C_Doc_Outbound_Log_DownloadPDF`), the selection limit
@@ -27,6 +27,7 @@ const MAX_SELECTION_SIZE = 'de.metas.archive.download.MaxSelectionSize';
 const ZIP_IF_MORE_THAN = 'de.metas.archive.download.ZipIfMoreThan';
 const MASS_PRINT_TESTID = 'action-C_Doc_Outbound_Log_MassPrint';
 const DISABLED_ITEM_CLASS = /subheader-item-disabled/;
+const messagesEn = downloadPdfMessages('en_US');
 
 const writeSettings = async ({ maxSelectionSize, zipIfMoreThan }) => {
   await Backend.setSysconfigs({
@@ -126,7 +127,7 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     await OutboundLogFixture.openFilteredOutboundLog(page, bpartnerName);
 
     await selectAllRows(page, 20);
-    await expectDownloadDisabled(page, 'More than 10 records selected');
+    await expectDownloadDisabled(page, await messagesEn.tooManyRecordsSelected(10));
 
     // a reload of the list clears the selection
     await OutboundLogFixture.openFilteredOutboundLog(page, bpartnerName);
@@ -143,7 +144,7 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     await OutboundLogFixture.openFilteredOutboundLog(page, bpartnerName);
 
     await selectRows(rows.map((row) => rowLocatorOf(page, row)));
-    await expectDownloadDisabled(page, 'More than 2 records selected');
+    await expectDownloadDisabled(page, await messagesEn.tooManyRecordsSelected(2));
   });
 
   test('ZipIfMoreThan 0: 1 row comes as one zip with 1 PDF', async ({ page }, testInfo) => {
@@ -155,8 +156,9 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     await OutboundLogFixture.openFilteredOutboundLog(page, bpartnerName);
     await selectRows([rowLocatorOf(page, rows[0])]);
 
-    const result = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads'), { expectedCount: 1, notificationFragment: 'PDFs sent in one zip file' });
-    expect(result.notificationText).toBe('PDFs sent in one zip file: 1');
+    const expected = await messagesEn.sentAsOneZip(1);
+    const result = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads'), { expectedCount: 1, notificationFragment: expected });
+    expect(result.notificationText).toBe(expected);
     const entries = expectZip(result.downloads);
     expect(entries.map((entry) => entry.name)).toEqual([await expectedPdfName(rows[0])]);
     expect(sha256(entries[0].data), 'SHA-256 of the zip entry').toBe(await lastArchiveSha256(page, rows[0]));
@@ -174,8 +176,9 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     await OutboundLogFixture.openFilteredOutboundLog(page, bpartnerName);
     await selectAllRows(page, 20);
 
-    const result = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads'), { expectedCount: 1, notificationFragment: 'PDFs sent in one zip file' });
-    expect(result.notificationText).toBe('PDFs sent in one zip file: 20');
+    const expected = await messagesEn.sentAsOneZip(20);
+    const result = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads'), { expectedCount: 1, notificationFragment: expected });
+    expect(result.notificationText).toBe(expected);
     const entries = expectZip(result.downloads);
     expect(entries, 'zip entries').toHaveLength(20);
     expect(new Set(entries.map((entry) => entry.name)).size, 'zip entry names are unique').toBe(20);
@@ -206,10 +209,9 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     const skippedInSelectionOrder = selectionOrder.filter((row) => withoutPdf.includes(row));
 
     const withPdf = rows.filter((row) => !withoutPdf.includes(row));
-    const result = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads'), { expectedCount: 9, notificationFragment: 'PDFs sent as separate files' });
-    expect(result.notificationText).toBe(
-      `PDFs sent as separate files: 9. Without PDF skipped (3): ${skippedInSelectionOrder.map((row) => row.documentNo).join(', ')}`
-    );
+    const expected = `${await messagesEn.sentAsSeparateFiles(9)}. ${await messagesEn.skippedWithoutPdf(3, skippedInSelectionOrder.map((row) => row.documentNo).join(', '))}`;
+    const result = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads'), { expectedCount: 9, notificationFragment: expected });
+    expect(result.notificationText).toBe(expected);
     expect(result.downloads, 'downloaded files').toHaveLength(9);
     for (const download of result.downloads) {
       expect(download.name, 'no zip among the downloads').toMatch(/\.pdf$/);

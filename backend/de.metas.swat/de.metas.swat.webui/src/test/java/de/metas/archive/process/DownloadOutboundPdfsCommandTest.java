@@ -53,6 +53,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DownloadOutboundPdfsCommandTest
 {
 	private IArchiveBL archiveBL;
+	private ArchiveFileNameService archiveFileNameService;
 	private int orderTableId;
 
 	@BeforeEach
@@ -60,6 +61,7 @@ class DownloadOutboundPdfsCommandTest
 	{
 		AdempiereTestHelper.get().init();
 		archiveBL = Services.get(IArchiveBL.class);
+		archiveFileNameService = ArchiveFileNameService.newInstanceForUnitTesting();
 
 		// TableRecordReference.ofReferenced resolves the table name by AD_Table_ID
 		final I_AD_Table orderTable = InterfaceWrapperHelper.newInstance(I_AD_Table.class);
@@ -68,13 +70,21 @@ class DownloadOutboundPdfsCommandTest
 		orderTableId = orderTable.getAD_Table_ID();
 	}
 
-	private I_C_Doc_Outbound_Log logWithArchive(final int orderId, @Nullable final byte[] pdf)
+	private I_C_Doc_Outbound_Log log(final int orderId, @Nullable final String documentNo)
 	{
 		final I_C_Doc_Outbound_Log log = InterfaceWrapperHelper.newInstance(I_C_Doc_Outbound_Log.class);
 		log.setAD_Table_ID(orderTableId);
 		log.setRecord_ID(orderId);
-		log.setDocumentNo("DOC-" + orderId);
 		InterfaceWrapperHelper.saveRecord(log);
+		// set after the first save: a new record without a DocumentNo gets one from the document sequence
+		log.setDocumentNo(documentNo);
+		InterfaceWrapperHelper.saveRecord(log);
+		return log;
+	}
+
+	private I_C_Doc_Outbound_Log logWithArchive(final int orderId, @Nullable final byte[] pdf)
+	{
+		final I_C_Doc_Outbound_Log log = log(orderId, "DOC-" + orderId);
 
 		final I_AD_Archive archive = InterfaceWrapperHelper.newInstance(I_AD_Archive.class);
 		archive.setAD_Table_ID(orderTableId);
@@ -88,13 +98,13 @@ class DownloadOutboundPdfsCommandTest
 		return log;
 	}
 
-	private DownloadOutboundPdfsCommand.Result runZip(final I_C_Doc_Outbound_Log... logs) throws IOException
+	private DownloadOutboundPdfsCommand.Result run(final int zipIfMoreThan, final I_C_Doc_Outbound_Log... logs) throws IOException
 	{
 		return DownloadOutboundPdfsCommand.builder()
 				.archiveBL(archiveBL)
-				.archiveFileNameService(ArchiveFileNameService.newInstanceForUnitTesting())
+				.archiveFileNameService(archiveFileNameService)
 				.logs(Stream.of(logs))
-				.zipIfMoreThan(0)
+				.zipIfMoreThan(zipIfMoreThan)
 				.zipFileNamePrefix("Download PDF")
 				.pinstanceId(PInstanceId.ofRepoId(1))
 				.build()
@@ -118,25 +128,39 @@ class DownloadOutboundPdfsCommandTest
 	@Test
 	void archiveWithoutBytes_isSkippedAndNamed_othersAreZipped() throws IOException
 	{
-		final I_C_Doc_Outbound_Log withPdf1 = logWithArchive(1, new byte[] { 1 });
-		final I_C_Doc_Outbound_Log withoutBytes = logWithArchive(2, null);
-		final I_C_Doc_Outbound_Log withPdf2 = logWithArchive(3, new byte[] { 3 });
-
-		final DownloadOutboundPdfsCommand.Result result = runZip(withPdf1, withoutBytes, withPdf2);
+		final DownloadOutboundPdfsCommand.Result result = run(0, logWithArchive(1, new byte[] { 1 }), logWithArchive(2, null), logWithArchive(3, new byte[] { 3 }));
 
 		assertThat(result.getDownloadFiles()).hasSize(1);
 		final ProcessResultFile zipFile = result.getDownloadFiles().get(0);
 		assertThat(zipFile.getContentType()).isEqualTo("application/zip");
-		assertThat(zipEntryNames(zipFile)).hasSize(2).noneMatch(name -> name.contains("DOC-2"));
-		assertThat(result.getSummaryMessage()).extracting(ITranslatableString::getDefaultValue).asString().contains("DOC-2");
+		assertThat(zipEntryNames(zipFile)).containsExactly("null-DOC-1.pdf", "null-DOC-3.pdf");
+		assertThat(result.getSummaryMessage()).extracting(ITranslatableString::getDefaultValue).isEqualTo("DownloadOutboundPdfs.SentAsOneZip - 2. DownloadOutboundPdfs.SkippedWithoutPdf - 1, DOC-2");
 	}
 
 	@Test
 	void noArchiveHasBytes_noFile_allNamed() throws IOException
 	{
-		final DownloadOutboundPdfsCommand.Result result = runZip(logWithArchive(1, null), logWithArchive(2, null));
+		final DownloadOutboundPdfsCommand.Result result = run(0, logWithArchive(1, null), logWithArchive(2, null));
 
 		assertThat(result.getDownloadFiles()).isEmpty();
-		assertThat(result.getSummaryMessage()).extracting(ITranslatableString::getDefaultValue).asString().contains("DOC-1", "DOC-2");
+		assertThat(result.getSummaryMessage()).extracting(ITranslatableString::getDefaultValue).isEqualTo("DownloadOutboundPdfs.SkippedWithoutPdf - 2, DOC-1, DOC-2");
+	}
+
+	@Test
+	void skippedLogs_namedInSelectionOrder_whetherWithoutArchiveOrWithoutBytes() throws IOException
+	{
+		final DownloadOutboundPdfsCommand.Result result = run(0, logWithArchive(1, null), logWithArchive(2, new byte[] { 2 }), log(3, "DOC-3"));
+
+		assertThat(result.getDownloadFiles()).hasSize(1);
+		assertThat(result.getSummaryMessage()).extracting(ITranslatableString::getDefaultValue).isEqualTo("DownloadOutboundPdfs.SentAsOneZip - 1. DownloadOutboundPdfs.SkippedWithoutPdf - 2, DOC-1, DOC-3");
+	}
+
+	@Test
+	void skippedLogWithoutDocumentNo_isCountedButNotNamed() throws IOException
+	{
+		final DownloadOutboundPdfsCommand.Result result = run(500, log(1, null), log(2, "DOC-2"));
+
+		assertThat(result.getDownloadFiles()).isEmpty();
+		assertThat(result.getSummaryMessage()).extracting(ITranslatableString::getDefaultValue).isEqualTo("DownloadOutboundPdfs.SkippedWithoutPdf - 2, DOC-2");
 	}
 }

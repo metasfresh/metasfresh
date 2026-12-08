@@ -22,16 +22,12 @@
 
 package de.metas.archive.process;
 
-import de.metas.document.archive.api.ArchiveFileNameService;
-import de.metas.document.archive.api.IDocOutboundDAO;
+import de.metas.organization.ClientAndOrgId;
 import de.metas.process.IProcessPrecondition;
 import de.metas.process.ProcessPreconditionsResolution;
 import de.metas.ui.web.process.adprocess.ViewBasedProcessTemplate;
 import de.metas.ui.web.window.datatypes.DocumentIdsSelection;
-import de.metas.util.Services;
 import lombok.NonNull;
-import org.adempiere.archive.api.IArchiveBL;
-import org.adempiere.service.ISysConfigBL;
 import org.compiere.SpringContextHolder;
 import org.compiere.util.Env;
 
@@ -41,15 +37,7 @@ import org.compiere.util.Env;
  */
 public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IProcessPrecondition
 {
-	private static final String SYSCONFIG_MaxSelectionSize = "de.metas.archive.download.MaxSelectionSize";
-	private static final String SYSCONFIG_ZipIfMoreThan = "de.metas.archive.download.ZipIfMoreThan";
-	private static final int DEFAULT_MaxSelectionSize = 500;
-	private static final int DEFAULT_ZipIfMoreThan = 500;
-
-	@NonNull private final IArchiveBL archiveBL = Services.get(IArchiveBL.class);
-	@NonNull private final IDocOutboundDAO docOutboundDAO = Services.get(IDocOutboundDAO.class);
-	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
-	@NonNull private final ArchiveFileNameService archiveFileNameService = SpringContextHolder.instance.getBean(ArchiveFileNameService.class);
+	@NonNull private final DownloadOutboundPdfsService downloadOutboundPdfsService = SpringContextHolder.instance.getBean(DownloadOutboundPdfsService.class);
 
 	@Override
 	public ProcessPreconditionsResolution checkPreconditionsApplicable()
@@ -62,7 +50,7 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 
 		// do not use isMoreThanAllowedSelected(): it throws on select-all
 		final long count = selectedRowIds.isAll() ? getView().size() : selectedRowIds.size();
-		final int max = getMaxSelectionSize();
+		final int max = downloadOutboundPdfsService.getMaxSelectionSize(getClientAndOrgId());
 		if (max > 0 && count > max)
 		{
 			return ProcessPreconditionsResolution.rejectBecauseTooManyRecordsSelected(max);
@@ -74,15 +62,14 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 	@Override
 	protected String doIt() throws Exception
 	{
-		final DownloadOutboundPdfsCommand.Result result = DownloadOutboundPdfsCommand.builder()
-				.archiveBL(archiveBL)
-				.archiveFileNameService(archiveFileNameService)
-				.logs(OutboundLogSelection.streamLogs(getView(), getSelectedRowIds(), getViewOrderBys(), docOutboundDAO))
-				.zipIfMoreThan(getZipIfMoreThan())
+		final DownloadOutboundPdfsCommand.Result result = downloadOutboundPdfsService.download(DownloadOutboundPdfsService.Request.builder()
+				.view(getView())
+				.selectedRowIds(getSelectedRowIds())
+				.viewOrderBys(getViewOrderBys())
 				.zipFileNamePrefix(getName())
 				.pinstanceId(getPinstanceId())
-				.build()
-				.execute();
+				.clientAndOrgId(getClientAndOrgId())
+				.build());
 
 		if (!result.getDownloadFiles().isEmpty())
 		{
@@ -91,18 +78,8 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 		return result.getSummaryMessage().translate(Env.getADLanguageOrBaseLanguage(getCtx()));
 	}
 
-	private int getMaxSelectionSize()
+	private ClientAndOrgId getClientAndOrgId()
 	{
-		return getSysConfigInt(SYSCONFIG_MaxSelectionSize, DEFAULT_MaxSelectionSize);
-	}
-
-	private int getZipIfMoreThan()
-	{
-		return getSysConfigInt(SYSCONFIG_ZipIfMoreThan, DEFAULT_ZipIfMoreThan);
-	}
-
-	private int getSysConfigInt(final String name, final int defaultValue)
-	{
-		return sysConfigBL.getIntValue(name, defaultValue, Env.getAD_Client_ID(getCtx()), Env.getAD_Org_ID(getCtx()));
+		return ClientAndOrgId.ofClientAndOrg(Env.getAD_Client_ID(getCtx()), Env.getAD_Org_ID(getCtx()));
 	}
 }

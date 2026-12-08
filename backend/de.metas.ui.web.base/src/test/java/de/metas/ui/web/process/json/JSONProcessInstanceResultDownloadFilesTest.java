@@ -28,6 +28,7 @@ import de.metas.JsonObjectMapperHolder;
 import de.metas.ui.web.process.ProcessInstanceResult;
 import de.metas.ui.web.process.ProcessInstanceResult.DownloadFileRef;
 import de.metas.ui.web.process.ProcessInstanceResult.DownloadFilesAction;
+import de.metas.ui.web.process.download.DownloadFileToken;
 import de.metas.ui.web.window.datatypes.DocumentId;
 import org.junit.jupiter.api.Test;
 
@@ -40,8 +41,8 @@ class JSONProcessInstanceResultDownloadFilesTest
 	{
 		final ProcessInstanceResult result = ProcessInstanceResult.builder(DocumentId.of(1))
 				.action(new DownloadFilesAction(ImmutableList.of(
-						new DownloadFileRef("tok1", "a.pdf", "application/pdf"),
-						new DownloadFileRef("tok2", "b.zip", "application/zip"))))
+						new DownloadFileRef(DownloadFileToken.ofString("tok1"), "a.pdf", "application/pdf"),
+						new DownloadFileRef(DownloadFileToken.ofString("tok2"), "b.zip", "application/zip"))))
 				.build();
 
 		final JsonNode json = JsonObjectMapperHolder.newJsonObjectMapper()

@@ -26,7 +26,6 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Ticker;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
-import com.google.common.io.BaseEncoding;
 import de.metas.process.ProcessResultFile;
 import de.metas.user.UserId;
 import de.metas.util.Services;
@@ -64,7 +63,7 @@ public class DownloadFileProxyService
 	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 	private final SecureRandom secureRandom = new SecureRandom();
 
-	private final Cache<String, Entry> cache;
+	private final Cache<DownloadFileToken, Entry> cache;
 
 	public DownloadFileProxyService()
 	{
@@ -77,7 +76,7 @@ public class DownloadFileProxyService
 		this.cache = CacheBuilder.newBuilder()
 				.expireAfterAccess(getFileExpirationTimeoutInMinutes(), TimeUnit.MINUTES)
 				.ticker(ticker)
-				.<String, Entry>removalListener(notification -> deleteTempFile(notification.getValue()))
+				.<DownloadFileToken, Entry>removalListener(notification -> deleteTempFile(notification.getValue()))
 				.build();
 	}
 
@@ -91,23 +90,21 @@ public class DownloadFileProxyService
 	/**
 	 * @return the token the caller can fetch the file with, as the same user
 	 */
-	public String register(@NonNull final ProcessResultFile file, @NonNull final UserId userId)
+	public DownloadFileToken register(@NonNull final ProcessResultFile file, @NonNull final UserId userId)
 	{
 		// A Guava cache with 4 segments clears expired entries on a write only in the written segment;
 		// cleaning up first makes every registration remove all expired entries (and their temp files).
 		cache.cleanUp();
 
-		final byte[] bytes = new byte[16];
-		secureRandom.nextBytes(bytes);
-		final String tokenStr = BaseEncoding.base16().lowerCase().encode(bytes);
-		cache.put(tokenStr, new Entry(file, userId));
-		return tokenStr;
+		final DownloadFileToken token = DownloadFileToken.newRandom(secureRandom);
+		cache.put(token, new Entry(file, userId));
+		return token;
 	}
 
 	/**
 	 * @return empty for an unknown / expired token, another user's token, a missing or inactive archive or a missing temp file
 	 */
-	public Optional<DownloadFile> getFile(@NonNull final String token, @NonNull final UserId userId)
+	public Optional<DownloadFile> getFile(@NonNull final DownloadFileToken token, @NonNull final UserId userId)
 	{
 		final Entry entry = cache.getIfPresent(token);
 		if (entry == null || !entry.getUserId().equals(userId))
@@ -128,18 +125,11 @@ public class DownloadFileProxyService
 	private Resource archiveData(final ArchiveId archiveId)
 	{
 		// null for a missing archive; any other failure (e.g. DB) propagates instead of turning into a 404
-		final I_AD_Archive archive = archiveBL.getArchiveRecordByIdOrNull(archiveId);
-		if (archive == null)
-		{
-			return null;
-		}
-		if (!archive.isActive())
-		{
-			return null;
-		}
-
-		final byte[] bytes = archiveBL.getBinaryData(archive);
-		return bytes != null ? new ByteArrayResource(bytes) : null;
+		return archiveBL.getArchiveRecordById(archiveId)
+				.filter(I_AD_Archive::isActive)
+				.map(archiveBL::getBinaryData) // empty for an archive without bytes
+				.map(ByteArrayResource::new)
+				.orElse(null);
 	}
 
 	@Nullable

@@ -24,6 +24,7 @@
 package de.metas.archive.process;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import lombok.NonNull;
 import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
@@ -33,11 +34,13 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -98,18 +101,21 @@ final class OutboundPdfsZipWriter
 	/**
 	 * A PDF whose supplier returns {@code null} gets no entry.
 	 *
+	 * The PDFs are consumed one by one, so a lazy stream bounds how many are loaded at a time.
+	 *
 	 * @return the entry names of the PDFs left out because they had no bytes, in input order
 	 */
-	static ImmutableList<String> writeZip(@NonNull final File target, @NonNull final List<NamedPdf> pdfs)
+	static ImmutableSet<String> writeZip(@NonNull final File target, @NonNull final Stream<NamedPdf> pdfs)
 	{
 		try
 		{
-			final ImmutableList.Builder<String> entryNamesWithoutData = ImmutableList.builder();
+			final ImmutableSet.Builder<String> entryNamesWithoutData = ImmutableSet.builder();
 			try (final OutputStream out = Files.newOutputStream(target.toPath());
 					final ZipOutputStream zip = new ZipOutputStream(out))
 			{
-				for (final NamedPdf pdf : pdfs)
+				for (final Iterator<NamedPdf> pdfsIterator = pdfs.iterator(); pdfsIterator.hasNext(); )
 				{
+					final NamedPdf pdf = pdfsIterator.next();
 					final byte[] data = pdf.getData().get();
 					if (data == null)
 					{

@@ -38,7 +38,7 @@ public class ProcessExecutionContext
 	String adLanguage;
 	IViewsRepository viewsRepo;
 	DocumentCollection documentsCollection;
-	DownloadFileProxyService downloadFileProxyService;
+	@NonNull DownloadFileProxyService downloadFileProxyService;
 
 	@Builder
 	ProcessExecutionContext(
