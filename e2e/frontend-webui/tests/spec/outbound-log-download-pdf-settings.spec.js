@@ -32,6 +32,8 @@ const writeSettings = async ({ maxSelectionSize, zipIfMoreThan }) => {
   await Backend.setSysconfigs({
     [MAX_SELECTION_SIZE]: String(maxSelectionSize),
     [ZIP_IF_MORE_THAN]: String(zipIfMoreThan),
+    // the system default: the async processor must run so that the archives of the test documents are created
+    // (a cucumber run may leave it 'Y'); not restored afterwards, 'N' is the normal state of the stack
     SKIP_WP_PROCESSOR_FOR_AUTOMATION: 'N',
   });
 };
@@ -87,12 +89,13 @@ const expectDownloadEnabled = async (page) => {
 
 test.describe('Outbound Documents - Download PDF settings and limits', () => {
   test.afterEach(async () => {
-    await writeSettings({ maxSelectionSize: 500, zipIfMoreThan: 500 });
+    // both steps are guarded: a failure here must not mask the failure of the test itself
     try {
+      await writeSettings({ maxSelectionSize: 500, zipIfMoreThan: 500 });
       await Backend.resetWebApiCaches();
     } catch (err) {
-      // a test that failed before the login has no session for the cache reset; the settings are restored above
-      console.log(`[WARN] web API cache reset skipped: ${err.message}`);
+      // a test that failed before the login has no session for the cache reset
+      console.log(`[WARN] restoring the settings / resetting the web API caches failed: ${err.message}`);
     }
   });
 
@@ -103,7 +106,10 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     const { bpartnerName, rows } = await createRowsWithSettings({ maxSelectionSize: 500, zipIfMoreThan: 500 }, { language: 'en_US', orders: 2 });
     await OutboundLogFixture.openFilteredOutboundLog(page, bpartnerName);
     // the window selects its first row when it opens: clear that selection (a Ctrl+click on a selected row deselects it)
-    await rowLocatorOf(page, rows[0]).click({ modifiers: ['ControlOrMeta'] });
+    const selectedRows = page.locator('tr.row-selected');
+    while ((await selectedRows.count()) > 0) {
+      await selectedRows.first().click({ modifiers: ['ControlOrMeta'] });
+    }
     await expect(page.locator('tr.row-selected'), 'no row is selected').toHaveCount(0, { timeout: SLOW_ACTION_TIMEOUT });
 
     await openActions(page);
@@ -208,7 +214,9 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
 
     const withPdf = rows.filter((row) => !withoutPdf.includes(row));
     const result = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads'), { expectedCount: 9, notificationFragment: 'PDFs sent as separate files' });
-    expect(result.notificationText).toMatch(/^PDFs sent as separate files: 9\. Without PDF skipped \(3\): /);
+    expect(result.notificationText).toBe(
+      `PDFs sent as separate files: 9. Without PDF skipped (3): ${withoutPdf.map((row) => row.documentNo).join(', ')}`
+    );
     expect(result.downloads, 'downloaded files').toHaveLength(9);
     for (const download of result.downloads) {
       expect(download.name, 'no zip among the downloads').toMatch(/\.pdf$/);

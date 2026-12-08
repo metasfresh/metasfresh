@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { test } from '../../playwright.config';
 import { allure } from 'allure-playwright';
 import path from 'path';
+import { Backend } from '../utils/Backend';
 import { OutboundLogFixture, OUTBOUND_LOG_WINDOW_ID } from '../utils/OutboundLogFixture';
 import { getFieldData, getTabRows } from '../utils/WebAPIValidation';
 import { selectRows, SLOW_ACTION_TIMEOUT } from '../utils/common';
@@ -52,6 +53,11 @@ const allureMeta = (story, language) => {
 };
 
 test.describe('Outbound Documents - Download PDF', () => {
+  // the archives of the test documents are created by the async processor; a cucumber run may have left it switched off
+  test.beforeEach(async () => {
+    await Backend.setSysconfigs({ SKIP_WP_PROCESSOR_FOR_AUTOMATION: 'N' });
+  });
+
   for (const { language, label, sent } of sendTests) {
     test(`3 selected rows, then all 20 rows are downloaded as separate PDFs (${label})`, async ({ page }, testInfo) => {
       allureMeta('Download PDF on selected outbound documents sends one file per PDF', language);
