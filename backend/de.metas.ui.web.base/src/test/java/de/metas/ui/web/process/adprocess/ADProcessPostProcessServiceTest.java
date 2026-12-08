@@ -158,11 +158,10 @@ class ADProcessPostProcessServiceTest
 			assertThat(tokenA).isNotEmpty().isNotEqualTo(tokenB);
 
 			// the files are registered for the user who ran the process, and for nobody else
-			final DownloadFileProxyService proxyService = downloadFileProxyService;
-			assertThat(proxyService.getFile(tokenA, UserId.METASFRESH)).isPresent();
-			assertThat(proxyService.getFile(tokenB, UserId.METASFRESH)).isPresent();
-			assertThat(proxyService.getFile(tokenA, OTHER_USER)).isEmpty();
-			assertThat(proxyService.getFile(tokenB, OTHER_USER)).isEmpty();
+			assertThat(downloadFileProxyService.getFile(tokenA, UserId.METASFRESH)).isPresent();
+			assertThat(downloadFileProxyService.getFile(tokenB, UserId.METASFRESH)).isPresent();
+			assertThat(downloadFileProxyService.getFile(tokenA, OTHER_USER)).isEmpty();
+			assertThat(downloadFileProxyService.getFile(tokenB, OTHER_USER)).isEmpty();
 		}
 		finally
 		{

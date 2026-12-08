@@ -344,7 +344,7 @@ public class ADProcessPostProcessService
 		// Download files: must come first, saveReportToDiskIfAny() would throw for a DOWNLOAD result
 		if (processExecutionResult.isDownloadFiles())
 		{
-			final ImmutableList<DownloadFileRef> files = processExecutionResult.getResultFiles().getDownloadFiles().stream()
+			final ImmutableList<DownloadFileRef> files = processExecutionResult.getDownloadFiles().stream()
 					.map(file -> toDownloadFileRef(downloadFileProxyService, file, processInfo))
 					.collect(ImmutableList.toImmutableList());
 			return new DownloadFilesAction(files);

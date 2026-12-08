@@ -76,7 +76,7 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 				.archiveFileNameService(archiveFileNameService)
 				.logs(OutboundLogSelection.streamLogs(getView(), getSelectedRowIds(), getViewOrderBys(), docOutboundDAO))
 				.zipIfMoreThan(getZipIfMoreThan())
-				.zipFileNamePrefix(getProcessInfo().getTitle())
+				.zipFileNamePrefix(getName())
 				.pinstanceId(getPinstanceId())
 				.build()
 				.execute();

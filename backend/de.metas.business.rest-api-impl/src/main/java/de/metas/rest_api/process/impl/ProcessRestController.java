@@ -160,7 +160,7 @@ public class ProcessRestController
 	{
 		if (processExecutionResult.isDownloadFiles())
 		{
-			throw new AdempiereException("The process result is a file download (" + processExecutionResult.getResultFiles().getDownloadFiles().size() + " file(s)), which is not supported via this API");
+			throw new AdempiereException("The process result is a file download (" + processExecutionResult.getDownloadFiles().size() + " file(s)), which is not supported via this API");
 		}
 	}
 

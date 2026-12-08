@@ -214,6 +214,19 @@ public class ProcessExecutionResultTest
 	}
 
 	@Test
+	public void getDownloadFiles_returnsTheFiles_andThrowsWhenNotADownload()
+	{
+		final ProcessExecutionResult result = ProcessExecutionResult.newInstanceForADPInstanceId(PInstanceId.ofRepoId(1));
+		assertThatThrownBy(result::getDownloadFiles).isInstanceOf(AdempiereException.class);
+
+		result.setReportData(new ByteArrayResource(new byte[] { 1 }), "r.pdf", "application/pdf");
+		assertThatThrownBy(result::getDownloadFiles).isInstanceOf(AdempiereException.class);
+
+		result.setDownloadFiles(downloadFiles());
+		assertThat(result.getDownloadFiles()).isEqualTo(downloadFiles());
+	}
+
+	@Test
 	public void setReportData_null_meansNoResultFiles_andAnEmptyReportIsStoredAsBefore()
 	{
 		final ProcessExecutionResult result = ProcessExecutionResult.newInstanceForADPInstanceId(PInstanceId.ofRepoId(1));

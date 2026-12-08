@@ -42,6 +42,7 @@ import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
+import javax.annotation.Nullable;
 import java.io.File;
 import java.security.SecureRandom;
 import java.util.Optional;
@@ -150,7 +151,7 @@ public class DownloadFileProxyService
 
 	private static void deleteTempFile(final Entry entry)
 	{
-		final String tempFilePath = entry.getFile().getTempFilePath();
+		final String tempFilePath = entry.getTempFilePath();
 		if (tempFilePath != null)
 		{
 			// best effort: File.deleteOnExit() was registered when the file was created
@@ -171,5 +172,11 @@ public class DownloadFileProxyService
 	{
 		@NonNull ProcessResultFile file;
 		@NonNull UserId userId;
+
+		@Nullable
+		String getTempFilePath()
+		{
+			return file.getTempFilePath();
+		}
 	}
 }
