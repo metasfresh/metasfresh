@@ -329,8 +329,7 @@ public class ADProcessPostProcessService
 				.build();
 	}
 
-	private static DownloadFileRef toDownloadFileRef(
-			@NonNull final DownloadFileProxyService downloadFileProxyService,
+	private DownloadFileRef toDownloadFileRef(
 			@NonNull final ProcessResultFile file,
 			@NonNull final ProcessInfo processInfo)
 	{
@@ -346,7 +345,7 @@ public class ADProcessPostProcessService
 		if (processExecutionResult.isDownloadFiles())
 		{
 			final ImmutableList<DownloadFileRef> files = processExecutionResult.getDownloadFiles().stream()
-					.map(file -> toDownloadFileRef(downloadFileProxyService, file, processInfo))
+					.map(file -> toDownloadFileRef(file, processInfo))
 					.collect(ImmutableList.toImmutableList());
 			return new DownloadFilesAction(files);
 		}
