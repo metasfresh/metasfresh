@@ -36,9 +36,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @RequiredArgsConstructor
 public class C_ElementValue_StepDef
 {
-	private final IAcctSchemaDAO acctSchemaDAO = Services.get(IAcctSchemaDAO.class);
+	@NonNull private final IAcctSchemaDAO acctSchemaDAO = Services.get(IAcctSchemaDAO.class);
 	@NonNull private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
-	private final ElementValueService elementValueService = SpringContextHolder.instance.getBean(ElementValueService.class);
+	@NonNull private final ElementValueService elementValueService = SpringContextHolder.instance.getBean(ElementValueService.class);
 
 	private final C_ElementValue_StepDefData elementValueTable;
 

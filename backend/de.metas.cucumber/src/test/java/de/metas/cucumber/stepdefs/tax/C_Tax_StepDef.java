@@ -23,7 +23,6 @@
 package de.metas.cucumber.stepdefs.tax;
 
 import de.metas.acct.accounts.TaxAccountsRepository;
-import de.metas.acct.accounts.TaxAcctType;
 import de.metas.acct.accounts.TaxDueAndCreditAccountIds;
 import de.metas.acct.api.AccountId;
 import de.metas.acct.api.AcctSchema;
@@ -53,7 +52,6 @@ import io.cucumber.java.en.Then;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
-import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.exceptions.DBException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.assertj.core.api.SoftAssertions;
@@ -164,21 +162,12 @@ public class C_Tax_StepDef
 		final AccountId creditAccountId = elementValueStepDef.getOrCreateAccountId(creditElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID, OrgId.ANY);
 		taxAccountsRepository.updateDueAndCreditAccounts(taxId, acctSchema.getId(), TaxDueAndCreditAccountIds.builder().dueAccountId(dueAccountId).creditAccountId(creditAccountId).build());
 
-		assertThat(getTaxAccountId(taxId, acctSchema.getId(), TaxAcctType.TaxDue))
+		assertThat(taxAccountsRepository.getAccounts(taxId, acctSchema.getId()).getT_Due_AccountId())
 				.as("TaxAccountsRepository T_Due_Acct of " + taxId)
 				.isEqualTo(dueAccountId);
-		assertThat(getTaxAccountId(taxId, acctSchema.getId(), TaxAcctType.TaxCredit))
+		assertThat(taxAccountsRepository.getAccounts(taxId, acctSchema.getId()).getT_Credit_AccountId())
 				.as("TaxAccountsRepository T_Credit_Acct of " + taxId)
 				.isEqualTo(creditAccountId);
-	}
-
-	@NonNull
-	private AccountId getTaxAccountId(@NonNull final TaxId taxId, @NonNull final AcctSchemaId acctSchemaId, @NonNull final TaxAcctType type)
-	{
-		return taxAccountsRepository.getAccounts(taxId, acctSchemaId)
-				.getAccount(type)
-				.orElseThrow(() -> new AdempiereException("No " + type + " account for " + taxId))
-				.getAccountId();
 	}
 
 	private void createC_Tax(@NonNull final DataTableRow tableRow)

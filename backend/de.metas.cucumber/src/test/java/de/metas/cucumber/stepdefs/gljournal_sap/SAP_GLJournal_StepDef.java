@@ -34,6 +34,7 @@ import de.metas.acct.api.IAcctSchemaBL;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.gljournal_sap.PostingSign;
 import de.metas.acct.gljournal_sap.SAPGLJournal;
+import de.metas.acct.gljournal_sap.SAPGLJournalLine;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
 import de.metas.acct.gljournal_sap.TaxSOPOType;
@@ -78,6 +79,7 @@ import io.cucumber.java.en.Given;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.exceptions.AdempiereException;
+import de.metas.acct.accounts.TaxAccountsRepository;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.assertj.core.api.SoftAssertions;
@@ -128,15 +130,16 @@ public class SAP_GLJournal_StepDef
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
 	@NonNull private final AD_Org_StepDefData orgTable;
 
-	private final ElementValueService elementValueService = SpringContextHolder.instance.getBean(ElementValueService.class);
-	private final SAPGLJournalService glJournalService = SpringContextHolder.instance.getBean(SAPGLJournalService.class);
-	private final CurrencyRepository currencyRepository = SpringContextHolder.instance.getBean(CurrencyRepository.class);
-	private final GLCategoryRepository glCategoryRepository = SpringContextHolder.instance.getBean(GLCategoryRepository.class);
-	private final IAcctSchemaBL acctSchemaBL = Services.get(IAcctSchemaBL.class);
+	@NonNull private final ElementValueService elementValueService = SpringContextHolder.instance.getBean(ElementValueService.class);
+	@NonNull private final SAPGLJournalService glJournalService = SpringContextHolder.instance.getBean(SAPGLJournalService.class);
+	@NonNull private final CurrencyRepository currencyRepository = SpringContextHolder.instance.getBean(CurrencyRepository.class);
+	@NonNull private final GLCategoryRepository glCategoryRepository = SpringContextHolder.instance.getBean(GLCategoryRepository.class);
+	@NonNull private final IAcctSchemaBL acctSchemaBL = Services.get(IAcctSchemaBL.class);
+	@NonNull private final TaxAccountsRepository taxAccountsRepository = SpringContextHolder.instance.getBean(TaxAccountsRepository.class);
 	@NonNull private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
-	private final ICurrencyDAO currencyDAO = Services.get(ICurrencyDAO.class);
-	private final IDocTypeDAO docTypeDAO = Services.get(IDocTypeDAO.class);
-	private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
+	@NonNull private final ICurrencyDAO currencyDAO = Services.get(ICurrencyDAO.class);
+	@NonNull private final IDocTypeDAO docTypeDAO = Services.get(IDocTypeDAO.class);
+	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
 
 	/**
 	 * Creates drafted SAP GL journal headers in the primary accounting schema of {@link StepDefConstants#CLIENT_ID}, organisation {@link StepDefConstants#ORG_ID} unless {@code AD_Org_ID} is given,
@@ -378,56 +381,64 @@ public class SAP_GLJournal_StepDef
 
 	private void validateSAPGLJournalLine(@NonNull final DataTableRow row, @NonNull final SoftAssertions softly)
 	{
-		final I_SAP_GLJournalLine record = findLine(row);
-		final String description = "line " + record.getLine() + " (SAP_GLJournalLine_ID=" + record.getSAP_GLJournalLine_ID() + ") in " + row.toTabularString();
+		final SAPGLJournalLine line = findLine(row);
+		final String description = "line " + line.getLine().toInt() + " (SAP_GLJournalLine_ID=" + line.getIdNotNull().getRepoId() + ") in " + row.toTabularString();
 
 		if (row.getAsOptionalString("TaxSOPOType").isPresent())
 		{
-			softly.assertThat(record.getTaxSOPOType())
+			softly.assertThat(line.getTaxSOPOType())
 					.as("TaxSOPOType of " + description)
-					.isEqualTo(TaxSOPOType.toCodeOrNull(extractTaxSOPOType(row)));
+					.isEqualTo(extractTaxSOPOType(row));
 		}
 
 		row.getAsOptionalIdentifier("Account_ID").ifPresent(identifier -> {
 			final ElementValueId expected = identifier.lookupNotNullIdIn(elementValueTable);
-			softly.assertThat(getElementValueId(record))
+			softly.assertThat(getElementValueId(line))
 					.as("Account_ID of " + description)
 					.isEqualTo(expected);
 		});
 
-		row.getAsOptionalString("PostingSign").ifPresent(code -> softly.assertThat(record.getPostingSign())
+		row.getAsOptionalString("PostingSign").ifPresent(code -> softly.assertThat(line.getPostingSign())
 				.as("PostingSign of " + description)
-				.isEqualTo(PostingSign.ofCode(code).getCode()));
+				.isEqualTo(PostingSign.ofCode(code)));
 
 		row.getAsOptionalIdentifier("C_Tax_ID").ifPresent(identifier -> {
 			final TaxId expected = identifier.isNullPlaceholder() ? null : taxTable.getId(identifier);
-			softly.assertThat(TaxId.ofRepoIdOrNull(record.getC_Tax_ID()))
+			softly.assertThat(line.getTaxId())
 					.as("C_Tax_ID of " + description)
 					.isEqualTo(expected);
 		});
 	}
 
 	@NonNull
-	private I_SAP_GLJournalLine findLine(@NonNull final DataTableRow row)
+	private SAPGLJournalLine findLine(@NonNull final DataTableRow row)
 	{
 		final StepDefDataIdentifier lineIdentifier = row.getAsOptionalIdentifier().orElse(null);
 		if (lineIdentifier != null)
 		{
-			return loadLine(glJournalLineTable.getId(lineIdentifier));
+			return getLine(glJournalLineTable.getId(lineIdentifier));
 		}
 
 		final SAPGLJournalId journalId = row.getAsIdentifier(I_SAP_GLJournal.COLUMNNAME_SAP_GLJournal_ID).lookupNotNullIdIn(glJournalTable);
 		final int lineNo = row.getAsInt(I_SAP_GLJournalLine.COLUMNNAME_Line);
 		return glJournalService.getById(journalId).getLines().stream()
 				.filter(line -> line.getLine().toInt() == lineNo)
-				.map(line -> loadLine(line.getIdNotNull()))
 				.findFirst()
 				.orElseThrow(() -> new AdempiereException("No SAP_GLJournalLine found for SAP_GLJournal_ID=" + journalId.getRepoId() + ", Line=" + lineNo));
 	}
 
-	private ElementValueId getElementValueId(@NonNull final I_SAP_GLJournalLine record)
+	@NonNull
+	private SAPGLJournalLine getLine(@NonNull final SAPGLJournalLineId lineId)
 	{
-		return accountDAO.getElementValueIdByAccountId(AccountId.ofRepoId(record.getC_ValidCombination_ID()));
+		return glJournalService.getById(lineId.getGlJournalId()).getLines().stream()
+				.filter(line -> lineId.equals(line.getIdNotNull()))
+				.findFirst()
+				.orElseThrow(() -> new AdempiereException("No SAP_GLJournalLine found for " + lineId));
+	}
+
+	private ElementValueId getElementValueId(@NonNull final SAPGLJournalLine line)
+	{
+		return accountDAO.getElementValueIdByAccountId(line.getAccountId());
 	}
 
 	/**
@@ -452,7 +463,7 @@ public class SAP_GLJournal_StepDef
 
 	private void updateSAPGLJournalLine(@NonNull final DataTableRow row)
 	{
-		final I_SAP_GLJournalLine record = findLine(row);
+		final I_SAP_GLJournalLine record = loadLine(findLine(row).getIdNotNull());
 
 		row.getAsOptionalIdentifier("Account_ID").ifPresent(identifier -> {
 			final I_SAP_GLJournal journalRecord = loadJournal(SAPGLJournalId.ofRepoId(record.getSAP_GLJournal_ID()));
@@ -555,11 +566,12 @@ public class SAP_GLJournal_StepDef
 
 		final SoftAssertions softly = new SoftAssertions();
 		DataTableRows.of(dataTable).forEach(row -> {
-			final I_SAP_GLJournalLine line = loadLine(glJournalLineTable.getId(row.getAsIdentifier("SAP_GLJournalLine")));
+			final SAPGLJournalLine line = getLine(glJournalLineTable.getId(row.getAsIdentifier("SAP_GLJournalLine")));
 			final ElementValue elementValue = elementValueService.getById(getElementValueId(line));
+			final int lineNo = line.getLine().toInt();
 			softly.assertThat(message)
-					.as("error message, to contain the line " + line.getLine() + " and its account " + elementValue.getValue())
-					.contains(line.getLine() + " (" + elementValue.getValue() + " ");
+					.as("error message, to contain the line " + lineNo + " and its account " + elementValue.getValue())
+					.contains(lineNo + " (" + elementValue.getValue() + " ");
 		});
 		softly.assertAll();
 
@@ -575,14 +587,14 @@ public class SAP_GLJournal_StepDef
 	@And("the line {string} has another C_ValidCombination_ID than the T_Due_Acct of tax {string} with the same Account_ID")
 	public void assertLineHasOtherCombinationThanTaxDueAcct(@NonNull final String lineIdentifier, @NonNull final String taxIdentifier)
 	{
-		final I_SAP_GLJournalLine line = loadLine(glJournalLineTable.getId(StepDefDataIdentifier.ofString(lineIdentifier)));
+		final SAPGLJournalLine line = getLine(glJournalLineTable.getId(StepDefDataIdentifier.ofString(lineIdentifier)));
 		final TaxId taxId = taxTable.getId(StepDefDataIdentifier.ofString(taxIdentifier));
 		final AcctSchemaId acctSchemaId = acctSchemaBL.getPrimaryAcctSchema(StepDefConstants.CLIENT_ID).getId();
-		final AccountId dueAccountId = glJournalService.getTaxProvider().getTaxAccount(taxId, acctSchemaId, TaxSOPOType.SALES).getAccountId();
+		final AccountId dueAccountId = taxAccountsRepository.getAccounts(taxId, acctSchemaId).getT_Due_AccountId();
 
-		assertThat(line.getC_ValidCombination_ID())
+		assertThat(line.getAccountId())
 				.as("C_ValidCombination_ID of the line " + lineIdentifier + " vs T_Due_Acct of " + taxIdentifier)
-				.isNotEqualTo(dueAccountId.getRepoId());
+				.isNotEqualTo(dueAccountId);
 		assertThat(getElementValueId(line))
 				.as("C_ElementValue (Account_ID) of the line " + lineIdentifier + " vs T_Due_Acct of " + taxIdentifier)
 				.isEqualTo(accountDAO.getElementValueIdByAccountId(dueAccountId));
