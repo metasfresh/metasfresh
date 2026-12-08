@@ -214,7 +214,7 @@ public class ProcessExecutionResultTest
 	}
 
 	@Test
-	public void setReportData_nullOrEmpty_meansNoResultFiles()
+	public void setReportData_null_meansNoResultFiles_andAnEmptyReportIsStoredAsBefore()
 	{
 		final ProcessExecutionResult result = ProcessExecutionResult.newInstanceForADPInstanceId(PInstanceId.ofRepoId(1));
 		result.setReportData(new ByteArrayResource(new byte[] { 1 }), "r.pdf", "application/pdf");
@@ -224,7 +224,7 @@ public class ProcessExecutionResultTest
 		assertThat(result.getResultFiles()).isNull();
 
 		result.setReportData(new ByteArrayResource(new byte[] {}), "e.pdf", "application/pdf");
-		assertThat(result.getResultFiles()).isNull();
-		assertThat(result.isSingleReportDataAvailable()).isFalse();
+		assertThat(result.getResultFiles()).isNotNull();
+		assertThat(result.isSingleReportDataAvailable()).isTrue();
 	}
 }

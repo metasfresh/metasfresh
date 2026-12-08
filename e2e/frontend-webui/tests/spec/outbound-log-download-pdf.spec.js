@@ -89,7 +89,7 @@ test.describe('Outbound Documents - Download PDF', () => {
       expect(resultB.notificationText).toBe(sent(20));
       await expectDownloads(page, rows, resultB.downloads);
 
-      // === TC7: no data change (no print mark, no e-mail, no history line) ===
+      // === no data change (no print mark, no e-mail, no history line) ===
       if (checkState) {
         expect(await readLogState(rows), 'C_Doc_Outbound_Log.DateLastPrint, DateLastEMail and C_Doc_Outbound_Log_Line count after run (b)').toEqual(stateBefore);
       }

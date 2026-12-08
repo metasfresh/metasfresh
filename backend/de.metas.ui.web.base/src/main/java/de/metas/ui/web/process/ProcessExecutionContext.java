@@ -2,6 +2,7 @@ package de.metas.ui.web.process;
 
 import java.util.Properties;
 
+import de.metas.ui.web.process.download.DownloadFileProxyService;
 import de.metas.ui.web.view.IViewsRepository;
 import de.metas.ui.web.window.model.DocumentCollection;
 import lombok.Builder;
@@ -37,18 +38,21 @@ public class ProcessExecutionContext
 	String adLanguage;
 	IViewsRepository viewsRepo;
 	DocumentCollection documentsCollection;
+	DownloadFileProxyService downloadFileProxyService;
 
 	@Builder
 	ProcessExecutionContext(
 			@NonNull final Properties ctx,
 			@NonNull final String adLanguage,
 			@NonNull final IViewsRepository viewsRepo,
-			@NonNull final DocumentCollection documentsCollection)
+			@NonNull final DocumentCollection documentsCollection,
+			@NonNull final DownloadFileProxyService downloadFileProxyService)
 	{
 		this.ctx = ctx;
 		this.adLanguage = adLanguage;
 		this.viewsRepo = viewsRepo;
 		this.documentsCollection = documentsCollection;
+		this.downloadFileProxyService = downloadFileProxyService;
 	}
 
 }

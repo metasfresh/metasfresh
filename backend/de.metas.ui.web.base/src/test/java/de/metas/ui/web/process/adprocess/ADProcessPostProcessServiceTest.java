@@ -68,6 +68,7 @@ class ADProcessPostProcessServiceTest
 	private IView view;
 	private ViewId viewId;
 	private ADProcessPostProcessService postProcessService;
+	private DownloadFileProxyService downloadFileProxyService;
 
 	@BeforeEach
 	void setUp()
@@ -78,7 +79,7 @@ class ADProcessPostProcessServiceTest
 		// the plain-refresh branch broadcasts the view change itself, which needs the websocket bean
 		SpringContextHolder.registerJUnitBean(WebsocketSender.class, Mockito.mock(WebsocketSender.class));
 
-		SpringContextHolder.registerJUnitBean(DownloadFileProxyService.class, new DownloadFileProxyService());
+		downloadFileProxyService = new DownloadFileProxyService();
 
 		viewId = ViewId.random(windowId);
 		view = Mockito.mock(IView.class);
@@ -90,6 +91,7 @@ class ADProcessPostProcessServiceTest
 		postProcessService = ADProcessPostProcessService.builder()
 				.viewsRepo(viewsRepo)
 				.documentsCollection(Mockito.mock(DocumentCollection.class))
+				.downloadFileProxyService(downloadFileProxyService)
 				.build();
 	}
 
@@ -156,7 +158,7 @@ class ADProcessPostProcessServiceTest
 			assertThat(tokenA).isNotEmpty().isNotEqualTo(tokenB);
 
 			// the files are registered for the user who ran the process, and for nobody else
-			final DownloadFileProxyService proxyService = SpringContextHolder.instance.getBean(DownloadFileProxyService.class);
+			final DownloadFileProxyService proxyService = downloadFileProxyService;
 			assertThat(proxyService.getFile(tokenA, UserId.METASFRESH)).isPresent();
 			assertThat(proxyService.getFile(tokenB, UserId.METASFRESH)).isPresent();
 			assertThat(proxyService.getFile(tokenA, OTHER_USER)).isEmpty();

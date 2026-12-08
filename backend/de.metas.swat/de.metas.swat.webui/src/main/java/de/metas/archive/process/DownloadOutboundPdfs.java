@@ -49,13 +49,13 @@ import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_AD_Archive;
 import org.compiere.util.Env;
+import org.compiere.util.MimeType;
 
 import java.io.File;
 import java.io.IOException;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
@@ -81,6 +81,7 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 	private final IDocOutboundDAO docOutboundDAO = Services.get(IDocOutboundDAO.class);
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 	private final IMsgBL msgBL = Services.get(IMsgBL.class);
+	private final ArchiveFileNameService archiveFileNameService = SpringContextHolder.instance.getBean(ArchiveFileNameService.class);
 
 	@Value
 	private static class PdfToDownload
@@ -112,16 +113,14 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 	@Override
 	protected String doIt() throws Exception
 	{
-		final ArchiveFileNameService archiveFileNameService = SpringContextHolder.instance.getBean(ArchiveFileNameService.class);
-
 		final List<PdfToDownload> pdfs = new ArrayList<>();
 		final List<String> skippedDocumentNos = new ArrayList<>();
 		streamLogs().forEach(log -> {
-			final Optional<I_AD_Archive> archiveRecord = archiveBL.getLastArchiveRecord(TableRecordReference.ofReferenced(log));
-			if (archiveRecord.isPresent())
+			final I_AD_Archive archiveRecord = archiveBL.getLastArchiveRecord(TableRecordReference.ofReferenced(log)).orElse(null);
+			if (archiveRecord != null)
 			{
 				// keep only the id and the name: the archive record holds the PDF bytes (BinaryData is not lazy-loaded)
-				pdfs.add(new PdfToDownload(ArchiveId.ofRepoId(archiveRecord.get().getAD_Archive_ID()), archiveFileNameService.computePdfFileName(archiveRecord.get(), log)));
+				pdfs.add(new PdfToDownload(ArchiveId.ofRepoId(archiveRecord.getAD_Archive_ID()), archiveFileNameService.computePdfFileName(archiveRecord, log)));
 			}
 			else
 			{
@@ -146,7 +145,7 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 				getResult().setDownloadFiles(pdfs.stream()
 						.map(pdf -> ProcessResultFile.builder()
 								.filename(pdf.getFileName())
-								.contentType("application/pdf")
+								.contentType(MimeType.TYPE_PDF)
 								.archiveId(pdf.getArchiveId())
 								.build())
 						.collect(ImmutableList.toImmutableList()));

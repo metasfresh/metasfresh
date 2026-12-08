@@ -89,7 +89,7 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     }
   });
 
-  test('TC10 no row selected: Download PDF is greyed out with the reason of the other processes', async ({ page }) => {
+  test('no row selected: Download PDF is greyed out with the reason of the other processes', async ({ page }) => {
     allureMeta('Download PDF is greyed out while no row is selected');
     test.setTimeout(600_000);
 
@@ -114,7 +114,7 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     expect(await reasonOf(download), 'reason of Download PDF = reason of Mass Print PDF').toBe(noRowsReason);
   });
 
-  test('TC2 MaxSelectionSize 10: select all of 20 is greyed out with the reason, 3 rows are allowed', async ({ page }) => {
+  test('MaxSelectionSize 10: select all of 20 is greyed out with the reason, 3 rows are allowed', async ({ page }) => {
     allureMeta('Download PDF is greyed out above MaxSelectionSize');
     test.setTimeout(600_000);
 
@@ -134,7 +134,7 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     await expectDownloadEnabled(page);
   });
 
-  test('TC3 MaxSelectionSize 2: 3 selected rows on one page are greyed out with the reason', async ({ page }) => {
+  test('MaxSelectionSize 2: 3 selected rows on one page are greyed out with the reason', async ({ page }) => {
     allureMeta('Download PDF is greyed out above MaxSelectionSize on one page');
     test.setTimeout(600_000);
 
@@ -146,7 +146,7 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     await expectDownloadDisabled(page, 'More than 2 records selected');
   });
 
-  test('TC5 ZipIfMoreThan 0: 1 row comes as one zip with 1 PDF', async ({ page }, testInfo) => {
+  test('ZipIfMoreThan 0: 1 row comes as one zip with 1 PDF', async ({ page }, testInfo) => {
     allureMeta('Download PDF zips even one PDF when ZipIfMoreThan is 0');
     test.setTimeout(600_000);
 
@@ -162,7 +162,7 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     expect(sha256(entries[0].data), 'SHA-256 of the zip entry').toBe(await lastArchiveSha256(page, rows[0]));
   });
 
-  test('TC5 ZipIfMoreThan 10: select all of 20 comes as one zip with 20 unique entries', async ({ page }, testInfo) => {
+  test('ZipIfMoreThan 10: select all of 20 comes as one zip with 20 unique entries', async ({ page }, testInfo) => {
     allureMeta('Download PDF zips more PDFs than ZipIfMoreThan');
     test.setTimeout(600_000);
 
@@ -189,7 +189,7 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     expect(entries.map((entry) => sha256(entry.data)).sort(), 'SHA-256 of the zip entries').toEqual(expectedHashes.sort());
   });
 
-  test('TC5 ZipIfMoreThan 10: 12 rows of which 3 have no PDF come as 9 separate PDFs, no zip', async ({ page }, testInfo) => {
+  test('ZipIfMoreThan 10: 12 rows of which 3 have no PDF come as 9 separate PDFs, no zip', async ({ page }, testInfo) => {
     allureMeta('Download PDF counts only the found PDFs against ZipIfMoreThan');
     test.setTimeout(600_000);
 

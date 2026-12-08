@@ -35,7 +35,7 @@ class ProcessRestControllerDownloadGuardTest
 
 		assertThatThrownBy(() -> ProcessRestController.assertNotDownloadFiles(result))
 				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining("process returns several files; not supported via this API");
+				.hasMessageContaining("The process result is a file download (1 file(s))");
 	}
 
 	@Test

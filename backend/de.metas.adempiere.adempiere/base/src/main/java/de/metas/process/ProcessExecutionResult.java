@@ -548,7 +548,7 @@ public class ProcessExecutionResult
 
 	public void setReportData(@Nullable final ReportResultData reportData)
 	{
-		this.resultFiles = reportData != null && !reportData.isEmpty() ? ProcessResultFiles.ofOpen(reportData) : null;
+		this.resultFiles = reportData != null ? ProcessResultFiles.ofOpen(reportData) : null;
 	}
 
 	public void setDownloadFiles(@NonNull final List<ProcessResultFile> files)

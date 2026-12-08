@@ -62,6 +62,7 @@ public class DownloadFileProxyService
 
 	@NonNull private final IArchiveDAO archiveDAO = Services.get(IArchiveDAO.class);
 	@NonNull private final IArchiveBL archiveBL = Services.get(IArchiveBL.class);
+	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 	private final SecureRandom secureRandom = new SecureRandom();
 
 	private final Cache<String, Entry> cache;
@@ -82,9 +83,9 @@ public class DownloadFileProxyService
 	}
 
 	/** A value of 0 or below (Guava rejects a negative duration; 0 would expire every token at once) falls back to the default. */
-	private static int getFileExpirationTimeoutInMinutes()
+	private int getFileExpirationTimeoutInMinutes()
 	{
-		final int minutes = Services.get(ISysConfigBL.class).getIntValue(SYSCONFIG_FileExpirationTimeoutInMinutes, DEFAULT_FileExpirationTimeoutInMinutes);
+		final int minutes = sysConfigBL.getIntValue(SYSCONFIG_FileExpirationTimeoutInMinutes, DEFAULT_FileExpirationTimeoutInMinutes);
 		return minutes > 0 ? minutes : DEFAULT_FileExpirationTimeoutInMinutes;
 	}
 

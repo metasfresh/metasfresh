@@ -45,7 +45,6 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.PlainContextAware;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.adempiere.util.lang.impl.TableRecordReferenceSet;
-import org.compiere.SpringContextHolder;
 import org.slf4j.Logger;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -86,6 +85,7 @@ public class ADProcessPostProcessService
 
 	private final IViewsRepository viewsRepo;
 	private final DocumentCollection documentsCollection;
+	private final DownloadFileProxyService downloadFileProxyService;
 
 	// TODO: hardcoded limit. It shall be much more obvious!!!
 	private static final int MAX_REFERENCED_DOCUMENTPATHS_ALLOWED = 200;
@@ -93,10 +93,12 @@ public class ADProcessPostProcessService
 	@Builder
 	private ADProcessPostProcessService(
 			@NonNull final IViewsRepository viewsRepo,
-			@NonNull final DocumentCollection documentsCollection)
+			@NonNull final DocumentCollection documentsCollection,
+			@NonNull final DownloadFileProxyService downloadFileProxyService)
 	{
 		this.viewsRepo = viewsRepo;
 		this.documentsCollection = documentsCollection;
+		this.downloadFileProxyService = downloadFileProxyService;
 	}
 
 	public ProcessInstanceResult postProcess(@NonNull final ADProcessPostProcessRequest request)
@@ -342,7 +344,6 @@ public class ADProcessPostProcessService
 		// Download files: must come first, saveReportToDiskIfAny() would throw for a DOWNLOAD result
 		if (processExecutionResult.isDownloadFiles())
 		{
-			final DownloadFileProxyService downloadFileProxyService = SpringContextHolder.instance.getBean(DownloadFileProxyService.class);
 			final ImmutableList<DownloadFileRef> files = processExecutionResult.getResultFiles().getDownloadFiles().stream()
 					.map(file -> toDownloadFileRef(downloadFileProxyService, file, processInfo))
 					.collect(ImmutableList.toImmutableList());
