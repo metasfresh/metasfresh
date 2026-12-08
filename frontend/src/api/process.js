@@ -71,3 +71,7 @@ export const getProcessFileUrl = ({ processId, pinstanceId, filename }) => {
 
   return `${config.API_URL}/process/${processId}/${pinstanceId}/print/${filenameNorm}`;
 };
+
+export function getDownloadFileUrl(token) {
+  return `${config.API_URL}/files/${token}`;
+}

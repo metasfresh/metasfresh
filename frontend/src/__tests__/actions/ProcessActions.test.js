@@ -247,4 +247,44 @@ describe('WindowActions thunks', () => {
                 );
             });
     });
+    it(`starts every 'downloadFiles' file as a link targeting one hidden iframe, then shows the summary`, async () => {
+        const store = mockStore(createState({
+            appHandler: { me: { settings: { 'process.downloadFiles.pauseMillis': '1' } } },
+        }));
+        const clicked = [];
+        const clickSpy = jest
+            .spyOn(HTMLAnchorElement.prototype, 'click')
+            .mockImplementation(function () {
+                clicked.push({ href: this.href, download: this.download, target: this.target });
+            });
+
+        await store.dispatch(handleProcessResponse({
+            response: {
+                data: {
+                    summary: 'Sent 2 files',
+                    action: {
+                        type: 'downloadFiles',
+                        files: [
+                            { token: 't1', filename: 'a.pdf', contentType: 'application/pdf' },
+                            { token: 't2', filename: 'b.pdf', contentType: 'application/pdf' },
+                        ],
+                    },
+                },
+            },
+            processId: 'ADP_1',
+            pinstanceId: '1',
+        }));
+        clickSpy.mockRestore();
+
+        const frames = document.getElementsByName('processDownloadFrame');
+        expect(frames.length).toBe(1);
+        expect(frames[0].tagName).toBe('IFRAME');
+        expect(clicked).toEqual([
+            { href: `${config.API_URL}/files/t1`, download: 'a.pdf', target: 'processDownloadFrame' },
+            { href: `${config.API_URL}/files/t2`, download: 'b.pdf', target: 'processDownloadFrame' },
+        ]);
+        expect(store.getActions().map((a) => a.type)).toEqual(
+            expect.arrayContaining([ACTION_TYPES.SET_PROCESS_STATE_SAVED])
+        );
+    });
 });
