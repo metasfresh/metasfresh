@@ -341,7 +341,7 @@ public class M_Inventory_StepDef
 	}
 
 	/**
-	 * Creates one inventory with one line per row and completes it; waits until the inventory is posted.
+	 * Creates a separate inventory for each row, each with one line, and completes it; waits until each inventory is posted.
 	 * The row columns are those of M_Inventories (header) and M_InventoriesLines (line).
 	 *
 	 * @cucumber.stepdef
