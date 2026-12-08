@@ -9,7 +9,6 @@ import lombok.NonNull;
 import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
 import org.adempiere.exceptions.AdempiereException;
-import org.adempiere.model.InterfaceWrapperHelper;
 
 import java.util.HashSet;
 import java.util.List;
@@ -50,7 +49,7 @@ public class SetDocOutboundLogActiveCommand
 		for (final I_C_Doc_Outbound_Log log : logs)
 		{
 			log.setIsActive(request.isActive());
-			InterfaceWrapperHelper.saveRecord(log);
+			docOutboundDAO.save(log);
 		}
 	}
 }
