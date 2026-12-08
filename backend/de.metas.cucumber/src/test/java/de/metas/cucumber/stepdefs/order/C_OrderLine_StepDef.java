@@ -621,7 +621,7 @@ public class C_OrderLine_StepDef
 	 *     <li>{@code C_OrderLine_ID} — required, identifier of the line to update</li>
 	 *     <li>{@code C_Flatrate_Term_ID}, {@code QtyEntered}, {@code M_HU_PI_Item_Product_ID},
 	 *         {@code M_AttributeSetInstance_ID}, {@code QtyOrdered}, {@code C_Project_ID}, {@code Description},
-	 *         {@code IsAllowSeparateInvoicing} — optional,
+	 *         {@code IsAllowSeparateInvoicing}, {@code M_Product_ID} — optional,
 	 *         each is applied only when the column is present</li>
 	 *     <li>{@code AsUIAction} — optional, defaults to {@code N}</li>
 	 *   </ul>
@@ -819,6 +819,11 @@ public class C_OrderLine_StepDef
 		{
 			orderLine.setDescription(description);
 		}
+
+		DataTableRow.singleRow(row).getAsOptionalIdentifier(COLUMNNAME_M_Product_ID)
+				.ifPresent(productIdentifier -> orderLine.setM_Product_ID(productTable.getIdOptional(productIdentifier)
+						.orElseGet(() -> productIdentifier.getAsId(ProductId.class))
+						.getRepoId()));
 
 		if (asUIAction)
 		{
