@@ -28,7 +28,9 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.document.archive.api.ArchiveFileNameService;
 import de.metas.document.archive.model.I_C_Doc_Outbound_Log;
 import de.metas.i18n.AdMessageKey;
-import de.metas.i18n.IMsgBL;
+import de.metas.i18n.ITranslatableString;
+import de.metas.i18n.TranslatableStringBuilder;
+import de.metas.i18n.TranslatableStrings;
 import de.metas.process.PInstanceId;
 import de.metas.process.ProcessResultFile;
 import de.metas.util.Services;
@@ -71,14 +73,12 @@ class DownloadOutboundPdfsCommand
 
 	@NonNull private final IArchiveBL archiveBL = Services.get(IArchiveBL.class);
 	@NonNull private final IArchiveDAO archiveDAO = Services.get(IArchiveDAO.class);
-	@NonNull private final IMsgBL msgBL = Services.get(IMsgBL.class);
 	@NonNull private final ArchiveFileNameService archiveFileNameService;
 
 	@NonNull private final Stream<I_C_Doc_Outbound_Log> logs;
 	private final int zipIfMoreThan;
 	@NonNull private final String zipFileNamePrefix;
 	@NonNull private final PInstanceId pinstanceId;
-	@NonNull private final String adLanguage;
 
 	@Builder
 	private DownloadOutboundPdfsCommand(
@@ -86,15 +86,13 @@ class DownloadOutboundPdfsCommand
 			@NonNull final Stream<I_C_Doc_Outbound_Log> logs,
 			final int zipIfMoreThan,
 			@NonNull final String zipFileNamePrefix,
-			@NonNull final PInstanceId pinstanceId,
-			@NonNull final String adLanguage)
+			@NonNull final PInstanceId pinstanceId)
 	{
 		this.archiveFileNameService = archiveFileNameService;
 		this.logs = logs;
 		this.zipIfMoreThan = zipIfMoreThan;
 		this.zipFileNamePrefix = zipFileNamePrefix;
 		this.pinstanceId = pinstanceId;
-		this.adLanguage = adLanguage;
 	}
 
 	@Value
@@ -103,7 +101,7 @@ class DownloadOutboundPdfsCommand
 	{
 		/** empty when no log has a PDF */
 		@NonNull ImmutableList<ProcessResultFile> downloadFiles;
-		@NonNull String summaryMessage;
+		@NonNull ITranslatableString summaryMessage;
 	}
 
 	@Value
@@ -136,13 +134,15 @@ class DownloadOutboundPdfsCommand
 		});
 
 		final ImmutableList<ProcessResultFile> downloadFiles;
-		final StringBuilder summaryMessage = new StringBuilder();
+		final TranslatableStringBuilder summaryMessage = TranslatableStrings.builder();
 		final int n = pdfs.size();
 		if (n > 0)
 		{
 			final boolean zip = zipIfMoreThan == 0 || n > zipIfMoreThan;
-			downloadFiles = zip ? ImmutableList.of(createZipFile(pdfs)) : toSeparateFiles(pdfs);
-			summaryMessage.append(msgBL.getMsg(adLanguage, zip ? MSG_SentAsOneZip : MSG_SentAsSeparateFiles, new Object[] { String.valueOf(n) }));
+			downloadFiles = zip
+					? ImmutableList.of(createZipFile(pdfs))
+					: pdfs.stream().map(DownloadOutboundPdfsCommand::toProcessResultFile).collect(ImmutableList.toImmutableList());
+			summaryMessage.appendADMessage(zip ? MSG_SentAsOneZip : MSG_SentAsSeparateFiles, String.valueOf(n));
 		}
 		else
 		{
@@ -151,35 +151,32 @@ class DownloadOutboundPdfsCommand
 
 		if (!skippedDocumentNos.isEmpty())
 		{
-			if (summaryMessage.length() > 0)
+			if (!summaryMessage.isEmpty())
 			{
 				summaryMessage.append(". ");
 			}
-			summaryMessage.append(msgBL.getMsg(adLanguage, MSG_SkippedWithoutPdf,
-					new Object[] { String.valueOf(skippedDocumentNos.size()), SkippedDocumentNosFormatter.formatCapped(skippedDocumentNos) }));
+			summaryMessage.appendADMessage(MSG_SkippedWithoutPdf, String.valueOf(skippedDocumentNos.size()), SkippedDocumentNosFormatter.formatCapped(skippedDocumentNos));
 		}
 
-		if (summaryMessage.length() == 0)
+		if (summaryMessage.isEmpty())
 		{
 			// every selected row vanished before the run: say so instead of an empty notification
-			summaryMessage.append(msgBL.getMsg(adLanguage, MSG_SentAsSeparateFiles, new Object[] { "0" }));
+			summaryMessage.appendADMessage(MSG_SentAsSeparateFiles, "0");
 		}
 
 		return Result.builder()
 				.downloadFiles(downloadFiles)
-				.summaryMessage(summaryMessage.toString())
+				.summaryMessage(summaryMessage.build())
 				.build();
 	}
 
-	private static ImmutableList<ProcessResultFile> toSeparateFiles(@NonNull final List<PdfToDownload> pdfs)
+	private static ProcessResultFile toProcessResultFile(@NonNull final PdfToDownload pdf)
 	{
-		return pdfs.stream()
-				.map(pdf -> ProcessResultFile.builder()
-						.filename(pdf.getFileName())
-						.contentType(MimeType.TYPE_PDF)
-						.archiveId(pdf.getArchiveId())
-						.build())
-				.collect(ImmutableList.toImmutableList());
+		return ProcessResultFile.builder()
+				.filename(pdf.getFileName())
+				.contentType(MimeType.TYPE_PDF)
+				.archiveId(pdf.getArchiveId())
+				.build();
 	}
 
 	private ProcessResultFile createZipFile(@NonNull final List<PdfToDownload> pdfs) throws IOException

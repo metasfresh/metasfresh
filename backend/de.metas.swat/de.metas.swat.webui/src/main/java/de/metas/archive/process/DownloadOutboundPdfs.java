@@ -60,7 +60,7 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 
 		// do not use isMoreThanAllowedSelected(): it throws on select-all
 		final long count = selectedRowIds.isAll() ? getView().size() : selectedRowIds.size();
-		final int max = getSysConfigInt(SYSCONFIG_MaxSelectionSize, DEFAULT_MaxSelectionSize);
+		final int max = getMaxSelectionSize();
 		if (max > 0 && count > max)
 		{
 			return ProcessPreconditionsResolution.rejectBecauseTooManyRecordsSelected(max);
@@ -75,10 +75,9 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 		final DownloadOutboundPdfsCommand.Result result = DownloadOutboundPdfsCommand.builder()
 				.archiveFileNameService(archiveFileNameService)
 				.logs(OutboundLogSelection.streamLogs(getView(), getSelectedRowIds(), getViewOrderBys(), docOutboundDAO))
-				.zipIfMoreThan(getSysConfigInt(SYSCONFIG_ZipIfMoreThan, DEFAULT_ZipIfMoreThan))
+				.zipIfMoreThan(getZipIfMoreThan())
 				.zipFileNamePrefix(getProcessInfo().getTitle())
 				.pinstanceId(getPinstanceId())
-				.adLanguage(Env.getADLanguageOrBaseLanguage(getCtx()))
 				.build()
 				.execute();
 
@@ -86,7 +85,17 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 		{
 			getResult().setDownloadFiles(result.getDownloadFiles());
 		}
-		return result.getSummaryMessage();
+		return result.getSummaryMessage().translate(Env.getADLanguageOrBaseLanguage(getCtx()));
+	}
+
+	private int getMaxSelectionSize()
+	{
+		return getSysConfigInt(SYSCONFIG_MaxSelectionSize, DEFAULT_MaxSelectionSize);
+	}
+
+	private int getZipIfMoreThan()
+	{
+		return getSysConfigInt(SYSCONFIG_ZipIfMoreThan, DEFAULT_ZipIfMoreThan);
 	}
 
 	private int getSysConfigInt(final String name, final int defaultValue)
