@@ -56,6 +56,8 @@ const startDownloadCapture = (page, outDir) => {
   };
   page.on('download', onDownload);
   return {
+    /** Number of downloads started so far (saved or still being saved). */
+    count: () => pending.length,
     /** Stops the capture, waits for the pending saves, returns the files. */
     stop: async () => {
       page.off('download', onDownload);
@@ -65,8 +67,21 @@ const startDownloadCapture = (page, outDir) => {
   };
 };
 
-/** The selection's process run: starts "Download PDF" from the quick actions, returns the notification text and the downloads. */
-export const runDownloadPdf = async (page, outDir, expectedNotificationFragment) => {
+const DOWNLOAD_PAUSE_ALLOWANCE_MS = 1000; // per expected file, on top of the frontend's pause between the files (300 ms)
+const MIN_DOWNLOADS_TIMEOUT_MS = 30_000;
+
+/**
+ * The selection's process run: starts "Download PDF" from the quick actions, returns the notification text and the downloads.
+ *
+ * The frontend starts the files one after another with a pause, so the run waits until `expectedCount` downloads
+ * have started (at most 30 s + 1 s per file), then 2 s more to catch a surplus file, then returns every file.
+ * A notification of an earlier run (it stays visible for 5 s) is waited out first, so the notification read
+ * afterwards is the one of this run.
+ *
+ * @param {{expectedCount: number, notificationFragment: string}} expected
+ */
+export const runDownloadPdf = async (page, outDir, { expectedCount, notificationFragment }) => {
+  await expect(page.locator('.notification-content'), 'notifications of an earlier run are gone').toHaveCount(0, { timeout: SLOW_ACTION_TIMEOUT });
   const capture = startDownloadCapture(page, outDir);
   await page.getByTestId('quick-action-dropdown-toggle').click();
   await page.getByTestId(DOWNLOAD_PROCESS_TESTID).click({ timeout: SLOW_ACTION_TIMEOUT });
@@ -80,9 +95,16 @@ export const runDownloadPdf = async (page, outDir, expectedNotificationFragment)
     await startButton.click();
   }
 
-  const notification = page.locator('.notification-content').filter({ hasText: expectedNotificationFragment }).first();
-  await expect(notification, `notification containing "${expectedNotificationFragment}"`).toBeVisible({ timeout: VERY_SLOW_ACTION_TIMEOUT * 3 });
+  const notification = page.locator('.notification-content').filter({ hasText: notificationFragment }).first();
+  await expect(notification, `notification containing "${notificationFragment}"`).toBeVisible({ timeout: VERY_SLOW_ACTION_TIMEOUT * 3 });
   const notificationText = (await notification.innerText()).trim();
+  await expect
+    .poll(() => capture.count(), {
+      message: `downloads started (expected ${expectedCount})`,
+      timeout: MIN_DOWNLOADS_TIMEOUT_MS + expectedCount * DOWNLOAD_PAUSE_ALLOWANCE_MS,
+      intervals: [250],
+    })
+    .toBeGreaterThanOrEqual(expectedCount);
   await page.waitForTimeout(EXTRA_WAIT_AFTER_NOTIFICATION_MS);
   const downloads = await capture.stop();
   return { notificationText, downloads };
@@ -93,5 +115,6 @@ export const selectAllRows = async (page, totalCount) => {
   const link = page.locator('[title="Alt+A"]').first();
   await link.click(); // the whole page
   await link.click(); // all items
+  await expect(page.locator('tr.row-selected').first(), 'rows of the page are selected').toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
   await expect(page.locator('.pagination-link[title="Alt+A"]').locator('xpath=..').getByText(String(totalCount)).first()).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
 };
