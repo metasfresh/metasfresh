@@ -1,5 +1,6 @@
 package de.metas.ui.web.process;
 
+import com.google.common.collect.ImmutableList;
 import de.metas.process.ProcessExecutionResult;
 import de.metas.ui.web.view.CreateViewRequest;
 import de.metas.ui.web.view.ViewId;
@@ -186,5 +187,19 @@ public class ProcessInstanceResult
 		@NonNull String windowId;
 		@NonNull @Singular Map<String, String> fieldValues;
 		@NonNull @Builder.Default ProcessExecutionResult.WebuiNewRecord.TargetTab targetTab = ProcessExecutionResult.WebuiNewRecord.TargetTab.SAME_TAB;
+	}
+
+	@lombok.Value
+	public static class DownloadFilesAction implements ResultAction
+	{
+		@NonNull ImmutableList<DownloadFileRef> files;
+	}
+
+	@lombok.Value
+	public static class DownloadFileRef
+	{
+		@NonNull String token;
+		@NonNull String filename;
+		@NonNull String contentType;
 	}
 }

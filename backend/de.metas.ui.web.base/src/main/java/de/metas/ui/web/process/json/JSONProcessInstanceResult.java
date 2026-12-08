@@ -4,12 +4,14 @@ import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import de.metas.logging.LogManager;
 import de.metas.process.ProcessExecutionResult;
 import de.metas.ui.web.process.ProcessInstanceResult;
 import de.metas.ui.web.process.ProcessInstanceResult.CloseViewAction;
 import de.metas.ui.web.process.ProcessInstanceResult.DisplayQRCodeAction;
+import de.metas.ui.web.process.ProcessInstanceResult.DownloadFilesAction;
 import de.metas.ui.web.process.ProcessInstanceResult.NewRecordAction;
 import de.metas.ui.web.process.ProcessInstanceResult.OpenIncludedViewAction;
 import de.metas.ui.web.process.ProcessInstanceResult.OpenReportAction;
@@ -141,6 +143,12 @@ public final class JSONProcessInstanceResult
 					newRecordAction.getFieldValues(),
 					newRecordAction.getTargetTab()
 			);
+		}
+		else if (resultAction instanceof DownloadFilesAction)
+		{
+			return new JSONDownloadFilesAction(((DownloadFilesAction)resultAction).getFiles().stream()
+					.map(file -> new JSONDownloadFile(file.getToken(), file.getFilename(), file.getContentType()))
+					.collect(ImmutableList.toImmutableList()));
 		}
 		else
 		{
@@ -303,5 +311,27 @@ public final class JSONProcessInstanceResult
 					: ImmutableMap.of();
 			this.targetTab = targetTab.name();
 		}
+	}
+
+	@JsonAutoDetect(fieldVisibility = Visibility.ANY, getterVisibility = Visibility.NONE, isGetterVisibility = Visibility.NONE, setterVisibility = Visibility.NONE)
+	@lombok.Getter
+	public static class JSONDownloadFilesAction extends JSONResultAction
+	{
+		private final ImmutableList<JSONDownloadFile> files;
+
+		public JSONDownloadFilesAction(@NonNull final ImmutableList<JSONDownloadFile> files)
+		{
+			super("downloadFiles");
+			this.files = files;
+		}
+	}
+
+	@JsonAutoDetect(fieldVisibility = Visibility.ANY, getterVisibility = Visibility.NONE, isGetterVisibility = Visibility.NONE, setterVisibility = Visibility.NONE)
+	@lombok.Value
+	public static class JSONDownloadFile
+	{
+		String token;
+		String filename;
+		String contentType;
 	}
 }

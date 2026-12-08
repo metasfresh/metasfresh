@@ -25,6 +25,10 @@ package de.metas.ui.web.process.adprocess;
 import de.metas.process.PInstanceId;
 import de.metas.process.ProcessExecutionResult;
 import de.metas.process.ProcessInfo;
+import de.metas.process.ProcessResultFile;
+import de.metas.ui.web.process.ProcessInstanceResult;
+import de.metas.ui.web.process.ProcessInstanceResult.DownloadFilesAction;
+import de.metas.ui.web.process.download.DownloadFileProxyService;
 import de.metas.ui.web.view.IView;
 import de.metas.ui.web.view.IViewsRepository;
 import de.metas.ui.web.view.ViewId;
@@ -34,6 +38,7 @@ import de.metas.websocket.sender.WebsocketSender;
 import de.metas.user.UserId;
 import lombok.NonNull;
 
+import com.google.common.collect.ImmutableList;
 import java.util.function.Consumer;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
@@ -69,6 +74,8 @@ class ADProcessPostProcessServiceTest
 		Env.setLoggedUserId(Env.getCtx(), UserId.METASFRESH);
 		// the plain-refresh branch broadcasts the view change itself, which needs the websocket bean
 		SpringContextHolder.registerJUnitBean(WebsocketSender.class, Mockito.mock(WebsocketSender.class));
+
+		SpringContextHolder.registerJUnitBean(DownloadFileProxyService.class, new DownloadFileProxyService());
 
 		viewId = ViewId.random(windowId);
 		view = Mockito.mock(IView.class);
@@ -124,7 +131,23 @@ class ADProcessPostProcessServiceTest
 		Mockito.verify(view, Mockito.never()).invalidateSelection();
 	}
 
-	private void postProcess(@NonNull final Consumer<ProcessExecutionResult> resultCustomizer)
+	/** A DOWNLOAD result must not reach {@code getSingleReportData()}, which throws for it. */
+	@Test
+	void downloadResult_yieldsDownloadFilesActionWithOneTokenPerFile()
+	{
+		final ProcessInstanceResult result = postProcess(r -> r.setDownloadFiles(ImmutableList.of(
+				ProcessResultFile.builder().filename("a.pdf").contentType("application/pdf").tempFilePath("/tmp/a.pdf").build(),
+				ProcessResultFile.builder().filename("b.zip").contentType("application/zip").tempFilePath("/tmp/b.zip").build())));
+
+		final DownloadFilesAction action = result.getAction(DownloadFilesAction.class);
+		assertThat(action.getFiles()).hasSize(2);
+		assertThat(action.getFiles().get(0).getFilename()).isEqualTo("a.pdf");
+		assertThat(action.getFiles().get(0).getContentType()).isEqualTo("application/pdf");
+		assertThat(action.getFiles().get(1).getFilename()).isEqualTo("b.zip");
+		assertThat(action.getFiles().get(0).getToken()).isNotEmpty().isNotEqualTo(action.getFiles().get(1).getToken());
+	}
+
+	private ProcessInstanceResult postProcess(@NonNull final Consumer<ProcessExecutionResult> resultCustomizer)
 	{
 		final ProcessInfo processInfo = ProcessInfo.builder()
 				.setCtx(Env.getCtx())
@@ -134,7 +157,7 @@ class ADProcessPostProcessServiceTest
 
 		resultCustomizer.accept(processInfo.getResult());
 
-		postProcessService.postProcess(ADProcessPostProcessRequest.builder()
+		return postProcessService.postProcess(ADProcessPostProcessRequest.builder()
 				.viewId(viewId)
 				.processInfo(processInfo)
 				.processExecutionResult(processInfo.getResult())

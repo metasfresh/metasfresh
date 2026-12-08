@@ -11,6 +11,12 @@ import de.metas.process.ProcessExecutionResult.RecordsToOpen.OpenTarget;
 import de.metas.process.ProcessExecutionResult.ViewOpenTarget;
 import de.metas.process.ProcessExecutionResult.WebuiViewToOpen;
 import de.metas.process.ProcessInfo;
+import de.metas.process.ProcessResultFile;
+import de.metas.ui.web.process.ProcessInstanceResult.DownloadFileRef;
+import de.metas.ui.web.process.ProcessInstanceResult.DownloadFilesAction;
+import de.metas.ui.web.process.download.DownloadFileProxyService;
+import org.compiere.SpringContextHolder;
+import com.google.common.collect.ImmutableList;
 import de.metas.report.ReportResultData;
 import de.metas.ui.web.process.ProcessInstanceResult;
 import de.metas.ui.web.process.ProcessInstanceResult.DisplayQRCodeAction;
@@ -320,9 +326,29 @@ public class ADProcessPostProcessService
 				.build();
 	}
 
+	private static DownloadFileRef toDownloadFileRef(
+			@NonNull final DownloadFileProxyService downloadFileProxyService,
+			@NonNull final ProcessResultFile file,
+			@NonNull final ProcessInfo processInfo)
+	{
+		final String token = downloadFileProxyService.register(file, processInfo.getUserId());
+		return new DownloadFileRef(token, file.getFilename(), file.getContentType());
+	}
+
 	@Nullable
 	private ResultAction createResultAction(final ProcessInfo processInfo, final ProcessExecutionResult processExecutionResult)
 	{
+		//
+		// Download files: must come first, saveReportToDiskIfAny() would throw for a DOWNLOAD result
+		if (processExecutionResult.isDownloadFiles())
+		{
+			final DownloadFileProxyService downloadFileProxyService = SpringContextHolder.instance.getBean(DownloadFileProxyService.class);
+			final ImmutableList<DownloadFileRef> files = processExecutionResult.getResultFiles().getDownloadFiles().stream()
+					.map(file -> toDownloadFileRef(downloadFileProxyService, file, processInfo))
+					.collect(ImmutableList.toImmutableList());
+			return new DownloadFilesAction(files);
+		}
+
 		final Resource reportTempFile = saveReportToDiskIfAny(processExecutionResult);
 		final RecordsToOpen recordsToOpen = processExecutionResult.getRecordsToOpen();
 
