@@ -1,11 +1,24 @@
 package de.metas.acct.gljournal_sap;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import de.metas.JsonObjectMapperHolder;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TaxSOPOTypeTest
 {
+	@Test
+	void jsonRoundTrip() throws Exception
+	{
+		final ObjectMapper jsonObjectMapper = JsonObjectMapperHolder.newJsonObjectMapper();
+
+		assertThat(jsonObjectMapper.writeValueAsString(TaxSOPOType.SALES)).isEqualTo("\"S\"");
+		assertThat(jsonObjectMapper.writeValueAsString(TaxSOPOType.PURCHASE)).isEqualTo("\"P\"");
+		assertThat(jsonObjectMapper.readValue("\"S\"", TaxSOPOType.class)).isEqualTo(TaxSOPOType.SALES);
+		assertThat(jsonObjectMapper.readValue("\"P\"", TaxSOPOType.class)).isEqualTo(TaxSOPOType.PURCHASE);
+	}
+
 	@Test
 	void codes()
 	{
