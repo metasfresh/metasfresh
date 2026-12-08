@@ -56,6 +56,34 @@ public class OutboundPdfsZipWriterTest
 	}
 
 	@Test
+	void makeUniqueEntryNames_generatedNameNeverEqualsEarlierInputName()
+	{
+		assertEquals(ImmutableList.of("A.pdf", "A (2).pdf", "A (3).pdf"),
+				OutboundPdfsZipWriter.makeUniqueEntryNames(ImmutableList.of("A.pdf", "A (2).pdf", "A.pdf")));
+	}
+
+	@Test
+	void makeUniqueEntryNames_generatedNameNeverEqualsLaterInputName()
+	{
+		assertEquals(ImmutableList.of("A.pdf", "A (3).pdf", "A (2).pdf"),
+				OutboundPdfsZipWriter.makeUniqueEntryNames(ImmutableList.of("A.pdf", "A.pdf", "A (2).pdf")));
+	}
+
+	@Test
+	void makeUniqueEntryNames_namesDifferingOnlyInCaseAreDuplicates()
+	{
+		assertEquals(ImmutableList.of("a.pdf", "A (2).pdf"),
+				OutboundPdfsZipWriter.makeUniqueEntryNames(ImmutableList.of("a.pdf", "A.pdf")));
+	}
+
+	@Test
+	void makeUniqueEntryNames_upperCasePdfExtensionKeepsItsPosition()
+	{
+		assertEquals(ImmutableList.of("A.PDF", "A (2).PDF"),
+				OutboundPdfsZipWriter.makeUniqueEntryNames(ImmutableList.of("A.PDF", "A.PDF")));
+	}
+
+	@Test
 	void makeUniqueEntryNames_nameWithoutPdfExtension()
 	{
 		assertEquals(ImmutableList.of("A", "A (2)"),
@@ -97,6 +125,20 @@ public class OutboundPdfsZipWriterTest
 				}));
 
 		assertThrows(AdempiereException.class, () -> OutboundPdfsZipWriter.writeZip(target, pdfs));
+		assertFalse(target.exists());
+	}
+
+	@Test
+	void writeZip_errorWhileWriting_deletesTargetAndRethrowsTheError()
+	{
+		final File target = new File(tempDir, "error.zip");
+		final List<OutboundPdfsZipWriter.NamedPdf> pdfs = ImmutableList.of(
+				new OutboundPdfsZipWriter.NamedPdf("a.pdf", () -> new byte[] { 1 }),
+				new OutboundPdfsZipWriter.NamedPdf("b.pdf", () -> {
+					throw new OutOfMemoryError("boom");
+				}));
+
+		assertThrows(OutOfMemoryError.class, () -> OutboundPdfsZipWriter.writeZip(target, pdfs));
 		assertFalse(target.exists());
 	}
 

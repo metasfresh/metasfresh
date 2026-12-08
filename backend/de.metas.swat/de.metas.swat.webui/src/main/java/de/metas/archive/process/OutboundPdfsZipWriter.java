@@ -32,10 +32,12 @@ import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
+import java.util.Locale;
+import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -57,27 +59,39 @@ final class OutboundPdfsZipWriter
 
 	/**
 	 * The 2nd equal name becomes {@code <base> (2).pdf}, the 3rd {@code <base> (3).pdf} etc.
-	 * A name without {@code .pdf} gets the suffix at its end.
+	 * A name without {@code .pdf} (any letter case) gets the suffix at its end.
+	 * Names are equal regardless of letter case (unzip tools on Windows and macOS fold it), and a generated name
+	 * never equals any other input name, earlier or later. Entry names are used as given, i.e. not trimmed or
+	 * otherwise sanitized.
 	 */
 	static ImmutableList<String> makeUniqueEntryNames(@NonNull final List<String> names)
 	{
-		final Map<String, Integer> countsByName = new HashMap<>();
+		final Set<String> reservedKeys = names.stream().map(OutboundPdfsZipWriter::toKey).collect(Collectors.toSet());
+		final Set<String> usedKeys = new HashSet<>();
 		final ImmutableList.Builder<String> result = ImmutableList.builder();
 		for (final String name : names)
 		{
-			final int count = countsByName.merge(name, 1, Integer::sum);
-			if (count == 1)
+			String uniqueName = name;
+			if (!usedKeys.add(toKey(uniqueName)))
 			{
-				result.add(name);
+				final boolean hasPdfSuffix = name.regionMatches(true, name.length() - PDF_SUFFIX.length(), PDF_SUFFIX, 0, PDF_SUFFIX.length());
+				final String base = hasPdfSuffix ? name.substring(0, name.length() - PDF_SUFFIX.length()) : name;
+				final String ext = hasPdfSuffix ? name.substring(name.length() - PDF_SUFFIX.length()) : "";
+				int counter = 2;
+				do
+				{
+					uniqueName = base + " (" + counter++ + ")" + ext;
+				}
+				while (reservedKeys.contains(toKey(uniqueName)) || !usedKeys.add(toKey(uniqueName)));
 			}
-			else
-			{
-				final String base = name.endsWith(PDF_SUFFIX) ? name.substring(0, name.length() - PDF_SUFFIX.length()) : name;
-				final String ext = name.endsWith(PDF_SUFFIX) ? PDF_SUFFIX : "";
-				result.add(base + " (" + count + ")" + ext);
-			}
+			result.add(uniqueName);
 		}
 		return result.build();
+	}
+
+	private static String toKey(final String name)
+	{
+		return name.toLowerCase(Locale.ROOT);
 	}
 
 	static void writeZip(@NonNull final File target, @NonNull final List<NamedPdf> pdfs)
@@ -95,12 +109,16 @@ final class OutboundPdfsZipWriter
 				}
 			}
 		}
-		catch (final Exception ex)
+		catch (final Throwable ex)
 		{
 			// the streams are already closed by try-with-resources
 			if (!target.delete() && target.exists())
 			{
 				ex.addSuppressed(new IOException("Could not delete " + target));
+			}
+			if (ex instanceof Error)
+			{
+				throw (Error)ex;
 			}
 			throw AdempiereException.wrapIfNeeded(ex);
 		}
