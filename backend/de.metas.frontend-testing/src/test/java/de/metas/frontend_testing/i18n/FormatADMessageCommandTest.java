@@ -2,19 +2,17 @@ package de.metas.frontend_testing.i18n;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import de.metas.JsonObjectMapperHolder;
-import de.metas.bpartner.service.OrgHasNoBPartnerLinkException;
-import de.metas.i18n.ADLanguageList;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.ILanguageBL;
 import de.metas.i18n.IMsgBL;
-import de.metas.i18n.Language;
+import de.metas.i18n.impl.LanguageBL;
 import de.metas.util.Services;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_AD_Language;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -30,37 +28,21 @@ public class FormatADMessageCommandTest
 	{
 		AdempiereTestHelper.get().init();
 		msgBL = Services.get(IMsgBL.class);
-		final ADLanguageList availableLanguages = ADLanguageList.builder()
-				.addLanguage("en_US", "English", true)
-				.addLanguage("de_DE", "Deutsch", false)
-				.build();
-		languageBL = new ILanguageBL()
-		{
-			@Override
-			public ADLanguageList getAvailableLanguages()
-			{
-				return availableLanguages;
-			}
-
-			@Override
-			public String getOrgAD_Language(final Properties ctx) throws OrgHasNoBPartnerLinkException
-			{
-				throw new UnsupportedOperationException();
-			}
-
-			@Override
-			public String getOrgAD_Language(final Properties ctx, final int adOrgId) throws OrgHasNoBPartnerLinkException
-			{
-				throw new UnsupportedOperationException();
-			}
-
-			@Override
-			public Language getOrgLanguage(final Properties ctx, final int adOrgId) throws OrgHasNoBPartnerLinkException
-			{
-				throw new UnsupportedOperationException();
-			}
-		};
+		createADLanguage("en_US", "English", true);
+		createADLanguage("de_DE", "Deutsch", false);
+		languageBL = new LanguageBL();
+		Services.registerService(ILanguageBL.class, languageBL);
 		jsonMapper = JsonObjectMapperHolder.newJsonObjectMapper();
+	}
+
+	private static void createADLanguage(final String adLanguage, final String name, final boolean isBaseLanguage)
+	{
+		final I_AD_Language record = InterfaceWrapperHelper.newInstanceOutOfTrx(I_AD_Language.class);
+		record.setAD_Language(adLanguage);
+		record.setName(name);
+		record.setIsBaseLanguage(isBaseLanguage);
+		record.setIsSystemLanguage(!isBaseLanguage);
+		InterfaceWrapperHelper.saveRecord(record);
 	}
 
 	@Test
