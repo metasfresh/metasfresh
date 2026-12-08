@@ -200,12 +200,15 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
       await OutboundLogFixture.deactivateArchives(row);
     }
     await OutboundLogFixture.openFilteredOutboundLog(page, bpartnerName);
-    await selectRows(rows.map((row) => rowLocatorOf(page, row)));
+    // the process lists the skipped documents in selection order; the rows are clicked one by one in this exact order
+    const selectionOrder = rows;
+    await selectRows(selectionOrder.map((row) => rowLocatorOf(page, row)));
+    const skippedInSelectionOrder = selectionOrder.filter((row) => withoutPdf.includes(row));
 
     const withPdf = rows.filter((row) => !withoutPdf.includes(row));
     const result = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads'), { expectedCount: 9, notificationFragment: 'PDFs sent as separate files' });
     expect(result.notificationText).toBe(
-      `PDFs sent as separate files: 9. Without PDF skipped (3): ${withoutPdf.map((row) => row.documentNo).join(', ')}`
+      `PDFs sent as separate files: 9. Without PDF skipped (3): ${skippedInSelectionOrder.map((row) => row.documentNo).join(', ')}`
     );
     expect(result.downloads, 'downloaded files').toHaveLength(9);
     for (const download of result.downloads) {

@@ -54,7 +54,7 @@ const allureMeta = (story, language) => {
 
 test.describe('Outbound Documents - Download PDF', () => {
   // the archives of the test documents are created by the async processor; a cucumber run may have left it switched off
-  test.beforeEach(async () => {
+  test.beforeEach(async ({ page }) => { // page: the fixture that Backend uses must exist
     await Backend.setSysconfigs({ SKIP_WP_PROCESSOR_FOR_AUTOMATION: 'N' });
   });
 
