@@ -121,7 +121,8 @@ FROM C_OrderLine ol
     -- Tax
          LEFT OUTER JOIN C_Tax t ON ol.C_Tax_ID = t.C_Tax_ID AND t.isActive = 'Y'
     -- Get Attributes
-         LEFT OUTER JOIN (SELECT STRING_AGG(att.at_Name || ': ' || att.ai_value, ', ' ORDER BY LENGTH(att.ai_value)) AS Attributes, att.M_AttributeSetInstance_ID, ol.C_OrderLine_ID
+    -- no name prefix if the value already carries its label: HU_BestBeforeDate's "MHD: " or a PrintValue_Override that is printed as both name and value (e.g. "AdR")
+         LEFT OUTER JOIN (SELECT STRING_AGG(CASE WHEN att.at_Value = 'HU_BestBeforeDate' OR att.at_Name = att.ai_value THEN att.ai_value ELSE COALESCE(att.at_Name || ': ', '') || att.ai_value END, ', ' ORDER BY LENGTH(att.ai_value)) AS Attributes, att.M_AttributeSetInstance_ID, ol.C_OrderLine_ID
                           FROM C_OrderLine ol,
                                Report.fresh_Attributes(ol.M_AttributeSetInstance_ID) att
                           WHERE att.IsPrintedInDocument = 'Y'
