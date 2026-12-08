@@ -26,7 +26,9 @@ import com.google.common.base.Ticker;
 import de.metas.process.ProcessResultFile;
 import de.metas.user.UserId;
 import de.metas.util.Services;
+import lombok.NonNull;
 import org.adempiere.archive.ArchiveId;
+import org.apache.commons.io.IOUtils;
 import org.adempiere.archive.api.IArchiveBL;
 import org.adempiere.archive.api.IArchiveDAO;
 import org.adempiere.archive.api.impl.ArchiveDAO;
@@ -40,6 +42,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.util.HashSet;
 import java.util.Optional;
@@ -63,11 +66,12 @@ class DownloadFileProxyServiceTest
 	{
 		AdempiereTestHelper.get().init();
 		// The in-memory lookup throws a plain RuntimeException for a missing id; production's loadOutOfTrx returns null,
-		// which ArchiveDAO.retrieveArchive turns into an AdempiereException "@NotFound@". Emulate the latter.
+		// which ArchiveDAO.retrieveArchive turns into an AdempiereException "@NotFound@". Emulate the latter;
+		// what the tests pin is the service's handling of that AdempiereException.
 		Services.registerService(IArchiveDAO.class, new ArchiveDAO()
 		{
 			@Override
-			public <T extends I_AD_Archive> T retrieveArchive(@lombok.NonNull final ArchiveId archiveId, @lombok.NonNull final Class<T> modelClass)
+			public <T extends I_AD_Archive> T retrieveArchive(@NonNull final ArchiveId archiveId, @NonNull final Class<T> modelClass)
 			{
 				try
 				{
@@ -135,9 +139,9 @@ class DownloadFileProxyServiceTest
 
 	private static byte[] bytesOf(final DownloadFileProxyService.DownloadFile file) throws IOException
 	{
-		try (java.io.InputStream in = file.getData().getInputStream())
+		try (InputStream in = file.getData().getInputStream())
 		{
-			return org.apache.commons.io.IOUtils.toByteArray(in);
+			return IOUtils.toByteArray(in);
 		}
 	}
 

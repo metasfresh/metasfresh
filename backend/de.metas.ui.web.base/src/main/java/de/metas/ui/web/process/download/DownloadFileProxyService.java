@@ -26,6 +26,7 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Ticker;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import com.google.common.io.BaseEncoding;
 import de.metas.process.ProcessResultFile;
 import de.metas.user.UserId;
 import de.metas.util.Services;
@@ -55,6 +56,8 @@ import java.util.concurrent.TimeUnit;
 @Service
 public class DownloadFileProxyService
 {
+	private final IArchiveDAO archiveDAO = Services.get(IArchiveDAO.class);
+	private final IArchiveBL archiveBL = Services.get(IArchiveBL.class);
 	private final SecureRandom secureRandom = new SecureRandom();
 
 	private final Cache<String, Entry> cache;
@@ -85,13 +88,7 @@ public class DownloadFileProxyService
 
 		final byte[] bytes = new byte[16];
 		secureRandom.nextBytes(bytes);
-		final StringBuilder token = new StringBuilder(32);
-		for (final byte b : bytes)
-		{
-			token.append(String.format("%02x", b));
-		}
-
-		final String tokenStr = token.toString();
+		final String tokenStr = BaseEncoding.base16().lowerCase().encode(bytes);
 		cache.put(tokenStr, new Entry(file, userId));
 		return tokenStr;
 	}
@@ -102,12 +99,12 @@ public class DownloadFileProxyService
 	public Optional<DownloadFile> getFile(@NonNull final String token, @NonNull final UserId userId)
 	{
 		final Entry entry = cache.getIfPresent(token);
-		if (entry == null || !entry.userId.equals(userId))
+		if (entry == null || !entry.getUserId().equals(userId))
 		{
 			return Optional.empty();
 		}
 
-		final ProcessResultFile file = entry.file;
+		final ProcessResultFile file = entry.getFile();
 		final Resource data = file.getArchiveId() != null
 				? archiveData(file.getArchiveId())
 				: tempFileData(file.getTempFilePath());
@@ -116,12 +113,12 @@ public class DownloadFileProxyService
 				: Optional.of(new DownloadFile(file.getFilename(), file.getContentType(), data));
 	}
 
-	private static Resource archiveData(final ArchiveId archiveId)
+	private Resource archiveData(final ArchiveId archiveId)
 	{
 		final I_AD_Archive archive;
 		try
 		{
-			archive = Services.get(IArchiveDAO.class).retrieveArchive(archiveId, I_AD_Archive.class);
+			archive = archiveDAO.retrieveArchive(archiveId, I_AD_Archive.class);
 		}
 		catch (final AdempiereException e)
 		{
@@ -132,7 +129,7 @@ public class DownloadFileProxyService
 			return null;
 		}
 
-		final byte[] bytes = Services.get(IArchiveBL.class).getBinaryData(archive);
+		final byte[] bytes = archiveBL.getBinaryData(archive);
 		return bytes != null ? new ByteArrayResource(bytes) : null;
 	}
 
@@ -144,7 +141,7 @@ public class DownloadFileProxyService
 
 	private static void deleteTempFile(final Entry entry)
 	{
-		final String tempFilePath = entry != null ? entry.file.getTempFilePath() : null;
+		final String tempFilePath = entry.getFile().getTempFilePath();
 		if (tempFilePath != null)
 		{
 			// best effort: File.deleteOnExit() was registered when the file was created
@@ -160,15 +157,10 @@ public class DownloadFileProxyService
 		@NonNull Resource data;
 	}
 
-	private static final class Entry
+	@Value
+	private static class Entry
 	{
-		private final ProcessResultFile file;
-		private final UserId userId;
-
-		private Entry(final ProcessResultFile file, final UserId userId)
-		{
-			this.file = file;
-			this.userId = userId;
-		}
+		@NonNull ProcessResultFile file;
+		@NonNull UserId userId;
 	}
 }
