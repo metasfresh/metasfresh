@@ -48,8 +48,7 @@ public class FormatADMessageCommand
 	}
 
 	/**
-	 * Returns the AD_Language from the DB-backed list of available languages, never the raw request value:
-	 * an unvalidated string would end up in the static {@code Language} cache and in SQL built from the session language.
+	 * Returns the matching AD_Language from the available languages, never the raw request value; an unknown language is rejected.
 	 */
 	private String resolveAvailableADLanguage(@NonNull final String requestedADLanguage)
 	{
