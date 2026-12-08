@@ -71,13 +71,7 @@ public class SysConfigDAO implements ISysConfigDAO
 			@Nullable final String value,
 			@NonNull final ClientAndOrgId clientAndOrgId)
 	{
-		I_AD_SysConfig sysConfig = queryBL
-				.createQueryBuilder(I_AD_SysConfig.class)
-				.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_Name, name)
-				.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_AD_Client_ID, clientAndOrgId.getClientId())
-				.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_AD_Org_ID, clientAndOrgId.getOrgId())
-				.create()
-				.firstOnly(I_AD_SysConfig.class);
+		I_AD_SysConfig sysConfig = retrieveRecord(name, clientAndOrgId).orElse(null);
 
 		final String oldValue;
 		if (sysConfig == null)

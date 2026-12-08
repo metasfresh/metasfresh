@@ -151,7 +151,7 @@ public class C_Charge_StepDef
 			defaultChargeSysConfigBackup = new DefaultChargeSysConfigBackup(previousValue);
 		}
 
-		sysConfigBL.setValue(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, charge.getC_Charge_ID(), ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
+		setDefaultChargeSysConfig(String.valueOf(charge.getC_Charge_ID()));
 	}
 
 	/**
@@ -170,12 +170,17 @@ public class C_Charge_StepDef
 
 		if (backup.getPreviousValue() != null)
 		{
-			sysConfigBL.setValue(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, backup.getPreviousValue(), ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
+			setDefaultChargeSysConfig(backup.getPreviousValue());
 		}
 		else
 		{
 			sysConfigBL.deleteRecord(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, SYSTEM_LEVEL);
 		}
+	}
+
+	private void setDefaultChargeSysConfig(@NonNull final String value)
+	{
+		sysConfigBL.setValue(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, value, SYSTEM_LEVEL.getClientId(), SYSTEM_LEVEL.getOrgId());
 	}
 
 	@Value
