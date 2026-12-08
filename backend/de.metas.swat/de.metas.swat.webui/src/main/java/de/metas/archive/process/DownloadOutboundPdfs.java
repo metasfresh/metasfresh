@@ -23,11 +23,11 @@
 package de.metas.archive.process;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.common.util.time.SystemTime;
 import de.metas.document.archive.DocOutboundLogId;
 import de.metas.document.archive.api.ArchiveFileNameService;
 import de.metas.document.archive.api.IDocOutboundDAO;
 import de.metas.document.archive.model.I_C_Doc_Outbound_Log;
-import de.metas.common.util.time.SystemTime;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.IMsgBL;
 import de.metas.process.IProcessPrecondition;
@@ -43,6 +43,7 @@ import lombok.Value;
 import org.adempiere.ad.dao.QueryLimit;
 import org.adempiere.archive.ArchiveId;
 import org.adempiere.archive.api.IArchiveBL;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ISysConfigBL;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.SpringContextHolder;
@@ -50,6 +51,7 @@ import org.compiere.model.I_AD_Archive;
 import org.compiere.util.Env;
 
 import java.io.File;
+import java.io.IOException;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -82,7 +84,7 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 	@Value
 	private static class PdfToDownload
 	{
-		@NonNull I_AD_Archive archiveRecord;
+		@NonNull ArchiveId archiveId;
 		@NonNull String fileName;
 	}
 
@@ -117,7 +119,8 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 			final Optional<I_AD_Archive> archiveRecord = archiveBL.getLastArchiveRecord(TableRecordReference.ofReferenced(log));
 			if (archiveRecord.isPresent())
 			{
-				pdfs.add(new PdfToDownload(archiveRecord.get(), archiveFileNameService.computePdfFileName(archiveRecord.get(), log)));
+				// keep only the id and the name: the archive record holds the PDF bytes (BinaryData is not lazy-loaded)
+				pdfs.add(new PdfToDownload(ArchiveId.ofRepoId(archiveRecord.get().getAD_Archive_ID()), archiveFileNameService.computePdfFileName(archiveRecord.get(), log)));
 			}
 			else
 			{
@@ -143,11 +146,11 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 						.map(pdf -> ProcessResultFile.builder()
 								.filename(pdf.getFileName())
 								.contentType("application/pdf")
-								.archiveId(ArchiveId.ofRepoId(pdf.getArchiveRecord().getAD_Archive_ID()))
+								.archiveId(pdf.getArchiveId())
 								.build())
 						.collect(ImmutableList.toImmutableList()));
 			}
-			resultMsg.append(msgBL.getMsg(adLanguage, zip ? MSG_SentAsOneZip : MSG_SentAsSeparateFiles, new Object[] { n }));
+			resultMsg.append(msgBL.getMsg(adLanguage, zip ? MSG_SentAsOneZip : MSG_SentAsSeparateFiles, new Object[] { String.valueOf(n) }));
 		}
 
 		if (!skippedDocumentNos.isEmpty())
@@ -157,13 +160,19 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 				resultMsg.append(". ");
 			}
 			resultMsg.append(msgBL.getMsg(adLanguage, MSG_SkippedWithoutPdf,
-					new Object[] { skippedDocumentNos.size(), SkippedDocumentNosFormatter.formatCapped(skippedDocumentNos) }));
+					new Object[] { String.valueOf(skippedDocumentNos.size()), SkippedDocumentNosFormatter.formatCapped(skippedDocumentNos) }));
+		}
+
+		if (resultMsg.length() == 0)
+		{
+			// every selected row vanished before the run: say so instead of an empty notification
+			resultMsg.append(msgBL.getMsg(adLanguage, MSG_SentAsSeparateFiles, new Object[] { "0" }));
 		}
 
 		return resultMsg.toString();
 	}
 
-	private ProcessResultFile createZipFile(@NonNull final List<PdfToDownload> pdfs) throws java.io.IOException
+	private ProcessResultFile createZipFile(@NonNull final List<PdfToDownload> pdfs) throws IOException
 	{
 		final File zipFile = File.createTempFile("DownloadOutboundPdfs_" + getPinstanceId().getRepoId(), ".zip");
 		zipFile.deleteOnExit();
@@ -173,8 +182,10 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 		final List<OutboundPdfsZipWriter.NamedPdf> namedPdfs = new ArrayList<>(pdfs.size());
 		for (int i = 0; i < pdfs.size(); i++)
 		{
-			final I_AD_Archive archiveRecord = pdfs.get(i).getArchiveRecord();
-			namedPdfs.add(new OutboundPdfsZipWriter.NamedPdf(entryNames.get(i), () -> archiveBL.getBinaryData(archiveRecord)));
+			final ArchiveId archiveId = pdfs.get(i).getArchiveId();
+			// loaded by id when its entry is written, so only one PDF is in memory at a time
+			namedPdfs.add(new OutboundPdfsZipWriter.NamedPdf(entryNames.get(i),
+					() -> archiveBL.getBinaryData(InterfaceWrapperHelper.load(archiveId, I_AD_Archive.class))));
 		}
 		OutboundPdfsZipWriter.writeZip(zipFile, namedPdfs);
 
