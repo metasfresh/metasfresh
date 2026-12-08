@@ -45,7 +45,7 @@ FROM (SELECT Attributes,
           -- Sub select to get all in out lines we need. They are in a subselect so we can neatly group by the attributes
           -- (Otherwise we'd have to copy the attributes-sub-select in the group by clause. Hint: That would suck)
           (SELECT iol.M_InOutLine_ID,
-                  Attributes,
+                  a.Attributes,
                   COALESCE(pt.Name, p.name)                                                                          AS Name,
                   iol.QtyEnteredTU                                                                                   AS HUQty,
                   CASE WHEN iol.QtyEnteredTU IS NULL THEN NULL ELSE pi.name END                                      AS HUName,
@@ -134,13 +134,15 @@ FROM (SELECT Attributes,
                     CASE WHEN LENGTH(Attributes) > 15 THEN Attributes || E'\n' ELSE Attributes END AS Attributes,
                     M_AttributeSetInstance_ID,
                     M_InOutLine_ID
-                FROM (SELECT STRING_AGG(att.ai_value, ', ' ORDER BY att.M_AttributeSetInstance_ID, LENGTH(att.ai_value), att.ai_value) AS Attributes,
+                -- no name prefix if the value already carries its label: HU_BestBeforeDate's "MHD: " or a PrintValue_Override that is printed as both name and value (e.g. "AdR")
+                FROM (SELECT STRING_AGG(CASE WHEN att.at_Value = 'HU_BestBeforeDate' OR att.at_Name = att.ai_value THEN att.ai_value ELSE COALESCE(att.at_name || ': ', '') || att.ai_value END, ', ' ORDER BY att.M_AttributeSetInstance_ID, LENGTH(att.ai_value), att.ai_value) AS Attributes,
                              att.M_AttributeSetInstance_ID,
                              iol.M_InOutLine_ID
-                      FROM Report.fresh_Attributes att
-                               INNER JOIN M_InOutLine iol ON att.M_AttributeSetInstance_ID = iol.M_AttributeSetInstance_ID AND iol.isActive = 'Y'
+                      FROM M_InOutLine iol
+                               INNER JOIN Report.fresh_Attributes(iol.M_AttributeSetInstance_ID) att ON TRUE
                                INNER JOIN C_OrderLine ol ON iol.C_OrderLine_ID = ol.C_OrderLine_ID AND ol.isActive = 'Y'
                       WHERE att.IsPrintedInDocument = 'Y'
+                        AND iol.isActive = 'Y'
                         AND ol.C_Order_ID = p_Record_ID
                       GROUP BY att.M_AttributeSetInstance_ID, iol.M_InOutLine_ID) x) a ON iol.M_AttributeSetInstance_ID = a.M_AttributeSetInstance_ID AND iol.M_InOutLine_ID = a.M_InOutLine_ID
 

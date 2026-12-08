@@ -177,7 +177,7 @@ SELECT iol.line,
             LEFT OUTER JOIN C_UOM uomc ON uomc.C_UOM_ID = iol.catch_uom_id
             LEFT OUTER JOIN C_UOM_Trl uomct ON uomct.c_UOM_ID = uom.C_UOM_ID AND uomct.AD_Language = p_AD_Language
        -- Attributes
-            LEFT OUTER JOIN LATERAL (SELECT STRING_AGG(AT.ai_value, ', '
+            LEFT OUTER JOIN LATERAL (SELECT STRING_AGG(CASE WHEN AT.at_name = AT.ai_value THEN AT.ai_value ELSE COALESCE(AT.at_name || ': ', '') || AT.ai_value END, ', '
                                             ORDER BY LENGTH(AT.ai_value), AT.ai_value)
                                             FILTER (WHERE AT.at_value NOT IN ('HU_BestBeforeDate', 'Lot-Nummer'))
                                                                                          AS Attributes,
@@ -186,7 +186,7 @@ SELECT iol.line,
                                             STRING_AGG(REPLACE(AT.ai_value, 'MHD: ', ''), ', ')
                                             FILTER (WHERE AT.at_value LIKE 'HU_BestBeforeDate')
                                                                                          AS best_before_date,
-                                            STRING_AGG(ai_value, ', ')
+                                            STRING_AGG(CASE WHEN AT.at_name = AT.ai_value THEN AT.ai_value ELSE COALESCE(AT.at_name || ': ', '') || AT.ai_value END, ', ')
                                             FILTER (WHERE AT.at_value LIKE 'Lot-Nummer') AS lotno
 
                                      FROM Report.fresh_Attributes(iol.M_AttributeSetInstance_ID) AT
