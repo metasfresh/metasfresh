@@ -8,6 +8,9 @@ import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.IAcctSchemaDAO;
 import de.metas.frontend_testing.acctschema.SetAcctSchemaCostingMethodCommand;
 import de.metas.frontend_testing.huQRCode.GetHUQRCodeCommand;
+import de.metas.frontend_testing.hutransform.JsonTUToExistingLURequest;
+import de.metas.frontend_testing.hutransform.JsonTUToExistingLUResponse;
+import de.metas.frontend_testing.hutransform.TUToExistingLUCommand;
 import de.metas.frontend_testing.huQRCode.JsonGetHUQRCodeRequest;
 import de.metas.frontend_testing.huQRCode.JsonGetHUQRCodeResponse;
 import de.metas.frontend_testing.masterdata.CreateMasterdataCommand;
@@ -199,6 +202,16 @@ public class FrontendTestingRestController
 	{
 		return callInContext(() -> GetHUQRCodeCommand.builder()
 				.huQRCodesService(huQRCodesService)
+				.request(request)
+				.build()
+				.execute());
+	}
+
+	/** Packs an existing TU onto an existing LU (HU-editor "Transform"); see {@link TUToExistingLUCommand}. */
+	@PostMapping("tuToExistingLU")
+	public JsonTUToExistingLUResponse tuToExistingLU(@RequestBody @NonNull final JsonTUToExistingLURequest request)
+	{
+		return callInContext(() -> TUToExistingLUCommand.builder()
 				.request(request)
 				.build()
 				.execute());
