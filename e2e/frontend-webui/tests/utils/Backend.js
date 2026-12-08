@@ -118,6 +118,25 @@ export const Backend = {
     }),
 
   /**
+   * The text of an AD_Message with parameters in the given language, formatted by the backend as a user message is.
+   * @param {{adMessage: string, adLanguage: string, params: Array<string|number>}} request
+   * @returns {Promise<string>}
+   */
+  formatADMessage: async ({ adMessage, adLanguage, params }) =>
+    await test.step(`Backend: format ${adMessage} (${adLanguage})`, async () => {
+      const page = getPage();
+      const backendBaseUrl = await getBackendBaseUrl();
+      const response = await page.request.post(`${backendBaseUrl}/frontendTesting/adMessage/format`, {
+        data: { adMessage, adLanguage, params },
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!response.ok()) {
+        throw new Error(`Failed to format ${adMessage}: HTTP ${response.status()} ${response.statusText()}`);
+      }
+      return (await response.json()).text;
+    }),
+
+  /**
    * Force the webapi node (8080) to drop ALL caches (global cacheMgt.reset()).
    *
    * Needed after a runtime sysconfig change that feeds a cache NOT registered for
@@ -186,7 +205,7 @@ let _testingApiBaseUrl = process.env.TESTING_API_BASE_URL
  * Get the testing API base URL for frontendTesting endpoints.
  * Defaults to http://localhost:8282/api/v2 (app-server component).
  */
-const getBackendBaseUrl = async () => {
+export const getBackendBaseUrl = async () => {
   if (!_testingApiBaseUrl) {
     // Default to port 8282 where the app-server (mobile UI + testing API) runs
     _testingApiBaseUrl = process.env.TESTING_API_BASE_URL || 'http://localhost:8282/api/v2';

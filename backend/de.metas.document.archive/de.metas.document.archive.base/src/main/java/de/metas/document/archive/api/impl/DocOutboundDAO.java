@@ -58,6 +58,10 @@ import java.util.stream.Stream;
 
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 
+/**
+ * Repository Tables: C_Doc_Outbound_Log, C_Doc_Outbound_Log_Line
+ * Repository Cluster: DocOutboundDAO
+ */
 public class DocOutboundDAO implements IDocOutboundDAO
 {
 
@@ -184,6 +188,12 @@ public class DocOutboundDAO implements IDocOutboundDAO
 			builder.addNotNull(I_C_Doc_Outbound_Log.COLUMNNAME_CurrentEMailAddress);
 		}
 		return builder.create().listImmutable(I_C_Doc_Outbound_Log.class);
+	}
+
+	@Override
+	public void save(@NonNull final I_C_Doc_Outbound_Log log)
+	{
+		saveRecord(log);
 	}
 
 	@Override

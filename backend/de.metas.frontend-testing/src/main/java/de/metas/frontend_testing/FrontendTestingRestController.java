@@ -1,6 +1,9 @@
 package de.metas.frontend_testing;
 
 import de.metas.Profiles;
+import de.metas.document.archive.api.IDocOutboundDAO;
+import de.metas.frontend_testing.doc_outbound.SetDocOutboundLogActiveCommand;
+import de.metas.frontend_testing.i18n.FormatADMessageCommand;
 import de.metas.frontend_testing.expectations.AssertExpectationsCommand;
 import de.metas.frontend_testing.expectations.request.JsonExpectations;
 import de.metas.frontend_testing.expectations.request.JsonExpectationsResponse;
@@ -31,6 +34,8 @@ import de.metas.frontend_testing.wfnode.JsonSetWFNodeFlagsRequest;
 import de.metas.frontend_testing.wfnode.JsonSetWFNodeFlagsResponse;
 import de.metas.frontend_testing.wfnode.SetWFNodeFlagsCommand;
 import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
+import de.metas.i18n.ILanguageBL;
+import de.metas.i18n.IMsgBL;
 import de.metas.i18n.TranslatableStrings;
 import de.metas.logging.LogManager;
 import de.metas.organization.OrgId;
@@ -71,6 +76,9 @@ public class FrontendTestingRestController
 
 	@NonNull private final Logger logger = LogManager.getLogger(FrontendTestingRestController.class);
 	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+	@NonNull private final IDocOutboundDAO docOutboundDAO = Services.get(IDocOutboundDAO.class);
+	@NonNull private final IMsgBL msgBL = Services.get(IMsgBL.class);
+	@NonNull private final ILanguageBL languageBL = Services.get(ILanguageBL.class);
 	@NonNull private final UserAuthTokenFilterConfiguration userAuthTokenFilterConfiguration;
 	@NonNull private final CreateMasterdataCommandSupportingServices services;
 	@NonNull private final HUQRCodesService huQRCodesService;
@@ -254,6 +262,30 @@ public class FrontendTestingRestController
 					.execute();
 			return null;
 		});
+	}
+
+	@PostMapping("docOutboundLog/active")
+	public void setDocOutboundLogActive(@RequestBody @NonNull final SetDocOutboundLogActiveCommand.Request request)
+	{
+		callInContext(() -> {
+			SetDocOutboundLogActiveCommand.builder()
+					.docOutboundDAO(docOutboundDAO)
+					.request(request)
+					.build()
+					.execute();
+			return null;
+		});
+	}
+
+	@PostMapping("adMessage/format")
+	public FormatADMessageCommand.Response formatADMessage(@RequestBody @NonNull final FormatADMessageCommand.Request request)
+	{
+		return callInContext(() -> FormatADMessageCommand.builder()
+				.msgBL(msgBL)
+				.languageBL(languageBL)
+				.request(request)
+				.build()
+				.execute());
 	}
 
 	@PostMapping("acctSchema/costingMethod")
