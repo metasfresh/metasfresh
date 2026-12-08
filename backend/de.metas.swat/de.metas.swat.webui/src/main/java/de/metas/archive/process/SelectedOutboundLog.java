@@ -27,7 +27,7 @@ import lombok.Value;
 import javax.annotation.Nullable;
 
 /**
- * One selected {@code C_Doc_Outbound_Log}; {@code selectionIndex} keeps the selection order of skipped logs in the summary message.
+ * One selected {@code C_Doc_Outbound_Log}; {@code selectionIndex} is the position of the log in the user's selection.
  */
 @Value
 class SelectedOutboundLog

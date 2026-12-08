@@ -94,7 +94,7 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     allureMeta('Download PDF is greyed out while no row is selected');
     test.setTimeout(600_000);
 
-    const { bpartnerName, rows } = await createRowsWithSettings({ maxSelectionSize: 500, zipIfMoreThan: 500 }, { language: 'en_US', orders: 2 });
+    const { bpartnerName } = await createRowsWithSettings({ maxSelectionSize: 500, zipIfMoreThan: 500 }, { language: 'en_US', orders: 2 });
     await OutboundLogFixture.openFilteredOutboundLog(page, bpartnerName);
     // the window selects its first row when it opens: clear that selection (a Ctrl+click on a selected row deselects it)
     const selectedRows = page.locator('tr.row-selected');

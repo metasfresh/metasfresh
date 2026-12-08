@@ -118,8 +118,7 @@ export const Backend = {
     }),
 
   /**
-   * The text of an AD_Message with parameters in the given language, formatted by the backend as a user message
-   * is, so a test can compare a message without hard-coding its text per language.
+   * The text of an AD_Message with parameters in the given language, formatted by the backend as a user message is.
    * @param {{adMessage: string, adLanguage: string, params: Array<string|number>}} request
    * @returns {Promise<string>}
    */

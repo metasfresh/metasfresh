@@ -53,7 +53,7 @@ import java.util.stream.Stream;
 /**
  * Collects the last archived PDF of each given {@code C_Doc_Outbound_Log} and turns them into download files:
  * separate PDFs, or one zip when more than {@code zipIfMoreThan} PDFs are found (0 = always zip).
- * Logs without an archived PDF, or (zip only) whose archive has no bytes when its entry is written, are skipped and named in the summary message.
+ * Logs without an archived PDF, or (zip only) whose archive has no bytes when its entry is written, are skipped; the summary message gives their number and the first 10 of their document numbers.
  * <p>
  * Single use: {@link #execute()} once per instance.
  */
@@ -189,7 +189,7 @@ class DownloadOutboundPdfsCommand
 	}
 
 	/**
-	 * Logs without a document number are counted in the message, but not named.
+	 * The document numbers of the skipped logs in selection order; logs without a document number are left out.
 	 */
 	private ImmutableList<String> getSkippedDocumentNosInSelectionOrder()
 	{

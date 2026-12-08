@@ -11,8 +11,7 @@ import lombok.extern.jackson.Jacksonized;
 import java.util.List;
 
 /**
- * Formats an {@code AD_Message} with parameters in a given language, the same way a user message is built,
- * so that an e2e test can compare a notification without hard-coding its text per language.
+ * Formats an {@code AD_Message} with parameters in the given language, as a user message is built.
  */
 @Builder
 public class FormatADMessageCommand
