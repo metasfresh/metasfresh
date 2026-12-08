@@ -2,7 +2,13 @@ package de.metas.frontend_testing.i18n;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import de.metas.JsonObjectMapperHolder;
+import de.metas.i18n.ADLanguageList;
 import de.metas.i18n.AdMessageKey;
+import de.metas.i18n.ILanguageBL;
+import de.metas.i18n.Language;
+import org.adempiere.exceptions.AdempiereException;
+import de.metas.bpartner.service.OrgHasNoBPartnerLinkException;
+import java.util.Properties;
 import de.metas.i18n.IMsgBL;
 import de.metas.util.Services;
 import org.adempiere.test.AdempiereTestHelper;
@@ -10,10 +16,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 public class FormatADMessageCommandTest
 {
 	private IMsgBL msgBL;
+	private ILanguageBL languageBL;
 	private ObjectMapper jsonMapper;
 
 	@BeforeEach
@@ -21,6 +29,24 @@ public class FormatADMessageCommandTest
 	{
 		AdempiereTestHelper.get().init();
 		msgBL = Services.get(IMsgBL.class);
+		final ADLanguageList availableLanguages = ADLanguageList.builder()
+				.addLanguage("en_US", "English", true)
+				.addLanguage("de_DE", "Deutsch", false)
+				.build();
+		languageBL = new ILanguageBL()
+		{
+			@Override
+			public ADLanguageList getAvailableLanguages() {return availableLanguages;}
+
+			@Override
+			public String getOrgAD_Language(final Properties ctx) throws OrgHasNoBPartnerLinkException {throw new UnsupportedOperationException();}
+
+			@Override
+			public String getOrgAD_Language(final Properties ctx, final int adOrgId) throws OrgHasNoBPartnerLinkException {throw new UnsupportedOperationException();}
+
+			@Override
+			public Language getOrgLanguage(final Properties ctx, final int adOrgId) throws OrgHasNoBPartnerLinkException {throw new UnsupportedOperationException();}
+		};
 		jsonMapper = JsonObjectMapperHolder.newJsonObjectMapper();
 	}
 
@@ -29,11 +55,26 @@ public class FormatADMessageCommandTest
 	{
 		final FormatADMessageCommand.Response response = FormatADMessageCommand.builder()
 				.msgBL(msgBL)
+				.languageBL(languageBL)
 				.request(FormatADMessageCommand.Request.builder().adMessage(AdMessageKey.of("Some.Message")).adLanguage("en_US").param("3").param("A-1, A-2").build())
 				.build()
 				.execute();
 
 		assertThat(response.getText()).isEqualTo("Some.Message - 3, A-1, A-2");
+	}
+
+	@Test
+	public void rejectsALanguageWhichIsNotAnAvailableADLanguage()
+	{
+		final FormatADMessageCommand command = FormatADMessageCommand.builder()
+				.msgBL(msgBL)
+				.languageBL(languageBL)
+				.request(FormatADMessageCommand.Request.builder().adMessage(AdMessageKey.of("Some.Message")).adLanguage("xx_YY").build())
+				.build();
+
+		assertThatThrownBy(command::execute)
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining("xx_YY");
 	}
 
 	@Test
