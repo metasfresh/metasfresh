@@ -178,6 +178,14 @@ export const PickingJobScreen = {
         await expect(button).not.toContainText('Current:', { timeout: SLOW_ACTION_TIMEOUT });
         await expect(button).not.toHaveText('', { timeout: SLOW_ACTION_TIMEOUT });
     }),
+    expectNewTargetButtonCaptions: async ({ lu, tu }) => await step(`${NAME} - Expect new-target button captions LU '${lu}', TU '${tu}'`, async () => {
+        const luButton = page.getByTestId('targetLU-button');
+        const tuButton = page.getByTestId('targetTU-button');
+        await luButton.waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
+        await tuButton.waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
+        await expect(luButton).toHaveText(lu, { timeout: SLOW_ACTION_TIMEOUT });
+        await expect(tuButton).toHaveText(tu, { timeout: SLOW_ACTION_TIMEOUT });
+    }),
     closeTargetTU: async () => await step(`${NAME} - Close target TU`, async () => {
         await PickingJobScreen.clickTUTargetButton();
         await SelectPickTargetTUScreen.clickCloseTargetButton();
