@@ -12,6 +12,7 @@ import de.metas.acct.gljournal_sap.service.SAPGLJournalTaxProvider;
 import de.metas.document.DocTypeId;
 import de.metas.document.dimension.Dimension;
 import de.metas.document.engine.DocStatus;
+import de.metas.i18n.AdMessageKey;
 import de.metas.money.CurrencyId;
 import de.metas.money.Money;
 import de.metas.organization.OrgId;
@@ -41,6 +42,9 @@ import java.util.stream.Collectors;
 @ToString
 public class SAPGLJournal
 {
+	public static final AdMessageKey MSG_TaxSOPOTypeMissing = AdMessageKey.of("SAP_GLJournal_TaxSOPOTypeMissing");
+	public static final AdMessageKey MSG_DateAcctNotSet = AdMessageKey.of("SAP_GLJournal_DateAcctNotSet");
+
 	@NonNull @Getter private final SAPGLJournalId id;
 	@NonNull @Getter private final SAPGLJournalCurrencyConversionCtx conversionCtx;
 
@@ -147,6 +151,17 @@ public class SAPGLJournal
 		}
 	}
 
+	/**
+	 * @return the lines that have a tax and no {@code TaxSOPOType}
+	 */
+	@NonNull
+	public ImmutableList<SAPGLJournalLine> getLinesWithTaxAndNoTaxSOPOType()
+	{
+		return lines.stream()
+				.filter(line -> line.getTaxId() != null && line.getTaxSOPOType() == null)
+				.collect(ImmutableList.toImmutableList());
+	}
+
 	public void removeAllLines()
 	{
 		lines.clear();
@@ -206,6 +221,8 @@ public class SAPGLJournal
 				.dimension(request.getDimension())
 				.determineTaxBaseSAP(request.isDetermineTaxBaseSAP())
 				.isTaxIncluded(request.isTaxIncluded())
+				.taxSOPOType(request.getTaxSOPOType())
+				.isExplodeToNetAndTaxLines(request.isExplodeToNetAndTaxLines())
 				.openItemTrxInfo(request.getOpenItemTrxInfo())
 				.isFieldsReadOnlyInUI(request.isFieldsReadOnlyInUI())
 				.build();
@@ -303,8 +320,13 @@ public class SAPGLJournal
 			@NonNull final SAPGLJournalCurrencyConverter currencyConverter)
 	{
 		final TaxId taxId = Check.assumeNotNull(baseLine.getTaxId(), "line shall have the tax set: {}", baseLine);
+		final TaxSOPOType taxSOPOType = baseLine.getTaxSOPOType();
+		if (taxSOPOType == null)
+		{
+			throw new AdempiereException(MSG_TaxSOPOTypeMissing, taxProvider.describeLine(baseLine));
+		}
 		final PostingSign taxPostingSign = baseLine.getPostingSign();
-		final Account taxAccount = taxProvider.getTaxAccount(taxId, acctSchemaId, taxPostingSign);
+		final Account taxAccount = taxProvider.getTaxAccount(taxId, acctSchemaId, taxSOPOType);
 
 		final Money taxAmt = taxProvider.calculateTaxAmt(baseLine.getAmount(), taxId, baseLine.isTaxIncluded());
 		final Money taxAmtAcct = currencyConverter.convertToAcctCurrency(taxAmt, conversionCtx);
@@ -317,6 +339,7 @@ public class SAPGLJournal
 				.amount(taxAmt)
 				.amountAcct(taxAmtAcct)
 				.taxId(taxId)
+				.taxSOPOType(taxSOPOType)
 				.orgId(baseLine.getOrgId())
 				.dimension(baseLine.getDimension())
 				.isTaxIncluded(false) // tax can't be included for generated tax lines
