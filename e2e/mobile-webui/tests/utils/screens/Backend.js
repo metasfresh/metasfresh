@@ -179,6 +179,35 @@ export const Backend = {
     }),
 
     /**
+     * Pack an existing TU onto an existing LU, out-of-band, i.e. the HU-editor "Transform" action
+     * (`HUTransformService.tuToExistingLU`). Use it to put a SECOND TU under an LU that a picking flow created -
+     * the picking UI itself never does that, it keeps filling the single open TU.
+     * Both HUs are masterdata identifiers: a `handlingUnits` key of the masterdata request, or an identifier
+     * registered by an earlier `Backend.expect` (e.g. `lu1`).
+     *
+     * @returns {Promise<{luHuId: string, addedTuHuIds: string[]}>}
+     */
+    tuToExistingLU: async ({ tu, lu }) => await test.step(`Backend: transform - put TU "${tu}" onto existing LU "${lu}"`, async () => {
+        const backendBaseUrl = await getBackendBaseUrl();
+        const response = await page.request.post(`${backendBaseUrl}/frontendTesting/tuToExistingLU`, {
+            data: {
+                tu,
+                lu,
+                masterdata: testContext.lastMasterdata,
+                context: testContext.lastContext,
+            },
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+
+        const responseBody = await response.json();
+        assertNoErrors({ responseBody });
+
+        return responseBody;
+    }),
+
+    /**
      * Create a DRAFT shipment (M_InOut DocStatus='DR', Processed='N') from the shipment schedule
      * of a previously-created sales order, via the same frontendTesting masterdata channel as
      * {@link Backend.createMasterdata}. The order created earlier stays in the masterdata context
