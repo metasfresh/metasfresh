@@ -73,6 +73,12 @@ public class SAP_GLJournalLine implements ITabCallout
 
 	private void updateAmtAcct(final I_SAP_GLJournalLine glJournalLine)
 	{
+		// webui: the user may have cleared the header DateAcct (mandatory only on save); without it there is no conversion date
+		if (glJournalLine.getSAP_GLJournal().getDateAcct() == null)
+		{
+			return;
+		}
+
 		final SAPGLJournalCurrencyConversionCtx conversionCtx = getConversionCtx(glJournalLine);
 		final Money amtAcct = glJournalService.getCurrencyConverter().convertToAcctCurrency(glJournalLine.getAmount(), conversionCtx);
 		glJournalLine.setAmtAcct(amtAcct.toBigDecimal());
