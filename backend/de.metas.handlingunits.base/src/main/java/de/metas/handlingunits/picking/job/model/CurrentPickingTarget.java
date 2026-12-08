@@ -122,12 +122,6 @@ public class CurrentPickingTarget
 	public Optional<TUPickingTarget> getTuPickingTarget() {return Optional.ofNullable(tuPickingTarget);}
 
 	@NonNull
-	public CurrentPickingTarget withTuPickingTarget(@NonNull final UnaryOperator<TUPickingTarget> tuPickingTargetMapper)
-	{
-		return withTuPickingTarget(tuPickingTargetMapper.apply(tuPickingTarget));
-	}
-
-	@NonNull
 	public CurrentPickingTarget withTuPickingTarget(@Nullable final TUPickingTarget tuPickingTarget)
 	{
 		return TUPickingTarget.equals(this.tuPickingTarget, tuPickingTarget)
