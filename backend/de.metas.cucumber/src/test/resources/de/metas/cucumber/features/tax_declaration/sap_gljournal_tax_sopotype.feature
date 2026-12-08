@@ -61,7 +61,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | Identifier  | SAP_GLJournal_ID | PostingSign | Amount  | Account_ID | C_Tax_ID | SAP_CalculateTax | Description       |
       | revLine     | journal          | C           | 3954.00 | revenue    | tax19    | Y                | 10.26 PKW Nutzung |
       | counterLine | journal          | D           | 3954.00 | counter    |          |                  |                   |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | revLine    | S           |
     And the SAP GL journal "journal" is completed
@@ -73,6 +73,9 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | journal   | *                     | due        |           | 631.31    | tax19    | v81a          | T                 |
       | journal   | *                     | counter    | 3954.00   |           |          | -             | -                 |
 
+# ############################################################################################################################################
+# S34245_TC2: a debit line on an expense account with 19 % tax and "calculate tax" is Purchase: net code 66a, tax code 66voll on the input VA...
+# ############################################################################################################################################
   @Id:S34245_TC2
   Scenario: a debit line on an expense account with 19 % tax and "calculate tax" is Purchase: net code 66a, tax code 66voll on the input VAT account
 
@@ -101,7 +104,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | Identifier  | SAP_GLJournal_ID | PostingSign | Amount | Account_ID | C_Tax_ID | SAP_CalculateTax |
       | expLine     | journal          | D           | 119.00 | expense    | tax19    | Y                |
       | counterLine | journal          | C           | 119.00 | counter    |          |                  |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | expLine    | P           |
     And the SAP GL journal "journal" is completed
@@ -113,6 +116,9 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | journal   | *                     | credit     | 19.00     |           | tax19    | v66voll       | T                 |
       | journal   | *                     | counter    |           | 119.00    |          | -             | -                 |
 
+# ############################################################################################################################################
+# S34245_TC3: a manual tax line on the output VAT account is Sales and gets the tax code of the sales side
+# ############################################################################################################################################
   @Id:S34245_TC3
   Scenario: a manual tax line on the output VAT account is Sales and gets the tax code of the sales side
 
@@ -141,7 +147,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | Identifier  | SAP_GLJournal_ID | PostingSign | Amount | Account_ID | C_Tax_ID | SAP_DetermineTaxBase |
       | taxLine     | journal          | C           | 631.31 | due        | tax19    | Y                    |
       | counterLine | journal          | D           | 631.31 | counter    |          |                      |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | taxLine    | S           |
     And the SAP GL journal "journal" is completed
@@ -152,6 +158,9 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | journal   | *                     | due        |           | 631.31    | tax19    | v81a          | T                 |
       | journal   | *                     | counter    | 631.31    |           |          | -             | -                 |
 
+# ############################################################################################################################################
+# S34245_TC4: a cash sale booked by journal (credit line on a revenue account against an asset account) is Sales
+# ############################################################################################################################################
   @Id:S34245_TC4
   Scenario: a cash sale booked by journal (credit line on a revenue account against an asset account) is Sales
 
@@ -180,7 +189,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | Identifier | SAP_GLJournal_ID | PostingSign | Amount | Account_ID | C_Tax_ID | SAP_CalculateTax |
       | revLine    | journal          | C           | 119.00 | revenue    | tax19    | Y                |
       | cashLine   | journal          | D           | 119.00 | cash       |          |                  |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | revLine    | S           |
     And the SAP GL journal "journal" is completed
@@ -192,6 +201,9 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | journal   | *                     | due        |           | 19.00     | tax19    | v81a          | T                 |
       | journal   | *                     | cash       | 119.00    |           |          | -             | -                 |
 
+# ############################################################################################################################################
+# S34245_TC5: a reverse-charge purchase booked by journal is Purchase: net code 89, input tax code 61, the output leg has no code
+# ############################################################################################################################################
   @Id:S34245_TC5
   Scenario: a reverse-charge purchase booked by journal is Purchase: net code 89, input tax code 61, the output leg has no code
 
@@ -220,7 +232,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | Identifier  | SAP_GLJournal_ID | PostingSign | Amount | Account_ID | C_Tax_ID | SAP_CalculateTax |
       | expLine     | journal          | D           | 100.00 | expense    | rcTax    | Y                |
       | counterLine | journal          | C           | 100.00 | counter    |          |                  |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | expLine    | P           |
     And the SAP GL journal "journal" is completed
@@ -233,6 +245,9 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | journal   | *                     | due        |           | 19.00     | rcTax    | -             | -                 |
       | journal   | *                     | counter    |           | 100.00    |          | -             | -                 |
 
+# ############################################################################################################################################
+# S34245_TC5b: a reverse-charge line on the credit side: the input leg stays on the input VAT account with the sign of the line
+# ############################################################################################################################################
   @Id:S34245_TC5b
   Scenario: a reverse-charge line on the credit side: the input leg stays on the input VAT account with the sign of the line
 
@@ -260,7 +275,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | Identifier  | SAP_GLJournal_ID | PostingSign | Amount | Account_ID | C_Tax_ID | SAP_CalculateTax |
       | expLine     | journal          | C           | 100.00 | expense    | rcTax    | Y                |
       | counterLine | journal          | D           | 100.00 | counter    |          |                  |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | expLine    | P           |
     And the SAP GL journal "journal" is completed
@@ -327,7 +342,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | memoCredit      | journal          | C           | 100.00 | memo       | taxBoth  |                   |
     # same C_ElementValue as the output VAT account, another C_ValidCombination_ID: the decision must go by the account, not by the combination
     And the line "onDueAcctOrg" has another C_ValidCombination_ID than the T_Due_Acct of tax "taxBoth" with the same Account_ID
-    Then metasfresh has SAP_GLJournalLines:
+    Then the SAP_GLJournalLines are:
       | Identifier      | TaxSOPOType |
       | rcLine          | P           |
       | taxSalesLine    | S           |
@@ -343,6 +358,9 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | equityDebit     | P           |
       | memoCredit      | S           |
 
+# ############################################################################################################################################
+# S34245_TC11b: a tax whose output and input VAT account are the same account skips the tax account step and goes by debit / credit
+# ############################################################################################################################################
   @Id:S34245_TC11b
   Scenario: a tax whose output and input VAT account are the same account skips the tax account step and goes by debit / credit
 
@@ -361,7 +379,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
     And metasfresh contains SAP_GLJournalLines:
       | Identifier | SAP_GLJournal_ID | PostingSign | Amount | Account_ID | C_Tax_ID |
       | sharedLine | journal          | C           | 100.00 | shared     | taxBoth  |
-    Then metasfresh has SAP_GLJournalLines:
+    Then the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | sharedLine | S           |
 
@@ -398,7 +416,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | Identifier  | SAP_GLJournal_ID | PostingSign | Amount | Account_ID | C_Tax_ID | SAP_CalculateTax |
       | taxedLine   | journal          | D           | 119.00 | expense    | tax19    | Y                |
       | counterLine | journal          | C           | 119.00 | counter    |          |                  |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | taxedLine  | P           |
 
@@ -406,14 +424,14 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
     When the SAP_GLJournalLines are updated:
       | Identifier | TaxSOPOType |
       | taxedLine  | S           |
-    Then metasfresh has SAP_GLJournalLines:
+    Then the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | taxedLine  | S           |
     When the SAP_GLJournalLines are updated:
       | Identifier  | Account_ID | PostingSign |
       | taxedLine   | revenue    | C           |
       | counterLine |            | D           |
-    Then metasfresh has SAP_GLJournalLines:
+    Then the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | taxedLine  | S           |
     When the SAP GL journal "journal" is completed
@@ -425,6 +443,9 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | journal   | *                     | due        |           | 19.00     | tax19    | v81a          | T                 |
       | journal   | *                     | counter    | 119.00    |           |          | -             | -                 |
 
+# ############################################################################################################################################
+# S34245_TC12b: a new tax on the line pre-fills the value again, also over a value the user set
+# ############################################################################################################################################
   @Id:S34245_TC12b
   Scenario: a new tax on the line pre-fills the value again, also over a value the user set
 
@@ -444,7 +465,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | Identifier  | SAP_GLJournal_ID | PostingSign | Amount | Account_ID | C_Tax_ID | SAP_CalculateTax |
       | taxedLine   | journal          | D           | 119.00 | expense    | taxBoth  | Y                |
       | counterLine | journal          | C           | 119.00 | counter    |          |                  |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | taxedLine  | P           |
 
@@ -452,17 +473,20 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
     When the SAP_GLJournalLines are updated:
       | Identifier | C_Tax_ID |
       | taxedLine  | taxSales |
-    Then metasfresh has SAP_GLJournalLines:
+    Then the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | taxedLine  | S           |
     # a tax with both directions on an expense account: Purchase
     When the SAP_GLJournalLines are updated:
       | Identifier | C_Tax_ID |
       | taxedLine  | taxOther |
-    Then metasfresh has SAP_GLJournalLines:
+    Then the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | taxedLine  | P           |
 
+# ############################################################################################################################################
+# S34245_TC13: completion refuses a line with a tax and without the value and names the line; a line without a tax completes
+# ############################################################################################################################################
   @Id:S34245_TC13
   Scenario: completion refuses a line with a tax and without the value and names the line; a line without a tax completes
 
@@ -484,7 +508,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | counterLine  | journal          | C           | 100.00 | counter    |          |             |
       | plainLine    | plain            | D           | 100.00 | expense    |          |             |
       | plainCounter | plain            | C           | 100.00 | counter    |          |             |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | taxedLine  | P           |
       | plainLine  | -           |
@@ -503,6 +527,9 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
     # no tax, no value: nothing to refuse
     And the SAP GL journal "plain" is completed
 
+# ############################################################################################################################################
+# S34245_TC14: a line without a tax has no value and posts without a VAT code
+# ############################################################################################################################################
   @Id:S34245_TC14
   Scenario: a line without a tax has no value and posts without a VAT code
 
@@ -517,7 +544,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | Identifier  | SAP_GLJournal_ID | PostingSign | Amount | Account_ID |
       | plainLine   | journal          | D           | 100.00 | expense    |
       | counterLine | journal          | C           | 100.00 | counter    |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | plainLine  | -           |
     And the SAP GL journal "journal" is completed
@@ -528,6 +555,9 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | journal   | *                     | expense    | 100.00    |           | -             | -                 |
       | journal   | *                     | counter    |           | 100.00    | -             | -                 |
 
+# ############################################################################################################################################
+# S34245_TC14b: clearing the tax of a line clears the value
+# ############################################################################################################################################
   @Id:S34245_TC14b
   Scenario: clearing the tax of a line clears the value
 
@@ -545,7 +575,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | Identifier  | SAP_GLJournal_ID | PostingSign | Amount | Account_ID | C_Tax_ID |
       | taxedLine   | journal          | D           | 100.00 | expense    | tax19    |
       | counterLine | journal          | C           | 100.00 | counter    |          |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | taxedLine  | P           |
 
@@ -553,7 +583,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | Identifier | C_Tax_ID |
       | taxedLine  | -        |
 
-    Then metasfresh has SAP_GLJournalLines:
+    Then the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType | C_Tax_ID |
       | taxedLine  | -           | -        |
 
@@ -593,7 +623,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | lineC       | journal          | C           | 631.31  | due        | tax19    |                  | Y                    |
       | lineD       | journal          | C           | 119.00  | expense    | tax19    |                  |                      |
       | counterLine | journal          | D           | 8027.00 | counter    |          |                  |                      |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | lineA      | S           |
       | lineB      | S           |
@@ -607,7 +637,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
 
     # copy without negating the amounts
     When the SAP GL journal "journal" is copied as "copy" with DateDoc "2026-10-30" and NegateAmounts "N"
-    Then metasfresh has SAP_GLJournalLines:
+    Then the SAP_GLJournalLines are:
       | SAP_GLJournal_ID | Line | TaxSOPOType |
       | copy             | 10   | S           |
       | copy             | 20   | S           |
@@ -627,7 +657,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
 
     # copy with negated amounts
     When the SAP GL journal "journal" is copied as "copyNegated" with DateDoc "2026-10-30" and NegateAmounts "Y"
-    Then metasfresh has SAP_GLJournalLines:
+    Then the SAP_GLJournalLines are:
       | SAP_GLJournal_ID | Line | TaxSOPOType |
       | copyNegated      | 10   | S           |
       | copyNegated      | 20   | S           |
@@ -646,6 +676,9 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | copyNegated | *                     | expense    |           | -119.00   |          | -             | -                 |
       | copyNegated | *                     | counter    | -8027.00  |           |          | -             | -                 |
 
+# ############################################################################################################################################
+# S34245_TC16: the generated tax line of a base line on a revenue account is Sales and goes to the output VAT account
+# ############################################################################################################################################
   @Id:S34245_TC16
   Scenario: the generated tax line of a base line on a revenue account is Sales and goes to the output VAT account
 
@@ -678,7 +711,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
     When the tax lines of SAP GL journal "journal" are generated
 
     # line 20 is the generated tax line
-    Then metasfresh has SAP_GLJournalLines:
+    Then the SAP_GLJournalLines are:
       | SAP_GLJournal_ID | Line | TaxSOPOType | Account_ID | PostingSign |
       | journal          | 20   | S           | due        | D           |
     When the SAP GL journal "journal" is completed
@@ -689,6 +722,9 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | journal   | *                     | due        | 19.00     |           | tax19    | v81a          | T                 |
       | journal   | *                     | counter    |           | 119.00    |          | -             | -                 |
 
+# ############################################################################################################################################
+# S34245_TC16b: the generated lines of a reverse-charge base line: tax line Purchase on the input VAT account, counterpart line Sales on the ou...
+# ############################################################################################################################################
   @Id:S34245_TC16b
   Scenario: the generated lines of a reverse-charge base line: tax line Purchase on the input VAT account, counterpart line Sales on the output VAT account
 
@@ -720,7 +756,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
     When the tax lines of SAP GL journal "journal" are generated
 
     # line 20 is the generated tax line, line 30 its reverse-charge counterpart
-    Then metasfresh has SAP_GLJournalLines:
+    Then the SAP_GLJournalLines are:
       | SAP_GLJournal_ID | Line | TaxSOPOType | Account_ID | PostingSign |
       | journal          | 20   | P           | credit     | D           |
       | journal          | 30   | S           | due        | C           |
@@ -733,6 +769,9 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | journal   | *                     | due        |           | 19.00     | rcTax    | -             | -                 |
       | journal   | *                     | counter    |           | 100.00    |          | -             | -                 |
 
+# ############################################################################################################################################
+# S34245_TC16c: the user changes the value of the base line and generates again: the new tax line follows the new value
+# ############################################################################################################################################
   @Id:S34245_TC16c
   Scenario: the user changes the value of the base line and generates again: the new tax line follows the new value
 
@@ -768,7 +807,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
 
     When the tax lines of SAP GL journal "journal" are generated
 
-    Then metasfresh has SAP_GLJournalLines:
+    Then the SAP_GLJournalLines are:
       | SAP_GLJournal_ID | Line | TaxSOPOType | Account_ID | PostingSign |
       | journal          | 20   | P           | credit     | D           |
     When the SAP GL journal "journal" is completed
@@ -779,6 +818,9 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | journal   | *                     | credit     | 19.00     |           | tax19    | v66voll       | T                 |
       | journal   | *                     | counter    |           | 119.00    |          | -             | -                 |
 
+# ############################################################################################################################################
+# S34245_TC17: an income account typed Expense on the customer's chart: pre-filled Purchase, after the user sets Sales the posting is as in th...
+# ############################################################################################################################################
   @Id:S34245_TC17
   Scenario: an income account typed Expense on the customer's chart: pre-filled Purchase, after the user sets Sales the posting is as in the customer's case
 
@@ -808,13 +850,13 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | Identifier  | SAP_GLJournal_ID | PostingSign | Amount  | Account_ID     | C_Tax_ID | SAP_CalculateTax |
       | incomeLine  | journal          | C           | 3954.00 | mistypedIncome | tax19    | Y                |
       | counterLine | journal          | D           | 3954.00 | counter        |          |                  |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | incomeLine | P           |
     And the SAP_GLJournalLines are updated:
       | Identifier | TaxSOPOType |
       | incomeLine | S           |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | incomeLine | S           |
     And the SAP GL journal "journal" is completed
@@ -865,10 +907,13 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | baseLine   | P           |
     And the tax lines of SAP GL journal "journal" are generated
 
-    Then metasfresh has SAP_GLJournalLines:
+    Then the SAP_GLJournalLines are:
       | SAP_GLJournal_ID | Line | TaxSOPOType | Account_ID | PostingSign |
       | journal          | 20   | P           | credit     | D           |
 
+# ############################################################################################################################################
+# S34245_TC18b: GUARD: re-posting old journals, whose lines got their value by migration, gives the rows they had before the value existed
+# ############################################################################################################################################
   @Id:S34245_TC18b
   Scenario: GUARD: re-posting old journals, whose lines got their value by migration, gives the rows they had before the value existed
 
@@ -987,6 +1032,9 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | generatedRc   | *                     | due        |           | 19.00     | rcTax    | v61           | T                 |
       | generatedRc   | *                     | counter    |           | 100.00    |          | -             | -                 |
 
+# ############################################################################################################################################
+# S34245_TC19: a manual tax line without the value is not posted: the repost fails (posting status stays Posted) and the earlier posting stays
+# ############################################################################################################################################
   @Id:S34245_TC19
   Scenario: a manual tax line without the value is not posted: the repost fails (posting status stays Posted) and the earlier posting stays
 
@@ -1011,7 +1059,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | Identifier  | SAP_GLJournal_ID | PostingSign | Amount | Account_ID | C_Tax_ID | SAP_DetermineTaxBase |
       | taxLine     | journal          | C           | 631.31 | due        | tax19    | Y                    |
       | counterLine | journal          | D           | 631.31 | counter    |          |                      |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier | TaxSOPOType |
       | taxLine    | S           |
     And the SAP GL journal "journal" is completed
@@ -1029,6 +1077,9 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | journal   | *                     | due        |           | 631.31    | tax19    | v81a          | T                 |
       | journal   | *                     | counter    | 631.31    |           |          | -             | -                 |
 
+# ############################################################################################################################################
+# S34245_TC20: every leg of a line with a tax takes the business partner of the line; a tax of 0 % still books its zero tax leg
+# ############################################################################################################################################
   @Id:S34245_TC20
   Scenario: every leg of a line with a tax takes the business partner of the line; a tax of 0 % still books its zero tax leg
 
@@ -1067,7 +1118,7 @@ Feature: SAP GL journal - VAT direction of a line with a tax (SAP_GLJournalLine.
       | partnerCnt  | partner          | D           | 119.00 | counter    |          |                  |               |
       | zeroTaxLine | zeroTax          | C           | 100.00 | revenue    | tax0     | Y                |               |
       | zeroTaxCnt  | zeroTax          | D           | 100.00 | counter    |          |                  |               |
-    And metasfresh has SAP_GLJournalLines:
+    And the SAP_GLJournalLines are:
       | Identifier  | TaxSOPOType |
       | partnerLine | S           |
       | zeroTaxLine | S           |

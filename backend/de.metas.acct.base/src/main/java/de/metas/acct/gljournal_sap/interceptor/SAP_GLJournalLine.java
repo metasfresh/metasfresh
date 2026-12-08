@@ -30,6 +30,11 @@ public class SAP_GLJournalLine
 	@ModelChange(timings = ModelValidator.TYPE_BEFORE_CHANGE, ifColumnsChanged = I_SAP_GLJournalLine.COLUMNNAME_C_Tax_ID)
 	public void beforeChange_updateTaxSOPOType(final I_SAP_GLJournalLine record)
 	{
+		// a writer that sets the VAT direction itself in the same save keeps its explicit value
+		if (InterfaceWrapperHelper.isValueChanged(record, I_SAP_GLJournalLine.COLUMNNAME_TaxSOPOType))
+		{
+			return;
+		}
 		glJournalService.updateTaxSOPOType(record);
 	}
 

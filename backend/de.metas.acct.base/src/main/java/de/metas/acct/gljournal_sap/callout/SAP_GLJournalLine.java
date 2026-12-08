@@ -1,8 +1,8 @@
 package de.metas.acct.gljournal_sap.callout;
 
 import de.metas.acct.api.AcctSchemaId;
-import de.metas.acct.gljournal_sap.SAPGLJournalCurrencyConversionCtx;
 import de.metas.acct.gljournal_sap.SAPGLJournal;
+import de.metas.acct.gljournal_sap.SAPGLJournalCurrencyConversionCtx;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.model.I_SAP_GLJournalLine;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalLoaderAndSaver;

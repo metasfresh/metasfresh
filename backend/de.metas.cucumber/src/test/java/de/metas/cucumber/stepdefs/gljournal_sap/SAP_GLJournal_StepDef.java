@@ -35,13 +35,14 @@ import de.metas.acct.api.IAcctSchemaBL;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.gljournal_sap.PostingSign;
 import de.metas.acct.gljournal_sap.SAPGLJournal;
-import de.metas.acct.gljournal_sap.SAPGLJournalLine;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
+import de.metas.acct.gljournal_sap.SAPGLJournalLine;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
 import de.metas.acct.gljournal_sap.TaxSOPOType;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalCopyRequest;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalLineCreateRequest;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalService;
+import de.metas.acct.gljournal_sap.service.SAPGLJournalTaxProvider;
 import de.metas.acct.model.I_SAP_GLJournal;
 import de.metas.acct.model.I_SAP_GLJournalLine;
 import de.metas.acct.model.X_SAP_GLJournal;
@@ -132,6 +133,7 @@ public class SAP_GLJournal_StepDef
 
 	@NonNull private final ElementValueService elementValueService = SpringContextHolder.instance.getBean(ElementValueService.class);
 	@NonNull private final SAPGLJournalService glJournalService = SpringContextHolder.instance.getBean(SAPGLJournalService.class);
+	@NonNull private final SAPGLJournalTaxProvider taxProvider = SpringContextHolder.instance.getBean(SAPGLJournalTaxProvider.class);
 	@NonNull private final CurrencyRepository currencyRepository = SpringContextHolder.instance.getBean(CurrencyRepository.class);
 	@NonNull private final GLCategoryRepository glCategoryRepository = SpringContextHolder.instance.getBean(GLCategoryRepository.class);
 	@NonNull private final IAcctSchemaBL acctSchemaBL = Services.get(IAcctSchemaBL.class);
@@ -227,7 +229,7 @@ public class SAP_GLJournal_StepDef
 	 *     <li>{@code C_BPartner_ID} — (optional) identifier of a business partner</li>
 	 *     <li>{@code Description} — (optional)</li>
 	 *     <li>{@code Identifier} — (optional) identifier of the created line (registered in {@link SAP_GLJournalLine_StepDefData}); needed to refer to the line
-	 *         in {@code metasfresh has SAP_GLJournalLines:} / {@code the SAP_GLJournalLines are updated:} and in the "fails with a message containing the lines" steps</li>
+	 *         in {@code the SAP_GLJournalLines are:} / {@code the SAP_GLJournalLines are updated:} and in the "fails with a message containing the lines" steps</li>
 	 *     <li>{@code SAP_CalculateTax} — (optional, default {@code N}) {@code Y} makes the line a base line from which net and tax lines are generated
 	 *         ({@code SAPGLJournalLineCreateRequest.isExplodeToNetAndTaxLines}, the "calculate tax" flag of the line)</li>
 	 *     <li>{@code TaxSOPOType} — (optional) {@code S} (sales) or {@code P} (purchase), the line's VAT direction ({@code SAP_GLJournalLine.TaxSOPOType});
@@ -269,7 +271,7 @@ public class SAP_GLJournal_StepDef
 					{
 						throw new AdempiereException("Either Account_ID or C_Tax_ID must be set: " + row);
 					}
-					return glJournalService.getTaxProvider().getTaxAccount(taxId, acctSchemaIdOf(journalRecord), postingSign);
+					return taxProvider.getTaxAccount(taxId, acctSchemaIdOf(journalRecord), postingSign);
 				});
 
 		final SAPGLJournalLineId lineId = glJournalService.createLine(
@@ -371,7 +373,7 @@ public class SAP_GLJournal_StepDef
 	 *     <li>{@code C_Tax_ID} — (optional) identifier of the expected {@code C_Tax}; {@code -} = none</li>
 	 * </ul>
 	 */
-	@And("metasfresh has SAP_GLJournalLines:")
+	@And("the SAP_GLJournalLines are:")
 	public void validateSAPGLJournalLines(@NonNull final DataTable dataTable)
 	{
 		final SoftAssertions softly = new SoftAssertions();

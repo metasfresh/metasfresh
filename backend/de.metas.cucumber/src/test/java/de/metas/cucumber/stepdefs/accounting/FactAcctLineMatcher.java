@@ -3,6 +3,7 @@ package de.metas.cucumber.stepdefs.accounting;
 import de.metas.acct.AccountConceptualName;
 import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.impl.ElementValueId;
+import de.metas.acct.vatcode.VATCodeAmountType;
 import de.metas.bpartner.BPartnerId;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.context.ContextAwareDescription;
@@ -54,7 +55,7 @@ public class FactAcctLineMatcher
 	@Nullable private final Optional<TaxId> taxId;
 	@Nullable private final Optional<String> vatCode;
 	/** Expected {@code Fact_Acct.VATCodeAmountType} ({@code N} / {@code T}); {@code Optional.empty()} = must be empty; {@code null} = skip check. */
-	@Nullable private final Optional<String> vatCodeAmountType;
+	@Nullable private final Optional<VATCodeAmountType> vatCodeAmountType;
 	@Nullable private final Optional<BPartnerId> bpartnerId;
 	@Nullable private final Optional<ProductId> productId;
 	@Nullable private final Optional<InvoiceId> invoiceId;
@@ -212,7 +213,7 @@ public class FactAcctLineMatcher
 		}
 		if (vatCodeAmountType != null)
 		{
-			softly.assertThat(record.getVATCodeAmountType())
+			softly.assertThat(VATCodeAmountType.ofNullableCode(record.getVATCodeAmountType()))
 					.as(description.newWithMessage("VATCodeAmountType"))
 					.isEqualTo(vatCodeAmountType.orElse(null));
 		}

@@ -5,6 +5,7 @@ import com.google.common.collect.ImmutableListMultimap;
 import de.metas.acct.AccountConceptualName;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.vatcode.VATCode;
+import de.metas.acct.vatcode.VATCodeAmountType;
 import de.metas.bpartner.BPartnerId;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.tax.C_Tax_StepDefData;
@@ -217,7 +218,7 @@ public class FactAcctMatchersFactory
 	 */
 	@SuppressWarnings("OptionalAssignedToNull")
 	@Nullable
-	private Optional<String> extractVatCodeAmountType(final @NonNull DataTableRow row)
+	private Optional<VATCodeAmountType> extractVatCodeAmountType(final @NonNull DataTableRow row)
 	{
 		final String code = row.getAsOptionalString(I_Fact_Acct.COLUMNNAME_VATCodeAmountType).orElse(null);
 		if (code == null)
@@ -228,7 +229,7 @@ public class FactAcctMatchersFactory
 		{
 			return Optional.empty();
 		}
-		return Optional.of(code.trim());
+		return Optional.of(VATCodeAmountType.ofCode(code.trim()));
 	}
 
 	@SuppressWarnings("OptionalAssignedToNull")
