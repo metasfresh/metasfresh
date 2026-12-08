@@ -94,6 +94,7 @@ import de.metas.uom.IUOMDAO;
 import de.metas.uom.X12DE355;
 import de.metas.util.Check;
 import de.metas.util.Services;
+import de.metas.util.collections.CollectionUtils;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
@@ -1203,7 +1204,7 @@ public class M_HU_StepDef
 		assertThat(result.getInventories()).isNotEmpty();
 
 		row.getAsOptionalIdentifier(COLUMNNAME_M_Inventory_ID)
-				.ifPresent(inventoryIdentifier -> inventoryTable.putOrReplace(inventoryIdentifier, result.getInventories().get(0)));
+				.ifPresent(inventoryIdentifier -> inventoryTable.putOrReplace(inventoryIdentifier, CollectionUtils.singleElement(result.getInventories())));
 	}
 
 	@And("load M_HU from REST response JSON path")

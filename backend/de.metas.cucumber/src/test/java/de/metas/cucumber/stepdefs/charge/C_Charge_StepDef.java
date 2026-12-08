@@ -94,7 +94,7 @@ public class C_Charge_StepDef
 		final ChargeId chargeId = chargeRepository.getIdByName(clientAndOrgId.getClientId(), name)
 				.orElseGet(() -> chargeRepository.create(clientAndOrgId, name, taxCategoryStepDef.extractTaxCategoryIdOrDefault(row)));
 
-		final AcctSchemaId acctSchemaId = acctSchemaDAO.getByClientAndOrg(clientAndOrgId.getClientId(), clientAndOrgId.getOrgId()).getId();
+		final AcctSchemaId acctSchemaId = acctSchemaDAO.getAcctSchemaIdByClientAndOrg(clientAndOrgId.getClientId(), clientAndOrgId.getOrgId());
 		chargeAccountsRepository.updateAccounts(
 				chargeId,
 				ChargeAccounts.builder()

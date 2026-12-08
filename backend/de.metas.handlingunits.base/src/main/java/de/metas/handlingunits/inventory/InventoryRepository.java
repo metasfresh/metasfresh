@@ -147,7 +147,8 @@ public final class InventoryRepository
 	@NonNull
 	I_M_Inventory getReversalRecord(@NonNull final InventoryId inventoryId)
 	{
-		final InventoryId reversalId = InventoryId.ofRepoIdOrNull(getRecordById(inventoryId).getReversal_ID());
+		final I_M_Inventory inventoryRecord = getRecordById(inventoryId);
+		final InventoryId reversalId = InventoryId.ofRepoIdOrNull(inventoryRecord.getReversal_ID());
 		if (reversalId == null)
 		{
 			throw new AdempiereException("M_Inventory " + inventoryId + " has no reversal document");
@@ -352,7 +353,8 @@ public final class InventoryRepository
 	@Nullable
 	HuId getLineHuId(@NonNull final InventoryLineId inventoryLineId)
 	{
-		return HuId.ofRepoIdOrNull(inventoryDAO.getLineById(inventoryLineId, I_M_InventoryLine.class).getM_HU_ID());
+		final I_M_InventoryLine lineRecord = inventoryDAO.getLineById(inventoryLineId, I_M_InventoryLine.class);
+		return HuId.ofRepoIdOrNull(lineRecord.getM_HU_ID());
 	}
 
 	private static InventoryAndLineId extractInventoryAndLineId(final I_M_InventoryLine_HU inventoryLineHU)
