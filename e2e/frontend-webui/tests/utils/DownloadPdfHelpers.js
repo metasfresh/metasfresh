@@ -1,0 +1,97 @@
+import { expect } from '@playwright/test';
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { OutboundLogFixture, OUTBOUND_LOG_WINDOW_ID } from './OutboundLogFixture';
+import { getRecordData, WEBAPI_BASE_URL } from './WebAPIValidation';
+import { SLOW_ACTION_TIMEOUT, VERY_SLOW_ACTION_TIMEOUT } from './common';
+
+/**
+ * Helpers of the "Download PDF" specs (`C_Doc_Outbound_Log_DownloadPDF` on the Outbound Documents window):
+ * the download capture, the process run, the select-all, and the expected name / bytes of a row's PDF.
+ */
+
+export const DOWNLOAD_PROCESS_TESTID = 'quick-action-C_Doc_Outbound_Log_DownloadPDF';
+const ORG_ANY_KEY = '0'; // AD_Org '*'
+const EXTRA_WAIT_AFTER_NOTIFICATION_MS = 2000;
+
+export const sha256 = (buffer) => crypto.createHash('sha256').update(buffer).digest('hex');
+
+/** Name, document type and org of the row as `ArchiveFileNameService.computePdfFileName` builds the file name from them. */
+export const expectedPdfName = async (row) => {
+  const record = await getRecordData(OUTBOUND_LOG_WINDOW_ID, row.logId);
+  const org = record.fieldsByName.AD_Org_ID.value;
+  const docType = record.fieldsByName.C_DocType_ID.value;
+  const documentNo = record.fieldsByName.DocumentNo.value;
+  expect(docType, `C_Doc_Outbound_Log.C_DocType_ID of ${row.logId}`).toBeTruthy();
+  const orgPart = org && String(org.key) !== ORG_ANY_KEY ? `${org.caption}-` : '';
+  return `${orgPart}${docType.caption}-${documentNo}.pdf`;
+};
+
+/** SHA-256 of the row document's last archive (highest `AD_Archive_ID`) as the attachments endpoint delivers it. */
+export const lastArchiveSha256 = async (page, row) => {
+  const archiveIds = await OutboundLogFixture.archiveIdsOf(row);
+  expect(archiveIds.length, `archives of ${row.docTableName} ${row.recordId}`).toBeGreaterThan(0);
+  const archiveId = Math.max(...archiveIds);
+  const response = await page.request.get(`${WEBAPI_BASE_URL}/window/${row.docWindowId}/${row.recordId}/attachments/ARR_${archiveId}`);
+  expect(response.ok(), `archive ${archiveId} of ${row.docTableName} ${row.recordId}: HTTP ${response.status()}`).toBeTruthy();
+  return sha256(await response.body());
+};
+
+export const rowLocatorOf = (page, row) => page.locator(`tr[data-testid="table-row-${row.logId}"]`);
+
+/** Starts the downloads' capture: every `download` event of the page is saved into `outDir`. */
+const startDownloadCapture = (page, outDir) => {
+  fs.mkdirSync(outDir, { recursive: true });
+  const saved = [];
+  const pending = [];
+  const onDownload = (download) => {
+    pending.push(
+      (async () => {
+        const target = path.join(outDir, `${saved.length + pending.length}-${download.suggestedFilename()}`);
+        await download.saveAs(target);
+        saved.push({ name: download.suggestedFilename(), path: target, data: fs.readFileSync(target) });
+      })()
+    );
+  };
+  page.on('download', onDownload);
+  return {
+    /** Stops the capture, waits for the pending saves, returns the files. */
+    stop: async () => {
+      page.off('download', onDownload);
+      await Promise.all(pending);
+      return saved;
+    },
+  };
+};
+
+/** The selection's process run: starts "Download PDF" from the quick actions, returns the notification text and the downloads. */
+export const runDownloadPdf = async (page, outDir, expectedNotificationFragment) => {
+  const capture = startDownloadCapture(page, outDir);
+  await page.getByTestId('quick-action-dropdown-toggle').click();
+  await page.getByTestId(DOWNLOAD_PROCESS_TESTID).click({ timeout: SLOW_ACTION_TIMEOUT });
+  // The process has no parameters, so a start dialog may or may not appear.
+  const startButton = page.getByTestId('process-modal-start-button');
+  const isStartDialogShown = await startButton
+    .waitFor({ state: 'visible', timeout: 3000 })
+    .then(() => true)
+    .catch(() => false);
+  if (isStartDialogShown) {
+    await startButton.click();
+  }
+
+  const notification = page.locator('.notification-content').filter({ hasText: expectedNotificationFragment }).first();
+  await expect(notification, `notification containing "${expectedNotificationFragment}"`).toBeVisible({ timeout: VERY_SLOW_ACTION_TIMEOUT * 3 });
+  const notificationText = (await notification.innerText()).trim();
+  await page.waitForTimeout(EXTRA_WAIT_AFTER_NOTIFICATION_MS);
+  const downloads = await capture.stop();
+  return { notificationText, downloads };
+};
+
+/** Selects every row of the filtered list (the second click of the pagination link selects all pages' rows). */
+export const selectAllRows = async (page, totalCount) => {
+  const link = page.locator('[title="Alt+A"]').first();
+  await link.click(); // the whole page
+  await link.click(); // all items
+  await expect(page.locator('.pagination-link[title="Alt+A"]').locator('xpath=..').getByText(String(totalCount)).first()).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+};
