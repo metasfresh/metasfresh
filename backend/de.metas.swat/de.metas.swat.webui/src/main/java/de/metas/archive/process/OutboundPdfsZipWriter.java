@@ -54,6 +54,7 @@ final class OutboundPdfsZipWriter
 	static class NamedPdf
 	{
 		@NonNull String entryName;
+		/** returns {@code null} when the PDF has no bytes (e.g. empty storage or a deleted archive) */
 		@NonNull Supplier<byte[]> data;
 	}
 
@@ -94,20 +95,33 @@ final class OutboundPdfsZipWriter
 		return name.toLowerCase(Locale.ROOT);
 	}
 
-	static void writeZip(@NonNull final File target, @NonNull final List<NamedPdf> pdfs)
+	/**
+	 * A PDF whose supplier returns {@code null} gets no entry.
+	 *
+	 * @return the entry names of the PDFs left out because they had no bytes, in input order
+	 */
+	static ImmutableList<String> writeZip(@NonNull final File target, @NonNull final List<NamedPdf> pdfs)
 	{
 		try
 		{
+			final ImmutableList.Builder<String> entryNamesWithoutData = ImmutableList.builder();
 			try (final OutputStream out = Files.newOutputStream(target.toPath());
 					final ZipOutputStream zip = new ZipOutputStream(out))
 			{
 				for (final NamedPdf pdf : pdfs)
 				{
+					final byte[] data = pdf.getData().get();
+					if (data == null)
+					{
+						entryNamesWithoutData.add(pdf.getEntryName());
+						continue;
+					}
 					zip.putNextEntry(new ZipEntry(pdf.getEntryName()));
-					zip.write(pdf.getData().get());
+					zip.write(data);
 					zip.closeEntry();
 				}
 			}
+			return entryNamesWithoutData.build();
 		}
 		catch (final Throwable ex)
 		{

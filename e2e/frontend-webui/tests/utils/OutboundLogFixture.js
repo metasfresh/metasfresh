@@ -139,12 +139,12 @@ export const OutboundLogFixture = {
   },
 
   /** Sets `C_Doc_Outbound_Log.IsActive` of the given rows via the frontendTesting endpoint. */
-  setOutboundLogActive: async (logIds, active) => {
+  setOutboundLogActive: async (logIds, isActive) => {
     const response = await getPage().request.post(`${await getBackendBaseUrl()}/frontendTesting/docOutboundLog/active`, {
-      data: { docOutboundLogIds: logIds, active },
+      data: { docOutboundLogIds: logIds, active: isActive },
       headers: { 'Content-Type': 'application/json' },
     });
-    expect(response.ok(), `set C_Doc_Outbound_Log.IsActive=${active} of ${logIds}: HTTP ${response.status()} ${await response.text()}`).toBeTruthy();
+    expect(response.ok(), `set C_Doc_Outbound_Log.IsActive=${isActive} of ${logIds}: HTTP ${response.status()} ${await response.text()}`).toBeTruthy();
   },
 
   /** The `AD_Archive_ID`s of the document of the row (attachment entries `ARR_<id>`). */

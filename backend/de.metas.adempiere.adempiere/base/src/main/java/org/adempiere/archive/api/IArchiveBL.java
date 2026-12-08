@@ -22,6 +22,7 @@ package org.adempiere.archive.api;
  * #L%
  */
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.report.PrintCopies;
 import de.metas.user.UserId;
@@ -34,7 +35,9 @@ import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_AD_Archive;
 import org.springframework.core.io.Resource;
 
+import javax.annotation.Nullable;
 import java.io.InputStream;
+import java.util.Collection;
 import java.util.Optional;
 
 /**
@@ -83,6 +86,19 @@ public interface IArchiveBL extends ISingletonService
 	Optional<AdArchive> getLastArchive(@NonNull TableRecordReference reference);
 
 	Optional<Resource> getLastArchiveBinaryData(@NonNull TableRecordReference reference);
+
+	/**
+	 * Batch variant of {@link #getLastArchiveRecord(TableRecordReference)}: the newest active archive per given record.
+	 *
+	 * @return records without an active archive are not in the map
+	 */
+	ImmutableMap<TableRecordReference, I_AD_Archive> getLastArchiveRecordsByRecordRef(@NonNull Collection<TableRecordReference> recordRefs);
+
+	/**
+	 * @return {@code null} if there is no archive with the given ID
+	 */
+	@Nullable
+	I_AD_Archive getArchiveRecordByIdOrNull(@NonNull ArchiveId archiveId);
 
 	void updatePrintedRecords(ImmutableSet<ArchiveId> ids, UserId userId);
 }

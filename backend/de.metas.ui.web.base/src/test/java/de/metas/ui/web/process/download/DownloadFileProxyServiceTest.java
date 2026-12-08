@@ -40,6 +40,7 @@ import org.apache.commons.io.IOUtils;
 import org.compiere.model.I_AD_Archive;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import javax.annotation.Nullable;
@@ -48,7 +49,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.util.HashSet;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -60,6 +60,8 @@ class DownloadFileProxyServiceTest
 	private static final UserId OTHER_USER = UserId.ofRepoId(101);
 	private static final byte[] BYTES = "pdf-bytes".getBytes();
 
+	private ISysConfigBL sysConfigBL;
+	private IArchiveBL archiveBL;
 	private long nowNanos;
 	private DownloadFileProxyService service;
 	private File tempFile;
@@ -86,6 +88,8 @@ class DownloadFileProxyServiceTest
 				}
 			}
 		});
+		sysConfigBL = Services.get(ISysConfigBL.class);
+		archiveBL = Services.get(IArchiveBL.class);
 		nowNanos = 0;
 		service = newService();
 	}
@@ -102,9 +106,9 @@ class DownloadFileProxyServiceTest
 		});
 	}
 
-	private static void setExpirationSysConfig(final int minutes)
+	private void setExpirationSysConfig(final int minutes)
 	{
-		Services.get(ISysConfigBL.class).setValue(DownloadFileProxyService.SYSCONFIG_FileExpirationTimeoutInMinutes, minutes, ClientId.SYSTEM, OrgId.ANY);
+		sysConfigBL.setValue(DownloadFileProxyService.SYSCONFIG_FileExpirationTimeoutInMinutes, minutes, ClientId.SYSTEM, OrgId.ANY);
 	}
 
 	@AfterEach
@@ -121,14 +125,14 @@ class DownloadFileProxyServiceTest
 		nowNanos += TimeUnit.MINUTES.toNanos(minutes);
 	}
 
-	private ArchiveId createArchive(final byte[] data, final boolean active)
+	private ArchiveId createArchive(@Nullable final byte[] data, final boolean isActive)
 	{
 		final I_AD_Archive archive = InterfaceWrapperHelper.newInstance(I_AD_Archive.class);
-		archive.setIsActive(active);
+		archive.setIsActive(isActive);
 		InterfaceWrapperHelper.save(archive);
 		if (data != null)
 		{
-			Services.get(IArchiveBL.class).setBinaryData(archive, data);
+			archiveBL.setBinaryData(archive, data);
 			InterfaceWrapperHelper.save(archive);
 		}
 		return ArchiveId.ofRepoId(archive.getAD_Archive_ID());
@@ -180,11 +184,10 @@ class DownloadFileProxyServiceTest
 	void archiveSource_returnsBytesNameAndContentType() throws IOException
 	{
 		final String token = service.register(archiveFile(createArchive(BYTES, true)), USER);
-		final Optional<DownloadFileProxyService.DownloadFile> file = service.getFile(token, USER);
-		assertThat(file).isPresent();
-		assertThat(file.get().getFilename()).isEqualTo("a.pdf");
-		assertThat(file.get().getContentType()).isEqualTo("application/pdf");
-		assertThat(bytesOf(file.get())).isEqualTo(BYTES);
+		final DownloadFileProxyService.DownloadFile file = service.getFile(token, USER).orElseThrow(() -> new AssertionError("file expected"));
+		assertThat(file.getFilename()).isEqualTo("a.pdf");
+		assertThat(file.getContentType()).isEqualTo("application/pdf");
+		assertThat(bytesOf(file)).isEqualTo(BYTES);
 	}
 
 	@Test
@@ -236,46 +239,50 @@ class DownloadFileProxyServiceTest
 		assertThat(tempFile).doesNotExist();
 	}
 
-	@Test
-	void expiry_isMeasuredFromTheLastAccess()
+	@Nested
+	class Expiry
 	{
-		final String token = service.register(archiveFile(createArchive(BYTES, true)), USER);
-
-		advanceMinutes(50);
-		assertThat(service.getFile(token, USER)).isPresent();
-		advanceMinutes(50); // 100 min after registration, 50 min after the last access
-		assertThat(service.getFile(token, USER)).isPresent();
-		advanceMinutes(61); // 161 min, 61 min after the last access
-		assertThat(service.getFile(token, USER)).isEmpty();
-	}
-
-	@Test
-	void expiry_usesTheConfiguredMinutes()
-	{
-		setExpirationSysConfig(5);
-		service = newService();
-		final String token = service.register(archiveFile(createArchive(BYTES, true)), USER);
-
-		advanceMinutes(4);
-		assertThat(service.getFile(token, USER)).isPresent();
-		advanceMinutes(6);
-		assertThat(service.getFile(token, USER)).isEmpty();
-	}
-
-	@Test
-	void expiry_zeroOrNegativeConfiguredMinutes_fallBackTo60()
-	{
-		for (final int configured : new int[] { 0, -5 })
+		@Test
+		void isMeasuredFromTheLastAccess()
 		{
-			setExpirationSysConfig(configured);
-			service = newService();
-			nowNanos = 0;
 			final String token = service.register(archiveFile(createArchive(BYTES, true)), USER);
 
-			advanceMinutes(59);
-			assertThat(service.getFile(token, USER)).as("configured %s", configured).isPresent();
-			advanceMinutes(61);
-			assertThat(service.getFile(token, USER)).as("configured %s", configured).isEmpty();
+			advanceMinutes(50);
+			assertThat(service.getFile(token, USER)).isPresent();
+			advanceMinutes(50); // 100 min after registration, 50 min after the last access
+			assertThat(service.getFile(token, USER)).isPresent();
+			advanceMinutes(61); // 161 min, 61 min after the last access
+			assertThat(service.getFile(token, USER)).isEmpty();
+		}
+
+		@Test
+		void usesTheConfiguredMinutes()
+		{
+			setExpirationSysConfig(5);
+			service = newService();
+			final String token = service.register(archiveFile(createArchive(BYTES, true)), USER);
+
+			advanceMinutes(4);
+			assertThat(service.getFile(token, USER)).isPresent();
+			advanceMinutes(6);
+			assertThat(service.getFile(token, USER)).isEmpty();
+		}
+
+		@Test
+		void zeroOrNegativeConfiguredMinutes_fallBackTo60()
+		{
+			for (final int configured : new int[] { 0, -5 })
+			{
+				setExpirationSysConfig(configured);
+				service = newService();
+				nowNanos = 0;
+				final String token = service.register(archiveFile(createArchive(BYTES, true)), USER);
+
+				advanceMinutes(59);
+				assertThat(service.getFile(token, USER)).as("configured %s", configured).isPresent();
+				advanceMinutes(61);
+				assertThat(service.getFile(token, USER)).as("configured %s", configured).isEmpty();
+			}
 		}
 	}
 

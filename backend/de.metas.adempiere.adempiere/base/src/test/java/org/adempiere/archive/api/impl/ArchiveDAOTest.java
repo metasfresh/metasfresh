@@ -30,6 +30,7 @@ import org.compiere.model.I_AD_Archive;
 import org.compiere.model.I_C_Invoice;
 import org.compiere.model.I_C_Order;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Timestamp;
@@ -52,12 +53,12 @@ class ArchiveDAOTest
 	}
 
 	@SuppressWarnings("SameParameterValue")
-	private I_AD_Archive archive(final TableRecordReference recordRef, final String created, final boolean active)
+	private I_AD_Archive archive(final TableRecordReference recordRef, final String created, final boolean isActive)
 	{
 		final I_AD_Archive archive = newInstance(I_AD_Archive.class);
 		archive.setAD_Table_ID(recordRef.getAD_Table_ID());
 		archive.setRecord_ID(recordRef.getRecord_ID());
-		archive.setIsActive(active);
+		archive.setIsActive(isActive);
 		saveRecord(archive);
 		// set after the first save, so the save does not overwrite it
 		setValue(archive, I_AD_Archive.COLUMNNAME_Created, Timestamp.from(Instant.parse(created)));
@@ -65,46 +66,50 @@ class ArchiveDAOTest
 		return archive;
 	}
 
-	@Test
-	void retrieveLastArchivesByRecordRef_newestActivePerRecord_recordsWithoutArchiveAbsent()
+	@Nested
+	class RetrieveLastArchivesByRecordRef
 	{
-		final TableRecordReference order1 = TableRecordReference.of(I_C_Order.Table_Name, 1);
-		final TableRecordReference order2 = TableRecordReference.of(I_C_Order.Table_Name, 2);
-		final TableRecordReference invoice1 = TableRecordReference.of(I_C_Invoice.Table_Name, 1);
-		final TableRecordReference orderWithoutArchive = TableRecordReference.of(I_C_Order.Table_Name, 3);
-		final TableRecordReference notAsked = TableRecordReference.of(I_C_Order.Table_Name, 4);
+		@Test
+		void newestActivePerRecord_recordsWithoutArchiveAbsent()
+		{
+			final TableRecordReference order1 = TableRecordReference.of(I_C_Order.Table_Name, 1);
+			final TableRecordReference order2 = TableRecordReference.of(I_C_Order.Table_Name, 2);
+			final TableRecordReference invoice1 = TableRecordReference.of(I_C_Invoice.Table_Name, 1);
+			final TableRecordReference orderWithoutArchive = TableRecordReference.of(I_C_Order.Table_Name, 3);
+			final TableRecordReference notAsked = TableRecordReference.of(I_C_Order.Table_Name, 4);
 
-		archive(order1, "2026-01-01T10:00:00Z", true);
-		final I_AD_Archive order1Newest = archive(order1, "2026-01-02T10:00:00Z", true);
-		archive(order1, "2026-01-03T10:00:00Z", false); // inactive: never the last archive
-		final I_AD_Archive order2Only = archive(order2, "2026-01-01T10:00:00Z", true);
-		final I_AD_Archive invoice1Only = archive(invoice1, "2026-01-01T10:00:00Z", true);
-		archive(notAsked, "2026-01-05T10:00:00Z", true);
+			archive(order1, "2026-01-01T10:00:00Z", true);
+			final I_AD_Archive order1Newest = archive(order1, "2026-01-02T10:00:00Z", true);
+			archive(order1, "2026-01-03T10:00:00Z", false); // inactive: never the last archive
+			final I_AD_Archive order2Only = archive(order2, "2026-01-01T10:00:00Z", true);
+			final I_AD_Archive invoice1Only = archive(invoice1, "2026-01-01T10:00:00Z", true);
+			archive(notAsked, "2026-01-05T10:00:00Z", true);
 
-		final ImmutableMap<TableRecordReference, I_AD_Archive> result = archiveDAO.retrieveLastArchivesByRecordRef(
-				ImmutableList.of(order1, order2, invoice1, orderWithoutArchive));
+			final ImmutableMap<TableRecordReference, I_AD_Archive> result = archiveDAO.retrieveLastArchivesByRecordRef(
+					ImmutableList.of(order1, order2, invoice1, orderWithoutArchive));
 
-		assertThat(result).containsOnlyKeys(order1, order2, invoice1);
-		assertThat(result.get(order1).getAD_Archive_ID()).isEqualTo(order1Newest.getAD_Archive_ID());
-		assertThat(result.get(order2).getAD_Archive_ID()).isEqualTo(order2Only.getAD_Archive_ID());
-		assertThat(result.get(invoice1).getAD_Archive_ID()).isEqualTo(invoice1Only.getAD_Archive_ID());
-	}
+			assertThat(result).containsOnlyKeys(order1, order2, invoice1);
+			assertThat(result.get(order1).getAD_Archive_ID()).isEqualTo(order1Newest.getAD_Archive_ID());
+			assertThat(result.get(order2).getAD_Archive_ID()).isEqualTo(order2Only.getAD_Archive_ID());
+			assertThat(result.get(invoice1).getAD_Archive_ID()).isEqualTo(invoice1Only.getAD_Archive_ID());
+		}
 
-	@Test
-	void retrieveLastArchivesByRecordRef_sameCreated_higherIdWins()
-	{
-		final TableRecordReference order1 = TableRecordReference.of(I_C_Order.Table_Name, 1);
-		archive(order1, "2026-01-01T10:00:00Z", true);
-		final I_AD_Archive second = archive(order1, "2026-01-01T10:00:00Z", true);
+		@Test
+		void sameCreated_higherIdWins()
+		{
+			final TableRecordReference order1 = TableRecordReference.of(I_C_Order.Table_Name, 1);
+			archive(order1, "2026-01-01T10:00:00Z", true);
+			final I_AD_Archive second = archive(order1, "2026-01-01T10:00:00Z", true);
 
-		final ImmutableMap<TableRecordReference, I_AD_Archive> result = archiveDAO.retrieveLastArchivesByRecordRef(ImmutableList.of(order1));
+			final ImmutableMap<TableRecordReference, I_AD_Archive> result = archiveDAO.retrieveLastArchivesByRecordRef(ImmutableList.of(order1));
 
-		assertThat(result.get(order1).getAD_Archive_ID()).isEqualTo(second.getAD_Archive_ID());
-	}
+			assertThat(result.get(order1).getAD_Archive_ID()).isEqualTo(second.getAD_Archive_ID());
+		}
 
-	@Test
-	void retrieveLastArchivesByRecordRef_emptyInput()
-	{
-		assertThat(archiveDAO.retrieveLastArchivesByRecordRef(ImmutableList.of())).isEmpty();
+		@Test
+		void emptyInput()
+		{
+			assertThat(archiveDAO.retrieveLastArchivesByRecordRef(ImmutableList.of())).isEmpty();
+		}
 	}
 }

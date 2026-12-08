@@ -34,7 +34,6 @@ import lombok.NonNull;
 import lombok.Value;
 import org.adempiere.archive.ArchiveId;
 import org.adempiere.archive.api.IArchiveBL;
-import org.adempiere.archive.api.IArchiveDAO;
 import org.adempiere.service.ISysConfigBL;
 import org.compiere.model.I_AD_Archive;
 import org.springframework.core.io.ByteArrayResource;
@@ -61,7 +60,6 @@ public class DownloadFileProxyService
 	static final String SYSCONFIG_FileExpirationTimeoutInMinutes = "de.metas.ui.web.process.download.FileExpirationTimeoutInMinutes";
 	private static final int DEFAULT_FileExpirationTimeoutInMinutes = 60;
 
-	@NonNull private final IArchiveDAO archiveDAO = Services.get(IArchiveDAO.class);
 	@NonNull private final IArchiveBL archiveBL = Services.get(IArchiveBL.class);
 	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 	private final SecureRandom secureRandom = new SecureRandom();
@@ -130,7 +128,7 @@ public class DownloadFileProxyService
 	private Resource archiveData(final ArchiveId archiveId)
 	{
 		// null for a missing archive; any other failure (e.g. DB) propagates instead of turning into a 404
-		final I_AD_Archive archive = archiveDAO.retrieveArchive(archiveId);
+		final I_AD_Archive archive = archiveBL.getArchiveRecordByIdOrNull(archiveId);
 		if (archive == null)
 		{
 			return null;

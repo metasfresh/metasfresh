@@ -1,9 +1,9 @@
 package de.metas.frontend_testing.doc_outbound;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import de.metas.document.archive.DocOutboundLogId;
 import de.metas.document.archive.api.IDocOutboundDAO;
 import de.metas.document.archive.model.I_C_Doc_Outbound_Log;
-import de.metas.util.Services;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.Value;
@@ -21,7 +21,7 @@ import java.util.stream.Collectors;
 @Builder
 public class SetDocOutboundLogActiveCommand
 {
-	@NonNull private final IDocOutboundDAO docOutboundDAO = Services.get(IDocOutboundDAO.class);
+	@NonNull private final IDocOutboundDAO docOutboundDAO;
 
 	@NonNull private final Request request;
 
@@ -31,7 +31,7 @@ public class SetDocOutboundLogActiveCommand
 	public static class Request
 	{
 		@NonNull List<DocOutboundLogId> docOutboundLogIds;
-		boolean active;
+		@JsonProperty("active") boolean isActive;
 	}
 
 	public void execute()

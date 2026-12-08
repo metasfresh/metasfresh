@@ -69,8 +69,8 @@ test.describe('Outbound Documents - Download PDF', () => {
       await OutboundLogFixture.openFilteredOutboundLog(page, bpartnerName);
       await expect(page.locator('tr[data-testid^="table-row-"]'), 'rows of list page 1').toHaveCount(15, { timeout: SLOW_ACTION_TIMEOUT });
 
-      const checkState = language === 'en_US';
-      const stateBefore = checkState ? await readLogState(rows) : null;
+      const shouldCheckState = language === 'en_US';
+      const stateBefore = shouldCheckState ? await readLogState(rows) : null;
 
       // === (a) 3 rows of page 1 ===
       const selected = rows.slice(0, 3);
@@ -78,7 +78,7 @@ test.describe('Outbound Documents - Download PDF', () => {
       const resultA = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads-a'), { expectedCount: 3, notificationFragment: sent(3) });
       expect(resultA.notificationText).toBe(sent(3));
       await expectDownloads(page, selected, resultA.downloads);
-      if (checkState) {
+      if (shouldCheckState) {
         expect(await readLogState(rows), 'C_Doc_Outbound_Log.DateLastPrint, DateLastEMail and C_Doc_Outbound_Log_Line count after run (a)').toEqual(stateBefore);
       }
 
@@ -90,7 +90,7 @@ test.describe('Outbound Documents - Download PDF', () => {
       await expectDownloads(page, rows, resultB.downloads);
 
       // === no data change (no print mark, no e-mail, no history line) ===
-      if (checkState) {
+      if (shouldCheckState) {
         expect(await readLogState(rows), 'C_Doc_Outbound_Log.DateLastPrint, DateLastEMail and C_Doc_Outbound_Log_Line count after run (b)').toEqual(stateBefore);
       }
     });

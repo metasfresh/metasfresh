@@ -1,7 +1,11 @@
 package de.metas.frontend_testing.doc_outbound;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import de.metas.JsonObjectMapperHolder;
 import de.metas.document.archive.DocOutboundLogId;
+import de.metas.document.archive.api.IDocOutboundDAO;
 import de.metas.document.archive.model.I_C_Doc_Outbound_Log;
+import de.metas.util.Services;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,10 +20,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 public class SetDocOutboundLogActiveCommandTest
 {
+	private IDocOutboundDAO docOutboundDAO;
+
 	@BeforeEach
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
+		docOutboundDAO = Services.get(IDocOutboundDAO.class);
 	}
 
 	private static I_C_Doc_Outbound_Log createLog(final boolean isActive)
@@ -30,11 +37,12 @@ public class SetDocOutboundLogActiveCommandTest
 		return log;
 	}
 
-	private static void setActive(final boolean active, final Integer... ids)
+	private void setActive(final boolean isActive, final Integer... ids)
 	{
 		final List<DocOutboundLogId> logIds = Arrays.stream(ids).map(DocOutboundLogId::ofRepoId).collect(Collectors.toList());
 		SetDocOutboundLogActiveCommand.builder()
-				.request(SetDocOutboundLogActiveCommand.Request.builder().docOutboundLogIds(logIds).active(active).build())
+				.docOutboundDAO(docOutboundDAO)
+				.request(SetDocOutboundLogActiveCommand.Request.builder().docOutboundLogIds(logIds).isActive(isActive).build())
 				.build()
 				.execute();
 	}
@@ -69,5 +77,17 @@ public class SetDocOutboundLogActiveCommandTest
 	{
 		assertThatThrownBy(() -> setActive(false, 999999))
 				.hasMessageContaining("999999");
+	}
+
+	@Test
+	public void request_jsonKeyIsActive() throws Exception
+	{
+		final ObjectMapper mapper = JsonObjectMapperHolder.newJsonObjectMapper();
+
+		final SetDocOutboundLogActiveCommand.Request request = mapper.readValue("{\"docOutboundLogIds\":[7],\"active\":true}", SetDocOutboundLogActiveCommand.Request.class);
+
+		assertThat(request.isActive()).isTrue();
+		assertThat(request.getDocOutboundLogIds()).containsExactly(DocOutboundLogId.ofRepoId(7));
+		assertThat(mapper.writeValueAsString(request)).contains("\"active\"").doesNotContain("isActive");
 	}
 }

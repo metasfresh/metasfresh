@@ -28,6 +28,7 @@ import de.metas.ui.web.window.datatypes.WindowId;
 import de.metas.util.Check;
 import lombok.Getter;
 import lombok.NonNull;
+import lombok.Value;
 import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
@@ -314,7 +315,7 @@ public final class JSONProcessInstanceResult
 	}
 
 	@JsonAutoDetect(fieldVisibility = Visibility.ANY, getterVisibility = Visibility.NONE, isGetterVisibility = Visibility.NONE, setterVisibility = Visibility.NONE)
-	@lombok.Getter
+	@Getter
 	public static class JSONDownloadFilesAction extends JSONResultAction
 	{
 		private final ImmutableList<JSONDownloadFile> files;
@@ -327,7 +328,7 @@ public final class JSONProcessInstanceResult
 	}
 
 	@JsonAutoDetect(fieldVisibility = Visibility.ANY, getterVisibility = Visibility.NONE, isGetterVisibility = Visibility.NONE, setterVisibility = Visibility.NONE)
-	@lombok.Value
+	@Value
 	public static class JSONDownloadFile
 	{
 		String token;

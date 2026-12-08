@@ -22,6 +22,7 @@
 
 package de.metas.ui.web.process.download;
 
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -34,31 +35,35 @@ class DownloadFileRestControllerTest
 {
 	private static final String FILENAME = "Müller GmbH-Ausgangsrechnung-\"1\".pdf";
 
-	@Test
-	void createHeaders_pinsUtf8ContentDisposition()
+	@Nested
+	class CreateHeaders
 	{
-		final HttpHeaders headers = DownloadFileRestController.createHeaders(FILENAME, "application/pdf");
+		@Test
+		void pinsUtf8ContentDisposition()
+		{
+			final HttpHeaders headers = DownloadFileRestController.createHeaders(FILENAME, "application/pdf");
 
-		final String contentDisposition = headers.getFirst(HttpHeaders.CONTENT_DISPOSITION);
+			final String contentDisposition = headers.getFirst(HttpHeaders.CONTENT_DISPOSITION);
 
-		// RFC 6266 section 4.3 / RFC 5987: filename*=UTF-8''<percent-encoded>
-		assertThat(contentDisposition)
-				.isEqualTo("attachment; filename*=UTF-8''M%C3%BCller%20GmbH-Ausgangsrechnung-%221%22.pdf");
-		assertThat(headers.getFirst(HttpHeaders.CONTENT_TYPE)).isEqualTo("application/pdf");
-	}
+			// RFC 6266 section 4.3 / RFC 5987: filename*=UTF-8''<percent-encoded>
+			assertThat(contentDisposition)
+					.isEqualTo("attachment; filename*=UTF-8''M%C3%BCller%20GmbH-Ausgangsrechnung-%221%22.pdf");
+			assertThat(headers.getFirst(HttpHeaders.CONTENT_TYPE)).isEqualTo("application/pdf");
+		}
 
-	@Test
-	void createHeaders_filenameRoundTrips()
-	{
-		final HttpHeaders headers = DownloadFileRestController.createHeaders(FILENAME, "application/pdf");
+		@Test
+		void filenameRoundTrips()
+		{
+			final HttpHeaders headers = DownloadFileRestController.createHeaders(FILENAME, "application/pdf");
 
-		final String contentDisposition = headers.getFirst(HttpHeaders.CONTENT_DISPOSITION);
-		assertThat(contentDisposition).startsWith("attachment;");
-		assertThat(contentDisposition).contains("filename*=UTF-8''");
+			final String contentDisposition = headers.getFirst(HttpHeaders.CONTENT_DISPOSITION);
+			assertThat(contentDisposition).startsWith("attachment;");
+			assertThat(contentDisposition).contains("filename*=UTF-8''");
 
-		final ContentDisposition parsed = ContentDisposition.parse(contentDisposition);
-		assertThat(parsed.getType()).isEqualTo("attachment");
-		assertThat(parsed.getFilename()).isEqualTo(FILENAME);
-		assertThat(parsed.getCharset()).isEqualTo(StandardCharsets.UTF_8);
+			final ContentDisposition parsed = ContentDisposition.parse(contentDisposition);
+			assertThat(parsed.getType()).isEqualTo("attachment");
+			assertThat(parsed.getFilename()).isEqualTo(FILENAME);
+			assertThat(parsed.getCharset()).isEqualTo(StandardCharsets.UTF_8);
+		}
 	}
 }

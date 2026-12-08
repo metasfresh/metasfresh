@@ -1,6 +1,7 @@
 package de.metas.frontend_testing;
 
 import de.metas.Profiles;
+import de.metas.document.archive.api.IDocOutboundDAO;
 import de.metas.frontend_testing.doc_outbound.SetDocOutboundLogActiveCommand;
 import de.metas.frontend_testing.expectations.AssertExpectationsCommand;
 import de.metas.frontend_testing.expectations.request.JsonExpectations;
@@ -72,6 +73,7 @@ public class FrontendTestingRestController
 
 	@NonNull private final Logger logger = LogManager.getLogger(FrontendTestingRestController.class);
 	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+	@NonNull private final IDocOutboundDAO docOutboundDAO = Services.get(IDocOutboundDAO.class);
 	@NonNull private final UserAuthTokenFilterConfiguration userAuthTokenFilterConfiguration;
 	@NonNull private final CreateMasterdataCommandSupportingServices services;
 	@NonNull private final HUQRCodesService huQRCodesService;
@@ -262,6 +264,7 @@ public class FrontendTestingRestController
 	{
 		callInContext(() -> {
 			SetDocOutboundLogActiveCommand.builder()
+					.docOutboundDAO(docOutboundDAO)
 					.request(request)
 					.build()
 					.execute();

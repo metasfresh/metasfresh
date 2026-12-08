@@ -189,13 +189,13 @@ public class ProcessInstanceResult
 		@NonNull @Builder.Default ProcessExecutionResult.WebuiNewRecord.TargetTab targetTab = ProcessExecutionResult.WebuiNewRecord.TargetTab.SAME_TAB;
 	}
 
-	@lombok.Value
+	@Value
 	public static class DownloadFilesAction implements ResultAction
 	{
 		@NonNull ImmutableList<DownloadFileRef> files;
 	}
 
-	@lombok.Value
+	@Value
 	public static class DownloadFileRef
 	{
 		@NonNull String token;

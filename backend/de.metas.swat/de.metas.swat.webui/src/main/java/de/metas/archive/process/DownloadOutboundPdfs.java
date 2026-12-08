@@ -30,6 +30,7 @@ import de.metas.ui.web.process.adprocess.ViewBasedProcessTemplate;
 import de.metas.ui.web.window.datatypes.DocumentIdsSelection;
 import de.metas.util.Services;
 import lombok.NonNull;
+import org.adempiere.archive.api.IArchiveBL;
 import org.adempiere.service.ISysConfigBL;
 import org.compiere.SpringContextHolder;
 import org.compiere.util.Env;
@@ -45,6 +46,7 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 	private static final int DEFAULT_MaxSelectionSize = 500;
 	private static final int DEFAULT_ZipIfMoreThan = 500;
 
+	@NonNull private final IArchiveBL archiveBL = Services.get(IArchiveBL.class);
 	@NonNull private final IDocOutboundDAO docOutboundDAO = Services.get(IDocOutboundDAO.class);
 	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 	@NonNull private final ArchiveFileNameService archiveFileNameService = SpringContextHolder.instance.getBean(ArchiveFileNameService.class);
@@ -73,6 +75,7 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 	protected String doIt() throws Exception
 	{
 		final DownloadOutboundPdfsCommand.Result result = DownloadOutboundPdfsCommand.builder()
+				.archiveBL(archiveBL)
 				.archiveFileNameService(archiveFileNameService)
 				.logs(OutboundLogSelection.streamLogs(getView(), getSelectedRowIds(), getViewOrderBys(), docOutboundDAO))
 				.zipIfMoreThan(getZipIfMoreThan())

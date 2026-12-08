@@ -117,7 +117,7 @@ public class ArchiveDAO implements IArchiveDAO
 						.addInArrayFilter(I_AD_Archive.COLUMNNAME_Record_ID, recordIds));
 
 		final Map<TableRecordReference, ArchiveCandidate> lastByRecordRef = new HashMap<>();
-		queryBL.createQueryBuilder(I_AD_Archive.class, Env.getCtx(), ITrx.TRXNAME_None)
+		queryBL.createQueryBuilderOutOfTrx(I_AD_Archive.class)
 				.addOnlyActiveRecordsFilter()
 				.filter(recordsFilter)
 				.create()
@@ -137,7 +137,7 @@ public class ArchiveDAO implements IArchiveDAO
 		}
 
 		// 2nd query: the last archive records themselves
-		final ImmutableMap<ArchiveId, I_AD_Archive> archivesById = queryBL.createQueryBuilder(I_AD_Archive.class, Env.getCtx(), ITrx.TRXNAME_None)
+		final ImmutableMap<ArchiveId, I_AD_Archive> archivesById = queryBL.createQueryBuilderOutOfTrx(I_AD_Archive.class)
 				.addInArrayFilter(I_AD_Archive.COLUMNNAME_AD_Archive_ID, lastByRecordRef.values().stream().map(ArchiveCandidate::getArchiveId).collect(ImmutableSet.toImmutableSet()))
 				.create()
 				.stream()

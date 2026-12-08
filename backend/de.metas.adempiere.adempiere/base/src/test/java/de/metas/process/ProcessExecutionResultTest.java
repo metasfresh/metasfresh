@@ -18,6 +18,7 @@ import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.util.Env;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -186,31 +187,35 @@ public class ProcessExecutionResultTest
 				ProcessResultFile.builder().filename("b.zip").contentType("application/zip").tempFilePath("/tmp/b123.zip").build());
 	}
 
-	@Test
-	public void downloadFiles_jsonRoundTrip() throws Exception
+	@Nested
+	class DownloadFiles
 	{
-		final ProcessExecutionResult result = ProcessExecutionResult.newInstanceForADPInstanceId(PInstanceId.ofRepoId(12346));
-		result.setDownloadFiles(downloadFiles());
+		@Test
+		void jsonRoundTrip() throws Exception
+		{
+			final ProcessExecutionResult result = ProcessExecutionResult.newInstanceForADPInstanceId(PInstanceId.ofRepoId(12346));
+			result.setDownloadFiles(downloadFiles());
 
-		final ProcessExecutionResult resultFromJson = fromJson(toJson(result));
+			final ProcessExecutionResult resultFromJson = fromJson(toJson(result));
 
-		assertThat(resultFromJson.getResultFiles()).isEqualTo(result.getResultFiles());
-		assertThat(resultFromJson.isDownloadFiles()).isTrue();
-		assertThat(toJson(result)).doesNotContain("downloadFiles\" : true");
-		assertEqualsAsJson(result, resultFromJson);
-	}
+			assertThat(resultFromJson.getResultFiles()).isEqualTo(result.getResultFiles());
+			assertThat(resultFromJson.isDownloadFiles()).isTrue();
+			assertThat(toJson(result)).doesNotContain("downloadFiles\" : true");
+			assertEqualsAsJson(result, resultFromJson);
+		}
 
-	@Test
-	public void downloadFiles_singleReportReadersThrow()
-	{
-		final ProcessExecutionResult result = ProcessExecutionResult.newInstanceForADPInstanceId(PInstanceId.ofRepoId(1));
-		result.setDownloadFiles(downloadFiles());
+		@Test
+		void singleReportReadersThrow()
+		{
+			final ProcessExecutionResult result = ProcessExecutionResult.newInstanceForADPInstanceId(PInstanceId.ofRepoId(1));
+			result.setDownloadFiles(downloadFiles());
 
-		assertThat(result.isSingleReportDataAvailable()).isFalse();
-		assertThatThrownBy(result::getSingleReportData).isInstanceOf(AdempiereException.class);
-		assertThatThrownBy(result::getSingleReportDataResource).isInstanceOf(AdempiereException.class);
-		assertThatThrownBy(result::getSingleReportFilename).isInstanceOf(AdempiereException.class);
-		assertThatThrownBy(result::getSingleReportContentType).isInstanceOf(AdempiereException.class);
+			assertThat(result.isSingleReportDataAvailable()).isFalse();
+			assertThatThrownBy(result::getSingleReportData).isInstanceOf(AdempiereException.class);
+			assertThatThrownBy(result::getSingleReportDataResource).isInstanceOf(AdempiereException.class);
+			assertThatThrownBy(result::getSingleReportFilename).isInstanceOf(AdempiereException.class);
+			assertThatThrownBy(result::getSingleReportContentType).isInstanceOf(AdempiereException.class);
+		}
 	}
 
 	@Test
