@@ -221,6 +221,7 @@
 	<variable name="discountmax" class="java.math.BigDecimal" calculation="Highest">
 		<variableExpression><![CDATA[$F{discount}]]></variableExpression>
 	</variable>
+	<!-- weightTotal adds catchweight (the whole delivery note's weight) once per m_inout_id group; this relies on the rows of one delivery note being contiguous (ORDER BY io.DateFrom, io.DocNo in Docs_Sales_Invoice_Details). -->
 	<variable name="weightTotal" class="java.math.BigDecimal" incrementType="Group" incrementGroup="m_inout_id" calculation="Sum">
 		<variableExpression><![CDATA[$F{catchweight}]]></variableExpression>
 	</variable>
