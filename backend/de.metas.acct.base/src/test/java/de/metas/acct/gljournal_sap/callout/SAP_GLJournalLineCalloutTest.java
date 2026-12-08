@@ -8,6 +8,7 @@ import de.metas.acct.gljournal_sap.service.SAPGLJournalService;
 import de.metas.acct.model.I_SAP_GLJournal;
 import de.metas.money.CurrencyId;
 import de.metas.money.Money;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_Currency;
 import org.compiere.util.TimeUtil;
@@ -20,6 +21,7 @@ import java.math.BigDecimal;
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -81,7 +83,7 @@ class SAP_GLJournalLineCalloutTest
 	}
 
 	@Test
-	void onAmount_headerDateAcctNotSet_leavesAmtAcctUntouched()
+	void onAmount_headerDateAcctNotSet_refusesEdit()
 	{
 		final I_C_Currency currency = newInstance(I_C_Currency.class);
 		saveRecord(currency);
@@ -100,7 +102,8 @@ class SAP_GLJournalLineCalloutTest
 		line.setAmtAcct(new BigDecimal("7"));
 		line.setAmount(new BigDecimal("10"));
 
-		callout.onAmount(line);
+		assertThatThrownBy(() -> callout.onAmount(line))
+				.isInstanceOf(AdempiereException.class);
 
 		verify(converter, never()).convertToAcctCurrency(any(BigDecimal.class), any());
 		assertThat(line.getAmtAcct()).isEqualByComparingTo("7");

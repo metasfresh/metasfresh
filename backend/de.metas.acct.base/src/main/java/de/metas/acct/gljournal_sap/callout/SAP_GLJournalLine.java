@@ -2,6 +2,7 @@ package de.metas.acct.gljournal_sap.callout;
 
 import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.gljournal_sap.SAPGLJournalCurrencyConversionCtx;
+import de.metas.acct.gljournal_sap.SAPGLJournal;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.model.I_SAP_GLJournalLine;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalLoaderAndSaver;
@@ -18,6 +19,7 @@ import org.adempiere.ad.callout.api.ICalloutRecord;
 import org.adempiere.ad.callout.spi.IProgramaticCalloutProvider;
 import org.adempiere.ad.ui.spi.ITabCallout;
 import org.adempiere.ad.ui.spi.TabCallout;
+import org.adempiere.exceptions.AdempiereException;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.PostConstruct;
@@ -73,10 +75,10 @@ public class SAP_GLJournalLine implements ITabCallout
 
 	private void updateAmtAcct(final I_SAP_GLJournalLine glJournalLine)
 	{
-		// webui: the user may have cleared the header DateAcct (mandatory only on save); without it there is no conversion date
+		// webui: the user may have cleared the header DateAcct (mandatory only on save); without it there is no conversion date, so refuse the edit
 		if (glJournalLine.getSAP_GLJournal().getDateAcct() == null)
 		{
-			return;
+			throw new AdempiereException(SAPGLJournal.MSG_DateAcctNotSet);
 		}
 
 		final SAPGLJournalCurrencyConversionCtx conversionCtx = getConversionCtx(glJournalLine);
