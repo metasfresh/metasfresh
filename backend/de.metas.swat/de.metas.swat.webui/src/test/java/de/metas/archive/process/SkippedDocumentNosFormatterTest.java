@@ -48,30 +48,36 @@ public class SkippedDocumentNosFormatterTest
 	@Test
 	void none()
 	{
-		assertEquals("", SkippedDocumentNosFormatter.formatCapped(ImmutableList.of()));
+		assertEquals("", SkippedDocumentNosFormatter.formatCapped(ImmutableList.of(), 0));
 	}
 
 	@Test
 	void one()
 	{
-		assertEquals("D1", SkippedDocumentNosFormatter.formatCapped(nos(1)));
+		assertEquals("D1", SkippedDocumentNosFormatter.formatCapped(nos(1), 1));
 	}
 
 	@Test
 	void exactlyTen_noEllipsis()
 	{
-		assertEquals(first10(), SkippedDocumentNosFormatter.formatCapped(nos(10)));
+		assertEquals(first10(), SkippedDocumentNosFormatter.formatCapped(nos(10), 10));
 	}
 
 	@Test
 	void eleven_capped()
 	{
-		assertEquals(first10() + ", …", SkippedDocumentNosFormatter.formatCapped(nos(11)));
+		assertEquals(first10() + ", …", SkippedDocumentNosFormatter.formatCapped(nos(11), 11));
 	}
 
 	@Test
 	void thousand_capped()
 	{
-		assertEquals(first10() + ", …", SkippedDocumentNosFormatter.formatCapped(new ArrayList<>(nos(1000))));
+		assertEquals(first10() + ", …", SkippedDocumentNosFormatter.formatCapped(new ArrayList<>(nos(1000)), 1000));
+	}
+
+	@Test
+	void endingFollowsSkippedCount_notNumberOfNames()
+	{
+		assertEquals("D1, D2, …", SkippedDocumentNosFormatter.formatCapped(nos(2), 11));
 	}
 }

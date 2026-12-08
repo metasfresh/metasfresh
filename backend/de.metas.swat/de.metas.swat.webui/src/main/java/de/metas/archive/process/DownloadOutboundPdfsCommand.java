@@ -153,7 +153,7 @@ class DownloadOutboundPdfsCommand
 			{
 				summaryMessage.append(". ");
 			}
-			summaryMessage.appendADMessage(MSG_SkippedWithoutPdf, String.valueOf(skippedLogs.size()), SkippedDocumentNosFormatter.formatCapped(getSkippedDocumentNosInSelectionOrder()));
+			summaryMessage.appendADMessage(MSG_SkippedWithoutPdf, String.valueOf(skippedLogs.size()), SkippedDocumentNosFormatter.formatCapped(getSkippedDocumentNosInSelectionOrder(), skippedLogs.size()));
 		}
 
 		if (summaryMessage.isEmpty())

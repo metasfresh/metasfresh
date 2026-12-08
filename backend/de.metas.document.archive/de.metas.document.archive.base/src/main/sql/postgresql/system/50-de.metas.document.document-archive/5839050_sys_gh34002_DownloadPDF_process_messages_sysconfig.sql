@@ -1,4 +1,4 @@
--- Download PDF: AD process, its WebUI view action on C_Doc_Outbound_Log, 3 messages and 3 system settings.
+-- Download PDF: AD process, its WebUI view action on C_Doc_Outbound_Log, 3 messages and 3 settings, overridable per client/org.
 
 -- AD_Process 585707 (ID server)
 INSERT INTO AD_Process (AccessLevel,AD_Client_ID,AD_Org_ID,AD_Process_ID,AllowProcessReRun,Classname,CopyFromProcess,Created,CreatedBy,EntityType,IsActive,IsApplySecuritySettings,IsBetaFunctionality,IsDirectPrint,IsNotifyUserAfterExecution,IsOneInstanceOnly,IsReport,IsTranslateExcelHeaders,IsUseBPartnerLanguage,LockWaitTimeout,Name,PostgrestResponseFormat,RefreshAllAfterExecution,ShowHelp,Type,Updated,UpdatedBy,Value) VALUES ('3',0,0,585707 /*From ID Server*/,'N','de.metas.archive.process.DownloadOutboundPdfs','N',TO_TIMESTAMP('2026-12-08 10:00:00','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','N','N','N','N','N','N','Y','Y',0,'Download PDF','json','N','N','Java',TO_TIMESTAMP('2026-12-08 10:00:00','YYYY-MM-DD HH24:MI:SS'),100,'C_Doc_Outbound_Log_DownloadPDF');
@@ -48,12 +48,12 @@ WHERE AD_Language='en_US' AND AD_Message_ID=546050;
 UPDATE AD_Message_Trl SET IsTranslated='Y', Updated=TO_TIMESTAMP('2026-12-08 10:00:08','YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
 WHERE AD_Language IN ('de_DE','de_CH') AND AD_Message_ID IN (546048,546049,546050);
 
--- AD_SysConfig 541873, 541874, 541875 (ID server): system settings
+-- AD_SysConfig 541873, 541874, 541875 (ID server): settings, overridable per client/org
 INSERT INTO AD_SysConfig (AD_Client_ID,AD_Org_ID,AD_SysConfig_ID,ConfigurationLevel,Created,CreatedBy,EntityType,IsActive,Name,Updated,UpdatedBy,Value)
-VALUES (0,0,541873 /*From ID Server*/,'S',TO_TIMESTAMP('2026-12-08 10:00:10','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','de.metas.archive.download.ZipIfMoreThan',TO_TIMESTAMP('2026-12-08 10:00:10','YYYY-MM-DD HH24:MI:SS'),100,'500');
+VALUES (0,0,541873 /*From ID Server*/,'O',TO_TIMESTAMP('2026-12-08 10:00:10','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','de.metas.archive.download.ZipIfMoreThan',TO_TIMESTAMP('2026-12-08 10:00:10','YYYY-MM-DD HH24:MI:SS'),100,'500');
 
 INSERT INTO AD_SysConfig (AD_Client_ID,AD_Org_ID,AD_SysConfig_ID,ConfigurationLevel,Created,CreatedBy,EntityType,IsActive,Name,Updated,UpdatedBy,Value)
-VALUES (0,0,541874 /*From ID Server*/,'S',TO_TIMESTAMP('2026-12-08 10:00:11','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','de.metas.archive.download.MaxSelectionSize',TO_TIMESTAMP('2026-12-08 10:00:11','YYYY-MM-DD HH24:MI:SS'),100,'500');
+VALUES (0,0,541874 /*From ID Server*/,'O',TO_TIMESTAMP('2026-12-08 10:00:11','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','de.metas.archive.download.MaxSelectionSize',TO_TIMESTAMP('2026-12-08 10:00:11','YYYY-MM-DD HH24:MI:SS'),100,'500');
 
 INSERT INTO AD_SysConfig (AD_Client_ID,AD_Org_ID,AD_SysConfig_ID,ConfigurationLevel,Created,CreatedBy,EntityType,IsActive,Name,Updated,UpdatedBy,Value)
-VALUES (0,0,541875 /*From ID Server*/,'S',TO_TIMESTAMP('2026-12-08 10:00:12','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','webui.frontend.process.downloadFiles.pauseMillis',TO_TIMESTAMP('2026-12-08 10:00:12','YYYY-MM-DD HH24:MI:SS'),100,'300');
+VALUES (0,0,541875 /*From ID Server*/,'O',TO_TIMESTAMP('2026-12-08 10:00:12','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','webui.frontend.process.downloadFiles.pauseMillis',TO_TIMESTAMP('2026-12-08 10:00:12','YYYY-MM-DD HH24:MI:SS'),100,'300');

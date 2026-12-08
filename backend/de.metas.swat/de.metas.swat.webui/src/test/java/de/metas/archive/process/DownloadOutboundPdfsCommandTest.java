@@ -163,4 +163,35 @@ class DownloadOutboundPdfsCommandTest
 		assertThat(result.getDownloadFiles()).isEmpty();
 		assertThat(result.getSummaryMessage()).extracting(ITranslatableString::getDefaultValue).isEqualTo("DownloadOutboundPdfs.SkippedWithoutPdf - 2, DOC-2");
 	}
+
+	@Test
+	void moreThanTenSkipped_withBlankDocumentNos_endingStillAppended() throws IOException
+	{
+		// 11 skipped rows, 2 without DocumentNo: only 9 numbers are named, but the ending is decided by the skipped rows (11 > 10)
+		final List<I_C_Doc_Outbound_Log> logs = new ArrayList<>();
+		for (int i = 1; i <= 11; i++)
+		{
+			logs.add(log(i, i <= 2 ? null : "D" + i));
+		}
+
+		final DownloadOutboundPdfsCommand.Result result = run(500, logs.toArray(new I_C_Doc_Outbound_Log[0]));
+
+		assertThat(result.getSummaryMessage()).extracting(ITranslatableString::getDefaultValue)
+				.isEqualTo("DownloadOutboundPdfs.SkippedWithoutPdf - 11, D3, D4, D5, D6, D7, D8, D9, D10, D11, …");
+	}
+
+	@Test
+	void exactlyTenSkipped_withBlankDocumentNo_noEnding() throws IOException
+	{
+		final List<I_C_Doc_Outbound_Log> logs = new ArrayList<>();
+		for (int i = 1; i <= 10; i++)
+		{
+			logs.add(log(i, i == 1 ? null : "D" + i));
+		}
+
+		final DownloadOutboundPdfsCommand.Result result = run(500, logs.toArray(new I_C_Doc_Outbound_Log[0]));
+
+		assertThat(result.getSummaryMessage()).extracting(ITranslatableString::getDefaultValue)
+				.isEqualTo("DownloadOutboundPdfs.SkippedWithoutPdf - 10, D2, D3, D4, D5, D6, D7, D8, D9, D10");
+	}
 }

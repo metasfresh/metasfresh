@@ -36,9 +36,12 @@ final class SkippedDocumentNosFormatter
 
 	private SkippedDocumentNosFormatter() {}
 
-	static String formatCapped(@NonNull final List<String> documentNosInSelectionOrder)
+	/**
+	 * @param skippedCount number of ALL skipped rows (also those without a document number); decides the ending ", …"
+	 */
+	static String formatCapped(@NonNull final List<String> documentNosInSelectionOrder, final int skippedCount)
 	{
 		final String shown = String.join(", ", documentNosInSelectionOrder.subList(0, Math.min(MAX_SHOWN, documentNosInSelectionOrder.size())));
-		return documentNosInSelectionOrder.size() > MAX_SHOWN ? shown + ", …" : shown;
+		return skippedCount > MAX_SHOWN ? shown + ", …" : shown;
 	}
 }
