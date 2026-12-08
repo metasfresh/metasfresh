@@ -25,6 +25,7 @@ package de.metas.archive.process;
 import de.metas.document.archive.api.ArchiveFileNameService;
 import de.metas.document.archive.api.IDocOutboundDAO;
 import de.metas.organization.ClientAndOrgId;
+import de.metas.organization.OrgId;
 import de.metas.process.PInstanceId;
 import de.metas.ui.web.view.IView;
 import de.metas.ui.web.window.datatypes.DocumentIdsSelection;
@@ -35,6 +36,7 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import org.adempiere.archive.api.IArchiveBL;
+import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
 import org.springframework.stereotype.Service;
 
@@ -66,20 +68,26 @@ public class DownloadOutboundPdfsService
 		@NonNull DocumentQueryOrderByList viewOrderBys;
 		@NonNull String zipFileNamePrefix;
 		@NonNull PInstanceId pinstanceId;
-		@NonNull ClientAndOrgId clientAndOrgId;
+		@NonNull ClientId clientId;
 	}
 
 	/**
 	 * @return 0 or below means no limit
 	 */
-	public int getMaxSelectionSize(@NonNull final ClientAndOrgId clientAndOrgId)
+	public int getMaxSelectionSize(@NonNull final ClientId clientId)
 	{
-		return sysConfigBL.getIntValue(SYSCONFIG_MaxSelectionSize, DEFAULT_MaxSelectionSize, clientAndOrgId);
+		return sysConfigBL.getIntValue(SYSCONFIG_MaxSelectionSize, DEFAULT_MaxSelectionSize, toClientAndOrgId(clientId));
 	}
 
-	private int getZipIfMoreThan(@NonNull final ClientAndOrgId clientAndOrgId)
+	/** The settings are overridable per client only (ConfigurationLevel C), so they are read with org 0, never the login org. */
+	private static ClientAndOrgId toClientAndOrgId(@NonNull final ClientId clientId)
 	{
-		return sysConfigBL.getIntValue(SYSCONFIG_ZipIfMoreThan, DEFAULT_ZipIfMoreThan, clientAndOrgId);
+		return ClientAndOrgId.ofClientAndOrg(clientId, OrgId.ANY);
+	}
+
+	private int getZipIfMoreThan(@NonNull final ClientId clientId)
+	{
+		return sysConfigBL.getIntValue(SYSCONFIG_ZipIfMoreThan, DEFAULT_ZipIfMoreThan, toClientAndOrgId(clientId));
 	}
 
 	DownloadOutboundPdfsCommand.Result download(@NonNull final Request request) throws IOException
@@ -88,7 +96,7 @@ public class DownloadOutboundPdfsService
 				.archiveBL(archiveBL)
 				.archiveFileNameService(archiveFileNameService)
 				.logs(OutboundLogSelection.streamLogs(request.getView(), request.getSelectedRowIds(), request.getViewOrderBys(), docOutboundDAO))
-				.zipIfMoreThan(getZipIfMoreThan(request.getClientAndOrgId()))
+				.zipIfMoreThan(getZipIfMoreThan(request.getClientId()))
 				.zipFileNamePrefix(request.getZipFileNamePrefix())
 				.pinstanceId(request.getPinstanceId())
 				.build()

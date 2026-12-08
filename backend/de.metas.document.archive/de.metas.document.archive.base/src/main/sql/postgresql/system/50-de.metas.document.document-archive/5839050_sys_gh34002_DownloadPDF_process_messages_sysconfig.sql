@@ -50,10 +50,10 @@ WHERE AD_Language IN ('de_DE','de_CH') AND AD_Message_ID IN (546048,546049,54605
 
 -- AD_SysConfig 541873, 541874, 541875 (ID server): settings, overridable per client/org
 INSERT INTO AD_SysConfig (AD_Client_ID,AD_Org_ID,AD_SysConfig_ID,ConfigurationLevel,Created,CreatedBy,EntityType,IsActive,Name,Updated,UpdatedBy,Value)
-VALUES (0,0,541873 /*From ID Server*/,'O',TO_TIMESTAMP('2026-12-08 10:00:10','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','de.metas.archive.download.ZipIfMoreThan',TO_TIMESTAMP('2026-12-08 10:00:10','YYYY-MM-DD HH24:MI:SS'),100,'500');
+VALUES (0,0,541873 /*From ID Server*/,'C',TO_TIMESTAMP('2026-12-08 10:00:10','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','de.metas.archive.download.ZipIfMoreThan',TO_TIMESTAMP('2026-12-08 10:00:10','YYYY-MM-DD HH24:MI:SS'),100,'500');
 
 INSERT INTO AD_SysConfig (AD_Client_ID,AD_Org_ID,AD_SysConfig_ID,ConfigurationLevel,Created,CreatedBy,EntityType,IsActive,Name,Updated,UpdatedBy,Value)
-VALUES (0,0,541874 /*From ID Server*/,'O',TO_TIMESTAMP('2026-12-08 10:00:11','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','de.metas.archive.download.MaxSelectionSize',TO_TIMESTAMP('2026-12-08 10:00:11','YYYY-MM-DD HH24:MI:SS'),100,'500');
+VALUES (0,0,541874 /*From ID Server*/,'C',TO_TIMESTAMP('2026-12-08 10:00:11','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','de.metas.archive.download.MaxSelectionSize',TO_TIMESTAMP('2026-12-08 10:00:11','YYYY-MM-DD HH24:MI:SS'),100,'500');
 
 INSERT INTO AD_SysConfig (AD_Client_ID,AD_Org_ID,AD_SysConfig_ID,ConfigurationLevel,Created,CreatedBy,EntityType,IsActive,Name,Updated,UpdatedBy,Value)
-VALUES (0,0,541875 /*From ID Server*/,'O',TO_TIMESTAMP('2026-12-08 10:00:12','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','webui.frontend.process.downloadFiles.pauseMillis',TO_TIMESTAMP('2026-12-08 10:00:12','YYYY-MM-DD HH24:MI:SS'),100,'300');
+VALUES (0,0,541875 /*From ID Server*/,'C',TO_TIMESTAMP('2026-12-08 10:00:12','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','webui.frontend.process.downloadFiles.pauseMillis',TO_TIMESTAMP('2026-12-08 10:00:12','YYYY-MM-DD HH24:MI:SS'),100,'300');

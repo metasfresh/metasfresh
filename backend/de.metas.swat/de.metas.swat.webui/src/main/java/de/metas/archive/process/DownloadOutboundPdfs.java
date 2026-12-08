@@ -22,12 +22,12 @@
 
 package de.metas.archive.process;
 
-import de.metas.organization.ClientAndOrgId;
 import de.metas.process.IProcessPrecondition;
 import de.metas.process.ProcessPreconditionsResolution;
 import de.metas.ui.web.process.adprocess.ViewBasedProcessTemplate;
 import de.metas.ui.web.window.datatypes.DocumentIdsSelection;
 import lombok.NonNull;
+import org.adempiere.service.ClientId;
 import org.compiere.SpringContextHolder;
 import org.compiere.util.Env;
 
@@ -50,7 +50,7 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 
 		// do not use isMoreThanAllowedSelected(): it throws on select-all
 		final long count = selectedRowIds.isAll() ? getView().size() : selectedRowIds.size();
-		final int max = downloadOutboundPdfsService.getMaxSelectionSize(getClientAndOrgId());
+		final int max = downloadOutboundPdfsService.getMaxSelectionSize(getLoginClientId());
 		if (max > 0 && count > max)
 		{
 			return ProcessPreconditionsResolution.rejectBecauseTooManyRecordsSelected(max);
@@ -68,7 +68,7 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 				.viewOrderBys(getViewOrderBys())
 				.zipFileNamePrefix(getName())
 				.pinstanceId(getPinstanceId())
-				.clientAndOrgId(getClientAndOrgId())
+				.clientId(getLoginClientId())
 				.build());
 
 		if (!result.getDownloadFiles().isEmpty())
@@ -78,8 +78,8 @@ public class DownloadOutboundPdfs extends ViewBasedProcessTemplate implements IP
 		return result.getSummaryMessage().translate(Env.getADLanguageOrBaseLanguage(getCtx()));
 	}
 
-	private ClientAndOrgId getClientAndOrgId()
+	private ClientId getLoginClientId()
 	{
-		return ClientAndOrgId.ofClientAndOrg(Env.getAD_Client_ID(getCtx()), Env.getAD_Org_ID(getCtx()));
+		return Env.getClientId(getCtx());
 	}
 }
