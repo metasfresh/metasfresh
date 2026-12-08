@@ -87,7 +87,6 @@ import de.metas.handlingunits.model.I_M_Picking_Candidate;
 import de.metas.handlingunits.model.X_M_HU_PI_Version;
 import de.metas.handlingunits.rest_api.HandlingUnitsService;
 import de.metas.handlingunits.storage.IHUProductStorage;
-import de.metas.inventory.IInventoryDAO;
 import de.metas.inventory.InventoryLineId;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
@@ -162,7 +161,6 @@ public class M_HU_StepDef
 	private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 
 	private final InventoryService inventoryService = SpringContextHolder.instance.getBean(InventoryService.class);
-	private final IInventoryDAO inventoryDAO = Services.get(IInventoryDAO.class);
 	private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 	private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
 	private final IHUTrxBL huTrxBL = Services.get(IHUTrxBL.class);
@@ -428,7 +426,7 @@ public class M_HU_StepDef
 
 	private void findSingleHUForInventoryLine(final int timeoutSec, final DataTableRow row, final InventoryLineId inventoryLineId) throws InterruptedException
 	{
-		final HuId huId = HuId.ofRepoIdOrNull(inventoryDAO.getLineById(inventoryLineId, de.metas.handlingunits.model.I_M_InventoryLine.class).getM_HU_ID());
+		final HuId huId = inventoryService.getLineHuId(inventoryLineId);
 		assertThat(huId).as("inventory line has HU set").isNotNull();
 		final StepDefDataIdentifier huIdentifier = row.getAsIdentifier(COLUMNNAME_M_HU_ID);
 		StepDefUtil.tryAndWait(timeoutSec, 500, () -> loadHU(LoadHURequest.builder()

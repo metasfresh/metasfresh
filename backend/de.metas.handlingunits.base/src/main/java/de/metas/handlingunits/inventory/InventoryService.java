@@ -429,4 +429,13 @@ public class InventoryService
 		return inventoryRepository.getAssignedHUIds(inventoryLineId);
 	}
 
+	/**
+	 * @return the {@code M_InventoryLine.M_HU_ID} of the given line, or {@code null} if the line has no HU set
+	 */
+	@Nullable
+	public HuId getLineHuId(@NonNull final InventoryLineId inventoryLineId)
+	{
+		return inventoryRepository.getLineHuId(inventoryLineId);
+	}
+
 }

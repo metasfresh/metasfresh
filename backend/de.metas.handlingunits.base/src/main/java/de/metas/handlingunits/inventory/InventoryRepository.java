@@ -346,6 +346,15 @@ public final class InventoryRepository
 				.idsAsSet(HuId::ofRepoId);
 	}
 
+	/**
+	 * @return the {@code M_InventoryLine.M_HU_ID} of the given line, or {@code null} if the line has no HU set
+	 */
+	@Nullable
+	HuId getLineHuId(@NonNull final InventoryLineId inventoryLineId)
+	{
+		return HuId.ofRepoIdOrNull(inventoryDAO.getLineById(inventoryLineId, I_M_InventoryLine.class).getM_HU_ID());
+	}
+
 	private static InventoryAndLineId extractInventoryAndLineId(final I_M_InventoryLine_HU inventoryLineHU)
 	{
 		return InventoryAndLineId.ofRepoIds(inventoryLineHU.getM_Inventory_ID(), inventoryLineHU.getM_InventoryLine_ID());

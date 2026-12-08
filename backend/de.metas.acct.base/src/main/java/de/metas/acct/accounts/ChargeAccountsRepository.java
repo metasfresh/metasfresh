@@ -51,8 +51,10 @@ public class ChargeAccountsRepository
 				.addEqualsFilter(I_C_Charge_Acct.COLUMNNAME_C_AcctSchema_ID, accounts.getAcctSchemaId())
 				.create()
 				.firstOnlyNotNull(I_C_Charge_Acct.class);
-		record.setCh_Expense_Acct(accounts.getCh_Expense_Acct().getAccountId().getRepoId());
-		record.setCh_Revenue_Acct(accounts.getCh_Revenue_Acct().getAccountId().getRepoId());
+		final AccountId expenseAccountId = accounts.getCh_Expense_Acct().getAccountId();
+		final AccountId revenueAccountId = accounts.getCh_Revenue_Acct().getAccountId();
+		record.setCh_Expense_Acct(expenseAccountId.getRepoId());
+		record.setCh_Revenue_Acct(revenueAccountId.getRepoId());
 		InterfaceWrapperHelper.saveRecord(record);
 
 		// C_Charge_Acct has a composite key, so saving it does not reset this cache

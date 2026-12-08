@@ -1,7 +1,6 @@
 @from:cucumber
 @allure.label.epic:E0225_Accounting
 @allure.label.feature:F01010_Automatic_Accounting
-@F01010
 @ghActions:run_on_executor7
 Feature: Inventory lines with a charge post to the charge accounts / Inventarzeilen mit Kostenart
 ## F01010: Automatic Accounting
