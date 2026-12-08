@@ -51,8 +51,8 @@ public class ChargeAccountsRepository
 				.addEqualsFilter(I_C_Charge_Acct.COLUMNNAME_C_AcctSchema_ID, accounts.getAcctSchemaId())
 				.create()
 				.firstOnlyNotNull(I_C_Charge_Acct.class);
-		final AccountId expenseAccountId = accounts.getCh_Expense_Acct().getAccountId();
-		final AccountId revenueAccountId = accounts.getCh_Revenue_Acct().getAccountId();
+		final AccountId expenseAccountId = accounts.getCh_Expense_AccountId();
+		final AccountId revenueAccountId = accounts.getCh_Revenue_AccountId();
 		record.setCh_Expense_Acct(expenseAccountId.getRepoId());
 		record.setCh_Revenue_Acct(revenueAccountId.getRepoId());
 		InterfaceWrapperHelper.saveRecord(record);

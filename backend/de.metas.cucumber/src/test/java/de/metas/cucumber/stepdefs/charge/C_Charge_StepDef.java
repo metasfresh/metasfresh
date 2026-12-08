@@ -112,12 +112,13 @@ public class C_Charge_StepDef
 			@NonNull final DataTableRow row,
 			@NonNull final String accountColumnName)
 	{
+		final ClientId clientId = clientAndOrgId.getClientId();
 		final I_C_ElementValue elementValue = elementValueTable.get(row.getAsIdentifier(accountColumnName));
 		final AccountId accountId = accountDAO.getOrCreateOutOfTrx(
 				AccountDimension.builder()
 						.setAcctSchemaId(acctSchemaId)
 						.setC_ElementValue_ID(elementValue.getC_ElementValue_ID())
-						.setAD_Client_ID(clientAndOrgId.getClientId().getRepoId())
+						.setAD_Client_ID(clientId.getRepoId())
 						.setAD_Org_ID(OrgId.ANY.getRepoId())
 						.build());
 		return Account.of(accountId, accountColumnName);

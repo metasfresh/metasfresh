@@ -25,6 +25,7 @@ package de.metas.costing.impl;
 import de.metas.costing.ChargeId;
 
 import de.metas.organization.ClientAndOrgId;
+import de.metas.organization.OrgId;
 import de.metas.tax.api.TaxCategoryId;
 import de.metas.util.Services;
 import lombok.NonNull;
@@ -82,8 +83,10 @@ public class ChargeRepository
 	public ChargeId create(@NonNull final ClientAndOrgId clientAndOrgId, @NonNull final String name, @NonNull final TaxCategoryId taxCategoryId)
 	{
 		final I_C_Charge charge = InterfaceWrapperHelper.newInstance(I_C_Charge.class);
-		InterfaceWrapperHelper.setValue(charge, I_C_Charge.COLUMNNAME_AD_Client_ID, clientAndOrgId.getClientId().getRepoId());
-		charge.setAD_Org_ID(clientAndOrgId.getOrgId().getRepoId());
+		final ClientId clientId = clientAndOrgId.getClientId();
+		final OrgId orgId = clientAndOrgId.getOrgId();
+		InterfaceWrapperHelper.setValue(charge, I_C_Charge.COLUMNNAME_AD_Client_ID, clientId.getRepoId());
+		charge.setAD_Org_ID(orgId.getRepoId());
 		charge.setName(name);
 		charge.setC_TaxCategory_ID(taxCategoryId.getRepoId());
 		InterfaceWrapperHelper.saveRecord(charge);
