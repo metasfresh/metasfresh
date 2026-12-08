@@ -52,7 +52,9 @@ import de.metas.cucumber.stepdefs.pricing.M_PricingSystem_StepDefData;
 import de.metas.cucumber.stepdefs.project.C_Project_StepDefData;
 import de.metas.cucumber.stepdefs.promotioncode.C_PromotionCode_StepDefData;
 import de.metas.cucumber.stepdefs.shipper.M_Shipper_StepDefData;
+import de.metas.cucumber.stepdefs.tourplanning.M_Tour_StepDefData;
 import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDefData;
+import de.metas.cucumber.stepdefs.InterfaceWrapperHelperUtils;
 import de.metas.currency.CurrencyRepository;
 import de.metas.document.DocBaseType;
 import de.metas.document.DocSubType;
@@ -223,6 +225,7 @@ public class C_Order_StepDef
 	@NonNull private final C_Project_StepDefData projectTable;
 	@NonNull private final C_PromotionCode_StepDefData promotionCodeTable;
 	@NonNull private final C_DocType_StepDefData docTypeTable;
+	@NonNull private final M_Tour_StepDefData tourTable;
 
 	@Given("simple completed order with one line")
 	public void createAndCompleteSimpleOrders(@NonNull final DataTable dataTable)
@@ -1031,6 +1034,8 @@ public class C_Order_StepDef
 	 *   <li>{@code C_DocType_ID} (optional) — identifier of the expected {@code C_DocType} of the order itself; unlike {@code DocBaseType},
 	 *       it does not fall back to {@code C_DocTypeTarget_ID}, so it detects an order that was completed without its {@code C_DocType_ID}</li>
 	 *   <li>{@code IsApproved} (optional) — expected approval flag</li>
+	 *   <li>{@code M_Tour_ID} (optional) — identifier of the expected {@code M_Tour}; {@code null} expects the order to have no tour</li>
+	 *   <li>{@code PreparationDate} (optional) — expected date as {@code LocalDate} in the org's time zone; {@code null} expects it to be empty</li>
 	 * </ul>
 	 */
 	@And("validate the created orders")
@@ -1053,7 +1058,11 @@ public class C_Order_StepDef
 	 *   <li>{@code DocBaseType} + {@code DocSubType} – both together select a new C_DocType / C_DocTypeTarget</li>
 	 *   <li>{@code IsReprintOrderCheckup} – whether completing the order reprints the Bestellkontrolle</li>
 	 *   <li>{@code PaymentRule}</li>
-	 *   <li>{@code PreparationDate}</li>
+	 *   <li>{@code PreparationDate} – the value {@code null} sets it empty</li>
+	 *   <li>{@code DatePromised}</li>
+	 *   <li>{@code M_Tour_ID} – tour identifier; {@code null} clears the tour</li>
+	 *   <li>{@code AsUIAction} – {@code Y} saves the order as a user edit in the WebUI (flags the record as a manual user action,
+	 *       like {@code AsUIAction} of {@code update C_OrderLine:}); default {@code N}</li>
 	 *   <li>{@code LC_Date}</li>
 	 *   <li>{@code POReference} – the customer's purchase-order reference; a {@code @Date@} placeholder
 	 *       in the value is resolved to the current timestamp, so a scenario can keep it unique across
@@ -1111,8 +1120,14 @@ public class C_Order_StepDef
 				.ifPresent(order::setIsReprintOrderCheckup);
 		tableRow.getAsOptionalString(COLUMNNAME_PaymentRule)
 				.ifPresent(order::setPaymentRule);
-		tableRow.getAsOptionalInstant(COLUMNNAME_PreparationDate)
-				.ifPresent(expected -> order.setPreparationDate(Timestamp.from(expected)));
+		tableRow.getAsOptionalString(COLUMNNAME_PreparationDate)
+				.ifPresent(rawValue -> order.setPreparationDate(DataTableUtil.isNullPlaceholder(rawValue) ? null : Timestamp.from(tableRow.getAsInstant(COLUMNNAME_PreparationDate))));
+		tableRow.getAsOptionalInstant(I_C_Order.COLUMNNAME_DatePromised)
+				.ifPresent(expected -> order.setDatePromised(Timestamp.from(expected)));
+		tableRow.getAsOptionalIdentifier(I_C_Order.COLUMNNAME_M_Tour_ID)
+				.ifPresent(tourIdentifier -> order.setM_Tour_ID(tourIdentifier.isNullPlaceholder()
+						? -1
+						: tourIdentifier.lookupNotNullIn(tourTable).getM_Tour_ID()));
 		tableRow.getAsOptionalInstant(I_C_Order.COLUMNNAME_LC_Date)
 				.ifPresent(expected -> order.setLC_Date(Timestamp.from(expected)));
 		// getAsOptionalName (not ...String) so that a @Date@ placeholder in the value is resolved
@@ -1120,7 +1135,23 @@ public class C_Order_StepDef
 				.ifPresent(order::setPOReference);
 		tableRow.getAsOptionalString(I_C_Order.COLUMNNAME_DescriptionBottom)
 				.ifPresent(order::setDescriptionBottom);
-		saveRecord(order);
+		final boolean asUIAction = tableRow.getAsOptionalBoolean("AsUIAction").orElseFalse();
+		if (asUIAction)
+		{
+			InterfaceWrapperHelperUtils.set_ManualUserAction(order);
+		}
+		try
+		{
+			saveRecord(order);
+		}
+		finally
+		{
+			// also on a failed save: the flag lives on the cached PO and would leak into later, non-UI saves
+			if (asUIAction)
+			{
+				InterfaceWrapperHelperUtils.unset_ManualUserAction(order);
+			}
+		}
 
 		orderTable.putOrReplace(tableRow.getAsIdentifier(), order);
 	}
@@ -1437,12 +1468,37 @@ public class C_Order_StepDef
 					}
 				});
 
-		row.getAsOptionalLocalDate(COLUMNNAME_PreparationDate)
-				.ifPresent(preparationDate -> {
-					final ZoneId zoneId = orgDAO.getTimeZone(orgId);
-					softly.assertThat(TimeUtil.asLocalDate(order.getPreparationDate(), zoneId))
-							.as("PreparationDate for Identifier=%s", identifierStr)
-							.isEqualTo(preparationDate);
+		row.getAsOptionalString(COLUMNNAME_PreparationDate)
+				.ifPresent(rawValue -> {
+					if (DataTableUtil.isNullPlaceholder(rawValue))
+					{
+						softly.assertThat(order.getPreparationDate())
+								.as("PreparationDate should be empty for Identifier=%s", identifierStr)
+								.isNull();
+					}
+					else
+					{
+						final ZoneId zoneId = orgDAO.getTimeZone(orgId);
+						softly.assertThat(TimeUtil.asLocalDate(order.getPreparationDate(), zoneId))
+								.as("PreparationDate for Identifier=%s", identifierStr)
+								.isEqualTo(row.getAsLocalDate(COLUMNNAME_PreparationDate));
+					}
+				});
+
+		row.getAsOptionalIdentifier(I_C_Order.COLUMNNAME_M_Tour_ID)
+				.ifPresent(tourIdentifier -> {
+					if (tourIdentifier.isNullPlaceholder())
+					{
+						softly.assertThat(order.getM_Tour_ID())
+								.as("M_Tour_ID should be empty for Identifier=%s", identifierStr)
+								.isLessThanOrEqualTo(0);
+					}
+					else
+					{
+						softly.assertThat(order.getM_Tour_ID())
+								.as("M_Tour_ID for Identifier=%s", identifierStr)
+								.isEqualTo(tourIdentifier.lookupNotNullIn(tourTable).getM_Tour_ID());
+					}
 				});
 
 		row.getAsOptionalString(COLUMNNAME_Description)

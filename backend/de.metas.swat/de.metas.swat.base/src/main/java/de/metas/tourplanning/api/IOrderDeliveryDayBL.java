@@ -3,6 +3,7 @@ package de.metas.tourplanning.api;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_OrderLine;
 
+import de.metas.product.ProductId;
 import de.metas.tourplanning.model.I_M_DeliveryDay;
 import de.metas.util.ISingletonService;
 import lombok.NonNull;
@@ -29,6 +30,19 @@ public interface IOrderDeliveryDayBL extends ISingletonService
 	 * @return true if preparation date was set
 	 */
 	boolean setPreparationDateAndTour(I_C_Order order, boolean fallbackToDatePromised);
+
+	/**
+	 * Like {@link #setPreparationDateAndTour(I_C_Order, boolean)}, but when {@code keepExistingTourIfNoneFound} is set,
+	 * a purchase order's existing tour is left untouched if no tour is computed and the order's partner location has no
+	 * active to-be-fetched delivery day (i.e. the tour cannot come from a pickup plan, so it was set by hand).
+	 */
+	boolean setPreparationDateAndTour(I_C_Order order, boolean fallbackToDatePromised, boolean keepExistingTourIfNoneFound);
+
+	/**
+	 * @return true for a saved purchase order whose promised date changed while its partner location did not: then a
+	 *         hand-set tour must survive the recomputation (see the 3-arg setPreparationDateAndTour).
+	 */
+	boolean isKeepExistingTourIfNoneFound(@NonNull I_C_Order order, boolean datePromisedChanged, boolean locationChanged);
 
 	/**
 	 * Resolves the per-line preparation date for the shipment-schedule provider: if
@@ -64,11 +78,15 @@ public interface IOrderDeliveryDayBL extends ISingletonService
 	boolean setLinePreparationDate(@NonNull I_C_OrderLine orderLine);
 
 	/**
-	 * Purchase side: a line's product change can change the order's tour, so recompute the order header's
-	 * preparation date + tour from the given line and save the order. No-op for sales orders.
+	 * Purchase side: a line entered or changed can shift the order header's preparation date when a purchase transport
+	 * time is involved, so recompute the header's preparation date from the header's {@code DatePromised} and save the
+	 * order. The line never changes the order's tour. A filled preparation date is kept when neither the line's current
+	 * nor its previous product has purchase transport days. No-op for sales and processed orders, and when the order has
+	 * no bill partner location or no {@code DatePromised}.
 	 *
-	 * @return true if a preparation date was set on the order header.
+	 * @param previousProductId the line's product before the change; {@code null} for a new or deleted line
+	 * @return true if the order header's preparation date was recomputed and saved
 	 */
-	boolean updatePurchaseHeaderPreparationDate(@NonNull I_C_OrderLine orderLine);
+	boolean updatePurchaseHeaderPreparationDate(@NonNull I_C_OrderLine orderLine, @Nullable ProductId previousProductId);
 
 }

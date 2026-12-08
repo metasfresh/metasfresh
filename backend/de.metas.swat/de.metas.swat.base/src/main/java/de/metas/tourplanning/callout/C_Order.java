@@ -82,6 +82,14 @@ public class C_Order
 		// If we are currently copying this record, it's fine to fallback to DatePromised (task 09000).
 		final boolean fallbackToDatePromised = field.isRecordCopyingMode();
 
-		Services.get(IOrderDeliveryDayBL.class).setPreparationDateAndTour(order, fallbackToDatePromised);
+		final IOrderDeliveryDayBL orderDeliveryDayBL = Services.get(IOrderDeliveryDayBL.class);
+		final String changedColumnName = field.getColumnName();
+		final boolean keepExistingTourIfNoneFound = !field.isRecordCopyingMode()
+				&& orderDeliveryDayBL.isKeepExistingTourIfNoneFound(
+				order,
+				I_C_Order.COLUMNNAME_DatePromised.equals(changedColumnName),
+				I_C_Order.COLUMNNAME_C_BPartner_Location_ID.equals(changedColumnName));
+
+		orderDeliveryDayBL.setPreparationDateAndTour(order, fallbackToDatePromised, keepExistingTourIfNoneFound);
 	}
 }

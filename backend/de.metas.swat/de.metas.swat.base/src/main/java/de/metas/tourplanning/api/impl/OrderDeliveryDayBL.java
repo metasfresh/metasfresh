@@ -1,7 +1,9 @@
 package de.metas.tourplanning.api.impl;
 
 import com.google.common.annotations.VisibleForTesting;
+import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
+import de.metas.bpartner_product.BPartnerProductEffectiveBL;
 import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.pair.ImmutablePair;
 import de.metas.common.util.time.SystemTime;
@@ -10,7 +12,10 @@ import de.metas.logging.LogManager;
 import de.metas.logging.TableRecordMDC;
 import de.metas.order.IOrderBL;
 import de.metas.order.OrderId;
+import de.metas.organization.OrgId;
+import de.metas.product.ProductId;
 import de.metas.tourplanning.api.IDeliveryDayBL;
+import de.metas.tourplanning.api.IDeliveryDayDAO;
 import de.metas.tourplanning.api.IOrderDeliveryDayBL;
 import de.metas.tourplanning.model.TourId;
 import de.metas.util.Check;
@@ -21,6 +26,7 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ISysConfigBL;
 import org.adempiere.util.lang.IContextAware;
+import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_OrderLine;
 import org.compiere.util.TimeUtil;
@@ -44,18 +50,35 @@ public class OrderDeliveryDayBL implements IOrderDeliveryDayBL
 
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 	private final IOrderBL orderBL = Services.get(IOrderBL.class);
+	private final IDeliveryDayDAO deliveryDayDAO = Services.get(IDeliveryDayDAO.class);
+	private final SpringContextHolder.Lazy<BPartnerProductEffectiveBL> bpartnerProductEffectiveBL = SpringContextHolder.lazyBean(BPartnerProductEffectiveBL.class);
 
 	@Override
 	public boolean setPreparationDateAndTour(@NonNull final I_C_Order order, final boolean fallbackToDatePromised)
 	{
+		return setPreparationDateAndTour(order, fallbackToDatePromised, false);
+	}
+
+	@Override
+	public boolean setPreparationDateAndTour(@NonNull final I_C_Order order, final boolean fallbackToDatePromised, final boolean keepExistingTourIfNoneFound)
+	{
 		try (final MDC.MDCCloseable ignored = TableRecordMDC.putTableRecordReference(order))
 		{
-			return setPreparationDateAndTour0(order, fallbackToDatePromised);
+			return setPreparationDateAndTour0(order, fallbackToDatePromised, keepExistingTourIfNoneFound);
 		}
 
 	}
 
-	private boolean setPreparationDateAndTour0(@NonNull final I_C_Order order, final boolean fallbackToDatePromised)
+	@Override
+	public boolean isKeepExistingTourIfNoneFound(@NonNull final I_C_Order order, final boolean datePromisedChanged, final boolean locationChanged)
+	{
+		return !order.isSOTrx()
+				&& !InterfaceWrapperHelper.isNew(order)
+				&& datePromisedChanged
+				&& !locationChanged;
+	}
+
+	private boolean setPreparationDateAndTour0(@NonNull final I_C_Order order, final boolean fallbackToDatePromised, final boolean keepExistingTourIfNoneFound)
 	{
 		// Don't touch processed orders
 		if (order.isProcessed())
@@ -82,7 +105,16 @@ public class OrderDeliveryDayBL implements IOrderDeliveryDayBL
 		final PreparationDateAndTour preparationDateAndTour = computePreparationDateAndTour0(order, datePromised, fallbackToDatePromised, timeZone);
 
 		order.setPreparationDate(TimeUtil.asTimestamp(preparationDateAndTour.getPreparationDate()));
-		order.setM_Tour_ID(TourId.toRepoId(preparationDateAndTour.getTourId()));
+
+		// a purchase order's tour is hand-set when there is no pickup plan to derive it from: don't clear it
+		final boolean keepTour = preparationDateAndTour.getTourId() == null
+				&& !order.isSOTrx()
+				&& keepExistingTourIfNoneFound
+				&& !deliveryDayDAO.hasActiveToBeFetchedDeliveryDays(bpartnerLocationId);
+		if (!keepTour)
+		{
+			order.setM_Tour_ID(TourId.toRepoId(preparationDateAndTour.getTourId()));
+		}
 
 		return true;
 	}
@@ -181,16 +213,48 @@ public class OrderDeliveryDayBL implements IOrderDeliveryDayBL
 	}
 
 	@Override
-	public boolean updatePurchaseHeaderPreparationDate(@NonNull final I_C_OrderLine orderLine)
+	public boolean updatePurchaseHeaderPreparationDate(@NonNull final I_C_OrderLine orderLine, @Nullable final ProductId previousProductId)
 	{
 		final I_C_Order order = orderBL.getById(OrderId.ofRepoId(orderLine.getC_Order_ID()));
-		if (order.isSOTrx())
+		if (order.isSOTrx() || order.isProcessed())
 		{
 			return false;
 		}
-		final boolean set = setPreparationDateAndTour(order, /* fallbackToDatePromised= */ true);
+
+		final BPartnerLocationId bpartnerLocationId = BPartnerLocationId.ofRepoIdOrNull(order.getC_BPartner_ID(), order.getC_BPartner_Location_ID());
+		final ZoneId timeZone = orderBL.getTimeZone(order);
+		final ZonedDateTime datePromised = TimeUtil.asZonedDateTime(order.getDatePromised(), timeZone);
+		if (bpartnerLocationId == null || datePromised == null)
+		{
+			return false;
+		}
+
+		// A hand-entered preparation date is only recomputed when a purchase transport time is involved, i.e. the line's
+		// current or previous product has transport days; otherwise the line cannot influence the preparation date.
+		if (order.getPreparationDate() != null
+				&& getPurchaseTransportDays(order, ProductId.ofRepoIdOrNull(orderLine.getM_Product_ID())) == 0
+				&& getPurchaseTransportDays(order, previousProductId) == 0)
+		{
+			return false;
+		}
+
+		// the line never changes the order's tour, only the preparation date
+		final PreparationDateAndTour preparationDateAndTour = computePreparationDateAndTour0(order, datePromised, /* fallbackToDatePromised= */ true, timeZone);
+		order.setPreparationDate(TimeUtil.asTimestamp(preparationDateAndTour.getPreparationDate()));
 		orderBL.save(order);
-		return set;
+		return true;
+	}
+
+	private int getPurchaseTransportDays(@NonNull final I_C_Order order, @Nullable final ProductId productId)
+	{
+		if (productId == null)
+		{
+			return 0;
+		}
+		return bpartnerProductEffectiveBL.get().getPurchaseTransportDays(
+				BPartnerId.ofRepoId(order.getC_BPartner_ID()),
+				productId,
+				OrgId.ofRepoId(order.getAD_Org_ID()));
 	}
 
 	/**
