@@ -228,7 +228,7 @@ public class Doc_SAPGLJournal extends Doc<DocLine<?>>
 		final Account taxAccount = glJournalTaxProvider.getTaxAccount(netAndTax.getTaxId(), fact.getAcctSchemaId(), taxSOPOType);
 
 		createNetLeg(fact, netAndTax, taxSOPOType);
-		createTaxLeg(fact, netAndTax, taxAccount, netAndTax.getGrossLine().getPostingSign(), taxSOPOType.isSales());
+		createTaxLeg(fact, netAndTax, netAndTax.taxLeg(taxAccount, netAndTax.getGrossLine().getPostingSign()), taxSOPOType);
 	}
 
 	/**
@@ -243,10 +243,10 @@ public class Doc_SAPGLJournal extends Doc<DocLine<?>>
 		createNetLeg(fact, netAndTax, taxSOPOType);
 
 		final Account inputVatAccount = glJournalTaxProvider.getTaxAccount(taxId, acctSchemaId, TaxSOPOType.PURCHASE);
-		createTaxLeg(fact, netAndTax, inputVatAccount, postingSign, taxSOPOType.isSales());
+		createTaxLeg(fact, netAndTax, netAndTax.taxLeg(inputVatAccount, postingSign), taxSOPOType);
 
 		final Account outputVatAccount = glJournalTaxProvider.getTaxAccount(taxId, acctSchemaId, TaxSOPOType.SALES);
-		createTaxLeg(fact, netAndTax, outputVatAccount, postingSign.reverse(), true);
+		createTaxLeg(fact, netAndTax, netAndTax.taxLeg(outputVatAccount, postingSign.reverse()), TaxSOPOType.SALES);
 	}
 
 	private void createNetLeg(@NonNull final Fact fact, @NonNull final NetAndTaxAmounts netAndTax, @NonNull final TaxSOPOType taxSOPOType)
@@ -259,12 +259,11 @@ public class Doc_SAPGLJournal extends Doc<DocLine<?>>
 	private void createTaxLeg(
 			@NonNull final Fact fact,
 			@NonNull final NetAndTaxAmounts netAndTax,
-			@NonNull final Account account,
-			@NonNull final PostingSign postingSign,
-			final boolean isSalesVatCode)
+			@NonNull final Leg taxLeg,
+			@NonNull final TaxSOPOType vatCodeTaxSOPOType)
 	{
-		createLeg(fact, netAndTax.getGrossLine(), netAndTax.taxLeg(account, postingSign))
-				.setTaxIdAndUpdateVatCode(netAndTax.getTaxId(), isSalesVatCode, VATCodeAmountType.Tax);
+		createLeg(fact, netAndTax.getGrossLine(), taxLeg)
+				.setTaxIdAndUpdateVatCode(netAndTax.getTaxId(), vatCodeTaxSOPOType.isSales(), VATCodeAmountType.Tax);
 	}
 
 	@NonNull

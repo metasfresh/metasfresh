@@ -255,7 +255,7 @@ public class SAP_GLJournal_StepDef
 				.map(orgTable::getId)
 				.orElse(OrgId.ANY);
 		final TaxSOPOType taxSOPOType = extractTaxSOPOType(row);
-		final boolean explodeToNetAndTaxLines = row.getAsOptionalBoolean("SAP_CalculateTax").orElseFalse();
+		final boolean isExplodeToNetAndTaxLines = row.getAsOptionalBoolean("SAP_CalculateTax").orElseFalse();
 
 		final Account account = row.getAsOptionalIdentifier("Account_ID")
 				.map(elementValueIdentifier -> getAccountByElementValue(elementValueIdentifier.lookupNotNullIdIn(elementValueTable), journalRecord, accountOrgId))
@@ -275,7 +275,7 @@ public class SAP_GLJournal_StepDef
 						.taxId(taxId)
 						.determineTaxBaseSAP(row.getAsOptionalBoolean("SAP_DetermineTaxBase").orElseFalse())
 						.taxSOPOType(taxSOPOType)
-						.isExplodeToNetAndTaxLines(explodeToNetAndTaxLines)
+						.isExplodeToNetAndTaxLines(isExplodeToNetAndTaxLines)
 						.bpartnerId(bpartnerId)
 						.description(row.getAsOptionalString("Description").orElse(null))
 						.dimension(Dimension.EMPTY)

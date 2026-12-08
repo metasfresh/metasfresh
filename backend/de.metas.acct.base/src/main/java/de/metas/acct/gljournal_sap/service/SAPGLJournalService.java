@@ -255,11 +255,12 @@ public class SAPGLJournalService
 	}
 
 	/**
-	 * Calls {@link #updateTaxSOPOType(I_SAP_GLJournalLine, AcctSchemaId)} with the accounting schema of the line's journal.
+	 * Same as {@link #updateTaxSOPOType(I_SAP_GLJournalLine, AcctSchemaId)} with the accounting schema of the line's journal,
+	 * which is loaded only when the line needs it.
 	 */
 	public void updateTaxSOPOType(@NonNull final I_SAP_GLJournalLine record)
 	{
-		updateTaxSOPOType(record, getAcctSchemaId(SAPGLJournalId.ofRepoId(record.getSAP_GLJournal_ID())));
+		updateTaxSOPOType(record, () -> getAcctSchemaId(SAPGLJournalId.ofRepoId(record.getSAP_GLJournal_ID())));
 	}
 
 	/**
@@ -280,6 +281,11 @@ public class SAPGLJournalService
 	 */
 	public void updateTaxSOPOType(@NonNull final I_SAP_GLJournalLine record, @NonNull final AcctSchemaId acctSchemaId)
 	{
+		updateTaxSOPOType(record, () -> acctSchemaId);
+	}
+
+	private void updateTaxSOPOType(@NonNull final I_SAP_GLJournalLine record, @NonNull final Supplier<AcctSchemaId> acctSchemaIdSupplier)
+	{
 		if (record.getParent_ID() > 0)
 		{
 			return;
@@ -296,7 +302,7 @@ public class SAPGLJournalService
 		final String postingSignCode = record.getPostingSign();
 		final PostingSign postingSign = postingSignCode != null ? PostingSign.ofCode(postingSignCode) : null;
 
-		record.setTaxSOPOType(TaxSOPOType.toCodeOrNull(suggest(taxId, acctSchemaId, lineAccountId, postingSign)));
+		record.setTaxSOPOType(TaxSOPOType.toCodeOrNull(suggest(taxId, acctSchemaIdSupplier.get(), lineAccountId, postingSign)));
 	}
 
 	/**

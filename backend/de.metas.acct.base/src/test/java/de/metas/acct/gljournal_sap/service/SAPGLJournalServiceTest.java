@@ -43,13 +43,16 @@ import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * {@link SAPGLJournalService#suggest}: only a missing {@code C_Tax_Acct} row lets it fall back (the tax accounts then
  * do not take part in the decision); any other failure is not swallowed.
- * {@link SAPGLJournalService#updateTaxSOPOType}: uses the accounting schema it is given; it loads no header.
+ * {@link SAPGLJournalService#updateTaxSOPOType}: uses the accounting schema it is given; it loads no header, and neither does a line that needs no accounting schema (no tax, generated tax line).
  * {@link SAPGLJournalService#decide}: the decision order of the VAT direction.
  */
 class SAPGLJournalServiceTest
@@ -192,6 +195,32 @@ class SAPGLJournalServiceTest
 			lineWithValue.setTaxSOPOType(TaxSOPOType.SALES.getCode());
 			service.updateTaxSOPOTypeIfEmpty(lineWithValue);
 			assertThat(lineWithValue.getTaxSOPOType()).as("existing value stays").isEqualTo(TaxSOPOType.SALES.getCode());
+		}
+
+		@Test
+		void lineWithoutTax_loadsNoJournalHeader()
+		{
+			final I_SAP_GLJournalLine line = newLine();
+			line.setC_Tax_ID(-1);
+			line.setTaxSOPOType(TaxSOPOType.SALES.getCode());
+
+			service.updateTaxSOPOType(line);
+
+			assertThat(line.getTaxSOPOType()).as("no tax: no TaxSOPOType").isNull();
+			verify(glJournalRepository, never()).getAcctSchemaId(any());
+		}
+
+		@Test
+		void generatedTaxLine_loadsNoJournalHeader_andKeepsValue()
+		{
+			final I_SAP_GLJournalLine line = newLine();
+			line.setParent_ID(5);
+			line.setTaxSOPOType(TaxSOPOType.SALES.getCode());
+
+			service.updateTaxSOPOType(line);
+
+			assertThat(line.getTaxSOPOType()).as("generated tax line keeps the copied value").isEqualTo(TaxSOPOType.SALES.getCode());
+			verify(glJournalRepository, never()).getAcctSchemaId(any());
 		}
 
 		private I_SAP_GLJournalLine newLine()

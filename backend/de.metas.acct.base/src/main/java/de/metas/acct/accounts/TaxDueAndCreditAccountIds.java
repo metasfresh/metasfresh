@@ -6,7 +6,7 @@ import lombok.NonNull;
 import lombok.Value;
 
 /**
- * The two VAT accounts of one {@code C_Tax_Acct} row that {@link TaxAccountsRepository#updateDueAndCreditAccounts} sets.
+ * The two VAT accounts of one {@code C_Tax_Acct} row: {@code T_Due_Acct} (output VAT) and {@code T_Credit_Acct} (input VAT).
  */
 @Value
 @Builder
