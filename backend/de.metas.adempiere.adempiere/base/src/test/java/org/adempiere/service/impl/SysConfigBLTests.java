@@ -27,10 +27,12 @@ import de.metas.document.DocTypeId;
 import de.metas.organization.ClientAndOrgId;
 import de.metas.organization.OrgId;
 import de.metas.util.Services;
+import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
 import org.adempiere.test.AdempiereTestWatcher;
+import org.compiere.model.I_AD_SysConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -41,12 +43,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ExtendWith(AdempiereTestWatcher.class)
 public class SysConfigBLTests
 {
+	private IQueryBL queryBL;
 	private ISysConfigBL sysConfigBL;
 
 	@BeforeEach
 	public void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+		queryBL = Services.get(IQueryBL.class);
 		sysConfigBL = Services.get(ISysConfigBL.class);
 	}
 
@@ -61,6 +65,21 @@ public class SysConfigBLTests
 			sysConfigBL.setValue("name", "valueStr", clientAndOrgId.getClientId(), clientAndOrgId.getOrgId());
 
 			assertThat(sysConfigBL.getValue("name", clientAndOrgId)).isEqualTo("valueStr");
+		}
+
+		@Test
+		void setTwice_updatesTheExistingRecord_noDuplicate()
+		{
+			final ClientAndOrgId clientAndOrgId = ClientAndOrgId.ofClientAndOrg(ClientId.ofRepoId(1), OrgId.ofRepoId(1));
+
+			sysConfigBL.setValue("name", "first", clientAndOrgId.getClientId(), clientAndOrgId.getOrgId());
+			sysConfigBL.setValue("name", "second", clientAndOrgId.getClientId(), clientAndOrgId.getOrgId());
+
+			assertThat(sysConfigBL.getRecordValue("name", clientAndOrgId)).contains("second");
+			assertThat(queryBL.createQueryBuilder(I_AD_SysConfig.class)
+					.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_Name, "name")
+					.create()
+					.count()).isEqualTo(1);
 		}
 
 		@Test

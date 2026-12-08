@@ -138,10 +138,16 @@ public class DocLine_Inventory extends DocLine<Doc_Inventory>
 		return quantityInStockingUOM;
 	}
 
+	/**
+	 * @param counterLineAmt amount of the counter line as booked (positive = debit): a withdrawal is positive and
+	 *                       gets {@code Ch_Expense_Acct}, a count gain is negative and gets {@code Ch_Revenue_Acct}.
+	 *                       A reversal line gets the account of the line it reverses, so both cancel on one account.
+	 */
 	@NonNull
-	public Account getInvDifferencesAccount(final AcctSchema as, final BigDecimal amount)
+	public Account getInvDifferencesAccount(final AcctSchema as, final BigDecimal counterLineAmt)
 	{
-		final Account chargeAcct = getChargeAccount(as, amount.negate());
+		final BigDecimal chargeAmt = isReversalLine() ? counterLineAmt.negate() : counterLineAmt;
+		final Account chargeAcct = getChargeAccount(as, chargeAmt);
 		if (chargeAcct != null)
 		{
 			return chargeAcct;
