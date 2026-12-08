@@ -59,7 +59,7 @@ import java.util.Set;
 public class SysConfigBL implements ISysConfigBL
 {
 	private static final Logger logger = LogManager.getLogger(SysConfigBL.class);
-	private final ISysConfigDAO sysConfigDAO = Services.get(ISysConfigDAO.class);
+	@NonNull private final ISysConfigDAO sysConfigDAO = Services.get(ISysConfigDAO.class);
 
 	@Nullable
 	@Override

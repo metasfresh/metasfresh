@@ -57,7 +57,7 @@ import java.util.Optional;
 public class SysConfigDAO implements ISysConfigDAO
 {
 	private final Logger logger = LogManager.getLogger(SysConfigDAO.class);
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 
 	private final CCache<Integer, SysConfigMap> cache = CCache.<Integer, SysConfigMap>builder()
 			.tableName(I_AD_SysConfig.Table_Name)
@@ -132,8 +132,15 @@ public class SysConfigDAO implements ISysConfigDAO
 	@Override
 	public void deleteRecord(@NonNull final String name, @NonNull final ClientAndOrgId clientAndOrgId)
 	{
-		retrieveRecord(name, clientAndOrgId).ifPresent(InterfaceWrapperHelper::delete);
-		logger.info("Deleted SysConfig `{}` (Client/Org: {}) if it existed", name, clientAndOrgId);
+		final I_AD_SysConfig sysConfig = retrieveRecord(name, clientAndOrgId).orElse(null);
+		if (sysConfig == null)
+		{
+			logger.info("SysConfig `{}` (Client/Org: {}) not deleted: no such record", name, clientAndOrgId);
+			return;
+		}
+
+		InterfaceWrapperHelper.delete(sysConfig);
+		logger.info("Deleted SysConfig `{}` (Client/Org: {})", name, clientAndOrgId);
 	}
 
 	private Optional<I_AD_SysConfig> retrieveRecord(@NonNull final String name, @NonNull final ClientAndOrgId clientAndOrgId)

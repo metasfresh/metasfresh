@@ -43,13 +43,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ExtendWith(AdempiereTestWatcher.class)
 public class SysConfigBLTests
 {
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	private IQueryBL queryBL;
 	private ISysConfigBL sysConfigBL;
 
 	@BeforeEach
 	public void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+		queryBL = Services.get(IQueryBL.class);
 		sysConfigBL = Services.get(ISysConfigBL.class);
 	}
 

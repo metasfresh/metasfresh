@@ -21,7 +21,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ChargeAccountsRepository
 {
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 
 	private final CCache<ChargeId, ImmutableMap<AcctSchemaId, ChargeAccounts>> cache = CCache.<ChargeId, ImmutableMap<AcctSchemaId, ChargeAccounts>>builder()
 			.tableName(I_C_Charge_Acct.Table_Name)

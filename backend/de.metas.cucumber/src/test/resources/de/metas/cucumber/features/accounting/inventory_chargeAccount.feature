@@ -10,7 +10,7 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
 # - stock comes in (count gain): C_Charge_Acct.Ch_Revenue_Acct
 # A reversal books on the account of the line it reverses.
 # A line without a charge books on the warehouse differences account.
-# No currency is named: amounts are asserted with AmtAcctDr / AmtAcctCr, so the scenarios hold for any schema currency.
+# Amounts are asserted with AmtAcctDr / AmtAcctCr only, without naming a currency (the amounts are in the currency of the schema "metas fresh UN/34 CHF" that the Background loads).
 
   Background:
     Given infrastructure and metasfresh are running
@@ -190,8 +190,8 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
   @from:cucumber
   @Id:S34410_TC6
   Scenario: a withdrawal of 1.18 kg at 48.7612 per kg books 57.54 on the charge expense account
-    # Replays a real withdrawal with the default internal-use charge; no currency is named
-    # (amounts are in whatever currency the schema has).
+    # Replays a real withdrawal with the default internal-use charge; the amounts are in the currency of
+    # the schema loaded in the Background, but the assertions name no currency.
     Given metasfresh contains M_Products:
       | Identifier | X12DE355 |
       | P_kg       | KGM      |
