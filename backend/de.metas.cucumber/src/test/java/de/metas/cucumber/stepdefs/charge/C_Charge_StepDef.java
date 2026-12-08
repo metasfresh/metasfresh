@@ -157,7 +157,6 @@ public class C_Charge_StepDef
 
 	/**
 	 * Puts the default-charge sys config back as it was before the scenario; if the scenario created the row, the row is deleted.
-	 * Fires after every scenario, pass or fail.
 	 */
 	@After
 	public void restoreDefaultChargeSysConfig()
