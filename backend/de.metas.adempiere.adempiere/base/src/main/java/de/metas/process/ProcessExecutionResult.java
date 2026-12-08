@@ -568,9 +568,6 @@ public class ProcessExecutionResult
 		return resultFiles != null && resultFiles.isDownload();
 	}
 
-	/**
-	 * @throws AdempiereException if the result is not a file download (see {@link #isDownloadFiles()})
-	 */
 	@JsonIgnore
 	@NonNull
 	public ImmutableList<ProcessResultFile> getDownloadFiles()

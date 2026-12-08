@@ -97,11 +97,25 @@ const startDownloadCapture = (page, outDir) => {
   };
 };
 
+/**
+ * Confirms the start dialog of a process that has no parameters. A dialog that does not show up within 3 s is not an error.
+ */
+export const confirmStartDialogIfShown = async (page) => {
+  const startButton = page.getByTestId('process-modal-start-button');
+  const isStartDialogShown = await startButton
+    .waitFor({ state: 'visible', timeout: 3000 })
+    .then(() => true)
+    .catch(() => false);
+  if (isStartDialogShown) {
+    await startButton.click();
+  }
+};
+
 const DOWNLOAD_PAUSE_ALLOWANCE_MS = 1000; // per expected file, on top of the frontend's pause between the files (300 ms)
 const MIN_DOWNLOADS_TIMEOUT_MS = 30_000;
 
 /**
- * The selection's process run: starts "Download PDF" from the Actions menu, returns the notification text and the downloads.
+ * The selection's process run: starts "Download PDF" from the Actions menu, returns the notification text, the downloads and the menu caption of the process (the zip name starts with it; it is localized, so it is read here).
  *
  * The frontend starts the files one after another with a pause, so the run waits until `expectedCount` downloads
  * have started (at most 30 s + 1 s per file), then 2 s more to catch a surplus file, then returns every file.
@@ -114,16 +128,10 @@ export const runDownloadPdf = async (page, outDir, { expectedCount, notification
   await expect(page.locator('.notification-content'), 'notifications of an earlier run are gone').toHaveCount(0, { timeout: SLOW_ACTION_TIMEOUT });
   const capture = startDownloadCapture(page, outDir);
   await openActionsMenu(page);
-  await page.getByTestId(DOWNLOAD_PROCESS_TESTID).click({ timeout: SLOW_ACTION_TIMEOUT });
-  // The process has no parameters, so a start dialog may or may not appear.
-  const startButton = page.getByTestId('process-modal-start-button');
-  const isStartDialogShown = await startButton
-    .waitFor({ state: 'visible', timeout: 3000 })
-    .then(() => true)
-    .catch(() => false);
-  if (isStartDialogShown) {
-    await startButton.click();
-  }
+  const processItem = page.getByTestId(DOWNLOAD_PROCESS_TESTID);
+  const processCaption = (await processItem.innerText()).trim();
+  await processItem.click({ timeout: SLOW_ACTION_TIMEOUT });
+  await confirmStartDialogIfShown(page);
 
   const notification = page.locator('.notification-content').filter({ hasText: notificationFragment }).first();
   await expect(notification, `notification containing "${notificationFragment}"`).toBeVisible({ timeout: VERY_SLOW_ACTION_TIMEOUT * 3 });
@@ -137,7 +145,7 @@ export const runDownloadPdf = async (page, outDir, { expectedCount, notification
     .toBeGreaterThanOrEqual(expectedCount);
   await page.waitForTimeout(EXTRA_WAIT_AFTER_NOTIFICATION_MS);
   const downloads = await capture.stop();
-  return { notificationText, downloads };
+  return { notificationText, downloads, processCaption };
 };
 
 /** Selects every row of the filtered list (the second click of the pagination link selects all pages' rows). */

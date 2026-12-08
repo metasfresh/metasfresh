@@ -159,7 +159,7 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     const expected = await messagesEn.sentAsOneZip(1);
     const result = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads'), { expectedCount: 1, notificationFragment: expected });
     expect(result.notificationText).toBe(expected);
-    const entries = expectZip(result.downloads);
+    const entries = expectZip(result);
     expect(entries.map((entry) => entry.name)).toEqual([await expectedPdfName(rows[0])]);
     expect(sha256(entries[0].data), 'SHA-256 of the zip entry').toBe(await lastArchiveSha256(page, rows[0]));
   });
@@ -179,7 +179,7 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     const expected = await messagesEn.sentAsOneZip(20);
     const result = await runDownloadPdf(page, path.join(testInfo.outputDir, 'downloads'), { expectedCount: 1, notificationFragment: expected });
     expect(result.notificationText).toBe(expected);
-    const entries = expectZip(result.downloads);
+    const entries = expectZip(result);
     expect(entries, 'zip entries').toHaveLength(20);
     expect(new Set(entries.map((entry) => entry.name)).size, 'zip entry names are unique').toBe(20);
     const expectedNames = [];
@@ -221,9 +221,10 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
   });
 });
 
-/** Asserts that exactly one file was downloaded, named like the zip, and returns its entries. */
-const expectZip = (downloads) => {
+/** Asserts that exactly one file was downloaded, named like the zip (the process caption, then the timestamp), and returns its entries. */
+const expectZip = ({ downloads, processCaption }) => {
+  const escapedCaption = processCaption.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   expect(downloads, `downloaded files (${downloads.map((d) => d.name).join(', ')})`).toHaveLength(1);
-  expect(downloads[0].name).toMatch(/^Download PDF_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.zip$/);
+  expect(downloads[0].name).toMatch(new RegExp(`^${escapedCaption}_\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}\\.zip$`));
   return readZipEntries(downloads[0].data);
 };

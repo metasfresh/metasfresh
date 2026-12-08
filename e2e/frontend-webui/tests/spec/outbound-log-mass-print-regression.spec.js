@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { test } from '../../playwright.config';
 import { allure } from 'allure-playwright';
 import pdfParse from 'pdf-parse';
+import { confirmStartDialogIfShown } from '../utils/DownloadPdfHelpers';
 import { OutboundLogFixture } from '../utils/OutboundLogFixture';
 import { selectRows, SLOW_ACTION_TIMEOUT, VERY_SLOW_ACTION_TIMEOUT } from '../utils/common';
 
@@ -78,15 +79,7 @@ test.describe('Outbound Documents - mass print regression', () => {
     });
     await page.getByTestId('quick-action-dropdown-toggle').click();
     await page.getByTestId('quick-action-C_Doc_Outbound_Log_MassPrint').click();
-    // The process has no parameters, so a start dialog may or may not appear.
-    const startButton = page.getByTestId('process-modal-start-button');
-    const isStartDialogShown = await startButton
-      .waitFor({ state: 'visible', timeout: 3000 })
-      .then(() => true)
-      .catch(() => false);
-    if (isStartDialogShown) {
-      await startButton.click();
-    }
+    await confirmStartDialogIfShown(page);
 
     // === ASSERT: a new tab opens and the print URL delivers one PDF ===
     // The tab itself stays on about:blank in headless Chromium (it has no PDF viewer, so the PDF navigation

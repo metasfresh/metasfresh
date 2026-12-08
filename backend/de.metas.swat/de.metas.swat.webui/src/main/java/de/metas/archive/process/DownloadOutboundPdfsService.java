@@ -77,13 +77,18 @@ public class DownloadOutboundPdfsService
 		return sysConfigBL.getIntValue(SYSCONFIG_MaxSelectionSize, DEFAULT_MaxSelectionSize, clientAndOrgId);
 	}
 
+	private int getZipIfMoreThan(@NonNull final ClientAndOrgId clientAndOrgId)
+	{
+		return sysConfigBL.getIntValue(SYSCONFIG_ZipIfMoreThan, DEFAULT_ZipIfMoreThan, clientAndOrgId);
+	}
+
 	DownloadOutboundPdfsCommand.Result download(@NonNull final Request request) throws IOException
 	{
 		return DownloadOutboundPdfsCommand.builder()
 				.archiveBL(archiveBL)
 				.archiveFileNameService(archiveFileNameService)
 				.logs(OutboundLogSelection.streamLogs(request.getView(), request.getSelectedRowIds(), request.getViewOrderBys(), docOutboundDAO))
-				.zipIfMoreThan(sysConfigBL.getIntValue(SYSCONFIG_ZipIfMoreThan, DEFAULT_ZipIfMoreThan, request.getClientAndOrgId()))
+				.zipIfMoreThan(getZipIfMoreThan(request.getClientAndOrgId()))
 				.zipFileNamePrefix(request.getZipFileNamePrefix())
 				.pinstanceId(request.getPinstanceId())
 				.build()
