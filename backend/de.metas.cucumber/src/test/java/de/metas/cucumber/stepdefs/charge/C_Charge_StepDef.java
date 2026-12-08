@@ -39,6 +39,8 @@ import javax.annotation.Nullable;
 
 /**
  * Step definitions for {@link I_C_Charge} records and their {@link I_C_Charge_Acct} accounts.
+ *
+ * @see C_Charge_StepDefData
  */
 @RequiredArgsConstructor
 public class C_Charge_StepDef
@@ -60,7 +62,7 @@ public class C_Charge_StepDef
 
 	/**
 	 * Creates a {@code C_Charge} and sets its expense and revenue accounts ({@code C_Charge_Acct.Ch_Expense_Acct},
-	 * {@code C_Charge_Acct.Ch_Revenue_Acct}) for the current client's primary accounting schema.
+	 * {@code C_Charge_Acct.Ch_Revenue_Acct}) for the accounting schema of the current client and org.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns

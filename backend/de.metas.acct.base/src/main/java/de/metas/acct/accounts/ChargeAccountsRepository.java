@@ -42,7 +42,6 @@ public class ChargeAccountsRepository
 
 	/**
 	 * Sets the expense and revenue accounts of the existing {@code C_Charge_Acct} of the given charge and the accounting schema of {@code accounts}.
-	 * Counterpart of {@link #getAccounts(ChargeId, AcctSchemaId)}, hence the name.
 	 */
 	public void updateAccounts(@NonNull final ChargeId chargeId, @NonNull final ChargeAccounts accounts)
 	{

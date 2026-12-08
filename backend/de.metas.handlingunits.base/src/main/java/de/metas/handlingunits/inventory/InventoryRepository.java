@@ -142,7 +142,7 @@ public final class InventoryRepository
 	}
 
 	/**
-	 * @return the reversal document of the given inventory, freshly loaded; fails if the inventory has not been reversed
+	 * @return the reversal document of the given inventory; fails if the inventory has not been reversed
 	 */
 	@NonNull
 	I_M_Inventory getReversalRecord(@NonNull final InventoryId inventoryId)

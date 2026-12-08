@@ -189,8 +189,7 @@ Feature: Inventory lines with a charge post to the charge accounts / Inventarzei
   @from:cucumber
   @Id:S34410_TC6
   Scenario: a withdrawal of 1.18 kg at 48.7612 per kg books 57.54 on the charge expense account
-    # Replays a real withdrawal with the default internal-use charge; the amounts are in the currency of
-    # the schema loaded in the Background, but the assertions name no currency.
+    # Replays a real withdrawal with the default internal-use charge.
     Given metasfresh contains M_Products:
       | Identifier | X12DE355 |
       | P_kg       | KGM      |

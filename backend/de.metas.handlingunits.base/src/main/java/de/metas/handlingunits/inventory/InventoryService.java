@@ -115,7 +115,7 @@ public class InventoryService
 	}
 
 	/**
-	 * @return the reversal document of the given inventory, freshly loaded; fails if the inventory has not been reversed
+	 * @return the reversal document of the given inventory; fails if the inventory has not been reversed
 	 */
 	@NonNull
 	public I_M_Inventory getReversalRecord(@NonNull final InventoryId inventoryId)
