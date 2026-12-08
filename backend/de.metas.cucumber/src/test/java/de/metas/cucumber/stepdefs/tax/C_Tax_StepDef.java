@@ -22,14 +22,24 @@
 
 package de.metas.cucumber.stepdefs.tax;
 
+import de.metas.acct.accounts.TaxAccountsRepository;
+import de.metas.acct.accounts.TaxDueAndCreditAccountIds;
+import de.metas.acct.api.AccountId;
+import de.metas.acct.api.AcctSchema;
+import de.metas.acct.api.IAcctSchemaBL;
+import de.metas.acct.api.impl.ElementValueId;
 import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.StringUtils;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
+import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.ValueAndName;
+import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDef;
+import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDefData;
 import de.metas.cucumber.stepdefs.org.AD_Org_StepDefData;
 import de.metas.location.ICountryDAO;
+import de.metas.organization.OrgId;
 import de.metas.tax.api.Tax;
 import de.metas.tax.api.TaxCategoryId;
 import de.metas.tax.api.TaxId;
@@ -44,6 +54,7 @@ import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.DBException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.assertj.core.api.SoftAssertions;
+import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_Tax;
 import org.compiere.util.DB;
 import org.compiere.util.TimeUtil;
@@ -71,6 +82,10 @@ public class C_Tax_StepDef
 	@NonNull private final C_Tax_StepDefData taxTable;
 	@NonNull private final C_TaxCategory_StepDef taxCategoryStepDef;
 	@NonNull private final AD_Org_StepDefData orgTable;
+	@NonNull private final C_ElementValue_StepDefData elementValueTable;
+	@NonNull private final C_ElementValue_StepDef elementValueStepDef;
+	@NonNull private final IAcctSchemaBL acctSchemaBL = Services.get(IAcctSchemaBL.class);
+	@NonNull private final TaxAccountsRepository taxAccountsRepository = SpringContextHolder.instance.getBean(TaxAccountsRepository.class);
 
 	/**
 	 * Create / upsert a {@link I_C_Tax} per data-table row.
@@ -96,6 +111,8 @@ public class C_Tax_StepDef
 	 *     <li>{@code IsActive} — {@code Y}/{@code N}/{@code true}/{@code false}; defaults to {@code Y}.
 	 *         Set it to {@code N} to make a tax invisible to tax determination, which only ever
 	 *         considers active records</li>
+	 *     <li>{@code SOPOType} — {@code S} (sales), {@code P} (purchase) or {@code B} (both): the VAT direction of the tax
+	 *         ({@code C_Tax.SOPOType}); omitted leaves the DB default</li>
 	 *     <li>{@code RequiresTaxCertificate} — {@code Y}/{@code N}/{@code true}/{@code false}; tri-state column
 	 *         (blank/omitted leaves it unset, i.e. matches regardless) — this tax only applies to a BPartner
 	 *         that holds (or lacks) a tax certificate, as resolved during tax determination in
@@ -118,6 +135,38 @@ public class C_Tax_StepDef
 		DataTableRows.of(dataTable)
 				.setAdditionalRowIdentifierColumnName(I_C_Tax.COLUMNNAME_C_Tax_ID)
 				.forEach(this::createC_Tax);
+	}
+
+	/**
+	 * Sets the VAT accounts of the tax in the primary accounting schema: {@code C_Tax_Acct.T_Due_Acct} and {@code C_Tax_Acct.T_Credit_Acct} become the
+	 * {@code C_ValidCombination} of the given {@code C_ElementValue}s ({@link OrgId#ANY}), so a scenario can give each tax its own accounts of a chosen
+	 * {@code C_ElementValue.AccountType}. Fails if {@code TaxAccountsRepository} still returns other accounts afterwards.
+	 *
+	 * <p><b>Columns</b>:
+	 * <ul>
+	 *     <li>{@code T_Due_Acct} — identifier of a {@code C_ElementValue}</li>
+	 *     <li>{@code T_Credit_Acct} — identifier of a {@code C_ElementValue}</li>
+	 * </ul>
+	 */
+	@And("the VAT accounts of tax {string} are:")
+	public void setVATAccountsOfTax(@NonNull final String taxIdentifier, @NonNull final DataTable dataTable)
+	{
+		final TaxId taxId = taxTable.getId(StepDefDataIdentifier.ofString(taxIdentifier));
+		final AcctSchema acctSchema = acctSchemaBL.getPrimaryAcctSchema(StepDefConstants.CLIENT_ID);
+		final DataTableRow row = DataTableRow.singleRow(dataTable);
+		final ElementValueId dueElementValueId = row.getAsIdentifier("T_Due_Acct").lookupNotNullIdIn(elementValueTable);
+		final ElementValueId creditElementValueId = row.getAsIdentifier("T_Credit_Acct").lookupNotNullIdIn(elementValueTable);
+
+		final AccountId dueAccountId = elementValueStepDef.getOrCreateAccountId(dueElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID, OrgId.ANY);
+		final AccountId creditAccountId = elementValueStepDef.getOrCreateAccountId(creditElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID, OrgId.ANY);
+		taxAccountsRepository.updateDueAndCreditAccounts(taxId, acctSchema.getId(), TaxDueAndCreditAccountIds.builder().dueAccountId(dueAccountId).creditAccountId(creditAccountId).build());
+
+		assertThat(taxAccountsRepository.getAccounts(taxId, acctSchema.getId()).getT_Due_AccountId())
+				.as("TaxAccountsRepository T_Due_Acct of " + taxId)
+				.isEqualTo(dueAccountId);
+		assertThat(taxAccountsRepository.getAccounts(taxId, acctSchema.getId()).getT_Credit_AccountId())
+				.as("TaxAccountsRepository T_Credit_Acct of " + taxId)
+				.isEqualTo(creditAccountId);
 	}
 
 	private void createC_Tax(@NonNull final DataTableRow tableRow)
@@ -172,6 +221,8 @@ public class C_Tax_StepDef
 				.ifPresent(taxRecord::setIsDocumentLevel);
 		tableRow.getAsOptionalString(I_C_Tax.COLUMNNAME_EN16931VATCategory)
 				.ifPresent(taxRecord::setEN16931VATCategory);
+		tableRow.getAsOptionalString(I_C_Tax.COLUMNNAME_SOPOType)
+				.ifPresent(taxRecord::setSOPOType);
 		tableRow.getAsOptionalBoolean(I_C_Tax.COLUMNNAME_RequiresTaxCertificate)
 				.ifPresent(value -> taxRecord.setRequiresTaxCertificate(StringUtils.ofBoolean(value)));
 
