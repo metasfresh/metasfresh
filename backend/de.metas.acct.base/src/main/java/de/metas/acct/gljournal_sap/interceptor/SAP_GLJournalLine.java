@@ -3,9 +3,10 @@ package de.metas.acct.gljournal_sap.interceptor;
 import de.metas.acct.gljournal_sap.SAPGLJournal;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
+import de.metas.acct.gljournal_sap.model.I_SAP_GLJournalLine;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalService;
-import de.metas.acct.model.I_SAP_GLJournalLine;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.modelvalidator.ModelChangeType;
 import org.adempiere.ad.modelvalidator.annotations.Interceptor;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
@@ -15,14 +16,26 @@ import org.springframework.stereotype.Component;
 
 @Interceptor(I_SAP_GLJournalLine.class)
 @Component
+@RequiredArgsConstructor
 public class SAP_GLJournalLine
 {
-	private final SAPGLJournalService glJournalService;
+	@NonNull private final SAPGLJournalService glJournalService;
 
-	public SAP_GLJournalLine(
-			@NonNull final SAPGLJournalService glJournalService)
+	@ModelChange(timings = ModelValidator.TYPE_BEFORE_NEW)
+	public void beforeNew_updateTaxSOPOType(final I_SAP_GLJournalLine record)
 	{
-		this.glJournalService = glJournalService;
+		glJournalService.updateTaxSOPOTypeIfEmpty(record);
+	}
+
+	@ModelChange(timings = ModelValidator.TYPE_BEFORE_CHANGE, ifColumnsChanged = I_SAP_GLJournalLine.COLUMNNAME_C_Tax_ID)
+	public void beforeChange_updateTaxSOPOType(final I_SAP_GLJournalLine record)
+	{
+		// a writer that sets the VAT direction itself in the same save keeps its explicit value
+		if (InterfaceWrapperHelper.isValueChanged(record, I_SAP_GLJournalLine.COLUMNNAME_TaxSOPOType))
+		{
+			return;
+		}
+		glJournalService.updateTaxSOPOType(record);
 	}
 
 	@ModelChange(timings = { ModelValidator.TYPE_AFTER_NEW, ModelValidator.TYPE_AFTER_CHANGE })

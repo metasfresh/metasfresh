@@ -1,6 +1,7 @@
 package de.metas.acct.accounts;
 
 import de.metas.acct.Account;
+import de.metas.acct.api.AccountId;
 import de.metas.acct.api.AcctSchemaId;
 import lombok.Builder;
 import lombok.NonNull;
@@ -30,6 +31,12 @@ public class TaxAccounts
 	@NonNull Optional<Account> T_Revenue_Acct;
 	@NonNull Optional<Account> T_PayDiscount_Exp_Acct;
 	@NonNull Optional<Account> T_PayDiscount_Rev_Acct;
+
+	@NonNull
+	public AccountId getT_Due_AccountId() {return T_Due_Acct.getAccountId();}
+
+	@NonNull
+	public AccountId getT_Credit_AccountId() {return T_Credit_Acct.getAccountId();}
 
 	@NonNull
 	public Optional<Account> getAccount(final TaxAcctType acctType)
