@@ -50,10 +50,14 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Repository Tables: AD_SysConfig
+ * Repository Cluster: SysConfigDAO, PlainSysConfigDAO
+ */
 public class SysConfigDAO implements ISysConfigDAO
 {
 	private final Logger logger = LogManager.getLogger(SysConfigDAO.class);
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 
 	private final CCache<Integer, SysConfigMap> cache = CCache.<Integer, SysConfigMap>builder()
 			.tableName(I_AD_SysConfig.Table_Name)
@@ -67,13 +71,7 @@ public class SysConfigDAO implements ISysConfigDAO
 			@Nullable final String value,
 			@NonNull final ClientAndOrgId clientAndOrgId)
 	{
-		I_AD_SysConfig sysConfig = queryBL
-				.createQueryBuilder(I_AD_SysConfig.class)
-				.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_Name, name)
-				.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_AD_Client_ID, clientAndOrgId.getClientId())
-				.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_AD_Org_ID, clientAndOrgId.getOrgId())
-				.create()
-				.firstOnly(I_AD_SysConfig.class);
+		I_AD_SysConfig sysConfig = retrieveRecord(name, clientAndOrgId).orElse(null);
 
 		final String oldValue;
 		if (sysConfig == null)
@@ -117,6 +115,42 @@ public class SysConfigDAO implements ISysConfigDAO
 		}
 
 		return getMap().getValueAsString(name, clientAndOrgId);
+	}
+
+	@Override
+	public Optional<String> getRecordValue(@NonNull final String name, @NonNull final ClientAndOrgId clientAndOrgId)
+	{
+		return retrieveRecord(name, clientAndOrgId).map(I_AD_SysConfig::getValue);
+	}
+
+	@Override
+	public boolean isRecordActive(@NonNull final String name, @NonNull final ClientAndOrgId clientAndOrgId)
+	{
+		return retrieveRecord(name, clientAndOrgId).map(I_AD_SysConfig::isActive).orElse(false);
+	}
+
+	@Override
+	public void deleteRecord(@NonNull final String name, @NonNull final ClientAndOrgId clientAndOrgId)
+	{
+		final I_AD_SysConfig sysConfig = retrieveRecord(name, clientAndOrgId).orElse(null);
+		if (sysConfig == null)
+		{
+			logger.info("SysConfig `{}` (Client/Org: {}) not deleted: no such record", name, clientAndOrgId);
+			return;
+		}
+
+		InterfaceWrapperHelper.delete(sysConfig);
+		logger.info("Deleted SysConfig `{}` (Client/Org: {})", name, clientAndOrgId);
+	}
+
+	private Optional<I_AD_SysConfig> retrieveRecord(@NonNull final String name, @NonNull final ClientAndOrgId clientAndOrgId)
+	{
+		return queryBL.createQueryBuilder(I_AD_SysConfig.class)
+				.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_Name, name)
+				.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_AD_Client_ID, clientAndOrgId.getClientId())
+				.addEqualsFilter(I_AD_SysConfig.COLUMNNAME_AD_Org_ID, clientAndOrgId.getOrgId())
+				.create()
+				.firstOnlyOptional(I_AD_SysConfig.class);
 	}
 
 	@Override
