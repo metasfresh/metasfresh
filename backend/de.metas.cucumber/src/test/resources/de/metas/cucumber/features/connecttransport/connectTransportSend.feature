@@ -454,6 +454,9 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And after not more than 30s, validate shipment schedules:
       | M_ShipmentSchedule_ID | IsClosed |
       | schedule_order2       | false    |
+    And CT: the following columns of M_ShipmentSchedule schedule_order2 are:
+      | IsCT_Locked |
+      | Y           |
 
   @Id:S34380_TC24
   Scenario: Early "send final now" ends the run's sends: no hourly send after it, the lock covers exactly the final file, a later order goes into the next day's run
