@@ -120,6 +120,35 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | stopKey                             | weightKg | space | itemCount | orderNos                                                    |
       | 20261123-N-{loc:location}-D-0-55500 | 132.84   | 11    | 4         | {order:order1},{order:order2},{order:order3},{order:order4} |
 
+  @Id:S34380_TC26
+  Scenario: Z_EMAIL falls back to the invoice e-mail of the partner (bill-to contact) when the delivery address has no e-mail
+  _Given one Nachttour order whose delivery location has neither a tour-notification e-mail nor an e-mail, and a customer with a default bill-to contact
+  _When the 07:30 slot is due
+  _Then the outbound JSON stop carries the bill-to contact's e-mail as email
+    Given metasfresh contains AD_Users:
+      | AD_User_ID.Identifier | C_BPartner_ID.Identifier | EMail                    | IsBillToContact_Default | IsInvoiceEmailEnabled |
+      | billContact           | customer                 | billing.ct26@example.com | Y                       | Y                     |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule1  | line1                     | N             |
+
+    When CT: the scheduler ticks at 2026-11-23T07:35
+
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount | AD_PInstance_ID |
+      | hourlyN    | N           | N          | P             | 1            | <set>           |
+      | hourlyT    | T           | N          | P             | 0            | <set>           |
+    And CT: the outbound JSON of send "hourlyN" has stops:
+      | stopKey                             | email                    |
+      | 20261123-N-{loc:location}-D-0-55500 | billing.ct26@example.com |
+
   @Id:S34380_TC2
   Scenario: Order voided between two sends is dropped from the next snapshot and its planning is cleared
   _Given 2 orders of one customer at one location, sent hourly at 07:30

@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_C_BPartner_Location extends org.compiere.model.PO implements I_C_BPartner_Location, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 385461674L;
+	private static final long serialVersionUID = -1114079908L;
 
     /** Standard Constructor */
     public X_C_BPartner_Location (final Properties ctx, final int C_BPartner_Location_ID, @Nullable final String trxName)
@@ -203,6 +203,18 @@ public class X_C_BPartner_Location extends org.compiere.model.PO implements I_C_
 	public java.lang.String getCT_DriverNote() 
 	{
 		return get_ValueAsString(COLUMNNAME_CT_DriverNote);
+	}
+
+	@Override
+	public void setCT_TourNotificationEMail (final @Nullable java.lang.String CT_TourNotificationEMail)
+	{
+		set_Value (COLUMNNAME_CT_TourNotificationEMail, CT_TourNotificationEMail);
+	}
+
+	@Override
+	public java.lang.String getCT_TourNotificationEMail() 
+	{
+		return get_ValueAsString(COLUMNNAME_CT_TourNotificationEMail);
 	}
 
 	/** 

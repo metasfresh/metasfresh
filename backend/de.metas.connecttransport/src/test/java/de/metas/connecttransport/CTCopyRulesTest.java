@@ -74,7 +74,7 @@ public class CTCopyRulesTest
 				poInfo("C_BPartner_Location", 540101, "C_BPartner_Location_ID",
 						parentColumns("C_BPartner_ID"),
 						I_C_BPartner_Location.COLUMNNAME_CT_DriverNote, I_C_BPartner_Location.COLUMNNAME_CT_TourType,
-						I_C_BPartner_Location.COLUMNNAME_IsCT_DeliveryAllowed),
+						I_C_BPartner_Location.COLUMNNAME_IsCT_DeliveryAllowed, I_C_BPartner_Location.COLUMNNAME_CT_TourNotificationEMail),
 				poInfo("C_BPartner", 540102, "C_BPartner_ID",
 						ImmutableSet.of(),
 						I_C_BPartner.COLUMNNAME_IsCT_PriceInItemText),
@@ -116,7 +116,8 @@ public class CTCopyRulesTest
 		assertCopied(template,
 				I_C_BPartner_Location.COLUMNNAME_CT_DriverNote,
 				I_C_BPartner_Location.COLUMNNAME_IsCT_DeliveryAllowed,
-				I_C_BPartner_Location.COLUMNNAME_CT_TourType);
+				I_C_BPartner_Location.COLUMNNAME_CT_TourType,
+				I_C_BPartner_Location.COLUMNNAME_CT_TourNotificationEMail);
 	}
 
 	@Test

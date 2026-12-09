@@ -98,6 +98,10 @@ public class CTSendServiceTest
 	private CTSendService service;
 	private DeliveryPlanningService deliveryPlanningService;
 
+	/** stub of the invoice e-mail read ({@code get_bill_to_email} needs the DB; the real read is proven by cucumber TC26) */
+	private String stubbedInvoiceEmail;
+	private final CTInvoiceEmailSource invoiceEmailSource = bpartnerId -> stubbedInvoiceEmail;
+
 	@BeforeEach
 	public void init()
 	{
@@ -126,7 +130,7 @@ public class CTSendServiceTest
 		final CTScheduleSelector selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(), deliveryDayFilter, planningEnsurer);
 		invoker = new StubInvoker();
 		notifier = Mockito.mock(CTNotifier.class);
-		service = new CTSendService(selector, planningEnsurer, invoker, notifier);
+		service = new CTSendService(selector, planningEnsurer, invoker, notifier, invoiceEmailSource);
 
 		ctShipper = newInstance(I_M_Shipper.class);
 		ctShipper.setAD_Org_ID(orgId.getRepoId());
@@ -671,7 +675,49 @@ public class CTSendServiceTest
 	{
 		final CTScheduleSelector stubbedSelector = Mockito.mock(CTScheduleSelector.class);
 		Mockito.when(stubbedSelector.select(dueSend)).thenReturn(selection);
-		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService), invoker, notifier);
+		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService), invoker, notifier, invoiceEmailSource);
+	}
+
+	// ---------------------------------------------------------------- Z_EMAIL fallback chain (AC11)
+
+	@Test
+	public void email_tourNotificationEmailWins()
+	{
+		stubbedInvoiceEmail = "invoice@example.com";
+		final ScheduleBuilder s = schedule().tourNotificationEmail("tour@example.com").email("location@example.com");
+		assertThat(sentEmail(s)).isEqualTo("tour@example.com");
+	}
+
+	@Test
+	public void email_locationEmailWhenNoTourNotificationEmail()
+	{
+		stubbedInvoiceEmail = "invoice@example.com";
+		final ScheduleBuilder s = schedule().tourNotificationEmail("  ").email("location@example.com");
+		assertThat(sentEmail(s)).isEqualTo("location@example.com");
+	}
+
+	@Test
+	public void email_invoiceEmailWhenNoLocationEmails()
+	{
+		stubbedInvoiceEmail = "invoice@example.com";
+		final ScheduleBuilder s = schedule();
+		assertThat(sentEmail(s)).isEqualTo("invoice@example.com");
+	}
+
+	@Test
+	public void email_emptyWhenNoSource()
+	{
+		stubbedInvoiceEmail = " ";
+		final ScheduleBuilder s = schedule();
+		assertThat(sentEmail(s)).isNull();
+	}
+
+	private String sentEmail(final ScheduleBuilder s)
+	{
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		return service.getStopsJson(result.getSendId()).stream()
+				.filter(st -> st.getStopKey().contains("-" + s.location.getC_BPartner_Location_ID() + "-"))
+				.findFirst().get().getEmail();
 	}
 
 	// ---------------------------------------------------------------- outbound JSON
@@ -932,6 +978,7 @@ public class CTSendServiceTest
 		private BigDecimal price;
 		private String bpartnerName;
 		private String email;
+		private String tourNotificationEmail;
 		private String driverNote;
 
 		ScheduleBuilder()
@@ -948,6 +995,7 @@ public class CTSendServiceTest
 		ScheduleBuilder price(final String v) { price = new BigDecimal(v); return saveAll(); }
 		ScheduleBuilder bpartnerName(final String v) { bpartnerName = v; return saveAll(); }
 		ScheduleBuilder email(final String v) { email = v; return saveAll(); }
+		ScheduleBuilder tourNotificationEmail(final String v) { tourNotificationEmail = v; return saveAll(); }
 		ScheduleBuilder driverNote(final String v) { driverNote = v; return saveAll(); }
 
 		/** Clears the delivery address coordinates (NULL columns) — a location metasfresh has no lat/long for. */
@@ -972,6 +1020,7 @@ public class CTSendServiceTest
 			location.setCT_TourType(locationTourType);
 			location.setBPartnerName(bpartnerName);
 			location.setEMail(email);
+			location.setCT_TourNotificationEMail(tourNotificationEmail);
 			location.setCT_DriverNote(driverNote);
 			saveRecord(location);
 

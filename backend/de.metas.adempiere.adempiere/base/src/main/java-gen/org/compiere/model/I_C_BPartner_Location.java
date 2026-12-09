@@ -305,6 +305,31 @@ public interface I_C_BPartner_Location
 	String COLUMNNAME_CT_DriverNote = "CT_DriverNote";
 
 	/**
+	 * Set CT tour notification e-mail.
+	 * E-mail address for the tour notification of this delivery location;
+ takes precedence over the location e-mail and the invoice e-mail.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_TourNotificationEMail (@Nullable java.lang.String CT_TourNotificationEMail);
+
+	/**
+	 * Get CT tour notification e-mail.
+	 * E-mail address for the tour notification of this delivery location;
+ takes precedence over the location e-mail and the invoice e-mail.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getCT_TourNotificationEMail();
+
+	ModelColumn<I_C_BPartner_Location, Object> COLUMN_CT_TourNotificationEMail = new ModelColumn<>(I_C_BPartner_Location.class, "CT_TourNotificationEMail", null);
+	String COLUMNNAME_CT_TourNotificationEMail = "CT_TourNotificationEMail";
+
+	/**
 	 * Set CT tour type.
 	 * Tour type (night tour or day tour) in Connect-Transport.
 	 *

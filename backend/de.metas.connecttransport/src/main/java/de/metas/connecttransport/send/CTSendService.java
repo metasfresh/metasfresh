@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
@@ -85,6 +86,7 @@ public class CTSendService
 	@NonNull private final CTPlanningEnsurer planningEnsurer;
 	@NonNull private final CTExportInvoker exportInvoker;
 	@NonNull private final CTNotifier notifier;
+	@NonNull private final CTInvoiceEmailSource invoiceEmailSource;
 
 	public CTSendResult send(@NonNull final CTDueSend dueSend)
 	{
@@ -692,13 +694,24 @@ public class CTSendService
 				// a location without coordinates must send empty, not 0 (0,0 is a real but wrong location).
 				.latitude(address != null && !InterfaceWrapperHelper.isNull(address, I_C_Location.COLUMNNAME_Latitude) ? address.getLatitude() : null)
 				.longitude(address != null && !InterfaceWrapperHelper.isNull(address, I_C_Location.COLUMNNAME_Longitude) ? address.getLongitude() : null)
-				.email(StringUtils.trimBlankToNull(location.getEMail()))
+				.email(getDeliveryEmail(location, locationId.getBpartnerId()))
 				.driverNote(StringUtils.trimBlankToNull(location.getCT_DriverNote()))
 				.deliveryAgreementText(stop.getDirection() == CTDirection.DELIVERY && shipper != null ? StringUtils.trimBlankToNull(shipper.getCT_DeliveryAgreementText()) : null)
 				.orderNos(orderNos)
 				.priceInItemText(bpartner.isCT_PriceInItemText())
 				.items(items)
 				.build();
+	}
+
+	/** {@code Z_EMAIL} (AC11): the first non-blank of the location's tour-notification e-mail, the location's e-mail, the partner's invoice e-mail. */
+	@Nullable
+	private String getDeliveryEmail(@NonNull final I_C_BPartner_Location location, @NonNull final BPartnerId bpartnerId)
+	{
+		final String email = CoalesceUtil.firstNotBlank(
+				location::getCT_TourNotificationEMail,
+				location::getEMail,
+				() -> invoiceEmailSource.getInvoiceEmail(bpartnerId));
+		return StringUtils.trimBlankToNull(email);
 	}
 
 	private static JsonCTStopItem toJson(final CTStopItem item, final I_M_ShipmentSchedule schedule)
