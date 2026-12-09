@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
@@ -194,6 +195,25 @@ public class CTLockTest
 		assertThat(lateSchedule.isCT_Locked()).isTrue();
 		assertThat(finallySent.isCT_FinalSent()).isTrue();
 		assertThat(finallySentSchedule.isCT_Locked()).isTrue();
+	}
+
+	/** A planning that left the run (released) between the final send and its late success is in no file of the run any more: not locked. */
+	@Test
+	public void lateFinalSuccess_afterThePlanningWasReleased_doesNotLockIt()
+	{
+		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
+		final I_M_ShipmentSchedule schedule = newSchedule();
+		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1", send);
+		new de.metas.connecttransport.reentry.CTReEntryService(java.util.Optional.empty()).reset(
+				com.google.common.collect.ImmutableList.of(de.metas.deliveryplanning.DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())),
+				de.metas.connecttransport.reentry.CTReEntryReason.BACKOFFICE_RELEASE);
+
+		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		refresh(planning);
+		refresh(schedule);
+		assertThat(planning.isCT_FinalSent()).isFalse();
+		assertThat(schedule.isCT_Locked()).isFalse();
 	}
 
 	@Test
@@ -480,6 +500,14 @@ public class CTLockTest
 		planning.setCT_TourType(tourType);
 		planning.setCT_StopKey(stopKey);
 		saveRecord(planning);
+		if (send != null)
+		{
+			// the send's snapshot: the plannings its file was built from
+			final I_CT_Send_Planning snapshotLine = newInstance(I_CT_Send_Planning.class);
+			snapshotLine.setCT_Send_ID(send.getCT_Send_ID());
+			snapshotLine.setM_Delivery_Planning_ID(planning.getM_Delivery_Planning_ID());
+			saveRecord(snapshotLine);
+		}
 		return planning;
 	}
 }

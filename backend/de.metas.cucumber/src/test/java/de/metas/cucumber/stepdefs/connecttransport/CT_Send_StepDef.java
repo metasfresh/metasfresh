@@ -9,6 +9,7 @@ import de.metas.common.rest_api.v2.JsonErrorItem;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_BPartner_DeliveryDay;
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.send.CTFinalSendDeadlineMonitor;
 import de.metas.connecttransport.send.CTRunCalendar;
@@ -166,7 +167,7 @@ public class CT_Send_StepDef
 	/**
 	 * Removes the Connect-Transport state of earlier scenarios (this feature on a re-run, or a failed run), so that the selection of a run
 	 * only sees the records of this scenario: every shipper is switched off for Connect-Transport, the tours lose their tour type,
-	 * the delivery plannings that carry CT data are deactivated and forget their {@code CT_Send}, all {@code CT_Tour} and {@code CT_Send} rows are deleted and
+	 * the delivery plannings that carry CT data are deactivated and forget their {@code CT_Send}, all {@code CT_Tour}, {@code CT_Send_Planning} and {@code CT_Send} rows are deleted and
 	 * the scripted-export config sysconfig is emptied. Put it at the start of the {@code Background}.
 	 *
 	 * @cucumber.stepdef
@@ -215,6 +216,7 @@ public class CT_Send_StepDef
 				.execute();
 
 		queryBL.createQueryBuilder(I_CT_Tour.class).create().deleteDirectly();
+		queryBL.createQueryBuilder(I_CT_Send_Planning.class).create().deleteDirectly(); // the sends' snapshots reference the sends (FK)
 		queryBL.createQueryBuilder(I_CT_Send.class).create().deleteDirectly();
 
 		sysConfigBL.setValue(SYSCONFIG_ScriptedExportConfigId, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);

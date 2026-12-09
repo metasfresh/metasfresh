@@ -1,16 +1,20 @@
 package de.metas.connecttransport.send.process;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import de.metas.connecttransport.send.CTSendService;
+import de.metas.connecttransport.send.json.JsonCTStop;
+import de.metas.JsonObjectMapperHolder;
 import de.metas.process.JavaProcess;
 import org.adempiere.exceptions.AdempiereException;
 import org.compiere.SpringContextHolder;
 import org.springframework.core.io.ByteArrayResource;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /**
- * Outbound-data process of the Connect-Transport scripted export: returns the file snapshot of the selected {@code CT_Send}, a JSON array,
- * one object per stop (see {@link de.metas.connecttransport.send.json.JsonCTStop}). The result is read by the scripted-export service and handed to the export script.
+ * Outbound-data process of the Connect-Transport scripted export: returns the stops of the selected {@code CT_Send} as a JSON array,
+ * one object per stop (see {@link JsonCTStop}). The result is read by the scripted-export service and handed to the export script.
  */
 public class CT_Send_OutboundJSON extends JavaProcess
 {
@@ -25,9 +29,16 @@ public class CT_Send_OutboundJSON extends JavaProcess
 			throw new AdempiereException("No CT_Send selected");
 		}
 
-		// the file snapshot written by the send itself (see CTSendService#getStopsJsonString)
-		final byte[] json = sendService.getStopsJsonString(ctSendId).getBytes(StandardCharsets.UTF_8);
-		getResult().setReportData(new ByteArrayResource(json), "CT_Send_" + ctSendId + ".json", "application/json");
+		final List<JsonCTStop> stops = sendService.getStopsJson(ctSendId);
+		try
+		{
+			final byte[] json = JsonObjectMapperHolder.sharedJsonObjectMapper().writeValueAsString(stops).getBytes(StandardCharsets.UTF_8);
+			getResult().setReportData(new ByteArrayResource(json), "CT_Send_" + ctSendId + ".json", "application/json");
+		}
+		catch (final JsonProcessingException ex)
+		{
+			throw AdempiereException.wrapIfNeeded(ex);
+		}
 
 		return MSG_OK;
 	}

@@ -517,6 +517,29 @@ public class CTSendServiceTest
 		assertThat(service.getStopsJson(reUpload2.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactlyInAnyOrder("ORD-A", "ORD-B");
 	}
 
+	/**
+	 * Two final sends of the run pending at once (the automatic one and an early "send final now"): the second re-keys the plannings, then
+	 * fails; the first succeeds. Connect-Transport has the first file, so every order in it is locked (AC14).
+	 */
+	@Test
+	public void twoPendingFinalSends_secondFails_firstSucceeds_locksEveryPlanningOfTheFirstFile()
+	{
+		final ScheduleBuilder a = schedule().orderNo("ORD-A");
+		final ScheduleBuilder b = schedule().orderNo("ORD-B");
+		final CTSendResult first = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		final CTSendResult second = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		assertThat(second.isSuperseded()).as("the run is not finally sent yet: the second final send goes out").isFalse();
+
+		service.markSendError(InterfaceWrapperHelper.load(second.getSendId(), I_CT_Send.class), "SFTP down");
+		service.markSendSuccess(InterfaceWrapperHelper.load(first.getSendId(), I_CT_Send.class));
+
+		assertThat(service.getStopsJson(first.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactlyInAnyOrder("ORD-A", "ORD-B");
+		assertThat(currentPlanning(a).isCT_FinalSent()).isTrue();
+		assertThat(currentPlanning(b).isCT_FinalSent()).isTrue();
+		assertThat(refreshed(a.record).isCT_Locked()).isTrue();
+		assertThat(refreshed(b.record).isCT_Locked()).isTrue();
+	}
+
 	// ---------------------------------------------------------------- final send re-checked under the run lock
 
 	/**

@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
@@ -231,6 +232,11 @@ public class CTReUploadTest
 		planning.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
 		planning.setCT_StopKey("KEY-" + schedule.getM_ShipmentSchedule_ID());
 		saveRecord(planning);
+		// the send's snapshot: the plannings its file was built from
+		final I_CT_Send_Planning snapshotLine = newInstance(I_CT_Send_Planning.class);
+		snapshotLine.setCT_Send_ID(send.getCT_Send_ID());
+		snapshotLine.setM_Delivery_Planning_ID(planning.getM_Delivery_Planning_ID());
+		saveRecord(snapshotLine);
 		return planning;
 	}
 
