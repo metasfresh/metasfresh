@@ -445,6 +445,10 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And the order identified by order1 is reactivated
 
     When the order identified by order1 is completed
+    # the recompute started by the reactivation must be through before the tick, else it can re-process the reopened schedule
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
     And CT: the scheduler ticks at 2026-11-24T07:35
     Then CT: the new sends are:
       | Identifier | CT_TourType | CT_StopCount |

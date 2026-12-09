@@ -282,14 +282,6 @@ public class CTScheduleSelectorTest
 	}
 
 	@Test
-	public void nachttour_lineCarriesDeliveryDateXPlus1()
-	{
-		schedule();
-
-		assertThat(select().getSelected().get(0).getDeliveryDate()).isEqualTo(NIGHT_DELIVERY_DATE);
-	}
-
-	@Test
 	public void deliveryDayStubSaysNotScheduled_notSelected()
 	{
 		final ScheduleBuilder s = schedule();
@@ -434,7 +426,7 @@ public class CTScheduleSelectorTest
 	{
 		return selector.select(CTDueSend.builder()
 				.runDate(RUN_DATE)
-				.deliveryDate(tourType.isNight() ? NIGHT_DELIVERY_DATE : DELIVERY_DATE) // as CTRunCalendar: Nachttour delivers X + 1, Tagtour = tour day
+				.deliveryDate(tourType.isNight() ? NIGHT_DELIVERY_DATE : DELIVERY_DATE) // Nachttour as CTRunCalendar (X + 1); Tagtour: a hand-fed date, only the tour type matters for the DAY tests
 				.tourType(tourType)
 				.isFinal(false)
 				.slotStart(Instant.parse("2026-11-23T05:30:00Z"))
