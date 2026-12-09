@@ -87,10 +87,18 @@ public class CTScriptedExportInvoker implements CTExportInvoker
 
 	private Optional<ExternalSystemScriptedExportConversionConfig> getConfig()
 	{
-		// a blank or malformed value counts as "not configured" (PLAN 0.3 failure rule): it must not crash the send transaction
+		return getConfiguredConfigId(sysConfigBL).map(configRepository::getById);
+	}
+
+	/**
+	 * @return the id of the scripted-export config Connect-Transport sends through; empty when sysconfig
+	 * {@value #SYSCONFIG_ScriptedExportConfigId} is blank or malformed (PLAN 0.3 failure rule: that must not crash the send transaction)
+	 */
+	@NonNull
+	static Optional<ExternalSystemScriptedExportConversionConfigId> getConfiguredConfigId(@NonNull final ISysConfigBL sysConfigBL)
+	{
 		final String value = StringUtils.trimBlankToNull(sysConfigBL.getValue(SYSCONFIG_ScriptedExportConfigId, ""));
-		final ExternalSystemScriptedExportConversionConfigId configId = parseConfigId(value);
-		return configId != null ? Optional.of(configRepository.getById(configId)) : Optional.empty();
+		return Optional.ofNullable(parseConfigId(value));
 	}
 
 	@Nullable
