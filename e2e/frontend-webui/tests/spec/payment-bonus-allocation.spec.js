@@ -1,10 +1,10 @@
 import { expect } from '@playwright/test';
 import { test } from '../../playwright.config';
 import { allure } from 'allure-playwright';
-import { getPage, SLOW_ACTION_TIMEOUT, VERY_SLOW_ACTION_TIMEOUT } from '../utils/common';
+import { selectRows, SLOW_ACTION_TIMEOUT, VERY_SLOW_ACTION_TIMEOUT } from '../utils/common';
 import { PAYMENT_WINDOW_ID, SALES_INVOICE_WINDOW_ID } from '../utils/WindowIds';
 import { DOCTYPE_AR_RECEIPT } from '../utils/DocTypeIds';
-import { getFieldData, getTabRows, waitForRecordSaved, WEBAPI_BASE_URL } from '../utils/WebAPIValidation';
+import { getFieldData, getTabRows, waitForRecordSaved } from '../utils/WebAPIValidation';
 import {
   closeModal,
   completeDocument,
@@ -193,7 +193,7 @@ test.describe('Payment bonus: a refund deducted at payment, applied in the payme
       expect(lookupKey((await getFieldData(DOCTYPE_WINDOW_ID, docTypeId, 'DocSubType')).value), 'Zahlungsbonus-Gutschrift').toBe(DOCSUBTYPE_PAYMENT_BONUS_CREDIT_MEMO);
 
       // Ref_Invoice_ID is a field of the advanced edit only
-      expect(lookupKey(await getAdvancedFieldValue(SALES_INVOICE_WINDOW_ID, creditMemoId, 'Ref_Invoice_ID')), 'credit memo references the invoice').toBe(String(invoice.id));
+      expect(lookupKey((await getFieldData(SALES_INVOICE_WINDOW_ID, creditMemoId, 'Ref_Invoice_ID', { advanced: true })).value), 'credit memo references the invoice').toBe(String(invoice.id));
 
       // the credit memo, opened in the WebUI, has one line with the bonus product
       await openRecord(page, SALES_INVOICE_WINDOW_ID, creditMemoId);
@@ -317,11 +317,7 @@ async function cellCents(row, columnName) {
 
 /** Select the invoice row and run "Auswahl für Zuordnung" (InvoicesView_MarkPreparedForAllocation). */
 async function markInvoiceForAllocation(page, row) {
-  // the first click into a grid may only focus it, so the click is repeated until the row is selected
-  await expect(async () => {
-    await row.locator('td[data-cy="cell-currencyCodeString"]').click();
-    await expect(row).toHaveClass(/row-selected/, { timeout: 2000 });
-  }).toPass({ timeout: SLOW_ACTION_TIMEOUT });
+  await selectRows([row]);
   await expectQuickAction(page, 'InvoicesView_MarkPreparedForAllocation', { disabled: false });
   await clickQuickAction(page, 'InvoicesView_MarkPreparedForAllocation');
   // once marked, the row offers to undo the mark instead
@@ -404,15 +400,6 @@ async function getFields(windowId, recordId, fieldNames) {
     result[fieldName] = (await getFieldData(windowId, recordId, fieldName)).value;
   }
   return result;
-}
-
-/** @returns the value of a field that only the advanced edit of the record shows */
-async function getAdvancedFieldValue(windowId, recordId, fieldName) {
-  const response = await getPage().request.get(`${WEBAPI_BASE_URL}/window/${windowId}/${recordId}?advanced=true`);
-  expect(response.ok(), `advanced record data of ${windowId}/${recordId}`).toBe(true);
-  const field = (await response.json())[0]?.fieldsByName?.[fieldName];
-  expect(field, `field ${fieldName} of ${windowId}/${recordId} (advanced)`).toBeTruthy();
-  return field.value;
 }
 
 /** The sum of the invoice's allocation lines (payments and credit memos allocated to it). */

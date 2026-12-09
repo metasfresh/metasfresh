@@ -23,6 +23,7 @@
 package de.metas.cucumber.stepdefs.process;
 
 import com.google.common.collect.ImmutableSet;
+import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.util.IdentifiersResolver;
 import de.metas.process.AdProcessId;
@@ -33,6 +34,7 @@ import de.metas.security.Role;
 import de.metas.security.RoleId;
 import de.metas.user.UserId;
 import de.metas.util.Services;
+import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.When;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +44,8 @@ import org.adempiere.util.lang.impl.TableRecordReference;
 import org.adempiere.util.lang.impl.TableRecordReferenceSet;
 import org.compiere.util.DB;
 import org.compiere.util.Env;
+
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -150,6 +154,41 @@ public class AD_Process_Run_StepDef
 		executeProcess(newProcessInfoBuilder(processValue)
 				.setRecord(recordRef)
 				.setSelectedIncludedRecords(includedRecordRefs));
+	}
+
+	/**
+	 * Runs the {@code AD_Process} identified by its {@code Value} on one window record, passing process parameters
+	 * whose value is the repo id of another record (e.g. the {@code PP_Order_BOMLine_ID} a process asks for).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * When the AD_Process with value 'My_AD_Process_Value' is run on the record identified by 'order_1' with parameters:
+	 *   | ParameterName | Value.Identifier |
+	 *   | PP_Order_BOMLine_ID | bomLine_1 |
+	 * </pre>
+	 *
+	 * @param processValue the {@code AD_Process.Value}
+	 * @param recordIdentifier identifier of the window record the process runs against
+	 * @param dataTable columns {@code ParameterName} and {@code Value.Identifier} (the value passed is the repo id of that identifier's record)
+	 */
+	@When("the AD_Process with value {string} is run on the record identified by {string} with parameters:")
+	public void run_ad_process_on_record_with_parameters(
+			@NonNull final String processValue,
+			@NonNull final String recordIdentifier,
+			@NonNull final DataTable dataTable)
+	{
+		final TableRecordReference recordRef = identifiersResolver.getTableRecordReference(StepDefDataIdentifier.ofString(recordIdentifier));
+
+		final ProcessInfo.ProcessInfoBuilder processInfo = newProcessInfoBuilder(processValue).setRecord(recordRef);
+		for (final Map<String, String> row : dataTable.asMaps())
+		{
+			final String parameterName = DataTableUtil.extractStringForColumnName(row, "ParameterName");
+			final String valueIdentifier = DataTableUtil.extractStringForColumnName(row, "Value.Identifier");
+			final TableRecordReference valueRef = identifiersResolver.getTableRecordReference(StepDefDataIdentifier.ofString(valueIdentifier));
+			processInfo.addParameter(parameterName, valueRef.getRecord_ID());
+		}
+		executeProcess(processInfo);
 	}
 
 	/**

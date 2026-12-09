@@ -201,7 +201,7 @@ public class MProductImportTableSqlUpdater
 		final String sql = "UPDATE "
 				+ targetTableName + " i "
 				+ " SET M_Product_ID=(SELECT M_Product_ID FROM M_Product p"
-				+ " WHERE i.UPC=p.UPC AND i.AD_Client_ID=p.AD_Client_ID AND i.UPC IS NOT NULL) "
+				+ " WHERE i.UPC=p.UPC AND i.AD_Client_ID=p.AD_Client_ID AND p.AD_Org_ID IN (0, i.AD_Org_ID) AND i.UPC IS NOT NULL) "
 				+ "WHERE M_Product_ID IS NULL"
 				+ " AND " + COLUMNNAME_I_IsImported + "='N'"
 				+ selection.toSqlWhereClause("i");
@@ -630,7 +630,7 @@ public class MProductImportTableSqlUpdater
 				.append(" SET " + COLUMNNAME_I_IsImported + "='E', " + COLUMNNAME_I_ErrorMsg + "=" + COLUMNNAME_I_ErrorMsg + "||'ERR=Value not unique,' ")
 				.append("WHERE " + COLUMNNAME_I_IsImported + "<>'Y'")
 				.append(" AND ").append(I_I_Product.COLUMNNAME_IsScalePrice).append(" <>'Y'")
-				.append(" AND Value IN (SELECT Value FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID  and I_IsImported <> 'Y' GROUP BY Value, m_pricelist_version_name, M_HU_PI_Value, qtycu HAVING COUNT(*) > 1)")
+				.append(" AND (AD_Org_ID, Value) IN (SELECT AD_Org_ID, Value FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID  and I_IsImported <> 'Y' GROUP BY AD_Org_ID, Value, m_pricelist_version_name, M_HU_PI_Value, qtycu HAVING COUNT(*) > 1)")
 				.append(selection.toSqlWhereClause("i"));
 		DB.executeUpdateAndThrowExceptionOnFail(sql.toString(), ITrx.TRXNAME_ThreadInherited);
 
@@ -670,7 +670,7 @@ public class MProductImportTableSqlUpdater
 				.append(" SET " + COLUMNNAME_I_IsImported + "='E', " + COLUMNNAME_I_ErrorMsg + "=" + COLUMNNAME_I_ErrorMsg + "||'ERR=UPC not unique,' ")
 				.append("WHERE " + COLUMNNAME_I_IsImported + "<>'Y'")
 				.append(" AND ").append(I_I_Product.COLUMNNAME_IsScalePrice).append(" <>'Y'")
-				.append(" AND UPC IN (SELECT UPC FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID GROUP BY UPC, value, m_pricelist_version_name, M_HU_PI_Value, qtycu HAVING COUNT(*) > 1)")
+				.append(" AND (AD_Org_ID, UPC) IN (SELECT AD_Org_ID, UPC FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID GROUP BY AD_Org_ID, UPC, value, m_pricelist_version_name, M_HU_PI_Value, qtycu HAVING COUNT(*) > 1)")
 				.append(selection.toSqlWhereClause("i"));
 		DB.executeUpdateAndThrowExceptionOnFail(sql.toString(), ITrx.TRXNAME_ThreadInherited);
 
@@ -688,8 +688,8 @@ public class MProductImportTableSqlUpdater
 				.append(" SET " + COLUMNNAME_I_IsImported + "='E', " + COLUMNNAME_I_ErrorMsg + "=" + COLUMNNAME_I_ErrorMsg + "||'ERR=VendorProductNo not unique,' ")
 				.append("WHERE " + COLUMNNAME_I_IsImported + "<>'Y'")
 				.append(" AND C_BPartner_ID IS NOT NULL")
-				.append(" AND (C_BPartner_ID, VendorProductNo) IN ")
-				.append(" (SELECT C_BPartner_ID, VendorProductNo FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID GROUP BY C_BPartner_ID, VendorProductNo, value, m_pricelist_version_name HAVING COUNT(*) > 1)")
+				.append(" AND (AD_Org_ID, C_BPartner_ID, VendorProductNo) IN ")
+				.append(" (SELECT AD_Org_ID, C_BPartner_ID, VendorProductNo FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID GROUP BY AD_Org_ID, C_BPartner_ID, VendorProductNo, value, m_pricelist_version_name HAVING COUNT(*) > 1)")
 				.append(selection.toSqlWhereClause("i"));
 		DB.executeUpdateAndThrowExceptionOnFail(sql.toString(), ITrx.TRXNAME_ThreadInherited);
 

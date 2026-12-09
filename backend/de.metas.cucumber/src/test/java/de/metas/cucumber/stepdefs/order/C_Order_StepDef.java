@@ -37,6 +37,7 @@ import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
+import de.metas.cucumber.stepdefs.DocumentProcessingInTrx;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.StepDefDocAction;
@@ -51,7 +52,9 @@ import de.metas.cucumber.stepdefs.pricing.M_PricingSystem_StepDefData;
 import de.metas.cucumber.stepdefs.project.C_Project_StepDefData;
 import de.metas.cucumber.stepdefs.promotioncode.C_PromotionCode_StepDefData;
 import de.metas.cucumber.stepdefs.shipper.M_Shipper_StepDefData;
+import de.metas.cucumber.stepdefs.tourplanning.M_Tour_StepDefData;
 import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDefData;
+import de.metas.cucumber.stepdefs.InterfaceWrapperHelperUtils;
 import de.metas.currency.CurrencyRepository;
 import de.metas.document.DocBaseType;
 import de.metas.document.DocSubType;
@@ -73,6 +76,7 @@ import de.metas.lang.SOTrx;
 import de.metas.logging.LogManager;
 import de.metas.money.CurrencyId;
 import de.metas.order.IOrderBL;
+import de.metas.order.createFrom.LegacyOrderCopyCommand;
 import de.metas.order.InvoiceRule;
 import de.metas.order.OrderId;
 import de.metas.order.model.interceptor.C_Order;
@@ -109,16 +113,19 @@ import org.adempiere.service.ClientId;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.adempiere.warehouse.WarehouseId;
 import org.assertj.core.api.SoftAssertions;
+import org.adempiere.ad.trx.api.ITrx;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_AD_User;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_DocType;
+import org.compiere.model.I_C_Invoice;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_OrderLine;
 import org.compiere.model.I_C_PaymentTerm;
 import org.compiere.model.I_C_Project;
 import org.compiere.model.I_M_PricingSystem;
+import org.compiere.util.DB;
 import org.compiere.model.ModelValidationEngine;
 import org.compiere.model.PO;
 import org.compiere.util.Env;
@@ -131,9 +138,12 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -189,6 +199,7 @@ import static org.compiere.model.I_C_Order.COLUMNNAME_Processing;
 @RequiredArgsConstructor
 public class C_Order_StepDef
 {
+	private static final Pattern PLACEHOLDER = Pattern.compile("@[^@\\s]+@");
 	private static final String COLUMNNAME_Exclude_C_Order_ID = "Exclude_" + COLUMNNAME_C_Order_ID;
 
 	@NonNull private final Logger logger = LogManager.getLogger(C_Order_StepDef.class);
@@ -224,6 +235,7 @@ public class C_Order_StepDef
 	@NonNull private final C_Project_StepDefData projectTable;
 	@NonNull private final C_PromotionCode_StepDefData promotionCodeTable;
 	@NonNull private final C_DocType_StepDefData docTypeTable;
+	@NonNull private final M_Tour_StepDefData tourTable;
 
 	@Given("simple completed order with one line")
 	public void createAndCompleteSimpleOrders(@NonNull final DataTable dataTable)
@@ -257,6 +269,7 @@ public class C_Order_StepDef
 	 *       delivery date (per-line {@code M_Packageable_V.DeliveryDate}) is reached before it may be shipped</li>
 	 *   <li>{@code IsFixedPreparationDate} (optional) — when {@code true}, holds each order line until its own
 	 *       preparation date (per-line {@code M_Packageable_V.PreparationDate}) is reached before it may be picked</li>
+	 *   <li>{@code HandOver_Partner_ID} (optional) — identifier referencing the hand-over {@code C_BPartner}</li>
 	 *   <li>{@code HandOver_Location_ID} (optional) — identifier referencing the delivery/hand-over {@code C_BPartner_Location} (also sets {@code IsUseHandOver_Location})</li>
 	 *   <li>{@code PriorityRule} (optional) — priority rule code (1=Urgent, 3=High, 5=Medium, 7=Low, 9=Minor);
 	 *       defaults to the AD column default (5, Medium) when omitted</li>
@@ -315,6 +328,11 @@ public class C_Order_StepDef
 		tableRow.getAsOptionalIdentifier(COLUMNNAME_DropShip_Location_ID)
 				.map(bpartnerLocationTable::getId)
 				.ifPresent(id -> order.setDropShip_Location_ID(id.getRepoId()));
+
+		// handover partner: the hand-over party the user picks together with the location
+		tableRow.getAsOptionalIdentifier(COLUMNNAME_HandOver_Partner_ID)
+				.map(bpartnerTable::getId)
+				.ifPresent(id -> order.setHandOver_Partner_ID(id.getRepoId()));
 
 		// handover (delivery) location — distinct from the bill/ship location
 		tableRow.getAsOptionalIdentifier(COLUMNNAME_HandOver_Location_ID)
@@ -462,6 +480,7 @@ public class C_Order_StepDef
 		}
 
 		tableRow.getAsOptionalString(COLUMNNAME_DocumentNo)
+				.map(documentNo -> PLACEHOLDER.matcher(documentNo).find() ? restTestContext.resolveVariables(documentNo) : documentNo)
 				.ifPresent(order::setDocumentNo);
 
 		tableRow.getAsOptionalString(COLUMNNAME_ExternalId)
@@ -545,6 +564,17 @@ public class C_Order_StepDef
 		C_Order_SimulatedDeadlockOnCompletion.arm(OrderId.ofRepoId(order.getC_Order_ID()), description);
 	}
 
+	/**
+	 * Arms a one-time DB deadlock for the next completion of the given order, raised when the completion's transaction is committed: after the
+	 * document engine saved the completed order in that transaction. The engine rolls the attempt back, incl. that save, and retries it.
+	 */
+	@And("^the next completion of the order identified by (\\S+) runs into a DB deadlock once when it is committed$")
+	public void order_next_completion_runs_into_deadlock_on_commit(@NonNull final String orderIdentifier)
+	{
+		final I_C_Order order = orderTable.get(orderIdentifier);
+		C_Order_SimulatedDeadlockOnCompletion.armAtCommit(OrderId.ofRepoId(order.getC_Order_ID()));
+	}
+
 	@And("^the completion of the order identified by (.*) did run into the DB deadlock$")
 	public void order_completion_did_run_into_deadlock(@NonNull final String orderIdentifier)
 	{
@@ -596,7 +626,7 @@ public class C_Order_StepDef
 		{
 			case reactivated:
 				order.setDocAction(IDocument.ACTION_Complete); // we need this because otherwise MOrder.completeIt() won't complete it
-				documentBL.processEx(order, IDocument.ACTION_ReActivate, IDocument.STATUS_InProgress);
+				DocumentProcessingInTrx.processEx(order, IDocument.ACTION_ReActivate, IDocument.STATUS_InProgress);
 				logger.info("Order {} was reactivated", order);
 				break;
 			case completed:
@@ -604,21 +634,90 @@ public class C_Order_StepDef
 				break;
 			case closed:
 				order.setDocAction(IDocument.ACTION_Complete);
-				documentBL.processEx(order, IDocument.ACTION_Close, IDocument.STATUS_Closed);
+				DocumentProcessingInTrx.processEx(order, IDocument.ACTION_Close, IDocument.STATUS_Closed);
 				break;
 			case voided:
 				order.setDocAction(IDocument.ACTION_Complete);
-				documentBL.processEx(order, IDocument.ACTION_Void, IDocument.STATUS_Voided);
+				DocumentProcessingInTrx.processEx(order, IDocument.ACTION_Void, IDocument.STATUS_Voided);
 				break;
 			case reversed:
 				order.setDocAction(IDocument.ACTION_Complete);
-				documentBL.processEx(order, IDocument.ACTION_Reverse_Correct, IDocument.STATUS_Reversed);
+				DocumentProcessingInTrx.processEx(order, IDocument.ACTION_Reverse_Correct, IDocument.STATUS_Reversed);
 				break;
 			default:
 				throw new AdempiereException("Unhandled C_Order action")
 						.appendParametersToMessage()
 						.setParameter("action:", action);
 		}
+	}
+
+	/**
+	 * Completes a prepay order ({@code C_DocType.DocSubType}='PR'), which then waits for its payment ({@code C_Order.DocStatus}='WP').
+	 *
+	 * @cucumber.example
+	 * <pre>
+	 * And the order identified by o_1 is completed and waits for payment
+	 * </pre>
+	 */
+	@And("^the order identified by (.*) is completed and waits for payment$")
+	public void order_completed_waiting_for_payment(@NonNull final String orderIdentifier)
+	{
+		final I_C_Order order = orderTable.get(orderIdentifier);
+		order.setDocAction(IDocument.ACTION_Complete);
+		documentBL.processEx(order, IDocument.ACTION_Complete, IDocument.STATUS_WaitingPayment);
+	}
+
+	/**
+	 * Puts a completed order into {@code C_Order.DocStatus}='WP' directly.
+	 * <p>
+	 * In production this state comes from a payment reservation: completing an order of a payment rule that needs one (e.g. PayPal) runs
+	 * {@code OrderPaymentReservationService.createPaymentReservationIfNeeded}, whose {@code PayPalPaymentProcessor.canReserveMoney} needs a PayPal
+	 * processor that the cucumber stack does not have. The state is the one {@code MOrder.completeIt} produces for it.
+	 *
+	 * @cucumber.example
+	 * <pre>
+	 * And the completed order identified by o_paypal is put into waiting for payment as a payment reservation would
+	 * </pre>
+	 */
+	@And("^the completed order identified by (.*) is put into waiting for payment as a payment reservation would$")
+	public void order_put_into_waiting_for_payment_like_a_payment_reservation(@NonNull final String orderIdentifier)
+	{
+		final I_C_Order order = orderTable.get(orderIdentifier);
+		assertThat(order.getDocStatus()).as("DocStatus of %s", orderIdentifier).isEqualTo(IDocument.STATUS_Completed);
+		order.setDocStatus(IDocument.STATUS_WaitingPayment);
+		saveRecord(order);
+	}
+
+	/**
+	 * Deactivates the order, as a user does by unticking {@code C_Order.IsActive} in the window.
+	 *
+	 * @cucumber.example
+	 * <pre>
+	 * And the order identified by o_1 is deactivated
+	 * </pre>
+	 */
+	@And("^the order identified by (.*) is deactivated$")
+	public void order_deactivated(@NonNull final String orderIdentifier)
+	{
+		final I_C_Order order = orderTable.get(orderIdentifier);
+		order.setIsActive(false);
+		saveRecord(order);
+	}
+
+	/**
+	 * Clears {@code C_Order.IsSOTrx} of the order, as legacy or imported data can have it.
+	 *
+	 * @cucumber.example
+	 * <pre>
+	 * And the order identified by o_1 is flagged as no sales order
+	 * </pre>
+	 */
+	@And("^the order identified by (.*) is flagged as no sales order$")
+	public void order_flagged_as_no_sales_order(@NonNull final String orderIdentifier)
+	{
+		// plain SQL: saving a changed IsSOTrx would run the purchase price list lookup of the order interceptors
+		final I_C_Order order = orderTable.get(orderIdentifier);
+		DB.executeUpdateAndThrowExceptionOnFail("UPDATE C_Order SET IsSOTrx='N' WHERE C_Order_ID=?", new Object[] { order.getC_Order_ID() }, ITrx.TRXNAME_None);
 	}
 
 	@And("^the order identified by (.*) cannot be (reactivated|completed|closed|voided|reversed)$")
@@ -702,6 +801,7 @@ public class C_Order_StepDef
 	public void completeOrder(final I_C_Order order)
 	{
 		order.setDocAction(IDocument.ACTION_Complete); // we need this because otherwise MOrder.completeIt() won't complete it
+		// not via DocumentProcessingInTrx: the simulated-deadlock scenarios need the engine's own deadlock retry
 		documentBL.processEx(order, IDocument.ACTION_Complete, IDocument.STATUS_Completed);
 		logger.info("Order {} was completed", order);
 	}
@@ -1079,6 +1179,8 @@ public class C_Order_StepDef
 	 *   <li>{@code C_DocType_ID} (optional) — identifier of the expected {@code C_DocType} of the order itself; unlike {@code DocBaseType},
 	 *       it does not fall back to {@code C_DocTypeTarget_ID}, so it detects an order that was completed without its {@code C_DocType_ID}</li>
 	 *   <li>{@code IsApproved} (optional) — expected approval flag</li>
+	 *   <li>{@code M_Tour_ID} (optional) — identifier of the expected {@code M_Tour}; {@code null} expects the order to have no tour</li>
+	 *   <li>{@code PreparationDate} (optional) — expected date as {@code LocalDate} in the org's time zone; {@code null} expects it to be empty</li>
 	 * </ul>
 	 */
 	@And("validate the created orders")
@@ -1090,34 +1192,43 @@ public class C_Order_StepDef
 	}
 
 	/**
-	 * Updates fields of a {@code C_Order} previously registered under an identifier.
+	 * Updates one or more already-created {@code C_Order} records (each resolved by its identifier), then saves —
+	 * so model interceptors / callouts fire on the changed columns (e.g. a shipper or order-date change triggers the
+	 * tour-planning lead-time recompute).
 	 *
-	 * <p>Required column:
-	 * <ul>
-	 *   <li>{@code C_Order_ID} – identifier of the order to update</li>
-	 * </ul>
-	 * Optional field columns (each applied only when present):
-	 * <ul>
-	 *   <li>{@code DocBaseType} + {@code DocSubType} – both together select a new C_DocType / C_DocTypeTarget</li>
-	 *   <li>{@code IsReprintOrderCheckup} – whether completing the order reprints the Bestellkontrolle</li>
-	 *   <li>{@code PaymentRule}</li>
-	 *   <li>{@code PreparationDate}</li>
-	 *   <li>{@code LC_Date}</li>
-	 *   <li>{@code POReference} – the customer's purchase-order reference; a {@code @Date@} placeholder
-	 *       in the value is resolved to the current timestamp, so a scenario can keep it unique across
-	 *       repeated local runs</li>
-	 *   <li>{@code DescriptionBottom} – text printed at the end of the order document. Deliberately NOT a
-	 *       creation-time column ({@code metasfresh contains C_Orders:} has no such field): setting
-	 *       {@code C_DocTypeTarget_ID}/{@code C_BPartner_ID} at creation re-derives it from the doc type's
-	 *       {@code DocumentNote} ({@code C_Order} model interceptor {@code updateDescriptionFromDocType}), so
-	 *       a value set at creation time is silently overwritten before the insert.</li>
-	 * </ul>
-	 *
-	 * <p>Example:
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>C_Order_ID</b> — (required, identifier-ref) the order to update, from a prior create step<br>
+	 *   <b>DocBaseType</b> + <b>DocSubType</b> — (optional, as a pair) select a new C_DocType / C_DocTypeTarget<br>
+	 *   <b>C_BPartner_ID</b> — (optional, identifier-ref) new business partner<br>
+	 *   <b>C_BPartner_Location_ID</b> — (optional, identifier-ref) new partner location<br>
+	 *   <b>M_Shipper_ID</b> — (optional, identifier-ref) new delivery route (Lieferweg)<br>
+	 *   <b>M_Tour_ID</b> — (optional, identifier-ref) new tour; the value {@code null} clears the tour<br>
+	 *   <b>DateOrdered</b> — (optional, local date yyyy-MM-dd) new order date<br>
+	 *   <b>DatePromised</b> — (optional, instant) note: setting it fires the order's preparation-date interceptor,
+	 *     which may recompute {@code PreparationDate}<br>
+	 *   <b>PreparationDate</b> — (optional, instant) the value {@code null} sets it empty<br>
+	 *   <b>LC_Date</b> — (optional, instant)<br>
+	 *   <b>PaymentRule</b> — (optional, string)<br>
+	 *   <b>POReference</b> — (optional, string) the customer's purchase-order reference; a {@code @Date@}
+	 *     placeholder in the value is resolved to the current timestamp, so a scenario can keep it unique across
+	 *     repeated local runs<br>
+	 *   <b>DescriptionBottom</b> — (optional, string) text printed at the end of the order document. Deliberately
+	 *     NOT a creation-time column ({@code metasfresh contains C_Orders:} has no such field): at creation,
+	 *     {@code C_DocTypeTarget_ID}/{@code C_BPartner_ID} re-derive it from the doc type's {@code DocumentNote}
+	 *     ({@code C_Order} model interceptor {@code updateDescriptionFromDocType}), so a value set at creation time
+	 *     is silently overwritten before the insert<br>
+	 *   <b>IsReprintOrderCheckup</b> — (optional, boolean) whether completing the order reprints the Bestellkontrolle<br>
+	 *   <b>IsPOReferenceBuyerOrderNo</b> — (optional, boolean) set in the same save as a {@code POReference}
+	 *     change when both columns are given<br>
+	 *   <b>AsUIAction</b> — (optional, boolean) {@code Y} saves the order as a user edit in the WebUI (flags the
+	 *     record as a manual user action, like {@code AsUIAction} of {@code update C_OrderLine:}); default {@code N}<br>
+	 * @cucumber.depends StepDefData: C_Order_StepDefData, M_Shipper_StepDefData, M_Tour_StepDefData, C_BPartner_StepDefData, C_BPartner_Location_StepDefData
+	 * @cucumber.example
 	 * <pre>
 	 * When update order
-	 *   | C_Order_ID | POReference    |
-	 *   | o_1        | PO_1234_@Date@ |
+	 *   | C_Order_ID | M_Shipper_ID  |
+	 *   | so         | leadTimeRoute |
 	 * </pre>
 	 */
 	@And("update order")
@@ -1159,8 +1270,16 @@ public class C_Order_StepDef
 				.ifPresent(order::setIsReprintOrderCheckup);
 		tableRow.getAsOptionalString(COLUMNNAME_PaymentRule)
 				.ifPresent(order::setPaymentRule);
-		tableRow.getAsOptionalInstant(COLUMNNAME_PreparationDate)
-				.ifPresent(expected -> order.setPreparationDate(Timestamp.from(expected)));
+		tableRow.getAsOptionalLocalDateTimestamp(COLUMNNAME_DateOrdered)
+				.ifPresent(order::setDateOrdered);
+		tableRow.getAsOptionalString(COLUMNNAME_PreparationDate)
+				.ifPresent(rawValue -> order.setPreparationDate(DataTableUtil.isNullPlaceholder(rawValue) ? null : Timestamp.from(tableRow.getAsInstant(COLUMNNAME_PreparationDate))));
+		tableRow.getAsOptionalInstant(I_C_Order.COLUMNNAME_DatePromised)
+				.ifPresent(datePromised -> order.setDatePromised(Timestamp.from(datePromised)));
+		tableRow.getAsOptionalIdentifier(I_C_Order.COLUMNNAME_M_Tour_ID)
+				.ifPresent(tourIdentifier -> order.setM_Tour_ID(tourIdentifier.isNullPlaceholder()
+						? -1
+						: tourIdentifier.lookupNotNullIn(tourTable).getM_Tour_ID()));
 		tableRow.getAsOptionalInstant(I_C_Order.COLUMNNAME_LC_Date)
 				.ifPresent(expected -> order.setLC_Date(Timestamp.from(expected)));
 		// getAsOptionalName (not ...String) so that a @Date@ placeholder in the value is resolved
@@ -1168,7 +1287,30 @@ public class C_Order_StepDef
 				.ifPresent(order::setPOReference);
 		tableRow.getAsOptionalString(I_C_Order.COLUMNNAME_DescriptionBottom)
 				.ifPresent(order::setDescriptionBottom);
-		saveRecord(order);
+		tableRow.getAsOptionalIdentifier(COLUMNNAME_M_Shipper_ID)
+				.map(shipperTable::get)
+				.map(shipperTable::extractIdFromRecord)
+				.map(ShipperId::getRepoId)
+				.ifPresent(order::setM_Shipper_ID);
+		tableRow.getAsOptionalBoolean(I_C_Order.COLUMNNAME_IsPOReferenceBuyerOrderNo)
+				.ifPresent(order::setIsPOReferenceBuyerOrderNo);
+		final boolean asUIAction = tableRow.getAsOptionalBoolean("AsUIAction").orElseFalse();
+		if (asUIAction)
+		{
+			InterfaceWrapperHelperUtils.set_ManualUserAction(order);
+		}
+		try
+		{
+			saveRecord(order);
+		}
+		finally
+		{
+			// also on a failed save: the flag lives on the cached PO and would leak into later, non-UI saves
+			if (asUIAction)
+			{
+				InterfaceWrapperHelperUtils.unset_ManualUserAction(order);
+			}
+		}
 
 		orderTable.putOrReplace(tableRow.getAsIdentifier(), order);
 	}
@@ -1199,11 +1341,12 @@ public class C_Order_StepDef
 	 *   <li>{@code DeliveryViaRule} — optional string</li>
 	 *   <li>{@code processed} — optional boolean</li>
 	 *   <li>{@code DocStatus} — optional string</li>
-	 *   <li>{@code poReference} — optional string</li>
+	 *   <li>{@code POReference} — optional string</li>
 	 *   <li>{@code InvoiceRule} — optional string</li>
 	 *   <li>{@code PaymentRule} — optional string</li>
 	 *   <li>{@code OPT.M_Warehouse_ID.Identifier} — optional identifier; resolved via {@link de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDefData};
 	 *       when absent the warehouse is not validated</li>
+	 *   <li>{@code IsPOReferenceBuyerOrderNo} — optional boolean</li>
 	 *   <li>(plus further optional columns: AD_User_ID, Bill_BPartner_ID, Bill_Location_ID, Bill_User_ID, EMail,
 	 *       ExternalId, ExternalSystem, AD_InputDataSource_ID, IsDropShip, DropShip_*, IsUseHandOver_Location,
 	 *       HandOver_*, C_Incoterms, IncotermLocation, C_PromotionCode_ID, C_PromotionCode2_ID, C_Project_ID, LC_Date)</li>
@@ -1212,7 +1355,7 @@ public class C_Order_StepDef
 	 * @cucumber.example
 	 * <pre>
 	 * And validate the created orders:
-	 *   | C_Order_ID   | C_BPartner_ID | DateOrdered | DocBaseType | currencyCode | DeliveryRule | DeliveryViaRule | poReference | processed | DocStatus | OPT.M_Warehouse_ID.Identifier |
+	 *   | C_Order_ID   | C_BPartner_ID | DateOrdered | DocBaseType | currencyCode | DeliveryRule | DeliveryViaRule | POReference | processed | DocStatus | OPT.M_Warehouse_ID.Identifier |
 	 *   | order_S30235 | bp_S30235     | 2021-04-16  | SOO         | EUR          | F            | S               | S30235_01   | true      | CO        | pickingWH                     |
 	 * </pre>
 	 */
@@ -1383,6 +1526,9 @@ public class C_Order_StepDef
 		row.getAsOptionalString(COLUMNNAME_POReference)
 				.ifPresent(poReference -> softly.assertThat(order.getPOReference()).as("POReference for Identifier=%s", identifierStr).isEqualTo(poReference));
 
+		row.getAsOptionalBoolean(I_C_Order.COLUMNNAME_IsPOReferenceBuyerOrderNo)
+				.ifPresent(expected -> softly.assertThat(order.isPOReferenceBuyerOrderNo()).as("IsPOReferenceBuyerOrderNo for Identifier=%s", identifierStr).isEqualTo(expected));
+
 		row.getAsOptionalString(I_ExternalSystem.Table_Name + "." + I_ExternalSystem.COLUMNNAME_Value)
 				.ifPresent(externalSystemValue -> {
 					final ExternalSystemId externalSystemId = externalSystemRepository.getIdByType(ExternalSystemType.ofValue(externalSystemValue));
@@ -1485,12 +1631,37 @@ public class C_Order_StepDef
 					}
 				});
 
-		row.getAsOptionalLocalDate(COLUMNNAME_PreparationDate)
-				.ifPresent(preparationDate -> {
-					final ZoneId zoneId = orgDAO.getTimeZone(orgId);
-					softly.assertThat(TimeUtil.asLocalDate(order.getPreparationDate(), zoneId))
-							.as("PreparationDate for Identifier=%s", identifierStr)
-							.isEqualTo(preparationDate);
+		row.getAsOptionalString(COLUMNNAME_PreparationDate)
+				.ifPresent(rawValue -> {
+					if (DataTableUtil.isNullPlaceholder(rawValue))
+					{
+						softly.assertThat(order.getPreparationDate())
+								.as("PreparationDate should be empty for Identifier=%s", identifierStr)
+								.isNull();
+					}
+					else
+					{
+						final ZoneId zoneId = orgDAO.getTimeZone(orgId);
+						softly.assertThat(TimeUtil.asLocalDate(order.getPreparationDate(), zoneId))
+								.as("PreparationDate for Identifier=%s", identifierStr)
+								.isEqualTo(row.getAsLocalDate(COLUMNNAME_PreparationDate));
+					}
+				});
+
+		row.getAsOptionalIdentifier(I_C_Order.COLUMNNAME_M_Tour_ID)
+				.ifPresent(tourIdentifier -> {
+					if (tourIdentifier.isNullPlaceholder())
+					{
+						softly.assertThat(order.getM_Tour_ID())
+								.as("M_Tour_ID should be empty for Identifier=%s", identifierStr)
+								.isLessThanOrEqualTo(0);
+					}
+					else
+					{
+						softly.assertThat(order.getM_Tour_ID())
+								.as("M_Tour_ID for Identifier=%s", identifierStr)
+								.isEqualTo(tourIdentifier.lookupNotNullIn(tourTable).getM_Tour_ID());
+					}
 				});
 
 		row.getAsOptionalString(COLUMNNAME_Description)
@@ -1660,6 +1831,37 @@ public class C_Order_StepDef
 		}
 	}
 
+	/**
+	 * Copies an order header without lines, the way the subscription contract change does it.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>C_Order_ID.Identifier</b> — (required, identifier-ref) the order to copy<br>
+	 *   <b>CopiedOrder.C_Order_ID.Identifier</b> — (required) alias for the copy<br>
+	 * @cucumber.depends StepDefData: C_Order_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * When C_Order header is copied the way a contract change does it
+	 *   | C_Order_ID.Identifier | CopiedOrder.C_Order_ID.Identifier |
+	 *   | order_1               | copiedOrder                       |
+	 * </pre>
+	 */
+	@When("C_Order header is copied the way a contract change does it")
+	public void copy_order_header_like_contract_change(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(row -> {
+			final I_C_Order order = row.getAsIdentifier(COLUMNNAME_C_Order_ID).lookupNotNullIn(orderTable);
+
+			final I_C_Order copiedOrder = LegacyOrderCopyCommand.builder()
+					.originalOrder(order)
+					.copyLines(false)
+					.build()
+					.execute();
+
+			row.getAsIdentifier("CopiedOrder." + COLUMNNAME_C_Order_ID).putOrReplace(orderTable, copiedOrder);
+		});
+	}
+
 	@NonNull
 	private Boolean retrieveOrder(@NonNull final Map<String, String> row)
 	{
@@ -1682,6 +1884,39 @@ public class C_Order_StepDef
 
 		orderTable.putOrReplace(orderIdentifier, orderRecord);
 		return true;
+	}
+
+	/**
+	 * Generates a random 5-digit document number per row and stores it in the REST context variable named in the row, so a scenario
+	 * gets numbers that no earlier run left in the database, instead of hard-coded ones.
+	 * A number is never used twice and never matches an existing {@code C_Order.DocumentNo} or {@code C_Invoice.DocumentNo}.
+	 * The variables are used as {@code @name@} in {@code C_Orders}/{@code C_Invoice} {@code DocumentNo} and in the CAMT doc string.
+	 * <pre>{@code
+	 * Given generate unique 5-digit document numbers into the REST context variables:
+	 *   | REST.Context |
+	 *   | om_no_1      |
+	 * }</pre>
+	 */
+	@Given("generate unique 5-digit document numbers into the REST context variables:")
+	public void generateUniqueDocumentNumbers(@NonNull final DataTable dataTable)
+	{
+		final Set<String> usedInThisCall = new HashSet<>();
+		DataTableRows.of(dataTable).forEach(row -> {
+			final String variableName = row.getAsString("REST.Context");
+			String documentNo;
+			do
+			{
+				documentNo = String.valueOf(ThreadLocalRandom.current().nextInt(10_000, 100_000));
+			}
+			while (!usedInThisCall.add(documentNo) || isDocumentNoInUse(documentNo));
+			restTestContext.setVariable(variableName, documentNo);
+		});
+	}
+
+	private boolean isDocumentNoInUse(@NonNull final String documentNo)
+	{
+		return queryBL.createQueryBuilder(I_C_Order.class).addEqualsFilter(COLUMNNAME_DocumentNo, documentNo).create().anyMatch()
+				|| queryBL.createQueryBuilder(I_C_Invoice.class).addEqualsFilter(I_C_Invoice.COLUMNNAME_DocumentNo, documentNo).create().anyMatch();
 	}
 
 	@And("store order-values in TestContext")

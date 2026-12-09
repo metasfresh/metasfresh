@@ -22,7 +22,9 @@ package org.adempiere.archive.api;
  * #L%
  */
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import de.metas.process.AdProcessId;
 import de.metas.user.UserId;
 import de.metas.util.ISingletonService;
 import lombok.NonNull;
@@ -32,6 +34,7 @@ import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_AD_Archive;
 
 import javax.annotation.Nullable;
+import java.util.Collection;
 import java.util.List;
 import java.util.Properties;
 
@@ -59,6 +62,14 @@ public interface IArchiveDAO extends ISingletonService
 	List<I_AD_Archive> retrieveLastArchives(Properties ctx, TableRecordReference recordRef, QueryLimit limit);
 
 	/**
+	 * Batch variant of {@link #retrieveLastArchives(Properties, TableRecordReference, QueryLimit)} with limit one:
+	 * the newest active archive per given record (by {@code Created}, then by ID), in two queries for all records.
+	 *
+	 * @return records without an active archive are not in the map
+	 */
+	ImmutableMap<TableRecordReference, I_AD_Archive> retrieveLastArchivesByRecordRef(@NonNull Collection<TableRecordReference> recordRefs);
+
+	/**
 	 * Retrieves the archive with given ID and which is linked to given recordRef.
 	 *
 	 * NOTE: might look a bit redundant that we require the ID and the recordRef but we do that to make sure that given ID is for that recordRef (validation).
@@ -75,11 +86,23 @@ public interface IArchiveDAO extends ISingletonService
 	@Nullable
 	<T> T retrieveReferencedModel(I_AD_Archive archive, Class<T> modelClass);
 
+	@Nullable
 	I_AD_Archive retrieveArchive(ArchiveId archiveId);
+
+	/**
+	 * @return IDs without an archive are not in the map
+	 */
+	ImmutableMap<ArchiveId, I_AD_Archive> retrieveArchivesByIds(@NonNull Collection<ArchiveId> archiveIds);
 
 	void updatePrintedRecords(ImmutableSet<ArchiveId> ids, UserId userId);
 
 	<T extends I_AD_Archive> T retrieveArchive(@NonNull ArchiveId archiveId, @NonNull Class<T> modelClass);
 
 	void updatePOReferenceIfExists(@NonNull TableRecordReference recordReference, @Nullable String poReference);
+
+	/**
+	 * @param processId if not {@code null}, only archives of this {@code AD_Archive.AD_Process_ID} are counted
+	 * @return the number of active archives of the given record
+	 */
+	int countArchives(@NonNull TableRecordReference recordRef, @Nullable AdProcessId processId);
 }

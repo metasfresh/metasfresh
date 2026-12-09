@@ -2,15 +2,20 @@ package de.metas.frontend_testing.expectations;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+import de.metas.costing.ICurrentCostsRepository;
 import de.metas.document.engine.DocStatus;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.IHandlingUnitsBL;
+import de.metas.handlingunits.IHandlingUnitsDAO;
 import de.metas.handlingunits.generichumodel.HUType;
 import de.metas.handlingunits.inout.IHUInOutDAO;
 import de.metas.handlingunits.inventory.Inventory;
 import de.metas.handlingunits.inventory.InventoryService;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_M_InventoryLine;
+import de.metas.handlingunits.model.I_M_Inventory_Candidate;
+import de.metas.handlingunits.model.I_M_HU_Item;
 import de.metas.handlingunits.model.I_M_ShipmentSchedule_QtyPicked;
 import de.metas.handlingunits.model.I_PP_Order_Qty;
 import de.metas.handlingunits.picking.job.model.PickingJob;
@@ -28,12 +33,15 @@ import de.metas.inout.IInOutDAO;
 import de.metas.inout.InOutId;
 import de.metas.invoice.InvoiceId;
 import de.metas.invoice.service.IInvoiceDAO;
+import de.metas.inout.InOutLineId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleAllocBL;
 import de.metas.inoutcandidate.api.IShipmentScheduleAllocDAO;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
+import de.metas.inoutcandidate.api.ShipmentScheduleAllocQuery;
 import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.inventory.InventoryCandidateService;
 import de.metas.inventory.InventoryId;
 import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.invoicecandidate.api.IInvoiceCandDAO;
@@ -45,13 +53,19 @@ import de.metas.order.compensationGroup.OrderGroupRepository;
 import de.metas.material.planning.pporder.IPPOrderBOMDAO;
 import de.metas.material.planning.pporder.PPOrderUtil;
 import de.metas.picking.api.PickingSlotId;
+import de.metas.pos.POSCardPaymentStatus;
 import de.metas.pos.POSCashJournal;
 import de.metas.pos.POSOrder;
 import de.metas.pos.POSOrderQuery;
 import de.metas.pos.POSOrdersRepository;
+import de.metas.pos.POSPaymentId;
 import de.metas.pos.POSService;
 import de.metas.pos.POSTerminalId;
+import de.metas.pos.invoice_settlement.card.POSInvoiceCardSettlement;
+import de.metas.pos.invoice_settlement.card.POSInvoiceCardSettlementRepository;
 import de.metas.pos.returns.POSReturnRepository;
+import de.metas.printing.api.IPrintingDAO;
+import de.metas.process.AdProcessId;
 import de.metas.product.ProductId;
 import de.metas.quantity.StockQtyAndUOMQty;
 import de.metas.tax.api.ITaxDAO;
@@ -66,6 +80,8 @@ import de.metas.util.lang.Percent;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.mm.attributes.AttributeSetInstanceId;
+import org.adempiere.mm.attributes.api.IAttributeSetInstanceBL;
 import org.adempiere.mm.attributes.api.ImmutableAttributeSet;
 import org.adempiere.mmovement.MovementLineQuery;
 import org.adempiere.mmovement.api.IMovementDAO;
@@ -81,13 +97,20 @@ import org.compiere.model.I_C_InvoiceLine;
 import org.compiere.model.I_M_InOut;
 import org.compiere.model.I_M_InOutLine;
 import org.eevolution.api.PPOrderBOMLineId;
+import lombok.Value;
+import org.adempiere.archive.api.IArchiveDAO;
+import org.adempiere.util.lang.impl.TableRecordReference;
 import org.eevolution.api.PPOrderId;
 import org.springframework.stereotype.Component;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -100,6 +123,7 @@ public class AssertExpectationsCommandServices
 	@NonNull private final IShipmentScheduleAllocDAO shipmentScheduleAllocDAO = Services.get(IShipmentScheduleAllocDAO.class);
 	@NonNull private final IShipmentScheduleInvalidateRepository invalidationRepository = Services.get(IShipmentScheduleInvalidateRepository.class);
 	@NonNull public final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
+	@NonNull private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
 	@NonNull private final IHUPPOrderQtyDAO huPPOrderQtyDAO = Services.get(IHUPPOrderQtyDAO.class);
 	@NonNull private final IHUInOutDAO huInOutDAO = Services.get(IHUInOutDAO.class);
 	@NonNull private final IInOutDAO inOutDAO = Services.get(IInOutDAO.class);
@@ -111,8 +135,13 @@ public class AssertExpectationsCommandServices
 	@NonNull private final ITaxDAO taxDAO = Services.get(ITaxDAO.class);
 	@NonNull private final IAllocationDAO allocationDAO = Services.get(IAllocationDAO.class);
 	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
+	@NonNull private final IAttributeSetInstanceBL attributeSetInstanceBL = Services.get(IAttributeSetInstanceBL.class);
 	@NonNull private final InventoryService inventoryService;
+	@NonNull private final InventoryCandidateService inventoryCandidateService;
+	@NonNull public final ICurrentCostsRepository currentCostsRepository;
 	@NonNull private final IPPOrderBOMDAO ppOrderBOMDAO = Services.get(IPPOrderBOMDAO.class);
+	@NonNull private final IArchiveDAO archiveDAO = Services.get(IArchiveDAO.class);
+	@NonNull private final IPrintingDAO printingDAO = Services.get(IPrintingDAO.class);
 	@NonNull private final PickingJobService pickingJobService;
 	@NonNull private final HUQRCodesService huQRCodeService;
 	@NonNull private final PickingSlotService pickingSlotService;
@@ -120,6 +149,7 @@ public class AssertExpectationsCommandServices
 	@NonNull private final POSOrdersRepository posOrdersRepository;
 	@NonNull private final POSReturnRepository posReturnRepository;
 	@NonNull private final POSService posService;
+	@NonNull private final POSInvoiceCardSettlementRepository posInvoiceCardSettlementRepository;
 
 	public PickingJob getPickingJobById(final PickingJobId pickingJobId)
 	{
@@ -186,6 +216,11 @@ public class AssertExpectationsCommandServices
 		return handlingUnitsBL.getSingleHUProductStorage(hu);
 	}
 
+	public ImmutableAttributeSet getAsiAttributes(@NonNull final AttributeSetInstanceId asiId)
+	{
+		return attributeSetInstanceBL.getImmutableAttributeSetById(asiId);
+	}
+
 	public ImmutableAttributeSet getAttributes(@NonNull final I_M_HU hu)
 	{
 		return handlingUnitsBL.getImmutableAttributeSet(hu);
@@ -223,6 +258,19 @@ public class AssertExpectationsCommandServices
 	public List<I_M_HU> getIncludedHUs(@NonNull final HuId huId)
 	{
 		return handlingUnitsBL.retrieveIncludedHUs(huId);
+	}
+
+	/**
+	 * @return the TU count of the packing instruction item (of the parent LU) via which the given HU is attached to its LU,
+	 * or {@code null} if the HU has no parent item or that item has no packing instruction item
+	 */
+	@Nullable
+	public Integer getParentPIItemQtyTUs(@NonNull final HuId huId)
+	{
+		final I_M_HU_Item parentItem = handlingUnitsDAO.retrieveParentItem(handlingUnitsBL.getById(huId));
+		return parentItem != null && parentItem.getM_HU_PI_Item_ID() > 0
+				? parentItem.getM_HU_PI_Item().getQty().intValueExact()
+				: null;
 	}
 
 	public List<I_M_HU> getCUs(final HuId huId) {return handlingUnitsBL.getVHUs(huId);}
@@ -288,6 +336,16 @@ public class AssertExpectationsCommandServices
 				.collect(ImmutableList.toImmutableList());
 	}
 
+	public List<I_M_Inventory_Candidate> getInventoryCandidatesByHUId(@NonNull final HuId huId)
+	{
+		return inventoryCandidateService.getInventoryCandidatesByHUId(huId);
+	}
+
+	public int countActiveHUsByProductId(@NonNull final ProductId productId)
+	{
+		return handlingUnitsBL.countActiveHUsByProductId(productId);
+	}
+
 	public Inventory getInventoryById(@NonNull final InventoryId inventoryId)
 	{
 		return inventoryService.getById(inventoryId);
@@ -335,6 +393,21 @@ public class AssertExpectationsCommandServices
 	public I_C_Order getOrderById(@NonNull final OrderId orderId)
 	{
 		return orderDAO.getById(orderId);
+	}
+
+	public List<POSCardPaymentStatus> getCardPaymentStatusesByTerminalId(@NonNull final POSTerminalId posTerminalId)
+	{
+		return posOrdersRepository.listCardPaymentStatusesByTerminalId(posTerminalId);
+	}
+
+	public List<String> getIssueErrorCodesByPaymentId(@NonNull final POSPaymentId posPaymentId)
+	{
+		return posOrdersRepository.listIssueErrorCodesByPaymentId(posPaymentId);
+	}
+
+	public List<POSInvoiceCardSettlement> getCardSettlementsByInvoiceId(@NonNull final InvoiceId invoiceId)
+	{
+		return posInvoiceCardSettlementRepository.listByInvoiceId(invoiceId);
 	}
 
 	public List<I_C_Invoice> getInvoicesByOrderId(@NonNull final OrderId orderId)
@@ -440,5 +513,71 @@ public class AssertExpectationsCommandServices
 	{
 		return posService.getCurrentCashJournal(posTerminalId)
 				.orElseThrow(() -> new AdempiereException("No open cash journal for POS terminal " + posTerminalId));
+	}
+
+	/**
+	 * @return one entry per active picked-qty record ({@code M_ShipmentSchedule_QtyPicked}) of the given LU ({@code M_LU_HU_ID});
+	 * {@code docStatus} is the {@code M_InOut.DocStatus} of the record's shipment line, or {@code null} if no shipment line exists yet.
+	 */
+	public List<ShipmentAllocation> getShipmentAllocationsByLU(@NonNull final HuId luId)
+	{
+		final List<I_M_ShipmentSchedule_QtyPicked> allocs = new ArrayList<>();
+		// the query requires an explicit shipped / not-shipped selector, so we ask for both
+		for (final boolean alreadyShipped : new boolean[] { true, false })
+		{
+			allocs.addAll(shipmentScheduleAllocDAO.list(
+					I_M_ShipmentSchedule_QtyPicked.class,
+					ShipmentScheduleAllocQuery.builder().onlyLUIds(ImmutableSet.of(luId)).alreadyShipped(alreadyShipped).build()));
+		}
+
+		final Set<InOutLineId> inOutLineIds = allocs.stream()
+				.map(alloc -> InOutLineId.ofRepoIdOrNull(alloc.getM_InOutLine_ID()))
+				.filter(Objects::nonNull)
+				.collect(Collectors.toSet());
+		final Map<InOutLineId, I_M_InOutLine> linesById = inOutDAO.getLinesByIds(inOutLineIds, I_M_InOutLine.class).stream()
+				.collect(Collectors.toMap(line -> InOutLineId.ofRepoId(line.getM_InOutLine_ID()), line -> line));
+		final Set<InOutId> inOutIds = linesById.values().stream()
+				.map(line -> InOutId.ofRepoId(line.getM_InOut_ID()))
+				.collect(Collectors.toSet());
+		final Map<InOutId, I_M_InOut> inOutsById = inOutDAO.getByIds(inOutIds, I_M_InOut.class).stream()
+				.collect(Collectors.toMap(inout -> InOutId.ofRepoId(inout.getM_InOut_ID()), inout -> inout));
+
+		final ArrayList<ShipmentAllocation> result = new ArrayList<>();
+		for (final I_M_ShipmentSchedule_QtyPicked alloc : allocs)
+		{
+			final HuId tuId = HuId.ofRepoIdOrNull(alloc.getM_TU_HU_ID());
+			final InOutLineId lineId = InOutLineId.ofRepoIdOrNull(alloc.getM_InOutLine_ID());
+			final I_M_InOutLine line = lineId != null ? linesById.get(lineId) : null;
+			final I_M_InOut inout = line != null ? inOutsById.get(InOutId.ofRepoId(line.getM_InOut_ID())) : null;
+			result.add(new ShipmentAllocation(tuId, inout != null ? DocStatus.ofNullableCode(inout.getDocStatus()) : null));
+		}
+		return result;
+	}
+
+	@Value
+	public static class ShipmentAllocation
+	{
+		/** {@code M_ShipmentSchedule_QtyPicked.M_TU_HU_ID}; may be null */
+		@Nullable HuId tuId;
+		/** {@code M_InOut.DocStatus} of the shipment; null if no shipment line yet */
+		@Nullable DocStatus docStatus;
+
+		public boolean isShipmentCompleted() {return docStatus != null && docStatus.isCompleted();}
+	}
+
+	/**
+	 * @param processId if not {@code null}, only archives of this {@code AD_Archive.AD_Process_ID} are counted
+	 */
+	public int countArchivesOfHU(@NonNull final HuId huId, @Nullable final AdProcessId processId)
+	{
+		return archiveDAO.countArchives(TableRecordReference.of(I_M_HU.Table_Name, huId), processId);
+	}
+
+	/**
+	 * @return the number of {@code C_Printing_Queue} records of the HU's {@code AD_Archive} records (only of the given process, if set)
+	 */
+	public int countPrintingQueueRecordsOfHU(@NonNull final HuId huId, @Nullable final AdProcessId processId)
+	{
+		return printingDAO.countPrintingQueueItems(TableRecordReference.of(I_M_HU.Table_Name, huId), processId);
 	}
 }

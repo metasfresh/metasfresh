@@ -1,4 +1,4 @@
-import { test } from "../../../playwright.config";
+import { test, POS_SCREEN } from "../../../playwright.config";
 import { allure } from 'allure-playwright';
 import { Backend } from "../../utils/screens/Backend";
 import { LoginScreen } from "../../utils/screens/LoginScreen";
@@ -7,6 +7,9 @@ import { POSOrderPanel } from "../../utils/screens/pos/POSOrderPanel";
 import { POSReturnPanel } from "../../utils/screens/pos/POSReturnPanel";
 import { POSCashJournalModals } from "../../utils/screens/pos/POSCashJournalModals";
 import { generateEAN13 } from "../../utils/ean13";
+
+// POS keeps the larger Pixel 5 screen (see POS_SCREEN in playwright.config.js).
+test.use(POS_SCREEN);
 
 // de_DE login: rendered amounts/quantities use comma decimals (see exactTextMatch in posText.js).
 //

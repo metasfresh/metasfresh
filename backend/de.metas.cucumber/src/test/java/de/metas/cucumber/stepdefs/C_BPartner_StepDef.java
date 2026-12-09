@@ -96,6 +96,7 @@ import static de.metas.contracts.bpartner.process.C_BPartner_MoveToAnotherOrg_Pr
 import static de.metas.cucumber.stepdefs.StepDefConstants.ORG_ID;
 import static de.metas.cucumber.stepdefs.StepDefConstants.TABLECOLUMN_IDENTIFIER;
 import static de.metas.invoicecandidate.model.I_C_BPartner.COLUMNNAME_PO_InvoiceLine_Aggregation_ID;
+import static de.metas.invoicecandidate.model.I_C_BPartner.COLUMNNAME_SO_InvoiceLine_Aggregation_ID;
 import static de.metas.invoicecandidate.model.I_C_BPartner.COLUMNNAME_SO_Invoice_Aggregation_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.compiere.model.I_C_BPartner.COLUMNNAME_AD_Language;
@@ -268,6 +269,7 @@ public class C_BPartner_StepDef
 	 *                   <b>Name</b> — (optional) new partner name<br>
 	 *                   <b>IsActive</b> — (optional) {@code Y}/{@code N}; activates or deactivates the partner<br>
 	 *                   <b>SO_DocTypeTarget_ID</b> — (optional) step-def identifier of the C_DocType (e.g. from {@code load C_DocType:}) to set as the partner's sales order type<br>
+	 *                   <b>IsEInvoiceRecipeint</b> — (optional) {@code Y}/{@code N}; marks the partner as an e-invoice recipient (note: column name is misspelled in the DB)<br>
 	 * @cucumber.example
 	 * <pre>
 	 * And update C_BPartner:
@@ -451,6 +453,13 @@ public class C_BPartner_StepDef
 			bPartnerRecord.setC_PaymentTerm_ID(paymentTermRepository.retrievePaymentTermIdNotNull(PaymentTermQuery.builder()
 					.value(paymentTermValue)
 					.build()).getRepoId());
+		}
+		else
+		{
+			// identifier of a payment term created by "metasfresh contains C_PaymentTerm"; unknown identifiers fail
+			row.getAsOptionalIdentifier(I_C_BPartner.COLUMNNAME_C_PaymentTerm_ID)
+					.map(paymentTermTable::getId)
+					.ifPresent(paymentTermId -> bPartnerRecord.setC_PaymentTerm_ID(paymentTermId.getRepoId()));
 		}
 
 		final String paymentTermPOValue = row.getAsOptionalString(I_C_BPartner.COLUMNNAME_PO_PaymentTerm_ID + ".Value").orElse(null);
@@ -638,6 +647,8 @@ public class C_BPartner_StepDef
 				.filter(EmptyUtil::isNotBlank)
 				.ifPresent(bPartner::setPO_InvoiceRule);
 
+		row.getAsOptionalBoolean(I_C_BPartner.COLUMNNAME_IsEInvoiceRecipeint).ifPresent(bPartner::setIsEInvoiceRecipeint);
+
 		row.getAsOptionalIdentifier(COLUMNNAME_M_PricingSystem_ID)
 				.map(pricingSystemTable::get)
 				.ifPresent(pricingSystem -> bPartner.setM_PricingSystem_ID(pricingSystem.getM_PricingSystem_ID()));
@@ -645,6 +656,10 @@ public class C_BPartner_StepDef
 		row.getAsOptionalIdentifier(COLUMNNAME_SO_Invoice_Aggregation_ID)
 				.map(aggregationTable::get)
 				.ifPresent(aggregationRecord -> bPartner.setSO_Invoice_Aggregation_ID(aggregationRecord.getC_Aggregation_ID()));
+
+		row.getAsOptionalIdentifier(COLUMNNAME_SO_InvoiceLine_Aggregation_ID)
+				.map(aggregationTable::get)
+				.ifPresent(aggregationRecord -> bPartner.setSO_InvoiceLine_Aggregation_ID(aggregationRecord.getC_Aggregation_ID()));
 
 		row.getAsOptionalIdentifier(COLUMNNAME_PO_InvoiceLine_Aggregation_ID)
 				.map(aggregationTable::get)

@@ -22,6 +22,7 @@ package org.adempiere.archive.api.impl;
  * #L%
  */
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.service.IBPartnerBL;
@@ -62,6 +63,7 @@ import org.compiere.util.Env;
 import org.springframework.core.io.Resource;
 
 import java.io.InputStream;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
@@ -390,6 +392,24 @@ public class ArchiveBL implements IArchiveBL
 			@NonNull final TableRecordReference reference)
 	{
 		return getLastArchive(reference).map(AdArchive::getArchiveDataAsResource);
+	}
+
+	@Override
+	public ImmutableMap<TableRecordReference, I_AD_Archive> getLastArchiveRecordsByRecordRef(@NonNull final Collection<TableRecordReference> recordRefs)
+	{
+		return archiveDAO.retrieveLastArchivesByRecordRef(recordRefs);
+	}
+
+	@Override
+	public Optional<I_AD_Archive> getArchiveRecordById(@NonNull final ArchiveId archiveId)
+	{
+		return Optional.ofNullable(archiveDAO.retrieveArchive(archiveId));
+	}
+
+	@Override
+	public ImmutableMap<ArchiveId, I_AD_Archive> getArchiveRecordsByIds(@NonNull final Collection<ArchiveId> archiveIds)
+	{
+		return archiveDAO.retrieveArchivesByIds(archiveIds);
 	}
 
 	@Override

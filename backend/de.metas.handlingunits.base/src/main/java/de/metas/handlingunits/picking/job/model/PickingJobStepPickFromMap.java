@@ -20,6 +20,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 import java.util.function.UnaryOperator;
 
 @EqualsAndHashCode
@@ -58,6 +59,8 @@ public class PickingJobStepPickFromMap
 	{
 		return map.keySet();
 	}
+
+	public Stream<PickingJobStepPickFrom> stream() {return map.values().stream();}
 
 	public PickingJobStepPickFrom getMainPickFrom() {return getPickFrom(PickingJobStepPickFromKey.MAIN);}
 
@@ -139,6 +142,19 @@ public class PickingJobStepPickFromMap
 				.filter(pickedTo -> pickedTo.getQtyPicked().signum() > 0)
 				.map(PickingJobStepPickedTo::getPickedHuIds)
 				.flatMap(List::stream)
+				.collect(ImmutableList.toImmutableList());
+	}
+
+	@NonNull
+	public List<HUInfo> getPickedHUInfos()
+	{
+		return map.values()
+				.stream()
+				.map(PickingJobStepPickFrom::getPickedTo)
+				.filter(Objects::nonNull)
+				.filter(pickedTo -> pickedTo.getQtyPicked().signum() > 0)
+				.flatMap(pickedTo -> pickedTo.getActualPickedHUs().stream())
+				.map(PickingJobStepPickedToHU::getActualPickedHU)
 				.collect(ImmutableList.toImmutableList());
 	}
 

@@ -49,7 +49,6 @@ import de.metas.handlingunits.picking.job.model.TUPickingTarget;
 import de.metas.handlingunits.picking.job.service.commands.get_next_eligible_line.GetNextEligibleLineToPackRequest;
 import de.metas.handlingunits.picking.job.service.commands.get_next_eligible_line.GetNextEligibleLineToPackResponse;
 import de.metas.handlingunits.qrcodes.model.HUQRCode;
-import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.handlingunits.serialno.SerialNoSet;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.TranslatableStrings;
@@ -74,6 +73,7 @@ import de.metas.picking.workflow.handlers.activity_handlers.CompletePickingWFAct
 import de.metas.picking.workflow.handlers.activity_handlers.SetPickFromHUWFActivityHandler;
 import de.metas.picking.workflow.handlers.activity_handlers.SetPickingSlotWFActivityHandler;
 import de.metas.picking.workflow.lauchers.PickingWorkflowLaunchersProvider;
+import de.metas.quantity.Quantity;
 import de.metas.rest_workflows.facets.WorkflowLaunchersFacetGroupList;
 import de.metas.rest_workflows.facets.WorkflowLaunchersFacetQuery;
 import de.metas.picking.rest_api.json.JsonUnpickResolveRequest;
@@ -104,6 +104,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
 
@@ -130,7 +131,6 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 	@NonNull private final PickingWorkflowLaunchersProvider wfLaunchersProvider;
 	@NonNull private final DisplayValueProviderService displayValueProviderService;
 	@NonNull private final PackedHUCarrierAdviseService packedHUCarrierAdviseService;
-	@NonNull private final HUQRCodesService huQRCodesService;
 
 	@Override
 	public MobileApplicationId getApplicationId() {return APPLICATION_ID;}
@@ -146,7 +146,6 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 				.showFilters(true)
 				.showFilterByQRCode(profile.isFilterByBarcode())
 				.showFilterByQtyAvailableAtPickFromLocator(true)
-				.applicationParameter("allowQuickPackAll", profile.isAllowQuickPackAll())
 				.applicationParameter("massPrinting", profile.isMassPrinting())
 				.applicationParameter("isShowQtyAvailableForLines", profile.isShowQtyAvailableForLines())
 				.build();
@@ -487,15 +486,11 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 				// REST→domain boundary, so the picking command works with a typed GRAISet instead of re-parsing.
 				.graiCodes(json.getGraiCodes() != null ? GRAISet.parseStrings(json.getGraiCodes()) : null)
 				.isShelfLifeConfirmed(json.isShelfLifeConfirmed())
+				.cuLabel(json.getCuLabel())
 				//
-				// Any supported HU label may identify the unpack target - a metasfresh global QR code, a
-				// configured scannable code format, or the plain M_HU.Value / ExternalBarcode printed on the
-				// unit. Resolving through the shared bridge keeps this in step with the pick-from side, which
-				// has always accepted all of them. A skipped target scan stays legal (unpick to the floor),
-				// so the blank-tolerant Optional chain is preserved.
+				// A skipped target scan stays legal (unpick to the floor).
 				.unpickToTargetQRCode(StringUtils.trimBlankToOptional(json.getUnpickToTargetQRCode())
 						.map(ScannedCode::ofString)
-						.map(huQRCodesService::getQRCodeByScannedCode)
 						.orElse(null))
 				.unpickProductId(ProductId.ofNullableString(json.getUnpickProductId()))
 				.qtyToUnpick(json.getUnpickQty())
@@ -743,5 +738,15 @@ public class PickingMobileApplication implements WorkflowBasedMobileApplication
 			@NonNull final UserId callerId)
 	{
 		return pickingJobRestService.resolvePickFromHU(toPickingJobId(wfProcessId), lineId, scannedCode, callerId);
+	}
+
+	@NonNull
+	public Optional<Quantity> getHUQtyInLineUOMIfPickLimitedToHUQty(
+			@NonNull final WFProcessId wfProcessId,
+			@NonNull final PickingJobLineId lineId,
+			@NonNull final HuId huId,
+			@NonNull final UserId callerId)
+	{
+		return pickingJobRestService.getHUQtyInLineUOMIfPickLimitedToHUQty(toPickingJobId(wfProcessId), lineId, huId, callerId);
 	}
 }

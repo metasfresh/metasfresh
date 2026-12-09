@@ -245,9 +245,9 @@
 		<variableExpression><![CDATA[($F{attributes}.isEmpty() || $F{attributes} == null ) ? null:"showAttr"]]></variableExpression>
 		<initialValueExpression><![CDATA[0]]></initialValueExpression>
 	</variable>
-	<variable name="weightSum" class="java.math.BigDecimal" calculation="Sum">
+	<!-- weightTotal adds catchweight (the whole delivery note's weight) once per m_inout_id group; this relies on the rows of one delivery note being contiguous (ORDER BY io.DateFrom, io.DocNo in Docs_Sales_Invoice_Details). -->
+	<variable name="weightTotal" class="java.math.BigDecimal" incrementType="Group" incrementGroup="m_inout_id" calculation="Sum">
 		<variableExpression><![CDATA[$F{catchweight}]]></variableExpression>
-		<initialValueExpression><![CDATA[new BigDecimal(0)]]></initialValueExpression>
 	</variable>
 	<group name="m_inout_id" isReprintHeaderOnEachPage="true">
 		<groupExpression><![CDATA[$F{inouts}]]></groupExpression>
@@ -288,7 +288,7 @@ $F{shiplocation}
 					<textElement>
 						<font fontName="Arial" size="9" isBold="true"/>
 					</textElement>
-					<textFieldExpression><![CDATA[$R{Reference} + ": " + $F{reference}]]></textFieldExpression>
+					<textFieldExpression><![CDATA[$R{Reference} + ($R{Reference}.endsWith(":") ? " " : ": ") + $F{reference}]]></textFieldExpression>
 				</textField>
 			</band>
 			<band height="13">
@@ -1138,7 +1138,7 @@ $F{shiplocation}
 				<textElement>
 					<font fontName="Arial" size="9" isBold="true"/>
 				</textElement>
-				<textFieldExpression><![CDATA[$R{Weight}+" :"]]></textFieldExpression>
+				<textFieldExpression><![CDATA[$R{Weight}+":"]]></textFieldExpression>
 			</textField>
 			<textField isStretchWithOverflow="true" pattern="0.00" isBlankWhenNull="true">
 				<reportElement x="83" y="20" width="48" height="12" uuid="d0aea6e8-87ce-46e6-8137-4cb1a4c7ff4b">
@@ -1147,7 +1147,7 @@ $F{shiplocation}
 				<textElement textAlignment="Right">
 					<font fontName="Arial" size="9"/>
 				</textElement>
-				<textFieldExpression><![CDATA[$F{catchweight}]]></textFieldExpression>
+				<textFieldExpression><![CDATA[$V{weightTotal}]]></textFieldExpression>
 			</textField>
 			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
 				<reportElement x="134" y="20" width="100" height="12" uuid="df390e5b-0015-4103-aafa-1c6597d21cbe">

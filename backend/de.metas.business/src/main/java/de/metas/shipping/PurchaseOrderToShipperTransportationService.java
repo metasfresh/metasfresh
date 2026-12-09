@@ -464,7 +464,7 @@ public class PurchaseOrderToShipperTransportationService
 				.executeSync()
 				.getResult();
 
-		return result.getReportData();
+		return result.getSingleReportData();
 	}
 
 	public boolean hasProcessedShipperTransportation(@NonNull final OrderId orderId)

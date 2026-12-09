@@ -257,7 +257,7 @@ public class ExternalSystemScriptedExportConversionService
 				.executeSync();
 
 		final Resource resource = Optional.ofNullable(processExecutor.getResult())
-				.map(ProcessExecutionResult::getReportDataResource)
+				.map(ProcessExecutionResult::getSingleReportDataResource)
 				.orElse(null);
 
 		if (resource == null || !resource.exists())

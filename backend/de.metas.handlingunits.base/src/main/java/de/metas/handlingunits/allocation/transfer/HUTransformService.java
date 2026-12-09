@@ -636,6 +636,21 @@ public class HUTransformService
 			@NonNull final QtyTU qtyTU,
 			@NonNull final I_M_HU luHU)
 	{
+		return tuToExistingLU(sourceTuHU, qtyTU, luHU, null);
+	}
+
+	/**
+	 * @param luPIItem the LU item via which the TUs shall be attached (e.g. the product-specific item the LU was created with);
+	 *                 {@code null} means that it's looked up. Whole TUs: the LU's item, else the item of the resolved partner, else a product-specific item.
+	 *                 Partial move from an aggregate TU: a product-specific item is used only if the LU/TU producer's own lookup (without partner and product) finds no item
+	 *                 for the TU's PI; it then wins over a partner-bound item, which is looked up only if there is no product-specific item either.
+	 */
+	private LUTUResult tuToExistingLU(
+			@NonNull final I_M_HU sourceTuHU,
+			@NonNull final QtyTU qtyTU,
+			@NonNull final I_M_HU luHU,
+			@Nullable final I_M_HU_PI_Item luPIItem)
+	{
 		assertNotReserved(sourceTuHU);
 		assertNotReserved(luHU);
 		LUTUResult result = LUTUResult.EMPTY;
@@ -671,13 +686,22 @@ public class HUTransformService
 					&& !handlingUnitsBL.isTUIncludedInLU(sourceTuHU, luHU))
 			{
 				final Capacity tuCapacity = extractTUCapacity(sourceTuHU);
+				final I_M_HU_PI effectiveTuPI = handlingUnitsBL.getEffectivePI(sourceTuHU);
 				final LUTUProducerDestination lutuProducer = new LUTUProducerDestination();
 				lutuProducer.setLU(luHU);
+				final I_M_HU_PI_Item luPIItemToUse = luPIItem != null
+						? luPIItem
+						: getProductSpecificLUPIItemIfProducerFindsNoneOrNull(luHU, effectiveTuPI, tuCapacity.getProductId());
+				if (luPIItemToUse != null)
+				{
+					lutuProducer.setLUItemPI(luPIItemToUse);
+				}
 				lutuProducer.setMaxLUs(0);
 				lutuProducer.setMaxTUsPerLUInfinite();
-				lutuProducer.setTUPI(handlingUnitsBL.getEffectivePI(sourceTuHU));
-				// the partner is only used to find the right (possibly partner-bound) LU->TU item; it is NOT stamped onto the created TUs
-				if (luItemBPartnerId != null)
+				lutuProducer.setTUPI(effectiveTuPI);
+				// the partner is only used to find the right (possibly partner-bound) LU->TU item; it is NOT stamped onto the created TUs.
+				// An LU item given by the caller (e.g. the product-specific one the LU was created with), or a product-specific one found above, wins.
+				if (luPIItemToUse == null && luItemBPartnerId != null)
 				{
 					retrieveLUItemForTU(luHU, handlingUnitsBL.getEffectivePackingInstructionsId(sourceTuHU), luItemBPartnerId)
 							.ifPresent(lutuProducer::setLUItemPI);
@@ -708,12 +732,10 @@ public class HUTransformService
 		tuHUsToAttachToLU.forEach(tuToAttach -> {
 			final I_M_HU_PI tuPI = handlingUnitsBL.getPI(tuToAttach);
 
-			I_M_HU_PI_Item luPIItem = handlingUnitsDAO.retrieveParentPIItemForChildHUOrNull(luHU, tuPI, huContext);
-			if (luPIItem == null && luItemBPartnerId != null)
-			{
-				luPIItem = retrieveLUItemForTU(luHU, HuPackingInstructionsId.ofRepoId(tuPI.getM_HU_PI_ID()), luItemBPartnerId).orElse(null);
-			}
-			if (luPIItem == null)
+			final I_M_HU_PI_Item parentPIItem = luPIItem != null && luPIItem.getIncluded_HU_PI_ID() == tuPI.getM_HU_PI_ID()
+					? luPIItem
+					: retrieveLUPIItemForWholeTUOrNull(luHU, tuPI, tuToAttach, luItemBPartnerId);
+			if (parentPIItem == null)
 			{
 				throw new AdempiereException("LU `" + handlingUnitsBL.getDisplayName(luHU) + "` cannot stack TU `" + handlingUnitsBL.getDisplayName(tuToAttach) + "` because there is no link between them.")
 						.setParameter("tuToAttach", tuToAttach)
@@ -721,7 +743,7 @@ public class HUTransformService
 						.setParameter("luHU", luHU);
 			}
 
-			final I_M_HU_Item luItem = handlingUnitsDAO.createHUItemIfNotExists(luHU, luPIItem).getLeft();
+			final I_M_HU_Item luItem = handlingUnitsDAO.createHUItemIfNotExists(luHU, parentPIItem).getLeft();
 
 			setParent(tuToAttach,
 					luItem,
@@ -741,6 +763,103 @@ public class HUTransformService
 		result = result.mergeWith(lu);
 
 		return result;
+	}
+
+	/**
+	 * @return {@code true} if the given TU can be put on a new LU of the given packing instructions, i.e. the LU PI has an item for the TU's (effective) PI,
+	 * for the partner {@link #tuToNewLU} resolves (the TU's own, else the one of the pallet the TU sits on); the same lookup as {@link #tuToNewLU(I_M_HU, QtyTU, HuPackingInstructionsId)}, i.e. without product context (no product-specific items).
+	 * A TU without real packing instructions is not checked ({@code true}).
+	 */
+	public boolean isTUAttachableToNewLU(@NonNull final HuPackingInstructionsId luPIId, @NonNull final I_M_HU tu)
+	{
+		final HuPackingInstructionsId tuPIId = handlingUnitsBL.getEffectivePackingInstructionsId(tu);
+		if (!tuPIId.isRealPackingInstructions())
+		{
+			return true;
+		}
+		// same partner as tuToNewLU: the TU's own, else the one of the pallet it sits on
+		return handlingUnitsBL.isTUTypeTakenByLUType(luPIId, tuPIId, resolveBPartnerForLUItem(null, tu));
+	}
+
+	/**
+	 * @return {@code true} if the whole given TU can be attached to the given existing LU, i.e. the LU's PI has an item for the TU's (effective) PI:
+	 * the LU's own item (e.g. a product-specific one it was built from), the generic item or the LU partner's item without product, else the item of the partner resolved by {@link #resolveBPartnerForLUItem} (the TU's own, else the one of the pallet the TU sits on),
+	 * else a product-specific item; the same lookup as the whole-TU attach of {@link #tuToExistingLU(I_M_HU, QtyTU, I_M_HU)}
+	 */
+	public boolean isTUAttachableToExistingLU(@NonNull final I_M_HU tu, @NonNull final I_M_HU lu)
+	{
+		return retrieveLUPIItemForWholeTUOrNull(lu, handlingUnitsBL.getEffectivePI(tu), tu, resolveBPartnerForLUItem(lu, tu)) != null;
+	}
+
+	/**
+	 * The single lookup of the LU item for attaching a whole TU, shared by {@link #tuToExistingLU} and {@link #isTUAttachableToExistingLU}, so that they cannot drift apart:
+	 * the generic item or the LU partner's item without product, else the item of the given (resolved) partner, else a product-specific item.
+	 */
+	@Nullable
+	private I_M_HU_PI_Item retrieveLUPIItemForWholeTUOrNull(
+			@NonNull final I_M_HU luHU,
+			@NonNull final I_M_HU_PI tuPI,
+			@NonNull final I_M_HU tu,
+			@Nullable final BPartnerId luItemBPartnerId)
+	{
+		final I_M_HU_PI_Item luPIItem = handlingUnitsDAO.retrieveParentPIItemForChildHUOrNull(luHU, tuPI, huContext);
+		if (luPIItem != null)
+		{
+			return luPIItem;
+		}
+		if (luItemBPartnerId != null)
+		{
+			final I_M_HU_PI_Item partnerItem = retrieveLUItemForTU(luHU, HuPackingInstructionsId.ofRepoId(tuPI.getM_HU_PI_ID()), luItemBPartnerId).orElse(null);
+			if (partnerItem != null)
+			{
+				return partnerItem;
+			}
+		}
+		// last resort: a product-specific item (the LU PI links the TU PI only via product-specific items)
+		return retrieveProductSpecificLUPIItemForTUOrNull(luHU, tuPI, tu);
+	}
+
+	/**
+	 * @return if the LU PI links the TU PI via product-specific items, one of those (preferably the TU's product's), because different products on the same LU are allowed; else {@code null}.
+	 */
+	@Nullable
+	private I_M_HU_PI_Item retrieveProductSpecificLUPIItemForTUOrNull(
+			@NonNull final I_M_HU luHU,
+			@NonNull final I_M_HU_PI tuPI,
+			@NonNull final I_M_HU tu)
+	{
+		final ProductId tuProductId = handlingUnitsBL.getStorageFactory().getStorage(tu).getSingleProductIdOrNull();
+		return handlingUnitsDAO.retrieveProductSpecificParentPIItemForChildHUOrNull(luHU, tuPI, tuProductId, huContext);
+	}
+
+	/**
+	 * The LU/TU producer created here gets neither a partner nor a fallback product, so its own lookup ({@link LUTUProducerDestination#getLUItemPI()}) finds only
+	 * an item without partner and without product, and none if the LU PI links the TU PI only via partner- or product-specific items. Only in that case, return
+	 * a product-specific item (different products on the same LU are allowed); otherwise {@code null}, so the producer's lookup is unchanged.
+	 * A partner-specific item without product is not returned here; the caller then looks it up (only if this returns {@code null}),
+	 * so a product-specific item wins over a partner-specific one.
+	 * <p>
+	 * The check mirrors the producer's lookup, so it uses the LU PI's current version like the producer does; the product-specific item is taken from the LU's own PI version.
+	 * <p>
+	 * Mobile picking onto an existing LU first keeps the item the LU already uses, with the same lookup as the HU editor
+	 * ({@link IHandlingUnitsDAO#retrieveParentPIItemForChildHUOrNull}). Its fallback after that is deliberately different from the producer's own fallback ({@link LUTUProducerDestination#setLUItemFallbackProductId(ProductId)}, used by mobile picking):
+	 * here, if the TU's product has no item, <b>another product's</b> item is returned (moving existing TUs onto an LU may mix products),
+	 * and the "is there an item without product" check ignores the partner; the producer's fallback uses only the given product's item and honours its partner.
+	 */
+	@Nullable
+	private I_M_HU_PI_Item getProductSpecificLUPIItemIfProducerFindsNoneOrNull(
+			@NonNull final I_M_HU luHU,
+			@NonNull final I_M_HU_PI tuPI,
+			@Nullable final ProductId tuProductId)
+	{
+		final HuPackingInstructionsId luPIId = HuPackingInstructionsId.ofRepoId(handlingUnitsBL.getPI(luHU).getM_HU_PI_ID());
+		final HuPackingInstructionsId tuPIId = HuPackingInstructionsId.ofRepoId(tuPI.getM_HU_PI_ID());
+		if (handlingUnitsDAO.retrieveFirstPIItem(luPIId, tuPIId, null).isPresent())
+		{
+			return null;
+		}
+
+		return handlingUnitsDAO.retrieveProductSpecificParentPIItemForChildHUOrNull(luHU, tuPI, tuProductId, huContext);
 	}
 
 	/**
@@ -973,6 +1092,8 @@ public class HUTransformService
 		@NonNull @Builder.Default TargetLU targetLU = TargetLU.NONE;
 		@Nullable HashSet<HuId> alreadyExtractedTUIds;
 		@Nullable ProductId expectedProductId;
+		/** product moved onto the new LU(s); only relevant if {@link #targetLU} is a new LU. See {@link #tuToNewLU(I_M_HU, QtyTU, HuPackingInstructionsId, ProductId)} */
+		@Nullable ProductId newLUProductId;
 	}
 
 	/**
@@ -992,12 +1113,15 @@ public class HUTransformService
 		// Validate request
 		Check.assumeGreaterThanZero(qtyTU.toInt(), "qtyTU");
 
-		TargetLU targetLU = request.getTargetLU();
+		final TargetLU targetLU = request.getTargetLU();
 		QtyTU qtyTUsRemaining = qtyTU; // how many TUs we still have to extract
 		LUTUResult result = LUTUResult.EMPTY;
+		I_M_HU lastNewLU = null; // only relevant if targetLU is a new LU: the LU that was created last, which might still have room for more TUs
 
 		//
-		// Check if we can take the LU as is
+		// Check if we can take the LU as is.
+		// Note: in this case the source LU keeps its current LU item (e.g. the generic one), even if a product-specific item would exist for request.newLUProductId;
+		// the LU is not rebuilt, because it already has the requested packing instructions and exactly the requested TUs.
 		if (!sourceLU.containsAnyOfHUIds(alreadyExtractedTUIds) // sourceLU shall not (soon to) be modified, it must be intact
 				&& QtyTU.equals(sourceLU.getQtyTU(), qtyTU) // expected number of TUs
 				&& isSourceLUMatching_TargetLU(sourceLU, targetLU) // expected packing
@@ -1042,9 +1166,9 @@ public class HUTransformService
 				}
 				else if (targetLU.isNewLU())
 				{
-					extractedTUs = tuToNewLU(tu.toHU(), qtyTUsToExtract, targetLU.getNewLUIdNotNull());
-					extractedTUs.assertNoTopLevelTUs();
-					targetLU = TargetLU.ofExistingLU(extractedTUs.getSingleLURecord());
+					final TUsToNewLUsResult tusToNewLUsResult = tuToLastNewLUThenNewLUs(tu.toHU(), qtyTUsToExtract, targetLU.getNewLUIdNotNull(), request.getNewLUProductId(), lastNewLU);
+					extractedTUs = tusToNewLUsResult.getResult();
+					lastNewLU = tusToNewLUsResult.getLastNewLU();
 				}
 				else if (targetLU.isNone())
 				{
@@ -1075,6 +1199,60 @@ public class HUTransformService
 		alreadyExtractedTUIds.addAll(result.getAllTUIds());
 
 		return result;
+	}
+
+	@Value
+	private static class TUsToNewLUsResult
+	{
+		@NonNull LUTUResult result;
+		@Nullable I_M_HU lastNewLU;
+	}
+
+	/**
+	 * Moves the given TUs onto new LUs, for one TU line of {@link #luExtractTUs(LUExtractTUsRequest)}:
+	 * first fills the {@code lastNewLU} (which was created for a previous TU line) up to the TU capacity of its LU item, then creates further new LUs for the rest.
+	 * Unlike {@link #tuToExistingLU(I_M_HU, QtyTU, I_M_HU)}, the capacity is respected, because the LUs are new LUs which we create.
+	 *
+	 * @param lastNewLU the LU that was created last for a previous TU line, or {@code null} if no new LU was created yet
+	 */
+	private TUsToNewLUsResult tuToLastNewLUThenNewLUs(
+			@NonNull final I_M_HU sourceTuHU,
+			@NonNull final QtyTU qtyTU,
+			@NonNull final HuPackingInstructionsId luPIId,
+			@Nullable final ProductId productId,
+			@Nullable final I_M_HU lastNewLU)
+	{
+		LUTUResult result = LUTUResult.EMPTY;
+		QtyTU qtyTUsRemaining = qtyTU;
+
+		if (lastNewLU != null)
+		{
+			// same LU item which tuToNewLU used (or would use) for this TU
+			final I_M_HU_PI_Item luPIItem = getLuPIItem(
+					luPIId,
+					handlingUnitsBL.getEffectivePackingInstructionsId(sourceTuHU),
+					resolveBPartnerForLUItem(null, sourceTuHU),
+					productId);
+			final QtyTU qtyTUsFreeOnLastNewLU = QtyTU.ofBigDecimal(luPIItem.getQty()).subtractOrZero(retrieveLUWithTUs(lastNewLU).getQtyTU());
+			final QtyTU qtyTUsToLastNewLU = qtyTUsRemaining.min(qtyTUsFreeOnLastNewLU);
+			if (qtyTUsToLastNewLU.isPositive())
+			{
+				final LUTUResult resultOnLastNewLU = tuToExistingLU(sourceTuHU, qtyTUsToLastNewLU, lastNewLU, luPIItem);
+				result = result.mergeWith(resultOnLastNewLU);
+				qtyTUsRemaining = qtyTUsRemaining.subtractOrZero(resultOnLastNewLU.getQtyTUs());
+			}
+		}
+
+		if (qtyTUsRemaining.isZero())
+		{
+			return new TUsToNewLUsResult(result, lastNewLU);
+		}
+
+		final LUTUResult resultOnNewLUs = tuToNewLU(sourceTuHU, qtyTUsRemaining, luPIId, productId);
+		resultOnNewLUs.assertNoTopLevelTUs();
+		// LUTUProducerDestination returns the new LUs in creation order (unlike LUTUResult.mergeWith), so the last one is the one which might still have room
+		final List<I_M_HU> newLUs = resultOnNewLUs.getLURecords();
+		return new TUsToNewLUsResult(result.mergeWith(resultOnNewLUs), newLUs.get(newLUs.size() - 1));
 	}
 
 	private boolean isSourceLUMatching_TargetLU(
@@ -1202,11 +1380,24 @@ public class HUTransformService
 			@NonNull final QtyTU qtyTU,
 			@NonNull final HuPackingInstructionsId luPIId)
 	{
+		return tuToNewLU(sourceTuHU, qtyTU, luPIId, null);
+	}
+
+	/**
+	 * @param productId the product that is moved onto the new LU(s); if an LU PI item is configured for exactly this product, it is used (and its TU capacity splits the TUs over LUs).
+	 *                  {@code null} (e.g. unknown or several products) means "no product context": product-specific LU items are not eligible.
+	 */
+	public LUTUResult tuToNewLU(
+			@NonNull final I_M_HU sourceTuHU,
+			@NonNull final QtyTU qtyTU,
+			@NonNull final HuPackingInstructionsId luPIId,
+			@Nullable final ProductId productId)
+	{
 		assertNotReserved(sourceTuHU);
 		final HuPackingInstructionsId tuPIId = handlingUnitsBL.getEffectivePackingInstructionsId(sourceTuHU);
 		final BPartnerId bpartnerId = resolveBPartnerForLUItem(null, sourceTuHU);
 
-		final I_M_HU_PI_Item luPIItem = getLuPIItem(luPIId, tuPIId, bpartnerId);
+		final I_M_HU_PI_Item luPIItem = getLuPIItem(luPIId, tuPIId, bpartnerId, productId);
 
 		return tuToNewLUs(sourceTuHU, qtyTU, luPIItem, true);
 	}
@@ -1275,12 +1466,17 @@ public class HUTransformService
 	private I_M_HU_PI_Item getLuPIItem(
 			@NonNull final HuPackingInstructionsId luPIId,
 			@NonNull final HuPackingInstructionsId tuPIId,
-			@Nullable final BPartnerId bpartnerId)
+			@Nullable final BPartnerId bpartnerId,
+			@Nullable final ProductId productId)
 	{
 		final I_M_HU_PI_Version luPIVersion = handlingUnitsDAO.retrievePICurrentVersion(luPIId);
 		if (tuPIId.isRealPackingInstructions())
 		{
-			return retrieveFirstLUItem(luPIVersion, tuPIId, bpartnerId)
+			// a product-specific item (M_HU_PI_Item.M_Product_ID = productId) wins; otherwise the partner-aware lookup of the LU version
+			final Optional<I_M_HU_PI_Item> productSpecificItem = productId != null
+					? handlingUnitsDAO.retrieveFirstPIItem(luPIId, tuPIId, bpartnerId, productId).filter(piItem -> piItem.getM_Product_ID() > 0)
+					: Optional.empty();
+			return (productSpecificItem.isPresent() ? productSpecificItem : retrieveFirstLUItem(luPIVersion, tuPIId, bpartnerId))
 					.orElseThrow(() -> {
 						final String luPIName = handlingUnitsBL.getPIName(luPIId);
 						final String tuPIName = handlingUnitsBL.getPIName(tuPIId);
@@ -1345,7 +1541,10 @@ public class HUTransformService
 				{
 					// create the new parent-item that will link sourceTuHU with lu
 					final I_M_HU_PI tuPI = handlingUnitsBL.getPI(sourceTuHU);
-					I_M_HU_PI_Item parentPIItem = handlingUnitsDAO.retrieveParentPIItemForChildHUOrNull(lu, tuPI, huContext);
+					// a product-specific LU item chosen by the caller is never returned by the lookup below; use it if it is the link to the TU's PI.
+					I_M_HU_PI_Item parentPIItem = luPIItem.getM_Product_ID() > 0 && luPIItem.getIncluded_HU_PI_ID() == tuPI.getM_HU_PI_ID()
+							? luPIItem
+							: handlingUnitsDAO.retrieveParentPIItemForChildHUOrNull(lu, tuPI, huContext);
 					if (parentPIItem == null && luPIItem.getIncluded_HU_PI_ID() == tuPI.getM_HU_PI_ID())
 					{
 						// the new LU carries the TU's partner (maybe none); luPIItem is the item the LU was created from and links it to this TU's PI, even if partner-bound
@@ -1385,7 +1584,8 @@ public class HUTransformService
 				final I_M_HU_Item huItemOfLU = handlingUnitsDAO.retrieveItems(lu).get(0);
 				final QtyTU qtyTUEffective = QtyTU.ofBigDecimal(sourceLUItem.getQty());
 				huItemOfLU.setQty(qtyTUEffective.toBigDecimal());
-				huItemOfLU.setM_HU_PI_Item(handlingUnitsBL.getPIItem(sourceLUItem));
+				// a product-specific item the new LU was created for must be kept; otherwise keep the source LU's item as before
+				huItemOfLU.setM_HU_PI_Item(luPIItem.getM_Product_ID() > 0 ? luPIItem : handlingUnitsBL.getPIItem(sourceLUItem));
 				InterfaceWrapperHelper.save(huItemOfLU);
 
 				huAttributesBL.updateHUAttribute(huContext, lu, sourceTuHU, AttributeConstants.ATTR_LotNumber);
@@ -1592,6 +1792,31 @@ public class HUTransformService
 	{
 		Check.assume(newCURequest.getSourceHUs().size() == 1, "Only one source HU expected: {}", newCURequest);
 		return husToNewCUs(newCURequest).singleCU();
+	}
+
+	/** Like {@link #husToNewCUs(HUsToNewCUsRequest)}, but returns exactly ONE new CU: if the quantity came from several source pieces, the other new CUs are merged into the first. */
+	public I_M_HU husToNewSingleCU(@NonNull final HUsToNewCUsRequest request)
+	{
+		Check.assume(!request.isKeepNewCUsUnderSameParent(), "keepNewCUsUnderSameParent is not supported, the result is a standalone CU: {}", request);
+
+		return trxManager.callInThreadInheritedTrx(() -> husToNewSingleCU_InTrx(request));
+	}
+
+	private I_M_HU husToNewSingleCU_InTrx(@NonNull final HUsToNewCUsRequest request)
+	{
+		final List<I_M_HU> newCUs = husToNewCUs(request).getNewCUs();
+		if (newCUs.isEmpty())
+		{
+			throw new AdempiereException("No CU could be created from the given source HUs; request=" + request);
+		}
+
+		final I_M_HU singleCU = newCUs.get(0);
+		if (newCUs.size() > 1)
+		{
+			// never load straight from the source HUs (that would bypass the reservation guard); only merge the CUs we just split off
+			cusToExistingCU(newCUs.subList(1, newCUs.size()), singleCU);
+		}
+		return singleCU;
 	}
 
 	/**

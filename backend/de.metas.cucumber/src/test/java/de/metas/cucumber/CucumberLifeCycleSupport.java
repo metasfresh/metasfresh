@@ -25,6 +25,8 @@ package de.metas.cucumber;
 import de.metas.CommandLineParser;
 import de.metas.ServerBoot;
 import de.metas.acct.housekeeping.AddMissingAcctRecords;
+import de.metas.cucumber.stepdefs.pos.SumUpApiStub;
+import de.metas.util.Check;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
@@ -32,6 +34,7 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.compiere.SpringContextHolder;
+import org.compiere.model.I_C_Tax;
 import org.compiere.model.I_EXP_Processor;
 import org.compiere.model.I_IMP_Processor;
 import org.compiere.model.I_S_PostgREST_Config;
@@ -64,6 +67,11 @@ public class CucumberLifeCycleSupport
 
 	private static boolean beforeAllMethodDone;
 
+	/**
+	 * The highest {@code C_Tax_ID} of the seed / master data taxes; set by {@link #initializeLastSeedC_Tax_ID()}.
+	 */
+	private static int lastSeedC_Tax_ID = -1;
+
 	public static void beforeAll()
 	{
 		synchronized (CucumberLifeCycleSupport.class)
@@ -80,6 +88,11 @@ public class CucumberLifeCycleSupport
 
 			final int appServerPort = SocketUtils.findAvailableTcpPort(8080);
 			System.setProperty("server.port", Integer.toString(appServerPort));
+
+			// in-process SumUp API stub; SumUpClientFactory reads the base URL from this property
+			System.setProperty("sumup.baseUrl", SumUpApiStub.start());
+			// the scenarios drive SumUp polling explicitly (step "metasfresh polls SumUp"); the background poller would race them
+			System.setProperty("sumup.pendingTransactionsUpdater.enabled", "false");
 
 			System.setProperty("java.awt.headless", "true"); // "simulate headless mode
 			System.setProperty("app-server-run-headless", "true"); //
@@ -117,8 +130,32 @@ public class CucumberLifeCycleSupport
 
 			SpringContextHolder.instance.getBean(AddMissingAcctRecords.class).executeTask();
 
+			initializeLastSeedC_Tax_ID();
+
 			beforeAllMethodDone = true;
 		}
+	}
+
+	/**
+	 * Remembers where the seed / master data taxes end (the highest {@code C_Tax_ID} before the first scenario runs),
+	 * so that steps can check the taxes the database ships with without being affected by the taxes that features create in the shared database.
+	 * <p>
+	 * An ID cut-off is used because {@code Created} cannot tell the two apart: scenarios mock the clock that {@code Created} is taken from.
+	 */
+	private static void initializeLastSeedC_Tax_ID()
+	{
+		lastSeedC_Tax_ID = Services.get(IQueryBL.class).createQueryBuilder(I_C_Tax.class)
+				.create()
+				.maxInt(I_C_Tax.COLUMNNAME_C_Tax_ID);
+	}
+
+	/**
+	 * @return the highest {@code C_Tax_ID} of the seed / master data taxes; see {@link #initializeLastSeedC_Tax_ID()}
+	 */
+	public static int getLastSeedC_Tax_ID()
+	{
+		Check.assume(beforeAllMethodDone, "infrastructure and metasfresh are running");
+		return lastSeedC_Tax_ID;
 	}
 
 	/**

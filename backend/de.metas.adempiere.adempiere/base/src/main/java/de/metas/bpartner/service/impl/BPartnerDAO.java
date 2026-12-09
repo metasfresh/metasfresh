@@ -151,6 +151,12 @@ public class BPartnerDAO implements IBPartnerDAO
 	}
 
 	@Override
+	public I_C_BPartner newBPartner()
+	{
+		return InterfaceWrapperHelper.newInstance(I_C_BPartner.class);
+	}
+
+	@Override
 	public void saveOutOfTrx(@NonNull final I_C_BPartner bpartner)
 	{
 		InterfaceWrapperHelper.save(bpartner, ITrx.TRXNAME_None);
@@ -341,7 +347,7 @@ public class BPartnerDAO implements IBPartnerDAO
 		}
 
 		final I_AD_User user = getContactById(contactId);
-		if (user == null)
+		if (user == null || !user.isActive())
 		{
 			return null;
 		}

@@ -7,7 +7,7 @@ const ATTRIBUTE_CODES_TO_MAX_LENGTH = {
   HU_BestBeforeDate: 10,
 };
 
-const HUButton = ({ handlingUnitInfo, disabled, onClick }) => {
+const HUButton = ({ handlingUnitInfo, disabled, statusCaption, onClick }) => {
   const getProductCaption = () => {
     const product = getSingleProduct();
 
@@ -18,15 +18,8 @@ const HUButton = ({ handlingUnitInfo, disabled, onClick }) => {
   };
 
   const getAttributes = () => {
-    if (
-      !handlingUnitInfo.attributes2 ||
-      !handlingUnitInfo.attributes2.list ||
-      !handlingUnitInfo.attributes2.list.length
-    ) {
-      return '';
-    }
-
-    return handlingUnitInfo.attributes2.list.filter((attribute) => ATTRIBUTE_CODES_TO_DISPLAY.includes(attribute.code));
+    const attributes = handlingUnitInfo.attributes2?.list ?? [];
+    return attributes.filter((attribute) => ATTRIBUTE_CODES_TO_DISPLAY.includes(attribute.code));
   };
   const getAttributeDisplayValue = (attribute) => {
     if (isNullOrUndefined(attribute.value)) {
@@ -85,6 +78,11 @@ const HUButton = ({ handlingUnitInfo, disabled, onClick }) => {
       <div className={'hu-button-title'}>
         <span>{getProductCaption()}</span>
       </div>
+      {statusCaption && (
+        <div className="hu-button-status">
+          <span>{statusCaption}</span>
+        </div>
+      )}
       <div className="attribute-container">
         {getAttributes().map((attribute, index) => (
           <div key={index} className="hu-row-info">
@@ -104,6 +102,7 @@ const HUButton = ({ handlingUnitInfo, disabled, onClick }) => {
 HUButton.propTypes = {
   handlingUnitInfo: PropTypes.object.isRequired,
   disabled: PropTypes.bool,
+  statusCaption: PropTypes.string,
   onClick: PropTypes.func.isRequired,
 };
 

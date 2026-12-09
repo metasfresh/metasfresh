@@ -39,6 +39,7 @@ DECLARE
     LINE_TYPE_BEGINNINGBALANCE CONSTANT text = 'B';
     LINE_TYPE_TRANSACTION      CONSTANT text = 'T';
     v_temp                              numeric;
+    v_isYearStart                       boolean;
 BEGIN
     v_time := logDebug('start');
 
@@ -73,6 +74,8 @@ BEGIN
     v_time := logDebug('created empty temporary table', v_time);
 
 
+    v_isYearStart := de_metas_acct.isCalendarYearStart(p_dateFrom, p_c_acctschema_id, p_ad_org_id);
+
     --
     -- insert into the temp table the beginningBalance for all the available accounts which have the balance != 0
     -- noinspection SqlInsertValues
@@ -80,7 +83,8 @@ BEGIN
              (
                  SELECT ev.c_elementvalue_id,
                         ev.name  AccountName,
-                        ev.value AccountValue
+                        ev.value AccountValue,
+                        ev.AccountType
                  FROM c_elementvalue ev
                  WHERE TRUE
                    AND (p_account_id IS NULL OR ev.c_elementvalue_id = p_account_id)
@@ -88,7 +92,11 @@ BEGIN
              ),
          previousBalances AS
              (
-                 SELECT (de_metas_acct.acctBalanceToDate(ev.c_elementvalue_id, p_c_acctschema_id, (p_dateFrom - INTERVAL '1 day')::date, p_ad_org_id)::de_metas_acct.BalanceAmt).Balance previousDayBalance,
+                 SELECT (CASE
+                             WHEN ev.AccountType IN ('E', 'R') AND v_isYearStart
+                                 THEN 0::numeric
+                                 ELSE (de_metas_acct.acctBalanceToDate(ev.c_elementvalue_id, p_c_acctschema_id, (p_dateFrom - INTERVAL '1 day')::date, p_ad_org_id)::de_metas_acct.BalanceAmt).Balance
+                         END) previousDayBalance,
                         ev.c_elementvalue_id,
                         ev.AccountName,
                         ev.AccountValue

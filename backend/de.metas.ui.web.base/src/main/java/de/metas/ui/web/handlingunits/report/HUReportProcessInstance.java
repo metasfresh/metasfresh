@@ -208,6 +208,7 @@ final class HUReportProcessInstance implements IProcessInstanceController
 		final ADProcessPostProcessService postProcessService = ADProcessPostProcessService.builder()
 				.viewsRepo(viewsRepo)
 				.documentsCollection(documentsCollection)
+				.downloadFileProxyService(context.getDownloadFileProxyService())
 				.build();
 		final ProcessInstanceResult result = postProcessService.postProcess(ADProcessPostProcessRequest.builder()
 				.viewId(viewId)

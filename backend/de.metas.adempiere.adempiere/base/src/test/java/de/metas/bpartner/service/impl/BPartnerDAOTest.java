@@ -1,6 +1,7 @@
 package de.metas.bpartner.service.impl;
 
 import de.metas.bpartner.BPartnerId;
+import de.metas.bpartner.BPartnerContactId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.bpartner.BPartnerType;
 import de.metas.bpartner.GLN;
@@ -13,6 +14,7 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.exceptions.DBMoreThanOneRecordsFoundException;
 import org.adempiere.test.AdempiereTestHelper;
 import org.assertj.core.api.AbstractComparableAssert;
+import org.compiere.model.I_AD_User;
 import org.compiere.model.I_C_BP_Group;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
@@ -60,6 +62,19 @@ public class BPartnerDAOTest
 		AdempiereTestHelper.get().init();
 
 		bpartnerDAO = new BPartnerDAO();
+	}
+
+	@Test
+	public void newBPartner_isNotSavedUntilSaveIsCalled()
+	{
+		final I_C_BPartner bpartner = bpartnerDAO.newBPartner();
+		bpartner.setValue("newBPartner-test");
+		assertThat(bpartner.getC_BPartner_ID()).isLessThanOrEqualTo(0);
+
+		bpartnerDAO.save(bpartner);
+
+		assertThat(bpartner.getC_BPartner_ID()).isGreaterThan(0);
+		assertThat(bpartnerDAO.getById(BPartnerId.ofRepoId(bpartner.getC_BPartner_ID())).getValue()).isEqualTo("newBPartner-test");
 	}
 
 	@Test
@@ -470,5 +485,34 @@ public class BPartnerDAOTest
 		saveRecord(record);
 
 		return BPartnerId.ofRepoId(record.getC_BPartner_ID());
+	}
+
+	private String contactLocationEmailOf(final boolean contactActive)
+	{
+		final I_C_BPartner partner = newInstance(I_C_BPartner.class);
+		saveRecord(partner);
+		final I_C_BPartner_Location loc = newInstance(I_C_BPartner_Location.class);
+		loc.setC_BPartner_ID(partner.getC_BPartner_ID());
+		loc.setEMail("loc@example.org");
+		saveRecord(loc);
+		final I_AD_User user = newInstance(I_AD_User.class);
+		user.setC_BPartner_ID(partner.getC_BPartner_ID());
+		user.setC_BPartner_Location_ID(loc.getC_BPartner_Location_ID());
+		user.setIsActive(contactActive);
+		saveRecord(user);
+
+		return bpartnerDAO.getContactLocationEmail(BPartnerContactId.ofRepoId(partner.getC_BPartner_ID(), user.getAD_User_ID()));
+	}
+
+	@Test
+	public void getContactLocationEmail_inactiveContactWithLocationEMail_null()
+	{
+		assertThat(contactLocationEmailOf(false)).isNull();
+	}
+
+	@Test
+	public void getContactLocationEmail_activeContact_returnsLocationEMail()
+	{
+		assertThat(contactLocationEmailOf(true)).isEqualTo("loc@example.org");
 	}
 }

@@ -34,30 +34,23 @@ export const Backend = {
         return responseBody;
     }),
 
-    expect: async (expectations) => await test.step(`Backend: expect ${expectations?.title ?? ''}`, async () => {
-        const backendBaseUrl = await getBackendBaseUrl();
-        const response = await page.request.post(`${backendBaseUrl}/frontendTesting/expect`, {
-            data: {
-                ...expectations,
-                masterdata: testContext.lastMasterdata,
-                context: testContext.lastContext,
-            },
-            headers: {
-                'Content-Type': 'application/json',
+    expect: async (expectations) => await test.step(`Backend: expect ${expectations?.title ?? ''}`, async () => await postExpect(expectations)),
+
+    /**
+     * Like {@link expect}, but passes when at least one of the given expectations matches. All attempts run inside ONE
+     * step, so a passing attempt after a non-matching one leaves no failed step in the report. When none matches, the
+     * error carries every attempt's message.
+     */
+    expectAnyOf: async (expectationsList, title = '') => await test.step(`Backend: expect any of ${expectationsList.length} ${title}`, async () => {
+        const errors = [];
+        for (const expectations of expectationsList) {
+            try {
+                return await postExpect(expectations);
+            } catch (error) {
+                errors.push(error.message);
             }
-        });
-
-        const responseBody = await response.json();
-        if (responseBody?.context != null) {
-            testContext.lastContext = responseBody.context;
         }
-
-        assertNoErrors({ responseBody });
-
-        return {
-            ...responseBody,
-            context: stripTypePrefix(responseBody.context)
-        };
+        throw new Error(`None of the ${expectationsList.length} expectations matched.\n` + errors.map((e, i) => `--- attempt ${i + 1}:\n${e}`).join('\n'));
     }),
 
     /** Writes sysconfigs at config level; the previous values are restored after the test. */
@@ -154,6 +147,38 @@ export const Backend = {
     }),
 
     /**
+     * Removes all HUs from the queues of the given picking slots (`M_PickingSlot_ID`s), then releases each slot if possible.
+     */
+    emptyPickingSlots: async ({ pickingSlotIds }) => await test.step(`Backend: empty picking slots ${pickingSlotIds.join(', ')}`, async () => {
+        const backendBaseUrl = await getBackendBaseUrl();
+        const response = await page.request.post(`${backendBaseUrl}/frontendTesting/emptyPickingSlots`, {
+            data: { pickingSlotIds },
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+
+        if (!response.ok()) {
+            const responseBody = await response.json();
+            assertNoErrors({ responseBody });
+        }
+    }),
+
+    /**
+     * Registers the picking slot's queue under the given HU aliases (in pick order) and returns { context, qrCodes }
+     * (the global QR code per alias). Fails when the slot's queue does not hold exactly these HUs.
+     */
+    getPickingSlotCrates: async ({ title, slotQrCode, aliases }) => {
+        const { context } = await Backend.expect({
+            title,
+            pickingSlots: { [slotQrCode]: { queue: aliases.map((hu) => ({ hu })) } },
+        });
+        const qrCodes = {};
+        for (const alias of aliases) qrCodes[alias] = await Backend.getHUQRCodeByIdentifier({ identifier: alias });
+        return { context, qrCodes };
+    },
+
+    /**
      * Resolve a masterdata identifier (e.g. `"lu1"`) to the underlying handling-unit's
      * global QR code string. Used by tests that need to scan an HU which was created
      * indirectly (typically by a picking flow) and therefore has no QR code under
@@ -176,6 +201,35 @@ export const Backend = {
         assertNoErrors({ responseBody });
 
         return responseBody.qrCode;
+    }),
+
+    /**
+     * Pack an existing TU onto an existing LU, out-of-band, i.e. the HU-editor "Transform" action
+     * (`HUTransformService.tuToExistingLU`). Use it to put a SECOND TU under an LU that a picking flow created -
+     * the picking UI itself never does that, it keeps filling the single open TU.
+     * Both HUs are masterdata identifiers: a `handlingUnits` key of the masterdata request, or an identifier
+     * registered by an earlier `Backend.expect` (e.g. `lu1`).
+     *
+     * @returns {Promise<{luHuId: string, addedTuHuIds: string[]}>}
+     */
+    tuToExistingLU: async ({ tu, lu }) => await test.step(`Backend: transform - put TU "${tu}" onto existing LU "${lu}"`, async () => {
+        const backendBaseUrl = await getBackendBaseUrl();
+        const response = await page.request.post(`${backendBaseUrl}/frontendTesting/tuToExistingLU`, {
+            data: {
+                tu,
+                lu,
+                masterdata: testContext.lastMasterdata,
+                context: testContext.lastContext,
+            },
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+
+        const responseBody = await response.json();
+        assertNoErrors({ responseBody });
+
+        return responseBody;
     }),
 
     /**
@@ -237,6 +291,28 @@ export const Backend = {
     }),
 
     /**
+     * Update a business partner after the fact (test support): sets {@code C_BPartner.GRAIRequired}, e.g. to flip the partner
+     * between picking and consolidation.
+     *
+     * @param {Object} args
+     * @param {string} [args.bpartnerKey='BP1'] - the key the partner got in the earlier createMasterdata call (`bpartners.<key>`).
+     * @param {'Y'|'N'|'D'} args.graiRequired - the new C_BPartner.GRAIRequired.
+     */
+    updateBPartner: async ({ bpartnerKey = 'BP1', graiRequired }) => await test.step(`Backend: update bpartner ${bpartnerKey} GRAIRequired=${graiRequired}`, async () => {
+        // the createMasterdata channel updates an already created partner when its key is sent again;
+        // keep the first call's masterdata (login, ids): the update response only carries the partner
+        const lastMasterdata = testContext.lastMasterdata;
+        await Backend.createMasterdata({
+            request: {
+                bpartners: {
+                    [bpartnerKey]: { graiRequired },
+                },
+            },
+        });
+        testContext.lastMasterdata = lastMasterdata;
+    }),
+
+    /**
      * Generate shipments from a sales order's shipment schedules via the REAL "Generate Shipments"
      * process path ({@code ShipmentService.generateShipmentsForScheduleIds}) — NOT the
      * {@code shipments} masterdata shortcut. With quantityType 'P' (Picked) this ships the already-picked
@@ -294,6 +370,18 @@ export const Backend = {
 
         return responseBody;
     },
+
+    /** POSTs Quick Pack All of the job straight to the REST endpoint (not through the button); returns the HTTP status and the body text, errors are not asserted away */
+    postPickAll: async ({ wfProcessId }) => await test.step(`Backend: POST pickAll of ${wfProcessId}`, async () => {
+        const backendBaseUrl = await getBackendBaseUrl();
+        const response = await page.request.post(`${backendBaseUrl}/picking/job/${wfProcessId}/pickAll`, {
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': getAuthToken(),
+            }
+        });
+        return { status: response.status(), body: await response.text() };
+    }),
 }
 
 //
@@ -303,6 +391,32 @@ export const Backend = {
 //
 
 let _backendBaseUrl = process.env.BACKEND_BASE_URL ? process.env.BACKEND_BASE_URL + '/api/v2' : null;
+
+const postExpect = async (expectations) => {
+    const backendBaseUrl = await getBackendBaseUrl();
+    const response = await page.request.post(`${backendBaseUrl}/frontendTesting/expect`, {
+        data: {
+            ...expectations,
+            masterdata: testContext.lastMasterdata,
+            context: testContext.lastContext,
+        },
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    });
+
+    const responseBody = await response.json();
+    if (responseBody?.context != null) {
+        testContext.lastContext = responseBody.context;
+    }
+
+    assertNoErrors({ responseBody });
+
+    return {
+        ...responseBody,
+        context: stripTypePrefix(responseBody.context)
+    };
+};
 
 const postAcctSchemaCostingMethod = async (data) => {
     const backendBaseUrl = await getBackendBaseUrl();
