@@ -1,5 +1,7 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.collect.ImmutableMap;
+import de.metas.bpartner.BPartnerId;
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.connecttransport.model.I_CT_Send;
@@ -67,6 +69,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.Optional;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
@@ -98,9 +102,14 @@ public class CTSendServiceTest
 	private CTSendService service;
 	private DeliveryPlanningService deliveryPlanningService;
 
-	/** stub of the invoice e-mail read ({@code get_bill_to_email} needs the DB; the real read is proven by cucumber TC26) */
 	private String stubbedInvoiceEmail;
-	private final CTInvoiceEmailSource invoiceEmailSource = bpartnerId -> stubbedInvoiceEmail;
+	private final List<Set<BPartnerId>> invoiceEmailLookups = new ArrayList<>();
+	private final CTInvoiceEmailSource invoiceEmailSource = bpartnerIds -> {
+		invoiceEmailLookups.add(bpartnerIds);
+		return stubbedInvoiceEmail == null || stubbedInvoiceEmail.trim().isEmpty()
+				? ImmutableMap.of()
+				: bpartnerIds.stream().collect(ImmutableMap.toImmutableMap(Function.identity(), id -> stubbedInvoiceEmail));
+	};
 
 	@BeforeEach
 	public void init()
@@ -710,6 +719,23 @@ public class CTSendServiceTest
 		stubbedInvoiceEmail = " ";
 		final ScheduleBuilder s = schedule();
 		assertThat(sentEmail(s)).isNull();
+	}
+
+	@Test
+	public void email_invoiceEmailsAreReadOncePerSendForAllPartners()
+	{
+		stubbedInvoiceEmail = "invoice@example.com";
+		schedule().orderNo("ORD-A");
+		schedule().orderNo("ORD-B"); // second location of the same partner = second stop
+
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		invoiceEmailLookups.clear();
+		final List<JsonCTStop> stops = service.getStopsJson(result.getSendId());
+
+		assertThat(stops).hasSize(2);
+		assertThat(invoiceEmailLookups).as("one lookup for the whole file").hasSize(1);
+		assertThat(invoiceEmailLookups.get(0)).as("one entry per partner").containsExactly(BPartnerId.ofRepoId(bpartner.getC_BPartner_ID()));
+		assertThat(stops).allMatch(st -> "invoice@example.com".equals(st.getEmail()));
 	}
 
 	private String sentEmail(final ScheduleBuilder s)

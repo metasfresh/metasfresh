@@ -1,6 +1,7 @@
 package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
@@ -631,12 +632,15 @@ public class CTSendService
 				.map(Optional::get)
 				.collect(ImmutableList.toImmutableList());
 
-		return stopBuilder.build(lines).stream()
-				.map(stop -> toJson(stop, tourInstance.getM_Tour_ID()))
+		final List<CTStop> stops = stopBuilder.build(lines);
+		final ImmutableMap<BPartnerId, String> invoiceEmails = invoiceEmailSource.getInvoiceEmails(
+				stops.stream().map(stop -> stop.getBpartnerLocationId().getBpartnerId()).collect(ImmutableSet.toImmutableSet()));
+		return stops.stream()
+				.map(stop -> toJson(stop, tourInstance.getM_Tour_ID(), invoiceEmails))
 				.collect(Collectors.toList());
 	}
 
-	private JsonCTStop toJson(final CTStop stop, final int tourId)
+	private JsonCTStop toJson(final CTStop stop, final int tourId, final Map<BPartnerId, String> invoiceEmails)
 	{
 		final List<JsonCTStopItem> items = new ArrayList<>();
 		final Set<String> orderNos = new LinkedHashSet<>();
@@ -694,7 +698,7 @@ public class CTSendService
 				// a location without coordinates must send empty, not 0 (0,0 is a real but wrong location).
 				.latitude(address != null && !InterfaceWrapperHelper.isNull(address, I_C_Location.COLUMNNAME_Latitude) ? address.getLatitude() : null)
 				.longitude(address != null && !InterfaceWrapperHelper.isNull(address, I_C_Location.COLUMNNAME_Longitude) ? address.getLongitude() : null)
-				.email(getDeliveryEmail(location, locationId.getBpartnerId()))
+				.email(getDeliveryEmail(location, invoiceEmails.get(locationId.getBpartnerId())))
 				.driverNote(StringUtils.trimBlankToNull(location.getCT_DriverNote()))
 				.deliveryAgreementText(stop.getDirection() == CTDirection.DELIVERY && shipper != null ? StringUtils.trimBlankToNull(shipper.getCT_DeliveryAgreementText()) : null)
 				.orderNos(orderNos)
@@ -703,15 +707,11 @@ public class CTSendService
 				.build();
 	}
 
-	/** {@code Z_EMAIL} (AC11): the first non-blank of the location's tour-notification e-mail, the location's e-mail, the partner's invoice e-mail. */
+	/** {@code Z_EMAIL}: the first non-blank of the location's tour-notification e-mail, the location's e-mail, the partner's invoice e-mail. */
 	@Nullable
-	private String getDeliveryEmail(@NonNull final I_C_BPartner_Location location, @NonNull final BPartnerId bpartnerId)
+	private static String getDeliveryEmail(@NonNull final I_C_BPartner_Location location, @Nullable final String invoiceEmail)
 	{
-		final String email = CoalesceUtil.firstNotBlank(
-				location::getCT_TourNotificationEMail,
-				location::getEMail,
-				() -> invoiceEmailSource.getInvoiceEmail(bpartnerId));
-		return StringUtils.trimBlankToNull(email);
+		return CoalesceUtil.firstNotBlank(location.getCT_TourNotificationEMail(), location.getEMail(), invoiceEmail);
 	}
 
 	private static JsonCTStopItem toJson(final CTStopItem item, final I_M_ShipmentSchedule schedule)

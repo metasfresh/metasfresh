@@ -26,7 +26,7 @@ public class CTSendErrorListenerTest
 		notifier = Mockito.mock(CTNotifier.class);
 		listener = new CTSendErrorListener(
 				new CTSendLookup(),
-				new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, bpartnerId -> null));
+				new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, bpartnerIds -> com.google.common.collect.ImmutableMap.of()));
 	}
 
 	private static I_CT_Send newSend(final int pInstanceId, final String status)
