@@ -433,7 +433,7 @@ public class CT_Replay_StepDef
 			InterfaceWrapperHelper.saveRecord(location);
 		}
 
-		final List<String> columns = new ArrayList<>(Arrays.asList("IsCT_ReifenexpressAllowed", "CT_TourType"));
+		final List<String> columns = new ArrayList<>(Arrays.asList("IsCT_DeliveryAllowed", "CT_TourType"));
 		final List<String> values = new ArrayList<>(Arrays.asList("Y", first.getTourType()));
 		addIfNotBlank(columns, values, "EMail", firstNotBlank(rows, "Z_EMAIL"));
 		addIfNotBlank(columns, values, "CT_DriverNote", firstNotBlank(rows, "Z_ORDER_REMARK"));

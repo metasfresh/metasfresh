@@ -1284,7 +1284,7 @@ public interface I_M_ShipmentSchedule
 
 	/**
 	 * Set CT relevant.
-	 * The shipping type of the shipment schedule is Reifenexpress (Connect-Transport).
+	 * The shipping type of the shipment schedule is Connect-Transport.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -1294,7 +1294,7 @@ public interface I_M_ShipmentSchedule
 
 	/**
 	 * Get CT relevant.
-	 * The shipping type of the shipment schedule is Reifenexpress (Connect-Transport).
+	 * The shipping type of the shipment schedule is Connect-Transport.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true

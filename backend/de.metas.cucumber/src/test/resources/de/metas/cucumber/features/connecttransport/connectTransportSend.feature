@@ -51,10 +51,10 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | location    | customer                 | true                | true                |
       | dayLocation | dayCustomer              | true                | true                |
     And CT: the following columns are set on C_BPartner_Location location:
-      | IsCT_ReifenexpressAllowed | CT_TourType |
+      | IsCT_DeliveryAllowed | CT_TourType |
       | Y                         | N           |
     And CT: the following columns are set on C_BPartner_Location dayLocation:
-      | IsCT_ReifenexpressAllowed | CT_TourType |
+      | IsCT_DeliveryAllowed | CT_TourType |
       | Y                         | T           |
 
     And metasfresh contains M_Warehouse:
@@ -184,7 +184,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier    | C_BPartner_ID.Identifier | GLN           | OPT.IsBillToDefault | OPT.IsShipToDefault |
       | otherLocation | customer                 | 4000000000011 | false               | false               |
     And CT: the following columns are set on C_BPartner_Location otherLocation:
-      | IsCT_ReifenexpressAllowed | CT_TourType |
+      | IsCT_DeliveryAllowed | CT_TourType |
       | Y                         | N           |
 
     When CT: the scheduler ticks at 2026-11-23T07:35
@@ -571,7 +571,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier  | C_BPartner_ID.Identifier | OPT.IsBillToDefault | OPT.IsShipToDefault |
       | anyLocation | anyCustomer              | true                | true                |
     And CT: the following columns are set on C_BPartner_Location anyLocation:
-      | IsCT_ReifenexpressAllowed | CT_TourType |
+      | IsCT_DeliveryAllowed | CT_TourType |
       | Y                         | N           |
     And CT: the delivery days of customer customer are Monday, Wednesday, Friday
     And CT: the delivery days of customer dayCustomer are Tuesday
@@ -724,7 +724,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier      | C_BPartner_ID.Identifier | GLN           | OPT.IsBillToDefault | OPT.IsShipToDefault |
       | blockedLocation | customer                 | 4000000000028 | false               | false               |
     And CT: the following columns are set on C_BPartner_Location blockedLocation:
-      | IsCT_ReifenexpressAllowed | CT_TourType |
+      | IsCT_DeliveryAllowed | CT_TourType |
       | N                         | N           |
     And metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |

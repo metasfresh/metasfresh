@@ -594,27 +594,27 @@ public interface I_C_BPartner_Location
 	String COLUMNNAME_IsCommissionToDefault = "IsCommissionToDefault";
 
 	/**
-	 * Set CT Reifenexpress allowed.
-	 * The delivery location may be served via Reifenexpress (Connect-Transport).
+	 * Set CT delivery allowed.
+	 * The delivery location may be served via Connect-Transport.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	void setIsCT_ReifenexpressAllowed (boolean IsCT_ReifenexpressAllowed);
+	void setIsCT_DeliveryAllowed (boolean IsCT_DeliveryAllowed);
 
 	/**
-	 * Get CT Reifenexpress allowed.
-	 * The delivery location may be served via Reifenexpress (Connect-Transport).
+	 * Get CT delivery allowed.
+	 * The delivery location may be served via Connect-Transport.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	boolean isCT_ReifenexpressAllowed();
+	boolean isCT_DeliveryAllowed();
 
-	ModelColumn<I_C_BPartner_Location, Object> COLUMN_IsCT_ReifenexpressAllowed = new ModelColumn<>(I_C_BPartner_Location.class, "IsCT_ReifenexpressAllowed", null);
-	String COLUMNNAME_IsCT_ReifenexpressAllowed = "IsCT_ReifenexpressAllowed";
+	ModelColumn<I_C_BPartner_Location, Object> COLUMN_IsCT_DeliveryAllowed = new ModelColumn<>(I_C_BPartner_Location.class, "IsCT_DeliveryAllowed", null);
+	String COLUMNNAME_IsCT_DeliveryAllowed = "IsCT_DeliveryAllowed";
 
 	/**
 	 * Set Default Visitor Address.

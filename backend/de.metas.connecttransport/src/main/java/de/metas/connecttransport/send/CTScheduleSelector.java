@@ -43,7 +43,7 @@ import java.util.Optional;
  *     <li>{@link CTDeliveryDayFilter} says the customer is scheduled for the run's delivery date;</li>
  *     <li>the effective delivery date is on or before the run's delivery date (D28); a schedule without a delivery date is not due;</li>
  *     <li>tour type {@code coalesce(C_Order.CT_TourType, delivery location CT_TourType)} equals the run's;</li>
- *     <li>the delivery location has {@code IsCT_ReifenexpressAllowed = Y}.</li>
+ *     <li>the delivery location has {@code IsCT_DeliveryAllowed = Y}.</li>
  * </ul>
  * A schedule that fails <b>only</b> the last condition is returned in {@link CTSelection#getNotSendableAddress()} (D31).
  * <p>
@@ -91,7 +91,7 @@ public class CTScheduleSelector
 
 					final BPartnerLocationId locationId = scheduleEffectiveBL.getBPartnerLocationId(schedule);
 					final I_C_BPartner_Location location = InterfaceWrapperHelper.load(locationId, I_C_BPartner_Location.class);
-					if (location.isCT_ReifenexpressAllowed())
+					if (location.isCT_DeliveryAllowed())
 					{
 						toLine(schedule, scheduleId, locationId, dueSend).ifPresent(selected::add);
 					}

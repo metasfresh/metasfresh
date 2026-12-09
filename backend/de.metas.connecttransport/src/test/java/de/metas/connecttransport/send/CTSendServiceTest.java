@@ -664,7 +664,7 @@ public class CTSendServiceTest
 		{
 			location.setC_BPartner_ID(bpartner.getC_BPartner_ID());
 			location.setC_Location_ID(cLocation.getC_Location_ID());
-			location.setIsCT_ReifenexpressAllowed(true);
+			location.setIsCT_DeliveryAllowed(true);
 			location.setCT_TourType(locationTourType);
 			location.setBPartnerName(bpartnerName);
 			location.setEMail(email);

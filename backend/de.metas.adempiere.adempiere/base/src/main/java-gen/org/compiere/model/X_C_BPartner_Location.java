@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_C_BPartner_Location extends org.compiere.model.PO implements I_C_BPartner_Location, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -1367718360L;
+	private static final long serialVersionUID = 385461674L;
 
     /** Standard Constructor */
     public X_C_BPartner_Location (final Properties ctx, final int C_BPartner_Location_ID, @Nullable final String trxName)
@@ -359,15 +359,15 @@ public class X_C_BPartner_Location extends org.compiere.model.PO implements I_C_
 	}
 
 	@Override
-	public void setIsCT_ReifenexpressAllowed (final boolean IsCT_ReifenexpressAllowed)
+	public void setIsCT_DeliveryAllowed (final boolean IsCT_DeliveryAllowed)
 	{
-		set_Value (COLUMNNAME_IsCT_ReifenexpressAllowed, IsCT_ReifenexpressAllowed);
+		set_Value (COLUMNNAME_IsCT_DeliveryAllowed, IsCT_DeliveryAllowed);
 	}
 
 	@Override
-	public boolean isCT_ReifenexpressAllowed() 
+	public boolean isCT_DeliveryAllowed() 
 	{
-		return get_ValueAsBoolean(COLUMNNAME_IsCT_ReifenexpressAllowed);
+		return get_ValueAsBoolean(COLUMNNAME_IsCT_DeliveryAllowed);
 	}
 
 	@Override
