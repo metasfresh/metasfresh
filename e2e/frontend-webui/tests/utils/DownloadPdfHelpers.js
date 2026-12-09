@@ -15,12 +15,19 @@ import { SLOW_ACTION_TIMEOUT, VERY_SLOW_ACTION_TIMEOUT } from './common';
 // bound as a view action (AD_Table_Process.WEBUI_ViewAction=Y), so it is in the view header's "Actions" menu (Alt+1)
 export const DOWNLOAD_PROCESS_TESTID = 'action-C_Doc_Outbound_Log_DownloadPDF';
 const ACTIONS_MENU = '.subheader-container';
+// also bound as a quick action (AD_Table_Process.WEBUI_ViewQuickAction=Y), next to the default quick action Mass Print PDF
+export const DOWNLOAD_QUICK_ACTION_TESTID = 'quick-action-C_Doc_Outbound_Log_DownloadPDF';
 
 /** Opens the view header's "Actions" menu (Alt+1). */
 export const openActionsMenu = async (page) => {
   // no click elsewhere first: it would clear the row selection the menu's preconditions are computed for
   await page.keyboard.press('Alt+1');
   await page.locator(ACTIONS_MENU).waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
+};
+
+/** Opens the quick-actions dropdown (the arrow next to the default quick-action button). */
+export const openQuickActionsDropdown = async (page) => {
+  await page.getByTestId('quick-action-dropdown-toggle').click();
 };
 
 export const closeActionsMenu = async (page) => {
