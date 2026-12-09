@@ -156,6 +156,12 @@ public class CTSendService
 			// own transaction (like markSendError): the S status and the lock are durable and succeed or fail together
 			trxManager.runInNewTrx(() -> {
 				final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
+				// same lock order as the send transaction (tour instance first), so overlapping sends of a run cannot deadlock
+				if (send.getM_Tour_Instance_ID() > 0)
+				{
+					lockTourInstance(InterfaceWrapperHelper.load(send.getM_Tour_Instance_ID(), I_M_Tour_Instance.class));
+					InterfaceWrapperHelper.refresh(send);
+				}
 				if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
 				{
 					return;
@@ -290,7 +296,7 @@ public class CTSendService
 	}
 
 	/** Blocks until a concurrent send of the same run has committed; held until the end of the send transaction. */
-	private void lockTourInstance(final I_M_Tour_Instance tourInstance)
+	void lockTourInstance(final I_M_Tour_Instance tourInstance)
 	{
 		queryBL.createQueryBuilder(I_M_Tour_Instance.class)
 				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_Instance_ID, tourInstance.getM_Tour_Instance_ID())

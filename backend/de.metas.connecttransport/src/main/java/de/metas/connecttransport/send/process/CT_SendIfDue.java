@@ -68,8 +68,10 @@ public class CT_SendIfDue extends JavaProcess
 			{
 				try
 				{
-					sendService.send(dueSend);
-					sendCount++;
+					if (!sendService.send(dueSend).isSuperseded())
+					{
+						sendCount++;
+					}
 				}
 				catch (final Exception ex)
 				{

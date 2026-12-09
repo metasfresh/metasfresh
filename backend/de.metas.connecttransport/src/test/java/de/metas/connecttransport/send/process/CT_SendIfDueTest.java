@@ -1,0 +1,60 @@
+package de.metas.connecttransport.send.process;
+
+import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.send.CTDueSend;
+import de.metas.connecttransport.send.CTFinalSendDeadlineMonitor;
+import de.metas.connecttransport.send.CTRunCalendar;
+import de.metas.connecttransport.send.CTSendResult;
+import de.metas.connecttransport.send.CTSendService;
+import de.metas.connecttransport.send.CTSelection;
+import de.metas.connecttransport.send.CTTourType;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.SpringContextHolder;
+import org.compiere.model.I_M_Shipper;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+import java.time.Instant;
+import java.time.LocalDate;
+
+import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
+import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
+import static org.assertj.core.api.Assertions.assertThat;
+
+public class CT_SendIfDueTest
+{
+	@Test
+	public void doIt_countsOnlySendsThatWereCreated_notSkippedOnes()
+	{
+		AdempiereTestHelper.get().init();
+		final I_M_Shipper shipper = newInstance(I_M_Shipper.class);
+		shipper.setIsCT_Enabled(true);
+		saveRecord(shipper);
+
+		final CTDueSend hourly = dueSend(false);
+		final CTDueSend finalSend = dueSend(true);
+		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
+		Mockito.when(calendar.getDueSends(Mockito.any(), Mockito.any())).thenReturn(ImmutableList.of(hourly, finalSend));
+		final CTSendService sendService = Mockito.mock(CTSendService.class);
+		Mockito.when(sendService.send(hourly)).thenReturn(CTSendResult.superseded());
+		Mockito.when(sendService.send(finalSend)).thenReturn(new CTSendResult(77, new CTSelection(ImmutableList.of(), ImmutableList.of())));
+		SpringContextHolder.registerJUnitBean(CTRunCalendar.class, calendar);
+		SpringContextHolder.registerJUnitBean(CTSendService.class, sendService);
+		SpringContextHolder.registerJUnitBean(CTFinalSendDeadlineMonitor.class, Mockito.mock(CTFinalSendDeadlineMonitor.class));
+
+		final String summary = new CT_SendIfDue().doIt();
+
+		assertThat(summary).isEqualTo("Shippers: 1, sends succeeded: 1, failed: 0");
+	}
+
+	private static CTDueSend dueSend(final boolean isFinal)
+	{
+		return CTDueSend.builder()
+				.runDate(LocalDate.of(2026, 11, 23))
+				.deliveryDate(LocalDate.of(2026, 11, 24))
+				.tourType(CTTourType.NIGHT)
+				.isFinal(isFinal)
+				.slotStart(Instant.parse("2026-11-23T10:30:00Z"))
+				.build();
+	}
+}

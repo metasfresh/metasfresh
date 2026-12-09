@@ -207,9 +207,14 @@ public class CTSendServiceTest
 	}
 
 	/**
-	 * Race: the scheduler decided an hourly slot is due just before "send final now" ran; the final send committed first, then the
-	 * hourly send reaches its transaction. It must neither create a send nor take the planning away from the final send,
-	 * otherwise the planning is in the final file but is not locked by its success.
+	 * Pins the re-check inside the send transaction: the scheduler decided an hourly slot is due just before "send final now" ran; the final
+	 * send committed first, then the hourly send reaches its transaction. It must neither create a send nor take the planning away from
+	 * the final send, otherwise the planning is in the final file but is not locked by its success.
+	 * <p>
+	 * It does <b>not</b> pin the row lock that makes this ordering hold for two truly concurrent transactions: the unit-test database is
+	 * in-memory and single-threaded (no row locks, no isolation between transactions), so a two-thread test cannot go red there.
+	 * The lock is pinned by {@link #send_locksTheTourInstance_beforeAnythingIsWritten()} and
+	 * {@link #markSendSuccess_locksTheTourInstance_beforeTheStatusChanges()}, and exercised against Postgres by the cucumber feature.
 	 */
 	@Test
 	public void staleHourlySend_afterPendingFinalSend_isSkipped_planningKeepsTheFinalSendLink()
@@ -221,6 +226,40 @@ public class CTSendServiceTest
 
 		assertThat(currentPlanning(s).getCT_Send_ID()).isEqualTo(finalSend.getSendId());
 		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count()).as("no hourly send after the final one").isEqualTo(1);
+	}
+
+	@Test
+	public void send_locksTheTourInstance_beforeAnythingIsWritten()
+	{
+		schedule();
+		final CTSendService spied = Mockito.spy(service);
+		Mockito.doAnswer(invocation -> {
+			assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count()).as("no send written yet").isZero();
+			return invocation.callRealMethod();
+		}).when(spied).lockTourInstance(ArgumentMatchers.any());
+
+		spied.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		Mockito.verify(spied, Mockito.times(1)).lockTourInstance(ArgumentMatchers.any());
+	}
+
+	@Test
+	public void markSendSuccess_locksTheTourInstance_beforeTheStatusChanges()
+	{
+		// same lock order as the send transaction, so two overlapping final sends of a run cannot deadlock
+		final ScheduleBuilder s = schedule();
+		final CTSendResult finalSend = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		final CTSendService spied = Mockito.spy(service);
+		Mockito.doAnswer(invocation -> {
+			assertThat(InterfaceWrapperHelper.load(finalSend.getSendId(), I_CT_Send.class).getCT_SendStatus()).as("not yet written").isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
+			assertThat(currentPlanning(s).isCT_FinalSent()).as("not yet locked").isFalse();
+			return invocation.callRealMethod();
+		}).when(spied).lockTourInstance(ArgumentMatchers.any());
+
+		spied.markSendSuccess(InterfaceWrapperHelper.load(finalSend.getSendId(), I_CT_Send.class));
+
+		Mockito.verify(spied, Mockito.times(1)).lockTourInstance(ArgumentMatchers.any());
+		assertThat(currentPlanning(s).isCT_FinalSent()).isTrue();
 	}
 
 	@Test
