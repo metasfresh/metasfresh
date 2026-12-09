@@ -80,7 +80,7 @@ public class M_ShipmentSchedule_CloseShipmentSchedules extends JavaProcess
 		assertNoOffendingSchedules(userSelectionFilter);
 
 		// 1b) Closing a schedule locked by the Connect-Transport final send is a user change the lock refuses (all-or-nothing as above).
-		shipmentScheduleBL.assertNoneCTLocked(shipmentSchedulePA.createQueryForShipmentScheduleSelection(getCtx(), userSelectionFilter));
+		shipmentSchedulePA.assertNoneCTLocked(shipmentSchedulePA.createQueryForShipmentScheduleSelection(getCtx(), userSelectionFilter));
 
 		// 2) Close the eligible schedules. Two guards, both as folded subquery/SQL filters so they re-evaluate against
 		// live DB state (this is a SEPARATE query execution from the check above — re-applying the unfinished-picking

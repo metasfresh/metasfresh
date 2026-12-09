@@ -201,13 +201,6 @@ public interface IShipmentScheduleBL extends ISingletonService
 	 */
 	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull Set<InvoiceCandidateId> invoiceCandidateIds);
 
-	/**
-	 * For a user process that changes or closes all schedules of a selection: refuses the whole selection with
-	 * {@link #MSG_CT_LOCKED_BY_FINAL_SEND} if it contains a schedule locked by the Connect-Transport final send.
-	 *
-	 * @param selection the selection's query; it is copied, not modified
-	 */
-	void assertNoneCTLocked(@NonNull IQueryBuilder<I_M_ShipmentSchedule> selection);
 
 	boolean isDoNotInvalidateOnChange(@NonNull I_M_ShipmentSchedule sched);
 

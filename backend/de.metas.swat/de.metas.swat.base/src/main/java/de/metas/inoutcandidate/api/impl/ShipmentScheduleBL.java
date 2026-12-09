@@ -822,15 +822,6 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 		return shipmentSchedulePA.retrieveOrderLineIdsWithCTLockedOpenSchedule(invoiceCandidateIds);
 	}
 
-	@Override
-	public void assertNoneCTLocked(@NonNull final IQueryBuilder<I_M_ShipmentSchedule> selection)
-	{
-		if (shipmentSchedulePA.anyCTLocked(selection))
-		{
-			throw new AdempiereException(MSG_CT_LOCKED_BY_FINAL_SEND);
-		}
-	}
-
 	private boolean isCloseIfPartiallyShipped(@NonNull final OrgId orgId)
 	{
 		final boolean isCloseIfPartiallyInvoiced =

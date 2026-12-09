@@ -9,6 +9,7 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.ApplyShipmentScheduleChangesRequest;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
+import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.api.IShipmentScheduleUpdater;
 import de.metas.inoutcandidate.api.ShipmentScheduleUserChangeRequest;
 import de.metas.inoutcandidate.api.ShipmentScheduleUserChangeRequestsList;
@@ -436,7 +437,7 @@ public class ShipmentScheduleBLTest
 			newSchedule(false, false, false);
 			newSchedule(true, false, false);
 
-			assertThatThrownBy(() -> shipmentScheduleBL.assertNoneCTLocked(queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)))
+			assertThatThrownBy(() -> Services.get(IShipmentSchedulePA.class).assertNoneCTLocked(queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)))
 					.isInstanceOf(AdempiereException.class)
 					.hasMessageContaining(IShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
 		}
@@ -446,7 +447,7 @@ public class ShipmentScheduleBLTest
 		{
 			newSchedule(false, false, false);
 
-			assertThatCode(() -> shipmentScheduleBL.assertNoneCTLocked(queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)))
+			assertThatCode(() -> Services.get(IShipmentSchedulePA.class).assertNoneCTLocked(queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)))
 					.doesNotThrowAnyException();
 		}
 	}

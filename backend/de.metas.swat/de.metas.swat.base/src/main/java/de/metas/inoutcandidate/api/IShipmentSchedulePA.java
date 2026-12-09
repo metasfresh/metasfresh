@@ -79,10 +79,12 @@ public interface IShipmentSchedulePA extends ISingletonService
 	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull Set<InvoiceCandidateId> invoiceCandidateIds);
 
 	/**
-	 * @param selection the query is copied, not modified
-	 * @return {@code true} if the selection contains a schedule locked by the Connect-Transport final send
+	 * For a user process that changes or closes all schedules of a selection: refuses the whole selection with
+	 * {@link IShipmentScheduleBL#MSG_CT_LOCKED_BY_FINAL_SEND} if it contains a schedule locked by the Connect-Transport final send.
+	 *
+	 * @param selection the selection's query; it is copied, not modified
 	 */
-	boolean anyCTLocked(@NonNull IQueryBuilder<I_M_ShipmentSchedule> selection);
+	void assertNoneCTLocked(@NonNull IQueryBuilder<I_M_ShipmentSchedule> selection);
 
 	Set<ShipmentScheduleId> retrieveUnprocessedIdsByOrderId(OrderId orderId);
 

@@ -29,7 +29,6 @@ import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.IQueryFilter;
 import org.adempiere.exceptions.AdempiereException;
 
-import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.process.IProcessPrecondition;
@@ -89,10 +88,7 @@ public class M_ShipmentSchedule_ChangeDeliveryDate extends JavaProcess implement
 
 		// The dates are written by a direct SQL update that no model interceptor sees, so the Connect-Transport lock is checked here;
 		// the filter also leaves out a schedule locked by a final send that commits after the check.
-		if (shipmentSchedulePA.anyCTLocked(queryBuilderForShipmentSchedulesSelection))
-		{
-			throw new AdempiereException(IShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND);
-		}
+		shipmentSchedulePA.assertNoneCTLocked(queryBuilderForShipmentSchedulesSelection);
 		queryBuilderForShipmentSchedulesSelection.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, false);
 
 		//
