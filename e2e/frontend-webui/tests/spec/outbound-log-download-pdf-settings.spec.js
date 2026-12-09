@@ -6,7 +6,7 @@ import { Backend } from '../utils/Backend';
 import { OutboundLogFixture } from '../utils/OutboundLogFixture';
 import { selectRows, SLOW_ACTION_TIMEOUT } from '../utils/common';
 import { readZipEntries } from '../utils/ZipReader';
-import { closeActionsMenu, DOWNLOAD_PROCESS_TESTID, DOWNLOAD_QUICK_ACTION_TESTID, openQuickActionsDropdown, downloadPdfMessages, openActionsMenu, expectedPdfName, lastArchiveSha256, rowLocatorOf, runDownloadPdf, selectAllRows, sha256 } from '../utils/DownloadPdfHelpers';
+import { closeActionsMenu, closeQuickActionsDropdown, DOWNLOAD_PROCESS_TESTID, DOWNLOAD_QUICK_ACTION_TESTID, openQuickActionsDropdown, downloadPdfMessages, openActionsMenu, expectedPdfName, lastArchiveSha256, rowLocatorOf, runDownloadPdf, selectAllRows, sha256 } from '../utils/DownloadPdfHelpers';
 
 /**
  * Outbound Documents: process "Download PDF" (`C_Doc_Outbound_Log_DownloadPDF`), the selection limit
@@ -84,7 +84,7 @@ const expectQuickActionEnabled = async (page, what) => {
   const item = page.getByTestId(DOWNLOAD_QUICK_ACTION_TESTID);
   await expect(item, `Download PDF is a quick action with ${what}`).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
   await expect(item, `Download PDF quick action is enabled with ${what}`).not.toHaveClass(/quick-actions-item-disabled/);
-  await page.keyboard.press('Escape');
+  await closeQuickActionsDropdown(page);
 };
 
 test.describe('Outbound Documents - Download PDF settings and limits', () => {
