@@ -582,9 +582,9 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | orderAny   | true    | anyCustomer              | 2026-11-20  | anyLocation                           | depot                         |
     And metasfresh contains C_OrderLines:
       | Identifier    | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
-      | line_orderMWF | orderMWF              | tyreA                   | 4          | 2026-11-26       | depot                         | ctShipper                   |
+      | line_orderMWF | orderMWF              | tyreA                   | 4          | 2026-11-27       | depot                         | ctShipper                   |
       | line_orderTue | orderTue              | tyreA                   | 3          | 2026-11-23       | depot                         | ctShipper                   |
-      | line_orderAny | orderAny              | tyreB                   | 2          | 2026-11-26       | depot                         | ctShipper                   |
+      | line_orderAny | orderAny              | tyreB                   | 2          | 2026-11-27       | depot                         | ctShipper                   |
     And the order identified by orderMWF is completed
     And the order identified by orderTue is completed
     And the order identified by orderAny is completed
@@ -594,7 +594,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | schedule_orderTue | line_orderTue             | N             |
       | schedule_orderAny | line_orderAny             | N             |
 
-    # Monday: Tagtour delivery is Tuesday, the Nachttour orders are due on Thursday
+    # Monday: Tagtour delivery is Tuesday; the Nachttour orders are dated Friday (arrival morning of Thursday's run), so not yet due
     When CT: the scheduler ticks at 2026-11-23T07:35
     Then CT: the new sends are:
       | Identifier | CT_TourType | CT_StopCount |

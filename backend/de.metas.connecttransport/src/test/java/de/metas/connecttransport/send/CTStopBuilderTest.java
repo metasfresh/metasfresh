@@ -54,7 +54,7 @@ public class CTStopBuilderTest
 				.warehouseId(WarehouseId.ofRepoId(1000001))
 				.tourType(CTTourType.NIGHT)
 				.runDate(RUN_DATE)
-				.deliveryDate(RUN_DATE)
+				.deliveryDate(RUN_DATE.plusDays(1)) // Nachttour: X + 1
 				.productNo("90000001")
 				.productName("Produkt A")
 				.productCategoryName(category)

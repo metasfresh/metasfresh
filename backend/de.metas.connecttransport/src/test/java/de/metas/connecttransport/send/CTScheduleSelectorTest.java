@@ -150,7 +150,7 @@ public class CTScheduleSelectorTest
 		assertThat(line.getTourType()).isEqualTo(CTTourType.NIGHT);
 		assertThat(line.getDirection()).isEqualTo(CTDirection.DELIVERY);
 		assertThat(line.getRunDate()).isEqualTo(RUN_DATE);
-		assertThat(line.getDeliveryDate()).isEqualTo(DELIVERY_DATE);
+		assertThat(line.getDeliveryDate()).isEqualTo(NIGHT_DELIVERY_DATE);
 		assertThat(line.getProductNo()).isEqualTo("P1");
 		assertThat(line.getProductCategoryName()).isEqualTo("Reifen");
 		assertThat(line.getOpenQty()).isEqualByComparingTo("4");
@@ -242,7 +242,7 @@ public class CTScheduleSelectorTest
 	@Test
 	public void futureEffectiveDate_notSelected()
 	{
-		schedule().deliveryDate(DELIVERY_DATE.plusDays(1));
+		schedule().deliveryDate(NIGHT_DELIVERY_DATE.plusDays(1));
 		assertThat(select().getSelected()).isEmpty();
 	}
 
@@ -266,7 +266,7 @@ public class CTScheduleSelectorTest
 	{
 		schedule().deliveryDate(RUN_DATE);
 
-		assertThat(selectNachttour().getSelected()).hasSize(1);
+		assertThat(select().getSelected()).hasSize(1);
 
 		assertThat(deliveryDayFilterCalls).containsExactly(RUN_DATE); // the departure day, not X + 1
 	}
@@ -278,7 +278,7 @@ public class CTScheduleSelectorTest
 		schedule().deliveryDate(RUN_DATE.plusDays(1));
 		schedule().deliveryDate(RUN_DATE.plusDays(2));
 
-		assertThat(selectNachttour().getSelected()).hasSize(2);
+		assertThat(select().getSelected()).hasSize(2);
 	}
 
 	@Test
@@ -286,7 +286,7 @@ public class CTScheduleSelectorTest
 	{
 		schedule();
 
-		assertThat(selectNachttour().getSelected().get(0).getDeliveryDate()).isEqualTo(NIGHT_DELIVERY_DATE);
+		assertThat(select().getSelected().get(0).getDeliveryDate()).isEqualTo(NIGHT_DELIVERY_DATE);
 	}
 
 	@Test
@@ -430,22 +430,11 @@ public class CTScheduleSelectorTest
 		return select(CTTourType.NIGHT);
 	}
 
-	private CTSelection selectNachttour()
-	{
-		return selector.select(CTDueSend.builder()
-				.runDate(RUN_DATE)
-				.deliveryDate(NIGHT_DELIVERY_DATE)
-				.tourType(CTTourType.NIGHT)
-				.isFinal(false)
-				.slotStart(Instant.parse("2026-11-23T05:30:00Z"))
-				.build());
-	}
-
 	private CTSelection select(final CTTourType tourType)
 	{
 		return selector.select(CTDueSend.builder()
 				.runDate(RUN_DATE)
-				.deliveryDate(DELIVERY_DATE)
+				.deliveryDate(tourType.isNight() ? NIGHT_DELIVERY_DATE : DELIVERY_DATE) // as CTRunCalendar: Nachttour delivers X + 1, Tagtour = tour day
 				.tourType(tourType)
 				.isFinal(false)
 				.slotStart(Instant.parse("2026-11-23T05:30:00Z"))

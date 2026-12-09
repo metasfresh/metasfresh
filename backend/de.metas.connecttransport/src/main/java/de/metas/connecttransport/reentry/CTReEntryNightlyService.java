@@ -31,11 +31,8 @@ import java.util.TreeSet;
  * {@link CTReEntryService#reset(java.util.Collection, CTReEntryReason)} with {@link CTReEntryReason#NIGHTLY} (the lock stays), every
  * <b>current</b> planning that was finally sent, is not delivered ({@code CT_Status} is not {@code D}), whose schedule is still open
  * (not processed, not closed, open quantity &gt; 0) and whose delivery is over:
- * <ul>
- * <li>Tagtour: {@code CT_DeliveryDate <= D - 1};</li>
- * <li>Nachttour: {@code CT_DeliveryDate <= D - 2} (the delivery date is the run date X; the goods arrive the morning of X + 1, so the order is
- * only open for sure from the night of X + 2).</li>
- * </ul>
+ * {@code CT_DeliveryDate <= D - 1} for both tour types (Nachttour: the delivery date is the arrival morning X + 1, so the reset is in the night
+ * of X + 2).
  * A planning that Connect-Transport reported as delivered is never reset; if its schedule is still open it is a <i>waiting remainder</i>
  * (until the back-office releases it). One notification lists the reset orders and the waiting remainders, when either list is not empty.
  */
