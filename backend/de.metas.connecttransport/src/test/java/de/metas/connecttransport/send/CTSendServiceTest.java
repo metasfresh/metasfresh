@@ -213,7 +213,7 @@ public class CTSendServiceTest
 	 * <p>
 	 * It does <b>not</b> pin the row lock that makes this ordering hold for two truly concurrent transactions: the unit-test database is
 	 * in-memory and single-threaded (no row locks, no isolation between transactions), so a two-thread test cannot go red there.
-	 * The lock is pinned by {@link #send_locksTheTourInstance_beforeAnythingIsWritten()} and
+	 * The lock is pinned by {@link #send_locksTheTourInstance_beforeAnythingIsWritten_andBeforeTheFinalSendRecheck()} and
 	 * {@link #markSendSuccess_locksTheTourInstance_beforeTheStatusChanges()}, and exercised against Postgres by the cucumber feature.
 	 */
 	@Test
@@ -229,18 +229,26 @@ public class CTSendServiceTest
 	}
 
 	@Test
-	public void send_locksTheTourInstance_beforeAnythingIsWritten()
+	public void send_locksTheTourInstance_beforeAnythingIsWritten_andBeforeTheFinalSendRecheck()
 	{
 		schedule();
 		final CTSendService spied = Mockito.spy(service);
 		Mockito.doAnswer(invocation -> {
 			assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count()).as("no send written yet").isZero();
+			// a concurrent "send final now" commits while this transaction waits for the lock: the re-check after the lock must see it
+			final I_CT_Send concurrentFinal = newInstance(I_CT_Send.class);
+			concurrentFinal.setCT_RunDate(TimeUtil.asTimestamp(MON));
+			concurrentFinal.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+			concurrentFinal.setIsCT_Final(true);
+			concurrentFinal.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
+			saveRecord(concurrentFinal);
 			return invocation.callRealMethod();
 		}).when(spied).lockTourInstance(ArgumentMatchers.any());
 
-		spied.send(due(MON, TUE, CTTourType.NIGHT, false));
+		final CTSendResult result = spied.send(due(MON, TUE, CTTourType.NIGHT, false));
 
 		Mockito.verify(spied, Mockito.times(1)).lockTourInstance(ArgumentMatchers.any());
+		assertThat(result.isSuperseded()).as("the hourly send saw the final send that appeared while it waited for the lock").isTrue();
 	}
 
 	@Test

@@ -157,11 +157,8 @@ public class CTSendService
 			trxManager.runInNewTrx(() -> {
 				final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
 				// same lock order as the send transaction (tour instance first), so overlapping sends of a run cannot deadlock
-				if (send.getM_Tour_Instance_ID() > 0)
-				{
-					lockTourInstance(InterfaceWrapperHelper.load(send.getM_Tour_Instance_ID(), I_M_Tour_Instance.class));
-					InterfaceWrapperHelper.refresh(send);
-				}
+				lockTourInstance(InterfaceWrapperHelper.load(send.getM_Tour_Instance_ID(), I_M_Tour_Instance.class));
+				InterfaceWrapperHelper.refresh(send);
 				if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
 				{
 					return;
