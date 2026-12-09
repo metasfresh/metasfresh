@@ -92,7 +92,7 @@ public class CTLockTest
 	{
 		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
 		final I_M_ShipmentSchedule schedule = newSchedule();
-		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1");
+		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1", send);
 
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
@@ -109,11 +109,15 @@ public class CTLockTest
 	@Test
 	public void finalSuccess_leavesPlanningsOfOtherRunsAndTourTypesAlone()
 	{
-		newSend(true, X_CT_Send.CT_SENDSTATUS_P);
+		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
+		// the plannings of the other run / tour type were keyed by the sends of that run / tour type, not by this final send
+		final I_CT_Send otherRunSend = newSend(true, X_CT_Send.CT_SENDSTATUS_S, P_INSTANCE_ID + 1);
+		final I_CT_Send otherTypeSend = newSend(true, X_CT_Send.CT_SENDSTATUS_S, P_INSTANCE_ID + 2);
 		final I_M_ShipmentSchedule otherRunSchedule = newSchedule();
-		final I_M_Delivery_Planning otherRun = newPlanning(otherRunSchedule, RUN_DATE.minusDays(1), X_CT_Send.CT_TOURTYPE_N, "KEY-OLD");
+		final I_M_Delivery_Planning otherRun = newPlanning(otherRunSchedule, RUN_DATE.minusDays(1), X_CT_Send.CT_TOURTYPE_N, "KEY-OLD", otherRunSend);
 		final I_M_ShipmentSchedule otherTypeSchedule = newSchedule();
-		final I_M_Delivery_Planning otherType = newPlanning(otherTypeSchedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_T, "KEY-DAY");
+		final I_M_Delivery_Planning otherType = newPlanning(otherTypeSchedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_T, "KEY-DAY", otherTypeSend);
+		newPlanning(newSchedule(), RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-OWN", send);
 
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
@@ -125,6 +129,35 @@ public class CTLockTest
 		assertThat(otherType.isCT_FinalSent()).isFalse();
 		assertThat(otherRunSchedule.isCT_Locked()).isFalse();
 		assertThat(otherTypeSchedule.isCT_Locked()).isFalse();
+	}
+
+	@Test
+	public void finalSuccess_locksExactlyThePlanningsOfTheFinalSend_notALaterKeyedOne()
+	{
+		// the early "send final now" file carries order A; order B of the same run was keyed by another (hourly) send, or by none
+		final I_CT_Send finalSend = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
+		final I_CT_Send hourlySend = newSend(false, X_CT_Send.CT_SENDSTATUS_S, P_INSTANCE_ID + 1);
+		final I_M_ShipmentSchedule scheduleA = newSchedule();
+		final I_M_Delivery_Planning planningA = newPlanning(scheduleA, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-A", finalSend);
+		final I_M_ShipmentSchedule scheduleB = newSchedule();
+		final I_M_Delivery_Planning planningB = newPlanning(scheduleB, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-B", hourlySend);
+		final I_M_ShipmentSchedule scheduleC = newSchedule();
+		final I_M_Delivery_Planning planningC = newPlanning(scheduleC, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-C");
+
+		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		refresh(planningA);
+		refresh(planningB);
+		refresh(planningC);
+		refresh(scheduleA);
+		refresh(scheduleB);
+		refresh(scheduleC);
+		assertThat(planningA.isCT_FinalSent()).isTrue();
+		assertThat(scheduleA.isCT_Locked()).isTrue();
+		assertThat(planningB.isCT_FinalSent()).as("keyed by an hourly send, not in the final file").isFalse();
+		assertThat(scheduleB.isCT_Locked()).isFalse();
+		assertThat(planningC.isCT_FinalSent()).as("keyed by no send, not in the final file").isFalse();
+		assertThat(scheduleC.isCT_Locked()).isFalse();
 	}
 
 	@Test
@@ -376,8 +409,13 @@ public class CTLockTest
 
 	private I_CT_Send newSend(final boolean isFinal, final String status)
 	{
+		return newSend(isFinal, status, P_INSTANCE_ID);
+	}
+
+	private I_CT_Send newSend(final boolean isFinal, final String status, final int pInstanceId)
+	{
 		final I_CT_Send send = newInstance(I_CT_Send.class);
-		send.setAD_PInstance_ID(P_INSTANCE_ID);
+		send.setAD_PInstance_ID(pInstanceId);
 		send.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
 		send.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
 		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
@@ -396,7 +434,14 @@ public class CTLockTest
 
 	private static I_M_Delivery_Planning newPlanning(final I_M_ShipmentSchedule schedule, final LocalDate runDate, final String tourType, final String stopKey)
 	{
+		return newPlanning(schedule, runDate, tourType, stopKey, null);
+	}
+
+	/** @param send the {@code CT_Send} that keyed the planning; {@code null} = none */
+	private static I_M_Delivery_Planning newPlanning(final I_M_ShipmentSchedule schedule, final LocalDate runDate, final String tourType, final String stopKey, final I_CT_Send send)
+	{
 		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);
+		planning.setCT_Send_ID(send != null ? send.getCT_Send_ID() : 0);
 		planning.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
 		planning.setCT_RunDate(TimeUtil.asTimestamp(runDate));
 		planning.setCT_TourType(tourType);

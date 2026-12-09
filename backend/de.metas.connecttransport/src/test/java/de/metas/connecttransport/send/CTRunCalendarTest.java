@@ -172,6 +172,34 @@ public class CTRunCalendarTest
 	}
 
 	@Test
+	public void noHourlySlot_afterEarlyFinalSend_pendingOrSucceeded()
+	{
+		// "send final now" at 11:00, before the cut-off: the run's hourly sends stop (AC1), also for the 11:30 / 12:30 slots
+		sent(MON, CTTourType.NIGHT, at(MON, 11, 0), true, X_CT_Send.CT_SENDSTATUS_P);
+		assertThat(dueOf(at(MON, 11, 30), CTTourType.NIGHT)).as("pending early final").isEmpty();
+		assertThat(dueOf(at(MON, 12, 30), CTTourType.NIGHT)).as("pending early final").isEmpty();
+
+		sent(MON, CTTourType.DAY, at(MON, 11, 0), true, X_CT_Send.CT_SENDSTATUS_S);
+		assertThat(dueOf(at(MON, 11, 30), CTTourType.DAY)).as("succeeded early final").isEmpty();
+		assertThat(dueOf(at(MON, 13, 30), CTTourType.DAY)).as("succeeded early final").isEmpty();
+	}
+
+	@Test
+	public void noHourlySlot_whenTourInstanceHasFinalSentAt_beforeCutOff()
+	{
+		tourInstance(CTTourType.NIGHT, MON, Instant.now());
+		assertThat(dueOf(at(MON, 11, 30), CTTourType.NIGHT)).isEmpty();
+		assertThat(dueOf(at(MON, 11, 30), CTTourType.DAY)).as("the other tour type has no final send").isPresent();
+	}
+
+	@Test
+	public void hourlySlot_stillDue_afterFailedEarlyFinalSend()
+	{
+		sent(MON, CTTourType.NIGHT, at(MON, 11, 0), true, X_CT_Send.CT_SENDSTATUS_E);
+		assertThat(dueOf(at(MON, 11, 30), CTTourType.NIGHT)).isPresent();
+	}
+
+	@Test
 	public void noFinalRetry_whenTourInstanceHasFinalSentAt()
 	{
 		tourInstance(CTTourType.NIGHT, MON, Instant.now());

@@ -365,6 +365,82 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | IsCT_Locked |
       | Y           |
 
+  @Id:S34380_TC24
+  Scenario: Early "send final now" ends the run's sends: no hourly send after it, the lock covers exactly the final file, a later order goes into the next day's run
+  _Given order1 sent hourly at 10:30, then "send final now" at 11:00 before the cut-off
+  _When the hourly slots 11:30 and 12:30 and the cut-off slot pass, and order2 is entered at 12:00
+  _Then no Nachttour send follows the early final send, the success locks order1 only, and order2 is in the next day's run only
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    When CT: the scheduler ticks at 2026-11-23T10:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | hourlyN    | N           | N          | P             | 1            |
+      | hourlyT    | T           | N          | P             | 0            |
+
+    When metasfresh has date and time 2026-11-23T11:00:00+01:00[Europe/Berlin]
+    And CT: "send final now" is run for the tour instance of send hourlyN
+    Then CT: the new sends are:
+      | Identifier  | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | earlyFinalN | N           | Y          | P             | 1            |
+
+    When metasfresh has date and time 2026-11-23T12:00:00+01:00[Europe/Berlin]
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order2     | true    | customer                 | 2026-11-23  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order2 | order2                | tyreB                   | 2          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order2 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order2 | line_order2               | N             |
+
+    # the Nachttour run has its final send: its 11:30 and 12:30 hourly slots do not send (the Tagtour run has none yet, so its hourly sends continue)
+    When CT: the scheduler ticks at 2026-11-23T11:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | hourlyT2   | T           | N          | P             | 0            |
+    When CT: the scheduler ticks at 2026-11-23T12:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | hourlyT3   | T           | N          | P             | 0            |
+
+    When the CT upload of send "earlyFinalN" is reported OK
+    Then CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked |
+      | Y           |
+    And CT: the following columns of M_ShipmentSchedule schedule_order2 are:
+      | IsCT_Locked |
+      | N           |
+    And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
+    And CT: the following columns of M_Delivery_Planning planning1 are:
+      | IsCT_FinalSent |
+      | Y              |
+
+    # at the cut-off slot the Nachttour sends nothing more; only the Tagtour final send is due
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalT     | T           | Y          | P             | 0            |
+
+    When CT: the scheduler ticks at 2026-11-24T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_StopCount |
+      | nextN      | N           | N          | 1            |
+      | nextT      | T           | N          | 0            |
+    And CT: the outbound JSON of send "nextN" has stops:
+      | stopKey                             | weightKg | space | orderNos       |
+      | 20261124-N-{loc:location}-D-0-55500 | 24.42    | 2     | {order:order2} |
+
   @Id:S34380_TC6
   Scenario: Order created after the final send goes into the next delivery day's run
   _Given order1 finally sent and locked

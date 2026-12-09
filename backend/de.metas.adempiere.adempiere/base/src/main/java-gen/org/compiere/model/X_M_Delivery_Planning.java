@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_Delivery_Planning, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -207977775L;
+	private static final long serialVersionUID = -191618147L;
 
     /** Standard Constructor */
     public X_M_Delivery_Planning (final Properties ctx, final int M_Delivery_Planning_ID, @Nullable final String trxName)
@@ -319,6 +319,21 @@ public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_
 	public java.sql.Timestamp getCT_RunDate() 
 	{
 		return get_ValueAsTimestamp(COLUMNNAME_CT_RunDate);
+	}
+
+	@Override
+	public void setCT_Send_ID (final int CT_Send_ID)
+	{
+		if (CT_Send_ID < 1) 
+			set_Value (COLUMNNAME_CT_Send_ID, null);
+		else 
+			set_Value (COLUMNNAME_CT_Send_ID, CT_Send_ID);
+	}
+
+	@Override
+	public int getCT_Send_ID() 
+	{
+		return get_ValueAsInt(COLUMNNAME_CT_Send_ID);
 	}
 
 	@Override
@@ -843,7 +858,7 @@ public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_
 	}
 
 	@Override
-	public void setQtyTotalOpenPlanned (final @Nullable BigDecimal QtyTotalOpenPlanned)
+	public void setQtyTotalOpenPlanned (final BigDecimal QtyTotalOpenPlanned)
 	{
 		set_Value (COLUMNNAME_QtyTotalOpenPlanned, QtyTotalOpenPlanned);
 	}

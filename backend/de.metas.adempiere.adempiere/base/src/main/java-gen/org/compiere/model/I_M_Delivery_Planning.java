@@ -569,6 +569,29 @@ public interface I_M_Delivery_Planning
 	String COLUMNNAME_CT_RunDate = "CT_RunDate";
 
 	/**
+	 * Set CT send.
+	 * Send run to Connect-Transport for a tour instance.
+	 *
+	 * <br>Type: TableDir
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_Send_ID (int CT_Send_ID);
+
+	/**
+	 * Get CT send.
+	 * Send run to Connect-Transport for a tour instance.
+	 *
+	 * <br>Type: TableDir
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	int getCT_Send_ID();
+
+	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_Send_ID = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_Send_ID", null);
+	String COLUMNNAME_CT_Send_ID = "CT_Send_ID";
+
+	/**
 	 * Set CT sent at.
 	 * Time at which the stop was sent to Connect-Transport.
 	 *
@@ -711,7 +734,7 @@ public interface I_M_Delivery_Planning
 	 * Unit of Measure
 	 *
 	 * <br>Type: Search
-	 * <br>Mandatory: false
+	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
 	void setC_UOM_ID (int C_UOM_ID);
@@ -721,7 +744,7 @@ public interface I_M_Delivery_Planning
 	 * Unit of Measure
 	 *
 	 * <br>Type: Search
-	 * <br>Mandatory: false
+	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
 	int getC_UOM_ID();
@@ -956,8 +979,7 @@ public interface I_M_Delivery_Planning
 
 	/**
 	 * Set Ready for Receipt.
-	 * Indicates whether the material receipt can be done for this row. A delivery planning is ready once it is allocated to a completed delivery instruction;
- a row with no delivery planning is always ready.
+	 * Indicates whether the material receipt can be done for this row. A delivery planning is ready once it is allocated to a completed delivery instruction.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -967,8 +989,7 @@ public interface I_M_Delivery_Planning
 
 	/**
 	 * Get Ready for Receipt.
-	 * Indicates whether the material receipt can be done for this row. A delivery planning is ready once it is allocated to a completed delivery instruction;
- a row with no delivery planning is always ready.
+	 * Indicates whether the material receipt can be done for this row. A delivery planning is ready once it is allocated to a completed delivery instruction.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -1467,17 +1488,17 @@ public interface I_M_Delivery_Planning
 	 * Quantity of the order line not yet covered by any delivery planning: ordered quantity less the planned quantities of all plannings for that line.
 	 *
 	 * <br>Type: Quantity
-	 * <br>Mandatory: false
+	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	void setQtyTotalOpenPlanned (@Nullable BigDecimal QtyTotalOpenPlanned);
+	void setQtyTotalOpenPlanned (BigDecimal QtyTotalOpenPlanned);
 
 	/**
 	 * Get Open Quantity (planned).
 	 * Quantity of the order line not yet covered by any delivery planning: ordered quantity less the planned quantities of all plannings for that line.
 	 *
 	 * <br>Type: Quantity
-	 * <br>Mandatory: false
+	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
 	BigDecimal getQtyTotalOpenPlanned();

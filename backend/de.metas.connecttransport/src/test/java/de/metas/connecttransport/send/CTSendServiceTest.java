@@ -183,6 +183,7 @@ public class CTSendServiceTest
 		assertThat(planning.getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_N);
 		assertThat(planning.getCT_SentAt()).isNotNull();
 		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
+		assertThat(planning.getCT_Send_ID()).as("the planning remembers the send that keyed it").isEqualTo(result.getSendId());
 		assertThat(refreshed(s.record).isCT_Relevant()).isTrue();
 
 		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class);
@@ -191,6 +192,18 @@ public class CTSendServiceTest
 		assertThat(send.isCT_Final()).isFalse();
 		assertThat(TimeUtil.asLocalDate(send.getCT_RunDate())).isEqualTo(MON);
 		assertThat(result.getSelection().getSelected()).hasSize(1);
+	}
+
+	@Test
+	public void sendId_followsTheLatestSendThatKeysThePlanning()
+	{
+		final ScheduleBuilder s = schedule();
+
+		final CTSendResult hourly = service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		assertThat(currentPlanning(s).getCT_Send_ID()).isEqualTo(hourly.getSendId());
+
+		final CTSendResult finalSend = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		assertThat(currentPlanning(s).getCT_Send_ID()).isEqualTo(finalSend.getSendId()).isNotEqualTo(hourly.getSendId());
 	}
 
 	@Test
@@ -222,6 +235,7 @@ public class CTSendServiceTest
 		assertThat(cleared.getCT_DeliveryDate()).isNull();
 		assertThat(cleared.getCT_TourType()).isNull();
 		assertThat(cleared.getCT_SentAt()).isNull();
+		assertThat(cleared.getCT_Send_ID()).isZero();
 		assertThat(cleared.getCT_Status()).isNull();
 		assertThat(cleared.getCT_Tour_ID()).isZero();
 		assertThat(cleared.getCT_StopSeqNo()).isZero();

@@ -162,7 +162,7 @@ public class CT_Send_StepDef
 	/**
 	 * Removes the Connect-Transport state of earlier scenarios (this feature on a re-run, or a failed run), so that the selection of a run
 	 * only sees the records of this scenario: every shipper is switched off for Connect-Transport, the tours lose their tour type,
-	 * the delivery plannings that carry CT data are deactivated, all {@code CT_Tour} and {@code CT_Send} rows are deleted and
+	 * the delivery plannings that carry CT data are deactivated and forget their {@code CT_Send}, all {@code CT_Tour} and {@code CT_Send} rows are deleted and
 	 * the scripted-export config sysconfig is emptied. Put it at the start of the {@code Background}.
 	 *
 	 * @cucumber.stepdef
@@ -200,6 +200,14 @@ public class CT_Send_StepDef
 				.updateDirectly()
 				.addSetColumnValue(I_M_Delivery_Planning.COLUMNNAME_IsActive, false)
 				.addSetColumnValue(I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID, null)
+				.execute();
+
+		// a planning remembers the CT_Send that keyed it (FK), so it must let go before the sends are deleted
+		queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_Send_ID)
+				.create()
+				.updateDirectly()
+				.addSetColumnValue(I_M_Delivery_Planning.COLUMNNAME_CT_Send_ID, null)
 				.execute();
 
 		queryBL.createQueryBuilder(I_CT_Tour.class).create().deleteDirectly();

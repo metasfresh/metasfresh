@@ -46,7 +46,8 @@ import java.util.stream.Collectors;
  * <ul>
  * <li>hourly slots every hour from the send start time, strictly before the cut-off time; a slot is due from its start until the next slot starts
  * (or the cut-off is reached). It is due only if there is no non-final {@code CT_Send} of the same run date, tour type and slot start, in any status
- * (a failed hourly send is not retried, the next hourly slot carries the full snapshot).</li>
+ * (a failed hourly send is not retried, the next hourly slot carries the full snapshot), and only while the run has no final send in status S or P
+ * and no {@code M_Tour_Instance.CT_FinalSentAt} (an early "send final now" ends the run's sends).</li>
  * <li>final slot at cut-off + final send delay. It is due only if the run has no final send in status S or P and the tour type has no
  * {@code M_Tour_Instance.CT_FinalSentAt} for the run date. After a failed (E) final send, a retry slot is due every
  * {@code CT_FinalSendRetryMin} until cut-off + {@code CT_FinalSendDeadlineMin} (inclusive).</li>
@@ -114,7 +115,8 @@ public class CTRunCalendar
 		{
 			final long hoursSinceStart = Duration.between(slots.getStart(), now).toHours();
 			final Instant slotStart = slots.getStart().plus(Duration.ofHours(hoursSinceStart));
-			return hasSend(runDate, tourType, slotStart, false)
+			// "send final now" before the cut-off ends the run's sends: nothing hourly after a final send (AC1)
+			return isFinalSent(runDate, tourType) || hasSend(runDate, tourType, slotStart, false)
 					? Optional.empty()
 					: Optional.of(newDueSend(runDate, deliveryDate, tourType, false, slotStart));
 		}

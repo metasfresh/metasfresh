@@ -173,14 +173,12 @@ public class CTSendService
 		}
 	}
 
-	/** The plannings of the final send are the ones the outbound JSON carries: those of its run date and tour type with a stop key. */
+	/** The lock covers exactly the file of the final send: the plannings it keyed ({@code CT_Send_ID}), not a later or earlier keyed one of the same run (AC14). */
 	private void lockFinallySentRun(final I_CT_Send finalSend)
 	{
 		queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, finalSend.getCT_RunDate())
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, finalSend.getCT_TourType())
-				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Send_ID, finalSend.getCT_Send_ID())
 				.create()
 				.stream(I_M_Delivery_Planning.class)
 				.forEach(planning -> {
@@ -249,7 +247,7 @@ public class CTSendService
 		// DocumentNo is assigned from the document sequence of CT_Send on save
 		InterfaceWrapperHelper.saveRecord(send);
 
-		final Set<Integer> keyedPlanningIds = writeStops(stops, dueSend);
+		final Set<Integer> keyedPlanningIds = writeStops(stops, dueSend, send.getCT_Send_ID());
 		clearDroppedStops(dueSend, keyedPlanningIds);
 
 		exportInvoker.recordPending(send.getCT_Send_ID());
@@ -349,7 +347,7 @@ public class CTSendService
 	// ------------------------------------------------------------------ stop lifecycle
 
 	/** @return the ids of the plannings that carry a stop key after this send */
-	private Set<Integer> writeStops(final List<CTStop> stops, final CTDueSend dueSend)
+	private Set<Integer> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final int ctSendId)
 	{
 		final Timestamp now = SystemTime.asTimestamp();
 		final Timestamp runDate = TimeUtil.asTimestamp(dueSend.getRunDate());
@@ -379,6 +377,7 @@ public class CTSendService
 				planning.setCT_DeliveryDate(TimeUtil.asTimestamp(stop.getDeliveryDate()));
 				planning.setCT_TourType(stop.getTourType().getCode());
 				planning.setCT_SentAt(now);
+				planning.setCT_Send_ID(ctSendId);
 				if (StringUtils.trimBlankToNull(planning.getCT_Status()) == null)
 				{
 					planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
@@ -419,6 +418,7 @@ public class CTSendService
 					planning.setCT_DeliveryDate(null);
 					planning.setCT_TourType(null);
 					planning.setCT_SentAt(null);
+					planning.setCT_Send_ID(0);
 					planning.setCT_Status(null);
 					clearTourFields(planning);
 					InterfaceWrapperHelper.saveRecord(planning);
