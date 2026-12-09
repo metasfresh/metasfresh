@@ -1056,8 +1056,9 @@ Feature: Shipment line per TU content
     And after not more than 60s, M_InOut is found:
       | M_ShipmentSchedule_ID | M_InOut_ID | DocStatus |
       | ss_70                 | inout_70_1 | CO        |
+    # The de_DE shipment report prints the lot number with its label, e.g. "Lot-Nummer: L1"
     Then the shipment report details of inout_70_1 in language de_DE have exactly:
-      | QtyEntered | LotNo |
-      | 2          | L1    |
-      | 3          | L2    |
-      | 1          | L3    |
+      | QtyEntered | LotNo          |
+      | 2          | Lot-Nummer: L1 |
+      | 3          | Lot-Nummer: L2 |
+      | 1          | Lot-Nummer: L3 |
