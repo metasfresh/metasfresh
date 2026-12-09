@@ -3,10 +3,12 @@ package de.metas.connecttransport.send;
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.reentry.CTReEntryReason;
+import de.metas.connecttransport.send.interceptor.M_Delivery_Planning_CTSendSnapshot;
 import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.connecttransport.send.json.JsonCTStop;
@@ -31,6 +33,7 @@ import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.user.UserId;
 import de.metas.util.Services;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.modelvalidator.IModelInterceptorRegistry;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
@@ -538,6 +541,69 @@ public class CTSendServiceTest
 		assertThat(currentPlanning(b).isCT_FinalSent()).isTrue();
 		assertThat(refreshed(a.record).isCT_Locked()).isTrue();
 		assertThat(refreshed(b.record).isCT_Locked()).isTrue();
+	}
+
+	// ---------------------------------------------------------------- deleting a planning that a send recorded
+
+	@Test
+	public void deletingAPlanningASendRecorded_removesItsSnapshotRows()
+	{
+		final ScheduleBuilder s = schedule();
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		final I_M_Delivery_Planning planning = currentPlanning(s);
+		assertThat(snapshotRowsOf(planning.getM_Delivery_Planning_ID())).as("recorded by both sends").isEqualTo(2);
+		registerSnapshotCleanupInterceptors();
+
+		InterfaceWrapperHelper.delete(planning);
+
+		assertThat(snapshotRowsOf(planning.getM_Delivery_Planning_ID())).as("no orphan snapshot rows").isZero();
+	}
+
+	/** The core shipment-schedule delete deletes the schedule's plannings (deliveryplanning interceptor M_ShipmentSchedule). */
+	@Test
+	public void deletingTheShipmentScheduleOfARecordedPlanning_removesPlanningAndSnapshotRows()
+	{
+		final ScheduleBuilder s = schedule();
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		final int planningId = currentPlanning(s).getM_Delivery_Planning_ID();
+		assertThat(snapshotRowsOf(planningId)).isEqualTo(1);
+		registerSnapshotCleanupInterceptors();
+		Services.get(IModelInterceptorRegistry.class).addModelInterceptor(new de.metas.deliveryplanning.interceptor.M_ShipmentSchedule(deliveryPlanningService));
+
+		InterfaceWrapperHelper.delete(s.record);
+
+		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_M_Delivery_Planning.class)
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID, planningId).create().count()).as("planning deleted").isZero();
+		assertThat(snapshotRowsOf(planningId)).as("no orphan snapshot rows").isZero();
+	}
+
+	@Test
+	public void deletingASend_removesItsSnapshotRows()
+	{
+		schedule();
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		registerSnapshotCleanupInterceptors();
+
+		InterfaceWrapperHelper.delete(InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class));
+
+		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send_Planning.class)
+				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, result.getSendId()).create().count()).isZero();
+	}
+
+	private static int snapshotRowsOf(final int planningId)
+	{
+		return Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send_Planning.class)
+				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, planningId)
+				.create()
+				.count();
+	}
+
+	private static void registerSnapshotCleanupInterceptors()
+	{
+		final IModelInterceptorRegistry registry = Services.get(IModelInterceptorRegistry.class);
+		registry.addModelInterceptor(new M_Delivery_Planning_CTSendSnapshot());
+		registry.addModelInterceptor(new de.metas.connecttransport.send.interceptor.CT_Send());
 	}
 
 	// ---------------------------------------------------------------- final send re-checked under the run lock
