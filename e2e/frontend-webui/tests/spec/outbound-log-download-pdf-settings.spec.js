@@ -6,7 +6,7 @@ import { Backend } from '../utils/Backend';
 import { OutboundLogFixture } from '../utils/OutboundLogFixture';
 import { selectRows, SLOW_ACTION_TIMEOUT } from '../utils/common';
 import { readZipEntries } from '../utils/ZipReader';
-import { closeActionsMenu, DOWNLOAD_PROCESS_TESTID, downloadPdfMessages, openActionsMenu, expectedPdfName, lastArchiveSha256, rowLocatorOf, runDownloadPdf, selectAllRows, sha256 } from '../utils/DownloadPdfHelpers';
+import { closeActionsMenu, DOWNLOAD_PROCESS_TESTID, DOWNLOAD_QUICK_ACTION_TESTID, openQuickActionsDropdown, downloadPdfMessages, openActionsMenu, expectedPdfName, lastArchiveSha256, rowLocatorOf, runDownloadPdf, selectAllRows, sha256 } from '../utils/DownloadPdfHelpers';
 
 /**
  * Outbound Documents: process "Download PDF" (`C_Doc_Outbound_Log_DownloadPDF`), the selection limit
@@ -78,6 +78,15 @@ const expectDownloadEnabled = async (page) => {
   await closeActionsMenu(page);
 };
 
+/** Opens the quick-actions dropdown and asserts "Download PDF" is listed in it, enabled (it is not greyed out). */
+const expectQuickActionEnabled = async (page, what) => {
+  await openQuickActionsDropdown(page);
+  const item = page.getByTestId(DOWNLOAD_QUICK_ACTION_TESTID);
+  await expect(item, `Download PDF is a quick action with ${what}`).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+  await expect(item, `Download PDF quick action is enabled with ${what}`).not.toHaveClass(/quick-actions-item-disabled/);
+  await page.keyboard.press('Escape');
+};
+
 test.describe('Outbound Documents - Download PDF settings and limits', () => {
   test.afterEach(async () => {
     // both steps are guarded: a failure here must not mask the failure of the test itself
@@ -113,6 +122,30 @@ test.describe('Outbound Documents - Download PDF settings and limits', () => {
     await expect(download, 'Download PDF is offered in the Actions menu').toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
     await expect(download, 'Download PDF is greyed out').toHaveClass(DISABLED_ITEM_CLASS);
     expect(await reasonOf(download), 'reason of Download PDF = reason of Mass Print PDF').toBe(noRowsReason);
+  });
+
+  test('Download PDF is a quick action with 1, several and all rows selected', async ({ page }) => {
+    allureMeta('Download PDF is offered in the quick actions');
+    test.setTimeout(600_000);
+
+    const { bpartnerName, rows } = await createRowsWithSettings(
+      { maxSelectionSize: 500, zipIfMoreThan: 500 },
+      { language: 'en_US', orders: 7, shipments: 7, invoices: 6 }
+    );
+    expect(rows).toHaveLength(20);
+    await OutboundLogFixture.openFilteredOutboundLog(page, bpartnerName);
+
+    await selectRows([rowLocatorOf(page, rows[0])]);
+    await expectQuickActionEnabled(page, '1 row selected');
+
+    // a reload of the list clears the selection
+    await OutboundLogFixture.openFilteredOutboundLog(page, bpartnerName);
+    await selectRows(rows.slice(0, 3).map((row) => rowLocatorOf(page, row)));
+    await expectQuickActionEnabled(page, '3 rows selected');
+
+    await OutboundLogFixture.openFilteredOutboundLog(page, bpartnerName);
+    await selectAllRows(page, 20);
+    await expectQuickActionEnabled(page, 'all 20 rows selected');
   });
 
   test('MaxSelectionSize 10: select all of 20 is greyed out with the reason, 3 rows are allowed', async ({ page }) => {
