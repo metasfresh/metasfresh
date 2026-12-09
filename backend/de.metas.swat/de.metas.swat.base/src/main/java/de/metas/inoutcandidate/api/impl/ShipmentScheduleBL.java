@@ -598,6 +598,7 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 				}
 
 				updateRecord(record, userChange);
+				ShipmentScheduleCTLockGuard.assertUserMayChange(record);
 				shipmentSchedulePA.save(record);
 			}
 		}
@@ -789,6 +790,8 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 		{
 			shipmentSchedule.setM_Shipper_ID(request.getShipperId().getRepoId());
 		}
+
+		ShipmentScheduleCTLockGuard.assertUserMayChange(shipmentSchedule);
 
 		if (request.isDoNotInvalidateOnChange())
 		{

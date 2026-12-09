@@ -1,7 +1,11 @@
 package de.metas.inoutcandidate.api.impl;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.inout.ShipmentScheduleId;
+import de.metas.inoutcandidate.api.ApplyShipmentScheduleChangesRequest;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
+import de.metas.inoutcandidate.api.ShipmentScheduleUserChangeRequest;
+import de.metas.inoutcandidate.api.ShipmentScheduleUserChangeRequestsList;
 import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.inoutcandidate.model.X_M_ShipmentSchedule;
@@ -18,12 +22,15 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.math.BigDecimal;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.refresh;
 import static org.adempiere.model.InterfaceWrapperHelper.save;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 public class ShipmentScheduleBLTest
@@ -193,6 +200,102 @@ public class ShipmentScheduleBLTest
 			assertThatThrownBy(() -> shipmentScheduleBL.assertSalesOrderCanBeReactivated(salesOrderId))
 					.isInstanceOf(AdempiereException.class)
 					.hasMessageContaining(ShipmentScheduleBL.MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_ALREADY_EXPORTED.toAD_Message());
+		}
+	}
+
+	/**
+	 * The user-change paths that do not go through a window save (the WebUI shipment-candidates editor and the
+	 * best-before process via {@code applyUserChangesInTrx}; the shipments REST API via {@code applyShipmentScheduleChanges})
+	 * are refused on a schedule locked by the Connect-Transport final send, with the same message as a window edit.
+	 */
+	@Nested
+	class userChangesWhileCTLocked
+	{
+		private I_M_ShipmentSchedule newSchedule(final boolean locked)
+		{
+			final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
+			schedule.setIsCT_Locked(locked);
+			saveRecord(schedule);
+			return schedule;
+		}
+
+		private ShipmentScheduleId idOf(final I_M_ShipmentSchedule schedule)
+		{
+			return ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID());
+		}
+
+		private ApplyShipmentScheduleChangesRequest deliveryDateChange(final I_M_ShipmentSchedule schedule)
+		{
+			return ApplyShipmentScheduleChangesRequest.builder()
+					.shipmentScheduleId(idOf(schedule))
+					.deliveryDate(ZonedDateTime.of(2026, 11, 30, 0, 0, 0, 0, ZoneId.of("Europe/Berlin")))
+					.build();
+		}
+
+		private ShipmentScheduleUserChangeRequestsList qtyToDeliverChange(final I_M_ShipmentSchedule schedule)
+		{
+			return ShipmentScheduleUserChangeRequestsList.of(ImmutableList.of(ShipmentScheduleUserChangeRequest.builder()
+					.shipmentScheduleId(idOf(schedule))
+					.qtyToDeliverStockOverride(new BigDecimal("3"))
+					.build()));
+		}
+
+		@Test
+		void apiChange_lockedSchedule_rejected()
+		{
+			final I_M_ShipmentSchedule schedule = newSchedule(true);
+
+			assertThatThrownBy(() -> shipmentScheduleBL.applyShipmentScheduleChanges(deliveryDateChange(schedule)))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining(ShipmentScheduleBL.MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED.toAD_Message());
+			refresh(schedule);
+			assertThat(schedule.getDeliveryDate_Override()).as("the refused change is not saved").isNull();
+		}
+
+		@Test
+		void apiChange_unlockedSchedule_applied()
+		{
+			final I_M_ShipmentSchedule schedule = newSchedule(false);
+
+			shipmentScheduleBL.applyShipmentScheduleChanges(deliveryDateChange(schedule));
+
+			refresh(schedule);
+			assertThat(schedule.getDeliveryDate_Override()).isNotNull();
+		}
+
+		@Test
+		void userChange_lockedSchedule_rejected()
+		{
+			final I_M_ShipmentSchedule schedule = newSchedule(true);
+
+			assertThatThrownBy(() -> shipmentScheduleBL.applyUserChangesInTrx(qtyToDeliverChange(schedule)))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining(ShipmentScheduleBL.MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED.toAD_Message());
+		}
+
+		@Test
+		void userChange_lockedSchedule_unguardedColumnApplied()
+		{
+			final I_M_ShipmentSchedule schedule = newSchedule(true);
+
+			assertThatCode(() -> shipmentScheduleBL.applyUserChangesInTrx(ShipmentScheduleUserChangeRequestsList.of(ImmutableList.of(
+					ShipmentScheduleUserChangeRequest.builder()
+							.shipmentScheduleId(idOf(schedule))
+							.qtyToDeliverCatchOverride(new BigDecimal("3"))
+							.build()))))
+					.as("the catch-weight qty is not one of the locked columns")
+					.doesNotThrowAnyException();
+		}
+
+		@Test
+		void userChange_unlockedSchedule_applied()
+		{
+			final I_M_ShipmentSchedule schedule = newSchedule(false);
+
+			shipmentScheduleBL.applyUserChangesInTrx(qtyToDeliverChange(schedule));
+
+			refresh(schedule);
+			assertThat(schedule.getQtyToDeliver_Override()).isEqualByComparingTo("3");
 		}
 	}
 }

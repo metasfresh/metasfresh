@@ -22,6 +22,7 @@ import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
+import de.metas.cucumber.stepdefs.InterfaceWrapperHelperUtils;
 import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.api.APIRequest;
 import de.metas.cucumber.stepdefs.api.RESTUtil;
@@ -730,7 +731,8 @@ public class CT_Send_StepDef
 	}
 
 	/**
-	 * Asserts that changing one column of a shipment schedule is rejected because the schedule is locked by the CT final send.
+	 * Asserts that a user changing one column of a shipment schedule in a window is rejected because the schedule is locked by the
+	 * CT final send. The save is marked as a manual user action, as the WebUI's save does: the lock guards user changes only.
 	 * The value may be a number, a date, a text or the identifier of a business partner / location / warehouse / shipper.
 	 *
 	 * @cucumber.stepdef
@@ -745,11 +747,12 @@ public class CT_Send_StepDef
 		final I_M_ShipmentSchedule schedule = shipmentScheduleTable.get(scheduleIdentifier);
 		final POInfo poInfo = POInfo.getPOInfo(I_M_ShipmentSchedule.Table_Name);
 		InterfaceWrapperHelper.setValue(schedule, column, coerce(poInfo, column, value));
-		StepDefUtil.assertThrowsWithAdMessage(() -> InterfaceWrapperHelper.saveRecord(schedule), CT_LOCKED);
+		assertUserSaveRejectedByLock(schedule);
 	}
 
 	/**
-	 * Asserts that closing a shipment schedule is rejected because the schedule is locked by the CT final send.
+	 * Asserts that a user closing a shipment schedule in a window is rejected because the schedule is locked by the CT final send
+	 * (the save is marked as a manual user action, as the WebUI's save does).
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
@@ -762,7 +765,20 @@ public class CT_Send_StepDef
 	{
 		final I_M_ShipmentSchedule schedule = shipmentScheduleTable.get(scheduleIdentifier);
 		schedule.setIsClosed(true);
-		StepDefUtil.assertThrowsWithAdMessage(() -> InterfaceWrapperHelper.saveRecord(schedule), CT_LOCKED);
+		assertUserSaveRejectedByLock(schedule);
+	}
+
+	private static void assertUserSaveRejectedByLock(@NonNull final I_M_ShipmentSchedule schedule)
+	{
+		InterfaceWrapperHelperUtils.set_ManualUserAction(schedule);
+		try
+		{
+			StepDefUtil.assertThrowsWithAdMessage(() -> InterfaceWrapperHelper.saveRecord(schedule), CT_LOCKED);
+		}
+		finally
+		{
+			InterfaceWrapperHelperUtils.unset_ManualUserAction(schedule);
+		}
 	}
 
 	// ------------------------------------------------------------------------------------------------------------

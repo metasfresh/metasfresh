@@ -5,9 +5,11 @@ import de.metas.inoutcandidate.api.impl.ShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.ad.modelvalidator.annotations.ModelChange;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.ModelValidator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,12 +23,18 @@ import java.util.stream.Stream;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * While a schedule is locked by the Connect-Transport final send ({@code IsCT_Locked = Y}), the ten override columns and closing
- * are rejected; unlocked schedules and the CT code's own writes are not affected.
+ * While a schedule is locked by the Connect-Transport final send ({@code IsCT_Locked = Y}), a USER's change of the ten override
+ * columns or closing is rejected; unlocked schedules, the CT code's own writes and SYSTEM writes (auto-close on shipment
+ * completion, the delivery-planning shipment date, closing a rejected pick, the recompute) are not affected.
+ * <p>
+ * The guard is registered with {@code ifUIAction = true}, so the framework calls it only for a save from a window (the WebUI's
+ * {@code DefaultSaveHandler} marks the PO as a manual user action). POJO test models are never UI actions, so a user edit is
+ * simulated here by calling the guard the way the framework does for such a save ({@link #saveAsUserEdit}).
  */
 class M_ShipmentSchedule_CTLockTest
 {
@@ -69,24 +77,28 @@ class M_ShipmentSchedule_CTLockTest
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("overrideChanges")
-	void lockedSchedule_rejectsChange(final String columnName, final Consumer<I_M_ShipmentSchedule> change)
+	void lockedSchedule_rejectsUserEdit(final String columnName, final Consumer<I_M_ShipmentSchedule> change)
 	{
 		final I_M_ShipmentSchedule schedule = newSchedule(true);
-		registerInterceptorUnderTest();
 
 		change.accept(schedule);
 
-		assertThatThrownBy(() -> saveRecord(schedule))
+		assertThatThrownBy(() -> saveAsUserEdit(schedule))
 				.as(columnName)
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining(ShipmentScheduleBL.MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED.toAD_Message());
 	}
 
+	/**
+	 * A system write (not from a window) passes the lock: e.g. the auto-close of a partially shipped schedule on shipment
+	 * completion ({@code M_ShipmentSchedule_Close_PartiallyShipped=Y}), the delivery-planning shipment generation pinning
+	 * {@code DeliveryDate_Override}, or closing the schedule of a pick that was rejected.
+	 */
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("overrideChanges")
-	void unlockedSchedule_acceptsChange(final String columnName, final Consumer<I_M_ShipmentSchedule> change)
+	void lockedSchedule_acceptsSystemWrite(final String columnName, final Consumer<I_M_ShipmentSchedule> change)
 	{
-		final I_M_ShipmentSchedule schedule = newSchedule(false);
+		final I_M_ShipmentSchedule schedule = newSchedule(true);
 		registerInterceptorUnderTest();
 
 		change.accept(schedule);
@@ -95,16 +107,49 @@ class M_ShipmentSchedule_CTLockTest
 	}
 
 	@Test
+	void guard_runsForUIActionsOnly_beforeChange() throws NoSuchMethodException
+	{
+		final ModelChange modelChange = M_ShipmentSchedule_CTLock.class
+				.getMethod("rejectChangesWhileLocked", I_M_ShipmentSchedule.class)
+				.getAnnotation(ModelChange.class);
+
+		assertThat(modelChange.ifUIAction()).as("only a user's save from a window is guarded; system writes pass").isTrue();
+		assertThat(modelChange.timings()).containsExactly(ModelValidator.TYPE_BEFORE_CHANGE);
+		assertThat(modelChange.ifColumnsChanged()).containsExactlyInAnyOrder(
+				I_M_ShipmentSchedule.COLUMNNAME_QtyOrdered_Override,
+				I_M_ShipmentSchedule.COLUMNNAME_QtyToDeliver_Override,
+				I_M_ShipmentSchedule.COLUMNNAME_DeliveryDate_Override,
+				I_M_ShipmentSchedule.COLUMNNAME_PreparationDate_Override,
+				I_M_ShipmentSchedule.COLUMNNAME_C_BP_Location_Override_ID,
+				I_M_ShipmentSchedule.COLUMNNAME_C_BPartner_Override_ID,
+				I_M_ShipmentSchedule.COLUMNNAME_M_Warehouse_Override_ID,
+				I_M_ShipmentSchedule.COLUMNNAME_DeliveryRule_Override,
+				I_M_ShipmentSchedule.COLUMNNAME_DeliveryViaRule_Override,
+				I_M_ShipmentSchedule.COLUMNNAME_M_Shipper_ID,
+				I_M_ShipmentSchedule.COLUMNNAME_IsClosed);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("overrideChanges")
+	void unlockedSchedule_acceptsUserEdit(final String columnName, final Consumer<I_M_ShipmentSchedule> change)
+	{
+		final I_M_ShipmentSchedule schedule = newSchedule(false);
+
+		change.accept(schedule);
+
+		assertThatCode(() -> saveAsUserEdit(schedule)).as(columnName).doesNotThrowAnyException();
+	}
+
+	@Test
 	void lockedSchedule_acceptsCTOwnWrites_andUnrelatedChanges()
 	{
 		final I_M_ShipmentSchedule schedule = newSchedule(true);
-		registerInterceptorUnderTest();
 
 		schedule.setIsCT_Relevant(true);
 		schedule.setIsCT_ReadyForPicking(true);
 		schedule.setIsScheduledForPicking(true);
 
-		assertThatCode(() -> saveRecord(schedule)).doesNotThrowAnyException();
+		assertThatCode(() -> saveAsUserEdit(schedule)).doesNotThrowAnyException();
 	}
 
 	@Test
@@ -112,12 +157,11 @@ class M_ShipmentSchedule_CTLockTest
 	{
 		final I_M_ShipmentSchedule schedule = newSchedule(true);
 		schedule.setIsClosed(true);
-		InterfaceWrapperHelper.save(schedule); // before the interceptor is registered
-		registerInterceptorUnderTest();
+		InterfaceWrapperHelper.save(schedule);
 
 		schedule.setIsClosed(false);
 
-		assertThatCode(() -> saveRecord(schedule)).doesNotThrowAnyException();
+		assertThatCode(() -> saveAsUserEdit(schedule)).doesNotThrowAnyException();
 	}
 
 	@Test
@@ -126,14 +170,14 @@ class M_ShipmentSchedule_CTLockTest
 		// The shipment-schedule recompute writes guarded override columns (clears QtyToDeliver_Override, fills
 		// PreparationDate_Override, ...) as system bookkeeping. While the updater is running the guard is skipped, so the
 		// recompute does not throw — otherwise its work package fails and poisons the system-wide recompute queue.
+		// Even if such a write were flagged as a UI action, the running updater exempts it.
 		registerUpdater(true);
 		final I_M_ShipmentSchedule schedule = newSchedule(true);
-		registerInterceptorUnderTest();
 
 		schedule.setQtyToDeliver_Override(new BigDecimal("7")); // changes a USER would be rejected for while locked
 		schedule.setPreparationDate_Override(new Timestamp(1000000));
 
-		assertThatCode(() -> saveRecord(schedule)).doesNotThrowAnyException();
+		assertThatCode(() -> saveAsUserEdit(schedule)).doesNotThrowAnyException();
 	}
 
 	@Test
@@ -153,6 +197,15 @@ class M_ShipmentSchedule_CTLockTest
 		schedule.setIsCT_Locked(locked);
 		saveRecord(schedule);
 		return schedule;
+	}
+
+	/**
+	 * Simulates a user's save from a window: the framework calls the {@code ifUIAction} guard before the change, then saves.
+	 */
+	private static void saveAsUserEdit(final I_M_ShipmentSchedule schedule)
+	{
+		new M_ShipmentSchedule_CTLock().rejectChangesWhileLocked(schedule);
+		saveRecord(schedule);
 	}
 
 	private static void registerInterceptorUnderTest()

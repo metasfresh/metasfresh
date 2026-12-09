@@ -270,6 +270,10 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: the order order1 cannot be voided because it is CT-locked
     And CT: the order order1 cannot be closed because it is CT-locked
     And CT: closing shipment schedule schedule_order1 is rejected because it is CT-locked
+    When the M_ShipmentSchedule_CloseShipmentSchedules process is run for selection:
+      | M_ShipmentSchedule_ID |
+      | schedule_order1       |
+    Then the M_ShipmentSchedule_CloseShipmentSchedules process is rejected with error code "CT_LOCKED_BY_FINAL_SEND"
 
   @Id:S34380_TC5
   Scenario Outline: Every delivery override of a locked shipment schedule is rejected (<column>)
@@ -306,6 +310,52 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | DeliveryRule_Override     | F            |
       | DeliveryViaRule_Override  | P            |
       | M_Shipper_ID              | otherShipper |
+
+  @Id:S34380_TC23
+  Scenario: The lock blocks user changes only: completing a partial shipment of a locked order closes its schedule
+  _Given an order of 4 tyres whose final send succeeded, and partially shipped schedules are closed on shipment completion
+  _When a shipment of 2 tyres is generated and completed
+  _Then the shipment is completed and the system closes the schedule although it is locked; the lock stays
+    Given temporarily set sys config boolean value true for sys config 'M_ShipmentSchedule_Close_PartiallyShipped'
+    And metasfresh contains M_Inventories:
+      | Identifier | M_Warehouse_ID | MovementDate |
+      | inventory  | depot          | 2026-11-20   |
+    And metasfresh contains M_InventoriesLines:
+      | Identifier | M_Inventory_ID.Identifier | M_Product_ID.Identifier | UOM.X12DE355 | QtyCount | QtyBook |
+      | il_tyreA   | inventory                 | tyreA                   | PCE          | 10       | 0       |
+    And the inventory identified by inventory is completed
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported OK
+    Then CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked |
+      | Y           |
+
+    When 'generate shipments' process is invoked individually for each M_ShipmentSchedule
+      | M_ShipmentSchedule_ID | QuantityType | IsCompleteShipments | IsShipToday | QtyToDeliver_Override_For_M_ShipmentSchedule_ID |
+      | schedule_order1       | D            | true                | false       | 2                                               |
+    Then after not more than 60s, M_InOut is found:
+      | M_ShipmentSchedule_ID.Identifier | M_InOut_ID.Identifier | OPT.DocStatus |
+      | schedule_order1                  | shipment1             | CO            |
+    And after not more than 60s, validate shipment schedules:
+      | M_ShipmentSchedule_ID | IsClosed |
+      | schedule_order1       | true     |
+    And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked |
+      | Y           |
 
   @Id:S34380_TC6
   Scenario: Order created after the final send goes into the next delivery day's run
