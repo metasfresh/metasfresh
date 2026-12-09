@@ -21,7 +21,7 @@ import { useSearchParams } from '../../../hooks/useSearchParams';
 const GRAI_DEBOUNCE_MILLIS = 1500;
 
 /**
- * Leaves the screen once the target is chosen (or closed): back to where the picker came from ("Weiteres TU" on the scan screen:
+ * Leaves the screen once the target is chosen (or closed): back to where the picker came from ("Weitere TU" on the scan screen:
  * `returnTo` is that screen, so the scan and the count kept there are still in front of him), else the screen's back location.
  */
 // @VisibleForTesting
@@ -65,7 +65,7 @@ export const SelectPickTargetScreen = () => {
   };
 
   return (
-    <div className="section pt-2">
+    <div className="section pt-2" data-testid="select-pick-target-content">
       {currentTarget && (
         <ButtonWithIndicator captionKey="activities.picking.pickingTarget.CloseTarget" onClick={onCloseTargetClicked} />
       )}

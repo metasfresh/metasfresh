@@ -220,6 +220,18 @@ public class HandlingUnitsBL implements IHandlingUnitsBL
 	}
 
 	@Override
+	public void save(@NonNull final I_M_HU_PI huPi)
+	{
+		handlingUnitsRepo.save(huPi);
+	}
+
+	@Override
+	public void save(@NonNull final I_M_HU_PI_Item piItem)
+	{
+		handlingUnitsRepo.save(piItem);
+	}
+
+	@Override
 	public IHUStorageFactory getStorageFactory()
 	{
 		final IHUContext huContext = HUContextHolder.getCurrentOrNull();

@@ -333,6 +333,25 @@ public class PPCostCollectorBL implements IPPCostCollectorBL
 	}
 
 	@Override
+	public boolean isIssuedLikeComponent(@NonNull final I_PP_Cost_Collector cc)
+	{
+		final CostCollectorType type = CostCollectorType.ofCode(cc.getCostCollectorType());
+		if (type.isComponentIssue())
+		{
+			return true;
+		}
+
+		final PPOrderBOMLineId orderBOMLineId = PPOrderBOMLineId.ofRepoIdOrNull(cc.getPP_Order_BOMLine_ID());
+		if (!type.isMaterialMethodChangeVariance(orderBOMLineId))
+		{
+			return false;
+		}
+
+		final I_PP_Order_BOMLine orderBOMLine = ppOrderBOMBL.getOrderBOMLineById(orderBOMLineId);
+		return !PPOrderUtil.isCoOrByProduct(orderBOMLine);
+	}
+
+	@Override
 	public boolean isReversal(final I_PP_Cost_Collector cc)
 	{
 		Check.assumeNotNull(cc, "cc not null");

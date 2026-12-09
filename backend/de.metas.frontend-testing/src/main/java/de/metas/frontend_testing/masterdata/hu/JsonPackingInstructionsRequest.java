@@ -99,6 +99,10 @@ public class JsonPackingInstructionsRequest
 	 * TU requests only — a {@code cu} request creates no CU-TU allocation, so this has no effect there.
 	 */
 	boolean isDefaultForProduct;
+	/**
+	 * Sets {@code M_HU_PI.IsDefaultForPicking} on the created TU packing instruction. TU requests only.
+	 */
+	boolean isDefaultForPicking;
 
 	/**
 	 * Points the product's existing product price(s) on the current price list version at the created

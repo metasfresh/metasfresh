@@ -45,8 +45,8 @@ const EMPTY_LU_GRAIS = [];
  * @param pendingScan `{ scannedBarcode, qtyEntered }`, the label scanned and the count typed so far in the quantity block; undefined on the scan step
  * @return the node to render, or undefined when there are no next-TU actions
  */
-const renderNextTUActions = (nextTUActions, scanner, pendingScan) =>
-  typeof nextTUActions === 'function' ? nextTUActions({ scanner, pendingScan }) : nextTUActions;
+const renderNextTUActions = (nextTUActions, scanner, pendingScan, isFullWidth = false) =>
+  typeof nextTUActions === 'function' ? nextTUActions({ scanner, pendingScan, isFullWidth }) : nextTUActions;
 
 // With `isBookedOnScan` there is no quantity block: the scan step shows the next-TU actions and a Close button.
 // Otherwise nothing is shown before the first scan.
@@ -54,14 +54,17 @@ const HUScanActionButtons = ({ nextTUActions, isBookedOnScan, onCloseDialog }) =
   if (!isBookedOnScan) return null;
 
   return (
-    <div className="buttons is-centered mb-4">
-      {renderNextTUActions(nextTUActions, undefined)}
-      <DialogButton
-        captionKey="general.closeText"
-        className="is-danger"
-        testId="scan-each-close-button"
-        onClick={onCloseDialog}
-      />
+    // one row across the full width: "Next TU" and "Close" side by side, equal halves (one button alone takes the whole row)
+    <div className="columns is-mobile mb-4">
+      {nextTUActions && <div className="column">{renderNextTUActions(nextTUActions, undefined, undefined, true)}</div>}
+      <div className="column">
+        <DialogButton
+          captionKey="general.closeText"
+          className="is-danger is-fullwidth"
+          testId="scan-each-close-button"
+          onClick={onCloseDialog}
+        />
+      </div>
     </div>
   );
 };
@@ -99,6 +102,7 @@ const ScanHUAndGetQtyComponent = ({
   customQRCodeFormats,
   readAttributes = [],
   isRepeatedBooking = false,
+  confirmCaptionKey,
   isBookedOnScan = false,
   isLotAndBestBeforeShownReadOnly = false,
   isSubmitOnEnter = true,
@@ -375,6 +379,13 @@ const ScanHUAndGetQtyComponent = ({
       return trl(DEFAULT_MSG_notPositiveQtyNotAllowed);
     }
 
+    // Qty shall not exceed what the scanned HU holds (set only when the pick is limited to the HU qty).
+    // Checked also when the over-pick confirmation prompt is enabled: that prompt is about the line, not about the HU's content.
+    const qtyHUErrorMsg = validateQtyAgainstHUQty({ qty: qtyEntered, qtyHU: resolvedBarcodeData.qtyHU, uom });
+    if (qtyHUErrorMsg) {
+      return qtyHUErrorMsg;
+    }
+
     // Qty shall be less than or equal to qtyMax
     // NOTE: skip qtyMax validation when over-pick confirmation prompt is enabled,
     // because the prompt handles the over-delivery scenario instead
@@ -554,6 +565,7 @@ const ScanHUAndGetQtyComponent = ({
           hideQtyInput={!!resolvedBarcodeData.isTUToBePickedAsWhole}
           readAttributes={readAttributes}
           isRepeatedBooking={isRepeatedBooking}
+          confirmCaptionKey={confirmCaptionKey}
           isLotAndBestBeforeShownReadOnly={isLotAndBestBeforeShownReadOnly}
           isSubmitOnEnter={isSubmitOnEnter}
           bestBeforeDate={resolvedBarcodeData.bestBeforeDate}
@@ -633,6 +645,8 @@ ScanHUAndGetQtyComponent.propTypes = {
   //
   // Props: Qty related
   userInfo: PropTypes.array,
+  /** translation key of the confirm button of the quantity window; undefined = the dialog's default ("OK" / "Done") */
+  confirmCaptionKey: PropTypes.string,
   qtyCaption: PropTypes.string,
   packingItemName: PropTypes.string,
   qtyMax: PropTypes.number,
@@ -708,6 +722,19 @@ const validateQtyAgainstMax = ({ qty, qtyMax, uom, invalidQtyMessageKey }) => {
 
   const qtyDiff = formatQtyToHumanReadableStr({ qty: diff, uom: diffUom });
   return trl(invalidQtyMessageKey || DEFAULT_MSG_qtyAboveMax, { qtyDiff });
+};
+
+/**
+ * The ceiling of a pick that is limited to what the scanned HU holds.
+ *
+ * @returns the translated error message naming the HU qty, or null when there is no HU ceiling or the qty is within it.
+ */
+const validateQtyAgainstHUQty = ({ qty, qtyHU, uom }) => {
+  if (!Number.isFinite(qtyHU) || qty <= qtyHU) {
+    return null;
+  }
+
+  return trl('activities.picking.qtyAboveHUQty', { qtyHU: formatQtyToHumanReadableStr({ qty: qtyHU, uom }) });
 };
 
 const isAskForQty = ({ resolvedBarcodeData }) => {

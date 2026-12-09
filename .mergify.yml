@@ -104,6 +104,7 @@ pull_request_rules:
               - base=yoyo_uat
           - or: &PROJECT_BRANCHES_HOTFIX
               # HOTFIX BRANCH. THIS LINE IS A COMMENT FOR NEW CUSTOMER AUTOMATION. DO NOT EDIT THIS LINE IN ANY WAY. The script will insert new branches below this line.
+              - base=hexagon_emerald_hotfix
               - base=temporary_test202607_hotfix
               - base=fresh_wasabi_hotfix
               - base=logical_play_hotfix
@@ -150,6 +151,8 @@ pull_request_rules:
               - base=yoyo_hotfix
           - or: &PROJECT_BRANCHES_RELEASE
               # RELEASE BRANCH. THIS LINE IS A COMMENT FOR NEW CUSTOMER AUTOMATION. DO NOT EDIT THIS LINE IN ANY WAY. The script will insert new branches below this line.
+              - base=hexagon_emerald_release
+              - base=blue_horizon_release
               - base=temporary_test202607_release
               - base=fresh_wasabi_release
               - base=logical_play_release

@@ -47,11 +47,11 @@ describe('SelectCurrentLUTUButtons: the open TU button caption', () => {
     isAllowReopeningLU: false,
   });
 
-  it('German: "Offenes TU: <HU>"', () => {
+  it('German: "Offene TU: <HU>"', () => {
     counterpart.setLocale('de');
     mockInfo = info('TU x 4 #1234');
     renderButtons();
-    expect(screen.getByTestId('targetTU-button')).toHaveTextContent('Offenes TU: TU x 4 #1234');
+    expect(screen.getByTestId('targetTU-button')).toHaveTextContent('Offene TU: TU x 4 #1234');
   });
 
   it('English: "Current: <HU>" stays unchanged', () => {

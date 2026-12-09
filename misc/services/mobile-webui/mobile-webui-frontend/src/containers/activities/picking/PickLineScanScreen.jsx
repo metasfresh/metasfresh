@@ -62,7 +62,7 @@ import {
 } from '../../../apps/picking/cuQtyEntry/cuLabel';
 import { parseGraiFromRawInput } from '../../../utils/grai';
 import OpenNextTUButton from '../../../apps/picking/cuQtyEntry/OpenNextTUButton';
-import { useOpenNextTU } from '../../../apps/picking/cuQtyEntry/useOpenNextTU';
+import { NEXT_TU_TOAST_KEY, useOpenNextTU } from '../../../apps/picking/cuQtyEntry/useOpenNextTU';
 import { UserMessageError } from '../../../utils/UserMessageError';
 import {
   getCUQtyEntryPolicy,
@@ -72,6 +72,9 @@ import {
 import { forgetPendingScan, rememberCUEntry } from '../../../apps/picking/redux/PickingActions';
 import { getCUEntry } from '../../../reducers/wfProcesses/picking';
 import { postStepPickedThunk } from '../../../apps/picking/redux/postStepPickedThunk';
+import { formatPickedOfTarget } from '../../../apps/picking/cuQtyEntry/formatPickedOfTarget';
+import { formatQtyToHumanReadableStr } from '../../../utils/qtys';
+import { toastNotification } from '../../../utils/toast';
 
 export const NEXT_PickingJob = 'pickingJob';
 export const NEXT_NextPickingLine = 'nextPickingLine';
@@ -102,6 +105,7 @@ const PickLineScanScreen = () => {
     qtyRejectedReasons,
     catchWeightUom,
     isShowPromptWhenOverPicking,
+    isLimitPickToHUQty,
     customQRCodeFormats,
     readAttributes,
     cuQtyEntryMode,
@@ -148,7 +152,7 @@ const PickLineScanScreen = () => {
 
   const isLabelRequiredLine = cuQtyEntryPolicy.isLabelRequired;
   const qtyUnitProps = computeQtyUnitProps({ pickingUnit, packingItemName });
-  // back from the TU list ("Weiteres TU" on a line without a TU type): the label and the count the picker had are shown again.
+  // back from the TU list ("Weitere TU" on a line without a TU type): the label and the count the picker had are shown again.
   // Taken once, when the screen opens (the redux copy is dropped at once, so a later visit of the screen starts clean).
   // The kept count is offered until its booking succeeded (see `onResult`); the next round is offered
   // the normal suggestion (last typed count, capped by the open quantity).
@@ -207,7 +211,19 @@ const PickLineScanScreen = () => {
           pickingUnit,
           wfProcessId,
           lineId,
+          qtyToPickRemaining,
+          isLimitPickToHUQty,
         });
+
+  const scanHUPlaceholderText = useMemo(
+    () => computeScanPromptText({ isLabelRequiredLine, tuPickingTarget }),
+    [isLabelRequiredLine, tuPickingTarget]
+  );
+  // MUST be memoized: ScanHUAndGetQtyComponent resets its state whenever the identity of `userInfo` changes
+  const qtyWindowUserInfo = useMemo(
+    () => computeQtyWindowUserInfo({ isLabelRequiredLine, tuPickingTarget, qtyPicked, qtyToPick, uom }),
+    [isLabelRequiredLine, tuPickingTarget?.caption, qtyPicked, qtyToPick, uom]
+  );
 
   const onClose = useOnClose({ applicationId, wfProcessId, activity, lineId, next });
 
@@ -226,6 +242,7 @@ const PickLineScanScreen = () => {
     scanOnceMemory: isScanOnce ? { lastTypedQty: cuEntry?.lastTypedQty, suggestedQty } : undefined,
     cuQtyEntryPolicy,
     sourceHUQRCode: computeSourceHUQRCode({ qrCode, activity }),
+    uom,
     onClose,
   });
 
@@ -278,13 +295,17 @@ const PickLineScanScreen = () => {
       catchWeightUom={catchWeightUom}
       customQRCodeFormats={customQRCodeFormats}
       readAttributes={readAttributes}
+      scanHUPlaceholderText={scanHUPlaceholderText}
+      userInfo={qtyWindowUserInfo}
+      confirmCaptionKey={computeConfirmCaptionKey({ isLabelRequiredLine })}
       {...toQtyEntryBehaviorProps(cuQtyEntryPolicy)}
       suggestedQty={computeSuggestedQtyOnScan({ pendingScan: isKeptQtyUsed ? null : pendingScan, suggestedQty })}
       isShowCloseTargetButton={!!luPickingTarget}
       nextTUActions={
         isLabelRequiredLine
-          ? ({ scanner, pendingScan: scanToKeep }) => (
+          ? ({ scanner, pendingScan: scanToKeep, isFullWidth }) => (
               <OpenNextTUButton
+                className={isFullWidth ? 'is-fullwidth' : undefined}
                 isProcessing={nextTU.isProcessing}
                 onNextTU={() => nextTU.onNextTU(scanToKeep)}
                 scanner={scanner}
@@ -320,6 +341,47 @@ export const computeOpenTUHeaderEntries = ({ isLabelRequiredLine, tuPickingTarge
         },
       ]
     : [];
+
+/**
+ * Text of the scanner on the scan screen: names the code that is expected next.
+ * Only lines of the two label modes (Scan once / Scan each CU, `isLabelRequiredLine`) get it; Manual lines keep the standard text
+ * (undefined). Limitation by decision: the other flows sharing the screen stay unchanged.
+ *
+ * @return the text: 'scan TU' while no TU is open, 'scan pack label' once a TU is open; undefined for a Manual line
+ */
+// @VisibleForTesting
+export const computeScanPromptText = ({ isLabelRequiredLine, tuPickingTarget }) => {
+  if (!isLabelRequiredLine) return undefined;
+  return tuPickingTarget ? trl('activities.picking.scanPackLabel') : trl('activities.picking.scanTU');
+};
+
+/**
+ * Extra rows of the quantity window: the open TU and "picked / to pick". Label modes only (see `computeScanPromptText`);
+ * a Manual line gets none.
+ *
+ * @return array of `{ captionKey, value }` rows; undefined for a Manual line
+ */
+// @VisibleForTesting
+export const computeQtyWindowUserInfo = ({ isLabelRequiredLine, tuPickingTarget, qtyPicked, qtyToPick, uom }) => {
+  if (!isLabelRequiredLine) return undefined;
+  const rows = [];
+  if (tuPickingTarget?.caption) {
+    rows.push({ captionKey: 'activities.picking.tuPickingTarget.Current', value: tuPickingTarget.caption });
+  }
+  rows.push({
+    captionKey: 'activities.picking.pickedOfTarget',
+    value: formatPickedOfTarget({ qtyPicked, qtyToPick, uom }),
+  });
+  return rows;
+};
+
+/**
+ * Caption of the confirm button of the quantity window: "Pick" in the two label modes (Scan once / Scan each CU);
+ * undefined for a Manual line, which keeps the standard "OK" / "Done".
+ */
+// @VisibleForTesting
+export const computeConfirmCaptionKey = ({ isLabelRequiredLine }) =>
+  isLabelRequiredLine ? 'activities.picking.confirmPick' : undefined;
 
 // @VisibleForTesting
 export const computeQtyUnitProps = ({ pickingUnit, packingItemName }) =>
@@ -377,6 +439,7 @@ const getPropsFromState = ({ state, wfProcessId, activityId, lineId }) => {
     qtyRejectedReasons,
     catchWeightUom: line.catchWeightUOM,
     isShowPromptWhenOverPicking: activity?.dataStored?.isShowPromptWhenOverPicking,
+    isLimitPickToHUQty: !!activity?.dataStored?.isLimitPickToHUQty,
     customQRCodeFormats,
     // Per-line readAttributes (e.g. SerialNo for serial-no products); falls back to the job-level set.
     readAttributes: line?.readAttributes ?? getReadAttributesFromActivity({ activity }),
@@ -403,6 +466,8 @@ export const convertScannedBarcodeToResolvedResult = async ({
   pickingUnit,
   wfProcessId,
   lineId,
+  qtyToPickRemaining,
+  isLimitPickToHUQty,
 }) => {
   let parsedQRCode = parseQRCodeString({
     string: scannedBarcode,
@@ -444,6 +509,8 @@ export const convertScannedBarcodeToResolvedResult = async ({
     expectedProductNo,
     wfProcessId,
     lineId,
+    qtyToPickRemaining,
+    isLimitPickToHUQty,
   });
 };
 
@@ -489,6 +556,8 @@ const convertQRCodeObjectToResolvedResult = async ({
   expectedProductNo,
   wfProcessId,
   lineId,
+  qtyToPickRemaining,
+  isLimitPickToHUQty,
 }) => {
   const result = {
     qrCode: parsedQRCode,
@@ -503,9 +572,11 @@ const convertQRCodeObjectToResolvedResult = async ({
   result['bestBeforeDate'] = parsedQRCode.bestBeforeDate;
   result['productionDate'] = parsedQRCode.productionDate;
   result['lotNo'] = parsedQRCode.lotNo;
-  // Only a whole-TU code resolves to an HU quantity (below); every other code has to clear it, or the
-  // qty dialog pre-fills the previous HU's content and one OK books it.
+  // Only a whole-TU code, or a plain HU code while the pick is limited to the HU qty, resolves to an HU quantity (below);
+  // every other code has to clear it, so a previous HU's quantity does not stay set.
   result['qtyInitial'] = undefined;
+  // Same for the HU ceiling: a stale one would cap a later pick at the previous HU's content.
+  result['qtyHU'] = undefined;
 
   result.scannedHU = {
     huUnitType: parsedQRCode.huUnitType,
@@ -537,28 +608,75 @@ const convertQRCodeObjectToResolvedResult = async ({
   if (parsedQRCode.isTUToBePickedAsWhole === true && wfProcessId != null && lineId != null) {
     // Deliberately unguarded, like the unparsed-barcode lookup above: swallowing a failure would leave
     // qtyInitial undefined, which compares as 0 against remaining, so the whole TU would book unasked.
-    const huInfo = await getScannedHUQRCodeInfo({
-      qrCode: toQRCodeString(parsedQRCode),
-      productNo: expectedProductNo,
+    const { productQty } = await getLineHUInfoWithProductQty({ parsedQRCode, expectedProductNo, wfProcessId, lineId });
+    result.qtyInitial = productQty;
+  } else if (
+    isLimitPickToHUQty &&
+    pickingUnit !== PICKING_UNIT_TU &&
+    wfProcessId != null &&
+    lineId != null &&
+    expectedProductNo != null
+  ) {
+    // A plain HU scan while the pick is limited to the HU qty: offer what the scanned HU can give, never more than the line
+    // still needs, and cap the qty at what the HU holds.
+    // Deliberately unguarded, like the whole-TU lookup above: swallowing a failure would leave the dialog without the HU
+    // ceiling, offering the line's remaining qty, which can be more than the HU holds.
+    const { huInfo } = await getLineHUInfoWithProductQty({
+      parsedQRCode,
+      expectedProductNo,
       wfProcessId,
       lineId,
+      isQtyInLineUomRequested: true,
     });
-    // Number.isFinite is the predicate ScanHUAndGetQtyComponent gates the qtyMax ceiling on, so anything
-    // weaker here leaves the whole-TU pick unbounded.
-    const productQty = parseFloat(huInfo?.productQty);
-    if (!Number.isFinite(productQty) || productQty <= 0) {
-      console.warn('Scanned barcode resolved to an HU carrying no qty of the expected product', {
-        expectedProductNo,
-        huInfo,
-        parsedQRCode,
-      });
-      throw trl('activities.picking.notEligibleHUBarcode');
+
+    // No HU qty in the line's UOM means the backend does not limit this pick to the HU qty (e.g. the profile was switched
+    // meanwhile): keep the dialog default and set no HU ceiling, like an unlimited pick.
+    const huQtyInLineUom = parseFloat(huInfo?.productQtyInLineUom);
+    if (Number.isFinite(huQtyInLineUom)) {
+      result.qtyHU = huQtyInLineUom;
+      result.qtyInitial = Number.isFinite(qtyToPickRemaining)
+        ? Math.min(huQtyInLineUom, qtyToPickRemaining)
+        : huQtyInLineUom;
+    } else {
+      console.warn('No HU qty in the line UOM: the pick is not limited to the HU qty', { expectedProductNo, huInfo });
     }
-    result.qtyInitial = productQty;
   }
 
   // console.log('convertQRCodeObjectToResolvedResult', { result, qrCodeObj: parsedQRCode, pickingUnit });
   return result;
+};
+
+/**
+ * Looks the scanned code up as an HU of the given picking job line.
+ * With `isQtyInLineUomRequested`, asks the backend also for the HU qty in the line's UOM (`productQtyInLineUom`).
+ * @returns {Promise<{huInfo: object, productQty: number}>} the backend HU info and its `productQty` as a finite number > 0
+ * @throws the translated `activities.picking.notEligibleHUBarcode` message when the HU holds none of the line product; lookup errors propagate
+ */
+const getLineHUInfoWithProductQty = async ({
+  parsedQRCode,
+  expectedProductNo,
+  wfProcessId,
+  lineId,
+  isQtyInLineUomRequested,
+}) => {
+  const huInfo = await getScannedHUQRCodeInfo({
+    qrCode: toQRCodeString(parsedQRCode),
+    productNo: expectedProductNo,
+    wfProcessId,
+    lineId,
+    isQtyInLineUomRequested,
+  });
+  // a finite qty > 0 is the guarantee of this function: NaN or Infinity would not bound a qty ceiling
+  const productQty = parseFloat(huInfo?.productQty);
+  if (!Number.isFinite(productQty) || productQty <= 0) {
+    console.warn('Scanned barcode resolved to an HU carrying no qty of the expected product', {
+      expectedProductNo,
+      huInfo,
+      parsedQRCode,
+    });
+    throw trl('activities.picking.notEligibleHUBarcode');
+  }
+  return { huInfo, productQty };
 };
 
 //
@@ -624,6 +742,7 @@ export const usePostQtyPicked = ({
   scanOnceMemory,
   cuQtyEntryPolicy = MANUAL_POLICY,
   sourceHUQRCode,
+  uom,
   onClose,
 }) => {
   const dispatch = useDispatch();
@@ -704,8 +823,38 @@ export const usePostQtyPicked = ({
         dispatch(rememberCUEntry({ wfProcessId, activityId, lineId: lineIdEffective, ...cuEntryToRemember }));
       }
 
+      if (cuQtyEntryPolicy.isLabelRequired && !isPickingJobCompleted && !isDone && qty > 0) {
+        // a thunk, to read the line as the booking left it (the booking thunk updated the store before it resolved)
+        dispatch((_dispatch, getState) =>
+          showBookedToast({ state: getState(), wfProcessId, activityId, lineId: lineIdEffective, qty, uom })
+        );
+      }
+
       return !isPickingJobCompleted && isDone && onClose();
     });
     //.catch((axiosError) => toastError({ axiosError })); // no need to catch, will be handled by caller
   };
+};
+
+/**
+ * Green message after a booking that leaves the picker on the screen: what was booked and the line's progress (`4 Stk booked · picked 4 / 8 Stk`).
+ * Label modes only (the caller checks); a booking that completes the line leaves the screen and shows nothing.
+ */
+const showBookedToast = ({ state, wfProcessId, activityId, lineId, qty, uom }) => {
+  const line = getLineById(state, wfProcessId, activityId, lineId);
+  if (!line) return;
+
+  toastNotification({
+    plainMessage: trl('activities.picking.bookedToast', {
+      qtyBooked: formatQtyToHumanReadableStr({ qty, uom }),
+      picked: formatPickedOfTarget({
+        qtyPicked: getQtyPickedOrRejectedTotalForLine({ line }),
+        qtyToPick: getQtyToPickForLine({ line }),
+        uom,
+      }),
+    }),
+    position: 'top-center',
+    // replaces the "New TU opened - nothing booked yet" message: never both on screen
+    replaceKey: NEXT_TU_TOAST_KEY,
+  });
 };

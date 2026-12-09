@@ -1,10 +1,10 @@
 // Generated Model - DO NOT CHANGE
 package de.metas.acct.model;
 
-import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.util.Properties;
+import javax.annotation.Nullable;
 
 /** Generated Model for SAP_GLJournalLine
  *  @author metasfresh (generated) 
@@ -13,7 +13,7 @@ import java.util.Properties;
 public class X_SAP_GLJournalLine extends org.compiere.model.PO implements I_SAP_GLJournalLine, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1380987167L;
+	private static final long serialVersionUID = -165704608L;
 
     /** Standard Constructor */
     public X_SAP_GLJournalLine (final Properties ctx, final int SAP_GLJournalLine_ID, @Nullable final String trxName)
@@ -92,18 +92,6 @@ public class X_SAP_GLJournalLine extends org.compiere.model.PO implements I_SAP_
 	}
 
 	@Override
-	public org.compiere.model.I_C_Order getC_OrderSO()
-	{
-		return get_ValueAsPO(COLUMNNAME_C_OrderSO_ID, org.compiere.model.I_C_Order.class);
-	}
-
-	@Override
-	public void setC_OrderSO(final org.compiere.model.I_C_Order C_OrderSO)
-	{
-		set_ValueFromPO(COLUMNNAME_C_OrderSO_ID, org.compiere.model.I_C_Order.class, C_OrderSO);
-	}
-
-	@Override
 	public void setC_OrderSO_ID (final int C_OrderSO_ID)
 	{
 		if (C_OrderSO_ID < 1) 
@@ -131,18 +119,6 @@ public class X_SAP_GLJournalLine extends org.compiere.model.PO implements I_SAP_
 	public int getC_Tax_ID() 
 	{
 		return get_ValueAsInt(COLUMNNAME_C_Tax_ID);
-	}
-
-	@Override
-	public org.compiere.model.I_C_ValidCombination getC_ValidCombination()
-	{
-		return get_ValueAsPO(COLUMNNAME_C_ValidCombination_ID, org.compiere.model.I_C_ValidCombination.class);
-	}
-
-	@Override
-	public void setC_ValidCombination(final org.compiere.model.I_C_ValidCombination C_ValidCombination)
-	{
-		set_ValueFromPO(COLUMNNAME_C_ValidCombination_ID, org.compiere.model.I_C_ValidCombination.class, C_ValidCombination);
 	}
 
 	@Override
@@ -293,18 +269,6 @@ public class X_SAP_GLJournalLine extends org.compiere.model.PO implements I_SAP_
 	}
 
 	@Override
-	public org.compiere.model.I_C_Invoice getOI_Invoice()
-	{
-		return get_ValueAsPO(COLUMNNAME_OI_Invoice_ID, org.compiere.model.I_C_Invoice.class);
-	}
-
-	@Override
-	public void setOI_Invoice(final org.compiere.model.I_C_Invoice OI_Invoice)
-	{
-		set_ValueFromPO(COLUMNNAME_OI_Invoice_ID, org.compiere.model.I_C_Invoice.class, OI_Invoice);
-	}
-
-	@Override
 	public void setOI_Invoice_ID (final int OI_Invoice_ID)
 	{
 		if (OI_Invoice_ID < 1) 
@@ -365,18 +329,6 @@ public class X_SAP_GLJournalLine extends org.compiere.model.PO implements I_SAP_
 	public java.lang.String getOpenItemKey() 
 	{
 		return get_ValueAsString(COLUMNNAME_OpenItemKey);
-	}
-
-	@Override
-	public de.metas.acct.model.I_SAP_GLJournalLine getParent()
-	{
-		return get_ValueAsPO(COLUMNNAME_Parent_ID, de.metas.acct.model.I_SAP_GLJournalLine.class);
-	}
-
-	@Override
-	public void setParent(final de.metas.acct.model.I_SAP_GLJournalLine Parent)
-	{
-		set_ValueFromPO(COLUMNNAME_Parent_ID, de.metas.acct.model.I_SAP_GLJournalLine.class, Parent);
 	}
 
 	@Override
@@ -452,18 +404,6 @@ public class X_SAP_GLJournalLine extends org.compiere.model.PO implements I_SAP_
 	}
 
 	@Override
-	public de.metas.acct.model.I_SAP_GLJournal getSAP_GLJournal()
-	{
-		return get_ValueAsPO(COLUMNNAME_SAP_GLJournal_ID, de.metas.acct.model.I_SAP_GLJournal.class);
-	}
-
-	@Override
-	public void setSAP_GLJournal(final de.metas.acct.model.I_SAP_GLJournal SAP_GLJournal)
-	{
-		set_ValueFromPO(COLUMNNAME_SAP_GLJournal_ID, de.metas.acct.model.I_SAP_GLJournal.class, SAP_GLJournal);
-	}
-
-	@Override
 	public void setSAP_GLJournal_ID (final int SAP_GLJournal_ID)
 	{
 		if (SAP_GLJournal_ID < 1) 
@@ -491,6 +431,27 @@ public class X_SAP_GLJournalLine extends org.compiere.model.PO implements I_SAP_
 	public int getSAP_GLJournalLine_ID() 
 	{
 		return get_ValueAsInt(COLUMNNAME_SAP_GLJournalLine_ID);
+	}
+
+	/** 
+	 * TaxSOPOType AD_Reference_ID=542166
+	 * Reference name: SAP_GLJournalLine_TaxSOPOType
+	 */
+	public static final int TAXSOPOTYPE_AD_Reference_ID=542166;
+	/** Sales = S */
+	public static final String TAXSOPOTYPE_Sales = "S";
+	/** Purchase = P */
+	public static final String TAXSOPOTYPE_Purchase = "P";
+	@Override
+	public void setTaxSOPOType (final @Nullable java.lang.String TaxSOPOType)
+	{
+		set_Value (COLUMNNAME_TaxSOPOType, TaxSOPOType);
+	}
+
+	@Override
+	public java.lang.String getTaxSOPOType() 
+	{
+		return get_ValueAsString(COLUMNNAME_TaxSOPOType);
 	}
 
 	@Override

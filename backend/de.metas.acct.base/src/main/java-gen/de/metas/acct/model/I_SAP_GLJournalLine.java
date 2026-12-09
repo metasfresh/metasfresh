@@ -1,9 +1,8 @@
 package de.metas.acct.model;
 
-import org.adempiere.model.ModelColumn;
-
-import javax.annotation.Nullable;
 import java.math.BigDecimal;
+import javax.annotation.Nullable;
+import org.adempiere.model.ModelColumn;
 
 /** Generated Interface for SAP_GLJournalLine
  *  @author metasfresh (generated) 
@@ -158,10 +157,6 @@ public interface I_SAP_GLJournalLine
 	 */
 	int getC_OrderSO_ID();
 
-	@Nullable org.compiere.model.I_C_Order getC_OrderSO();
-
-	void setC_OrderSO(@Nullable org.compiere.model.I_C_Order C_OrderSO);
-
 	ModelColumn<I_SAP_GLJournalLine, org.compiere.model.I_C_Order> COLUMN_C_OrderSO_ID = new ModelColumn<>(I_SAP_GLJournalLine.class, "C_OrderSO_ID", org.compiere.model.I_C_Order.class);
 	String COLUMNNAME_C_OrderSO_ID = "C_OrderSO_ID";
 
@@ -232,15 +227,12 @@ public interface I_SAP_GLJournalLine
 	 */
 	int getC_ValidCombination_ID();
 
-	org.compiere.model.I_C_ValidCombination getC_ValidCombination();
-
-	void setC_ValidCombination(org.compiere.model.I_C_ValidCombination C_ValidCombination);
-
 	ModelColumn<I_SAP_GLJournalLine, org.compiere.model.I_C_ValidCombination> COLUMN_C_ValidCombination_ID = new ModelColumn<>(I_SAP_GLJournalLine.class, "C_ValidCombination_ID", org.compiere.model.I_C_ValidCombination.class);
 	String COLUMNNAME_C_ValidCombination_ID = "C_ValidCombination_ID";
 
 	/**
 	 * Set Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: TextLong
 	 * <br>Mandatory: false
@@ -250,6 +242,7 @@ public interface I_SAP_GLJournalLine
 
 	/**
 	 * Get Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: TextLong
 	 * <br>Mandatory: false
@@ -493,10 +486,6 @@ public interface I_SAP_GLJournalLine
 	 */
 	int getOI_Invoice_ID();
 
-	@Nullable org.compiere.model.I_C_Invoice getOI_Invoice();
-
-	void setOI_Invoice(@Nullable org.compiere.model.I_C_Invoice OI_Invoice);
-
 	ModelColumn<I_SAP_GLJournalLine, org.compiere.model.I_C_Invoice> COLUMN_OI_Invoice_ID = new ModelColumn<>(I_SAP_GLJournalLine.class, "OI_Invoice_ID", org.compiere.model.I_C_Invoice.class);
 	String COLUMNNAME_OI_Invoice_ID = "OI_Invoice_ID";
 
@@ -581,10 +570,6 @@ public interface I_SAP_GLJournalLine
 	 * <br>Virtual Column: false
 	 */
 	int getParent_ID();
-
-	@Nullable de.metas.acct.model.I_SAP_GLJournalLine getParent();
-
-	void setParent(@Nullable de.metas.acct.model.I_SAP_GLJournalLine Parent);
 
 	ModelColumn<I_SAP_GLJournalLine, de.metas.acct.model.I_SAP_GLJournalLine> COLUMN_Parent_ID = new ModelColumn<>(I_SAP_GLJournalLine.class, "Parent_ID", de.metas.acct.model.I_SAP_GLJournalLine.class);
 	String COLUMNNAME_Parent_ID = "Parent_ID";
@@ -691,10 +676,6 @@ public interface I_SAP_GLJournalLine
 	 */
 	int getSAP_GLJournal_ID();
 
-	de.metas.acct.model.I_SAP_GLJournal getSAP_GLJournal();
-
-	void setSAP_GLJournal(de.metas.acct.model.I_SAP_GLJournal SAP_GLJournal);
-
 	ModelColumn<I_SAP_GLJournalLine, de.metas.acct.model.I_SAP_GLJournal> COLUMN_SAP_GLJournal_ID = new ModelColumn<>(I_SAP_GLJournalLine.class, "SAP_GLJournal_ID", de.metas.acct.model.I_SAP_GLJournal.class);
 	String COLUMNNAME_SAP_GLJournal_ID = "SAP_GLJournal_ID";
 
@@ -718,6 +699,29 @@ public interface I_SAP_GLJournalLine
 
 	ModelColumn<I_SAP_GLJournalLine, Object> COLUMN_SAP_GLJournalLine_ID = new ModelColumn<>(I_SAP_GLJournalLine.class, "SAP_GLJournalLine_ID", null);
 	String COLUMNNAME_SAP_GLJournalLine_ID = "SAP_GLJournalLine_ID";
+
+	/**
+	 * Set VAT direction.
+	 * Output VAT (sales) or input VAT (purchase)
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setTaxSOPOType (@Nullable java.lang.String TaxSOPOType);
+
+	/**
+	 * Get VAT direction.
+	 * Output VAT (sales) or input VAT (purchase)
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getTaxSOPOType();
+
+	ModelColumn<I_SAP_GLJournalLine, Object> COLUMN_TaxSOPOType = new ModelColumn<>(I_SAP_GLJournalLine.class, "TaxSOPOType", null);
+	String COLUMNNAME_TaxSOPOType = "TaxSOPOType";
 
 	/**
 	 * Get Updated.

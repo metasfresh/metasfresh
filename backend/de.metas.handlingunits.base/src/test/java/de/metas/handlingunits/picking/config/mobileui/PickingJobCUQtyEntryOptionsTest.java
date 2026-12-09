@@ -139,6 +139,7 @@ class PickingJobCUQtyEntryOptionsTest
 			profile.setName("test profile");
 			profile.setPickingJobAggregationType("sales_order");
 			profile.setCreateShipmentPolicy("CO");
+			profile.setPickAboveHUQtyPolicy(X_MobileUI_UserProfile_Picking.PICKABOVEHUQTYPOLICY_ALLOW);
 			profile.setCUQtyEntryMode(X_MobileUI_UserProfile_Picking.CUQTYENTRYMODE_SCAN_ONCE_ENTER_QTY);
 			profile.setC_ScannableCode_Format_ID(FORMAT_PROFILE.getRepoId());
 			InterfaceWrapperHelper.saveRecord(profile);

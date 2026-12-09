@@ -37,6 +37,7 @@ import de.metas.cucumber.stepdefs.order.C_OrderLine_StepDefData;
 import de.metas.cucumber.stepdefs.tax.C_TaxCategory_StepDefData;
 import de.metas.cucumber.stepdefs.project.C_Project_StepDefData;
 import de.metas.cucumber.stepdefs.shipment.M_InOutLine_StepDefData;
+import de.metas.inout.InOutLineId;
 import de.metas.invoice.InvoiceId;
 import de.metas.invoice.matchinv.service.MatchInvoiceService;
 import de.metas.invoice.service.IInvoiceBL;
@@ -158,7 +159,8 @@ public class C_InvoiceLine_StepDef
 	 * <b>C_Invoice_ID</b> — (required, identifier-ref) the invoice<br>
 	 * <b>M_Product_ID</b> — (required, identifier-ref or id) filter and assertion: the line's product<br>
 	 * <b>QtyInvoiced</b> — (required) filter and assertion: the line's invoiced quantity<br>
-	 * <b>M_InOutLine_ID</b> — (optional, identifier-ref) filter: the line's shipment line<br>
+	 * <b>M_InOutLine_ID</b> — (optional, identifier-ref) filter and assertion: the line's shipment line; {@code null} expects none
+	 * (a line that combines several shipment lines)<br>
 	 * <b>C_Project_ID</b> — (optional, identifier-ref or id) expected project; {@code null} expects no project<br>
 	 * further optional assertion columns: QtyEntered, QtyEnteredInBPartnerUOM, C_UOM_BPartner_ID.X12DE355, C_UOM_ID.X12DE355,
 	 * Processed, PriceEntered, PriceActual, LineNetAmt, Discount, C_Tax_ID, C_TaxCategory_ID, Line, TaxAmtInfo, Price_UOM_ID.X12DE355,
@@ -195,6 +197,7 @@ public class C_InvoiceLine_StepDef
 
 		// ...or if they do, they have different inoutlines
 		row.getAsOptionalIdentifier(I_C_InvoiceLine.COLUMNNAME_M_InOutLine_ID)
+				.filter(inOutLineIdentifier -> !inOutLineIdentifier.isNullPlaceholder())
 				.map(inOutLineTable::getId)
 				.ifPresent(inOutLineId -> queryBuilder.addEqualsFilter(I_C_InvoiceLine.COLUMNNAME_M_InOutLine_ID, inOutLineId.getRepoId()));
 
@@ -233,22 +236,26 @@ public class C_InvoiceLine_StepDef
 	}
 
 	/**
-	 * Finds, per DataTable row, the one line of the given invoice matching product + quantity (+ project) and validates it.
-	 * The row count must equal the number of lines on the invoice.
+	 * Validates ALL lines of the given invoice: the invoice must have exactly as many lines as the table has rows,
+	 * and each row is matched to the one line with its product and invoiced quantity (+ project).
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns <b>C_InvoiceLine_ID</b> — (optional) alias to store the found line under, in C_InvoiceLine_StepDefData<br>
-	 * <b>M_Product_ID</b> — (required, identifier-ref or id) filter and assertion: the line's product<br>
-	 * <b>QtyInvoiced</b> — (required) filter and assertion: the line's invoiced quantity<br>
-	 * <b>C_Project_ID</b> — (optional, identifier-ref or id) filter and assertion: the line's project; {@code null} selects the project-less line<br>
-	 * plus the same optional assertion columns as {@code validate created invoice lines} (QtyEntered, PriceEntered, PriceActual, LineNetAmt, Discount, C_Tax_ID, …)
-	 * @cucumber.depends StepDefData: C_Invoice_StepDefData, M_Product_StepDefData, C_Project_StepDefData
+	 * <b>M_Product_ID</b> — (required, identifier-ref or id) match and assertion: the line's product<br>
+	 * <b>QtyInvoiced</b> — (required) match and assertion: the line's invoiced quantity<br>
+	 * <b>C_Project_ID</b> — (optional, identifier-ref or id) match and assertion: the line's project; {@code null} selects the project-less line<br>
+	 * <b>M_InOutLine_ID</b> — (optional, identifier-ref) expected shipment line; {@code null} expects none (a line that combines several shipment lines)<br>
+	 * further optional assertion columns: as for {@code validate created invoice lines} (QtyEntered, PriceEntered, PriceActual, LineNetAmt, Discount, C_Tax_ID, …)
+	 * @cucumber.depends StepDefData: C_Invoice_StepDefData, M_Product_StepDefData, C_Project_StepDefData, M_InOutLine_StepDefData
 	 * @cucumber.example <pre>
 	 * And validate invoice lines for bonusCreditMemo:
 	 *   | M_Product_ID | QtyInvoiced | C_Project_ID | LineNetAmt |
 	 *   | bonusWare    | 1           | project1     | 3.12       |
 	 *   | bonusWare    | 1           | project2     | 2.08       |
 	 *   | bonusPack    | 1           | null         | 0.40       |
+	 * And validate invoice lines for invoice:
+	 *   | M_Product_ID | QtyInvoiced | M_InOutLine_ID |
+	 *   | product      | 10          | null           |
 	 * </pre>
 	 */
 	@And("^validate invoice lines for (.*):$")
@@ -421,6 +428,11 @@ public class C_InvoiceLine_StepDef
 		{
 			softly.assertThat(invoiceLine.getQtyInvoicedInPriceUOM()).as(COLUMNNAME_QtyInvoicedInPriceUOM).isEqualByComparingTo(qtyInvoicedInPriceUOM);
 		}
+
+		row.getAsOptionalIdentifier(I_C_InvoiceLine.COLUMNNAME_M_InOutLine_ID)
+				.ifPresent(inOutLineIdentifier -> softly.assertThat(InOutLineId.ofRepoIdOrNull(invoiceLine.getM_InOutLine_ID()))
+						.as(I_C_InvoiceLine.COLUMNNAME_M_InOutLine_ID)
+						.isEqualTo(inOutLineIdentifier.isNullPlaceholder() ? null : inOutLineTable.getId(inOutLineIdentifier)));
 
 		row.getAsOptionalIdentifier(I_C_InvoiceLine.COLUMNNAME_C_Project_ID)
 				.ifPresent(projectIdentifier -> softly.assertThat(ProjectId.ofRepoIdOrNull(invoiceLine.getC_Project_ID()))

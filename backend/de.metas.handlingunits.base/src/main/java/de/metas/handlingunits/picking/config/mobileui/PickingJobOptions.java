@@ -45,6 +45,8 @@ public class PickingJobOptions
 	@Getter(AccessLevel.NONE) @Nullable CUQtyEntryMode cuQtyEntryMode;
 	/** null = not set (customer: use the profile's) */
 	@Nullable ScannableCodeFormatId cuLabelFormatId;
+	/** {@code null} = not set on this level (a per-customer options record); falls back to the profile's value, see {@link #fallbackTo} */
+	@Getter(AccessLevel.NONE) @Nullable PickAboveHUQtyPolicy pickAboveHUQtyPolicy;
 
 	@Builder(toBuilder = true)
 	private PickingJobOptions(
@@ -69,7 +71,8 @@ public class PickingJobOptions
 			@Nullable final PickingLineGroupBy pickingLineGroupBy,
 			@Nullable final PickingLineSortBy pickingLineSortBy,
 			@Nullable final CUQtyEntryMode cuQtyEntryMode,
-			@Nullable final ScannableCodeFormatId cuLabelFormatId)
+			@Nullable final ScannableCodeFormatId cuLabelFormatId,
+			@Nullable final PickAboveHUQtyPolicy pickAboveHUQtyPolicy)
 	{
 		this.aggregationType = aggregationType;
 		this.isAllowPickingAnyHU = isAllowPickingAnyHU;
@@ -93,6 +96,7 @@ public class PickingJobOptions
 		this.pickingLineSortBy = pickingLineSortBy;
 		this.cuQtyEntryMode = cuQtyEntryMode;
 		this.cuLabelFormatId = cuLabelFormatId;
+		this.pickAboveHUQtyPolicy = pickAboveHUQtyPolicy;
 	}
 
 	public Optional<PickingLineGroupBy> getPickingLineGroupBy() {return Optional.ofNullable(pickingLineGroupBy);}
@@ -121,9 +125,24 @@ public class PickingJobOptions
 				.completeJobAutomatically(this.completeJobAutomatically.ifUnknown(fallback.getCompleteJobAutomatically()))
 				.cuQtyEntryMode(CoalesceUtil.coalesce(this.cuQtyEntryMode, fallback.cuQtyEntryMode))
 				.cuLabelFormatId(CoalesceUtil.coalesce(this.cuLabelFormatId, fallback.cuLabelFormatId))
+				.pickAboveHUQtyPolicy(CoalesceUtil.coalesce(this.pickAboveHUQtyPolicy, fallback.pickAboveHUQtyPolicy))
 				.build();
 
 		return Objects.equals(this, newValue) ? this : newValue;
+	}
+
+	@NonNull
+	@JsonIgnore
+	public PickAboveHUQtyPolicy getPickAboveHUQtyPolicyOrDefault()
+	{
+		return CoalesceUtil.coalesceNotNull(pickAboveHUQtyPolicy, PickAboveHUQtyPolicy.DEFAULT);
+	}
+
+	/** @return {@code true} if a mobile pick is limited to the pick-from HU's qty, {@code false} if a missing qty is made up by a virtual inventory */
+	@JsonIgnore
+	public boolean isLimitPickToHUQty()
+	{
+		return getPickAboveHUQtyPolicyOrDefault().isBlock();
 	}
 
 	@JsonIgnore

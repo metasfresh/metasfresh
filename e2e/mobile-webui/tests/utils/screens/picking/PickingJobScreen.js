@@ -226,6 +226,27 @@ export const PickingJobScreen = {
         await SelectPickTargetTUScreen.clickTUButton({ tu });
         await PickingJobScreen.waitForScreen();
     }),
+    expectCurrentTU: async ({ tu }) => await step(`${NAME} - Expect current TU '${tu}'`, async () => {
+        const button = page.getByTestId('targetTU-button');
+        await button.waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
+        await expect(button).toContainText(`Current: ${tu}`, { timeout: SLOW_ACTION_TIMEOUT });
+    }),
+    expectNewTU: async () => await step(`${NAME} - Expect no current TU (target TU button without 'Current:')`, async () => {
+        const button = page.getByTestId('targetTU-button');
+        await button.waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
+        // Language-neutral: the 'New TU' caption comes from a backend message that the mobile app requests as lang=en,
+        // so its wording depends on the stack (translations_en.js 'New TU' vs base 'Neue TU'); 'Current: <tu>' is the same in en and de.
+        await expect(button).not.toContainText('Current:', { timeout: SLOW_ACTION_TIMEOUT });
+        await expect(button).not.toHaveText('', { timeout: SLOW_ACTION_TIMEOUT });
+    }),
+    expectNewTargetButtonCaptions: async ({ lu, tu }) => await step(`${NAME} - Expect new-target button captions LU '${lu}', TU '${tu}'`, async () => {
+        const luButton = page.getByTestId('targetLU-button');
+        const tuButton = page.getByTestId('targetTU-button');
+        await luButton.waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
+        await tuButton.waitFor({ state: 'visible', timeout: SLOW_ACTION_TIMEOUT });
+        await expect(luButton).toHaveText(lu, { timeout: SLOW_ACTION_TIMEOUT });
+        await expect(tuButton).toHaveText(tu, { timeout: SLOW_ACTION_TIMEOUT });
+    }),
     closeTargetTU: async () => await step(`${NAME} - Close target TU`, async () => {
         await PickingJobScreen.clickTUTargetButton();
         await SelectPickTargetTUScreen.clickCloseTargetButton();
@@ -444,6 +465,14 @@ export const PickingJobScreen = {
         await PickingJobScreen.waitForScreen();
         await page.locator(ID_BACK_BUTTON).tap();
         await PickingJobsListScreen.waitForScreen();
+    }),
+
+    expectUnpickItemButtonVisible: async () => await step(`${NAME} - Expect "Unpack item" button to be shown`, async () => {
+        await expect(page.getByTestId('unpick-item-button')).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+    }),
+
+    expectUnpickItemButtonNotVisible: async () => await step(`${NAME} - Expect "Unpack item" button not to be shown`, async () => {
+        await expect(page.getByTestId('unpick-item-button')).toHaveCount(0, { timeout: FAST_ACTION_TIMEOUT });
     }),
 
     clickUnpickItem: async () => await step(`${NAME} - Click "Unpack item"`, async () => {

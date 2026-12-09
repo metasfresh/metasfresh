@@ -41,6 +41,7 @@ class PickingJobOptionsRepositoryTest
 		profile.setName("test profile");
 		profile.setPickingJobAggregationType("sales_order");
 		profile.setCreateShipmentPolicy("CO");
+		profile.setPickAboveHUQtyPolicy(X_MobileUI_UserProfile_Picking.PICKABOVEHUQTYPOLICY_ALLOW);
 		profile.setIsAllowSkippingRejectedReason(true);
 		profile.setIsShowConfirmationPromptWhenOverPick(true);
 		profile.setAllowPickToStructure_TU(true);

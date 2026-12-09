@@ -198,6 +198,29 @@ public interface I_C_Invoice
 	String COLUMNNAME_BPartnerAddress = "BPartnerAddress";
 
 	/**
+	 * Set Buyer VAT ID.
+	 * VAT identification number of the buyer at invoicing time (tax-free intra-Community supply).
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setBuyerVATaxID (@Nullable java.lang.String BuyerVATaxID);
+
+	/**
+	 * Get Buyer VAT ID.
+	 * VAT identification number of the buyer at invoicing time (tax-free intra-Community supply).
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getBuyerVATaxID();
+
+	ModelColumn<I_C_Invoice, Object> COLUMN_BuyerVATaxID = new ModelColumn<>(I_C_Invoice.class, "BuyerVATaxID", null);
+	String COLUMNNAME_BuyerVATaxID = "BuyerVATaxID";
+
+	/**
 	 * Set Activity.
 	 * Business Activity
 	 *
@@ -794,6 +817,27 @@ public interface I_C_Invoice
 	String COLUMNNAME_CreatedBy = "CreatedBy";
 
 	/**
+	 * Set CreateDta.
+	 *
+	 * <br>Type: Button
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCreateDta (@Nullable java.lang.String CreateDta);
+
+	/**
+	 * Get CreateDta.
+	 *
+	 * <br>Type: Button
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getCreateDta();
+
+	ModelColumn<I_C_Invoice, Object> COLUMN_CreateDta = new ModelColumn<>(I_C_Invoice.class, "CreateDta", null);
+	String COLUMNNAME_CreateDta = "CreateDta";
+
+	/**
 	 * Set Create From ....
 	 * Prozess, der die Position(en) aus einem bestehenden Beleg kopiert
 	 *
@@ -930,7 +974,81 @@ public interface I_C_Invoice
 	String COLUMNNAME_DatePrinted = "DatePrinted";
 
 	/**
+	 * Set Deliver-to address text (snapshot).
+	 * Formatted deliver-to address at invoicing time.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setDeliverToAddress (@Nullable java.lang.String DeliverToAddress);
+
+	/**
+	 * Get Deliver-to address text (snapshot).
+	 * Formatted deliver-to address at invoicing time.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getDeliverToAddress();
+
+	ModelColumn<I_C_Invoice, Object> COLUMN_DeliverToAddress = new ModelColumn<>(I_C_Invoice.class, "DeliverToAddress", null);
+	String COLUMNNAME_DeliverToAddress = "DeliverToAddress";
+
+	/**
+	 * Set Deliver-to address (snapshot).
+	 * Frozen copy of the deliver-to location (address and country) at invoicing time.
+	 *
+	 * <br>Type: Location
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setDeliverTo_Location_ID (int DeliverTo_Location_ID);
+
+	/**
+	 * Get Deliver-to address (snapshot).
+	 * Frozen copy of the deliver-to location (address and country) at invoicing time.
+	 *
+	 * <br>Type: Location
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	int getDeliverTo_Location_ID();
+
+	@Nullable org.compiere.model.I_C_Location getDeliverTo_Location();
+
+	void setDeliverTo_Location(@Nullable org.compiere.model.I_C_Location DeliverTo_Location);
+
+	ModelColumn<I_C_Invoice, org.compiere.model.I_C_Location> COLUMN_DeliverTo_Location_ID = new ModelColumn<>(I_C_Invoice.class, "DeliverTo_Location_ID", org.compiere.model.I_C_Location.class);
+	String COLUMNNAME_DeliverTo_Location_ID = "DeliverTo_Location_ID";
+
+	/**
+	 * Set Deliver-to name (snapshot).
+	 * Name of the deliver-to partner at invoicing time.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setDeliverToName (@Nullable java.lang.String DeliverToName);
+
+	/**
+	 * Get Deliver-to name (snapshot).
+	 * Name of the deliver-to partner at invoicing time.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getDeliverToName();
+
+	ModelColumn<I_C_Invoice, Object> COLUMN_DeliverToName = new ModelColumn<>(I_C_Invoice.class, "DeliverToName", null);
+	String COLUMNNAME_DeliverToName = "DeliverToName";
+
+	/**
 	 * Set Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: Text
 	 * <br>Mandatory: false
@@ -940,6 +1058,7 @@ public interface I_C_Invoice
 
 	/**
 	 * Get Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: Text
 	 * <br>Mandatory: false
@@ -973,7 +1092,7 @@ public interface I_C_Invoice
 
 	/**
 	 * Set Process Batch.
-	 * Der zukünftige Status des Belegs
+	 * The targeted status of the document.
 	 *
 	 * <br>Type: Button
 	 * <br>Mandatory: true
@@ -983,7 +1102,7 @@ public interface I_C_Invoice
 
 	/**
 	 * Get Process Batch.
-	 * Der zukünftige Status des Belegs
+	 * The targeted status of the document.
 	 *
 	 * <br>Type: Button
 	 * <br>Mandatory: true

@@ -114,6 +114,7 @@ public class MobileUIPickingUserProfileRepository
 				.isAllowQuickPackAll(profileRecord.isAllowQuickPackAll())
 				.isMassPrinting(profileRecord.isMassPrinting())
 				.isShowQtyAvailableForLines(profileRecord.isShowQtyAvailableForLines())
+				.isAutoSetCurrentTU(profileRecord.isAutoSetCurrentTU())
 				.customerConfigs(retrievePickingCustomerConfigsCollection(profileId))
 				.defaultPickingJobOptions(extractPickingJobOptions(profileRecord))
 				.filters(retrieveFilters(profileId))
@@ -146,6 +147,7 @@ public class MobileUIPickingUserProfileRepository
 				.pickingLineSortBy(PickingLineSortBy.ofNullableCode(profileRecord.getPickingLineSortBy()))
 				.cuQtyEntryMode(CUQtyEntryMode.ofNullableCode(profileRecord.getCUQtyEntryMode()))
 				.cuLabelFormatId(ScannableCodeFormatId.ofRepoIdOrNull(profileRecord.getC_ScannableCode_Format_ID()))
+				.pickAboveHUQtyPolicy(PickAboveHUQtyPolicy.ofCode(profileRecord.getPickAboveHUQtyPolicy()))
 				.build();
 	}
 
@@ -342,6 +344,7 @@ public class MobileUIPickingUserProfileRepository
 		record.setIsAllowQuickPackAll(from.isAllowQuickPackAll());
 		record.setIsMassPrinting(from.isMassPrinting());
 		record.setIsShowQtyAvailableForLines(from.isShowQtyAvailableForLines());
+		record.setIsAutoSetCurrentTU(from.isAutoSetCurrentTU());
 		updateRecord(record, from.getDefaultPickingJobOptions());
 	}
 
@@ -369,6 +372,7 @@ public class MobileUIPickingUserProfileRepository
 		record.setPickingLineSortBy(from.getPickingLineSortBy().map(PickingLineSortBy::getCode).orElse(null));
 		record.setCUQtyEntryMode(from.getCUQtyEntryModeOrDefault().getCode());
 		record.setC_ScannableCode_Format_ID(ScannableCodeFormatId.toRepoId(from.getCULabelFormatId().orElse(null)));
+		record.setPickAboveHUQtyPolicy(from.getPickAboveHUQtyPolicyOrDefault().getCode());
 	}
 
 	private static void updateRecord(final @NonNull I_MobileUI_UserProfile_Picking record, final AllowedPickToStructures from)

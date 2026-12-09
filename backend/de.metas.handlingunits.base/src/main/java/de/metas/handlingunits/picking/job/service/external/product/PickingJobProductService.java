@@ -13,6 +13,8 @@ import de.metas.product.ProductCategoryId;
 import de.metas.product.ProductId;
 import de.metas.product.ProductLifeCycleAction;
 import de.metas.product.ProductRepository;
+import de.metas.quantity.Quantity;
+import de.metas.uom.IUOMConversionBL;
 import de.metas.uom.IUOMDAO;
 import de.metas.uom.UomId;
 import de.metas.util.Services;
@@ -24,6 +26,7 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.compiere.Adempiere;
 import org.compiere.SpringContextHolder;
+import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Product;
 import org.springframework.stereotype.Service;
 
@@ -39,6 +42,7 @@ public class PickingJobProductService
 	@NonNull private final IProductBL productBL = Services.get(IProductBL.class);
 	@NonNull private final IProductDAO productDAO = Services.get(IProductDAO.class);
 	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
+	@NonNull private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
 	@NonNull private final IAttributeDAO attributeDAO = Services.get(IAttributeDAO.class);
 
 	public static PickingJobProductService newInstanceForUnitTesting()
@@ -122,6 +126,18 @@ public class PickingJobProductService
 	}
 
 	public ITranslatableString getUOMSymbolById(@NonNull final UomId uomId) {return uomDAO.getUOMSymbolById(uomId);}
+
+	/**
+	 * @return the given qty of the given product converted to the given UOM
+	 */
+	@NonNull
+	public Quantity convertQty(
+			@NonNull final ProductId productId,
+			@NonNull final Quantity qty,
+			@NonNull final I_C_UOM toUom)
+	{
+		return uomConversionBL.convertQuantityTo(qty, productId, toUom);
+	}
 
 	@NonNull
 	public ImmutableMap<ProductId, Product> getByIdsAsMap(@NonNull final Set<ProductId> ids)
