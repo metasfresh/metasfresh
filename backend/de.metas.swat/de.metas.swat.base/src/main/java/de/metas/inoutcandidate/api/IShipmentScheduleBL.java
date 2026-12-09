@@ -201,7 +201,6 @@ public interface IShipmentScheduleBL extends ISingletonService
 	 */
 	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull Set<InvoiceCandidateId> invoiceCandidateIds);
 
-
 	boolean isDoNotInvalidateOnChange(@NonNull I_M_ShipmentSchedule sched);
 
 	/**
