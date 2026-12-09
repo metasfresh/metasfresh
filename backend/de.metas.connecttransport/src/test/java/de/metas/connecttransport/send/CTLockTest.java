@@ -318,6 +318,21 @@ public class CTLockTest
 		assertNotOffered(newFinalSendNow());
 	}
 
+	@Test
+	public void sendFinalNow_runFinallySentUnderTheLock_isRejected()
+	{
+		// the check before the lock passed; under the run's lock the send service found the run finally sent
+		final CTSendService sendService = Mockito.mock(CTSendService.class);
+		Mockito.when(sendService.send(Mockito.any())).thenReturn(CTSendResult.superseded());
+		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
+		Mockito.when(calendar.getDeliveryDate(Mockito.any(), Mockito.any())).thenReturn(RUN_DATE.plusDays(1));
+		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar);
+
+		assertThatThrownBy(() -> finalSendNow.sendNow(tourInstance))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTFinalSendNow.MSG_RunAlreadyFinallySent.toAD_Message());
+	}
+
 	/** Once the run is finally sent, "send final now" is neither offered nor runnable: the manual re-upload is the only way to send again. */
 	private void assertNotOffered(final CTFinalSendNow finalSendNow)
 	{

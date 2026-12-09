@@ -214,6 +214,29 @@ public interface I_CT_Send
 	String COLUMNNAME_CT_StopCount = "CT_StopCount";
 
 	/**
+	 * Set CT stops (JSON).
+	 * The stops of the file sent to Connect-Transport, as selected by the send.
+	 *
+	 * <br>Type: TextLong
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_StopsJSON (@Nullable java.lang.String CT_StopsJSON);
+
+	/**
+	 * Get CT stops (JSON).
+	 * The stops of the file sent to Connect-Transport, as selected by the send.
+	 *
+	 * <br>Type: TextLong
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getCT_StopsJSON();
+
+	ModelColumn<I_CT_Send, Object> COLUMN_CT_StopsJSON = new ModelColumn<>(I_CT_Send.class, "CT_StopsJSON", null);
+	String COLUMNNAME_CT_StopsJSON = "CT_StopsJSON";
+
+	/**
 	 * Set CT tour type.
 	 * Tour type (night tour or day tour) in Connect-Transport.
 	 *

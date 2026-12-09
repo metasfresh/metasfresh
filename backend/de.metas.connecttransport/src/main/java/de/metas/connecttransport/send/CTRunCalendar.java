@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import de.metas.common.util.time.SystemTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
@@ -148,6 +149,24 @@ public class CTRunCalendar
 	{
 		final I_M_Shipper shipper = loadShipper(shipperId);
 		return now.isAfter(getSlots(shipper, runDate, getOrgZone(shipper)).getFinalDeadline());
+	}
+
+	/**
+	 * @return {@code true} if the run's delivery date is before today, today being the local date of {@code now} in the org time zone of the
+	 * Connect-Transport shipper (the first active one with {@code IsCT_Enabled}; the system time zone if there is none). The same day bound
+	 * as the nightly re-entry: from that day on, the run's open orders are re-entered for the next runs.
+	 */
+	public boolean isDeliveryOver(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType, @NonNull final Instant now)
+	{
+		final I_M_Shipper ctShipper = queryBL.createQueryBuilder(I_M_Shipper.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Shipper.COLUMNNAME_IsCT_Enabled, true)
+				.orderBy(I_M_Shipper.COLUMNNAME_M_Shipper_ID)
+				.create()
+				.first(I_M_Shipper.class);
+		final ZoneId zone = ctShipper != null ? getOrgZone(ctShipper) : SystemTime.zoneId();
+		final LocalDate today = now.atZone(zone).toLocalDate();
+		return getDeliveryDate(runDate, tourType).isBefore(today);
 	}
 
 	/** Nachttour: the next calendar day after the run date (the night run delivers the next morning). Tagtour: the next working day after the run date (not Saturday/Sunday, not a {@code C_NonBusinessDay}). */

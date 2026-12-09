@@ -167,6 +167,19 @@ public class CTReUploadTest
 		assertThat(newFinalSendNow().isReUploadAllowed(tourInstance)).isTrue();
 	}
 
+	/** A run whose delivery is over (delivery date before today, shipper org time zone) is not re-uploaded: the nightly re-entry owns its open orders. */
+	@Test
+	public void reUpload_notOffered_forARunWhoseDeliveryIsOver()
+	{
+		stampFinalSentAt();
+		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
+		Mockito.when(calendar.isDeliveryOver(Mockito.eq(RUN_DATE), Mockito.eq(CTTourType.NIGHT), Mockito.any())).thenReturn(true);
+		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar);
+
+		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).isFalse();
+		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance)).isInstanceOf(AdempiereException.class);
+	}
+
 	// ---------------------------------------------------------------- fixtures
 
 	private CTFinalSendNow newFinalSendNow()

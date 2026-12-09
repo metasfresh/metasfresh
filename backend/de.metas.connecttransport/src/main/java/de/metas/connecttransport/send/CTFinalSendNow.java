@@ -52,17 +52,34 @@ public class CTFinalSendNow
 		}
 	}
 
-	/** Re-checks {@link #assertAllowed} and sends the final snapshot of the run now. */
+	/**
+	 * Re-checks {@link #assertAllowed} and sends the final snapshot of the run now. The send service checks again under the run's lock: a
+	 * pending final send may have succeeded in between, then this one is superseded and rejected like here.
+	 */
 	public CTSendResult sendNow(@NonNull final I_M_Tour_Instance tourInstance)
 	{
 		assertAllowed(tourInstance);
-		return sendService.send(toFinalDueSend(tourInstance));
+		final CTSendResult result = sendService.send(toFinalDueSend(tourInstance));
+		if (result.isSuperseded())
+		{
+			throw new AdempiereException(MSG_RunAlreadyFinallySent);
+		}
+		return result;
 	}
 
-	/** @return {@code true} once the run has a successful final send */
+	/**
+	 * @return {@code true} once the run has a successful final send, as long as its delivery is not over (delivery date today or later, in
+	 * the Connect-Transport shipper's org time zone). A past run's open orders are the nightly re-entry's (D27).
+	 */
 	public boolean isReUploadAllowed(@NonNull final I_M_Tour_Instance tourInstance)
 	{
-		return tourInstance.getCT_FinalSentAt() != null;
+		if (tourInstance.getCT_FinalSentAt() == null)
+		{
+			return false;
+		}
+		final CTTourType tourType = getTourTypeOrNull(tourInstance);
+		return tourType != null
+				&& !runCalendar.isDeliveryOver(TimeUtil.asLocalDate(tourInstance.getDeliveryDate()), tourType, SystemTime.asInstant());
 	}
 
 	/** Re-checks {@link #isReUploadAllowed} and re-uploads the run (also re-checked by {@link CTSendService#reUpload} under the run's lock). */
@@ -70,7 +87,7 @@ public class CTFinalSendNow
 	{
 		if (!isReUploadAllowed(tourInstance))
 		{
-			throw new AdempiereException("Tour instance " + tourInstance.getM_Tour_Instance_ID() + " has no successful final send yet: nothing to re-upload");
+			throw new AdempiereException("Tour instance " + tourInstance.getM_Tour_Instance_ID() + " cannot be re-uploaded: it has no successful final send yet, or its delivery is over");
 		}
 		return sendService.reUpload(toFinalDueSend(tourInstance));
 	}

@@ -63,6 +63,25 @@ public class CTRunCalendarTest
 		shipperId = ShipperId.ofRepoId(shipper.getM_Shipper_ID());
 	}
 
+	// ---------------------------------------------------------------- delivery over (manual re-upload)
+
+	@Test
+	public void isDeliveryOver_fromTheDayAfterTheDeliveryDate_inTheCTShipperOrgZone()
+	{
+		shipper.setIsCT_Enabled(true);
+		saveRecord(shipper);
+
+		// Nachttour MON delivers TUE
+		assertThat(calendar.isDeliveryOver(MON, CTTourType.NIGHT, at(MON, 16, 0))).isFalse();
+		assertThat(calendar.isDeliveryOver(MON, CTTourType.NIGHT, at(TUE, 23, 59))).isFalse();
+		assertThat(calendar.isDeliveryOver(MON, CTTourType.NIGHT, at(WED, 0, 0))).isTrue();
+		// 23:30 UTC on TUE is already WED in the shipper's zone
+		assertThat(calendar.isDeliveryOver(MON, CTTourType.NIGHT, LocalDateTime.of(TUE, LocalTime.of(23, 30)).atZone(ZoneId.of("UTC")).toInstant())).isTrue();
+		// Tagtour FRI delivers NEXT_MON
+		assertThat(calendar.isDeliveryOver(FRI, CTTourType.DAY, at(SUN, 12, 0))).isFalse();
+		assertThat(calendar.isDeliveryOver(FRI, CTTourType.DAY, at(NEXT_MON.plusDays(1), 0, 1))).isTrue();
+	}
+
 	// ---------------------------------------------------------------- hourly slots
 
 	@Test

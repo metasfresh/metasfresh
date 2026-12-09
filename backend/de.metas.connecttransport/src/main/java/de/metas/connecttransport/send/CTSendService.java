@@ -4,6 +4,9 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.common.util.time.SystemTime;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import de.metas.JsonObjectMapperHolder;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
@@ -45,6 +48,7 @@ import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -300,6 +304,13 @@ public class CTSendService
 			log.info("Skipping the hourly send of run {} / {}: the run already has its final send", dueSend.getRunDate(), dueSend.getTourType());
 			return CTSendResult.superseded();
 		}
+		// same for a final send: "send final now" passed its check while the first final send was still pending; if that one succeeded
+		// meanwhile, the run is finally sent and only the re-upload sends again (this send would carry only the orders entered since)
+		if (dueSend.isFinal() && !isReUpload && tourInstance.getCT_FinalSentAt() != null)
+		{
+			log.info("Skipping the final send of run {} / {}: the run was finally sent meanwhile", dueSend.getRunDate(), dueSend.getTourType());
+			return CTSendResult.superseded();
+		}
 
 		if (isReUpload && tourInstance.getCT_FinalSentAt() == null)
 		{
@@ -327,6 +338,11 @@ public class CTSendService
 		send.setCT_SlotStart(Timestamp.from(dueSend.getSlotStart()));
 		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
 		send.setCT_StopCount(stops.size());
+		// the file is snapshotted here, under the run's lock, from this send's own selection: the export runs after this transaction
+		// committed, and a later send of the run may re-key the plannings by then
+		send.setCT_StopsJSON(toJsonString(stops.stream()
+				.map(stop -> toJson(stop, tourInstance.getM_Tour_ID()))
+				.collect(ImmutableList.toImmutableList())));
 		// DocumentNo is assigned from the document sequence of CT_Send on save
 		InterfaceWrapperHelper.saveRecord(send);
 
@@ -424,19 +440,6 @@ public class CTSendService
 
 		final LocalDate reEntryFromRunDate = TimeUtil.asLocalDate(planning.getCT_ReEntryFromRunDate());
 		return !dueSend.getRunDate().equals(reEntryFromRunDate);
-	}
-
-	/** The schedule lines of the (distinct) shipment schedules behind the given plannings. */
-	private ImmutableList<CTScheduleLine> toLines(final IQuery<I_M_Delivery_Planning> plannings, final CTDueSend dueSend)
-	{
-		return plannings.stream(I_M_Delivery_Planning.class)
-				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
-				.filter(Objects::nonNull)
-				.distinct()
-				.map(scheduleId -> scheduleSelector.getLine(scheduleId, dueSend))
-				.filter(Optional::isPresent)
-				.map(Optional::get)
-				.collect(ImmutableList.toImmutableList());
 	}
 
 	// ------------------------------------------------------------------ tour instance
@@ -575,38 +578,43 @@ public class CTSendService
 	// ------------------------------------------------------------------ outbound JSON
 
 	/**
-	 * @return the stops of the {@code CT_Send}: the plannings of its run date and tour type that carry a stop key and were keyed by this send
-	 * ({@code CT_Send_ID}), i.e. exactly its selection. A planning of the run that keeps its stop key without being selected (finally sent by
-	 * an earlier send, CT-delivered or -cancelled, closed) is not in the file.
+	 * @return the file of the {@code CT_Send} as JSON (an array of {@link JsonCTStop}): the snapshot written by the send's own transaction from
+	 * its selection. A later send of the same run that re-keys the plannings before this send's export runs does not change it.
 	 */
-	public List<JsonCTStop> getStopsJson(final int ctSendId)
+	public String getStopsJsonString(final int ctSendId)
 	{
 		final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
-		final LocalDate runDate = TimeUtil.asLocalDate(send.getCT_RunDate());
-		final CTTourType tourType = CTTourType.ofCode(send.getCT_TourType());
-		final I_M_Tour_Instance tourInstance = InterfaceWrapperHelper.load(send.getM_Tour_Instance_ID(), I_M_Tour_Instance.class);
+		final String json = send.getCT_StopsJSON();
+		if (json == null)
+		{
+			throw new AdempiereException("CT_Send_ID=" + ctSendId + " has no file snapshot (CT_StopsJSON)");
+		}
+		return json;
+	}
 
-		final CTDueSend dueSend = CTDueSend.builder()
-				.runDate(runDate)
-				.deliveryDate(TimeUtil.asLocalDate(send.getDeliveryDate()))
-				.tourType(tourType)
-				.isFinal(send.isCT_Final())
-				.slotStart(send.getCT_SlotStart() != null ? send.getCT_SlotStart().toInstant() : Instant.EPOCH)
-				.build();
+	/** @return the stops of the file of the {@code CT_Send}; see {@link #getStopsJsonString(int)} */
+	public List<JsonCTStop> getStopsJson(final int ctSendId)
+	{
+		try
+		{
+			return JsonObjectMapperHolder.sharedJsonObjectMapper().readValue(getStopsJsonString(ctSendId), new TypeReference<List<JsonCTStop>>() {});
+		}
+		catch (final IOException ex)
+		{
+			throw AdempiereException.wrapIfNeeded(ex);
+		}
+	}
 
-		final IQuery<I_M_Delivery_Planning> plannings = queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, send.getCT_RunDate())
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, send.getCT_TourType())
-				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Send_ID, ctSendId)
-				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
-				.create();
-		final ImmutableList<CTScheduleLine> lines = toLines(plannings, dueSend);
-
-		return stopBuilder.build(lines).stream()
-				.map(stop -> toJson(stop, tourInstance.getM_Tour_ID()))
-				.collect(Collectors.toList());
+	private static String toJsonString(final List<JsonCTStop> stops)
+	{
+		try
+		{
+			return JsonObjectMapperHolder.sharedJsonObjectMapper().writeValueAsString(stops);
+		}
+		catch (final JsonProcessingException ex)
+		{
+			throw AdempiereException.wrapIfNeeded(ex);
+		}
 	}
 
 	private JsonCTStop toJson(final CTStop stop, final int tourId)

@@ -497,6 +497,52 @@ public class CTSendServiceTest
 		assertThat(currentPlanning(s).getCT_ReEntryFromRunDate()).as("keyed again for the next run").isNull();
 	}
 
+	/**
+	 * Two re-uploads of the run: the file of the first one is built (the export runs after its keying transaction committed) only after the
+	 * second one re-keyed the plannings. The first file must still carry its own selection, not shrink to what is still keyed to it.
+	 */
+	@Test
+	public void reUploadFile_isNotShrunkByALaterReUploadOfTheRun()
+	{
+		final ScheduleBuilder first = schedule().orderNo("ORD-A");
+		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
+		schedule().orderNo("ORD-B");
+
+		final CTSendResult reUpload1 = service.reUpload(due(MON, TUE, CTTourType.NIGHT, true));
+		final CTSendResult reUpload2 = service.reUpload(due(MON, TUE, CTTourType.NIGHT, true));
+		assertThat(currentPlanning(first).getCT_Send_ID()).as("re-keyed by the second re-upload").isEqualTo(reUpload2.getSendId());
+
+		assertThat(service.getStopsJson(reUpload1.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactlyInAnyOrder("ORD-A", "ORD-B");
+		assertThat(service.getStopsJson(reUpload2.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactlyInAnyOrder("ORD-A", "ORD-B");
+	}
+
+	// ---------------------------------------------------------------- final send re-checked under the run lock
+
+	/**
+	 * "Send final now" passed its check while the automatic final send was still pending; that one succeeds before this send gets the run's
+	 * lock. Under the lock the run is finally sent: this final send must not go out (it would carry only the orders entered since).
+	 */
+	@Test
+	public void finalSend_runFinallySentWhileWaitingForTheLock_isSuperseded()
+	{
+		schedule();
+		final CTSendService spied = Mockito.spy(service);
+		Mockito.doAnswer(invocation -> {
+			// the first final send's success commits while this transaction waits for the lock
+			final I_M_Tour_Instance tourInstance = invocation.getArgument(0);
+			final I_M_Tour_Instance committed = InterfaceWrapperHelper.load(tourInstance.getM_Tour_Instance_ID(), I_M_Tour_Instance.class);
+			committed.setCT_FinalSentAt(new Timestamp(1));
+			saveRecord(committed);
+			return invocation.callRealMethod();
+		}).when(spied).lockTourInstance(ArgumentMatchers.any());
+
+		final CTSendResult result = spied.send(due(MON, TUE, CTTourType.NIGHT, true));
+
+		assertThat(result.isSuperseded()).isTrue();
+		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count()).as("no send created").isZero();
+	}
+
 	private void setStatus(final ScheduleBuilder s, final String ctStatus)
 	{
 		final I_M_Delivery_Planning planning = currentPlanning(s);
