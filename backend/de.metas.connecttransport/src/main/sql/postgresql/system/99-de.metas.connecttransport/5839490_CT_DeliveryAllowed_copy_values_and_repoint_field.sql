@@ -13,3 +13,8 @@ FROM AD_Element e
 WHERE e.AD_Element_ID = 585716 AND f.AD_Column_ID = 593929;
 
 SELECT update_FieldTranslation_From_AD_Name_Element(585716);
+
+-- the UI element of that field carries its own name copy
+UPDATE AD_UI_Element ue SET Name = f.Name, Updated = TO_TIMESTAMP('2026-12-09 10:10:30','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+FROM AD_Field f
+WHERE f.AD_Column_ID = 593969 AND ue.AD_Field_ID = f.AD_Field_ID;
