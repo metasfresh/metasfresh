@@ -24,6 +24,9 @@ import static de.metas.externalsystem.process.InvokeExternalSystemProcess.PARAM_
  * Every scripted export writes its source record into {@code Record_ID}, so that fallback applies only when the invocation's
  * {@code ChildConfigId} parameter is the Connect-Transport config (sysconfig {@value CTScriptedExportInvoker#SYSCONFIG_ScriptedExportConfigId});
  * otherwise another export's callback would be taken for the {@code CT_Send} that happens to have the same id.
+ * <p>
+ * Fail-closed by design: if that sysconfig is changed between a send and its callback, the {@code Record_ID} fallback no longer
+ * matches and the callback finds no {@code CT_Send}; the primary match by {@code CT_Send.AD_PInstance_ID} still works.
  */
 @Component
 public class CTSendLookup

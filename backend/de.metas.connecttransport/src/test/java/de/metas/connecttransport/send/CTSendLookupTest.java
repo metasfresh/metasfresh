@@ -144,4 +144,24 @@ public class CTSendLookupTest
 
 		assertThat(lookup.findByPInstanceId(PInstanceId.ofRepoId(323))).isEmpty();
 	}
+
+	/**
+	 * The config id may also arrive as a text parameter ({@code P_String}, e.g. when the invocation is re-created via the REST
+	 * or housekeeping path); it must still be recognized as the Connect-Transport config.
+	 */
+	@Test
+	public void configIdStoredAsString_matches()
+	{
+		final I_CT_Send send = newSend(0);
+		newParam(324, "Record_ID", send.getCT_Send_ID());
+
+		final I_AD_PInstance_Para configPara = InterfaceWrapperHelper.newInstanceOutOfTrx(I_AD_PInstance_Para.class);
+		configPara.setAD_PInstance_ID(324);
+		configPara.setParameterName("ChildConfigId");
+		configPara.setP_String(String.valueOf(CT_CONFIG_ID));
+		InterfaceWrapperHelper.saveRecord(configPara);
+
+		assertThat(lookup.findByPInstanceId(PInstanceId.ofRepoId(324)))
+				.get().extracting(I_CT_Send::getCT_Send_ID).isEqualTo(send.getCT_Send_ID());
+	}
 }
