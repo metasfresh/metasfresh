@@ -394,6 +394,67 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | IsCT_Locked |
       | Y           |
 
+  @Id:S34380_TC25
+  Scenario: A locked order ships at loading from the delivery planning; a close of a still-open locked schedule stays refused
+  _Given an order of two lines (4 and 3 tyres) whose final send succeeded
+  _When a shipment of 4 is generated from the delivery planning of the first line
+  _Then the shipment completes and its schedule is processed, while closing the second, still open, locked schedule is rejected
+    Given metasfresh contains M_Inventories:
+      | Identifier | M_Warehouse_ID | MovementDate |
+      | inventory  | depot          | 2026-11-20   |
+    And metasfresh contains M_InventoriesLines:
+      | Identifier | M_Inventory_ID.Identifier | M_Product_ID.Identifier | UOM.X12DE355 | QtyCount | QtyBook |
+      | il_tyreA   | inventory                 | tyreA                   | PCE          | 10       | 0       |
+      | il_tyreB   | inventory                 | tyreB                   | PCE          | 10       | 0       |
+    And the inventory identified by inventory is completed
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+      | line_order2 | order1                | tyreB                   | 3          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+      | schedule_order2 | line_order2               | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported OK
+    Then CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked |
+      | Y           |
+    And CT: the following columns of M_ShipmentSchedule schedule_order2 are:
+      | IsCT_Locked |
+      | Y           |
+    And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
+
+    When the delivery planning identified by planning1 generates a shipment:
+      | DeliveryDate | Qty | OPT.M_InOut_ID |
+      | 2026-11-23   | 4   | shipment1      |
+    Then after not more than 60s, M_InOut is found:
+      | M_ShipmentSchedule_ID.Identifier | M_InOut_ID.Identifier | OPT.DocStatus |
+      | schedule_order1                  | shipment1             | CO            |
+    And after not more than 60s, validate shipment schedules:
+      | M_ShipmentSchedule_ID | QtyDelivered | OPT.Processed |
+      | schedule_order1       | 4            | true          |
+    And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked |
+      | Y           |
+
+    And CT: closing shipment schedule schedule_order2 is rejected because it is CT-locked
+    When the M_ShipmentSchedule_CloseShipmentSchedules process is run for selection:
+      | M_ShipmentSchedule_ID |
+      | schedule_order2       |
+    Then the M_ShipmentSchedule_CloseShipmentSchedules process is rejected with error code "CT_LOCKED_BY_FINAL_SEND"
+    And after not more than 30s, validate shipment schedules:
+      | M_ShipmentSchedule_ID | IsClosed |
+      | schedule_order2       | false    |
+
   @Id:S34380_TC24
   Scenario: Early "send final now" ends the run's sends: no hourly send after it, the lock covers exactly the final file, a later order goes into the next day's run
   _Given order1 sent in the 10:30 hourly slot, then "send final now" at 11:00 before the cut-off
