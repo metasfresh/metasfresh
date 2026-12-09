@@ -40,7 +40,7 @@ import java.util.Optional;
  *     <li>open quantity (effective {@code QtyOrdered} minus {@code QtyDelivered}) &gt; 0 - regardless of stock (D23);</li>
  *     <li>the current planning is not finally sent ({@code IsCT_FinalSent = N}) - <b>not</b> {@code IsCT_Locked}: a re-entered
  *     order keeps its lock (D27) - and is not CT-delivered ({@code CT_Status <> D}; a remainder has a newer planning, D27 / D36);</li>
- *     <li>{@link CTDeliveryDayFilter} says the customer is scheduled for the run's delivery date;</li>
+ *     <li>{@link CTDeliveryDayFilter} says the customer is scheduled for the run's tour day;</li>
  *     <li>the effective delivery date is on or before the run's delivery date (D28); a schedule without a delivery date is not due;</li>
  *     <li>tour type {@code coalesce(C_Order.CT_TourType, delivery location CT_TourType)} equals the run's;</li>
  *     <li>the delivery location has {@code IsCT_DeliveryAllowed = Y}.</li>
@@ -143,7 +143,7 @@ public class CTScheduleSelector
 			return false;
 		}
 
-		if (!deliveryDayFilter.isScheduled(scheduleId, dueSend.getDeliveryDate()))
+		if (!deliveryDayFilter.isScheduled(scheduleId, dueSend.getTourDay()))
 		{
 			return false;
 		}

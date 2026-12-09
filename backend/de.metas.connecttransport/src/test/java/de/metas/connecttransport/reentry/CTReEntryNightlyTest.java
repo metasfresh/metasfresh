@@ -30,8 +30,8 @@ import static org.mockito.ArgumentMatchers.any;
 
 /**
  * Nightly re-entry of open orders of past runs (D27). The run date X is a Monday, 2026-12-07; the nightly run of day D happens at 02:00 of D.
- * Tagtour: delivered on its delivery date, so it is over from the night of delivery date + 1. Nachttour: delivery date = run date X, the goods
- * arrive the morning of X + 1, so it is over from the night of X + 2.
+ * Tagtour: delivered on its delivery date, so it is over from the night of delivery date + 1. Nachttour: delivery date = X + 1 (the goods
+ * arrive the morning of X + 1), so it is over from the night of X + 2.
  */
 public class CTReEntryNightlyTest
 {
@@ -100,12 +100,12 @@ public class CTReEntryNightlyTest
 		assertReset(f);
 	}
 
-	// ---------------------------------------------------------------- Nachttour: delivery date = run date X
+	// ---------------------------------------------------------------- Nachttour: delivery date = X + 1
 
 	@Test
 	public void nachttour_notResetTheNightAfterTheRun_goodsArriveThatMorning()
 	{
-		final Fixture f = sent(CTTourType.NIGHT, X);
+		final Fixture f = sent(CTTourType.NIGHT, X.plusDays(1));
 
 		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
 
@@ -116,7 +116,7 @@ public class CTReEntryNightlyTest
 	@Test
 	public void nachttour_resetTheNightOfXPlus2()
 	{
-		final Fixture f = sent(CTTourType.NIGHT, X);
+		final Fixture f = sent(CTTourType.NIGHT, X.plusDays(1));
 
 		service.reEnterOpenOrdersOfPastRuns(X.plusDays(2));
 
@@ -127,7 +127,7 @@ public class CTReEntryNightlyTest
 	@Test
 	public void nachttour_notResetTheNightOfTheRunItself()
 	{
-		final Fixture f = sent(CTTourType.NIGHT, X);
+		final Fixture f = sent(CTTourType.NIGHT, X.plusDays(1));
 
 		service.reEnterOpenOrdersOfPastRuns(X);
 
@@ -234,7 +234,7 @@ public class CTReEntryNightlyTest
 	@Test
 	public void nightWithOnlyAWaitingRemainder_notifies_evenBeforeTheDeliveryDayIsOver()
 	{
-		final Fixture f = sent(CTTourType.NIGHT, X, 4, 2);
+		final Fixture f = sent(CTTourType.NIGHT, X.plusDays(1), 4, 2);
 		f.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
 		saveRecord(f.planning);
 

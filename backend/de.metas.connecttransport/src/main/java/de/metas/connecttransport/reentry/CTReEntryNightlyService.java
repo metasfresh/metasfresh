@@ -4,7 +4,6 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
-import de.metas.connecttransport.send.CTTourType;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
@@ -155,7 +154,7 @@ public class CTReEntryNightlyService
 				&& shipmentScheduleBL.getQtyOrdered(schedule).subtract(shipmentScheduleBL.getQtyDelivered(schedule)).signum() > 0;
 	}
 
-	/** Tagtour: delivery date &lt;= D - 1. Nachttour: delivery date &lt;= D - 2. */
+	/** Delivery date &lt;= D - 1 (Tagtour: delivered on its delivery date; Nachttour: the delivery date is already the arrival morning X + 1). */
 	private static boolean isDeliveryOver(final I_M_Delivery_Planning planning, final LocalDate today)
 	{
 		final LocalDate deliveryDate = TimeUtil.asLocalDate(planning.getCT_DeliveryDate());
@@ -165,8 +164,7 @@ public class CTReEntryNightlyService
 			return false;
 		}
 
-		final int daysBetweenDeliveryDateAndRun = CTTourType.ofCode(tourTypeCode).isNight() ? 2 : 1;
-		return !deliveryDate.isAfter(today.minusDays(daysBetweenDeliveryDateAndRun));
+		return !deliveryDate.isAfter(today.minusDays(1));
 	}
 
 	private static String getOrderNo(final I_M_ShipmentSchedule schedule)

@@ -22,4 +22,10 @@ public class CTDueSend
 	@NonNull CTTourType tourType;
 	boolean isFinal;
 	@NonNull Instant slotStart;
+
+	/** @return the day the tour departs: the run date for a Nachttour, else the delivery date; the delivery-day filter is asked about this day */
+	public LocalDate getTourDay()
+	{
+		return tourType.isNight() ? runDate : deliveryDate;
+	}
 }

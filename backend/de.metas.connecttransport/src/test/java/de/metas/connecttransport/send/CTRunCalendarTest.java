@@ -34,6 +34,7 @@ public class CTRunCalendarTest
 	private static final LocalDate MON = LocalDate.of(2026, 11, 23);
 	private static final LocalDate TUE = MON.plusDays(1);
 	private static final LocalDate WED = MON.plusDays(2);
+	private static final LocalDate THU = MON.plusDays(3);
 	private static final LocalDate FRI = MON.plusDays(4);
 	private static final LocalDate SAT = MON.plusDays(5);
 	private static final LocalDate SUN = MON.plusDays(6);
@@ -203,10 +204,22 @@ public class CTRunCalendarTest
 	// ---------------------------------------------------------------- delivery date
 
 	@Test
-	public void deliveryDate_night_isRunDate()
+	public void deliveryDate_night_isNextCalendarDay()
 	{
-		assertThat(calendar.getDeliveryDate(MON, CTTourType.NIGHT)).isEqualTo(MON);
-		assertThat(calendar.getDeliveryDate(FRI, CTTourType.NIGHT)).isEqualTo(FRI);
+		assertThat(calendar.getDeliveryDate(MON, CTTourType.NIGHT)).isEqualTo(TUE);
+		assertThat(calendar.getDeliveryDate(THU, CTTourType.NIGHT)).isEqualTo(FRI);
+		assertThat(calendar.getDeliveryDate(FRI, CTTourType.NIGHT)).isEqualTo(FRI.plusDays(1)); // Saturday, no working-day skip
+	}
+
+	@Test
+	public void tourDay_night_isRunDate_day_isDeliveryDate()
+	{
+		final CTDueSend night = dueOf(at(THU, 6, 30), CTTourType.NIGHT).orElseThrow(AssertionError::new);
+		assertThat(night.getDeliveryDate()).isEqualTo(FRI);
+		assertThat(night.getTourDay()).isEqualTo(THU);
+
+		final CTDueSend day = dueOf(at(FRI, 6, 30), CTTourType.DAY).orElseThrow(AssertionError::new);
+		assertThat(day.getTourDay()).isEqualTo(NEXT_MON).isEqualTo(day.getDeliveryDate());
 	}
 
 	@Test
@@ -226,7 +239,7 @@ public class CTRunCalendarTest
 	@Test
 	public void dueSend_carriesDeliveryDate()
 	{
-		assertThat(dueOf(at(FRI, 6, 30), CTTourType.NIGHT).map(CTDueSend::getDeliveryDate)).contains(FRI);
+		assertThat(dueOf(at(FRI, 6, 30), CTTourType.NIGHT).map(CTDueSend::getDeliveryDate)).contains(FRI.plusDays(1));
 		assertThat(dueOf(at(FRI, 6, 30), CTTourType.DAY).map(CTDueSend::getDeliveryDate)).contains(NEXT_MON);
 	}
 

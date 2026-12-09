@@ -57,6 +57,8 @@ public class CTScheduleSelectorTest
 	// 2026-11-23 is a Monday
 	private static final LocalDate RUN_DATE = LocalDate.of(2026, 11, 23);
 	private static final LocalDate DELIVERY_DATE = RUN_DATE;
+	/** Nachttour: the run date X delivers X + 1 */
+	private static final LocalDate NIGHT_DELIVERY_DATE = RUN_DATE.plusDays(1);
 
 	private OrgId orgId;
 	private I_M_Shipper ctShipper;
@@ -66,6 +68,7 @@ public class CTScheduleSelectorTest
 	private I_C_BPartner bpartner;
 
 	private final Set<ShipmentScheduleId> notScheduledOnDeliveryDay = new HashSet<>();
+	private final java.util.List<LocalDate> deliveryDayFilterCalls = new java.util.ArrayList<>();
 	private CTScheduleSelector selector;
 	private CTPlanningEnsurer planningEnsurer;
 	private DeliveryPlanningService deliveryPlanningService;
@@ -95,7 +98,10 @@ public class CTScheduleSelectorTest
 				new ShipperTransportationDocSubTypeGuard());
 
 		planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService);
-		final CTDeliveryDayFilter deliveryDayFilter = (scheduleId, runDeliveryDate) -> !notScheduledOnDeliveryDay.contains(scheduleId);
+		final CTDeliveryDayFilter deliveryDayFilter = (scheduleId, day) -> {
+			deliveryDayFilterCalls.add(day);
+			return !notScheduledOnDeliveryDay.contains(scheduleId);
+		};
 		selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(), deliveryDayFilter, planningEnsurer);
 
 		ctShipper = shipper(true);
@@ -256,6 +262,34 @@ public class CTScheduleSelectorTest
 	}
 
 	@Test
+	public void nachttour_deliveryDayFilterGetsTheTourDay_notTheDeliveryDate()
+	{
+		schedule().deliveryDate(RUN_DATE);
+
+		assertThat(selectNachttour().getSelected()).hasSize(1);
+
+		assertThat(deliveryDayFilterCalls).containsExactly(RUN_DATE); // the departure day, not X + 1
+	}
+
+	@Test
+	public void nachttour_orderDatedXAndXPlus1Selected_XPlus2NotSelected()
+	{
+		schedule().deliveryDate(RUN_DATE);
+		schedule().deliveryDate(RUN_DATE.plusDays(1));
+		schedule().deliveryDate(RUN_DATE.plusDays(2));
+
+		assertThat(selectNachttour().getSelected()).hasSize(2);
+	}
+
+	@Test
+	public void nachttour_lineCarriesDeliveryDateXPlus1()
+	{
+		schedule();
+
+		assertThat(selectNachttour().getSelected().get(0).getDeliveryDate()).isEqualTo(NIGHT_DELIVERY_DATE);
+	}
+
+	@Test
 	public void deliveryDayStubSaysNotScheduled_notSelected()
 	{
 		final ScheduleBuilder s = schedule();
@@ -394,6 +428,17 @@ public class CTScheduleSelectorTest
 	private CTSelection select()
 	{
 		return select(CTTourType.NIGHT);
+	}
+
+	private CTSelection selectNachttour()
+	{
+		return selector.select(CTDueSend.builder()
+				.runDate(RUN_DATE)
+				.deliveryDate(NIGHT_DELIVERY_DATE)
+				.tourType(CTTourType.NIGHT)
+				.isFinal(false)
+				.slotStart(Instant.parse("2026-11-23T05:30:00Z"))
+				.build());
 	}
 
 	private CTSelection select(final CTTourType tourType)

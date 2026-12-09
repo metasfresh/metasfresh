@@ -33,14 +33,14 @@ public class CTBPartnerDeliveryDayFilter implements CTDeliveryDayFilter
 			.build();
 
 	@Override
-	public boolean isScheduled(@NonNull final ShipmentScheduleId shipmentScheduleId, @NonNull final LocalDate runDeliveryDate)
+	public boolean isScheduled(@NonNull final ShipmentScheduleId shipmentScheduleId, @NonNull final LocalDate tourDay)
 	{
 		final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(shipmentScheduleId, I_M_ShipmentSchedule.class);
 		final BPartnerId bpartnerId = BPartnerId.ofRepoId(
 				schedule.getC_BPartner_Override_ID() > 0 ? schedule.getC_BPartner_Override_ID() : schedule.getC_BPartner_ID());
 
 		final Set<Integer> weekDays = getWeekDaysByBPartner().get(bpartnerId);
-		return weekDays.isEmpty() || weekDays.contains(runDeliveryDate.getDayOfWeek().getValue());
+		return weekDays.isEmpty() || weekDays.contains(tourDay.getDayOfWeek().getValue());
 	}
 
 	private ImmutableSetMultimap<BPartnerId, Integer> getWeekDaysByBPartner()

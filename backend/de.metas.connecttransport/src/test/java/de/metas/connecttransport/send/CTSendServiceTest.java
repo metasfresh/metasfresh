@@ -72,6 +72,7 @@ public class CTSendServiceTest
 	// 2026-11-23 is a Monday
 	private static final LocalDate MON = LocalDate.of(2026, 11, 23);
 	private static final LocalDate TUE = MON.plusDays(1);
+	private static final LocalDate WED = MON.plusDays(2);
 	private static final LocalDate FRI = MON.plusDays(4);
 	private static final LocalDate NEXT_MON = MON.plusDays(7);
 
@@ -173,12 +174,12 @@ public class CTSendServiceTest
 	{
 		final ScheduleBuilder s = schedule();
 
-		final CTSendResult result = service.send(due(MON, MON, CTTourType.NIGHT, false));
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
 		final I_M_Delivery_Planning planning = currentPlanning(s);
 		assertThat(planning.getCT_StopKey()).isEqualTo("20261123-N-" + s.location.getC_BPartner_Location_ID() + "-D-0-90001");
 		assertThat(TimeUtil.asLocalDate(planning.getCT_RunDate())).isEqualTo(MON);
-		assertThat(TimeUtil.asLocalDate(planning.getCT_DeliveryDate())).isEqualTo(MON);
+		assertThat(TimeUtil.asLocalDate(planning.getCT_DeliveryDate())).isEqualTo(TUE); // Nachttour delivers the next morning
 		assertThat(planning.getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_N);
 		assertThat(planning.getCT_SentAt()).isNotNull();
 		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
@@ -197,7 +198,7 @@ public class CTSendServiceTest
 	{
 		final ScheduleBuilder kept = schedule();
 		final ScheduleBuilder dropped = schedule();
-		service.send(due(MON, MON, CTTourType.NIGHT, false));
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
 		final I_M_Delivery_Planning droppedPlanning = currentPlanning(dropped);
 		droppedPlanning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
@@ -213,7 +214,7 @@ public class CTSendServiceTest
 		saveRecord(droppedPlanning);
 		dropped.closed(true);
 
-		service.send(due(MON, MON, CTTourType.NIGHT, false));
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
 		final I_M_Delivery_Planning cleared = currentPlanning(dropped);
 		assertThat(cleared.getCT_StopKey()).isNull();
@@ -239,7 +240,7 @@ public class CTSendServiceTest
 	public void reSentForNextRun_startsWithoutTour()
 	{
 		final ScheduleBuilder s = schedule();
-		service.send(due(MON, MON, CTTourType.NIGHT, false));
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
 		final I_M_Delivery_Planning planning = currentPlanning(s);
 		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
@@ -249,7 +250,7 @@ public class CTSendServiceTest
 		saveRecord(planning);
 
 		s.deliveryDate(TUE);
-		service.send(due(TUE, TUE, CTTourType.NIGHT, false));
+		service.send(due(TUE, WED, CTTourType.NIGHT, false));
 
 		final I_M_Delivery_Planning resent = currentPlanning(s);
 		assertThat(TimeUtil.asLocalDate(resent.getCT_RunDate())).isEqualTo(TUE);
@@ -264,13 +265,13 @@ public class CTSendServiceTest
 	public void plannedStatusIsKept_onResendOfTheSameRun()
 	{
 		final ScheduleBuilder s = schedule();
-		service.send(due(MON, MON, CTTourType.NIGHT, false));
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 		final I_M_Delivery_Planning planning = currentPlanning(s);
 		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
 		planning.setCT_Tour_ID(tourRecord().getCT_Tour_ID());
 		saveRecord(planning);
 
-		service.send(due(MON, MON, CTTourType.NIGHT, false));
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
 		final I_M_Delivery_Planning after = currentPlanning(s);
 		assertThat(after.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
@@ -283,8 +284,8 @@ public class CTSendServiceTest
 		schedule();
 		schedule().locationTourType(X_CT_Send.CT_TOURTYPE_T);
 
-		service.send(due(MON, MON, CTTourType.NIGHT, false));
-		service.send(due(MON, MON, CTTourType.NIGHT, false));
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 		assertThat(tourInstances(nightTour)).hasSize(1);
 		assertThat(TimeUtil.asLocalDate(tourInstances(nightTour).get(0).getDeliveryDate())).isEqualTo(MON);
 
@@ -317,7 +318,7 @@ public class CTSendServiceTest
 	public void finalResend_selectsOnlyFinallySentPlannings_laterOrderNotAdded()
 	{
 		final ScheduleBuilder first = schedule();
-		final CTSendResult firstFinal = service.send(due(MON, MON, CTTourType.NIGHT, true));
+		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		final I_M_Delivery_Planning firstPlanning = currentPlanning(first);
 		firstPlanning.setIsCT_FinalSent(true);
 		saveRecord(firstPlanning);
@@ -328,7 +329,7 @@ public class CTSendServiceTest
 
 		final ScheduleBuilder later = schedule(); // order entered after the first final send
 
-		final CTSendResult resend = service.send(due(MON, MON, CTTourType.NIGHT, true));
+		final CTSendResult resend = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 
 		assertThat(resend.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(first.id());
 		assertThat(InterfaceWrapperHelper.load(resend.getSendId(), I_CT_Send.class).getCT_StopCount()).isEqualTo(1);
@@ -341,7 +342,7 @@ public class CTSendServiceTest
 	public void finalSend_notifiesOrdersNotSendableForTheirAddress()
 	{
 		final ScheduleBuilder blocked = schedule().orderNo("ORD-NS-1");
-		final CTDueSend dueSend = due(MON, MON, CTTourType.NIGHT, true);
+		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
 		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(blocked.id())));
 
 		serviceWithStubbedSelector.send(dueSend);
@@ -355,7 +356,7 @@ public class CTSendServiceTest
 	public void hourlySend_doesNotNotifyNotSendableOrders()
 	{
 		final ScheduleBuilder blocked = schedule().orderNo("ORD-NS-2");
-		final CTDueSend dueSend = due(MON, MON, CTTourType.NIGHT, false);
+		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, false);
 		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(blocked.id())));
 
 		serviceWithStubbedSelector.send(dueSend);
@@ -384,13 +385,13 @@ public class CTSendServiceTest
 		saveRecord(window);
 		final ScheduleBuilder second = schedule().orderNo("ORD-2").qtyOrdered("2"); // same address, same stop
 
-		final CTSendResult result = service.send(due(MON, MON, CTTourType.NIGHT, false));
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
 		final List<JsonCTStop> stops = service.getStopsJson(result.getSendId());
 		assertThat(stops).hasSize(2); // two locations: s and second use different C_BPartner_Location records
 		final JsonCTStop stop = stops.stream().filter(st -> st.getStopKey().contains("-" + s.location.getC_BPartner_Location_ID() + "-")).findFirst().get();
 		assertThat(stop.getRunDate()).isEqualTo("2026-11-23");
-		assertThat(stop.getDeliveryDate()).isEqualTo("2026-11-23");
+		assertThat(stop.getDeliveryDate()).isEqualTo("2026-11-24");
 		assertThat(stop.getTourType()).isEqualTo("N");
 		assertThat(stop.getDirection()).isEqualTo("D");
 		assertThat(stop.getWeightKg()).isEqualByComparingTo("39.20");
@@ -444,7 +445,7 @@ public class CTSendServiceTest
 		// The generated I_C_Location getter returns BigDecimal.ZERO for a NULL column, so toJson must null-check first.
 		final ScheduleBuilder s = schedule().noCoordinates();
 
-		final CTSendResult result = service.send(due(MON, MON, CTTourType.NIGHT, false));
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
 		final JsonCTStop stop = service.getStopsJson(result.getSendId()).stream()
 				.filter(st -> st.getStopKey().contains("-" + s.location.getC_BPartner_Location_ID() + "-"))
@@ -461,7 +462,7 @@ public class CTSendServiceTest
 		schedule();
 		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
 
-		final CTSendResult result = service.send(due(MON, MON, CTTourType.NIGHT, false));
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
 		assertThat(invoker.calls).containsExactly("pending:" + result.getSendId(), "export:" + result.getSendId());
 		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class);
@@ -477,7 +478,7 @@ public class CTSendServiceTest
 		schedule();
 		invoker.outcome = CTExportOutcome.failed(null, "Sysconfig not set");
 
-		final CTSendResult result = service.send(due(MON, MON, CTTourType.NIGHT, false));
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
 		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
@@ -492,7 +493,7 @@ public class CTSendServiceTest
 		schedule();
 		invoker.outcome = CTExportOutcome.failed(PInstanceId.ofRepoId(555), "script failed");
 
-		final CTSendResult result = service.send(due(MON, MON, CTTourType.NIGHT, false));
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
 		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);

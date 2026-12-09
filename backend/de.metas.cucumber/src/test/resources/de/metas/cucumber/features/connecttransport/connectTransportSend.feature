@@ -115,7 +115,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: the current planning of shipment schedule schedule1 is loaded as planning1
     And CT: the following columns of M_Delivery_Planning planning1 are:
       | CT_StopKey                          | CT_RunDate | CT_DeliveryDate | CT_TourType | CT_Status | IsCT_FinalSent |
-      | 20261123-N-{loc:location}-D-0-55500 | 2026-11-23 | 2026-11-23      | N           | O         | N              |
+      | 20261123-N-{loc:location}-D-0-55500 | 2026-11-23 | 2026-11-24      | N           | O         | N              |
     And CT: the outbound JSON of send "hourlyN" has stops:
       | stopKey                             | weightKg | space | itemCount | orderNos                                                    |
       | 20261123-N-{loc:location}-D-0-55500 | 132.84   | 11    | 4         | {order:order1},{order:order2},{order:order3},{order:order4} |

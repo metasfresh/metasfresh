@@ -153,7 +153,7 @@ public class CTRunCalendar
 		return now.isAfter(getSlots(shipper, runDate, getOrgZone(shipper)).getFinalDeadline());
 	}
 
-	/** Nachttour: the run date. Tagtour: the next working day after the run date (not Saturday/Sunday, not a {@code C_NonBusinessDay}). */
+	/** Nachttour: the next calendar day after the run date (the night run delivers the next morning). Tagtour: the next working day after the run date (not Saturday/Sunday, not a {@code C_NonBusinessDay}). */
 	public LocalDate getDeliveryDate(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
 	{
 		return getDeliveryDate(runDate, tourType, getNonBusinessDays());
@@ -163,7 +163,7 @@ public class CTRunCalendar
 	{
 		if (tourType.isNight())
 		{
-			return runDate;
+			return runDate.plusDays(1);
 		}
 
 		LocalDate date = runDate.plusDays(1);
