@@ -19,10 +19,10 @@ import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
+import de.metas.cucumber.stepdefs.InterfaceWrapperHelperUtils;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
-import de.metas.cucumber.stepdefs.InterfaceWrapperHelperUtils;
 import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.api.APIRequest;
 import de.metas.cucumber.stepdefs.api.RESTUtil;
@@ -98,6 +98,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -845,7 +846,7 @@ public class CT_Send_StepDef
 			@NonNull final ClientId clientId,
 			@NonNull final String tableName,
 			@NonNull final String whereClause,
-			@NonNull final java.util.function.Consumer<ProcessInfo.ProcessInfoBuilder> parameters)
+			@NonNull final Consumer<ProcessInfo.ProcessInfoBuilder> parameters)
 	{
 		final AdProcessId processId = adProcessDAO.retrieveProcessIdByClass(processClass);
 		assertThat(processId).as("AD_Process of %s", processClass.getSimpleName()).isNotNull();

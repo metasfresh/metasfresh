@@ -24,7 +24,7 @@ import java.util.Optional;
  * Exports a {@code CT_Send} through the scripted-export config named by sysconfig {@value #SYSCONFIG_ScriptedExportConfigId}.
  * <p>
  * {@code CT_Send} is no document, so the complete-time trigger never fires for it; the export-status row is recorded here and the
- * export is invoked explicitly (PLAN 0.3).
+ * export is invoked explicitly.
  */
 @Component
 @RequiredArgsConstructor
@@ -92,7 +92,7 @@ public class CTScriptedExportInvoker implements CTExportInvoker
 
 	/**
 	 * @return the id of the scripted-export config Connect-Transport sends through; empty when sysconfig
-	 * {@value #SYSCONFIG_ScriptedExportConfigId} is blank or malformed (PLAN 0.3 failure rule: that must not crash the send transaction)
+	 * {@value #SYSCONFIG_ScriptedExportConfigId} is blank or malformed (that must not crash the send transaction)
 	 */
 	@NonNull
 	static Optional<ExternalSystemScriptedExportConversionConfigId> getConfiguredConfigId(@NonNull final ISysConfigBL sysConfigBL)

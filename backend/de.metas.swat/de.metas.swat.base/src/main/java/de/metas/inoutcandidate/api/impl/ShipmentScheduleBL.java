@@ -34,6 +34,7 @@ import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateBL;
 import de.metas.inoutcandidate.location.ShipmentScheduleLocationsUpdater;
 import de.metas.inoutcandidate.location.adapter.ShipmentScheduleDocumentLocationAdapterFactory;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import de.metas.lang.SOTrx;
 import de.metas.lock.api.ILockManager;
 import de.metas.logging.LogManager;
@@ -59,6 +60,7 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.ICompositeQueryUpdater;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.persistence.ModelDynAttributeAccessor;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
@@ -79,6 +81,7 @@ import org.adempiere.util.lang.impl.TableRecordReference;
 import org.adempiere.warehouse.WarehouseId;
 import org.adempiere.warehouse.api.IWarehouseDAO;
 import org.compiere.SpringContextHolder;
+import org.compiere.model.IQuery;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_OrderLine;
 import org.compiere.model.I_C_Project;
@@ -149,7 +152,7 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 	static final AdMessageKey MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_ALREADY_EXPORTED = AdMessageKey.of("salesorder.shipmentschedule.exported");
 	static final AdMessageKey MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_SCHEDULED_FOR_PICKING = AdMessageKey.of("salesorder.shipmentschedule.cannotReactivateBecauseScheduledForPicking");
 	/** Also the message of the {@code M_ShipmentSchedule_CTLock} interceptor. */
-	public static final AdMessageKey MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED = AdMessageKey.of("de.metas.inoutcandidate.CTLockedByFinalSend");
+	public static final AdMessageKey MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED = MSG_CT_LOCKED_BY_FINAL_SEND;
 
 	static final String SYS_Config_M_ShipmentSchedule_Close_PartiallyShipped = "M_ShipmentSchedule_Close_PartiallyShipped";
 
@@ -307,8 +310,7 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 	{
 		if (scheduleRecord.isCT_Locked())
 		{
-			// a system close (e.g. shipment completion, an out-of-stock notice) records what physically happened and passes the
-			// Connect-Transport lock; user closes are refused before they get here (ShipmentScheduleCTLockGuard)
+			// this method is a system close: it records what physically happened and passes the Connect-Transport lock
 			logger.info("Closing CT-locked shipment schedule M_ShipmentSchedule_ID={} by a system close", scheduleRecord.getM_ShipmentSchedule_ID());
 		}
 		scheduleRecord.setIsClosed(true);
@@ -797,9 +799,6 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 			shipmentSchedule.setM_Shipper_ID(request.getShipperId().getRepoId());
 		}
 
-		// No Connect-Transport lock check here: every caller creates a shipment (REST create-shipments, its movement date goes to
-		// DeliveryDate_Override). That is shipping the order, which happens at the loading scan after the final send, so a locked
-		// order must still be shippable.
 
 		if (request.isDoNotInvalidateOnChange())
 		{
@@ -811,6 +810,38 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 		else
 		{
 			saveRecord(shipmentSchedule);
+		}
+	}
+
+	@Override
+	public ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull final IQueryBuilder<I_C_Invoice_Candidate> invoiceCandidates)
+	{
+		final IQuery<I_C_Invoice_Candidate> salesCandidates = invoiceCandidates.copy()
+				.addEqualsFilter(I_C_Invoice_Candidate.COLUMNNAME_IsSOTrx, true)
+				.create();
+
+		return queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, true)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_Processed, false)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsClosed, false)
+				.addInSubQueryFilter(I_M_ShipmentSchedule.COLUMNNAME_C_OrderLine_ID, I_C_Invoice_Candidate.COLUMNNAME_C_OrderLine_ID, salesCandidates)
+				.create()
+				.listDistinct(I_M_ShipmentSchedule.COLUMNNAME_C_OrderLine_ID, Integer.class)
+				.stream()
+				.map(OrderLineId::ofRepoId)
+				.collect(ImmutableSet.toImmutableSet());
+	}
+
+	@Override
+	public void assertNoneCTLocked(@NonNull final IQueryBuilder<I_M_ShipmentSchedule> selection)
+	{
+		final boolean isAnyLocked = selection.copy()
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, true)
+				.create()
+				.anyMatch();
+		if (isAnyLocked)
+		{
+			throw new AdempiereException(MSG_CT_LOCKED_BY_FINAL_SEND);
 		}
 	}
 

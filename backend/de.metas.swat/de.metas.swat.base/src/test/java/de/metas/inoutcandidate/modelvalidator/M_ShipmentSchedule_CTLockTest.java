@@ -1,14 +1,14 @@
 package de.metas.inoutcandidate.modelvalidator;
 
-import de.metas.inoutcandidate.api.IShipmentScheduleUpdater;
 import com.google.common.collect.ImmutableSet;
+import de.metas.inoutcandidate.api.IShipmentScheduleUpdater;
 import de.metas.inoutcandidate.api.impl.ShipmentScheduleBL;
 import de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
-import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
 import org.adempiere.ad.wrapper.POJOLookupMap;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.ModelValidator;
@@ -162,6 +162,34 @@ class M_ShipmentSchedule_CTLockTest
 		schedule.setIsScheduledForPicking(true);
 
 		assertThatCode(() -> saveAsUserEdit(schedule)).doesNotThrowAnyException();
+	}
+
+	@Test
+	void lockedFullyShippedSchedule_closingIsNotRejected()
+	{
+		// a fully shipped (processed) schedule has nothing left for Connect-Transport to plan: closing it changes no delivery
+		final I_M_ShipmentSchedule schedule = newSchedule(true);
+		schedule.setProcessed(true);
+		InterfaceWrapperHelper.save(schedule);
+
+		schedule.setIsClosed(true);
+
+		assertThatCode(() -> saveAsUserEdit(schedule)).doesNotThrowAnyException();
+	}
+
+	@Test
+	void lockedFullyShippedSchedule_overrideChangeIsRejected()
+	{
+		// an override change can reopen a processed schedule (e.g. a higher QtyOrdered_Override): still a delivery change
+		final I_M_ShipmentSchedule schedule = newSchedule(true);
+		schedule.setProcessed(true);
+		InterfaceWrapperHelper.save(schedule);
+
+		schedule.setQtyOrdered_Override(new BigDecimal("9"));
+
+		assertThatThrownBy(() -> saveAsUserEdit(schedule))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(ShipmentScheduleBL.MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED.toAD_Message());
 	}
 
 	@Test

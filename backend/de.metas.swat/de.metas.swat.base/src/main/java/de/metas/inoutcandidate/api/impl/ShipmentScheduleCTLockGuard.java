@@ -1,23 +1,19 @@
 package de.metas.inoutcandidate.api.impl;
 
 import com.google.common.collect.ImmutableSet;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
-import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
-import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.experimental.UtilityClass;
-import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 
 /**
  * While a shipment schedule is locked by the Connect-Transport final send ({@code IsCT_Locked = Y}), a USER must not change its
  * delivery data: the {@link #getLockedColumns() locked columns} and closing the schedule are refused with
- * {@link ShipmentScheduleBL#MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED}.
+ * {@link ShipmentScheduleBL#MSG_CT_LOCKED_BY_FINAL_SEND}.
  * <p>
- * Each method checks a user change. System writes (shipping the order, closing on shipment completion or for an out-of-stock notice,
- * the recompute, ...) must not call them.
+ * It checks a user change. System writes (shipping the order, closing on shipment completion or for an out-of-stock notice,
+ * the recompute, ...) must not call it.
  */
 @UtilityClass
 public class ShipmentScheduleCTLockGuard
@@ -54,47 +50,9 @@ public class ShipmentScheduleCTLockGuard
 		}
 
 		final boolean isLockedColumnChanged = InterfaceWrapperHelper.isValueChanged(schedule, LOCKED_COLUMNS.toArray(new String[0]));
-		final boolean isClosing = schedule.isClosed() && InterfaceWrapperHelper.isValueChanged(schedule, I_M_ShipmentSchedule.COLUMNNAME_IsClosed);
+		// closing a processed (fully shipped) schedule changes no delivery: Connect-Transport has nothing left to plan for it
+		final boolean isClosing = schedule.isClosed() && !schedule.isProcessed() && InterfaceWrapperHelper.isValueChanged(schedule, I_M_ShipmentSchedule.COLUMNNAME_IsClosed);
 		if (isLockedColumnChanged || isClosing)
-		{
-			throw newLockedException();
-		}
-	}
-
-	/**
-	 * Closing a sales invoice candidate closes the shipment schedules behind it.
-	 *
-	 * @throws AdempiereException if one of those schedules is locked and still open
-	 */
-	public static void assertUserMayCloseShipmentSchedulesOf(@NonNull final I_C_Invoice_Candidate invoiceCandidate)
-	{
-		if (!invoiceCandidate.isSOTrx())
-		{
-			return;
-		}
-
-		final boolean isAnyLockedScheduleToClose = Services.get(IShipmentSchedulePA.class)
-				.retrieveForInvoiceCandidate(invoiceCandidate)
-				.stream()
-				.anyMatch(schedule -> schedule.isCT_Locked() && !schedule.isClosed());
-		if (isAnyLockedScheduleToClose)
-		{
-			throw newLockedException();
-		}
-	}
-
-	/**
-	 * For a user process that changes or closes all schedules of a selection: refuses the whole selection if it contains a locked schedule.
-	 *
-	 * @param selection the selection's query; it is copied, not modified
-	 */
-	public static void assertNoneLocked(@NonNull final IQueryBuilder<I_M_ShipmentSchedule> selection)
-	{
-		final boolean isAnyLocked = selection.copy()
-				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, true)
-				.create()
-				.anyMatch();
-		if (isAnyLocked)
 		{
 			throw newLockedException();
 		}
@@ -102,6 +60,6 @@ public class ShipmentScheduleCTLockGuard
 
 	private static AdempiereException newLockedException()
 	{
-		return new AdempiereException(ShipmentScheduleBL.MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED);
+		return new AdempiereException(ShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND);
 	}
 }

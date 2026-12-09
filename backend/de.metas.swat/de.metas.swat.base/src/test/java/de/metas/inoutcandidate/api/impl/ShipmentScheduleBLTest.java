@@ -1,18 +1,30 @@
 package de.metas.inoutcandidate.api.impl;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.ApplyShipmentScheduleChangesRequest;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
+import de.metas.inoutcandidate.api.IShipmentScheduleUpdater;
 import de.metas.inoutcandidate.api.ShipmentScheduleUserChangeRequest;
 import de.metas.inoutcandidate.api.ShipmentScheduleUserChangeRequestsList;
 import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.inoutcandidate.model.X_M_ShipmentSchedule;
+import de.metas.inoutcandidate.modelvalidator.M_ShipmentSchedule_CTLock;
 import de.metas.interfaces.I_C_OrderLine;
+import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import de.metas.order.OrderId;
+import de.metas.order.OrderLineId;
 import de.metas.util.Services;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_C_Order;
@@ -20,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.slf4j.LoggerFactory;
 
 import java.math.BigDecimal;
 import java.time.ZoneId;
@@ -220,9 +233,9 @@ public class ShipmentScheduleBLTest
 
 		private void registerCTLockInterceptor()
 		{
-			final de.metas.inoutcandidate.api.IShipmentScheduleUpdater updater = Mockito.mock(de.metas.inoutcandidate.api.IShipmentScheduleUpdater.class);
-			Services.registerService(de.metas.inoutcandidate.api.IShipmentScheduleUpdater.class, updater);
-			org.adempiere.ad.wrapper.POJOLookupMap.get().addModelValidator(new de.metas.inoutcandidate.modelvalidator.M_ShipmentSchedule_CTLock());
+			final IShipmentScheduleUpdater updater = Mockito.mock(IShipmentScheduleUpdater.class);
+			Services.registerService(IShipmentScheduleUpdater.class, updater);
+			POJOLookupMap.get().addModelValidator(new M_ShipmentSchedule_CTLock());
 		}
 
 		private ShipmentScheduleId idOf(final I_M_ShipmentSchedule schedule)
@@ -306,12 +319,12 @@ public class ShipmentScheduleBLTest
 			final I_M_ShipmentSchedule schedule = newSchedule(true);
 			registerCTLockInterceptor();
 
-			final ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger)org.slf4j.LoggerFactory.getLogger(ShipmentScheduleBL.class);
-			final ch.qos.logback.classic.Level previousLevel = logger.getLevel();
-			final ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender = new ch.qos.logback.core.read.ListAppender<>();
+			final Logger logger = (Logger)LoggerFactory.getLogger(ShipmentScheduleBL.class);
+			final Level previousLevel = logger.getLevel();
+			final ListAppender<ILoggingEvent> appender = new ListAppender<>();
 			appender.start();
 			logger.addAppender(appender);
-			logger.setLevel(ch.qos.logback.classic.Level.INFO);
+			logger.setLevel(Level.INFO);
 			try
 			{
 				shipmentScheduleBL.closeShipmentSchedule(idOf(schedule));
@@ -325,8 +338,8 @@ public class ShipmentScheduleBLTest
 			refresh(schedule);
 			assertThat(schedule.isClosed()).isTrue();
 			assertThat(appender.list)
-					.filteredOn(event -> event.getLevel() == ch.qos.logback.classic.Level.INFO)
-					.extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+					.filteredOn(event -> event.getLevel() == Level.INFO)
+					.extracting(ILoggingEvent::getFormattedMessage)
 					.anySatisfy(message -> assertThat(message)
 							.contains("CT-locked")
 							.contains(String.valueOf(schedule.getM_ShipmentSchedule_ID())));
@@ -341,6 +354,100 @@ public class ShipmentScheduleBLTest
 
 			refresh(schedule);
 			assertThat(schedule.getQtyToDeliver_Override()).isEqualByComparingTo("3");
+		}
+	}
+
+	/**
+	 * User closes over a selection: closing sales invoice candidates (which closes the shipment schedules behind them) and the
+	 * schedule processes. A schedule locked by the Connect-Transport final send blocks them only while it is open for delivery.
+	 */
+	@Nested
+	class userClosesWhileCTLocked
+	{
+		private final IQueryBL queryBL = Services.get(IQueryBL.class);
+
+		private I_M_ShipmentSchedule newSchedule(final boolean locked, final boolean processed, final boolean closed)
+		{
+			final I_C_OrderLine orderLine = newInstance(I_C_OrderLine.class);
+			saveRecord(orderLine);
+
+			final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
+			schedule.setC_OrderLine_ID(orderLine.getC_OrderLine_ID());
+			schedule.setIsCT_Locked(locked);
+			schedule.setProcessed(processed);
+			schedule.setIsClosed(closed);
+			saveRecord(schedule);
+			return schedule;
+		}
+
+		private void newInvoiceCandidateOf(final I_M_ShipmentSchedule schedule, final boolean isSOTrx)
+		{
+			final I_C_Invoice_Candidate candidate = newInstance(I_C_Invoice_Candidate.class);
+			candidate.setIsSOTrx(isSOTrx);
+			candidate.setAD_Table_ID(InterfaceWrapperHelper.getTableId(I_C_OrderLine.class));
+			candidate.setRecord_ID(schedule.getC_OrderLine_ID());
+			candidate.setC_OrderLine_ID(schedule.getC_OrderLine_ID());
+			saveRecord(candidate);
+		}
+
+		private ImmutableSet<OrderLineId> lockedOpenOrderLinesOfAllCandidates()
+		{
+			return shipmentScheduleBL.retrieveOrderLineIdsWithCTLockedOpenSchedule(queryBL.createQueryBuilder(I_C_Invoice_Candidate.class));
+		}
+
+		@Test
+		void invoiceCandidateOfLockedOpenSchedule_found()
+		{
+			final I_M_ShipmentSchedule locked = newSchedule(true, false, false);
+			newInvoiceCandidateOf(locked, true);
+			newInvoiceCandidateOf(newSchedule(false, false, false), true);
+
+			assertThat(lockedOpenOrderLinesOfAllCandidates()).containsExactly(OrderLineId.ofRepoId(locked.getC_OrderLine_ID()));
+		}
+
+		@Test
+		void invoiceCandidateOfFullyShippedLockedSchedule_notFound()
+		{
+			// fully shipped: Processed=Y, still IsClosed=N and IsCT_Locked=Y (shipping does not release the lock)
+			newInvoiceCandidateOf(newSchedule(true, true, false), true);
+
+			assertThat(lockedOpenOrderLinesOfAllCandidates()).isEmpty();
+		}
+
+		@Test
+		void invoiceCandidateOfClosedLockedSchedule_notFound()
+		{
+			newInvoiceCandidateOf(newSchedule(true, false, true), true);
+
+			assertThat(lockedOpenOrderLinesOfAllCandidates()).isEmpty();
+		}
+
+		@Test
+		void purchaseInvoiceCandidate_notFound()
+		{
+			newInvoiceCandidateOf(newSchedule(true, false, false), false);
+
+			assertThat(lockedOpenOrderLinesOfAllCandidates()).isEmpty();
+		}
+
+		@Test
+		void selectionWithLockedSchedule_refused()
+		{
+			newSchedule(false, false, false);
+			newSchedule(true, false, false);
+
+			assertThatThrownBy(() -> shipmentScheduleBL.assertNoneCTLocked(queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining(IShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
+		}
+
+		@Test
+		void selectionWithoutLockedSchedule_allowed()
+		{
+			newSchedule(false, false, false);
+
+			assertThatCode(() -> shipmentScheduleBL.assertNoneCTLocked(queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)))
+					.doesNotThrowAnyException();
 		}
 	}
 }

@@ -3,10 +3,11 @@ package de.metas.invoicecandidate.process;
 import java.util.Iterator;
 
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.IQueryFilter;
 import org.adempiere.exceptions.AdempiereException;
 
-import de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.invoicecandidate.api.IInvoiceCandBL;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import de.metas.process.IProcessPrecondition;
@@ -43,6 +44,7 @@ public class C_Invoice_Candidate_Close extends JavaProcess implements IProcessPr
 {
 	private final transient IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final transient IInvoiceCandBL invoiceCandBL = Services.get(IInvoiceCandBL.class);
+	private final transient IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 
 	@Override
 	public ProcessPreconditionsResolution checkPreconditionsApplicable(@NonNull final IProcessPreconditionsContext context)
@@ -57,24 +59,25 @@ public class C_Invoice_Candidate_Close extends JavaProcess implements IProcessPr
 	@Override
 	protected String doIt() throws Exception
 	{
-		final Iterator<I_C_Invoice_Candidate> selectedCandidates = retrieveSelectedCandidates();
+		final IQueryBuilder<I_C_Invoice_Candidate> selectedCandidatesQuery = createSelectedCandidatesQuery();
+		final Iterator<I_C_Invoice_Candidate> selectedCandidates = selectedCandidatesQuery.create().iterate(I_C_Invoice_Candidate.class);
 		if (!selectedCandidates.hasNext())
 		{
 			throw new AdempiereException("@NoSelection@");
 		}
 
-		while (selectedCandidates.hasNext())
+		// closing a sales candidate closes its shipment schedules: a user must not close one locked by the Connect-Transport final send
+		if (!shipmentScheduleBL.retrieveOrderLineIdsWithCTLockedOpenSchedule(selectedCandidatesQuery).isEmpty())
 		{
-			final I_C_Invoice_Candidate candidate = selectedCandidates.next();
-			// closing a sales candidate closes its shipment schedules: a user must not close one locked by the Connect-Transport final send
-			ShipmentScheduleCTLockGuard.assertUserMayCloseShipmentSchedulesOf(candidate);
-			invoiceCandBL.closeInvoiceCandidate(candidate);
+			throw new AdempiereException(IShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND);
 		}
+
+		invoiceCandBL.closeInvoiceCandidates(selectedCandidates);
 
 		return MSG_OK;
 	}
 
-	private Iterator<I_C_Invoice_Candidate> retrieveSelectedCandidates()
+	private IQueryBuilder<I_C_Invoice_Candidate> createSelectedCandidatesQuery()
 	{
 		final ProcessInfo processInfo = getProcessInfo();
 		final IQueryFilter<I_C_Invoice_Candidate> userSelectionFilter = processInfo.getQueryFilterOrElseFalse();
@@ -83,10 +86,8 @@ public class C_Invoice_Candidate_Close extends JavaProcess implements IProcessPr
 				.createQueryBuilder(I_C_Invoice_Candidate.class)
 				.filter(userSelectionFilter) // Apply the user selection filter
 				.addOnlyActiveRecordsFilter()
-				.addOnlyContextClient()
-				// don't make any "processed" filtering here, unless you really know what the "close"-BL does
-				.create()
-				.iterate(I_C_Invoice_Candidate.class);
+				.addOnlyContextClient();
+		// don't make any "processed" filtering here, unless you really know what the "close"-BL does
 	}
 
 }

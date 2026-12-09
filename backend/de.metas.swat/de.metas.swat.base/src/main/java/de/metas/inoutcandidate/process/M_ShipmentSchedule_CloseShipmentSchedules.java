@@ -40,7 +40,6 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.i18n.AdMessageKey;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.api.IShipmentSchedulePA;
-import de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.inoutcandidate.spi.IShipmentSchedulePickingInfoService;
 import de.metas.order.IOrderDAO;
@@ -81,7 +80,7 @@ public class M_ShipmentSchedule_CloseShipmentSchedules extends JavaProcess
 		assertNoOffendingSchedules(userSelectionFilter);
 
 		// 1b) Closing a schedule locked by the Connect-Transport final send is a user change the lock refuses (all-or-nothing as above).
-		ShipmentScheduleCTLockGuard.assertNoneLocked(shipmentSchedulePA.createQueryForShipmentScheduleSelection(getCtx(), userSelectionFilter));
+		shipmentScheduleBL.assertNoneCTLocked(shipmentSchedulePA.createQueryForShipmentScheduleSelection(getCtx(), userSelectionFilter));
 
 		// 2) Close the eligible schedules. Two guards, both as folded subquery/SQL filters so they re-evaluate against
 		// live DB state (this is a SEPARATE query execution from the check above — re-applying the unfinished-picking
@@ -92,6 +91,7 @@ public class M_ShipmentSchedule_CloseShipmentSchedules extends JavaProcess
 		// EXCLUDES NULL). Streamed (not materialized) to avoid loading a large selection.
 		final Iterator<I_M_ShipmentSchedule> selectionIterator = shipmentSchedulePA.createQueryForShipmentScheduleSelection(getCtx(), userSelectionFilter)
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_QtyPickList, BigDecimal.ZERO)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, false) // a final send that commits after the check above
 				.filter(pickingInfoService.newUnfinishedPickingFilter().negate())
 				.create()
 				.iterate(I_M_ShipmentSchedule.class);

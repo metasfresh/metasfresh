@@ -23,15 +23,18 @@ package de.metas.inoutcandidate.api;
  */
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import de.metas.async.AsyncBatchId;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.bpartner.ShipmentAllocationBestBeforePolicy;
+import de.metas.i18n.AdMessageKey;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.impl.ShipmentScheduleHeaderAggregationKeyBuilder;
 import de.metas.inoutcandidate.async.CreateMissingShipmentSchedulesWorkpackageProcessor;
 import de.metas.inoutcandidate.exportaudit.APIExportStatus;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import de.metas.order.OrderId;
 import de.metas.order.OrderLineId;
 import de.metas.process.PInstanceId;
@@ -42,6 +45,7 @@ import de.metas.storage.IStorageQuery;
 import de.metas.uom.UomId;
 import de.metas.util.ISingletonService;
 import lombok.NonNull;
+import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.mm.attributes.asi_aware.IAttributeSetInstanceAware;
 import org.adempiere.util.lang.IAutoCloseable;
 import org.adempiere.util.lang.impl.TableRecordReference;
@@ -171,7 +175,33 @@ public interface IShipmentScheduleBL extends ISingletonService
 
 	IAttributeSetInstanceAware toAttributeSetInstanceAware(I_M_ShipmentSchedule shipmentSchedule);
 
+	/**
+	 * Applies the changes of a shipment creation (e.g. its movement date as {@code DeliveryDate_Override}). This is shipping the order,
+	 * so it does not check the Connect-Transport final-send lock; a user's change of a schedule goes through {@link #applyUserChangesInTrx}.
+	 */
 	void applyShipmentScheduleChanges(ApplyShipmentScheduleChangesRequest request);
+
+	/**
+	 * A user's change or close of a schedule locked by the Connect-Transport final send is refused with this message.
+	 */
+	AdMessageKey MSG_CT_LOCKED_BY_FINAL_SEND = AdMessageKey.of("de.metas.inoutcandidate.CTLockedByFinalSend");
+
+	/**
+	 * Closing a sales invoice candidate closes the shipment schedules behind it. A user must not close one that is locked by the
+	 * Connect-Transport final send and still open for delivery (not processed, not closed).
+	 *
+	 * @param invoiceCandidates the candidates to be closed; the query is copied, not modified. One query in total.
+	 * @return the order lines (of the sales candidates among them) whose shipment schedule is locked and still open for delivery
+	 */
+	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull IQueryBuilder<I_C_Invoice_Candidate> invoiceCandidates);
+
+	/**
+	 * For a user process that changes or closes all schedules of a selection: refuses the whole selection with
+	 * {@link #MSG_CT_LOCKED_BY_FINAL_SEND} if it contains a schedule locked by the Connect-Transport final send.
+	 *
+	 * @param selection the selection's query; it is copied, not modified
+	 */
+	void assertNoneCTLocked(@NonNull IQueryBuilder<I_M_ShipmentSchedule> selection);
 
 	boolean isDoNotInvalidateOnChange(@NonNull I_M_ShipmentSchedule sched);
 
