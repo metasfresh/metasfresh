@@ -54,6 +54,7 @@ public class CTReEntryService
 	{
 		planning.setIsCT_FinalSent(false);
 		planning.setCT_StopKey(null);
+		planning.setCT_Send_ID(-1); // the planning is no longer in the file of that send
 		planning.setCT_RunDate(null);
 		planning.setCT_DeliveryDate(null);
 		planning.setCT_Tour_ID(-1);

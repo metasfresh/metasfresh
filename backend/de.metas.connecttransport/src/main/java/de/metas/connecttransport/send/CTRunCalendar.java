@@ -5,12 +5,9 @@ import de.metas.calendar.CalendarId;
 import de.metas.calendar.CalendarNonBusinessDays;
 import de.metas.calendar.ICalendarDAO;
 import de.metas.connecttransport.model.I_CT_Send;
-import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.organization.IOrgDAO;
 import de.metas.organization.OrgId;
 import de.metas.shipping.ShipperId;
-import de.metas.tourplanning.model.I_M_Tour;
-import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.util.Services;
 import lombok.Builder;
 import lombok.NonNull;
@@ -21,7 +18,6 @@ import org.compiere.model.I_C_NonBusinessDay;
 import org.compiere.model.I_M_Shipper;
 import org.compiere.util.TimeUtil;
 import org.adempiere.ad.dao.IQueryBL;
-import org.compiere.model.IQuery;
 import org.springframework.stereotype.Component;
 
 import java.sql.Timestamp;
@@ -115,8 +111,7 @@ public class CTRunCalendar
 		{
 			final long hoursSinceStart = Duration.between(slots.getStart(), now).toHours();
 			final Instant slotStart = slots.getStart().plus(Duration.ofHours(hoursSinceStart));
-			// "send final now" before the cut-off ends the run's sends: nothing hourly after a final send (AC1)
-			return isFinalSent(runDate, tourType) || hasSend(runDate, tourType, slotStart, false)
+			return CTFinalSends.exists(runDate, tourType) || hasSend(runDate, tourType, slotStart, false)
 					? Optional.empty()
 					: Optional.of(newDueSend(runDate, deliveryDate, tourType, false, slotStart));
 		}
@@ -126,7 +121,7 @@ public class CTRunCalendar
 		}
 		else
 		{
-			if (isFinalSent(runDate, tourType))
+			if (CTFinalSends.exists(runDate, tourType))
 			{
 				return Optional.empty();
 			}
@@ -207,31 +202,6 @@ public class CTRunCalendar
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SlotStart, Timestamp.from(slotStart))
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, isFinal)
-				.create()
-				.anyMatch();
-	}
-
-	private boolean isFinalSent(final LocalDate runDate, final CTTourType tourType)
-	{
-		final boolean finalSendExists = queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
-				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_S, X_CT_Send.CT_SENDSTATUS_P)
-				.create()
-				.anyMatch();
-		if (finalSendExists)
-		{
-			return true;
-		}
-
-		final IQuery<I_M_Tour> toursOfType = queryBL.createQueryBuilderOutOfTrx(I_M_Tour.class)
-				.addEqualsFilter(I_M_Tour.COLUMNNAME_CT_TourType, tourType)
-				.create();
-		return queryBL.createQueryBuilderOutOfTrx(I_M_Tour_Instance.class)
-				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_DeliveryDate, TimeUtil.asTimestamp(runDate)) // keyed by the run date (D21)
-				.addNotNull(I_M_Tour_Instance.COLUMNNAME_CT_FinalSentAt)
-				.addInSubQueryFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_ID, I_M_Tour.COLUMNNAME_M_Tour_ID, toursOfType)
 				.create()
 				.anyMatch();
 	}

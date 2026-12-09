@@ -367,7 +367,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
 
   @Id:S34380_TC24
   Scenario: Early "send final now" ends the run's sends: no hourly send after it, the lock covers exactly the final file, a later order goes into the next day's run
-  _Given order1 sent hourly at 10:30, then "send final now" at 11:00 before the cut-off
+  _Given order1 sent in the 10:30 hourly slot, then "send final now" at 11:00 before the cut-off
   _When the hourly slots 11:30 and 12:30 and the cut-off slot pass, and order2 is entered at 12:00
   _Then no Nachttour send follows the early final send, the success locks order1 only, and order2 is in the next day's run only
     Given metasfresh contains C_Orders:
@@ -392,6 +392,12 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier  | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
       | earlyFinalN | N           | Y          | P             | 1            |
 
+    # the Nachttour run has its final send: its 11:30 and 12:30 hourly slots do not send (the Tagtour run has none yet, so its hourly sends continue)
+    When CT: the scheduler ticks at 2026-11-23T11:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | hourlyT2   | T           | N          | P             | 0            |
+
     When metasfresh has date and time 2026-11-23T12:00:00+01:00[Europe/Berlin]
     And metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
@@ -404,11 +410,6 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
       | schedule_order2 | line_order2               | N             |
 
-    # the Nachttour run has its final send: its 11:30 and 12:30 hourly slots do not send (the Tagtour run has none yet, so its hourly sends continue)
-    When CT: the scheduler ticks at 2026-11-23T11:35
-    Then CT: the new sends are:
-      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
-      | hourlyT2   | T           | N          | P             | 0            |
     When CT: the scheduler ticks at 2026-11-23T12:35
     Then CT: the new sends are:
       | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |

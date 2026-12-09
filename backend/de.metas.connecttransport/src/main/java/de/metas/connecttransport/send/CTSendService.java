@@ -23,6 +23,7 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.compiere.model.IQuery;
+import org.adempiere.ad.dao.ForUpdate;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
@@ -82,6 +83,10 @@ public class CTSendService
 	public CTSendResult send(@NonNull final CTDueSend dueSend)
 	{
 		final CTSendResult result = trxManager.callInNewTrx(() -> createSend(dueSend));
+		if (result.isSuperseded())
+		{
+			return result;
+		}
 
 		final CTExportOutcome outcome = invokeExport(result.getSendId());
 		trxManager.runInNewTrx(() -> applyOutcome(result.getSendId(), outcome));
@@ -173,7 +178,7 @@ public class CTSendService
 		}
 	}
 
-	/** The lock covers exactly the file of the final send: the plannings it keyed ({@code CT_Send_ID}), not a later or earlier keyed one of the same run (AC14). */
+	/** The lock covers exactly the file of the final send: the plannings it keyed ({@code CT_Send_ID}), not a later or earlier keyed one of the same run. */
 	private void lockFinallySentRun(final I_CT_Send finalSend)
 	{
 		queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
@@ -222,6 +227,15 @@ public class CTSendService
 	{
 		final I_M_Tour_Instance tourInstance = findOrCreateTourInstance(dueSend);
 
+		// One send of a run at a time: the due check ran outside this transaction, so an hourly send that was due when the
+		// scheduler looked may only start now, after "send final now" committed. Such a send must not take the plannings away from the final send.
+		lockTourInstance(tourInstance);
+		if (!dueSend.isFinal() && CTFinalSends.exists(dueSend.getRunDate(), dueSend.getTourType()))
+		{
+			log.info("Skipping the hourly send of run {} / {}: the run already has its final send", dueSend.getRunDate(), dueSend.getTourType());
+			return CTSendResult.superseded();
+		}
+
 		final CTSelection selection = isFinalResend(dueSend, tourInstance)
 				? new CTSelection(getFinallySentLines(dueSend), ImmutableList.of())
 				: scheduleSelector.select(dueSend);
@@ -247,7 +261,7 @@ public class CTSendService
 		// DocumentNo is assigned from the document sequence of CT_Send on save
 		InterfaceWrapperHelper.saveRecord(send);
 
-		final Set<Integer> keyedPlanningIds = writeStops(stops, dueSend, send.getCT_Send_ID());
+		final Set<Integer> keyedPlanningIds = writeStops(stops, dueSend, CTSendId.ofRepoId(send.getCT_Send_ID()));
 		clearDroppedStops(dueSend, keyedPlanningIds);
 
 		exportInvoker.recordPending(send.getCT_Send_ID());
@@ -273,6 +287,17 @@ public class CTSendService
 			documentNos.add(order.getDocumentNo());
 		}
 		return new ArrayList<>(documentNos);
+	}
+
+	/** Blocks until a concurrent send of the same run has committed; held until the end of the send transaction. */
+	private void lockTourInstance(final I_M_Tour_Instance tourInstance)
+	{
+		queryBL.createQueryBuilder(I_M_Tour_Instance.class)
+				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_Instance_ID, tourInstance.getM_Tour_Instance_ID())
+				.create()
+				.setForUpdate(ForUpdate.FOR_NO_KEY_UPDATE)
+				.firstOnly(I_M_Tour_Instance.class);
+		InterfaceWrapperHelper.refresh(tourInstance);
 	}
 
 	private boolean isFinalResend(final CTDueSend dueSend, final I_M_Tour_Instance tourInstance)
@@ -347,7 +372,7 @@ public class CTSendService
 	// ------------------------------------------------------------------ stop lifecycle
 
 	/** @return the ids of the plannings that carry a stop key after this send */
-	private Set<Integer> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final int ctSendId)
+	private Set<Integer> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final CTSendId ctSendId)
 	{
 		final Timestamp now = SystemTime.asTimestamp();
 		final Timestamp runDate = TimeUtil.asTimestamp(dueSend.getRunDate());
@@ -377,7 +402,7 @@ public class CTSendService
 				planning.setCT_DeliveryDate(TimeUtil.asTimestamp(stop.getDeliveryDate()));
 				planning.setCT_TourType(stop.getTourType().getCode());
 				planning.setCT_SentAt(now);
-				planning.setCT_Send_ID(ctSendId);
+				planning.setCT_Send_ID(ctSendId.getRepoId());
 				if (StringUtils.trimBlankToNull(planning.getCT_Status()) == null)
 				{
 					planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
@@ -418,7 +443,7 @@ public class CTSendService
 					planning.setCT_DeliveryDate(null);
 					planning.setCT_TourType(null);
 					planning.setCT_SentAt(null);
-					planning.setCT_Send_ID(0);
+					planning.setCT_Send_ID(CTSendId.toRepoId(null));
 					planning.setCT_Status(null);
 					clearTourFields(planning);
 					InterfaceWrapperHelper.saveRecord(planning);

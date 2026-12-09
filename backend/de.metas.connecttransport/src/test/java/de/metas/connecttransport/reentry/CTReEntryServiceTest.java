@@ -1,6 +1,7 @@
 package de.metas.connecttransport.reentry;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
@@ -49,6 +50,7 @@ public class CTReEntryServiceTest
 		refresh(planning);
 		assertThat(planning.isCT_FinalSent()).isFalse();
 		assertThat(planning.getCT_StopKey()).isNull();
+		assertThat(planning.getCT_Send_ID()).as("a late success of the old send must not lock the released planning again").isLessThanOrEqualTo(0);
 		assertThat(planning.getCT_RunDate()).isNull();
 		assertThat(planning.getCT_DeliveryDate()).isNull();
 		assertThat(planning.getCT_Tour_ID()).isLessThanOrEqualTo(0);
@@ -110,11 +112,15 @@ public class CTReEntryServiceTest
 		final I_CT_Tour ctTour = newInstance(I_CT_Tour.class);
 		saveRecord(ctTour);
 
+		final I_CT_Send ctSend = newInstance(I_CT_Send.class);
+		saveRecord(ctSend);
+
 		final Timestamp ts = Timestamp.valueOf("2026-11-23 10:00:00");
 		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);
 		planning.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
 		planning.setIsCT_FinalSent(true);
 		planning.setCT_StopKey("KEY-1");
+		planning.setCT_Send_ID(ctSend.getCT_Send_ID());
 		planning.setCT_RunDate(Timestamp.valueOf(LocalDate.of(2026, 11, 23).atStartOfDay()));
 		planning.setCT_DeliveryDate(Timestamp.valueOf(LocalDate.of(2026, 11, 24).atStartOfDay()));
 		planning.setCT_Tour_ID(ctTour.getCT_Tour_ID());

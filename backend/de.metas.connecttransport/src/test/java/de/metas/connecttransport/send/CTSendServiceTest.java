@@ -206,6 +206,49 @@ public class CTSendServiceTest
 		assertThat(currentPlanning(s).getCT_Send_ID()).isEqualTo(finalSend.getSendId()).isNotEqualTo(hourly.getSendId());
 	}
 
+	/**
+	 * Race: the scheduler decided an hourly slot is due just before "send final now" ran; the final send committed first, then the
+	 * hourly send reaches its transaction. It must neither create a send nor take the planning away from the final send,
+	 * otherwise the planning is in the final file but is not locked by its success.
+	 */
+	@Test
+	public void staleHourlySend_afterPendingFinalSend_isSkipped_planningKeepsTheFinalSendLink()
+	{
+		final ScheduleBuilder s = schedule();
+		final CTSendResult finalSend = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		assertThat(currentPlanning(s).getCT_Send_ID()).isEqualTo(finalSend.getSendId());
+		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count()).as("no hourly send after the final one").isEqualTo(1);
+	}
+
+	@Test
+	public void staleHourlySend_afterSucceededFinalSend_isSkipped()
+	{
+		final ScheduleBuilder s = schedule();
+		final CTSendResult finalSend = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		service.markSendSuccess(InterfaceWrapperHelper.load(finalSend.getSendId(), I_CT_Send.class));
+
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		assertThat(currentPlanning(s).getCT_Send_ID()).isEqualTo(finalSend.getSendId());
+		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count()).isEqualTo(1);
+	}
+
+	@Test
+	public void hourlySend_ofAnotherTourTypeOrRun_isNotSkippedByAFinalSend()
+	{
+		schedule();
+		service.send(due(MON, TUE, CTTourType.NIGHT, true));
+
+		final CTSendResult dayHourly = service.send(due(MON, TUE, CTTourType.DAY, false));
+		final CTSendResult nextRunHourly = service.send(due(TUE, WED, CTTourType.NIGHT, false));
+
+		assertThat(dayHourly.getSendId()).isPositive();
+		assertThat(nextRunHourly.getSendId()).isPositive();
+	}
+
 	@Test
 	public void droppedStop_isCleared_keptStopStays()
 	{
@@ -235,7 +278,7 @@ public class CTSendServiceTest
 		assertThat(cleared.getCT_DeliveryDate()).isNull();
 		assertThat(cleared.getCT_TourType()).isNull();
 		assertThat(cleared.getCT_SentAt()).isNull();
-		assertThat(cleared.getCT_Send_ID()).isZero();
+		assertThat(cleared.getCT_Send_ID()).isLessThanOrEqualTo(0);
 		assertThat(cleared.getCT_Status()).isNull();
 		assertThat(cleared.getCT_Tour_ID()).isZero();
 		assertThat(cleared.getCT_StopSeqNo()).isZero();

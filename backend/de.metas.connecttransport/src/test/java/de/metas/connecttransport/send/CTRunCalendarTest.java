@@ -174,7 +174,7 @@ public class CTRunCalendarTest
 	@Test
 	public void noHourlySlot_afterEarlyFinalSend_pendingOrSucceeded()
 	{
-		// "send final now" at 11:00, before the cut-off: the run's hourly sends stop (AC1), also for the 11:30 / 12:30 slots
+		// "send final now" at 11:00, before the cut-off: the run's hourly sends stop, also for the 11:30 / 12:30 slots
 		sent(MON, CTTourType.NIGHT, at(MON, 11, 0), true, X_CT_Send.CT_SENDSTATUS_P);
 		assertThat(dueOf(at(MON, 11, 30), CTTourType.NIGHT)).as("pending early final").isEmpty();
 		assertThat(dueOf(at(MON, 12, 30), CTTourType.NIGHT)).as("pending early final").isEmpty();

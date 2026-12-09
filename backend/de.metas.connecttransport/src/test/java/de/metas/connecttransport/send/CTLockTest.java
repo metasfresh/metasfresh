@@ -441,7 +441,7 @@ public class CTLockTest
 	private static I_M_Delivery_Planning newPlanning(final I_M_ShipmentSchedule schedule, final LocalDate runDate, final String tourType, final String stopKey, final I_CT_Send send)
 	{
 		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);
-		planning.setCT_Send_ID(send != null ? send.getCT_Send_ID() : 0);
+		planning.setCT_Send_ID(send != null ? send.getCT_Send_ID() : -1);
 		planning.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
 		planning.setCT_RunDate(TimeUtil.asTimestamp(runDate));
 		planning.setCT_TourType(tourType);

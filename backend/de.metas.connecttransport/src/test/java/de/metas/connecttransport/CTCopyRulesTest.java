@@ -51,7 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The copy decisions are taken by {@link CopyTemplateService} (the record-copy support behind {@code CopyRecordFactory}
  * / {@code GeneralCopyRecordSupport}), from the {@code AD_Column.CloningStrategy} of the table's {@link POInfo}.
  * A unit test has no application dictionary, hence the POInfos are registered by reflection; the reset columns
- * (CloningStrategy {@code SK}) are not declared here but parsed from the migration {@code *_CT_cloning_strategies.sql},
+ * (CloningStrategy {@code SK}) are not declared here but parsed from the module's migrations ({@code *_CT_cloning_strategies.sql} and the later ones that add a column),
  * so the migration is what this test pins. All other CT columns keep the default strategy (Auto) and are copied.
  */
 public class CTCopyRulesTest
@@ -95,7 +95,7 @@ public class CTCopyRulesTest
 				poInfo("M_ShipmentSchedule", 540109, "M_ShipmentSchedule_ID", ImmutableSet.of(), "IsCT_Locked", "IsCT_Relevant", "IsCT_ReadyForPicking"),
 				poInfo("M_Delivery_Planning", 540110, "M_Delivery_Planning_ID", ImmutableSet.of(),
 						"CT_AssignedReceivedAt", "CT_DeliveryDate", "CT_ETA_Arrived", "CT_ETA_Done", "CT_LastEventAt", "CT_ResultAt", "CT_ResultCode",
-						"CT_ResultText", "CT_RunDate", "CT_SentAt", "CT_Status", "CT_StopKey", "CT_StopSeqNo", "CT_Tour_ID", "CT_TourType", "IsCT_FinalSent"));
+						"CT_ResultText", "CT_RunDate", "CT_Send_ID", "CT_SentAt", "CT_Status", "CT_StopKey", "CT_StopSeqNo", "CT_Tour_ID", "CT_TourType", "IsCT_FinalSent"));
 		registerPOInfos(poInfos);
 
 		final Constructor<CopyTemplateService> constructor = CopyTemplateService.class.getDeclaredConstructor(Optional.class);
@@ -171,7 +171,7 @@ public class CTCopyRulesTest
 		assertReset(template("M_ShipmentSchedule"), "IsCT_Locked", "IsCT_Relevant", "IsCT_ReadyForPicking");
 		assertReset(template("M_Delivery_Planning"),
 				"CT_AssignedReceivedAt", "CT_DeliveryDate", "CT_ETA_Arrived", "CT_ETA_Done", "CT_LastEventAt", "CT_ResultAt", "CT_ResultCode",
-				"CT_ResultText", "CT_RunDate", "CT_SentAt", "CT_Status", "CT_StopKey", "CT_StopSeqNo", "CT_Tour_ID", "CT_TourType", "IsCT_FinalSent");
+				"CT_ResultText", "CT_RunDate", "CT_Send_ID", "CT_SentAt", "CT_Status", "CT_StopKey", "CT_StopSeqNo", "CT_Tour_ID", "CT_TourType", "IsCT_FinalSent");
 	}
 
 	/**
@@ -185,7 +185,7 @@ public class CTCopyRulesTest
 		assertThat(resetColumnsByTable.get("M_Shipper")).containsExactly("IsCT_Enabled");
 		assertThat(resetColumnsByTable.get("M_Tour_Instance")).containsExactly("CT_FinalSentAt");
 		assertThat(resetColumnsByTable.get("M_ShipmentSchedule")).containsExactlyInAnyOrder("IsCT_Locked", "IsCT_Relevant", "IsCT_ReadyForPicking");
-		assertThat(resetColumnsByTable.get("M_Delivery_Planning")).hasSize(16).allMatch(name -> name.startsWith("CT_") || name.startsWith("IsCT_"));
+		assertThat(resetColumnsByTable.get("M_Delivery_Planning")).hasSize(17).allMatch(name -> name.startsWith("CT_") || name.startsWith("IsCT_"));
 	}
 
 	// ------------------------------------------------------------------------------------------------------------------------------------
@@ -215,19 +215,24 @@ public class CTCopyRulesTest
 	{
 		final Map<String, Set<String>> result = new HashMap<>();
 		final List<Path> files = new ArrayList<>();
-		try (DirectoryStream<Path> stream = Files.newDirectoryStream(SQL_DIR, "*_CT_cloning_strategies.sql"))
+		try (DirectoryStream<Path> stream = Files.newDirectoryStream(SQL_DIR, "*.sql"))
 		{
 			stream.forEach(files::add);
 		}
-		assertThat(files).as("migration *_CT_cloning_strategies.sql in " + SQL_DIR.toAbsolutePath()).hasSize(1);
+		assertThat(files).as("migration *_CT_cloning_strategies.sql in " + SQL_DIR.toAbsolutePath())
+				.anyMatch(file -> file.getFileName().toString().endsWith("_CT_cloning_strategies.sql"));
 
-		final Matcher matcher = RESET_UPDATE.matcher(new String(Files.readAllBytes(files.get(0)), StandardCharsets.UTF_8));
-		while (matcher.find())
+		// every migration of the module may set CloningStrategy = 'SK' on a column of a copyable table
+		for (final Path file : files)
 		{
-			final Set<String> columns = result.computeIfAbsent(matcher.group(1), k -> new TreeSet<>());
-			for (final String quoted : matcher.group(2).split(","))
+			final Matcher matcher = RESET_UPDATE.matcher(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+			while (matcher.find())
 			{
-				columns.add(quoted.trim().replace("'", ""));
+				final Set<String> columns = result.computeIfAbsent(matcher.group(1), k -> new TreeSet<>());
+				for (final String quoted : matcher.group(2).split(","))
+				{
+					columns.add(quoted.trim().replace("'", ""));
+				}
 			}
 		}
 		return result;
