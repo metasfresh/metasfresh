@@ -22,12 +22,16 @@ package org.adempiere.archive.api.impl;
  * #L%
  */
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.process.AdProcessId;
 import de.metas.user.UserId;
 import de.metas.util.Check;
+import de.metas.util.NumberUtils;
 import de.metas.util.Services;
 import lombok.NonNull;
+import lombok.Value;
+import org.adempiere.ad.dao.ICompositeQueryFilter;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.QueryLimit;
@@ -39,19 +43,30 @@ import org.adempiere.archive.api.IArchiveEventManager;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.util.lang.impl.TableRecordReference;
+import org.adempiere.util.lang.impl.TableRecordReferenceSet;
 import org.compiere.model.I_AD_Archive;
 import org.compiere.model.Query;
 import org.compiere.util.Env;
+import org.compiere.util.TimeUtil;
 
 import javax.annotation.Nullable;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 
 import static org.adempiere.model.InterfaceWrapperHelper.loadOutOfTrx;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 
+/**
+ * Repository Tables: AD_Archive
+ * Repository Cluster: ArchiveDAO
+ */
 public class ArchiveDAO implements IArchiveDAO
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
@@ -89,6 +104,96 @@ public class ArchiveDAO implements IArchiveDAO
 				.setLimit(limit)
 				.create()
 				.list(I_AD_Archive.class);
+	}
+
+	@Override
+	public ImmutableMap<TableRecordReference, I_AD_Archive> retrieveLastArchivesByRecordRef(@NonNull final Collection<TableRecordReference> recordRefs)
+	{
+		if (recordRefs.isEmpty())
+		{
+			return ImmutableMap.of();
+		}
+
+		// 1st query: only the columns needed to pick the last archive per record, so no PDF bytes (BinaryData) of older archives are loaded
+		final ICompositeQueryFilter<I_AD_Archive> recordsFilter = queryBL.createCompositeQueryFilter(I_AD_Archive.class).setJoinOr();
+		TableRecordReferenceSet.of(recordRefs).extractTableId2RecordIds().asMap()
+				.forEach((tableId, recordIds) -> recordsFilter.addCompositeQueryFilter()
+						.addEqualsFilter(I_AD_Archive.COLUMNNAME_AD_Table_ID, tableId)
+						.addInArrayFilter(I_AD_Archive.COLUMNNAME_Record_ID, recordIds));
+
+		final Map<TableRecordReference, ArchiveCandidate> lastByRecordRef = new HashMap<>();
+		queryBL.createQueryBuilderOutOfTrx(I_AD_Archive.class)
+				.addOnlyActiveRecordsFilter()
+				.filter(recordsFilter)
+				.create()
+				.listColumns(I_AD_Archive.COLUMNNAME_AD_Archive_ID, I_AD_Archive.COLUMNNAME_AD_Table_ID, I_AD_Archive.COLUMNNAME_Record_ID, I_AD_Archive.COLUMNNAME_Created)
+				.forEach(row -> lastByRecordRef.merge(toRecordRef(row), toArchiveCandidate(row), ArchiveCandidate::newerOf));
+		if (lastByRecordRef.isEmpty())
+		{
+			return ImmutableMap.of();
+		}
+
+		// 2nd query: the last archive records themselves
+		final ImmutableMap<ArchiveId, I_AD_Archive> archivesById = retrieveArchivesByIds(
+				lastByRecordRef.values().stream().map(ArchiveCandidate::getArchiveId).collect(ImmutableSet.toImmutableSet()));
+
+		final ImmutableMap.Builder<TableRecordReference, I_AD_Archive> result = ImmutableMap.builder();
+		for (final Map.Entry<TableRecordReference, ArchiveCandidate> recordRefAndCandidate : lastByRecordRef.entrySet())
+		{
+			final ArchiveCandidate candidate = recordRefAndCandidate.getValue();
+			final I_AD_Archive archive = archivesById.get(candidate.getArchiveId());
+			if (archive != null) // deleted between the two queries
+			{
+				result.put(recordRefAndCandidate.getKey(), archive);
+			}
+		}
+		return result.build();
+	}
+
+	private static TableRecordReference toRecordRef(@NonNull final Map<String, Object> row)
+	{
+		return TableRecordReference.of(
+				NumberUtils.asInt(row.get(I_AD_Archive.COLUMNNAME_AD_Table_ID), -1),
+				NumberUtils.asInt(row.get(I_AD_Archive.COLUMNNAME_Record_ID), -1));
+	}
+
+	private static ArchiveCandidate toArchiveCandidate(@NonNull final Map<String, Object> row)
+	{
+		return new ArchiveCandidate(
+				ArchiveId.ofRepoId(NumberUtils.asInt(row.get(I_AD_Archive.COLUMNNAME_AD_Archive_ID), -1)),
+				TimeUtil.asInstantNonNull((Timestamp)row.get(I_AD_Archive.COLUMNNAME_Created)));
+	}
+
+	@Override
+	public ImmutableMap<ArchiveId, I_AD_Archive> retrieveArchivesByIds(@NonNull final Collection<ArchiveId> archiveIds)
+	{
+		if (archiveIds.isEmpty())
+		{
+			return ImmutableMap.of();
+		}
+		return queryBL.createQueryBuilderOutOfTrx(I_AD_Archive.class)
+				.addInArrayFilter(I_AD_Archive.COLUMNNAME_AD_Archive_ID, archiveIds)
+				.create()
+				.stream()
+				.collect(ImmutableMap.toImmutableMap(archive -> ArchiveId.ofRepoId(archive.getAD_Archive_ID()), archive -> archive));
+	}
+
+	@Value
+	private static class ArchiveCandidate
+	{
+		@NonNull ArchiveId archiveId;
+		@NonNull Instant created;
+
+		boolean isNewerThan(@NonNull final ArchiveCandidate other)
+		{
+			final int cmp = created.compareTo(other.created);
+			return cmp != 0 ? cmp > 0 : archiveId.getRepoId() > other.archiveId.getRepoId();
+		}
+
+		static ArchiveCandidate newerOf(@NonNull final ArchiveCandidate candidate, @NonNull final ArchiveCandidate otherCandidate)
+		{
+			return candidate.isNewerThan(otherCandidate) ? candidate : otherCandidate;
+		}
 	}
 
 	@Override
@@ -151,6 +256,7 @@ public class ArchiveDAO implements IArchiveDAO
 	}
 
 	@Override
+	@Nullable
 	public I_AD_Archive retrieveArchive(@NonNull final ArchiveId archiveId)
 	{
 		return InterfaceWrapperHelper.load(archiveId, I_AD_Archive.class);

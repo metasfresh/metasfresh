@@ -86,6 +86,8 @@ public interface IDocOutboundDAO extends ISingletonService
 	@NonNull
 	ImmutableList<I_C_Doc_Outbound_Log> retrieveLogs(@NonNull IQueryFilter<I_C_Doc_Outbound_Log> filter, boolean isFilterCurrentMailSet);
 
+	void save(@NonNull I_C_Doc_Outbound_Log log);
+
 	void updatePOReferenceIfExists(@NonNull TableRecordReference recordReference, @Nullable String poReference);
 
 	void updateLogAndLinesDocStatus(@NonNull TableRecordReference tableRecordReference, @Nullable DocStatus docStatus);
