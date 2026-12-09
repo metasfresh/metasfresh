@@ -13,6 +13,10 @@ services:
 
   db:
     image: $mfregistry/metas-db:$mfversion-$dbqualifier
+    # Docker's default /dev/shm is 64 MB. Postgres keeps a dynamic shared memory segment per
+    # connection that ran a parallel query, so a long e2e shard fills it up and every further
+    # parallel query fails with "could not resize shared memory segment ... No space left on device".
+    shm_size: 128m
     ports:
       - "14432:5432"
     healthcheck:
