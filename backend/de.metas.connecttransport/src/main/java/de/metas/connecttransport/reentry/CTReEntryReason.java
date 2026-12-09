@@ -6,19 +6,30 @@ package de.metas.connecttransport.reentry;
 public enum CTReEntryReason
 {
 	/** Connect-Transport reported the stop cancelled. */
-	CT_CANCELLED(true),
+	CT_CANCELLED(true, true),
 	/** Connect-Transport reported the stop failed. */
-	CT_FAILED(true),
+	CT_FAILED(true, true),
 	/** A back-office user released the order from the Connect-Transport tour. */
-	BACKOFFICE_RELEASE(true),
+	BACKOFFICE_RELEASE(true, true),
 	/** The nightly re-entry of open orders of past runs (D27): the order stays locked. */
-	NIGHTLY(false);
+	NIGHTLY(false, false);
 
 	private final boolean releasesLock;
+	private final boolean leavesTheRun;
 
-	CTReEntryReason(final boolean releasesLock)
+	CTReEntryReason(final boolean releasesLock, final boolean leavesTheRun)
 	{
 		this.releasesLock = releasesLock;
+		this.leavesTheRun = leavesTheRun;
+	}
+
+	/**
+	 * @return {@code true} if the order leaves its run for good: a re-upload of that run leaves it out ({@code CT_ReEntryFromRunDate}); it goes
+	 * with the next delivery day's run. The nightly re-entry concerns runs that are over, so no re-upload can follow.
+	 */
+	public boolean isLeavesTheRun()
+	{
+		return leavesTheRun;
 	}
 
 	/** @return {@code true} if the re-entry turns {@code M_ShipmentSchedule.IsCT_Locked} off */

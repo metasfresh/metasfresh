@@ -29,7 +29,9 @@ public class CTReEntryService
 	}
 
 	/**
-	 * Per planning: {@code IsCT_FinalSent = N}, the stop / run / tour / ETA / assignment fields empty and {@code CT_Status = O}.
+	 * Per planning: {@code IsCT_FinalSent = N}, the stop / run / tour / ETA / assignment fields empty and {@code CT_Status = O}; for every
+	 * reason except {@link CTReEntryReason#NIGHTLY}, {@code CT_ReEntryFromRunDate} = the run date it leaves, so a re-upload of that run
+	 * leaves it out (AC36, AC15).
 	 * Per schedule: {@code IsCT_ReadyForPicking = N}, and {@code IsCT_Locked = N} for every reason except {@link CTReEntryReason#NIGHTLY} (D27).
 	 * Afterwards the {@link CTReEntryListener}s are called.
 	 */
@@ -43,15 +45,19 @@ public class CTReEntryService
 		for (final DeliveryPlanningId deliveryPlanningId : deliveryPlanningIds)
 		{
 			final I_M_Delivery_Planning planning = InterfaceWrapperHelper.load(deliveryPlanningId, I_M_Delivery_Planning.class);
-			resetPlanning(planning);
+			resetPlanning(planning, reason);
 			resetSchedule(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()), reason);
 		}
 
 		listeners.forEach(listener -> listener.onReEntry(deliveryPlanningIds, reason));
 	}
 
-	private static void resetPlanning(final I_M_Delivery_Planning planning)
+	private static void resetPlanning(final I_M_Delivery_Planning planning, final CTReEntryReason reason)
 	{
+		if (reason.isLeavesTheRun())
+		{
+			planning.setCT_ReEntryFromRunDate(planning.getCT_RunDate());
+		}
 		planning.setIsCT_FinalSent(false);
 		planning.setCT_StopKey(null);
 		planning.setCT_Send_ID(-1); // the planning is no longer in the file of that send

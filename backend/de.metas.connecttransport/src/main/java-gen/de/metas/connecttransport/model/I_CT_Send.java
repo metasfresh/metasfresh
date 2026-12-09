@@ -348,6 +348,29 @@ public interface I_CT_Send
 	String COLUMNNAME_IsCT_Final = "IsCT_Final";
 
 	/**
+	 * Set Re-upload.
+	 * The send was started by a re-upload after the final send.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsCT_ReUpload (boolean IsCT_ReUpload);
+
+	/**
+	 * Get Re-upload.
+	 * The send was started by a re-upload after the final send.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isCT_ReUpload();
+
+	ModelColumn<I_CT_Send, Object> COLUMN_IsCT_ReUpload = new ModelColumn<>(I_CT_Send.class, "IsCT_ReUpload", null);
+	String COLUMNNAME_IsCT_ReUpload = "IsCT_ReUpload";
+
+	/**
 	 * Set Tour Instance.
 	 *
 	 * <br>Type: TableDir

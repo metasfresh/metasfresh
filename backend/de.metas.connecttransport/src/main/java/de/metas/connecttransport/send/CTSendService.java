@@ -10,12 +10,14 @@ import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.connecttransport.send.json.JsonCTStopItem;
+import de.metas.handlingunits.model.I_M_Picking_Job_Line;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
 import de.metas.process.PInstanceId;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import de.metas.common.util.CoalesceUtil;
@@ -49,8 +51,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -70,6 +74,7 @@ import java.util.stream.Collectors;
 public class CTSendService
 {
 	private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
+	private static final String REUPLOAD_AFTER_PICKING_STARTED = "re-uploaded to Connect-Transport; printed labels may be outdated, reprint them";
 
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final ITrxManager trxManager = Services.get(ITrxManager.class);
@@ -82,7 +87,27 @@ public class CTSendService
 
 	public CTSendResult send(@NonNull final CTDueSend dueSend)
 	{
-		final CTSendResult result = trxManager.callInNewTrx(() -> createSend(dueSend));
+		return send(dueSend, false);
+	}
+
+	/**
+	 * The manual re-upload of a run after its final send (AC36, D24): a final send ({@code IsCT_Final = Y}, {@code IsCT_ReUpload = Y}) that
+	 * ignores the lock and carries every open Connect-Transport order of the run: the still open finally sent orders plus every order now due
+	 * for the run (also one entered after the cut-off). Left out: an order that left this run by a CT cancel / CT failure / back-office
+	 * release ({@code CT_ReEntryFromRunDate} = the run date), and one CT reported delivered or cancelled. On success the newly included
+	 * orders are locked like any final send's ({@link #markSendSuccess}); the run's {@code CT_FinalSentAt} is not moved.
+	 *
+	 * @throws AdempiereException if the run has no successful final send yet (re-checked under the run's lock)
+	 */
+	public CTSendResult reUpload(@NonNull final CTDueSend dueSend)
+	{
+		Check.assume(dueSend.isFinal(), "a re-upload is a final send: {}", dueSend);
+		return send(dueSend, true);
+	}
+
+	private CTSendResult send(@NonNull final CTDueSend dueSend, final boolean isReUpload)
+	{
+		final CTSendResult result = trxManager.callInNewTrx(() -> createSend(dueSend, isReUpload));
 		if (result.isSuperseded())
 		{
 			return result;
@@ -137,8 +162,13 @@ public class CTSendService
 
 	/**
 	 * Marks the given send as succeeded ({@code S}). A <b>final</b> send additionally locks the run: its plannings get
-	 * {@code IsCT_FinalSent = Y}, their shipment schedules {@code IsCT_Locked = Y} and the tour instance {@code CT_FinalSentAt = now}
-	 * (also for a final re-send). An hourly send changes nothing but its status.
+	 * {@code IsCT_FinalSent = Y}, their shipment schedules {@code IsCT_Locked = Y} and the tour instance {@code CT_FinalSentAt = now} if it
+	 * is still empty (a re-upload, or a second final send that was pending at the same time, does not move it). An hourly send changes
+	 * nothing but its status.
+	 * <p>
+	 * After a successful <b>re-upload</b>, the configured role is notified once per order of its file for which picking already started:
+	 * the labels printed for it may be outdated (AC36). The notices go out after the transaction of the status and the lock committed, so a
+	 * rolled-back lock sends none.
 	 * <p>
 	 * Only a pending send ({@code P}) is acted upon: the success callback can arrive twice, and a late success must not undo an error.
 	 */
@@ -151,26 +181,30 @@ public class CTSendService
 		}
 
 		final int ctSendId = ctSend.getCT_Send_ID();
+		final List<String> orderNosInPicking;
 		try
 		{
 			// own transaction (like markSendError): the S status and the lock are durable and succeed or fail together
-			trxManager.runInNewTrx(() -> {
+			orderNosInPicking = trxManager.callInNewTrx(() -> {
 				final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
 				// same lock order as the send transaction (tour instance first), so overlapping sends of a run cannot deadlock
 				lockTourInstance(InterfaceWrapperHelper.load(send.getM_Tour_Instance_ID(), I_M_Tour_Instance.class));
 				InterfaceWrapperHelper.refresh(send);
 				if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
 				{
-					return;
+					return ImmutableList.<String>of();
 				}
 
 				send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_S);
 				InterfaceWrapperHelper.saveRecord(send);
 
-				if (send.isCT_Final())
+				if (!send.isCT_Final())
 				{
-					lockFinallySentRun(send);
+					return ImmutableList.<String>of();
 				}
+				lockFinallySentRun(send);
+				// only the re-upload is flagged: a second final send that was pending together with the first is not one (it never notifies)
+				return send.isCT_ReUpload() ? getOrderNosInPicking(send) : ImmutableList.<String>of();
 			});
 		}
 		catch (final RuntimeException ex)
@@ -179,6 +213,9 @@ public class CTSendService
 			log.error("Failed to mark CT_Send_ID={} as succeeded / lock its run; the send stays pending", ctSendId, ex);
 			throw ex;
 		}
+
+		// after the commit of the transaction above
+		orderNosInPicking.forEach(orderNo -> notifier.notifyAfterPickingStarted(orderNo, REUPLOAD_AFTER_PICKING_STARTED));
 	}
 
 	/** The lock covers exactly the file of the final send: the plannings it keyed ({@code CT_Send_ID}), not a later or earlier keyed one of the same run. */
@@ -208,9 +245,34 @@ public class CTSendService
 					}
 				});
 
+		// set by the first successful final send only: the PR-2 picking gate keys on it (DESIGN 4.1)
 		final I_M_Tour_Instance tourInstance = InterfaceWrapperHelper.load(finalSend.getM_Tour_Instance_ID(), I_M_Tour_Instance.class);
-		tourInstance.setCT_FinalSentAt(SystemTime.asTimestamp());
-		InterfaceWrapperHelper.saveRecord(tourInstance);
+		if (tourInstance.getCT_FinalSentAt() == null)
+		{
+			tourInstance.setCT_FinalSentAt(SystemTime.asTimestamp());
+			InterfaceWrapperHelper.saveRecord(tourInstance);
+		}
+	}
+
+	/** @return the document numbers of the orders in the file of the given send for which a picking job exists (once per order) */
+	private List<String> getOrderNosInPicking(final I_CT_Send send)
+	{
+		final IQuery<I_M_Delivery_Planning> plannings = queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Send_ID, send.getCT_Send_ID())
+				.create();
+
+		final List<ShipmentScheduleId> scheduleIdsInPicking = queryBL.createQueryBuilder(I_M_Picking_Job_Line.class)
+				.addOnlyActiveRecordsFilter()
+				.addInSubQueryFilter(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, plannings)
+				.create()
+				.stream(I_M_Picking_Job_Line.class)
+				.map(jobLine -> ShipmentScheduleId.ofRepoIdOrNull(jobLine.getM_ShipmentSchedule_ID()))
+				.filter(Objects::nonNull)
+				.distinct()
+				.collect(ImmutableList.toImmutableList());
+
+		return scheduleIdsInPicking.isEmpty() ? ImmutableList.of() : getOrderDocumentNos(scheduleIdsInPicking);
 	}
 
 	private void applyOutcome(final int ctSendId, final CTExportOutcome outcome)
@@ -226,7 +288,7 @@ public class CTSendService
 
 	// ------------------------------------------------------------------ the send transaction
 
-	private CTSendResult createSend(final CTDueSend dueSend)
+	private CTSendResult createSend(final CTDueSend dueSend, final boolean isReUpload)
 	{
 		final I_M_Tour_Instance tourInstance = findOrCreateTourInstance(dueSend);
 
@@ -239,9 +301,12 @@ public class CTSendService
 			return CTSendResult.superseded();
 		}
 
-		final CTSelection selection = isFinalResend(dueSend, tourInstance)
-				? new CTSelection(getFinallySentLines(dueSend), ImmutableList.of())
-				: scheduleSelector.select(dueSend);
+		if (isReUpload && tourInstance.getCT_FinalSentAt() == null)
+		{
+			throw new AdempiereException("Run " + dueSend.getRunDate() + " / " + dueSend.getTourType() + " has no successful final send yet: nothing to re-upload");
+		}
+
+		final CTSelection selection = isReUpload ? selectForReUpload(dueSend) : scheduleSelector.select(dueSend);
 
 		// only the final send reports; hourly sends see the same selection but must not notify
 		if (dueSend.isFinal() && !selection.getNotSendableAddress().isEmpty())
@@ -258,6 +323,7 @@ public class CTSendService
 		send.setDeliveryDate(TimeUtil.asTimestamp(dueSend.getDeliveryDate()));
 		send.setCT_TourType(dueSend.getTourType().getCode());
 		send.setIsCT_Final(dueSend.isFinal());
+		send.setIsCT_ReUpload(isReUpload);
 		send.setCT_SlotStart(Timestamp.from(dueSend.getSlotStart()));
 		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
 		send.setCT_StopCount(stops.size());
@@ -303,22 +369,61 @@ public class CTSendService
 		InterfaceWrapperHelper.refresh(tourInstance);
 	}
 
-	private boolean isFinalResend(final CTDueSend dueSend, final I_M_Tour_Instance tourInstance)
+	/**
+	 * The file of a re-upload: the run's still open finally sent orders (ignoring the lock) plus every order now due for the run, deduplicated
+	 * by shipment schedule, without the orders that left this run and those CT reported delivered or cancelled.
+	 */
+	private CTSelection selectForReUpload(final CTDueSend dueSend)
 	{
-		return dueSend.isFinal() && tourInstance.getCT_FinalSentAt() != null;
-	}
+		final Map<ShipmentScheduleId, CTScheduleLine> lines = new LinkedHashMap<>();
 
-	/** D24: a final re-send repeats the run's final snapshot, i.e. exactly the plannings that were finally sent. */
-	private ImmutableList<CTScheduleLine> getFinallySentLines(final CTDueSend dueSend)
-	{
-		final IQuery<I_M_Delivery_Planning> plannings = queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+		queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(dueSend.getRunDate()))
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, dueSend.getTourType().getCode())
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent, true)
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
-				.create();
-		return toLines(plannings, dueSend);
+				.create()
+				.stream(I_M_Delivery_Planning.class)
+				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
+				.filter(Objects::nonNull)
+				.distinct()
+				.filter(CTSendService::isScheduleOpen)
+				.filter(scheduleId -> isInReUpload(scheduleId, dueSend))
+				.forEach(scheduleId -> scheduleSelector.getLine(scheduleId, dueSend).ifPresent(line -> lines.putIfAbsent(scheduleId, line)));
+
+		// the selector already skips finally sent and CT-delivered plannings
+		final CTSelection due = scheduleSelector.select(dueSend);
+		due.getSelected().stream()
+				.filter(line -> isInReUpload(line.getShipmentScheduleId(), dueSend))
+				.forEach(line -> lines.putIfAbsent(line.getShipmentScheduleId(), line));
+
+		return new CTSelection(ImmutableList.copyOf(lines.values()), due.getNotSendableAddress());
+	}
+
+	private static boolean isScheduleOpen(final ShipmentScheduleId scheduleId)
+	{
+		final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(scheduleId, I_M_ShipmentSchedule.class);
+		return !schedule.isProcessed() && !schedule.isClosed();
+	}
+
+	/** {@code false} if the current planning was reported delivered / cancelled by CT, or left this run (released, CT cancel / failure). */
+	private boolean isInReUpload(final ShipmentScheduleId scheduleId, final CTDueSend dueSend)
+	{
+		final I_M_Delivery_Planning planning = planningEnsurer.getCurrentPlanning(scheduleId).orElse(null);
+		if (planning == null)
+		{
+			return true;
+		}
+
+		final String ctStatus = planning.getCT_Status();
+		if (X_M_Delivery_Planning.CT_STATUS_D.equals(ctStatus) || X_M_Delivery_Planning.CT_STATUS_C.equals(ctStatus))
+		{
+			return false;
+		}
+
+		final LocalDate reEntryFromRunDate = TimeUtil.asLocalDate(planning.getCT_ReEntryFromRunDate());
+		return !dueSend.getRunDate().equals(reEntryFromRunDate);
 	}
 
 	/** The schedule lines of the (distinct) shipment schedules behind the given plannings. */
@@ -406,6 +511,7 @@ public class CTSendService
 				planning.setCT_TourType(stop.getTourType().getCode());
 				planning.setCT_SentAt(now);
 				planning.setCT_Send_ID(ctSendId.getRepoId());
+				planning.setCT_ReEntryFromRunDate(null); // keyed again: whatever run it left before, it is in this one now
 				if (StringUtils.trimBlankToNull(planning.getCT_Status()) == null)
 				{
 					planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
@@ -468,7 +574,11 @@ public class CTSendService
 
 	// ------------------------------------------------------------------ outbound JSON
 
-	/** @return the stops of the {@code CT_Send}: every planning of its run date and tour type that carries a stop key */
+	/**
+	 * @return the stops of the {@code CT_Send}: the plannings of its run date and tour type that carry a stop key and were keyed by this send
+	 * ({@code CT_Send_ID}), i.e. exactly its selection. A planning of the run that keeps its stop key without being selected (finally sent by
+	 * an earlier send, CT-delivered or -cancelled, closed) is not in the file.
+	 */
 	public List<JsonCTStop> getStopsJson(final int ctSendId)
 	{
 		final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
@@ -489,6 +599,7 @@ public class CTSendService
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, send.getCT_RunDate())
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, send.getCT_TourType())
 				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Send_ID, ctSendId)
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
 				.create();
 		final ImmutableList<CTScheduleLine> lines = toLines(plannings, dueSend);

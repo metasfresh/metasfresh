@@ -477,6 +477,31 @@ public interface I_M_Delivery_Planning
 	String COLUMNNAME_CT_LastEventAt = "CT_LastEventAt";
 
 	/**
+	 * Set CT re-entry from run.
+	 * Run date the order was taken out of by a cancel, a failure or a release;
+ a re-upload of that run does not carry it.
+	 *
+	 * <br>Type: Date
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_ReEntryFromRunDate (@Nullable java.sql.Timestamp CT_ReEntryFromRunDate);
+
+	/**
+	 * Get CT re-entry from run.
+	 * Run date the order was taken out of by a cancel, a failure or a release;
+ a re-upload of that run does not carry it.
+	 *
+	 * <br>Type: Date
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.sql.Timestamp getCT_ReEntryFromRunDate();
+
+	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_ReEntryFromRunDate = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_ReEntryFromRunDate", null);
+	String COLUMNNAME_CT_ReEntryFromRunDate = "CT_ReEntryFromRunDate";
+
+	/**
 	 * Set CT result at.
 	 * Time at which Connect-Transport reported the result of the stop.
 	 *

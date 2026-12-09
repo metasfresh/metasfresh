@@ -1,19 +1,13 @@
 package de.metas.connecttransport.send;
 
 import de.metas.common.util.time.SystemTime;
-import de.metas.connecttransport.model.I_CT_Tour;
-import de.metas.handlingunits.model.I_M_Picking_Job_Line;
 import de.metas.i18n.AdMessageKey;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
-import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
-import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.model.IQuery;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Component;
 
@@ -21,19 +15,19 @@ import javax.annotation.Nullable;
 import java.time.LocalDate;
 
 /**
- * "Send final now" (D24) of a run's tour instance: sends the final snapshot immediately.
- * <p>
- * Allowed while the run has no successful final send ({@code M_Tour_Instance.CT_FinalSentAt} empty), or as a final <b>re-send</b>
- * as long as Connect-Transport has not assigned a tour to the run ({@code CT_Tour} under the instance) and no picking job exists
- * for the run's finally sent shipment schedules.
+ * The two manual sends of a run's tour instance (D24, AC36):
+ * <ul>
+ *     <li>"send final now": sends the final snapshot immediately; offered only while the run has no successful final send
+ *     ({@code M_Tour_Instance.CT_FinalSentAt} empty);</li>
+ *     <li>"Connect-Transport re-upload": offered once the run has a successful final send, at any time (also after CT assigned tours and
+ *     after picking started); see {@link CTSendService#reUpload}.</li>
+ * </ul>
  */
 @Component
 @RequiredArgsConstructor
 public class CTFinalSendNow
 {
-	public static final AdMessageKey MSG_FinalResendNotPossible = AdMessageKey.of("de.metas.connecttransport.FinalResendNotPossible");
-
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	public static final AdMessageKey MSG_RunAlreadyFinallySent = AdMessageKey.of("de.metas.connecttransport.RunAlreadyFinallySent");
 
 	@NonNull private final CTSendService sendService;
 	@NonNull private final CTRunCalendar runCalendar;
@@ -44,87 +38,66 @@ public class CTFinalSendNow
 		return getTourTypeOrNull(tourInstance) != null;
 	}
 
+	/** @return {@code true} while the run has no successful final send; afterwards only the re-upload sends again */
 	public boolean isAllowed(@NonNull final I_M_Tour_Instance tourInstance)
 	{
-		return isAllowed(tourInstance, getTourTypeOrNull(tourInstance));
-	}
-
-	private boolean isAllowed(final I_M_Tour_Instance tourInstance, @Nullable final CTTourType tourType)
-	{
-		if (tourInstance.getCT_FinalSentAt() == null)
-		{
-			return true;
-		}
-
-		return !existsCTTour(tourInstance) && !existsPickingJob(tourInstance, tourType);
+		return tourInstance.getCT_FinalSentAt() == null;
 	}
 
 	public void assertAllowed(@NonNull final I_M_Tour_Instance tourInstance)
 	{
 		if (!isAllowed(tourInstance))
 		{
-			throw new AdempiereException(MSG_FinalResendNotPossible);
+			throw new AdempiereException(MSG_RunAlreadyFinallySent);
 		}
 	}
 
 	/** Re-checks {@link #assertAllowed} and sends the final snapshot of the run now. */
 	public CTSendResult sendNow(@NonNull final I_M_Tour_Instance tourInstance)
 	{
+		assertAllowed(tourInstance);
+		return sendService.send(toFinalDueSend(tourInstance));
+	}
+
+	/** @return {@code true} once the run has a successful final send */
+	public boolean isReUploadAllowed(@NonNull final I_M_Tour_Instance tourInstance)
+	{
+		return tourInstance.getCT_FinalSentAt() != null;
+	}
+
+	/** Re-checks {@link #isReUploadAllowed} and re-uploads the run (also re-checked by {@link CTSendService#reUpload} under the run's lock). */
+	public CTSendResult reUpload(@NonNull final I_M_Tour_Instance tourInstance)
+	{
+		if (!isReUploadAllowed(tourInstance))
+		{
+			throw new AdempiereException("Tour instance " + tourInstance.getM_Tour_Instance_ID() + " has no successful final send yet: nothing to re-upload");
+		}
+		return sendService.reUpload(toFinalDueSend(tourInstance));
+	}
+
+	private CTDueSend toFinalDueSend(final I_M_Tour_Instance tourInstance)
+	{
 		final CTTourType tourType = getTourTypeOrNull(tourInstance);
 		if (tourType == null)
 		{
 			throw new AdempiereException("Tour instance " + tourInstance.getM_Tour_Instance_ID() + " does not belong to a Connect-Transport tour");
 		}
-		if (!isAllowed(tourInstance, tourType))
-		{
-			throw new AdempiereException(MSG_FinalResendNotPossible);
-		}
 
 		final LocalDate runDate = TimeUtil.asLocalDate(tourInstance.getDeliveryDate()); // D21: the tour instance is keyed by the run date
-		return sendService.send(CTDueSend.builder()
+		return CTDueSend.builder()
 				.runDate(runDate)
 				.deliveryDate(runCalendar.getDeliveryDate(runDate, tourType))
 				.tourType(tourType)
 				.isFinal(true)
 				.slotStart(SystemTime.asInstant())
-				.build());
+				.build();
 	}
 
+	@Nullable
 	private static CTTourType getTourTypeOrNull(final I_M_Tour_Instance tourInstance)
 	{
 		final I_M_Tour tour = InterfaceWrapperHelper.load(tourInstance.getM_Tour_ID(), I_M_Tour.class);
 		final String code = tour != null ? tour.getCT_TourType() : null;
 		return code != null ? CTTourType.ofCode(code) : null;
-	}
-
-	private boolean existsCTTour(final I_M_Tour_Instance tourInstance)
-	{
-		return queryBL.createQueryBuilder(I_CT_Tour.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_CT_Tour.COLUMNNAME_M_Tour_Instance_ID, tourInstance.getM_Tour_Instance_ID())
-				.create()
-				.anyMatch();
-	}
-
-	/** @return {@code true} if a picking job exists for a shipment schedule behind a finally sent planning of the run */
-	private boolean existsPickingJob(final I_M_Tour_Instance tourInstance, @Nullable final CTTourType tourType)
-	{
-		if (tourType == null)
-		{
-			return false;
-		}
-
-		final IQuery<I_M_Delivery_Planning> finallySentPlannings = queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, tourInstance.getDeliveryDate())
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, tourType.getCode())
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent, true)
-				.create();
-
-		return queryBL.createQueryBuilder(I_M_Picking_Job_Line.class)
-				.addOnlyActiveRecordsFilter()
-				.addInSubQueryFilter(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, finallySentPlannings)
-				.create()
-				.anyMatch();
 	}
 }

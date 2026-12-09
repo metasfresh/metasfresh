@@ -561,10 +561,10 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | 20261123-N-{loc:location}-D-0-55500 |
 
   @Id:S34380_TC9
-  Scenario: Final re-send repeats the final snapshot: an order entered later is not added, the final-sent time moves, the lock stays
-  _Given order1 finally sent, then order2 entered
-  _When 'send final now' is run (no tour assigned, no picking job)
-  _Then the re-send carries the stops of the first final send only, CT_FinalSentAt moves and the lock stays
+  Scenario: Connect-Transport re-upload after a tour was assigned and picking started: the file carries the finally sent order and an order entered after the cut-off, the late order is locked after the upload, the final-sent time stays and the dispatcher is told to reprint the labels
+  _Given order1 finally sent, a Connect-Transport tour assigned to the run and picking started for order1, then order2 entered after the cut-off
+  _When "Connect-Transport re-upload" is run on the run and its upload succeeds
+  _Then the file carries order1 and order2, order2 is locked, CT_FinalSentAt is unchanged and one notice asks to reprint the labels of order1
     Given metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
       | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
@@ -581,9 +581,15 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalN     | N           | Y          | P             | 1            |
       | finalT     | T           | Y          | P             | 0            |
     When the CT upload of send "finalN" is reported OK
+    And CT: CT_FinalSentAt of the tour instance of send finalN is remembered
+    And CT: a CT_Tour exists under the tour instance of send finalN
+    And CT: picking started for shipment schedule schedule_order1
+
+    # order2 is entered after the cut-off (14:30)
+    When metasfresh has date and time 2026-11-23T15:00:00+01:00[Europe/Berlin]
     And metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
-      | order2     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | order2     | true    | customer                 | 2026-11-23  | location                              | depot                         |
     And metasfresh contains C_OrderLines:
       | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
       | line_order2 | order2                | tyreB                   | 2          | 2026-11-23       | depot                         | ctShipper                   |
@@ -591,34 +597,39 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And after not more than 30s, M_ShipmentSchedules are found:
       | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
       | schedule_order2 | line_order2               | N             |
-    And CT: CT_FinalSentAt of the tour instance of send finalN is remembered
 
     When metasfresh has date and time 2026-11-23T15:20:00+01:00[Europe/Berlin]
-    And CT: "send final now" is run for the tour instance of send finalN
+    And CT: "Connect-Transport re-upload" is run for the tour instance of send finalN
     Then CT: the new sends are:
       | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
-      | resendN    | N           | Y          | P             | 1            |
-    And CT: the outbound JSON of send "resendN" has stops:
-      | stopKey                             | weightKg | space | orderNos       |
-      | 20261123-N-{loc:location}-D-0-55500 | 48.00    | 4     | {order:order1} |
-    And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | reUploadN  | N           | Y          | P             | 1            |
+    And CT: the outbound JSON of send "reUploadN" has stops:
+      | stopKey                             | weightKg | space | orderNos                      |
+      | 20261123-N-{loc:location}-D-0-55500 | 72.42    | 6     | {order:order1},{order:order2} |
+    And CT: the following columns of M_ShipmentSchedule schedule_order2 are:
       | IsCT_Locked |
-      | Y           |
+      | N           |
 
-    When the CT upload of send "resendN" is reported OK
-    Then CT: CT_FinalSentAt of the tour instance of send finalN is later than the remembered value
+    When the CT upload of send "reUploadN" is reported OK
+    Then CT: CT_FinalSentAt of the tour instance of send finalN is still the remembered value
     And CT: the following columns of M_ShipmentSchedule schedule_order1 are:
       | IsCT_Locked |
       | Y           |
     And CT: the following columns of M_ShipmentSchedule schedule_order2 are:
       | IsCT_Locked |
-      | N           |
+      | Y           |
+    And CT: the current planning of shipment schedule schedule_order2 is loaded as planning2
+    And CT: the following columns of M_Delivery_Planning planning2 are:
+      | IsCT_FinalSent |
+      | Y              |
+    And CT: 1 notification contains "order {order:order1} changed after picking started: re-uploaded to Connect-Transport; printed labels may be outdated, reprint them"
+    And CT: 0 notifications contain "order {order:order2} changed after picking started"
 
   @Id:S34380_TC10
-  Scenario: Send final now is rejected once Connect-Transport assigned a tour to the run
-  _Given an order finally sent and a CT_Tour under the run
-  _When 'send final now' is run
-  _Then it is rejected and no send is created
+  Scenario: After a successful final send "send final now" is not offered; the re-upload leaves out a back-office released order and a CT-delivered order
+  _Given order1, order2 and order3 finally sent; then order3 is released by the back office and CT reports order2 delivered
+  _When "send final now" and then "Connect-Transport re-upload" are run on the run
+  _Then "send final now" is rejected, and the re-upload carries order1 only; the released order3 stays unlocked
     Given metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
       | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
@@ -626,19 +637,54 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
       | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
     And the order identified by order1 is completed
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order2     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order2 | order2                | tyreB                   | 2          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order2 is completed
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order3     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order3 | order3                | tyreA                   | 1          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order3 is completed
     And after not more than 30s, M_ShipmentSchedules are found:
       | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
       | schedule_order1 | line_order1               | N             |
+      | schedule_order2 | line_order2               | N             |
+      | schedule_order3 | line_order3               | N             |
     When CT: the scheduler ticks at 2026-11-23T14:40
     Then CT: the new sends are:
       | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
       | finalN     | N           | Y          | P             | 1            |
       | finalT     | T           | Y          | P             | 0            |
     When the CT upload of send "finalN" is reported OK
-    And CT: a CT_Tour exists under the tour instance of send finalN
 
-    Then CT: "send final now" for the tour instance of send finalN is rejected with de.metas.connecttransport.FinalResendNotPossible
+    Then CT: "send final now" for the tour instance of send finalN is rejected with de.metas.connecttransport.RunAlreadyFinallySent
     And CT: no new send exists
+
+    When CT: back-office releases order order3 with reason "customer postponed"
+    And CT: the current planning of shipment schedule schedule_order2 is loaded as planning2
+    And CT: the following columns are set on M_Delivery_Planning planning2:
+      | CT_Status |
+      | D         |
+
+    When metasfresh has date and time 2026-11-23T15:20:00+01:00[Europe/Berlin]
+    And CT: "Connect-Transport re-upload" is run for the tour instance of send finalN
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | reUploadN  | N           | Y          | P             | 1            |
+    And CT: the outbound JSON of send "reUploadN" has stops:
+      | stopKey                             | weightKg | space | orderNos       |
+      | 20261123-N-{loc:location}-D-0-55500 | 48.00    | 4     | {order:order1} |
+
+    When the CT upload of send "reUploadN" is reported OK
+    Then CT: the following columns of M_ShipmentSchedule schedule_order3 are:
+      | IsCT_Locked |
+      | N           |
 
   @Id:S34380_TC11
   Scenario: Delivery days of the customer decide whether its order is in a run

@@ -42,6 +42,9 @@ import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.BooleanWithReason;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateBL;
+import de.metas.handlingunits.model.I_M_Picking_Job;
+import de.metas.handlingunits.model.I_M_Picking_Job_Line;
+import de.metas.handlingunits.model.X_M_Picking_Job;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.inoutcandidate.process.M_ShipmentSchedule_ChangeDeliveryDate;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
@@ -118,6 +121,7 @@ public class CT_Send_StepDef
 {
 	private static final String SYSCONFIG_ScriptedExportConfigId = "de.metas.connecttransport.ScriptedExportConfigId";
 	private static final String PROCESS_SendFinalNow = "M_Tour_Instance_CT_SendFinalNow";
+	private static final String PROCESS_ReUpload = "M_Tour_Instance_CT_ReUpload";
 	private static final String PROCESS_ReleaseLock = "C_Order_CT_ReleaseLock";
 	private static final String PROCESS_ReEntryNightly = "CT_ReEntryNightly";
 	private static final String PSEUDO_TABLE_TourInstanceOfSend = "M_Tour_Instance";
@@ -398,7 +402,7 @@ public class CT_Send_StepDef
 	}
 
 	/**
-	 * Remembers the time the tour instance of a send was last finally sent ({@code CT_FinalSentAt}), to compare it after a final re-send.
+	 * Remembers the time the tour instance of a send was finally sent ({@code CT_FinalSentAt}), to compare it after a re-upload.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
@@ -414,18 +418,18 @@ public class CT_Send_StepDef
 	}
 
 	/**
-	 * Asserts that the {@code CT_FinalSentAt} of the tour instance of a send is later than the remembered one (the final re-send moved it).
+	 * Asserts that the {@code CT_FinalSentAt} of the tour instance of a send is still the remembered one (a re-upload does not move it).
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
 	 * <pre>{@code
-	 * Then CT: CT_FinalSentAt of the tour instance of send finalN is later than the remembered value
+	 * Then CT: CT_FinalSentAt of the tour instance of send finalN is still the remembered value
 	 * }</pre>
 	 */
-	@Then("^CT: CT_FinalSentAt of the tour instance of send (\\S+) is later than the remembered value$")
-	public void assertFinalSentAtMoved(@NonNull final String sendIdentifier)
+	@Then("^CT: CT_FinalSentAt of the tour instance of send (\\S+) is still the remembered value$")
+	public void assertFinalSentAtUnchanged(@NonNull final String sendIdentifier)
 	{
-		assertThat(getFinalSentAt(sendIdentifier)).as("CT_FinalSentAt").isAfter(rememberedFinalSentAt);
+		assertThat(getFinalSentAt(sendIdentifier)).as("CT_FinalSentAt").isEqualTo(rememberedFinalSentAt);
 	}
 
 	// ------------------------------------------------------------------------------------------------------------
@@ -639,13 +643,71 @@ public class CT_Send_StepDef
 	 * @cucumber.stepdef
 	 * @cucumber.example
 	 * <pre>{@code
-	 * Then CT: "send final now" for the tour instance of send finalN is rejected with de.metas.connecttransport.FinalResendNotPossible
+	 * Then CT: "send final now" for the tour instance of send finalN is rejected with de.metas.connecttransport.RunAlreadyFinallySent
 	 * }</pre>
 	 */
 	@Then("^CT: \"send final now\" for the tour instance of send (\\S+) is rejected with (\\S+)$")
 	public void sendFinalNowRejected(@NonNull final String sendIdentifier, @NonNull final String messageKey)
 	{
 		StepDefUtil.assertThrowsWithAdMessage(() -> sendFinalNow(sendIdentifier), AdMessageKey.of(messageKey));
+	}
+
+	/**
+	 * Runs the process "Connect-Transport re-upload" on the tour instance of a send (allowed once the run has a successful final send).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * When CT: "Connect-Transport re-upload" is run for the tour instance of send finalN
+	 * }</pre>
+	 */
+	@When("^CT: \"Connect-Transport re-upload\" is run for the tour instance of send (\\S+)$")
+	public void reUpload(@NonNull final String sendIdentifier)
+	{
+		runProcess(PROCESS_ReUpload, TableRecordReference.of(I_M_Tour_Instance.Table_Name, ctSendTable.get(sendIdentifier).getM_Tour_Instance_ID()), null);
+	}
+
+	/**
+	 * Records that picking started for a shipment schedule: a picking job with one line on that schedule (product, quantity, order and
+	 * partner taken from the schedule). Only the existence of the line matters to Connect-Transport; the job is stored completed so that it
+	 * does not show up as open work in the picking of other scenarios.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_ShipmentSchedule_StepDefData
+	 * @cucumber.example
+	 * <pre>{@code
+	 * And CT: picking started for shipment schedule schedule_order1
+	 * }</pre>
+	 */
+	@Given("^CT: picking started for shipment schedule (\\S+)$")
+	public void pickingStarted(@NonNull final String scheduleIdentifier)
+	{
+		final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(shipmentScheduleTable.get(scheduleIdentifier).getM_ShipmentSchedule_ID(), I_M_ShipmentSchedule.class);
+
+		final I_M_Picking_Job job = InterfaceWrapperHelper.newInstance(I_M_Picking_Job.class);
+		job.setAD_Org_ID(schedule.getAD_Org_ID());
+		job.setC_Order_ID(schedule.getC_Order_ID());
+		job.setC_BPartner_ID(schedule.getC_BPartner_ID());
+		job.setC_BPartner_Location_ID(schedule.getC_BPartner_Location_ID());
+		job.setPickingJobAggregationType(X_M_Picking_Job.PICKINGJOBAGGREGATIONTYPE_Sales_order);
+		job.setIsAllowPickingAnyHU(true);
+		job.setDocStatus(IDocument.STATUS_Completed);
+		job.setProcessed(true);
+		InterfaceWrapperHelper.saveRecord(job);
+
+		final I_M_Picking_Job_Line line = InterfaceWrapperHelper.newInstance(I_M_Picking_Job_Line.class);
+		line.setAD_Org_ID(schedule.getAD_Org_ID());
+		line.setM_Picking_Job_ID(job.getM_Picking_Job_ID());
+		line.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
+		line.setM_Product_ID(schedule.getM_Product_ID());
+		line.setC_UOM_ID(InterfaceWrapperHelper.load(schedule.getC_OrderLine_ID(), I_C_OrderLine.class).getC_UOM_ID());
+		line.setQtyToPick(schedule.getQtyOrdered());
+		line.setC_Order_ID(schedule.getC_Order_ID());
+		line.setC_OrderLine_ID(schedule.getC_OrderLine_ID());
+		line.setC_BPartner_ID(schedule.getC_BPartner_ID());
+		line.setC_BPartner_Location_ID(schedule.getC_BPartner_Location_ID());
+		line.setProcessed(true);
+		InterfaceWrapperHelper.saveRecord(line);
 	}
 
 	/**

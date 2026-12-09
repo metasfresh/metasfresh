@@ -61,6 +61,29 @@ public class CTReEntryServiceTest
 		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
 	}
 
+	/**
+	 * A planning that leaves its run by a CT cancel / CT failure / back-office release remembers that run date: the manual re-upload of
+	 * that run leaves it out (AC36, AC15). The nightly re-entry of a past run does not.
+	 */
+	@ParameterizedTest
+	@EnumSource(CTReEntryReason.class)
+	public void reset_remembersTheRunDateItLeaves_exceptNightly(final CTReEntryReason reason)
+	{
+		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true, true));
+
+		service.reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), reason);
+
+		refresh(planning);
+		if (reason == CTReEntryReason.NIGHTLY)
+		{
+			assertThat(planning.getCT_ReEntryFromRunDate()).isNull();
+		}
+		else
+		{
+			assertThat(planning.getCT_ReEntryFromRunDate()).isEqualTo(Timestamp.valueOf(LocalDate.of(2026, 11, 23).atStartOfDay()));
+		}
+	}
+
 	@ParameterizedTest
 	@EnumSource(CTReEntryReason.class)
 	public void reset_schedule_notReady_andUnlockedExceptNightly(final CTReEntryReason reason)

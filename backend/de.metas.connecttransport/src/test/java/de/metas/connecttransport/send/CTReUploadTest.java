@@ -1,0 +1,230 @@
+package de.metas.connecttransport.send;
+
+import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.I_CT_Tour;
+import de.metas.connecttransport.model.X_CT_Send;
+import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.handlingunits.model.I_M_Picking_Job_Line;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.tourplanning.model.I_M_Tour;
+import de.metas.tourplanning.model.I_M_Tour_Instance;
+import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_C_Order;
+import org.compiere.model.I_M_Delivery_Planning;
+import org.compiere.util.TimeUtil;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+
+import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
+import static org.adempiere.model.InterfaceWrapperHelper.refresh;
+import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * The manual re-upload after the final send (AC36, D24): when it is offered, and the notice to the dispatcher that labels already
+ * printed for an order in picking may be outdated. The notice follows the upload <b>success</b> (the external-system success callback),
+ * never the start of the export and never a failure.
+ */
+public class CTReUploadTest
+{
+	private static final LocalDate RUN_DATE = LocalDate.of(2026, 11, 23);
+	private static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
+	private static final Instant NOW = ZonedDateTime.parse("2026-11-23T16:00:00+01:00").toInstant();
+
+	private CTNotifier notifier;
+	private CTSendService sendService;
+	private I_M_Tour_Instance tourInstance;
+
+	@BeforeEach
+	public void init()
+	{
+		AdempiereTestHelper.get().init();
+		SystemTime.setFixedTimeSource(NOW.atZone(ZONE));
+
+		notifier = Mockito.mock(CTNotifier.class);
+		sendService = new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier);
+
+		final I_M_Tour tour = newInstance(I_M_Tour.class);
+		tour.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+		saveRecord(tour);
+		tourInstance = newInstance(I_M_Tour_Instance.class);
+		tourInstance.setM_Tour_ID(tour.getM_Tour_ID());
+		tourInstance.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE));
+		saveRecord(tourInstance);
+	}
+
+	@AfterEach
+	public void afterEach()
+	{
+		SystemTime.resetTimeSource();
+	}
+
+	// ---------------------------------------------------------------- notice after the re-upload
+
+	@Test
+	public void reUploadSuccess_orderInPicking_notifiesLabelsMayBeOutdated_orderNotInPicking_noNotice()
+	{
+		stampFinalSentAt();
+		final I_CT_Send reUpload = newSend(true);
+		// order A: two schedules in picking -> one notice for the order
+		final I_C_Order orderA = newOrder("ORD-A");
+		pickingStarted(newPlanning(newSchedule(orderA), reUpload));
+		pickingStarted(newPlanning(newSchedule(orderA), reUpload));
+		final I_C_Order orderB = newOrder("ORD-B");
+		newPlanning(newSchedule(orderB), reUpload);
+
+		sendService.markSendSuccess(reUpload);
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyAfterPickingStarted(
+				ArgumentMatchers.eq("ORD-A"),
+				ArgumentMatchers.argThat(reason -> reason.contains("re-uploaded to Connect-Transport") && reason.contains("reprint")));
+		Mockito.verify(notifier, Mockito.never()).notifyAfterPickingStarted(ArgumentMatchers.eq("ORD-B"), ArgumentMatchers.anyString());
+	}
+
+	@Test
+	public void reUploadError_orderInPicking_noNotice()
+	{
+		stampFinalSentAt();
+		final I_CT_Send reUpload = newSend(true);
+		pickingStarted(newPlanning(newSchedule(newOrder("ORD-A")), reUpload));
+
+		sendService.markSendError(reUpload, "SFTP down");
+
+		Mockito.verify(notifier, Mockito.never()).notifyAfterPickingStarted(ArgumentMatchers.anyString(), ArgumentMatchers.anyString());
+	}
+
+	@Test
+	public void firstFinalSendSuccess_orderInPicking_noNotice()
+	{
+		final I_CT_Send finalSend = newSend(false);
+		pickingStarted(newPlanning(newSchedule(newOrder("ORD-A")), finalSend));
+
+		sendService.markSendSuccess(finalSend);
+
+		Mockito.verify(notifier, Mockito.never()).notifyAfterPickingStarted(ArgumentMatchers.anyString(), ArgumentMatchers.anyString());
+		refresh(tourInstance);
+		assertThat(tourInstance.getCT_FinalSentAt()).isEqualTo(Timestamp.from(NOW));
+	}
+
+	/**
+	 * Two final sends of a run pending at once while the run is not finally sent yet (the automatic final send plus an early "send final now"):
+	 * the second success is not a re-upload. It sends no notice, even if picking started in between, and it does not move the final-sent time.
+	 */
+	@Test
+	public void secondPendingFinalSend_succeedingAfterTheFirst_isNotAReUpload()
+	{
+		final I_CT_Send automaticFinal = newSend(false);
+		final I_CT_Send sendFinalNow = newSend(false);
+		// "send final now" keyed the planning last, so the planning is in its file
+		final I_M_Delivery_Planning planning = newPlanning(newSchedule(newOrder("ORD-A")), sendFinalNow);
+
+		sendService.markSendSuccess(automaticFinal);
+		pickingStarted(planning);
+		SystemTime.setFixedTimeSource(NOW.plusSeconds(60).atZone(ZONE));
+		sendService.markSendSuccess(InterfaceWrapperHelper.load(sendFinalNow.getCT_Send_ID(), I_CT_Send.class));
+
+		Mockito.verify(notifier, Mockito.never()).notifyAfterPickingStarted(ArgumentMatchers.anyString(), ArgumentMatchers.anyString());
+		refresh(tourInstance);
+		refresh(planning);
+		assertThat(tourInstance.getCT_FinalSentAt()).as("set by the first success only").isEqualTo(Timestamp.from(NOW));
+		assertThat(planning.isCT_FinalSent()).isTrue();
+	}
+
+	// ---------------------------------------------------------------- when the re-upload is offered
+
+	@Test
+	public void reUpload_notOffered_whileTheRunIsNotFinallySent()
+	{
+		final CTFinalSendNow finalSendNow = newFinalSendNow();
+
+		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).isFalse();
+		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance)).isInstanceOf(AdempiereException.class);
+	}
+
+	@Test
+	public void reUpload_offered_afterTheFinalSend_alsoWithTourAssignedAndPickingStarted()
+	{
+		stampFinalSentAt();
+		final I_CT_Send finalSend = newSend(false);
+		pickingStarted(newPlanning(newSchedule(newOrder("ORD-A")), finalSend));
+		final I_CT_Tour ctTour = newInstance(I_CT_Tour.class);
+		ctTour.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
+		saveRecord(ctTour);
+
+		assertThat(newFinalSendNow().isReUploadAllowed(tourInstance)).isTrue();
+	}
+
+	// ---------------------------------------------------------------- fixtures
+
+	private CTFinalSendNow newFinalSendNow()
+	{
+		return new CTFinalSendNow(sendService, Mockito.mock(CTRunCalendar.class));
+	}
+
+	private void stampFinalSentAt()
+	{
+		tourInstance.setCT_FinalSentAt(Timestamp.from(NOW.minusSeconds(3600)));
+		saveRecord(tourInstance);
+	}
+
+	private I_CT_Send newSend(final boolean isReUpload)
+	{
+		final I_CT_Send send = newInstance(I_CT_Send.class);
+		send.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
+		send.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
+		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+		send.setIsCT_Final(true);
+		send.setIsCT_ReUpload(isReUpload);
+		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
+		saveRecord(send);
+		return send;
+	}
+
+	private static I_C_Order newOrder(final String documentNo)
+	{
+		final I_C_Order order = newInstance(I_C_Order.class);
+		order.setDocumentNo(documentNo);
+		saveRecord(order);
+		return order;
+	}
+
+	private static I_M_ShipmentSchedule newSchedule(final I_C_Order order)
+	{
+		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
+		schedule.setC_Order_ID(order.getC_Order_ID());
+		saveRecord(schedule);
+		return schedule;
+	}
+
+	private static I_M_Delivery_Planning newPlanning(final I_M_ShipmentSchedule schedule, final I_CT_Send send)
+	{
+		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);
+		planning.setCT_Send_ID(send.getCT_Send_ID());
+		planning.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
+		planning.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
+		planning.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+		planning.setCT_StopKey("KEY-" + schedule.getM_ShipmentSchedule_ID());
+		saveRecord(planning);
+		return planning;
+	}
+
+	private static void pickingStarted(final I_M_Delivery_Planning planning)
+	{
+		final I_M_Picking_Job_Line jobLine = newInstance(I_M_Picking_Job_Line.class);
+		jobLine.setM_ShipmentSchedule_ID(planning.getM_ShipmentSchedule_ID());
+		saveRecord(jobLine);
+	}
+}

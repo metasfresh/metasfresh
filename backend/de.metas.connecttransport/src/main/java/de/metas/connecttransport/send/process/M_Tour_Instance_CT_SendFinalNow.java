@@ -35,7 +35,7 @@ public class M_Tour_Instance_CT_SendFinalNow extends JavaProcess implements IPro
 		}
 		if (!finalSendNow.isAllowed(tourInstance))
 		{
-			return ProcessPreconditionsResolution.reject(CTFinalSendNow.MSG_FinalResendNotPossible);
+			return ProcessPreconditionsResolution.reject(CTFinalSendNow.MSG_RunAlreadyFinallySent);
 		}
 
 		return ProcessPreconditionsResolution.accept();

@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_Delivery_Planning, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -191618147L;
+	private static final long serialVersionUID = 101730462L;
 
     /** Standard Constructor */
     public X_M_Delivery_Planning (final Properties ctx, final int M_Delivery_Planning_ID, @Nullable final String trxName)
@@ -271,6 +271,18 @@ public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_
 	public java.sql.Timestamp getCT_LastEventAt() 
 	{
 		return get_ValueAsTimestamp(COLUMNNAME_CT_LastEventAt);
+	}
+
+	@Override
+	public void setCT_ReEntryFromRunDate (final @Nullable java.sql.Timestamp CT_ReEntryFromRunDate)
+	{
+		set_Value (COLUMNNAME_CT_ReEntryFromRunDate, CT_ReEntryFromRunDate);
+	}
+
+	@Override
+	public java.sql.Timestamp getCT_ReEntryFromRunDate() 
+	{
+		return get_ValueAsTimestamp(COLUMNNAME_CT_ReEntryFromRunDate);
 	}
 
 	@Override

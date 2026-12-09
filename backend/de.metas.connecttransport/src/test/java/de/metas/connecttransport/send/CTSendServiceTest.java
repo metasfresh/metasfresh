@@ -6,6 +6,9 @@ import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.connecttransport.reentry.CTReEntryReason;
+import de.metas.connecttransport.reentry.CTReEntryService;
+import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.connecttransport.send.json.JsonCTStopItem;
 import de.metas.deliveryplanning.DeliveryInstructionRepository;
@@ -28,6 +31,7 @@ import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.user.UserId;
 import de.metas.util.Services;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
@@ -60,11 +64,13 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.refresh;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 public class CTSendServiceTest
 {
@@ -416,28 +422,86 @@ public class CTSendServiceTest
 		assertThat(planning.getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_T);
 	}
 
-	// ---------------------------------------------------------------- final re-send
+	// ---------------------------------------------------------------- manual re-upload after the final send (AC36)
 
 	@Test
-	public void finalResend_selectsOnlyFinallySentPlannings_laterOrderNotAdded()
+	public void reUpload_sendsFinallySentAndLateOrders()
 	{
-		final ScheduleBuilder first = schedule();
+		final ScheduleBuilder first = schedule().orderNo("ORD-A");
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
-		final I_M_Delivery_Planning firstPlanning = currentPlanning(first);
-		firstPlanning.setIsCT_FinalSent(true);
-		saveRecord(firstPlanning);
-		final I_M_Tour_Instance instance = tourInstances(nightTour).get(0);
-		instance.setCT_FinalSentAt(new Timestamp(1));
-		saveRecord(instance);
-		assertThat(firstFinal.getSelection().getSelected()).hasSize(1);
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
+		assertThat(currentPlanning(first).isCT_FinalSent()).isTrue();
+		assertThat(tourInstances(nightTour).get(0).getCT_FinalSentAt()).isNotNull();
 
-		final ScheduleBuilder later = schedule(); // order entered after the first final send
+		final ScheduleBuilder later = schedule().orderNo("ORD-B"); // order entered after the final send, also after the cut-off
 
-		final CTSendResult resend = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		final CTSendResult reUpload = service.reUpload(due(MON, TUE, CTTourType.NIGHT, true));
 
-		assertThat(resend.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(first.id());
-		assertThat(InterfaceWrapperHelper.load(resend.getSendId(), I_CT_Send.class).getCT_StopCount()).isEqualTo(1);
-		assertThat(currentPlanningOrNull(later)).isNull();
+		assertThat(reUpload.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactlyInAnyOrder(first.id(), later.id());
+		final I_CT_Send send = InterfaceWrapperHelper.load(reUpload.getSendId(), I_CT_Send.class);
+		assertThat(send.getCT_StopCount()).as("one stop per address: A and B").isEqualTo(2);
+		assertThat(send.isCT_Final()).isTrue();
+		assertThat(send.isCT_ReUpload()).isTrue();
+		assertThat(currentPlanning(later).getCT_Send_ID()).isEqualTo(reUpload.getSendId());
+		assertThat(currentPlanning(first).getCT_Send_ID()).isEqualTo(reUpload.getSendId());
+		assertThat(currentPlanning(first).isCT_FinalSent()).as("stays finally sent").isTrue();
+	}
+
+	@Test
+	public void reUpload_leavesOutReleasedDeliveredCancelledAndClosedOrders()
+	{
+		final ScheduleBuilder open = schedule().orderNo("ORD-OPEN");
+		final ScheduleBuilder released = schedule().orderNo("ORD-RELEASED");
+		final ScheduleBuilder delivered = schedule().orderNo("ORD-DELIVERED");
+		final ScheduleBuilder cancelled = schedule().orderNo("ORD-CANCELLED");
+		final ScheduleBuilder closed = schedule().orderNo("ORD-CLOSED");
+		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
+
+		new CTReEntryService(Optional.empty()).reset(
+				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(released).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
+		setStatus(delivered, X_M_Delivery_Planning.CT_STATUS_D);
+		setStatus(cancelled, X_M_Delivery_Planning.CT_STATUS_C);
+		closed.closed(true);
+
+		final CTSendResult reUpload = service.reUpload(due(MON, TUE, CTTourType.NIGHT, true));
+
+		assertThat(reUpload.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(open.id());
+		assertThat(currentPlanning(released).getCT_Send_ID()).as("the released order is not in the re-upload").isLessThanOrEqualTo(0);
+		// the file itself: the delivered / cancelled / closed orders keep their stop key of the run, but they are not in this send's file
+		assertThat(service.getStopsJson(reUpload.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-OPEN");
+	}
+
+	@Test
+	public void reUpload_ofARunWithoutFinalSend_isRefused()
+	{
+		schedule();
+
+		assertThatThrownBy(() -> service.reUpload(due(MON, TUE, CTTourType.NIGHT, true))).isInstanceOf(AdempiereException.class);
+		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count()).as("no send created").isZero();
+	}
+
+	@Test
+	public void keyingAgain_clearsReEntryFromRunDate()
+	{
+		final ScheduleBuilder s = schedule();
+		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
+		new CTReEntryService(Optional.empty()).reset(
+				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(s).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
+		assertThat(TimeUtil.asLocalDate(currentPlanning(s).getCT_ReEntryFromRunDate())).isEqualTo(MON);
+
+		service.send(due(TUE, WED, CTTourType.NIGHT, false));
+
+		assertThat(TimeUtil.asLocalDate(currentPlanning(s).getCT_RunDate())).isEqualTo(TUE);
+		assertThat(currentPlanning(s).getCT_ReEntryFromRunDate()).as("keyed again for the next run").isNull();
+	}
+
+	private void setStatus(final ScheduleBuilder s, final String ctStatus)
+	{
+		final I_M_Delivery_Planning planning = currentPlanning(s);
+		planning.setCT_Status(ctStatus);
+		saveRecord(planning);
 	}
 
 	// ---------------------------------------------------------------- not-sendable notification

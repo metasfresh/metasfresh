@@ -160,21 +160,40 @@ public class CTLockTest
 		assertThat(scheduleC.isCT_Locked()).isFalse();
 	}
 
+	/**
+	 * The manual re-upload after the final send (AC36): its success locks the newly included (late) planning, the already locked one stays
+	 * locked, and the run's final-sent time is not moved.
+	 */
 	@Test
-	public void finalResendSuccess_restampsFinalSentAt()
+	public void reUploadSuccess_keepsFinalSentAt_locksNewlyIncludedPlannings()
 	{
 		final Timestamp firstFinalSentAt = Timestamp.from(NOW.minusSeconds(3600));
 		tourInstance.setCT_FinalSentAt(firstFinalSentAt);
 		saveRecord(tourInstance);
-		newSend(true, X_CT_Send.CT_SENDSTATUS_P);
-		final I_M_Delivery_Planning planning = newPlanning(newSchedule(), RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1");
-		planning.setIsCT_FinalSent(true);
-		saveRecord(planning);
+		final I_CT_Send reUpload = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
+		reUpload.setIsCT_ReUpload(true);
+		saveRecord(reUpload);
+		final I_M_ShipmentSchedule finallySentSchedule = newSchedule();
+		finallySentSchedule.setIsCT_Locked(true);
+		saveRecord(finallySentSchedule);
+		final I_M_Delivery_Planning finallySent = newPlanning(finallySentSchedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1", reUpload);
+		finallySent.setIsCT_FinalSent(true);
+		saveRecord(finallySent);
+		final I_M_ShipmentSchedule lateSchedule = newSchedule();
+		final I_M_Delivery_Planning late = newPlanning(lateSchedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-2", reUpload);
 
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
 		refresh(tourInstance);
-		assertThat(tourInstance.getCT_FinalSentAt()).isEqualTo(Timestamp.from(NOW));
+		refresh(finallySent);
+		refresh(finallySentSchedule);
+		refresh(late);
+		refresh(lateSchedule);
+		assertThat(tourInstance.getCT_FinalSentAt()).as("the re-upload does not move the final-sent time").isEqualTo(firstFinalSentAt);
+		assertThat(late.isCT_FinalSent()).isTrue();
+		assertThat(lateSchedule.isCT_Locked()).isTrue();
+		assertThat(finallySent.isCT_FinalSent()).isTrue();
+		assertThat(finallySentSchedule.isCT_Locked()).isTrue();
 	}
 
 	@Test
@@ -254,31 +273,26 @@ public class CTLockTest
 	}
 
 	@Test
-	public void sendFinalNow_finalSent_noTour_noPickingJob_isOfferedAsResend()
+	public void sendFinalNow_finalSent_noTour_noPickingJob_isNotOffered()
 	{
 		markFinallySent(newSchedule());
 
-		assertThat(newFinalSendNow().isAllowed(tourInstance)).isTrue();
+		assertNotOffered(newFinalSendNow());
 	}
 
 	@Test
-	public void sendFinalNow_finalSent_tourAssigned_isRejected()
+	public void sendFinalNow_finalSent_tourAssigned_isNotOffered()
 	{
 		markFinallySent(newSchedule());
 		final I_CT_Tour ctTour = newInstance(I_CT_Tour.class);
 		ctTour.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
 		saveRecord(ctTour);
 
-		final CTFinalSendNow finalSendNow = newFinalSendNow();
-
-		assertThat(finalSendNow.isAllowed(tourInstance)).isFalse();
-		assertThatThrownBy(() -> finalSendNow.assertAllowed(tourInstance))
-				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining(CTFinalSendNow.MSG_FinalResendNotPossible.toAD_Message());
+		assertNotOffered(newFinalSendNow());
 	}
 
 	@Test
-	public void sendFinalNow_finalSent_otherInstancesTourDoesNotBlock()
+	public void sendFinalNow_finalSent_otherInstancesTour_isNotOffered()
 	{
 		markFinallySent(newSchedule());
 		final I_M_Tour_Instance otherInstance = newInstance(I_M_Tour_Instance.class);
@@ -289,11 +303,11 @@ public class CTLockTest
 		ctTour.setM_Tour_Instance_ID(otherInstance.getM_Tour_Instance_ID());
 		saveRecord(ctTour);
 
-		assertThat(newFinalSendNow().isAllowed(tourInstance)).isTrue();
+		assertNotOffered(newFinalSendNow());
 	}
 
 	@Test
-	public void sendFinalNow_finalSent_pickingJobStarted_isRejected()
+	public void sendFinalNow_finalSent_pickingJobStarted_isNotOffered()
 	{
 		final I_M_ShipmentSchedule schedule = newSchedule();
 		markFinallySent(schedule);
@@ -301,12 +315,16 @@ public class CTLockTest
 		jobLine.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
 		saveRecord(jobLine);
 
-		final CTFinalSendNow finalSendNow = newFinalSendNow();
+		assertNotOffered(newFinalSendNow());
+	}
 
+	/** Once the run is finally sent, "send final now" is neither offered nor runnable: the manual re-upload is the only way to send again. */
+	private void assertNotOffered(final CTFinalSendNow finalSendNow)
+	{
 		assertThat(finalSendNow.isAllowed(tourInstance)).isFalse();
 		assertThatThrownBy(() -> finalSendNow.assertAllowed(tourInstance))
 				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining(CTFinalSendNow.MSG_FinalResendNotPossible.toAD_Message());
+				.hasMessageContaining(CTFinalSendNow.MSG_RunAlreadyFinallySent.toAD_Message());
 	}
 
 	@Test

@@ -105,8 +105,8 @@ public class CTScheduleSelector
 	}
 
 	/**
-	 * The line of one schedule for the given run, without applying any selection condition (used by the final re-send, which
-	 * selects by the planning's {@code IsCT_FinalSent} instead).
+	 * The line of one schedule for the given run, without applying any selection condition (used by the re-upload for the run's finally
+	 * sent schedules, which this selector skips).
 	 *
 	 * @return empty if the schedule's warehouse has no {@code CT_PlaceId}
 	 */
