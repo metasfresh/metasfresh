@@ -785,7 +785,7 @@ public class DesadvBL
 				.executeSync()
 				.getResult();
 
-		return result.getReportData();
+		return result.getSingleReportData();
 	}
 
 	public void setMinimumPercentage(@NonNull final I_EDI_Desadv desadv)
