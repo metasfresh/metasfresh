@@ -187,7 +187,7 @@ public class ShipmentScheduleBLTest
 
 			assertThatThrownBy(() -> shipmentScheduleBL.assertSalesOrderCanBeReactivated(salesOrderId))
 					.isInstanceOf(AdempiereException.class)
-					.hasMessageContaining(ShipmentScheduleBL.MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED.toAD_Message());
+					.hasMessageContaining(IShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
 		}
 
 		@Test
@@ -293,7 +293,7 @@ public class ShipmentScheduleBLTest
 
 			assertThatThrownBy(() -> shipmentScheduleBL.applyUserChangesInTrx(qtyToDeliverChange(schedule)))
 					.isInstanceOf(AdempiereException.class)
-					.hasMessageContaining(ShipmentScheduleBL.MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED.toAD_Message());
+					.hasMessageContaining(IShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
 		}
 
 		@Test

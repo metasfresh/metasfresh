@@ -34,6 +34,7 @@ import de.metas.inoutcandidate.api.impl.ShipmentScheduleHeaderAggregationKeyBuil
 import de.metas.inoutcandidate.async.CreateMissingShipmentSchedulesWorkpackageProcessor;
 import de.metas.inoutcandidate.exportaudit.APIExportStatus;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import de.metas.order.OrderId;
 import de.metas.order.OrderLineId;
@@ -194,6 +195,11 @@ public interface IShipmentScheduleBL extends ISingletonService
 	 * @return the order lines (of the sales candidates among them) whose shipment schedule is locked and still open for delivery
 	 */
 	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull IQueryBuilder<I_C_Invoice_Candidate> invoiceCandidates);
+
+	/**
+	 * Like {@link #retrieveOrderLineIdsWithCTLockedOpenSchedule(IQueryBuilder)}, for the given candidates.
+	 */
+	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull Set<InvoiceCandidateId> invoiceCandidateIds);
 
 	/**
 	 * For a user process that changes or closes all schedules of a selection: refuses the whole selection with

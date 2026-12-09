@@ -21,6 +21,7 @@ import de.metas.inoutcandidate.exportaudit.APIExportStatus;
 import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.interfaces.I_C_OrderLine;
+import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import de.metas.logging.LogManager;
 import de.metas.order.IOrderDAO;
@@ -254,6 +255,46 @@ public class ShipmentSchedulePA implements IShipmentSchedulePA
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID, orderId)
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_Processed, false)
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, true)
+				.anyMatch();
+	}
+
+	@Override
+	public ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull final IQueryBuilder<I_C_Invoice_Candidate> invoiceCandidates)
+	{
+		final IQuery<I_C_Invoice_Candidate> salesCandidates = invoiceCandidates.copy()
+				.addEqualsFilter(I_C_Invoice_Candidate.COLUMNNAME_IsSOTrx, true)
+				.create();
+
+		return queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, true)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_Processed, false)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsClosed, false)
+				.addInSubQueryFilter(I_M_ShipmentSchedule.COLUMNNAME_C_OrderLine_ID, I_C_Invoice_Candidate.COLUMNNAME_C_OrderLine_ID, salesCandidates)
+				.create()
+				.listDistinct(I_M_ShipmentSchedule.COLUMNNAME_C_OrderLine_ID, Integer.class)
+				.stream()
+				.map(OrderLineId::ofRepoId)
+				.collect(ImmutableSet.toImmutableSet());
+	}
+
+	@Override
+	public ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull final Set<InvoiceCandidateId> invoiceCandidateIds)
+	{
+		if (invoiceCandidateIds.isEmpty())
+		{
+			return ImmutableSet.of();
+		}
+
+		return retrieveOrderLineIdsWithCTLockedOpenSchedule(queryBL.createQueryBuilder(I_C_Invoice_Candidate.class)
+				.addInArrayFilter(I_C_Invoice_Candidate.COLUMNNAME_C_Invoice_Candidate_ID, invoiceCandidateIds));
+	}
+
+	@Override
+	public boolean anyCTLocked(@NonNull final IQueryBuilder<I_M_ShipmentSchedule> selection)
+	{
+		return selection.copy()
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, true)
+				.create()
 				.anyMatch();
 	}
 

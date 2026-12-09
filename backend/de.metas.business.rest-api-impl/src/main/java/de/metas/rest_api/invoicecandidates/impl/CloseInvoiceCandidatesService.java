@@ -4,6 +4,7 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableSet;
 import de.metas.common.rest_api.common.JsonExternalId;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
+import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.invoicecandidate.api.IInvoiceCandBL;
 import de.metas.invoicecandidate.api.IInvoiceCandDAO;
 import de.metas.invoicecandidate.api.InvoiceCandidateMultiQuery;
@@ -18,7 +19,6 @@ import de.metas.rest_api.utils.MetasfreshId;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
 import org.compiere.util.Env;
@@ -55,8 +55,7 @@ public class CloseInvoiceCandidatesService
 	private final IInvoiceCandDAO invoiceCandDAO = Services.get(IInvoiceCandDAO.class);
 	private final ITrxManager trxManager = Services.get(ITrxManager.class);
 	private final transient IInvoiceCandBL invoiceCandBL = Services.get(IInvoiceCandBL.class);
-	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 
 	@NonNull
 	private final InvoiceJsonConverters invoiceJsonConverters;
@@ -96,15 +95,9 @@ public class CloseInvoiceCandidatesService
 	 */
 	private ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull final List<I_C_Invoice_Candidate> invoiceCandidateRecords)
 	{
-		if (invoiceCandidateRecords.isEmpty())
-		{
-			return ImmutableSet.of();
-		}
-
-		return shipmentScheduleBL.retrieveOrderLineIdsWithCTLockedOpenSchedule(queryBL.createQueryBuilder(I_C_Invoice_Candidate.class)
-				.addInArrayFilter(I_C_Invoice_Candidate.COLUMNNAME_C_Invoice_Candidate_ID, invoiceCandidateRecords.stream()
-						.map(I_C_Invoice_Candidate::getC_Invoice_Candidate_ID)
-						.collect(ImmutableSet.toImmutableSet())));
+		return shipmentScheduleBL.retrieveOrderLineIdsWithCTLockedOpenSchedule(invoiceCandidateRecords.stream()
+				.map(record -> InvoiceCandidateId.ofRepoId(record.getC_Invoice_Candidate_ID()))
+				.collect(ImmutableSet.toImmutableSet()));
 	}
 
 	private JsonCloseInvoiceCandidatesResponseItem closeInvoiceCandidateRecord(

@@ -48,6 +48,8 @@ public class M_ShipmentSchedule_ChangeDeliveryDate extends JavaProcess implement
 
 	public static final String PARAM_PreparationDate = "PreparationDate";
 
+	@NonNull private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+
 	private Timestamp p_deliveryDate;
 	private Timestamp p_preparationDate = null;
 
@@ -82,14 +84,15 @@ public class M_ShipmentSchedule_ChangeDeliveryDate extends JavaProcess implement
 			}
 		}
 
-		final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
-
 		final IQueryFilter<I_M_ShipmentSchedule> userSelectionFilter = getProcessInfo().getQueryFilterOrElseFalse();
 		final IQueryBuilder<I_M_ShipmentSchedule> queryBuilderForShipmentSchedulesSelection = shipmentSchedulePA.createQueryForShipmentScheduleSelection(getCtx(), userSelectionFilter);
 
 		// The dates are written by a direct SQL update that no model interceptor sees, so the Connect-Transport lock is checked here;
 		// the filter also leaves out a schedule locked by a final send that commits after the check.
-		Services.get(IShipmentScheduleBL.class).assertNoneCTLocked(queryBuilderForShipmentSchedulesSelection);
+		if (shipmentSchedulePA.anyCTLocked(queryBuilderForShipmentSchedulesSelection))
+		{
+			throw new AdempiereException(IShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND);
+		}
 		queryBuilderForShipmentSchedulesSelection.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, false);
 
 		//
@@ -109,8 +112,6 @@ public class M_ShipmentSchedule_ChangeDeliveryDate extends JavaProcess implement
 	protected String doIt() throws Exception
 	{
 		final PInstanceId pinstanceId = getPinstanceId();
-
-		final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
 
 		// update delivery date
 		// no invalidation

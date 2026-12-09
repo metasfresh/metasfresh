@@ -44,7 +44,7 @@ public class C_Invoice_Candidate_Close extends JavaProcess implements IProcessPr
 {
 	private final transient IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final transient IInvoiceCandBL invoiceCandBL = Services.get(IInvoiceCandBL.class);
-	private final transient IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
+	@NonNull private final transient IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 
 	@Override
 	public ProcessPreconditionsResolution checkPreconditionsApplicable(@NonNull final IProcessPreconditionsContext context)
@@ -82,12 +82,12 @@ public class C_Invoice_Candidate_Close extends JavaProcess implements IProcessPr
 		final ProcessInfo processInfo = getProcessInfo();
 		final IQueryFilter<I_C_Invoice_Candidate> userSelectionFilter = processInfo.getQueryFilterOrElseFalse();
 
+		// don't make any "processed" filtering here, unless you really know what the "close"-BL does
 		return queryBL
 				.createQueryBuilder(I_C_Invoice_Candidate.class)
 				.filter(userSelectionFilter) // Apply the user selection filter
 				.addOnlyActiveRecordsFilter()
 				.addOnlyContextClient();
-		// don't make any "processed" filtering here, unless you really know what the "close"-BL does
 	}
 
 }

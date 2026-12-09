@@ -7,6 +7,7 @@ import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.interfaces.I_C_OrderLine;
+import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import de.metas.order.OrderId;
 import de.metas.order.OrderLineId;
@@ -64,6 +65,24 @@ public interface IShipmentSchedulePA extends ISingletonService
 
 	/** @return {@code true} if an unprocessed schedule of the order is locked by the Connect-Transport final send ({@code IsCT_Locked}) */
 	boolean existsCTLockedShipmentScheduleForOrder(@NonNull OrderId orderId);
+
+	/**
+	 * @param invoiceCandidates the query is copied, not modified; only its sales candidates are considered
+	 * @return the order lines of those candidates whose shipment schedule is locked by the Connect-Transport final send and still open
+	 * for delivery (not processed, not closed); one query
+	 */
+	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull IQueryBuilder<I_C_Invoice_Candidate> invoiceCandidates);
+
+	/**
+	 * Like {@link #retrieveOrderLineIdsWithCTLockedOpenSchedule(IQueryBuilder)}, for the given candidates.
+	 */
+	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull Set<InvoiceCandidateId> invoiceCandidateIds);
+
+	/**
+	 * @param selection the query is copied, not modified
+	 * @return {@code true} if the selection contains a schedule locked by the Connect-Transport final send
+	 */
+	boolean anyCTLocked(@NonNull IQueryBuilder<I_M_ShipmentSchedule> selection);
 
 	Set<ShipmentScheduleId> retrieveUnprocessedIdsByOrderId(OrderId orderId);
 

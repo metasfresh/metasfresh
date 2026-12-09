@@ -1,8 +1,8 @@
 package de.metas.inoutcandidate.modelvalidator;
 
 import com.google.common.collect.ImmutableSet;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.api.IShipmentScheduleUpdater;
-import de.metas.inoutcandidate.api.impl.ShipmentScheduleBL;
 import de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
@@ -88,7 +88,7 @@ class M_ShipmentSchedule_CTLockTest
 		assertThatThrownBy(() -> saveAsUserEdit(schedule))
 				.as(columnName)
 				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining(ShipmentScheduleBL.MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED.toAD_Message());
+				.hasMessageContaining(IShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
 	}
 
 	/**
@@ -189,7 +189,7 @@ class M_ShipmentSchedule_CTLockTest
 
 		assertThatThrownBy(() -> saveAsUserEdit(schedule))
 				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining(ShipmentScheduleBL.MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED.toAD_Message());
+				.hasMessageContaining(IShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
 	}
 
 	@Test

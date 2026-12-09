@@ -35,7 +35,7 @@ public class CTSendLookup
 
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final IADPInstanceDAO pInstanceDAO = Services.get(IADPInstanceDAO.class);
-	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 
 	@NonNull
 	public Optional<I_CT_Send> findByPInstanceId(@NonNull final PInstanceId pInstanceId)
