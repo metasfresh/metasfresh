@@ -82,8 +82,9 @@ function oneString(street, postcode, city, country) {
 	var parts = [];
 	var candidates = [street, postcode, city, country];
 	for (var i = 0; i < candidates.length; i++) {
-		if (!isBlank(candidates[i])) {
-			parts.push(str(candidates[i]).trim());
+		var part = str(candidates[i]).trim();
+		if (part !== '') {
+			parts.push(part);
 		}
 	}
 	return parts.join(' ');

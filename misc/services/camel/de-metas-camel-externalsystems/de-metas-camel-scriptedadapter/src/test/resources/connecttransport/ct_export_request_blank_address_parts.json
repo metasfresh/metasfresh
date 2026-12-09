@@ -1,0 +1,18 @@
+[
+  {
+    "stopKey": "20261206-N-1000005-D-0-12345",
+    "runDate": "2026-12-06", "deliveryDate": "2026-12-06", "tourType": "N", "direction": "D",
+    "weightKg": 9, "space": 1,
+    "depotName": "Depot Nord", "depotAddress1": "Musterstrasse 1", "depotPostal": "12345", "depotCity": " ", "depotCountryCode": "DE",
+    "depotPlaceId": "0-12345", "depotTimeEarliest": "16:00", "depotTimeLatest": "17:00",
+    "customerNo": "10005", "customerName": "Muster Reifen Blank",
+    "address1": "Talweg 4", "postal": "  ", "city": null, "countryCode": "AT",
+    "deliveryAgreementText": "Wie vertraglich vereinbart",
+    "orderNos": ["7000005"],
+    "priceInItemText": false,
+    "items": [
+      { "shipmentScheduleId": 600007, "orderNo": "7000005", "qty": 1, "productNo": "90000006", "productName": "235/45R18 98W SPORT", "brand": "Beispiel",
+        "gtin": "4000000000066", "unitGrossWeightKg": 9, "spaceQty": 1 }
+    ]
+  }
+]

@@ -41,6 +41,7 @@ class MetasfreshToConnectTransportJavaScriptTest
 {
 	private static final String REQUEST = "connecttransport/ct_export_request.json";
 	private static final String EXPECTED = "connecttransport/ct_export_expected.csv";
+	private static final String REQUEST_BLANK_ADDRESS_PARTS = "connecttransport/ct_export_request_blank_address_parts.json";
 
 	private JavaScriptTestHelper helper;
 
@@ -79,8 +80,8 @@ class MetasfreshToConnectTransportJavaScriptTest
 	@Test
 	void givenAddressParts_whenExecuteScript_thenOneStringIsStreetPostcodeCityCountryWithoutCommaAndEmptyPartIsLeftOut() throws IOException
 	{
-		final List<String> header = splitFields(normalizeEol(helper.executeScript(REQUEST)).split("\n")[0]);
 		final String[] lines = normalizeEol(helper.executeScript(REQUEST)).split("\n");
+		final List<String> header = splitFields(lines[0]);
 		final int aOneString = header.indexOf("A_ADDRESS_ONE_STRING");
 		final int zOneString = header.indexOf("Z_ADDRESS_ONE_STRING");
 
@@ -92,6 +93,17 @@ class MetasfreshToConnectTransportJavaScriptTest
 		// pickup row: sides swapped
 		assertThat(splitFields(lines[7]).get(aOneString)).isEqualTo("Retourweg 9 22222 Retourstadt DE");
 		assertThat(splitFields(lines[7]).get(zOneString)).isEqualTo("Musterstrasse 1 12345 Musterstadt DE");
+	}
+
+	@Test
+	void givenWhitespaceOnlyAndNullAddressParts_whenExecuteScript_thenOneStringHasNoDoubleSpace() throws IOException
+	{
+		final String[] lines = normalizeEol(helper.executeScript(REQUEST_BLANK_ADDRESS_PARTS)).split("\n");
+		final List<String> header = splitFields(lines[0]);
+
+		// depot city " " and customer postcode "  " are whitespace-only, customer city is null: all left out
+		assertThat(splitFields(lines[1]).get(header.indexOf("A_ADDRESS_ONE_STRING"))).isEqualTo("Musterstrasse 1 12345 DE");
+		assertThat(splitFields(lines[1]).get(header.indexOf("Z_ADDRESS_ONE_STRING"))).isEqualTo("Talweg 4 AT");
 	}
 
 	@Test
