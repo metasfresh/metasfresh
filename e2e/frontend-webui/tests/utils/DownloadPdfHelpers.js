@@ -30,6 +30,15 @@ export const openQuickActionsDropdown = async (page) => {
   await page.getByTestId('quick-action-dropdown-toggle').click();
 };
 
+/**
+ * Closes the quick-actions dropdown and waits until it is gone. It has no Escape handling, and a click outside
+ * clears the row selection (or is intercepted, as is the toggle while it is open): the toggle shortcut (Alt+L) closes it.
+ */
+export const closeQuickActionsDropdown = async (page) => {
+  await page.keyboard.press('Alt+L');
+  await page.locator('.quick-actions-dropdown').waitFor({ state: 'hidden', timeout: SLOW_ACTION_TIMEOUT });
+};
+
 export const closeActionsMenu = async (page) => {
   await page.keyboard.press('Escape');
   await page.locator(ACTIONS_MENU).waitFor({ state: 'hidden', timeout: SLOW_ACTION_TIMEOUT });
