@@ -1,8 +1,8 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import de.metas.bpartner.BPartnerId;
-import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
@@ -687,7 +687,7 @@ public class CTSendServiceTest
 		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService), invoker, notifier, invoiceEmailSource);
 	}
 
-	// ---------------------------------------------------------------- Z_EMAIL fallback chain (AC11)
+	// ---------------------------------------------------------------- Z_EMAIL fallback chain
 
 	@Test
 	public void email_tourNotificationEmailWins()
