@@ -28,6 +28,7 @@ import de.metas.cucumber.stepdefs.api.APIRequest;
 import de.metas.cucumber.stepdefs.api.RESTUtil;
 import de.metas.cucumber.stepdefs.deliveryplanning.M_Delivery_Planning_StepDefData;
 import de.metas.cucumber.stepdefs.externalsystem.ExternalSystem_Config_ScriptedExportConversion_StepDefData;
+import de.metas.cucumber.stepdefs.invoicecandidate.C_Invoice_Candidate_StepDefData;
 import de.metas.cucumber.stepdefs.order.C_OrderLine_StepDefData;
 import de.metas.cucumber.stepdefs.order.C_Order_StepDefData;
 import de.metas.cucumber.stepdefs.shipmentschedule.M_ShipmentSchedule_StepDefData;
@@ -42,11 +43,18 @@ import de.metas.i18n.BooleanWithReason;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.inoutcandidate.process.M_ShipmentSchedule_ChangeDeliveryDate;
+import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
+import de.metas.invoicecandidate.process.C_Invoice_Candidate_Close;
 import de.metas.organization.IOrgDAO;
 import de.metas.organization.OrgId;
 import de.metas.process.AdProcessId;
 import de.metas.process.IADProcessDAO;
+import de.metas.process.JavaProcess;
 import de.metas.process.ProcessInfo;
+import de.metas.security.IRoleDAO;
+import de.metas.security.Role;
+import de.metas.security.RoleId;
 import de.metas.shipping.ShipperId;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
@@ -76,6 +84,7 @@ import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_Shipper;
 import org.compiere.model.I_M_Warehouse;
 import org.compiere.model.POInfo;
+import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
 
 import java.math.BigDecimal;
@@ -120,6 +129,7 @@ public class CT_Send_StepDef
 	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
 	@NonNull private final IShipmentScheduleInvalidateBL shipmentScheduleInvalidateBL = Services.get(IShipmentScheduleInvalidateBL.class);
 	@NonNull private final IADProcessDAO adProcessDAO = Services.get(IADProcessDAO.class);
+	@NonNull private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
 	@NonNull private final CTRunCalendar runCalendar = SpringContextHolder.instance.getBean(CTRunCalendar.class);
 	@NonNull private final CTSendService sendService = SpringContextHolder.instance.getBean(CTSendService.class);
 	@NonNull private final CTFinalSendDeadlineMonitor deadlineMonitor = SpringContextHolder.instance.getBean(CTFinalSendDeadlineMonitor.class);
@@ -136,6 +146,7 @@ public class CT_Send_StepDef
 	@NonNull private final M_Product_StepDefData productTable;
 	@NonNull private final M_Tour_StepDefData tourTable;
 	@NonNull private final ExternalSystem_Config_ScriptedExportConversion_StepDefData scriptedCfgTable;
+	@NonNull private final C_Invoice_Candidate_StepDefData invoiceCandidateTable;
 
 	/** The highest {@code CT_Send_ID} that a "the new sends are" step has already reported. */
 	private int lastReportedSendId = 0;
@@ -766,6 +777,100 @@ public class CT_Send_StepDef
 		final I_M_ShipmentSchedule schedule = shipmentScheduleTable.get(scheduleIdentifier);
 		schedule.setIsClosed(true);
 		assertUserSaveRejectedByLock(schedule);
+	}
+
+	/**
+	 * Asserts that the user process "change delivery date" ({@code M_ShipmentSchedule_ChangeDeliveryDate}), run on the given shipment
+	 * schedule, is rejected because the schedule is locked by the CT final send, and that the schedule's delivery date override is unchanged.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Then CT: changing the delivery date of shipment schedule schedule1 to 2026-11-30 with the process is rejected because it is CT-locked
+	 * }</pre>
+	 */
+	@Then("^CT: changing the delivery date of shipment schedule (\\S+) to (\\S+) with the process is rejected because it is CT-locked$")
+	public void changeDeliveryDateProcessRejectedByLock(@NonNull final String scheduleIdentifier, @NonNull final String deliveryDate)
+	{
+		final I_M_ShipmentSchedule schedule = shipmentScheduleTable.get(scheduleIdentifier);
+		final Timestamp deliveryDateOverrideBefore = schedule.getDeliveryDate_Override();
+
+		StepDefUtil.assertThrowsWithAdMessage(
+				() -> runProcessOnSelection(
+						M_ShipmentSchedule_ChangeDeliveryDate.class,
+						ClientId.ofRepoId(schedule.getAD_Client_ID()),
+						I_M_ShipmentSchedule.Table_Name,
+						I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID + "=" + schedule.getM_ShipmentSchedule_ID(),
+						processInfo -> processInfo.addParameter(M_ShipmentSchedule_ChangeDeliveryDate.PARAM_DeliveryDate, TimeUtil.asTimestamp(LocalDate.parse(deliveryDate)))),
+				CT_LOCKED);
+
+		InterfaceWrapperHelper.refresh(schedule);
+		assertThat(schedule.getDeliveryDate_Override()).as("DeliveryDate_Override of %s", scheduleIdentifier).isEqualTo(deliveryDateOverrideBefore);
+	}
+
+	/**
+	 * Asserts that the user process "close invoice candidates" ({@code C_Invoice_Candidate_Close}), run on the given invoice candidate of a
+	 * sales order line, is rejected because the line's shipment schedule is locked by the CT final send; the candidate and the shipment
+	 * schedule stay open.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Then CT: closing invoice candidate ic1 with the process is rejected because it is CT-locked
+	 * }</pre>
+	 */
+	@Then("^CT: closing invoice candidate (\\S+) with the process is rejected because it is CT-locked$")
+	public void closeInvoiceCandidateProcessRejectedByLock(@NonNull final String invoiceCandidateIdentifier)
+	{
+		final I_C_Invoice_Candidate candidate = invoiceCandidateTable.get(invoiceCandidateIdentifier);
+
+		StepDefUtil.assertThrowsWithAdMessage(
+				() -> runProcessOnSelection(
+						C_Invoice_Candidate_Close.class,
+						ClientId.ofRepoId(candidate.getAD_Client_ID()),
+						I_C_Invoice_Candidate.Table_Name,
+						I_C_Invoice_Candidate.COLUMNNAME_C_Invoice_Candidate_ID + "=" + candidate.getC_Invoice_Candidate_ID(),
+						processInfo -> {}),
+				CT_LOCKED);
+
+		InterfaceWrapperHelper.refresh(candidate);
+		assertThat(candidate.getProcessed_Override()).as("Processed_Override of %s", invoiceCandidateIdentifier).isNotEqualTo("Y");
+	}
+
+	/**
+	 * Runs a user process on a selection, the way the WebUI does: synchronously, under the record's client and the {@code WebUI} role.
+	 */
+	private void runProcessOnSelection(
+			@NonNull final Class<? extends JavaProcess> processClass,
+			@NonNull final ClientId clientId,
+			@NonNull final String tableName,
+			@NonNull final String whereClause,
+			@NonNull final java.util.function.Consumer<ProcessInfo.ProcessInfoBuilder> parameters)
+	{
+		final AdProcessId processId = adProcessDAO.retrieveProcessIdByClass(processClass);
+		assertThat(processId).as("AD_Process of %s", processClass.getSimpleName()).isNotNull();
+
+		final RoleId roleId = roleDAO.getUserRoles(Env.getLoggedUserId())
+				.stream()
+				.filter(role -> "WebUI".equals(role.getName()))
+				.map(Role::getId)
+				.findFirst()
+				.orElseThrow(() -> new AdempiereException("WebUI role not found for the logged-in user"));
+
+		final ProcessInfo.ProcessInfoBuilder processInfo = ProcessInfo.builder()
+				.setAD_Process_ID(processId.getRepoId())
+				.setClientId(clientId)
+				.setRoleId(roleId)
+				.setCreateTemporaryCtx()
+				.setTableName(tableName)
+				.setWhereClause(whereClause);
+		parameters.accept(processInfo);
+
+		processInfo.buildAndPrepareExecution()
+				.switchContextWhenRunning()
+				.executeSync()
+				.getResult()
+				.propagateErrorIfAny();
 	}
 
 	private static void assertUserSaveRejectedByLock(@NonNull final I_M_ShipmentSchedule schedule)

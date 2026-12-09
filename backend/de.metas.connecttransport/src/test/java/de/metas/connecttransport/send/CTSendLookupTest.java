@@ -146,8 +146,8 @@ public class CTSendLookupTest
 	}
 
 	/**
-	 * The config id may also arrive as a text parameter ({@code P_String}, e.g. when the invocation is re-created via the REST
-	 * or housekeeping path); it must still be recognized as the Connect-Transport config.
+	 * The config id may also arrive as a text parameter ({@code P_String}, e.g. when the invocation is created via the REST
+	 * path); it must still be recognized as the Connect-Transport config.
 	 */
 	@Test
 	public void configIdStoredAsString_matches()

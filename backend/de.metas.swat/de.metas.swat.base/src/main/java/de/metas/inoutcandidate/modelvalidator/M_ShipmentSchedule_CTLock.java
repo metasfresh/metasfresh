@@ -1,7 +1,6 @@
 package de.metas.inoutcandidate.modelvalidator;
 
 import de.metas.inoutcandidate.api.IShipmentScheduleUpdater;
-import de.metas.inoutcandidate.api.impl.ShipmentScheduleBL;
 import de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
@@ -11,23 +10,13 @@ import org.compiere.model.ModelValidator;
 import org.springframework.stereotype.Component;
 
 /**
- * While a shipment schedule is locked by the Connect-Transport final send ({@code IsCT_Locked = Y}), a USER must not change
- * its delivery data any more: the ten override columns and closing the schedule are rejected (see {@link ShipmentScheduleCTLockGuard}).
+ * Refuses a user's change of a shipment schedule locked by the Connect-Transport final send ({@link ShipmentScheduleCTLockGuard}),
+ * for saves from a window ({@code ifUIAction = true}: the WebUI marks the PO as a manual user action). Non-window saves are system
+ * writes or check the guard themselves.
  * <p>
- * This interceptor covers a user's save from a window ({@code ifUIAction = true}: the WebUI marks the PO as a manual user action).
- * The user paths that do not save from a window call the guard themselves ({@link ShipmentScheduleBL#applyUserChangesInTrx},
- * {@link ShipmentScheduleBL#applyShipmentScheduleChanges}, the "close shipment schedules" process). SYSTEM writes are not user
- * changes and pass: e.g. the auto-close of partially shipped schedules on shipment completion, the {@code DeliveryDate_Override}
- * pinned by the delivery-planning shipment generation, closing the schedule of a rejected pick.
- * <p>
- * The Connect-Transport code's own writes (the {@code IsCT_*} flags, re-entry) touch none of these columns and pass.
- * <p>
- * The shipment-schedule recompute ({@link IShipmentScheduleUpdater}) is a SYSTEM process that legitimately rewrites some of
- * these override columns as bookkeeping (e.g. {@code ShipmentScheduleQtysHelper} clears {@code QtyToDeliver_Override} once the
- * overridden qty has shipped; {@code ShipmentScheduleUpdater} fills {@code PreparationDate_Override} from a delivery-date
- * override). Its writes are no UI actions; the guard is additionally skipped while the updater is running, so that a recompute
- * triggered within a user's window save cannot fail — otherwise the recompute work package throws, its batch rolls back, and
- * the schedule stays flagged in {@code M_ShipmentSchedule_Recompute} and retries forever.
+ * The guard is also skipped while the shipment-schedule recompute ({@link IShipmentScheduleUpdater}) runs: it rewrites some override
+ * columns as bookkeeping (e.g. clears {@code QtyToDeliver_Override} once the overridden qty has shipped), and a failure there would
+ * roll back its work package and keep the schedule flagged for recompute forever.
  */
 @Interceptor(I_M_ShipmentSchedule.class)
 @Component

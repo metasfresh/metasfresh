@@ -204,9 +204,8 @@ public class ShipmentScheduleBLTest
 	}
 
 	/**
-	 * The user-change paths that do not go through a window save (the WebUI shipment-candidates editor and the
-	 * best-before process via {@code applyUserChangesInTrx}; the shipments REST API via {@code applyShipmentScheduleChanges})
-	 * are refused on a schedule locked by the Connect-Transport final send, with the same message as a window edit.
+	 * User change requests ({@code applyUserChangesInTrx}) are refused on a schedule locked by the Connect-Transport final send, with
+	 * the same message as a window edit; shipping the order ({@code applyShipmentScheduleChanges}) and system closes pass.
 	 */
 	@Nested
 	class userChangesWhileCTLocked
@@ -217,6 +216,13 @@ public class ShipmentScheduleBLTest
 			schedule.setIsCT_Locked(locked);
 			saveRecord(schedule);
 			return schedule;
+		}
+
+		private void registerCTLockInterceptor()
+		{
+			final de.metas.inoutcandidate.api.IShipmentScheduleUpdater updater = Mockito.mock(de.metas.inoutcandidate.api.IShipmentScheduleUpdater.class);
+			Services.registerService(de.metas.inoutcandidate.api.IShipmentScheduleUpdater.class, updater);
+			org.adempiere.ad.wrapper.POJOLookupMap.get().addModelValidator(new de.metas.inoutcandidate.modelvalidator.M_ShipmentSchedule_CTLock());
 		}
 
 		private ShipmentScheduleId idOf(final I_M_ShipmentSchedule schedule)
@@ -240,20 +246,24 @@ public class ShipmentScheduleBLTest
 					.build()));
 		}
 
+		/**
+		 * Creating a shipment over REST writes the shipment's movement date as {@code DeliveryDate_Override}: that is shipping the
+		 * order (the goods leave at the loading scan, after the final send), so the lock must not block it.
+		 */
 		@Test
-		void apiChange_lockedSchedule_rejected()
+		void shipmentCreationChange_lockedSchedule_applied()
 		{
 			final I_M_ShipmentSchedule schedule = newSchedule(true);
+			registerCTLockInterceptor();
 
-			assertThatThrownBy(() -> shipmentScheduleBL.applyShipmentScheduleChanges(deliveryDateChange(schedule)))
-					.isInstanceOf(AdempiereException.class)
-					.hasMessageContaining(ShipmentScheduleBL.MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED.toAD_Message());
+			shipmentScheduleBL.applyShipmentScheduleChanges(deliveryDateChange(schedule));
+
 			refresh(schedule);
-			assertThat(schedule.getDeliveryDate_Override()).as("the refused change is not saved").isNull();
+			assertThat(schedule.getDeliveryDate_Override()).isNotNull();
 		}
 
 		@Test
-		void apiChange_unlockedSchedule_applied()
+		void shipmentCreationChange_unlockedSchedule_applied()
 		{
 			final I_M_ShipmentSchedule schedule = newSchedule(false);
 
@@ -285,6 +295,41 @@ public class ShipmentScheduleBLTest
 							.build()))))
 					.as("the catch-weight qty is not one of the locked columns")
 					.doesNotThrowAnyException();
+		}
+
+		/**
+		 * A system close (e.g. the REST out-of-stock notice) of a locked schedule passes, and is logged at INFO with the schedule id.
+		 */
+		@Test
+		void systemClose_lockedSchedule_closedAndLogged()
+		{
+			final I_M_ShipmentSchedule schedule = newSchedule(true);
+			registerCTLockInterceptor();
+
+			final ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger)org.slf4j.LoggerFactory.getLogger(ShipmentScheduleBL.class);
+			final ch.qos.logback.classic.Level previousLevel = logger.getLevel();
+			final ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender = new ch.qos.logback.core.read.ListAppender<>();
+			appender.start();
+			logger.addAppender(appender);
+			logger.setLevel(ch.qos.logback.classic.Level.INFO);
+			try
+			{
+				shipmentScheduleBL.closeShipmentSchedule(idOf(schedule));
+			}
+			finally
+			{
+				logger.detachAppender(appender);
+				logger.setLevel(previousLevel);
+			}
+
+			refresh(schedule);
+			assertThat(schedule.isClosed()).isTrue();
+			assertThat(appender.list)
+					.filteredOn(event -> event.getLevel() == ch.qos.logback.classic.Level.INFO)
+					.extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+					.anySatisfy(message -> assertThat(message)
+							.contains("CT-locked")
+							.contains(String.valueOf(schedule.getM_ShipmentSchedule_ID())));
 		}
 
 		@Test

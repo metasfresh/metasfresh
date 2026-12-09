@@ -230,7 +230,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
   Scenario: Final send locks the orders only after the upload succeeded; the locked order cannot be reactivated, voided or closed
   _Given an order, When the final send is made and its upload is reported OK
   _Then plannings are final-sent, the schedule is locked and the tour instance carries the final-sent time
-  _And reactivating, voiding, closing the order and closing the schedule are rejected
+  _And reactivating, voiding, closing the order, closing the schedule, re-dating it and closing its invoice candidate are rejected
     Given metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
       | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
@@ -274,6 +274,14 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_ShipmentSchedule_ID |
       | schedule_order1       |
     Then the M_ShipmentSchedule_CloseShipmentSchedules process is rejected with error code "CT_LOCKED_BY_FINAL_SEND"
+    And CT: changing the delivery date of shipment schedule schedule_order1 to 2026-11-30 with the process is rejected because it is CT-locked
+    And after not more than 120s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier |
+      | ic_order1                         | line_order1               |
+    And CT: closing invoice candidate ic_order1 with the process is rejected because it is CT-locked
+    And after not more than 30s, validate shipment schedules:
+      | M_ShipmentSchedule_ID | IsClosed |
+      | schedule_order1       | false    |
 
   @Id:S34380_TC5
   Scenario Outline: Every delivery override of a locked shipment schedule is rejected (<column>)

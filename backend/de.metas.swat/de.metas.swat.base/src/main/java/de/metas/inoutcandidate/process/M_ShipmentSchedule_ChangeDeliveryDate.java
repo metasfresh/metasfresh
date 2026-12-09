@@ -30,6 +30,7 @@ import org.adempiere.ad.dao.IQueryFilter;
 import org.adempiere.exceptions.AdempiereException;
 
 import de.metas.inoutcandidate.api.IShipmentSchedulePA;
+import de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.process.IProcessPrecondition;
 import de.metas.process.IProcessPreconditionsContext;
@@ -85,6 +86,9 @@ public class M_ShipmentSchedule_ChangeDeliveryDate extends JavaProcess implement
 
 		final IQueryFilter<I_M_ShipmentSchedule> userSelectionFilter = getProcessInfo().getQueryFilterOrElseFalse();
 		final IQueryBuilder<I_M_ShipmentSchedule> queryBuilderForShipmentSchedulesSelection = shipmentSchedulePA.createQueryForShipmentScheduleSelection(getCtx(), userSelectionFilter);
+
+		// The dates are written by a direct SQL update that no model interceptor sees, so the Connect-Transport lock is checked here.
+		ShipmentScheduleCTLockGuard.assertNoneLocked(queryBuilderForShipmentSchedulesSelection);
 
 		//
 		// Create selection and return how many items were added

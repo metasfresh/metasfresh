@@ -305,6 +305,12 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 	@Override
 	public void closeShipmentSchedule(@NonNull final I_M_ShipmentSchedule scheduleRecord)
 	{
+		if (scheduleRecord.isCT_Locked())
+		{
+			// a system close (e.g. shipment completion, an out-of-stock notice) records what physically happened and passes the
+			// Connect-Transport lock; user closes are refused before they get here (ShipmentScheduleCTLockGuard)
+			logger.info("Closing CT-locked shipment schedule M_ShipmentSchedule_ID={} by a system close", scheduleRecord.getM_ShipmentSchedule_ID());
+		}
 		scheduleRecord.setIsClosed(true);
 		save(scheduleRecord);
 	}
@@ -791,7 +797,9 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 			shipmentSchedule.setM_Shipper_ID(request.getShipperId().getRepoId());
 		}
 
-		ShipmentScheduleCTLockGuard.assertUserMayChange(shipmentSchedule);
+		// No Connect-Transport lock check here: every caller creates a shipment (REST create-shipments, its movement date goes to
+		// DeliveryDate_Override). That is shipping the order, which happens at the loading scan after the final send, so a locked
+		// order must still be shippable.
 
 		if (request.isDoNotInvalidateOnChange())
 		{

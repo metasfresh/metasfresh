@@ -1,5 +1,6 @@
 package de.metas.rest_api.invoicecandidates.impl;
 
+import de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard;
 import de.metas.common.rest_api.common.JsonExternalId;
 import de.metas.invoicecandidate.api.IInvoiceCandBL;
 import de.metas.invoicecandidate.api.IInvoiceCandDAO;
@@ -91,6 +92,9 @@ public class CloseInvoiceCandidatesService
 
 		try
 		{
+			// closing a sales candidate closes its shipment schedules: an external close request must not close one locked by the
+			// Connect-Transport final send (like the user process C_Invoice_Candidate_Close)
+			ShipmentScheduleCTLockGuard.assertUserMayCloseShipmentSchedulesOf(invoiceCandidateRecord);
 			invoiceCandBL.closeInvoiceCandidate(invoiceCandidateRecord);
 			responseItemBuilder.status(JsonCloseInvoiceCandidatesResponseItem.CloseInvoiceCandidateStatus.Closed);
 		}

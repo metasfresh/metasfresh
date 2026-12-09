@@ -1,7 +1,9 @@
 package de.metas.inoutcandidate.modelvalidator;
 
 import de.metas.inoutcandidate.api.IShipmentScheduleUpdater;
+import com.google.common.collect.ImmutableSet;
 import de.metas.inoutcandidate.api.impl.ShipmentScheduleBL;
+import de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
 import org.adempiere.exceptions.AdempiereException;
@@ -115,7 +117,18 @@ class M_ShipmentSchedule_CTLockTest
 
 		assertThat(modelChange.ifUIAction()).as("only a user's save from a window is guarded; system writes pass").isTrue();
 		assertThat(modelChange.timings()).containsExactly(ModelValidator.TYPE_BEFORE_CHANGE);
-		assertThat(modelChange.ifColumnsChanged()).containsExactlyInAnyOrder(
+		assertThat(modelChange.ifColumnsChanged())
+				.as("the annotation watches exactly the guard's locked columns plus IsClosed")
+				.containsExactlyInAnyOrderElementsOf(ImmutableSet.<String>builder()
+						.addAll(ShipmentScheduleCTLockGuard.getLockedColumns())
+						.add(I_M_ShipmentSchedule.COLUMNNAME_IsClosed)
+						.build());
+	}
+
+	@Test
+	void lockedColumns_areTheTenDeliveryOverrides()
+	{
+		assertThat(ShipmentScheduleCTLockGuard.getLockedColumns()).containsExactlyInAnyOrder(
 				I_M_ShipmentSchedule.COLUMNNAME_QtyOrdered_Override,
 				I_M_ShipmentSchedule.COLUMNNAME_QtyToDeliver_Override,
 				I_M_ShipmentSchedule.COLUMNNAME_DeliveryDate_Override,
@@ -125,8 +138,7 @@ class M_ShipmentSchedule_CTLockTest
 				I_M_ShipmentSchedule.COLUMNNAME_M_Warehouse_Override_ID,
 				I_M_ShipmentSchedule.COLUMNNAME_DeliveryRule_Override,
 				I_M_ShipmentSchedule.COLUMNNAME_DeliveryViaRule_Override,
-				I_M_ShipmentSchedule.COLUMNNAME_M_Shipper_ID,
-				I_M_ShipmentSchedule.COLUMNNAME_IsClosed);
+				I_M_ShipmentSchedule.COLUMNNAME_M_Shipper_ID);
 	}
 
 	@ParameterizedTest(name = "{0}")

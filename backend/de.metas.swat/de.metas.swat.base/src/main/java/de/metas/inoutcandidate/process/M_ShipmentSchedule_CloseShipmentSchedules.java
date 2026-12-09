@@ -40,7 +40,7 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.i18n.AdMessageKey;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.api.IShipmentSchedulePA;
-import de.metas.inoutcandidate.api.impl.ShipmentScheduleBL;
+import de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.inoutcandidate.spi.IShipmentSchedulePickingInfoService;
 import de.metas.order.IOrderDAO;
@@ -80,9 +80,8 @@ public class M_ShipmentSchedule_CloseShipmentSchedules extends JavaProcess
 		// unfinished (Drafted) picking job, reject the whole close and close NOTHING.
 		assertNoOffendingSchedules(userSelectionFilter);
 
-		// 1b) Closing a schedule locked by the Connect-Transport final send is a user change the lock refuses. The lock
-		// interceptor guards only saves from a window, so this user process checks it itself (all-or-nothing as above).
-		assertNoCTLockedSchedules(userSelectionFilter);
+		// 1b) Closing a schedule locked by the Connect-Transport final send is a user change the lock refuses (all-or-nothing as above).
+		ShipmentScheduleCTLockGuard.assertNoneLocked(shipmentSchedulePA.createQueryForShipmentScheduleSelection(getCtx(), userSelectionFilter));
 
 		// 2) Close the eligible schedules. Two guards, both as folded subquery/SQL filters so they re-evaluate against
 		// live DB state (this is a SEPARATE query execution from the check above — re-applying the unfinished-picking
@@ -112,18 +111,6 @@ public class M_ShipmentSchedule_CloseShipmentSchedules extends JavaProcess
 		}
 
 		return MSG_OK;
-	}
-
-	private void assertNoCTLockedSchedules(final IQueryFilter<I_M_ShipmentSchedule> userSelectionFilter)
-	{
-		final boolean anyLocked = shipmentSchedulePA.createQueryForShipmentScheduleSelection(getCtx(), userSelectionFilter)
-				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, true)
-				.create()
-				.anyMatch();
-		if (anyLocked)
-		{
-			throw new AdempiereException(ShipmentScheduleBL.MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_CT_LOCKED);
-		}
 	}
 
 	/**
