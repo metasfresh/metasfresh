@@ -78,8 +78,15 @@ function runDateDe(stop) {
 	return d[2] + '.' + d[1] + '.' + d[0];
 }
 
-function oneString(street, postcode, city) {
-	return str(street) + ', ' + str(postcode) + ' ' + str(city);
+function oneString(street, postcode, city, country) {
+	var parts = [];
+	var candidates = [street, postcode, city, country];
+	for (var i = 0; i < candidates.length; i++) {
+		if (!isBlank(candidates[i])) {
+			parts.push(str(candidates[i]).trim());
+		}
+	}
+	return parts.join(' ');
 }
 
 function orderDescription(stop) {
@@ -130,7 +137,7 @@ function fillParty(row, side, party) {
 	row[side + '_ADDRESS_POSTCODE'] = party.postcode;
 	row[side + '_ADDRESS_CITY'] = party.city;
 	row[side + '_ADDRESS_COUNTRYCODE'] = party.country;
-	row[side + '_ADDRESS_ONE_STRING'] = oneString(party.street, party.postcode, party.city);
+	row[side + '_ADDRESS_ONE_STRING'] = oneString(party.street, party.postcode, party.city, party.country);
 }
 
 function buildRow(stop, item) {

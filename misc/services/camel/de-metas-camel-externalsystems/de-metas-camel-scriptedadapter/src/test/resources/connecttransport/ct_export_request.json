@@ -47,7 +47,7 @@
     "depotName": "Depot Nord", "depotAddress1": "Musterstrasse 1", "depotPostal": "12345", "depotCity": "Musterstadt", "depotCountryCode": "DE",
     "depotPlaceId": "0-12345", "depotTimeEarliest": "16:00", "depotTimeLatest": "17:00",
     "customerNo": "10003", "customerName": "Muster Reifen Tirol",
-    "address1": "Bergstrasse 3", "postal": "6020", "city": "Innsbruck", "countryCode": "AT",
+    "address1": "Bergstrasse 3", "postal": "6020", "city": "", "countryCode": "AT",
     "deliveryAgreementText": "Wie vertraglich vereinbart",
     "orderNos": ["7000004"],
     "priceInItemText": false,

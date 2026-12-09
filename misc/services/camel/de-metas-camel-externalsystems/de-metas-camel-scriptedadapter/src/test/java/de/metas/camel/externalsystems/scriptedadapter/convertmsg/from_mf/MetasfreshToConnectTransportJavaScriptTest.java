@@ -77,6 +77,24 @@ class MetasfreshToConnectTransportJavaScriptTest
 	}
 
 	@Test
+	void givenAddressParts_whenExecuteScript_thenOneStringIsStreetPostcodeCityCountryWithoutCommaAndEmptyPartIsLeftOut() throws IOException
+	{
+		final List<String> header = splitFields(normalizeEol(helper.executeScript(REQUEST)).split("\n")[0]);
+		final String[] lines = normalizeEol(helper.executeScript(REQUEST)).split("\n");
+		final int aOneString = header.indexOf("A_ADDRESS_ONE_STRING");
+		final int zOneString = header.indexOf("Z_ADDRESS_ONE_STRING");
+
+		// delivery row: depot side and customer side
+		assertThat(splitFields(lines[1]).get(aOneString)).isEqualTo("Musterstrasse 1 12345 Musterstadt DE");
+		assertThat(splitFields(lines[1]).get(zOneString)).isEqualTo("Beispielweg 5 54321 Beispieldorf DE");
+		// delivery row without customer city: no double space
+		assertThat(splitFields(lines[6]).get(zOneString)).isEqualTo("Bergstrasse 3 6020 AT");
+		// pickup row: sides swapped
+		assertThat(splitFields(lines[7]).get(aOneString)).isEqualTo("Retourweg 9 22222 Retourstadt DE");
+		assertThat(splitFields(lines[7]).get(zOneString)).isEqualTo("Musterstrasse 1 12345 Musterstadt DE");
+	}
+
+	@Test
 	void givenRowWithQuotedSeparator_whenSplitFields_thenQuotedSeparatorIsNotCounted()
 	{
 		assertThat(splitFields("a|\"x \"\"q\"\" | y\"|c")).containsExactly("a", "\"x \"\"q\"\" | y\"", "c");
