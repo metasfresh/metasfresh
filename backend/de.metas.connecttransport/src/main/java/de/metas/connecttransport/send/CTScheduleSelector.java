@@ -220,7 +220,12 @@ public class CTScheduleSelector
 				&& dueSend.getRunDate().equals(TimeUtil.asLocalDate(currentPlanning.getCT_ReEntryFromRunDate()));
 	}
 
-	private BigDecimal computeOpenQty(final I_M_ShipmentSchedule schedule)
+	/**
+	 * Also used by the re-upload for the run's finally sent schedules.
+	 *
+	 * @return the open quantity of the schedule: effective {@code QtyOrdered} minus {@code QtyDelivered} (regardless of stock)
+	 */
+	BigDecimal computeOpenQty(@NonNull final I_M_ShipmentSchedule schedule)
 	{
 		final BigDecimal qtyDelivered = CoalesceUtil.coalesce(schedule.getQtyDelivered(), BigDecimal.ZERO);
 		return scheduleEffectiveBL.computeQtyOrdered(schedule).subtract(qtyDelivered);

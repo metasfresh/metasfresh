@@ -476,13 +476,16 @@ public class CTSendService
 		return new CTSelection(ImmutableList.copyOf(lines.values()), due.getNotSendableAddress(), ImmutableList.copyOf(warehouseWithoutPlaceId), due.getWithoutTourType());
 	}
 
-	private static boolean isScheduleOpen(@Nullable final I_M_ShipmentSchedule schedule)
+	/** Same open criteria as the normal selection ({@link CTScheduleSelector}): not processed, not closed and an open quantity &gt; 0. */
+	private boolean isScheduleOpen(@Nullable final I_M_ShipmentSchedule schedule)
 	{
 		if (schedule == null)
 		{
 			throw new AdempiereException("Shipment schedule of a finally sent planning not found");
 		}
-		return !schedule.isProcessed() && !schedule.isClosed();
+		return !schedule.isProcessed()
+				&& !schedule.isClosed()
+				&& scheduleSelector.computeOpenQty(schedule).signum() > 0;
 	}
 
 	/**

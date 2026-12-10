@@ -494,6 +494,23 @@ public class CTSendServiceTest
 	}
 
 	@Test
+	public void reUpload_leavesOutFullyShippedButNotYetProcessedOrder()
+	{
+		final ScheduleBuilder open = schedule().orderNo("ORD-OPEN");
+		final ScheduleBuilder shipped = schedule().orderNo("ORD-SHIPPED");
+		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
+
+		// fully shipped, but the schedule is not processed yet (Processed = N, IsClosed = N): no open quantity left
+		shipped.qtyDelivered("4");
+
+		final CTSendResult reUpload = service.reUpload(due(MON, TUE, CTTourType.NIGHT, true));
+
+		assertThat(reUpload.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(open.id());
+		assertThat(service.getStopsJson(reUpload.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-OPEN");
+	}
+
+	@Test
 	public void reUpload_ofARunWithoutFinalSend_isRefused()
 	{
 		schedule();
@@ -1124,6 +1141,7 @@ public class CTSendServiceTest
 		private LocalDate deliveryDate = MON;
 		private String orderNo = "ORD-1";
 		private BigDecimal qtyOrdered = new BigDecimal("4");
+		private BigDecimal qtyDelivered = BigDecimal.ZERO;
 		private boolean closed;
 		private String commissionText;
 		private BigDecimal price;
@@ -1141,6 +1159,7 @@ public class CTSendServiceTest
 		ScheduleBuilder deliveryDate(final LocalDate v) { deliveryDate = v; return saveAll(); }
 		ScheduleBuilder orderNo(final String v) { orderNo = v; return saveAll(); }
 		ScheduleBuilder qtyOrdered(final String v) { qtyOrdered = new BigDecimal(v); return saveAll(); }
+		ScheduleBuilder qtyDelivered(final String v) { qtyDelivered = new BigDecimal(v); return saveAll(); }
 		ScheduleBuilder closed(final boolean v) { closed = v; return saveAll(); }
 		ScheduleBuilder commissionText(final String v) { commissionText = v; return saveAll(); }
 		ScheduleBuilder price(final String v) { price = new BigDecimal(v); return saveAll(); }
@@ -1198,7 +1217,7 @@ public class CTSendServiceTest
 			record.setM_Shipper_ID(ctShipper.getM_Shipper_ID());
 			record.setDeliveryDate(TimeUtil.asTimestamp(deliveryDate.atTime(8, 0).atZone(ORG_ZONE)));
 			record.setQtyOrdered_Calculated(qtyOrdered);
-			record.setQtyDelivered(BigDecimal.ZERO);
+			record.setQtyDelivered(qtyDelivered);
 			record.setIsClosed(closed);
 			saveRecord(record);
 			return this;
