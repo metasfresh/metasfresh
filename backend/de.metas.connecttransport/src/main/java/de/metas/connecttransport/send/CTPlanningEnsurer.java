@@ -55,7 +55,7 @@ public class CTPlanningEnsurer
 	 */
 	public ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> getCurrentPlannings(@NonNull final Collection<ShipmentScheduleId> shipmentScheduleIds)
 	{
-		return getCurrentPlannings(shipmentScheduleIds, CTBulkLoader.MAX_IDS_PER_QUERY);
+		return getCurrentPlannings(shipmentScheduleIds, CTMasterDataRepository.MAX_IDS_PER_QUERY);
 	}
 
 	/** @param maxIdsPerQuery the schedules are queried in chunks of this size (bind parameter limit of the JDBC driver) */

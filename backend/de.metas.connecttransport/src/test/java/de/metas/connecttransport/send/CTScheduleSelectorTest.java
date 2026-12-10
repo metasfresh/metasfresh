@@ -108,7 +108,7 @@ public class CTScheduleSelectorTest
 			deliveryDayFilterCalls.add(day);
 			return !notScheduledOnDeliveryDay.contains(scheduleId);
 		};
-		selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(), deliveryDayFilter, planningEnsurer);
+		selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(new CTMasterDataRepository()), deliveryDayFilter, planningEnsurer, new CTMasterDataRepository());
 
 		ctShipper = shipper(true);
 
@@ -300,7 +300,7 @@ public class CTScheduleSelectorTest
 
 		final List<Integer> shippingTypeBulkCalls = new ArrayList<>();
 		final List<ShipmentScheduleId> deliveryDayCalls = new ArrayList<>();
-		final CTShippingTypeFilter shippingTypeFilter = new CTShipperShippingTypeFilter()
+		final CTShippingTypeFilter shippingTypeFilter = new CTShipperShippingTypeFilter(new CTMasterDataRepository())
 		{
 			@Override
 			public boolean isCTShippingType(final ShipmentScheduleId shipmentScheduleId)
@@ -330,7 +330,7 @@ public class CTScheduleSelectorTest
 				return true;
 			}
 		};
-		selector = new CTScheduleSelector(shippingTypeFilter, deliveryDayFilter, planningEnsurer);
+		selector = new CTScheduleSelector(shippingTypeFilter, deliveryDayFilter, planningEnsurer, new CTMasterDataRepository());
 
 		assertThat(select().getSelected()).hasSize(3);
 

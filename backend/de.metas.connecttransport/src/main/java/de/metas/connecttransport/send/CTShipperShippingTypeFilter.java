@@ -1,23 +1,28 @@
 package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.inout.ShipmentScheduleId;
+import de.metas.shipping.ShipperId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_M_Shipper;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
+import java.util.Objects;
 
 /**
  * Default {@link CTShippingTypeFilter}: the schedule's {@code M_Shipper_ID} points to a shipper with {@code IsCT_Enabled = Y}.
  */
 @Component
+@RequiredArgsConstructor
 public class CTShipperShippingTypeFilter implements CTShippingTypeFilter
 {
+	@NonNull private final CTMasterDataRepository masterDataRepository;
+
 	@Override
 	public boolean isCTShippingType(@NonNull final ShipmentScheduleId shipmentScheduleId)
 	{
@@ -29,13 +34,13 @@ public class CTShipperShippingTypeFilter implements CTShippingTypeFilter
 	@Override
 	public ImmutableSet<ShipmentScheduleId> retainCTShippingType(@NonNull final Collection<I_M_ShipmentSchedule> schedules)
 	{
-		final ImmutableMap<Integer, I_M_Shipper> shippersById = CTBulkLoader.loadByIds(
-				schedules.stream().map(I_M_ShipmentSchedule::getM_Shipper_ID).collect(ImmutableSet.toImmutableSet()),
+		final CTRecordsById<I_M_Shipper> shippers = masterDataRepository.getByIds(
+				schedules.stream().map(schedule -> ShipperId.ofRepoIdOrNull(schedule.getM_Shipper_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
 				I_M_Shipper.class);
 
 		return schedules.stream()
 				.filter(schedule -> {
-					final I_M_Shipper shipper = shippersById.get(schedule.getM_Shipper_ID());
+					final I_M_Shipper shipper = shippers.getOrNull(ShipperId.ofRepoIdOrNull(schedule.getM_Shipper_ID()));
 					return shipper != null && shipper.isCT_Enabled();
 				})
 				.map(schedule -> ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID()))

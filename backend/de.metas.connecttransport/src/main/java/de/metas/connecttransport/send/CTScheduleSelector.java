@@ -3,22 +3,23 @@ package de.metas.connecttransport.send;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
-import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleEffectiveBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.order.OrderId;
+import de.metas.product.ProductCategoryId;
+import de.metas.product.ProductId;
 import de.metas.common.util.CoalesceUtil;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
-import de.metas.util.lang.RepoIdAwares;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.compiere.model.IQuery;
 import org.adempiere.ad.dao.IQueryBL;
-import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.warehouse.WarehouseId;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
@@ -39,6 +40,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -76,6 +78,7 @@ public class CTScheduleSelector
 	@NonNull private final CTShippingTypeFilter shippingTypeFilter;
 	@NonNull private final CTDeliveryDayFilter deliveryDayFilter;
 	@NonNull private final CTPlanningEnsurer planningEnsurer;
+	@NonNull private final CTMasterDataRepository masterDataRepository;
 
 	public CTSelection select(@NonNull final CTDueSend dueSend)
 	{
@@ -125,7 +128,7 @@ public class CTScheduleSelector
 			}
 
 			final BPartnerLocationId locationId = scheduleEffectiveBL.getBPartnerLocationId(schedule);
-			final I_C_BPartner_Location location = masterData.getLocation(locationId);
+			final I_C_BPartner_Location location = masterData.getLocations().get(locationId);
 			if (location.isCT_DeliveryAllowed())
 			{
 				final Optional<CTScheduleLine> line = toLine(schedule, scheduleId, locationId, dueSend, masterData);
@@ -156,17 +159,13 @@ public class CTScheduleSelector
 	 */
 	public ImmutableMap<ShipmentScheduleId, CTScheduleLine> getLines(@NonNull final Collection<ShipmentScheduleId> scheduleIds, @NonNull final CTDueSend dueSend)
 	{
-		final ImmutableMap<Integer, I_M_ShipmentSchedule> schedulesById = CTBulkLoader.loadByIds(RepoIdAwares.asRepoIds(scheduleIds), I_M_ShipmentSchedule.class);
-		final MasterData masterData = loadMasterData(schedulesById.values());
+		final CTRecordsById<I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(scheduleIds, I_M_ShipmentSchedule.class);
+		final MasterData masterData = loadMasterData(schedules.getRecords());
 
 		final Map<ShipmentScheduleId, CTScheduleLine> lines = new LinkedHashMap<>();
 		for (final ShipmentScheduleId scheduleId : scheduleIds)
 		{
-			final I_M_ShipmentSchedule schedule = schedulesById.get(scheduleId.getRepoId());
-			if (schedule == null)
-			{
-				throw new AdempiereException("No M_ShipmentSchedule found for " + scheduleId);
-			}
+			final I_M_ShipmentSchedule schedule = schedules.get(scheduleId);
 			toLine(schedule, scheduleId, scheduleEffectiveBL.getBPartnerLocationId(schedule), dueSend, masterData)
 					.ifPresent(line -> lines.putIfAbsent(scheduleId, line));
 		}
@@ -234,14 +233,14 @@ public class CTScheduleSelector
 	@Nullable
 	private CTTourType getTourType(final I_M_ShipmentSchedule schedule, final MasterData masterData)
 	{
-		final I_C_Order order = masterData.getOrderOrNull(schedule.getC_Order_ID());
+		final I_C_Order order = masterData.getOrders().getOrNull(OrderId.ofRepoIdOrNull(schedule.getC_Order_ID()));
 		final String orderTourType = order != null ? StringUtils.trimBlankToNull(order.getCT_TourType()) : null;
 		if (orderTourType != null)
 		{
 			return CTTourType.ofCode(orderTourType);
 		}
 
-		final I_C_BPartner_Location location = masterData.getLocation(scheduleEffectiveBL.getBPartnerLocationId(schedule));
+		final I_C_BPartner_Location location = masterData.getLocations().get(scheduleEffectiveBL.getBPartnerLocationId(schedule));
 		final String locationTourType = StringUtils.trimBlankToNull(location.getCT_TourType());
 		return locationTourType != null ? CTTourType.ofCode(locationTourType) : null;
 	}
@@ -257,13 +256,13 @@ public class CTScheduleSelector
 			final CTDueSend dueSend,
 			final MasterData masterData)
 	{
-		final I_C_Order order = masterData.getOrderOrNull(schedule.getC_Order_ID());
-		final I_C_BPartner bpartner = masterData.getBPartner(scheduleEffectiveBL.getBPartnerId(schedule));
-		final I_M_Product product = masterData.getProduct(schedule.getM_Product_ID());
-		final I_M_Product_Category category = masterData.getCategoryOrNull(product.getM_Product_Category_ID());
+		final I_C_Order order = masterData.getOrders().getOrNull(OrderId.ofRepoIdOrNull(schedule.getC_Order_ID()));
+		final I_C_BPartner bpartner = masterData.getBpartners().get(scheduleEffectiveBL.getBPartnerId(schedule));
+		final I_M_Product product = masterData.getProducts().get(ProductId.ofRepoId(schedule.getM_Product_ID()));
+		final I_M_Product_Category category = masterData.getCategories().getOrNull(ProductCategoryId.ofRepoIdOrNull(product.getM_Product_Category_ID()));
 
 		final WarehouseId warehouseId = scheduleEffectiveBL.getWarehouseId(schedule);
-		final String ctPlaceId = StringUtils.trimBlankToNull(masterData.getWarehouse(warehouseId).getCT_PlaceId());
+		final String ctPlaceId = StringUtils.trimBlankToNull(masterData.getWarehouses().get(warehouseId).getCT_PlaceId());
 		if (ctPlaceId == null)
 		{
 			// configuration error of one warehouse: exclude the schedule and keep the run going
@@ -300,80 +299,39 @@ public class CTScheduleSelector
 	/** The orders, delivery locations, partners, products, product categories and warehouses of the given schedules: one query per table. */
 	private MasterData loadMasterData(final Collection<I_M_ShipmentSchedule> schedules)
 	{
-		final ImmutableMap<Integer, I_M_Product> products = CTBulkLoader.loadByIds(
-				schedules.stream().map(I_M_ShipmentSchedule::getM_Product_ID).collect(ImmutableSet.toImmutableSet()),
+		final CTRecordsById<I_M_Product> products = masterDataRepository.getByIds(
+				schedules.stream().map(schedule -> ProductId.ofRepoIdOrNull(schedule.getM_Product_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
 				I_M_Product.class);
 
 		return MasterData.builder()
-				.orders(CTBulkLoader.loadByIds(
-						schedules.stream().map(I_M_ShipmentSchedule::getC_Order_ID).collect(ImmutableSet.toImmutableSet()),
+				.orders(masterDataRepository.getByIds(
+						schedules.stream().map(schedule -> OrderId.ofRepoIdOrNull(schedule.getC_Order_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
 						I_C_Order.class))
-				.locations(CTBulkLoader.loadByIds(
-						schedules.stream().map(schedule -> scheduleEffectiveBL.getBPartnerLocationId(schedule).getRepoId()).collect(ImmutableSet.toImmutableSet()),
+				.locations(masterDataRepository.getByIds(
+						schedules.stream().map(scheduleEffectiveBL::getBPartnerLocationId).collect(ImmutableSet.toImmutableSet()),
 						I_C_BPartner_Location.class))
-				.bpartners(CTBulkLoader.loadByIds(
-						schedules.stream().map(schedule -> scheduleEffectiveBL.getBPartnerId(schedule).getRepoId()).collect(ImmutableSet.toImmutableSet()),
+				.bpartners(masterDataRepository.getByIds(
+						schedules.stream().map(scheduleEffectiveBL::getBPartnerId).collect(ImmutableSet.toImmutableSet()),
 						I_C_BPartner.class))
 				.products(products)
-				.categories(CTBulkLoader.loadByIds(
-						products.values().stream().map(I_M_Product::getM_Product_Category_ID).collect(ImmutableSet.toImmutableSet()),
+				.categories(masterDataRepository.getByIds(
+						products.getRecords().stream().map(product -> ProductCategoryId.ofRepoIdOrNull(product.getM_Product_Category_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
 						I_M_Product_Category.class))
-				.warehouses(CTBulkLoader.loadByIds(
-						schedules.stream().map(schedule -> scheduleEffectiveBL.getWarehouseId(schedule).getRepoId()).collect(ImmutableSet.toImmutableSet()),
+				.warehouses(masterDataRepository.getByIds(
+						schedules.stream().map(scheduleEffectiveBL::getWarehouseId).collect(ImmutableSet.toImmutableSet()),
 						I_M_Warehouse.class))
 				.build();
 	}
 
+	@Value
 	@Builder
 	private static class MasterData
 	{
-		@NonNull ImmutableMap<Integer, I_C_Order> orders;
-		@NonNull ImmutableMap<Integer, I_C_BPartner_Location> locations;
-		@NonNull ImmutableMap<Integer, I_C_BPartner> bpartners;
-		@NonNull ImmutableMap<Integer, I_M_Product> products;
-		@NonNull ImmutableMap<Integer, I_M_Product_Category> categories;
-		@NonNull ImmutableMap<Integer, I_M_Warehouse> warehouses;
-
-		@Nullable
-		I_C_Order getOrderOrNull(final int orderId)
-		{
-			return orders.get(orderId);
-		}
-
-		I_C_BPartner_Location getLocation(final BPartnerLocationId locationId)
-		{
-			return get(locations, locationId.getRepoId(), I_C_BPartner_Location.class);
-		}
-
-		I_C_BPartner getBPartner(final BPartnerId bpartnerId)
-		{
-			return get(bpartners, bpartnerId.getRepoId(), I_C_BPartner.class);
-		}
-
-		I_M_Product getProduct(final int productId)
-		{
-			return get(products, productId, I_M_Product.class);
-		}
-
-		@Nullable
-		I_M_Product_Category getCategoryOrNull(final int productCategoryId)
-		{
-			return categories.get(productCategoryId);
-		}
-
-		I_M_Warehouse getWarehouse(final WarehouseId warehouseId)
-		{
-			return get(warehouses, warehouseId.getRepoId(), I_M_Warehouse.class);
-		}
-
-		private static <T> T get(final Map<Integer, T> recordsById, final int id, final Class<T> modelClass)
-		{
-			final T record = recordsById.get(id);
-			if (record == null)
-			{
-				throw new AdempiereException("No " + modelClass.getSimpleName() + " found for ID=" + id);
-			}
-			return record;
-		}
+		@NonNull CTRecordsById<I_C_Order> orders;
+		@NonNull CTRecordsById<I_C_BPartner_Location> locations;
+		@NonNull CTRecordsById<I_C_BPartner> bpartners;
+		@NonNull CTRecordsById<I_M_Product> products;
+		@NonNull CTRecordsById<I_M_Product_Category> categories;
+		@NonNull CTRecordsById<I_M_Warehouse> warehouses;
 	}
 }

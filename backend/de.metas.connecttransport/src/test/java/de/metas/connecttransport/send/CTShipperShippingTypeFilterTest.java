@@ -21,7 +21,7 @@ public class CTShipperShippingTypeFilterTest
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
-		filter = new CTShipperShippingTypeFilter();
+		filter = new CTShipperShippingTypeFilter(new CTMasterDataRepository());
 	}
 
 	@Test

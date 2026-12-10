@@ -17,18 +17,23 @@ import de.metas.connecttransport.send.json.JsonCTStopItem;
 import de.metas.handlingunits.model.I_M_Picking_Job_Line;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.location.CountryId;
+import de.metas.location.LocationId;
 import de.metas.order.OrderId;
+import de.metas.order.OrderLineId;
+import de.metas.product.ProductId;
+import de.metas.shipping.ShipperId;
 import de.metas.process.PInstanceId;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
-import de.metas.util.lang.RepoIdAwares;
 import lombok.Builder;
 import de.metas.common.util.CoalesceUtil;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.compiere.model.IQuery;
 import org.adempiere.ad.dao.IQueryBL;
@@ -92,6 +97,7 @@ public class CTSendService
 	@NonNull private final CTFinalSends finalSends;
 	@NonNull private final CTTourInstanceRepository tourInstanceRepository;
 	@NonNull private final CTRunLock runLock;
+	@NonNull private final CTMasterDataRepository masterDataRepository;
 
 	public CTSendResult send(@NonNull final CTDueSend dueSend)
 	{
@@ -263,8 +269,8 @@ public class CTSendService
 	private void lockFinallySentRun(final I_CT_Send finalSend)
 	{
 		final List<I_M_Delivery_Planning> plannings = queryPlanningsOfFile(finalSend).list(I_M_Delivery_Planning.class);
-		final ImmutableMap<Integer, I_M_ShipmentSchedule> schedulesById = CTBulkLoader.loadByIds(
-				plannings.stream().map(I_M_Delivery_Planning::getM_ShipmentSchedule_ID).collect(ImmutableSet.toImmutableSet()),
+		final CTRecordsById<I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(
+				plannings.stream().map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
 				I_M_ShipmentSchedule.class);
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
@@ -274,7 +280,7 @@ public class CTSendService
 				InterfaceWrapperHelper.saveRecord(planning);
 			}
 
-			final I_M_ShipmentSchedule schedule = schedulesById.get(planning.getM_ShipmentSchedule_ID());
+			final I_M_ShipmentSchedule schedule = schedules.getOrNull(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()));
 			if (schedule != null && !schedule.isCT_Locked())
 			{
 				schedule.setIsCT_Locked(true);
@@ -455,10 +461,10 @@ public class CTSendService
 				.distinct()
 				.collect(ImmutableList.toImmutableList());
 
-		final ImmutableMap<Integer, I_M_ShipmentSchedule> finallySentSchedules = CTBulkLoader.loadByIds(RepoIdAwares.asRepoIds(finallySentScheduleIds), I_M_ShipmentSchedule.class);
+		final CTRecordsById<I_M_ShipmentSchedule> finallySentSchedules = masterDataRepository.getByIds(finallySentScheduleIds, I_M_ShipmentSchedule.class);
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> finallySentCurrentPlannings = planningEnsurer.getCurrentPlannings(finallySentScheduleIds);
 		final ImmutableList<ShipmentScheduleId> stillOpen = finallySentScheduleIds.stream()
-				.filter(scheduleId -> isScheduleOpen(finallySentSchedules.get(scheduleId.getRepoId())))
+				.filter(scheduleId -> isScheduleOpen(finallySentSchedules.getOrNull(scheduleId)))
 				.filter(scheduleId -> isInReUpload(finallySentCurrentPlannings.get(scheduleId), dueSend))
 				.collect(ImmutableList.toImmutableList());
 		final ImmutableMap<ShipmentScheduleId, CTScheduleLine> stillOpenLines = scheduleSelector.getLines(stillOpen, dueSend);
@@ -536,7 +542,7 @@ public class CTSendService
 				.distinct()
 				.collect(ImmutableList.toImmutableList());
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> plannings = planningEnsurer.ensureCurrentPlannings(scheduleIds);
-		final ImmutableMap<Integer, I_M_ShipmentSchedule> schedulesById = CTBulkLoader.loadByIds(RepoIdAwares.asRepoIds(scheduleIds), I_M_ShipmentSchedule.class);
+		final CTRecordsById<I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(scheduleIds, I_M_ShipmentSchedule.class);
 
 		for (final CTStop stop : stops)
 		{
@@ -571,7 +577,7 @@ public class CTSendService
 				InterfaceWrapperHelper.saveRecord(planning);
 				keyedPlanningIds.add(planningId);
 
-				final I_M_ShipmentSchedule schedule = schedulesById.get(item.getShipmentScheduleId().getRepoId());
+				final I_M_ShipmentSchedule schedule = schedules.get(item.getShipmentScheduleId());
 				if (!schedule.isCT_Relevant())
 				{
 					schedule.setIsCT_Relevant(true);
@@ -674,30 +680,31 @@ public class CTSendService
 	/** Everything the stops of one file need, with one query per table (and one for the depot time windows of the tour). */
 	private StopsMasterData loadStopsMasterData(final List<CTStop> stops, final int tourId)
 	{
-		final ImmutableMap<Integer, I_M_ShipmentSchedule> schedules = CTBulkLoader.loadByIds(
-				stops.stream().flatMap(stop -> stop.getItems().stream()).map(item -> item.getShipmentScheduleId().getRepoId()).collect(ImmutableSet.toImmutableSet()),
+		final CTRecordsById<I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(
+				stops.stream().flatMap(stop -> stop.getItems().stream()).map(CTStopItem::getShipmentScheduleId).collect(ImmutableSet.toImmutableSet()),
 				I_M_ShipmentSchedule.class);
-		final ImmutableMap<Integer, I_C_BPartner_Location> locations = CTBulkLoader.loadByIds(
-				stops.stream().map(stop -> stop.getBpartnerLocationId().getRepoId()).collect(ImmutableSet.toImmutableSet()),
+		final CTRecordsById<I_C_BPartner_Location> locations = masterDataRepository.getByIds(
+				stops.stream().map(CTStop::getBpartnerLocationId).collect(ImmutableSet.toImmutableSet()),
 				I_C_BPartner_Location.class);
-		final ImmutableMap<Integer, I_M_Warehouse> warehouses = CTBulkLoader.loadByIds(
-				stops.stream().map(stop -> stop.getWarehouseId().getRepoId()).collect(ImmutableSet.toImmutableSet()),
+		final CTRecordsById<I_M_Warehouse> warehouses = masterDataRepository.getByIds(
+				stops.stream().map(CTStop::getWarehouseId).collect(ImmutableSet.toImmutableSet()),
 				I_M_Warehouse.class);
-		final ImmutableMap<Integer, I_M_Product> products = CTBulkLoader.loadByIds(
-				schedules.values().stream().map(I_M_ShipmentSchedule::getM_Product_ID).collect(ImmutableSet.toImmutableSet()),
+		final CTRecordsById<I_M_Product> products = masterDataRepository.getByIds(
+				schedules.getRecords().stream().map(schedule -> ProductId.ofRepoIdOrNull(schedule.getM_Product_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
 				I_M_Product.class);
 
-		final Set<Integer> bpartnerIds = new LinkedHashSet<>();
-		stops.forEach(stop -> bpartnerIds.add(stop.getBpartnerLocationId().getBpartnerId().getRepoId()));
-		products.values().forEach(product -> bpartnerIds.add(product.getManufacturer_ID())); // the brand
+		final Set<BPartnerId> bpartnerIds = new LinkedHashSet<>();
+		stops.forEach(stop -> bpartnerIds.add(stop.getBpartnerLocationId().getBpartnerId()));
+		products.getRecords().forEach(product -> addIfNotNull(bpartnerIds, BPartnerId.ofRepoIdOrNull(product.getManufacturer_ID()))); // the brand
 
-		final Set<Integer> addressIds = new LinkedHashSet<>();
-		locations.values().forEach(location -> addressIds.add(location.getC_Location_ID()));
-		warehouses.values().forEach(warehouse -> addressIds.add(warehouse.getC_Location_ID()));
-		final ImmutableMap<Integer, I_C_Location> addresses = CTBulkLoader.loadByIds(addressIds, I_C_Location.class);
+		final Set<LocationId> addressIds = new LinkedHashSet<>();
+		locations.getRecords().forEach(location -> addIfNotNull(addressIds, LocationId.ofRepoIdOrNull(location.getC_Location_ID())));
+		warehouses.getRecords().forEach(warehouse -> addIfNotNull(addressIds, LocationId.ofRepoIdOrNull(warehouse.getC_Location_ID())));
+		final CTRecordsById<I_C_Location> addresses = masterDataRepository.getByIds(addressIds, I_C_Location.class);
 
-		final Map<Integer, I_CT_DepotTimeWindow> depotTimeWindows = new LinkedHashMap<>();
-		for (final List<Integer> warehouseIdsChunk : Iterables.partition(warehouses.keySet(), CTBulkLoader.MAX_IDS_PER_QUERY))
+		final Map<WarehouseId, I_CT_DepotTimeWindow> depotTimeWindows = new LinkedHashMap<>();
+		final List<Integer> warehouseIds = warehouses.getRecords().stream().map(I_M_Warehouse::getM_Warehouse_ID).collect(ImmutableList.toImmutableList());
+		for (final List<Integer> warehouseIdsChunk : Iterables.partition(warehouseIds, CTMasterDataRepository.MAX_IDS_PER_QUERY))
 		{
 			queryBL.createQueryBuilder(I_CT_DepotTimeWindow.class)
 					.addOnlyActiveRecordsFilter()
@@ -706,27 +713,35 @@ public class CTSendService
 					.create()
 					.stream(I_CT_DepotTimeWindow.class)
 					// unique per warehouse and tour (index CT_DepotTimeWindow_Warehouse_Tour)
-					.forEach(window -> depotTimeWindows.putIfAbsent(window.getM_Warehouse_ID(), window));
+					.forEach(window -> depotTimeWindows.putIfAbsent(WarehouseId.ofRepoId(window.getM_Warehouse_ID()), window));
 		}
 
 		return StopsMasterData.builder()
 				.schedules(schedules)
-				.shippers(CTBulkLoader.loadByIds(
-						schedules.values().stream().map(I_M_ShipmentSchedule::getM_Shipper_ID).collect(ImmutableSet.toImmutableSet()),
+				.shippers(masterDataRepository.getByIds(
+						schedules.getRecords().stream().map(schedule -> ShipperId.ofRepoIdOrNull(schedule.getM_Shipper_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
 						I_M_Shipper.class))
 				.locations(locations)
-				.bpartners(CTBulkLoader.loadByIds(bpartnerIds, I_C_BPartner.class))
+				.bpartners(masterDataRepository.getByIds(bpartnerIds, I_C_BPartner.class))
 				.addresses(addresses)
-				.countries(CTBulkLoader.loadByIds(
-						addresses.values().stream().map(I_C_Location::getC_Country_ID).collect(ImmutableSet.toImmutableSet()),
+				.countries(masterDataRepository.getByIds(
+						addresses.getRecords().stream().map(address -> CountryId.ofRepoIdOrNull(address.getC_Country_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
 						I_C_Country.class))
 				.warehouses(warehouses)
 				.depotTimeWindows(ImmutableMap.copyOf(depotTimeWindows))
 				.products(products)
-				.orderLines(CTBulkLoader.loadByIds(
-						schedules.values().stream().map(I_M_ShipmentSchedule::getC_OrderLine_ID).collect(ImmutableSet.toImmutableSet()),
+				.orderLines(masterDataRepository.getByIds(
+						schedules.getRecords().stream().map(schedule -> OrderLineId.ofRepoIdOrNull(schedule.getC_OrderLine_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
 						I_C_OrderLine.class))
 				.build();
+	}
+
+	private static <T> void addIfNotNull(final Set<T> set, @Nullable final T element)
+	{
+		if (element != null)
+		{
+			set.add(element);
+		}
 	}
 
 	private static JsonCTStop toJson(final CTStop stop, final Map<BPartnerId, String> invoiceEmails, final StopsMasterData masterData)
@@ -736,23 +751,23 @@ public class CTSendService
 		I_M_Shipper shipper = null;
 		for (final CTStopItem item : stop.getItems())
 		{
-			final I_M_ShipmentSchedule schedule = masterData.getSchedule(item.getShipmentScheduleId());
+			final I_M_ShipmentSchedule schedule = masterData.getSchedules().get(item.getShipmentScheduleId());
 			if (shipper == null && schedule.getM_Shipper_ID() > 0)
 			{
-				shipper = masterData.getShipperOrNull(schedule.getM_Shipper_ID());
+				shipper = masterData.getShippers().getOrNull(ShipperId.ofRepoIdOrNull(schedule.getM_Shipper_ID()));
 			}
 			orderNos.add(item.getOrderNo());
 			items.add(toJson(item, schedule, masterData));
 		}
 
 		final BPartnerLocationId locationId = stop.getBpartnerLocationId();
-		final I_C_BPartner_Location location = masterData.getLocation(locationId);
-		final I_C_BPartner bpartner = masterData.getBPartner(locationId.getBpartnerId().getRepoId());
-		final I_C_Location address = masterData.getAddressOrNull(location.getC_Location_ID());
+		final I_C_BPartner_Location location = masterData.getLocations().get(locationId);
+		final I_C_BPartner bpartner = masterData.getBpartners().get(locationId.getBpartnerId());
+		final I_C_Location address = masterData.getAddresses().getOrNull(LocationId.ofRepoIdOrNull(location.getC_Location_ID()));
 
-		final I_M_Warehouse warehouse = masterData.getWarehouse(stop.getWarehouseId());
-		final I_C_Location depotAddress = masterData.getAddressOrNull(warehouse.getC_Location_ID());
-		final I_CT_DepotTimeWindow window = masterData.getDepotTimeWindowOrNull(warehouse.getM_Warehouse_ID());
+		final I_M_Warehouse warehouse = masterData.getWarehouses().get(stop.getWarehouseId());
+		final I_C_Location depotAddress = masterData.getAddresses().getOrNull(LocationId.ofRepoIdOrNull(warehouse.getC_Location_ID()));
+		final I_CT_DepotTimeWindow window = masterData.getDepotTimeWindows().get(stop.getWarehouseId());
 
 		return JsonCTStop.builder()
 				.stopKey(stop.getKey())
@@ -800,16 +815,16 @@ public class CTSendService
 
 	private static JsonCTStopItem toJson(final CTStopItem item, final I_M_ShipmentSchedule schedule, final StopsMasterData masterData)
 	{
-		final I_M_Product product = masterData.getProduct(schedule.getM_Product_ID());
+		final I_M_Product product = masterData.getProducts().get(ProductId.ofRepoId(schedule.getM_Product_ID()));
 		final String brand = product.getManufacturer_ID() > 0
-				? masterData.getBPartner(product.getManufacturer_ID()).getName()
+				? masterData.getBpartners().get(BPartnerId.ofRepoId(product.getManufacturer_ID())).getName()
 				: null;
 
 		BigDecimal priceActual = null;
 		String commissionText = null;
 		if (schedule.getC_OrderLine_ID() > 0)
 		{
-			final I_C_OrderLine orderLine = masterData.getOrderLine(schedule.getC_OrderLine_ID());
+			final I_C_OrderLine orderLine = masterData.getOrderLines().get(OrderLineId.ofRepoId(schedule.getC_OrderLine_ID()));
 			priceActual = orderLine.getPriceActual();
 			// custom column: read by name, no compile-time dependency
 			commissionText = StringUtils.trimBlankToNull(InterfaceWrapperHelper.getValueOrNull(orderLine, "CT_CommissionText"));
@@ -837,47 +852,21 @@ public class CTSendService
 		return time != null ? time.toLocalDateTime().toLocalTime().format(TIME_FORMAT) : null;
 	}
 
+	@Value
 	@Builder
 	private static class StopsMasterData
 	{
-		@NonNull ImmutableMap<Integer, I_M_ShipmentSchedule> schedules;
-		@NonNull ImmutableMap<Integer, I_M_Shipper> shippers;
-		@NonNull ImmutableMap<Integer, I_C_BPartner_Location> locations;
-		@NonNull ImmutableMap<Integer, I_C_BPartner> bpartners;
-		@NonNull ImmutableMap<Integer, I_C_Location> addresses;
-		@NonNull ImmutableMap<Integer, I_C_Country> countries;
-		@NonNull ImmutableMap<Integer, I_M_Warehouse> warehouses;
-		/** by {@code M_Warehouse_ID}, for the tour of the send */
-		@NonNull ImmutableMap<Integer, I_CT_DepotTimeWindow> depotTimeWindows;
-		@NonNull ImmutableMap<Integer, I_M_Product> products;
-		@NonNull ImmutableMap<Integer, I_C_OrderLine> orderLines;
-
-		I_M_ShipmentSchedule getSchedule(final ShipmentScheduleId scheduleId)
-		{
-			return get(schedules, scheduleId.getRepoId(), I_M_ShipmentSchedule.class);
-		}
-
-		@Nullable
-		I_M_Shipper getShipperOrNull(final int shipperId)
-		{
-			return shippers.get(shipperId);
-		}
-
-		I_C_BPartner_Location getLocation(final BPartnerLocationId locationId)
-		{
-			return get(locations, locationId.getRepoId(), I_C_BPartner_Location.class);
-		}
-
-		I_C_BPartner getBPartner(final int bpartnerId)
-		{
-			return get(bpartners, bpartnerId, I_C_BPartner.class);
-		}
-
-		@Nullable
-		I_C_Location getAddressOrNull(final int locationId)
-		{
-			return addresses.get(locationId);
-		}
+		@NonNull CTRecordsById<I_M_ShipmentSchedule> schedules;
+		@NonNull CTRecordsById<I_M_Shipper> shippers;
+		@NonNull CTRecordsById<I_C_BPartner_Location> locations;
+		@NonNull CTRecordsById<I_C_BPartner> bpartners;
+		@NonNull CTRecordsById<I_C_Location> addresses;
+		@NonNull CTRecordsById<I_C_Country> countries;
+		@NonNull CTRecordsById<I_M_Warehouse> warehouses;
+		/** for the tour of the send */
+		@NonNull ImmutableMap<WarehouseId, I_CT_DepotTimeWindow> depotTimeWindows;
+		@NonNull CTRecordsById<I_M_Product> products;
+		@NonNull CTRecordsById<I_C_OrderLine> orderLines;
 
 		@Nullable
 		String getCountryCodeOrNull(@Nullable final I_C_Location address)
@@ -886,38 +875,7 @@ public class CTSendService
 			{
 				return null;
 			}
-			return get(countries, address.getC_Country_ID(), I_C_Country.class).getCountryCode();
-		}
-
-		I_M_Warehouse getWarehouse(final WarehouseId warehouseId)
-		{
-			return get(warehouses, warehouseId.getRepoId(), I_M_Warehouse.class);
-		}
-
-		@Nullable
-		I_CT_DepotTimeWindow getDepotTimeWindowOrNull(final int warehouseId)
-		{
-			return depotTimeWindows.get(warehouseId);
-		}
-
-		I_M_Product getProduct(final int productId)
-		{
-			return get(products, productId, I_M_Product.class);
-		}
-
-		I_C_OrderLine getOrderLine(final int orderLineId)
-		{
-			return get(orderLines, orderLineId, I_C_OrderLine.class);
-		}
-
-		private static <T> T get(final Map<Integer, T> recordsById, final int id, final Class<T> modelClass)
-		{
-			final T record = recordsById.get(id);
-			if (record == null)
-			{
-				throw new AdempiereException("No " + modelClass.getSimpleName() + " found for ID=" + id);
-			}
-			return record;
+			return countries.get(CountryId.ofRepoId(address.getC_Country_ID())).getCountryCode();
 		}
 	}
 }
