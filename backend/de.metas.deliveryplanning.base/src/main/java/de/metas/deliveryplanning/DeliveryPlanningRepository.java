@@ -88,7 +88,8 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
  * Repository Tables: M_Delivery_Planning, M_ShipperTransportation
  * Repository Cluster: DeliveryPlanningRepository (primary owner of M_Delivery_Planning, which
  * DeliveryPlanningImportProcess also writes directly), DeliveryPlanningAllocRepository,
- * DeliveryInstructionRepository, ShipperTransportationDAO, PurchaseOrderToShipperTransportationRepository
+ * DeliveryInstructionRepository, ShipperTransportationDAO, PurchaseOrderToShipperTransportationRepository,
+ * CTDeliveryPlanningRepository (reads and writes only the Connect-Transport columns of M_Delivery_Planning)
  * (M_ShipperTransportation is shared with the transport-order role, which knows nothing of delivery planning)
  * <p>
  * M_Delivery_Planning_Alloc belongs to {@link DeliveryPlanningAllocRepository}, and M_ShippingPackage / M_Package
