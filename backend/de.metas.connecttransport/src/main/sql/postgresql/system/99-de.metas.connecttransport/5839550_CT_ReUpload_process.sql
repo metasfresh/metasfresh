@@ -6,8 +6,7 @@
 --   read by code only, hence no AD_Field (all Connect-Transport UI lives in the customer's own override windows)
 -- * CT_Send.IsCT_ReUpload: the send was started by the re-upload; only its success notifies the dispatcher about orders already in picking
 --   (a second pending final send of the run, e.g. an automatic one plus an early "send final now", is not a re-upload). Internal, no AD_Field
--- * "send final now" is no longer offered once the run is finally sent: new reject message RunAlreadyFinallySent; the old
---   message FinalResendNotPossible is removed; its process description loses the re-send sentence
+-- * "send final now" is not offered once the run is finally sent: reject message RunAlreadyFinallySent
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
 --   AD_MigrationScript 5839550 (file prefix)
 --   AD_Process 585711
@@ -23,13 +22,13 @@ SELECT public.db_alter_table('CT_Send', 'ALTER TABLE public.CT_Send ADD COLUMN I
 
 -- 2. Elements
 INSERT INTO AD_Element (AD_Element_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, ColumnName, Name, PrintName, Description, EntityType)
-VALUES (585719 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-09 22:00:00','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-09 22:00:00','YYYY-MM-DD HH24:MI:SS'), 100, 'CT_ReEntryFromRunDate', 'CT-Rückkehr aus Lauf', 'CT-Rückkehr aus Lauf', 'Laufdatum, aus dem der Auftrag durch Storno, Fehlschlag oder Freigabe herausgenommen wurde; ein erneuter Upload dieses Laufs enthält ihn nicht.', 'D');
+VALUES (585719 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-09 22:00:00','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-09 22:00:00','YYYY-MM-DD HH24:MI:SS'), 100, 'CT_ReEntryFromRunDate', 'CT-Rückkehr aus Lauf', 'CT-Rückkehr aus Lauf', 'Laufdatum, aus dem der Auftrag durch Storno, Fehlschlag oder Freigabe herausgenommen wurde; keine weitere Übertragung dieses Laufs (stündlich, final, erneuter Upload) enthält ihn. Wird geleert, sobald ein späterer Lauf ihn enthält.', 'D');
 INSERT INTO AD_Element_Trl (AD_Language, AD_Element_ID, Name, PrintName, Description, Help, IsTranslated, AD_Client_ID, AD_Org_ID, Created, Createdby, Updated, UpdatedBy)
 SELECT l.AD_Language, t.AD_Element_ID, t.Name, t.PrintName, t.Description, t.Help, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.Createdby, t.Updated, t.UpdatedBy
 FROM AD_Language l, AD_Element t
 WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Element_ID = 585719
   AND NOT EXISTS (SELECT 1 FROM AD_Element_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Element_ID = t.AD_Element_ID);
-UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'CT re-entry from run', PrintName = 'CT re-entry from run', Description = 'Run date the order was taken out of by a cancel, a failure or a release; a re-upload of that run does not carry it.', Updated = TO_TIMESTAMP('2026-12-09 22:00:01','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'CT re-entry from run', PrintName = 'CT re-entry from run', Description = 'Run date the order was taken out of by a cancel, a failure or a release; no later send of that run (hourly, final, re-upload) carries it. Cleared when a later run includes it.', Updated = TO_TIMESTAMP('2026-12-09 22:00:01','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'en_US' AND AD_Element_ID = 585719;
 UPDATE AD_Element_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-09 22:00:02','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Element_ID = 585719;
@@ -119,20 +118,3 @@ WHERE AD_Language NOT IN ('de_DE', 'de_CH') AND AD_Message_ID = 546053
 UPDATE AD_Message_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-09 22:00:15','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'de_CH' AND AD_Message_ID = 546053
 ;
-
--- 7. The final re-send is gone: its message is removed
-DELETE FROM AD_Message_Trl WHERE AD_Message_ID = 546044;
-DELETE FROM AD_Message WHERE AD_Message_ID = 546044;
-
--- 8. "Send final now": its description no longer offers a final re-send
-UPDATE AD_Process SET Description = 'Sendet den endgültigen Stand des Laufs jetzt an Connect-Transport. Aufträge, die danach erfasst werden – auch vor dem Bestellschluss –, gehen in den Lauf des nächsten Liefertags, außer der Disponent lädt erneut hoch.',
-    Updated = TO_TIMESTAMP('2026-12-09 22:00:16','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Process_ID = 585703;
-UPDATE AD_Process_Trl SET IsTranslated = 'Y',
-    Description = 'Sendet den endgültigen Stand des Laufs jetzt an Connect-Transport. Aufträge, die danach erfasst werden – auch vor dem Bestellschluss –, gehen in den Lauf des nächsten Liefertags, außer der Disponent lädt erneut hoch.',
-    Updated = TO_TIMESTAMP('2026-12-09 22:00:16','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Process_ID = 585703 AND AD_Language IN ('de_DE', 'de_CH');
-UPDATE AD_Process_Trl SET IsTranslated = 'Y',
-    Description = 'Sends the final snapshot of the run to Connect-Transport now. Orders entered after this – even before the cut-off – go to the next delivery day''s run unless the dispatcher re-uploads.',
-    Updated = TO_TIMESTAMP('2026-12-09 22:00:16','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Process_ID = 585703 AND AD_Language NOT IN ('de_DE', 'de_CH');

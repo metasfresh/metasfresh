@@ -118,3 +118,11 @@ VALUES (0, 789519, 0, 548506, 554996,
     'N', 'N', 0,
     'SFTP-Zeichensatz', 75, 0, 0,
     TO_TIMESTAMP('2026-12-07 10:03:00', 'YYYY-MM-DD HH24:MI:SS'), 100);
+
+-- French texts of the element (fr_CH), propagated to the column and field
+UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'Jeu de caractères SFTP', PrintName = 'Jeu de caractères SFTP',
+       Description = 'Jeu de caractères dans lequel le fichier SFTP sortant est écrit.',
+       Help = 'Nom d''un jeu de caractères Java, p. ex. cp1252 ou UTF-8. Vide : jeu de caractères par défaut du point de terminaison SFTP Camel (comportement inchangé). Uniquement pour les fichiers sortants.',
+       Updated = TO_TIMESTAMP('2026-12-07 10:04:00', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Element_ID = 585713 AND AD_Language = 'fr_CH';
+SELECT update_TRL_Tables_On_AD_Element_TRL_Update(585713, 'fr_CH');
