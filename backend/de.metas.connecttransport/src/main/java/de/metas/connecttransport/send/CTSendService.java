@@ -570,8 +570,8 @@ public class CTSendService
 
 	private static void clearTourFields(final I_M_Delivery_Planning planning)
 	{
-		planning.setCT_Tour_ID(0);
-		planning.setCT_StopSeqNo(0);
+		planning.setCT_Tour_ID(-1);
+		InterfaceWrapperHelper.setValue(planning, I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo, null); // NULL, not 0: 0 would read as a sequence number
 		planning.setCT_AssignedReceivedAt(null);
 		planning.setCT_ETA_Arrived(null);
 		planning.setCT_ETA_Done(null);

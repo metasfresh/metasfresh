@@ -354,8 +354,8 @@ public class CTSendServiceTest
 		assertThat(cleared.getCT_SentAt()).isNull();
 		assertThat(cleared.getCT_Send_ID()).isLessThanOrEqualTo(0);
 		assertThat(cleared.getCT_Status()).isNull();
-		assertThat(cleared.getCT_Tour_ID()).isZero();
-		assertThat(cleared.getCT_StopSeqNo()).isZero();
+		assertThat(InterfaceWrapperHelper.isNull(cleared, I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID)).as("CT_Tour_ID cleared").isTrue();
+		assertThat(InterfaceWrapperHelper.isNull(cleared, I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo)).as("CT_StopSeqNo cleared, not 0").isTrue();
 		assertThat(cleared.getCT_AssignedReceivedAt()).isNull();
 		assertThat(cleared.getCT_ETA_Arrived()).isNull();
 		assertThat(cleared.getCT_ETA_Done()).isNull();
@@ -386,8 +386,8 @@ public class CTSendServiceTest
 		final I_M_Delivery_Planning resent = currentPlanning(s);
 		assertThat(TimeUtil.asLocalDate(resent.getCT_RunDate())).isEqualTo(TUE);
 		assertThat(resent.getCT_StopKey()).startsWith("20261124-N-");
-		assertThat(resent.getCT_Tour_ID()).isZero();
-		assertThat(resent.getCT_StopSeqNo()).isZero();
+		assertThat(InterfaceWrapperHelper.isNull(resent, I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID)).as("CT_Tour_ID cleared").isTrue();
+		assertThat(InterfaceWrapperHelper.isNull(resent, I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo)).as("CT_StopSeqNo cleared, not 0").isTrue();
 		assertThat(resent.getCT_ETA_Done()).isNull();
 		assertThat(resent.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
 	}

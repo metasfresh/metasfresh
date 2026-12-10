@@ -82,7 +82,7 @@ public class CTReEntryService
 		planning.setCT_RunDate(null);
 		planning.setCT_DeliveryDate(null);
 		planning.setCT_Tour_ID(-1);
-		InterfaceWrapperHelper.setValue(planning, I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo, null);
+		InterfaceWrapperHelper.setValue(planning, I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo, null); // NULL, not 0: 0 would read as a sequence number
 		planning.setCT_ETA_Arrived(null);
 		planning.setCT_ETA_Done(null);
 		planning.setCT_AssignedReceivedAt(null);
