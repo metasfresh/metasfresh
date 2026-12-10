@@ -1028,7 +1028,7 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 		}
 		if (shipmentSchedulePA.existsCTLockedShipmentScheduleForOrder(salesOrderId))
 		{
-			throw new AdempiereException(ShipmentScheduleCTLockGuard.MSG_CT_LOCKED_BY_FINAL_SEND);
+			throw new AdempiereException(IShipmentSchedulePA.MSG_CT_LOCKED_BY_FINAL_SEND);
 		}
 	}
 

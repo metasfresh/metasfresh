@@ -3,6 +3,7 @@ package de.metas.inoutcandidate.api;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerId;
+import de.metas.i18n.AdMessageKey;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
@@ -39,6 +40,9 @@ import java.util.stream.Stream;
  */
 public interface IShipmentSchedulePA extends ISingletonService
 {
+	/** A user's change or close of a schedule locked by the Connect-Transport final send is refused with this message. */
+	AdMessageKey MSG_CT_LOCKED_BY_FINAL_SEND = AdMessageKey.of("de.metas.inoutcandidate.CTLockedByFinalSend");
+
 	I_M_ShipmentSchedule getById(ShipmentScheduleId id);
 
 	<T extends I_M_ShipmentSchedule> T getById(ShipmentScheduleId id, Class<T> modelClass);
@@ -80,7 +84,7 @@ public interface IShipmentSchedulePA extends ISingletonService
 
 	/**
 	 * For a user process that changes or closes all schedules of a selection: refuses the whole selection with
-	 * {@link de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard#MSG_CT_LOCKED_BY_FINAL_SEND} if it contains a schedule locked by the Connect-Transport final send.
+	 * {@link #MSG_CT_LOCKED_BY_FINAL_SEND} if it contains a schedule locked by the Connect-Transport final send.
 	 *
 	 * @param selection the selection's query; it is copied, not modified
 	 */

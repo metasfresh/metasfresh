@@ -4,7 +4,7 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableSet;
 import de.metas.common.rest_api.common.JsonExternalId;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
-import de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard;
+import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.invoicecandidate.api.IInvoiceCandBL;
 import de.metas.invoicecandidate.api.IInvoiceCandDAO;
@@ -117,7 +117,7 @@ public class CloseInvoiceCandidatesService
 		{
 			if (orderLineIdsWithCTLockedOpenSchedule.contains(OrderLineId.ofRepoIdOrNull(invoiceCandidateRecord.getC_OrderLine_ID())))
 			{
-				throw new AdempiereException(ShipmentScheduleCTLockGuard.MSG_CT_LOCKED_BY_FINAL_SEND);
+				throw new AdempiereException(IShipmentSchedulePA.MSG_CT_LOCKED_BY_FINAL_SEND);
 			}
 			invoiceCandBL.closeInvoiceCandidate(invoiceCandidateRecord);
 			responseItemBuilder.status(JsonCloseInvoiceCandidatesResponseItem.CloseInvoiceCandidateStatus.Closed);

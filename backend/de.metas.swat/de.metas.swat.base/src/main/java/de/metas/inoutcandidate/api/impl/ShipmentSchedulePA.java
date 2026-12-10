@@ -329,7 +329,7 @@ public class ShipmentSchedulePA implements IShipmentSchedulePA
 				.anyMatch();
 		if (isAnyLocked)
 		{
-			throw new AdempiereException(ShipmentScheduleCTLockGuard.MSG_CT_LOCKED_BY_FINAL_SEND);
+			throw new AdempiereException(MSG_CT_LOCKED_BY_FINAL_SEND);
 		}
 	}
 
