@@ -56,6 +56,8 @@ select shipment.m_inout_id as M_InOut_Desadv_ID,
        desadv.SumOrderedInStockingUOM,
        desadv.UserFlag,
        desadv.DeliveryViaRule,
-       (select CASE WHEN array_length(array_agg(DISTINCT l.invoicableqtybasedon), 1) = 1 THEN (array_agg(DISTINCT l.invoicableqtybasedon))[1] ELSE NULL END from edi_desadvline l where l.edi_desadv_id = desadv.edi_desadv_id) as InvoicableQtyBasedOn
+       (select CASE WHEN array_length(array_agg(DISTINCT l.invoicableqtybasedon), 1) = 1 THEN (array_agg(DISTINCT l.invoicableqtybasedon))[1] ELSE NULL END from edi_desadvline l where l.edi_desadv_id = desadv.edi_desadv_id) as InvoicableQtyBasedOn,
+       shipment.documentno as ShipmentDocumentNo,
+       shipment.documentno as Shipment_DocumentNo
 from m_inout shipment
          inner join edi_desadv desadv on shipment.edi_desadv_id = desadv.edi_desadv_id;

@@ -33,6 +33,7 @@ import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.context.TestContext;
+import de.metas.cucumber.stepdefs.shipment.M_InOut_StepDefData;
 import de.metas.edi.api.EDIDesadvQuery;
 import de.metas.edi.api.IDesadvDAO;
 import de.metas.edi.process.export.enqueue.DesadvEnqueuer;
@@ -55,6 +56,7 @@ import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_OrderLine;
 import org.compiere.model.I_EXP_Format;
+import org.compiere.model.I_M_InOut;
 import org.compiere.util.Env;
 import org.testcontainers.shaded.com.google.common.collect.ImmutableList;
 import org.w3c.dom.Document;
@@ -89,6 +91,7 @@ public class EDI_Desadv_StepDef
 	private final @NonNull EDI_Desadv_StepDefData desadvTable;
 	private final @NonNull C_BPartner_StepDefData bpartnerTable;
 	private final @NonNull C_Order_StepDefData orderTable;
+	private final @NonNull M_InOut_StepDefData inoutTable;
 	private final @NonNull EDI_Exp_Desadv_StepDefData ediExpDesadvTable;
 	private final @NonNull TestContext restTestContext;
 
@@ -164,6 +167,51 @@ public class EDI_Desadv_StepDef
 	public void validate_export_status(final int timeoutSec, @NonNull final DataTable table) throws InterruptedException
 	{
 		DataTableRows.of(table).forEach(row -> validateExportStatus(timeoutSec, row));
+	}
+
+	/**
+	 * Asserts that a named element of the exported DESADV XML carries the shipment's own
+	 * delivery-note number (M_InOut.DocumentNo). The expected text is resolved from the shipment
+	 * record, so the assertion is exact and deterministic regardless of the generated DocumentNo.
+	 * In per-shipment DESADV mode the ShipmentDocumentNo / shipment_documentno elements must hold
+	 * the shipment's delivery-note number; without that mapping they are emitted empty.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>EDI_Exp_Desadv_ID</b> - (required, identifier-ref) exported DESADV XML document captured by "RabbitMQ receives a EDI_Exp_Desadv"<br>
+	 *   <b>TagName</b> - (required) the XML element whose text content is checked (e.g. ShipmentDocumentNo, shipment_documentno)<br>
+	 *   <b>M_InOut_ID</b> - (required, identifier-ref) the shipment whose DocumentNo is the expected element text<br>
+	 * @cucumber.depends StepDefData: EDI_Exp_Desadv_StepDefData, M_InOut_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Then EDI_Exp_Desadv export is validated to contain the following element values
+	 *   | EDI_Exp_Desadv_ID | TagName             | M_InOut_ID |
+	 *   | ediExpDesadv      | ShipmentDocumentNo  | shipment   |
+	 *   | ediExpDesadv      | shipment_documentno | shipment   |
+	 * </pre>
+	 */
+	@Then("EDI_Exp_Desadv export is validated to contain the following element values")
+	public void validate_EDI_Exp_Desadv_element_values(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(row -> {
+			final Document ediExpDesadv = row.getAsIdentifier("EDI_Exp_Desadv_ID").lookupNotNullIn(ediExpDesadvTable);
+			final String tagName = row.getAsString("TagName");
+			final I_M_InOut shipment = row.getAsIdentifier("M_InOut_ID").lookupNotNullIn(inoutTable);
+
+			final String expectedDocumentNo = shipment.getDocumentNo();
+			// Guard: a blank shipment DocumentNo would let an empty exported element masquerade as a pass.
+			assertThat(expectedDocumentNo)
+					.as("shipment M_InOut_ID=%s must have a DocumentNo for this assertion to be meaningful", shipment.getM_InOut_ID())
+					.isNotBlank();
+
+			final Element element = getElement(ediExpDesadv, tagName);
+			assertThat(element)
+					.as("exported DESADV must contain element <%s>", tagName)
+					.isNotNull();
+			assertThat(element.getTextContent())
+					.as("exported DESADV element <%s> must carry the shipment delivery-note number (M_InOut.DocumentNo)", tagName)
+					.isEqualTo(expectedDocumentNo);
+		});
 	}
 
 	private void validateEdiDesadv(@NonNull final Map<String, String> tableRow)
