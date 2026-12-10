@@ -1,0 +1,79 @@
+package de.metas.connecttransport.lock.process;
+
+import de.metas.connecttransport.lock.CTLockService;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.process.IProcessPreconditionsContext;
+import de.metas.process.ProcessPreconditionsResolution;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.SpringContextHolder;
+import org.compiere.model.I_C_Order;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
+import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * The release action is offered only for an order that was ever keyed for Connect-Transport, i.e. has a schedule with {@code IsCT_Relevant = Y}.
+ */
+public class C_Order_CT_ReleaseLockTest
+{
+	private I_C_Order order;
+
+	@BeforeEach
+	public void init()
+	{
+		AdempiereTestHelper.get().init();
+		SpringContextHolder.registerJUnitBean(CTLockService.class, Mockito.mock(CTLockService.class));
+
+		order = newInstance(I_C_Order.class);
+		order.setIsSOTrx(true);
+		saveRecord(order);
+	}
+
+	@Test
+	public void orderWithoutCTRelevantSchedule_isRejected()
+	{
+		newSchedule(false);
+
+		final ProcessPreconditionsResolution resolution = new C_Order_CT_ReleaseLock().checkPreconditionsApplicable(context());
+
+		assertThat(resolution.isAccepted()).isFalse();
+	}
+
+	@Test
+	public void orderWithoutAnySchedule_isRejected()
+	{
+		assertThat(new C_Order_CT_ReleaseLock().checkPreconditionsApplicable(context()).isAccepted()).isFalse();
+	}
+
+	@Test
+	public void orderWithCTRelevantSchedule_isAccepted()
+	{
+		newSchedule(false);
+		newSchedule(true);
+
+		assertThat(new C_Order_CT_ReleaseLock().checkPreconditionsApplicable(context()).isAccepted()).isTrue();
+	}
+
+	private IProcessPreconditionsContext context()
+	{
+		final IProcessPreconditionsContext context = mock(IProcessPreconditionsContext.class);
+		when(context.isNoSelection()).thenReturn(false);
+		when(context.isSingleSelection()).thenReturn(true);
+		when(context.getSelectedModel(I_C_Order.class)).thenReturn(order);
+		return context;
+	}
+
+	private void newSchedule(final boolean ctRelevant)
+	{
+		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
+		schedule.setC_Order_ID(order.getC_Order_ID());
+		schedule.setIsCT_Relevant(ctRelevant);
+		saveRecord(schedule);
+	}
+}

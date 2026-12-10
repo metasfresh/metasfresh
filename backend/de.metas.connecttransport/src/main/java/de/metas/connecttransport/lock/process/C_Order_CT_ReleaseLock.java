@@ -1,13 +1,16 @@
 package de.metas.connecttransport.lock.process;
 
 import de.metas.connecttransport.lock.CTLockService;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
 import de.metas.process.IProcessPrecondition;
 import de.metas.process.IProcessPreconditionsContext;
 import de.metas.process.JavaProcess;
 import de.metas.process.Param;
 import de.metas.process.ProcessPreconditionsResolution;
+import de.metas.util.Services;
 import lombok.NonNull;
+import org.adempiere.ad.dao.IQueryBL;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_Order;
 
@@ -36,12 +39,28 @@ public class C_Order_CT_ReleaseLock extends JavaProcess implements IProcessPreco
 		{
 			return ProcessPreconditionsResolution.rejectBecauseNotSingleSelection();
 		}
-		if (!context.getSelectedModel(I_C_Order.class).isSOTrx())
+		final I_C_Order order = context.getSelectedModel(I_C_Order.class);
+		if (!order.isSOTrx())
 		{
 			return ProcessPreconditionsResolution.rejectWithInternalReason("not a sales order");
 		}
+		if (!hasCTRelevantSchedule(OrderId.ofRepoId(order.getC_Order_ID())))
+		{
+			return ProcessPreconditionsResolution.rejectWithInternalReason("no shipment schedule of the order is Connect-Transport relevant");
+		}
 
 		return ProcessPreconditionsResolution.accept();
+	}
+
+	private boolean hasCTRelevantSchedule(@NonNull final OrderId orderId)
+	{
+		return Services.get(IQueryBL.class)
+				.createQueryBuilder(I_M_ShipmentSchedule.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID, orderId)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Relevant, true)
+				.create()
+				.anyMatch();
 	}
 
 	@Override
