@@ -72,6 +72,13 @@ public class CTLockService
 	@NonNull private final CTReEntryService reEntryService;
 	@NonNull private final CommentsRepository commentsRepository;
 	@NonNull private final CTRunLock runLock;
+	@NonNull private final CTShipmentScheduleRepository shipmentScheduleRepository;
+
+	/** @return {@code true} if the order has a shipment schedule that was ever put into a Connect-Transport file: only such an order can be released */
+	public boolean hasCTRelevantSchedule(@NonNull final OrderId orderId)
+	{
+		return shipmentScheduleRepository.hasCTRelevantSchedule(orderId);
+	}
 
 	/**
 	 * @param reason free text, written to the comment on the sales order

@@ -1,6 +1,12 @@
 package de.metas.connecttransport.lock.process;
 
+import de.metas.comments.CommentsRepository;
 import de.metas.connecttransport.lock.CTLockService;
+import de.metas.connecttransport.lock.CTShipmentScheduleRepository;
+import de.metas.connecttransport.reentry.CTReEntryService;
+import de.metas.connecttransport.send.CTPlanningEnsurer;
+import de.metas.connecttransport.send.CTRunLock;
+import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.process.IProcessPreconditionsContext;
 import de.metas.process.ProcessPreconditionsResolution;
@@ -28,7 +34,14 @@ public class C_Order_CT_ReleaseLockTest
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
-		SpringContextHolder.registerJUnitBean(CTLockService.class, Mockito.mock(CTLockService.class));
+		// the real service on the real repository: the precondition's query is under test, the release itself is not
+		SpringContextHolder.registerJUnitBean(CTLockService.class, new CTLockService(
+				Mockito.mock(CTPlanningEnsurer.class),
+				Mockito.mock(DeliveryPlanningService.class),
+				Mockito.mock(CTReEntryService.class),
+				Mockito.mock(CommentsRepository.class),
+				Mockito.mock(CTRunLock.class),
+				new CTShipmentScheduleRepository()));
 
 		order = newInstance(I_C_Order.class);
 		order.setIsSOTrx(true);
