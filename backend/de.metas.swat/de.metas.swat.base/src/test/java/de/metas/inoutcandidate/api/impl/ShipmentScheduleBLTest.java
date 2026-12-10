@@ -188,7 +188,7 @@ public class ShipmentScheduleBLTest
 
 			assertThatThrownBy(() -> shipmentScheduleBL.assertSalesOrderCanBeReactivated(salesOrderId))
 					.isInstanceOf(AdempiereException.class)
-					.hasMessageContaining(IShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
+					.hasMessageContaining(ShipmentScheduleCTLockGuard.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
 		}
 
 		@Test
@@ -292,7 +292,7 @@ public class ShipmentScheduleBLTest
 
 			assertThatThrownBy(() -> shipmentScheduleBL.applyUserChangesInTrx(qtyToDeliverChange(schedule)))
 					.isInstanceOf(AdempiereException.class)
-					.hasMessageContaining(IShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
+					.hasMessageContaining(ShipmentScheduleCTLockGuard.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
 		}
 
 		@Test
@@ -391,7 +391,7 @@ public class ShipmentScheduleBLTest
 
 		private ImmutableSet<OrderLineId> lockedOpenOrderLinesOfAllCandidates()
 		{
-			return shipmentScheduleBL.retrieveOrderLineIdsWithCTLockedOpenSchedule(queryBL.createQueryBuilder(I_C_Invoice_Candidate.class));
+			return Services.get(IShipmentSchedulePA.class).retrieveOrderLineIdsWithCTLockedOpenSchedule(queryBL.createQueryBuilder(I_C_Invoice_Candidate.class));
 		}
 
 		@Test
@@ -437,7 +437,7 @@ public class ShipmentScheduleBLTest
 
 			assertThatThrownBy(() -> Services.get(IShipmentSchedulePA.class).assertNoneCTLocked(queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)))
 					.isInstanceOf(AdempiereException.class)
-					.hasMessageContaining(IShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
+					.hasMessageContaining(ShipmentScheduleCTLockGuard.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
 		}
 
 		@Test

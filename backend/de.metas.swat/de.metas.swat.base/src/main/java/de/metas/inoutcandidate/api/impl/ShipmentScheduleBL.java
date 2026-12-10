@@ -35,7 +35,6 @@ import de.metas.inoutcandidate.location.ShipmentScheduleLocationsUpdater;
 import de.metas.inoutcandidate.location.adapter.ShipmentScheduleDocumentLocationAdapterFactory;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.invoicecandidate.InvoiceCandidateId;
-import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import de.metas.lang.SOTrx;
 import de.metas.lock.api.ILockManager;
 import de.metas.logging.LogManager;
@@ -61,7 +60,6 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.ICompositeQueryUpdater;
 import org.adempiere.ad.dao.IQueryBL;
-import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.persistence.ModelDynAttributeAccessor;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
@@ -813,12 +811,6 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 	}
 
 	@Override
-	public ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull final IQueryBuilder<I_C_Invoice_Candidate> invoiceCandidates)
-	{
-		return shipmentSchedulePA.retrieveOrderLineIdsWithCTLockedOpenSchedule(invoiceCandidates);
-	}
-
-	@Override
 	public ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull final Set<InvoiceCandidateId> invoiceCandidateIds)
 	{
 		return shipmentSchedulePA.retrieveOrderLineIdsWithCTLockedOpenSchedule(invoiceCandidateIds);
@@ -1036,7 +1028,7 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 		}
 		if (shipmentSchedulePA.existsCTLockedShipmentScheduleForOrder(salesOrderId))
 		{
-			throw new AdempiereException(MSG_CT_LOCKED_BY_FINAL_SEND);
+			throw new AdempiereException(ShipmentScheduleCTLockGuard.MSG_CT_LOCKED_BY_FINAL_SEND);
 		}
 	}
 

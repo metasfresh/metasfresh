@@ -14,7 +14,6 @@ import de.metas.error.IErrorManager;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inout.model.I_M_InOutLine;
 import de.metas.inoutcandidate.api.IShipmentScheduleAllocDAO;
-import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.api.IShipmentScheduleHandlerBL;
 import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.api.OlAndSched;
@@ -330,7 +329,7 @@ public class ShipmentSchedulePA implements IShipmentSchedulePA
 				.anyMatch();
 		if (isAnyLocked)
 		{
-			throw new AdempiereException(IShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND);
+			throw new AdempiereException(ShipmentScheduleCTLockGuard.MSG_CT_LOCKED_BY_FINAL_SEND);
 		}
 	}
 

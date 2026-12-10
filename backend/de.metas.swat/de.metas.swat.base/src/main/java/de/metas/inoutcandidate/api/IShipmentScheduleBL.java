@@ -28,14 +28,12 @@ import de.metas.async.AsyncBatchId;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.bpartner.ShipmentAllocationBestBeforePolicy;
-import de.metas.i18n.AdMessageKey;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.impl.ShipmentScheduleHeaderAggregationKeyBuilder;
 import de.metas.inoutcandidate.async.CreateMissingShipmentSchedulesWorkpackageProcessor;
 import de.metas.inoutcandidate.exportaudit.APIExportStatus;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.invoicecandidate.InvoiceCandidateId;
-import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import de.metas.order.OrderId;
 import de.metas.order.OrderLineId;
 import de.metas.process.PInstanceId;
@@ -46,7 +44,6 @@ import de.metas.storage.IStorageQuery;
 import de.metas.uom.UomId;
 import de.metas.util.ISingletonService;
 import lombok.NonNull;
-import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.mm.attributes.asi_aware.IAttributeSetInstanceAware;
 import org.adempiere.util.lang.IAutoCloseable;
 import org.adempiere.util.lang.impl.TableRecordReference;
@@ -183,21 +180,10 @@ public interface IShipmentScheduleBL extends ISingletonService
 	void applyShipmentScheduleChanges(ApplyShipmentScheduleChangesRequest request);
 
 	/**
-	 * A user's change or close of a schedule locked by the Connect-Transport final send is refused with this message.
-	 */
-	AdMessageKey MSG_CT_LOCKED_BY_FINAL_SEND = AdMessageKey.of("de.metas.inoutcandidate.CTLockedByFinalSend");
-
-	/**
-	 * Closing a sales invoice candidate closes the shipment schedules behind it. A user must not close one that is locked by the
+	 * Closing a sales invoice candidate closes the shipment schedules behind it; a user must not close one whose schedule is locked by the
 	 * Connect-Transport final send and still open for delivery (not processed, not closed).
 	 *
-	 * @param invoiceCandidates the candidates to be closed; the query is copied, not modified. One query in total.
-	 * @return the order lines (of the sales candidates among them) whose shipment schedule is locked and still open for delivery
-	 */
-	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull IQueryBuilder<I_C_Invoice_Candidate> invoiceCandidates);
-
-	/**
-	 * Like {@link #retrieveOrderLineIdsWithCTLockedOpenSchedule(IQueryBuilder)}, for the given candidates.
+	 * @return the order lines of the sales candidates among the given ones whose shipment schedule is locked and still open for delivery
 	 */
 	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull Set<InvoiceCandidateId> invoiceCandidateIds);
 

@@ -1,7 +1,7 @@
 package de.metas.rest_api.invoicecandidates.impl;
 
 import com.google.common.collect.ImmutableList;
-import de.metas.inoutcandidate.api.IShipmentScheduleBL;
+import de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.interfaces.I_C_OrderLine;
 import de.metas.invoicecandidate.api.IInvoiceCandidateListeners;
@@ -83,7 +83,7 @@ class CloseInvoiceCandidatesServiceTest
 
 		assertThat(items).hasSize(2);
 		assertThat(items.get(0).getStatus()).isEqualTo(CloseInvoiceCandidateStatus.Error);
-		assertThat(items.get(0).getError().getMessage()).contains(IShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
+		assertThat(items.get(0).getError().getMessage()).contains(ShipmentScheduleCTLockGuard.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
 		assertThat(items.get(1).getStatus()).isEqualTo(CloseInvoiceCandidateStatus.Closed);
 
 		refresh(lockedSchedule);

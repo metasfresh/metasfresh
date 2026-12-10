@@ -80,7 +80,7 @@ public interface IShipmentSchedulePA extends ISingletonService
 
 	/**
 	 * For a user process that changes or closes all schedules of a selection: refuses the whole selection with
-	 * {@link IShipmentScheduleBL#MSG_CT_LOCKED_BY_FINAL_SEND} if it contains a schedule locked by the Connect-Transport final send.
+	 * {@link de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard#MSG_CT_LOCKED_BY_FINAL_SEND} if it contains a schedule locked by the Connect-Transport final send.
 	 *
 	 * @param selection the selection's query; it is copied, not modified
 	 */

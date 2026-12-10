@@ -1,7 +1,7 @@
 package de.metas.inoutcandidate.api.impl;
 
 import com.google.common.collect.ImmutableSet;
-import de.metas.inoutcandidate.api.IShipmentScheduleBL;
+import de.metas.i18n.AdMessageKey;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import lombok.NonNull;
 import lombok.experimental.UtilityClass;
@@ -11,7 +11,7 @@ import org.adempiere.model.InterfaceWrapperHelper;
 /**
  * While a shipment schedule is locked by the Connect-Transport final send ({@code IsCT_Locked = Y}), a USER must not change its
  * delivery data: the {@link #getLockedColumns() locked columns} and closing the schedule are refused with
- * {@link IShipmentScheduleBL#MSG_CT_LOCKED_BY_FINAL_SEND}.
+ * {@link #MSG_CT_LOCKED_BY_FINAL_SEND}.
  * <p>
  * It checks a user change. System writes (shipping the order, closing on shipment completion or for an out-of-stock notice,
  * the recompute, ...) must not call it.
@@ -19,6 +19,9 @@ import org.adempiere.model.InterfaceWrapperHelper;
 @UtilityClass
 public class ShipmentScheduleCTLockGuard
 {
+	/** A user's change or close of a schedule locked by the Connect-Transport final send is refused with this message. */
+	public static final AdMessageKey MSG_CT_LOCKED_BY_FINAL_SEND = AdMessageKey.of("de.metas.inoutcandidate.CTLockedByFinalSend");
+
 	private static final ImmutableSet<String> LOCKED_COLUMNS = ImmutableSet.of(
 			I_M_ShipmentSchedule.COLUMNNAME_QtyOrdered_Override,
 			I_M_ShipmentSchedule.COLUMNNAME_QtyToDeliver_Override,
@@ -61,6 +64,6 @@ public class ShipmentScheduleCTLockGuard
 
 	private static AdempiereException newLockedException()
 	{
-		return new AdempiereException(IShipmentScheduleBL.MSG_CT_LOCKED_BY_FINAL_SEND);
+		return new AdempiereException(MSG_CT_LOCKED_BY_FINAL_SEND);
 	}
 }
