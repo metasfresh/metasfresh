@@ -1,8 +1,8 @@
--- Connect-Transport (CT): copy rules (AC32). Columns whose value must NOT follow a copied record get CloningStrategy 'SK' (Skip): they are
+-- Connect-Transport (CT): copy rules. Columns whose value must NOT follow a copied record get CloningStrategy 'SK' (Skip): they are
 -- machine-set state of the CT interface (place id, enable flag, final-sent stamp, schedule flags, planning status fields), not master data.
 -- All other CT columns keep the default CloningStrategy (Auto => direct copy): BP location driver note / allowed / tour type, C_BPartner.IsCT_PriceInItemText,
 -- order tour-type override, shipper cut-off / start / delay / retry / deadline / agreement text; the child tables CT_DepotTimeWindow and CT_BPartner_DeliveryDay
--- follow their parent. CT_Tour is not copyable (Task 4). Idempotent: columns already 'SK' (M_Warehouse.CT_PlaceId, M_Shipper.IsCT_Enabled, schedule flags) are re-set.
+-- follow their parent. CT_Tour is not copyable. Idempotent: columns already 'SK' (M_Warehouse.CT_PlaceId, M_Shipper.IsCT_Enabled, schedule flags) are re-set.
 -- No new AD rows, hence no AD_* IDs besides the file prefix:
 --   AD_MigrationScript 5838840 (file prefix, from the central ID server)
 

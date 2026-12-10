@@ -15,7 +15,7 @@ import javax.annotation.Nullable;
 import java.time.LocalDate;
 
 /**
- * The two manual sends of a run's tour instance (D24, AC36):
+ * The two manual sends of a run's tour instance:
  * <ul>
  *     <li>"send final now": sends the final snapshot immediately; offered only while the run has no successful final send
  *     ({@code M_Tour_Instance.CT_FinalSentAt} empty);</li>
@@ -69,7 +69,7 @@ public class CTFinalSendNow
 
 	/**
 	 * @return {@code true} once the run has a successful final send, as long as its delivery is not over (delivery date today or later, in
-	 * the Connect-Transport shipper's org time zone). A past run's open orders are the nightly re-entry's (D27).
+	 * the Connect-Transport shipper's org time zone). A past run's open orders are the nightly re-entry's.
 	 */
 	public boolean isReUploadAllowed(@NonNull final I_M_Tour_Instance tourInstance)
 	{
@@ -100,7 +100,7 @@ public class CTFinalSendNow
 			throw new AdempiereException("Tour instance " + tourInstance.getM_Tour_Instance_ID() + " does not belong to a Connect-Transport tour");
 		}
 
-		final LocalDate runDate = TimeUtil.asLocalDate(tourInstance.getDeliveryDate()); // D21: the tour instance is keyed by the run date
+		final LocalDate runDate = TimeUtil.asLocalDate(tourInstance.getDeliveryDate()); // the tour instance is keyed by the run date
 		return CTDueSend.builder()
 				.runDate(runDate)
 				.deliveryDate(runCalendar.getDeliveryDate(runDate, tourType))

@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Puts delivery plannings back into the state "never sent to Connect-Transport" (DESIGN 6 "every re-entry"), so that the next
+ * Puts delivery plannings back into the state "never sent to Connect-Transport" (every re-entry), so that the next
  * send picks their schedules up again.
  */
 @Service
@@ -31,8 +31,8 @@ public class CTReEntryService
 	/**
 	 * Per planning: {@code IsCT_FinalSent = N}, the stop / run / tour / ETA / assignment fields empty and {@code CT_Status = O}; for every
 	 * reason except {@link CTReEntryReason#NIGHTLY}, {@code CT_ReEntryFromRunDate} = the run date it leaves, so a re-upload of that run
-	 * leaves it out (AC36, AC15).
-	 * Per schedule: {@code IsCT_ReadyForPicking = N}, and {@code IsCT_Locked = N} for every reason except {@link CTReEntryReason#NIGHTLY} (D27).
+	 * leaves it out.
+	 * Per schedule: {@code IsCT_ReadyForPicking = N}, and {@code IsCT_Locked = N} for every reason except {@link CTReEntryReason#NIGHTLY}.
 	 * Afterwards the {@link CTReEntryListener}s are called.
 	 */
 	public void reset(@NonNull final Collection<DeliveryPlanningId> deliveryPlanningIds, @NonNull final CTReEntryReason reason)

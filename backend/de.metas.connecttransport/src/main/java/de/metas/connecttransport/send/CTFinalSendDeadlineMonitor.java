@@ -72,7 +72,7 @@ public class CTFinalSendDeadlineMonitor
 				.create();
 		return queryBL.createQueryBuilder(I_M_Tour_Instance.class)
 				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_DeliveryDate, TimeUtil.asTimestamp(runDate)) // keyed by the run date (D21)
+				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_DeliveryDate, TimeUtil.asTimestamp(runDate)) // keyed by the run date
 				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_CT_FinalSentAt, null)
 				.addInSubQueryFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_ID, I_M_Tour.COLUMNNAME_M_Tour_ID, toursOfType)
 				.create()

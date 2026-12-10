@@ -4,9 +4,10 @@
  * Input:  JSON array of stops, as returned by the outbound-data process CT_Send_OutboundJSON (one object per stop, see JsonCTStop / JsonCTStopItem).
  * Output: the pipe-separated CSV (header + one row per item), line ending CR LF.
  *         Field delimiter '|', quote character '"' (used when a field contains '|', '"', CR or LF), '"' inside a field is doubled.
- *         The file encoding is set by the sender (ISO-8859-1 by default); the Euro sign is written as €.
+ *         The file encoding is set by the SFTP charset of the endpoint (without one, Camel's default applies); the Euro sign is written as €,
+ *         so the charset must be cp1252 or UTF-8 (ISO-8859-1 cannot encode €).
  *
- * Format: DESIGN 34146 section 4.6 / PLAN 34380 Task 14. Pickup stops swap the roles: A = customer, Z = depot.
+ * Pickup stops swap the roles: A = customer, Z = depot.
  */
 
 var COLUMNS = [

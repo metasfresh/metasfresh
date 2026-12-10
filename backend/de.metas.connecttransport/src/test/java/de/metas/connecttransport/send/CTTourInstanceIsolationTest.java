@@ -21,7 +21,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Characterisation test (AC31): a Connect-Transport {@code M_Tour_Instance} is never picked up by the core
+ * Characterisation test: a Connect-Transport {@code M_Tour_Instance} is never picked up by the core
  * delivery-day assignment, and processing it never touches a delivery day. Nothing here is changed by the
  * Connect-Transport module; this pins the core behaviour the design relies on.
  */

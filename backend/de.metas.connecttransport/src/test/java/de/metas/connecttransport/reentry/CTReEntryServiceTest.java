@@ -63,7 +63,7 @@ public class CTReEntryServiceTest
 
 	/**
 	 * A planning that leaves its run by a CT cancel / CT failure / back-office release remembers that run date: the manual re-upload of
-	 * that run leaves it out (AC36, AC15). The nightly re-entry of a past run does not.
+	 * that run leaves it out. The nightly re-entry of a past run does not.
 	 */
 	@ParameterizedTest
 	@EnumSource(CTReEntryReason.class)

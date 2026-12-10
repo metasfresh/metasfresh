@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
@@ -7,6 +8,9 @@ import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.connecttransport.reentry.CTReEntryReason;
+import de.metas.connecttransport.reentry.CTReEntryService;
+import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
 import de.metas.handlingunits.model.I_M_Picking_Job_Line;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
@@ -28,7 +32,9 @@ import org.springframework.http.HttpStatus;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Optional;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.refresh;
@@ -56,7 +62,7 @@ public class CTLockTest
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
-		SystemTime.setFixedTimeSource(NOW.atZone(java.time.ZoneId.of("Europe/Berlin")));
+		SystemTime.setFixedTimeSource(NOW.atZone(ZoneId.of("Europe/Berlin")));
 
 		notifier = Mockito.mock(CTNotifier.class);
 		listener = new CTSendSuccessListener(new CTSendLookup(), newSendService());
@@ -163,7 +169,7 @@ public class CTLockTest
 	}
 
 	/**
-	 * The manual re-upload after the final send (AC36): its success locks the newly included (late) planning, the already locked one stays
+	 * The manual re-upload after the final send: its success locks the newly included (late) planning, the already locked one stays
 	 * locked, and the run's final-sent time is not moved.
 	 */
 	@Test
@@ -205,9 +211,9 @@ public class CTLockTest
 		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
 		final I_M_ShipmentSchedule schedule = newSchedule();
 		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1", send);
-		new de.metas.connecttransport.reentry.CTReEntryService(java.util.Optional.empty()).reset(
-				com.google.common.collect.ImmutableList.of(de.metas.deliveryplanning.DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())),
-				de.metas.connecttransport.reentry.CTReEntryReason.BACKOFFICE_RELEASE);
+		new CTReEntryService(Optional.empty()).reset(
+				ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())),
+				CTReEntryReason.BACKOFFICE_RELEASE);
 
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
@@ -260,7 +266,7 @@ public class CTLockTest
 		newPlanning(newSchedule(), RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1");
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
-		SystemTime.setFixedTimeSource(NOW.plusSeconds(60).atZone(java.time.ZoneId.of("Europe/Berlin")));
+		SystemTime.setFixedTimeSource(NOW.plusSeconds(60).atZone(ZoneId.of("Europe/Berlin")));
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
 		refresh(tourInstance);

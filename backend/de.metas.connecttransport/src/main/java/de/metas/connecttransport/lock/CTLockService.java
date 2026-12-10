@@ -40,7 +40,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Takes an order off the Connect-Transport tour by hand (back-office), schedule by schedule (D36):
+ * Takes an order off the Connect-Transport tour by hand (back-office), schedule by schedule:
  * <ol>
  * <li>(iv) the current planning is delivered and a draft shipment of the schedule exists: refuse;</li>
  * <li>(iii) delivered, something still open, nothing shipped: refuse;</li>
@@ -183,7 +183,7 @@ public class CTLockService
 
 	private BigDecimal getQtyShipped(final I_M_ShipmentSchedule schedule)
 	{
-		return shipmentScheduleBL.getQtyDelivered(schedule).toBigDecimal(); // as stored, no recompute (D36)
+		return shipmentScheduleBL.getQtyDelivered(schedule).toBigDecimal(); // as stored, no recompute
 	}
 
 	private String buildComment(final String reason)

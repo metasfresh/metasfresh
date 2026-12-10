@@ -1,4 +1,4 @@
--- Connect-Transport (CT): process CT_ReEntryNightly (nightly re-entry of open orders of past runs, D27) and an INACTIVE AD_Scheduler (cron 02:00 every day).
+-- Connect-Transport (CT): process CT_ReEntryNightly (nightly re-entry of open orders of past runs) and an INACTIVE AD_Scheduler (cron 02:00 every day).
 -- The scheduler stays inactive; it is activated per instance when the instance is configured.
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
 --   AD_MigrationScript 5838810 (file prefix)

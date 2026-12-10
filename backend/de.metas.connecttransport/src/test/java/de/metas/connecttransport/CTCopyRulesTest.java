@@ -3,6 +3,7 @@ package de.metas.connecttransport;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.cache.CCache;
+import de.metas.cache.CacheMgt;
 import de.metas.copy_with_details.template.CopyTemplate;
 import de.metas.copy_with_details.template.CopyTemplateService;
 import de.metas.security.TableAccessLevel;
@@ -46,7 +47,7 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Copy rules of the Connect-Transport columns (AC32): which values follow a copied record and which are reset.
+ * Copy rules of the Connect-Transport columns: which values follow a copied record and which are reset.
  * <p>
  * The copy decisions are taken by {@link CopyTemplateService} (the record-copy support behind {@code CopyRecordFactory}
  * / {@code GeneralCopyRecordSupport}), from the {@code AD_Column.CloningStrategy} of the table's {@link POInfo}.
@@ -106,7 +107,7 @@ public class CTCopyRulesTest
 	@AfterEach
 	public void cleanUp()
 	{
-		de.metas.cache.CacheMgt.get().reset(); // drop the test POInfos
+		CacheMgt.get().reset(); // drop the test POInfos
 	}
 
 	@Test

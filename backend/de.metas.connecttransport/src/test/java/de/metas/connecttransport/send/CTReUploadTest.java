@@ -36,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The manual re-upload after the final send (AC36, D24): when it is offered, and the notice to the dispatcher that labels already
+ * The manual re-upload after the final send: when it is offered, and the notice to the dispatcher that labels already
  * printed for an order in picking may be outdated. The notice follows the upload <b>success</b> (the external-system success callback),
  * never the start of the export and never a failure.
  */

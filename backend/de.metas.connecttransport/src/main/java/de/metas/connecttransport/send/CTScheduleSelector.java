@@ -33,19 +33,19 @@ import java.time.ZonedDateTime;
 import java.util.Optional;
 
 /**
- * Selects the open shipment schedules a run sends (DESIGN 4.3). A schedule is selected iff all of:
+ * Selects the open shipment schedules a run sends. A schedule is selected iff all of:
  * <ul>
  *     <li>{@link CTShippingTypeFilter} says it is a Connect-Transport schedule;</li>
  *     <li>{@code Processed = N}, {@code IsClosed = N}, {@code IsDeliveryStop = N};</li>
- *     <li>open quantity (effective {@code QtyOrdered} minus {@code QtyDelivered}) &gt; 0 - regardless of stock (D23);</li>
+ *     <li>open quantity (effective {@code QtyOrdered} minus {@code QtyDelivered}) &gt; 0 - regardless of stock;</li>
  *     <li>the current planning is not finally sent ({@code IsCT_FinalSent = N}) - <b>not</b> {@code IsCT_Locked}: a re-entered
- *     order keeps its lock (D27) - and is not CT-delivered ({@code CT_Status <> D}; a remainder has a newer planning, D27 / D36);</li>
+ *     order keeps its lock - and is not CT-delivered ({@code CT_Status <> D}; a remainder has a newer planning);</li>
  *     <li>{@link CTDeliveryDayFilter} says the customer is scheduled for the run's tour day;</li>
- *     <li>the effective delivery date is on or before the run's delivery date (D28); a schedule without a delivery date is not due;</li>
+ *     <li>the effective delivery date is on or before the run's delivery date; a schedule without a delivery date is not due;</li>
  *     <li>tour type {@code coalesce(C_Order.CT_TourType, delivery location CT_TourType)} equals the run's;</li>
  *     <li>the delivery location has {@code IsCT_DeliveryAllowed = Y}.</li>
  * </ul>
- * A schedule that fails <b>only</b> the last condition is returned in {@link CTSelection#getNotSendableAddress()} (D31).
+ * A schedule that fails <b>only</b> the last condition is returned in {@link CTSelection#getNotSendableAddress()}.
  * <p>
  * A schedule without a planning yet is treated as not finally sent / not delivered; its planning is created by
  * {@link CTPlanningEnsurer} when the send happens.

@@ -14,7 +14,7 @@ import java.time.LocalDate;
 
 /**
  * Scheduled process (see {@code AD_Scheduler}, nightly at 02:00): puts the open orders of past Connect-Transport runs back into the
- * state "never sent" (D27), and notifies about them and about the waiting remainders.
+ * state "never sent", and notifies about them and about the waiting remainders.
  */
 public class CT_ReEntryNightly extends JavaProcess
 {

@@ -1,7 +1,7 @@
 package de.metas.connecttransport.reentry;
 
 /**
- * Why delivery plannings re-enter Connect-Transport (DESIGN 6 "every re-entry").
+ * Why delivery plannings re-enter Connect-Transport (every re-entry).
  */
 public enum CTReEntryReason
 {
@@ -11,7 +11,7 @@ public enum CTReEntryReason
 	CT_FAILED(true, true),
 	/** A back-office user released the order from the Connect-Transport tour. */
 	BACKOFFICE_RELEASE(true, true),
-	/** The nightly re-entry of open orders of past runs (D27): the order stays locked. */
+	/** The nightly re-entry of open orders of past runs: the order stays locked. */
 	NIGHTLY(false, false);
 
 	private final boolean releasesLock;

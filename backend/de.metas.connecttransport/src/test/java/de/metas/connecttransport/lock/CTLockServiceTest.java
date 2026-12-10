@@ -42,7 +42,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
 /**
- * Back-office release of the Connect-Transport lock, per schedule case (D36): (i) not delivered, (ii) delivered with a partially
+ * Back-office release of the Connect-Transport lock, per schedule case: (i) not delivered, (ii) delivered with a partially
  * shipped remainder, (iii) delivered, nothing shipped, (iv) delivered with a draft shipment.
  */
 public class CTLockServiceTest

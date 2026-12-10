@@ -35,6 +35,7 @@ import de.metas.location.LocationId;
 import de.metas.order.compensationGroup.OrderGroupRepository;
 import de.metas.order.compensationGroup.calibration.CompensationGroupCalibrationService;
 import de.metas.ordercandidate.api.impl.OLCandBL;
+import de.metas.ordercandidate.location.adapter.OLCandDocumentLocationAdapterFactory;
 import de.metas.ordercandidate.model.I_C_OLCand;
 import de.metas.ordercandidate.spi.NullOLCandListener;
 import de.metas.product.ProductId;
@@ -42,6 +43,7 @@ import de.metas.product.ProductType;
 import de.metas.uom.X12DE355;
 import lombok.NonNull;
 import org.adempiere.ad.persistence.custom_columns.CustomColumnService;
+import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.ad.wrapper.POJOWrapper;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
@@ -172,7 +174,7 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 		Assertions.assertThat(order).isNotNull();
 
 		// The created order line was saved into the in-memory store; retrieve it via POJOLookupMap.
-		final I_C_OrderLine savedLine = org.adempiere.ad.wrapper.POJOLookupMap.get()
+		final I_C_OrderLine savedLine = POJOLookupMap.get()
 				.getFirstOnly(I_C_OrderLine.class, ol -> true);
 
 		Assertions.assertThat(savedLine).isNotNull();
@@ -198,7 +200,7 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 		factory.closeCurrentOrderLine();
 
 		// Then: the order line carries the text in CT_CommissionText; it is not written into Description (the factory sets no Description, so the line's stays empty)
-		final I_C_OrderLine savedLine = org.adempiere.ad.wrapper.POJOLookupMap.get()
+		final I_C_OrderLine savedLine = POJOLookupMap.get()
 				.getFirstOnly(I_C_OrderLine.class, ol -> true);
 		Assertions.assertThat(savedLine).isNotNull();
 		Assertions.assertThat(POJOWrapper.getWrapper(savedLine).getValue(COMMISSION_TEXT_COL, Object.class))
@@ -214,7 +216,7 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 	private I_C_OLCand newOLCandRecord(final DocumentLocation location)
 	{
 		final I_C_OLCand record = InterfaceWrapperHelper.newInstance(I_C_OLCand.class);
-		de.metas.ordercandidate.location.adapter.OLCandDocumentLocationAdapterFactory
+		OLCandDocumentLocationAdapterFactory
 				.bpartnerLocationAdapter(record).setFrom(location);
 		record.setExternalSystem_ID(externalSystemId.getRepoId());
 		record.setM_Product_ID(productId.getRepoId());

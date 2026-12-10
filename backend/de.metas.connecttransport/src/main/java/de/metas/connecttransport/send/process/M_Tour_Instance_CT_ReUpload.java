@@ -11,7 +11,7 @@ import org.compiere.SpringContextHolder;
 
 /**
  * "Connect-Transport re-upload" of the selected run after its final send: ignores the lock and sends every open Connect-Transport order of
- * the run (AC36); see {@link de.metas.connecttransport.send.CTSendService#reUpload}. The confirmation is the process dialog text.
+ * the run; see {@link de.metas.connecttransport.send.CTSendService#reUpload}. The confirmation is the process dialog text.
  */
 public class M_Tour_Instance_CT_ReUpload extends JavaProcess implements IProcessPrecondition
 {

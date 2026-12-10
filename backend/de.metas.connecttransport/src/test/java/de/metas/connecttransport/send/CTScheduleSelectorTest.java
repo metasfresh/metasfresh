@@ -302,7 +302,7 @@ public class CTScheduleSelectorTest
 	{
 		final ScheduleBuilder s = schedule();
 		planning(s, X_M_Delivery_Planning.CT_STATUS_D, false);
-		planning(s, null, false); // the remainder's planning (D36), created later => higher ID
+		planning(s, null, false); // the remainder's planning, created later => higher ID
 
 		assertThat(select().getSelected()).hasSize(1);
 	}
@@ -320,7 +320,7 @@ public class CTScheduleSelectorTest
 	@Test
 	public void noStock_stillSelected()
 	{
-		// QtyOnHand / QtyReserved are never looked at (D23): open qty 4, nothing on stock
+		// QtyOnHand / QtyReserved are never looked at: open qty 4, nothing on stock
 		schedule().qtyOrdered("4").qtyOnHand("0");
 		assertThat(select().getSelected()).hasSize(1);
 	}
@@ -349,7 +349,7 @@ public class CTScheduleSelectorTest
 	@Test
 	public void reEnteredOrderWithLock_selected()
 	{
-		// D27: a case-(d) re-entered order keeps IsCT_Locked = Y until the next final send; the lock must NOT exclude it
+		// a case-(d) re-entered order keeps IsCT_Locked = Y until the next final send; the lock must NOT exclude it
 		final ScheduleBuilder s = schedule().locked(true);
 		planning(s, null, false);
 

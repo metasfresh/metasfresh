@@ -570,12 +570,12 @@ public class CT_Replay_StepDef
 	 * @cucumber.columns <b>StopCount</b> — (required) the number of stops of the final send (and of the reference file, without its skipped pickup rows)
 	 * @cucumber.example
 	 * <pre>{@code
-	 * Then the CT file of that final send matches CT upload file "replay-smoke.csv" with the AC33 allowed differences
+	 * Then the CT file of that final send matches CT upload file "replay-smoke.csv" with the allowed differences
 	 *   | StopCount |
 	 *   | 5         |
 	 * }</pre>
 	 */
-	@Then("the CT file of that final send matches CT upload file {string} with the AC33 allowed differences")
+	@Then("the CT file of that final send matches CT upload file {string} with the allowed differences")
 	public void assertFinalSendMatches(@NonNull final String fileName, @NonNull final DataTable dataTable)
 	{
 		assertThat(finalSendIds).as("final sends (step 'the CT final send of run date ... is executed and reported uploaded')").isNotEmpty();

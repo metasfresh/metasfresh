@@ -10,6 +10,7 @@ import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.reentry.CTReEntryReason;
+import de.metas.connecttransport.send.interceptor.CT_Send;
 import de.metas.connecttransport.send.interceptor.M_Delivery_Planning_CTSendSnapshot;
 import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.deliveryplanning.DeliveryPlanningId;
@@ -21,6 +22,7 @@ import de.metas.deliveryplanning.DeliveryPlanningAllocRepository;
 import de.metas.deliveryplanning.DeliveryPlanningRepository;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.deliveryplanning.MeansOfTransportationService;
+import de.metas.deliveryplanning.interceptor.M_ShipmentSchedule;
 import de.metas.document.dimension.DimensionService;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
@@ -36,6 +38,7 @@ import de.metas.user.UserId;
 import de.metas.util.Services;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.modelvalidator.IModelInterceptorRegistry;
+import org.adempiere.ad.wrapper.POJOWrapper;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
@@ -68,6 +71,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -438,7 +442,7 @@ public class CTSendServiceTest
 		assertThat(planning.getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_T);
 	}
 
-	// ---------------------------------------------------------------- manual re-upload after the final send (AC36)
+	// ---------------------------------------------------------------- manual re-upload after the final send
 
 	@Test
 	public void reUpload_sendsFinallySentAndLateOrders()
@@ -535,7 +539,7 @@ public class CTSendServiceTest
 
 	/**
 	 * Two final sends of the run pending at once (the automatic one and an early "send final now"): the second re-keys the plannings, then
-	 * fails; the first succeeds. Connect-Transport has the first file, so every order in it is locked (AC14).
+	 * fails; the first succeeds. Connect-Transport has the first file, so every order in it is locked.
 	 */
 	@Test
 	public void twoPendingFinalSends_secondFails_firstSucceeds_locksEveryPlanningOfTheFirstFile()
@@ -582,7 +586,7 @@ public class CTSendServiceTest
 		final int planningId = currentPlanning(s).getM_Delivery_Planning_ID();
 		assertThat(snapshotRowsOf(planningId)).isEqualTo(1);
 		registerSnapshotCleanupInterceptors();
-		Services.get(IModelInterceptorRegistry.class).addModelInterceptor(new de.metas.deliveryplanning.interceptor.M_ShipmentSchedule(deliveryPlanningService));
+		Services.get(IModelInterceptorRegistry.class).addModelInterceptor(new M_ShipmentSchedule(deliveryPlanningService));
 
 		InterfaceWrapperHelper.delete(s.record);
 
@@ -616,7 +620,7 @@ public class CTSendServiceTest
 	{
 		final IModelInterceptorRegistry registry = Services.get(IModelInterceptorRegistry.class);
 		registry.addModelInterceptor(new M_Delivery_Planning_CTSendSnapshot());
-		registry.addModelInterceptor(new de.metas.connecttransport.send.interceptor.CT_Send());
+		registry.addModelInterceptor(new CT_Send());
 	}
 
 	// ---------------------------------------------------------------- final send re-checked under the run lock
@@ -665,7 +669,7 @@ public class CTSendServiceTest
 
 		Mockito.verify(notifier, Mockito.times(1)).notifyNotSendable(
 				ArgumentMatchers.eq(dueSend),
-				ArgumentMatchers.argThat((java.util.Collection<String> nos) -> nos.contains("ORD-NS-1")));
+				ArgumentMatchers.argThat((Collection<String> nos) -> nos.contains("ORD-NS-1")));
 	}
 
 	@Test
@@ -1060,7 +1064,7 @@ public class CTSendServiceTest
 			orderLine.setC_Order_ID(order.getC_Order_ID());
 			orderLine.setPriceActual(price == null ? BigDecimal.ZERO : price);
 			// custom column without a generated getter: the POJO wrapper only accepts it set directly
-			org.adempiere.ad.wrapper.POJOWrapper.getWrapper(orderLine).setValue("CT_CommissionText", commissionText);
+			POJOWrapper.getWrapper(orderLine).setValue("CT_CommissionText", commissionText);
 			saveRecord(orderLine);
 
 			record.setAD_Org_ID(orgId.getRepoId());

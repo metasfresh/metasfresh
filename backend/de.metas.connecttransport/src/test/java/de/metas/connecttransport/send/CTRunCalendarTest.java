@@ -229,7 +229,7 @@ public class CTRunCalendarTest
 	@Test
 	public void noFinalRetry_whenTagtourInstanceOfTheRunDateHasFinalSentAt()
 	{
-		// the tour instance is keyed by the run date (D21), not by the Tagtour's later delivery date
+		// the tour instance is keyed by the run date, not by the Tagtour's later delivery date
 		tourInstance(CTTourType.DAY, MON, Instant.now());
 		assertThat(dueOf(at(MON, 14, 45), CTTourType.DAY)).isEmpty();
 	}

@@ -64,7 +64,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Executes one due Connect-Transport send (DESIGN 4): creates the {@code CT_Send}, writes the stop lifecycle onto the delivery
+ * Executes one due Connect-Transport send: creates the {@code CT_Send}, writes the stop lifecycle onto the delivery
  * plannings, then starts the scripted export.
  * <p>
  * The snapshot is written in one transaction of its own that commits <b>before</b> the export is invoked, so that the outbound
@@ -95,7 +95,7 @@ public class CTSendService
 	}
 
 	/**
-	 * The manual re-upload of a run after its final send (AC36, D24): a final send ({@code IsCT_Final = Y}, {@code IsCT_ReUpload = Y}) that
+	 * The manual re-upload of a run after its final send: a final send ({@code IsCT_Final = Y}, {@code IsCT_ReUpload = Y}) that
 	 * ignores the lock and carries every open Connect-Transport order of the run: the still open finally sent orders plus every order now due
 	 * for the run (also one entered after the cut-off). Left out: an order that left this run by a CT cancel / CT failure / back-office
 	 * release ({@code CT_ReEntryFromRunDate} = the run date), and one CT reported delivered or cancelled. On success the newly included
@@ -171,7 +171,7 @@ public class CTSendService
 	 * nothing but its status.
 	 * <p>
 	 * After a successful <b>re-upload</b>, the configured role is notified once per order of its file for which picking already started:
-	 * the labels printed for it may be outdated (AC36). The notices go out after the transaction of the status and the lock committed, so a
+	 * the labels printed for it may be outdated. The notices go out after the transaction of the status and the lock committed, so a
 	 * rolled-back lock sends none.
 	 * <p>
 	 * Only a pending send ({@code P}) is acted upon: the success callback can arrive twice, and a late success must not undo an error.
@@ -249,7 +249,7 @@ public class CTSendService
 					}
 				});
 
-		// set by the first successful final send only: the PR-2 picking gate keys on it (DESIGN 4.1)
+		// set by the first successful final send only: the picking gate keys on it
 		final I_M_Tour_Instance tourInstance = InterfaceWrapperHelper.load(finalSend.getM_Tour_Instance_ID(), I_M_Tour_Instance.class);
 		if (tourInstance.getCT_FinalSentAt() == null)
 		{
@@ -474,7 +474,7 @@ public class CTSendService
 			throw new AdempiereException("No active M_Tour with CT_TourType=" + dueSend.getTourType().getCode() + " exists; Connect-Transport needs one per tour type");
 		}
 
-		// D21: the tour instance is keyed by the run date
+		// the tour instance is keyed by the run date
 		final Timestamp runDate = TimeUtil.asTimestamp(dueSend.getRunDate());
 		final I_M_Tour_Instance existing = queryBL.createQueryBuilder(I_M_Tour_Instance.class)
 				.addOnlyActiveRecordsFilter()
@@ -551,7 +551,7 @@ public class CTSendService
 	}
 
 	/**
-	 * AC16: plannings of the same run date and tour type that carried a stop key before but are not in this snapshot lose all their
+	 * Plannings of the same run date and tour type that carried a stop key before but are not in this snapshot lose all their
 	 * CT stop and tour fields. Delivered and finally sent plannings are never touched.
 	 */
 	private void clearDroppedStops(final CTDueSend dueSend, final Set<Integer> keyedPlanningIds)
@@ -727,7 +727,7 @@ public class CTSendService
 		{
 			final I_C_OrderLine orderLine = InterfaceWrapperHelper.load(schedule.getC_OrderLine_ID(), I_C_OrderLine.class);
 			priceActual = orderLine.getPriceActual();
-			// custom column (D33): read by name, no compile-time dependency
+			// custom column: read by name, no compile-time dependency
 			commissionText = StringUtils.trimBlankToNull(InterfaceWrapperHelper.getValueOrNull(orderLine, "CT_CommissionText"));
 		}
 

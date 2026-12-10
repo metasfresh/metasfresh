@@ -34,7 +34,7 @@ Feature: Connect-Transport replay - rebuild the orders behind a CT upload file a
   _Then the 5 stops of the final send match the file
     Given CT reference data is created from CT upload file "replay-smoke.csv" for run date "2026-11-23"
     When the CT final send of run date "2026-11-23" is executed and reported uploaded
-    Then the CT file of that final send matches CT upload file "replay-smoke.csv" with the AC33 allowed differences
+    Then the CT file of that final send matches CT upload file "replay-smoke.csv" with the allowed differences
       | StopCount |
       | 5         |
 
@@ -49,6 +49,6 @@ Feature: Connect-Transport replay - rebuild the orders behind a CT upload file a
   _Then the 5 stops of the final send match the file without its pickup row
     Given CT reference data is created from CT upload file "replay-smoke-pickup.csv" for run date "2026-11-23" without pickups
     When the CT final send of run date "2026-11-23" is executed and reported uploaded
-    Then the CT file of that final send matches CT upload file "replay-smoke-pickup.csv" with the AC33 allowed differences
+    Then the CT file of that final send matches CT upload file "replay-smoke-pickup.csv" with the allowed differences
       | StopCount |
       | 5         |

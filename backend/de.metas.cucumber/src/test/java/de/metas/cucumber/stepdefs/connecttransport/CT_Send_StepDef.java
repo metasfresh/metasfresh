@@ -11,6 +11,7 @@ import de.metas.connecttransport.model.I_CT_BPartner_DeliveryDay;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.I_CT_Tour;
+import de.metas.connecttransport.send.CTDueSend;
 import de.metas.connecttransport.send.CTFinalSendDeadlineMonitor;
 import de.metas.connecttransport.send.CTRunCalendar;
 import de.metas.connecttransport.send.CTSendService;
@@ -91,6 +92,7 @@ import org.compiere.model.POInfo;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.DayOfWeek;
@@ -99,6 +101,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -467,7 +470,7 @@ public class CT_Send_StepDef
 			SystemTime.setFixedTimeSource(nowZoned);
 			final Instant now = nowZoned.toInstant();
 
-			final List<de.metas.connecttransport.send.CTDueSend> dueSends = runCalendar.getDueSends(now, shipperId);
+			final List<CTDueSend> dueSends = runCalendar.getDueSends(now, shipperId);
 			deadlineMonitor.notifyIfDeadlinePassed(shipperId, now);
 			dueSends.forEach(sendService::send);
 		}
@@ -497,7 +500,7 @@ public class CT_Send_StepDef
 			final DataTableRow row = rows.get(i);
 			final I_CT_Send send = newSends.get(i);
 			ctSendTable.put(row.getAsIdentifier(), send);
-			final Map<String, String> expected = new java.util.LinkedHashMap<>(row.asMap());
+			final Map<String, String> expected = new LinkedHashMap<>(row.asMap());
 			expected.remove(StepDefDataIdentifier.SUFFIX);
 			assertRecordColumns(send, I_CT_Send.Table_Name, expected, row.getAsIdentifier().getAsString());
 		}
@@ -530,7 +533,7 @@ public class CT_Send_StepDef
 	 * }</pre>
 	 */
 	@When("the CT upload of send {string} is reported OK")
-	public void uploadReportedOk(@NonNull final String sendIdentifier) throws java.io.IOException
+	public void uploadReportedOk(@NonNull final String sendIdentifier) throws IOException
 	{
 		RESTUtil.performHTTPRequest(APIRequest.builder()
 				.authToken(RESTUtil.getAuthToken("metasfresh", "WebUI"))
@@ -551,7 +554,7 @@ public class CT_Send_StepDef
 	 * }</pre>
 	 */
 	@When("the CT upload of send {string} is reported failed with {string}")
-	public void uploadReportedFailed(@NonNull final String sendIdentifier, @NonNull final String message) throws java.io.IOException
+	public void uploadReportedFailed(@NonNull final String sendIdentifier, @NonNull final String message) throws IOException
 	{
 		final JsonError jsonError = JsonError.builder()
 				.error(JsonErrorItem.builder()

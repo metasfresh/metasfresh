@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 
 /**
- * Nightly re-entry of open orders of past runs (D27). The run date X is a Monday, 2026-12-07; the nightly run of day D happens at 02:00 of D.
+ * Nightly re-entry of open orders of past runs. The run date X is a Monday, 2026-12-07; the nightly run of day D happens at 02:00 of D.
  * Tagtour: delivered on its delivery date, so it is over from the night of delivery date + 1. Nachttour: delivery date = X + 1 (the goods
  * arrive the morning of X + 1), so it is over from the night of X + 2.
  */

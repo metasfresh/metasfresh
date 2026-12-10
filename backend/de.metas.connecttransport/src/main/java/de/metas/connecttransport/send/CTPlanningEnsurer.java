@@ -17,7 +17,7 @@ import java.util.Optional;
 
 /**
  * Finds the <b>current</b> delivery planning of a shipment schedule (the newest {@code M_Delivery_Planning_ID}; a remainder
- * gets a newer one, D36) and creates it when the schedule has none.
+ * gets a newer one) and creates it when the schedule has none.
  * <p>
  * Creation goes through {@link DeliveryPlanningService#generateOutgoingDeliveryPlanning(I_M_ShipmentSchedule)} - the same code the
  * schedule's AFTER_NEW interceptor runs - but, unlike the interceptor, it does <b>not</b> check the shipper's

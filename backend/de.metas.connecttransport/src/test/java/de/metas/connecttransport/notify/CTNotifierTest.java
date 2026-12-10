@@ -196,7 +196,7 @@ public class CTNotifierTest
 		assertThat(sentNotifications()).isEmpty();
 	}
 
-	// ---------------------------------------------------------------- notifyFetchFailed throttle (AC29)
+	// ---------------------------------------------------------------- notifyFetchFailed throttle
 
 	@Test
 	public void notifyFetchFailed_textFormat()
