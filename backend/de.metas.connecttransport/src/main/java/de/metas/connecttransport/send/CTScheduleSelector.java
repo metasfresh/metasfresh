@@ -29,6 +29,7 @@ import org.compiere.model.I_M_Product_Category;
 import org.compiere.model.I_M_Shipper;
 import org.compiere.model.I_M_Warehouse;
 import org.compiere.model.X_M_Delivery_Planning;
+import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
@@ -48,6 +49,8 @@ import java.util.Optional;
  *     <li>open quantity (effective {@code QtyOrdered} minus {@code QtyDelivered}) &gt; 0 - regardless of stock;</li>
  *     <li>the current planning is not finally sent ({@code IsCT_FinalSent = N}) - <b>not</b> {@code IsCT_Locked}: a re-entered
  *     order keeps its lock - and is not CT-delivered ({@code CT_Status <> D}; a remainder has a newer planning);</li>
+ *     <li>the current planning did not leave the run ({@code CT_ReEntryFromRunDate} &lt;&gt; the run date, see {@link #hasLeftRun}): an
+ *     order released by the back office or by a CT cancel / failure is in no later send of the run it left;</li>
  *     <li>{@link CTDeliveryDayFilter} says the customer is scheduled for the run's tour day;</li>
  *     <li>the effective delivery date is on or before the run's delivery date; a schedule without a delivery date is not due;</li>
  *     <li>tour type {@code coalesce(C_Order.CT_TourType, delivery location CT_TourType)} equals the run's;</li>
@@ -181,6 +184,10 @@ public class CTScheduleSelector
 		{
 			return false;
 		}
+		if (hasLeftRun(planning, dueSend))
+		{
+			return false;
+		}
 
 		final ZonedDateTime effectiveDeliveryDate = scheduleEffectiveBL.getDeliveryDate(schedule);
 		if (effectiveDeliveryDate == null || effectiveDeliveryDate.toLocalDate().isAfter(dueSend.getDeliveryDate()))
@@ -189,6 +196,19 @@ public class CTScheduleSelector
 		}
 
 		return deliveryDayFilter.isScheduled(schedule, dueSend.getTourDay());
+	}
+
+	/**
+	 * Used by every send of a run (hourly, final, re-upload).
+	 *
+	 * @param currentPlanning the current planning of a schedule, {@code null} if it has none
+	 * @return {@code true} if the planning left the run of the given send (back-office release, CT cancel / failure:
+	 * {@code CT_ReEntryFromRunDate} = the run date): no later send of that run carries it; it goes with another run, whose send clears the field
+	 */
+	static boolean hasLeftRun(@Nullable final I_M_Delivery_Planning currentPlanning, @NonNull final CTDueSend dueSend)
+	{
+		return currentPlanning != null
+				&& dueSend.getRunDate().equals(TimeUtil.asLocalDate(currentPlanning.getCT_ReEntryFromRunDate()));
 	}
 
 	private BigDecimal computeOpenQty(final I_M_ShipmentSchedule schedule)

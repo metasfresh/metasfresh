@@ -24,7 +24,7 @@ public enum CTReEntryReason
 	}
 
 	/**
-	 * @return {@code true} if the order leaves its run for good: a re-upload of that run leaves it out ({@code CT_ReEntryFromRunDate}); it goes
+	 * @return {@code true} if the order leaves its run for good: no later send of that run (hourly, final, re-upload) carries it ({@code CT_ReEntryFromRunDate}); it goes
 	 * with the next delivery day's run. The nightly re-entry concerns runs whose delivery is over, and the re-upload is offered only while
 	 * the delivery of the run is not over ({@code CTFinalSendNow#isReUploadAllowed}), so no re-upload follows it.
 	 */

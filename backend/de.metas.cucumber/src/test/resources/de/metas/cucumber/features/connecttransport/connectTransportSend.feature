@@ -625,6 +625,73 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | nextN      | N           | 1            |
       | nextT      | T           | 0            |
 
+  @Id:S34380_TC27
+  Scenario: Back-office release before the final send: the order is in no later send of the run, is not locked by its final send and goes into the next delivery day's run
+  _Given order1 and order2 sent by the 10:30 hourly send
+  _When the back office releases order1 at 14:00 and the final send runs at the cut-off and succeeds
+  _Then the final file carries order2 only, order1 is neither finally sent nor locked, and the next day's run sends order1
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | order2     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+      | line_order2 | order2                | tyreB                   | 2          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And the order identified by order2 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+      | schedule_order2 | line_order2               | N             |
+    When CT: the scheduler ticks at 2026-11-23T10:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | hourlyN    | N           | N          | P             | 1            |
+      | hourlyT    | T           | N          | P             | 0            |
+    And CT: the outbound JSON of send "hourlyN" has stops:
+      | stopKey                             | weightKg | space | orderNos                       |
+      | 20261123-N-{loc:location}-D-0-55500 | 72.42    | 6     | {order:order1},{order:order2} |
+
+    When metasfresh has date and time 2026-11-23T14:00:00+01:00[Europe/Berlin]
+    And CT: back-office releases order order1 with reason "customer postponed"
+    And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
+    Then CT: the following columns of M_Delivery_Planning planning1 are:
+      | IsCT_FinalSent | CT_StopKey | CT_RunDate | CT_ReEntryFromRunDate |
+      | N              | null       | null       | 2026-11-23            |
+
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    And CT: the outbound JSON of send "finalN" has stops:
+      | stopKey                             | weightKg | space | orderNos       |
+      | 20261123-N-{loc:location}-D-0-55500 | 24.42    | 2     | {order:order2} |
+
+    When the CT upload of send "finalN" is reported OK
+    Then CT: the following columns of M_ShipmentSchedule schedule_order1 are:
+      | IsCT_Locked |
+      | N           |
+    And CT: the following columns of M_ShipmentSchedule schedule_order2 are:
+      | IsCT_Locked |
+      | Y           |
+    And CT: the following columns of M_Delivery_Planning planning1 are:
+      | IsCT_FinalSent | CT_StopKey | CT_ReEntryFromRunDate |
+      | N              | null       | 2026-11-23            |
+
+    When CT: the scheduler ticks at 2026-11-24T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_StopCount |
+      | nextN      | N           | N          | 1            |
+      | nextT      | T           | N          | 0            |
+    And CT: the outbound JSON of send "nextN" has stops:
+      | stopKey                             | weightKg | space | orderNos       |
+      | 20261124-N-{loc:location}-D-0-55500 | 48.00    | 4     | {order:order1} |
+    And CT: the following columns of M_Delivery_Planning planning1 are:
+      | CT_RunDate | CT_ReEntryFromRunDate |
+      | 2026-11-24 | null                  |
+
   @Id:S34380_TC8
   Scenario: An order without delivery planning gets its planning from the send
   _Given a Connect-Transport order whose shipper does not create delivery plannings

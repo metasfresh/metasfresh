@@ -52,7 +52,6 @@ import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -459,7 +458,7 @@ public class CTSendService
 			}
 		}
 
-		// the selector already skips finally sent and CT-delivered plannings
+		// the selector already skips finally sent and CT-delivered plannings and those that left this run; CT-cancelled ones are left out here
 		final CTSelection due = scheduleSelector.select(dueSend);
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> dueCurrentPlannings = planningEnsurer.getCurrentPlannings(
 				due.getSelected().stream().map(CTScheduleLine::getShipmentScheduleId).collect(ImmutableList.toImmutableList()));
@@ -498,8 +497,7 @@ public class CTSendService
 			return false;
 		}
 
-		final LocalDate reEntryFromRunDate = TimeUtil.asLocalDate(currentPlanning.getCT_ReEntryFromRunDate());
-		return !dueSend.getRunDate().equals(reEntryFromRunDate);
+		return !CTScheduleSelector.hasLeftRun(currentPlanning, dueSend);
 	}
 
 	// ------------------------------------------------------------------ stop lifecycle

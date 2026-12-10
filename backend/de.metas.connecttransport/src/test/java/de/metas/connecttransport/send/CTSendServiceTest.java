@@ -519,6 +519,40 @@ public class CTSendServiceTest
 	}
 
 	/**
+	 * An hourly send keyed the order, then the back office released it before the final send: the release takes it off this run for good.
+	 * No later send of the run (hourly, final) carries it, the final send's success does not lock it; the next run's send keys it again.
+	 */
+	@Test
+	public void releasedBeforeTheFinalSend_staysOutOfTheRestOfTheRun_joinsTheNextRun()
+	{
+		final ScheduleBuilder released = schedule().orderNo("ORD-RELEASED");
+		final ScheduleBuilder other = schedule().orderNo("ORD-OTHER");
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		assertThat(TimeUtil.asLocalDate(currentPlanning(released).getCT_RunDate())).as("keyed by the hourly send").isEqualTo(MON);
+
+		new CTReEntryService(Optional.empty(), new CTRunLock(new CTTourInstanceRepository())).reset(
+				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(released).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
+
+		final CTSendResult laterHourly = service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		assertThat(laterHourly.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(other.id());
+
+		final CTSendResult finalSend = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		assertThat(finalSend.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(other.id());
+		service.markSendSuccess(InterfaceWrapperHelper.load(finalSend.getSendId(), I_CT_Send.class));
+
+		assertThat(service.getStopsJson(finalSend.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-OTHER");
+		assertThat(currentPlanning(released).isCT_FinalSent()).isFalse();
+		assertThat(currentPlanning(released).getCT_StopKey()).isNull();
+		assertThat(refreshed(released.record).isCT_Locked()).as("not locked by the run it left").isFalse();
+		assertThat(refreshed(other.record).isCT_Locked()).isTrue();
+
+		final CTSendResult nextRun = service.send(due(TUE, WED, CTTourType.NIGHT, false));
+		assertThat(nextRun.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(released.id());
+		assertThat(TimeUtil.asLocalDate(currentPlanning(released).getCT_RunDate())).isEqualTo(TUE);
+		assertThat(currentPlanning(released).getCT_ReEntryFromRunDate()).isNull();
+	}
+
+	/**
 	 * Two re-uploads of the run: the file of the first one is built (the export runs after its keying transaction committed) only after the
 	 * second one re-keyed the plannings. The first file must still carry its own selection, not shrink to what is still keyed to it.
 	 */

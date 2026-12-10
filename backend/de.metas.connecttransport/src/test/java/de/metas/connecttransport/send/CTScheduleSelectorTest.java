@@ -420,6 +420,27 @@ public class CTScheduleSelectorTest
 	}
 
 	@Test
+	public void leftThisRun_notSelected_selectedForAnotherRun()
+	{
+		final ScheduleBuilder s = schedule().deliveryDate(RUN_DATE);
+		final I_M_Delivery_Planning planning = planning(s, X_M_Delivery_Planning.CT_STATUS_O, false);
+		planning.setCT_ReEntryFromRunDate(TimeUtil.asTimestamp(RUN_DATE)); // released / CT cancel or failure from the run of RUN_DATE
+		saveRecord(planning);
+
+		assertThat(select().getSelected()).as("no later send of the run it left").isEmpty();
+		assertThat(select().getNotSendableAddress()).isEmpty();
+
+		final CTDueSend nextRun = CTDueSend.builder()
+				.runDate(RUN_DATE.plusDays(1))
+				.deliveryDate(NIGHT_DELIVERY_DATE.plusDays(1))
+				.tourType(CTTourType.NIGHT)
+				.isFinal(false)
+				.slotStart(Instant.parse("2026-11-24T05:30:00Z"))
+				.build();
+		assertThat(selector.select(nextRun).getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(s.id());
+	}
+
+	@Test
 	public void orderTourTypeOverride_winsOverLocation()
 	{
 		schedule().locationTourType(X_M_Delivery_Planning.CT_TOURTYPE_N).orderTourType(X_M_Delivery_Planning.CT_TOURTYPE_T);
