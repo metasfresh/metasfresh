@@ -37,7 +37,7 @@ public class CTStopBuilderTest
 		builder = new CTStopBuilder();
 		Services.get(ISysConfigBL.class).setValue(
 				"de.metas.connecttransport.SpaceExcludedProductCategoryNames",
-				"Sonstiges,Ventile,Zubehör,Dienstleistungen",
+				"Misc,Spare parts,Électrique,Services",
 				ClientId.SYSTEM,
 				OrgId.ANY);
 	}
@@ -90,11 +90,11 @@ public class CTStopBuilderTest
 		final List<CTScheduleLine> lines = new ArrayList<>();
 		for (int i = 0; i < 18; i++)
 		{
-			lines.add(line("5000010", "1", "0.20", "Sonstiges").build()); // sensors
+			lines.add(line("5000010", "1", "0.20", "Misc").build());
 		}
-		lines.add(line("5000011", "1", "0.02", "Ventile").build()); // valve
-		lines.add(line("5000012", "1", "0.90", "ZUBEHÖR").build()); // wheel-bolt set, upper case
-		lines.add(line("5000013", "1", "0.10", "dienstleistungen").build()); // rim tape, lower case
+		lines.add(line("5000011", "1", "0.02", "Spare parts").build());
+		lines.add(line("5000012", "1", "0.90", "ÉLECTRIQUE").build()); // upper case, non-ASCII
+		lines.add(line("5000013", "1", "0.10", "services").build()); // lower case
 
 		final List<CTStop> stops = builder.build(lines);
 

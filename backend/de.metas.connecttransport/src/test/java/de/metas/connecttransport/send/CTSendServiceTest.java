@@ -124,7 +124,7 @@ public class CTSendServiceTest
 		AdempiereTestHelper.get().init();
 		Env.setLoggedUserId(Env.getCtx(), UserId.METASFRESH);
 		Services.registerService(INotificationBL.class, Mockito.mock(INotificationBL.class));
-		Services.get(ISysConfigBL.class).setValue("de.metas.connecttransport.SpaceExcludedProductCategoryNames", "Sonstiges", ClientId.SYSTEM, OrgId.ANY);
+		Services.get(ISysConfigBL.class).setValue("de.metas.connecttransport.SpaceExcludedProductCategoryNames", "Misc", ClientId.SYSTEM, OrgId.ANY);
 
 		orgId = AdempiereTestHelper.createOrgWithTimeZone(ORG_ZONE);
 

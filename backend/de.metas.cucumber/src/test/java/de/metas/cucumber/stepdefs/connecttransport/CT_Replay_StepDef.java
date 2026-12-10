@@ -89,7 +89,7 @@ public class CT_Replay_StepDef
 	private static final String SHIPPER = "replayShipper";
 	private static final String NIGHT_TOUR = "replayNightTour";
 	private static final String DAY_TOUR = "replayDayTour";
-	private static final String ACCESSORIES_CATEGORY_NAME = "Zubehör";
+	private static final String ACCESSORIES_CATEGORY_NAME = "Accessories";
 	private static final String DEFAULT_PRICE = "50.00";
 	/** send start 06:30, cut-off 14:30 + final send delay 10 min = final send at 14:40 */
 	private static final String FINAL_SEND_TIME = "T14:40";
@@ -129,7 +129,7 @@ public class CT_Replay_StepDef
 	/**
 	 * Rebuilds the masterdata and the completed sales orders behind a CT upload file: depots (warehouse, CT place id, time windows), customers
 	 * (partner, ship-to location allowed for Connect-Transport, tour type from {@code TOUR_NAME}, driver note, e-mail, price flag), products
-	 * (no., name, brand as manufacturer, GTIN, unit weight, category "Zubeh&ouml;r" for delivery rows without space), the Connect-Transport shipper and
+	 * (no., name, brand as manufacturer, GTIN, unit weight, category "Accessories" for delivery rows without space), the Connect-Transport shipper and
 	 * one sales order per customer, order reference and tour type. The promised date of every order is the delivery date of its tour type
 	 * for the run date. Rebuilt customers get no delivery-day rows. Fails when the file has pickup rows.
 	 *
