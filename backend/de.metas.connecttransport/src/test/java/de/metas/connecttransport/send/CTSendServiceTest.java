@@ -75,7 +75,6 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -481,7 +480,7 @@ public class CTSendServiceTest
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
 
-		new CTReEntryService(Optional.empty(), new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(
+		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(released).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
 		setStatus(delivered, X_M_Delivery_Planning.CT_STATUS_D);
 		setStatus(cancelled, X_M_Delivery_Planning.CT_STATUS_C);
@@ -527,7 +526,7 @@ public class CTSendServiceTest
 		final ScheduleBuilder s = schedule();
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
-		new CTReEntryService(Optional.empty(), new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(
+		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(s).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
 		assertThat(TimeUtil.asLocalDate(currentPlanning(s).getCT_ReEntryFromRunDate())).isEqualTo(MON);
 
@@ -549,7 +548,7 @@ public class CTSendServiceTest
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 		assertThat(TimeUtil.asLocalDate(currentPlanning(released).getCT_RunDate())).as("keyed by the hourly send").isEqualTo(MON);
 
-		new CTReEntryService(Optional.empty(), new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(
+		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(released).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
 
 		final CTSendResult laterHourly = service.send(due(MON, TUE, CTTourType.NIGHT, false));

@@ -1,6 +1,5 @@
 package de.metas.connecttransport.reentry;
 
-import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
@@ -9,6 +8,7 @@ import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.X_M_Delivery_Planning;
@@ -16,7 +16,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Function;
 
 /**
@@ -24,30 +23,19 @@ import java.util.function.Function;
  * send picks their schedules up again.
  */
 @Service
+@RequiredArgsConstructor
 public class CTReEntryService
 {
 	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
 
-	private final List<CTReEntryListener> listeners;
-	private final CTRunLock runLock;
-	private final CTDeliveryPlanningRepository planningRepository;
-
-	public CTReEntryService(
-			@NonNull final Optional<List<CTReEntryListener>> listeners,
-			@NonNull final CTRunLock runLock,
-			@NonNull final CTDeliveryPlanningRepository planningRepository)
-	{
-		this.listeners = listeners.orElseGet(ImmutableList::of);
-		this.runLock = runLock;
-		this.planningRepository = planningRepository;
-	}
+	@NonNull private final CTRunLock runLock;
+	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 
 	/**
 	 * Per planning: {@code IsCT_FinalSent = N}, the stop / run / tour / ETA / assignment fields empty and {@code CT_Status = O}; for every
 	 * reason except {@link CTReEntryReason#NIGHTLY}, {@code CT_ReEntryFromRunDate} = the run date it leaves, so no later send of that run (hourly, final, re-upload)
 	 * carries it.
 	 * Per schedule: {@code IsCT_ReadyForPicking = N}, and {@code IsCT_Locked = N} for every reason except {@link CTReEntryReason#NIGHTLY}.
-	 * Afterwards the {@link CTReEntryListener}s are called.
 	 * <p>
 	 * Takes the locks of the runs the plannings are keyed for ({@link CTRunLock}) before it writes anything.
 	 */
@@ -67,8 +55,6 @@ public class CTReEntryService
 			resetPlanning(planning, reason);
 			resetSchedule(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()), reason);
 		}
-
-		listeners.forEach(listener -> listener.onReEntry(deliveryPlanningIds, reason));
 	}
 
 	private void resetPlanning(final I_M_Delivery_Planning planning, final CTReEntryReason reason)

@@ -49,7 +49,6 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
@@ -100,7 +99,7 @@ public class CTLockServiceTest
 
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository());
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(Optional.empty(), runLock, new CTDeliveryPlanningRepository()), commentsRepository, runLock, ShipmentScheduleRepository.newInstanceForUnitTesting(), new CTDeliveryPlanningRepository());
+		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(runLock, new CTDeliveryPlanningRepository()), commentsRepository, runLock, ShipmentScheduleRepository.newInstanceForUnitTesting(), new CTDeliveryPlanningRepository());
 
 		final I_C_UOM uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);

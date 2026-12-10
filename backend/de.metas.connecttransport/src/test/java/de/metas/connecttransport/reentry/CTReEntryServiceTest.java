@@ -26,7 +26,6 @@ import org.mockito.Mockito;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.refresh;
@@ -35,7 +34,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 public class CTReEntryServiceTest
 {
-	private CTReEntryListener listener;
 	private CTReEntryService service;
 	private CTRunLock runLock;
 
@@ -43,9 +41,8 @@ public class CTReEntryServiceTest
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
-		listener = Mockito.mock(CTReEntryListener.class);
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTReEntryService(Optional.of(ImmutableList.of(listener)), runLock, new CTDeliveryPlanningRepository());
+		service = new CTReEntryService(runLock, new CTDeliveryPlanningRepository());
 	}
 
 	@ParameterizedTest
@@ -108,24 +105,13 @@ public class CTReEntryServiceTest
 		assertThat(schedule.isCT_Locked()).isEqualTo(reason == CTReEntryReason.NIGHTLY);
 	}
 
-	@ParameterizedTest
-	@EnumSource(CTReEntryReason.class)
-	public void reset_firesListeners(final CTReEntryReason reason)
-	{
-		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true, true));
-		final List<DeliveryPlanningId> ids = ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()));
-
-		service.reset(ids, reason);
-
-		Mockito.verify(listener).onReEntry(ids, reason);
-	}
 
 	@Test
-	public void reset_noListeners_isFine()
+	public void reset_clearsTheStopKey()
 	{
 		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true, true));
 
-		new CTReEntryService(Optional.empty(), new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), CTReEntryReason.CT_FAILED);
+		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), CTReEntryReason.CT_FAILED);
 
 		refresh(planning);
 		assertThat(planning.getCT_StopKey()).isNull();

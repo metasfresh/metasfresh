@@ -28,7 +28,6 @@ import org.mockito.Mockito;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.Optional;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.refresh;
@@ -59,7 +58,7 @@ public class CTReEntryNightlyTest
 		notifier = Mockito.mock(CTNotifier.class);
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(Mockito.mock(DeliveryPlanningService.class), new CTDeliveryPlanningRepository());
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(Optional.empty(), runLock, new CTDeliveryPlanningRepository()), notifier, runLock, new CTDeliveryPlanningRepository());
+		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(runLock, new CTDeliveryPlanningRepository()), notifier, runLock, new CTDeliveryPlanningRepository());
 
 		uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);
