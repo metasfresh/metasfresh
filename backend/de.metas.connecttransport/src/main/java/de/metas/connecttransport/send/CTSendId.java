@@ -21,6 +21,12 @@ public class CTSendId implements RepoIdAware
 		return new CTSendId(repoId);
 	}
 
+	@Nullable
+	public static CTSendId ofRepoIdOrNull(final int repoId)
+	{
+		return repoId > 0 ? new CTSendId(repoId) : null;
+	}
+
 	private CTSendId(final int repoId)
 	{
 		this.repoId = Check.assumeGreaterThanZero(repoId, I_CT_Send.COLUMNNAME_CT_Send_ID);
