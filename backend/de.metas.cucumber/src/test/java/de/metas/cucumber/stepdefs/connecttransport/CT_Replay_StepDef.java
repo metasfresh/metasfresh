@@ -1,6 +1,7 @@
 package de.metas.cucumber.stepdefs.connecttransport;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTRunCalendar;
@@ -12,26 +13,34 @@ import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDef;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDef;
+import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRows;
+import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileComparator;
-import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser;
 import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser.CTUploadFile;
 import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser.Item;
 import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser.Row;
+import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser;
 import de.metas.cucumber.stepdefs.order.C_OrderLine_StepDef;
+import de.metas.cucumber.stepdefs.order.C_OrderLine_StepDefData;
 import de.metas.cucumber.stepdefs.order.C_Order_StepDef;
 import de.metas.cucumber.stepdefs.order.C_Order_StepDefData;
 import de.metas.cucumber.stepdefs.pricing.M_PriceList_StepDef;
 import de.metas.cucumber.stepdefs.product.M_Product_StepDef;
 import de.metas.cucumber.stepdefs.shipper.M_Shipper_StepDef;
+import de.metas.cucumber.stepdefs.tourplanning.M_Tour_StepDef;
 import de.metas.cucumber.stepdefs.tourplanning.M_Tour_StepDefData;
 import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDef;
 import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDefData;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.location.ILocationDAO;
+import de.metas.location.LocationId;
+import de.metas.order.IOrderDAO;
+import de.metas.product.IProductDAO;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.datatable.DataTableTypeRegistry;
@@ -47,9 +56,13 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
 import org.compiere.SpringContextHolder;
+import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Location;
+import org.compiere.model.I_C_OrderLine;
+import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_Product_Category;
+import org.compiere.model.I_M_Warehouse;
 import org.compiere.util.TimeUtil;
 
 import java.math.BigDecimal;
@@ -73,8 +86,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Step definitions to replay a Connect-Transport (CT) upload file: they rebuild the masterdata and the sales orders behind a reference file,
  * run the final send of the run day and compare what the final send hands to the CT export with the reference file.
  * <p>
- * The masterdata is created with the existing step definitions (pricing, shipper, warehouse, partner, location, product, order); the CT
- * columns are set with {@link CT_Send_StepDef#setColumns}. The file parsing and the comparison are in
+ * The masterdata is created with the existing step definitions (pricing, shipper, tour, warehouse, partner, location, product, order),
+ * including their CT columns; the few columns no step definition offers are set with typed setters and saved by the entity's DAO. The file parsing and the comparison are in
  * {@link de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser} and
  * {@link de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileComparator}.
  *
@@ -97,6 +110,10 @@ public class CT_Replay_StepDef
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 	@NonNull private final IShipmentScheduleInvalidateBL shipmentScheduleInvalidateBL = Services.get(IShipmentScheduleInvalidateBL.class);
+	@NonNull private final ILocationDAO locationDAO = Services.get(ILocationDAO.class);
+	@NonNull private final IProductDAO productDAO = Services.get(IProductDAO.class);
+	@NonNull private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
+	@NonNull private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	@NonNull private final CTSendService sendService = SpringContextHolder.instance.getBean(CTSendService.class);
 	@NonNull private final CTRunCalendar runCalendar = SpringContextHolder.instance.getBean(CTRunCalendar.class);
 
@@ -110,6 +127,10 @@ public class CT_Replay_StepDef
 	@NonNull private final M_Product_StepDef productStepDef;
 	@NonNull private final C_Order_StepDef orderStepDef;
 	@NonNull private final C_OrderLine_StepDef orderLineStepDef;
+	@NonNull private final M_Tour_StepDef tourStepDef;
+	@NonNull private final C_OrderLine_StepDefData orderLineTable;
+	@NonNull private final M_Product_StepDefData productTable;
+	@NonNull private final C_BPartner_StepDefData bpartnerTable;
 	@NonNull private final C_Order_StepDefData orderTable;
 	@NonNull private final C_BPartner_Location_StepDefData bpartnerLocationTable;
 	@NonNull private final M_Warehouse_StepDefData warehouseTable;
@@ -140,7 +161,7 @@ public class CT_Replay_StepDef
 	 * Given CT reference data is created from CT upload file "replay-smoke.csv" for run date "2026-11-23"
 	 * }</pre>
 	 */
-	@Given("CT reference data is created from CT upload file {string} for run date {string}")
+	@Given("^CT reference data is created from CT upload file \"([^\"]*)\" for run date \"([^\"]*)\"$")
 	public void createReferenceData(@NonNull final String fileName, @NonNull final String runDateString) throws Throwable
 	{
 		createReferenceData(fileName, runDateString, false);
@@ -156,7 +177,7 @@ public class CT_Replay_StepDef
 	 * Given CT reference data is created from CT upload file "replay-smoke-pickup.csv" for run date "2026-11-23" without pickups
 	 * }</pre>
 	 */
-	@Given("CT reference data is created from CT upload file {string} for run date {string} without pickups")
+	@Given("^CT reference data is created from CT upload file \"([^\"]*)\" for run date \"([^\"]*)\" without pickups$")
 	public void createReferenceDataWithoutPickups(@NonNull final String fileName, @NonNull final String runDateString) throws Throwable
 	{
 		createReferenceData(fileName, runDateString, true);
@@ -221,17 +242,16 @@ public class CT_Replay_StepDef
 				.filter(text -> !text.isEmpty())
 				.findFirst()
 				.orElse(null);
-		final List<String> columns = new ArrayList<>(Arrays.asList("IsCT_Enabled", "CT_SendStartTime", "CT_CutOffTime", "CT_FinalSendDelayMin", "CT_FinalSendRetryMin", "CT_FinalSendDeadlineMin"));
-		final List<String> values = new ArrayList<>(Arrays.asList("Y", "06:30", "14:30", "10", "5", "60"));
+		final List<String> columns = new ArrayList<>(Arrays.asList("Identifier", "IsCT_Enabled", "CT_SendStartTime", "CT_CutOffTime", "CT_FinalSendDelayMin", "CT_FinalSendRetryMin", "CT_FinalSendDeadlineMin"));
+		final List<String> values = new ArrayList<>(Arrays.asList(SHIPPER, "Y", "06:30", "14:30", "10", "5", "60"));
 		if (agreementText != null)
 		{
 			columns.add("CT_DeliveryAgreementText");
 			values.add(agreementText);
 		}
-		ctSendStepDef.setColumns("M_Shipper", SHIPPER, table(columns, values));
+		shipperStepDef.updateShipper(table(columns, values));
 
-		ctSendStepDef.createTour(NIGHT_TOUR, "N");
-		ctSendStepDef.createTour(DAY_TOUR, "T");
+		tourStepDef.metasfresh_contains_M_Tours(tableOfRows(columns("Identifier", "CT_TourType"), ImmutableList.of(values(NIGHT_TOUR, "N"), values(DAY_TOUR, "T"))));
 	}
 
 	/** @return the warehouse identifier by depot place id ({@code A_PLACE_ID}) */
@@ -248,20 +268,23 @@ public class CT_Replay_StepDef
 				identifier = "depot_" + placeId;
 				identifierByPlaceId.put(placeId, identifier);
 
-				warehouseStepDef.create_M_Warehouse(table(columns("Identifier"), values(identifier)));
+				warehouseStepDef.create_M_Warehouse(table(columns("Identifier", "CT_PlaceId"), values(identifier, placeId)));
+
 				final I_C_Location location = InterfaceWrapperHelper.newInstance(I_C_Location.class);
 				location.setC_Country_ID(StepDefConstants.COUNTRY_ID.getRepoId());
 				location.setAddress1(blankToNull(row.getTrimmed("A_ADDRESS_STREET")));
 				location.setPostal(blankToNull(postcode(row.getTrimmed("A_ADDRESS_POSTCODE"), placeId)));
 				location.setCity(blankToNull(row.getTrimmed("A_ADDRESS_CITY")));
-				InterfaceWrapperHelper.saveRecord(location);
-				final List<String> warehouseColumns = columns("CT_PlaceId", "C_Location_ID");
-				final List<String> warehouseValues = values(placeId, String.valueOf(location.getC_Location_ID()));
-				ctSendStepDef.setColumns("M_Warehouse", identifier, table(warehouseColumns, warehouseValues));
+				locationDAO.save(location);
+
+				// no step definition and no record DAO sets the address and the name of a warehouse
+				final I_M_Warehouse warehouse = warehouseTable.get(identifier);
+				warehouse.setC_Location_ID(location.getC_Location_ID());
 				if (!row.getTrimmed("A_NAME").isEmpty() && !CTUploadFileComparator.isPlaceholder(row.getTrimmed("A_NAME")))
 				{
-					ctSendStepDef.setColumns("M_Warehouse", identifier, table(columns("Name"), values(row.getTrimmed("A_NAME"))));
+					warehouse.setName(row.getTrimmed("A_NAME"));
 				}
+				InterfaceWrapperHelper.saveRecord(warehouse);
 			}
 
 			final String earliest = row.getTrimmed("A_ORDER_TIME_EARLIEST");
@@ -316,23 +339,19 @@ public class CT_Replay_StepDef
 			}
 			productStepDef.metasfresh_contains_m_product(table(columns, values));
 
-			final List<String> productColumns = new ArrayList<>();
-			final List<String> productValues = new ArrayList<>();
+			final I_M_Product product = productTable.get(productIdentifier(productNo));
 			final BigDecimal unitWeight = first.getDecimal("ITEM_WEIGHT");
 			if (unitWeight != null)
 			{
-				productColumns.add("GrossWeight");
-				productValues.add(unitWeight.toPlainString());
+				product.setGrossWeight(unitWeight);
 			}
 			if (item.getBrand() != null)
 			{
-				productColumns.add("Manufacturer_ID");
-				productValues.add(brandIdentifiers.get(item.getBrand()));
+				product.setManufacturer_ID(bpartnerTable.get(brandIdentifiers.get(item.getBrand())).getC_BPartner_ID());
 			}
 			// deliveries without space (valves, sensors, ...) are the excluded category
 			final boolean isAccessory = entry.getValue().stream()
 					.allMatch(row -> row.getDecimal("ITEM_SPACE") != null && row.getDecimal("ITEM_SPACE").signum() == 0);
-			productColumns.add("M_Product_Category_ID");
 			if (isAccessory)
 			{
 				if (accessoriesCategoryId <= 0)
@@ -340,13 +359,13 @@ public class CT_Replay_StepDef
 					accessoriesCategoryId = getOrCreateAccessoriesCategoryId();
 					sysConfigBL.setValue(CTStopBuilder.SYSCONFIG_SpaceExcludedProductCategoryNames, ACCESSORIES_CATEGORY_NAME, ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 				}
-				productValues.add(String.valueOf(accessoriesCategoryId));
+				product.setM_Product_Category_ID(accessoriesCategoryId);
 			}
 			else
 			{
-				productValues.add(String.valueOf(StepDefConstants.PRODUCT_CATEGORY_STANDARD_ID.getRepoId()));
+				product.setM_Product_Category_ID(StepDefConstants.PRODUCT_CATEGORY_STANDARD_ID.getRepoId());
 			}
-			ctSendStepDef.setColumns("M_Product", productIdentifier(productNo), table(productColumns, productValues));
+			productDAO.save(product);
 
 			for (final String priceListVersionIdentifier : priceListVersionIdentifiers)
 			{
@@ -396,7 +415,9 @@ public class CT_Replay_StepDef
 					values(customerIdentifier(customerNo), customerNo, orDefault(first.getTrimmed("Z_NAME"), "Customer " + customerNo), "Y", PRICING_SYSTEM)));
 			// the price is printed in ITEM_DESCRIPTION for the customers that have a price there
 			final boolean isPriceInItemText = rows.stream().anyMatch(row -> row.getItem().getPrice() != null);
-			ctSendStepDef.setColumns("C_BPartner", customerIdentifier(customerNo), table(columns("IsCT_PriceInItemText"), values(isPriceInItemText ? "Y" : "N")));
+			final I_C_BPartner customer = bpartnerTable.get(customerIdentifier(customerNo));
+			customer.setIsCT_PriceInItemText(isPriceInItemText);
+			bpartnerDAO.save(customer);
 
 			// one ship-to location per delivery address (Z_PLACE_ID) of the customer
 			final Map<String, List<Row>> rowsByPlaceId = new LinkedHashMap<>();
@@ -428,17 +449,17 @@ public class CT_Replay_StepDef
 		if (latitude != null || longitude != null)
 		{
 			final I_C_BPartner_Location bpLocation = bpartnerLocationTable.get(locationIdentifier);
-			final I_C_Location location = InterfaceWrapperHelper.load(bpLocation.getC_Location_ID(), I_C_Location.class);
+			final I_C_Location location = locationDAO.getById(LocationId.ofRepoId(bpLocation.getC_Location_ID()));
 			location.setLatitude(latitude);
 			location.setLongitude(longitude);
-			InterfaceWrapperHelper.saveRecord(location);
+			locationDAO.save(location);
 		}
 
-		final List<String> columns = new ArrayList<>(Arrays.asList("IsCT_DeliveryAllowed", "CT_TourType"));
-		final List<String> values = new ArrayList<>(Arrays.asList("Y", first.getTourType()));
+		final List<String> columns = new ArrayList<>(Arrays.asList("C_BPartner_Location_ID", "IsCT_DeliveryAllowed", "CT_TourType"));
+		final List<String> values = new ArrayList<>(Arrays.asList(locationIdentifier, "Y", first.getTourType()));
 		addIfNotBlank(columns, values, "EMail", firstNotBlank(rows, "Z_EMAIL"));
 		addIfNotBlank(columns, values, "CT_DriverNote", firstNotBlank(rows, "Z_ORDER_REMARK"));
-		ctSendStepDef.setColumns("C_BPartner_Location", locationIdentifier, table(columns, values));
+		bpartnerLocationStepDef.update_C_BPartner_Location(table(columns, values));
 	}
 
 	private void createOrders(final CTUploadFile file, final LocalDate runDate, final Map<String, String> depotIdentifiers) throws InterruptedException
@@ -484,14 +505,17 @@ public class CT_Replay_StepDef
 		lineNo = 0;
 		for (final List<Row> rows : rowsByOrder.values())
 		{
-			ctSendStepDef.setColumns("C_Order", "replayOrder" + (++orderNo), table(columns("CT_TourType"), values(rows.get(0).getTourType())));
+			orderStepDef.update_order(table(columns("C_Order_ID", "CT_TourType"), values("replayOrder" + (++orderNo), rows.get(0).getTourType())));
 			for (final Row row : rows)
 			{
 				lineNo++;
 				final String commissionText = row.getItem().getCommissionText();
 				if (commissionText != null && !commissionText.trim().isEmpty())
 				{
-					ctSendStepDef.setColumns("C_OrderLine", "replayLine" + lineNo, table(columns("CT_CommissionText"), values(commissionText.trim())));
+					final I_C_OrderLine orderLine = orderLineTable.get("replayLine" + lineNo);
+					// CT_CommissionText is not part of the generated model; the CT JSON mapper reads it by column name, too
+					InterfaceWrapperHelper.setValue(orderLine, "CT_CommissionText", commissionText.trim());
+					orderDAO.save(orderLine);
 				}
 			}
 		}
@@ -535,7 +559,7 @@ public class CT_Replay_StepDef
 	 * When the CT final send of run date "2026-11-23" is executed and reported uploaded
 	 * }</pre>
 	 */
-	@When("the CT final send of run date {string} is executed and reported uploaded")
+	@When("^the CT final send of run date \"([^\"]*)\" is executed and reported uploaded$")
 	public void executeFinalSend(@NonNull final String runDateString) throws java.io.IOException
 	{
 		final LocalDate runDate = LocalDate.parse(runDateString);
@@ -576,7 +600,7 @@ public class CT_Replay_StepDef
 	 *   | 5         |
 	 * }</pre>
 	 */
-	@Then("the CT file of that final send matches CT upload file {string} with the allowed differences")
+	@Then("^the CT file of that final send matches CT upload file \"([^\"]*)\" with the allowed differences$")
 	public void assertFinalSendMatches(@NonNull final String fileName, @NonNull final DataTable dataTable)
 	{
 		assertThat(finalSendIds).as("final sends (step 'the CT final send of run date ... is executed and reported uploaded')").isNotEmpty();

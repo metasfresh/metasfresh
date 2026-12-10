@@ -1,7 +1,6 @@
 package de.metas.cucumber.stepdefs.connecttransport;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.google.common.collect.ImmutableList;
 import de.metas.JsonObjectMapperHolder;
 import de.metas.common.rest_api.v2.JsonError;
@@ -11,18 +10,18 @@ import de.metas.connecttransport.model.I_CT_BPartner_DeliveryDay;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.I_CT_Tour;
+import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTSendDueResult;
 import de.metas.connecttransport.send.CTSendId;
 import de.metas.connecttransport.send.CTSendScheduler;
 import de.metas.connecttransport.send.CTSendService;
+import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
-import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.InterfaceWrapperHelperUtils;
-import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.StepDefUtil;
@@ -31,11 +30,9 @@ import de.metas.cucumber.stepdefs.api.RESTUtil;
 import de.metas.cucumber.stepdefs.deliveryplanning.M_Delivery_Planning_StepDefData;
 import de.metas.cucumber.stepdefs.externalsystem.ExternalSystem_Config_ScriptedExportConversion_StepDefData;
 import de.metas.cucumber.stepdefs.invoicecandidate.C_Invoice_Candidate_StepDefData;
-import de.metas.cucumber.stepdefs.order.C_OrderLine_StepDefData;
 import de.metas.cucumber.stepdefs.order.C_Order_StepDefData;
 import de.metas.cucumber.stepdefs.shipmentschedule.M_ShipmentSchedule_StepDefData;
 import de.metas.cucumber.stepdefs.shipper.M_Shipper_StepDefData;
-import de.metas.cucumber.stepdefs.tourplanning.M_Tour_StepDefData;
 import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDefData;
 import de.metas.document.engine.IDocument;
 import de.metas.document.engine.IDocumentBL;
@@ -44,9 +41,7 @@ import de.metas.handlingunits.model.I_M_Picking_Job;
 import de.metas.handlingunits.model.I_M_Picking_Job_Line;
 import de.metas.handlingunits.model.X_M_Picking_Job;
 import de.metas.i18n.AdMessageKey;
-import de.metas.i18n.BooleanWithReason;
 import de.metas.inout.ShipmentScheduleId;
-import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.inoutcandidate.process.M_ShipmentSchedule_ChangeDeliveryDate;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
@@ -62,6 +57,7 @@ import de.metas.security.Role;
 import de.metas.security.RoleId;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Given;
@@ -77,32 +73,28 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
 import org.adempiere.util.lang.impl.TableRecordReference;
+import org.assertj.core.api.SoftAssertions;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_AD_Issue;
-import org.compiere.model.I_C_BPartner;
-import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_OrderLine;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_Shipper;
-import org.compiere.model.I_M_Warehouse;
-import org.compiere.model.POInfo;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
 
+import javax.annotation.Nullable;
+
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -111,10 +103,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Step definitions of the Connect-Transport (CT) send side: the scheduler of the sends, the simulated upload result,
- * the CT processes (send final now, back-office release, nightly re-entry) and generic "set / assert columns" steps for the CT columns.
+ * the CT processes (send final now, back-office release, nightly re-entry), the sends and their outbound JSON, and the CT lock guard.
  * <p>
- * Orders, shipment schedules, shippers, warehouses etc. are created with the existing step definitions; this class only adds what is
- * specific to Connect-Transport.
+ * Orders, shipment schedules, shippers, warehouses, tours and delivery plannings, including their CT columns, are created, changed and
+ * validated with the existing step definitions of those entities; this class only adds what is specific to Connect-Transport.
  *
  * @see CT_StepDefData
  */
@@ -126,31 +118,28 @@ public class CT_Send_StepDef
 	private static final String PROCESS_ReUpload = "M_Tour_Instance_CT_ReUpload";
 	private static final String PROCESS_ReleaseLock = "C_Order_CT_ReleaseLock";
 	private static final String PROCESS_ReEntryNightly = "CT_ReEntryNightly";
-	private static final String PSEUDO_TABLE_TourInstanceOfSend = "M_Tour_Instance";
-	private static final Pattern TEMPLATE_PATTERN = Pattern.compile("\\{(loc|order):([^}]+)}");
-	private static final Pattern TIME_OF_DAY_PATTERN = Pattern.compile("\\d{1,2}:\\d{2}");
+	private static final Pattern ORDER_DOCUMENT_NO_PATTERN = Pattern.compile("\\{order:([^}]+)}");
+	private static final String COLUMNNAME_IsExportInvoked = "IsExportInvoked";
 
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
-	@NonNull private final IShipmentScheduleInvalidateBL shipmentScheduleInvalidateBL = Services.get(IShipmentScheduleInvalidateBL.class);
 	@NonNull private final IADProcessDAO adProcessDAO = Services.get(IADProcessDAO.class);
 	@NonNull private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
 	@NonNull private final CTSendService sendService = SpringContextHolder.instance.getBean(CTSendService.class);
 	@NonNull private final CTSendScheduler sendScheduler = SpringContextHolder.instance.getBean(CTSendScheduler.class);
+	@NonNull private final CTDeliveryPlanningRepository deliveryPlanningRepository = SpringContextHolder.instance.getBean(CTDeliveryPlanningRepository.class);
+	@NonNull private final CTTourInstanceRepository tourInstanceRepository = SpringContextHolder.instance.getBean(CTTourInstanceRepository.class);
 
 	@NonNull private final CT_StepDefData ctSendTable;
 	@NonNull private final C_Order_StepDefData orderTable;
-	@NonNull private final C_OrderLine_StepDefData orderLineTable;
 	@NonNull private final M_ShipmentSchedule_StepDefData shipmentScheduleTable;
 	@NonNull private final M_Delivery_Planning_StepDefData deliveryPlanningTable;
 	@NonNull private final M_Shipper_StepDefData shipperTable;
 	@NonNull private final M_Warehouse_StepDefData warehouseTable;
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
 	@NonNull private final C_BPartner_Location_StepDefData bpartnerLocationTable;
-	@NonNull private final M_Product_StepDefData productTable;
-	@NonNull private final M_Tour_StepDefData tourTable;
 	@NonNull private final ExternalSystem_Config_ScriptedExportConversion_StepDefData scriptedCfgTable;
 	@NonNull private final C_Invoice_Candidate_StepDefData invoiceCandidateTable;
 
@@ -234,31 +223,11 @@ public class CT_Send_StepDef
 	 * And the CT scripted-export config "scriptedCfg" is used
 	 * }</pre>
 	 */
-	@Given("the CT scripted-export config {string} is used")
+	@Given("^the CT scripted-export config \"([^\"]*)\" is used$")
 	public void useScriptedExportConfig(@NonNull final String configIdentifier)
 	{
 		final int configId = scriptedCfgTable.get(configIdentifier).getId().getRepoId();
 		sysConfigBL.setValue(SYSCONFIG_ScriptedExportConfigId, String.valueOf(configId), ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
-	}
-
-	/**
-	 * Creates an active {@code M_Tour} of the given Connect-Transport tour type (the send finds the tour of its tour type).
-	 *
-	 * @cucumber.stepdef
-	 * @cucumber.example
-	 * <pre>{@code
-	 * And CT: M_Tour nightTour with CT_TourType N exists
-	 * }</pre>
-	 */
-	@Given("^CT: M_Tour (\\S+) with CT_TourType (N|T) exists$")
-	public void createTour(@NonNull final String identifier, @NonNull final String tourType)
-	{
-		final I_M_Tour tour = InterfaceWrapperHelper.newInstance(I_M_Tour.class);
-		tour.setAD_Org_ID(StepDefConstants.ORG_ID.getRepoId());
-		tour.setName("CT " + tourType + " " + System.nanoTime());
-		tour.setCT_TourType(tourType);
-		InterfaceWrapperHelper.saveRecord(tour);
-		tourTable.put(identifier, tour);
 	}
 
 	/**
@@ -285,55 +254,6 @@ public class CT_Send_StepDef
 	}
 
 	/**
-	 * Sets columns of a record known by identifier, then saves it. One data row; each header is a column name, the cell its value.
-	 * {@code null}/blank sets null; a time of day {@code HH:mm} and a date {@code yyyy-MM-dd} are accepted for timestamp columns;
-	 * for an {@code _ID} column the cell may be the identifier of a business partner, location, warehouse or shipper.
-	 * <p>
-	 * Supported tables: M_Shipper, M_Warehouse, C_BPartner, C_BPartner_Location, M_Product, C_Order, C_OrderLine, M_ShipmentSchedule,
-	 * M_Delivery_Planning, CT_Send, M_Tour.
-	 *
-	 * @cucumber.stepdef
-	 * @cucumber.example
-	 * <pre>{@code
-	 * And CT: the following columns are set on M_Shipper shipperCT:
-	 *   | IsCT_Enabled | CT_SendStartTime | CT_CutOffTime |
-	 *   | Y            | 06:30            | 14:30         |
-	 * }</pre>
-	 */
-	@Given("^CT: the following columns are set on (\\w+) (\\S+):$")
-	public void setColumns(@NonNull final String tableName, @NonNull final String identifier, @NonNull final DataTable dataTable)
-	{
-		final Object record = loadRecord(tableName, identifier);
-		final POInfo poInfo = POInfo.getPOInfo(tableName);
-		DataTableRow.singleRow(dataTable).asMap().forEach((column, value) -> {
-			assertThat(poInfo.getColumnIndex(column)).as("column %s of %s", column, tableName).isGreaterThanOrEqualTo(0);
-			InterfaceWrapperHelper.setValue(record, column, coerce(poInfo, column, value));
-		});
-		InterfaceWrapperHelper.saveRecord(record);
-	}
-
-	/**
-	 * Asserts columns of a record known by identifier. Cell syntax: {@code null}/blank = empty; {@code <set>} = not empty;
-	 * {@code ~text} = contains; {@code {loc:identifier}} = C_BPartner_Location_ID, {@code {order:identifier}} = order document no;
-	 * booleans {@code Y/N/true/false}; numbers compare numerically; timestamp columns compare as date ({@code yyyy-MM-dd}).
-	 * The pseudo table {@code M_Tour_Instance} takes the identifier of a send and checks the tour instance of that send.
-	 *
-	 * @cucumber.stepdef
-	 * @cucumber.example
-	 * <pre>{@code
-	 * Then CT: the following columns of M_ShipmentSchedule schedule are:
-	 *   | IsCT_Locked | IsCT_ReadyForPicking |
-	 *   | Y           | N                    |
-	 * }</pre>
-	 */
-	@Then("^CT: the following columns of (\\w+) (\\S+) are:$")
-	public void assertColumns(@NonNull final String tableName, @NonNull final String identifier, @NonNull final DataTable dataTable)
-	{
-		final Object record = loadRecord(tableName, identifier);
-		assertRecordColumns(record, tableName, DataTableRow.singleRow(dataTable).asMap(), identifier);
-	}
-
-	/**
 	 * Loads the current (newest) delivery planning of a shipment schedule under an identifier.
 	 *
 	 * @cucumber.stepdef
@@ -345,13 +265,9 @@ public class CT_Send_StepDef
 	@Given("^CT: the current planning of shipment schedule (\\S+) is loaded as (\\S+)$")
 	public void loadCurrentPlanning(@NonNull final String scheduleIdentifier, @NonNull final String planningIdentifier)
 	{
-		final I_M_Delivery_Planning planning = queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, shipmentScheduleTable.get(scheduleIdentifier).getM_ShipmentSchedule_ID())
-				.addOnlyActiveRecordsFilter()
-				.orderByDescending(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
-				.create()
-				.first(I_M_Delivery_Planning.class);
-		assertThat(planning).as("current planning of %s", scheduleIdentifier).isNotNull();
+		final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoId(shipmentScheduleTable.get(scheduleIdentifier).getM_ShipmentSchedule_ID());
+		final I_M_Delivery_Planning planning = deliveryPlanningRepository.getCurrentPlanning(scheduleId)
+				.orElseThrow(() -> new AdempiereException("No current planning of shipment schedule " + scheduleIdentifier));
 		deliveryPlanningTable.putOrReplace(StepDefDataIdentifier.ofString(planningIdentifier), planning);
 	}
 
@@ -373,34 +289,6 @@ public class CT_Send_StepDef
 				.create()
 				.count();
 		assertThat(count).as("active plannings of %s", scheduleIdentifier).isEqualTo(expectedCount);
-	}
-
-	/**
-	 * Loads the (single) shipment schedule of a sales order under an identifier; waits up to 30 seconds for the asynchronous creation
-	 * of the schedule. Use it for orders whose order line has no identifier (e.g. a cloned order).
-	 *
-	 * @cucumber.stepdef
-	 * @cucumber.example
-	 * <pre>{@code
-	 * And CT: the shipment schedule of order copy is loaded as copySchedule
-	 * }</pre>
-	 */
-	@Given("^CT: the shipment schedule of order (\\S+) is loaded as (\\S+)$")
-	public void loadScheduleOfOrder(@NonNull final String orderIdentifier, @NonNull final String scheduleIdentifier) throws InterruptedException
-	{
-		final int orderId = orderTable.get(orderIdentifier).getC_Order_ID();
-		final I_M_ShipmentSchedule schedule = StepDefUtil.tryAndWaitForItem(
-						queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
-								.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID, orderId)
-								.orderBy(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID)
-								.create())
-				.validateUsingFunction(record -> shipmentScheduleInvalidateBL.isFlaggedForRecompute(ShipmentScheduleId.ofRepoId(record.getM_ShipmentSchedule_ID()))
-						? BooleanWithReason.falseBecause("shipment schedule still flagged for recompute")
-						: BooleanWithReason.TRUE)
-				.maxWaitSeconds(30)
-				.checkingIntervalMs(1000L)
-				.execute();
-		shipmentScheduleTable.putOrReplace(StepDefDataIdentifier.ofString(scheduleIdentifier), schedule);
 	}
 
 	/**
@@ -432,6 +320,21 @@ public class CT_Send_StepDef
 	public void assertFinalSentAtUnchanged(@NonNull final String sendIdentifier)
 	{
 		assertThat(getFinalSentAt(sendIdentifier)).as("CT_FinalSentAt").isEqualTo(rememberedFinalSentAt);
+	}
+
+	/**
+	 * Asserts that the tour instance of a send has its final-sent time ({@code CT_FinalSentAt}).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * And CT: CT_FinalSentAt of the tour instance of send finalN is set
+	 * }</pre>
+	 */
+	@Then("^CT: CT_FinalSentAt of the tour instance of send (\\S+) is set$")
+	public void assertFinalSentAtSet(@NonNull final String sendIdentifier)
+	{
+		assertThat(getFinalSentAt(sendIdentifier)).as("CT_FinalSentAt of the tour instance of send %s", sendIdentifier).isNotNull();
 	}
 
 	// ------------------------------------------------------------------------------------------------------------
@@ -473,10 +376,14 @@ public class CT_Send_StepDef
 
 	/**
 	 * Asserts the sends created since the last such step (in creation order) and gives them identifiers. One row per send; the
-	 * {@code Identifier} column names it, every other column is asserted like in {@code CT: the following columns of ...}.
-	 * An empty expectation is written with a single data row whose Identifier is {@code none}: see the step {@code CT: no new send exists}.
+	 * {@code Identifier} column names it, the other columns are those of {@code validate CT_Send:}. For "no send", see
+	 * {@code CT: no new send exists}.
 	 *
 	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (required) alias of the send<br>
+	 *   other columns — see {@code validate CT_Send:}<br>
+	 * @cucumber.depends StepDefData: CT_StepDefData
 	 * @cucumber.example
 	 * <pre>{@code
 	 * Then CT: the new sends are:
@@ -495,9 +402,7 @@ public class CT_Send_StepDef
 			final DataTableRow row = rows.get(i);
 			final I_CT_Send send = newSends.get(i);
 			ctSendTable.put(row.getAsIdentifier(), send);
-			final Map<String, String> expected = new LinkedHashMap<>(row.asMap());
-			expected.remove(StepDefDataIdentifier.SUFFIX);
-			assertRecordColumns(send, I_CT_Send.Table_Name, expected, row.getAsIdentifier().getAsString());
+			assertSend(send, row);
 		}
 		lastReportedSendId = newSends.stream().mapToInt(I_CT_Send::getCT_Send_ID).max().orElse(lastReportedSendId);
 	}
@@ -518,6 +423,64 @@ public class CT_Send_StepDef
 	}
 
 	/**
+	 * Asserts columns of sends known by identifier.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>CT_Send_ID</b> — (required, identifier-ref) the send<br>
+	 *   <b>CT_TourType</b> — (optional) expected tour type ({@code N}, {@code T})<br>
+	 *   <b>IsCT_Final</b> — (optional) expected final-send flag<br>
+	 *   <b>CT_SendStatus</b> — (optional) expected status ({@code P} pending, {@code S} succeeded, {@code E} error)<br>
+	 *   <b>CT_StopCount</b> — (optional) expected number of stops<br>
+	 *   <b>IsExportInvoked</b> — (optional) whether the export process was invoked, i.e. the send has an {@code AD_PInstance_ID}<br>
+	 *   <b>ErrorMsg</b> — (optional) text the error message contains<br>
+	 *   <b>CT_RunDate</b>, <b>DeliveryDate</b> — (optional) expected run date and delivery date ({@code yyyy-MM-dd})<br>
+	 * @cucumber.depends StepDefData: CT_StepDefData
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Then validate CT_Send:
+	 *   | CT_Send_ID | CT_SendStatus | ErrorMsg                |
+	 *   | finalN     | E             | SFTP connection refused |
+	 * }</pre>
+	 */
+	@Then("^validate CT_Send:$")
+	public void validateSends(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable)
+				.setAdditionalRowIdentifierColumnName(I_CT_Send.COLUMNNAME_CT_Send_ID)
+				.forEach(row -> assertSend(row.getAsIdentifier().lookupNotNullIn(ctSendTable), row));
+	}
+
+	private static void assertSend(@NonNull final I_CT_Send send, @NonNull final DataTableRow row)
+	{
+		final SoftAssertions softly = new SoftAssertions();
+		final String what = "CT_Send " + row.getAsIdentifier().getAsString() + ".";
+		row.getAsOptionalString(I_CT_Send.COLUMNNAME_CT_TourType)
+				.ifPresent(expected -> softly.assertThat(send.getCT_TourType()).as(what + I_CT_Send.COLUMNNAME_CT_TourType).isEqualTo(expected));
+		row.getAsOptionalBoolean(I_CT_Send.COLUMNNAME_IsCT_Final)
+				.ifPresent(expected -> softly.assertThat(send.isCT_Final()).as(what + I_CT_Send.COLUMNNAME_IsCT_Final).isEqualTo(expected));
+		row.getAsOptionalString(I_CT_Send.COLUMNNAME_CT_SendStatus)
+				.ifPresent(expected -> softly.assertThat(send.getCT_SendStatus()).as(what + I_CT_Send.COLUMNNAME_CT_SendStatus).isEqualTo(expected));
+		row.getAsOptionalInt(I_CT_Send.COLUMNNAME_CT_StopCount)
+				.ifPresent(expected -> softly.assertThat(send.getCT_StopCount()).as(what + I_CT_Send.COLUMNNAME_CT_StopCount).isEqualTo(expected));
+		row.getAsOptionalBoolean(COLUMNNAME_IsExportInvoked)
+				.ifPresent(expected -> softly.assertThat(send.getAD_PInstance_ID() > 0).as(what + I_CT_Send.COLUMNNAME_AD_PInstance_ID + " is set").isEqualTo(expected));
+		row.getAsOptionalString(I_CT_Send.COLUMNNAME_ErrorMsg)
+				.ifPresent(expected -> softly.assertThat(send.getErrorMsg()).as(what + I_CT_Send.COLUMNNAME_ErrorMsg).contains(expected));
+		row.getAsOptionalLocalDate(I_CT_Send.COLUMNNAME_CT_RunDate)
+				.ifPresent(expected -> softly.assertThat(toLocalDate(send.getCT_RunDate())).as(what + I_CT_Send.COLUMNNAME_CT_RunDate).isEqualTo(expected));
+		row.getAsOptionalLocalDate(I_CT_Send.COLUMNNAME_DeliveryDate)
+				.ifPresent(expected -> softly.assertThat(toLocalDate(send.getDeliveryDate())).as(what + I_CT_Send.COLUMNNAME_DeliveryDate).isEqualTo(expected));
+		softly.assertAll();
+	}
+
+	@Nullable
+	private static LocalDate toLocalDate(@Nullable final Timestamp timestamp)
+	{
+		return timestamp != null ? timestamp.toLocalDateTime().toLocalDate() : null;
+	}
+
+	/**
 	 * Reports the upload of a send as successful: posts the real callback {@code /api/v2/externalsystem/externalstatus/{AD_PInstance_ID}/ok},
 	 * as Camel does after the SFTP put. Needs the synchronous {@code API_Audit_Config} of the feature's Background.
 	 *
@@ -527,7 +490,7 @@ public class CT_Send_StepDef
 	 * When the CT upload of send "finalN" is reported OK
 	 * }</pre>
 	 */
-	@When("the CT upload of send {string} is reported OK")
+	@When("^the CT upload of send \"([^\"]*)\" is reported OK$")
 	public void uploadReportedOk(@NonNull final String sendIdentifier) throws IOException
 	{
 		RESTUtil.performHTTPRequest(APIRequest.builder()
@@ -548,7 +511,7 @@ public class CT_Send_StepDef
 	 * When the CT upload of send "finalN" is reported failed with "SFTP connection refused"
 	 * }</pre>
 	 */
-	@When("the CT upload of send {string} is reported failed with {string}")
+	@When("^the CT upload of send \"([^\"]*)\" is reported failed with \"([^\"]*)\"$")
 	public void uploadReportedFailed(@NonNull final String sendIdentifier, @NonNull final String message) throws IOException
 	{
 		final JsonError jsonError = JsonError.builder()
@@ -578,44 +541,56 @@ public class CT_Send_StepDef
 
 	/**
 	 * Asserts the stops of the outbound JSON of a send (what the {@code CT_Send_OutboundJSON} process hands to the export script).
-	 * One row per stop, in order. Columns: any {@code JsonCTStop} property name (e.g. stopKey, customerNo, weightKg, space, tourType,
-	 * direction, depotPlaceId, runDate, deliveryDate) plus {@code orderNos} (comma separated) and {@code itemCount}.
+	 * One row per stop, in order.
 	 *
 	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>stopKey</b> — (optional) expected stop key, with the identifier of the delivery location, see {@link CTStopKeyExpectation}<br>
+	 *   <b>weightKg</b>, <b>space</b> — (optional) expected weight in kg and space (pieces)<br>
+	 *   <b>itemCount</b> — (optional) expected number of items<br>
+	 *   <b>email</b> — (optional) expected e-mail of the stop<br>
+	 *   <b>C_Order_ID</b> — (optional) identifiers of the orders of the stop, comma separated, in the order of their document numbers in the JSON<br>
+	 * @cucumber.depends StepDefData: CT_StepDefData, C_BPartner_Location_StepDefData, C_Order_StepDefData
 	 * @cucumber.example
 	 * <pre>{@code
 	 * Then CT: the outbound JSON of send "hourlyN" has stops:
-	 *   | stopKey                        | weightKg | space | itemCount |
-	 *   | 20261123-N-{loc:loc}-D-0-55500 | 132.84   | 11    | 4         |
+	 *   | stopKey                        | weightKg | space | itemCount | C_Order_ID    |
+	 *   | 20261123-N-location-D-0-55500  | 132.84   | 11    | 4         | order1,order2 |
 	 * }</pre>
 	 */
-	@Then("CT: the outbound JSON of send {string} has stops:")
+	@Then("^CT: the outbound JSON of send \"([^\"]*)\" has stops:$")
 	public void assertOutboundJson(@NonNull final String sendIdentifier, @NonNull final DataTable dataTable)
 	{
 		final List<JsonCTStop> stops = sendService.getStopsJson(CTSendId.ofRepoId(ctSendTable.get(sendIdentifier).getCT_Send_ID()));
 		final List<DataTableRow> rows = DataTableRows.of(dataTable).toList();
 		assertThat(stops).as("stops of %s", sendIdentifier).hasSize(rows.size());
+		final SoftAssertions softly = new SoftAssertions();
 		for (int i = 0; i < rows.size(); i++)
 		{
-			final Map<String, Object> actual = JsonObjectMapperHolder.sharedJsonObjectMapper()
-					.convertValue(stops.get(i), new TypeReference<Map<String, Object>>() {});
-			actual.put("itemCount", stops.get(i).getItems().size());
-			actual.put("orderNos", String.join(",", stops.get(i).getOrderNos()));
-			for (final Map.Entry<String, String> expected : rows.get(i).asMap().entrySet())
+			final DataTableRow row = rows.get(i);
+			final JsonCTStop stop = stops.get(i);
+			final String what = "stop " + i + " of " + sendIdentifier + ": ";
+			row.getAsOptionalString("stopKey")
+					.map(expected -> CTStopKeyExpectation.resolve(expected, bpartnerLocationTable).orElse(null))
+					.ifPresent(expected -> softly.assertThat(stop.getStopKey()).as(what + "stopKey").isEqualTo(expected));
+			row.getAsOptionalBigDecimal("weightKg")
+					.ifPresent(expected -> softly.assertThat(stop.getWeightKg()).as(what + "weightKg").isEqualByComparingTo(expected));
+			row.getAsOptionalBigDecimal("space")
+					.ifPresent(expected -> softly.assertThat(stop.getSpace()).as(what + "space").isEqualByComparingTo(expected));
+			row.getAsOptionalInt("itemCount")
+					.ifPresent(expected -> softly.assertThat(stop.getItems()).as(what + "items").hasSize(expected));
+			row.getAsOptionalString("email")
+					.ifPresent(expected -> softly.assertThat(stop.getEmail()).as(what + "email").isEqualTo(expected));
+			if (row.getAsOptionalString(I_C_Order.COLUMNNAME_C_Order_ID).isPresent())
 			{
-				final String expectedValue = resolveTemplate(expected.getValue());
-				final Object actualValue = actual.get(expected.getKey());
-				assertThat(actualValue).as("%s of stop %s", expected.getKey(), i).isNotNull();
-				if (isNumber(expectedValue) && isNumber(String.valueOf(actualValue)))
-				{
-					assertThat(new BigDecimal(String.valueOf(actualValue))).as("%s of stop %s", expected.getKey(), i).isEqualByComparingTo(new BigDecimal(expectedValue));
-				}
-				else
-				{
-					assertThat(String.valueOf(actualValue)).as("%s of stop %s", expected.getKey(), i).isEqualTo(expectedValue);
-				}
+				final List<String> expectedDocumentNos = row.getAsIdentifierList(I_C_Order.COLUMNNAME_C_Order_ID)
+						.stream()
+						.map(orderIdentifier -> orderIdentifier.lookupNotNullIn(orderTable).getDocumentNo())
+						.collect(ImmutableList.toImmutableList());
+				softly.assertThat(stop.getOrderNos()).as(what + "orderNos").containsExactlyElementsOf(expectedDocumentNos);
 			}
 		}
+		softly.assertAll();
 	}
 
 	// ------------------------------------------------------------------------------------------------------------
@@ -813,23 +788,65 @@ public class CT_Send_StepDef
 	}
 
 	/**
-	 * Asserts that a user changing one column of a shipment schedule in a window is rejected because the schedule is locked by the
-	 * CT final send. The save is marked as a manual user action, as the WebUI's save does: the lock guards user changes only.
-	 * The value may be a number, a date, a text or the identifier of a business partner / location / warehouse / shipper.
+	 * Asserts that a user changing a shipment schedule in a window is rejected because the schedule is locked by the CT final send.
+	 * The save is marked as a manual user action, as the WebUI's save does: the lock guards user changes only.
 	 *
 	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>M_ShipmentSchedule_ID</b> — (required, identifier-ref) the locked shipment schedule<br>
+	 *   at least one of the changed fields:<br>
+	 *   <b>QtyOrdered_Override</b>, <b>QtyToDeliver_Override</b> — quantity overrides<br>
+	 *   <b>DeliveryDate_Override</b>, <b>PreparationDate_Override</b> — date overrides ({@code yyyy-MM-dd})<br>
+	 *   <b>C_BPartner_Override_ID</b> (identifier-ref), <b>C_BP_Location_Override_ID</b> (identifier-ref),
+	 *   <b>M_Warehouse_Override_ID</b> (identifier-ref), <b>M_Shipper_ID</b> (identifier-ref) — partner, address, warehouse and shipper<br>
+	 *   <b>DeliveryRule_Override</b>, <b>DeliveryViaRule_Override</b> — delivery rule and delivery-via rule codes<br>
+	 * @cucumber.depends StepDefData: M_ShipmentSchedule_StepDefData, C_BPartner_StepDefData, C_BPartner_Location_StepDefData,
+	 * M_Warehouse_StepDefData, M_Shipper_StepDefData
 	 * @cucumber.example
 	 * <pre>{@code
-	 * Then CT: setting QtyOrdered_Override of shipment schedule schedule1 to 5 is rejected because it is CT-locked
+	 * Then CT: changing the shipment schedule is rejected because it is CT-locked:
+	 *   | M_ShipmentSchedule_ID | QtyOrdered_Override |
+	 *   | schedule_order1       | 5                   |
 	 * }</pre>
 	 */
-	@Then("^CT: setting (\\S+) of shipment schedule (\\S+) to (\\S+) is rejected because it is CT-locked$")
-	public void scheduleColumnRejectedByLock(@NonNull final String column, @NonNull final String scheduleIdentifier, @NonNull final String value)
+	@Then("^CT: changing the shipment schedule is rejected because it is CT-locked:$")
+	public void scheduleChangeRejectedByLock(@NonNull final DataTable dataTable)
 	{
-		final I_M_ShipmentSchedule schedule = shipmentScheduleTable.get(scheduleIdentifier);
-		final POInfo poInfo = POInfo.getPOInfo(I_M_ShipmentSchedule.Table_Name);
-		InterfaceWrapperHelper.setValue(schedule, column, coerce(poInfo, column, value));
-		assertUserSaveRejectedByLock(schedule);
+		DataTableRows.of(dataTable)
+				.setAdditionalRowIdentifierColumnName(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID)
+				.forEach(row -> {
+					final I_M_ShipmentSchedule schedule = row.getAsIdentifier().lookupNotNullIn(shipmentScheduleTable);
+					assertThat(applyUserChanges(schedule, row)).as("changed fields of the shipment schedule in %s", row).isPositive();
+					assertUserSaveRejectedByLock(schedule);
+				});
+	}
+
+	/** @return how many fields were changed */
+	private int applyUserChanges(@NonNull final I_M_ShipmentSchedule schedule, @NonNull final DataTableRow row)
+	{
+		final List<Runnable> changes = new ArrayList<>();
+		row.getAsOptionalBigDecimal(I_M_ShipmentSchedule.COLUMNNAME_QtyOrdered_Override)
+				.ifPresent(qty -> changes.add(() -> schedule.setQtyOrdered_Override(qty)));
+		row.getAsOptionalBigDecimal(I_M_ShipmentSchedule.COLUMNNAME_QtyToDeliver_Override)
+				.ifPresent(qty -> changes.add(() -> schedule.setQtyToDeliver_Override(qty)));
+		row.getAsOptionalLocalDate(I_M_ShipmentSchedule.COLUMNNAME_DeliveryDate_Override)
+				.ifPresent(date -> changes.add(() -> schedule.setDeliveryDate_Override(TimeUtil.asTimestamp(date))));
+		row.getAsOptionalLocalDate(I_M_ShipmentSchedule.COLUMNNAME_PreparationDate_Override)
+				.ifPresent(date -> changes.add(() -> schedule.setPreparationDate_Override(TimeUtil.asTimestamp(date))));
+		row.getAsOptionalIdentifier(I_M_ShipmentSchedule.COLUMNNAME_C_BPartner_Override_ID)
+				.ifPresent(id -> changes.add(() -> schedule.setC_BPartner_Override_ID(id.lookupNotNullIn(bpartnerTable).getC_BPartner_ID())));
+		row.getAsOptionalIdentifier(I_M_ShipmentSchedule.COLUMNNAME_C_BP_Location_Override_ID)
+				.ifPresent(id -> changes.add(() -> schedule.setC_BP_Location_Override_ID(id.lookupNotNullIn(bpartnerLocationTable).getC_BPartner_Location_ID())));
+		row.getAsOptionalIdentifier(I_M_ShipmentSchedule.COLUMNNAME_M_Warehouse_Override_ID)
+				.ifPresent(id -> changes.add(() -> schedule.setM_Warehouse_Override_ID(id.lookupNotNullIn(warehouseTable).getM_Warehouse_ID())));
+		row.getAsOptionalIdentifier(I_M_ShipmentSchedule.COLUMNNAME_M_Shipper_ID)
+				.ifPresent(id -> changes.add(() -> schedule.setM_Shipper_ID(id.lookupNotNullIn(shipperTable).getM_Shipper_ID())));
+		row.getAsOptionalString(I_M_ShipmentSchedule.COLUMNNAME_DeliveryRule_Override)
+				.ifPresent(rule -> changes.add(() -> schedule.setDeliveryRule_Override(rule)));
+		row.getAsOptionalString(I_M_ShipmentSchedule.COLUMNNAME_DeliveryViaRule_Override)
+				.ifPresent(rule -> changes.add(() -> schedule.setDeliveryViaRule_Override(rule)));
+		changes.forEach(Runnable::run);
+		return changes.size();
 	}
 
 	/**
@@ -963,6 +980,7 @@ public class CT_Send_StepDef
 
 	/**
 	 * Asserts how many Connect-Transport notifications (AD_Issue rows created by the CT notifier during this scenario) contain the given text.
+	 * {@code {order:<identifier>}} in the text stands for the document number of that order.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
@@ -975,7 +993,7 @@ public class CT_Send_StepDef
 	{
 		final int count = queryBL.createQueryBuilder(I_AD_Issue.class)
 				.addCompareFilter(I_AD_Issue.COLUMNNAME_AD_Issue_ID, CompareQueryFilter.Operator.GREATER, issueIdBaseline)
-				.addStringLikeFilter(I_AD_Issue.COLUMNNAME_IssueSummary, resolveTemplate(text), false)
+				.addStringLikeFilter(I_AD_Issue.COLUMNNAME_IssueSummary, resolveOrderDocumentNos(text), false)
 				.create()
 				.count();
 		assertThat(count).as("notifications containing '%s'", text).isEqualTo(expectedCount);
@@ -996,9 +1014,11 @@ public class CT_Send_StepDef
 				.list();
 	}
 
+	@Nullable
 	private Timestamp getFinalSentAt(final String sendIdentifier)
 	{
-		return InterfaceWrapperHelper.load(ctSendTable.get(sendIdentifier).getM_Tour_Instance_ID(), I_M_Tour_Instance.class).getCT_FinalSentAt();
+		final TourInstanceId tourInstanceId = TourInstanceId.ofRepoId(ctSendTable.get(sendIdentifier).getM_Tour_Instance_ID());
+		return tourInstanceRepository.getById(tourInstanceId).getCT_FinalSentAt();
 	}
 
 	private int getPInstanceId(final String sendIdentifier)
@@ -1031,175 +1051,14 @@ public class CT_Send_StepDef
 		processInfo.buildAndPrepareExecution().executeSync().getResult().propagateErrorIfAny();
 	}
 
-	private Object loadRecord(final String tableName, final String identifier)
+	/** Replaces {@code {order:<identifier>}} by the document number of that order. */
+	private String resolveOrderDocumentNos(final String text)
 	{
-		switch (tableName)
-		{
-			case I_M_Shipper.Table_Name: return shipperTable.get(identifier);
-			case I_M_Warehouse.Table_Name: return warehouseTable.get(identifier);
-			case I_C_BPartner.Table_Name: return bpartnerTable.get(identifier);
-			case I_C_BPartner_Location.Table_Name: return bpartnerLocationTable.get(identifier);
-			case I_M_Product.Table_Name: return productTable.get(identifier);
-			case I_C_Order.Table_Name: return orderTable.get(identifier);
-			case I_C_OrderLine.Table_Name: return orderLineTable.get(identifier);
-			case I_M_ShipmentSchedule.Table_Name: return shipmentScheduleTable.get(identifier);
-			case I_M_Delivery_Planning.Table_Name: return deliveryPlanningTable.get(identifier);
-			case I_CT_Send.Table_Name: return ctSendTable.get(identifier);
-			case I_M_Tour.Table_Name: return tourTable.get(identifier);
-			case PSEUDO_TABLE_TourInstanceOfSend:
-				return InterfaceWrapperHelper.load(ctSendTable.get(identifier).getM_Tour_Instance_ID(), I_M_Tour_Instance.class);
-			default: throw new AdempiereException("Unsupported table " + tableName);
-		}
-	}
-
-	private int resolveReferencedId(final String value)
-	{
-		if (value.matches("\\d+"))
-		{
-			return Integer.parseInt(value);
-		}
-		final StepDefDataIdentifier id = StepDefDataIdentifier.ofString(value);
-		if (bpartnerLocationTable.isPresent(id))
-		{
-			return bpartnerLocationTable.get(id).getC_BPartner_Location_ID();
-		}
-		if (bpartnerTable.isPresent(id))
-		{
-			return bpartnerTable.get(id).getC_BPartner_ID();
-		}
-		if (warehouseTable.isPresent(id))
-		{
-			return warehouseTable.get(id).getM_Warehouse_ID();
-		}
-		if (shipperTable.isPresent(id))
-		{
-			return shipperTable.get(id).getM_Shipper_ID();
-		}
-		throw new AdempiereException("Unknown identifier " + value);
-	}
-
-	private Object coerce(final POInfo poInfo, final String column, final String rawValue)
-	{
-		assertThat(poInfo.getColumnIndex(column)).as("column %s", column).isGreaterThanOrEqualTo(0);
-		final String value = DataTableUtil.nullToken2Null(rawValue);
-		if (value == null)
-		{
-			return null;
-		}
-		final Class<?> clazz = poInfo.getColumnClass(column);
-		if (clazz == Boolean.class || clazz == boolean.class)
-		{
-			return "Y".equalsIgnoreCase(value) || "true".equalsIgnoreCase(value);
-		}
-		if (clazz == Integer.class || clazz == int.class)
-		{
-			return column.endsWith("_ID") ? resolveReferencedId(value) : Integer.parseInt(value);
-		}
-		if (clazz == BigDecimal.class)
-		{
-			return new BigDecimal(value);
-		}
-		if (clazz == Timestamp.class)
-		{
-			if (TIME_OF_DAY_PATTERN.matcher(value).matches())
-			{
-				final String[] parts = value.split(":");
-				return Timestamp.valueOf(LocalDateTime.of(1970, 1, 1, Integer.parseInt(parts[0]), Integer.parseInt(parts[1])));
-			}
-			if (value.length() == 10)
-			{
-				return TimeUtil.asTimestamp(LocalDate.parse(value));
-			}
-			return Timestamp.from(ZonedDateTime.parse(value).toInstant());
-		}
-		return value;
-	}
-
-	private void assertRecordColumns(final Object record, final String tableName, final Map<String, String> expectedByColumn, final String identifier)
-	{
-		final POInfo poInfo = POInfo.getPOInfo(PSEUDO_TABLE_TourInstanceOfSend.equals(tableName) ? I_M_Tour_Instance.Table_Name : tableName);
-		for (final Map.Entry<String, String> entry : expectedByColumn.entrySet())
-		{
-			final String column = entry.getKey();
-			assertThat(poInfo.getColumnIndex(column)).as("column %s of %s", column, tableName).isGreaterThanOrEqualTo(0);
-			final Object actual = InterfaceWrapperHelper.getValueOrNull(record, column);
-			final String expected = DataTableUtil.nullToken2Null(entry.getValue());
-			final String what = tableName + " " + identifier + "." + column;
-
-			if (expected == null)
-			{
-				assertThat(isEmpty(actual)).as("%s expected empty but was %s", what, actual).isTrue();
-				continue;
-			}
-			if ("<set>".equals(expected))
-			{
-				assertThat(isEmpty(actual)).as("%s expected to be set", what).isFalse();
-				continue;
-			}
-			final String expectedResolved = resolveTemplate(expected);
-			if (expectedResolved.startsWith("~"))
-			{
-				assertThat(String.valueOf(actual)).as(what).contains(expectedResolved.substring(1));
-				continue;
-			}
-
-			final Class<?> clazz = poInfo.getColumnClass(column);
-			if (clazz == Boolean.class || clazz == boolean.class)
-			{
-				final boolean expectedBoolean = "Y".equalsIgnoreCase(expectedResolved) || "true".equalsIgnoreCase(expectedResolved);
-				assertThat(actual).as(what).isEqualTo(expectedBoolean);
-			}
-			else if (clazz == Timestamp.class)
-			{
-				assertThat(actual).as(what).isNotNull();
-				final LocalDateTime actualDateTime = ((Timestamp)actual).toLocalDateTime();
-				if (expectedResolved.length() == 10)
-				{
-					assertThat(actualDateTime.toLocalDate()).as(what).isEqualTo(LocalDate.parse(expectedResolved));
-				}
-				else
-				{
-					assertThat(actualDateTime.toLocalTime().toString()).as(what).isEqualTo(expectedResolved);
-				}
-			}
-			else if (Number.class.isAssignableFrom(clazz) || clazz == int.class)
-			{
-				assertThat(actual).as(what).isNotNull();
-				assertThat(new BigDecimal(String.valueOf(actual))).as(what).isEqualByComparingTo(new BigDecimal(expectedResolved));
-			}
-			else
-			{
-				assertThat(String.valueOf(actual)).as(what).isEqualTo(expectedResolved);
-			}
-		}
-	}
-
-	private static boolean isEmpty(final Object value)
-	{
-		return value == null || value.toString().isEmpty() || (value instanceof Integer && (Integer)value <= 0);
-	}
-
-	private static boolean isNumber(final String value)
-	{
-		return value != null && value.matches("-?\\d+(\\.\\d+)?");
-	}
-
-	private String resolveTemplate(final String text)
-	{
-		final Matcher matcher = TEMPLATE_PATTERN.matcher(text);
+		final Matcher matcher = ORDER_DOCUMENT_NO_PATTERN.matcher(text);
 		final StringBuffer result = new StringBuffer();
 		while (matcher.find())
 		{
-			final String replacement;
-			if ("loc".equals(matcher.group(1)))
-			{
-				replacement = String.valueOf(bpartnerLocationTable.get(matcher.group(2)).getC_BPartner_Location_ID());
-			}
-			else
-			{
-				replacement = orderTable.get(matcher.group(2)).getDocumentNo();
-			}
-			matcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
+			matcher.appendReplacement(result, Matcher.quoteReplacement(orderTable.get(matcher.group(1)).getDocumentNo()));
 		}
 		matcher.appendTail(result);
 		return result.toString();
