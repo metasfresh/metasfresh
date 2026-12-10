@@ -46,11 +46,11 @@ import java.util.Set;
 /**
  * Takes an order off the Connect-Transport tour by hand (back-office), schedule by schedule:
  * <ol>
- * <li>(iv) the current planning is delivered and a draft shipment of the schedule exists: refuse;</li>
- * <li>(iii) delivered, something still open, nothing shipped: refuse;</li>
- * <li>(ii) delivered, something still open, something shipped: the delivered planning stays as is, the open remainder gets a new
+ * <li>the current planning is delivered and a draft shipment of the schedule exists: refuse;</li>
+ * <li>delivered, something still open, nothing shipped: refuse;</li>
+ * <li>delivered, something still open, something shipped: the delivered planning stays as is, the open remainder gets a new
  * current planning that leaves the run of the delivered one (no later send of that run carries it) and the schedule is unlocked;</li>
- * <li>(i) not delivered: the planning re-enters ({@link CTReEntryReason#BACKOFFICE_RELEASE}).</li>
+ * <li>not delivered: the planning re-enters ({@link CTReEntryReason#BACKOFFICE_RELEASE}).</li>
  * </ol>
  * The release takes the locks of the runs its plannings are keyed for ({@link CTRunLock}) before it reads the state it decides on, so it is
  * serialised with the sends of those runs and their success handling.
@@ -88,7 +88,7 @@ public class CTLockService
 
 	/**
 	 * @param reason free text, written to the comment on the sales order
-	 * @throws AdempiereException if a schedule of the order is refused (cases iii / iv); nothing is changed then
+	 * @throws AdempiereException if a schedule of the order is refused (delivered with a draft shipment, or delivered and open with nothing shipped); nothing is changed then
 	 */
 	public void releaseByBackOffice(@NonNull final OrderId orderId, @NonNull final String reason)
 	{
@@ -99,8 +99,8 @@ public class CTLockService
 				() -> retrieveSchedulesWithPlanning(orderId),
 				CTLockService::toPlannings);
 
-		assertNoDraftShipment(candidates, orderDocumentNo); // (iv) first
-		assertShippedPartOfOpenDelivered(candidates, orderDocumentNo); // (iii)
+		assertNoDraftShipment(candidates, orderDocumentNo); // checked first: a draft shipment refuses even if something was shipped
+		assertShippedPartOfOpenDelivered(candidates, orderDocumentNo);
 
 		boolean released = false;
 		final List<DeliveryPlanningId> notDeliveredPlannings = new ArrayList<>();
@@ -115,7 +115,7 @@ public class CTLockService
 				notDeliveredPlannings.add(DeliveryPlanningId.ofRepoId(candidate.planning.getM_Delivery_Planning_ID()));
 			}
 		}
-		reEntryService.reset(notDeliveredPlannings, CTReEntryReason.BACKOFFICE_RELEASE); // (i)
+		reEntryService.reset(notDeliveredPlannings, CTReEntryReason.BACKOFFICE_RELEASE);
 		released |= !notDeliveredPlannings.isEmpty();
 
 		if (!released)
@@ -169,7 +169,7 @@ public class CTLockService
 		}
 	}
 
-	/** (ii): the delivered planning is not touched; the open quantity gets a new current planning that leaves the run of the delivered one (the next delivery day's run carries it). */
+	/** Delivered with something shipped: the delivered planning is not touched; the open quantity gets a new current planning that leaves the run of the delivered one (the next delivery day's run carries it). */
 	private boolean releaseRemainder(final ScheduleAndPlanning candidate)
 	{
 		final I_M_ShipmentSchedule schedule = candidate.schedule;

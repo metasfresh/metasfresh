@@ -53,7 +53,7 @@ public class C_Order_CT_ReleaseLock extends JavaProcess implements IProcessPreco
 	@Override
 	protected String doIt()
 	{
-		// the cases (iii) / (iv) are re-checked inside the service: the state can change between offering and running
+		// the refusals are re-checked inside the service: the state can change between offering and running
 		lockService.releaseByBackOffice(OrderId.ofRepoId(getRecord_ID()), reason);
 		return MSG_OK;
 	}

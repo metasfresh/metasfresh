@@ -89,11 +89,7 @@ public class CTSendService
 	}
 
 	/**
-	 * The manual re-upload of a run after its final send: a final send ({@code IsCT_Final = Y}, {@code IsCT_ReUpload = Y}) that
-	 * ignores the lock and carries every open Connect-Transport order of the run: the still open finally sent orders plus every order now due
-	 * for the run (also one entered after the cut-off). Left out: an order that left this run by a CT cancel / CT failure / back-office
-	 * release ({@code CT_ReEntryFromRunDate} = the run date), and one CT reported delivered or cancelled. On success the newly included
-	 * orders are locked like any final send's ({@link #markSendSuccess}); the run's {@code CT_FinalSentAt} is not moved.
+	 * Re-uploads a finally sent run: a final send that ignores the lock and carries every open order of the run except those that left it.
 	 *
 	 * @throws AdempiereException if the run has no successful final send yet (re-checked under the run's lock)
 	 */

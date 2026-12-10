@@ -259,7 +259,7 @@ public final class CTUploadFileParser
 			return "400".equals(getTrimmed("Z_ITEM_RETURNCODE"));
 		}
 
-		/** @return {@code N} (Nachttour) or {@code T} (Tagtour) */
+		/** @return {@code N} (night tour) or {@code T} (day tour) */
 		public String getTourType()
 		{
 			final String tourName = getTrimmed("TOUR_NAME");

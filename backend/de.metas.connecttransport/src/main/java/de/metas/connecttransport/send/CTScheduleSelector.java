@@ -43,28 +43,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Selects the open shipment schedules a run sends. A schedule is selected iff all of:
- * <ul>
- *     <li>{@link CTShippingTypeFilter} says it is a Connect-Transport schedule;</li>
- *     <li>{@code Processed = N}, {@code IsClosed = N}, {@code IsDeliveryStop = N};</li>
- *     <li>open quantity (effective {@code QtyOrdered} minus {@code QtyDelivered}) &gt; 0 - regardless of stock;</li>
- *     <li>the current planning is not finally sent ({@code IsCT_FinalSent = N}) - <b>not</b> {@code IsCT_Locked}: a re-entered
- *     order keeps its lock - and is not CT-delivered ({@code CT_Status <> D}; a remainder has a newer planning);</li>
- *     <li>the current planning did not leave the run ({@code CT_ReEntryFromRunDate} &lt;&gt; the run date, see {@link #hasLeftRun}): an
- *     order released by the back office or by a CT cancel / failure is in no later send of the run it left;</li>
- *     <li>{@link CTDeliveryDayFilter} says the customer is scheduled for the run's tour day;</li>
- *     <li>the effective delivery date is on or before the run's delivery date; a schedule without a delivery date is not due;</li>
- *     <li>tour type {@code coalesce(C_Order.CT_TourType, delivery location CT_TourType)} equals the run's;</li>
- *     <li>the delivery location has {@code IsCT_DeliveryAllowed = Y}.</li>
- * </ul>
- * A schedule that fails <b>only</b> the last condition is returned in {@link CTSelection#getNotSendableAddress()}; a schedule that meets
- * every condition but whose warehouse has no {@code CT_PlaceId} (depot code) is not sent and returned in
- * {@link CTSelection#getWarehouseWithoutPlaceId()}. A schedule that meets every condition before the tour type one but has no tour type
- * at all (neither on the order nor on the delivery location) belongs to no run: it is not sent and returned in
- * {@link CTSelection#getWithoutTourType()}, in the selection of every run.
- * <p>
- * A schedule without a planning yet is treated as not finally sent / not delivered; its planning is created by
- * {@link CTPlanningEnsurer} when the send happens.
+ * Selects the open Connect-Transport shipment schedules a run sends, and those that would be sent but cannot be
+ * ({@link CTSelection}: address not allowed, warehouse without depot code, no tour type).
  */
 @Service
 @Slf4j

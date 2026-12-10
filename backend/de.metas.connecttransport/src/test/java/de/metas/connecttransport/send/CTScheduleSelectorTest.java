@@ -63,7 +63,7 @@ public class CTScheduleSelectorTest
 	// 2026-11-23 is a Monday
 	private static final LocalDate RUN_DATE = LocalDate.of(2026, 11, 23);
 	private static final LocalDate DELIVERY_DATE = RUN_DATE;
-	/** Nachttour: the run date X delivers X + 1 */
+	/** night tour: the run date X delivers X + 1 */
 	private static final LocalDate NIGHT_DELIVERY_DATE = RUN_DATE.plusDays(1);
 
 	private OrgId orgId;
@@ -282,7 +282,7 @@ public class CTScheduleSelectorTest
 	}
 
 	@Test
-	public void nachttour_deliveryDayFilterGetsTheTourDay_notTheDeliveryDate()
+	public void nightTour_deliveryDayFilterGetsTheTourDay_notTheDeliveryDate()
 	{
 		schedule().deliveryDate(RUN_DATE);
 
@@ -339,7 +339,7 @@ public class CTScheduleSelectorTest
 	}
 
 	@Test
-	public void nachttour_orderDatedXAndXPlus1Selected_XPlus2NotSelected()
+	public void nightTour_orderDatedXAndXPlus1Selected_XPlus2NotSelected()
 	{
 		schedule().deliveryDate(RUN_DATE);
 		schedule().deliveryDate(RUN_DATE.plusDays(1));
@@ -611,7 +611,7 @@ public class CTScheduleSelectorTest
 	{
 		return CTDueSend.builder()
 				.runDate(RUN_DATE)
-				.deliveryDate(tourType.isNight() ? NIGHT_DELIVERY_DATE : DELIVERY_DATE) // Nachttour as CTRunCalendar (X + 1); Tagtour: a hand-fed date, only the tour type matters for the DAY tests
+				.deliveryDate(tourType.isNight() ? NIGHT_DELIVERY_DATE : DELIVERY_DATE) // night tour as CTRunCalendar (X + 1); day tour: a hand-fed date, only the tour type matters for the DAY tests
 				.tourType(tourType)
 				.isFinal(false)
 				.slotStart(Instant.parse("2026-11-23T05:30:00Z"))

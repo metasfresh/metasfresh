@@ -526,7 +526,7 @@ public class CT_Replay_StepDef
 
 	/**
 	 * Runs the scheduler at the final send time of the run date (14:40 for the shipper of the reference data: cut-off 14:30 + 10 min) and reports
-	 * the upload of every final send (Nachttour and Tagtour) as successful, as Camel does after the SFTP put. Needs the scripted-export config
+	 * the upload of every final send (night tour and day tour) as successful, as Camel does after the SFTP put. Needs the scripted-export config
 	 * of the feature's Background.
 	 *
 	 * @cucumber.stepdef

@@ -19,15 +19,8 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * The lock of a Connect-Transport run: its tour instance row, {@code SELECT … FOR NO KEY UPDATE}, held until the end of the current
- * transaction. Every writer of the run's plannings and their schedules takes it <b>before</b> it reads or writes them: the sends, the success
- * and error handling of a send, the back-office release and every re-entry. So they run one after the other per run, and each one reads
- * the state the previous one committed.
- * <p>
- * Lock order: a send / its success or error locks exactly one run. A writer that needs several runs locks them in ascending
- * {@code M_Tour_Instance_ID} order ({@link #readUnderRunLocks}); if a run is only discovered after the first locks were taken (a planning
- * moved to another run meanwhile), that run is locked afterwards, and a deadlock between two such writers is resolved by the database
- * aborting one of them.
+ * The lock of a Connect-Transport run (its tour instance row, held until the end of the transaction): every writer of the run's plannings
+ * and schedules takes it before reading them, so the writers of one run are serialised. Several runs are locked in ascending id order.
  */
 @Component
 @RequiredArgsConstructor
@@ -49,10 +42,7 @@ public class CTRunLock
 	}
 
 	/**
-	 * Reads, locks the runs the read plannings are keyed for ({@code CT_RunDate} + {@code CT_TourType}), and reads again, until the read
-	 * concerns no run that is not locked yet. The returned state was read after every lock it depends on was taken, so the caller decides on
-	 * committed data that no send of those runs can change before the caller's transaction ends.
-	 * A planning without run date or tour type concerns no run.
+	 * Reads, locks the runs of the read plannings and reads again until no unlocked run is concerned: the caller decides on state no send of those runs can change.
 	 *
 	 * @param reader      reads the state the caller decides on; called at least twice if anything is locked
 	 * @param planningsOf the plannings of that state whose runs are to be locked

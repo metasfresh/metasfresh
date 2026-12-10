@@ -7,7 +7,7 @@ import lombok.Getter;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
-/** Tour type of a run, as stored in the {@code CT_TourType} ref-list: Nachttour ({@code N}) or Tagtour ({@code T}). */
+/** Tour type of a run, as stored in the {@code CT_TourType} ref-list: night tour ({@code N}) or day tour ({@code T}). */
 @RequiredArgsConstructor
 public enum CTTourType implements ReferenceListAwareEnum
 {

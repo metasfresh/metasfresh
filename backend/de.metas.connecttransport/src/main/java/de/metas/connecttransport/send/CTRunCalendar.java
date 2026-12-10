@@ -47,7 +47,7 @@ import java.util.stream.Collectors;
  * {@code M_Tour_Instance.CT_FinalSentAt} for the run date. After a failed (E) final send, a retry slot is due every
  * {@code CT_FinalSendRetryMin} until cut-off + {@code CT_FinalSendDeadlineMin} (inclusive).</li>
  * </ul>
- * Nachttour (N) and Tagtour (T) run in the same slots, one {@link CTDueSend} per tour type. Nothing is due on Saturday, Sunday or a
+ * Night tour (N) and day tour (T) run in the same slots, one {@link CTDueSend} per tour type. Nothing is due on Saturday, Sunday or a
  * {@code C_NonBusinessDay}. The run date is the local date in the <b>org time zone</b>.
  * <p>
  * Non-business days: all active {@code C_NonBusinessDay} records of all calendars are applied (a shipper has no calendar assigned).
@@ -65,7 +65,7 @@ public class CTRunCalendar
 	@NonNull private final CTSendRepository sendRepository;
 	@NonNull private final CTMasterDataRepository masterDataRepository;
 
-	/** @return the first due send (Nachttour before Tagtour); use {@link #getDueSends(Instant, ShipperId)} to get one per tour type */
+	/** @return the first due send (night tour before day tour); use {@link #getDueSends(Instant, ShipperId)} to get one per tour type */
 	public Optional<CTDueSend> getDueSend(@NonNull final Instant now, @NonNull final ShipperId shipperId)
 	{
 		return getDueSends(now, shipperId).stream().findFirst();
@@ -177,7 +177,7 @@ public class CTRunCalendar
 		return now.atZone(zone).toLocalDate();
 	}
 
-	/** Nachttour: the next calendar day after the run date (the night run delivers the next morning). Tagtour: the next working day after the run date (not Saturday/Sunday, not a {@code C_NonBusinessDay}). */
+	/** Night tour: the next calendar day after the run date (the night run delivers the next morning). Day tour: the next working day after the run date (not Saturday/Sunday, not a {@code C_NonBusinessDay}). */
 	public LocalDate getDeliveryDate(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
 	{
 		return getDeliveryDate(runDate, tourType, getNonBusinessDays());

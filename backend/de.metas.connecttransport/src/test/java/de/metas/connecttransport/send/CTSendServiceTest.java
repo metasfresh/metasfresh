@@ -209,7 +209,7 @@ public class CTSendServiceTest
 		final I_M_Delivery_Planning planning = currentPlanning(s);
 		assertThat(planning.getCT_StopKey()).isEqualTo("20261123-N-" + s.location.getC_BPartner_Location_ID() + "-D-0-90001");
 		assertThat(TimeUtil.asLocalDate(planning.getCT_RunDate())).isEqualTo(MON);
-		assertThat(TimeUtil.asLocalDate(planning.getCT_DeliveryDate())).isEqualTo(TUE); // Nachttour delivers the next morning
+		assertThat(TimeUtil.asLocalDate(planning.getCT_DeliveryDate())).isEqualTo(TUE); // the night tour delivers the next morning
 		assertThat(planning.getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_N);
 		assertThat(planning.getCT_SentAt()).isNotNull();
 		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
@@ -432,7 +432,7 @@ public class CTSendServiceTest
 	}
 
 	@Test
-	public void tagtour_keyOnRunDate_deliveryDateIsNextWorkingDay()
+	public void dayTour_keyOnRunDate_deliveryDateIsNextWorkingDay()
 	{
 		final ScheduleBuilder s = schedule().locationTourType(X_CT_Send.CT_TOURTYPE_T).deliveryDate(NEXT_MON);
 

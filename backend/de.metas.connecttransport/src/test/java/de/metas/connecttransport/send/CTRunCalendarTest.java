@@ -73,13 +73,13 @@ public class CTRunCalendarTest
 		shipper.setIsCT_Enabled(true);
 		saveRecord(shipper);
 
-		// Nachttour MON delivers TUE
+		// night tour MON delivers TUE
 		assertThat(calendar.isDeliveryOver(MON, CTTourType.NIGHT, at(MON, 16, 0))).isFalse();
 		assertThat(calendar.isDeliveryOver(MON, CTTourType.NIGHT, at(TUE, 23, 59))).isFalse();
 		assertThat(calendar.isDeliveryOver(MON, CTTourType.NIGHT, at(WED, 0, 0))).isTrue();
 		// 23:30 UTC on TUE is already WED in the shipper's zone
 		assertThat(calendar.isDeliveryOver(MON, CTTourType.NIGHT, LocalDateTime.of(TUE, LocalTime.of(23, 30)).atZone(ZoneId.of("UTC")).toInstant())).isTrue();
-		// Tagtour FRI delivers NEXT_MON
+		// day tour FRI delivers NEXT_MON
 		assertThat(calendar.isDeliveryOver(FRI, CTTourType.DAY, at(SUN, 12, 0))).isFalse();
 		assertThat(calendar.isDeliveryOver(FRI, CTTourType.DAY, at(NEXT_MON.plusDays(1), 0, 1))).isTrue();
 	}
@@ -240,9 +240,9 @@ public class CTRunCalendarTest
 	}
 
 	@Test
-	public void noFinalRetry_whenTagtourInstanceOfTheRunDateHasFinalSentAt()
+	public void noFinalRetry_whenDayTourInstanceOfTheRunDateHasFinalSentAt()
 	{
-		// the tour instance is keyed by the run date, not by the Tagtour's later delivery date
+		// the tour instance is keyed by the run date, not by the day tour's later delivery date
 		tourInstance(CTTourType.DAY, MON, Instant.now());
 		assertThat(dueOf(at(MON, 14, 45), CTTourType.DAY)).isEmpty();
 	}

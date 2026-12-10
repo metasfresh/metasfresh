@@ -38,7 +38,7 @@ import static org.mockito.ArgumentMatchers.any;
 
 /**
  * Nightly re-entry of open orders of past runs. The run date X is a Monday, 2026-12-07; the nightly run of day D happens at 02:00 of D.
- * Tagtour: delivered on its delivery date, so it is over from the night of delivery date + 1. Nachttour: delivery date = X + 1 (the goods
+ * Day tour: delivered on its delivery date, so it is over from the night of delivery date + 1. Night tour: delivery date = X + 1 (the goods
  * arrive the morning of X + 1), so it is over from the night of X + 2.
  */
 public class CTReEntryNightlyTest
@@ -68,10 +68,10 @@ public class CTReEntryNightlyTest
 		saveRecord(product);
 	}
 
-	// ---------------------------------------------------------------- Tagtour: delivery date X
+	// ---------------------------------------------------------------- day tour: delivery date X
 
 	@Test
-	public void tagtour_notResetTheNightOfTheDeliveryDate()
+	public void dayTour_notResetTheNightOfTheDeliveryDate()
 	{
 		final Fixture f = sent(CTTourType.DAY, X);
 
@@ -81,7 +81,7 @@ public class CTReEntryNightlyTest
 	}
 
 	@Test
-	public void tagtour_notResetTheNightBeforeTheDeliveryDateEnded()
+	public void dayTour_notResetTheNightBeforeTheDeliveryDateEnded()
 	{
 		final Fixture f = sent(CTTourType.DAY, X);
 
@@ -90,7 +90,7 @@ public class CTReEntryNightlyTest
 	}
 
 	@Test
-	public void tagtour_resetTheNightAfterTheDeliveryDate()
+	public void dayTour_resetTheNightAfterTheDeliveryDate()
 	{
 		final Fixture f = sent(CTTourType.DAY, X);
 
@@ -101,7 +101,7 @@ public class CTReEntryNightlyTest
 	}
 
 	@Test
-	public void tagtour_stillResetLaterOn()
+	public void dayTour_stillResetLaterOn()
 	{
 		final Fixture f = sent(CTTourType.DAY, X);
 
@@ -110,10 +110,10 @@ public class CTReEntryNightlyTest
 		assertReset(f);
 	}
 
-	// ---------------------------------------------------------------- Nachttour: delivery date = X + 1
+	// ---------------------------------------------------------------- night tour: delivery date = X + 1
 
 	@Test
-	public void nachttour_notResetTheNightAfterTheRun_goodsArriveThatMorning()
+	public void nightTour_notResetTheNightAfterTheRun_goodsArriveThatMorning()
 	{
 		final Fixture f = sent(CTTourType.NIGHT, X.plusDays(1));
 
@@ -124,7 +124,7 @@ public class CTReEntryNightlyTest
 	}
 
 	@Test
-	public void nachttour_resetTheNightOfXPlus2()
+	public void nightTour_resetTheNightOfXPlus2()
 	{
 		final Fixture f = sent(CTTourType.NIGHT, X.plusDays(1));
 
@@ -135,7 +135,7 @@ public class CTReEntryNightlyTest
 	}
 
 	@Test
-	public void nachttour_notResetTheNightOfTheRunItself()
+	public void nightTour_notResetTheNightOfTheRunItself()
 	{
 		final Fixture f = sent(CTTourType.NIGHT, X.plusDays(1));
 
