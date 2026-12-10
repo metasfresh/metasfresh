@@ -5,6 +5,7 @@ import de.metas.connecttransport.reentry.CTReEntryNightlyResult;
 import de.metas.connecttransport.reentry.CTReEntryNightlyService;
 import de.metas.connecttransport.send.CTFinalSends;
 import de.metas.connecttransport.send.CTRunCalendar;
+import de.metas.connecttransport.send.CTSendRepository;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.organization.OrgId;
 import org.adempiere.test.AdempiereTestHelper;
@@ -48,7 +49,7 @@ public class CT_ReEntryNightlyTest
 		final CTReEntryNightlyService nightlyService = Mockito.mock(CTReEntryNightlyService.class);
 		Mockito.when(nightlyService.reEnterOpenOrdersOfPastRuns(Mockito.any())).thenReturn(new CTReEntryNightlyResult(0, 0));
 		SpringContextHolder.registerJUnitBean(CTReEntryNightlyService.class, nightlyService);
-		SpringContextHolder.registerJUnitBean(CTRunCalendar.class, new CTRunCalendar(new CTFinalSends(new CTTourInstanceRepository())));
+		SpringContextHolder.registerJUnitBean(CTRunCalendar.class, new CTRunCalendar(new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTSendRepository()));
 
 		new CT_ReEntryNightly().doIt();
 

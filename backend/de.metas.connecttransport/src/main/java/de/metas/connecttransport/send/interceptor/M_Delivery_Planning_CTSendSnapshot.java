@@ -1,9 +1,8 @@
 package de.metas.connecttransport.send.interceptor;
 
-import de.metas.connecttransport.model.I_CT_Send_Planning;
-import de.metas.util.Services;
+import de.metas.connecttransport.send.CTSendRepository;
 import lombok.NonNull;
-import org.adempiere.ad.dao.IQueryBL;
+import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.modelvalidator.annotations.Interceptor;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
 import org.compiere.model.I_M_Delivery_Planning;
@@ -18,16 +17,14 @@ import org.springframework.stereotype.Component;
  */
 @Interceptor(I_M_Delivery_Planning.class)
 @Component
+@RequiredArgsConstructor
 public class M_Delivery_Planning_CTSendSnapshot
 {
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final CTSendRepository sendRepository;
 
 	@ModelChange(timings = ModelValidator.TYPE_BEFORE_DELETE)
 	public void deleteSnapshotRows(@NonNull final I_M_Delivery_Planning planning)
 	{
-		queryBL.createQueryBuilder(I_CT_Send_Planning.class, planning)
-				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, planning.getM_Delivery_Planning_ID())
-				.create()
-				.deleteDirectly();
+		sendRepository.deleteSnapshotOf(planning);
 	}
 }

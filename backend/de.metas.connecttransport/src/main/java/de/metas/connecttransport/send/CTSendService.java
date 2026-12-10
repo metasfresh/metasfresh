@@ -3,13 +3,13 @@ package de.metas.connecttransport.send;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
-import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.json.JsonCTStop;
-import de.metas.handlingunits.model.I_M_Picking_Job_Line;
+import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
@@ -20,11 +20,9 @@ import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
-import de.metas.common.util.CoalesceUtil;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.compiere.model.IQuery;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
@@ -74,6 +72,7 @@ public class CTSendService
 	@NonNull private final CTTourInstanceRepository tourInstanceRepository;
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final CTMasterDataRepository masterDataRepository;
+	@NonNull private final CTSendRepository sendRepository;
 
 	public CTSendResult send(@NonNull final CTDueSend dueSend)
 	{
@@ -110,7 +109,7 @@ public class CTSendService
 		{
 			// marked in its own transaction, so the E status is durable even if the surrounding process aborts later
 			markSendError(
-					InterfaceWrapperHelper.load(sendId, I_CT_Send.class),
+					sendRepository.getById(sendId),
 					CoalesceUtil.coalesceNotNull(outcome.getErrorMsg(), "Export failed"));
 		}
 
@@ -146,27 +145,27 @@ public class CTSendService
 			return;
 		}
 
-		final int ctSendId = ctSend.getCT_Send_ID();
+		final CTSendId ctSendId = CTSendId.ofRepoId(ctSend.getCT_Send_ID());
 		final I_CT_Send markedSend = trxManager.callInNewTrx(() -> {
-			final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
+			final I_CT_Send send = sendRepository.getById(ctSendId);
 			// same lock order as the send and the success handling (tour instance first)
 			lockRunOf(send);
-			InterfaceWrapperHelper.refresh(send);
+			sendRepository.refresh(send);
 			if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
 			{
-				log.debug("CT_Send_ID={} is no longer pending (status={}): ignoring the error", ctSendId, send.getCT_SendStatus());
+				log.debug("CT_Send_ID={} is no longer pending (status={}): ignoring the error", ctSendId.getRepoId(), send.getCT_SendStatus());
 				return null;
 			}
 
 			send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_E);
 			send.setErrorMsg(errorMsg);
-			InterfaceWrapperHelper.saveRecord(send);
+			sendRepository.save(send);
 			return send;
 		});
 
 		if (markedSend != null)
 		{
-			InterfaceWrapperHelper.refresh(ctSend);
+			sendRepository.refresh(ctSend);
 			notifier.notifyUploadFailed(markedSend);
 		}
 	}
@@ -196,23 +195,23 @@ public class CTSendService
 			return;
 		}
 
-		final int ctSendId = ctSend.getCT_Send_ID();
+		final CTSendId ctSendId = CTSendId.ofRepoId(ctSend.getCT_Send_ID());
 		final List<String> orderNosInPicking;
 		try
 		{
 			// own transaction (like markSendError): the S status and the lock are durable and succeed or fail together
 			orderNosInPicking = trxManager.callInNewTrx(() -> {
-				final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
+				final I_CT_Send send = sendRepository.getById(ctSendId);
 				// same lock order as the send transaction (tour instance first), so overlapping sends of a run cannot deadlock
 				lockRunOf(send);
-				InterfaceWrapperHelper.refresh(send);
+				sendRepository.refresh(send);
 				if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
 				{
 					return ImmutableList.<String>of();
 				}
 
 				send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_S);
-				InterfaceWrapperHelper.saveRecord(send);
+				sendRepository.save(send);
 
 				if (!send.isCT_Final())
 				{
@@ -226,7 +225,7 @@ public class CTSendService
 		catch (final RuntimeException ex)
 		{
 			// the external-system dispatcher only logs listener exceptions: a failed lock must not go unnoticed
-			log.error("Failed to mark CT_Send_ID={} as succeeded / lock its run; the send stays pending", ctSendId, ex);
+			log.error("Failed to mark CT_Send_ID={} as succeeded / lock its run; the send stays pending", ctSendId.getRepoId(), ex);
 			throw ex;
 		}
 
@@ -235,12 +234,12 @@ public class CTSendService
 	}
 
 	/**
-	 * The lock covers exactly the file of the final send: the plannings of its snapshot ({@link #queryPlanningsOfFile}), even if an overlapping
+	 * The lock covers exactly the file of the final send: the plannings of its snapshot ({@link CTSendRepository#getPlanningsOfFile}), even if an overlapping
 	 * send of the run re-keyed them meanwhile; not a planning only another send carried.
 	 */
 	private void lockFinallySentRun(final I_CT_Send finalSend)
 	{
-		final List<I_M_Delivery_Planning> plannings = queryPlanningsOfFile(finalSend).list(I_M_Delivery_Planning.class);
+		final List<I_M_Delivery_Planning> plannings = sendRepository.getPlanningsOfFile(finalSend);
 		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(
 				plannings.stream().map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
 				I_M_ShipmentSchedule.class);
@@ -269,55 +268,23 @@ public class CTSendService
 		}
 	}
 
-	/**
-	 * The plannings of the send's file: its snapshot ({@code CT_Send_Planning}, written by the send under the run's lock) that are still keyed
-	 * for the send's run. A planning that left the run since (released, CT cancel / failure: stop key and run date cleared, or keyed for
-	 * another run) is neither in the file nor locked by a late success. An overlapping send of the same run re-keying it does not matter.
-	 */
-	private IQuery<I_M_Delivery_Planning> queryPlanningsOfFile(final I_CT_Send send)
-	{
-		final IQuery<I_CT_Send_Planning> snapshot = queryBL.createQueryBuilder(I_CT_Send_Planning.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, send.getCT_Send_ID())
-				.create();
-
-		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
-				.addOnlyActiveRecordsFilter()
-				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID, I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, snapshot)
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, send.getCT_RunDate())
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, send.getCT_TourType())
-				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
-				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
-				.create();
-	}
-
 	/** @return the document numbers of the orders in the file of the given send for which a picking job exists (once per order) */
 	private List<String> getOrderNosInPicking(final I_CT_Send send)
 	{
-		final IQuery<I_M_Delivery_Planning> plannings = queryPlanningsOfFile(send);
-
-		final List<ShipmentScheduleId> scheduleIdsInPicking = queryBL.createQueryBuilder(I_M_Picking_Job_Line.class)
-				.addOnlyActiveRecordsFilter()
-				.addInSubQueryFilter(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, plannings)
-				.create()
-				.stream(I_M_Picking_Job_Line.class)
-				.map(jobLine -> ShipmentScheduleId.ofRepoIdOrNull(jobLine.getM_ShipmentSchedule_ID()))
-				.filter(Objects::nonNull)
-				.distinct()
-				.collect(ImmutableList.toImmutableList());
+		final List<ShipmentScheduleId> scheduleIdsInPicking = sendRepository.getScheduleIdsInPickingOfFile(send);
 
 		return scheduleIdsInPicking.isEmpty() ? ImmutableList.of() : getOrderDocumentNos(scheduleIdsInPicking);
 	}
 
 	private void applyOutcome(final CTSendId ctSendId, final CTExportOutcome outcome)
 	{
-		final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
+		final I_CT_Send send = sendRepository.getById(ctSendId);
 		final PInstanceId pInstanceId = outcome.getPInstanceId();
 		if (pInstanceId != null)
 		{
 			send.setAD_PInstance_ID(pInstanceId.getRepoId());
 		}
-		InterfaceWrapperHelper.saveRecord(send);
+		sendRepository.save(send);
 	}
 
 	// ------------------------------------------------------------------ the send transaction
@@ -365,27 +332,15 @@ public class CTSendService
 
 		final List<CTStop> stops = stopBuilder.build(selection.getSelected());
 
-		final I_CT_Send send = InterfaceWrapperHelper.newInstance(I_CT_Send.class);
-		send.setAD_Org_ID(tourInstance.getAD_Org_ID());
-		send.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
-		send.setCT_RunDate(TimeUtil.asTimestamp(dueSend.getRunDate()));
-		send.setDeliveryDate(TimeUtil.asTimestamp(dueSend.getDeliveryDate()));
-		send.setCT_TourType(dueSend.getTourType().getCode());
-		send.setIsCT_Final(dueSend.isFinal());
-		send.setIsCT_ReUpload(isReUpload);
-		send.setCT_SlotStart(Timestamp.from(dueSend.getSlotStart()));
-		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
-		send.setCT_StopCount(stops.size());
-		// DocumentNo is assigned from the document sequence of CT_Send on save
-		InterfaceWrapperHelper.saveRecord(send);
+		final I_CT_Send send = sendRepository.createPending(tourInstance, dueSend, isReUpload, stops.size());
+		final CTSendId sendId = CTSendId.ofRepoId(send.getCT_Send_ID());
 
-		final Set<Integer> keyedPlanningIds = writeStops(stops, dueSend, CTSendId.ofRepoId(send.getCT_Send_ID()));
+		final Set<DeliveryPlanningId> keyedPlanningIds = writeStops(stops, dueSend, sendId);
 		clearDroppedStops(dueSend, keyedPlanningIds);
 		// the snapshot of this send, under the run's lock: the export runs after this transaction committed, and a later send of the run may
 		// re-key the plannings by then; the file, the lock and the re-upload notice are derived from it
-		saveSnapshot(send, keyedPlanningIds);
+		sendRepository.saveSnapshot(send, keyedPlanningIds);
 
-		final CTSendId sendId = CTSendId.ofRepoId(send.getCT_Send_ID());
 		exportInvoker.recordPending(sendId);
 
 		return new CTSendResult(sendId, selection);
@@ -501,11 +456,11 @@ public class CTSendService
 	// ------------------------------------------------------------------ stop lifecycle
 
 	/** @return the ids of the plannings that carry a stop key after this send */
-	private Set<Integer> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final CTSendId ctSendId)
+	private Set<DeliveryPlanningId> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final CTSendId ctSendId)
 	{
 		final Timestamp now = SystemTime.asTimestamp();
 		final Timestamp runDate = TimeUtil.asTimestamp(dueSend.getRunDate());
-		final Set<Integer> keyedPlanningIds = new LinkedHashSet<>();
+		final Set<DeliveryPlanningId> keyedPlanningIds = new LinkedHashSet<>();
 
 		// read once per send, inside the send transaction after the run's lock was taken (fresh state), not per stop item
 		final ImmutableList<ShipmentScheduleId> scheduleIds = stops.stream()
@@ -521,7 +476,7 @@ public class CTSendService
 			for (final CTStopItem item : stop.getItems())
 			{
 				final I_M_Delivery_Planning planning = plannings.get(item.getShipmentScheduleId());
-				final int planningId = planning.getM_Delivery_Planning_ID();
+				final DeliveryPlanningId planningId = DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID());
 
 				// a planning sent for another run (or whose stop changed) starts without tour (stale tour must never open the gate)
 				final boolean sentBefore = planning.getCT_StopKey() != null;
@@ -564,7 +519,7 @@ public class CTSendService
 	 * Plannings of the same run date and tour type that carried a stop key before but are not in this snapshot lose all their
 	 * CT stop and tour fields. Delivered and finally sent plannings are never touched.
 	 */
-	private void clearDroppedStops(final CTDueSend dueSend, final Set<Integer> keyedPlanningIds)
+	private void clearDroppedStops(final CTDueSend dueSend, final Set<DeliveryPlanningId> keyedPlanningIds)
 	{
 		queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
@@ -574,7 +529,7 @@ public class CTSendService
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent, false)
 				.create()
 				.stream(I_M_Delivery_Planning.class)
-				.filter(planning -> !keyedPlanningIds.contains(planning.getM_Delivery_Planning_ID()))
+				.filter(planning -> !keyedPlanningIds.contains(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())))
 				.filter(planning -> !X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()))
 				.forEach(planning -> {
 					planning.setCT_StopKey(null);
@@ -604,25 +559,13 @@ public class CTSendService
 
 	// ------------------------------------------------------------------ outbound JSON
 
-	private static void saveSnapshot(final I_CT_Send send, final Set<Integer> planningIds)
-	{
-		for (final int planningId : planningIds)
-		{
-			final I_CT_Send_Planning snapshotLine = InterfaceWrapperHelper.newInstance(I_CT_Send_Planning.class);
-			snapshotLine.setAD_Org_ID(send.getAD_Org_ID());
-			snapshotLine.setCT_Send_ID(send.getCT_Send_ID());
-			snapshotLine.setM_Delivery_Planning_ID(planningId);
-			InterfaceWrapperHelper.saveRecord(snapshotLine);
-		}
-	}
-
 	/**
-	 * @return the stops of the file of the {@code CT_Send}: built from the plannings of its snapshot ({@link #queryPlanningsOfFile}), so a
+	 * @return the stops of the file of the {@code CT_Send}: built from the plannings of its snapshot ({@link CTSendRepository#getPlanningsOfFile}), so a
 	 * later send of the same run that re-keys the plannings before this send's export runs does not shrink it
 	 */
 	public List<JsonCTStop> getStopsJson(@NonNull final CTSendId ctSendId)
 	{
-		final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
+		final I_CT_Send send = sendRepository.getById(ctSendId);
 		final I_M_Tour_Instance tourInstance = InterfaceWrapperHelper.load(send.getM_Tour_Instance_ID(), I_M_Tour_Instance.class);
 		final CTDueSend dueSend = CTDueSend.builder()
 				.runDate(TimeUtil.asLocalDate(send.getCT_RunDate()))
@@ -632,12 +575,7 @@ public class CTSendService
 				.slotStart(send.getCT_SlotStart() != null ? send.getCT_SlotStart().toInstant() : Instant.EPOCH)
 				.build();
 
-		final ImmutableList<ShipmentScheduleId> scheduleIds = queryPlanningsOfFile(send)
-				.stream(I_M_Delivery_Planning.class)
-				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
-				.filter(Objects::nonNull)
-				.distinct()
-				.collect(ImmutableList.toImmutableList());
+		final ImmutableList<ShipmentScheduleId> scheduleIds = sendRepository.getScheduleIdsOfFile(send);
 		final ImmutableList<CTScheduleLine> lines = ImmutableList.copyOf(scheduleSelector.getLines(scheduleIds, dueSend).values());
 
 		final List<CTStop> stops = stopBuilder.build(lines);

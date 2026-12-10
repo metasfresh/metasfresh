@@ -28,7 +28,7 @@ public class CTSendLookupTest
 	{
 		AdempiereTestHelper.get().init();
 		Services.get(ISysConfigBL.class).setValue(CTScriptedExportInvoker.SYSCONFIG_ScriptedExportConfigId, String.valueOf(CT_CONFIG_ID), ClientId.SYSTEM, OrgId.ANY);
-		lookup = new CTSendLookup();
+		lookup = new CTSendLookup(new CTSendRepository());
 	}
 
 	private static void newParam(final int pInstanceId, final String name, final int value)

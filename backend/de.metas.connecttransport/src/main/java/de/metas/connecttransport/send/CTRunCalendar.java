@@ -4,7 +4,7 @@ import com.google.common.collect.ImmutableList;
 import de.metas.calendar.CalendarId;
 import de.metas.calendar.CalendarNonBusinessDays;
 import de.metas.calendar.ICalendarDAO;
-import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.common.util.time.SystemTime;
 import de.metas.organization.IOrgDAO;
 import de.metas.organization.OrgId;
 import de.metas.shipping.ShipperId;
@@ -13,13 +13,11 @@ import lombok.Builder;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
+import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_C_NonBusinessDay;
 import org.compiere.model.I_M_Shipper;
-import org.compiere.util.TimeUtil;
-import org.adempiere.ad.dao.IQueryBL;
-import org.springframework.stereotype.Component;
 
 import java.sql.Timestamp;
 import java.time.DayOfWeek;
@@ -28,7 +26,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import de.metas.common.util.time.SystemTime;
+import org.springframework.stereotype.Component;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
@@ -64,6 +62,7 @@ public class CTRunCalendar
 	private final ICalendarDAO calendarDAO = Services.get(ICalendarDAO.class);
 
 	@NonNull private final CTFinalSends finalSends;
+	@NonNull private final CTSendRepository sendRepository;
 
 	/** @return the first due send (Nachttour before Tagtour); use {@link #getDueSends(Instant, ShipperId)} to get one per tour type */
 	public Optional<CTDueSend> getDueSend(@NonNull final Instant now, @NonNull final ShipperId shipperId)
@@ -116,7 +115,7 @@ public class CTRunCalendar
 		{
 			final long hoursSinceStart = Duration.between(slots.getStart(), now).toHours();
 			final Instant slotStart = slots.getStart().plus(Duration.ofHours(hoursSinceStart));
-			return finalSends.exists(runDate, tourType) || hasSend(runDate, tourType, slotStart, false)
+			return finalSends.exists(runDate, tourType) || sendRepository.hasSend(runDate, tourType, slotStart, false)
 					? Optional.empty()
 					: Optional.of(newDueSend(runDate, deliveryDate, tourType, false, slotStart));
 		}
@@ -133,7 +132,7 @@ public class CTRunCalendar
 
 			final Instant slotStart = slots.getFinalStart().plus(slots.getRetryInterval().multipliedBy(
 					slots.getRetryInterval().isZero() ? 0 : Duration.between(slots.getFinalStart(), now).getSeconds() / slots.getRetryInterval().getSeconds()));
-			return hasSend(runDate, tourType, slotStart, true)
+			return sendRepository.hasSend(runDate, tourType, slotStart, true)
 					? Optional.empty()
 					: Optional.of(newDueSend(runDate, deliveryDate, tourType, true, slotStart));
 		}
@@ -225,17 +224,6 @@ public class CTRunCalendar
 				.map(id -> calendarDAO.getCalendarNonBusinessDays(CalendarId.ofRepoId(id)))
 				.collect(Collectors.toList());
 		return date -> perCalendar.stream().anyMatch(c -> c.isNonBusinessDay(date));
-	}
-
-	private boolean hasSend(final LocalDate runDate, final CTTourType tourType, final Instant slotStart, final boolean isFinal)
-	{
-		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SlotStart, Timestamp.from(slotStart))
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, isFinal)
-				.create()
-				.anyMatch();
 	}
 
 	private static I_M_Shipper loadShipper(final ShipperId shipperId)

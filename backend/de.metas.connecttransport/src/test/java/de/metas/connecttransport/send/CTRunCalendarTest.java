@@ -50,7 +50,7 @@ public class CTRunCalendarTest
 		AdempiereTestHelper.get().init();
 		// deliberately NOT put into Env: the zone must come from the shipper's org
 		final OrgId shipperOrgId = AdempiereTestHelper.createOrgWithTimeZone(ORG_ZONE);
-		calendar = new CTRunCalendar(new CTFinalSends(new CTTourInstanceRepository()));
+		calendar = new CTRunCalendar(new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTSendRepository());
 
 		shipper = newInstance(I_M_Shipper.class);
 		shipper.setAD_Org_ID(shipperOrgId.getRepoId());

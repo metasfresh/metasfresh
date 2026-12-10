@@ -68,7 +68,7 @@ public class CTLockTest
 
 		notifier = Mockito.mock(CTNotifier.class);
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		listener = new CTSendSuccessListener(new CTSendLookup(), newSendService());
+		listener = new CTSendSuccessListener(new CTSendLookup(new CTSendRepository()), newSendService());
 
 		tour = newInstance(I_M_Tour.class);
 		tour.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
@@ -87,7 +87,7 @@ public class CTLockTest
 
 	private CTSendService newSendService()
 	{
-		return new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(new CTMasterDataRepository(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository());
+		return new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(new CTMasterDataRepository(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository(), new CTSendRepository());
 	}
 
 	// ---------------------------------------------------------------- success callback

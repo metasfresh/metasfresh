@@ -27,8 +27,8 @@ public class CTSendErrorListenerTest
 		AdempiereTestHelper.get().init();
 		notifier = Mockito.mock(CTNotifier.class);
 		listener = new CTSendErrorListener(
-				new CTSendLookup(),
-				new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(new CTMasterDataRepository(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), new CTMasterDataRepository()));
+				new CTSendLookup(new CTSendRepository()),
+				new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(new CTMasterDataRepository(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), new CTMasterDataRepository(), new CTSendRepository()));
 	}
 
 	private static I_CT_Send newSend(final int pInstanceId, final String status)

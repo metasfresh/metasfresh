@@ -7,7 +7,7 @@ import de.metas.process.PInstanceId;
 import de.metas.process.ProcessInfoParameter;
 import de.metas.util.Services;
 import lombok.NonNull;
-import org.adempiere.ad.dao.IQueryBL;
+import lombok.RequiredArgsConstructor;
 import org.adempiere.service.ISysConfigBL;
 import org.springframework.stereotype.Component;
 
@@ -29,25 +29,22 @@ import static de.metas.externalsystem.process.InvokeExternalSystemProcess.PARAM_
  * matches and the callback finds no {@code CT_Send}; the primary match by {@code CT_Send.AD_PInstance_ID} still works.
  */
 @Component
+@RequiredArgsConstructor
 public class CTSendLookup
 {
 	private static final String PARAM_Record_ID = "Record_ID";
 
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final IADPInstanceDAO pInstanceDAO = Services.get(IADPInstanceDAO.class);
 	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+	@NonNull private final CTSendRepository sendRepository;
 
 	@NonNull
 	public Optional<I_CT_Send> findByPInstanceId(@NonNull final PInstanceId pInstanceId)
 	{
-		final I_CT_Send byColumn = queryBL.createQueryBuilder(I_CT_Send.class)
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_AD_PInstance_ID, pInstanceId)
-				.orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID)
-				.create()
-				.first(I_CT_Send.class);
-		if (byColumn != null)
+		final Optional<I_CT_Send> byColumn = sendRepository.findByPInstanceId(pInstanceId);
+		if (byColumn.isPresent())
 		{
-			return Optional.of(byColumn);
+			return byColumn;
 		}
 
 		final List<ProcessInfoParameter> params = pInstanceDAO.retrieveProcessInfoParameters(pInstanceId);
@@ -57,10 +54,7 @@ public class CTSendLookup
 		}
 
 		return getIntParameter(params, PARAM_Record_ID)
-				.map(ctSendId -> queryBL.createQueryBuilder(I_CT_Send.class)
-						.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_Send_ID, ctSendId)
-						.create()
-						.first(I_CT_Send.class));
+				.map(ctSendId -> sendRepository.getByIdOrNull(CTSendId.ofRepoId(ctSendId)));
 	}
 
 	private boolean isConnectTransportInvocation(@NonNull final List<ProcessInfoParameter> params)
