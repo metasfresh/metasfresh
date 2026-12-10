@@ -100,6 +100,24 @@ public class PickingJobRepository
 	}
 
 	/**
+	 * The subset of the given shipment schedules that have an active {@link I_M_Picking_Job_Line}, whatever the status of its picking job.
+	 */
+	public ImmutableSet<ShipmentScheduleId> retrieveScheduleIdsWithPickingJobLine(@NonNull final Collection<ShipmentScheduleId> scheduleIds)
+	{
+		if (scheduleIds.isEmpty())
+		{
+			return ImmutableSet.of();
+		}
+
+		return queryBL
+				.createQueryBuilder(I_M_Picking_Job_Line.class)
+				.addInArrayFilter(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, scheduleIds)
+				.addOnlyActiveRecordsFilter()
+				.create()
+				.listDistinctAsImmutableSet(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, ShipmentScheduleId.class);
+	}
+
+	/**
 	 * Returns the IDs of all <b>Drafted</b> picking jobs that have a line for one of the given products AND
 	 * one of the given shipment schedules. Used by mass printing to locate pre-existing draft jobs covering the
 	 * demand it is about to pick, so they can be aborted (when abortable) before a new job is created.
