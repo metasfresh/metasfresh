@@ -141,7 +141,7 @@ public class CTStopJsonMapper
 		{
 			final I_C_OrderLine orderLine = masterData.getOrderLines().get(OrderLineId.ofRepoId(schedule.getC_OrderLine_ID()));
 			priceActual = orderLine.getPriceActual();
-			// custom column: read by name, no compile-time dependency
+			// REST-API custom column (IsRestAPICustomColumn = Y), filled from C_OLCand by name and not in the core generated model: read by name
 			commissionText = StringUtils.trimBlankToNull(InterfaceWrapperHelper.getValueOrNull(orderLine, "CT_CommissionText"));
 		}
 
