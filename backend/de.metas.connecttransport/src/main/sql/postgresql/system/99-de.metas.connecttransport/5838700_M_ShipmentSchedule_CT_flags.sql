@@ -9,12 +9,9 @@
 --   AD_Column 593927
 
 -- 1. Physical columns
-ALTER TABLE M_ShipmentSchedule ADD COLUMN IsCT_Locked CHAR(1) NOT NULL DEFAULT 'N';
-ALTER TABLE M_ShipmentSchedule ADD COLUMN IsCT_Relevant CHAR(1) NOT NULL DEFAULT 'N';
-ALTER TABLE M_ShipmentSchedule ADD COLUMN IsCT_ReadyForPicking CHAR(1) NOT NULL DEFAULT 'N';
-ALTER TABLE M_ShipmentSchedule ADD CONSTRAINT M_ShipmentSchedule_IsCT_Locked_Check CHECK (IsCT_Locked IN ('Y','N'));
-ALTER TABLE M_ShipmentSchedule ADD CONSTRAINT M_ShipmentSchedule_IsCT_Relevant_Check CHECK (IsCT_Relevant IN ('Y','N'));
-ALTER TABLE M_ShipmentSchedule ADD CONSTRAINT M_ShipmentSchedule_IsCT_ReadyForPicking_Check CHECK (IsCT_ReadyForPicking IN ('Y','N'));
+/* DDL */ SELECT public.db_alter_table('M_ShipmentSchedule', 'ALTER TABLE public.M_ShipmentSchedule ADD COLUMN IsCT_Locked CHAR(1) DEFAULT ''N'' CHECK (IsCT_Locked IN (''Y'',''N'')) NOT NULL');
+/* DDL */ SELECT public.db_alter_table('M_ShipmentSchedule', 'ALTER TABLE public.M_ShipmentSchedule ADD COLUMN IsCT_Relevant CHAR(1) DEFAULT ''N'' CHECK (IsCT_Relevant IN (''Y'',''N'')) NOT NULL');
+/* DDL */ SELECT public.db_alter_table('M_ShipmentSchedule', 'ALTER TABLE public.M_ShipmentSchedule ADD COLUMN IsCT_ReadyForPicking CHAR(1) DEFAULT ''N'' CHECK (IsCT_ReadyForPicking IN (''Y'',''N'')) NOT NULL');
 
 -- 2. AD_Element (+ translations for all system languages)
 INSERT INTO AD_Element (AD_Element_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, ColumnName, Name, PrintName, Description, EntityType)
