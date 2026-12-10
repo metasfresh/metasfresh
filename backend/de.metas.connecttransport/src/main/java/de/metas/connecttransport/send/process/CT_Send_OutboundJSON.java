@@ -1,6 +1,7 @@
 package de.metas.connecttransport.send.process;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import de.metas.connecttransport.send.CTSendId;
 import de.metas.connecttransport.send.CTSendService;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.JsonObjectMapperHolder;
@@ -23,8 +24,8 @@ public class CT_Send_OutboundJSON extends JavaProcess
 	@Override
 	protected String doIt()
 	{
-		final int ctSendId = getRecord_ID();
-		if (ctSendId <= 0)
+		final CTSendId ctSendId = CTSendId.ofRepoIdOrNull(getRecord_ID());
+		if (ctSendId == null)
 		{
 			throw new AdempiereException("No CT_Send selected");
 		}
@@ -33,7 +34,7 @@ public class CT_Send_OutboundJSON extends JavaProcess
 		try
 		{
 			final byte[] json = JsonObjectMapperHolder.sharedJsonObjectMapper().writeValueAsString(stops).getBytes(StandardCharsets.UTF_8);
-			getResult().setReportData(new ByteArrayResource(json), "CT_Send_" + ctSendId + ".json", "application/json");
+			getResult().setReportData(new ByteArrayResource(json), "CT_Send_" + ctSendId.getRepoId() + ".json", "application/json");
 		}
 		catch (final JsonProcessingException ex)
 		{

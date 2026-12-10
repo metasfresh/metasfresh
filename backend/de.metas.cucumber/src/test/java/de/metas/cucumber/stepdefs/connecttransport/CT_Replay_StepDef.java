@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTRunCalendar;
+import de.metas.connecttransport.send.CTSendId;
 import de.metas.connecttransport.send.CTSendService;
 import de.metas.connecttransport.send.CTStopBuilder;
 import de.metas.connecttransport.send.CTTourType;
@@ -590,7 +591,7 @@ public class CT_Replay_StepDef
 		final List<JsonCTStop> produced = new ArrayList<>();
 		for (final int sendId : finalSendIds)
 		{
-			produced.addAll(sendService.getStopsJson(sendId));
+			produced.addAll(sendService.getStopsJson(CTSendId.ofRepoId(sendId)));
 		}
 
 		final List<String> diffs = CTUploadFileComparator.compare(reference, produced, expectedStopCount);

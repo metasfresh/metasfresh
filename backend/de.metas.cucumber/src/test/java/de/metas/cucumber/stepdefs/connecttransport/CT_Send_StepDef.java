@@ -13,6 +13,7 @@ import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.send.CTSendDueResult;
 import de.metas.connecttransport.send.CTSendScheduler;
+import de.metas.connecttransport.send.CTSendId;
 import de.metas.connecttransport.send.CTSendService;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
@@ -591,7 +592,7 @@ public class CT_Send_StepDef
 	@Then("CT: the outbound JSON of send {string} has stops:")
 	public void assertOutboundJson(@NonNull final String sendIdentifier, @NonNull final DataTable dataTable)
 	{
-		final List<JsonCTStop> stops = sendService.getStopsJson(ctSendTable.get(sendIdentifier).getCT_Send_ID());
+		final List<JsonCTStop> stops = sendService.getStopsJson(CTSendId.ofRepoId(ctSendTable.get(sendIdentifier).getCT_Send_ID()));
 		final List<DataTableRow> rows = DataTableRows.of(dataTable).toList();
 		assertThat(stops).as("stops of %s", sendIdentifier).hasSize(rows.size());
 		for (int i = 0; i < rows.size(); i++)

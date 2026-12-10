@@ -9,8 +9,8 @@ import lombok.NonNull;
 public interface CTExportInvoker
 {
 	/** Call inside the send transaction: records the export-status row ({@code Pending}) of the {@code CT_Send}; a no-op if no export is configured. */
-	void recordPending(int ctSendId);
+	void recordPending(@NonNull CTSendId ctSendId);
 
 	/** Call after the send transaction committed. Never throws: a failure is reported in the outcome. */
-	@NonNull CTExportOutcome export(int ctSendId);
+	@NonNull CTExportOutcome export(@NonNull CTSendId ctSendId);
 }

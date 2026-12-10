@@ -120,20 +120,21 @@ public class CTSendService
 			return result;
 		}
 
-		final CTExportOutcome outcome = invokeExport(result.getSendId());
-		trxManager.runInNewTrx(() -> applyOutcome(result.getSendId(), outcome));
+		final CTSendId sendId = Check.assumeNotNull(result.getSendId(), "a not superseded send has an id: {}", result);
+		final CTExportOutcome outcome = invokeExport(sendId);
+		trxManager.runInNewTrx(() -> applyOutcome(sendId, outcome));
 		if (outcome.isFailed())
 		{
 			// marked in its own transaction, so the E status is durable even if the surrounding process aborts later
 			markSendError(
-					InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class),
+					InterfaceWrapperHelper.load(sendId, I_CT_Send.class),
 					CoalesceUtil.coalesceNotNull(outcome.getErrorMsg(), "Export failed"));
 		}
 
 		return result;
 	}
 
-	private CTExportOutcome invokeExport(final int ctSendId)
+	private CTExportOutcome invokeExport(final CTSendId ctSendId)
 	{
 		try
 		{
@@ -141,7 +142,7 @@ public class CTSendService
 		}
 		catch (final Exception ex)
 		{
-			log.warn("Export of CT_Send_ID={} failed", ctSendId, ex);
+			log.warn("Export of CT_Send_ID={} failed", ctSendId.getRepoId(), ex);
 			return CTExportOutcome.failed(null, ex.getMessage());
 		}
 	}
@@ -320,7 +321,7 @@ public class CTSendService
 		return scheduleIdsInPicking.isEmpty() ? ImmutableList.of() : getOrderDocumentNos(scheduleIdsInPicking);
 	}
 
-	private void applyOutcome(final int ctSendId, final CTExportOutcome outcome)
+	private void applyOutcome(final CTSendId ctSendId, final CTExportOutcome outcome)
 	{
 		final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
 		final PInstanceId pInstanceId = outcome.getPInstanceId();
@@ -396,9 +397,10 @@ public class CTSendService
 		// re-key the plannings by then; the file, the lock and the re-upload notice are derived from it
 		saveSnapshot(send, keyedPlanningIds);
 
-		exportInvoker.recordPending(send.getCT_Send_ID());
+		final CTSendId sendId = CTSendId.ofRepoId(send.getCT_Send_ID());
+		exportInvoker.recordPending(sendId);
 
-		return new CTSendResult(send.getCT_Send_ID(), selection);
+		return new CTSendResult(sendId, selection);
 	}
 
 	private static List<String> getOrderDocumentNos(final List<ShipmentScheduleId> shipmentScheduleIds)
@@ -630,7 +632,7 @@ public class CTSendService
 	 * @return the stops of the file of the {@code CT_Send}: built from the plannings of its snapshot ({@link #queryPlanningsOfFile}), so a
 	 * later send of the same run that re-keys the plannings before this send's export runs does not shrink it
 	 */
-	public List<JsonCTStop> getStopsJson(final int ctSendId)
+	public List<JsonCTStop> getStopsJson(@NonNull final CTSendId ctSendId)
 	{
 		final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
 		final I_M_Tour_Instance tourInstance = InterfaceWrapperHelper.load(send.getM_Tour_Instance_ID(), I_M_Tour_Instance.class);

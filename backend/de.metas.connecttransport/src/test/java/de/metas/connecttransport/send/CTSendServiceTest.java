@@ -211,10 +211,10 @@ public class CTSendServiceTest
 		assertThat(planning.getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_N);
 		assertThat(planning.getCT_SentAt()).isNotNull();
 		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
-		assertThat(planning.getCT_Send_ID()).as("the planning remembers the send that keyed it").isEqualTo(result.getSendId());
+		assertThat(planning.getCT_Send_ID()).as("the planning remembers the send that keyed it").isEqualTo(result.getSendId().getRepoId());
 		assertThat(refreshed(s.record).isCT_Relevant()).isTrue();
 
-		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class);
+		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId().getRepoId(), I_CT_Send.class);
 		assertThat(send.getCT_StopCount()).isEqualTo(1);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
 		assertThat(send.isCT_Final()).isFalse();
@@ -228,10 +228,10 @@ public class CTSendServiceTest
 		final ScheduleBuilder s = schedule();
 
 		final CTSendResult hourly = service.send(due(MON, TUE, CTTourType.NIGHT, false));
-		assertThat(currentPlanning(s).getCT_Send_ID()).isEqualTo(hourly.getSendId());
+		assertThat(currentPlanning(s).getCT_Send_ID()).isEqualTo(hourly.getSendId().getRepoId());
 
 		final CTSendResult finalSend = service.send(due(MON, TUE, CTTourType.NIGHT, true));
-		assertThat(currentPlanning(s).getCT_Send_ID()).isEqualTo(finalSend.getSendId()).isNotEqualTo(hourly.getSendId());
+		assertThat(currentPlanning(s).getCT_Send_ID()).isEqualTo(finalSend.getSendId().getRepoId()).isNotEqualTo(hourly.getSendId().getRepoId());
 	}
 
 	/**
@@ -252,7 +252,7 @@ public class CTSendServiceTest
 
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
-		assertThat(currentPlanning(s).getCT_Send_ID()).isEqualTo(finalSend.getSendId());
+		assertThat(currentPlanning(s).getCT_Send_ID()).isEqualTo(finalSend.getSendId().getRepoId());
 		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count()).as("no hourly send after the final one").isEqualTo(1);
 	}
 
@@ -286,14 +286,14 @@ public class CTSendServiceTest
 		final CTSendResult finalSend = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		Mockito.clearInvocations(runLock);
 		Mockito.doAnswer(invocation -> {
-			assertThat(InterfaceWrapperHelper.load(finalSend.getSendId(), I_CT_Send.class).getCT_SendStatus()).as("not yet written").isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
+			assertThat(InterfaceWrapperHelper.load(finalSend.getSendId().getRepoId(), I_CT_Send.class).getCT_SendStatus()).as("not yet written").isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
 			assertThat(currentPlanning(s).isCT_FinalSent()).as("not yet locked").isFalse();
 			return invocation.callRealMethod();
 		}).when(runLock).lockById(ArgumentMatchers.anyInt());
 
-		service.markSendSuccess(InterfaceWrapperHelper.load(finalSend.getSendId(), I_CT_Send.class));
+		service.markSendSuccess(InterfaceWrapperHelper.load(finalSend.getSendId().getRepoId(), I_CT_Send.class));
 
-		Mockito.verify(runLock, Mockito.times(1)).lockById(InterfaceWrapperHelper.load(finalSend.getSendId(), I_CT_Send.class).getM_Tour_Instance_ID());
+		Mockito.verify(runLock, Mockito.times(1)).lockById(InterfaceWrapperHelper.load(finalSend.getSendId().getRepoId(), I_CT_Send.class).getM_Tour_Instance_ID());
 		assertThat(currentPlanning(s).isCT_FinalSent()).isTrue();
 	}
 
@@ -302,11 +302,11 @@ public class CTSendServiceTest
 	{
 		final ScheduleBuilder s = schedule();
 		final CTSendResult finalSend = service.send(due(MON, TUE, CTTourType.NIGHT, true));
-		service.markSendSuccess(InterfaceWrapperHelper.load(finalSend.getSendId(), I_CT_Send.class));
+		service.markSendSuccess(InterfaceWrapperHelper.load(finalSend.getSendId().getRepoId(), I_CT_Send.class));
 
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
-		assertThat(currentPlanning(s).getCT_Send_ID()).isEqualTo(finalSend.getSendId());
+		assertThat(currentPlanning(s).getCT_Send_ID()).isEqualTo(finalSend.getSendId().getRepoId());
 		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count()).isEqualTo(1);
 	}
 
@@ -319,8 +319,8 @@ public class CTSendServiceTest
 		final CTSendResult dayHourly = service.send(due(MON, TUE, CTTourType.DAY, false));
 		final CTSendResult nextRunHourly = service.send(due(TUE, WED, CTTourType.NIGHT, false));
 
-		assertThat(dayHourly.getSendId()).isPositive();
-		assertThat(nextRunHourly.getSendId()).isPositive();
+		assertThat(dayHourly.getSendId().getRepoId()).isPositive();
+		assertThat(nextRunHourly.getSendId().getRepoId()).isPositive();
 	}
 
 	@Test
@@ -450,7 +450,7 @@ public class CTSendServiceTest
 	{
 		final ScheduleBuilder first = schedule().orderNo("ORD-A");
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
-		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
 		assertThat(currentPlanning(first).isCT_FinalSent()).isTrue();
 		assertThat(tourInstances(nightTour).get(0).getCT_FinalSentAt()).isNotNull();
 
@@ -459,12 +459,12 @@ public class CTSendServiceTest
 		final CTSendResult reUpload = service.reUpload(due(MON, TUE, CTTourType.NIGHT, true));
 
 		assertThat(reUpload.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactlyInAnyOrder(first.id(), later.id());
-		final I_CT_Send send = InterfaceWrapperHelper.load(reUpload.getSendId(), I_CT_Send.class);
+		final I_CT_Send send = InterfaceWrapperHelper.load(reUpload.getSendId().getRepoId(), I_CT_Send.class);
 		assertThat(send.getCT_StopCount()).as("one stop per address: A and B").isEqualTo(2);
 		assertThat(send.isCT_Final()).isTrue();
 		assertThat(send.isCT_ReUpload()).isTrue();
-		assertThat(currentPlanning(later).getCT_Send_ID()).isEqualTo(reUpload.getSendId());
-		assertThat(currentPlanning(first).getCT_Send_ID()).isEqualTo(reUpload.getSendId());
+		assertThat(currentPlanning(later).getCT_Send_ID()).isEqualTo(reUpload.getSendId().getRepoId());
+		assertThat(currentPlanning(first).getCT_Send_ID()).isEqualTo(reUpload.getSendId().getRepoId());
 		assertThat(currentPlanning(first).isCT_FinalSent()).as("stays finally sent").isTrue();
 	}
 
@@ -477,7 +477,7 @@ public class CTSendServiceTest
 		final ScheduleBuilder cancelled = schedule().orderNo("ORD-CANCELLED");
 		final ScheduleBuilder closed = schedule().orderNo("ORD-CLOSED");
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
-		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
 
 		new CTReEntryService(Optional.empty(), new CTRunLock(new CTTourInstanceRepository())).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(released).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
@@ -499,7 +499,7 @@ public class CTSendServiceTest
 		final ScheduleBuilder open = schedule().orderNo("ORD-OPEN");
 		final ScheduleBuilder shipped = schedule().orderNo("ORD-SHIPPED");
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
-		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
 
 		// fully shipped, but the schedule is not processed yet (Processed = N, IsClosed = N): no open quantity left
 		shipped.qtyDelivered("4");
@@ -524,7 +524,7 @@ public class CTSendServiceTest
 	{
 		final ScheduleBuilder s = schedule();
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
-		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
 		new CTReEntryService(Optional.empty(), new CTRunLock(new CTTourInstanceRepository())).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(s).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
 		assertThat(TimeUtil.asLocalDate(currentPlanning(s).getCT_ReEntryFromRunDate())).isEqualTo(MON);
@@ -555,7 +555,7 @@ public class CTSendServiceTest
 
 		final CTSendResult finalSend = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		assertThat(finalSend.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(other.id());
-		service.markSendSuccess(InterfaceWrapperHelper.load(finalSend.getSendId(), I_CT_Send.class));
+		service.markSendSuccess(InterfaceWrapperHelper.load(finalSend.getSendId().getRepoId(), I_CT_Send.class));
 
 		assertThat(service.getStopsJson(finalSend.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-OTHER");
 		assertThat(currentPlanning(released).isCT_FinalSent()).isFalse();
@@ -578,12 +578,12 @@ public class CTSendServiceTest
 	{
 		final ScheduleBuilder first = schedule().orderNo("ORD-A");
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
-		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
 		schedule().orderNo("ORD-B");
 
 		final CTSendResult reUpload1 = service.reUpload(due(MON, TUE, CTTourType.NIGHT, true));
 		final CTSendResult reUpload2 = service.reUpload(due(MON, TUE, CTTourType.NIGHT, true));
-		assertThat(currentPlanning(first).getCT_Send_ID()).as("re-keyed by the second re-upload").isEqualTo(reUpload2.getSendId());
+		assertThat(currentPlanning(first).getCT_Send_ID()).as("re-keyed by the second re-upload").isEqualTo(reUpload2.getSendId().getRepoId());
 
 		assertThat(service.getStopsJson(reUpload1.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactlyInAnyOrder("ORD-A", "ORD-B");
 		assertThat(service.getStopsJson(reUpload2.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactlyInAnyOrder("ORD-A", "ORD-B");
@@ -602,8 +602,8 @@ public class CTSendServiceTest
 		final CTSendResult second = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		assertThat(second.isSuperseded()).as("the run is not finally sent yet: the second final send goes out").isFalse();
 
-		service.markSendError(InterfaceWrapperHelper.load(second.getSendId(), I_CT_Send.class), "SFTP down");
-		service.markSendSuccess(InterfaceWrapperHelper.load(first.getSendId(), I_CT_Send.class));
+		service.markSendError(InterfaceWrapperHelper.load(second.getSendId().getRepoId(), I_CT_Send.class), "SFTP down");
+		service.markSendSuccess(InterfaceWrapperHelper.load(first.getSendId().getRepoId(), I_CT_Send.class));
 
 		assertThat(service.getStopsJson(first.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactlyInAnyOrder("ORD-A", "ORD-B");
 		assertThat(currentPlanning(a).isCT_FinalSent()).isTrue();
@@ -654,10 +654,10 @@ public class CTSendServiceTest
 		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 		registerSnapshotCleanupInterceptors();
 
-		InterfaceWrapperHelper.delete(InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class));
+		InterfaceWrapperHelper.delete(InterfaceWrapperHelper.load(result.getSendId().getRepoId(), I_CT_Send.class));
 
 		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send_Planning.class)
-				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, result.getSendId()).create().count()).isZero();
+				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, result.getSendId().getRepoId()).create().count()).isZero();
 	}
 
 	private static int snapshotRowsOf(final int planningId)
@@ -768,7 +768,7 @@ public class CTSendServiceTest
 	{
 		schedule().orderNo("ORD-NP-3");
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
-		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
 		warehouse.setCT_PlaceId(null);
 		saveRecord(warehouse);
 
@@ -811,7 +811,7 @@ public class CTSendServiceTest
 	{
 		schedule().orderNo("ORD-TT-3");
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
-		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
 		schedule().orderNo("ORD-TT-4").locationTourType(null);
 
 		final CTDueSend reUploadDue = due(MON, TUE, CTTourType.NIGHT, true);
@@ -981,8 +981,8 @@ public class CTSendServiceTest
 
 		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
-		assertThat(invoker.calls).containsExactly("pending:" + result.getSendId(), "export:" + result.getSendId());
-		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class);
+		assertThat(invoker.calls).containsExactly("pending:" + result.getSendId().getRepoId(), "export:" + result.getSendId().getRepoId());
+		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId().getRepoId(), I_CT_Send.class);
 		assertThat(send.getAD_PInstance_ID()).isEqualTo(321);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
 		assertThat(send.getErrorMsg()).isNull();
@@ -997,11 +997,11 @@ public class CTSendServiceTest
 
 		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
-		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class);
+		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId().getRepoId(), I_CT_Send.class);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
 		assertThat(send.getErrorMsg()).isEqualTo("Sysconfig not set");
 		assertThat(send.getAD_PInstance_ID()).isZero();
-		Mockito.verify(notifier).notifyUploadFailed(Mockito.argThat(n -> n.getCT_Send_ID() == result.getSendId()));
+		Mockito.verify(notifier).notifyUploadFailed(Mockito.argThat(n -> n.getCT_Send_ID() == result.getSendId().getRepoId()));
 	}
 
 	@Test
@@ -1012,11 +1012,11 @@ public class CTSendServiceTest
 
 		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
-		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class);
+		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId().getRepoId(), I_CT_Send.class);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
 		assertThat(send.getErrorMsg()).isEqualTo("script failed");
 		assertThat(send.getAD_PInstance_ID()).isEqualTo(555);
-		Mockito.verify(notifier).notifyUploadFailed(Mockito.argThat(n -> n.getCT_Send_ID() == result.getSendId()));
+		Mockito.verify(notifier).notifyUploadFailed(Mockito.argThat(n -> n.getCT_Send_ID() == result.getSendId().getRepoId()));
 	}
 
 	// ---------------------------------------------------------------- helpers
@@ -1027,15 +1027,15 @@ public class CTSendServiceTest
 		CTExportOutcome outcome = CTExportOutcome.ok(null);
 
 		@Override
-		public void recordPending(final int ctSendId)
+		public void recordPending(final CTSendId ctSendId)
 		{
-			calls.add("pending:" + ctSendId);
+			calls.add("pending:" + ctSendId.getRepoId());
 		}
 
 		@Override
-		public CTExportOutcome export(final int ctSendId)
+		public CTExportOutcome export(final CTSendId ctSendId)
 		{
-			calls.add("export:" + ctSendId);
+			calls.add("export:" + ctSendId.getRepoId());
 			return outcome;
 		}
 	}

@@ -39,14 +39,14 @@ public class CTScriptedExportInvoker implements CTExportInvoker
 	@NonNull private final ExternalSystemExportStatusService exportStatusService;
 
 	@Override
-	public void recordPending(final int ctSendId)
+	public void recordPending(@NonNull final CTSendId ctSendId)
 	{
-		getConfig().ifPresent(config -> conversionService.recordPendingForConfig(config, ctSendId));
+		getConfig().ifPresent(config -> conversionService.recordPendingForConfig(config, ctSendId.getRepoId()));
 	}
 
 	@Override
 	@NonNull
-	public CTExportOutcome export(final int ctSendId)
+	public CTExportOutcome export(@NonNull final CTSendId ctSendId)
 	{
 		final Optional<ExternalSystemScriptedExportConversionConfig> config = getConfig();
 		if (!config.isPresent())
@@ -55,11 +55,11 @@ public class CTScriptedExportInvoker implements CTExportInvoker
 		}
 
 		final ExternalSystemInvocationResult result = conversionService.executeInvokeScriptedExportConversionActionAndGetResult(
-				config.get(), ctSendId, ExternalSystemInvocationContext.UNKNOWN);
+				config.get(), ctSendId.getRepoId(), ExternalSystemInvocationContext.UNKNOWN);
 
 		// executeSync() does not throw on a process error: the service then marks the status row Invalid but still returns success
 		final Optional<ScriptedExportConversionStatus> invalidRow = exportStatusService
-				.getLatestStatusesBySourceRecord(TableRecordReference.of(config.get().getTableId(), ctSendId))
+				.getLatestStatusesBySourceRecord(TableRecordReference.of(config.get().getTableId(), ctSendId.getRepoId()))
 				.stream()
 				.filter(row -> row.getConfigId().equals(config.get().getId()) && row.getStatus() == ExternalSystemExportStatus.Invalid)
 				.findFirst();

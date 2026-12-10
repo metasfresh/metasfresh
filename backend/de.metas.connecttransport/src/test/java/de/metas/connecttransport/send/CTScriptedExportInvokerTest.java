@@ -92,8 +92,8 @@ public class CTScriptedExportInvokerTest
 					return ExternalSystemInvocationResult.success(P_INSTANCE_ID);
 				});
 
-		invoker.recordPending(CT_SEND_ID);
-		final CTExportOutcome outcome = invoker.export(CT_SEND_ID);
+		invoker.recordPending(CTSendId.ofRepoId(CT_SEND_ID));
+		final CTExportOutcome outcome = invoker.export(CTSendId.ofRepoId(CT_SEND_ID));
 
 		assertThat(statusAtInvocation.get()).isEqualTo(ExternalSystemExportStatus.Pending);
 		assertThat(outcome.isFailed()).isFalse();
@@ -110,8 +110,8 @@ public class CTScriptedExportInvokerTest
 					return ExternalSystemInvocationResult.success(P_INSTANCE_ID);
 				});
 
-		invoker.recordPending(CT_SEND_ID);
-		final CTExportOutcome outcome = invoker.export(CT_SEND_ID);
+		invoker.recordPending(CTSendId.ofRepoId(CT_SEND_ID));
+		final CTExportOutcome outcome = invoker.export(CTSendId.ofRepoId(CT_SEND_ID));
 
 		assertThat(outcome.isFailed()).isTrue();
 		assertThat(outcome.getErrorMsg()).isEqualTo("script failed");
@@ -124,8 +124,8 @@ public class CTScriptedExportInvokerTest
 		Mockito.when(conversionService.executeInvokeScriptedExportConversionActionAndGetResult(config, CT_SEND_ID, ExternalSystemInvocationContext.UNKNOWN))
 				.thenReturn(ExternalSystemInvocationResult.error(new RuntimeException("boom")));
 
-		invoker.recordPending(CT_SEND_ID);
-		final CTExportOutcome outcome = invoker.export(CT_SEND_ID);
+		invoker.recordPending(CTSendId.ofRepoId(CT_SEND_ID));
+		final CTExportOutcome outcome = invoker.export(CTSendId.ofRepoId(CT_SEND_ID));
 
 		assertThat(outcome.isFailed()).isTrue();
 		assertThat(outcome.getErrorMsg()).isEqualTo("boom");
@@ -141,8 +141,8 @@ public class CTScriptedExportInvokerTest
 					return ExternalSystemInvocationResult.success(P_INSTANCE_ID);
 				});
 
-		invoker.recordPending(CT_SEND_ID);
-		final CTExportOutcome outcome = invoker.export(CT_SEND_ID);
+		invoker.recordPending(CTSendId.ofRepoId(CT_SEND_ID));
+		final CTExportOutcome outcome = invoker.export(CTSendId.ofRepoId(CT_SEND_ID));
 
 		assertThat(outcome.isFailed()).isFalse();
 		assertThat(outcome.getErrorMsg()).isNull();
@@ -153,8 +153,8 @@ public class CTScriptedExportInvokerTest
 	{
 		setConfigIdSysConfig("");
 
-		invoker.recordPending(CT_SEND_ID);
-		final CTExportOutcome outcome = invoker.export(CT_SEND_ID);
+		invoker.recordPending(CTSendId.ofRepoId(CT_SEND_ID));
+		final CTExportOutcome outcome = invoker.export(CTSendId.ofRepoId(CT_SEND_ID));
 
 		assertThat(outcome.isFailed()).isTrue();
 		assertThat(outcome.getErrorMsg()).contains(CTScriptedExportInvoker.SYSCONFIG_ScriptedExportConfigId);
@@ -167,8 +167,8 @@ public class CTScriptedExportInvokerTest
 	{
 		setConfigIdSysConfig("not-a-number");
 
-		invoker.recordPending(CT_SEND_ID);
-		final CTExportOutcome outcome = invoker.export(CT_SEND_ID);
+		invoker.recordPending(CTSendId.ofRepoId(CT_SEND_ID));
+		final CTExportOutcome outcome = invoker.export(CTSendId.ofRepoId(CT_SEND_ID));
 
 		assertThat(outcome.isFailed()).isTrue();
 		assertThat(outcome.getErrorMsg()).contains(CTScriptedExportInvoker.SYSCONFIG_ScriptedExportConfigId);
