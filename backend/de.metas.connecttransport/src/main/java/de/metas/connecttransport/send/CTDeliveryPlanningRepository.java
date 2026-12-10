@@ -33,7 +33,8 @@ import java.util.stream.Stream;
  * The Connect-Transport view of the delivery plannings ({@code M_Delivery_Planning} with its {@code CT_*} columns).
  * <p>
  * Repository Tables: M_Delivery_Planning (read, update), CT_Send_Planning (sub-query filter only), M_ShipmentSchedule (sub-query filter only)
- * Repository Cluster: CTDeliveryPlanningRepository, DeliveryPlanningRepository (it reads and writes only the Connect-Transport columns), CTSendRepository
+ * Repository Cluster: CTDeliveryPlanningRepository, DeliveryPlanningRepository (it reads and writes only the Connect-Transport columns), CTSendRepository,
+ * ShipmentScheduleRepository
  */
 @Repository
 public class CTDeliveryPlanningRepository
