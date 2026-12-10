@@ -11,6 +11,9 @@ import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.deliveryplanning.interceptor.M_Delivery_Planning;
+import de.metas.i18n.IMsgBL;
+import de.metas.i18n.TranslatableStrings;
+import de.metas.i18n.impl.PlainMsgBL;
 import de.metas.inoutcandidate.ShipmentScheduleRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule_QtyPicked;
@@ -19,6 +22,7 @@ import de.metas.shipping.TransportDirection;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
+import de.metas.util.Services;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -78,6 +82,7 @@ public class CTLockServiceTest
 	{
 		AdempiereTestHelper.get().init();
 		SystemTime.setFixedTimeSource(ZonedDateTime.of(2026, 12, 7, 9, 30, 0, 0, ZoneId.of("Europe/Berlin")));
+		Services.registerService(IMsgBL.class, new PlainMsgBL()); // renders an AD_Message as "key - param, param, ..."
 
 		commentsRepository = Mockito.mock(CommentsRepository.class);
 		deliveryPlanningService = Mockito.mock(DeliveryPlanningService.class);
@@ -132,10 +137,11 @@ public class CTLockServiceTest
 
 		final ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
 		Mockito.verify(commentsRepository, Mockito.times(1)).createCommentEntry(text.capture(), any());
-		assertThat(text.getValue())
-				.startsWith("Connect-Transport-Sperre aufgehoben von ")
-				.contains(" am 07.12.2026 09:30")
-				.endsWith(": customer called");
+		// no logged-in user here: the comment names Connect-Transport; the date and time is translated per language
+		assertThat(text.getValue()).isEqualTo(CTLockService.MSG_LockReleasedComment.toAD_Message()
+				+ " - Connect-Transport, "
+				+ TranslatableStrings.dateAndTime(ZonedDateTime.of(2026, 12, 7, 9, 30, 0, 0, ZoneId.of("Europe/Berlin"))).getDefaultValue()
+				+ ", customer called");
 	}
 
 	// ---------------------------------------------------------------- (ii)

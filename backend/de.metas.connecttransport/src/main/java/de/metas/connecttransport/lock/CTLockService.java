@@ -12,6 +12,8 @@ import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.i18n.AdMessageKey;
+import de.metas.i18n.IMsgBL;
+import de.metas.i18n.TranslatableStrings;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.ShipmentScheduleRepository;
 import de.metas.inoutcandidate.api.IShipmentScheduleAllocDAO;
@@ -36,7 +38,6 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -61,14 +62,14 @@ public class CTLockService
 {
 	public static final AdMessageKey MSG_DeliveredShipmentInDraft = AdMessageKey.of("de.metas.connecttransport.ReleaseDeliveredShipmentInDraft");
 	public static final AdMessageKey MSG_DeliveredCompleteShipmentFirst = AdMessageKey.of("de.metas.connecttransport.ReleaseDeliveredCompleteShipmentFirst");
-
-	private static final DateTimeFormatter COMMENT_TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
+	public static final AdMessageKey MSG_LockReleasedComment = AdMessageKey.of("de.metas.connecttransport.LockReleasedComment");
 
 	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
 	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 	private final IShipmentScheduleAllocDAO shipmentScheduleAllocDAO = Services.get(IShipmentScheduleAllocDAO.class);
 	private final IUserDAO userDAO = Services.get(IUserDAO.class);
+	private final IMsgBL msgBL = Services.get(IMsgBL.class);
 
 	@NonNull private final CTPlanningEnsurer planningEnsurer;
 	@NonNull private final DeliveryPlanningService deliveryPlanningService;
@@ -211,7 +212,8 @@ public class CTLockService
 		final Optional<UserId> userId = Env.getLoggedUserIdIfExists();
 		final String userName = userId.map(userDAO::retrieveUserFullName).orElse("Connect-Transport");
 		final ZonedDateTime now = SystemTime.asZonedDateTime();
-		return "Connect-Transport-Sperre aufgehoben von " + userName + " am " + COMMENT_TIMESTAMP_FORMAT.format(now) + ": " + reason;
+		return msgBL.getTranslatableMsgText(MSG_LockReleasedComment, userName, TranslatableStrings.dateAndTime(now), reason)
+				.translate(Env.getADLanguageOrBaseLanguage());
 	}
 
 	@RequiredArgsConstructor
