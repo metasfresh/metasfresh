@@ -416,7 +416,7 @@ public class CTScheduleSelectorTest
 	@Test
 	public void reEnteredOrderWithLock_selected()
 	{
-		// a case-(d) re-entered order keeps IsCT_Locked = Y until the next final send; the lock must NOT exclude it
+		// an order re-entered by the nightly check (delivery day over) keeps IsCT_Locked = Y until the next final send; the lock must NOT exclude it
 		final ScheduleBuilder s = schedule().locked(true);
 		planning(s, null, false);
 

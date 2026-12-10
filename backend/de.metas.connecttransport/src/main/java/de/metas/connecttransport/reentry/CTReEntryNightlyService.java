@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.TreeSet;
 
 /**
- * Nightly re-entry of open orders of past runs (case (d)): the run at 02:00 of day {@code D} resets, via
+ * Nightly re-entry of open orders of past runs whose delivery day is over: the run at 02:00 of day {@code D} resets, via
  * {@link CTReEntryService#reset(java.util.Collection, CTReEntryReason)} with {@link CTReEntryReason#NIGHTLY} (the lock stays), every
  * <b>current</b> planning that was finally sent, is not delivered ({@code CT_Status} is not {@code D}), whose schedule is still open
  * (not processed, not closed, open quantity &gt; 0) and whose delivery is over:
