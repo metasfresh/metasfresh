@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import de.metas.tourplanning.model.TourInstanceId;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import de.metas.bpartner.BPartnerId;
@@ -289,11 +290,11 @@ public class CTSendServiceTest
 			assertThat(InterfaceWrapperHelper.load(finalSend.getSendId().getRepoId(), I_CT_Send.class).getCT_SendStatus()).as("not yet written").isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
 			assertThat(currentPlanning(s).isCT_FinalSent()).as("not yet locked").isFalse();
 			return invocation.callRealMethod();
-		}).when(runLock).lockById(ArgumentMatchers.anyInt());
+		}).when(runLock).lockById(ArgumentMatchers.any(TourInstanceId.class));
 
 		service.markSendSuccess(InterfaceWrapperHelper.load(finalSend.getSendId().getRepoId(), I_CT_Send.class));
 
-		Mockito.verify(runLock, Mockito.times(1)).lockById(InterfaceWrapperHelper.load(finalSend.getSendId().getRepoId(), I_CT_Send.class).getM_Tour_Instance_ID());
+		Mockito.verify(runLock, Mockito.times(1)).lockById(TourInstanceId.ofRepoId(InterfaceWrapperHelper.load(finalSend.getSendId().getRepoId(), I_CT_Send.class).getM_Tour_Instance_ID()));
 		assertThat(currentPlanning(s).isCT_FinalSent()).isTrue();
 	}
 

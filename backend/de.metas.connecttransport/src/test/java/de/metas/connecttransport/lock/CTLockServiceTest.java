@@ -1,5 +1,7 @@
 package de.metas.connecttransport.lock;
 
+import org.mockito.ArgumentMatchers;
+import de.metas.tourplanning.model.TourInstanceId;
 import com.google.common.collect.ImmutableList;
 import de.metas.comments.CommentsRepository;
 import de.metas.common.util.time.SystemTime;
@@ -291,15 +293,15 @@ public class CTLockServiceTest
 		final I_M_Delivery_Planning planning = keyedFor(newPlanning(schedule, X_M_Delivery_Planning.CT_STATUS_P), MON);
 		final List<Integer> lockedTourInstanceIds = new ArrayList<>();
 		Mockito.doAnswer(invocation -> {
-			final int tourInstanceId = invocation.getArgument(0);
+			final TourInstanceId tourInstanceId = invocation.getArgument(0);
 			assertThat(refreshed(schedule).isCT_Locked()).as("nothing written before the run lock").isTrue();
 			if (lockedTourInstanceIds.isEmpty())
 			{
 				keyedFor(InterfaceWrapperHelper.load(planning.getM_Delivery_Planning_ID(), I_M_Delivery_Planning.class), MON.plusDays(1));
 			}
-			lockedTourInstanceIds.add(tourInstanceId);
+			lockedTourInstanceIds.add(tourInstanceId.getRepoId());
 			return invocation.callRealMethod();
-		}).when(runLock).lockById(Mockito.anyInt());
+		}).when(runLock).lockById(ArgumentMatchers.any(TourInstanceId.class));
 
 		service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "moved");
 
@@ -322,8 +324,8 @@ public class CTLockServiceTest
 		service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "two runs");
 
 		final InOrder inOrder = Mockito.inOrder(runLock);
-		inOrder.verify(runLock).lockById(mondayRun.getM_Tour_Instance_ID());
-		inOrder.verify(runLock).lockById(tuesdayRun.getM_Tour_Instance_ID());
+		inOrder.verify(runLock).lockById(TourInstanceId.ofRepoId(mondayRun.getM_Tour_Instance_ID()));
+		inOrder.verify(runLock).lockById(TourInstanceId.ofRepoId(tuesdayRun.getM_Tour_Instance_ID()));
 	}
 
 	private I_M_Tour_Instance newRun(final LocalDate runDate)

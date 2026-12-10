@@ -1,5 +1,7 @@
 package de.metas.connecttransport.reentry;
 
+import org.mockito.ArgumentMatchers;
+import de.metas.tourplanning.model.TourInstanceId;
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
@@ -327,11 +329,11 @@ public class CTReEntryNightlyTest
 			released.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
 			saveRecord(released);
 			return invocation.callRealMethod();
-		}).when(runLock).lockById(Mockito.anyInt());
+		}).when(runLock).lockById(ArgumentMatchers.any(TourInstanceId.class));
 
 		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
 
-		Mockito.verify(runLock).lockById(run.getM_Tour_Instance_ID());
+		Mockito.verify(runLock).lockById(TourInstanceId.ofRepoId(run.getM_Tour_Instance_ID()));
 		Mockito.verifyZeroInteractions(notifier);
 		refresh(f.planning);
 		assertThat(f.planning.getCT_ReEntryFromRunDate()).as("the release's state stays").isEqualTo(TimeUtil.asTimestamp(X));

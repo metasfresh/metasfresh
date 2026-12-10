@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.ForUpdate;
@@ -96,7 +97,7 @@ public class CTTourInstanceRepository
 	 * {@code SELECT … FOR NO KEY UPDATE} of the tour instance: blocks until a concurrent holder of the row lock has committed; held until the
 	 * end of the current transaction.
 	 */
-	public void lockForNoKeyUpdate(final int tourInstanceId)
+	public void lockForNoKeyUpdate(@NonNull final TourInstanceId tourInstanceId)
 	{
 		queryBL.createQueryBuilder(I_M_Tour_Instance.class)
 				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_Instance_ID, tourInstanceId)

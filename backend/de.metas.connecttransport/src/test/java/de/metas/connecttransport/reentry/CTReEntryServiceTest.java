@@ -1,5 +1,7 @@
 package de.metas.connecttransport.reentry;
 
+import org.mockito.ArgumentMatchers;
+import de.metas.tourplanning.model.TourInstanceId;
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Tour;
@@ -150,11 +152,11 @@ public class CTReEntryServiceTest
 			assertThat(planning.getCT_StopKey()).as("not written before the run lock").isEqualTo("KEY-1");
 			assertThat(schedule.isCT_ReadyForPicking()).as("not written before the run lock").isTrue();
 			return invocation.callRealMethod();
-		}).when(runLock).lockById(Mockito.anyInt());
+		}).when(runLock).lockById(ArgumentMatchers.any(TourInstanceId.class));
 
 		service.reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), reason);
 
-		Mockito.verify(runLock).lockById(run.getM_Tour_Instance_ID());
+		Mockito.verify(runLock).lockById(TourInstanceId.ofRepoId(run.getM_Tour_Instance_ID()));
 		refresh(planning);
 		assertThat(planning.getCT_StopKey()).isNull();
 	}

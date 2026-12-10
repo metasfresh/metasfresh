@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableSortedSet;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Function;
@@ -37,12 +39,12 @@ public class CTRunLock
 	/** Locks the run of the given tour instance and refreshes the record (it may have been changed by the transaction that held the lock). */
 	public void lock(@NonNull final I_M_Tour_Instance tourInstance)
 	{
-		lockById(tourInstance.getM_Tour_Instance_ID());
+		lockById(TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID()));
 		InterfaceWrapperHelper.refresh(tourInstance);
 	}
 
 	/** Blocks until a concurrent holder of the lock has committed; held until the end of the current transaction. */
-	public void lockById(final int tourInstanceId)
+	public void lockById(@NonNull final TourInstanceId tourInstanceId)
 	{
 		tourInstanceRepository.lockForNoKeyUpdate(tourInstanceId);
 	}
@@ -60,15 +62,15 @@ public class CTRunLock
 			@NonNull final Supplier<T> reader,
 			@NonNull final Function<T, ? extends Collection<I_M_Delivery_Planning>> planningsOf)
 	{
-		final Set<Integer> lockedTourInstanceIds = new HashSet<>();
+		final Set<TourInstanceId> lockedTourInstanceIds = new HashSet<>();
 		while (true)
 		{
 			final T state = reader.get();
 
-			final ImmutableSortedSet<Integer> toLock = getTourInstanceIds(planningsOf.apply(state))
+			final ImmutableSortedSet<TourInstanceId> toLock = getTourInstanceIds(planningsOf.apply(state))
 					.stream()
 					.filter(tourInstanceId -> !lockedTourInstanceIds.contains(tourInstanceId))
-					.collect(ImmutableSortedSet.toImmutableSortedSet(Integer::compare));
+					.collect(ImmutableSortedSet.toImmutableSortedSet(Comparator.comparingInt(TourInstanceId::getRepoId)));
 			if (toLock.isEmpty())
 			{
 				return state;
@@ -79,9 +81,9 @@ public class CTRunLock
 		}
 	}
 
-	private Set<Integer> getTourInstanceIds(final Collection<I_M_Delivery_Planning> plannings)
+	private Set<TourInstanceId> getTourInstanceIds(final Collection<I_M_Delivery_Planning> plannings)
 	{
-		final Set<Integer> result = new HashSet<>();
+		final Set<TourInstanceId> result = new HashSet<>();
 		final Set<String> seenRuns = new HashSet<>();
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
@@ -93,7 +95,7 @@ public class CTRunLock
 			}
 
 			tourInstanceRepository.getByRun(runDate, CTTourType.ofCode(tourTypeCode))
-					.forEach(tourInstance -> result.add(tourInstance.getM_Tour_Instance_ID()));
+					.forEach(tourInstance -> result.add(TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID())));
 		}
 		return result;
 	}

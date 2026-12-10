@@ -20,6 +20,7 @@ import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
 import de.metas.process.PInstanceId;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
@@ -167,7 +168,7 @@ public class CTSendService
 		final I_CT_Send markedSend = trxManager.callInNewTrx(() -> {
 			final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
 			// same lock order as the send and the success handling (tour instance first)
-			runLock.lockById(send.getM_Tour_Instance_ID());
+			lockRunOf(send);
 			InterfaceWrapperHelper.refresh(send);
 			if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
 			{
@@ -185,6 +186,15 @@ public class CTSendService
 		{
 			InterfaceWrapperHelper.refresh(ctSend);
 			notifier.notifyUploadFailed(markedSend);
+		}
+	}
+
+	private void lockRunOf(final I_CT_Send send)
+	{
+		final TourInstanceId tourInstanceId = TourInstanceId.ofRepoIdOrNull(send.getM_Tour_Instance_ID());
+		if (tourInstanceId != null)
+		{
+			runLock.lockById(tourInstanceId);
 		}
 	}
 
@@ -216,7 +226,7 @@ public class CTSendService
 			orderNosInPicking = trxManager.callInNewTrx(() -> {
 				final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
 				// same lock order as the send transaction (tour instance first), so overlapping sends of a run cannot deadlock
-				runLock.lockById(send.getM_Tour_Instance_ID());
+				lockRunOf(send);
 				InterfaceWrapperHelper.refresh(send);
 				if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
 				{

@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import de.metas.tourplanning.model.TourInstanceId;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import de.metas.common.util.time.SystemTime;
@@ -308,7 +309,7 @@ public class CTLockTest
 		refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
 		Mockito.verify(notifier, Mockito.never()).notifyUploadFailed(Mockito.any());
-		Mockito.verify(runLock).lockById(tourInstance.getM_Tour_Instance_ID());
+		Mockito.verify(runLock).lockById(TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID()));
 	}
 
 	@Test
