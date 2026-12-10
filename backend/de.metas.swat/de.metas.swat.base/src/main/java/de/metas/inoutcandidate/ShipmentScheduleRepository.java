@@ -619,10 +619,6 @@ public class ShipmentScheduleRepository
 		return toSqlQuery(query).create().idsAsSet(ShipmentScheduleId::ofRepoId);
 	}
 
-	/**
-	 * @return {@code true} if at least one shipment schedule matches the given query. Uses {@link IQuery#anyMatch()},
-	 * which does not fail when multiple records match, so it is safe to use as a plain existence probe.
-	 */
 	/** @return {@code true} if the order has a shipment schedule that was ever put into a Connect-Transport file ({@code IsCT_Relevant}) */
 	public boolean existsCTRelevantByOrderId(@NonNull final OrderId orderId)
 	{
@@ -633,6 +629,10 @@ public class ShipmentScheduleRepository
 				.build());
 	}
 
+	/**
+	 * @return {@code true} if at least one shipment schedule matches the given query. Uses {@link IQuery#anyMatch()},
+	 * which does not fail when multiple records match, so it is safe to use as a plain existence probe.
+	 */
 	public boolean existsByQuery(@NonNull final ShipmentScheduleQuery query)
 	{
 		return toSqlQuery(query).create().anyMatch();
