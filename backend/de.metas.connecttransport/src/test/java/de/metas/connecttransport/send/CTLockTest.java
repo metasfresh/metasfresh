@@ -1,6 +1,5 @@
 package de.metas.connecttransport.send;
 
-import de.metas.tourplanning.model.TourInstanceId;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import de.metas.common.util.time.SystemTime;
@@ -19,6 +18,7 @@ import de.metas.process.PInstanceId;
 import de.metas.shipping.ShipperId;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.tourplanning.model.TourInstanceId;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;

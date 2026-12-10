@@ -1,12 +1,12 @@
 package de.metas.connecttransport.send;
 
-import de.metas.inout.ShipmentScheduleId;
+import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
-import de.metas.bpartner.BPartnerId;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
+import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.location.CountryId;
 import de.metas.location.LocationId;

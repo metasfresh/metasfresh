@@ -1,12 +1,12 @@
 package de.metas.connecttransport.send;
 
-import de.metas.tourplanning.model.I_M_Tour_Instance;
 import com.google.common.collect.ImmutableMap;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
 import de.metas.process.PInstanceId;
+import de.metas.tourplanning.model.I_M_Tour_Instance;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.junit.jupiter.api.BeforeEach;

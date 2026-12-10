@@ -1,6 +1,5 @@
 package de.metas.connecttransport.reentry;
 
-import org.mockito.ArgumentMatchers;
 import de.metas.tourplanning.model.TourInstanceId;
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.notify.CTNotifier;
@@ -23,6 +22,7 @@ import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 
 import java.math.BigDecimal;
