@@ -9,7 +9,7 @@ import org.adempiere.exceptions.AdempiereException;
 import javax.annotation.Nullable;
 
 /**
- * Records of one table, loaded in bulk (e.g. by {@link CTMasterDataRepository#getByIds}); {@link #get} fails for an id that was not found.
+ * Records of one table, loaded in bulk (e.g. by {@link CTMasterDataRepository}); {@link #get} fails for an id that was not found.
  *
  * @param <ID> the id type of the table
  */

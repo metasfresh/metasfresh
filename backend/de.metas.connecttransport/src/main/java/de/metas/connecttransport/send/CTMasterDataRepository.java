@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import java.util.Optional;
+import java.util.function.Function;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Maps;
 import de.metas.bpartner.BPartnerId;
@@ -92,13 +93,13 @@ public class CTMasterDataRepository
 	@NonNull
 	public CTRecordsById<OrderLineId, I_C_OrderLine> getOrderLinesByIds(@NonNull final Collection<OrderLineId> ids)
 	{
-		return index(orderDAO.retrieveOrderLinesByIds(ImmutableSet.copyOf(ids)), I_C_OrderLine.class);
+		return index(inChunks(ids, chunk -> orderDAO.retrieveOrderLinesByIds(ImmutableSet.copyOf(chunk))), I_C_OrderLine.class);
 	}
 
 	@NonNull
 	public CTRecordsById<BPartnerId, I_C_BPartner> getBPartnersByIds(@NonNull final Collection<BPartnerId> ids)
 	{
-		return index(bpartnerDAO.retrieveByIds(ImmutableSet.copyOf(ids)), I_C_BPartner.class);
+		return index(inChunks(ids, chunk -> bpartnerDAO.retrieveByIds(ImmutableSet.copyOf(chunk))), I_C_BPartner.class);
 	}
 
 	@NonNull
@@ -154,6 +155,17 @@ public class CTMasterDataRepository
 				.map(RepoIdAware::getRepoId)
 				.collect(ImmutableSet.toImmutableSet());
 		return index(repoIds.isEmpty() ? ImmutableList.of() : InterfaceWrapperHelper.loadByIds(repoIds, modelClass), modelClass);
+	}
+
+	/** For owner queries with an {@code IN} list: at most {@link #MAX_IDS_PER_QUERY} ids per query. */
+	private static <ID extends RepoIdAware, T> List<T> inChunks(@NonNull final Collection<ID> ids, @NonNull final Function<List<ID>, List<T>> query)
+	{
+		final ImmutableList.Builder<T> result = ImmutableList.builder();
+		for (final List<ID> chunk : Iterables.partition(ImmutableSet.copyOf(ids), MAX_IDS_PER_QUERY))
+		{
+			result.addAll(query.apply(chunk));
+		}
+		return result.build();
 	}
 
 	private static <ID extends RepoIdAware, T> CTRecordsById<ID, T> index(@NonNull final Collection<? extends T> records, @NonNull final Class<T> modelClass)
