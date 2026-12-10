@@ -22,6 +22,13 @@
 
 package de.metas.cucumber.stepdefs.deliveryplanning;
 
+import java.util.Optional;
+import java.time.LocalDate;
+import java.sql.Timestamp;
+import javax.annotation.Nullable;
+import de.metas.util.StringUtils;
+import de.metas.cucumber.stepdefs.connecttransport.CTStopKeyExpectation;
+import de.metas.cucumber.stepdefs.DataTableRow;
 import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
@@ -237,9 +244,9 @@ public class M_Delivery_Planning_StepDef
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>M_Delivery_Planning_ID</b> — (required, identifier-ref) the planning to validate<br>
-	 *   <b>QtyOrdered</b> — (required) expected {@code QtyOrdered}<br>
-	 *   <b>QtyTotalOpen</b> — (required) expected {@code QtyTotalOpen}<br>
-	 *   <b>TransportDirection</b> — (required) expected {@code TransportDirection}<br>
+	 *   <b>QtyOrdered</b> — (optional) expected {@code QtyOrdered}<br>
+	 *   <b>QtyTotalOpen</b> — (optional) expected {@code QtyTotalOpen}<br>
+	 *   <b>TransportDirection</b> — (optional) expected {@code TransportDirection}<br>
 	 *   <b>M_Product_ID</b> — (optional, identifier-ref) expected product<br>
 	 *   <b>C_BPartner_ID</b> — (optional, identifier-ref) expected business partner<br>
 	 *   <b>C_Order_ID</b> — (optional, identifier-ref) expected order<br>
@@ -268,6 +275,14 @@ public class M_Delivery_Planning_StepDef
 	 *   generated from<br>
 	 *   <b>M_ShipperTransportation_ID</b> — (optional, identifier-ref, null-allowed) expected linked delivery
 	 *   instruction; a literal {@code null}/{@code -} asserts that none is linked (i.e. {@code M_ShipperTransportation_ID=0})<br>
+	 *   <b>CT_StopKey</b> — (optional, null-allowed) expected Connect-Transport stop key, written as
+	 *   {@code <run date>-<tour type>-<C_BPartner_Location identifier>-<direction>-<depot>}, e.g. {@code 20261123-N-location-D-0-55500};
+	 *   the location identifier is replaced by its {@code C_BPartner_Location_ID}<br>
+	 *   <b>CT_TourType</b>, <b>CT_Status</b>, <b>CT_ResultText</b> — (optional, null-allowed) expected Connect-Transport tour type, status and result text<br>
+	 *   <b>CT_RunDate</b>, <b>CT_DeliveryDate</b>, <b>CT_ReEntryFromRunDate</b> — (optional, null-allowed) expected Connect-Transport dates ({@code yyyy-MM-dd})<br>
+	 *   <b>CT_StopSeqNo</b> — (optional, null-allowed) expected Connect-Transport stop sequence number; {@code null} asserts none (0)<br>
+	 *   <b>CT_Tour_ID</b> — (optional) only {@code null}: asserts that the planning has no Connect-Transport tour<br>
+	 *   <b>IsCT_FinalSent</b> — (optional) expected flag "sent with the final Connect-Transport send"<br>
 	 * @cucumber.depends StepDefData: M_Delivery_Planning_StepDefData, M_Product_StepDefData, C_BPartner_StepDefData,
 	 * C_Order_StepDefData, C_OrderLine_StepDefData, M_Shipper_StepDefData, C_BPartner_Location_StepDefData,
 	 * M_Warehouse_StepDefData, M_ShipperTransportation_StepDefData, M_ReceiptSchedule_StepDefData
@@ -288,14 +303,14 @@ public class M_Delivery_Planning_StepDef
 
 			final SoftAssertions softly = new SoftAssertions();
 
-			final BigDecimal qtyOrdered = row.getAsBigDecimal(I_M_Delivery_Planning.COLUMNNAME_QtyOrdered);
-			softly.assertThat(deliveryPlanning.getQtyOrdered()).as(I_M_Delivery_Planning.COLUMNNAME_QtyOrdered).isEqualTo(qtyOrdered);
+			row.getAsOptionalBigDecimal(I_M_Delivery_Planning.COLUMNNAME_QtyOrdered)
+					.ifPresent(qtyOrdered -> softly.assertThat(deliveryPlanning.getQtyOrdered()).as(I_M_Delivery_Planning.COLUMNNAME_QtyOrdered).isEqualTo(qtyOrdered));
 
-			final BigDecimal qtyTotalOpen = row.getAsBigDecimal(I_M_Delivery_Planning.COLUMNNAME_QtyTotalOpen);
-			softly.assertThat(deliveryPlanning.getQtyTotalOpen()).as(I_M_Delivery_Planning.COLUMNNAME_QtyTotalOpen).isEqualTo(qtyTotalOpen);
+			row.getAsOptionalBigDecimal(I_M_Delivery_Planning.COLUMNNAME_QtyTotalOpen)
+					.ifPresent(qtyTotalOpen -> softly.assertThat(deliveryPlanning.getQtyTotalOpen()).as(I_M_Delivery_Planning.COLUMNNAME_QtyTotalOpen).isEqualTo(qtyTotalOpen));
 
-			final String type = row.getAsString(I_M_Delivery_Planning.COLUMNNAME_TransportDirection);
-			softly.assertThat(deliveryPlanning.getTransportDirection()).as(I_M_Delivery_Planning.COLUMNNAME_TransportDirection).isEqualTo(type);
+			row.getAsOptionalString(I_M_Delivery_Planning.COLUMNNAME_TransportDirection)
+					.ifPresent(type -> softly.assertThat(deliveryPlanning.getTransportDirection()).as(I_M_Delivery_Planning.COLUMNNAME_TransportDirection).isEqualTo(type));
 
 			row.getAsOptionalIdentifier(I_M_Delivery_Planning.COLUMNNAME_M_Product_ID)
 					.filter(StepDefDataIdentifier::isNotNullPlaceholder)
@@ -441,6 +456,8 @@ public class M_Delivery_Planning_StepDef
 							softly.assertThat(deliveryPlanning.getM_ShipperTransportation_ID()).as(I_M_Delivery_Planning.COLUMNNAME_M_ShipperTransportation_ID).isEqualTo(deliveryInstruction.getM_ShipperTransportation_ID());
 						}
 					});
+
+			validateConnectTransportColumns(row, deliveryPlanning, softly);
 
 			softly.assertAll();
 		});
@@ -663,6 +680,8 @@ public class M_Delivery_Planning_StepDef
 	 *   there is no shipment process driven in these scenarios, so the figure is set directly<br>
 	 *   <b>ActualDischargeQuantity</b> — (optional) new {@code ActualDischargeQuantity} to seed a partial receipt
 	 *   before a split - there is no receipt process driven in these scenarios, so the figure is set directly<br>
+	 *   <b>CT_Status</b>, <b>CT_StopSeqNo</b>, <b>CT_ResultText</b> — (optional) the Connect-Transport result of the planning
+	 *   (status, e.g. {@code D} delivered, stop sequence number, result text), as the Connect-Transport result import writes it<br>
 	 * @cucumber.depends StepDefData: M_Delivery_Planning_StepDefData, M_Shipper_StepDefData
 	 * @cucumber.example
 	 * <pre>
@@ -696,6 +715,10 @@ public class M_Delivery_Planning_StepDef
 
 			row.getAsOptionalBigDecimal(I_M_Delivery_Planning.COLUMNNAME_ActualDischargeQuantity)
 					.ifPresent(deliveryPlanning::setActualDischargeQuantity);
+
+			row.getAsOptionalString(I_M_Delivery_Planning.COLUMNNAME_CT_Status).ifPresent(deliveryPlanning::setCT_Status);
+			row.getAsOptionalInt(I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo).ifPresent(deliveryPlanning::setCT_StopSeqNo);
+			row.getAsOptionalString(I_M_Delivery_Planning.COLUMNNAME_CT_ResultText).ifPresent(deliveryPlanning::setCT_ResultText);
 
 			saveRecord(deliveryPlanning);
 		});
@@ -849,5 +872,47 @@ public class M_Delivery_Planning_StepDef
 		assertThat(deliveryPlanningIds).as("M_Delivery_Planning identified by %s", deliveryPlanningIdentifiers).isNotEmpty();
 
 		return deliveryPlanningIds;
+	}
+
+	private void validateConnectTransportColumns(
+			@NonNull final DataTableRow row,
+			@NonNull final I_M_Delivery_Planning deliveryPlanning,
+			@NonNull final SoftAssertions softly)
+	{
+		row.getAsOptionalString(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+				.map(expected -> CTStopKeyExpectation.resolve(expected, bPartnerLocationTable))
+				.ifPresent(expected -> softly.assertThat(StringUtils.trimBlankToNull(deliveryPlanning.getCT_StopKey())).as(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey).isEqualTo(expected.orElse(null)));
+		assertNullableString(row, I_M_Delivery_Planning.COLUMNNAME_CT_TourType, deliveryPlanning.getCT_TourType(), softly);
+		assertNullableString(row, I_M_Delivery_Planning.COLUMNNAME_CT_Status, deliveryPlanning.getCT_Status(), softly);
+		assertNullableString(row, I_M_Delivery_Planning.COLUMNNAME_CT_ResultText, deliveryPlanning.getCT_ResultText(), softly);
+		assertNullableDate(row, I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, deliveryPlanning.getCT_RunDate(), softly);
+		assertNullableDate(row, I_M_Delivery_Planning.COLUMNNAME_CT_DeliveryDate, deliveryPlanning.getCT_DeliveryDate(), softly);
+		assertNullableDate(row, I_M_Delivery_Planning.COLUMNNAME_CT_ReEntryFromRunDate, deliveryPlanning.getCT_ReEntryFromRunDate(), softly);
+		row.getAsOptionalString(I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo)
+				.ifPresent(expected -> softly.assertThat(deliveryPlanning.getCT_StopSeqNo()).as(I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo)
+						.isEqualTo(Optional.ofNullable(DataTableUtil.nullToken2Null(expected)).map(Integer::parseInt).orElse(0)));
+		row.getAsOptionalString(I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID)
+				.ifPresent(expected -> {
+					assertThat(DataTableUtil.nullToken2Null(expected)).as("only null is supported for " + I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID).isNull();
+					softly.assertThat(deliveryPlanning.getCT_Tour_ID()).as(I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID).isLessThanOrEqualTo(0);
+				});
+		row.getAsOptionalBoolean(I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent)
+				.ifPresent(expected -> softly.assertThat(deliveryPlanning.isCT_FinalSent()).as(I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent).isEqualTo(expected));
+	}
+
+	/** A {@code null} cell asserts that the value is empty. */
+	private static void assertNullableString(@NonNull final DataTableRow row, @NonNull final String columnName, @Nullable final String actual, @NonNull final SoftAssertions softly)
+	{
+		row.getAsOptionalString(columnName)
+				.ifPresent(expected -> softly.assertThat(StringUtils.trimBlankToNull(actual)).as(columnName).isEqualTo(DataTableUtil.nullToken2Null(expected)));
+	}
+
+	/** Compares the calendar date ({@code yyyy-MM-dd}); a {@code null} cell asserts that the date is not set. */
+	private static void assertNullableDate(@NonNull final DataTableRow row, @NonNull final String columnName, @Nullable final Timestamp actual, @NonNull final SoftAssertions softly)
+	{
+		row.getAsOptionalString(columnName)
+				.ifPresent(expected -> softly.assertThat(actual != null ? actual.toLocalDateTime().toLocalDate() : null)
+						.as(columnName)
+						.isEqualTo(Optional.ofNullable(DataTableUtil.nullToken2Null(expected)).map(LocalDate::parse).orElse(null)));
 	}
 }

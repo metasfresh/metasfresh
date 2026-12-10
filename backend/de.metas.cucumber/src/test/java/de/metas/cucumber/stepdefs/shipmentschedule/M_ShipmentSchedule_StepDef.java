@@ -1252,6 +1252,29 @@ public class M_ShipmentSchedule_StepDef
 				});
 	}
 
+	/**
+	 * Changes fields of shipment schedules, as a user does in the shipment schedule window.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>M_ShipmentSchedule_ID</b> — (required, identifier-ref) the shipment schedule to change<br>
+	 *   <b>QtyOrdered_Override</b>, <b>QtyToDeliver_Override</b>, <b>QtyToDeliverCatch_Override</b> — (optional) quantity overrides<br>
+	 *   <b>PreparationDate_Override</b>, <b>DeliveryDate_Override</b> — (optional) date overrides, as instant<br>
+	 *   <b>M_Shipper_ID</b> — (optional, identifier-ref) shipper<br>
+	 *   <b>M_HU_PI_Item_Product_Override_ID</b> — (optional, identifier-ref) packing instruction override<br>
+	 *   <b>C_BPartner_Override_ID</b> — (optional, identifier-ref) business partner override<br>
+	 *   <b>C_BP_Location_Override_ID</b> — (optional, identifier-ref) delivery address override<br>
+	 *   <b>IsDeliveryStop</b> — (optional) delivery stop flag<br>
+	 *   <b>IsCT_ReadyForPicking</b> — (optional) Connect-Transport released the schedule for picking<br>
+	 * @cucumber.depends StepDefData: M_ShipmentSchedule_StepDefData, M_Shipper_StepDefData, M_HU_PI_Item_Product_StepDefData,
+	 * C_BPartner_StepDefData, C_BPartner_Location_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And update shipment schedules
+	 *   | M_ShipmentSchedule_ID | QtyToDeliver_Override |
+	 *   | schedule_order1       | 2                     |
+	 * </pre>
+	 */
 	@And("update shipment schedules")
 	public void update_shipment_schedule(@NonNull final DataTable dataTable)
 	{
@@ -1286,6 +1309,8 @@ public class M_ShipmentSchedule_StepDef
 	 *   <b>DeliveryDate</b> — (optional) expected per-line delivery date (the line's promised delivery date),
 	 *     as a plain calendar date compared in the order's time zone<br>
 	 *   <b>PriorityRule</b> — (optional) expected priority rule code (1=Urgent, 3=High, 5=Medium, 7=Low, 9=Minor)<br>
+	 *   <b>IsCT_Relevant</b>, <b>IsCT_Locked</b>, <b>IsCT_ReadyForPicking</b> — (optional) expected Connect-Transport flags:
+	 *     the schedule takes part in Connect-Transport, is locked by its final send, is released for picking<br>
 	 * @cucumber.depends StepDefData: M_ShipmentSchedule_StepDefData
 	 * @cucumber.example
 	 * <pre>
@@ -1807,6 +1832,12 @@ public class M_ShipmentSchedule_StepDef
 		tableRow.getAsOptionalIdentifier(de.metas.handlingunits.model.I_M_ShipmentSchedule.COLUMNNAME_M_HU_PI_Item_Product_Override_ID)
 				.ifPresent(identifier -> InterfaceWrapperHelper.create(shipmentScheduleRecord, de.metas.handlingunits.model.I_M_ShipmentSchedule.class)
 						.setM_HU_PI_Item_Product_Override_ID(HUPIItemProductId.toRepoId(identifier.lookupIdIn(huPiItemProductTable))));
+		tableRow.getAsOptionalIdentifier(I_M_ShipmentSchedule.COLUMNNAME_C_BPartner_Override_ID)
+				.ifPresent(identifier -> shipmentScheduleRecord.setC_BPartner_Override_ID(identifier.lookupNotNullIn(bpartnerTable).getC_BPartner_ID()));
+		tableRow.getAsOptionalIdentifier(I_M_ShipmentSchedule.COLUMNNAME_C_BP_Location_Override_ID)
+				.ifPresent(identifier -> shipmentScheduleRecord.setC_BP_Location_Override_ID(identifier.lookupNotNullIn(bpartnerLocationTable).getC_BPartner_Location_ID()));
+		tableRow.getAsOptionalBoolean(I_M_ShipmentSchedule.COLUMNNAME_IsDeliveryStop).ifPresent(shipmentScheduleRecord::setIsDeliveryStop);
+		tableRow.getAsOptionalBoolean(I_M_ShipmentSchedule.COLUMNNAME_IsCT_ReadyForPicking).ifPresent(shipmentScheduleRecord::setIsCT_ReadyForPicking);
 
 		saveRecord(shipmentScheduleRecord);
 	}
@@ -2100,6 +2131,13 @@ public class M_ShipmentSchedule_StepDef
 
 		tableRow.getAsOptionalString(I_M_ShipmentSchedule.COLUMNNAME_PriorityRule)
 				.ifPresent(expected -> softly.assertThat(shipmentSchedule.getPriorityRule()).as("PriorityRule for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(expected));
+
+		tableRow.getAsOptionalBoolean(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Relevant)
+				.ifPresent(expected -> softly.assertThat(shipmentSchedule.isCT_Relevant()).as("IsCT_Relevant for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(expected));
+		tableRow.getAsOptionalBoolean(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked)
+				.ifPresent(expected -> softly.assertThat(shipmentSchedule.isCT_Locked()).as("IsCT_Locked for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(expected));
+		tableRow.getAsOptionalBoolean(I_M_ShipmentSchedule.COLUMNNAME_IsCT_ReadyForPicking)
+				.ifPresent(expected -> softly.assertThat(shipmentSchedule.isCT_ReadyForPicking()).as("IsCT_ReadyForPicking for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(expected));
 
 		softly.assertAll();
 	}

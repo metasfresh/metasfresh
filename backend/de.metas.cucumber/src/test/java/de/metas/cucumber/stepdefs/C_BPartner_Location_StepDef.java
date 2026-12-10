@@ -90,6 +90,9 @@ public class C_BPartner_Location_StepDef
 	 *                   <b>EMail</b> — (optional) new email address; use {@code null} token to clear<br>
 	 *                   <b>GLN</b> — (optional) new GLN; use {@code null} token to clear<br>
 	 *                   <b>VATaxID</b> — (optional) new VAT-ID value; use {@code null} token to clear<br>
+	 *                   <b>IsCT_DeliveryAllowed</b> — (optional) whether Connect-Transport may deliver to this address<br>
+	 *                   <b>CT_TourType</b> — (optional) Connect-Transport tour type of this address ({@code N} Nachttour, {@code T} Tagtour)<br>
+	 *                   <b>CT_DriverNote</b> — (optional) note for the Connect-Transport driver at this address<br>
 	 * @cucumber.example
 	 * <pre>
 	 * And update C_BPartner_Location:
@@ -336,6 +339,10 @@ public class C_BPartner_Location_StepDef
 
 		row.getAsOptionalString(I_C_BPartner_Location.COLUMNNAME_VATaxID)
 				.ifPresent(vataxId -> bPartnerLocation.setVATaxID(DataTableUtil.nullToken2Null(vataxId)));
+
+		row.getAsOptionalBoolean(I_C_BPartner_Location.COLUMNNAME_IsCT_DeliveryAllowed).ifPresent(bPartnerLocation::setIsCT_DeliveryAllowed);
+		row.getAsOptionalString(I_C_BPartner_Location.COLUMNNAME_CT_TourType).ifPresent(bPartnerLocation::setCT_TourType);
+		row.getAsOptionalString(I_C_BPartner_Location.COLUMNNAME_CT_DriverNote).ifPresent(bPartnerLocation::setCT_DriverNote);
 
 		saveRecord(bPartnerLocation);
 		bPartnerLocationTable.putOrReplace(bPartnerLocationIdentifier, bPartnerLocation);
