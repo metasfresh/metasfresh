@@ -87,7 +87,7 @@ public class CTLockTest
 
 	private CTSendService newSendService()
 	{
-		return new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, bpartnerIds -> ImmutableMap.of(), new CTFinalSends(new CTTourInstanceRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository());
+		return new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(new CTMasterDataRepository(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository());
 	}
 
 	// ---------------------------------------------------------------- success callback
