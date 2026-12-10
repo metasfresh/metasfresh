@@ -57,7 +57,7 @@ public class CTReUploadTest
 		SystemTime.setFixedTimeSource(NOW.atZone(ZONE));
 
 		notifier = Mockito.mock(CTNotifier.class);
-		sendService = new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, bpartnerIds -> ImmutableMap.of(), new CTFinalSends(new CTTourInstanceRepository()), new CTTourInstanceRepository());
+		sendService = new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, bpartnerIds -> ImmutableMap.of(), new CTFinalSends(new CTTourInstanceRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()));
 
 		final I_M_Tour tour = newInstance(I_M_Tour.class);
 		tour.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);

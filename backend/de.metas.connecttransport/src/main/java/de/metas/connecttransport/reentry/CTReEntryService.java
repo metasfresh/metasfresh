@@ -1,6 +1,7 @@
 package de.metas.connecttransport.reentry;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Service;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Puts delivery plannings back into the state "never sent to Connect-Transport" (every re-entry), so that the next
@@ -22,10 +24,14 @@ import java.util.Optional;
 public class CTReEntryService
 {
 	private final List<CTReEntryListener> listeners;
+	private final CTRunLock runLock;
 
-	public CTReEntryService(@NonNull final Optional<List<CTReEntryListener>> listeners)
+	public CTReEntryService(
+			@NonNull final Optional<List<CTReEntryListener>> listeners,
+			@NonNull final CTRunLock runLock)
 	{
 		this.listeners = listeners.orElseGet(ImmutableList::of);
+		this.runLock = runLock;
 	}
 
 	/**
@@ -34,6 +40,8 @@ public class CTReEntryService
 	 * leaves it out.
 	 * Per schedule: {@code IsCT_ReadyForPicking = N}, and {@code IsCT_Locked = N} for every reason except {@link CTReEntryReason#NIGHTLY}.
 	 * Afterwards the {@link CTReEntryListener}s are called.
+	 * <p>
+	 * Takes the locks of the runs the plannings are keyed for ({@link CTRunLock}) before it writes anything.
 	 */
 	public void reset(@NonNull final Collection<DeliveryPlanningId> deliveryPlanningIds, @NonNull final CTReEntryReason reason)
 	{
@@ -42,14 +50,24 @@ public class CTReEntryService
 			return;
 		}
 
-		for (final DeliveryPlanningId deliveryPlanningId : deliveryPlanningIds)
+		// the plannings are read again after the locks of their runs are taken: a send of the run that committed meanwhile is seen
+		final List<I_M_Delivery_Planning> plannings = runLock.readUnderRunLocks(
+				() -> loadPlannings(deliveryPlanningIds),
+				Function.identity());
+		for (final I_M_Delivery_Planning planning : plannings)
 		{
-			final I_M_Delivery_Planning planning = InterfaceWrapperHelper.load(deliveryPlanningId, I_M_Delivery_Planning.class);
 			resetPlanning(planning, reason);
 			resetSchedule(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()), reason);
 		}
 
 		listeners.forEach(listener -> listener.onReEntry(deliveryPlanningIds, reason));
+	}
+
+	private static List<I_M_Delivery_Planning> loadPlannings(final Collection<DeliveryPlanningId> deliveryPlanningIds)
+	{
+		return deliveryPlanningIds.stream()
+				.map(deliveryPlanningId -> InterfaceWrapperHelper.load(deliveryPlanningId, I_M_Delivery_Planning.class))
+				.collect(ImmutableList.toImmutableList());
 	}
 
 	private static void resetPlanning(final I_M_Delivery_Planning planning, final CTReEntryReason reason)

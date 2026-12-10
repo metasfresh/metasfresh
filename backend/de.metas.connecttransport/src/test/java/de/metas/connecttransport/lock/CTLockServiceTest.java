@@ -5,14 +5,20 @@ import de.metas.comments.CommentsRepository;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
+import de.metas.connecttransport.send.CTRunLock;
+import de.metas.connecttransport.send.CTTourInstanceRepository;
+import de.metas.connecttransport.send.CTTourType;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.deliveryplanning.interceptor.M_Delivery_Planning;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule_QtyPicked;
 import de.metas.order.OrderId;
 import de.metas.shipping.TransportDirection;
+import de.metas.tourplanning.model.I_M_Tour;
+import de.metas.tourplanning.model.I_M_Tour_Instance;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_UOM;
@@ -20,15 +26,19 @@ import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.Env;
+import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mockito;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -50,8 +60,12 @@ public class CTLockServiceTest
 	private CommentsRepository commentsRepository;
 	private DeliveryPlanningService deliveryPlanningService;
 	private CTLockService service;
+	private CTRunLock runLock;
+
+	private static final LocalDate MON = LocalDate.of(2026, 12, 7);
 
 	private I_C_Order order;
+	private I_M_Tour nightTour;
 	private I_M_Product product;
 
 	@BeforeEach
@@ -75,7 +89,8 @@ public class CTLockServiceTest
 		}).when(deliveryPlanningService).generateOutgoingDeliveryPlanning(any());
 
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService);
-		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(Optional.empty()), commentsRepository);
+		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
+		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(Optional.empty(), runLock), commentsRepository, runLock);
 
 		final I_C_UOM uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);
@@ -240,6 +255,85 @@ public class CTLockServiceTest
 	}
 
 	// ---------------------------------------------------------------- helpers
+
+	// ---------------------------------------------------------------- run lock
+
+	/**
+	 * The release takes the lock of the run its planning is keyed for before it writes anything. While it waits, a send of the next run
+	 * re-keys the planning and commits: the release reads again, locks that run as well and releases the planning from the run it is in now.
+	 */
+	@Test
+	public void release_locksTheRunBeforeWriting_andActsOnThePlanningAsReadAfterTheLock()
+	{
+		final I_M_Tour_Instance mondayRun = newRun(MON);
+		final I_M_Tour_Instance tuesdayRun = newRun(MON.plusDays(1));
+		final I_M_ShipmentSchedule schedule = newSchedule(4, 0, true, true);
+		final I_M_Delivery_Planning planning = keyedFor(newPlanning(schedule, X_M_Delivery_Planning.CT_STATUS_P), MON);
+		final List<Integer> lockedTourInstanceIds = new ArrayList<>();
+		Mockito.doAnswer(invocation -> {
+			final int tourInstanceId = invocation.getArgument(0);
+			assertThat(refreshed(schedule).isCT_Locked()).as("nothing written before the run lock").isTrue();
+			if (lockedTourInstanceIds.isEmpty())
+			{
+				keyedFor(InterfaceWrapperHelper.load(planning.getM_Delivery_Planning_ID(), I_M_Delivery_Planning.class), MON.plusDays(1));
+			}
+			lockedTourInstanceIds.add(tourInstanceId);
+			return invocation.callRealMethod();
+		}).when(runLock).lockById(Mockito.anyInt());
+
+		service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "moved");
+
+		assertThat(lockedTourInstanceIds).startsWith(mondayRun.getM_Tour_Instance_ID(), tuesdayRun.getM_Tour_Instance_ID());
+		refresh(planning);
+		assertThat(planning.getCT_StopKey()).isNull();
+		assertThat(planning.getCT_ReEntryFromRunDate()).as("left the run it was keyed for after the lock").isEqualTo(TimeUtil.asTimestamp(MON.plusDays(1)));
+		assertThat(refreshed(schedule).isCT_Locked()).isFalse();
+	}
+
+	/** One release over several runs locks them in ascending tour instance order, whatever the order of its schedules. */
+	@Test
+	public void release_overTwoRuns_locksThemInAscendingTourInstanceOrder()
+	{
+		final I_M_Tour_Instance mondayRun = newRun(MON);
+		final I_M_Tour_Instance tuesdayRun = newRun(MON.plusDays(1));
+		keyedFor(newPlanning(newSchedule(4, 0, true, true), X_M_Delivery_Planning.CT_STATUS_P), MON.plusDays(1));
+		keyedFor(newPlanning(newSchedule(4, 0, true, true), X_M_Delivery_Planning.CT_STATUS_P), MON);
+
+		service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "two runs");
+
+		final InOrder inOrder = Mockito.inOrder(runLock);
+		inOrder.verify(runLock).lockById(mondayRun.getM_Tour_Instance_ID());
+		inOrder.verify(runLock).lockById(tuesdayRun.getM_Tour_Instance_ID());
+	}
+
+	private I_M_Tour_Instance newRun(final LocalDate runDate)
+	{
+		if (nightTour == null)
+		{
+			nightTour = newInstance(I_M_Tour.class);
+			nightTour.setCT_TourType(CTTourType.NIGHT.getCode());
+			saveRecord(nightTour);
+		}
+		final I_M_Tour_Instance tourInstance = newInstance(I_M_Tour_Instance.class);
+		tourInstance.setM_Tour_ID(nightTour.getM_Tour_ID());
+		tourInstance.setDeliveryDate(TimeUtil.asTimestamp(runDate));
+		saveRecord(tourInstance);
+		return tourInstance;
+	}
+
+	private static I_M_Delivery_Planning keyedFor(final I_M_Delivery_Planning planning, final LocalDate runDate)
+	{
+		planning.setCT_RunDate(TimeUtil.asTimestamp(runDate));
+		planning.setCT_TourType(CTTourType.NIGHT.getCode());
+		saveRecord(planning);
+		return planning;
+	}
+
+	private static <T> T refreshed(final T record)
+	{
+		refresh(record);
+		return record;
+	}
 
 	private void assertNothingChanged(final I_M_ShipmentSchedule schedule, final I_M_Delivery_Planning planning)
 	{

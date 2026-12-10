@@ -4,6 +4,7 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
+import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
@@ -12,6 +13,7 @@ import de.metas.order.OrderId;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.IQuery;
@@ -46,15 +48,32 @@ public class CTReEntryNightlyService
 	@NonNull private final CTPlanningEnsurer planningEnsurer;
 	@NonNull private final CTReEntryService reEntryService;
 	@NonNull private final CTNotifier notifier;
+	@NonNull private final CTRunLock runLock;
 
 	/**
 	 * @param today the day {@code D} of the nightly run, in the org time zone
 	 */
 	public CTReEntryNightlyResult reEnterOpenOrdersOfPastRuns(@NonNull final LocalDate today)
 	{
+		// decided under the locks of the runs of the plannings to reset: a release or a send of such a run that committed meanwhile is seen
+		final Candidates candidates = runLock.readUnderRunLocks(() -> retrieveCandidates(today), Candidates::getToReset);
+
+		final ImmutableList<DeliveryPlanningId> resetPlanningIds = candidates.getToReset().stream()
+				.map(planning -> DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()))
+				.collect(ImmutableList.toImmutableList());
+		reEntryService.reset(resetPlanningIds, CTReEntryReason.NIGHTLY);
+
+		if (!candidates.getResetOrderNos().isEmpty() || !candidates.getWaitingRemainderOrderNos().isEmpty())
+		{
+			notifier.notifyReEntered(ImmutableList.copyOf(candidates.getResetOrderNos()), ImmutableList.copyOf(candidates.getWaitingRemainderOrderNos()));
+		}
+		return new CTReEntryNightlyResult(resetPlanningIds.size(), candidates.getWaitingRemainderOrderNos().size());
+	}
+
+	private Candidates retrieveCandidates(final LocalDate today)
+	{
 		final TreeSet<String> resetOrderNos = new TreeSet<>();
-		final ImmutableList.Builder<DeliveryPlanningId> resetPlanningIds = ImmutableList.builder();
-		int resetCount = 0;
+		final ImmutableList.Builder<I_M_Delivery_Planning> toReset = ImmutableList.builder();
 		for (final I_M_Delivery_Planning planning : retrieveFinallySentPlannings())
 		{
 			final I_M_ShipmentSchedule schedule = getScheduleIfOpenAndCurrent(planning);
@@ -64,9 +83,8 @@ public class CTReEntryNightlyService
 			{
 				continue;
 			}
-			resetPlanningIds.add(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()));
+			toReset.add(planning);
 			resetOrderNos.add(getOrderNo(schedule));
-			resetCount++;
 		}
 
 		final TreeSet<String> waitingRemainderOrderNos = new TreeSet<>();
@@ -79,13 +97,15 @@ public class CTReEntryNightlyService
 			}
 		}
 
-		reEntryService.reset(resetPlanningIds.build(), CTReEntryReason.NIGHTLY);
+		return new Candidates(toReset.build(), resetOrderNos, waitingRemainderOrderNos);
+	}
 
-		if (!resetOrderNos.isEmpty() || !waitingRemainderOrderNos.isEmpty())
-		{
-			notifier.notifyReEntered(ImmutableList.copyOf(resetOrderNos), ImmutableList.copyOf(waitingRemainderOrderNos));
-		}
-		return new CTReEntryNightlyResult(resetCount, waitingRemainderOrderNos.size());
+	@Value
+	private static class Candidates
+	{
+		@NonNull ImmutableList<I_M_Delivery_Planning> toReset;
+		@NonNull TreeSet<String> resetOrderNos;
+		@NonNull TreeSet<String> waitingRemainderOrderNos;
 	}
 
 	@VisibleForTesting

@@ -3,10 +3,15 @@ package de.metas.connecttransport.reentry;
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
+import de.metas.connecttransport.send.CTRunLock;
+import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.shipping.TransportDirection;
+import de.metas.tourplanning.model.I_M_Tour;
+import de.metas.tourplanning.model.I_M_Tour_Instance;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_UOM;
@@ -39,6 +44,7 @@ public class CTReEntryNightlyTest
 
 	private CTNotifier notifier;
 	private CTReEntryNightlyService service;
+	private CTRunLock runLock;
 	private I_C_UOM uom;
 	private I_M_Product product;
 	private int orderCounter = 0;
@@ -49,7 +55,8 @@ public class CTReEntryNightlyTest
 		AdempiereTestHelper.get().init();
 		notifier = Mockito.mock(CTNotifier.class);
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(Mockito.mock(DeliveryPlanningService.class));
-		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(Optional.empty()), notifier);
+		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
+		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(Optional.empty(), runLock), notifier, runLock);
 
 		uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);
@@ -290,6 +297,44 @@ public class CTReEntryNightlyTest
 		refresh(f.schedule);
 		assertThat(f.schedule.isCT_Locked()).isTrue();
 		assertThat(f.schedule.isCT_ReadyForPicking()).isFalse();
+	}
+
+	// ---------------------------------------------------------------- run lock
+
+	/**
+	 * The re-entry decides under the lock of the planning's run: a back-office release of the order that commits while the nightly re-entry
+	 * waits for that lock is not re-entered (and not reported) a second time.
+	 */
+	@Test
+	public void decidesOnThePlanningAsReadAfterTheRunLock()
+	{
+		final Fixture f = sent(CTTourType.DAY, X);
+		f.planning.setCT_RunDate(TimeUtil.asTimestamp(X));
+		saveRecord(f.planning);
+		final I_M_Tour dayTour = newInstance(I_M_Tour.class);
+		dayTour.setCT_TourType(CTTourType.DAY.getCode());
+		saveRecord(dayTour);
+		final I_M_Tour_Instance run = newInstance(I_M_Tour_Instance.class);
+		run.setM_Tour_ID(dayTour.getM_Tour_ID());
+		run.setDeliveryDate(TimeUtil.asTimestamp(X));
+		saveRecord(run);
+		Mockito.doAnswer(invocation -> {
+			final I_M_Delivery_Planning released = InterfaceWrapperHelper.load(f.planning.getM_Delivery_Planning_ID(), I_M_Delivery_Planning.class);
+			released.setIsCT_FinalSent(false);
+			released.setCT_StopKey(null);
+			released.setCT_RunDate(null);
+			released.setCT_ReEntryFromRunDate(TimeUtil.asTimestamp(X));
+			released.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
+			saveRecord(released);
+			return invocation.callRealMethod();
+		}).when(runLock).lockById(Mockito.anyInt());
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
+
+		Mockito.verify(runLock).lockById(run.getM_Tour_Instance_ID());
+		Mockito.verifyZeroInteractions(notifier);
+		refresh(f.planning);
+		assertThat(f.planning.getCT_ReEntryFromRunDate()).as("the release's state stays").isEqualTo(TimeUtil.asTimestamp(X));
 	}
 
 	// ---------------------------------------------------------------- helpers

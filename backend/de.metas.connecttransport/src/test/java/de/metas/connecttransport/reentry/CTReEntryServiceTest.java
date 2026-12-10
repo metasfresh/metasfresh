@@ -3,8 +3,13 @@ package de.metas.connecttransport.reentry;
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Tour;
+import de.metas.connecttransport.model.X_CT_Send;
+import de.metas.connecttransport.send.CTRunLock;
+import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.tourplanning.model.I_M_Tour;
+import de.metas.tourplanning.model.I_M_Tour_Instance;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_M_Delivery_Planning;
@@ -29,13 +34,15 @@ public class CTReEntryServiceTest
 {
 	private CTReEntryListener listener;
 	private CTReEntryService service;
+	private CTRunLock runLock;
 
 	@BeforeEach
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
 		listener = Mockito.mock(CTReEntryListener.class);
-		service = new CTReEntryService(Optional.of(ImmutableList.of(listener)));
+		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
+		service = new CTReEntryService(Optional.of(ImmutableList.of(listener)), runLock);
 	}
 
 	@ParameterizedTest
@@ -115,8 +122,39 @@ public class CTReEntryServiceTest
 	{
 		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true, true));
 
-		new CTReEntryService(Optional.empty()).reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), CTReEntryReason.CT_FAILED);
+		new CTReEntryService(Optional.empty(), new CTRunLock(new CTTourInstanceRepository())).reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), CTReEntryReason.CT_FAILED);
 
+		refresh(planning);
+		assertThat(planning.getCT_StopKey()).isNull();
+	}
+
+	/** Every re-entry (also a CT cancel / CT failure) takes the lock of the planning's run before it writes the planning or its schedule. */
+	@ParameterizedTest
+	@EnumSource(CTReEntryReason.class)
+	public void reset_locksThePlanningsRun_beforeWriting(final CTReEntryReason reason)
+	{
+		final I_M_Tour tour = newInstance(I_M_Tour.class);
+		tour.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+		saveRecord(tour);
+		final I_M_Tour_Instance run = newInstance(I_M_Tour_Instance.class);
+		run.setM_Tour_ID(tour.getM_Tour_ID());
+		run.setDeliveryDate(Timestamp.valueOf(LocalDate.of(2026, 11, 23).atStartOfDay()));
+		saveRecord(run);
+		final I_M_ShipmentSchedule schedule = newSchedule(true, true);
+		final I_M_Delivery_Planning planning = newSentPlanning(schedule);
+		planning.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+		saveRecord(planning);
+		Mockito.doAnswer(invocation -> {
+			refresh(planning);
+			refresh(schedule);
+			assertThat(planning.getCT_StopKey()).as("not written before the run lock").isEqualTo("KEY-1");
+			assertThat(schedule.isCT_ReadyForPicking()).as("not written before the run lock").isTrue();
+			return invocation.callRealMethod();
+		}).when(runLock).lockById(Mockito.anyInt());
+
+		service.reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), reason);
+
+		Mockito.verify(runLock).lockById(run.getM_Tour_Instance_ID());
 		refresh(planning);
 		assertThat(planning.getCT_StopKey()).isNull();
 	}

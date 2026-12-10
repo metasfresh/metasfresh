@@ -27,7 +27,6 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.compiere.model.IQuery;
-import org.adempiere.ad.dao.ForUpdate;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
@@ -89,6 +88,7 @@ public class CTSendService
 	@NonNull private final CTInvoiceEmailSource invoiceEmailSource;
 	@NonNull private final CTFinalSends finalSends;
 	@NonNull private final CTTourInstanceRepository tourInstanceRepository;
+	@NonNull private final CTRunLock runLock;
 
 	public CTSendResult send(@NonNull final CTDueSend dueSend)
 	{
@@ -193,7 +193,7 @@ public class CTSendService
 			orderNosInPicking = trxManager.callInNewTrx(() -> {
 				final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
 				// same lock order as the send transaction (tour instance first), so overlapping sends of a run cannot deadlock
-				lockTourInstance(InterfaceWrapperHelper.load(send.getM_Tour_Instance_ID(), I_M_Tour_Instance.class));
+				runLock.lockById(send.getM_Tour_Instance_ID());
 				InterfaceWrapperHelper.refresh(send);
 				if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
 				{
@@ -318,7 +318,7 @@ public class CTSendService
 
 		// One send of a run at a time: the due check ran outside this transaction, so an hourly send that was due when the
 		// scheduler looked may only start now, after "send final now" committed. Such a send must not take the plannings away from the final send.
-		lockTourInstance(tourInstance);
+		runLock.lock(tourInstance);
 		if (!dueSend.isFinal() && finalSends.exists(dueSend.getRunDate(), dueSend.getTourType()))
 		{
 			log.info("Skipping the hourly send of run {} / {}: the run already has its final send", dueSend.getRunDate(), dueSend.getTourType());
@@ -394,17 +394,6 @@ public class CTSendService
 			documentNos.add(order.getDocumentNo());
 		}
 		return new ArrayList<>(documentNos);
-	}
-
-	/** Blocks until a concurrent send of the same run has committed; held until the end of the send transaction. */
-	void lockTourInstance(final I_M_Tour_Instance tourInstance)
-	{
-		queryBL.createQueryBuilder(I_M_Tour_Instance.class)
-				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_Instance_ID, tourInstance.getM_Tour_Instance_ID())
-				.create()
-				.setForUpdate(ForUpdate.FOR_NO_KEY_UPDATE)
-				.firstOnly(I_M_Tour_Instance.class);
-		InterfaceWrapperHelper.refresh(tourInstance);
 	}
 
 	/**

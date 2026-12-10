@@ -10,15 +10,15 @@ import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.reentry.CTReEntryReason;
+import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.connecttransport.send.interceptor.CT_Send;
 import de.metas.connecttransport.send.interceptor.M_Delivery_Planning_CTSendSnapshot;
-import de.metas.connecttransport.reentry.CTReEntryService;
-import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.connecttransport.send.json.JsonCTStopItem;
 import de.metas.deliveryplanning.DeliveryInstructionRepository;
 import de.metas.deliveryplanning.DeliveryInstructionService;
 import de.metas.deliveryplanning.DeliveryPlanningAllocRepository;
+import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.deliveryplanning.DeliveryPlanningRepository;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.deliveryplanning.MeansOfTransportationService;
@@ -103,6 +103,7 @@ public class CTSendServiceTest
 
 	private StubInvoker invoker;
 	private CTNotifier notifier;
+	private CTRunLock runLock;
 	private CTSendService service;
 	private DeliveryPlanningService deliveryPlanningService;
 
@@ -143,7 +144,8 @@ public class CTSendServiceTest
 		final CTScheduleSelector selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(), deliveryDayFilter, planningEnsurer);
 		invoker = new StubInvoker();
 		notifier = Mockito.mock(CTNotifier.class);
-		service = new CTSendService(selector, planningEnsurer, invoker, notifier, invoiceEmailSource, new CTFinalSends(new CTTourInstanceRepository()), new CTTourInstanceRepository());
+		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
+		service = new CTSendService(selector, planningEnsurer, invoker, notifier, invoiceEmailSource, new CTFinalSends(new CTTourInstanceRepository()), new CTTourInstanceRepository(), runLock);
 
 		ctShipper = newInstance(I_M_Shipper.class);
 		ctShipper.setAD_Org_ID(orgId.getRepoId());
@@ -258,7 +260,6 @@ public class CTSendServiceTest
 	public void send_locksTheTourInstance_beforeAnythingIsWritten_andBeforeTheFinalSendRecheck()
 	{
 		schedule();
-		final CTSendService spied = Mockito.spy(service);
 		Mockito.doAnswer(invocation -> {
 			assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count()).as("no send written yet").isZero();
 			// a concurrent "send final now" commits while this transaction waits for the lock: the re-check after the lock must see it
@@ -269,11 +270,11 @@ public class CTSendServiceTest
 			concurrentFinal.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
 			saveRecord(concurrentFinal);
 			return invocation.callRealMethod();
-		}).when(spied).lockTourInstance(ArgumentMatchers.any());
+		}).when(runLock).lock(ArgumentMatchers.any());
 
-		final CTSendResult result = spied.send(due(MON, TUE, CTTourType.NIGHT, false));
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
-		Mockito.verify(spied, Mockito.times(1)).lockTourInstance(ArgumentMatchers.any());
+		Mockito.verify(runLock, Mockito.times(1)).lock(ArgumentMatchers.any());
 		assertThat(result.isSuperseded()).as("the hourly send saw the final send that appeared while it waited for the lock").isTrue();
 	}
 
@@ -283,16 +284,16 @@ public class CTSendServiceTest
 		// same lock order as the send transaction, so two overlapping final sends of a run cannot deadlock
 		final ScheduleBuilder s = schedule();
 		final CTSendResult finalSend = service.send(due(MON, TUE, CTTourType.NIGHT, true));
-		final CTSendService spied = Mockito.spy(service);
+		Mockito.clearInvocations(runLock);
 		Mockito.doAnswer(invocation -> {
 			assertThat(InterfaceWrapperHelper.load(finalSend.getSendId(), I_CT_Send.class).getCT_SendStatus()).as("not yet written").isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
 			assertThat(currentPlanning(s).isCT_FinalSent()).as("not yet locked").isFalse();
 			return invocation.callRealMethod();
-		}).when(spied).lockTourInstance(ArgumentMatchers.any());
+		}).when(runLock).lockById(ArgumentMatchers.anyInt());
 
-		spied.markSendSuccess(InterfaceWrapperHelper.load(finalSend.getSendId(), I_CT_Send.class));
+		service.markSendSuccess(InterfaceWrapperHelper.load(finalSend.getSendId(), I_CT_Send.class));
 
-		Mockito.verify(spied, Mockito.times(1)).lockTourInstance(ArgumentMatchers.any());
+		Mockito.verify(runLock, Mockito.times(1)).lockById(InterfaceWrapperHelper.load(finalSend.getSendId(), I_CT_Send.class).getM_Tour_Instance_ID());
 		assertThat(currentPlanning(s).isCT_FinalSent()).isTrue();
 	}
 
@@ -478,7 +479,7 @@ public class CTSendServiceTest
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
 
-		new CTReEntryService(Optional.empty()).reset(
+		new CTReEntryService(Optional.empty(), new CTRunLock(new CTTourInstanceRepository())).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(released).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
 		setStatus(delivered, X_M_Delivery_Planning.CT_STATUS_D);
 		setStatus(cancelled, X_M_Delivery_Planning.CT_STATUS_C);
@@ -507,7 +508,7 @@ public class CTSendServiceTest
 		final ScheduleBuilder s = schedule();
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
-		new CTReEntryService(Optional.empty()).reset(
+		new CTReEntryService(Optional.empty(), new CTRunLock(new CTTourInstanceRepository())).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(s).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
 		assertThat(TimeUtil.asLocalDate(currentPlanning(s).getCT_ReEntryFromRunDate())).isEqualTo(MON);
 
@@ -633,7 +634,6 @@ public class CTSendServiceTest
 	public void finalSend_runFinallySentWhileWaitingForTheLock_isSuperseded()
 	{
 		schedule();
-		final CTSendService spied = Mockito.spy(service);
 		Mockito.doAnswer(invocation -> {
 			// the first final send's success commits while this transaction waits for the lock
 			final I_M_Tour_Instance tourInstance = invocation.getArgument(0);
@@ -641,9 +641,9 @@ public class CTSendServiceTest
 			committed.setCT_FinalSentAt(new Timestamp(1));
 			saveRecord(committed);
 			return invocation.callRealMethod();
-		}).when(spied).lockTourInstance(ArgumentMatchers.any());
+		}).when(runLock).lock(ArgumentMatchers.any());
 
-		final CTSendResult result = spied.send(due(MON, TUE, CTTourType.NIGHT, true));
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 
 		assertThat(result.isSuperseded()).isTrue();
 		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count()).as("no send created").isZero();
@@ -733,7 +733,7 @@ public class CTSendServiceTest
 	{
 		final CTScheduleSelector stubbedSelector = Mockito.mock(CTScheduleSelector.class);
 		Mockito.when(stubbedSelector.select(dueSend)).thenReturn(selection);
-		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService), invoker, notifier, invoiceEmailSource, new CTFinalSends(new CTTourInstanceRepository()), new CTTourInstanceRepository());
+		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService), invoker, notifier, invoiceEmailSource, new CTFinalSends(new CTTourInstanceRepository()), new CTTourInstanceRepository(), runLock);
 	}
 
 	// ---------------------------------------------------------------- Z_EMAIL fallback chain

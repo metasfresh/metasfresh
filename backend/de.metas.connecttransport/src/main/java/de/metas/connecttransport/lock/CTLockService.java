@@ -7,6 +7,7 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.reentry.CTReEntryReason;
 import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
+import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.i18n.AdMessageKey;
@@ -48,6 +49,8 @@ import java.util.Set;
  * current planning and the schedule is unlocked;</li>
  * <li>(i) not delivered: the planning re-enters ({@link CTReEntryReason#BACKOFFICE_RELEASE}).</li>
  * </ol>
+ * The release takes the locks of the runs its plannings are keyed for ({@link CTRunLock}) before it reads the state it decides on, so it is
+ * serialised with the sends of those runs and their success handling.
  * A refusal of one schedule refuses the whole release before anything is changed. A release that changed something writes one comment on the sales order; a no-op release (everything delivered, nothing open) writes none.
  */
 @Service
@@ -68,6 +71,7 @@ public class CTLockService
 	@NonNull private final DeliveryPlanningService deliveryPlanningService;
 	@NonNull private final CTReEntryService reEntryService;
 	@NonNull private final CommentsRepository commentsRepository;
+	@NonNull private final CTRunLock runLock;
 
 	/**
 	 * @param reason free text, written to the comment on the sales order
@@ -76,7 +80,11 @@ public class CTLockService
 	public void releaseByBackOffice(@NonNull final OrderId orderId, @NonNull final String reason)
 	{
 		final String orderDocumentNo = InterfaceWrapperHelper.load(orderId, I_C_Order.class).getDocumentNo();
-		final List<ScheduleAndPlanning> candidates = retrieveSchedulesWithPlanning(orderId);
+		// decided on what is read under the locks of the plannings' runs: a send or its success that committed meanwhile is seen, and none
+		// of those runs can send or lock the order again before this release committed
+		final List<ScheduleAndPlanning> candidates = runLock.readUnderRunLocks(
+				() -> retrieveSchedulesWithPlanning(orderId),
+				CTLockService::toPlannings);
 
 		assertNoDraftShipment(candidates, orderDocumentNo); // (iv) first
 		assertShippedPartOfOpenDelivered(candidates, orderDocumentNo); // (iii)
@@ -123,6 +131,11 @@ public class CTLockService
 				.forEach(schedule -> planningEnsurer.getCurrentPlanning(ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID()))
 						.ifPresent(planning -> result.add(new ScheduleAndPlanning(schedule, planning))));
 		return result.build();
+	}
+
+	private static List<I_M_Delivery_Planning> toPlannings(final List<ScheduleAndPlanning> candidates)
+	{
+		return candidates.stream().map(candidate -> candidate.planning).collect(ImmutableList.toImmutableList());
 	}
 
 	private void assertNoDraftShipment(final List<ScheduleAndPlanning> candidates, final String orderDocumentNo)
