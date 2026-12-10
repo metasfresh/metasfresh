@@ -113,7 +113,7 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 		createCustomColumn(orderTableId, HEADER_COL);
 		createCustomColumn(orderLineTableId, LINE_COL);
 		createCustomColumn(olCandTableId, COMMISSION_TEXT_COL);
-	createCustomColumn(orderLineTableId, COMMISSION_TEXT_COL);
+		createCustomColumn(orderLineTableId, COMMISSION_TEXT_COL);
 		CustomColumnService.newInstanceForUnitTesting();
 
 		countryDE = createCountry("DE", "@A1@ @CO@");
@@ -197,7 +197,7 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 		factory.addOLCand(olCand);
 		factory.closeCurrentOrderLine();
 
-		// Then: the order line carries the text in CT_CommissionText, and Description is untouched
+		// Then: the order line carries the text in CT_CommissionText; it is not written into Description (the factory sets no Description, so the line's stays empty)
 		final I_C_OrderLine savedLine = org.adempiere.ad.wrapper.POJOLookupMap.get()
 				.getFirstOnly(I_C_OrderLine.class, ol -> true);
 		Assertions.assertThat(savedLine).isNotNull();
@@ -205,7 +205,7 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 				.as("CT_CommissionText should have been propagated to C_OrderLine")
 				.isEqualTo("Muster");
 		Assertions.assertThat(savedLine.getDescription())
-				.as("Description must stay empty")
+				.as("the commission text must not be written into Description")
 				.isNullOrEmpty();
 	}
 
