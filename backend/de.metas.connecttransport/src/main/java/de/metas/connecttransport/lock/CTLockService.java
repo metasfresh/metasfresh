@@ -13,11 +13,12 @@ import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.i18n.AdMessageKey;
 import de.metas.inout.ShipmentScheduleId;
-import de.metas.inoutcandidate.ShipmentScheduleQuery;
 import de.metas.inoutcandidate.ShipmentScheduleRepository;
 import de.metas.inoutcandidate.api.IShipmentScheduleAllocDAO;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
+import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.order.IOrderDAO;
 import de.metas.order.OrderId;
 import de.metas.quantity.Quantity;
 import de.metas.user.UserId;
@@ -25,9 +26,7 @@ import de.metas.user.api.IUserDAO;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
@@ -65,7 +64,8 @@ public class CTLockService
 
 	private static final DateTimeFormatter COMMENT_TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
 
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 	private final IShipmentScheduleAllocDAO shipmentScheduleAllocDAO = Services.get(IShipmentScheduleAllocDAO.class);
 	private final IUserDAO userDAO = Services.get(IUserDAO.class);
@@ -81,11 +81,7 @@ public class CTLockService
 	/** @return {@code true} if the order has a shipment schedule that was ever put into a Connect-Transport file: only such an order can be released */
 	public boolean hasCTRelevantSchedule(@NonNull final OrderId orderId)
 	{
-		return shipmentScheduleRepository.existsByQuery(ShipmentScheduleQuery.builder()
-				.queryFilter(queryBL.createCompositeQueryFilter(I_M_ShipmentSchedule.class)
-						.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID, orderId)
-						.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Relevant, true))
-				.build());
+		return shipmentScheduleRepository.existsCTRelevantByOrderId(orderId);
 	}
 
 	/**
@@ -94,7 +90,7 @@ public class CTLockService
 	 */
 	public void releaseByBackOffice(@NonNull final OrderId orderId, @NonNull final String reason)
 	{
-		final String orderDocumentNo = InterfaceWrapperHelper.load(orderId, I_C_Order.class).getDocumentNo();
+		final String orderDocumentNo = orderDAO.getById(orderId).getDocumentNo();
 		// decided on what is read under the locks of the plannings' runs: a send or its success that committed meanwhile is seen, and none
 		// of those runs can send or lock the order again before this release committed
 		final List<ScheduleAndPlanning> candidates = runLock.readUnderRunLocks(
@@ -137,12 +133,7 @@ public class CTLockService
 	private List<ScheduleAndPlanning> retrieveSchedulesWithPlanning(final OrderId orderId)
 	{
 		final ImmutableList.Builder<ScheduleAndPlanning> result = ImmutableList.builder();
-		queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID, orderId)
-				.orderBy(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID)
-				.create()
-				.list(I_M_ShipmentSchedule.class)
+		shipmentSchedulePA.retrieveActiveByOrderId(orderId)
 				.forEach(schedule -> planningEnsurer.getCurrentPlanning(ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID()))
 						.ifPresent(planning -> result.add(new ScheduleAndPlanning(schedule, planning))));
 		return result.build();
@@ -196,7 +187,7 @@ public class CTLockService
 
 		schedule.setIsCT_Locked(false);
 		schedule.setIsCT_ReadyForPicking(false);
-		InterfaceWrapperHelper.saveRecord(schedule);
+		shipmentSchedulePA.save(schedule);
 		return true;
 	}
 

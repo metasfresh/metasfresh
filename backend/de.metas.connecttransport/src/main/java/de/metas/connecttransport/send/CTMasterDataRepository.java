@@ -3,11 +3,14 @@ package de.metas.connecttransport.send;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import java.util.Optional;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Maps;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.bpartner.service.IBPartnerDAO;
+import de.metas.calendar.CalendarId;
+import de.metas.connecttransport.model.I_CT_BPartner_DeliveryDay;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentSchedulePA;
@@ -33,6 +36,7 @@ import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Country;
 import org.compiere.model.I_C_Location;
+import org.compiere.model.I_C_NonBusinessDay;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_OrderLine;
 import org.compiere.model.I_M_Product;
@@ -53,7 +57,8 @@ import java.util.Objects;
  * their owners' DAOs; warehouses, product categories, countries and shippers are read here, because their owners read out of transaction,
  * from a cache or only active records.
  * <p>
- * Repository Tables: M_Warehouse, M_Product_Category, C_Country, M_Shipper (read by id), CT_DepotTimeWindow (read)
+ * Repository Tables: M_Warehouse, M_Product_Category, C_Country, M_Shipper (read), C_NonBusinessDay (read), CT_DepotTimeWindow (read),
+ * CT_BPartner_DeliveryDay (read)
  * Repository Cluster: CTMasterDataRepository, WarehouseRepository, WarehouseDAO, HUWarehouseDAO, ProductDAO, ShipperRepository, CiiMappingRepository
  */
 @Repository
@@ -174,5 +179,47 @@ public class CTMasterDataRepository
 					.forEach(window -> result.putIfAbsent(WarehouseId.ofRepoId(window.getM_Warehouse_ID()), window));
 		}
 		return ImmutableMap.copyOf(result);
+	}
+
+	/** @return the first active Connect-Transport shipper ({@code IsCT_Enabled}, lowest {@code M_Shipper_ID}), if any */
+	@NonNull
+	public Optional<I_M_Shipper> getFirstCTEnabledShipper()
+	{
+		return Optional.ofNullable(queryBL.createQueryBuilder(I_M_Shipper.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Shipper.COLUMNNAME_IsCT_Enabled, true)
+				.orderBy(I_M_Shipper.COLUMNNAME_M_Shipper_ID)
+				.create()
+				.first(I_M_Shipper.class));
+	}
+
+	/** Reads committed data (out of transaction). */
+	@NonNull
+	public I_M_Shipper getShipperOutOfTrx(@NonNull final ShipperId shipperId)
+	{
+		return InterfaceWrapperHelper.loadOutOfTrx(shipperId, I_M_Shipper.class);
+	}
+
+	/** Reads committed data (out of transaction). @return the calendars that have an active non-business day */
+	@NonNull
+	public ImmutableSet<CalendarId> getCalendarIdsWithNonBusinessDays()
+	{
+		return queryBL.createQueryBuilderOutOfTrx(I_C_NonBusinessDay.class)
+				.addOnlyActiveRecordsFilter()
+				.create()
+				.listDistinct(I_C_NonBusinessDay.COLUMNNAME_C_Calendar_ID, Integer.class)
+				.stream()
+				.map(CalendarId::ofRepoId)
+				.collect(ImmutableSet.toImmutableSet());
+	}
+
+	/** @return all active {@code CT_BPartner_DeliveryDay} rows */
+	@NonNull
+	public List<I_CT_BPartner_DeliveryDay> getActiveBPartnerDeliveryDays()
+	{
+		return queryBL.createQueryBuilder(I_CT_BPartner_DeliveryDay.class)
+				.addOnlyActiveRecordsFilter()
+				.create()
+				.list();
 	}
 }

@@ -13,10 +13,7 @@ import lombok.Builder;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
-import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
-import org.adempiere.model.InterfaceWrapperHelper;
-import org.compiere.model.I_C_NonBusinessDay;
 import org.compiere.model.I_M_Shipper;
 
 import java.sql.Timestamp;
@@ -57,12 +54,12 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CTRunCalendar
 {
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	private final ICalendarDAO calendarDAO = Services.get(ICalendarDAO.class);
 
 	@NonNull private final CTFinalSends finalSends;
 	@NonNull private final CTSendRepository sendRepository;
+	@NonNull private final CTMasterDataRepository masterDataRepository;
 
 	/** @return the first due send (Nachttour before Tagtour); use {@link #getDueSends(Instant, ShipperId)} to get one per tour type */
 	public Optional<CTDueSend> getDueSend(@NonNull final Instant now, @NonNull final ShipperId shipperId)
@@ -171,12 +168,7 @@ public class CTRunCalendar
 	 */
 	public LocalDate getToday(@NonNull final Instant now)
 	{
-		final I_M_Shipper ctShipper = queryBL.createQueryBuilder(I_M_Shipper.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Shipper.COLUMNNAME_IsCT_Enabled, true)
-				.orderBy(I_M_Shipper.COLUMNNAME_M_Shipper_ID)
-				.create()
-				.first(I_M_Shipper.class);
+		final I_M_Shipper ctShipper = masterDataRepository.getFirstCTEnabledShipper().orElse(null);
 		final ZoneId zone = ctShipper != null ? getOrgZone(ctShipper) : SystemTime.zoneId();
 		return now.atZone(zone).toLocalDate();
 	}
@@ -212,23 +204,18 @@ public class CTRunCalendar
 
 	private Predicate<LocalDate> getNonBusinessDays()
 	{
-		final Set<Integer> calendarIds = queryBL.createQueryBuilderOutOfTrx(I_C_NonBusinessDay.class)
-				.addOnlyActiveRecordsFilter()
-				.create()
-				.listDistinct(I_C_NonBusinessDay.COLUMNNAME_C_Calendar_ID, Integer.class)
-				.stream()
-				.collect(Collectors.toSet());
+		final Set<CalendarId> calendarIds = masterDataRepository.getCalendarIdsWithNonBusinessDays();
 
 		// a day is a non-business day if any calendar says so
 		final List<CalendarNonBusinessDays> perCalendar = calendarIds.stream()
-				.map(id -> calendarDAO.getCalendarNonBusinessDays(CalendarId.ofRepoId(id)))
+				.map(calendarDAO::getCalendarNonBusinessDays)
 				.collect(Collectors.toList());
 		return date -> perCalendar.stream().anyMatch(c -> c.isNonBusinessDay(date));
 	}
 
-	private static I_M_Shipper loadShipper(final ShipperId shipperId)
+	private I_M_Shipper loadShipper(final ShipperId shipperId)
 	{
-		return InterfaceWrapperHelper.loadOutOfTrx(shipperId, I_M_Shipper.class);
+		return masterDataRepository.getShipperOutOfTrx(shipperId);
 	}
 
 	private static Slots getSlots(final I_M_Shipper shipper, final LocalDate runDate, final ZoneId zone)

@@ -28,7 +28,7 @@ public class CTBPartnerDeliveryDayFilterTest
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
-		filter = new CTBPartnerDeliveryDayFilter();
+		filter = new CTBPartnerDeliveryDayFilter(new CTMasterDataRepository());
 	}
 
 	@Test

@@ -3,11 +3,12 @@ package de.metas.connecttransport.send;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.inout.ShipmentScheduleId;
+import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.shipping.ShipperId;
+import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_M_Shipper;
 import org.springframework.stereotype.Component;
 
@@ -21,12 +22,13 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class CTShipperShippingTypeFilter implements CTShippingTypeFilter
 {
+	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
 	@NonNull private final CTMasterDataRepository masterDataRepository;
 
 	@Override
 	public boolean isCTShippingType(@NonNull final ShipmentScheduleId shipmentScheduleId)
 	{
-		final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(shipmentScheduleId, I_M_ShipmentSchedule.class);
+		final I_M_ShipmentSchedule schedule = shipmentSchedulePA.getById(shipmentScheduleId);
 		return retainCTShippingType(ImmutableList.of(schedule)).contains(shipmentScheduleId);
 	}
 

@@ -7,11 +7,12 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.inout.ShipmentScheduleId;
+import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.exceptions.AdempiereException;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Service;
 
@@ -32,6 +33,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CTPlanningEnsurer
 {
+	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
 	@NonNull private final DeliveryPlanningService deliveryPlanningService;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 
@@ -73,7 +75,7 @@ public class CTPlanningEnsurer
 			return existing;
 		}
 
-		InterfaceWrapperHelper.loadByRepoIdAwares(ImmutableSet.copyOf(withoutPlanning), I_M_ShipmentSchedule.class)
+		shipmentSchedulePA.getByIds(ImmutableSet.copyOf(withoutPlanning)).values()
 				.forEach(deliveryPlanningService::generateOutgoingDeliveryPlanning);
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> created = getCurrentPlannings(withoutPlanning);
 		for (final ShipmentScheduleId shipmentScheduleId : withoutPlanning)

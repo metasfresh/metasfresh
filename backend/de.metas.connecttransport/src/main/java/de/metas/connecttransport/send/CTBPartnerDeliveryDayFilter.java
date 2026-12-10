@@ -6,11 +6,11 @@ import de.metas.cache.CCache;
 import de.metas.connecttransport.model.I_CT_BPartner_DeliveryDay;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleEffectiveBL;
+import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
 import lombok.NonNull;
-import org.adempiere.ad.dao.IQueryBL;
-import org.adempiere.model.InterfaceWrapperHelper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -24,10 +24,12 @@ import java.util.Set;
  * so a selection run does not query per schedule.
  */
 @Component
+@RequiredArgsConstructor
 public class CTBPartnerDeliveryDayFilter implements CTDeliveryDayFilter
 {
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
 	private final IShipmentScheduleEffectiveBL scheduleEffectiveBL = Services.get(IShipmentScheduleEffectiveBL.class);
+	@NonNull private final CTMasterDataRepository masterDataRepository;
 
 	private final CCache<Integer, ImmutableSetMultimap<BPartnerId, Integer>> weekDaysByBPartnerCache = CCache.<Integer, ImmutableSetMultimap<BPartnerId, Integer>>builder()
 			.tableName(I_CT_BPartner_DeliveryDay.Table_Name)
@@ -37,7 +39,7 @@ public class CTBPartnerDeliveryDayFilter implements CTDeliveryDayFilter
 	@Override
 	public boolean isScheduled(@NonNull final ShipmentScheduleId shipmentScheduleId, @NonNull final LocalDate tourDay)
 	{
-		return isScheduled(InterfaceWrapperHelper.load(shipmentScheduleId, I_M_ShipmentSchedule.class), tourDay);
+		return isScheduled(shipmentSchedulePA.getById(shipmentScheduleId), tourDay);
 	}
 
 	/** Needs no query for the schedule: only the (cached) delivery day rows. */
@@ -58,10 +60,7 @@ public class CTBPartnerDeliveryDayFilter implements CTDeliveryDayFilter
 	private ImmutableSetMultimap<BPartnerId, Integer> retrieveWeekDaysByBPartner()
 	{
 		final ImmutableSetMultimap.Builder<BPartnerId, Integer> result = ImmutableSetMultimap.builder();
-		queryBL.createQueryBuilder(I_CT_BPartner_DeliveryDay.class)
-				.addOnlyActiveRecordsFilter()
-				.create()
-				.stream()
+		masterDataRepository.getActiveBPartnerDeliveryDays()
 				.forEach(row -> result.put(BPartnerId.ofRepoId(row.getC_BPartner_ID()), Integer.parseInt(row.getWeekDay())));
 		return result.build();
 	}

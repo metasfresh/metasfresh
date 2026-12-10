@@ -8,6 +8,7 @@ import de.metas.bpartner.BPartnerLocationId;
 import de.metas.common.util.CoalesceUtil;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleEffectiveBL;
+import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
 import de.metas.product.ProductCategoryId;
@@ -19,16 +20,13 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
-import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.warehouse.WarehouseId;
-import org.compiere.model.IQuery;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_Product_Category;
-import org.compiere.model.I_M_Shipper;
 import org.compiere.model.I_M_Warehouse;
 import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
@@ -73,7 +71,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class CTScheduleSelector
 {
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
 	private final IShipmentScheduleEffectiveBL scheduleEffectiveBL = Services.get(IShipmentScheduleEffectiveBL.class);
 
 	@NonNull private final CTShippingTypeFilter shippingTypeFilter;
@@ -89,20 +87,7 @@ public class CTScheduleSelector
 		final ImmutableList.Builder<ShipmentScheduleId> withoutTourType = ImmutableList.builder();
 
 		// only schedules of Connect-Transport shippers are loaded; the (replaceable) shippingTypeFilter is still applied to the candidates
-		final IQuery<I_M_Shipper> ctShippersQuery = queryBL.createQueryBuilder(I_M_Shipper.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Shipper.COLUMNNAME_IsCT_Enabled, true)
-				.create();
-
-		final List<I_M_ShipmentSchedule> candidates = queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_Processed, false)
-				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsClosed, false)
-				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsDeliveryStop, false)
-				.addInSubQueryFilter(I_M_ShipmentSchedule.COLUMNNAME_M_Shipper_ID, I_M_Shipper.COLUMNNAME_M_Shipper_ID, ctShippersQuery)
-				.orderBy(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID)
-				.create()
-				.list(I_M_ShipmentSchedule.class);
+		final List<I_M_ShipmentSchedule> candidates = shipmentSchedulePA.retrieveOpenOfCTEnabledShippers();
 
 		// loaded once per send, not per schedule
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> currentPlannings = planningEnsurer.getCurrentPlannings(toIds(candidates));

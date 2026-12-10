@@ -5,7 +5,9 @@ import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
+import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_M_Delivery_Planning;
@@ -24,6 +26,8 @@ import java.util.function.Function;
 @Service
 public class CTReEntryService
 {
+	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+
 	private final List<CTReEntryListener> listeners;
 	private final CTRunLock runLock;
 	private final CTDeliveryPlanningRepository planningRepository;
@@ -87,19 +91,19 @@ public class CTReEntryService
 		planningRepository.save(planning);
 	}
 
-	private static void resetSchedule(final ShipmentScheduleId shipmentScheduleId, final CTReEntryReason reason)
+	private void resetSchedule(final ShipmentScheduleId shipmentScheduleId, final CTReEntryReason reason)
 	{
 		if (shipmentScheduleId == null)
 		{
 			return;
 		}
 
-		final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(shipmentScheduleId, I_M_ShipmentSchedule.class);
+		final I_M_ShipmentSchedule schedule = shipmentSchedulePA.getById(shipmentScheduleId);
 		schedule.setIsCT_ReadyForPicking(false);
 		if (reason.isReleasesLock())
 		{
 			schedule.setIsCT_Locked(false);
 		}
-		InterfaceWrapperHelper.saveRecord(schedule);
+		shipmentSchedulePA.save(schedule);
 	}
 }

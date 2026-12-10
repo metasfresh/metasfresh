@@ -8,15 +8,14 @@ import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
+import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.order.IOrderDAO;
 import de.metas.order.OrderId;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
-import org.adempiere.ad.dao.IQueryBL;
-import org.adempiere.model.InterfaceWrapperHelper;
-import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
@@ -40,7 +39,8 @@ import java.util.TreeSet;
 @RequiredArgsConstructor
 public class CTReEntryNightlyService
 {
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 
 	@NonNull private final CTPlanningEnsurer planningEnsurer;
@@ -125,7 +125,7 @@ public class CTReEntryNightlyService
 			return null; // a remainder has a newer current planning
 		}
 
-		final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(scheduleId, I_M_ShipmentSchedule.class);
+		final I_M_ShipmentSchedule schedule = shipmentSchedulePA.getById(scheduleId);
 		return isOpen(schedule) ? schedule : null;
 	}
 
@@ -149,11 +149,11 @@ public class CTReEntryNightlyService
 		return !deliveryDate.isAfter(today.minusDays(1));
 	}
 
-	private static String getOrderNo(final I_M_ShipmentSchedule schedule)
+	private String getOrderNo(final I_M_ShipmentSchedule schedule)
 	{
 		final OrderId orderId = OrderId.ofRepoIdOrNull(schedule.getC_Order_ID());
 		return orderId != null
-				? InterfaceWrapperHelper.load(orderId, I_C_Order.class).getDocumentNo()
+				? orderDAO.getById(orderId).getDocumentNo()
 				: "M_ShipmentSchedule_ID=" + schedule.getM_ShipmentSchedule_ID();
 	}
 }

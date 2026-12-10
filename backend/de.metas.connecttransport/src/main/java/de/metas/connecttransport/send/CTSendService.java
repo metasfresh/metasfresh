@@ -12,7 +12,9 @@ import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.inout.ShipmentScheduleId;
+import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.order.IOrderDAO;
 import de.metas.order.OrderId;
 import de.metas.process.PInstanceId;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
@@ -24,7 +26,6 @@ import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -60,7 +61,8 @@ public class CTSendService
 {
 	private static final String REUPLOAD_AFTER_PICKING_STARTED = "re-uploaded to Connect-Transport; changes may need to be aligned with the warehouse";
 
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final ITrxManager trxManager = Services.get(ITrxManager.class);
 	private final CTStopBuilder stopBuilder = new CTStopBuilder();
 
@@ -257,7 +259,7 @@ public class CTSendService
 			if (schedule != null && !schedule.isCT_Locked())
 			{
 				schedule.setIsCT_Locked(true);
-				InterfaceWrapperHelper.saveRecord(schedule);
+				shipmentSchedulePA.save(schedule);
 			}
 		}
 
@@ -348,10 +350,10 @@ public class CTSendService
 		return new CTSendResult(sendId, selection);
 	}
 
-	private static List<String> getOrderDocumentNos(final List<ShipmentScheduleId> shipmentScheduleIds)
+	private List<String> getOrderDocumentNos(final List<ShipmentScheduleId> shipmentScheduleIds)
 	{
 		final Set<OrderId> orderIds = new LinkedHashSet<>();
-		for (final I_M_ShipmentSchedule schedule : InterfaceWrapperHelper.loadByRepoIdAwares(ImmutableSet.copyOf(shipmentScheduleIds), I_M_ShipmentSchedule.class))
+		for (final I_M_ShipmentSchedule schedule : shipmentSchedulePA.getByIds(ImmutableSet.copyOf(shipmentScheduleIds)).values())
 		{
 			final OrderId orderId = OrderId.ofRepoIdOrNull(schedule.getC_Order_ID());
 			if (orderId != null)
@@ -361,7 +363,7 @@ public class CTSendService
 		}
 
 		final Set<String> documentNos = new LinkedHashSet<>();
-		for (final I_C_Order order : InterfaceWrapperHelper.loadByRepoIdAwares(orderIds, I_C_Order.class))
+		for (final I_C_Order order : orderDAO.getByIds(orderIds))
 		{
 			documentNos.add(order.getDocumentNo());
 		}
@@ -499,7 +501,7 @@ public class CTSendService
 				if (!schedule.isCT_Relevant())
 				{
 					schedule.setIsCT_Relevant(true);
-					InterfaceWrapperHelper.saveRecord(schedule);
+					shipmentSchedulePA.save(schedule);
 				}
 			}
 		}
