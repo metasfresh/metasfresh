@@ -1,6 +1,5 @@
 package de.metas.connecttransport.lock;
 
-import de.metas.tourplanning.model.TourInstanceId;
 import com.google.common.collect.ImmutableList;
 import de.metas.comments.CommentsRepository;
 import de.metas.common.util.time.SystemTime;
@@ -18,6 +17,7 @@ import de.metas.order.OrderId;
 import de.metas.shipping.TransportDirection;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.tourplanning.model.TourInstanceId;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;

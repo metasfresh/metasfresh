@@ -1,10 +1,10 @@
 package de.metas.connecttransport.send.process;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import de.metas.JsonObjectMapperHolder;
 import de.metas.connecttransport.send.CTSendId;
 import de.metas.connecttransport.send.CTSendService;
 import de.metas.connecttransport.send.json.JsonCTStop;
-import de.metas.JsonObjectMapperHolder;
 import de.metas.process.JavaProcess;
 import org.adempiere.exceptions.AdempiereException;
 import org.compiere.SpringContextHolder;
