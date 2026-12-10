@@ -60,7 +60,7 @@ function deCoordinate(v) {
 	return isBlank(v) ? '' : String(v).replace('.', ',');
 }
 
-/** quantity: integer as is, otherwise German decimal. Assumes integer quantities (tires); a fractional qty is printed unrounded, with a decimal comma. */
+/** quantity: integer as is, otherwise German decimal. Assumes integer quantities (piece goods); a fractional qty is printed unrounded, with a decimal comma. */
 function qtyText(v) {
 	var n = Number(v);
 	return n % 1 === 0 ? String(n) : String(n).replace('.', ',');
