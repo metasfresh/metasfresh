@@ -197,11 +197,7 @@ public class CTSendService
 
 	private void lockRunOf(final I_CT_Send send)
 	{
-		final TourInstanceId tourInstanceId = TourInstanceId.ofRepoIdOrNull(send.getM_Tour_Instance_ID());
-		if (tourInstanceId != null)
-		{
-			runLock.lockById(tourInstanceId);
-		}
+		runLock.lockById(TourInstanceId.ofRepoId(send.getM_Tour_Instance_ID()));
 	}
 
 	/**

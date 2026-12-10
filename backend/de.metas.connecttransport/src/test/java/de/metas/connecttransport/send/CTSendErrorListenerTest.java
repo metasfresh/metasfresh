@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import de.metas.tourplanning.model.I_M_Tour_Instance;
 import com.google.common.collect.ImmutableMap;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
@@ -32,7 +33,12 @@ public class CTSendErrorListenerTest
 
 	private static I_CT_Send newSend(final int pInstanceId, final String status)
 	{
+		// M_Tour_Instance_ID is mandatory: the error handling locks the send's run
+		final I_M_Tour_Instance tourInstance = InterfaceWrapperHelper.newInstance(I_M_Tour_Instance.class);
+		InterfaceWrapperHelper.saveRecord(tourInstance);
+
 		final I_CT_Send send = InterfaceWrapperHelper.newInstance(I_CT_Send.class);
+		send.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
 		send.setAD_PInstance_ID(pInstanceId);
 		send.setCT_SendStatus(status);
 		InterfaceWrapperHelper.saveRecord(send);
