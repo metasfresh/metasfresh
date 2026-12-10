@@ -25,7 +25,7 @@ FROM (
                 END                      AS ai_Value,
                 M_AttributeSetInstance_ID,
                 a.Value                  AS at_Value,
-                a.Name                   AS at_Name,
+                COALESCE(NULLIF(TRIM(a.printvalue_override), ''), a.Name)::varchar(60) AS at_Name, -- cast keeps the view column type, so dependent views need no recreate
                 a.IsAttrDocumentRelevant AS at_IsAttrDocumentRelevant,
                 a.IsPrintedInDocument
          FROM M_AttributeInstance ai
