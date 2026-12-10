@@ -50,6 +50,7 @@ import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.CreateSelectionResponse;
 import org.compiere.model.IQuery;
 import org.compiere.model.I_C_Order;
+import org.compiere.model.I_M_Shipper;
 import org.compiere.model.MOrderLine;
 import org.slf4j.Logger;
 
@@ -257,6 +258,36 @@ public class ShipmentSchedulePA implements IShipmentSchedulePA
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_Processed, false)
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, true)
 				.anyMatch();
+	}
+
+	@Override
+	public List<I_M_ShipmentSchedule> retrieveActiveByOrderId(@NonNull final OrderId orderId)
+	{
+		return queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID, orderId)
+				.orderBy(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID)
+				.create()
+				.list(I_M_ShipmentSchedule.class);
+	}
+
+	@Override
+	public List<I_M_ShipmentSchedule> retrieveOpenOfCTEnabledShippers()
+	{
+		final IQuery<I_M_Shipper> ctShippersQuery = queryBL.createQueryBuilder(I_M_Shipper.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Shipper.COLUMNNAME_IsCT_Enabled, true)
+				.create();
+
+		return queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_Processed, false)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsClosed, false)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsDeliveryStop, false)
+				.addInSubQueryFilter(I_M_ShipmentSchedule.COLUMNNAME_M_Shipper_ID, I_M_Shipper.COLUMNNAME_M_Shipper_ID, ctShippersQuery)
+				.orderBy(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID)
+				.create()
+				.list(I_M_ShipmentSchedule.class);
 	}
 
 	@Override

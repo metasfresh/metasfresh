@@ -45,6 +45,7 @@ import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule_QtyPicked;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule_Recompute;
 import de.metas.order.OrderAndLineId;
+import de.metas.order.OrderId;
 import de.metas.organization.OrgId;
 import de.metas.product.ProductId;
 import de.metas.shipping.CarrierProductId;
@@ -622,6 +623,16 @@ public class ShipmentScheduleRepository
 	 * @return {@code true} if at least one shipment schedule matches the given query. Uses {@link IQuery#anyMatch()},
 	 * which does not fail when multiple records match, so it is safe to use as a plain existence probe.
 	 */
+	/** @return {@code true} if the order has a shipment schedule that was ever put into a Connect-Transport file ({@code IsCT_Relevant}) */
+	public boolean existsCTRelevantByOrderId(@NonNull final OrderId orderId)
+	{
+		return existsByQuery(ShipmentScheduleQuery.builder()
+				.queryFilter(queryBL.createCompositeQueryFilter(I_M_ShipmentSchedule.class)
+						.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID, orderId)
+						.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Relevant, true))
+				.build());
+	}
+
 	public boolean existsByQuery(@NonNull final ShipmentScheduleQuery query)
 	{
 		return toSqlQuery(query).create().anyMatch();

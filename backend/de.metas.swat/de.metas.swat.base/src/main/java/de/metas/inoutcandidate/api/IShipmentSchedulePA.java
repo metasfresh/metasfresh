@@ -86,6 +86,15 @@ public interface IShipmentSchedulePA extends ISingletonService
 	 */
 	void assertNoneCTLocked(@NonNull IQueryBuilder<I_M_ShipmentSchedule> selection);
 
+	/** @return the order's active schedules (processed or not), ordered by {@code M_ShipmentSchedule_ID} */
+	List<I_M_ShipmentSchedule> retrieveActiveByOrderId(@NonNull OrderId orderId);
+
+	/**
+	 * @return the active, unprocessed, not closed schedules without delivery stop whose shipper is an active Connect-Transport shipper
+	 * ({@code IsCT_Enabled}), ordered by {@code M_ShipmentSchedule_ID}
+	 */
+	List<I_M_ShipmentSchedule> retrieveOpenOfCTEnabledShippers();
+
 	Set<ShipmentScheduleId> retrieveUnprocessedIdsByOrderId(OrderId orderId);
 
 	Set<ShipmentScheduleId> retrieveUnprocessedIdsByShipperId(@NonNull final ShipperId shipperId);
