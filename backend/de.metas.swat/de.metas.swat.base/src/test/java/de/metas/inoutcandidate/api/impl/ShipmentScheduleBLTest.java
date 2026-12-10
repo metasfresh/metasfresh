@@ -234,9 +234,7 @@ public class ShipmentScheduleBLTest
 
 		private void registerCTLockInterceptor()
 		{
-			final IShipmentScheduleUpdater updater = Mockito.mock(IShipmentScheduleUpdater.class);
-			Services.registerService(IShipmentScheduleUpdater.class, updater);
-			POJOLookupMap.get().addModelValidator(new M_ShipmentSchedule_CTLock());
+			POJOLookupMap.get().addModelValidator(new M_ShipmentSchedule_CTLock(Mockito.mock(IShipmentScheduleUpdater.class)));
 		}
 
 		private ShipmentScheduleId idOf(final I_M_ShipmentSchedule schedule)

@@ -5,7 +5,6 @@ import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.api.IShipmentScheduleUpdater;
 import de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
-import de.metas.util.Services;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.exceptions.AdempiereException;
@@ -40,20 +39,23 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class M_ShipmentSchedule_CTLockTest
 {
+	private IShipmentScheduleUpdater updater;
+	private M_ShipmentSchedule_CTLock interceptor;
+
 	@BeforeEach
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+		updater = Mockito.mock(IShipmentScheduleUpdater.class);
+		interceptor = new M_ShipmentSchedule_CTLock(updater);
 		// default: the shipment-schedule recompute is NOT running, so the guard is active
-		registerUpdater(false);
+		updaterRunning(false);
 	}
 
-	/** Registers the {@link IShipmentScheduleUpdater} the interceptor reads, with the given {@code isRunning()} value. */
-	private static void registerUpdater(final boolean running)
+	/** Sets the {@code isRunning()} value of the {@link IShipmentScheduleUpdater} the interceptor reads. */
+	private void updaterRunning(final boolean running)
 	{
-		final IShipmentScheduleUpdater updater = Mockito.mock(IShipmentScheduleUpdater.class);
 		Mockito.when(updater.isRunning()).thenReturn(running);
-		Services.registerService(IShipmentScheduleUpdater.class, updater);
 	}
 
 	private static Stream<Object[]> overrideChanges()
@@ -211,7 +213,7 @@ class M_ShipmentSchedule_CTLockTest
 		// PreparationDate_Override, ...) as system bookkeeping. While the updater is running the guard is skipped, so the
 		// recompute does not throw — otherwise its work package fails and poisons the system-wide recompute queue.
 		// Even if such a write were flagged as a UI action, the running updater exempts it.
-		registerUpdater(true);
+		updaterRunning(true);
 		final I_M_ShipmentSchedule schedule = newSchedule(true);
 
 		schedule.setQtyToDeliver_Override(new BigDecimal("7")); // changes a USER would be rejected for while locked
@@ -221,14 +223,13 @@ class M_ShipmentSchedule_CTLockTest
 	}
 
 	@Test
-	void interceptor_doesNotResolveTheUpdaterAtConstruction()
+	void interceptor_doesNotUseTheUpdaterAtConstruction()
 	{
-		// The interceptor is a @Component constructed during Spring start-up, before IShipmentScheduleUpdater's
-		// implementation bean is registered. Resolving it in a field initializer threw "no default constructor" and
-		// stopped the app from starting (caught by the send-side cucumber E2E, not by the service-registering tests
-		// above). The guard must resolve the updater lazily, inside the method, so construction touches no service.
+		// The interceptor is a @Component constructed during Spring start-up; it gets the updater injected and must not call it then.
 		AdempiereTestHelper.get().init(); // reset the registry: no IShipmentScheduleUpdater registered
-		assertThatCode(M_ShipmentSchedule_CTLock::new).doesNotThrowAnyException();
+		final IShipmentScheduleUpdater injected = Mockito.mock(IShipmentScheduleUpdater.class);
+		assertThatCode(() -> new M_ShipmentSchedule_CTLock(injected)).doesNotThrowAnyException();
+		Mockito.verifyZeroInteractions(injected);
 	}
 
 	private static I_M_ShipmentSchedule newSchedule(final boolean locked)
@@ -242,14 +243,14 @@ class M_ShipmentSchedule_CTLockTest
 	/**
 	 * Simulates a user's save from a window: the framework calls the {@code ifUIAction} guard before the change, then saves.
 	 */
-	private static void saveAsUserEdit(final I_M_ShipmentSchedule schedule)
+	private void saveAsUserEdit(final I_M_ShipmentSchedule schedule)
 	{
-		new M_ShipmentSchedule_CTLock().rejectChangesWhileLocked(schedule);
+		interceptor.rejectChangesWhileLocked(schedule);
 		saveRecord(schedule);
 	}
 
-	private static void registerInterceptorUnderTest()
+	private void registerInterceptorUnderTest()
 	{
-		POJOLookupMap.get().addModelValidator(new M_ShipmentSchedule_CTLock());
+		POJOLookupMap.get().addModelValidator(interceptor);
 	}
 }

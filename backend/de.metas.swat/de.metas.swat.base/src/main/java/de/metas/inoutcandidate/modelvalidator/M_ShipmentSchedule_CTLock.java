@@ -3,7 +3,8 @@ package de.metas.inoutcandidate.modelvalidator;
 import de.metas.inoutcandidate.api.IShipmentScheduleUpdater;
 import de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
-import de.metas.util.Services;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.modelvalidator.annotations.Interceptor;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
 import org.compiere.model.ModelValidator;
@@ -20,8 +21,11 @@ import org.springframework.stereotype.Component;
  */
 @Interceptor(I_M_ShipmentSchedule.class)
 @Component
+@RequiredArgsConstructor
 public class M_ShipmentSchedule_CTLock
 {
+	@NonNull private final IShipmentScheduleUpdater shipmentScheduleUpdater;
+
 	@ModelChange(timings = ModelValidator.TYPE_BEFORE_CHANGE, ifUIAction = true, ifColumnsChanged = {
 			I_M_ShipmentSchedule.COLUMNNAME_QtyOrdered_Override,
 			I_M_ShipmentSchedule.COLUMNNAME_QtyToDeliver_Override,
@@ -41,10 +45,8 @@ public class M_ShipmentSchedule_CTLock
 			return;
 		}
 
-		// Skip the guard for the shipment-schedule recompute's own writes (see the class javadoc).
-		// Resolve the updater lazily (as InOutCandidateValidator does): this interceptor is a @Component constructed during
-		// Spring start-up, before ShipmentScheduleUpdater's bean is registered, so a field initializer would throw there.
-		if (Services.get(IShipmentScheduleUpdater.class).isRunning())
+		// skip the guard for the shipment-schedule recompute's own writes (see the class javadoc)
+		if (shipmentScheduleUpdater.isRunning())
 		{
 			return;
 		}
