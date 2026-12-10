@@ -2,14 +2,8 @@ package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.shipping.ShipperId;
-import de.metas.tourplanning.model.I_M_Tour;
-import de.metas.tourplanning.model.I_M_Tour_Instance;
-import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.adempiere.ad.dao.IQueryBL;
-import org.compiere.model.IQuery;
-import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -29,11 +23,11 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class CTFinalSendDeadlineMonitor
 {
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final Set<String> notifiedRuns = ConcurrentHashMap.newKeySet();
 
 	@NonNull private final CTRunCalendar runCalendar;
 	@NonNull private final CTNotifier notifier;
+	@NonNull private final CTTourInstanceRepository tourInstanceRepository;
 
 	public void notifyIfDeadlinePassed(@NonNull final ShipperId shipperId, @NonNull final Instant now)
 	{
@@ -45,7 +39,7 @@ public class CTFinalSendDeadlineMonitor
 
 		for (final CTTourType tourType : CTTourType.values())
 		{
-			if (!hasRunWithoutFinalSend(runDate, tourType))
+			if (!tourInstanceRepository.hasInstanceWithoutFinalSend(runDate, tourType))
 			{
 				continue;
 			}
@@ -63,19 +57,5 @@ public class CTFinalSendDeadlineMonitor
 					.slotStart(now)
 					.build());
 		}
-	}
-
-	private boolean hasRunWithoutFinalSend(final LocalDate runDate, final CTTourType tourType)
-	{
-		final IQuery<I_M_Tour> toursOfType = queryBL.createQueryBuilder(I_M_Tour.class)
-				.addEqualsFilter(I_M_Tour.COLUMNNAME_CT_TourType, tourType.getCode())
-				.create();
-		return queryBL.createQueryBuilder(I_M_Tour_Instance.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_DeliveryDate, TimeUtil.asTimestamp(runDate)) // keyed by the run date
-				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_CT_FinalSentAt, null)
-				.addInSubQueryFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_ID, I_M_Tour.COLUMNNAME_M_Tour_ID, toursOfType)
-				.create()
-				.anyMatch();
 	}
 }

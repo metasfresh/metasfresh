@@ -84,7 +84,7 @@ public class CTLockTest
 
 	private CTSendService newSendService()
 	{
-		return new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, bpartnerIds -> ImmutableMap.of());
+		return new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, bpartnerIds -> ImmutableMap.of(), new CTFinalSends(new CTTourInstanceRepository()), new CTTourInstanceRepository());
 	}
 
 	// ---------------------------------------------------------------- success callback
@@ -404,7 +404,7 @@ public class CTLockTest
 	public void deadlinePassed_noFinalSent_notifiesOnce_perRun()
 	{
 		final CTRunCalendar calendar = deadlineCalendar(true);
-		final CTFinalSendDeadlineMonitor monitor = new CTFinalSendDeadlineMonitor(calendar, notifier);
+		final CTFinalSendDeadlineMonitor monitor = new CTFinalSendDeadlineMonitor(calendar, notifier, new CTTourInstanceRepository());
 		final ShipperId shipperId = ShipperId.ofRepoId(1);
 
 		monitor.notifyIfDeadlinePassed(shipperId, NOW);
@@ -417,7 +417,7 @@ public class CTLockTest
 	@Test
 	public void deadlinePassed_twoShippers_bothNotifyOnce()
 	{
-		final CTFinalSendDeadlineMonitor monitor = new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier);
+		final CTFinalSendDeadlineMonitor monitor = new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier, new CTTourInstanceRepository());
 
 		monitor.notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
 		monitor.notifyIfDeadlinePassed(ShipperId.ofRepoId(2), NOW);
@@ -430,7 +430,7 @@ public class CTLockTest
 	@Test
 	public void deadlineNotPassed_noNotification()
 	{
-		new CTFinalSendDeadlineMonitor(deadlineCalendar(false), notifier).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
+		new CTFinalSendDeadlineMonitor(deadlineCalendar(false), notifier, new CTTourInstanceRepository()).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
 
 		Mockito.verifyZeroInteractions(notifier);
 	}
@@ -441,7 +441,19 @@ public class CTLockTest
 		tourInstance.setCT_FinalSentAt(Timestamp.from(NOW.minusSeconds(60)));
 		saveRecord(tourInstance);
 
-		new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
+		new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier, new CTTourInstanceRepository()).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
+
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	/** A tour instance of a shipper transportation on the run date (not created by Connect-Transport) is not the run. */
+	@Test
+	public void deadlinePassed_onlyATourInstanceOfAShipperTransportation_noNotification()
+	{
+		tourInstance.setM_ShipperTransportation_ID(4711);
+		saveRecord(tourInstance);
+
+		new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier, new CTTourInstanceRepository()).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
 
 		Mockito.verifyZeroInteractions(notifier);
 	}
@@ -451,7 +463,7 @@ public class CTLockTest
 	{
 		InterfaceWrapperHelper.delete(tourInstance);
 
-		new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
+		new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier, new CTTourInstanceRepository()).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
 
 		Mockito.verifyZeroInteractions(notifier);
 	}

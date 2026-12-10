@@ -11,6 +11,7 @@ import de.metas.shipping.ShipperId;
 import de.metas.util.Services;
 import lombok.Builder;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -55,11 +56,14 @@ import java.util.stream.Collectors;
  * Non-business days: all active {@code C_NonBusinessDay} records of all calendars are applied (a shipper has no calendar assigned).
  */
 @Component
+@RequiredArgsConstructor
 public class CTRunCalendar
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	private final ICalendarDAO calendarDAO = Services.get(ICalendarDAO.class);
+
+	@NonNull private final CTFinalSends finalSends;
 
 	/** @return the first due send (Nachttour before Tagtour); use {@link #getDueSends(Instant, ShipperId)} to get one per tour type */
 	public Optional<CTDueSend> getDueSend(@NonNull final Instant now, @NonNull final ShipperId shipperId)
@@ -112,7 +116,7 @@ public class CTRunCalendar
 		{
 			final long hoursSinceStart = Duration.between(slots.getStart(), now).toHours();
 			final Instant slotStart = slots.getStart().plus(Duration.ofHours(hoursSinceStart));
-			return CTFinalSends.exists(runDate, tourType) || hasSend(runDate, tourType, slotStart, false)
+			return finalSends.exists(runDate, tourType) || hasSend(runDate, tourType, slotStart, false)
 					? Optional.empty()
 					: Optional.of(newDueSend(runDate, deliveryDate, tourType, false, slotStart));
 		}
@@ -122,7 +126,7 @@ public class CTRunCalendar
 		}
 		else
 		{
-			if (CTFinalSends.exists(runDate, tourType))
+			if (finalSends.exists(runDate, tourType))
 			{
 				return Optional.empty();
 			}

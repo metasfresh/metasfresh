@@ -18,7 +18,6 @@ import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
 import de.metas.process.PInstanceId;
-import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.util.Check;
 import de.metas.util.Services;
@@ -88,6 +87,8 @@ public class CTSendService
 	@NonNull private final CTExportInvoker exportInvoker;
 	@NonNull private final CTNotifier notifier;
 	@NonNull private final CTInvoiceEmailSource invoiceEmailSource;
+	@NonNull private final CTFinalSends finalSends;
+	@NonNull private final CTTourInstanceRepository tourInstanceRepository;
 
 	public CTSendResult send(@NonNull final CTDueSend dueSend)
 	{
@@ -313,12 +314,12 @@ public class CTSendService
 
 	private CTSendResult createSend(final CTDueSend dueSend, final boolean isReUpload)
 	{
-		final I_M_Tour_Instance tourInstance = findOrCreateTourInstance(dueSend);
+		final I_M_Tour_Instance tourInstance = tourInstanceRepository.getOrCreateByRun(dueSend.getRunDate(), dueSend.getTourType());
 
 		// One send of a run at a time: the due check ran outside this transaction, so an hourly send that was due when the
 		// scheduler looked may only start now, after "send final now" committed. Such a send must not take the plannings away from the final send.
 		lockTourInstance(tourInstance);
-		if (!dueSend.isFinal() && CTFinalSends.exists(dueSend.getRunDate(), dueSend.getTourType()))
+		if (!dueSend.isFinal() && finalSends.exists(dueSend.getRunDate(), dueSend.getTourType()))
 		{
 			log.info("Skipping the hourly send of run {} / {}: the run already has its final send", dueSend.getRunDate(), dueSend.getTourType());
 			return CTSendResult.superseded();
@@ -474,44 +475,6 @@ public class CTSendService
 
 		final LocalDate reEntryFromRunDate = TimeUtil.asLocalDate(planning.getCT_ReEntryFromRunDate());
 		return !dueSend.getRunDate().equals(reEntryFromRunDate);
-	}
-
-	// ------------------------------------------------------------------ tour instance
-
-	private I_M_Tour_Instance findOrCreateTourInstance(final CTDueSend dueSend)
-	{
-		final I_M_Tour tour = queryBL.createQueryBuilder(I_M_Tour.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Tour.COLUMNNAME_CT_TourType, dueSend.getTourType().getCode())
-				.orderBy(I_M_Tour.COLUMNNAME_M_Tour_ID)
-				.create()
-				.first(I_M_Tour.class);
-		if (tour == null)
-		{
-			throw new AdempiereException("No active M_Tour with CT_TourType=" + dueSend.getTourType().getCode() + " exists; Connect-Transport needs one per tour type");
-		}
-
-		// the tour instance is keyed by the run date
-		final Timestamp runDate = TimeUtil.asTimestamp(dueSend.getRunDate());
-		final I_M_Tour_Instance existing = queryBL.createQueryBuilder(I_M_Tour_Instance.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_ID, tour.getM_Tour_ID())
-				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_DeliveryDate, runDate)
-				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_ShipperTransportation_ID, null)
-				.orderBy(I_M_Tour_Instance.COLUMNNAME_M_Tour_Instance_ID)
-				.create()
-				.first(I_M_Tour_Instance.class);
-		if (existing != null)
-		{
-			return existing;
-		}
-
-		final I_M_Tour_Instance created = InterfaceWrapperHelper.newInstance(I_M_Tour_Instance.class);
-		created.setAD_Org_ID(tour.getAD_Org_ID());
-		created.setM_Tour_ID(tour.getM_Tour_ID());
-		created.setDeliveryDate(runDate);
-		InterfaceWrapperHelper.saveRecord(created);
-		return created;
 	}
 
 	// ------------------------------------------------------------------ stop lifecycle

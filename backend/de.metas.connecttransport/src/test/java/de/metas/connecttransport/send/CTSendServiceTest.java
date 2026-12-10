@@ -143,7 +143,7 @@ public class CTSendServiceTest
 		final CTScheduleSelector selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(), deliveryDayFilter, planningEnsurer);
 		invoker = new StubInvoker();
 		notifier = Mockito.mock(CTNotifier.class);
-		service = new CTSendService(selector, planningEnsurer, invoker, notifier, invoiceEmailSource);
+		service = new CTSendService(selector, planningEnsurer, invoker, notifier, invoiceEmailSource, new CTFinalSends(new CTTourInstanceRepository()), new CTTourInstanceRepository());
 
 		ctShipper = newInstance(I_M_Shipper.class);
 		ctShipper.setAD_Org_ID(orgId.getRepoId());
@@ -733,7 +733,7 @@ public class CTSendServiceTest
 	{
 		final CTScheduleSelector stubbedSelector = Mockito.mock(CTScheduleSelector.class);
 		Mockito.when(stubbedSelector.select(dueSend)).thenReturn(selection);
-		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService), invoker, notifier, invoiceEmailSource);
+		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService), invoker, notifier, invoiceEmailSource, new CTFinalSends(new CTTourInstanceRepository()), new CTTourInstanceRepository());
 	}
 
 	// ---------------------------------------------------------------- Z_EMAIL fallback chain

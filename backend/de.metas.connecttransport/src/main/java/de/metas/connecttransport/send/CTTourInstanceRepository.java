@@ -1,0 +1,106 @@
+package de.metas.connecttransport.send;
+
+import de.metas.tourplanning.model.I_M_Tour;
+import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.util.Services;
+import lombok.NonNull;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.IQueryBuilder;
+import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.compiere.model.IQuery;
+import org.compiere.util.TimeUtil;
+import org.springframework.stereotype.Repository;
+
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * The tour instance of a Connect-Transport run (run date and tour type): an active {@code M_Tour_Instance} of an active tour of that
+ * tour type, keyed by the run date ({@code DeliveryDate}), without a shipper transportation. A tour instance of a shipper transportation
+ * on the same date belongs to the standard tour planning, not to the run.
+ */
+@Repository
+public class CTTourInstanceRepository
+{
+	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+
+	/** @return the tour instances of the run, ordered by {@code M_Tour_Instance_ID} (normally one) */
+	public List<I_M_Tour_Instance> getByRun(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	{
+		return queryByRun(runDate, tourType).create().list(I_M_Tour_Instance.class);
+	}
+
+	/** @return {@code true} if the run has a tour instance with {@code CT_FinalSentAt} */
+	public boolean isFinallySent(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	{
+		return queryByRun(runDate, tourType)
+				.addNotNull(I_M_Tour_Instance.COLUMNNAME_CT_FinalSentAt)
+				.create()
+				.anyMatch();
+	}
+
+	/** @return {@code true} if the run has a tour instance without {@code CT_FinalSentAt} */
+	public boolean hasInstanceWithoutFinalSend(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	{
+		return queryByRun(runDate, tourType)
+				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_CT_FinalSentAt, null)
+				.create()
+				.anyMatch();
+	}
+
+	/**
+	 * @return the run's tour instance; created for the first active tour of the tour type if there is none yet
+	 * @throws AdempiereException if no active tour has the tour type
+	 */
+	public I_M_Tour_Instance getOrCreateByRun(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	{
+		final I_M_Tour_Instance existing = queryByRun(runDate, tourType).create().first(I_M_Tour_Instance.class);
+		if (existing != null)
+		{
+			return existing;
+		}
+
+		final I_M_Tour tour = toursOfType(tourType)
+				.orderBy(I_M_Tour.COLUMNNAME_M_Tour_ID)
+				.create()
+				.first(I_M_Tour.class);
+		if (tour == null)
+		{
+			throw new AdempiereException("No active M_Tour with CT_TourType=" + tourType.getCode() + " exists; Connect-Transport needs one per tour type");
+		}
+
+		final I_M_Tour_Instance created = InterfaceWrapperHelper.newInstance(I_M_Tour_Instance.class);
+		created.setAD_Org_ID(tour.getAD_Org_ID());
+		created.setM_Tour_ID(tour.getM_Tour_ID());
+		created.setDeliveryDate(toRunDateTimestamp(runDate));
+		InterfaceWrapperHelper.saveRecord(created);
+		return created;
+	}
+
+	private IQueryBuilder<I_M_Tour_Instance> queryByRun(final LocalDate runDate, final CTTourType tourType)
+	{
+		final IQuery<I_M_Tour> toursOfType = toursOfType(tourType).create();
+		return queryBL.createQueryBuilder(I_M_Tour_Instance.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_DeliveryDate, toRunDateTimestamp(runDate))
+				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_ShipperTransportation_ID, null)
+				.addInSubQueryFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_ID, I_M_Tour.COLUMNNAME_M_Tour_ID, toursOfType)
+				.orderBy(I_M_Tour_Instance.COLUMNNAME_M_Tour_Instance_ID);
+	}
+
+	private IQueryBuilder<I_M_Tour> toursOfType(final CTTourType tourType)
+	{
+		return queryBL.createQueryBuilder(I_M_Tour.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Tour.COLUMNNAME_CT_TourType, tourType.getCode());
+	}
+
+	/** The tour instance of a run is keyed by the run date. */
+	private static Timestamp toRunDateTimestamp(final LocalDate runDate)
+	{
+		return TimeUtil.asTimestamp(runDate);
+	}
+}
