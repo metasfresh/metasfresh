@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.tourplanning.model.TourId;
 import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.Services;
 import lombok.NonNull;
@@ -14,23 +15,46 @@ import org.compiere.model.IQuery;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Repository;
 
+import javax.annotation.Nullable;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * The tour instance of a Connect-Transport run (run date and tour type): an active {@code M_Tour_Instance} of an active tour of that
  * tour type, keyed by the run date ({@code DeliveryDate}), without a shipper transportation. A tour instance of a shipper transportation
  * on the same date belongs to the standard tour planning, not to the run.
  * <p>
- * Repository Tables: M_Tour_Instance (read, create, row lock), M_Tour (read)
+ * Repository Tables: M_Tour_Instance (read, create, update, row lock), M_Tour (read)
  * Repository Cluster: CTTourInstanceRepository
  */
 @Repository
 public class CTTourInstanceRepository
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+
+	@NonNull
+	public I_M_Tour_Instance getById(@NonNull final TourInstanceId tourInstanceId)
+	{
+		return InterfaceWrapperHelper.load(tourInstanceId, I_M_Tour_Instance.class);
+	}
+
+	/** Re-reads the record (it may have been changed by the transaction that held a lock the caller waited for). */
+	public void refresh(@NonNull final I_M_Tour_Instance tourInstance)
+	{
+		InterfaceWrapperHelper.refresh(tourInstance);
+	}
+
+	public void save(@NonNull final I_M_Tour_Instance tourInstance)
+	{
+		InterfaceWrapperHelper.saveRecord(tourInstance);
+	}
+
+	@Nullable
+	public I_M_Tour getTourByIdOrNull(@NonNull final TourId tourId)
+	{
+		return InterfaceWrapperHelper.load(tourId, I_M_Tour.class);
+	}
 
 	/** @return the tour instances of the run, ordered by {@code M_Tour_Instance_ID} (normally one) */
 	public List<I_M_Tour_Instance> getByRun(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)

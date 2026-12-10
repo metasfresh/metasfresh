@@ -390,7 +390,7 @@ public class CTLockTest
 		Mockito.when(sendService.send(Mockito.any())).thenReturn(CTSendResult.superseded());
 		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
 		Mockito.when(calendar.getDeliveryDate(Mockito.any(), Mockito.any())).thenReturn(RUN_DATE.plusDays(1));
-		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar);
+		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar, new CTTourInstanceRepository());
 
 		assertThatThrownBy(() -> finalSendNow.sendNow(tourInstance))
 				.isInstanceOf(AdempiereException.class)
@@ -420,7 +420,7 @@ public class CTLockTest
 
 	private CTFinalSendNow newFinalSendNow()
 	{
-		return new CTFinalSendNow(newSendService(), Mockito.mock(CTRunCalendar.class));
+		return new CTFinalSendNow(newSendService(), Mockito.mock(CTRunCalendar.class), new CTTourInstanceRepository());
 	}
 
 	/** the state after a successful final send: stamp on the instance, planning flagged, schedule locked */

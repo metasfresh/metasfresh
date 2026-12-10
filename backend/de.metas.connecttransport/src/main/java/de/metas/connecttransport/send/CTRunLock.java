@@ -6,7 +6,6 @@ import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Component;
@@ -40,7 +39,7 @@ public class CTRunLock
 	public void lock(@NonNull final I_M_Tour_Instance tourInstance)
 	{
 		lockById(TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID()));
-		InterfaceWrapperHelper.refresh(tourInstance);
+		tourInstanceRepository.refresh(tourInstance);
 	}
 
 	/** Blocks until a concurrent holder of the lock has committed; held until the end of the current transaction. */

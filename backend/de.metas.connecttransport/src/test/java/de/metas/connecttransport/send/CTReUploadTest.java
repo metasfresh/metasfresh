@@ -176,7 +176,7 @@ public class CTReUploadTest
 		stampFinalSentAt();
 		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
 		Mockito.when(calendar.isDeliveryOver(Mockito.eq(RUN_DATE), Mockito.eq(CTTourType.NIGHT), Mockito.any())).thenReturn(true);
-		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar);
+		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar, new CTTourInstanceRepository());
 
 		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).isFalse();
 		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance)).isInstanceOf(AdempiereException.class);
@@ -186,7 +186,7 @@ public class CTReUploadTest
 
 	private CTFinalSendNow newFinalSendNow()
 	{
-		return new CTFinalSendNow(sendService, Mockito.mock(CTRunCalendar.class));
+		return new CTFinalSendNow(sendService, Mockito.mock(CTRunCalendar.class), new CTTourInstanceRepository());
 	}
 
 	private void stampFinalSentAt()

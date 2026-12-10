@@ -260,11 +260,11 @@ public class CTSendService
 		}
 
 		// set by the first successful final send only: the picking gate keys on it
-		final I_M_Tour_Instance tourInstance = InterfaceWrapperHelper.load(finalSend.getM_Tour_Instance_ID(), I_M_Tour_Instance.class);
+		final I_M_Tour_Instance tourInstance = tourInstanceRepository.getById(TourInstanceId.ofRepoId(finalSend.getM_Tour_Instance_ID()));
 		if (tourInstance.getCT_FinalSentAt() == null)
 		{
 			tourInstance.setCT_FinalSentAt(SystemTime.asTimestamp());
-			InterfaceWrapperHelper.saveRecord(tourInstance);
+			tourInstanceRepository.save(tourInstance);
 		}
 	}
 
@@ -566,7 +566,7 @@ public class CTSendService
 	public List<JsonCTStop> getStopsJson(@NonNull final CTSendId ctSendId)
 	{
 		final I_CT_Send send = sendRepository.getById(ctSendId);
-		final I_M_Tour_Instance tourInstance = InterfaceWrapperHelper.load(send.getM_Tour_Instance_ID(), I_M_Tour_Instance.class);
+		final I_M_Tour_Instance tourInstance = tourInstanceRepository.getById(TourInstanceId.ofRepoId(send.getM_Tour_Instance_ID()));
 		final CTDueSend dueSend = CTDueSend.builder()
 				.runDate(TimeUtil.asLocalDate(send.getCT_RunDate()))
 				.deliveryDate(TimeUtil.asLocalDate(send.getDeliveryDate()))

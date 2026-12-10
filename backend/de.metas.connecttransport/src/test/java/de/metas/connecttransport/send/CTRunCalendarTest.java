@@ -1,11 +1,11 @@
 package de.metas.connecttransport.send;
 
+import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.organization.OrgId;
 import de.metas.shipping.ShipperId;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
-import de.metas.connecttransport.model.I_CT_Send;
-import de.metas.connecttransport.model.X_CT_Send;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_Calendar;
 import org.compiere.model.I_C_NonBusinessDay;

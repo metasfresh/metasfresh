@@ -4,10 +4,10 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.i18n.AdMessageKey;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.tourplanning.model.TourId;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.exceptions.AdempiereException;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Component;
 
@@ -31,6 +31,7 @@ public class CTFinalSendNow
 
 	@NonNull private final CTSendService sendService;
 	@NonNull private final CTRunCalendar runCalendar;
+	@NonNull private final CTTourInstanceRepository tourInstanceRepository;
 
 	/** @return {@code true} if the tour instance belongs to a Connect-Transport tour (the tour has a {@code CT_TourType}) */
 	public boolean isCTTourInstance(@NonNull final I_M_Tour_Instance tourInstance)
@@ -111,9 +112,10 @@ public class CTFinalSendNow
 	}
 
 	@Nullable
-	private static CTTourType getTourTypeOrNull(final I_M_Tour_Instance tourInstance)
+	private CTTourType getTourTypeOrNull(final I_M_Tour_Instance tourInstance)
 	{
-		final I_M_Tour tour = InterfaceWrapperHelper.load(tourInstance.getM_Tour_ID(), I_M_Tour.class);
+		final TourId tourId = TourId.ofRepoIdOrNull(tourInstance.getM_Tour_ID());
+		final I_M_Tour tour = tourId != null ? tourInstanceRepository.getTourByIdOrNull(tourId) : null;
 		final String code = tour != null ? tour.getCT_TourType() : null;
 		return code != null ? CTTourType.ofCode(code) : null;
 	}
