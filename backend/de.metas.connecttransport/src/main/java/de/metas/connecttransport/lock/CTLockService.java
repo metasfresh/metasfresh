@@ -174,7 +174,7 @@ public class CTLockService
 		}
 	}
 
-	/** (ii): the delivered planning is not touched; the open quantity gets a new current planning. */
+	/** (ii): the delivered planning is not touched; the open quantity gets a new current planning that leaves the run of the delivered one (the next delivery day's run carries it). */
 	private boolean releaseRemainder(final ScheduleAndPlanning candidate)
 	{
 		final I_M_ShipmentSchedule schedule = candidate.schedule;
@@ -189,6 +189,7 @@ public class CTLockService
 				.filter(planning -> planning.getM_Delivery_Planning_ID() != candidate.planning.getM_Delivery_Planning_ID())
 				.orElseThrow(() -> new AdempiereException("No new delivery planning was created for the remainder of " + candidate.getScheduleId()));
 		remainderPlanning.setPlannedLoadedQuantity(qtyOpen.toBigDecimal()); // the interceptor copies it to PlannedDischargeQuantity
+		remainderPlanning.setCT_ReEntryFromRunDate(candidate.planning.getCT_RunDate()); // the delivered planning keeps its run date: no later send of that run carries the remainder
 		InterfaceWrapperHelper.saveRecord(remainderPlanning);
 
 		schedule.setIsCT_Locked(false);

@@ -163,6 +163,24 @@ public class CTLockServiceTest
 		Mockito.verify(commentsRepository, Mockito.times(1)).createCommentEntry(anyString(), any());
 	}
 
+	/** The remainder of a delivered order leaves the run of the delivered stop: no later send of that run carries it, the next run does. */
+	@Test
+	public void caseII_remainderLeavesTheRunOfTheDeliveredPlanning()
+	{
+		final I_M_ShipmentSchedule schedule = newSchedule(4, 2, true, true);
+		final I_M_Delivery_Planning delivered = newPlanning(schedule, X_M_Delivery_Planning.CT_STATUS_D);
+		delivered.setCT_RunDate(TimeUtil.asTimestamp(MON));
+		saveRecord(delivered);
+
+		service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "remainder");
+
+		final I_M_Delivery_Planning remainder = plannings(schedule).get(1);
+		assertThat(remainder.getM_Delivery_Planning_ID()).isNotEqualTo(delivered.getM_Delivery_Planning_ID());
+		assertThat(TimeUtil.asLocalDate(remainder.getCT_ReEntryFromRunDate())).as("the run the order leaves").isEqualTo(MON);
+		refresh(delivered);
+		assertThat(delivered.getCT_ReEntryFromRunDate()).as("the delivered planning is not touched").isNull();
+	}
+
 	// ---------------------------------------------------------------- (iii)
 
 	@Test
