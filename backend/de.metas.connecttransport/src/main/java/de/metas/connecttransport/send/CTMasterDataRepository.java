@@ -43,7 +43,7 @@ public class CTMasterDataRepository
 	 * @return the records, in the current (thread-inherited) transaction; an id without record is missing
 	 */
 	@NonNull
-	public <T> CTRecordsById<T> getByIds(@NonNull final Collection<? extends RepoIdAware> ids, @NonNull final Class<T> modelClass)
+	public <ID extends RepoIdAware, T> CTRecordsById<ID, T> getByIds(@NonNull final Collection<ID> ids, @NonNull final Class<T> modelClass)
 	{
 		final ImmutableSet<Integer> repoIds = ids.stream()
 				.filter(Objects::nonNull)

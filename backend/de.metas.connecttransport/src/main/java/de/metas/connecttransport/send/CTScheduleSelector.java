@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import de.metas.bpartner.BPartnerId;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -159,7 +160,7 @@ public class CTScheduleSelector
 	 */
 	public ImmutableMap<ShipmentScheduleId, CTScheduleLine> getLines(@NonNull final Collection<ShipmentScheduleId> scheduleIds, @NonNull final CTDueSend dueSend)
 	{
-		final CTRecordsById<I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(scheduleIds, I_M_ShipmentSchedule.class);
+		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(scheduleIds, I_M_ShipmentSchedule.class);
 		final MasterData masterData = loadMasterData(schedules.getRecords());
 
 		final Map<ShipmentScheduleId, CTScheduleLine> lines = new LinkedHashMap<>();
@@ -299,7 +300,7 @@ public class CTScheduleSelector
 	/** The orders, delivery locations, partners, products, product categories and warehouses of the given schedules: one query per table. */
 	private MasterData loadMasterData(final Collection<I_M_ShipmentSchedule> schedules)
 	{
-		final CTRecordsById<I_M_Product> products = masterDataRepository.getByIds(
+		final CTRecordsById<ProductId, I_M_Product> products = masterDataRepository.getByIds(
 				schedules.stream().map(schedule -> ProductId.ofRepoIdOrNull(schedule.getM_Product_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
 				I_M_Product.class);
 
@@ -327,11 +328,11 @@ public class CTScheduleSelector
 	@Builder
 	private static class MasterData
 	{
-		@NonNull CTRecordsById<I_C_Order> orders;
-		@NonNull CTRecordsById<I_C_BPartner_Location> locations;
-		@NonNull CTRecordsById<I_C_BPartner> bpartners;
-		@NonNull CTRecordsById<I_M_Product> products;
-		@NonNull CTRecordsById<I_M_Product_Category> categories;
-		@NonNull CTRecordsById<I_M_Warehouse> warehouses;
+		@NonNull CTRecordsById<OrderId, I_C_Order> orders;
+		@NonNull CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations;
+		@NonNull CTRecordsById<BPartnerId, I_C_BPartner> bpartners;
+		@NonNull CTRecordsById<ProductId, I_M_Product> products;
+		@NonNull CTRecordsById<ProductCategoryId, I_M_Product_Category> categories;
+		@NonNull CTRecordsById<WarehouseId, I_M_Warehouse> warehouses;
 	}
 }

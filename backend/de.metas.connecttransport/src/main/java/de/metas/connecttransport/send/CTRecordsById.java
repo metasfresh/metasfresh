@@ -10,8 +10,10 @@ import javax.annotation.Nullable;
 
 /**
  * Records of one table, loaded in bulk by {@link CTMasterDataRepository#getByIds}; {@link #get} fails for an id that was not found.
+ *
+ * @param <ID> the id type of the table
  */
-public final class CTRecordsById<T>
+public final class CTRecordsById<ID extends RepoIdAware, T>
 {
 	@NonNull private final ImmutableMap<Integer, T> recordsById;
 	@NonNull private final Class<T> modelClass;
@@ -23,7 +25,7 @@ public final class CTRecordsById<T>
 	}
 
 	@NonNull
-	public T get(@NonNull final RepoIdAware id)
+	public T get(@NonNull final ID id)
 	{
 		final T record = recordsById.get(id.getRepoId());
 		if (record == null)
@@ -34,7 +36,7 @@ public final class CTRecordsById<T>
 	}
 
 	@Nullable
-	public T getOrNull(@Nullable final RepoIdAware id)
+	public T getOrNull(@Nullable final ID id)
 	{
 		return id != null ? recordsById.get(id.getRepoId()) : null;
 	}

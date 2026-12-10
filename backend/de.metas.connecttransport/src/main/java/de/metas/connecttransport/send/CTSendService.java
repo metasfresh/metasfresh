@@ -241,7 +241,7 @@ public class CTSendService
 	private void lockFinallySentRun(final I_CT_Send finalSend)
 	{
 		final List<I_M_Delivery_Planning> plannings = queryPlanningsOfFile(finalSend).list(I_M_Delivery_Planning.class);
-		final CTRecordsById<I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(
+		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(
 				plannings.stream().map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
 				I_M_ShipmentSchedule.class);
 		for (final I_M_Delivery_Planning planning : plannings)
@@ -433,7 +433,7 @@ public class CTSendService
 				.distinct()
 				.collect(ImmutableList.toImmutableList());
 
-		final CTRecordsById<I_M_ShipmentSchedule> finallySentSchedules = masterDataRepository.getByIds(finallySentScheduleIds, I_M_ShipmentSchedule.class);
+		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> finallySentSchedules = masterDataRepository.getByIds(finallySentScheduleIds, I_M_ShipmentSchedule.class);
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> finallySentCurrentPlannings = planningEnsurer.getCurrentPlannings(finallySentScheduleIds);
 		final ImmutableList<ShipmentScheduleId> stillOpen = finallySentScheduleIds.stream()
 				.filter(scheduleId -> isScheduleOpen(finallySentSchedules.getOrNull(scheduleId)))
@@ -514,7 +514,7 @@ public class CTSendService
 				.distinct()
 				.collect(ImmutableList.toImmutableList());
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> plannings = planningEnsurer.ensureCurrentPlannings(scheduleIds);
-		final CTRecordsById<I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(scheduleIds, I_M_ShipmentSchedule.class);
+		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(scheduleIds, I_M_ShipmentSchedule.class);
 
 		for (final CTStop stop : stops)
 		{

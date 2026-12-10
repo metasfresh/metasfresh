@@ -1,5 +1,7 @@
 package de.metas.connecttransport.send;
 
+import de.metas.inout.ShipmentScheduleId;
+import de.metas.bpartner.BPartnerLocationId;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -36,17 +38,17 @@ import java.util.Set;
 @Builder
 class CTStopsMasterData
 {
-	@NonNull CTRecordsById<I_M_ShipmentSchedule> schedules;
-	@NonNull CTRecordsById<I_M_Shipper> shippers;
-	@NonNull CTRecordsById<I_C_BPartner_Location> locations;
-	@NonNull CTRecordsById<I_C_BPartner> bpartners;
-	@NonNull CTRecordsById<I_C_Location> addresses;
-	@NonNull CTRecordsById<I_C_Country> countries;
-	@NonNull CTRecordsById<I_M_Warehouse> warehouses;
+	@NonNull CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules;
+	@NonNull CTRecordsById<ShipperId, I_M_Shipper> shippers;
+	@NonNull CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations;
+	@NonNull CTRecordsById<BPartnerId, I_C_BPartner> bpartners;
+	@NonNull CTRecordsById<LocationId, I_C_Location> addresses;
+	@NonNull CTRecordsById<CountryId, I_C_Country> countries;
+	@NonNull CTRecordsById<WarehouseId, I_M_Warehouse> warehouses;
 	/** for the tour of the send */
 	@NonNull ImmutableMap<WarehouseId, I_CT_DepotTimeWindow> depotTimeWindows;
-	@NonNull CTRecordsById<I_M_Product> products;
-	@NonNull CTRecordsById<I_C_OrderLine> orderLines;
+	@NonNull CTRecordsById<ProductId, I_M_Product> products;
+	@NonNull CTRecordsById<OrderLineId, I_C_OrderLine> orderLines;
 
 	@Nullable
 	String getCountryCodeOrNull(@Nullable final I_C_Location address)
@@ -61,16 +63,16 @@ class CTStopsMasterData
 	/** Everything the given stops need, with one query per table (and one for the depot time windows of the tour). */
 	static CTStopsMasterData load(@NonNull final List<CTStop> stops, @NonNull final TourId tourId, @NonNull final CTMasterDataRepository masterDataRepository)
 	{
-		final CTRecordsById<I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(
+		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(
 				stops.stream().flatMap(stop -> stop.getItems().stream()).map(CTStopItem::getShipmentScheduleId).collect(ImmutableSet.toImmutableSet()),
 				I_M_ShipmentSchedule.class);
-		final CTRecordsById<I_C_BPartner_Location> locations = masterDataRepository.getByIds(
+		final CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations = masterDataRepository.getByIds(
 				stops.stream().map(CTStop::getBpartnerLocationId).collect(ImmutableSet.toImmutableSet()),
 				I_C_BPartner_Location.class);
-		final CTRecordsById<I_M_Warehouse> warehouses = masterDataRepository.getByIds(
+		final CTRecordsById<WarehouseId, I_M_Warehouse> warehouses = masterDataRepository.getByIds(
 				stops.stream().map(CTStop::getWarehouseId).collect(ImmutableSet.toImmutableSet()),
 				I_M_Warehouse.class);
-		final CTRecordsById<I_M_Product> products = masterDataRepository.getByIds(
+		final CTRecordsById<ProductId, I_M_Product> products = masterDataRepository.getByIds(
 				schedules.getRecords().stream().map(schedule -> ProductId.ofRepoIdOrNull(schedule.getM_Product_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
 				I_M_Product.class);
 
@@ -81,7 +83,7 @@ class CTStopsMasterData
 		final Set<LocationId> addressIds = new LinkedHashSet<>();
 		locations.getRecords().forEach(location -> addIfNotNull(addressIds, LocationId.ofRepoIdOrNull(location.getC_Location_ID())));
 		warehouses.getRecords().forEach(warehouse -> addIfNotNull(addressIds, LocationId.ofRepoIdOrNull(warehouse.getC_Location_ID())));
-		final CTRecordsById<I_C_Location> addresses = masterDataRepository.getByIds(addressIds, I_C_Location.class);
+		final CTRecordsById<LocationId, I_C_Location> addresses = masterDataRepository.getByIds(addressIds, I_C_Location.class);
 
 		return CTStopsMasterData.builder()
 				.schedules(schedules)
