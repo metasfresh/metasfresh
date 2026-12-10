@@ -3,6 +3,7 @@ package de.metas.handlingunits.picking.job.repository;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterables;
 import de.metas.bpartner.BPartnerId;
 import de.metas.dao.ValueRestriction;
 import de.metas.document.DocumentNoFilter;
@@ -109,12 +110,18 @@ public class PickingJobRepository
 			return ImmutableSet.of();
 		}
 
-		return queryBL
-				.createQueryBuilder(I_M_Picking_Job_Line.class)
-				.addInArrayFilter(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, scheduleIds)
-				.addOnlyActiveRecordsFilter()
-				.create()
-				.listDistinctAsImmutableSet(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, ShipmentScheduleId.class);
+		// at most 30000 ids per query: the PostgreSQL JDBC driver allows at most 32767 bind parameters per statement
+		final ImmutableSet.Builder<ShipmentScheduleId> result = ImmutableSet.builder();
+		for (final List<ShipmentScheduleId> chunk : Iterables.partition(ImmutableSet.copyOf(scheduleIds), 30000))
+		{
+			result.addAll(queryBL
+					.createQueryBuilder(I_M_Picking_Job_Line.class)
+					.addInArrayFilter(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, chunk)
+					.addOnlyActiveRecordsFilter()
+					.create()
+					.listDistinctAsImmutableSet(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, ShipmentScheduleId.class));
+		}
+		return result.build();
 	}
 
 	/**
