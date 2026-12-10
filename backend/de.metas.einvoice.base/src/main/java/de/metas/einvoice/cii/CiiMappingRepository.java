@@ -26,7 +26,7 @@ import javax.annotation.Nullable;
  * <p>Repository Tables: C_DocType, M_Product, C_UOM, C_Tax, C_Location, C_Country,
  * C_Currency, C_Invoice.
  *
- * <p>Repository Cluster: CiiMappingRepository only — these are read-only FK lookups for CII
+ * <p>Repository Cluster: CiiMappingRepository, CTMasterDataRepository (also a read-only lookup of C_Country) — these are read-only FK lookups for CII
  * serialisation; write operations on these tables belong to their authoritative DAOs
  * (IDocTypeDAO, IProductDAO, ITaxDAO, etc.).
  *

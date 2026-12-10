@@ -105,7 +105,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 
 /**
  * Repository Tables: M_Product, M_Product_Category, M_Product_SupplierApproval_Norm
- * Repository Cluster: product master data
+ * Repository Cluster: product master data, CTMasterDataRepository (reads M_Product_Category by id in transaction)
  * <p>
  * Also reads C_OrderLine / C_InvoiceLine / M_InOutLine / M_CostDetail, but only to answer
  * {@link #isProductUsed(de.metas.product.ProductId)} — it owns none of those tables.

@@ -41,7 +41,7 @@ import java.util.Set;
 
 /**
  * Repository Tables: M_Shipper
- * Repository Cluster: ShipperRepository, ShipperConfigRepository
+ * Repository Cluster: ShipperRepository, ShipperConfigRepository, CTMasterDataRepository (reads M_Shipper by id in transaction, also inactive ones)
  */
 @Repository
 public class ShipperRepository
