@@ -106,5 +106,10 @@ Feature: EDI DESADV per-shipment export carries the shipment delivery-note numbe
       | C_BPartner_ID.Identifier | OPT.IsEdiDesadvRecipient | OPT.EdiDesadvRecipientGLN | OPT.DeliveryRule |
       | 2156425                  | false                    | null                      | null             |
 
+    # Reset the location GLN so sibling features on this executor that use location 2205175 don't see a leaked GLN.
+    And update C_BPartner_Location:
+      | C_BPartner_Location_ID.Identifier | OPT.GLN |
+      | 2205175                           | null    |
+
     # Restore aggregated DESADV mode so sibling DESADV features on this executor start from the default.
     And metasfresh is configured for One-DESADV-Per-Shipment
