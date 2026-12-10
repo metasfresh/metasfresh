@@ -573,6 +573,48 @@ public interface I_M_InOut_Desadv_V
 	String COLUMNNAME_Processing = "Processing";
 
 	/**
+	 * Set Versandpapier-Nr..
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setShipmentDocumentNo (@Nullable java.lang.String ShipmentDocumentNo);
+
+	/**
+	 * Get Versandpapier-Nr..
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getShipmentDocumentNo();
+
+	ModelColumn<I_M_InOut_Desadv_V, Object> COLUMN_ShipmentDocumentNo = new ModelColumn<>(I_M_InOut_Desadv_V.class, "ShipmentDocumentNo", null);
+	String COLUMNNAME_ShipmentDocumentNo = "ShipmentDocumentNo";
+
+	/**
+	 * Set shipment_documentno.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setShipment_DocumentNo (@Nullable java.lang.String Shipment_DocumentNo);
+
+	/**
+	 * Get shipment_documentno.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getShipment_DocumentNo();
+
+	ModelColumn<I_M_InOut_Desadv_V, Object> COLUMN_Shipment_DocumentNo = new ModelColumn<>(I_M_InOut_Desadv_V.class, "Shipment_DocumentNo", null);
+	String COLUMNNAME_Shipment_DocumentNo = "Shipment_DocumentNo";
+
+	/**
 	 * Set SumDeliveredInStockingUOM.
 	 *
 	 * <br>Type: Number

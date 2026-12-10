@@ -344,6 +344,30 @@ public class X_M_InOut_Desadv_V extends org.compiere.model.PO implements I_M_InO
 	}
 
 	@Override
+	public void setShipmentDocumentNo (final @Nullable java.lang.String ShipmentDocumentNo)
+	{
+		set_ValueNoCheck (COLUMNNAME_ShipmentDocumentNo, ShipmentDocumentNo);
+	}
+
+	@Override
+	public java.lang.String getShipmentDocumentNo()
+	{
+		return get_ValueAsString(COLUMNNAME_ShipmentDocumentNo);
+	}
+
+	@Override
+	public void setShipment_DocumentNo (final @Nullable java.lang.String Shipment_DocumentNo)
+	{
+		set_ValueNoCheck (COLUMNNAME_Shipment_DocumentNo, Shipment_DocumentNo);
+	}
+
+	@Override
+	public java.lang.String getShipment_DocumentNo()
+	{
+		return get_ValueAsString(COLUMNNAME_Shipment_DocumentNo);
+	}
+
+	@Override
 	public void setSumDeliveredInStockingUOM (final @Nullable BigDecimal SumDeliveredInStockingUOM)
 	{
 		set_ValueNoCheck (COLUMNNAME_SumDeliveredInStockingUOM, SumDeliveredInStockingUOM);
