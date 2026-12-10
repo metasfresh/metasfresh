@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.collect.ImmutableList;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.deliveryplanning.DeliveryPlanningAllocRepository;
 import de.metas.deliveryplanning.DeliveryPlanningId;
@@ -45,6 +46,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
@@ -429,6 +431,47 @@ public class CTScheduleSelectorTest
 		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_M_Delivery_Planning.class).create().count()).isEqualTo(2);
 	}
 
+	/** Several schedules at once: per schedule its newest planning, a planning created only for the schedule that had none. */
+	@Test
+	public void ensureCurrentPlannings_ofSeveralSchedules_newestPerSchedule_createsOnlyTheMissingOne()
+	{
+		final ScheduleBuilder withTwo = schedule();
+		final ScheduleBuilder withOne = schedule();
+		final ScheduleBuilder withNone = schedule();
+		planning(withTwo, X_M_Delivery_Planning.CT_STATUS_D, false);
+		final I_M_Delivery_Planning newestOfFirst = planning(withTwo, null, false);
+		final I_M_Delivery_Planning onlyOfSecond = planning(withOne, null, false);
+
+		final Map<ShipmentScheduleId, I_M_Delivery_Planning> plannings = planningEnsurer.ensureCurrentPlannings(
+				ImmutableList.of(withTwo.id(), withOne.id(), withNone.id(), withTwo.id()));
+
+		assertThat(plannings).containsOnlyKeys(withTwo.id(), withOne.id(), withNone.id());
+		assertThat(plannings.get(withTwo.id()).getM_Delivery_Planning_ID()).isEqualTo(newestOfFirst.getM_Delivery_Planning_ID());
+		assertThat(plannings.get(withOne.id()).getM_Delivery_Planning_ID()).isEqualTo(onlyOfSecond.getM_Delivery_Planning_ID());
+		assertThat(plannings.get(withNone.id()).getM_ShipmentSchedule_ID()).isEqualTo(withNone.id().getRepoId());
+		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_M_Delivery_Planning.class).create().count()).as("one created").isEqualTo(4);
+		assertThat(planningEnsurer.getCurrentPlannings(ImmutableList.of(withNone.id())).get(withNone.id()).getM_Delivery_Planning_ID())
+				.as("idempotent").isEqualTo(plannings.get(withNone.id()).getM_Delivery_Planning_ID());
+	}
+
+	/** The lines of several schedules in the order asked for; a schedule whose warehouse has no CT_PlaceId has none. */
+	@Test
+	public void getLines_ofSeveralSchedules_inTheGivenOrder_withoutTheOneWithoutPlaceId()
+	{
+		final ScheduleBuilder first = schedule();
+		final ScheduleBuilder second = schedule();
+		final I_M_Warehouse noDepotWarehouse = newInstance(I_M_Warehouse.class);
+		noDepotWarehouse.setValue("NODEPOT");
+		noDepotWarehouse.setName("No depot");
+		saveRecord(noDepotWarehouse);
+		final ScheduleBuilder noPlaceId = schedule().warehouse(noDepotWarehouse);
+
+		final Map<ShipmentScheduleId, CTScheduleLine> lines = selector.getLines(ImmutableList.of(second.id(), noPlaceId.id(), first.id()), dueSend(CTTourType.NIGHT));
+
+		assertThat(lines.keySet()).containsExactly(second.id(), first.id());
+		assertThat(lines.get(first.id()).getShipmentScheduleId()).isEqualTo(first.id());
+	}
+
 	// ---------------------------------------------------------------- helpers
 
 	private CTSelection select()
@@ -438,13 +481,18 @@ public class CTScheduleSelectorTest
 
 	private CTSelection select(final CTTourType tourType)
 	{
-		return selector.select(CTDueSend.builder()
+		return selector.select(dueSend(tourType));
+	}
+
+	private static CTDueSend dueSend(final CTTourType tourType)
+	{
+		return CTDueSend.builder()
 				.runDate(RUN_DATE)
 				.deliveryDate(tourType.isNight() ? NIGHT_DELIVERY_DATE : DELIVERY_DATE) // Nachttour as CTRunCalendar (X + 1); Tagtour: a hand-fed date, only the tour type matters for the DAY tests
 				.tourType(tourType)
 				.isFinal(false)
 				.slotStart(Instant.parse("2026-11-23T05:30:00Z"))
-				.build());
+				.build();
 	}
 
 	private I_M_Shipper shipper(final boolean ctEnabled)

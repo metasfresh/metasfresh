@@ -22,6 +22,8 @@ import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
+import de.metas.util.lang.RepoIdAwares;
+import lombok.Builder;
 import de.metas.common.util.CoalesceUtil;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +44,7 @@ import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_Shipper;
 import org.compiere.model.I_M_Warehouse;
 import org.compiere.model.X_M_Delivery_Planning;
+import org.adempiere.warehouse.WarehouseId;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
@@ -57,7 +60,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -249,26 +251,25 @@ public class CTSendService
 	 */
 	private void lockFinallySentRun(final I_CT_Send finalSend)
 	{
-		queryPlanningsOfFile(finalSend)
-				.stream(I_M_Delivery_Planning.class)
-				.forEach(planning -> {
-					if (!planning.isCT_FinalSent())
-					{
-						planning.setIsCT_FinalSent(true);
-						InterfaceWrapperHelper.saveRecord(planning);
-					}
+		final List<I_M_Delivery_Planning> plannings = queryPlanningsOfFile(finalSend).list(I_M_Delivery_Planning.class);
+		final ImmutableMap<Integer, I_M_ShipmentSchedule> schedulesById = CTBulkLoader.loadByIds(
+				plannings.stream().map(I_M_Delivery_Planning::getM_ShipmentSchedule_ID).collect(ImmutableSet.toImmutableSet()),
+				I_M_ShipmentSchedule.class);
+		for (final I_M_Delivery_Planning planning : plannings)
+		{
+			if (!planning.isCT_FinalSent())
+			{
+				planning.setIsCT_FinalSent(true);
+				InterfaceWrapperHelper.saveRecord(planning);
+			}
 
-					final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID());
-					if (scheduleId != null)
-					{
-						final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(scheduleId, I_M_ShipmentSchedule.class);
-						if (!schedule.isCT_Locked())
-						{
-							schedule.setIsCT_Locked(true);
-							InterfaceWrapperHelper.saveRecord(schedule);
-						}
-					}
-				});
+			final I_M_ShipmentSchedule schedule = schedulesById.get(planning.getM_ShipmentSchedule_ID());
+			if (schedule != null && !schedule.isCT_Locked())
+			{
+				schedule.setIsCT_Locked(true);
+				InterfaceWrapperHelper.saveRecord(schedule);
+			}
+		}
 
 		// set by the first successful final send only: the picking gate keys on it
 		final I_M_Tour_Instance tourInstance = InterfaceWrapperHelper.load(finalSend.getM_Tour_Instance_ID(), I_M_Tour_Instance.class);
@@ -425,7 +426,7 @@ public class CTSendService
 		final Map<ShipmentScheduleId, CTScheduleLine> lines = new LinkedHashMap<>();
 		final Set<ShipmentScheduleId> warehouseWithoutPlaceId = new LinkedHashSet<>();
 
-		queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+		final ImmutableList<ShipmentScheduleId> finallySentScheduleIds = queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(dueSend.getRunDate()))
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, dueSend.getTourType().getCode())
@@ -436,24 +437,34 @@ public class CTSendService
 				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
 				.filter(Objects::nonNull)
 				.distinct()
-				.filter(CTSendService::isScheduleOpen)
-				.filter(scheduleId -> isInReUpload(scheduleId, dueSend))
-				.forEach(scheduleId -> {
-					final Optional<CTScheduleLine> line = scheduleSelector.getLine(scheduleId, dueSend);
-					if (line.isPresent())
-					{
-						lines.putIfAbsent(scheduleId, line.get());
-					}
-					else
-					{
-						warehouseWithoutPlaceId.add(scheduleId);
-					}
-				});
+				.collect(ImmutableList.toImmutableList());
+
+		final ImmutableMap<Integer, I_M_ShipmentSchedule> finallySentSchedules = CTBulkLoader.loadByIds(RepoIdAwares.asRepoIds(finallySentScheduleIds), I_M_ShipmentSchedule.class);
+		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> finallySentCurrentPlannings = planningEnsurer.getCurrentPlannings(finallySentScheduleIds);
+		final ImmutableList<ShipmentScheduleId> stillOpen = finallySentScheduleIds.stream()
+				.filter(scheduleId -> isScheduleOpen(finallySentSchedules.get(scheduleId.getRepoId())))
+				.filter(scheduleId -> isInReUpload(finallySentCurrentPlannings.get(scheduleId), dueSend))
+				.collect(ImmutableList.toImmutableList());
+		final ImmutableMap<ShipmentScheduleId, CTScheduleLine> stillOpenLines = scheduleSelector.getLines(stillOpen, dueSend);
+		for (final ShipmentScheduleId scheduleId : stillOpen)
+		{
+			final CTScheduleLine line = stillOpenLines.get(scheduleId);
+			if (line != null)
+			{
+				lines.putIfAbsent(scheduleId, line);
+			}
+			else
+			{
+				warehouseWithoutPlaceId.add(scheduleId);
+			}
+		}
 
 		// the selector already skips finally sent and CT-delivered plannings
 		final CTSelection due = scheduleSelector.select(dueSend);
+		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> dueCurrentPlannings = planningEnsurer.getCurrentPlannings(
+				due.getSelected().stream().map(CTScheduleLine::getShipmentScheduleId).collect(ImmutableList.toImmutableList()));
 		due.getSelected().stream()
-				.filter(line -> isInReUpload(line.getShipmentScheduleId(), dueSend))
+				.filter(line -> isInReUpload(dueCurrentPlannings.get(line.getShipmentScheduleId()), dueSend))
 				.forEach(line -> lines.putIfAbsent(line.getShipmentScheduleId(), line));
 
 		warehouseWithoutPlaceId.addAll(due.getWarehouseWithoutPlaceId());
@@ -461,28 +472,33 @@ public class CTSendService
 		return new CTSelection(ImmutableList.copyOf(lines.values()), due.getNotSendableAddress(), ImmutableList.copyOf(warehouseWithoutPlaceId));
 	}
 
-	private static boolean isScheduleOpen(final ShipmentScheduleId scheduleId)
+	private static boolean isScheduleOpen(@Nullable final I_M_ShipmentSchedule schedule)
 	{
-		final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(scheduleId, I_M_ShipmentSchedule.class);
+		if (schedule == null)
+		{
+			throw new AdempiereException("Shipment schedule of a finally sent planning not found");
+		}
 		return !schedule.isProcessed() && !schedule.isClosed();
 	}
 
-	/** {@code false} if the current planning was reported delivered / cancelled by CT, or left this run (released, CT cancel / failure). */
-	private boolean isInReUpload(final ShipmentScheduleId scheduleId, final CTDueSend dueSend)
+	/**
+	 * @param currentPlanning the current planning of the schedule, {@code null} if it has none
+	 * @return {@code false} if the current planning was reported delivered / cancelled by CT, or left this run (released, CT cancel / failure).
+	 */
+	private static boolean isInReUpload(@Nullable final I_M_Delivery_Planning currentPlanning, final CTDueSend dueSend)
 	{
-		final I_M_Delivery_Planning planning = planningEnsurer.getCurrentPlanning(scheduleId).orElse(null);
-		if (planning == null)
+		if (currentPlanning == null)
 		{
 			return true;
 		}
 
-		final String ctStatus = planning.getCT_Status();
+		final String ctStatus = currentPlanning.getCT_Status();
 		if (X_M_Delivery_Planning.CT_STATUS_D.equals(ctStatus) || X_M_Delivery_Planning.CT_STATUS_C.equals(ctStatus))
 		{
 			return false;
 		}
 
-		final LocalDate reEntryFromRunDate = TimeUtil.asLocalDate(planning.getCT_ReEntryFromRunDate());
+		final LocalDate reEntryFromRunDate = TimeUtil.asLocalDate(currentPlanning.getCT_ReEntryFromRunDate());
 		return !dueSend.getRunDate().equals(reEntryFromRunDate);
 	}
 
@@ -495,12 +511,21 @@ public class CTSendService
 		final Timestamp runDate = TimeUtil.asTimestamp(dueSend.getRunDate());
 		final Set<Integer> keyedPlanningIds = new LinkedHashSet<>();
 
+		// read once per send, inside the send transaction after the run's lock was taken (fresh state), not per stop item
+		final ImmutableList<ShipmentScheduleId> scheduleIds = stops.stream()
+				.flatMap(stop -> stop.getItems().stream())
+				.map(CTStopItem::getShipmentScheduleId)
+				.distinct()
+				.collect(ImmutableList.toImmutableList());
+		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> plannings = planningEnsurer.ensureCurrentPlannings(scheduleIds);
+		final ImmutableMap<Integer, I_M_ShipmentSchedule> schedulesById = CTBulkLoader.loadByIds(RepoIdAwares.asRepoIds(scheduleIds), I_M_ShipmentSchedule.class);
+
 		for (final CTStop stop : stops)
 		{
 			for (final CTStopItem item : stop.getItems())
 			{
-				final int planningId = planningEnsurer.ensureCurrentPlanning(item.getShipmentScheduleId()).getRepoId();
-				final I_M_Delivery_Planning planning = InterfaceWrapperHelper.load(planningId, I_M_Delivery_Planning.class);
+				final I_M_Delivery_Planning planning = plannings.get(item.getShipmentScheduleId());
+				final int planningId = planning.getM_Delivery_Planning_ID();
 
 				// a planning sent for another run (or whose stop changed) starts without tour (stale tour must never open the gate)
 				final boolean sentBefore = planning.getCT_StopKey() != null;
@@ -528,7 +553,7 @@ public class CTSendService
 				InterfaceWrapperHelper.saveRecord(planning);
 				keyedPlanningIds.add(planningId);
 
-				final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(item.getShipmentScheduleId(), I_M_ShipmentSchedule.class);
+				final I_M_ShipmentSchedule schedule = schedulesById.get(item.getShipmentScheduleId().getRepoId());
 				if (!schedule.isCT_Relevant())
 				{
 					schedule.setIsCT_Relevant(true);
@@ -611,53 +636,105 @@ public class CTSendService
 				.slotStart(send.getCT_SlotStart() != null ? send.getCT_SlotStart().toInstant() : Instant.EPOCH)
 				.build();
 
-		final ImmutableList<CTScheduleLine> lines = queryPlanningsOfFile(send)
+		final ImmutableList<ShipmentScheduleId> scheduleIds = queryPlanningsOfFile(send)
 				.stream(I_M_Delivery_Planning.class)
 				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
 				.filter(Objects::nonNull)
 				.distinct()
-				.map(scheduleId -> scheduleSelector.getLine(scheduleId, dueSend))
-				.filter(Optional::isPresent)
-				.map(Optional::get)
 				.collect(ImmutableList.toImmutableList());
+		final ImmutableList<CTScheduleLine> lines = ImmutableList.copyOf(scheduleSelector.getLines(scheduleIds, dueSend).values());
 
 		final List<CTStop> stops = stopBuilder.build(lines);
 		final ImmutableMap<BPartnerId, String> invoiceEmails = invoiceEmailSource.getInvoiceEmails(
 				stops.stream().map(stop -> stop.getBpartnerLocationId().getBpartnerId()).collect(ImmutableSet.toImmutableSet()));
+		final StopsMasterData masterData = loadStopsMasterData(stops, tourInstance.getM_Tour_ID());
 		return stops.stream()
-				.map(stop -> toJson(stop, tourInstance.getM_Tour_ID(), invoiceEmails))
+				.map(stop -> toJson(stop, invoiceEmails, masterData))
 				.collect(Collectors.toList());
 	}
 
-	private JsonCTStop toJson(final CTStop stop, final int tourId, final Map<BPartnerId, String> invoiceEmails)
+	/** Everything the stops of one file need, with one query per table (and one for the depot time windows of the tour). */
+	private StopsMasterData loadStopsMasterData(final List<CTStop> stops, final int tourId)
+	{
+		final ImmutableMap<Integer, I_M_ShipmentSchedule> schedules = CTBulkLoader.loadByIds(
+				stops.stream().flatMap(stop -> stop.getItems().stream()).map(item -> item.getShipmentScheduleId().getRepoId()).collect(ImmutableSet.toImmutableSet()),
+				I_M_ShipmentSchedule.class);
+		final ImmutableMap<Integer, I_C_BPartner_Location> locations = CTBulkLoader.loadByIds(
+				stops.stream().map(stop -> stop.getBpartnerLocationId().getRepoId()).collect(ImmutableSet.toImmutableSet()),
+				I_C_BPartner_Location.class);
+		final ImmutableMap<Integer, I_M_Warehouse> warehouses = CTBulkLoader.loadByIds(
+				stops.stream().map(stop -> stop.getWarehouseId().getRepoId()).collect(ImmutableSet.toImmutableSet()),
+				I_M_Warehouse.class);
+		final ImmutableMap<Integer, I_M_Product> products = CTBulkLoader.loadByIds(
+				schedules.values().stream().map(I_M_ShipmentSchedule::getM_Product_ID).collect(ImmutableSet.toImmutableSet()),
+				I_M_Product.class);
+
+		final Set<Integer> bpartnerIds = new LinkedHashSet<>();
+		stops.forEach(stop -> bpartnerIds.add(stop.getBpartnerLocationId().getBpartnerId().getRepoId()));
+		products.values().forEach(product -> bpartnerIds.add(product.getManufacturer_ID())); // the brand
+
+		final Set<Integer> addressIds = new LinkedHashSet<>();
+		locations.values().forEach(location -> addressIds.add(location.getC_Location_ID()));
+		warehouses.values().forEach(warehouse -> addressIds.add(warehouse.getC_Location_ID()));
+		final ImmutableMap<Integer, I_C_Location> addresses = CTBulkLoader.loadByIds(addressIds, I_C_Location.class);
+
+		final Map<Integer, I_CT_DepotTimeWindow> depotTimeWindows = new LinkedHashMap<>();
+		if (!warehouses.isEmpty())
+		{
+			queryBL.createQueryBuilder(I_CT_DepotTimeWindow.class)
+					.addOnlyActiveRecordsFilter()
+					.addInArrayFilter(I_CT_DepotTimeWindow.COLUMNNAME_M_Warehouse_ID, warehouses.keySet())
+					.addEqualsFilter(I_CT_DepotTimeWindow.COLUMNNAME_M_Tour_ID, tourId)
+					.create()
+					.stream(I_CT_DepotTimeWindow.class)
+					// unique per warehouse and tour (index CT_DepotTimeWindow_Warehouse_Tour)
+					.forEach(window -> depotTimeWindows.putIfAbsent(window.getM_Warehouse_ID(), window));
+		}
+
+		return StopsMasterData.builder()
+				.schedules(schedules)
+				.shippers(CTBulkLoader.loadByIds(
+						schedules.values().stream().map(I_M_ShipmentSchedule::getM_Shipper_ID).collect(ImmutableSet.toImmutableSet()),
+						I_M_Shipper.class))
+				.locations(locations)
+				.bpartners(CTBulkLoader.loadByIds(bpartnerIds, I_C_BPartner.class))
+				.addresses(addresses)
+				.countries(CTBulkLoader.loadByIds(
+						addresses.values().stream().map(I_C_Location::getC_Country_ID).collect(ImmutableSet.toImmutableSet()),
+						I_C_Country.class))
+				.warehouses(warehouses)
+				.depotTimeWindows(ImmutableMap.copyOf(depotTimeWindows))
+				.products(products)
+				.orderLines(CTBulkLoader.loadByIds(
+						schedules.values().stream().map(I_M_ShipmentSchedule::getC_OrderLine_ID).collect(ImmutableSet.toImmutableSet()),
+						I_C_OrderLine.class))
+				.build();
+	}
+
+	private static JsonCTStop toJson(final CTStop stop, final Map<BPartnerId, String> invoiceEmails, final StopsMasterData masterData)
 	{
 		final List<JsonCTStopItem> items = new ArrayList<>();
 		final Set<String> orderNos = new LinkedHashSet<>();
 		I_M_Shipper shipper = null;
 		for (final CTStopItem item : stop.getItems())
 		{
-			final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(item.getShipmentScheduleId(), I_M_ShipmentSchedule.class);
+			final I_M_ShipmentSchedule schedule = masterData.getSchedule(item.getShipmentScheduleId());
 			if (shipper == null && schedule.getM_Shipper_ID() > 0)
 			{
-				shipper = InterfaceWrapperHelper.load(schedule.getM_Shipper_ID(), I_M_Shipper.class);
+				shipper = masterData.getShipperOrNull(schedule.getM_Shipper_ID());
 			}
 			orderNos.add(item.getOrderNo());
-			items.add(toJson(item, schedule));
+			items.add(toJson(item, schedule, masterData));
 		}
 
 		final BPartnerLocationId locationId = stop.getBpartnerLocationId();
-		final I_C_BPartner_Location location = InterfaceWrapperHelper.load(locationId, I_C_BPartner_Location.class);
-		final I_C_BPartner bpartner = InterfaceWrapperHelper.load(locationId.getBpartnerId(), I_C_BPartner.class);
-		final I_C_Location address = location.getC_Location_ID() > 0 ? InterfaceWrapperHelper.load(location.getC_Location_ID(), I_C_Location.class) : null;
+		final I_C_BPartner_Location location = masterData.getLocation(locationId);
+		final I_C_BPartner bpartner = masterData.getBPartner(locationId.getBpartnerId().getRepoId());
+		final I_C_Location address = masterData.getAddressOrNull(location.getC_Location_ID());
 
-		final I_M_Warehouse warehouse = InterfaceWrapperHelper.load(stop.getWarehouseId(), I_M_Warehouse.class);
-		final I_C_Location depotAddress = warehouse.getC_Location_ID() > 0 ? InterfaceWrapperHelper.load(warehouse.getC_Location_ID(), I_C_Location.class) : null;
-		final I_CT_DepotTimeWindow window = queryBL.createQueryBuilder(I_CT_DepotTimeWindow.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_CT_DepotTimeWindow.COLUMNNAME_M_Warehouse_ID, warehouse.getM_Warehouse_ID())
-				.addEqualsFilter(I_CT_DepotTimeWindow.COLUMNNAME_M_Tour_ID, tourId)
-				.create()
-				.first(I_CT_DepotTimeWindow.class);
+		final I_M_Warehouse warehouse = masterData.getWarehouse(stop.getWarehouseId());
+		final I_C_Location depotAddress = masterData.getAddressOrNull(warehouse.getC_Location_ID());
+		final I_CT_DepotTimeWindow window = masterData.getDepotTimeWindowOrNull(warehouse.getM_Warehouse_ID());
 
 		return JsonCTStop.builder()
 				.stopKey(stop.getKey())
@@ -672,7 +749,7 @@ public class CTSendService
 				.depotAddress2(depotAddress != null ? depotAddress.getAddress2() : null)
 				.depotPostal(depotAddress != null ? depotAddress.getPostal() : null)
 				.depotCity(depotAddress != null ? depotAddress.getCity() : null)
-				.depotCountryCode(getCountryCode(depotAddress))
+				.depotCountryCode(masterData.getCountryCodeOrNull(depotAddress))
 				.depotPlaceId(warehouse.getCT_PlaceId())
 				.depotTimeEarliest(window != null ? formatTime(window.getCT_TimeEarliest()) : null)
 				.depotTimeLatest(window != null ? formatTime(window.getCT_TimeLatest()) : null)
@@ -682,7 +759,7 @@ public class CTSendService
 				.address2(address != null ? address.getAddress2() : null)
 				.postal(address != null ? address.getPostal() : null)
 				.city(address != null ? address.getCity() : null)
-				.countryCode(getCountryCode(address))
+				.countryCode(masterData.getCountryCodeOrNull(address))
 				// The generated I_C_Location getter returns BigDecimal.ZERO for a NULL column, so a null-check is required:
 				// a location without coordinates must send empty, not 0 (0,0 is a real but wrong location).
 				.latitude(address != null && !InterfaceWrapperHelper.isNull(address, I_C_Location.COLUMNNAME_Latitude) ? address.getLatitude() : null)
@@ -703,18 +780,18 @@ public class CTSendService
 		return CoalesceUtil.firstNotBlank(location.getCT_TourNotificationEMail(), location.getEMail(), invoiceEmail);
 	}
 
-	private static JsonCTStopItem toJson(final CTStopItem item, final I_M_ShipmentSchedule schedule)
+	private static JsonCTStopItem toJson(final CTStopItem item, final I_M_ShipmentSchedule schedule, final StopsMasterData masterData)
 	{
-		final I_M_Product product = InterfaceWrapperHelper.load(schedule.getM_Product_ID(), I_M_Product.class);
+		final I_M_Product product = masterData.getProduct(schedule.getM_Product_ID());
 		final String brand = product.getManufacturer_ID() > 0
-				? InterfaceWrapperHelper.load(product.getManufacturer_ID(), I_C_BPartner.class).getName()
+				? masterData.getBPartner(product.getManufacturer_ID()).getName()
 				: null;
 
 		BigDecimal priceActual = null;
 		String commissionText = null;
 		if (schedule.getC_OrderLine_ID() > 0)
 		{
-			final I_C_OrderLine orderLine = InterfaceWrapperHelper.load(schedule.getC_OrderLine_ID(), I_C_OrderLine.class);
+			final I_C_OrderLine orderLine = masterData.getOrderLine(schedule.getC_OrderLine_ID());
 			priceActual = orderLine.getPriceActual();
 			// custom column: read by name, no compile-time dependency
 			commissionText = StringUtils.trimBlankToNull(InterfaceWrapperHelper.getValueOrNull(orderLine, "CT_CommissionText"));
@@ -735,19 +812,94 @@ public class CTSendService
 				.build();
 	}
 
-	@Nullable
-	private static String getCountryCode(@Nullable final I_C_Location location)
-	{
-		if (location == null || location.getC_Country_ID() <= 0)
-		{
-			return null;
-		}
-		return InterfaceWrapperHelper.load(location.getC_Country_ID(), I_C_Country.class).getCountryCode();
-	}
 
 	@Nullable
 	private static String formatTime(@Nullable final Timestamp time)
 	{
 		return time != null ? time.toLocalDateTime().toLocalTime().format(TIME_FORMAT) : null;
+	}
+
+	@Builder
+	private static class StopsMasterData
+	{
+		@NonNull ImmutableMap<Integer, I_M_ShipmentSchedule> schedules;
+		@NonNull ImmutableMap<Integer, I_M_Shipper> shippers;
+		@NonNull ImmutableMap<Integer, I_C_BPartner_Location> locations;
+		@NonNull ImmutableMap<Integer, I_C_BPartner> bpartners;
+		@NonNull ImmutableMap<Integer, I_C_Location> addresses;
+		@NonNull ImmutableMap<Integer, I_C_Country> countries;
+		@NonNull ImmutableMap<Integer, I_M_Warehouse> warehouses;
+		/** by {@code M_Warehouse_ID}, for the tour of the send */
+		@NonNull ImmutableMap<Integer, I_CT_DepotTimeWindow> depotTimeWindows;
+		@NonNull ImmutableMap<Integer, I_M_Product> products;
+		@NonNull ImmutableMap<Integer, I_C_OrderLine> orderLines;
+
+		I_M_ShipmentSchedule getSchedule(final ShipmentScheduleId scheduleId)
+		{
+			return get(schedules, scheduleId.getRepoId(), I_M_ShipmentSchedule.class);
+		}
+
+		@Nullable
+		I_M_Shipper getShipperOrNull(final int shipperId)
+		{
+			return shippers.get(shipperId);
+		}
+
+		I_C_BPartner_Location getLocation(final BPartnerLocationId locationId)
+		{
+			return get(locations, locationId.getRepoId(), I_C_BPartner_Location.class);
+		}
+
+		I_C_BPartner getBPartner(final int bpartnerId)
+		{
+			return get(bpartners, bpartnerId, I_C_BPartner.class);
+		}
+
+		@Nullable
+		I_C_Location getAddressOrNull(final int locationId)
+		{
+			return addresses.get(locationId);
+		}
+
+		@Nullable
+		String getCountryCodeOrNull(@Nullable final I_C_Location address)
+		{
+			if (address == null || address.getC_Country_ID() <= 0)
+			{
+				return null;
+			}
+			return get(countries, address.getC_Country_ID(), I_C_Country.class).getCountryCode();
+		}
+
+		I_M_Warehouse getWarehouse(final WarehouseId warehouseId)
+		{
+			return get(warehouses, warehouseId.getRepoId(), I_M_Warehouse.class);
+		}
+
+		@Nullable
+		I_CT_DepotTimeWindow getDepotTimeWindowOrNull(final int warehouseId)
+		{
+			return depotTimeWindows.get(warehouseId);
+		}
+
+		I_M_Product getProduct(final int productId)
+		{
+			return get(products, productId, I_M_Product.class);
+		}
+
+		I_C_OrderLine getOrderLine(final int orderLineId)
+		{
+			return get(orderLines, orderLineId, I_C_OrderLine.class);
+		}
+
+		private static <T> T get(final Map<Integer, T> recordsById, final int id, final Class<T> modelClass)
+		{
+			final T record = recordsById.get(id);
+			if (record == null)
+			{
+				throw new AdempiereException("No " + modelClass.getSimpleName() + " found for ID=" + id);
+			}
+			return record;
+		}
 	}
 }

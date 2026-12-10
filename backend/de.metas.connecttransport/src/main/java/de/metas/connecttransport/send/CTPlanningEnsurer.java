@@ -1,5 +1,8 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.inout.ShipmentScheduleId;
@@ -13,7 +16,12 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * Finds the <b>current</b> delivery planning of a shipment schedule (the newest {@code M_Delivery_Planning_ID}; a remainder
@@ -41,21 +49,68 @@ public class CTPlanningEnsurer
 	}
 
 	/**
+	 * The current planning of each of the given schedules, with one query; a schedule without planning is missing from the result.
+	 */
+	public ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> getCurrentPlannings(@NonNull final Collection<ShipmentScheduleId> shipmentScheduleIds)
+	{
+		if (shipmentScheduleIds.isEmpty())
+		{
+			return ImmutableMap.of();
+		}
+
+		final Map<ShipmentScheduleId, I_M_Delivery_Planning> result = new LinkedHashMap<>();
+		queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, ImmutableSet.copyOf(shipmentScheduleIds))
+				.addOnlyActiveRecordsFilter()
+				.orderByDescending(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.stream(I_M_Delivery_Planning.class)
+				// newest first: the first one per schedule is its current planning
+				.forEach(planning -> result.putIfAbsent(ShipmentScheduleId.ofRepoId(planning.getM_ShipmentSchedule_ID()), planning));
+		return ImmutableMap.copyOf(result);
+	}
+
+	/**
+	 * Like {@link #ensureCurrentPlanning(ShipmentScheduleId)} for several schedules: one query for the existing plannings, one for those
+	 * created for the schedules that had none.
+	 *
+	 * @return the current planning of every given schedule, as read in the current transaction
+	 */
+	public ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> ensureCurrentPlannings(@NonNull final Collection<ShipmentScheduleId> shipmentScheduleIds)
+	{
+		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> existing = getCurrentPlannings(shipmentScheduleIds);
+		final List<ShipmentScheduleId> withoutPlanning = shipmentScheduleIds.stream()
+				.distinct()
+				.filter(shipmentScheduleId -> !existing.containsKey(shipmentScheduleId))
+				.collect(Collectors.toList());
+		if (withoutPlanning.isEmpty())
+		{
+			return existing;
+		}
+
+		InterfaceWrapperHelper.loadByRepoIdAwares(ImmutableSet.copyOf(withoutPlanning), I_M_ShipmentSchedule.class)
+				.forEach(deliveryPlanningService::generateOutgoingDeliveryPlanning);
+		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> created = getCurrentPlannings(withoutPlanning);
+		for (final ShipmentScheduleId shipmentScheduleId : withoutPlanning)
+		{
+			if (!created.containsKey(shipmentScheduleId))
+			{
+				throw new AdempiereException("No delivery planning found after creating it for " + shipmentScheduleId);
+			}
+		}
+
+		return ImmutableMap.<ShipmentScheduleId, I_M_Delivery_Planning>builder()
+				.putAll(existing)
+				.putAll(created)
+				.build();
+	}
+
+	/**
 	 * Call inside the send transaction, so that the planning that is created is the one the send then writes its fields to.
 	 */
 	public DeliveryPlanningId ensureCurrentPlanning(@NonNull final ShipmentScheduleId shipmentScheduleId)
 	{
-		final Optional<I_M_Delivery_Planning> existing = getCurrentPlanning(shipmentScheduleId);
-		if (existing.isPresent())
-		{
-			return DeliveryPlanningId.ofRepoId(existing.get().getM_Delivery_Planning_ID());
-		}
-
-		final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(shipmentScheduleId, I_M_ShipmentSchedule.class);
-		deliveryPlanningService.generateOutgoingDeliveryPlanning(schedule);
-
-		return getCurrentPlanning(shipmentScheduleId)
-				.map(planning -> DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()))
-				.orElseThrow(() -> new AdempiereException("No delivery planning found after creating it for " + shipmentScheduleId));
+		final I_M_Delivery_Planning planning = ensureCurrentPlannings(ImmutableList.of(shipmentScheduleId)).get(shipmentScheduleId);
+		return DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID());
 	}
 }
