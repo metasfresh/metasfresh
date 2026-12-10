@@ -72,6 +72,11 @@ public class CTNotifier
 		report("Connect-Transport run " + describe(run) + ": not sent, the warehouse has no Connect-Transport place id (depot code, CT_PlaceId): orders " + join(orderNos), null);
 	}
 
+	public void notifyWithoutTourType(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
+	{
+		report("Connect-Transport run " + describe(run) + ": not sent, neither the order nor the delivery address has a Connect-Transport tour type (CT_TourType): orders " + join(orderNos), null);
+	}
+
 	public void notifyReEntered(@NonNull final Collection<String> orderNos, @NonNull final Collection<String> waitingRemainderOrderNos)
 	{
 		report("Connect-Transport: orders re-entered for picking: " + join(orderNos) + "; waiting remainders: " + join(waitingRemainderOrderNos), null);

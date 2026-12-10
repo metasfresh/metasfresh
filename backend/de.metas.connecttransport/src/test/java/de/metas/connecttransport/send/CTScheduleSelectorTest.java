@@ -469,6 +469,35 @@ public class CTScheduleSelectorTest
 		assertThat(select().getSelected()).isEmpty();
 	}
 
+	@Test
+	public void neitherOrderNorLocationHasTourType_returnedAsWithoutTourType_inEveryRun()
+	{
+		final ScheduleBuilder noTourType = schedule().locationTourType(null);
+		final ScheduleBuilder valid = schedule();
+
+		final CTSelection night = select(CTTourType.NIGHT);
+		assertThat(night.getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(valid.id());
+		assertThat(night.getWithoutTourType()).as("returned, so the final send can report it").containsExactly(noTourType.id());
+		assertThat(night.getNotSendableAddress()).isEmpty();
+		assertThat(select(CTTourType.DAY).getWithoutTourType()).as("it belongs to no run, so every run reports it").containsExactly(noTourType.id());
+	}
+
+	@Test
+	public void orderTourTypeOnly_notListedAsWithoutTourType()
+	{
+		schedule().locationTourType(null).orderTourType(X_M_Delivery_Planning.CT_TOURTYPE_T);
+
+		assertThat(select(CTTourType.NIGHT).getWithoutTourType()).isEmpty();
+	}
+
+	@Test
+	public void neitherOrderNorLocationHasTourType_butNotDue_notListed()
+	{
+		schedule().locationTourType(null).shipper(shipper(false));
+
+		assertThat(select().getWithoutTourType()).isEmpty();
+	}
+
 	// ---------------------------------------------------------------- planning
 
 	@Test

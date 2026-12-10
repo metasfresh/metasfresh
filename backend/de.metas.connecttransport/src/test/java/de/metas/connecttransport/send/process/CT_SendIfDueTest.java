@@ -42,7 +42,7 @@ public class CT_SendIfDueTest
 		Mockito.when(calendar.getDueSends(Mockito.any(), Mockito.any())).thenReturn(ImmutableList.of(hourly, finalSend));
 		final CTSendService sendService = Mockito.mock(CTSendService.class);
 		Mockito.when(sendService.send(hourly)).thenReturn(CTSendResult.superseded());
-		Mockito.when(sendService.send(finalSend)).thenReturn(new CTSendResult(77, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
+		Mockito.when(sendService.send(finalSend)).thenReturn(new CTSendResult(77, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
 		SpringContextHolder.registerJUnitBean(CTSendScheduler.class, new CTSendScheduler(new ShipperRepository(), calendar, sendService, Mockito.mock(CTFinalSendDeadlineMonitor.class)));
 
 		final String summary = new CT_SendIfDue().doIt();

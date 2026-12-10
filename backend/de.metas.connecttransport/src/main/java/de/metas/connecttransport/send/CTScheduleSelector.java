@@ -58,7 +58,9 @@ import java.util.Optional;
  * </ul>
  * A schedule that fails <b>only</b> the last condition is returned in {@link CTSelection#getNotSendableAddress()}; a schedule that meets
  * every condition but whose warehouse has no {@code CT_PlaceId} (depot code) is not sent and returned in
- * {@link CTSelection#getWarehouseWithoutPlaceId()}.
+ * {@link CTSelection#getWarehouseWithoutPlaceId()}. A schedule that meets every condition before the tour type one but has no tour type
+ * at all (neither on the order nor on the delivery location) belongs to no run: it is not sent and returned in
+ * {@link CTSelection#getWithoutTourType()}, in the selection of every run.
  * <p>
  * A schedule without a planning yet is treated as not finally sent / not delivered; its planning is created by
  * {@link CTPlanningEnsurer} when the send happens.
@@ -80,6 +82,7 @@ public class CTScheduleSelector
 		final ImmutableList.Builder<CTScheduleLine> selected = ImmutableList.builder();
 		final ImmutableList.Builder<ShipmentScheduleId> notSendableAddress = ImmutableList.builder();
 		final ImmutableList.Builder<ShipmentScheduleId> warehouseWithoutPlaceId = ImmutableList.builder();
+		final ImmutableList.Builder<ShipmentScheduleId> withoutTourType = ImmutableList.builder();
 
 		// only schedules of Connect-Transport shippers are loaded; the (replaceable) shippingTypeFilter is still applied to the candidates
 		final IQuery<I_M_Shipper> ctShippersQuery = queryBL.createQueryBuilder(I_M_Shipper.class)
@@ -109,12 +112,18 @@ public class CTScheduleSelector
 
 		for (final I_M_ShipmentSchedule schedule : due)
 		{
-			if (getTourType(schedule, masterData) != dueSend.getTourType())
+			final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID());
+			final CTTourType tourType = getTourType(schedule, masterData);
+			if (tourType == null)
+			{
+				withoutTourType.add(scheduleId);
+				continue;
+			}
+			if (tourType != dueSend.getTourType())
 			{
 				continue;
 			}
 
-			final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID());
 			final BPartnerLocationId locationId = scheduleEffectiveBL.getBPartnerLocationId(schedule);
 			final I_C_BPartner_Location location = masterData.getLocation(locationId);
 			if (location.isCT_DeliveryAllowed())
@@ -135,7 +144,7 @@ public class CTScheduleSelector
 			}
 		}
 
-		return new CTSelection(selected.build(), notSendableAddress.build(), warehouseWithoutPlaceId.build());
+		return new CTSelection(selected.build(), notSendableAddress.build(), warehouseWithoutPlaceId.build(), withoutTourType.build());
 	}
 
 	/**

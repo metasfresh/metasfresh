@@ -697,7 +697,7 @@ public class CTSendServiceTest
 	{
 		final ScheduleBuilder blocked = schedule().orderNo("ORD-NS-1");
 		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
-		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(blocked.id()), ImmutableList.of()));
+		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(blocked.id()), ImmutableList.of(), ImmutableList.of()));
 
 		serviceWithStubbedSelector.send(dueSend);
 
@@ -711,7 +711,7 @@ public class CTSendServiceTest
 	{
 		final ScheduleBuilder blocked = schedule().orderNo("ORD-NS-2");
 		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, false);
-		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(blocked.id()), ImmutableList.of()));
+		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(blocked.id()), ImmutableList.of(), ImmutableList.of()));
 
 		serviceWithStubbedSelector.send(dueSend);
 
@@ -761,6 +761,48 @@ public class CTSendServiceTest
 		Mockito.verify(notifier, Mockito.times(1)).notifyWarehouseWithoutPlaceId(
 				ArgumentMatchers.eq(reUploadDue),
 				ArgumentMatchers.argThat((Collection<String> nos) -> nos.contains("ORD-NP-3")));
+	}
+
+	@Test
+	public void finalSend_notifiesOrdersWithoutTourType()
+	{
+		final ScheduleBuilder noTourType = schedule().orderNo("ORD-TT-1");
+		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
+		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(noTourType.id())));
+
+		serviceWithStubbedSelector.send(dueSend);
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyWithoutTourType(
+				ArgumentMatchers.eq(dueSend),
+				ArgumentMatchers.argThat((Collection<String> nos) -> nos.contains("ORD-TT-1")));
+	}
+
+	@Test
+	public void hourlySend_doesNotNotifyOrdersWithoutTourType()
+	{
+		final ScheduleBuilder noTourType = schedule().orderNo("ORD-TT-2");
+		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, false);
+		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(noTourType.id())));
+
+		serviceWithStubbedSelector.send(dueSend);
+
+		Mockito.verify(notifier, Mockito.never()).notifyWithoutTourType(ArgumentMatchers.any(), ArgumentMatchers.any());
+	}
+
+	@Test
+	public void reUpload_notifiesOrdersWithoutTourType()
+	{
+		schedule().orderNo("ORD-TT-3");
+		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
+		schedule().orderNo("ORD-TT-4").locationTourType(null);
+
+		final CTDueSend reUploadDue = due(MON, TUE, CTTourType.NIGHT, true);
+		service.reUpload(reUploadDue);
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyWithoutTourType(
+				ArgumentMatchers.eq(reUploadDue),
+				ArgumentMatchers.argThat((Collection<String> nos) -> nos.contains("ORD-TT-4")));
 	}
 
 	private CTSendService serviceSelecting(final CTDueSend dueSend, final CTSelection selection)

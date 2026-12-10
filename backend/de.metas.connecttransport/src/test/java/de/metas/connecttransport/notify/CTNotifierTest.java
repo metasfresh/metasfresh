@@ -154,6 +154,14 @@ public class CTNotifierTest
 	}
 
 	@Test
+	public void notifyWithoutTourType()
+	{
+		notifier.notifyWithoutTourType(run(), ImmutableList.of("SO-4"));
+		assertOneIssueAndNotificationToEveryRoleUser("SO-4");
+		assertThat(sentNotifications().get(0).getContentPlain()).contains("CT_TourType");
+	}
+
+	@Test
 	public void notifyReEntered()
 	{
 		notifier.notifyReEntered(ImmutableList.of("SO-7"), ImmutableList.of("SO-8"));

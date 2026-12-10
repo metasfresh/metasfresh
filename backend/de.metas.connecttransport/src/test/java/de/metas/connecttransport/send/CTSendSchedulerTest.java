@@ -49,7 +49,7 @@ public class CTSendSchedulerTest
 		final CTDueSend secondSend = dueSend(CTTourType.DAY);
 		Mockito.when(calendar.getDueSends(NOW, first)).thenReturn(ImmutableList.of(firstSend));
 		Mockito.when(calendar.getDueSends(NOW, second)).thenReturn(ImmutableList.of(secondSend));
-		Mockito.when(sendService.send(Mockito.any())).thenReturn(new CTSendResult(1, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
+		Mockito.when(sendService.send(Mockito.any())).thenReturn(new CTSendResult(1, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
 
 		final CTSendDueResult result = scheduler.sendDue(NOW);
 
@@ -79,7 +79,7 @@ public class CTSendSchedulerTest
 		final CTDueSend fineSend = dueSend(CTTourType.NIGHT);
 		Mockito.when(calendar.getDueSends(NOW, broken)).thenThrow(new RuntimeException("no org time zone"));
 		Mockito.when(calendar.getDueSends(NOW, fine)).thenReturn(ImmutableList.of(fineSend));
-		Mockito.when(sendService.send(fineSend)).thenReturn(new CTSendResult(1, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
+		Mockito.when(sendService.send(fineSend)).thenReturn(new CTSendResult(1, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
 
 		final CTSendDueResult result = scheduler.sendDue(NOW);
 
@@ -97,7 +97,7 @@ public class CTSendSchedulerTest
 		Mockito.when(calendar.getDueSends(NOW, shipperId)).thenReturn(ImmutableList.of(failing, fine));
 		Mockito.doThrow(new RuntimeException("deadline check failed")).when(deadlineMonitor).notifyIfDeadlinePassed(shipperId, NOW);
 		Mockito.when(sendService.send(failing)).thenThrow(new RuntimeException("no M_Tour"));
-		Mockito.when(sendService.send(fine)).thenReturn(new CTSendResult(1, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
+		Mockito.when(sendService.send(fine)).thenReturn(new CTSendResult(1, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
 
 		final CTSendDueResult result = scheduler.sendDue(NOW);
 

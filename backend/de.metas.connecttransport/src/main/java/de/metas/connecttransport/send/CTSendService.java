@@ -369,6 +369,10 @@ public class CTSendService
 		{
 			notifier.notifyWarehouseWithoutPlaceId(dueSend, getOrderDocumentNos(selection.getWarehouseWithoutPlaceId()));
 		}
+		if (dueSend.isFinal() && !selection.getWithoutTourType().isEmpty())
+		{
+			notifier.notifyWithoutTourType(dueSend, getOrderDocumentNos(selection.getWithoutTourType()));
+		}
 
 		final List<CTStop> stops = stopBuilder.build(selection.getSelected());
 
@@ -469,7 +473,7 @@ public class CTSendService
 
 		warehouseWithoutPlaceId.addAll(due.getWarehouseWithoutPlaceId());
 
-		return new CTSelection(ImmutableList.copyOf(lines.values()), due.getNotSendableAddress(), ImmutableList.copyOf(warehouseWithoutPlaceId));
+		return new CTSelection(ImmutableList.copyOf(lines.values()), due.getNotSendableAddress(), ImmutableList.copyOf(warehouseWithoutPlaceId), due.getWithoutTourType());
 	}
 
 	private static boolean isScheduleOpen(@Nullable final I_M_ShipmentSchedule schedule)
