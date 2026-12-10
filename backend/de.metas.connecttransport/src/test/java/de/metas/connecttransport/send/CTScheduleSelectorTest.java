@@ -522,6 +522,28 @@ public class CTScheduleSelectorTest
 				.as("idempotent").isEqualTo(plannings.get(withNone.id()).getM_Delivery_Planning_ID());
 	}
 
+	/** Queried in chunks (bind parameter limit): the newest planning per schedule wins in every chunk, duplicates are queried once. */
+	@Test
+	public void getCurrentPlannings_inChunks_newestPerSchedule()
+	{
+		final ScheduleBuilder first = schedule();
+		final ScheduleBuilder second = schedule();
+		final ScheduleBuilder third = schedule();
+		planning(first, X_M_Delivery_Planning.CT_STATUS_D, false);
+		final I_M_Delivery_Planning newestOfFirst = planning(first, null, false);
+		final I_M_Delivery_Planning onlyOfSecond = planning(second, null, false);
+		planning(third, X_M_Delivery_Planning.CT_STATUS_D, false);
+		final I_M_Delivery_Planning newestOfThird = planning(third, null, false);
+
+		final Map<ShipmentScheduleId, I_M_Delivery_Planning> plannings = planningEnsurer.getCurrentPlannings(
+				ImmutableList.of(first.id(), second.id(), first.id(), third.id()), 2);
+
+		assertThat(plannings).containsOnlyKeys(first.id(), second.id(), third.id());
+		assertThat(plannings.get(first.id()).getM_Delivery_Planning_ID()).isEqualTo(newestOfFirst.getM_Delivery_Planning_ID());
+		assertThat(plannings.get(second.id()).getM_Delivery_Planning_ID()).isEqualTo(onlyOfSecond.getM_Delivery_Planning_ID());
+		assertThat(plannings.get(third.id()).getM_Delivery_Planning_ID()).isEqualTo(newestOfThird.getM_Delivery_Planning_ID());
+	}
+
 	/** The lines of several schedules in the order asked for; a schedule whose warehouse has no CT_PlaceId has none. */
 	@Test
 	public void getLines_ofSeveralSchedules_inTheGivenOrder_withoutTheOneWithoutPlaceId()

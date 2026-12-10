@@ -1,11 +1,15 @@
 package de.metas.connecttransport.reentry;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Maps;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import lombok.NonNull;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.X_M_Delivery_Planning;
@@ -63,10 +67,21 @@ public class CTReEntryService
 		listeners.forEach(listener -> listener.onReEntry(deliveryPlanningIds, reason));
 	}
 
+	/** @return the plannings in the order of the given ids, loaded with one query */
 	private static List<I_M_Delivery_Planning> loadPlannings(final Collection<DeliveryPlanningId> deliveryPlanningIds)
 	{
+		final ImmutableMap<Integer, I_M_Delivery_Planning> planningsById = Maps.uniqueIndex(
+				InterfaceWrapperHelper.loadByRepoIdAwares(ImmutableSet.copyOf(deliveryPlanningIds), I_M_Delivery_Planning.class),
+				I_M_Delivery_Planning::getM_Delivery_Planning_ID);
 		return deliveryPlanningIds.stream()
-				.map(deliveryPlanningId -> InterfaceWrapperHelper.load(deliveryPlanningId, I_M_Delivery_Planning.class))
+				.map(deliveryPlanningId -> {
+					final I_M_Delivery_Planning planning = planningsById.get(deliveryPlanningId.getRepoId());
+					if (planning == null)
+					{
+						throw new AdempiereException("No M_Delivery_Planning found for " + deliveryPlanningId);
+					}
+					return planning;
+				})
 				.collect(ImmutableList.toImmutableList());
 	}
 

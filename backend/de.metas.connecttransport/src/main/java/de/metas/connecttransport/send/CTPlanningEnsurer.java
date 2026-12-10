@@ -1,8 +1,10 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterables;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.inout.ShipmentScheduleId;
@@ -53,20 +55,31 @@ public class CTPlanningEnsurer
 	 */
 	public ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> getCurrentPlannings(@NonNull final Collection<ShipmentScheduleId> shipmentScheduleIds)
 	{
+		return getCurrentPlannings(shipmentScheduleIds, CTBulkLoader.MAX_IDS_PER_QUERY);
+	}
+
+	/** @param maxIdsPerQuery the schedules are queried in chunks of this size (bind parameter limit of the JDBC driver) */
+	@VisibleForTesting
+	ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> getCurrentPlannings(@NonNull final Collection<ShipmentScheduleId> shipmentScheduleIds, final int maxIdsPerQuery)
+	{
 		if (shipmentScheduleIds.isEmpty())
 		{
 			return ImmutableMap.of();
 		}
 
 		final Map<ShipmentScheduleId, I_M_Delivery_Planning> result = new LinkedHashMap<>();
-		queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
-				.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, ImmutableSet.copyOf(shipmentScheduleIds))
-				.addOnlyActiveRecordsFilter()
-				.orderByDescending(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
-				.create()
-				.stream(I_M_Delivery_Planning.class)
-				// newest first: the first one per schedule is its current planning
-				.forEach(planning -> result.putIfAbsent(ShipmentScheduleId.ofRepoId(planning.getM_ShipmentSchedule_ID()), planning));
+		// the chunks are disjoint by schedule, so "newest first per schedule" holds across them
+		for (final List<ShipmentScheduleId> chunk : Iterables.partition(ImmutableSet.copyOf(shipmentScheduleIds), maxIdsPerQuery))
+		{
+			queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+					.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, chunk)
+					.addOnlyActiveRecordsFilter()
+					.orderByDescending(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+					.create()
+					.stream(I_M_Delivery_Planning.class)
+					// newest first: the first one per schedule is its current planning
+					.forEach(planning -> result.putIfAbsent(ShipmentScheduleId.ofRepoId(planning.getM_ShipmentSchedule_ID()), planning));
+		}
 		return ImmutableMap.copyOf(result);
 	}
 

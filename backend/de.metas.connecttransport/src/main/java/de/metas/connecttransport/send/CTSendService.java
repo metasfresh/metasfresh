@@ -3,6 +3,7 @@ package de.metas.connecttransport.send;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterables;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.common.util.time.SystemTime;
@@ -677,11 +678,11 @@ public class CTSendService
 		final ImmutableMap<Integer, I_C_Location> addresses = CTBulkLoader.loadByIds(addressIds, I_C_Location.class);
 
 		final Map<Integer, I_CT_DepotTimeWindow> depotTimeWindows = new LinkedHashMap<>();
-		if (!warehouses.isEmpty())
+		for (final List<Integer> warehouseIdsChunk : Iterables.partition(warehouses.keySet(), CTBulkLoader.MAX_IDS_PER_QUERY))
 		{
 			queryBL.createQueryBuilder(I_CT_DepotTimeWindow.class)
 					.addOnlyActiveRecordsFilter()
-					.addInArrayFilter(I_CT_DepotTimeWindow.COLUMNNAME_M_Warehouse_ID, warehouses.keySet())
+					.addInArrayFilter(I_CT_DepotTimeWindow.COLUMNNAME_M_Warehouse_ID, warehouseIdsChunk)
 					.addEqualsFilter(I_CT_DepotTimeWindow.COLUMNNAME_M_Tour_ID, tourId)
 					.create()
 					.stream(I_CT_DepotTimeWindow.class)

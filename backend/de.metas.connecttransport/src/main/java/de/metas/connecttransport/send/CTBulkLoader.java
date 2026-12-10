@@ -17,6 +17,12 @@ import java.util.Objects;
 class CTBulkLoader
 {
 	/**
+	 * Most ids in one {@code IN (?, …)} list: the PostgreSQL JDBC driver allows at most 32767 bind parameters per statement. Same value as
+	 * {@code TableModelLoader.MAX_IDS_PER_QUERY}, by which {@link InterfaceWrapperHelper#loadByIds} chunks.
+	 */
+	static final int MAX_IDS_PER_QUERY = 30000;
+
+	/**
 	 * @param ids record ids; {@code null} and ids {@code <= 0} (an empty reference) are skipped
 	 * @return the records by id, in the current (thread-inherited) transaction; an id without record is missing from the map
 	 */
