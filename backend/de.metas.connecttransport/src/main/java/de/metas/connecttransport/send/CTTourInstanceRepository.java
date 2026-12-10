@@ -56,17 +56,12 @@ public class CTTourInstanceRepository
 	}
 
 	/**
-	 * @return the run's tour instance; created for the first active tour of the tour type if there is none yet
+	 * @return the run's tour instance: the one of the first active tour of the tour type (lowest {@code M_Tour_ID}); created for that tour if
+	 * it has none yet
 	 * @throws AdempiereException if no active tour has the tour type
 	 */
 	public I_M_Tour_Instance getOrCreateByRun(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
 	{
-		final I_M_Tour_Instance existing = queryByRun(runDate, tourType).create().first(I_M_Tour_Instance.class);
-		if (existing != null)
-		{
-			return existing;
-		}
-
 		final I_M_Tour tour = toursOfType(tourType)
 				.orderBy(I_M_Tour.COLUMNNAME_M_Tour_ID)
 				.create()
@@ -74,6 +69,19 @@ public class CTTourInstanceRepository
 		if (tour == null)
 		{
 			throw new AdempiereException("No active M_Tour with CT_TourType=" + tourType.getCode() + " exists; Connect-Transport needs one per tour type");
+		}
+
+		final I_M_Tour_Instance existing = queryBL.createQueryBuilder(I_M_Tour_Instance.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_ID, tour.getM_Tour_ID())
+				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_DeliveryDate, toRunDateTimestamp(runDate))
+				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_ShipperTransportation_ID, null)
+				.orderBy(I_M_Tour_Instance.COLUMNNAME_M_Tour_Instance_ID)
+				.create()
+				.first(I_M_Tour_Instance.class);
+		if (existing != null)
+		{
+			return existing;
 		}
 
 		final I_M_Tour_Instance created = InterfaceWrapperHelper.newInstance(I_M_Tour_Instance.class);
