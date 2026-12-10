@@ -343,6 +343,10 @@ public class CTSendService
 		{
 			notifier.notifyNotSendable(dueSend, getOrderDocumentNos(selection.getNotSendableAddress()));
 		}
+		if (dueSend.isFinal() && !selection.getWarehouseWithoutPlaceId().isEmpty())
+		{
+			notifier.notifyWarehouseWithoutPlaceId(dueSend, getOrderDocumentNos(selection.getWarehouseWithoutPlaceId()));
+		}
 
 		final List<CTStop> stops = stopBuilder.build(selection.getSelected());
 
@@ -409,6 +413,7 @@ public class CTSendService
 	private CTSelection selectForReUpload(final CTDueSend dueSend)
 	{
 		final Map<ShipmentScheduleId, CTScheduleLine> lines = new LinkedHashMap<>();
+		final Set<ShipmentScheduleId> warehouseWithoutPlaceId = new LinkedHashSet<>();
 
 		queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
@@ -423,7 +428,17 @@ public class CTSendService
 				.distinct()
 				.filter(CTSendService::isScheduleOpen)
 				.filter(scheduleId -> isInReUpload(scheduleId, dueSend))
-				.forEach(scheduleId -> scheduleSelector.getLine(scheduleId, dueSend).ifPresent(line -> lines.putIfAbsent(scheduleId, line)));
+				.forEach(scheduleId -> {
+					final Optional<CTScheduleLine> line = scheduleSelector.getLine(scheduleId, dueSend);
+					if (line.isPresent())
+					{
+						lines.putIfAbsent(scheduleId, line.get());
+					}
+					else
+					{
+						warehouseWithoutPlaceId.add(scheduleId);
+					}
+				});
 
 		// the selector already skips finally sent and CT-delivered plannings
 		final CTSelection due = scheduleSelector.select(dueSend);
@@ -431,7 +446,9 @@ public class CTSendService
 				.filter(line -> isInReUpload(line.getShipmentScheduleId(), dueSend))
 				.forEach(line -> lines.putIfAbsent(line.getShipmentScheduleId(), line));
 
-		return new CTSelection(ImmutableList.copyOf(lines.values()), due.getNotSendableAddress());
+		warehouseWithoutPlaceId.addAll(due.getWarehouseWithoutPlaceId());
+
+		return new CTSelection(ImmutableList.copyOf(lines.values()), due.getNotSendableAddress(), ImmutableList.copyOf(warehouseWithoutPlaceId));
 	}
 
 	private static boolean isScheduleOpen(final ShipmentScheduleId scheduleId)

@@ -9,11 +9,13 @@ import lombok.Value;
  * Result of {@link CTScheduleSelector#select(CTDueSend)}.
  *
  * @param selected            the schedules to send in the run
- * @param notSendableAddress  schedules that fail only because the delivery address is not allowed for Connect-Transport
+ * @param notSendableAddress       schedules that fail only because the delivery address is not allowed for Connect-Transport
+ * @param warehouseWithoutPlaceId  schedules that are due but not sent because their warehouse has no {@code CT_PlaceId} (depot code)
  */
 @Value
 public class CTSelection
 {
 	@NonNull ImmutableList<CTScheduleLine> selected;
 	@NonNull ImmutableList<ShipmentScheduleId> notSendableAddress;
+	@NonNull ImmutableList<ShipmentScheduleId> warehouseWithoutPlaceId;
 }

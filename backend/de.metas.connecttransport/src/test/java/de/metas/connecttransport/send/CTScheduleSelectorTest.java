@@ -174,6 +174,20 @@ public class CTScheduleSelectorTest
 		assertThat(selection.getSelected()).extracting(CTScheduleLine::getShipmentScheduleId)
 				.containsExactly(valid.id())
 				.doesNotContain(broken.id());
+		assertThat(selection.getWarehouseWithoutPlaceId()).as("returned, so the final send can report it").containsExactly(broken.id());
+	}
+
+	@Test
+	public void warehouseWithoutCtPlaceId_butNotDue_notListed()
+	{
+		final I_M_Warehouse noDepotWarehouse = newInstance(I_M_Warehouse.class);
+		noDepotWarehouse.setValue("NODEPOT");
+		noDepotWarehouse.setName("No depot");
+		saveRecord(noDepotWarehouse);
+
+		schedule().warehouse(noDepotWarehouse).shipper(shipper(false));
+
+		assertThat(select().getWarehouseWithoutPlaceId()).isEmpty();
 	}
 
 	@Test

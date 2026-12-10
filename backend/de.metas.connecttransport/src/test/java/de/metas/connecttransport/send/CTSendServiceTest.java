@@ -663,7 +663,7 @@ public class CTSendServiceTest
 	{
 		final ScheduleBuilder blocked = schedule().orderNo("ORD-NS-1");
 		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
-		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(blocked.id())));
+		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(blocked.id()), ImmutableList.of()));
 
 		serviceWithStubbedSelector.send(dueSend);
 
@@ -677,11 +677,56 @@ public class CTSendServiceTest
 	{
 		final ScheduleBuilder blocked = schedule().orderNo("ORD-NS-2");
 		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, false);
-		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(blocked.id())));
+		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(blocked.id()), ImmutableList.of()));
 
 		serviceWithStubbedSelector.send(dueSend);
 
 		Mockito.verify(notifier, Mockito.never()).notifyNotSendable(ArgumentMatchers.any(), ArgumentMatchers.any());
+	}
+
+	@Test
+	public void finalSend_notifiesOrdersWhoseWarehouseHasNoPlaceId()
+	{
+		warehouse.setCT_PlaceId(null);
+		saveRecord(warehouse);
+		schedule().orderNo("ORD-NP-1");
+		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
+
+		final CTSendResult result = service.send(dueSend);
+
+		assertThat(result.getSelection().getSelected()).isEmpty();
+		Mockito.verify(notifier, Mockito.times(1)).notifyWarehouseWithoutPlaceId(
+				ArgumentMatchers.eq(dueSend),
+				ArgumentMatchers.argThat((Collection<String> nos) -> nos.contains("ORD-NP-1")));
+	}
+
+	@Test
+	public void hourlySend_doesNotNotifyOrdersWhoseWarehouseHasNoPlaceId()
+	{
+		warehouse.setCT_PlaceId(null);
+		saveRecord(warehouse);
+		schedule().orderNo("ORD-NP-2");
+
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		Mockito.verify(notifier, Mockito.never()).notifyWarehouseWithoutPlaceId(ArgumentMatchers.any(), ArgumentMatchers.any());
+	}
+
+	@Test
+	public void reUpload_notifiesFinallySentOrdersWhoseWarehouseLostItsPlaceId()
+	{
+		schedule().orderNo("ORD-NP-3");
+		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId(), I_CT_Send.class));
+		warehouse.setCT_PlaceId(null);
+		saveRecord(warehouse);
+
+		final CTDueSend reUploadDue = due(MON, TUE, CTTourType.NIGHT, true);
+		service.reUpload(reUploadDue);
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyWarehouseWithoutPlaceId(
+				ArgumentMatchers.eq(reUploadDue),
+				ArgumentMatchers.argThat((Collection<String> nos) -> nos.contains("ORD-NP-3")));
 	}
 
 	private CTSendService serviceSelecting(final CTDueSend dueSend, final CTSelection selection)

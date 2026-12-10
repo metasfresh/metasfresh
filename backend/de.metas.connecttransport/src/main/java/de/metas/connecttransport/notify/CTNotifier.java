@@ -67,6 +67,11 @@ public class CTNotifier
 		report("Connect-Transport run " + describe(run) + ": not sendable, delivery address not allowed for Connect-Transport: orders " + join(orderNos), null);
 	}
 
+	public void notifyWarehouseWithoutPlaceId(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
+	{
+		report("Connect-Transport run " + describe(run) + ": not sent, the warehouse has no Connect-Transport place id (depot code, CT_PlaceId): orders " + join(orderNos), null);
+	}
+
 	public void notifyReEntered(@NonNull final Collection<String> orderNos, @NonNull final Collection<String> waitingRemainderOrderNos)
 	{
 		report("Connect-Transport: orders re-entered for picking: " + join(orderNos) + "; waiting remainders: " + join(waitingRemainderOrderNos), null);

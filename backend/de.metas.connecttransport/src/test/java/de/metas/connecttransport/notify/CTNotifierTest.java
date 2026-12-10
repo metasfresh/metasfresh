@@ -144,6 +144,14 @@ public class CTNotifierTest
 	}
 
 	@Test
+	public void notifyWarehouseWithoutPlaceId()
+	{
+		notifier.notifyWarehouseWithoutPlaceId(run(), ImmutableList.of("SO-3"));
+		assertOneIssueAndNotificationToEveryRoleUser("SO-3");
+		assertThat(sentNotifications().get(0).getContentPlain()).contains("CT_PlaceId");
+	}
+
+	@Test
 	public void notifyReEntered()
 	{
 		notifier.notifyReEntered(ImmutableList.of("SO-7"), ImmutableList.of("SO-8"));

@@ -45,7 +45,9 @@ import java.util.Optional;
  *     <li>tour type {@code coalesce(C_Order.CT_TourType, delivery location CT_TourType)} equals the run's;</li>
  *     <li>the delivery location has {@code IsCT_DeliveryAllowed = Y}.</li>
  * </ul>
- * A schedule that fails <b>only</b> the last condition is returned in {@link CTSelection#getNotSendableAddress()}.
+ * A schedule that fails <b>only</b> the last condition is returned in {@link CTSelection#getNotSendableAddress()}; a schedule that meets
+ * every condition but whose warehouse has no {@code CT_PlaceId} (depot code) is not sent and returned in
+ * {@link CTSelection#getWarehouseWithoutPlaceId()}.
  * <p>
  * A schedule without a planning yet is treated as not finally sent / not delivered; its planning is created by
  * {@link CTPlanningEnsurer} when the send happens.
@@ -66,6 +68,7 @@ public class CTScheduleSelector
 	{
 		final ImmutableList.Builder<CTScheduleLine> selected = ImmutableList.builder();
 		final ImmutableList.Builder<ShipmentScheduleId> notSendableAddress = ImmutableList.builder();
+		final ImmutableList.Builder<ShipmentScheduleId> warehouseWithoutPlaceId = ImmutableList.builder();
 
 		// only schedules of Connect-Transport shippers are loaded; the (replaceable) shippingTypeFilter is still applied per candidate in isDue
 		final IQuery<I_M_Shipper> ctShippersQuery = queryBL.createQueryBuilder(I_M_Shipper.class)
@@ -93,7 +96,15 @@ public class CTScheduleSelector
 					final I_C_BPartner_Location location = InterfaceWrapperHelper.load(locationId, I_C_BPartner_Location.class);
 					if (location.isCT_DeliveryAllowed())
 					{
-						toLine(schedule, scheduleId, locationId, dueSend).ifPresent(selected::add);
+						final Optional<CTScheduleLine> line = toLine(schedule, scheduleId, locationId, dueSend);
+						if (line.isPresent())
+						{
+							selected.add(line.get());
+						}
+						else
+						{
+							warehouseWithoutPlaceId.add(scheduleId);
+						}
 					}
 					else
 					{
@@ -101,7 +112,7 @@ public class CTScheduleSelector
 					}
 				});
 
-		return new CTSelection(selected.build(), notSendableAddress.build());
+		return new CTSelection(selected.build(), notSendableAddress.build(), warehouseWithoutPlaceId.build());
 	}
 
 	/**
@@ -175,7 +186,7 @@ public class CTScheduleSelector
 
 	/**
 	 * @return empty if the schedule's warehouse has no {@code CT_PlaceId}: the stop key needs the depot code, so the schedule is
-	 * excluded from the run (logged as a warning) instead of aborting the run for every other customer.
+	 * excluded from the run instead of aborting the run for every other customer (the final send reports it).
 	 */
 	private Optional<CTScheduleLine> toLine(
 			final I_M_ShipmentSchedule schedule,
@@ -195,8 +206,7 @@ public class CTScheduleSelector
 		final String ctPlaceId = StringUtils.trimBlankToNull(InterfaceWrapperHelper.load(warehouseId, I_M_Warehouse.class).getCT_PlaceId());
 		if (ctPlaceId == null)
 		{
-			// configuration error of one warehouse: exclude the schedule and keep the run going.
-			// TODO Task 15a: the user-facing notification for this config error is wired via the CTNotifier; until then the warning is the only trace.
+			// configuration error of one warehouse: exclude the schedule and keep the run going
 			log.warn("Excluding {} from the Connect-Transport run: warehouse {} has no CT_PlaceId (depot code)", scheduleId, warehouseId);
 			return Optional.empty();
 		}
