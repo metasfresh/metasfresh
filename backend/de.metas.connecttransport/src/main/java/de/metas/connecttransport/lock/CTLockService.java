@@ -48,7 +48,7 @@ import java.util.Set;
  * <li>(iv) the current planning is delivered and a draft shipment of the schedule exists: refuse;</li>
  * <li>(iii) delivered, something still open, nothing shipped: refuse;</li>
  * <li>(ii) delivered, something still open, something shipped: the delivered planning stays as is, the open remainder gets a new
- * current planning and the schedule is unlocked;</li>
+ * current planning that leaves the run of the delivered one (no later send of that run carries it) and the schedule is unlocked;</li>
  * <li>(i) not delivered: the planning re-enters ({@link CTReEntryReason#BACKOFFICE_RELEASE}).</li>
  * </ol>
  * The release takes the locks of the runs its plannings are keyed for ({@link CTRunLock}) before it reads the state it decides on, so it is
