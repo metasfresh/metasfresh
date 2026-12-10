@@ -11,6 +11,8 @@ import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
+import de.metas.i18n.AdMessageKey;
+import de.metas.i18n.IMsgBL;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
@@ -32,6 +34,7 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.X_M_Delivery_Planning;
+import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
@@ -59,9 +62,12 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class CTSendService
 {
+	public static final AdMessageKey MSG_ExportFailed = AdMessageKey.of("de.metas.connecttransport.ExportFailed");
+
 	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
 	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final ITrxManager trxManager = Services.get(ITrxManager.class);
+	private final IMsgBL msgBL = Services.get(IMsgBL.class);
 	private final CTStopBuilder stopBuilder = new CTStopBuilder();
 
 	@NonNull private final CTScheduleSelector scheduleSelector;
@@ -113,7 +119,7 @@ public class CTSendService
 			// marked in its own transaction, so the E status is durable even if the surrounding process aborts later
 			markSendError(
 					sendRepository.getById(sendId),
-					CoalesceUtil.coalesceNotNull(outcome.getErrorMsg(), "Export failed"));
+					CoalesceUtil.coalesceNotNull(outcome.getErrorMsg(), () -> msgBL.getMsg(Env.getCtx(), MSG_ExportFailed)));
 		}
 
 		return result;
@@ -313,7 +319,7 @@ public class CTSendService
 
 		if (isReUpload && tourInstance.getCT_FinalSentAt() == null)
 		{
-			throw new AdempiereException("Run " + dueSend.getRunDate() + " / " + dueSend.getTourType() + " has no successful final send yet: nothing to re-upload");
+			throw new AdempiereException(CTFinalSendNow.MSG_ReUploadNotAllowed);
 		}
 
 		final CTSelection selection = isReUpload ? selectForReUpload(dueSend) : scheduleSelector.select(dueSend);

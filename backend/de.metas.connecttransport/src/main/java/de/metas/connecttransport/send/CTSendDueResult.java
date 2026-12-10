@@ -12,9 +12,4 @@ public class CTSendDueResult
 	int sendCount;
 	/** steps that failed: determining a shipper's due sends, its deadline check, or one send */
 	int failedCount;
-
-	public String getSummary()
-	{
-		return "Shippers: " + shipperCount + ", sends succeeded: " + sendCount + ", failed: " + failedCount;
-	}
 }

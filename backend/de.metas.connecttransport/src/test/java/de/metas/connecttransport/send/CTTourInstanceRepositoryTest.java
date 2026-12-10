@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +13,7 @@ import java.time.LocalDate;
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 public class CTTourInstanceRepositoryTest
 {
@@ -24,6 +26,14 @@ public class CTTourInstanceRepositoryTest
 	{
 		AdempiereTestHelper.get().init();
 		repository = new CTTourInstanceRepository();
+	}
+
+	@Test
+	public void getOrCreateByRun_withoutATourOfTheTourType_isRefused()
+	{
+		assertThatThrownBy(() -> repository.getOrCreateByRun(RUN_DATE, CTTourType.DAY))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTTourInstanceRepository.MSG_NoTourForTourType.toAD_Message());
 	}
 
 	@Test

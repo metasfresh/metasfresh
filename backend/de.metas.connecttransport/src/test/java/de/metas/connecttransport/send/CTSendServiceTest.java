@@ -1007,6 +1007,19 @@ public class CTSendServiceTest
 	}
 
 	@Test
+	public void exportFailedWithoutErrorText_sendIsError_withTheExportFailedMessage()
+	{
+		schedule();
+		invoker.outcome = CTExportOutcome.failed(null, null);
+
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId().getRepoId(), I_CT_Send.class);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
+		assertThat(send.getErrorMsg()).isEqualTo(CTSendService.MSG_ExportFailed.toAD_Message()); // no AD_Message in unit tests: the key
+	}
+
+	@Test
 	public void exportProcessError_sendIsError_andPInstanceStored()
 	{
 		schedule();

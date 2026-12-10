@@ -11,8 +11,11 @@ import de.metas.connecttransport.send.CTSendResult;
 import de.metas.connecttransport.send.CTSendScheduler;
 import de.metas.connecttransport.send.CTSendService;
 import de.metas.connecttransport.send.CTTourType;
+import de.metas.i18n.IMsgBL;
+import de.metas.i18n.impl.PlainMsgBL;
 import de.metas.shipping.ShipperId;
 import de.metas.shipping.ShipperRepository;
+import de.metas.util.Services;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_M_Shipper;
@@ -33,6 +36,7 @@ public class CT_SendIfDueTest
 	public void doIt_countsOnlySendsThatWereCreated_notSkippedOnes()
 	{
 		AdempiereTestHelper.get().init();
+		Services.registerService(IMsgBL.class, new PlainMsgBL()); // renders an AD_Message as "key - param, param, ..."
 		final I_M_Shipper shipper = newInstance(I_M_Shipper.class);
 		shipper.setIsCT_Enabled(true);
 		saveRecord(shipper);
@@ -48,7 +52,7 @@ public class CT_SendIfDueTest
 
 		final String summary = new CT_SendIfDue().doIt();
 
-		assertThat(summary).isEqualTo("Shippers: 1, sends succeeded: 1, failed: 0");
+		assertThat(summary).isEqualTo(CT_SendIfDue.MSG_Result.toAD_Message() + " - 1, 1, 0"); // shippers, sends succeeded, failed
 	}
 
 	@Test

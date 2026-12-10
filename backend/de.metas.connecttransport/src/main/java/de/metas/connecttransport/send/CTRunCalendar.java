@@ -5,6 +5,8 @@ import de.metas.calendar.CalendarId;
 import de.metas.calendar.CalendarNonBusinessDays;
 import de.metas.calendar.ICalendarDAO;
 import de.metas.common.util.time.SystemTime;
+import de.metas.i18n.AdMessageKey;
+import de.metas.i18n.TranslatableStrings;
 import de.metas.organization.IOrgDAO;
 import de.metas.organization.OrgId;
 import de.metas.shipping.ShipperId;
@@ -54,6 +56,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CTRunCalendar
 {
+	public static final AdMessageKey MSG_ShipperColumnNotSet = AdMessageKey.of("de.metas.connecttransport.ShipperColumnNotSet");
+
 	private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	private final ICalendarDAO calendarDAO = Services.get(ICalendarDAO.class);
 
@@ -234,7 +238,7 @@ public class CTRunCalendar
 	{
 		if (timestamp == null)
 		{
-			throw new AdempiereException("M_Shipper." + columnName + " must be set for Connect-Transport sends");
+			throw new AdempiereException(MSG_ShipperColumnNotSet, TranslatableStrings.adElementOrMessage(columnName));
 		}
 		return timestamp.toLocalDateTime().toLocalTime();
 	}

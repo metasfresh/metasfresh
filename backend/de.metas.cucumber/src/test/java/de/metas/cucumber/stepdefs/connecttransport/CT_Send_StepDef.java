@@ -468,7 +468,7 @@ public class CT_Send_StepDef
 
 		final CTSendDueResult result = sendScheduler.sendDue(SystemTime.asInstant());
 
-		assertThat(result.getFailedCount()).as("failed steps of the scheduler tick: %s (see the log)", result.getSummary()).isZero();
+		assertThat(result.getFailedCount()).as("failed steps of the scheduler tick: %s (see the log)", result).isZero();
 	}
 
 	/**

@@ -62,6 +62,7 @@ public class CTLockService
 {
 	public static final AdMessageKey MSG_DeliveredShipmentInDraft = AdMessageKey.of("de.metas.connecttransport.ReleaseDeliveredShipmentInDraft");
 	public static final AdMessageKey MSG_DeliveredCompleteShipmentFirst = AdMessageKey.of("de.metas.connecttransport.ReleaseDeliveredCompleteShipmentFirst");
+	public static final AdMessageKey MSG_OrderNotCTRelevant = AdMessageKey.of("de.metas.connecttransport.OrderNotCTRelevant");
 	public static final AdMessageKey MSG_LockReleasedComment = AdMessageKey.of("de.metas.connecttransport.LockReleasedComment");
 
 	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);

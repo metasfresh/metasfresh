@@ -6,6 +6,7 @@ import de.metas.organization.OrgId;
 import de.metas.shipping.ShipperId;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_Calendar;
 import org.compiere.model.I_C_NonBusinessDay;
@@ -26,6 +27,7 @@ import java.util.Optional;
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 public class CTRunCalendarTest
 {
@@ -97,6 +99,17 @@ public class CTRunCalendarTest
 			assertThat(d.getRunDate()).isEqualTo(MON);
 			assertThat(d.getSlotStart()).isEqualTo(at(MON, 6, 30));
 		});
+	}
+
+	@Test
+	public void shipperWithoutSendStartTime_isRefused()
+	{
+		shipper.setCT_SendStartTime(null);
+		saveRecord(shipper);
+
+		assertThatThrownBy(() -> dueOf(at(MON, 13, 32), CTTourType.NIGHT))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTRunCalendar.MSG_ShipperColumnNotSet.toAD_Message());
 	}
 
 	@Test

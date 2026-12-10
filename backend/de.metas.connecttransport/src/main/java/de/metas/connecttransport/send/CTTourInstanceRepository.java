@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import de.metas.i18n.AdMessageKey;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourId;
@@ -31,6 +32,8 @@ import java.util.List;
 @Repository
 public class CTTourInstanceRepository
 {
+	public static final AdMessageKey MSG_NoTourForTourType = AdMessageKey.of("de.metas.connecttransport.NoTourForTourType");
+
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 
 	@NonNull
@@ -93,7 +96,7 @@ public class CTTourInstanceRepository
 				.first(I_M_Tour.class);
 		if (tour == null)
 		{
-			throw new AdempiereException("No active M_Tour with CT_TourType=" + tourType.getCode() + " exists; Connect-Transport needs one per tour type");
+			throw new AdempiereException(MSG_NoTourForTourType, tourType.getCode());
 		}
 
 		final I_M_Tour_Instance existing = queryBL.createQueryBuilder(I_M_Tour_Instance.class)

@@ -152,7 +152,41 @@ public class CTReUploadTest
 		final CTFinalSendNow finalSendNow = newFinalSendNow();
 
 		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).isFalse();
-		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance)).isInstanceOf(AdempiereException.class);
+		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadNotAllowed.toAD_Message());
+	}
+
+	/** Re-checked under the run's lock: a re-upload of a run without a successful final send is refused. */
+	@Test
+	public void reUpload_ofARunWithoutFinalSend_isRefusedBySendService()
+	{
+		final CTDueSend dueSend = CTDueSend.builder()
+				.runDate(RUN_DATE)
+				.deliveryDate(RUN_DATE.plusDays(1))
+				.tourType(CTTourType.NIGHT)
+				.isFinal(true)
+				.slotStart(NOW)
+				.build();
+
+		assertThatThrownBy(() -> sendService.reUpload(dueSend))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadNotAllowed.toAD_Message());
+	}
+
+	@Test
+	public void sendNow_ofATourInstanceOfANonCTTour_isRefused()
+	{
+		final I_M_Tour nonCTTour = newInstance(I_M_Tour.class);
+		saveRecord(nonCTTour);
+		final I_M_Tour_Instance nonCTInstance = newInstance(I_M_Tour_Instance.class);
+		nonCTInstance.setM_Tour_ID(nonCTTour.getM_Tour_ID());
+		nonCTInstance.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE));
+		saveRecord(nonCTInstance);
+
+		assertThatThrownBy(() -> newFinalSendNow().sendNow(nonCTInstance))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTFinalSendNow.MSG_NotACTTourInstance.toAD_Message());
 	}
 
 	@Test
@@ -178,7 +212,9 @@ public class CTReUploadTest
 		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar, new CTTourInstanceRepository());
 
 		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).isFalse();
-		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance)).isInstanceOf(AdempiereException.class);
+		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadNotAllowed.toAD_Message());
 	}
 
 	// ---------------------------------------------------------------- fixtures

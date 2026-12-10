@@ -61,6 +61,20 @@ public class C_Order_CT_ReleaseLockTest
 		final ProcessPreconditionsResolution resolution = new C_Order_CT_ReleaseLock().checkPreconditionsApplicable(context());
 
 		assertThat(resolution.isAccepted()).isFalse();
+		assertThat(resolution.getRejectReason().getDefaultValue()).contains(CTLockService.MSG_OrderNotCTRelevant.toAD_Message());
+	}
+
+	@Test
+	public void purchaseOrder_isRejected()
+	{
+		order.setIsSOTrx(false);
+		saveRecord(order);
+		newSchedule(true);
+
+		final ProcessPreconditionsResolution resolution = new C_Order_CT_ReleaseLock().checkPreconditionsApplicable(context());
+
+		assertThat(resolution.isAccepted()).isFalse();
+		assertThat(resolution.getRejectReason().getDefaultValue()).contains(CTLockService.MSG_OrderNotCTRelevant.toAD_Message());
 	}
 
 	@Test

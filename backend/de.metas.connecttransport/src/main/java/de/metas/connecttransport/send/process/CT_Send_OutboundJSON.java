@@ -6,6 +6,7 @@ import de.metas.connecttransport.send.CTSendId;
 import de.metas.connecttransport.send.CTSendService;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.process.JavaProcess;
+import de.metas.process.ProcessPreconditionsResolution;
 import org.adempiere.exceptions.AdempiereException;
 import org.compiere.SpringContextHolder;
 import org.springframework.core.io.ByteArrayResource;
@@ -27,7 +28,7 @@ public class CT_Send_OutboundJSON extends JavaProcess
 		final CTSendId ctSendId = CTSendId.ofRepoIdOrNull(getRecord_ID());
 		if (ctSendId == null)
 		{
-			throw new AdempiereException("No CT_Send selected");
+			throw new AdempiereException(ProcessPreconditionsResolution.MSG_NO_ROWS_SELECTED);
 		}
 
 		final List<JsonCTStop> stops = sendService.getStopsJson(ctSendId);

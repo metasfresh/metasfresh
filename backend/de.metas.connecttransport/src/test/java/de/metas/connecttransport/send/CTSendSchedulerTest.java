@@ -68,7 +68,7 @@ public class CTSendSchedulerTest
 		Mockito.when(calendar.getDueSends(NOW, shipperId)).thenReturn(ImmutableList.of(hourly));
 		Mockito.when(sendService.send(hourly)).thenReturn(CTSendResult.superseded());
 
-		assertThat(scheduler.sendDue(NOW).getSummary()).isEqualTo("Shippers: 1, sends succeeded: 0, failed: 0");
+		assertThat(scheduler.sendDue(NOW)).isEqualTo(new CTSendDueResult(1, 0, 0));
 	}
 
 	@Test

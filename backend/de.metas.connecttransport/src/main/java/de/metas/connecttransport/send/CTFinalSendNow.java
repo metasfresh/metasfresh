@@ -28,6 +28,8 @@ import java.time.LocalDate;
 public class CTFinalSendNow
 {
 	public static final AdMessageKey MSG_RunAlreadyFinallySent = AdMessageKey.of("de.metas.connecttransport.RunAlreadyFinallySent");
+	public static final AdMessageKey MSG_NotACTTourInstance = AdMessageKey.of("de.metas.connecttransport.NotACTTourInstance");
+	public static final AdMessageKey MSG_ReUploadNotAllowed = AdMessageKey.of("de.metas.connecttransport.ReUploadNotAllowed");
 
 	@NonNull private final CTSendService sendService;
 	@NonNull private final CTRunCalendar runCalendar;
@@ -88,7 +90,7 @@ public class CTFinalSendNow
 	{
 		if (!isReUploadAllowed(tourInstance))
 		{
-			throw new AdempiereException("Tour instance " + tourInstance.getM_Tour_Instance_ID() + " cannot be re-uploaded: it has no successful final send yet, or its delivery is over");
+			throw new AdempiereException(MSG_ReUploadNotAllowed);
 		}
 		return sendService.reUpload(toFinalDueSend(tourInstance));
 	}
@@ -98,7 +100,7 @@ public class CTFinalSendNow
 		final CTTourType tourType = getTourTypeOrNull(tourInstance);
 		if (tourType == null)
 		{
-			throw new AdempiereException("Tour instance " + tourInstance.getM_Tour_Instance_ID() + " does not belong to a Connect-Transport tour");
+			throw new AdempiereException(MSG_NotACTTourInstance);
 		}
 
 		final LocalDate runDate = TimeUtil.asLocalDate(tourInstance.getDeliveryDate()); // the tour instance is keyed by the run date
