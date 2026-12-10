@@ -7,23 +7,25 @@ import de.metas.connecttransport.send.CTDueSend;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.notification.INotificationBL;
 import de.metas.notification.UserNotificationRequest;
+import de.metas.organization.OrgId;
 import de.metas.user.UserId;
 import de.metas.util.Services;
+import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
-import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.compiere.model.I_AD_Issue;
 import org.compiere.model.I_AD_User_Roles;
 import org.compiere.util.Env;
-import de.metas.organization.OrgId;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -107,11 +109,11 @@ public class CTNotifierTest
 	private static CTDueSend run()
 	{
 		return CTDueSend.builder()
-				.runDate(java.time.LocalDate.of(2026, 12, 7))
-				.deliveryDate(java.time.LocalDate.of(2026, 12, 8))
+				.runDate(LocalDate.of(2026, 12, 7))
+				.deliveryDate(LocalDate.of(2026, 12, 8))
 				.tourType(CTTourType.NIGHT)
 				.isFinal(true)
-				.slotStart(java.time.Instant.parse("2026-12-07T01:00:00Z"))
+				.slotStart(Instant.parse("2026-12-07T01:00:00Z"))
 				.build();
 	}
 

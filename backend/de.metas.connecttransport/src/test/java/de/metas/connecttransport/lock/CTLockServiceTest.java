@@ -40,6 +40,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -385,7 +386,7 @@ public class CTLockServiceTest
 	{
 		return POJOLookupMap.get().getRecords(I_M_Delivery_Planning.class).stream()
 				.filter(p -> p.getM_ShipmentSchedule_ID() == schedule.getM_ShipmentSchedule_ID())
-				.sorted(java.util.Comparator.comparingInt(I_M_Delivery_Planning::getM_Delivery_Planning_ID))
+				.sorted(Comparator.comparingInt(I_M_Delivery_Planning::getM_Delivery_Planning_ID))
 				.collect(Collectors.toList());
 	}
 }

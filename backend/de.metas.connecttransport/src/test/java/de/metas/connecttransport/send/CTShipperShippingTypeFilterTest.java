@@ -7,6 +7,7 @@ import org.compiere.model.I_M_Shipper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
@@ -33,7 +34,7 @@ public class CTShipperShippingTypeFilterTest
 		final I_M_ShipmentSchedule ofOther = schedule(otherShipper);
 		final I_M_ShipmentSchedule withoutShipper = schedule(null);
 
-		assertThat(filter.retainCTShippingType(java.util.Arrays.asList(ofCT, ofOther, withoutShipper, ofCT2)))
+		assertThat(filter.retainCTShippingType(Arrays.asList(ofCT, ofOther, withoutShipper, ofCT2)))
 				.containsExactlyInAnyOrder(id(ofCT), id(ofCT2));
 	}
 

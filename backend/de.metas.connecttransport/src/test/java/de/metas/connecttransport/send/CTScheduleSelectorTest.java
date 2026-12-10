@@ -1,13 +1,14 @@
 package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerLocationId;
+import de.metas.deliveryplanning.DeliveryInstructionRepository;
+import de.metas.deliveryplanning.DeliveryInstructionService;
 import de.metas.deliveryplanning.DeliveryPlanningAllocRepository;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.deliveryplanning.DeliveryPlanningRepository;
 import de.metas.deliveryplanning.DeliveryPlanningService;
-import de.metas.deliveryplanning.DeliveryInstructionRepository;
-import de.metas.deliveryplanning.DeliveryInstructionService;
 import de.metas.deliveryplanning.MeansOfTransportationService;
 import de.metas.document.dimension.DimensionService;
 import de.metas.inout.ShipmentScheduleId;
@@ -45,7 +46,10 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -70,7 +74,7 @@ public class CTScheduleSelectorTest
 	private I_C_BPartner bpartner;
 
 	private final Set<ShipmentScheduleId> notScheduledOnDeliveryDay = new HashSet<>();
-	private final java.util.List<LocalDate> deliveryDayFilterCalls = new java.util.ArrayList<>();
+	private final List<LocalDate> deliveryDayFilterCalls = new ArrayList<>();
 	private CTScheduleSelector selector;
 	private CTPlanningEnsurer planningEnsurer;
 	private DeliveryPlanningService deliveryPlanningService;
@@ -294,8 +298,8 @@ public class CTScheduleSelectorTest
 		schedule().deliveryDate(RUN_DATE);
 		schedule().deliveryDate(RUN_DATE);
 
-		final java.util.List<Integer> shippingTypeBulkCalls = new java.util.ArrayList<>();
-		final java.util.List<ShipmentScheduleId> deliveryDayCalls = new java.util.ArrayList<>();
+		final List<Integer> shippingTypeBulkCalls = new ArrayList<>();
+		final List<ShipmentScheduleId> deliveryDayCalls = new ArrayList<>();
 		final CTShippingTypeFilter shippingTypeFilter = new CTShipperShippingTypeFilter()
 		{
 			@Override
@@ -305,7 +309,7 @@ public class CTScheduleSelectorTest
 			}
 
 			@Override
-			public com.google.common.collect.ImmutableSet<ShipmentScheduleId> retainCTShippingType(final java.util.Collection<I_M_ShipmentSchedule> schedules)
+			public ImmutableSet<ShipmentScheduleId> retainCTShippingType(final Collection<I_M_ShipmentSchedule> schedules)
 			{
 				shippingTypeBulkCalls.add(schedules.size());
 				return super.retainCTShippingType(schedules);
