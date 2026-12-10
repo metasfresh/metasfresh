@@ -1,10 +1,27 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Maps;
+import de.metas.bpartner.BPartnerId;
+import de.metas.bpartner.BPartnerLocationId;
+import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
+import de.metas.inout.ShipmentScheduleId;
+import de.metas.inoutcandidate.api.IShipmentSchedulePA;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.location.CountryId;
+import de.metas.location.ILocationDAO;
+import de.metas.location.LocationId;
+import de.metas.order.IOrderDAO;
+import de.metas.order.OrderId;
+import de.metas.order.OrderLineId;
+import de.metas.product.IProductDAO;
+import de.metas.product.ProductCategoryId;
+import de.metas.product.ProductId;
+import de.metas.shipping.ShipperId;
 import de.metas.tourplanning.model.TourId;
 import de.metas.util.Services;
 import de.metas.util.lang.RepoIdAware;
@@ -12,6 +29,16 @@ import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.warehouse.WarehouseId;
+import org.compiere.model.I_C_BPartner;
+import org.compiere.model.I_C_BPartner_Location;
+import org.compiere.model.I_C_Country;
+import org.compiere.model.I_C_Location;
+import org.compiere.model.I_C_Order;
+import org.compiere.model.I_C_OrderLine;
+import org.compiere.model.I_M_Product;
+import org.compiere.model.I_M_Product_Category;
+import org.compiere.model.I_M_Shipper;
+import org.compiere.model.I_M_Warehouse;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -22,16 +49,22 @@ import java.util.Objects;
 
 /**
  * Reads the master data Connect-Transport needs (records of core tables, with their Connect-Transport columns) with one query per table
- * instead of one per row.
+ * instead of one per row. Shipment schedules, orders, order lines, partners, partner locations, locations and products are read through
+ * their owners' DAOs; warehouses, product categories, countries and shippers are read here, because their owners read out of transaction,
+ * from a cache or only active records.
  * <p>
- * Repository Tables: M_ShipmentSchedule, C_Order, C_OrderLine, C_BPartner, C_BPartner_Location, C_Location, C_Country, M_Product,
- * M_Product_Category, M_Warehouse, M_Shipper (read by id), CT_DepotTimeWindow (read)
- * Repository Cluster: CTMasterDataRepository
+ * Repository Tables: M_Warehouse, M_Product_Category, C_Country, M_Shipper (read by id), CT_DepotTimeWindow (read)
+ * Repository Cluster: CTMasterDataRepository, WarehouseRepository, WarehouseDAO, HUWarehouseDAO, ProductDAO, ShipperRepository, CiiMappingRepository
  */
 @Repository
 public class CTMasterDataRepository
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
+	private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
+	private final ILocationDAO locationDAO = Services.get(ILocationDAO.class);
+	private final IProductDAO productDAO = Services.get(IProductDAO.class);
 
 	/**
 	 * Most ids in one {@code IN (?, …)} list: the PostgreSQL JDBC driver allows at most 32767 bind parameters per statement. Same value as
@@ -39,22 +72,89 @@ public class CTMasterDataRepository
 	 */
 	public static final int MAX_IDS_PER_QUERY = 30000;
 
-	/**
-	 * @param ids record ids; {@code null}s are skipped
-	 * @return the records, in the current (thread-inherited) transaction; an id without record is missing
-	 */
 	@NonNull
-	public <ID extends RepoIdAware, T> CTRecordsById<ID, T> getByIds(@NonNull final Collection<ID> ids, @NonNull final Class<T> modelClass)
+	public CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> getShipmentSchedulesByIds(@NonNull final Collection<ShipmentScheduleId> ids)
+	{
+		return index(ids.isEmpty() ? ImmutableList.of() : shipmentSchedulePA.getByIds(ImmutableSet.copyOf(ids)).values(), I_M_ShipmentSchedule.class);
+	}
+
+	@NonNull
+	public CTRecordsById<OrderId, I_C_Order> getOrdersByIds(@NonNull final Collection<OrderId> ids)
+	{
+		return index(ids.isEmpty() ? ImmutableList.of() : orderDAO.getByIds(ids), I_C_Order.class);
+	}
+
+	@NonNull
+	public CTRecordsById<OrderLineId, I_C_OrderLine> getOrderLinesByIds(@NonNull final Collection<OrderLineId> ids)
+	{
+		return index(orderDAO.retrieveOrderLinesByIds(ImmutableSet.copyOf(ids)), I_C_OrderLine.class);
+	}
+
+	@NonNull
+	public CTRecordsById<BPartnerId, I_C_BPartner> getBPartnersByIds(@NonNull final Collection<BPartnerId> ids)
+	{
+		return index(bpartnerDAO.retrieveByIds(ImmutableSet.copyOf(ids)), I_C_BPartner.class);
+	}
+
+	@NonNull
+	public CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> getBPartnerLocationsByIds(@NonNull final Collection<BPartnerLocationId> ids)
+	{
+		return index(bpartnerDAO.retrieveBPartnerLocationsByIds(ImmutableSet.copyOf(ids)), I_C_BPartner_Location.class);
+	}
+
+	@NonNull
+	public CTRecordsById<LocationId, I_C_Location> getLocationsByIds(@NonNull final Collection<LocationId> ids)
+	{
+		return index(ids.isEmpty() ? ImmutableList.of() : locationDAO.getByIds(ImmutableSet.copyOf(ids)), I_C_Location.class);
+	}
+
+	@NonNull
+	public CTRecordsById<ProductId, I_M_Product> getProductsByIds(@NonNull final Collection<ProductId> ids)
+	{
+		return index(ids.isEmpty() ? ImmutableList.of() : productDAO.getByIdsInTrxIncludingInactive(ImmutableSet.copyOf(ids)), I_M_Product.class);
+	}
+
+	/** In the current transaction, including inactive ones (unlike {@code IWarehouseDAO#getByIds}, which reads out of transaction). */
+	@NonNull
+	public CTRecordsById<WarehouseId, I_M_Warehouse> getWarehousesByIds(@NonNull final Collection<WarehouseId> ids)
+	{
+		return loadByIds(ids, I_M_Warehouse.class);
+	}
+
+	/** In the current transaction (unlike {@code IProductDAO#getProductCategoryById}, which reads out of transaction). */
+	@NonNull
+	public CTRecordsById<ProductCategoryId, I_M_Product_Category> getProductCategoriesByIds(@NonNull final Collection<ProductCategoryId> ids)
+	{
+		return loadByIds(ids, I_M_Product_Category.class);
+	}
+
+	/** In the current transaction, including inactive ones (unlike the cached {@code ICountryDAO#getById}). */
+	@NonNull
+	public CTRecordsById<CountryId, I_C_Country> getCountriesByIds(@NonNull final Collection<CountryId> ids)
+	{
+		return loadByIds(ids, I_C_Country.class);
+	}
+
+	/** In the current transaction, including inactive ones (unlike {@code IShipperDAO#getByIds}, which reads only active ones). */
+	@NonNull
+	public CTRecordsById<ShipperId, I_M_Shipper> getShippersByIds(@NonNull final Collection<ShipperId> ids)
+	{
+		return loadByIds(ids, I_M_Shipper.class);
+	}
+
+	private static <ID extends RepoIdAware, T> CTRecordsById<ID, T> loadByIds(@NonNull final Collection<ID> ids, @NonNull final Class<T> modelClass)
 	{
 		final ImmutableSet<Integer> repoIds = ids.stream()
 				.filter(Objects::nonNull)
 				.map(RepoIdAware::getRepoId)
 				.collect(ImmutableSet.toImmutableSet());
-		if (repoIds.isEmpty())
-		{
-			return new CTRecordsById<>(ImmutableMap.of(), modelClass);
-		}
-		return new CTRecordsById<>(Maps.uniqueIndex(InterfaceWrapperHelper.loadByIds(repoIds, modelClass), InterfaceWrapperHelper::getId), modelClass);
+		return index(repoIds.isEmpty() ? ImmutableList.of() : InterfaceWrapperHelper.loadByIds(repoIds, modelClass), modelClass);
+	}
+
+	private static <ID extends RepoIdAware, T> CTRecordsById<ID, T> index(@NonNull final Collection<? extends T> records, @NonNull final Class<T> modelClass)
+	{
+		final ImmutableMap<Integer, T> recordsById = Maps.uniqueIndex(ImmutableList.<T>copyOf(records), InterfaceWrapperHelper::getId);
+		return new CTRecordsById<>(recordsById, modelClass);
 	}
 
 	/** @return the active depot time windows of the given warehouses for the given tour, by warehouse (unique per warehouse and tour) */

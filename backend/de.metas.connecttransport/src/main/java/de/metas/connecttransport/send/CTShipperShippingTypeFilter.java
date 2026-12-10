@@ -34,9 +34,8 @@ public class CTShipperShippingTypeFilter implements CTShippingTypeFilter
 	@Override
 	public ImmutableSet<ShipmentScheduleId> retainCTShippingType(@NonNull final Collection<I_M_ShipmentSchedule> schedules)
 	{
-		final CTRecordsById<ShipperId, I_M_Shipper> shippers = masterDataRepository.getByIds(
-				schedules.stream().map(schedule -> ShipperId.ofRepoIdOrNull(schedule.getM_Shipper_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
-				I_M_Shipper.class);
+		final CTRecordsById<ShipperId, I_M_Shipper> shippers = masterDataRepository.getShippersByIds(
+				schedules.stream().map(schedule -> ShipperId.ofRepoIdOrNull(schedule.getM_Shipper_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
 
 		return schedules.stream()
 				.filter(schedule -> {

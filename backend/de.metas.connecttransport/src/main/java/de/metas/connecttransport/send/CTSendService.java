@@ -243,9 +243,8 @@ public class CTSendService
 	private void lockFinallySentRun(final I_CT_Send finalSend)
 	{
 		final List<I_M_Delivery_Planning> plannings = planningRepository.getPlanningsOfFile(finalSend);
-		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(
-				plannings.stream().map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
-				I_M_ShipmentSchedule.class);
+		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getShipmentSchedulesByIds(
+				plannings.stream().map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
 			if (!planning.isCT_FinalSent())
@@ -380,7 +379,7 @@ public class CTSendService
 
 		final ImmutableList<ShipmentScheduleId> finallySentScheduleIds = planningRepository.getFinallySentScheduleIds(dueSend.getRunDate(), dueSend.getTourType());
 
-		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> finallySentSchedules = masterDataRepository.getByIds(finallySentScheduleIds, I_M_ShipmentSchedule.class);
+		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> finallySentSchedules = masterDataRepository.getShipmentSchedulesByIds(finallySentScheduleIds);
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> finallySentCurrentPlannings = planningEnsurer.getCurrentPlannings(finallySentScheduleIds);
 		final ImmutableList<ShipmentScheduleId> stillOpen = finallySentScheduleIds.stream()
 				.filter(scheduleId -> isScheduleOpen(finallySentSchedules.getOrNull(scheduleId)))
@@ -461,7 +460,7 @@ public class CTSendService
 				.distinct()
 				.collect(ImmutableList.toImmutableList());
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> plannings = planningEnsurer.ensureCurrentPlannings(scheduleIds);
-		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(scheduleIds, I_M_ShipmentSchedule.class);
+		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getShipmentSchedulesByIds(scheduleIds);
 
 		for (final CTStop stop : stops)
 		{

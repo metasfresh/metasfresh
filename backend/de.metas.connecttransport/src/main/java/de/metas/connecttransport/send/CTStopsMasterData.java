@@ -63,18 +63,14 @@ class CTStopsMasterData
 	/** Everything the given stops need, with one query per table (and one for the depot time windows of the tour). */
 	static CTStopsMasterData load(@NonNull final List<CTStop> stops, @NonNull final TourId tourId, @NonNull final CTMasterDataRepository masterDataRepository)
 	{
-		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(
-				stops.stream().flatMap(stop -> stop.getItems().stream()).map(CTStopItem::getShipmentScheduleId).collect(ImmutableSet.toImmutableSet()),
-				I_M_ShipmentSchedule.class);
-		final CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations = masterDataRepository.getByIds(
-				stops.stream().map(CTStop::getBpartnerLocationId).collect(ImmutableSet.toImmutableSet()),
-				I_C_BPartner_Location.class);
-		final CTRecordsById<WarehouseId, I_M_Warehouse> warehouses = masterDataRepository.getByIds(
-				stops.stream().map(CTStop::getWarehouseId).collect(ImmutableSet.toImmutableSet()),
-				I_M_Warehouse.class);
-		final CTRecordsById<ProductId, I_M_Product> products = masterDataRepository.getByIds(
-				schedules.getRecords().stream().map(schedule -> ProductId.ofRepoIdOrNull(schedule.getM_Product_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
-				I_M_Product.class);
+		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getShipmentSchedulesByIds(
+				stops.stream().flatMap(stop -> stop.getItems().stream()).map(CTStopItem::getShipmentScheduleId).collect(ImmutableSet.toImmutableSet()));
+		final CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations = masterDataRepository.getBPartnerLocationsByIds(
+				stops.stream().map(CTStop::getBpartnerLocationId).collect(ImmutableSet.toImmutableSet()));
+		final CTRecordsById<WarehouseId, I_M_Warehouse> warehouses = masterDataRepository.getWarehousesByIds(
+				stops.stream().map(CTStop::getWarehouseId).collect(ImmutableSet.toImmutableSet()));
+		final CTRecordsById<ProductId, I_M_Product> products = masterDataRepository.getProductsByIds(
+				schedules.getRecords().stream().map(schedule -> ProductId.ofRepoIdOrNull(schedule.getM_Product_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
 
 		final Set<BPartnerId> bpartnerIds = new LinkedHashSet<>();
 		stops.forEach(stop -> bpartnerIds.add(stop.getBpartnerLocationId().getBpartnerId()));
@@ -83,27 +79,24 @@ class CTStopsMasterData
 		final Set<LocationId> addressIds = new LinkedHashSet<>();
 		locations.getRecords().forEach(location -> addIfNotNull(addressIds, LocationId.ofRepoIdOrNull(location.getC_Location_ID())));
 		warehouses.getRecords().forEach(warehouse -> addIfNotNull(addressIds, LocationId.ofRepoIdOrNull(warehouse.getC_Location_ID())));
-		final CTRecordsById<LocationId, I_C_Location> addresses = masterDataRepository.getByIds(addressIds, I_C_Location.class);
+		final CTRecordsById<LocationId, I_C_Location> addresses = masterDataRepository.getLocationsByIds(addressIds);
 
 		return CTStopsMasterData.builder()
 				.schedules(schedules)
-				.shippers(masterDataRepository.getByIds(
-						schedules.getRecords().stream().map(schedule -> ShipperId.ofRepoIdOrNull(schedule.getM_Shipper_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
-						I_M_Shipper.class))
+				.shippers(masterDataRepository.getShippersByIds(
+						schedules.getRecords().stream().map(schedule -> ShipperId.ofRepoIdOrNull(schedule.getM_Shipper_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet())))
 				.locations(locations)
-				.bpartners(masterDataRepository.getByIds(bpartnerIds, I_C_BPartner.class))
+				.bpartners(masterDataRepository.getBPartnersByIds(bpartnerIds))
 				.addresses(addresses)
-				.countries(masterDataRepository.getByIds(
-						addresses.getRecords().stream().map(address -> CountryId.ofRepoIdOrNull(address.getC_Country_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
-						I_C_Country.class))
+				.countries(masterDataRepository.getCountriesByIds(
+						addresses.getRecords().stream().map(address -> CountryId.ofRepoIdOrNull(address.getC_Country_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet())))
 				.warehouses(warehouses)
 				.depotTimeWindows(masterDataRepository.getDepotTimeWindows(
 						warehouses.getRecords().stream().map(warehouse -> WarehouseId.ofRepoId(warehouse.getM_Warehouse_ID())).collect(ImmutableList.toImmutableList()),
 						tourId))
 				.products(products)
-				.orderLines(masterDataRepository.getByIds(
-						schedules.getRecords().stream().map(schedule -> OrderLineId.ofRepoIdOrNull(schedule.getC_OrderLine_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
-						I_C_OrderLine.class))
+				.orderLines(masterDataRepository.getOrderLinesByIds(
+						schedules.getRecords().stream().map(schedule -> OrderLineId.ofRepoIdOrNull(schedule.getC_OrderLine_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet())))
 				.build();
 	}
 
