@@ -3,10 +3,8 @@ package de.metas.connecttransport.reentry.process;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.reentry.CTReEntryNightlyResult;
 import de.metas.connecttransport.reentry.CTReEntryNightlyService;
-import de.metas.organization.IOrgDAO;
-import de.metas.organization.OrgId;
+import de.metas.connecttransport.send.CTRunCalendar;
 import de.metas.process.JavaProcess;
-import de.metas.util.Services;
 import lombok.NonNull;
 import org.compiere.SpringContextHolder;
 
@@ -18,13 +16,14 @@ import java.time.LocalDate;
  */
 public class CT_ReEntryNightly extends JavaProcess
 {
-	private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	@NonNull private final CTReEntryNightlyService nightlyService = SpringContextHolder.instance.getBean(CTReEntryNightlyService.class);
+	@NonNull private final CTRunCalendar runCalendar = SpringContextHolder.instance.getBean(CTRunCalendar.class);
 
 	@Override
 	protected String doIt()
 	{
-		final LocalDate today = SystemTime.asLocalDate(orgDAO.getTimeZone(OrgId.ANY));
+		// the same day bound as the run calendar: today in the Connect-Transport shipper's org time zone
+		final LocalDate today = runCalendar.getToday(SystemTime.asInstant());
 		final CTReEntryNightlyResult result = nightlyService.reEnterOpenOrdersOfPastRuns(today);
 		return "Plannings re-entered: " + result.getResetPlanningCount() + ", waiting remainders: " + result.getWaitingRemainderCount();
 	}
