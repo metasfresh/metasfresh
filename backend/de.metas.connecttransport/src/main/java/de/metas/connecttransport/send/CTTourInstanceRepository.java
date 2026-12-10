@@ -4,6 +4,7 @@ import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.util.Services;
 import lombok.NonNull;
+import org.adempiere.ad.dao.ForUpdate;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.exceptions.AdempiereException;
@@ -21,6 +22,9 @@ import java.util.Optional;
  * The tour instance of a Connect-Transport run (run date and tour type): an active {@code M_Tour_Instance} of an active tour of that
  * tour type, keyed by the run date ({@code DeliveryDate}), without a shipper transportation. A tour instance of a shipper transportation
  * on the same date belongs to the standard tour planning, not to the run.
+ * <p>
+ * Repository Tables: M_Tour_Instance (read, create, row lock), M_Tour (read)
+ * Repository Cluster: CTTourInstanceRepository
  */
 @Repository
 public class CTTourInstanceRepository
@@ -78,6 +82,19 @@ public class CTTourInstanceRepository
 		created.setDeliveryDate(toRunDateTimestamp(runDate));
 		InterfaceWrapperHelper.saveRecord(created);
 		return created;
+	}
+
+	/**
+	 * {@code SELECT … FOR NO KEY UPDATE} of the tour instance: blocks until a concurrent holder of the row lock has committed; held until the
+	 * end of the current transaction.
+	 */
+	public void lockForNoKeyUpdate(final int tourInstanceId)
+	{
+		queryBL.createQueryBuilder(I_M_Tour_Instance.class)
+				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_Instance_ID, tourInstanceId)
+				.create()
+				.setForUpdate(ForUpdate.FOR_NO_KEY_UPDATE)
+				.firstOnly(I_M_Tour_Instance.class);
 	}
 
 	private IQueryBuilder<I_M_Tour_Instance> queryByRun(final LocalDate runDate, final CTTourType tourType)

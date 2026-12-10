@@ -85,6 +85,22 @@ public class ShipperRepository
 		return getMap().anyApiCarrierAdvise();
 	}
 
+	/**
+	 * Read from the database, not from the cache.
+	 *
+	 * @return the active shippers with {@code IsCT_Enabled = Y} (Connect-Transport), ordered by {@code M_Shipper_ID}
+	 */
+	@NonNull
+	public ImmutableList<ShipperId> getCTEnabledShipperIds()
+	{
+		return ImmutableList.copyOf(queryBL.createQueryBuilder(I_M_Shipper.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Shipper.COLUMNNAME_IsCT_Enabled, true)
+				.orderBy(I_M_Shipper.COLUMNNAME_M_Shipper_ID)
+				.create()
+				.listIds(ShipperId::ofRepoId));
+	}
+
 	@NonNull
 	public ExplainedOptional<ShipperGatewayId> getShipperGatewayId(@NonNull final ShipperId shipperId)
 	{

@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableList;
 import de.metas.shipping.ShipperId;
+import de.metas.shipping.ShipperRepository;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +21,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CTSendScheduler
 {
-	@NonNull private final CTShipperRepository shipperRepository;
+	@NonNull private final ShipperRepository shipperRepository;
 	@NonNull private final CTRunCalendar runCalendar;
 	@NonNull private final CTSendService sendService;
 	@NonNull private final CTFinalSendDeadlineMonitor deadlineMonitor;

@@ -8,10 +8,10 @@ import de.metas.connecttransport.send.CTRunCalendar;
 import de.metas.connecttransport.send.CTSendResult;
 import de.metas.connecttransport.send.CTSendScheduler;
 import de.metas.connecttransport.send.CTSendService;
-import de.metas.connecttransport.send.CTShipperRepository;
 import de.metas.connecttransport.send.CTSelection;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.shipping.ShipperId;
+import de.metas.shipping.ShipperRepository;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_M_Shipper;
@@ -43,7 +43,7 @@ public class CT_SendIfDueTest
 		final CTSendService sendService = Mockito.mock(CTSendService.class);
 		Mockito.when(sendService.send(hourly)).thenReturn(CTSendResult.superseded());
 		Mockito.when(sendService.send(finalSend)).thenReturn(new CTSendResult(77, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
-		SpringContextHolder.registerJUnitBean(CTSendScheduler.class, new CTSendScheduler(new CTShipperRepository(), calendar, sendService, Mockito.mock(CTFinalSendDeadlineMonitor.class)));
+		SpringContextHolder.registerJUnitBean(CTSendScheduler.class, new CTSendScheduler(new ShipperRepository(), calendar, sendService, Mockito.mock(CTFinalSendDeadlineMonitor.class)));
 
 		final String summary = new CT_SendIfDue().doIt();
 
@@ -64,7 +64,7 @@ public class CT_SendIfDueTest
 			final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
 			Mockito.when(calendar.getDueSends(Mockito.any(), Mockito.any())).thenReturn(ImmutableList.of());
 			final CTFinalSendDeadlineMonitor deadlineMonitor = Mockito.mock(CTFinalSendDeadlineMonitor.class);
-			SpringContextHolder.registerJUnitBean(CTSendScheduler.class, new CTSendScheduler(new CTShipperRepository(), calendar, Mockito.mock(CTSendService.class), deadlineMonitor));
+			SpringContextHolder.registerJUnitBean(CTSendScheduler.class, new CTSendScheduler(new ShipperRepository(), calendar, Mockito.mock(CTSendService.class), deadlineMonitor));
 
 			new CT_SendIfDue().doIt();
 

@@ -10,6 +10,7 @@ import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.deliveryplanning.interceptor.M_Delivery_Planning;
+import de.metas.inoutcandidate.ShipmentScheduleRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule_QtyPicked;
 import de.metas.order.OrderId;
@@ -90,7 +91,7 @@ public class CTLockServiceTest
 
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService);
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(Optional.empty(), runLock), commentsRepository, runLock, new CTShipmentScheduleRepository());
+		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(Optional.empty(), runLock), commentsRepository, runLock, ShipmentScheduleRepository.newInstanceForUnitTesting());
 
 		final I_C_UOM uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);

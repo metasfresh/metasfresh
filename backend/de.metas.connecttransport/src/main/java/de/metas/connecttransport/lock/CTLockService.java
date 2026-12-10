@@ -12,6 +12,8 @@ import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.i18n.AdMessageKey;
 import de.metas.inout.ShipmentScheduleId;
+import de.metas.inoutcandidate.ShipmentScheduleQuery;
+import de.metas.inoutcandidate.ShipmentScheduleRepository;
 import de.metas.inoutcandidate.api.IShipmentScheduleAllocDAO;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
@@ -72,12 +74,16 @@ public class CTLockService
 	@NonNull private final CTReEntryService reEntryService;
 	@NonNull private final CommentsRepository commentsRepository;
 	@NonNull private final CTRunLock runLock;
-	@NonNull private final CTShipmentScheduleRepository shipmentScheduleRepository;
+	@NonNull private final ShipmentScheduleRepository shipmentScheduleRepository;
 
 	/** @return {@code true} if the order has a shipment schedule that was ever put into a Connect-Transport file: only such an order can be released */
 	public boolean hasCTRelevantSchedule(@NonNull final OrderId orderId)
 	{
-		return shipmentScheduleRepository.hasCTRelevantSchedule(orderId);
+		return shipmentScheduleRepository.existsByQuery(ShipmentScheduleQuery.builder()
+				.queryFilter(queryBL.createCompositeQueryFilter(I_M_ShipmentSchedule.class)
+						.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID, orderId)
+						.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Relevant, true))
+				.build());
 	}
 
 	/**

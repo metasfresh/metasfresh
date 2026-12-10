@@ -2,17 +2,19 @@ package de.metas.connecttransport.lock.process;
 
 import de.metas.comments.CommentsRepository;
 import de.metas.connecttransport.lock.CTLockService;
-import de.metas.connecttransport.lock.CTShipmentScheduleRepository;
 import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningService;
+import de.metas.inoutcandidate.ShipmentScheduleRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.process.IProcessPreconditionsContext;
 import de.metas.process.ProcessPreconditionsResolution;
+import org.adempiere.service.ClientId;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_Order;
+import org.compiere.util.Env;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -34,6 +36,8 @@ public class C_Order_CT_ReleaseLockTest
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
+		// like every business record: the core shipment schedule repository only reads the METASFRESH client's schedules
+		Env.setContext(Env.getCtx(), Env.CTXNAME_AD_Client_ID, ClientId.METASFRESH.getRepoId());
 		// the real service on the real repository: the precondition's query is under test, the release itself is not
 		SpringContextHolder.registerJUnitBean(CTLockService.class, new CTLockService(
 				Mockito.mock(CTPlanningEnsurer.class),
@@ -41,7 +45,7 @@ public class C_Order_CT_ReleaseLockTest
 				Mockito.mock(CTReEntryService.class),
 				Mockito.mock(CommentsRepository.class),
 				Mockito.mock(CTRunLock.class),
-				new CTShipmentScheduleRepository()));
+				ShipmentScheduleRepository.newInstanceForUnitTesting()));
 
 		order = newInstance(I_C_Order.class);
 		order.setIsSOTrx(true);

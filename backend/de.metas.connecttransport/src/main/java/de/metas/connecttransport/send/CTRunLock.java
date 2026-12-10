@@ -2,12 +2,9 @@ package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableSortedSet;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
-import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.adempiere.ad.dao.ForUpdate;
-import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
@@ -35,8 +32,6 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 public class CTRunLock
 {
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
-
 	@NonNull private final CTTourInstanceRepository tourInstanceRepository;
 
 	/** Locks the run of the given tour instance and refreshes the record (it may have been changed by the transaction that held the lock). */
@@ -49,11 +44,7 @@ public class CTRunLock
 	/** Blocks until a concurrent holder of the lock has committed; held until the end of the current transaction. */
 	public void lockById(final int tourInstanceId)
 	{
-		queryBL.createQueryBuilder(I_M_Tour_Instance.class)
-				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_Instance_ID, tourInstanceId)
-				.create()
-				.setForUpdate(ForUpdate.FOR_NO_KEY_UPDATE)
-				.firstOnly(I_M_Tour_Instance.class);
+		tourInstanceRepository.lockForNoKeyUpdate(tourInstanceId);
 	}
 
 	/**
