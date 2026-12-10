@@ -650,7 +650,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | hourlyN    | N           | N          | P             | 1            |
       | hourlyT    | T           | N          | P             | 0            |
     And CT: the outbound JSON of send "hourlyN" has stops:
-      | stopKey                             | weightKg | space | orderNos                       |
+      | stopKey                             | weightKg | space | orderNos                      |
       | 20261123-N-{loc:location}-D-0-55500 | 72.42    | 6     | {order:order1},{order:order2} |
 
     When metasfresh has date and time 2026-11-23T14:00:00+01:00[Europe/Berlin]
