@@ -5,6 +5,7 @@ import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
 import de.metas.error.IErrorManager;
 import de.metas.error.IssueCreateRequest;
+import de.metas.i18n.AdMessageKey;
 import de.metas.notification.INotificationBL;
 import de.metas.notification.UserNotificationRequest;
 import de.metas.notification.UserNotificationRequest.TargetRecordAction;
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Component;
 import javax.annotation.Nullable;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -30,15 +32,25 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
- * Reports Connect-Transport problems: always an {@code AD_Issue}, plus a user notification to every user of the role named by
- * sysconfig {@value #SYSCONFIG_NotifyRoleId}. Without a (valid) role only the {@code AD_Issue} is written and a warning logged;
- * a notification problem never propagates to the caller.
+ * Reports Connect-Transport problems: always an {@code AD_Issue} (English text, for support), plus a translated user notification
+ * ({@code AD_Message}) to every user of the role named by sysconfig {@value #SYSCONFIG_NotifyRoleId}. Without a (valid) role only the
+ * {@code AD_Issue} is written and a warning logged; a notification problem never propagates to the caller.
  */
 @Component
 @Slf4j
 public class CTNotifier
 {
 	public static final String SYSCONFIG_NotifyRoleId = "de.metas.connecttransport.NotifyRoleId";
+
+	public static final AdMessageKey MSG_UploadFailed = AdMessageKey.of("de.metas.connecttransport.UploadFailed");
+	public static final AdMessageKey MSG_FinalSendDeadlinePassed = AdMessageKey.of("de.metas.connecttransport.FinalSendDeadlinePassed");
+	public static final AdMessageKey MSG_RunNotSendable = AdMessageKey.of("de.metas.connecttransport.RunNotSendable");
+	public static final AdMessageKey MSG_WarehouseWithoutPlaceId = AdMessageKey.of("de.metas.connecttransport.WarehouseWithoutPlaceId");
+	public static final AdMessageKey MSG_OrdersWithoutTourType = AdMessageKey.of("de.metas.connecttransport.OrdersWithoutTourType");
+	public static final AdMessageKey MSG_OrdersReEntered = AdMessageKey.of("de.metas.connecttransport.OrdersReEntered");
+	public static final AdMessageKey MSG_ImportError = AdMessageKey.of("de.metas.connecttransport.ImportError");
+	public static final AdMessageKey MSG_FetchFailed = AdMessageKey.of("de.metas.connecttransport.FetchFailed");
+	public static final AdMessageKey MSG_ReUploadedAfterPickingStarted = AdMessageKey.of("de.metas.connecttransport.ReUploadedAfterPickingStarted");
 
 	/** A connect / auth failure repeats at every poll, so it notifies at most once per endpoint in this window. */
 	static final Duration FETCH_FAILED_NOTIFICATION_WINDOW = Duration.ofMinutes(60);
@@ -54,37 +66,41 @@ public class CTNotifier
 	public void notifyUploadFailed(@NonNull final I_CT_Send send)
 	{
 		final String text = "Connect-Transport send " + send.getDocumentNo() + " failed: " + send.getErrorMsg();
-		report(text, TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()));
+		report(text, TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()), MSG_UploadFailed, send.getDocumentNo(), send.getErrorMsg());
 	}
 
 	public void notifyFinalSendDeadlinePassed(@NonNull final CTDueSend run)
 	{
-		report("Connect-Transport final send of run " + describe(run) + " has not succeeded before its deadline", null);
+		report("Connect-Transport final send of run " + describe(run) + " has not succeeded before its deadline", null, MSG_FinalSendDeadlinePassed, describe(run));
 	}
 
 	public void notifyNotSendable(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
 	{
-		report("Connect-Transport run " + describe(run) + ": not sendable, delivery address not allowed for Connect-Transport: orders " + join(orderNos), null);
+		report("Connect-Transport run " + describe(run) + ": not sendable, delivery address not allowed for Connect-Transport: orders " + join(orderNos), null,
+				MSG_RunNotSendable, describe(run), join(orderNos));
 	}
 
 	public void notifyWarehouseWithoutPlaceId(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
 	{
-		report("Connect-Transport run " + describe(run) + ": not sent, the warehouse has no Connect-Transport place id (depot code, CT_PlaceId): orders " + join(orderNos), null);
+		report("Connect-Transport run " + describe(run) + ": not sent, the warehouse has no Connect-Transport place id (depot code, CT_PlaceId): orders " + join(orderNos), null,
+				MSG_WarehouseWithoutPlaceId, describe(run), join(orderNos));
 	}
 
 	public void notifyWithoutTourType(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
 	{
-		report("Connect-Transport run " + describe(run) + ": not sent, neither the order nor the delivery address has a Connect-Transport tour type (CT_TourType): orders " + join(orderNos), null);
+		report("Connect-Transport run " + describe(run) + ": not sent, neither the order nor the delivery address has a Connect-Transport tour type (CT_TourType): orders " + join(orderNos), null,
+				MSG_OrdersWithoutTourType, describe(run), join(orderNos));
 	}
 
 	public void notifyReEntered(@NonNull final Collection<String> orderNos, @NonNull final Collection<String> waitingRemainderOrderNos)
 	{
-		report("Connect-Transport: orders re-entered for picking: " + join(orderNos) + "; waiting remainders: " + join(waitingRemainderOrderNos), null);
+		report("Connect-Transport: orders re-entered for picking: " + join(orderNos) + "; waiting remainders: " + join(waitingRemainderOrderNos), null,
+				MSG_OrdersReEntered, join(orderNos), join(waitingRemainderOrderNos));
 	}
 
 	public void notifyImportError(@NonNull final String text)
 	{
-		report("Connect-Transport import error: " + text, null);
+		report("Connect-Transport import error: " + text, null, MSG_ImportError, text);
 	}
 
 	/**
@@ -93,15 +109,17 @@ public class CTNotifier
 	public void notifyFetchFailed(@NonNull final String endpointName, @Nullable final String fileName, @NonNull final String errorText)
 	{
 		final String file = StringUtils.trimBlankToNull(fileName);
-		final String text = "Connect-Transport file fetch / import failed: " + endpointName + " " + (file != null ? file : "-") + ": " + errorText;
+		final String fileOrDash = file != null ? file : "-";
+		final String text = "Connect-Transport file fetch / import failed: " + endpointName + " " + fileOrDash + ": " + errorText;
 
 		final boolean notifyUsers = file != null || isFetchFailedNotificationDue(endpointName);
-		report(text, null, notifyUsers);
+		report(text, null, notifyUsers, MSG_FetchFailed, endpointName, fileOrDash, errorText);
 	}
 
-	public void notifyAfterPickingStarted(@NonNull final String orderNo, @NonNull final String reason)
+	public void notifyReUploadedAfterPickingStarted(@NonNull final String orderNo)
 	{
-		report("Connect-Transport: order " + orderNo + " changed after picking started: " + reason, null);
+		report("Connect-Transport: order " + orderNo + " changed after picking started: re-uploaded to Connect-Transport; changes may need to be aligned with the warehouse", null,
+				MSG_ReUploadedAfterPickingStarted, orderNo);
 	}
 
 	// ------------------------------------------------------------------
@@ -121,18 +139,23 @@ public class CTNotifier
 		return due[0];
 	}
 
-	private void report(final String text, @Nullable final TargetRecordAction target)
+	private void report(final String issueText, @Nullable final TargetRecordAction target, final AdMessageKey userMessage, final Object... userMessageParams)
 	{
-		report(text, target, true);
+		report(issueText, target, true, userMessage, userMessageParams);
 	}
 
-	private void report(final String text, @Nullable final TargetRecordAction target, final boolean notifyUsers)
+	private void report(
+			final String issueText,
+			@Nullable final TargetRecordAction target,
+			final boolean notifyUsers,
+			final AdMessageKey userMessage,
+			final Object... userMessageParams)
 	{
-		log.warn(text);
-		createIssue(text);
+		log.warn(issueText);
+		createIssue(issueText);
 		if (notifyUsers)
 		{
-			notifyRoleUsers(text, target);
+			notifyRoleUsers(issueText, target, userMessage, userMessageParams);
 		}
 	}
 
@@ -151,7 +174,7 @@ public class CTNotifier
 		}
 	}
 
-	private void notifyRoleUsers(final String text, @Nullable final TargetRecordAction target)
+	private void notifyRoleUsers(final String text, @Nullable final TargetRecordAction target, final AdMessageKey userMessage, final Object... userMessageParams)
 	{
 		try
 		{
@@ -172,8 +195,9 @@ public class CTNotifier
 			final List<UserNotificationRequest> requests = userIds.stream()
 					.map(userId -> UserNotificationRequest.builder()
 							.recipientUserId(userId)
-							.subjectPlain("Connect-Transport")
-							.contentPlain(text)
+							.subjectPlain("Connect-Transport") // product name, the same in every language
+							.contentADMessage(userMessage)
+							.contentADMessageParams(Arrays.asList(userMessageParams))
 							.severity(NotificationSeverity.Error)
 							.important(true)
 							.targetAction(target)

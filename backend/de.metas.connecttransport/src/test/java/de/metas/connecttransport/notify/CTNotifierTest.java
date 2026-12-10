@@ -5,6 +5,7 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
 import de.metas.connecttransport.send.CTTourType;
+import de.metas.i18n.AdMessageKey;
 import de.metas.notification.INotificationBL;
 import de.metas.notification.UserNotificationRequest;
 import de.metas.organization.OrgId;
@@ -96,14 +97,25 @@ public class CTNotifierTest
 		return POJOLookupMap.get().getRecords(I_AD_Issue.class).size();
 	}
 
-	private void assertOneIssueAndNotificationToEveryRoleUser(final String expectedText)
+	/**
+	 * The {@code AD_Issue} carries the English text for support; every role user gets the translatable notification:
+	 * the given {@code AD_Message} with the given parameters, no plain text.
+	 */
+	private void assertOneIssueAndNotificationToEveryRoleUser(
+			final String expectedIssueText,
+			final AdMessageKey expectedMessage,
+			final Object... expectedMessageParams)
 	{
 		assertThat(issueCount()).isEqualTo(1);
-		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary()).contains(expectedText);
+		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary()).contains(expectedIssueText);
 
 		final List<UserNotificationRequest> sent = sentNotifications();
 		assertThat(recipientUserIds(sent)).containsExactly(USER_1, USER_2);
-		assertThat(sent).allSatisfy(r -> assertThat(r.getContentPlain()).contains(expectedText));
+		assertThat(sent).allSatisfy(r -> {
+			assertThat(r.getContentPlain()).isNull();
+			assertThat(r.getContentADMessage()).isEqualTo(expectedMessage);
+			assertThat(r.getContentADMessageParams()).containsExactly(expectedMessageParams);
+		});
 	}
 
 	private static CTDueSend run()
@@ -127,61 +139,56 @@ public class CTNotifierTest
 
 		notifier.notifyUploadFailed(send);
 
-		assertOneIssueAndNotificationToEveryRoleUser("CT-1001");
-		assertThat(sentNotifications().get(0).getContentPlain()).contains("SFTP refused");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1001 failed: SFTP refused", CTNotifier.MSG_UploadFailed, "CT-1001", "SFTP refused");
 	}
 
 	@Test
 	public void notifyFinalSendDeadlinePassed()
 	{
 		notifier.notifyFinalSendDeadlinePassed(run());
-		assertOneIssueAndNotificationToEveryRoleUser("2026-12-07");
+		assertOneIssueAndNotificationToEveryRoleUser("2026-12-07", CTNotifier.MSG_FinalSendDeadlinePassed, "2026-12-07 N");
 	}
 
 	@Test
 	public void notifyNotSendable()
 	{
 		notifier.notifyNotSendable(run(), ImmutableList.of("SO-1", "SO-2"));
-		assertOneIssueAndNotificationToEveryRoleUser("SO-1, SO-2");
+		assertOneIssueAndNotificationToEveryRoleUser("SO-1, SO-2", CTNotifier.MSG_RunNotSendable, "2026-12-07 N", "SO-1, SO-2");
 	}
 
 	@Test
 	public void notifyWarehouseWithoutPlaceId()
 	{
 		notifier.notifyWarehouseWithoutPlaceId(run(), ImmutableList.of("SO-3"));
-		assertOneIssueAndNotificationToEveryRoleUser("SO-3");
-		assertThat(sentNotifications().get(0).getContentPlain()).contains("CT_PlaceId");
+		assertOneIssueAndNotificationToEveryRoleUser("CT_PlaceId): orders SO-3", CTNotifier.MSG_WarehouseWithoutPlaceId, "2026-12-07 N", "SO-3");
 	}
 
 	@Test
 	public void notifyWithoutTourType()
 	{
 		notifier.notifyWithoutTourType(run(), ImmutableList.of("SO-4"));
-		assertOneIssueAndNotificationToEveryRoleUser("SO-4");
-		assertThat(sentNotifications().get(0).getContentPlain()).contains("CT_TourType");
+		assertOneIssueAndNotificationToEveryRoleUser("CT_TourType): orders SO-4", CTNotifier.MSG_OrdersWithoutTourType, "2026-12-07 N", "SO-4");
 	}
 
 	@Test
 	public void notifyReEntered()
 	{
 		notifier.notifyReEntered(ImmutableList.of("SO-7"), ImmutableList.of("SO-8"));
-		assertOneIssueAndNotificationToEveryRoleUser("SO-7");
-		assertThat(sentNotifications().get(0).getContentPlain()).contains("SO-8");
+		assertOneIssueAndNotificationToEveryRoleUser("re-entered for picking: SO-7; waiting remainders: SO-8", CTNotifier.MSG_OrdersReEntered, "SO-7", "SO-8");
 	}
 
 	@Test
 	public void notifyImportError()
 	{
 		notifier.notifyImportError("bad line 3");
-		assertOneIssueAndNotificationToEveryRoleUser("bad line 3");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport import error: bad line 3", CTNotifier.MSG_ImportError, "bad line 3");
 	}
 
 	@Test
-	public void notifyAfterPickingStarted()
+	public void notifyReUploadedAfterPickingStarted()
 	{
-		notifier.notifyAfterPickingStarted("SO-9", "stop was re-pointed");
-		assertOneIssueAndNotificationToEveryRoleUser("SO-9");
-		assertThat(sentNotifications().get(0).getContentPlain()).contains("stop was re-pointed");
+		notifier.notifyReUploadedAfterPickingStarted("SO-9");
+		assertOneIssueAndNotificationToEveryRoleUser("order SO-9 changed after picking started: re-uploaded to Connect-Transport", CTNotifier.MSG_ReUploadedAfterPickingStarted, "SO-9");
 	}
 
 	@Test
@@ -212,7 +219,7 @@ public class CTNotifierTest
 	public void notifyFetchFailed_textFormat()
 	{
 		notifier.notifyFetchFailed("ep1", "file1.csv", "parse error");
-		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport file fetch / import failed: ep1 file1.csv: parse error");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport file fetch / import failed: ep1 file1.csv: parse error", CTNotifier.MSG_FetchFailed, "ep1", "file1.csv", "parse error");
 
 		POJOLookupMap.get().clear();
 		notifier.notifyFetchFailed("ep1", "", "auth failed");

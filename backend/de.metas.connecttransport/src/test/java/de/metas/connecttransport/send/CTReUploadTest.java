@@ -91,10 +91,8 @@ public class CTReUploadTest
 
 		sendService.markSendSuccess(reUpload);
 
-		Mockito.verify(notifier, Mockito.times(1)).notifyAfterPickingStarted(
-				ArgumentMatchers.eq("ORD-A"),
-				ArgumentMatchers.argThat(reason -> reason.contains("re-uploaded to Connect-Transport") && reason.contains("changes may need to be aligned with the warehouse") && !reason.contains("label")));
-		Mockito.verify(notifier, Mockito.never()).notifyAfterPickingStarted(ArgumentMatchers.eq("ORD-B"), ArgumentMatchers.anyString());
+		Mockito.verify(notifier, Mockito.times(1)).notifyReUploadedAfterPickingStarted("ORD-A");
+		Mockito.verify(notifier, Mockito.never()).notifyReUploadedAfterPickingStarted("ORD-B");
 	}
 
 	@Test
@@ -106,7 +104,7 @@ public class CTReUploadTest
 
 		sendService.markSendError(reUpload, "SFTP down");
 
-		Mockito.verify(notifier, Mockito.never()).notifyAfterPickingStarted(ArgumentMatchers.anyString(), ArgumentMatchers.anyString());
+		Mockito.verify(notifier, Mockito.never()).notifyReUploadedAfterPickingStarted(ArgumentMatchers.anyString());
 	}
 
 	@Test
@@ -117,7 +115,7 @@ public class CTReUploadTest
 
 		sendService.markSendSuccess(finalSend);
 
-		Mockito.verify(notifier, Mockito.never()).notifyAfterPickingStarted(ArgumentMatchers.anyString(), ArgumentMatchers.anyString());
+		Mockito.verify(notifier, Mockito.never()).notifyReUploadedAfterPickingStarted(ArgumentMatchers.anyString());
 		refresh(tourInstance);
 		assertThat(tourInstance.getCT_FinalSentAt()).isEqualTo(Timestamp.from(NOW));
 	}
@@ -139,7 +137,7 @@ public class CTReUploadTest
 		SystemTime.setFixedTimeSource(NOW.plusSeconds(60).atZone(ZONE));
 		sendService.markSendSuccess(InterfaceWrapperHelper.load(sendFinalNow.getCT_Send_ID(), I_CT_Send.class));
 
-		Mockito.verify(notifier, Mockito.never()).notifyAfterPickingStarted(ArgumentMatchers.anyString(), ArgumentMatchers.anyString());
+		Mockito.verify(notifier, Mockito.never()).notifyReUploadedAfterPickingStarted(ArgumentMatchers.anyString());
 		refresh(tourInstance);
 		refresh(planning);
 		assertThat(tourInstance.getCT_FinalSentAt()).as("set by the first success only").isEqualTo(Timestamp.from(NOW));

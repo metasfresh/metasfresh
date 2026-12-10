@@ -59,8 +59,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class CTSendService
 {
-	private static final String REUPLOAD_AFTER_PICKING_STARTED = "re-uploaded to Connect-Transport; changes may need to be aligned with the warehouse";
-
 	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
 	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final ITrxManager trxManager = Services.get(ITrxManager.class);
@@ -235,7 +233,7 @@ public class CTSendService
 		}
 
 		// after the commit of the transaction above
-		orderNosInPicking.forEach(orderNo -> notifier.notifyAfterPickingStarted(orderNo, REUPLOAD_AFTER_PICKING_STARTED));
+		orderNosInPicking.forEach(orderNo -> notifier.notifyReUploadedAfterPickingStarted(orderNo));
 	}
 
 	/**
