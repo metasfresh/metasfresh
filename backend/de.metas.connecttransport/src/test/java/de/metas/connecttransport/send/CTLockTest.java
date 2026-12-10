@@ -53,6 +53,7 @@ public class CTLockTest
 	private static final int P_INSTANCE_ID = 777;
 
 	private CTNotifier notifier;
+	private CTRunLock runLock;
 	private CTSendSuccessListener listener;
 
 	private I_M_Tour tour;
@@ -65,6 +66,7 @@ public class CTLockTest
 		SystemTime.setFixedTimeSource(NOW.atZone(ZoneId.of("Europe/Berlin")));
 
 		notifier = Mockito.mock(CTNotifier.class);
+		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
 		listener = new CTSendSuccessListener(new CTSendLookup(), newSendService());
 
 		tour = newInstance(I_M_Tour.class);
@@ -84,7 +86,7 @@ public class CTLockTest
 
 	private CTSendService newSendService()
 	{
-		return new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, bpartnerIds -> ImmutableMap.of(), new CTFinalSends(new CTTourInstanceRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()));
+		return new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, bpartnerIds -> ImmutableMap.of(), new CTFinalSends(new CTTourInstanceRepository()), new CTTourInstanceRepository(), runLock);
 	}
 
 	// ---------------------------------------------------------------- success callback
@@ -286,6 +288,40 @@ public class CTLockTest
 		refresh(schedule);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
 		assertThat(schedule.isCT_Locked()).isFalse();
+	}
+
+	/**
+	 * The export reports a failure after the file was delivered, and the success callback commits first: the late error waits for the run
+	 * lock, reads the send again and leaves the success alone (no E, no upload-failed notice).
+	 */
+	@Test
+	public void lateError_afterTheSuccessCommitted_keepsTheSuccess_noFailureNotice()
+	{
+		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
+		newPlanning(newSchedule(), RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1", send);
+		final I_CT_Send readByTheErrorPath = InterfaceWrapperHelper.load(send.getCT_Send_ID(), I_CT_Send.class);
+		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+		Mockito.clearInvocations(runLock);
+
+		newSendService().markSendError(readByTheErrorPath, "late error");
+
+		refresh(send);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
+		Mockito.verify(notifier, Mockito.never()).notifyUploadFailed(Mockito.any());
+		Mockito.verify(runLock).lockById(tourInstance.getM_Tour_Instance_ID());
+	}
+
+	@Test
+	public void error_ofAPendingSend_marksE_andNotifies()
+	{
+		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
+
+		newSendService().markSendError(send, "SFTP down");
+
+		refresh(send);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
+		assertThat(send.getErrorMsg()).isEqualTo("SFTP down");
+		Mockito.verify(notifier).notifyUploadFailed(Mockito.argThat(notified -> notified.getCT_Send_ID() == send.getCT_Send_ID()));
 	}
 
 	// ---------------------------------------------------------------- send final now

@@ -122,10 +122,10 @@ public class CTSendService
 		trxManager.runInNewTrx(() -> applyOutcome(result.getSendId(), outcome));
 		if (outcome.isFailed())
 		{
-			// own transaction, so the E status is durable even if the surrounding process aborts later
-			trxManager.runInNewTrx(() -> markSendError(
+			// marked in its own transaction, so the E status is durable even if the surrounding process aborts later
+			markSendError(
 					InterfaceWrapperHelper.load(result.getSendId(), I_CT_Send.class),
-					CoalesceUtil.coalesceNotNull(outcome.getErrorMsg(), "Export failed")));
+					CoalesceUtil.coalesceNotNull(outcome.getErrorMsg(), "Export failed"));
 		}
 
 		return result;
@@ -148,7 +148,9 @@ public class CTSendService
 	 * Marks the given send as errored ({@code E} + error message), saves it and notifies the configured role.
 	 * <p>
 	 * Only a pending send ({@code P}) moves to {@code E}: the same failure can be reported twice (synchronously and by the
-	 * external-system error callback), and a late error must not undo a success.
+	 * external-system error callback), and a late error must not undo a success. Like {@link #markSendSuccess}, the status is re-read under
+	 * the run's lock in a transaction of its own, so an error that races the success callback of the same send sees the committed success.
+	 * The notice goes out after that transaction committed.
 	 */
 	public void markSendError(@NonNull final I_CT_Send ctSend, @NonNull final String errorMsg)
 	{
@@ -158,11 +160,29 @@ public class CTSendService
 			return;
 		}
 
-		ctSend.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_E);
-		ctSend.setErrorMsg(errorMsg);
-		InterfaceWrapperHelper.saveRecord(ctSend);
+		final int ctSendId = ctSend.getCT_Send_ID();
+		final I_CT_Send markedSend = trxManager.callInNewTrx(() -> {
+			final I_CT_Send send = InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
+			// same lock order as the send and the success handling (tour instance first)
+			runLock.lockById(send.getM_Tour_Instance_ID());
+			InterfaceWrapperHelper.refresh(send);
+			if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
+			{
+				log.debug("CT_Send_ID={} is no longer pending (status={}): ignoring the error", ctSendId, send.getCT_SendStatus());
+				return null;
+			}
 
-		notifier.notifyUploadFailed(ctSend);
+			send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_E);
+			send.setErrorMsg(errorMsg);
+			InterfaceWrapperHelper.saveRecord(send);
+			return send;
+		});
+
+		if (markedSend != null)
+		{
+			InterfaceWrapperHelper.refresh(ctSend);
+			notifier.notifyUploadFailed(markedSend);
+		}
 	}
 
 	/**
