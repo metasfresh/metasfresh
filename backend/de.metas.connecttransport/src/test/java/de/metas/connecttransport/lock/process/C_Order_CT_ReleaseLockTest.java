@@ -60,6 +60,34 @@ public class C_Order_CT_ReleaseLockTest
 		assertThat(new C_Order_CT_ReleaseLock().checkPreconditionsApplicable(context()).isAccepted()).isTrue();
 	}
 
+	@Test
+	public void ctRelevantScheduleOfAnotherOrder_isRejected()
+	{
+		final I_C_Order otherOrder = newInstance(I_C_Order.class);
+		otherOrder.setIsSOTrx(true);
+		saveRecord(otherOrder);
+		newSchedule(otherOrder, true, true);
+
+		assertThat(new C_Order_CT_ReleaseLock().checkPreconditionsApplicable(context()).isAccepted()).isFalse();
+	}
+
+	@Test
+	public void inactiveCTRelevantSchedule_isRejected()
+	{
+		newSchedule(order, true, false);
+
+		assertThat(new C_Order_CT_ReleaseLock().checkPreconditionsApplicable(context()).isAccepted()).isFalse();
+	}
+
+	@Test
+	public void unsavedOrder_isRejected()
+	{
+		order = newInstance(I_C_Order.class);
+		order.setIsSOTrx(true);
+
+		assertThat(new C_Order_CT_ReleaseLock().checkPreconditionsApplicable(context()).isAccepted()).isFalse();
+	}
+
 	private IProcessPreconditionsContext context()
 	{
 		final IProcessPreconditionsContext context = mock(IProcessPreconditionsContext.class);
@@ -71,9 +99,15 @@ public class C_Order_CT_ReleaseLockTest
 
 	private void newSchedule(final boolean ctRelevant)
 	{
+		newSchedule(order, ctRelevant, true);
+	}
+
+	private void newSchedule(final I_C_Order scheduleOrder, final boolean ctRelevant, final boolean active)
+	{
 		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
-		schedule.setC_Order_ID(order.getC_Order_ID());
+		schedule.setC_Order_ID(scheduleOrder.getC_Order_ID());
 		schedule.setIsCT_Relevant(ctRelevant);
+		schedule.setIsActive(active);
 		saveRecord(schedule);
 	}
 }

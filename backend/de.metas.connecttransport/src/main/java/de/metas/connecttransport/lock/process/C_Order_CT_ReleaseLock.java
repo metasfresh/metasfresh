@@ -44,7 +44,8 @@ public class C_Order_CT_ReleaseLock extends JavaProcess implements IProcessPreco
 		{
 			return ProcessPreconditionsResolution.rejectWithInternalReason("not a sales order");
 		}
-		if (!hasCTRelevantSchedule(OrderId.ofRepoId(order.getC_Order_ID())))
+		final OrderId orderId = OrderId.ofRepoIdOrNull(order.getC_Order_ID());
+		if (orderId == null || !hasCTRelevantSchedule(orderId))
 		{
 			return ProcessPreconditionsResolution.rejectWithInternalReason("no shipment schedule of the order is Connect-Transport relevant");
 		}
