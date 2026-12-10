@@ -32,11 +32,11 @@ public class M_Tour_Instance_CT_ReUpload extends JavaProcess implements IProcess
 		final I_M_Tour_Instance tourInstance = context.getSelectedModel(I_M_Tour_Instance.class);
 		if (!finalSendNow.isCTTourInstance(tourInstance))
 		{
-			return ProcessPreconditionsResolution.reject(CTFinalSendNow.MSG_NotACTTourInstance);
+			return ProcessPreconditionsResolution.rejectWithInternalReason(CTFinalSendNow.MSG_NotACTTourInstance);
 		}
 		if (!finalSendNow.isReUploadAllowed(tourInstance))
 		{
-			return ProcessPreconditionsResolution.reject(CTFinalSendNow.MSG_ReUploadNotAllowed);
+			return ProcessPreconditionsResolution.rejectWithInternalReason(CTFinalSendNow.MSG_ReUploadNotAllowed);
 		}
 
 		return ProcessPreconditionsResolution.accept();

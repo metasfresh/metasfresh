@@ -39,12 +39,12 @@ public class C_Order_CT_ReleaseLock extends JavaProcess implements IProcessPreco
 		final I_C_Order order = context.getSelectedModel(I_C_Order.class);
 		if (!order.isSOTrx())
 		{
-			return ProcessPreconditionsResolution.reject(CTLockService.MSG_OrderNotCTRelevant);
+			return ProcessPreconditionsResolution.rejectWithInternalReason(CTLockService.MSG_OrderNotCTRelevant);
 		}
 		final OrderId orderId = OrderId.ofRepoIdOrNull(order.getC_Order_ID());
 		if (orderId == null || !lockService.hasCTRelevantSchedule(orderId))
 		{
-			return ProcessPreconditionsResolution.reject(CTLockService.MSG_OrderNotCTRelevant);
+			return ProcessPreconditionsResolution.rejectWithInternalReason(CTLockService.MSG_OrderNotCTRelevant);
 		}
 
 		return ProcessPreconditionsResolution.accept();

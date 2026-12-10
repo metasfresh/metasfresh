@@ -62,6 +62,7 @@ public class C_Order_CT_ReleaseLockTest
 
 		assertThat(resolution.isAccepted()).isFalse();
 		assertThat(resolution.getRejectReason().getDefaultValue()).contains(CTLockService.MSG_OrderNotCTRelevant.toAD_Message());
+		assertThat(resolution.isInternal()).as("hidden, not shown disabled").isTrue();
 	}
 
 	@Test
@@ -75,6 +76,7 @@ public class C_Order_CT_ReleaseLockTest
 
 		assertThat(resolution.isAccepted()).isFalse();
 		assertThat(resolution.getRejectReason().getDefaultValue()).contains(CTLockService.MSG_OrderNotCTRelevant.toAD_Message());
+		assertThat(resolution.isInternal()).as("hidden, not shown disabled").isTrue();
 	}
 
 	@Test

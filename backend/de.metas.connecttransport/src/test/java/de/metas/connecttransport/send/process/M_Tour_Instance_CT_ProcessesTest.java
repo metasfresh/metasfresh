@@ -20,7 +20,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * "Send final now" and the re-upload are not offered on a tour instance of a tour without a Connect-Transport tour type; the reason is translatable.
+ * "Send final now" and the re-upload are hidden on a tour instance of a tour without a Connect-Transport tour type; the re-upload also while the run may not be re-uploaded.
  */
 public class M_Tour_Instance_CT_ProcessesTest
 {
@@ -49,6 +49,7 @@ public class M_Tour_Instance_CT_ProcessesTest
 
 		assertThat(resolution.isAccepted()).isFalse();
 		assertThat(resolution.getRejectReason().getDefaultValue()).contains(CTFinalSendNow.MSG_NotACTTourInstance.toAD_Message());
+		assertThat(resolution.isInternal()).as("hidden, not shown disabled").isTrue();
 	}
 
 	@Test
@@ -58,6 +59,7 @@ public class M_Tour_Instance_CT_ProcessesTest
 
 		assertThat(resolution.isAccepted()).isFalse();
 		assertThat(resolution.getRejectReason().getDefaultValue()).contains(CTFinalSendNow.MSG_NotACTTourInstance.toAD_Message());
+		assertThat(resolution.isInternal()).as("hidden, not shown disabled").isTrue();
 	}
 
 	@Test
@@ -73,6 +75,7 @@ public class M_Tour_Instance_CT_ProcessesTest
 
 		assertThat(resolution.isAccepted()).isFalse();
 		assertThat(resolution.getRejectReason().getDefaultValue()).contains(CTFinalSendNow.MSG_ReUploadNotAllowed.toAD_Message());
+		assertThat(resolution.isInternal()).as("hidden, not shown disabled").isTrue();
 	}
 
 	private IProcessPreconditionsContext context()
