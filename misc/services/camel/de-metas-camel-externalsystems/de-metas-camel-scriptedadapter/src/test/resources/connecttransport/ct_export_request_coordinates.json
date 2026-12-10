@@ -1,0 +1,49 @@
+[
+  {
+    "stopKey": "20261206-N-1000011-D-0-12345",
+    "runDate": "2026-12-06", "deliveryDate": "2026-12-07", "tourType": "N", "direction": "D",
+    "weightKg": 10, "space": 1,
+    "depotName": "Depot Nord", "depotAddress1": "Musterstrasse 1", "depotPostal": "12345", "depotCity": "Musterstadt", "depotCountryCode": "DE",
+    "depotPlaceId": "0-12345", "depotTimeEarliest": "16:00", "depotTimeLatest": "17:00",
+    "customerNo": "10011", "customerName": "Probe Reifen GmbH",
+    "address1": "Beispielweg 11", "postal": "54321", "city": "Beispieldorf", "countryCode": "DE",
+    "latitude": 47.9659967308322, "longitude": 7.82119543210987,
+    "orderNos": ["7000011"],
+    "priceInItemText": false,
+    "items": [
+      { "shipmentScheduleId": 600011, "orderNo": "7000011", "qty": 1, "productNo": "90000011", "productName": "SENSOR TPMS",
+        "gtin": "4000000000111", "unitGrossWeightKg": 0, "spaceQty": 1 }
+    ]
+  },
+  {
+    "stopKey": "20261206-T-1000012-P-0-12345",
+    "runDate": "2026-12-06", "deliveryDate": "2026-12-07", "tourType": "T", "direction": "P",
+    "weightKg": 9, "space": 1,
+    "depotName": "Depot Nord", "depotAddress1": "Musterstrasse 1", "depotPostal": "12345", "depotCity": "Musterstadt", "depotCountryCode": "DE",
+    "depotPlaceId": "0-12345", "depotTimeEarliest": "07:00", "depotTimeLatest": "08:00",
+    "customerNo": "10012", "customerName": "Probe Reifenhandel",
+    "address1": "Retourweg 12", "postal": "22222", "city": "Retourstadt", "countryCode": "DE",
+    "latitude": 48.5, "longitude": -0.123456789,
+    "orderNos": ["TA-0012"],
+    "priceInItemText": false,
+    "items": [
+      { "shipmentScheduleId": 600012, "orderNo": "TA-0012", "qty": 1, "productNo": "90000012", "productName": "225/45R17 91Y",
+        "gtin": "4000000000128", "unitGrossWeightKg": 9, "spaceQty": 1 }
+    ]
+  },
+  {
+    "stopKey": "20261206-N-1000013-D-0-12345",
+    "runDate": "2026-12-06", "deliveryDate": "2026-12-07", "tourType": "N", "direction": "D",
+    "weightKg": 10, "space": 1,
+    "depotName": "Depot Nord", "depotAddress1": "Musterstrasse 1", "depotPostal": "12345", "depotCity": "Musterstadt", "depotCountryCode": "DE",
+    "depotPlaceId": "0-12345", "depotTimeEarliest": "16:00", "depotTimeLatest": "17:00",
+    "customerNo": "10013", "customerName": "Ohne Koordinaten GmbH",
+    "address1": "Beispielweg 13", "postal": "54321", "city": "Beispieldorf", "countryCode": "DE",
+    "orderNos": ["7000013"],
+    "priceInItemText": false,
+    "items": [
+      { "shipmentScheduleId": 600013, "orderNo": "7000013", "qty": 1, "productNo": "90000013", "productName": "SENSOR TPMS",
+        "gtin": "4000000000135", "unitGrossWeightKg": 0, "spaceQty": 1 }
+    ]
+  }
+]

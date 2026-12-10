@@ -55,6 +55,11 @@ function de2(v) {
 	return (Math.round(n * 100) / 100).toFixed(2).replace('.', ',');
 }
 
+/** coordinate with a decimal comma and its full precision (not rounded like de2), e.g. 47.9659967308322 -> "47,9659967308322"; empty stays empty */
+function deCoordinate(v) {
+	return isBlank(v) ? '' : String(v).replace('.', ',');
+}
+
 /** quantity: integer as is, otherwise German decimal. Assumes integer quantities (tires); a fractional qty is printed unrounded, with a decimal comma. */
 function qtyText(v) {
 	var n = Number(v);
@@ -172,8 +177,8 @@ function buildRow(stop, item) {
 		fillParty(row, 'Z', depotParty(stop));
 		row.A_PLACE_ID = stop.customerNo + '-' + stop.postal;
 		row.Z_PLACE_ID = stop.customerNo + '-' + stop.depotPostal;
-		row.A_ADDRESS_LATITUDE = stop.latitude;
-		row.A_ADDRESS_LONGITUDE = stop.longitude;
+		row.A_ADDRESS_LATITUDE = deCoordinate(stop.latitude);
+		row.A_ADDRESS_LONGITUDE = deCoordinate(stop.longitude);
 	} else {
 		// A = depot (with time window, no coordinates), Z = delivery address
 		fillParty(row, 'A', depotParty(stop));
@@ -183,8 +188,8 @@ function buildRow(stop, item) {
 		row.A_ORDER_TIME_EARLIEST = stop.depotTimeEarliest;
 		row.A_ORDER_TIME_LATEST = stop.depotTimeLatest;
 		row.Z_ASG = stop.deliveryAgreementText;
-		row.Z_ADDRESS_LATITUDE = stop.latitude;
-		row.Z_ADDRESS_LONGITUDE = stop.longitude;
+		row.Z_ADDRESS_LATITUDE = deCoordinate(stop.latitude);
+		row.Z_ADDRESS_LONGITUDE = deCoordinate(stop.longitude);
 	}
 	return row;
 }

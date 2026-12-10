@@ -133,6 +133,31 @@ class MetasfreshToConnectTransportJavaScriptTest
 	}
 
 	@Test
+	void givenCoordinates_whenExecuteScript_thenWrittenWithDecimalCommaAndFullPrecision_emptyStaysEmpty() throws IOException
+	{
+		final String[] lines = normalizeEol(helper.executeScript("connecttransport/ct_export_request_coordinates.json")).split("\n");
+		assertThat(lines).hasSize(4); // header + 3 rows
+		final List<String> header = splitFields(lines[0]);
+		final int aLat = header.indexOf("A_ADDRESS_LATITUDE");
+		final int zLat = header.indexOf("Z_ADDRESS_LATITUDE");
+		final int aLon = header.indexOf("A_ADDRESS_LONGITUDE");
+		final int zLon = header.indexOf("Z_ADDRESS_LONGITUDE");
+
+		// delivery: customer coordinates on the Z side, not rounded
+		assertThat(splitFields(lines[1]).get(zLat)).isEqualTo("47,9659967308322");
+		assertThat(splitFields(lines[1]).get(zLon)).isEqualTo("7,82119543210987");
+		assertThat(splitFields(lines[1]).get(aLat)).isEmpty();
+		assertThat(splitFields(lines[1]).get(aLon)).isEmpty();
+		// pickup: customer coordinates on the A side
+		assertThat(splitFields(lines[2]).get(aLat)).isEqualTo("48,5");
+		assertThat(splitFields(lines[2]).get(aLon)).isEqualTo("-0,123456789");
+		assertThat(splitFields(lines[2]).get(zLat)).isEmpty();
+		// a location without coordinates stays empty (not 0)
+		assertThat(splitFields(lines[3]).get(zLat)).isEmpty();
+		assertThat(splitFields(lines[3]).get(zLon)).isEmpty();
+	}
+
+	@Test
 	void filenamePattern_resolvesToDifferentNamesForDifferentRecordsAtTheSameTimestamp()
 	{
 		final String pattern = "CT_{timestamp}_{recordid}.csv";
