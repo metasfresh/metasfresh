@@ -24,7 +24,8 @@ import java.util.Objects;
  * Reads the master data Connect-Transport needs (records of core tables, with their Connect-Transport columns) with one query per table
  * instead of one per row.
  * <p>
- * Repository Tables: any (read by id), CT_DepotTimeWindow (read)
+ * Repository Tables: M_ShipmentSchedule, C_Order, C_OrderLine, C_BPartner, C_BPartner_Location, C_Location, C_Country, M_Product,
+ * M_Product_Category, M_Warehouse, M_Shipper (read by id), CT_DepotTimeWindow (read)
  * Repository Cluster: CTMasterDataRepository
  */
 @Repository
