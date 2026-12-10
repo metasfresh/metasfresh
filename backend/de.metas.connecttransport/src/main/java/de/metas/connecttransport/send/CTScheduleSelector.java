@@ -78,7 +78,7 @@ public class CTScheduleSelector
 		final ImmutableList.Builder<ShipmentScheduleId> notSendableAddress = ImmutableList.builder();
 		final ImmutableList.Builder<ShipmentScheduleId> warehouseWithoutPlaceId = ImmutableList.builder();
 
-		// only schedules of Connect-Transport shippers are loaded; the (replaceable) shippingTypeFilter is still applied per candidate in isDue
+		// only schedules of Connect-Transport shippers are loaded; the (replaceable) shippingTypeFilter is still applied to the candidates
 		final IQuery<I_M_Shipper> ctShippersQuery = queryBL.createQueryBuilder(I_M_Shipper.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_Shipper.COLUMNNAME_IsCT_Enabled, true)
@@ -96,7 +96,10 @@ public class CTScheduleSelector
 
 		// loaded once per send, not per schedule
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> currentPlannings = planningEnsurer.getCurrentPlannings(toIds(candidates));
+		// the (replaceable) filter gets all loaded candidates at once
+		final ImmutableSet<ShipmentScheduleId> ctShippingTypeIds = shippingTypeFilter.retainCTShippingType(candidates);
 		final List<I_M_ShipmentSchedule> due = candidates.stream()
+				.filter(schedule -> ctShippingTypeIds.contains(ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID())))
 				.filter(schedule -> isDue(schedule, currentPlannings, dueSend))
 				.collect(ImmutableList.toImmutableList());
 		final MasterData masterData = loadMasterData(due);
@@ -158,7 +161,7 @@ public class CTScheduleSelector
 		return ImmutableMap.copyOf(lines);
 	}
 
-	/** Every condition except the address and the tour type one. */
+	/** Every condition except the shipping type, the address and the tour type one. */
 	private boolean isDue(
 			final I_M_ShipmentSchedule schedule,
 			final Map<ShipmentScheduleId, I_M_Delivery_Planning> currentPlannings,
@@ -166,12 +169,7 @@ public class CTScheduleSelector
 	{
 		final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID());
 
-		// Processed / IsClosed / IsDeliveryStop are already excluded by the select() query
-		if (!shippingTypeFilter.isCTShippingType(scheduleId))
-		{
-			return false;
-		}
-
+		// Processed / IsClosed / IsDeliveryStop are excluded by the select() query, the shipping type by the shippingTypeFilter in select()
 		if (computeOpenQty(schedule).signum() <= 0)
 		{
 			return false;
@@ -190,7 +188,7 @@ public class CTScheduleSelector
 			return false;
 		}
 
-		return deliveryDayFilter.isScheduled(scheduleId, dueSend.getTourDay());
+		return deliveryDayFilter.isScheduled(schedule, dueSend.getTourDay());
 	}
 
 	private BigDecimal computeOpenQty(final I_M_ShipmentSchedule schedule)

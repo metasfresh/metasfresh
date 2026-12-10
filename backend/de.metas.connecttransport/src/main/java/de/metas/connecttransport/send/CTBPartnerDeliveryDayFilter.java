@@ -35,7 +35,13 @@ public class CTBPartnerDeliveryDayFilter implements CTDeliveryDayFilter
 	@Override
 	public boolean isScheduled(@NonNull final ShipmentScheduleId shipmentScheduleId, @NonNull final LocalDate tourDay)
 	{
-		final I_M_ShipmentSchedule schedule = InterfaceWrapperHelper.load(shipmentScheduleId, I_M_ShipmentSchedule.class);
+		return isScheduled(InterfaceWrapperHelper.load(shipmentScheduleId, I_M_ShipmentSchedule.class), tourDay);
+	}
+
+	/** Needs no query for the schedule: only the (cached) delivery day rows. */
+	@Override
+	public boolean isScheduled(@NonNull final I_M_ShipmentSchedule schedule, @NonNull final LocalDate tourDay)
+	{
 		final BPartnerId bpartnerId = BPartnerId.ofRepoId(
 				schedule.getC_BPartner_Override_ID() > 0 ? schedule.getC_BPartner_Override_ID() : schedule.getC_BPartner_ID());
 

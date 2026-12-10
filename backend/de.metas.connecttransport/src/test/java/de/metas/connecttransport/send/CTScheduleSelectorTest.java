@@ -288,6 +288,53 @@ public class CTScheduleSelectorTest
 	}
 
 	@Test
+	public void filtersGetTheLoadedCandidates_theyAreNotLoadedPerCandidate()
+	{
+		schedule().deliveryDate(RUN_DATE);
+		schedule().deliveryDate(RUN_DATE);
+		schedule().deliveryDate(RUN_DATE);
+
+		final java.util.List<Integer> shippingTypeBulkCalls = new java.util.ArrayList<>();
+		final java.util.List<ShipmentScheduleId> deliveryDayCalls = new java.util.ArrayList<>();
+		final CTShippingTypeFilter shippingTypeFilter = new CTShipperShippingTypeFilter()
+		{
+			@Override
+			public boolean isCTShippingType(final ShipmentScheduleId shipmentScheduleId)
+			{
+				throw new AssertionError("the selector must hand the loaded schedules over, not ids to load: " + shipmentScheduleId);
+			}
+
+			@Override
+			public com.google.common.collect.ImmutableSet<ShipmentScheduleId> retainCTShippingType(final java.util.Collection<I_M_ShipmentSchedule> schedules)
+			{
+				shippingTypeBulkCalls.add(schedules.size());
+				return super.retainCTShippingType(schedules);
+			}
+		};
+		final CTDeliveryDayFilter deliveryDayFilter = new CTDeliveryDayFilter()
+		{
+			@Override
+			public boolean isScheduled(final ShipmentScheduleId shipmentScheduleId, final LocalDate tourDay)
+			{
+				throw new AssertionError("the selector must hand the loaded schedule over, not an id to load: " + shipmentScheduleId);
+			}
+
+			@Override
+			public boolean isScheduled(final I_M_ShipmentSchedule schedule, final LocalDate tourDay)
+			{
+				deliveryDayCalls.add(ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID()));
+				return true;
+			}
+		};
+		selector = new CTScheduleSelector(shippingTypeFilter, deliveryDayFilter, planningEnsurer);
+
+		assertThat(select().getSelected()).hasSize(3);
+
+		assertThat(shippingTypeBulkCalls).containsExactly(3); // one call for all candidates
+		assertThat(deliveryDayCalls).hasSize(3);
+	}
+
+	@Test
 	public void nachttour_orderDatedXAndXPlus1Selected_XPlus2NotSelected()
 	{
 		schedule().deliveryDate(RUN_DATE);
