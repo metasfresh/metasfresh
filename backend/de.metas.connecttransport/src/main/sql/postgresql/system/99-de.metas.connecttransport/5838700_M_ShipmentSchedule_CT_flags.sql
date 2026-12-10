@@ -29,13 +29,13 @@ WHERE AD_Language = 'en_US' AND AD_Element_ID = 585689;
 UPDATE AD_Element_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-06 11:00:02','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Element_ID = 585689;
 INSERT INTO AD_Element (AD_Element_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, ColumnName, Name, PrintName, Description, EntityType)
-VALUES (585690 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-06 11:00:03','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-06 11:00:03','YYYY-MM-DD HH24:MI:SS'), 100, 'IsCT_Relevant', 'CT relevant', 'CT relevant', 'Die Versandart der Lieferdisposition ist Reifenexpress (Connect-Transport).', 'D');
+VALUES (585690 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-06 11:00:03','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-06 11:00:03','YYYY-MM-DD HH24:MI:SS'), 100, 'IsCT_Relevant', 'CT relevant', 'CT relevant', 'Die Versandart der Lieferdisposition ist Connect-Transport.', 'D');
 INSERT INTO AD_Element_Trl (AD_Language, AD_Element_ID, Name, PrintName, Description, Help, IsTranslated, AD_Client_ID, AD_Org_ID, Created, Createdby, Updated, UpdatedBy)
 SELECT l.AD_Language, t.AD_Element_ID, t.Name, t.PrintName, t.Description, t.Help, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.Createdby, t.Updated, t.UpdatedBy
 FROM AD_Language l, AD_Element t
 WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Element_ID = 585690
   AND NOT EXISTS (SELECT 1 FROM AD_Element_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Element_ID = t.AD_Element_ID);
-UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'CT relevant', PrintName = 'CT relevant', Description = 'The shipping type of the shipment schedule is Reifenexpress (Connect-Transport).', Updated = TO_TIMESTAMP('2026-12-06 11:00:04','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'CT relevant', PrintName = 'CT relevant', Description = 'The shipping type of the shipment schedule is Connect-Transport.', Updated = TO_TIMESTAMP('2026-12-06 11:00:04','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'en_US' AND AD_Element_ID = 585690;
 UPDATE AD_Element_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-06 11:00:05','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Element_ID = 585690;

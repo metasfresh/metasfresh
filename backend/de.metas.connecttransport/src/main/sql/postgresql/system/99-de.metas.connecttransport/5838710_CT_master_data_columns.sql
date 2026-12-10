@@ -3,7 +3,6 @@
 -- CT_CommissionText: ONE AD_Element shared by C_OLCand and C_OrderLine.
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
 --   AD_MigrationScript 5838710
---   AD_Element 585692
 --   AD_Element 585693
 --   AD_Element 585694
 --   AD_Element 585695
@@ -20,7 +19,6 @@
 --   AD_Element 585706
 --   AD_Table 542663
 --   AD_Column 593928
---   AD_Column 593929
 --   AD_Column 593930
 --   AD_Column 593931
 --   AD_Column 593932
@@ -50,8 +48,6 @@
 
 -- 1. Physical objects (DDL first, before any row-DML)
 ALTER TABLE C_BPartner_Location ADD COLUMN CT_TourType CHAR(1);
-ALTER TABLE C_BPartner_Location ADD COLUMN IsCT_ReifenexpressAllowed CHAR(1) NOT NULL DEFAULT 'N';
-ALTER TABLE C_BPartner_Location ADD CONSTRAINT C_BPartner_Location_IsCT_ReifenexpressAllowed_Check CHECK (IsCT_ReifenexpressAllowed IN ('Y','N'));
 ALTER TABLE C_BPartner_Location ADD COLUMN CT_DriverNote VARCHAR(255);
 ALTER TABLE C_Order ADD COLUMN CT_TourType CHAR(1);
 ALTER TABLE M_Warehouse ADD COLUMN CT_PlaceId VARCHAR(20);
@@ -102,17 +98,6 @@ VALUES (542663 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-06 11:00:12'
         'N', 0, 'D', 'N');
 
 -- 3. AD_Element (+ translations for all system languages)
-INSERT INTO AD_Element (AD_Element_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, ColumnName, Name, PrintName, Description, EntityType)
-VALUES (585692 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-06 11:00:13','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-06 11:00:13','YYYY-MM-DD HH24:MI:SS'), 100, 'IsCT_ReifenexpressAllowed', 'CT Reifenexpress erlaubt', 'CT Reifenexpress erlaubt', 'Der Lieferort darf per Reifenexpress (Connect-Transport) beliefert werden.', 'D');
-INSERT INTO AD_Element_Trl (AD_Language, AD_Element_ID, Name, PrintName, Description, Help, IsTranslated, AD_Client_ID, AD_Org_ID, Created, Createdby, Updated, UpdatedBy)
-SELECT l.AD_Language, t.AD_Element_ID, t.Name, t.PrintName, t.Description, t.Help, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.Createdby, t.Updated, t.UpdatedBy
-FROM AD_Language l, AD_Element t
-WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Element_ID = 585692
-  AND NOT EXISTS (SELECT 1 FROM AD_Element_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Element_ID = t.AD_Element_ID);
-UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'CT Reifenexpress allowed', PrintName = 'CT Reifenexpress allowed', Description = 'The delivery location may be served via Reifenexpress (Connect-Transport).', Updated = TO_TIMESTAMP('2026-12-06 11:00:14','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Language = 'en_US' AND AD_Element_ID = 585692;
-UPDATE AD_Element_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-06 11:00:15','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Element_ID = 585692;
 INSERT INTO AD_Element (AD_Element_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, ColumnName, Name, PrintName, Description, EntityType)
 VALUES (585693 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-06 11:00:16','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-06 11:00:16','YYYY-MM-DD HH24:MI:SS'), 100, 'CT_DriverNote', 'CT Fahrerhinweis', 'CT Fahrerhinweis', 'Hinweis für den Fahrer zu diesem Lieferort.', 'D');
 INSERT INTO AD_Element_Trl (AD_Language, AD_Element_ID, Name, PrintName, Description, Help, IsTranslated, AD_Client_ID, AD_Org_ID, Created, Createdby, Updated, UpdatedBy)
@@ -272,8 +257,6 @@ WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Element_ID = 585706;
 INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, AD_Table_ID, AD_Element_ID, ColumnName, AD_Reference_ID, AD_Reference_Value_ID, AD_Val_Rule_ID, FieldLength, IsKey, IsParent, IsMandatory, IsUpdateable, IsAlwaysUpdateable, IsIdentifier, SeqNo, IsSelectionColumn, IsTranslated, IsEncrypted, IsAllowLogging, DefaultValue, EntityType, PersonalDataCategory, Version)
 VALUES (593928 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-06 11:00:58','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-06 11:00:58','YYYY-MM-DD HH24:MI:SS'), 100, 293, 585666, 'CT_TourType', 17, 542162, NULL, 1, 'N', 'N', 'N', 'Y', 'N', 'N', NULL, 'N', 'N', 'N', 'Y', NULL, 'D', 'NP', 0);
 INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, AD_Table_ID, AD_Element_ID, ColumnName, AD_Reference_ID, AD_Reference_Value_ID, AD_Val_Rule_ID, FieldLength, IsKey, IsParent, IsMandatory, IsUpdateable, IsAlwaysUpdateable, IsIdentifier, SeqNo, IsSelectionColumn, IsTranslated, IsEncrypted, IsAllowLogging, DefaultValue, EntityType, PersonalDataCategory, Version)
-VALUES (593929 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-06 11:00:59','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-06 11:00:59','YYYY-MM-DD HH24:MI:SS'), 100, 293, 585692, 'IsCT_ReifenexpressAllowed', 20, NULL, NULL, 1, 'N', 'N', 'Y', 'Y', 'N', 'N', NULL, 'N', 'N', 'N', 'Y', 'N', 'D', 'NP', 0);
-INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, AD_Table_ID, AD_Element_ID, ColumnName, AD_Reference_ID, AD_Reference_Value_ID, AD_Val_Rule_ID, FieldLength, IsKey, IsParent, IsMandatory, IsUpdateable, IsAlwaysUpdateable, IsIdentifier, SeqNo, IsSelectionColumn, IsTranslated, IsEncrypted, IsAllowLogging, DefaultValue, EntityType, PersonalDataCategory, Version)
 VALUES (593930 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-06 11:01:00','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-06 11:01:00','YYYY-MM-DD HH24:MI:SS'), 100, 293, 585693, 'CT_DriverNote', 10, NULL, NULL, 255, 'N', 'N', 'N', 'Y', 'N', 'N', NULL, 'N', 'N', 'N', 'Y', NULL, 'D', 'NP', 0);
 INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, AD_Table_ID, AD_Element_ID, ColumnName, AD_Reference_ID, AD_Reference_Value_ID, AD_Val_Rule_ID, FieldLength, IsKey, IsParent, IsMandatory, IsUpdateable, IsAlwaysUpdateable, IsIdentifier, SeqNo, IsSelectionColumn, IsTranslated, IsEncrypted, IsAllowLogging, DefaultValue, EntityType, PersonalDataCategory, Version)
 VALUES (593931 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-06 11:01:01','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-06 11:01:01','YYYY-MM-DD HH24:MI:SS'), 100, 259, 585666, 'CT_TourType', 17, 542162, NULL, 1, 'N', 'N', 'N', 'Y', 'N', 'N', NULL, 'N', 'N', 'N', 'Y', NULL, 'D', 'NP', 0);
@@ -329,9 +312,9 @@ INSERT INTO AD_Column_Trl (AD_Language, AD_Column_ID, Name, IsTranslated, AD_Cli
 SELECT l.AD_Language, t.AD_Column_ID, t.ColumnName, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.Createdby, t.Updated, t.UpdatedBy, 'Y'
 FROM AD_Language l, AD_Column t
 WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Table_ID IN (190, 253, 259, 260, 291, 293, 540244, 540294, 542663)
-  AND t.AD_Column_ID IN (593928, 593929, 593930, 593931, 593932, 593933, 593934, 593935, 593936, 593937, 593938, 593939, 593940, 593941, 593942, 593943, 593944, 593945, 593946, 593947, 593948, 593949, 593950, 593951, 593952, 593953, 593954, 593955)
+  AND t.AD_Column_ID IN (593928, 593930, 593931, 593932, 593933, 593934, 593935, 593936, 593937, 593938, 593939, 593940, 593941, 593942, 593943, 593944, 593945, 593946, 593947, 593948, 593949, 593950, 593951, 593952, 593953, 593954, 593955)
   AND NOT EXISTS (SELECT 1 FROM AD_Column_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Column_ID = t.AD_Column_ID);
 
 -- 5. Propagate element translations to the columns
 SELECT update_TRL_Tables_On_AD_Element_TRL_Update(x.AD_Element_ID)
-FROM (VALUES (585692), (585693), (585694), (585695), (585696), (585697), (585698), (585699), (585700), (585701), (585702), (585703), (585704), (585705), (585706), (585666)) AS x(AD_Element_ID);
+FROM (VALUES (585693), (585694), (585695), (585696), (585697), (585698), (585699), (585700), (585701), (585702), (585703), (585704), (585705), (585706), (585666)) AS x(AD_Element_ID);

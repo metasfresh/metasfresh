@@ -1,6 +1,4 @@
--- Connect-Transport (CT): neutral replacement of the delivery-location flag added in 5838710 under a customer-specific name.
--- New column C_BPartner_Location.IsCT_DeliveryAllowed (fresh AD_Element + AD_Column, the old artifacts are removed in 5839500).
--- Values are copied in 5839490, the field is repointed there too.
+-- Connect-Transport (CT): delivery-location flag C_BPartner_Location.IsCT_DeliveryAllowed (fresh AD_Element + AD_Column).
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
 --   AD_MigrationScript 5839480 (file prefix)
 --   AD_Element 585716

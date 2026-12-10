@@ -10,8 +10,8 @@
 --   AD_UI_Section 548140
 --   AD_UI_Column 549931
 --   AD_UI_ElementGroup 556072, 556073, 556074
---   AD_Field 789486, 789487, 789488, 789489, 789490, 789491, 789492, 789493, 789494, 789495, 789496, 789497, 789498, 789499, 789500, 789501, 789502, 789503, 789504, 789505, 789506, 789507, 789508, 789509, 789510, 789511, 789512, 789513, 789514, 789515, 789516, 789517, 789518
---   AD_UI_Element 656942, 656943, 656944, 656945, 656946, 656947, 656948, 656949, 656950, 656951, 656952, 656953, 656954, 656955, 656956, 656957, 656958, 656959, 656960, 656961, 656962, 656963, 656964, 656965, 656966, 656967, 656968, 656969, 656970, 656971, 656972, 656973, 656974
+--   AD_Field 789486, 789487, 789488, 789489, 789490, 789491, 789492, 789493, 789494, 789495, 789496, 789497, 789498, 789499, 789500, 789501, 789502, 789504, 789505, 789506, 789507, 789508, 789509, 789510, 789511, 789512, 789513, 789514, 789515, 789516, 789517, 789518
+--   AD_UI_Element 656942, 656943, 656944, 656945, 656946, 656947, 656948, 656949, 656950, 656951, 656952, 656953, 656954, 656955, 656956, 656957, 656958, 656960, 656961, 656962, 656963, 656964, 656965, 656966, 656967, 656968, 656969, 656970, 656971, 656972, 656973, 656974
 
 -- 1. AD_Element for the new tab name (+ translations)
 INSERT INTO AD_Element (AD_Element_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, ColumnName, Name, PrintName, Description, EntityType)
@@ -185,14 +185,6 @@ WHERE t.TableName = 'C_BPartner_Location' AND c.ColumnName = 'CT_TourType';
 INSERT INTO AD_Field (AD_Field_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy,
                       Name, Description, Help, AD_Tab_ID, AD_Column_ID, IsDisplayed, IsDisplayedGrid, SeqNo, SeqNoGrid, SortNo, EntityType,
                       IsReadOnly, IsSameLine, IsHeading, IsFieldOnly, IsEncrypted, SpanX, SpanY, IsHideGridColumnIfEmpty, IsOverrideFilterDefaultValue)
-SELECT 789503 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-07 10:00:41','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-07 10:00:42','YYYY-MM-DD HH24:MI:SS'), 100,
-       e.Name, e.Description, e.Help, 222, c.AD_Column_ID, 'Y', 'N', 134, 0, NULL, 'D',
-       'N', 'N', 'N', 'N', 'N', 1, 1, 'N', 'N'
-FROM AD_Column c JOIN AD_Table t ON t.AD_Table_ID = c.AD_Table_ID JOIN AD_Element e ON e.AD_Element_ID = c.AD_Element_ID
-WHERE t.TableName = 'C_BPartner_Location' AND c.ColumnName = 'IsCT_ReifenexpressAllowed';
-INSERT INTO AD_Field (AD_Field_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy,
-                      Name, Description, Help, AD_Tab_ID, AD_Column_ID, IsDisplayed, IsDisplayedGrid, SeqNo, SeqNoGrid, SortNo, EntityType,
-                      IsReadOnly, IsSameLine, IsHeading, IsFieldOnly, IsEncrypted, SpanX, SpanY, IsHideGridColumnIfEmpty, IsOverrideFilterDefaultValue)
 SELECT 789504 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-07 10:00:43','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-07 10:00:44','YYYY-MM-DD HH24:MI:SS'), 100,
        e.Name, e.Description, e.Help, 222, c.AD_Column_ID, 'Y', 'N', 136, 0, NULL, 'D',
        'N', 'N', 'N', 'N', 'N', 1, 1, 'N', 'N'
@@ -314,12 +306,12 @@ WHERE t.TableName = 'CT_DepotTimeWindow' AND c.ColumnName = 'AD_Org_ID';
 INSERT INTO AD_Field_Trl (AD_Field_ID, AD_Language, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, Name, Description, Help, IsTranslated)
 SELECT f.AD_Field_ID, l.AD_Language, f.AD_Client_ID, f.AD_Org_ID, 'Y', f.Created, f.CreatedBy, f.Updated, f.UpdatedBy, f.Name, f.Description, f.Help, 'N'
 FROM AD_Language l, AD_Field f
-WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND f.AD_Field_ID IN (789486, 789487, 789488, 789489, 789490, 789491, 789492, 789493, 789494, 789495, 789496, 789497, 789498, 789499, 789500, 789501, 789502, 789503, 789504, 789505, 789506, 789507, 789508, 789509, 789510, 789511, 789512, 789513, 789514, 789515, 789516, 789517, 789518)
+WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND f.AD_Field_ID IN (789486, 789487, 789488, 789489, 789490, 789491, 789492, 789493, 789494, 789495, 789496, 789497, 789498, 789499, 789500, 789501, 789502, 789504, 789505, 789506, 789507, 789508, 789509, 789510, 789511, 789512, 789513, 789514, 789515, 789516, 789517, 789518)
   AND NOT EXISTS (SELECT 1 FROM AD_Field_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Field_ID = f.AD_Field_ID);
 -- CT fields: translations from the (CT-only) AD_Element of the column; the function takes the AD_Element_ID
 SELECT update_FieldTranslation_From_AD_Name_Element(x.AD_Element_ID)
 FROM (SELECT DISTINCT c.AD_Element_ID FROM AD_Field f JOIN AD_Column c ON c.AD_Column_ID = f.AD_Column_ID
-      WHERE f.AD_Field_ID IN (789486, 789487, 789488, 789489, 789490, 789491, 789492, 789493, 789494, 789495, 789496, 789497, 789498, 789499, 789500, 789501, 789502, 789503, 789504, 789505, 789506, 789507, 789508, 789509, 789510, 789511, 789512, 789513, 789514, 789515, 789516, 789517, 789518) AND (c.ColumnName LIKE 'CT\_%' OR c.ColumnName LIKE 'IsCT\_%')) AS x;
+      WHERE f.AD_Field_ID IN (789486, 789487, 789488, 789489, 789490, 789491, 789492, 789493, 789494, 789495, 789496, 789497, 789498, 789499, 789500, 789501, 789502, 789504, 789505, 789506, 789507, 789508, 789509, 789510, 789511, 789512, 789513, 789514, 789515, 789516, 789517, 789518) AND (c.ColumnName LIKE 'CT\_%' OR c.ColumnName LIKE 'IsCT\_%')) AS x;
 -- standard fields (Tour, Active, Organisation) on the new tab: copy the translations of the same standard fields on existing tabs (186 Tour, EDI tab 549287 Active/Organisation)
 UPDATE AD_Field_Trl t SET Name = s.Name, Description = s.Description, Help = s.Help, IsTranslated = s.IsTranslated, Updated = TO_TIMESTAMP('2026-12-07 10:01:13','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 FROM AD_Field_Trl s
@@ -330,8 +322,8 @@ WHERE s.AD_Field_ID = 780676 AND s.AD_Language = t.AD_Language AND t.AD_Field_ID
 UPDATE AD_Field_Trl t SET Name = s.Name, Description = s.Description, Help = s.Help, IsTranslated = s.IsTranslated, Updated = TO_TIMESTAMP('2026-12-07 10:01:15','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 FROM AD_Field_Trl s
 WHERE s.AD_Field_ID = 780677 AND s.AD_Language = t.AD_Language AND t.AD_Field_ID = 789518;
-DELETE FROM AD_Element_Link WHERE AD_Field_ID IN (789486, 789487, 789488, 789489, 789490, 789491, 789492, 789493, 789494, 789495, 789496, 789497, 789498, 789499, 789500, 789501, 789502, 789503, 789504, 789505, 789506, 789507, 789508, 789509, 789510, 789511, 789512, 789513, 789514, 789515, 789516, 789517, 789518);
-SELECT AD_Element_Link_Create_Missing_Field(f.AD_Field_ID) FROM AD_Field f WHERE f.AD_Field_ID IN (789486, 789487, 789488, 789489, 789490, 789491, 789492, 789493, 789494, 789495, 789496, 789497, 789498, 789499, 789500, 789501, 789502, 789503, 789504, 789505, 789506, 789507, 789508, 789509, 789510, 789511, 789512, 789513, 789514, 789515, 789516, 789517, 789518);
+DELETE FROM AD_Element_Link WHERE AD_Field_ID IN (789486, 789487, 789488, 789489, 789490, 789491, 789492, 789493, 789494, 789495, 789496, 789497, 789498, 789499, 789500, 789501, 789502, 789504, 789505, 789506, 789507, 789508, 789509, 789510, 789511, 789512, 789513, 789514, 789515, 789516, 789517, 789518);
+SELECT AD_Element_Link_Create_Missing_Field(f.AD_Field_ID) FROM AD_Field f WHERE f.AD_Field_ID IN (789486, 789487, 789488, 789489, 789490, 789491, 789492, 789493, 789494, 789495, 789496, 789497, 789498, 789499, 789500, 789501, 789502, 789504, 789505, 789506, 789507, 789508, 789509, 789510, 789511, 789512, 789513, 789514, 789515, 789516, 789517, 789518);
 
 -- 4. UI layout
 -- 4a. new tab: one section, one column, ONE element group (detail tab)
@@ -372,7 +364,6 @@ FROM (VALUES
   (656956 /*From ID Server*/, 789500, 540005, 185, 0, 'N', TO_TIMESTAMP('2026-12-07 10:01:40','YYYY-MM-DD HH24:MI:SS')),
   (656957 /*From ID Server*/, 789501, 1000011, 130, 0, 'N', TO_TIMESTAMP('2026-12-07 10:01:41','YYYY-MM-DD HH24:MI:SS')),
   (656958 /*From ID Server*/, 789502, 1000034, 132, 0, 'N', TO_TIMESTAMP('2026-12-07 10:01:42','YYYY-MM-DD HH24:MI:SS')),
-  (656959 /*From ID Server*/, 789503, 1000034, 134, 0, 'N', TO_TIMESTAMP('2026-12-07 10:01:43','YYYY-MM-DD HH24:MI:SS')),
   (656960 /*From ID Server*/, 789504, 1000034, 136, 0, 'N', TO_TIMESTAMP('2026-12-07 10:01:44','YYYY-MM-DD HH24:MI:SS')),
   (656961 /*From ID Server*/, 789505, 540173, 70, 0, 'N', TO_TIMESTAMP('2026-12-07 10:01:45','YYYY-MM-DD HH24:MI:SS')),
   (656962 /*From ID Server*/, 789506, 556074, 10, 0, 'N', TO_TIMESTAMP('2026-12-07 10:01:46','YYYY-MM-DD HH24:MI:SS')),
