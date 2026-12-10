@@ -147,7 +147,7 @@ public class CTSendServiceTest
 		invoker = new StubInvoker();
 		notifier = Mockito.mock(CTNotifier.class);
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTSendService(selector, planningEnsurer, invoker, notifier, new CTStopJsonMapper(new CTMasterDataRepository(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting());
+		service = new CTSendService(selector, planningEnsurer, invoker, notifier, new CTStopJsonMapper(new CTMasterDataRepository(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder());
 
 		ctShipper = newInstance(I_M_Shipper.class);
 		ctShipper.setAD_Org_ID(orgId.getRepoId());
@@ -828,7 +828,7 @@ public class CTSendServiceTest
 	{
 		final CTScheduleSelector stubbedSelector = Mockito.mock(CTScheduleSelector.class);
 		Mockito.when(stubbedSelector.select(dueSend)).thenReturn(selection);
-		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(new CTMasterDataRepository(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting());
+		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(new CTMasterDataRepository(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder());
 	}
 
 	// ---------------------------------------------------------------- Z_EMAIL fallback chain

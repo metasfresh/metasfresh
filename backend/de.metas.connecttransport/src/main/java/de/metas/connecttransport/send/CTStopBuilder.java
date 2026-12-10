@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerLocationId;
@@ -7,6 +8,7 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.Value;
 import org.adempiere.service.ISysConfigBL;
+import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -19,11 +21,15 @@ import java.util.Map;
 /**
  * Groups open schedule lines into Connect-Transport stops and computes key, weight and space.
  */
+@Component
 public class CTStopBuilder
 {
 	public static final String SYSCONFIG_SpaceExcludedProductCategoryNames = "de.metas.connecttransport.SpaceExcludedProductCategoryNames";
+	/** Upper bound of a stop's weight (kg) in the Connect-Transport upload file; a heavier stop is capped, not split. */
 	public static final BigDecimal MAX_WEIGHT_KG = new BigDecimal("1000");
+	/** Upper bound of a stop's space (pieces) in the Connect-Transport upload file; a larger stop is capped, not split. */
 	public static final BigDecimal MAX_SPACE = new BigDecimal("120");
+	private static final Splitter COMMA_SPLITTER = Splitter.on(',').trimResults().omitEmptyStrings();
 
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 
@@ -95,16 +101,9 @@ public class CTStopBuilder
 	private ImmutableSet<String> getSpaceExcludedCategoryNames()
 	{
 		final String value = sysConfigBL.getValue(SYSCONFIG_SpaceExcludedProductCategoryNames, "");
-		final ImmutableSet.Builder<String> names = ImmutableSet.builder();
-		for (final String name : value.split(","))
-		{
-			final String normalized = normalize(name);
-			if (!normalized.isEmpty())
-			{
-				names.add(normalized);
-			}
-		}
-		return names.build();
+		return COMMA_SPLITTER.splitToList(value).stream()
+				.map(CTStopBuilder::normalize)
+				.collect(ImmutableSet.toImmutableSet());
 	}
 
 	private static String normalize(final String name)

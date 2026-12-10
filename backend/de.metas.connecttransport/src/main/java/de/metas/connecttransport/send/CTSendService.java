@@ -68,7 +68,6 @@ public class CTSendService
 	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final ITrxManager trxManager = Services.get(ITrxManager.class);
 	private final IMsgBL msgBL = Services.get(IMsgBL.class);
-	private final CTStopBuilder stopBuilder = new CTStopBuilder();
 
 	@NonNull private final CTScheduleSelector scheduleSelector;
 	@NonNull private final CTPlanningEnsurer planningEnsurer;
@@ -82,6 +81,7 @@ public class CTSendService
 	@NonNull private final CTSendRepository sendRepository;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 	@NonNull private final PickingJobRepository pickingJobRepository;
+	@NonNull private final CTStopBuilder stopBuilder;
 
 	public CTSendResult send(@NonNull final CTDueSend dueSend)
 	{
