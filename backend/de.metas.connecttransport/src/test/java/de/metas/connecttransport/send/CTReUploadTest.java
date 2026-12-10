@@ -36,8 +36,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The manual re-upload after the final send: when it is offered, and the notice to the dispatcher that labels already
- * printed for an order in picking may be outdated. The notice follows the upload <b>success</b> (the external-system success callback),
+ * The manual re-upload after the final send: when it is offered, and the notice to the dispatcher that the changes to an order
+ * in picking may need to be aligned with the warehouse. The notice follows the upload <b>success</b> (the external-system success callback),
  * never the start of the export and never a failure.
  */
 public class CTReUploadTest
@@ -77,7 +77,7 @@ public class CTReUploadTest
 	// ---------------------------------------------------------------- notice after the re-upload
 
 	@Test
-	public void reUploadSuccess_orderInPicking_notifiesLabelsMayBeOutdated_orderNotInPicking_noNotice()
+	public void reUploadSuccess_orderInPicking_notifiesWarehouseAlignment_orderNotInPicking_noNotice()
 	{
 		stampFinalSentAt();
 		final I_CT_Send reUpload = newSend(true);
@@ -92,7 +92,7 @@ public class CTReUploadTest
 
 		Mockito.verify(notifier, Mockito.times(1)).notifyAfterPickingStarted(
 				ArgumentMatchers.eq("ORD-A"),
-				ArgumentMatchers.argThat(reason -> reason.contains("re-uploaded to Connect-Transport") && reason.contains("reprint")));
+				ArgumentMatchers.argThat(reason -> reason.contains("re-uploaded to Connect-Transport") && reason.contains("changes may need to be aligned with the warehouse") && !reason.contains("label")));
 		Mockito.verify(notifier, Mockito.never()).notifyAfterPickingStarted(ArgumentMatchers.eq("ORD-B"), ArgumentMatchers.anyString());
 	}
 

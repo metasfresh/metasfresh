@@ -77,7 +77,7 @@ import java.util.stream.Collectors;
 public class CTSendService
 {
 	private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
-	private static final String REUPLOAD_AFTER_PICKING_STARTED = "re-uploaded to Connect-Transport; printed labels may be outdated, reprint them";
+	private static final String REUPLOAD_AFTER_PICKING_STARTED = "re-uploaded to Connect-Transport; changes may need to be aligned with the warehouse";
 
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final ITrxManager trxManager = Services.get(ITrxManager.class);
@@ -194,7 +194,7 @@ public class CTSendService
 	 * nothing but its status.
 	 * <p>
 	 * After a successful <b>re-upload</b>, the configured role is notified once per order of its file for which picking already started:
-	 * the labels printed for it may be outdated. The notices go out after the transaction of the status and the lock committed, so a
+	 * the changes may need to be aligned with the warehouse. The notices go out after the transaction of the status and the lock committed, so a
 	 * rolled-back lock sends none.
 	 * <p>
 	 * Only a pending send ({@code P}) is acted upon: the success callback can arrive twice, and a late success must not undo an error.
