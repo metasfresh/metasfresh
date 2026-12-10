@@ -31,6 +31,7 @@ import de.metas.util.Services;
 import de.metas.util.lang.RepoIdAware;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.persistence.TableModelLoader;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.warehouse.WarehouseId;
 import org.compiere.model.I_C_BPartner;
@@ -72,11 +73,8 @@ public class CTMasterDataRepository
 	private final ILocationDAO locationDAO = Services.get(ILocationDAO.class);
 	private final IProductDAO productDAO = Services.get(IProductDAO.class);
 
-	/**
-	 * Most ids in one {@code IN (?, …)} list: the PostgreSQL JDBC driver allows at most 32767 bind parameters per statement. Same value as
-	 * {@code TableModelLoader.MAX_IDS_PER_QUERY}, by which {@link InterfaceWrapperHelper#loadByIds} chunks.
-	 */
-	public static final int MAX_IDS_PER_QUERY = 30000;
+	/** Most ids in one {@code IN (?, …)} list (bind parameter limit of the JDBC driver); the chunk size of {@link InterfaceWrapperHelper#loadByIds}. */
+	public static final int MAX_IDS_PER_QUERY = TableModelLoader.MAX_IDS_PER_QUERY;
 
 	@NonNull
 	public CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> getShipmentSchedulesByIds(@NonNull final Collection<ShipmentScheduleId> ids)

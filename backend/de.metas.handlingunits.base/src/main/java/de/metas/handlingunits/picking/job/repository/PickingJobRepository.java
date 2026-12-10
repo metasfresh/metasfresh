@@ -28,6 +28,7 @@ import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.IQueryFilter;
 import org.adempiere.ad.dao.impl.InSubQueryFilter;
+import org.adempiere.ad.persistence.TableModelLoader;
 import org.adempiere.service.ClientId;
 import org.adempiere.warehouse.WarehouseId;
 import org.compiere.Adempiere;
@@ -110,9 +111,8 @@ public class PickingJobRepository
 			return ImmutableSet.of();
 		}
 
-		// at most 30000 ids per query: the PostgreSQL JDBC driver allows at most 32767 bind parameters per statement
 		final ImmutableSet.Builder<ShipmentScheduleId> result = ImmutableSet.builder();
-		for (final List<ShipmentScheduleId> chunk : Iterables.partition(ImmutableSet.copyOf(scheduleIds), 30000))
+		for (final List<ShipmentScheduleId> chunk : Iterables.partition(ImmutableSet.copyOf(scheduleIds), TableModelLoader.MAX_IDS_PER_QUERY))
 		{
 			result.addAll(queryBL
 					.createQueryBuilder(I_M_Picking_Job_Line.class)
