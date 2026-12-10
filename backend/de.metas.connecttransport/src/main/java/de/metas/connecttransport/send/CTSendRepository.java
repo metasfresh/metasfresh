@@ -1,19 +1,15 @@
 package de.metas.connecttransport.send;
 
-import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.deliveryplanning.DeliveryPlanningId;
-import de.metas.handlingunits.model.I_M_Picking_Job_Line;
-import de.metas.inout.ShipmentScheduleId;
 import de.metas.process.PInstanceId;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
-import org.compiere.model.IQuery;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Repository;
@@ -23,15 +19,14 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
-import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A Connect-Transport send ({@code CT_Send}) and its snapshot ({@code CT_Send_Planning}): the delivery plannings of its file.
+ * A Connect-Transport send ({@code CT_Send}) and its snapshot ({@code CT_Send_Planning}): the delivery plannings of its file
+ * (read through {@link CTDeliveryPlanningRepository#getPlanningsOfFile}).
  * <p>
- * Repository Tables: CT_Send (read, create, update), CT_Send_Planning (read, create, delete), M_Delivery_Planning (read), M_Picking_Job_Line (read)
- * Repository Cluster: CTSendRepository
+ * Repository Tables: CT_Send (read, create, update), CT_Send_Planning (read, create, delete)
+ * Repository Cluster: CTSendRepository, CTDeliveryPlanningRepository (reads CT_Send_Planning to find the plannings of a send's file)
  */
 @Repository
 public class CTSendRepository
@@ -107,62 +102,6 @@ public class CTSendRepository
 				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, planning.getM_Delivery_Planning_ID())
 				.create()
 				.deleteDirectly();
-	}
-
-	/** @return the plannings of the send's file ({@link #queryPlanningsOfFile}), ordered by {@code M_Delivery_Planning_ID} */
-	@NonNull
-	public List<I_M_Delivery_Planning> getPlanningsOfFile(@NonNull final I_CT_Send send)
-	{
-		return queryPlanningsOfFile(send).list(I_M_Delivery_Planning.class);
-	}
-
-	/** @return the shipment schedules of the plannings of the send's file, once each, in planning order */
-	@NonNull
-	public ImmutableList<ShipmentScheduleId> getScheduleIdsOfFile(@NonNull final I_CT_Send send)
-	{
-		return queryPlanningsOfFile(send)
-				.stream(I_M_Delivery_Planning.class)
-				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
-				.filter(Objects::nonNull)
-				.distinct()
-				.collect(ImmutableList.toImmutableList());
-	}
-
-	/** @return the shipment schedules of the send's file for which a picking job line exists, once each */
-	@NonNull
-	public ImmutableList<ShipmentScheduleId> getScheduleIdsInPickingOfFile(@NonNull final I_CT_Send send)
-	{
-		return queryBL.createQueryBuilder(I_M_Picking_Job_Line.class)
-				.addOnlyActiveRecordsFilter()
-				.addInSubQueryFilter(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, queryPlanningsOfFile(send))
-				.create()
-				.stream(I_M_Picking_Job_Line.class)
-				.map(jobLine -> ShipmentScheduleId.ofRepoIdOrNull(jobLine.getM_ShipmentSchedule_ID()))
-				.filter(Objects::nonNull)
-				.distinct()
-				.collect(ImmutableList.toImmutableList());
-	}
-
-	/**
-	 * The plannings of the send's file: its snapshot ({@code CT_Send_Planning}, written by the send under the run's lock) that are still keyed
-	 * for the send's run. A planning that left the run since (released, CT cancel / failure: stop key and run date cleared, or keyed for
-	 * another run) is neither in the file nor locked by a late success. An overlapping send of the same run re-keying it does not matter.
-	 */
-	private IQuery<I_M_Delivery_Planning> queryPlanningsOfFile(final I_CT_Send send)
-	{
-		final IQuery<I_CT_Send_Planning> snapshot = queryBL.createQueryBuilder(I_CT_Send_Planning.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, send.getCT_Send_ID())
-				.create();
-
-		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
-				.addOnlyActiveRecordsFilter()
-				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID, I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, snapshot)
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, send.getCT_RunDate())
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, send.getCT_TourType())
-				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
-				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
-				.create();
 	}
 
 	/** Reads committed data (out of transaction). @return {@code true} if the run has a final send that is pending or succeeded */

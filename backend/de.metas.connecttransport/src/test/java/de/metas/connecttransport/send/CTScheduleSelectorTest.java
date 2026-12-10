@@ -103,7 +103,7 @@ public class CTScheduleSelectorTest
 				Mockito.mock(MeansOfTransportationService.class),
 				new ShipperTransportationDocSubTypeGuard());
 
-		planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService);
+		planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository());
 		final CTDeliveryDayFilter deliveryDayFilter = (scheduleId, day) -> {
 			deliveryDayFilterCalls.add(day);
 			return !notScheduledOnDeliveryDay.contains(scheduleId);

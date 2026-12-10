@@ -1,0 +1,208 @@
+package de.metas.connecttransport.send;
+
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterables;
+import com.google.common.collect.Maps;
+import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.I_CT_Send_Planning;
+import de.metas.deliveryplanning.DeliveryPlanningId;
+import de.metas.inout.ShipmentScheduleId;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.util.Services;
+import lombok.NonNull;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.compiere.model.IQuery;
+import org.compiere.model.I_M_Delivery_Planning;
+import org.compiere.model.X_M_Delivery_Planning;
+import org.compiere.util.TimeUtil;
+import org.springframework.stereotype.Repository;
+
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Stream;
+
+/**
+ * The Connect-Transport view of the delivery plannings ({@code M_Delivery_Planning} with its {@code CT_*} columns).
+ * <p>
+ * Repository Tables: M_Delivery_Planning (read, update), CT_Send_Planning (sub-query filter only), M_ShipmentSchedule (sub-query filter only)
+ * Repository Cluster: CTDeliveryPlanningRepository, DeliveryPlanningRepository (it reads and writes only the Connect-Transport columns), CTSendRepository
+ */
+@Repository
+public class CTDeliveryPlanningRepository
+{
+	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+
+	public void save(@NonNull final I_M_Delivery_Planning planning)
+	{
+		InterfaceWrapperHelper.saveRecord(planning);
+	}
+
+	/** @return the plannings in the order of the given ids, loaded with one query */
+	@NonNull
+	public ImmutableList<I_M_Delivery_Planning> getByIds(@NonNull final Collection<DeliveryPlanningId> deliveryPlanningIds)
+	{
+		final CTRecordsById<DeliveryPlanningId, I_M_Delivery_Planning> plannings = new CTRecordsById<>(
+				Maps.uniqueIndex(
+						InterfaceWrapperHelper.loadByRepoIdAwares(ImmutableSet.copyOf(deliveryPlanningIds), I_M_Delivery_Planning.class),
+						I_M_Delivery_Planning::getM_Delivery_Planning_ID),
+				I_M_Delivery_Planning.class);
+		return deliveryPlanningIds.stream()
+				.map(plannings::get)
+				.collect(ImmutableList.toImmutableList());
+	}
+
+	/** @return the current planning of the schedule: its newest active one */
+	@NonNull
+	public Optional<I_M_Delivery_Planning> getCurrentPlanning(@NonNull final ShipmentScheduleId shipmentScheduleId)
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, shipmentScheduleId)
+				.addOnlyActiveRecordsFilter()
+				.orderByDescending(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.firstOptional(I_M_Delivery_Planning.class);
+	}
+
+	/**
+	 * @param maxIdsPerQuery the schedules are queried in chunks of this size (bind parameter limit of the JDBC driver)
+	 * @return the current planning of each of the given schedules; a schedule without planning is missing
+	 */
+	@NonNull
+	public ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> getCurrentPlannings(@NonNull final Collection<ShipmentScheduleId> shipmentScheduleIds, final int maxIdsPerQuery)
+	{
+		if (shipmentScheduleIds.isEmpty())
+		{
+			return ImmutableMap.of();
+		}
+
+		final Map<ShipmentScheduleId, I_M_Delivery_Planning> result = new LinkedHashMap<>();
+		// the chunks are disjoint by schedule, so "newest first per schedule" holds across them
+		for (final List<ShipmentScheduleId> chunk : Iterables.partition(ImmutableSet.copyOf(shipmentScheduleIds), maxIdsPerQuery))
+		{
+			queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+					.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, chunk)
+					.addOnlyActiveRecordsFilter()
+					.orderByDescending(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+					.create()
+					.stream(I_M_Delivery_Planning.class)
+					// newest first: the first one per schedule is its current planning
+					.forEach(planning -> result.putIfAbsent(ShipmentScheduleId.ofRepoId(planning.getM_ShipmentSchedule_ID()), planning));
+		}
+		return ImmutableMap.copyOf(result);
+	}
+
+	/** @return the shipment schedules of the run's finally sent plannings, once each, in planning order */
+	@NonNull
+	public ImmutableList<ShipmentScheduleId> getFinallySentScheduleIds(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, tourType.getCode())
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent, true)
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.stream(I_M_Delivery_Planning.class)
+				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
+				.filter(Objects::nonNull)
+				.distinct()
+				.collect(ImmutableList.toImmutableList());
+	}
+
+	/** @return the plannings keyed for the run (they carry a stop key) that are not finally sent */
+	@NonNull
+	public Stream<I_M_Delivery_Planning> streamKeyedNotFinallySent(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, tourType.getCode())
+				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent, false)
+				.create()
+				.stream(I_M_Delivery_Planning.class);
+	}
+
+	/** @return the finally sent plannings of unprocessed schedules, ordered by {@code M_Delivery_Planning_ID} */
+	@NonNull
+	public List<I_M_Delivery_Planning> getFinallySentOfUnprocessedSchedules()
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent, true)
+				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID, unprocessedSchedules())
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.list(I_M_Delivery_Planning.class);
+	}
+
+	/** @return the plannings Connect-Transport reported delivered ({@code CT_Status = D}) of unprocessed schedules, ordered by {@code M_Delivery_Planning_ID} */
+	@NonNull
+	public List<I_M_Delivery_Planning> getDeliveredOfUnprocessedSchedules()
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Status, X_M_Delivery_Planning.CT_STATUS_D)
+				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID, unprocessedSchedules())
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.list(I_M_Delivery_Planning.class);
+	}
+
+	/** Bounds the scans to unprocessed schedules, so they do not grow with every completed delivery. */
+	private IQuery<I_M_ShipmentSchedule> unprocessedSchedules()
+	{
+		return queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_Processed, false)
+				.create();
+	}
+
+	/** @return the plannings of the send's file ({@link #queryPlanningsOfFile}), ordered by {@code M_Delivery_Planning_ID} */
+	@NonNull
+	public List<I_M_Delivery_Planning> getPlanningsOfFile(@NonNull final I_CT_Send send)
+	{
+		return queryPlanningsOfFile(send).list(I_M_Delivery_Planning.class);
+	}
+
+	/** @return the shipment schedules of the plannings of the send's file, once each, in planning order */
+	@NonNull
+	public ImmutableList<ShipmentScheduleId> getScheduleIdsOfFile(@NonNull final I_CT_Send send)
+	{
+		return queryPlanningsOfFile(send)
+				.stream(I_M_Delivery_Planning.class)
+				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
+				.filter(Objects::nonNull)
+				.distinct()
+				.collect(ImmutableList.toImmutableList());
+	}
+
+	/**
+	 * The plannings of the send's file: its snapshot ({@code CT_Send_Planning}, written by the send under the run's lock) that are still keyed
+	 * for the send's run. A planning that left the run since (released, CT cancel / failure: stop key and run date cleared, or keyed for
+	 * another run) is neither in the file nor locked by a late success. An overlapping send of the same run re-keying it does not matter.
+	 */
+	private IQuery<I_M_Delivery_Planning> queryPlanningsOfFile(final I_CT_Send send)
+	{
+		final IQuery<I_CT_Send_Planning> snapshot = queryBL.createQueryBuilder(I_CT_Send_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, send.getCT_Send_ID())
+				.create();
+
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID, I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, snapshot)
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, send.getCT_RunDate())
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, send.getCT_TourType())
+				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create();
+	}
+}

@@ -1,8 +1,8 @@
 package de.metas.connecttransport.reentry;
 
-import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
@@ -16,7 +16,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
-import org.compiere.model.IQuery;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.X_M_Delivery_Planning;
@@ -25,7 +24,6 @@ import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.TreeSet;
 
 /**
@@ -49,6 +47,7 @@ public class CTReEntryNightlyService
 	@NonNull private final CTReEntryService reEntryService;
 	@NonNull private final CTNotifier notifier;
 	@NonNull private final CTRunLock runLock;
+	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 
 	/**
 	 * @param today the day {@code D} of the nightly run, in the org time zone
@@ -74,7 +73,7 @@ public class CTReEntryNightlyService
 	{
 		final TreeSet<String> resetOrderNos = new TreeSet<>();
 		final ImmutableList.Builder<I_M_Delivery_Planning> toReset = ImmutableList.builder();
-		for (final I_M_Delivery_Planning planning : retrieveFinallySentPlannings())
+		for (final I_M_Delivery_Planning planning : planningRepository.getFinallySentOfUnprocessedSchedules())
 		{
 			final I_M_ShipmentSchedule schedule = getScheduleIfOpenAndCurrent(planning);
 			if (schedule == null
@@ -88,7 +87,7 @@ public class CTReEntryNightlyService
 		}
 
 		final TreeSet<String> waitingRemainderOrderNos = new TreeSet<>();
-		for (final I_M_Delivery_Planning planning : retrieveDeliveredPlannings())
+		for (final I_M_Delivery_Planning planning : planningRepository.getDeliveredOfUnprocessedSchedules())
 		{
 			final I_M_ShipmentSchedule schedule = getScheduleIfOpenAndCurrent(planning);
 			if (schedule != null)
@@ -106,40 +105,6 @@ public class CTReEntryNightlyService
 		@NonNull ImmutableList<I_M_Delivery_Planning> toReset;
 		@NonNull TreeSet<String> resetOrderNos;
 		@NonNull TreeSet<String> waitingRemainderOrderNos;
-	}
-
-	@VisibleForTesting
-	List<I_M_Delivery_Planning> retrieveFinallySentPlannings()
-	{
-		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent, true)
-				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID, unprocessedSchedules())
-				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
-				.create()
-				.list(I_M_Delivery_Planning.class);
-	}
-
-	@VisibleForTesting
-	List<I_M_Delivery_Planning> retrieveDeliveredPlannings()
-	{
-		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Status, X_M_Delivery_Planning.CT_STATUS_D)
-				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID, unprocessedSchedules())
-				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
-				.create()
-				.list(I_M_Delivery_Planning.class);
-	}
-
-	/**
-	 * Only open schedules are ever acted on; bounding the scans to unprocessed schedules keeps them from growing with every completed delivery.
-	 */
-	private IQuery<I_M_ShipmentSchedule> unprocessedSchedules()
-	{
-		return queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
-				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_Processed, false)
-				.create();
 	}
 
 	/** @return the planning's schedule if the planning is the schedule's current one and the schedule is open; else {@code null} */

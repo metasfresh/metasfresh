@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import de.metas.comments.CommentsRepository;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.reentry.CTReEntryService;
+import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
@@ -92,9 +93,9 @@ public class CTLockServiceTest
 			return null;
 		}).when(deliveryPlanningService).generateOutgoingDeliveryPlanning(any());
 
-		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService);
+		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository());
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(Optional.empty(), runLock), commentsRepository, runLock, ShipmentScheduleRepository.newInstanceForUnitTesting());
+		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(Optional.empty(), runLock, new CTDeliveryPlanningRepository()), commentsRepository, runLock, ShipmentScheduleRepository.newInstanceForUnitTesting(), new CTDeliveryPlanningRepository());
 
 		final I_C_UOM uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);

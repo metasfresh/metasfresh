@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
+import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.deliveryplanning.DeliveryPlanningId;
@@ -44,7 +45,7 @@ public class CTReEntryServiceTest
 		AdempiereTestHelper.get().init();
 		listener = Mockito.mock(CTReEntryListener.class);
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTReEntryService(Optional.of(ImmutableList.of(listener)), runLock);
+		service = new CTReEntryService(Optional.of(ImmutableList.of(listener)), runLock, new CTDeliveryPlanningRepository());
 	}
 
 	@ParameterizedTest
@@ -124,7 +125,7 @@ public class CTReEntryServiceTest
 	{
 		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true, true));
 
-		new CTReEntryService(Optional.empty(), new CTRunLock(new CTTourInstanceRepository())).reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), CTReEntryReason.CT_FAILED);
+		new CTReEntryService(Optional.empty(), new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), CTReEntryReason.CT_FAILED);
 
 		refresh(planning);
 		assertThat(planning.getCT_StopKey()).isNull();

@@ -2,6 +2,7 @@ package de.metas.connecttransport.reentry;
 
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
@@ -56,9 +57,9 @@ public class CTReEntryNightlyTest
 	{
 		AdempiereTestHelper.get().init();
 		notifier = Mockito.mock(CTNotifier.class);
-		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(Mockito.mock(DeliveryPlanningService.class));
+		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(Mockito.mock(DeliveryPlanningService.class), new CTDeliveryPlanningRepository());
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(Optional.empty(), runLock), notifier, runLock);
+		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(Optional.empty(), runLock, new CTDeliveryPlanningRepository()), notifier, runLock, new CTDeliveryPlanningRepository());
 
 		uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);
@@ -202,11 +203,11 @@ public class CTReEntryNightlyTest
 		openDelivered.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
 		saveRecord(openDelivered.planning);
 
-		assertThat(service.retrieveFinallySentPlannings())
+		assertThat(new CTDeliveryPlanningRepository().getFinallySentOfUnprocessedSchedules())
 				.extracting(I_M_Delivery_Planning::getM_Delivery_Planning_ID)
 				.contains(open.planning.getM_Delivery_Planning_ID(), openDelivered.planning.getM_Delivery_Planning_ID())
 				.doesNotContain(processed.planning.getM_Delivery_Planning_ID(), processedDelivered.planning.getM_Delivery_Planning_ID());
-		assertThat(service.retrieveDeliveredPlannings())
+		assertThat(new CTDeliveryPlanningRepository().getDeliveredOfUnprocessedSchedules())
 				.extracting(I_M_Delivery_Planning::getM_Delivery_Planning_ID)
 				.containsExactly(openDelivered.planning.getM_Delivery_Planning_ID());
 	}

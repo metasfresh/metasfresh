@@ -6,6 +6,7 @@ import de.metas.comments.CommentsRepository;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.reentry.CTReEntryReason;
 import de.metas.connecttransport.reentry.CTReEntryService;
+import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
@@ -27,11 +28,11 @@ import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.Env;
-import org.adempiere.util.lang.impl.TableRecordReference;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -75,6 +76,7 @@ public class CTLockService
 	@NonNull private final CommentsRepository commentsRepository;
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final ShipmentScheduleRepository shipmentScheduleRepository;
+	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 
 	/** @return {@code true} if the order has a shipment schedule that was ever put into a Connect-Transport file: only such an order can be released */
 	public boolean hasCTRelevantSchedule(@NonNull final OrderId orderId)
@@ -190,7 +192,7 @@ public class CTLockService
 				.orElseThrow(() -> new AdempiereException("No new delivery planning was created for the remainder of " + candidate.getScheduleId()));
 		remainderPlanning.setPlannedLoadedQuantity(qtyOpen.toBigDecimal()); // the interceptor copies it to PlannedDischargeQuantity
 		remainderPlanning.setCT_ReEntryFromRunDate(candidate.planning.getCT_RunDate()); // the delivered planning keeps its run date: no later send of that run carries the remainder
-		InterfaceWrapperHelper.saveRecord(remainderPlanning);
+		planningRepository.save(remainderPlanning);
 
 		schedule.setIsCT_Locked(false);
 		schedule.setIsCT_ReadyForPicking(false);

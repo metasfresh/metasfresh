@@ -4,24 +4,19 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
-import com.google.common.collect.Iterables;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
-import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -37,17 +32,12 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CTPlanningEnsurer
 {
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final DeliveryPlanningService deliveryPlanningService;
+	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 
 	public Optional<I_M_Delivery_Planning> getCurrentPlanning(@NonNull final ShipmentScheduleId shipmentScheduleId)
 	{
-		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, shipmentScheduleId)
-				.addOnlyActiveRecordsFilter()
-				.orderByDescending(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
-				.create()
-				.firstOptional(I_M_Delivery_Planning.class);
+		return planningRepository.getCurrentPlanning(shipmentScheduleId);
 	}
 
 	/**
@@ -62,25 +52,7 @@ public class CTPlanningEnsurer
 	@VisibleForTesting
 	ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> getCurrentPlannings(@NonNull final Collection<ShipmentScheduleId> shipmentScheduleIds, final int maxIdsPerQuery)
 	{
-		if (shipmentScheduleIds.isEmpty())
-		{
-			return ImmutableMap.of();
-		}
-
-		final Map<ShipmentScheduleId, I_M_Delivery_Planning> result = new LinkedHashMap<>();
-		// the chunks are disjoint by schedule, so "newest first per schedule" holds across them
-		for (final List<ShipmentScheduleId> chunk : Iterables.partition(ImmutableSet.copyOf(shipmentScheduleIds), maxIdsPerQuery))
-		{
-			queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
-					.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, chunk)
-					.addOnlyActiveRecordsFilter()
-					.orderByDescending(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
-					.create()
-					.stream(I_M_Delivery_Planning.class)
-					// newest first: the first one per schedule is its current planning
-					.forEach(planning -> result.putIfAbsent(ShipmentScheduleId.ofRepoId(planning.getM_ShipmentSchedule_ID()), planning));
-		}
-		return ImmutableMap.copyOf(result);
+		return planningRepository.getCurrentPlannings(shipmentScheduleIds, maxIdsPerQuery);
 	}
 
 	/**

@@ -10,6 +10,7 @@ import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.deliveryplanning.DeliveryPlanningId;
+import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
@@ -73,6 +74,8 @@ public class CTSendService
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final CTMasterDataRepository masterDataRepository;
 	@NonNull private final CTSendRepository sendRepository;
+	@NonNull private final CTDeliveryPlanningRepository planningRepository;
+	@NonNull private final PickingJobRepository pickingJobRepository;
 
 	public CTSendResult send(@NonNull final CTDueSend dueSend)
 	{
@@ -234,12 +237,12 @@ public class CTSendService
 	}
 
 	/**
-	 * The lock covers exactly the file of the final send: the plannings of its snapshot ({@link CTSendRepository#getPlanningsOfFile}), even if an overlapping
+	 * The lock covers exactly the file of the final send: the plannings of its snapshot ({@link CTDeliveryPlanningRepository#getPlanningsOfFile}), even if an overlapping
 	 * send of the run re-keyed them meanwhile; not a planning only another send carried.
 	 */
 	private void lockFinallySentRun(final I_CT_Send finalSend)
 	{
-		final List<I_M_Delivery_Planning> plannings = sendRepository.getPlanningsOfFile(finalSend);
+		final List<I_M_Delivery_Planning> plannings = planningRepository.getPlanningsOfFile(finalSend);
 		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getByIds(
 				plannings.stream().map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()),
 				I_M_ShipmentSchedule.class);
@@ -248,7 +251,7 @@ public class CTSendService
 			if (!planning.isCT_FinalSent())
 			{
 				planning.setIsCT_FinalSent(true);
-				InterfaceWrapperHelper.saveRecord(planning);
+				planningRepository.save(planning);
 			}
 
 			final I_M_ShipmentSchedule schedule = schedules.getOrNull(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()));
@@ -271,7 +274,7 @@ public class CTSendService
 	/** @return the document numbers of the orders in the file of the given send for which a picking job exists (once per order) */
 	private List<String> getOrderNosInPicking(final I_CT_Send send)
 	{
-		final List<ShipmentScheduleId> scheduleIdsInPicking = sendRepository.getScheduleIdsInPickingOfFile(send);
+		final List<ShipmentScheduleId> scheduleIdsInPicking = ImmutableList.copyOf(pickingJobRepository.retrieveScheduleIdsWithPickingJobLine(planningRepository.getScheduleIdsOfFile(send)));
 
 		return scheduleIdsInPicking.isEmpty() ? ImmutableList.of() : getOrderDocumentNos(scheduleIdsInPicking);
 	}
@@ -375,18 +378,7 @@ public class CTSendService
 		final Map<ShipmentScheduleId, CTScheduleLine> lines = new LinkedHashMap<>();
 		final Set<ShipmentScheduleId> warehouseWithoutPlaceId = new LinkedHashSet<>();
 
-		final ImmutableList<ShipmentScheduleId> finallySentScheduleIds = queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(dueSend.getRunDate()))
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, dueSend.getTourType().getCode())
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent, true)
-				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
-				.create()
-				.stream(I_M_Delivery_Planning.class)
-				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
-				.filter(Objects::nonNull)
-				.distinct()
-				.collect(ImmutableList.toImmutableList());
+		final ImmutableList<ShipmentScheduleId> finallySentScheduleIds = planningRepository.getFinallySentScheduleIds(dueSend.getRunDate(), dueSend.getTourType());
 
 		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> finallySentSchedules = masterDataRepository.getByIds(finallySentScheduleIds, I_M_ShipmentSchedule.class);
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> finallySentCurrentPlannings = planningEnsurer.getCurrentPlannings(finallySentScheduleIds);
@@ -501,7 +493,7 @@ public class CTSendService
 				{
 					planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
 				}
-				InterfaceWrapperHelper.saveRecord(planning);
+				planningRepository.save(planning);
 				keyedPlanningIds.add(planningId);
 
 				final I_M_ShipmentSchedule schedule = schedules.get(item.getShipmentScheduleId());
@@ -521,14 +513,7 @@ public class CTSendService
 	 */
 	private void clearDroppedStops(final CTDueSend dueSend, final Set<DeliveryPlanningId> keyedPlanningIds)
 	{
-		queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(dueSend.getRunDate()))
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, dueSend.getTourType().getCode())
-				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent, false)
-				.create()
-				.stream(I_M_Delivery_Planning.class)
+		planningRepository.streamKeyedNotFinallySent(dueSend.getRunDate(), dueSend.getTourType())
 				.filter(planning -> !keyedPlanningIds.contains(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())))
 				.filter(planning -> !X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()))
 				.forEach(planning -> {
@@ -540,7 +525,7 @@ public class CTSendService
 					planning.setCT_Send_ID(CTSendId.toRepoId(null));
 					planning.setCT_Status(null);
 					clearTourFields(planning);
-					InterfaceWrapperHelper.saveRecord(planning);
+					planningRepository.save(planning);
 				});
 	}
 
@@ -560,7 +545,7 @@ public class CTSendService
 	// ------------------------------------------------------------------ outbound JSON
 
 	/**
-	 * @return the stops of the file of the {@code CT_Send}: built from the plannings of its snapshot ({@link CTSendRepository#getPlanningsOfFile}), so a
+	 * @return the stops of the file of the {@code CT_Send}: built from the plannings of its snapshot ({@link CTDeliveryPlanningRepository#getPlanningsOfFile}), so a
 	 * later send of the same run that re-keys the plannings before this send's export runs does not shrink it
 	 */
 	public List<JsonCTStop> getStopsJson(@NonNull final CTSendId ctSendId)
@@ -575,7 +560,7 @@ public class CTSendService
 				.slotStart(send.getCT_SlotStart() != null ? send.getCT_SlotStart().toInstant() : Instant.EPOCH)
 				.build();
 
-		final ImmutableList<ShipmentScheduleId> scheduleIds = sendRepository.getScheduleIdsOfFile(send);
+		final ImmutableList<ShipmentScheduleId> scheduleIds = planningRepository.getScheduleIdsOfFile(send);
 		final ImmutableList<CTScheduleLine> lines = ImmutableList.copyOf(scheduleSelector.getLines(scheduleIds, dueSend).values());
 
 		final List<CTStop> stops = stopBuilder.build(lines);
