@@ -1,0 +1,77 @@
+package de.metas.connecttransport.send;
+
+import com.google.common.collect.ImmutableList;
+import de.metas.shipping.ShipperId;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * What the {@code CT_SendIfDue} scheduler does at every tick: for every Connect-Transport shipper, checks the final-send deadline and
+ * executes every send that is due at the given time. A failure of one shipper (its due sends cannot be determined, its deadline check
+ * fails) or of one send is logged and counted; the other shippers and sends still go out.
+ */
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class CTSendScheduler
+{
+	@NonNull private final CTShipperRepository shipperRepository;
+	@NonNull private final CTRunCalendar runCalendar;
+	@NonNull private final CTSendService sendService;
+	@NonNull private final CTFinalSendDeadlineMonitor deadlineMonitor;
+
+	public CTSendDueResult sendDue(@NonNull final Instant now)
+	{
+		final ImmutableList<ShipperId> shipperIds = shipperRepository.getCTEnabledShipperIds();
+
+		int sendCount = 0;
+		int failedCount = 0;
+		for (final ShipperId shipperId : shipperIds)
+		{
+			final List<CTDueSend> dueSends;
+			try
+			{
+				dueSends = runCalendar.getDueSends(now, shipperId);
+			}
+			catch (final Exception ex)
+			{
+				failedCount++;
+				log.error("Failed to determine the due sends of shipperId={}; continuing with the next shipper", shipperId.getRepoId(), ex);
+				continue;
+			}
+
+			try
+			{
+				deadlineMonitor.notifyIfDeadlinePassed(shipperId, now);
+			}
+			catch (final Exception ex)
+			{
+				failedCount++;
+				log.error("Failed to check the final-send deadline of shipperId={}; continuing", shipperId.getRepoId(), ex);
+			}
+
+			for (final CTDueSend dueSend : dueSends)
+			{
+				try
+				{
+					if (!sendService.send(dueSend).isSuperseded())
+					{
+						sendCount++;
+					}
+				}
+				catch (final Exception ex)
+				{
+					failedCount++;
+					log.error("Failed to send shipperId={}, dueSend={}; continuing with the next send", shipperId.getRepoId(), dueSend, ex);
+				}
+			}
+		}
+
+		return new CTSendDueResult(shipperIds.size(), sendCount, failedCount);
+	}
+}

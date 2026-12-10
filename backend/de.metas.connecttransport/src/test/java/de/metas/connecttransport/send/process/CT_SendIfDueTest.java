@@ -1,13 +1,17 @@
 package de.metas.connecttransport.send.process;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.send.CTDueSend;
 import de.metas.connecttransport.send.CTFinalSendDeadlineMonitor;
 import de.metas.connecttransport.send.CTRunCalendar;
 import de.metas.connecttransport.send.CTSendResult;
+import de.metas.connecttransport.send.CTSendScheduler;
 import de.metas.connecttransport.send.CTSendService;
+import de.metas.connecttransport.send.CTShipperRepository;
 import de.metas.connecttransport.send.CTSelection;
 import de.metas.connecttransport.send.CTTourType;
+import de.metas.shipping.ShipperId;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_M_Shipper;
@@ -16,6 +20,7 @@ import org.mockito.Mockito;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
@@ -38,13 +43,38 @@ public class CT_SendIfDueTest
 		final CTSendService sendService = Mockito.mock(CTSendService.class);
 		Mockito.when(sendService.send(hourly)).thenReturn(CTSendResult.superseded());
 		Mockito.when(sendService.send(finalSend)).thenReturn(new CTSendResult(77, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
-		SpringContextHolder.registerJUnitBean(CTRunCalendar.class, calendar);
-		SpringContextHolder.registerJUnitBean(CTSendService.class, sendService);
-		SpringContextHolder.registerJUnitBean(CTFinalSendDeadlineMonitor.class, Mockito.mock(CTFinalSendDeadlineMonitor.class));
+		SpringContextHolder.registerJUnitBean(CTSendScheduler.class, new CTSendScheduler(new CTShipperRepository(), calendar, sendService, Mockito.mock(CTFinalSendDeadlineMonitor.class)));
 
 		final String summary = new CT_SendIfDue().doIt();
 
 		assertThat(summary).isEqualTo("Shippers: 1, sends succeeded: 1, failed: 0");
+	}
+
+	@Test
+	public void doIt_asksForTheSendsDueAtTheSystemTime()
+	{
+		AdempiereTestHelper.get().init();
+		final Instant now = Instant.parse("2026-11-23T10:30:00Z");
+		SystemTime.setFixedTimeSource(now.atZone(ZoneId.of("Europe/Berlin")));
+		try
+		{
+			final I_M_Shipper shipper = newInstance(I_M_Shipper.class);
+			shipper.setIsCT_Enabled(true);
+			saveRecord(shipper);
+			final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
+			Mockito.when(calendar.getDueSends(Mockito.any(), Mockito.any())).thenReturn(ImmutableList.of());
+			final CTFinalSendDeadlineMonitor deadlineMonitor = Mockito.mock(CTFinalSendDeadlineMonitor.class);
+			SpringContextHolder.registerJUnitBean(CTSendScheduler.class, new CTSendScheduler(new CTShipperRepository(), calendar, Mockito.mock(CTSendService.class), deadlineMonitor));
+
+			new CT_SendIfDue().doIt();
+
+			Mockito.verify(calendar).getDueSends(Mockito.eq(now), Mockito.eq(ShipperId.ofRepoId(shipper.getM_Shipper_ID())));
+			Mockito.verify(deadlineMonitor).notifyIfDeadlinePassed(Mockito.eq(ShipperId.ofRepoId(shipper.getM_Shipper_ID())), Mockito.eq(now));
+		}
+		finally
+		{
+			SystemTime.resetTimeSource();
+		}
 	}
 
 	private static CTDueSend dueSend(final boolean isFinal)

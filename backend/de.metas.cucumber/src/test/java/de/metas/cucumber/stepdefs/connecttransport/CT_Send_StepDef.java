@@ -11,9 +11,8 @@ import de.metas.connecttransport.model.I_CT_BPartner_DeliveryDay;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.I_CT_Tour;
-import de.metas.connecttransport.send.CTDueSend;
-import de.metas.connecttransport.send.CTFinalSendDeadlineMonitor;
-import de.metas.connecttransport.send.CTRunCalendar;
+import de.metas.connecttransport.send.CTSendDueResult;
+import de.metas.connecttransport.send.CTSendScheduler;
 import de.metas.connecttransport.send.CTSendService;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
@@ -60,7 +59,6 @@ import de.metas.process.ProcessInfo;
 import de.metas.security.IRoleDAO;
 import de.metas.security.Role;
 import de.metas.security.RoleId;
-import de.metas.shipping.ShipperId;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.util.Services;
@@ -96,7 +94,6 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.DayOfWeek;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -139,9 +136,8 @@ public class CT_Send_StepDef
 	@NonNull private final IShipmentScheduleInvalidateBL shipmentScheduleInvalidateBL = Services.get(IShipmentScheduleInvalidateBL.class);
 	@NonNull private final IADProcessDAO adProcessDAO = Services.get(IADProcessDAO.class);
 	@NonNull private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
-	@NonNull private final CTRunCalendar runCalendar = SpringContextHolder.instance.getBean(CTRunCalendar.class);
 	@NonNull private final CTSendService sendService = SpringContextHolder.instance.getBean(CTSendService.class);
-	@NonNull private final CTFinalSendDeadlineMonitor deadlineMonitor = SpringContextHolder.instance.getBean(CTFinalSendDeadlineMonitor.class);
+	@NonNull private final CTSendScheduler sendScheduler = SpringContextHolder.instance.getBean(CTSendScheduler.class);
 
 	@NonNull private final CT_StepDefData ctSendTable;
 	@NonNull private final C_Order_StepDefData orderTable;
@@ -442,9 +438,9 @@ public class CT_Send_StepDef
 	// ------------------------------------------------------------------------------------------------------------
 
 	/**
-	 * Runs what the CT_SendIfDue scheduler process does at the given local time (org time zone): the clock is fixed to that time, then, per
-	 * Connect-Transport shipper, the final-send deadline is checked and every due send is executed. (The process itself reads the real clock,
-	 * so its loop is replayed here.)
+	 * Runs what the CT_SendIfDue scheduler process does at the given local time (org time zone of the Connect-Transport shippers): the clock
+	 * is fixed to that time, then the process's own service ({@link CTSendScheduler#sendDue}) runs with it. A failed step of the tick (it is
+	 * only logged by the service) fails the scenario.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
@@ -463,17 +459,15 @@ public class CT_Send_StepDef
 				.list();
 		assertThat(shippers).as("CT-enabled shippers").isNotEmpty();
 
-		for (final I_M_Shipper shipper : shippers)
-		{
-			final ShipperId shipperId = ShipperId.ofRepoId(shipper.getM_Shipper_ID());
-			final ZonedDateTime nowZoned = toZonedDateTime(localDateTime, shipper);
-			SystemTime.setFixedTimeSource(nowZoned);
-			final Instant now = nowZoned.toInstant();
+		final ZonedDateTime now = toZonedDateTime(localDateTime, shippers.get(0));
+		assertThat(shippers)
+				.as("every CT-enabled shipper resolves %s to the same instant (org time zone)", localDateTime)
+				.allSatisfy(shipper -> assertThat(toZonedDateTime(localDateTime, shipper).toInstant()).isEqualTo(now.toInstant()));
+		SystemTime.setFixedTimeSource(now);
 
-			final List<CTDueSend> dueSends = runCalendar.getDueSends(now, shipperId);
-			deadlineMonitor.notifyIfDeadlinePassed(shipperId, now);
-			dueSends.forEach(sendService::send);
-		}
+		final CTSendDueResult result = sendScheduler.sendDue(SystemTime.asInstant());
+
+		assertThat(result.getFailedCount()).as("failed steps of the scheduler tick: %s (see the log)", result.getSummary()).isZero();
 	}
 
 	/**
