@@ -177,14 +177,6 @@ public class CTNotifierTest
 	}
 
 	@Test
-	public void notifyLabelPrintFailed()
-	{
-		notifier.notifyLabelPrintFailed("SO-10", "no printer");
-		assertOneIssueAndNotificationToEveryRoleUser("SO-10");
-		assertThat(sentNotifications().get(0).getContentPlain()).contains("no printer");
-	}
-
-	@Test
 	public void noRoleConfigured_issueOnly_noException_noNotification()
 	{
 		setRoleSysConfig("");

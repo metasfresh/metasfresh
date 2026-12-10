@@ -721,10 +721,10 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | 20261123-N-{loc:location}-D-0-55500 |
 
   @Id:S34380_TC9
-  Scenario: Connect-Transport re-upload after a tour was assigned and picking started: the file carries the finally sent order and an order entered after the cut-off, the late order is locked after the upload, the final-sent time stays and the dispatcher is told to reprint the labels
+  Scenario: Connect-Transport re-upload after a tour was assigned and picking started: the file carries the finally sent order and an order entered after the cut-off, the late order is locked after the upload, the final-sent time stays and the dispatcher is notified that picking of order1 has already started
   _Given order1 finally sent, a Connect-Transport tour assigned to the run and picking started for order1, then order2 entered after the cut-off
   _When "Connect-Transport re-upload" is run on the run and its upload succeeds
-  _Then the file carries order1 and order2, order2 is locked, CT_FinalSentAt is unchanged and one notice asks to reprint the labels of order1
+  _Then the file carries order1 and order2, order2 is locked, CT_FinalSentAt is unchanged and one notice tells that picking of order1 has already started
     Given metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
       | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
@@ -782,7 +782,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: the following columns of M_Delivery_Planning planning2 are:
       | IsCT_FinalSent |
       | Y              |
-    And CT: 1 notification contains "order {order:order1} changed after picking started: re-uploaded to Connect-Transport; printed labels may be outdated, reprint them"
+    And CT: 1 notification contains "order {order:order1} changed after picking started: re-uploaded to Connect-Transport; changes may need to be aligned with the warehouse"
     And CT: 0 notifications contain "order {order:order2} changed after picking started"
 
   @Id:S34380_TC10

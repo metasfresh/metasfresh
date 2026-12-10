@@ -99,11 +99,6 @@ public class CTNotifier
 		report("Connect-Transport: order " + orderNo + " changed after picking started: " + reason, null);
 	}
 
-	public void notifyLabelPrintFailed(@NonNull final String orderNo, @NonNull final String error)
-	{
-		report("Connect-Transport: label print failed for order " + orderNo + ": " + error, null);
-	}
-
 	// ------------------------------------------------------------------
 
 	private boolean isFetchFailedNotificationDue(final String endpointName)
