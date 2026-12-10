@@ -5,6 +5,7 @@ import de.metas.bpartner.BPartnerId;
 import de.metas.cache.CCache;
 import de.metas.connecttransport.model.I_CT_BPartner_DeliveryDay;
 import de.metas.inout.ShipmentScheduleId;
+import de.metas.inoutcandidate.api.IShipmentScheduleEffectiveBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
 import lombok.NonNull;
@@ -26,6 +27,7 @@ import java.util.Set;
 public class CTBPartnerDeliveryDayFilter implements CTDeliveryDayFilter
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	private final IShipmentScheduleEffectiveBL scheduleEffectiveBL = Services.get(IShipmentScheduleEffectiveBL.class);
 
 	private final CCache<Integer, ImmutableSetMultimap<BPartnerId, Integer>> weekDaysByBPartnerCache = CCache.<Integer, ImmutableSetMultimap<BPartnerId, Integer>>builder()
 			.tableName(I_CT_BPartner_DeliveryDay.Table_Name)
@@ -42,8 +44,7 @@ public class CTBPartnerDeliveryDayFilter implements CTDeliveryDayFilter
 	@Override
 	public boolean isScheduled(@NonNull final I_M_ShipmentSchedule schedule, @NonNull final LocalDate tourDay)
 	{
-		final BPartnerId bpartnerId = BPartnerId.ofRepoId(
-				schedule.getC_BPartner_Override_ID() > 0 ? schedule.getC_BPartner_Override_ID() : schedule.getC_BPartner_ID());
+		final BPartnerId bpartnerId = scheduleEffectiveBL.getBPartnerId(schedule);
 
 		final Set<Integer> weekDays = getWeekDaysByBPartner().get(bpartnerId);
 		return weekDays.isEmpty() || weekDays.contains(tourDay.getDayOfWeek().getValue());
