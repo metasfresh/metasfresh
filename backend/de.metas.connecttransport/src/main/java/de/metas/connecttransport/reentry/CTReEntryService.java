@@ -73,7 +73,7 @@ public class CTReEntryService
 
 	private void resetPlanning(final I_M_Delivery_Planning planning, final CTReEntryReason reason)
 	{
-		if (reason.isLeavesTheRun())
+		if (reason.isLeavingRun())
 		{
 			planning.setCT_ReEntryFromRunDate(planning.getCT_RunDate());
 		}
@@ -100,7 +100,7 @@ public class CTReEntryService
 
 		final I_M_ShipmentSchedule schedule = shipmentSchedulePA.getById(shipmentScheduleId);
 		schedule.setIsCT_ReadyForPicking(false);
-		if (reason.isReleasesLock())
+		if (reason.isReleasingLock())
 		{
 			schedule.setIsCT_Locked(false);
 		}
