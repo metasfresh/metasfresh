@@ -36,7 +36,7 @@ public class CTSendRepository
 	@NonNull
 	public I_CT_Send getById(@NonNull final CTSendId ctSendId)
 	{
-		return InterfaceWrapperHelper.load(ctSendId, I_CT_Send.class);
+		return InterfaceWrapperHelper.loadNotNull(ctSendId, I_CT_Send.class);
 	}
 
 	/** Re-reads the record (it may have been changed by the transaction that held a lock the caller waited for). */

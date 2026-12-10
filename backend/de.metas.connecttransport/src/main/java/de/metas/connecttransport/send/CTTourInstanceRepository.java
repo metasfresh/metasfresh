@@ -36,7 +36,7 @@ public class CTTourInstanceRepository
 	@NonNull
 	public I_M_Tour_Instance getById(@NonNull final TourInstanceId tourInstanceId)
 	{
-		return InterfaceWrapperHelper.load(tourInstanceId, I_M_Tour_Instance.class);
+		return InterfaceWrapperHelper.loadNotNull(tourInstanceId, I_M_Tour_Instance.class);
 	}
 
 	/** Re-reads the record (it may have been changed by the transaction that held a lock the caller waited for). */
