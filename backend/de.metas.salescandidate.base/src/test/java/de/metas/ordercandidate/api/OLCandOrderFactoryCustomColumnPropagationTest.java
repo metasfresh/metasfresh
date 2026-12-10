@@ -80,6 +80,8 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 	private static final String HEADER_COL = "TestHeaderCustomCol";
 	/** Column that should propagate to C_OrderLine (line). */
 	private static final String LINE_COL = "TestLineCustomCol";
+	/** Kommission text: custom column on C_OLCand and C_OrderLine, must reach the order line only. */
+	private static final String COMMISSION_TEXT_COL = "CT_CommissionText";
 
 	private CountryId countryDE;
 	private I_C_UOM uomKg;
@@ -110,6 +112,8 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 		createCustomColumn(olCandTableId, LINE_COL);
 		createCustomColumn(orderTableId, HEADER_COL);
 		createCustomColumn(orderLineTableId, LINE_COL);
+		createCustomColumn(olCandTableId, COMMISSION_TEXT_COL);
+	createCustomColumn(orderLineTableId, COMMISSION_TEXT_COL);
 		CustomColumnService.newInstanceForUnitTesting();
 
 		countryDE = createCountry("DE", "@A1@ @CO@");
@@ -176,6 +180,33 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 		Assertions.assertThat(actualLineValue)
 				.as("LINE_COL should have been propagated to C_OrderLine")
 				.isEqualTo("lineValue");
+	}
+
+	@Test
+	void commissionTextPropagatedToOrderLine_descriptionStaysEmpty()
+	{
+		// Given: an OLCand that carries CT_CommissionText = "Muster"
+		final DocumentLocation docLocation = createDocumentLocation(countryDE, "testAddr3");
+		final I_C_OLCand olCandRecord = newOLCandRecord(docLocation);
+		POJOWrapper.getWrapper(olCandRecord).setValue(COMMISSION_TEXT_COL, "Muster");
+		saveRecord(olCandRecord);
+		final OLCand olCand = new OLCandFactory().toOLCand(olCandRecord);
+
+		// When
+		final OLCandOrderFactory factory = createFactory();
+		factory.addOLCand(olCand);
+		factory.closeCurrentOrderLine();
+
+		// Then: the order line carries the text in CT_CommissionText, and Description is untouched
+		final I_C_OrderLine savedLine = org.adempiere.ad.wrapper.POJOLookupMap.get()
+				.getFirstOnly(I_C_OrderLine.class, ol -> true);
+		Assertions.assertThat(savedLine).isNotNull();
+		Assertions.assertThat(POJOWrapper.getWrapper(savedLine).getValue(COMMISSION_TEXT_COL, Object.class))
+				.as("CT_CommissionText should have been propagated to C_OrderLine")
+				.isEqualTo("Muster");
+		Assertions.assertThat(savedLine.getDescription())
+				.as("Description must stay empty")
+				.isNullOrEmpty();
 	}
 
 	// ---- helpers ----
