@@ -60,12 +60,12 @@ public class CTStopBuilder
 		final ImmutableList.Builder<CTStopItem> items = ImmutableList.builder();
 		for (final CTScheduleLine line : groupLines)
 		{
-			weight = weight.add(line.getOpenQty().multiply(line.getUnitGrossWeightKg()));
+			weight = weight.add(line.getQtyToDeliver().multiply(line.getUnitGrossWeightKg()));
 
 			BigDecimal lineSpace = BigDecimal.ZERO;
 			if (line.getDirection() == CTDirection.DELIVERY && !isExcluded(line, excludedCategoryNames))
 			{
-				lineSpace = line.getOpenQty();
+				lineSpace = line.getQtyToDeliver();
 				space = space.add(lineSpace);
 			}
 
@@ -74,7 +74,7 @@ public class CTStopBuilder
 					line.getOrderNo(),
 					line.getProductNo(),
 					line.getProductName(),
-					line.getOpenQty(),
+					line.getQtyToDeliver(),
 					line.getUnitGrossWeightKg(),
 					lineSpace));
 		}

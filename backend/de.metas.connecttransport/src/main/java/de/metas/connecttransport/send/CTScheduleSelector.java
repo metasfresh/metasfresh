@@ -43,7 +43,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Selects the open Connect-Transport shipment schedules a run sends, and those that would be sent but cannot be
+ * Selects the open Connect-Transport shipment schedules a run sends, with the quantity that is available for delivery (a schedule with nothing
+ * available is not sent), and those that would be sent but cannot be
  * ({@link CTSelection}: address not allowed, warehouse without depot code, no tour type).
  */
 @Service
@@ -146,8 +147,9 @@ public class CTScheduleSelector
 	{
 		final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID());
 
-		// Processed / IsClosed / IsDeliveryStop are excluded by the select() query, the shipping type by the shippingTypeFilter in select()
-		if (computeOpenQty(schedule).signum() <= 0)
+		// Processed / IsClosed / IsDeliveryStop are excluded by the select() query, the shipping type by the shippingTypeFilter in select();
+		// nothing available for delivery at the warehouse: not sent and not reported, a later run sends it once there is stock
+		if (computeQtyToDeliver(schedule).signum() <= 0)
 		{
 			return false;
 		}
@@ -186,14 +188,14 @@ public class CTScheduleSelector
 	}
 
 	/**
-	 * Also used by the re-upload for the run's finally sent schedules.
+	 * The quantity a run sends for the schedule. Also used by the re-upload for the run's finally sent schedules.
 	 *
-	 * @return the open quantity of the schedule: effective {@code QtyOrdered} minus {@code QtyDelivered} (regardless of stock)
+	 * @return the effective {@code QtyToDeliver} of the schedule ({@code QtyToDeliver_Override} if set): what the shipment schedule updater
+	 * found available for delivery at the schedule's warehouse, according to its delivery rule
 	 */
-	BigDecimal computeOpenQty(@NonNull final I_M_ShipmentSchedule schedule)
+	BigDecimal computeQtyToDeliver(@NonNull final I_M_ShipmentSchedule schedule)
 	{
-		final BigDecimal qtyDelivered = CoalesceUtil.coalesce(schedule.getQtyDelivered(), BigDecimal.ZERO);
-		return scheduleEffectiveBL.computeQtyOrdered(schedule).subtract(qtyDelivered);
+		return CoalesceUtil.coalesce(scheduleEffectiveBL.getQtyToDeliverBD(schedule), BigDecimal.ZERO);
 	}
 
 	@Nullable
@@ -250,7 +252,7 @@ public class CTScheduleSelector
 				.productNo(product.getValue())
 				.productName(product.getName())
 				.productCategoryName(category != null ? category.getName() : null)
-				.openQty(computeOpenQty(schedule))
+				.qtyToDeliver(computeQtyToDeliver(schedule))
 				.unitGrossWeightKg(CoalesceUtil.coalesce(product.getGrossWeight(), BigDecimal.ZERO))
 				.build());
 	}

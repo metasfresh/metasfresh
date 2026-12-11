@@ -58,7 +58,7 @@ public class CTStopBuilderTest
 				.productNo("90000001")
 				.productName("Produkt A")
 				.productCategoryName(category)
-				.openQty(new BigDecimal(qty))
+				.qtyToDeliver(new BigDecimal(qty))
 				.unitGrossWeightKg(new BigDecimal(unitWeight));
 	}
 

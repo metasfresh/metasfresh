@@ -371,7 +371,8 @@ public class CTSendService
 	}
 
 	/**
-	 * The file of a re-upload: the run's still open finally sent orders (ignoring the lock) plus every order now due for the run, deduplicated
+	 * The file of a re-upload: the run's still open finally sent orders with what is available for delivery now (ignoring the lock) plus every
+	 * order now due for the run, deduplicated
 	 * by shipment schedule, without the orders that left this run and those CT reported delivered or cancelled.
 	 */
 	private CTSelection selectForReUpload(final CTDueSend dueSend)
@@ -414,7 +415,7 @@ public class CTSendService
 		return new CTSelection(ImmutableList.copyOf(lines.values()), due.getNotSendableAddress(), ImmutableList.copyOf(warehouseWithoutPlaceId), due.getWithoutTourType());
 	}
 
-	/** Same open criteria as the normal selection ({@link CTScheduleSelector}): not processed, not closed and an open quantity &gt; 0. */
+	/** Same criteria as the normal selection ({@link CTScheduleSelector}): not processed, not closed and a quantity available for delivery &gt; 0. */
 	private boolean isScheduleOpen(@Nullable final I_M_ShipmentSchedule schedule)
 	{
 		if (schedule == null)
@@ -423,7 +424,7 @@ public class CTSendService
 		}
 		return !schedule.isProcessed()
 				&& !schedule.isClosed()
-				&& scheduleSelector.computeOpenQty(schedule).signum() > 0;
+				&& scheduleSelector.computeQtyToDeliver(schedule).signum() > 0;
 	}
 
 	/**

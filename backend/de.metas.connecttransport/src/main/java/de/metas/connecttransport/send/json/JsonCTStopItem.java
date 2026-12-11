@@ -18,7 +18,7 @@ public class JsonCTStopItem
 {
 	int shipmentScheduleId;
 	@NonNull String orderNo;
-	/** open quantity */
+	/** the quantity sent: what is available for delivery at the warehouse (effective QtyToDeliver of the shipment schedule) */
 	@NonNull BigDecimal qty;
 	@NonNull String productNo;
 	@NonNull String productName;

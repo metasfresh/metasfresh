@@ -159,7 +159,7 @@ public class CTScheduleSelectorTest
 		assertThat(line.getDeliveryDate()).isEqualTo(NIGHT_DELIVERY_DATE);
 		assertThat(line.getProductNo()).isEqualTo("P1");
 		assertThat(line.getProductCategoryName()).isEqualTo("Reifen");
-		assertThat(line.getOpenQty()).isEqualByComparingTo("4");
+		assertThat(line.getQtyToDeliver()).isEqualByComparingTo("4");
 		assertThat(line.getUnitGrossWeightKg()).isEqualByComparingTo("9.80");
 	}
 
@@ -385,32 +385,63 @@ public class CTScheduleSelectorTest
 	}
 
 	@Test
-	public void noStock_stillSelected()
+	public void nothingAvailableForDelivery_notSelected_andNotReported()
 	{
-		// QtyOnHand / QtyReserved are never looked at: open qty 4, nothing on stock
-		schedule().qtyOrdered("4").qtyOnHand("0");
-		assertThat(select().getSelected()).hasSize(1);
+		// open qty 4, nothing on stock at the warehouse: QtyToDeliver 0
+		schedule().qtyOrdered("4").qtyOnHand("0").qtyToDeliver("0");
+
+		final CTSelection selection = select();
+		assertThat(selection.getSelected()).isEmpty();
+		assertThat(selection.getNotSendableAddress()).isEmpty();
+		assertThat(selection.getWarehouseWithoutPlaceId()).isEmpty();
+		assertThat(selection.getWithoutTourType()).isEmpty();
 	}
 
 	@Test
-	public void openQtyZero_notSelected()
+	public void nothingAvailableForDelivery_withoutTourType_notReported()
 	{
-		schedule().qtyOrdered("4").qtyDelivered("4");
+		schedule().locationTourType(null).qtyToDeliver("0");
+
+		assertThat(select().getWithoutTourType()).isEmpty();
+	}
+
+	@Test
+	public void partlyAvailable_selectedWithTheAvailableQty()
+	{
+		schedule().qtyOrdered("4").qtyOnHand("2").qtyToDeliver("2");
+
+		final List<CTScheduleLine> selected = select().getSelected();
+		assertThat(selected).hasSize(1);
+		assertThat(selected.get(0).getQtyToDeliver()).isEqualByComparingTo("2");
+	}
+
+	@Test
+	public void fullyDelivered_notSelected()
+	{
+		schedule().qtyOrdered("4").qtyDelivered("4").qtyToDeliver("0");
 		assertThat(select().getSelected()).isEmpty();
 	}
 
 	@Test
-	public void openQtyIsOrderedMinusDelivered()
+	public void sentQtyIsTheQtyToDeliver_notOrderedMinusDelivered()
 	{
-		schedule().qtyOrdered("10").qtyDelivered("3");
-		assertThat(select().getSelected().get(0).getOpenQty()).isEqualByComparingTo("7");
+		schedule().qtyOrdered("10").qtyDelivered("3").qtyToDeliver("5");
+		assertThat(select().getSelected().get(0).getQtyToDeliver()).isEqualByComparingTo("5");
 	}
 
 	@Test
-	public void qtyOrderedOverrideWins()
+	public void qtyToDeliverOverrideWins()
 	{
-		schedule().qtyOrdered("10").qtyOrderedOverride("6").qtyDelivered("1");
-		assertThat(select().getSelected().get(0).getOpenQty()).isEqualByComparingTo("5");
+		schedule().qtyOrdered("10").qtyToDeliver("2").qtyToDeliverOverride("6");
+		assertThat(select().getSelected().get(0).getQtyToDeliver()).isEqualByComparingTo("6");
+	}
+
+	@Test
+	public void getLines_useTheQtyToDeliver()
+	{
+		final ScheduleBuilder s = schedule().qtyOrdered("4").qtyToDeliver("1");
+
+		assertThat(selector.getLines(ImmutableList.of(s.id()), dueSend(CTTourType.NIGHT)).get(s.id()).getQtyToDeliver()).isEqualByComparingTo("1");
 	}
 
 	@Test
@@ -678,6 +709,9 @@ public class CTScheduleSelectorTest
 		private boolean deliveryStop;
 		private boolean locked;
 		private BigDecimal qtyOnHand = BigDecimal.ZERO;
+		/** what the shipment schedule updater computed as available for delivery; by default the whole default order quantity */
+		private BigDecimal qtyToDeliver = new BigDecimal("4");
+		private BigDecimal qtyToDeliverOverride;
 
 		ScheduleBuilder()
 		{
@@ -695,6 +729,8 @@ public class CTScheduleSelectorTest
 		ScheduleBuilder qtyOrderedOverride(final String v) { qtyOrderedOverride = new BigDecimal(v); return saveAll(); }
 		ScheduleBuilder qtyDelivered(final String v) { qtyDelivered = new BigDecimal(v); return saveAll(); }
 		ScheduleBuilder qtyOnHand(final String v) { qtyOnHand = new BigDecimal(v); return saveAll(); }
+		ScheduleBuilder qtyToDeliver(final String v) { qtyToDeliver = new BigDecimal(v); return saveAll(); }
+		ScheduleBuilder qtyToDeliverOverride(final String v) { qtyToDeliverOverride = new BigDecimal(v); return saveAll(); }
 		ScheduleBuilder processed(final boolean v) { processed = v; return saveAll(); }
 		ScheduleBuilder closed(final boolean v) { closed = v; return saveAll(); }
 		ScheduleBuilder deliveryStop(final boolean v) { deliveryStop = v; return saveAll(); }
@@ -734,6 +770,8 @@ public class CTScheduleSelectorTest
 			record.setQtyOrdered_Override(qtyOrderedOverride);
 			record.setQtyDelivered(qtyDelivered);
 			record.setQtyOnHand(qtyOnHand);
+			record.setQtyToDeliver(qtyToDeliver);
+			record.setQtyToDeliver_Override(qtyToDeliverOverride);
 			record.setProcessed(processed);
 			record.setIsClosed(closed);
 			record.setIsDeliveryStop(deliveryStop);

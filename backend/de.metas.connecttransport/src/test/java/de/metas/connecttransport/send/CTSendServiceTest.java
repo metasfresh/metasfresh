@@ -325,6 +325,36 @@ public class CTSendServiceTest
 	}
 
 	@Test
+	public void partlyAvailableLine_isSentWithTheAvailableQty_weightAndSpaceFollow()
+	{
+		schedule().qtyOrdered("4").qtyToDeliver("2");
+
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		final List<JsonCTStop> stops = service.getStopsJson(result.getSendId());
+		assertThat(stops).hasSize(1);
+		assertThat(stops.get(0).getItems()).extracting(JsonCTStopItem::getQty).usingElementComparator(BigDecimal::compareTo).containsExactly(new BigDecimal("2"));
+		assertThat(stops.get(0).getWeightKg()).isEqualByComparingTo("19.60"); // 2 x 9.80 kg
+		assertThat(stops.get(0).getSpace()).isEqualByComparingTo("2");
+	}
+
+	@Test
+	public void lineWithNothingAvailable_isNotSent_andTheFinalSendDoesNotReportIt()
+	{
+		final ScheduleBuilder noStock = schedule().qtyToDeliver("0");
+
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+
+		assertThat(result.getSelection().getSelected()).isEmpty();
+		assertThat(currentPlanningOrNull(noStock)).as("no planning keyed").satisfiesAnyOf(
+				planning -> assertThat(planning).isNull(),
+				planning -> assertThat(planning.getCT_StopKey()).isNull());
+		Mockito.verify(notifier, Mockito.never()).notifyNotSendable(Mockito.any(), Mockito.any());
+		Mockito.verify(notifier, Mockito.never()).notifyWarehouseWithoutPlaceId(Mockito.any(), Mockito.any());
+		Mockito.verify(notifier, Mockito.never()).notifyWithoutTourType(Mockito.any(), Mockito.any());
+	}
+
+	@Test
 	public void droppedStop_isCleared_keptStopStays()
 	{
 		final ScheduleBuilder kept = schedule();
@@ -502,13 +532,33 @@ public class CTSendServiceTest
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
 
-		// fully shipped, but the schedule is not processed yet (Processed = N, IsClosed = N): no open quantity left
-		shipped.qtyDelivered("4");
+		// fully shipped, but the schedule is not processed yet (Processed = N, IsClosed = N): nothing left to deliver
+		shipped.qtyDelivered("4").qtyToDeliver("0");
 
 		final CTSendResult reUpload = service.reUpload(due(MON, TUE, CTTourType.NIGHT, true));
 
 		assertThat(reUpload.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(open.id());
 		assertThat(service.getStopsJson(reUpload.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-OPEN");
+	}
+
+	@Test
+	public void reUpload_sendsTheFinallySentOrderWithWhatIsAvailableNow_leavesOutOneWithNothingAvailable()
+	{
+		final ScheduleBuilder partly = schedule().orderNo("ORD-PARTLY");
+		final ScheduleBuilder gone = schedule().orderNo("ORD-GONE");
+		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
+
+		// the stock was given to other orders meanwhile
+		partly.qtyToDeliver("1");
+		gone.qtyToDeliver("0");
+
+		final CTSendResult reUpload = service.reUpload(due(MON, TUE, CTTourType.NIGHT, true));
+
+		assertThat(reUpload.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(partly.id());
+		final List<JsonCTStop> stops = service.getStopsJson(reUpload.getSendId());
+		assertThat(stops).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-PARTLY");
+		assertThat(stops.get(0).getItems()).extracting(JsonCTStopItem::getQty).usingElementComparator(BigDecimal::compareTo).containsExactly(BigDecimal.ONE);
 	}
 
 	@Test
@@ -1156,6 +1206,8 @@ public class CTSendServiceTest
 		private String orderNo = "ORD-1";
 		private BigDecimal qtyOrdered = new BigDecimal("4");
 		private BigDecimal qtyDelivered = BigDecimal.ZERO;
+		/** what the shipment schedule updater computed as available for delivery; by default the whole default order quantity */
+		private BigDecimal qtyToDeliver = new BigDecimal("4");
 		private boolean closed;
 		private String commissionText;
 		private BigDecimal price;
@@ -1174,6 +1226,7 @@ public class CTSendServiceTest
 		ScheduleBuilder orderNo(final String v) { orderNo = v; return saveAll(); }
 		ScheduleBuilder qtyOrdered(final String v) { qtyOrdered = new BigDecimal(v); return saveAll(); }
 		ScheduleBuilder qtyDelivered(final String v) { qtyDelivered = new BigDecimal(v); return saveAll(); }
+		ScheduleBuilder qtyToDeliver(final String v) { qtyToDeliver = new BigDecimal(v); return saveAll(); }
 		ScheduleBuilder closed(final boolean v) { closed = v; return saveAll(); }
 		ScheduleBuilder commissionText(final String v) { commissionText = v; return saveAll(); }
 		ScheduleBuilder price(final String v) { price = new BigDecimal(v); return saveAll(); }
@@ -1232,6 +1285,7 @@ public class CTSendServiceTest
 			record.setDeliveryDate(TimeUtil.asTimestamp(deliveryDate.atTime(8, 0).atZone(ORG_ZONE)));
 			record.setQtyOrdered_Calculated(qtyOrdered);
 			record.setQtyDelivered(qtyDelivered);
+			record.setQtyToDeliver(qtyToDeliver);
 			record.setIsClosed(closed);
 			saveRecord(record);
 			return this;

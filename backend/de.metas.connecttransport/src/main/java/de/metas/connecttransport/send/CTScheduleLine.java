@@ -32,8 +32,8 @@ public class CTScheduleLine
 	@NonNull String productNo;
 	@NonNull String productName;
 	@Nullable String productCategoryName;
-	/** Open quantity (effective QtyOrdered minus QtyDelivered). */
-	@NonNull BigDecimal openQty;
+	/** The quantity sent: the effective QtyToDeliver of the schedule, i.e. what is available for delivery at its warehouse. */
+	@NonNull BigDecimal qtyToDeliver;
 	/** Per-unit gross weight in kg ({@code M_Product.GrossWeight}). */
 	@NonNull BigDecimal unitGrossWeightKg;
 }
