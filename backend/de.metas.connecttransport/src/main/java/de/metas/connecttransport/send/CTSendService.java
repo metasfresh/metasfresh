@@ -27,6 +27,7 @@ import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
@@ -41,6 +42,7 @@ import org.springframework.stereotype.Service;
 import javax.annotation.Nullable;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -110,16 +112,17 @@ public class CTSendService
 	}
 
 	/**
-	 * Sends the runs due in one time slot in one upload file: one {@code CT_Send} per run (equal due sends, e.g. of two shippers, once), the
-	 * first one created is the file's send. A run whose send cannot be created is logged and counted; the other runs still go into the file.
-	 * Nothing is exported if no send was created (all superseded or failed).
+	 * Sends the runs due in one time slot in one upload file: one {@code CT_Send} per run (run date and tour type), the first one created is
+	 * the file's send. Several due sends of the same run (e.g. of two shippers with different slot settings) are sent once: as the final send
+	 * if one of them is final, else as the first one. A run whose send cannot be created is logged and counted; the other runs still go into
+	 * the file. Nothing is exported if no send was created (all superseded or failed).
 	 */
 	public CTFileSendResult sendInOneFile(@NonNull final List<CTDueSend> dueSends)
 	{
 		CTSendId fileSendId = null;
 		int sendCount = 0;
 		int failedCount = 0;
-		for (final CTDueSend dueSend : ImmutableSet.copyOf(dueSends))
+		for (final CTDueSend dueSend : oneDueSendPerRun(dueSends))
 		{
 			final CTSendId fileSendIdSoFar = fileSendId;
 			try
@@ -147,6 +150,31 @@ public class CTSendService
 			exportFile(fileSendId);
 		}
 		return new CTFileSendResult(sendCount, failedCount);
+	}
+
+	/**
+	 * @return one due send per run (run date and tour type), in the order the runs first occur: the first final one of the run, else its first one
+	 */
+	private static ImmutableList<CTDueSend> oneDueSendPerRun(final List<CTDueSend> dueSends)
+	{
+		final Map<RunKey, CTDueSend> byRun = new LinkedHashMap<>();
+		for (final CTDueSend dueSend : dueSends)
+		{
+			final RunKey run = new RunKey(dueSend.getRunDate(), dueSend.getTourType());
+			final CTDueSend kept = byRun.get(run);
+			if (kept == null || (dueSend.isFinal() && !kept.isFinal()))
+			{
+				byRun.put(run, dueSend);
+			}
+		}
+		return ImmutableList.copyOf(byRun.values());
+	}
+
+	@Value
+	private static class RunKey
+	{
+		@NonNull LocalDate runDate;
+		@NonNull CTTourType tourType;
 	}
 
 	/**

@@ -66,6 +66,8 @@ import org.compiere.util.TimeUtil;
 import org.springframework.http.HttpStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 
@@ -1176,6 +1178,45 @@ public class CTSendServiceTest
 		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count()).isEqualTo(1);
 	}
 
+	/**
+	 * Two Connect-Transport shippers whose slots start at different times (06:00 / 06:30) give two due sends of the same run that differ only in
+	 * their slot start: the run is sent once, so the file carries each stop once.
+	 */
+	@Test
+	public void sendInOneFile_sameRunOfTwoShippersWithDifferentSlotStarts_isSentOnce_eachStopOnceInTheFile()
+	{
+		schedule().orderNo("ORD-N");
+		final CTDueSend ofFirstShipper = due(MON, TUE, CTTourType.NIGHT, false, Instant.parse("2026-11-23T05:00:00Z"));
+		final CTDueSend ofSecondShipper = due(MON, TUE, CTTourType.NIGHT, false, Instant.parse("2026-11-23T05:30:00Z"));
+
+		final CTFileSendResult result = service.sendInOneFile(ImmutableList.of(ofFirstShipper, ofSecondShipper));
+
+		assertThat(result.getSendCount()).isEqualTo(1);
+		final List<I_CT_Send> sends = Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().list(I_CT_Send.class);
+		assertThat(sends).hasSize(1);
+		assertThat(service.getFileStopsJson(CTSendId.ofRepoId(sends.get(0).getCT_Send_ID()))).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-N");
+	}
+
+	/**
+	 * Two shippers with different cut-offs: in the same slot one shipper's final send and the other's hourly send of the same run are due. The
+	 * run is sent once, as the final send, whichever comes first.
+	 */
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void sendInOneFile_finalAndHourlyOfTheSameRun_onlyTheFinalIsSent(final boolean finalFirst)
+	{
+		schedule().orderNo("ORD-N");
+		final CTDueSend hourly = due(MON, TUE, CTTourType.NIGHT, false);
+		final CTDueSend fin = due(MON, TUE, CTTourType.NIGHT, true, Instant.parse("2026-11-23T05:00:00Z"));
+
+		final CTFileSendResult result = service.sendInOneFile(finalFirst ? ImmutableList.of(fin, hourly) : ImmutableList.of(hourly, fin));
+
+		assertThat(result.getSendCount()).isEqualTo(1);
+		final List<I_CT_Send> sends = Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().list(I_CT_Send.class);
+		assertThat(sends).extracting(I_CT_Send::isCT_Final).containsExactly(true);
+		assertThat(service.getFileStopsJson(CTSendId.ofRepoId(sends.get(0).getCT_Send_ID()))).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-N");
+	}
+
 	@Test
 	public void sendInOneFile_aRunWhoseSendFails_isCounted_theOtherRunsStillGoOut()
 	{
@@ -1309,12 +1350,17 @@ public class CTSendServiceTest
 
 	private CTDueSend due(final LocalDate runDate, final LocalDate deliveryDate, final CTTourType tourType, final boolean isFinal)
 	{
+		return due(runDate, deliveryDate, tourType, isFinal, Instant.parse("2026-11-23T05:30:00Z"));
+	}
+
+	private CTDueSend due(final LocalDate runDate, final LocalDate deliveryDate, final CTTourType tourType, final boolean isFinal, final Instant slotStart)
+	{
 		return CTDueSend.builder()
 				.runDate(runDate)
 				.deliveryDate(deliveryDate)
 				.tourType(tourType)
 				.isFinal(isFinal)
-				.slotStart(Instant.parse("2026-11-23T05:30:00Z"))
+				.slotStart(slotStart)
 				.build();
 	}
 
