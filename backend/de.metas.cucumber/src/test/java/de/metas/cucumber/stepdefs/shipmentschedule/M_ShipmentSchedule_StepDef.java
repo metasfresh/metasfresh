@@ -2193,7 +2193,21 @@ public class M_ShipmentSchedule_StepDef
 	private static BigDecimal getBigDecimalOrNull(@NonNull final DataTableRow tableRow, @NonNull final String columnName)
 	{
 		final String value = getStringOrNull(tableRow, columnName);
-		return value != null ? new BigDecimal(value) : null;
+		if (value == null)
+		{
+			return null;
+		}
+
+		try
+		{
+			return new BigDecimal(value);
+		}
+		catch (final NumberFormatException e)
+		{
+			throw new AdempiereException("Can't parse value=" + value + " of columnName=" + columnName, e)
+					.appendParametersToMessage()
+					.setParameter("tableRow", tableRow);
+		}
 	}
 
 	/**
