@@ -19,8 +19,8 @@ import java.time.LocalDate;
  * <ul>
  *     <li>"send final now": sends the final snapshot immediately; offered only while the run has no successful final send
  *     ({@code M_Tour_Instance.CT_FinalSentAt} empty);</li>
- *     <li>"Connect-Transport re-upload": offered once the run has a successful final send, at any time (also after CT assigned tours and
- *     after picking started); see {@link CTSendService#reUpload}.</li>
+ *     <li>"Connect-Transport re-upload": offered once the run has a successful final send, also after the cut-off and after CT assigned
+ *     tours; refused with {@link #MSG_ReUploadPickingStarted} once picking started for an order of the run; see {@link CTSendService#reUpload}.</li>
  * </ul>
  */
 @Component
@@ -30,6 +30,8 @@ public class CTFinalSendNow
 	public static final AdMessageKey MSG_RunAlreadyFinallySent = AdMessageKey.of("de.metas.connecttransport.RunAlreadyFinallySent");
 	public static final AdMessageKey MSG_NotACTTourInstance = AdMessageKey.of("de.metas.connecttransport.NotACTTourInstance");
 	public static final AdMessageKey MSG_ReUploadNotAllowed = AdMessageKey.of("de.metas.connecttransport.ReUploadNotAllowed");
+	/** {0} = the document numbers of the run's orders for which picking started */
+	public static final AdMessageKey MSG_ReUploadPickingStarted = AdMessageKey.of("de.metas.connecttransport.ReUploadPickingStarted");
 
 	@NonNull private final CTSendService sendService;
 	@NonNull private final CTRunCalendar runCalendar;

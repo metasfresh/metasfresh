@@ -91,7 +91,8 @@ public class CTSendService
 	/**
 	 * Re-uploads a finally sent run: a final send that ignores the lock and carries every open order of the run except those that left it.
 	 *
-	 * @throws AdempiereException if the run has no successful final send yet (re-checked under the run's lock)
+	 * @throws AdempiereException if the run has no successful final send yet, or once picking started for one of its finally sent orders
+	 *                            (both checked under the run's lock)
 	 */
 	public CTSendResult reUpload(@NonNull final CTDueSend dueSend)
 	{
@@ -186,10 +187,6 @@ public class CTSendService
 	 * is still empty (a re-upload, or a second final send that was pending at the same time, does not move it). An hourly send changes
 	 * nothing but its status.
 	 * <p>
-	 * After a successful <b>re-upload</b>, the configured role is notified once per order of its file for which picking already started:
-	 * the changes may need to be aligned with the warehouse. The notices go out after the transaction of the status and the lock committed, so a
-	 * rolled-back lock sends none.
-	 * <p>
 	 * Only a pending send ({@code P}) is acted upon: the success callback can arrive twice, and a late success must not undo an error.
 	 */
 	public void markSendSuccess(@NonNull final I_CT_Send ctSend)
@@ -201,30 +198,26 @@ public class CTSendService
 		}
 
 		final CTSendId ctSendId = CTSendId.ofRepoId(ctSend.getCT_Send_ID());
-		final List<String> orderNosInPicking;
 		try
 		{
 			// own transaction (like markSendError): the S status and the lock are durable and succeed or fail together
-			orderNosInPicking = trxManager.callInNewTrx(() -> {
+			trxManager.runInNewTrx(() -> {
 				final I_CT_Send send = sendRepository.getById(ctSendId);
 				// same lock order as the send transaction (tour instance first), so overlapping sends of a run cannot deadlock
 				lockRunOf(send);
 				sendRepository.refresh(send);
 				if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
 				{
-					return ImmutableList.<String>of();
+					return;
 				}
 
 				send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_S);
 				sendRepository.save(send);
 
-				if (!send.isCT_Final())
+				if (send.isCT_Final())
 				{
-					return ImmutableList.<String>of();
+					lockFinallySentRun(send);
 				}
-				lockFinallySentRun(send);
-				// only the re-upload is flagged: a second final send that was pending together with the first is not one (it never notifies)
-				return send.isCT_ReUpload() ? getOrderNosInPicking(send) : ImmutableList.<String>of();
 			});
 		}
 		catch (final RuntimeException ex)
@@ -233,9 +226,6 @@ public class CTSendService
 			log.error("Failed to mark CT_Send_ID={} as succeeded / lock its run; the send stays pending", ctSendId.getRepoId(), ex);
 			throw ex;
 		}
-
-		// after the commit of the transaction above
-		orderNosInPicking.forEach(orderNo -> notifier.notifyReUploadedAfterPickingStarted(orderNo));
 	}
 
 	/**
@@ -272,12 +262,20 @@ public class CTSendService
 		}
 	}
 
-	/** @return the document numbers of the orders in the file of the given send for which a picking job exists (once per order) */
-	private List<String> getOrderNosInPicking(final I_CT_Send send)
+	/**
+	 * Called under the run's lock. Once picking started for an order of the run (a picking job line exists for one of its finally sent schedules),
+	 * the warehouse works on the run's last file: the run is not re-uploaded any more.
+	 *
+	 * @throws AdempiereException {@link CTFinalSendNow#MSG_ReUploadPickingStarted} with the document numbers of those orders
+	 */
+	private void assertNoPickingStarted(final CTDueSend dueSend)
 	{
-		final List<ShipmentScheduleId> scheduleIdsInPicking = ImmutableList.copyOf(pickingJobRepository.retrieveScheduleIdsWithPickingJobLine(planningRepository.getScheduleIdsOfFile(send)));
-
-		return scheduleIdsInPicking.isEmpty() ? ImmutableList.of() : getOrderDocumentNos(scheduleIdsInPicking);
+		final ImmutableList<ShipmentScheduleId> finallySentScheduleIds = planningRepository.getFinallySentScheduleIds(dueSend.getRunDate(), dueSend.getTourType());
+		final List<ShipmentScheduleId> scheduleIdsInPicking = ImmutableList.copyOf(pickingJobRepository.retrieveScheduleIdsWithPickingJobLine(finallySentScheduleIds));
+		if (!scheduleIdsInPicking.isEmpty())
+		{
+			throw new AdempiereException(CTFinalSendNow.MSG_ReUploadPickingStarted, String.join(", ", getOrderDocumentNos(scheduleIdsInPicking)));
+		}
 	}
 
 	private void applyOutcome(final CTSendId ctSendId, final CTExportOutcome outcome)
@@ -316,6 +314,10 @@ public class CTSendService
 		if (isReUpload && tourInstance.getCT_FinalSentAt() == null)
 		{
 			throw new AdempiereException(CTFinalSendNow.MSG_ReUploadNotAllowed);
+		}
+		if (isReUpload)
+		{
+			assertNoPickingStarted(dueSend);
 		}
 
 		final CTSelection selection = isReUpload ? selectForReUpload(dueSend) : scheduleSelector.select(dueSend);

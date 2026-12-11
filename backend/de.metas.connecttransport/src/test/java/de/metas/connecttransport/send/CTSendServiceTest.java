@@ -24,6 +24,7 @@ import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.deliveryplanning.MeansOfTransportationService;
 import de.metas.deliveryplanning.interceptor.M_ShipmentSchedule;
 import de.metas.document.dimension.DimensionService;
+import de.metas.handlingunits.model.I_M_Picking_Job_Line;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
@@ -560,6 +561,24 @@ public class CTSendServiceTest
 		final List<JsonCTStop> stops = service.getStopsJson(reUpload.getSendId());
 		assertThat(stops).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-PARTLY");
 		assertThat(stops.get(0).getItems()).extracting(JsonCTStopItem::getQty).usingElementComparator(BigDecimal::compareTo).containsExactly(BigDecimal.ONE);
+	}
+
+	@Test
+	public void reUpload_oncePickingStartedForAnOrderOfTheRun_isRefused_noSendCreated()
+	{
+		final ScheduleBuilder inPicking = schedule().orderNo("ORD-A");
+		schedule().orderNo("ORD-B");
+		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		service.markSendSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
+		final I_M_Picking_Job_Line jobLine = newInstance(I_M_Picking_Job_Line.class);
+		jobLine.setM_ShipmentSchedule_ID(inPicking.id().getRepoId());
+		saveRecord(jobLine);
+		final int sendCountBefore = Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count();
+
+		assertThatThrownBy(() -> service.reUpload(due(MON, TUE, CTTourType.NIGHT, true)))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadPickingStarted.toAD_Message());
+		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count()).as("no send created").isEqualTo(sendCountBefore);
 	}
 
 	@Test

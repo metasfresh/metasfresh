@@ -50,7 +50,6 @@ public class CTNotifier
 	public static final AdMessageKey MSG_OrdersReEntered = AdMessageKey.of("de.metas.connecttransport.OrdersReEntered");
 	public static final AdMessageKey MSG_ImportError = AdMessageKey.of("de.metas.connecttransport.ImportError");
 	public static final AdMessageKey MSG_FetchFailed = AdMessageKey.of("de.metas.connecttransport.FetchFailed");
-	public static final AdMessageKey MSG_ReUploadedAfterPickingStarted = AdMessageKey.of("de.metas.connecttransport.ReUploadedAfterPickingStarted");
 
 	/** A connect / auth failure repeats at every poll, so it notifies at most once per endpoint in this window. */
 	static final Duration FETCH_FAILED_NOTIFICATION_WINDOW = Duration.ofMinutes(60);
@@ -114,12 +113,6 @@ public class CTNotifier
 
 		final boolean notifyUsers = file != null || isFetchFailedNotificationDue(endpointName);
 		report(text, null, notifyUsers, MSG_FetchFailed, endpointName, fileOrDash, errorText);
-	}
-
-	public void notifyReUploadedAfterPickingStarted(@NonNull final String orderNo)
-	{
-		report("Connect-Transport: order " + orderNo + " changed after picking started: re-uploaded to Connect-Transport; changes may need to be aligned with the warehouse", null,
-				MSG_ReUploadedAfterPickingStarted, orderNo);
 	}
 
 	// ------------------------------------------------------------------

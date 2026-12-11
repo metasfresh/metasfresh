@@ -12,6 +12,8 @@ import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.util.Services;
+import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
@@ -37,9 +39,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The manual re-upload after the final send: when it is offered, and the notice to the dispatcher that the changes to an order
- * in picking may need to be aligned with the warehouse. The notice follows the upload <b>success</b> (the external-system success callback),
- * never the start of the export and never a failure.
+ * The manual re-upload after the final send: when it is offered, and its refusal once picking started for an order of the run. No upload result
+ * (success or failure) of a final send or a re-upload sends a notice about picking.
  */
 public class CTReUploadTest
 {
@@ -75,24 +76,27 @@ public class CTReUploadTest
 		SystemTime.resetTimeSource();
 	}
 
-	// ---------------------------------------------------------------- notice after the re-upload
+	// ---------------------------------------------------------------- refused once picking started
 
 	@Test
-	public void reUploadSuccess_orderInPicking_notifiesWarehouseAlignment_orderNotInPicking_noNotice()
+	public void reUpload_afterPickingStartedForAnOrderOfTheRun_isRefused_withTheOrderNo_noSendCreated()
 	{
 		stampFinalSentAt();
-		final I_CT_Send reUpload = newSend(true);
-		// order A: two schedules in picking -> one notice for the order
+		final I_CT_Send finalSend = newSend(false);
+		// order A: two schedules, picking started for one of them; order B: not in picking
 		final I_C_Order orderA = newOrder("ORD-A");
-		pickingStarted(newPlanning(newSchedule(orderA), reUpload));
-		pickingStarted(newPlanning(newSchedule(orderA), reUpload));
-		final I_C_Order orderB = newOrder("ORD-B");
-		newPlanning(newSchedule(orderB), reUpload);
+		pickingStarted(finallySent(newPlanning(newSchedule(orderA), finalSend)));
+		finallySent(newPlanning(newSchedule(orderA), finalSend));
+		finallySent(newPlanning(newSchedule(newOrder("ORD-B")), finalSend));
+		final int sendCountBefore = sendCount();
 
-		sendService.markSendSuccess(reUpload);
-
-		Mockito.verify(notifier, Mockito.times(1)).notifyReUploadedAfterPickingStarted("ORD-A");
-		Mockito.verify(notifier, Mockito.never()).notifyReUploadedAfterPickingStarted("ORD-B");
+		assertThatThrownBy(() -> sendService.reUpload(finalDueSend()))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadPickingStarted.toAD_Message())
+				.hasMessageContaining("ORD-A")
+				.hasMessageNotContaining("ORD-B");
+		assertThat(sendCount()).as("no send created").isEqualTo(sendCountBefore);
+		Mockito.verifyZeroInteractions(notifier);
 	}
 
 	@Test
@@ -104,7 +108,8 @@ public class CTReUploadTest
 
 		sendService.markSendError(reUpload, "SFTP down");
 
-		Mockito.verify(notifier, Mockito.never()).notifyReUploadedAfterPickingStarted(ArgumentMatchers.anyString());
+		Mockito.verify(notifier).notifyUploadFailed(ArgumentMatchers.argThat(send -> send.getCT_Send_ID() == reUpload.getCT_Send_ID()));
+		Mockito.verifyNoMoreInteractions(notifier);
 	}
 
 	@Test
@@ -115,7 +120,7 @@ public class CTReUploadTest
 
 		sendService.markSendSuccess(finalSend);
 
-		Mockito.verify(notifier, Mockito.never()).notifyReUploadedAfterPickingStarted(ArgumentMatchers.anyString());
+		Mockito.verifyZeroInteractions(notifier);
 		refresh(tourInstance);
 		assertThat(tourInstance.getCT_FinalSentAt()).isEqualTo(Timestamp.from(NOW));
 	}
@@ -137,7 +142,7 @@ public class CTReUploadTest
 		SystemTime.setFixedTimeSource(NOW.plusSeconds(60).atZone(ZONE));
 		sendService.markSendSuccess(InterfaceWrapperHelper.load(sendFinalNow.getCT_Send_ID(), I_CT_Send.class));
 
-		Mockito.verify(notifier, Mockito.never()).notifyReUploadedAfterPickingStarted(ArgumentMatchers.anyString());
+		Mockito.verifyZeroInteractions(notifier);
 		refresh(tourInstance);
 		refresh(planning);
 		assertThat(tourInstance.getCT_FinalSentAt()).as("set by the first success only").isEqualTo(Timestamp.from(NOW));
@@ -189,17 +194,28 @@ public class CTReUploadTest
 				.hasMessageContaining(CTFinalSendNow.MSG_NotACTTourInstance.toAD_Message());
 	}
 
+	/**
+	 * Offered after the final send, also with a tour assigned and picking started: once picking started, running it is refused with a message that
+	 * tells the dispatcher why (a hidden process would not tell).
+	 */
 	@Test
-	public void reUpload_offered_afterTheFinalSend_alsoWithTourAssignedAndPickingStarted()
+	public void reUpload_offered_afterTheFinalSend_alsoWithTourAssignedAndPickingStarted_butRunningItIsRefused()
 	{
 		stampFinalSentAt();
 		final I_CT_Send finalSend = newSend(false);
-		pickingStarted(newPlanning(newSchedule(newOrder("ORD-A")), finalSend));
+		pickingStarted(finallySent(newPlanning(newSchedule(newOrder("ORD-A")), finalSend)));
 		final I_CT_Tour ctTour = newInstance(I_CT_Tour.class);
 		ctTour.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
 		saveRecord(ctTour);
+		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
+		Mockito.when(calendar.getDeliveryDate(RUN_DATE, CTTourType.NIGHT)).thenReturn(RUN_DATE.plusDays(1));
+		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar, new CTTourInstanceRepository());
 
-		assertThat(newFinalSendNow().isReUploadAllowed(tourInstance)).isTrue();
+		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).isTrue();
+		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadPickingStarted.toAD_Message())
+				.hasMessageContaining("ORD-A");
 	}
 
 	/** A run whose delivery is over (delivery date before today, shipper org time zone) is not re-uploaded: the nightly re-entry owns its open orders. */
@@ -276,10 +292,34 @@ public class CTReUploadTest
 		return planning;
 	}
 
-	private static void pickingStarted(final I_M_Delivery_Planning planning)
+	private static I_M_Delivery_Planning finallySent(final I_M_Delivery_Planning planning)
+	{
+		planning.setIsCT_FinalSent(true);
+		saveRecord(planning);
+		return planning;
+	}
+
+	private static I_M_Delivery_Planning pickingStarted(final I_M_Delivery_Planning planning)
 	{
 		final I_M_Picking_Job_Line jobLine = newInstance(I_M_Picking_Job_Line.class);
 		jobLine.setM_ShipmentSchedule_ID(planning.getM_ShipmentSchedule_ID());
 		saveRecord(jobLine);
+		return planning;
+	}
+
+	private static CTDueSend finalDueSend()
+	{
+		return CTDueSend.builder()
+				.runDate(RUN_DATE)
+				.deliveryDate(RUN_DATE.plusDays(1))
+				.tourType(CTTourType.NIGHT)
+				.isFinal(true)
+				.slotStart(NOW)
+				.build();
+	}
+
+	private static int sendCount()
+	{
+		return Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count();
 	}
 }

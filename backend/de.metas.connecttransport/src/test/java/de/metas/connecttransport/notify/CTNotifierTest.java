@@ -185,13 +185,6 @@ public class CTNotifierTest
 	}
 
 	@Test
-	public void notifyReUploadedAfterPickingStarted()
-	{
-		notifier.notifyReUploadedAfterPickingStarted("SO-9");
-		assertOneIssueAndNotificationToEveryRoleUser("order SO-9 changed after picking started: re-uploaded to Connect-Transport", CTNotifier.MSG_ReUploadedAfterPickingStarted, "SO-9");
-	}
-
-	@Test
 	public void noRoleConfigured_issueOnly_noException_noNotification()
 	{
 		setRoleSysConfig("");
