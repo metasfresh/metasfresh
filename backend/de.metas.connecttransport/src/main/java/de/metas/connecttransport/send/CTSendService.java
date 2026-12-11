@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Executes one due Connect-Transport send: creates the {@code CT_Send}, writes the stop lifecycle onto the delivery
@@ -207,25 +208,61 @@ public class CTSendService
 	 * Only a pending send ({@code P}) moves to {@code E}: the same failure can be reported twice (synchronously and by the
 	 * external-system error callback), and a late error must not undo a success. Like {@link #markFileSuccess}, each send's status is re-read
 	 * under its run's lock in a transaction of its own, so an error that races the success callback of the same send sees the committed success.
-	 * The notice goes out after those transactions committed.
+	 * The notice goes out after those transactions committed. A send that cannot be marked does not stop the others of the file; the first such
+	 * failure is rethrown after the notice, the further ones are attached to it as suppressed.
 	 */
 	public void markFileError(@NonNull final I_CT_Send sendOfFile, @NonNull final String errorMsg)
 	{
-		I_CT_Send noticeSend = null;
-		for (final CTSendId ctSendId : sendRepository.getSendIdsOfFile(sendOfFile))
-		{
+		final List<I_CT_Send> markedSends = new ArrayList<>();
+		final RuntimeException failure = forEachSendOfFile(sendOfFile, ctSendId -> {
 			final I_CT_Send markedSend = markSendError(ctSendId, errorMsg);
-			if (noticeSend == null && markedSend != null)
+			if (markedSend != null)
 			{
-				noticeSend = markedSend;
+				markedSends.add(markedSend);
 			}
-		}
+		});
 
 		sendRepository.refresh(sendOfFile);
-		if (noticeSend != null)
+		if (!markedSends.isEmpty())
 		{
-			notifier.notifyUploadFailed(noticeSend);
+			notifier.notifyUploadFailed(markedSends.get(0));
 		}
+		if (failure != null)
+		{
+			throw failure;
+		}
+	}
+
+	/**
+	 * Runs the given action for every send of the file of the given send, in send order, each in its own error boundary (the action takes its own
+	 * transaction and run lock): a failing send does not keep the other sends of the file from being handled.
+	 *
+	 * @return the first failure, the further ones attached as suppressed; {@code null} if none failed
+	 */
+	@Nullable
+	private RuntimeException forEachSendOfFile(@NonNull final I_CT_Send sendOfFile, @NonNull final Consumer<CTSendId> action)
+	{
+		RuntimeException failure = null;
+		for (final CTSendId ctSendId : sendRepository.getSendIdsOfFile(sendOfFile))
+		{
+			try
+			{
+				action.accept(ctSendId);
+			}
+			catch (final RuntimeException ex)
+			{
+				log.error("Failed to apply the upload result to CT_Send_ID={} (it stays pending); continuing with the other sends of its file", ctSendId.getRepoId(), ex);
+				if (failure == null)
+				{
+					failure = ex;
+				}
+				else
+				{
+					failure.addSuppressed(ex);
+				}
+			}
+		}
+		return failure;
 	}
 
 	/** @return the send if it was pending and is now errored, else {@code null} */
@@ -256,12 +293,17 @@ public class CTSendService
 	}
 
 	/**
-	 * Marks every send of the upload file of the given send as succeeded, see {@link #markSendSuccess}; one after the other, in send order.
+	 * Marks every send of the upload file of the given send as succeeded, see {@link #markSendSuccess}; one after the other, in send order. A send
+	 * that cannot be marked (it stays pending) does not stop the others of the file; the first such failure is rethrown afterwards.
 	 */
 	public void markFileSuccess(@NonNull final I_CT_Send sendOfFile)
 	{
-		sendRepository.getSendIdsOfFile(sendOfFile).forEach(this::markSendSuccess);
+		final RuntimeException failure = forEachSendOfFile(sendOfFile, this::markSendSuccess);
 		sendRepository.refresh(sendOfFile);
+		if (failure != null)
+		{
+			throw failure;
+		}
 	}
 
 	/**
@@ -274,35 +316,27 @@ public class CTSendService
 	 */
 	private void markSendSuccess(@NonNull final CTSendId ctSendId)
 	{
-		try
-		{
-			// own transaction (like markSendError): the S status and the lock are durable and succeed or fail together
-			trxManager.runInNewTrx(() -> {
-				final I_CT_Send send = sendRepository.getById(ctSendId);
-				// same lock order as the send transaction (tour instance first), so overlapping sends of a run cannot deadlock
-				lockRunOf(send);
-				sendRepository.refresh(send);
-				if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
-				{
-					log.debug("CT_Send_ID={} is not pending (status={}): ignoring the success", ctSendId.getRepoId(), send.getCT_SendStatus());
-					return;
-				}
+		// own transaction (like markSendError): the S status and the lock are durable and succeed or fail together;
+		// a failure is logged by forEachSendOfFile (the external-system dispatcher only logs listener exceptions)
+		trxManager.runInNewTrx(() -> {
+			final I_CT_Send send = sendRepository.getById(ctSendId);
+			// same lock order as the send transaction (tour instance first), so overlapping sends of a run cannot deadlock
+			lockRunOf(send);
+			sendRepository.refresh(send);
+			if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
+			{
+				log.debug("CT_Send_ID={} is not pending (status={}): ignoring the success", ctSendId.getRepoId(), send.getCT_SendStatus());
+				return;
+			}
 
-				send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_S);
-				sendRepository.save(send);
+			send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_S);
+			sendRepository.save(send);
 
-				if (send.isCT_Final())
-				{
-					lockFinallySentRun(send);
-				}
-			});
-		}
-		catch (final RuntimeException ex)
-		{
-			// the external-system dispatcher only logs listener exceptions: a failed lock must not go unnoticed
-			log.error("Failed to mark CT_Send_ID={} as succeeded / lock its run; the send stays pending", ctSendId.getRepoId(), ex);
-			throw ex;
-		}
+			if (send.isCT_Final())
+			{
+				lockFinallySentRun(send);
+			}
+		});
 	}
 
 	/**

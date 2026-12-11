@@ -1216,6 +1216,45 @@ public class CTSendServiceTest
 	}
 
 	@Test
+	public void successOfAFile_aSendWhoseMarkingFails_doesNotStopTheOtherSends_theFailureIsRethrown()
+	{
+		final ScheduleBuilder night = schedule().orderNo("ORD-N");
+		final ScheduleBuilder day = schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_T);
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true), due(MON, TUE, CTTourType.DAY, true)));
+		final List<I_CT_Send> sends = sendsInIdOrder();
+		// the first send of the file (night run) fails while it is marked: its run cannot be locked
+		Mockito.doThrow(new RuntimeException("lock timeout")).when(runLock).lockById(TourInstanceId.ofRepoId(sends.get(0).getM_Tour_Instance_ID()));
+
+		assertThatThrownBy(() -> service.markFileSuccess(sends.get(0))).hasMessageContaining("lock timeout");
+
+		assertThat(refreshed(sends.get(0)).getCT_SendStatus()).as("the failing send stays pending").isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
+		assertThat(refreshed(sends.get(1)).getCT_SendStatus()).as("the other send of the file is still marked").isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
+		assertThat(currentPlanning(day).isCT_FinalSent()).as("and its run locked").isTrue();
+		assertThat(currentPlanning(night).isCT_FinalSent()).isFalse();
+	}
+
+	@Test
+	public void errorOfAFile_aSendWhoseMarkingFails_doesNotStopTheOtherSends_theFailureIsRethrown()
+	{
+		schedule().orderNo("ORD-N");
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_T);
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true), due(MON, TUE, CTTourType.DAY, true)));
+		final List<I_CT_Send> sends = sendsInIdOrder();
+		Mockito.doThrow(new RuntimeException("lock timeout")).when(runLock).lockById(TourInstanceId.ofRepoId(sends.get(0).getM_Tour_Instance_ID()));
+
+		assertThatThrownBy(() -> service.markFileError(sends.get(0), "SFTP connection refused")).hasMessageContaining("lock timeout");
+
+		assertThat(refreshed(sends.get(0)).getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
+		assertThat(refreshed(sends.get(1)).getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
+		Mockito.verify(notifier, Mockito.times(1)).notifyUploadFailed(Mockito.argThat(send -> send.getCT_Send_ID() == sends.get(1).getCT_Send_ID()));
+	}
+
+	private static List<I_CT_Send> sendsInIdOrder()
+	{
+		return Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID).create().list(I_CT_Send.class);
+	}
+
+	@Test
 	public void errorCallback_appliesToEverySendOfTheFile_oneNotice()
 	{
 		schedule().orderNo("ORD-N");
