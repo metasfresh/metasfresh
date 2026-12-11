@@ -135,7 +135,7 @@ Feature: REST /api/v2/material/handlingunits/qty
 # ##############################################################################################################################
 # ##############################################################################################################################
 
-  Scenario: Posting the unchanged qty of an existing HU (flag off) creates no inventory
+  Scenario: Posting the unchanged qty of an existing HU creates no inventory
     Given metasfresh contains M_Inventories:
       | M_Inventory_ID | MovementDate | M_Warehouse_ID |
       | inventory      | 2022-01-02   | warehouseStd   |
