@@ -126,8 +126,8 @@ public class HUQtyService
 
 		//
 		// No qty change.
-		final boolean createDocIfQtyUnchanged = request.isCreateDocIfQtyUnchanged() && huId != null;
-		if (!createDocIfQtyUnchanged && huQty.compareTo(newQty) == 0)
+		final boolean isCreateDocForExistingHU = request.isCreateDocIfQtyUnchanged() && huId != null;
+		if (!isCreateDocForExistingHU && huQty.compareTo(newQty) == 0)
 		{
 			return null;
 		}

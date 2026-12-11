@@ -112,7 +112,7 @@ public class HUQtyServiceTest
 	@Test
 	public void unchangedQty_flagOn_createsCompletedInventory()
 	{
-		final Inventory inventory = huQtyService.updateQty(request("400").createDocIfQtyUnchanged(true).build());
+		final Inventory inventory = huQtyService.updateQty(request("400").isCreateDocIfQtyUnchanged(true).build());
 
 		assertThat(inventory).isNotNull();
 		assertThat(inventory.getDocStatus()).isEqualTo(DocStatus.Completed);
@@ -146,7 +146,7 @@ public class HUQtyServiceTest
 						.build())
 				.locatorId(locatorId)
 				.qty(kg("0"))
-				.createDocIfQtyUnchanged(true)
+				.isCreateDocIfQtyUnchanged(true)
 				.build());
 		assertThat(inventory).isNull();
 	}
@@ -155,6 +155,6 @@ public class HUQtyServiceTest
 	public void changedQty_createsInventory_withOrWithoutFlag()
 	{
 		assertThat(huQtyService.updateQty(request("390").build())).isNotNull();
-		assertThat(huQtyService.updateQty(request("380").createDocIfQtyUnchanged(true).build())).isNotNull();
+		assertThat(huQtyService.updateQty(request("380").isCreateDocIfQtyUnchanged(true).build())).isNotNull();
 	}
 }
