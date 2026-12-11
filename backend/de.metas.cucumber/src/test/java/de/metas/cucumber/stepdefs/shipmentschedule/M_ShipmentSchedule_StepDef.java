@@ -2197,13 +2197,13 @@ public class M_ShipmentSchedule_StepDef
 	}
 
 	/**
-	 * Like {@link #getStringOrNull(DataTableRow, String)}, parsed as a boolean.
+	 * Like {@link #getStringOrNull(DataTableRow, String)}, parsed as a boolean; {@code null} also for a value that is not a boolean.
 	 */
 	@Nullable
 	private static Boolean getBooleanOrNull(@NonNull final DataTableRow tableRow, @NonNull final String columnName)
 	{
 		final String value = getStringOrNull(tableRow, columnName);
-		return value != null ? StringUtils.toBoolean(value) : null;
+		return StringUtils.toBoolean(value, null);
 	}
 
 	/**
