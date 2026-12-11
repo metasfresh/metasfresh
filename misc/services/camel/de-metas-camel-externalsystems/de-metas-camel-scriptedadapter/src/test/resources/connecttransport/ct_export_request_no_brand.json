@@ -11,7 +11,7 @@
     "orderNos": ["7000009"],
     "priceInItemText": false,
     "items": [
-      { "shipmentScheduleId": 600009, "orderNo": "7000009", "qty": 1, "productNo": "90000009", "productName": "SENSOR TPMS",
+      { "shipmentScheduleId": 600009, "orderNo": "7000009", "orderReference": "7000009", "qty": 1, "productNo": "90000009", "productName": "SENSOR TPMS",
         "gtin": "4000000000099", "unitGrossWeightKg": 0, "spaceQty": 1 }
     ]
   }

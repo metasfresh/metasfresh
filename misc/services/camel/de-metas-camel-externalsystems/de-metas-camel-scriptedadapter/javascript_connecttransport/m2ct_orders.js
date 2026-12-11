@@ -105,8 +105,9 @@ function orderDescription(stop) {
 	return parts.join(' / ');
 }
 
+/** starts with the order reference: the customer's order reference if the order has one, else the order number (decided by metasfresh) */
 function itemDescription(stop, item) {
-	var text = '/ ' + item.orderNo + ' / ' + qtyText(item.qty) + 'x ' + item.productNo + ' - '
+	var text = '/ ' + item.orderReference + ' / ' + qtyText(item.qty) + 'x ' + item.productNo + ' - '
 		+ (isBlank(item.brand) ? '' : item.brand + ' - ') + item.productName;
 	if (stop.priceInItemText === true && !isBlank(item.priceActual)) {
 		text += ' - ' + de2(item.priceActual) + ' ' + EURO;

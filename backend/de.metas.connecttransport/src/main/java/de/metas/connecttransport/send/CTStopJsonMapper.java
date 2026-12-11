@@ -148,6 +148,7 @@ public class CTStopJsonMapper
 		return JsonCTStopItem.builder()
 				.shipmentScheduleId(item.getShipmentScheduleId().getRepoId())
 				.orderNo(item.getOrderNo())
+				.orderReference(item.getOrderReference())
 				.qty(item.getQty())
 				.productNo(item.getProductNo())
 				.productName(item.getProductName())

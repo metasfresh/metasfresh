@@ -72,6 +72,7 @@ public class CTStopBuilder
 			items.add(new CTStopItem(
 					line.getShipmentScheduleId(),
 					line.getOrderNo(),
+					line.getOrderReference(),
 					line.getProductNo(),
 					line.getProductName(),
 					line.getQtyToDeliver(),

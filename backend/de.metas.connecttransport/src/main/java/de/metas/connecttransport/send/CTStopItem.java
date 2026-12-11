@@ -11,6 +11,8 @@ public class CTStopItem
 {
 	@NonNull ShipmentScheduleId shipmentScheduleId;
 	@NonNull String orderNo;
+	/** See {@link CTScheduleLine#getOrderReference()}. */
+	@NonNull String orderReference;
 	@NonNull String productNo;
 	@NonNull String productName;
 	@NonNull BigDecimal qty;

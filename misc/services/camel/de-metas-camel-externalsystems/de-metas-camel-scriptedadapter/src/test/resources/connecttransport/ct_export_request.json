@@ -13,13 +13,13 @@
     "orderNos": ["7000001", "7000002"],
     "priceInItemText": true,
     "items": [
-      { "shipmentScheduleId": 600001, "orderNo": "7000001", "qty": 2, "productNo": "90000001", "productName": "225/55R17 101V XL WINTER", "brand": "Musterbrand",
+      { "shipmentScheduleId": 600001, "orderNo": "7000001", "orderReference": "7000001", "qty": 2, "productNo": "90000001", "productName": "225/55R17 101V XL WINTER", "brand": "Musterbrand",
         "gtin": "4000000000011", "unitGrossWeightKg": 12.62, "spaceQty": 2, "priceActual": 56.38, "commissionText": "Muster" },
-      { "shipmentScheduleId": 600002, "orderNo": "7000001", "qty": 4, "productNo": "90000002", "productName": "205/55R16 91H SUMMER", "brand": "Musterbrand",
+      { "shipmentScheduleId": 600002, "orderNo": "7000001", "orderReference": "7000001", "qty": 4, "productNo": "90000002", "productName": "205/55R16 91H SUMMER", "brand": "Musterbrand",
         "gtin": "4000000000028", "unitGrossWeightKg": 9.5, "spaceQty": 4, "priceActual": 49 },
-      { "shipmentScheduleId": 600003, "orderNo": "7000002", "qty": 1, "productNo": "90000003", "productName": "SENSOR TPMS", "brand": "Beispiel",
+      { "shipmentScheduleId": 600003, "orderNo": "7000002", "orderReference": "7000002", "qty": 1, "productNo": "90000003", "productName": "SENSOR TPMS", "brand": "Beispiel",
         "gtin": "4000000000035", "unitGrossWeightKg": 0, "spaceQty": 0, "priceActual": 12.5 },
-      { "shipmentScheduleId": 600004, "orderNo": "7000002", "qty": 3, "productNo": "90000004", "productName": "195/65R15 91T ALLSEASON", "brand": "Musterbrand",
+      { "shipmentScheduleId": 600004, "orderNo": "7000002", "orderReference": "7000002", "qty": 3, "productNo": "90000004", "productName": "195/65R15 91T ALLSEASON", "brand": "Musterbrand",
         "gtin": "4000000000042", "unitGrossWeightKg": 8.1, "spaceQty": 3, "priceActual": 61.9, "commissionText": "Quote \"A\" | Nord" }
     ]
   },
@@ -36,7 +36,7 @@
     "orderNos": ["7000003"],
     "priceInItemText": false,
     "items": [
-      { "shipmentScheduleId": 600005, "orderNo": "7000003", "qty": 2, "productNo": "90000005", "productName": "215/60R16 95V TOUR", "brand": "Musterbrand",
+      { "shipmentScheduleId": 600005, "orderNo": "7000003", "orderReference": "7000003", "qty": 2, "productNo": "90000005", "productName": "215/60R16 95V TOUR", "brand": "Musterbrand",
         "gtin": "4000000000059", "unitGrossWeightKg": 10.25, "spaceQty": 2, "priceActual": 70, "commissionText": "Muster" }
     ]
   },
@@ -52,7 +52,7 @@
     "orderNos": ["7000004"],
     "priceInItemText": false,
     "items": [
-      { "shipmentScheduleId": 600006, "orderNo": "7000004", "qty": 1, "productNo": "90000006", "productName": "235/45R18 98W SPORT", "brand": "Beispiel",
+      { "shipmentScheduleId": 600006, "orderNo": "7000004", "orderReference": "7000004", "qty": 1, "productNo": "90000006", "productName": "235/45R18 98W SPORT", "brand": "Beispiel",
         "gtin": "4000000000066", "unitGrossWeightKg": 9, "spaceQty": 1 }
     ]
   },
@@ -69,7 +69,7 @@
     "orderNos": ["TA-0001"],
     "priceInItemText": true,
     "items": [
-      { "shipmentScheduleId": 600007, "orderNo": "TA-0001", "qty": 1, "productNo": "90000007", "productName": "225/45R17 91Y", "brand": "Musterbrand",
+      { "shipmentScheduleId": 600007, "orderNo": "TA-0001", "orderReference": "TA-0001", "qty": 1, "productNo": "90000007", "productName": "225/45R17 91Y", "brand": "Musterbrand",
         "gtin": "4000000000073", "unitGrossWeightKg": 9.4, "spaceQty": 0, "priceActual": 55 }
     ]
   }

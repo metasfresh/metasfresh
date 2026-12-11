@@ -133,6 +133,22 @@ class MetasfreshToConnectTransportJavaScriptTest
 	}
 
 	@Test
+	void givenOrderReference_whenExecuteScript_thenItemDescriptionStartsWithIt_andOrderErpRefKeepsTheOrderNos() throws IOException
+	{
+		final String[] lines = normalizeEol(helper.executeScript("connecttransport/ct_export_request_order_reference.json")).split("\n");
+		assertThat(lines).hasSize(3); // header + 2 rows
+		final List<String> header = splitFields(lines[0]);
+		final int itemDescription = header.indexOf("ITEM_DESCRIPTION");
+		final int aOrderErpRef = header.indexOf("A_ORDER_ERP_REF");
+
+		// the customer's order reference of the order
+		assertThat(splitFields(lines[1]).get(itemDescription)).isEqualTo("/ PO-4711 / 2x 90000010 - 205/55R16 91H SUMMER  ");
+		// an order without one: the order number (sent as its order reference)
+		assertThat(splitFields(lines[2]).get(itemDescription)).isEqualTo("/ 7000011 / 1x 90000011 - 225/45R17 94W WINTER  ");
+		assertThat(splitFields(lines[1]).get(aOrderErpRef)).isEqualTo("7000010/7000011-10010-");
+	}
+
+	@Test
 	void givenCoordinates_whenExecuteScript_thenWrittenWithDecimalCommaAndFullPrecision_emptyStaysEmpty() throws IOException
 	{
 		final String[] lines = normalizeEol(helper.executeScript("connecttransport/ct_export_request_coordinates.json")).split("\n");

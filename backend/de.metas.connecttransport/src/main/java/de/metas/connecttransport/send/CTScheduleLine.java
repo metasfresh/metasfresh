@@ -20,6 +20,8 @@ public class CTScheduleLine
 {
 	@NonNull ShipmentScheduleId shipmentScheduleId;
 	@NonNull String orderNo;
+	/** The order reference {@code ITEM_DESCRIPTION} starts with: the customer's order reference ({@code C_Order.POReference}) if the order has one, else {@link #orderNo}. */
+	@NonNull String orderReference;
 	@NonNull String customerNo;
 	@NonNull BPartnerLocationId bpartnerLocationId;
 	/** {@code CT_PlaceId} of the address, e.g. {@code 0-55500}; part of the stop key. */

@@ -76,6 +76,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.Map;
 import java.util.function.Function;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
@@ -951,7 +952,7 @@ public class CTSendServiceTest
 		window.setCT_TimeEarliest(Timestamp.valueOf(LocalDateTime.of(1970, 1, 1, 7, 0)));
 		window.setCT_TimeLatest(Timestamp.valueOf(LocalDateTime.of(1970, 1, 1, 8, 0)));
 		saveRecord(window);
-		final ScheduleBuilder second = schedule().orderNo("ORD-2").qtyOrdered("2"); // same address, same stop
+		final ScheduleBuilder second = schedule().orderNo("ORD-2").qtyOrdered("2").qtyToDeliver("2"); // same address, same stop
 
 		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
@@ -988,6 +989,7 @@ public class CTSendServiceTest
 		assertThat(stop.getItems()).hasSize(1);
 		final JsonCTStopItem item = stop.getItems().get(0);
 		assertThat(item.getOrderNo()).isEqualTo("ORD-1");
+		assertThat(item.getOrderReference()).as("no customer's order reference: the order no.").isEqualTo("ORD-1");
 		assertThat(item.getQty()).isEqualByComparingTo("4");
 		assertThat(item.getProductNo()).isEqualTo("90000001");
 		assertThat(item.getProductName()).isEqualTo("Tyre 205/55R16");
@@ -1004,6 +1006,22 @@ public class CTSendServiceTest
 		assertThat(other.getCustomerName()).isEqualTo("Muster Kunde");
 		assertThat(other.getItems().get(0).getShipmentScheduleId()).isEqualTo(second.id().getRepoId());
 		assertThat(other.getItems().get(0).getCommissionText()).isNull();
+	}
+
+	@Test
+	public void json_orderReference_isTheCustomersOrderReference_elseTheOrderNo()
+	{
+		final ScheduleBuilder withReference = schedule().orderNo("ORD-1").poReference("PO-4711");
+		final ScheduleBuilder blankReference = schedule().orderNo("ORD-2").poReference("  ");
+
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		final Map<Integer, JsonCTStopItem> itemsByScheduleId = service.getStopsJson(result.getSendId()).stream()
+				.flatMap(stop -> stop.getItems().stream())
+				.collect(ImmutableMap.toImmutableMap(JsonCTStopItem::getShipmentScheduleId, Function.identity()));
+		assertThat(itemsByScheduleId.get(withReference.id().getRepoId()).getOrderReference()).isEqualTo("PO-4711");
+		assertThat(itemsByScheduleId.get(withReference.id().getRepoId()).getOrderNo()).as("the order no. stays for ORDER_ERP_REF").isEqualTo("ORD-1");
+		assertThat(itemsByScheduleId.get(blankReference.id().getRepoId()).getOrderReference()).isEqualTo("ORD-2");
 	}
 
 	@Test
@@ -1204,6 +1222,7 @@ public class CTSendServiceTest
 		private String locationTourType = X_CT_Send.CT_TOURTYPE_N;
 		private LocalDate deliveryDate = MON;
 		private String orderNo = "ORD-1";
+		private String poReference;
 		private BigDecimal qtyOrdered = new BigDecimal("4");
 		private BigDecimal qtyDelivered = BigDecimal.ZERO;
 		/** what the shipment schedule updater computed as available for delivery; by default the whole default order quantity */
@@ -1224,6 +1243,7 @@ public class CTSendServiceTest
 		ScheduleBuilder locationTourType(final String v) { locationTourType = v; return saveAll(); }
 		ScheduleBuilder deliveryDate(final LocalDate v) { deliveryDate = v; return saveAll(); }
 		ScheduleBuilder orderNo(final String v) { orderNo = v; return saveAll(); }
+		ScheduleBuilder poReference(final String v) { poReference = v; return saveAll(); }
 		ScheduleBuilder qtyOrdered(final String v) { qtyOrdered = new BigDecimal(v); return saveAll(); }
 		ScheduleBuilder qtyDelivered(final String v) { qtyDelivered = new BigDecimal(v); return saveAll(); }
 		ScheduleBuilder qtyToDeliver(final String v) { qtyToDeliver = new BigDecimal(v); return saveAll(); }
@@ -1263,6 +1283,7 @@ public class CTSendServiceTest
 
 			order.setAD_Org_ID(orgId.getRepoId());
 			order.setDocumentNo(orderNo);
+			order.setPOReference(poReference);
 			order.setC_BPartner_ID(bpartner.getC_BPartner_ID());
 			order.setC_BPartner_Location_ID(location.getC_BPartner_Location_ID());
 			order.setC_BPartner_Location_Value_ID(cLocation.getC_Location_ID());

@@ -47,6 +47,7 @@ public class CTStopBuilderTest
 		return CTScheduleLine.builder()
 				.shipmentScheduleId(ShipmentScheduleId.ofRepoId(nextScheduleId++))
 				.orderNo(orderNo)
+				.orderReference(orderNo)
 				.customerNo("10001")
 				.bpartnerLocationId(BPartnerLocationId.ofRepoId(BPartnerId.ofRepoId(2000001), 1012345))
 				.ctPlaceId("0-55500")

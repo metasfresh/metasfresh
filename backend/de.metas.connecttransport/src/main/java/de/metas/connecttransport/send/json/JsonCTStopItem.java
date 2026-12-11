@@ -18,6 +18,8 @@ public class JsonCTStopItem
 {
 	int shipmentScheduleId;
 	@NonNull String orderNo;
+	/** the order reference {@code ITEM_DESCRIPTION} starts with: the customer's order reference ({@code C_Order.POReference}) if the order has one, else {@link #orderNo} */
+	@NonNull String orderReference;
 	/** the quantity sent: what is available for delivery at the warehouse (effective QtyToDeliver of the shipment schedule) */
 	@NonNull BigDecimal qty;
 	@NonNull String productNo;

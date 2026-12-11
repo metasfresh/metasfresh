@@ -238,9 +238,12 @@ public class CTScheduleSelector
 			return Optional.empty();
 		}
 
+		final String orderNo = order != null ? order.getDocumentNo() : "";
+		final String customerOrderReference = order != null ? StringUtils.trimBlankToNull(order.getPOReference()) : null;
 		return Optional.of(CTScheduleLine.builder()
 				.shipmentScheduleId(scheduleId)
-				.orderNo(order != null ? order.getDocumentNo() : "")
+				.orderNo(orderNo)
+				.orderReference(customerOrderReference != null ? customerOrderReference : orderNo)
 				.customerNo(bpartner.getValue())
 				.bpartnerLocationId(locationId)
 				.ctPlaceId(ctPlaceId)

@@ -11,7 +11,7 @@
     "orderNos": ["7000005"],
     "priceInItemText": false,
     "items": [
-      { "shipmentScheduleId": 600007, "orderNo": "7000005", "qty": 1, "productNo": "90000006", "productName": "235/45R18 98W SPORT", "brand": "Beispiel",
+      { "shipmentScheduleId": 600007, "orderNo": "7000005", "orderReference": "7000005", "qty": 1, "productNo": "90000006", "productName": "235/45R18 98W SPORT", "brand": "Beispiel",
         "gtin": "4000000000066", "unitGrossWeightKg": 9, "spaceQty": 1 }
     ]
   }

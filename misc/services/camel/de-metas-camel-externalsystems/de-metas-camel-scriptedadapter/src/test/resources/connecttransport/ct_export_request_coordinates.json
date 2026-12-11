@@ -11,7 +11,7 @@
     "orderNos": ["7000011"],
     "priceInItemText": false,
     "items": [
-      { "shipmentScheduleId": 600011, "orderNo": "7000011", "qty": 1, "productNo": "90000011", "productName": "SENSOR TPMS",
+      { "shipmentScheduleId": 600011, "orderNo": "7000011", "orderReference": "7000011", "qty": 1, "productNo": "90000011", "productName": "SENSOR TPMS",
         "gtin": "4000000000111", "unitGrossWeightKg": 0, "spaceQty": 1 }
     ]
   },
@@ -27,7 +27,7 @@
     "orderNos": ["TA-0012"],
     "priceInItemText": false,
     "items": [
-      { "shipmentScheduleId": 600012, "orderNo": "TA-0012", "qty": 1, "productNo": "90000012", "productName": "225/45R17 91Y",
+      { "shipmentScheduleId": 600012, "orderNo": "TA-0012", "orderReference": "TA-0012", "qty": 1, "productNo": "90000012", "productName": "225/45R17 91Y",
         "gtin": "4000000000128", "unitGrossWeightKg": 9, "spaceQty": 1 }
     ]
   },
@@ -42,7 +42,7 @@
     "orderNos": ["7000013"],
     "priceInItemText": false,
     "items": [
-      { "shipmentScheduleId": 600013, "orderNo": "7000013", "qty": 1, "productNo": "90000013", "productName": "SENSOR TPMS",
+      { "shipmentScheduleId": 600013, "orderNo": "7000013", "orderReference": "7000013", "qty": 1, "productNo": "90000013", "productName": "SENSOR TPMS",
         "gtin": "4000000000135", "unitGrossWeightKg": 0, "spaceQty": 1 }
     ]
   }
