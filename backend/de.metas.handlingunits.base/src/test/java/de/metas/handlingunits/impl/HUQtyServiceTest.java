@@ -1,5 +1,6 @@
 package de.metas.handlingunits.impl;
 
+import com.google.common.collect.ImmutableList;
 import de.metas.acct.GLCategoryId;
 import de.metas.business.BusinessTestHelper;
 import de.metas.document.DocBaseType;
@@ -20,7 +21,6 @@ import de.metas.handlingunits.qrcodes.model.HUQRCodeUnitType;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.util.Services;
-import com.google.common.collect.ImmutableList;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.test.AdempiereTestWatcher;
 import org.adempiere.warehouse.LocatorId;

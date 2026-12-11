@@ -161,4 +161,3 @@ Feature: REST /api/v2/material/handlingunits/qty
       | M_HU_ID   | M_Product_ID | Qty |
       | createdCU | huProduct    | 10  |
     And there is no M_Inventory for the M_HU identified by createdCU other than the inventory identified by inventory
-

@@ -151,12 +151,12 @@ public class M_Inventory_StepDef
 	public void validateNoOtherInventoryForHU(@NonNull final String huIdentifier, @NonNull final String inventoryIdentifier)
 	{
 		final HuId huId = StepDefDataIdentifier.ofString(huIdentifier).lookupIdIn(huTable);
-		final int knownInventoryId = inventoryTable.get(inventoryIdentifier).getM_Inventory_ID();
+		final InventoryId knownInventoryId = inventoryTable.getId(inventoryIdentifier);
 
-		final List<Integer> otherInventoryIds = inventoryService.retrieveAllLinesForHU(huId)
+		final List<InventoryId> otherInventoryIds = inventoryService.retrieveAllLinesForHU(huId)
 				.stream()
-				.map(I_M_InventoryLine::getM_Inventory_ID)
-				.filter(inventoryId -> inventoryId != knownInventoryId)
+				.map(line -> InventoryId.ofRepoId(line.getM_Inventory_ID()))
+				.filter(inventoryId -> !InventoryId.equals(inventoryId, knownInventoryId))
 				.distinct()
 				.collect(ImmutableList.toImmutableList());
 		assertThat(otherInventoryIds).as("M_Inventory_IDs (other than %s) referencing M_HU %s", knownInventoryId, huId).isEmpty();
