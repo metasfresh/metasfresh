@@ -1368,6 +1368,37 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | stopKey                       | weightKg | space | itemCount | C_Order_ID |
       | 20261123-N-location-D-0-55500 | 40.00    | 4     | 1         | order1     |
 
+  @Id:S34380_TC29
+  Scenario: ITEM_DESCRIPTION starts with the customer's order reference when the order has one, else with the order number
+  _Given two orders of one customer address, the first with the customer's order reference PO-4711, the second without
+  _When the 07:30 slot is due
+  _Then the upload file gives PO-4711 as order reference of the first order's item and the order number for the second one
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier | OPT.POReference |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         | PO-4711         |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order2     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+      | line_order2 | order2                | tyreB                   | 2          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And the order identified by order2 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+      | schedule_order2 | line_order2               | N             |
+
+    When CT: the scheduler ticks at 2026-11-23T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_StopCount |
+      | hourlyN    | N           | N          | 1            |
+      | hourlyT    | T           | N          | 0            |
+    And CT: the upload file of send "hourlyN" has stops:
+      | stopKey                       | C_Order_ID    | orderReferences          |
+      | 20261123-N-location-D-0-55500 | order1,order2 | PO-4711,{order:order2}   |
+
   @Id:S34380_TC30
   Scenario: The runs of one time slot go out in one upload file; its upload result applies to the sends of both runs
   _Given an order for the Nachttour and one for the Tagtour of the run day

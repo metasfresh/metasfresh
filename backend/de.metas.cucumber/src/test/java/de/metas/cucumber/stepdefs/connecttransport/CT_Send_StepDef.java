@@ -134,7 +134,7 @@ public class CT_Send_StepDef
 			I_CT_Send.COLUMNNAME_CT_RunDate,
 			I_CT_Send.COLUMNNAME_DeliveryDate);
 	private static final ImmutableSet<String> STOP_COLUMNS = ImmutableSet.of("stopKey", "weightKg", "space", "itemCount", "email", I_C_Order.COLUMNNAME_C_Order_ID);
-	private static final ImmutableSet<String> FILE_STOP_COLUMNS = ImmutableSet.of("stopKey", "tourType", "itemCount", I_C_Order.COLUMNNAME_C_Order_ID);
+	private static final ImmutableSet<String> FILE_STOP_COLUMNS = ImmutableSet.of("stopKey", "tourType", "itemCount", "orderReferences", I_C_Order.COLUMNNAME_C_Order_ID);
 
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
@@ -622,6 +622,7 @@ public class CT_Send_StepDef
 	 *   <b>stopKey</b> — (optional) expected stop key, with the identifier of the delivery location, see {@link CTStopKeyExpectation}<br>
 	 *   <b>tourType</b> — (optional) expected tour type of the stop ({@code N}, {@code T})<br>
 	 *   <b>itemCount</b> — (optional) expected number of items<br>
+	 *   <b>orderReferences</b> — (optional) expected {@code orderReference} of every item, comma separated; {@code {order:<identifier>}} stands for the document number of that order<br>
 	 *   <b>C_Order_ID</b> — (optional) identifiers of the orders of the stop, comma separated, in the order of their document numbers in the JSON<br>
 	 * @cucumber.depends StepDefData: CT_StepDefData, C_BPartner_Location_StepDefData, C_Order_StepDefData
 	 * @cucumber.example
@@ -653,6 +654,9 @@ public class CT_Send_StepDef
 					.ifPresent(expected -> softly.assertThat(stop.path("tourType").asText(null)).as(what + "tourType").isEqualTo(expected));
 			row.getAsOptionalInt("itemCount")
 					.ifPresent(expected -> softly.assertThat(stop.path("items").size()).as(what + "items").isEqualTo(expected));
+			row.getAsOptionalString("orderReferences")
+					.ifPresent(expected -> softly.assertThat(textsOf(stop.path("items"), "orderReference")).as(what + "orderReference of the items")
+							.containsExactlyElementsOf(splitAndResolveOrderDocumentNos(expected)));
 			if (row.getAsOptionalString(I_C_Order.COLUMNNAME_C_Order_ID).isPresent())
 			{
 				final List<String> expectedDocumentNos = row.getAsIdentifierList(I_C_Order.COLUMNNAME_C_Order_ID)
@@ -711,6 +715,16 @@ public class CT_Send_StepDef
 		final List<String> texts = new ArrayList<>();
 		array.forEach(element -> texts.add((fieldName != null ? element.path(fieldName) : element).asText(null)));
 		return texts;
+	}
+
+	private List<String> splitAndResolveOrderDocumentNos(final String commaSeparated)
+	{
+		final List<String> result = new ArrayList<>();
+		for (final String part : commaSeparated.split(","))
+		{
+			result.add(resolveOrderDocumentNos(part.trim()));
+		}
+		return result;
 	}
 
 	// ------------------------------------------------------------------------------------------------------------
