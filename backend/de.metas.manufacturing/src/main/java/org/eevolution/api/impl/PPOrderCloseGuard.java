@@ -25,6 +25,7 @@ package org.eevolution.api.impl;
 import com.google.common.collect.ImmutableSet;
 import de.metas.acct.api.IPostingService;
 import de.metas.costing.methods.PPOrderCostDifferenceDistributor;
+import de.metas.document.engine.DocStatus;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
 import de.metas.material.planning.pporder.OrderBOMLineQuantities;
 import de.metas.util.Services;
@@ -74,7 +75,10 @@ public class PPOrderCloseGuard
 
 	public void assertCanClose(@NonNull final I_PP_Order order)
 	{
-		if (!postingService.isEnabled() || !costDifferenceDistributor.hasOrderCosts(order))
+		// closeIt() fires BEFORE_CLOSE before it returns early for an order that is already closed
+		if (DocStatus.ofCode(order.getDocStatus()).isClosed()
+				|| !postingService.isEnabled()
+				|| !costDifferenceDistributor.hasOrderCosts(order))
 		{
 			return;
 		}
@@ -99,7 +103,7 @@ public class PPOrderCloseGuard
 		}
 	}
 
-	/** Same condition as the mobile finish-production check: only {@code QtyDeliveredActual} counts, the close's usage variance does not. */
+	/** Only {@code QtyDeliveredActual} counts: the usage variance booked by the close itself is not a manual issue. */
 	private static boolean hasManualIssue(@NonNull final List<I_PP_Order_BOMLine> bomLines)
 	{
 		return bomLines.stream()

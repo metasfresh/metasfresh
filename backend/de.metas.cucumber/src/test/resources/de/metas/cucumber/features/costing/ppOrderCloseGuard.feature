@@ -109,11 +109,11 @@ Feature: Production order close guard - closes that would leave a WIP difference
     And Wait until documents issueCostCollector are posted
     And after not more than 60s, PP_Cost_Collector are found:
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType |
-      | byReceiptCostCollector | ppOrder                | byProd | -6 | CO        | MixVariance |
+      | byReceiptCostCollector          | ppOrder                | byProd                  | -6          | CO        | MixVariance       |
     And Wait until documents byReceiptCostCollector are posted
     And after not more than 60s, PP_Orders are found
       | Identifier | CostDifference |
-      | ppOrder    | -450 |
+      | ppOrder    | -450           |
     And the manufacturing order identified by ppOrder is distributed
     And after not more than 60s, PP_Orders are found
       | Identifier | DocStatus |
@@ -216,7 +216,7 @@ Feature: Production order close guard - closes that would leave a WIP difference
     And Wait until documents mainReceiptCostCollector are posted
     And after not more than 60s, PP_Orders are found
       | Identifier | CostDifference |
-      | ppOrder    | -90 |
+      | ppOrder    | -90            |
     And the manufacturing order identified by ppOrder is distributed
     And after not more than 60s, PP_Orders are found
       | Identifier | DocStatus |
