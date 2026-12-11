@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_CT_Send extends org.compiere.model.PO implements I_CT_Send, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1393479873L;
+	private static final long serialVersionUID = -1273576785L;
 
     /** Standard Constructor */
     public X_CT_Send (final Properties ctx, final int CT_Send_ID, @Nullable final String trxName)
@@ -205,18 +205,6 @@ public class X_CT_Send extends org.compiere.model.PO implements I_CT_Send, org.c
 	public boolean isCT_Final() 
 	{
 		return get_ValueAsBoolean(COLUMNNAME_IsCT_Final);
-	}
-
-	@Override
-	public void setIsCT_ReUpload (final boolean IsCT_ReUpload)
-	{
-		set_Value (COLUMNNAME_IsCT_ReUpload, IsCT_ReUpload);
-	}
-
-	@Override
-	public boolean isCT_ReUpload() 
-	{
-		return get_ValueAsBoolean(COLUMNNAME_IsCT_ReUpload);
 	}
 
 	@Override

@@ -452,7 +452,7 @@ public class CTSendService
 
 		final List<CTStop> stops = stopBuilder.build(selection.getSelected());
 
-		final I_CT_Send send = sendRepository.createPending(tourInstance, dueSend, isReUpload, stops.size(), fileSendId);
+		final I_CT_Send send = sendRepository.createPending(tourInstance, dueSend, stops.size(), fileSendId);
 		final CTSendId sendId = CTSendId.ofRepoId(send.getCT_Send_ID());
 
 		final Set<DeliveryPlanningId> keyedPlanningIds = writeStops(stops, dueSend, sendId);

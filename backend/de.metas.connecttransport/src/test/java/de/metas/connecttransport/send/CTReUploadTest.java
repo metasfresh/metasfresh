@@ -82,7 +82,7 @@ public class CTReUploadTest
 	public void reUpload_afterPickingStartedForAnOrderOfTheRun_isRefused_withTheOrderNo_noSendCreated()
 	{
 		stampFinalSentAt();
-		final I_CT_Send finalSend = newSend(false);
+		final I_CT_Send finalSend = newSend();
 		// order A: two schedules, picking started for one of them; order B: not in picking
 		final I_C_Order orderA = newOrder("ORD-A");
 		pickingStarted(finallySent(newPlanning(newSchedule(orderA), finalSend)));
@@ -103,7 +103,7 @@ public class CTReUploadTest
 	public void reUploadError_orderInPicking_noNotice()
 	{
 		stampFinalSentAt();
-		final I_CT_Send reUpload = newSend(true);
+		final I_CT_Send reUpload = newSend();
 		pickingStarted(newPlanning(newSchedule(newOrder("ORD-A")), reUpload));
 
 		sendService.markFileError(reUpload, "SFTP down");
@@ -115,7 +115,7 @@ public class CTReUploadTest
 	@Test
 	public void firstFinalSendSuccess_orderInPicking_noNotice()
 	{
-		final I_CT_Send finalSend = newSend(false);
+		final I_CT_Send finalSend = newSend();
 		pickingStarted(newPlanning(newSchedule(newOrder("ORD-A")), finalSend));
 
 		sendService.markFileSuccess(finalSend);
@@ -132,8 +132,8 @@ public class CTReUploadTest
 	@Test
 	public void secondPendingFinalSend_succeedingAfterTheFirst_isNotAReUpload()
 	{
-		final I_CT_Send automaticFinal = newSend(false);
-		final I_CT_Send sendFinalNow = newSend(false);
+		final I_CT_Send automaticFinal = newSend();
+		final I_CT_Send sendFinalNow = newSend();
 		// "send final now" keyed the planning last, so the planning is in its file
 		final I_M_Delivery_Planning planning = newPlanning(newSchedule(newOrder("ORD-A")), sendFinalNow);
 
@@ -202,7 +202,7 @@ public class CTReUploadTest
 	public void reUpload_offered_afterTheFinalSend_alsoWithTourAssignedAndPickingStarted_butRunningItIsRefused()
 	{
 		stampFinalSentAt();
-		final I_CT_Send finalSend = newSend(false);
+		final I_CT_Send finalSend = newSend();
 		pickingStarted(finallySent(newPlanning(newSchedule(newOrder("ORD-A")), finalSend)));
 		final I_CT_Tour ctTour = newInstance(I_CT_Tour.class);
 		ctTour.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
@@ -246,14 +246,13 @@ public class CTReUploadTest
 		saveRecord(tourInstance);
 	}
 
-	private I_CT_Send newSend(final boolean isReUpload)
+	private I_CT_Send newSend()
 	{
 		final I_CT_Send send = newInstance(I_CT_Send.class);
 		send.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
 		send.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
 		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
 		send.setIsCT_Final(true);
-		send.setIsCT_ReUpload(isReUpload);
 		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
 		saveRecord(send);
 		return send;

@@ -182,8 +182,6 @@ public class CTLockTest
 		tourInstance.setCT_FinalSentAt(firstFinalSentAt);
 		saveRecord(tourInstance);
 		final I_CT_Send reUpload = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
-		reUpload.setIsCT_ReUpload(true);
-		saveRecord(reUpload);
 		final I_M_ShipmentSchedule finallySentSchedule = newSchedule();
 		finallySentSchedule.setIsCT_Locked(true);
 		saveRecord(finallySentSchedule);

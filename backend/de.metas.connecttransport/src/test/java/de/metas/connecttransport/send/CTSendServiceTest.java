@@ -514,7 +514,6 @@ public class CTSendServiceTest
 		final I_CT_Send send = InterfaceWrapperHelper.load(reUpload.getSendId().getRepoId(), I_CT_Send.class);
 		assertThat(send.getCT_StopCount()).as("one stop per address: A and B").isEqualTo(2);
 		assertThat(send.isCT_Final()).isTrue();
-		assertThat(send.isCT_ReUpload()).isTrue();
 		assertThat(currentPlanning(later).getCT_Send_ID()).isEqualTo(reUpload.getSendId().getRepoId());
 		assertThat(currentPlanning(first).getCT_Send_ID()).isEqualTo(reUpload.getSendId().getRepoId());
 		assertThat(currentPlanning(first).isCT_FinalSent()).as("stays finally sent").isTrue();

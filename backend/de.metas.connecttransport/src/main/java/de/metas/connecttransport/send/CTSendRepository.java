@@ -59,7 +59,6 @@ public class CTSendRepository
 	public I_CT_Send createPending(
 			@NonNull final I_M_Tour_Instance tourInstance,
 			@NonNull final CTDueSend dueSend,
-			final boolean isReUpload,
 			final int stopCount,
 			@Nullable final CTSendId fileSendId)
 	{
@@ -70,7 +69,6 @@ public class CTSendRepository
 		send.setDeliveryDate(TimeUtil.asTimestamp(dueSend.getDeliveryDate()));
 		send.setCT_TourType(dueSend.getTourType().getCode());
 		send.setIsCT_Final(dueSend.isFinal());
-		send.setIsCT_ReUpload(isReUpload);
 		send.setCT_SlotStart(Timestamp.from(dueSend.getSlotStart()));
 		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
 		send.setCT_StopCount(stopCount);
