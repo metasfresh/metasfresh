@@ -1,6 +1,7 @@
 package de.metas.connecttransport.lock;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.comments.CommentsRepository;
 import de.metas.common.util.time.SystemTime;
@@ -134,10 +135,19 @@ public class CTLockService
 	 */
 	private List<ScheduleAndPlanning> retrieveSchedulesWithPlanning(final OrderId orderId)
 	{
+		final List<I_M_ShipmentSchedule> schedules = shipmentSchedulePA.retrieveActiveByOrderId(orderId);
+		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> currentPlannings = planningEnsurer.getCurrentPlannings(
+				schedules.stream().map(schedule -> ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID())).collect(ImmutableList.toImmutableList()));
+
 		final ImmutableList.Builder<ScheduleAndPlanning> result = ImmutableList.builder();
-		shipmentSchedulePA.retrieveActiveByOrderId(orderId)
-				.forEach(schedule -> planningEnsurer.getCurrentPlanning(ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID()))
-						.ifPresent(planning -> result.add(new ScheduleAndPlanning(schedule, planning))));
+		for (final I_M_ShipmentSchedule schedule : schedules)
+		{
+			final I_M_Delivery_Planning planning = currentPlannings.get(ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID()));
+			if (planning != null)
+			{
+				result.add(new ScheduleAndPlanning(schedule, planning));
+			}
+		}
 		return result.build();
 	}
 

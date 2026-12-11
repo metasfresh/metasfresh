@@ -1,6 +1,8 @@
 package de.metas.connecttransport.reentry;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
@@ -16,6 +18,7 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
+import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
@@ -23,6 +26,9 @@ import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.TreeSet;
 
 /**
@@ -71,11 +77,15 @@ public class CTReEntryNightlyService
 
 	private Candidates retrieveCandidates(final LocalDate today)
 	{
+		final List<I_M_Delivery_Planning> finallySent = planningRepository.getFinallySentOfUnprocessedSchedules();
+		final List<I_M_Delivery_Planning> delivered = planningRepository.getDeliveredOfUnprocessedSchedules();
+		final OpenSchedules openSchedules = loadOpenSchedules(ImmutableList.<I_M_Delivery_Planning>builder().addAll(finallySent).addAll(delivered).build());
+
 		final TreeSet<String> resetOrderNos = new TreeSet<>();
 		final ImmutableList.Builder<I_M_Delivery_Planning> toReset = ImmutableList.builder();
-		for (final I_M_Delivery_Planning planning : planningRepository.getFinallySentOfUnprocessedSchedules())
+		for (final I_M_Delivery_Planning planning : finallySent)
 		{
-			final I_M_ShipmentSchedule schedule = getScheduleIfOpenAndCurrent(planning);
+			final I_M_ShipmentSchedule schedule = openSchedules.getScheduleIfOpenAndCurrent(planning);
 			if (schedule == null
 					|| X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status())
 					|| !isDeliveryOver(planning, today))
@@ -83,16 +93,16 @@ public class CTReEntryNightlyService
 				continue;
 			}
 			toReset.add(planning);
-			resetOrderNos.add(getOrderNo(schedule));
+			resetOrderNos.add(openSchedules.getOrderNo(schedule));
 		}
 
 		final TreeSet<String> waitingRemainderOrderNos = new TreeSet<>();
-		for (final I_M_Delivery_Planning planning : planningRepository.getDeliveredOfUnprocessedSchedules())
+		for (final I_M_Delivery_Planning planning : delivered)
 		{
-			final I_M_ShipmentSchedule schedule = getScheduleIfOpenAndCurrent(planning);
+			final I_M_ShipmentSchedule schedule = openSchedules.getScheduleIfOpenAndCurrent(planning);
 			if (schedule != null)
 			{
-				waitingRemainderOrderNos.add(getOrderNo(schedule));
+				waitingRemainderOrderNos.add(openSchedules.getOrderNo(schedule));
 			}
 		}
 
@@ -107,26 +117,64 @@ public class CTReEntryNightlyService
 		@NonNull TreeSet<String> waitingRemainderOrderNos;
 	}
 
-	/** @return the planning's schedule if the planning is the schedule's current one and the schedule is open; else {@code null} */
-	@Nullable
-	private I_M_ShipmentSchedule getScheduleIfOpenAndCurrent(final I_M_Delivery_Planning planning)
+	/** Loads the current plannings, the open schedules and their orders of the given plannings, with one query per table. */
+	private OpenSchedules loadOpenSchedules(final List<I_M_Delivery_Planning> plannings)
 	{
-		final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID());
-		if (scheduleId == null)
+		final ImmutableSet<ShipmentScheduleId> scheduleIds = plannings.stream()
+				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
+				.filter(Objects::nonNull)
+				.collect(ImmutableSet.toImmutableSet());
+		if (scheduleIds.isEmpty())
 		{
-			return null;
+			return new OpenSchedules(ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of());
 		}
 
-		final boolean isCurrent = planningEnsurer.getCurrentPlanning(scheduleId)
-				.map(current -> current.getM_Delivery_Planning_ID() == planning.getM_Delivery_Planning_ID())
-				.orElse(false);
-		if (!isCurrent)
+		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> currentPlannings = planningEnsurer.getCurrentPlannings(scheduleIds);
+		final ImmutableMap<ShipmentScheduleId, I_M_ShipmentSchedule> openSchedules = shipmentSchedulePA.getByIds(scheduleIds).entrySet().stream()
+				.filter(entry -> isOpen(entry.getValue()))
+				.collect(ImmutableMap.toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
+		final ImmutableSet<OrderId> orderIds = openSchedules.values().stream()
+				.map(schedule -> OrderId.ofRepoIdOrNull(schedule.getC_Order_ID()))
+				.filter(Objects::nonNull)
+				.collect(ImmutableSet.toImmutableSet());
+		final ImmutableMap<OrderId, String> documentNos = orderIds.isEmpty()
+				? ImmutableMap.of()
+				: orderDAO.getByIds(orderIds).stream().collect(ImmutableMap.toImmutableMap(order -> OrderId.ofRepoId(order.getC_Order_ID()), I_C_Order::getDocumentNo));
+		return new OpenSchedules(currentPlannings, openSchedules, documentNos);
+	}
+
+	@Value
+	private static class OpenSchedules
+	{
+		@NonNull ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> currentPlannings;
+		@NonNull ImmutableMap<ShipmentScheduleId, I_M_ShipmentSchedule> openSchedules;
+		@NonNull ImmutableMap<OrderId, String> orderDocumentNos;
+
+		/** @return the planning's schedule if the planning is the schedule's current one and the schedule is open; else {@code null} */
+		@Nullable
+		I_M_ShipmentSchedule getScheduleIfOpenAndCurrent(final I_M_Delivery_Planning planning)
 		{
-			return null; // a remainder has a newer current planning
+			final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID());
+			if (scheduleId == null)
+			{
+				return null;
+			}
+
+			final I_M_Delivery_Planning current = currentPlannings.get(scheduleId);
+			if (current == null || current.getM_Delivery_Planning_ID() != planning.getM_Delivery_Planning_ID())
+			{
+				return null; // a remainder has a newer current planning
+			}
+			return openSchedules.get(scheduleId);
 		}
 
-		final I_M_ShipmentSchedule schedule = shipmentSchedulePA.getById(scheduleId);
-		return isOpen(schedule) ? schedule : null;
+		String getOrderNo(final I_M_ShipmentSchedule schedule)
+		{
+			final OrderId orderId = OrderId.ofRepoIdOrNull(schedule.getC_Order_ID());
+			return orderId != null
+					? orderDocumentNos.get(orderId)
+					: "M_ShipmentSchedule_ID=" + schedule.getM_ShipmentSchedule_ID();
+		}
 	}
 
 	private boolean isOpen(final I_M_ShipmentSchedule schedule)
@@ -147,13 +195,5 @@ public class CTReEntryNightlyService
 		}
 
 		return !deliveryDate.isAfter(today.minusDays(1));
-	}
-
-	private String getOrderNo(final I_M_ShipmentSchedule schedule)
-	{
-		final OrderId orderId = OrderId.ofRepoIdOrNull(schedule.getC_Order_ID());
-		return orderId != null
-				? orderDAO.getById(orderId).getDocumentNo()
-				: "M_ShipmentSchedule_ID=" + schedule.getM_ShipmentSchedule_ID();
 	}
 }
