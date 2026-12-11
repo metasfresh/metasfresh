@@ -92,6 +92,7 @@ import org.compiere.model.I_M_Product;
 import org.compiere.model.I_S_Resource;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
+import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.IPPOrderBL;
 import org.eevolution.api.PPOrderCreateRequest;
@@ -348,18 +349,19 @@ public class PP_Order_StepDef
 	}
 
 	/**
-	 * Sets the picking instruction of already-loaded PP_Order_BOMLines.
+	 * Updates already-loaded PP_Order_BOMLines.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>PP_Order_BOMLine_ID</b> — (required, identifier-ref) the BOM line to update<br>
-	 *   <b>PickingInstruction</b> — (required) the new picking instruction<br>
+	 *   <b>PickingInstruction</b> — (optional) the new picking instruction<br>
+	 *   <b>IssueMethod</b> — (optional) the new issue method, as the {@code PP_Order_BOMLine.IssueMethod} list code (e.g. 9 = issue only for what was received)<br>
 	 * @cucumber.depends StepDefData: PP_Order_BOMLine_StepDefData
 	 * @cucumber.example
 	 * <pre>
 	 * And update PP_Order_BOMLines:
-	 *   | PP_Order_BOMLine_ID | PickingInstruction |
-	 *   | bomLine1            | Shelf 4            |
+	 *   | PP_Order_BOMLine_ID | PickingInstruction | IssueMethod |
+	 *   | bomLine1            | Shelf 4            | 9           |
 	 * </pre>
 	 */
 	@And("update PP_Order_BOMLines:")
@@ -367,7 +369,9 @@ public class PP_Order_StepDef
 	{
 		DataTableRows.of(dataTable).forEach(row -> {
 			final I_PP_Order_BOMLine bomLine = row.getAsIdentifier(I_PP_Order_BOMLine.COLUMNNAME_PP_Order_BOMLine_ID).lookupNotNullIn(ppOrderBomLineTable);
-			bomLine.setPickingInstruction(row.getAsString(I_PP_Order_BOMLine.COLUMNNAME_PickingInstruction));
+			row.getAsOptionalString(I_PP_Order_BOMLine.COLUMNNAME_PickingInstruction).ifPresent(bomLine::setPickingInstruction);
+			row.getAsOptionalEnum(I_PP_Order_BOMLine.COLUMNNAME_IssueMethod, BOMComponentIssueMethod.class)
+					.ifPresent(issueMethod -> bomLine.setIssueMethod(issueMethod.getCode()));
 			saveRecord(bomLine);
 		});
 	}
@@ -577,6 +581,28 @@ public class PP_Order_StepDef
 						.appendParametersToMessage()
 						.setParameter("action:", action);
 		}
+	}
+
+	/**
+	 * Asserts that closing the given manufacturing order is REFUSED and that the refusal carries the given text
+	 * (the refusal may arrive wrapped, so the whole cause chain is searched).
+	 * <p>
+	 * Gherkin: {@code the manufacturing order identified by <identifier> is closed expecting error containing '<text>'}
+	 */
+	@And("^the manufacturing order identified by (.*) is closed expecting error containing '(.*)'$")
+	public void manufacturing_order_is_closed_expecting_error_containing(
+			@NonNull final String orderIdentifier,
+			@NonNull final String errorText)
+	{
+		final Throwable thrown = catchThrowable(() -> order_action(orderIdentifier, StepDefDocAction.closed.name()));
+		assertThat(thrown).as("closing the manufacturing order %s should have been refused", orderIdentifier).isNotNull();
+
+		final StringBuilder messages = new StringBuilder();
+		for (Throwable t = thrown; t != null; t = t.getCause())
+		{
+			messages.append(t.getMessage()).append('\n');
+		}
+		assertThat(messages.toString()).contains(errorText);
 	}
 
 	/**
