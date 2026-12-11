@@ -35,7 +35,7 @@ public class CTReEntryService
 	 * Per planning: {@code IsCT_FinalSent = N}, the stop / run / tour / ETA / assignment fields empty and {@code CT_Status = O}; for every
 	 * reason except {@link CTReEntryReason#NIGHTLY}, {@code CT_ReEntryFromRunDate} = the run date it leaves, so no later send of that run (hourly, final, re-upload)
 	 * carries it.
-	 * Per schedule: {@code IsCT_ReadyForPicking = N}, and {@code IsCT_Locked = N} for every reason except {@link CTReEntryReason#NIGHTLY}.
+	 * Per schedule: {@code IsCT_Locked = N} for every reason except {@link CTReEntryReason#NIGHTLY}.
 	 * <p>
 	 * Takes the locks of the runs the plannings are keyed for ({@link CTRunLock}) before it writes anything.
 	 */
@@ -53,7 +53,7 @@ public class CTReEntryService
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
 			resetPlanning(planning, reason);
-			resetSchedule(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()), reason);
+			releaseScheduleLock(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()), reason);
 		}
 	}
 
@@ -77,19 +77,15 @@ public class CTReEntryService
 		planningRepository.save(planning);
 	}
 
-	private void resetSchedule(final ShipmentScheduleId shipmentScheduleId, final CTReEntryReason reason)
+	private void releaseScheduleLock(final ShipmentScheduleId shipmentScheduleId, final CTReEntryReason reason)
 	{
-		if (shipmentScheduleId == null)
+		if (shipmentScheduleId == null || !reason.isReleasingLock())
 		{
 			return;
 		}
 
 		final I_M_ShipmentSchedule schedule = shipmentSchedulePA.getById(shipmentScheduleId);
-		schedule.setIsCT_ReadyForPicking(false);
-		if (reason.isReleasingLock())
-		{
-			schedule.setIsCT_Locked(false);
-		}
+		schedule.setIsCT_Locked(false);
 		shipmentSchedulePA.save(schedule);
 	}
 }

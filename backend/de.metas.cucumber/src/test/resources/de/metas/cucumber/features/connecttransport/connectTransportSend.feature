@@ -283,15 +283,15 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_Delivery_Planning_ID | IsCT_FinalSent |
       | planning1              | N              |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked | IsCT_ReadyForPicking |
-      | schedule_order1       | N           | N                    |
+      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | schedule_order1       | N           |
     When the CT upload of send "finalN" is reported OK
     Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey                    |
       | planning1              | Y              | 20261123-N-location-D-0-55500 |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked | IsCT_ReadyForPicking |
-      | schedule_order1       | Y           | N                    |
+      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | schedule_order1       | Y           |
     And validate CT_Send:
       | CT_Send_ID | CT_SendStatus |
       | finalN     | S             |
@@ -603,9 +603,6 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalN     | N           | Y          | P             | 1            |
       | finalT     | T           | Y          | P             | 0            |
     When the CT upload of send "finalN" is reported OK
-    And update shipment schedules
-      | M_ShipmentSchedule_ID | IsCT_ReadyForPicking |
-      | schedule_order1       | Y                    |
 
     When CT: back-office releases order order1 with reason "customer postponed"
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
@@ -613,8 +610,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey | CT_Tour_ID | CT_Status |
       | planning1              | N              | null       | null       | O         |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked | IsCT_ReadyForPicking |
-      | schedule_order1       | N           | N                    |
+      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | schedule_order1       | N           |
     And the order identified by order1 is reactivated
 
     When the order identified by order1 is completed
@@ -987,8 +984,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey | CT_Status |
       | planningT              | N              | null       | O         |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked | IsCT_ReadyForPicking |
-      | schedule_orderT       | Y           | N                    |
+      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | schedule_orderT       | Y           |
     And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_Status |
       | planningD              | Y              | D         |
@@ -1096,8 +1093,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalT     | E             | SFTP connection refused |
     And CT: 1 notification contains "failed: SFTP connection refused"
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked | IsCT_ReadyForPicking |
-      | schedule_order1       | N           | N                    |
+      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | schedule_order1       | N           |
 
     # the failed file carried the final sends of both runs: both are retried, again in one file
     When CT: the scheduler ticks at 2026-11-23T14:45
@@ -1181,8 +1178,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier   | C_OrderLine_ID | IsToRecompute |
       | copySchedule | copyLine       | N             |
     Then validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Relevant | IsCT_Locked | IsCT_ReadyForPicking |
-      | copySchedule          | N             | N           | N                    |
+      | M_ShipmentSchedule_ID | IsCT_Relevant | IsCT_Locked |
+      | copySchedule          | N             | N           |
     And CT: shipment schedule copySchedule has 0 active delivery plannings
 
   @Id:S34380_TC18
@@ -1232,8 +1229,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_Delivery_Planning_ID | PlannedLoadedQuantity | IsCT_FinalSent | CT_StopKey |
       | planningNew            | 2                     | N              | null       |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked | IsCT_ReadyForPicking |
-      | schedule_order1       | N           | N                    |
+      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | schedule_order1       | N           |
 
     When CT: the scheduler ticks at 2026-11-24T07:35
     Then CT: the new sends are:

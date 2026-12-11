@@ -1266,7 +1266,6 @@ public class M_ShipmentSchedule_StepDef
 	 *   <b>C_BPartner_Override_ID</b> — (optional, identifier-ref) business partner override<br>
 	 *   <b>C_BP_Location_Override_ID</b> — (optional, identifier-ref) delivery address override<br>
 	 *   <b>IsDeliveryStop</b> — (optional) delivery stop flag<br>
-	 *   <b>IsCT_ReadyForPicking</b> — (optional) Connect-Transport released the schedule for picking<br>
 	 * @cucumber.depends StepDefData: M_ShipmentSchedule_StepDefData, M_Shipper_StepDefData, M_HU_PI_Item_Product_StepDefData,
 	 * C_BPartner_StepDefData, C_BPartner_Location_StepDefData
 	 * @cucumber.example
@@ -1310,8 +1309,8 @@ public class M_ShipmentSchedule_StepDef
 	 *   <b>DeliveryDate</b> — (optional) expected per-line delivery date (the line's promised delivery date),
 	 *     as a plain calendar date compared in the order's time zone<br>
 	 *   <b>PriorityRule</b> — (optional) expected priority rule code (1=Urgent, 3=High, 5=Medium, 7=Low, 9=Minor)<br>
-	 *   <b>IsCT_Relevant</b>, <b>IsCT_Locked</b>, <b>IsCT_ReadyForPicking</b> — (optional) expected Connect-Transport flags:
-	 *     the schedule takes part in Connect-Transport, is locked by its final send, is released for picking<br>
+	 *   <b>IsCT_Relevant</b>, <b>IsCT_Locked</b> — (optional) expected Connect-Transport flags:
+	 *     the schedule takes part in Connect-Transport, is locked by its final send<br>
 	 * @cucumber.depends StepDefData: M_ShipmentSchedule_StepDefData
 	 * @cucumber.example
 	 * <pre>
@@ -1860,7 +1859,6 @@ public class M_ShipmentSchedule_StepDef
 		tableRow.getAsOptionalIdentifier(I_M_ShipmentSchedule.COLUMNNAME_C_BP_Location_Override_ID)
 				.ifPresent(identifier -> shipmentScheduleRecord.setC_BP_Location_Override_ID(identifier.lookupNotNullIn(bpartnerLocationTable).getC_BPartner_Location_ID()));
 		tableRow.getAsOptionalBoolean(I_M_ShipmentSchedule.COLUMNNAME_IsDeliveryStop).ifPresent(shipmentScheduleRecord::setIsDeliveryStop);
-		tableRow.getAsOptionalBoolean(I_M_ShipmentSchedule.COLUMNNAME_IsCT_ReadyForPicking).ifPresent(shipmentScheduleRecord::setIsCT_ReadyForPicking);
 
 		saveRecord(shipmentScheduleRecord);
 	}
@@ -2168,8 +2166,6 @@ public class M_ShipmentSchedule_StepDef
 				.ifPresent(expected -> softly.assertThat(shipmentSchedule.isCT_Relevant()).as("IsCT_Relevant for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(expected));
 		tableRow.getAsOptionalBoolean(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked)
 				.ifPresent(expected -> softly.assertThat(shipmentSchedule.isCT_Locked()).as("IsCT_Locked for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(expected));
-		tableRow.getAsOptionalBoolean(I_M_ShipmentSchedule.COLUMNNAME_IsCT_ReadyForPicking)
-				.ifPresent(expected -> softly.assertThat(shipmentSchedule.isCT_ReadyForPicking()).as("IsCT_ReadyForPicking for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(expected));
 
 		softly.assertAll();
 	}

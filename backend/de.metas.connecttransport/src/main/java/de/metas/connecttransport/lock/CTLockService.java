@@ -188,7 +188,6 @@ public class CTLockService
 		planningRepository.save(remainderPlanning);
 
 		schedule.setIsCT_Locked(false);
-		schedule.setIsCT_ReadyForPicking(false);
 		shipmentSchedulePA.save(schedule);
 		return true;
 	}

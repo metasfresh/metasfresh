@@ -364,7 +364,7 @@ public class CTSendService
 			}
 		}
 
-		// set by the first successful final send only: the picking gate keys on it
+		// set by the first successful final send only
 		final I_M_Tour_Instance tourInstance = tourInstanceRepository.getById(TourInstanceId.ofRepoId(finalSend.getM_Tour_Instance_ID()));
 		if (tourInstance.getCT_FinalSentAt() == null)
 		{
@@ -592,7 +592,7 @@ public class CTSendService
 				final I_M_Delivery_Planning planning = plannings.get(item.getShipmentScheduleId());
 				final DeliveryPlanningId planningId = DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID());
 
-				// a planning sent for another run (or whose stop changed) starts without tour (stale tour must never open the gate)
+				// a planning sent for another run (or whose stop changed) starts without tour
 				final boolean sentBefore = planning.getCT_StopKey() != null;
 				final boolean sameStop = sentBefore
 						&& stop.getKey().equals(planning.getCT_StopKey())

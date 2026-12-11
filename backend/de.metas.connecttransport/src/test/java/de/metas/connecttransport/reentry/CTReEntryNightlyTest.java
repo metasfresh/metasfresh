@@ -290,7 +290,7 @@ public class CTReEntryNightlyTest
 	// ---------------------------------------------------------------- lock stays, flag N
 
 	@Test
-	public void reset_keepsTheLock_andClearsReadyForPicking()
+	public void reset_keepsTheLock()
 	{
 		final Fixture f = sent(CTTourType.DAY, X);
 
@@ -298,7 +298,6 @@ public class CTReEntryNightlyTest
 
 		refresh(f.schedule);
 		assertThat(f.schedule.isCT_Locked()).isTrue();
-		assertThat(f.schedule.isCT_ReadyForPicking()).isFalse();
 	}
 
 	// ---------------------------------------------------------------- run lock
@@ -361,7 +360,7 @@ public class CTReEntryNightlyTest
 		return sent(tourType, deliveryDate, 4, 0);
 	}
 
-	/** A finally sent, locked, ready-for-picking schedule; planning status {@code P}. */
+	/** A finally sent, locked schedule; planning status {@code P}. */
 	private Fixture sent(final CTTourType tourType, final LocalDate deliveryDate, final int qtyOrdered, final int qtyDelivered)
 	{
 		final I_C_Order order = newInstance(I_C_Order.class);
@@ -374,7 +373,6 @@ public class CTReEntryNightlyTest
 		schedule.setQtyOrdered_Calculated(BigDecimal.valueOf(qtyOrdered));
 		schedule.setQtyDelivered(BigDecimal.valueOf(qtyDelivered));
 		schedule.setIsCT_Locked(true);
-		schedule.setIsCT_ReadyForPicking(true);
 		saveRecord(schedule);
 
 		return new Fixture(schedule, newPlanning(schedule, tourType, deliveryDate, "KEY-1", true));

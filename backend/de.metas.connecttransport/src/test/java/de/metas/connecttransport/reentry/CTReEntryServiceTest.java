@@ -49,7 +49,7 @@ public class CTReEntryServiceTest
 	@EnumSource(CTReEntryReason.class)
 	public void reset_clearsPlanningFields_perReason(final CTReEntryReason reason)
 	{
-		final I_M_ShipmentSchedule schedule = newSchedule(true, true);
+		final I_M_ShipmentSchedule schedule = newSchedule(true);
 		final I_M_Delivery_Planning planning = newSentPlanning(schedule);
 
 		service.reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), reason);
@@ -76,7 +76,7 @@ public class CTReEntryServiceTest
 	@EnumSource(CTReEntryReason.class)
 	public void reset_remembersTheRunDateItLeaves_exceptNightly(final CTReEntryReason reason)
 	{
-		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true, true));
+		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true));
 
 		service.reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), reason);
 
@@ -93,15 +93,14 @@ public class CTReEntryServiceTest
 
 	@ParameterizedTest
 	@EnumSource(CTReEntryReason.class)
-	public void reset_schedule_notReady_andUnlockedExceptNightly(final CTReEntryReason reason)
+	public void reset_schedule_unlockedExceptNightly(final CTReEntryReason reason)
 	{
-		final I_M_ShipmentSchedule schedule = newSchedule(true, true);
+		final I_M_ShipmentSchedule schedule = newSchedule(true);
 		final I_M_Delivery_Planning planning = newSentPlanning(schedule);
 
 		service.reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), reason);
 
 		refresh(schedule);
-		assertThat(schedule.isCT_ReadyForPicking()).isFalse();
 		assertThat(schedule.isCT_Locked()).isEqualTo(reason == CTReEntryReason.NIGHTLY);
 	}
 
@@ -109,7 +108,7 @@ public class CTReEntryServiceTest
 	@Test
 	public void reset_clearsTheStopKey()
 	{
-		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true, true));
+		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true));
 
 		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), CTReEntryReason.CT_FAILED);
 
@@ -129,7 +128,7 @@ public class CTReEntryServiceTest
 		run.setM_Tour_ID(tour.getM_Tour_ID());
 		run.setDeliveryDate(Timestamp.valueOf(LocalDate.of(2026, 11, 23).atStartOfDay()));
 		saveRecord(run);
-		final I_M_ShipmentSchedule schedule = newSchedule(true, true);
+		final I_M_ShipmentSchedule schedule = newSchedule(true);
 		final I_M_Delivery_Planning planning = newSentPlanning(schedule);
 		planning.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
 		saveRecord(planning);
@@ -137,7 +136,7 @@ public class CTReEntryServiceTest
 			refresh(planning);
 			refresh(schedule);
 			assertThat(planning.getCT_StopKey()).as("not written before the run lock").isEqualTo("KEY-1");
-			assertThat(schedule.isCT_ReadyForPicking()).as("not written before the run lock").isTrue();
+			assertThat(schedule.isCT_Locked()).as("not written before the run lock").isTrue();
 			return invocation.callRealMethod();
 		}).when(runLock).lockById(ArgumentMatchers.any(TourInstanceId.class));
 
@@ -148,11 +147,10 @@ public class CTReEntryServiceTest
 		assertThat(planning.getCT_StopKey()).isNull();
 	}
 
-	private static I_M_ShipmentSchedule newSchedule(final boolean locked, final boolean ready)
+	private static I_M_ShipmentSchedule newSchedule(final boolean locked)
 	{
 		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
 		schedule.setIsCT_Locked(locked);
-		schedule.setIsCT_ReadyForPicking(ready);
 		saveRecord(schedule);
 		return schedule;
 	}
