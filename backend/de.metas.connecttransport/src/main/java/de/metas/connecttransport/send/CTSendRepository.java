@@ -115,6 +115,20 @@ public class CTSendRepository
 		}
 	}
 
+	/** Deletes the snapshot rows of the given plannings in the given send. */
+	public void deleteSnapshotLines(@NonNull final I_CT_Send send, @NonNull final Collection<DeliveryPlanningId> planningIds)
+	{
+		if (planningIds.isEmpty())
+		{
+			return;
+		}
+		queryBL.createQueryBuilder(I_CT_Send_Planning.class, send)
+				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, send.getCT_Send_ID())
+				.addInArrayFilter(I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, planningIds)
+				.create()
+				.deleteDirectly();
+	}
+
 	/** Deletes the snapshot rows of the given send, in the send's transaction. */
 	public void deleteSnapshotOf(@NonNull final I_CT_Send send)
 	{

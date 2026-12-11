@@ -80,6 +80,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.Set;
 import java.util.Map;
 import java.util.function.Function;
@@ -1157,6 +1158,38 @@ public class CTSendServiceTest
 		assertThat(service.getStopsJson(result.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-A");
 	}
 
+	/**
+	 * The final send's success marks and locks exactly what was in its file: a schedule left out of the file because it had nothing to
+	 * deliver when the file was built stays open and goes with a later run.
+	 */
+	@Test
+	public void finalSendSuccess_aScheduleLeftOutOfTheFile_isNeitherFinallySentNorLocked_andGoesWithALaterRun()
+	{
+		final ScheduleBuilder inFile = schedule().orderNo("ORD-A");
+		final ScheduleBuilder leftOut = schedule().orderNo("ORD-B");
+		final List<String> fileOrderNos = new ArrayList<>();
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+		invoker.onExport = sendId -> {
+			leftOut.qtyToDeliver("0"); // e.g. a recompute between the send and the export
+			service.getFileStopsJson(sendId).forEach(stop -> fileOrderNos.addAll(stop.getOrderNos()));
+		};
+		service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		assertThat(fileOrderNos).containsExactly("ORD-A");
+
+		new CTSendSuccessListener(new CTSendLookup(new CTSendRepository()), service)
+				.onInvocationSuccess(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		assertThat(currentPlanning(inFile).isCT_FinalSent()).isTrue();
+		assertThat(refreshed(inFile.record).isCT_Locked()).isTrue();
+		assertThat(currentPlanning(leftOut).isCT_FinalSent()).as("not in the file").isFalse();
+		assertThat(refreshed(leftOut.record).isCT_Locked()).as("not in the file").isFalse();
+
+		invoker.onExport = sendId -> {};
+		leftOut.qtyToDeliver("4");
+		final CTSendResult nextRun = service.send(due(TUE, WED, CTTourType.NIGHT, false));
+		assertThat(nextRun.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(leftOut.id());
+	}
+
 	// ---------------------------------------------------------------- one upload file per time slot
 
 	@Test
@@ -1350,6 +1383,8 @@ public class CTSendServiceTest
 	{
 		final List<String> calls = new ArrayList<>();
 		CTExportOutcome outcome = CTExportOutcome.ok(null);
+		/** what the export does with the file, e.g. build it as the real export's outbound-data process does */
+		Consumer<CTSendId> onExport = sendId -> {};
 
 		@Override
 		public void recordPending(final CTSendId ctSendId)
@@ -1361,6 +1396,7 @@ public class CTSendServiceTest
 		public CTExportOutcome export(final CTSendId ctSendId)
 		{
 			calls.add("export:" + ctSendId.getRepoId());
+			onExport.accept(ctSendId);
 			return outcome;
 		}
 	}
