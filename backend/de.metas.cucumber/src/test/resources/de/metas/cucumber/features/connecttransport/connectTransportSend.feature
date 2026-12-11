@@ -270,14 +270,14 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent |
       | planning1              | N              |
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked | IsCT_ReadyForPicking |
       | schedule_order1       | N           | N                    |
     When the CT upload of send "finalN" is reported OK
     Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey                    |
       | planning1              | Y              | 20261123-N-location-D-0-55500 |
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked | IsCT_ReadyForPicking |
       | schedule_order1       | Y           | N                    |
     And validate CT_Send:
@@ -368,7 +368,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalN     | N           | Y          | P             | 1            |
       | finalT     | T           | Y          | P             | 0            |
     When the CT upload of send "finalN" is reported OK
-    Then after not more than 60s, validate shipment schedules:
+    Then validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order1       | Y           |
 
@@ -381,7 +381,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And after not more than 60s, validate shipment schedules:
       | M_ShipmentSchedule_ID | IsClosed |
       | schedule_order1       | true     |
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order1       | Y           |
 
@@ -416,10 +416,10 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalN     | N           | Y          | P             | 1            |
       | finalT     | T           | Y          | P             | 0            |
     When the CT upload of send "finalN" is reported OK
-    Then after not more than 60s, validate shipment schedules:
+    Then validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order1       | Y           |
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order2       | Y           |
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
@@ -433,7 +433,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And after not more than 60s, validate shipment schedules:
       | M_ShipmentSchedule_ID | QtyDelivered | OPT.Processed |
       | schedule_order1       | 4            | true          |
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order1       | Y           |
 
@@ -445,7 +445,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And after not more than 30s, validate shipment schedules:
       | M_ShipmentSchedule_ID | IsClosed |
       | schedule_order2       | false    |
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order2       | Y           |
 
@@ -500,10 +500,10 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | hourlyT3   | T           | N          | P             | 0            |
 
     When the CT upload of send "earlyFinalN" is reported OK
-    Then after not more than 60s, validate shipment schedules:
+    Then validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order1       | Y           |
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order2       | N           |
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
@@ -600,7 +600,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey | CT_Tour_ID | CT_Status |
       | planning1              | N              | null       | null       | O         |
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked | IsCT_ReadyForPicking |
       | schedule_order1       | N           | N                    |
     And the order identified by order1 is reactivated
@@ -661,10 +661,10 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | 20261123-N-location-D-0-55500 | 24.42    | 2     | order2     |
 
     When the CT upload of send "finalN" is reported OK
-    Then after not more than 60s, validate shipment schedules:
+    Then validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order1       | N           |
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order2       | Y           |
     And CT: validate the Connect-Transport columns of M_Delivery_Planning:
@@ -757,16 +757,16 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: the outbound JSON of send "reUploadN" has stops:
       | stopKey                       | weightKg | space | C_Order_ID    |
       | 20261123-N-location-D-0-55500 | 72.42    | 6     | order1,order2 |
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order2       | N           |
 
     When the CT upload of send "reUploadN" is reported OK
     Then CT: CT_FinalSentAt of the tour instance of send finalN is still the remembered value
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order1       | Y           |
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order2       | Y           |
     And CT: the current planning of shipment schedule schedule_order2 is loaded as planning2
@@ -833,7 +833,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | 20261123-N-location-D-0-55500 | 48.00    | 4     | order1     |
 
     When the CT upload of send "reUploadN" is reported OK
-    Then after not more than 60s, validate shipment schedules:
+    Then validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order3       | N           |
 
@@ -970,7 +970,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey | CT_Status |
       | planningT              | N              | null       | O         |
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked | IsCT_ReadyForPicking |
       | schedule_orderT       | Y           | N                    |
     And CT: validate the Connect-Transport columns of M_Delivery_Planning:
@@ -1073,7 +1073,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | CT_Send_ID | CT_SendStatus | ErrorMsg                |
       | finalN     | E             | SFTP connection refused |
     And CT: 1 notification contains "failed: SFTP connection refused"
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked | IsCT_ReadyForPicking |
       | schedule_order1       | N           | N                    |
 
@@ -1082,7 +1082,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
       | retryN     | N           | Y          | P             | 1            |
     When the CT upload of send "retryN" is reported OK
-    Then after not more than 60s, validate shipment schedules:
+    Then validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order1       | Y           |
 
@@ -1111,7 +1111,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     When CT: the scheduler ticks at 2026-11-23T15:31
     And CT: the scheduler ticks at 2026-11-23T15:36
     Then CT: 1 notification contains "final send of run 2026-11-23 N has not succeeded before its deadline"
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order1       | N           |
 
@@ -1139,7 +1139,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier | CT_TourType | CT_StopCount |
       | hourlyN    | N           | 0            |
       | hourlyT    | T           | 1            |
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Relevant |
       | schedule_order1       | Y             |
 
@@ -1156,7 +1156,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And after not more than 30s, M_ShipmentSchedules are found:
       | Identifier   | C_OrderLine_ID | IsToRecompute |
       | copySchedule | copyLine       | N             |
-    Then after not more than 60s, validate shipment schedules:
+    Then validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Relevant | IsCT_Locked | IsCT_ReadyForPicking |
       | copySchedule          | N             | N           | N                    |
     And CT: shipment schedule copySchedule has 0 active delivery plannings
@@ -1207,7 +1207,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | PlannedLoadedQuantity | IsCT_FinalSent | CT_StopKey |
       | planningNew            | 2                     | N              | null       |
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked | IsCT_ReadyForPicking |
       | schedule_order1       | N           | N                    |
 
@@ -1250,7 +1250,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
 
     Then CT: back-office release of order order1 is refused with de.metas.connecttransport.ReleaseDeliveredCompleteShipmentFirst
     And CT: shipment schedule schedule_order1 has 1 active delivery plannings
-    And after not more than 60s, validate shipment schedules:
+    And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order1       | Y           |
 

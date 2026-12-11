@@ -1328,6 +1328,28 @@ public class M_ShipmentSchedule_StepDef
 	}
 
 	/**
+	 * Like {@code after not more than Ns, validate shipment schedules:}, but reads the schedules as they are now, without waiting for a
+	 * pending recompute or for the expected values: use it to assert a state that must already hold when the previous step returned.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns the columns of {@code after not more than Ns, validate shipment schedules:}
+	 * @cucumber.depends StepDefData: M_ShipmentSchedule_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Then validate shipment schedules:
+	 *   | M_ShipmentSchedule_ID | IsCT_Locked |
+	 *   | schedule_order1       | Y           |
+	 * </pre>
+	 */
+	@And("^validate shipment schedules:$")
+	public void validateShipmentSchedulesNow(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable)
+				.setAdditionalRowIdentifierColumnName(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID)
+				.forEach(row -> validateShipmentSchedule(null, row));
+	}
+
+	/**
 	 * @cucumber.stepdef Asserts that no {@code M_AttributeInstance} row exists for the given attribute on the
 	 *                   {@code M_ShipmentSchedule}'s CURRENT ASI (as opposed to a row that exists but carries a
 	 *                   null value). The ASI is resolved fresh from the shipment-schedule record — never from a
@@ -1864,7 +1886,10 @@ public class M_ShipmentSchedule_StepDef
 		return expectedQtyScheduledForPicking != null && expectedQtyScheduledForPicking.signum() != 0;
 	}
 
-	private void validateShipmentSchedule(final int timeoutSec, @NonNull final DataTableRow tableRow) throws InterruptedException
+	/**
+	 * @param timeoutSec how long to wait for a pending recompute and for the polled values; {@code null} reads the schedule as it is now
+	 */
+	private void validateShipmentSchedule(@Nullable final Integer timeoutSec, @NonNull final DataTableRow tableRow) throws InterruptedException
 	{
 		final BigDecimal qtyOrdered = DataTableUtil.extractBigDecimalOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_QtyOrdered);
 		final BigDecimal qtyReserved = DataTableUtil.extractBigDecimalOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_QtyReserved);
@@ -1885,7 +1910,10 @@ public class M_ShipmentSchedule_StepDef
 		final I_M_ShipmentSchedule shipmentSchedule = shipmentScheduleIdentifier.lookupNotNullIn(shipmentScheduleTable);
 		final ShipmentScheduleId shipmentScheduleId = ShipmentScheduleId.ofRepoId(shipmentSchedule.getM_ShipmentSchedule_ID());
 
-		waitUntilValid(timeoutSec, shipmentScheduleId);
+		if (timeoutSec != null)
+		{
+			waitUntilValid(timeoutSec, shipmentScheduleId);
+		}
 
 		final Supplier<Boolean> isShipmentScheduleFound = () -> {
 			final IQueryBuilder<I_M_ShipmentSchedule> queryBuilder = queryBL
@@ -1924,7 +1952,10 @@ public class M_ShipmentSchedule_StepDef
 					.isPresent();
 		};
 
-		StepDefUtil.tryAndWait(timeoutSec, 500, isShipmentScheduleFound);
+		if (timeoutSec != null)
+		{
+			StepDefUtil.tryAndWait(timeoutSec, 500, isShipmentScheduleFound);
+		}
 
 		InterfaceWrapperHelper.refresh(shipmentSchedule);
 		final SoftAssertions softly = new SoftAssertions();
