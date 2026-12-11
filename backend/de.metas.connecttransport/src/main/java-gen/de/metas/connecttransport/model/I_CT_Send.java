@@ -99,6 +99,29 @@ public interface I_CT_Send
 	String COLUMNNAME_CreatedBy = "CreatedBy";
 
 	/**
+	 * Set File send.
+	 * The Connect-Transport send whose export writes the upload file this send is part of.
+	 *
+	 * <br>Type: Search
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_FileSend_ID (int CT_FileSend_ID);
+
+	/**
+	 * Get File send.
+	 * The Connect-Transport send whose export writes the upload file this send is part of.
+	 *
+	 * <br>Type: Search
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	int getCT_FileSend_ID();
+
+	ModelColumn<I_CT_Send, de.metas.connecttransport.model.I_CT_Send> COLUMN_CT_FileSend_ID = new ModelColumn<>(I_CT_Send.class, "CT_FileSend_ID", de.metas.connecttransport.model.I_CT_Send.class);
+	String COLUMNNAME_CT_FileSend_ID = "CT_FileSend_ID";
+
+	/**
 	 * Set CT run date.
 	 * Date of the Connect-Transport run in which the stop was sent.
 	 *
