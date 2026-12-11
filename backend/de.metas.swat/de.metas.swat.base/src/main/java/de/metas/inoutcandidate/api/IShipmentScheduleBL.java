@@ -23,6 +23,7 @@ package de.metas.inoutcandidate.api;
  */
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import de.metas.async.AsyncBatchId;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
@@ -32,6 +33,7 @@ import de.metas.inoutcandidate.api.impl.ShipmentScheduleHeaderAggregationKeyBuil
 import de.metas.inoutcandidate.async.CreateMissingShipmentSchedulesWorkpackageProcessor;
 import de.metas.inoutcandidate.exportaudit.APIExportStatus;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.order.OrderId;
 import de.metas.order.OrderLineId;
 import de.metas.process.PInstanceId;
@@ -171,7 +173,19 @@ public interface IShipmentScheduleBL extends ISingletonService
 
 	IAttributeSetInstanceAware toAttributeSetInstanceAware(I_M_ShipmentSchedule shipmentSchedule);
 
+	/**
+	 * Applies the changes of a shipment creation (e.g. its movement date as {@code DeliveryDate_Override}). This is shipping the order,
+	 * so it does not check the Connect-Transport final-send lock; a user's change of a schedule goes through {@link #applyUserChangesInTrx}.
+	 */
 	void applyShipmentScheduleChanges(ApplyShipmentScheduleChangesRequest request);
+
+	/**
+	 * Closing a sales invoice candidate closes the shipment schedules behind it; a user must not close one whose schedule is locked by the
+	 * Connect-Transport final send and still open for delivery (not processed, not closed).
+	 *
+	 * @return the order lines of the sales candidates among the given ones whose shipment schedule is locked and still open for delivery
+	 */
+	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull Set<InvoiceCandidateId> invoiceCandidateIds);
 
 	boolean isDoNotInvalidateOnChange(@NonNull I_M_ShipmentSchedule sched);
 

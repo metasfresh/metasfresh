@@ -1,0 +1,16 @@
+package de.metas.connecttransport.send;
+
+import lombok.NonNull;
+
+/**
+ * Starts the scripted export (outbound process, script, SFTP delivery) of one {@code CT_Send}. Split in two steps because the
+ * outbound process must read the <b>committed</b> {@code CT_Send}.
+ */
+public interface CTExportInvoker
+{
+	/** Call inside the send transaction: records the export-status row ({@code Pending}) of the {@code CT_Send}; a no-op if no export is configured. */
+	void recordPending(@NonNull CTSendId ctSendId);
+
+	/** Call after the send transaction committed. Never throws: a failure is reported in the outcome. */
+	@NonNull CTExportOutcome export(@NonNull CTSendId ctSendId);
+}

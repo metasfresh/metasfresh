@@ -41,7 +41,7 @@ import java.util.Set;
 
 /**
  * Repository Tables: M_Shipper
- * Repository Cluster: ShipperRepository, ShipperConfigRepository
+ * Repository Cluster: ShipperRepository, ShipperConfigRepository, CTMasterDataRepository (reads M_Shipper by id in transaction, also inactive ones)
  */
 @Repository
 public class ShipperRepository
@@ -83,6 +83,22 @@ public class ShipperRepository
 	public boolean isAnyApiCarrierAdvise()
 	{
 		return getMap().anyApiCarrierAdvise();
+	}
+
+	/**
+	 * Read from the database, not from the cache.
+	 *
+	 * @return the active shippers with {@code IsCT_Enabled = Y} (Connect-Transport), ordered by {@code M_Shipper_ID}
+	 */
+	@NonNull
+	public ImmutableList<ShipperId> getCTEnabledShipperIds()
+	{
+		return ImmutableList.copyOf(queryBL.createQueryBuilder(I_M_Shipper.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Shipper.COLUMNNAME_IsCT_Enabled, true)
+				.orderBy(I_M_Shipper.COLUMNNAME_M_Shipper_ID)
+				.create()
+				.listIds(ShipperId::ofRepoId));
 	}
 
 	@NonNull

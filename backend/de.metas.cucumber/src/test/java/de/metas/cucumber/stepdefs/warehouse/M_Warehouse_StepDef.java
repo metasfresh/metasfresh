@@ -218,6 +218,7 @@ public class M_Warehouse_StepDef
 	 *       omitted (column stays unset; {@code IsDropShipWarehouse} acts as the fallback). See
 	 *       {@code WarehouseBL.isIgnoreInMaterialDispo} for the precedence rule.</li>
 	 *   <li>{@code PP_Plant_ID} — identifier of a previously loaded {@code S_Resource}.</li>
+	 *   <li>{@code CT_PlaceId} — the warehouse's depot id at Connect-Transport.</li>
 	 *   <li>{@code M_Locator_ID.Identifier} — when present, the default locator created for this warehouse is
 	 *       stored under this identifier in the locator StepDefData table.</li>
 	 * </ul>
@@ -314,6 +315,8 @@ public class M_Warehouse_StepDef
 					// distribution network (target -> source). Referenced by identifier from a previously created
 					// DD_NetworkDistribution.
 					applyAutoDistributionOrderFields(row, warehouseRecord);
+
+					row.getAsOptionalString(I_M_Warehouse.COLUMNNAME_CT_PlaceId).ifPresent(warehouseRecord::setCT_PlaceId);
 
 					saveRecord(warehouseRecord);
 

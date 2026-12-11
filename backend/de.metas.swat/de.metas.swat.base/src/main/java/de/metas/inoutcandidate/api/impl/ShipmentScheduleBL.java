@@ -34,6 +34,7 @@ import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateBL;
 import de.metas.inoutcandidate.location.ShipmentScheduleLocationsUpdater;
 import de.metas.inoutcandidate.location.adapter.ShipmentScheduleDocumentLocationAdapterFactory;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.lang.SOTrx;
 import de.metas.lock.api.ILockManager;
 import de.metas.logging.LogManager;
@@ -303,6 +304,11 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 	@Override
 	public void closeShipmentSchedule(@NonNull final I_M_ShipmentSchedule scheduleRecord)
 	{
+		if (scheduleRecord.isCT_Locked())
+		{
+			// this method is a system close: it records what physically happened and passes the Connect-Transport lock
+			logger.info("Closing CT-locked shipment schedule M_ShipmentSchedule_ID={} by a system close", scheduleRecord.getM_ShipmentSchedule_ID());
+		}
 		scheduleRecord.setIsClosed(true);
 		save(scheduleRecord);
 	}
@@ -598,6 +604,7 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 				}
 
 				updateRecord(record, userChange);
+				ShipmentScheduleCTLockGuard.assertUserMayChange(record);
 				shipmentSchedulePA.save(record);
 			}
 		}
@@ -801,6 +808,12 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 		{
 			saveRecord(shipmentSchedule);
 		}
+	}
+
+	@Override
+	public ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull final Set<InvoiceCandidateId> invoiceCandidateIds)
+	{
+		return shipmentSchedulePA.retrieveOrderLineIdsWithCTLockedOpenSchedule(invoiceCandidateIds);
 	}
 
 	private boolean isCloseIfPartiallyShipped(@NonNull final OrgId orgId)
@@ -1012,6 +1025,10 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 		if (shipmentSchedulePA.existsSheduledForPickingShipmentScheduleForOrder(salesOrderId))
 		{
 			throw new AdempiereException(MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_SCHEDULED_FOR_PICKING);
+		}
+		if (shipmentSchedulePA.existsCTLockedShipmentScheduleForOrder(salesOrderId))
+		{
+			throw new AdempiereException(IShipmentSchedulePA.MSG_CT_LOCKED_BY_FINAL_SEND);
 		}
 	}
 

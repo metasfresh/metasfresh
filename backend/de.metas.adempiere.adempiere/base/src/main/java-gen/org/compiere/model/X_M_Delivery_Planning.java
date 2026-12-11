@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_Delivery_Planning, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -961137356L;
+	private static final long serialVersionUID = 101730462L;
 
     /** Standard Constructor */
     public X_M_Delivery_Planning (final Properties ctx, final int M_Delivery_Planning_ID, @Nullable final String trxName)
@@ -214,6 +214,240 @@ public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_
 	}
 
 	@Override
+	public void setCT_AssignedReceivedAt (final @Nullable java.sql.Timestamp CT_AssignedReceivedAt)
+	{
+		set_Value (COLUMNNAME_CT_AssignedReceivedAt, CT_AssignedReceivedAt);
+	}
+
+	@Override
+	public java.sql.Timestamp getCT_AssignedReceivedAt() 
+	{
+		return get_ValueAsTimestamp(COLUMNNAME_CT_AssignedReceivedAt);
+	}
+
+	@Override
+	public void setCT_DeliveryDate (final @Nullable java.sql.Timestamp CT_DeliveryDate)
+	{
+		set_Value (COLUMNNAME_CT_DeliveryDate, CT_DeliveryDate);
+	}
+
+	@Override
+	public java.sql.Timestamp getCT_DeliveryDate() 
+	{
+		return get_ValueAsTimestamp(COLUMNNAME_CT_DeliveryDate);
+	}
+
+	@Override
+	public void setCT_ETA_Arrived (final @Nullable java.sql.Timestamp CT_ETA_Arrived)
+	{
+		set_Value (COLUMNNAME_CT_ETA_Arrived, CT_ETA_Arrived);
+	}
+
+	@Override
+	public java.sql.Timestamp getCT_ETA_Arrived() 
+	{
+		return get_ValueAsTimestamp(COLUMNNAME_CT_ETA_Arrived);
+	}
+
+	@Override
+	public void setCT_ETA_Done (final @Nullable java.sql.Timestamp CT_ETA_Done)
+	{
+		set_Value (COLUMNNAME_CT_ETA_Done, CT_ETA_Done);
+	}
+
+	@Override
+	public java.sql.Timestamp getCT_ETA_Done() 
+	{
+		return get_ValueAsTimestamp(COLUMNNAME_CT_ETA_Done);
+	}
+
+	@Override
+	public void setCT_LastEventAt (final @Nullable java.sql.Timestamp CT_LastEventAt)
+	{
+		set_Value (COLUMNNAME_CT_LastEventAt, CT_LastEventAt);
+	}
+
+	@Override
+	public java.sql.Timestamp getCT_LastEventAt() 
+	{
+		return get_ValueAsTimestamp(COLUMNNAME_CT_LastEventAt);
+	}
+
+	@Override
+	public void setCT_ReEntryFromRunDate (final @Nullable java.sql.Timestamp CT_ReEntryFromRunDate)
+	{
+		set_Value (COLUMNNAME_CT_ReEntryFromRunDate, CT_ReEntryFromRunDate);
+	}
+
+	@Override
+	public java.sql.Timestamp getCT_ReEntryFromRunDate() 
+	{
+		return get_ValueAsTimestamp(COLUMNNAME_CT_ReEntryFromRunDate);
+	}
+
+	@Override
+	public void setCT_ResultAt (final @Nullable java.sql.Timestamp CT_ResultAt)
+	{
+		set_Value (COLUMNNAME_CT_ResultAt, CT_ResultAt);
+	}
+
+	@Override
+	public java.sql.Timestamp getCT_ResultAt() 
+	{
+		return get_ValueAsTimestamp(COLUMNNAME_CT_ResultAt);
+	}
+
+	@Override
+	public void setCT_ResultCode (final @Nullable java.lang.String CT_ResultCode)
+	{
+		set_Value (COLUMNNAME_CT_ResultCode, CT_ResultCode);
+	}
+
+	@Override
+	public java.lang.String getCT_ResultCode() 
+	{
+		return get_ValueAsString(COLUMNNAME_CT_ResultCode);
+	}
+
+	@Override
+	public void setCT_ResultText (final @Nullable java.lang.String CT_ResultText)
+	{
+		set_Value (COLUMNNAME_CT_ResultText, CT_ResultText);
+	}
+
+	@Override
+	public java.lang.String getCT_ResultText() 
+	{
+		return get_ValueAsString(COLUMNNAME_CT_ResultText);
+	}
+
+	@Override
+	public void setCT_RunDate (final @Nullable java.sql.Timestamp CT_RunDate)
+	{
+		set_Value (COLUMNNAME_CT_RunDate, CT_RunDate);
+	}
+
+	@Override
+	public java.sql.Timestamp getCT_RunDate() 
+	{
+		return get_ValueAsTimestamp(COLUMNNAME_CT_RunDate);
+	}
+
+	@Override
+	public void setCT_Send_ID (final int CT_Send_ID)
+	{
+		if (CT_Send_ID < 1) 
+			set_Value (COLUMNNAME_CT_Send_ID, null);
+		else 
+			set_Value (COLUMNNAME_CT_Send_ID, CT_Send_ID);
+	}
+
+	@Override
+	public int getCT_Send_ID() 
+	{
+		return get_ValueAsInt(COLUMNNAME_CT_Send_ID);
+	}
+
+	@Override
+	public void setCT_SentAt (final @Nullable java.sql.Timestamp CT_SentAt)
+	{
+		set_Value (COLUMNNAME_CT_SentAt, CT_SentAt);
+	}
+
+	@Override
+	public java.sql.Timestamp getCT_SentAt() 
+	{
+		return get_ValueAsTimestamp(COLUMNNAME_CT_SentAt);
+	}
+
+	/** 
+	 * CT_Status AD_Reference_ID=542163
+	 * Reference name: CT Delivery Planning Status
+	 */
+	public static final int CT_STATUS_AD_Reference_ID=542163;
+	/** O = O */
+	public static final String CT_STATUS_O = "O";
+	/** P = P */
+	public static final String CT_STATUS_P = "P";
+	/** D = D */
+	public static final String CT_STATUS_D = "D";
+	/** F = F */
+	public static final String CT_STATUS_F = "F";
+	/** C = C */
+	public static final String CT_STATUS_C = "C";
+	@Override
+	public void setCT_Status (final @Nullable java.lang.String CT_Status)
+	{
+		set_Value (COLUMNNAME_CT_Status, CT_Status);
+	}
+
+	@Override
+	public java.lang.String getCT_Status() 
+	{
+		return get_ValueAsString(COLUMNNAME_CT_Status);
+	}
+
+	@Override
+	public void setCT_StopKey (final @Nullable java.lang.String CT_StopKey)
+	{
+		set_Value (COLUMNNAME_CT_StopKey, CT_StopKey);
+	}
+
+	@Override
+	public java.lang.String getCT_StopKey() 
+	{
+		return get_ValueAsString(COLUMNNAME_CT_StopKey);
+	}
+
+	@Override
+	public void setCT_StopSeqNo (final int CT_StopSeqNo)
+	{
+		set_Value (COLUMNNAME_CT_StopSeqNo, CT_StopSeqNo);
+	}
+
+	@Override
+	public int getCT_StopSeqNo() 
+	{
+		return get_ValueAsInt(COLUMNNAME_CT_StopSeqNo);
+	}
+
+	@Override
+	public void setCT_Tour_ID (final int CT_Tour_ID)
+	{
+		if (CT_Tour_ID < 1) 
+			set_Value (COLUMNNAME_CT_Tour_ID, null);
+		else 
+			set_Value (COLUMNNAME_CT_Tour_ID, CT_Tour_ID);
+	}
+
+	@Override
+	public int getCT_Tour_ID() 
+	{
+		return get_ValueAsInt(COLUMNNAME_CT_Tour_ID);
+	}
+
+	/** 
+	 * CT_TourType AD_Reference_ID=542162
+	 * Reference name: CT Tour Type
+	 */
+	public static final int CT_TOURTYPE_AD_Reference_ID=542162;
+	/** N = N */
+	public static final String CT_TOURTYPE_N = "N";
+	/** T = T */
+	public static final String CT_TOURTYPE_T = "T";
+	@Override
+	public void setCT_TourType (final @Nullable java.lang.String CT_TourType)
+	{
+		set_Value (COLUMNNAME_CT_TourType, CT_TourType);
+	}
+
+	@Override
+	public java.lang.String getCT_TourType() 
+	{
+		return get_ValueAsString(COLUMNNAME_CT_TourType);
+	}
+
+	@Override
 	public void setC_UOM_ID (final int C_UOM_ID)
 	{
 		if (C_UOM_ID < 1) 
@@ -309,6 +543,18 @@ public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_
 	public boolean isClosed() 
 	{
 		return get_ValueAsBoolean(COLUMNNAME_IsClosed);
+	}
+
+	@Override
+	public void setIsCT_FinalSent (final boolean IsCT_FinalSent)
+	{
+		set_Value (COLUMNNAME_IsCT_FinalSent, IsCT_FinalSent);
+	}
+
+	@Override
+	public boolean isCT_FinalSent() 
+	{
+		return get_ValueAsBoolean(COLUMNNAME_IsCT_FinalSent);
 	}
 
 	@Override
@@ -624,7 +870,7 @@ public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_
 	}
 
 	@Override
-	public void setQtyTotalOpenPlanned (final @Nullable BigDecimal QtyTotalOpenPlanned)
+	public void setQtyTotalOpenPlanned (final BigDecimal QtyTotalOpenPlanned)
 	{
 		set_Value (COLUMNNAME_QtyTotalOpenPlanned, QtyTotalOpenPlanned);
 	}

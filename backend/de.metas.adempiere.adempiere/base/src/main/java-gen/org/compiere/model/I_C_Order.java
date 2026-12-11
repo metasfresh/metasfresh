@@ -1143,6 +1143,29 @@ public interface I_C_Order
 	String COLUMNNAME_CreateNewFromProposal = "CreateNewFromProposal";
 
 	/**
+	 * Set CT tour type.
+	 * Tour type (night tour or day tour) in Connect-Transport.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_TourType (@Nullable java.lang.String CT_TourType);
+
+	/**
+	 * Get CT tour type.
+	 * Tour type (night tour or day tour) in Connect-Transport.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getCT_TourType();
+
+	ModelColumn<I_C_Order, Object> COLUMN_CT_TourType = new ModelColumn<>(I_C_Order.class, "CT_TourType", null);
+	String COLUMNNAME_CT_TourType = "CT_TourType";
+
+	/**
 	 * Set Accounting Date.
 	 * Accounting Date
 	 *
@@ -1324,6 +1347,7 @@ public interface I_C_Order
 
 	/**
 	 * Set Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: Text
 	 * <br>Mandatory: false
@@ -1333,6 +1357,7 @@ public interface I_C_Order
 
 	/**
 	 * Get Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: Text
 	 * <br>Mandatory: false

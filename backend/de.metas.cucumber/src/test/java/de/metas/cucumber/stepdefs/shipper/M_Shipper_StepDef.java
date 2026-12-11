@@ -40,6 +40,8 @@ import org.compiere.model.I_M_Shipper;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
 
+import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalTime;
 
 @RequiredArgsConstructor
@@ -137,6 +139,13 @@ public class M_Shipper_StepDef
 		row.getAsOptionalString(I_M_Shipper.COLUMNNAME_PriorityRule)
 				.map(StringUtils::trimBlankToNull)
 				.ifPresent(record::setPriorityRule);
+		row.getAsOptionalBoolean(I_M_Shipper.COLUMNNAME_IsCT_Enabled).ifPresent(record::setIsCT_Enabled);
+		row.getAsOptionalLocalTime(I_M_Shipper.COLUMNNAME_CT_SendStartTime).map(M_Shipper_StepDef::toTimeOfDay).ifPresent(record::setCT_SendStartTime);
+		row.getAsOptionalLocalTime(I_M_Shipper.COLUMNNAME_CT_CutOffTime).map(M_Shipper_StepDef::toTimeOfDay).ifPresent(record::setCT_CutOffTime);
+		row.getAsOptionalInt(I_M_Shipper.COLUMNNAME_CT_FinalSendDelayMin).ifPresent(record::setCT_FinalSendDelayMin);
+		row.getAsOptionalInt(I_M_Shipper.COLUMNNAME_CT_FinalSendRetryMin).ifPresent(record::setCT_FinalSendRetryMin);
+		row.getAsOptionalInt(I_M_Shipper.COLUMNNAME_CT_FinalSendDeadlineMin).ifPresent(record::setCT_FinalSendDeadlineMin);
+		row.getAsOptionalString(I_M_Shipper.COLUMNNAME_CT_DeliveryAgreementText).ifPresent(record::setCT_DeliveryAgreementText);
 
 		InterfaceWrapperHelper.save(record);
 
@@ -153,6 +162,11 @@ public class M_Shipper_StepDef
 	 *   <b>Identifier</b> — (required, identifier-ref) alias from a prior {@code contains M_Shippers}<br>
 	 *   <b>PriorityRule</b> — (optional) the shipper's new priority rule code (1=Urgent, 3=High, 5=Medium,
 	 *     7=Low, 9=Minor)<br>
+	 *   <b>IsCT_Enabled</b> — (optional) whether the shipper sends its orders to Connect-Transport<br>
+	 *   <b>CT_SendStartTime</b>, <b>CT_CutOffTime</b> — (optional) Connect-Transport send start and cut-off, time of day {@code HH:mm}<br>
+	 *   <b>CT_FinalSendDelayMin</b>, <b>CT_FinalSendRetryMin</b>, <b>CT_FinalSendDeadlineMin</b> — (optional) Connect-Transport final send
+	 *     delay after the cut-off, retry interval and deadline after the cut-off, in minutes<br>
+	 *   <b>CT_DeliveryAgreementText</b> — (optional) the shipper's delivery agreement text sent to Connect-Transport<br>
 	 * @cucumber.depends StepDefData: M_Shipper_StepDefData
 	 * @cucumber.example
 	 * <pre>
@@ -174,10 +188,22 @@ public class M_Shipper_StepDef
 		row.getAsOptionalString(I_M_Shipper.COLUMNNAME_PriorityRule)
 				.map(StringUtils::trimBlankToNull)
 				.ifPresent(record::setPriorityRule);
+		row.getAsOptionalBoolean(I_M_Shipper.COLUMNNAME_IsCT_Enabled).ifPresent(record::setIsCT_Enabled);
+		row.getAsOptionalLocalTime(I_M_Shipper.COLUMNNAME_CT_SendStartTime).map(M_Shipper_StepDef::toTimeOfDay).ifPresent(record::setCT_SendStartTime);
+		row.getAsOptionalLocalTime(I_M_Shipper.COLUMNNAME_CT_CutOffTime).map(M_Shipper_StepDef::toTimeOfDay).ifPresent(record::setCT_CutOffTime);
+		row.getAsOptionalInt(I_M_Shipper.COLUMNNAME_CT_FinalSendDelayMin).ifPresent(record::setCT_FinalSendDelayMin);
+		row.getAsOptionalInt(I_M_Shipper.COLUMNNAME_CT_FinalSendRetryMin).ifPresent(record::setCT_FinalSendRetryMin);
+		row.getAsOptionalInt(I_M_Shipper.COLUMNNAME_CT_FinalSendDeadlineMin).ifPresent(record::setCT_FinalSendDeadlineMin);
+		row.getAsOptionalString(I_M_Shipper.COLUMNNAME_CT_DeliveryAgreementText).ifPresent(record::setCT_DeliveryAgreementText);
 
 		InterfaceWrapperHelper.save(record);
 
 		shipperTable.putOrReplace(row.getAsIdentifier(), record);
 	}
 
+	/** A time-of-day column stores its time on the date 1970-01-01. */
+	private static Timestamp toTimeOfDay(@NonNull final LocalTime time)
+	{
+		return Timestamp.valueOf(LocalDate.of(1970, 1, 1).atTime(time));
+	}
 }

@@ -44,7 +44,7 @@ import java.util.Set;
 
 /**
  * Repository Tables: M_Warehouse, M_Locator
- * Repository Cluster: HUWarehouseDAO, WarehouseDAO, WarehouseRepository
+ * Repository Cluster: HUWarehouseDAO, WarehouseDAO, WarehouseRepository, CTMasterDataRepository (reads M_Warehouse by id in transaction)
  */
 public class HUWarehouseDAO implements IHUWarehouseDAO
 {

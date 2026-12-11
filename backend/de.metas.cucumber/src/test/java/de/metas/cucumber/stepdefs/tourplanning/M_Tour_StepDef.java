@@ -49,6 +49,21 @@ public class M_Tour_StepDef
 	private final M_DeliveryDay_StepDefData deliveryDayTable;
 	private final C_BPartner_Location_StepDefData locationTable;
 
+	/**
+	 * Creates {@link I_M_Tour} records; the name is generated from the identifier.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (optional) alias under which the tour is stored<br>
+	 *   <b>CT_TourType</b> — (optional) Connect-Transport tour type of the tour ({@code N} Nachttour, {@code T} Tagtour)<br>
+	 * @cucumber.depends StepDefData: M_Tour_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Given metasfresh contains M_Tours:
+	 *   | Identifier | CT_TourType |
+	 *   | nightTour  | N           |
+	 * </pre>
+	 */
 	@Given("metasfresh contains M_Tours:")
 	public void metasfresh_contains_M_Tours(@NonNull final DataTable dataTable)
 	{
@@ -79,7 +94,8 @@ public class M_Tour_StepDef
 
 		final I_M_Tour tour = InterfaceWrapperHelper.newInstance(I_M_Tour.class);
 		tour.setName(name);
-			saveRecord(tour);
+		row.getAsOptionalString(I_M_Tour.COLUMNNAME_CT_TourType).ifPresent(tour::setCT_TourType);
+		saveRecord(tour);
 
 		row.getAsOptionalIdentifier().ifPresent(id -> tourTable.putOrReplace(id, tour));
 	}

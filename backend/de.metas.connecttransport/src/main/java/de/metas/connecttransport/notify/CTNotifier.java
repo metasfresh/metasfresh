@@ -1,0 +1,216 @@
+package de.metas.connecttransport.notify;
+
+import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.send.CTDueSend;
+import de.metas.error.IErrorManager;
+import de.metas.error.IssueCreateRequest;
+import de.metas.i18n.AdMessageKey;
+import de.metas.notification.INotificationBL;
+import de.metas.notification.UserNotificationRequest;
+import de.metas.notification.UserNotificationRequest.TargetRecordAction;
+import de.metas.notification.impl.NotificationSeverity;
+import de.metas.security.IRoleDAO;
+import de.metas.security.RoleId;
+import de.metas.user.UserId;
+import de.metas.util.Services;
+import de.metas.util.StringUtils;
+import lombok.NonNull;
+import lombok.extern.slf4j.Slf4j;
+import org.adempiere.service.ISysConfigBL;
+import org.springframework.stereotype.Component;
+
+import javax.annotation.Nullable;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+
+/**
+ * Reports Connect-Transport problems: always an {@code AD_Issue} (English text, for support), plus a translated user notification
+ * ({@code AD_Message}) to every user of the role named by sysconfig {@value #SYSCONFIG_NotifyRoleId}. Without a (valid) role only the
+ * {@code AD_Issue} is written and a warning logged; a notification problem never propagates to the caller.
+ */
+@Component
+@Slf4j
+public class CTNotifier
+{
+	public static final String SYSCONFIG_NotifyRoleId = "de.metas.connecttransport.NotifyRoleId";
+
+	public static final AdMessageKey MSG_UploadFailed = AdMessageKey.of("de.metas.connecttransport.UploadFailed");
+	public static final AdMessageKey MSG_FinalSendDeadlinePassed = AdMessageKey.of("de.metas.connecttransport.FinalSendDeadlinePassed");
+	public static final AdMessageKey MSG_RunNotSendable = AdMessageKey.of("de.metas.connecttransport.RunNotSendable");
+	public static final AdMessageKey MSG_WarehouseWithoutPlaceId = AdMessageKey.of("de.metas.connecttransport.WarehouseWithoutPlaceId");
+	public static final AdMessageKey MSG_OrdersWithoutTourType = AdMessageKey.of("de.metas.connecttransport.OrdersWithoutTourType");
+	public static final AdMessageKey MSG_OrdersReEntered = AdMessageKey.of("de.metas.connecttransport.OrdersReEntered");
+	public static final AdMessageKey MSG_ImportError = AdMessageKey.of("de.metas.connecttransport.ImportError");
+	public static final AdMessageKey MSG_FetchFailed = AdMessageKey.of("de.metas.connecttransport.FetchFailed");
+
+	/** A connect / auth failure repeats at every poll, so it notifies at most once per endpoint in this window. */
+	static final Duration FETCH_FAILED_NOTIFICATION_WINDOW = Duration.ofMinutes(60);
+
+	private final IErrorManager errorManager = Services.get(IErrorManager.class);
+	private final INotificationBL notificationBL = Services.get(INotificationBL.class);
+	private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
+	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+
+	/** Per endpoint name: when the last throttled notification was sent. Per JVM, in memory (accepted limit: restart resets it). */
+	private final Map<String, Instant> lastFetchFailedNotificationByEndpoint = new ConcurrentHashMap<>();
+
+	public void notifyUploadFailed(@NonNull final I_CT_Send send)
+	{
+		final String text = "Connect-Transport send " + send.getDocumentNo() + " failed: " + send.getErrorMsg();
+		report(text, TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()), MSG_UploadFailed, send.getDocumentNo(), send.getErrorMsg());
+	}
+
+	public void notifyFinalSendDeadlinePassed(@NonNull final CTDueSend run)
+	{
+		report("Connect-Transport final send of run " + describe(run) + " has not succeeded before its deadline", null, MSG_FinalSendDeadlinePassed, describe(run));
+	}
+
+	public void notifyNotSendable(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
+	{
+		report("Connect-Transport run " + describe(run) + ": not sendable, delivery address not allowed for Connect-Transport: orders " + join(orderNos), null,
+				MSG_RunNotSendable, describe(run), join(orderNos));
+	}
+
+	public void notifyWarehouseWithoutPlaceId(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
+	{
+		report("Connect-Transport run " + describe(run) + ": not sent, the warehouse has no Connect-Transport place id (depot code, CT_PlaceId): orders " + join(orderNos), null,
+				MSG_WarehouseWithoutPlaceId, describe(run), join(orderNos));
+	}
+
+	public void notifyWithoutTourType(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
+	{
+		report("Connect-Transport run " + describe(run) + ": not sent, neither the order nor the delivery address has a Connect-Transport tour type (CT_TourType): orders " + join(orderNos), null,
+				MSG_OrdersWithoutTourType, describe(run), join(orderNos));
+	}
+
+	public void notifyReEntered(@NonNull final Collection<String> orderNos, @NonNull final Collection<String> waitingRemainderOrderNos)
+	{
+		report("Connect-Transport: orders re-entered for picking: " + join(orderNos) + "; waiting remainders: " + join(waitingRemainderOrderNos), null,
+				MSG_OrdersReEntered, join(orderNos), join(waitingRemainderOrderNos));
+	}
+
+	public void notifyImportError(@NonNull final String text)
+	{
+		report("Connect-Transport import error: " + text, null, MSG_ImportError, text);
+	}
+
+	/**
+	 * @param fileName the file that failed; empty for a connect / auth failure (repeated at every poll, hence throttled)
+	 */
+	public void notifyFetchFailed(@NonNull final String endpointName, @Nullable final String fileName, @NonNull final String errorText)
+	{
+		final String file = StringUtils.trimBlankToNull(fileName);
+		final String fileOrDash = file != null ? file : "-";
+		final String text = "Connect-Transport file fetch / import failed: " + endpointName + " " + fileOrDash + ": " + errorText;
+
+		final boolean notifyUsers = file != null || isFetchFailedNotificationDue(endpointName);
+		report(text, null, notifyUsers, MSG_FetchFailed, endpointName, fileOrDash, errorText);
+	}
+
+	// ------------------------------------------------------------------
+
+	private boolean isFetchFailedNotificationDue(final String endpointName)
+	{
+		final Instant now = SystemTime.asInstant();
+		final boolean[] due = { false };
+		lastFetchFailedNotificationByEndpoint.compute(endpointName, (name, last) -> {
+			if (last == null || !now.isBefore(last.plus(FETCH_FAILED_NOTIFICATION_WINDOW)))
+			{
+				due[0] = true;
+				return now;
+			}
+			return last;
+		});
+		return due[0];
+	}
+
+	private void report(final String issueText, @Nullable final TargetRecordAction target, final AdMessageKey userMessage, final Object... userMessageParams)
+	{
+		report(issueText, target, true, userMessage, userMessageParams);
+	}
+
+	private void report(
+			final String issueText,
+			@Nullable final TargetRecordAction target,
+			final boolean notifyUsers,
+			final AdMessageKey userMessage,
+			final Object... userMessageParams)
+	{
+		log.warn(issueText);
+		createIssue(issueText);
+		if (notifyUsers)
+		{
+			notifyRoleUsers(issueText, target, userMessage, userMessageParams);
+		}
+	}
+
+	private void createIssue(final String text)
+	{
+		try
+		{
+			errorManager.createIssue(IssueCreateRequest.builder()
+					.summary(text)
+					.loggerName(CTNotifier.class.getName())
+					.build());
+		}
+		catch (final Exception ex)
+		{
+			log.warn("Failed creating the AD_Issue for: {}", text, ex);
+		}
+	}
+
+	private void notifyRoleUsers(final String text, @Nullable final TargetRecordAction target, final AdMessageKey userMessage, final Object... userMessageParams)
+	{
+		try
+		{
+			final RoleId roleId = RoleId.ofRepoIdOrNull(sysConfigBL.getIntValue(SYSCONFIG_NotifyRoleId, -1));
+			if (roleId == null)
+			{
+				log.warn("Sysconfig {} is not set: nobody is notified about: {}", SYSCONFIG_NotifyRoleId, text);
+				return;
+			}
+
+			final Set<UserId> userIds = roleDAO.retrieveUserIdsForRoleId(roleId);
+			if (userIds.isEmpty())
+			{
+				log.warn("Role {} (sysconfig {}) has no users: nobody is notified about: {}", roleId, SYSCONFIG_NotifyRoleId, text);
+				return;
+			}
+
+			final List<UserNotificationRequest> requests = userIds.stream()
+					.map(userId -> UserNotificationRequest.builder()
+							.recipientUserId(userId)
+							.subjectPlain("Connect-Transport") // product name, the same in every language
+							.contentADMessage(userMessage)
+							.contentADMessageParams(Arrays.asList(userMessageParams))
+							.severity(NotificationSeverity.Error)
+							.important(true)
+							.targetAction(target)
+							.build())
+					.collect(Collectors.toList());
+			notificationBL.sendAfterCommit(requests);
+		}
+		catch (final Exception ex)
+		{
+			log.warn("Failed notifying the role users about: {}", text, ex);
+		}
+	}
+
+	private static String describe(final CTDueSend run)
+	{
+		return run.getRunDate() + " " + run.getTourType().getCode();
+	}
+
+	private static String join(final Collection<String> values)
+	{
+		return values.isEmpty() ? "-" : String.join(", ", values);
+	}
+}

@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_C_Order extends org.compiere.model.PO implements I_C_Order, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -1027239543L;
+	private static final long serialVersionUID = 1369393361L;
 
     /** Standard Constructor */
     public X_C_Order (final Properties ctx, final int C_Order_ID, @Nullable final String trxName)
@@ -830,6 +830,27 @@ public class X_C_Order extends org.compiere.model.PO implements I_C_Order, org.c
 	public java.lang.String getCreateNewFromProposal() 
 	{
 		return get_ValueAsString(COLUMNNAME_CreateNewFromProposal);
+	}
+
+	/** 
+	 * CT_TourType AD_Reference_ID=542162
+	 * Reference name: CT Tour Type
+	 */
+	public static final int CT_TOURTYPE_AD_Reference_ID=542162;
+	/** N = N */
+	public static final String CT_TOURTYPE_N = "N";
+	/** T = T */
+	public static final String CT_TOURTYPE_T = "T";
+	@Override
+	public void setCT_TourType (final @Nullable java.lang.String CT_TourType)
+	{
+		set_Value (COLUMNNAME_CT_TourType, CT_TourType);
+	}
+
+	@Override
+	public java.lang.String getCT_TourType() 
+	{
+		return get_ValueAsString(COLUMNNAME_CT_TourType);
 	}
 
 	@Override

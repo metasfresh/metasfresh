@@ -1,0 +1,18 @@
+[
+  {
+    "stopKey": "20261206-N-1000009-D-0-12345",
+    "runDate": "2026-12-06", "deliveryDate": "2026-12-06", "tourType": "N", "direction": "D",
+    "weightKg": 10, "space": 1,
+    "depotName": "Depot Nord", "depotAddress1": "Musterstrasse 1", "depotPostal": "12345", "depotCity": "Musterstadt", "depotCountryCode": "DE",
+    "depotPlaceId": "0-12345", "depotTimeEarliest": "16:00", "depotTimeLatest": "17:00",
+    "customerNo": "10009", "customerName": "Probe Reifen GmbH",
+    "address1": "Beispielweg 9", "postal": "54321", "city": "Beispieldorf", "countryCode": "DE",
+    "latitude": 48.13724, "longitude": 11.56309,
+    "orderNos": ["7000009"],
+    "priceInItemText": false,
+    "items": [
+      { "shipmentScheduleId": 600009, "orderNo": "7000009", "orderReference": "7000009", "qty": 1, "productNo": "90000009", "productName": "SENSOR TPMS",
+        "gtin": "4000000000099", "unitGrossWeightKg": 0, "spaceQty": 1 }
+    ]
+  }
+]

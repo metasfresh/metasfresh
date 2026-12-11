@@ -3,6 +3,7 @@ package de.metas.handlingunits.picking.job.repository;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterables;
 import de.metas.bpartner.BPartnerId;
 import de.metas.dao.ValueRestriction;
 import de.metas.document.DocumentNoFilter;
@@ -27,6 +28,7 @@ import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.IQueryFilter;
 import org.adempiere.ad.dao.impl.InSubQueryFilter;
+import org.adempiere.ad.persistence.TableModelLoader;
 import org.adempiere.service.ClientId;
 import org.adempiere.warehouse.WarehouseId;
 import org.compiere.Adempiere;
@@ -97,6 +99,29 @@ public class PickingJobRepository
 				.addInSubQueryFilter(I_M_Picking_Job_Line.COLUMNNAME_M_Picking_Job_ID, I_M_Picking_Job.COLUMNNAME_M_Picking_Job_ID, inProgressJobsQuery)
 				.create()
 				.listDistinctAsImmutableSet(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, ShipmentScheduleId.class);
+	}
+
+	/**
+	 * The subset of the given shipment schedules that have an active {@link I_M_Picking_Job_Line}, whatever the status of its picking job.
+	 */
+	public ImmutableSet<ShipmentScheduleId> retrieveScheduleIdsWithPickingJobLine(@NonNull final Collection<ShipmentScheduleId> scheduleIds)
+	{
+		if (scheduleIds.isEmpty())
+		{
+			return ImmutableSet.of();
+		}
+
+		final ImmutableSet.Builder<ShipmentScheduleId> result = ImmutableSet.builder();
+		for (final List<ShipmentScheduleId> chunk : Iterables.partition(ImmutableSet.copyOf(scheduleIds), TableModelLoader.MAX_IDS_PER_QUERY))
+		{
+			result.addAll(queryBL
+					.createQueryBuilder(I_M_Picking_Job_Line.class)
+					.addInArrayFilter(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, chunk)
+					.addOnlyActiveRecordsFilter()
+					.create()
+					.listDistinctAsImmutableSet(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, ShipmentScheduleId.class));
+		}
+		return result.build();
 	}
 
 	/**

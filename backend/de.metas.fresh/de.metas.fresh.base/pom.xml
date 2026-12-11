@@ -386,6 +386,12 @@
 		</dependency>
 
 		<dependency>
+			<groupId>de.metas.connecttransport</groupId>
+			<artifactId>de.metas.connecttransport</artifactId>
+			<version>${metasfresh.version}</version>
+		</dependency>
+
+		<dependency>
 			<groupId>de.metas.pos</groupId>
 			<artifactId>de.metas.pos.base</artifactId>
 			<version>${metasfresh.version}</version>

@@ -663,6 +663,8 @@ public class M_Delivery_Planning_StepDef
 	 *   there is no shipment process driven in these scenarios, so the figure is set directly<br>
 	 *   <b>ActualDischargeQuantity</b> — (optional) new {@code ActualDischargeQuantity} to seed a partial receipt
 	 *   before a split - there is no receipt process driven in these scenarios, so the figure is set directly<br>
+	 *   <b>CT_Status</b>, <b>CT_StopSeqNo</b>, <b>CT_ResultText</b> — (optional) the Connect-Transport result of the planning
+	 *   (status, e.g. {@code D} delivered, stop sequence number, result text), as the Connect-Transport result import writes it<br>
 	 * @cucumber.depends StepDefData: M_Delivery_Planning_StepDefData, M_Shipper_StepDefData
 	 * @cucumber.example
 	 * <pre>
@@ -696,6 +698,10 @@ public class M_Delivery_Planning_StepDef
 
 			row.getAsOptionalBigDecimal(I_M_Delivery_Planning.COLUMNNAME_ActualDischargeQuantity)
 					.ifPresent(deliveryPlanning::setActualDischargeQuantity);
+
+			row.getAsOptionalString(I_M_Delivery_Planning.COLUMNNAME_CT_Status).ifPresent(deliveryPlanning::setCT_Status);
+			row.getAsOptionalInt(I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo).ifPresent(deliveryPlanning::setCT_StopSeqNo);
+			row.getAsOptionalString(I_M_Delivery_Planning.COLUMNNAME_CT_ResultText).ifPresent(deliveryPlanning::setCT_ResultText);
 
 			saveRecord(deliveryPlanning);
 		});

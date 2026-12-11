@@ -1,10 +1,16 @@
 package de.metas.rest_api.invoicecandidates.impl;
 
+import com.google.common.annotations.VisibleForTesting;
+import com.google.common.collect.ImmutableSet;
 import de.metas.common.rest_api.common.JsonExternalId;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
+import de.metas.inoutcandidate.api.IShipmentSchedulePA;
+import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.invoicecandidate.api.IInvoiceCandBL;
 import de.metas.invoicecandidate.api.IInvoiceCandDAO;
 import de.metas.invoicecandidate.api.InvoiceCandidateMultiQuery;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
+import de.metas.order.OrderLineId;
 import de.metas.rest_api.invoicecandidates.request.JsonCloseInvoiceCandidatesRequest;
 import de.metas.rest_api.invoicecandidates.response.JsonCloseInvoiceCandidatesResponse;
 import de.metas.rest_api.invoicecandidates.response.JsonCloseInvoiceCandidatesResponseItem;
@@ -15,6 +21,7 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.trx.api.ITrxManager;
+import org.adempiere.exceptions.AdempiereException;
 import org.compiere.util.Env;
 import org.springframework.stereotype.Service;
 
@@ -49,6 +56,7 @@ public class CloseInvoiceCandidatesService
 	private final IInvoiceCandDAO invoiceCandDAO = Services.get(IInvoiceCandDAO.class);
 	private final ITrxManager trxManager = Services.get(ITrxManager.class);
 	private final transient IInvoiceCandBL invoiceCandBL = Services.get(IInvoiceCandBL.class);
+	@NonNull private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 
 	@NonNull
 	private final InvoiceJsonConverters invoiceJsonConverters;
@@ -67,19 +75,35 @@ public class CloseInvoiceCandidatesService
 
 	}
 
-	private List<JsonCloseInvoiceCandidatesResponseItem> closeInvoiceCandidateRecords(final List<I_C_Invoice_Candidate> invoiceCandidateRecords)
+	@VisibleForTesting
+	List<JsonCloseInvoiceCandidatesResponseItem> closeInvoiceCandidateRecords(final List<I_C_Invoice_Candidate> invoiceCandidateRecords)
 	{
+		final ImmutableSet<OrderLineId> orderLineIdsWithCTLockedOpenSchedule = retrieveOrderLineIdsWithCTLockedOpenSchedule(invoiceCandidateRecords);
+
 		final List<JsonCloseInvoiceCandidatesResponseItem> responseItems = new ArrayList<>();
 
 		for (final I_C_Invoice_Candidate invoiceCandidateRecord : invoiceCandidateRecords)
 		{
-			trxManager.runInNewTrx(() -> responseItems.add(closeInvoiceCandidateRecord(invoiceCandidateRecord)));
+			trxManager.runInNewTrx(() -> responseItems.add(closeInvoiceCandidateRecord(invoiceCandidateRecord, orderLineIdsWithCTLockedOpenSchedule)));
 		}
 
 		return responseItems;
 	}
 
-	private JsonCloseInvoiceCandidatesResponseItem closeInvoiceCandidateRecord(final I_C_Invoice_Candidate invoiceCandidateRecord)
+	/**
+	 * One query for the whole request: closing a sales candidate closes its shipment schedules, and an external close request must
+	 * not close one locked by the Connect-Transport final send (like the user process {@code C_Invoice_Candidate_Close}).
+	 */
+	private ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull final List<I_C_Invoice_Candidate> invoiceCandidateRecords)
+	{
+		return shipmentScheduleBL.retrieveOrderLineIdsWithCTLockedOpenSchedule(invoiceCandidateRecords.stream()
+				.map(record -> InvoiceCandidateId.ofRepoId(record.getC_Invoice_Candidate_ID()))
+				.collect(ImmutableSet.toImmutableSet()));
+	}
+
+	private JsonCloseInvoiceCandidatesResponseItem closeInvoiceCandidateRecord(
+			@NonNull final I_C_Invoice_Candidate invoiceCandidateRecord,
+			@NonNull final ImmutableSet<OrderLineId> orderLineIdsWithCTLockedOpenSchedule)
 	{
 		final String adLanguage = Env.getADLanguageOrBaseLanguage();
 
@@ -91,6 +115,10 @@ public class CloseInvoiceCandidatesService
 
 		try
 		{
+			if (orderLineIdsWithCTLockedOpenSchedule.contains(OrderLineId.ofRepoIdOrNull(invoiceCandidateRecord.getC_OrderLine_ID())))
+			{
+				throw new AdempiereException(IShipmentSchedulePA.MSG_CT_LOCKED_BY_FINAL_SEND);
+			}
 			invoiceCandBL.closeInvoiceCandidate(invoiceCandidateRecord);
 			responseItemBuilder.status(JsonCloseInvoiceCandidatesResponseItem.CloseInvoiceCandidateStatus.Closed);
 		}

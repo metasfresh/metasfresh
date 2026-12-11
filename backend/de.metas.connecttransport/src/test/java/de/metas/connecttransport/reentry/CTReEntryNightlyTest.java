@@ -1,0 +1,411 @@
+package de.metas.connecttransport.reentry;
+
+import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
+import de.metas.connecttransport.send.CTPlanningEnsurer;
+import de.metas.connecttransport.send.CTRunLock;
+import de.metas.connecttransport.send.CTTourInstanceRepository;
+import de.metas.connecttransport.send.CTTourType;
+import de.metas.deliveryplanning.DeliveryPlanningService;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.shipping.TransportDirection;
+import de.metas.tourplanning.model.I_M_Tour;
+import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.tourplanning.model.TourInstanceId;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_C_Order;
+import org.compiere.model.I_C_UOM;
+import org.compiere.model.I_M_Delivery_Planning;
+import org.compiere.model.I_M_Product;
+import org.compiere.model.X_M_Delivery_Planning;
+import org.compiere.util.TimeUtil;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
+import static org.adempiere.model.InterfaceWrapperHelper.refresh;
+import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+
+/**
+ * Nightly re-entry of open orders of past runs. The run date X is a Monday, 2026-12-07; the nightly run of day D happens at 02:00 of D.
+ * Day tour: delivered on its delivery date, so it is over from the night of delivery date + 1. Night tour: delivery date = X + 1 (the goods
+ * arrive the morning of X + 1), so it is over from the night of X + 2.
+ */
+public class CTReEntryNightlyTest
+{
+	private static final LocalDate X = LocalDate.of(2026, 12, 7);
+
+	private CTNotifier notifier;
+	private CTReEntryNightlyService service;
+	private CTRunLock runLock;
+	private I_C_UOM uom;
+	private I_M_Product product;
+	private int orderCounter = 0;
+
+	@BeforeEach
+	public void init()
+	{
+		AdempiereTestHelper.get().init();
+		notifier = Mockito.mock(CTNotifier.class);
+		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(Mockito.mock(DeliveryPlanningService.class), new CTDeliveryPlanningRepository());
+		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
+		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(runLock, new CTDeliveryPlanningRepository()), notifier, runLock, new CTDeliveryPlanningRepository());
+
+		uom = newInstance(I_C_UOM.class);
+		saveRecord(uom);
+		product = newInstance(I_M_Product.class);
+		product.setC_UOM_ID(uom.getC_UOM_ID());
+		saveRecord(product);
+	}
+
+	// ---------------------------------------------------------------- day tour: delivery date X
+
+	@Test
+	public void dayTour_notResetTheNightOfTheDeliveryDate()
+	{
+		final Fixture f = sent(CTTourType.DAY, X);
+
+		service.reEnterOpenOrdersOfPastRuns(X);
+		assertNotReset(f);
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	@Test
+	public void dayTour_notResetTheNightBeforeTheDeliveryDateEnded()
+	{
+		final Fixture f = sent(CTTourType.DAY, X);
+
+		service.reEnterOpenOrdersOfPastRuns(X.minusDays(1));
+		assertNotReset(f);
+	}
+
+	@Test
+	public void dayTour_resetTheNightAfterTheDeliveryDate()
+	{
+		final Fixture f = sent(CTTourType.DAY, X);
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
+
+		assertReset(f);
+		Mockito.verify(notifier).notifyReEntered(ImmutableList.of("SO-1"), ImmutableList.of());
+	}
+
+	@Test
+	public void dayTour_stillResetLaterOn()
+	{
+		final Fixture f = sent(CTTourType.DAY, X);
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(5));
+
+		assertReset(f);
+	}
+
+	// ---------------------------------------------------------------- night tour: delivery date = X + 1
+
+	@Test
+	public void nightTour_notResetTheNightAfterTheRun_goodsArriveThatMorning()
+	{
+		final Fixture f = sent(CTTourType.NIGHT, X.plusDays(1));
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
+
+		assertNotReset(f);
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	@Test
+	public void nightTour_resetTheNightOfXPlus2()
+	{
+		final Fixture f = sent(CTTourType.NIGHT, X.plusDays(1));
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(2));
+
+		assertReset(f);
+		Mockito.verify(notifier).notifyReEntered(ImmutableList.of("SO-1"), ImmutableList.of());
+	}
+
+	@Test
+	public void nightTour_notResetTheNightOfTheRunItself()
+	{
+		final Fixture f = sent(CTTourType.NIGHT, X.plusDays(1));
+
+		service.reEnterOpenOrdersOfPastRuns(X);
+
+		assertNotReset(f);
+	}
+
+	// ---------------------------------------------------------------- other conditions
+
+	@Test
+	public void notFinallySent_notReset()
+	{
+		final Fixture f = sent(CTTourType.DAY, X);
+		f.planning.setIsCT_FinalSent(false);
+		saveRecord(f.planning);
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(3));
+
+		assertThat(f.planning.getCT_StopKey()).isEqualTo("KEY-1");
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	@Test
+	public void completelyDelivered_notReset()
+	{
+		final Fixture f = sent(CTTourType.DAY, X, 4, 4);
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(3));
+
+		assertNotReset(f);
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	@Test
+	public void processedOrClosedSchedule_notReset()
+	{
+		final Fixture processed = sent(CTTourType.DAY, X);
+		processed.schedule.setProcessed(true);
+		saveRecord(processed.schedule);
+		final Fixture closed = sent(CTTourType.DAY, X);
+		closed.schedule.setIsClosed(true);
+		saveRecord(closed.schedule);
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(3));
+
+		assertNotReset(processed);
+		assertNotReset(closed);
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	@Test
+	public void processedSchedule_planningIsNotEvenScanned()
+	{
+		final Fixture open = sent(CTTourType.DAY, X);
+		final Fixture processed = sent(CTTourType.DAY, X);
+		processed.schedule.setProcessed(true);
+		saveRecord(processed.schedule);
+		final Fixture processedDelivered = sent(CTTourType.DAY, X, 4, 2);
+		processedDelivered.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		saveRecord(processedDelivered.planning);
+		processedDelivered.schedule.setProcessed(true);
+		saveRecord(processedDelivered.schedule);
+		final Fixture openDelivered = sent(CTTourType.DAY, X, 4, 2);
+		openDelivered.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		saveRecord(openDelivered.planning);
+
+		assertThat(new CTDeliveryPlanningRepository().getFinallySentOfUnprocessedSchedules())
+				.extracting(I_M_Delivery_Planning::getM_Delivery_Planning_ID)
+				.contains(open.planning.getM_Delivery_Planning_ID(), openDelivered.planning.getM_Delivery_Planning_ID())
+				.doesNotContain(processed.planning.getM_Delivery_Planning_ID(), processedDelivered.planning.getM_Delivery_Planning_ID());
+		assertThat(new CTDeliveryPlanningRepository().getDeliveredOfUnprocessedSchedules())
+				.extracting(I_M_Delivery_Planning::getM_Delivery_Planning_ID)
+				.containsExactly(openDelivered.planning.getM_Delivery_Planning_ID());
+	}
+
+	@Test
+	public void olderPlanningOfTheSchedule_isNotCurrent_notReset()
+	{
+		final Fixture f = sent(CTTourType.DAY, X);
+		newPlanning(f.schedule, CTTourType.DAY, null, null, false); // newer, current planning without CT data
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(3));
+
+		assertNotReset(f);
+	}
+
+	// ---------------------------------------------------------------- delivered + open: waiting remainder
+
+	@Test
+	public void deliveredAndOpen_notReset_butListedAsWaitingRemainder()
+	{
+		final Fixture f = sent(CTTourType.DAY, X, 4, 2);
+		f.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		saveRecord(f.planning);
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(3));
+
+		refresh(f.planning);
+		assertThat(f.planning.isCT_FinalSent()).isTrue();
+		assertThat(f.planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(f.planning.getCT_StopKey()).isEqualTo("KEY-1");
+		Mockito.verify(notifier).notifyReEntered(ImmutableList.of(), ImmutableList.of("SO-1"));
+	}
+
+	@Test
+	public void nightWithOnlyAWaitingRemainder_notifies_evenBeforeTheDeliveryDayIsOver()
+	{
+		final Fixture f = sent(CTTourType.NIGHT, X.plusDays(1), 4, 2);
+		f.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		saveRecord(f.planning);
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
+
+		Mockito.verify(notifier).notifyReEntered(ImmutableList.of(), ImmutableList.of("SO-1"));
+	}
+
+	@Test
+	public void deliveredAndCompletelyShipped_isNoWaitingRemainder()
+	{
+		final Fixture f = sent(CTTourType.DAY, X, 4, 4);
+		f.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		saveRecord(f.planning);
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(3));
+
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	@Test
+	public void resetAndWaitingRemainder_oneNotificationWithBothLists()
+	{
+		final Fixture toReset = sent(CTTourType.DAY, X); // SO-1
+		final Fixture waiting = sent(CTTourType.DAY, X, 4, 2); // SO-2
+		waiting.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		saveRecord(waiting.planning);
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
+
+		assertReset(toReset);
+		Mockito.verify(notifier, Mockito.times(1)).notifyReEntered(any(), any());
+		Mockito.verify(notifier).notifyReEntered(ImmutableList.of("SO-1"), ImmutableList.of("SO-2"));
+	}
+
+	@Test
+	public void nothingToDo_noNotification()
+	{
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(3));
+
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
+	// ---------------------------------------------------------------- lock stays, flag N
+
+	@Test
+	public void reset_keepsTheLock()
+	{
+		final Fixture f = sent(CTTourType.DAY, X);
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
+
+		refresh(f.schedule);
+		assertThat(f.schedule.isCT_Locked()).isTrue();
+	}
+
+	// ---------------------------------------------------------------- run lock
+
+	/**
+	 * The re-entry decides under the lock of the planning's run: a back-office release of the order that commits while the nightly re-entry
+	 * waits for that lock is not re-entered (and not reported) a second time.
+	 */
+	@Test
+	public void decidesOnThePlanningAsReadAfterTheRunLock()
+	{
+		final Fixture f = sent(CTTourType.DAY, X);
+		f.planning.setCT_RunDate(TimeUtil.asTimestamp(X));
+		saveRecord(f.planning);
+		final I_M_Tour dayTour = newInstance(I_M_Tour.class);
+		dayTour.setCT_TourType(CTTourType.DAY.getCode());
+		saveRecord(dayTour);
+		final I_M_Tour_Instance run = newInstance(I_M_Tour_Instance.class);
+		run.setM_Tour_ID(dayTour.getM_Tour_ID());
+		run.setDeliveryDate(TimeUtil.asTimestamp(X));
+		saveRecord(run);
+		Mockito.doAnswer(invocation -> {
+			final I_M_Delivery_Planning released = InterfaceWrapperHelper.load(f.planning.getM_Delivery_Planning_ID(), I_M_Delivery_Planning.class);
+			released.setIsCT_FinalSent(false);
+			released.setCT_StopKey(null);
+			released.setCT_RunDate(null);
+			released.setCT_ReEntryFromRunDate(TimeUtil.asTimestamp(X));
+			released.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
+			saveRecord(released);
+			return invocation.callRealMethod();
+		}).when(runLock).lockById(ArgumentMatchers.any(TourInstanceId.class));
+
+		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
+
+		Mockito.verify(runLock).lockById(TourInstanceId.ofRepoId(run.getM_Tour_Instance_ID()));
+		Mockito.verifyZeroInteractions(notifier);
+		refresh(f.planning);
+		assertThat(f.planning.getCT_ReEntryFromRunDate()).as("the release's state stays").isEqualTo(TimeUtil.asTimestamp(X));
+	}
+
+	// ---------------------------------------------------------------- helpers
+
+	private static void assertReset(final Fixture f)
+	{
+		refresh(f.planning);
+		assertThat(f.planning.isCT_FinalSent()).isFalse();
+		assertThat(f.planning.getCT_StopKey()).isNull();
+		assertThat(f.planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
+	}
+
+	private static void assertNotReset(final Fixture f)
+	{
+		refresh(f.planning);
+		assertThat(f.planning.isCT_FinalSent()).isTrue();
+		assertThat(f.planning.getCT_StopKey()).isEqualTo("KEY-1");
+	}
+
+	private Fixture sent(final CTTourType tourType, final LocalDate deliveryDate)
+	{
+		return sent(tourType, deliveryDate, 4, 0);
+	}
+
+	/** A finally sent, locked schedule; planning status {@code P}. */
+	private Fixture sent(final CTTourType tourType, final LocalDate deliveryDate, final int qtyOrdered, final int qtyDelivered)
+	{
+		final I_C_Order order = newInstance(I_C_Order.class);
+		order.setDocumentNo("SO-" + (++orderCounter));
+		saveRecord(order);
+
+		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
+		schedule.setC_Order_ID(order.getC_Order_ID());
+		schedule.setM_Product_ID(product.getM_Product_ID());
+		schedule.setQtyOrdered_Calculated(BigDecimal.valueOf(qtyOrdered));
+		schedule.setQtyDelivered(BigDecimal.valueOf(qtyDelivered));
+		schedule.setIsCT_Locked(true);
+		saveRecord(schedule);
+
+		return new Fixture(schedule, newPlanning(schedule, tourType, deliveryDate, "KEY-1", true));
+	}
+
+	private static I_M_Delivery_Planning newPlanning(
+			final I_M_ShipmentSchedule schedule,
+			final CTTourType tourType,
+			final LocalDate deliveryDate,
+			final String stopKey,
+			final boolean finalSent)
+	{
+		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);
+		planning.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
+		planning.setTransportDirection(TransportDirection.Outgoing.getCode());
+		planning.setCT_TourType(tourType.getCode());
+		planning.setCT_StopKey(stopKey);
+		planning.setCT_DeliveryDate(deliveryDate != null ? TimeUtil.asTimestamp(deliveryDate) : null);
+		planning.setIsCT_FinalSent(finalSent);
+		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
+		saveRecord(planning);
+		return planning;
+	}
+
+	private static class Fixture
+	{
+		final I_M_ShipmentSchedule schedule;
+		final I_M_Delivery_Planning planning;
+
+		Fixture(final I_M_ShipmentSchedule schedule, final I_M_Delivery_Planning planning)
+		{
+			this.schedule = schedule;
+			this.planning = planning;
+		}
+	}
+}

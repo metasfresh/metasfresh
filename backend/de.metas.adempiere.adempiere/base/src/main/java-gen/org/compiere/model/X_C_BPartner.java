@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_C_BPartner extends org.compiere.model.PO implements I_C_BPartner, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -739720807L;
+	private static final long serialVersionUID = 1117592205L;
 
     /** Standard Constructor */
     public X_C_BPartner (final Properties ctx, final int C_BPartner_ID, @Nullable final String trxName)
@@ -1141,6 +1141,18 @@ public class X_C_BPartner extends org.compiere.model.PO implements I_C_BPartner,
 	}
 
 	@Override
+	public void setIsCT_PriceInItemText (final boolean IsCT_PriceInItemText)
+	{
+		set_Value (COLUMNNAME_IsCT_PriceInItemText, IsCT_PriceInItemText);
+	}
+
+	@Override
+	public boolean isCT_PriceInItemText() 
+	{
+		return get_ValueAsBoolean(COLUMNNAME_IsCT_PriceInItemText);
+	}
+
+	@Override
 	public void setIsCustomer (final boolean IsCustomer)
 	{
 		set_Value (COLUMNNAME_IsCustomer, IsCustomer);
@@ -1387,6 +1399,18 @@ public class X_C_BPartner extends org.compiere.model.PO implements I_C_BPartner,
 	public boolean isShippingNotificationEmail() 
 	{
 		return get_ValueAsBoolean(COLUMNNAME_IsShippingNotificationEmail);
+	}
+
+	@Override
+	public void setIsShowCustomsTariffNumber (final boolean IsShowCustomsTariffNumber)
+	{
+		set_Value (COLUMNNAME_IsShowCustomsTariffNumber, IsShowCustomsTariffNumber);
+	}
+
+	@Override
+	public boolean isShowCustomsTariffNumber() 
+	{
+		return get_ValueAsBoolean(COLUMNNAME_IsShowCustomsTariffNumber);
 	}
 
 	@Override
@@ -2202,6 +2226,30 @@ public class X_C_BPartner extends org.compiere.model.PO implements I_C_BPartner,
 	}
 
 	@Override
+	public void setPublicAuthoritySiret (final @Nullable java.lang.String PublicAuthoritySiret)
+	{
+		set_Value (COLUMNNAME_PublicAuthoritySiret, PublicAuthoritySiret);
+	}
+
+	@Override
+	public java.lang.String getPublicAuthoritySiret() 
+	{
+		return get_ValueAsString(COLUMNNAME_PublicAuthoritySiret);
+	}
+
+	@Override
+	public void setPublicProcurementServiceCode (final @Nullable java.lang.String PublicProcurementServiceCode)
+	{
+		set_Value (COLUMNNAME_PublicProcurementServiceCode, PublicProcurementServiceCode);
+	}
+
+	@Override
+	public java.lang.String getPublicProcurementServiceCode() 
+	{
+		return get_ValueAsString(COLUMNNAME_PublicProcurementServiceCode);
+	}
+
+	@Override
 	public void setQMSCertificateCustomer (final boolean QMSCertificateCustomer)
 	{
 		set_Value (COLUMNNAME_QMSCertificateCustomer, QMSCertificateCustomer);
@@ -2465,6 +2513,18 @@ public class X_C_BPartner extends org.compiere.model.PO implements I_C_BPartner,
 	public java.lang.String getShortDescription() 
 	{
 		return get_ValueAsString(COLUMNNAME_ShortDescription);
+	}
+
+	@Override
+	public void setSiren (final @Nullable java.lang.String Siren)
+	{
+		set_Value (COLUMNNAME_Siren, Siren);
+	}
+
+	@Override
+	public java.lang.String getSiren() 
+	{
+		return get_ValueAsString(COLUMNNAME_Siren);
 	}
 
 	@Override

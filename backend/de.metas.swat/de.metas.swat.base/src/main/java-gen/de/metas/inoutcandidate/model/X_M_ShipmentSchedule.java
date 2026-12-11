@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_M_ShipmentSchedule extends org.compiere.model.PO implements I_M_ShipmentSchedule, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 558044016L;
+	private static final long serialVersionUID = -931020728L;
 
     /** Standard Constructor */
     public X_M_ShipmentSchedule (final Properties ctx, final int M_ShipmentSchedule_ID, @Nullable final String trxName)
@@ -867,8 +867,16 @@ public class X_M_ShipmentSchedule extends org.compiere.model.PO implements I_M_S
 	public static final String DOCSUBTYPE_PaymentServiceProviderInvoice = "SI";
 	/** CallOrder = CAO */
 	public static final String DOCSUBTYPE_CallOrder = "CAO";
+	/** Delivery Instruction = DI */
+	public static final String DOCSUBTYPE_DeliveryInstruction = "DI";
+	/** InventoryShortageDocument = ISD */
+	public static final String DOCSUBTYPE_InventoryShortageDocument = "ISD";
+	/** InventoryOverageDocument = IOD */
+	public static final String DOCSUBTYPE_InventoryOverageDocument = "IOD";
 	/** Order on Commission = OOC */
 	public static final String DOCSUBTYPE_OrderOnCommission = "OOC";
+	/** PaymentBonusCreditMemo = PB */
+	public static final String DOCSUBTYPE_PaymentBonusCreditMemo = "PB";
 	@Override
 	public void setDocSubType (final @Nullable java.lang.String DocSubType)
 	{
@@ -1006,6 +1014,30 @@ public class X_M_ShipmentSchedule extends org.compiere.model.PO implements I_M_S
 	public boolean isClosed() 
 	{
 		return get_ValueAsBoolean(COLUMNNAME_IsClosed);
+	}
+
+	@Override
+	public void setIsCT_Locked (final boolean IsCT_Locked)
+	{
+		set_Value (COLUMNNAME_IsCT_Locked, IsCT_Locked);
+	}
+
+	@Override
+	public boolean isCT_Locked() 
+	{
+		return get_ValueAsBoolean(COLUMNNAME_IsCT_Locked);
+	}
+
+	@Override
+	public void setIsCT_Relevant (final boolean IsCT_Relevant)
+	{
+		set_Value (COLUMNNAME_IsCT_Relevant, IsCT_Relevant);
+	}
+
+	@Override
+	public boolean isCT_Relevant() 
+	{
+		return get_ValueAsBoolean(COLUMNNAME_IsCT_Relevant);
 	}
 
 	@Override

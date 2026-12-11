@@ -118,6 +118,10 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 	@VisibleForTesting
 	static final String ScriptedExportConversion_OkCallback_EP_ID = "ScriptedExportConversionOkCallbackEPId";
 
+	/** Node ID for the single-send SFTP /ok success-callback toD, used by AdviceWith in tests. */
+	@VisibleForTesting
+	static final String ScriptedExportConversion_OkCallback_SFTP_EP_ID = "ScriptedExportConversionOkCallbackSftpEPId";
+
 	/** Node ID for the fan-out /ok success-callback toD, used by AdviceWith in tests. */
 	@VisibleForTesting
 	static final String ScriptedExportConversion_FanOutOkCallback_EP_ID = "ScriptedExportConversionFanOutOkCallbackEPId";
@@ -213,9 +217,26 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 						.when(header(HEADER_TRANSPORT_TYPE).isEqualTo(TRANSPORT_TYPE_SFTP))
 							.log("Using SFTP transport")
 							.process(sftpDeliveryProcessor)
+
+							// Notify metasfresh that the delivery succeeded. Placed right after the put and BEFORE the
+							// attachment step, so a failing attachment cannot /error a file that was in fact delivered.
+							// A Camel SFTP put has no HTTP response code, hence the literal 200. Skipped without a pInstanceId.
+							// The body is saved and restored so the attachment step still sees the delivered message.
+							.choice()
+								.when(header(HEADER_PINSTANCE_ID).isNotNull())
+									.log(LoggingLevel.DEBUG, "Reporting SFTP delivery success to metasfresh: pInstance=${header." + HEADER_PINSTANCE_ID + "}")
+									.setProperty(EXCHANGE_PROPERTY_EXTERNAL_SYSTEM_RESPONSE, body())
+									.setBody(constant(null))
+									.removeHeaders("CamelHttp*")
+									.setHeader(Exchange.HTTP_METHOD, constant(HttpMethods.POST))
+									.toD("{{" + MF_EXTERNAL_SYSTEM_V2_URI + "}}/externalstatus/${header." + HEADER_PINSTANCE_ID + "}/ok?httpResponseCode=200").id(ScriptedExportConversion_OkCallback_SFTP_EP_ID)
+									.setBody(exchangeProperty(EXCHANGE_PROPERTY_EXTERNAL_SYSTEM_RESPONSE))
+							.end()
+
 							.process(this::prepareSftpAttachmentRequest)
 							.log(LoggingLevel.DEBUG, "Calling metasfresh-api to save SFTP attachment log: ${body}")
 							.to(direct(ExternalSystemCamelConstants.MF_ATTACHMENT_ROUTE_ID))
+							.endChoice()
 						// HTTP transport branch (default)
 						.otherwise()
 							.process(this::extractAuthTypeToHeader)
@@ -287,6 +308,7 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 			.choice()
 				.when(header(HEADER_TRANSPORT_TYPE).isEqualTo(TRANSPORT_TYPE_SFTP))
 					.process(sftpDeliveryProcessor)
+					// NOTE: no SFTP /ok here (single-request SFTP branch has one); a future SFTP fan-out would need the same step.
 					.process(this::prepareSftpAttachmentRequest)
 					.to(direct(ExternalSystemCamelConstants.MF_ATTACHMENT_ROUTE_ID))
 				.otherwise()

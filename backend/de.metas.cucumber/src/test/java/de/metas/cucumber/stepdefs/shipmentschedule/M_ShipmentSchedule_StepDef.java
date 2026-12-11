@@ -100,6 +100,7 @@ import de.metas.organization.IOrgDAO;
 import de.metas.organization.OrgId;
 import de.metas.user.UserId;
 import de.metas.util.Services;
+import de.metas.util.StringUtils;
 
 import java.time.ZoneId;
 import io.cucumber.datatable.DataTable;
@@ -1252,6 +1253,28 @@ public class M_ShipmentSchedule_StepDef
 				});
 	}
 
+	/**
+	 * Changes fields of shipment schedules, as a user does in the shipment schedule window.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>M_ShipmentSchedule_ID</b> — (required, identifier-ref) the shipment schedule to change<br>
+	 *   <b>QtyOrdered_Override</b>, <b>QtyToDeliver_Override</b>, <b>QtyToDeliverCatch_Override</b> — (optional) quantity overrides<br>
+	 *   <b>PreparationDate_Override</b>, <b>DeliveryDate_Override</b> — (optional) date overrides, as instant<br>
+	 *   <b>M_Shipper_ID</b> — (optional, identifier-ref) shipper<br>
+	 *   <b>M_HU_PI_Item_Product_Override_ID</b> — (optional, identifier-ref) packing instruction override<br>
+	 *   <b>C_BPartner_Override_ID</b> — (optional, identifier-ref) business partner override<br>
+	 *   <b>C_BP_Location_Override_ID</b> — (optional, identifier-ref) delivery address override<br>
+	 *   <b>IsDeliveryStop</b> — (optional) delivery stop flag<br>
+	 * @cucumber.depends StepDefData: M_ShipmentSchedule_StepDefData, M_Shipper_StepDefData, M_HU_PI_Item_Product_StepDefData,
+	 * C_BPartner_StepDefData, C_BPartner_Location_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And update shipment schedules
+	 *   | M_ShipmentSchedule_ID | QtyToDeliver_Override |
+	 *   | schedule_order1       | 2                     |
+	 * </pre>
+	 */
 	@And("update shipment schedules")
 	public void update_shipment_schedule(@NonNull final DataTable dataTable)
 	{
@@ -1286,6 +1309,8 @@ public class M_ShipmentSchedule_StepDef
 	 *   <b>DeliveryDate</b> — (optional) expected per-line delivery date (the line's promised delivery date),
 	 *     as a plain calendar date compared in the order's time zone<br>
 	 *   <b>PriorityRule</b> — (optional) expected priority rule code (1=Urgent, 3=High, 5=Medium, 7=Low, 9=Minor)<br>
+	 *   <b>IsCT_Relevant</b>, <b>IsCT_Locked</b> — (optional) expected Connect-Transport flags:
+	 *     the schedule takes part in Connect-Transport, is locked by its final send<br>
 	 * @cucumber.depends StepDefData: M_ShipmentSchedule_StepDefData
 	 * @cucumber.example
 	 * <pre>
@@ -1300,6 +1325,28 @@ public class M_ShipmentSchedule_StepDef
 		DataTableRows.of(dataTable)
 				.setAdditionalRowIdentifierColumnName(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID)
 				.forEach(row -> validateShipmentSchedule(timeoutSec, row));
+	}
+
+	/**
+	 * Like {@code after not more than Ns, validate shipment schedules:}, but reads the schedules as they are now, without waiting for a
+	 * pending recompute or for the expected values: use it to assert a state that must already hold when the previous step returned.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns the columns of {@code after not more than Ns, validate shipment schedules:}
+	 * @cucumber.depends StepDefData: M_ShipmentSchedule_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Then validate shipment schedules:
+	 *   | M_ShipmentSchedule_ID | IsCT_Locked |
+	 *   | schedule_order1       | Y           |
+	 * </pre>
+	 */
+	@And("^validate shipment schedules:$")
+	public void validateShipmentSchedulesNow(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable)
+				.setAdditionalRowIdentifierColumnName(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID)
+				.forEach(row -> validateShipmentSchedule(null, row));
 	}
 
 	/**
@@ -1807,6 +1854,11 @@ public class M_ShipmentSchedule_StepDef
 		tableRow.getAsOptionalIdentifier(de.metas.handlingunits.model.I_M_ShipmentSchedule.COLUMNNAME_M_HU_PI_Item_Product_Override_ID)
 				.ifPresent(identifier -> InterfaceWrapperHelper.create(shipmentScheduleRecord, de.metas.handlingunits.model.I_M_ShipmentSchedule.class)
 						.setM_HU_PI_Item_Product_Override_ID(HUPIItemProductId.toRepoId(identifier.lookupIdIn(huPiItemProductTable))));
+		tableRow.getAsOptionalIdentifier(I_M_ShipmentSchedule.COLUMNNAME_C_BPartner_Override_ID)
+				.ifPresent(identifier -> shipmentScheduleRecord.setC_BPartner_Override_ID(identifier.lookupNotNullIn(bpartnerTable).getC_BPartner_ID()));
+		tableRow.getAsOptionalIdentifier(I_M_ShipmentSchedule.COLUMNNAME_C_BP_Location_Override_ID)
+				.ifPresent(identifier -> shipmentScheduleRecord.setC_BP_Location_Override_ID(identifier.lookupNotNullIn(bpartnerLocationTable).getC_BPartner_Location_ID()));
+		tableRow.getAsOptionalBoolean(I_M_ShipmentSchedule.COLUMNNAME_IsDeliveryStop).ifPresent(shipmentScheduleRecord::setIsDeliveryStop);
 
 		saveRecord(shipmentScheduleRecord);
 	}
@@ -1833,28 +1885,34 @@ public class M_ShipmentSchedule_StepDef
 		return expectedQtyScheduledForPicking != null && expectedQtyScheduledForPicking.signum() != 0;
 	}
 
-	private void validateShipmentSchedule(final int timeoutSec, @NonNull final DataTableRow tableRow) throws InterruptedException
+	/**
+	 * @param timeoutSec how long to wait for a pending recompute and for the polled values; {@code null} reads the schedule as it is now
+	 */
+	private void validateShipmentSchedule(@Nullable final Integer timeoutSec, @NonNull final DataTableRow tableRow) throws InterruptedException
 	{
-		final BigDecimal qtyOrdered = DataTableUtil.extractBigDecimalOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_QtyOrdered);
-		final BigDecimal qtyReserved = DataTableUtil.extractBigDecimalOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_QtyReserved);
-		final BigDecimal qtyToDeliver = DataTableUtil.extractBigDecimalOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_QtyToDeliver);
-		final BigDecimal qtyToDeliverOverride = DataTableUtil.extractBigDecimalOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_QtyToDeliver_Override);
-		final BigDecimal qtyPicked = DataTableUtil.extractBigDecimalOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_QtyPickList);
-		final BigDecimal qtyDelivered = DataTableUtil.extractBigDecimalOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_QtyDelivered);
-		final BigDecimal qtyOnHand = DataTableUtil.extractBigDecimalOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_QtyOnHand);
+		final BigDecimal qtyOrdered = getBigDecimalOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_QtyOrdered);
+		final BigDecimal qtyReserved = getBigDecimalOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_QtyReserved);
+		final BigDecimal qtyToDeliver = getBigDecimalOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_QtyToDeliver);
+		final BigDecimal qtyToDeliverOverride = getBigDecimalOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_QtyToDeliver_Override);
+		final BigDecimal qtyPicked = getBigDecimalOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_QtyPickList);
+		final BigDecimal qtyDelivered = getBigDecimalOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_QtyDelivered);
+		final BigDecimal qtyOnHand = getBigDecimalOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_QtyOnHand);
 		// Picking-reconcile columns: gate the poll on these so the assertion below reads them only once the
 		// async picking-job-schedule reconcile has settled (they are written after the schedule already exists).
 		final Boolean isScheduledForPicking = tableRow.getAsOptionalBoolean(I_M_ShipmentSchedule.COLUMNNAME_IsScheduledForPicking).toBooleanOrNull();
 		final BigDecimal qtyScheduledForPicking = tableRow.getAsOptionalBigDecimal(I_M_ShipmentSchedule.COLUMNNAME_QtyScheduledForPicking).orElse(null);
-		final Boolean isProcessed = DataTableUtil.extractBooleanForColumnNameOr(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_Processed, null);
-		final Boolean isClosed = DataTableUtil.extractBooleanForColumnNameOr(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_IsClosed, null);
-		final String carrierAdvisingStatus = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_Carrier_Advising_Status);
+		final Boolean isProcessed = getBooleanOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_Processed);
+		final Boolean isClosed = getBooleanOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_IsClosed);
+		final String carrierAdvisingStatus = getStringOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_Carrier_Advising_Status);
 
 		final StepDefDataIdentifier shipmentScheduleIdentifier = tableRow.getAsIdentifier(COLUMNNAME_M_ShipmentSchedule_ID);
 		final I_M_ShipmentSchedule shipmentSchedule = shipmentScheduleIdentifier.lookupNotNullIn(shipmentScheduleTable);
 		final ShipmentScheduleId shipmentScheduleId = ShipmentScheduleId.ofRepoId(shipmentSchedule.getM_ShipmentSchedule_ID());
 
-		waitUntilValid(timeoutSec, shipmentScheduleId);
+		if (timeoutSec != null)
+		{
+			waitUntilValid(timeoutSec, shipmentScheduleId);
+		}
 
 		final Supplier<Boolean> isShipmentScheduleFound = () -> {
 			final IQueryBuilder<I_M_ShipmentSchedule> queryBuilder = queryBL
@@ -1893,7 +1951,10 @@ public class M_ShipmentSchedule_StepDef
 					.isPresent();
 		};
 
-		StepDefUtil.tryAndWait(timeoutSec, 500, isShipmentScheduleFound);
+		if (timeoutSec != null)
+		{
+			StepDefUtil.tryAndWait(timeoutSec, 500, isShipmentScheduleFound);
+		}
 
 		InterfaceWrapperHelper.refresh(shipmentSchedule);
 		final SoftAssertions softly = new SoftAssertions();
@@ -1939,7 +2000,7 @@ public class M_ShipmentSchedule_StepDef
 			softly.assertThat(shipmentSchedule.isProcessed()).as("Processed for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(isProcessed);
 		}
 
-		final BigDecimal qtyOrderedTU = DataTableUtil.extractBigDecimalOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_QtyOrdered_TU);
+		final BigDecimal qtyOrderedTU = getBigDecimalOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_QtyOrdered_TU);
 		if (qtyOrderedTU != null)
 		{
 			softly.assertThat(shipmentSchedule.getQtyOrdered_TU()).as("QtyOrdered_TU for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(qtyOrderedTU);
@@ -1950,35 +2011,35 @@ public class M_ShipmentSchedule_StepDef
 			softly.assertThat(shipmentSchedule.getQtyOnHand()).as("QtyOnHand for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(qtyOnHand);
 		}
 
-		final String bpartnerIdentifier = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_C_BPartner_ID + "." + TABLECOLUMN_IDENTIFIER);
+		final String bpartnerIdentifier = getIdentifierOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_C_BPartner_ID);
 		if (Check.isNotBlank(bpartnerIdentifier))
 		{
 			final I_C_BPartner bPartner = bpartnerTable.get(bpartnerIdentifier);
 			softly.assertThat(shipmentSchedule.getC_BPartner_ID()).as("C_BPartner_ID for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(bPartner.getC_BPartner_ID());
 		}
 
-		final String bpLocationIdentifier = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_C_BPartner_Location_ID + "." + TABLECOLUMN_IDENTIFIER);
+		final String bpLocationIdentifier = getIdentifierOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_C_BPartner_Location_ID);
 		if (Check.isNotBlank(bpLocationIdentifier))
 		{
 			final I_C_BPartner_Location bpLocation = bpartnerLocationTable.get(bpLocationIdentifier);
 			softly.assertThat(shipmentSchedule.getC_BPartner_Location_ID()).as("C_BPartner_Location_ID for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(bpLocation.getC_BPartner_Location_ID());
 		}
 
-		final String billBPIdentifier = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_Bill_BPartner_ID + "." + TABLECOLUMN_IDENTIFIER);
+		final String billBPIdentifier = getIdentifierOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_Bill_BPartner_ID);
 		if (Check.isNotBlank(billBPIdentifier))
 		{
 			final I_C_BPartner billBP = bpartnerTable.get(billBPIdentifier);
 			softly.assertThat(shipmentSchedule.getBill_BPartner_ID()).as("Bill_BPartner_ID for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(billBP.getC_BPartner_ID());
 		}
 
-		final String billBPLocationIdentifier = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_Bill_Location_ID + "." + TABLECOLUMN_IDENTIFIER);
+		final String billBPLocationIdentifier = getIdentifierOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_Bill_Location_ID);
 		if (Check.isNotBlank(billBPLocationIdentifier))
 		{
 			final I_C_BPartner_Location billBPLocation = bpartnerLocationTable.get(billBPLocationIdentifier);
 			softly.assertThat(shipmentSchedule.getBill_Location_ID()).as("Bill_Location_ID for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(billBPLocation.getC_BPartner_Location_ID());
 		}
 
-		final String productIdentifier = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_M_Product_ID + "." + TABLECOLUMN_IDENTIFIER);
+		final String productIdentifier = getIdentifierOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_M_Product_ID);
 		if (Check.isNotBlank(productIdentifier))
 		{
 			final I_M_Product product = productTable.get(productIdentifier);
@@ -1990,47 +2051,47 @@ public class M_ShipmentSchedule_StepDef
 			softly.assertThat(shipmentSchedule.getCarrier_Advising_Status()).as("Carrier_Advising_Status for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(carrierAdvisingStatus);
 		}
 
-		final String exportStatus = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_ExportStatus);
+		final String exportStatus = getStringOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_ExportStatus);
 		if (Check.isNotBlank(exportStatus))
 		{
 			softly.assertThat(shipmentSchedule.getExportStatus()).as("ExportStatus for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(exportStatus);
 		}
-		final String orderIdentifier = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID + "." + TABLECOLUMN_IDENTIFIER);
+		final String orderIdentifier = getIdentifierOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID);
 		if (Check.isNotBlank(orderIdentifier))
 		{
 			final I_C_Order order = orderTable.get(orderIdentifier);
 			softly.assertThat(shipmentSchedule.getC_Order_ID()).as("C_Order_ID for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(order.getC_Order_ID());
 		}
 
-		final String orderLineIdentifier = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_C_OrderLine_ID + "." + TABLECOLUMN_IDENTIFIER);
+		final String orderLineIdentifier = getIdentifierOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_C_OrderLine_ID);
 		if (Check.isNotBlank(orderLineIdentifier))
 		{
 			final I_C_OrderLine orderLine = orderLineTable.get(orderLineIdentifier);
 			softly.assertThat(shipmentSchedule.getC_OrderLine_ID()).as("C_OrderLine_ID for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(orderLine.getC_OrderLine_ID());
 		}
 
-		final String userIdentifier = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_AD_User_ID + "." + TABLECOLUMN_IDENTIFIER);
+		final String userIdentifier = getIdentifierOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_AD_User_ID);
 		if (Check.isNotBlank(userIdentifier))
 		{
 			final I_AD_User user = userTable.get(userIdentifier);
 			softly.assertThat(shipmentSchedule.getAD_User_ID()).as("AD_User_ID for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(user.getAD_User_ID());
 		}
 
-		final String billUserIdentifier = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_Bill_User_ID + "." + TABLECOLUMN_IDENTIFIER);
+		final String billUserIdentifier = getIdentifierOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_Bill_User_ID);
 		if (Check.isNotBlank(billUserIdentifier))
 		{
 			final I_AD_User billUser = userTable.get(billUserIdentifier);
 			softly.assertThat(shipmentSchedule.getBill_User_ID()).as("Bill_User_ID for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(billUser.getAD_User_ID());
 		}
 
-		final String shipperIdentifier = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_M_Shipper_ID + "." + TABLECOLUMN_IDENTIFIER);
+		final String shipperIdentifier = getIdentifierOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_M_Shipper_ID);
 		if (Check.isNotBlank(shipperIdentifier))
 		{
 			final I_M_Shipper shipper = shipperTable.get(shipperIdentifier);
 			softly.assertThat(shipmentSchedule.getM_Shipper_ID()).as("M_Shipper_ID for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(shipper.getM_Shipper_ID());
 		}
 
-		final String attributeSetInstanceIdentifier = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + COLUMNNAME_M_AttributeSetInstance_ID + "." + TABLECOLUMN_IDENTIFIER);
+		final String attributeSetInstanceIdentifier = getIdentifierOrNull(tableRow, COLUMNNAME_M_AttributeSetInstance_ID);
 		if (Check.isNotBlank(attributeSetInstanceIdentifier))
 		{
 			final I_M_AttributeSetInstance expectedASI = attributeSetInstanceTable.get(attributeSetInstanceIdentifier);
@@ -2043,26 +2104,26 @@ public class M_ShipmentSchedule_StepDef
 			softly.assertThat(actualAttributesKeys).as("AttributesKeys for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(expectedAttributesKeys);
 		}
 
-		final String internalName = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_AD_InputDataSource_ID + "." + I_AD_InputDataSource.COLUMNNAME_InternalName);
+		final String internalName = getStringOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_AD_InputDataSource_ID + "." + I_AD_InputDataSource.COLUMNNAME_InternalName);
 		if (Check.isNotBlank(internalName))
 		{
 			final I_AD_InputDataSource dataSource = inputDataSourceDAO.retrieveInputDataSource(Env.getCtx(), internalName, true, Trx.TRXNAME_None);
 			softly.assertThat(shipmentSchedule.getAD_InputDataSource_ID()).as("AD_InputDataSource_ID for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(dataSource.getAD_InputDataSource_ID());
 		}
 
-		final String deliveryRule = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_DeliveryRule);
+		final String deliveryRule = getStringOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_DeliveryRule);
 		if (Check.isNotBlank(deliveryRule))
 		{
 			softly.assertThat(shipmentSchedule.getDeliveryRule()).as("DeliveryRule for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(deliveryRule);
 		}
 
-		final String externalHeaderId = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_ExternalHeaderId);
+		final String externalHeaderId = getStringOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_ExternalHeaderId);
 		if (Check.isNotBlank(externalHeaderId))
 		{
 			softly.assertThat(shipmentSchedule.getExternalHeaderId()).as("ExternalHeaderId for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(externalHeaderId);
 		}
 
-		final String externalLineId = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_ExternalLineId);
+		final String externalLineId = getStringOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_ExternalLineId);
 		if (Check.isNotBlank(externalLineId))
 		{
 			softly.assertThat(shipmentSchedule.getExternalLineId()).as("ExternalLineId for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(externalLineId);
@@ -2091,7 +2152,7 @@ public class M_ShipmentSchedule_StepDef
 						.as("DeliveryDate for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier)
 						.isEqualTo(expected));
 
-		final String projectIdentifier = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_M_ShipmentSchedule.COLUMNNAME_C_Project_ID + "." + TABLECOLUMN_IDENTIFIER);
+		final String projectIdentifier = getIdentifierOrNull(tableRow, I_M_ShipmentSchedule.COLUMNNAME_C_Project_ID);
 		if (Check.isNotBlank(projectIdentifier))
 		{
 			final I_C_Project project = projectTable.get(projectIdentifier);
@@ -2101,7 +2162,71 @@ public class M_ShipmentSchedule_StepDef
 		tableRow.getAsOptionalString(I_M_ShipmentSchedule.COLUMNNAME_PriorityRule)
 				.ifPresent(expected -> softly.assertThat(shipmentSchedule.getPriorityRule()).as("PriorityRule for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(expected));
 
+		tableRow.getAsOptionalBoolean(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Relevant)
+				.ifPresent(expected -> softly.assertThat(shipmentSchedule.isCT_Relevant()).as("IsCT_Relevant for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(expected));
+		tableRow.getAsOptionalBoolean(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked)
+				.ifPresent(expected -> softly.assertThat(shipmentSchedule.isCT_Locked()).as("IsCT_Locked for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(expected));
+
 		softly.assertAll();
+	}
+
+	/**
+	 * @return the value of the given column, which the table may give with or without the {@code OPT.} prefix; {@code null} if the column is
+	 * missing or its cell is blank or the null placeholder
+	 */
+	@Nullable
+	private static String getStringOrNull(@NonNull final DataTableRow tableRow, @NonNull final String columnName)
+	{
+		return tableRow.getAsOptionalString(columnName)
+				.filter(value -> !DataTableUtil.isNullPlaceholder(value))
+				.orElse(null);
+	}
+
+	/**
+	 * Like {@link #getStringOrNull(DataTableRow, String)}, parsed as a number.
+	 */
+	@Nullable
+	private static BigDecimal getBigDecimalOrNull(@NonNull final DataTableRow tableRow, @NonNull final String columnName)
+	{
+		final String value = getStringOrNull(tableRow, columnName);
+		if (value == null)
+		{
+			return null;
+		}
+
+		try
+		{
+			return new BigDecimal(value);
+		}
+		catch (final NumberFormatException e)
+		{
+			throw new AdempiereException("Can't parse value=" + value + " of columnName=" + columnName, e)
+					.appendParametersToMessage()
+					.setParameter("tableRow", tableRow);
+		}
+	}
+
+	/**
+	 * Like {@link #getStringOrNull(DataTableRow, String)}, parsed as a boolean; {@code null} also for a value that is not a boolean.
+	 */
+	@Nullable
+	private static Boolean getBooleanOrNull(@NonNull final DataTableRow tableRow, @NonNull final String columnName)
+	{
+		final String value = getStringOrNull(tableRow, columnName);
+		return StringUtils.toBoolean(value, null);
+	}
+
+	/**
+	 * @return the identifier given in the column {@code <columnName>}, with or without the {@code OPT.} prefix and the {@code .Identifier}
+	 * suffix; {@code null} if the column is missing or holds the null placeholder
+	 */
+	@Nullable
+	private static String getIdentifierOrNull(@NonNull final DataTableRow tableRow, @NonNull final String columnName)
+	{
+		return tableRow.getAsOptionalIdentifier(columnName)
+				.filter(StepDefDataIdentifier::isNotNullPlaceholder)
+				.map(StepDefDataIdentifier::getAsString)
+				.orElse(null);
 	}
 
 	@Value

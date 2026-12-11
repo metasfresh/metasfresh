@@ -35,6 +35,7 @@ import de.metas.location.LocationId;
 import de.metas.order.compensationGroup.OrderGroupRepository;
 import de.metas.order.compensationGroup.calibration.CompensationGroupCalibrationService;
 import de.metas.ordercandidate.api.impl.OLCandBL;
+import de.metas.ordercandidate.location.adapter.OLCandDocumentLocationAdapterFactory;
 import de.metas.ordercandidate.model.I_C_OLCand;
 import de.metas.ordercandidate.spi.NullOLCandListener;
 import de.metas.product.ProductId;
@@ -42,6 +43,7 @@ import de.metas.product.ProductType;
 import de.metas.uom.X12DE355;
 import lombok.NonNull;
 import org.adempiere.ad.persistence.custom_columns.CustomColumnService;
+import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.ad.wrapper.POJOWrapper;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
@@ -80,6 +82,8 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 	private static final String HEADER_COL = "TestHeaderCustomCol";
 	/** Column that should propagate to C_OrderLine (line). */
 	private static final String LINE_COL = "TestLineCustomCol";
+	/** Kommission text: custom column on C_OLCand and C_OrderLine, must reach the order line only. */
+	private static final String COMMISSION_TEXT_COL = "CT_CommissionText";
 
 	private CountryId countryDE;
 	private I_C_UOM uomKg;
@@ -110,6 +114,8 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 		createCustomColumn(olCandTableId, LINE_COL);
 		createCustomColumn(orderTableId, HEADER_COL);
 		createCustomColumn(orderLineTableId, LINE_COL);
+		createCustomColumn(olCandTableId, COMMISSION_TEXT_COL);
+		createCustomColumn(orderLineTableId, COMMISSION_TEXT_COL);
 		CustomColumnService.newInstanceForUnitTesting();
 
 		countryDE = createCountry("DE", "@A1@ @CO@");
@@ -168,7 +174,7 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 		Assertions.assertThat(order).isNotNull();
 
 		// The created order line was saved into the in-memory store; retrieve it via POJOLookupMap.
-		final I_C_OrderLine savedLine = org.adempiere.ad.wrapper.POJOLookupMap.get()
+		final I_C_OrderLine savedLine = POJOLookupMap.get()
 				.getFirstOnly(I_C_OrderLine.class, ol -> true);
 
 		Assertions.assertThat(savedLine).isNotNull();
@@ -178,12 +184,39 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 				.isEqualTo("lineValue");
 	}
 
+	@Test
+	void commissionTextPropagatedToOrderLine_descriptionStaysEmpty()
+	{
+		// Given: an OLCand that carries CT_CommissionText = "Muster"
+		final DocumentLocation docLocation = createDocumentLocation(countryDE, "testAddr3");
+		final I_C_OLCand olCandRecord = newOLCandRecord(docLocation);
+		POJOWrapper.getWrapper(olCandRecord).setValue(COMMISSION_TEXT_COL, "Muster");
+		saveRecord(olCandRecord);
+		final OLCand olCand = new OLCandFactory().toOLCand(olCandRecord);
+
+		// When
+		final OLCandOrderFactory factory = createFactory();
+		factory.addOLCand(olCand);
+		factory.closeCurrentOrderLine();
+
+		// Then: the order line carries the text in CT_CommissionText; it is not written into Description (the factory sets no Description, so the line's stays empty)
+		final I_C_OrderLine savedLine = POJOLookupMap.get()
+				.getFirstOnly(I_C_OrderLine.class, ol -> true);
+		Assertions.assertThat(savedLine).isNotNull();
+		Assertions.assertThat(POJOWrapper.getWrapper(savedLine).getValue(COMMISSION_TEXT_COL, Object.class))
+				.as("CT_CommissionText should have been propagated to C_OrderLine")
+				.isEqualTo("Muster");
+		Assertions.assertThat(savedLine.getDescription())
+				.as("the commission text must not be written into Description")
+				.isNullOrEmpty();
+	}
+
 	// ---- helpers ----
 
 	private I_C_OLCand newOLCandRecord(final DocumentLocation location)
 	{
 		final I_C_OLCand record = InterfaceWrapperHelper.newInstance(I_C_OLCand.class);
-		de.metas.ordercandidate.location.adapter.OLCandDocumentLocationAdapterFactory
+		OLCandDocumentLocationAdapterFactory
 				.bpartnerLocationAdapter(record).setFrom(location);
 		record.setExternalSystem_ID(externalSystemId.getRepoId());
 		record.setM_Product_ID(productId.getRepoId());

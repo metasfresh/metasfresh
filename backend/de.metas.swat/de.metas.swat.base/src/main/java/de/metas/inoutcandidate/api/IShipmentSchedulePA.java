@@ -3,10 +3,12 @@ package de.metas.inoutcandidate.api;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerId;
+import de.metas.i18n.AdMessageKey;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.interfaces.I_C_OrderLine;
+import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import de.metas.order.OrderId;
 import de.metas.order.OrderLineId;
@@ -38,6 +40,9 @@ import java.util.stream.Stream;
  */
 public interface IShipmentSchedulePA extends ISingletonService
 {
+	/** A user's change or close of a schedule locked by the Connect-Transport final send is refused with this message. */
+	AdMessageKey MSG_CT_LOCKED_BY_FINAL_SEND = AdMessageKey.of("de.metas.inoutcandidate.CTLockedByFinalSend");
+
 	I_M_ShipmentSchedule getById(ShipmentScheduleId id);
 
 	<T extends I_M_ShipmentSchedule> T getById(ShipmentScheduleId id, Class<T> modelClass);
@@ -61,6 +66,38 @@ public interface IShipmentSchedulePA extends ISingletonService
 	boolean existsExportedShipmentScheduleForOrder(@NonNull final OrderId orderId);
 
 	boolean existsSheduledForPickingShipmentScheduleForOrder(@NonNull OrderId orderId);
+
+	/** @return {@code true} if an unprocessed schedule of the order is locked by the Connect-Transport final send ({@code IsCT_Locked}) */
+	boolean existsCTLockedShipmentScheduleForOrder(@NonNull OrderId orderId);
+
+	/**
+	 * @param invoiceCandidates the query is copied, not modified; only its sales candidates are considered
+	 * @return the order lines of those candidates whose shipment schedule is locked by the Connect-Transport final send and still open
+	 * for delivery (not processed, not closed); one query
+	 */
+	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull IQueryBuilder<I_C_Invoice_Candidate> invoiceCandidates);
+
+	/**
+	 * Like {@link #retrieveOrderLineIdsWithCTLockedOpenSchedule(IQueryBuilder)}, for the given candidates.
+	 */
+	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull Set<InvoiceCandidateId> invoiceCandidateIds);
+
+	/**
+	 * For a user process that changes or closes all schedules of a selection: refuses the whole selection with
+	 * {@link #MSG_CT_LOCKED_BY_FINAL_SEND} if it contains a schedule locked by the Connect-Transport final send.
+	 *
+	 * @param selection the selection's query; it is copied, not modified
+	 */
+	void assertNoneCTLocked(@NonNull IQueryBuilder<I_M_ShipmentSchedule> selection);
+
+	/** @return the order's active schedules (processed or not), ordered by {@code M_ShipmentSchedule_ID} */
+	List<I_M_ShipmentSchedule> retrieveActiveByOrderId(@NonNull OrderId orderId);
+
+	/**
+	 * @return the active, unprocessed, not closed schedules without delivery stop whose shipper is an active Connect-Transport shipper
+	 * ({@code IsCT_Enabled}), ordered by {@code M_ShipmentSchedule_ID}
+	 */
+	List<I_M_ShipmentSchedule> retrieveOpenOfCTEnabledShippers();
 
 	Set<ShipmentScheduleId> retrieveUnprocessedIdsByOrderId(OrderId orderId);
 

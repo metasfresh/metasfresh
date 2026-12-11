@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_M_Shipper extends org.compiere.model.PO implements I_M_Shipper, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -1364471192L;
+	private static final long serialVersionUID = 1749117582L;
 
     /** Standard Constructor */
     public X_M_Shipper (final Properties ctx, final int M_Shipper_ID, @Nullable final String trxName)
@@ -47,6 +47,78 @@ public class X_M_Shipper extends org.compiere.model.PO implements I_M_Shipper, o
 	public int getC_BPartner_ID() 
 	{
 		return get_ValueAsInt(COLUMNNAME_C_BPartner_ID);
+	}
+
+	@Override
+	public void setCT_CutOffTime (final java.sql.Timestamp CT_CutOffTime)
+	{
+		set_Value (COLUMNNAME_CT_CutOffTime, CT_CutOffTime);
+	}
+
+	@Override
+	public java.sql.Timestamp getCT_CutOffTime() 
+	{
+		return get_ValueAsTimestamp(COLUMNNAME_CT_CutOffTime);
+	}
+
+	@Override
+	public void setCT_DeliveryAgreementText (final java.lang.String CT_DeliveryAgreementText)
+	{
+		set_Value (COLUMNNAME_CT_DeliveryAgreementText, CT_DeliveryAgreementText);
+	}
+
+	@Override
+	public java.lang.String getCT_DeliveryAgreementText() 
+	{
+		return get_ValueAsString(COLUMNNAME_CT_DeliveryAgreementText);
+	}
+
+	@Override
+	public void setCT_FinalSendDeadlineMin (final int CT_FinalSendDeadlineMin)
+	{
+		set_Value (COLUMNNAME_CT_FinalSendDeadlineMin, CT_FinalSendDeadlineMin);
+	}
+
+	@Override
+	public int getCT_FinalSendDeadlineMin() 
+	{
+		return get_ValueAsInt(COLUMNNAME_CT_FinalSendDeadlineMin);
+	}
+
+	@Override
+	public void setCT_FinalSendDelayMin (final int CT_FinalSendDelayMin)
+	{
+		set_Value (COLUMNNAME_CT_FinalSendDelayMin, CT_FinalSendDelayMin);
+	}
+
+	@Override
+	public int getCT_FinalSendDelayMin() 
+	{
+		return get_ValueAsInt(COLUMNNAME_CT_FinalSendDelayMin);
+	}
+
+	@Override
+	public void setCT_FinalSendRetryMin (final int CT_FinalSendRetryMin)
+	{
+		set_Value (COLUMNNAME_CT_FinalSendRetryMin, CT_FinalSendRetryMin);
+	}
+
+	@Override
+	public int getCT_FinalSendRetryMin() 
+	{
+		return get_ValueAsInt(COLUMNNAME_CT_FinalSendRetryMin);
+	}
+
+	@Override
+	public void setCT_SendStartTime (final java.sql.Timestamp CT_SendStartTime)
+	{
+		set_Value (COLUMNNAME_CT_SendStartTime, CT_SendStartTime);
+	}
+
+	@Override
+	public java.sql.Timestamp getCT_SendStartTime() 
+	{
+		return get_ValueAsTimestamp(COLUMNNAME_CT_SendStartTime);
 	}
 
 	@Override
@@ -95,6 +167,18 @@ public class X_M_Shipper extends org.compiere.model.PO implements I_M_Shipper, o
 	public boolean isCreateDeliveryPlanning() 
 	{
 		return get_ValueAsBoolean(COLUMNNAME_IsCreateDeliveryPlanning);
+	}
+
+	@Override
+	public void setIsCT_Enabled (final boolean IsCT_Enabled)
+	{
+		set_Value (COLUMNNAME_IsCT_Enabled, IsCT_Enabled);
+	}
+
+	@Override
+	public boolean isCT_Enabled() 
+	{
+		return get_ValueAsBoolean(COLUMNNAME_IsCT_Enabled);
 	}
 
 	@Override

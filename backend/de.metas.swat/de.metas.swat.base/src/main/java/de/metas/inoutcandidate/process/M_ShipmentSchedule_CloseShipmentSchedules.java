@@ -79,6 +79,9 @@ public class M_ShipmentSchedule_CloseShipmentSchedules extends JavaProcess
 		// unfinished (Drafted) picking job, reject the whole close and close NOTHING.
 		assertNoOffendingSchedules(userSelectionFilter);
 
+		// 1b) Closing a schedule locked by the Connect-Transport final send is a user change the lock refuses (all-or-nothing as above).
+		shipmentSchedulePA.assertNoneCTLocked(shipmentSchedulePA.createQueryForShipmentScheduleSelection(getCtx(), userSelectionFilter));
+
 		// 2) Close the eligible schedules. Two guards, both as folded subquery/SQL filters so they re-evaluate against
 		// live DB state (this is a SEPARATE query execution from the check above — re-applying the unfinished-picking
 		// filter here, negated, closes the TOCTOU window: a schedule that becomes picking-busy between the two
@@ -88,6 +91,7 @@ public class M_ShipmentSchedule_CloseShipmentSchedules extends JavaProcess
 		// EXCLUDES NULL). Streamed (not materialized) to avoid loading a large selection.
 		final Iterator<I_M_ShipmentSchedule> selectionIterator = shipmentSchedulePA.createQueryForShipmentScheduleSelection(getCtx(), userSelectionFilter)
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_QtyPickList, BigDecimal.ZERO)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, false) // a final send that commits after the check above
 				.filter(pickingInfoService.newUnfinishedPickingFilter().negate())
 				.create()
 				.iterate(I_M_ShipmentSchedule.class);

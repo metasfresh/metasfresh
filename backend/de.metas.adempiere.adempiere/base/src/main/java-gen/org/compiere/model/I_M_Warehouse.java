@@ -187,6 +187,29 @@ public interface I_M_Warehouse
 	String COLUMNNAME_CreatedBy = "CreatedBy";
 
 	/**
+	 * Set CT place ID.
+	 * Place ID of the warehouse in Connect-Transport.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_PlaceId (@Nullable java.lang.String CT_PlaceId);
+
+	/**
+	 * Get CT place ID.
+	 * Place ID of the warehouse in Connect-Transport.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getCT_PlaceId();
+
+	ModelColumn<I_M_Warehouse, Object> COLUMN_CT_PlaceId = new ModelColumn<>(I_M_Warehouse.class, "CT_PlaceId", null);
+	String COLUMNNAME_CT_PlaceId = "CT_PlaceId";
+
+	/**
 	 * Set Network Distribution.
 	 * Identifies a distribution network, distribution networks are used to establish the source and target of the materials in the supply chain
 	 *
@@ -215,6 +238,7 @@ public interface I_M_Warehouse
 
 	/**
 	 * Set Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -224,6 +248,7 @@ public interface I_M_Warehouse
 
 	/**
 	 * Get Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -603,6 +628,7 @@ public interface I_M_Warehouse
 
 	/**
 	 * Set Name.
+	 * Alphanumeric identifier of the entity.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: true
@@ -612,6 +638,7 @@ public interface I_M_Warehouse
 
 	/**
 	 * Get Name.
+	 * Alphanumeric identifier of the entity.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: true

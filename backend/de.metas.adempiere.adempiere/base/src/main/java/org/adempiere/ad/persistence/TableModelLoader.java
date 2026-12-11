@@ -75,8 +75,7 @@ public final class TableModelLoader
 	 * load becomes 3 queries, not 84. It only ever engages for loads that would otherwise fail.
 	 * MUST stay &lt;= 32767 or the very bug this guards against returns (see {@code TableModelLoaderChunkingTest}).
 	 */
-	@VisibleForTesting
-	static final int MAX_IDS_PER_QUERY = 30000;
+	public static final int MAX_IDS_PER_QUERY = 30000;
 
 	/**
 	 * @return {@code true} if {@code recordIdCount} record IDs can be loaded in one query (the fast path),
