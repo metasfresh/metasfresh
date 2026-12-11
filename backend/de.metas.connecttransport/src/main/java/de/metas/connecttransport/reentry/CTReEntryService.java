@@ -1,6 +1,7 @@
 package de.metas.connecttransport.reentry;
 
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
+import de.metas.connecttransport.send.CTPlanningTourFields;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
@@ -9,7 +10,6 @@ import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.X_M_Delivery_Planning;
 import org.springframework.stereotype.Service;
@@ -32,7 +32,7 @@ public class CTReEntryService
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 
 	/**
-	 * Per planning: {@code IsCT_FinalSent = N}, the stop / run / tour / ETA / assignment fields empty and {@code CT_Status = O}; for every
+	 * Per planning: {@code IsCT_FinalSent = N}, the stop and run fields and the tour fields ({@link CTPlanningTourFields}) empty and {@code CT_Status = O}; for every
 	 * reason except {@link CTReEntryReason#NIGHTLY}, {@code CT_ReEntryFromRunDate} = the run date it leaves, so no later send of that run (hourly, final, re-upload)
 	 * carries it.
 	 * Per schedule: {@code IsCT_Locked = N} for every reason except {@link CTReEntryReason#NIGHTLY}.
@@ -68,11 +68,7 @@ public class CTReEntryService
 		planning.setCT_Send_ID(-1); // the planning is no longer in the file of that send
 		planning.setCT_RunDate(null);
 		planning.setCT_DeliveryDate(null);
-		planning.setCT_Tour_ID(-1);
-		InterfaceWrapperHelper.setValue(planning, I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo, null); // NULL, not 0: 0 would read as a sequence number
-		planning.setCT_ETA_Arrived(null);
-		planning.setCT_ETA_Done(null);
-		planning.setCT_AssignedReceivedAt(null);
+		CTPlanningTourFields.clear(planning);
 		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
 		planningRepository.save(planning);
 	}

@@ -68,6 +68,28 @@ public class CTReEntryServiceTest
 		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
 	}
 
+	/** A re-entered planning starts without the result of its old run: result code, text and time, and the time of the last event. */
+	@ParameterizedTest
+	@EnumSource(CTReEntryReason.class)
+	public void reset_clearsTheResultOfTheOldRun(final CTReEntryReason reason)
+	{
+		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true));
+		final Timestamp ts = Timestamp.valueOf("2026-11-24 09:00:00");
+		planning.setCT_ResultCode("F");
+		planning.setCT_ResultText("customer not at home");
+		planning.setCT_ResultAt(ts);
+		planning.setCT_LastEventAt(ts);
+		saveRecord(planning);
+
+		service.reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), reason);
+
+		refresh(planning);
+		assertThat(planning.getCT_ResultCode()).isNull();
+		assertThat(planning.getCT_ResultText()).isNull();
+		assertThat(planning.getCT_ResultAt()).isNull();
+		assertThat(planning.getCT_LastEventAt()).isNull();
+	}
+
 	/**
 	 * A planning that leaves its run by a CT cancel / CT failure / back-office release remembers that run date: the manual re-upload of
 	 * that run leaves it out. The nightly re-entry of a past run does not.

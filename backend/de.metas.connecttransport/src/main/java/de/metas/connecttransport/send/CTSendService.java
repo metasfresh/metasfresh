@@ -31,7 +31,6 @@ import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
-import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.X_M_Delivery_Planning;
@@ -628,7 +627,7 @@ public class CTSendService
 				// a delivered planning is never reset (same guard as clearDroppedStops)
 				if (sentBefore && !sameStop && !X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()))
 				{
-					clearTourFields(planning);
+					CTPlanningTourFields.clear(planning);
 					planning.setCT_Status(null);
 				}
 
@@ -674,22 +673,9 @@ public class CTSendService
 					planning.setCT_SentAt(null);
 					planning.setCT_Send_ID(CTSendId.toRepoId(null));
 					planning.setCT_Status(null);
-					clearTourFields(planning);
+					CTPlanningTourFields.clear(planning);
 					planningRepository.save(planning);
 				});
-	}
-
-	private static void clearTourFields(final I_M_Delivery_Planning planning)
-	{
-		planning.setCT_Tour_ID(-1);
-		InterfaceWrapperHelper.setValue(planning, I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo, null); // NULL, not 0: 0 would read as a sequence number
-		planning.setCT_AssignedReceivedAt(null);
-		planning.setCT_ETA_Arrived(null);
-		planning.setCT_ETA_Done(null);
-		planning.setCT_ResultCode(null);
-		planning.setCT_ResultText(null);
-		planning.setCT_ResultAt(null);
-		planning.setCT_LastEventAt(null);
 	}
 
 	// ------------------------------------------------------------------ outbound JSON
