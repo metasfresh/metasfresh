@@ -1140,6 +1140,23 @@ public class CTSendServiceTest
 		Mockito.verify(notifier).notifyUploadFailed(Mockito.argThat(n -> n.getCT_Send_ID() == result.getSendId().getRepoId()));
 	}
 
+	/**
+	 * The file is built at export time from the current schedules: a schedule whose quantity to deliver dropped to 0 since the send was
+	 * created (e.g. by a recompute) is not in the file, like the selection would not have taken it.
+	 */
+	@Test
+	public void stopsJson_aScheduleWithNothingToDeliverAnyMore_isNotInTheFile()
+	{
+		schedule().orderNo("ORD-A");
+		final ScheduleBuilder droppedToZero = schedule().orderNo("ORD-B");
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		assertThat(service.getStopsJson(result.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactlyInAnyOrder("ORD-A", "ORD-B");
+
+		droppedToZero.qtyToDeliver("0");
+
+		assertThat(service.getStopsJson(result.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-A");
+	}
+
 	// ---------------------------------------------------------------- one upload file per time slot
 
 	@Test

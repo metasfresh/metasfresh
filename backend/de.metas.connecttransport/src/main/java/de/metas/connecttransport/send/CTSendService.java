@@ -682,7 +682,7 @@ public class CTSendService
 
 	/**
 	 * @return the stops of the file of the {@code CT_Send}: built from the plannings of its snapshot ({@link CTDeliveryPlanningRepository#getPlanningsOfFile}), so a
-	 * later send of the same run that re-keys the plannings before this send's export runs does not shrink it
+	 * later send of the same run that re-keys the plannings before this send's export runs does not shrink it; a schedule with nothing to deliver at export time is not in it
 	 */
 	public List<JsonCTStop> getStopsJson(@NonNull final CTSendId ctSendId)
 	{
@@ -697,7 +697,10 @@ public class CTSendService
 				.build();
 
 		final ImmutableList<ShipmentScheduleId> scheduleIds = planningRepository.getScheduleIdsOfFile(send);
-		final ImmutableList<CTScheduleLine> lines = ImmutableList.copyOf(scheduleSelector.getLines(scheduleIds, dueSend).values());
+		// built from the current schedules: a schedule with nothing to deliver any more (e.g. after a recompute) is left out, as the selection would
+		final ImmutableList<CTScheduleLine> lines = scheduleSelector.getLines(scheduleIds, dueSend).values().stream()
+				.filter(line -> line.getQtyToDeliver().signum() > 0)
+				.collect(ImmutableList.toImmutableList());
 
 		final List<CTStop> stops = stopBuilder.build(lines);
 		return stopJsonMapper.toJson(stops, TourId.ofRepoId(tourInstance.getM_Tour_ID()));
