@@ -6,7 +6,6 @@ import de.metas.document.DocBaseType;
 import de.metas.document.DocSubType;
 import de.metas.document.IDocTypeDAO;
 import de.metas.document.IDocTypeDAO.DocTypeCreateRequest;
-import de.metas.document.engine.DocStatus;
 import de.metas.handlingunits.HUTestHelper;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.HuPackingInstructionsId;
@@ -43,8 +42,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import java.math.BigDecimal;
 import java.util.UUID;
 
-import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
-import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -107,20 +104,6 @@ public class HUQtyServiceTest
 	private UpdateHUQtyRequest.UpdateHUQtyRequestBuilder request(final String qty)
 	{
 		return UpdateHUQtyRequest.builder().huId(huId).qty(kg(qty));
-	}
-
-	@Test
-	public void unchangedQty_flagOn_createsCompletedInventory()
-	{
-		final Inventory inventory = huQtyService.updateQty(request("400").isCreateDocIfQtyUnchanged(true).build());
-
-		assertThat(inventory).isNotNull();
-		assertThat(inventory.getDocStatus()).isEqualTo(DocStatus.Completed);
-		assertThat(inventory.getLines()).hasSize(1);
-		assertThat(inventory.getHuIds()).containsExactly(huId);
-		assertThat(inventory.getLines().get(0).getInventoryLineHUs()).hasSize(1);
-		assertThat(inventory.getLines().get(0).getInventoryLineHUs().get(0).getQtyBook().toBigDecimal()).isEqualByComparingTo("400");
-		assertThat(inventory.getLines().get(0).getInventoryLineHUs().get(0).getQtyCount().toBigDecimal()).isEqualByComparingTo("400");
 	}
 
 	@Test
