@@ -125,8 +125,11 @@ public class HUQtyService
 		}
 
 		//
-		// No qty change
-		if (huQty.compareTo(newQty) == 0)
+		// No qty change.
+		// Skipped only if explicitly requested and for an existing HU:
+		// for a not-yet-known HU (huId == null) the qty is 0 by definition, i.e. there is nothing to book.
+		final boolean createDocIfQtyUnchanged = request.isCreateDocIfQtyUnchanged() && huId != null;
+		if (!createDocIfQtyUnchanged && huQty.compareTo(newQty) == 0)
 		{
 			return null;
 		}

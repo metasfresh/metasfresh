@@ -623,7 +623,16 @@ public class HandlingUnitsService
 	@NonNull
 	public HuId updateQty(@NonNull final JsonHUQtyChangeRequest request)
 	{
-		return trxManager.callInThreadInheritedTrx(() -> updateQtyInTrx(request));
+		return updateQty(request, false);
+	}
+
+	/**
+	 * @param createInventoryIfQtyUnchanged if {@code true}, an inventory document is created and completed even if the given qty equals the HU's current qty
+	 */
+	@NonNull
+	public HuId updateQty(@NonNull final JsonHUQtyChangeRequest request, final boolean createInventoryIfQtyUnchanged)
+	{
+		return trxManager.callInThreadInheritedTrx(() -> updateQtyInTrx(request, createInventoryIfQtyUnchanged));
 	}
 
 	@Nullable
@@ -684,7 +693,7 @@ public class HandlingUnitsService
 	}
 
 	@NonNull
-	private HuId updateQtyInTrx(@NonNull final JsonHUQtyChangeRequest request)
+	private HuId updateQtyInTrx(@NonNull final JsonHUQtyChangeRequest request, final boolean createInventoryIfQtyUnchanged)
 	{
 		@Nullable final HUQRCode qrCode = HUQRCode.fromNullable(request.getHuQRCode());
 
@@ -725,6 +734,7 @@ public class HandlingUnitsService
 				.locatorId(locatorId)
 				.qty(qty)
 				.description(request.getDescription())
+				.createDocIfQtyUnchanged(createInventoryIfQtyUnchanged)
 				.build());
 
 		if (inventory != null)

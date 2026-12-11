@@ -43,4 +43,10 @@ public class UpdateHUQtyRequest
 	@Nullable LocatorId locatorId;
 	@NonNull Quantity qty;
 	@Nullable String description;
+
+	/**
+	 * If {@code true} and the HU's current qty equals {@link #qty}, a (zero-difference) inventory document is still created and completed.
+	 * Has no effect when {@link #huId} is {@code null} (no HU storage to compare with, qty 0 would be booked as 0).
+	 */
+	@Builder.Default boolean createDocIfQtyUnchanged = false;
 }
