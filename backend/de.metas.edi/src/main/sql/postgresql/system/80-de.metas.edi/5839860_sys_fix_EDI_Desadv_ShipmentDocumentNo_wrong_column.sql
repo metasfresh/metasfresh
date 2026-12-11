@@ -13,8 +13,8 @@
 --
 -- Fix: repoint 550951 to EDI_Desadv.Shipment_DocumentNo (588663), the same resolvable, model-included
 -- column the working line already uses. The element NAME stays 'ShipmentDocumentNo' (EXP_FormatLine.Value
--- is untouched), so both <ShipmentDocumentNo> (read by clearing centers generally, e.g. EDEKA) and
--- <shipment_documentno> (read by REWE) now carry the comma-joined delivery note numbers.
+-- is untouched), so both <ShipmentDocumentNo> and <shipment_documentno> (two element-name variants
+-- that different clearing centers read) now carry the comma-joined delivery note numbers.
 
 UPDATE EXP_FormatLine
 SET AD_Column_ID = (SELECT c.AD_Column_ID FROM AD_Column c
