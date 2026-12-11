@@ -2,6 +2,7 @@ package de.metas.cucumber.stepdefs.connecttransport;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import de.metas.JsonObjectMapperHolder;
 import de.metas.common.rest_api.v2.JsonError;
 import de.metas.common.rest_api.v2.JsonErrorItem;
@@ -120,6 +121,16 @@ public class CT_Send_StepDef
 	private static final String PROCESS_ReEntryNightly = "CT_ReEntryNightly";
 	private static final Pattern ORDER_DOCUMENT_NO_PATTERN = Pattern.compile("\\{order:([^}]+)}");
 	private static final String COLUMNNAME_IsExportInvoked = "IsExportInvoked";
+	private static final ImmutableSet<String> SEND_COLUMNS = ImmutableSet.of(
+			I_CT_Send.COLUMNNAME_CT_TourType,
+			I_CT_Send.COLUMNNAME_IsCT_Final,
+			I_CT_Send.COLUMNNAME_CT_SendStatus,
+			I_CT_Send.COLUMNNAME_CT_StopCount,
+			COLUMNNAME_IsExportInvoked,
+			I_CT_Send.COLUMNNAME_ErrorMsg,
+			I_CT_Send.COLUMNNAME_CT_RunDate,
+			I_CT_Send.COLUMNNAME_DeliveryDate);
+	private static final ImmutableSet<String> STOP_COLUMNS = ImmutableSet.of("stopKey", "weightKg", "space", "itemCount", "email", I_C_Order.COLUMNNAME_C_Order_ID);
 
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
@@ -395,7 +406,9 @@ public class CT_Send_StepDef
 	public void assertNewSends(@NonNull final DataTable dataTable)
 	{
 		final List<I_CT_Send> newSends = retrieveNewSends();
-		final ImmutableList<DataTableRow> rows = DataTableRows.of(dataTable).toList();
+		final DataTableRows dataTableRows = DataTableRows.of(dataTable);
+		CTDataTableColumns.assertOnlyKnownColumns(dataTableRows, ImmutableSet.<String>builder().add(StepDefDataIdentifier.SUFFIX).addAll(SEND_COLUMNS).build());
+		final ImmutableList<DataTableRow> rows = dataTableRows.toList();
 		assertThat(newSends).as("new CT_Send rows %s", newSends).hasSize(rows.size());
 		for (int i = 0; i < rows.size(); i++)
 		{
@@ -423,7 +436,7 @@ public class CT_Send_StepDef
 	}
 
 	/**
-	 * Asserts columns of sends known by identifier.
+	 * Asserts columns of sends known by identifier. A column the step does not read fails the step.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
@@ -446,8 +459,9 @@ public class CT_Send_StepDef
 	@Then("^validate CT_Send:$")
 	public void validateSends(@NonNull final DataTable dataTable)
 	{
-		DataTableRows.of(dataTable)
-				.setAdditionalRowIdentifierColumnName(I_CT_Send.COLUMNNAME_CT_Send_ID)
+		final DataTableRows rows = DataTableRows.of(dataTable);
+		CTDataTableColumns.assertOnlyKnownColumns(rows, ImmutableSet.<String>builder().add(I_CT_Send.COLUMNNAME_CT_Send_ID).addAll(SEND_COLUMNS).build());
+		rows.setAdditionalRowIdentifierColumnName(I_CT_Send.COLUMNNAME_CT_Send_ID)
 				.forEach(row -> assertSend(row.getAsIdentifier().lookupNotNullIn(ctSendTable), row));
 	}
 
@@ -541,7 +555,7 @@ public class CT_Send_StepDef
 
 	/**
 	 * Asserts the stops of the outbound JSON of a send (what the {@code CT_Send_OutboundJSON} process hands to the export script).
-	 * One row per stop, in order.
+	 * One row per stop, in order. A column the step does not read fails the step.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
@@ -562,7 +576,9 @@ public class CT_Send_StepDef
 	public void assertOutboundJson(@NonNull final String sendIdentifier, @NonNull final DataTable dataTable)
 	{
 		final List<JsonCTStop> stops = sendService.getStopsJson(CTSendId.ofRepoId(ctSendTable.get(sendIdentifier).getCT_Send_ID()));
-		final List<DataTableRow> rows = DataTableRows.of(dataTable).toList();
+		final DataTableRows dataTableRows = DataTableRows.of(dataTable);
+		CTDataTableColumns.assertOnlyKnownColumns(dataTableRows, STOP_COLUMNS);
+		final List<DataTableRow> rows = dataTableRows.toList();
 		assertThat(stops).as("stops of %s", sendIdentifier).hasSize(rows.size());
 		final SoftAssertions softly = new SoftAssertions();
 		for (int i = 0; i < rows.size(); i++)
