@@ -34,7 +34,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
- * Decides which Connect-Transport send is due <b>now</b> (the scheduler calls this every 5 minutes; this class decides whether a slot is due).
+ * Decides which Connect-Transport send is due at a given time: whether a slot of a run is due.
  * <p>
  * Slots of a run day, configured on {@code M_Shipper} ({@code CT_SendStartTime}, {@code CT_CutOffTime}, {@code CT_FinalSendDelayMin},
  * {@code CT_FinalSendRetryMin}, {@code CT_FinalSendDeadlineMin}; the time columns are read as time of day):
@@ -165,8 +165,6 @@ public class CTRunCalendar
 	}
 
 	/**
-	 * Used for the day bound of the delivery-over check and the nightly re-entry.
-	 *
 	 * @return the local date of {@code now} in the org time zone of the Connect-Transport shipper (the first active one with
 	 * {@code IsCT_Enabled}; the system time zone if there is none)
 	 */

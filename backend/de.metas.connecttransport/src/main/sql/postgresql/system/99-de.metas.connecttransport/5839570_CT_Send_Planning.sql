@@ -1,9 +1,9 @@
 -- Connect-Transport (CT): CT_Send_Planning = the snapshot of a send, i.e. the delivery plannings its file was built from (ids only, no
--- personal data). Written in the send's own transaction under the run's lock. The file, the lock of a successful final send and the
--- re-upload notice are all derived from this snapshot, so an overlapping send of the same run that re-keys the plannings
+-- personal data). Written in the send's own transaction under the run's lock. The file and the lock of a successful final send are
+-- derived from this snapshot, so an overlapping send of the same run that re-keys the plannings
 -- (M_Delivery_Planning.CT_Send_ID) can neither shrink an earlier file nor leave an order of a successful final file unlocked.
 -- A child table instead of an id-list column: the usual metasfresh way to hold a set of record references (FKs, joins, sub-queries).
--- Internal technical table: written by the send code, read by the export / lock / notice code only; no window (like CT_Send), no AD_Field.
+-- Internal technical table: written by the send code, read by the export / lock code only; no window (like CT_Send), no AD_Field.
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
 --   AD_MigrationScript 5839570 (file prefix)
 --   AD_Table 542665

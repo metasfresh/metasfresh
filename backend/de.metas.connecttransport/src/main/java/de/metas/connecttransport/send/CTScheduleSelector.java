@@ -118,9 +118,8 @@ public class CTScheduleSelector
 	}
 
 	/**
-	 * The lines of the given schedules for the given run, without applying any selection condition (used by the re-upload for the run's
-	 * finally sent schedules, which this selector skips, and to build the file of a send). Loads the schedules and their master data with one
-	 * query per table.
+	 * The lines of the given schedules for the given run, without applying any selection condition. Loads the schedules and their master data
+	 * with one query per table.
 	 *
 	 * @return the lines by schedule, in the order of the given ids; a schedule whose warehouse has no {@code CT_PlaceId} is missing
 	 */
@@ -175,8 +174,6 @@ public class CTScheduleSelector
 	}
 
 	/**
-	 * Used by every send of a run (hourly, final, re-upload).
-	 *
 	 * @param currentPlanning the current planning of a schedule, {@code null} if it has none
 	 * @return {@code true} if the planning left the run of the given send (back-office release, CT cancel / failure:
 	 * {@code CT_ReEntryFromRunDate} = the run date): no later send of that run carries it; it goes with another run, whose send clears the field
@@ -188,7 +185,7 @@ public class CTScheduleSelector
 	}
 
 	/**
-	 * The quantity a run sends for the schedule. Also used by the re-upload for the run's finally sent schedules.
+	 * The quantity a run sends for the schedule.
 	 *
 	 * @return the effective {@code QtyToDeliver} of the schedule ({@code QtyToDeliver_Override} if set): what the shipment schedule updater
 	 * found available for delivery at the schedule's warehouse, according to its delivery rule

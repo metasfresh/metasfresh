@@ -486,7 +486,7 @@ public class CTSendService
 		final Set<DeliveryPlanningId> keyedPlanningIds = writeStops(stops, dueSend, sendId);
 		clearDroppedStops(dueSend, keyedPlanningIds);
 		// the snapshot of this send, under the run's lock: the export runs after this transaction committed, and a later send of the run may
-		// re-key the plannings by then; the file, the lock and the re-upload notice are derived from it
+		// re-key the plannings by then; the file and the lock of a successful final send are derived from it
 		sendRepository.saveSnapshot(send, keyedPlanningIds);
 
 		if (fileSendId == null)
