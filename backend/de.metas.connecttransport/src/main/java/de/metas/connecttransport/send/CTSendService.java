@@ -179,8 +179,8 @@ public class CTSendService
 	/**
 	 * Builds the upload file the given send is part of: the stops of every send of the file, in send order, each built from that send's own
 	 * snapshot and run ({@link #getStopsJson}). A planning whose schedule is left out of the file (nothing to deliver when the file is built)
-	 * is removed from its send's snapshot, in a transaction of its own: the success of a final send then marks and locks exactly what was in
-	 * the file, and the left-out schedule stays open for a later run.
+	 * is removed from its send's snapshot and the send's {@code CT_StopCount} is set to the stops actually in the file, in a transaction of its
+	 * own: the success of a final send then marks and locks exactly what was in the file, and the left-out schedule stays open for a later run.
 	 */
 	public List<JsonCTStop> getFileStopsJson(@NonNull final CTSendId ctSendId)
 	{
@@ -191,13 +191,13 @@ public class CTSendService
 			stops.addAll(sendStops.getStops());
 			if (!sendStops.getLeftOutScheduleIds().isEmpty())
 			{
-				trxManager.runInNewTrx(() -> removeFromSnapshot(sendIdOfFile, sendStops.getLeftOutScheduleIds()));
+				trxManager.runInNewTrx(() -> removeFromSnapshot(sendIdOfFile, sendStops.getLeftOutScheduleIds(), sendStops.getStops().size()));
 			}
 		}
 		return stops;
 	}
 
-	private void removeFromSnapshot(final CTSendId ctSendId, final Set<ShipmentScheduleId> scheduleIds)
+	private void removeFromSnapshot(final CTSendId ctSendId, final Set<ShipmentScheduleId> scheduleIds, final int stopCountInFile)
 	{
 		final I_CT_Send send = sendRepository.getById(ctSendId);
 		final ImmutableList<DeliveryPlanningId> planningIds = planningRepository.getPlanningsOfFile(send).stream()
@@ -205,6 +205,8 @@ public class CTSendService
 				.map(planning -> DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()))
 				.collect(ImmutableList.toImmutableList());
 		sendRepository.deleteSnapshotLines(send, planningIds);
+		send.setCT_StopCount(stopCountInFile);
+		sendRepository.save(send);
 	}
 
 	private CTSendResult sendInOwnFile(@NonNull final CTDueSend dueSend, final boolean isReUpload)

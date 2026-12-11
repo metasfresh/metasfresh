@@ -1173,8 +1173,10 @@ public class CTSendServiceTest
 			leftOut.qtyToDeliver("0"); // e.g. a recompute between the send and the export
 			service.getFileStopsJson(sendId).forEach(stop -> fileOrderNos.addAll(stop.getOrderNos()));
 		};
-		service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		final CTSendResult finalSend = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		assertThat(fileOrderNos).containsExactly("ORD-A");
+		assertThat(InterfaceWrapperHelper.load(finalSend.getSendId().getRepoId(), I_CT_Send.class).getCT_StopCount())
+				.as("the stops actually in the file (A and B were two stops when the send was created)").isEqualTo(1);
 
 		new CTSendSuccessListener(new CTSendLookup(new CTSendRepository()), service)
 				.onInvocationSuccess(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
