@@ -2,7 +2,7 @@
 -- rejections and errors, and the results of the scheduled processes. Base-language texts are German, en_US is translated.
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
 --   AD_MigrationScript 5839790 (file prefix)
---   AD_Message 546054, 546055, 546056, 546057, 546058, 546059, 546060, 546061, 546062, 546063, 546064, 546065, 546066, 546067, 546068, 546069, 546070, 546071
+--   AD_Message 546054, 546055, 546056, 546057, 546058, 546059, 546060, 546061, 546063, 546064, 546065, 546066, 546067, 546068, 546069, 546070, 546071
 
 -- de.metas.connecttransport.UploadFailed: notification; {0} = document no. of the send, {1} = error
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
@@ -42,11 +42,6 @@ VALUES (0, 0, 546060 /*From ID Server*/, TO_TIMESTAMP('2026-12-10 23:10:06','YYY
 -- de.metas.connecttransport.FetchFailed: notification; {0} = endpoint, {1} = file name or -, {2} = error
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
 VALUES (0, 0, 546061 /*From ID Server*/, TO_TIMESTAMP('2026-12-10 23:10:07','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport-Datei abholen / importieren fehlgeschlagen: {0} {1}: {2}', 'I', NULL, TO_TIMESTAMP('2026-12-10 23:10:07','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.FetchFailed')
-;
-
--- de.metas.connecttransport.ReUploadedAfterPickingStarted: notification; {0} = order number
-INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
-VALUES (0, 0, 546062 /*From ID Server*/, TO_TIMESTAMP('2026-12-10 23:10:08','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport: Auftrag {0} nach Kommissionierbeginn geändert: erneut an Connect-Transport hochgeladen; Änderungen müssen ggf. mit dem Lager abgestimmt werden', 'I', NULL, TO_TIMESTAMP('2026-12-10 23:10:08','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.ReUploadedAfterPickingStarted')
 ;
 
 -- de.metas.connecttransport.LockReleasedComment: comment on the sales order; {0} = user, {1} = date and time, {2} = reason
@@ -94,7 +89,7 @@ VALUES (0, 0, 546071 /*From ID Server*/, TO_TIMESTAMP('2026-12-10 23:10:17','YYY
 INSERT INTO AD_Message_Trl (AD_Language, AD_Message_ID, MsgText, MsgTip, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
 SELECT l.AD_Language, t.AD_Message_ID, t.MsgText, t.MsgTip, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy, 'Y'
 FROM AD_Language l, AD_Message t
-WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Message_ID IN (546054, 546055, 546056, 546057, 546058, 546059, 546060, 546061, 546062, 546063, 546064, 546065, 546066, 546067, 546068, 546069, 546070, 546071)
+WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Message_ID IN (546054, 546055, 546056, 546057, 546058, 546059, 546060, 546061, 546063, 546064, 546065, 546066, 546067, 546068, 546069, 546070, 546071)
   AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Message_ID = t.AD_Message_ID)
 ;
 
@@ -128,10 +123,6 @@ WHERE AD_Language = 'en_US' AND AD_Message_ID = 546060
 
 UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport file fetch / import failed: {0} {1}: {2}', Updated = TO_TIMESTAMP('2026-12-10 23:10:25','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546061
-;
-
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport: order {0} changed after picking started: re-uploaded to Connect-Transport; changes may need to be aligned with the warehouse', Updated = TO_TIMESTAMP('2026-12-10 23:10:26','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Language = 'en_US' AND AD_Message_ID = 546062
 ;
 
 UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport lock released by {0} on {1}: {2}', Updated = TO_TIMESTAMP('2026-12-10 23:10:27','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
@@ -171,5 +162,5 @@ WHERE AD_Language = 'en_US' AND AD_Message_ID = 546071
 ;
 
 UPDATE AD_Message_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-10 23:10:36','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Message_ID IN (546054, 546055, 546056, 546057, 546058, 546059, 546060, 546061, 546062, 546063, 546064, 546065, 546066, 546067, 546068, 546069, 546070, 546071)
+WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Message_ID IN (546054, 546055, 546056, 546057, 546058, 546059, 546060, 546061, 546063, 546064, 546065, 546066, 546067, 546068, 546069, 546070, 546071)
 ;

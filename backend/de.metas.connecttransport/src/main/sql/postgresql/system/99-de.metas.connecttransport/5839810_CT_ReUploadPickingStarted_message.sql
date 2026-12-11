@@ -1,6 +1,5 @@
 -- Connect-Transport (CT): the manual re-upload of a run is refused once picking started for an order of the run; the message tells the
--- dispatcher why. It replaces the notice that was sent after a re-upload of an order in picking (de.metas.connecttransport.ReUploadedAfterPickingStarted),
--- which is removed. Base-language text is German, en_US is translated.
+-- dispatcher why. Base-language text is German, en_US is translated.
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
 --   AD_MigrationScript 5839810 (file prefix)
 --   AD_Message 546072
@@ -20,11 +19,4 @@ WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Message_ID = 546072
 
 UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'The run cannot be re-uploaded: picking has already started for the orders {0}', Updated = TO_TIMESTAMP('2026-12-11 09:00:01','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546072
-;
-
--- the notice after a re-upload of an order in picking is gone (the re-upload is refused instead)
-DELETE FROM AD_Message_Trl WHERE AD_Message_ID = 546062
-;
-
-DELETE FROM AD_Message WHERE AD_Message_ID = 546062
 ;
