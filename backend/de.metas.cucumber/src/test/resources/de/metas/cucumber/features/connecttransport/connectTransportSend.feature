@@ -104,7 +104,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | hourlyN    | N           | N          | P             | 1            | Y               |
       | hourlyT    | T           | N          | P             | 0            | Y               |
     And CT: the current planning of shipment schedule schedule1 is loaded as planning1
-    And validate M_Delivery_Planning:
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | CT_StopKey                    | CT_RunDate | CT_DeliveryDate | CT_TourType | CT_Status | IsCT_FinalSent |
       | planning1              | 20261123-N-location-D-0-55500 | 2026-11-23 | 2026-11-24      | N           | O         | N              |
     And CT: the outbound JSON of send "hourlyN" has stops:
@@ -181,7 +181,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: the outbound JSON of send "secondN" has stops:
       | stopKey                       | weightKg | space | itemCount | C_Order_ID |
       | 20261123-N-location-D-0-55500 | 48.00    | 4     | 1         | order1     |
-    And validate M_Delivery_Planning:
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | CT_StopKey | CT_RunDate | CT_Status |
       | planning2              | null       | null       | null      |
 
@@ -213,7 +213,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | firstN     | N           | 1            |
       | firstT     | T           | 0            |
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
-    And validate M_Delivery_Planning:
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | CT_StopKey                    | CT_TourType |
       | planning1              | 20261123-N-location-D-0-55500 | N           |
 
@@ -226,7 +226,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier | CT_TourType | CT_StopCount |
       | secondN    | N           | 0            |
       | secondT    | T           | 1            |
-    And validate M_Delivery_Planning:
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | CT_StopKey                    | CT_TourType | CT_RunDate | CT_DeliveryDate |
       | planning1              | 20261123-T-location-D-0-55500 | T           | 2026-11-23 | 2026-11-24      |
 
@@ -242,7 +242,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier | CT_TourType | CT_StopCount |
       | thirdN     | N           | 0            |
       | thirdT     | T           | 1            |
-    And validate M_Delivery_Planning:
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | CT_StopKey                         | CT_StopSeqNo | CT_ResultText |
       | planning1              | 20261123-T-otherLocation-D-0-55500 | null         | null          |
 
@@ -267,14 +267,14 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalN     | N           | Y          | P             | 1            |
       | finalT     | T           | Y          | P             | 0            |
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
-    And validate M_Delivery_Planning:
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent |
       | planning1              | N              |
     And after not more than 60s, validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked | IsCT_ReadyForPicking |
       | schedule_order1       | N           | N                    |
     When the CT upload of send "finalN" is reported OK
-    Then validate M_Delivery_Planning:
+    Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey                    |
       | planning1              | Y              | 20261123-N-location-D-0-55500 |
     And after not more than 60s, validate shipment schedules:
@@ -507,7 +507,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order2       | N           |
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
-    And validate M_Delivery_Planning:
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent |
       | planning1              | Y              |
 
@@ -597,7 +597,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
 
     When CT: back-office releases order order1 with reason "customer postponed"
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
-    Then validate M_Delivery_Planning:
+    Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey | CT_Tour_ID | CT_Status |
       | planning1              | N              | null       | null       | O         |
     And after not more than 60s, validate shipment schedules:
@@ -647,7 +647,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     When metasfresh has date and time 2026-11-23T14:00:00+01:00[Europe/Berlin]
     And CT: back-office releases order order1 with reason "customer postponed"
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
-    Then validate M_Delivery_Planning:
+    Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey | CT_RunDate | CT_ReEntryFromRunDate |
       | planning1              | N              | null       | null       | 2026-11-23            |
 
@@ -667,7 +667,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And after not more than 60s, validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order2       | Y           |
-    And validate M_Delivery_Planning:
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey | CT_ReEntryFromRunDate |
       | planning1              | N              | null       | 2026-11-23            |
 
@@ -679,7 +679,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: the outbound JSON of send "nextN" has stops:
       | stopKey                       | weightKg | space | C_Order_ID |
       | 20261124-N-location-D-0-55500 | 48.00    | 4     | order1     |
-    And validate M_Delivery_Planning:
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | CT_RunDate | CT_ReEntryFromRunDate |
       | planning1              | 2026-11-24 | null                  |
 
@@ -707,7 +707,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | hourlyT    | T           | 0            |
     And CT: shipment schedule schedule_order1 has 1 active delivery plannings
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
-    And validate M_Delivery_Planning:
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | CT_StopKey                    |
       | planning1              | 20261123-N-location-D-0-55500 |
 
@@ -770,7 +770,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order2       | Y           |
     And CT: the current planning of shipment schedule schedule_order2 is loaded as planning2
-    And validate M_Delivery_Planning:
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent |
       | planning2              | Y              |
     And CT: 1 notification contains "order {order:order1} changed after picking started: re-uploaded to Connect-Transport; changes may need to be aligned with the warehouse"
@@ -928,7 +928,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | fridayN    | N           | 0            |
       | fridayT    | T           | 1            |
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
-    And validate M_Delivery_Planning:
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | CT_StopKey                       | CT_TourType | CT_RunDate | CT_DeliveryDate |
       | planning1              | 20261127-T-dayLocation-D-0-55500 | T           | 2026-11-27 | 2026-11-30      |
     And validate CT_Send:
@@ -967,13 +967,13 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
 
     When CT: the nightly re-entry runs at 2026-11-25T02:00
     And CT: the current planning of shipment schedule schedule_orderT is loaded as planningT
-    Then validate M_Delivery_Planning:
+    Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey | CT_Status |
       | planningT              | N              | null       | O         |
     And after not more than 60s, validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked | IsCT_ReadyForPicking |
       | schedule_orderT       | Y           | N                    |
-    And validate M_Delivery_Planning:
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_Status |
       | planningD              | Y              | D         |
     And CT: 1 notification contains "orders re-entered for picking: {order:orderT}; waiting remainders: {order:orderD}"
@@ -989,7 +989,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
 
     When CT: the nightly re-entry runs at 2026-11-26T02:00
     Then CT: 1 notification contains "orders re-entered for picking: -; waiting remainders: {order:orderD}"
-    And validate M_Delivery_Planning:
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_Status |
       | planningD              | Y              | D         |
 
@@ -1200,11 +1200,11 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | schedule_order1       | 2            |
 
     When CT: back-office releases order order1 with reason "rest postponed"
-    Then validate M_Delivery_Planning:
+    Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_Status |
       | planningD              | Y              | D         |
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planningNew
-    And validate M_Delivery_Planning:
+    And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | PlannedLoadedQuantity | IsCT_FinalSent | CT_StopKey |
       | planningNew            | 2                     | N              | null       |
     And after not more than 60s, validate shipment schedules:
