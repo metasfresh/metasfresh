@@ -359,6 +359,23 @@ public class CTSendServiceTest
 	}
 
 	@Test
+	public void fileItems_areInShipmentScheduleOrder_notInPlanningCreationOrder()
+	{
+		final ScheduleBuilder first = schedule().orderNo("ORD-1");
+		final ScheduleBuilder second = schedule().orderNo("ORD-2");
+		// the planning of the later schedule exists first: planning ids reversed against schedule ids
+		deliveryPlanningService.generateOutgoingDeliveryPlanning(InterfaceWrapperHelper.load(second.id(), I_M_ShipmentSchedule.class));
+		deliveryPlanningService.generateOutgoingDeliveryPlanning(InterfaceWrapperHelper.load(first.id(), I_M_ShipmentSchedule.class));
+		assertThat(currentPlanning(second).getM_Delivery_Planning_ID()).isLessThan(currentPlanning(first).getM_Delivery_Planning_ID());
+
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		assertThat(service.getStopsJson(result.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-1", "ORD-2");
+		assertThat(service.getStopsJson(result.getSendId())).flatExtracting(JsonCTStop::getItems).extracting(JsonCTStopItem::getShipmentScheduleId)
+				.containsExactly(first.id().getRepoId(), second.id().getRepoId());
+	}
+
+	@Test
 	public void droppedStop_isCleared_keptStopStays()
 	{
 		final ScheduleBuilder kept = schedule();

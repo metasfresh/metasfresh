@@ -22,6 +22,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -173,7 +174,10 @@ public class CTDeliveryPlanningRepository
 		return queryPlanningsOfFile(send).list(I_M_Delivery_Planning.class);
 	}
 
-	/** @return the shipment schedules of the plannings of the send's file, once each, in planning order */
+	/**
+	 * @return the shipment schedules of the plannings of the send's file, once each, in shipment schedule order: the order of the file's stops and
+	 * items, the same order the selection sends them in; independent of the order in which their plannings were created
+	 */
 	@NonNull
 	public ImmutableList<ShipmentScheduleId> getScheduleIdsOfFile(@NonNull final I_CT_Send send)
 	{
@@ -182,6 +186,7 @@ public class CTDeliveryPlanningRepository
 				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
 				.filter(Objects::nonNull)
 				.distinct()
+				.sorted(Comparator.comparingInt(ShipmentScheduleId::getRepoId))
 				.collect(ImmutableList.toImmutableList());
 	}
 

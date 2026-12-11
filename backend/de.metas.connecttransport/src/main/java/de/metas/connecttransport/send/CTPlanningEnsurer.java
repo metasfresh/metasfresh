@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -75,8 +76,9 @@ public class CTPlanningEnsurer
 			return existing;
 		}
 
-		shipmentSchedulePA.getByIds(ImmutableSet.copyOf(withoutPlanning)).values()
-				.forEach(deliveryPlanningService::generateOutgoingDeliveryPlanning);
+		// created in the given order (getByIds returns the records in database order)
+		final Map<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = shipmentSchedulePA.getByIds(ImmutableSet.copyOf(withoutPlanning));
+		withoutPlanning.forEach(shipmentScheduleId -> deliveryPlanningService.generateOutgoingDeliveryPlanning(schedules.get(shipmentScheduleId)));
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> created = getCurrentPlannings(withoutPlanning);
 		for (final ShipmentScheduleId shipmentScheduleId : withoutPlanning)
 		{
