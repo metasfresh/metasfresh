@@ -64,6 +64,7 @@ import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.mm.attributes.AttributeSetInstanceId;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
@@ -95,6 +96,7 @@ public class M_Inventory_StepDef
 	@NonNull private final IWarehouseBL warehouseBL = Services.get(IWarehouseBL.class);
 	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	@NonNull private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 
 	@NonNull private final M_Inventory_StepDefData inventoryTable;
 	@NonNull private final M_InventoryLine_StepDefData inventoryLineTable;
@@ -129,6 +131,20 @@ public class M_Inventory_StepDef
 		final I_M_Inventory inventory = inventoryTable.get(inventoryIdentifier);
 		inventory.setDocAction(IDocument.ACTION_Complete);
 		documentBL.processEx(inventory, IDocument.ACTION_Complete, IDocument.STATUS_Completed);
+	}
+
+	@And("^there is no M_Inventory for the M_HU identified by (.*) other than the inventory identified by (.*)$")
+	public void validateNoOtherInventoryForHU(@NonNull final String huIdentifier, @NonNull final String inventoryIdentifier)
+	{
+		final HuId huId = StepDefDataIdentifier.ofString(huIdentifier).lookupIdIn(huTable);
+		final InventoryId knownInventoryId = InventoryId.ofRepoId(inventoryTable.get(inventoryIdentifier).getM_Inventory_ID());
+
+		final List<Integer> otherInventoryIds = queryBL.createQueryBuilder(I_M_InventoryLine.class)
+				.addEqualsFilter(I_M_InventoryLine.COLUMNNAME_M_HU_ID, huId)
+				.addNotEqualsFilter(I_M_InventoryLine.COLUMNNAME_M_Inventory_ID, knownInventoryId)
+				.create()
+				.listDistinct(I_M_InventoryLine.COLUMNNAME_M_Inventory_ID, Integer.class);
+		assertThat(otherInventoryIds).as("M_Inventory_IDs (other than %s) referencing M_HU %s", knownInventoryId, huId).isEmpty();
 	}
 
 	@Given("^the inventory identified by (.*) is reversed$")
