@@ -1260,29 +1260,6 @@ public interface I_M_ShipmentSchedule
 	String COLUMNNAME_IsCT_Locked = "IsCT_Locked";
 
 	/**
-	 * Set CT ready for picking.
-	 * The shipment schedule was released for picking by Connect-Transport.
-	 *
-	 * <br>Type: YesNo
-	 * <br>Mandatory: true
-	 * <br>Virtual Column: false
-	 */
-	void setIsCT_ReadyForPicking (boolean IsCT_ReadyForPicking);
-
-	/**
-	 * Get CT ready for picking.
-	 * The shipment schedule was released for picking by Connect-Transport.
-	 *
-	 * <br>Type: YesNo
-	 * <br>Mandatory: true
-	 * <br>Virtual Column: false
-	 */
-	boolean isCT_ReadyForPicking();
-
-	ModelColumn<I_M_ShipmentSchedule, Object> COLUMN_IsCT_ReadyForPicking = new ModelColumn<>(I_M_ShipmentSchedule.class, "IsCT_ReadyForPicking", null);
-	String COLUMNNAME_IsCT_ReadyForPicking = "IsCT_ReadyForPicking";
-
-	/**
 	 * Set CT relevant.
 	 * The shipping type of the shipment schedule is Connect-Transport.
 	 *

@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_M_ShipmentSchedule extends org.compiere.model.PO implements I_M_ShipmentSchedule, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 276405240L;
+	private static final long serialVersionUID = -931020728L;
 
     /** Standard Constructor */
     public X_M_ShipmentSchedule (final Properties ctx, final int M_ShipmentSchedule_ID, @Nullable final String trxName)
@@ -1026,18 +1026,6 @@ public class X_M_ShipmentSchedule extends org.compiere.model.PO implements I_M_S
 	public boolean isCT_Locked() 
 	{
 		return get_ValueAsBoolean(COLUMNNAME_IsCT_Locked);
-	}
-
-	@Override
-	public void setIsCT_ReadyForPicking (final boolean IsCT_ReadyForPicking)
-	{
-		set_Value (COLUMNNAME_IsCT_ReadyForPicking, IsCT_ReadyForPicking);
-	}
-
-	@Override
-	public boolean isCT_ReadyForPicking() 
-	{
-		return get_ValueAsBoolean(COLUMNNAME_IsCT_ReadyForPicking);
 	}
 
 	@Override

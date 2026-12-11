@@ -93,7 +93,7 @@ public class CTCopyRulesTest
 						"CT_CutOffTime", "CT_SendStartTime", "CT_FinalSendDelayMin", "CT_FinalSendRetryMin", "CT_FinalSendDeadlineMin", "CT_DeliveryAgreementText", "IsCT_Enabled"),
 				poInfo("M_Warehouse", 540107, "M_Warehouse_ID", ImmutableSet.of(), "CT_PlaceId"),
 				poInfo("M_Tour_Instance", 540108, "M_Tour_Instance_ID", ImmutableSet.of(), "CT_FinalSentAt"),
-				poInfo("M_ShipmentSchedule", 540109, "M_ShipmentSchedule_ID", ImmutableSet.of(), "IsCT_Locked", "IsCT_Relevant", "IsCT_ReadyForPicking"),
+				poInfo("M_ShipmentSchedule", 540109, "M_ShipmentSchedule_ID", ImmutableSet.of(), "IsCT_Locked", "IsCT_Relevant"),
 				poInfo("M_Delivery_Planning", 540110, "M_Delivery_Planning_ID", ImmutableSet.of(),
 						"CT_AssignedReceivedAt", "CT_DeliveryDate", "CT_ETA_Arrived", "CT_ETA_Done", "CT_LastEventAt", "CT_ResultAt", "CT_ResultCode",
 						"CT_ResultText", "CT_ReEntryFromRunDate", "CT_RunDate", "CT_Send_ID", "CT_SentAt", "CT_Status", "CT_StopKey", "CT_StopSeqNo", "CT_Tour_ID", "CT_TourType", "IsCT_FinalSent"));
@@ -170,7 +170,7 @@ public class CTCopyRulesTest
 	{
 		assertReset(template("M_Warehouse"), "CT_PlaceId");
 		assertReset(template("M_Tour_Instance"), "CT_FinalSentAt");
-		assertReset(template("M_ShipmentSchedule"), "IsCT_Locked", "IsCT_Relevant", "IsCT_ReadyForPicking");
+		assertReset(template("M_ShipmentSchedule"), "IsCT_Locked", "IsCT_Relevant");
 		assertReset(template("M_Delivery_Planning"),
 				"CT_AssignedReceivedAt", "CT_DeliveryDate", "CT_ETA_Arrived", "CT_ETA_Done", "CT_LastEventAt", "CT_ResultAt", "CT_ResultCode",
 				"CT_ResultText", "CT_ReEntryFromRunDate", "CT_RunDate", "CT_Send_ID", "CT_SentAt", "CT_Status", "CT_StopKey", "CT_StopSeqNo", "CT_Tour_ID", "CT_TourType", "IsCT_FinalSent");
@@ -186,7 +186,7 @@ public class CTCopyRulesTest
 		assertThat(resetColumnsByTable.get("M_Warehouse")).containsExactly("CT_PlaceId");
 		assertThat(resetColumnsByTable.get("M_Shipper")).containsExactly("IsCT_Enabled");
 		assertThat(resetColumnsByTable.get("M_Tour_Instance")).containsExactly("CT_FinalSentAt");
-		assertThat(resetColumnsByTable.get("M_ShipmentSchedule")).containsExactlyInAnyOrder("IsCT_Locked", "IsCT_Relevant", "IsCT_ReadyForPicking");
+		assertThat(resetColumnsByTable.get("M_ShipmentSchedule")).containsExactlyInAnyOrder("IsCT_Locked", "IsCT_Relevant");
 		assertThat(resetColumnsByTable.get("M_Delivery_Planning")).hasSize(18).allMatch(name -> name.startsWith("CT_") || name.startsWith("IsCT_"));
 	}
 
