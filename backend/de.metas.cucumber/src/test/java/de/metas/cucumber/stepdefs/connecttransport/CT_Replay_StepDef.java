@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.send.CTRunCalendar;
 import de.metas.connecttransport.send.CTSendId;
 import de.metas.connecttransport.send.CTSendService;
@@ -582,8 +583,8 @@ public class CT_Replay_StepDef
 
 	/**
 	 * Runs the scheduler at the final send time of the run date (14:40 for the shipper of the reference data: cut-off 14:30 + 10 min) and reports
-	 * the upload of every final send (night tour and day tour) as successful, as Camel does after the SFTP put. Needs the scripted-export config
-	 * of the feature's Background.
+	 * the upload of the final sends (night tour and day tour, one file of that time slot) as successful, as Camel does after the SFTP put: one
+	 * report for the file, after which every final send of the file has succeeded. Needs the scripted-export config of the feature's Background.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
@@ -597,23 +598,36 @@ public class CT_Replay_StepDef
 		final LocalDate runDate = LocalDate.parse(runDateString);
 		ctSendStepDef.schedulerTicks(runDate + FINAL_SEND_TIME);
 
-		final List<I_CT_Send> finalSends = queryBL.createQueryBuilder(I_CT_Send.class)
+		final List<I_CT_Send> finalSends = retrieveFinalSends(runDate);
+		assertThat(finalSends).as("final sends of run date %s (one per tour type)", runDate).hasSize(CTTourType.values().length);
+
+		final ImmutableList.Builder<Integer> ids = ImmutableList.builder();
+		final List<String> identifiers = new ArrayList<>();
+		for (final I_CT_Send send : finalSends)
+		{
+			final String identifier = "replayFinal" + send.getCT_TourType();
+			ctSendTable.putOrReplace(identifier, send);
+			identifiers.add(identifier);
+			ids.add(send.getCT_Send_ID());
+		}
+		finalSendIds = ids.build();
+
+		ctSendStepDef.assertUploadedInOneFile(String.join(",", identifiers));
+		ctSendStepDef.uploadReportedOk(identifiers.get(0));
+		assertThat(retrieveFinalSends(runDate))
+				.as("final sends of run date %s after the upload of their file was reported OK", runDate)
+				.extracting(I_CT_Send::getCT_SendStatus)
+				.containsOnly(X_CT_Send.CT_SENDSTATUS_S);
+	}
+
+	private List<I_CT_Send> retrieveFinalSends(final LocalDate runDate)
+	{
+		return queryBL.createQueryBuilder(I_CT_Send.class)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
 				.orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID)
 				.create()
 				.list();
-		assertThat(finalSends).as("final sends of run date %s (one per tour type)", runDate).hasSize(CTTourType.values().length);
-
-		final ImmutableList.Builder<Integer> ids = ImmutableList.builder();
-		for (final I_CT_Send send : finalSends)
-		{
-			final String identifier = "replayFinal" + send.getCT_TourType();
-			ctSendTable.putOrReplace(identifier, send);
-			ctSendStepDef.uploadReportedOk(identifier);
-			ids.add(send.getCT_Send_ID());
-		}
-		finalSendIds = ids.build();
 	}
 
 	/**

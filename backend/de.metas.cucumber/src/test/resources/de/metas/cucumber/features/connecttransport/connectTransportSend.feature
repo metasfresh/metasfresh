@@ -4,8 +4,8 @@
 @ghActions:run_on_executor5
 Feature: Connect-Transport send side - from open sales orders to the final send and the order lock
   ## Tyre sales orders of a Connect-Transport shipper are grouped into stops (one per customer address, run date, tour type and depot) and sent
-  ## to Connect-Transport hourly (Nachttour N and Tagtour T), with the quantity available for delivery at the depot. The final send at the
-  ## cut-off locks the orders. The upload result is simulated
+  ## to Connect-Transport hourly (Nachttour N and Tagtour T), with the quantity available for delivery at the depot; the runs of one time slot go
+  ## out in one upload file. The final send at the cut-off locks the orders. The upload result is simulated
   ## by the real /externalstatus/{AD_PInstance_ID}/ok and /error callbacks; the clock is set by the scheduler step (org time zone).
   ## Run day in all scenarios: Monday 2026-11-23, send start 06:30, cut-off 14:30, final send 14:40, retry every 5 min, deadline 15:30.
 
@@ -1093,15 +1093,18 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     Then validate CT_Send:
       | CT_Send_ID | CT_SendStatus | ErrorMsg                |
       | finalN     | E             | SFTP connection refused |
+      | finalT     | E             | SFTP connection refused |
     And CT: 1 notification contains "failed: SFTP connection refused"
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked | IsCT_ReadyForPicking |
       | schedule_order1       | N           | N                    |
 
+    # the failed file carried the final sends of both runs: both are retried, again in one file
     When CT: the scheduler ticks at 2026-11-23T14:45
     Then CT: the new sends are:
       | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
       | retryN     | N           | Y          | P             | 1            |
+      | retryT     | T           | Y          | P             | 0            |
     When the CT upload of send "retryN" is reported OK
     Then validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
@@ -1364,3 +1367,40 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: the outbound JSON of send "hourly2N" has stops:
       | stopKey                       | weightKg | space | itemCount | C_Order_ID |
       | 20261123-N-location-D-0-55500 | 40.00    | 4     | 1         | order1     |
+
+  @Id:S34380_TC30
+  Scenario: The runs of one time slot go out in one upload file; its upload result applies to the sends of both runs
+  _Given an order for the Nachttour and one for the Tagtour of the run day
+  _When the 07:30 slot is due and the upload of its file is reported OK
+  _Then one send per run is created, both in one file whose stops keep their own tour type; the OK marks both sends succeeded
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | dayOrder1  | true    | dayCustomer              | 2026-11-20  | dayLocation                           | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier     | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1    | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+      | line_dayOrder1 | dayOrder1             | tyreB                   | 2          | 2026-11-24       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And the order identified by dayOrder1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier         | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1    | line_order1               | N             |
+      | schedule_dayOrder1 | line_dayOrder1            | N             |
+
+    When CT: the scheduler ticks at 2026-11-23T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount | IsExportInvoked |
+      | hourlyN    | N           | N          | P             | 1            | Y               |
+      | hourlyT    | T           | N          | P             | 1            | Y               |
+    And CT: the sends hourlyN,hourlyT are uploaded in one file
+    And CT: the upload file of send "hourlyN" has stops:
+      | stopKey                          | tourType | C_Order_ID |
+      | 20261123-N-location-D-0-55500    | N        | order1     |
+      | 20261123-T-dayLocation-D-0-55500 | T        | dayOrder1  |
+
+    When the CT upload of send "hourlyN" is reported OK
+    Then validate CT_Send:
+      | CT_Send_ID | CT_SendStatus |
+      | hourlyN    | S             |
+      | hourlyT    | S             |

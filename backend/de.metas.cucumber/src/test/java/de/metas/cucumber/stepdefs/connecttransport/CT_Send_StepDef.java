@@ -1,6 +1,7 @@
 package de.metas.cucumber.stepdefs.connecttransport;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.JsonObjectMapperHolder;
@@ -52,6 +53,7 @@ import de.metas.organization.OrgId;
 import de.metas.process.AdProcessId;
 import de.metas.process.IADProcessDAO;
 import de.metas.process.JavaProcess;
+import de.metas.process.ProcessExecutionResult;
 import de.metas.process.ProcessInfo;
 import de.metas.security.IRoleDAO;
 import de.metas.security.Role;
@@ -119,6 +121,7 @@ public class CT_Send_StepDef
 	private static final String PROCESS_ReUpload = "M_Tour_Instance_CT_ReUpload";
 	private static final String PROCESS_ReleaseLock = "C_Order_CT_ReleaseLock";
 	private static final String PROCESS_ReEntryNightly = "CT_ReEntryNightly";
+	private static final String PROCESS_OutboundJSON = "CT_Send_OutboundJSON";
 	private static final Pattern ORDER_DOCUMENT_NO_PATTERN = Pattern.compile("\\{order:([^}]+)}");
 	private static final String COLUMNNAME_IsExportInvoked = "IsExportInvoked";
 	private static final ImmutableSet<String> SEND_COLUMNS = ImmutableSet.of(
@@ -131,6 +134,7 @@ public class CT_Send_StepDef
 			I_CT_Send.COLUMNNAME_CT_RunDate,
 			I_CT_Send.COLUMNNAME_DeliveryDate);
 	private static final ImmutableSet<String> STOP_COLUMNS = ImmutableSet.of("stopKey", "weightKg", "space", "itemCount", "email", I_C_Order.COLUMNNAME_C_Order_ID);
+	private static final ImmutableSet<String> FILE_STOP_COLUMNS = ImmutableSet.of("stopKey", "tourType", "itemCount", I_C_Order.COLUMNNAME_C_Order_ID);
 
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
@@ -607,6 +611,106 @@ public class CT_Send_StepDef
 			}
 		}
 		softly.assertAll();
+	}
+
+	/**
+	 * Asserts the stops of the upload file a send is part of, as the export script gets them: runs the outbound-data process
+	 * {@code CT_Send_OutboundJSON} on the send and reads its JSON. One row per stop, in order. A column the step does not read fails the step.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>stopKey</b> — (optional) expected stop key, with the identifier of the delivery location, see {@link CTStopKeyExpectation}<br>
+	 *   <b>tourType</b> — (optional) expected tour type of the stop ({@code N}, {@code T})<br>
+	 *   <b>itemCount</b> — (optional) expected number of items<br>
+	 *   <b>C_Order_ID</b> — (optional) identifiers of the orders of the stop, comma separated, in the order of their document numbers in the JSON<br>
+	 * @cucumber.depends StepDefData: CT_StepDefData, C_BPartner_Location_StepDefData, C_Order_StepDefData
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Then CT: the upload file of send "hourlyN" has stops:
+	 *   | stopKey                          | tourType | C_Order_ID |
+	 *   | 20261123-N-location-D-0-55500    | N        | order1     |
+	 *   | 20261123-T-dayLocation-D-0-55500 | T        | dayOrder1  |
+	 * }</pre>
+	 */
+	@Then("^CT: the upload file of send \"([^\"]*)\" has stops:$")
+	public void assertUploadFile(@NonNull final String sendIdentifier, @NonNull final DataTable dataTable) throws IOException
+	{
+		final JsonNode stops = runOutboundProcess(sendIdentifier);
+		final DataTableRows dataTableRows = DataTableRows.of(dataTable);
+		CTDataTableColumns.assertOnlyKnownColumns(dataTableRows, FILE_STOP_COLUMNS);
+		final List<DataTableRow> rows = dataTableRows.toList();
+		assertThat(stops.size()).as("stops of the upload file of %s: %s", sendIdentifier, stops).isEqualTo(rows.size());
+		final SoftAssertions softly = new SoftAssertions();
+		for (int i = 0; i < rows.size(); i++)
+		{
+			final DataTableRow row = rows.get(i);
+			final JsonNode stop = stops.get(i);
+			final String what = "stop " + i + " of the upload file of " + sendIdentifier + ": ";
+			row.getAsOptionalString("stopKey")
+					.map(expected -> CTStopKeyExpectation.resolve(expected, bpartnerLocationTable).orElse(null))
+					.ifPresent(expected -> softly.assertThat(stop.path("stopKey").asText(null)).as(what + "stopKey").isEqualTo(expected));
+			row.getAsOptionalString("tourType")
+					.ifPresent(expected -> softly.assertThat(stop.path("tourType").asText(null)).as(what + "tourType").isEqualTo(expected));
+			row.getAsOptionalInt("itemCount")
+					.ifPresent(expected -> softly.assertThat(stop.path("items").size()).as(what + "items").isEqualTo(expected));
+			if (row.getAsOptionalString(I_C_Order.COLUMNNAME_C_Order_ID).isPresent())
+			{
+				final List<String> expectedDocumentNos = row.getAsIdentifierList(I_C_Order.COLUMNNAME_C_Order_ID)
+						.stream()
+						.map(orderIdentifier -> orderIdentifier.lookupNotNullIn(orderTable).getDocumentNo())
+						.collect(ImmutableList.toImmutableList());
+				softly.assertThat(textsOf(stop.path("orderNos"), null)).as(what + "orderNos").containsExactlyElementsOf(expectedDocumentNos);
+			}
+		}
+		softly.assertAll();
+	}
+
+	/**
+	 * Asserts that the given sends went out in one upload file: their export is one and the same process instance ({@code AD_PInstance_ID}).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: CT_StepDefData
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Then CT: the sends hourlyN,hourlyT are uploaded in one file
+	 * }</pre>
+	 */
+	@Then("^CT: the sends (\\S+) are uploaded in one file$")
+	public void assertUploadedInOneFile(@NonNull final String sendIdentifiers)
+	{
+		final List<StepDefDataIdentifier> identifiers = StepDefDataIdentifier.ofCommaSeparatedString(sendIdentifiers);
+		assertThat(identifiers).as("sends of the file").hasSizeGreaterThan(1);
+		final List<Integer> pInstanceIds = identifiers.stream()
+				.map(identifier -> InterfaceWrapperHelper.load(identifier.lookupNotNullIn(ctSendTable).getCT_Send_ID(), I_CT_Send.class).getAD_PInstance_ID())
+				.collect(ImmutableList.toImmutableList());
+		assertThat(pInstanceIds.get(0)).as("AD_PInstance_ID of %s (the export was not invoked)", identifiers.get(0)).isPositive();
+		assertThat(pInstanceIds).as("AD_PInstance_ID of the export of the sends %s", sendIdentifiers).containsOnly(pInstanceIds.get(0));
+	}
+
+	private JsonNode runOutboundProcess(final String sendIdentifier) throws IOException
+	{
+		final AdProcessId processId = adProcessDAO.retrieveProcessIdByValue(PROCESS_OutboundJSON);
+		assertThat(processId).as("AD_Process %s", PROCESS_OutboundJSON).isNotNull();
+
+		final ProcessExecutionResult result = ProcessInfo.builder()
+				.setAD_Process_ID(processId.getRepoId())
+				.setRecord(TableRecordReference.of(I_CT_Send.Table_Name, ctSendTable.get(sendIdentifier).getCT_Send_ID()))
+				.buildAndPrepareExecution()
+				.executeSync()
+				.getResult();
+		result.propagateErrorIfAny();
+
+		final JsonNode stops = JsonObjectMapperHolder.sharedJsonObjectMapper().readTree(result.getReportDataResource().getInputStream());
+		assertThat(stops.isArray()).as("outbound JSON of %s is an array of stops: %s", sendIdentifier, stops).isTrue();
+		return stops;
+	}
+
+	/** @return the text of every element of the given array; of its field {@code fieldName} if given */
+	private static List<String> textsOf(final JsonNode array, @Nullable final String fieldName)
+	{
+		final List<String> texts = new ArrayList<>();
+		array.forEach(element -> texts.add((fieldName != null ? element.path(fieldName) : element).asText(null)));
+		return texts;
 	}
 
 	// ------------------------------------------------------------------------------------------------------------
