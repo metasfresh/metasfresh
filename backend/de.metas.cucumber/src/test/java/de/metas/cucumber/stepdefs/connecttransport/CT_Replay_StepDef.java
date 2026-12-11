@@ -23,6 +23,7 @@ import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser.CTU
 import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser.Item;
 import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser.Row;
 import de.metas.cucumber.stepdefs.connecttransport.replay.CTUploadFileParser;
+import de.metas.cucumber.stepdefs.inventory.M_Inventory_StepDef;
 import de.metas.cucumber.stepdefs.order.C_OrderLine_StepDef;
 import de.metas.cucumber.stepdefs.order.C_OrderLine_StepDefData;
 import de.metas.cucumber.stepdefs.order.C_Order_StepDef;
@@ -128,6 +129,7 @@ public class CT_Replay_StepDef
 	@NonNull private final C_Order_StepDef orderStepDef;
 	@NonNull private final C_OrderLine_StepDef orderLineStepDef;
 	@NonNull private final M_Tour_StepDef tourStepDef;
+	@NonNull private final M_Inventory_StepDef inventoryStepDef;
 	@NonNull private final C_OrderLine_StepDefData orderLineTable;
 	@NonNull private final M_Product_StepDefData productTable;
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
@@ -151,8 +153,8 @@ public class CT_Replay_StepDef
 	 * Rebuilds the masterdata and the completed sales orders behind a CT upload file: depots (warehouse, CT place id, time windows), customers
 	 * (partner, ship-to location allowed for Connect-Transport, tour type from {@code TOUR_NAME}, driver note, e-mail, price flag), products
 	 * (no., name, brand as manufacturer, GTIN, unit weight, category "Accessories" for delivery rows without space), the Connect-Transport shipper and
-	 * one sales order per customer, order reference and tour type. The promised date of every order is the delivery date of its tour type
-	 * for the run date. Rebuilt customers get no delivery-day rows. Fails when the file has pickup rows.
+	 * one sales order per customer, order reference and tour type, and the stock of every depot for the quantities it delivers. The promised date
+	 * of every order is the delivery date of its tour type for the run date. Rebuilt customers get no delivery-day rows. Fails when the file has pickup rows.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.depends StepDefData: C_Order_StepDefData, C_OrderLine_StepDefData, M_Warehouse_StepDefData, C_BPartner_Location_StepDefData
@@ -208,7 +210,37 @@ public class CT_Replay_StepDef
 		final Map<String, String> depotIdentifiers = createDepots(file);
 		createProducts(file);
 		createCustomers(file);
+		createStock(file, runDate, depotIdentifiers);
 		createOrders(file, runDate, depotIdentifiers);
+	}
+
+	/**
+	 * A run sends only what is available for delivery: every depot gets the quantity of each product its rows deliver, by one completed
+	 * inventory per depot, before the orders are created.
+	 */
+	private void createStock(final CTUploadFile file, final LocalDate runDate, final Map<String, String> depotIdentifiers)
+	{
+		final Map<String, Map<String, BigDecimal>> qtyByProductNoByDepot = new LinkedHashMap<>();
+		for (final Row row : file.getRows())
+		{
+			qtyByProductNoByDepot.computeIfAbsent(depotIdentifiers.get(row.getTrimmed("A_PLACE_ID")), k -> new LinkedHashMap<>())
+					.merge(row.getItem().getProductNo(), row.getItem().getQty(), BigDecimal::add);
+		}
+
+		int inventoryNo = 0;
+		for (final Map.Entry<String, Map<String, BigDecimal>> depotEntry : qtyByProductNoByDepot.entrySet())
+		{
+			final String inventoryIdentifier = "replayStock" + (++inventoryNo);
+			inventoryStepDef.createInventories(table(columns("Identifier", "M_Warehouse_ID", "MovementDate"), values(inventoryIdentifier, depotEntry.getKey(), runDate.minusDays(3).toString())));
+
+			final List<List<String>> lineValues = new ArrayList<>();
+			for (final Map.Entry<String, BigDecimal> productEntry : depotEntry.getValue().entrySet())
+			{
+				lineValues.add(values(inventoryIdentifier + "_" + productEntry.getKey(), inventoryIdentifier, productIdentifier(productEntry.getKey()), "PCE", productEntry.getValue().toPlainString(), "0"));
+			}
+			inventoryStepDef.addNewInventoryLines(tableOfRows(columns("Identifier", "M_Inventory_ID.Identifier", "M_Product_ID.Identifier", "UOM.X12DE355", "QtyCount", "QtyBook"), lineValues));
+			inventoryStepDef.inventory_is_completed(inventoryIdentifier);
+		}
 	}
 
 	/** one price list (and version) per delivery country of the file, all of the one pricing system */

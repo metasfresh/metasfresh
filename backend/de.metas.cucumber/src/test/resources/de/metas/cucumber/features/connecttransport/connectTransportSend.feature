@@ -4,7 +4,8 @@
 @ghActions:run_on_executor5
 Feature: Connect-Transport send side - from open sales orders to the final send and the order lock
   ## Tyre sales orders of a Connect-Transport shipper are grouped into stops (one per customer address, run date, tour type and depot) and sent
-  ## to Connect-Transport hourly (Nachttour N and Tagtour T). The final send at the cut-off locks the orders. The upload result is simulated
+  ## to Connect-Transport hourly (Nachttour N and Tagtour T), with the quantity available for delivery at the depot. The final send at the
+  ## cut-off locks the orders. The upload result is simulated
   ## by the real /externalstatus/{AD_PInstance_ID}/ok and /error callbacks; the clock is set by the scheduler step (org time zone).
   ## Run day in all scenarios: Monday 2026-11-23, send start 06:30, cut-off 14:30, final send 14:40, retry every 5 min, deadline 15:30.
 
@@ -31,10 +32,12 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier | WeightGross |
       | tyreA      | 12.00 KGM   |
       | tyreB      | 12.21 KGM   |
+      | tyreC      | 10.00 KGM   |
     And metasfresh contains M_ProductPrices
       | M_PriceList_Version_ID | M_Product_ID | PriceStd | C_UOM_ID.X12DE355 | C_TaxCategory_ID.InternalName |
       | plv                    | tyreA        | 80.00    | PCE               | Normal                        |
       | plv                    | tyreB        | 90.00    | PCE               | Normal                        |
+      | plv                    | tyreC        | 70.00    | PCE               | Normal                        |
 
     And metasfresh contains C_BPartners without locations:
       | Identifier  | IsCustomer | M_PricingSystem_ID |
@@ -63,6 +66,15 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier | CT_TourType |
       | nightTour  | N           |
       | dayTour    | T           |
+    # a run sends only what is available for delivery: tyreA and tyreB are in stock at the depot, tyreC is not
+    And metasfresh contains M_Inventories:
+      | Identifier | M_Warehouse_ID | MovementDate |
+      | stock      | depot          | 2026-11-20   |
+    And metasfresh contains M_InventoriesLines:
+      | Identifier  | M_Inventory_ID.Identifier | M_Product_ID.Identifier | UOM.X12DE355 | QtyCount | QtyBook |
+      | stock_tyreA | stock                     | tyreA                   | PCE          | 1000     | 0       |
+      | stock_tyreB | stock                     | tyreB                   | PCE          | 1000     | 0       |
+    And the inventory identified by stock is completed
 
     And metasfresh contains ExternalSystem_Config with ScriptedExportConversion
       | ExternalSystem_Config_ID | ExternalSystem_Config_ScriptedExportConversion_ID | AD_Process_OutboundData_ID.Value | TableName |
@@ -994,10 +1006,10 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | planningD              | Y              | D         |
 
   @Id:S34380_TC14
-  Scenario: Selection of a run: other shipper, blocked address, delivery stop and future orders are out; overdue and out-of-stock orders are in
-  _Given 6 open orders of Connect-Transport and other shippers / addresses
+  Scenario: Selection of a run: other shipper, blocked address, delivery stop, future and out-of-stock orders are out; overdue orders are in
+  _Given 7 open orders of Connect-Transport and other shippers / addresses, one of them for a product without stock at the depot
   _When the final send runs
-  _Then only the due orders of allowed addresses are sent, and the order of the blocked address is reported as not sendable
+  _Then only the due orders of allowed addresses with stock are sent, the order of the blocked address is reported as not sendable, the order without stock is not reported
     Given metasfresh contains C_BPartner_Locations:
       | Identifier      | C_BPartner_ID.Identifier | GLN           | OPT.IsBillToDefault | OPT.IsShipToDefault |
       | blockedLocation | customer                 | 4000000000028 | false               | false               |
@@ -1012,6 +1024,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | oOther     | true    | customer                 | 2026-11-20  | location                              | depot                         |
       | oBlocked   | true    | customer                 | 2026-11-20  | blockedLocation                       | depot                         |
       | oStop      | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | oNoStock   | true    | customer                 | 2026-11-20  | location                              | depot                         |
     And metasfresh contains C_OrderLines:
       | Identifier    | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
       | line_oSent    | oSent                 | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
@@ -1020,12 +1033,14 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | line_oOther   | oOther                | tyreA                   | 1          | 2026-11-23       | depot                         | otherShipper                |
       | line_oBlocked | oBlocked              | tyreA                   | 1          | 2026-11-23       | depot                         | ctShipper                   |
       | line_oStop    | oStop                 | tyreA                   | 1          | 2026-11-23       | depot                         | ctShipper                   |
+      | line_oNoStock | oNoStock              | tyreC                   | 1          | 2026-11-23       | depot                         | ctShipper                   |
     And the order identified by oSent is completed
     And the order identified by oOverdue is completed
     And the order identified by oFuture is completed
     And the order identified by oOther is completed
     And the order identified by oBlocked is completed
     And the order identified by oStop is completed
+    And the order identified by oNoStock is completed
     And after not more than 30s, M_ShipmentSchedules are found:
       | Identifier        | C_OrderLine_ID.Identifier | IsToRecompute |
       | schedule_oSent    | line_oSent                | N             |
@@ -1034,6 +1049,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | schedule_oOther   | line_oOther               | N             |
       | schedule_oBlocked | line_oBlocked             | N             |
       | schedule_oStop    | line_oStop                | N             |
+      | schedule_oNoStock | line_oNoStock             | N             |
     And update shipment schedules
       | M_ShipmentSchedule_ID | IsDeliveryStop |
       | schedule_oStop        | Y              |
@@ -1047,6 +1063,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | stopKey                       | weightKg | space | itemCount | C_Order_ID     |
       | 20261123-N-location-D-0-55500 | 72.42    | 6     | 2         | oSent,oOverdue |
     And CT: 1 notification contains "not sendable, delivery address not allowed for Connect-Transport: orders {order:oBlocked}"
+    And CT: 0 notifications contain "{order:oNoStock}"
 
   @Id:S34380_TC15
   Scenario: Failed final upload: no lock, the retry 5 minutes later succeeds and locks
@@ -1297,3 +1314,49 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
 
     Then CT: back-office release of order order1 is refused with de.metas.connecttransport.ReleaseDeliveredShipmentInDraft
     And CT: shipment schedule schedule_order1 has 1 active delivery plannings
+
+  @Id:S34380_TC28
+  Scenario: A partly stocked order line is sent with the available quantity; the rest goes with a later run once the stock arrives
+  _Given an order of 4 pieces of a product of which only 2 are in stock at the depot
+  _When the 07:30 slot is due, then 2 more pieces are put into stock and the 08:30 slot is due
+  _Then the first send carries 2 pieces (weight and space of 2), the second one all 4
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreC                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    And the following virtual inventory is created
+      | M_HU_ID.Identifier | QtyToBeAdded | M_ShipmentSchedule_ID.Identifier | M_Product_ID.Identifier |
+      | hu_stock1          | 2            | schedule_order1                  | tyreC                   |
+    And after not more than 60s, validate shipment schedules:
+      | M_ShipmentSchedule_ID | QtyOrdered | QtyToDeliver |
+      | schedule_order1       | 4          | 2            |
+
+    When CT: the scheduler ticks at 2026-11-23T07:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_StopCount |
+      | hourlyN    | N           | N          | 1            |
+      | hourlyT    | T           | N          | 0            |
+    And CT: the outbound JSON of send "hourlyN" has stops:
+      | stopKey                       | weightKg | space | itemCount | C_Order_ID |
+      | 20261123-N-location-D-0-55500 | 20.00    | 2     | 1         | order1     |
+
+    When the following virtual inventory is created
+      | M_HU_ID.Identifier | QtyToBeAdded | M_ShipmentSchedule_ID.Identifier | M_Product_ID.Identifier |
+      | hu_stock2          | 2            | schedule_order1                  | tyreC                   |
+    And after not more than 60s, validate shipment schedules:
+      | M_ShipmentSchedule_ID | QtyOrdered | QtyToDeliver |
+      | schedule_order1       | 4          | 4            |
+    And CT: the scheduler ticks at 2026-11-23T08:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_StopCount |
+      | hourly2N   | N           | N          | 1            |
+      | hourly2T   | T           | N          | 0            |
+    And CT: the outbound JSON of send "hourly2N" has stops:
+      | stopKey                       | weightKg | space | itemCount | C_Order_ID |
+      | 20261123-N-location-D-0-55500 | 40.00    | 4     | 1         | order1     |
