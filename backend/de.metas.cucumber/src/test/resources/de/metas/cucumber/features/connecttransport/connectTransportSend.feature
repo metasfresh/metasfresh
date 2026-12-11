@@ -724,10 +724,10 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | planning1              | 20261123-N-location-D-0-55500 |
 
   @Id:S34380_TC9
-  Scenario: Connect-Transport re-upload after a tour was assigned and picking started: the file carries the finally sent order and an order entered after the cut-off, the late order is locked after the upload, the final-sent time stays and the dispatcher is notified that picking of order1 has already started
-  _Given order1 finally sent, a Connect-Transport tour assigned to the run and picking started for order1, then order2 entered after the cut-off
-  _When "Connect-Transport re-upload" is run on the run and its upload succeeds
-  _Then the file carries order1 and order2, order2 is locked, CT_FinalSentAt is unchanged and one notice tells that picking of order1 has already started
+  Scenario: Connect-Transport re-upload after the cut-off is possible until picking starts: the file carries the finally sent order and an order entered after the cut-off, the late order is locked after the upload and the final-sent time stays; once picking started for order1 the re-upload is refused
+  _Given order1 finally sent and a Connect-Transport tour assigned to the run, then order2 entered after the cut-off
+  _When "Connect-Transport re-upload" is run on the run and its upload succeeds, then picking starts for order1 and the re-upload is run again
+  _Then the first file carries order1 and order2, order2 is locked and CT_FinalSentAt is unchanged; the second re-upload is refused because picking started, no send is created and nobody is notified
     Given metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
       | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
@@ -746,7 +746,6 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     When the CT upload of send "finalN" is reported OK
     And CT: CT_FinalSentAt of the tour instance of send finalN is remembered
     And CT: a CT_Tour exists under the tour instance of send finalN
-    And CT: picking started for shipment schedule schedule_order1
 
     # order2 is entered after the cut-off (14:30)
     When metasfresh has date and time 2026-11-23T15:00:00+01:00[Europe/Berlin]
@@ -785,8 +784,13 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent |
       | planning2              | Y              |
-    And CT: 1 notification contains "order {order:order1} changed after picking started: re-uploaded to Connect-Transport; changes may need to be aligned with the warehouse"
-    And CT: 0 notifications contain "order {order:order2} changed after picking started"
+
+    # picking starts for order1: from now on the run cannot be re-uploaded
+    When CT: picking started for shipment schedule schedule_order1
+    And metasfresh has date and time 2026-11-23T15:40:00+01:00[Europe/Berlin]
+    Then CT: "Connect-Transport re-upload" for the tour instance of send finalN is rejected with de.metas.connecttransport.ReUploadPickingStarted
+    And CT: no new send exists
+    And CT: 0 notifications contain "changed after picking started"
 
   @Id:S34380_TC10
   Scenario: After a successful final send "send final now" is not offered; the re-upload leaves out a back-office released order and a CT-delivered order

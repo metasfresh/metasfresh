@@ -659,6 +659,21 @@ public class CT_Send_StepDef
 	}
 
 	/**
+	 * Asserts that "Connect-Transport re-upload" on the tour instance of a send is rejected with the given AD_Message key.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Then CT: "Connect-Transport re-upload" for the tour instance of send finalN is rejected with de.metas.connecttransport.ReUploadPickingStarted
+	 * }</pre>
+	 */
+	@Then("^CT: \"Connect-Transport re-upload\" for the tour instance of send (\\S+) is rejected with (\\S+)$")
+	public void reUploadRejected(@NonNull final String sendIdentifier, @NonNull final String messageKey)
+	{
+		StepDefUtil.assertThrowsWithAdMessage(() -> reUpload(sendIdentifier), AdMessageKey.of(messageKey));
+	}
+
+	/**
 	 * Records that picking started for a shipment schedule: a picking job with one line on that schedule (product, quantity, order and
 	 * partner taken from the schedule). Only the existence of the line matters to Connect-Transport; the job is stored completed so that it
 	 * does not show up as open work in the picking of other scenarios.
