@@ -15,8 +15,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
- * Outbound-data process of the Connect-Transport scripted export: returns the stops of the selected {@code CT_Send} as a JSON array,
- * one object per stop (see {@link JsonCTStop}). The result is read by the scripted-export service and handed to the export script.
+ * Outbound-data process of the Connect-Transport scripted export: returns the stops of the upload file of the selected {@code CT_Send} (the
+ * stops of every send of that file, e.g. of both tour types of one time slot) as a JSON array, one object per stop (see {@link JsonCTStop}).
+ * The result is read by the scripted-export service and handed to the export script.
  */
 public class CT_Send_OutboundJSON extends JavaProcess
 {
@@ -31,7 +32,7 @@ public class CT_Send_OutboundJSON extends JavaProcess
 			throw new AdempiereException(ProcessPreconditionsResolution.MSG_NO_ROWS_SELECTED);
 		}
 
-		final List<JsonCTStop> stops = sendService.getStopsJson(ctSendId);
+		final List<JsonCTStop> stops = sendService.getFileStopsJson(ctSendId);
 		try
 		{
 			final byte[] json = JsonObjectMapperHolder.sharedJsonObjectMapper().writeValueAsString(stops).getBytes(StandardCharsets.UTF_8);

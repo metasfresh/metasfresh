@@ -3,11 +3,9 @@ package de.metas.connecttransport.send.process;
 import com.google.common.collect.ImmutableList;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.send.CTDueSend;
+import de.metas.connecttransport.send.CTFileSendResult;
 import de.metas.connecttransport.send.CTFinalSendDeadlineMonitor;
 import de.metas.connecttransport.send.CTRunCalendar;
-import de.metas.connecttransport.send.CTSelection;
-import de.metas.connecttransport.send.CTSendId;
-import de.metas.connecttransport.send.CTSendResult;
 import de.metas.connecttransport.send.CTSendScheduler;
 import de.metas.connecttransport.send.CTSendService;
 import de.metas.connecttransport.send.CTTourType;
@@ -46,8 +44,8 @@ public class CT_SendIfDueTest
 		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
 		Mockito.when(calendar.getDueSends(Mockito.any(), Mockito.any())).thenReturn(ImmutableList.of(hourly, finalSend));
 		final CTSendService sendService = Mockito.mock(CTSendService.class);
-		Mockito.when(sendService.send(hourly)).thenReturn(CTSendResult.superseded());
-		Mockito.when(sendService.send(finalSend)).thenReturn(new CTSendResult(CTSendId.ofRepoId(77), new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
+		// the slot's sends go out in one file: the hourly send is superseded, the final one is created
+		Mockito.when(sendService.sendInOneFile(ImmutableList.of(hourly, finalSend))).thenReturn(new CTFileSendResult(1, 0));
 		SpringContextHolder.registerJUnitBean(CTSendScheduler.class, new CTSendScheduler(new ShipperRepository(), calendar, sendService, Mockito.mock(CTFinalSendDeadlineMonitor.class)));
 
 		final String summary = new CT_SendIfDue().doIt();

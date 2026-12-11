@@ -56,6 +56,12 @@ import java.util.Set;
  * The snapshot is written in one transaction of its own that commits <b>before</b> the export is invoked, so that the outbound
  * process ({@code CT_Send_OutboundJSON}) reads committed data. The outcome of the export (process instance, failure) is stored in a
  * second transaction.
+ * <p>
+ * One upload file per time slot: the runs due in one slot are sent by {@link #sendInOneFile}, one {@code CT_Send} per run (each created in a
+ * transaction of its own under its own run's lock, so no transaction holds two run locks), all linked by {@code CT_FileSend_ID} to the
+ * first send of the file, which is the only one exported; its file carries the stops of every send of the file. The upload result
+ * ({@link #markFileSuccess}, {@link #markFileError}) applies to every send of the file, each in its own transaction under its own run's lock.
+ * A manual send (send final now, re-upload) is a file of its own.
  */
 @Service
 @Slf4j
@@ -83,13 +89,15 @@ public class CTSendService
 	@NonNull private final PickingJobRepository pickingJobRepository;
 	@NonNull private final CTStopBuilder stopBuilder;
 
+	/** Sends the given run in an upload file of its own (send final now, tests). */
 	public CTSendResult send(@NonNull final CTDueSend dueSend)
 	{
-		return send(dueSend, false);
+		return sendInOwnFile(dueSend, false);
 	}
 
 	/**
-	 * Re-uploads a finally sent run: a final send that ignores the lock and carries every open order of the run except those that left it.
+	 * Re-uploads a finally sent run in an upload file of its own: a final send that ignores the lock and carries every open order of the run
+	 * except those that left it.
 	 *
 	 * @throws AdempiereException if the run has no successful final send yet, or once picking started for one of its finally sent orders
 	 *                            (both checked under the run's lock)
@@ -97,29 +105,86 @@ public class CTSendService
 	public CTSendResult reUpload(@NonNull final CTDueSend dueSend)
 	{
 		Check.assume(dueSend.isFinal(), "a re-upload is a final send: {}", dueSend);
-		return send(dueSend, true);
+		return sendInOwnFile(dueSend, true);
 	}
 
-	private CTSendResult send(@NonNull final CTDueSend dueSend, final boolean isReUpload)
+	/**
+	 * Sends the runs due in one time slot in one upload file: one {@code CT_Send} per run (equal due sends, e.g. of two shippers, once), the
+	 * first one created is the file's send. A run whose send cannot be created is logged and counted; the other runs still go into the file.
+	 * Nothing is exported if no send was created (all superseded or failed).
+	 */
+	public CTFileSendResult sendInOneFile(@NonNull final List<CTDueSend> dueSends)
 	{
-		final CTSendResult result = trxManager.callInNewTrx(() -> createSend(dueSend, isReUpload));
-		if (result.isSuperseded())
+		CTSendId fileSendId = null;
+		int sendCount = 0;
+		int failedCount = 0;
+		for (final CTDueSend dueSend : ImmutableSet.copyOf(dueSends))
 		{
-			return result;
+			final CTSendId fileSendIdSoFar = fileSendId;
+			try
+			{
+				final CTSendResult result = trxManager.callInNewTrx(() -> createSend(dueSend, false, fileSendIdSoFar));
+				if (result.isSuperseded())
+				{
+					continue;
+				}
+				sendCount++;
+				if (fileSendId == null)
+				{
+					fileSendId = result.getSendId();
+				}
+			}
+			catch (final Exception ex)
+			{
+				failedCount++;
+				log.error("Failed to create the send of {}; the other runs of the slot still go into the file", dueSend, ex);
+			}
 		}
 
-		final CTSendId sendId = Check.assumeNotNull(result.getSendId(), "a not superseded send has an id: {}", result);
-		final CTExportOutcome outcome = invokeExport(sendId);
-		trxManager.runInNewTrx(() -> applyOutcome(sendId, outcome));
+		if (fileSendId != null)
+		{
+			exportFile(fileSendId);
+		}
+		return new CTFileSendResult(sendCount, failedCount);
+	}
+
+	/**
+	 * @return the stops of the upload file the given send is part of: the stops of every send of the file, in send order, each built from that
+	 * send's own snapshot and run ({@link #getStopsJson})
+	 */
+	public List<JsonCTStop> getFileStopsJson(@NonNull final CTSendId ctSendId)
+	{
+		final List<JsonCTStop> stops = new ArrayList<>();
+		for (final CTSendId sendIdOfFile : sendRepository.getSendIdsOfFile(sendRepository.getById(ctSendId)))
+		{
+			stops.addAll(getStopsJson(sendIdOfFile));
+		}
+		return stops;
+	}
+
+	private CTSendResult sendInOwnFile(@NonNull final CTDueSend dueSend, final boolean isReUpload)
+	{
+		final CTSendResult result = trxManager.callInNewTrx(() -> createSend(dueSend, isReUpload, null));
+		if (!result.isSuperseded())
+		{
+			exportFile(Check.assumeNotNull(result.getSendId(), "a not superseded send has an id: {}", result));
+		}
+		return result;
+	}
+
+	/** Exports the file of the given file send and stores the outcome on every send of the file. */
+	private void exportFile(@NonNull final CTSendId fileSendId)
+	{
+		final CTExportOutcome outcome = invokeExport(fileSendId);
+		final ImmutableList<CTSendId> sendIdsOfFile = sendRepository.getSendIdsOfFile(sendRepository.getById(fileSendId));
+		trxManager.runInNewTrx(() -> sendIdsOfFile.forEach(sendId -> applyOutcome(sendId, outcome)));
 		if (outcome.isFailed())
 		{
-			// marked in its own transaction, so the E status is durable even if the surrounding process aborts later
-			markSendError(
-					sendRepository.getById(sendId),
+			// marked in transactions of their own, so the E status is durable even if the surrounding process aborts later
+			markFileError(
+					sendRepository.getById(fileSendId),
 					CoalesceUtil.coalesceNotNull(outcome.getErrorMsg(), () -> msgBL.getMsg(Env.getCtx(), MSG_ExportFailed)));
 		}
-
-		return result;
 	}
 
 	private CTExportOutcome invokeExport(final CTSendId ctSendId)
@@ -136,30 +201,45 @@ public class CTSendService
 	}
 
 	/**
-	 * Marks the given send as errored ({@code E} + error message), saves it and notifies the configured role.
+	 * Marks every send of the upload file of the given send as errored ({@code E} + error message) and notifies the configured role once for
+	 * the file (naming its first errored send).
 	 * <p>
 	 * Only a pending send ({@code P}) moves to {@code E}: the same failure can be reported twice (synchronously and by the
-	 * external-system error callback), and a late error must not undo a success. Like {@link #markSendSuccess}, the status is re-read under
-	 * the run's lock in a transaction of its own, so an error that races the success callback of the same send sees the committed success.
-	 * The notice goes out after that transaction committed.
+	 * external-system error callback), and a late error must not undo a success. Like {@link #markFileSuccess}, each send's status is re-read
+	 * under its run's lock in a transaction of its own, so an error that races the success callback of the same send sees the committed success.
+	 * The notice goes out after those transactions committed.
 	 */
-	public void markSendError(@NonNull final I_CT_Send ctSend, @NonNull final String errorMsg)
+	public void markFileError(@NonNull final I_CT_Send sendOfFile, @NonNull final String errorMsg)
 	{
-		if (!X_CT_Send.CT_SENDSTATUS_P.equals(ctSend.getCT_SendStatus()))
+		I_CT_Send noticeSend = null;
+		for (final CTSendId ctSendId : sendRepository.getSendIdsOfFile(sendOfFile))
 		{
-			log.debug("CT_Send_ID={} is not pending (status={}): ignoring the error", ctSend.getCT_Send_ID(), ctSend.getCT_SendStatus());
-			return;
+			final I_CT_Send markedSend = markSendError(ctSendId, errorMsg);
+			if (noticeSend == null && markedSend != null)
+			{
+				noticeSend = markedSend;
+			}
 		}
 
-		final CTSendId ctSendId = CTSendId.ofRepoId(ctSend.getCT_Send_ID());
-		final I_CT_Send markedSend = trxManager.callInNewTrx(() -> {
+		sendRepository.refresh(sendOfFile);
+		if (noticeSend != null)
+		{
+			notifier.notifyUploadFailed(noticeSend);
+		}
+	}
+
+	/** @return the send if it was pending and is now errored, else {@code null} */
+	@Nullable
+	private I_CT_Send markSendError(@NonNull final CTSendId ctSendId, @NonNull final String errorMsg)
+	{
+		return trxManager.callInNewTrx(() -> {
 			final I_CT_Send send = sendRepository.getById(ctSendId);
 			// same lock order as the send and the success handling (tour instance first)
 			lockRunOf(send);
 			sendRepository.refresh(send);
 			if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
 			{
-				log.debug("CT_Send_ID={} is no longer pending (status={}): ignoring the error", ctSendId.getRepoId(), send.getCT_SendStatus());
+				log.debug("CT_Send_ID={} is not pending (status={}): ignoring the error", ctSendId.getRepoId(), send.getCT_SendStatus());
 				return null;
 			}
 
@@ -168,17 +248,20 @@ public class CTSendService
 			sendRepository.save(send);
 			return send;
 		});
-
-		if (markedSend != null)
-		{
-			sendRepository.refresh(ctSend);
-			notifier.notifyUploadFailed(markedSend);
-		}
 	}
 
 	private void lockRunOf(final I_CT_Send send)
 	{
 		runLock.lockById(TourInstanceId.ofRepoId(send.getM_Tour_Instance_ID()));
+	}
+
+	/**
+	 * Marks every send of the upload file of the given send as succeeded, see {@link #markSendSuccess}; one after the other, in send order.
+	 */
+	public void markFileSuccess(@NonNull final I_CT_Send sendOfFile)
+	{
+		sendRepository.getSendIdsOfFile(sendOfFile).forEach(this::markSendSuccess);
+		sendRepository.refresh(sendOfFile);
 	}
 
 	/**
@@ -189,15 +272,8 @@ public class CTSendService
 	 * <p>
 	 * Only a pending send ({@code P}) is acted upon: the success callback can arrive twice, and a late success must not undo an error.
 	 */
-	public void markSendSuccess(@NonNull final I_CT_Send ctSend)
+	private void markSendSuccess(@NonNull final CTSendId ctSendId)
 	{
-		if (!X_CT_Send.CT_SENDSTATUS_P.equals(ctSend.getCT_SendStatus()))
-		{
-			log.debug("CT_Send_ID={} is not pending (status={}): ignoring the success", ctSend.getCT_Send_ID(), ctSend.getCT_SendStatus());
-			return;
-		}
-
-		final CTSendId ctSendId = CTSendId.ofRepoId(ctSend.getCT_Send_ID());
 		try
 		{
 			// own transaction (like markSendError): the S status and the lock are durable and succeed or fail together
@@ -208,6 +284,7 @@ public class CTSendService
 				sendRepository.refresh(send);
 				if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
 				{
+					log.debug("CT_Send_ID={} is not pending (status={}): ignoring the success", ctSendId.getRepoId(), send.getCT_SendStatus());
 					return;
 				}
 
@@ -291,7 +368,10 @@ public class CTSendService
 
 	// ------------------------------------------------------------------ the send transaction
 
-	private CTSendResult createSend(final CTDueSend dueSend, final boolean isReUpload)
+	/**
+	 * @param fileSendId the send of the upload file this send goes into; {@code null}: this send starts a file of its own and is the one exported
+	 */
+	private CTSendResult createSend(final CTDueSend dueSend, final boolean isReUpload, @Nullable final CTSendId fileSendId)
 	{
 		final I_M_Tour_Instance tourInstance = tourInstanceRepository.getOrCreateByRun(dueSend.getRunDate(), dueSend.getTourType());
 
@@ -338,7 +418,7 @@ public class CTSendService
 
 		final List<CTStop> stops = stopBuilder.build(selection.getSelected());
 
-		final I_CT_Send send = sendRepository.createPending(tourInstance, dueSend, isReUpload, stops.size());
+		final I_CT_Send send = sendRepository.createPending(tourInstance, dueSend, isReUpload, stops.size(), fileSendId);
 		final CTSendId sendId = CTSendId.ofRepoId(send.getCT_Send_ID());
 
 		final Set<DeliveryPlanningId> keyedPlanningIds = writeStops(stops, dueSend, sendId);
@@ -347,7 +427,11 @@ public class CTSendService
 		// re-key the plannings by then; the file, the lock and the re-upload notice are derived from it
 		sendRepository.saveSnapshot(send, keyedPlanningIds);
 
-		exportInvoker.recordPending(sendId);
+		if (fileSendId == null)
+		{
+			// only the file's send is exported
+			exportInvoker.recordPending(sendId);
+		}
 
 		return new CTSendResult(sendId, selection);
 	}

@@ -49,12 +49,13 @@ public class CTSendSchedulerTest
 		final CTDueSend secondSend = dueSend(CTTourType.DAY);
 		Mockito.when(calendar.getDueSends(NOW, first)).thenReturn(ImmutableList.of(firstSend));
 		Mockito.when(calendar.getDueSends(NOW, second)).thenReturn(ImmutableList.of(secondSend));
-		Mockito.when(sendService.send(Mockito.any())).thenReturn(new CTSendResult(CTSendId.ofRepoId(1), new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
+		Mockito.when(sendService.sendInOneFile(Mockito.any())).thenReturn(new CTFileSendResult(2, 0));
 
 		final CTSendDueResult result = scheduler.sendDue(NOW);
 
-		Mockito.verify(sendService).send(firstSend);
-		Mockito.verify(sendService).send(secondSend);
+		// one upload file for the slot: the due sends of every shipper in one call
+		Mockito.verify(sendService).sendInOneFile(ImmutableList.of(firstSend, secondSend));
+		Mockito.verify(sendService, Mockito.never()).send(Mockito.any());
 		Mockito.verify(deadlineMonitor).notifyIfDeadlinePassed(first, NOW);
 		Mockito.verify(deadlineMonitor).notifyIfDeadlinePassed(second, NOW);
 		assertThat(result).isEqualTo(new CTSendDueResult(2, 2, 0));
@@ -66,7 +67,7 @@ public class CTSendSchedulerTest
 		final ShipperId shipperId = shipper(true);
 		final CTDueSend hourly = dueSend(CTTourType.NIGHT);
 		Mockito.when(calendar.getDueSends(NOW, shipperId)).thenReturn(ImmutableList.of(hourly));
-		Mockito.when(sendService.send(hourly)).thenReturn(CTSendResult.superseded());
+		Mockito.when(sendService.sendInOneFile(ImmutableList.of(hourly))).thenReturn(new CTFileSendResult(0, 0)); // superseded
 
 		assertThat(scheduler.sendDue(NOW)).isEqualTo(new CTSendDueResult(1, 0, 0));
 	}
@@ -79,11 +80,11 @@ public class CTSendSchedulerTest
 		final CTDueSend fineSend = dueSend(CTTourType.NIGHT);
 		Mockito.when(calendar.getDueSends(NOW, broken)).thenThrow(new RuntimeException("no org time zone"));
 		Mockito.when(calendar.getDueSends(NOW, fine)).thenReturn(ImmutableList.of(fineSend));
-		Mockito.when(sendService.send(fineSend)).thenReturn(new CTSendResult(CTSendId.ofRepoId(1), new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
+		Mockito.when(sendService.sendInOneFile(ImmutableList.of(fineSend))).thenReturn(new CTFileSendResult(1, 0));
 
 		final CTSendDueResult result = scheduler.sendDue(NOW);
 
-		Mockito.verify(sendService).send(fineSend);
+		Mockito.verify(sendService).sendInOneFile(ImmutableList.of(fineSend));
 		Mockito.verify(deadlineMonitor, Mockito.never()).notifyIfDeadlinePassed(Mockito.eq(broken), Mockito.any());
 		assertThat(result).isEqualTo(new CTSendDueResult(2, 1, 1));
 	}
@@ -96,12 +97,12 @@ public class CTSendSchedulerTest
 		final CTDueSend fine = dueSend(CTTourType.DAY);
 		Mockito.when(calendar.getDueSends(NOW, shipperId)).thenReturn(ImmutableList.of(failing, fine));
 		Mockito.doThrow(new RuntimeException("deadline check failed")).when(deadlineMonitor).notifyIfDeadlinePassed(shipperId, NOW);
-		Mockito.when(sendService.send(failing)).thenThrow(new RuntimeException("no M_Tour"));
-		Mockito.when(sendService.send(fine)).thenReturn(new CTSendResult(CTSendId.ofRepoId(1), new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
+		// the send of "failing" cannot be created ("no M_Tour"), "fine" goes into the file
+		Mockito.when(sendService.sendInOneFile(ImmutableList.of(failing, fine))).thenReturn(new CTFileSendResult(1, 1));
 
 		final CTSendDueResult result = scheduler.sendDue(NOW);
 
-		Mockito.verify(sendService).send(fine);
+		Mockito.verify(sendService).sendInOneFile(ImmutableList.of(failing, fine));
 		assertThat(result).isEqualTo(new CTSendDueResult(1, 1, 2));
 	}
 

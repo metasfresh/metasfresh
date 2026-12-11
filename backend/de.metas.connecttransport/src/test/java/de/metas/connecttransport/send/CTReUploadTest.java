@@ -106,7 +106,7 @@ public class CTReUploadTest
 		final I_CT_Send reUpload = newSend(true);
 		pickingStarted(newPlanning(newSchedule(newOrder("ORD-A")), reUpload));
 
-		sendService.markSendError(reUpload, "SFTP down");
+		sendService.markFileError(reUpload, "SFTP down");
 
 		Mockito.verify(notifier).notifyUploadFailed(ArgumentMatchers.argThat(send -> send.getCT_Send_ID() == reUpload.getCT_Send_ID()));
 		Mockito.verifyNoMoreInteractions(notifier);
@@ -118,7 +118,7 @@ public class CTReUploadTest
 		final I_CT_Send finalSend = newSend(false);
 		pickingStarted(newPlanning(newSchedule(newOrder("ORD-A")), finalSend));
 
-		sendService.markSendSuccess(finalSend);
+		sendService.markFileSuccess(finalSend);
 
 		Mockito.verifyZeroInteractions(notifier);
 		refresh(tourInstance);
@@ -137,10 +137,10 @@ public class CTReUploadTest
 		// "send final now" keyed the planning last, so the planning is in its file
 		final I_M_Delivery_Planning planning = newPlanning(newSchedule(newOrder("ORD-A")), sendFinalNow);
 
-		sendService.markSendSuccess(automaticFinal);
+		sendService.markFileSuccess(automaticFinal);
 		pickingStarted(planning);
 		SystemTime.setFixedTimeSource(NOW.plusSeconds(60).atZone(ZONE));
-		sendService.markSendSuccess(InterfaceWrapperHelper.load(sendFinalNow.getCT_Send_ID(), I_CT_Send.class));
+		sendService.markFileSuccess(InterfaceWrapperHelper.load(sendFinalNow.getCT_Send_ID(), I_CT_Send.class));
 
 		Mockito.verifyZeroInteractions(notifier);
 		refresh(tourInstance);

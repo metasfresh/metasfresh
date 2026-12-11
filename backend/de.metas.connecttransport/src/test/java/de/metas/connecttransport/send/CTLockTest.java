@@ -304,7 +304,7 @@ public class CTLockTest
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 		Mockito.clearInvocations(runLock);
 
-		newSendService().markSendError(readByTheErrorPath, "late error");
+		newSendService().markFileError(readByTheErrorPath, "late error");
 
 		refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
@@ -317,7 +317,7 @@ public class CTLockTest
 	{
 		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
 
-		newSendService().markSendError(send, "SFTP down");
+		newSendService().markFileError(send, "SFTP down");
 
 		refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);

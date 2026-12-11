@@ -13,11 +13,11 @@ import org.springframework.stereotype.Component;
 import java.util.Optional;
 
 /**
- * Marks the {@code CT_Send} behind a successful external-system invocation as {@code S}; a final send also locks the run.
+ * Marks the {@code CT_Send}s of the upload file behind a successful external-system invocation as {@code S}; a final send also locks its run.
  * Applies to every context and dispatches by {@code PInstanceId}, like {@code ScriptedExportStatusSuccessListener}; an unrelated
  * invocation is a no-op.
  * <p>
- * The terminal-aware marking and the lock live in {@link CTSendService#markSendSuccess}.
+ * The terminal-aware marking and the lock live in {@link CTSendService#markFileSuccess}.
  */
 @Component
 @Slf4j
@@ -46,6 +46,6 @@ public class CTSendSuccessListener implements IExternalSystemInvocationSuccessLi
 			return;
 		}
 
-		sendService.markSendSuccess(sendOpt.get());
+		sendService.markFileSuccess(sendOpt.get());
 	}
 }

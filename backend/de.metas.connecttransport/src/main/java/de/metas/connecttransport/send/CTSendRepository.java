@@ -8,6 +8,7 @@ import de.metas.process.PInstanceId;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.util.Services;
 import lombok.NonNull;
+import com.google.common.collect.ImmutableList;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_M_Delivery_Planning;
@@ -23,7 +24,7 @@ import java.util.Optional;
 
 /**
  * A Connect-Transport send ({@code CT_Send}) and its snapshot ({@code CT_Send_Planning}): the delivery plannings of its file
- * (read through {@link CTDeliveryPlanningRepository#getPlanningsOfFile}).
+ * (read through {@link CTDeliveryPlanningRepository#getPlanningsOfFile}). The sends of one upload file are linked by {@code CT_FileSend_ID}.
  * <p>
  * Repository Tables: CT_Send (read, create, update), CT_Send_Planning (read, create, delete)
  * Repository Cluster: CTSendRepository, CTDeliveryPlanningRepository (reads CT_Send_Planning to find the plannings of a send's file)
@@ -50,13 +51,17 @@ public class CTSendRepository
 		InterfaceWrapperHelper.saveRecord(send);
 	}
 
-	/** @return a new pending ({@code P}) send of the run of the given tour instance; its {@code DocumentNo} is assigned from the document sequence on save */
+	/**
+	 * @param fileSendId the send of the upload file the new send goes into; {@code null}: the new send starts a file of its own (it links to itself)
+	 * @return a new pending ({@code P}) send of the run of the given tour instance; its {@code DocumentNo} is assigned from the document sequence on save
+	 */
 	@NonNull
 	public I_CT_Send createPending(
 			@NonNull final I_M_Tour_Instance tourInstance,
 			@NonNull final CTDueSend dueSend,
 			final boolean isReUpload,
-			final int stopCount)
+			final int stopCount,
+			@Nullable final CTSendId fileSendId)
 	{
 		final I_CT_Send send = InterfaceWrapperHelper.newInstance(I_CT_Send.class);
 		send.setAD_Org_ID(tourInstance.getAD_Org_ID());
@@ -69,8 +74,34 @@ public class CTSendRepository
 		send.setCT_SlotStart(Timestamp.from(dueSend.getSlotStart()));
 		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
 		send.setCT_StopCount(stopCount);
+		send.setCT_FileSend_ID(CTSendId.toRepoId(fileSendId));
 		InterfaceWrapperHelper.saveRecord(send);
+		if (fileSendId == null)
+		{
+			send.setCT_FileSend_ID(send.getCT_Send_ID());
+			InterfaceWrapperHelper.saveRecord(send);
+		}
 		return send;
+	}
+
+	/**
+	 * @return the sends of the upload file the given send is part of, in send order; just the given send if it has no file link (a send made
+	 * before sends were grouped into files)
+	 */
+	@NonNull
+	public ImmutableList<CTSendId> getSendIdsOfFile(@NonNull final I_CT_Send send)
+	{
+		final CTSendId fileSendId = CTSendId.ofRepoIdOrNull(send.getCT_FileSend_ID());
+		if (fileSendId == null)
+		{
+			return ImmutableList.of(CTSendId.ofRepoId(send.getCT_Send_ID()));
+		}
+
+		return queryBL.createQueryBuilder(I_CT_Send.class)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_FileSend_ID, fileSendId)
+				.orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID)
+				.create()
+				.listIds(CTSendId::ofRepoId);
 	}
 
 	/** Writes the snapshot of the send: one {@code CT_Send_Planning} per given planning. */
