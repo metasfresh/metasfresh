@@ -1,6 +1,7 @@
 package de.metas.inventory;
 
 import javax.annotation.Nullable;
+import java.util.Objects;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
@@ -48,6 +49,11 @@ public class InventoryId implements RepoIdAware
 	public static int toRepoId(@Nullable final InventoryId id)
 	{
 		return id != null ? id.getRepoId() : -1;
+	}
+
+	public static boolean equals(@Nullable final InventoryId id1, @Nullable final InventoryId id2)
+	{
+		return Objects.equals(id1, id2);
 	}
 
 	int repoId;

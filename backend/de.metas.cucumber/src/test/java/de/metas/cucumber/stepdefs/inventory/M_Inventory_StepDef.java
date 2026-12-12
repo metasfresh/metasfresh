@@ -87,6 +87,9 @@ import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Step definitions for {@code M_Inventory} and {@code M_InventoryLine}: create, complete, reverse, and assert which inventories reference an {@code M_HU}.
+ */
 @RequiredArgsConstructor
 public class M_Inventory_StepDef
 {
@@ -129,6 +132,34 @@ public class M_Inventory_StepDef
 		final I_M_Inventory inventory = inventoryTable.get(inventoryIdentifier);
 		inventory.setDocAction(IDocument.ACTION_Complete);
 		documentBL.processEx(inventory, IDocument.ACTION_Complete, IDocument.STATUS_Completed);
+	}
+
+	/**
+	 * Asserts that no {@code M_Inventory} other than the given one references the given {@code M_HU}.
+	 * References are found via {@link InventoryService#retrieveAllLinesForHU(HuId)}: {@code M_InventoryLine.M_HU_ID},
+	 * {@code M_InventoryLine_HU}, HU assignments, and included HUs.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_HU_StepDefData, M_Inventory_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And there is no M_Inventory for the M_HU identified by createdCU other than the inventory identified by inventory
+	 * </pre>
+	 * @see InventoryService#retrieveAllLinesForHU(HuId)
+	 */
+	@And("^there is no M_Inventory for the M_HU identified by (.*) other than the inventory identified by (.*)$")
+	public void validateNoOtherInventoryForHU(@NonNull final String huIdentifier, @NonNull final String inventoryIdentifier)
+	{
+		final HuId huId = StepDefDataIdentifier.ofString(huIdentifier).lookupIdIn(huTable);
+		final InventoryId knownInventoryId = inventoryTable.getId(inventoryIdentifier);
+
+		final List<InventoryId> otherInventoryIds = inventoryService.retrieveAllLinesForHU(huId)
+				.stream()
+				.map(line -> InventoryId.ofRepoId(line.getM_Inventory_ID()))
+				.filter(inventoryId -> !InventoryId.equals(inventoryId, knownInventoryId))
+				.distinct()
+				.collect(ImmutableList.toImmutableList());
+		assertThat(otherInventoryIds).as("M_Inventory_IDs (other than %s) referencing M_HU %s", knownInventoryId, huId).isEmpty();
 	}
 
 	@Given("^the inventory identified by (.*) is reversed$")
