@@ -10,12 +10,12 @@ package de.metas.requisition.callout;
  * it under the terms of the GNU General Public License as
  * published by the Free Software Foundation, either version 2 of the
  * License, or (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public
  * License along with this program. If not, see
  * <http://www.gnu.org/licenses/gpl-2.0.html>.
@@ -24,7 +24,6 @@ package de.metas.requisition.callout;
 
 import de.metas.document.DocTypeId;
 import de.metas.document.IDocTypeDAO;
-import de.metas.document.sequence.IDocumentNoBuilder;
 import de.metas.document.sequence.IDocumentNoBuilderFactory;
 import de.metas.document.sequence.impl.IDocumentNoInfo;
 import de.metas.util.Check;
@@ -69,7 +68,7 @@ public class M_Requisition_TabCallout implements ITabCallout
 				.setUsePreliminaryDocumentNo(true)
 				.build();
 
-		if (documentNo != IDocumentNoBuilder.NO_DOCUMENTNO)
+		if (!Check.isBlank(documentNo))
 		{
 			requisition.setDocumentNo(documentNo);
 		}
