@@ -175,7 +175,7 @@ test('labelOnly_foilsAutoIssued_closesPlainly', async ({ page }) => {
             manufacturings: {
                 [jobId]: {
                     waitUntilPostedSeconds: 60,
-                    docStatus: 'CL',
+                    docStatus: 'CO',
                     costCollectors: [{ type: 'CostDifferenceDistribution', product: 'FG', present: false }],
                     currentCostPrices: { FG: FG_COST },
                     wipAcctBalance: foilCost + labelCost - receiptValue,
@@ -243,7 +243,7 @@ test('orderCreatedWithoutIssueStep_receiveAndClose_closesPlainly', async ({ page
             [jobId]: {
                 receivedHUs: [{ tu: 'tu1', qty: `${QTY_RECEIVED} PCE` }],
                 waitUntilPostedSeconds: 60,
-                docStatus: 'CL',
+                docStatus: 'CO',
                 costCollectors: [{ type: 'CostDifferenceDistribution', product: 'FG', present: false }],
             },
         },
