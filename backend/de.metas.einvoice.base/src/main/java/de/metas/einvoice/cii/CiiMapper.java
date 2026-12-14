@@ -168,6 +168,9 @@ public class CiiMapper
 	/** CII date format code for yyyyMMdd (UNCL2379 code 102). */
 	private static final String DATE_FORMAT_102 = "102";
 
+	/** Matches ordinary, non-breaking (U+00A0), figure (U+2007) and narrow no-break (U+202F) spaces, tabs and other whitespace. */
+	private static final Pattern WHITESPACE = Pattern.compile("[\\s\\u00A0\\u2007\\u202F]+");
+
 	@NonNull private final IBPartnerDAO bPartnerDAO = Services.get(IBPartnerDAO.class);
 	@NonNull private final IInvoiceDAO invoiceDAO = Services.get(IInvoiceDAO.class);
 	@NonNull private final IBPBankAccountDAO bpBankAccountDAO = Services.get(IBPBankAccountDAO.class);
@@ -624,11 +627,18 @@ public class CiiMapper
 		{
 			return null;
 		}
-		final String normalized = VATAXID_WHITESPACE.matcher(vataxId).replaceAll("");
+		final String normalized = stripAllWhitespace(vataxId);
 		return normalized.isEmpty() ? null : normalized;
 	}
 
-	private static final Pattern VATAXID_WHITESPACE = Pattern.compile("[\\s\\u00A0\\u2007\\u202F]+");
+	/**
+	 * Removes ordinary, non-breaking (U+00A0), figure (U+2007) and narrow no-break (U+202F) spaces, tabs and other whitespace.
+	 */
+	@NonNull
+	private static String stripAllWhitespace(@NonNull final String value)
+	{
+		return WHITESPACE.matcher(value).replaceAll("");
+	}
 
 	private TradePartyType buildSellerParty(@NonNull final I_C_Invoice invoice)
 	{
@@ -1266,8 +1276,9 @@ public class CiiMapper
 			final BankAccount bankAccount = bpBankAccountDAO.getDefaultBankAccount(sellerBPartnerId).orElse(null);
 			if (bankAccount != null)
 			{
-				final String candidateIban = bankAccount.getIBAN();
-				if (candidateIban != null && !candidateIban.trim().isEmpty())
+				// strip first: String.trim() keeps NBSP, so an NBSP-only IBAN would otherwise pass the emptiness check
+				final String candidateIban = bankAccount.getIBAN() != null ? stripAllWhitespace(bankAccount.getIBAN()) : null;
+				if (candidateIban != null && !candidateIban.isEmpty())
 				{
 					iban = candidateIban;
 				}
@@ -1346,9 +1357,11 @@ public class CiiMapper
 
 		final BPartnerId factorerBPartnerId = BPartnerId.ofRepoId(factorer.getC_BPartner_ID());
 		final BankAccount factorerBankAccount = bpBankAccountDAO.getDefaultBankAccount(factorerBPartnerId).orElse(null);
-		final String factorerIban = factorerBankAccount != null ? factorerBankAccount.getIBAN() : null;
+		final String rawFactorerIban = factorerBankAccount != null ? factorerBankAccount.getIBAN() : null;
+		// strip BEFORE the blank check: String.trim() keeps NBSP, so an NBSP-only IBAN must become empty to trigger the veto
+		final String factorerIban = rawFactorerIban != null ? stripAllWhitespace(rawFactorerIban) : null;
 
-		if (factorerIban == null || factorerIban.trim().isEmpty())
+		if (factorerIban == null || factorerIban.isEmpty())
 		{
 			throw new AdempiereException("Factorer C_BPartner_ID=" + factorer.getC_BPartner_ID()
 					+ " (AD_Org_ID=" + orgId.getRepoId() + ") has no default bank account with an IBAN; "
