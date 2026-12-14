@@ -530,9 +530,10 @@ public class ManufacturingJobService
 		final I_PP_Order ppOrder = ppOrderBL.getById(ppOrderId);
 		final boolean isSettleWipCostDifference = closeOnFinishDecider.isCostDifferenceTracked(ppOrder)
 				&& closeOnFinishDecider.hasRawMaterialIssuedByHand(ppOrderId);
-		if (isSettleWipCostDifference)
+		if (isSettleWipCostDifference && closeOnFinishDecider.isCloseOnFinishPossible(ppOrder))
 		{
 			// The residual is read from PP_Order_Cost, which only posting fills; asynchronous posting may still be behind.
+			// Not needed for an order that stays open whatever its costs are: nothing is settled for it.
 			ppOrderPostingService.postOrderAndCostCollectorsIfNotPosted(ppOrderId);
 		}
 

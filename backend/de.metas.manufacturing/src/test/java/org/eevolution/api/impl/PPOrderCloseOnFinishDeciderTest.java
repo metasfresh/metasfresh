@@ -185,6 +185,46 @@ class PPOrderCloseOnFinishDeciderTest
 		assertThat(decider.isCloseOnFinish(order)).isTrue();
 	}
 
+	@Test
+	void issuedByHand_byProductReceived_noMainProduct_closeNotPossible()
+	{
+		// stays open whatever the costs are, so the caller need not post the order before deciding
+		final I_PP_Order order = givenOrder("0",
+				rawLine(BOMComponentIssueMethod.Issue, "30"),
+				bomLine(BOMComponentType.ByProduct, BOMComponentIssueMethod.Issue, "-6", "-6"));
+
+		assertThat(decider.isCloseOnFinishPossible(order)).isFalse();
+	}
+
+	@Test
+	void issuedByHandNothingReceived_closePossible()
+	{
+		final I_PP_Order order = givenOrder("0", rawLine(BOMComponentIssueMethod.Issue, "30"));
+
+		assertThat(decider.isCloseOnFinishPossible(order)).isTrue();
+	}
+
+	@Test
+	void issuedByHandMainProductReceived_closePossible()
+	{
+		// whether it closes depends on the costs, which only posting fills
+		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.Issue, "30"));
+
+		assertThat(decider.isCloseOnFinishPossible(order)).isTrue();
+		verify(distributor, never()).isCostDifferenceLeftAfterDistribution(any());
+	}
+
+	@Test
+	void byProductReceivedNoMainProduct_postingDisabled_closePossible()
+	{
+		Services.get(ISysConfigDAO.class).setValue("org.adempiere.acct.Enabled", "N", ClientAndOrgId.SYSTEM);
+		final I_PP_Order order = givenOrder("0",
+				rawLine(BOMComponentIssueMethod.Issue, "30"),
+				bomLine(BOMComponentType.ByProduct, BOMComponentIssueMethod.Issue, "-6", "-6"));
+
+		assertThat(decider.isCloseOnFinishPossible(order)).isTrue();
+	}
+
 	private BomLineSpec rawLine(final BOMComponentIssueMethod issueMethod, final String qtyIssued)
 	{
 		return bomLine(BOMComponentType.Component, issueMethod, qtyIssued, qtyIssued);

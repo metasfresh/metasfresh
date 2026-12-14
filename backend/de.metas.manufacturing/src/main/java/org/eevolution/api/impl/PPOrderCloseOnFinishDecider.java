@@ -108,15 +108,32 @@ public class PPOrderCloseOnFinishDecider
 		final PPOrderId orderId = PPOrderId.ofRepoId(order.getPP_Order_ID());
 		final List<I_PP_Order_BOMLine> bomLines = ppOrderBOMBL.getOrderBOMLines(orderId);
 
-		final boolean isMainProductReceived = ppOrderBL.getQuantities(order).getQtyReceived().signum() != 0;
-		if (!isMainProductReceived && !hasOutput(order, bomLines))
+		if (!isMainProductReceived(order))
+		{
+			return !hasOutput(order, bomLines);
+		}
+
+		return hasRawMaterialIssuedByHand(bomLines)
+				&& !costDifferenceDistributor.isCostDifferenceLeftAfterDistribution(orderId);
+	}
+
+	/**
+	 * Decided without reading any costs: {@code false} = finishing never closes this order (output, but no main product received),
+	 * so the caller need not post the order and its cost collectors before {@link #isCloseOnFinish(I_PP_Order)}.
+	 */
+	public boolean isCloseOnFinishPossible(@NonNull final I_PP_Order order)
+	{
+		if (!isCostDifferenceTracked(order) || isMainProductReceived(order))
 		{
 			return true;
 		}
 
-		return isMainProductReceived
-				&& hasRawMaterialIssuedByHand(bomLines)
-				&& !costDifferenceDistributor.isCostDifferenceLeftAfterDistribution(orderId);
+		return !hasOutput(order, ppOrderBOMBL.getOrderBOMLines(PPOrderId.ofRepoId(order.getPP_Order_ID())));
+	}
+
+	private boolean isMainProductReceived(@NonNull final I_PP_Order order)
+	{
+		return ppOrderBL.getQuantities(order).getQtyReceived().signum() != 0;
 	}
 
 	/** Output = main product received, scrapped or rejected, or a co-/by-product received. */

@@ -577,6 +577,22 @@ class ManufacturingJobServiceTest
 		}
 
 		@Test
+		void handIssued_byProductReceived_noMainProduct_notClosed_nothingPosted()
+		{
+			// stays open whatever its costs are, so posting it first would be wasted work inside the operator's finish request
+			final ManufacturingJob job = givenJob(1, "0", handLine(), bomLine(BOMComponentType.ByProduct, BOMComponentIssueMethod.Issue, "-370", "-370"));
+			givenCostCollector(job.getPpOrderId(), X_PP_Cost_Collector.COSTCOLLECTORTYPE_ComponentIssue, X_PP_Cost_Collector.DOCSTATUS_Completed, false);
+			postingFailure = new AdempiereException("posting failed");
+
+			service.withActivityCompleted(job, lastActivityId(job));
+
+			assertThat(trxsSeenByPoster).isEmpty();
+			verify(ppOrderBL, never()).closeOrder(any());
+			verify(ppOrderBL, times(1)).processPlanning(PPOrderPlanningStatus.COMPLETE, job.getPpOrderId());
+			assertLastActivityCompleted(job);
+		}
+
+		@Test
 		void handIssued_mainProductReceived_differenceLeftAfterSettlement_notClosed_noSettlement()
 		{
 			// e.g. a rework co-product received below its carve while the finished good is balanced
