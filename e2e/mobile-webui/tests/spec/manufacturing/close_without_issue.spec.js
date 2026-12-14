@@ -252,3 +252,54 @@ test('orderCreatedWithoutIssueStep_receiveAndFinish_staysCompleted', async ({ pa
         },
     });
 });
+
+// noinspection JSUnusedLocalSymbols
+test('outputWithoutIssue_finished_notOfferedUntilBackToPlanning', async ({ page }) => {
+    // === ALLURE METADATA ===
+    allure.epic('E0160: Manufacturing Execution');
+    allure.feature('F1500: Costing');
+    allure.tag('F1500');
+    allure.tag('F8032');
+    allure.tag('F8034');
+    allure.story('A finished order that is not closed leaves the job list and is offered again after «Status: Planung»');
+    allure.severity('critical');
+
+    await setNode540277({ isActive: true, alwaysAvailableToUser: '' });
+    const masterdata = await createMasterdata({ withPackaging: false });
+    const documentNo = masterdata.manufacturingOrders.PP1.documentNo;
+    const { jobId } = await startJob(masterdata);
+
+    await test.step('Receive 2 Stk without issuing raw material, then finish production', async () => {
+        await receiveFinishedGood({ masterdata, qtyReceived: QTY_RECEIVED });
+        await ManufacturingJobScreen.complete();
+
+        await Backend.expect({
+            title: 'Not closed: completed, planning status complete',
+            manufacturings: {
+                [jobId]: {
+                    docStatus: 'CO',
+                    planningStatus: 'C',
+                    costCollectors: [{ type: 'CostDifferenceDistribution', product: 'FG', present: false }],
+                },
+            },
+        });
+        await ManufacturingJobsListScreen.expectJobNotListed({ documentNo });
+    });
+
+    await test.step('A responsible person sets the order back to planning («Status: Planung»)', async () => {
+        await Backend.setManufacturingOrderPlanningStatus({ jobId, planningStatus: 'P' });
+        await Backend.expect({
+            title: 'Back to planning, still completed',
+            manufacturings: { [jobId]: { docStatus: 'CO', planningStatus: 'P' } },
+        });
+    });
+
+    await test.step('The operator opens Production again: the order is offered and can be continued', async () => {
+        await ManufacturingJobsListScreen.goBack();
+        await ApplicationsListScreen.startApplication('mfg');
+        await ManufacturingJobsListScreen.waitForScreen();
+        await ManufacturingJobsListScreen.expectJobListed({ documentNo });
+        await ManufacturingJobsListScreen.startJob({ documentNo });
+        await ManufacturingJobScreen.expectReceiveButton({ index: 1, qtyToReceive: '10 Stk', qtyReceived: `${QTY_RECEIVED} Stk` });
+    });
+});
