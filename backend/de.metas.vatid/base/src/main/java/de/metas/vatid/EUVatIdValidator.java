@@ -288,7 +288,7 @@ public final class EUVatIdValidator
 
 	private static boolean checkCh(final String n)
 	{
-		// n = "CHE" + 9 digits (+ optional MWST/TVA/IVA/TPV suffix — the suffix is optional) → take exactly the 9 digits
+		// n = "CHE" + 9 digits (+ optional MWST/TVA/IVA/TPV suffix) → take exactly the 9 digits
 		final String digits = n.substring(3, 12);
 		final int[] weights = { 5, 4, 3, 2, 7, 6, 5, 4 };
 		int sum = 0;

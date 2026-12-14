@@ -140,6 +140,10 @@ class EUVatIdValidatorTest
 			"che267971694, true",
 			"CHE-267.971.694 MwSt, true",
 			"CHE100155213MWST, false",
+			// over-acceptance guards: a partial/garbage marker or an extra digit must stay rejected
+			"CHE267971694MW, false",
+			"CHE267971694XYZ, false",
+			"CHE2679716941, false",
 
 			//
 			// CY — Cyprus
