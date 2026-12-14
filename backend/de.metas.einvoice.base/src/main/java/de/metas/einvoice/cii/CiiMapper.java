@@ -167,6 +167,9 @@ public class CiiMapper
 	/** CII date format code for yyyyMMdd (UNCL2379 code 102). */
 	private static final String DATE_FORMAT_102 = "102";
 
+	/** Matches ordinary, non-breaking (U+00A0), figure (U+2007) and narrow no-break (U+202F) spaces, tabs and other whitespace. */
+	private static final Pattern WHITESPACE = Pattern.compile("[\\s\\u00A0\\u2007\\u202F]+");
+
 	@NonNull private final IBPartnerDAO bPartnerDAO = Services.get(IBPartnerDAO.class);
 	@NonNull private final IInvoiceDAO invoiceDAO = Services.get(IInvoiceDAO.class);
 	@NonNull private final IBPBankAccountDAO bpBankAccountDAO = Services.get(IBPBankAccountDAO.class);
@@ -606,8 +609,6 @@ public class CiiMapper
 	{
 		return WHITESPACE.matcher(value).replaceAll("");
 	}
-
-	private static final Pattern WHITESPACE = Pattern.compile("[\\s\\u00A0\\u2007\\u202F]+");
 
 	private TradePartyType buildSellerParty(@NonNull final I_C_Invoice invoice)
 	{
