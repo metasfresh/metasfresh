@@ -565,7 +565,7 @@ class ManufacturingJobServiceTest
 		@Test
 		void handIssued_byProductReceived_noMainProduct_notClosed_noSettlement()
 		{
-			// customer reference case (order 697129): raw material issued by hand, by-product received, no main product
+			// reference case: raw material issued by hand, by-product received, no main product
 			final ManufacturingJob job = givenJob(1, "0", handLine(), bomLine(BOMComponentType.ByProduct, BOMComponentIssueMethod.Issue, "-370", "-370"));
 
 			service.withActivityCompleted(job, lastActivityId(job));

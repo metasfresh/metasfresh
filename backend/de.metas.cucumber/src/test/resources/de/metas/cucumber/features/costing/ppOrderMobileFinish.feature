@@ -101,7 +101,7 @@ Feature: Finish production on mobile - the order is closed only when no WIP diff
   @from:cucumber
   @Id:S33815_MF_1
   Scenario: Raw material issued by hand, by-product received, no main product: not closed on mobile, settled by Nachberechnung
-    # Customer reference case (order 697129): 370 kg by-product on a zero-planned by-product line, no main product.
+    # Reference case: 370 kg by-product on a zero-planned by-product line, no main product.
     # Received 0 - issued 450 = CostDifference -450; nothing is settled on mobile.
     And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:

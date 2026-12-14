@@ -137,7 +137,7 @@ class PPOrderCloseOnFinishDeciderTest
 	@Test
 	void issuedByHand_byProductReceived_noMainProduct_staysOpen()
 	{
-		// customer reference case (order 697129): raw material issued by hand, by-product received on a zero-planned line, no main product
+		// reference case: raw material issued by hand, by-product received on a zero-planned line, no main product
 		final I_PP_Order order = givenOrder("0",
 				rawLine(BOMComponentIssueMethod.Issue, "30"),
 				bomLine(BOMComponentType.ByProduct, BOMComponentIssueMethod.Issue, "-6", "-6"));
