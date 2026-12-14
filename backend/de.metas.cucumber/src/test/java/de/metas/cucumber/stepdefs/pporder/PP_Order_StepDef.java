@@ -93,7 +93,6 @@ import org.compiere.model.I_M_Product;
 import org.compiere.model.I_S_Resource;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
-import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.IPPOrderBL;
 import org.eevolution.api.PPOrderCreateRequest;
@@ -398,14 +397,13 @@ public class PP_Order_StepDef
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>PP_Order_BOMLine_ID</b> — (required, identifier-ref) the BOM line to update<br>
-	 *   <b>PickingInstruction</b> — (optional) the new picking instruction<br>
-	 *   <b>IssueMethod</b> — (optional) the new issue method, as the {@code PP_Order_BOMLine.IssueMethod} list code (e.g. 9 = issue only for what was received)<br>
+	 *   <b>PickingInstruction</b> — (required) the new picking instruction<br>
 	 * @cucumber.depends StepDefData: PP_Order_BOMLine_StepDefData
 	 * @cucumber.example
 	 * <pre>
 	 * And update PP_Order_BOMLines:
-	 *   | PP_Order_BOMLine_ID | PickingInstruction | IssueMethod |
-	 *   | bomLine1            | Shelf 4            | 9           |
+	 *   | PP_Order_BOMLine_ID | PickingInstruction |
+	 *   | bomLine1            | Shelf 4            |
 	 * </pre>
 	 */
 	@And("update PP_Order_BOMLines:")
@@ -413,9 +411,7 @@ public class PP_Order_StepDef
 	{
 		DataTableRows.of(dataTable).forEach(row -> {
 			final I_PP_Order_BOMLine bomLine = row.getAsIdentifier(I_PP_Order_BOMLine.COLUMNNAME_PP_Order_BOMLine_ID).lookupNotNullIn(ppOrderBomLineTable);
-			row.getAsOptionalString(I_PP_Order_BOMLine.COLUMNNAME_PickingInstruction).ifPresent(bomLine::setPickingInstruction);
-			row.getAsOptionalEnum(I_PP_Order_BOMLine.COLUMNNAME_IssueMethod, BOMComponentIssueMethod.class)
-					.ifPresent(issueMethod -> bomLine.setIssueMethod(issueMethod.getCode()));
+			bomLine.setPickingInstruction(row.getAsString(I_PP_Order_BOMLine.COLUMNNAME_PickingInstruction));
 			saveRecord(bomLine);
 		});
 	}

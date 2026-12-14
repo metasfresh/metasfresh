@@ -280,7 +280,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S_reworkReceipt_mobileFinish
+  @Id:S33815_RW_1
   Scenario Outline: Finish production on mobile closes only when the settlement leaves no WIP difference
     # Main product residual non-zero: the mobile finish settles it (and the rework residual) and closes. Main product balanced but
     # rework received below its carve (row 3: 120 instead of 135): nothing would be settled, so the order stays completed with WIP 15.
