@@ -5,6 +5,7 @@ import com.google.common.collect.ImmutableMultimap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.common.util.time.SystemTime;
 import de.metas.document.sequence.DocSequenceId;
+import de.metas.document.engine.DocStatus;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.IHUAssignmentBL;
 import de.metas.handlingunits.IHUQueryBuilder;
@@ -199,12 +200,22 @@ public class HUPPOrderBL implements IHUPPOrderBL
 			.put(PPOrderPlanningStatus.PLANNING, PPOrderPlanningStatus.COMPLETE)
 			.put(PPOrderPlanningStatus.REVIEW, PPOrderPlanningStatus.PLANNING)
 			.put(PPOrderPlanningStatus.REVIEW, PPOrderPlanningStatus.COMPLETE)
-			// .put(PPOrderPlanningStatus.COMPLETE, PPOrderPlanningStatus.PLANNING) // don't allow this transition unless https://github.com/metasfresh/metasfresh/issues/2708 is done
+			.put(PPOrderPlanningStatus.COMPLETE, PPOrderPlanningStatus.PLANNING) // only while the order is not closed, see canChangePlanningStatus
 			.build();
 
+	/**
+	 * Complete back to planning is allowed only while the order is completed (not closed): it changes the planning status only and
+	 * reverses nothing, so that a later issue or receipt can be processed with the next «Verarbeiten». The full reversal of a completed
+	 * planning (https://github.com/metasfresh/metasfresh/issues/2708) is still not implemented.
+	 */
 	@Override
-	public boolean canChangePlanningStatus(final PPOrderPlanningStatus fromPlanningStatus, final PPOrderPlanningStatus toPlanningStatus)
+	public boolean canChangePlanningStatus(@NonNull final DocStatus docStatus, final PPOrderPlanningStatus fromPlanningStatus, final PPOrderPlanningStatus toPlanningStatus)
 	{
+		if (PPOrderPlanningStatus.COMPLETE.equals(fromPlanningStatus) && !docStatus.isCompleted())
+		{
+			return false;
+		}
+
 		return fromPlanningStatus2toPlanningStatusAllowed.get(fromPlanningStatus).contains(toPlanningStatus);
 	}
 
@@ -219,7 +230,7 @@ public class HUPPOrderBL implements IHUPPOrderBL
 		{
 			throw new IllegalStateException("Already " + targetPlanningStatus);
 		}
-		if (!canChangePlanningStatus(planningStatus, targetPlanningStatus))
+		if (!canChangePlanningStatus(DocStatus.ofCode(ppOrder.getDocStatus()), planningStatus, targetPlanningStatus))
 		{
 			throw new IllegalStateException("Cannot change planning status from " + planningStatus + " to " + targetPlanningStatus);
 		}
