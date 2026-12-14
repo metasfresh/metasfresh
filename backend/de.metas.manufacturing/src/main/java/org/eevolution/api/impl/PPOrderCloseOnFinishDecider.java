@@ -104,16 +104,13 @@ public class PPOrderCloseOnFinishDecider
 		{
 			return true;
 		}
-
-		final PPOrderId orderId = PPOrderId.ofRepoId(order.getPP_Order_ID());
-		final List<I_PP_Order_BOMLine> bomLines = ppOrderBOMBL.getOrderBOMLines(orderId);
-
 		if (!isMainProductReceived(order))
 		{
-			return !hasOutput(order, bomLines);
+			return isCloseOnFinishWithoutMainProduct(order);
 		}
 
-		return hasRawMaterialIssuedByHand(bomLines)
+		final PPOrderId orderId = PPOrderId.ofRepoId(order.getPP_Order_ID());
+		return hasRawMaterialIssuedByHand(orderId)
 				&& !costDifferenceDistributor.isCostDifferenceLeftAfterDistribution(orderId);
 	}
 
@@ -123,11 +120,14 @@ public class PPOrderCloseOnFinishDecider
 	 */
 	public boolean isCloseOnFinishPossible(@NonNull final I_PP_Order order)
 	{
-		if (!isCostDifferenceTracked(order) || isMainProductReceived(order))
-		{
-			return true;
-		}
+		return !isCostDifferenceTracked(order)
+				|| isMainProductReceived(order)
+				|| isCloseOnFinishWithoutMainProduct(order);
+	}
 
+	/** Without main product received, the order closes only if nothing else was received either. */
+	private boolean isCloseOnFinishWithoutMainProduct(@NonNull final I_PP_Order order)
+	{
 		return !hasOutput(order, ppOrderBOMBL.getOrderBOMLines(PPOrderId.ofRepoId(order.getPP_Order_ID())));
 	}
 
