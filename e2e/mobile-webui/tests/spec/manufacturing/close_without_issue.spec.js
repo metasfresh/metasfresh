@@ -61,7 +61,7 @@ const setNode540277 = async ({ isActive, alwaysAvailableToUser }) => {
     wfNodeStatesToRestore.push(previous);
 };
 
-const createMasterdata = async ({ withPackaging }) => {
+const createMasterdata = async ({ withPackaging, withSecondOrder = false }) => {
     const bomLines = [{ product: 'RAW', qty: 1.2, componentType: 'Component', issueMethod: 'Backflush', uom: 'KGM' }];
     if (withPackaging) {
         bomLines.push(
@@ -108,6 +108,10 @@ const createMasterdata = async ({ withPackaging }) => {
                     qty: 10,
                     datePromised: '2025-03-01T00:00:00.000+02:00',
                 },
+                // another order of the same plant, still to be produced: it stays in the job list
+                ...(withSecondOrder
+                    ? { PP2: { warehouse: 'wh', product: 'FG', qty: 10, datePromised: '2025-03-01T00:00:00.000+02:00' } }
+                    : {}),
             },
         },
     });
@@ -265,8 +269,9 @@ test('outputWithoutIssue_finished_notOfferedUntilBackToPlanning', async ({ page 
     allure.severity('critical');
 
     await setNode540277({ isActive: true, alwaysAvailableToUser: '' });
-    const masterdata = await createMasterdata({ withPackaging: false });
+    const masterdata = await createMasterdata({ withPackaging: false, withSecondOrder: true });
     const documentNo = masterdata.manufacturingOrders.PP1.documentNo;
+    const otherDocumentNo = masterdata.manufacturingOrders.PP2.documentNo;
     const { jobId } = await startJob(masterdata);
 
     await test.step('Receive 2 Stk without issuing raw material, then finish production', async () => {
@@ -283,6 +288,8 @@ test('outputWithoutIssue_finished_notOfferedUntilBackToPlanning', async ({ page 
                 },
             },
         });
+        // the other order is listed, so the list is loaded: the finished one is really gone
+        await ManufacturingJobsListScreen.expectJobListed({ documentNo: otherDocumentNo });
         await ManufacturingJobsListScreen.expectJobNotListed({ documentNo });
     });
 
