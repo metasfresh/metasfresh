@@ -14,7 +14,7 @@
 -- template; only AD_Tab_ID / AD_Window_ID / SeqNo / AD_Field_ID / ownership are overridden.
 -- The new tab id (549669) and field ids (789526..789532) have no pre-existing rows on any
 -- instance, so the AD_Tab_Trl / AD_Field_Trl clones cannot collide on (Name, AD_Language).
--- Validated on 3todev (structural verify + live WebUI render) before landing.
+-- Validated (structural verify + live WebUI render) before landing.
 
 -- ---------------------------------------------------------------------------
 -- 1) The tab: clone 541062 -> new id 549669, on window 108, SeqNo 140 (after the last child tab at 130)
