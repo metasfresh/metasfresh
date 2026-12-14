@@ -2377,6 +2377,72 @@ public class CiiMapperTest
 				.hasMessageContaining("C_BPartner_ID=" + factorerBP.getC_BPartner_ID());
 	}
 
+	/** BT-84: a human-formatted IBAN (grouped with spaces) must be emitted without whitespace. */
+	@Test
+	void payment_iban_whitespaceIsStripped() throws Exception
+	{
+		final FactoringFixture fx = newFactoringFixture(false, "T");
+		addDefaultBankAccount(fx, fx.sellerBP, "DE66 2859 0075 1002 1051 00");
+
+		final EInvoiceRecipientConfig recipientConfig = EInvoiceRecipientConfig.builder().format(EInvoiceFormat.ZUGFeRD).build();
+		final XmlAssert xmlAssert = toXmlAssert(new CiiMapper().map(fx.invoice, recipientConfig));
+
+		xmlAssert.valueByXPath("//rsm:CrossIndustryInvoice/rsm:SupplyChainTradeTransaction"
+						+ "/ram:ApplicableHeaderTradeSettlement/ram:SpecifiedTradeSettlementPaymentMeans"
+						+ "/ram:PayeePartyCreditorFinancialAccount/ram:IBANID")
+				.as("BT-84 must be emitted without whitespace")
+				.isEqualTo("DE66285900751002105100");
+	}
+
+	/** BT-84: a non-breaking-space-only default IBAN is blank, so no IBANID / payment-means is emitted. */
+	@Test
+	void payment_iban_nbspOnlyDefaultAccount_isOmitted() throws Exception
+	{
+		final FactoringFixture fx = newFactoringFixture(false, "T");
+		addDefaultBankAccount(fx, fx.sellerBP, "\u00A0\u00A0");
+
+		final EInvoiceRecipientConfig recipientConfig = EInvoiceRecipientConfig.builder().format(EInvoiceFormat.ZUGFeRD).build();
+		final XmlAssert xmlAssert = toXmlAssert(new CiiMapper().map(fx.invoice, recipientConfig));
+
+		xmlAssert.nodesByXPath("//ram:IBANID").doNotExist();
+	}
+
+	/** BT-84: a non-breaking-space-only FACTORER IBAN must still raise the user-validation veto, not emit. */
+	@Test
+	void payment_factoring_factorerNbspOnlyIban_throwsUserValidationError()
+	{
+		final FactoringFixture fx = newFactoringFixture(true, "T");
+		addDefaultBankAccount(fx, fx.sellerBP, "DE89370400440532013000");
+
+		final I_C_BPartner factorerBP = newInstance(I_C_BPartner.class);
+		factorerBP.setName("Factorer AG");
+		factorerBP.setIsFactorer(true);
+		factorerBP.setAD_Org_ID(fx.org.getAD_Org_ID());
+		saveRecord(factorerBP);
+		addDefaultBankAccount(fx, factorerBP, "\u00A0\u00A0");
+
+		final EInvoiceRecipientConfig recipientConfig = EInvoiceRecipientConfig.builder().format(EInvoiceFormat.ZUGFeRD).build();
+
+		assertThatThrownBy(() -> new CiiMapper().map(fx.invoice, recipientConfig))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining("C_BPartner_ID=" + factorerBP.getC_BPartner_ID());
+	}
+
+	private void addDefaultBankAccount(final FactoringFixture fx, final I_C_BPartner bpartner, final String iban)
+	{
+		final I_C_Currency currency = newInstance(I_C_Currency.class);
+		currency.setISO_Code("EUR");
+		currency.setDescription("EUR");
+		saveRecord(currency);
+		final I_C_BP_BankAccount bankAccount = newInstance(I_C_BP_BankAccount.class);
+		bankAccount.setC_BPartner_ID(bpartner.getC_BPartner_ID());
+		bankAccount.setC_Currency_ID(currency.getC_Currency_ID());
+		bankAccount.setIBAN(iban);
+		bankAccount.setIsDefault(true);
+		bankAccount.setAD_Org_ID(fx.org.getAD_Org_ID());
+		saveRecord(bankAccount);
+	}
+
 	/**
 	 * Test fixture bundling the org/seller/bill-partner/invoice skeleton shared by the silent-factoring
 	 * payment-means tests above. Bank accounts and the optional factorer BPartner are added by each
