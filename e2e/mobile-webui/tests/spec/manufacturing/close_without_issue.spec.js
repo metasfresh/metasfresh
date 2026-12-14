@@ -7,9 +7,12 @@ import { ManufacturingJobsListScreen } from '../../utils/screens/manufacturing/M
 import { ManufacturingJobScreen } from '../../utils/screens/manufacturing/ManufacturingJobScreen';
 import { MaterialReceiptLineScreen } from '../../utils/screens/manufacturing/receipt/MaterialReceiptLineScreen';
 
-// Closing a manufacturing order from the mobile app when the operator never hand-issued any raw material:
-// the close must settle plainly (docStatus CL, no cost difference distribution) and the WIP account must show
-// nothing but the receipt and the auto-issued packaging.
+// Finishing production in the mobile app when the operator never hand-issued any raw material:
+// - with output (a received finished good) the order is not closed: it stays completed (docStatus CO) with planning
+//   status complete, nothing is settled (no cost difference distribution), the WIP account shows nothing but the
+//   receipt and the auto-issued packaging, and the order is no longer offered in the job list - until a responsible
+//   person sets it back to planning («Status: Planung»);
+// - with nothing issued and nothing received the order is closed plainly (docStatus CL).
 //
 // Test data mirrors a real production order: the finished good is priced per piece, the foil is priced per
 // metre and only sits on a Packing BOM line (IssueOnlyForReceived), its product category is the source-HU
@@ -127,14 +130,14 @@ const receiveFinishedGood = async ({ masterdata, qtyReceived }) => {
 };
 
 // noinspection JSUnusedLocalSymbols
-test('labelOnly_foilsAutoIssued_closesPlainly', async ({ page }) => {
+test('labelOnly_foilsAutoIssued_staysCompleted', async ({ page }) => {
     // === ALLURE METADATA ===
     allure.epic('E0160: Manufacturing Execution');
     allure.feature('F8034: Manufacturing Workflow Activity - Material Receipt');
     allure.tag('F1500');
     allure.tag('F8032');
     allure.tag('F8034');
-    allure.story('Close without hand-issued raw material: packaging auto-issued, no distribution');
+    allure.story('Finish without hand-issued raw material: packaging auto-issued, order stays completed, no distribution');
     allure.severity('critical');
 
     // Production shape of the workflow: the issue activity is available to the operator without being mandatory.
@@ -163,7 +166,7 @@ test('labelOnly_foilsAutoIssued_closesPlainly', async ({ page }) => {
         });
     });
 
-    await test.step('Close the order', async () => {
+    await test.step('Finish production', async () => {
         await ManufacturingJobScreen.complete();
 
         const foilCost = QTY_RECEIVED * FOIL_QTY_PER_PIECE * FOIL_COST_PER_UOM;
@@ -171,7 +174,7 @@ test('labelOnly_foilsAutoIssued_closesPlainly', async ({ page }) => {
         const receiptValue = QTY_RECEIVED * FG_COST;
 
         await Backend.expect({
-            title: 'Closed plainly: receipt value and auto-issued packaging stay on the WIP account',
+            title: 'Not closed, nothing settled: receipt value and auto-issued packaging stay on the WIP account',
             manufacturings: {
                 [jobId]: {
                     waitUntilPostedSeconds: 60,
@@ -216,14 +219,14 @@ test('nothingIssuedNothingReceived_closesPlainly', async ({ page }) => {
 });
 
 // noinspection JSUnusedLocalSymbols
-test('orderCreatedWithoutIssueStep_receiveAndClose_closesPlainly', async ({ page }) => {
+test('orderCreatedWithoutIssueStep_receiveAndFinish_staysCompleted', async ({ page }) => {
     // === ALLURE METADATA ===
     allure.epic('E0160: Manufacturing Execution');
     allure.feature('F8034: Manufacturing Workflow Activity - Material Receipt');
     allure.tag('F1500');
     allure.tag('F8032');
     allure.tag('F8034');
-    allure.story('Close an order whose routing has no raw material issue step');
+    allure.story('Finish an order whose routing has no raw material issue step: the order stays completed');
     allure.severity('normal');
 
     // The order routing is copied from the workflow when the order is created: switch the issue activity off for
@@ -238,7 +241,7 @@ test('orderCreatedWithoutIssueStep_receiveAndClose_closesPlainly', async ({ page
     await ManufacturingJobScreen.complete();
 
     await Backend.expect({
-        title: 'Closed plainly although the order has no issue step',
+        title: 'Not closed: output without raw material issued by hand, also when the order has no issue step',
         manufacturings: {
             [jobId]: {
                 receivedHUs: [{ tu: 'tu1', qty: `${QTY_RECEIVED} PCE` }],
