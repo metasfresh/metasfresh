@@ -121,6 +121,38 @@ test('Change Qty', async ({ page }) => {
 });
 
 // noinspection JSUnusedLocalSymbols
+test('Change Qty - entering the unchanged qty still creates a completed inventory', async ({ page }) => {
+    // === ALLURE METADATA ===
+    allure.epic('E0370: Intralogistic (HUs)');
+    allure.tag('F5120');
+    allure.story('HU Manager - Change Quantity');
+    allure.severity('critical');
+
+    const masterdata = await createMasterdataAndScanByHUQRCode({ page });
+
+    // The qty field is pre-filled with the current HU qty (80) but only becomes valid once the operator enters a qty: enter the same one.
+    await HUManagerScreen.changeQty({ expectQtyEntered: '80', qtyEntered: '80', description: 'same qty' });
+    await HUManagerScreen.waitForScreen();
+    await HUManagerScreen.expectVisible();
+    await HUManagerScreen.scanHUQRCode({ huQRCode: masterdata.handlingUnits.HU1.qrCode });
+    await HUManagerScreen.expectValue({ name: 'qty-value', expectedValue: '80 PCE' });
+
+    // The masterdata harness stocks every fresh HU with its own inventory, so scope to this change's description.
+    await Backend.expect({
+        inventories: {
+            [masterdata.handlingUnits.HU1.qrCode]: {
+                isExists: true,
+                description: 'same qty',
+                count: 1,
+                docStatus: 'CO',
+                qtyBook: 80,
+                qtyCount: 80,
+            },
+        },
+    });
+});
+
+// noinspection JSUnusedLocalSymbols
 test('Change Clearance Status', async ({ page }) => {
     // === ALLURE METADATA ===
     allure.epic('E0370: Intralogistic (HUs)');

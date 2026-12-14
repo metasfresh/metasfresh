@@ -15,6 +15,7 @@ import de.metas.handlingunits.qrcodes.service.HUQRCodesRepository;
 import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.HuPackingInstructionsVersionId;
+import de.metas.handlingunits.inventory.Inventory;
 import de.metas.handlingunits.inventory.InventoryService;
 import de.metas.handlingunits.inventory.InventoryTestHelper;
 import de.metas.handlingunits.model.I_M_HU;
@@ -223,5 +224,35 @@ class HUQtyServiceTest
 		final I_M_InventoryLine line = Services.get(IQueryBL.class).createQueryBuilder(I_M_InventoryLine.class).create().firstOnlyNotNull(I_M_InventoryLine.class);
 		assertThat(line.getM_Product_ID()).isEqualTo(12345);
 		assertThat(line.getQtyCount()).isEqualByComparingTo("7");
+	}
+
+	/**
+	 * Regression of #27919: with no HU id, {@code updateQty} must create nothing even with the "create doc if qty unchanged" flag on.
+	 * The flag only forces a document for an EXISTING HU ({@code isCreateDocForExistingHU = isCreateDocIfQtyUnchanged() && huId != null}),
+	 * so a QR-code-only request (whose current qty is taken as zero) with a new qty of zero is an unchanged qty and returns null.
+	 */
+	@Test
+	void unchangedQty_flagOn_butNoHuId_createsNothing()
+	{
+		final HUQRCode huQRCode = HUQRCode.builder()
+				.id(HUQRCodeUniqueId.random())
+				.packingInfo(HUQRCodePackingInfo.builder()
+						.huUnitType(HUQRCodeUnitType.TU)
+						.packingInstructionsId(HuPackingInstructionsId.VIRTUAL)
+						.caption("TU")
+						.build())
+				.product(HUQRCodeProductInfo.builder().id(ProductId.ofRepoId(12345)).code("product").name("product").build())
+				.attributes(ImmutableList.of())
+				.build();
+
+		final Inventory inventory = huQtyService.updateQty(UpdateHUQtyRequest.builder()
+				.huId(null)
+				.huQRCode(huQRCode)
+				.locatorId(locatorId)
+				.qty(Quantity.of("0", uomRecord))
+				.isCreateDocIfQtyUnchanged(true)
+				.build());
+
+		assertThat(inventory).isNull();
 	}
 }
