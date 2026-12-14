@@ -157,6 +157,36 @@ public class PPOrderCostDifferenceDistributor
 	}
 
 	/**
+	 * Whether a cost difference stays on the order's WIP after {@link #distribute(PPOrderId)}, decided before anything is booked.
+	 * <p>
+	 * {@link #distribute(PPOrderId)} books only when the main product has a residual and the order has inbound costs; the
+	 * collector it creates then discharges the main-product residual and every co-product residual
+	 * ({@link #distributeCoProductResiduals}). So something is left exactly when it does not book although a main- or
+	 * co-product residual exists, e.g. a co-product received below its carve while the main product is balanced.
+	 * <p>
+	 * Reads {@code PP_Order_Cost}, which only posting fills: post the order and its cost collectors first.
+	 */
+	public boolean isCostDifferenceLeftAfterDistribution(@NonNull final PPOrderId orderId)
+	{
+		final AcctSchema acctSchema = getAcctSchema(ppOrdersRepo.getById(orderId));
+		final AcctSchemaId acctSchemaId = acctSchema.getId();
+		final CostElementId materialCostElementId = getMaterialCostElementId(acctSchema.getCosting().getCostingMethod());
+		final PPOrderCosts orderCosts = ppOrderCostsService.getByOrderId(orderId);
+
+		final CostAmount mainProductResidual = orderCosts.getResidualCost(acctSchemaId, materialCostElementId);
+		final boolean hasMainProductResidual = mainProductResidual != null && !mainProductResidual.isZero();
+		if (hasMainProductResidual && orderCosts.hasInboundCosts(acctSchemaId, materialCostElementId))
+		{
+			return false;
+		}
+
+		return hasMainProductResidual
+				|| orderCosts.getCoProductCosts(acctSchemaId, materialCostElementId)
+				.stream()
+				.anyMatch(coProductCost -> !coProductCost.getResidualCost().isZero());
+	}
+
+	/**
 	 * Creates the cost details of a {@code CostDifferenceDistribution} collector and capitalizes the adjustment leg
 	 * onto the finished good's {@link CurrentCost}. Driven from each manufacturing costing-method handler, so schema,
 	 * cost element and — on a reversal — the already-negated amounts come from the framework.

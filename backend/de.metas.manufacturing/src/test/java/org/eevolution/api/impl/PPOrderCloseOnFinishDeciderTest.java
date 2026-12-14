@@ -1,0 +1,238 @@
+/*
+ * #%L
+ * de.metas.manufacturing
+ * %%
+ * Copyright (C) 2026 metas GmbH
+ * %%
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation, either version 2 of the
+ * License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this program. If not, see
+ * <http://www.gnu.org/licenses/gpl-2.0.html>.
+ * #L%
+ */
+
+package org.eevolution.api.impl;
+
+import de.metas.business.BusinessTestHelper;
+import de.metas.costing.methods.PPOrderCostDifferenceDistributor;
+import de.metas.organization.ClientAndOrgId;
+import de.metas.util.Services;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.service.ISysConfigDAO;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.SpringContextHolder;
+import org.compiere.model.I_C_UOM;
+import org.eevolution.api.BOMComponentIssueMethod;
+import org.eevolution.api.BOMComponentType;
+import org.eevolution.api.PPOrderId;
+import org.eevolution.model.I_PP_Order;
+import org.eevolution.model.I_PP_Order_BOMLine;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Finishing production closes the order only when that cannot leave a cost difference in WIP. Order of 6 pieces;
+ * "received" = main product received, "by-product" = by-product received on its own BOM line.
+ */
+class PPOrderCloseOnFinishDeciderTest
+{
+	private PPOrderCostDifferenceDistributor distributor;
+	private PPOrderCloseOnFinishDecider decider;
+	private I_C_UOM uom;
+
+	@BeforeEach
+	void beforeEach()
+	{
+		AdempiereTestHelper.get().init();
+		uom = BusinessTestHelper.createUomPCE();
+
+		distributor = mock(PPOrderCostDifferenceDistributor.class);
+		when(distributor.hasOrderCosts(any())).thenReturn(true);
+		SpringContextHolder.registerJUnitBean(PPOrderCostDifferenceDistributor.class, distributor);
+
+		decider = PPOrderCloseOnFinishDecider.newInstanceForUnitTesting();
+	}
+
+	@Test
+	void nothingIssuedNothingReceived_closes()
+	{
+		final I_PP_Order order = givenOrder("0", rawLine(BOMComponentIssueMethod.Issue, "0"));
+
+		assertThat(decider.isCloseOnFinish(order)).isTrue();
+	}
+
+	@Test
+	void issuedByHandNothingReceived_closes()
+	{
+		// the issued value goes to cost of goods sold through the existing settlement
+		final I_PP_Order order = givenOrder("0", rawLine(BOMComponentIssueMethod.Issue, "30"));
+
+		assertThat(decider.isCloseOnFinish(order)).isTrue();
+		verify(distributor, never()).isCostDifferenceLeftAfterDistribution(any());
+	}
+
+	@Test
+	void issuedByHandMainProductReceived_noDifferenceLeft_closes()
+	{
+		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.Issue, "30"));
+		when(distributor.isCostDifferenceLeftAfterDistribution(PPOrderId.ofRepoId(order.getPP_Order_ID()))).thenReturn(false);
+
+		assertThat(decider.isCloseOnFinish(order)).isTrue();
+	}
+
+	@Test
+	void issuedByHandMainProductReceived_differenceLeft_staysOpen()
+	{
+		// e.g. a rework co-product received below its carve while the finished good is balanced
+		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.Issue, "30"));
+		when(distributor.isCostDifferenceLeftAfterDistribution(PPOrderId.ofRepoId(order.getPP_Order_ID()))).thenReturn(true);
+
+		assertThat(decider.isCloseOnFinish(order)).isFalse();
+	}
+
+	@Test
+	void mainProductReceivedWithoutIssue_staysOpen()
+	{
+		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.Issue, "0"));
+
+		assertThat(decider.isCloseOnFinish(order)).isFalse();
+	}
+
+	@Test
+	void mainProductReceived_onlyIssueForReceivedLineIssued_staysOpen()
+	{
+		// label-only order: the foil is issued automatically with the receipt, which is not an issue by hand
+		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.IssueOnlyForReceived, "6"));
+
+		assertThat(decider.isCloseOnFinish(order)).isFalse();
+	}
+
+	@Test
+	void mainProductReceived_usageVarianceOnly_staysOpen()
+	{
+		// the close's usage variance fills QtyDelivered only, never QtyDeliveredActual
+		final I_PP_Order order = givenOrder("6", bomLine(BOMComponentType.Component, BOMComponentIssueMethod.Issue, "30", "0"));
+
+		assertThat(decider.isCloseOnFinish(order)).isFalse();
+	}
+
+	@Test
+	void issuedByHand_byProductReceived_noMainProduct_staysOpen()
+	{
+		// customer reference case (order 697129): raw material issued by hand, by-product received on a zero-planned line, no main product
+		final I_PP_Order order = givenOrder("0",
+				rawLine(BOMComponentIssueMethod.Issue, "30"),
+				bomLine(BOMComponentType.ByProduct, BOMComponentIssueMethod.Issue, "-6", "-6"));
+
+		assertThat(decider.isCloseOnFinish(order)).isFalse();
+		verify(distributor, never()).isCostDifferenceLeftAfterDistribution(any());
+	}
+
+	@Test
+	void byProductReceivedWithoutIssue_staysOpen()
+	{
+		final I_PP_Order order = givenOrder("0",
+				rawLine(BOMComponentIssueMethod.Issue, "0"),
+				bomLine(BOMComponentType.ByProduct, BOMComponentIssueMethod.Issue, "-6", "-6"));
+
+		assertThat(decider.isCloseOnFinish(order)).isFalse();
+	}
+
+	@Test
+	void issuedByHand_coProductReceived_noMainProduct_staysOpen()
+	{
+		final I_PP_Order order = givenOrder("0",
+				rawLine(BOMComponentIssueMethod.Issue, "30"),
+				bomLine(BOMComponentType.CoProduct, BOMComponentIssueMethod.Issue, "-6", "-6"));
+
+		assertThat(decider.isCloseOnFinish(order)).isFalse();
+	}
+
+	@Test
+	void mainProductReceivedWithoutIssue_postingDisabled_closes()
+	{
+		Services.get(ISysConfigDAO.class).setValue("org.adempiere.acct.Enabled", "N", ClientAndOrgId.SYSTEM);
+		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.Issue, "0"));
+
+		assertThat(decider.isCloseOnFinish(order)).isTrue();
+	}
+
+	@Test
+	void mainProductReceivedWithoutIssue_costingWithoutOrderCosts_closes()
+	{
+		// e.g. Standard costing: nothing accumulates into PP_Order_Cost, so there is never a difference on the order
+		when(distributor.hasOrderCosts(any())).thenReturn(false);
+		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.Issue, "0"));
+
+		assertThat(decider.isCloseOnFinish(order)).isTrue();
+	}
+
+	private BomLineSpec rawLine(final BOMComponentIssueMethod issueMethod, final String qtyIssued)
+	{
+		return bomLine(BOMComponentType.Component, issueMethod, qtyIssued, qtyIssued);
+	}
+
+	private BomLineSpec bomLine(final BOMComponentType componentType, final BOMComponentIssueMethod issueMethod, final String qtyDelivered, final String qtyDeliveredActual)
+	{
+		return new BomLineSpec(componentType, issueMethod, new BigDecimal(qtyDelivered), new BigDecimal(qtyDeliveredActual));
+	}
+
+	private I_PP_Order givenOrder(final String qtyReceived, final BomLineSpec... bomLineSpecs)
+	{
+		final I_PP_Order order = InterfaceWrapperHelper.newInstance(I_PP_Order.class);
+		order.setM_Product_ID(BusinessTestHelper.createProductId("finished good", uom).getRepoId());
+		order.setC_UOM_ID(uom.getC_UOM_ID());
+		order.setQtyOrdered(new BigDecimal("6"));
+		order.setQtyDelivered(new BigDecimal(qtyReceived));
+		InterfaceWrapperHelper.saveRecord(order);
+
+		for (final BomLineSpec spec : bomLineSpecs)
+		{
+			final I_PP_Order_BOMLine bomLine = InterfaceWrapperHelper.newInstance(I_PP_Order_BOMLine.class);
+			bomLine.setPP_Order_ID(order.getPP_Order_ID());
+			bomLine.setM_Product_ID(BusinessTestHelper.createProductId("component", uom).getRepoId());
+			bomLine.setC_UOM_ID(uom.getC_UOM_ID());
+			bomLine.setComponentType(spec.componentType.getCode());
+			bomLine.setIssueMethod(spec.issueMethod.getCode());
+			bomLine.setQtyDelivered(spec.qtyDelivered);
+			bomLine.setQtyDeliveredActual(spec.qtyDeliveredActual);
+			InterfaceWrapperHelper.saveRecord(bomLine);
+		}
+
+		return order;
+	}
+
+	private static class BomLineSpec
+	{
+		final BOMComponentType componentType;
+		final BOMComponentIssueMethod issueMethod;
+		final BigDecimal qtyDelivered;
+		final BigDecimal qtyDeliveredActual;
+
+		BomLineSpec(final BOMComponentType componentType, final BOMComponentIssueMethod issueMethod, final BigDecimal qtyDelivered, final BigDecimal qtyDeliveredActual)
+		{
+			this.componentType = componentType;
+			this.issueMethod = issueMethod;
+			this.qtyDelivered = qtyDelivered;
+			this.qtyDeliveredActual = qtyDeliveredActual;
+		}
+	}
+}

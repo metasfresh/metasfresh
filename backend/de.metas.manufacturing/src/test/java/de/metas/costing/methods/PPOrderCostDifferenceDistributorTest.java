@@ -56,6 +56,7 @@ import de.metas.quantity.Quantity;
 import de.metas.quantity.QuantityUOMConverter;
 import de.metas.uom.UomId;
 import de.metas.util.Services;
+import de.metas.util.lang.Percent;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.mm.attributes.AttributeSetInstanceId;
@@ -75,10 +76,12 @@ import org.eevolution.api.impl.MockedProductCostingBL;
 import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.Map;
 
@@ -342,6 +345,130 @@ public class PPOrderCostDifferenceDistributorTest
 				.create()
 				.count())
 				.isZero();
+	}
+
+	/**
+	 * What {@link PPOrderCostDifferenceDistributor#isCostDifferenceLeftAfterDistribution(PPOrderId)} answers is read from the
+	 * order's posted {@code PP_Order_Cost} rows. Issued 450; the rework co-product carries 30% of the inbound costs (carve 135),
+	 * so the finished good's post-calculation amount is 315.
+	 */
+	@Nested
+	class isCostDifferenceLeftAfterDistribution
+	{
+		private PPOrderCostDifferenceDistributor distributor;
+		private PPOrderId ppOrderId;
+		private CostElementId costElementId;
+
+		@BeforeEach
+		void beforeEach()
+		{
+			final I_M_CostElement materialCostElement = InterfaceWrapperHelper.newInstanceOutOfTrx(I_M_CostElement.class);
+			materialCostElement.setAD_Org_ID(OrgId.ANY.getRepoId());
+			materialCostElement.setName("Moving Average Invoice Material");
+			materialCostElement.setCostElementType(CostElementType.Material.getCode());
+			materialCostElement.setCostingMethod(CostingMethod.MovingAverageInvoice.getCode());
+			materialCostElement.setIsCalculated(false);
+			InterfaceWrapperHelper.saveRecord(materialCostElement);
+			costElementId = CostElementId.ofRepoId(materialCostElement.getM_CostElement_ID());
+
+			distributor = givenDistributor(CostingMethod.MovingAverageInvoice, CostingMethod.MovingAverageInvoice);
+			ppOrderId = PPOrderId.ofRepoId(ppOrder().getPP_Order_ID());
+		}
+
+		@Test
+		void mainProductResidual_distributionBooksIt_nothingLeft()
+		{
+			// main product received at 360 of 450 issued: the distribution books the 90 and discharges every residual
+			givenOrderCosts("450", "360", null);
+
+			assertThat(distributor.isCostDifferenceLeftAfterDistribution(ppOrderId)).isFalse();
+		}
+
+		@Test
+		void coProductRest_mainProductBalanced_left()
+		{
+			// main product received at exactly its 315; rework received at 120 instead of its carve 135: the distribution books nothing
+			givenOrderCosts("450", "315", "120");
+
+			assertThat(distributor.isCostDifferenceLeftAfterDistribution(ppOrderId)).isTrue();
+		}
+
+		@Test
+		void everythingBalanced_nothingLeft()
+		{
+			givenOrderCosts("450", "315", "135");
+
+			assertThat(distributor.isCostDifferenceLeftAfterDistribution(ppOrderId)).isFalse();
+		}
+
+		@Test
+		void mainProductResidual_withoutInboundCosts_left()
+		{
+			// received at 60 with nothing issued: the distribution refuses to book a receipt out of no input cost
+			givenOrderCosts("0", "60", null);
+
+			assertThat(distributor.isCostDifferenceLeftAfterDistribution(ppOrderId)).isTrue();
+		}
+
+		@Test
+		void mainProductResidual_coProductRestToo_distributionBooksBoth_nothingLeft()
+		{
+			// main product received at 300 of its 315, rework at 120 of its 135: the distribution discharges both
+			givenOrderCosts("450", "300", "120");
+
+			assertThat(distributor.isCostDifferenceLeftAfterDistribution(ppOrderId)).isFalse();
+		}
+
+		/** Posted state of the order: amounts accumulated as posting does, post-calculation amounts recomputed. */
+		private void givenOrderCosts(final String issuedAmt, final String mainReceivedAmt, @Nullable final String coProductReceivedAmt)
+		{
+			final AcctSchemaId orderAcctSchemaId = Services.get(IAcctSchemaDAO.class).getByClientAndOrg(orderClientId, orderOrgId).getId();
+
+			final ImmutableList.Builder<PPOrderCost> costs = ImmutableList.builder();
+			costs.add(orderCost(orderAcctSchemaId, PPOrderCostTrxType.MaterialIssue, BusinessTestHelper.createProductId("component", uomEach), issuedAmt, null));
+			costs.add(orderCost(orderAcctSchemaId, PPOrderCostTrxType.MainProduct, finishedGoodId, mainReceivedAmt, null));
+			if (coProductReceivedAmt != null)
+			{
+				costs.add(orderCost(orderAcctSchemaId, PPOrderCostTrxType.CoProduct, BusinessTestHelper.createProductId("rework", uomEach), coProductReceivedAmt, Percent.of(30)));
+			}
+
+			final PPOrderCosts orderCosts = PPOrderCosts.builder()
+					.orderId(ppOrderId)
+					.costs(costs.build())
+					.build();
+			orderCosts.updatePostCalculationAmounts(precision);
+			Services.get(IPPOrderCostBL.class).save(orderCosts);
+		}
+
+		private PPOrderCost orderCost(
+				final AcctSchemaId orderAcctSchemaId,
+				final PPOrderCostTrxType trxType,
+				final ProductId productId,
+				final String accumulatedAmt,
+				@Nullable final Percent coProductCostDistributionPercent)
+		{
+			return PPOrderCost.builder()
+					.trxType(trxType)
+					.costSegmentAndElement(CostSegmentAndElement.builder()
+							.costingLevel(CostingLevel.Client)
+							.acctSchemaId(orderAcctSchemaId)
+							.costTypeId(CostTypeId.ofRepoId(1))
+							.clientId(orderClientId)
+							.orgId(orderOrgId)
+							.productId(productId)
+							.attributeSetInstanceId(AttributeSetInstanceId.NONE)
+							.costElementId(costElementId)
+							.build())
+					.price(CostPrice.builder()
+							.ownCostPrice(CostAmount.zero(currencyId))
+							.componentsCostPrice(CostAmount.zero(currencyId))
+							.uomId(uomEachId)
+							.build())
+					.accumulatedQty(Quantity.zero(uomEach))
+					.accumulatedAmount(CostAmount.of(new BigDecimal(accumulatedAmt), currencyId))
+					.coProductCostDistributionPercent(coProductCostDistributionPercent)
+					.build();
+		}
 	}
 
 	/** Standard costing accumulates nothing, so the order's rows exist (created when the order is posted) but carry a zero residual. */
