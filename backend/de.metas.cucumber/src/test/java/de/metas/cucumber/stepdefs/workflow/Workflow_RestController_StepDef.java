@@ -65,9 +65,11 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_AD_WF_Node;
 import org.compiere.model.I_AD_Workflow;
 import org.compiere.model.I_C_Order;
+import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Order;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -162,8 +164,13 @@ public class Workflow_RestController_StepDef
 			final JsonNode manufacturingActivityLines = activityNode.at("/componentProps/lines");
 			assertThat(manufacturingActivityLines.size()).isOne();
 			final JsonNode workflowSteps = manufacturingActivityLines.get(0).at("/steps");
-			assertThat(workflowSteps.size()).isOne();
-			final JsonWFManufacturingStep workflowManufacturingStep = objectMapper.treeToValue(workflowSteps.get(0), JsonWFManufacturingStep.class);
+			// WorkflowStepIndex (optional, 0-based): pick one step when the issue plan proposes several source HUs
+			final int stepIndex = row.getAsOptionalInt("WorkflowStepIndex").orElse(-1);
+			if (stepIndex < 0)
+			{
+				assertThat(workflowSteps.size()).isOne();
+			}
+			final JsonWFManufacturingStep workflowManufacturingStep = objectMapper.treeToValue(workflowSteps.get(Math.max(stepIndex, 0)), JsonWFManufacturingStep.class);
 			row.getAsIdentifier("WorkflowStep").put(workflowManufacturingStepTable, workflowManufacturingStep);
 			row.getAsIdentifier("WorkflowStepQRCode").put(qrCodeTable, workflowManufacturingStep.getHuQRCode());
 		}
@@ -191,8 +198,17 @@ public class Workflow_RestController_StepDef
 			row.getAsIdentifier("WorkflowActivity").put(workflowActivityTable, workflowActivity);
 
 			final JsonNode manufacturingActivityLines = activityNode.at("/componentProps/lines");
-			assertThat(manufacturingActivityLines.size()).isOne();
-			final JsonNode workflowLine = manufacturingActivityLines.get(0);
+			// Coproduct (optional): pick the finished good's line (N) or the co-/by-product line (Y) when the order receives both
+			final Boolean coproduct = row.getAsOptionalBoolean("Coproduct").toBooleanOrNull();
+			final List<JsonNode> candidateLines = new ArrayList<>();
+			manufacturingActivityLines.forEach(line -> {
+				if (coproduct == null || coproduct == line.at("/coproduct").asBoolean(false))
+				{
+					candidateLines.add(line);
+				}
+			});
+			assertThat(candidateLines).hasSize(1);
+			final JsonNode workflowLine = candidateLines.get(0);
 			final JsonWFLineManufacturingMaterialReceipt materialReceiptLine = objectMapper.treeToValue(workflowLine, JsonWFLineManufacturingMaterialReceipt.class);
 			row.getAsIdentifier("WorkflowLine").put(materialReceiptLineTable, materialReceiptLine);
 
@@ -215,7 +231,8 @@ public class Workflow_RestController_StepDef
 	 * <p>
 	 * {@code Event=ReceiveFrom} — required: {@code WorkflowLine}, {@code WorkflowReceivingTargetValues}
 	 * (identifiers). Optional: {@code ReceiveTo} ({@code TU} receives straight into top-level TUs; default
-	 * aggregates to an LU), {@code CatchWeight} (e.g. {@code 0.5 KGM}), {@code BestBeforeDate},
+	 * aggregates to an LU), {@code QtyReceived} (default: the line's qty still to receive as loaded at job start),
+	 * {@code CatchWeight} (e.g. {@code 0.5 KGM}), {@code BestBeforeDate},
 	 * {@code ProductionDate}, {@code LotNo} (the deprecated dedicated fields — a mobile caller instead submits
 	 * these through the generic map below).
 	 * <p>
@@ -283,7 +300,7 @@ public class Workflow_RestController_StepDef
 
 			final JsonManufacturingOrderEvent.ReceiveFrom.ReceiveFromBuilder receiveFromBuilder = JsonManufacturingOrderEvent.ReceiveFrom.builder()
 					.lineId(workflowLine.getId())
-					.qtyReceived(workflowLine.getQtyToReceive())
+					.qtyReceived(row.getAsOptionalBigDecimal("QtyReceived").orElse(workflowLine.getQtyToReceive()))
 					.bestBeforeDate(row.getAsOptionalString("BestBeforeDate").orElse(null))
 					.productionDate(row.getAsOptionalString("ProductionDate").orElse(null))
 					.catchWeight(catchWeight != null ? catchWeight.toBigDecimal() : null)
@@ -364,5 +381,64 @@ public class Workflow_RestController_StepDef
 				.addEqualsFilter(I_AD_WF_Node.COLUMNNAME_AD_Workflow_ID, workflow.getAD_Workflow_ID())
 				.create()
 				.update(updater);
+	}
+
+	/**
+	 * Stores, as the context endpoint path, the user-confirmation endpoint of the LAST activity of the workflow process
+	 * returned by the previous REST call - i.e. the mobile manufacturing "finish production" button.
+	 * Send it with {@code a 'POST' request is sent to metasfresh REST-API with endpointPath from context ...}.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And store the endpoint path confirming the last activity of the workflow process from the response
+	 * And a 'POST' request is sent to metasfresh REST-API with endpointPath from context and fulfills with '200' status code
+	 * </pre>
+	 */
+	@And("store the endpoint path confirming the last activity of the workflow process from the response")
+	public void storeLastActivityConfirmationEndpointPath() throws JsonProcessingException
+	{
+		final JsonNode response = objectMapper.readValue(testContext.getApiResponse().getContent(), JsonNode.class);
+		final String wfProcessId = response.at("/id").asText();
+		final JsonNode activities = response.at("/activities");
+		assertThat(activities.size()).isPositive();
+		final String lastActivityId = activities.get(activities.size() - 1).at("/activityId").asText();
+
+		testContext.setEndpointPath("api/v2/userWorkflows/wfProcess/" + wfProcessId + "/" + lastActivityId + "/userConfirmation");
+	}
+
+	/**
+	 * Asserts whether the mobile manufacturing job list returned by the previous REST call offers the given production order,
+	 * either as a job the user already started or as a new one.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: PP_Order_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * When a 'GET' request is sent to metasfresh REST-API 'api/v2/userWorkflows/launchers?applicationId=mfg' and fulfills with '200' status code
+	 * Then the mobile job list in the response does not offer the PP_Order identified by ppOrder
+	 * </pre>
+	 */
+	@And("^the mobile job list in the response (offers|does not offer) the PP_Order identified by (.*)$")
+	public void mobileJobListOffersPPOrder(@NonNull final String offersOrNot, @NonNull final String ppOrderIdentifier) throws JsonProcessingException
+	{
+		final PPOrderId ppOrderId = PPOrderId.ofRepoId(ppOrderTable.get(ppOrderIdentifier).getPP_Order_ID());
+		final String startedWFProcessId = WFProcessId.ofIdPart(ManufacturingMobileApplication.APPLICATION_ID, ppOrderId).getAsString();
+
+		final JsonNode response = objectMapper.readValue(testContext.getApiResponse().getContent(), JsonNode.class);
+		boolean isOffered = false;
+		for (final JsonNode launcher : response.at("/launchers"))
+		{
+			if (startedWFProcessId.equals(launcher.at("/startedWFProcessId").asText())
+					|| ppOrderId.getRepoId() == launcher.at("/wfParameters/ppOrderId").asInt(-1))
+			{
+				isOffered = true;
+				break;
+			}
+		}
+
+		assertThat(isOffered)
+				.as("mobile job list %s PP_Order %s (PP_Order_ID=%s)", offersOrNot, ppOrderIdentifier, ppOrderId.getRepoId())
+				.isEqualTo("offers".equals(offersOrNot));
 	}
 }

@@ -2,21 +2,24 @@
 @allure.label.epic:E0226_Costing
 @allure.label.feature:F1500_Costing
 @ghActions:run_on_executor9
-Feature: Production order close guard - closes that would leave a WIP difference are refused
+Feature: Finish production on mobile - the order is closed only when no WIP difference can be left
 ## F1500: Costing
 
-  # Closing a production order must not leave a cost difference in work in progress (WIP).
-  # - output (main, co- or by-product) without a manual issue: refused
-  # - manual issue: refused, unless the order was settled with Nachberechnung
-  # - nothing moved, or a costing method without order costs: allowed
-  # A line with issue method "issue only for what was received" is not a manual issue.
-  # Quantities are in PCE standing in for kg. Order of 6 finished goods: input 30 PCE (5 per piece) = 450 CHF at 15 CHF.
+  # Mobile «finish production» = the user confirmation of the job's last activity.
+  # It closes the order as before (settling the difference first) when
+  # - nothing was received (main, co- or by-product): with raw material issued by hand the issued value goes to cost of goods sold;
+  # - raw material was issued by hand and the main product received, and the settlement leaves no difference.
+  # Otherwise the last activity is completed, the planning status becomes complete and the order stays CO: it is no longer
+  # offered on mobile, and a responsible person resolves it in «Kostenüberwachung Fertigung». Nothing is booked for it.
+  # Closing itself is never refused.
+  # Quantities in PCE standing in for kg. Order of 6 finished goods: raw material 30 PCE (5 per piece) = 450 CHF at 15 CHF.
 
   Background:
     Given infrastructure and metasfresh are running
     And the existing user with login 'metasfresh' receives a random a API token for the existing role with name 'WebUI'
     And metasfresh has date and time 2024-03-26T13:30:13+01:00[Europe/Berlin]
     And set sys config boolean value true for sys config SKIP_WP_PROCESSOR_FOR_AUTOMATION
+    And set sys config boolean value true for sys config org.adempiere.acct.Enabled
     And documents are accounted immediately
     And load and update C_AcctSchema:
       | C_AcctSchema_ID | Name                  | CostingMethod |
@@ -36,6 +39,7 @@ Feature: Production order close guard - closes that would leave a WIP difference
     And update current costs
       | M_Product_ID | CurrentCostPrice |
       | rawProduct   | 15 CHF           |
+      | mainProd     | 15 CHF           |
 
     And metasfresh contains M_HU_PI:
       | M_HU_PI_ID.Identifier | Name   |
@@ -51,7 +55,7 @@ Feature: Production order close guard - closes that would leave a WIP difference
       | packTUItem                 | packTUVersion                 | 1   | MI       |                                  |
     And metasfresh contains M_HU_PI_Item_Product:
       | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty | ValidFrom  |
-      | mainProdItem                       | packTUItem                 | mainProd                | 24  | 2022-01-01 |
+      | mainProdItem                       | packTUItem                 | mainProd                | 6   | 2022-01-01 |
       | byProdItem                         | packTUItem                 | byProd                  | 6   | 2022-01-01 |
 
     # The by-product line is planned at quantity 0 (the by-product is not part of the recipe, it just turns up).
@@ -75,16 +79,6 @@ Feature: Production order close guard - closes that would leave a WIP difference
       | S_Resource_ID.Identifier | S_Resource_ID |
       | testResource             | 540011        |
 
-
-# #############################################################################################################################################
-# #############################################################################################################################################
-# #############################################################################################################################################
-# #############################################################################################################################################
-  @from:cucumber
-  @Id:S33815_TC1
-  Scenario: By-product received on a zero-planned line with raw material issued by hand cannot be closed
-    # Customer case: raw material issued by hand, by-product received, no main product received.
-    # Close is refused; the order stays Completed. Settled by Nachberechnung it closes. CostDifference = received 0 - issued 450.
     And create PP_Order:
       | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
       | ppOrder                | MOP         | mainProd                | 6          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
@@ -92,6 +86,23 @@ Feature: Production order close guard - closes that would leave a WIP difference
       | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
       | inputBomLine                   | ppOrder                | rawProduct              | 30           | false           | PCE               | CO            |
       | byProdBomLine                  | ppOrder                | byProd                  | 0            | false           | PCE               | BY            |
+    # The operator starts the mobile manufacturing job when production begins.
+    And create JsonWFProcessStartRequest for manufacturing and store it in context as request payload:
+      | PP_Order_ID.Identifier |
+      | ppOrder                |
+    And the metasfresh REST-API endpoint path 'api/v2/userWorkflows/wfProcess/start' receives a 'POST' request with the payload from context and responds with '200' status code
+    And store the endpoint path confirming the last activity of the workflow process from the response
+
+
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+  @from:cucumber
+  @Id:S33815_MF_1
+  Scenario: Raw material issued by hand, by-product received, no main product: not closed on mobile, settled by Nachberechnung
+    # Customer reference case (order 697129): 370 kg by-product on a zero-planned by-product line, no main product.
+    # Received 0 - issued 450 = CostDifference -450; nothing is settled on mobile.
     And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
@@ -99,25 +110,25 @@ Feature: Production order close guard - closes that would leave a WIP difference
     And complete planning for PP_Order:
       | PP_Order_ID.Identifier |
       | ppOrder                |
-    When the manufacturing order identified by ppOrder is closed expecting error containing 'nicht verrechnete Kostendifferenz'
+    When a 'POST' request is sent to metasfresh REST-API with endpointPath from context and fulfills with '200' status code
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus | PlanningStatus | CostDifference |
+      | ppOrder    | CO        | C              | -450           |
+    And no PP_Cost_Collector of type CostDifferenceDistribution exists for PP_Order ppOrder
+    And a 'GET' request is sent to metasfresh REST-API 'api/v2/userWorkflows/launchers?applicationId=mfg' and fulfills with '200' status code
+    And the mobile job list in the response does not offer the PP_Order identified by ppOrder
+    # The responsible person settles it in «Kostenüberwachung Fertigung».
+    When the manufacturing order identified by ppOrder is distributed
     Then after not more than 60s, PP_Orders are found
       | Identifier | DocStatus |
-      | ppOrder    | CO        |
-    And after not more than 60s, PP_Cost_Collector are found:
-      | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType |
-      | issueCostCollector              | ppOrder                | rawProduct              | 30          | CO        | ComponentIssue    |
-    And Wait until documents issueCostCollector are posted
-    And after not more than 60s, PP_Cost_Collector are found:
-      | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType |
-      | byReceiptCostCollector          | ppOrder                | byProd                  | -6          | CO        | MixVariance       |
-    And Wait until documents byReceiptCostCollector are posted
-    And after not more than 60s, PP_Orders are found
-      | Identifier | CostDifference |
-      | ppOrder    | -450           |
-    And the manufacturing order identified by ppOrder is distributed
-    And after not more than 60s, PP_Orders are found
-      | Identifier | DocStatus |
       | ppOrder    | CL        |
+    And after not more than 60s, PP_Cost_Collector are found:
+      | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType          |
+      | distribution                    | ppOrder                | mainProd                | 0           | CO        | CostDifferenceDistribution |
+    And Wait until documents distribution are posted
+    And Fact_Acct records balances over the whole PP_Order ppOrder are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | 0           |
 
 
 # #############################################################################################################################################
@@ -125,142 +136,120 @@ Feature: Production order close guard - closes that would leave a WIP difference
 # #############################################################################################################################################
 # #############################################################################################################################################
   @from:cucumber
-  @Id:S33815_TC2
-  Scenario: By-product received without any manual issue cannot be closed
-    And create PP_Order:
-      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
-      | ppOrder                | MOP         | mainProd                | 6          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
-    And after not more than 60s, PP_Order_BomLines are found
-      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
-      | inputBomLine                   | ppOrder                | rawProduct              | 30           | false           | PCE               | CO            |
-      | byProdBomLine                  | ppOrder                | byProd                  | 0            | false           | PCE               | BY            |
+  @Id:S33815_MF_2
+  Scenario: Main product received on mobile without raw material issued by hand: not closed, hidden on mobile until set back to planning
+    And process response and extract manufacturing line and receiving target values:
+      | WorkflowProcess.Identifier | WorkflowActivity.Identifier | WorkflowLine.Identifier | WorkflowReceivingTargetValues.Identifier | Coproduct |
+      | mfgJob                     | receiveActivity             | receiveLine             | receivingTargets                         | N         |
+    And create JsonManufacturingOrderEvent and store it in context as request payload:
+      | Event       | QtyReceived | WorkflowProcess.Identifier | WorkflowActivity.Identifier | WorkflowLine.Identifier | WorkflowReceivingTargetValues.Identifier |
+      | ReceiveFrom | 6           | mfgJob                     | receiveActivity             | receiveLine             | receivingTargets                         |
+    And the metasfresh REST-API endpoint path 'api/v2/manufacturing/event' receives a 'POST' request with the payload from context and responds with '200' status code
+    And after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus | PlanningStatus |
+      | ppOrder    | CO        | P              |
+    When a 'POST' request is sent to metasfresh REST-API with endpointPath from context and fulfills with '200' status code
+    # Finishing completes the planning, as a close would.
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus | PlanningStatus |
+      | ppOrder    | CO        | C              |
+    And no PP_Cost_Collector of type CostDifferenceDistribution exists for PP_Order ppOrder
+    And a 'GET' request is sent to metasfresh REST-API 'api/v2/userWorkflows/launchers?applicationId=mfg' and fulfills with '200' status code
+    And the mobile job list in the response does not offer the PP_Order identified by ppOrder
+    # «Status: Planung» offers it on mobile again.
+    When change planning status to PLANNING for PP_Order:
+      | PP_Order_ID |
+      | ppOrder     |
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus | PlanningStatus |
+      | ppOrder    | CO        | P              |
+    And a 'GET' request is sent to metasfresh REST-API 'api/v2/userWorkflows/launchers?applicationId=mfg' and fulfills with '200' status code
+    And the mobile job list in the response offers the PP_Order identified by ppOrder
+
+
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+  @from:cucumber
+  @Id:S33815_MF_3
+  Scenario: Raw material issued by hand and main product received: settled and closed on mobile as before
+    # Issued 450, main product 6 x 15 = 90 received at its current cost: CostDifference -360, settled by the mobile finish.
+    And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 6           | mainProdItem                       |
+    And complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrder                |
+    When a 'POST' request is sent to metasfresh REST-API with endpointPath from context and fulfills with '200' status code
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus | PlanningStatus |
+      | ppOrder    | CL        | C              |
+    And after not more than 60s, PP_Cost_Collector are found:
+      | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType          |
+      | distribution                    | ppOrder                | mainProd                | 0           | CO        | CostDifferenceDistribution |
+    And Wait until documents distribution are posted
+    And Fact_Acct records balances over the whole PP_Order ppOrder are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | 0           |
+
+
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+  @from:cucumber
+  @Id:S33815_MF_4
+  Scenario: Raw material issued by hand and nothing received: closed on mobile as before
+    And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
+    And complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrder                |
+    When a 'POST' request is sent to metasfresh REST-API with endpointPath from context and fulfills with '200' status code
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus | PlanningStatus |
+      | ppOrder    | CL        | C              |
+    And after not more than 60s, PP_Cost_Collector are found:
+      | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType          |
+      | distribution                    | ppOrder                | mainProd                | 0           | CO        | CostDifferenceDistribution |
+    And Wait until documents distribution are posted
+    And Fact_Acct records balances over the whole PP_Order ppOrder are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | 0           |
+
+
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+  @from:cucumber
+  @Id:S33815_MF_5
+  Scenario: Nothing issued and nothing received: closed on mobile as before
+    When a 'POST' request is sent to metasfresh REST-API with endpointPath from context and fulfills with '200' status code
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus | PlanningStatus |
+      | ppOrder    | CL        | C              |
+    And no PP_Cost_Collector of type CostDifferenceDistribution exists for PP_Order ppOrder
+
+
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+# #############################################################################################################################################
+  @from:cucumber
+  @Id:S33815_MF_6
+  Scenario: By-product received without raw material issued by hand: not closed on mobile; the document action Close is not refused
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
       | ppOrder     | byProdBomLine       | byHU               | N               | 0     | N               | 1     | N               | 6           | byProdItem                         |
     And complete planning for PP_Order:
       | PP_Order_ID.Identifier |
       | ppOrder                |
-    When the manufacturing order identified by ppOrder is closed expecting error containing 'Ausstoss ohne manuell zugeteiltes Material'
+    When a 'POST' request is sent to metasfresh REST-API with endpointPath from context and fulfills with '200' status code
     Then after not more than 60s, PP_Orders are found
-      | Identifier | DocStatus |
-      | ppOrder    | CO        |
-
-
-# #############################################################################################################################################
-# #############################################################################################################################################
-# #############################################################################################################################################
-# #############################################################################################################################################
-  @from:cucumber
-  @Id:S33815_TC3
-  Scenario: Main product received with only an issue-for-received line issued cannot be closed
-    # The only issued line has issue method 'issue only for what was received' (code 9): not a manual issue.
-    And create PP_Order:
-      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
-      | ppOrder                | MOP         | mainProd                | 6          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
-    And after not more than 60s, PP_Order_BomLines are found
-      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
-      | inputBomLine                   | ppOrder                | rawProduct              | 30           | false           | PCE               | CO            |
-      | byProdBomLine                  | ppOrder                | byProd                  | 0            | false           | PCE               | BY            |
-    And update PP_Order_BOMLines:
-      | PP_Order_BOMLine_ID | IssueMethod |
-      | inputBomLine        | 9           |
-    And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
-    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
-      | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 24          | mainProdItem                       |
-    And complete planning for PP_Order:
-      | PP_Order_ID.Identifier |
-      | ppOrder                |
-    When the manufacturing order identified by ppOrder is closed expecting error containing 'Ausstoss ohne manuell zugeteiltes Material'
-    Then after not more than 60s, PP_Orders are found
-      | Identifier | DocStatus |
-      | ppOrder    | CO        |
-
-
-# #############################################################################################################################################
-# #############################################################################################################################################
-# #############################################################################################################################################
-# #############################################################################################################################################
-  @from:cucumber
-  @Id:S33815_TC4
-  Scenario: Manual issue and main product received at a different value cannot be closed
-    # Issued 30 x 15 = 450, main product 24 x 15 = 360 received at its current cost: CostDifference 360 - 450 = -90.
-    And update current costs
-      | M_Product_ID | CurrentCostPrice |
-      | mainProd     | 15 CHF           |
-    And create PP_Order:
-      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
-      | ppOrder                | MOP         | mainProd                | 6          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
-    And after not more than 60s, PP_Order_BomLines are found
-      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
-      | inputBomLine                   | ppOrder                | rawProduct              | 30           | false           | PCE               | CO            |
-      | byProdBomLine                  | ppOrder                | byProd                  | 0            | false           | PCE               | BY            |
-    And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
-    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
-      | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 24          | mainProdItem                       |
-    And complete planning for PP_Order:
-      | PP_Order_ID.Identifier |
-      | ppOrder                |
-    When the manufacturing order identified by ppOrder is closed expecting error containing 'nicht verrechnete Kostendifferenz'
-    Then after not more than 60s, PP_Orders are found
-      | Identifier | DocStatus |
-      | ppOrder    | CO        |
-    And after not more than 60s, PP_Cost_Collector are found:
-      | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType |
-      | issueCostCollector              | ppOrder                | rawProduct              | 30          | CO        | ComponentIssue    |
-    And Wait until documents issueCostCollector are posted
-    And after not more than 60s, PP_Cost_Collector are found:
-      | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType |
-      | mainReceiptCostCollector | ppOrder                | mainProd | 24 | CO        | MaterialReceipt |
-    And Wait until documents mainReceiptCostCollector are posted
-    And after not more than 60s, PP_Orders are found
-      | Identifier | CostDifference |
-      | ppOrder    | -90            |
-    And the manufacturing order identified by ppOrder is distributed
-    And after not more than 60s, PP_Orders are found
-      | Identifier | DocStatus |
-      | ppOrder    | CL        |
-
-
-# #############################################################################################################################################
-# #############################################################################################################################################
-# #############################################################################################################################################
-# #############################################################################################################################################
-  @from:cucumber
-  @Id:S33815_TC5
-  Scenario: Manual issue and nothing received cannot be closed
-    And create PP_Order:
-      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
-      | ppOrder                | MOP         | mainProd                | 6          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
-    And after not more than 60s, PP_Order_BomLines are found
-      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
-      | inputBomLine                   | ppOrder                | rawProduct              | 30           | false           | PCE               | CO            |
-      | byProdBomLine                  | ppOrder                | byProd                  | 0            | false           | PCE               | BY            |
-    And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
-    And complete planning for PP_Order:
-      | PP_Order_ID.Identifier |
-      | ppOrder                |
-    When the manufacturing order identified by ppOrder is closed expecting error containing 'nicht verrechnete Kostendifferenz'
-    Then after not more than 60s, PP_Orders are found
-      | Identifier | DocStatus |
-      | ppOrder    | CO        |
-
-
-# #############################################################################################################################################
-# #############################################################################################################################################
-# #############################################################################################################################################
-# #############################################################################################################################################
-  @from:cucumber
-  @Id:S33815_TC6
-  Scenario: Nothing moved: the order can be closed
-    And create PP_Order:
-      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
-      | ppOrder                | MOP         | mainProd                | 6          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
-    And after not more than 60s, PP_Order_BomLines are found
-      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
-      | inputBomLine                   | ppOrder                | rawProduct              | 30           | false           | PCE               | CO            |
-      | byProdBomLine                  | ppOrder                | byProd                  | 0            | false           | PCE               | BY            |
+      | Identifier | DocStatus | PlanningStatus |
+      | ppOrder    | CO        | C              |
     When the manufacturing order identified by ppOrder is closed
     Then after not more than 60s, PP_Orders are found
       | Identifier | DocStatus |
@@ -272,27 +261,43 @@ Feature: Production order close guard - closes that would leave a WIP difference
 # #############################################################################################################################################
 # #############################################################################################################################################
   @from:cucumber
-  @Id:S33815_TC7
-  Scenario: Standard costing keeps no order costs: manual issue and main product received can be closed
-    And load and update C_AcctSchema:
-      | C_AcctSchema_ID | Name                  | CostingMethod |
-      | acctSchema      | metas fresh UN/34 CHF | S             |
-    And cost elements for material costing methods StandardCosting are active
-    And create PP_Order:
-      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
-      | ppOrder                | MOP         | mainProd                | 6          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
-    And after not more than 60s, PP_Order_BomLines are found
-      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
-      | inputBomLine                   | ppOrder                | rawProduct              | 30           | false           | PCE               | CO            |
-      | byProdBomLine                  | ppOrder                | byProd                  | 0            | false           | PCE               | BY            |
+  @Id:S33815_MF_7
+  Scenario: Not closed on mobile, set back to planning, missing main product received on mobile, finished again: settled and closed
+    And process response and extract manufacturing line and receiving target values:
+      | WorkflowProcess.Identifier | WorkflowActivity.Identifier | WorkflowLine.Identifier | WorkflowReceivingTargetValues.Identifier | Coproduct |
+      | mfgJob                     | receiveActivity             | receiveLine             | receivingTargets                         | N         |
     And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
-      | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 24          | mainProdItem                       |
+      | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | byProdBomLine       | byHU               | N               | 0     | N               | 1     | N               | 6           | byProdItem                         |
     And complete planning for PP_Order:
       | PP_Order_ID.Identifier |
       | ppOrder                |
-    When the manufacturing order identified by ppOrder is closed
+    And a 'POST' request is sent to metasfresh REST-API with endpointPath from context and fulfills with '200' status code
+    And after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus | PlanningStatus | CostDifference |
+      | ppOrder    | CO        | C              | -450           |
+    When change planning status to PLANNING for PP_Order:
+      | PP_Order_ID |
+      | ppOrder     |
+    And a 'GET' request is sent to metasfresh REST-API 'api/v2/userWorkflows/launchers?applicationId=mfg' and fulfills with '200' status code
+    Then the mobile job list in the response offers the PP_Order identified by ppOrder
+    # Main product 6 x 15 = 90 received on mobile: CostDifference 90 - 450 = -360.
+    When create JsonManufacturingOrderEvent and store it in context as request payload:
+      | Event       | QtyReceived | WorkflowProcess.Identifier | WorkflowActivity.Identifier | WorkflowLine.Identifier | WorkflowReceivingTargetValues.Identifier |
+      | ReceiveFrom | 6           | mfgJob                     | receiveActivity             | receiveLine             | receivingTargets                         |
+    And the metasfresh REST-API endpoint path 'api/v2/manufacturing/event' receives a 'POST' request with the payload from context and responds with '200' status code
+    And after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus | CostDifference |
+      | ppOrder    | CO        | -360           |
+    And a 'POST' request is sent to metasfresh REST-API with endpointPath from context and fulfills with '200' status code
     Then after not more than 60s, PP_Orders are found
-      | Identifier | DocStatus |
-      | ppOrder    | CL        |
+      | Identifier | DocStatus | PlanningStatus |
+      | ppOrder    | CL        | C              |
+    And after not more than 60s, PP_Cost_Collector are found:
+      | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType          |
+      | distribution                    | ppOrder                | mainProd                | 0           | CO        | CostDifferenceDistribution |
+    And Wait until documents distribution are posted
+    And Fact_Acct records balances over the whole PP_Order ppOrder are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | 0           |
