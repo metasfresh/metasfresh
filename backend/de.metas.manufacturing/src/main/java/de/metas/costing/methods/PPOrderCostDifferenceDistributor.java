@@ -131,19 +131,7 @@ public class PPOrderCostDifferenceDistributor
 	public boolean distribute(@NonNull final PPOrderId orderId)
 	{
 		final I_PP_Order order = ppOrdersRepo.getById(orderId);
-
-		// Only decides whether there is anything to discharge at all; the amount that gets posted is recomputed
-		// per accounting schema while the collector is posted.
-		final AcctSchemaId acctSchemaId = getAcctSchema(order).getId();
-
-		final CostAmount residual = getResidualCostForOrderOrNull(orderId, acctSchemaId);
-		if (residual == null || residual.isZero())
-		{
-			return false;
-		}
-
-		// Repeated from the process precondition so an API caller cannot bypass it.
-		if (!hasInboundCosts(order))
+		if (!isDistributionBooking(order))
 		{
 			return false;
 		}
@@ -159,31 +147,49 @@ public class PPOrderCostDifferenceDistributor
 	/**
 	 * Whether a cost difference stays on the order's WIP after {@link #distribute(PPOrderId)}, decided before anything is booked.
 	 * <p>
-	 * {@link #distribute(PPOrderId)} books only when the main product has a residual and the order has inbound costs; the
-	 * collector it creates then discharges the main-product residual and every co-product residual
-	 * ({@link #distributeCoProductResiduals}). So something is left exactly when it does not book although a main- or
-	 * co-product residual exists, e.g. a co-product received below its carve while the main product is balanced.
+	 * When {@link #distribute(PPOrderId)} books, the collector it creates discharges the main-product residual and every
+	 * co-product residual ({@link #distributeCoProductResiduals}). So something is left exactly when it does not book although
+	 * a main- or co-product residual exists, e.g. a co-product received below its carve while the main product is balanced.
 	 * <p>
 	 * Reads {@code PP_Order_Cost}, which only posting fills: post the order and its cost collectors first.
 	 */
 	public boolean isCostDifferenceLeftAfterDistribution(@NonNull final PPOrderId orderId)
 	{
-		final AcctSchema acctSchema = getAcctSchema(ppOrdersRepo.getById(orderId));
-		final AcctSchemaId acctSchemaId = acctSchema.getId();
-		final CostElementId materialCostElementId = getMaterialCostElementId(acctSchema.getCosting().getCostingMethod());
-		final PPOrderCosts orderCosts = ppOrderCostsService.getByOrderId(orderId);
-
-		final CostAmount mainProductResidual = orderCosts.getResidualCost(acctSchemaId, materialCostElementId);
-		final boolean hasMainProductResidual = mainProductResidual != null && !mainProductResidual.isZero();
-		if (hasMainProductResidual && orderCosts.hasInboundCosts(acctSchemaId, materialCostElementId))
+		final I_PP_Order order = ppOrdersRepo.getById(orderId);
+		if (isDistributionBooking(order))
 		{
 			return false;
 		}
 
-		return hasMainProductResidual
-				|| orderCosts.getCoProductCosts(acctSchemaId, materialCostElementId)
+		final AcctSchema acctSchema = getAcctSchema(order);
+		final CostElementId materialCostElementId = getMaterialCostElementId(acctSchema.getCosting().getCostingMethod());
+		final PPOrderCosts orderCosts = ppOrderCostsService.getByOrderId(orderId);
+
+		final CostAmount mainProductResidual = orderCosts.getResidualCost(acctSchema.getId(), materialCostElementId);
+		return (mainProductResidual != null && !mainProductResidual.isZero())
+				|| orderCosts.getCoProductCosts(acctSchema.getId(), materialCostElementId)
 				.stream()
 				.anyMatch(coProductCost -> !coProductCost.getResidualCost().isZero());
+	}
+
+	/**
+	 * The single decision whether {@link #distribute(PPOrderId)} books, shared with {@link #isCostDifferenceLeftAfterDistribution(PPOrderId)}
+	 * so the two cannot drift apart.
+	 */
+	private boolean isDistributionBooking(@NonNull final I_PP_Order order)
+	{
+		// Only decides whether there is anything to discharge at all; the amount that gets posted is recomputed
+		// per accounting schema while the collector is posted.
+		final AcctSchemaId acctSchemaId = getAcctSchema(order).getId();
+
+		final CostAmount residual = getResidualCostForOrderOrNull(PPOrderId.ofRepoId(order.getPP_Order_ID()), acctSchemaId);
+		if (residual == null || residual.isZero())
+		{
+			return false;
+		}
+
+		// Repeated from the process precondition so an API caller cannot bypass it.
+		return hasInboundCosts(order);
 	}
 
 	/**

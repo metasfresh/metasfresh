@@ -371,6 +371,10 @@ public class ManufacturingJobService
 		}
 	}
 
+	/**
+	 * All orders assigned to the user, including those whose production was finished (planning status complete): unlike the
+	 * job list, {@link #abortAllJobs(UserId)} must unassign those too.
+	 */
 	private Stream<de.metas.handlingunits.model.I_PP_Order> streamAlreadyAssignedManufacturingOrders(@NonNull final UserId responsibleId)
 	{
 		return ppOrderBL.streamManufacturingOrders(ManufacturingOrderQuery.builder()
@@ -533,6 +537,7 @@ public class ManufacturingJobService
 		}
 
 		// Decided before anything is settled: an order that is not closed here is resolved by a responsible person, so nothing is settled for it either.
+		// Like the settlement decision above, it reads a snapshot taken before the transaction: a desktop issue or receipt posted in between is not seen.
 		final boolean isCloseOrder = closeOnFinishDecider.isCloseOnFinish(ppOrder);
 
 		runInOneTrxWithDeadlockRetry(() -> {

@@ -628,6 +628,32 @@ class ManufacturingJobServiceTest
 		}
 
 		@Test
+		void secondFinishAfterBackToPlanning_mainProductReceived_settles()
+		{
+			// reference case first: raw material issued by hand, by-product received, no main product -> not closed
+			final ManufacturingJob job = givenJob(1, "0", handLine(), bomLine(BOMComponentType.ByProduct, BOMComponentIssueMethod.Issue, "-370", "-370"));
+			service.withActivityCompleted(job, lastActivityId(job));
+			verify(ppOrderBL, never()).closeOrder(any());
+			verify(distributor, never()).distribute(any());
+			assertLastActivityCompleted(job);
+
+			// «Status: Planung», then the missing main product is received on mobile and production is finished again
+			final I_PP_Order ppOrder = InterfaceWrapperHelper.load(job.getPpOrderId(), I_PP_Order.class);
+			ppOrder.setPlanningStatus(PPOrderPlanningStatus.PLANNING.getCode());
+			ppOrder.setQtyDelivered(new BigDecimal("6"));
+			InterfaceWrapperHelper.saveRecord(ppOrder);
+			when(distributor.isCostDifferenceLeftAfterDistribution(job.getPpOrderId())).thenReturn(false);
+			when(distributor.distribute(job.getPpOrderId())).thenReturn(true);
+
+			// the last activity is already completed: finishing it again is accepted
+			service.withActivityCompleted(job, lastActivityId(job));
+
+			verify(distributor, times(1)).distribute(job.getPpOrderId());
+			verify(ppOrderBL, never()).closeOrder(any());
+			assertLastActivityCompleted(job);
+		}
+
+		@Test
 		void accountingDisabled_handIssued_plainClose_nothingPosted()
 		{
 			Services.get(ISysConfigDAO.class).setValue("org.adempiere.acct.Enabled", "N", ClientAndOrgId.SYSTEM);
