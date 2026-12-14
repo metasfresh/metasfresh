@@ -18,6 +18,7 @@ import de.metas.manufacturing.job.model.FinishedGoodsReceiveLine;
 import de.metas.manufacturing.job.model.ManufacturingJob;
 import de.metas.manufacturing.job.model.ManufacturingJobActivity;
 import de.metas.manufacturing.job.model.ManufacturingJobActivityId;
+import de.metas.manufacturing.job.model.ManufacturingJobReference;
 import de.metas.manufacturing.job.service.commands.receive.ReceiveGoodsCommand;
 import de.metas.manufacturing.workflows_api.activity_handlers.receive.json.JsonNewTUTarget;
 import de.metas.manufacturing.workflows_api.activity_handlers.receive.json.JsonTUReceivingTarget;
@@ -60,6 +61,7 @@ import org.eevolution.model.I_PP_Order_BOMLine;
 import org.eevolution.model.I_PP_Order_Node;
 import org.eevolution.model.I_PP_Order_Workflow;
 import org.eevolution.model.X_PP_Cost_Collector;
+import org.eevolution.model.X_PP_Order;
 import org.eevolution.model.X_PP_Order_Workflow;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -132,6 +134,59 @@ class ManufacturingJobServiceTest
 
 			Assertions.assertThat(manufacturingJobService.getDefaultFilters().toSet())
 					.contains(ManufacturingJobDefaultFilter.UserPlant, ManufacturingJobDefaultFilter.TodayDateStartSchedule);
+		}
+	}
+
+	/**
+	 * An order whose production was finished (planning status complete) is not offered on mobile, neither as the user's
+	 * started job nor as a new one; setting it back to planning offers it again.
+	 */
+	@Nested
+	class streamJobReferencesForUser
+	{
+		private final UserId user = UserId.ofRepoId(1234);
+		private I_C_UOM uom;
+
+		@BeforeEach
+		void beforeEach()
+		{
+			uom = BusinessTestHelper.createUomPCE();
+		}
+
+		@Test
+		void planningComplete_notOffered()
+		{
+			final PPOrderId startedInPlanning = givenCompletedOrder(user, PPOrderPlanningStatus.PLANNING);
+			final PPOrderId startedInReview = givenCompletedOrder(user, PPOrderPlanningStatus.REVIEW);
+			givenCompletedOrder(user, PPOrderPlanningStatus.COMPLETE);
+			final PPOrderId newInPlanning = givenCompletedOrder(null, PPOrderPlanningStatus.PLANNING);
+			givenCompletedOrder(null, PPOrderPlanningStatus.COMPLETE);
+
+			assertThat(manufacturingJobService.streamJobReferencesForUser(query()).map(ManufacturingJobReference::getPpOrderId))
+					.containsExactlyInAnyOrder(startedInPlanning, startedInReview, newInPlanning);
+		}
+
+		private ManufacturingJobReferenceQuery query()
+		{
+			return ManufacturingJobReferenceQuery.builder()
+					.responsibleId(user)
+					.now(SystemTime.asInstant())
+					.build();
+		}
+
+		private PPOrderId givenCompletedOrder(@Nullable final UserId responsibleId, final PPOrderPlanningStatus planningStatus)
+		{
+			final I_PP_Order ppOrder = InterfaceWrapperHelper.newInstance(I_PP_Order.class);
+			ppOrder.setM_Product_ID(BusinessTestHelper.createProductId("finished good", uom).getRepoId());
+			ppOrder.setC_UOM_ID(uom.getC_UOM_ID());
+			ppOrder.setQtyOrdered(BigDecimal.TEN);
+			ppOrder.setDateStartSchedule(SystemTime.asTimestamp());
+			ppOrder.setDocStatus(X_PP_Order.DOCSTATUS_Completed);
+			ppOrder.setProcessed(true);
+			ppOrder.setPlanningStatus(planningStatus.getCode());
+			ppOrder.setAD_User_Responsible_ID(responsibleId != null ? responsibleId.getRepoId() : -1);
+			InterfaceWrapperHelper.saveRecord(ppOrder);
+			return PPOrderId.ofRepoId(ppOrder.getPP_Order_ID());
 		}
 	}
 

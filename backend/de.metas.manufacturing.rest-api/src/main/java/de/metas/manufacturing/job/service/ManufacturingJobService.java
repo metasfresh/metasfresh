@@ -354,7 +354,11 @@ public class ManufacturingJobService
 
 		//
 		// Already started jobs
-		streamAlreadyAssignedManufacturingOrders(responsibleId)
+		ppOrderBL.streamManufacturingOrders(ManufacturingOrderQuery.builder()
+						.onlyCompleted(true)
+						.excludePlanningComplete(true)
+						.responsibleId(ValueRestriction.equalsTo(responsibleId))
+						.build())
 				.forEach(ppOrder -> collector.collect(ppOrder, true));
 
 		//
@@ -381,6 +385,7 @@ public class ManufacturingJobService
 
 		final ManufacturingOrderQuery.ManufacturingOrderQueryBuilder queryBuilder = ManufacturingOrderQuery.builder()
 				.onlyCompleted(true)
+				.excludePlanningComplete(true) // production already finished
 				.responsibleId(ValueRestriction.isNull()) // NOT assigned
 				;
 

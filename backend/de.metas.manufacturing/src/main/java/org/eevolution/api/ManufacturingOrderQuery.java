@@ -42,6 +42,10 @@ import java.time.Instant;
 public class ManufacturingOrderQuery
 {
 	boolean onlyCompleted;
+	/**
+	 * Leaves out orders whose planning is complete, i.e. production was finished (desktop «Verarbeiten», a close, or finishing it on mobile).
+	 */
+	boolean excludePlanningComplete;
 	@NonNull @Singular ImmutableSet<ResourceId> onlyPlantOrWorkstationIds;
 	@NonNull @Singular ImmutableSet<ResourceId> onlyPlantIds;
 	@NonNull @Singular ImmutableSet<ResourceId> onlyWorkstationIds;
