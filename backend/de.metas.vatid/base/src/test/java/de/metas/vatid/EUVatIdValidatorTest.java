@@ -127,14 +127,23 @@ class EUVatIdValidatorTest
 
 			//
 			// CH — Switzerland (UID)
-			// CH VAT number REQUIRES the VAT marker MWST/TVA/IVA/TPV (de/fr/it/rm) — source: stdnum/ch/vat.py.
-			// Valid 9-digit body 100155212 (stdnum/ch/uid.py); the bare UID without a marker is NOT a VAT number.
+			// The bare UID with a valid check digit is accepted; the VAT marker MWST/TVA/IVA/TPV (de/fr/it/rm) is optional.
+			// Valid 9-digit body 100155212 (stdnum/ch/uid.py, stdnum/ch/vat.py).
 			"CHE100155212MWST, true",
 			"CHE100155212TVA, true",
 			"CHE100155212IVA, true",
 			"CHE100155212TPV, true",
-			"CHE100155212, false",
+			"CHE100155212, true",
+			"CHE267971694, true",
+			"CHE267971695, false",
+			"CHE 267 971 694, true",
+			"che267971694, true",
+			"CHE-267.971.694 MwSt, true",
 			"CHE100155213MWST, false",
+			// over-acceptance guards: a partial/garbage marker or an extra digit must stay rejected
+			"CHE267971694MW, false",
+			"CHE267971694XYZ, false",
+			"CHE2679716941, false",
 
 			//
 			// CY — Cyprus

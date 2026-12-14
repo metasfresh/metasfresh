@@ -40,8 +40,8 @@ import java.util.regex.Pattern;
  *
  * <p>For each supported prefix the value must pass <em>both</em> the structural regex
  * <em>and</em> the country-specific check-digit algorithm.  Either failure returns {@code false}.
- * For CH and NO the legally-mandatory VAT marker is required (CH: {@code MWST}/{@code TVA}/{@code IVA}/{@code TPV};
- * NO: {@code MVA}) — the bare UID / org-number is not a VAT number and is rejected.
+ * For CH the VAT marker ({@code MWST}/{@code TVA}/{@code IVA}/{@code TPV}) is optional — the bare UID is accepted;
+ * for NO the VAT marker {@code MVA} is required — the bare org-number is rejected.
  * Algorithms are ported from python-stdnum
  * (<a href="https://github.com/arthurdejong/python-stdnum">arthurdejong/python-stdnum</a>).
  */
@@ -61,7 +61,7 @@ public final class EUVatIdValidator
 			.put("AT", Pattern.compile("ATU\\d{8}"))
 			.put("BE", Pattern.compile("BE[01]\\d{9}"))
 			.put("BG", Pattern.compile("BG\\d{9,10}"))
-			.put("CH", Pattern.compile("CHE\\d{9}(MWST|TVA|IVA|TPV)"))       // Swiss VAT no.: CHE + 9 digits + required VAT marker (MWST/TVA/IVA/TPV); bare UID is not a VAT number
+			.put("CH", Pattern.compile("CHE\\d{9}(MWST|TVA|IVA|TPV)?"))      // Swiss VAT no.: CHE + 9 digits; VAT marker (MWST/TVA/IVA/TPV) optional, bare UID accepted
 			.put("CY", Pattern.compile("CY\\d{8}[A-Z]"))
 			.put("CZ", Pattern.compile("CZ\\d{8,10}"))
 			.put("DE", Pattern.compile("DE\\d{9}"))
@@ -288,7 +288,7 @@ public final class EUVatIdValidator
 
 	private static boolean checkCh(final String n)
 	{
-		// n = "CHE" + 9 digits (+ optional MWST/TVA/IVA suffix) → take exactly the 9 digits
+		// n = "CHE" + 9 digits (+ optional MWST/TVA/IVA/TPV suffix) → take exactly the 9 digits
 		final String digits = n.substring(3, 12);
 		final int[] weights = { 5, 4, 3, 2, 7, 6, 5, 4 };
 		int sum = 0;
