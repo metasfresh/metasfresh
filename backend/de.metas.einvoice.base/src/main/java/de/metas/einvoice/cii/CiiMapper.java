@@ -95,7 +95,9 @@ import org.compiere.model.I_M_Product;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
 
+import com.google.common.annotations.VisibleForTesting;
 import javax.annotation.Nullable;
+import java.util.regex.Pattern;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -578,6 +580,35 @@ public class CiiMapper
 
 	// ===== Seller trade party (BG-4/BG-5) =====
 
+	/**
+	 * BR-CO-09: a VAT identifier (BT-31, BT-48) must start with the ISO country prefix and must not contain blanks.
+	 * Users often type it with blanks (also non-breaking ones), so all whitespace is removed.
+	 *
+	 * @return the VAT-ID without whitespace, or {@code null} if nothing is left
+	 */
+	@Nullable
+	@VisibleForTesting
+	static String normalizeVATaxID(@Nullable final String vataxId)
+	{
+		if (vataxId == null)
+		{
+			return null;
+		}
+		final String normalized = stripAllWhitespace(vataxId);
+		return normalized.isEmpty() ? null : normalized;
+	}
+
+	/**
+	 * Removes ordinary, non-breaking (U+00A0), figure (U+2007) and narrow no-break (U+202F) spaces, tabs and other whitespace.
+	 */
+	@NonNull
+	private static String stripAllWhitespace(@NonNull final String value)
+	{
+		return WHITESPACE.matcher(value).replaceAll("");
+	}
+
+	private static final Pattern WHITESPACE = Pattern.compile("[\\s\\u00A0\\u2007\\u202F]+");
+
 	private TradePartyType buildSellerParty(@NonNull final I_C_Invoice invoice)
 	{
 		final I_C_BPartner sellerBP = bPartnerDAO.retrieveOrgBPartner(
@@ -607,8 +638,8 @@ public class CiiMapper
 		}
 
 		// BT-31 VAT identifier (Umsatzsteuer-ID, scheme VA) — source: VATaxID
-		final String vataxId = sellerBP.getVATaxID();
-		if (vataxId != null && !vataxId.isEmpty())
+		final String vataxId = normalizeVATaxID(sellerBP.getVATaxID());
+		if (vataxId != null)
 		{
 			final TaxRegistrationType vatReg = new TaxRegistrationType();
 			final IDType vatId = new IDType();
@@ -816,8 +847,8 @@ public class CiiMapper
 					: buyerBP.getName()));
 
 			// BT-48 Buyer VAT identifier (Umsatzsteuer-ID, scheme VA) — source: VATaxID
-			final String buyerVataxId = buyerBP.getVATaxID();
-			if (buyerVataxId != null && !buyerVataxId.isEmpty())
+			final String buyerVataxId = normalizeVATaxID(buyerBP.getVATaxID());
+			if (buyerVataxId != null)
 			{
 				final TaxRegistrationType vatReg = new TaxRegistrationType();
 				final IDType vatId = new IDType();
