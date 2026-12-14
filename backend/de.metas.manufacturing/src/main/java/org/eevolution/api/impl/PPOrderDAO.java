@@ -133,7 +133,7 @@ public class PPOrderDAO implements IPPOrderDAO
 
 		if (query.isExcludePlanningComplete())
 		{
-			queryBuilder.addNotEqualsFilter(I_PP_Order.COLUMNNAME_PlanningStatus, PPOrderPlanningStatus.COMPLETE.getCode());
+			queryBuilder.addNotEqualsFilter(I_PP_Order.COLUMNNAME_PlanningStatus, PPOrderPlanningStatus.COMPLETE);
 		}
 
 		// Export Status

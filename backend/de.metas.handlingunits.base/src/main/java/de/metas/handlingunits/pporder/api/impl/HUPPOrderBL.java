@@ -200,7 +200,7 @@ public class HUPPOrderBL implements IHUPPOrderBL
 			.put(PPOrderPlanningStatus.PLANNING, PPOrderPlanningStatus.COMPLETE)
 			.put(PPOrderPlanningStatus.REVIEW, PPOrderPlanningStatus.PLANNING)
 			.put(PPOrderPlanningStatus.REVIEW, PPOrderPlanningStatus.COMPLETE)
-			.put(PPOrderPlanningStatus.COMPLETE, PPOrderPlanningStatus.PLANNING) // only while the order is not closed, see canChangePlanningStatus
+			.put(PPOrderPlanningStatus.COMPLETE, PPOrderPlanningStatus.PLANNING) // only while the order is completed, see canChangePlanningStatus
 			.build();
 
 	/**
@@ -211,7 +211,7 @@ public class HUPPOrderBL implements IHUPPOrderBL
 	@Override
 	public boolean canChangePlanningStatus(@NonNull final DocStatus docStatus, final PPOrderPlanningStatus fromPlanningStatus, final PPOrderPlanningStatus toPlanningStatus)
 	{
-		if (PPOrderPlanningStatus.COMPLETE.equals(fromPlanningStatus) && !docStatus.isCompleted())
+		if (fromPlanningStatus != null && fromPlanningStatus.isComplete() && !docStatus.isCompleted())
 		{
 			return false;
 		}

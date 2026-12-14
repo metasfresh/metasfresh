@@ -567,7 +567,7 @@ public class ManufacturingJobService
 	private void completePlanningIfNotAlready(@NonNull final PPOrderId ppOrderId)
 	{
 		final I_PP_Order ppOrder = ppOrderBL.getById(ppOrderId);
-		if (!PPOrderPlanningStatus.COMPLETE.equals(PPOrderPlanningStatus.ofCode(ppOrder.getPlanningStatus())))
+		if (!PPOrderPlanningStatus.ofCode(ppOrder.getPlanningStatus()).isComplete())
 		{
 			ppOrderBL.processPlanning(PPOrderPlanningStatus.COMPLETE, ppOrderId);
 		}
