@@ -50,7 +50,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyZeroInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class DebugEndpointsInterceptorTest
@@ -134,7 +134,7 @@ class DebugEndpointsInterceptorTest
 
 		assertThatThrownBy(() -> interceptor.preHandle(request, response, debugHandler()))
 				.isInstanceOf(NotLoggedInException.class);
-		verifyZeroInteractions(roleDAO);
+		verifyNoMoreInteractions(roleDAO);
 	}
 
 	/** TC1: a handler outside the debug package is not checked at all. */
@@ -143,8 +143,8 @@ class DebugEndpointsInterceptorTest
 	{
 		assertThat(interceptor.preHandle(request, response, otherHandler())).isTrue();
 
-		verifyZeroInteractions(roleDAO);
-		verifyZeroInteractions(userSessionProvider);
+		verifyNoMoreInteractions(roleDAO);
+		verifyNoMoreInteractions(userSessionProvider);
 	}
 
 	/** An OPTIONS request with pre-flight headers for a debug handler is checked like any other request. */

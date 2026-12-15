@@ -40,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyZeroInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -104,6 +104,6 @@ class DebugRestControllerTableNameTest
 		assertThatThrownBy(() -> controller.stressTest_massCacheInvalidation("no_such_table", 10, 1))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining("Unknown table");
-		verifyZeroInteractions(cacheRestController);
+		verifyNoMoreInteractions(cacheRestController);
 	}
 }

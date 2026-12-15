@@ -33,7 +33,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyZeroInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 class DebugEndpointsConfigurationTest
 {
@@ -57,7 +57,7 @@ class DebugEndpointsConfigurationTest
 		final MappedInterceptor mapped = (MappedInterceptor)registry.registered().get(0);
 		assertThat(mapped.getInterceptor()).isInstanceOf(DebugEndpointsInterceptor.class);
 		assertThat(mapped.getPathPatterns()).containsExactly("/**");
-		verifyZeroInteractions(userSessionProvider);
+		verifyNoMoreInteractions(userSessionProvider);
 	}
 
 	/** Spring registers the class only if it is a @Configuration below the application's component-scan base. */

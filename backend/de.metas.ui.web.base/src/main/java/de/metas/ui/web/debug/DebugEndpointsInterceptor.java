@@ -52,7 +52,7 @@ public class DebugEndpointsInterceptor implements HandlerInterceptor
 	private static final String DEBUG_PACKAGE_NAME = DebugRestController.class.getPackage().getName();
 
 	@NonNull private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
-	// the session is looked up only when a request for a debug endpoint arrives; so nothing here creates it at start-up
+	// UserSession is looked up only when a request for a debug endpoint arrives, so that this configuration does not pull UserSession and its dependencies into early start-up
 	@NonNull private final ObjectProvider<UserSession> userSessionProvider;
 
 	@Override
