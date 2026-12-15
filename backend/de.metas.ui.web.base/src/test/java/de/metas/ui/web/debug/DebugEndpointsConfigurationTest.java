@@ -24,6 +24,8 @@ package de.metas.ui.web.debug;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.handler.MappedInterceptor;
 
@@ -56,5 +58,30 @@ class DebugEndpointsConfigurationTest
 		assertThat(mapped.getInterceptor()).isInstanceOf(DebugEndpointsInterceptor.class);
 		assertThat(mapped.getPathPatterns()).containsExactly("/**");
 		verifyZeroInteractions(userSessionProvider);
+	}
+
+	/** Spring registers the class only if it is a @Configuration below the application's component-scan base. */
+	@Test
+	void isPickedUpBySpring()
+	{
+		assertThat(DebugEndpointsConfiguration.class.isAnnotationPresent(Configuration.class)).isTrue();
+		assertThat(WebMvcConfigurer.class).isAssignableFrom(DebugEndpointsConfiguration.class);
+		assertThat(DebugEndpointsConfiguration.class.getPackage().getName()).startsWith("de.metas.");
+	}
+
+	@Test
+	void registration_hasNoExcludePatterns()
+	{
+		@SuppressWarnings("unchecked") final ObjectProvider<de.metas.ui.web.session.UserSession> userSessionProvider = mock(ObjectProvider.class);
+		final ReadableInterceptorRegistry registry = new ReadableInterceptorRegistry();
+
+		new DebugEndpointsConfiguration(userSessionProvider).addInterceptors(registry);
+
+		final MappedInterceptor mapped = (MappedInterceptor)registry.registered().get(0);
+		assertThat(mapped.getPathPatterns()).containsExactly("/**");
+		for (final String path : new String[] { "/rest/api/debug/x", "/", "/a/b/c;d=e", "//x" })
+		{
+			assertThat(mapped.matches(path, new org.springframework.util.AntPathMatcher())).as(path).isTrue();
+		}
 	}
 }

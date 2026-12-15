@@ -147,18 +147,17 @@ class DebugEndpointsInterceptorTest
 		verifyZeroInteractions(userSessionProvider);
 	}
 
-	/** CORS pre-flight requests carry no session and are let through unchanged. */
+	/** An OPTIONS request with pre-flight headers for a debug handler is checked like any other request. */
 	@Test
-	void preFlightRequest_isNotChecked() throws Exception
+	void preFlightLikeRequest_forDebugHandler_isChecked() throws Exception
 	{
+		givenAssignedRoles(OTHER_ROLE_ID);
 		when(request.getMethod()).thenReturn("OPTIONS");
 		when(request.getHeader("Origin")).thenReturn("http://example.invalid");
 		when(request.getHeader("Access-Control-Request-Method")).thenReturn("GET");
 
-		assertThat(interceptor.preHandle(request, response, debugHandler())).isTrue();
-
-		verifyZeroInteractions(roleDAO);
-		verifyZeroInteractions(userSessionProvider);
+		assertThatThrownBy(() -> interceptor.preHandle(request, response, debugHandler()))
+				.isInstanceOf(DebugAccessDeniedException.class);
 	}
 
 	/** The role lookup is the one by assigned roles of the logged user. */

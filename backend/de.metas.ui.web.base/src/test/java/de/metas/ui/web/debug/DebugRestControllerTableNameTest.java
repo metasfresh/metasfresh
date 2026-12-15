@@ -22,6 +22,14 @@
 
 package de.metas.ui.web.debug;
 
+import de.metas.ui.web.admin.CacheRestController;
+import de.metas.ui.web.session.UserSession;
+import de.metas.ui.web.view.IViewsRepository;
+import de.metas.ui.web.view.SqlViewFactory;
+import de.metas.ui.web.window.model.DocumentCollection;
+import de.metas.util.Services;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.adempiere.test.AdempiereTestHelper;
 import org.adempiere.ad.table.api.AdTableId;
 import org.adempiere.ad.table.api.IADTableDAO;
 import org.adempiere.exceptions.AdempiereException;
@@ -32,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyZeroInteractions;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -47,6 +56,9 @@ class DebugRestControllerTableNameTest
 	@BeforeEach
 	void init()
 	{
+		AdempiereTestHelper.get().init();
+		Services.registerService(IADTableDAO.class, adTableDAO);
+
 		when(adTableDAO.retrieveTableId(org.mockito.ArgumentMatchers.anyString())).thenReturn(-1);
 		when(adTableDAO.retrieveTableId("C_BPartner")).thenReturn(291);
 		when(adTableDAO.retrieveTableId("c_bpartner")).thenReturn(291);
@@ -74,5 +86,24 @@ class DebugRestControllerTableNameTest
 	{
 		assertThat(DebugRestController.resolveTableName("C_BPartner", adTableDAO)).isEqualTo("C_BPartner");
 		assertThat(DebugRestController.resolveTableName("c_bpartner", adTableDAO)).isEqualTo("C_BPartner");
+	}
+
+	/** The endpoint itself uses the resolved name: an unknown name is rejected before anything else happens. */
+	@Test
+	void stressTestEndpoint_unknownTableName_isRejectedBeforeAnythingElse()
+	{
+		final CacheRestController cacheRestController = mock(CacheRestController.class);
+		final DebugRestController controller = new DebugRestController(
+				mock(UserSession.class),
+				mock(DocumentCollection.class),
+				mock(IViewsRepository.class),
+				mock(SqlViewFactory.class),
+				cacheRestController,
+				mock(ObjectMapper.class));
+
+		assertThatThrownBy(() -> controller.stressTest_massCacheInvalidation("no_such_table", 10, 1))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining("Unknown table");
+		verifyZeroInteractions(cacheRestController);
 	}
 }

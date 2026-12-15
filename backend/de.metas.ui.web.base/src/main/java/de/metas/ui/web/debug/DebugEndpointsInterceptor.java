@@ -32,7 +32,6 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.util.ClassUtils;
-import org.springframework.web.cors.CorsUtils;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -59,7 +58,7 @@ public class DebugEndpointsInterceptor implements HandlerInterceptor
 	@Override
 	public boolean preHandle(@NonNull final HttpServletRequest request, @NonNull final HttpServletResponse response, @NonNull final Object handler)
 	{
-		if (CorsUtils.isPreFlightRequest(request) || !isDebugHandler(handler))
+		if (!isDebugHandler(handler))
 		{
 			return true;
 		}
