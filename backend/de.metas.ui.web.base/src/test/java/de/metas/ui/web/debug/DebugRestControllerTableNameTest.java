@@ -30,7 +30,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -58,8 +61,11 @@ class DebugRestControllerTableNameTest
 		{
 			assertThatThrownBy(() -> DebugRestController.resolveTableName(name, adTableDAO))
 					.as("name `%s`", name)
-					.isInstanceOf(AdempiereException.class);
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining("Unknown table");
 		}
+		// a rejected name must never get as far as the name lookup
+		verify(adTableDAO, never()).retrieveTableName(any(AdTableId.class));
 	}
 
 	/** TC5 */
