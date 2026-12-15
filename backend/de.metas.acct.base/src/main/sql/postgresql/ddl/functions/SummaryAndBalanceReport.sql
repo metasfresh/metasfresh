@@ -30,6 +30,13 @@ WITH filteredElementValues AS
              FROM c_elementvalue ev
              WHERE TRUE
                AND (p_account_id IS NULL OR ev.c_elementvalue_id = p_account_id)
+               -- only the accounts of the chart of accounts used by the given accounting schema
+               AND EXISTS (SELECT 1
+                           FROM C_AcctSchema_Element ase
+                           WHERE ase.C_AcctSchema_ID = p_c_acctschema_id
+                             AND ase.ElementType = 'AC'
+                             AND ase.C_Element_ID = ev.C_Element_ID
+                             AND ase.IsActive = 'Y')
              ORDER BY ev.c_elementvalue_id
          ),
      yearStart AS MATERIALIZED

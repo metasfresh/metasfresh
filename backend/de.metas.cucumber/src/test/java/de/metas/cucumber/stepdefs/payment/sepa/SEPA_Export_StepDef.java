@@ -154,9 +154,9 @@ public class SEPA_Export_StepDef
 			return;
 		}
 
-		final ReportResultData reportData = result.getReportData();
+		final ReportResultData reportData = result.getSingleReportData();
 		assertThat(reportData).as("the SEPA export process must produce report data").isNotNull();
-		final Resource resource = result.getReportDataResource();
+		final Resource resource = result.getSingleReportDataResource();
 		assertThat(resource).as("the SEPA export process must produce a file").isNotNull();
 		final byte[] bytes = toBytes(resource);
 		final String filename = reportData.getReportFilename();
@@ -366,7 +366,7 @@ public class SEPA_Export_StepDef
 	{
 		assertThat(result).as("the SEPA export process was run").isNotNull();
 		assertThat(result.isError()).as("the SEPA export process must fail; summary=" + result.getSummary()).isTrue();
-		assertThat(result.getReportData()).as("a failed SEPA export must carry no report data").isNull();
+		assertThat(result.getSingleReportData()).as("a failed SEPA export must carry no report data").isNull();
 
 		final Throwable throwable = result.getThrowable();
 		final StringBuilder messages = new StringBuilder();

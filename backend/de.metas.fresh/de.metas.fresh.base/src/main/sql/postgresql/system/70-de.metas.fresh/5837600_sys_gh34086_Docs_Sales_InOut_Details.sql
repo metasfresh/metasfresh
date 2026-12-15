@@ -186,7 +186,7 @@ SELECT iol.line,
                                             STRING_AGG(REPLACE(AT.ai_value, 'MHD: ', ''), ', ')
                                             FILTER (WHERE AT.at_value LIKE 'HU_BestBeforeDate')
                                                                                          AS best_before_date,
-                                            STRING_AGG(ai_value, ', ')
+                                            STRING_AGG(AT.at_name || ': ' || AT.ai_value, ', ')
                                             FILTER (WHERE AT.at_value LIKE 'Lot-Nummer') AS lotno
 
                                      FROM Report.fresh_Attributes(iol.M_AttributeSetInstance_ID) AT

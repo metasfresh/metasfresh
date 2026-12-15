@@ -58,12 +58,25 @@ FROM
 					-- , acctBalance(C_ElementValue_ID, 1, 0) AS Multiplicator
 					, ev.ad_client_id
 					, ev.AccountType
+					, ev.C_Element_ID
 					FROM C_ElementValue ev
 					JOIN C_Element e on e.C_Element_id = ev.C_Element_ID and e.IsActive='Y'
 					WHERE ev.isActive = 'Y' and e.IsNaturalAccount='Y'
 				) ev ON (lvl.C_ElementValue_ID = ev.C_ElementValue_ID)
 				LEFT OUTER JOIN AD_ClientInfo ci ON (ci.AD_Client_ID=ev.AD_Client_ID) AND ci.isActive = 'Y'
-				LEFT OUTER JOIN C_AcctSchema acs ON (acs.C_AcctSchema_ID=ci.C_AcctSchema1_ID) AND acs.isActive = 'Y'
+				-- the accounting schema whose account element uses the account's chart of accounts (prefer the client's primary schema);
+				-- skip schemas that post only for another org. Needed if a client has e.g. one schema and one chart per org.
+				INNER JOIN LATERAL (
+					SELECT s.C_AcctSchema_ID, s.C_Currency_ID
+					FROM C_AcctSchema s
+					JOIN C_AcctSchema_Element ase ON ase.C_AcctSchema_ID = s.C_AcctSchema_ID AND ase.ElementType = 'AC' AND ase.IsActive = 'Y'
+					WHERE s.isActive = 'Y'
+					  AND s.AD_Client_ID = ev.AD_Client_ID
+					  AND ase.C_Element_ID = ev.C_Element_ID
+					  AND (s.AD_OrgOnly_ID IS NULL OR s.AD_OrgOnly_ID = $4)
+					ORDER BY (s.C_AcctSchema_ID = ci.C_AcctSchema1_ID) DESC NULLS LAST, s.C_AcctSchema_ID
+					LIMIT 1
+				) acs ON TRUE
 				LEFT OUTER JOIN C_Currency c ON acs.C_Currency_ID=c.C_Currency_ID AND c.isActive = 'Y'
 		--
 		WHERE true
