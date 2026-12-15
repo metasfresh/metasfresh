@@ -32,11 +32,13 @@ import de.metas.ui.web.session.UserSession;
 import de.metas.user.UserId;
 import de.metas.util.Services;
 import org.adempiere.test.AdempiereTestHelper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -98,6 +100,13 @@ class DebugEndpointsMockMvcTest
 				.addMappedInterceptors(registered.getPathPatterns(), registered.getInterceptor())
 				.setHandlerExceptionResolvers(new WebuiExceptionHandler(), new ResponseStatusExceptionResolver(), new DefaultHandlerExceptionResolver())
 				.build();
+	}
+
+	/** MockMvc leaves the request attributes on the thread; UserSession.isWebuiThread() looks at them, so other tests would see a "web thread". */
+	@AfterEach
+	void cleanUp()
+	{
+		RequestContextHolder.resetRequestAttributes();
 	}
 
 	private void givenAssignedRoles(final RoleId... roleIds)
