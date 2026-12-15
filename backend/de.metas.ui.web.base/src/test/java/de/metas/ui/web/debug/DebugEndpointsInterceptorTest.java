@@ -23,10 +23,14 @@
 package de.metas.ui.web.debug;
 
 import com.google.common.collect.ImmutableSet;
+import de.metas.device.rest.DummyDevicesRestControllerTemplate;
+import de.metas.email.rest.DebugMailRestControllerTemplate;
 import de.metas.security.IRoleDAO;
 import de.metas.security.RoleId;
 import de.metas.ui.web.login.exceptions.DebugAccessDeniedException;
 import de.metas.ui.web.login.exceptions.NotLoggedInException;
+import de.metas.ui.web.debug.sub.SubPackageMarker;
+import de.metas.ui.web.debugother.SiblingPackageMarker;
 import de.metas.ui.web.session.UserSession;
 import de.metas.user.UserId;
 import de.metas.util.Services;
@@ -198,5 +202,53 @@ class DebugEndpointsInterceptorTest
 					.isTrue();
 		}
 		assertThat(DebugEndpointsInterceptor.isDebugHandlerType(UserSession.class)).isFalse();
+	}
+
+	private static java.lang.reflect.Method methodNamed(final Class<?> clazz, final String name)
+	{
+		return java.util.Arrays.stream(clazz.getMethods()).filter(m -> m.getName().equals(name)).findFirst().orElseThrow(() -> new IllegalStateException(name));
+	}
+
+	/** The bean type decides, not the class that declares the method: debug controllers inherit endpoint methods from templates in other packages. */
+	@Test
+	void debugControllerWithInheritedEndpointMethod_isChecked_mail()
+	{
+		givenAssignedRoles(OTHER_ROLE_ID);
+		final HandlerMethod handler = new HandlerMethod(Mockito.mock(de.metas.ui.web.debug.DebugMailRestController.class), methodNamed(DebugMailRestControllerTemplate.class, "sendMail"));
+
+		assertThatThrownBy(() -> interceptor.preHandle(request, response, handler)).isInstanceOf(DebugAccessDeniedException.class);
+	}
+
+	@Test
+	void debugControllerWithInheritedEndpointMethod_isChecked_dummyDevices()
+	{
+		givenAssignedRoles(OTHER_ROLE_ID);
+		final HandlerMethod handler = new HandlerMethod(Mockito.mock(de.metas.ui.web.debug.DebugDummyDevicesRestController.class), methodNamed(DummyDevicesRestControllerTemplate.class, "getDummyScalesInfo"));
+
+		assertThatThrownBy(() -> interceptor.preHandle(request, response, handler)).isInstanceOf(DebugAccessDeniedException.class);
+	}
+
+	@Test
+	void subPackageOfTheDebugPackage_isDebug_siblingPackageWithSamePrefix_isNot()
+	{
+		assertThat(DebugEndpointsInterceptor.isDebugHandlerType(SubPackageMarker.class)).isTrue();
+		assertThat(DebugEndpointsInterceptor.isDebugHandlerType(SiblingPackageMarker.class)).isFalse();
+		assertThat(DebugEndpointsInterceptor.isDebugHandlerType(DebugRestController.class)).isTrue();
+	}
+
+	@Test
+	void jsonReportsRoleOnly_isRejected() throws Exception
+	{
+		givenAssignedRoles(RoleId.JSON_REPORTS);
+
+		assertThatThrownBy(() -> interceptor.preHandle(request, response, debugHandler())).isInstanceOf(DebugAccessDeniedException.class);
+	}
+
+	@Test
+	void severalRolesIncludingAnAllowedOne_isAllowed() throws Exception
+	{
+		givenAssignedRoles(OTHER_ROLE_ID, RoleId.JSON_REPORTS, RoleId.WEBUI, RoleId.ofRepoId(1000002));
+
+		assertThat(interceptor.preHandle(request, response, debugHandler())).isTrue();
 	}
 }
