@@ -24,19 +24,14 @@ package de.metas.ui.web.config;
 
 import de.metas.ui.web.CORSFilter;
 import de.metas.ui.web.WebuiURLs;
-import de.metas.ui.web.debug.DebugEndpointsInterceptor;
-import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 import org.springframework.web.servlet.config.annotation.ContentNegotiationConfigurer;
-import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import javax.servlet.Filter;
@@ -51,13 +46,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Configuration
-@RequiredArgsConstructor
 // @EnableWebMvc // NOTE: if u enable it, the swagger won't work!
 public class WebConfig implements WebMvcConfigurer
 {
 	public static final String ENDPOINT_ROOT = "/rest/api";
-
-	@NonNull @Lazy private final DebugEndpointsInterceptor debugEndpointsInterceptor;
 
 	@Bean
 	public CookieSerializer cookieSerializer()
@@ -71,12 +63,6 @@ public class WebConfig implements WebMvcConfigurer
 			serializer.setUseSecureCookie(true);
 		}
 		return serializer;
-	}
-
-	@Override
-	public void addInterceptors(@NonNull final InterceptorRegistry registry)
-	{
-		registry.addInterceptor(debugEndpointsInterceptor).addPathPatterns("/**");
 	}
 
 	@Override

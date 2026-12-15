@@ -30,7 +30,8 @@ import de.metas.ui.web.session.UserSession;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.util.ClassUtils;
 import org.springframework.web.cors.CorsUtils;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -43,7 +44,6 @@ import javax.servlet.http.HttpServletResponse;
  * if the user is logged in and has one of the {@link #ALLOWED_ROLE_IDS} assigned (regardless of the role the session is logged in with).
  * The decision is made by the handler class, not by the request URL.
  */
-@Component
 @RequiredArgsConstructor
 public class DebugEndpointsInterceptor implements HandlerInterceptor
 {
@@ -53,7 +53,8 @@ public class DebugEndpointsInterceptor implements HandlerInterceptor
 	private static final String DEBUG_PACKAGE_NAME = DebugRestController.class.getPackage().getName();
 
 	@NonNull private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
-	@NonNull private final UserSession userSession;
+	// the session is looked up only when a request for a debug endpoint arrives; so nothing here creates it at start-up
+	@NonNull private final ObjectProvider<UserSession> userSessionProvider;
 
 	@Override
 	public boolean preHandle(@NonNull final HttpServletRequest request, @NonNull final HttpServletResponse response, @NonNull final Object handler)
@@ -63,8 +64,9 @@ public class DebugEndpointsInterceptor implements HandlerInterceptor
 			return true;
 		}
 
+		final UserSession userSession = userSessionProvider.getObject();
 		userSession.assertLoggedIn();
-		if (!hasAllowedRole())
+		if (!hasAllowedRole(userSession))
 		{
 			throw new DebugAccessDeniedException();
 		}
@@ -72,7 +74,7 @@ public class DebugEndpointsInterceptor implements HandlerInterceptor
 		return true;
 	}
 
-	private boolean hasAllowedRole()
+	private boolean hasAllowedRole(@NonNull final UserSession userSession)
 	{
 		return roleDAO.getUserRoleIds(userSession.getLoggedUserId())
 				.stream()
@@ -87,7 +89,7 @@ public class DebugEndpointsInterceptor implements HandlerInterceptor
 
 	static boolean isDebugHandlerType(@NonNull final Class<?> handlerType)
 	{
-		final String packageName = handlerType.getPackage().getName();
+		final String packageName = ClassUtils.getPackageName(handlerType);
 		return packageName.equals(DEBUG_PACKAGE_NAME) || packageName.startsWith(DEBUG_PACKAGE_NAME + ".");
 	}
 }

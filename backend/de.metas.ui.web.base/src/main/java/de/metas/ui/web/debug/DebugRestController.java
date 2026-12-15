@@ -114,6 +114,7 @@ public class DebugRestController
 {
 	public static final String ENDPOINT = WebConfig.ENDPOINT_ROOT + "/debug";
 
+	@NonNull private final IADTableDAO adTableDAO = Services.get(IADTableDAO.class);
 	@NonNull private final UserSession userSession;
 	@NonNull private final DocumentCollection documentCollection;
 	@NonNull @Lazy private final IViewsRepository viewsRepo;
@@ -479,7 +480,7 @@ public class DebugRestController
 		Check.assumeGreaterThanZero(eventsCount, "eventsCount");
 		Check.assumeGreaterThanZero(batchSize, "batchSize");
 
-		final String tableName = resolveTableName(tableNameParam, Services.get(IADTableDAO.class));
+		final String tableName = resolveTableName(tableNameParam, adTableDAO);
 		final String keyColumnName = InterfaceWrapperHelper.getKeyColumnName(tableName);
 
 		final CacheMgt cacheMgt = CacheMgt.get();

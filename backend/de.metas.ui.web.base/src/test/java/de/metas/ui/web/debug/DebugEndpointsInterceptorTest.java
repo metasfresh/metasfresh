@@ -33,6 +33,7 @@ import de.metas.util.Services;
 import org.adempiere.test.AdempiereTestHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -58,6 +59,7 @@ class DebugEndpointsInterceptorTest
 	private static final RoleId OTHER_ROLE_ID = RoleId.ofRepoId(1000001);
 
 	private UserSession userSession;
+	private ObjectProvider<UserSession> userSessionProvider;
 	private IRoleDAO roleDAO;
 	private DebugEndpointsInterceptor interceptor;
 	private final HttpServletRequest request = mock(HttpServletRequest.class);
@@ -74,7 +76,10 @@ class DebugEndpointsInterceptorTest
 		userSession = mock(UserSession.class);
 		when(userSession.getLoggedUserId()).thenReturn(USER_ID);
 
-		interceptor = new DebugEndpointsInterceptor(userSession);
+		userSessionProvider = mock(ObjectProvider.class);
+		when(userSessionProvider.getObject()).thenReturn(userSession);
+
+		interceptor = new DebugEndpointsInterceptor(userSessionProvider);
 	}
 
 	private void givenAssignedRoles(final RoleId... roleIds)
@@ -139,7 +144,7 @@ class DebugEndpointsInterceptorTest
 		assertThat(interceptor.preHandle(request, response, otherHandler())).isTrue();
 
 		verifyZeroInteractions(roleDAO);
-		verifyZeroInteractions(userSession);
+		verifyZeroInteractions(userSessionProvider);
 	}
 
 	/** CORS pre-flight requests carry no session and are let through unchanged. */
@@ -153,6 +158,7 @@ class DebugEndpointsInterceptorTest
 		assertThat(interceptor.preHandle(request, response, debugHandler())).isTrue();
 
 		verifyZeroInteractions(roleDAO);
+		verifyZeroInteractions(userSessionProvider);
 	}
 
 	/** The role lookup is the one by assigned roles of the logged user. */
