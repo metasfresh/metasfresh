@@ -5,7 +5,7 @@
 Please report security vulnerabilities **privately** to the metasfresh Security Team. Do **not** report them in public issues, pull requests, discussions, forums or social media.
 
 - GitHub: https://github.com/metasfresh/metasfresh/security/advisories/new
-- E-mail: haitao.zheng@metasfresh.com
+- E-mail: security@metasfresh.com
 
 Include the affected branch and commit, steps to reproduce and a proof of concept.
 
