@@ -24,10 +24,21 @@
 --   Rendered on: AD_Tab 549669 (AD_Window 108 "Nutzer"), AD_Tab 541062 (AD_Window 53100 "Mein Profil").
 --   NOT affected: en_US sessions; any other language keeps its current value.
 --
--- Impact-analysis query (run read-only to confirm 572526's full usage set is the two tabs above):
---   SELECT tt.ad_tab_id, tt.name, w.ad_window_id, w.name
+-- AD_Element 572526 is a NAME-ONLY element (no ColumnName; 5504970 created it with no column
+-- binding), used only as a tab caption (AD_Tab.AD_Element_ID), with no AD_Field.AD_Name_ID usages.
+-- So the propagation below touches AD_Tab / AD_Tab_Trl only; AD_Column / AD_Field are not bound.
+-- Impact-analysis query (run read-only to confirm the full usage set; field/column rows expected empty):
+--   SELECT 'tab'    AS kind, tt.ad_tab_id AS id, tt.name, w.ad_window_id, w.name
 --     FROM ad_tab tt LEFT JOIN ad_window w ON w.ad_window_id = tt.ad_window_id
---    WHERE tt.ad_element_id = 572526;
+--    WHERE tt.ad_element_id = 572526
+--   UNION ALL
+--   SELECT 'field'  AS kind, f.ad_field_id, f.name, tt.ad_tab_id, tt.name
+--     FROM ad_field f LEFT JOIN ad_tab tt ON tt.ad_tab_id = f.ad_tab_id
+--    WHERE f.ad_name_id = 572526
+--   UNION ALL
+--   SELECT 'column' AS kind, c.ad_column_id, c.columnname, t.ad_table_id, t.tablename
+--     FROM ad_column c JOIN ad_table t ON t.ad_table_id = c.ad_table_id
+--    WHERE c.ad_element_id = 572526;
 
 -- 1) Ensure AD_Element_Trl rows exist for every system language AND the base language.
 --    No-op for a language that already has a row (NOT EXISTS guard); creates the base-language
