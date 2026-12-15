@@ -72,10 +72,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.adempiere.ad.table.api.AdTableId;
 import org.adempiere.ad.table.api.IADTableDAO;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.exceptions.DBException;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.util.DB;
 import org.compiere.util.DisplayType;
@@ -452,21 +454,33 @@ public class DebugRestController
 		return map;
 	}
 
+	/**
+	 * @return the spelling of the table name as it is in the application dictionary
+	 * @throws AdempiereException if there is no such table
+	 */
 	@NonNull
 	static String resolveTableName(@NonNull final String requestedTableName, @NonNull final IADTableDAO adTableDAO)
 	{
-		return requestedTableName;
+		final int adTableId = adTableDAO.retrieveTableId(requestedTableName);
+		if (adTableId <= 0)
+		{
+			throw new AdempiereException("Unknown table");
+		}
+		return adTableDAO.retrieveTableName(AdTableId.ofRepoId(adTableId));
 	}
 
 	@GetMapping("/stressTest/massCacheInvalidation")
 	public void stressTest_massCacheInvalidation(
-			@RequestParam(name = "tableName") @NonNull final String tableName,
+			@RequestParam(name = "tableName") @NonNull final String tableNameParam,
 			@RequestParam(name = "eventsCount", defaultValue = "1000") final int eventsCount,
 			@RequestParam(name = "batchSize", defaultValue = "10") final int batchSize)
 	{
 		userSession.assertLoggedIn();
 		Check.assumeGreaterThanZero(eventsCount, "eventsCount");
 		Check.assumeGreaterThanZero(batchSize, "batchSize");
+
+		final String tableName = resolveTableName(tableNameParam, Services.get(IADTableDAO.class));
+		final String keyColumnName = InterfaceWrapperHelper.getKeyColumnName(tableName);
 
 		final CacheMgt cacheMgt = CacheMgt.get();
 
@@ -490,7 +504,7 @@ public class DebugRestController
 			ResultSet rs = null;
 			try
 			{
-				pstmt = DB.prepareStatement("SELECT " + tableName + "_ID FROM " + tableName + " ORDER BY " + tableName + "_ID", ITrx.TRXNAME_None);
+				pstmt = DB.prepareStatement("SELECT " + keyColumnName + " FROM " + tableName + " ORDER BY " + keyColumnName, ITrx.TRXNAME_None);
 				rs = pstmt.executeQuery();
 				while (rs.next())
 				{

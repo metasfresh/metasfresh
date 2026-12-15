@@ -22,29 +22,72 @@
 
 package de.metas.ui.web.debug;
 
+import com.google.common.collect.ImmutableSet;
+import de.metas.security.IRoleDAO;
+import de.metas.security.RoleId;
+import de.metas.ui.web.login.exceptions.DebugAccessDeniedException;
 import de.metas.ui.web.session.UserSession;
+import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.web.cors.CorsUtils;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+/**
+ * Lets requests that are handled by a controller of the debug package (the package of {@link DebugRestController}) pass only
+ * if the user is logged in and has one of the {@link #ALLOWED_ROLE_IDS} assigned (regardless of the role the session is logged in with).
+ * The decision is made by the handler class, not by the request URL.
+ */
 @Component
 @RequiredArgsConstructor
 public class DebugEndpointsInterceptor implements HandlerInterceptor
 {
+	// roles whose holders may use the debug endpoints
+	private static final ImmutableSet<RoleId> ALLOWED_ROLE_IDS = ImmutableSet.of(RoleId.SYSTEM, RoleId.WEBUI);
+
+	private static final String DEBUG_PACKAGE_NAME = DebugRestController.class.getPackage().getName();
+
+	@NonNull private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
 	@NonNull private final UserSession userSession;
 
 	@Override
 	public boolean preHandle(@NonNull final HttpServletRequest request, @NonNull final HttpServletResponse response, @NonNull final Object handler)
 	{
+		if (CorsUtils.isPreFlightRequest(request) || !isDebugHandler(handler))
+		{
+			return true;
+		}
+
+		userSession.assertLoggedIn();
+		if (!hasAllowedRole())
+		{
+			throw new DebugAccessDeniedException();
+		}
+
 		return true;
+	}
+
+	private boolean hasAllowedRole()
+	{
+		return roleDAO.getUserRoleIds(userSession.getLoggedUserId())
+				.stream()
+				.anyMatch(ALLOWED_ROLE_IDS::contains);
+	}
+
+	private static boolean isDebugHandler(@NonNull final Object handler)
+	{
+		return handler instanceof HandlerMethod
+				&& isDebugHandlerType(((HandlerMethod)handler).getBeanType());
 	}
 
 	static boolean isDebugHandlerType(@NonNull final Class<?> handlerType)
 	{
-		return false;
+		final String packageName = handlerType.getPackage().getName();
+		return packageName.equals(DEBUG_PACKAGE_NAME) || packageName.startsWith(DEBUG_PACKAGE_NAME + ".");
 	}
 }

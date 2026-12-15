@@ -23,7 +23,10 @@
 package de.metas.ui.web.login.exceptions;
 
 import org.adempiere.exceptions.AdempiereException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
+@ResponseStatus(code = HttpStatus.FORBIDDEN)
 public class DebugAccessDeniedException extends AdempiereException
 {
 	private static final long serialVersionUID = 1L;

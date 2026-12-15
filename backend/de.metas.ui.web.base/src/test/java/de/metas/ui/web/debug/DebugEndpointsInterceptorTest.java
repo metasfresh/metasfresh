@@ -89,7 +89,7 @@ class DebugEndpointsInterceptorTest
 
 	private HandlerMethod otherHandler() throws NoSuchMethodException
 	{
-		return new HandlerMethod(this, DebugEndpointsInterceptorTest.class.getDeclaredMethod("otherHandler"));
+		return new HandlerMethod("a bean outside the debug package", String.class.getMethod("length"));
 	}
 
 	/** TC1: a user who has only some other role assigned is rejected before the controller runs. */

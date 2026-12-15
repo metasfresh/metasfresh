@@ -29,7 +29,6 @@ import org.springframework.web.servlet.mvc.annotation.ResponseStatusExceptionRes
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -49,6 +48,6 @@ class DebugAccessDeniedExceptionTest
 		new WebuiExceptionHandler().resolveException(request, response, new Object(), exception);
 		new ResponseStatusExceptionResolver().resolveException(request, response, new Object(), exception);
 
-		verify(response).sendError(org.mockito.ArgumentMatchers.eq(403), anyString());
+		verify(response).sendError(403);
 	}
 }
