@@ -1,0 +1,72 @@
+/*
+ * #%L
+ * de.metas.ui.web.base
+ * %%
+ * Copyright (C) 2026 metas GmbH
+ * %%
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation, either version 2 of the
+ * License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this program. If not, see
+ * <http://www.gnu.org/licenses/gpl-2.0.html>.
+ * #L%
+ */
+
+package de.metas.ui.web.debug;
+
+import org.adempiere.ad.table.api.AdTableId;
+import org.adempiere.ad.table.api.IADTableDAO;
+import org.adempiere.exceptions.AdempiereException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * The real {@link IADTableDAO} cannot tell "unknown" in unit-test mode (it invents a table for every name),
+ * so it is mocked here the way it behaves with the real dictionary: unknown name gives id -1, known names are matched ignoring case and surrounding blanks.
+ */
+class DebugRestControllerTableNameTest
+{
+	private final IADTableDAO adTableDAO = mock(IADTableDAO.class);
+
+	@BeforeEach
+	void init()
+	{
+		when(adTableDAO.retrieveTableId(org.mockito.ArgumentMatchers.anyString())).thenReturn(-1);
+		when(adTableDAO.retrieveTableId("C_BPartner")).thenReturn(291);
+		when(adTableDAO.retrieveTableId("c_bpartner")).thenReturn(291);
+		when(adTableDAO.retrieveTableName(AdTableId.ofRepoId(291))).thenReturn("C_BPartner");
+	}
+
+	/** TC4 */
+	@Test
+	void unknownOrMalformedName_isRejected()
+	{
+		for (final String name : new String[] { "no_such_table", "C_BPartner WHERE 1=1; --", "C_BPartner; DROP TABLE x", "", "   " })
+		{
+			assertThatThrownBy(() -> DebugRestController.resolveTableName(name, adTableDAO))
+					.as("name `%s`", name)
+					.isInstanceOf(AdempiereException.class);
+		}
+	}
+
+	/** TC5 */
+	@Test
+	void knownName_resolvesToTheDictionarySpelling()
+	{
+		assertThat(DebugRestController.resolveTableName("C_BPartner", adTableDAO)).isEqualTo("C_BPartner");
+		assertThat(DebugRestController.resolveTableName("c_bpartner", adTableDAO)).isEqualTo("C_BPartner");
+	}
+}

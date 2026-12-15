@@ -72,6 +72,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.adempiere.ad.table.api.IADTableDAO;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.exceptions.DBException;
@@ -449,6 +450,12 @@ public class DebugRestController
 		}
 
 		return map;
+	}
+
+	@NonNull
+	static String resolveTableName(@NonNull final String requestedTableName, @NonNull final IADTableDAO adTableDAO)
+	{
+		return requestedTableName;
 	}
 
 	@GetMapping("/stressTest/massCacheInvalidation")

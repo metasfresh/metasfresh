@@ -1,0 +1,190 @@
+/*
+ * #%L
+ * de.metas.ui.web.base
+ * %%
+ * Copyright (C) 2026 metas GmbH
+ * %%
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation, either version 2 of the
+ * License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this program. If not, see
+ * <http://www.gnu.org/licenses/gpl-2.0.html>.
+ * #L%
+ */
+
+package de.metas.ui.web.debug;
+
+import com.google.common.collect.ImmutableSet;
+import de.metas.security.IRoleDAO;
+import de.metas.security.RoleId;
+import de.metas.ui.web.login.exceptions.DebugAccessDeniedException;
+import de.metas.ui.web.login.exceptions.NotLoggedInException;
+import de.metas.ui.web.session.UserSession;
+import de.metas.user.UserId;
+import de.metas.util.Services;
+import org.adempiere.test.AdempiereTestHelper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.method.HandlerMethod;
+
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyZeroInteractions;
+import static org.mockito.Mockito.when;
+
+class DebugEndpointsInterceptorTest
+{
+	private static final UserId USER_ID = UserId.ofRepoId(100);
+	private static final RoleId OTHER_ROLE_ID = RoleId.ofRepoId(1000001);
+
+	private UserSession userSession;
+	private IRoleDAO roleDAO;
+	private DebugEndpointsInterceptor interceptor;
+	private final HttpServletRequest request = mock(HttpServletRequest.class);
+	private final HttpServletResponse response = mock(HttpServletResponse.class);
+
+	@BeforeEach
+	void init()
+	{
+		AdempiereTestHelper.get().init();
+
+		roleDAO = mock(IRoleDAO.class);
+		Services.registerService(IRoleDAO.class, roleDAO);
+
+		userSession = mock(UserSession.class);
+		when(userSession.getLoggedUserId()).thenReturn(USER_ID);
+
+		interceptor = new DebugEndpointsInterceptor(userSession);
+	}
+
+	private void givenAssignedRoles(final RoleId... roleIds)
+	{
+		when(roleDAO.getUserRoleIds(USER_ID)).thenReturn(ImmutableSet.copyOf(roleIds));
+	}
+
+	private HandlerMethod debugHandler() throws NoSuchMethodException
+	{
+		return new HandlerMethod(Mockito.mock(DebugRestController.class), DebugRestController.class.getMethod("isAllowDeprecatedRestAPI"));
+	}
+
+	private HandlerMethod otherHandler() throws NoSuchMethodException
+	{
+		return new HandlerMethod(this, DebugEndpointsInterceptorTest.class.getDeclaredMethod("otherHandler"));
+	}
+
+	/** TC1: a user who has only some other role assigned is rejected before the controller runs. */
+	@Test
+	void debugHandler_userWithOnlyOtherRole_isRejected() throws Exception
+	{
+		givenAssignedRoles(OTHER_ROLE_ID);
+
+		assertThatThrownBy(() -> interceptor.preHandle(request, response, debugHandler()))
+				.isInstanceOf(DebugAccessDeniedException.class);
+	}
+
+	/** TC1: the WebUI role is assigned to the user but the session is logged in with another role: allowed. */
+	@Test
+	void debugHandler_userWithWebuiRoleAssigned_isAllowed() throws Exception
+	{
+		givenAssignedRoles(OTHER_ROLE_ID, RoleId.WEBUI);
+		when(userSession.getLoggedRoleId()).thenReturn(OTHER_ROLE_ID);
+
+		assertThat(interceptor.preHandle(request, response, debugHandler())).isTrue();
+	}
+
+	/** TC1: the System role is assigned: allowed. */
+	@Test
+	void debugHandler_userWithSystemRoleAssigned_isAllowed() throws Exception
+	{
+		givenAssignedRoles(RoleId.SYSTEM);
+
+		assertThat(interceptor.preHandle(request, response, debugHandler())).isTrue();
+	}
+
+	/** TC1: not logged in gives the existing not-logged-in exception (HTTP 401) and no role is looked up. */
+	@Test
+	void debugHandler_notLoggedIn_throwsNotLoggedIn() throws Exception
+	{
+		Mockito.doThrow(new NotLoggedInException()).when(userSession).assertLoggedIn();
+
+		assertThatThrownBy(() -> interceptor.preHandle(request, response, debugHandler()))
+				.isInstanceOf(NotLoggedInException.class);
+		verifyZeroInteractions(roleDAO);
+	}
+
+	/** TC1: a handler outside the debug package is not checked at all. */
+	@Test
+	void otherHandler_isNotChecked() throws Exception
+	{
+		assertThat(interceptor.preHandle(request, response, otherHandler())).isTrue();
+
+		verifyZeroInteractions(roleDAO);
+		verifyZeroInteractions(userSession);
+	}
+
+	/** CORS pre-flight requests carry no session and are let through unchanged. */
+	@Test
+	void preFlightRequest_isNotChecked() throws Exception
+	{
+		when(request.getMethod()).thenReturn("OPTIONS");
+		when(request.getHeader("Origin")).thenReturn("http://example.invalid");
+		when(request.getHeader("Access-Control-Request-Method")).thenReturn("GET");
+
+		assertThat(interceptor.preHandle(request, response, debugHandler())).isTrue();
+
+		verifyZeroInteractions(roleDAO);
+	}
+
+	/** The role lookup is the one by assigned roles of the logged user. */
+	@Test
+	void debugHandler_looksUpRolesOfTheLoggedUser() throws Exception
+	{
+		givenAssignedRoles(RoleId.SYSTEM);
+
+		interceptor.preHandle(request, response, debugHandler());
+
+		verify(roleDAO).getUserRoleIds(USER_ID);
+	}
+
+	/** TC2: every @RestController found in the debug package is recognised, so a controller added later cannot escape the check. */
+	@Test
+	void everyRestControllerOfTheDebugPackage_isRecognised() throws Exception
+	{
+		final ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
+		scanner.addIncludeFilter(new AnnotationTypeFilter(RestController.class));
+
+		final Set<String> controllerClassNames = scanner.findCandidateComponents(DebugRestController.class.getPackage().getName())
+				.stream()
+				.map(BeanDefinition::getBeanClassName)
+				.collect(Collectors.toSet());
+
+		assertThat(controllerClassNames).contains(DebugRestController.class.getName());
+		for (final String className : controllerClassNames)
+		{
+			assertThat(DebugEndpointsInterceptor.isDebugHandlerType(Class.forName(className)))
+					.as("%s is recognised as debug handler", className)
+					.isTrue();
+		}
+		assertThat(DebugEndpointsInterceptor.isDebugHandlerType(UserSession.class)).isFalse();
+	}
+}
