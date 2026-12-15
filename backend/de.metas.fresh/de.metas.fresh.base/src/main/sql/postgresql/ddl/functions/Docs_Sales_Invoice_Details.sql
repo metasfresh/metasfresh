@@ -246,8 +246,9 @@ FROM C_InvoiceLine il
                           GROUP BY C_InvoiceLine_ID) piip ON il.C_InvoiceLine_ID = piip.C_InvoiceLine_ID
 
     -- Get Attributes
+    -- no name prefix if the value already carries its label: HU_BestBeforeDate's "MHD: " or a PrintValue_Override that is printed as both name and value (e.g. "AdR")
          LEFT OUTER JOIN
-     (SELECT STRING_AGG(att.at_Name || ': ' || att.ai_value, ', '
+     (SELECT STRING_AGG(CASE WHEN att.at_Value = 'HU_BestBeforeDate' OR att.at_Name = att.ai_value THEN att.ai_value ELSE COALESCE(att.at_Name || ': ', '') || att.ai_value END, ', '
                         ORDER BY LENGTH(ai_value)) AS Attributes,
              att.M_AttributeSetInstance_ID,
              il.C_InvoiceLine_ID

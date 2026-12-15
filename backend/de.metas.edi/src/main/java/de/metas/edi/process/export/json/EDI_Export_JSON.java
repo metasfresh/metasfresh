@@ -80,7 +80,7 @@ public abstract class EDI_Export_JSON extends PostgRESTProcessExecutor
 	@Override
 	protected final String afterPostgRESTCall()
 	{
-		final ReportResultData reportData = Check.assumeNotNull(getResult().getReportData(), "reportData shall not be null after successful invocation");
+		final ReportResultData reportData = Check.assumeNotNull(getResult().getSingleReportData(), "reportData shall not be null after successful invocation");
 
 		final I_EDI_Document_Extension record = loadRecordOutOfTrx();
 		// note that if it was called via API, then the result will also be in API_Response_Audit, but there it will be removed after some time

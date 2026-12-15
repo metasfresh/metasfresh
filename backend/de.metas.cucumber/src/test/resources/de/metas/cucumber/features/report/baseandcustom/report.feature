@@ -249,6 +249,8 @@ Feature: Jasper Report Tests
   Scenario: Order Checkup Warehouse Report Test
     # The resource type is created here, never taken as S_ResourceType_ID 1000000: this feature also runs
     # against customer databases (baseandcustom), which need not carry that record -> FK sresourcetype_sresource.
+    # Its UOM is HR (hour, the core time unit): a customer database may have deactivated other time units
+    # (e.g. Minute MJ), and the step takes only an active UOM -> "No UOM found for X12DE355=MJ".
     # The category identifier is kept short on purpose: its auto-generated Value is <identifier>_<timestamp>
     # and M_Product_Category.Value holds 40 characters, so a long identifier cuts the timestamp and the second
     # scenario collides with the first one (m_product_category_value).
@@ -257,7 +259,7 @@ Feature: Jasper Report Tests
       | resCat     |
     And metasfresh contains S_ResourceType:
       | S_ResourceType_ID.Identifier | Name                | Value               | M_Product_Category_ID.Identifier | UomCode | IsTimeSlot |
-      | checkupResourceType          | checkupResourceType | checkupResourceType | resCat                           | MJ      | false      |
+      | checkupResourceType          | checkupResourceType | checkupResourceType | resCat                           | HR      | false      |
     And create S_Resource:
       | Identifier   | S_ResourceType_ID   | IsManufacturingResource | ManufacturingResourceType | PlanningHorizon |
       | checkupPlant | checkupResourceType | Y                       | PT                        | 999             |
@@ -305,6 +307,8 @@ Feature: Jasper Report Tests
   Scenario: Order Checkup Plant Report Test
     # The resource type is created here, never taken as S_ResourceType_ID 1000000: this feature also runs
     # against customer databases (baseandcustom), which need not carry that record -> FK sresourcetype_sresource.
+    # Its UOM is HR (hour, the core time unit): a customer database may have deactivated other time units
+    # (e.g. Minute MJ), and the step takes only an active UOM -> "No UOM found for X12DE355=MJ".
     # The category identifier is kept short on purpose: its auto-generated Value is <identifier>_<timestamp>
     # and M_Product_Category.Value holds 40 characters, so a long identifier cuts the timestamp and the second
     # scenario collides with the first one (m_product_category_value).
@@ -313,7 +317,7 @@ Feature: Jasper Report Tests
       | resCat     |
     And metasfresh contains S_ResourceType:
       | S_ResourceType_ID.Identifier | Name                | Value               | M_Product_Category_ID.Identifier | UomCode | IsTimeSlot |
-      | checkupResourceType          | checkupResourceType | checkupResourceType | resCat                           | MJ      | false      |
+      | checkupResourceType          | checkupResourceType | checkupResourceType | resCat                           | HR      | false      |
     And create S_Resource:
       | Identifier   | S_ResourceType_ID   | IsManufacturingResource | ManufacturingResourceType | PlanningHorizon |
       | checkupPlant | checkupResourceType | Y                       | PT                        | 999             |

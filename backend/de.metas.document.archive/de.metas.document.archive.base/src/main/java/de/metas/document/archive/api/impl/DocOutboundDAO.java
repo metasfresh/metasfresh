@@ -58,6 +58,10 @@ import java.util.stream.Stream;
 
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 
+/**
+ * Repository Tables: C_Doc_Outbound_Log, C_Doc_Outbound_Log_Line
+ * Repository Cluster: DocOutboundDAO
+ */
 public class DocOutboundDAO implements IDocOutboundDAO
 {
 

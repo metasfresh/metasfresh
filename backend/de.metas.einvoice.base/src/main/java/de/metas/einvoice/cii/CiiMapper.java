@@ -96,7 +96,9 @@ import org.compiere.model.I_M_Product;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
 
+import com.google.common.annotations.VisibleForTesting;
 import javax.annotation.Nullable;
+import java.util.regex.Pattern;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -165,6 +167,9 @@ public class CiiMapper
 
 	/** CII date format code for yyyyMMdd (UNCL2379 code 102). */
 	private static final String DATE_FORMAT_102 = "102";
+
+	/** Matches ordinary, non-breaking (U+00A0), figure (U+2007) and narrow no-break (U+202F) spaces, tabs and other whitespace. */
+	private static final Pattern WHITESPACE = Pattern.compile("[\\s\\u00A0\\u2007\\u202F]+");
 
 	@NonNull private final IBPartnerDAO bPartnerDAO = Services.get(IBPartnerDAO.class);
 	@NonNull private final IInvoiceDAO invoiceDAO = Services.get(IInvoiceDAO.class);
@@ -608,6 +613,33 @@ public class CiiMapper
 
 	// ===== Seller trade party (BG-4/BG-5) =====
 
+	/**
+	 * BR-CO-09: a VAT identifier (BT-31, BT-48) must start with the ISO country prefix and must not contain blanks.
+	 * Users often type it with blanks (also non-breaking ones), so all whitespace is removed.
+	 *
+	 * @return the VAT-ID without whitespace, or {@code null} if nothing is left
+	 */
+	@Nullable
+	@VisibleForTesting
+	static String normalizeVATaxID(@Nullable final String vataxId)
+	{
+		if (vataxId == null)
+		{
+			return null;
+		}
+		final String normalized = stripAllWhitespace(vataxId);
+		return normalized.isEmpty() ? null : normalized;
+	}
+
+	/**
+	 * Removes ordinary, non-breaking (U+00A0), figure (U+2007) and narrow no-break (U+202F) spaces, tabs and other whitespace.
+	 */
+	@NonNull
+	private static String stripAllWhitespace(@NonNull final String value)
+	{
+		return WHITESPACE.matcher(value).replaceAll("");
+	}
+
 	private TradePartyType buildSellerParty(@NonNull final I_C_Invoice invoice)
 	{
 		final I_C_BPartner sellerBP = bPartnerDAO.retrieveOrgBPartner(
@@ -637,8 +669,8 @@ public class CiiMapper
 		}
 
 		// BT-31 VAT identifier (Umsatzsteuer-ID, scheme VA) — source: VATaxID
-		final String vataxId = sellerBP.getVATaxID();
-		if (vataxId != null && !vataxId.isEmpty())
+		final String vataxId = normalizeVATaxID(sellerBP.getVATaxID());
+		if (vataxId != null)
 		{
 			final TaxRegistrationType vatReg = new TaxRegistrationType();
 			final IDType vatId = new IDType();
@@ -848,10 +880,11 @@ public class CiiMapper
 			// BT-48 Buyer VAT identifier (Umsatzsteuer-ID, scheme VA).
 			// Source: the invoice snapshot BuyerVATaxID when present (tax-free intra-Community supply,
 			// frozen at completion so re-exports stay stable); otherwise the partner's VATaxID.
-			final String buyerVataxId = hasBuyerVatSnapshot(invoice)
-					? StringUtils.trimBlankToNull(invoice.getBuyerVATaxID())
-					: buyerBP.getVATaxID();
-			if (buyerVataxId != null && !buyerVataxId.isEmpty())
+			// Whitespace is removed in both cases (BR-CO-09 checks the first 2 chars for a country code).
+			final String buyerVataxId = normalizeVATaxID(hasBuyerVatSnapshot(invoice)
+					? invoice.getBuyerVATaxID()
+					: buyerBP.getVATaxID());
+			if (buyerVataxId != null)
 			{
 				final TaxRegistrationType vatReg = new TaxRegistrationType();
 				final IDType vatId = new IDType();
@@ -1243,8 +1276,9 @@ public class CiiMapper
 			final BankAccount bankAccount = bpBankAccountDAO.getDefaultBankAccount(sellerBPartnerId).orElse(null);
 			if (bankAccount != null)
 			{
-				final String candidateIban = bankAccount.getIBAN();
-				if (candidateIban != null && !candidateIban.trim().isEmpty())
+				// strip first: String.trim() keeps NBSP, so an NBSP-only IBAN would otherwise pass the emptiness check
+				final String candidateIban = bankAccount.getIBAN() != null ? stripAllWhitespace(bankAccount.getIBAN()) : null;
+				if (candidateIban != null && !candidateIban.isEmpty())
 				{
 					iban = candidateIban;
 				}
@@ -1323,9 +1357,11 @@ public class CiiMapper
 
 		final BPartnerId factorerBPartnerId = BPartnerId.ofRepoId(factorer.getC_BPartner_ID());
 		final BankAccount factorerBankAccount = bpBankAccountDAO.getDefaultBankAccount(factorerBPartnerId).orElse(null);
-		final String factorerIban = factorerBankAccount != null ? factorerBankAccount.getIBAN() : null;
+		final String rawFactorerIban = factorerBankAccount != null ? factorerBankAccount.getIBAN() : null;
+		// strip BEFORE the blank check: String.trim() keeps NBSP, so an NBSP-only IBAN must become empty to trigger the veto
+		final String factorerIban = rawFactorerIban != null ? stripAllWhitespace(rawFactorerIban) : null;
 
-		if (factorerIban == null || factorerIban.trim().isEmpty())
+		if (factorerIban == null || factorerIban.isEmpty())
 		{
 			throw new AdempiereException("Factorer C_BPartner_ID=" + factorer.getC_BPartner_ID()
 					+ " (AD_Org_ID=" + orgId.getRepoId() + ") has no default bank account with an IBAN; "
