@@ -31,6 +31,7 @@ import de.metas.ui.web.session.UserSession;
 import de.metas.user.UserId;
 import de.metas.util.Services;
 import org.adempiere.test.AdempiereTestHelper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -80,6 +81,12 @@ class DebugEndpointsInterceptorTest
 		when(userSessionProvider.getObject()).thenReturn(userSession);
 
 		interceptor = new DebugEndpointsInterceptor(userSessionProvider);
+	}
+
+	@AfterEach
+	void cleanUp()
+	{
+		Services.clear(); // drop the mocked IRoleDAO again (AdempiereTestHelper.init() clears the services in the same way before each test)
 	}
 
 	private void givenAssignedRoles(final RoleId... roleIds)

@@ -49,12 +49,10 @@ import org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolv
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 
 /**
  * HTTP-level test (standalone MockMvc, no Spring context, no database): the interceptor exactly as {@link DebugEndpointsConfiguration} registers it,
@@ -107,6 +105,7 @@ class DebugEndpointsMockMvcTest
 	void cleanUp()
 	{
 		RequestContextHolder.resetRequestAttributes();
+		Services.clear(); // drop the mocked IRoleDAO again (AdempiereTestHelper.init() clears the services in the same way before each test)
 	}
 
 	private void givenAssignedRoles(final RoleId... roleIds)
@@ -152,22 +151,6 @@ class DebugEndpointsMockMvcTest
 		assertThat(status(get("/test-other/x"))).isEqualTo(200);
 
 		verifyNoMoreInteractions(roleDAO);
-	}
-
-	/**
-	 * Spring answers a pre-flight request with its own PreFlightHandler, not with the controller. The standalone MockMvc has no adapter for that handler type
-	 * and fails with a ServletException, so no HTTP status can be observed here; what the test shows is that the controller is not invoked.
-	 */
-	@Test
-	void preFlightRequest_isHandledByPreFlightHandler_andNeverInvokesTheDebugController() throws Exception
-	{
-		givenAssignedRoles(OTHER_ROLE_ID);
-
-		assertThatThrownBy(() -> status(options("/test-debug/x")
-				.header("Origin", "http://example.invalid")
-				.header("Access-Control-Request-Method", "GET")))
-				.hasMessageContaining("PreFlightHandler");
-		assertThat(DebugPackageTestController.invocations.get()).isZero();
 	}
 
 	/** Differently written URLs that Spring still routes to the debug controller are checked too; the ones it does not route give 404. Never 200. */

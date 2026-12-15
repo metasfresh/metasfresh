@@ -33,6 +33,7 @@ import org.adempiere.test.AdempiereTestHelper;
 import org.adempiere.ad.table.api.AdTableId;
 import org.adempiere.ad.table.api.IADTableDAO;
 import org.adempiere.exceptions.AdempiereException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -63,6 +64,12 @@ class DebugRestControllerTableNameTest
 		when(adTableDAO.retrieveTableId("C_BPartner")).thenReturn(291);
 		when(adTableDAO.retrieveTableId("c_bpartner")).thenReturn(291);
 		when(adTableDAO.retrieveTableName(AdTableId.ofRepoId(291))).thenReturn("C_BPartner");
+	}
+
+	@AfterEach
+	void cleanUp()
+	{
+		Services.clear(); // drop the mocked IADTableDAO again (AdempiereTestHelper.init() clears the services in the same way before each test)
 	}
 
 	/** TC4 */
