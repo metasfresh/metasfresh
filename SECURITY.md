@@ -9,7 +9,7 @@ Please report security vulnerabilities **privately** to the metasfresh Security 
 
 Include the affected branch and commit, steps to reproduce and a proof of concept.
 
-This policy also covers the extensions we provide to customers. For these, we inform the affected customers directly instead of publishing a public advisory.
+This policy also covers the non-public customizations. For vulnerabilities there, we inform the affected customers directly instead of publishing a public advisory.
 
 ## Supported versions
 
