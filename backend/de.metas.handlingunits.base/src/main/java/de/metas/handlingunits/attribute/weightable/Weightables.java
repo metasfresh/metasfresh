@@ -1,5 +1,6 @@
 package de.metas.handlingunits.attribute.weightable;
 
+import com.google.common.collect.ImmutableSet;
 import de.metas.handlingunits.attribute.storage.IAttributeStorage;
 import lombok.NonNull;
 import lombok.experimental.UtilityClass;
@@ -36,6 +37,8 @@ public class Weightables
 	public static final AttributeCode ATTR_WeightNet = AttributeCode.ofString("WeightNet");
 	public static final AttributeCode ATTR_WeightTare = AttributeCode.ofString("WeightTare");
 	public static final AttributeCode ATTR_WeightTareAdjust = AttributeCode.ofString("WeightTareAdjust");
+
+	public static final ImmutableSet<AttributeCode> WEIGHT_ATTRIBUTES = ImmutableSet.of(ATTR_WeightGross, ATTR_WeightNet, ATTR_WeightTare, ATTR_WeightTareAdjust);
 
 	/**
 	 * Boolean property which if set, it will allow user to change weights but ONLY on VHU level
@@ -84,10 +87,6 @@ public class Weightables
 
 	public static boolean isWeightableAttribute(@NonNull final AttributeCode attributeCode)
 	{
-		return Weightables.ATTR_WeightGross.equals(attributeCode)
-				|| Weightables.ATTR_WeightNet.equals(attributeCode)
-				|| Weightables.ATTR_WeightTare.equals(attributeCode)
-				|| Weightables.ATTR_WeightTareAdjust.equals(attributeCode);
-
+		return WEIGHT_ATTRIBUTES.contains(attributeCode);
 	}
 }
