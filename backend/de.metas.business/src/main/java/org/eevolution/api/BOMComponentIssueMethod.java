@@ -39,7 +39,8 @@ public enum BOMComponentIssueMethod implements ReferenceListAwareEnum
 	Issue(X_PP_Product_BOMLine.ISSUEMETHOD_Issue),
 	Backflush(X_PP_Product_BOMLine.ISSUEMETHOD_Backflush),
 	FloorStock(X_PP_Product_BOMLine.ISSUEMETHOD_FloorStock),
-	IssueOnlyForReceived(X_PP_Product_BOMLine.ISSUEMETHOD_IssueOnlyForReceived);
+	IssueOnlyForReceived(X_PP_Product_BOMLine.ISSUEMETHOD_IssueOnlyForReceived),
+	ReceiveAsIssued(X_PP_Product_BOMLine.ISSUEMETHOD_ReceiveAsIssued);
 
 	public static final int AD_REFERENCE_ID = X_PP_Product_BOMLine.ISSUEMETHOD_AD_Reference_ID;
 
@@ -70,4 +71,27 @@ public enum BOMComponentIssueMethod implements ReferenceListAwareEnum
 	}
 
 	public boolean isIssueOnlyForReceived() {return this == IssueOnlyForReceived;}
+
+	public boolean isReceiveAsIssued() {return this == ReceiveAsIssued;}
+
+	/**
+	 * @return whether a BOM line of the given component type may carry this issue method:
+	 * "Receive as issued" only on co-/by-products, "Issue only for what was received" on everything but co-/by-products,
+	 * all other methods on every type.
+	 */
+	public boolean isAllowedFor(@NonNull final BOMComponentType componentType)
+	{
+		if (this == ReceiveAsIssued)
+		{
+			return componentType.isByOrCoProduct();
+		}
+		else if (this == IssueOnlyForReceived)
+		{
+			return !componentType.isByOrCoProduct();
+		}
+		else
+		{
+			return true;
+		}
+	}
 }
