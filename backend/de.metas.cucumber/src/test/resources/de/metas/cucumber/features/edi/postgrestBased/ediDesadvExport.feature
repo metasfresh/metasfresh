@@ -2030,3 +2030,350 @@ Feature: EDI DESADV export via postgREST
       | Ticked   | 0027654301 | true   |
       | Unticked | 0027654302 | false  |
 
+
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
+  Scenario: DESADV header of an EDI-channel order carries the order's reference and flag true
+    Given metasfresh contains C_BPartners without locations:
+      | Identifier  | IsCustomer | IsVendor | M_PricingSystem_ID |
+      | customerGln | Y          | N        | pricingSystem      |
+    And metasfresh contains C_BPartner_EDI_Setting:
+      | C_BPartner_ID | IsEdiDesadvRecipient | EdiDesadvRecipientGLN | Identifier                  |
+      | customerGln   | true                 | 1234567890            | edi_setting_postgrest_gln_1 |
+    And metasfresh contains C_BPartner_Locations:
+      | Identifier          | C_BPartner_ID | IsShipToDefault | IsBillToDefault | GLN           |
+      | customerGlnLocation | customerGln   | Y               | Y               | 4337010332091 |
+    And metasfresh contains M_Products:
+      | Identifier | Name                   |
+      | product    | desadvPoRefD1H1Product |
+    And metasfresh contains M_ProductPrices
+      | Identifier | M_PriceList_Version_ID.Identifier | M_Product_ID.Identifier | PriceStd | C_UOM_ID.X12DE355 | C_TaxCategory_ID.InternalName |
+      | pp_product | salesPLV                          | product                 | 5.00     | PCE               | Normal                        |
+    And metasfresh contains M_HU_PI:
+      | M_HU_PI_ID |
+      | huPI_LU    |
+      | huPI_TU    |
+    And metasfresh contains M_HU_PI_Version:
+      | M_HU_PI_Version_ID | M_HU_PI_ID | HU_UnitType | IsCurrent |
+      | huPIV_LU           | huPI_LU    | LU          | Y         |
+      | huPIV_TU           | huPI_TU    | TU          | Y         |
+    And metasfresh contains M_HU_PI_Item:
+      | M_HU_PI_Item_ID.Identifier | M_HU_PI_Version_ID | Qty | ItemType | Included_HU_PI_ID |
+      | huPI_Item_LU               | huPIV_LU           | 10  | HU       | huPI_TU           |
+      | huPI_Item_TU               | huPIV_TU           | 0   | PM       |                   |
+    And metasfresh contains M_HU_PI_Item_Product:
+      | M_HU_PI_Item_Product_ID | REST.Context | M_HU_PI_Item_ID | M_Product_ID | Qty | ValidFrom  |
+      | huPIP                   | huPIP_ID     | huPI_Item_TU    | product      | 10  | 2025-01-01 |
+    When a 'POST' request with the below payload is sent to the metasfresh REST-API 'api/v2/orders/sales/candidates/bulk' and fulfills with '201' status code
+  """
+{
+    "requests": [
+        {
+            "orgCode": "001",
+            "externalHeaderId": "desadvPoRefHeaderH1",
+            "externalLineId": "desadvPoRefHeaderH1_1",
+            "externalSystemCode": "Shopware6",
+            "dataSource": "int-DEST.de.metas.edi.eddyson",
+            "bpartner": {
+                "bpartnerIdentifier": "gln-4337010332091",
+                "bpartnerLocationIdentifier": "gln-4337010332091"
+            },
+            "dateRequired": "2025-05-16",
+            "dateOrdered": "2025-05-15",
+            "orderDocType": "SalesOrder",
+            "paymentTerm": "val-1000002",
+            "productIdentifier": "val-desadvPoRefD1H1Product",
+            "packingMaterialId": @huPIP_ID@,
+            "qty": 1,
+            "currencyCode": "EUR",
+            "discount": 0,
+            "poReference": "0021234581",
+            "deliveryViaRule": "S",
+            "deliveryRule": "F"
+        }
+    ]
+}
+"""
+    And process metasfresh response JsonOLCandCreateBulkResponse
+      | C_OLCand_ID.Identifier |
+      | olCand_1               |
+    And a 'PUT' request with the below payload is sent to the metasfresh REST-API 'api/v2/orders/sales/candidates/process' and fulfills with '200' status code
+"""
+{
+    "externalHeaderId": "desadvPoRefHeaderH1",
+    "externalSystemCode": "Shopware6",
+    "ship": false,
+    "invoice": false,
+    "closeOrder": false
+}
+"""
+    And process metasfresh response
+      | C_Order_ID.Identifier |
+      | order_1               |
+    And validate the created orders
+      | C_Order_ID.Identifier | POReference | processed | DocStatus |
+      | order_1               | 0021234581       | true      | CO        |
+    And validate the created order lines
+      | C_OrderLine_ID.Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyOrdered |
+      | ol_1                      | order_1               | product                 | 10         |
+    And wait until de.metas.material rabbitMQ queue is empty or throw exception after 5 minutes
+    And after not more than 180s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute | QtyToDeliver |
+      | ss_1       | ol_1                      | N             | 10           |
+    And 'generate shipments' process is invoked individually for each M_ShipmentSchedule
+      | M_ShipmentSchedule_ID.Identifier | QuantityType | IsCompleteShipments | IsShipToday |
+      | ss_1                             | D            | true                | false       |
+    And after not more than 180s, M_InOut is found:
+      | M_ShipmentSchedule_ID.Identifier | M_InOut_ID.Identifier | REST.Context.M_InOut_ID |
+      | ss_1                             | shipment_1            | shipment_ID             |
+    And the following API_Audit_Config records are created:
+      | Identifier | SeqNo | OPT.Method | OPT.PathPrefix   | IsForceProcessedAsync | IsSynchronousAuditLoggingEnabled | IsWrapApiResponse |
+      | c_1        | 10    | GET        | api/v2/processes | N                     | Y                                | N                 |
+    And add HTTP headers
+      | Key          | Value                          |
+      | Content-Type | application/json;charset=UTF-8 |
+      | accept       | application/json;charset=UTF-8 |
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/M_InOut_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "M_InOut_ID",
+      "value": "@shipment_ID@"
+    }
+  ]
+}
+    """
+    Then the metasfresh REST-API responds with
+    """
+[
+  {
+    "metasfresh_DESADV": {
+      "Version": "0.3",
+      "Order_POReference": "0021234581",
+      "Order_IsPOReferenceBuyerOrderNo": true,
+      "Packings": [ { "LineItems": [ { "DesadvLine": { "Order_POReference": "0021234581", "Order_IsPOReferenceBuyerOrderNo": true } } ] } ]
+    }
+  }
+]
+    """
+
+
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
+  Scenario: DESADV header over two orders in one DESADV shows their common reference and is empty once the references differ
+    Given temporarily set sys config boolean value false for sys config 'de.metas.edi.desadv.MatchUsingC_Order_ID'
+    And metasfresh is configured for One-DESADV-Per-ORDERS
+    And metasfresh contains M_Products:
+      | Identifier | Name                 |
+      | product    | desadvHdrProductH2 |
+    And metasfresh contains M_ProductPrices
+      | Identifier | M_PriceList_Version_ID.Identifier | M_Product_ID.Identifier | PriceStd | C_UOM_ID.X12DE355 | C_TaxCategory_ID.InternalName |
+      | pp_product | salesPLV                          | product                 | 5.00     | PCE               | Normal                        |
+    And metasfresh contains M_HU_PI:
+      | M_HU_PI_ID |
+      | huPI_LU    |
+      | huPI_TU    |
+    And metasfresh contains M_HU_PI_Version:
+      | M_HU_PI_Version_ID | M_HU_PI_ID | HU_UnitType | IsCurrent |
+      | huPIV_LU           | huPI_LU    | LU          | Y         |
+      | huPIV_TU           | huPI_TU    | TU          | Y         |
+    And metasfresh contains M_HU_PI_Item:
+      | M_HU_PI_Item_ID.Identifier | M_HU_PI_Version_ID | Qty | ItemType | Included_HU_PI_ID |
+      | huPI_Item_LU               | huPIV_LU           | 10  | HU       | huPI_TU           |
+      | huPI_Item_TU               | huPIV_TU           | 0   | PM       |                   |
+    And metasfresh contains M_HU_PI_Item_Product:
+      | M_HU_PI_Item_Product_ID | REST.Context | M_HU_PI_Item_ID | M_Product_ID | Qty | ValidFrom  |
+      | huPIP                   | huPIP_ID     | huPI_Item_TU    | product      | 10  | 2025-01-01 |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | DatePromised | POReference |
+      | order_A    | true    | customer1     | 2025-05-15  | 2025-05-16Z  | 0021234582  |
+      | order_B    | true    | customer1     | 2025-05-15  | 2025-05-16Z  | 0021234582  |
+    And update order
+      | C_Order_ID.Identifier | IsPOReferenceBuyerOrderNo |
+      | order_A               | true                      |
+      | order_B               | true                      |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | M_HU_PI_Item_Product_ID.Identifier |
+      | ol_A       | order_A               | product                 | 10         | huPIP                              |
+      | ol_B       | order_B               | product                 | 20         | huPIP                              |
+    And the order identified by order_A is completed
+    And the order identified by order_B is completed
+    And EDI_Desadv is found:
+      | EDI_Desadv_ID.Identifier | C_BPartner_ID.Identifier | C_Order_ID.Identifier | EDI_ExportStatus | REST.Context |
+      | desadv_A                 | customer1                | order_A               | P                | desadv_A_ID  |
+    And EDI_Desadv is found:
+      | EDI_Desadv_ID.Identifier | C_BPartner_ID.Identifier | C_Order_ID.Identifier | EDI_ExportStatus | REST.Context |
+      | desadv_B                 | customer1                | order_B               | P                | desadv_B_ID  |
+    And wait until de.metas.material rabbitMQ queue is empty or throw exception after 5 minutes
+    And after not more than 180s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute | QtyToDeliver |
+      | ss_A       | ol_A                      | N             | 10           |
+      | ss_B       | ol_B                      | N             | 20           |
+    When 'generate shipments' process is invoked with QuantityType=D, IsCompleteShipments=true and IsShipToday=false
+      | M_ShipmentSchedule_ID |
+      | ss_A                  |
+      | ss_B                  |
+    Then after not more than 180s, M_InOut is found:
+      | M_ShipmentSchedule_ID | M_InOut_ID  | REST.Context.M_InOut_ID |
+      | ss_A                  | shipment_AB | shipment_ID             |
+
+    # same reference on both orders: one DESADV element, header reference and flag true
+    And the following API_Audit_Config records are created:
+      | Identifier | SeqNo | OPT.Method | OPT.PathPrefix   | IsForceProcessedAsync | IsSynchronousAuditLoggingEnabled | IsWrapApiResponse |
+      | c_1        | 10    | GET        | api/v2/processes | N                     | Y                                | N                 |
+    And add HTTP headers
+      | Key          | Value                          |
+      | Content-Type | application/json;charset=UTF-8 |
+      | accept       | application/json;charset=UTF-8 |
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/M_InOut_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "M_InOut_ID",
+      "value": "@shipment_ID@"
+    }
+  ]
+}
+    """
+    Then the metasfresh REST-API responds with
+    """
+[
+  {
+    "metasfresh_DESADV": {
+      "EDI_Desadv_ID": @desadv_A_ID@,
+      "Order_POReference": "0021234582",
+      "Order_IsPOReferenceBuyerOrderNo": true,
+      "Packings": [
+        { "LineItems": [ { "DesadvLine": { "Order_POReference": "0021234582", "Order_IsPOReferenceBuyerOrderNo": true } } ] },
+        { "LineItems": [ { "DesadvLine": { "Order_POReference": "0021234582", "Order_IsPOReferenceBuyerOrderNo": true } } ] }
+      ]
+    }
+  }
+]
+    """
+
+    # the customer changes the reference of order B: the lines now carry two references, the header reference is empty
+    When update order
+      | C_Order_ID.Identifier | POReference |
+      | order_B               | 0021234583  |
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/M_InOut_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "M_InOut_ID",
+      "value": "@shipment_ID@"
+    }
+  ]
+}
+    """
+    Then the metasfresh REST-API responds with
+    """
+[
+  {
+    "metasfresh_DESADV": {
+      "EDI_Desadv_ID": @desadv_A_ID@,
+      "Order_POReference": null,
+      "Order_IsPOReferenceBuyerOrderNo": false,
+      "Packings": [
+        { "LineItems": [ { "DesadvLine": { "Order_POReference": "0021234582", "Order_IsPOReferenceBuyerOrderNo": true } } ] },
+        { "LineItems": [ { "DesadvLine": { "Order_POReference": "0021234583", "Order_IsPOReferenceBuyerOrderNo": false } } ] }
+      ]
+    }
+  }
+]
+    """
+
+
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
+  Scenario: DESADV header keeps the DESADV's reference and flag false once the order's reference is cleared
+    Given metasfresh is configured for One-DESADV-Per-ORDERS
+    And metasfresh contains M_Products:
+      | Identifier | Name                 |
+      | product    | desadvHdrProductH3 |
+    And metasfresh contains M_ProductPrices
+      | Identifier | M_PriceList_Version_ID.Identifier | M_Product_ID.Identifier | PriceStd | C_UOM_ID.X12DE355 | C_TaxCategory_ID.InternalName |
+      | pp_product | salesPLV                          | product                 | 5.00     | PCE               | Normal                        |
+    And metasfresh contains M_HU_PI:
+      | M_HU_PI_ID |
+      | huPI_LU    |
+      | huPI_TU    |
+    And metasfresh contains M_HU_PI_Version:
+      | M_HU_PI_Version_ID | M_HU_PI_ID | HU_UnitType | IsCurrent |
+      | huPIV_LU           | huPI_LU    | LU          | Y         |
+      | huPIV_TU           | huPI_TU    | TU          | Y         |
+    And metasfresh contains M_HU_PI_Item:
+      | M_HU_PI_Item_ID.Identifier | M_HU_PI_Version_ID | Qty | ItemType | Included_HU_PI_ID |
+      | huPI_Item_LU               | huPIV_LU           | 10  | HU       | huPI_TU           |
+      | huPI_Item_TU               | huPIV_TU           | 0   | PM       |                   |
+    And metasfresh contains M_HU_PI_Item_Product:
+      | M_HU_PI_Item_Product_ID | REST.Context | M_HU_PI_Item_ID | M_Product_ID | Qty | ValidFrom  |
+      | huPIP                   | huPIP_ID     | huPI_Item_TU    | product      | 10  | 2025-01-01 |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | DatePromised | POReference |
+      | order_1    | true    | customer1     | 2025-05-15  | 2025-05-16Z  | 0021234584  |
+    And update order
+      | C_Order_ID.Identifier | IsPOReferenceBuyerOrderNo |
+      | order_1               | true                      |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | M_HU_PI_Item_Product_ID.Identifier |
+      | ol_1       | order_1               | product                 | 10         | huPIP                              |
+    And the order identified by order_1 is completed
+    And EDI_Desadv is found:
+      | EDI_Desadv_ID.Identifier | C_BPartner_ID.Identifier | C_Order_ID.Identifier | EDI_ExportStatus | REST.Context |
+      | desadv_1                 | customer1                | order_1               | P                | desadv_1_ID  |
+    And wait until de.metas.material rabbitMQ queue is empty or throw exception after 5 minutes
+    And after not more than 180s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute | QtyToDeliver |
+      | ss_1       | ol_1                      | N             | 10           |
+    And 'generate shipments' process is invoked individually for each M_ShipmentSchedule
+      | M_ShipmentSchedule_ID.Identifier | QuantityType | IsCompleteShipments | IsShipToday |
+      | ss_1                             | D            | true                | false       |
+    And after not more than 180s, M_InOut is found:
+      | M_ShipmentSchedule_ID.Identifier | M_InOut_ID.Identifier | REST.Context.M_InOut_ID |
+      | ss_1                             | shipment_1            | shipment_ID             |
+
+    # the customer clears the reference of the order: the line functions read the live order, so no line carries a reference
+    When update order
+      | C_Order_ID.Identifier | POReference |
+      | order_1               | null        |
+    And the following API_Audit_Config records are created:
+      | Identifier | SeqNo | OPT.Method | OPT.PathPrefix   | IsForceProcessedAsync | IsSynchronousAuditLoggingEnabled | IsWrapApiResponse |
+      | c_1        | 10    | GET        | api/v2/processes | N                     | Y                                | N                 |
+    And add HTTP headers
+      | Key          | Value                          |
+      | Content-Type | application/json;charset=UTF-8 |
+      | accept       | application/json;charset=UTF-8 |
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/M_InOut_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "M_InOut_ID",
+      "value": "@shipment_ID@"
+    }
+  ]
+}
+    """
+    Then the metasfresh REST-API responds with
+    """
+[
+  {
+    "metasfresh_DESADV": {
+      "EDI_Desadv_ID": @desadv_1_ID@,
+      "Order_POReference": "0021234584",
+      "Order_IsPOReferenceBuyerOrderNo": false,
+      "Packings": [ { "LineItems": [ { "DesadvLine": { "Order_POReference": null, "Order_IsPOReferenceBuyerOrderNo": false } } ] } ]
+    }
+  }
+]
+    """

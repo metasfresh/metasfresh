@@ -762,7 +762,7 @@ public class C_Order_StepDef
 	 *   <li>{@code LC_Date}</li>
 	 *   <li>{@code POReference} – the customer's purchase-order reference; a {@code @Date@} placeholder
 	 *       in the value is resolved to the current timestamp, so a scenario can keep it unique across
-	 *       repeated local runs</li>
+	 *       repeated local runs; the {@code null} token clears the reference</li>
 	 *   <li>{@code IsPOReferenceBuyerOrderNo} – boolean; set in the same save as a {@code POReference}
 	 *       change when both columns are given</li>
 	 * </ul>
@@ -810,8 +810,11 @@ public class C_Order_StepDef
 		tableRow.getAsOptionalInstant(I_C_Order.COLUMNNAME_LC_Date)
 				.ifPresent(expected -> order.setLC_Date(Timestamp.from(expected)));
 		// getAsOptionalName (not ...String) so that a @Date@ placeholder in the value is resolved
-		tableRow.getAsOptionalName(COLUMNNAME_POReference)
-				.ifPresent(order::setPOReference);
+		tableRow.getAsOptionalString(COLUMNNAME_POReference)
+				.ifPresent(poReference -> order.setPOReference(
+						DataTableUtil.isNullPlaceholder(poReference)
+								? null
+								: tableRow.getAsOptionalName(COLUMNNAME_POReference).orElse(null)));
 		tableRow.getAsOptionalBoolean(I_C_Order.COLUMNNAME_IsPOReferenceBuyerOrderNo)
 				.ifPresent(order::setIsPOReferenceBuyerOrderNo);
 		saveRecord(order);
