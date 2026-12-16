@@ -32,6 +32,7 @@ import lombok.NonNull;
 import org.adempiere.mm.attributes.AttributeCode;
 import org.adempiere.mm.attributes.api.IAttributeSet;
 import org.adempiere.mm.attributes.api.ImmutableAttributeSet;
+import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Attribute;
 
 import javax.annotation.Nullable;
@@ -132,4 +133,10 @@ public interface IHUAttributesBL extends ISingletonService
 	IAttributeValue getAttributeValue(@NonNull I_M_HU hu, @NonNull AttributeCode attributeCode);
 
 	Optional<IAttributeValue> getAttributeValueIfExists(@NonNull I_M_HU hu, @NonNull AttributeCode attributeCode);
+
+	/**
+	 * @return true if a quantity that a document adds to an HU, or takes out of it, changes the HU's weight by quantity x product weight;
+	 * false if the product has no net weight, so the HU's weight changes only by transferring the weight attributes
+	 */
+	boolean isHUWeightCalculatedFromProduct(@NonNull ProductId productId, @NonNull I_C_UOM qtyUOM);
 }

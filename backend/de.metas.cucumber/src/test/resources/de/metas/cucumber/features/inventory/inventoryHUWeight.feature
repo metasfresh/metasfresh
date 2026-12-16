@@ -5,8 +5,8 @@
 Feature: The weight of an HU follows its counted quantity
 ## F5010: Inventory
 
-  An inventory that lowers or raises the quantity of an HU moves the weight of the changed quantity exactly once.
-  Reversing the inventory brings the HU back to the weight it had before.
+  Product with a weight: the changed quantity times the product's weight is added to the HU or taken out of it, exactly once.
+  Product without a weight: a lowered HU gives its weight away in proportion to the quantity.
 
   Background:
     Given infrastructure and metasfresh are running
@@ -59,6 +59,15 @@ Feature: The weight of an HU follows its counted quantity
         ]
       }
       """
+    And metasfresh contains M_AttributeSetInstance with identifier "asiWithWeight":
+      """
+      {
+        "attributeInstances": [
+          { "attributeCode": "Lot-Nummer", "valueStr": "L1" },
+          { "attributeCode": "WeightNet", "valueNumber": 45 }
+        ]
+      }
+      """
 
 # ##############################################################################################################################
 # ##############################################################################################################################
@@ -72,6 +81,7 @@ Feature: The weight of an HU follows its counted quantity
       | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
       | hu      | WeightNet            | 72.000      |
       | hu      | WeightTare           | 1.800       |
+      | hu      | WeightGross          | 73.800      |
 
     When metasfresh contains M_Inventories:
       | M_Inventory_ID | M_Warehouse_ID | MovementDate |
@@ -133,10 +143,42 @@ Feature: The weight of an HU follows its counted quantity
 
     Examples:
       | Product  | WeightStart | QtyCount | WeightAfter |
-      | product  | 75.000      | 90       | 56.250      |
+      | product  | 75.000      | 0        | 3.000       |
+      | product  | 75.000      | 90       | 57.000      |
       | product  | 75.000      | 150      | 93.000      |
+      | noWeight | 72.000      | 0        | 0.000       |
       | noWeight | 72.000      | 90       | 54.000      |
-      | noWeight | 72.000      | 150      | 72.000      |
+
+
+# ##############################################################################################################################
+# ##############################################################################################################################
+# ##############################################################################################################################
+
+  Scenario Outline: A weight that is already on the inventory line is not added to the HU when counting from 120 PCE to <QtyCount> PCE, nor when reversing
+    Given metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID |
+      | initial        | warehouse      | 2026-04-29   | product      | 0 PCE   | 120 PCE  | hu      |
+
+    When metasfresh contains M_Inventories:
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate |
+      | count          | warehouse      | 2026-04-29   |
+    And metasfresh contains M_InventoriesLines:
+      | M_Inventory_ID | M_Product_ID | QtyBook | QtyCount       | M_HU_ID | M_AttributeSetInstance_ID |
+      | count          | product      | 120 PCE | <QtyCount> PCE | hu      | asiWithWeight             |
+    And complete inventory with inventoryIdentifier 'count'
+    Then M_HU_Attribute is validated
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | hu      | WeightNet            | <WeightNet> |
+
+    When the inventory identified by count is reversed
+    Then M_HU_Attribute is validated
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | hu      | WeightNet            | 72.000      |
+
+    Examples:
+      | QtyCount | WeightNet |
+      | 90       | 54.000    |
+      | 150      | 90.000    |
 
 
 # ##############################################################################################################################
@@ -159,12 +201,14 @@ Feature: The weight of an HU follows its counted quantity
       | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
       | hu      | WeightNet            | 54.000      |
       | hu      | WeightTare           | 1.350       |
+      | hu      | WeightGross          | 55.350      |
 
     When the inventory identified by count is reversed
     Then M_HU_Attribute is validated
       | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
       | hu      | WeightNet            | 72.000      |
       | hu      | WeightTare           | 1.800       |
+      | hu      | WeightGross          | 73.800      |
 
     Examples:
       | NetInASI | TareInASI |
@@ -176,13 +220,23 @@ Feature: The weight of an HU follows its counted quantity
 # ##############################################################################################################################
 # ##############################################################################################################################
 
-  Scenario: Counting a pallet lower changes its weight once
-    Given metasfresh contains single line completed inventories
+  Scenario: Counting a pallet lower changes its weight once and keeps its WeightTareAdjust
+    Given metasfresh contains M_HU_PI_Attribute:
+      | M_HU_PI_Version_ID | M_Attribute.Value |
+      | LU_version         | WeightTareAdjust  |
+    And metasfresh contains single line completed inventories
       | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_PI_Item_Product_ID | M_LU_HU_PI_ID | M_HU_ID |
       | initial        | warehouse      | 2026-04-29   | product      | 0 PCE   | 400 PCE  | TUx10                   | LU            | lu      |
+    And M_HU_Attribute is changed
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | lu      | WeightTareAdjust     | 2.000       |
+      | lu      | WeightGross          | 248.000     |
     And M_HU_Attribute is validated
       | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
       | lu      | WeightNet            | 240.000     |
+      | lu      | WeightTare           | 6.000       |
+      | lu      | WeightTareAdjust     | 2.000       |
+      | lu      | WeightGross          | 248.000     |
 
     When metasfresh contains single line completed inventories
       | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID | M_AttributeSetInstance_ID |
@@ -190,6 +244,37 @@ Feature: The weight of an HU follows its counted quantity
     Then M_HU_Attribute is validated
       | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
       | lu      | WeightNet            | 180.000     |
+      | lu      | WeightTare           | 4.500       |
+      | lu      | WeightTareAdjust     | 2.000       |
+      | lu      | WeightGross          | 186.500     |
+
+
+# ##############################################################################################################################
+# ##############################################################################################################################
+# ##############################################################################################################################
+
+  Scenario Outline: An inventory in a unit that the product cannot be converted to is refused when counting <CountedHU>, and no HU changes
+    Given metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID |
+      | initial        | warehouse      | 2026-04-29   | product      | 0 PCE   | 120 PCE  | hu      |
+    And metasfresh contains M_Inventories:
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate |
+      | count          | warehouse      | 2026-04-29   |
+    And metasfresh contains M_InventoriesLines:
+      | M_Inventory_ID | M_Product_ID | QtyBook   | QtyCount   | M_HU_ID     |
+      | count          | product      | <QtyBook> | <QtyCount> | <CountedHU> |
+    Then the inventory identified by count cannot be completed because of AD_Message NoUOMConversion
+    And validate M_HU_Storage:
+      | M_HU_ID | M_Product_ID | Qty |
+      | hu      | product      | 120 |
+    And M_HU_Attribute is validated
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | hu      | WeightNet            | 72.000      |
+
+    Examples:
+      | CountedHU | QtyBook | QtyCount |
+      | newHU     | 0 LTR   | 90 LTR   |
+      | hu        | 120 LTR | 90 LTR   |
 
 
 # ##############################################################################################################################
@@ -219,24 +304,26 @@ Feature: The weight of an HU follows its counted quantity
       | hu1     | product      | <QtyCount1> |
       | hu2     | product      | <QtyCount2> |
     And M_HU_Attribute is validated
-      | M_HU_ID | M_Attribute_ID.Value | ValueNumber   |
-      | hu1     | WeightNet            | <WeightNet1>  |
-      | hu1     | WeightTare           | <WeightTare1> |
-      | hu2     | WeightNet            | <WeightNet2>  |
-      | hu2     | WeightTare           | <WeightTare2> |
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber    |
+      | hu1     | WeightNet            | <WeightNet1>   |
+      | hu1     | WeightTare           | <WeightTare1>  |
+      | hu1     | WeightGross          | <WeightGross1> |
+      | hu2     | WeightNet            | <WeightNet2>   |
+      | hu2     | WeightTare           | <WeightTare2>  |
+      | hu2     | WeightGross          | <WeightGross2> |
 
     Examples:
-      | QtyCount1 | QtyCount2 | WeightNet1 | WeightTare1 | WeightNet2 | WeightTare2 |
-      | 90        | 75        | 54.000     | 1.350       | 45.000     | 1.125       |
-      | 150       | 40        | 90.000     | 2.250       | 24.000     | 0.600       |
-      | 90        | 40        | 54.000     | 1.350       | 24.000     | 0.600       |
+      | QtyCount1 | QtyCount2 | WeightNet1 | WeightTare1 | WeightGross1 | WeightNet2 | WeightTare2 | WeightGross2 |
+      | 90        | 75        | 54.000     | 1.350       | 55.350       | 45.000     | 1.125       | 46.125       |
+      | 150       | 40        | 90.000     | 2.250       | 92.250       | 24.000     | 0.600       | 24.600       |
+      | 90        | 40        | 54.000     | 1.350       | 55.350       | 24.000     | 0.600       | 24.600       |
 
 
 # ##############################################################################################################################
 # ##############################################################################################################################
 # ##############################################################################################################################
 
-  Scenario Outline: Counting two HUs of a product without weight on one inventory line to <QtyCount1> PCE and <QtyCount2> PCE, an increased HU takes its share of the weight that the decreased HU gave
+  Scenario Outline: Counting two HUs of a product without weight on one inventory line to <QtyCount1> PCE and <QtyCount2> PCE, a decreased HU gives its weight away, an increased HU keeps its weight
     Given metasfresh contains single line completed inventories
       | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID |
       | initial1       | warehouse      | 2026-04-29   | noWeight     | 0 PCE   | 120 PCE  | hu1     |
@@ -265,11 +352,8 @@ Feature: The weight of an HU follows its counted quantity
 
     Examples:
       | QtyCount1 | QtyCount2 | WeightNet1 | WeightNet2 |
-      | 90        | 75        | 54.000     | 45.000     |
-      | 150       | 40        | 84.000     | 24.000     |
       | 90        | 40        | 54.000     | 24.000     |
       | 150       | 75        | 72.000     | 36.000     |
-
 
 
 # ##############################################################################################################################
@@ -317,15 +401,13 @@ Feature: The weight of an HU follows its counted quantity
       | product  | 75        | 15     | 9.000     |
       | product  | 40        | 50     | 30.000    |
       | noWeight | 40        | 50     | 30.000    |
-      | noWeight | 75        | 15     | 9.000     |
-
 
 
 # ##############################################################################################################################
 # ##############################################################################################################################
 # ##############################################################################################################################
 
-  Scenario Outline: Reversing the inventory that created an HU of product <Product> takes the whole weight of the HU out of its carton
+  Scenario Outline: Reversing the inventory that created an HU of product <Product> leaves <CartonWeight> kg in its carton
     Given metasfresh contains single line completed inventories
       | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID | M_AttributeSetInstance_ID |
       | other          | warehouse      | 2026-04-29   | <Product>    | 0 PCE   | 100 PCE  | otherHU | asi                       |
@@ -349,28 +431,27 @@ Feature: The weight of an HU follows its counted quantity
       | M_HU_ID | M_Product_ID | Qty |
       | carton  | <Product>    | 100 |
     And M_HU_Attribute is validated
-      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
-      | carton  | WeightNet            | 60.000      |
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber    |
+      | carton  | WeightNet            | <CartonWeight> |
 
     Examples:
-      | Product  | CartonPI       |
-      | product  | cartonProduct  |
-      | noWeight | cartonNoWeight |
-
+      | Product  | CartonPI       | CartonWeight |
+      | product  | cartonProduct  | 63.000       |
+      | noWeight | cartonNoWeight | 60.000       |
 
 
 # ##############################################################################################################################
 # ##############################################################################################################################
 # ##############################################################################################################################
 
-  Scenario Outline: Counting a carton with two HUs of product <Product> from 10 PCE to <QtyCount> PCE, reversing the inventory restores the weight of each HU
+  Scenario Outline: Counting a carton with two HUs from 10 PCE to <QtyCount> PCE, reversing the inventory restores the weight of each HU
     Given metasfresh contains single line completed inventories
       | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID |
-      | initial1       | warehouse      | 2026-04-29   | <Product>    | 0 PCE   | 6 PCE    | hu1     |
-      | initial2       | warehouse      | 2026-04-29   | <Product>    | 0 PCE   | 4 PCE    | hu2     |
+      | initial1       | warehouse      | 2026-04-29   | product      | 0 PCE   | 6 PCE    | hu1     |
+      | initial2       | warehouse      | 2026-04-29   | product      | 0 PCE   | 4 PCE    | hu2     |
     And transform CU to new TUs
       | sourceCU | cuQty | M_HU_PI_Item_Product_ID | resultedNewTUs | resultedNewCUs |
-      | hu1      | 6     | <CartonPI>              | carton         | hu1InCarton    |
+      | hu1      | 6     | cartonProduct           | carton         | hu1InCarton    |
     And move CU to existing TU
       | sourceCU | targetTU | qty |
       | hu2      | carton   | 4   |
@@ -384,7 +465,7 @@ Feature: The weight of an HU follows its counted quantity
       | count          | warehouse      | 2026-04-29   |
     And metasfresh contains M_InventoriesLines:
       | M_Inventory_ID | M_Product_ID | QtyBook | QtyCount       | M_HU_ID | M_AttributeSetInstance_ID |
-      | count          | <Product>    | 10 PCE  | <QtyCount> PCE | carton  | asi                       |
+      | count          | product      | 10 PCE  | <QtyCount> PCE | carton  | asi                       |
     And complete inventory with inventoryIdentifier 'count'
     Then M_HU_Attribute is validated
       | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
@@ -398,12 +479,9 @@ Feature: The weight of an HU follows its counted quantity
       | hu2         | WeightNet            | 2.400       |
 
     Examples:
-      | Product  | CartonPI       | QtyCount | WeightNet |
-      | product  | cartonProduct  | 5        | 3.000     |
-      | product  | cartonProduct  | 15       | 9.000     |
-      | noWeight | cartonNoWeight | 5        | 3.000     |
-      | noWeight | cartonNoWeight | 15       | 6.000     |
-
+      | QtyCount | WeightNet |
+      | 5        | 3.000     |
+      | 15       | 9.000     |
 
 
 # ##############################################################################################################################
@@ -436,6 +514,7 @@ Feature: The weight of an HU follows its counted quantity
       | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
       | hu      | WeightNet            | 54.000      |
       | hu      | WeightTare           | 1.350       |
+      | hu      | WeightGross          | 55.350      |
 
     When a 'POST' request with the below payload is sent to the metasfresh REST-API '/api/v2/material/handlingunits/qty' and fulfills with '200' status code
       """
@@ -445,6 +524,7 @@ Feature: The weight of an HU follows its counted quantity
       | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
       | hu      | WeightNet            | 78.000      |
       | hu      | WeightTare           | 1.950       |
+      | hu      | WeightGross          | 79.950      |
 
     When a 'POST' request with the below payload is sent to the metasfresh REST-API '/api/v2/material/handlingunits/qty' and fulfills with '200' status code
       """
@@ -454,3 +534,4 @@ Feature: The weight of an HU follows its counted quantity
       | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
       | hu      | WeightNet            | 36.000      |
       | hu      | WeightTare           | 0.900       |
+      | hu      | WeightGross          | 36.900      |

@@ -25,6 +25,7 @@ package org.adempiere.mm.attributes.spi.impl;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.IHUContext;
+import de.metas.handlingunits.attribute.IHUAttributesBL;
 import de.metas.handlingunits.attribute.storage.IAttributeStorage;
 import de.metas.handlingunits.attribute.weightable.IWeightable;
 import de.metas.handlingunits.attribute.weightable.Weightables;
@@ -39,13 +40,12 @@ import de.metas.quantity.Quantity;
 import de.metas.uom.IUOMConversionBL;
 import de.metas.util.Services;
 import lombok.Value;
-import org.adempiere.mm.attributes.AttributeCode;
+import org.adempiere.exceptions.AdempiereException;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Product;
 
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
-import java.util.Set;
 
 /**
  * Aim: in case we are transferring quantity between a document and a HU and we are dealing with a weightable or non weightable product we need to use it's standard weight.
@@ -60,6 +60,7 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 	private final IProductBL productBL = Services.get(IProductBL.class);
 	private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 	private final IHUTrxBL huTrxBL = Services.get(IHUTrxBL.class);
+	private final IHUAttributesBL huAttributesBL = Services.get(IHUAttributesBL.class);
 	private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
 
 	@Override
@@ -94,22 +95,17 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 		final I_C_UOM weightNetUOM = weightable.getWeightNetUOM();
 
 		// Update WeightNet by adding the converted netDelta.
-		if (!isMovedByTransfer(huContext, Weightables.ATTR_WeightNet))
-		{
-			final Quantity netDeltaConv = uomConversionBL.convertQuantityTo(deltas.getNetDelta(), productId, weightNetUOM);
-			final BigDecimal weightNetOld = weightable.getWeightNet();
-			final BigDecimal weightNetNew = weightNetOld.add(netDeltaConv.toBigDecimal());
-			weightable.setWeightNet(weightNetNew);
-		}
+		final Quantity netDeltaConv = uomConversionBL.convertQuantityTo(deltas.getNetDelta(), productId, weightNetUOM);
+		final BigDecimal weightNetOld = weightable.getWeightNet();
+		final BigDecimal weightNetNew = weightNetOld.add(netDeltaConv.toBigDecimal());
+		weightable.setWeightNet(weightNetNew);
 
 		// Update WeightTare by adding the converted tareDelta. Skipped when the storage does not
 		// carry the WeightTare attribute or when the per-CU packaging contribution is zero
 		// (i.e. product master gross == net, or only one of them is set).
 		// IWeightable does not expose setWeightTare by design (Tare is structural / seeded);
 		// follow AggregateHUTrxListener and write via the attribute storage directly.
-		if (!deltas.getTareDelta().isZero()
-				&& weightable.hasWeightTare()
-				&& !isMovedByTransfer(huContext, Weightables.ATTR_WeightTare))
+		if (!deltas.getTareDelta().isZero() && weightable.hasWeightTare())
 		{
 			final Quantity tareDeltaConv = uomConversionBL.convertQuantityTo(deltas.getTareDelta(), productId, weightNetUOM);
 			final BigDecimal weightTareOld = weightable.getWeightTare();
@@ -117,12 +113,6 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 			attributeStorage.setValue(weightable.getWeightTareAttribute(), weightTareNew);
 			attributeStorage.pushUp();
 		}
-	}
-
-	private static boolean isMovedByTransfer(final IHUContext huContext, final AttributeCode attributeCode)
-	{
-		final Set<AttributeCode> attributesMovedByTransfer = huContext.getProperty(IHUContext.PROPERTY_AttributesMovedByTransfer);
-		return attributesMovedByTransfer != null && attributesMovedByTransfer.contains(attributeCode);
 	}
 
 	/**
@@ -139,7 +129,7 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 	/**
 	 * Calculates the net and tare deltas for the trx line, derived from the product's
 	 * master-data weights. Returns null when no derivation is possible (no qty,
-	 * no product, no UOM, or no gross weight on the product master).
+	 * no product, no UOM, or no net weight on the product master).
 	 */
 	@Nullable
 	private TrxWeightDeltas calculateTrxWeightDeltasIfApplies(final I_M_HU_Trx_Line trxLine)
@@ -165,29 +155,20 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 			return null;
 		}
 
-		// Get Product's gross weight (per-CU). Returns null when neither gross nor net is on the master
-		// (IProductBL.getGrossWeight already falls back to net internally).
-		final Quantity productGross = productBL.getGrossWeight(product, qtyUOM).orElse(null);
-		if (productGross == null || !productGross.isPositive())
+		final ProductId productId = ProductId.ofRepoId(product.getM_Product_ID());
+		if (!huAttributesBL.isHUWeightCalculatedFromProduct(productId, qtyUOM))
 		{
 			return null;
 		}
 
-		// Get Product's net weight (per-CU). Strict: returns null when M_Product.Weight is the default 0,
-		// i.e. no real net weight has been maintained. In that case the listener does not derive
-		// WeightNet — the same as pre-2025 behaviour, consistent with how the rest of the system reads
-		// IProductBL.getNetWeight.
-		final Quantity productNet = productBL.getNetWeight(product, qtyUOM).orElse(null);
-		if (productNet == null || !productNet.isPositive())
-		{
-			return null;
-		}
+		// Product's weights (per-CU). Without a gross weight on the product, IProductBL.getGrossWeight returns the net weight.
+		final Quantity productNet = productBL.getNetWeight(product, qtyUOM).orElseThrow(() -> new AdempiereException("No net weight for " + productId));
+		final Quantity productGross = productBL.getGrossWeight(product, qtyUOM).orElse(productNet);
 
 		// Net and gross may carry different UOMs: net is hardcoded to KG (see IProductBL),
 		// gross uses M_Product.GrossWeight_UOM_ID and may be e.g. grams. Normalise gross
 		// to the net's UOM before subtracting so the per-CU tare delta is correct.
 		// IUOMConversionBL.convertQuantityTo no-ops when source and target UOM already match.
-		final ProductId productId = ProductId.ofRepoId(product.getM_Product_ID());
 		final Quantity productGrossInNetUOM = uomConversionBL.convertQuantityTo(productGross, productId, productNet.getUOM());
 
 		// Calculate transaction's deltas (per-CU × qty).
@@ -223,9 +204,7 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 		//   - WeightNet  → RedistributeQtyHUAttributeTransferStrategy (proportional split by qty)
 		//   - WeightTare → WeightTareDeltaTransferStrategy             (moves only the per-CU packaging delta;
 		//                                                                packing material stays with the physical container)
-		//
-		// A document's ASI can carry the weight attributes too (UseInASI=true).
-		// Then the caller tells us which of them were already moved, see IHUContext.PROPERTY_AttributesMovedByTransfer.
+		// Also we assume the weight attributes have UseInASI=false
 		final I_M_HU_Trx_Line trxLineCounterpart = huTrxBL.retrieveCounterpartTrxLine(trxLine);
 		if (trxLineCounterpart.getVHU_Item_ID() > 0)
 		{

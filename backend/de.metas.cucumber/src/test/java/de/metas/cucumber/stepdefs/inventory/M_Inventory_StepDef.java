@@ -31,6 +31,7 @@ import de.metas.cucumber.stepdefs.M_Locator_StepDefData;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
+import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.attribute.M_AttributeSetInstance_StepDefData;
 import de.metas.cucumber.stepdefs.context.SharedTestContext;
 import de.metas.cucumber.stepdefs.hu.M_HU_PI_Item_Product_StepDefData;
@@ -50,6 +51,7 @@ import de.metas.handlingunits.inventory.InventoryService;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_M_InventoryLine;
 import de.metas.handlingunits.model.I_M_ShipmentSchedule;
+import de.metas.i18n.AdMessageKey;
 import de.metas.inventory.InventoryAndLineId;
 import de.metas.inventory.InventoryId;
 import de.metas.inventory.InventoryLineId;
@@ -136,6 +138,24 @@ public class M_Inventory_StepDef
 		final I_M_Inventory inventory = inventoryTable.get(inventoryIdentifier);
 		inventory.setDocAction(IDocument.ACTION_Complete);
 		documentBL.processEx(inventory, IDocument.ACTION_Complete, IDocument.STATUS_Completed);
+	}
+
+	/**
+	 * Asserts that completing the given inventory is refused with the given {@code AD_Message}.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_Inventory_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Then the inventory identified by count cannot be completed because of AD_Message NoUOMConversion
+	 * </pre>
+	 */
+	@And("^the inventory identified by (.*) cannot be completed because of AD_Message (.*)$")
+	public void inventory_cannot_be_completed_because_of_AD_Message(
+			@NonNull final String inventoryIdentifier,
+			@NonNull final String adMessage)
+	{
+		StepDefUtil.assertThrowsWithAdMessage(() -> inventory_is_completed(inventoryIdentifier), AdMessageKey.of(adMessage));
 	}
 
 	/**

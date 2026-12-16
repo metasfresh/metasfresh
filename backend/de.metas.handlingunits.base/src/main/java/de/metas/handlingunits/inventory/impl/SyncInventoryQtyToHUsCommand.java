@@ -19,6 +19,7 @@ import de.metas.handlingunits.allocation.impl.HULoader;
 import de.metas.handlingunits.allocation.impl.HUProducerDestination;
 import de.metas.handlingunits.allocation.strategy.AllocationStrategyType;
 import de.metas.handlingunits.allocation.transfer.impl.LUTUProducerDestination;
+import de.metas.handlingunits.attribute.IHUAttributesBL;
 import de.metas.handlingunits.attribute.storage.IAttributeStorage;
 import de.metas.handlingunits.attribute.storage.IAttributeStorageFactory;
 import de.metas.handlingunits.attribute.strategy.impl.HUAttributeTransferRequestBuilder;
@@ -46,7 +47,6 @@ import de.metas.inventory.InventoryAndLineId;
 import de.metas.inventory.InventoryAndLineIdSet;
 import de.metas.inventory.InventoryDocSubType;
 import de.metas.inventory.InventoryId;
-import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.util.Check;
@@ -54,18 +54,15 @@ import de.metas.util.Services;
 import lombok.Builder;
 import lombok.NonNull;
 import org.adempiere.exceptions.AdempiereException;
-import org.adempiere.mm.attributes.AttributeCode;
 import org.adempiere.mm.attributes.AttributeSetInstanceId;
 import org.adempiere.mm.attributes.asi_aware.PlainAttributeSetInstanceAware;
 import org.adempiere.service.ISysConfigBL;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Stream;
 
 /*
  * #%L
@@ -93,9 +90,9 @@ public class SyncInventoryQtyToHUsCommand
 {
 	private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 	private final IHUTrxBL huTrxBL = Services.get(IHUTrxBL.class);
+	private final IHUAttributesBL huAttributesBL = Services.get(IHUAttributesBL.class);
 	private final IHUContextFactory huContextFactory = Services.get(IHUContextFactory.class);
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
-	private final IProductBL productBL = Services.get(IProductBL.class);
 	private final InventoryRepository inventoryRepository;
 	private final SourceHUsService sourceHUsService;
 	private final HUQRCodesService huQRCodesService;
@@ -224,7 +221,19 @@ public class SyncInventoryQtyToHUsCommand
 
 	private InventoryLine syncQtyFromInventoryLineToHUs(@NonNull final InventoryLine inventoryLine)
 	{
-		final ArrayList<InventoryLineHU> resultInventoryLineHUs = syncQtyFromInventoryLineToEachHU(inventoryLine);
+		final ArrayList<InventoryLineHU> resultInventoryLineHUs = new ArrayList<>();
+		for (final InventoryLineHU inventoryLineHU : inventoryLine.getInventoryLineHUs())
+		{
+			try
+			{
+				resultInventoryLineHUs.addAll(syncQtyFromInventoryLineToHU(inventoryLine, inventoryLineHU));
+			}
+			catch (final RuntimeException e)
+			{
+				throw AdempiereException.wrapIfNeeded(e).appendParametersToMessage()
+						.setParameter("inventoryLineHU", inventoryLineHU);
+			}
+		}
 
 		recomputeQtyCountAndBook(resultInventoryLineHUs, inventoryLine.getQtyBookFixed());
 
@@ -248,40 +257,6 @@ public class SyncInventoryQtyToHUsCommand
 		}
 
 		return resultInventoryLine;
-	}
-
-	/**
-	 * A decrease puts the removed weight on the line's ASI. With a product weight, the increases run first, so that they don't take that weight additionally.
-	 * Without one, the decreases run first, so that each increase takes its share of that weight.
-	 *
-	 * @return the resulting HUs, in the order of the line's HUs
-	 */
-	private ArrayList<InventoryLineHU> syncQtyFromInventoryLineToEachHU(@NonNull final InventoryLine inventoryLine)
-	{
-		final ImmutableList<InventoryLineHU> inventoryLineHUs = inventoryLine.getInventoryLineHUs();
-		final HashMap<Integer, List<InventoryLineHU>> resultsByIndex = new HashMap<>();
-
-		final boolean isDecreaseFirst = !hasProductWeight(inventoryLine.getProductId());
-		Quantity qtyOnLine = Quantity.zero(inventoryLine.getUOM());
-		for (final boolean isDecrease : new boolean[] { isDecreaseFirst, !isDecreaseFirst })
-		{
-			for (int i = 0; i < inventoryLineHUs.size(); i++)
-			{
-				final InventoryLineHU inventoryLineHU = inventoryLineHUs.get(i);
-				if (isQtyDecrease(inventoryLineHU) == isDecrease)
-				{
-					resultsByIndex.put(i, syncQtyFromInventoryLineToHUWithErrorContext(inventoryLine, inventoryLineHU, qtyOnLine));
-					qtyOnLine = qtyOnLine.subtract(inventoryLineHU.getQtyCountMinusBooked()).toZeroIfNegative();
-				}
-			}
-		}
-
-		final ArrayList<InventoryLineHU> result = new ArrayList<>();
-		for (int i = 0; i < inventoryLineHUs.size(); i++)
-		{
-			result.addAll(resultsByIndex.get(i));
-		}
-		return result;
 	}
 
 	private void recomputeQtyCountAndBook(
@@ -312,29 +287,9 @@ public class SyncInventoryQtyToHUsCommand
 		}
 	}
 
-	private @NonNull List<InventoryLineHU> syncQtyFromInventoryLineToHUWithErrorContext(
-			final @NonNull InventoryLine inventoryLine,
-			final @NonNull InventoryLineHU inventoryLineHU,
-			final @NonNull Quantity qtyOnLine)
-	{
-		try
-		{
-			return syncQtyFromInventoryLineToHU(inventoryLine, inventoryLineHU, qtyOnLine);
-		}
-		catch (final RuntimeException e)
-		{
-			throw AdempiereException.wrapIfNeeded(e).appendParametersToMessage()
-					.setParameter("inventoryLineHU", inventoryLineHU);
-		}
-	}
-
-	/**
-	 * @param qtyOnLine qty which the line's previous HUs gave, and no HU took yet
-	 */
 	private @NonNull List<InventoryLineHU> syncQtyFromInventoryLineToHU(
 			final @NonNull InventoryLine inventoryLine,
-			final @NonNull InventoryLineHU inventoryLineHU,
-			final @NonNull Quantity qtyOnLine)
+			final @NonNull InventoryLineHU inventoryLineHU)
 	{
 		final Quantity qtyCountMinusBooked = inventoryLineHU.getQtyCountMinusBooked();
 		if (qtyCountMinusBooked.signum() == 0)
@@ -391,9 +346,10 @@ public class SyncInventoryQtyToHUsCommand
 		}
 
 		final IMutableHUContext huContext = huContextFactory.createMutableHUContext();
-		configureWeightsTransfer(huContext, inventoryLineRecord, inventoryLineHU);
-		huContext.setProperty(IHUContext.PROPERTY_QtyTotalFromDocument, qtyOnLine.max(qtyToTransfer));
-
+		if (huAttributesBL.isHUWeightCalculatedFromProduct(productId, qtyToTransfer.getUOM()))
+		{
+			huContext.setProperty(IHUContext.PROPERTY_AttributesNotTransferred, Weightables.WEIGHT_ATTRIBUTES);
+		}
 		HULoader.of(source, destination)
 				.load(AllocationUtils.builder()
 						.setHUContext(huContext)
@@ -445,60 +401,6 @@ public class SyncInventoryQtyToHUsCommand
 		{
 			return ImmutableList.of(inventoryLineHU);
 		}
-	}
-
-	/**
-	 * Makes sure that the weight of the changed qty is moved only once: either by the attributes transfer between HU and line's ASI, or by the product's weight.
-	 * An increase that is no reversal needs no setting, because its line carries no weight yet. If it does, both are added.
-	 */
-	private void configureWeightsTransfer(
-			@NonNull final IMutableHUContext huContext,
-			@NonNull final I_M_InventoryLine inventoryLineRecord,
-			@NonNull final InventoryLineHU inventoryLineHU)
-	{
-		final IAttributeStorage lineAttributes = huContext.getHUAttributeStorageFactory().getAttributeStorageIfHandled(inventoryLineRecord);
-		if (lineAttributes == null)
-		{
-			return;
-		}
-
-		final ImmutableSet<AttributeCode> lineWeightAttributes = Stream.of(Weightables.ATTR_WeightNet, Weightables.ATTR_WeightTare)
-				.filter(lineAttributes::hasAttribute)
-				.collect(ImmutableSet.toImmutableSet());
-
-		final boolean isReversal = inventoryLineRecord.getReversalLine_ID() > 0;
-		final boolean isDecrease = isQtyDecrease(inventoryLineHU);
-		if (!isReversal && !isDecrease)
-		{
-			return;
-		}
-
-		// The reversal of an increase takes out what the increase added, i.e. the product's weight. Only an emptied HU gives everything it has.
-		final boolean isMovedByTransfer = isDecrease
-				? !isReversal || inventoryLineHU.getQtyCount().isZero()
-				: !isNewHUWithProductWeight(inventoryLineHU, inventoryLineRecord);
-		huContext.setProperty(
-				isMovedByTransfer ? IHUContext.PROPERTY_AttributesMovedByTransfer : IHUContext.PROPERTY_AttributesNotTransferred,
-				lineWeightAttributes);
-	}
-
-	/**
-	 * The reversal of a line with several HUs creates one new HU. The weight on the line's ASI comes only from the decreased HUs, so it does not fit the new HU's qty.
-	 */
-	private boolean isNewHUWithProductWeight(@NonNull final InventoryLineHU inventoryLineHU, @NonNull final I_M_InventoryLine inventoryLineRecord)
-	{
-		return inventoryLineHU.getHuId() == null
-				&& hasProductWeight(ProductId.ofRepoId(inventoryLineRecord.getM_Product_ID()));
-	}
-
-	private boolean hasProductWeight(@NonNull final ProductId productId)
-	{
-		return productBL.getNetWeight(productBL.getById(productId)).isPresent();
-	}
-
-	private static boolean isQtyDecrease(@NonNull final InventoryLineHU inventoryLineHU)
-	{
-		return inventoryLineHU.getQtyCountMinusBooked().signum() < 0;
 	}
 
 	private void printHULabelsIfNeeded(final List<I_M_HU> createdHUs)

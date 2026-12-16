@@ -22,14 +22,11 @@ package de.metas.handlingunits.attribute.strategy.impl;
  * #L%
  */
 
-import de.metas.handlingunits.IHUContext;
 import de.metas.handlingunits.attribute.storage.IAttributeStorage;
 import de.metas.handlingunits.attribute.strategy.IHUAttributeTransferRequest;
 import de.metas.handlingunits.attribute.strategy.IHUAttributeTransferStrategy;
 import de.metas.handlingunits.storage.IHUStorage;
 import de.metas.product.ProductId;
-import de.metas.quantity.Quantity;
-import de.metas.uom.IUOMConversionBL;
 import de.metas.util.Services;
 import org.adempiere.mm.attributes.api.CurrentAttributeValueContextProvider;
 import org.adempiere.mm.attributes.api.IAttributeSet;
@@ -149,7 +146,7 @@ public class RedistributeQtyHUAttributeTransferStrategy implements IHUAttributeT
 		}
 		else
 		{
-			existingStorageQtyOnSource = getQtyLeftOnDocument(request, uomToUse);
+			existingStorageQtyOnSource = requestQty; // no HU storage => transfer all (TODO check if this adds inconsistencies to overall calculation)
 		}
 
 		if (existingStorageQtyOnSource == null || existingStorageQtyOnSource.signum() <= 0)
@@ -164,23 +161,5 @@ public class RedistributeQtyHUAttributeTransferStrategy implements IHUAttributeT
 
 		final BigDecimal transferRatio = requestQty.divide(existingStorageQtyOnSource, scale, roundingMode);
 		return transferRatio;
-	}
-
-	/**
-	 * @return the document's qty which is not yet loaded into HUs; by default the request's qty, i.e. everything is transferred
-	 */
-	private static BigDecimal getQtyLeftOnDocument(final IHUAttributeTransferRequest request, final I_C_UOM uom)
-	{
-		final Quantity qtyTotal = request.getHUContext().getProperty(IHUContext.PROPERTY_QtyTotalFromDocument);
-		final BigDecimal qtyUnloaded = request.getQtyUnloaded();
-		if (qtyTotal == null || qtyUnloaded == null)
-		{
-			return request.getQty();
-		}
-
-		return Services.get(IUOMConversionBL.class)
-				.convertQuantityTo(qtyTotal, request.getProductId(), uom)
-				.toBigDecimal()
-				.subtract(qtyUnloaded);
 	}
 }

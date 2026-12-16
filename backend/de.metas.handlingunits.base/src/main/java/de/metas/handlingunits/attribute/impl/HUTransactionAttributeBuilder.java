@@ -127,9 +127,9 @@ public class HUTransactionAttributeBuilder implements IHUTransactionAttributeBui
 				continue;
 			}
 
-			if (isNotTransferred(attribute))
+			if (isExcludedFromTransfer(attribute))
 			{
-				logger.trace("Skip transfering attribute {} because the HU context says so", attribute);
+				logger.trace("Skip transfering attribute {} because the HU context excludes it", attribute);
 				continue;
 			}
 
@@ -148,7 +148,7 @@ public class HUTransactionAttributeBuilder implements IHUTransactionAttributeBui
 		}
 	}
 
-	private boolean isNotTransferred(final I_M_Attribute attribute)
+	private boolean isExcludedFromTransfer(final I_M_Attribute attribute)
 	{
 		final Set<AttributeCode> attributesNotTransferred = huContext.getProperty(IHUContext.PROPERTY_AttributesNotTransferred);
 		return attributesNotTransferred != null && attributesNotTransferred.contains(AttributeCode.ofString(attribute.getValue()));
