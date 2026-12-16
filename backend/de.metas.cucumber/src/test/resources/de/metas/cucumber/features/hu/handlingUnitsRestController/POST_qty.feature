@@ -167,7 +167,7 @@ Feature: REST /api/v2/material/handlingunits/qty
 # ##############################################################################################################################
 # ##############################################################################################################################
 
-  Scenario: The same qty posted twice at the same moment for one HU books the difference only once
+  Scenario: The same qty counted twice at the same moment in the HU manager books the difference only once
     Given metasfresh contains M_Inventories:
       | M_Inventory_ID | MovementDate | M_Warehouse_ID |
       | inventory      | 2022-01-02   | warehouseStd   |
@@ -179,13 +179,18 @@ Feature: REST /api/v2/material/handlingunits/qty
       | M_InventoryLine_ID | M_HU_ID   | REST.Context |
       | inventoryLine      | createdCU | M_HU_ID      |
 
-    When 2 concurrent 'POST' requests with the below payload are sent to the metasfresh REST-API '/api/v2/material/handlingunits/qty' and fulfill with '200' status code
+    When 2 concurrent 'POST' requests with the below payload are sent to the metasfresh REST-API '/api/v2/material/handlingunits/hu-manager/changeQty' and fulfill with '200' status code
       """
       {
         "huId": "@M_HU_ID@",
         "qty": { "qty": 7, "uomCode":"PCE" }
       }
       """
-    Then validate M_HU_Storage:
+    # every count is documented: the one which came second finds the new qty already booked and books no difference
+    Then the M_InventoryLines for the M_HU identified by createdCU other than those of the inventory identified by inventory are:
+      | DocStatus | QtyBook | QtyCount |
+      | CO        | 10      | 7        |
+      | CO        | 7       | 7        |
+    And validate M_HU_Storage:
       | M_HU_ID   | M_Product_ID | Qty |
       | createdCU | huProduct    | 7   |
