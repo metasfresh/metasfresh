@@ -67,7 +67,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Weight attribute setups that the cucumber database does not have: the inventory line's attribute set also carries {@code WeightTareAdjust},
  * {@code WeightGross} has a transfer strategy,
- * or another attribute has the transfer strategy of {@code WeightNet}. The common setups are covered by {@code inventoryHUWeight.feature}.
+ * or another attribute has the transfer strategy of {@code WeightNet}. Also each part of the condition for reversals. The common setups are covered by {@code inventoryHUWeight.feature}.
  * <p>
  * The HU has 120 pieces with 0.600 kg net and 0.615 kg gross each.
  */
@@ -189,6 +189,35 @@ class SyncInventoryQtyToHUsCommandWeightTest extends AbstractHUTestWithSampling
 
 		count(hu, "90", "120", lineAsiId, countLine);
 		assertWeights(hu, "90", "92.25", "0");
+	}
+
+	/**
+	 * Only a reversal gives the weight of the line to the HU, a normal count does not.
+	 */
+	@Test
+	void countingHigherDoesNotAddTheWeightOfTheLine()
+	{
+		final I_M_HU hu = createHU();
+		final int lineAsiId = createASI(null);
+		addWeightToASI(lineAsiId, helper.attr_WeightNet, "45");
+
+		count(hu, "120", "150", lineAsiId, null);
+		assertWeights(hu, "90", "92.25", "0");
+	}
+
+	/**
+	 * Only a reversal that raises the qty of the HU gives the weight of the line to the HU, a reversal that lowers it must not move any weight.
+	 */
+	@Test
+	void reversalThatLowersTheQtyDoesNotMoveTheWeightOfTheLine()
+	{
+		final I_M_HU hu = createHU();
+		final int lineAsiId = createASI(null);
+		final I_M_InventoryLine countLine = count(hu, "120", "150", lineAsiId, null);
+		addWeightToASI(lineAsiId, helper.attr_WeightNet, "45");
+
+		count(hu, "150", "120", lineAsiId, countLine);
+		assertWeights(hu, "72", "73.8", "0");
 	}
 
 	/**

@@ -279,6 +279,18 @@ public class WeightGenerateHUTrxListenerTest extends AbstractHUTestWithSampling
 			assertThat(huAttributesBL.isHUWeightCalculatedFromProduct(productWithoutWeightId, uomWithoutConversion)).isFalse();
 		}
 
+		/**
+		 * Pins the current result: without a net weight nothing is calculated, so the missing conversion does not matter, even if the product has a gross weight.
+		 */
+		@Test
+		void missingUOMConversion_onlyGrossWeight_noWeightAndNoError()
+		{
+			final I_C_UOM uomWithoutConversion = BusinessTestHelper.createUOM("noConversion", 2, 4);
+			final ProductId productId = createProduct(BigDecimal.ZERO, new BigDecimal("5"));
+
+			assertWeightCalculatedFromProduct(productId, uomWithoutConversion, false);
+		}
+
 		private ProductId createProduct(final BigDecimal weightNet, @Nullable final BigDecimal weightGross)
 		{
 			final I_M_Product product = BusinessTestHelper.createProduct("product_" + weightNet + "_" + weightGross, uomKg);
