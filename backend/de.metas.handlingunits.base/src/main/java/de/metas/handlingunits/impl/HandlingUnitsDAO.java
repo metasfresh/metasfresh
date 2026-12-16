@@ -72,11 +72,13 @@ import de.metas.process.PInstanceId;
 import de.metas.util.Check;
 import de.metas.util.Services;
 import lombok.NonNull;
+import org.adempiere.ad.dao.ForUpdate;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.IQueryOrderBy.Direction;
 import org.adempiere.ad.dao.IQueryOrderBy.Nulls;
 import org.adempiere.ad.trx.api.ITrx;
+import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.mm.attributes.api.AttributeConstants;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -88,6 +90,7 @@ import org.adempiere.warehouse.WarehouseId;
 import org.adempiere.warehouse.api.IWarehouseDAO;
 import org.compiere.Adempiere;
 import org.compiere.SpringContextHolder;
+import org.compiere.model.IQuery;
 import org.compiere.util.Env;
 import org.compiere.util.Util;
 import org.compiere.util.Util.ArrayKey;
@@ -119,6 +122,7 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 	private static final AdMessageKey ERR_NoCurrentVersionFound = AdMessageKey.of("de.metas.handlingunits.HUPI.NoCurrentVersionFound");
 
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
 
 	private final IHUAndItemsDAO defaultHUAndItemsDAO;
 
@@ -142,6 +146,52 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 	public I_M_HU getById(@NonNull final HuId huId)
 	{
 		return load(huId, I_M_HU.class);
+	}
+
+	@Override
+	public void lockTopLevelHU(@NonNull final HuId huId)
+	{
+		trxManager.assertThreadInheritedTrxExists();
+
+		HuId topLevelHUId = retrieveTopLevelHUIdNoCache(huId);
+		while (true)
+		{
+			queryById(topLevelHUId)
+					.setForUpdate(ForUpdate.FOR_NO_KEY_UPDATE)
+					.firstOnlyNotNull(I_M_HU.class);
+
+			// the HU might have been moved to another parent while we were waiting for the lock
+			final HuId currentTopLevelHUId = retrieveTopLevelHUIdNoCache(huId);
+			if (HuId.equals(currentTopLevelHUId, topLevelHUId))
+			{
+				return;
+			}
+			topLevelHUId = currentTopLevelHUId;
+		}
+	}
+
+	/**
+	 * Bypasses the in-transaction HU caches, because they might hold the hierarchy as it was before another transaction changed it.
+	 */
+	private HuId retrieveTopLevelHUIdNoCache(@NonNull final HuId huId)
+	{
+		HuId topLevelHUId = huId;
+		while (true)
+		{
+			final HuId parentHUId = HUAndItemsDAO.instance.retrieveParentId(queryById(topLevelHUId).firstOnlyNotNull(I_M_HU.class));
+			if (parentHUId == null)
+			{
+				return topLevelHUId;
+			}
+			topLevelHUId = parentHUId;
+		}
+	}
+
+	private IQuery<I_M_HU> queryById(@NonNull final HuId huId)
+	{
+		return queryBL.createQueryBuilder(I_M_HU.class)
+				.addEqualsFilter(I_M_HU.COLUMNNAME_M_HU_ID, huId)
+				.create();
 	}
 
 	@Override
