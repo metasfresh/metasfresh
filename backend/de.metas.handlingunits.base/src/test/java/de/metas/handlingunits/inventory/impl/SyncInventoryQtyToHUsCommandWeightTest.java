@@ -74,6 +74,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SyncInventoryQtyToHUsCommandWeightTest extends AbstractHUTestWithSampling
 {
 	private InventoryService inventoryService;
+	private ITrxManager trxManager;
+	private IAttributeSetInstanceBL attributeSetInstanceBL;
 	private I_M_Product product;
 	private OrgId orgId;
 
@@ -81,6 +83,8 @@ class SyncInventoryQtyToHUsCommandWeightTest extends AbstractHUTestWithSampling
 	protected void afterInitialize()
 	{
 		inventoryService = InventoryService.newInstanceForUnitTesting();
+		trxManager = Services.get(ITrxManager.class);
+		attributeSetInstanceBL = Services.get(IAttributeSetInstanceBL.class);
 		orgId = AdempiereTestHelper.createOrgWithTimeZone();
 
 		product = BusinessTestHelper.createProduct("product", uomKg);
@@ -277,7 +281,7 @@ class SyncInventoryQtyToHUsCommandWeightTest extends AbstractHUTestWithSampling
 	{
 		final AttributeSetInstanceId id = AttributeSetInstanceId.ofRepoId(asiId);
 		final AttributeId attributeId = AttributeId.ofRepoId(attribute.getM_Attribute_ID());
-		Services.get(IAttributeSetInstanceBL.class).setAttributeInstanceValue(id, attributeId, new BigDecimal(weight));
+		attributeSetInstanceBL.setAttributeInstanceValue(id, attributeId, new BigDecimal(weight));
 	}
 
 	private I_M_InventoryLine count(
@@ -313,7 +317,7 @@ class SyncInventoryQtyToHUsCommandWeightTest extends AbstractHUTestWithSampling
 		}
 		save(line);
 
-		Services.get(ITrxManager.class).runInThreadInheritedTrx(() -> inventoryService.syncToHUs(inventory));
+		trxManager.runInThreadInheritedTrx(() -> inventoryService.syncToHUs(inventory));
 		return line;
 	}
 
