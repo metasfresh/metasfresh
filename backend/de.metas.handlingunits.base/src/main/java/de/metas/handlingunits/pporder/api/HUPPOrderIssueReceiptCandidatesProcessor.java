@@ -27,6 +27,7 @@ import de.metas.handlingunits.model.I_PP_Order_BOMLine;
 import de.metas.handlingunits.model.I_PP_Order_Qty;
 import de.metas.handlingunits.model.X_M_HU;
 import de.metas.handlingunits.pporder.api.impl.PPOrderBOMLineProductStorage;
+import de.metas.handlingunits.pporder.api.impl.ReceiveAsIssuedCoProductReceiver;
 import de.metas.handlingunits.util.HUByIdComparator;
 import de.metas.i18n.AdMessageKey;
 import de.metas.logging.LogManager;
@@ -309,6 +310,9 @@ public class HUPPOrderIssueReceiptCandidatesProcessor
 		{
 			final I_PP_Cost_Collector cc = issueCostCollectorsBuilder.createSingleCostCollector(snapshotId);
 			markProcessedAndSave(candidate, cc);
+
+			// Co-/by-product lines with issue method "Receive as issued": receive their share of this issue in the same transaction
+			new ReceiveAsIssuedCoProductReceiver().receiveForIssue(cc);
 
 			return cc;
 		}
