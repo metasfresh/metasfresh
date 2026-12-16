@@ -51,6 +51,11 @@ public interface IHUContext extends IContextAware
 	 */
 	String PROPERTY_AttributesMovedByTransfer = "AttributesMovedByTransfer";
 
+	/**
+	 * Set of {@link AttributeCode}s which the attributes transfer shall NOT move, because transaction listeners change them.
+	 */
+	String PROPERTY_AttributesNotTransferred = "AttributesNotTransferred";
+
 	String PROPERTY_AttributeTrxCandidates = "PROPERTY_AttributeTrxCandidates";
 
 	String PROPERTY_IsReceiptReversal = "IsReceiptReversal";

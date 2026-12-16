@@ -22,6 +22,7 @@
 
 package de.metas.cucumber.stepdefs.hu;
 
+import com.google.common.collect.Lists;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
@@ -165,7 +166,7 @@ public class M_HU_PI_Attribute_StepDef
 	@After
 	public void resetM_HU_PI_AttributeUseInASIOverrides()
 	{
-		for (final UseInASIOverride override : useInASIOverrides)
+		for (final UseInASIOverride override : Lists.reverse(useInASIOverrides)) // latest first, because the same row can be overridden more than once
 		{
 			final I_M_HU_PI_Attribute piAttribute = InterfaceWrapperHelper.load(override.getPiAttributeId(), I_M_HU_PI_Attribute.class);
 			piAttribute.setUseInASI(override.isOriginalUseInASI());

@@ -101,7 +101,7 @@ Feature: The weight of an HU follows its counted quantity
 # ##############################################################################################################################
 # ##############################################################################################################################
 
-  Scenario Outline: Counting an HU of product <Product> that was weighed at <WeightStart> kg lowers its weight in proportion to the quantity
+  Scenario Outline: Counting an HU of product <Product>, weighed at <WeightStart> kg, from 120 PCE to <QtyCount> PCE, reversing the inventory restores the weight
     Given metasfresh contains single line completed inventories
       | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID |
       | initial        | warehouse      | 2026-04-29   | <Product>    | 0 PCE   | 120 PCE  | hu      |
@@ -109,9 +109,13 @@ Feature: The weight of an HU follows its counted quantity
       | M_HU_ID | M_Attribute_ID.Value | ValueNumber   |
       | hu      | WeightNet            | <WeightStart> |
 
-    When metasfresh contains single line completed inventories
-      | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID | M_AttributeSetInstance_ID |
-      | count          | warehouse      | 2026-04-29   | <Product>    | 120 PCE | 90 PCE   | hu      | asi                       |
+    When metasfresh contains M_Inventories:
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate |
+      | count          | warehouse      | 2026-04-29   |
+    And metasfresh contains M_InventoriesLines:
+      | M_Inventory_ID | M_Product_ID | QtyBook | QtyCount       | M_HU_ID | M_AttributeSetInstance_ID |
+      | count          | <Product>    | 120 PCE | <QtyCount> PCE | hu      | asi                       |
+    And complete inventory with inventoryIdentifier 'count'
     Then M_HU_Attribute is validated
       | M_HU_ID | M_Attribute_ID.Value | ValueNumber   |
       | hu      | WeightNet            | <WeightAfter> |
@@ -122,9 +126,11 @@ Feature: The weight of an HU follows its counted quantity
       | hu      | WeightNet            | <WeightStart> |
 
     Examples:
-      | Product  | WeightStart | WeightAfter |
-      | product  | 75.000      | 56.250      |
-      | noWeight | 72.000      | 54.000      |
+      | Product  | WeightStart | QtyCount | WeightAfter |
+      | product  | 75.000      | 90       | 56.250      |
+      | product  | 75.000      | 150      | 93.000      |
+      | noWeight | 72.000      | 90       | 54.000      |
+      | noWeight | 72.000      | 150      | 72.000      |
 
 
 # ##############################################################################################################################
@@ -218,6 +224,54 @@ Feature: The weight of an HU follows its counted quantity
       | 90        | 75        | 54.000     | 1.350       | 45.000     | 1.125       |
       | 150       | 40        | 90.000     | 2.250       | 24.000     | 0.600       |
       | 90        | 40        | 54.000     | 1.350       | 24.000     | 0.600       |
+
+
+# ##############################################################################################################################
+# ##############################################################################################################################
+# ##############################################################################################################################
+
+  Scenario Outline: Reversing a count of two HUs of product <Product> puts <NewQty> PCE with their weight into a new HU
+    Given metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID |
+      | initial1       | warehouse      | 2026-04-29   | <Product>    | 0 PCE   | 120 PCE  | hu1     |
+      | initial2       | warehouse      | 2026-04-29   | <Product>    | 0 PCE   | 60 PCE   | hu2     |
+    And M_HU_Attribute is changed
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | hu1     | WeightNet            | 72.000      |
+      | hu2     | WeightNet            | 36.000      |
+    And M_HU_Attribute is changed
+      | M_HU_ID | M_Attribute_ID.Value | Value |
+      | hu1     | Lot-Nummer           | L1    |
+      | hu2     | Lot-Nummer           | L1    |
+    And metasfresh contains M_Inventories:
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate |
+      | count          | warehouse      | 2026-04-29   |
+    And metasfresh contains M_InventoriesLines:
+      | M_Inventory_ID | M_InventoryLine_ID | M_Product_ID | QtyBook | QtyCount | M_AttributeSetInstance_ID |
+      | count          | countLine          | <Product>    | 0 PCE   | 0 PCE    | asi                       |
+    And the M_HUs are counted on M_InventoryLines:
+      | M_InventoryLine_ID | M_HU_ID | QtyCount        |
+      | countLine          | hu1     | 90 PCE          |
+      | countLine          | hu2     | <QtyCount2> PCE |
+    And complete inventory with inventoryIdentifier 'count'
+
+    When the inventory identified by count is reversed into the new M_HU newHU
+    Then validate M_HU_Storage:
+      | M_HU_ID | M_Product_ID | Qty      |
+      | newHU   | <Product>    | <NewQty> |
+    And M_HU_Attribute is validated
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | newHU   | WeightNet            | <NewWeight> |
+    And M_HU_Attribute is validated
+      | M_HU_ID | M_Attribute_ID.Value | Value |
+      | newHU   | Lot-Nummer           | L1    |
+
+    Examples:
+      | Product  | QtyCount2 | NewQty | NewWeight |
+      | product  | 75        | 15     | 9.000     |
+      | product  | 40        | 50     | 30.000    |
+      | noWeight | 40        | 50     | 30.000    |
+
 
 
 # ##############################################################################################################################

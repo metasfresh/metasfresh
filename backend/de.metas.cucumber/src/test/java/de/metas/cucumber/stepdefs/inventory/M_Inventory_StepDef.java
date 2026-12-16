@@ -61,6 +61,7 @@ import de.metas.uom.UomId;
 import de.metas.util.Optionals;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
+import de.metas.util.collections.CollectionUtils;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
@@ -222,6 +223,31 @@ public class M_Inventory_StepDef
 	{
 		final I_M_Inventory inventory = inventoryTable.get(inventoryIdentifier);
 		documentBL.processEx(inventory, IDocument.ACTION_Reverse_Correct, IDocument.STATUS_Reversed);
+	}
+
+	/**
+	 * Reverses an inventory whose reversal puts its whole quantity into a new {@code M_HU}, and stores that {@code M_HU}.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_Inventory_StepDefData, M_HU_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * When the inventory identified by count is reversed into the new M_HU newHU
+	 * </pre>
+	 */
+	@Given("^the inventory identified by (.*) is reversed into the new M_HU (.*)$")
+	public void inventory_is_reversed_into_new_HU(@NonNull final String inventoryIdentifier, @NonNull final String huIdentifier)
+	{
+		inventory_is_reversed(inventoryIdentifier);
+
+		final I_M_Inventory inventory = inventoryTable.get(inventoryIdentifier);
+		InterfaceWrapperHelper.refresh(inventory);
+
+		final InventoryId reversalId = InventoryId.ofRepoId(inventory.getReversal_ID());
+		final InventoryLine reversalLine = CollectionUtils.singleElement(inventoryService.getById(reversalId).getLines());
+		final InventoryLineHU reversalLineHU = CollectionUtils.singleElement(reversalLine.getInventoryLineHUs());
+		assertThat(reversalLineHU.getHuId()).as("new M_HU of the reversal").isNotNull();
+		huTable.put(huIdentifier, handlingUnitsBL.getById(reversalLineHU.getHuId()));
 	}
 
 	@And("the following virtual inventory is created")
