@@ -80,6 +80,7 @@ import org.compiere.model.I_M_Product;
 import org.compiere.model.X_M_InventoryLine;
 import org.jetbrains.annotations.NotNull;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -188,6 +189,58 @@ public class M_Inventory_StepDef
 				.distinct()
 				.collect(ImmutableList.toImmutableList());
 		assertThat(otherInventoryIds).as("M_Inventory_IDs (other than %s) referencing M_HU %s", knownInventoryId, huId).isEmpty();
+	}
+
+	/**
+	 * Asserts that exactly the listed {@code M_InventoryLine}s, plus those of the given {@code M_Inventory}, reference the given {@code M_HU}.
+	 * The order of the rows does not matter.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>DocStatus</b> — (required) status of the line's {@code M_Inventory}<br>
+	 *   <b>QtyBook</b> — (required)<br>
+	 *   <b>QtyCount</b> — (required)<br>
+	 * @cucumber.depends StepDefData: M_HU_StepDefData, M_Inventory_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And the M_InventoryLines for the M_HU identified by createdCU other than those of the inventory identified by inventory are:
+	 *   | DocStatus | QtyBook | QtyCount |
+	 *   | CO        | 10      | 7        |
+	 *   | CO        | 7       | 7        |
+	 * </pre>
+	 * @see InventoryService#retrieveAllLinesForHU(HuId)
+	 */
+	@And("^the M_InventoryLines for the M_HU identified by (.*) other than those of the inventory identified by (.*) are:$")
+	public void validateOtherInventoryLinesForHU(@NonNull final String huIdentifier, @NonNull final String inventoryIdentifier, @NonNull final DataTable dataTable)
+	{
+		final HuId huId = StepDefDataIdentifier.ofString(huIdentifier).lookupIdIn(huTable);
+		final InventoryId knownInventoryId = inventoryTable.getId(inventoryIdentifier);
+
+		final List<String> actualLines = inventoryService.retrieveAllLinesForHU(huId)
+				.stream()
+				.filter(line -> line.getM_Inventory_ID() != knownInventoryId.getRepoId())
+				.map(line -> toComparableString(
+						inventoryService.getById(InventoryId.ofRepoId(line.getM_Inventory_ID())).getDocStatus().getCode(),
+						line.getQtyBook(),
+						line.getQtyCount()))
+				.collect(ImmutableList.toImmutableList());
+
+		final List<String> expectedLines = DataTableRows.of(dataTable)
+				.stream()
+				.map(row -> toComparableString(
+						row.getAsString(I_M_Inventory.COLUMNNAME_DocStatus),
+						row.getAsBigDecimal(I_M_InventoryLine.COLUMNNAME_QtyBook),
+						row.getAsBigDecimal(I_M_InventoryLine.COLUMNNAME_QtyCount)))
+				.collect(ImmutableList.toImmutableList());
+
+		assertThat(actualLines).as("M_InventoryLines (other than those of %s) referencing M_HU %s", knownInventoryId, huId).containsExactlyInAnyOrderElementsOf(expectedLines);
+	}
+
+	private static String toComparableString(@NonNull final String docStatus, @NonNull final BigDecimal qtyBook, @NonNull final BigDecimal qtyCount)
+	{
+		return "DocStatus=" + docStatus
+				+ ", QtyBook=" + qtyBook.stripTrailingZeros().toPlainString()
+				+ ", QtyCount=" + qtyCount.stripTrailingZeros().toPlainString();
 	}
 
 	@Given("^the inventory identified by (.*) is reversed$")

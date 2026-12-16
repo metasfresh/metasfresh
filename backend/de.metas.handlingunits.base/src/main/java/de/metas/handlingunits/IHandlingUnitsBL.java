@@ -98,6 +98,11 @@ public interface IHandlingUnitsBL extends ISingletonService
 
 	List<I_M_HU> getByIds(Collection<HuId> huIds);
 
+	/**
+	 * Locks the top-level HU of the given HU until the current (thread inherited) transaction ends. Waits for a concurrent lock holder to finish first.
+	 */
+	void lockTopLevelHU(@NonNull HuId huId);
+
 	List<I_M_HU> getVHUs(HuId huId);
 
 	HUType getHUUnitType(@NonNull I_M_HU hu);

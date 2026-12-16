@@ -153,6 +153,29 @@ test('Change Qty - entering the unchanged qty still creates a completed inventor
 });
 
 // noinspection JSUnusedLocalSymbols
+test('Change Qty - double tap on OK books the counted qty only once', async ({ page }) => {
+    // === ALLURE METADATA ===
+    allure.epic('E0370: Intralogistic (HUs)');
+    allure.tag('F5120');
+    allure.story('HU Manager - Change Quantity');
+    allure.severity('critical');
+
+    const masterdata = await createMasterdataAndScanByHUQRCode({ page });
+    const huQRCode = masterdata.handlingUnits.HU1.qrCode;
+
+    await HUManagerScreen.changeQty({ expectQtyEntered: '80', qtyEntered: '70', description: 'double tap', doubleTapOK: true });
+    await HUManagerScreen.waitForScreen();
+    await HUManagerScreen.scanHUQRCode({ huQRCode });
+    await HUManagerScreen.expectValue({ name: 'qty-value', expectedValue: '70 PCE' });
+
+    await Backend.expect({
+        inventories: {
+            [huQRCode]: { isExists: true, description: 'double tap', count: 1, docStatus: 'CO', qtyBook: 80, qtyCount: 70 },
+        },
+    });
+});
+
+// noinspection JSUnusedLocalSymbols
 test('Change Clearance Status', async ({ page }) => {
     // === ALLURE METADATA ===
     allure.epic('E0370: Intralogistic (HUs)');
