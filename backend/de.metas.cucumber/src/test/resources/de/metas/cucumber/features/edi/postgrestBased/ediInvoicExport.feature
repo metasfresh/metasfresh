@@ -77,6 +77,7 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @salesInvoiceS0467_010_ID@,
+      "Order_IsPOReferenceBuyerOrderNo": false,
       "Invoice_Receiver_Tec_GLN": null,
       "Invoice_Sender_Tec_GLN": null,
       "Invoice_Sender_CountryCode": "DE",
@@ -182,7 +183,7 @@ Feature: EDI INVOIC export via postgREST
           "Tax_AmtWithSurchargeAmt": 0.95
         }
       ],
-      "Version": "0.2"
+      "Version": "0.3"
     }
   ]
 }
@@ -240,6 +241,7 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @salesInvoiceS0467_020_ID@,
+      "Order_IsPOReferenceBuyerOrderNo": false,
       "Invoice_DocumentNo": "S0467_020",
       "Lines": [
         {
@@ -336,6 +338,7 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @salesInvoice_S0481_010_ID@,
+      "Order_IsPOReferenceBuyerOrderNo": false,
       "Invoice_Receiver_Tec_GLN": "1234568890123",
       "Invoice_Sender_Tec_GLN": null,
       "Invoice_Sender_CountryCode": "DE",
@@ -515,7 +518,7 @@ Feature: EDI INVOIC export via postgREST
           "Tax_AmtWithSurchargeAmt": 0.95
         }
       ],
-      "Version": "0.2"
+      "Version": "0.3"
     }
   ]
 }
@@ -601,6 +604,7 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @pkgInvoice_ID@,
+      "Order_IsPOReferenceBuyerOrderNo": false,
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -678,6 +682,7 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @salesInvoiceS31499_010_ID@,
+      "Order_IsPOReferenceBuyerOrderNo": false,
       "Invoice_DocumentNo": "S31499_010",
       "Lines": [
         {
@@ -750,6 +755,7 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @salesInvoiceS31499_020_ID@,
+      "Order_IsPOReferenceBuyerOrderNo": false,
       "Invoice_DocumentNo": "S31499_020",
       "Lines": [
         {
@@ -818,6 +824,7 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @creditMemo_ID@,
+      "Order_IsPOReferenceBuyerOrderNo": false,
       "Invoice_DocumentNo": "S32406_010",
       "DocType_Base": "ARC",
       "Invoice_Date": "2025-05-01T00:00:00",
@@ -951,6 +958,7 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "Order_IsPOReferenceBuyerOrderNo": true,
       "Invoice_PaymentReference": "@invoiceReference@",
       "Order_POReference": "0021234567",
       "Lines": [
@@ -1039,6 +1047,7 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "Order_IsPOReferenceBuyerOrderNo": false,
       "Invoice_PaymentReference": null,
       "Order_POReference": "REF-ESR-OFF",
       "Lines": [
@@ -1169,6 +1178,7 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "Order_IsPOReferenceBuyerOrderNo": false,
       "Lines": [
         {
           "Order_POReference": "0029999993",
@@ -1294,6 +1304,7 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "Order_IsPOReferenceBuyerOrderNo": false,
       "Order_POReference": "INVOICE-REF",
       "Lines": [
         {
@@ -1549,6 +1560,7 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "Order_IsPOReferenceBuyerOrderNo": false,
       "Lines": [
         {
           "Order_POReference": "INVOICE-REF",
@@ -1636,6 +1648,7 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "Order_IsPOReferenceBuyerOrderNo": false,
       "Lines": [
         {
           "Order_POReference": "INVOICE-REF",
@@ -1706,6 +1719,7 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "Order_IsPOReferenceBuyerOrderNo": false,
       "Invoice_PaymentReference": "@invoiceReference@",
       "Lines": [
         {
@@ -1774,6 +1788,7 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "Order_IsPOReferenceBuyerOrderNo": false,
       "DocType_Base": "ARC",
       "Invoice_PaymentReference": null,
       "Lines": [
