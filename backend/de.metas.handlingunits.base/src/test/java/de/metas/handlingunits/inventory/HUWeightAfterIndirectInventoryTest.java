@@ -106,6 +106,10 @@ class HUWeightAfterIndirectInventoryTest
 
 	private HUTestHelper helper;
 	private IHandlingUnitsBL handlingUnitsBL;
+	private IDocTypeDAO docTypeDAO;
+	private IAttributeSetInstanceBL attributeSetInstanceBL;
+	private ITrxManager trxManager;
+	private IHUContextFactory huContextFactory;
 	private InventoryService inventoryService;
 	private HUQtyService huQtyService;
 	private PPOrderIssueScheduleService ppOrderIssueScheduleService;
@@ -118,6 +122,10 @@ class HUWeightAfterIndirectInventoryTest
 	{
 		helper = HUTestHelper.newInstanceOutOfTrx();
 		handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
+		docTypeDAO = Services.get(IDocTypeDAO.class);
+		attributeSetInstanceBL = Services.get(IAttributeSetInstanceBL.class);
+		trxManager = Services.get(ITrxManager.class);
+		huContextFactory = Services.get(IHUContextFactory.class);
 
 		inventoryService = InventoryService.newInstanceForUnitTesting();
 		huQtyService = new HUQtyService(inventoryService);
@@ -224,7 +232,7 @@ class HUWeightAfterIndirectInventoryTest
 
 	private void createInventoryDocType(final DocSubType docSubType)
 	{
-		Services.get(IDocTypeDAO.class).createDocType(DocTypeCreateRequest.builder()
+		docTypeDAO.createDocType(DocTypeCreateRequest.builder()
 				.ctx(Env.getCtx())
 				.docBaseType(DocBaseType.MaterialPhysicalInventory)
 				.docSubType(docSubType)
@@ -293,7 +301,7 @@ class HUWeightAfterIndirectInventoryTest
 		final AttributeSetInstanceId asiId = AttributeSetInstanceId.ofRepoId(asi.getM_AttributeSetInstance_ID());
 		if (weightNet != null)
 		{
-			Services.get(IAttributeSetInstanceBL.class)
+			attributeSetInstanceBL
 					.setAttributeInstanceValue(asiId, AttributeId.ofRepoId(helper.attr_WeightNet.getM_Attribute_ID()), new BigDecimal(weightNet));
 		}
 		return asiId;
@@ -342,12 +350,12 @@ class HUWeightAfterIndirectInventoryTest
 				.qtyRejectedReasonCode(rejectedReasonCode)
 				.build();
 
-		Services.get(ITrxManager.class).runInThreadInheritedTrx(() -> ppOrderIssueScheduleService.issue(request));
+		trxManager.runInThreadInheritedTrx(() -> ppOrderIssueScheduleService.issue(request));
 	}
 
 	private IAttributeStorage getAttributeStorage(final HuId huId)
 	{
-		return Services.get(IHUContextFactory.class)
+		return huContextFactory
 				.createMutableHUContext()
 				.getHUAttributeStorageFactory()
 				.getAttributeStorage(load(huId, I_M_HU.class));
