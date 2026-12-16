@@ -21,6 +21,15 @@ SELECT invoic_v.c_invoice_id,
                        'CreditMemo_ReasonText', invoic_v.CreditMemoReasonText,
                    -- order
                        'Order_POReference', invoic_v.POReference,
+                   -- true iff the header reference is not empty, at least one line with an order carries it, and every such line has its order flagged;
+                   -- lines without an order (packaging, charges) fall back to the invoice's reference and do not count
+                       'Order_IsPOReferenceBuyerOrderNo', COALESCE((SELECT BOOL_AND(o_hdr.IsPOReferenceBuyerOrderNo = 'Y')
+                                                                    FROM edi_cctop_invoic_500_v v_hdr
+                                                                             JOIN c_orderline ol_hdr ON ol_hdr.c_orderline_id = v_hdr.c_orderline_id AND ol_hdr.isactive = 'Y'
+                                                                             JOIN c_order o_hdr ON o_hdr.c_order_id = ol_hdr.c_order_id
+                                                                    WHERE v_hdr.c_invoice_id = invoic_v.c_invoice_id
+                                                                      AND NULLIF(TRIM(invoic_v.POReference), '') IS NOT NULL
+                                                                      AND TRIM(o_hdr.poreference) = TRIM(invoic_v.POReference)), FALSE),
                        'Invoice_PaymentReference', (SELECT rn.referenceno
                                                     FROM c_referenceno_doc rnd
                                                              JOIN c_referenceno rn ON rn.c_referenceno_id = rnd.c_referenceno_id AND rn.isactive = 'Y'
@@ -52,7 +61,7 @@ SELECT invoic_v.c_invoice_id,
                        'PaymentDiscounts', edi_140_v.json_data,
                        'Lines', edi_500_v.json_data,
                        'Sums', edi_901_991_v.json_data,
-                       'Version', '0.2'
+                       'Version', '0.3'
                    )
            )
            ) AS embedded_json

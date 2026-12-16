@@ -1445,6 +1445,8 @@ Feature: EDI INVOIC export via postgREST
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "Order_POReference": null,
+      "Order_IsPOReferenceBuyerOrderNo": false,
       "Lines": [
         {
           "Order_POReference": "0021234570",
