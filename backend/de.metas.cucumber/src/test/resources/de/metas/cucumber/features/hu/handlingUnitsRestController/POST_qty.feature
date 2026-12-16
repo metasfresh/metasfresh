@@ -167,7 +167,7 @@ Feature: REST /api/v2/material/handlingunits/qty
 # ##############################################################################################################################
 # ##############################################################################################################################
 
-  Scenario: The same qty counted twice at the same moment in the HU manager books the difference only once
+  Scenario: The same qty counted twice at the same moment in the HU manager creates two inventories, only the first with a difference
     Given metasfresh contains M_Inventories:
       | M_Inventory_ID | MovementDate | M_Warehouse_ID |
       | inventory      | 2022-01-02   | warehouseStd   |
@@ -186,7 +186,6 @@ Feature: REST /api/v2/material/handlingunits/qty
         "qty": { "qty": 7, "uomCode":"PCE" }
       }
       """
-    # every count is documented: the one which came second finds the new qty already booked and books no difference
     Then the M_InventoryLines for the M_HU identified by createdCU other than those of the inventory identified by inventory are:
       | DocStatus | QtyBook | QtyCount |
       | CO        | 10      | 7        |
@@ -200,7 +199,7 @@ Feature: REST /api/v2/material/handlingunits/qty
 # ##############################################################################################################################
 # ##############################################################################################################################
 
-  Scenario: The same qty counted twice at the same moment via the REST endpoint creates only one inventory
+  Scenario: The same qty counted twice at the same moment via the REST endpoint creates only one inventory, the second request finds nothing to document
     Given metasfresh contains M_Inventories:
       | M_Inventory_ID | MovementDate | M_Warehouse_ID |
       | inventory      | 2022-01-02   | warehouseStd   |
@@ -219,7 +218,6 @@ Feature: REST /api/v2/material/handlingunits/qty
         "qty": { "qty": 7, "uomCode":"PCE" }
       }
       """
-    # the request which came second finds the new qty already booked, so there is nothing left to document
     Then the M_InventoryLines for the M_HU identified by createdCU other than those of the inventory identified by inventory are:
       | DocStatus | QtyBook | QtyCount |
       | CO        | 10      | 7        |
