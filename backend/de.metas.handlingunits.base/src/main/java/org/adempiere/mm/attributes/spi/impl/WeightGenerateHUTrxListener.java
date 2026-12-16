@@ -162,7 +162,7 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 			return null;
 		}
 
-		// Product's weights (per-CU). Without a gross weight on the product, IProductBL.getGrossWeight returns the net weight.
+		// Product's weights (per-CU)
 		final Quantity productNet = productBL.getNetWeight(product, qtyUOM).orElseThrow(() -> new AdempiereException("No net weight for " + productId));
 		final Quantity productGross = productBL.getGrossWeight(product, qtyUOM).orElse(productNet);
 

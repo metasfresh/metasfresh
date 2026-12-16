@@ -47,6 +47,7 @@ import de.metas.inventory.InventoryAndLineId;
 import de.metas.inventory.InventoryAndLineIdSet;
 import de.metas.inventory.InventoryDocSubType;
 import de.metas.inventory.InventoryId;
+import de.metas.inventory.InventoryLineId;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.util.Check;
@@ -412,7 +413,7 @@ public class SyncInventoryQtyToHUsCommand
 			@NonNull final I_M_InventoryLine inventoryLineRecord,
 			@NonNull final Quantity qtyCountMinusBooked)
 	{
-		final boolean isReversal = inventoryLineRecord.getReversalLine_ID() > 0;
+		final boolean isReversal = InventoryLineId.ofRepoIdOrNull(inventoryLineRecord.getReversalLine_ID()) != null;
 		if (!isReversal || qtyCountMinusBooked.signum() <= 0)
 		{
 			return false;

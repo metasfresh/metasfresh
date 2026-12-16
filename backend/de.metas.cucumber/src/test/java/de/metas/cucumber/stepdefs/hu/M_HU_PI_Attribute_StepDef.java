@@ -51,6 +51,9 @@ import java.util.List;
 
 import static de.metas.handlingunits.model.I_M_HU_PI_Item.COLUMNNAME_M_HU_PI_Version_ID;
 
+/**
+ * Step definitions for setting up {@code M_HU_PI_Attribute} records, including the {@code UseInASI} override that is restored in an {@code @After} hook.
+ */
 public class M_HU_PI_Attribute_StepDef
 {
 	private static final JavaClassId COPY_TRANSFER_STRATEGY_ID = JavaClassId.ofRepoId(540027);
