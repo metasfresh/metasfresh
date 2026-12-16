@@ -361,7 +361,7 @@ public class RESTUtil
 
 		if (payload != null)
 		{
-			final StringEntity entity = new StringEntity(payload);
+			final StringEntity entity = new StringEntity(payload, StandardCharsets.UTF_8);
 			request.setEntity(entity);
 		}
 

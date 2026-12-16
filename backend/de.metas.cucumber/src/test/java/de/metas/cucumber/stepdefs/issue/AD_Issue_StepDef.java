@@ -26,7 +26,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import de.metas.common.rest_api.v1.JsonError;
 import de.metas.common.rest_api.v1.JsonErrorItem;
 import de.metas.common.rest_api.v1.issue.JsonCreateIssueResponse;
+import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
+import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.error.AdIssueId;
@@ -114,6 +116,32 @@ public class AD_Issue_StepDef
 		assertThat(issue.getAD_PInstance_ID()).isEqualTo(pInstanceId.getRepoId());
 		assertThat(orgId).isNotNull();
 		assertThat(issue.getAD_Org_ID()).isEqualTo(orgId.getRepoId());
+	}
+
+	/**
+	 * Polls until an {@code AD_Issue} with exactly the given {@code IssueSummary} exists.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>IssueSummary</b> — (required) the complete issue summary text<br>
+	 * @cucumber.example
+	 * <pre>
+	 * Then after not more than 60s, an AD_Issue with the following IssueSummary exists
+	 *   | IssueSummary          |
+	 *   | External system error |
+	 * </pre>
+	 */
+	@Then("^after not more than (.*)s, an AD_Issue with the following IssueSummary exists$")
+	public void an_AD_Issue_with_summary_exists(final int timeoutSec, @NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(row -> {
+			final String issueSummary = row.getAsString(I_AD_Issue.COLUMNNAME_IssueSummary);
+			StepDefUtil.tryAndWait(timeoutSec, 1000, () -> queryBL
+					.createQueryBuilderOutOfTrx(I_AD_Issue.class)
+					.addEqualsFilter(I_AD_Issue.COLUMNNAME_IssueSummary, issueSummary)
+					.create()
+					.anyMatch());
+		});
 	}
 
 	@And("validate AD_Issue")

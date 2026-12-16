@@ -139,6 +139,9 @@ public class EDI_cctop_invoic_v_StepDef
 			InterfaceWrapperHelper.refresh(ediInvoiceRecord);
 			return exportStatus.equals(ediInvoiceRecord.getEDI_ExportStatus());
 		});
+
+		tableRow.getAsOptionalString(de.metas.edi.model.I_EDI_Document.COLUMNNAME_EDIErrorMsg)
+				.ifPresent(expected -> assertThat(ediInvoiceRecord.getEDIErrorMsg()).as("EDIErrorMsg").isEqualTo(expected));
 	}
 
 	@Then("EDI_cctop_invoic_500_v of the following EDI_cctop_invoic_v is validated")
