@@ -118,6 +118,17 @@ public class PP_Order_BOMLine
 		PPOrderBOMBL.extractIssuingToleranceSpec(orderBOMLine);
 	}
 
+	/**
+	 * Same rule as for the BOM line ({@link PP_Product_BOMLine#assertIssueMethodAllowedForComponentType}), for code or users that change
+	 * these columns of an existing order line. New order lines are not checked: they take the values of the BOM line as they are.
+	 */
+	@ModelChange(timings = { ModelValidator.TYPE_BEFORE_CHANGE },
+			ifColumnsChanged = { I_PP_Order_BOMLine.COLUMNNAME_IssueMethod, I_PP_Order_BOMLine.COLUMNNAME_ComponentType })
+	public void checkIssueMethodAllowedForComponentType(final I_PP_Order_BOMLine orderBOMLine)
+	{
+		PP_Product_BOMLine.assertIssueMethodAllowedForComponentType(orderBOMLine.getIssueMethod(), orderBOMLine.getComponentType());
+	}
+
 	@ModelChange(timings = { ModelValidator.TYPE_AFTER_NEW, ModelValidator.TYPE_AFTER_CHANGE })
 	public void afterSave(final I_PP_Order_BOMLine orderBOMLine)
 	{

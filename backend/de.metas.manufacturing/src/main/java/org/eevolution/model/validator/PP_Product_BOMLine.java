@@ -22,6 +22,8 @@ package org.eevolution.model.validator;
  * #L%
  */
 
+import de.metas.i18n.AdMessageKey;
+import de.metas.i18n.TranslatableStrings;
 import de.metas.material.planning.pporder.LiberoException;
 import de.metas.product.ProductId;
 import de.metas.util.Check;
@@ -30,7 +32,9 @@ import org.adempiere.ad.callout.spi.IProgramaticCalloutProvider;
 import org.adempiere.ad.modelvalidator.annotations.Init;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
 import org.adempiere.ad.modelvalidator.annotations.Validator;
+import org.adempiere.exceptions.AdempiereException;
 import org.compiere.model.ModelValidator;
+import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.IProductBOMBL;
 import org.eevolution.api.IProductBOMDAO;
@@ -38,11 +42,14 @@ import org.eevolution.api.impl.ProductBOMDAO;
 import org.eevolution.model.I_PP_Order_BOMLine;
 import org.eevolution.model.I_PP_Product_BOMLine;
 
+import javax.annotation.Nullable;
 import java.util.List;
 
 @Validator(I_PP_Product_BOMLine.class)
 public class PP_Product_BOMLine
 {
+	private static final AdMessageKey MSG_IssueMethodNotAllowedForComponentType = AdMessageKey.of("org.eevolution.model.validator.PP_Product_BOMLine.IssueMethodNotAllowedForComponentType");
+
 	@Init
 	public void init()
 	{
@@ -63,6 +70,43 @@ public class PP_Product_BOMLine
 			bomLine.setLine(lastLineNo + 10);
 		}
 
+	}
+
+	/**
+	 * Refuses an issue method that does not suit the component type, judged on the values after the save,
+	 * so changing both columns in one save to a suitable pair passes.
+	 * Checked only when one of the two columns changes, so lines that were saved before this check stay editable in their other columns.
+	 * A BOM copy is not checked: it takes the values of the original lines as they are.
+	 */
+	@ModelChange(timings = { ModelValidator.TYPE_BEFORE_NEW, ModelValidator.TYPE_BEFORE_CHANGE },
+			ifColumnsChanged = { I_PP_Product_BOMLine.COLUMNNAME_IssueMethod, I_PP_Product_BOMLine.COLUMNNAME_ComponentType },
+			skipIfCopying = true)
+	public void checkIssueMethodAllowedForComponentType(final I_PP_Product_BOMLine bomLine)
+	{
+		assertIssueMethodAllowedForComponentType(bomLine.getIssueMethod(), bomLine.getComponentType());
+	}
+
+	/**
+	 * Shared with the manufacturing order line check.
+	 *
+	 * @param issueMethodCode   {@code IssueMethod} column value, null is allowed (no issue method chosen)
+	 * @param componentTypeCode {@code ComponentType} column value
+	 * @throws AdempiereException if the issue method is not allowed for the component type
+	 */
+	public static void assertIssueMethodAllowedForComponentType(@Nullable final String issueMethodCode, @Nullable final String componentTypeCode)
+	{
+		final BOMComponentIssueMethod issueMethod = BOMComponentIssueMethod.ofNullableCode(issueMethodCode);
+		final BOMComponentType componentType = componentTypeCode != null ? BOMComponentType.ofCode(componentTypeCode) : null;
+		if (issueMethod == null || componentType == null || issueMethod.isAllowedFor(componentType))
+		{
+			return;
+		}
+
+		throw new AdempiereException(MSG_IssueMethodNotAllowedForComponentType,
+				TranslatableStrings.adRefList(BOMComponentIssueMethod.AD_REFERENCE_ID, issueMethod.getCode()),
+				TranslatableStrings.adRefList(BOMComponentType.AD_REFERENCE_ID, componentType.getCode()),
+				TranslatableStrings.adRefList(BOMComponentIssueMethod.AD_REFERENCE_ID, BOMComponentIssueMethod.ReceiveAsIssued.getCode()),
+				TranslatableStrings.adRefList(BOMComponentIssueMethod.AD_REFERENCE_ID, BOMComponentIssueMethod.IssueOnlyForReceived.getCode()));
 	}
 
 	private void validate(final I_PP_Product_BOMLine bomLine)
