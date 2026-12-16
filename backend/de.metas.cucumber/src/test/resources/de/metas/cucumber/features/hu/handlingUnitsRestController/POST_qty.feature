@@ -194,3 +194,35 @@ Feature: REST /api/v2/material/handlingunits/qty
     And validate M_HU_Storage:
       | M_HU_ID   | M_Product_ID | Qty |
       | createdCU | huProduct    | 7   |
+
+
+# ##############################################################################################################################
+# ##############################################################################################################################
+# ##############################################################################################################################
+
+  Scenario: The same qty counted twice at the same moment via the REST endpoint creates only one inventory
+    Given metasfresh contains M_Inventories:
+      | M_Inventory_ID | MovementDate | M_Warehouse_ID |
+      | inventory      | 2022-01-02   | warehouseStd   |
+    And metasfresh contains M_InventoriesLines:
+      | M_Inventory_ID | M_InventoryLine_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 |
+      | inventory      | inventoryLine      | huProduct    | 0       | 10       | PCE          |
+    And the inventory identified by inventory is completed
+    And after not more than 60s, there are added M_HUs for inventory
+      | M_InventoryLine_ID | M_HU_ID   | REST.Context |
+      | inventoryLine      | createdCU | M_HU_ID      |
+
+    When 2 concurrent 'POST' requests with the below payload are sent to the metasfresh REST-API '/api/v2/material/handlingunits/qty' and fulfill with '200' status code
+      """
+      {
+        "huId": "@M_HU_ID@",
+        "qty": { "qty": 7, "uomCode":"PCE" }
+      }
+      """
+    # the request which came second finds the new qty already booked, so there is nothing left to document
+    Then the M_InventoryLines for the M_HU identified by createdCU other than those of the inventory identified by inventory are:
+      | DocStatus | QtyBook | QtyCount |
+      | CO        | 10      | 7        |
+    And validate M_HU_Storage:
+      | M_HU_ID   | M_Product_ID | Qty |
+      | createdCU | huProduct    | 7   |
