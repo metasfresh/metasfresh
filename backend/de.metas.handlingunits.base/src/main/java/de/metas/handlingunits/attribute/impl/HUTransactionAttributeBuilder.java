@@ -148,7 +148,7 @@ public class HUTransactionAttributeBuilder implements IHUTransactionAttributeBui
 		}
 	}
 
-	private boolean isExcludedFromTransfer(final I_M_Attribute attribute)
+	private boolean isExcludedFromTransfer(@NonNull final I_M_Attribute attribute)
 	{
 		final Set<AttributeCode> attributesNotTransferred = huContext.getProperty(IHUContext.PROPERTY_AttributesNotTransferred);
 		return attributesNotTransferred != null && attributesNotTransferred.contains(AttributeCode.ofString(attribute.getValue()));

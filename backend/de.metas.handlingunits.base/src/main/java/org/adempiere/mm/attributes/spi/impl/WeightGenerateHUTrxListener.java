@@ -39,6 +39,7 @@ import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.uom.IUOMConversionBL;
 import de.metas.util.Services;
+import lombok.NonNull;
 import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
 import org.compiere.model.I_C_UOM;
@@ -60,7 +61,7 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 	private final IProductBL productBL = Services.get(IProductBL.class);
 	private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 	private final IHUTrxBL huTrxBL = Services.get(IHUTrxBL.class);
-	private final IHUAttributesBL huAttributesBL = Services.get(IHUAttributesBL.class);
+	@NonNull private final IHUAttributesBL huAttributesBL = Services.get(IHUAttributesBL.class);
 	private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
 
 	@Override
@@ -204,7 +205,6 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 		//   - WeightNet  → RedistributeQtyHUAttributeTransferStrategy (proportional split by qty)
 		//   - WeightTare → WeightTareDeltaTransferStrategy             (moves only the per-CU packaging delta;
 		//                                                                packing material stays with the physical container)
-		// Also we assume the weight attributes have UseInASI=false
 		final I_M_HU_Trx_Line trxLineCounterpart = huTrxBL.retrieveCounterpartTrxLine(trxLine);
 		if (trxLineCounterpart.getVHU_Item_ID() > 0)
 		{
