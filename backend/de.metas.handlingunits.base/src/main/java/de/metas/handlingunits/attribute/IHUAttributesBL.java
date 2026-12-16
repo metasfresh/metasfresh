@@ -29,6 +29,7 @@ import de.metas.handlingunits.model.I_M_HU;
 import de.metas.product.ProductId;
 import de.metas.util.ISingletonService;
 import lombok.NonNull;
+import org.adempiere.exceptions.NoUOMConversionException;
 import org.adempiere.mm.attributes.AttributeCode;
 import org.adempiere.mm.attributes.api.IAttributeSet;
 import org.adempiere.mm.attributes.api.ImmutableAttributeSet;
@@ -135,8 +136,8 @@ public interface IHUAttributesBL extends ISingletonService
 	Optional<IAttributeValue> getAttributeValueIfExists(@NonNull I_M_HU hu, @NonNull AttributeCode attributeCode);
 
 	/**
-	 * @return true if a quantity that a document adds to an HU, or takes out of it, changes the HU's weight by quantity x product weight;
-	 * false if the product has no net weight, so the HU's weight changes only by transferring the weight attributes
+	 * @return true if the product has a positive net weight in the given UOM, false if it has none
+	 * @throws NoUOMConversionException if the product has a net weight which cannot be converted to the given UOM
 	 */
 	boolean isHUWeightCalculatedFromProduct(@NonNull ProductId productId, @NonNull I_C_UOM qtyUOM);
 }

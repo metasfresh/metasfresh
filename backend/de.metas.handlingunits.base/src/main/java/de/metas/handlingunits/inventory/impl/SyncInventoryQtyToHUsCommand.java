@@ -348,7 +348,7 @@ public class SyncInventoryQtyToHUsCommand
 
 		final IMutableHUContext huContext = huContextFactory.createMutableHUContext();
 		if (huAttributesBL.isHUWeightCalculatedFromProduct(productId, qtyToTransfer.getUOM())
-				&& !isReversalGivingBackWeightOfLine(huContext, inventoryLineRecord, qtyCountMinusBooked))
+				&& !isReversalGivingBackWeightOfLine(huContext.getHUAttributeStorageFactory(), inventoryLineRecord, qtyCountMinusBooked))
 		{
 			huContext.setProperty(IHUContext.PROPERTY_AttributesNotTransferred, Weightables.WEIGHT_ATTRIBUTES);
 		}
@@ -406,10 +406,10 @@ public class SyncInventoryQtyToHUsCommand
 	}
 
 	/**
-	 * Serves inventories which were completed when lowering an HU still moved the weight to the line: their reversal has to move it back to the HU.
+	 * @return true if the line is a reversal line, its HU is raised by the reversal and the line still carries a net weight attribute above zero
 	 */
 	private static boolean isReversalGivingBackWeightOfLine(
-			@NonNull final IHUContext huContext,
+			@NonNull final IAttributeStorageFactory attributeStorageFactory,
 			@NonNull final I_M_InventoryLine inventoryLineRecord,
 			@NonNull final Quantity qtyCountMinusBooked)
 	{
@@ -419,7 +419,7 @@ public class SyncInventoryQtyToHUsCommand
 			return false;
 		}
 
-		final IAttributeStorage lineAttributes = huContext.getHUAttributeStorageFactory().getAttributeStorageIfHandled(inventoryLineRecord);
+		final IAttributeStorage lineAttributes = attributeStorageFactory.getAttributeStorageIfHandled(inventoryLineRecord);
 		return lineAttributes != null
 				&& lineAttributes.hasAttribute(Weightables.ATTR_WeightNet)
 				&& lineAttributes.getValueAsBigDecimal(Weightables.ATTR_WeightNet).signum() > 0;
