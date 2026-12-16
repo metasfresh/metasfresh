@@ -2215,3 +2215,264 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+
+
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
+  Scenario: INVOIC header flag is false when a line with an order carries the header reference only as fallback
+    Given metasfresh contains M_Products:
+      | Identifier | Name                 |
+      | productA   | invPoRefH4AProduct   |
+      | productB   | invPoRefH4BProduct   |
+    And metasfresh contains M_ProductPrices
+      | Identifier | M_PriceList_Version_ID.Identifier | M_Product_ID.Identifier | PriceStd | C_UOM_ID.X12DE355 | C_TaxCategory_ID.InternalName |
+      | pp_prodA   | salesPLV                          | productA                | 5.00     | PCE               | Normal                        |
+      | pp_prodB   | salesPLV                          | productB                | 5.00     | PCE               | Normal                        |
+    And metasfresh contains M_Warehouse:
+      | M_Warehouse_ID |
+      | warehouse      |
+    And metasfresh contains C_BPartners:
+      | Identifier | OPT.IsCustomer | OPT.IsVendor | M_PricingSystem_ID.Identifier | OPT.C_BPartner_Location_ID | GLN           | deliveryRule |
+      | customer   | Y              | N            | pricingSystem                 | customerLocation           | 4337010331094 | F            |
+    And metasfresh contains C_BPartner_Locations:
+      | Identifier       | GLN           | C_BPartner_ID.Identifier | IsShipToDefault | IsBillToDefault |
+      | customerLocation | 4337010331094 | customer                 | Y               | Y               |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | M_Warehouse_ID | DateOrdered | POReference |
+      | order_A    | true    | customer      | warehouse      | 2025-05-01  | REF-A       |
+    And update order
+      | C_Order_ID.Identifier | IsPOReferenceBuyerOrderNo |
+      | order_A               | true                      |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered |
+      | ol_A       | order_A               | productA                | 2          |
+    And the order identified by order_A is completed
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | M_Warehouse_ID | DateOrdered |
+      | order_B    | true    | customer      | warehouse      | 2025-05-01  |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered |
+      | ol_B       | order_B               | productB                | 2          |
+    And the order identified by order_B is completed
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
+      | ss_A       | ol_A                      | N             |
+    And 'generate shipments' process is invoked individually for each M_ShipmentSchedule
+      | M_ShipmentSchedule_ID.Identifier | QuantityType | IsCompleteShipments | IsShipToday |
+      | ss_A                             | D            | true                | false       |
+    And after not more than 60s, M_InOut is found:
+      | M_ShipmentSchedule_ID.Identifier | M_InOut_ID.Identifier |
+      | ss_A                             | shipment_A            |
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
+      | ss_B       | ol_B                      | N             |
+    And 'generate shipments' process is invoked individually for each M_ShipmentSchedule
+      | M_ShipmentSchedule_ID.Identifier | QuantityType | IsCompleteShipments | IsShipToday |
+      | ss_B                             | D            | true                | false       |
+    And after not more than 60s, M_InOut is found:
+      | M_ShipmentSchedule_ID.Identifier | M_InOut_ID.Identifier |
+      | ss_B                             | shipment_B            |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier | QtyToInvoice |
+      | ic_A                              | ol_A                      | 2            |
+      | ic_B                              | ol_B                      | 2            |
+    When process invoice candidates together and wait 60s for C_Invoice_Candidate to be processed
+      | C_Invoice_Candidate_ID.Identifier |
+      | ic_A                              |
+      | ic_B                              |
+    And after not more than 60s, C_Invoice are found:
+      | C_Invoice_Candidate_ID.Identifier | C_Invoice_ID.Identifier | REST.Context |
+      | ic_A                              | invoice                 | invoice_ID   |
+    And update C_Invoice:
+      | Identifier | POReference |
+      | invoice    | REF-A       |
+    And the following API_Audit_Config records are created:
+      | Identifier | SeqNo | OPT.Method | OPT.PathPrefix   | IsForceProcessedAsync | IsSynchronousAuditLoggingEnabled | IsWrapApiResponse |
+      | c_1        | 10    | GET        | api/v2/processes | N                     | Y                                | N                 |
+    And add HTTP headers
+      | Key          | Value                          |
+      | Content-Type | application/json;charset=UTF-8 |
+      | accept       | application/json;charset=UTF-8 |
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/C_Invoice_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "C_Invoice_ID",
+      "value": "@invoice_ID@"
+    }
+  ]
+}
+    """
+    Then the metasfresh REST-API responds with
+    """
+{
+  "metasfresh_INVOIC": [
+    {
+      "Invoice_ID": @invoice_ID@,
+      "Order_POReference": "REF-A",
+      "Order_IsPOReferenceBuyerOrderNo": false,
+      "Lines": [
+        {
+          "Order_POReference": "REF-A",
+          "Order_IsPOReferenceBuyerOrderNo": true
+        },
+        {
+          "Order_POReference": "REF-A",
+          "Order_IsPOReferenceBuyerOrderNo": false
+        }
+      ]
+    }
+  ]
+}
+    """
+
+
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
+  Scenario: INVOIC header flag is false when two lines carry the same reference with different flags
+    Given metasfresh contains M_Products:
+      | Identifier | Name              |
+      | product    | invPoRefH5Product |
+    And metasfresh contains M_ProductPrices
+      | Identifier | M_PriceList_Version_ID.Identifier | M_Product_ID.Identifier | PriceStd | C_UOM_ID.X12DE355 | C_TaxCategory_ID.InternalName |
+      | pp_product | salesPLV                          | product                 | 5.00     | PCE               | Normal                        |
+    And metasfresh contains M_Warehouse:
+      | M_Warehouse_ID |
+      | warehouse      |
+    And metasfresh contains C_BPartners:
+      | Identifier | OPT.IsCustomer | OPT.IsVendor | M_PricingSystem_ID.Identifier | OPT.C_BPartner_Location_ID | GLN           | deliveryRule |
+      | customer   | Y              | N            | pricingSystem                 | customerLocation           | 4337010331095 | F            |
+    And metasfresh contains C_BPartner_Locations:
+      | Identifier       | GLN           | C_BPartner_ID.Identifier | IsShipToDefault | IsBillToDefault |
+      | customerLocation | 4337010331095 | customer                 | Y               | Y               |
+    When a 'POST' request with the below payload is sent to the metasfresh REST-API 'api/v2/orders/sales/candidates/bulk' and fulfills with '201' status code
+  """
+{
+    "requests": [
+        {
+            "orgCode": "001",
+            "externalHeaderId": "invPoRefHeaderH5",
+            "externalLineId": "invPoRefHeaderH5_1",
+            "externalSystemCode": "Shopware6",
+            "dataSource": "int-DEST.de.metas.edi.ecosio",
+            "bpartner": {
+                "bpartnerIdentifier": "gln-4337010331095",
+                "bpartnerLocationIdentifier": "gln-4337010331095"
+            },
+            "dateRequired": "2025-05-01",
+            "dateOrdered": "2025-05-01",
+            "orderDocType": "SalesOrder",
+            "productIdentifier": "val-invPoRefH5Product",
+            "qty": 2,
+            "currencyCode": "EUR",
+            "discount": 0,
+            "poReference": "0021234570",
+            "deliveryViaRule": "S",
+            "deliveryRule": "F"
+        }
+    ]
+}
+"""
+    And process metasfresh response JsonOLCandCreateBulkResponse
+      | C_OLCand_ID.Identifier |
+      | olCand_A               |
+    And a 'PUT' request with the below payload is sent to the metasfresh REST-API 'api/v2/orders/sales/candidates/process' and fulfills with '200' status code
+"""
+{
+    "externalHeaderId": "invPoRefHeaderH5",
+    "externalSystemCode": "Shopware6",
+    "ship": false,
+    "invoice": false,
+    "closeOrder": false
+}
+"""
+    And process metasfresh response
+      | C_Order_ID.Identifier |
+      | order_A               |
+    And validate the created order lines
+      | C_OrderLine_ID.Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyOrdered |
+      | ol_A                      | order_A               | product                 | 2          |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | M_Warehouse_ID | DateOrdered | POReference |
+      | order_B    | true    | customer      | warehouse      | 2025-05-01  | 0021234570  |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered |
+      | ol_B       | order_B               | product                 | 2          |
+    And the order identified by order_B is completed
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
+      | ss_A       | ol_A                      | N             |
+    And 'generate shipments' process is invoked individually for each M_ShipmentSchedule
+      | M_ShipmentSchedule_ID.Identifier | QuantityType | IsCompleteShipments | IsShipToday |
+      | ss_A                             | D            | true                | false       |
+    And after not more than 60s, M_InOut is found:
+      | M_ShipmentSchedule_ID.Identifier | M_InOut_ID.Identifier |
+      | ss_A                             | shipment_A            |
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
+      | ss_B       | ol_B                      | N             |
+    And 'generate shipments' process is invoked individually for each M_ShipmentSchedule
+      | M_ShipmentSchedule_ID.Identifier | QuantityType | IsCompleteShipments | IsShipToday |
+      | ss_B                             | D            | true                | false       |
+    And after not more than 60s, M_InOut is found:
+      | M_ShipmentSchedule_ID.Identifier | M_InOut_ID.Identifier |
+      | ss_B                             | shipment_B            |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier | QtyToInvoice |
+      | ic_A                              | ol_A                      | 2            |
+      | ic_B                              | ol_B                      | 2            |
+    When process invoice candidates together and wait 60s for C_Invoice_Candidate to be processed
+      | C_Invoice_Candidate_ID.Identifier |
+      | ic_A                              |
+      | ic_B                              |
+    And after not more than 60s, C_Invoice are found:
+      | C_Invoice_Candidate_ID.Identifier | C_Invoice_ID.Identifier | REST.Context |
+      | ic_A                              | invoice                 | invoice_ID   |
+    And update C_Invoice:
+      | Identifier | POReference |
+      | invoice    | 0021234570  |
+    And the following API_Audit_Config records are created:
+      | Identifier | SeqNo | OPT.Method | OPT.PathPrefix   | IsForceProcessedAsync | IsSynchronousAuditLoggingEnabled | IsWrapApiResponse |
+      | c_1        | 10    | GET        | api/v2/processes | N                     | Y                                | N                 |
+    And add HTTP headers
+      | Key          | Value                          |
+      | Content-Type | application/json;charset=UTF-8 |
+      | accept       | application/json;charset=UTF-8 |
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/C_Invoice_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "C_Invoice_ID",
+      "value": "@invoice_ID@"
+    }
+  ]
+}
+    """
+    Then the metasfresh REST-API responds with
+    """
+{
+  "metasfresh_INVOIC": [
+    {
+      "Invoice_ID": @invoice_ID@,
+      "Order_POReference": "0021234570",
+      "Order_IsPOReferenceBuyerOrderNo": false,
+      "Lines": [
+        {
+          "Order_POReference": "0021234570",
+          "Order_IsPOReferenceBuyerOrderNo": true
+        },
+        {
+          "Order_POReference": "0021234570",
+          "Order_IsPOReferenceBuyerOrderNo": false
+        }
+      ]
+    }
+  ]
+}
+    """

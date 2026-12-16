@@ -2258,6 +2258,38 @@ Feature: EDI DESADV export via postgREST
 ]
     """
 
+    # the customer unticks the flag of order B: same reference on both lines, but different flags, so the header flag is false
+    When update order
+      | C_Order_ID.Identifier | IsPOReferenceBuyerOrderNo |
+      | order_B               | false                     |
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/M_InOut_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "M_InOut_ID",
+      "value": "@shipment_ID@"
+    }
+  ]
+}
+    """
+    Then the metasfresh REST-API responds with
+    """
+[
+  {
+    "metasfresh_DESADV": {
+      "EDI_Desadv_ID": @desadv_A_ID@,
+      "Order_POReference": "0021234582",
+      "Order_IsPOReferenceBuyerOrderNo": false,
+      "Packings": [
+        { "LineItems": [ { "DesadvLine": { "Order_POReference": "0021234582", "Order_IsPOReferenceBuyerOrderNo": true } } ] },
+        { "LineItems": [ { "DesadvLine": { "Order_POReference": "0021234582", "Order_IsPOReferenceBuyerOrderNo": false } } ] }
+      ]
+    }
+  }
+]
+    """
+
     # the customer changes the reference of order B: the lines now carry two references, the header reference is empty
     When update order
       | C_Order_ID.Identifier | POReference |
