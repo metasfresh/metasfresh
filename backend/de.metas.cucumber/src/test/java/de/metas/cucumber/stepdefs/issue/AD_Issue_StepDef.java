@@ -63,7 +63,7 @@ public class AD_Issue_StepDef
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 
 	/** Highest {@code AD_Issue_ID} before the error callback of this scenario: issues of earlier scenarios or runs never satisfy {@link #an_AD_Issue_with_summary_exists}. */
-	private int maxAdIssueIdAtScenarioStart;
+	private int maxAdIssueIdBeforeErrorCallback;
 
 	public AD_Issue_StepDef(
 			@NonNull final AD_Issue_StepDefData issueTable,
@@ -125,7 +125,7 @@ public class AD_Issue_StepDef
 	/** Called right before the step under test raises the issue, see {@link #an_AD_Issue_with_summary_exists}. */
 	public void rememberMaxAdIssueId()
 	{
-		maxAdIssueIdAtScenarioStart = retrieveMaxAdIssueId();
+		maxAdIssueIdBeforeErrorCallback = retrieveMaxAdIssueId();
 	}
 
 	private int retrieveMaxAdIssueId()
@@ -158,7 +158,7 @@ public class AD_Issue_StepDef
 			StepDefUtil.tryAndWait(timeoutSec, 1000, () -> queryBL
 					.createQueryBuilderOutOfTrx(I_AD_Issue.class)
 					.addEqualsFilter(I_AD_Issue.COLUMNNAME_IssueSummary, issueSummary)
-					.addCompareFilter(I_AD_Issue.COLUMNNAME_AD_Issue_ID, CompareQueryFilter.Operator.GREATER, maxAdIssueIdAtScenarioStart)
+					.addCompareFilter(I_AD_Issue.COLUMNNAME_AD_Issue_ID, CompareQueryFilter.Operator.GREATER, maxAdIssueIdBeforeErrorCallback)
 					.create()
 					.anyMatch());
 		});
