@@ -28,6 +28,7 @@ import de.metas.copy_with_details.CopyRecordService;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
+import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.attribute.M_AttributeSetInstance_StepDefData;
 import de.metas.cucumber.stepdefs.sequence.AD_Sequence_StepDefData;
 import de.metas.document.engine.IDocument;
@@ -265,7 +266,7 @@ public class PP_Product_Bom_StepDef
 	 *   <b>OPT.ComponentType</b>, <b>OPT.QtyBatch</b> (QtyBatch of a percentage line, else QtyBOM), <b>OPT.Description</b> — (optional)<br>
 	 *   <b>OPT.BypassInterceptors</b> — (optional, Y) test-data setup only: writes IssueMethod with plain SQL, so a line exists as if it
 	 *   had been saved before a save check existed; the other columns of the row are still saved normally<br>
-	 *   <b>OPT.ErrorMessage</b> — (optional) the save must be refused; the message must contain every part, parts separated by " && "
+	 *   <b>OPT.ErrorCode</b>, <b>OPT.ErrorMessage</b> — (optional) the save must be refused with this AD_Message.ErrorCode / a message containing this text
 	 */
 	@And("update PP_Product_BOMLine:")
 	public void update_PP_Product_BOMLine(@NonNull final DataTable dataTable)
@@ -304,10 +305,10 @@ public class PP_Product_Bom_StepDef
 					});
 			row.getAsOptionalString(I_PP_Product_BOMLine.COLUMNNAME_Description).ifPresent(bomLine::setDescription);
 
-			final String expectedErrorMessage = row.getAsOptionalString("ErrorMessage").filter(Check::isNotBlank).orElse(null);
-			if (expectedErrorMessage != null)
+			if (assertRefusedIfExpected(row, () -> saveRecord(bomLine)))
 			{
-				assertRefusedWithMessage(expectedErrorMessage, () -> saveRecord(bomLine));
+				// discard the refused values, so a later save of this record does not store them
+				InterfaceWrapperHelper.refresh(bomLine);
 			}
 			else
 			{
@@ -347,24 +348,30 @@ public class PP_Product_Bom_StepDef
 		return BOMComponentIssueMethod.ofCode(valueNorm);
 	}
 
-	/** Runs {@code action}, which must fail with a message containing every part of {@code expectedMessageParts} (parts separated by " && "). */
-	public static void assertRefusedWithMessage(@NonNull final String expectedMessageParts, @NonNull final Runnable action)
+	/**
+	 * Runs {@code action}, which must be refused with the {@code AD_Message.ErrorCode} of column <b>ErrorCode</b>
+	 * and, when given, a message containing column <b>ErrorMessage</b> (the user-facing text).
+	 *
+	 * @return false (and runs nothing) when the row names neither column
+	 */
+	public static boolean assertRefusedIfExpected(@NonNull final DataTableRow row, @NonNull final Runnable action)
 	{
-		final Exception refusal;
-		try
+		final String errorCode = row.getAsOptionalString("ErrorCode").filter(Check::isNotBlank).orElse(null);
+		final String errorMessage = row.getAsOptionalString("ErrorMessage").filter(Check::isNotBlank).orElse(null);
+		if (errorCode == null && errorMessage == null)
 		{
-			action.run();
-			throw new AssertionError("Expected the action to be refused with a message containing `" + expectedMessageParts + "`, but it succeeded");
-		}
-		catch (final Exception e)
-		{
-			refusal = e;
+			return false;
 		}
 
-		for (final String part : expectedMessageParts.split(" && "))
+		if (errorCode != null)
 		{
-			assertThat(refusal.getMessage()).as("Message of %s", refusal).contains(part.trim());
+			StepDefUtil.assertRefusedWithErrorCode(errorCode, action);
 		}
+		if (errorMessage != null)
+		{
+			StepDefUtil.assertRefusedWithMessageContaining(errorMessage, action);
+		}
+		return true;
 	}
 
 	private void createPP_Product_BOMLine(@NonNull final DataTableRow row)
@@ -436,10 +443,8 @@ public class PP_Product_Bom_StepDef
 				.ifPresent(bomLine::setVariantGroup);
 		parseOptionalIssueMethod(row).ifPresent(issueMethod -> bomLine.setIssueMethod(issueMethod.getCode()));
 
-		final String expectedErrorMessage = row.getAsOptionalString("ErrorMessage").filter(Check::isNotBlank).orElse(null);
-		if (expectedErrorMessage != null)
+		if (assertRefusedIfExpected(row, () -> saveRecord(bomLine)))
 		{
-			assertRefusedWithMessage(expectedErrorMessage, () -> saveRecord(bomLine));
 			return;
 		}
 

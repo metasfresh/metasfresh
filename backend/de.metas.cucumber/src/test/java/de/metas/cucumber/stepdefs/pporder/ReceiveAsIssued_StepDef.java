@@ -25,7 +25,6 @@ package de.metas.cucumber.stepdefs.pporder;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.billofmaterial.PP_Product_Bom_StepDef;
-import de.metas.util.Check;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
@@ -60,7 +59,7 @@ public class ReceiveAsIssued_StepDef
 	 *   <b>PP_Order_BOMLine_ID.Identifier</b> — (required) the order line<br>
 	 *   <b>OPT.IssueMethod</b> — (optional) enum name or code<br>
 	 *   <b>OPT.ComponentType</b> — (optional)<br>
-	 *   <b>OPT.ErrorMessage</b> — (optional) the save must be refused; the message must contain every part, parts separated by " && "
+	 *   <b>OPT.ErrorCode</b>, <b>OPT.ErrorMessage</b> — (optional) the save must be refused with this AD_Message.ErrorCode / a message containing this text
 	 */
 	@And("update PP_Order_BOMLine:")
 	public void update_PP_Order_BOMLine(@NonNull final DataTable dataTable)
@@ -73,10 +72,9 @@ public class ReceiveAsIssued_StepDef
 			row.getAsOptionalEnum(I_PP_Order_BOMLine.COLUMNNAME_ComponentType, BOMComponentType.class)
 					.ifPresent(componentType -> bomLine.setComponentType(componentType.getCode()));
 
-			final String expectedErrorMessage = row.getAsOptionalString("ErrorMessage").filter(Check::isNotBlank).orElse(null);
-			if (expectedErrorMessage != null)
+			if (PP_Product_Bom_StepDef.assertRefusedIfExpected(row, () -> saveRecord(bomLine)))
 			{
-				PP_Product_Bom_StepDef.assertRefusedWithMessage(expectedErrorMessage, () -> saveRecord(bomLine));
+				InterfaceWrapperHelper.refresh(bomLine);
 			}
 			else
 			{
