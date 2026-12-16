@@ -43,9 +43,11 @@ import de.metas.product.ProductId;
 import de.metas.util.Services;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.ad.wrapper.POJOLookupMap;
+import org.adempiere.mm.attributes.AttributeId;
+import org.adempiere.mm.attributes.AttributeSetInstanceId;
+import org.adempiere.mm.attributes.api.IAttributeSetInstanceBL;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_M_Attribute;
-import org.compiere.model.I_M_AttributeInstance;
 import org.compiere.model.I_M_AttributeSetInstance;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_Warehouse;
@@ -145,6 +147,47 @@ class SyncInventoryQtyToHUsCommandWeightTest extends AbstractHUTestWithSampling
 	}
 
 	/**
+	 * An inventory that was completed when lowering an HU still moved the weight to the line, additionally to taking it out of the HU.
+	 */
+	@ParameterizedTest(name = "120 to {0}")
+	@CsvSource({
+			// qtyCount, HU: net, tare, line: net, tare
+			"90,  36, 0.9,  18, 0.45",
+			"60,  0,  0,    36, 0.9",
+			"0,  -72, -1.8, 72, 1.8",
+	})
+	void reversalGivesBackTheWeightThatTheCountMovedToTheLine(final String qtyCount, final String huNet, final String huTare, final String lineNet, final String lineTare)
+	{
+		final I_M_HU hu = createHU();
+		final int lineAsiId = createASI(null);
+		final I_M_InventoryLine countLine = count(hu, "120", qtyCount, lineAsiId, null);
+
+		setWeights(hu, huNet, huTare);
+		addWeightToASI(lineAsiId, helper.attr_WeightNet, lineNet);
+		addWeightToASI(lineAsiId, helper.attr_WeightTare, lineTare);
+
+		count(hu, qtyCount, "120", lineAsiId, countLine);
+		assertWeights(hu, "72", "73.8", "0");
+	}
+
+	/**
+	 * Known limit: if the weight of the HU was corrected after such a count, the line still holds the weight, and the reversal adds it on top: 90 = 72 + 18.
+	 */
+	@Test
+	void reversalAddsTheWeightOfTheLineToAnHUWhoseWeightWasCorrected()
+	{
+		final I_M_HU hu = createHU();
+		final int lineAsiId = createASI(null);
+		final I_M_InventoryLine countLine = count(hu, "120", "90", lineAsiId, null);
+		setWeights(hu, "54", "1.35");
+		addWeightToASI(lineAsiId, helper.attr_WeightNet, "18");
+		addWeightToASI(lineAsiId, helper.attr_WeightTare, "0.45");
+
+		count(hu, "90", "120", lineAsiId, countLine);
+		assertWeights(hu, "90", "92.25", "0");
+	}
+
+	/**
 	 * Only the weights are excluded from the transfer: another attribute with the same transfer strategy as {@code WeightNet} is still split by quantity.
 	 */
 	@Test
@@ -208,6 +251,15 @@ class SyncInventoryQtyToHUsCommandWeightTest extends AbstractHUTestWithSampling
 		assertWeights(hu, "72", "75.8", tareAdjust);
 	}
 
+	private void setWeights(final I_M_HU hu, final String net, final String tare)
+	{
+		final IAttributeStorage huAttributes = getAttributeStorage(hu);
+		huAttributes.setSaveOnChange(true);
+		huAttributes.setValue(Weightables.ATTR_WeightTare, new BigDecimal(tare));
+		huAttributes.setValue(Weightables.ATTR_WeightNet, new BigDecimal(net));
+		huAttributes.saveChangesIfNeeded();
+	}
+
 	private int createASI(@Nullable final String weightTareAdjust)
 	{
 		final I_M_AttributeSetInstance asi = newInstance(I_M_AttributeSetInstance.class);
@@ -215,14 +267,17 @@ class SyncInventoryQtyToHUsCommandWeightTest extends AbstractHUTestWithSampling
 
 		if (weightTareAdjust != null)
 		{
-			final I_M_AttributeInstance attributeInstance = newInstance(I_M_AttributeInstance.class);
-			attributeInstance.setM_AttributeSetInstance_ID(asi.getM_AttributeSetInstance_ID());
-			attributeInstance.setM_Attribute_ID(helper.attr_WeightTareAdjust.getM_Attribute_ID());
-			attributeInstance.setValueNumber(new BigDecimal(weightTareAdjust));
-			save(attributeInstance);
+			addWeightToASI(asi.getM_AttributeSetInstance_ID(), helper.attr_WeightTareAdjust, weightTareAdjust);
 		}
 
 		return asi.getM_AttributeSetInstance_ID();
+	}
+
+	private void addWeightToASI(final int asiId, final I_M_Attribute attribute, final String weight)
+	{
+		final AttributeSetInstanceId id = AttributeSetInstanceId.ofRepoId(asiId);
+		final AttributeId attributeId = AttributeId.ofRepoId(attribute.getM_Attribute_ID());
+		Services.get(IAttributeSetInstanceBL.class).setAttributeInstanceValue(id, attributeId, new BigDecimal(weight));
 	}
 
 	private I_M_InventoryLine count(

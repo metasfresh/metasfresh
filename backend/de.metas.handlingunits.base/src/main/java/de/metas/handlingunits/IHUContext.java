@@ -48,7 +48,7 @@ public interface IHUContext extends IContextAware
 	/**
 	 * {@link java.util.Set} of {@link AttributeCode}s which the attributes transfer between HUs and documents skips.
 	 * <p>
-	 * Set by {@link de.metas.handlingunits.inventory.impl.SyncInventoryQtyToHUsCommand} to the weight attributes, if the product has a net weight.
+	 * Set by {@link de.metas.handlingunits.inventory.impl.SyncInventoryQtyToHUsCommand} to the weight attributes, if only the product's weight shall change the HU's weight.
 	 * Read by {@link de.metas.handlingunits.attribute.impl.HUTransactionAttributeBuilder}.
 	 * <p>
 	 * Without it, the transfer and {@link org.adempiere.mm.attributes.spi.impl.WeightGenerateHUTrxListener} would both change the HU's weight for the same quantity.

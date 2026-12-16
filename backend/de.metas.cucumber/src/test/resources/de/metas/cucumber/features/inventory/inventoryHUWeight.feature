@@ -154,7 +154,7 @@ Feature: The weight of an HU follows its counted quantity
 # ##############################################################################################################################
 # ##############################################################################################################################
 
-  Scenario Outline: A weight that is already on the inventory line is not added to the HU when counting from 120 PCE to <QtyCount> PCE, nor when reversing
+  Scenario Outline: A weight that is already on the inventory line is not added to the HU when counting from 120 PCE to <QtyCount> PCE
     Given metasfresh contains single line completed inventories
       | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID |
       | initial        | warehouse      | 2026-04-29   | product      | 0 PCE   | 120 PCE  | hu      |
@@ -172,13 +172,53 @@ Feature: The weight of an HU follows its counted quantity
 
     When the inventory identified by count is reversed
     Then M_HU_Attribute is validated
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber         |
+      | hu      | WeightNet            | <WeightNetReversed> |
+
+    # 117 = 72 + 45: known limit. The reversal of a lower count gives the weight of the line to the HU,
+    # because it cannot tell whether the count moved that weight from the HU to the line, or it was there before.
+    Examples:
+      | QtyCount | WeightNet | WeightNetReversed |
+      | 90       | 54.000    | 117.000           |
+      | 150      | 90.000    | 72.000            |
+
+
+# ##############################################################################################################################
+# ##############################################################################################################################
+# ##############################################################################################################################
+
+  Scenario: Reversing an inventory whose count moved the weight of the HU to the inventory line gives that weight back to the HU
+    Given metasfresh contains M_AttributeSetInstance with identifier "asiWithWeightOfHU":
+      """
+      {
+        "attributeInstances": [
+          { "attributeCode": "Lot-Nummer", "valueStr": "L1" },
+          { "attributeCode": "WeightNet", "valueNumber": 18 },
+          { "attributeCode": "WeightTare", "valueNumber": 0.45 }
+        ]
+      }
+      """
+    And metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID | M_AttributeSetInstance_ID |
+      | initial        | warehouse      | 2026-04-29   | product      | 0 PCE   | 120 PCE  | hu      | asi                       |
+      | count          | warehouse      | 2026-04-29   | product      | 120 PCE | 90 PCE   | hu      | asiWithWeightOfHU         |
+    # The state after a count that took the weight of 30 PCE out of the HU twice, and left it on the inventory line once
+    And M_HU_Attribute is changed
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | hu      | WeightTare           | 0.900       |
+      | hu      | WeightNet            | 36.000      |
+    And M_HU_Attribute is validated
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
+      | hu      | WeightNet            | 36.000      |
+      | hu      | WeightTare           | 0.900       |
+      | hu      | WeightGross          | 36.900      |
+
+    When the inventory identified by count is reversed
+    Then M_HU_Attribute is validated
       | M_HU_ID | M_Attribute_ID.Value | ValueNumber |
       | hu      | WeightNet            | 72.000      |
-
-    Examples:
-      | QtyCount | WeightNet |
-      | 90       | 54.000    |
-      | 150      | 90.000    |
+      | hu      | WeightTare           | 1.800       |
+      | hu      | WeightGross          | 73.800      |
 
 
 # ##############################################################################################################################
