@@ -30,7 +30,6 @@ import de.metas.document.DocTypeQuery;
 import de.metas.document.IDocTypeDAO;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.IHandlingUnitsBL;
-import de.metas.handlingunits.IHandlingUnitsDAO;
 import de.metas.handlingunits.UpdateHUQtyRequest;
 import de.metas.handlingunits.inventory.Inventory;
 import de.metas.handlingunits.inventory.InventoryHeaderCreateRequest;
@@ -69,9 +68,8 @@ public class HUQtyService
 	@NonNull
 	private final InventoryService inventoryService;
 
-	private final ITrxManager trxManager = Services.get(ITrxManager.class);
+	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
 	private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
-	private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
 	private final IDocTypeDAO docTypeDAO = Services.get(IDocTypeDAO.class);
 	private final IWarehouseDAO warehouseDAO = Services.get(IWarehouseDAO.class);
 
@@ -120,7 +118,7 @@ public class HUQtyService
 			huQRCode = null;
 
 			// Lock before reading the current qty, else two concurrent requests would both book the difference to the same current qty.
-			handlingUnitsDAO.lockTopLevelHU(huId);
+			handlingUnitsBL.lockTopLevelHU(huId);
 			final I_M_HU hu = handlingUnitsBL.getById(huId);
 			final IHUProductStorage singleProductStorage = getSingleStorage(hu);
 

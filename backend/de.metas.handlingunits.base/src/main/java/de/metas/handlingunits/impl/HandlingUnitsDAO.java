@@ -122,7 +122,7 @@ public class HandlingUnitsDAO implements IHandlingUnitsDAO
 	private static final AdMessageKey ERR_NoCurrentVersionFound = AdMessageKey.of("de.metas.handlingunits.HUPI.NoCurrentVersionFound");
 
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
-	private final ITrxManager trxManager = Services.get(ITrxManager.class);
+	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
 
 	private final IHUAndItemsDAO defaultHUAndItemsDAO;
 

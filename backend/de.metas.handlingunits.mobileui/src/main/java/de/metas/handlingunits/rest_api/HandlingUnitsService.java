@@ -720,7 +720,7 @@ public class HandlingUnitsService
 		if (huId != null)
 		{
 			// Lock already here and not only when the qty is booked, because a TU might be split out before.
-			handlingUnitsDAO.lockTopLevelHU(huId);
+			handlingUnitsBL.lockTopLevelHU(huId);
 		}
 
 		if (huId != null && qrCode != null)
