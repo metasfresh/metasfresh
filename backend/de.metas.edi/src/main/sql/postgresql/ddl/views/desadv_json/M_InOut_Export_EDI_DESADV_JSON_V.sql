@@ -90,11 +90,11 @@ SELECT io.m_inout_id,
                          ) fn ON TRUE
                          -- order references of all emitted lines: packs[*].LineItems[*].DesadvLine and nopack[*].DesadvLine
                          LEFT JOIN LATERAL (
-                             SELECT COUNT(DISTINCT NULLIF(l.line ->> 'Order_POReference', ''))                      AS ref_count,
-                                    MIN(NULLIF(l.line ->> 'Order_POReference', ''))                                 AS ref,
+                             SELECT COUNT(DISTINCT NULLIF(TRIM(l.line ->> 'Order_POReference'), ''))                      AS ref_count,
+                                    MIN(NULLIF(TRIM(l.line ->> 'Order_POReference'), ''))                                 AS ref,
                                     BOOL_AND((l.line ->> 'Order_IsPOReferenceBuyerOrderNo')::boolean)
                                     FILTER (WHERE l.line ->> 'OrderDocumentNo' IS NOT NULL
-                                                  AND NULLIF(l.line ->> 'Order_POReference', '') IS NOT NULL)       AS all_flags_true
+                                                  AND NULLIF(TRIM(l.line ->> 'Order_POReference'), '') IS NOT NULL)       AS all_flags_true
                              FROM (SELECT li -> 'DesadvLine' AS line
                                    FROM JSONB_ARRAY_ELEMENTS(fn.packs) pack,
                                         JSONB_ARRAY_ELEMENTS(pack -> 'LineItems') li

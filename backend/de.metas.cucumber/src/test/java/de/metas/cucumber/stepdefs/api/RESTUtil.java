@@ -75,7 +75,6 @@ import org.springframework.http.MediaType;
 import javax.annotation.Nullable;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
 import java.util.Collection;
@@ -344,7 +343,7 @@ public class RESTUtil
 	private HttpRequestBase handleRequestWithEntity(
 			@NonNull final String url,
 			@NonNull final String verb,
-			@Nullable final String payload) throws UnsupportedEncodingException
+			@Nullable final String payload)
 	{
 		final HttpEntityEnclosingRequestBase request;
 		switch (verb)

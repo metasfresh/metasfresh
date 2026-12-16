@@ -812,9 +812,9 @@ public class C_Order_StepDef
 		// getAsOptionalName (not ...String) so that a @Date@ placeholder in the value is resolved
 		tableRow.getAsOptionalString(COLUMNNAME_POReference)
 				.ifPresent(poReference -> order.setPOReference(
-						DataTableUtil.isNullPlaceholder(poReference)
+						DataTableUtil.NULL_STRING.equals(poReference)
 								? null
-								: tableRow.getAsOptionalName(COLUMNNAME_POReference).orElse(null)));
+								: tableRow.getAsName(COLUMNNAME_POReference))); // a blank value is invalid: getAsName fails
 		tableRow.getAsOptionalBoolean(I_C_Order.COLUMNNAME_IsPOReferenceBuyerOrderNo)
 				.ifPresent(order::setIsPOReferenceBuyerOrderNo);
 		saveRecord(order);

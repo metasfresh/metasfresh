@@ -41,6 +41,7 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_AD_Issue;
 import org.compiere.model.I_AD_Org;
@@ -60,6 +61,9 @@ public class AD_Issue_StepDef
 	private final TestContext testContext;
 
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+
+	/** Highest {@code AD_Issue_ID} before the error callback of this scenario: issues of earlier scenarios or runs never satisfy {@link #an_AD_Issue_with_summary_exists}. */
+	private int maxAdIssueIdAtScenarioStart;
 
 	public AD_Issue_StepDef(
 			@NonNull final AD_Issue_StepDefData issueTable,
@@ -118,8 +122,23 @@ public class AD_Issue_StepDef
 		assertThat(issue.getAD_Org_ID()).isEqualTo(orgId.getRepoId());
 	}
 
+	/** Called right before the step under test raises the issue, see {@link #an_AD_Issue_with_summary_exists}. */
+	public void rememberMaxAdIssueId()
+	{
+		maxAdIssueIdAtScenarioStart = retrieveMaxAdIssueId();
+	}
+
+	private int retrieveMaxAdIssueId()
+	{
+		final I_AD_Issue lastIssue = queryBL.createQueryBuilderOutOfTrx(I_AD_Issue.class)
+				.orderByDescending(I_AD_Issue.COLUMNNAME_AD_Issue_ID)
+				.create()
+				.first(I_AD_Issue.class);
+		return lastIssue != null ? lastIssue.getAD_Issue_ID() : 0;
+	}
+
 	/**
-	 * Polls until an {@code AD_Issue} with exactly the given {@code IssueSummary} exists.
+	 * Polls until an {@code AD_Issue} with exactly the given {@code IssueSummary} exists that was created after the error callback of this scenario (see {@link #rememberMaxAdIssueId()}).
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
@@ -139,6 +158,7 @@ public class AD_Issue_StepDef
 			StepDefUtil.tryAndWait(timeoutSec, 1000, () -> queryBL
 					.createQueryBuilderOutOfTrx(I_AD_Issue.class)
 					.addEqualsFilter(I_AD_Issue.COLUMNNAME_IssueSummary, issueSummary)
+					.addCompareFilter(I_AD_Issue.COLUMNNAME_AD_Issue_ID, CompareQueryFilter.Operator.GREATER, maxAdIssueIdAtScenarioStart)
 					.create()
 					.anyMatch());
 		});
