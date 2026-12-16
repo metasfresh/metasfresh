@@ -17,7 +17,6 @@ const ChangeHUQtyDialog = ({
   bestBeforeDate: bestBeforeDateParam,
   isShowLotNo = false,
   lotNo: lotNoParam,
-  isSubmitting = false,
   //
   onSubmit,
   onCloseDialog,
@@ -27,6 +26,7 @@ const ChangeHUQtyDialog = ({
   const [isBestBeforeDateValid, setIsBestBeforeDateValid] = useState(true);
   const [lotNo, setLotNo] = useState(lotNoParam);
   const [qtyChangeDescription, setQtyChangeDescription] = useState('');
+  const [isSubmitted, setSubmitted] = useState(false); // not reset: the dialog is closed when the request is done
 
   const allValid = qtyInfo !== null && qtyInfo.isQtyValid && isBestBeforeDateValid;
 
@@ -56,7 +56,8 @@ const ChangeHUQtyDialog = ({
     setQtyChangeDescription(description);
   };
   const onDialogYes = () => {
-    if (allValid && !isSubmitting) {
+    if (allValid && !isSubmitted) {
+      setSubmitted(true);
       const submitRequest = {
         qty: {
           qty: qtyInfos.toNumberOrString(qtyInfo),
@@ -146,14 +147,13 @@ const ChangeHUQtyDialog = ({
             testId="ok-button"
             captionKey="activities.picking.confirmDone"
             className="is-danger"
-            disabled={!allValid || isSubmitting}
+            disabled={!allValid || isSubmitted}
             onClick={onDialogYes}
           />
           <DialogButton
             testId="cancel-button"
             captionKey="general.cancelText"
             className="is-success"
-            disabled={isSubmitting}
             onClick={onCloseDialog}
           />
         </div>
@@ -170,7 +170,6 @@ ChangeHUQtyDialog.propTypes = {
   bestBeforeDate: PropTypes.string,
   isShowLotNo: PropTypes.bool,
   lotNo: PropTypes.string,
-  isSubmitting: PropTypes.bool,
 
   // Callbacks
   onCloseDialog: PropTypes.func,

@@ -41,7 +41,6 @@ const HUManagerScreen = () => {
 
   const dispatch = useDispatch();
   const [modalToDisplay, setModalToDisplay] = useState('');
-  const [isChangeQtySubmitting, setChangeQtySubmitting] = useState(false);
   const [currentLocatorQRCode, setCurrentLocatorQRCode] = useState();
   const [handlingUnitInfo, setHandlingUnitInfo] = useHandlingUnitInfo();
 
@@ -69,7 +68,6 @@ const HUManagerScreen = () => {
       .finally(() => setModalToDisplay(''));
   };
   const onChangeQtySubmit = ({ qty, setBestBeforeDate, bestBeforeDate, setLotNo, lotNo, description }) => {
-    setChangeQtySubmitting(true);
     api
       .changeQty({
         huId: handlingUnitInfo.id,
@@ -86,10 +84,7 @@ const HUManagerScreen = () => {
         dispatch(clearLoadedData());
       })
       .catch((axiosError) => toastError({ axiosError }))
-      .finally(() => {
-        setChangeQtySubmitting(false);
-        setModalToDisplay('');
-      });
+      .finally(() => setModalToDisplay(''));
   };
 
   const clearanceStatuses = useClearanceStatuses({
@@ -131,7 +126,6 @@ const HUManagerScreen = () => {
             bestBeforeDate={getBestBeforeDate(handlingUnitInfo)}
             isShowLotNo={!isExistingHU}
             lotNo={getLotNo(handlingUnitInfo)}
-            isSubmitting={isChangeQtySubmitting}
             onSubmit={onChangeQtySubmit}
             onCloseDialog={() => setModalToDisplay('')}
           />
