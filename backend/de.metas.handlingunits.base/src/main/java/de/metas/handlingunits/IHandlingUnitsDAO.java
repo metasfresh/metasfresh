@@ -90,6 +90,11 @@ public interface IHandlingUnitsDAO extends ISingletonService
 
 	I_M_HU getById(HuId huId);
 
+	/**
+	 * Locks the top-level HU of the given HU until the current (thread inherited) transaction ends. Waits for a concurrent lock holder to finish first.
+	 */
+	void lockTopLevelHU(@NonNull HuId huId);
+
 	boolean existsById(@NonNull HuId huId);
 
 	List<I_M_HU> getBySelectionId(@NonNull PInstanceId selectionId);
