@@ -637,12 +637,9 @@ public class C_BPartner_StepDef
 				.map(aggregationTable::get)
 				.ifPresent(aggregationRecord -> bPartner.setSO_Invoice_Aggregation_ID(aggregationRecord.getC_Aggregation_ID()));
 
-		final String soInvoiceLineAggregationIdentifier = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + COLUMNNAME_SO_InvoiceLine_Aggregation_ID + "." + TABLECOLUMN_IDENTIFIER);
-		if (Check.isNotBlank(soInvoiceLineAggregationIdentifier))
-		{
-			final I_C_Aggregation lineAggregationRecord = aggregationTable.get(soInvoiceLineAggregationIdentifier);
-			bPartner.setSO_InvoiceLine_Aggregation_ID(lineAggregationRecord.getC_Aggregation_ID());
-		}
+		row.getAsOptionalIdentifier(COLUMNNAME_SO_InvoiceLine_Aggregation_ID)
+				.map(aggregationTable::get)
+				.ifPresent(aggregationRecord -> bPartner.setSO_InvoiceLine_Aggregation_ID(aggregationRecord.getC_Aggregation_ID()));
 
 		row.getAsOptionalIdentifier(COLUMNNAME_PO_InvoiceLine_Aggregation_ID)
 				.map(aggregationTable::get)
