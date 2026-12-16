@@ -8,6 +8,7 @@ import de.metas.handlingunits.storage.EmptyHUListener;
 import de.metas.handlingunits.storage.IHUProductStorage;
 import de.metas.handlingunits.storage.IHUStorageFactory;
 import lombok.NonNull;
+import org.adempiere.mm.attributes.AttributeCode;
 import org.adempiere.util.lang.IAutoCloseable;
 import org.adempiere.util.lang.IContextAware;
 
@@ -43,6 +44,12 @@ public interface IHUContext extends IContextAware
 	 * task http://dewiki908/mediawiki/index.php/08728_HU_Weight_Net_changes_after_Material_Receipt_%28107972107210%29
 	 */
 	String PROPERTY_IsStorageAdjustmentFromWeightAttribute = "IsStorageAdjustmentFromWeightAttribute";
+
+	/**
+	 * Set of {@link AttributeCode}s whose values are moved together with the qty by the attributes transfer.
+	 * Transaction listeners shall NOT change them for the same qty, else the value would be moved twice.
+	 */
+	String PROPERTY_AttributesMovedByTransfer = "AttributesMovedByTransfer";
 
 	String PROPERTY_AttributeTrxCandidates = "PROPERTY_AttributeTrxCandidates";
 

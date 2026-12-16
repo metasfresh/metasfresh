@@ -39,11 +39,13 @@ import de.metas.quantity.Quantity;
 import de.metas.uom.IUOMConversionBL;
 import de.metas.util.Services;
 import lombok.Value;
+import org.adempiere.mm.attributes.AttributeCode;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Product;
 
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
+import java.util.Set;
 
 /**
  * Aim: in case we are transferring quantity between a document and a HU and we are dealing with a weightable or non weightable product we need to use it's standard weight.
@@ -92,17 +94,22 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 		final I_C_UOM weightNetUOM = weightable.getWeightNetUOM();
 
 		// Update WeightNet by adding the converted netDelta.
-		final Quantity netDeltaConv = uomConversionBL.convertQuantityTo(deltas.getNetDelta(), productId, weightNetUOM);
-		final BigDecimal weightNetOld = weightable.getWeightNet();
-		final BigDecimal weightNetNew = weightNetOld.add(netDeltaConv.toBigDecimal());
-		weightable.setWeightNet(weightNetNew);
+		if (!isMovedByTransfer(huContext, Weightables.ATTR_WeightNet))
+		{
+			final Quantity netDeltaConv = uomConversionBL.convertQuantityTo(deltas.getNetDelta(), productId, weightNetUOM);
+			final BigDecimal weightNetOld = weightable.getWeightNet();
+			final BigDecimal weightNetNew = weightNetOld.add(netDeltaConv.toBigDecimal());
+			weightable.setWeightNet(weightNetNew);
+		}
 
 		// Update WeightTare by adding the converted tareDelta. Skipped when the storage does not
 		// carry the WeightTare attribute or when the per-CU packaging contribution is zero
 		// (i.e. product master gross == net, or only one of them is set).
 		// IWeightable does not expose setWeightTare by design (Tare is structural / seeded);
 		// follow AggregateHUTrxListener and write via the attribute storage directly.
-		if (!deltas.getTareDelta().isZero() && weightable.hasWeightTare())
+		if (!deltas.getTareDelta().isZero()
+				&& weightable.hasWeightTare()
+				&& !isMovedByTransfer(huContext, Weightables.ATTR_WeightTare))
 		{
 			final Quantity tareDeltaConv = uomConversionBL.convertQuantityTo(deltas.getTareDelta(), productId, weightNetUOM);
 			final BigDecimal weightTareOld = weightable.getWeightTare();
@@ -110,6 +117,12 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 			attributeStorage.setValue(weightable.getWeightTareAttribute(), weightTareNew);
 			attributeStorage.pushUp();
 		}
+	}
+
+	private static boolean isMovedByTransfer(final IHUContext huContext, final AttributeCode attributeCode)
+	{
+		final Set<AttributeCode> attributesMovedByTransfer = huContext.getProperty(IHUContext.PROPERTY_AttributesMovedByTransfer);
+		return attributesMovedByTransfer != null && attributesMovedByTransfer.contains(attributeCode);
 	}
 
 	/**
@@ -210,7 +223,9 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 		//   - WeightNet  → RedistributeQtyHUAttributeTransferStrategy (proportional split by qty)
 		//   - WeightTare → WeightTareDeltaTransferStrategy             (moves only the per-CU packaging delta;
 		//                                                                packing material stays with the physical container)
-		// Also we assume the weight attributes have UseInASI=false
+		//
+		// A document's ASI can carry the weight attributes too (UseInASI=true).
+		// Then the caller tells us which of them were already moved, see IHUContext.PROPERTY_AttributesMovedByTransfer.
 		final I_M_HU_Trx_Line trxLineCounterpart = huTrxBL.retrieveCounterpartTrxLine(trxLine);
 		if (trxLineCounterpart.getVHU_Item_ID() > 0)
 		{

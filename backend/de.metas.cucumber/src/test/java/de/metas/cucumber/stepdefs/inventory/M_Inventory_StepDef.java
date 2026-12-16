@@ -44,11 +44,13 @@ import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.inventory.CreateVirtualInventoryWithQtyReq;
 import de.metas.handlingunits.inventory.InventoryLine;
+import de.metas.handlingunits.inventory.InventoryLineCountRequest;
 import de.metas.handlingunits.inventory.InventoryLineHU;
 import de.metas.handlingunits.inventory.InventoryService;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_M_InventoryLine;
 import de.metas.handlingunits.model.I_M_ShipmentSchedule;
+import de.metas.inventory.InventoryAndLineId;
 import de.metas.inventory.InventoryId;
 import de.metas.inventory.InventoryLineId;
 import de.metas.organization.OrgId;
@@ -364,6 +366,50 @@ public class M_Inventory_StepDef
 	private static boolean isInboundTrx(final I_M_InventoryLine inventoryLine)
 	{
 		return inventoryLine.getQtyCount().subtract(inventoryLine.getQtyBook()).signum() >= 0;
+	}
+
+	/**
+	 * Counts {@code M_HU}s on drafted {@code M_InventoryLine}s, the same way the mobile inventory application does. The booked quantity is the current quantity of the {@code M_HU}.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>M_InventoryLine_ID</b> — (required, identifier-ref)<br>
+	 *   <b>M_HU_ID</b> — (required, identifier-ref)<br>
+	 *   <b>QtyCount</b> — (required) counted quantity with UOM (e.g. "90 PCE")<br>
+	 * @cucumber.depends StepDefData: M_InventoryLine_StepDefData, M_HU_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And the M_HUs are counted on M_InventoryLines:
+	 *   | M_InventoryLine_ID | M_HU_ID | QtyCount |
+	 *   | countLine          | hu1     | 90 PCE   |
+	 *   | countLine          | hu2     | 75 PCE   |
+	 * </pre>
+	 */
+	@And("the M_HUs are counted on M_InventoryLines:")
+	public void countHUsOnInventoryLines(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(this::countHUOnInventoryLine);
+	}
+
+	private void countHUOnInventoryLine(@NonNull final DataTableRow row)
+	{
+		final InventoryAndLineId inventoryAndLineId = InventoryAndLineId.of(row.getAsIdentifier(I_M_InventoryLine.COLUMNNAME_M_InventoryLine_ID).lookupNotNullIn(inventoryLineTable));
+		final HuId huId = row.getAsIdentifier(I_M_InventoryLine.COLUMNNAME_M_HU_ID).lookupIdIn(huTable);
+		final Quantity qtyCount = row.getAsQuantity(I_M_InventoryLine.COLUMNNAME_QtyCount, null, uomDAO::getByX12DE355);
+
+		inventoryService.updateById(inventoryAndLineId.getInventoryId(), inventory -> inventory.updatingLineById(inventoryAndLineId.getInventoryLineId(), line -> {
+			final Quantity qtyBook = handlingUnitsBL.getStorageFactory()
+					.getStorage(handlingUnitsBL.getById(huId))
+					.getProductStorage(line.getProductId())
+					.getQty();
+
+			return line.withCounting(InventoryLineCountRequest.builder()
+					.huId(huId)
+					.qtyBook(qtyBook)
+					.qtyCount(qtyCount)
+					.asiId(line.getAsiId())
+					.build());
+		}));
 	}
 
 	@Given("metasfresh contains single line completed inventories")
