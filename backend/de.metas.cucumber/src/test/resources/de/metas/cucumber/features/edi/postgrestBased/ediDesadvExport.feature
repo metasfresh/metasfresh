@@ -205,7 +205,7 @@ Feature: EDI DESADV export via postgREST
         "CountryCode": "DE"
       }
     },
-    "Version": "0.2",
+    "Version": "0.3",
     "Currency": {
       "ISO_Code": "EUR",
       "CurSymbol": "€"
@@ -242,8 +242,8 @@ Feature: EDI DESADV export via postgREST
                 "X12DE355": "PCE"
               },
               "OrderDocumentNo": "@o_1_DocumentNo@",
-              "OrderPOReference": "testReference",
-              "OrderIsPOReferenceBuyerOrderNo": false,
+              "Order_POReference": "testReference",
+              "Order_IsPOReferenceBuyerOrderNo": false,
               "QtyOrderedInDesadvLineUOM": 100,
               "QtyDeliveredInInvoicingUOM": 100,
               "QtyDeliveredInDesadvLineUOM": 100,
@@ -268,7 +268,8 @@ Feature: EDI DESADV export via postgREST
     ],
     "M_InOut_ID": @shipment_S0468_010_ID@,
     "DateOrdered": "2025-04-17T00:00:00",
-    "POReference": "testReference",
+    "Order_POReference": "testReference",
+    "Order_IsPOReferenceBuyerOrderNo": false,
     "DatePromised": "2025-04-18T00:00:00+00:00",
     "MovementDate": "2025-04-18T00:00:00",
     "EDI_Desadv_ID": @d_1@,
@@ -874,7 +875,7 @@ Feature: EDI DESADV export via postgREST
         "CountryCode": "DE"
       }
     },
-    "Version": "0.2",
+    "Version": "0.3",
     "Currency": {
       "ISO_Code": "EUR",
       "CurSymbol": "€"
@@ -911,7 +912,7 @@ Feature: EDI DESADV export via postgREST
                 "X12DE355": "PCE"
               },
               "OrderDocumentNo": "@o_050_DocumentNo@",
-              "OrderPOReference": "ean13FallbackRef",
+              "Order_POReference": "ean13FallbackRef",
               "QtyOrderedInDesadvLineUOM": 100,
               "QtyDeliveredInInvoicingUOM": 100,
               "QtyDeliveredInDesadvLineUOM": 100,
@@ -935,7 +936,8 @@ Feature: EDI DESADV export via postgREST
     ],
     "M_InOut_ID": @shipment_S0468_050_ID@,
     "DateOrdered": "2025-04-17T00:00:00",
-    "POReference": "ean13FallbackRef",
+    "Order_POReference": "ean13FallbackRef",
+    "Order_IsPOReferenceBuyerOrderNo": false,
     "DatePromised": "2025-04-18T00:00:00+00:00",
     "MovementDate": "2025-04-18T00:00:00",
     "EDI_Desadv_ID": @d_050@,
@@ -1094,7 +1096,7 @@ Feature: EDI DESADV export via postgREST
     # ─── CORE ASSERTION ───────────────────────────
     # The REST endpoint must return exactly 2 elements — one per source-order DESADV.
     # Asserted at header level (POReference + EDI_Desadv_ID pairing per element) AND
-    # line level (every LineItem.DesadvLine.OrderPOReference belongs to its element's source order).
+    # line level (every LineItem.DesadvLine.Order_POReference belongs to its element's source order).
     And the following API_Audit_Config records are created:
       | Identifier    | SeqNo | OPT.Method | OPT.PathPrefix   | IsForceProcessedAsync | IsSynchronousAuditLoggingEnabled | IsWrapApiResponse |
       | c_S29231_100  | 10    | GET        | api/v2/processes | N                     | Y                                | N                 |
@@ -1556,7 +1558,9 @@ Feature: EDI DESADV export via postgREST
 [
   {
     "metasfresh_DESADV": {
-      "Packings": [ { "LineItems": [ { "DesadvLine": { "OrderPOReference": "<ref>", "OrderIsPOReferenceBuyerOrderNo": <flag> } } ] } ]
+      "Order_POReference": "<ref>",
+      "Order_IsPOReferenceBuyerOrderNo": <flag>,
+      "Packings": [ { "LineItems": [ { "DesadvLine": { "Order_POReference": "<ref>", "Order_IsPOReferenceBuyerOrderNo": <flag> } } ] } ]
     }
   }
 ]
@@ -1692,7 +1696,9 @@ Feature: EDI DESADV export via postgREST
 [
   {
     "metasfresh_DESADV": {
-      "Packings": [ { "LineItems": [ { "DesadvLine": { "OrderPOReference": "0029999993", "OrderIsPOReferenceBuyerOrderNo": false } } ] } ]
+      "Order_POReference": "0029999993",
+      "Order_IsPOReferenceBuyerOrderNo": false,
+      "Packings": [ { "LineItems": [ { "DesadvLine": { "Order_POReference": "0029999993", "Order_IsPOReferenceBuyerOrderNo": false } } ] } ]
     }
   }
 ]
@@ -1822,7 +1828,9 @@ Feature: EDI DESADV export via postgREST
 [
   {
     "metasfresh_DESADV": {
-      "Packings": [ { "LineItems": [ { "DesadvLine": { "OrderPOReference": "0021234569", "OrderIsPOReferenceBuyerOrderNo": true } } ] } ]
+      "Order_POReference": "0021234569",
+      "Order_IsPOReferenceBuyerOrderNo": true,
+      "Packings": [ { "LineItems": [ { "DesadvLine": { "Order_POReference": "0021234569", "Order_IsPOReferenceBuyerOrderNo": true } } ] } ]
     }
   }
 ]
@@ -1911,13 +1919,17 @@ Feature: EDI DESADV export via postgREST
   {
     "metasfresh_DESADV": {
       "EDI_Desadv_ID": @desadv_A_ID@,
-      "Packings": [ { "LineItems": [ { "DesadvLine": { "OrderPOReference": "0021234570", "OrderIsPOReferenceBuyerOrderNo": true } } ] } ]
+      "Order_POReference": "0021234570",
+      "Order_IsPOReferenceBuyerOrderNo": true,
+      "Packings": [ { "LineItems": [ { "DesadvLine": { "Order_POReference": "0021234570", "Order_IsPOReferenceBuyerOrderNo": true } } ] } ]
     }
   },
   {
     "metasfresh_DESADV": {
       "EDI_Desadv_ID": @desadv_B_ID@,
-      "Packings": [ { "LineItems": [ { "DesadvLine": { "OrderPOReference": "REF-B", "OrderIsPOReferenceBuyerOrderNo": false } } ] } ]
+      "Order_POReference": "REF-B",
+      "Order_IsPOReferenceBuyerOrderNo": false,
+      "Packings": [ { "LineItems": [ { "DesadvLine": { "Order_POReference": "REF-B", "Order_IsPOReferenceBuyerOrderNo": false } } ] } ]
     }
   }
 ]
@@ -2004,8 +2016,10 @@ Feature: EDI DESADV export via postgREST
 [
   {
     "metasfresh_DESADV": {
-      "Packings": [ { "LineItems": [ { "DesadvLine": { "OrderPOReference": "<ref>", "OrderIsPOReferenceBuyerOrderNo": <ticked> } } ] } ],
-      "DesadvLineWithNoPacking": [ { "DesadvLine": { "OrderPOReference": "<ref>", "OrderIsPOReferenceBuyerOrderNo": <ticked> } } ]
+      "Order_POReference": "<ref>",
+      "Order_IsPOReferenceBuyerOrderNo": <ticked>,
+      "Packings": [ { "LineItems": [ { "DesadvLine": { "Order_POReference": "<ref>", "Order_IsPOReferenceBuyerOrderNo": <ticked> } } ] } ],
+      "DesadvLineWithNoPacking": [ { "DesadvLine": { "Order_POReference": "<ref>", "Order_IsPOReferenceBuyerOrderNo": <ticked> } } ]
     }
   }
 ]
