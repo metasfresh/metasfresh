@@ -91,6 +91,9 @@ public class PPOrderIssueScheduleService
 					.setParameter("issueSchedule", issueSchedule);
 		}
 
+		// Lock before the HU's storage is changed, i.e. in the same order as HUQtyService.updateQty does; else the two could deadlock.
+		handlingUnitsBL.lockTopLevelHU(issueSchedule.getIssueFromHUId());
+
 		if (request.getHuWeightGrossBeforeIssue() != null)
 		{
 			weightHU(issueSchedule.getIssueFromHUId(), request.getHuWeightGrossBeforeIssue());
