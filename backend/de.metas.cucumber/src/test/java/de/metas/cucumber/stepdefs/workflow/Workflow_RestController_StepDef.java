@@ -212,6 +212,7 @@ public class Workflow_RestController_StepDef
 	 * -activity tables). These, and every other column below, are read from the <b>first row only</b>.
 	 * <p>
 	 * {@code Event=IssueTo} — required: {@code WorkflowStep}, {@code WorkflowStepQRCode} (identifiers).
+	 * Optional: {@code QtyRejected} and {@code QtyRejectedReasonCode} (e.g. {@code E} for "emptied").
 	 * <p>
 	 * {@code Event=ReceiveFrom} — required: {@code WorkflowLine}, {@code WorkflowReceivingTargetValues}
 	 * (identifiers). Optional: {@code ReceiveTo} ({@code TU} receives straight into top-level TUs; default
@@ -266,6 +267,8 @@ public class Workflow_RestController_StepDef
 					.issueTo(JsonManufacturingOrderEvent.IssueTo.builder()
 									 .issueStepId(workflowStep.getId())
 									 .qtyIssued(workflowStep.getQtyToIssue())
+									 .qtyRejected(row.getAsOptionalBigDecimal("QtyRejected").orElse(null))
+									 .qtyRejectedReasonCode(row.getAsOptionalString("QtyRejectedReasonCode").orElse(null))
 									 .huQRCode(qrCode.getCode())
 									 .build());
 		}
