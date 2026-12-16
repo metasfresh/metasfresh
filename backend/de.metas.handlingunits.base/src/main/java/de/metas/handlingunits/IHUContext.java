@@ -7,6 +7,7 @@ import de.metas.handlingunits.spi.IHUPackingMaterialCollectorSource;
 import de.metas.handlingunits.storage.EmptyHUListener;
 import de.metas.handlingunits.storage.IHUProductStorage;
 import de.metas.handlingunits.storage.IHUStorageFactory;
+import de.metas.quantity.Quantity;
 import lombok.NonNull;
 import org.adempiere.mm.attributes.AttributeCode;
 import org.adempiere.util.lang.IAutoCloseable;
@@ -55,6 +56,12 @@ public interface IHUContext extends IContextAware
 	 * Set of {@link AttributeCode}s which the attributes transfer shall NOT move, because transaction listeners change them.
 	 */
 	String PROPERTY_AttributesNotTransferred = "AttributesNotTransferred";
+
+	/**
+	 * Total {@link Quantity} which is loaded from a document.
+	 * If it goes into several HUs, the attributes transfer gives each HU its share of the document's value. If not set, the first HU gets the whole value.
+	 */
+	String PROPERTY_QtyTotalFromDocument = "QtyTotalFromDocument";
 
 	String PROPERTY_AttributeTrxCandidates = "PROPERTY_AttributeTrxCandidates";
 
