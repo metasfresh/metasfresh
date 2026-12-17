@@ -1,12 +1,14 @@
 package de.metas.frontend_testing.masterdata.role;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import de.metas.frontend_testing.masterdata.Identifier;
 import de.metas.frontend_testing.masterdata.MasterdataContext;
 import de.metas.security.IRoleDAO;
 import de.metas.security.IUserRolePermissionsDAO;
 import de.metas.security.RoleId;
 import de.metas.security.requests.CreateTableAccessRequest;
+import de.metas.security.requests.RemoveWindowAccessRequest;
 import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.lang.SeqNo;
@@ -14,6 +16,7 @@ import lombok.Builder;
 import lombok.NonNull;
 import org.adempiere.ad.table.api.AdTableId;
 import org.adempiere.ad.table.api.IADTableDAO;
+import org.adempiere.ad.element.api.AdWindowId;
 import org.adempiere.exceptions.AdempiereException;
 
 import java.util.HashSet;
@@ -58,6 +61,7 @@ public class CreateRoleCommand
 		context.putIdentifier(identifier, roleId);
 
 		createTableAccessRecords(roleId);
+		removeWindowAccessRecords(roleId);
 
 		return JsonCreateRoleResponse.builder()
 				.roleId(roleId)
@@ -143,6 +147,25 @@ public class CreateRoleCommand
 					.canReport(tableAccessRequest.isCanReport())
 					.canExport(tableAccessRequest.isCanExport())
 					.canCreateNewRecords(tableAccessRequest.isCanCreateNewRecords())
+					.build());
+		}
+	}
+
+	private void removeWindowAccessRecords(@NonNull final RoleId roleId)
+	{
+		final List<Integer> windowIds = request.getWindowsWithoutAccess();
+		if (windowIds == null || windowIds.isEmpty())
+		{
+			return;
+		}
+
+		for (final Integer windowId : ImmutableSet.copyOf(windowIds))
+		{
+			userRolePermissionsDAO.deleteWindowAccess(RemoveWindowAccessRequest.builder()
+					.roleId(roleId)
+					.clientId(MasterdataContext.CLIENT_ID)
+					.orgId(MasterdataContext.ORG_ID)
+					.adWindowId(AdWindowId.ofRepoId(windowId))
 					.build());
 		}
 	}
