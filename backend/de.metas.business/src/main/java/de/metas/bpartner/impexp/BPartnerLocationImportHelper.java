@@ -10,6 +10,7 @@ import de.metas.location.ILocationDAO;
 import de.metas.location.LocationCreateRequest;
 import de.metas.location.LocationId;
 import de.metas.util.Check;
+import de.metas.util.StringUtils;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -100,8 +101,17 @@ import static org.compiere.model.MakeUniqueLocationNameCommand.BPARTNER_LOCATION
 
 		if (bpartnerLocation == null)
 		{
+			// Match by address only a location that has no ExternalId or the row's ExternalId:
+			// a row whose ExternalId belongs to no location yet is another location, even when its address is the same
+			// (e.g. a ship-to address equal to the main address); matching it would overwrite that location's ExternalId and bill-to flags.
 			final BPartnerLocationMatchingKey bpLocationMatchingKey = BPartnerLocationMatchingKey.of(importRecord);
-			bpartnerLocation = bpartner.getFirstBPLocationMatching(bpLocationMatchingKey).orElse(null);
+			final String externalId = StringUtils.trimBlankToNull(importRecord.getC_BPartner_Location_ExternalId());
+			bpartnerLocation = bpartner.getFirstBPLocationMatching(
+							location -> (externalId == null
+									|| StringUtils.trimBlankToNull(location.getExternalId()) == null
+									|| externalId.equals(location.getExternalId()))
+									&& BPartnerLocationMatchingKey.of(location.getC_Location()).equals(bpLocationMatchingKey))
+					.orElse(null);
 		}
 
 		if (bpartnerLocation != null)
