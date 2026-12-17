@@ -134,11 +134,12 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 
 		if (qtyChange.isEmptied() && isKeepingWeightDifferenceWhenEmptied(trxLine))
 		{
-			weightable.setWeightNetNoPropagate(computeWeightOfEmptiedVHU(weightNetOld, netDelta));
 			if (isTareChanged)
 			{
 				attributeStorage.setValueNoPropagate(weightTareAttribute, computeWeightOfEmptiedVHU(weightTareOld, tareDelta));
 			}
+			// Last, because the callouts of WeightTare calculate WeightGross and from it WeightNet
+			weightable.setWeightNetNoPropagate(computeWeightOfEmptiedVHU(weightNetOld, netDelta));
 		}
 	}
 
