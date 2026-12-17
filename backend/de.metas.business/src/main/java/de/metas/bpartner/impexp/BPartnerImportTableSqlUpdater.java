@@ -640,6 +640,11 @@ public class BPartnerImportTableSqlUpdater
 				+ I_I_BPartner.COLUMNNAME_C_Country_ID
 				+ "=l."
 				+ I_C_Location.COLUMNNAME_C_Country_ID
+				// not a location that belongs to another ExternalId: a row whose ExternalId belongs to no location yet is another location,
+				// even when its address is the same (e.g. a ship-to address equal to the main address)
+				+ " AND (NULLIF(TRIM(i." + I_I_BPartner.COLUMNNAME_C_BPartner_Location_ExternalId + "), '') IS NULL"
+				+ " OR NULLIF(TRIM(bpl." + I_C_BPartner_Location.COLUMNNAME_ExternalId + "), '') IS NULL"
+				+ " OR TRIM(bpl." + I_C_BPartner_Location.COLUMNNAME_ExternalId + ") = TRIM(i." + I_I_BPartner.COLUMNNAME_C_BPartner_Location_ExternalId + "))"
 				+ ") "
 				+ "WHERE "
 				+ I_I_BPartner.COLUMNNAME_C_BPartner_ID
