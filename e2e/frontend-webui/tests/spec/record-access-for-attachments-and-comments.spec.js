@@ -1,0 +1,152 @@
+import { expect } from '@playwright/test';
+import { test } from '../../playwright.config';
+import { allure } from 'allure-playwright';
+import { Backend } from '../utils/Backend';
+import { LoginPage } from '../utils/pages/LoginPage';
+import { DashboardPage } from '../utils/pages/DashboardPage';
+import { getPage } from '../utils/common';
+import { BUSINESS_PARTNER_WINDOW_ID } from '../utils/WindowIds';
+import { WEBAPI_BASE_URL } from '../utils/WebAPIValidation';
+
+/**
+ * A user whose role cannot open a record must not reach that record's attachments, comments and change log
+ * either; a normal user still can.
+ *
+ * The WebUI offers a role without access to a window no way to reach these endpoints, so the spec replays the
+ * server calls with the logged-in user's session (page.request shares the browser session cookie), the same way
+ * role-create-restriction.spec.js replays the Quick Input create. Assertions: HTTP status family (refused = 4xx/5xx,
+ * never 2xx) and unchanged data - never the localized error text.
+ *
+ * Record: a business partner created through the masterdata API, with one attachment and one comment.
+ *
+ * Role without access to the record: a new role gets access to all windows, so the role is created with
+ * `windowsWithoutAccess: [business partner window]`, and with `includedRoles: []` because the default included
+ * role (WebUI) has access to that window.
+ */
+
+const H = { 'Content-Type': 'application/json' };
+const SECRET_FILE_CONTENT = 'secret-attachment-content-record-access-spec';
+const SECRET_COMMENT = 'secret-comment-record-access-spec';
+const INTRUDER_COMMENT = 'intruder-comment-must-not-be-stored';
+const isRefused = (status) => status >= 400;
+
+const loginAs = async (who, user, { fresh = false } = {}) => await test.step(`Log in as the ${who}`, async () => {
+    if (fresh) await getPage().context().clearCookies();
+    await LoginPage.goto();
+    await LoginPage.login(user);
+    await DashboardPage.expectVisible();
+});
+
+const recordUrl = (recordId) => `${WEBAPI_BASE_URL}/window/${BUSINESS_PARTNER_WINDOW_ID}/${recordId}`;
+
+const uploadFile = (page, recordId, name, content) =>
+    page.request.post(`${recordUrl(recordId)}/attachments`, {
+        multipart: { file: { name, mimeType: 'text/plain', buffer: Buffer.from(content) } },
+    });
+
+const addComment = (page, recordId, text) =>
+    page.request.post(`${recordUrl(recordId)}/comments`, { headers: H, data: { text } });
+
+test.describe('Record access for attachments, comments and change log', () => {
+    test('a role that cannot open a record cannot reach its attachments, comments and change log', async ({ page }) => {
+        allure.epic('E0180: System Administration');
+        allure.story('Record access — attachments, comments and change log follow the record permission');
+        allure.severity('critical');
+        test.setTimeout(180000);
+
+        const language = 'en_US';
+        const masterdata = await Backend.createMasterdata({
+            request: {
+                login: {
+                    normalUser: { language }, // default role: WebUI
+                    narrowUser: { language, role: 'narrow' },
+                },
+                bpartners: { bp1: {} },
+                roles: {
+                    narrow: {
+                        name: 'NoRecordAccess',
+                        includedRoles: [],
+                        windowsWithoutAccess: [BUSINESS_PARTNER_WINDOW_ID],
+                    },
+                },
+            },
+        });
+        const { normalUser, narrowUser } = masterdata.login;
+        expect(normalUser && narrowUser, 'masterdata must return both users').toBeTruthy();
+        const recordId = String(masterdata.bpartners.bp1.id);
+
+        // ---- (1) the normal user prepares the record: one attachment, one comment
+        let attachmentId;
+        await loginAs('normal user', normalUser);
+        await test.step('Normal user attaches a file and writes a comment on the record', async () => {
+            const up = await uploadFile(page, recordId, 'secret.txt', SECRET_FILE_CONTENT);
+            expect(up.ok(), `normal user must be able to upload (status ${up.status()})`).toBe(true);
+            const cm = await addComment(page, recordId, SECRET_COMMENT);
+            expect(cm.ok(), `normal user must be able to comment (status ${cm.status()})`).toBe(true);
+
+            const list = await (await page.request.get(`${recordUrl(recordId)}/attachments`)).json();
+            expect(list, 'exactly the one prepared attachment').toHaveLength(1);
+            attachmentId = list[0].id;
+            expect(attachmentId, 'the attachment has an id').toBeTruthy();
+        });
+
+        // ---- (2) the narrow-role user: everything is refused, nothing changes
+        await loginAs('user of a role without access to the record', narrowUser, { fresh: true });
+        await test.step('Contrast: the narrow role cannot open the record itself', async () => {
+            const r = await page.request.get(recordUrl(recordId));
+            expect(isRefused(r.status()), `opening the record must be refused (was ${r.status()})`).toBe(true);
+            expect(await r.text(), 'the refused response must not carry the record').not.toContain(`"id":"${recordId}"`);
+        });
+
+        await test.step('Narrow role: attachments, comments and change log are refused', async () => {
+            const list = await page.request.get(`${recordUrl(recordId)}/attachments`);
+            expect(isRefused(list.status()), `listing attachments must be refused (was ${list.status()})`).toBe(true);
+            expect(await list.text(), 'the refused listing must not name the attachment').not.toContain('secret.txt');
+
+            const dl = await page.request.get(`${recordUrl(recordId)}/attachments/${attachmentId}`);
+            expect(isRefused(dl.status()), `downloading the attachment must be refused (was ${dl.status()})`).toBe(true);
+            expect(await dl.text(), 'the refused download must not carry the file content').not.toContain(SECRET_FILE_CONTENT);
+
+            const comments = await page.request.get(`${recordUrl(recordId)}/comments`);
+            expect(isRefused(comments.status()), `reading comments must be refused (was ${comments.status()})`).toBe(true);
+            expect(await comments.text(), 'the refused response must not carry the comment').not.toContain(SECRET_COMMENT);
+
+            const write = await addComment(page, recordId, INTRUDER_COMMENT);
+            expect(isRefused(write.status()), `writing a comment must be refused (was ${write.status()})`).toBe(true);
+
+            const upload = await uploadFile(page, recordId, 'intruder.txt', 'intruder-file-must-not-be-stored');
+            expect(isRefused(upload.status()), `uploading a file must be refused (was ${upload.status()})`).toBe(true);
+
+            const log = await page.request.get(`${recordUrl(recordId)}/changeLog`);
+            expect(isRefused(log.status()), `reading the change log must be refused (was ${log.status()})`).toBe(true);
+        });
+
+        // ---- (3) the normal user still works, and nothing was changed by the refused calls
+        await loginAs('normal user', normalUser, { fresh: true });
+        await test.step('Normal user still lists, downloads and comments; the refused calls changed nothing', async () => {
+            const listResp = await page.request.get(`${recordUrl(recordId)}/attachments`);
+            expect(listResp.ok(), `normal user lists attachments (status ${listResp.status()})`).toBe(true);
+            const list = await listResp.json();
+            expect(list, 'no attachment added or removed by the narrow role').toHaveLength(1);
+            expect(list[0].id).toBe(attachmentId);
+            expect(list.map((e) => e.name), 'the intruder file was not stored').not.toContain('intruder.txt');
+
+            const dl = await page.request.get(`${recordUrl(recordId)}/attachments/${attachmentId}`);
+            expect(dl.ok(), `normal user downloads the attachment (status ${dl.status()})`).toBe(true);
+            expect(await dl.text(), 'the download is the uploaded content').toContain(SECRET_FILE_CONTENT);
+
+            const commentsResp = await page.request.get(`${recordUrl(recordId)}/comments`);
+            expect(commentsResp.ok(), `normal user reads comments (status ${commentsResp.status()})`).toBe(true);
+            const comments = await commentsResp.json();
+            expect(comments.map((c) => c.text), 'only the original comment exists').toEqual([SECRET_COMMENT]);
+
+            const more = await addComment(page, recordId, 'second comment by the normal user');
+            expect(more.ok(), `normal user still comments (status ${more.status()})`).toBe(true);
+            const after = await (await page.request.get(`${recordUrl(recordId)}/comments`)).json();
+            expect(after, 'the normal user comment was stored').toHaveLength(2);
+
+            const log = await page.request.get(`${recordUrl(recordId)}/changeLog`);
+            expect(log.ok(), `normal user reads the change log (status ${log.status()})`).toBe(true);
+        });
+    });
+});
