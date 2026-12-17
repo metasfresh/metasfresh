@@ -9,7 +9,6 @@ import lombok.NonNull;
 import org.eevolution.api.PPOrderBOMLineId;
 
 import javax.annotation.Nullable;
-import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Map;
 
@@ -46,13 +45,13 @@ public class ReceiveAsIssuedQtyCalculator
 	public Quantity computeQtyToReceiveNow()
 	{
 		final UomId uomId = coProductLine.getUomId();
-		final BigDecimal coProductQtyPerFGBD = coProductLine.getQtyPerFinishedGood().abs().toBigDecimal();
-		if (coProductQtyPerFGBD.signum() == 0)
+		final Quantity coProductQtyPerFG = coProductLine.getQtyPerFinishedGood().abs();
+		if (coProductQtyPerFG.isZero())
 		{
 			return Quantitys.zero(uomId);
 		}
 
-		final BigDecimal denominatorBD = receiveAsIssuedService.computeComponentsQtyPerFinishedGood(lines, coProductLine).toBigDecimal();
+		final Quantity componentsQtyPerFG = receiveAsIssuedService.computeComponentsQtyPerFinishedGood(lines, coProductLine);
 
 		Quantity issuedQty = Quantitys.zero(uomId);
 		for (final ReceiveAsIssuedLine rawLine : lines.getRawLines())
@@ -63,15 +62,14 @@ public class ReceiveAsIssuedQtyCalculator
 				issuedQty = issuedQty.add(rawLineIssuedQty);
 			}
 		}
-		final BigDecimal numeratorBD = issuedQty.toBigDecimal();
 
-		final BigDecimal targetBD = numeratorBD
-				.multiply(coProductQtyPerFGBD)
-				.divide(denominatorBD, INTERMEDIATE_SCALE, RoundingMode.HALF_UP)
-				.setScale(precision.toInt(), RoundingMode.HALF_UP);
+		// the factor is a plain number: BigDecimal only here, at the last possible moment; all quantities have the UOM of the co-product line
+		final Quantity target = issuedQty
+				.multiply(coProductQtyPerFG.toBigDecimalAssumingUOM(uomId))
+				.divide(componentsQtyPerFG.toBigDecimalAssumingUOM(uomId), INTERMEDIATE_SCALE, RoundingMode.HALF_UP)
+				.setScale(precision, RoundingMode.HALF_UP);
 
-		final BigDecimal alreadyReceivedBD = alreadyReceived != null ? alreadyReceived.abs().toBigDecimal() : BigDecimal.ZERO;
-		final BigDecimal qtyNowBD = targetBD.subtract(alreadyReceivedBD);
-		return Quantitys.of(qtyNowBD.signum() > 0 ? qtyNowBD : BigDecimal.ZERO, uomId);
+		final Quantity alreadyReceivedAbs = alreadyReceived != null ? alreadyReceived.abs() : Quantitys.zero(uomId);
+		return target.subtract(alreadyReceivedAbs).toZeroIfNegative();
 	}
 }
