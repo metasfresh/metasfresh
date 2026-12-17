@@ -47,6 +47,7 @@ import org.compiere.model.I_M_Product;
 
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 /**
  * Aim: in case we are transferring quantity between a document and a HU and we are dealing with a weightable or non weightable product we need to use it's standard weight.
@@ -95,13 +96,26 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 		final ProductId productId = ProductId.ofRepoIdOrNull(trxLine.getM_Product_ID());
 		final I_C_UOM weightNetUOM = weightable.getWeightNetUOM();
 
-		// Update WeightNet by adding the converted netDelta.
+		// The storage already contains the qty of the trx line.
+		final BigDecimal vhuQtyNew = huContext.getHUStorageFactory()
+				.getStorage(trxLine.getVHU_Item())
+				.getQty(productId, IHUTrxBL.extractUOMOrNull(trxLine));
+		final BigDecimal vhuQtyOld = vhuQtyNew.subtract(trxLine.getQty());
+		// Emptied: the product's weight is taken out even if the result is negative, so that a reversal gets back to the old weight.
+		// Not if the VHU is included in another HU, because the weight is also taken out of that one.
+		final boolean isEmptied = vhuQtyNew.signum() == 0 && handlingUnitsBL.isTopLevel(trxLine.getVHU_Item().getM_HU());
+
+		// Update WeightNet: the VHU keeps its own weight per piece, so a VHU without weight stays without weight.
+		// If it was empty before or is empty now, the product's weight is used.
 		final Quantity netDeltaConv = uomConversionBL.convertQuantityTo(deltas.getNetDelta(), productId, weightNetUOM);
 		final BigDecimal weightNetOld = weightable.getWeightNet();
-		final BigDecimal weightNetNew = weightNetOld.add(netDeltaConv.toBigDecimal());
-		weightable.setWeightNet(weightNetNew);
+		final BigDecimal weightNetNew = vhuQtyOld.signum() == 0 || isEmptied
+				? weightNetOld.add(netDeltaConv.toBigDecimal())
+				: weightNetOld.multiply(vhuQtyNew).divide(vhuQtyOld, weightNetUOM.getStdPrecision(), RoundingMode.HALF_UP);
+		weightable.setWeightNet(isEmptied ? weightNetNew : weightNetNew.max(BigDecimal.ZERO));
 
-		// Update WeightTare by adding the converted tareDelta. Skipped when the storage does not
+		// Update WeightTare by adding the converted tareDelta. It is not proportional to the qty, because it can contain packing materials.
+		// Skipped when the storage does not
 		// carry the WeightTare attribute or when the per-CU packaging contribution is zero
 		// (i.e. product master gross == net, or only one of them is set).
 		// IWeightable does not expose setWeightTare by design (Tare is structural / seeded);
@@ -110,8 +124,9 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 		{
 			final Quantity tareDeltaConv = uomConversionBL.convertQuantityTo(deltas.getTareDelta(), productId, weightNetUOM);
 			final BigDecimal weightTareOld = weightable.getWeightTare();
-			final BigDecimal weightTareNew = weightTareOld.add(tareDeltaConv.toBigDecimal());
-			attributeStorage.setValue(weightable.getWeightTareAttribute(), weightTareNew);
+			final boolean isTareMissing = vhuQtyOld.signum() != 0 && weightTareOld.signum() <= 0;
+			final BigDecimal weightTareNew = isTareMissing && !isEmptied ? BigDecimal.ZERO : weightTareOld.add(tareDeltaConv.toBigDecimal());
+			attributeStorage.setValue(weightable.getWeightTareAttribute(), isEmptied ? weightTareNew : weightTareNew.max(BigDecimal.ZERO));
 			attributeStorage.pushUp();
 		}
 	}
