@@ -4,39 +4,38 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import de.metas.business.BusinessTestHelper;
 import de.metas.common.util.time.SystemTime;
+import de.metas.i18n.TranslatableStrings;
 import de.metas.manufacturing.job.model.FinishedGoodsReceive;
+import de.metas.manufacturing.job.model.FinishedGoodsReceiveLine;
+import de.metas.manufacturing.job.model.ManufacturingJob;
 import de.metas.manufacturing.job.model.ManufacturingJobActivity;
 import de.metas.manufacturing.job.model.ManufacturingJobActivityId;
+import de.metas.manufacturing.job.service.ManufacturingJobService;
+import de.metas.manufacturing.workflows_api.rest_api.json.JsonManufacturingOrderEvent;
 import de.metas.material.planning.pporder.PPAlwaysAvailableToUser;
 import de.metas.material.planning.pporder.PPRoutingActivityType;
-import org.adempiere.warehouse.WarehouseId;
-import org.eevolution.api.PPOrderRoutingActivityId;
-import org.eevolution.api.PPOrderRoutingActivityStatus;
-import de.metas.i18n.TranslatableStrings;
-import de.metas.manufacturing.job.model.FinishedGoodsReceiveLine;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantitys;
 import de.metas.uom.UomId;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.mm.attributes.api.ImmutableAttributeSet;
 import org.adempiere.test.AdempiereTestHelper;
+import org.adempiere.warehouse.WarehouseId;
 import org.eevolution.api.PPOrderBOMLineId;
+import org.eevolution.api.PPOrderId;
+import org.eevolution.api.PPOrderRoutingActivityId;
+import org.eevolution.api.PPOrderRoutingActivityStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import de.metas.manufacturing.job.model.ManufacturingJob;
-import de.metas.manufacturing.job.service.ManufacturingJobService;
-import de.metas.manufacturing.workflows_api.rest_api.json.JsonManufacturingOrderEvent;
-import org.eevolution.api.PPOrderId;
 
 import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ManufacturingRestServiceTest
 {
