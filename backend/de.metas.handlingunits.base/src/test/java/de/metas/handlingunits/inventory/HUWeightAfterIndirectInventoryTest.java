@@ -128,7 +128,7 @@ class HUWeightAfterIndirectInventoryTest
 		huContextFactory = Services.get(IHUContextFactory.class);
 
 		inventoryService = InventoryService.newInstanceForUnitTesting();
-		huQtyService = new HUQtyService(inventoryService);
+		huQtyService = new HUQtyService(inventoryService, HUQRCodesService.newInstanceForUnitTesting());
 		ppOrderIssueScheduleService = new PPOrderIssueScheduleService(new PPOrderIssueScheduleRepository(), huQtyService);
 		SpringContextHolder.registerJUnitBean(HUQRCodesService.newInstanceForUnitTesting());
 		SpringContextHolder.registerJUnitBean(ADReferenceService.newMocked());
