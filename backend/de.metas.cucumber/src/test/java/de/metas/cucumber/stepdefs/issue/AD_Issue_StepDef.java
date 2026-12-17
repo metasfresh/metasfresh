@@ -212,10 +212,7 @@ public class AD_Issue_StepDef
 	@Then("no AD_Issue was created since the existing AD_Issue records were remembered")
 	public void no_AD_Issue_created_since_remembered() throws InterruptedException
 	{
-		final List<String> newIssues = retrieveIssuesCreatedSinceRemembered(null).stream()
-				.map(issue -> issue.getAD_Issue_ID() + ": " + issue.getIssueSummary())
-				.collect(Collectors.toList());
-		assertThat(newIssues).as("AD_Issue records created since they were remembered").isEmpty();
+		assertNoIssueCreatedSinceRemembered(null);
 	}
 
 	/**
@@ -230,10 +227,7 @@ public class AD_Issue_StepDef
 	@Then("no AD_Issue with IssueSummary containing {string} was created since the existing AD_Issue records were remembered")
 	public void no_AD_Issue_with_summary_created_since_remembered(@NonNull final String issueSummaryPart) throws InterruptedException
 	{
-		final List<String> newIssues = retrieveIssuesCreatedSinceRemembered(issueSummaryPart).stream()
-				.map(issue -> issue.getAD_Issue_ID() + ": " + issue.getIssueSummary())
-				.collect(Collectors.toList());
-		assertThat(newIssues).as("AD_Issue records with IssueSummary containing '" + issueSummaryPart + "' created since they were remembered").isEmpty();
+		assertNoIssueCreatedSinceRemembered(issueSummaryPart);
 	}
 
 	/**
@@ -253,6 +247,16 @@ public class AD_Issue_StepDef
 
 		assertThat(newIssues).as("AD_Issue records with IssueSummary containing '" + issueSummaryPart + "'").hasSize(1);
 		assertThat(newIssues.get(0).getStackTrace()).as("AD_Issue.StackTrace").isNotBlank();
+	}
+
+	private void assertNoIssueCreatedSinceRemembered(@Nullable final String issueSummaryPart) throws InterruptedException
+	{
+		final List<String> newIssues = retrieveIssuesCreatedSinceRemembered(issueSummaryPart).stream()
+				.map(issue -> issue.getAD_Issue_ID() + ": " + issue.getIssueSummary())
+				.collect(Collectors.toList());
+		assertThat(newIssues)
+				.as("AD_Issue records created since they were remembered" + (issueSummaryPart != null ? ", IssueSummary containing '" + issueSummaryPart + "'" : ""))
+				.isEmpty();
 	}
 
 	/**

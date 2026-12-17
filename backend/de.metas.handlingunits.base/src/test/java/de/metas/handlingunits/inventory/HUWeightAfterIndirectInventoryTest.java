@@ -100,10 +100,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The product has a weight: 1 kg net and 1.02 kg gross per kg. The HUs have a lot number, so the inventory line has an attribute set,
  * and that attribute set also carries the weights.
  * <p>
- * Test level: the weights of these three flows are asserted only here, in memory. Playwright tests exist for the manufacturing write-off flow
- * ({@code e2e/mobile-webui/tests/spec/manufacturing/issue_emptyHU_biggerHU.spec.js}), but they do not check the HU weight; Playwright could check it
- * with {@code Backend.expect} (as {@code issue_catchweight_wholeHU.spec.js} does), this is not done yet. Weighing and picking with missing stock
- * have no higher-level test. What this class does not prove: behaviour that differs only on PostgreSQL or through the mobile UI.
+ * Test level: JUnit, in memory. Higher-level tests run parts of these flows but do not check the HU weight after them.
+ * Not proven here: behaviour that differs only on PostgreSQL or through the mobile UI.
  * The user-entered count is covered on the database by {@code inventoryHUWeight.feature}.
  */
 @ExtendWith(AdempiereTestWatcher.class)
