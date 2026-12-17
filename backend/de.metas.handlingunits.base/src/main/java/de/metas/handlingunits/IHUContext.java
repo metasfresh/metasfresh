@@ -46,7 +46,7 @@ public interface IHUContext extends IContextAware
 	String PROPERTY_IsStorageAdjustmentFromWeightAttribute = "IsStorageAdjustmentFromWeightAttribute";
 
 	/**
-	 * {@link java.util.Set} of {@link AttributeCode}s which the attributes transfer between HUs and documents skips.
+	 * {@link java.util.Set} of {@link AttributeCode}s which the attributes transfer skips, between an HU and a document and also from HU to HU.
 	 * If the property is not set, all attributes are transferred.
 	 */
 	String PROPERTY_AttributesNotTransferred = "AttributesNotTransferred";
