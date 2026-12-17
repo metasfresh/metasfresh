@@ -22,7 +22,6 @@
 
 package de.metas.handlingunits.pporder.api.impl;
 
-import com.google.common.base.Supplier;
 import com.google.common.base.Suppliers;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
@@ -66,6 +65,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Receives the co-/by-product lines with issue method "Receive as issued" right after a raw material issue was processed:

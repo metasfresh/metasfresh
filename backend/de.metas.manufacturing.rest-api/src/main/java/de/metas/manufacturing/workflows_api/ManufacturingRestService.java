@@ -1,11 +1,13 @@
 package de.metas.manufacturing.workflows_api;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import de.metas.common.util.time.SystemTime;
 import de.metas.handlingunits.picking.QtyRejectedReasonCode;
 import de.metas.handlingunits.pporder.api.issue_schedule.PPOrderIssueScheduleId;
 import de.metas.handlingunits.pporder.api.issue_schedule.PPOrderIssueScheduleProcessRequest;
 import de.metas.i18n.TranslatableStrings;
+import de.metas.manufacturing.job.model.FinishedGoodsReceiveLine;
 import de.metas.manufacturing.job.model.ManufacturingJob;
 import de.metas.manufacturing.job.model.ManufacturingJobActivity;
 import de.metas.manufacturing.job.model.ManufacturingJobFacets;
@@ -156,11 +158,24 @@ public class ManufacturingRestService
 		else if (event.getReceiveFrom() != null)
 		{
 			final JsonManufacturingOrderEvent.ReceiveFrom receiveFrom = event.getReceiveFrom();
+			// Manual receipts from mobile UI shall fail for lines that are received automatically (Receive as issued)
+			assertManualReceiptAllowed(job.getFinishedGoodsReceiveLineById(receiveFrom.getFinishedGoodsReceiveLineId()));
 			return manufacturingJobService.receiveGoods(receiveFrom, job, SystemTime.asZonedDateTime());
 		}
 		else
 		{
 			throw new AdempiereException("Cannot handle: " + event);
+		}
+	}
+
+	@VisibleForTesting
+	static void assertManualReceiptAllowed(@NonNull final FinishedGoodsReceiveLine receiveLine)
+	{
+		if (!receiveLine.isAllowManualReceipt())
+		{
+			throw new AdempiereException("Cannot manually receive a BOM line configured as ReceiveAsIssued")
+					.markAsUserValidationError()
+					.setParameter("receiveLine", receiveLine);
 		}
 	}
 
