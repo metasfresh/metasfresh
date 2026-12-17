@@ -14,9 +14,9 @@ import de.metas.util.Services;
 import de.metas.util.lang.SeqNo;
 import lombok.Builder;
 import lombok.NonNull;
+import org.adempiere.ad.element.api.AdWindowId;
 import org.adempiere.ad.table.api.AdTableId;
 import org.adempiere.ad.table.api.IADTableDAO;
-import org.adempiere.ad.element.api.AdWindowId;
 import org.adempiere.exceptions.AdempiereException;
 
 import java.util.HashSet;
