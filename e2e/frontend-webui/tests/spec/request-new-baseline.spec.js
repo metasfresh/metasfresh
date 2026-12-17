@@ -75,7 +75,8 @@ test.describe('Request window (Vorgang): New', () => {
         await test.step('The new request is in the list view', async () => {
             // The list shows one page of 15 rows (frontend utils/documentListHelper.js DEFAULT_PAGE_LENGTH) in the window's default order,
             // which is oldest-first (ties on DueType/Priority are broken by DocumentNo ascending) => once 15 requests exist the new one is
-            // on a later page. Sort by "No." (first click on the unsorted header = descending, newest first) before looking the row up.
+            // on a later page. Sort by "No." descending (newest first) before looking the row up;
+            // the header click toggles the direction depending on the current state, so the request + URL checks below pin it to descending.
             await page.goto(`${FRONTEND_BASE_URL}/window/${REQUEST_WINDOW_ID}`);
             const noHeader = page.locator('thead th').filter({ has: page.locator('[data-testid="resize-handle-DocumentNo"]') });
             await noHeader.waitFor({ state: 'visible', timeout: VERY_SLOW_ACTION_TIMEOUT });
