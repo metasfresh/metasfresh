@@ -31,6 +31,7 @@ import org.adempiere.ad.modelvalidator.annotations.Init;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
 import org.adempiere.ad.modelvalidator.annotations.Validator;
 import org.compiere.model.ModelValidator;
+import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.IProductBOMBL;
 import org.eevolution.api.IProductBOMDAO;
@@ -76,7 +77,7 @@ public class PP_Product_BOMLine
 			skipIfCopying = true)
 	public void checkIssueMethodAllowedForComponentType(final I_PP_Product_BOMLine bomLine)
 	{
-		BOMLineIssueMethodCheck.assertAllowedForComponentType(bomLine.getIssueMethod(), bomLine.getComponentType());
+		BOMComponentIssueMethod.assertAllowedForComponentType(bomLine.getIssueMethod(), bomLine.getComponentType());
 	}
 
 	private void validate(final I_PP_Product_BOMLine bomLine)
