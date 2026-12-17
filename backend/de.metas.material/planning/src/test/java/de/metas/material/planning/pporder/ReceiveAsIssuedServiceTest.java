@@ -93,7 +93,7 @@ class ReceiveAsIssuedServiceTest
 		void rawLineInOtherUomWithoutConversion_fails()
 		{
 			final List<I_PP_Product_BOMLine> lines = bomLines("2", pce, "-10");
-			assertThatThrownBy(() -> service.assertCanReceive(service.ofProductBOM(bom, lines)))
+			assertThatThrownBy(() -> service.assertCanReceive(bom, lines))
 					.isInstanceOf(AdempiereException.class)
 					.hasMessageContaining("cheese");
 		}
@@ -103,7 +103,7 @@ class ReceiveAsIssuedServiceTest
 		{
 			conversion();
 			final List<I_PP_Product_BOMLine> lines = bomLines("2", pce, "-10");
-			assertThatCode(() -> service.assertCanReceive(service.ofProductBOM(bom, lines))).doesNotThrowAnyException();
+			assertThatCode(() -> service.assertCanReceive(bom, lines)).doesNotThrowAnyException();
 		}
 
 		@Test
@@ -111,7 +111,7 @@ class ReceiveAsIssuedServiceTest
 		{
 			conversion();
 			final List<I_PP_Product_BOMLine> lines = bomLines("0", pce, "-10");
-			assertThatThrownBy(() -> service.assertCanReceive(service.ofProductBOM(bom, lines)))
+			assertThatThrownBy(() -> service.assertCanReceive(bom, lines))
 					.isInstanceOf(AdempiereException.class);
 		}
 
@@ -119,7 +119,7 @@ class ReceiveAsIssuedServiceTest
 		void coProductLineWithoutQuantity_ok()
 		{
 			final List<I_PP_Product_BOMLine> lines = bomLines("0", pce, "0");
-			assertThatCode(() -> service.assertCanReceive(service.ofProductBOM(bom, lines))).doesNotThrowAnyException();
+			assertThatCode(() -> service.assertCanReceive(bom, lines)).doesNotThrowAnyException();
 		}
 
 		@Test
@@ -127,7 +127,7 @@ class ReceiveAsIssuedServiceTest
 		{
 			// raw line in pieces without any conversion: irrelevant without a "Receive as issued" line
 			final List<I_PP_Product_BOMLine> lines = Arrays.asList(line(cheeseProductId, BOMComponentType.Component, BOMComponentIssueMethod.Backflush, pce, "2"));
-			assertThatCode(() -> service.assertCanReceive(service.ofProductBOM(bom, lines))).doesNotThrowAnyException();
+			assertThatCode(() -> service.assertCanReceive(bom, lines)).doesNotThrowAnyException();
 		}
 	}
 }

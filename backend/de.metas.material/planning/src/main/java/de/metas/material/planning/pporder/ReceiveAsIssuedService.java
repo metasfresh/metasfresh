@@ -52,7 +52,7 @@ public class ReceiveAsIssuedService
 	 * @param bomLines the lines of the given product BOM
 	 */
 	@NonNull
-	public ReceiveAsIssuedLines ofProductBOM(@NonNull final I_PP_Product_BOM bom, @NonNull final Collection<I_PP_Product_BOMLine> bomLines)
+	private ReceiveAsIssuedLines ofProductBOM(@NonNull final I_PP_Product_BOM bom, @NonNull final Collection<I_PP_Product_BOMLine> bomLines)
 	{
 		return ReceiveAsIssuedLines.of(bomLines.stream()
 				.map(bomLine -> ReceiveAsIssuedLine.ofBOMLineValues(
@@ -63,6 +63,16 @@ public class ReceiveAsIssuedService
 						productBOMBL.toQtyCalculationsBOMLine(bomLine, bom).getQtyRequiredForOneFinishedGood(),
 						bomLine.getIssueMethod()))
 				.collect(ImmutableList.toImmutableList()));
+	}
+
+	/**
+	 * Fails if any of the "Receive as issued" co-/by-product lines of the given product BOM could not receive, see {@link #assertCanReceive(ReceiveAsIssuedLines, ReceiveAsIssuedLine)}.
+	 *
+	 * @param bomLines the lines of the given product BOM
+	 */
+	public void assertCanReceive(@NonNull final I_PP_Product_BOM bom, @NonNull final Collection<I_PP_Product_BOMLine> bomLines)
+	{
+		assertCanReceive(ofProductBOM(bom, bomLines));
 	}
 
 	/**

@@ -236,7 +236,7 @@ public class PP_Product_BOM_Check extends JavaProcess implements IProcessPrecond
 		}
 
 		// a BOM that would fail when its raw material is issued must not be verified
-		receiveAsIssuedService.assertCanReceive(receiveAsIssuedService.ofProductBOM(bom, bomLines));
+		receiveAsIssuedService.assertCanReceive(bom, bomLines);
 	}
 
 	private void checkProductBOMCyclesAndMarkAsVerified(final I_M_Product product)
