@@ -1,6 +1,6 @@
 -- Message: org.eevolution.model.validator.PP_Product_BOMLine.IssueMethodNotAllowedForComponentType
 -- 2026-12-16T10:10:00.000Z
-INSERT INTO AD_Message (AD_Client_ID,AD_Message_ID,AD_Org_ID,Created,CreatedBy,EntityType,IsActive,MsgText,MsgType,Updated,UpdatedBy,Value) VALUES (0,546073,0,TO_TIMESTAMP('2026-12-16 10:10:00','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','„{0}“ ist bei einer Position der Art „{1}“ nicht möglich. „{2}“ gilt nur für Neben- und Co-Produkte, „{3}“ nur für alle anderen Positionen. Bitte wählen Sie eine andere Zuteil Methode.','E',TO_TIMESTAMP('2026-12-16 10:10:00','YYYY-MM-DD HH24:MI:SS'),100,'org.eevolution.model.validator.PP_Product_BOMLine.IssueMethodNotAllowedForComponentType')
+INSERT INTO AD_Message (AD_Client_ID,AD_Message_ID,AD_Org_ID,Created,CreatedBy,EntityType,IsActive,MsgText,MsgType,Updated,UpdatedBy,Value) VALUES (0,546073 /*From ID Server*/,0,TO_TIMESTAMP('2026-12-16 10:10:00','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','„{0}“ ist bei einer Position der Art „{1}“ nicht möglich. „{2}“ gilt nur für Neben- und Co-Produkte, „{3}“ nur für alle anderen Positionen. Bitte wählen Sie eine andere Zuteil Methode.','E',TO_TIMESTAMP('2026-12-16 10:10:00','YYYY-MM-DD HH24:MI:SS'),100,'org.eevolution.model.validator.PP_Product_BOMLine.IssueMethodNotAllowedForComponentType')
 ;
 
 -- 2026-12-16T10:10:01.000Z
