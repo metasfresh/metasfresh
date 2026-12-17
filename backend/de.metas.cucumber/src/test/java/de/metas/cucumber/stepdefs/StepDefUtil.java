@@ -29,8 +29,6 @@ import de.metas.util.Services;
 import org.adempiere.exceptions.AdempiereException;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.compiere.util.Env;
-import static de.metas.common.util.CoalesceUtil.coalesce;
-import static org.assertj.core.api.Assertions.catchThrowable;
 import de.metas.i18n.BooleanWithReason;
 import de.metas.i18n.ExplainedOptional;
 import de.metas.logging.LogManager;
@@ -54,6 +52,8 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static de.metas.common.util.CoalesceUtil.coalesce;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 
 /**
