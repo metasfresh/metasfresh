@@ -42,6 +42,10 @@ import javax.servlet.http.HttpServletResponse;
  * Lets requests that are handled by a controller of the debug package (the package of {@link DebugRestController}) pass only
  * if the user is logged in and has one of the {@link #ALLOWED_ROLE_IDS} assigned (regardless of the role the session is logged in with).
  * The decision is made by the handler class, not by the request URL.
+ * <p>
+ * Only roles that are assigned to the user directly count (the active {@code AD_User_Roles} rows, see {@link IRoleDAO#getUserRoleIds}).
+ * A role the user only gets through a role include ({@code AD_Role_Included}) does not count: otherwise every user of a role that includes one of the allowed roles could use the debug endpoints.
+ * A user who needs the debug endpoints gets one of the allowed roles assigned directly.
  */
 @RequiredArgsConstructor
 public class DebugEndpointsInterceptor implements HandlerInterceptor

@@ -22,11 +22,13 @@
 
 package de.metas.ui.web.debug;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.device.rest.DummyDevicesRestControllerTemplate;
 import de.metas.email.rest.DebugMailRestControllerTemplate;
 import de.metas.security.IRoleDAO;
 import de.metas.security.RoleId;
+import de.metas.security.RoleInclude;
 import de.metas.ui.web.login.exceptions.DebugAccessDeniedException;
 import de.metas.ui.web.login.exceptions.NotLoggedInException;
 import de.metas.ui.web.debug.sub.SubPackageMarker;
@@ -250,5 +252,15 @@ class DebugEndpointsInterceptorTest
 		givenAssignedRoles(OTHER_ROLE_ID, RoleId.JSON_REPORTS, RoleId.WEBUI, RoleId.ofRepoId(1000002));
 
 		assertThat(interceptor.preHandle(request, response, debugHandler())).isTrue();
+	}
+
+	/** The allowed role has to be assigned to the user directly: a role that only includes an allowed role does not open the debug endpoints. */
+	@Test
+	void allowedRoleOnlyViaIncludedRole_isRejected() throws Exception
+	{
+		givenAssignedRoles(OTHER_ROLE_ID);
+		when(roleDAO.retrieveRoleIncludes(OTHER_ROLE_ID)).thenReturn(ImmutableList.of(RoleInclude.builder().childRoleId(RoleId.WEBUI).seqNo(10).build()));
+
+		assertThatThrownBy(() -> interceptor.preHandle(request, response, debugHandler())).isInstanceOf(DebugAccessDeniedException.class);
 	}
 }
