@@ -102,7 +102,8 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 		final Quantity netDeltaConv = uomConversionBL.convertQuantityTo(deltas.getNetDelta(), productId, weightNetUOM);
 		final BigDecimal weightNetOld = weightable.getWeightNet();
 		final BigDecimal weightNetNew = weightNetOld.add(netDeltaConv.toBigDecimal());
-		if (weightNetOld.signum() >= 0 && weightNetNew.signum() < 0)
+		if (weightNetOld.signum() >= 0 && weightNetNew.signum() < 0
+				&& !huContext.getHUStorageFactory().getStorage(trxLine.getVHU_Item().getM_HU()).isEmpty()) // the weight of an emptied HU does not matter
 		{
 			final I_M_HU_Trx_Line documentTrxLine = huTrxBL.retrieveCounterpartTrxLine(trxLine);
 			// error and not warn: only errors are saved as AD_Issue (MetasfreshIssueAppender)

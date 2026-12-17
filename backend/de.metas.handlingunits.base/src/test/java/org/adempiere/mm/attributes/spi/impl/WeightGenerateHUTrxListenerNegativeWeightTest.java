@@ -132,6 +132,7 @@ class WeightGenerateHUTrxListenerNegativeWeightTest extends AbstractHUTestWithSa
 			"60,  20", // 0 kg left
 			"0,   150",
 			"-18, 90", // was negative before
+			"60,  0", // emptied HU
 	})
 	void logsNothing_whenTheWeightDoesNotFallBelowZero(final String weightNet, final String qtyCount)
 	{
