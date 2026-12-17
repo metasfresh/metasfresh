@@ -66,6 +66,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The HU has 120 pieces, a piece weighs 0.600 kg according to the product.
+ * <p>
+ * Test level: JUnit for the message text and the boundary cases of the weight. That an {@code AD_Issue} row is saved is covered on the database
+ * by {@code inventoryHUWeightNegative.feature}, which repeats two of the cases (60 kg to 10 pieces, 72 kg to 90 pieces).
  */
 class WeightGenerateHUTrxListenerNegativeWeightTest extends AbstractHUTestWithSampling
 {

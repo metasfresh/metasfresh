@@ -100,11 +100,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The product has a weight: 1 kg net and 1.02 kg gross per kg. The HUs have a lot number, so the inventory line has an attribute set,
  * and that attribute set also carries the weights.
  * <p>
- * Test level: JUnit only. No cucumber and no Playwright scenario exists for these three flows, because the cucumber step definitions have
- * no step that weighs an HU, issues nothing from a manufacturing order, or picks with missing stock, and the mobile UI does not
- * show the HU weight. The code under test is Java (inventory sync and HU transaction listeners), which runs the same in memory.
- * What this class does not prove: behaviour that differs only on PostgreSQL. The user-entered count is covered on the database by
- * {@code inventoryHUWeight.feature}.
+ * Test level: the weights of these three flows are asserted only here, in memory. Playwright tests exist for the manufacturing write-off flow
+ * ({@code e2e/mobile-webui/tests/spec/manufacturing/issue_emptyHU_biggerHU.spec.js}), but they do not check the HU weight; Playwright could check it
+ * with {@code Backend.expect} (as {@code issue_catchweight_wholeHU.spec.js} does), this is not done yet. Weighing and picking with missing stock
+ * have no higher-level test. What this class does not prove: behaviour that differs only on PostgreSQL or through the mobile UI.
+ * The user-entered count is covered on the database by {@code inventoryHUWeight.feature}.
  */
 @ExtendWith(AdempiereTestWatcher.class)
 class HUWeightAfterIndirectInventoryTest

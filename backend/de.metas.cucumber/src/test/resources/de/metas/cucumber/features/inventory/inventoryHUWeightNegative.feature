@@ -1,5 +1,5 @@
 @from:cucumber
-@allure.label.epic:E0350_Warehouse_Managment
+@allure.label.epic:E0370_Intralogistic_HUs
 @allure.label.feature:F5003_Inventory
 @ghActions:run_on_executor6
 Feature: A count that takes an HU's weight below 0 is saved as AD_Issue
@@ -47,7 +47,7 @@ Feature: A count that takes an HU's weight below 0 is saved as AD_Issue
       | count          | product      | 120 PCE | 10 PCE   | hu      | asi                       |
     And complete inventory with inventoryIdentifier 'count'
 
-    Then exactly one AD_Issue was created since the existing AD_Issue records were remembered, its IssueSummary contains "falls from 60.000 to -6.000"
+    Then exactly one AD_Issue with IssueSummary containing "falls from 60.000 to -6.000" was created since the existing AD_Issue records were remembered
     And validate M_HU_Storage:
       | M_HU_ID | M_Product_ID | Qty |
       | hu      | product      | 10  |
@@ -63,7 +63,7 @@ Feature: A count that takes an HU's weight below 0 is saved as AD_Issue
       | count          | product      | 120 PCE | 90 PCE   | hu      | asi                       |
     And complete inventory with inventoryIdentifier 'count'
 
-    Then no AD_Issue was created since the existing AD_Issue records were remembered
+    Then no AD_Issue with IssueSummary containing "WeightNet of M_HU_ID" was created since the existing AD_Issue records were remembered
     And validate M_HU_Storage:
       | M_HU_ID | M_Product_ID | Qty |
       | hu      | product      | 90  |
