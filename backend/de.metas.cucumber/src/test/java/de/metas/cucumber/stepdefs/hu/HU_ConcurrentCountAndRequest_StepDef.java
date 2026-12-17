@@ -23,7 +23,6 @@
 package de.metas.cucumber.stepdefs.hu;
 
 import de.metas.cucumber.stepdefs.api.REST_API_StepDef;
-import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.UpdateHUQtyRequest;
@@ -68,7 +67,6 @@ public class HU_ConcurrentCountAndRequest_StepDef
 	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	@NonNull private final HUQtyService huQtyService = SpringContextHolder.instance.getBean(HUQtyService.class);
 
-	@NonNull private final TestContext testContext;
 	@NonNull private final M_HU_StepDefData huTable;
 	@NonNull private final REST_API_StepDef restApiStepDef;
 
@@ -105,35 +103,10 @@ public class HU_ConcurrentCountAndRequest_StepDef
 		final ExecutorService executor = Executors.newFixedThreadPool(2);
 		try
 		{
-			// New transaction: the count has to hold the HU lock while the request waits for it in its own transaction, and to commit on its own so that the request can continue.
-			final Future<?> count = executor.submit(() -> trxManager.runInNewTrx(trxName -> {
-				handlingUnitsBL.lockTopLevelHU(huId);
-				final int countBackendPid = DB.getSQLValueEx(trxName, "SELECT pg_backend_pid()");
-				huLockedByCount.countDown();
-
-				awaitDatabaseTransactionWaitingFor(countBackendPid);
-
-				huQtyService.updateQty(countRequest);
-			}));
-
+			final Future<?> count = executor.submit(() -> countHUOnceAnotherTransactionWaitsForIt(huId, countRequest, huLockedByCount));
 			awaitHULockedByCount(huLockedByCount, count);
 
-			final Future<?> request = executor.submit(() -> {
-				try
-				{
-					restApiStepDef.performHTTPRequest(
-							restApiStepDef.newAPIRequest()
-									.endpointPath(endpointPath)
-									.method(verb)
-									.payload(testContext.getRequestPayload())
-									.expectedStatusCode(Integer.parseInt(statusCode))
-									.build());
-				}
-				catch (final IOException e)
-				{
-					throw new RuntimeException(e);
-				}
-			});
+			final Future<?> request = executor.submit(() -> sendRequestWithPayloadFromContext(verb, endpointPath, statusCode));
 
 			final Throwable countFailure = getFailure(count);
 			final Throwable requestFailure = getFailure(request);
@@ -148,6 +121,43 @@ public class HU_ConcurrentCountAndRequest_StepDef
 		{
 			executor.shutdownNow();
 			executor.awaitTermination(LOCK_WAIT_SECONDS, TimeUnit.SECONDS);
+		}
+	}
+
+	private void countHUOnceAnotherTransactionWaitsForIt(
+			@NonNull final HuId huId,
+			@NonNull final UpdateHUQtyRequest countRequest,
+			@NonNull final CountDownLatch huLockedByCount)
+	{
+		// New transaction: the count has to hold the HU lock while the request waits for it in its own transaction, and to commit on its own so that the request can continue.
+		// It cannot be removed as long as the step runs two competing transactions.
+		trxManager.runInNewTrx(trxName -> lockHUAndCountOnceAnotherTransactionWaits(trxName, huId, countRequest, huLockedByCount));
+	}
+
+	private void lockHUAndCountOnceAnotherTransactionWaits(
+			@NonNull final String trxName,
+			@NonNull final HuId huId,
+			@NonNull final UpdateHUQtyRequest countRequest,
+			@NonNull final CountDownLatch huLockedByCount)
+	{
+		handlingUnitsBL.lockTopLevelHU(huId);
+		final int countBackendPid = DB.getSQLValueEx(trxName, "SELECT pg_backend_pid()");
+		huLockedByCount.countDown();
+
+		awaitDatabaseTransactionWaitingFor(countBackendPid);
+
+		huQtyService.updateQty(countRequest);
+	}
+
+	private void sendRequestWithPayloadFromContext(@NonNull final String verb, @NonNull final String endpointPath, @NonNull final String statusCode)
+	{
+		try
+		{
+			restApiStepDef.metasfresh_rest_api_endpoint_api_external_ref_receives_get_request_with_the_payload_from_context(endpointPath, verb, statusCode);
+		}
+		catch (final IOException e)
+		{
+			throw new RuntimeException(e);
 		}
 	}
 
