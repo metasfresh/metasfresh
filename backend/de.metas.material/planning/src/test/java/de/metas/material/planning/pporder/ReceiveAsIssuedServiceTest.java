@@ -26,14 +26,15 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The BOM verification ({@code PP_Product_BOM_Check}) fails for what would fail when the raw material is issued (34660): a "Receive as issued"
+ * The BOM verification ({@code PP_Product_BOM_Check}) fails for what would fail when the raw material is issued: a "Receive as issued"
  * co-/by-product line whose raw lines cannot be converted to its UOM, or whose raw lines have no quantity.
  */
-class ReceiveAsIssuedLinesTest
+class ReceiveAsIssuedServiceTest
 {
 	@Nested
 	class AssertCanReceive
 	{
+		private ReceiveAsIssuedService service;
 		private I_C_UOM kg;
 		private I_C_UOM pce;
 		private I_PP_Product_BOM bom;
@@ -44,6 +45,7 @@ class ReceiveAsIssuedLinesTest
 		void beforeEach()
 		{
 			AdempiereTestHelper.get().init();
+			service = new ReceiveAsIssuedService();
 			kg = BusinessTestHelper.createUomKg();
 			pce = BusinessTestHelper.createUomPCE();
 			cheeseProductId = BusinessTestHelper.createProductId("cheese", pce);
@@ -91,7 +93,7 @@ class ReceiveAsIssuedLinesTest
 		void rawLineInOtherUomWithoutConversion_fails()
 		{
 			final List<I_PP_Product_BOMLine> lines = bomLines("2", pce, "-10");
-			assertThatThrownBy(() -> ReceiveAsIssuedLines.ofProductBOM(bom, lines).assertCanReceive())
+			assertThatThrownBy(() -> service.assertCanReceive(service.ofProductBOM(bom, lines)))
 					.isInstanceOf(AdempiereException.class)
 					.hasMessageContaining("cheese");
 		}
@@ -101,7 +103,7 @@ class ReceiveAsIssuedLinesTest
 		{
 			conversion();
 			final List<I_PP_Product_BOMLine> lines = bomLines("2", pce, "-10");
-			assertThatCode(() -> ReceiveAsIssuedLines.ofProductBOM(bom, lines).assertCanReceive()).doesNotThrowAnyException();
+			assertThatCode(() -> service.assertCanReceive(service.ofProductBOM(bom, lines))).doesNotThrowAnyException();
 		}
 
 		@Test
@@ -109,7 +111,7 @@ class ReceiveAsIssuedLinesTest
 		{
 			conversion();
 			final List<I_PP_Product_BOMLine> lines = bomLines("0", pce, "-10");
-			assertThatThrownBy(() -> ReceiveAsIssuedLines.ofProductBOM(bom, lines).assertCanReceive())
+			assertThatThrownBy(() -> service.assertCanReceive(service.ofProductBOM(bom, lines)))
 					.isInstanceOf(AdempiereException.class);
 		}
 
@@ -117,7 +119,7 @@ class ReceiveAsIssuedLinesTest
 		void coProductLineWithoutQuantity_ok()
 		{
 			final List<I_PP_Product_BOMLine> lines = bomLines("0", pce, "0");
-			assertThatCode(() -> ReceiveAsIssuedLines.ofProductBOM(bom, lines).assertCanReceive()).doesNotThrowAnyException();
+			assertThatCode(() -> service.assertCanReceive(service.ofProductBOM(bom, lines))).doesNotThrowAnyException();
 		}
 
 		@Test
@@ -125,7 +127,7 @@ class ReceiveAsIssuedLinesTest
 		{
 			// raw line in pieces without any conversion: irrelevant without a "Receive as issued" line
 			final List<I_PP_Product_BOMLine> lines = Arrays.asList(line(cheeseProductId, BOMComponentType.Component, BOMComponentIssueMethod.Backflush, pce, "2"));
-			assertThatCode(() -> ReceiveAsIssuedLines.ofProductBOM(bom, lines).assertCanReceive()).doesNotThrowAnyException();
+			assertThatCode(() -> service.assertCanReceive(service.ofProductBOM(bom, lines))).doesNotThrowAnyException();
 		}
 	}
 }

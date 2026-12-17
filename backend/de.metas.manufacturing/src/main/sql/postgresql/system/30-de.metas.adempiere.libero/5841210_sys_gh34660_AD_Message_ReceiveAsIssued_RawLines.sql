@@ -1,6 +1,6 @@
--- Message: de.metas.material.planning.pporder.ReceiveAsIssuedLines.NoUOMConversion
+-- Message: de.metas.material.planning.pporder.ReceiveAsIssuedService.NoUOMConversion
 -- 2026-12-17T18:00:00.000Z
-INSERT INTO AD_Message (AD_Client_ID,AD_Message_ID,AD_Org_ID,Created,CreatedBy,EntityType,IsActive,MsgText,MsgType,Updated,UpdatedBy,Value) VALUES (0,546074 /*From ID Server*/,0,TO_TIMESTAMP('2026-12-17 18:00:00','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','„Empfang wie zugeteilt“ für „{3}“ ist nicht möglich: Für den Rohstoff „{0}“ (Einheit {1}) gibt es keine Umrechnung nach {2}. Bitte beim Produkt die Umrechnung anlegen oder auf beiden Positionen dieselbe Einheit verwenden.','E',TO_TIMESTAMP('2026-12-17 18:00:00','YYYY-MM-DD HH24:MI:SS'),100,'de.metas.material.planning.pporder.ReceiveAsIssuedLines.NoUOMConversion')
+INSERT INTO AD_Message (AD_Client_ID,AD_Message_ID,AD_Org_ID,Created,CreatedBy,EntityType,IsActive,MsgText,MsgType,Updated,UpdatedBy,Value) VALUES (0,546074 /*From ID Server*/,0,TO_TIMESTAMP('2026-12-17 18:00:00','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','„Empfang wie zugeteilt“ für „{3}“ ist nicht möglich: Für den Rohstoff „{0}“ (Einheit {1}) gibt es keine Umrechnung nach {2}. Bitte beim Produkt die Umrechnung anlegen oder auf beiden Positionen dieselbe Einheit verwenden.','E',TO_TIMESTAMP('2026-12-17 18:00:00','YYYY-MM-DD HH24:MI:SS'),100,'de.metas.material.planning.pporder.ReceiveAsIssuedService.NoUOMConversion')
 ;
 
 -- 2026-12-17T18:00:00.000Z
@@ -23,9 +23,9 @@ UPDATE AD_Message_Trl SET IsTranslated='Y',Updated=TO_TIMESTAMP('2026-12-17 18:0
 UPDATE AD_Message_Trl SET IsTranslated='Y',Updated=TO_TIMESTAMP('2026-12-17 18:00:04','YYYY-MM-DD HH24:MI:SS'),UpdatedBy=100 WHERE AD_Language='de_CH' AND AD_Message_ID=546074
 ;
 
--- Message: de.metas.material.planning.pporder.ReceiveAsIssuedLines.NoRawQtyPerFinishedGood
+-- Message: de.metas.material.planning.pporder.ReceiveAsIssuedService.NoRawQtyPerFinishedGood
 -- 2026-12-17T18:00:00.000Z
-INSERT INTO AD_Message (AD_Client_ID,AD_Message_ID,AD_Org_ID,Created,CreatedBy,EntityType,IsActive,MsgText,MsgType,Updated,UpdatedBy,Value) VALUES (0,546075 /*From ID Server*/,0,TO_TIMESTAMP('2026-12-17 18:00:00','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','„Empfang wie zugeteilt“ für „{0}“ ist nicht möglich: Die Rohstoff-Positionen (Komponenten) der Stückliste haben keine Menge je Fertigprodukt, daher lässt sich keine Menge berechnen. Bitte die Menge der Komponenten in der Stückliste eintragen.','E',TO_TIMESTAMP('2026-12-17 18:00:00','YYYY-MM-DD HH24:MI:SS'),100,'de.metas.material.planning.pporder.ReceiveAsIssuedLines.NoRawQtyPerFinishedGood')
+INSERT INTO AD_Message (AD_Client_ID,AD_Message_ID,AD_Org_ID,Created,CreatedBy,EntityType,IsActive,MsgText,MsgType,Updated,UpdatedBy,Value) VALUES (0,546075 /*From ID Server*/,0,TO_TIMESTAMP('2026-12-17 18:00:00','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','„Empfang wie zugeteilt“ für „{0}“ ist nicht möglich: Die Rohstoff-Positionen (Komponenten) der Stückliste haben keine Menge je Fertigprodukt, daher lässt sich keine Menge berechnen. Bitte die Menge der Komponenten in der Stückliste eintragen.','E',TO_TIMESTAMP('2026-12-17 18:00:00','YYYY-MM-DD HH24:MI:SS'),100,'de.metas.material.planning.pporder.ReceiveAsIssuedService.NoRawQtyPerFinishedGood')
 ;
 
 -- 2026-12-17T18:00:00.000Z

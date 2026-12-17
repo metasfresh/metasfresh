@@ -28,9 +28,8 @@ import de.metas.handlingunits.attribute.IHUAttributesDAO;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.storage.IHUStorageDAO;
 import de.metas.handlingunits.storage.IHUStorageFactory;
-import org.adempiere.mm.attributes.api.ImmutableAttributeSet;
-
 import lombok.NonNull;
+import org.adempiere.mm.attributes.api.ImmutableAttributeSet;
 
 import javax.annotation.Nullable;
 import java.util.Collection;

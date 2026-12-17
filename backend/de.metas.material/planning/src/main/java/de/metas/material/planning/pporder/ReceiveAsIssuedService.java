@@ -1,0 +1,160 @@
+package de.metas.material.planning.pporder;
+
+import com.google.common.collect.ImmutableList;
+import de.metas.i18n.AdMessageKey;
+import de.metas.product.IProductBL;
+import de.metas.product.ProductId;
+import de.metas.quantity.Quantity;
+import de.metas.quantity.QuantityUOMConverter;
+import de.metas.quantity.Quantitys;
+import de.metas.uom.IUOMConversionBL;
+import de.metas.uom.IUOMDAO;
+import de.metas.uom.UOMConversionContext;
+import de.metas.uom.UomId;
+import de.metas.util.Services;
+import lombok.NonNull;
+import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.exceptions.NoUOMConversionException;
+import org.eevolution.api.IProductBOMBL;
+import org.eevolution.model.I_PP_Product_BOM;
+import org.eevolution.model.I_PP_Product_BOMLine;
+
+import java.util.Collection;
+
+/**
+ * What "Receive as issued" needs the services for: building the {@link ReceiveAsIssuedLines} of a product BOM,
+ * the UOM conversion, and the checks and refusals that name products and UOMs.
+ * The receiver and the BOM verification hold an instance; {@link ReceiveAsIssuedLines} and {@link ReceiveAsIssuedQtyCalculator} stay free of service lookups.
+ */
+public class ReceiveAsIssuedService
+{
+	private static final AdMessageKey MSG_NoUOMConversion = AdMessageKey.of("de.metas.material.planning.pporder.ReceiveAsIssuedService.NoUOMConversion");
+	private static final AdMessageKey MSG_NoRawQtyPerFinishedGood = AdMessageKey.of("de.metas.material.planning.pporder.ReceiveAsIssuedService.NoRawQtyPerFinishedGood");
+
+	private final IProductBOMBL productBOMBL = Services.get(IProductBOMBL.class);
+	private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
+	private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
+	private final IProductBL productBL = Services.get(IProductBL.class);
+
+	/**
+	 * converts with the product's UOM conversion, keeping the scale of the quantity (a small quantity must not be rounded to the target UOM's precision before the total is rounded once)
+	 */
+	@NonNull
+	public QuantityUOMConverter getUomConverter()
+	{
+		return (qty, productId, targetUomId) -> uomConversionBL.convertQuantityTo(
+				qty,
+				UOMConversionContext.of(productId, UOMConversionContext.Rounding.PRESERVE_SCALE),
+				targetUomId);
+	}
+
+	/**
+	 * @param bomLines the lines of the given product BOM
+	 */
+	@NonNull
+	public ReceiveAsIssuedLines ofProductBOM(@NonNull final I_PP_Product_BOM bom, @NonNull final Collection<I_PP_Product_BOMLine> bomLines)
+	{
+		return ReceiveAsIssuedLines.of(bomLines.stream()
+				.map(bomLine -> ReceiveAsIssuedLine.ofBOMLineValues(
+						null,
+						ProductId.ofRepoId(bomLine.getM_Product_ID()),
+						bomLine.getComponentType(),
+						bomLine.getVariantGroup(),
+						productBOMBL.toQtyCalculationsBOMLine(bomLine, bom).getQtyRequiredForOneFinishedGood(),
+						bomLine.getIssueMethod()))
+				.collect(ImmutableList.toImmutableList()));
+	}
+
+	/**
+	 * Fails if any of the "Receive as issued" co-/by-product lines could not receive, see {@link #assertCanReceive(ReceiveAsIssuedLines, ReceiveAsIssuedLine)}.
+	 */
+	public void assertCanReceive(@NonNull final ReceiveAsIssuedLines lines)
+	{
+		lines.getReceiveAsIssuedCoProductLines().forEach(coProductLine -> assertCanReceive(lines, coProductLine));
+	}
+
+	/**
+	 * Fails if the given co-/by-product line could not receive, so that a raw issue would not silently book nothing.
+	 * A co-/by-product line without quantity is fine: it has nothing to receive.
+	 *
+	 * @see #computeComponentsQtyPerFinishedGood(ReceiveAsIssuedLines, ReceiveAsIssuedLine)
+	 */
+	public void assertCanReceive(@NonNull final ReceiveAsIssuedLines lines, @NonNull final ReceiveAsIssuedLine coProductLine)
+	{
+		if (!coProductLine.getQtyPerFinishedGood().isZero())
+		{
+			computeComponentsQtyPerFinishedGood(lines, coProductLine);
+		}
+	}
+
+	/**
+	 * @return the sum of the Component lines' quantity per finished good, in the UOM of the given co-/by-product line
+	 * @throws AdempiereException if a Component or Variant line cannot be converted to that UOM, or if the Component lines have no quantity at all
+	 */
+	@NonNull
+	public Quantity computeComponentsQtyPerFinishedGood(@NonNull final ReceiveAsIssuedLines lines, @NonNull final ReceiveAsIssuedLine coProductLine)
+	{
+		Quantity componentsQty = Quantitys.zero(coProductLine.getUomId());
+		for (final ReceiveAsIssuedLine rawLine : lines.getRawLines())
+		{
+			// a Variant line is not part of the sum, but its issues count, so it needs the conversion too
+			final Quantity qtyInCoProductUom = convertTo(rawLine, coProductLine);
+			if (rawLine.getComponentType().isComponent())
+			{
+				componentsQty = componentsQty.add(qtyInCoProductUom);
+			}
+		}
+
+		if (!componentsQty.isPositive())
+		{
+			throw new AdempiereException(MSG_NoRawQtyPerFinishedGood, productName(coProductLine.getProductId()));
+		}
+		return componentsQty;
+	}
+
+	private Quantity convertTo(@NonNull final ReceiveAsIssuedLine rawLine, @NonNull final ReceiveAsIssuedLine coProductLine)
+	{
+		final UomId targetUomId = coProductLine.getUomId();
+		if (UomId.equals(rawLine.getUomId(), targetUomId))
+		{
+			return rawLine.getQtyPerFinishedGood();
+		}
+
+		try
+		{
+			return getUomConverter().convertQuantityTo(rawLine.getQtyPerFinishedGood(), rawLine.getProductId(), targetUomId);
+		}
+		catch (final NoUOMConversionException ex)
+		{
+			throw newNoUOMConversionException(rawLine.getProductId(), rawLine.getUomId(), coProductLine, ex);
+		}
+	}
+
+	/**
+	 * @return the refusal for a raw material that cannot be converted to the unit of the co-/by-product line
+	 */
+	@NonNull
+	public AdempiereException newNoUOMConversionException(
+			@NonNull final ProductId rawProductId,
+			@NonNull final UomId rawUomId,
+			@NonNull final ReceiveAsIssuedLine coProductLine,
+			@NonNull final NoUOMConversionException cause)
+	{
+		return new AdempiereException(MSG_NoUOMConversion,
+				productName(rawProductId),
+				uomSymbol(rawUomId),
+				uomSymbol(coProductLine.getUomId()),
+				productName(coProductLine.getProductId()))
+				.setParameter("cause", cause.getMessage());
+	}
+
+	private String productName(@NonNull final ProductId productId)
+	{
+		return productBL.getProductValueAndName(productId);
+	}
+
+	private String uomSymbol(@NonNull final UomId uomId)
+	{
+		return uomDAO.getById(uomId).getUOMSymbol();
+	}
+}

@@ -47,7 +47,7 @@ public enum BOMComponentIssueMethod implements ReferenceListAwareEnum
 
 	public static final int AD_REFERENCE_ID = X_PP_Product_BOMLine.ISSUEMETHOD_AD_Reference_ID;
 
-	private static final AdMessageKey MSG_IssueMethodNotAllowedForComponentType = AdMessageKey.of("org.eevolution.model.validator.PP_Product_BOMLine.IssueMethodNotAllowedForComponentType");
+	private static final AdMessageKey MSG_IssueMethodNotAllowedForComponentType = AdMessageKey.of("org.eevolution.api.BOMComponentIssueMethod.IssueMethodNotAllowedForComponentType");
 
 	private static final ValuesIndex<BOMComponentIssueMethod> index = ReferenceListAwareEnums.index(values());
 
@@ -78,6 +78,16 @@ public enum BOMComponentIssueMethod implements ReferenceListAwareEnum
 	public boolean isIssueOnlyForReceived() {return this == IssueOnlyForReceived;}
 
 	public boolean isReceiveAsIssued() {return this == ReceiveAsIssued;}
+
+	/**
+	 * @param issueMethodCode {@code IssueMethod} column value, null is allowed (no issue method chosen)
+	 * @return true if the code is the one of "Receive as issued"
+	 */
+	public static boolean isReceiveAsIssued(@Nullable final String issueMethodCode)
+	{
+		final BOMComponentIssueMethod issueMethod = ofNullableCode(issueMethodCode);
+		return issueMethod != null && issueMethod.isReceiveAsIssued();
+	}
 
 	/**
 	 * @return whether a BOM line of the given component type may carry this issue method:

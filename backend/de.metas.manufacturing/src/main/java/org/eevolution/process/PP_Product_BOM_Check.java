@@ -2,6 +2,7 @@ package org.eevolution.process;
 
 import com.google.common.annotations.VisibleForTesting;
 import de.metas.i18n.AdMessageKey;
+import de.metas.material.planning.pporder.ReceiveAsIssuedService;
 import de.metas.process.IProcessPrecondition;
 import de.metas.process.IProcessPreconditionsContext;
 import de.metas.process.JavaProcess;
@@ -23,7 +24,6 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.util.lang.IAutoCloseable;
 import org.compiere.model.IQuery;
 import org.compiere.model.I_M_Product;
-import de.metas.material.planning.pporder.ReceiveAsIssuedLines;
 import org.eevolution.api.IProductBOMBL;
 import org.eevolution.api.IProductBOMDAO;
 import org.eevolution.api.ProductBOMId;
@@ -52,6 +52,7 @@ public class PP_Product_BOM_Check extends JavaProcess implements IProcessPrecond
 	private final transient IProductBOMDAO productBOMDAO = Services.get(IProductBOMDAO.class);
 	private final transient IProductBL productBL = Services.get(IProductBL.class);
 	private final transient ITrxManager trxManager = Services.get(ITrxManager.class);
+	private final transient ReceiveAsIssuedService receiveAsIssuedService = new ReceiveAsIssuedService();
 
 	@Param(parameterName = I_M_Product.COLUMNNAME_M_Product_Category_ID, mandatory = false)
 	private int p_M_Product_Category_ID;
@@ -235,7 +236,7 @@ public class PP_Product_BOM_Check extends JavaProcess implements IProcessPrecond
 		}
 
 		// a BOM that would fail when its raw material is issued must not be verified
-		ReceiveAsIssuedLines.ofProductBOM(bom, bomLines).assertCanReceive();
+		receiveAsIssuedService.assertCanReceive(receiveAsIssuedService.ofProductBOM(bom, bomLines));
 	}
 
 	private void checkProductBOMCyclesAndMarkAsVerified(final I_M_Product product)

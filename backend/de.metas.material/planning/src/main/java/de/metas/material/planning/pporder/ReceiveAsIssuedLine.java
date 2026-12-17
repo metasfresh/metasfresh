@@ -6,6 +6,7 @@ import de.metas.uom.UomId;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.Value;
+import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.PPOrderBOMLineId;
 
@@ -30,6 +31,29 @@ public class ReceiveAsIssuedLine
 	@Nullable String variantGroup;
 	/** true if the line's issue method is "Receive as issued" */
 	boolean receiveAsIssued;
+
+	/**
+	 * The one place that maps the columns of a BOM line (a product BOM line or an order BOM line) to a {@link ReceiveAsIssuedLine}.
+	 *
+	 * @param issueMethodCode {@code IssueMethod} column value, null if none
+	 */
+	public static ReceiveAsIssuedLine ofBOMLineValues(
+			@Nullable final PPOrderBOMLineId id,
+			@NonNull final ProductId productId,
+			@NonNull final String componentTypeCode,
+			@Nullable final String variantGroup,
+			@NonNull final Quantity qtyPerFinishedGood,
+			@Nullable final String issueMethodCode)
+	{
+		return builder()
+				.id(id)
+				.productId(productId)
+				.componentType(BOMComponentType.ofCode(componentTypeCode))
+				.variantGroup(variantGroup)
+				.qtyPerFinishedGood(qtyPerFinishedGood)
+				.receiveAsIssued(BOMComponentIssueMethod.isReceiveAsIssued(issueMethodCode))
+				.build();
+	}
 
 	public UomId getUomId()
 	{

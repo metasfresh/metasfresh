@@ -1,7 +1,6 @@
 package de.metas.material.planning.pporder;
 
 import de.metas.quantity.Quantity;
-import de.metas.quantity.QuantityUOMConverter;
 import de.metas.quantity.Quantitys;
 import de.metas.uom.UOMPrecision;
 import de.metas.uom.UomId;
@@ -13,7 +12,6 @@ import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Computes the quantity of a "Receive as issued" co-/by-product to receive right now:
@@ -24,7 +22,7 @@ import java.util.Objects;
  * receive now = max(target - alreadyReceived, 0)
  * </pre>
  * Raw lines in another UOM than the co-product line are converted with the product's UOM conversion.
- * No DB access of its own: the conversion is the caller's {@link QuantityUOMConverter}.
+ * No DB access of its own: the conversion and the refusals are the caller's {@link ReceiveAsIssuedService}.
  */
 @Builder
 public class ReceiveAsIssuedQtyCalculator
@@ -38,11 +36,11 @@ public class ReceiveAsIssuedQtyCalculator
 	/** absolute quantity already received (processed + draft), in the co-product line's UOM */
 	@Nullable private final Quantity alreadyReceived;
 	@NonNull private final UOMPrecision precision;
-	@NonNull private final QuantityUOMConverter uomConverter;
+	@NonNull private final ReceiveAsIssuedService receiveAsIssuedService;
 
 	/**
 	 * @return quantity to receive now, in the co-product line's UOM; zero if there is nothing (more) to receive
-	 * @throws org.adempiere.exceptions.AdempiereException if the co-product line has a quantity but cannot receive, see {@link ReceiveAsIssuedLines#computeComponentsQtyPerFinishedGood}
+	 * @throws org.adempiere.exceptions.AdempiereException if the co-product line has a quantity but cannot receive, see {@link ReceiveAsIssuedService#computeComponentsQtyPerFinishedGood}
 	 */
 	@NonNull
 	public Quantity computeQtyToReceiveNow()
@@ -54,13 +52,18 @@ public class ReceiveAsIssuedQtyCalculator
 			return Quantitys.zero(uomId);
 		}
 
-		final BigDecimal denominatorBD = lines.computeComponentsQtyPerFinishedGood(coProductLine, uomConverter).toBigDecimal();
+		final BigDecimal denominatorBD = receiveAsIssuedService.computeComponentsQtyPerFinishedGood(lines, coProductLine).toBigDecimal();
 
-		final BigDecimal numeratorBD = lines.getRawLines().stream()
-				.map(line -> issuedQtyByLineId.get(line.getIdNotNull()))
-				.filter(Objects::nonNull)
-				.map(qty -> qty.toBigDecimal())
-				.reduce(BigDecimal.ZERO, BigDecimal::add);
+		Quantity issuedQty = Quantitys.zero(uomId);
+		for (final ReceiveAsIssuedLine rawLine : lines.getRawLines())
+		{
+			final Quantity rawLineIssuedQty = issuedQtyByLineId.get(rawLine.getIdNotNull());
+			if (rawLineIssuedQty != null)
+			{
+				issuedQty = issuedQty.add(rawLineIssuedQty);
+			}
+		}
+		final BigDecimal numeratorBD = issuedQty.toBigDecimal();
 
 		final BigDecimal targetBD = numeratorBD
 				.multiply(coProductQtyPerFGBD)

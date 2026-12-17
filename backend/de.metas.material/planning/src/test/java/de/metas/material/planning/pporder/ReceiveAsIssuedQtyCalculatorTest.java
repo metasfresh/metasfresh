@@ -19,6 +19,7 @@ import org.eevolution.api.PPOrderBOMLineId;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,7 @@ class ReceiveAsIssuedQtyCalculatorTest
 	private static final PPOrderBOMLineId VA = PPOrderBOMLineId.ofRepoId(104);
 	private static final PPOrderBOMLineId PK_LINE = PPOrderBOMLineId.ofRepoId(106);
 
+	private ReceiveAsIssuedService service;
 	private I_C_UOM kg;
 	private I_C_UOM pce;
 	private I_C_UOM stk;
@@ -46,6 +48,7 @@ class ReceiveAsIssuedQtyCalculatorTest
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+		service = new ReceiveAsIssuedService();
 		kg = BusinessTestHelper.createUomKg();
 		pce = BusinessTestHelper.createUomPCE();
 		stk = BusinessTestHelper.createUOM("Stk", 0);
@@ -120,7 +123,7 @@ class ReceiveAsIssuedQtyCalculatorTest
 				.issuedQtyByLineId(issued)
 				.alreadyReceived(Quantity.of(new BigDecimal(alreadyReceived), uomOf(coProduct)))
 				.precision(UOMPrecision.ofInt(3))
-				.uomConverter(ReceiveAsIssuedLines.defaultUomConverter());
+				.receiveAsIssuedService(service);
 	}
 
 	private I_C_UOM uomOf(final ReceiveAsIssuedLine line)
@@ -219,7 +222,7 @@ class ReceiveAsIssuedQtyCalculatorTest
 		assertQty(calc(cp("-0.8"), issued(kg, RAW1, "120"), "0", raw(RAW1, "4.8")).build().computeQtyToReceiveNow(), "20.000");
 	}
 
-	// ---- raw lines in another UOM than the co-product line (34660: convert with the product's UOM conversion)
+	// ---- raw lines in another UOM than the co-product line (convert with the product's UOM conversion)
 
 	@Test
 	void rawInPieces_coProductInKg_convertsPiecesToKg()
@@ -229,6 +232,25 @@ class ReceiveAsIssuedQtyCalculatorTest
 		final ReceiveAsIssuedLine cheese = line(RAW1, cheesePceProductId, BOMComponentType.Component, "2", pce, false);
 		// issued qty arrives in the co-product line's UOM: 1 PCE = 35 kg; 35 * 10 / (2 PCE = 70 kg) = 5 kg
 		assertQty(calc(cp("-10"), issued(kg, RAW1, "35"), "0", cheese).build().computeQtyToReceiveNow(), "5.000");
+	}
+
+	@Test
+	void manySmallIssuesInPieces_roundedOnceOnTheCumulativeTotal()
+	{
+		// 1 PCE = 0.0004 kg: each issue of 1 PCE converted on its own would round to 0.000 kg at the precision of kg (3);
+		// the cumulative 5000 PCE = 2 kg, so 2 * 10 / 4 (4 kg per finished good) = 5 kg
+		conversion(cheesePceProductId, pce, kg, "0.0004");
+		final ReceiveAsIssuedLine cheese = line(RAW1, cheesePceProductId, BOMComponentType.Component, "10000", pce, false);
+		final Quantity issuedInKg = service.getUomConverter().convertQuantityTo(
+				Quantity.of(new BigDecimal("5000"), pce), cheesePceProductId, UomId.ofRepoId(kg.getC_UOM_ID()));
+		assertQty(issuedInKg, "2");
+		assertQty(calc(cp("-10"), Collections.singletonMap(RAW1, issuedInKg), "0", cheese).build().computeQtyToReceiveNow(), "5.000");
+
+		// one issue of 1.0000 PCE converted on its own keeps the scale of its quantity: no rounding to 0.001 / 0.000 kg before the total is rounded
+		final Quantity onePiece = service.getUomConverter().convertQuantityTo(
+				Quantity.of(new BigDecimal("1.0000"), pce), cheesePceProductId, UomId.ofRepoId(kg.getC_UOM_ID()));
+		assertQty(onePiece, "0.0004");
+		assertThat(onePiece.toBigDecimal().scale()).isGreaterThanOrEqualTo(4);
 	}
 
 	@Test
@@ -303,13 +325,13 @@ class ReceiveAsIssuedQtyCalculatorTest
 	{
 		final ReceiveAsIssuedLine cheese = line(RAW1, cheesePceProductId, BOMComponentType.Component, "2", pce, false);
 		final ReceiveAsIssuedLines lines = ReceiveAsIssuedLines.of(Arrays.asList(cheese, cp("-10")));
-		assertThatThrownBy(() -> lines.assertCanReceive(cp("-10"), ReceiveAsIssuedLines.defaultUomConverter()))
+		assertThatThrownBy(() -> service.assertCanReceive(lines, cp("-10")))
 				.isInstanceOf(AdempiereException.class);
 
 		conversion(cheesePceProductId, pce, kg, "35");
-		lines.assertCanReceive(cp("-10"), ReceiveAsIssuedLines.defaultUomConverter()); // no exception once the conversion exists
+		service.assertCanReceive(lines, cp("-10")); // no exception once the conversion exists
 
 		// a co-product line without quantity has nothing to receive: fine even without raw lines
-		ReceiveAsIssuedLines.of(Arrays.asList(cp("0"))).assertCanReceive(cp("0"), ReceiveAsIssuedLines.defaultUomConverter());
+		service.assertCanReceive(ReceiveAsIssuedLines.of(Arrays.asList(cp("0"))), cp("0"));
 	}
 }

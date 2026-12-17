@@ -376,8 +376,7 @@ public class ManufacturingJobLoaderAndSaver
 	@VisibleForTesting
 	static boolean isManualReceiptAllowed(@Nullable final String issueMethodCode)
 	{
-		final BOMComponentIssueMethod issueMethod = BOMComponentIssueMethod.ofNullableCode(issueMethodCode);
-		return issueMethod == null || !issueMethod.isReceiveAsIssued();
+		return !BOMComponentIssueMethod.isReceiveAsIssued(issueMethodCode);
 	}
 
 	@Nullable

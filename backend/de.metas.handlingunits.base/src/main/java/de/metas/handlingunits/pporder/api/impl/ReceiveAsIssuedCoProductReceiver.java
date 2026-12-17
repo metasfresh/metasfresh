@@ -34,17 +34,17 @@ import de.metas.handlingunits.attribute.storage.IAttributeStorage;
 import de.metas.handlingunits.attribute.weightable.IWeightable;
 import de.metas.handlingunits.attribute.weightable.Weightables;
 import de.metas.handlingunits.model.I_M_HU;
-import de.metas.material.planning.pporder.DraftPPOrderQuantities;
 import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
 import de.metas.handlingunits.pporder.api.IHUPPOrderQtyBL;
+import de.metas.material.planning.pporder.DraftPPOrderQuantities;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
 import de.metas.material.planning.pporder.ReceiveAsIssuedLine;
 import de.metas.material.planning.pporder.ReceiveAsIssuedLines;
 import de.metas.material.planning.pporder.ReceiveAsIssuedQtyCalculator;
+import de.metas.material.planning.pporder.ReceiveAsIssuedService;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
-import de.metas.quantity.QuantityUOMConverter;
 import de.metas.quantity.Quantitys;
 import de.metas.uom.IUOMConversionBL;
 import de.metas.uom.IUOMDAO;
@@ -53,13 +53,11 @@ import de.metas.util.Services;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.Value;
+import org.adempiere.exceptions.NoUOMConversionException;
 import org.adempiere.model.PlainContextAware;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.adempiere.util.lang.impl.TableRecordReferenceSet;
 import org.compiere.util.TimeUtil;
-import org.adempiere.exceptions.NoUOMConversionException;
-import org.eevolution.api.BOMComponentIssueMethod;
-import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.CostCollectorType;
 import org.eevolution.api.IPPCostCollectorDAO;
 import org.eevolution.api.IPPOrderBL;
@@ -98,7 +96,7 @@ public class ReceiveAsIssuedCoProductReceiver
 	private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
 	private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	private final IPPCostCollectorDAO ppCostCollectorDAO = Services.get(IPPCostCollectorDAO.class);
-	private final QuantityUOMConverter uomConverter = ReceiveAsIssuedLines.defaultUomConverter();
+	private final ReceiveAsIssuedService receiveAsIssuedService = new ReceiveAsIssuedService();
 
 	/**
 	 * @param issueCostCollector the processed component issue cost collector that was just created
@@ -149,7 +147,7 @@ public class ReceiveAsIssuedCoProductReceiver
 				.issuedQtyByLineId(issuedQtys.getIssuedQtyByLineId(coProductLine))
 				.alreadyReceived(computeAlreadyReceived(coProductLine, orderBOM, draftQuantities))
 				.precision(uomDAO.getStandardPrecision(uomId))
-				.uomConverter(uomConverter)
+				.receiveAsIssuedService(receiveAsIssuedService)
 				.build()
 				.computeQtyToReceiveNow();
 		if (!qtyToReceive.isPositive())
@@ -176,15 +174,13 @@ public class ReceiveAsIssuedCoProductReceiver
 		for (final I_PP_Order_BOMLine bomLine : ppOrderBOMBL.getOrderBOMLines(orderId))
 		{
 			final PPOrderBOMLineId lineId = PPOrderBOMLineId.ofRepoId(bomLine.getPP_Order_BOMLine_ID());
-			final BOMComponentIssueMethod issueMethod = BOMComponentIssueMethod.ofNullableCode(bomLine.getIssueMethod());
-			final ReceiveAsIssuedLine line = ReceiveAsIssuedLine.builder()
-					.id(lineId)
-					.productId(ProductId.ofRepoId(bomLine.getM_Product_ID()))
-					.componentType(BOMComponentType.ofCode(bomLine.getComponentType()))
-					.variantGroup(bomLine.getVariantGroup())
-					.qtyPerFinishedGood(qtyCalculationsBOM.getLineByOrderBOMLineId(lineId).getQtyRequiredForOneFinishedGood())
-					.receiveAsIssued(issueMethod != null && issueMethod.isReceiveAsIssued())
-					.build();
+			final ReceiveAsIssuedLine line = ReceiveAsIssuedLine.ofBOMLineValues(
+					lineId,
+					ProductId.ofRepoId(bomLine.getM_Product_ID()),
+					bomLine.getComponentType(),
+					bomLine.getVariantGroup(),
+					qtyCalculationsBOM.getLineByOrderBOMLineId(lineId).getQtyRequiredForOneFinishedGood(),
+					bomLine.getIssueMethod());
 			lines.add(line);
 
 			if (line.isReceiveAsIssuedCoProduct())
@@ -230,15 +226,12 @@ public class ReceiveAsIssuedCoProductReceiver
 	 */
 	private IssuedQtys loadIssuedQtys(@NonNull final PPOrderId orderId, @NonNull final ReceiveAsIssuedLines lines)
 	{
-		final Map<PPOrderBOMLineId, ReceiveAsIssuedLine> rawLinesById = new HashMap<>();
-		lines.getRawLines().forEach(line -> rawLinesById.put(line.getIdNotNull(), line));
-
 		final ImmutableList.Builder<I_PP_Cost_Collector> issues = ImmutableList.builder();
 		for (final I_PP_Cost_Collector costCollector : ppCostCollectorDAO.getCompletedOrClosedByOrderId(orderId))
 		{
 			final PPOrderBOMLineId lineId = PPOrderBOMLineId.ofRepoIdOrNull(costCollector.getPP_Order_BOMLine_ID());
 			if (lineId != null
-					&& rawLinesById.containsKey(lineId)
+					&& lines.isRawLine(lineId)
 					&& CostCollectorType.ofCode(costCollector.getCostCollectorType()).isComponentIssue())
 			{
 				issues.add(costCollector);
@@ -246,7 +239,7 @@ public class ReceiveAsIssuedCoProductReceiver
 		}
 		final ImmutableList<I_PP_Cost_Collector> issueCostCollectors = issues.build();
 
-		final Map<Integer, Quantity> catchWeightByCostCollectorId = loadCatchWeights(issueCostCollectors);
+		final Map<PPCostCollectorId, Quantity> catchWeightByCostCollectorId = loadCatchWeights(issueCostCollectors);
 
 		final ImmutableList.Builder<IssuedQty> result = ImmutableList.builder();
 		for (final I_PP_Cost_Collector costCollector : issueCostCollectors)
@@ -255,7 +248,7 @@ public class ReceiveAsIssuedCoProductReceiver
 					.lineId(PPOrderBOMLineId.ofRepoId(costCollector.getPP_Order_BOMLine_ID()))
 					.productId(ProductId.ofRepoId(costCollector.getM_Product_ID()))
 					.movementQty(Quantitys.of(costCollector.getMovementQty(), UomId.ofRepoId(costCollector.getC_UOM_ID())))
-					.catchWeight(catchWeightByCostCollectorId.get(costCollector.getPP_Cost_Collector_ID()))
+					.catchWeight(catchWeightByCostCollectorId.get(PPCostCollectorId.ofRepoId(costCollector.getPP_Cost_Collector_ID())))
 					.build());
 		}
 		return new IssuedQtys(result.build());
@@ -267,18 +260,18 @@ public class ReceiveAsIssuedCoProductReceiver
 	 * <p>
 	 * Precondition: each issued HU is a whole HU or a CU split off for exactly the issued qty ({@code HUTransformService#husToNewCUs}, whose split scales {@code WeightNet} via {@code RedistributeQtyHUAttributeTransferStrategy}), so its {@code WeightNet} is the real weight of the issued qty.
 	 *
-	 * @return the real weight in the product's catch UOM per cost collector ID, only for the cost collectors of catch-weight products whose issued HUs all have a positive {@code WeightNet}
+	 * @return the real weight in the product's catch UOM per cost collector, only for the cost collectors of catch-weight products whose issued HUs all have a positive {@code WeightNet}
 	 */
-	private Map<Integer, Quantity> loadCatchWeights(@NonNull final List<I_PP_Cost_Collector> issueCostCollectors)
+	private Map<PPCostCollectorId, Quantity> loadCatchWeights(@NonNull final List<I_PP_Cost_Collector> issueCostCollectors)
 	{
-		final Map<Integer, UomId> catchUomIdByCostCollectorId = new HashMap<>();
+		final Map<PPCostCollectorId, UomId> catchUomIdByCostCollectorId = new HashMap<>();
 		for (final I_PP_Cost_Collector costCollector : issueCostCollectors)
 		{
 			final ProductId productId = ProductId.ofRepoId(costCollector.getM_Product_ID());
 			final UomId catchUomId = productBL.getCatchUOMId(productId).orElse(null);
 			if (catchUomId != null && !UomId.equals(catchUomId, productBL.getStockUOMId(productId)))
 			{
-				catchUomIdByCostCollectorId.put(costCollector.getPP_Cost_Collector_ID(), catchUomId);
+				catchUomIdByCostCollectorId.put(PPCostCollectorId.ofRepoId(costCollector.getPP_Cost_Collector_ID()), catchUomId);
 			}
 		}
 		if (catchUomIdByCostCollectorId.isEmpty())
@@ -288,30 +281,29 @@ public class ReceiveAsIssuedCoProductReceiver
 
 		// two reads for all cost collectors: their assigned HUs, then those HUs' attribute storages
 		final ImmutableSetMultimap<TableRecordReference, HuId> huIdsByCostCollector = huAssignmentDAO.retrieveHUsByRecordRefs(
-				TableRecordReferenceSet.of(I_PP_Cost_Collector.Table_Name, catchUomIdByCostCollectorId.keySet().stream()
-						.map(PPCostCollectorId::ofRepoId)
-						.collect(ImmutableList.toImmutableList())));
+				TableRecordReferenceSet.of(I_PP_Cost_Collector.Table_Name, catchUomIdByCostCollectorId.keySet()));
 		final List<I_M_HU> hus = handlingUnitsDAO.getByIds(huIdsByCostCollector.values());
 		final IMutableHUContext huContext = handlingUnitsBL.createMutableHUContext(PlainContextAware.newWithThreadInheritedTrx());
 		final Map<HuId, IAttributeStorage> attributeStorageByHuId = huContext.getHUAttributeStorageFactory().getAttributeStorages(hus);
 
-		final Map<Integer, Quantity> result = new HashMap<>();
+		final Map<PPCostCollectorId, Quantity> result = new HashMap<>();
 		for (final I_PP_Cost_Collector costCollector : issueCostCollectors)
 		{
-			final UomId catchUomId = catchUomIdByCostCollectorId.get(costCollector.getPP_Cost_Collector_ID());
+			final PPCostCollectorId costCollectorId = PPCostCollectorId.ofRepoId(costCollector.getPP_Cost_Collector_ID());
+			final UomId catchUomId = catchUomIdByCostCollectorId.get(costCollectorId);
 			if (catchUomId == null)
 			{
 				continue;
 			}
 
 			final Quantity totalWeightNet = sumWeightNet(
-					huIdsByCostCollector.get(TableRecordReference.of(I_PP_Cost_Collector.Table_Name, costCollector.getPP_Cost_Collector_ID())),
+					huIdsByCostCollector.get(TableRecordReference.of(I_PP_Cost_Collector.Table_Name, costCollectorId)),
 					attributeStorageByHuId,
 					ProductId.ofRepoId(costCollector.getM_Product_ID()),
 					catchUomId);
 			if (totalWeightNet != null)
 			{
-				result.put(costCollector.getPP_Cost_Collector_ID(), totalWeightNet);
+				result.put(costCollectorId, totalWeightNet);
 			}
 		}
 		return result;
@@ -386,11 +378,11 @@ public class ReceiveAsIssuedCoProductReceiver
 				{
 					try
 					{
-						qtyInUom = uomConversionBL.convertQuantityTo(issuedQty.getMovementQty(), issuedQty.getProductId(), uomId);
+						qtyInUom = receiveAsIssuedService.getUomConverter().convertQuantityTo(issuedQty.getMovementQty(), issuedQty.getProductId(), uomId);
 					}
 					catch (final NoUOMConversionException ex)
 					{
-						throw ReceiveAsIssuedLines.newNoUOMConversionException(issuedQty.getProductId(), issuedQty.getMovementQty().getUomId(), coProductLine, ex);
+						throw receiveAsIssuedService.newNoUOMConversionException(issuedQty.getProductId(), issuedQty.getMovementQty().getUomId(), coProductLine, ex);
 					}
 				}
 				result.merge(issuedQty.getLineId(), qtyInUom, Quantity::add);
