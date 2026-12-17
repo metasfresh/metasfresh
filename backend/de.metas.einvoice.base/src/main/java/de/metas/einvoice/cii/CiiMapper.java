@@ -145,7 +145,7 @@ public class CiiMapper
 		this.mailService = mailService;
 	}
 
-	/** EN 16931 guideline IDs per invoice format. */
+	// EN 16931 guideline IDs per invoice format.
 	/**
 	 * ZUGFeRD 2.x / Factur-X EN 16931 (COMFORT) profile ID, BT-24. Only this exact value is allowed
 	 * (Factur-X 1.07 code list 1, rule FX-SCH-A-000556); "#compliant#…" / "#conformant#…" suffixes
