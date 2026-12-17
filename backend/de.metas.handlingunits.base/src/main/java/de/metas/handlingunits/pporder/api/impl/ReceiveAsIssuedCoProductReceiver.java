@@ -129,9 +129,8 @@ public class ReceiveAsIssuedCoProductReceiver
 			return;
 		}
 
-		// cheap check first: nearly all orders have no "Receive as issued" line, and loading the quantities per finished good can throw (e.g. a percentage line without UOM conversion)
 		final List<I_PP_Order_BOMLine> bomLines = ppOrderBOMBL.getOrderBOMLines(orderId);
-		if (bomLines.stream().noneMatch(bomLine -> BOMComponentIssueMethod.isReceiveAsIssued(bomLine.getIssueMethod())))
+		if (!hasReceiveAsIssuedLine(bomLines))
 		{
 			return;
 		}
@@ -187,8 +186,13 @@ public class ReceiveAsIssuedCoProductReceiver
 				.receiveVHU(qtyToReceive);
 	}
 
+	private static boolean hasReceiveAsIssuedLine(@NonNull final List<I_PP_Order_BOMLine> orderBOMLines)
+	{
+		return orderBOMLines.stream().anyMatch(bomLine -> BOMComponentIssueMethod.isReceiveAsIssued(bomLine.getIssueMethod()));
+	}
+
 	/**
-	 * The only place that reads the order's BOM lines as records: everything after it works with the {@link ReceiveAsIssuedLines} snapshot.
+	 * Builds the {@link ReceiveAsIssuedLines} snapshot of the given order BOM lines; everything after it works with that snapshot.
 	 */
 	private OrderBOM loadOrderBOM(@NonNull final PPOrderId orderId, @NonNull final List<I_PP_Order_BOMLine> orderBOMLines)
 	{

@@ -15,6 +15,7 @@ import org.eevolution.api.IPPOrderBL;
 import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order_BOMLine;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -36,14 +37,20 @@ class ReceiveAsIssuedCoProductReceiverTest
 	private static final int ORDER_ID = 1000;
 	private static final int ISSUED_LINE_ID = 2000;
 
-	private final IPPOrderBOMBL ppOrderBOMBL = mock(IPPOrderBOMBL.class);
-	private final IPPOrderBL ppOrderBL = mock(IPPOrderBL.class);
-	private final IHUPPOrderBL huPPOrderBL = mock(IHUPPOrderBL.class);
-	private final IPPCostCollectorDAO ppCostCollectorDAO = mock(IPPCostCollectorDAO.class);
+	private IPPOrderBOMBL ppOrderBOMBL;
+	private IPPOrderBL ppOrderBL;
+	private IHUPPOrderBL huPPOrderBL;
+	private IPPCostCollectorDAO ppCostCollectorDAO;
+	private ReceiveAsIssuedCoProductReceiver receiver;
 
-	private ReceiveAsIssuedCoProductReceiver newReceiver()
+	@BeforeEach
+	void beforeEach()
 	{
-		return new ReceiveAsIssuedCoProductReceiver(
+		ppOrderBOMBL = mock(IPPOrderBOMBL.class);
+		ppOrderBL = mock(IPPOrderBL.class);
+		huPPOrderBL = mock(IHUPPOrderBL.class);
+		ppCostCollectorDAO = mock(IPPCostCollectorDAO.class);
+		receiver = new ReceiveAsIssuedCoProductReceiver(
 				ppOrderBOMBL,
 				ppOrderBL,
 				huPPOrderBL,
@@ -78,7 +85,7 @@ class ReceiveAsIssuedCoProductReceiverTest
 		final List<I_PP_Order_BOMLine> bomLines = Arrays.asList(bomLine(BOMComponentIssueMethod.Issue.getCode()), bomLine(null));
 		when(ppOrderBOMBL.getOrderBOMLines(PPOrderId.ofRepoId(ORDER_ID))).thenReturn(bomLines);
 
-		newReceiver().receiveForIssue(issue());
+		receiver.receiveForIssue(issue());
 
 		verify(ppOrderBL, never()).getById(any(PPOrderId.class));
 		verify(ppOrderBOMBL, never()).getQtyCalculationsBOM(any());
