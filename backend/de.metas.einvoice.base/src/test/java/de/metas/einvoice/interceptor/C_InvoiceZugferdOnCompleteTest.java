@@ -1,5 +1,6 @@
 package de.metas.einvoice.interceptor;
 
+import com.google.common.collect.ImmutableMap;
 import de.metas.adempiere.model.I_C_InvoiceLine;
 import de.metas.attachments.AttachmentEntry;
 import de.metas.attachments.AttachmentEntryService;
@@ -7,6 +8,8 @@ import de.metas.attachments.AttachmentTags;
 import de.metas.einvoice.EInvoiceCiiService;
 import de.metas.einvoice.EInvoiceConfigService;
 import de.metas.einvoice.EInvoiceFormat;
+import de.metas.einvoice.zugferd.ZugferdAssembler;
+import de.metas.einvoice.zugferd.ZugferdTestPdfs;
 import org.adempiere.ad.modelvalidator.DocTimingType;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.exceptions.AdempiereException;
@@ -28,9 +31,13 @@ import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Product;
 import org.compiere.util.Env;
 import org.junit.jupiter.api.BeforeEach;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Test;
+import org.xmlunit.builder.Input;
+import org.xmlunit.xpath.JAXPXPathEngine;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -135,6 +142,45 @@ public class C_InvoiceZugferdOnCompleteTest
 	}
 
 	// =========================================================================
+	// Reference-case shape — standard values in the embedded factur-x.xml
+	// =========================================================================
+
+	/**
+	 * Reference-case shape: seller VAT ID with a space, IBAN in print form, buyer ZUGFeRD recipient.
+	 */
+	@Test
+	void docValidate_afterComplete_referenceCaseShape_embeddedFacturXHasStandardValues() throws Exception
+	{
+		final I_C_Invoice invoice = buildZugferdInvoice(false, "DE 123456789", "DE89 3704 0044 0532 0130 00");
+
+		// must not throw: EN 16931 gate passed
+		POJOLookupMap.get().fireDocumentChange(invoice, DocTimingType.AFTER_COMPLETE);
+
+		final List<AttachmentEntry> attachments = attachmentEntryService.getByReferencedRecord(invoice);
+		assertThat(attachments).hasSize(1);
+		final String ciiXml = new String(attachmentEntryService.retrieveData(attachments.get(0).getId()), StandardCharsets.UTF_8);
+		final String embedded = ZugferdTestPdfs.extractEmbeddedFacturXXml(ZugferdAssembler.embed(ZugferdTestPdfs.buildFixturePdfA3(), ciiXml));
+		assertThat(embedded).isNotEmpty();
+
+		final JAXPXPathEngine xpath = new JAXPXPathEngine();
+		xpath.setNamespaceContext(ImmutableMap.of(
+				"rsm", "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
+				"ram", "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"));
+		final String bt24 = xpath.evaluate("/rsm:CrossIndustryInvoice/rsm:ExchangedDocumentContext/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID", Input.fromString(embedded).build());
+		final String bt31 = xpath.evaluate("//ram:SellerTradeParty/ram:SpecifiedTaxRegistration/ram:ID[@schemeID='VA']", Input.fromString(embedded).build());
+		final String bt84 = xpath.evaluate("//ram:SpecifiedTradeSettlementPaymentMeans/ram:PayeePartyCreditorFinancialAccount/ram:IBANID", Input.fromString(embedded).build());
+
+		SoftAssertions.assertSoftly(softly -> {
+			// asserted by value: the test classpath has Mustang validator 2.11.0 only, whose Factur-X
+			// Schematron lacks rule FX-SCH-A-000556; that rule (Factur-X 1.07) accepts exactly this value
+			// for the EN 16931 profile
+			softly.assertThat(bt24).as("BT-24 specification identifier").isEqualTo("urn:cen.eu:en16931:2017");
+			softly.assertThat(bt31).as("BT-31 seller VAT identifier").isEqualTo("DE123456789");
+			softly.assertThat(bt84).as("BT-84 payee IBAN").isEqualTo("DE89370400440532013000");
+		});
+	}
+
+	// =========================================================================
 	// Non-e-invoice buyer — gate is silent
 	// =========================================================================
 
@@ -159,6 +205,11 @@ public class C_InvoiceZugferdOnCompleteTest
 	 */
 	private I_C_Invoice buildZugferdInvoice(final boolean clearSellerVatId)
 	{
+		return buildZugferdInvoice(clearSellerVatId, "DE123456789", "DE89370400440532013000");
+	}
+
+	private I_C_Invoice buildZugferdInvoice(final boolean clearSellerVatId, final String sellerVatId, final String sellerIban)
+	{
 		// === Seller org ===
 		final I_AD_Org org = newInstance(I_AD_Org.class);
 		saveRecord(org);
@@ -179,7 +230,7 @@ public class C_InvoiceZugferdOnCompleteTest
 		if (!clearSellerVatId)
 		{
 			// BT-31 Seller VAT ID — required by EN16931 BR-CO-26 unless a tax reg ID is also present
-			sellerBP.setVATaxID("DE123456789");
+			sellerBP.setVATaxID(sellerVatId);
 		}
 		sellerBP.setEMail("invoice@muster.de");
 		sellerBP.setAD_OrgBP_ID(org.getAD_Org_ID());
@@ -213,7 +264,7 @@ public class C_InvoiceZugferdOnCompleteTest
 		final I_C_BP_BankAccount sellerBank = newInstance(I_C_BP_BankAccount.class);
 		sellerBank.setC_BPartner_ID(sellerBP.getC_BPartner_ID());
 		sellerBank.setC_Currency_ID(currency.getC_Currency_ID());
-		sellerBank.setIBAN("DE89370400440532013000");
+		sellerBank.setIBAN(sellerIban);
 		sellerBank.setIsDefault(true);
 		sellerBank.setAD_Org_ID(org.getAD_Org_ID());
 		saveRecord(sellerBank);
