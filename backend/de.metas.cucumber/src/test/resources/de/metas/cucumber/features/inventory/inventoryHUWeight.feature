@@ -1,9 +1,9 @@
 @from:cucumber
-@allure.label.epic:E0350_Warehouse_Managment
-@allure.label.feature:F5010
+@allure.label.epic:E0370_Intralogistic_HUs
+@allure.label.feature:F5010_Inventory_Enter_Inventory_List
 @ghActions:run_on_executor6
 Feature: The weight of an HU follows its counted quantity
-## F5010: Inventory
+## F5010: Inventory - Enter Inventory List
 
   Product with a weight: the changed quantity times the product's weight is added to the HU or taken out of it, exactly once.
   Product without a weight: a lowered HU gives its weight away in proportion to the quantity.
