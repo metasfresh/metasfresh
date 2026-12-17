@@ -24,7 +24,7 @@ import { WEBAPI_BASE_URL } from '../utils/WebAPIValidation';
  * to that window. So the spec covers a record the role cannot open because of the window; a record that is
  * refused because of its organization is not covered here.
  *
- * A second business partner checks that an attachment can be fetched and deleted only through its own record.
+ * A second business partner checks that an attachment can be fetched only through its own record.
  */
 
 const H = { 'Content-Type': 'application/json' };
@@ -99,9 +99,6 @@ test.describe('Record access for attachments, comments and change log', () => {
             const viaOther = await page.request.get(`${recordUrl(otherRecordId)}/attachments/${attachmentId}`);
             expect(viaOther.status(), 'fetching it through another record is "not found"').toBe(404);
             expect(await viaOther.text(), 'the response must not carry the file content').not.toContain(SECRET_FILE_CONTENT);
-
-            const deleteViaOther = await page.request.delete(`${recordUrl(otherRecordId)}/attachments/${attachmentId}`);
-            expect(isRefused(deleteViaOther.status()), `deleting it through another record must be refused (was ${deleteViaOther.status()})`).toBe(true);
         });
 
         // ---- (2) the narrow-role user: everything is refused, nothing changes

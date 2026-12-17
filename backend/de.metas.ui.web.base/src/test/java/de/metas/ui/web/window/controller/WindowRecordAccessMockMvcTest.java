@@ -316,7 +316,8 @@ class WindowRecordAccessMockMvcTest
 
 		verify(documentCollection, never()).assertCanViewRootDocument(any());
 		verify(documentCollection, never()).invalidateRootDocument(any());
-		verifyNoMoreInteractions(documentChangeLogService, commentsService, attachmentEntryService);
+		verify(documentCollection, never()).forDocumentReadonly(any(), any());
+		verifyNoMoreInteractions(documentChangeLogService, commentsService, documentDescriptorFactory, attachmentEntryService);
 	}
 
 	/** A record that is about to be created cannot be viewed yet; creating it is checked by the endpoint itself. */
