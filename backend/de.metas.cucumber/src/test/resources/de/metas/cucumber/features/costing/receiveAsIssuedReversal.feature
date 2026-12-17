@@ -196,10 +196,23 @@ Feature: Receive as issued - reversing a raw material issue or an automatic co-p
       | PP_Order_ID.Identifier |
       | ppOrder2               |
     And the issue PP_Cost_Collector on PP_Order_BOMLine reworkInputLine with MovementQty 4 is identified by reworkIssueCC
+    # the 4 kg were split off; 6 kg stay in the rework HU, which keeps the status Issued (I) the partial issue gave it
+    And M_HU are validated:
+      | M_HU_ID   | HUStatus |
+      | reworkHU1 | I        |
+    And validate M_HU_Storage:
+      | M_HU_ID.Identifier | M_Product_ID.Identifier | Qty   |
+      | reworkHU1          | reworkProd              | 6.000 |
 
-    When reversing the PP_Cost_Collector identified by receipt1 fails with an error containing mismatch
+    When reversing the PP_Cost_Collector identified by receipt1 fails with an error containing Quantity mismatch between sum quantity of HUs and cost collector
 
     Then the PP_Cost_Collector identified by receipt1 has DocStatus CO
+    And M_HU are validated:
+      | M_HU_ID   | HUStatus |
+      | reworkHU1 | I        |
+    And validate M_HU_Storage:
+      | M_HU_ID.Identifier | M_Product_ID.Identifier | Qty   |
+      | reworkHU1          | reworkProd              | 6.000 |
     And the PP_Cost_Collector identified by reworkIssueCC has DocStatus CO
     And the PP_Order_BOMLine reworkBomLine has 2 completed receipt PP_Cost_Collectors
     And the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -20

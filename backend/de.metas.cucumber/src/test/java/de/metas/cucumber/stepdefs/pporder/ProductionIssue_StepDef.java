@@ -27,6 +27,9 @@ import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.pporder.api.HUPPOrderIssueProducer;
 import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
+import de.metas.quantity.Quantity;
+import de.metas.uom.IUOMDAO;
+import de.metas.uom.X12DE355;
 import de.metas.util.Services;
 import io.cucumber.java.en.And;
 import lombok.NonNull;
@@ -35,6 +38,8 @@ import lombok.RequiredArgsConstructor;
 import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Order_BOMLine;
 
+import javax.annotation.Nullable;
+import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
@@ -44,6 +49,7 @@ import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 public class ProductionIssue_StepDef
 {
 	private final IHUPPOrderBL huPPOrderBL = Services.get(IHUPPOrderBL.class);
+	private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 
 	@NonNull private final PP_Order_BOMLine_StepDefData ppOrderBOMLineTable;
 	@NonNull private final M_HU_StepDefData huTable;
@@ -67,11 +73,37 @@ public class ProductionIssue_StepDef
 			@NonNull final String huIdentifier,
 			@NonNull final String bomLineIdentifier)
 	{
+		issueToBOMLine(huIdentifier, bomLineIdentifier, null);
+	}
+
+	/**
+	 * Issues only the given quantity (in the given UOM, by X12DE355) of the handling unit to the order line; the rest stays in the HU.
+	 * <p>
+	 * Example: {@code 4 KGM of the handling unit identified by reworkHU1 are issued to PP_Order_BOMLine reworkInputLine}
+	 */
+	@And("^(\\S+) (\\S+) of the handling unit identified by (\\S+) are issued to PP_Order_BOMLine (\\S+)$")
+	public void issue_part_of_hu_to_bom_line(
+			@NonNull final String qty,
+			@NonNull final String uomCode,
+			@NonNull final String huIdentifier,
+			@NonNull final String bomLineIdentifier)
+	{
+		final Quantity qtyToIssue = Quantity.of(new BigDecimal(qty), uomDAO.getByX12DE355(X12DE355.ofCode(uomCode)));
+		issueToBOMLine(huIdentifier, bomLineIdentifier, qtyToIssue);
+	}
+
+	/** @param qtyToIssue the quantity to issue; {@code null} issues the whole HU */
+	private void issueToBOMLine(
+			@NonNull final String huIdentifier,
+			@NonNull final String bomLineIdentifier,
+			@Nullable final Quantity qtyToIssue)
+	{
 		final I_M_HU hu = huTable.get(huIdentifier);
 		final I_PP_Order_BOMLine bomLine = ppOrderBOMLineTable.get(bomLineIdentifier);
 
 		final HUPPOrderIssueProducer issueProducer = huPPOrderBL.createIssueProducer(PPOrderId.ofRepoId(bomLine.getPP_Order_ID()))
 				.considerIssueMethodForQtyToIssueCalculation(false)
+				.fixedQtyToIssue(qtyToIssue)
 				.targetOrderBOMLine(bomLine);
 
 		issueProducer.createIssue(hu);

@@ -31,10 +31,6 @@ import de.metas.document.engine.IDocument;
 import de.metas.document.engine.IDocumentBL;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.pporder.api.IHUPPCostCollectorBL;
-import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
-import de.metas.quantity.Quantity;
-import de.metas.uom.IUOMDAO;
-import de.metas.uom.X12DE355;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
@@ -48,7 +44,6 @@ import org.compiere.model.I_M_Product;
 import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.CostCollectorType;
-import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order;
 import org.eevolution.model.I_PP_Order_BOMLine;
@@ -71,8 +66,6 @@ public class ReceiveAsIssued_StepDef
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IHUPPCostCollectorBL huPPCostCollectorBL = Services.get(IHUPPCostCollectorBL.class);
 	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
-	@NonNull private final IHUPPOrderBL huPPOrderBL = Services.get(IHUPPOrderBL.class);
-	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 
 	@NonNull private final PP_Order_StepDefData ppOrderTable;
 	@NonNull private final PP_Order_BOMLine_StepDefData ppOrderBOMLineTable;
@@ -187,28 +180,6 @@ public class ReceiveAsIssued_StepDef
 				.count();
 
 		assertThat(count).as("number of completed receipt PP_Cost_Collectors on PP_Order_BOMLine %s", bomLineIdentifier).isEqualTo(expectedCount);
-	}
-
-	/**
-	 * Issues only the given quantity of the handling unit to the order line; on processing, the issued quantity is split off the HU
-	 * and the rest stays in it.
-	 */
-	@And("^(\\S+) (\\S+) of the handling unit identified by (.*) are issued to PP_Order_BOMLine (.*)$")
-	public void issue_part_of_hu_to_bom_line(
-			@NonNull final String qty,
-			@NonNull final String uomCode,
-			@NonNull final String huIdentifier,
-			@NonNull final String bomLineIdentifier)
-	{
-		final I_M_HU hu = huTable.get(huIdentifier);
-		final I_PP_Order_BOMLine bomLine = ppOrderBOMLineTable.get(bomLineIdentifier);
-		final Quantity qtyToIssue = Quantity.of(new BigDecimal(qty), uomDAO.getByX12DE355(X12DE355.ofCode(uomCode)));
-
-		huPPOrderBL.createIssueProducer(PPOrderId.ofRepoId(bomLine.getPP_Order_ID()))
-				.considerIssueMethodForQtyToIssueCalculation(false)
-				.fixedQtyToIssue(qtyToIssue)
-				.targetOrderBOMLine(bomLine)
-				.createIssue(hu);
 	}
 
 	/** Asserts the current {@code DocStatus} (e.g. CO, RE) of the given cost collector, read fresh from the DB. */
