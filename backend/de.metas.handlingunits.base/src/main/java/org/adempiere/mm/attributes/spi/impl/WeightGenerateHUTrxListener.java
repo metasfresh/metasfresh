@@ -102,13 +102,14 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 		final Quantity netDeltaConv = uomConversionBL.convertQuantityTo(deltas.getNetDelta(), productId, weightNetUOM);
 		final BigDecimal weightNetOld = weightable.getWeightNet();
 		final BigDecimal weightNetNew = weightNetOld.add(netDeltaConv.toBigDecimal());
+		final HuId vhuId = HuId.ofRepoId(trxLine.getVHU_Item().getM_HU_ID());
 		if (weightNetOld.signum() >= 0 && weightNetNew.signum() < 0
-				&& !huContext.getHUStorageFactory().getStorage(trxLine.getVHU_Item().getM_HU()).isEmpty()) // the weight of an emptied HU does not matter
+				&& !huContext.getHUStorageFactory().getStorage(handlingUnitsBL.getById(vhuId)).isEmpty()) // the weight of an emptied HU does not matter
 		{
 			final I_M_HU_Trx_Line documentTrxLine = huTrxBL.retrieveCounterpartTrxLine(trxLine);
 			// error and not warn: only errors are saved as AD_Issue (MetasfreshIssueAppender)
 			logger.error("WeightNet of M_HU_ID={}, M_Product_ID={} falls from {} to {}, because of AD_Table_ID={}, Record_ID={}",
-					trxLine.getVHU_Item().getM_HU_ID(), trxLine.getM_Product_ID(), weightNetOld, weightNetNew,
+					vhuId.getRepoId(), trxLine.getM_Product_ID(), weightNetOld, weightNetNew,
 					documentTrxLine.getAD_Table_ID(), documentTrxLine.getRecord_ID(),
 					new AdempiereException("WeightNet of an HU falls below 0"));
 		}

@@ -46,6 +46,7 @@ import de.metas.organization.OrgId;
 import de.metas.product.ProductId;
 import de.metas.util.Services;
 import org.adempiere.ad.trx.api.ITrxManager;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_Warehouse;
@@ -71,6 +72,8 @@ class WeightGenerateHUTrxListenerNegativeWeightTest extends AbstractHUTestWithSa
 	private Logger logger;
 	private ListAppender<ILoggingEvent> logAppender;
 	private InventoryService inventoryService;
+	private IHandlingUnitsBL handlingUnitsBL;
+	private ITrxManager trxManager;
 	private I_M_Product product;
 	private OrgId orgId;
 
@@ -83,6 +86,8 @@ class WeightGenerateHUTrxListenerNegativeWeightTest extends AbstractHUTestWithSa
 		logger.addAppender(logAppender);
 
 		inventoryService = InventoryService.newInstanceForUnitTesting();
+		handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
+		trxManager = Services.get(ITrxManager.class);
 		orgId = AdempiereTestHelper.createOrgWithTimeZone();
 
 		product = BusinessTestHelper.createProduct("product", uomKg);
@@ -108,19 +113,37 @@ class WeightGenerateHUTrxListenerNegativeWeightTest extends AbstractHUTestWithSa
 
 		final I_M_InventoryLine line = count(hu, "10");
 
-		assertThat(Services.get(IHandlingUnitsBL.class).getStorageFactory().getStorage(hu).getQty(ProductId.ofRepoId(product.getM_Product_ID()), uomKg)).isEqualByComparingTo("10");
+		assertThat(handlingUnitsBL.getStorageFactory().getStorage(hu).getQty(ProductId.ofRepoId(product.getM_Product_ID()), uomKg)).isEqualByComparingTo("10");
 
 		assertThat(logAppender.list).hasSize(1);
 		final ILoggingEvent event = logAppender.list.get(0);
 		assertThat(event.getLevel()).as("only an error creates an AD_Issue").isEqualTo(Level.ERROR);
-		assertThat(event.getFormattedMessage())
-				.contains("M_HU_ID=" + hu.getM_HU_ID() + ",")
-				.contains("M_Product_ID=" + product.getM_Product_ID() + " ")
-				.contains("60.000 to -6.000")
-				.contains("Record_ID=" + line.getM_InventoryLine_ID());
+		assertThat(event.getFormattedMessage()).isEqualTo("WeightNet of M_HU_ID=" + hu.getM_HU_ID()
+				+ ", M_Product_ID=" + product.getM_Product_ID()
+				+ " falls from 60.000 to -6.000000, because of AD_Table_ID=" + InterfaceWrapperHelper.getTableId(I_M_InventoryLine.class)
+				+ ", Record_ID=" + line.getM_InventoryLine_ID());
 		assertThat(((ThrowableProxy)event.getThrowableProxy()).getThrowable().getStackTrace())
 				.extracting(StackTraceElement::getClassName)
 				.contains(InventoryService.class.getName());
+	}
+
+	/**
+	 * The case of production: the HU has 0 kg stored, although it holds 120 pieces.
+	 */
+	@Test
+	void logsTheError_whenTheStoredWeightIsZeroAndTheCountIsLower()
+	{
+		final I_M_HU hu = createHU("0");
+
+		final I_M_InventoryLine line = count(hu, "90");
+
+		assertThat(logAppender.list).hasSize(1);
+		final ILoggingEvent event = logAppender.list.get(0);
+		assertThat(event.getLevel()).isEqualTo(Level.ERROR);
+		assertThat(event.getFormattedMessage()).isEqualTo("WeightNet of M_HU_ID=" + hu.getM_HU_ID()
+				+ ", M_Product_ID=" + product.getM_Product_ID()
+				+ " falls from 0.000 to -18.000000, because of AD_Table_ID=" + InterfaceWrapperHelper.getTableId(I_M_InventoryLine.class)
+				+ ", Record_ID=" + line.getM_InventoryLine_ID());
 	}
 
 	@ParameterizedTest(name = "HU with {0} kg, 120 to {1}")
@@ -180,7 +203,7 @@ class WeightGenerateHUTrxListenerNegativeWeightTest extends AbstractHUTestWithSa
 		line.setIsCounted(true);
 		save(line);
 
-		Services.get(ITrxManager.class).runInThreadInheritedTrx(() -> inventoryService.syncToHUs(inventory));
+		trxManager.runInThreadInheritedTrx(() -> inventoryService.syncToHUs(inventory));
 		return line;
 	}
 }
