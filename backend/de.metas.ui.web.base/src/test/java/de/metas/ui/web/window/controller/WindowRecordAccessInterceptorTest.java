@@ -8,6 +8,7 @@ import de.metas.ui.web.window.datatypes.WindowId;
 import de.metas.ui.web.window.exceptions.DocumentPermissionException;
 import de.metas.ui.web.window.exceptions.DocumentPermissionException.DocumentPermission;
 import de.metas.ui.web.window.model.DocumentCollection;
+import org.adempiere.test.AdempiereTestHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -59,6 +60,8 @@ class WindowRecordAccessInterceptorTest
 	@SuppressWarnings("unchecked")
 	void beforeEach()
 	{
+		AdempiereTestHelper.get().init();
+
 		userSession = mock(UserSession.class);
 		documentCollection = mock(DocumentCollection.class);
 
