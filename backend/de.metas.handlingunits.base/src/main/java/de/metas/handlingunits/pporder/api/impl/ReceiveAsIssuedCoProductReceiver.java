@@ -22,6 +22,8 @@
 
 package de.metas.handlingunits.pporder.api.impl;
 
+import com.google.common.base.Supplier;
+import com.google.common.base.Suppliers;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.handlingunits.IHandlingUnitsBL;
@@ -52,11 +54,11 @@ import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.CostCollectorType;
 import org.eevolution.api.IPPCostCollectorDAO;
+import org.eevolution.api.IPPOrderBL;
 import org.eevolution.api.PPOrderBOMLineId;
 import org.eevolution.api.PPOrderId;
 import org.eevolution.api.QtyCalculationsBOM;
 import org.eevolution.model.I_PP_Cost_Collector;
-import org.eevolution.model.I_PP_Order;
 import org.eevolution.model.I_PP_Order_BOMLine;
 
 import java.math.BigDecimal;
@@ -75,6 +77,7 @@ import java.util.Set;
 public class ReceiveAsIssuedCoProductReceiver
 {
 	private final IPPOrderBOMBL ppOrderBOMBL = Services.get(IPPOrderBOMBL.class);
+	private final IPPOrderBL ppOrderBL = Services.get(IPPOrderBL.class);
 	private final IHUPPOrderBL huPPOrderBL = Services.get(IHUPPOrderBL.class);
 	private final IHUPPOrderQtyBL huPPOrderQtyBL = Services.get(IHUPPOrderQtyBL.class);
 	private final IHUPPCostCollectorBL huPPCostCollectorBL = Services.get(IHUPPCostCollectorBL.class);
@@ -124,9 +127,13 @@ public class ReceiveAsIssuedCoProductReceiver
 		// same for all receiving lines (they share the UOM), so computed once per processed issue
 		final Map<PPOrderBOMLineId, BigDecimal> issuedQtyByLineId = computeIssuedQtyByLineId(orderId, lineSnapshots, uomId);
 
+		// only needed when percentage and non-percentage lines are mixed
+		final Supplier<QtyCalculationsBOM> qtyCalculationsBOMSupplier = Suppliers.memoize(
+				() -> ppOrderBOMBL.getQtyCalculationsBOM(ppOrderBL.getById(orderId)));
+
 		for (final I_PP_Order_BOMLine coProductLine : receiveAsIssuedLines)
 		{
-			receiveCoProductLine(issueCostCollector, coProductLine, lineSnapshots, issuedQtyByLineId);
+			receiveCoProductLine(issueCostCollector, coProductLine, lineSnapshots, issuedQtyByLineId, qtyCalculationsBOMSupplier);
 		}
 	}
 
@@ -134,7 +141,8 @@ public class ReceiveAsIssuedCoProductReceiver
 			@NonNull final I_PP_Cost_Collector issueCostCollector,
 			@NonNull final I_PP_Order_BOMLine coProductLine,
 			@NonNull final List<ReceiveAsIssuedLine> lineSnapshots,
-			@NonNull final Map<PPOrderBOMLineId, BigDecimal> issuedQtyByLineId)
+			@NonNull final Map<PPOrderBOMLineId, BigDecimal> issuedQtyByLineId,
+			@NonNull final Supplier<QtyCalculationsBOM> qtyCalculationsBOMSupplier)
 	{
 		final UomId uomId = UomId.ofRepoId(coProductLine.getC_UOM_ID());
 		final PPOrderBOMLineId coProductLineId = PPOrderBOMLineId.ofRepoId(coProductLine.getPP_Order_BOMLine_ID());
@@ -149,7 +157,7 @@ public class ReceiveAsIssuedCoProductReceiver
 				.issuedQtyByLineId(issuedQtyByLineId)
 				.alreadyReceived(computeAlreadyReceived(coProductLine, uomId))
 				.precision(uomDAO.getStandardPrecision(uomId).toInt())
-				.qtyPerFinishedGoodResolver(lineId -> getQtyRequiredForOneFinishedGood(coProductLine, lineId))
+				.qtyPerFinishedGoodResolver(lineId -> qtyCalculationsBOMSupplier.get().getLineByOrderBOMLineId(lineId).getQtyRequiredForOneFinishedGood().toBigDecimal())
 				.build()
 				.computeQtyToReceiveNow();
 		if (qtyToReceiveBD.signum() <= 0)
@@ -271,14 +279,6 @@ public class ReceiveAsIssuedCoProductReceiver
 			alreadyReceivedBD = alreadyReceivedBD.add(uomConversionBL.convertQuantityTo(draft, productId, uomId).toBigDecimal().abs());
 		}
 		return alreadyReceivedBD;
-	}
-
-	/** Only used when percentage and non-percentage lines are mixed; needs the finished product's UOM conversion. */
-	private BigDecimal getQtyRequiredForOneFinishedGood(@NonNull final I_PP_Order_BOMLine coProductLine, @NonNull final PPOrderBOMLineId lineId)
-	{
-		final I_PP_Order order = coProductLine.getPP_Order();
-		final QtyCalculationsBOM bom = ppOrderBOMBL.getQtyCalculationsBOM(order);
-		return bom.getLineByOrderBOMLineId(lineId).getQtyRequiredForOneFinishedGood().toBigDecimal();
 	}
 
 	private static boolean isReceiveAsIssuedLine(@NonNull final I_PP_Order_BOMLine line)
