@@ -25,6 +25,16 @@ public class ReceiveAsIssuedLine
 	@Nullable BigDecimal qtyBOM;
 	@NonNull UomId uomId;
 
+	/**
+	 * The single definition of "raw issued" for "Receive as issued": a Component or Variant line in the co-product line's UOM.
+	 *
+	 * @param coProductUomId UOM of the co-/by-product line that receives
+	 */
+	public boolean countsAsRawIssueFor(@NonNull final UomId coProductUomId)
+	{
+		return componentType.isComponentOrVariant() && UomId.equals(uomId, coProductUomId);
+	}
+
 	@NonNull
 	public BigDecimal getQtyBatchOrZero()
 	{

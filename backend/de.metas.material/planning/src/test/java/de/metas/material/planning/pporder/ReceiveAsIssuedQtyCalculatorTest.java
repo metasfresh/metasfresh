@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,7 +71,7 @@ class ReceiveAsIssuedQtyCalculatorTest
 
 	private static List<ReceiveAsIssuedLine> lines(final ReceiveAsIssuedLine... lines)
 	{
-		return new ArrayList<>(java.util.Arrays.asList(lines));
+		return new ArrayList<>(Arrays.asList(lines));
 	}
 
 	private static void assertQty(final BigDecimal actual, final String expected)
@@ -237,5 +238,15 @@ class ReceiveAsIssuedQtyCalculatorTest
 				.qtyPerFinishedGoodResolver(perFg::get).build().computeQtyToReceiveNow();
 		// 120 * 0.8 / 4.8 = 20
 		assertQty(qty, "20.000");
+	}
+
+	@Test
+	void countsAsRawIssueFor_isComponentOrVariantInTheSameUom()
+	{
+		assertThat(percentLine(RAW1, BOMComponentType.Component, "100", KG).countsAsRawIssueFor(KG)).isTrue();
+		assertThat(percentLine(RAW1, BOMComponentType.Variant, "100", KG).countsAsRawIssueFor(KG)).isTrue();
+		assertThat(percentLine(RAW1, BOMComponentType.Component, "100", PCE).countsAsRawIssueFor(KG)).isFalse();
+		assertThat(percentLine(RAW1, BOMComponentType.Packing, "100", KG).countsAsRawIssueFor(KG)).isFalse();
+		assertThat(percentLine(RAW1, BOMComponentType.CoProduct, "100", KG).countsAsRawIssueFor(KG)).isFalse();
 	}
 }

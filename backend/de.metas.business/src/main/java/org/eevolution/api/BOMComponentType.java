@@ -101,6 +101,14 @@ public enum BOMComponentType implements ReferenceListAwareEnum
 		return isComponent() || isPacking();
 	}
 
+	/**
+	 * @return true for the raw material lines of a BOM (Component and Variant), the lines whose issues count for "Receive as issued"
+	 */
+	public boolean isComponentOrVariant()
+	{
+		return isComponent() || isVariant();
+	}
+
 	public boolean isCoProduct()
 	{
 		return this == CoProduct;

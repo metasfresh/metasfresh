@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 
 /**
@@ -44,8 +45,7 @@ public class ReceiveAsIssuedQtyCalculator
 		final UomId uomId = coProductLine.getUomId();
 
 		final ImmutableList<ReceiveAsIssuedLine> countingLines = orderBOMLines.stream()
-				.filter(line -> isCountingType(line.getComponentType()))
-				.filter(line -> UomId.equals(line.getUomId(), uomId))
+				.filter(line -> line.countsAsRawIssueFor(uomId))
 				.collect(ImmutableList.toImmutableList());
 		final ImmutableList<ReceiveAsIssuedLine> countingComponentLines = countingLines.stream()
 				.filter(line -> line.getComponentType() == BOMComponentType.Component)
@@ -57,7 +57,7 @@ public class ReceiveAsIssuedQtyCalculator
 
 		final BigDecimal numerator = countingLines.stream()
 				.map(line -> issuedQtyByLineId.get(line.getId()))
-				.filter(qty -> qty != null)
+				.filter(Objects::nonNull)
 				.reduce(BigDecimal.ZERO, BigDecimal::add);
 
 		final QtyPerFGMode mode = computeMode(countingComponentLines);
@@ -78,11 +78,6 @@ public class ReceiveAsIssuedQtyCalculator
 
 		final BigDecimal qtyNow = target.subtract(alreadyReceived != null ? alreadyReceived.abs() : BigDecimal.ZERO);
 		return qtyNow.signum() > 0 ? qtyNow : BigDecimal.ZERO;
-	}
-
-	private static boolean isCountingType(final BOMComponentType type)
-	{
-		return type == BOMComponentType.Component || type == BOMComponentType.Variant;
 	}
 
 	private QtyPerFGMode computeMode(final List<ReceiveAsIssuedLine> countingComponentLines)
