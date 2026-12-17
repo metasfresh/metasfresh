@@ -2,6 +2,7 @@
 @allure.label.epic:E0226_Costing
 @allure.label.feature:F1500_Costing
 @allure.label.feature:F8044_MobileUI_Manufacturing_Automatic_Receipt_of_Packaging_Items
+@allure.label.feature:F8034_Manufacturing_Workflow_Activity_Material_Receipt
 @ghActions:run_on_executor9
 Feature: Receive as issued - the co-product is received automatically at each processed raw material issue
 ## F1500: Costing
