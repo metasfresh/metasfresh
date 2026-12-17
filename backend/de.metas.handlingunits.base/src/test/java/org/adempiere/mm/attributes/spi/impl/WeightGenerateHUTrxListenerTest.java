@@ -25,6 +25,7 @@ package org.adempiere.mm.attributes.spi.impl;
 import de.metas.business.BusinessTestHelper;
 import de.metas.handlingunits.AbstractHUTestWithSampling;
 import de.metas.handlingunits.allocation.impl.HUProducerDestination;
+import de.metas.handlingunits.attribute.IHUAttributesBL;
 import de.metas.handlingunits.attribute.storage.IAttributeStorage;
 import de.metas.handlingunits.attribute.storage.IAttributeStorageFactory;
 import de.metas.handlingunits.attribute.weightable.IWeightable;
@@ -37,16 +38,22 @@ import de.metas.uom.CreateUOMConversionRequest;
 import de.metas.uom.UomId;
 import de.metas.uom.X12DE355;
 import de.metas.util.Services;
+import org.adempiere.exceptions.NoUOMConversionException;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.X_C_UOM;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.List;
 
 import static org.adempiere.model.InterfaceWrapperHelper.save;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Unit tests for {@link WeightGenerateHUTrxListener}.
@@ -55,10 +62,13 @@ public class WeightGenerateHUTrxListenerTest extends AbstractHUTestWithSampling
 {
 	private I_M_Product product1;
 	private ProductId product1Id;
+	private IHUAttributesBL huAttributesBL;
 
 	@Override
 	protected void afterInitialize()
 	{
+		huAttributesBL = Services.get(IHUAttributesBL.class);
+
 		// Generic test product with both a NetWeight (M_Product.Weight) and a GrossWeight set.
 		// Stocking UOM is kg, matching the trx UOM used in the load() calls so the conversion
 		// inside IProductBL.getNetWeight / getGrossWeight is 1:1.
@@ -214,5 +224,101 @@ public class WeightGenerateHUTrxListenerTest extends AbstractHUTestWithSampling
 		assertThat(weightable.getWeightGross())
 				.as("WeightGross stays at seed when product has no net weight")
 				.isEqualByComparingTo("0");
+	}
+
+	@Nested
+	class isHUWeightCalculatedFromProduct
+	{
+		/**
+		 * The listener and {@link IHUAttributesBL#isHUWeightCalculatedFromProduct} always agree: the HU gets a net weight if and only if the method returns true,
+		 * for a quantity in the product's stocking UOM and for a quantity in another UOM.
+		 */
+		@ParameterizedTest(name = "net {0}, gross {1}, 1 kg = {2} PCE: {3}")
+		@CsvSource({
+				// weightNet, weightGross, pcePerKg, isCalculatedFromProduct
+				"0.6,    ,       0.05,   true",
+				"0.6,    0,      0.05,   true",
+				"0.6,    0.0001, 0.05,   true", // gross less than net
+				"0.6,    5,      0.05,   true",
+				"0.0001, ,       0.0001, true", // rounded up, never to zero
+				"0.0001, 0.0001, 20,     true",
+				"0,      ,       0.05,   false",
+				"0,      5,      0.05,   false", // only a gross weight
+				"-1,     ,       0.05,   false",
+				"-1,     5,      20,     false",
+		})
+		void agreesWithListener(
+				final BigDecimal weightNet,
+				@Nullable final BigDecimal weightGross,
+				final BigDecimal pcePerKg,
+				final boolean isCalculatedFromProduct)
+		{
+			final I_C_UOM uomPce = BusinessTestHelper.createUOM("otherPCE", 2, 4);
+			final ProductId productId = createProduct(weightNet, weightGross);
+			BusinessTestHelper.createUOMConversion(CreateUOMConversionRequest.builder()
+					.productId(productId)
+					.fromUomId(UomId.ofRepoId(uomKg.getC_UOM_ID()))
+					.toUomId(UomId.ofRepoId(uomPce.getC_UOM_ID()))
+					.fromToMultiplier(pcePerKg)
+					.build());
+
+			assertWeightCalculatedFromProduct(productId, uomKg, isCalculatedFromProduct);
+			assertWeightCalculatedFromProduct(productId, uomPce, isCalculatedFromProduct);
+		}
+
+		@Test
+		void missingUOMConversion_fails()
+		{
+			final I_C_UOM uomWithoutConversion = BusinessTestHelper.createUOM("noConversion", 2, 4);
+
+			final ProductId productWithWeightId = createProduct(new BigDecimal("0.6"), null);
+			assertThatThrownBy(() -> huAttributesBL.isHUWeightCalculatedFromProduct(productWithWeightId, uomWithoutConversion))
+					.isInstanceOf(NoUOMConversionException.class);
+
+			final ProductId productWithoutWeightId = createProduct(BigDecimal.ZERO, null);
+			assertThat(huAttributesBL.isHUWeightCalculatedFromProduct(productWithoutWeightId, uomWithoutConversion)).isFalse();
+		}
+
+		/**
+		 * Pins the current result: without a net weight nothing is calculated, so the missing conversion does not matter, even if the product has a gross weight.
+		 */
+		@Test
+		void missingUOMConversion_onlyGrossWeight_noWeightAndNoError()
+		{
+			final I_C_UOM uomWithoutConversion = BusinessTestHelper.createUOM("noConversion", 2, 4);
+			final ProductId productId = createProduct(BigDecimal.ZERO, new BigDecimal("5"));
+
+			assertWeightCalculatedFromProduct(productId, uomWithoutConversion, false);
+		}
+
+		private ProductId createProduct(final BigDecimal weightNet, @Nullable final BigDecimal weightGross)
+		{
+			final I_M_Product product = BusinessTestHelper.createProduct("product_" + weightNet + "_" + weightGross, uomKg);
+			product.setWeight(weightNet);
+			if (weightGross != null)
+			{
+				product.setGrossWeight(weightGross);
+				product.setGrossWeight_UOM_ID(uomKg.getC_UOM_ID());
+			}
+			save(product);
+			return ProductId.ofRepoId(product.getM_Product_ID());
+		}
+
+		private void assertWeightCalculatedFromProduct(final ProductId productId, final I_C_UOM qtyUOM, final boolean expected)
+		{
+			assertThat(huAttributesBL.isHUWeightCalculatedFromProduct(productId, qtyUOM))
+					.as("isHUWeightCalculatedFromProduct for %s", qtyUOM.getUOMSymbol())
+					.isEqualTo(expected);
+
+			final HUProducerDestination producer = HUProducerDestination.ofVirtualPI();
+			producer.setLocatorId(defaultLocatorId);
+			helper.load(producer, productId, new BigDecimal("1000"), qtyUOM);
+			final I_M_HU vhu = producer.getCreatedHUs().get(0);
+
+			final IAttributeStorage attributeStorage = helper.getHUContext().getHUAttributeStorageFactory().getAttributeStorage(vhu);
+			assertThat(Weightables.wrap(attributeStorage).getWeightNet().signum() > 0)
+					.as("listener set WeightNet for %s", qtyUOM.getUOMSymbol())
+					.isEqualTo(expected);
+		}
 	}
 }

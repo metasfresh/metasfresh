@@ -8,6 +8,7 @@ import de.metas.handlingunits.storage.EmptyHUListener;
 import de.metas.handlingunits.storage.IHUProductStorage;
 import de.metas.handlingunits.storage.IHUStorageFactory;
 import lombok.NonNull;
+import org.adempiere.mm.attributes.AttributeCode;
 import org.adempiere.util.lang.IAutoCloseable;
 import org.adempiere.util.lang.IContextAware;
 
@@ -43,6 +44,12 @@ public interface IHUContext extends IContextAware
 	 * task http://dewiki908/mediawiki/index.php/08728_HU_Weight_Net_changes_after_Material_Receipt_%28107972107210%29
 	 */
 	String PROPERTY_IsStorageAdjustmentFromWeightAttribute = "IsStorageAdjustmentFromWeightAttribute";
+
+	/**
+	 * {@link java.util.Set} of {@link AttributeCode}s which the attributes transfer between HUs and documents skips.
+	 * If the property is not set, all attributes are transferred.
+	 */
+	String PROPERTY_AttributesNotTransferred = "AttributesNotTransferred";
 
 	String PROPERTY_AttributeTrxCandidates = "PROPERTY_AttributeTrxCandidates";
 

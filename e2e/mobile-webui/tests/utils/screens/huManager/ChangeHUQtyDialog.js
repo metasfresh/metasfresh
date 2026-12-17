@@ -29,6 +29,15 @@ export const ChangeHUQtyDialog = {
         await page.getByTestId(field).type(value);
     }),
 
+    /** Taps OK twice in a row, the second tap not waiting for the first one to be processed. */
+    doubleTapOK: async () => await test.step(`${NAME} - Double tap OK`, async () => {
+        await ChangeHUQtyDialog.expectVisible();
+        const { x, y, width, height } = await page.getByTestId('ok-button').boundingBox();
+        await page.touchscreen.tap(x + width / 2, y + height / 2);
+        await page.touchscreen.tap(x + width / 2, y + height / 2);
+        await ChangeHUQtyDialog.waitForDialogToClose();
+    }),
+
     clickOK: async () => await test.step(`${NAME} - Click OK`, async () => {
         await ChangeHUQtyDialog.expectVisible();
         await page.getByTestId('ok-button').tap();
