@@ -13,6 +13,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
 
 import javax.annotation.Nullable;
+import javax.servlet.DispatcherType;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.util.Map;
@@ -65,6 +66,10 @@ public class WindowRecordAccessInterceptor implements HandlerInterceptor
 		{
 			return true;
 		}
+		if (request.getDispatcherType() == DispatcherType.ASYNC)
+		{
+			return true; // the server continues a request (e.g. a download, a stream) that was checked when it arrived
+		}
 
 		final String windowIdStr = getPathVariable(request, PATHVAR_WindowId);
 		final String documentIdStr = getPathVariable(request, PATHVAR_DocumentId);
@@ -75,7 +80,7 @@ public class WindowRecordAccessInterceptor implements HandlerInterceptor
 
 		userSessionProvider.getObject().assertLoggedIn();
 
-		if (DocumentId.NEW_ID_STRING.equals(documentIdStr))
+		if (DocumentId.of(documentIdStr).isNew())
 		{
 			return true; // the record does not exist yet
 		}

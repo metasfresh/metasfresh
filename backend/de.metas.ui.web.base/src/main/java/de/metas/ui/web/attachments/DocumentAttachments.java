@@ -7,6 +7,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import com.jgoodies.common.base.Objects;
 import de.metas.attachments.AttachmentEntry;
+import de.metas.attachments.AttachmentEntryId;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.attachments.listener.TableAttachmentListenerService;
 import de.metas.ui.web.attachments.json.JSONAttachment;
@@ -244,16 +245,17 @@ final class DocumentAttachments
 	}
 
 	/**
-	 * @return the attachment entry with the given ID, but only if it's attached to this document's record.
-	 * Otherwise, an attachment of any other record could be accessed through this document.
+	 * @return the attachment entry with the given ID, but only if it's attached to this document's record;
+	 * an ID of another record and an ID that does not exist both end as "not found"
 	 */
 	@NonNull
 	private AttachmentEntry getAttachmentEntryLinkedToRecord(@NonNull final DocumentId id, final int entryId)
 	{
-		// look it up among this record's attachments only, so an ID of another record and an ID that does not exist answer the same
+		final AttachmentEntryId attachmentEntryId = AttachmentEntryId.ofRepoIdOrNull(entryId);
+
 		return attachmentEntryService.getByReferencedRecord(recordRef)
 				.stream()
-				.filter(entry -> entry.getId().getRepoId() == entryId)
+				.filter(entry -> AttachmentEntryId.equals(entry.getId(), attachmentEntryId))
 				.findFirst()
 				.orElseThrow(() -> new EntityNotFoundException(id.toJson()));
 	}

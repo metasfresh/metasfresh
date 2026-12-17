@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.MethodIntrospector;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.stereotype.Controller;
@@ -11,6 +12,7 @@ import org.springframework.util.ClassUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import java.lang.reflect.Method;
+import java.util.Map;
 import java.util.TreeSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -86,13 +88,11 @@ class WindowRecordEndpointsNamingTest
 			final RequestMapping classMapping = AnnotatedElementUtils.findMergedAnnotation(controllerClass, RequestMapping.class);
 			final String[] classPaths = classMapping != null && classMapping.path().length > 0 ? classMapping.path() : new String[] { "" };
 
-			for (final Method method : controllerClass.getDeclaredMethods())
+			final Map<Method, RequestMapping> methodMappings = MethodIntrospector.selectMethods(
+					controllerClass,
+					(MethodIntrospector.MetadataLookup<RequestMapping>)method -> AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class)); // also the inherited ones
+			for (final RequestMapping methodMapping : methodMappings.values())
 			{
-				final RequestMapping methodMapping = AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class);
-				if (methodMapping == null)
-				{
-					continue;
-				}
 				final String[] methodPaths = methodMapping.path().length > 0 ? methodMapping.path() : new String[] { "" };
 
 				for (final String classPath : classPaths)

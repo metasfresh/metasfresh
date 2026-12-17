@@ -31,6 +31,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * #L%
  */
 
+/** Puts the {@link WindowRecordAccessInterceptor} in front of all requests; it decides by the URI template of the request whether it is responsible. */
 @Configuration
 @RequiredArgsConstructor
 public class WindowRecordAccessConfiguration implements WebMvcConfigurer
