@@ -1,10 +1,10 @@
 package de.metas.material.planning.pporder;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.common.util.CoalesceUtil;
 import de.metas.uom.UomId;
 import lombok.Builder;
 import lombok.NonNull;
-import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.PPOrderBOMLineId;
 
 import javax.annotation.Nullable;
@@ -48,7 +48,7 @@ public class ReceiveAsIssuedQtyCalculator
 				.filter(line -> line.countsAsRawIssueFor(uomId))
 				.collect(ImmutableList.toImmutableList());
 		final ImmutableList<ReceiveAsIssuedLine> countingComponentLines = countingLines.stream()
-				.filter(line -> line.getComponentType() == BOMComponentType.Component)
+				.filter(line -> line.getComponentType().isComponent())
 				.collect(ImmutableList.toImmutableList());
 		if (countingComponentLines.isEmpty())
 		{
@@ -76,7 +76,7 @@ public class ReceiveAsIssuedQtyCalculator
 				.divide(denominator, INTERMEDIATE_SCALE, RoundingMode.HALF_UP)
 				.setScale(precision, RoundingMode.HALF_UP);
 
-		final BigDecimal qtyNow = target.subtract(alreadyReceived != null ? alreadyReceived.abs() : BigDecimal.ZERO);
+		final BigDecimal qtyNow = target.subtract(CoalesceUtil.coalesceNotNull(alreadyReceived, BigDecimal.ZERO).abs());
 		return qtyNow.signum() > 0 ? qtyNow : BigDecimal.ZERO;
 	}
 
@@ -109,8 +109,7 @@ public class ReceiveAsIssuedQtyCalculator
 				{
 					throw new IllegalStateException("qtyPerFinishedGoodResolver is required for mixed percentage / quantity lines");
 				}
-				final BigDecimal qty = qtyPerFinishedGoodResolver.apply(line.getId());
-				return qty != null ? qty : BigDecimal.ZERO;
+				return CoalesceUtil.coalesceNotNull(qtyPerFinishedGoodResolver.apply(line.getId()), BigDecimal.ZERO);
 		}
 	}
 }

@@ -1,6 +1,7 @@
 @from:cucumber
 @allure.label.epic:E0226_Costing
 @allure.label.feature:F1500_Costing
+@allure.label.feature:F8044_MobileUI_Manufacturing_Automatic_Receipt_of_Packaging_Items
 @ghActions:run_on_executor9
 Feature: Receive as issued - reversing a raw material issue or an automatic co-product receipt
 ## F1500: Costing
@@ -89,7 +90,7 @@ Feature: Receive as issued - reversing a raw material issue or an automatic co-p
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_reverseIssue
+  @Id:S34660_220
   Scenario: Reversing a raw issue keeps both rework receipts; the over-received line receives nothing until the issues catch up
     When the PP_Cost_Collector identified by issueCC2 is reversed as issueCC2Reversal
 
@@ -123,7 +124,7 @@ Feature: Receive as issued - reversing a raw material issue or an automatic co-p
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_reverseReworkReceipt
+  @Id:S34660_230
   Scenario: Reversing a rework receipt keeps the raw issues; the next issue receives the reversed quantity again with its own share
     When the PP_Cost_Collector identified by receipt1 is reversed as receipt1Reversal
 
@@ -145,7 +146,7 @@ Feature: Receive as issued - reversing a raw material issue or an automatic co-p
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_reverseIssueAndReceipt
+  @Id:S34660_240
   Scenario: Reversing a raw issue and a rework receipt; the next issue receives the share of the issued total
     When the PP_Cost_Collector identified by issueCC2 is reversed as issueCC2Reversal
     And the PP_Cost_Collector identified by receipt2 is reversed as receipt2Reversal
@@ -165,7 +166,7 @@ Feature: Receive as issued - reversing a raw material issue or an automatic co-p
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_reworkReceiptReversalRefusedAfterUse
+  @Id:S34660_250
   Scenario: Part of the rework HU was issued to another order - reversing its receipt is refused and nothing changes
     # a second order that uses the rework as raw material: 100 PCE x 0.2 kg = 20 kg rework
     Given metasfresh contains M_Products:

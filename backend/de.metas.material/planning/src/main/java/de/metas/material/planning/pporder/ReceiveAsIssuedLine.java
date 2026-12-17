@@ -1,5 +1,6 @@
 package de.metas.material.planning.pporder;
 
+import de.metas.common.util.CoalesceUtil;
 import de.metas.uom.UomId;
 import lombok.Builder;
 import lombok.NonNull;
@@ -38,12 +39,12 @@ public class ReceiveAsIssuedLine
 	@NonNull
 	public BigDecimal getQtyBatchOrZero()
 	{
-		return qtyBatch != null ? qtyBatch : BigDecimal.ZERO;
+		return CoalesceUtil.coalesceNotNull(qtyBatch, BigDecimal.ZERO);
 	}
 
 	@NonNull
 	public BigDecimal getQtyBOMOrZero()
 	{
-		return qtyBOM != null ? qtyBOM : BigDecimal.ZERO;
+		return CoalesceUtil.coalesceNotNull(qtyBOM, BigDecimal.ZERO);
 	}
 }

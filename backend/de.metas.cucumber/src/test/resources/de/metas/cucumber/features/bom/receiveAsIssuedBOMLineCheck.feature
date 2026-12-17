@@ -1,6 +1,7 @@
 @from:cucumber
 @allure.label.epic:E0380_Masterdata_Products
 @allure.label.feature:F00500
+@allure.label.feature:F8044_MobileUI_Manufacturing_Automatic_Receipt_of_Packaging_Items
 @ghActions:run_on_executor9
 Feature: Issue method "Receive as issued" on a BOM line - save check
 ## F00500: Product BOM
@@ -39,7 +40,7 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_RAI_onCPandBY_saved
+  @Id:S34660_10
   Scenario: Receive as issued is accepted on a co-product and a by-product line
     Given metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
@@ -54,7 +55,7 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_RAI_onCO_refused
+  @Id:S34660_20
   Scenario: Receive as issued is refused on a component line
     Given metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
@@ -65,7 +66,7 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_IOFR_onPK_saved
+  @Id:S34660_30
   Scenario: Issue only for what was received is accepted on a packing line
     Given metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
@@ -77,7 +78,7 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_IOFR_setOnCPandBY_refused
+  @Id:S34660_40
   Scenario: Issue only for what was received is refused when set on a co-product or by-product line
     Given metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
@@ -93,7 +94,7 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_ComponentTypeChangedToCO_refused
+  @Id:S34660_50
   Scenario: Changing the component type of a Receive-as-issued line to component is refused
     Given metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
@@ -107,7 +108,7 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_oldLine_descriptionOnly_saved
+  @Id:S34660_60
   Scenario: A line that holds an unsuitable value from before the check can still be edited in other columns
     Given metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
@@ -126,7 +127,7 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_typeAndMethodTogether_saved
+  @Id:S34660_70
   Scenario: Changing component type and issue method together to a suitable pair is accepted
     Given metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
@@ -151,7 +152,7 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_clone_keepsValue
+  @Id:S34660_80
   Scenario: Cloning a BOM keeps the issue method of its lines, also an unsuitable one saved before the check
     Given metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
@@ -172,7 +173,7 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_backflushOnCP_saved
+  @Id:S34660_90
   Scenario: Backflush is still accepted on a co-product line
     Given metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
@@ -184,7 +185,7 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_orderLine_changeToUnsuitable_refused
+  @Id:S34660_100
   Scenario: Changing the issue method of an existing manufacturing order line to an unsuitable one is refused
     Given metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
@@ -208,7 +209,7 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_orderLineIOFRonBY_works
+  @Id:S34660_110
   Scenario: An order created from a BOM with an unsuitable line saved before the check still works to the end
     And documents are accounted immediately
     And load and update C_AcctSchema:
@@ -256,7 +257,7 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_repoint_toFixedVersion
+  @Id:S34660_120
   Scenario: A drafted order is re-pointed to a fixed BOM version and gets the new line's issue method
     Given metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |

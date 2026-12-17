@@ -46,6 +46,7 @@ import de.metas.uom.IUOMDAO;
 import de.metas.uom.UomId;
 import de.metas.util.Services;
 import lombok.NonNull;
+import lombok.Value;
 import org.adempiere.model.PlainContextAware;
 import org.compiere.model.I_C_UOM;
 import org.compiere.util.TimeUtil;
@@ -131,19 +132,27 @@ public class ReceiveAsIssuedCoProductReceiver
 		final Supplier<QtyCalculationsBOM> qtyCalculationsBOMSupplier = Suppliers.memoize(
 				() -> ppOrderBOMBL.getQtyCalculationsBOM(ppOrderBL.getById(orderId)));
 
+		final ProcessedIssue processedIssue = new ProcessedIssue(issueCostCollector, lineSnapshots, issuedQtyByLineId, qtyCalculationsBOMSupplier);
 		for (final I_PP_Order_BOMLine coProductLine : receiveAsIssuedLines)
 		{
-			receiveCoProductLine(issueCostCollector, coProductLine, lineSnapshots, issuedQtyByLineId, qtyCalculationsBOMSupplier);
+			receiveCoProductLine(processedIssue, coProductLine);
 		}
 	}
 
-	private void receiveCoProductLine(
-			@NonNull final I_PP_Cost_Collector issueCostCollector,
-			@NonNull final I_PP_Order_BOMLine coProductLine,
-			@NonNull final List<ReceiveAsIssuedLine> lineSnapshots,
-			@NonNull final Map<PPOrderBOMLineId, BigDecimal> issuedQtyByLineId,
-			@NonNull final Supplier<QtyCalculationsBOM> qtyCalculationsBOMSupplier)
+	/** what is the same for every co-/by-product line receiving because of one processed issue */
+	@Value
+	private static class ProcessedIssue
 	{
+		@NonNull I_PP_Cost_Collector issueCostCollector;
+		@NonNull List<ReceiveAsIssuedLine> lineSnapshots;
+		@NonNull Map<PPOrderBOMLineId, BigDecimal> issuedQtyByLineId;
+		@NonNull Supplier<QtyCalculationsBOM> qtyCalculationsBOMSupplier;
+	}
+
+	private void receiveCoProductLine(@NonNull final ProcessedIssue processedIssue, @NonNull final I_PP_Order_BOMLine coProductLine)
+	{
+		final I_PP_Cost_Collector issueCostCollector = processedIssue.getIssueCostCollector();
+		final List<ReceiveAsIssuedLine> lineSnapshots = processedIssue.getLineSnapshots();
 		final UomId uomId = UomId.ofRepoId(coProductLine.getC_UOM_ID());
 		final PPOrderBOMLineId coProductLineId = PPOrderBOMLineId.ofRepoId(coProductLine.getPP_Order_BOMLine_ID());
 		final ReceiveAsIssuedLine coProductLineSnapshot = lineSnapshots.stream()
@@ -154,10 +163,10 @@ public class ReceiveAsIssuedCoProductReceiver
 		final BigDecimal qtyToReceiveBD = ReceiveAsIssuedQtyCalculator.builder()
 				.coProductLine(coProductLineSnapshot)
 				.orderBOMLines(lineSnapshots)
-				.issuedQtyByLineId(issuedQtyByLineId)
+				.issuedQtyByLineId(processedIssue.getIssuedQtyByLineId())
 				.alreadyReceived(computeAlreadyReceived(coProductLine, uomId))
 				.precision(uomDAO.getStandardPrecision(uomId).toInt())
-				.qtyPerFinishedGoodResolver(lineId -> qtyCalculationsBOMSupplier.get().getLineByOrderBOMLineId(lineId).getQtyRequiredForOneFinishedGood().toBigDecimal())
+				.qtyPerFinishedGoodResolver(lineId -> processedIssue.getQtyCalculationsBOMSupplier().get().getLineByOrderBOMLineId(lineId).getQtyRequiredForOneFinishedGood().toBigDecimal())
 				.build()
 				.computeQtyToReceiveNow();
 		if (qtyToReceiveBD.signum() <= 0)
@@ -191,7 +200,7 @@ public class ReceiveAsIssuedCoProductReceiver
 			final PPOrderBOMLineId lineId = PPOrderBOMLineId.ofRepoIdOrNull(costCollector.getPP_Order_BOMLine_ID());
 			if (lineId == null
 					|| !rawLineIds.contains(lineId)
-					|| CostCollectorType.ofCode(costCollector.getCostCollectorType()) != CostCollectorType.ComponentIssue)
+					|| !CostCollectorType.ofCode(costCollector.getCostCollectorType()).isComponentIssue())
 			{
 				continue;
 			}

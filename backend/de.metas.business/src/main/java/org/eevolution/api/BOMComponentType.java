@@ -102,7 +102,7 @@ public enum BOMComponentType implements ReferenceListAwareEnum
 	}
 
 	/**
-	 * @return true for the raw material lines of a BOM (Component and Variant), the lines whose issues count for "Receive as issued"
+	 * @return true for Component and Variant lines
 	 */
 	public boolean isComponentOrVariant()
 	{

@@ -1,6 +1,7 @@
 @from:cucumber
 @allure.label.epic:E0226_Costing
 @allure.label.feature:F1500_Costing
+@allure.label.feature:F8044_MobileUI_Manufacturing_Automatic_Receipt_of_Packaging_Items
 @ghActions:run_on_executor9
 Feature: Receive as issued - the co-product is received automatically at each processed raw material issue
 ## F1500: Costing
@@ -78,7 +79,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_threeIssues
+  @Id:S34660_130
   Scenario: Three raw issues - each one receives its share, the total follows the summed issued kg
     Given metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
@@ -118,7 +119,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_draftIssueReceivesOnProcess
+  @Id:S34660_140
   Scenario: A draft issue receives nothing until it is processed
     Given metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
@@ -143,7 +144,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_handReceiptCounted
+  @Id:S34660_150
   Scenario: A hand receipt on the co-product line counts as already received
     Given metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
@@ -175,7 +176,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_valuation
+  @Id:S34660_160
   Scenario: The automatic receipt is valued like a hand receipt - co-product at current cost, by-product at 0
     Given metasfresh contains M_Products:
       | Identifier | X12DE355 |
@@ -226,7 +227,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_close
+  @Id:S34660_170
   Scenario: Closing the order books no further co-product receipt; the usage variance of the open quantity stays as today
     # An order of 600 PCE plans 144 kg raw and -24 kg rework; 120 kg is issued, so 24 kg raw and -4 kg rework stay open.
     Given metasfresh contains single line completed inventories
@@ -267,7 +268,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_multiRaw
+  @Id:S34660_180
   Scenario: Several raw lines - each issue books its share; a variant issue counts like its component line
     # BOM 2006462 shape: raw lines 60 / 30 / 30 %, a variant of the first raw line, rework -20 %
     Given metasfresh contains M_Products:
@@ -340,7 +341,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_bom2007357Shape
+  @Id:S34660_190
   Scenario: BOM 2007357 shape - packing and variant lines in other UOMs never count
     # finished good: 1 PCE = 4 KGM; raw 117 %; foil 0.4 per piece; tray 1 per piece and its variant; rework -17 % (= -(117 - 100))
     Given metasfresh contains M_Products:
@@ -388,7 +389,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_noQtyAndOtherUom
+  @Id:S34660_200
   Scenario: A Receive-as-issued line without quantity and raw lines in another UOM receive nothing, the issue works
     Given metasfresh contains M_Products:
       | Identifier | X12DE355 |
@@ -454,7 +455,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_catchWeight
+  @Id:S34660_210
   Scenario: Catch-weight wheels - the receipt uses the real weight of each wheel, not the nominal one
     # wheel stocked in pieces, nominal 1 PCE = 35 KGM, issued on a KGM line: two wheels weigh 34.2 kg and 36.0 kg
     Given metasfresh contains M_Products:

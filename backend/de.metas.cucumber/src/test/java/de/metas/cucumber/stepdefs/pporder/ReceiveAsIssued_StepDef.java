@@ -44,6 +44,7 @@ import org.compiere.model.I_M_Product;
 import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.CostCollectorType;
+import org.eevolution.api.PPCostCollectorId;
 import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order;
 import org.eevolution.model.I_PP_Order_BOMLine;
@@ -157,10 +158,10 @@ public class ReceiveAsIssued_StepDef
 			@NonNull final String costCollectorIdentifier)
 	{
 		final CostCollectorType costCollectorType = "issue".equals(issueOrReceipt) ? CostCollectorType.ComponentIssue : CostCollectorType.MixVariance;
-		final Set<Integer> excludedIds = excludedIdentifiers == null
+		final Set<PPCostCollectorId> excludedIds = excludedIdentifiers == null
 				? ImmutableSet.of()
 				: Arrays.stream(excludedIdentifiers.split(","))
-				.map(identifier -> ppCostCollectorTable.get(identifier).getPP_Cost_Collector_ID())
+				.map(identifier -> PPCostCollectorId.ofRepoId(ppCostCollectorTable.get(identifier).getPP_Cost_Collector_ID()))
 				.collect(ImmutableSet.toImmutableSet());
 
 		final I_PP_Cost_Collector costCollector = getCompletedCostCollector(bomLineIdentifier, costCollectorType, new BigDecimal(movementQty), excludedIds);
@@ -229,7 +230,7 @@ public class ReceiveAsIssued_StepDef
 			@NonNull final String bomLineIdentifier,
 			@NonNull final CostCollectorType costCollectorType,
 			@NonNull final BigDecimal movementQty,
-			@NonNull final Set<Integer> excludedCostCollectorIds)
+			@NonNull final Set<PPCostCollectorId> excludedCostCollectorIds)
 	{
 		final List<I_PP_Cost_Collector> costCollectors = completedCostCollectorsQuery(bomLineIdentifier, costCollectorType)
 				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_MovementQty, movementQty)
@@ -252,7 +253,7 @@ public class ReceiveAsIssued_StepDef
 
 		return queryBL.createQueryBuilder(I_PP_Cost_Collector.class)
 				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_PP_Order_BOMLine_ID, bomLine.getPP_Order_BOMLine_ID())
-				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_CostCollectorType, costCollectorType.getCode())
+				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_CostCollectorType, costCollectorType)
 				.addInArrayFilter(I_PP_Cost_Collector.COLUMNNAME_DocStatus, X_PP_Cost_Collector.DOCSTATUS_Completed, X_PP_Cost_Collector.DOCSTATUS_Closed);
 	}
 
