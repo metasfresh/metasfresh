@@ -1,6 +1,7 @@
 package de.metas.material.planning.pporder;
 
-import de.metas.common.util.CoalesceUtil;
+import de.metas.product.ProductId;
+import de.metas.quantity.Quantity;
 import de.metas.uom.UomId;
 import lombok.Builder;
 import lombok.NonNull;
@@ -9,42 +10,45 @@ import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.PPOrderBOMLineId;
 
 import javax.annotation.Nullable;
-import java.math.BigDecimal;
 
 /**
- * Plain snapshot of a production order BOM line, as needed by {@link ReceiveAsIssuedQtyCalculator}.
- * Null numbers mean zero.
+ * Plain snapshot of a BOM line (of a production order or of a product BOM), as needed by {@link ReceiveAsIssuedQtyCalculator}.
+ * <p>
+ * {@link #qtyPerFinishedGood} is the line's quantity for one finished good in the line's own UOM (a percentage line already resolved
+ * with the BOM product's UOM conversion, see {@code QtyCalculationsBOMLine#getQtyRequiredForOneFinishedGood()}).
  */
 @Value
 @Builder
 public class ReceiveAsIssuedLine
 {
-	@NonNull PPOrderBOMLineId id;
+	/** the order BOM line; null for a line of a product BOM (nothing is issued there) */
+	@Nullable PPOrderBOMLineId id;
+	@NonNull ProductId productId;
 	@NonNull BOMComponentType componentType;
-	boolean qtyPercentage;
-	@Nullable BigDecimal qtyBatch;
-	@Nullable BigDecimal qtyBOM;
-	@NonNull UomId uomId;
+	@NonNull Quantity qtyPerFinishedGood;
+	/** the variant group of a Component line and of its Variant lines (a Variant line stands in for the Component line of the same group) */
+	@Nullable String variantGroup;
+	/** true if the line's issue method is "Receive as issued" */
+	boolean receiveAsIssued;
 
-	/**
-	 * The single definition of "raw issued" for "Receive as issued": a Component or Variant line in the co-product line's UOM.
-	 *
-	 * @param coProductUomId UOM of the co-/by-product line that receives
-	 */
-	public boolean countsAsRawIssueFor(@NonNull final UomId coProductUomId)
+	public UomId getUomId()
 	{
-		return componentType.isComponentOrVariant() && UomId.equals(uomId, coProductUomId);
+		return qtyPerFinishedGood.getUomId();
+	}
+
+	/** a co-/by-product line with issue method "Receive as issued" */
+	public boolean isReceiveAsIssuedCoProduct()
+	{
+		return receiveAsIssued && componentType.isByOrCoProduct();
 	}
 
 	@NonNull
-	public BigDecimal getQtyBatchOrZero()
+	public PPOrderBOMLineId getIdNotNull()
 	{
-		return CoalesceUtil.coalesceNotNull(qtyBatch, BigDecimal.ZERO);
-	}
-
-	@NonNull
-	public BigDecimal getQtyBOMOrZero()
-	{
-		return CoalesceUtil.coalesceNotNull(qtyBOM, BigDecimal.ZERO);
+		if (id == null)
+		{
+			throw new IllegalStateException("Not an order BOM line: " + this);
+		}
+		return id;
 	}
 }

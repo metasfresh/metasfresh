@@ -34,6 +34,7 @@ import de.metas.util.Services;
 import io.cucumber.java.en.And;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.adempiere.exceptions.AdempiereException;
 
 import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Order_BOMLine;
@@ -42,7 +43,8 @@ import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.List;
 
-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /** Steps for issuing handling units to a manufacturing order's BOM lines. */
 @RequiredArgsConstructor
@@ -74,6 +76,21 @@ public class ProductionIssue_StepDef
 			@NonNull final String bomLineIdentifier)
 	{
 		issueToBOMLine(huIdentifier, bomLineIdentifier, null);
+	}
+
+	/**
+	 * Whole-HU issue that is refused: asserts the error code (the {@code AD_Message.ErrorCode}, else the {@code AD_Message.Value}) of the refusal.
+	 * Example: {@code issuing the handling unit identified by cheeseHU to PP_Order_BOMLine cheeseBomLine fails with error code RECEIVE_AS_ISSUED_NO_UOM_CONVERSION}
+	 */
+	@And("^issuing the handling unit identified by (.*) to PP_Order_BOMLine (.*) fails with error code (.*)$")
+	public void issue_whole_hu_to_bom_line_fails(
+			@NonNull final String huIdentifier,
+			@NonNull final String bomLineIdentifier,
+			@NonNull final String expectedErrorCode)
+	{
+		assertThatThrownBy(() -> issueToBOMLine(huIdentifier, bomLineIdentifier, null))
+				.as("issue of %s to %s must be refused", huIdentifier, bomLineIdentifier)
+				.satisfies(ex -> assertThat(AdempiereException.extractErrorCodeOrNull(ex)).as("error code of %s", ex).isEqualTo(expectedErrorCode));
 	}
 
 	/**

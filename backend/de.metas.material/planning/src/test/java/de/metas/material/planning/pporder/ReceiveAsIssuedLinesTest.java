@@ -1,0 +1,131 @@
+package de.metas.material.planning.pporder;
+
+import de.metas.business.BusinessTestHelper;
+import de.metas.product.ProductId;
+import de.metas.uom.CreateUOMConversionRequest;
+import de.metas.uom.IUOMConversionDAO;
+import de.metas.uom.UomId;
+import de.metas.util.Services;
+import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_C_UOM;
+import org.eevolution.api.BOMComponentIssueMethod;
+import org.eevolution.api.BOMComponentType;
+import org.eevolution.model.I_PP_Product_BOM;
+import org.eevolution.model.I_PP_Product_BOMLine;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * The BOM verification ({@code PP_Product_BOM_Check}) fails for what would fail when the raw material is issued (34660): a "Receive as issued"
+ * co-/by-product line whose raw lines cannot be converted to its UOM, or whose raw lines have no quantity.
+ */
+class ReceiveAsIssuedLinesTest
+{
+	@Nested
+	class AssertCanReceive
+	{
+		private I_C_UOM kg;
+		private I_C_UOM pce;
+		private I_PP_Product_BOM bom;
+		private ProductId cheeseProductId;
+		private ProductId reworkProductId;
+
+		@BeforeEach
+		void beforeEach()
+		{
+			AdempiereTestHelper.get().init();
+			kg = BusinessTestHelper.createUomKg();
+			pce = BusinessTestHelper.createUomPCE();
+			cheeseProductId = BusinessTestHelper.createProductId("cheese", pce);
+			reworkProductId = BusinessTestHelper.createProductId("rework", kg);
+			final ProductId bomProductId = BusinessTestHelper.createProductId("finishedGood", pce);
+
+			bom = InterfaceWrapperHelper.newInstance(I_PP_Product_BOM.class);
+			bom.setM_Product_ID(bomProductId.getRepoId());
+			bom.setC_UOM_ID(pce.getC_UOM_ID());
+			InterfaceWrapperHelper.save(bom);
+		}
+
+		private I_PP_Product_BOMLine line(final ProductId productId, final BOMComponentType type, final BOMComponentIssueMethod issueMethod, final I_C_UOM uom, final String qtyBOM)
+		{
+			final I_PP_Product_BOMLine line = InterfaceWrapperHelper.newInstance(I_PP_Product_BOMLine.class);
+			line.setPP_Product_BOM_ID(bom.getPP_Product_BOM_ID());
+			line.setM_Product_ID(productId.getRepoId());
+			line.setComponentType(type.getCode());
+			line.setIssueMethod(issueMethod.getCode());
+			line.setIsQtyPercentage(false);
+			line.setQtyBOM(new BigDecimal(qtyBOM));
+			line.setC_UOM_ID(uom.getC_UOM_ID());
+			InterfaceWrapperHelper.save(line);
+			return line;
+		}
+
+		private List<I_PP_Product_BOMLine> bomLines(final String cheeseQty, final I_C_UOM cheeseUom, final String reworkQty)
+		{
+			return Arrays.asList(
+					line(cheeseProductId, BOMComponentType.Component, BOMComponentIssueMethod.Backflush, cheeseUom, cheeseQty),
+					line(reworkProductId, BOMComponentType.CoProduct, BOMComponentIssueMethod.ReceiveAsIssued, kg, reworkQty));
+		}
+
+		private void conversion()
+		{
+			Services.get(IUOMConversionDAO.class).createUOMConversion(CreateUOMConversionRequest.builder()
+					.productId(cheeseProductId)
+					.fromUomId(UomId.ofRepoId(pce.getC_UOM_ID()))
+					.toUomId(UomId.ofRepoId(kg.getC_UOM_ID()))
+					.fromToMultiplier(new BigDecimal("35"))
+					.build());
+		}
+
+		@Test
+		void rawLineInOtherUomWithoutConversion_fails()
+		{
+			final List<I_PP_Product_BOMLine> lines = bomLines("2", pce, "-10");
+			assertThatThrownBy(() -> ReceiveAsIssuedLines.ofProductBOM(bom, lines).assertCanReceive())
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining("cheese");
+		}
+
+		@Test
+		void rawLineInOtherUomWithConversion_ok()
+		{
+			conversion();
+			final List<I_PP_Product_BOMLine> lines = bomLines("2", pce, "-10");
+			assertThatCode(() -> ReceiveAsIssuedLines.ofProductBOM(bom, lines).assertCanReceive()).doesNotThrowAnyException();
+		}
+
+		@Test
+		void rawLineWithoutQuantity_coProductWithQuantity_fails()
+		{
+			conversion();
+			final List<I_PP_Product_BOMLine> lines = bomLines("0", pce, "-10");
+			assertThatThrownBy(() -> ReceiveAsIssuedLines.ofProductBOM(bom, lines).assertCanReceive())
+					.isInstanceOf(AdempiereException.class);
+		}
+
+		@Test
+		void coProductLineWithoutQuantity_ok()
+		{
+			final List<I_PP_Product_BOMLine> lines = bomLines("0", pce, "0");
+			assertThatCode(() -> ReceiveAsIssuedLines.ofProductBOM(bom, lines).assertCanReceive()).doesNotThrowAnyException();
+		}
+
+		@Test
+		void bomWithoutReceiveAsIssuedLine_notChecked()
+		{
+			// raw line in pieces without any conversion: irrelevant without a "Receive as issued" line
+			final List<I_PP_Product_BOMLine> lines = Arrays.asList(line(cheeseProductId, BOMComponentType.Component, BOMComponentIssueMethod.Backflush, pce, "2"));
+			assertThatCode(() -> ReceiveAsIssuedLines.ofProductBOM(bom, lines).assertCanReceive()).doesNotThrowAnyException();
+		}
+	}
+}

@@ -1,10 +1,20 @@
 package de.metas.material.planning.pporder;
 
-import com.google.common.collect.ImmutableMap;
+import de.metas.business.BusinessTestHelper;
+import de.metas.product.ProductId;
+import de.metas.quantity.Quantity;
+import de.metas.uom.CreateUOMConversionRequest;
+import de.metas.uom.IUOMConversionDAO;
+import de.metas.uom.UOMPrecision;
 import de.metas.uom.UomId;
+import de.metas.util.Services;
+import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_C_UOM;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.PPOrderBOMLineId;
-import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -12,108 +22,143 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ReceiveAsIssuedQtyCalculatorTest
 {
-	private static final UomId KG = UomId.ofRepoId(1);
-	private static final UomId PCE = UomId.ofRepoId(2);
-	private static final UomId STK = UomId.ofRepoId(3);
-
 	private static final PPOrderBOMLineId CP_ID = PPOrderBOMLineId.ofRepoId(100);
 	private static final PPOrderBOMLineId RAW1 = PPOrderBOMLineId.ofRepoId(101);
 	private static final PPOrderBOMLineId RAW2 = PPOrderBOMLineId.ofRepoId(102);
 	private static final PPOrderBOMLineId RAW3 = PPOrderBOMLineId.ofRepoId(103);
 	private static final PPOrderBOMLineId VA = PPOrderBOMLineId.ofRepoId(104);
-	private static final PPOrderBOMLineId PCE_LINE = PPOrderBOMLineId.ofRepoId(105);
 	private static final PPOrderBOMLineId PK_LINE = PPOrderBOMLineId.ofRepoId(106);
 
-	private static ReceiveAsIssuedLine percentLine(final PPOrderBOMLineId id, final BOMComponentType type, final String percent, final UomId uomId)
+	private I_C_UOM kg;
+	private I_C_UOM pce;
+	private I_C_UOM stk;
+	private ProductId rawProductId;
+	private ProductId cheesePceProductId;
+	private ProductId coProductId;
+
+	@BeforeEach
+	void beforeEach()
 	{
-		return ReceiveAsIssuedLine.builder().id(id).componentType(type).qtyPercentage(true).qtyBatch(new BigDecimal(percent)).uomId(uomId).build();
+		AdempiereTestHelper.get().init();
+		kg = BusinessTestHelper.createUomKg();
+		pce = BusinessTestHelper.createUomPCE();
+		stk = BusinessTestHelper.createUOM("Stk", 0);
+		rawProductId = BusinessTestHelper.createProductId("raw", kg);
+		cheesePceProductId = BusinessTestHelper.createProductId("cheesePce", pce);
+		coProductId = BusinessTestHelper.createProductId("rework", kg);
 	}
 
-	private static ReceiveAsIssuedLine cp(final String percent)
+	private void conversion(final ProductId productId, final I_C_UOM from, final I_C_UOM to, final String multiplier)
 	{
-		return percentLine(CP_ID, BOMComponentType.CoProduct, percent, KG);
+		Services.get(IUOMConversionDAO.class).createUOMConversion(CreateUOMConversionRequest.builder()
+				.productId(productId)
+				.fromUomId(UomId.ofRepoId(from.getC_UOM_ID()))
+				.toUomId(UomId.ofRepoId(to.getC_UOM_ID()))
+				.fromToMultiplier(new BigDecimal(multiplier))
+				.build());
 	}
 
-	private static ReceiveAsIssuedLine raw(final PPOrderBOMLineId id, final String percent)
+	private ReceiveAsIssuedLine cp(final String qtyPerFG, final I_C_UOM uom)
 	{
-		return percentLine(id, BOMComponentType.Component, percent, KG);
+		return line(CP_ID, coProductId, BOMComponentType.CoProduct, qtyPerFG, uom, true);
 	}
 
-	private static Map<PPOrderBOMLineId, BigDecimal> issued(final Object... idAndQty)
+	private ReceiveAsIssuedLine cp(final String qtyPerFG)
 	{
-		final Map<PPOrderBOMLineId, BigDecimal> map = new HashMap<>();
+		return cp(qtyPerFG, kg);
+	}
+
+	private ReceiveAsIssuedLine raw(final PPOrderBOMLineId id, final String qtyPerFG)
+	{
+		return line(id, rawProductId, BOMComponentType.Component, qtyPerFG, kg, false);
+	}
+
+	private ReceiveAsIssuedLine line(final PPOrderBOMLineId id, final ProductId productId, final BOMComponentType type, final String qtyPerFG, final I_C_UOM uom, final boolean receiveAsIssued)
+	{
+		return line(id, productId, type, qtyPerFG, uom, receiveAsIssued, null);
+	}
+
+	private ReceiveAsIssuedLine line(final PPOrderBOMLineId id, final ProductId productId, final BOMComponentType type, final String qtyPerFG, final I_C_UOM uom, final boolean receiveAsIssued, final String variantGroup)
+	{
+		return ReceiveAsIssuedLine.builder()
+				.variantGroup(variantGroup)
+				.id(id)
+				.productId(productId)
+				.componentType(type)
+				.qtyPerFinishedGood(Quantity.of(new BigDecimal(qtyPerFG), uom))
+				.receiveAsIssued(receiveAsIssued)
+				.build();
+	}
+
+	private Map<PPOrderBOMLineId, Quantity> issued(final I_C_UOM uom, final Object... idAndQty)
+	{
+		final Map<PPOrderBOMLineId, Quantity> map = new HashMap<>();
 		for (int i = 0; i < idAndQty.length; i += 2)
 		{
-			map.put((PPOrderBOMLineId)idAndQty[i], new BigDecimal((String)idAndQty[i + 1]));
+			map.put((PPOrderBOMLineId)idAndQty[i], Quantity.of(new BigDecimal((String)idAndQty[i + 1]), uom));
 		}
 		return map;
 	}
 
-	private static ReceiveAsIssuedQtyCalculator.ReceiveAsIssuedQtyCalculatorBuilder calc(
+	private ReceiveAsIssuedQtyCalculator.ReceiveAsIssuedQtyCalculatorBuilder calc(
 			final ReceiveAsIssuedLine coProduct,
-			final List<ReceiveAsIssuedLine> lines,
-			final Map<PPOrderBOMLineId, BigDecimal> issued,
-			final String alreadyReceived)
+			final Map<PPOrderBOMLineId, Quantity> issued,
+			final String alreadyReceived,
+			final ReceiveAsIssuedLine... otherLines)
 	{
+		final List<ReceiveAsIssuedLine> all = new ArrayList<>(Arrays.asList(otherLines));
+		all.add(coProduct);
 		return ReceiveAsIssuedQtyCalculator.builder()
+				.lines(ReceiveAsIssuedLines.of(all))
 				.coProductLine(coProduct)
-				.orderBOMLines(lines)
 				.issuedQtyByLineId(issued)
-				.alreadyReceived(new BigDecimal(alreadyReceived))
-				.precision(3);
+				.alreadyReceived(Quantity.of(new BigDecimal(alreadyReceived), uomOf(coProduct)))
+				.precision(UOMPrecision.ofInt(3))
+				.uomConverter(ReceiveAsIssuedLines.defaultUomConverter());
 	}
 
-	private static List<ReceiveAsIssuedLine> lines(final ReceiveAsIssuedLine... lines)
+	private I_C_UOM uomOf(final ReceiveAsIssuedLine line)
 	{
-		return new ArrayList<>(Arrays.asList(lines));
+		return line.getQtyPerFinishedGood().getUOM();
 	}
 
-	private static void assertQty(final BigDecimal actual, final String expected)
+	private static void assertQty(final Quantity actual, final String expected)
 	{
-		assertThat(actual).isEqualByComparingTo(expected);
+		assertThat(actual.toBigDecimal()).isEqualByComparingTo(expected);
 	}
 
 	@Test
 	void singleIssue_120kg_gives20()
 	{
-		final ReceiveAsIssuedLine cp = cp("-20");
-		final BigDecimal qty = calc(cp, lines(raw(RAW1, "120"), cp), issued(RAW1, "120"), "0").build().computeQtyToReceiveNow();
-		assertQty(qty, "20.000");
+		assertQty(calc(cp("-20"), issued(kg, RAW1, "120"), "0", raw(RAW1, "120")).build().computeQtyToReceiveNow(), "20.000");
 	}
 
 	@Test
 	void oneWheel_35_4_gives5_9()
 	{
-		final ReceiveAsIssuedLine cp = cp("-20");
-		final BigDecimal qty = calc(cp, lines(raw(RAW1, "120"), cp), issued(RAW1, "35.4"), "0").build().computeQtyToReceiveNow();
-		assertQty(qty, "5.900");
+		assertQty(calc(cp("-20"), issued(kg, RAW1, "35.4"), "0", raw(RAW1, "120")).build().computeQtyToReceiveNow(), "5.900");
 	}
 
 	@Test
 	void cumulative_secondIssueGetsDifference()
 	{
-		final ReceiveAsIssuedLine cp = cp("-20");
-		final List<ReceiveAsIssuedLine> lines = lines(raw(RAW1, "120"), cp);
-		final BigDecimal first = calc(cp, lines, issued(RAW1, "35.4"), "0").build().computeQtyToReceiveNow();
+		final Quantity first = calc(cp("-20"), issued(kg, RAW1, "35.4"), "0", raw(RAW1, "120")).build().computeQtyToReceiveNow();
 		assertQty(first, "5.900");
-		final BigDecimal second = calc(cp, lines, issued(RAW1, "65.4"), first.toPlainString()).build().computeQtyToReceiveNow();
+		final Quantity second = calc(cp("-20"), issued(kg, RAW1, "65.4"), first.toBigDecimal().toPlainString(), raw(RAW1, "120")).build().computeQtyToReceiveNow();
 		assertQty(second, "5.000");
 	}
 
 	@Test
 	void rounding_halfUp_onceOnTotal()
 	{
-		final ReceiveAsIssuedLine cp = cp("-20");
-		final List<ReceiveAsIssuedLine> lines = lines(raw(RAW1, "120"), cp);
-
 		// 10.0003 * 20 / 120 = 1.66671666... -> 1.667
-		assertQty(calc(cp, lines, issued(RAW1, "10.0003"), "0").build().computeQtyToReceiveNow(), "1.667");
+		assertQty(calc(cp("-20"), issued(kg, RAW1, "10.0003"), "0", raw(RAW1, "120")).build().computeQtyToReceiveNow(), "1.667");
 
 		// three issues of 1/3 each: the sum of the receipts is the rounded total, not the sum of rounded shares
 		final String third = "3.33343333333"; // 1/3 of 10.0003
@@ -122,131 +167,149 @@ class ReceiveAsIssuedQtyCalculatorTest
 		for (int i = 0; i < 3; i++)
 		{
 			issuedSoFar = issuedSoFar.add(new BigDecimal(third));
-			final BigDecimal now = calc(cp, lines, issued(RAW1, issuedSoFar.toPlainString()), received.toPlainString()).build().computeQtyToReceiveNow();
-			received = received.add(now);
+			final Quantity now = calc(cp("-20"), issued(kg, RAW1, issuedSoFar.toPlainString()), received.toPlainString(), raw(RAW1, "120")).build().computeQtyToReceiveNow();
+			received = received.add(now.toBigDecimal());
 		}
 		// 10.00029999999 * 20 / 120 = 1.66671666... -> 1.667
-		assertQty(received, "1.667");
+		assertThat(received).isEqualByComparingTo("1.667");
 	}
 
 	@Test
 	void alreadyReceivedAboveTarget_returnsZero()
 	{
-		final ReceiveAsIssuedLine cp = cp("-20");
-		final BigDecimal qty = calc(cp, lines(raw(RAW1, "120"), cp), issued(RAW1, "60"), "12").build().computeQtyToReceiveNow();
-		assertQty(qty, "0");
+		assertQty(calc(cp("-20"), issued(kg, RAW1, "60"), "12", raw(RAW1, "120")).build().computeQtyToReceiveNow(), "0");
 	}
 
 	@Test
 	void threeRawLines_inRatio_equalsOneLine()
 	{
-		final ReceiveAsIssuedLine cp = cp("-20");
-		final BigDecimal three = calc(cp, lines(raw(RAW1, "60"), raw(RAW2, "30"), raw(RAW3, "30"), cp),
-				issued(RAW1, "60", RAW2, "30", RAW3, "30"), "0").build().computeQtyToReceiveNow();
-		final BigDecimal one = calc(cp, lines(raw(RAW1, "120"), cp), issued(RAW1, "120"), "0").build().computeQtyToReceiveNow();
+		final Quantity three = calc(cp("-20"), issued(kg, RAW1, "60", RAW2, "30", RAW3, "30"), "0", raw(RAW1, "60"), raw(RAW2, "30"), raw(RAW3, "30")).build().computeQtyToReceiveNow();
+		final Quantity one = calc(cp("-20"), issued(kg, RAW1, "120"), "0", raw(RAW1, "120")).build().computeQtyToReceiveNow();
 		assertQty(three, "20.000");
-		assertThat(three).isEqualByComparingTo(one);
+		assertThat(three.toBigDecimal()).isEqualByComparingTo(one.toBigDecimal());
 	}
 
 	@Test
 	void offRatio_followsSum()
 	{
-		final ReceiveAsIssuedLine cp = cp("-20");
-		final BigDecimal qty = calc(cp, lines(raw(RAW1, "60"), raw(RAW2, "30"), raw(RAW3, "30"), cp),
-				issued(RAW1, "60"), "0").build().computeQtyToReceiveNow();
-		assertQty(qty, "10.000");
+		assertQty(calc(cp("-20"), issued(kg, RAW1, "60"), "0", raw(RAW1, "60"), raw(RAW2, "30"), raw(RAW3, "30")).build().computeQtyToReceiveNow(), "10.000");
 	}
 
 	@Test
 	void variantIssue_countsInNumeratorNotDenominator()
 	{
-		final ReceiveAsIssuedLine cp = cp("-20");
-		final ReceiveAsIssuedLine variant = percentLine(VA, BOMComponentType.Variant, "30", KG);
-		final BigDecimal qty = calc(cp, lines(raw(RAW1, "60"), raw(RAW2, "30"), raw(RAW3, "30"), variant, cp),
-				issued(RAW1, "60", RAW2, "30", RAW3, "30", VA, "30"), "0").build().computeQtyToReceiveNow();
+		final ReceiveAsIssuedLine raw1 = line(RAW1, rawProductId, BOMComponentType.Component, "60", kg, false, "01");
+		final ReceiveAsIssuedLine variant = line(VA, rawProductId, BOMComponentType.Variant, "30", kg, false, "01");
+		final Quantity qty = calc(cp("-20"), issued(kg, RAW1, "60", RAW2, "30", RAW3, "30", VA, "30"), "0",
+				raw1, raw(RAW2, "30"), raw(RAW3, "30"), variant).build().computeQtyToReceiveNow();
 		// (120 + 30) * 20 / 120 = 25 = 20 + 5
 		assertQty(qty, "25.000");
 	}
 
 	@Test
-	void otherUomLines_ignored()
+	void zeroCoProductQty_returnsZero_noError()
 	{
-		final ReceiveAsIssuedLine cp = cp("-20");
-		final ReceiveAsIssuedLine pceCheese = ReceiveAsIssuedLine.builder().id(PCE_LINE).componentType(BOMComponentType.Component)
-				.qtyPercentage(false).qtyBOM(new BigDecimal("2")).uomId(PCE).build();
-		final ReceiveAsIssuedLine pk = ReceiveAsIssuedLine.builder().id(PK_LINE).componentType(BOMComponentType.Component)
-				.qtyPercentage(true).qtyBatch(new BigDecimal("100")).uomId(STK).build();
-		final BigDecimal qty = calc(cp, lines(raw(RAW1, "120"), pceCheese, pk, cp), issued(PCE_LINE, "5", PK_LINE, "7"), "0")
-				.build().computeQtyToReceiveNow();
-		assertQty(qty, "0");
-
-		// and they do not enter the denominator either
-		final BigDecimal withRaw = calc(cp, lines(raw(RAW1, "120"), pceCheese, pk, cp), issued(RAW1, "120", PCE_LINE, "5", PK_LINE, "7"), "0")
-				.build().computeQtyToReceiveNow();
-		assertQty(withRaw, "20.000");
+		assertQty(calc(cp("0"), issued(kg, RAW1, "120"), "0", raw(RAW1, "120")).build().computeQtyToReceiveNow(), "0");
 	}
 
 	@Test
-	void zeroCoProductQty_returnsZero()
+	void mixedPercentageAndQuantityLines_areAlreadyResolvedToQtyPerFinishedGood()
 	{
-		final ReceiveAsIssuedLine cpZero = ReceiveAsIssuedLine.builder().id(CP_ID).componentType(BOMComponentType.CoProduct)
-				.qtyPercentage(true).uomId(KG).build(); // null = 0
-		final BigDecimal qty = calc(cpZero, lines(raw(RAW1, "120"), cpZero), issued(RAW1, "120"), "0").build().computeQtyToReceiveNow();
-		assertQty(qty, "0");
+		// what a percentage line resolves to (-0.8 kg) and a quantity line (4.8 kg) are plain quantities per finished good: 120 * 0.8 / 4.8 = 20
+		assertQty(calc(cp("-0.8"), issued(kg, RAW1, "120"), "0", raw(RAW1, "4.8")).build().computeQtyToReceiveNow(), "20.000");
+	}
+
+	// ---- raw lines in another UOM than the co-product line (34660: convert with the product's UOM conversion)
+
+	@Test
+	void rawInPieces_coProductInKg_convertsPiecesToKg()
+	{
+		// cheese 2 PCE per finished good, 1 PCE = 35 kg; rework -10 kg per finished good; one wheel (1 PCE = 35 kg nominal) issued
+		conversion(cheesePceProductId, pce, kg, "35");
+		final ReceiveAsIssuedLine cheese = line(RAW1, cheesePceProductId, BOMComponentType.Component, "2", pce, false);
+		// issued qty arrives in the co-product line's UOM: 1 PCE = 35 kg; 35 * 10 / (2 PCE = 70 kg) = 5 kg
+		assertQty(calc(cp("-10"), issued(kg, RAW1, "35"), "0", cheese).build().computeQtyToReceiveNow(), "5.000");
 	}
 
 	@Test
-	void noComponentCountingLine_returnsZero()
+	void rawInKg_coProductInKg_noConversionNeeded()
 	{
-		final ReceiveAsIssuedLine cp = cp("-20");
-		final ReceiveAsIssuedLine variant = percentLine(VA, BOMComponentType.Variant, "30", KG);
-		final BigDecimal qty = calc(cp, lines(variant, cp), issued(VA, "30"), "0").build().computeQtyToReceiveNow();
-		assertQty(qty, "0");
-		assertQty(calc(cp, lines(cp), issued(), "0").build().computeQtyToReceiveNow(), "0");
+		assertQty(calc(cp("-10"), issued(kg, RAW1, "35"), "0", raw(RAW1, "70")).build().computeQtyToReceiveNow(), "5.000");
 	}
 
 	@Test
-	void samePercentageMode_resolverNeverCalled()
+	void rawInPieces_coProductInPieces_noConversionNeeded()
 	{
-		final ReceiveAsIssuedLine cp = cp("-20");
-		final Function<PPOrderBOMLineId, BigDecimal> throwing = id -> {
-			throw new AssertionError("resolver must not be called, id=" + id);
-		};
-		final BigDecimal qty = calc(cp, lines(raw(RAW1, "120"), cp), issued(RAW1, "120"), "0")
-				.qtyPerFinishedGoodResolver(throwing).build().computeQtyToReceiveNow();
-		assertQty(qty, "20.000");
-
-		// same for the non-percentage mode (QtyBOM)
-		final ReceiveAsIssuedLine cpBom = ReceiveAsIssuedLine.builder().id(CP_ID).componentType(BOMComponentType.CoProduct)
-				.qtyPercentage(false).qtyBOM(new BigDecimal("-0.2")).uomId(KG).build();
-		final ReceiveAsIssuedLine rawBom = ReceiveAsIssuedLine.builder().id(RAW1).componentType(BOMComponentType.Component)
-				.qtyPercentage(false).qtyBOM(new BigDecimal("1.2")).uomId(KG).build();
-		final BigDecimal qtyBom = calc(cpBom, lines(rawBom, cpBom), issued(RAW1, "120"), "0")
-				.qtyPerFinishedGoodResolver(throwing).build().computeQtyToReceiveNow();
-		assertQty(qtyBom, "20.000");
+		final ReceiveAsIssuedLine cheese = line(RAW1, cheesePceProductId, BOMComponentType.Component, "2", pce, false);
+		final ReceiveAsIssuedLine coProductPce = line(CP_ID, coProductId, BOMComponentType.CoProduct, "-1", pce, true);
+		// 3 PCE issued * 1 / 2 = 1.5 PCE
+		assertQty(calc(coProductPce, issued(pce, RAW1, "3"), "0", cheese).build().computeQtyToReceiveNow(), "1.500");
 	}
 
 	@Test
-	void mixedMode_usesResolver()
+	void rawInPieces_noConversion_failsWithClearMessage()
 	{
-		// co-product is a percentage line, the raw line is not: only the resolver knows the common unit
-		final ReceiveAsIssuedLine cp = cp("-20");
-		final ReceiveAsIssuedLine rawBom = ReceiveAsIssuedLine.builder().id(RAW1).componentType(BOMComponentType.Component)
-				.qtyPercentage(false).qtyBOM(new BigDecimal("999")).uomId(KG).build(); // QtyBOM deliberately misleading
-		final Map<PPOrderBOMLineId, BigDecimal> perFg = ImmutableMap.of(CP_ID, new BigDecimal("-0.8"), RAW1, new BigDecimal("4.8"));
-		final BigDecimal qty = calc(cp, lines(rawBom, cp), issued(RAW1, "120"), "0")
-				.qtyPerFinishedGoodResolver(perFg::get).build().computeQtyToReceiveNow();
-		// 120 * 0.8 / 4.8 = 20
+		final ReceiveAsIssuedLine cheese = line(RAW1, cheesePceProductId, BOMComponentType.Component, "2", pce, false);
+		assertThatThrownBy(() -> calc(cp("-10"), issued(kg, RAW1, "35"), "0", cheese).build().computeQtyToReceiveNow())
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining("cheesePce");
+	}
+
+	@Test
+	void packingLineInOtherUom_isNotARawLine_noConversionNeeded()
+	{
+		final ReceiveAsIssuedLine pk = line(PK_LINE, cheesePceProductId, BOMComponentType.Packing, "1", stk, false);
+		final Quantity qty = calc(cp("-20"), issued(kg, RAW1, "120", PK_LINE, "7"), "0", raw(RAW1, "120"), pk).build().computeQtyToReceiveNow();
 		assertQty(qty, "20.000");
 	}
 
 	@Test
-	void countsAsRawIssueFor_isComponentOrVariantInTheSameUom()
+	void variantOfComponentInOtherUom_noConversion_fails()
 	{
-		assertThat(percentLine(RAW1, BOMComponentType.Component, "100", KG).countsAsRawIssueFor(KG)).isTrue();
-		assertThat(percentLine(RAW1, BOMComponentType.Variant, "100", KG).countsAsRawIssueFor(KG)).isTrue();
-		assertThat(percentLine(RAW1, BOMComponentType.Component, "100", PCE).countsAsRawIssueFor(KG)).isFalse();
-		assertThat(percentLine(RAW1, BOMComponentType.Packing, "100", KG).countsAsRawIssueFor(KG)).isFalse();
-		assertThat(percentLine(RAW1, BOMComponentType.CoProduct, "100", KG).countsAsRawIssueFor(KG)).isFalse();
+		final ReceiveAsIssuedLine raw1 = line(RAW1, rawProductId, BOMComponentType.Component, "120", kg, false, "01");
+		final ReceiveAsIssuedLine variant = line(VA, cheesePceProductId, BOMComponentType.Variant, "1", pce, false, "01");
+		assertThatThrownBy(() -> calc(cp("-20"), issued(kg, RAW1, "120"), "0", raw1, variant).build().computeQtyToReceiveNow())
+				.isInstanceOf(AdempiereException.class);
+	}
+
+	@Test
+	void variantOfPackingLine_isNoRawLine_noConversionNeeded_notCounted()
+	{
+		// the real BOM 2007357 shape: a tray (Packing, group 02) with its Variant in pieces; the raw cheese has no variant group
+		final ReceiveAsIssuedLine trayVariant = line(VA, cheesePceProductId, BOMComponentType.Variant, "1", pce, false, "02");
+		final Quantity qty = calc(cp("-20"), issued(kg, RAW1, "120", VA, "9"), "0", raw(RAW1, "120"), trayVariant).build().computeQtyToReceiveNow();
+		assertQty(qty, "20.000");
+	}
+
+	// ---- a raw line without quantity per finished good: no silent zero
+
+	@Test
+	void rawComponentWithoutQty_coProductWithQty_fails()
+	{
+		assertThatThrownBy(() -> calc(cp("-20"), issued(kg, RAW1, "120"), "0", raw(RAW1, "0")).build().computeQtyToReceiveNow())
+				.isInstanceOf(AdempiereException.class);
+	}
+
+	@Test
+	void noComponentLine_coProductWithQty_fails()
+	{
+		final ReceiveAsIssuedLine variant = line(VA, rawProductId, BOMComponentType.Variant, "30", kg, false);
+		assertThatThrownBy(() -> calc(cp("-20"), issued(kg, VA, "30"), "0", variant).build().computeQtyToReceiveNow())
+				.isInstanceOf(AdempiereException.class);
+	}
+
+	@Test
+	void assertCanReceive_sameConditionsAsExecution()
+	{
+		final ReceiveAsIssuedLine cheese = line(RAW1, cheesePceProductId, BOMComponentType.Component, "2", pce, false);
+		final ReceiveAsIssuedLines lines = ReceiveAsIssuedLines.of(Arrays.asList(cheese, cp("-10")));
+		assertThatThrownBy(() -> lines.assertCanReceive(cp("-10"), ReceiveAsIssuedLines.defaultUomConverter()))
+				.isInstanceOf(AdempiereException.class);
+
+		conversion(cheesePceProductId, pce, kg, "35");
+		lines.assertCanReceive(cp("-10"), ReceiveAsIssuedLines.defaultUomConverter()); // no exception once the conversion exists
+
+		// a co-product line without quantity has nothing to receive: fine even without raw lines
+		ReceiveAsIssuedLines.of(Arrays.asList(cp("0"))).assertCanReceive(cp("0"), ReceiveAsIssuedLines.defaultUomConverter());
 	}
 }

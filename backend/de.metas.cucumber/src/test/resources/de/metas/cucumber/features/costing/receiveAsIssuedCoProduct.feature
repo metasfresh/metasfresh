@@ -391,7 +391,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 # ###############################################################################################################################################
   @from:cucumber
   @Id:S34660_200
-  Scenario: A Receive-as-issued line without quantity and raw lines in another UOM receive nothing, the issue works
+  Scenario: A Receive-as-issued line without quantity receives nothing; a raw line in pieces is converted to the kg of the rework line
     Given metasfresh contains M_Products:
       | Identifier | X12DE355 |
       | mainProdN  | PCE      |
@@ -403,12 +403,13 @@ Feature: Receive as issued - the co-product is received automatically at each pr
       | M_Product_ID.Identifier | FROM_C_UOM_ID.X12DE355 | TO_C_UOM_ID.X12DE355 | MultiplyRate |
       | mainProdN               | PCE                    | KGM                  | 0.2          |
       | mainProdU               | PCE                    | KGM                  | 0.2          |
+      | cheesePce               | PCE                    | KGM                  | 2            |
     And metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
       | bomN       | mainProdN               | 2021-01-02 | bomNVersion                          |
       | bomU       | mainProdU               | 2021-01-02 | bomUVersion                          |
     # BOM N: by-product line "Receive as issued" with quantity 0
-    # BOM U: cheese in pieces and a packing line in pieces, co-product in KGM
+    # BOM U: cheese in pieces (1 PCE = 2 KGM) and a packing line in pieces, co-product in KGM
     And metasfresh contains PP_Product_BOMLines
       | Identifier  | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     |
       | rawLineN    | bomN                         | rawProduct              | 2021-01-02 | 120      | true            | CO            | KGM               | Backflush       |
@@ -451,7 +452,56 @@ Feature: Receive as issued - the co-product is received automatically at each pr
     And no PP_Cost_Collector exists for PP_Order_BOMLine byBomLineN
     And the PP_Order_BOMLine cheeseBomLineU has QtyDeliveredActual 10
     And the PP_Order_BOMLine pkBomLineU has QtyDeliveredActual 10
-    And no PP_Cost_Collector exists for PP_Order_BOMLine reworkBomLineU
+    # 10 PCE cheese = 20 KGM; 20 x 0.04 / (1 PCE = 2 KGM) = 0.4 KGM
+    And the PP_Order_BOMLine reworkBomLineU has QtyDeliveredActual -0.4
+
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_205
+  Scenario: A raw line in another unit without a UOM conversion - the raw issue is refused and the BOM verification fails with the same error
+    # no silent skip: the raw issue is refused, and BOM verify fails for what would fail when the raw material is issued
+    Given metasfresh contains M_Products:
+      | Identifier | X12DE355 |
+      | mainProdW  | PCE      |
+      | cheeseW    | PCE      |
+    And metasfresh contains C_UOM_Conversions
+      | M_Product_ID.Identifier | FROM_C_UOM_ID.X12DE355 | TO_C_UOM_ID.X12DE355 | MultiplyRate |
+      | mainProdW               | PCE                    | KGM                  | 0.2          |
+    And metasfresh contains PP_Product_BOM
+      | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
+      | bomW       | mainProdW               | 2021-01-02 | bomWVersion                          |
+    # cheese in pieces, rework in KGM, and no PCE -> KGM conversion for the cheese
+    And metasfresh contains PP_Product_BOMLines
+      | Identifier  | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     |
+      | cheeseLineW | bomW                         | cheeseW                 | 2021-01-02 | 1        | false           | CO            | PCE               | Backflush       |
+      | reworkLineW | bomW                         | reworkProd              | 2021-01-02 | -0.04    | false           | CP            | KGM               | ReceiveAsIssued |
+    And the PP_Product_BOM identified by bomW is completed
+    And metasfresh contains PP_Product_Plannings
+      | Identifier | OPT.AD_Workflow_ID.Identifier | M_Product_ID.Identifier | OPT.PP_Product_BOMVersions_ID.Identifier | IsCreatePlan |
+      | prodPlanW  | mobileWorkflow                | mainProdW               | bomWVersion                              | false        |
+    And metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID  |
+      | inventory1     | inventoryLine1     | 2024-03-20   | 540008         | cheeseW      | 0       | 10       | PCE          | 5         | cheeseHU |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrderW               | MOP         | mainProdW               | 10         | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlanW                             |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | cheeseBomLineW                 | ppOrderW               | cheeseW                 | 10           | false           | PCE               | CO            |
+      | reworkBomLineW                 | ppOrderW               | reworkProd              | -0.4         | false           | KGM               | CP            |
+    And complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrderW               |
+
+    Then issuing the handling unit identified by cheeseHU to PP_Order_BOMLine cheeseBomLineW fails with error code RECEIVE_AS_ISSUED_NO_UOM_CONVERSION
+    And no PP_Cost_Collector exists for PP_Order_BOMLine reworkBomLineW
+
+    When verify the BOM bomW
+    Then the PP_Product_BOM_Check result is an error with code RECEIVE_AS_ISSUED_NO_UOM_CONVERSION
+    And M_Product is verified:
+      | M_Product_ID | IsVerified |
+      | mainProdW    | N          |
 
 
 # ###############################################################################################################################################

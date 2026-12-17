@@ -124,6 +124,8 @@ public interface IWeightable
 
 	I_C_UOM getWeightNetUOM();
 
+	Quantity getWeightNetAsQuantity();
+
 	AttributeCode getWeightGrossAttribute();
 
 	void setWeightGross(final BigDecimal weightGross);

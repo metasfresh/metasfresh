@@ -23,6 +23,7 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.util.lang.IAutoCloseable;
 import org.compiere.model.IQuery;
 import org.compiere.model.I_M_Product;
+import de.metas.material.planning.pporder.ReceiveAsIssuedLines;
 import org.eevolution.api.IProductBOMBL;
 import org.eevolution.api.IProductBOMDAO;
 import org.eevolution.api.ProductBOMId;
@@ -225,12 +226,16 @@ public class PP_Product_BOM_Check extends JavaProcess implements IProcessPrecond
 								product.getValue() + "_" + product.getName()));
 
 		// Check All BOM Lines
-		for (final I_PP_Product_BOMLine tbomline : productBOMDAO.retrieveLines(bom))
+		final List<I_PP_Product_BOMLine> bomLines = productBOMDAO.retrieveLines(bom);
+		for (final I_PP_Product_BOMLine tbomline : bomLines)
 		{
 			final ProductId productId = ProductId.ofRepoId(tbomline.getM_Product_ID());
 			final I_M_Product bomLineProduct = productBL.getById(productId);
 			checkProductBOMCyclesAndMarkAsVerified(bomLineProduct);
 		}
+
+		// a BOM that would fail when its raw material is issued must not be verified
+		ReceiveAsIssuedLines.ofProductBOM(bom, bomLines).assertCanReceive();
 	}
 
 	private void checkProductBOMCyclesAndMarkAsVerified(final I_M_Product product)

@@ -22,56 +22,66 @@
 
 package de.metas.handlingunits.pporder.api.impl;
 
-import com.google.common.base.Suppliers;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSetMultimap;
+import de.metas.handlingunits.HuId;
+import de.metas.handlingunits.IHUAssignmentDAO;
 import de.metas.handlingunits.IHandlingUnitsBL;
+import de.metas.handlingunits.IHandlingUnitsDAO;
 import de.metas.handlingunits.IMutableHUContext;
 import de.metas.handlingunits.attribute.storage.IAttributeStorage;
 import de.metas.handlingunits.attribute.weightable.IWeightable;
 import de.metas.handlingunits.attribute.weightable.Weightables;
 import de.metas.handlingunits.model.I_M_HU;
-import de.metas.handlingunits.pporder.api.IHUPPCostCollectorBL;
+import de.metas.material.planning.pporder.DraftPPOrderQuantities;
 import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
 import de.metas.handlingunits.pporder.api.IHUPPOrderQtyBL;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
 import de.metas.material.planning.pporder.ReceiveAsIssuedLine;
+import de.metas.material.planning.pporder.ReceiveAsIssuedLines;
 import de.metas.material.planning.pporder.ReceiveAsIssuedQtyCalculator;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
+import de.metas.quantity.QuantityUOMConverter;
 import de.metas.quantity.Quantitys;
 import de.metas.uom.IUOMConversionBL;
 import de.metas.uom.IUOMDAO;
 import de.metas.uom.UomId;
 import de.metas.util.Services;
+import lombok.Builder;
 import lombok.NonNull;
 import lombok.Value;
 import org.adempiere.model.PlainContextAware;
-import org.compiere.model.I_C_UOM;
+import org.adempiere.util.lang.impl.TableRecordReference;
+import org.adempiere.util.lang.impl.TableRecordReferenceSet;
 import org.compiere.util.TimeUtil;
+import org.adempiere.exceptions.NoUOMConversionException;
 import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.CostCollectorType;
 import org.eevolution.api.IPPCostCollectorDAO;
 import org.eevolution.api.IPPOrderBL;
+import org.eevolution.api.PPCostCollectorId;
 import org.eevolution.api.PPOrderBOMLineId;
 import org.eevolution.api.PPOrderId;
 import org.eevolution.api.QtyCalculationsBOM;
 import org.eevolution.model.I_PP_Cost_Collector;
+import org.eevolution.model.I_PP_Order;
 import org.eevolution.model.I_PP_Order_BOMLine;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.function.Supplier;
 
 /**
  * Receives the co-/by-product lines with issue method "Receive as issued" right after a raw material issue was processed:
  * each such line gets the quantity {@link ReceiveAsIssuedQtyCalculator} computes from all processed issues of the order's raw lines
- * (Component and Variant lines in the co-product line's UOM), minus what that line already received (processed and draft).
+ * (Component and Variant lines, converted to the co-product line's UOM), minus what that line already received (processed and draft).
  * <p>
  * Runs in the caller's (thread-inherited) transaction, so a failing receipt fails the issue.
  */
@@ -81,12 +91,14 @@ public class ReceiveAsIssuedCoProductReceiver
 	private final IPPOrderBL ppOrderBL = Services.get(IPPOrderBL.class);
 	private final IHUPPOrderBL huPPOrderBL = Services.get(IHUPPOrderBL.class);
 	private final IHUPPOrderQtyBL huPPOrderQtyBL = Services.get(IHUPPOrderQtyBL.class);
-	private final IHUPPCostCollectorBL huPPCostCollectorBL = Services.get(IHUPPCostCollectorBL.class);
 	private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
+	private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
+	private final IHUAssignmentDAO huAssignmentDAO = Services.get(IHUAssignmentDAO.class);
 	private final IProductBL productBL = Services.get(IProductBL.class);
 	private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
 	private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	private final IPPCostCollectorDAO ppCostCollectorDAO = Services.get(IPPCostCollectorDAO.class);
+	private final QuantityUOMConverter uomConverter = ReceiveAsIssuedLines.defaultUomConverter();
 
 	/**
 	 * @param issueCostCollector the processed component issue cost collector that was just created
@@ -100,216 +112,290 @@ public class ReceiveAsIssuedCoProductReceiver
 			return;
 		}
 
-		final List<I_PP_Order_BOMLine> orderBOMLines = ppOrderBOMBL.getOrderBOMLines(orderId);
-		final ImmutableList<ReceiveAsIssuedLine> lineSnapshots = orderBOMLines.stream()
-				.map(ReceiveAsIssuedCoProductReceiver::toReceiveAsIssuedLine)
-				.collect(ImmutableList.toImmutableList());
-
-		final ReceiveAsIssuedLine issuedLineSnapshot = lineSnapshots.stream()
-				.filter(line -> PPOrderBOMLineId.equals(line.getId(), issuedLineId))
-				.findFirst()
-				.orElse(null);
-		if (issuedLineSnapshot == null || !issuedLineSnapshot.getComponentType().isComponentOrVariant())
+		final OrderBOM orderBOM = loadOrderBOM(orderId);
+		final ReceiveAsIssuedLines lines = orderBOM.getLines();
+		if (!lines.isRawLine(issuedLineId))
 		{
 			return;
 		}
 
-		// only the co-/by-product lines for which the issued line counts (same UOM)
-		final UomId uomId = issuedLineSnapshot.getUomId();
-		final ImmutableList<I_PP_Order_BOMLine> receiveAsIssuedLines = orderBOMLines.stream()
-				.filter(ReceiveAsIssuedCoProductReceiver::isReceiveAsIssuedLine)
-				.filter(coProductLine -> UomId.equals(UomId.ofRepoId(coProductLine.getC_UOM_ID()), uomId))
-				.collect(ImmutableList.toImmutableList());
-		if (receiveAsIssuedLines.isEmpty())
+		final ImmutableList<ReceiveAsIssuedLine> coProductLines = lines.getReceiveAsIssuedCoProductLines();
+		if (coProductLines.isEmpty())
 		{
 			return;
 		}
 
-		// same for all receiving lines (they share the UOM), so computed once per processed issue
-		final Map<PPOrderBOMLineId, BigDecimal> issuedQtyByLineId = computeIssuedQtyByLineId(orderId, lineSnapshots, uomId);
-
-		// only needed when percentage and non-percentage lines are mixed
-		final Supplier<QtyCalculationsBOM> qtyCalculationsBOMSupplier = Suppliers.memoize(
-				() -> ppOrderBOMBL.getQtyCalculationsBOM(ppOrderBL.getById(orderId)));
-
-		final ProcessedIssue processedIssue = new ProcessedIssue(issueCostCollector, lineSnapshots, issuedQtyByLineId, qtyCalculationsBOMSupplier);
-		for (final I_PP_Order_BOMLine coProductLine : receiveAsIssuedLines)
+		final IssuedQtys issuedQtys = loadIssuedQtys(orderId, lines);
+		final DraftPPOrderQuantities draftQuantities = huPPOrderQtyBL.getDraftPPOrderQuantities(orderId);
+		for (final ReceiveAsIssuedLine coProductLine : coProductLines)
 		{
-			receiveCoProductLine(processedIssue, coProductLine);
+			receiveCoProductLine(coProductLine, orderBOM, issuedQtys, draftQuantities, issueCostCollector);
 		}
 	}
 
-	/** what is the same for every co-/by-product line receiving because of one processed issue */
-	@Value
-	private static class ProcessedIssue
+	private void receiveCoProductLine(
+			@NonNull final ReceiveAsIssuedLine coProductLine,
+			@NonNull final OrderBOM orderBOM,
+			@NonNull final IssuedQtys issuedQtys,
+			@NonNull final DraftPPOrderQuantities draftQuantities,
+			@NonNull final I_PP_Cost_Collector issueCostCollector)
 	{
-		@NonNull I_PP_Cost_Collector issueCostCollector;
-		@NonNull List<ReceiveAsIssuedLine> lineSnapshots;
-		@NonNull Map<PPOrderBOMLineId, BigDecimal> issuedQtyByLineId;
-		@NonNull Supplier<QtyCalculationsBOM> qtyCalculationsBOMSupplier;
-	}
+		final UomId uomId = coProductLine.getUomId();
+		final PPOrderBOMLineId coProductLineId = coProductLine.getIdNotNull();
 
-	private void receiveCoProductLine(@NonNull final ProcessedIssue processedIssue, @NonNull final I_PP_Order_BOMLine coProductLine)
-	{
-		final I_PP_Cost_Collector issueCostCollector = processedIssue.getIssueCostCollector();
-		final List<ReceiveAsIssuedLine> lineSnapshots = processedIssue.getLineSnapshots();
-		final UomId uomId = UomId.ofRepoId(coProductLine.getC_UOM_ID());
-		final PPOrderBOMLineId coProductLineId = PPOrderBOMLineId.ofRepoId(coProductLine.getPP_Order_BOMLine_ID());
-		final ReceiveAsIssuedLine coProductLineSnapshot = lineSnapshots.stream()
-				.filter(line -> PPOrderBOMLineId.equals(line.getId(), coProductLineId))
-				.findFirst()
-				.orElseThrow(() -> new IllegalStateException("No snapshot for " + coProductLineId));
-
-		final BigDecimal qtyToReceiveBD = ReceiveAsIssuedQtyCalculator.builder()
-				.coProductLine(coProductLineSnapshot)
-				.orderBOMLines(lineSnapshots)
-				.issuedQtyByLineId(processedIssue.getIssuedQtyByLineId())
-				.alreadyReceived(computeAlreadyReceived(coProductLine, uomId))
-				.precision(uomDAO.getStandardPrecision(uomId).toInt())
-				.qtyPerFinishedGoodResolver(lineId -> processedIssue.getQtyCalculationsBOMSupplier().get().getLineByOrderBOMLineId(lineId).getQtyRequiredForOneFinishedGood().toBigDecimal())
+		final Quantity qtyToReceive = ReceiveAsIssuedQtyCalculator.builder()
+				.lines(orderBOM.getLines())
+				.coProductLine(coProductLine)
+				.issuedQtyByLineId(issuedQtys.getIssuedQtyByLineId(coProductLine))
+				.alreadyReceived(computeAlreadyReceived(coProductLine, orderBOM, draftQuantities))
+				.precision(uomDAO.getStandardPrecision(uomId))
+				.uomConverter(uomConverter)
 				.build()
 				.computeQtyToReceiveNow();
-		if (qtyToReceiveBD.signum() <= 0)
+		if (!qtyToReceive.isPositive())
 		{
 			return;
 		}
 
-		final I_C_UOM uom = uomDAO.getById(uomId);
 		huPPOrderBL.receivingByOrCoProduct(coProductLineId)
 				.withPPOrderLocatorId()
 				.movementDate(TimeUtil.asZonedDateTime(issueCostCollector.getMovementDate()))
-				.receiveVHU(Quantity.of(qtyToReceiveBD, uom));
+				.receiveVHU(qtyToReceive);
 	}
 
 	/**
-	 * @return real issued quantity per raw line of the processed (not reversed) issue cost collectors of the order, in the given UOM
+	 * The only place that reads the order's BOM lines as records: everything after it works with the {@link ReceiveAsIssuedLines} snapshot.
 	 */
-	private Map<PPOrderBOMLineId, BigDecimal> computeIssuedQtyByLineId(
-			@NonNull final PPOrderId orderId,
-			@NonNull final List<ReceiveAsIssuedLine> lineSnapshots,
-			@NonNull final UomId uomId)
+	private OrderBOM loadOrderBOM(@NonNull final PPOrderId orderId)
 	{
-		final Set<PPOrderBOMLineId> rawLineIds = lineSnapshots.stream()
-				.filter(line -> line.countsAsRawIssueFor(uomId))
-				.map(ReceiveAsIssuedLine::getId)
-				.collect(ImmutableSet.toImmutableSet());
+		final I_PP_Order order = ppOrderBL.getById(orderId);
+		final QtyCalculationsBOM qtyCalculationsBOM = ppOrderBOMBL.getQtyCalculationsBOM(order);
 
-		final Map<PPOrderBOMLineId, BigDecimal> issuedQtyByLineId = new HashMap<>();
+		final ImmutableList.Builder<ReceiveAsIssuedLine> lines = ImmutableList.builder();
+		final ImmutableMap.Builder<PPOrderBOMLineId, Quantity> processedReceivedQtyByLineId = ImmutableMap.builder();
+		for (final I_PP_Order_BOMLine bomLine : ppOrderBOMBL.getOrderBOMLines(orderId))
+		{
+			final PPOrderBOMLineId lineId = PPOrderBOMLineId.ofRepoId(bomLine.getPP_Order_BOMLine_ID());
+			final BOMComponentIssueMethod issueMethod = BOMComponentIssueMethod.ofNullableCode(bomLine.getIssueMethod());
+			final ReceiveAsIssuedLine line = ReceiveAsIssuedLine.builder()
+					.id(lineId)
+					.productId(ProductId.ofRepoId(bomLine.getM_Product_ID()))
+					.componentType(BOMComponentType.ofCode(bomLine.getComponentType()))
+					.variantGroup(bomLine.getVariantGroup())
+					.qtyPerFinishedGood(qtyCalculationsBOM.getLineByOrderBOMLineId(lineId).getQtyRequiredForOneFinishedGood())
+					.receiveAsIssued(issueMethod != null && issueMethod.isReceiveAsIssued())
+					.build();
+			lines.add(line);
+
+			if (line.isReceiveAsIssuedCoProduct())
+			{
+				processedReceivedQtyByLineId.put(lineId, ppOrderBOMBL.getQuantities(bomLine).getQtyIssuedOrReceived_NegateBecauseIsCOProduct().abs());
+			}
+		}
+		return new OrderBOM(ReceiveAsIssuedLines.of(lines.build()), processedReceivedQtyByLineId.build());
+	}
+
+	@Value
+	private static class OrderBOM
+	{
+		@NonNull ReceiveAsIssuedLines lines;
+		@NonNull Map<PPOrderBOMLineId, Quantity> processedReceivedQtyByCoProductLineId;
+	}
+
+	/**
+	 * @return processed plus draft quantity the co-/by-product line already received, as a positive quantity in its UOM
+	 */
+	private Quantity computeAlreadyReceived(
+			@NonNull final ReceiveAsIssuedLine coProductLine,
+			@NonNull final OrderBOM orderBOM,
+			@NonNull final DraftPPOrderQuantities draftQuantities)
+	{
+		final UomId uomId = coProductLine.getUomId();
+		final PPOrderBOMLineId lineId = coProductLine.getIdNotNull();
+
+		Quantity alreadyReceived = uomConversionBL.convertQuantityTo(
+				orderBOM.getProcessedReceivedQtyByCoProductLineId().get(lineId), coProductLine.getProductId(), uomId);
+
+		final Quantity draft = draftQuantities.getQtyIssuedOrReceived(lineId).orElse(null);
+		if (draft != null)
+		{
+			alreadyReceived = alreadyReceived.add(uomConversionBL.convertQuantityTo(draft.abs(), coProductLine.getProductId(), uomId));
+		}
+		return alreadyReceived;
+	}
+
+	/**
+	 * What was issued on the raw lines, read once per processed issue: the processed (not reversed) issue cost collectors of the order
+	 * and, for catch-weight products, the real weight of their issued HUs.
+	 */
+	private IssuedQtys loadIssuedQtys(@NonNull final PPOrderId orderId, @NonNull final ReceiveAsIssuedLines lines)
+	{
+		final Map<PPOrderBOMLineId, ReceiveAsIssuedLine> rawLinesById = new HashMap<>();
+		lines.getRawLines().forEach(line -> rawLinesById.put(line.getIdNotNull(), line));
+
+		final ImmutableList.Builder<I_PP_Cost_Collector> issues = ImmutableList.builder();
 		for (final I_PP_Cost_Collector costCollector : ppCostCollectorDAO.getCompletedOrClosedByOrderId(orderId))
 		{
 			final PPOrderBOMLineId lineId = PPOrderBOMLineId.ofRepoIdOrNull(costCollector.getPP_Order_BOMLine_ID());
-			if (lineId == null
-					|| !rawLineIds.contains(lineId)
-					|| !CostCollectorType.ofCode(costCollector.getCostCollectorType()).isComponentIssue())
+			if (lineId != null
+					&& rawLinesById.containsKey(lineId)
+					&& CostCollectorType.ofCode(costCollector.getCostCollectorType()).isComponentIssue())
+			{
+				issues.add(costCollector);
+			}
+		}
+		final ImmutableList<I_PP_Cost_Collector> issueCostCollectors = issues.build();
+
+		final Map<Integer, Quantity> catchWeightByCostCollectorId = loadCatchWeights(issueCostCollectors);
+
+		final ImmutableList.Builder<IssuedQty> result = ImmutableList.builder();
+		for (final I_PP_Cost_Collector costCollector : issueCostCollectors)
+		{
+			result.add(IssuedQty.builder()
+					.lineId(PPOrderBOMLineId.ofRepoId(costCollector.getPP_Order_BOMLine_ID()))
+					.productId(ProductId.ofRepoId(costCollector.getM_Product_ID()))
+					.movementQty(Quantitys.of(costCollector.getMovementQty(), UomId.ofRepoId(costCollector.getC_UOM_ID())))
+					.catchWeight(catchWeightByCostCollectorId.get(costCollector.getPP_Cost_Collector_ID()))
+					.build());
+		}
+		return new IssuedQtys(result.build());
+	}
+
+	/**
+	 * A catch-weight product (e.g. a cheese wheel stocked in pieces, weighed in kg) is booked at pieces x nominal rate;
+	 * its real quantity is the sum of the issued HUs' {@code WeightNet}.
+	 * <p>
+	 * Precondition: each issued HU is a whole HU or a CU split off for exactly the issued qty ({@code HUTransformService#husToNewCUs}, whose split scales {@code WeightNet} via {@code RedistributeQtyHUAttributeTransferStrategy}), so its {@code WeightNet} is the real weight of the issued qty.
+	 *
+	 * @return the real weight in the product's catch UOM per cost collector ID, only for the cost collectors of catch-weight products whose issued HUs all have a positive {@code WeightNet}
+	 */
+	private Map<Integer, Quantity> loadCatchWeights(@NonNull final List<I_PP_Cost_Collector> issueCostCollectors)
+	{
+		final Map<Integer, UomId> catchUomIdByCostCollectorId = new HashMap<>();
+		for (final I_PP_Cost_Collector costCollector : issueCostCollectors)
+		{
+			final ProductId productId = ProductId.ofRepoId(costCollector.getM_Product_ID());
+			final UomId catchUomId = productBL.getCatchUOMId(productId).orElse(null);
+			if (catchUomId != null && !UomId.equals(catchUomId, productBL.getStockUOMId(productId)))
+			{
+				catchUomIdByCostCollectorId.put(costCollector.getPP_Cost_Collector_ID(), catchUomId);
+			}
+		}
+		if (catchUomIdByCostCollectorId.isEmpty())
+		{
+			return ImmutableMap.of();
+		}
+
+		// two reads for all cost collectors: their assigned HUs, then those HUs' attribute storages
+		final ImmutableSetMultimap<TableRecordReference, HuId> huIdsByCostCollector = huAssignmentDAO.retrieveHUsByRecordRefs(
+				TableRecordReferenceSet.of(I_PP_Cost_Collector.Table_Name, catchUomIdByCostCollectorId.keySet().stream()
+						.map(PPCostCollectorId::ofRepoId)
+						.collect(ImmutableList.toImmutableList())));
+		final List<I_M_HU> hus = handlingUnitsDAO.getByIds(huIdsByCostCollector.values());
+		final IMutableHUContext huContext = handlingUnitsBL.createMutableHUContext(PlainContextAware.newWithThreadInheritedTrx());
+		final Map<HuId, IAttributeStorage> attributeStorageByHuId = huContext.getHUAttributeStorageFactory().getAttributeStorages(hus);
+
+		final Map<Integer, Quantity> result = new HashMap<>();
+		for (final I_PP_Cost_Collector costCollector : issueCostCollectors)
+		{
+			final UomId catchUomId = catchUomIdByCostCollectorId.get(costCollector.getPP_Cost_Collector_ID());
+			if (catchUomId == null)
 			{
 				continue;
 			}
-			issuedQtyByLineId.merge(lineId, computeRealIssuedQty(costCollector, uomId), BigDecimal::add);
-		}
-		return issuedQtyByLineId;
-	}
 
-	/**
-	 * A catch-weight product (e.g. a cheese wheel stocked in pieces, weighed in kg) is booked on a kg line at pieces x nominal rate;
-	 * its real quantity is the sum of the issued HUs' {@code WeightNet}. Otherwise the cost collector's quantity is the real one.
-	 */
-	private BigDecimal computeRealIssuedQty(@NonNull final I_PP_Cost_Collector issueCostCollector, @NonNull final UomId uomId)
-	{
-		final ProductId productId = ProductId.ofRepoId(issueCostCollector.getM_Product_ID());
-
-		final UomId catchUomId = productBL.getCatchUOMId(productId).orElse(null);
-		if (UomId.equals(catchUomId, uomId)
-				&& !UomId.equals(catchUomId, productBL.getStockUOMId(productId)))
-		{
-			final Quantity totalWeightNet = getTotalWeightNetOrNull(issueCostCollector, productId, uomId);
+			final Quantity totalWeightNet = sumWeightNet(
+					huIdsByCostCollector.get(TableRecordReference.of(I_PP_Cost_Collector.Table_Name, costCollector.getPP_Cost_Collector_ID())),
+					attributeStorageByHuId,
+					ProductId.ofRepoId(costCollector.getM_Product_ID()),
+					catchUomId);
 			if (totalWeightNet != null)
 			{
-				return totalWeightNet.toBigDecimal();
+				result.put(costCollector.getPP_Cost_Collector_ID(), totalWeightNet);
 			}
 		}
-
-		final Quantity movementQty = Quantitys.of(issueCostCollector.getMovementQty(), UomId.ofRepoId(issueCostCollector.getC_UOM_ID()));
-		return uomConversionBL.convertQuantityTo(movementQty, productId, uomId).toBigDecimal();
+		return result;
 	}
 
 	/**
-	 * Precondition: each issued HU is a whole HU or a CU split off for exactly the issued qty ({@code HUTransformService#husToNewCUs}, whose split scales {@code WeightNet} via {@code RedistributeQtyHUAttributeTransferStrategy}), so its {@code WeightNet} is the real weight of the issued qty.
-	 *
-	 * @return sum of the issued HUs' {@code WeightNet} in the given UOM, or {@code null} if any of them has no positive {@code WeightNet}
+	 * @return sum of the HUs' {@code WeightNet} in the given UOM, or {@code null} if there is no HU or any of them has no positive {@code WeightNet}
 	 */
-	private Quantity getTotalWeightNetOrNull(
-			@NonNull final I_PP_Cost_Collector issueCostCollector,
+	@Nullable
+	private Quantity sumWeightNet(
+			@NonNull final Collection<HuId> huIds,
+			@NonNull final Map<HuId, IAttributeStorage> attributeStorageByHuId,
 			@NonNull final ProductId productId,
 			@NonNull final UomId uomId)
 	{
-		final List<I_M_HU> hus = huPPCostCollectorBL.getTopLevelHUs(issueCostCollector);
-		if (hus.isEmpty())
+		if (huIds.isEmpty())
 		{
 			return null;
 		}
 
-		final IMutableHUContext huContext = handlingUnitsBL.createMutableHUContext(PlainContextAware.newWithThreadInheritedTrx());
 		Quantity total = Quantitys.zero(uomId);
-		for (final I_M_HU hu : hus)
+		for (final HuId huId : huIds)
 		{
-			final IAttributeStorage attributeStorage = huContext.getHUAttributeStorageFactory().getAttributeStorage(hu);
-			final IWeightable weightable = Weightables.wrap(attributeStorage);
+			final IWeightable weightable = Weightables.wrap(attributeStorageByHuId.get(huId));
 			if (!weightable.hasWeightNet())
 			{
 				return null;
 			}
-			final BigDecimal weightNetBD = weightable.getWeightNetOrNull();
-			if (weightNetBD == null || weightNetBD.signum() <= 0)
+			final Quantity weightNet = weightable.getWeightNetAsQuantity();
+			if (weightNet.signum() <= 0)
 			{
 				return null;
 			}
-
-			final Quantity weightNetInUom = uomConversionBL.convertQuantityTo(Quantity.of(weightNetBD, weightable.getWeightNetUOM()), productId, uomId);
-			total = total.add(weightNetInUom);
+			total = total.add(uomConversionBL.convertQuantityTo(weightNet, productId, uomId));
 		}
 		return total;
 	}
 
-	/**
-	 * @return processed plus draft quantity the co-/by-product line already received, as a positive number in the given UOM
-	 */
-	private BigDecimal computeAlreadyReceived(@NonNull final I_PP_Order_BOMLine coProductLine, @NonNull final UomId uomId)
+	@Builder
+	@Value
+	private static class IssuedQty
 	{
-		final ProductId productId = ProductId.ofRepoId(coProductLine.getM_Product_ID());
-
-		final Quantity processed = ppOrderBOMBL.getQuantities(coProductLine).getQtyIssuedOrReceived_NegateBecauseIsCOProduct();
-		BigDecimal alreadyReceivedBD = uomConversionBL.convertQuantityTo(processed, productId, uomId).toBigDecimal().abs();
-
-		final Quantity draft = huPPOrderQtyBL.getDraftPPOrderQuantities(PPOrderId.ofRepoId(coProductLine.getPP_Order_ID()))
-				.getQtyIssuedOrReceived(PPOrderBOMLineId.ofRepoId(coProductLine.getPP_Order_BOMLine_ID()))
-				.orElse(null);
-		if (draft != null)
-		{
-			alreadyReceivedBD = alreadyReceivedBD.add(uomConversionBL.convertQuantityTo(draft, productId, uomId).toBigDecimal().abs());
-		}
-		return alreadyReceivedBD;
+		@NonNull PPOrderBOMLineId lineId;
+		@NonNull ProductId productId;
+		@NonNull Quantity movementQty;
+		/** real weight in the product's catch UOM; null if not a catch-weight product or an issued HU has no weight */
+		@Nullable Quantity catchWeight;
 	}
 
-	private static boolean isReceiveAsIssuedLine(@NonNull final I_PP_Order_BOMLine line)
+	@Value
+	private class IssuedQtys
 	{
-		final BOMComponentType componentType = BOMComponentType.ofCode(line.getComponentType());
-		if (!componentType.isByOrCoProduct())
-		{
-			return false;
-		}
-		final BOMComponentIssueMethod issueMethod = BOMComponentIssueMethod.ofNullableCode(line.getIssueMethod());
-		return issueMethod != null && issueMethod.isReceiveAsIssued();
-	}
+		@NonNull ImmutableList<IssuedQty> issuedQtys;
 
-	private static ReceiveAsIssuedLine toReceiveAsIssuedLine(@NonNull final I_PP_Order_BOMLine line)
-	{
-		return ReceiveAsIssuedLine.builder()
-				.id(PPOrderBOMLineId.ofRepoId(line.getPP_Order_BOMLine_ID()))
-				.componentType(BOMComponentType.ofCode(line.getComponentType()))
-				.qtyPercentage(line.isQtyPercentage())
-				.qtyBatch(line.getQtyBatch())
-				.qtyBOM(line.getQtyBOM())
-				.uomId(UomId.ofRepoId(line.getC_UOM_ID()))
-				.build();
+		/**
+		 * @return real issued quantity per raw line of the processed (not reversed) issue cost collectors of the order, in the given UOM:
+		 * the real weight if the UOM is the product's catch UOM, else the cost collector's quantity converted to the UOM
+		 */
+		Map<PPOrderBOMLineId, Quantity> getIssuedQtyByLineId(@NonNull final ReceiveAsIssuedLine coProductLine)
+		{
+			final UomId uomId = coProductLine.getUomId();
+			final Map<PPOrderBOMLineId, Quantity> result = new HashMap<>();
+			for (final IssuedQty issuedQty : issuedQtys)
+			{
+				final Quantity catchWeight = issuedQty.getCatchWeight();
+				final Quantity qtyInUom;
+				if (catchWeight != null && UomId.equals(catchWeight.getUomId(), uomId))
+				{
+					qtyInUom = catchWeight;
+				}
+				else
+				{
+					try
+					{
+						qtyInUom = uomConversionBL.convertQuantityTo(issuedQty.getMovementQty(), issuedQty.getProductId(), uomId);
+					}
+					catch (final NoUOMConversionException ex)
+					{
+						throw ReceiveAsIssuedLines.newNoUOMConversionException(issuedQty.getProductId(), issuedQty.getMovementQty().getUomId(), coProductLine, ex);
+					}
+				}
+				result.merge(issuedQty.getLineId(), qtyInUom, Quantity::add);
+			}
+			return result;
+		}
 	}
 }
