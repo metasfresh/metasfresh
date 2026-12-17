@@ -98,7 +98,7 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 		// Update WeightNet by adding the converted netDelta.
 		final Quantity netDeltaConv = uomConversionBL.convertQuantityTo(deltas.getNetDelta(), productId, weightNetUOM);
 		final BigDecimal weightNetOld = weightable.getWeightNet();
-		final BigDecimal weightNetNew = weightNetOld.add(netDeltaConv.toBigDecimal());
+		final BigDecimal weightNetNew = calculateNewWeight(huContext, trxLine, weightNetOld, netDeltaConv.toBigDecimal());
 		weightable.setWeightNet(weightNetNew);
 
 		// Update WeightTare by adding the converted tareDelta. Skipped when the storage does not
@@ -110,10 +110,41 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 		{
 			final Quantity tareDeltaConv = uomConversionBL.convertQuantityTo(deltas.getTareDelta(), productId, weightNetUOM);
 			final BigDecimal weightTareOld = weightable.getWeightTare();
-			final BigDecimal weightTareNew = weightTareOld.add(tareDeltaConv.toBigDecimal());
+			final BigDecimal weightTareNew = calculateNewWeight(huContext, trxLine, weightTareOld, tareDeltaConv.toBigDecimal());
 			attributeStorage.setValue(weightable.getWeightTareAttribute(), weightTareNew);
 			attributeStorage.pushUp();
 		}
+	}
+
+	private BigDecimal calculateNewWeight(
+			@NonNull final IHUContext huContext,
+			@NonNull final I_M_HU_Trx_Line trxLine,
+			@NonNull final BigDecimal weightOld,
+			@NonNull final BigDecimal weightDelta)
+	{
+		final BigDecimal weightNew = weightOld.add(weightDelta);
+
+		// The storage already contains the qty of the trx line.
+		final I_M_HU_Item vhuItem = trxLine.getVHU_Item();
+		final BigDecimal vhuQty = huContext.getHUStorageFactory()
+				.getStorage(vhuItem)
+				.getQty(ProductId.ofRepoId(trxLine.getM_Product_ID()), IHUTrxBL.extractUOMOrNull(trxLine));
+
+		// VHU was emptied: keep the result even if it is negative, so that a reversal gets back to the old weight.
+		// Not if the VHU is included in another HU, because the weight is also taken out of that one.
+		if (vhuQty.signum() == 0 && handlingUnitsBL.isTopLevel(vhuItem.getM_HU()))
+		{
+			return weightNew;
+		}
+
+		// VHU already had a qty but no weight: its weight is not known, so do not start to calculate one.
+		final boolean hadQtyBefore = vhuQty.compareTo(trxLine.getQty()) != 0;
+		if (hadQtyBefore && weightOld.signum() <= 0)
+		{
+			return BigDecimal.ZERO;
+		}
+
+		return weightNew.max(BigDecimal.ZERO);
 	}
 
 	/**

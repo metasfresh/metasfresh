@@ -244,6 +244,66 @@ class SyncInventoryQtyToHUsCommandWeightTest extends AbstractHUTestWithSampling
 		assertWeights(hu, "72", "73.8", "0");
 	}
 
+	/**
+	 * The product has a weight of 0.6 kg. An HU that has a qty but no weight stays without weight, and no weight gets negative.
+	 * Before, 120 to 90 took 18 kg out of an HU with 0 kg and gave -18 kg.
+	 */
+	@ParameterizedTest(name = "HU with net {0}, tare {1}: 120 to {2}")
+	@CsvSource({
+			// HU before: net, tare, qtyCount, counted: net, gross, reversed: net, gross
+			"0,   0,   90,  0,  0,     0,  0",
+			"0,   1.8, 90,  0,  1.35,  0,  1.8",
+			"0,   0,   150, 0,  0,     0,  0",
+			"-18, 1.8, 90,  0,  1.35,  0,  1.8",
+			"-18, 1.8, 150, 0,  2.25,  0,  1.8",
+			"72,  0,   90,  54, 54,    72, 72",
+			"60,  1.8, 10,  0,  0.15,  0,  1.8", // lighter than its product weight: 60 - 66 = -6; the 60 kg are not known anymore when reversing
+			"75,  1.8, 90,  57, 58.35, 75, 76.8",
+	})
+	void missingWeightStaysMissingAndNoWeightGetsNegative(
+			final String huNet,
+			final String huTare,
+			final String qtyCount,
+			final String netCounted,
+			final String grossCounted,
+			final String netReversed,
+			final String grossReversed)
+	{
+		final I_M_HU hu = createHU();
+		setWeights(hu, huNet, huTare);
+		final int lineAsiId = createASI(null);
+
+		final I_M_InventoryLine countLine = count(hu, "120", qtyCount, lineAsiId, null);
+		assertWeights(hu, netCounted, grossCounted, "0");
+
+		count(hu, qtyCount, "120", lineAsiId, countLine);
+		assertWeights(hu, netReversed, grossReversed, "0");
+	}
+
+	/**
+	 * The emptied HU is destroyed, so its negative weight does not matter, but the reversal needs it to get back to the weight before the count.
+	 */
+	@ParameterizedTest(name = "HU with net {0}: 120 to 0, reversed: {1}")
+	@CsvSource({
+			// HU before: net, reversed: net, gross
+			"72,  72, 73.8",
+			"60,  60, 61.8",
+			"0,   0,  1.8",
+			"-18, 0,  1.8",
+	})
+	void reversingACountToZeroGivesBackTheWeightBeforeTheCount(final String huNet, final String netReversed, final String grossReversed)
+	{
+		final I_M_HU hu = createHU();
+		setWeights(hu, huNet, "1.8");
+		final int lineAsiId = createASI(null);
+
+		final I_M_InventoryLine countLine = count(hu, "120", "0", lineAsiId, null);
+		assertThat(load(hu.getM_HU_ID(), I_M_HU.class).getHUStatus()).isEqualTo(X_M_HU.HUSTATUS_Destroyed);
+
+		count(hu, "0", "120", lineAsiId, countLine);
+		assertWeights(hu, netReversed, grossReversed, "0");
+	}
+
 	private I_M_HU_PI_Attribute getPIAttribute(final I_M_Attribute attribute)
 	{
 		return POJOLookupMap.get().getFirstOnly(I_M_HU_PI_Attribute.class, piAttribute -> piAttribute.getM_Attribute_ID() == attribute.getM_Attribute_ID());

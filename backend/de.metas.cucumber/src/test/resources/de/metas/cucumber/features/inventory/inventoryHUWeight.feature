@@ -117,7 +117,7 @@ Feature: The weight of an HU follows its counted quantity
 # ##############################################################################################################################
 # ##############################################################################################################################
 
-  Scenario Outline: Counting an HU of product <Product>, weighed at <WeightStart> kg, from 120 PCE to <QtyCount> PCE, reversing the inventory restores the weight
+  Scenario Outline: Counting an HU of product <Product>, weighed at <WeightStart> kg, from 120 PCE to <QtyCount> PCE, reversing the inventory gives <WeightReversed> kg
     Given metasfresh contains single line completed inventories
       | M_Inventory_ID | M_Warehouse_ID | MovementDate | M_Product_ID | QtyBook | QtyCount | M_HU_ID |
       | initial        | warehouse      | 2026-04-29   | <Product>    | 0 PCE   | 120 PCE  | hu      |
@@ -138,16 +138,22 @@ Feature: The weight of an HU follows its counted quantity
 
     When the inventory identified by count is reversed
     Then M_HU_Attribute is validated
-      | M_HU_ID | M_Attribute_ID.Value | ValueNumber   |
-      | hu      | WeightNet            | <WeightStart> |
+      | M_HU_ID | M_Attribute_ID.Value | ValueNumber      |
+      | hu      | WeightNet            | <WeightReversed> |
 
+    # An HU with a quantity but without a weight stays without weight, and no weight gets negative.
+    # 60 kg for 120 PCE is lighter than the product's weight: the count to 10 PCE would give 60 - 66 = -6 kg.
     Examples:
-      | Product  | WeightStart | QtyCount | WeightAfter |
-      | product  | 75.000      | 0        | 3.000       |
-      | product  | 75.000      | 90       | 57.000      |
-      | product  | 75.000      | 150      | 93.000      |
-      | noWeight | 72.000      | 0        | 0.000       |
-      | noWeight | 72.000      | 90       | 54.000      |
+      | Product  | WeightStart | QtyCount | WeightAfter | WeightReversed |
+      | product  | 75.000      | 0        | 3.000       | 75.000         |
+      | product  | 75.000      | 90       | 57.000      | 75.000         |
+      | product  | 75.000      | 150      | 93.000      | 75.000         |
+      | product  | 0.000       | 90       | 0.000       | 0.000          |
+      | product  | 0.000       | 150      | 0.000       | 0.000          |
+      | product  | 60.000      | 10       | 0.000       | 0.000          |
+      | product  | 60.000      | 0        | -12.000     | 60.000         |
+      | noWeight | 72.000      | 0        | 0.000       | 72.000         |
+      | noWeight | 72.000      | 90       | 54.000      | 72.000         |
 
 
 # ##############################################################################################################################
