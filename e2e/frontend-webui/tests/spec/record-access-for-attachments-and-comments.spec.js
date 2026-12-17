@@ -14,8 +14,9 @@ import { WEBAPI_BASE_URL } from '../utils/WebAPIValidation';
  *
  * The WebUI offers a role without access to a window no way to reach these endpoints, so the spec replays the
  * server calls with the logged-in user's session (page.request shares the browser session cookie), the same way
- * role-create-restriction.spec.js replays the Quick Input create. Assertions: HTTP status family (refused = 4xx/5xx,
- * never 2xx) and unchanged data - never the localized error text.
+ * role-create-restriction.spec.js replays the Quick Input create. Assertions: a refused call answers an error status
+ * and names the record permission exception in the error response's language-independent field `exception`; the data
+ * is unchanged. Never the localized error text.
  *
  * Record: a business partner created through the masterdata API, with one attachment and one comment.
  *
@@ -31,8 +32,28 @@ const H = { 'Content-Type': 'application/json' };
 const SECRET_FILE_CONTENT = 'secret-attachment-content-record-access-spec';
 const SECRET_COMMENT = 'secret-comment-record-access-spec';
 const INTRUDER_COMMENT = 'intruder-comment-must-not-be-stored';
-// refused by the permission check; 401 would mean that the caller was not logged in at all
-const isRefused = (status) => status >= 400 && status !== 401;
+const RECORD_PERMISSION_EXCEPTION = 'de.metas.ui.web.window.exceptions.DocumentPermissionException';
+
+/**
+ * Checks that a call was refused because the role cannot open the record: an error status other than 401 (401 would
+ * mean that the caller was not logged in at all), and an error response whose field `exception` is the record
+ * permission exception - so a call that fails for any other reason does not count as refused.
+ * Returns the response text for further checks.
+ */
+const expectRefusedByRecordPermission = async (response, what) => {
+    const status = response.status();
+    const text = await response.text();
+    const shown = `${status}: ${text.slice(0, 300)}`;
+    expect(status >= 400 && status !== 401, `${what} must be refused (was ${shown})`).toBe(true);
+    let exception;
+    try {
+        exception = JSON.parse(text).exception;
+    } catch {
+        exception = undefined; // not JSON: fails below
+    }
+    expect(exception, `${what} must be refused by the record permission check (was ${shown})`).toBe(RECORD_PERMISSION_EXCEPTION);
+    return text;
+};
 
 const loginAs = async (who, user, { fresh = false } = {}) => await test.step(`Log in as the ${who}`, async () => {
     if (fresh) await getPage().context().clearCookies();
@@ -110,34 +131,32 @@ test.describe('Record access for attachments, comments and change log', () => {
 
         await test.step('Contrast: the narrow role cannot open the record itself', async () => {
             const r = await page.request.get(recordUrl(recordId));
-            expect(isRefused(r.status()), `opening the record must be refused (was ${r.status()})`).toBe(true);
-            expect(await r.text(), 'the refused response must not carry the record').not.toContain(`"id":"${recordId}"`);
+            const text = await expectRefusedByRecordPermission(r, 'opening the record');
+            expect(text, 'the refused response must not carry the record').not.toContain(`"id":"${recordId}"`);
         });
 
         await test.step('Narrow role: attachments, comments and change log are refused', async () => {
             const list = await page.request.get(`${recordUrl(recordId)}/attachments`);
-            expect(isRefused(list.status()), `listing attachments must be refused (was ${list.status()})`).toBe(true);
-            expect(await list.text(), 'the refused listing must not name the attachment').not.toContain('secret.txt');
+            expect(await expectRefusedByRecordPermission(list, 'listing attachments'), 'the refused listing must not name the attachment')
+                .not.toContain('secret.txt');
 
             const dl = await page.request.get(`${recordUrl(recordId)}/attachments/${attachmentId}`);
-            expect(isRefused(dl.status()), `downloading the attachment must be refused (was ${dl.status()})`).toBe(true);
-            expect(await dl.text(), 'the refused download must not carry the file content').not.toContain(SECRET_FILE_CONTENT);
+            expect(await expectRefusedByRecordPermission(dl, 'downloading the attachment'), 'the refused download must not carry the file content')
+                .not.toContain(SECRET_FILE_CONTENT);
 
             const comments = await page.request.get(`${recordUrl(recordId)}/comments`);
-            expect(isRefused(comments.status()), `reading comments must be refused (was ${comments.status()})`).toBe(true);
-            expect(await comments.text(), 'the refused response must not carry the comment').not.toContain(SECRET_COMMENT);
+            expect(await expectRefusedByRecordPermission(comments, 'reading comments'), 'the refused response must not carry the comment')
+                .not.toContain(SECRET_COMMENT);
 
-            const write = await addComment(page, recordId, INTRUDER_COMMENT);
-            expect(isRefused(write.status()), `writing a comment must be refused (was ${write.status()})`).toBe(true);
+            await expectRefusedByRecordPermission(await addComment(page, recordId, INTRUDER_COMMENT), 'writing a comment');
 
-            const upload = await uploadFile(page, recordId, 'intruder.txt', 'intruder-file-must-not-be-stored');
-            expect(isRefused(upload.status()), `uploading a file must be refused (was ${upload.status()})`).toBe(true);
+            await expectRefusedByRecordPermission(
+                await uploadFile(page, recordId, 'intruder.txt', 'intruder-file-must-not-be-stored'), 'uploading a file');
 
-            const log = await page.request.get(`${recordUrl(recordId)}/changeLog`);
-            expect(isRefused(log.status()), `reading the change log must be refused (was ${log.status()})`).toBe(true);
+            await expectRefusedByRecordPermission(await page.request.get(`${recordUrl(recordId)}/changeLog`), 'reading the change log');
 
-            const del = await page.request.delete(`${recordUrl(recordId)}/attachments/${attachmentId}`);
-            expect(isRefused(del.status()), `deleting the attachment must be refused (was ${del.status()})`).toBe(true);
+            await expectRefusedByRecordPermission(
+                await page.request.delete(`${recordUrl(recordId)}/attachments/${attachmentId}`), 'deleting the attachment');
         });
 
         // ---- (3) the normal user still works, and nothing was changed by the refused calls

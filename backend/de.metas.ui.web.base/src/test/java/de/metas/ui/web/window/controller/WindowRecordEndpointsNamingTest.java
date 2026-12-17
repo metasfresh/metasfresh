@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * {@link WindowRecordAccessInterceptor} recognizes a request for a record by the names of the URI template variables.
  * So an endpoint below {@link WindowRestController#ENDPOINT} that names them differently would not be checked.
- * This test looks at all controllers of the webui and fails for such an endpoint.
+ * This test looks at all controllers of this module (package {@code de.metas.ui.web}) and fails for such an endpoint.
  */
 class WindowRecordEndpointsNamingTest
 {
