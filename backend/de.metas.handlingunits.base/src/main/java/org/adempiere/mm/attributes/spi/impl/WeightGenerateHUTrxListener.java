@@ -34,14 +34,19 @@ import de.metas.handlingunits.hutransaction.IHUTrxListener;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_M_HU_Item;
 import de.metas.handlingunits.model.I_M_HU_Trx_Line;
+import de.metas.handlingunits.storage.IHUItemStorage;
+import de.metas.handlingunits.storage.IProductStorage;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.uom.IUOMConversionBL;
+import de.metas.uom.UOMPrecision;
 import de.metas.util.Services;
+import lombok.Builder;
 import lombok.NonNull;
 import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.mm.attributes.AttributeCode;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Product;
 
@@ -50,7 +55,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 /**
- * Aim: in case we are transferring quantity between a document and a HU and we are dealing with a weightable or non weightable product we need to use it's standard weight.
+ * Changes the weights of a VHU when a quantity is transferred between it and a document. Applies only to products with a net weight.
+ * <ul>
+ * <li>The VHU keeps its own net weight per piece. A VHU with a quantity but without a positive weight gets no weight, because its weight is not known.
+ * <li>The weight of the product is used where the VHU does not tell its own weight per piece: it was empty before, it also contains another product,
+ * or the reversal of a document gave a weight back before.
+ * <li>The tare changes by the packaging weight of the product.
+ * </ul>
  *
  * @author tsa
  * @implSpec <a href="http://dewiki908/mediawiki/index.php/06936_Packtischdialog_weights_%28103796014800%29">task</a>
@@ -93,42 +104,154 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 			return;
 		}
 
-		final ProductId productId = ProductId.ofRepoIdOrNull(trxLine.getM_Product_ID());
-		final I_C_UOM weightNetUOM = weightable.getWeightNetUOM();
+		final VHUQtyChange qtyChange = getVHUQtyChange(huContext, trxLine);
+		final boolean isWeightGivenBackByReversal = huContext.isPropertyTrue(IHUContext.PROPERTY_IsWeightGivenBackByReversal);
+		final UOMPrecision weightPrecision = UOMPrecision.ofInt(weightable.getWeightNetUOM().getStdPrecision());
+		final BigDecimal netDelta = toWeightUOM(deltas.getNetDelta(), qtyChange.getProductId(), weightable);
+		final BigDecimal tareDelta = toWeightUOM(deltas.getTareDelta(), qtyChange.getProductId(), weightable);
 
-		// The storage already contains the qty of the trx line.
-		final BigDecimal vhuQtyNew = huContext.getHUStorageFactory()
-				.getStorage(trxLine.getVHU_Item())
-				.getQty(productId, IHUTrxBL.extractUOMOrNull(trxLine));
-		final BigDecimal vhuQtyOld = vhuQtyNew.subtract(trxLine.getQty());
-		// Emptied: the product's weight is taken out even if the result is negative, so that a reversal gets back to the old weight.
-		// Not if the VHU is included in another HU, because the weight is also taken out of that one.
-		final boolean isEmptied = vhuQtyNew.signum() == 0 && handlingUnitsBL.isTopLevel(trxLine.getVHU_Item().getM_HU());
-
-		// Update WeightNet: the VHU keeps its own weight per piece, so a VHU without weight stays without weight.
-		// If it was empty before or is empty now, the product's weight is used.
-		final Quantity netDeltaConv = uomConversionBL.convertQuantityTo(deltas.getNetDelta(), productId, weightNetUOM);
-		final BigDecimal weightNetOld = weightable.getWeightNet();
-		final BigDecimal weightNetNew = vhuQtyOld.signum() == 0 || isEmptied
-				? weightNetOld.add(netDeltaConv.toBigDecimal())
-				: weightNetOld.multiply(vhuQtyNew).divide(vhuQtyOld, weightNetUOM.getStdPrecision(), RoundingMode.HALF_UP);
-		weightable.setWeightNet(isEmptied ? weightNetNew : weightNetNew.max(BigDecimal.ZERO));
-
-		// Update WeightTare by adding the converted tareDelta. It is not proportional to the qty, because it can contain packing materials.
-		// Skipped when the storage does not
-		// carry the WeightTare attribute or when the per-CU packaging contribution is zero
-		// (i.e. product master gross == net, or only one of them is set).
 		// IWeightable does not expose setWeightTare by design (Tare is structural / seeded);
 		// follow AggregateHUTrxListener and write via the attribute storage directly.
-		if (!deltas.getTareDelta().isZero() && weightable.hasWeightTare())
+		final AttributeCode weightNetAttribute = weightable.getWeightNetAttribute();
+		final AttributeCode weightTareAttribute = weightable.getWeightTareAttribute();
+		final boolean isTareChanged = tareDelta.signum() != 0 && weightable.hasWeightTare();
+
+		final BigDecimal weightNetOld = getKnownWeightOrNull(attributeStorage, weightNetAttribute, qtyChange);
+		final BigDecimal weightTareOld = isTareChanged ? getKnownWeightOrNull(attributeStorage, weightTareAttribute, qtyChange) : null;
+
+		final BigDecimal weightNetNew = qtyChange.isOwnWeightPerPieceKnown() && !isWeightGivenBackByReversal
+				? scaleWeight(weightNetOld, qtyChange, weightPrecision)
+				: addWeight(weightNetOld, netDelta);
+		// The emptied VHU takes all its net weight out of the HUs it is included in
+		weightable.setWeightNet(qtyChange.isEmptied() ? BigDecimal.ZERO : weightNetNew);
+
+		// WeightTare is not proportional to the qty, because it can contain packing materials.
+		if (isTareChanged)
 		{
-			final Quantity tareDeltaConv = uomConversionBL.convertQuantityTo(deltas.getTareDelta(), productId, weightNetUOM);
-			final BigDecimal weightTareOld = weightable.getWeightTare();
-			final boolean isTareMissing = vhuQtyOld.signum() != 0 && weightTareOld.signum() <= 0;
-			final BigDecimal weightTareNew = isTareMissing && !isEmptied ? BigDecimal.ZERO : weightTareOld.add(tareDeltaConv.toBigDecimal());
-			attributeStorage.setValue(weightable.getWeightTareAttribute(), isEmptied ? weightTareNew : weightTareNew.max(BigDecimal.ZERO));
+			attributeStorage.setValue(weightTareAttribute, addWeight(weightTareOld, tareDelta));
 			attributeStorage.pushUp();
 		}
+
+		if (qtyChange.isEmptied() && isKeepingWeightDifferenceWhenEmptied(trxLine))
+		{
+			weightable.setWeightNetNoPropagate(computeWeightOfEmptiedVHU(weightNetOld, netDelta));
+			if (isTareChanged)
+			{
+				attributeStorage.setValueNoPropagate(weightTareAttribute, computeWeightOfEmptiedVHU(weightTareOld, tareDelta));
+			}
+		}
+	}
+
+	private BigDecimal toWeightUOM(@NonNull final Quantity weight, @NonNull final ProductId productId, @NonNull final IWeightable weightable)
+	{
+		return uomConversionBL.convertQuantityTo(weight, productId, weightable.getWeightNetUOM()).toBigDecimal();
+	}
+
+	/**
+	 * @return the weight of the VHU before the trx line, or null if it is not known: the VHU has a qty but no positive weight, or it was emptied in that state.
+	 */
+	@Nullable
+	private BigDecimal getKnownWeightOrNull(
+			@NonNull final IAttributeStorage attributeStorage,
+			@NonNull final AttributeCode weightAttribute,
+			@NonNull final VHUQtyChange qtyChange)
+	{
+		final BigDecimal weight = (BigDecimal)attributeStorage.getValue(weightAttribute);
+		if (qtyChange.isEmptyBefore())
+		{
+			// A new VHU can also have no value: there is nothing in it yet, so its weight is zero
+			return weight == null && !qtyChange.isDestroyed() ? BigDecimal.ZERO : weight;
+		}
+		return weight != null && weight.signum() > 0 ? weight : null;
+	}
+
+	/**
+	 * @return the old weight in proportion to the qty; an unknown weight gives zero
+	 */
+	private static BigDecimal scaleWeight(@Nullable final BigDecimal weightOld, @NonNull final VHUQtyChange qtyChange, @NonNull final UOMPrecision weightPrecision)
+	{
+		return weightOld == null
+				? BigDecimal.ZERO
+				: weightOld.multiply(qtyChange.getQtyNew().toBigDecimal())
+				.divide(qtyChange.getQtyOld().toBigDecimal(), weightPrecision.toInt(), RoundingMode.HALF_UP)
+				.max(BigDecimal.ZERO);
+	}
+
+	/**
+	 * @return the old weight plus the delta, never negative; an unknown weight gives zero
+	 */
+	private static BigDecimal addWeight(@Nullable final BigDecimal weightOld, @NonNull final BigDecimal weightDelta)
+	{
+		return weightOld == null ? BigDecimal.ZERO : weightOld.add(weightDelta).max(BigDecimal.ZERO);
+	}
+
+	/**
+	 * An emptied VHU keeps by how much its weight differed from the product's weight, so that a reversal, which adds the product's weight, gets back to the old weight.
+	 * It is negative if the VHU was lighter.
+	 *
+	 * @return null if the old weight was not known, so that a reversal does not calculate one
+	 */
+	@Nullable
+	private static BigDecimal computeWeightOfEmptiedVHU(@Nullable final BigDecimal weightOld, @NonNull final BigDecimal weightDelta)
+	{
+		return weightOld == null ? null : weightOld.add(weightDelta);
+	}
+
+	/**
+	 * @return false for a VHU which stays included in another HU and counts for its weight, i.e. an aggregate VHU. Other emptied VHUs are taken out of their parent.
+	 */
+	private boolean isKeepingWeightDifferenceWhenEmptied(@NonNull final I_M_HU_Trx_Line trxLine)
+	{
+		final I_M_HU_Item vhuItem = trxLine.getVHU_Item();
+		return handlingUnitsBL.isPureVirtual(vhuItem) || handlingUnitsBL.isTopLevel(getVHU(vhuItem));
+	}
+
+	private I_M_HU getVHU(@NonNull final I_M_HU_Item vhuItem)
+	{
+		return handlingUnitsBL.getById(HuId.ofRepoId(vhuItem.getM_HU_ID()));
+	}
+
+	private VHUQtyChange getVHUQtyChange(@NonNull final IHUContext huContext, @NonNull final I_M_HU_Trx_Line trxLine)
+	{
+		final I_M_HU_Item vhuItem = trxLine.getVHU_Item();
+		final ProductId productId = ProductId.ofRepoId(trxLine.getM_Product_ID());
+		final I_C_UOM uom = IHUTrxBL.extractUOMOrNull(trxLine);
+
+		// The storage already contains the qty of the trx line.
+		final IHUItemStorage vhuStorage = huContext.getHUStorageFactory().getStorage(vhuItem);
+		final Quantity qtyNew = Quantity.of(vhuStorage.getQty(productId, uom), uom);
+		final boolean isOtherProductIncluded = vhuStorage.getProductStorages(huContext.getDate())
+				.stream()
+				.map(IProductStorage::getProductId)
+				.anyMatch(otherProductId -> !otherProductId.equals(productId) && !vhuStorage.isEmpty(otherProductId));
+
+		return VHUQtyChange.builder()
+				.productId(productId)
+				.qtyOld(qtyNew.subtract(Quantity.of(trxLine.getQty(), uom)))
+				.qtyNew(qtyNew)
+				.otherProductIncluded(isOtherProductIncluded)
+				.destroyed(handlingUnitsBL.isDestroyed(getVHU(vhuItem)))
+				.build();
+	}
+
+	@Value
+	@Builder
+	private static class VHUQtyChange
+	{
+		@NonNull ProductId productId;
+		@NonNull Quantity qtyOld;
+		@NonNull Quantity qtyNew;
+		boolean otherProductIncluded;
+		boolean destroyed;
+
+		boolean isEmptyBefore() {return qtyOld.isZero() && !otherProductIncluded;}
+
+		boolean isEmptied() {return qtyNew.isZero() && !otherProductIncluded;}
+
+		/**
+		 * With another product in the VHU, the weight of the VHU does not tell the weight of one piece.
+		 */
+		boolean isOwnWeightPerPieceKnown() {return qtyOld.isPositive() && !otherProductIncluded;}
 	}
 
 	/**

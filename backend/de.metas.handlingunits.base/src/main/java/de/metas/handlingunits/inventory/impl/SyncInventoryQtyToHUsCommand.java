@@ -347,10 +347,16 @@ public class SyncInventoryQtyToHUsCommand
 		}
 
 		final IMutableHUContext huContext = huContextFactory.createMutableHUContext();
-		if (huAttributesBL.isHUWeightCalculatedFromProduct(productId, qtyToTransfer.getUOM())
-				&& !isReversalGivingBackWeightOfLine(huContext.getHUAttributeStorageFactory(), inventoryLineRecord, qtyCountMinusBooked))
+		if (huAttributesBL.isHUWeightCalculatedFromProduct(productId, qtyToTransfer.getUOM()))
 		{
-			huContext.setProperty(IHUContext.PROPERTY_AttributesNotTransferred, Weightables.WEIGHT_ATTRIBUTES);
+			if (isReversalGivingBackWeightOfLine(huContext.getHUAttributeStorageFactory(), inventoryLineRecord, qtyCountMinusBooked))
+			{
+				huContext.setProperty(IHUContext.PROPERTY_IsWeightGivenBackByReversal, true);
+			}
+			else
+			{
+				huContext.setProperty(IHUContext.PROPERTY_AttributesNotTransferred, Weightables.WEIGHT_ATTRIBUTES);
+			}
 		}
 		HULoader.of(source, destination)
 				.load(AllocationUtils.builder()

@@ -25,17 +25,23 @@ package de.metas.handlingunits.inventory.impl;
 import de.metas.business.BusinessTestHelper;
 import de.metas.document.engine.DocStatus;
 import de.metas.handlingunits.AbstractHUTestWithSampling;
+import de.metas.handlingunits.allocation.IHUContextProcessor;
 import de.metas.handlingunits.allocation.impl.HUProducerDestination;
 import de.metas.handlingunits.attribute.storage.IAttributeStorage;
 import de.metas.handlingunits.attribute.weightable.IWeightable;
 import de.metas.handlingunits.attribute.weightable.Weightables;
+import de.metas.handlingunits.hutransaction.IHUTrxBL;
 import de.metas.handlingunits.inventory.InventoryService;
 import de.metas.handlingunits.inventory.InventoryTestHelper;
 import de.metas.handlingunits.model.I_M_HU;
+import de.metas.handlingunits.model.I_M_HU_Item;
+import de.metas.handlingunits.model.I_M_HU_PI;
 import de.metas.handlingunits.model.I_M_HU_PI_Attribute;
 import de.metas.handlingunits.model.I_M_Inventory;
 import de.metas.handlingunits.model.I_M_InventoryLine;
 import de.metas.handlingunits.model.X_M_HU;
+import de.metas.handlingunits.model.X_M_HU_Item;
+import de.metas.handlingunits.model.X_M_HU_PI_Version;
 import de.metas.inventory.HUAggregationType;
 import de.metas.inventory.InventoryDocSubType;
 import de.metas.organization.OrgId;
@@ -52,6 +58,7 @@ import org.compiere.model.I_M_AttributeSetInstance;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_Warehouse;
 import org.compiere.util.TimeUtil;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -244,6 +251,180 @@ class SyncInventoryQtyToHUsCommandWeightTest extends AbstractHUTestWithSampling
 		assertWeights(hu, "72", "73.8", "0");
 	}
 
+	/**
+	 * The HU keeps its own weight per piece. The weight of the product is used only if the HU cannot tell its own.
+	 */
+	@Nested
+	class HUWithItsOwnWeight
+	{
+		@ParameterizedTest(name = "HU with net {0}, tare {1}: 120 to {2}")
+		@CsvSource({
+				// HU before: net, tare, qtyCount, counted: net, gross, reversed: net, gross
+				"75, 1.8, 90,  56.25, 57.6,  75, 76.8",
+				"75, 1.8, 150, 93.75, 96,    75, 76.8",
+				"75, 1.8, 0,   3,     3,     75, 76.8",
+				"60, 1.8, 10,  5,     5.15,  60, 61.8", // the weight of 110 pieces of the product is 66 kg, more than the HU has
+				"72, 0,   90,  54,    54,    72, 72",
+		})
+		void keepsItsWeightPerPiece(
+				final String huNet,
+				final String huTare,
+				final String qtyCount,
+				final String netCounted,
+				final String grossCounted,
+				final String netReversed,
+				final String grossReversed)
+		{
+			final I_M_HU hu = createHU();
+			setWeights(hu, huNet, huTare);
+			final int lineAsiId = createASI(null);
+
+			final I_M_InventoryLine countLine = count(hu, "120", qtyCount, lineAsiId, null);
+			assertWeights(hu, netCounted, grossCounted, "0");
+
+			count(hu, qtyCount, "120", lineAsiId, countLine);
+			assertWeights(hu, netReversed, grossReversed, "0");
+		}
+
+		/**
+		 * A weight of zero means that the weight is not known, so none is calculated, not even by the reversal. A negative weight is an error and becomes zero.
+		 */
+		@ParameterizedTest(name = "HU with net {0}, tare {1}: 120 to {2}")
+		@CsvSource({
+				// HU before: net, tare, qtyCount, gross counted, gross reversed
+				"0,   0,   90,  0,    0",
+				"0,   1.8, 90,  1.35, 1.8",
+				"0,   0,   150, 0,    0",
+				"0,   0,   0,   0,    0",
+				"0,   1.8, 0,   0,    1.8",
+				"-18, 1.8, 90,  1.35, 1.8",
+				"-18, 1.8, 150, 2.25, 1.8",
+				"-18, 1.8, 0,   0,    1.8",
+		})
+		void missingWeightStaysMissing(final String huNet, final String huTare, final String qtyCount, final String grossCounted, final String grossReversed)
+		{
+			final I_M_HU hu = createHU();
+			setWeights(hu, huNet, huTare);
+			final int lineAsiId = createASI(null);
+
+			final I_M_InventoryLine countLine = count(hu, "120", qtyCount, lineAsiId, null);
+			assertWeights(hu, "0", grossCounted, "0");
+
+			count(hu, qtyCount, "120", lineAsiId, countLine);
+			assertWeights(hu, "0", grossReversed, "0");
+		}
+
+		/**
+		 * Only the weight after the reversal is checked: which weight the destroyed HU shows meanwhile is not specified.
+		 */
+		@Test
+		void reversingACountToZeroGivesBackTheWeightOfAnHULighterThanItsProductWeight()
+		{
+			final I_M_HU hu = createHU();
+			setWeights(hu, "60", "1.8");
+			final int lineAsiId = createASI(null);
+
+			final I_M_InventoryLine countLine = count(hu, "120", "0", lineAsiId, null);
+			assertThat(load(hu.getM_HU_ID(), I_M_HU.class).getHUStatus()).isEqualTo(X_M_HU.HUSTATUS_Destroyed);
+
+			count(hu, "0", "120", lineAsiId, countLine);
+			assertWeights(hu, "60", "61.8", "0");
+		}
+
+		/**
+		 * The carton has another HU with 60 pieces, 36 kg net and 0.9 kg tare.
+		 */
+		@ParameterizedTest(name = "HU with net {0} in a carton: 120 to {1}")
+		@CsvSource({
+				// HU before: net, qtyCount, carton counted: net, HU reversed: net, gross
+				"75,  0,  36,    75, 76.8",
+				"72,  0,  36,    72, 73.8",
+				"10,  0,  36,    10, 11.8",
+				"0,   0,  36,    0,  1.8",
+				"75,  90, 92.25, 75, 76.8",
+				"0,   90, 36,    0,  1.8",
+		})
+		void insideCarton(final String huNet, final String qtyCount, final String cartonNetCounted, final String netReversed, final String grossReversed)
+		{
+			final I_M_HU carton = createCarton("60");
+			final I_M_HU hu = createHU();
+			setWeights(hu, huNet, "1.8");
+			moveToCarton(hu, carton);
+			assertThat(getWeightNet(carton)).as("WeightNet of the carton before").isEqualByComparingTo(new BigDecimal(huNet).add(new BigDecimal("36")));
+			final int lineAsiId = createASI(null);
+
+			final I_M_InventoryLine countLine = count(hu, "120", qtyCount, lineAsiId, null);
+			final IWeightable cartonWeights = Weightables.wrap(getAttributeStorage(carton));
+			assertThat(cartonWeights.getWeightNet()).as("WeightNet of the carton").isEqualByComparingTo(cartonNetCounted);
+			assertThat(cartonWeights.getWeightGross()).as("WeightGross of the carton").isEqualByComparingTo(cartonWeights.getWeightNet().add(cartonWeights.getWeightTareTotal()));
+
+			count(hu, qtyCount, "120", lineAsiId, countLine);
+			assertWeights(hu, netReversed, grossReversed, "0");
+		}
+
+		/**
+		 * The HU has also 50 pieces of another product with 0.2 kg each, so its weight does not tell the weight per piece of the counted product.
+		 */
+		@ParameterizedTest(name = "HU with two products and net {0}: 120 to {1}")
+		@CsvSource({
+				// HU before: net, qtyCount, counted: net, reversed: net
+				"82,  60,  46,  82",
+				"82,  180, 118, 82",
+				"82,  0,   10,  82",
+				"0,   60,  0,   0",
+				"0,   0,   0,   0",
+				"-18, 60,  0,   0",
+		})
+		void withTwoProducts(final String huNet, final String qtyCount, final String netCounted, final String netReversed)
+		{
+			final I_M_Product otherProduct = BusinessTestHelper.createProduct("otherProduct", uomKg);
+			otherProduct.setWeight(new BigDecimal("0.2"));
+			save(otherProduct);
+
+			final I_M_HU hu = createHU();
+			final int lineAsiId = createASI(null);
+			count(otherProduct, hu, "0", "50", lineAsiId, null);
+			assertThat(getWeightNet(hu)).as("WeightNet of both products").isEqualByComparingTo("82");
+			setWeights(hu, huNet, "1.8");
+
+			final I_M_InventoryLine countLine = count(hu, "120", qtyCount, lineAsiId, null);
+			assertThat(load(hu.getM_HU_ID(), I_M_HU.class).getHUStatus()).isEqualTo(X_M_HU.HUSTATUS_Active);
+			assertThat(getWeightNet(hu)).as("WeightNet counted").isEqualByComparingTo(netCounted);
+
+			count(hu, qtyCount, "120", lineAsiId, countLine);
+			assertThat(getWeightNet(hu)).as("WeightNet reversed").isEqualByComparingTo(netReversed);
+		}
+
+		private I_M_HU createCarton(final String qty)
+		{
+			final I_M_HU_PI cartonPI = helper.createHUDefinition("carton", X_M_HU_PI_Version.HU_UNITTYPE_TransportUnit);
+			helper.assignProduct(helper.createHU_PI_Item_Material(cartonPI), ProductId.ofRepoId(product.getM_Product_ID()), new BigDecimal("500"), uomKg);
+
+			final HUProducerDestination producer = HUProducerDestination.of(cartonPI);
+			producer.setLocatorId(defaultLocatorId);
+			producer.setHUStatus(X_M_HU.HUSTATUS_Active);
+			helper.load(producer, ProductId.ofRepoId(product.getM_Product_ID()), new BigDecimal(qty), uomKg);
+			return producer.getSingleCreatedHU().orElseThrow(() -> new IllegalStateException("no carton"));
+		}
+
+		private void moveToCarton(final I_M_HU hu, final I_M_HU carton)
+		{
+			final IHUTrxBL huTrxBL = Services.get(IHUTrxBL.class);
+			final I_M_HU_Item cartonItem = POJOLookupMap.get().getFirstOnly(I_M_HU_Item.class,
+					item -> item.getM_HU_ID() == carton.getM_HU_ID() && X_M_HU_Item.ITEMTYPE_Material.equals(item.getItemType()));
+			huTrxBL.createHUContextProcessorExecutor(helper.createMutableHUContextOutOfTransaction())
+					.run(huContext -> {
+						huTrxBL.setParentHU(huContext, cartonItem, load(hu.getM_HU_ID(), I_M_HU.class));
+						return IHUContextProcessor.NULL_RESULT;
+					});
+		}
+
+		private BigDecimal getWeightNet(final I_M_HU hu)
+		{
+			return Weightables.wrap(getAttributeStorage(hu)).getWeightNet();
+		}
+	}
+
 	private I_M_HU_PI_Attribute getPIAttribute(final I_M_Attribute attribute)
 	{
 		return POJOLookupMap.get().getFirstOnly(I_M_HU_PI_Attribute.class, piAttribute -> piAttribute.getM_Attribute_ID() == attribute.getM_Attribute_ID());
@@ -320,6 +501,17 @@ class SyncInventoryQtyToHUsCommandWeightTest extends AbstractHUTestWithSampling
 			final int asiId,
 			@Nullable final I_M_InventoryLine reversalOf)
 	{
+		return count(product, hu, qtyBook, qtyCount, asiId, reversalOf);
+	}
+
+	private I_M_InventoryLine count(
+			final I_M_Product countedProduct,
+			final I_M_HU hu,
+			final String qtyBook,
+			final String qtyCount,
+			final int asiId,
+			@Nullable final I_M_InventoryLine reversalOf)
+	{
 		final I_M_Inventory inventory = newInstance(I_M_Inventory.class);
 		inventory.setAD_Org_ID(orgId.getRepoId());
 		inventory.setC_DocType_ID(InventoryTestHelper.createDocType(InventoryDocSubType.SingleHUInventory.toDocBaseAndSubType()).getRepoId());
@@ -331,7 +523,7 @@ class SyncInventoryQtyToHUsCommandWeightTest extends AbstractHUTestWithSampling
 		final I_M_InventoryLine line = newInstance(I_M_InventoryLine.class);
 		line.setAD_Org_ID(orgId.getRepoId());
 		line.setM_Inventory_ID(inventory.getM_Inventory_ID());
-		line.setM_Product_ID(product.getM_Product_ID());
+		line.setM_Product_ID(countedProduct.getM_Product_ID());
 		line.setC_UOM_ID(uomKg.getC_UOM_ID());
 		line.setM_Locator_ID(defaultLocatorId.getRepoId());
 		line.setM_AttributeSetInstance_ID(asiId);

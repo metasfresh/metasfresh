@@ -51,6 +51,12 @@ public interface IHUContext extends IContextAware
 	 */
 	String PROPERTY_AttributesNotTransferred = "AttributesNotTransferred";
 
+	/**
+	 * {@link Boolean} flag: the document is a reversal whose weight attributes are transferred to the HU.
+	 * So when the transaction listeners run, the weight of the HU already contains the weight of the document and does not tell the HU's own weight per piece.
+	 */
+	String PROPERTY_IsWeightGivenBackByReversal = "IsWeightGivenBackByReversal";
+
 	String PROPERTY_AttributeTrxCandidates = "PROPERTY_AttributeTrxCandidates";
 
 	String PROPERTY_IsReceiptReversal = "IsReceiptReversal";
