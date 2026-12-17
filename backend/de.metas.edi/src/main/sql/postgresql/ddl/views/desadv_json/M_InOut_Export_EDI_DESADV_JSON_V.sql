@@ -7,7 +7,7 @@ SELECT io.m_inout_id,
        -- A consolidated shipment links to N DESADVs via edi_desadv_m_inout; view emits N rows.
        d.edi_desadv_id AS edi_desadv_id,
        JSON_BUILD_OBJECT('metasfresh_DESADV', JSONB_BUILD_OBJECT(
-               'Version', '0.2',
+               'Version', '0.3',
                -- EdiDesadvRecipientGLN resolved from C_BPartner_EDI_Setting via LATERAL:
                -- lowest SeqNo (then lowest ID) among active rows matching the doc's partner+location
                -- (exact-location OR partner-default), mirroring Java EDIBPartnerConfigMap.resolve.
@@ -42,8 +42,16 @@ SELECT io.m_inout_id,
                -- legacy CCTOP XML export (M_InOut_Desadv_V) and is per-DESADV (correct for consolidated
                -- shipments), unlike io.movementdate which is the single shipment-wide goods-movement date.
                'MovementDate', d.movementdate,
-               'POReference', COALESCE(d.poreference, io.poreference),
-               'Packings', "de.metas.edi".get_desadv_packs_json_fn(d.edi_desadv_id, io.m_inout_id),
+               -- Header order reference + flag are derived from the emitted line JSON, so header and lines cannot disagree:
+               -- the one common non-empty line reference; null if the lines carry two or more; else the DESADV's / shipment's reference.
+               'Order_POReference', CASE
+                                        WHEN line_refs.ref_count = 1 THEN line_refs.ref
+                                        WHEN line_refs.ref_count > 1 THEN NULL
+                                        ELSE COALESCE(d.poreference, io.poreference)
+                                    END,
+               -- true iff there is one common line reference and every line with an order that carries it has the flag true
+               'Order_IsPOReferenceBuyerOrderNo', (line_refs.ref_count = 1 AND COALESCE(line_refs.all_flags_true, FALSE)),
+               'Packings', fn.packs,
                'Currency', COALESCE(curr.currency_json, '{}'::jsonb),
                'InvoicableQtyBasedOn', (SELECT edl_ib.invoicableqtybasedon
                                 FROM edi_desadvline edl_ib
@@ -52,7 +60,7 @@ SELECT io.m_inout_id,
                                 ORDER BY edl_ib.line
                                 LIMIT 1),
                'DeliveryViaRule', COALESCE(d.deliveryviarule, io.deliveryviarule),
-               'DesadvLineWithNoPacking', "de.metas.edi".get_desadv_lines_no_pack_json_fn(d.edi_desadv_id, io.m_inout_id),
+               'DesadvLineWithNoPacking', fn.nopack,
                'M_InOut_ID', io.m_inout_id,
                'DatePromised', o.datepromised)
        ) as embedded_json
@@ -75,6 +83,25 @@ SELECT io.m_inout_id,
                              ORDER BY s.seqno, s.c_bpartner_edi_setting_id
                              LIMIT 1
                          ) edi_setting ON TRUE
+                         -- Packings and lines without packing, computed once; the same arrays are emitted below
+                         LEFT JOIN LATERAL (
+                             SELECT "de.metas.edi".get_desadv_packs_json_fn(d.edi_desadv_id, io.m_inout_id)         AS packs,
+                                    "de.metas.edi".get_desadv_lines_no_pack_json_fn(d.edi_desadv_id, io.m_inout_id) AS nopack
+                         ) fn ON TRUE
+                         -- order references of all emitted lines: packs[*].LineItems[*].DesadvLine and nopack[*].DesadvLine
+                         LEFT JOIN LATERAL (
+                             SELECT COUNT(DISTINCT NULLIF(TRIM(l.line ->> 'Order_POReference'), ''))                      AS ref_count,
+                                    MIN(NULLIF(TRIM(l.line ->> 'Order_POReference'), ''))                                 AS ref,
+                                    BOOL_AND((l.line ->> 'Order_IsPOReferenceBuyerOrderNo')::boolean)
+                                    FILTER (WHERE l.line ->> 'OrderDocumentNo' IS NOT NULL
+                                                  AND NULLIF(TRIM(l.line ->> 'Order_POReference'), '') IS NOT NULL)       AS all_flags_true
+                             FROM (SELECT li -> 'DesadvLine' AS line
+                                   FROM JSONB_ARRAY_ELEMENTS(fn.packs) pack,
+                                        JSONB_ARRAY_ELEMENTS(pack -> 'LineItems') li
+                                   UNION ALL
+                                   SELECT np -> 'DesadvLine' AS line
+                                   FROM JSONB_ARRAY_ELEMENTS(fn.nopack) np) l
+                         ) line_refs ON TRUE
     -- Joins for other lookup objects
                          LEFT JOIN "de.metas.edi".edi_currency_object_v curr ON curr.c_currency_id = d.c_currency_id
                          LEFT JOIN "de.metas.edi".edi_bpartner_object_v bp_buyer ON bp_buyer.c_bpartner_id = d.c_bpartner_id
