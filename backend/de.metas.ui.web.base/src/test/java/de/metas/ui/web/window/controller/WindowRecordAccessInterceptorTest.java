@@ -15,6 +15,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerMapping;
 
+import javax.servlet.DispatcherType;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.util.Map;
@@ -116,6 +117,47 @@ class WindowRecordAccessInterceptorTest
 
 		verify(userSession).assertLoggedIn();
 		verifyNoMoreInteractions(documentCollection);
+	}
+
+	/** {@code -1} is the other way to write "new record". */
+	@Test
+	void newRecord_writtenAsMinusOne_onlyLoginIsChecked()
+	{
+		assertThat(preHandle(ImmutableMap.of("windowId", "143", "documentId", "-1"))).isTrue();
+
+		verify(userSession).assertLoggedIn();
+		verifyNoMoreInteractions(documentCollection);
+	}
+
+	@Test
+	void asyncDispatch_notCheckedAgain()
+	{
+		final HttpServletRequest request = mock(HttpServletRequest.class);
+		when(request.getDispatcherType()).thenReturn(DispatcherType.ASYNC);
+		when(request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE)).thenReturn(ImmutableMap.of("windowId", "143", "documentId", "1000123"));
+
+		assertThat(interceptor.preHandle(request, mock(HttpServletResponse.class), mock(HandlerMethod.class))).isTrue();
+
+		verifyNoMoreInteractions(userSession, documentCollection);
+	}
+
+	@Test
+	void handlerIsNotAControllerMethod_notChecked()
+	{
+		final HttpServletRequest request = mock(HttpServletRequest.class);
+		when(request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE)).thenReturn(ImmutableMap.of("windowId", "143", "documentId", "1000123"));
+
+		assertThat(interceptor.preHandle(request, mock(HttpServletResponse.class), new Object())).isTrue();
+
+		verifyNoMoreInteractions(userSession, documentCollection);
+	}
+
+	@Test
+	void requestWithoutPathVariables_notChecked()
+	{
+		assertThat(interceptor.preHandle(mock(HttpServletRequest.class), mock(HttpServletResponse.class), mock(HandlerMethod.class))).isTrue();
+
+		verifyNoMoreInteractions(userSession, documentCollection);
 	}
 
 	@Test

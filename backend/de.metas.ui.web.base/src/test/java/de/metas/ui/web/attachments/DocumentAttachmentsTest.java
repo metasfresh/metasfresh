@@ -38,6 +38,7 @@ import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.util.Env;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -61,68 +62,76 @@ class DocumentAttachmentsTest
 		attachmentEntryService = AttachmentEntryService.createInstanceForUnitTesting();
 	}
 
-	@Test
-	void getEntry_attachmentOfTheDocument()
+	@Nested
+	class GetEntry
 	{
-		final I_C_BPartner bpartner = createBPartner();
-		final AttachmentEntry attachmentEntry = attachmentEntryService.createNewAttachment(bpartner, "file.txt", "data".getBytes());
+		@Test
+		void attachmentOfTheDocument()
+		{
+			final I_C_BPartner bpartner = createBPartner();
+			final AttachmentEntry attachmentEntry = attachmentEntryService.createNewAttachment(bpartner, "file.txt", "data".getBytes());
 
-		final IDocumentAttachmentEntry entry = documentAttachmentsOf(bpartner).getEntry(attachmentDocumentId(attachmentEntry));
+			final IDocumentAttachmentEntry entry = documentAttachmentsOf(bpartner).getEntry(attachmentDocumentId(attachmentEntry));
 
-		assertThat(entry.getId()).isEqualTo(attachmentDocumentId(attachmentEntry));
-		assertThat(entry.getFilename()).isEqualTo("file.txt");
+			assertThat(entry.getId()).isEqualTo(attachmentDocumentId(attachmentEntry));
+			assertThat(entry.getFilename()).isEqualTo("file.txt");
+		}
+
+		@Test
+		void attachmentOfAnotherRecord_isNotFound()
+		{
+			final I_C_BPartner bpartner = createBPartner();
+			final I_C_BPartner otherBPartner = createBPartner();
+			final AttachmentEntry otherAttachmentEntry = attachmentEntryService.createNewAttachment(otherBPartner, "secret.pdf", "secret".getBytes());
+
+			final DocumentAttachments documentAttachments = documentAttachmentsOf(bpartner);
+			final DocumentId otherAttachmentDocumentId = attachmentDocumentId(otherAttachmentEntry);
+
+			assertThatThrownBy(() -> documentAttachments.getEntry(otherAttachmentDocumentId))
+					.isInstanceOf(EntityNotFoundException.class);
+		}
+
+		@Test
+		void attachmentWhichDoesNotExist_isNotFound()
+		{
+			final DocumentAttachments documentAttachments = documentAttachmentsOf(createBPartner());
+			final DocumentId notExistingId = DocumentId.ofString(DocumentAttachments.ID_PREFIX_Attachment + "_99999999");
+
+			assertThatThrownBy(() -> documentAttachments.getEntry(notExistingId))
+					.isInstanceOf(EntityNotFoundException.class);
+		}
 	}
 
-	@Test
-	void getEntry_attachmentOfAnotherRecord_isNotFound()
+	@Nested
+	class DeleteEntry
 	{
-		final I_C_BPartner bpartner = createBPartner();
-		final I_C_BPartner otherBPartner = createBPartner();
-		final AttachmentEntry otherAttachmentEntry = attachmentEntryService.createNewAttachment(otherBPartner, "secret.pdf", "secret".getBytes());
+		@Test
+		void attachmentOfAnotherRecord_isNotFoundAndStaysAttached()
+		{
+			final I_C_BPartner bpartner = createBPartner();
+			final I_C_BPartner otherBPartner = createBPartner();
+			final AttachmentEntry otherAttachmentEntry = attachmentEntryService.createNewAttachment(otherBPartner, "secret.pdf", "secret".getBytes());
 
-		final DocumentAttachments documentAttachments = documentAttachmentsOf(bpartner);
-		final DocumentId otherAttachmentDocumentId = attachmentDocumentId(otherAttachmentEntry);
+			final DocumentAttachments documentAttachments = documentAttachmentsOf(bpartner);
+			final DocumentId otherAttachmentDocumentId = attachmentDocumentId(otherAttachmentEntry);
 
-		assertThatThrownBy(() -> documentAttachments.getEntry(otherAttachmentDocumentId))
-				.isInstanceOf(EntityNotFoundException.class);
-	}
+			assertThatThrownBy(() -> documentAttachments.deleteEntry(otherAttachmentDocumentId))
+					.isInstanceOf(EntityNotFoundException.class);
+			assertThat(attachmentEntryService.getByReferencedRecord(otherBPartner))
+					.extracting(AttachmentEntry::getId)
+					.containsExactly(otherAttachmentEntry.getId());
+		}
 
-	@Test
-	void getEntry_attachmentWhichDoesNotExist_isNotFound()
-	{
-		final DocumentAttachments documentAttachments = documentAttachmentsOf(createBPartner());
-		final DocumentId notExistingId = DocumentId.ofString(DocumentAttachments.ID_PREFIX_Attachment + "_99999999");
+		@Test
+		void attachmentOfTheDocument()
+		{
+			final I_C_BPartner bpartner = createBPartner();
+			final AttachmentEntry attachmentEntry = attachmentEntryService.createNewAttachment(bpartner, "file.txt", "data".getBytes());
 
-		assertThatThrownBy(() -> documentAttachments.getEntry(notExistingId))
-				.isInstanceOf(EntityNotFoundException.class);
-	}
+			documentAttachmentsOf(bpartner).deleteEntry(attachmentDocumentId(attachmentEntry));
 
-	@Test
-	void deleteEntry_attachmentOfAnotherRecord_isNotFoundAndStaysAttached()
-	{
-		final I_C_BPartner bpartner = createBPartner();
-		final I_C_BPartner otherBPartner = createBPartner();
-		final AttachmentEntry otherAttachmentEntry = attachmentEntryService.createNewAttachment(otherBPartner, "secret.pdf", "secret".getBytes());
-
-		final DocumentAttachments documentAttachments = documentAttachmentsOf(bpartner);
-		final DocumentId otherAttachmentDocumentId = attachmentDocumentId(otherAttachmentEntry);
-
-		assertThatThrownBy(() -> documentAttachments.deleteEntry(otherAttachmentDocumentId))
-				.isInstanceOf(EntityNotFoundException.class);
-		assertThat(attachmentEntryService.getByReferencedRecord(otherBPartner))
-				.extracting(AttachmentEntry::getId)
-				.containsExactly(otherAttachmentEntry.getId());
-	}
-
-	@Test
-	void deleteEntry_attachmentOfTheDocument()
-	{
-		final I_C_BPartner bpartner = createBPartner();
-		final AttachmentEntry attachmentEntry = attachmentEntryService.createNewAttachment(bpartner, "file.txt", "data".getBytes());
-
-		documentAttachmentsOf(bpartner).deleteEntry(attachmentDocumentId(attachmentEntry));
-
-		assertThat(attachmentEntryService.getByReferencedRecord(bpartner)).isEmpty();
+			assertThat(attachmentEntryService.getByReferencedRecord(bpartner)).isEmpty();
+		}
 	}
 
 	private static I_C_BPartner createBPartner()

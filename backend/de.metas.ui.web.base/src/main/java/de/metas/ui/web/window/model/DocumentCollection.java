@@ -55,6 +55,7 @@ import de.metas.ui.web.window.descriptor.DocumentFieldDescriptor;
 import de.metas.ui.web.window.descriptor.factory.DocumentDescriptorFactory;
 import de.metas.ui.web.window.events.DocumentWebsocketPublisher;
 import de.metas.ui.web.window.exceptions.DocumentNotFoundException;
+import de.metas.ui.web.window.exceptions.DocumentPermissionException;
 import de.metas.ui.web.window.exceptions.InvalidDocumentPathException;
 import de.metas.ui.web.window.invalidation.DocumentToInvalidate;
 import de.metas.ui.web.window.invalidation.IncludedDocumentToInvalidate;
@@ -244,16 +245,18 @@ public class DocumentCollection
 	/**
 	 * Asserts that the current user is allowed to view the given root document,
 	 * i.e. has read access to its window and view access to its underlying record (client, org and record level).
-	 * <p>
-	 * To be used by endpoints which address a document's related data (e.g. attachments, comments) by the document's path,
-	 * without going through this collection to fetch the document itself.
 	 *
 	 * @throws DocumentNotFoundException if the document does not exist
-	 * @throws de.metas.ui.web.window.exceptions.DocumentPermissionException if the user is not allowed to view the document
+	 * @throws DocumentPermissionException if the user is not allowed to view the document
 	 */
 	public void assertCanViewRootDocument(@NonNull final DocumentPath documentPath)
 	{
-		forRootDocumentReadonly(documentPath, rootDocument -> null);
+		final Document rootDocument = getOrLoadDocument(DocumentKey.ofRootDocumentPath(documentPath.getRootDocumentPath()));
+
+		try (@SuppressWarnings("unused") final IAutoCloseable readLock = rootDocument.lockForReading())
+		{
+			DocumentPermissionsHelper.assertCanView(rootDocument, UserSession.getCurrentPermissions());
+		}
 	}
 
 	public <R> R forDocumentWritable(

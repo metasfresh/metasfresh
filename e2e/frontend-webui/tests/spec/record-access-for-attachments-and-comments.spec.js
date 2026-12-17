@@ -5,7 +5,7 @@ import { Backend } from '../utils/Backend';
 import { LoginPage } from '../utils/pages/LoginPage';
 import { DashboardPage } from '../utils/pages/DashboardPage';
 import { getPage } from '../utils/common';
-import { BUSINESS_PARTNER_WINDOW_ID } from '../utils/WindowIds';
+import { BUSINESS_PARTNER_WINDOW_ID, PRODUCT_WINDOW_ID } from '../utils/WindowIds';
 import { WEBAPI_BASE_URL } from '../utils/WebAPIValidation';
 
 /**
@@ -19,16 +19,20 @@ import { WEBAPI_BASE_URL } from '../utils/WebAPIValidation';
  *
  * Record: a business partner created through the masterdata API, with one attachment and one comment.
  *
- * Role without access to the record: a new role gets access to all windows, so the role is created with
- * `windowsWithoutAccess: [business partner window]`, and with `includedRoles: []` because the default included
- * role (WebUI) has access to that window.
+ * Role without access to the record: the role is created with `windowsWithoutAccess: [business partner window]`
+ * (see JsonCreateRoleRequest) and with `includedRoles: []`, because the default included role (WebUI) has access
+ * to that window. So the spec covers a record the role cannot open because of the window; a record that is
+ * refused because of its organization is not covered here.
+ *
+ * A second business partner checks that an attachment can be fetched and deleted only through its own record.
  */
 
 const H = { 'Content-Type': 'application/json' };
 const SECRET_FILE_CONTENT = 'secret-attachment-content-record-access-spec';
 const SECRET_COMMENT = 'secret-comment-record-access-spec';
 const INTRUDER_COMMENT = 'intruder-comment-must-not-be-stored';
-const isRefused = (status) => status >= 400;
+// refused by the permission check; 401 would mean that the caller was not logged in at all
+const isRefused = (status) => status >= 400 && status !== 401;
 
 const loginAs = async (who, user, { fresh = false } = {}) => await test.step(`Log in as the ${who}`, async () => {
     if (fresh) await getPage().context().clearCookies();
@@ -61,7 +65,7 @@ test.describe('Record access for attachments, comments and change log', () => {
                     normalUser: { language }, // default role: WebUI
                     narrowUser: { language, role: 'narrow' },
                 },
-                bpartners: { bp1: {} },
+                bpartners: { bp1: {}, bp2: {} },
                 roles: {
                     narrow: {
                         name: 'NoRecordAccess',
@@ -74,6 +78,7 @@ test.describe('Record access for attachments, comments and change log', () => {
         const { normalUser, narrowUser } = masterdata.login;
         expect(normalUser && narrowUser, 'masterdata must return both users').toBeTruthy();
         const recordId = String(masterdata.bpartners.bp1.id);
+        const otherRecordId = String(masterdata.bpartners.bp2.id);
 
         // ---- (1) the normal user prepares the record: one attachment, one comment
         let attachmentId;
@@ -90,8 +95,22 @@ test.describe('Record access for attachments, comments and change log', () => {
             expect(attachmentId, 'the attachment has an id').toBeTruthy();
         });
 
+        await test.step('The attachment is reachable through its own record only', async () => {
+            const viaOther = await page.request.get(`${recordUrl(otherRecordId)}/attachments/${attachmentId}`);
+            expect(viaOther.status(), 'fetching it through another record is "not found"').toBe(404);
+            expect(await viaOther.text(), 'the response must not carry the file content').not.toContain(SECRET_FILE_CONTENT);
+
+            const deleteViaOther = await page.request.delete(`${recordUrl(otherRecordId)}/attachments/${attachmentId}`);
+            expect(isRefused(deleteViaOther.status()), `deleting it through another record must be refused (was ${deleteViaOther.status()})`).toBe(true);
+        });
+
         // ---- (2) the narrow-role user: everything is refused, nothing changes
         await loginAs('user of a role without access to the record', narrowUser, { fresh: true });
+        await test.step('The narrow-role user is logged in and can work in another window', async () => {
+            const layout = await page.request.get(`${WEBAPI_BASE_URL}/window/${PRODUCT_WINDOW_ID}/layout`);
+            expect(layout.ok(), `the layout of another window is served (status ${layout.status()})`).toBe(true);
+        });
+
         await test.step('Contrast: the narrow role cannot open the record itself', async () => {
             const r = await page.request.get(recordUrl(recordId));
             expect(isRefused(r.status()), `opening the record must be refused (was ${r.status()})`).toBe(true);
@@ -119,6 +138,9 @@ test.describe('Record access for attachments, comments and change log', () => {
 
             const log = await page.request.get(`${recordUrl(recordId)}/changeLog`);
             expect(isRefused(log.status()), `reading the change log must be refused (was ${log.status()})`).toBe(true);
+
+            const del = await page.request.delete(`${recordUrl(recordId)}/attachments/${attachmentId}`);
+            expect(isRefused(del.status()), `deleting the attachment must be refused (was ${del.status()})`).toBe(true);
         });
 
         // ---- (3) the normal user still works, and nothing was changed by the refused calls
