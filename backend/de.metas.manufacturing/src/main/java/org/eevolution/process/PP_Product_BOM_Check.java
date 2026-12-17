@@ -52,7 +52,7 @@ public class PP_Product_BOM_Check extends JavaProcess implements IProcessPrecond
 	private final transient IProductBOMDAO productBOMDAO = Services.get(IProductBOMDAO.class);
 	private final transient IProductBL productBL = Services.get(IProductBL.class);
 	private final transient ITrxManager trxManager = Services.get(ITrxManager.class);
-	private final transient ReceiveAsIssuedService receiveAsIssuedService = new ReceiveAsIssuedService();
+	@NonNull private final transient ReceiveAsIssuedService receiveAsIssuedService = ReceiveAsIssuedService.newInstance();
 
 	@Param(parameterName = I_M_Product.COLUMNNAME_M_Product_Category_ID, mandatory = false)
 	private int p_M_Product_Category_ID;

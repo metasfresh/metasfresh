@@ -3,6 +3,7 @@ package de.metas.material.planning.pporder;
 import de.metas.business.BusinessTestHelper;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
+import de.metas.quantity.Quantitys;
 import de.metas.uom.CreateUOMConversionRequest;
 import de.metas.uom.IUOMConversionDAO;
 import de.metas.uom.UOMPrecision;
@@ -48,7 +49,7 @@ class ReceiveAsIssuedQtyCalculatorTest
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
-		service = new ReceiveAsIssuedService();
+		service = ReceiveAsIssuedService.newInstance();
 		kg = BusinessTestHelper.createUomKg();
 		pce = BusinessTestHelper.createUomPCE();
 		stk = BusinessTestHelper.createUOM("Stk", 0);
@@ -237,20 +238,22 @@ class ReceiveAsIssuedQtyCalculatorTest
 	@Test
 	void manySmallIssuesInPieces_roundedOnceOnTheCumulativeTotal()
 	{
-		// 1 PCE = 0.0004 kg: each issue of 1 PCE converted on its own would round to 0.000 kg at the precision of kg (3);
-		// the cumulative 5000 PCE = 2 kg, so 2 * 10 / 4 (4 kg per finished good) = 5 kg
+		// 1 PCE = 0.0004 kg. Each issue is 1 PCE (MovementQty scale 0): converted on its own it would round to 0.000 kg at the precision of kg (3).
+		// 2500 issues = 1 kg, so 1 * 10 / 4 (4 kg per finished good) = 2.5 kg
 		conversion(cheesePceProductId, pce, kg, "0.0004");
 		final ReceiveAsIssuedLine cheese = line(RAW1, cheesePceProductId, BOMComponentType.Component, "10000", pce, false);
-		final Quantity issuedInKg = service.getUomConverter().convertQuantityTo(
-				Quantity.of(new BigDecimal("5000"), pce), cheesePceProductId, UomId.ofRepoId(kg.getC_UOM_ID()));
-		assertQty(issuedInKg, "2");
-		assertQty(calc(cp("-10"), Collections.singletonMap(RAW1, issuedInKg), "0", cheese).build().computeQtyToReceiveNow(), "5.000");
+		final UomId kgId = UomId.ofRepoId(kg.getC_UOM_ID());
 
-		// one issue of 1.0000 PCE converted on its own keeps the scale of its quantity: no rounding to 0.001 / 0.000 kg before the total is rounded
-		final Quantity onePiece = service.getUomConverter().convertQuantityTo(
-				Quantity.of(new BigDecimal("1.0000"), pce), cheesePceProductId, UomId.ofRepoId(kg.getC_UOM_ID()));
-		assertQty(onePiece, "0.0004");
-		assertThat(onePiece.toBigDecimal().scale()).isGreaterThanOrEqualTo(4);
+		final Quantity onePiece = service.getUomConverter().convertQuantityTo(Quantity.of(BigDecimal.ONE, pce), cheesePceProductId, kgId);
+		assertThat(onePiece.toBigDecimal()).isEqualByComparingTo("0.0004");
+
+		Quantity issuedInKg = Quantitys.zero(kgId);
+		for (int i = 0; i < 2500; i++)
+		{
+			issuedInKg = issuedInKg.add(service.getUomConverter().convertQuantityTo(Quantity.of(BigDecimal.ONE, pce), cheesePceProductId, kgId));
+		}
+		assertThat(issuedInKg.toBigDecimal()).isEqualByComparingTo("1");
+		assertQty(calc(cp("-10"), Collections.singletonMap(RAW1, issuedInKg), "0", cheese).build().computeQtyToReceiveNow(), "2.500");
 	}
 
 	@Test

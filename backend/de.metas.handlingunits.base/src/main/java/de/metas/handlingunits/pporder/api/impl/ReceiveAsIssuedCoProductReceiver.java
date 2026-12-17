@@ -28,7 +28,6 @@ import com.google.common.collect.ImmutableSetMultimap;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.IHUAssignmentDAO;
 import de.metas.handlingunits.IHandlingUnitsBL;
-import de.metas.handlingunits.IHandlingUnitsDAO;
 import de.metas.handlingunits.IMutableHUContext;
 import de.metas.handlingunits.attribute.storage.IAttributeStorage;
 import de.metas.handlingunits.attribute.weightable.IWeightable;
@@ -52,6 +51,7 @@ import de.metas.uom.UomId;
 import de.metas.util.Services;
 import lombok.Builder;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import org.adempiere.exceptions.NoUOMConversionException;
 import org.adempiere.model.PlainContextAware;
@@ -70,7 +70,6 @@ import org.eevolution.model.I_PP_Order;
 import org.eevolution.model.I_PP_Order_BOMLine;
 
 import javax.annotation.Nullable;
-import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -83,20 +82,39 @@ import java.util.Map;
  * <p>
  * Runs in the caller's (thread-inherited) transaction, so a failing receipt fails the issue.
  */
+@RequiredArgsConstructor
 public class ReceiveAsIssuedCoProductReceiver
 {
-	private final IPPOrderBOMBL ppOrderBOMBL = Services.get(IPPOrderBOMBL.class);
-	private final IPPOrderBL ppOrderBL = Services.get(IPPOrderBL.class);
-	private final IHUPPOrderBL huPPOrderBL = Services.get(IHUPPOrderBL.class);
-	private final IHUPPOrderQtyBL huPPOrderQtyBL = Services.get(IHUPPOrderQtyBL.class);
-	private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
-	private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
-	private final IHUAssignmentDAO huAssignmentDAO = Services.get(IHUAssignmentDAO.class);
-	private final IProductBL productBL = Services.get(IProductBL.class);
-	private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
-	private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
-	private final IPPCostCollectorDAO ppCostCollectorDAO = Services.get(IPPCostCollectorDAO.class);
-	private final ReceiveAsIssuedService receiveAsIssuedService = new ReceiveAsIssuedService();
+	@NonNull private final IPPOrderBOMBL ppOrderBOMBL;
+	@NonNull private final IPPOrderBL ppOrderBL;
+	@NonNull private final IHUPPOrderBL huPPOrderBL;
+	@NonNull private final IHUPPOrderQtyBL huPPOrderQtyBL;
+	@NonNull private final IHandlingUnitsBL handlingUnitsBL;
+	@NonNull private final IHUAssignmentDAO huAssignmentDAO;
+	@NonNull private final IProductBL productBL;
+	@NonNull private final IUOMConversionBL uomConversionBL;
+	@NonNull private final IUOMDAO uomDAO;
+	@NonNull private final IPPCostCollectorDAO ppCostCollectorDAO;
+	@NonNull private final ReceiveAsIssuedService receiveAsIssuedService;
+
+	/**
+	 * Only passes the looked-up services to the constructor.
+	 */
+	public static ReceiveAsIssuedCoProductReceiver newInstance()
+	{
+		return new ReceiveAsIssuedCoProductReceiver(
+				Services.get(IPPOrderBOMBL.class),
+				Services.get(IPPOrderBL.class),
+				Services.get(IHUPPOrderBL.class),
+				Services.get(IHUPPOrderQtyBL.class),
+				Services.get(IHandlingUnitsBL.class),
+				Services.get(IHUAssignmentDAO.class),
+				Services.get(IProductBL.class),
+				Services.get(IUOMConversionBL.class),
+				Services.get(IUOMDAO.class),
+				Services.get(IPPCostCollectorDAO.class),
+				ReceiveAsIssuedService.newInstance());
+	}
 
 	/**
 	 * @param issueCostCollector the processed component issue cost collector that was just created
@@ -282,7 +300,7 @@ public class ReceiveAsIssuedCoProductReceiver
 		// two reads for all cost collectors: their assigned HUs, then those HUs' attribute storages
 		final ImmutableSetMultimap<TableRecordReference, HuId> huIdsByCostCollector = huAssignmentDAO.retrieveHUsByRecordRefs(
 				TableRecordReferenceSet.of(I_PP_Cost_Collector.Table_Name, catchUomIdByCostCollectorId.keySet()));
-		final List<I_M_HU> hus = handlingUnitsDAO.getByIds(huIdsByCostCollector.values());
+		final List<I_M_HU> hus = handlingUnitsBL.getByIds(huIdsByCostCollector.values());
 		final IMutableHUContext huContext = handlingUnitsBL.createMutableHUContext(PlainContextAware.newWithThreadInheritedTrx());
 		final Map<HuId, IAttributeStorage> attributeStorageByHuId = huContext.getHUAttributeStorageFactory().getAttributeStorages(hus);
 

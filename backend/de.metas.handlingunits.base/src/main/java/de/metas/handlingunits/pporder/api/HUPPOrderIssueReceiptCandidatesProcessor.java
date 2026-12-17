@@ -312,7 +312,7 @@ public class HUPPOrderIssueReceiptCandidatesProcessor
 			markProcessedAndSave(candidate, cc);
 
 			// Co-/by-product lines with issue method "Receive as issued": receive their share of this issue in the same transaction
-			new ReceiveAsIssuedCoProductReceiver().receiveForIssue(cc);
+			ReceiveAsIssuedCoProductReceiver.newInstance().receiveForIssue(cc);
 
 			return cc;
 		}

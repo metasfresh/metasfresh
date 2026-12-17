@@ -45,7 +45,7 @@ class ReceiveAsIssuedServiceTest
 		void beforeEach()
 		{
 			AdempiereTestHelper.get().init();
-			service = new ReceiveAsIssuedService();
+			service = ReceiveAsIssuedService.newInstance();
 			kg = BusinessTestHelper.createUomKg();
 			pce = BusinessTestHelper.createUomPCE();
 			cheeseProductId = BusinessTestHelper.createProductId("cheese", pce);

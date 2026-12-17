@@ -10,6 +10,7 @@ import de.metas.quantity.Quantitys;
 import de.metas.uom.IUOMConversionBL;
 import de.metas.uom.IUOMDAO;
 import de.metas.uom.UOMConversionContext;
+import de.metas.uom.UOMPrecision;
 import de.metas.uom.UomId;
 import de.metas.util.Services;
 import lombok.NonNull;
@@ -19,6 +20,7 @@ import org.eevolution.api.IProductBOMBL;
 import org.eevolution.model.I_PP_Product_BOM;
 import org.eevolution.model.I_PP_Product_BOMLine;
 
+import java.math.RoundingMode;
 import java.util.Collection;
 
 /**
@@ -31,19 +33,48 @@ public class ReceiveAsIssuedService
 	private static final AdMessageKey MSG_NoUOMConversion = AdMessageKey.of("de.metas.material.planning.pporder.ReceiveAsIssuedService.NoUOMConversion");
 	private static final AdMessageKey MSG_NoRawQtyPerFinishedGood = AdMessageKey.of("de.metas.material.planning.pporder.ReceiveAsIssuedService.NoRawQtyPerFinishedGood");
 
-	private final IProductBOMBL productBOMBL = Services.get(IProductBOMBL.class);
-	private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
-	private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
-	private final IProductBL productBL = Services.get(IProductBL.class);
+	/** digits a converted quantity keeps, so that no conversion rounds before the one rounding of the co-product total */
+	private static final UOMPrecision CONVERSION_PRECISION = UOMPrecision.ofInt(12);
+
+	@NonNull private final IProductBOMBL productBOMBL;
+	@NonNull private final IUOMConversionBL uomConversionBL;
+	@NonNull private final IUOMDAO uomDAO;
+	@NonNull private final IProductBL productBL;
+
+	public ReceiveAsIssuedService(
+			@NonNull final IProductBOMBL productBOMBL,
+			@NonNull final IUOMConversionBL uomConversionBL,
+			@NonNull final IUOMDAO uomDAO,
+			@NonNull final IProductBL productBL)
+	{
+		this.productBOMBL = productBOMBL;
+		this.uomConversionBL = uomConversionBL;
+		this.uomDAO = uomDAO;
+		this.productBL = productBL;
+	}
 
 	/**
-	 * converts with the product's UOM conversion, keeping the scale of the quantity (a small quantity must not be rounded to the target UOM's precision before the total is rounded once)
+	 * Only passes the looked-up services to the constructor.
+	 */
+	public static ReceiveAsIssuedService newInstance()
+	{
+		return new ReceiveAsIssuedService(
+				Services.get(IProductBOMBL.class),
+				Services.get(IUOMConversionBL.class),
+				Services.get(IUOMDAO.class),
+				Services.get(IProductBL.class));
+	}
+
+	/**
+	 * Converts with the product's UOM conversion. The quantity gets {@link #CONVERSION_PRECISION} digits first and the conversion keeps them
+	 * ({@link UOMConversionContext.Rounding#PRESERVE_SCALE} keeps at least the scale of the quantity),
+	 * so a small quantity of few digits (e.g. an issue of {@code 1} PCE) is not rounded to the target UOM's precision before the total is rounded once.
 	 */
 	@NonNull
 	public QuantityUOMConverter getUomConverter()
 	{
 		return (qty, productId, targetUomId) -> uomConversionBL.convertQuantityTo(
-				qty,
+				qty.toBigDecimal().scale() >= CONVERSION_PRECISION.toInt() ? qty : qty.setScale(CONVERSION_PRECISION, RoundingMode.HALF_UP),
 				UOMConversionContext.of(productId, UOMConversionContext.Rounding.PRESERVE_SCALE),
 				targetUomId);
 	}
