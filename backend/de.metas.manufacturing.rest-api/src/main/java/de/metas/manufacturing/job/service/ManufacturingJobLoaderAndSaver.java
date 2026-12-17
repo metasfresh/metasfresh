@@ -309,6 +309,7 @@ public class ManufacturingJobLoaderAndSaver
 				.qtyToReceive(orderQuantities.getQtyRequiredToProduce())
 				.qtyReceived(orderQuantities.getQtyReceived())
 				.coProductBOMLineId(null)
+				.allowManualReceipt(true)
 				.receivingTarget(extractReceivingTarget(ppOrder))
 				.catchWeightUOMId(supportingServices.getCatchWeightUOMId(productId).orElse(null))
 				.tuPIItemProductId(HUPIItemProductId.ofRepoIdOrNull(ppOrder.getCurrent_Receiving_TU_PI_Item_Product_ID()))
@@ -362,9 +363,16 @@ public class ManufacturingJobLoaderAndSaver
 				.qtyToReceive(bomLineQuantities.getQtyRequired().negate())
 				.qtyReceived(bomLineQuantities.getQtyIssuedOrReceived().negate())
 				.coProductBOMLineId(PPOrderBOMLineId.ofRepoId(orderBOMLine.getPP_Order_BOMLine_ID()))
+				.allowManualReceipt(!isReceiveAsIssued(orderBOMLine))
 				.receivingTarget(extractReceivingTarget(orderBOMLine))
 				.catchWeightUOMId(supportingServices.getCatchWeightUOMId(productId).orElse(null))
 				.build();
+	}
+
+	private static boolean isReceiveAsIssued(@NonNull final I_PP_Order_BOMLine orderBOMLine)
+	{
+		final BOMComponentIssueMethod issueMethod = BOMComponentIssueMethod.ofNullableCode(orderBOMLine.getIssueMethod());
+		return issueMethod != null && issueMethod.isReceiveAsIssued();
 	}
 
 	@Nullable
