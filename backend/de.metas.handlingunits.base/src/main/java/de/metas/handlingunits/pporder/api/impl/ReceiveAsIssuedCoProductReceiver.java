@@ -58,6 +58,7 @@ import org.adempiere.model.PlainContextAware;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.adempiere.util.lang.impl.TableRecordReferenceSet;
 import org.compiere.util.TimeUtil;
+import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.CostCollectorType;
 import org.eevolution.api.IPPCostCollectorDAO;
 import org.eevolution.api.IPPOrderBL;
@@ -128,7 +129,14 @@ public class ReceiveAsIssuedCoProductReceiver
 			return;
 		}
 
-		final OrderBOM orderBOM = loadOrderBOM(orderId);
+		// cheap check first: nearly all orders have no "Receive as issued" line, and loading the quantities per finished good can throw (e.g. a percentage line without UOM conversion)
+		final List<I_PP_Order_BOMLine> bomLines = ppOrderBOMBL.getOrderBOMLines(orderId);
+		if (bomLines.stream().noneMatch(bomLine -> BOMComponentIssueMethod.isReceiveAsIssued(bomLine.getIssueMethod())))
+		{
+			return;
+		}
+
+		final OrderBOM orderBOM = loadOrderBOM(orderId, bomLines);
 		final ReceiveAsIssuedLines lines = orderBOM.getLines();
 		if (!lines.isRawLine(issuedLineId))
 		{
@@ -182,14 +190,14 @@ public class ReceiveAsIssuedCoProductReceiver
 	/**
 	 * The only place that reads the order's BOM lines as records: everything after it works with the {@link ReceiveAsIssuedLines} snapshot.
 	 */
-	private OrderBOM loadOrderBOM(@NonNull final PPOrderId orderId)
+	private OrderBOM loadOrderBOM(@NonNull final PPOrderId orderId, @NonNull final List<I_PP_Order_BOMLine> orderBOMLines)
 	{
 		final I_PP_Order order = ppOrderBL.getById(orderId);
 		final QtyCalculationsBOM qtyCalculationsBOM = ppOrderBOMBL.getQtyCalculationsBOM(order);
 
 		final ImmutableList.Builder<ReceiveAsIssuedLine> lines = ImmutableList.builder();
 		final ImmutableMap.Builder<PPOrderBOMLineId, Quantity> processedReceivedQtyByLineId = ImmutableMap.builder();
-		for (final I_PP_Order_BOMLine bomLine : ppOrderBOMBL.getOrderBOMLines(orderId))
+		for (final I_PP_Order_BOMLine bomLine : orderBOMLines)
 		{
 			final PPOrderBOMLineId lineId = PPOrderBOMLineId.ofRepoId(bomLine.getPP_Order_BOMLine_ID());
 			final ReceiveAsIssuedLine line = ReceiveAsIssuedLine.ofBOMLineValues(
