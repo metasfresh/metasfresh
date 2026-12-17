@@ -140,8 +140,7 @@ export const HUManagerScreen = {
     }),
 
     changeQty: async ({ expectQtyEntered, qtyEntered, description, doubleTapOK = false }) => await test.step(`${NAME} - Change Qty`, async () => {
-        await HUManagerScreen.clickButton({ testId: 'change-qty-button' });
-        await ChangeHUQtyDialog.waitForDialog();
+        await HUManagerScreen.openChangeQtyDialog();
         if (expectQtyEntered != null) await ChangeHUQtyDialog.expectFieldValue({ field: 'qtyEntered', expectedValue: expectQtyEntered });
         if (qtyEntered != null) await ChangeHUQtyDialog.type({ field: 'qtyEntered', value: qtyEntered });
         if (description != null) await ChangeHUQtyDialog.type({ field: 'description', value: description });
