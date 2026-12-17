@@ -7,7 +7,6 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import com.jgoodies.common.base.Objects;
 import de.metas.attachments.AttachmentEntry;
-import de.metas.attachments.AttachmentEntryId;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.attachments.listener.TableAttachmentListenerService;
 import de.metas.ui.web.attachments.json.JSONAttachment;
@@ -251,12 +250,12 @@ final class DocumentAttachments
 	@NonNull
 	private AttachmentEntry getAttachmentEntryLinkedToRecord(@NonNull final DocumentId id, final int entryId)
 	{
-		final AttachmentEntry entry = attachmentEntryService.getById(AttachmentEntryId.ofRepoId(entryId));
-		if (entry == null || !entry.getLinkedRecords().contains(recordRef))
-		{
-			throw new EntityNotFoundException(id.toJson());
-		}
-		return entry;
+		// look it up among this record's attachments only, so an ID of another record and an ID that does not exist answer the same
+		return attachmentEntryService.getByReferencedRecord(recordRef)
+				.stream()
+				.filter(entry -> entry.getId().getRepoId() == entryId)
+				.findFirst()
+				.orElseThrow(() -> new EntityNotFoundException(id.toJson()));
 	}
 
 	private static IPair<String, Integer> toPrefixAndEntryId(final DocumentId id)

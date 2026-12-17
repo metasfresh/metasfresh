@@ -88,6 +88,16 @@ class DocumentAttachmentsTest
 	}
 
 	@Test
+	void getEntry_attachmentWhichDoesNotExist_isNotFound()
+	{
+		final DocumentAttachments documentAttachments = documentAttachmentsOf(createBPartner());
+		final DocumentId notExistingId = DocumentId.ofString(DocumentAttachments.ID_PREFIX_Attachment + "_99999999");
+
+		assertThatThrownBy(() -> documentAttachments.getEntry(notExistingId))
+				.isInstanceOf(EntityNotFoundException.class);
+	}
+
+	@Test
 	void deleteEntry_attachmentOfAnotherRecord_isNotFoundAndStaysAttached()
 	{
 		final I_C_BPartner bpartner = createBPartner();
