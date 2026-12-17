@@ -64,14 +64,6 @@ const startJob = async (masterdata) => {
     return await ManufacturingJobsListScreen.startJob({ documentNo: masterdata.manufacturingOrders.PP1.documentNo });
 };
 
-// The response to a raw material issue carries the job as it was before the automatic receipt, so the receive line shows the new quantity
-// only after the job is opened again. Whether the line must show it right away is an open question; until it is decided, the spec reopens the job.
-const reopenJob = async ({ masterdata }) => {
-    await ManufacturingJobScreen.goBack();
-    await ManufacturingJobsListScreen.waitForScreen();
-    await ManufacturingJobsListScreen.startJob({ documentNo: masterdata.manufacturingOrders.PP1.documentNo });
-};
-
 // noinspection JSUnusedLocalSymbols
 test('reworkReceiveAsIssued_bom2007357Shape_wheelsIssued_reworkReceivedAutomatically', async ({ page }) => {
     // === ALLURE METADATA ===
@@ -133,13 +125,11 @@ test('reworkReceiveAsIssued_bom2007357Shape_wheelsIssued_reworkReceivedAutomatic
     await test.step('Issue the first wheel: the rework is received automatically and the line is read-only', async () => {
         await ManufacturingJobScreen.issueRawProduct({ index: 1, qrCode: masterdata.handlingUnits.WHEEL_A.qrCode });
         // 6.12 kg x 17 / 117 = 0.889 kg (shown in g): the real weight of the wheel, not the nominal 6 kg
-        await reopenJob({ masterdata });
         await ManufacturingJobScreen.expectReceiveButton({ index: 2, qtyReceived: '889 g', disabled: true });
     });
     await test.step('Issue the second wheel: the rework is topped up to the total', async () => {
         await ManufacturingJobScreen.issueRawProduct({ index: 1, qrCode: masterdata.handlingUnits.WHEEL_B.qrCode });
         // (6.12 + 5.85) kg x 17 / 117 = 1.739 kg in total, this receipt 0.850 kg
-        await reopenJob({ masterdata });
         await ManufacturingJobScreen.expectReceiveButton({ index: 2, qtyReceived: '1.739 kg', disabled: true });
     });
     await test.step('Receive 2 pieces of the finished good by hand', async () => {
@@ -218,7 +208,6 @@ test('reworkReceiveAsIssued_bom100366Shape_noMainProduct_finishSettlesAndCloses'
     await test.step('Issue the wheel: the rework is received automatically and the line is read-only', async () => {
         await ManufacturingJobScreen.issueRawProduct({ index: 1, qrCode: masterdata.handlingUnits.WHEEL_C.qrCode });
         // 35.4 kg x 20 / 120 = 5.9 kg
-        await reopenJob({ masterdata });
         await ManufacturingJobScreen.expectReceiveButton({ index: 2, qtyReceived: '5.9 kg', disabled: true });
     });
     await test.step('Finish without receiving any finished good', async () => {

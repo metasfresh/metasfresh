@@ -144,7 +144,7 @@ public class ManufacturingRestService
 		if (event.getIssueTo() != null)
 		{
 			final JsonManufacturingOrderEvent.IssueTo issueTo = event.getIssueTo();
-			return manufacturingJobService.issueRawMaterials(job, PPOrderIssueScheduleProcessRequest.builder()
+			manufacturingJobService.issueRawMaterials(job, PPOrderIssueScheduleProcessRequest.builder()
 					.activityId(PPOrderRoutingActivityId.ofRepoId(job.getPpOrderId(), event.getWfActivityId()))
 					.issueScheduleId(PPOrderIssueScheduleId.ofString(issueTo.getIssueStepId()))
 					.huWeightGrossBeforeIssue(issueTo.getHuWeightGrossBeforeIssue())
@@ -154,6 +154,8 @@ public class ManufacturingRestService
 					// Manual issues from mobile UI shall fail for IssueOnlyForReceived lines
 					.failIfIssueOnlyForReceived(true)
 					.build());
+			// reload: the issue can book other documents (e.g. automatic receipts), which the job returned by the issue does not show
+			return manufacturingJobService.getJobById(job.getPpOrderId());
 		}
 		else if (event.getReceiveFrom() != null)
 		{
