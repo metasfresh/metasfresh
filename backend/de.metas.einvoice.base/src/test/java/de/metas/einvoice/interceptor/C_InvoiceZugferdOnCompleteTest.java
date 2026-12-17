@@ -32,6 +32,7 @@ import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Product;
 import org.compiere.util.Env;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.xmlunit.builder.Input;
 import org.xmlunit.xpath.JAXPXPathEngine;
@@ -88,109 +89,113 @@ public class C_InvoiceZugferdOnCompleteTest
 		POJOLookupMap.get().addModelValidator(interceptor);
 	}
 
-	// =========================================================================
-	// Invalid ZUGFeRD invoice — completion vetoed with user-validation-error
-	// =========================================================================
-
-	@Test
-	void docValidate_afterComplete_invalidZugferd_completionVetoed()
+	@Nested
+	class DocValidateAfterComplete
 	{
-		// Missing seller VAT ID + no tax registration → EN16931 BR-CO-26 fires
-		final I_C_Invoice invoice = buildZugferdInvoice(/* clearSellerVatId */ true);
+		// =========================================================================
+		// Invalid ZUGFeRD invoice — completion vetoed with user-validation-error
+		// =========================================================================
 
-		assertThatThrownBy(() -> POJOLookupMap.get().fireDocumentChange(invoice, DocTimingType.AFTER_COMPLETE))
-				.isInstanceOf(AdempiereException.class)
-				.satisfies(ex -> {
-					final AdempiereException ade = (AdempiereException)ex;
-					assertThat(ade.isUserValidationError())
-							.as("Exception must be a user-validation-error so completion rolls back")
-							.isTrue();
-					assertThat(ade.getMessage())
-							.as("Exception message must contain a BR-* rule id (EN16931 rule)")
-							.containsPattern("BR-[A-Z0-9-]+");
-				});
-	}
+		@Test
+		void invalidZugferd_completionVetoed()
+		{
+			// Missing seller VAT ID + no tax registration → EN16931 BR-CO-26 fires
+			final I_C_Invoice invoice = buildZugferdInvoice(/* clearSellerVatId */ true);
 
-	// =========================================================================
-	// Valid ZUGFeRD invoice — completion succeeds WITH attachment (CII XML)
-	// =========================================================================
+			assertThatThrownBy(() -> POJOLookupMap.get().fireDocumentChange(invoice, DocTimingType.AFTER_COMPLETE))
+					.isInstanceOf(AdempiereException.class)
+					.satisfies(ex -> {
+						final AdempiereException ade = (AdempiereException)ex;
+						assertThat(ade.isUserValidationError())
+								.as("Exception must be a user-validation-error so completion rolls back")
+								.isTrue();
+						assertThat(ade.getMessage())
+								.as("Exception message must contain a BR-* rule id (EN16931 rule)")
+								.containsPattern("BR-[A-Z0-9-]+");
+					});
+		}
 
-	@Test
-	void docValidate_afterComplete_validZugferd_completionSucceedsAndCiiAttached()
-	{
-		final I_C_Invoice invoice = buildZugferdInvoice(/* clearSellerVatId */ false);
+		// =========================================================================
+		// Valid ZUGFeRD invoice — completion succeeds WITH attachment (CII XML)
+		// =========================================================================
 
-		// Must not throw
-		POJOLookupMap.get().fireDocumentChange(invoice, DocTimingType.AFTER_COMPLETE);
+		@Test
+		void validZugferd_completionSucceedsAndCiiAttached()
+		{
+			final I_C_Invoice invoice = buildZugferdInvoice(/* clearSellerVatId */ false);
 
-		// Gate MUST produce exactly one attachment: the CII XML named <DocNo>_zugferd.xml
-		final List<AttachmentEntry> attachments = attachmentEntryService.getByReferencedRecord(invoice);
-		assertThat(attachments)
-				.as("ZUGFeRD completion gate must create exactly one CII XML attachment")
-				.hasSize(1);
+			// Must not throw
+			POJOLookupMap.get().fireDocumentChange(invoice, DocTimingType.AFTER_COMPLETE);
 
-		final AttachmentEntry ciiAttachment = attachments.get(0);
-		final String expectedFilename = invoice.getDocumentNo() + "_zugferd.xml";
-		assertThat(ciiAttachment.getFilename())
-				.as("ZUGFeRD CII attachment must use filename <DocNo>_zugferd.xml")
-				.isEqualTo(expectedFilename);
+			// Gate MUST produce exactly one attachment: the CII XML named <DocNo>_zugferd.xml
+			final List<AttachmentEntry> attachments = attachmentEntryService.getByReferencedRecord(invoice);
+			assertThat(attachments)
+					.as("ZUGFeRD completion gate must create exactly one CII XML attachment")
+					.hasSize(1);
 
-		// ZUGFeRD CII is an internal PDF-embedding artifact — must NOT be tagged for email delivery
-		assertThat(ciiAttachment.getTags().getTagValueOrNull(AttachmentTags.TAGNAME_SEND_VIA_EMAIL))
-				.as("ZUGFeRD CII attachment must NOT be tagged Send_via_Email (it is embedded in the PDF, not emailed standalone)")
-				.isNull();
-	}
+			final AttachmentEntry ciiAttachment = attachments.get(0);
+			final String expectedFilename = invoice.getDocumentNo() + "_zugferd.xml";
+			assertThat(ciiAttachment.getFilename())
+					.as("ZUGFeRD CII attachment must use filename <DocNo>_zugferd.xml")
+					.isEqualTo(expectedFilename);
 
-	// =========================================================================
-	// Reference-case shape — standard values in the embedded factur-x.xml
-	// =========================================================================
+			// ZUGFeRD CII is an internal PDF-embedding artifact — must NOT be tagged for email delivery
+			assertThat(ciiAttachment.getTags().getTagValueOrNull(AttachmentTags.TAGNAME_SEND_VIA_EMAIL))
+					.as("ZUGFeRD CII attachment must NOT be tagged Send_via_Email (it is embedded in the PDF, not emailed standalone)")
+					.isNull();
+		}
 
-	/**
-	 * Reference-case shape: seller VAT ID with a space, IBAN in print form, buyer ZUGFeRD recipient.
-	 */
-	@Test
-	void docValidate_afterComplete_referenceCaseShape_embeddedFacturXHasStandardValues() throws Exception
-	{
-		final I_C_Invoice invoice = buildZugferdInvoice(false, "DE 123456789", "DE89 3704 0044 0532 0130 00");
+		// =========================================================================
+		// Reference-case shape — standard values in the embedded factur-x.xml
+		// =========================================================================
 
-		// must not throw: EN 16931 gate passed
-		POJOLookupMap.get().fireDocumentChange(invoice, DocTimingType.AFTER_COMPLETE);
+		/**
+		 * Reference-case shape: seller VAT ID with a space, IBAN in print form, buyer ZUGFeRD recipient.
+		 */
+		@Test
+		void referenceCaseShape_embeddedFacturXHasStandardValues() throws Exception
+		{
+			final I_C_Invoice invoice = buildZugferdInvoice(false, "DE 123456789", "DE89 3704 0044 0532 0130 00");
 
-		final List<AttachmentEntry> attachments = attachmentEntryService.getByReferencedRecord(invoice);
-		assertThat(attachments).hasSize(1);
-		final String ciiXml = new String(attachmentEntryService.retrieveData(attachments.get(0).getId()), StandardCharsets.UTF_8);
-		final String embedded = ZugferdTestPdfs.extractEmbeddedFacturXXml(ZugferdAssembler.embed(ZugferdTestPdfs.buildFixturePdfA3(), ciiXml));
-		assertThat(embedded).isNotEmpty();
+			// must not throw: EN 16931 gate passed
+			POJOLookupMap.get().fireDocumentChange(invoice, DocTimingType.AFTER_COMPLETE);
 
-		final JAXPXPathEngine xpath = new JAXPXPathEngine();
-		xpath.setNamespaceContext(ImmutableMap.of(
-				"rsm", "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
-				"ram", "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"));
-		final String bt24 = xpath.evaluate("/rsm:CrossIndustryInvoice/rsm:ExchangedDocumentContext/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID", Input.fromString(embedded).build());
-		final String bt31 = xpath.evaluate("//ram:SellerTradeParty/ram:SpecifiedTaxRegistration/ram:ID[@schemeID='VA']", Input.fromString(embedded).build());
-		final String bt84 = xpath.evaluate("//ram:SpecifiedTradeSettlementPaymentMeans/ram:PayeePartyCreditorFinancialAccount/ram:IBANID", Input.fromString(embedded).build());
+			final List<AttachmentEntry> attachments = attachmentEntryService.getByReferencedRecord(invoice);
+			assertThat(attachments).hasSize(1);
+			final String ciiXml = new String(attachmentEntryService.retrieveData(attachments.get(0).getId()), StandardCharsets.UTF_8);
+			final String embedded = ZugferdTestPdfs.extractEmbeddedFacturXXml(ZugferdAssembler.embed(ZugferdTestPdfs.buildFixturePdfA3(), ciiXml));
+			assertThat(embedded).isNotEmpty();
 
-		SoftAssertions.assertSoftly(softly -> {
-			// asserted by value: the test classpath has Mustang validator 2.11.0 only, whose Factur-X
-			// Schematron lacks rule FX-SCH-A-000556; that rule (Factur-X 1.07) accepts exactly this value
-			// for the EN 16931 profile
-			softly.assertThat(bt24).as("BT-24 specification identifier").isEqualTo("urn:cen.eu:en16931:2017");
-			softly.assertThat(bt31).as("BT-31 seller VAT identifier").isEqualTo("DE123456789");
-			softly.assertThat(bt84).as("BT-84 payee IBAN").isEqualTo("DE89370400440532013000");
-		});
-	}
+			final JAXPXPathEngine xpath = new JAXPXPathEngine();
+			xpath.setNamespaceContext(ImmutableMap.of(
+					"rsm", "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
+					"ram", "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"));
+			final String bt24 = xpath.evaluate("/rsm:CrossIndustryInvoice/rsm:ExchangedDocumentContext/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID", Input.fromString(embedded).build());
+			final String bt31 = xpath.evaluate("//ram:SellerTradeParty/ram:SpecifiedTaxRegistration/ram:ID[@schemeID='VA']", Input.fromString(embedded).build());
+			final String bt84 = xpath.evaluate("//ram:SpecifiedTradeSettlementPaymentMeans/ram:PayeePartyCreditorFinancialAccount/ram:IBANID", Input.fromString(embedded).build());
 
-	// =========================================================================
-	// Non-e-invoice buyer — gate is silent
-	// =========================================================================
+			SoftAssertions.assertSoftly(softly -> {
+				// asserted by value: the test classpath has Mustang validator 2.11.0 only, whose Factur-X
+				// Schematron lacks rule FX-SCH-A-000556; that rule (Factur-X 1.07) accepts exactly this value
+				// for the EN 16931 profile
+				softly.assertThat(bt24).as("BT-24 specification identifier").isEqualTo("urn:cen.eu:en16931:2017");
+				softly.assertThat(bt31).as("BT-31 seller VAT identifier").isEqualTo("DE123456789");
+				softly.assertThat(bt84).as("BT-84 payee IBAN").isEqualTo("DE89370400440532013000");
+			});
+		}
 
-	@Test
-	void docValidate_afterComplete_nonEInvoice_doesNotThrow()
-	{
-		final I_C_Invoice invoice = buildNonEInvoiceInvoice();
+		// =========================================================================
+		// Non-e-invoice buyer — gate is silent
+		// =========================================================================
 
-		// Gate must not fire for a buyer that is not an e-invoice recipient
-		POJOLookupMap.get().fireDocumentChange(invoice, DocTimingType.AFTER_COMPLETE);
+		@Test
+		void nonEInvoice_doesNotThrow()
+		{
+			final I_C_Invoice invoice = buildNonEInvoiceInvoice();
+
+			// Gate must not fire for a buyer that is not an e-invoice recipient
+			POJOLookupMap.get().fireDocumentChange(invoice, DocTimingType.AFTER_COMPLETE);
+		}
 	}
 
 	// =========================================================================
