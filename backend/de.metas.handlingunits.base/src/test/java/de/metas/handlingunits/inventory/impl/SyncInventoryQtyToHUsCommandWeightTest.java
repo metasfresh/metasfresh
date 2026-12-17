@@ -82,6 +82,7 @@ class SyncInventoryQtyToHUsCommandWeightTest extends AbstractHUTestWithSampling
 {
 	private InventoryService inventoryService;
 	private ITrxManager trxManager;
+	private IHUTrxBL huTrxBL;
 	private IAttributeSetInstanceBL attributeSetInstanceBL;
 	private I_M_Product product;
 	private OrgId orgId;
@@ -91,6 +92,7 @@ class SyncInventoryQtyToHUsCommandWeightTest extends AbstractHUTestWithSampling
 	{
 		inventoryService = InventoryService.newInstanceForUnitTesting();
 		trxManager = Services.get(ITrxManager.class);
+		huTrxBL = Services.get(IHUTrxBL.class);
 		attributeSetInstanceBL = Services.get(IAttributeSetInstanceBL.class);
 		orgId = AdempiereTestHelper.createOrgWithTimeZone();
 
@@ -409,7 +411,6 @@ class SyncInventoryQtyToHUsCommandWeightTest extends AbstractHUTestWithSampling
 
 		private void moveToCarton(final I_M_HU hu, final I_M_HU carton)
 		{
-			final IHUTrxBL huTrxBL = Services.get(IHUTrxBL.class);
 			final I_M_HU_Item cartonItem = POJOLookupMap.get().getFirstOnly(I_M_HU_Item.class,
 					item -> item.getM_HU_ID() == carton.getM_HU_ID() && X_M_HU_Item.ITEMTYPE_Material.equals(item.getItemType()));
 			huTrxBL.createHUContextProcessorExecutor(helper.createMutableHUContextOutOfTransaction())
