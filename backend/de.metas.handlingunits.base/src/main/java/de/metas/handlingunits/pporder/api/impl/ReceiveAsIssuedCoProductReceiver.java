@@ -219,6 +219,8 @@ public class ReceiveAsIssuedCoProductReceiver
 	}
 
 	/**
+	 * Precondition: each issued HU is a whole HU or a CU split off for exactly the issued qty ({@code HUTransformService#husToNewCUs}, whose split scales {@code WeightNet} via {@code RedistributeQtyHUAttributeTransferStrategy}), so its {@code WeightNet} is the real weight of the issued qty.
+	 *
 	 * @return sum of the issued HUs' {@code WeightNet} in the given UOM, or {@code null} if any of them has no positive {@code WeightNet}
 	 */
 	private Quantity getTotalWeightNetOrNull(
