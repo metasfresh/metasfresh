@@ -59,7 +59,20 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Steps of the "Receive as issued" co-product issue method. */
+/**
+ * Steps of the "Receive as issued" co-product issue method: updating a PP_Order_BOMLine through the normal save, identifying completed
+ * issue and receipt PP_Cost_Collectors and their received HUs, and asserting order lines, cost collectors and their Fact_Acct.
+ * <p>
+ * Every step takes its inputs from the step text, except {@code update PP_Order_BOMLine:} whose DataTable columns are listed on the method.
+ * <p>
+ * Example:
+ * <pre>
+ * And update PP_Order_BOMLine:
+ *   | PP_Order_BOMLine_ID.Identifier | OPT.IssueMethod |
+ *   | reworkBomLine                  | ReceiveAsIssued |
+ * And the PP_Order_BOMLine reworkBomLine has 1 completed receipt PP_Cost_Collectors
+ * </pre>
+ */
 @RequiredArgsConstructor
 public class ReceiveAsIssued_StepDef
 {
@@ -243,6 +256,7 @@ public class ReceiveAsIssued_StepDef
 				.addInArrayFilter(I_PP_Cost_Collector.COLUMNNAME_DocStatus, X_PP_Cost_Collector.DOCSTATUS_Completed, X_PP_Cost_Collector.DOCSTATUS_Closed);
 	}
 
+	/** Asserts that no PP_Cost_Collector of any type or status exists on the given order line. Example: {@code no PP_Cost_Collector exists for PP_Order_BOMLine reworkBomLine} */
 	@And("^no PP_Cost_Collector exists for PP_Order_BOMLine (.*)$")
 	public void no_cost_collector_for_bom_line(@NonNull final String bomLineIdentifier)
 	{
@@ -268,6 +282,7 @@ public class ReceiveAsIssued_StepDef
 				.isEqualByComparingTo(new BigDecimal(expectedQty));
 	}
 
+	/** Asserts that the given cost collector has no Fact_Acct with a non-zero debit or credit. Example: {@code no Fact_Acct with a non-zero amount exists for PP_Cost_Collector issue1} */
 	@And("^no Fact_Acct with a non-zero amount exists for PP_Cost_Collector (.*)$")
 	public void no_nonZero_fact_acct(@NonNull final String costCollectorIdentifier)
 	{

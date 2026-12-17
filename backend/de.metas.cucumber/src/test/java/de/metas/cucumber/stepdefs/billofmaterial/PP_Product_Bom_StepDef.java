@@ -244,7 +244,7 @@ public class PP_Product_Bom_StepDef
 
 		final Map<String, I_PP_Product_BOMLine> clonedLinesByIdentifier = new LinkedHashMap<>();
 		productBOMLineTable.forEach((lineIdentifier, originalLine) -> {
-			if (originalLine.getPP_Product_BOM_ID() != originalBOM.getPP_Product_BOM_ID())
+			if (!ProductBOMId.equals(ProductBOMId.ofRepoId(originalLine.getPP_Product_BOM_ID()), ProductBOMId.ofRepoId(originalBOM.getPP_Product_BOM_ID())))
 			{
 				return;
 			}
@@ -273,21 +273,27 @@ public class PP_Product_Bom_StepDef
 	{
 		DataTableRows.of(dataTable).forEach(row -> {
 			final I_PP_Product_BOMLine bomLine = row.getAsIdentifier(I_PP_Product_BOMLine.COLUMNNAME_PP_Product_BOMLine_ID).lookupNotNullIn(productBOMLineTable);
-			final Optional<BOMComponentIssueMethod> issueMethod = parseOptionalIssueMethod(row);
+			final BOMComponentIssueMethod issueMethod = parseOptionalIssueMethod(row).orElse(null);
 			final boolean bypassInterceptors = row.getAsOptionalBoolean("BypassInterceptors").orElseFalse();
 
 			if (bypassInterceptors)
 			{
-				final BOMComponentIssueMethod issueMethodToWrite = issueMethod.orElseThrow(() -> new AdempiereException("BypassInterceptors needs an IssueMethod"));
+				if (issueMethod == null)
+				{
+					throw new AdempiereException("BypassInterceptors needs an IssueMethod");
+				}
 				DB.executeUpdateAndThrowExceptionOnFail(
 						"UPDATE PP_Product_BOMLine SET IssueMethod=? WHERE PP_Product_BOMLine_ID=?",
-						new Object[] { issueMethodToWrite.getCode(), bomLine.getPP_Product_BOMLine_ID() },
+						new Object[] { issueMethod.getCode(), bomLine.getPP_Product_BOMLine_ID() },
 						ITrx.TRXNAME_ThreadInherited);
 				InterfaceWrapperHelper.refresh(bomLine);
 			}
 			else
 			{
-				issueMethod.ifPresent(method -> bomLine.setIssueMethod(method.getCode()));
+				if (issueMethod != null)
+				{
+					bomLine.setIssueMethod(issueMethod.getCode());
+				}
 			}
 
 			row.getAsOptionalEnum(I_PP_Product_BOMLine.COLUMNNAME_ComponentType, BOMComponentType.class)
@@ -317,6 +323,7 @@ public class PP_Product_Bom_StepDef
 		});
 	}
 
+	/** Asserts the {@code IssueMethod} (enum name or code) of the given PP_Product_BOMLine, read fresh from the DB. Example: {@code the PP_Product_BOMLine identified by rework has IssueMethod ReceiveAsIssued} */
 	@And("^the PP_Product_BOMLine identified by (.*) has IssueMethod (.*)$")
 	public void bomLine_has_issueMethod(@NonNull final String bomLineIdentifier, @NonNull final String expectedIssueMethod)
 	{
