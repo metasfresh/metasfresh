@@ -29,6 +29,7 @@ import de.metas.handlingunits.attribute.IHUAttributesBL;
 import de.metas.handlingunits.attribute.storage.IAttributeStorage;
 import de.metas.handlingunits.attribute.weightable.IWeightable;
 import de.metas.handlingunits.attribute.weightable.Weightables;
+import de.metas.handlingunits.conversion.ConversionHelper;
 import de.metas.handlingunits.hutransaction.IHUTrxBL;
 import de.metas.handlingunits.hutransaction.IHUTrxListener;
 import de.metas.handlingunits.model.I_M_HU;
@@ -93,18 +94,19 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 			return;
 		}
 
-		final IAttributeStorage attributeStorage = getAttributeStorageIfApplies(huContext, trxLine);
-		if (attributeStorage == null)
+		if (!isTransferBetweenVHUAndDocument(trxLine))
 		{
 			return;
 		}
+		final I_M_HU vhu = getVHU(trxLine.getVHU_Item());
+		final IAttributeStorage attributeStorage = huContext.getHUAttributeStorageFactory().getAttributeStorage(vhu);
 		final IWeightable weightable = Weightables.wrap(attributeStorage);
 		if (!weightable.hasWeightNet())
 		{
 			return;
 		}
 
-		final VHUQtyChange qtyChange = getVHUQtyChange(huContext, trxLine);
+		final VHUQtyChange qtyChange = getVHUQtyChange(huContext, trxLine, vhu);
 		final boolean isWeightGivenBackByReversal = huContext.isPropertyTrue(IHUContext.PROPERTY_IsWeightGivenBackByReversal);
 		final UOMPrecision weightPrecision = UOMPrecision.ofInt(weightable.getWeightNetUOM().getStdPrecision());
 		final BigDecimal netDelta = toWeightUOM(deltas.getNetDelta(), qtyChange.getProductId(), weightable);
@@ -132,7 +134,7 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 			attributeStorage.pushUp();
 		}
 
-		if (qtyChange.isEmptied() && isKeepingWeightDifferenceWhenEmptied(trxLine))
+		if (qtyChange.isEmptied() && isKeepingWeightDifferenceWhenEmptied(trxLine, vhu))
 		{
 			if (isTareChanged)
 			{
@@ -157,7 +159,8 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 			@NonNull final AttributeCode weightAttribute,
 			@NonNull final VHUQtyChange qtyChange)
 	{
-		final BigDecimal weight = (BigDecimal)attributeStorage.getValue(weightAttribute);
+		final Object weightObj = attributeStorage.getValue(weightAttribute);
+		final BigDecimal weight = weightObj != null ? ConversionHelper.toBigDecimal(weightObj) : null;
 		if (qtyChange.isEmptyBefore())
 		{
 			// A new VHU can also have no value: there is nothing in it yet, so its weight is zero
@@ -201,10 +204,10 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 	/**
 	 * @return false for a VHU which stays included in another HU and counts for its weight, i.e. an aggregate VHU. Other emptied VHUs are taken out of their parent.
 	 */
-	private boolean isKeepingWeightDifferenceWhenEmptied(@NonNull final I_M_HU_Trx_Line trxLine)
+	private boolean isKeepingWeightDifferenceWhenEmptied(@NonNull final I_M_HU_Trx_Line trxLine, @NonNull final I_M_HU vhu)
 	{
 		final I_M_HU_Item vhuItem = trxLine.getVHU_Item();
-		return handlingUnitsBL.isPureVirtual(vhuItem) || handlingUnitsBL.isTopLevel(getVHU(vhuItem));
+		return handlingUnitsBL.isPureVirtual(vhuItem) || handlingUnitsBL.isTopLevel(vhu);
 	}
 
 	private I_M_HU getVHU(@NonNull final I_M_HU_Item vhuItem)
@@ -212,7 +215,7 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 		return handlingUnitsBL.getById(HuId.ofRepoId(vhuItem.getM_HU_ID()));
 	}
 
-	private VHUQtyChange getVHUQtyChange(@NonNull final IHUContext huContext, @NonNull final I_M_HU_Trx_Line trxLine)
+	private VHUQtyChange getVHUQtyChange(@NonNull final IHUContext huContext, @NonNull final I_M_HU_Trx_Line trxLine, @NonNull final I_M_HU vhu)
 	{
 		final I_M_HU_Item vhuItem = trxLine.getVHU_Item();
 		final ProductId productId = ProductId.ofRepoId(trxLine.getM_Product_ID());
@@ -231,7 +234,7 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 				.qtyOld(qtyNew.subtract(Quantity.of(trxLine.getQty(), uom)))
 				.qtyNew(qtyNew)
 				.otherProductIncluded(isOtherProductIncluded)
-				.destroyed(handlingUnitsBL.isDestroyed(getVHU(vhuItem)))
+				.destroyed(handlingUnitsBL.isDestroyed(vhu))
 				.build();
 	}
 
@@ -327,15 +330,14 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 		return new TrxWeightDeltas(netDelta, tareDelta);
 	}
 
-	@Nullable
-	private IAttributeStorage getAttributeStorageIfApplies(final IHUContext huContext, final I_M_HU_Trx_Line trxLine)
+	private boolean isTransferBetweenVHUAndDocument(final I_M_HU_Trx_Line trxLine)
 	{
 		//
 		// If there is no VHU involved in this transaction, then it does not apply
 		final I_M_HU_Item vhuItem = trxLine.getVHU_Item();
 		if (vhuItem == null || vhuItem.getM_HU_Item_ID() <= 0)
 		{
-			return null;
+			return false;
 		}
 
 		//
@@ -345,15 +347,6 @@ public class WeightGenerateHUTrxListener implements IHUTrxListener
 		//   - WeightTare → WeightTareDeltaTransferStrategy             (moves only the per-CU packaging delta;
 		//                                                                packing material stays with the physical container)
 		final I_M_HU_Trx_Line trxLineCounterpart = huTrxBL.retrieveCounterpartTrxLine(trxLine);
-		if (trxLineCounterpart.getVHU_Item_ID() > 0)
-		{
-			return null;
-		}
-
-		//
-		// Resolve the VHU's attribute storage from the trx line's VHU item id.
-		final HuId vhuId = HuId.ofRepoId(vhuItem.getM_HU_ID());
-		final I_M_HU vhu = handlingUnitsBL.getById(vhuId);
-		return huContext.getHUAttributeStorageFactory().getAttributeStorage(vhu);
+		return trxLineCounterpart.getVHU_Item_ID() <= 0;
 	}
 }
