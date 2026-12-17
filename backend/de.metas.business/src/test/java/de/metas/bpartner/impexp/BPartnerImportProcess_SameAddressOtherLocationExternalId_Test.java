@@ -104,6 +104,47 @@ public class BPartnerImportProcess_SameAddressOtherLocationExternalId_Test
 	}
 
 	@Test
+	public void shipToRowBeforeMainRow_sameResult()
+	{
+		final I_I_BPartner shipToRow = IBPartnerFactory.builder()
+				.ctx(ctx)
+				.value("G0042")
+				.address1("Main Street 5").address2("").city("Hamburg").region("").countryCode("DE")
+				.billToDefaultAddress(false).shipToDefaultAddress(true)
+				.locationExternalId("G0042_ship_to_1")
+				.groupValue("Standard")
+				.language("de_DE")
+				.build();
+		final I_I_BPartner mainRow = IBPartnerFactory.builder()
+				.ctx(ctx)
+				.value("G0042")
+				.firstName("FN").lastName("LN")
+				.address1("Main Street 5").address2("").city("Hamburg").region("").countryCode("DE")
+				.billToDefaultAddress(true).shipToDefaultAddress(false)
+				.locationExternalId("G0042")
+				.groupValue("Standard")
+				.language("de_DE")
+				.build();
+
+		final BPartnerImportProcess importProcess = new BPartnerImportProcess();
+		importProcess.setCtx(ctx);
+		final IMutable<Object> state = new Mutable<>();
+		importProcess.importRecord(state, shipToRow, false /* isInsertOnly */);
+		importProcess.importRecord(state, mainRow, false /* isInsertOnly */);
+
+		final List<I_C_BPartner_Location> locations = Services.get(IBPartnerDAO.class)
+				.retrieveBPartnerLocations(BPartnerId.ofRepoId(mainRow.getC_BPartner_ID()))
+				.stream()
+				.sorted(Comparator.comparing(I_C_BPartner_Location::getC_BPartner_Location_ID))
+				.collect(Collectors.toList());
+
+		assertThat(locations).extracting(I_C_BPartner_Location::getExternalId).containsExactly("G0042_ship_to_1", "G0042");
+		assertThat(locations.get(1).isBillToDefault()).isTrue();
+		assertThat(locations.get(0).isBillToDefault()).isFalse();
+		assertThat(locations.get(0).isShipToDefault()).isTrue();
+	}
+
+	@Test
 	public void sameAddressAndSameExternalId_updatesTheLocation()
 	{
 		final I_I_BPartner invoiceCopiesRow = IBPartnerFactory.builder()
