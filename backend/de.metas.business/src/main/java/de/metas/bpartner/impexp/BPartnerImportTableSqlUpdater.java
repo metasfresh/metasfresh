@@ -645,6 +645,10 @@ public class BPartnerImportTableSqlUpdater
 				+ " AND (NULLIF(TRIM(i." + I_I_BPartner.COLUMNNAME_C_BPartner_Location_ExternalId + "), '') IS NULL"
 				+ " OR NULLIF(TRIM(bpl." + I_C_BPartner_Location.COLUMNNAME_ExternalId + "), '') IS NULL"
 				+ " OR TRIM(bpl." + I_C_BPartner_Location.COLUMNNAME_ExternalId + ") = TRIM(i." + I_I_BPartner.COLUMNNAME_C_BPartner_Location_ExternalId + "))"
+				// several locations can share an address (e.g. a ship-to equal to the main address): prefer the row's own ExternalId, then the oldest
+				+ " ORDER BY (TRIM(bpl." + I_C_BPartner_Location.COLUMNNAME_ExternalId + ") = TRIM(i." + I_I_BPartner.COLUMNNAME_C_BPartner_Location_ExternalId + ")) DESC NULLS LAST,"
+				+ " bpl." + I_C_BPartner_Location.COLUMNNAME_C_BPartner_Location_ID
+				+ " LIMIT 1"
 				+ ") "
 				+ "WHERE "
 				+ I_I_BPartner.COLUMNNAME_C_BPartner_ID
