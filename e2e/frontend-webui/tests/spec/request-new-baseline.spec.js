@@ -73,9 +73,21 @@ test.describe('Request window (Vorgang): New', () => {
         });
 
         await test.step('The new request is in the list view', async () => {
+            // The list shows one page of 15 rows (frontend utils/documentListHelper.js DEFAULT_PAGE_LENGTH) in the window's default order,
+            // which is oldest-first (ties on DueType/Priority are broken by DocumentNo ascending) => once 15 requests exist the new one is
+            // on a later page. Sort by "No." (first click on the unsorted header = descending, newest first) before looking the row up.
             await page.goto(`${FRONTEND_BASE_URL}/window/${REQUEST_WINDOW_ID}`);
+            const noHeader = page.locator('thead th').filter({ has: page.locator('[data-testid="resize-handle-DocumentNo"]') });
+            await noHeader.waitFor({ state: 'visible', timeout: VERY_SLOW_ACTION_TIMEOUT });
+            // register the wait BEFORE the click: the sorted page of the view must be fetched
+            const sorted = page.waitForResponse(
+                (r) => r.request().method() === 'GET' && r.url().includes('orderBy=-DocumentNo'),
+                { timeout: SLOW_ACTION_TIMEOUT });
+            await noHeader.locator('.sort-menu').click();
+            expect((await sorted).ok(), 'sorting the list by No. descending must succeed').toBeTruthy();
+            await expect(page).toHaveURL(/sort=-DocumentNo/);
             const row = page.locator('tbody tr td').filter({ hasText: new RegExp(`^\\s*${documentNo}\\s*$`) });
-            await expect(row.first(), `list contains the new request no. ${documentNo}`).toBeVisible({ timeout: VERY_SLOW_ACTION_TIMEOUT });
+            await expect(row.first(), `list (newest no. first) contains the new request no. ${documentNo}`).toBeVisible({ timeout: VERY_SLOW_ACTION_TIMEOUT });
         });
     });
 });
