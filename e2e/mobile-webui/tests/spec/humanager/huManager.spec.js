@@ -4,6 +4,7 @@ import { Backend } from "../../utils/screens/Backend";
 import { LoginScreen } from "../../utils/screens/LoginScreen";
 import { ApplicationsListScreen } from "../../utils/screens/ApplicationsListScreen";
 import { HUManagerScreen } from '../../utils/screens/huManager/HUManagerScreen';
+import { ChangeHUQtyDialog } from '../../utils/screens/huManager/ChangeHUQtyDialog';
 import { CLEARANCE_STATUS_Quarantined } from '../../utils/screens/huManager/ClearanceDialog';
 
 const createMasterdata = async () => {
@@ -173,6 +174,46 @@ test('Change Qty - double tap on OK books the counted qty only once', async ({ p
             [huQRCode]: { isExists: true, description: 'double tap', count: 1, docStatus: 'CO', qtyBook: 80, qtyCount: 70 },
         },
     });
+});
+
+// noinspection JSUnusedLocalSymbols
+test('Change Qty - entering qty 0 is refused and the HU keeps its qty', async ({ page }) => {
+    // === ALLURE METADATA ===
+    allure.epic('E0370: Intralogistic (HUs)');
+    allure.tag('F5120');
+    allure.story('HU Manager - Change Quantity');
+    allure.severity('critical');
+
+    const masterdata = await createMasterdataAndScanByHUQRCode({ page });
+    const huQRCode = masterdata.handlingUnits.HU1.qrCode;
+
+    // Qty 0 is refused: message under the field, OK disabled, so nothing can be sent
+    await HUManagerScreen.openChangeQtyDialog();
+    await ChangeHUQtyDialog.type({ field: 'description', value: 'zero qty' });
+    await ChangeHUQtyDialog.enterQty('0');
+    await ChangeHUQtyDialog.expectQtyValidationError('Qty must be positive');
+    await ChangeHUQtyDialog.expectOKDisabled();
+    await ChangeHUQtyDialog.clickCancel();
+
+    // After leaving the dialog the HU still has its qty (checked in the backend, not only on screen) and no inventory was created
+    await HUManagerScreen.expectValue({ name: 'qty-value', expectedValue: '80 PCE' });
+    await Backend.expect({
+        hus: { [huQRCode]: { huStatus: 'A', storages: { P1: '80 PCE' } } },
+        inventories: { [huQRCode]: { isExists: false, description: 'zero qty' } },
+    });
+
+    // Correcting 0 to a valid qty in the same dialog enables OK again, and the qty is booked
+    await HUManagerScreen.openChangeQtyDialog();
+    await ChangeHUQtyDialog.enterQty('0');
+    await ChangeHUQtyDialog.expectOKDisabled();
+    await ChangeHUQtyDialog.enterQty('70');
+    await ChangeHUQtyDialog.expectNoQtyValidationError();
+    await ChangeHUQtyDialog.expectOKEnabled();
+    await ChangeHUQtyDialog.clickOK();
+    await HUManagerScreen.waitForScreen();
+    await HUManagerScreen.scanHUQRCode({ huQRCode });
+    await HUManagerScreen.expectValue({ name: 'qty-value', expectedValue: '70 PCE' });
+    await Backend.expect({ hus: { [huQRCode]: { storages: { P1: '70 PCE' } } } });
 });
 
 // noinspection JSUnusedLocalSymbols
