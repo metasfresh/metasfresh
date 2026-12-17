@@ -105,6 +105,7 @@ public class HU_ConcurrentCountAndRequest_StepDef
 		final ExecutorService executor = Executors.newFixedThreadPool(2);
 		try
 		{
+			// New transaction: the count has to hold the HU lock while the request waits for it in its own transaction, and to commit on its own so that the request can continue.
 			final Future<?> count = executor.submit(() -> trxManager.runInNewTrx(trxName -> {
 				handlingUnitsBL.lockTopLevelHU(huId);
 				final int countBackendPid = DB.getSQLValueEx(trxName, "SELECT pg_backend_pid()");
