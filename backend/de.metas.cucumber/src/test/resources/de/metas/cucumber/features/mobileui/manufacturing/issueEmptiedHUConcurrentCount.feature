@@ -2,6 +2,7 @@
 @ghActions:run_on_executor7
 @allure.label.epic:E0160_Manufacturing_Execution
 @allure.label.feature:F8030_MobileUI_Manufacturing
+@allure.label.feature:F5003_Inventory
 Feature: Manufacturing Mobile UI - issue with reason "emptied" while the same HU is counted
 
   Background:
