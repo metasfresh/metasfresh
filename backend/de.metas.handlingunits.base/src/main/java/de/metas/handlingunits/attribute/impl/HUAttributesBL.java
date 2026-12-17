@@ -55,6 +55,7 @@ import de.metas.i18n.AdMessageKey;
 import de.metas.logging.LogManager;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
+import de.metas.quantity.Quantity;
 import de.metas.util.Check;
 import de.metas.util.ILoggable;
 import de.metas.util.Loggables;
@@ -74,6 +75,7 @@ import org.adempiere.model.PlainContextAware;
 import org.adempiere.service.ISysConfigBL;
 import org.adempiere.util.lang.IContextAware;
 import org.adempiere.util.lang.IMutable;
+import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Attribute;
 import org.compiere.util.Env;
 import org.slf4j.Logger;
@@ -570,6 +572,14 @@ public class HUAttributesBL implements IHUAttributesBL
 		}
 
 		return Optional.of(attributeStorage.getAttributeValue(attributeCode));
+	}
+
+	@Override
+	public boolean isHUWeightCalculatedFromProduct(@NonNull final ProductId productId, @NonNull final I_C_UOM qtyUOM)
+	{
+		return productBL.getNetWeight(productBL.getById(productId), qtyUOM)
+				.filter(Quantity::isPositive)
+				.isPresent();
 	}
 
 }

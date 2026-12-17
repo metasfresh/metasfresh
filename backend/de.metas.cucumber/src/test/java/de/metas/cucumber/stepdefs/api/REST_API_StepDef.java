@@ -46,8 +46,14 @@ import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -104,6 +110,60 @@ public class REST_API_StepDef
 						.payload(payloadResolved)
 						.build()
 		);
+	}
+
+	/**
+	 * Sends the same request several times at once, each from its own thread, and asserts the HTTP status code of every response.
+	 * The requests are released together; the step returns when all of them were answered. The last response is kept in the test context.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * When 2 concurrent 'POST' requests with the below payload are sent to the metasfresh REST-API '/api/v2/material/handlingunits/qty' and fulfill with '200' status code
+	 *   """
+	 *   { "huId": "@M_HU_ID@", "qty": { "qty": 7, "uomCode":"PCE" } }
+	 *   """
+	 * </pre>
+	 */
+	@When("{int} concurrent {string} requests with the below payload are sent to the metasfresh REST-API {string} and fulfill with {string} status code")
+	public void metasfresh_rest_api_endpoint_receives_concurrent_requests(
+			final int numberOfRequests,
+			@NonNull final String verb,
+			@NonNull final String endpointPath,
+			@NonNull final String statusCode,
+			@NonNull final String payload) throws Exception
+	{
+		final String payloadResolved = resolveContextVariables(payload);
+		testContext.setRequestPayload(payloadResolved);
+
+		final APIRequest request = newAPIRequest()
+				.endpointPath(resolveContextVariables(endpointPath))
+				.method(verb)
+				.expectedStatusCode(Integer.parseInt(statusCode))
+				.payload(payloadResolved)
+				.build();
+
+		final CyclicBarrier startTogether = new CyclicBarrier(numberOfRequests);
+		final ExecutorService executor = Executors.newFixedThreadPool(numberOfRequests);
+		try
+		{
+			final List<Future<APIResponse>> responses = new ArrayList<>();
+			for (int i = 0; i < numberOfRequests; i++)
+			{
+				responses.add(executor.submit(() -> {
+					startTogether.await();
+					return RESTUtil.performHTTPRequest(request);
+				}));
+			}
+			for (final Future<APIResponse> response : responses)
+			{
+				testContext.setApiResponse(response.get());
+			}
+		}
+		finally
+		{
+			executor.shutdownNow();
+		}
 	}
 
 	public APIRequest.APIRequestBuilder newAPIRequest()

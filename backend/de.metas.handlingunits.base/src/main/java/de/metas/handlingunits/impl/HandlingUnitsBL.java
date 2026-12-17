@@ -192,6 +192,12 @@ public class HandlingUnitsBL implements IHandlingUnitsBL
 	}
 
 	@Override
+	public void lockTopLevelHU(@NonNull final HuId huId)
+	{
+		handlingUnitsRepo.lockTopLevelHU(huId);
+	}
+
+	@Override
 	public ImmutableMap<HuId, I_M_HU> getByIdsReturningMap(@NonNull final Collection<HuId> huIds)
 	{
 		final List<I_M_HU> hus = handlingUnitsRepo.getByIds(huIds);

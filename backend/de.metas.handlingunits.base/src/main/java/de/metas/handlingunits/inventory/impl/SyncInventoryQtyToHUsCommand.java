@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.HuPackingInstructionsId;
+import de.metas.handlingunits.IHUContext;
 import de.metas.handlingunits.IHUContextFactory;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.IMutableHUContext;
@@ -19,9 +20,11 @@ import de.metas.handlingunits.allocation.impl.HULoader;
 import de.metas.handlingunits.allocation.impl.HUProducerDestination;
 import de.metas.handlingunits.allocation.strategy.AllocationStrategyType;
 import de.metas.handlingunits.allocation.transfer.impl.LUTUProducerDestination;
+import de.metas.handlingunits.attribute.IHUAttributesBL;
 import de.metas.handlingunits.attribute.storage.IAttributeStorage;
 import de.metas.handlingunits.attribute.storage.IAttributeStorageFactory;
 import de.metas.handlingunits.attribute.strategy.impl.HUAttributeTransferRequestBuilder;
+import de.metas.handlingunits.attribute.weightable.Weightables;
 import de.metas.handlingunits.exceptions.HUException;
 import de.metas.handlingunits.hutransaction.IHUTrxBL;
 import de.metas.handlingunits.inventory.Inventory;
@@ -45,6 +48,7 @@ import de.metas.inventory.InventoryAndLineId;
 import de.metas.inventory.InventoryAndLineIdSet;
 import de.metas.inventory.InventoryDocSubType;
 import de.metas.inventory.InventoryId;
+import de.metas.inventory.InventoryLineId;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.util.Check;
@@ -88,6 +92,7 @@ public class SyncInventoryQtyToHUsCommand
 {
 	private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 	private final IHUTrxBL huTrxBL = Services.get(IHUTrxBL.class);
+	@NonNull private final IHUAttributesBL huAttributesBL = Services.get(IHUAttributesBL.class);
 	private final IHUContextFactory huContextFactory = Services.get(IHUContextFactory.class);
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 	private final InventoryRepository inventoryRepository;
@@ -343,6 +348,11 @@ public class SyncInventoryQtyToHUsCommand
 		}
 
 		final IMutableHUContext huContext = huContextFactory.createMutableHUContext();
+		if (huAttributesBL.isHUWeightCalculatedFromProduct(productId, qtyToTransfer.getUOM())
+				&& !isReversalGivingBackWeightOfLine(huContext.getHUAttributeStorageFactory(), inventoryLineRecord, qtyCountMinusBooked))
+		{
+			huContext.setProperty(IHUContext.PROPERTY_AttributesNotTransferred, Weightables.WEIGHT_ATTRIBUTES);
+		}
 		HULoader.of(source, destination)
 				.load(AllocationUtils.builder()
 						.setHUContext(huContext)
@@ -394,6 +404,26 @@ public class SyncInventoryQtyToHUsCommand
 		{
 			return ImmutableList.of(inventoryLineHU);
 		}
+	}
+
+	/**
+	 * @return true if the line is a reversal line, its HU is raised by the reversal and the line still carries a net weight attribute above zero
+	 */
+	private static boolean isReversalGivingBackWeightOfLine(
+			@NonNull final IAttributeStorageFactory attributeStorageFactory,
+			@NonNull final I_M_InventoryLine inventoryLineRecord,
+			@NonNull final Quantity qtyCountMinusBooked)
+	{
+		final boolean isReversal = InventoryLineId.ofRepoIdOrNull(inventoryLineRecord.getReversalLine_ID()) != null;
+		if (!isReversal || qtyCountMinusBooked.signum() <= 0)
+		{
+			return false;
+		}
+
+		final IAttributeStorage lineAttributes = attributeStorageFactory.getAttributeStorageIfHandled(inventoryLineRecord);
+		return lineAttributes != null
+				&& lineAttributes.hasAttribute(Weightables.ATTR_WeightNet)
+				&& lineAttributes.getValueAsBigDecimal(Weightables.ATTR_WeightNet).signum() > 0;
 	}
 
 	private void printHULabelsIfNeeded(final List<I_M_HU> createdHUs)
