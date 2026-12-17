@@ -70,6 +70,10 @@ test('reworkReceiveAsIssued_bom2007357Shape_wheelsIssued_reworkReceivedAutomatic
     allure.epic('E0160: Manufacturing Execution');
     allure.feature('F1500: Costing');
     allure.tag('F1500');
+    allure.feature('F8044: MobileUI Manufacturing - Automatic Receipt of Packaging Items');
+    allure.tag('F8044');
+    allure.feature('F8034: Manufacturing Workflow Activity - Material Receipt');
+    allure.tag('F8034');
     allure.story('Rework co-product with issue method "Receive as issued" is received automatically at each raw issue');
     allure.severity('critical');
 
@@ -169,6 +173,10 @@ test('reworkReceiveAsIssued_bom100366Shape_noMainProduct_finishSettlesAndCloses'
     allure.epic('E0160: Manufacturing Execution');
     allure.feature('F1500: Costing');
     allure.tag('F1500');
+    allure.feature('F8044: MobileUI Manufacturing - Automatic Receipt of Packaging Items');
+    allure.tag('F8044');
+    allure.feature('F8034: Manufacturing Workflow Activity - Material Receipt');
+    allure.tag('F8034');
     allure.story('Rework with issue method "Receive as issued": finishing without a finished good receipt settles and closes');
     allure.severity('normal');
 
