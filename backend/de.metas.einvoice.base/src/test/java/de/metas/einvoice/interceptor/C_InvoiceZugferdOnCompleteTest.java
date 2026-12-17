@@ -14,6 +14,7 @@ import org.adempiere.ad.modelvalidator.DocTimingType;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.test.AdempiereTestHelper;
+import org.assertj.core.api.SoftAssertions;
 import org.compiere.model.I_AD_Org;
 import org.compiere.model.I_AD_OrgInfo;
 import org.compiere.model.I_AD_User;
@@ -31,7 +32,6 @@ import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Product;
 import org.compiere.util.Env;
 import org.junit.jupiter.api.BeforeEach;
-import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Test;
 import org.xmlunit.builder.Input;
 import org.xmlunit.xpath.JAXPXPathEngine;
@@ -208,6 +208,13 @@ public class C_InvoiceZugferdOnCompleteTest
 		return buildZugferdInvoice(clearSellerVatId, "DE123456789", "DE89370400440532013000");
 	}
 
+	/**
+	 * Builds the ZUGFeRD invoice fixture with explicit seller values.
+	 *
+	 * @param clearSellerVatId when {@code true}, no seller VAT ID is set ({@code sellerVatId} is then ignored)
+	 * @param sellerVatId      seller VAT ID, stored as given
+	 * @param sellerIban       IBAN of the seller's default bank account, stored as given
+	 */
 	private I_C_Invoice buildZugferdInvoice(final boolean clearSellerVatId, final String sellerVatId, final String sellerIban)
 	{
 		// === Seller org ===
