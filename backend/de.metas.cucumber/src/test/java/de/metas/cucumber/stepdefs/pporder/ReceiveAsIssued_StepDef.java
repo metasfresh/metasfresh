@@ -22,34 +22,47 @@
 
 package de.metas.cucumber.stepdefs.pporder;
 
+import com.google.common.collect.ImmutableSet;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.billofmaterial.PP_Product_Bom_StepDef;
 import de.metas.cucumber.stepdefs.hu.M_HU_StepDefData;
+import de.metas.document.engine.IDocument;
+import de.metas.document.engine.IDocumentBL;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.pporder.api.IHUPPCostCollectorBL;
+import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
+import de.metas.quantity.Quantity;
+import de.metas.uom.IUOMDAO;
+import de.metas.uom.X12DE355;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_Fact_Acct;
 import org.compiere.model.I_M_Product;
 import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.CostCollectorType;
+import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order;
 import org.eevolution.model.I_PP_Order_BOMLine;
 import org.eevolution.model.X_PP_Cost_Collector;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Steps of the "Receive as issued" co-product issue method. */
 @RequiredArgsConstructor
@@ -57,6 +70,9 @@ public class ReceiveAsIssued_StepDef
 {
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IHUPPCostCollectorBL huPPCostCollectorBL = Services.get(IHUPPCostCollectorBL.class);
+	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
+	@NonNull private final IHUPPOrderBL huPPOrderBL = Services.get(IHUPPOrderBL.class);
+	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 
 	@NonNull private final PP_Order_StepDefData ppOrderTable;
 	@NonNull private final PP_Order_BOMLine_StepDefData ppOrderBOMLineTable;
@@ -117,17 +133,31 @@ public class ReceiveAsIssued_StepDef
 				.as("PP_Order_BOMLine.IssueMethod of the line for %s of %s", productIdentifier, ppOrderIdentifier)
 				.isEqualTo(PP_Product_Bom_StepDef.parseIssueMethod(expectedIssueMethod));
 	}
+
 	/**
-	 * Finds the one completed co-/by-product receipt cost collector (type MixVariance) of the given order line with the given MovementQty
-	 * (negative for a receipt) and registers it under the given identifier.
+	 * Finds the one completed component issue ({@code issue}) or co-/by-product receipt ({@code receipt}, type MixVariance, negative MovementQty)
+	 * cost collector of the given order line with the given MovementQty and registers it under the given identifier.
+	 * The optional {@code besides} list (comma-separated identifiers) leaves out collectors already identified, for a line with several
+	 * completed collectors of the same quantity.
+	 * <p>
+	 * Example: {@code the receipt PP_Cost_Collector on PP_Order_BOMLine reworkBomLine with MovementQty -10 besides receipt1 is identified by receipt2}
 	 */
-	@And("^the receipt PP_Cost_Collector on PP_Order_BOMLine (.*) with MovementQty (.*) is identified by (.*)$")
-	public void identify_receipt_cost_collector(
+	@And("^the (issue|receipt) PP_Cost_Collector on PP_Order_BOMLine (\\S+) with MovementQty (\\S+)(?: besides (\\S+))? is identified by (\\S+)$")
+	public void identify_cost_collector(
+			@NonNull final String issueOrReceipt,
 			@NonNull final String bomLineIdentifier,
 			@NonNull final String movementQty,
+			@Nullable final String excludedIdentifiers,
 			@NonNull final String costCollectorIdentifier)
 	{
-		final I_PP_Cost_Collector costCollector = getReceiptCostCollector(bomLineIdentifier, new BigDecimal(movementQty));
+		final CostCollectorType costCollectorType = "issue".equals(issueOrReceipt) ? CostCollectorType.ComponentIssue : CostCollectorType.MixVariance;
+		final Set<Integer> excludedIds = excludedIdentifiers == null
+				? ImmutableSet.of()
+				: Arrays.stream(excludedIdentifiers.split(","))
+				.map(identifier -> ppCostCollectorTable.get(identifier).getPP_Cost_Collector_ID())
+				.collect(ImmutableSet.toImmutableSet());
+
+		final I_PP_Cost_Collector costCollector = getCompletedCostCollector(bomLineIdentifier, costCollectorType, new BigDecimal(movementQty), excludedIds);
 		ppCostCollectorTable.putOrReplace(costCollectorIdentifier, costCollector);
 	}
 
@@ -141,29 +171,105 @@ public class ReceiveAsIssued_StepDef
 			@NonNull final String movementQty,
 			@NonNull final String huIdentifier)
 	{
-		final I_PP_Cost_Collector costCollector = getReceiptCostCollector(bomLineIdentifier, new BigDecimal(movementQty));
+		final I_PP_Cost_Collector costCollector = getCompletedCostCollector(bomLineIdentifier, CostCollectorType.MixVariance, new BigDecimal(movementQty), ImmutableSet.of());
 
 		final List<I_M_HU> hus = huPPCostCollectorBL.getTopLevelHUs(costCollector);
 		assertThat(hus).as("HUs received by PP_Cost_Collector_ID=%s", costCollector.getPP_Cost_Collector_ID()).hasSize(1);
 		huTable.putOrReplace(huIdentifier, hus.get(0));
 	}
 
-	private I_PP_Cost_Collector getReceiptCostCollector(@NonNull final String bomLineIdentifier, @NonNull final BigDecimal movementQty)
+	/** Number of completed (CO/CL) co-/by-product receipt cost collectors of the line; reversed ones are not counted. */
+	@And("^the PP_Order_BOMLine (.*) has (\\d+) completed receipt PP_Cost_Collectors$")
+	public void bom_line_has_completed_receipts(@NonNull final String bomLineIdentifier, final int expectedCount)
 	{
-		final I_PP_Order_BOMLine bomLine = ppOrderBOMLineTable.get(bomLineIdentifier);
+		final int count = completedCostCollectorsQuery(bomLineIdentifier, CostCollectorType.MixVariance)
+				.create()
+				.count();
 
-		final List<I_PP_Cost_Collector> costCollectors = queryBL.createQueryBuilder(I_PP_Cost_Collector.class)
-				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_PP_Order_BOMLine_ID, bomLine.getPP_Order_BOMLine_ID())
-				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_CostCollectorType, CostCollectorType.MixVariance.getCode())
-				.addInArrayFilter(I_PP_Cost_Collector.COLUMNNAME_DocStatus, X_PP_Cost_Collector.DOCSTATUS_Completed, X_PP_Cost_Collector.DOCSTATUS_Closed)
+		assertThat(count).as("number of completed receipt PP_Cost_Collectors on PP_Order_BOMLine %s", bomLineIdentifier).isEqualTo(expectedCount);
+	}
+
+	/**
+	 * Issues only the given quantity of the handling unit to the order line; on processing, the issued quantity is split off the HU
+	 * and the rest stays in it.
+	 */
+	@And("^(\\S+) (\\S+) of the handling unit identified by (.*) are issued to PP_Order_BOMLine (.*)$")
+	public void issue_part_of_hu_to_bom_line(
+			@NonNull final String qty,
+			@NonNull final String uomCode,
+			@NonNull final String huIdentifier,
+			@NonNull final String bomLineIdentifier)
+	{
+		final I_M_HU hu = huTable.get(huIdentifier);
+		final I_PP_Order_BOMLine bomLine = ppOrderBOMLineTable.get(bomLineIdentifier);
+		final Quantity qtyToIssue = Quantity.of(new BigDecimal(qty), uomDAO.getByX12DE355(X12DE355.ofCode(uomCode)));
+
+		huPPOrderBL.createIssueProducer(PPOrderId.ofRepoId(bomLine.getPP_Order_ID()))
+				.considerIssueMethodForQtyToIssueCalculation(false)
+				.fixedQtyToIssue(qtyToIssue)
+				.targetOrderBOMLine(bomLine)
+				.createIssue(hu);
+	}
+
+	/** Asserts the current {@code DocStatus} (e.g. CO, RE) of the given cost collector, read fresh from the DB. */
+	@And("^the PP_Cost_Collector identified by (.*) has DocStatus (.*)$")
+	public void cost_collector_has_docStatus(@NonNull final String costCollectorIdentifier, @NonNull final String expectedDocStatus)
+	{
+		final I_PP_Cost_Collector costCollector = ppCostCollectorTable.get(costCollectorIdentifier);
+		InterfaceWrapperHelper.refresh(costCollector);
+
+		assertThat(costCollector.getDocStatus())
+				.as("PP_Cost_Collector.DocStatus of %s", costCollectorIdentifier)
+				.isEqualTo(expectedDocStatus);
+	}
+
+	/**
+	 * Reverse-Corrects the given cost collector and asserts that it is refused with an error containing the given text.
+	 * The document engine rolls its transaction back, so nothing of the attempt is persisted.
+	 */
+	@And("^reversing the PP_Cost_Collector identified by (.*) fails with an error containing (.*)$")
+	public void reverse_cost_collector_fails(@NonNull final String costCollectorIdentifier, @NonNull final String errorFragment)
+	{
+		final I_PP_Cost_Collector costCollector = ppCostCollectorTable.get(costCollectorIdentifier);
+		InterfaceWrapperHelper.refresh(costCollector);
+
+		assertThatThrownBy(() -> documentBL.processEx(costCollector, IDocument.ACTION_Reverse_Correct, IDocument.STATUS_Reversed))
+				.as("reversal of PP_Cost_Collector %s must be refused", costCollectorIdentifier)
+				.hasMessageContaining(errorFragment);
+
+		// the in-memory record may carry values of the rolled-back attempt
+		InterfaceWrapperHelper.refresh(costCollector);
+	}
+
+	private I_PP_Cost_Collector getCompletedCostCollector(
+			@NonNull final String bomLineIdentifier,
+			@NonNull final CostCollectorType costCollectorType,
+			@NonNull final BigDecimal movementQty,
+			@NonNull final Set<Integer> excludedCostCollectorIds)
+	{
+		final List<I_PP_Cost_Collector> costCollectors = completedCostCollectorsQuery(bomLineIdentifier, costCollectorType)
 				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_MovementQty, movementQty)
+				.addNotInArrayFilter(I_PP_Cost_Collector.COLUMNNAME_PP_Cost_Collector_ID, excludedCostCollectorIds)
 				.create()
 				.list(I_PP_Cost_Collector.class);
 
 		assertThat(costCollectors)
-				.as("completed receipt PP_Cost_Collectors on PP_Order_BOMLine %s with MovementQty %s", bomLineIdentifier, movementQty)
+				.as("completed %s PP_Cost_Collectors on PP_Order_BOMLine %s with MovementQty %s", costCollectorType, bomLineIdentifier, movementQty)
 				.hasSize(1);
 		return costCollectors.get(0);
+	}
+
+	/** Completed (CO/CL) cost collectors of the given type on the given order line; reversed ones are left out. */
+	private IQueryBuilder<I_PP_Cost_Collector> completedCostCollectorsQuery(
+			@NonNull final String bomLineIdentifier,
+			@NonNull final CostCollectorType costCollectorType)
+	{
+		final I_PP_Order_BOMLine bomLine = ppOrderBOMLineTable.get(bomLineIdentifier);
+
+		return queryBL.createQueryBuilder(I_PP_Cost_Collector.class)
+				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_PP_Order_BOMLine_ID, bomLine.getPP_Order_BOMLine_ID())
+				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_CostCollectorType, costCollectorType.getCode())
+				.addInArrayFilter(I_PP_Cost_Collector.COLUMNNAME_DocStatus, X_PP_Cost_Collector.DOCSTATUS_Completed, X_PP_Cost_Collector.DOCSTATUS_Closed);
 	}
 
 	@And("^no PP_Cost_Collector exists for PP_Order_BOMLine (.*)$")
