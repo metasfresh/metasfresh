@@ -100,6 +100,16 @@ class DocumentAttachmentsTest
 			assertThatThrownBy(() -> documentAttachments.getEntry(notExistingId))
 					.isInstanceOf(EntityNotFoundException.class);
 		}
+
+		@Test
+		void notPositiveAttachmentId_isNotFound()
+		{
+			final DocumentAttachments documentAttachments = documentAttachmentsOf(createBPartner());
+			final DocumentId notPositiveId = DocumentId.ofString(DocumentAttachments.ID_PREFIX_Attachment + "_0");
+
+			assertThatThrownBy(() -> documentAttachments.getEntry(notPositiveId))
+					.isInstanceOf(EntityNotFoundException.class);
+		}
 	}
 
 	@Nested

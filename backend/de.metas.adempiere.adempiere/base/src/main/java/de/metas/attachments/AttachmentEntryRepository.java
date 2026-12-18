@@ -79,18 +79,37 @@ public class AttachmentEntryRepository
 	}
 
 	/**
-	 * @return the active attachment entry with the given ID (including its active links), or empty if there is no such entry
+	 * Loads the attachment entry only if it is actively linked to the given record: the link is checked first,
+	 * so nothing of an entry which belongs to another record is loaded or converted.
+	 *
+	 * @return the active attachment entry with the given ID (including all its active links), or empty if there is no such entry linked to the given record
 	 */
-	public Optional<AttachmentEntry> getByIdIfExists(@NonNull final AttachmentEntryId id)
+	public Optional<AttachmentEntry> getByIdAndReferencedRecord(
+			@NonNull final AttachmentEntryId id,
+			@NonNull final TableRecordReference referencedRecord)
 	{
-		final I_AD_AttachmentEntry attachmentEntryRecord = Services.get(IQueryBL.class)
+		final IQueryBL queryBL = Services.get(IQueryBL.class);
+
+		final boolean linkedToRecord = queryBL
+				.createQueryBuilder(I_AD_Attachment_MultiRef.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_AD_Attachment_MultiRef.COLUMN_AD_AttachmentEntry_ID, id)
+				.addEqualsFilter(I_AD_Attachment_MultiRef.COLUMN_Record_ID, referencedRecord.getRecord_ID())
+				.addEqualsFilter(I_AD_Attachment_MultiRef.COLUMNNAME_AD_Table_ID, referencedRecord.getAD_Table_ID())
+				.create()
+				.anyMatch();
+		if (!linkedToRecord)
+		{
+			return Optional.empty();
+		}
+
+		return queryBL
 				.createQueryBuilder(I_AD_AttachmentEntry.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_AD_AttachmentEntry.COLUMN_AD_AttachmentEntry_ID, id)
 				.create()
-				.firstOnly(I_AD_AttachmentEntry.class);
-
-		return attachmentEntryRecord != null ? Optional.of(forRecord(attachmentEntryRecord)) : Optional.empty();
+				.firstOnlyOptional(I_AD_AttachmentEntry.class)
+				.map(this::forRecord);
 	}
 
 	private I_AD_AttachmentEntry retrieveAttachmentEntryRecordInTrx(@NonNull final AttachmentEntryId attachmentEntryId)

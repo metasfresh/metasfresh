@@ -364,9 +364,9 @@ public class AttachmentEntryService
 		return attachmentEntryRepository.getById(id);
 	}
 
-	public Optional<AttachmentEntry> getByIdIfExists(@NonNull final AttachmentEntryId id)
+	public Optional<AttachmentEntry> getByIdAndReferencedRecord(@NonNull final AttachmentEntryId id, @NonNull final TableRecordReference referencedRecord)
 	{
-		return attachmentEntryRepository.getByIdIfExists(id);
+		return attachmentEntryRepository.getByIdAndReferencedRecord(id, referencedRecord);
 	}
 
 	public byte[] retrieveData(@NonNull final AttachmentEntryId attachmentEntryId)

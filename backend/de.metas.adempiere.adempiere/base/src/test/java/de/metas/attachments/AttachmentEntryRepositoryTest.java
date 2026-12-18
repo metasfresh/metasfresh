@@ -26,16 +26,16 @@ import de.metas.attachments.listener.TableAttachmentListenerRepository;
 import de.metas.attachments.listener.TableAttachmentListenerService;
 import de.metas.common.util.EmptyUtil;
 import de.metas.common.util.FileUtil;
+import de.metas.user.UserId;
 import lombok.Builder;
 import lombok.NonNull;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
-import org.apache.commons.io.IOUtils;
 import org.adempiere.util.lang.impl.TableRecordReference;
+import org.apache.commons.io.IOUtils;
+import org.compiere.model.I_AD_AttachmentEntry;
 import org.compiere.model.I_AD_Attachment_MultiRef;
 import org.compiere.util.Env;
-import de.metas.user.UserId;
-import org.compiere.model.I_AD_AttachmentEntry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -150,37 +150,71 @@ public class AttachmentEntryRepositoryTest
 	}
 
 	@Test
-	public void getByIdIfExists_existingEntry_returnsEntryWithItsLinkedRecords()
+	public void getByIdAndReferencedRecord_entryLinkedToTheRecord_returnsEntryWithItsLinkedRecords()
 	{
 		Env.setLoggedUserId(Env.getCtx(), UserId.METASFRESH); // needed to convert the entry's created/updated info
 		final AttachmentEntryId entryId = newAttachmentEntryRecord().type(AttachmentEntryType.Data).filename("a.txt").data("x").build();
 		final TableRecordReference linkedRecord = TableRecordReference.of("C_Order", 1);
-		final TableRecordReference inactivelyLinkedRecord = TableRecordReference.of("C_Order", 2);
+		final TableRecordReference otherLinkedRecord = TableRecordReference.of("C_Order", 2);
 		linkEntryToRecord(entryId, linkedRecord, true);
-		linkEntryToRecord(entryId, inactivelyLinkedRecord, false);
+		linkEntryToRecord(entryId, otherLinkedRecord, true);
 
-		final Optional<AttachmentEntry> entry = attachmentEntryRepository.getByIdIfExists(entryId);
+		final Optional<AttachmentEntry> entry = attachmentEntryRepository.getByIdAndReferencedRecord(entryId, linkedRecord);
 
 		assertThat(entry).isPresent();
 		assertThat(entry.get().getId()).isEqualTo(entryId);
-		assertThat(entry.get().getLinkedRecords()).containsExactly(linkedRecord);
+		assertThat(entry.get().getLinkedRecords()).containsExactlyInAnyOrder(linkedRecord, otherLinkedRecord);
 	}
 
 	@Test
-	public void getByIdIfExists_missingEntry_returnsEmpty()
-	{
-		assertThat(attachmentEntryRepository.getByIdIfExists(AttachmentEntryId.ofRepoId(987654))).isEmpty();
-	}
-
-	@Test
-	public void getByIdIfExists_inactiveEntry_returnsEmpty()
+	public void getByIdAndReferencedRecord_entryLinkedOnlyToAnotherRecord_returnsEmpty()
 	{
 		final AttachmentEntryId entryId = newAttachmentEntryRecord().type(AttachmentEntryType.Data).filename("a.txt").data("x").build();
-		final I_AD_AttachmentEntry record = InterfaceWrapperHelper.load(entryId, I_AD_AttachmentEntry.class);
-		record.setIsActive(false);
-		InterfaceWrapperHelper.saveRecord(record);
+		linkEntryToRecord(entryId, TableRecordReference.of("C_Order", 1), true);
 
-		assertThat(attachmentEntryRepository.getByIdIfExists(entryId)).isEmpty();
+		assertThat(attachmentEntryRepository.getByIdAndReferencedRecord(entryId, TableRecordReference.of("C_Order", 2))).isEmpty();
+		assertThat(attachmentEntryRepository.getByIdAndReferencedRecord(entryId, TableRecordReference.of("C_Invoice", 1))).isEmpty();
+	}
+
+	@Test
+	public void getByIdAndReferencedRecord_missingEntry_returnsEmpty()
+	{
+		assertThat(attachmentEntryRepository.getByIdAndReferencedRecord(AttachmentEntryId.ofRepoId(987654), TableRecordReference.of("C_Order", 1))).isEmpty();
+	}
+
+	@Test
+	public void getByIdAndReferencedRecord_inactiveLink_returnsEmpty()
+	{
+		final AttachmentEntryId entryId = newAttachmentEntryRecord().type(AttachmentEntryType.Data).filename("a.txt").data("x").build();
+		final TableRecordReference record = TableRecordReference.of("C_Order", 1);
+		linkEntryToRecord(entryId, record, false);
+
+		assertThat(attachmentEntryRepository.getByIdAndReferencedRecord(entryId, record)).isEmpty();
+	}
+
+	@Test
+	public void getByIdAndReferencedRecord_inactiveEntry_returnsEmpty()
+	{
+		final AttachmentEntryId entryId = newAttachmentEntryRecord().type(AttachmentEntryType.Data).filename("a.txt").data("x").build();
+		final TableRecordReference record = TableRecordReference.of("C_Order", 1);
+		linkEntryToRecord(entryId, record, true);
+		final I_AD_AttachmentEntry entryRecord = InterfaceWrapperHelper.load(entryId, I_AD_AttachmentEntry.class);
+		entryRecord.setIsActive(false);
+		InterfaceWrapperHelper.saveRecord(entryRecord);
+
+		assertThat(attachmentEntryRepository.getByIdAndReferencedRecord(entryId, record)).isEmpty();
+	}
+
+	@Test
+	public void getByIdAndReferencedRecord_entryOfAnotherRecordWithInvalidUrl_returnsEmptyWithoutConverting()
+	{
+		final AttachmentEntryId entryId = newAttachmentEntryRecord().type(AttachmentEntryType.URL).filename("a").url(URI.create("https://metasfresh.com")).build();
+		final I_AD_AttachmentEntry entryRecord = InterfaceWrapperHelper.load(entryId, I_AD_AttachmentEntry.class);
+		entryRecord.setURL("not a valid url"); // converting this entry fails with "Invalid URL: ..."
+		InterfaceWrapperHelper.saveRecord(entryRecord);
+		linkEntryToRecord(entryId, TableRecordReference.of("C_Order", 1), true);
+
+		assertThat(attachmentEntryRepository.getByIdAndReferencedRecord(entryId, TableRecordReference.of("C_Order", 2))).isEmpty();
 	}
 
 	private static void linkEntryToRecord(final AttachmentEntryId entryId, final TableRecordReference record, final boolean active)
