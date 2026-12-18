@@ -90,6 +90,20 @@ public class I_Product_StepDef
 	}
 
 	/**
+	 * Same as {@link #no_M_Product_of_the_large_import_batches_scenarios_exists()} for the products of {@code importProduct_rest_background.feature}
+	 * (search keys {@code IMP_RB_...}), so that the feature can be repeated on the same database: it asserts the products as created, not updated.
+	 */
+	@Given("no M_Product of the REST background import scenarios exists")
+	public void no_M_Product_of_the_rest_background_import_scenarios_exists()
+	{
+		DB.executeUpdateAndThrowExceptionOnFail(
+				"UPDATE M_Product SET IsActive='N', Value='zz_old_' || M_Product_ID || '_' || Value"
+						+ " WHERE AD_Client_ID=? AND Value LIKE 'IMP\\_RB\\_%'",
+				new Object[] { StepDefConstants.CLIENT_ID.getRepoId() },
+				ITrx.TRXNAME_None);
+	}
+
+	/**
 	 * Creates I_Product staging records for import testing.
 	 * <p>
 	 * Value and Name are auto-generated from the Identifier when not provided,

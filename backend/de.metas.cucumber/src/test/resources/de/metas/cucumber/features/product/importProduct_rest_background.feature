@@ -11,6 +11,7 @@ Feature: Data import in background - REST upload of products in batches, invento
     And the existing user with login 'metasfresh' receives a random a API token for the existing role with name 'WebUI'
     And metasfresh has date and time 2026-12-17T10:00:00+01:00[Europe/Berlin]
     And all I_Product staging records are deleted
+    And no M_Product of the REST background import scenarios exists
     And AD_Note table is reset
     And temporarily set sys config int value 3 for sys config "Import.BatchSize"
 
