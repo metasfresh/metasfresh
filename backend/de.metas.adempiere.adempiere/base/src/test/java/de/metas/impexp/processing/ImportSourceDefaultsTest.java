@@ -36,6 +36,7 @@ class ImportSourceDefaultsTest
 		assertThatThrownBy(MINIMAL::getBatchRecordIds).isInstanceOf(UnsupportedOperationException.class);
 		assertThatThrownBy(MINIMAL::countOpenRecordsInBatchSelection).isInstanceOf(UnsupportedOperationException.class);
 		assertThatThrownBy(MINIMAL::countImportedRecordsInBatchSelection).isInstanceOf(UnsupportedOperationException.class);
+		assertThatThrownBy(MINIMAL::retrieveOpenRecordIdsInBatchSelection).isInstanceOf(UnsupportedOperationException.class);
 		assertThatThrownBy(MINIMAL::countErrorRecordsInMainSelection).isInstanceOf(UnsupportedOperationException.class);
 		assertThatThrownBy(MINIMAL::countOpenRecordsInMainSelection).isInstanceOf(UnsupportedOperationException.class);
 		assertThatThrownBy(() -> MINIMAL.markNotImportedRecordsOfBatchAsError(new RuntimeException())).isInstanceOf(UnsupportedOperationException.class);

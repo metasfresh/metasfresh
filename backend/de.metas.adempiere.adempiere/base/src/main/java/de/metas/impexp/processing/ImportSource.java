@@ -46,11 +46,14 @@ public interface ImportSource<ImportRecordType>
 	/** @return the position after the last record of the current batch (import-only key walk), without querying */
 	default Optional<ImportBatchCursor> getBatchEndCursor() {throw new UnsupportedOperationException("getBatchEndCursor not supported by " + getClass());}
 
-	/** @return the IDs of the records of the current batch (import-only key walk), without querying */
+	/** @return the IDs of the records of the current batch, as selected, without querying */
 	default Set<Integer> getBatchRecordIds() {throw new UnsupportedOperationException("getBatchRecordIds not supported by " + getClass());}
 
 	/** @return open (not imported, not errored) and active records of the current batch selection */
 	default int countOpenRecordsInBatchSelection() {throw new UnsupportedOperationException("countOpenRecordsInBatchSelection not supported by " + getClass());}
+
+	/** @return the IDs of the open (not imported, not errored) and active records of the current batch selection */
+	default Set<Integer> retrieveOpenRecordIdsInBatchSelection() {throw new UnsupportedOperationException("retrieveOpenRecordIdsInBatchSelection not supported by " + getClass());}
 
 	/** @return records of the current batch selection with I_IsImported='Y' */
 	default int countImportedRecordsInBatchSelection() {throw new UnsupportedOperationException("countImportedRecordsInBatchSelection not supported by " + getClass());}

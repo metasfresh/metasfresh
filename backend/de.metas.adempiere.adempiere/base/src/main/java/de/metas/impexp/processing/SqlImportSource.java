@@ -177,9 +177,17 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 				sql,
 				new Object[] { batchSelectionId, limit.toInt() },
 				ITrx.TRXNAME_None);
-		return count > 0
-				? mainSelection.withSelectionId(batchSelectionId)
-				: mainSelection.withEmpty(true);
+		if (count <= 0)
+		{
+			return mainSelection.withEmpty(true);
+		}
+
+		// keep the IDs in memory: if the batch fails and its rows cannot be flagged, they are excluded from the next batches by these IDs
+		this._batchRecordIds = ImmutableSet.copyOf(retrieveIds(
+				"SELECT T_Selection_ID FROM T_Selection WHERE AD_PInstance_ID=? ORDER BY T_Selection_ID",
+				new Object[] { batchSelectionId },
+				ITrx.TRXNAME_None));
+		return mainSelection.withSelectionId(batchSelectionId);
 	}
 
 	/**
@@ -508,42 +516,58 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 	}
 
 	@Override
+	public Set<Integer> retrieveOpenRecordIdsInBatchSelection()
+	{
+		return retrieveBatchRecordIds(ImportBatchSql.OPEN_AND_ACTIVE);
+	}
+
+	@Override
 	public void markNotImportedRecordsOfBatchAsError(@NonNull final Throwable exception)
+	{
+		final Set<Integer> notImportedIds = retrieveBatchRecordIds("COALESCE(" + ImportTableDescriptor.COLUMNNAME_I_IsImported + ",'N')='N'");
+		if (!notImportedIds.isEmpty())
+		{
+			markAsError(notImportedIds, exception);
+		}
+	}
+
+	private Set<Integer> retrieveBatchRecordIds(@NonNull final String sqlCondition)
 	{
 		final ImportRecordsSelection batchSelection = getSelection();
 		final String importTableName = batchSelection.getImportTableName();
 		final String keyColumnName = tableDescriptor.getKeyColumnName();
 
 		final String sql = "SELECT " + keyColumnName + " FROM " + importTableName
-				+ " WHERE COALESCE(" + ImportTableDescriptor.COLUMNNAME_I_IsImported + ",'N')='N' "
+				+ " WHERE " + sqlCondition + " "
 				+ batchSelection.toSqlWhereClause(importTableName)
 				+ (_batchRecordIds != null ? " AND " + DB.buildSqlList(keyColumnName, _batchRecordIds) : "");
+		return retrieveIds(sql, null, ITrx.TRXNAME_ThreadInherited);
+	}
 
-		final Set<Integer> notImportedIds = new LinkedHashSet<>();
+	private static Set<Integer> retrieveIds(@NonNull final String sql, @Nullable final Object[] sqlParams, @Nullable final String trxName)
+	{
+		final Set<Integer> ids = new LinkedHashSet<>();
 		PreparedStatement pstmt = null;
 		ResultSet rs = null;
 		try
 		{
-			pstmt = DB.prepareStatement(sql, ITrx.TRXNAME_ThreadInherited);
+			pstmt = DB.prepareStatement(sql, trxName);
+			DB.setParameters(pstmt, sqlParams);
 			rs = pstmt.executeQuery();
 			while (rs.next())
 			{
-				notImportedIds.add(rs.getInt(1));
+				ids.add(rs.getInt(1));
 			}
 		}
 		catch (final SQLException ex)
 		{
-			throw new DBException(ex, sql);
+			throw new DBException(ex, sql, sqlParams);
 		}
 		finally
 		{
 			DB.close(rs, pstmt);
 		}
-
-		if (!notImportedIds.isEmpty())
-		{
-			markAsError(notImportedIds, exception);
-		}
+		return ids;
 	}
 
 	@Override

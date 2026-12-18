@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import de.metas.error.IErrorManager;
 import de.metas.impexp.ActualImportRecordsResult;
 import de.metas.impexp.ImportRecordsAsyncExecutor;
@@ -46,11 +47,13 @@ import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
+import java.time.Duration;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.Set;
 
 /**
  * Base implementation of {@link IImportProcess}.
@@ -75,6 +78,13 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 
 	private static final int LOG_PROGRESS_EACH_N_ROWS = 100;
 
+	/**
+	 * Pauses before the retries of a failed batch selection: 1 attempt + 3 retries.
+	 * The rows are still open, so a retry from the same position selects the same rows.
+	 */
+	private static final ImmutableList<Duration> BATCH_SELECTION_RETRY_PAUSES = ImmutableList.of(Duration.ofSeconds(5), Duration.ofSeconds(15), Duration.ofSeconds(30));
+	private static final String MSG_BatchImportFailed = "Batch import failed, details in AD_Issue";
+
 	//
 	// Parameters
 	@NonNull private Properties _ctx = Env.getCtx();
@@ -87,6 +97,10 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 	private boolean async;
 	@NonNull private QueryLimit limit = QueryLimit.NO_LIMIT;
 	@Nullable private UserId notifyUserId;
+	private boolean importOnly;
+	@Nullable private ImportBatchCursor batchCursor;
+	@NonNull private ImportRunTotals runTotals = ImportRunTotals.ZERO;
+	@NonNull private ImmutableSet<Integer> excludedRecordIds = ImmutableSet.of();
 
 	//
 	// State
@@ -250,6 +264,53 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		return this;
 	}
 
+	@Override
+	public final ImportProcessTemplate<ImportRecordType, ImportGroupKey> importOnly(final boolean importOnly)
+	{
+		assertNotStarted();
+		this.importOnly = importOnly;
+		return this;
+	}
+
+	@Override
+	public final ImportProcessTemplate<ImportRecordType, ImportGroupKey> batchCursor(@Nullable final ImportBatchCursor batchCursor)
+	{
+		assertNotStarted();
+		this.batchCursor = batchCursor;
+		return this;
+	}
+
+	@Override
+	public final ImportProcessTemplate<ImportRecordType, ImportGroupKey> runTotals(@NonNull final ImportRunTotals runTotals)
+	{
+		assertNotStarted();
+		this.runTotals = runTotals;
+		return this;
+	}
+
+	@Override
+	public final ImportProcessTemplate<ImportRecordType, ImportGroupKey> excludedRecordIds(@NonNull final Set<Integer> excludedRecordIds)
+	{
+		assertNotStarted();
+		this.excludedRecordIds = ImmutableSet.copyOf(excludedRecordIds);
+		return this;
+	}
+
+	/**
+	 * @return the column that, together with {@code AD_Org_ID}, groups the rows of one target record (e.g. the product's value),
+	 * so that the import-only batches never split such a group; {@code null} if this import does not support import-only batches.
+	 */
+	@Nullable
+	protected String getBatchGroupColumnNameOrNull() {return null;}
+
+	@Override
+	public final boolean isImportOnlyBatchingSupported() {return getBatchGroupColumnNameOrNull() != null;}
+
+	/**
+	 * @return true if inactive import rows shall not be part of the main selection (so neither reset, validated nor imported)
+	 */
+	protected boolean isOnlyActiveRowsInMainSelection() {return false;}
+
 	protected final boolean isInsertOnly()
 	{
 		return getParameters().getParameterAsBool(PARAM_IsInsertOnly);
@@ -272,6 +333,15 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 
 	@VisibleForTesting
 	protected ImportSource<ImportRecordType> createInputSource()
+	{
+		return createInputSource(limit);
+	}
+
+	/**
+	 * @param limit the batch size; {@link QueryLimit#NO_LIMIT} for a source over the whole main selection
+	 */
+	@VisibleForTesting
+	protected ImportSource<ImportRecordType> createInputSource(@NonNull final QueryLimit limit)
 	{
 		final PInstanceId mainSelectionId;
 		if (selectedRecordRefs != null)
@@ -306,6 +376,11 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 				.clientId(getClientId())
 				.selectionId(mainSelectionId)
 				.limit(limit)
+				.onlyActiveRowsInMainSelection(isOnlyActiveRowsInMainSelection())
+				.batchGroupColumnName(getBatchGroupColumnNameOrNull())
+				.importOnly(importOnly)
+				.batchCursor(batchCursor)
+				.excludedRecordIds(excludedRecordIds)
 				.build();
 	}
 
@@ -344,27 +419,44 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		loggable.addLog("Async: " + async);
 		loggable.addLog("Limit: " + limit);
 		loggable.addLog("NotifyUserId: " + UserId.toRepoId(notifyUserId));
+		loggable.addLog("ImportOnly: " + importOnly);
+		loggable.addLog("BatchCursor: " + batchCursor);
+		loggable.addLog("RunTotals: " + runTotals);
+		loggable.addLog("ExcludedRecordIds: " + excludedRecordIds.size());
 
 		//
-		// Case: asked to enqueue the data to import for asynchronous processing
-		if (async)
+		// Case: start of a run that validates all rows once and then imports them in import-only batches
+		if (async && limit.isLimited() && isImportOnlyBatchingSupported())
 		{
-			prepareBeforeImporting();
-			scheduleAsync();
+			startImportOnlyRun();
 		}
 		//
-		// Case: called by asynchronous processor to import a batch of data
+		// Case: called by asynchronous processor to import one import-only batch of already validated rows
+		else if (importOnly)
+		{
+			runImportOnlyBatch();
+		}
+		//
+		// Case: asked to enqueue the data to import for asynchronous processing
+		else if (async)
+		{
+			prepareBeforeImporting();
+			scheduleNextBatch(false, null, ImportRunTotals.ZERO, ImmutableSet.of());
+			resultCollector.chainContinues(ImportRunTotals.ZERO);
+		}
+		//
+		// Case: called by asynchronous processor to validate and import a batch of data
 		else if (isRunningInAsyncWorkpackage())
 		{
 			// NOTE: in this case we assume the data preparation was already performed for the main selection before enqueuing
-			runNow();
+			runValidateAndImportBatch();
 		}
 		//
 		// Case: called to directly import the data now
 		else
 		{
 			prepareBeforeImporting();
-			runNow();
+			runSinglePass();
 		}
 
 		final ImportProcessResult result = resultCollector.toResult();
@@ -372,11 +464,399 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		return result;
 	}
 
-	private void scheduleAsync()
+	/**
+	 * Start: validate the whole main selection once, then schedule the first import-only batch.
+	 */
+	private void startImportOnlyRun()
+	{
+		// the source of the start covers the whole main selection: deleting, resetting and validating must see every row, and the batches get its selection ID
+		this._importSource = createInputSource(QueryLimit.NO_LIMIT);
+
+		prepareBeforeImporting();
+		getImportSource().resetStandardColumns();
+		updateAndValidateImportRecords();
+
+		if (!isImportData())
+		{
+			loggable.addLog("Validate only: no import scheduled");
+			return; // SINGLE_PASS
+		}
+
+		// a failure here goes to the user who started the import (nothing is imported yet)
+		scheduleNextBatch(true, null, ImportRunTotals.ZERO, ImmutableSet.of());
+		getResultCollector().chainContinues(ImportRunTotals.ZERO);
+	}
+
+	/**
+	 * One import-only batch: (1) select the batch, (2) import it, then schedule the next one.
+	 * No reset, no validation (done once at the start), no {@link #afterImport()} until the run is finished.
+	 */
+	private void runImportOnlyBatch()
+	{
+		if (!limit.isLimited())
+		{
+			// without a limit there is no key walk and no cursor, so the run would schedule the same main selection forever
+			throw new AdempiereException("An import-only batch needs a limit");
+		}
+
+		final ImportSource<ImportRecordType> importSource = getImportSource();
+
+		//
+		// Step 1: select the batch
+		final ImportRecordsSelection batchSelection;
+		try
+		{
+			batchSelection = selectBatchWithRetry(importSource);
+		}
+		catch (final Exception ex)
+		{
+			stopRun(importSource, runTotals, ex);
+			return;
+		}
+
+		if (batchSelection.isEmpty())
+		{
+			finishImportOnlyRun(importSource);
+			return;
+		}
+
+		//
+		// Step 2: import the batch
+		int countImportedRows;
+		Set<Integer> unflaggedRecordIds = ImmutableSet.of();
+		try
+		{
+			newImportRecordsExecutor().execute(retrieveRecordsToImport());
+			logCurrentProgress(true);
+			countImportedRows = importSource.countImportedRecordsInBatchSelection();
+		}
+		catch (final Exception ex)
+		{
+			unflaggedRecordIds = flagFailedBatch(importSource, ex);
+			countImportedRows = countImportedRecordsInBatchSelectionOrZero(importSource);
+		}
+
+		final ImportRunTotals newRunTotals = addBatchToRunTotals(countImportedRows, unflaggedRecordIds);
+
+		//
+		// Schedule the next batch; the cursor comes from step 1 (in memory), so it also moves past rows that could not be flagged
+		final ImportBatchCursor nextCursor;
+		try
+		{
+			nextCursor = importSource.getBatchEndCursor()
+					.orElseThrow(() -> new AdempiereException("No batch end cursor for a non-empty batch"));
+		}
+		catch (final Exception ex)
+		{
+			stopRun(importSource, newRunTotals, ex);
+			return;
+		}
+		scheduleNextBatchOrStop(importSource, true, nextCursor, newRunTotals, excludedRecordIds);
+	}
+
+	/**
+	 * The last import-only batch found no rows: run the code that belongs to the end of the import, once per run.
+	 */
+	private void finishImportOnlyRun(@NonNull final ImportSource<ImportRecordType> importSource)
+	{
+		final int countFailedRows;
+		try
+		{
+			afterImport();
+			importSource.runSQLAfterAllImportForMainSelection();
+			countFailedRows = importSource.countErrorRecordsInMainSelection();
+		}
+		catch (final Exception ex)
+		{
+			stopRun(importSource, runTotals, ex);
+			return;
+		}
+
+		loggable.addLog("Import run finished");
+		getResultCollector().chainFinished(runTotals, countFailedRows);
+	}
+
+	/**
+	 * One batch of a run that validates per batch (no import-only support, e.g. business partners): (1) select the batch, (2) reset, validate and import it,
+	 * then schedule the next one if the batch made progress.
+	 */
+	private void runValidateAndImportBatch()
 	{
 		final ImportSource<ImportRecordType> importSource = getImportSource();
-		importSource.clearErrorsForMainSelection();
 
+		//
+		// Step 1: select the batch (excluding the rows of earlier failed batches that could not be flagged)
+		final ImportRecordsSelection batchSelection;
+		try
+		{
+			batchSelection = selectBatchWithRetry(importSource);
+		}
+		catch (final Exception ex)
+		{
+			stopRun(importSource, runTotals, ex);
+			return;
+		}
+
+		if (batchSelection.isEmpty())
+		{
+			loggable.addLog("No more records to import");
+			getResultCollector().chainFinished(runTotals, countOrMinusOne(importSource::countErrorRecordsInMainSelection));
+			return;
+		}
+
+		final int countOpenBefore = importSource.getBatchRecordIds().size(); // all open by construction of the batch selection
+
+		//
+		// Step 2: reset, validate and import the batch
+		int countOpenAfter = countOpenBefore;
+		int countImportedRows;
+		Set<Integer> unflaggedRecordIds = ImmutableSet.of();
+		boolean batchFailed = false;
+		try
+		{
+			importSource.resetStandardColumns();
+			updateAndValidateImportRecords();
+			importDataIfNeeded();
+			countOpenAfter = importSource.countOpenRecordsInBatchSelection();
+			countImportedRows = importSource.countImportedRecordsInBatchSelection();
+		}
+		catch (final Exception ex)
+		{
+			batchFailed = true;
+			unflaggedRecordIds = flagFailedBatch(importSource, ex);
+			countImportedRows = countImportedRecordsInBatchSelectionOrZero(importSource);
+		}
+
+		final ImportRunTotals newRunTotals = addBatchToRunTotals(countImportedRows, unflaggedRecordIds);
+
+		//
+		// Continue only if the batch moved rows out of 'N' (imported or flagged) or excluded rows, so the run always ends
+		if (!isImportData())
+		{
+			loggable.addLog("Validate only: no further batch");
+			getResultCollector().chainFinished(newRunTotals, countOrMinusOne(importSource::countErrorRecordsInMainSelection));
+		}
+		else if (batchFailed || countOpenAfter < countOpenBefore || !unflaggedRecordIds.isEmpty())
+		{
+			final ImmutableSet<Integer> nextExcludedRecordIds = ImmutableSet.<Integer>builder()
+					.addAll(excludedRecordIds)
+					.addAll(unflaggedRecordIds)
+					.build();
+			scheduleNextBatchOrStop(importSource, false, null, newRunTotals, nextExcludedRecordIds);
+		}
+		else
+		{
+			loggable.addLog("No row of the batch was imported or flagged: import done");
+			getResultCollector().chainFinished(newRunTotals, countOrMinusOne(importSource::countErrorRecordsInMainSelection));
+		}
+	}
+
+	/**
+	 * Today's single pass: validate and import the whole selection now.
+	 */
+	private void runSinglePass()
+	{
+		final ImportSource<ImportRecordType> importSource = getImportSource();
+		if (importSource.isEmpty())
+		{
+			loggable.addLog("No more records no import");
+			return;
+		}
+
+		importSource.resetStandardColumns();
+		updateAndValidateImportRecords();
+		importDataIfNeeded();
+		loggable.addLog("Import done");
+	}
+
+	/**
+	 * Step 1 of a batch: select its rows. Up to 1 attempt + 3 retries, all on the same source (same cursor, same exclusions),
+	 * so that a transient failure neither skips nor repeats rows.
+	 *
+	 * @throws RuntimeException the error of the last attempt, if every attempt failed
+	 */
+	private ImportRecordsSelection selectBatchWithRetry(@NonNull final ImportSource<ImportRecordType> importSource)
+	{
+		for (int attempt = 1; ; attempt++)
+		{
+			try
+			{
+				return importSource.getSelection();
+			}
+			catch (final RuntimeException ex)
+			{
+				final int maxAttempts = BATCH_SELECTION_RETRY_PAUSES.size() + 1;
+				logger.warn("Selecting the import batch failed (attempt {} of {})", attempt, maxAttempts, ex);
+				loggable.addLog("Selecting the import batch failed (attempt " + attempt + " of " + maxAttempts + "): " + AdempiereException.extractMessage(ex));
+				if (attempt >= maxAttempts)
+				{
+					throw ex;
+				}
+				pauseBeforeBatchSelectionRetry(BATCH_SELECTION_RETRY_PAUSES.get(attempt - 1));
+			}
+		}
+	}
+
+	@VisibleForTesting
+	protected void pauseBeforeBatchSelectionRetry(@NonNull final Duration pause)
+	{
+		try
+		{
+			Thread.sleep(pause.toMillis());
+		}
+		catch (final InterruptedException ex)
+		{
+			Thread.currentThread().interrupt();
+			throw AdempiereException.wrapIfNeeded(ex);
+		}
+	}
+
+	/**
+	 * Step 2 of a batch failed: flag the batch's rows that are not imported as errors, in a new transaction.
+	 * If that fails, retry once with a generic message (the real error might be what makes the flagging fail).
+	 *
+	 * @return the IDs of the batch's rows that are still open because they could not be flagged; empty if the flagging worked
+	 */
+	private Set<Integer> flagFailedBatch(@NonNull final ImportSource<ImportRecordType> importSource, @NonNull final Exception batchError)
+	{
+		logger.warn("Import batch failed; flagging its rows that are not imported", batchError);
+		loggable.addLog("Import batch failed: " + AdempiereException.extractMessage(batchError));
+
+		// NOTE: no extra AD_Issue here, the flagging writes one (markAsError)
+		try
+		{
+			trxManager.runInNewTrx(() -> importSource.markNotImportedRecordsOfBatchAsError(batchError));
+			return ImmutableSet.of();
+		}
+		catch (final Exception flaggingError)
+		{
+			logger.warn("Flagging the rows of the failed import batch failed; retrying with a generic message", flaggingError);
+		}
+
+		try
+		{
+			trxManager.runInNewTrx(() -> importSource.markNotImportedRecordsOfBatchAsError(new AdempiereException(MSG_BatchImportFailed)));
+			return ImmutableSet.of();
+		}
+		catch (final Exception flaggingError)
+		{
+			logger.warn("Flagging the rows of the failed import batch failed again; they stay open", flaggingError);
+		}
+
+		try
+		{
+			errorManager.createIssue(batchError);
+		}
+		catch (final Exception issueError)
+		{
+			logger.warn("Failed creating the AD_Issue for the failed import batch", issueError);
+		}
+
+		Set<Integer> unflaggedRecordIds;
+		try
+		{
+			unflaggedRecordIds = ImmutableSet.copyOf(importSource.retrieveOpenRecordIdsInBatchSelection());
+		}
+		catch (final Exception countError)
+		{
+			logger.warn("Failed retrieving the open rows of the failed import batch; assuming all its rows are still open", countError);
+			unflaggedRecordIds = ImmutableSet.copyOf(importSource.getBatchRecordIds());
+		}
+
+		loggable.addLog(unflaggedRecordIds.size() + " rows of the failed import batch could not be flagged and are still open");
+		return unflaggedRecordIds;
+	}
+
+	private ImportRunTotals addBatchToRunTotals(final int countImportedRows, @NonNull final Set<Integer> unflaggedRecordIds)
+	{
+		final ImportProcessResultCollector resultCollector = getResultCollector();
+		return runTotals.add(
+				countImportedRows,
+				resultCollector.getCountInsertsIntoTargetTable(),
+				resultCollector.getCountUpdatesIntoTargetTable(),
+				unflaggedRecordIds.size());
+	}
+
+	private static int countImportedRecordsInBatchSelectionOrZero(@NonNull final ImportSource<?> importSource)
+	{
+		try
+		{
+			return importSource.countImportedRecordsInBatchSelection();
+		}
+		catch (final Exception ex)
+		{
+			LogManager.getLogger(ImportProcessTemplate.class).warn("Failed counting the imported rows of the batch; assuming 0", ex);
+			return 0;
+		}
+	}
+
+	private int countOrMinusOne(@NonNull final java.util.function.IntSupplier counter)
+	{
+		try
+		{
+			return counter.getAsInt();
+		}
+		catch (final Exception ex)
+		{
+			logger.warn("Failed counting the import rows of the run", ex);
+			return -1;
+		}
+	}
+
+	private void scheduleNextBatchOrStop(
+			@NonNull final ImportSource<ImportRecordType> importSource,
+			final boolean nextImportOnly,
+			@Nullable final ImportBatchCursor nextCursor,
+			@NonNull final ImportRunTotals newRunTotals,
+			@NonNull final ImmutableSet<Integer> nextExcludedRecordIds)
+	{
+		try
+		{
+			scheduleNextBatch(nextImportOnly, nextCursor, newRunTotals, nextExcludedRecordIds);
+		}
+		catch (final Exception ex)
+		{
+			stopRun(importSource, newRunTotals, ex);
+			return;
+		}
+		getResultCollector().chainContinues(newRunTotals);
+	}
+
+	/**
+	 * The run cannot go on (its next batch cannot be selected or scheduled, or the end of the run failed).
+	 * <p>
+	 * NOTE: {@link #afterImport()} is not called for a stopped run; whatever it does for the run's rows is done when a later start of the import finishes.
+	 */
+	private void stopRun(
+			@NonNull final ImportSource<ImportRecordType> importSource,
+			@NonNull final ImportRunTotals totals,
+			@NonNull final Exception error)
+	{
+		logger.warn("Import run stopped", error);
+		loggable.addLog("Import run stopped: " + AdempiereException.extractMessage(error));
+
+		try
+		{
+			errorManager.createIssue(error);
+		}
+		catch (final Exception issueError)
+		{
+			logger.warn("Failed creating the AD_Issue for the stopped import run", issueError);
+		}
+
+		getResultCollector().chainStopped(
+				totals,
+				countOrMinusOne(importSource::countErrorRecordsInMainSelection),
+				countOrMinusOne(importSource::countOpenRecordsInMainSelection),
+				AdempiereException.extractMessage(error));
+	}
+
+	private void scheduleNextBatch(
+			final boolean nextImportOnly,
+			@Nullable final ImportBatchCursor nextCursor,
+			@NonNull final ImportRunTotals nextRunTotals,
+			@NonNull final ImmutableSet<Integer> nextExcludedRecordIds)
+	{
 		asyncImportScheduler.schedule(ImportRecordsRequest.builder()
 				.importTableName(getImportTableName())
 				.clientId(getClientId())
@@ -384,6 +864,10 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 				.notifyUserId(notifyUserId)
 				.limit(limit)
 				.completeDocuments(isCompleteDocuments())
+				.importOnly(nextImportOnly)
+				.batchCursor(nextCursor)
+				.runTotals(nextRunTotals)
+				.excludedRecordIds(nextExcludedRecordIds)
 				.additionalParameters(getParameters())
 				.build());
 
@@ -401,29 +885,6 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		}
 
 		importSource.clearErrorsForMainSelection();
-	}
-
-	private void runNow()
-	{
-		final ImportSource<ImportRecordType> importSource = getImportSource();
-		if (importSource.isEmpty())
-		{
-			loggable.addLog("No more records no import");
-			return;
-		}
-
-		importSource.resetStandardColumns();
-		updateAndValidateImportRecords();
-		importDataIfNeeded();
-
-		if (limit.isLimited() && limit.isLessThanOrEqualTo(resultCollector.getCountImportRecordsConsidered()))
-		{
-			scheduleAsync();
-		}
-		else
-		{
-			loggable.addLog("Import done");
-		}
 	}
 
 	@Override
