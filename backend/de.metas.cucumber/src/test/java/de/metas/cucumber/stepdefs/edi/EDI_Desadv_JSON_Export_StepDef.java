@@ -191,7 +191,8 @@ public class EDI_Desadv_JSON_Export_StepDef
 	 * <p>
 	 * DataTable columns:
 	 * <ul>
-	 *     <li>{@code OrderLine} (required) — expected order line number</li>
+	 *     <li>{@code Order_Line} (required) — expected order line number (C_OrderLine.Line)</li>
+	 *     <li>{@code ORDERS_Line} (optional) — expected C_OrderLine.ExternalSeqNo (line number of the incoming ORDERS); empty = expect null</li>
 	 *     <li>{@code QtyOrderedInDesadvLineUOM} (required) — expected ordered qty</li>
 	 *     <li>{@code QtyDeliveredInDesadvLineUOM} (required) — expected delivered qty</li>
 	 *     <li>{@code IsDeliveryClosed} (optional) — expected value of IsDeliveryClosed</li>
@@ -228,10 +229,26 @@ public class EDI_Desadv_JSON_Export_StepDef
 					.as("DesadvLineWithNoPacking[%d].DesadvLine must NOT contain LineItemLine (no pack-item exists)", index)
 					.isFalse();
 
-			final int expectedOrderLine = row.getAsInt("OrderLine");
-			assertThat(desadvLine.path("OrderLine").asInt())
-					.as("DesadvLineWithNoPacking[%d].OrderLine", index)
+			final int expectedOrderLine = row.getAsInt("Order_Line");
+			assertThat(desadvLine.path("Order_Line").asInt())
+					.as("DesadvLineWithNoPacking[%d].Order_Line", index)
 					.isEqualTo(expectedOrderLine);
+			assertThat(desadvLine.has("OrderLine"))
+					.as("DesadvLineWithNoPacking[%d].DesadvLine must NOT contain the legacy key OrderLine", index)
+					.isFalse();
+
+			final Integer expectedOrdersLine = row.getAsOptionalInt("ORDERS_Line").orElse(null);
+			assertThat(desadvLine.has("ORDERS_Line"))
+					.as("DesadvLineWithNoPacking[%d].DesadvLine should contain ORDERS_Line", index)
+					.isTrue();
+			if (expectedOrdersLine == null)
+			{
+				assertThat(desadvLine.path("ORDERS_Line").isNull()).as("DesadvLineWithNoPacking[%d].ORDERS_Line", index).isTrue();
+			}
+			else
+			{
+				assertThat(desadvLine.path("ORDERS_Line").asInt()).as("DesadvLineWithNoPacking[%d].ORDERS_Line", index).isEqualTo(expectedOrdersLine);
+			}
 
 			final int expectedQtyOrdered = row.getAsInt("QtyOrderedInDesadvLineUOM");
 			assertThat(desadvLine.path("QtyOrderedInDesadvLineUOM").asInt())
