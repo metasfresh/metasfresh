@@ -6,11 +6,13 @@ import de.metas.impexp.processing.ImportRunTotals;
 import de.metas.process.PInstanceId;
 import de.metas.user.UserId;
 import org.adempiere.ad.dao.QueryLimit;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.service.ClientId;
 import org.adempiere.util.api.Params;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ImportRecordsRequestTest
 {
@@ -93,5 +95,40 @@ class ImportRecordsRequestTest
 	{
 		assertThat(ImportRunTotals.ZERO.add(9, 5, 7, 2)).isEqualTo(new ImportRunTotals(9, 5, 7, 2));
 		assertThat(new ImportRunTotals(1, 1, 1, 1).add(1, 2, 3, 4)).isEqualTo(new ImportRunTotals(2, 3, 4, 5));
+	}
+
+	@Test
+	void test_rebuildFromPreviousParams_withoutCursorAndExcludedIds_hasNoStaleValues()
+	{
+		final ImportRecordsRequest previous = ImportRecordsRequest.builder()
+				.importTableName("MyImportTable")
+				.batchCursor(new ImportBatchCursor(1000003, "", 42))
+				.excludedRecordIds(ImmutableSet.of(11, 12))
+				.build();
+
+		final ImportRecordsRequest rebuilt = ImportRecordsRequest.builder()
+				.importTableName("MyImportTable")
+				.additionalParameters(previous.toParams())
+				.build();
+
+		final ImportRecordsRequest roundTripped = ImportRecordsRequest.ofParams(rebuilt.toParams());
+		assertThat(roundTripped.getBatchCursor()).isNull();
+		assertThat(roundTripped.getExcludedRecordIds()).isEmpty();
+		assertThat(rebuilt.toParams().hasParameter("BatchCursor_Record_ID")).isFalse();
+		assertThat(rebuilt.toParams().hasParameter("ExcludedRecordIds")).isFalse();
+	}
+
+	@Test
+	void test_ofParams_malformedExcludedRecordIds_namesParamAndValue()
+	{
+		final Params params = Params.builder()
+				.value("ImportTableName", "MyImportTable")
+				.value("ExcludedRecordIds", "11,abc")
+				.build();
+
+		assertThatThrownBy(() -> ImportRecordsRequest.ofParams(params))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining("ExcludedRecordIds")
+				.hasMessageContaining("abc");
 	}
 }

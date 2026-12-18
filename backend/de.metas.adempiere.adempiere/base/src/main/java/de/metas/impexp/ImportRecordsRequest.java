@@ -84,6 +84,10 @@ public class ImportRecordsRequest
 	private static final String PARAM_ExcludedRecordIds = "ExcludedRecordIds";
 	@NonNull ImmutableSet<Integer> excludedRecordIds;
 
+	/** params written only when the matching field is set; never carried over from {@code additionalParameters} */
+	private static final ImmutableSet<String> DERIVED_OPTIONAL_PARAMS = ImmutableSet.of(
+			PARAM_BatchCursor_AD_Org_ID, PARAM_BatchCursor_Value, PARAM_BatchCursor_Record_ID, PARAM_ExcludedRecordIds);
+
 	@NonNull Params additionalParameters;
 
 	@Builder
@@ -111,8 +115,9 @@ public class ImportRecordsRequest
 		this.runTotals = runTotals != null ? runTotals : ImportRunTotals.ZERO;
 		this.excludedRecordIds = excludedRecordIds != null ? excludedRecordIds : ImmutableSet.of();
 
-		final Params.ParamsBuilder paramsBuilder = Params.builder()
-				.putAll(additionalParameters != null ? additionalParameters : Params.EMPTY)
+		final Params.ParamsBuilder paramsBuilder = Params.builder();
+		copyAdditionalParametersExceptDerived(paramsBuilder, additionalParameters);
+		paramsBuilder
 				.value(PARAM_ImportTableName, this.importTableName)
 				.value(PARAM_AD_Client_ID, this.clientId)
 				.value(PARAM_Selection_ID, this.selectionId)
@@ -140,6 +145,26 @@ public class ImportRecordsRequest
 
 	public Params toParams() {return additionalParameters;}
 
+	/**
+	 * Copies the given params but skips the ones that are always derived from {@link #batchCursor} / {@link #excludedRecordIds},
+	 * so that a request rebuilt from a previous request's {@link #toParams()} does not keep the previous cursor / excluded IDs.
+	 */
+	private static void copyAdditionalParametersExceptDerived(@NonNull final Params.ParamsBuilder to, @Nullable final Params from)
+	{
+		if (from == null)
+		{
+			return;
+		}
+		for (final String name : from.getParameterNames())
+		{
+			if (DERIVED_OPTIONAL_PARAMS.contains(name))
+			{
+				continue;
+			}
+			to.valueObj(name, from.getParameterAsObject(name));
+		}
+	}
+
 	@Nullable
 	private static ImportBatchCursor extractBatchCursor(@NonNull final IParams params)
 	{
@@ -164,9 +189,22 @@ public class ImportRecordsRequest
 		}
 		return Arrays.stream(str.split(","))
 				.map(String::trim)
-				.filter(s -> !s.isEmpty())
-				.map(Integer::valueOf)
+				.filter(token -> !token.isEmpty())
+				.map(ImportRecordsRequest::parseExcludedRecordId)
 				.collect(ImmutableSet.toImmutableSet());
+	}
+
+	private static Integer parseExcludedRecordId(@NonNull final String token)
+	{
+		try
+		{
+			return Integer.valueOf(token);
+		}
+		catch (final NumberFormatException ex)
+		{
+			throw new AdempiereException("Invalid value `" + token + "` in param `" + PARAM_ExcludedRecordIds + "`", ex)
+					.setParameter(PARAM_ExcludedRecordIds, token);
+		}
 	}
 
 	public static ImportRecordsRequest ofParams(@NonNull final IParams params)
