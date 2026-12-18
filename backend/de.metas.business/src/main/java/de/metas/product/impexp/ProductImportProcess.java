@@ -118,6 +118,27 @@ public class ProductImportProcess extends SimpleImportProcessTemplate<I_I_Produc
 				.updateIProduct();
 	}
 
+	/** Rows of the same product (same org and search key) are never split between two import-only batches, see {@link #getImportOrderBySql()}. */
+	@Override
+	protected String getBatchGroupColumnNameOrNull()
+	{
+		return I_I_Product.COLUMNNAME_Value;
+	}
+
+	/** Inactive rows are never imported, so a run neither validates nor flags nor rewrites them. */
+	@Override
+	protected boolean isOnlyActiveRowsInMainSelection()
+	{
+		return true;
+	}
+
+	/** Once per run (not per record): the plannings are created for all products, so one call covers every product of the run. */
+	@Override
+	protected void afterImport()
+	{
+		productPlanningSchemaBL.createDefaultProductPlanningsForAllProducts();
+	}
+
 	@Override
 	protected String getImportOrderBySql()
 	{
@@ -205,7 +226,6 @@ public class ProductImportProcess extends SimpleImportProcessTemplate<I_I_Produc
 		if (productId != null)
 		{
 			createUpdateProductPrice(importRecord);
-			productPlanningSchemaBL.createDefaultProductPlanningsForAllProducts();
 		}
 
 		return productImportResult;

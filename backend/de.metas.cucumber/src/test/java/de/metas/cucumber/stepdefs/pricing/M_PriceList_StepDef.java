@@ -574,14 +574,13 @@ public class M_PriceList_StepDef
 		m_priceList_Version.setDescription(description);
 		m_priceList_Version.setValidFrom(Timestamp.from(validFrom.toInstant()));
 		final String name = row.getAsOptionalString(COLUMN_VERSION_NAME).orElse(null);
-		if (name != null)
-		{
-			m_priceList_Version.setName(name);
-		}
 
 		saveRecord(m_priceList_Version);
 		if (name != null)
 		{
+			// a second save: the first one derives the name from the price list and the valid-from date (interceptor M_PriceList_Version.updatePLVName)
+			m_priceList_Version.setName(name);
+			saveRecord(m_priceList_Version);
 			deactivateOtherVersionsWithName(name, m_priceList_Version.getM_PriceList_Version_ID());
 		}
 		row.getAsIdentifier().putOrReplace(priceListVersionTable, m_priceList_Version);

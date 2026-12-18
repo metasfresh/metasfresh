@@ -9,9 +9,12 @@ import de.metas.impexp.config.DataImportConfigId;
 import de.metas.impexp.config.DataImportConfigRepository;
 import de.metas.impexp.format.ImpFormat;
 import de.metas.impexp.format.ImpFormatRepository;
+import de.metas.impexp.processing.IImportProcess;
 import de.metas.impexp.processing.IImportProcessFactory;
 import de.metas.impexp.processing.ImportDataDeleteRequest;
 import de.metas.impexp.processing.ImportProcessResult;
+import de.metas.impexp.processing.ImportRunState;
+import de.metas.impexp.processing.ImportRunTotals;
 import de.metas.logging.LogManager;
 import de.metas.notification.INotificationBL;
 import de.metas.notification.UserNotificationRequest;
@@ -65,6 +68,12 @@ public class DataImportService
 	private final ImportRecordsAsyncExecutor importRecordsAsyncExecutor;
 
 	private static final AdMessageKey MSG_Event_RecordsImported = AdMessageKey.of("org.adempiere.impexp.async.Event_RecordsImported");
+	private static final AdMessageKey MSG_Event_ImportRunFinished = AdMessageKey.of("org.adempiere.impexp.async.Event_ImportRunFinished");
+	private static final AdMessageKey MSG_Event_ImportRunFinishedUnflagged = AdMessageKey.of("org.adempiere.impexp.async.Event_ImportRunFinishedUnflagged");
+	private static final AdMessageKey MSG_Event_ImportRunStopped = AdMessageKey.of("org.adempiere.impexp.async.Event_ImportRunStopped");
+
+	/** shown in a notification instead of a count that could not be determined */
+	private static final String UNKNOWN_COUNT = "?";
 
 	public DataImportService(
 			@NonNull final DataImportConfigRepository dataImportConfigsRepo,
@@ -150,7 +159,7 @@ public class DataImportService
 
 		if (request.getNotifyUserId() != null)
 		{
-			notifyImportDone(result.getActualImport(), request.getNotifyUserId());
+			notifyImportDone(result, request.getNotifyUserId());
 		}
 
 		return ValidateAndActualImportRecordsResult.builder()
@@ -169,28 +178,88 @@ public class DataImportService
 		return importRecordsAsyncExecutor.schedule(request);
 	}
 
+	/**
+	 * @return true if the import of the given import table can run as a chain of import-only batches (see {@link IImportProcess#isImportOnlyBatchingSupported()})
+	 */
+	public boolean isImportOnlyBatchingSupported(@NonNull final String importTableName)
+	{
+		return importProcessFactory.newImportProcessForTableName(importTableName).isImportOnlyBatchingSupported();
+	}
+
+	/**
+	 * Sends the end-of-run notification: the single-pass message as before, or one message per run for a chain
+	 * (nothing while the chain continues, i.e. one notification per run, from the last work package).
+	 */
 	private void notifyImportDone(
-			@NonNull final ActualImportRecordsResult result,
+			@NonNull final ImportProcessResult processResult,
 			@NonNull final UserId recipientUserId)
 	{
+		final ActualImportRecordsResult result = processResult.getActualImport();
 		try
 		{
-			final String targetTableName = result.getTargetTableName();
-			final String windowName = adTableDAO.retrieveWindowName(Env.getCtx(), targetTableName);
-
-			notificationBL.send(UserNotificationRequest.builder()
+			final UserNotificationRequest.UserNotificationRequestBuilder request = UserNotificationRequest.builder()
 					.topic(USER_NOTIFICATIONS_TOPIC)
-					.recipientUserId(recipientUserId)
-					.contentADMessage(MSG_Event_RecordsImported)
-					.contentADMessageParam(result.getCountInsertsIntoTargetTableString())
-					.contentADMessageParam(result.getCountUpdatesIntoTargetTableString())
-					.contentADMessageParam(windowName)
-					.build());
+					.recipientUserId(recipientUserId);
+
+			if (processResult.getRunState() == ImportRunState.CHAIN_CONTINUES)
+			{
+				return;
+			}
+
+			final String windowName = adTableDAO.retrieveWindowName(Env.getCtx(), result.getTargetTableName());
+			switch (processResult.getRunState())
+			{
+				case SINGLE_PASS:
+					request.contentADMessage(MSG_Event_RecordsImported)
+							.contentADMessageParam(result.getCountInsertsIntoTargetTableString())
+							.contentADMessageParam(result.getCountUpdatesIntoTargetTableString())
+							.contentADMessageParam(windowName);
+					break;
+				case CHAIN_FINISHED:
+					final ImportRunTotals finishedTotals = processResult.getRunTotals();
+					final boolean unflagged = finishedTotals.getCountUnflaggedRows() > 0;
+					request.contentADMessage(unflagged ? MSG_Event_ImportRunFinishedUnflagged : MSG_Event_ImportRunFinished);
+					addRunParams(request, processResult, finishedTotals, windowName);
+					if (unflagged)
+					{
+						request.contentADMessageParam(String.valueOf(finishedTotals.getCountUnflaggedRows()));
+					}
+					break;
+				case CHAIN_STOPPED:
+					request.contentADMessage(MSG_Event_ImportRunStopped);
+					addRunParams(request, processResult, processResult.getRunTotals(), windowName);
+					request.contentADMessageParam(processResult.getRunStopError());
+					request.contentADMessageParam(countToString(processResult.getCountOpenImportRecordsInRun()));
+					break;
+				default:
+					throw new AdempiereException("Unexpected run state: " + processResult.getRunState());
+			}
+
+			notificationBL.send(request.build());
 		}
 		catch (final Exception ex)
 		{
 			logger.warn("Failed notifying user '{}' about {}. Ignored.", recipientUserId, result, ex);
 		}
+	}
+
+	/** params 0 to 4 of the run messages: imported rows, failed rows, created, updated, window name */
+	private static void addRunParams(
+			@NonNull final UserNotificationRequest.UserNotificationRequestBuilder request,
+			@NonNull final ImportProcessResult processResult,
+			@NonNull final ImportRunTotals totals,
+			@NonNull final String windowName)
+	{
+		request.contentADMessageParam(String.valueOf(totals.getCountImportedRows()))
+				.contentADMessageParam(countToString(processResult.getCountFailedImportRecordsInRun()))
+				.contentADMessageParam(String.valueOf(totals.getCountInserted()))
+				.contentADMessageParam(String.valueOf(totals.getCountUpdated()))
+				.contentADMessageParam(windowName);
+	}
+
+	private static String countToString(final int count)
+	{
+		return count >= 0 ? String.valueOf(count) : UNKNOWN_COUNT;
 	}
 
 	public int deleteImportRecords(@NonNull final ImportDataDeleteRequest request)

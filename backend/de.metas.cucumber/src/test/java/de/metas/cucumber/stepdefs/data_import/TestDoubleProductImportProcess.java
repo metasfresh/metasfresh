@@ -2,6 +2,7 @@ package de.metas.cucumber.stepdefs.data_import;
 
 import com.google.common.collect.ImmutableSet;
 import de.metas.impexp.ActualImportRecordsResult;
+import de.metas.impexp.processing.ImportBatchCursor;
 import de.metas.impexp.processing.ImportDataDeleteRequest;
 import de.metas.impexp.processing.ImportRecordsSelection;
 import de.metas.impexp.processing.ImportSource;
@@ -14,6 +15,7 @@ import org.compiere.model.I_I_Product;
 
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -29,9 +31,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * this is the number of the import-only batch. The instance that starts the run ({@code ImportOnly=false}) is not
  * counted.</li>
  * <li><b>selection attempt</b>: a call of {@link ImportSource#getSelection()} on the source of that batch.</li>
- * <li><b>flagging call</b>: a call of the source method that flags the unimported rows of the batch as errors.
- * The source method does not exist yet; {@link #failFlagging(int, int)} only records the configuration until the
- * delegating source implements it.</li>
+ * <li><b>flagging call</b>: a call of {@link ImportSource#markNotImportedRecordsOfBatchAsError(Throwable)} on the source of
+ * that batch (the flagging of a failed batch and its retry with the generic message are two calls).</li>
  * </ul>
  */
 public class TestDoubleProductImportProcess extends ProductImportProcess
@@ -94,7 +95,7 @@ public class TestDoubleProductImportProcess extends ProductImportProcess
 		{
 			return source;
 		}
-		return new FailingImportSource(batchNo, source, failingAttempts);
+		return new FailingImportSource(batchNo, source, failingAttempts, failingFlaggingCalls);
 	}
 
 	@Override
@@ -126,12 +127,19 @@ public class TestDoubleProductImportProcess extends ProductImportProcess
 		private final ImportSource<I_I_Product> delegate;
 		private final int failingSelectionAttempts;
 		private final AtomicInteger selectionAttempts = new AtomicInteger(0);
+		private final int failingFlaggingCalls;
+		private final AtomicInteger flaggingCalls = new AtomicInteger(0);
 
-		private FailingImportSource(final int batchNo, @NonNull final ImportSource<I_I_Product> delegate, final int failingSelectionAttempts)
+		private FailingImportSource(
+				final int batchNo,
+				@NonNull final ImportSource<I_I_Product> delegate,
+				final int failingSelectionAttempts,
+				final int failingFlaggingCalls)
 		{
 			this.batchNo = batchNo;
 			this.delegate = delegate;
 			this.failingSelectionAttempts = failingSelectionAttempts;
+			this.failingFlaggingCalls = failingFlaggingCalls;
 		}
 
 		@Override
@@ -182,5 +190,39 @@ public class TestDoubleProductImportProcess extends ProductImportProcess
 		{
 			return delegate.markAsError(importRecordIds, exception);
 		}
+
+		@Override
+		public Optional<ImportBatchCursor> getBatchEndCursor() {return delegate.getBatchEndCursor();}
+
+		@Override
+		public Set<Integer> getBatchRecordIds() {return delegate.getBatchRecordIds();}
+
+		@Override
+		public int countOpenRecordsInBatchSelection() {return delegate.countOpenRecordsInBatchSelection();}
+
+		@Override
+		public Set<Integer> retrieveOpenRecordIdsInBatchSelection() {return delegate.retrieveOpenRecordIdsInBatchSelection();}
+
+		@Override
+		public int countImportedRecordsInBatchSelection() {return delegate.countImportedRecordsInBatchSelection();}
+
+		@Override
+		public int countErrorRecordsInMainSelection() {return delegate.countErrorRecordsInMainSelection();}
+
+		@Override
+		public int countOpenRecordsInMainSelection() {return delegate.countOpenRecordsInMainSelection();}
+
+		@Override
+		public void markNotImportedRecordsOfBatchAsError(@NonNull final Throwable exception)
+		{
+			if (flaggingCalls.incrementAndGet() <= failingFlaggingCalls)
+			{
+				throw new AdempiereException("Simulated flagging error in batch " + batchNo);
+			}
+			delegate.markNotImportedRecordsOfBatchAsError(exception);
+		}
+
+		@Override
+		public void runSQLAfterAllImportForMainSelection() {delegate.runSQLAfterAllImportForMainSelection();}
 	}
 }
