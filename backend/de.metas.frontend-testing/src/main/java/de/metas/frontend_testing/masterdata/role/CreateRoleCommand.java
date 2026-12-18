@@ -2,6 +2,7 @@ package de.metas.frontend_testing.masterdata.role;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Lists;
 import de.metas.frontend_testing.masterdata.Identifier;
 import de.metas.frontend_testing.masterdata.MasterdataContext;
 import de.metas.security.IRoleDAO;
@@ -153,20 +154,32 @@ public class CreateRoleCommand
 
 	private void removeWindowAccessRecords(@NonNull final RoleId roleId)
 	{
-		final List<Integer> windowIds = request.getWindowsWithoutAccess();
-		if (windowIds == null || windowIds.isEmpty())
+		final List<Identifier> windows = request.getWindowsWithoutAccess();
+		if (windows == null || windows.isEmpty())
 		{
 			return;
 		}
 
-		for (final Integer windowId : ImmutableSet.copyOf(windowIds))
+		for (final AdWindowId adWindowId : ImmutableSet.copyOf(Lists.transform(windows, this::getWindowId)))
 		{
 			userRolePermissionsDAO.deleteWindowAccess(RemoveWindowAccessRequest.builder()
 					.roleId(roleId)
 					.clientId(MasterdataContext.CLIENT_ID)
 					.orgId(MasterdataContext.ORG_ID)
-					.adWindowId(AdWindowId.ofRepoId(windowId))
+					.adWindowId(adWindowId)
 					.build());
+		}
+	}
+
+	private AdWindowId getWindowId(@NonNull final Identifier window)
+	{
+		try
+		{
+			return window.toId(AdWindowId.class);
+		}
+		catch (final Exception ex)
+		{
+			throw new AdempiereException("windowsWithoutAccess: `" + window.getAsString() + "` is not an AD_Window_ID", ex);
 		}
 	}
 }

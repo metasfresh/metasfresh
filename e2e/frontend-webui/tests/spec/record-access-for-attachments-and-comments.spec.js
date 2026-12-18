@@ -91,7 +91,7 @@ test.describe('Record access for attachments, comments and change log', () => {
                     narrow: {
                         name: 'NoRecordAccess',
                         includedRoles: [],
-                        windowsWithoutAccess: [BUSINESS_PARTNER_WINDOW_ID],
+                        windowsWithoutAccess: [String(BUSINESS_PARTNER_WINDOW_ID)],
                     },
                 },
             },
