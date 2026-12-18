@@ -31,6 +31,10 @@ import lombok.NonNull;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.apache.commons.io.IOUtils;
+import org.adempiere.util.lang.impl.TableRecordReference;
+import org.compiere.model.I_AD_Attachment_MultiRef;
+import org.compiere.util.Env;
+import de.metas.user.UserId;
 import org.compiere.model.I_AD_AttachmentEntry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +46,7 @@ import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.nio.file.Path;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -142,6 +147,50 @@ public class AttachmentEntryRepositoryTest
 		assertThat(attachmentEntryDataResource.getFilename()).isEqualTo(fileName);
 		assertThat(attachmentEntryDataResource.getDescription()).isNull();
 		assertThat(IOUtils.toByteArray(attachmentEntryDataResource.getInputStream())).isEqualTo(fileData.getBytes());
+	}
+
+	@Test
+	public void getByIdIfExists_existingEntry_returnsEntryWithItsLinkedRecords()
+	{
+		Env.setLoggedUserId(Env.getCtx(), UserId.METASFRESH); // needed to convert the entry's created/updated info
+		final AttachmentEntryId entryId = newAttachmentEntryRecord().type(AttachmentEntryType.Data).filename("a.txt").data("x").build();
+		final TableRecordReference linkedRecord = TableRecordReference.of("C_Order", 1);
+		final TableRecordReference inactivelyLinkedRecord = TableRecordReference.of("C_Order", 2);
+		linkEntryToRecord(entryId, linkedRecord, true);
+		linkEntryToRecord(entryId, inactivelyLinkedRecord, false);
+
+		final Optional<AttachmentEntry> entry = attachmentEntryRepository.getByIdIfExists(entryId);
+
+		assertThat(entry).isPresent();
+		assertThat(entry.get().getId()).isEqualTo(entryId);
+		assertThat(entry.get().getLinkedRecords()).containsExactly(linkedRecord);
+	}
+
+	@Test
+	public void getByIdIfExists_missingEntry_returnsEmpty()
+	{
+		assertThat(attachmentEntryRepository.getByIdIfExists(AttachmentEntryId.ofRepoId(987654))).isEmpty();
+	}
+
+	@Test
+	public void getByIdIfExists_inactiveEntry_returnsEmpty()
+	{
+		final AttachmentEntryId entryId = newAttachmentEntryRecord().type(AttachmentEntryType.Data).filename("a.txt").data("x").build();
+		final I_AD_AttachmentEntry record = InterfaceWrapperHelper.load(entryId, I_AD_AttachmentEntry.class);
+		record.setIsActive(false);
+		InterfaceWrapperHelper.saveRecord(record);
+
+		assertThat(attachmentEntryRepository.getByIdIfExists(entryId)).isEmpty();
+	}
+
+	private static void linkEntryToRecord(final AttachmentEntryId entryId, final TableRecordReference record, final boolean active)
+	{
+		final I_AD_Attachment_MultiRef multiRef = InterfaceWrapperHelper.newInstance(I_AD_Attachment_MultiRef.class);
+		multiRef.setAD_AttachmentEntry_ID(entryId.getRepoId());
+		multiRef.setAD_Table_ID(record.getAD_Table_ID());
+		multiRef.setRecord_ID(record.getRecord_ID());
+		multiRef.setIsActive(active);
+		InterfaceWrapperHelper.saveRecord(multiRef);
 	}
 
 	@Builder(builderMethodName = "newAttachmentEntryRecord")

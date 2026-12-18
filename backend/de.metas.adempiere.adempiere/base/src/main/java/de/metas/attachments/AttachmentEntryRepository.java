@@ -26,6 +26,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -75,6 +76,21 @@ public class AttachmentEntryRepository
 	{
 		final I_AD_AttachmentEntry attachmentEntryRecord = retrieveAttachmentEntryRecordOutOfTrx(id);
 		return forRecord(attachmentEntryRecord);
+	}
+
+	/**
+	 * @return the active attachment entry with the given ID (including its active links), or empty if there is no such entry
+	 */
+	public Optional<AttachmentEntry> getByIdIfExists(@NonNull final AttachmentEntryId id)
+	{
+		final I_AD_AttachmentEntry attachmentEntryRecord = Services.get(IQueryBL.class)
+				.createQueryBuilder(I_AD_AttachmentEntry.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_AD_AttachmentEntry.COLUMN_AD_AttachmentEntry_ID, id)
+				.create()
+				.firstOnly(I_AD_AttachmentEntry.class);
+
+		return attachmentEntryRecord != null ? Optional.of(forRecord(attachmentEntryRecord)) : Optional.empty();
 	}
 
 	private I_AD_AttachmentEntry retrieveAttachmentEntryRecordInTrx(@NonNull final AttachmentEntryId attachmentEntryId)

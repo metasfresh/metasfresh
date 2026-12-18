@@ -253,10 +253,13 @@ final class DocumentAttachments
 	{
 		final AttachmentEntryId attachmentEntryId = AttachmentEntryId.ofRepoIdOrNull(entryId);
 
-		return attachmentEntryService.getByReferencedRecord(recordRef)
-				.stream()
-				.filter(entry -> AttachmentEntryId.equals(entry.getId(), attachmentEntryId))
-				.findFirst()
+		if (attachmentEntryId == null)
+		{
+			throw new EntityNotFoundException(id.toJson());
+		}
+
+		return attachmentEntryService.getByIdIfExists(attachmentEntryId)
+				.filter(entry -> entry.getLinkedRecords().contains(recordRef))
 				.orElseThrow(() -> new EntityNotFoundException(id.toJson()));
 	}
 
