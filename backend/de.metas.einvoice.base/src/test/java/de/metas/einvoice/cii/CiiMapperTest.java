@@ -172,11 +172,11 @@ public class CiiMapperTest
 		final CrossIndustryInvoiceType cii = new CiiMapper().map(invoice, recipientConfig);
 		final XmlAssert xmlAssert = toXmlAssert(cii);
 
-		// Guideline ID (ZUGFeRD / Factur-X EN 16931 profile)
+		// BT-24: the EN 16931 profile ID, see CiiMapper.GUIDELINE_ID_ZUGFERD
 		xmlAssert.valueByXPath(
 						"//rsm:CrossIndustryInvoice/rsm:ExchangedDocumentContext"
 								+ "/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID")
-				.isEqualTo("urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:en16931");
+				.isEqualTo("urn:cen.eu:en16931:2017");
 
 		// BT-1 Invoice number
 		xmlAssert.valueByXPath(
