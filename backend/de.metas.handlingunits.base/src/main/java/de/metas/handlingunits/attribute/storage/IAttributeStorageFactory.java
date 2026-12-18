@@ -22,13 +22,17 @@ package de.metas.handlingunits.attribute.storage;
  * #L%
  */
 
+import com.google.common.collect.ImmutableMap;
+import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.attribute.IHUAttributesDAO;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.storage.IHUStorageDAO;
 import de.metas.handlingunits.storage.IHUStorageFactory;
+import lombok.NonNull;
 import org.adempiere.mm.attributes.api.ImmutableAttributeSet;
 
 import javax.annotation.Nullable;
+import java.util.Collection;
 
 /**
  * Attribute Storage Factory. Hint: use {@link IAttributeStorageFactoryService} to get an instance.
@@ -56,6 +60,19 @@ public interface IAttributeStorageFactory
 	 * @return attribute storage; never return null
 	 */
 	IAttributeStorage getAttributeStorage(Object model);
+
+	/**
+	 * @return the attribute storage of each given HU, by HU ID. For now one by one: the single place to load them in one go.
+	 */
+	default ImmutableMap<HuId, IAttributeStorage> getAttributeStorages(@NonNull final Collection<I_M_HU> hus)
+	{
+		final ImmutableMap.Builder<HuId, IAttributeStorage> result = ImmutableMap.builder();
+		for (final I_M_HU hu : hus)
+		{
+			result.put(HuId.ofRepoId(hu.getM_HU_ID()), getAttributeStorage(hu));
+		}
+		return result.build();
+	}
 
 	default ImmutableAttributeSet getImmutableAttributeSet(final I_M_HU hu)
 	{

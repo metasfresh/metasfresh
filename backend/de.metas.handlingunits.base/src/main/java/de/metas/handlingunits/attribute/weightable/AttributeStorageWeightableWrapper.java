@@ -172,6 +172,12 @@ final class AttributeStorageWeightableWrapper implements IWeightable
 	}
 
 	@Override
+	public Quantity getWeightNetAsQuantity()
+	{
+		return Quantity.of(getWeightNet(), getWeightNetUOM());
+	}
+
+	@Override
 	public BigDecimal getWeightNetOrNull()
 	{
 		final AttributeCode weightAttribute = getWeightNetAttribute();

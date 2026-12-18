@@ -22,12 +22,15 @@
 
 package org.eevolution.api;
 
+import de.metas.i18n.AdMessageKey;
+import de.metas.i18n.TranslatableStrings;
 import de.metas.util.lang.ReferenceListAwareEnum;
 import de.metas.util.lang.ReferenceListAwareEnums;
 import de.metas.util.lang.ReferenceListAwareEnums.ValuesIndex;
 import lombok.Getter;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.adempiere.exceptions.AdempiereException;
 import org.eevolution.model.X_PP_Product_BOMLine;
 
 import javax.annotation.Nullable;
@@ -39,9 +42,12 @@ public enum BOMComponentIssueMethod implements ReferenceListAwareEnum
 	Issue(X_PP_Product_BOMLine.ISSUEMETHOD_Issue),
 	Backflush(X_PP_Product_BOMLine.ISSUEMETHOD_Backflush),
 	FloorStock(X_PP_Product_BOMLine.ISSUEMETHOD_FloorStock),
-	IssueOnlyForReceived(X_PP_Product_BOMLine.ISSUEMETHOD_IssueOnlyForReceived);
+	IssueOnlyForReceived(X_PP_Product_BOMLine.ISSUEMETHOD_IssueOnlyForReceived),
+	ReceiveAsIssued(X_PP_Product_BOMLine.ISSUEMETHOD_ReceiveAsIssued);
 
 	public static final int AD_REFERENCE_ID = X_PP_Product_BOMLine.ISSUEMETHOD_AD_Reference_ID;
+
+	private static final AdMessageKey MSG_IssueMethodNotAllowedForComponentType = AdMessageKey.of("org.eevolution.api.BOMComponentIssueMethod.IssueMethodNotAllowedForComponentType");
 
 	private static final ValuesIndex<BOMComponentIssueMethod> index = ReferenceListAwareEnums.index(values());
 
@@ -70,4 +76,58 @@ public enum BOMComponentIssueMethod implements ReferenceListAwareEnum
 	}
 
 	public boolean isIssueOnlyForReceived() {return this == IssueOnlyForReceived;}
+
+	public boolean isReceiveAsIssued() {return this == ReceiveAsIssued;}
+
+	/**
+	 * @param issueMethodCode {@code IssueMethod} column value, null is allowed (no issue method chosen)
+	 * @return true if the code is the one of "Receive as issued"
+	 */
+	public static boolean isReceiveAsIssued(@Nullable final String issueMethodCode)
+	{
+		final BOMComponentIssueMethod issueMethod = ofNullableCode(issueMethodCode);
+		return issueMethod != null && issueMethod.isReceiveAsIssued();
+	}
+
+	/**
+	 * @return whether a BOM line of the given component type may carry this issue method:
+	 * "Receive as issued" only on co-/by-products, "Issue only for what was received" on everything but co-/by-products,
+	 * all other methods on every type.
+	 */
+	public boolean isAllowedFor(@NonNull final BOMComponentType componentType)
+	{
+		if (this == ReceiveAsIssued)
+		{
+			return componentType.isByOrCoProduct();
+		}
+		else if (this == IssueOnlyForReceived)
+		{
+			return !componentType.isByOrCoProduct();
+		}
+		else
+		{
+			return true;
+		}
+	}
+
+	/**
+	 * @param issueMethodCode   {@code IssueMethod} column value, null is allowed (no issue method chosen)
+	 * @param componentTypeCode {@code ComponentType} column value, null is allowed
+	 * @throws AdempiereException if the issue method is not allowed for the component type, see {@link #isAllowedFor(BOMComponentType)}
+	 */
+	public static void assertAllowedForComponentType(@Nullable final String issueMethodCode, @Nullable final String componentTypeCode)
+	{
+		final BOMComponentIssueMethod issueMethod = ofNullableCode(issueMethodCode);
+		final BOMComponentType componentType = componentTypeCode != null ? BOMComponentType.ofCode(componentTypeCode) : null;
+		if (issueMethod == null || componentType == null || issueMethod.isAllowedFor(componentType))
+		{
+			return;
+		}
+
+		throw new AdempiereException(MSG_IssueMethodNotAllowedForComponentType,
+				TranslatableStrings.adRefList(AD_REFERENCE_ID, issueMethod.getCode()),
+				TranslatableStrings.adRefList(BOMComponentType.AD_REFERENCE_ID, componentType.getCode()),
+				TranslatableStrings.adRefList(AD_REFERENCE_ID, ReceiveAsIssued.getCode()),
+				TranslatableStrings.adRefList(AD_REFERENCE_ID, IssueOnlyForReceived.getCode()));
+	}
 }

@@ -22,6 +22,10 @@ public class JsonFinishedGoodsReceiveLine
 	@NonNull String id;
 
 	boolean coproduct;
+	/**
+	 * {@code true} if the line's quantity is received automatically, so the client must not offer a manual receipt
+	 */
+	boolean readOnly;
 	boolean skipReceiveTargetStep;
 	/**
 	 * {@code true} if a catch-weight line can only be received by scanning a code that the operator then confirms (no manual input)

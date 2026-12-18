@@ -2,6 +2,7 @@ package org.eevolution.process;
 
 import com.google.common.annotations.VisibleForTesting;
 import de.metas.i18n.AdMessageKey;
+import de.metas.material.planning.pporder.ReceiveAsIssuedService;
 import de.metas.process.IProcessPrecondition;
 import de.metas.process.IProcessPreconditionsContext;
 import de.metas.process.JavaProcess;
@@ -51,6 +52,7 @@ public class PP_Product_BOM_Check extends JavaProcess implements IProcessPrecond
 	private final transient IProductBOMDAO productBOMDAO = Services.get(IProductBOMDAO.class);
 	private final transient IProductBL productBL = Services.get(IProductBL.class);
 	private final transient ITrxManager trxManager = Services.get(ITrxManager.class);
+	@NonNull private final transient ReceiveAsIssuedService receiveAsIssuedService = ReceiveAsIssuedService.newInstance();
 
 	@Param(parameterName = I_M_Product.COLUMNNAME_M_Product_Category_ID, mandatory = false)
 	private int p_M_Product_Category_ID;
@@ -225,12 +227,16 @@ public class PP_Product_BOM_Check extends JavaProcess implements IProcessPrecond
 								product.getValue() + "_" + product.getName()));
 
 		// Check All BOM Lines
-		for (final I_PP_Product_BOMLine tbomline : productBOMDAO.retrieveLines(bom))
+		final List<I_PP_Product_BOMLine> bomLines = productBOMDAO.retrieveLines(bom);
+		for (final I_PP_Product_BOMLine tbomline : bomLines)
 		{
 			final ProductId productId = ProductId.ofRepoId(tbomline.getM_Product_ID());
 			final I_M_Product bomLineProduct = productBL.getById(productId);
 			checkProductBOMCyclesAndMarkAsVerified(bomLineProduct);
 		}
+
+		// a BOM that would fail when its raw material is issued must not be verified
+		receiveAsIssuedService.assertCanReceive(bom, bomLines);
 	}
 
 	private void checkProductBOMCyclesAndMarkAsVerified(final I_M_Product product)
