@@ -23,6 +23,7 @@
 
 package de.metas.handlingunits.inventory;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.document.DocBaseAndSubType;
 import de.metas.document.IDocTypeDAO;
@@ -325,6 +326,25 @@ public final class InventoryRepository
 				.andCollect(I_M_InventoryLine_HU.COLUMN_M_HU_ID)
 				.create()
 				.idsAsSet(HuId::ofRepoId);
+	}
+
+	/**
+	 * @return the active {@code M_InventoryLine_HU} records of the given inventory lines, ordered by {@code M_InventoryLine_HU_ID}
+	 */
+	@NonNull
+	public ImmutableList<I_M_InventoryLine_HU> retrieveInventoryLineHURecords(@NonNull final Collection<InventoryLineId> inventoryLineIds)
+	{
+		if (inventoryLineIds.isEmpty())
+		{
+			return ImmutableList.of();
+		}
+
+		return queryBL.createQueryBuilder(I_M_InventoryLine_HU.class)
+				.addOnlyActiveRecordsFilter()
+				.addInArrayFilter(I_M_InventoryLine_HU.COLUMNNAME_M_InventoryLine_ID, inventoryLineIds)
+				.orderBy(I_M_InventoryLine_HU.COLUMNNAME_M_InventoryLine_HU_ID)
+				.create()
+				.listImmutable(I_M_InventoryLine_HU.class);
 	}
 
 	private static InventoryAndLineId extractInventoryAndLineId(final I_M_InventoryLine_HU inventoryLineHU)

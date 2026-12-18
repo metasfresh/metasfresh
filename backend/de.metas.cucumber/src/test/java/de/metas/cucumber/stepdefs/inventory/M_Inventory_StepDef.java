@@ -74,7 +74,6 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import org.adempiere.mm.attributes.AttributeSetInstanceId;
-import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.adempiere.util.lang.impl.TableRecordReference;
@@ -109,7 +108,6 @@ public class M_Inventory_StepDef
 	@NonNull private final InventoryService inventoryService = SpringContextHolder.instance.getBean(InventoryService.class);
 	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
 	@NonNull private final IWarehouseBL warehouseBL = Services.get(IWarehouseBL.class);
-	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IInventoryDAO inventoryDAO = Services.get(IInventoryDAO.class);
 	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	@NonNull private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
@@ -339,11 +337,7 @@ public class M_Inventory_StepDef
 			return ImmutableList.of();
 		}
 
-		return queryBL.createQueryBuilder(I_M_InventoryLine_HU.class)
-				.addOnlyActiveRecordsFilter()
-				.addInArrayFilter(I_M_InventoryLine_HU.COLUMNNAME_M_InventoryLine_ID, productIdsByLineId.keySet())
-				.orderBy(I_M_InventoryLine_HU.COLUMNNAME_M_InventoryLine_HU_ID)
-				.create()
+		return inventoryService.retrieveInventoryLineHURecords(productIdsByLineId.keySet())
 				.stream()
 				.map(lineHU -> new StoredInventoryLineHU(productIdsByLineId.get(InventoryLineId.ofRepoId(lineHU.getM_InventoryLine_ID())), lineHU))
 				.collect(ImmutableList.toImmutableList());
