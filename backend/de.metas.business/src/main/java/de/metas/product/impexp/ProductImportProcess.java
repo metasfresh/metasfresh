@@ -63,7 +63,8 @@ import static org.adempiere.model.InterfaceWrapperHelper.save;
  *
  * @author tsa
  */
-@ImportOnlyBatching // keep in sync with getBatchGroupColumnNameOrNull(), see ProductImportProcessTest
+// Rows of the same product (same org and search key) are never split between two import-only batches, see getImportOrderBySql()
+@ImportOnlyBatching(batchGroupColumnName = I_I_Product.COLUMNNAME_Value)
 public class ProductImportProcess extends SimpleImportProcessTemplate<I_I_Product>
 {
 	private static final String PARAM_M_PriceList_Version_ID = "M_PriceList_Version_ID";
@@ -118,13 +119,6 @@ public class ProductImportProcess extends SimpleImportProcessTemplate<I_I_Produc
 				.valueName(I_I_Product.COLUMNNAME_Value)
 				.build()
 				.updateIProduct();
-	}
-
-	/** Rows of the same product (same org and search key) are never split between two import-only batches, see {@link #getImportOrderBySql()}. */
-	@Override
-	protected String getBatchGroupColumnNameOrNull()
-	{
-		return I_I_Product.COLUMNNAME_Value;
 	}
 
 	/** Inactive rows are never imported, so a run neither validates nor flags nor rewrites them. */

@@ -35,6 +35,14 @@ public class ImportProcessFactoryTest
 	}
 
 	@Test
+	void unmarkedSubclassOfMarkedClass_isSupported()
+	{
+		factory.registerImportProcess(I_I_Product.class, SubclassOfBatchingProcess.class);
+
+		assertThat(factory.isImportOnlyBatchingSupported(I_I_Product.Table_Name)).isTrue();
+	}
+
+	@Test
 	void unmarkedClass_isNotSupported()
 	{
 		factory.registerImportProcess(I_I_BPartner.class, PlainProcess.class);
@@ -51,8 +59,13 @@ public class ImportProcessFactoryTest
 	}
 
 	/** abstract: instantiating it would fail, so a passing test proves no process was created */
-	@ImportOnlyBatching
+	@ImportOnlyBatching(batchGroupColumnName = I_I_Product.COLUMNNAME_Value)
 	public abstract static class BatchingProcess implements IImportProcess<I_I_Product>
+	{
+	}
+
+	/** not annotated itself: it inherits the batch group column, so it must inherit the marker too */
+	public abstract static class SubclassOfBatchingProcess extends BatchingProcess
 	{
 	}
 

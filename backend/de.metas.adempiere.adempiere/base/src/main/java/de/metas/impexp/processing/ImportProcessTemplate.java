@@ -299,9 +299,14 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 	/**
 	 * @return the column that, together with {@code AD_Org_ID}, groups the rows of one target record (e.g. the product's value),
 	 * so that the import-only batches never split such a group; {@code null} if this import does not support import-only batches.
+	 * By default taken from {@link ImportOnlyBatching} on the process class (or a superclass).
 	 */
 	@Nullable
-	protected String getBatchGroupColumnNameOrNull() {return null;}
+	protected String getBatchGroupColumnNameOrNull()
+	{
+		final ImportOnlyBatching batching = getClass().getAnnotation(ImportOnlyBatching.class);
+		return batching != null ? batching.batchGroupColumnName() : null;
+	}
 
 	@Override
 	public final boolean isImportOnlyBatchingSupported() {return getBatchGroupColumnNameOrNull() != null;}

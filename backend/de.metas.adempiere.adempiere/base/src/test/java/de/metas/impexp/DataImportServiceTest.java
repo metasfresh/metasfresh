@@ -333,7 +333,7 @@ public class DataImportServiceTest
 		}
 	}
 
-	@ImportOnlyBatching
+	@ImportOnlyBatching(batchGroupColumnName = I_I_Product.COLUMNNAME_Value)
 	public static class BatchingStaticDelegatingImportProcess extends StaticDelegatingImportProcess
 	{
 	}
