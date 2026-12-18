@@ -416,3 +416,226 @@ Feature: Product import - one start imports any number of rows in background bat
       | p_t5_6                  | 16       |
       | p_t5_7                  | 17       |
     And the last import run sent exactly one notification with imported rows 7, failed rows 0, created 7, updated 0
+
+  # T10 batch derivation (batch size 3): 9 valid active open rows IMP_T10_1..9 in org_1, one row per product (no
+  # extension) and none failing the validation: batch 1 = 1, 2, 3; batch 2 = 4, 5, 6; batch 3 = 7, 8, 9; final
+  # work package. 3 batches + 1 = 4 work packages when every batch runs.
+  # Batch 2 fails as a whole (test double), so its 3 rows are flagged with the error and the run goes on with batch 3.
+  # Notification: imported 6 (batches 1 and 3), failed 3 (batch 2), created 6, updated 0.
+  Scenario: T10 failing batch
+    Given metasfresh contains I_Product:
+      | Identifier | Value      | AD_Org_ID.Identifier |
+      | R1         | IMP_T10_1 | org_1                |
+      | R2         | IMP_T10_2 | org_1                |
+      | R3         | IMP_T10_3 | org_1                |
+      | R4         | IMP_T10_4 | org_1                |
+      | R5         | IMP_T10_5 | org_1                |
+      | R6         | IMP_T10_6 | org_1                |
+      | R7         | IMP_T10_7 | org_1                |
+      | R8         | IMP_T10_8 | org_1                |
+      | R9         | IMP_T10_9 | org_1                |
+    And the product import fails the whole batch number 2
+    When the ImportProduct process is invoked
+    Then the last import run used 4 import work packages
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | R1         | Y            |
+      | R2         | Y            |
+      | R3         | Y            |
+      | R7         | Y            |
+      | R8         | Y            |
+      | R9         | Y            |
+    And validate I_Product:
+      | Identifier | I_ErrorMsg_Contains                 |
+      | R4         | Simulated database error in batch 2 |
+      | R5         | Simulated database error in batch 2 |
+      | R6         | Simulated database error in batch 2 |
+    And exactly 1 M_Product exist with the value of I_Product "R1"
+    And exactly 1 M_Product exist with the value of I_Product "R2"
+    And exactly 1 M_Product exist with the value of I_Product "R3"
+    And exactly 1 M_Product exist with the value of I_Product "R7"
+    And exactly 1 M_Product exist with the value of I_Product "R8"
+    And exactly 1 M_Product exist with the value of I_Product "R9"
+    And the last import run sent exactly one notification with imported rows 6, failed rows 3, created 6, updated 0
+
+  # T10b: Residual case, accepted: when the selection of a batch fails on every attempt, the run stops. The test pins
+  # the delivered behaviour. Batch selection of batch 2 fails on 4 attempts (1 + 3 retries), so
+  # only batch 1 and the work package that fails selecting batch 2 exist = 2 work packages.
+  # Run 1: batch 1 (rows 1-3) is imported, the other 6 rows stay open (I_IsImported N); the run ends with one stop
+  # notification: imported rows 3, open rows 6 (4-9), error "Simulated selection error in batch 2".
+  # Run 2 (a second start; the test double is removed): the 6 open rows are imported in batches 4-6 and 7-9 plus the
+  # final work package. Notification: imported 6, failed 0, created 6, updated 0 (none of the 6 existed after run 1).
+  Scenario: T10b failing batch selection
+    Given metasfresh contains I_Product:
+      | Identifier | Value      | AD_Org_ID.Identifier |
+      | R1         | IMP_T10B_1 | org_1                |
+      | R2         | IMP_T10B_2 | org_1                |
+      | R3         | IMP_T10B_3 | org_1                |
+      | R4         | IMP_T10B_4 | org_1                |
+      | R5         | IMP_T10B_5 | org_1                |
+      | R6         | IMP_T10B_6 | org_1                |
+      | R7         | IMP_T10B_7 | org_1                |
+      | R8         | IMP_T10B_8 | org_1                |
+      | R9         | IMP_T10B_9 | org_1                |
+    And the product import fails selecting batch number 2 on every attempt
+    When the ImportProduct process is invoked
+    Then the last import run used 2 import work packages
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | R1         | Y            |
+      | R2         | Y            |
+      | R3         | Y            |
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | R4         | N            |
+      | R5         | N            |
+      | R6         | N            |
+      | R7         | N            |
+      | R8         | N            |
+      | R9         | N            |
+    And the last import run sent exactly one stop notification with imported rows 3, open rows 6 and error containing "Simulated selection error in batch 2"
+    And the import run marks are reset
+    And the product import test double is removed
+    When the ImportProduct process is invoked
+    Then the last import run used 3 import work packages
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | R1         | Y            |
+      | R2         | Y            |
+      | R3         | Y            |
+      | R4         | Y            |
+      | R5         | Y            |
+      | R6         | Y            |
+      | R7         | Y            |
+      | R8         | Y            |
+      | R9         | Y            |
+    And the last import run sent exactly one notification with imported rows 6, failed rows 0, created 6, updated 0
+
+  # T10c batch derivation (batch size 3): 9 valid active open rows IMP_T10C_1..9 in org_1, one row per product (no
+  # extension) and none failing the validation: batch 1 = 1, 2, 3; batch 2 = 4, 5, 6; batch 3 = 7, 8, 9; final
+  # work package. 3 batches + 1 = 4 work packages when every batch runs.
+  # The selection of batch 2 fails once; the bounded retry (AC2b) selects it again, so all 4 work packages run and
+  # no stop notification is sent (asserted by the finished-notification step).
+  # Notification: imported 9, failed 0, created 9, updated 0.
+  Scenario: T10c batch selection retried
+    Given metasfresh contains I_Product:
+      | Identifier | Value      | AD_Org_ID.Identifier |
+      | R1         | IMP_T10C_1 | org_1                |
+      | R2         | IMP_T10C_2 | org_1                |
+      | R3         | IMP_T10C_3 | org_1                |
+      | R4         | IMP_T10C_4 | org_1                |
+      | R5         | IMP_T10C_5 | org_1                |
+      | R6         | IMP_T10C_6 | org_1                |
+      | R7         | IMP_T10C_7 | org_1                |
+      | R8         | IMP_T10C_8 | org_1                |
+      | R9         | IMP_T10C_9 | org_1                |
+    And the product import fails selecting batch number 2 once
+    When the ImportProduct process is invoked
+    Then the last import run used 4 import work packages
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | R1         | Y            |
+      | R2         | Y            |
+      | R3         | Y            |
+      | R4         | Y            |
+      | R5         | Y            |
+      | R6         | Y            |
+      | R7         | Y            |
+      | R8         | Y            |
+      | R9         | Y            |
+    And exactly 1 M_Product exist with the value of I_Product "R1"
+    And exactly 1 M_Product exist with the value of I_Product "R2"
+    And exactly 1 M_Product exist with the value of I_Product "R3"
+    And exactly 1 M_Product exist with the value of I_Product "R4"
+    And exactly 1 M_Product exist with the value of I_Product "R5"
+    And exactly 1 M_Product exist with the value of I_Product "R6"
+    And exactly 1 M_Product exist with the value of I_Product "R7"
+    And exactly 1 M_Product exist with the value of I_Product "R8"
+    And exactly 1 M_Product exist with the value of I_Product "R9"
+    And the last import run sent exactly one notification with imported rows 9, failed rows 0, created 9, updated 0
+
+  # T10d batch derivation (batch size 3): 9 valid active open rows IMP_T10D_1..9 in org_1, one row per product (no
+  # extension) and none failing the validation: batch 1 = 1, 2, 3; batch 2 = 4, 5, 6; batch 3 = 7, 8, 9; final
+  # work package. 3 batches + 1 = 4 work packages when every batch runs.
+  # Batch 2 fails as a whole and the flagging of its rows with the error fails once in batch 2 (accepted deviation):
+  # the fallback flags the rows with the generic text "Batch import failed, details in AD_Issue" instead.
+  # Notification: imported 6 (batches 1 and 3), failed 3 (batch 2), created 6, updated 0.
+  Scenario: T10d flagging fallback
+    Given metasfresh contains I_Product:
+      | Identifier | Value      | AD_Org_ID.Identifier |
+      | R1         | IMP_T10D_1 | org_1                |
+      | R2         | IMP_T10D_2 | org_1                |
+      | R3         | IMP_T10D_3 | org_1                |
+      | R4         | IMP_T10D_4 | org_1                |
+      | R5         | IMP_T10D_5 | org_1                |
+      | R6         | IMP_T10D_6 | org_1                |
+      | R7         | IMP_T10D_7 | org_1                |
+      | R8         | IMP_T10D_8 | org_1                |
+      | R9         | IMP_T10D_9 | org_1                |
+    And the product import fails the whole batch number 2
+    And the product import fails flagging in batch number 2 once
+    When the ImportProduct process is invoked
+    Then the last import run used 4 import work packages
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | R1         | Y            |
+      | R2         | Y            |
+      | R3         | Y            |
+      | R7         | Y            |
+      | R8         | Y            |
+      | R9         | Y            |
+    And validate I_Product:
+      | Identifier | I_ErrorMsg_Contains                      |
+      | R4         | Batch import failed, details in AD_Issue |
+      | R5         | Batch import failed, details in AD_Issue |
+      | R6         | Batch import failed, details in AD_Issue |
+    And the last import run sent exactly one notification with imported rows 6, failed rows 3, created 6, updated 0
+
+  # T10e batch derivation (batch size 3): 9 valid active open rows IMP_T10E_1..9 in org_1, one row per product (no
+  # extension) and none failing the validation: batch 1 = 1, 2, 3; batch 2 = 4, 5, 6; batch 3 = 7, 8, 9; final
+  # work package. 3 batches + 1 = 4 work packages when every batch runs.
+  # Batch 2 fails as a whole and the flagging of its rows fails twice (accepted deviation): the 3 rows stay open
+  # (I_IsImported N) and the run ends with the notification that names them as unflagged.
+  # Notification: imported 6 (batches 1 and 3), failed 0, unflagged 3 (batch 2).
+  # Run 2 (a second start; the test double is removed): the 3 open rows are batch 1 and the final work package
+  # = 2 work packages. Notification: imported 3, failed 0, created 3, updated 0.
+  Scenario: T10e flagging fails twice
+    Given metasfresh contains I_Product:
+      | Identifier | Value      | AD_Org_ID.Identifier |
+      | R1         | IMP_T10E_1 | org_1                |
+      | R2         | IMP_T10E_2 | org_1                |
+      | R3         | IMP_T10E_3 | org_1                |
+      | R4         | IMP_T10E_4 | org_1                |
+      | R5         | IMP_T10E_5 | org_1                |
+      | R6         | IMP_T10E_6 | org_1                |
+      | R7         | IMP_T10E_7 | org_1                |
+      | R8         | IMP_T10E_8 | org_1                |
+      | R9         | IMP_T10E_9 | org_1                |
+    And the product import fails the whole batch number 2
+    And the product import fails flagging in batch number 2 twice
+    When the ImportProduct process is invoked
+    Then the last import run used 4 import work packages
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | R1         | Y            |
+      | R2         | Y            |
+      | R3         | Y            |
+      | R7         | Y            |
+      | R8         | Y            |
+      | R9         | Y            |
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | R4         | N            |
+      | R5         | N            |
+      | R6         | N            |
+    And the last import run sent exactly one notification with imported rows 6, failed rows 0 and unflagged rows 3
+    And the import run marks are reset
+    And the product import test double is removed
+    When the ImportProduct process is invoked
+    Then the last import run used 2 import work packages
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | R4         | Y            |
+      | R5         | Y            |
+      | R6         | Y            |
+    And the last import run sent exactly one notification with imported rows 3, failed rows 0, created 3, updated 0
