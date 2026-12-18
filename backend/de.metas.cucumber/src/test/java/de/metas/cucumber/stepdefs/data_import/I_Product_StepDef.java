@@ -500,7 +500,7 @@ public class I_Product_StepDef
 	public void the_product_category_is_the_only_default_product_category_of_the_client(@NonNull final String categoryIdentifierString)
 	{
 		final StepDefDataIdentifier identifier = StepDefDataIdentifier.ofString(categoryIdentifierString);
-		I_M_Product_Category category = identifier.lookupIn(productCategoryTable);
+		I_M_Product_Category category = productCategoryTable.getOptional(identifier).orElse(null);
 		if (category == null)
 		{
 			final String value = ValueAndName.unique(categoryIdentifierString).getValue();

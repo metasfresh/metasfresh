@@ -29,6 +29,7 @@ import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
+import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.ValueAndName;
 import de.metas.cucumber.stepdefs.attribute.M_AttributeSetInstance_StepDefData;
@@ -68,6 +69,7 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
+import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.mm.attributes.AttributeSetInstanceId;
 import org.adempiere.mm.attributes.keys.AttributesKeys;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -80,6 +82,7 @@ import org.compiere.model.I_M_PriceList_Version;
 import org.compiere.model.I_M_PricingSystem;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_ProductPrice;
+import org.compiere.util.DB;
 import org.compiere.util.Env;
 
 import java.math.BigDecimal;
@@ -125,6 +128,8 @@ public class M_PriceList_StepDef
 	 * ({@code null} until the process was invoked); read it via {@link #getLastDerivativeProcessSummary()}.
 	 */
 	@Nullable private String lastDerivativeProcessSummary;
+
+	private static final String COLUMN_VERSION_NAME = "M_PriceList_Version_Name";
 
 	@And("metasfresh contains M_PricingSystems")
 	public void add_M_PricingSystem(@NonNull final DataTable dataTable)
@@ -276,6 +281,11 @@ public class M_PriceList_StepDef
 		return CurrencyCode.ofThreeLetterCode(currencyCodeStr);
 	}
 
+	/**
+	 * Optional column {@code M_PriceList_Version_Name} sets the version's name (the column name of {@code I_Product},
+	 * which refers to it); other versions of the client with that name are deactivated, see
+	 * {@link #deactivateOtherVersionsWithName}. Without it the name stays as it is (the {@code Name} column is not read).
+	 */
 	@And("metasfresh contains M_PriceList_Versions")
 	public void add_M_PriceListVersion(@NonNull final DataTable dataTable)
 	{
@@ -563,9 +573,30 @@ public class M_PriceList_StepDef
 		m_priceList_Version.setM_PriceList_ID(priceList.getM_PriceList_ID());
 		m_priceList_Version.setDescription(description);
 		m_priceList_Version.setValidFrom(Timestamp.from(validFrom.toInstant()));
+		final String name = row.getAsOptionalString(COLUMN_VERSION_NAME).orElse(null);
+		if (name != null)
+		{
+			m_priceList_Version.setName(name);
+		}
 
 		saveRecord(m_priceList_Version);
+		if (name != null)
+		{
+			deactivateOtherVersionsWithName(name, m_priceList_Version.getM_PriceList_Version_ID());
+		}
 		row.getAsIdentifier().putOrReplace(priceListVersionTable, m_priceList_Version);
+	}
+
+	/**
+	 * The product import resolves the version of a staging row by its name and takes the oldest active one,
+	 * so a same-named version left behind by an earlier test run would shadow the one of this run.
+	 */
+	private static void deactivateOtherVersionsWithName(@NonNull final String name, final int keepPriceListVersionId)
+	{
+		DB.executeUpdateAndThrowExceptionOnFail(
+				"UPDATE M_PriceList_Version SET IsActive='N' WHERE Name=? AND AD_Client_ID=? AND IsActive='Y' AND M_PriceList_Version_ID<>?",
+				new Object[] { name, StepDefConstants.CLIENT_ID.getRepoId(), keepPriceListVersionId },
+				ITrx.TRXNAME_None);
 	}
 
 	@And("metasfresh contains M_ProductPrices")

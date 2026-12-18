@@ -1,0 +1,231 @@
+@from:cucumber
+@ghActions:run_on_executor5
+Feature: Product import - one start imports any number of rows in background batches
+  A single start of the product import imports every active open row of the client, in background batches of
+  Import.BatchSize rows (extended to the end of the last product of a batch), one after the other, and ends with
+  one notification. Inactive rows are never touched.
+
+  The data of the scenarios has the shape of a real large import: several organisations, one search key in two of
+  them, one product with several rows (one per price list version, i.e. per country) that straddles a batch end,
+  existing products (of one organisation and of all organisations) that rows update, more failing rows than the
+  batch size, rows without a category value and inactive rows.
+
+  Background:
+    Given infrastructure and metasfresh are running
+    And the existing user with login 'metasfresh' receives a random a API token for the existing role with name 'WebUI'
+    And metasfresh has date and time 2026-12-17T10:00:00+01:00[Europe/Berlin]
+    And all I_Product staging records are deleted
+    And AD_Note table is reset
+    And metasfresh contains AD_Org:
+      | AD_Org_ID.Identifier | Name        |
+      | org_1                | ImportOrg 1 |
+      | org_2                | ImportOrg 2 |
+      | org_3                | ImportOrg 3 |
+    And load AD_Org:
+      | AD_Org_ID.Identifier | Value |
+      | org_0                | 0     |
+    And temporarily set sys config int value 3 for sys config "Import.BatchSize"
+    And the product category "cat_default" is the only default product category of the client
+    And metasfresh contains M_Product_Category:
+      | Identifier   | Name             | Value           |
+      | cat_existing | IMP_Cat Existing | IMP_CAT_EXISTING |
+
+  # Batch derivation, shared by T1 (the other scenarios state their own):
+  # The start validates every active open row once; rows that fail validation are flagged and never enter a batch.
+  # Batch rows are taken in the key order AD_Org_ID, Value, I_Product_ID (the orgs are created in the order org_1,
+  # org_2, org_3, so their IDs ascend; the order of the values is the same under a byte order and under the
+  # collation of the database).
+  # A batch holds Import.BatchSize = 3 rows, extended to the end of its last product's rows (accepted AC1 deviation).
+  # One extra work package, the last one, finds no row any more and ends the run with the notification.
+  Scenario: T1 reference case
+    Given metasfresh contains M_Products:
+      | Identifier  | Value           | AD_Org_ID.Identifier | M_Product_Category_ID.Identifier |
+      | p_exist_o1  | IMP_EXIST_O1_T1 | org_1                | cat_existing                     |
+      | p_exist_o0  | IMP_EXIST_O0_T1 | org_0                |                                  |
+    And metasfresh contains M_Products:
+      | Identifier | Value         | UPC           | AD_Org_ID.Identifier |
+      | p_upc_o2   | IMP_UPC_O2_T1 | 4012345734732 | org_2                |
+    And metasfresh contains M_PricingSystems
+      | Identifier |
+      | ps_t1      |
+    And metasfresh contains M_PriceLists
+      | Identifier | M_PricingSystem_ID.Identifier | OPT.C_Country.CountryCode | C_Currency.ISO_Code | SOTrx | IsTaxIncluded | PricePrecision |
+      | pl_t1_de   | ps_t1                         | DE                        | EUR                 | true  | false         | 2              |
+      | pl_t1_at   | ps_t1                         | AT                        | EUR                 | true  | false         | 2              |
+      | pl_t1_ch   | ps_t1                         | CH                        | CHF                 | true  | false         | 2              |
+    And metasfresh contains M_PriceList_Versions
+      | Identifier | M_PriceList_ID.Identifier | M_PriceList_Version_Name | ValidFrom  |
+      | plv_t1_de  | pl_t1_de                  | IMP_T1_PLV_DE            | 2026-01-01 |
+      | plv_t1_at  | pl_t1_at                  | IMP_T1_PLV_AT            | 2026-01-01 |
+      | plv_t1_ch  | pl_t1_ch                  | IMP_T1_PLV_CH            | 2026-01-01 |
+    And metasfresh contains I_Product:
+      | Identifier | Value           | M_Product_Identifier | Name           | AD_Org_ID.Identifier | M_PriceList_Version_Name | PriceStd | UPC           | X12DE355 | IsActive |
+      | A1         |                 | p_exist_o1           | IMP_T1_A1_NEW  | org_1                |                          |          |               |          |          |
+      | K92        | IMP_K92_T1      |                      |                | org_1                |                          |          |               |          |          |
+      | G1a        | IMP_G1_T1       |                      |                | org_1                | IMP_T1_PLV_DE            | 10       |               |          |          |
+      | G1b        | IMP_G1_T1       |                      |                | org_1                | IMP_T1_PLV_AT            | 11       |               |          |          |
+      | G1c        | IMP_G1_T1       |                      |                | org_1                | IMP_T1_PLV_CH            | 12       |               |          |          |
+      | V0         |                 | p_exist_o0           | IMP_T1_V0_NEW  | org_1                |                          |          |               |          |          |
+      | U1         | IMP_U1_T1       |                      |                | org_1                |                          |          | 4012345734732 |          |          |
+      | F1         | IMP_F1_T1       |                      |                | org_1                |                          |          |               | NOUOM    |          |
+      | F2         | IMP_F2_T1       |                      |                | org_1                |                          |          |               | NOUOM    |          |
+      | F3         | IMP_F3_T1       |                      |                | org_1                |                          |          |               | NOUOM    |          |
+      | F4         | IMP_F4_T1       |                      |                | org_1                |                          |          |               | NOUOM    |          |
+      | I1         | IMP_I1_T1       |                      |                | org_1                |                          |          |               |          | N        |
+      | I2         | IMP_I2_T1       |                      |                | org_1                |                          |          |               |          | N        |
+      | K92b       | IMP_K92_T1      |                      |                | org_2                |                          |          |               |          |          |
+      | B1         | IMP_B1_T1       |                      |                | org_2                |                          |          |               |          |          |
+      | B2         | IMP_B2_T1       |                      |                | org_2                |                          |          |               |          |          |
+      | C1         | IMP_C1_T1       |                      |                | org_3                |                          |          |               |          |          |
+    # Sorted open rows after the validation (F1-F4 are flagged, I1/I2 are inactive, so neither enters a batch):
+    #   org_1: V0 (IMP_EXIST_O0_T1), A1 (IMP_EXIST_O1_T1), G1a, G1b, G1c (IMP_G1_T1, by I_Product_ID),
+    #          K92 (IMP_K92_T1), U1 (IMP_U1_T1)
+    #   org_2: B1 (IMP_B1_T1), B2 (IMP_B2_T1), K92b (IMP_K92_T1)
+    #   org_3: C1 (IMP_C1_T1)
+    # Batch 1: the first 3 rows are V0, A1, G1a; the cut falls inside the G1 group, so the batch extends to the
+    #          product boundary: V0, A1, G1a, G1b, G1c (5 rows).
+    # Batch 2: K92, U1, B1 (3 rows; B1 is the only row of its product).
+    # Batch 3: B2, K92b, C1 (3 rows) - 5 + 3 + 3 = 11 rows, all of them.
+    # Final work package: finds no row any more. 3 batches + 1 = 4 work packages.
+    # Notification: imported 11 (V0, A1, G1a-G1c, K92, U1, B1, B2, K92b, C1); failed 4 (F1-F4).
+    #   created 7: G1 (its 3 rows are one product, counted once), K92, U1, B1, B2, K92b, C1.
+    #   updated 2: A1 (p_exist_o1 in org_1) and V0 (p_exist_o0 of org 0, found through AD_Org_ID IN (0, org of the row)).
+    When the ImportProduct process is invoked
+    Then the last import run used 4 import work packages
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | A1         | Y            |
+      | K92        | Y            |
+      | G1a        | Y            |
+      | G1b        | Y            |
+      | G1c        | Y            |
+      | V0         | Y            |
+      | U1         | Y            |
+      | K92b       | Y            |
+      | B1         | Y            |
+      | B2         | Y            |
+      | C1         | Y            |
+      | I1         | N            |
+      | I2         | N            |
+    And validate I_Product:
+      | Identifier | I_ErrorMsg_Contains |
+      | F1         | Invalid UOM         |
+      | F2         | Invalid UOM         |
+      | F3         | Invalid UOM         |
+      | F4         | Invalid UOM         |
+    And exactly 0 M_Product exist with the value of I_Product "I1"
+    And exactly 0 M_Product exist with the value of I_Product "I2"
+    And validate M_Product for I_Product:
+      | I_Product_Identifier | M_Product_Identifier | AD_Org_ID.Identifier |
+      | K92                  | p_k92                | org_1                |
+      | G1a                  | p_g1                 | org_1                |
+    And validate M_Product for I_Product:
+      | I_Product_Identifier | NotExpected_M_Product_Identifier | AD_Org_ID.Identifier |
+      | K92b                 | p_k92                            | org_2                |
+    And validate M_Product for I_Product:
+      | I_Product_Identifier | Expected_M_Product_Identifier |
+      | G1b                  | p_g1                          |
+      | G1c                  | p_g1                          |
+    And the M_ProductPrices of M_PriceList_Version plv_t1_de are:
+      | M_Product_ID.Identifier | PriceStd |
+      | p_g1                    | 10       |
+    And the M_ProductPrices of M_PriceList_Version plv_t1_at are:
+      | M_Product_ID.Identifier | PriceStd |
+      | p_g1                    | 11       |
+    And the M_ProductPrices of M_PriceList_Version plv_t1_ch are:
+      | M_Product_ID.Identifier | PriceStd |
+      | p_g1                    | 12       |
+    And validate M_Product for I_Product:
+      | I_Product_Identifier | Expected_M_Product_Identifier | Name          | M_Product_Category_ID.Identifier |
+      | A1                   | p_exist_o1                    | IMP_T1_A1_NEW | cat_existing                     |
+    And validate M_Product for I_Product:
+      | I_Product_Identifier | Expected_M_Product_Identifier | Name          |
+      | V0                   | p_exist_o0                    | IMP_T1_V0_NEW |
+    And validate M_Product for I_Product:
+      | I_Product_Identifier | AD_Org_ID.Identifier | NotExpected_M_Product_Identifier |
+      | U1                   | org_1                | p_upc_o2                         |
+    And validate M_Product for I_Product:
+      | I_Product_Identifier | M_Product_Category_ID.Identifier |
+      | B1                   | cat_default                      |
+      | C1                   | cat_default                      |
+    And the last import run sent exactly one notification with imported rows 11, failed rows 4, created 7, updated 2
+
+  # Batch derivation: active open rows are D (active) and A1 -> 2 rows, one batch of at most 3 rows, plus the final
+  # work package = 2 work packages. The three inactive rows are never selected, validated or rewritten.
+  # Notification: imported 2 (D, A1), failed 0, created 2, updated 0 (both products are new in the new org).
+  Scenario: T13 inactive rows untouched
+    Given metasfresh contains I_Product:
+      | Identifier | Value       | AD_Org_ID.Identifier | IsActive |
+      | T13_I1     | IMP_T13_I1  | org_1                | N        |
+      | T13_I2     | IMP_T13_I2  | org_1                | N        |
+      | T13_Dinact | IMP_T13_D   | org_1                | N        |
+      | T13_D      | IMP_T13_D   | org_1                | Y        |
+      | T13_A1     | IMP_T13_A1  | org_1                | Y        |
+    And update I_Product:
+      | Identifier | I_IsImported | I_ErrorMsg        |
+      | T13_I2     | E            | ERR=earlier run,  |
+    And the state of I_Product rows is remembered:
+      | Identifier |
+      | T13_I1     |
+      | T13_I2     |
+      | T13_Dinact |
+    When the ImportProduct process is invoked
+    Then the last import run used 2 import work packages
+    And validate I_Product:
+      | Identifier | Unchanged |
+      | T13_I1     | true      |
+      | T13_I2     | true      |
+      | T13_Dinact | true      |
+    And validate I_Product:
+      | Identifier | I_IsImported | I_ErrorMsg_NotContains |
+      | T13_D      | Y            | Value not unique       |
+      | T13_A1     | Y            |                        |
+    And the last import run sent exactly one notification with imported rows 2, failed rows 0, created 2, updated 0
+
+  # Batch derivation: the rows that are validated are V_act, W_act, A3 (the three inactive twins are not). W_act is
+  # flagged at the start (its inactive twin W_inact already carries the business partner, so both have the same
+  # business partner and vendor product number); V_act is not (V_inact was never validated, so it has no business
+  # partner); A3 is not (B3 was never validated, so no UPC was copied into it). Open rows after the validation:
+  # V_act, A3 in org_1 -> 1 batch of 2 rows, plus the final work package = 2 work packages.
+  # Notification: imported 2 (V_act, A3), failed 1 (W_act), created 1 (V_act: new product), updated 1 (A3: p_t12c).
+  Scenario: T12c derived duplicates
+    Given metasfresh contains C_BPartners:
+      | Identifier | Value       |
+      | bp_t12c    | IMP_T12C_BP |
+    And metasfresh contains M_Products:
+      | Identifier | Value       | UPC           | AD_Org_ID.Identifier |
+      | p_t12c     | IMP_T12C_P  | 4012345734733 | org_1                |
+    And metasfresh contains I_Product:
+      | Identifier | Value       | M_Product_Identifier | AD_Org_ID.Identifier | BPartner_Value | VendorProductNo | IsActive |
+      | V_act      | IMP_T12C_V  |                      | org_1                | IMP_T12C_BP    | VPN-T12C        | Y        |
+      | V_inact    | IMP_T12C_V  |                      | org_1                | IMP_T12C_BP    | VPN-T12C        | N        |
+      | W_act      | IMP_T12C_W  |                      | org_1                | IMP_T12C_BP    | VPN-T12C-W      | Y        |
+      | W_inact    | IMP_T12C_W  |                      | org_1                | IMP_T12C_BP    | VPN-T12C-W      | N        |
+      | A3         |             | p_t12c               | org_1                |                |                 | Y        |
+      | B3         |             | p_t12c               | org_1                |                |                 | N        |
+    And update I_Product:
+      | Identifier | C_BPartner_ID.Identifier |
+      | W_inact    | bp_t12c                  |
+    And the state of I_Product rows is remembered:
+      | Identifier |
+      | V_inact    |
+      | W_inact    |
+      | B3         |
+    When the ImportProduct process is invoked
+    Then the last import run used 2 import work packages
+    And validate I_Product:
+      | Identifier | Unchanged |
+      | V_inact    | true      |
+      | W_inact    | true      |
+      | B3         | true      |
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | V_act      | Y            |
+      | A3         | Y            |
+    And validate I_Product:
+      | Identifier | I_ErrorMsg_Contains        | I_ErrorMsg_NotContains |
+      | W_act      | VendorProductNo not unique | Value not unique       |
+    And validate M_Product for I_Product:
+      | I_Product_Identifier | Expected_M_Product_Identifier |
+      | A3                   | p_t12c                        |
+    And the last import run sent exactly one notification with imported rows 2, failed rows 1, created 1, updated 1
