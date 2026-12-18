@@ -27,6 +27,8 @@ const createMasterdata = async () => {
             productCategories: { 'mfgCat': { attributeSetName: 'mfgAttrSet' } },
             mobileConfig: {
                 manufacturing: {
+                    // finishes without issuing the raw material by hand: «Rohmaterial zuteilen erzwingen» off for this test user
+                    isEnforceRawMaterialIssue: false,
                     // Ordered list of masterdata attribute IDENTIFIERS (the `attributes` map keys below),
                     // so this spec exercises MobileConfigManufacturingCommand.resolveEditableAttributeCodes'
                     // identifier-first resolution (each key resolves to its M_Attribute.Value code).

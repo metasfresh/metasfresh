@@ -19,6 +19,8 @@ const createMasterdata = async () => {
             },
             mobileConfig: {
                 manufacturing: {
+                    // finishes without issuing the raw material by hand: «Rohmaterial zuteilen erzwingen» off for this test user
+                    isEnforceRawMaterialIssue: false,
                     isCaptureCatchWeightAtReceipt: false,
                 },
             },

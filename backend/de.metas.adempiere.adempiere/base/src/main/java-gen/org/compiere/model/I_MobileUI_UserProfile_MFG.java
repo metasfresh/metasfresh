@@ -236,8 +236,32 @@ public interface I_MobileUI_UserProfile_MFG
 	String COLUMNNAME_IsCaptureCatchWeightAtReceipt = "IsCaptureCatchWeightAtReceipt";
 
 	/**
-	 * Set Finished goods: require catch-weight scan.
-	 * Receiving a catch-weight finished good at production receipt requires a scan.
+	 * Set Enforce raw material issue.
+	 * Refuses "Finish production" when the main product was received but no raw material that has to be issued by hand was issued. Not refused: BOMs without such raw material and routings without an issue step.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setIsEnforceRawMaterialIssue (@Nullable java.lang.String IsEnforceRawMaterialIssue);
+
+	/**
+	 * Get Enforce raw material issue.
+	 * Refuses "Finish production" when the main product was received but no raw material that has to be issued by hand was issued. Not refused: BOMs without such raw material and routings without an issue step.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getIsEnforceRawMaterialIssue();
+
+	ModelColumn<I_MobileUI_UserProfile_MFG, Object> COLUMN_IsEnforceRawMaterialIssue = new ModelColumn<>(I_MobileUI_UserProfile_MFG.class, "IsEnforceRawMaterialIssue", null);
+	String COLUMNNAME_IsEnforceRawMaterialIssue = "IsEnforceRawMaterialIssue";
+
+	/**
+	 * Set Finished goods: receive by label scan only.
+	 * Catch-weight main product: label scan pre-fills lot and best-before date (and the weight, with "Capture catch weight") for review;
+ 1 piece per scan, no manual input.
 	 *
 	 * <br>Type: List
 	 * <br>Mandatory: false
@@ -246,8 +270,9 @@ public interface I_MobileUI_UserProfile_MFG
 	void setIsFinishedGoodsCatchWeightScanRequired (@Nullable java.lang.String IsFinishedGoodsCatchWeightScanRequired);
 
 	/**
-	 * Get Finished goods: require catch-weight scan.
-	 * Receiving a catch-weight finished good at production receipt requires a scan.
+	 * Get Finished goods: receive by label scan only.
+	 * Catch-weight main product: label scan pre-fills lot and best-before date (and the weight, with "Capture catch weight") for review;
+ 1 piece per scan, no manual input.
 	 *
 	 * <br>Type: List
 	 * <br>Mandatory: false

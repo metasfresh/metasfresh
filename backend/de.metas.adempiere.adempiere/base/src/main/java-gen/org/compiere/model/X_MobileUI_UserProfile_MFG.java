@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_MobileUI_UserProfile_MFG extends org.compiere.model.PO implements I_MobileUI_UserProfile_MFG, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1219969750L;
+	private static final long serialVersionUID = 1322644164L;
 
     /** Standard Constructor */
     public X_MobileUI_UserProfile_MFG (final Properties ctx, final int MobileUI_UserProfile_MFG_ID, @Nullable final String trxName)
@@ -152,6 +152,27 @@ public class X_MobileUI_UserProfile_MFG extends org.compiere.model.PO implements
 	public java.lang.String getIsCaptureCatchWeightAtReceipt() 
 	{
 		return get_ValueAsString(COLUMNNAME_IsCaptureCatchWeightAtReceipt);
+	}
+
+	/** 
+	 * IsEnforceRawMaterialIssue AD_Reference_ID=319
+	 * Reference name: _YesNo
+	 */
+	public static final int ISENFORCERAWMATERIALISSUE_AD_Reference_ID=319;
+	/** Yes = Y */
+	public static final String ISENFORCERAWMATERIALISSUE_Yes = "Y";
+	/** No = N */
+	public static final String ISENFORCERAWMATERIALISSUE_No = "N";
+	@Override
+	public void setIsEnforceRawMaterialIssue (final @Nullable java.lang.String IsEnforceRawMaterialIssue)
+	{
+		set_Value (COLUMNNAME_IsEnforceRawMaterialIssue, IsEnforceRawMaterialIssue);
+	}
+
+	@Override
+	public java.lang.String getIsEnforceRawMaterialIssue() 
+	{
+		return get_ValueAsString(COLUMNNAME_IsEnforceRawMaterialIssue);
 	}
 
 	/** 

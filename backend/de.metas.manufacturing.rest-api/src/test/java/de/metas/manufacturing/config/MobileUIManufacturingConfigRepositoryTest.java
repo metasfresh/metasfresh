@@ -159,6 +159,70 @@ class MobileUIManufacturingConfigRepositoryTest
 		}
 	}
 
+	/**
+	 * «Rohmaterial zuteilen erzwingen»: unset = on at every level; a per-user Y/N overrides the global row, a per-user NULL takes it.
+	 */
+	@Nested
+	class getIsEnforceRawMaterialIssueEffective
+	{
+		@Test
+		void noConfigAtAll_on()
+		{
+			assertThat(repo.getConfig(USER_ID, clientId).getIsEnforceRawMaterialIssueEffective()).isTrue();
+		}
+
+		@Test
+		void globalOff_off()
+		{
+			givenGlobalEnforceRawMaterialIssue(false);
+
+			assertThat(repo.getConfig(USER_ID, clientId).getIsEnforceRawMaterialIssueEffective()).isFalse();
+		}
+
+		@Test
+		void globalOn_userOff_off()
+		{
+			givenGlobalEnforceRawMaterialIssue(true);
+			givenUserEnforceRawMaterialIssue("N");
+
+			assertThat(repo.getConfig(USER_ID, clientId).getIsEnforceRawMaterialIssueEffective()).isFalse();
+		}
+
+		@Test
+		void globalOff_userNull_off()
+		{
+			givenGlobalEnforceRawMaterialIssue(false);
+			givenUserEnforceRawMaterialIssue(null);
+
+			assertThat(repo.getConfig(USER_ID, clientId).getIsEnforceRawMaterialIssueEffective()).isFalse();
+		}
+
+		@Test
+		void globalOn_userNull_on()
+		{
+			givenGlobalEnforceRawMaterialIssue(true);
+			givenUserEnforceRawMaterialIssue(null);
+
+			assertThat(repo.getConfig(USER_ID, clientId).getIsEnforceRawMaterialIssueEffective()).isTrue();
+		}
+
+		private void givenGlobalEnforceRawMaterialIssue(final boolean isEnforce)
+		{
+			final I_MobileUI_MFG_Config record = createGlobalConfig(null);
+			record.setIsEnforceRawMaterialIssue(isEnforce);
+			InterfaceWrapperHelper.save(record);
+		}
+
+		private void givenUserEnforceRawMaterialIssue(final String isEnforce)
+		{
+			final I_MobileUI_UserProfile_MFG record = InterfaceWrapperHelper.newInstance(I_MobileUI_UserProfile_MFG.class);
+			record.setAD_User_ID(USER_ID.getRepoId());
+			record.setIsActive(true);
+			record.setIsEnforceRawMaterialIssue(isEnforce);
+			InterfaceWrapperHelper.save(record);
+		}
+	}
+
 	@Nested
 	class getEditableAttributeCodesInOrder
 	{

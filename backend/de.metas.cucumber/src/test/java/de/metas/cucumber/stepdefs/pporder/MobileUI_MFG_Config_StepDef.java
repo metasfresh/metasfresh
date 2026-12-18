@@ -69,6 +69,18 @@ public class MobileUI_MFG_Config_StepDef
 		});
 	}
 
+	/**
+	 * Sets {@code IsEnforceRawMaterialIssue} («Rohmaterial zuteilen erzwingen») on the global config(s); put back after the scenario.
+	 *
+	 * @see #restoreConfigOverrides()
+	 */
+	@And("set MobileUI_MFG_Config IsEnforceRawMaterialIssue to {string}")
+	public void setIsEnforceRawMaterialIssue(@NonNull final String value)
+	{
+		final boolean isEnforce = toBoolean(value);
+		changeGlobalConfigs(config -> config.setIsEnforceRawMaterialIssue(isEnforce));
+	}
+
 	private static boolean toBoolean(@NonNull final String value)
 	{
 		Check.assume("Y".equals(value) || "N".equals(value), "Expected 'Y' or 'N' but got {}", value);
@@ -122,6 +134,7 @@ public class MobileUI_MFG_Config_StepDef
 				config.setIsAllowIssuingAnyHU(override.isAllowIssuingAnyHUBefore());
 				config.setIsFinishedGoodsCatchWeightScanRequired(override.isScanRequiredBefore());
 				config.setIsCaptureCatchWeightAtReceipt(override.isCaptureAtReceiptBefore());
+				config.setIsEnforceRawMaterialIssue(override.isEnforceRawMaterialIssueBefore());
 				saveRecord(config);
 			}
 		}
@@ -136,10 +149,11 @@ public class MobileUI_MFG_Config_StepDef
 		boolean allowIssuingAnyHUBefore;
 		boolean scanRequiredBefore;
 		boolean captureAtReceiptBefore;
+		boolean enforceRawMaterialIssueBefore;
 
 		static ConfigOverride created(final int configId)
 		{
-			return new ConfigOverride(configId, true, false, false, false);
+			return new ConfigOverride(configId, true, false, false, false, true);
 		}
 
 		static ConfigOverride updated(@NonNull final I_MobileUI_MFG_Config config)
@@ -149,7 +163,8 @@ public class MobileUI_MFG_Config_StepDef
 					false,
 					config.isAllowIssuingAnyHU(),
 					config.isFinishedGoodsCatchWeightScanRequired(),
-					config.isCaptureCatchWeightAtReceipt());
+					config.isCaptureCatchWeightAtReceipt(),
+					config.isEnforceRawMaterialIssue());
 		}
 	}
 }

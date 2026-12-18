@@ -38,6 +38,8 @@ const createMasterdata = async () => {
             productCategories: { 'mfgCatVT': { attributeSetName: 'mfgAttrSetVT' } },
             mobileConfig: {
                 manufacturing: {
+                    // finishes without issuing the raw material by hand: «Rohmaterial zuteilen erzwingen» off for this test user
+                    isEnforceRawMaterialIssue: false,
                     // Referenced by identifier - the backend resolves each to its per-run M_Attribute code.
                     editableAttributes: [
                         'bestBeforeDateAttr', 'lotNumberAttr',

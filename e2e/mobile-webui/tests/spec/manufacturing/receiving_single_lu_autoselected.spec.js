@@ -24,6 +24,8 @@ const createMasterdata = async ({ packingInstructions }) => {
             },
             mobileConfig: {
                 manufacturing: {
+                    // finishes without issuing the raw material by hand: «Rohmaterial zuteilen erzwingen» off for this test user
+                    isEnforceRawMaterialIssue: false,
                     isAllowFinishedGoodsReceiveToLU: true,
                     isAllowFinishedGoodsReceiveToTU: false,
                     isSkipFinishedGoodsReceiveTargetStep: true,

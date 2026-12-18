@@ -263,6 +263,106 @@ class PPOrderCloseOnFinishDeciderTest
 		assertThat(decider.isCloseOnFinishPossible(order)).isTrue();
 	}
 
+	@Test
+	void receivedWithoutIssue_handIssueLineNotIssued_refusalShape()
+	{
+		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.Backflush, "0").required("30"));
+
+		assertThat(decider.isFinishRefusalShapeReceivedWithoutIssue(order)).isTrue();
+	}
+
+	@Test
+	void receivedWithoutIssue_onlyIssueForReceivedLines_noRefusalShape()
+	{
+		// label-only BOM without raw material: the foil is issued with the receipt
+		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.IssueOnlyForReceived, "6").required("6"));
+
+		assertThat(decider.isFinishRefusalShapeReceivedWithoutIssue(order)).isFalse();
+	}
+
+	@Test
+	void receivedWithoutIssue_handIssueLinePartlyIssued_noRefusalShape()
+	{
+		final I_PP_Order order = givenOrder("6",
+				rawLine(BOMComponentIssueMethod.Issue, "10").required("30"),
+				rawLine(BOMComponentIssueMethod.Issue, "0").required("12"));
+
+		assertThat(decider.isFinishRefusalShapeReceivedWithoutIssue(order)).isFalse();
+	}
+
+	@Test
+	void receivedWithoutIssue_handIssueLineRequiringNothing_noRefusalShape()
+	{
+		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.Issue, "0").required("0"));
+
+		assertThat(decider.isFinishRefusalShapeReceivedWithoutIssue(order)).isFalse();
+	}
+
+	@Test
+	void nothingReceived_handIssueLineNotIssued_noRefusalShape()
+	{
+		final I_PP_Order order = givenOrder("0", rawLine(BOMComponentIssueMethod.Issue, "0").required("30"));
+
+		assertThat(decider.isFinishRefusalShapeReceivedWithoutIssue(order)).isFalse();
+	}
+
+	@Test
+	void receivedWithoutIssue_postingDisabled_stillRefusalShape()
+	{
+		// quantities only: the switch applies regardless of cost tracking
+		Services.get(ISysConfigDAO.class).setValue("org.adempiere.acct.Enabled", "N", ClientAndOrgId.SYSTEM);
+		when(distributor.hasOrderCosts(any())).thenReturn(false);
+		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.Issue, "0").required("30"));
+
+		assertThat(decider.isFinishRefusalShapeReceivedWithoutIssue(order)).isTrue();
+	}
+
+	@Test
+	void postingNeeded_mainProductReceivedWithoutIssue()
+	{
+		// the close decision reads the residual
+		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.IssueOnlyForReceived, "6"));
+
+		assertThat(decider.isPostingNeededBeforeFinish(order)).isTrue();
+	}
+
+	@Test
+	void postingNeeded_issuedByHandNothingReceived()
+	{
+		// the settlement books the issued value
+		final I_PP_Order order = givenOrder("0", rawLine(BOMComponentIssueMethod.Issue, "30"));
+
+		assertThat(decider.isPostingNeededBeforeFinish(order)).isTrue();
+	}
+
+	@Test
+	void postingNotNeeded_issuedByHand_byProductReceived_noMainProduct()
+	{
+		// stays open whatever its costs are
+		final I_PP_Order order = givenOrder("0",
+				rawLine(BOMComponentIssueMethod.Issue, "30"),
+				bomLine(BOMComponentType.ByProduct, BOMComponentIssueMethod.Issue, "-6", "-6"));
+
+		assertThat(decider.isPostingNeededBeforeFinish(order)).isFalse();
+	}
+
+	@Test
+	void postingNotNeeded_nothingIssuedNothingReceived()
+	{
+		final I_PP_Order order = givenOrder("0", rawLine(BOMComponentIssueMethod.Issue, "0"));
+
+		assertThat(decider.isPostingNeededBeforeFinish(order)).isFalse();
+	}
+
+	@Test
+	void postingNotNeeded_mainProductReceived_costingWithoutOrderCosts()
+	{
+		when(distributor.hasOrderCosts(any())).thenReturn(false);
+		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.Issue, "30"));
+
+		assertThat(decider.isPostingNeededBeforeFinish(order)).isFalse();
+	}
+
 	private BomLineSpec rawLine(final BOMComponentIssueMethod issueMethod, final String qtyIssued)
 	{
 		return bomLine(BOMComponentType.Component, issueMethod, qtyIssued, qtyIssued);
@@ -292,6 +392,7 @@ class PPOrderCloseOnFinishDeciderTest
 			bomLine.setIssueMethod(spec.issueMethod.getCode());
 			bomLine.setQtyDelivered(spec.qtyDelivered);
 			bomLine.setQtyDeliveredActual(spec.qtyDeliveredActual);
+			bomLine.setQtyRequiered(spec.qtyRequired);
 			InterfaceWrapperHelper.saveRecord(bomLine);
 		}
 
@@ -304,6 +405,7 @@ class PPOrderCloseOnFinishDeciderTest
 		final BOMComponentIssueMethod issueMethod;
 		final BigDecimal qtyDelivered;
 		final BigDecimal qtyDeliveredActual;
+		BigDecimal qtyRequired = BigDecimal.ZERO;
 
 		BomLineSpec(final BOMComponentType componentType, final BOMComponentIssueMethod issueMethod, final BigDecimal qtyDelivered, final BigDecimal qtyDeliveredActual)
 		{
@@ -311,6 +413,12 @@ class PPOrderCloseOnFinishDeciderTest
 			this.issueMethod = issueMethod;
 			this.qtyDelivered = qtyDelivered;
 			this.qtyDeliveredActual = qtyDeliveredActual;
+		}
+
+		BomLineSpec required(final String qtyRequired)
+		{
+			this.qtyRequired = new BigDecimal(qtyRequired);
+			return this;
 		}
 	}
 }

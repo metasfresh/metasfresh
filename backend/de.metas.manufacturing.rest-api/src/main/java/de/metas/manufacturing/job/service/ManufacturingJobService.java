@@ -148,6 +148,8 @@ public class ManufacturingJobService
 	@VisibleForTesting
 	static final String SYSCONFIG_defaultFilters = "mobileui.manufacturing.defaultFilters";
 	private static final AdMessageKey MSG_ScaleDeviceNotRegistered = AdMessageKey.of("ScaleDeviceNotRegistered");
+	@VisibleForTesting
+	static final AdMessageKey MSG_FinishRefused_ReceivedWithoutIssue = AdMessageKey.of("de.metas.manufacturing.job.service.FinishRefused_ReceivedWithoutIssue");
 
 	@Autowired
 	public ManufacturingJobService(
@@ -528,16 +530,13 @@ public class ManufacturingJobService
 		// Decided once, outside the transaction: a decision flipping inside a retry attempt would settle on unposted collectors.
 		// Without accounting, or with a costing method that keeps no order costs (e.g. Standard), there is never anything to settle.
 		final I_PP_Order ppOrder = ppOrderBL.getById(ppOrderId);
-		final boolean isCostDifferenceTracked = closeOnFinishDecider.isCostDifferenceTracked(ppOrder);
-		final boolean isRawMaterialIssuedByHand = closeOnFinishDecider.hasRawMaterialIssuedByHand(ppOrderId);
-		final boolean isSettleWipCostDifference = isCostDifferenceTracked && isRawMaterialIssuedByHand;
-		final boolean isResidualRead = isRawMaterialIssuedByHand
-				? closeOnFinishDecider.isCloseOnFinishPossible(ppOrder)
-				: closeOnFinishDecider.isMainProductReceived(ppOrder);
-		if (isCostDifferenceTracked && isResidualRead)
+		assertFinishNotRefused(job, ppOrder);
+
+		final boolean isSettleWipCostDifference = closeOnFinishDecider.isCostDifferenceTracked(ppOrder)
+				&& closeOnFinishDecider.hasRawMaterialIssuedByHand(ppOrderId);
+		if (closeOnFinishDecider.isPostingNeededBeforeFinish(ppOrder))
 		{
 			// The residual is read from PP_Order_Cost, which only posting fills; asynchronous posting may still be behind.
-			// Not needed for an order whose close decision reads no residual: it stays open whatever its costs are, or closes with nothing received.
 			ppOrderPostingService.postOrderAndCostCollectorsIfNotPosted(ppOrderId);
 		}
 
@@ -564,6 +563,22 @@ public class ManufacturingJobService
 		});
 
 		return getJobById(ppOrderId);
+	}
+
+	/**
+	 * Checked before anything is written, so a refused finish leaves routing, planning status and order as they were.
+	 * Quantities only: applies whether or not a cost difference is tracked.
+	 */
+	private void assertFinishNotRefused(@NonNull final ManufacturingJob job, @NonNull final I_PP_Order ppOrder)
+	{
+		final MobileUIManufacturingConfig config = mobileUIManufacturingConfigRepository.getConfig(job.getResponsibleId(), ClientId.METASFRESH);
+		if (config.getIsEnforceRawMaterialIssueEffective()
+				// a routing without an issue step offers nothing to issue on mobile
+				&& job.getActivities().stream().anyMatch(ManufacturingJobActivity::isRawMaterialsIssue)
+				&& closeOnFinishDecider.isFinishRefusalShapeReceivedWithoutIssue(ppOrder))
+		{
+			throw new AdempiereException(MSG_FinishRefused_ReceivedWithoutIssue).markAsUserValidationError();
+		}
 	}
 
 	/**

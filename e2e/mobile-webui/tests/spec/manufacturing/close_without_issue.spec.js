@@ -8,10 +8,11 @@ import { ManufacturingJobScreen } from '../../utils/screens/manufacturing/Manufa
 import { MaterialReceiptLineScreen } from '../../utils/screens/manufacturing/receipt/MaterialReceiptLineScreen';
 
 // Finishing production in the mobile app when the operator never hand-issued any raw material:
-// - with output (a received finished good) the order is not closed: it stays completed (docStatus CO) with planning
-//   status complete, nothing is settled (no cost difference distribution), the WIP account shows nothing but the
-//   receipt and the auto-issued packaging, and the order is no longer offered in the job list - until a responsible
-//   person sets it back to planning («Status: Planung»);
+// - with the finished good received and the switch «Rohmaterial zuteilen erzwingen» on (default), the finish is refused:
+//   the raw material line is issued by hand (Backflush) and was never issued; nothing is written;
+// - with the switch off (or a routing without issue step) the order is not closed: it stays completed (docStatus CO)
+//   with planning status complete, nothing is settled (no cost difference distribution), and the order is no longer
+//   offered in the job list - until a responsible person sets it back to planning («Status: Planung»);
 // - with nothing issued and nothing received the order is closed plainly (docStatus CL).
 //
 // Test data mirrors a real production order: the finished good is priced per piece, the foil is priced per
@@ -32,6 +33,7 @@ const FOIL_COST_PER_UOM = 2.5;
 const FOIL_QTY_PER_PIECE = 0.3;
 const LABEL_COST = 0.05;
 const QTY_RECEIVED = 2;
+const MSG_FINISH_REFUSED_RECEIVED_WITHOUT_ISSUE = 'no raw material was issued by hand';
 
 let costingMethodState;
 let wfNodeStatesToRestore = [];
@@ -61,7 +63,7 @@ const setNode540277 = async ({ isActive, alwaysAvailableToUser }) => {
     wfNodeStatesToRestore.push(previous);
 };
 
-const createMasterdata = async ({ withPackaging, withSecondOrder = false }) => {
+const createMasterdata = async ({ withPackaging, withSecondOrder = false, isEnforceRawMaterialIssue }) => {
     const bomLines = [{ product: 'RAW', qty: 1.2, componentType: 'Component', issueMethod: 'Backflush', uom: 'KGM' }];
     if (withPackaging) {
         bomLines.push(
@@ -74,7 +76,8 @@ const createMasterdata = async ({ withPackaging, withSecondOrder = false }) => {
         language: 'en_US',
         request: {
             login: { user: { language: 'en_US' } },
-            mobileConfig: {},
+            // per-user setting of this test's own new login user: nothing to put back
+            mobileConfig: isEnforceRawMaterialIssue !== undefined ? { manufacturing: { isEnforceRawMaterialIssue } } : {},
             productCategories: { foilCat: {} },
             warehouses: {
                 wh: withPackaging ? { receiveAsSourceHU: true, sourceHUProductCategories: ['foilCat'] } : {},
@@ -134,21 +137,21 @@ const receiveFinishedGood = async ({ masterdata, qtyReceived }) => {
 };
 
 // noinspection JSUnusedLocalSymbols
-test('labelOnly_foilsAutoIssued_staysCompleted', async ({ page }) => {
+test('labelOnly_rawNeverIssued_finishRefused', async ({ page }) => {
     // === ALLURE METADATA ===
     allure.epic('E0160: Manufacturing Execution');
     allure.feature('F8034: Manufacturing Workflow Activity - Material Receipt');
     allure.tag('F1500');
     allure.tag('F8032');
     allure.tag('F8034');
-    allure.story('Finish without hand-issued raw material: packaging auto-issued, order stays completed, no distribution');
+    allure.story('Finish refused: finished good received, packaging auto-issued, raw material to issue by hand never issued');
     allure.severity('critical');
 
     // Production shape of the workflow: the issue activity is available to the operator without being mandatory.
     await setNode540277({ isActive: true, alwaysAvailableToUser: '' });
     // NOTE: the production workflow also carries the PrintReceivedHUQRCodes label-print activity. The E2E database
     // has no such node (workflow 540118 has none), so the label print is not exercised here.
-    const masterdata = await createMasterdata({ withPackaging: true });
+    const masterdata = await createMasterdata({ withPackaging: true, isEnforceRawMaterialIssue: true });
     const { jobId } = await startJob(masterdata);
 
     await test.step('Receive 2 Stk without scanning any raw material', async () => {
@@ -170,25 +173,25 @@ test('labelOnly_foilsAutoIssued_staysCompleted', async ({ page }) => {
         });
     });
 
-    await test.step('Finish production', async () => {
-        await ManufacturingJobScreen.complete();
-
-        const foilCost = QTY_RECEIVED * FOIL_QTY_PER_PIECE * FOIL_COST_PER_UOM;
-        const labelCost = QTY_RECEIVED * LABEL_COST;
-        const receiptValue = QTY_RECEIVED * FG_COST;
+    await test.step('Finish production: refused, nothing written', async () => {
+        await ManufacturingJobScreen.completeExpectingRefusal({ messageContains: MSG_FINISH_REFUSED_RECEIVED_WITHOUT_ISSUE });
 
         await Backend.expect({
-            title: 'Not closed, nothing settled: receipt value and auto-issued packaging stay on the WIP account',
+            title: 'Refused: still completed, planning status unchanged, nothing settled',
             manufacturings: {
                 [jobId]: {
-                    waitUntilPostedSeconds: 60,
                     docStatus: 'CO',
+                    planningStatus: 'P',
                     costCollectors: [{ type: 'CostDifferenceDistribution', product: 'FG', present: false }],
                     currentCostPrices: { FG: FG_COST },
-                    wipAcctBalance: foilCost + labelCost - receiptValue,
                 },
             },
         });
+    });
+
+    await test.step('The job is still offered in the job list', async () => {
+        await ManufacturingJobScreen.goBack();
+        await ManufacturingJobsListScreen.expectJobListed({ documentNo: masterdata.manufacturingOrders.PP1.documentNo });
     });
 });
 
@@ -269,7 +272,8 @@ test('outputWithoutIssue_finished_notOfferedUntilBackToPlanning', async ({ page 
     allure.severity('critical');
 
     await setNode540277({ isActive: true, alwaysAvailableToUser: '' });
-    const masterdata = await createMasterdata({ withPackaging: false, withSecondOrder: true });
+    // «Rohmaterial zuteilen erzwingen» off: with it on, the finish is refused (the raw material is never issued)
+    const masterdata = await createMasterdata({ withPackaging: false, withSecondOrder: true, isEnforceRawMaterialIssue: false });
     const documentNo = masterdata.manufacturingOrders.PP1.documentNo;
     const otherDocumentNo = masterdata.manufacturingOrders.PP2.documentNo;
     const { jobId } = await startJob(masterdata);

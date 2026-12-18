@@ -23,6 +23,7 @@
 package org.eevolution.api.impl;
 
 import com.google.common.annotations.VisibleForTesting;
+import com.google.common.collect.ImmutableList;
 import de.metas.acct.api.IPostingService;
 import de.metas.costing.methods.PPOrderCostDifferenceDistributor;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
@@ -84,9 +85,36 @@ public class PPOrderCloseOnFinishDecider
 	private static boolean hasRawMaterialIssuedByHand(@NonNull final List<I_PP_Order_BOMLine> bomLines)
 	{
 		return bomLines.stream()
-				.anyMatch(bomLine -> BOMComponentType.ofNullableCodeOrComponent(bomLine.getComponentType()).isIssue()
-						&& BOMComponentIssueMethod.ofNullableCode(bomLine.getIssueMethod()) != BOMComponentIssueMethod.IssueOnlyForReceived
-						&& bomLine.getQtyDeliveredActual().signum() != 0);
+				.anyMatch(bomLine -> isHandIssueLine(bomLine) && bomLine.getQtyDeliveredActual().signum() != 0);
+	}
+
+	/**
+	 * Shape refused by the switch «Rohmaterial zuteilen erzwingen» (quantities only, regardless of cost tracking): the main product was
+	 * received, the BOM has raw material to issue by hand, and none of it was issued.
+	 * Raw material to issue by hand = an issue component line whose issue method is not "issue only for what was received" and whose
+	 * required quantity is not 0. A BOM without such a line is never refused, nor is a line issued only in part.
+	 * Whether the routing has an issue step at all is up to the caller.
+	 */
+	public boolean isFinishRefusalShapeReceivedWithoutIssue(@NonNull final I_PP_Order order)
+	{
+		if (!isMainProductReceived(order))
+		{
+			return false;
+		}
+
+		final List<I_PP_Order_BOMLine> handIssueLines = ppOrderBOMBL.getOrderBOMLines(PPOrderId.ofRepoId(order.getPP_Order_ID()))
+				.stream()
+				.filter(PPOrderCloseOnFinishDecider::isHandIssueLine)
+				.filter(bomLine -> bomLine.getQtyRequiered().signum() != 0)
+				.collect(ImmutableList.toImmutableList());
+		return !handIssueLines.isEmpty()
+				&& handIssueLines.stream().allMatch(bomLine -> bomLine.getQtyDeliveredActual().signum() == 0);
+	}
+
+	private static boolean isHandIssueLine(@NonNull final I_PP_Order_BOMLine bomLine)
+	{
+		return BOMComponentType.ofNullableCodeOrComponent(bomLine.getComponentType()).isIssue()
+				&& BOMComponentIssueMethod.ofNullableCode(bomLine.getIssueMethod()) != BOMComponentIssueMethod.IssueOnlyForReceived;
 	}
 
 	/**
@@ -127,13 +155,32 @@ public class PPOrderCloseOnFinishDecider
 				|| isCloseOnFinishWithoutMainProduct(order);
 	}
 
+	/**
+	 * Whether finishing reads {@code PP_Order_Cost}, which only posting fills, so the order and its cost collectors must be posted first:
+	 * the close decision reads the residual when the main product was received, and the settlement books it when raw material issued by hand
+	 * is closed with nothing received. Not needed for an order that stays open whatever its costs are, nor where no cost difference is tracked.
+	 */
+	public boolean isPostingNeededBeforeFinish(@NonNull final I_PP_Order order)
+	{
+		if (!isCostDifferenceTracked(order))
+		{
+			return false;
+		}
+		if (isMainProductReceived(order))
+		{
+			return true;
+		}
+		return hasRawMaterialIssuedByHand(PPOrderId.ofRepoId(order.getPP_Order_ID()))
+				&& isCloseOnFinishWithoutMainProduct(order);
+	}
+
 	/** Without main product received, the order closes only if nothing else was received either. */
 	private boolean isCloseOnFinishWithoutMainProduct(@NonNull final I_PP_Order order)
 	{
 		return !hasOutput(order, ppOrderBOMBL.getOrderBOMLines(PPOrderId.ofRepoId(order.getPP_Order_ID())));
 	}
 
-	public boolean isMainProductReceived(@NonNull final I_PP_Order order)
+	private boolean isMainProductReceived(@NonNull final I_PP_Order order)
 	{
 		return ppOrderBL.getQuantities(order).getQtyReceived().signum() != 0;
 	}

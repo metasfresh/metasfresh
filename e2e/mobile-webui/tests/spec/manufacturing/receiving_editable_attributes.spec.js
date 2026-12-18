@@ -27,7 +27,12 @@ const createMasterdata = async ({ withCatchWeight = false } = {}) => {
         language: 'en_US',
         request: {
             login: { user: { language: 'en_US' } },
-            mobileConfig: {},
+            mobileConfig: {
+                manufacturing: {
+                    // finishes without issuing the raw material by hand: «Rohmaterial zuteilen erzwingen» off for this test user
+                    isEnforceRawMaterialIssue: false,
+                },
+            },
             // Per-run product category + its attribute set - products below reference it by key, and the
             // attributes below link into 'mfgAttrSet' by name.
             productCategories: { 'mfgCat': { attributeSetName: 'mfgAttrSet' } },

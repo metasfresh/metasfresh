@@ -14,7 +14,12 @@ const createMasterdata = async ({ finishedProductUOMConfigs = {} } = {}) => {
             login: {
                 user: { language: "en_US" },
             },
-            mobileConfig: {},
+            mobileConfig: {
+                manufacturing: {
+                    // finishes without issuing the raw material by hand: «Rohmaterial zuteilen erzwingen» off for this test user
+                    isEnforceRawMaterialIssue: false,
+                },
+            },
             warehouses: {
                 "wh": {},
             },

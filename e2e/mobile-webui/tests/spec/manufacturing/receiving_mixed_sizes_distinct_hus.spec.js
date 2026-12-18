@@ -67,6 +67,8 @@ const createMasterdata = async () => {
             productCategories: { 'artikelCat': { attributeSetName: 'artikelSet' } },
             mobileConfig: {
                 manufacturing: {
+                    // finishes without issuing the raw material by hand: «Rohmaterial zuteilen erzwingen» off for this test user
+                    isEnforceRawMaterialIssue: false,
                     // "Size (cm)" offered as an editable attribute on the receive dialog...
                     editableAttributes: ['sizeAttr'],
                     // ...and the loose-CU "No Packing Item" (virtual) target must be available for the floor

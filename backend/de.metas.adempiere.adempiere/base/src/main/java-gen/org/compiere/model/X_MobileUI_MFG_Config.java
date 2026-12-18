@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_MobileUI_MFG_Config extends org.compiere.model.PO implements I_MobileUI_MFG_Config, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -1696759892L;
+	private static final long serialVersionUID = 920579234L;
 
     /** Standard Constructor */
     public X_MobileUI_MFG_Config (final Properties ctx, final int MobileUI_MFG_Config_ID, @Nullable final String trxName)
@@ -116,6 +116,18 @@ public class X_MobileUI_MFG_Config extends org.compiere.model.PO implements I_Mo
 	public boolean isConfirmEmptyingHU() 
 	{
 		return get_ValueAsBoolean(COLUMNNAME_IsConfirmEmptyingHU);
+	}
+
+	@Override
+	public void setIsEnforceRawMaterialIssue (final boolean IsEnforceRawMaterialIssue)
+	{
+		set_Value (COLUMNNAME_IsEnforceRawMaterialIssue, IsEnforceRawMaterialIssue);
+	}
+
+	@Override
+	public boolean isEnforceRawMaterialIssue() 
+	{
+		return get_ValueAsBoolean(COLUMNNAME_IsEnforceRawMaterialIssue);
 	}
 
 	@Override
