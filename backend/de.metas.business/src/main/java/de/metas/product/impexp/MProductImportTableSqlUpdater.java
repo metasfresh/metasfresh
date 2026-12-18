@@ -630,7 +630,7 @@ public class MProductImportTableSqlUpdater
 				.append(" SET " + COLUMNNAME_I_IsImported + "='E', " + COLUMNNAME_I_ErrorMsg + "=" + COLUMNNAME_I_ErrorMsg + "||'ERR=Value not unique,' ")
 				.append("WHERE " + COLUMNNAME_I_IsImported + "<>'Y'")
 				.append(" AND ").append(I_I_Product.COLUMNNAME_IsScalePrice).append(" <>'Y'")
-				.append(" AND (AD_Org_ID, Value) IN (SELECT AD_Org_ID, Value FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID  and I_IsImported <> 'Y' GROUP BY AD_Org_ID, Value, m_pricelist_version_name, M_HU_PI_Value, qtycu HAVING COUNT(*) > 1)")
+				.append(sqlWhereValueNotUnique())
 				.append(selection.toSqlWhereClause("i"));
 		DB.executeUpdateAndThrowExceptionOnFail(sql.toString(), ITrx.TRXNAME_ThreadInherited);
 
@@ -670,7 +670,7 @@ public class MProductImportTableSqlUpdater
 				.append(" SET " + COLUMNNAME_I_IsImported + "='E', " + COLUMNNAME_I_ErrorMsg + "=" + COLUMNNAME_I_ErrorMsg + "||'ERR=UPC not unique,' ")
 				.append("WHERE " + COLUMNNAME_I_IsImported + "<>'Y'")
 				.append(" AND ").append(I_I_Product.COLUMNNAME_IsScalePrice).append(" <>'Y'")
-				.append(" AND (AD_Org_ID, UPC) IN (SELECT AD_Org_ID, UPC FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID GROUP BY AD_Org_ID, UPC, value, m_pricelist_version_name, M_HU_PI_Value, qtycu HAVING COUNT(*) > 1)")
+				.append(sqlWhereUpcNotUnique())
 				.append(selection.toSqlWhereClause("i"));
 		DB.executeUpdateAndThrowExceptionOnFail(sql.toString(), ITrx.TRXNAME_ThreadInherited);
 
@@ -688,8 +688,7 @@ public class MProductImportTableSqlUpdater
 				.append(" SET " + COLUMNNAME_I_IsImported + "='E', " + COLUMNNAME_I_ErrorMsg + "=" + COLUMNNAME_I_ErrorMsg + "||'ERR=VendorProductNo not unique,' ")
 				.append("WHERE " + COLUMNNAME_I_IsImported + "<>'Y'")
 				.append(" AND C_BPartner_ID IS NOT NULL")
-				.append(" AND (AD_Org_ID, C_BPartner_ID, VendorProductNo) IN ")
-				.append(" (SELECT AD_Org_ID, C_BPartner_ID, VendorProductNo FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID GROUP BY AD_Org_ID, C_BPartner_ID, VendorProductNo, value, m_pricelist_version_name HAVING COUNT(*) > 1)")
+				.append(sqlWhereVendorProductNoNotUnique())
 				.append(selection.toSqlWhereClause("i"));
 		DB.executeUpdateAndThrowExceptionOnFail(sql.toString(), ITrx.TRXNAME_ThreadInherited);
 
@@ -701,6 +700,34 @@ public class MProductImportTableSqlUpdater
 				.append(" AND " + COLUMNNAME_I_IsImported + "<>'Y'")
 				.append(selection.toSqlWhereClause("i"));
 		DB.executeUpdateAndThrowExceptionOnFail(sql.toString(), ITrx.TRXNAME_ThreadInherited);
+	}
+
+	/**
+	 * Predicate (leading {@code AND}) flagging a staging row {@code i} whose organization and search key are shared by
+	 * another not yet imported row of the same client and the same price list version, packing and quantity.
+	 */
+	public static String sqlWhereValueNotUnique()
+	{
+		return " AND (AD_Org_ID, Value) IN (SELECT AD_Org_ID, Value FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID  and I_IsImported <> 'Y' GROUP BY AD_Org_ID, Value, m_pricelist_version_name, M_HU_PI_Value, qtycu HAVING COUNT(*) > 1)";
+	}
+
+	/**
+	 * Predicate (leading {@code AND}) flagging a staging row {@code i} whose organization and UPC are shared by
+	 * another row of the same client with the same search key, price list version, packing and quantity.
+	 */
+	public static String sqlWhereUpcNotUnique()
+	{
+		return " AND (AD_Org_ID, UPC) IN (SELECT AD_Org_ID, UPC FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID GROUP BY AD_Org_ID, UPC, value, m_pricelist_version_name, M_HU_PI_Value, qtycu HAVING COUNT(*) > 1)";
+	}
+
+	/**
+	 * Predicate (leading {@code AND}) flagging a staging row {@code i} whose organization, business partner and
+	 * vendor product number are shared by another row of the same client with the same search key and price list version.
+	 */
+	public static String sqlWhereVendorProductNoNotUnique()
+	{
+		return " AND (AD_Org_ID, C_BPartner_ID, VendorProductNo) IN "
+				+ " (SELECT AD_Org_ID, C_BPartner_ID, VendorProductNo FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID GROUP BY AD_Org_ID, C_BPartner_ID, VendorProductNo, value, m_pricelist_version_name HAVING COUNT(*) > 1)";
 	}
 
 	private void dbUpdateErrorMessagesIFA(@NonNull final ImportRecordsSelection selection)
