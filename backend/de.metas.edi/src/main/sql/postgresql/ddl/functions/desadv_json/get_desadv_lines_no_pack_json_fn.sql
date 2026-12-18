@@ -65,7 +65,8 @@ BEGIN
                                    'DesadvLineUOM', COALESCE(dl_uom.uom_json, '{}'::jsonb),
                                    'QtyDeliveredInInvoicingUOM', dl.qtydeliveredininvoiceuom,
                                    'InvoicingUOM', COALESCE(inv_uom.uom_json, '{}'::jsonb),
-                                   'OrderLine', ol.line,
+                                   'Order_Line', ol.line,
+                                   'ORDERS_Line', ol.externalseqno,
                                    'ShipmentLine', iol.line,
                                    'Order_POReference', o.poreference,
                                    'Order_IsPOReferenceBuyerOrderNo', COALESCE(o.IsPOReferenceBuyerOrderNo = 'Y' AND NULLIF(o.poreference, '') IS NOT NULL, FALSE),
@@ -107,10 +108,10 @@ BEGIN
         -- (not via iol). For unshipped desadv lines, iol is NULL but c_orderline still
         -- exists and we must still expose its line number / order header in the JSON
         -- (test scenario "DESADV export includes unshipped order lines in
-        -- DesadvLineWithNoPacking" requires OrderLine=20 for the unshipped line).
+        -- DesadvLineWithNoPacking" requires Order_Line=20 for the unshipped line).
         -- LATERAL + LIMIT 1 guards against the same 1:N multiplication risk.
              LEFT JOIN LATERAL (
-        SELECT ol_inner.line, ol_inner.c_order_id
+        SELECT ol_inner.line, ol_inner.externalseqno, ol_inner.c_order_id
         FROM c_orderline ol_inner
         WHERE ol_inner.edi_desadvline_id = dl.edi_desadvline_id
         ORDER BY ol_inner.c_orderline_id

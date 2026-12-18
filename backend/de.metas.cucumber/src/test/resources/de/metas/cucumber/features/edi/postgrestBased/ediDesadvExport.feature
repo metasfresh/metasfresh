@@ -83,8 +83,8 @@ Feature: EDI DESADV export via postgREST
       | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | DatePromised | OPT.POReference |
       | o_1        | true    | customer1     | 2025-04-17  | 2025-04-18Z  | testReference   |
     And metasfresh contains C_OrderLines:
-      | Identifier | C_Order_ID.Identifier | M_Product_ID      | QtyEntered | OPT.M_HU_PI_Item_Product_ID.Identifier |
-      | ol_1       | o_1                   | product_S0468_010 | 100        | huAuditProductTU_S0468_010             |
+      | Identifier | C_Order_ID.Identifier | M_Product_ID      | QtyEntered | OPT.M_HU_PI_Item_Product_ID.Identifier | OPT.ExternalSeqNo |
+      | ol_1       | o_1                   | product_S0468_010 | 100        | huAuditProductTU_S0468_010             | 1000              |
 
     And the order identified by o_1 is completed
     And store order-values in TestContext
@@ -230,7 +230,8 @@ Feature: EDI DESADV export via postgREST
                 "GrossWeightUOM": {},
                 "SupplierProductNo": "postgRESTExportProductValue"
               },
-              "OrderLine": 10,
+              "Order_Line": 10,
+              "ORDERS_Line": 1000,
               "DesadvLine": 10,
               "InvoicingUOM": {
                 "Name": "Stück",
@@ -643,9 +644,9 @@ Feature: EDI DESADV export via postgREST
       | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | DatePromised | OPT.POReference   |
       | o_ns       | true    | customer1     | 2025-04-17  | 2025-04-18Z  | partialShipRef    |
     And metasfresh contains C_OrderLines:
-      | Identifier    | C_Order_ID | M_Product_ID    | QtyEntered | OPT.M_HU_PI_Item_Product_ID |
-      | ol_shipped    | o_ns       | prod_shipped    | 100        | huPiProd_ns                 |
-      | ol_notShipped | o_ns       | prod_notShipped | 50         |                             |
+      | Identifier    | C_Order_ID | M_Product_ID    | QtyEntered | OPT.M_HU_PI_Item_Product_ID | OPT.ExternalSeqNo |
+      | ol_shipped    | o_ns       | prod_shipped    | 100        | huPiProd_ns                 |                   |
+      | ol_notShipped | o_ns       | prod_notShipped | 50         |                             | 2000              |
     And the order identified by o_ns is completed
 
     And wait until de.metas.material rabbitMQ queue is empty or throw exception after 5 minutes
@@ -697,8 +698,8 @@ Feature: EDI DESADV export via postgREST
       | 1            | 1                | 0               | true             |
 
     And verify DESADV JSON export has DesadvLineWithNoPacking:
-      | OrderLine | QtyOrderedInDesadvLineUOM | QtyDeliveredInDesadvLineUOM | IsDeliveryClosed | QtyCUsPerTU |
-      | 20        | 50                        | 0                           | false            | 0           |
+      | Order_Line | ORDERS_Line | QtyOrderedInDesadvLineUOM | QtyDeliveredInDesadvLineUOM | IsDeliveryClosed | QtyCUsPerTU |
+      | 20         | 2000        | 50                        | 0                           | false            | 0           |
 
   @Id:S0468_050
   @from:cucumber
@@ -900,7 +901,8 @@ Feature: EDI DESADV export via postgREST
                 "GrossWeightUOM": {},
                 "SupplierProductNo": "ean13FallbackProductValue"
               },
-              "OrderLine": 10,
+              "Order_Line": 10,
+              "ORDERS_Line": null,
               "DesadvLine": 10,
               "InvoicingUOM": {
                 "Name": "Stück",
