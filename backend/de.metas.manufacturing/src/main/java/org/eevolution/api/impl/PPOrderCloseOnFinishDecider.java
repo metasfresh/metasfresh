@@ -44,7 +44,9 @@ import java.util.List;
 
 /**
  * Decides whether finishing production (completing the last routing activity, e.g. on mobile) also closes the order.
- * Nothing here blocks a close: an order that is not closed on finish stays completed, and a responsible person resolves it.
+ * An order that is not closed on finish stays completed, and a responsible person resolves it. It also answers the refusal
+ * shapes the finishing service queries before anything is written (e.g. {@link #isFinishRefusalShapeReceivedWithoutIssue});
+ * whether a shape refuses the finish is decided by the mobile manufacturing config, not here.
  */
 @Service
 @RequiredArgsConstructor
