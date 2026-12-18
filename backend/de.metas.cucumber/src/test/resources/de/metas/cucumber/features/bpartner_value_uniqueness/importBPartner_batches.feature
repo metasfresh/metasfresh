@@ -101,3 +101,40 @@ Feature: Business partner import - one start imports every open row in backgroun
       | Identifier | I_IsImported | I_ErrorMsg_Contains | C_BPartner_Count |
       | P1F        | E            | Invalid Greeting    | 0                |
     And the last import run sent exactly one notification with imported rows 0, failed rows 1, created 0, updated 0
+
+  # Same data and start as T3b, but the rows are inserted in the opposite order, so the physical order of the table is
+  # the reverse of the key order. A batch takes the rows with the lowest keys, never the first rows of the table:
+  # the first batch is again P1, P1F and P2, so only P1F is flagged. Had the batch taken the first 3 rows of the table
+  # (P6F, P6, P5F), P6F and P5F would be flagged instead and P1F would stay 'N'.
+  Scenario: T3c a batch takes the lowest keys, whatever the physical order of the rows is
+    Given metasfresh contains I_BPartner:
+      | Identifier | BPValue    | Name               | IsCustomer | IsVendor | BPContactGreeting    |
+      | P6F        | IMP_T3_P6F | IMP_T3 Partner P6F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | P6         | IMP_T3_P6  | IMP_T3 Partner P6  | Y          | N        |                      |
+      | P5F        | IMP_T3_P5F | IMP_T3 Partner P5F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | P5         | IMP_T3_P5  | IMP_T3 Partner P5  | Y          | N        |                      |
+      | P4         | IMP_T3_P4  | IMP_T3 Partner P4  | Y          | N        |                      |
+      | P3F        | IMP_T3_P3F | IMP_T3 Partner P3F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | P3         | IMP_T3_P3  | IMP_T3 Partner P3  | Y          | N        |                      |
+      | P2         | IMP_T3_P2  | IMP_T3 Partner P2  | Y          | N        |                      |
+      | P1F        | IMP_T3_P1F | IMP_T3 Partner P1F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | P1         | IMP_T3_P1  | IMP_T3 Partner P1  | Y          | N        |                      |
+    When the ImportBPartner process is invoked with parameters and the run has finished:
+      | Name           | Value |
+      | IsValidateOnly | Y     |
+    Then the last import run used 1 import work packages
+    And validate I_BPartner:
+      | Identifier | I_IsImported | C_BPartner_Count |
+      | P1         | N            | 0                |
+      | P2         | N            | 0                |
+      | P3         | N            | 0                |
+      | P3F        | N            | 0                |
+      | P4         | N            | 0                |
+      | P5         | N            | 0                |
+      | P5F        | N            | 0                |
+      | P6         | N            | 0                |
+      | P6F        | N            | 0                |
+    And validate I_BPartner:
+      | Identifier | I_IsImported | I_ErrorMsg_Contains | C_BPartner_Count |
+      | P1F        | E            | Invalid Greeting    | 0                |
+    And the last import run sent exactly one notification with imported rows 0, failed rows 1, created 0, updated 0
