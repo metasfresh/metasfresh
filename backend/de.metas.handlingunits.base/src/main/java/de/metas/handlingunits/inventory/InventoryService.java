@@ -1,5 +1,7 @@
 package de.metas.handlingunits.inventory;
 
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import de.metas.document.DocBaseAndSubType;
 import de.metas.document.DocBaseType;
 import de.metas.document.DocSubType;
@@ -8,7 +10,6 @@ import de.metas.document.DocTypeQuery;
 import de.metas.document.IDocTypeDAO;
 import de.metas.document.engine.IDocument;
 import de.metas.document.engine.IDocumentBL;
-import com.google.common.collect.ImmutableSet;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.attribute.HUAttributeUpdateRequest;
 import de.metas.handlingunits.attribute.IHUAttributesBL;
@@ -21,6 +22,7 @@ import de.metas.handlingunits.inventory.internaluse.HUInternalUseInventoryCreate
 import de.metas.handlingunits.inventory.internaluse.HUInternalUseInventoryCreateResponse;
 import de.metas.handlingunits.inventory.internaluse.HUInternalUseInventoryProducer;
 import de.metas.handlingunits.model.I_M_InventoryLine;
+import de.metas.handlingunits.model.I_M_InventoryLine_HU;
 import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.handlingunits.report.labels.HULabelService;
 import de.metas.handlingunits.sourcehu.SourceHUsService;
@@ -418,6 +420,17 @@ public class InventoryService
 	public Set<HuId> getAssignedHUIds(@NonNull final InventoryLineId inventoryLineId)
 	{
 		return inventoryRepository.getAssignedHUIds(inventoryLineId);
+	}
+
+	/**
+	 * Returns the model records (not the domain objects), for the reason given at {@link InventoryRepository#retrieveInventoryLineHURecords(Collection)}.
+	 *
+	 * @see InventoryRepository#retrieveInventoryLineHURecords(Collection)
+	 */
+	@NonNull
+	public ImmutableList<I_M_InventoryLine_HU> retrieveInventoryLineHURecords(@NonNull final Collection<InventoryLineId> inventoryLineIds)
+	{
+		return inventoryRepository.retrieveInventoryLineHURecords(inventoryLineIds);
 	}
 
 }
