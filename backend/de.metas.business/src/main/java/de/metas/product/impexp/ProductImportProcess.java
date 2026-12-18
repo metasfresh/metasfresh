@@ -132,7 +132,10 @@ public class ProductImportProcess extends SimpleImportProcessTemplate<I_I_Produc
 		return true;
 	}
 
-	/** Once per run (not per record): the plannings are created for all products, so one call covers every product of the run. */
+	/**
+	 * Once per run (not per record): the plannings are created for all products, so one call covers every product of the run.
+	 * It also runs when the run imported nothing; that is harmless, as it only adds plannings for products that have a schema selector but no planning yet.
+	 */
 	@Override
 	protected void afterImport()
 	{

@@ -26,7 +26,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.trx.api.ITrx;
-import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_I_Product;
 import org.compiere.model.I_M_PriceList_Version;
@@ -74,21 +73,19 @@ public class I_Product_StepDef
 	}
 
 	/**
-	 * Neutralises the products that earlier runs of a scenario left behind, so that the scenario can be repeated on the same database:
-	 * its counts of products by search key span all organisations of the client, and every run creates new organisations.
-	 * The leftovers are deactivated and their Value is renamed to {@code zz_old_<M_Product_ID>_<Value>} (which no longer matches the
-	 * prefix, so the step is idempotent). Only test values (prefix {@code IMP_}) are allowed.
+	 * Neutralises the products that earlier runs of {@code importProduct_large_batches.feature} left behind, so that its scenarios can be
+	 * repeated on the same database: its counts of products by search key span all organisations of the client, and every run creates new
+	 * organisations. The leftovers are deactivated and their Value is renamed to {@code zz_old_<M_Product_ID>_<Value>} (which no longer
+	 * matches, so the step is idempotent). Only the values of that feature match ({@code IMP_T<n>_...} and {@code IMP_<name>_T1});
+	 * products of other features are not touched.
 	 */
-	@Given("no M_Product with a value starting with {string} exists")
-	public void no_M_Product_with_a_value_starting_with_exists(@NonNull final String valuePrefix)
+	@Given("no M_Product of the large import batches scenarios exists")
+	public void no_M_Product_of_the_large_import_batches_scenarios_exists()
 	{
-		if (!valuePrefix.startsWith("IMP_"))
-		{
-			throw new AdempiereException("Only test values starting with IMP_ may be neutralised, but got: " + valuePrefix);
-		}
 		DB.executeUpdateAndThrowExceptionOnFail(
-				"UPDATE M_Product SET IsActive='N', Value='zz_old_' || M_Product_ID || '_' || Value WHERE AD_Client_ID=? AND Value LIKE ?",
-				new Object[] { StepDefConstants.CLIENT_ID.getRepoId(), valuePrefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" },
+				"UPDATE M_Product SET IsActive='N', Value='zz_old_' || M_Product_ID || '_' || Value"
+						+ " WHERE AD_Client_ID=? AND Value ~ '^IMP_(T[0-9]+[A-Z]*_.*|[A-Z0-9]+(_O[0-9])?_T1)$'",
+				new Object[] { StepDefConstants.CLIENT_ID.getRepoId() },
 				ITrx.TRXNAME_None);
 	}
 

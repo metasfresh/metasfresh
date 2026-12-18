@@ -15,7 +15,7 @@ Feature: Product import - one start imports any number of rows in background bat
     And the existing user with login 'metasfresh' receives a random a API token for the existing role with name 'WebUI'
     And metasfresh has date and time 2026-12-17T10:00:00+01:00[Europe/Berlin]
     And all I_Product staging records are deleted
-    And no M_Product with a value starting with "IMP_" exists
+    And no M_Product of the large import batches scenarios exists
     And AD_Note table is reset
     And metasfresh contains AD_Org:
       | AD_Org_ID.Identifier | Name        |
