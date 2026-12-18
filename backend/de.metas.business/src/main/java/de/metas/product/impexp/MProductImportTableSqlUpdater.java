@@ -708,7 +708,7 @@ public class MProductImportTableSqlUpdater
 	 */
 	public static String sqlWhereValueNotUnique()
 	{
-		return " AND (AD_Org_ID, Value) IN (SELECT AD_Org_ID, Value FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID  and I_IsImported <> 'Y' GROUP BY AD_Org_ID, Value, m_pricelist_version_name, M_HU_PI_Value, qtycu HAVING COUNT(*) > 1)";
+		return " AND (AD_Client_ID, AD_Org_ID, Value) IN (SELECT AD_Client_ID, AD_Org_ID, Value FROM I_Product WHERE I_IsImported <> 'Y' AND COALESCE(IsActive,'Y') = 'Y' GROUP BY AD_Client_ID, AD_Org_ID, Value, M_PriceList_Version_Name, M_HU_PI_Value, QtyCU HAVING COUNT(*) > 1)";
 	}
 
 	/**
@@ -717,7 +717,7 @@ public class MProductImportTableSqlUpdater
 	 */
 	public static String sqlWhereUpcNotUnique()
 	{
-		return " AND (AD_Org_ID, UPC) IN (SELECT AD_Org_ID, UPC FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID GROUP BY AD_Org_ID, UPC, value, m_pricelist_version_name, M_HU_PI_Value, qtycu HAVING COUNT(*) > 1)";
+		return " AND (AD_Client_ID, AD_Org_ID, UPC) IN (SELECT AD_Client_ID, AD_Org_ID, UPC FROM I_Product GROUP BY AD_Client_ID, AD_Org_ID, UPC, Value, M_PriceList_Version_Name, M_HU_PI_Value, QtyCU HAVING COUNT(*) > 1)";
 	}
 
 	/**
@@ -726,8 +726,7 @@ public class MProductImportTableSqlUpdater
 	 */
 	public static String sqlWhereVendorProductNoNotUnique()
 	{
-		return " AND (AD_Org_ID, C_BPartner_ID, VendorProductNo) IN "
-				+ " (SELECT AD_Org_ID, C_BPartner_ID, VendorProductNo FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID GROUP BY AD_Org_ID, C_BPartner_ID, VendorProductNo, value, m_pricelist_version_name HAVING COUNT(*) > 1)";
+		return " AND (AD_Client_ID, AD_Org_ID, C_BPartner_ID, VendorProductNo) IN (SELECT AD_Client_ID, AD_Org_ID, C_BPartner_ID, VendorProductNo FROM I_Product GROUP BY AD_Client_ID, AD_Org_ID, C_BPartner_ID, VendorProductNo, Value, M_PriceList_Version_Name HAVING COUNT(*) > 1)";
 	}
 
 	private void dbUpdateErrorMessagesIFA(@NonNull final ImportRecordsSelection selection)
