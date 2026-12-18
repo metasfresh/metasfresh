@@ -331,7 +331,7 @@ public final class InventoryRepository
 	/**
 	 * Returns the model records (not the domain objects) because the values are needed exactly as stored,
 	 * e.g. {@code QtyBook}, which the {@link Inventory} aggregate does not expose unchanged
-	 * (loading a draft inventory refreshes it from the HU storage).
+	 * (loading an inventory refreshes it from the HU storage when the record has an HU).
 	 *
 	 * @return the active {@code M_InventoryLine_HU} records of the given inventory lines, ordered by {@code M_HU_ID}; empty if there are no lines
 	 */
