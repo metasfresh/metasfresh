@@ -9,9 +9,9 @@ Feature: Product import - a UPC matches an existing product only within the row'
     And metasfresh has date and time 2022-05-17T13:30:13+01:00[Europe/Berlin]
     And all I_Product staging records are deleted
     And metasfresh contains AD_Org:
-      | AD_Org_ID.Identifier | Name         |
-      | org_1                | ImportOrg 1  |
-      | org_2                | ImportOrg 2  |
+      | AD_Org_ID.Identifier | Name        |
+      | org_1                | ImportOrg 1 |
+      | org_2                | ImportOrg 2 |
     And metasfresh contains M_Product_Category:
       | Identifier | Name           | Value          |
       | cat_upc    | IMP_Cat UPC    | IMP_CAT_UPC    |

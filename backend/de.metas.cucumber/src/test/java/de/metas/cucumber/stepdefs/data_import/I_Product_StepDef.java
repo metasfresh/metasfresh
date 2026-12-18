@@ -224,6 +224,10 @@ public class I_Product_StepDef
 	 * <b>IsStocked</b> — (optional) expected IsStocked value (Y/N)<br>
 	 * <b>IsActive</b> — (optional) expected IsActive value (Y/N)<br>
 	 * <b>ProductType</b> — (optional) expected ProductType (I/S/R/E)<br>
+	 * <b>Expected_M_Product_Identifier</b> — (optional) assert the product equals the M_Product stored under this identifier<br>
+	 * <b>NotExpected_M_Product_Identifier</b> — (optional) assert the product differs from the M_Product stored under this identifier<br>
+	 * <b>AD_Org_ID</b> — (optional) identifier of a previously created AD_Org; assert the product belongs to it<br>
+	 * <b>M_Product_Category_ID</b> — (optional) identifier of a previously created M_Product_Category; assert the product has it<br>
 	 * <b>M_Product_Identifier</b> — (optional) store resulting M_Product for later reference<br>
 	 */
 	@Then("validate M_Product for I_Product:")
