@@ -284,6 +284,8 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
   Scenario Outline: Finish production on mobile closes only when the settlement leaves no WIP difference
     # Main product residual non-zero: the mobile finish settles it (and the rework residual) and closes. Main product balanced but
     # rework received below its carve (row 3: 120 instead of 135): nothing would be settled, so the order stays completed with WIP 15.
+    # Before the finish, «Kostendifferenz» sums the main- and co-product residuals and «Kostendifferenz vorhanden» says whether any is
+    # not 0: main product only (row 1), both (row 2), co-product only (row 3), main +15 and co-product -15 cancelling out (row 4: 0 / Y).
     And metasfresh contains M_HU_PI_Item_Product:
       | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty  | ValidFrom  |
       | reworkProdItem                     | packTUItem                 | reworkProd              | <kg> | 2022-01-01 |
@@ -314,6 +316,9 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     And complete planning for PP_Order:
       | PP_Order_ID.Identifier |
       | ppOrder                |
+    And after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus | CostDifference     | HasCostDifference     |
+      | ppOrder    | CO        | <costDiffBefore>   | <hasCostDiffBefore>   |
     When a 'POST' request is sent to metasfresh REST-API with endpointPath from context and fulfills with '200' status code
     Then after not more than 60s, PP_Orders are found
       | Identifier | DocStatus   | PlanningStatus | CostDifference | HasCostDifference |
@@ -324,7 +329,8 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | P_WIP_Acct            | <wip>       |
 
     Examples:
-      | fgCost | kg     | docStatus | distributions | wip | costDiff | hasCostDiff |
-      | 0      | 16.875 | CL        | 1             | 0   | 0        | N           |
-      | 0      | 15     | CL        | 1             | 0   | 0        | N           |
-      | 105    | 15     | CO        | 0             | 15  | -15      | Y           |
+      | fgCost | kg     | costDiffBefore | hasCostDiffBefore | docStatus | distributions | wip | costDiff | hasCostDiff |
+      | 0      | 16.875 | -315           | Y                 | CL        | 1             | 0   | 0        | N           |
+      | 0      | 15     | -330           | Y                 | CL        | 1             | 0   | 0        | N           |
+      | 105    | 15     | -15            | Y                 | CO        | 0             | 15  | -15      | Y           |
+      | 110    | 15     | 0              | Y                 | CL        | 1             | 0   | 0        | N           |
