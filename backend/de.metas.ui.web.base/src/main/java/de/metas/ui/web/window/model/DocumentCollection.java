@@ -251,6 +251,13 @@ public class DocumentCollection
 	 */
 	public void assertCanViewRootDocument(@NonNull final DocumentPath documentPath)
 	{
+		// check the window access first, so that the answer does not depend on whether the record exists
+		final WindowId windowId = documentPath.getWindowIdOrNull();
+		if (windowId != null)
+		{
+			DocumentPermissionsHelper.assertViewAccess(windowId, null, UserSession.getCurrentPermissions());
+		}
+
 		final Document rootDocument = getOrLoadDocument(DocumentKey.ofRootDocumentPath(documentPath.getRootDocumentPath()));
 
 		try (@SuppressWarnings("unused") final IAutoCloseable readLock = rootDocument.lockForReading())
