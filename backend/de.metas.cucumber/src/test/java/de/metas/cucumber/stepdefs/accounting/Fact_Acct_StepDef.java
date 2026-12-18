@@ -18,6 +18,7 @@ import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.invoice.C_Invoice_StepDefData;
 import de.metas.cucumber.stepdefs.pporder.PP_Order_StepDefData;
 import de.metas.cucumber.stepdefs.util.IdentifiersResolver;
+import de.metas.organization.IOrgDAO;
 import de.metas.money.MoneyService;
 import de.metas.product.ProductId;
 import de.metas.tax.api.ITaxDAO;
@@ -40,6 +41,7 @@ import org.eevolution.api.PPOrderId;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 import static de.metas.cucumber.stepdefs.accounting.AccountingCucumberHelper.newFactAcctBalanceValidator;
@@ -66,6 +68,7 @@ public class Fact_Acct_StepDef
 	@NonNull private final FactAcctToTabularStringConverter factAcctTabularStringConverter;
 	@NonNull private final PP_Order_StepDefData ppOrderTable;
 	@NonNull private final IFactAcctDAO factAcctDAO = Services.get(IFactAcctDAO.class);
+	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	@NonNull private final IPPCostCollectorBL costCollectorBL = Services.get(IPPCostCollectorBL.class);
 	@NonNull private final M_Product_StepDefData productTable;
 	@NonNull private final C_AcctSchema_StepDefData acctSchemaTable;
@@ -387,6 +390,36 @@ public class Fact_Acct_StepDef
 		for (final TableRecordReference recordRef : identifiersResolver.getTableRecordReferencesOfCommaSeparatedIdentifiers(commaSeparatedIdentifiers))
 		{
 			postingQueueChecks.assertNewPostingRequestSinceRemembered(recordRef);
+		}
+	}
+
+	/**
+	 * Asserts that each given document has postings and that all of its {@code Fact_Acct} rows are dated ({@code DateAcct}, in the time zone of the main org)
+	 * on or before the given date, e.g. that a year-end count is accounted in the old year.
+	 *
+	 * @cucumber.example
+	 * <pre>
+	 * And all Fact_Acct records of documents importedDraft are dated on or before 2025-12-31
+	 * </pre>
+	 */
+	@And("^all Fact_Acct records of documents (.*) are dated on or before (.*)$")
+	public void assertFactAcctDatedOnOrBefore(@NonNull final String commaSeparatedIdentifiers, @NonNull final String lastDateAcct) throws Throwable
+	{
+		final ImmutableSet<TableRecordReference> recordRefs = identifiersResolver.getTableRecordReferencesOfCommaSeparatedIdentifiers(commaSeparatedIdentifiers);
+		AccountingCucumberHelper.waitUtilPosted(recordRefs);
+
+		final LocalDate lastDate = LocalDate.parse(lastDateAcct);
+		final ZoneId orgTimeZone = orgDAO.getTimeZone(StepDefConstants.ORG_ID);
+		for (final TableRecordReference recordRef : recordRefs)
+		{
+			final List<I_Fact_Acct> records = factAcctDAO.list(ImmutableList.of(FactAcctQuery.builder().recordRef(recordRef).build()));
+			assertThat(records).as("Fact_Acct records of %s", recordRef).isNotEmpty();
+			for (final I_Fact_Acct record : records)
+			{
+				assertThat(record.getDateAcct().toInstant().atZone(orgTimeZone).toLocalDate())
+						.as("DateAcct of Fact_Acct_ID=%s of %s", record.getFact_Acct_ID(), recordRef)
+						.isBeforeOrEqualTo(lastDate);
+			}
 		}
 	}
 
