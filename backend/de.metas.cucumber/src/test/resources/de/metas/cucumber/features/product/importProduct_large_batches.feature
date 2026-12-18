@@ -27,7 +27,7 @@ Feature: Product import - one start imports any number of rows in background bat
     And temporarily set sys config int value 3 for sys config "Import.BatchSize"
     And the product category "cat_default" is the only default product category of the client
     And metasfresh contains M_Product_Category:
-      | Identifier   | Name             | Value           |
+      | Identifier   | Name             | Value            |
       | cat_existing | IMP_Cat Existing | IMP_CAT_EXISTING |
 
   # Batch derivation, shared by T1 (the other scenarios state their own):
