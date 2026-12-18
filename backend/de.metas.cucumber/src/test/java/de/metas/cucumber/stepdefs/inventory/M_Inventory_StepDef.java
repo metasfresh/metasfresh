@@ -82,6 +82,7 @@ import org.compiere.model.I_M_Inventory;
 import org.compiere.model.I_M_Product;
 import org.jetbrains.annotations.NotNull;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -259,6 +260,64 @@ public class M_Inventory_StepDef
 				.collect(ImmutableList.toImmutableList());
 
 		assertThat(actualLines).as("M_InventoryLines (other than those of %s) referencing M_HU %s", knownInventoryId, huId).containsExactlyInAnyOrderElementsOf(expectedLines);
+	}
+
+	/**
+	 * Asserts exactly the {@code M_InventoryLine_HU} rows of the given {@code M_Inventory}, i.e. which HUs are counted by the inventory and with which quantities.
+	 * The order of the rows does not matter.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>M_Product_ID</b> — (required, identifier-ref) product of the inventory line<br>
+	 *   <b>M_HU_ID</b> — (required, identifier-ref, null-allowed) counted HU; {@code null} for a row without HU<br>
+	 *   <b>QtyBook</b> — (required)<br>
+	 *   <b>QtyCount</b> — (required)<br>
+	 * @cucumber.depends StepDefData: M_Inventory_StepDefData, M_Product_StepDefData, M_HU_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And the M_InventoryLine_HUs of the inventory identified by importedDraft are:
+	 *   | M_Product_ID | M_HU_ID | QtyBook | QtyCount |
+	 *   | product      | looseHU | 40      | 35       |
+	 * </pre>
+	 */
+	@And("^the M_InventoryLine_HUs of the inventory identified by (.*) are:$")
+	public void validateInventoryLineHUs(@NonNull final String inventoryIdentifier, @NonNull final DataTable dataTable)
+	{
+		final InventoryId inventoryId = inventoryTable.getId(inventoryIdentifier);
+
+		final List<String> actualRows = inventoryService.getById(inventoryId)
+				.getLines()
+				.stream()
+				.flatMap(line -> line.getInventoryLineHUs()
+						.stream()
+						.map(lineHU -> toComparableString(
+								line.getProductId(),
+								lineHU.getHuId(),
+								Quantity.toBigDecimal(lineHU.getQtyBook()),
+								Quantity.toBigDecimal(lineHU.getQtyCount()))))
+				.collect(ImmutableList.toImmutableList());
+
+		final List<String> expectedRows = DataTableRows.of(dataTable)
+				.stream()
+				.map(row -> toComparableString(
+						row.getAsIdentifier(I_M_InventoryLine.COLUMNNAME_M_Product_ID).lookupIdIn(productTable),
+						row.getAsOptionalIdentifier(I_M_InventoryLine.COLUMNNAME_M_HU_ID)
+								.filter(StepDefDataIdentifier::isNotNullPlaceholder)
+								.map(huIdentifier -> huIdentifier.lookupIdIn(huTable))
+								.orElse(null),
+						row.getAsBigDecimal(I_M_InventoryLine.COLUMNNAME_QtyBook),
+						row.getAsBigDecimal(I_M_InventoryLine.COLUMNNAME_QtyCount)))
+				.collect(ImmutableList.toImmutableList());
+
+		assertThat(actualRows).as("M_InventoryLine_HUs of M_Inventory %s", inventoryId).containsExactlyInAnyOrderElementsOf(expectedRows);
+	}
+
+	private static String toComparableString(@NonNull final ProductId productId, @Nullable final HuId huId, @NonNull final BigDecimal qtyBook, @NonNull final BigDecimal qtyCount)
+	{
+		return "M_Product_ID=" + productId.getRepoId()
+				+ ", M_HU_ID=" + (huId != null ? huId.getRepoId() : "null")
+				+ ", QtyBook=" + qtyBook.stripTrailingZeros().toPlainString()
+				+ ", QtyCount=" + qtyCount.stripTrailingZeros().toPlainString();
 	}
 
 	private static String toComparableString(@NonNull final String docStatus, @NonNull final BigDecimal qtyBook, @NonNull final BigDecimal qtyCount)
