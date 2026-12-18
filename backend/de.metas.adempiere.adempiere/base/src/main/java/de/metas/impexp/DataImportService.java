@@ -200,7 +200,7 @@ public class DataImportService
 	{
 		final ActualImportRecordsResult result = processResult.getActualImport();
 
-		// case B: a stopped run must not end silently when the stop notification cannot be sent (the send below swallows)
+		// a stopped run must not end silently when the stop notification cannot be sent (the send below swallows)
 		final boolean stopped = processResult.getRunState() == ImportRunState.CHAIN_STOPPED;
 		if (stopped)
 		{

@@ -246,7 +246,7 @@ public class DataImportServiceTest
 	}
 
 	/**
-	 * Case B of AC2b: a stopped run whose database is unreachable must end the work package in error (the notification send itself swallows).
+	 * A stopped run whose database is unreachable must end the work package in error (the notification send itself swallows).
 	 */
 	@Nested
 	public class chainStoppedTest
@@ -303,7 +303,7 @@ public class DataImportServiceTest
 					.hasMessageContaining("Import run stopped and the database is unreachable")
 					.hasMessageContaining("connection refused");
 
-			// case B: no notification at all
+			// no notification when the database is unreachable before the send
 			Mockito.verify(notificationBL, Mockito.never()).send(Mockito.any(UserNotificationRequest.class));
 		}
 
@@ -323,7 +323,7 @@ public class DataImportServiceTest
 					.hasMessageContaining("Import run stopped and the database is unreachable")
 					.hasMessageContaining("connection lost");
 
-			// the stop notification went out first, then the post-send check failed
+			// notification already sent when the check after the send fails
 			Mockito.verify(notificationBL, Mockito.times(1)).send(Mockito.any(UserNotificationRequest.class));
 		}
 
