@@ -337,6 +337,25 @@ class PPOrderCloseOnFinishDeciderTest
 	}
 
 	@Test
+	void onlyToolsOrPhantomLineIssued_notIssuedByHand()
+	{
+		// the same lines count as "issued by hand" as for the switch «Komponenten zuteilen erzwingen»: component, packaging, variant
+		final I_PP_Order order = givenOrder("0",
+				bomLine(BOMComponentType.Tools, BOMComponentIssueMethod.Issue, "1", "1"),
+				bomLine(BOMComponentType.Phantom, BOMComponentIssueMethod.Issue, "6", "6"));
+
+		assertThat(decider.hasRawMaterialIssuedByHand(PPOrderId.ofRepoId(order.getPP_Order_ID()))).isFalse();
+	}
+
+	@Test
+	void packagingLineIssuedByHand_issuedByHand()
+	{
+		final I_PP_Order order = givenOrder("0", bomLine(BOMComponentType.Packing, BOMComponentIssueMethod.Issue, "6", "6"));
+
+		assertThat(decider.hasRawMaterialIssuedByHand(PPOrderId.ofRepoId(order.getPP_Order_ID()))).isTrue();
+	}
+
+	@Test
 	void postingNeeded_mainProductReceivedWithoutIssue()
 	{
 		// the close decision reads the residual

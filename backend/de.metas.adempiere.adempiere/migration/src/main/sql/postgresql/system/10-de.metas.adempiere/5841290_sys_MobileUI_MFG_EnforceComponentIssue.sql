@@ -136,8 +136,8 @@ INSERT INTO AD_UI_Element (AD_Client_ID,AD_Field_ID,AD_Org_ID,AD_Tab_ID,AD_UI_El
 -- ============================================================================
 
 -- 2026-12-18 10:07:00
-INSERT INTO AD_Message (AD_Client_ID,AD_Message_ID,AD_Org_ID,Created,CreatedBy,EntityType,IsActive,MsgText,MsgType,Updated,UpdatedBy,Value)
-VALUES (0,546077/*From ID Server*/,0,TO_TIMESTAMP('2026-12-18 10:07:00','YYYY-MM-DD HH24:MI:SS'),100,'D','Y',
+INSERT INTO AD_Message (AD_Client_ID,AD_Message_ID,AD_Org_ID,Created,CreatedBy,EntityType,ErrorCode,IsActive,MsgText,MsgType,Updated,UpdatedBy,Value)
+VALUES (0,546077/*From ID Server*/,0,TO_TIMESTAMP('2026-12-18 10:07:00','YYYY-MM-DD HH24:MI:SS'),100,'D','ERR_FINISH_REFUSED_RECEIVED_WITHOUT_ISSUE','Y',
         'Produktion kann nicht abgeschlossen werden: Das Hauptprodukt wurde empfangen, aber keine Komponente von Hand zugeteilt. Bitte die Komponenten zuteilen.',
         'E',TO_TIMESTAMP('2026-12-18 10:07:00','YYYY-MM-DD HH24:MI:SS'),100,'de.metas.manufacturing.job.service.FinishRefused_ReceivedWithoutIssue')
 ;

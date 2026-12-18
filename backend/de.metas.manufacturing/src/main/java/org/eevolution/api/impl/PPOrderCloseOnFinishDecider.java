@@ -74,26 +74,21 @@ public class PPOrderCloseOnFinishDecider
 	}
 
 	/**
-	 * Raw material issued by hand = a component line whose issue method is not "issue only for what was received" has a non-zero
+	 * Raw material issued by hand = a component to issue by hand ({@link #isComponentToIssueByHand(I_PP_Order_BOMLine)}) has a non-zero
 	 * {@code QtyDeliveredActual}. Only that column counts: issue collectors fill it, the close's usage variance fills {@code QtyDelivered} only.
 	 */
 	public boolean hasRawMaterialIssuedByHand(@NonNull final PPOrderId orderId)
 	{
-		return hasRawMaterialIssuedByHand(ppOrderBOMBL.getOrderBOMLines(orderId));
-	}
-
-	private static boolean hasRawMaterialIssuedByHand(@NonNull final List<I_PP_Order_BOMLine> bomLines)
-	{
-		return bomLines.stream()
-				.anyMatch(bomLine -> isHandIssueLine(bomLine) && bomLine.getQtyDeliveredActual().signum() != 0);
+		return ppOrderBOMBL.getOrderBOMLines(orderId)
+				.stream()
+				.anyMatch(bomLine -> isComponentToIssueByHand(bomLine) && bomLine.getQtyDeliveredActual().signum() != 0);
 	}
 
 	/**
 	 * Shape refused by the switch «Komponenten zuteilen erzwingen» (quantities only, regardless of cost tracking): the main product was
-	 * received, the BOM has components to issue by hand, and none of them was issued.
-	 * Component to issue by hand = a component, packaging or variant line (not phantom, not tools) whose issue method is not
-	 * "issue only for what was received" and whose required quantity is not 0. A BOM without such a line is never refused, nor is
-	 * one where any such line was issued, even in part. Whether the routing has an issue step at all is up to the caller.
+	 * received, the BOM has components to issue by hand that are planned (required quantity not 0), and none of them was issued.
+	 * A BOM without such a line is never refused, nor is one where any such line was issued, even in part.
+	 * Whether the routing has an issue step at all is up to the caller.
 	 */
 	public boolean isFinishRefusalShapeReceivedWithoutIssue(@NonNull final I_PP_Order order)
 	{
@@ -102,25 +97,25 @@ public class PPOrderCloseOnFinishDecider
 			return false;
 		}
 
-		final List<I_PP_Order_BOMLine> componentsToIssueByHand = ppOrderBOMBL.getOrderBOMLines(PPOrderId.ofRepoId(order.getPP_Order_ID()))
+		final List<I_PP_Order_BOMLine> plannedComponentsToIssueByHand = ppOrderBOMBL.getOrderBOMLines(PPOrderId.ofRepoId(order.getPP_Order_ID()))
 				.stream()
 				.filter(PPOrderCloseOnFinishDecider::isComponentToIssueByHand)
+				.filter(bomLine -> bomLine.getQtyRequiered().signum() != 0)
 				.collect(ImmutableList.toImmutableList());
-		return !componentsToIssueByHand.isEmpty()
-				&& componentsToIssueByHand.stream().allMatch(bomLine -> bomLine.getQtyDeliveredActual().signum() == 0);
+		return !plannedComponentsToIssueByHand.isEmpty()
+				&& plannedComponentsToIssueByHand.stream().allMatch(bomLine -> bomLine.getQtyDeliveredActual().signum() == 0);
 	}
 
+	/**
+	 * Component to issue by hand = a component, packaging or variant line (not phantom, not tools) whose issue method is not
+	 * "issue only for what was received". The one definition for the settlement ({@link #hasRawMaterialIssuedByHand(PPOrderId)}) and the
+	 * refusal ({@link #isFinishRefusalShapeReceivedWithoutIssue(I_PP_Order)}); only the refusal also asks for a planned quantity, since an
+	 * issue on an unplanned line is still an issue whose value has to be settled.
+	 */
 	private static boolean isComponentToIssueByHand(@NonNull final I_PP_Order_BOMLine bomLine)
 	{
 		final BOMComponentType componentType = BOMComponentType.ofNullableCodeOrComponent(bomLine.getComponentType());
 		return (componentType.isComponentOrPacking() || componentType.isVariant())
-				&& BOMComponentIssueMethod.ofNullableCode(bomLine.getIssueMethod()) != BOMComponentIssueMethod.IssueOnlyForReceived
-				&& bomLine.getQtyRequiered().signum() != 0;
-	}
-
-	private static boolean isHandIssueLine(@NonNull final I_PP_Order_BOMLine bomLine)
-	{
-		return BOMComponentType.ofNullableCodeOrComponent(bomLine.getComponentType()).isIssue()
 				&& BOMComponentIssueMethod.ofNullableCode(bomLine.getIssueMethod()) != BOMComponentIssueMethod.IssueOnlyForReceived;
 	}
 
