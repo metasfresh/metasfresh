@@ -339,7 +339,9 @@ class PPOrderLinesViewDataLoader
 	/**
 	 * The candidate rows are not made read-only by the parent's read-only flag (planning status Complete): each one carries its own
 	 * processed flag, so that a not processed candidate stays recognisable and can be removed («HU entfernen»).
-	 * Adding issues or receipts is still prevented on the parent rows and by the processes' own planning status checks.
+	 * Adding issues or receipts stays impossible: the order and BOM line rows stay processed while Complete, and the receipt and issue
+	 * processes check the planning status themselves. Removing a not processed candidate ({@link de.metas.ui.web.pporder.process.WEBUI_PP_Order_ReverseCandidate})
+	 * deliberately has no planning status check.
 	 */
 	private ImmutableList<PPOrderLineRow> createIncludedRowsForPPOrderQtys(@NonNull final List<I_PP_Order_Qty> ppOrderQtys)
 	{
