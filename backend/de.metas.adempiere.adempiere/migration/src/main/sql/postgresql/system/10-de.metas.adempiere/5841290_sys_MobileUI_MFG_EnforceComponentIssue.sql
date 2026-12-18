@@ -13,7 +13,7 @@
 -- ============================================================================
 
 -- 2026-12-18 10:00:00
-INSERT INTO AD_Element (AD_Client_ID,AD_Element_ID,AD_Org_ID,ColumnName,Created,CreatedBy,Description,EntityType,IsActive,Name,PrintName,Updated,UpdatedBy) VALUES (0,585733 /*From ID Server*/,0,'IsEnforceComponentIssue',TO_TIMESTAMP('2026-12-18 10:00:00.000000','YYYY-MM-DD HH24:MI:SS.US')::timestamp without time zone AT TIME ZONE 'UTC',100,'Verweigert „Produktion abschliessen“, wenn das Hauptprodukt empfangen, aber keine von Hand zuzuteilende Komponente (auch Verpackung) zugeteilt wurde.','D','Y','Komponenten zuteilen erzwingen','Komponenten zuteilen erzwingen',TO_TIMESTAMP('2026-12-18 10:00:00.000000','YYYY-MM-DD HH24:MI:SS.US')::timestamp without time zone AT TIME ZONE 'UTC',100)
+INSERT INTO AD_Element (AD_Client_ID,AD_Element_ID,AD_Org_ID,ColumnName,Created,CreatedBy,Description,EntityType,IsActive,Name,PrintName,Updated,UpdatedBy) VALUES (0,585733 /*From ID Server*/,0,'IsEnforceComponentIssue',TO_TIMESTAMP('2026-12-18 10:00:00.000000','YYYY-MM-DD HH24:MI:SS.US')::timestamp without time zone AT TIME ZONE 'UTC',100,'Verweigert „Produktion abschließen“, wenn das Hauptprodukt empfangen, aber keine von Hand zuzuteilende Komponente (auch Verpackung) zugeteilt wurde.','D','Y','Komponenten zuteilen erzwingen','Komponenten zuteilen erzwingen',TO_TIMESTAMP('2026-12-18 10:00:00.000000','YYYY-MM-DD HH24:MI:SS.US')::timestamp without time zone AT TIME ZONE 'UTC',100)
 ;
 
 -- 2026-12-18 10:00:00 (seed _Trl rows for all system/base languages — copies element time)
@@ -25,7 +25,7 @@ UPDATE AD_Element_Trl SET Name='Enforce component issue', PrintName='Enforce com
 ;
 
 -- 2026-12-18 10:00:13 (de_DE override — set description/help + flip IsTranslated)
-UPDATE AD_Element_Trl SET Name='Komponenten zuteilen erzwingen', PrintName='Komponenten zuteilen erzwingen', Description='Verweigert „Produktion abschliessen“, wenn das Hauptprodukt empfangen, aber keine von Hand zuzuteilende Komponente (auch Verpackung) zugeteilt wurde.', IsTranslated='Y', Updated=TO_TIMESTAMP('2026-12-18 10:00:13.000000','YYYY-MM-DD HH24:MI:SS.US')::timestamp without time zone AT TIME ZONE 'UTC', UpdatedBy=100 WHERE AD_Element_ID=585733 AND AD_Language='de_DE'
+UPDATE AD_Element_Trl SET Name='Komponenten zuteilen erzwingen', PrintName='Komponenten zuteilen erzwingen', Description='Verweigert „Produktion abschließen“, wenn das Hauptprodukt empfangen, aber keine von Hand zuzuteilende Komponente (auch Verpackung) zugeteilt wurde.', IsTranslated='Y', Updated=TO_TIMESTAMP('2026-12-18 10:00:13.000000','YYYY-MM-DD HH24:MI:SS.US')::timestamp without time zone AT TIME ZONE 'UTC', UpdatedBy=100 WHERE AD_Element_ID=585733 AND AD_Language='de_DE'
 ;
 
 -- 2026-12-18 10:00:14 (de_CH override — set description/help + flip IsTranslated)
@@ -137,7 +137,7 @@ INSERT INTO AD_UI_Element (AD_Client_ID,AD_Field_ID,AD_Org_ID,AD_Tab_ID,AD_UI_El
 
 -- 2026-12-18 10:07:00
 INSERT INTO AD_Message (AD_Client_ID,AD_Message_ID,AD_Org_ID,Created,CreatedBy,EntityType,ErrorCode,IsActive,MsgText,MsgType,Updated,UpdatedBy,Value)
-VALUES (0,546077/*From ID Server*/,0,TO_TIMESTAMP('2026-12-18 10:07:00','YYYY-MM-DD HH24:MI:SS'),100,'D','ERR_FINISH_REFUSED_RECEIVED_WITHOUT_ISSUE','Y',
+VALUES (0,546077/*From ID Server*/,0,TO_TIMESTAMP('2026-12-18 10:07:00','YYYY-MM-DD HH24:MI:SS'),100,'D','ERR_FINISH_REFUSED_NO_COMPONENT_ISSUED','Y',
         'Produktion kann nicht abgeschlossen werden: Das Hauptprodukt wurde empfangen, aber keine Komponente von Hand zugeteilt. Bitte die Komponenten zuteilen.',
         'E',TO_TIMESTAMP('2026-12-18 10:07:00','YYYY-MM-DD HH24:MI:SS'),100,'de.metas.manufacturing.job.service.FinishRefused_ReceivedWithoutIssue')
 ;

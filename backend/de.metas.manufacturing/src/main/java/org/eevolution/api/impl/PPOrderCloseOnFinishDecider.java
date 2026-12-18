@@ -164,16 +164,9 @@ public class PPOrderCloseOnFinishDecider
 	 */
 	public boolean isPostingNeededBeforeFinish(@NonNull final I_PP_Order order)
 	{
-		if (!isCostDifferenceTracked(order))
-		{
-			return false;
-		}
-		if (isMainProductReceived(order))
-		{
-			return true;
-		}
-		return hasRawMaterialIssuedByHand(PPOrderId.ofRepoId(order.getPP_Order_ID()))
-				&& isCloseOnFinishWithoutMainProduct(order);
+		return isCostDifferenceTracked(order)
+				&& isCloseOnFinishPossible(order)
+				&& (isMainProductReceived(order) || hasRawMaterialIssuedByHand(PPOrderId.ofRepoId(order.getPP_Order_ID())));
 	}
 
 	/** Without main product received, the order closes only if nothing else was received either. */
