@@ -16,6 +16,7 @@ import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
+import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -59,6 +60,9 @@ public class DataImport_StepDef
 
 	/** The parameters of the import process for the next data import of this scenario; see {@link #the_next_data_import_has_the_parameters(DataTable)}. */
 	@Nullable private Params nextImportParameters;
+
+	/** The result of the last upload of {@link #the_following_CSV_is_imported_in_background_via_data_import_config(String, String)}. */
+	@Nullable private DataImportResult lastBackgroundUploadResult;
 
 	/**
 	 * Creates an AD_ImpFormat record (comma-separated, UTF-8) and its column rows.
@@ -217,22 +221,6 @@ public class DataImport_StepDef
 	}
 
 	/**
-	 * Like {@link #the_following_CSV_is_imported_via_data_import_config(String, String)}, but first replaces each
-	 * {@code @name@} token of the CSV with the REST context variable of that name, as the REST steps do for their payloads.
-	 * A token without such a variable stays as it is.
-	 * <p>
-	 * Use it when a CSV has to carry a database ID that a feature file cannot know in advance: give the record's
-	 * creation step a {@code REST.Context} column (e.g. {@code metasfresh contains C_Invoice}) and write {@code @<that name>@} in the CSV.
-	 * <p>
-	 * Example:
-	 * <pre>
-	 * When the following CSV with REST context variables is imported via data import config "csvConfig":
-	 *   """
-	 *   2026-07-20,163.72,@invoice@
-	 *   """
-	 * </pre>
-	 */
-	/**
 	 * Imports the CSV like the REST endpoint does when it is called to run in the background: the import records are
 	 * only validated and then scheduled, not imported in the calling thread (the endpoint's {@code runSynchronous=false}).
 	 * Unlike {@link #the_following_CSV_is_imported_via_data_import_config(String, String)} it does not require the upload
@@ -258,7 +246,7 @@ public class DataImport_StepDef
 
 		importRun.resetMarks();
 
-		dataImportService.importDataFromResource(DataImportRequest.builder()
+		lastBackgroundUploadResult = dataImportService.importDataFromResource(DataImportRequest.builder()
 				.data(csvResource)
 				.dataImportConfigId(configId)
 				.clientId(StepDefConstants.CLIENT_ID)
@@ -273,6 +261,40 @@ public class DataImport_StepDef
 		importRun.waitUntilRunFinished(ImportRun_StepDef.DEFAULT_TIMEOUT_SECONDS, importTableName);
 	}
 
+	/**
+	 * Pins the response of the last background upload that the REST endpoint would build from the {@link DataImportResult}:
+	 * every line was inserted into the import table and the import of the records was scheduled. It does not pin the
+	 * HTTP status (200 or 400 for an upload with flagged rows): the requirement does not define it.
+	 */
+	@Then("the last background upload inserted all lines and scheduled the import")
+	public void the_last_background_upload_inserted_all_lines_and_scheduled_the_import()
+	{
+		assertThat(lastBackgroundUploadResult).as("result of the last background upload").isNotNull();
+		assertThat(lastBackgroundUploadResult.getInsertIntoImportTable().hasErrors())
+				.as("insert into the import table has errors: %s", lastBackgroundUploadResult.getInsertIntoImportTable())
+				.isFalse();
+		assertThat(lastBackgroundUploadResult.getAsyncImportResult())
+				.as("async import result (the import of the records is scheduled)")
+				.isNotNull();
+	}
+
+
+	/**
+	 * Like {@link #the_following_CSV_is_imported_via_data_import_config(String, String)}, but first replaces each
+	 * {@code @name@} token of the CSV with the REST context variable of that name, as the REST steps do for their payloads.
+	 * A token without such a variable stays as it is.
+	 * <p>
+	 * Use it when a CSV has to carry a database ID that a feature file cannot know in advance: give the record's
+	 * creation step a {@code REST.Context} column (e.g. {@code metasfresh contains C_Invoice}) and write {@code @<that name>@} in the CSV.
+	 * <p>
+	 * Example:
+	 * <pre>
+	 * When the following CSV with REST context variables is imported via data import config "csvConfig":
+	 *   """
+	 *   2026-07-20,163.72,@invoice@
+	 *   """
+	 * </pre>
+	 */
 	@When("the following CSV with REST context variables is imported via data import config {string}:")
 	public void the_following_CSV_with_context_variables_is_imported_via_data_import_config(
 			@NonNull final String configIdentifierStr,

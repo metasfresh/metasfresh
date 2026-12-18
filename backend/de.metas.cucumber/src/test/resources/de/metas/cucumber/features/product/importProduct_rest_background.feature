@@ -43,6 +43,7 @@ Feature: Data import in background - REST upload of products in batches, invento
       IMP_RB_07,IMP Rest Background 07,Standard,PCE
       """
     Then the last import run used 4 import work packages
+    And the last background upload inserted all lines and scheduled the import
     And load imported I_Product records by Value:
       | Identifier | Value      |
       | RB01       | IMP_RB_01  |
@@ -96,5 +97,6 @@ Feature: Data import in background - REST upload of products in batches, invento
       IMP_RB_H2,IMP_RB_WH,IMP_RB_INV2,8
       """
     Then the last import run used 1 import work packages
+    And the last background upload inserted all lines and scheduled the import
     And the last import run's work packages have parameter Limit 0
     And the last import run created 2 M_Inventory documents
