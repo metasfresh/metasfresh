@@ -155,9 +155,9 @@ public class JsonMobileConfigRequest
 		@Nullable Boolean isFinishedGoodsCatchWeightScanRequired;
 
 		/**
-		 * «Rohmaterial zuteilen erzwingen». Per-user only (the login user's profile), so a test that switches it off
+		 * «Komponenten zuteilen erzwingen». Per-user only (the login user's profile), so a test that switches it off
 		 * affects no other test: each spec logs in as a new user. {@code null} leaves it untouched (= on).
 		 */
-		@Nullable Boolean isEnforceRawMaterialIssue;
+		@Nullable Boolean isEnforceComponentIssue;
 	}
 }

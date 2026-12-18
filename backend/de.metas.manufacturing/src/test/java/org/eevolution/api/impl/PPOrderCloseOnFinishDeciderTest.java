@@ -291,6 +291,25 @@ class PPOrderCloseOnFinishDeciderTest
 	}
 
 	@Test
+	void receivedWithoutIssue_packagingLineNotIssued_refusalShape()
+	{
+		// packaging issued by hand counts as a component to issue
+		final I_PP_Order order = givenOrder("6", bomLine(BOMComponentType.Packing, BOMComponentIssueMethod.Issue, "0", "0").required("6"));
+
+		assertThat(decider.isFinishRefusalShapeReceivedWithoutIssue(order)).isTrue();
+	}
+
+	@Test
+	void receivedWithoutIssue_onlyToolsAndPhantomLinesNotIssued_noRefusalShape()
+	{
+		final I_PP_Order order = givenOrder("6",
+				bomLine(BOMComponentType.Tools, BOMComponentIssueMethod.Issue, "0", "0").required("1"),
+				bomLine(BOMComponentType.Phantom, BOMComponentIssueMethod.Issue, "0", "0").required("6"));
+
+		assertThat(decider.isFinishRefusalShapeReceivedWithoutIssue(order)).isFalse();
+	}
+
+	@Test
 	void receivedWithoutIssue_handIssueLineRequiringNothing_noRefusalShape()
 	{
 		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.Issue, "0").required("0"));

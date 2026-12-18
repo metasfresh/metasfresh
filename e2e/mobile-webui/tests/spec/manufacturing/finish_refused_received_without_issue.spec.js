@@ -7,11 +7,11 @@ import { ManufacturingJobsListScreen } from '../../utils/screens/manufacturing/M
 import { ManufacturingJobScreen } from '../../utils/screens/manufacturing/ManufacturingJobScreen';
 import { MaterialReceiptLineScreen } from '../../utils/screens/manufacturing/receipt/MaterialReceiptLineScreen';
 
-// Switch «Rohmaterial zuteilen erzwingen» (on by default): finishing production is refused while the finished good was
-// received but no raw material that has to be issued by hand was issued. The bare refusal of the label-only shape is
+// Switch «Komponenten zuteilen erzwingen» (on by default): finishing production is refused while the finished good was
+// received but no component that has to be issued by hand was issued. The bare refusal of the label-only shape is
 // asserted in close_without_issue.spec.js; this spec covers
 // - the way out: the operator issues the raw material by hand and finishes again, and the order is settled and closed;
-// - a BOM without raw material to issue by hand (only packaging issued with the receipt): not refused, and the finish
+// - a BOM without a component to issue by hand (only packaging issued with the receipt): not refused, and the finish
 //   closes the order when no WIP difference is left.
 //
 // Data shape of close_without_issue.spec.js: the finished good is priced per piece, the raw material is a kg line issued
@@ -33,7 +33,7 @@ const QTY_ORDERED = 10;
 const QTY_RECEIVED = 2;
 /** the full required quantity: 1.2 kg x 10 pieces */
 const RAW_REQUIRED_KG = RAW_QTY_PER_PIECE * QTY_ORDERED;
-const MSG_FINISH_REFUSED_RECEIVED_WITHOUT_ISSUE = 'no raw material was issued by hand';
+const MSG_FINISH_REFUSED_RECEIVED_WITHOUT_ISSUE = 'no component was issued by hand';
 
 let costingMethodState;
 let wfNodeStatesToRestore = [];
@@ -69,7 +69,7 @@ const createMasterdata = async ({ withRaw = true, fgCost = 16.93 }) => {
         request: {
             login: { user: { language: 'en_US' } },
             // the default, set explicitly so the spec does not depend on what another spec left behind
-            mobileConfig: { manufacturing: { isEnforceRawMaterialIssue: true } },
+            mobileConfig: { manufacturing: { isEnforceComponentIssue: true } },
             productCategories: { foilCat: {} },
             warehouses: {
                 wh: { receiveAsSourceHU: true, sourceHUProductCategories: ['foilCat'] },
@@ -190,7 +190,7 @@ test('noRawMaterialToIssueByHand_receiptValuedAtAutoIssue_notRefused_closes', as
     allure.tag('F1500');
     allure.tag('F8032');
     allure.tag('F8034');
-    allure.story('BOM without raw material to issue by hand: the finish is not refused and closes when no WIP difference is left');
+    allure.story('BOM without a component to issue by hand: the finish is not refused and closes when no WIP difference is left');
     allure.severity('normal');
 
     // finished good valued at exactly the auto-issued packaging: 0.3 x 2.5 + 0.05 = 0.80 per piece

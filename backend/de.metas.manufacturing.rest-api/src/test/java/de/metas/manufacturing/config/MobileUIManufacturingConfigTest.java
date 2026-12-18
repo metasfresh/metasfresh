@@ -716,38 +716,38 @@ class MobileUIManufacturingConfigTest
 	}
 
 	@Nested
-	class getIsEnforceRawMaterialIssueEffective
+	class getIsEnforceComponentIssueEffective
 	{
 		@Test
 		void unknown_defaultsToTrue()
 		{
-			assertThat(configBuilder().build().getIsEnforceRawMaterialIssueEffective()).isTrue();
+			assertThat(configBuilder().build().getIsEnforceComponentIssueEffective()).isTrue();
 		}
 
 		@Test
 		void userValueOverridesGlobal()
 		{
-			final MobileUIManufacturingConfig user = configBuilder().isEnforceRawMaterialIssue(OptionalBoolean.FALSE).build();
-			final MobileUIManufacturingConfig global = configBuilder().isEnforceRawMaterialIssue(OptionalBoolean.TRUE).build();
+			final MobileUIManufacturingConfig user = configBuilder().isEnforceComponentIssue(OptionalBoolean.FALSE).build();
+			final MobileUIManufacturingConfig global = configBuilder().isEnforceComponentIssue(OptionalBoolean.TRUE).build();
 
-			assertThat(user.fallbackTo(global).getIsEnforceRawMaterialIssueEffective()).isFalse();
+			assertThat(user.fallbackTo(global).getIsEnforceComponentIssueEffective()).isFalse();
 		}
 
 		@Test
 		void userUnknownInheritsGlobal()
 		{
 			final MobileUIManufacturingConfig user = configBuilder().build();
-			final MobileUIManufacturingConfig global = configBuilder().isEnforceRawMaterialIssue(OptionalBoolean.FALSE).build();
+			final MobileUIManufacturingConfig global = configBuilder().isEnforceComponentIssue(OptionalBoolean.FALSE).build();
 
-			assertThat(user.fallbackTo(global).getIsEnforceRawMaterialIssueEffective()).isFalse();
+			assertThat(user.fallbackTo(global).getIsEnforceComponentIssueEffective()).isFalse();
 		}
 
 		@Test
 		void saveUserConfigPersistsTheFlag()
 		{
-			repo.saveUserConfig(configBuilder().isEnforceRawMaterialIssue(OptionalBoolean.FALSE).build(), USER_ID);
+			repo.saveUserConfig(configBuilder().isEnforceComponentIssue(OptionalBoolean.FALSE).build(), USER_ID);
 
-			assertThat(repo.getConfig(USER_ID, clientId).getIsEnforceRawMaterialIssueEffective()).isFalse();
+			assertThat(repo.getConfig(USER_ID, clientId).getIsEnforceComponentIssueEffective()).isFalse();
 		}
 	}
 }

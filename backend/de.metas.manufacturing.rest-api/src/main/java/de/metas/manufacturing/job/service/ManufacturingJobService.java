@@ -572,7 +572,7 @@ public class ManufacturingJobService
 	private void assertFinishNotRefused(@NonNull final ManufacturingJob job, @NonNull final I_PP_Order ppOrder)
 	{
 		final MobileUIManufacturingConfig config = mobileUIManufacturingConfigRepository.getConfig(job.getResponsibleId(), ClientId.METASFRESH);
-		if (config.getIsEnforceRawMaterialIssueEffective()
+		if (config.getIsEnforceComponentIssueEffective()
 				// a routing without an issue step offers nothing to issue on mobile
 				&& job.getActivities().stream().anyMatch(ManufacturingJobActivity::isRawMaterialsIssue)
 				&& closeOnFinishDecider.isFinishRefusalShapeReceivedWithoutIssue(ppOrder))

@@ -143,8 +143,8 @@ Feature: Finish production on mobile - the order is closed only when no WIP diff
   @from:cucumber
   @Id:S33815_MF_2
   Scenario: Main product received on mobile without raw material issued by hand: not closed, hidden on mobile until set back to planning
-    # «Rohmaterial zuteilen erzwingen» off: with it on, the finish is refused (the raw material line is never issued).
-    And set MobileUI_MFG_Config IsEnforceRawMaterialIssue to 'N'
+    # «Komponenten zuteilen erzwingen» off: with it on, the finish is refused (the raw material line, a component to issue by hand, is never issued).
+    And set MobileUI_MFG_Config IsEnforceComponentIssue to 'N'
     And process response and extract manufacturing line and receiving target values:
       | WorkflowProcess.Identifier | WorkflowActivity.Identifier | WorkflowLine.Identifier | WorkflowReceivingTargetValues.Identifier | Coproduct |
       | mfgJob                     | receiveActivity             | receiveLine             | receivingTargets                         | N         |

@@ -37,8 +37,8 @@ const createMasterdata = async ({ bestBeforeDays, lotNoSequence, editableAttribu
             mobileConfig: {
                 manufacturing: {
                     editableAttributes,
-                    // finishes without issuing the raw material by hand: «Rohmaterial zuteilen erzwingen» off for this test user
-                    isEnforceRawMaterialIssue: false,
+                    // finishes without issuing a component by hand: «Komponenten zuteilen erzwingen» off for this test user
+                    isEnforceComponentIssue: false,
                 },
             },
             warehouses: { 'wh': {} },

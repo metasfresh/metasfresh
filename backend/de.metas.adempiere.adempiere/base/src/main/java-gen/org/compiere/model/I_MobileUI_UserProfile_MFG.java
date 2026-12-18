@@ -236,27 +236,27 @@ public interface I_MobileUI_UserProfile_MFG
 	String COLUMNNAME_IsCaptureCatchWeightAtReceipt = "IsCaptureCatchWeightAtReceipt";
 
 	/**
-	 * Set Enforce raw material issue.
-	 * Refuses "Finish production" when the main product was received but no raw material that has to be issued by hand was issued. Not refused: BOMs without such raw material and routings without an issue step.
+	 * Set Enforce component issue.
+	 * Refuses "Finish production" when the main product was received but no component that has to be issued by hand (packaging included) was issued.
 	 *
 	 * <br>Type: List
 	 * <br>Mandatory: false
 	 * <br>Virtual Column: false
 	 */
-	void setIsEnforceRawMaterialIssue (@Nullable java.lang.String IsEnforceRawMaterialIssue);
+	void setIsEnforceComponentIssue (@Nullable java.lang.String IsEnforceComponentIssue);
 
 	/**
-	 * Get Enforce raw material issue.
-	 * Refuses "Finish production" when the main product was received but no raw material that has to be issued by hand was issued. Not refused: BOMs without such raw material and routings without an issue step.
+	 * Get Enforce component issue.
+	 * Refuses "Finish production" when the main product was received but no component that has to be issued by hand (packaging included) was issued.
 	 *
 	 * <br>Type: List
 	 * <br>Mandatory: false
 	 * <br>Virtual Column: false
 	 */
-	@Nullable java.lang.String getIsEnforceRawMaterialIssue();
+	@Nullable java.lang.String getIsEnforceComponentIssue();
 
-	ModelColumn<I_MobileUI_UserProfile_MFG, Object> COLUMN_IsEnforceRawMaterialIssue = new ModelColumn<>(I_MobileUI_UserProfile_MFG.class, "IsEnforceRawMaterialIssue", null);
-	String COLUMNNAME_IsEnforceRawMaterialIssue = "IsEnforceRawMaterialIssue";
+	ModelColumn<I_MobileUI_UserProfile_MFG, Object> COLUMN_IsEnforceComponentIssue = new ModelColumn<>(I_MobileUI_UserProfile_MFG.class, "IsEnforceComponentIssue", null);
+	String COLUMNNAME_IsEnforceComponentIssue = "IsEnforceComponentIssue";
 
 	/**
 	 * Set Finished goods: receive by label scan only.

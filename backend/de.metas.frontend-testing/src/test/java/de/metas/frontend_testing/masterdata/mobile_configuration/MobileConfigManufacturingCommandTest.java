@@ -155,16 +155,16 @@ public class MobileConfigManufacturingCommandTest
 	}
 
 	@Test
-	public void enforceRawMaterialIssue_switchedOffForTheLoginUserOnly()
+	public void enforceComponentIssue_switchedOffForTheLoginUserOnly()
 	{
 		execute(JsonMobileConfigRequest.Manufacturing.builder()
-				.isEnforceRawMaterialIssue(false)
+				.isEnforceComponentIssue(false)
 				.build());
 
 		final MobileUIManufacturingConfigRepository freshRepository = new MobileUIManufacturingConfigRepository();
-		assertThat(freshRepository.getConfig(UserId.ofRepoId(1234567), ClientId.METASFRESH).getIsEnforceRawMaterialIssueEffective()).isFalse();
+		assertThat(freshRepository.getConfig(UserId.ofRepoId(1234567), ClientId.METASFRESH).getIsEnforceComponentIssueEffective()).isFalse();
 		// the global row is not written: another user still has the switch on
 		assertThat(freshRepository.getGlobalConfig(ClientId.METASFRESH)).isNull();
-		assertThat(freshRepository.getConfig(UserId.ofRepoId(7654321), ClientId.METASFRESH).getIsEnforceRawMaterialIssueEffective()).isTrue();
+		assertThat(freshRepository.getConfig(UserId.ofRepoId(7654321), ClientId.METASFRESH).getIsEnforceComponentIssueEffective()).isTrue();
 	}
 }

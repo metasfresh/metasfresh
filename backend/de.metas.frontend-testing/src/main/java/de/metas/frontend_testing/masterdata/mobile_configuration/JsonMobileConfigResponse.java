@@ -95,6 +95,6 @@ public class JsonMobileConfigResponse
 		@Nullable Boolean isAllowEmptyingHUs;
 		@Nullable Boolean isConfirmEmptyingHU;
 		@Nullable Boolean isFinishedGoodsCatchWeightScanRequired;
-		@Nullable Boolean isEnforceRawMaterialIssue;
+		@Nullable Boolean isEnforceComponentIssue;
 	}
 }

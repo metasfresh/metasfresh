@@ -70,15 +70,15 @@ public class MobileUI_MFG_Config_StepDef
 	}
 
 	/**
-	 * Sets {@code IsEnforceRawMaterialIssue} («Rohmaterial zuteilen erzwingen») on the global config(s); put back after the scenario.
+	 * Sets {@code IsEnforceComponentIssue} («Komponenten zuteilen erzwingen») on the global config(s); put back after the scenario.
 	 *
 	 * @see #restoreConfigOverrides()
 	 */
-	@And("set MobileUI_MFG_Config IsEnforceRawMaterialIssue to {string}")
-	public void setIsEnforceRawMaterialIssue(@NonNull final String value)
+	@And("set MobileUI_MFG_Config IsEnforceComponentIssue to {string}")
+	public void setIsEnforceComponentIssue(@NonNull final String value)
 	{
 		final boolean isEnforce = toBoolean(value);
-		changeGlobalConfigs(config -> config.setIsEnforceRawMaterialIssue(isEnforce));
+		changeGlobalConfigs(config -> config.setIsEnforceComponentIssue(isEnforce));
 	}
 
 	private static boolean toBoolean(@NonNull final String value)
@@ -134,7 +134,7 @@ public class MobileUI_MFG_Config_StepDef
 				config.setIsAllowIssuingAnyHU(override.isAllowIssuingAnyHUBefore());
 				config.setIsFinishedGoodsCatchWeightScanRequired(override.isScanRequiredBefore());
 				config.setIsCaptureCatchWeightAtReceipt(override.isCaptureAtReceiptBefore());
-				config.setIsEnforceRawMaterialIssue(override.isEnforceRawMaterialIssueBefore());
+				config.setIsEnforceComponentIssue(override.isEnforceComponentIssueBefore());
 				saveRecord(config);
 			}
 		}
@@ -149,7 +149,7 @@ public class MobileUI_MFG_Config_StepDef
 		boolean allowIssuingAnyHUBefore;
 		boolean scanRequiredBefore;
 		boolean captureAtReceiptBefore;
-		boolean enforceRawMaterialIssueBefore;
+		boolean enforceComponentIssueBefore;
 
 		static ConfigOverride created(final int configId)
 		{
@@ -164,7 +164,7 @@ public class MobileUI_MFG_Config_StepDef
 					config.isAllowIssuingAnyHU(),
 					config.isFinishedGoodsCatchWeightScanRequired(),
 					config.isCaptureCatchWeightAtReceipt(),
-					config.isEnforceRawMaterialIssue());
+					config.isEnforceComponentIssue());
 		}
 	}
 }

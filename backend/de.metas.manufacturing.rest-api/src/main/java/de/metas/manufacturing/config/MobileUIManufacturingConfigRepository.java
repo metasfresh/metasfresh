@@ -53,7 +53,7 @@ public class MobileUIManufacturingConfigRepository
 			.isAllowEmptyingHUs(OptionalBoolean.TRUE)
 			.isConfirmEmptyingHU(OptionalBoolean.TRUE)
 			.isFinishedGoodsCatchWeightScanRequired(OptionalBoolean.FALSE)
-			.isEnforceRawMaterialIssue(OptionalBoolean.TRUE)
+			.isEnforceComponentIssue(OptionalBoolean.TRUE)
 			.build();
 
 	private final CCache<UserId, Optional<MobileUIManufacturingConfig>> userConfigsCache = CCache.<UserId, Optional<MobileUIManufacturingConfig>>builder()
@@ -142,7 +142,7 @@ public class MobileUIManufacturingConfigRepository
 				.isCaptureCatchWeightAtReceipt(OptionalBoolean.ofNullableString(record.getIsCaptureCatchWeightAtReceipt()))
 				.isAllowReceiveWithoutPackingItem(OptionalBoolean.ofNullableString(record.getIsAllowReceiveWithoutPackingItem()))
 				.isFinishedGoodsCatchWeightScanRequired(OptionalBoolean.ofNullableString(record.getIsFinishedGoodsCatchWeightScanRequired()))
-				.isEnforceRawMaterialIssue(OptionalBoolean.ofNullableString(record.getIsEnforceRawMaterialIssue()))
+				.isEnforceComponentIssue(OptionalBoolean.ofNullableString(record.getIsEnforceComponentIssue()))
 				.build();
 	}
 
@@ -157,7 +157,7 @@ public class MobileUIManufacturingConfigRepository
 		record.setIsCaptureCatchWeightAtReceipt(from.getIsCaptureCatchWeightAtReceipt().toBooleanString());
 		record.setIsAllowReceiveWithoutPackingItem(from.getIsAllowReceiveWithoutPackingItem().toBooleanString());
 		record.setIsFinishedGoodsCatchWeightScanRequired(from.getIsFinishedGoodsCatchWeightScanRequired().toBooleanString());
-		record.setIsEnforceRawMaterialIssue(from.getIsEnforceRawMaterialIssue().toBooleanString());
+		record.setIsEnforceComponentIssue(from.getIsEnforceComponentIssue().toBooleanString());
 	}
 
 	private Optional<MobileUIManufacturingConfig> retrieveGlobalConfig(@NonNull final ClientId clientId)
@@ -184,7 +184,7 @@ public class MobileUIManufacturingConfigRepository
 				.isAllowEmptyingHUs(OptionalBoolean.ofBoolean(record.isAllowEmptyingHUs()))
 				.isConfirmEmptyingHU(OptionalBoolean.ofBoolean(record.isConfirmEmptyingHU()))
 				.isFinishedGoodsCatchWeightScanRequired(OptionalBoolean.ofBoolean(record.isFinishedGoodsCatchWeightScanRequired()))
-				.isEnforceRawMaterialIssue(OptionalBoolean.ofBoolean(record.isEnforceRawMaterialIssue()))
+				.isEnforceComponentIssue(OptionalBoolean.ofBoolean(record.isEnforceComponentIssue()))
 				.build();
 	}
 
@@ -216,7 +216,7 @@ public class MobileUIManufacturingConfigRepository
 		record.setIsAllowEmptyingHUs(from.getIsAllowEmptyingHUs().isTrue());
 		record.setIsConfirmEmptyingHU(from.getIsConfirmEmptyingHU().isTrue());
 		// unset = on, as the column default and DEFAULT_CONFIG
-		record.setIsEnforceRawMaterialIssue(from.getIsEnforceRawMaterialIssue().orElseTrue());
+		record.setIsEnforceComponentIssue(from.getIsEnforceComponentIssue().orElseTrue());
 	}
 
 	public void saveUserConfig(@NonNull final MobileUIManufacturingConfig newConfig, @NonNull final UserId userId)

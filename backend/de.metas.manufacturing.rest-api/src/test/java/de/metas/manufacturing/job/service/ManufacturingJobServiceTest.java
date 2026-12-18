@@ -791,7 +791,7 @@ class ManufacturingJobServiceTest
 		@Test
 		void mainProductReceived_handIssueLineNotIssued_switchOff_notClosed_planningCompleted()
 		{
-			givenUserConfigEnforceRawMaterialIssue(UserId.ofRepoId(1234), "N");
+			givenUserConfigEnforceComponentIssue(UserId.ofRepoId(1234), "N");
 			final ManufacturingJob job = givenJobWithIssueStep("6", rawLineNotIssued());
 			when(distributor.isCostDifferenceLeftWithoutDistribution(job.getPpOrderId())).thenReturn(true);
 
@@ -906,11 +906,11 @@ class ManufacturingJobServiceTest
 					.isEqualTo(PPOrderRoutingActivityStatus.NOT_STARTED);
 		}
 
-		private void givenUserConfigEnforceRawMaterialIssue(final UserId userId, final String isEnforce)
+		private void givenUserConfigEnforceComponentIssue(final UserId userId, final String isEnforce)
 		{
 			final I_MobileUI_UserProfile_MFG userConfig = InterfaceWrapperHelper.newInstance(I_MobileUI_UserProfile_MFG.class);
 			userConfig.setAD_User_ID(userId.getRepoId());
-			userConfig.setIsEnforceRawMaterialIssue(isEnforce);
+			userConfig.setIsEnforceComponentIssue(isEnforce);
 			InterfaceWrapperHelper.saveRecord(userConfig);
 		}
 

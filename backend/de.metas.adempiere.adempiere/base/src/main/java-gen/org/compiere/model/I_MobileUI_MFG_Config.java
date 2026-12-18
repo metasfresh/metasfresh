@@ -259,27 +259,27 @@ public interface I_MobileUI_MFG_Config
 	String COLUMNNAME_IsConfirmEmptyingHU = "IsConfirmEmptyingHU";
 
 	/**
-	 * Set Enforce raw material issue.
-	 * Refuses "Finish production" when the main product was received but no raw material that has to be issued by hand was issued. Not refused: BOMs without such raw material and routings without an issue step.
+	 * Set Enforce component issue.
+	 * Refuses "Finish production" when the main product was received but no component that has to be issued by hand (packaging included) was issued.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	void setIsEnforceRawMaterialIssue (boolean IsEnforceRawMaterialIssue);
+	void setIsEnforceComponentIssue (boolean IsEnforceComponentIssue);
 
 	/**
-	 * Get Enforce raw material issue.
-	 * Refuses "Finish production" when the main product was received but no raw material that has to be issued by hand was issued. Not refused: BOMs without such raw material and routings without an issue step.
+	 * Get Enforce component issue.
+	 * Refuses "Finish production" when the main product was received but no component that has to be issued by hand (packaging included) was issued.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	boolean isEnforceRawMaterialIssue();
+	boolean isEnforceComponentIssue();
 
-	ModelColumn<I_MobileUI_MFG_Config, Object> COLUMN_IsEnforceRawMaterialIssue = new ModelColumn<>(I_MobileUI_MFG_Config.class, "IsEnforceRawMaterialIssue", null);
-	String COLUMNNAME_IsEnforceRawMaterialIssue = "IsEnforceRawMaterialIssue";
+	ModelColumn<I_MobileUI_MFG_Config, Object> COLUMN_IsEnforceComponentIssue = new ModelColumn<>(I_MobileUI_MFG_Config.class, "IsEnforceComponentIssue", null);
+	String COLUMNNAME_IsEnforceComponentIssue = "IsEnforceComponentIssue";
 
 	/**
 	 * Set Finished goods: receive by label scan only.

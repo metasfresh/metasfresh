@@ -8,8 +8,8 @@ import { ManufacturingJobScreen } from '../../utils/screens/manufacturing/Manufa
 import { MaterialReceiptLineScreen } from '../../utils/screens/manufacturing/receipt/MaterialReceiptLineScreen';
 
 // Finishing production in the mobile app when the operator never hand-issued any raw material:
-// - with the finished good received and the switch «Rohmaterial zuteilen erzwingen» on (default), the finish is refused:
-//   the raw material line is issued by hand (Backflush) and was never issued; nothing is written;
+// - with the finished good received and the switch «Komponenten zuteilen erzwingen» on (default), the finish is refused:
+//   the raw material line is a component issued by hand (Backflush) and was never issued; nothing is written;
 // - with the switch off (or a routing without issue step) the order is not closed: it stays completed (docStatus CO)
 //   with planning status complete, nothing is settled (no cost difference distribution), and the order is no longer
 //   offered in the job list - until a responsible person sets it back to planning («Status: Planung»);
@@ -33,7 +33,7 @@ const FOIL_COST_PER_UOM = 2.5;
 const FOIL_QTY_PER_PIECE = 0.3;
 const LABEL_COST = 0.05;
 const QTY_RECEIVED = 2;
-const MSG_FINISH_REFUSED_RECEIVED_WITHOUT_ISSUE = 'no raw material was issued by hand';
+const MSG_FINISH_REFUSED_RECEIVED_WITHOUT_ISSUE = 'no component was issued by hand';
 
 let costingMethodState;
 let wfNodeStatesToRestore = [];
@@ -63,7 +63,7 @@ const setNode540277 = async ({ isActive, alwaysAvailableToUser }) => {
     wfNodeStatesToRestore.push(previous);
 };
 
-const createMasterdata = async ({ withPackaging, withSecondOrder = false, isEnforceRawMaterialIssue }) => {
+const createMasterdata = async ({ withPackaging, withSecondOrder = false, isEnforceComponentIssue }) => {
     const bomLines = [{ product: 'RAW', qty: 1.2, componentType: 'Component', issueMethod: 'Backflush', uom: 'KGM' }];
     if (withPackaging) {
         bomLines.push(
@@ -77,7 +77,7 @@ const createMasterdata = async ({ withPackaging, withSecondOrder = false, isEnfo
         request: {
             login: { user: { language: 'en_US' } },
             // per-user setting of this test's own new login user: nothing to put back
-            mobileConfig: isEnforceRawMaterialIssue !== undefined ? { manufacturing: { isEnforceRawMaterialIssue } } : {},
+            mobileConfig: isEnforceComponentIssue !== undefined ? { manufacturing: { isEnforceComponentIssue } } : {},
             productCategories: { foilCat: {} },
             warehouses: {
                 wh: withPackaging ? { receiveAsSourceHU: true, sourceHUProductCategories: ['foilCat'] } : {},
@@ -151,7 +151,7 @@ test('labelOnly_rawNeverIssued_finishRefused', async ({ page }) => {
     await setNode540277({ isActive: true, alwaysAvailableToUser: '' });
     // NOTE: the production workflow also carries the PrintReceivedHUQRCodes label-print activity. The E2E database
     // has no such node (workflow 540118 has none), so the label print is not exercised here.
-    const masterdata = await createMasterdata({ withPackaging: true, isEnforceRawMaterialIssue: true });
+    const masterdata = await createMasterdata({ withPackaging: true, isEnforceComponentIssue: true });
     const { jobId } = await startJob(masterdata);
 
     await test.step('Receive 2 Stk without scanning any raw material', async () => {
@@ -272,8 +272,8 @@ test('outputWithoutIssue_finished_notOfferedUntilBackToPlanning', async ({ page 
     allure.severity('critical');
 
     await setNode540277({ isActive: true, alwaysAvailableToUser: '' });
-    // «Rohmaterial zuteilen erzwingen» off: with it on, the finish is refused (the raw material is never issued)
-    const masterdata = await createMasterdata({ withPackaging: false, withSecondOrder: true, isEnforceRawMaterialIssue: false });
+    // «Komponenten zuteilen erzwingen» off: with it on, the finish is refused (the raw material is never issued)
+    const masterdata = await createMasterdata({ withPackaging: false, withSecondOrder: true, isEnforceComponentIssue: false });
     const documentNo = masterdata.manufacturingOrders.PP1.documentNo;
     const otherDocumentNo = masterdata.manufacturingOrders.PP2.documentNo;
     const { jobId } = await startJob(masterdata);

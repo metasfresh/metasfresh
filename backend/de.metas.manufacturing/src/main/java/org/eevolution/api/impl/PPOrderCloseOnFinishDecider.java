@@ -89,11 +89,11 @@ public class PPOrderCloseOnFinishDecider
 	}
 
 	/**
-	 * Shape refused by the switch «Rohmaterial zuteilen erzwingen» (quantities only, regardless of cost tracking): the main product was
-	 * received, the BOM has raw material to issue by hand, and none of it was issued.
-	 * Raw material to issue by hand = an issue component line whose issue method is not "issue only for what was received" and whose
-	 * required quantity is not 0. A BOM without such a line is never refused, nor is a line issued only in part.
-	 * Whether the routing has an issue step at all is up to the caller.
+	 * Shape refused by the switch «Komponenten zuteilen erzwingen» (quantities only, regardless of cost tracking): the main product was
+	 * received, the BOM has components to issue by hand, and none of them was issued.
+	 * Component to issue by hand = a component, packaging or variant line (not phantom, not tools) whose issue method is not
+	 * "issue only for what was received" and whose required quantity is not 0. A BOM without such a line is never refused, nor is
+	 * one where any such line was issued, even in part. Whether the routing has an issue step at all is up to the caller.
 	 */
 	public boolean isFinishRefusalShapeReceivedWithoutIssue(@NonNull final I_PP_Order order)
 	{
@@ -102,13 +102,20 @@ public class PPOrderCloseOnFinishDecider
 			return false;
 		}
 
-		final List<I_PP_Order_BOMLine> handIssueLines = ppOrderBOMBL.getOrderBOMLines(PPOrderId.ofRepoId(order.getPP_Order_ID()))
+		final List<I_PP_Order_BOMLine> componentsToIssueByHand = ppOrderBOMBL.getOrderBOMLines(PPOrderId.ofRepoId(order.getPP_Order_ID()))
 				.stream()
-				.filter(PPOrderCloseOnFinishDecider::isHandIssueLine)
-				.filter(bomLine -> bomLine.getQtyRequiered().signum() != 0)
+				.filter(PPOrderCloseOnFinishDecider::isComponentToIssueByHand)
 				.collect(ImmutableList.toImmutableList());
-		return !handIssueLines.isEmpty()
-				&& handIssueLines.stream().allMatch(bomLine -> bomLine.getQtyDeliveredActual().signum() == 0);
+		return !componentsToIssueByHand.isEmpty()
+				&& componentsToIssueByHand.stream().allMatch(bomLine -> bomLine.getQtyDeliveredActual().signum() == 0);
+	}
+
+	private static boolean isComponentToIssueByHand(@NonNull final I_PP_Order_BOMLine bomLine)
+	{
+		final BOMComponentType componentType = BOMComponentType.ofNullableCodeOrComponent(bomLine.getComponentType());
+		return (componentType.isComponentOrPacking() || componentType.isVariant())
+				&& BOMComponentIssueMethod.ofNullableCode(bomLine.getIssueMethod()) != BOMComponentIssueMethod.IssueOnlyForReceived
+				&& bomLine.getQtyRequiered().signum() != 0;
 	}
 
 	private static boolean isHandIssueLine(@NonNull final I_PP_Order_BOMLine bomLine)

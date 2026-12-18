@@ -29,8 +29,8 @@ const createMasterdata = async ({ withCatchWeight = false } = {}) => {
             login: { user: { language: 'en_US' } },
             mobileConfig: {
                 manufacturing: {
-                    // finishes without issuing the raw material by hand: «Rohmaterial zuteilen erzwingen» off for this test user
-                    isEnforceRawMaterialIssue: false,
+                    // finishes without issuing a component by hand: «Komponenten zuteilen erzwingen» off for this test user
+                    isEnforceComponentIssue: false,
                 },
             },
             // Per-run product category + its attribute set - products below reference it by key, and the
