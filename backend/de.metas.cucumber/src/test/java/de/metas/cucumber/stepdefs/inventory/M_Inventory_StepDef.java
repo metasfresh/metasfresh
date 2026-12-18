@@ -52,6 +52,7 @@ import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_M_InventoryLine;
 import de.metas.handlingunits.model.I_M_ShipmentSchedule;
 import de.metas.i18n.AdMessageKey;
+import de.metas.inventory.IInventoryDAO;
 import de.metas.inventory.InventoryAndLineId;
 import de.metas.inventory.InventoryId;
 import de.metas.inventory.InventoryLineId;
@@ -103,6 +104,7 @@ public class M_Inventory_StepDef
 	@NonNull private final InventoryService inventoryService = SpringContextHolder.instance.getBean(InventoryService.class);
 	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
 	@NonNull private final IWarehouseBL warehouseBL = Services.get(IWarehouseBL.class);
+	@NonNull private final IInventoryDAO inventoryDAO = Services.get(IInventoryDAO.class);
 	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	@NonNull private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 
@@ -178,12 +180,7 @@ public class M_Inventory_StepDef
 		final HuId huId = StepDefDataIdentifier.ofString(huIdentifier).lookupIdIn(huTable);
 		final InventoryId knownInventoryId = inventoryTable.getId(inventoryIdentifier);
 
-		final List<InventoryId> otherInventoryIds = inventoryService.retrieveAllLinesForHU(huId)
-				.stream()
-				.map(line -> InventoryId.ofRepoId(line.getM_Inventory_ID()))
-				.filter(inventoryId -> !InventoryId.equals(inventoryId, knownInventoryId))
-				.distinct()
-				.collect(ImmutableList.toImmutableList());
+		final ImmutableList<InventoryId> otherInventoryIds = retrieveOtherInventoryIdsForHU(huId, knownInventoryId);
 		assertThat(otherInventoryIds).as("M_Inventory_IDs (other than %s) referencing M_HU %s", knownInventoryId, huId).isEmpty();
 	}
 
@@ -206,15 +203,24 @@ public class M_Inventory_StepDef
 		final HuId huId = StepDefDataIdentifier.ofString(huIdentifier).lookupIdIn(huTable);
 		final InventoryId knownInventoryId = inventoryTable.getId(knownInventoryIdentifier);
 
-		final List<InventoryId> otherInventoryIds = inventoryService.retrieveAllLinesForHU(huId)
+		final ImmutableList<InventoryId> otherInventoryIds = retrieveOtherInventoryIdsForHU(huId, knownInventoryId);
+		assertThat(otherInventoryIds).as("M_Inventory_IDs (other than %s) referencing M_HU %s", knownInventoryId, huId).hasSize(1);
+
+		inventoryTable.put(newInventoryIdentifier, inventoryDAO.getById(otherInventoryIds.get(0)));
+	}
+
+	/**
+	 * @return the distinct {@code M_Inventory_ID}s, other than {@code knownInventoryId}, whose lines reference the given {@code M_HU}
+	 */
+	@NonNull
+	private ImmutableList<InventoryId> retrieveOtherInventoryIdsForHU(@NonNull final HuId huId, @NonNull final InventoryId knownInventoryId)
+	{
+		return inventoryService.retrieveAllLinesForHU(huId)
 				.stream()
 				.map(line -> InventoryId.ofRepoId(line.getM_Inventory_ID()))
 				.filter(inventoryId -> !InventoryId.equals(inventoryId, knownInventoryId))
 				.distinct()
 				.collect(ImmutableList.toImmutableList());
-		assertThat(otherInventoryIds).as("M_Inventory_IDs (other than %s) referencing M_HU %s", knownInventoryId, huId).hasSize(1);
-
-		inventoryTable.put(newInventoryIdentifier, InterfaceWrapperHelper.load(otherInventoryIds.get(0).getRepoId(), I_M_Inventory.class));
 	}
 
 	/**
