@@ -11,10 +11,13 @@ import io.cucumber.java.en.And;
 import io.cucumber.java.en.Then;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.adempiere.ad.trx.api.ITrx;
+import org.adempiere.exceptions.AdempiereException;
 import org.compiere.model.I_M_Warehouse;
 import org.compiere.util.DB;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -43,9 +46,11 @@ public class Report_Saldobilanz_StepDef
 
 	@NonNull private final M_Warehouse_StepDefData warehouseTable;
 
-	private ImmutableMap<String, BigDecimal> rememberedBalances;
+	@Nullable private ImmutableMap<String, BigDecimal> rememberedBalances;
 
 	/**
+	 * Waits until the {@code Fact_Acct_Log} rows that exist now are processed, then remembers the balance ({@code SameYearSum}) of every account of the report.
+	 *
 	 * @cucumber.stepdef
 	 * @cucumber.depends StepDefData: M_Warehouse_StepDefData
 	 * @cucumber.example
@@ -84,23 +89,44 @@ public class Report_Saldobilanz_StepDef
 			@NonNull final String warehouseIdentifier,
 			@NonNull final DataTable dataTable) throws InterruptedException
 	{
-		assertThat(rememberedBalances).as("Saldobilanz remembered before").isNotNull();
+		final ImmutableMap<String, BigDecimal> remembered = rememberedBalances;
+		assertThat(remembered).as("Saldobilanz remembered before").isNotNull();
 
 		final Map<String, BigDecimal> expectedChanges = new HashMap<>();
-		DataTableRows.of(dataTable).forEach(row -> expectedChanges.put(row.getAsString("Account"), row.getAsBigDecimal("Change")));
+		DataTableRows.of(dataTable).forEach(row -> {
+			final String account = row.getAsString("Account");
+			if (expectedChanges.put(account, row.getAsBigDecimal("Change")) != null)
+			{
+				throw new AdempiereException("Account " + account + " is listed more than once in the table");
+			}
+		});
 
 		final ImmutableList<String> accounts = ImmutableList.copyOf(expectedChanges.keySet());
 		final AtomicReference<Map<String, BigDecimal>> actualChangesRef = new AtomicReference<>(ImmutableMap.of());
 		StepDefUtil.tryAndWait(
 				timeoutSec,
 				1000,
-				() -> {
-					final Map<String, BigDecimal> actualChanges = computeChanges(retrieveBalances(LocalDate.parse(date), warehouseIdentifier), accounts);
-					actualChangesRef.set(actualChanges);
-					return isMatching(actualChanges, expectedChanges);
-				},
+				() -> pollChanges(remembered, LocalDate.parse(date), warehouseIdentifier, accounts, expectedChanges, actualChangesRef),
 				// on timeout: fail with the per-account detail instead of a generic timeout message
 				() -> assertChanges(actualChangesRef.get(), expectedChanges));
+	}
+
+	/**
+	 * Reads the report and keeps the changes since {@code remembered} in {@code actualChangesRef} for the failure message.
+	 *
+	 * @return whether every expected change is reached
+	 */
+	private boolean pollChanges(
+			@NonNull final ImmutableMap<String, BigDecimal> remembered,
+			@NonNull final LocalDate date,
+			@NonNull final String warehouseIdentifier,
+			@NonNull final List<String> accounts,
+			@NonNull final Map<String, BigDecimal> expectedChanges,
+			@NonNull final AtomicReference<Map<String, BigDecimal>> actualChangesRef)
+	{
+		final Map<String, BigDecimal> actualChanges = computeChanges(remembered, retrieveBalances(date, warehouseIdentifier), accounts);
+		actualChangesRef.set(actualChanges);
+		return isMatching(actualChanges, expectedChanges);
 	}
 
 	private static void assertChanges(@NonNull final Map<String, BigDecimal> actualChanges, @NonNull final Map<String, BigDecimal> expectedChanges)
@@ -126,20 +152,22 @@ public class Report_Saldobilanz_StepDef
 		StepDefUtil.tryAndWait(
 				120,
 				500,
-				() -> DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COUNT(1) FROM Fact_Acct_Log WHERE Fact_Acct_Log_ID <= ?", lastLogId) == 0,
-				() -> {});
+				() -> DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COUNT(1) FROM Fact_Acct_Log WHERE Fact_Acct_Log_ID <= ?", lastLogId) == 0);
 	}
 
 	/**
 	 * @return the change per account since remembered; an account that is neither remembered nor returned by the report now has no entry
 	 */
-	private Map<String, BigDecimal> computeChanges(@NonNull final ImmutableMap<String, BigDecimal> balances, @NonNull final List<String> accounts)
+	private static Map<String, BigDecimal> computeChanges(
+			@NonNull final ImmutableMap<String, BigDecimal> remembered,
+			@NonNull final ImmutableMap<String, BigDecimal> balances,
+			@NonNull final List<String> accounts)
 	{
 		final Map<String, BigDecimal> changes = new HashMap<>();
 		for (final String account : accounts)
 		{
 			final BigDecimal now = balances.get(account);
-			final BigDecimal before = rememberedBalances.get(account);
+			final BigDecimal before = remembered.get(account);
 			if (now == null && before == null)
 			{
 				continue;
@@ -151,7 +179,10 @@ public class Report_Saldobilanz_StepDef
 
 	private static boolean isMatching(@NonNull final Map<String, BigDecimal> actual, @NonNull final Map<String, BigDecimal> expected)
 	{
-		return expected.entrySet().stream().allMatch(e -> actual.get(e.getKey()) != null && actual.get(e.getKey()).compareTo(e.getValue()) == 0);
+		return expected.entrySet().stream().allMatch(expectedEntry -> {
+			final BigDecimal actualChange = actual.get(expectedEntry.getKey());
+			return actualChange != null && actualChange.compareTo(expectedEntry.getValue()) == 0;
+		});
 	}
 
 	private ImmutableMap<String, BigDecimal> retrieveBalances(@NonNull final LocalDate date, @NonNull final String warehouseIdentifier)
@@ -159,11 +190,24 @@ public class Report_Saldobilanz_StepDef
 		final I_M_Warehouse warehouse = StepDefDataIdentifier.ofString(warehouseIdentifier).lookupNotNullIn(warehouseTable);
 
 		final Map<String, BigDecimal> balances = new HashMap<>();
-		DB.retrieveRowsOutOfTrx(
-						SQL_SELECT,
-						ImmutableList.of(Timestamp.valueOf(date.atStartOfDay()), warehouse.getAD_Org_ID()),
-						rs -> new Object[] { rs.getString("namevalue"), rs.getBigDecimal("sameyearsum") })
-				.forEach(row -> balances.merge((String)row[0], row[1] != null ? (BigDecimal)row[1] : BigDecimal.ZERO, BigDecimal::add));
+		for (final AccountBalance row : DB.retrieveRowsOutOfTrx(
+				SQL_SELECT,
+				ImmutableList.of(Timestamp.valueOf(date.atStartOfDay()), warehouse.getAD_Org_ID()),
+				rs -> new AccountBalance(rs.getString("namevalue"), coalesce(rs.getBigDecimal("sameyearsum"), BigDecimal.ZERO))))
+		{
+			// the report CROSS JOINs C_AcctSchema: two schemas of the org give two rows per account, which must not be mixed up
+			if (balances.put(row.getAccount(), row.getBalance()) != null)
+			{
+				throw new AdempiereException("Saldobilanz returned more than one row for account " + row.getAccount());
+			}
+		}
 		return ImmutableMap.copyOf(balances);
+	}
+
+	@Value
+	private static class AccountBalance
+	{
+		@NonNull String account;
+		@NonNull BigDecimal balance;
 	}
 }

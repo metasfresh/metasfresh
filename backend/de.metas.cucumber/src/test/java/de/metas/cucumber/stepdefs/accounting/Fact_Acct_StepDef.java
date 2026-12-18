@@ -21,6 +21,8 @@ import de.metas.cucumber.stepdefs.pporder.PP_Order_StepDefData;
 import de.metas.cucumber.stepdefs.util.IdentifiersResolver;
 import de.metas.money.MoneyService;
 import de.metas.organization.IOrgDAO;
+import de.metas.organization.InstantAndOrgId;
+import de.metas.organization.OrgId;
 import de.metas.product.ProductId;
 import de.metas.tax.api.ITaxDAO;
 import de.metas.uom.IUOMDAO;
@@ -42,7 +44,6 @@ import org.eevolution.api.PPOrderId;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 
 import static de.metas.cucumber.stepdefs.accounting.AccountingCucumberHelper.newFactAcctBalanceValidator;
@@ -395,7 +396,7 @@ public class Fact_Acct_StepDef
 	}
 
 	/**
-	 * Asserts that each given document has postings and that all of its {@code Fact_Acct} rows are dated ({@code DateAcct}, in the time zone of the main org)
+	 * Asserts that each given document has postings and that all of its {@code Fact_Acct} rows are dated ({@code DateAcct}, in the time zone of the record's organisation)
 	 * on or before the given date, e.g. that a year-end count is accounted in the old year.
 	 *
 	 * @cucumber.example
@@ -410,7 +411,6 @@ public class Fact_Acct_StepDef
 		AccountingCucumberHelper.waitUtilPosted(recordRefs);
 
 		final LocalDate lastDate = LocalDate.parse(lastDateAcct);
-		final ZoneId orgTimeZone = orgDAO.getTimeZone(StepDefConstants.ORG_ID);
 		final ImmutableListMultimap<TableRecordReference, I_Fact_Acct> recordsByDocument = factAcctDAO
 				.list(recordRefs.stream().map(recordRef -> FactAcctQuery.builder().recordRef(recordRef).build()).collect(ImmutableList.toImmutableList()))
 				.stream()
@@ -421,7 +421,7 @@ public class Fact_Acct_StepDef
 			assertThat(records).as("Fact_Acct records of %s", recordRef).isNotEmpty();
 			for (final I_Fact_Acct record : records)
 			{
-				assertThat(record.getDateAcct().toInstant().atZone(orgTimeZone).toLocalDate())
+				assertThat(InstantAndOrgId.ofTimestamp(record.getDateAcct(), OrgId.ofRepoIdOrAny(record.getAD_Org_ID())).toLocalDate(orgDAO::getTimeZone))
 						.as("DateAcct of Fact_Acct_ID=%s of %s", record.getFact_Acct_ID(), recordRef)
 						.isBeforeOrEqualTo(lastDate);
 			}
