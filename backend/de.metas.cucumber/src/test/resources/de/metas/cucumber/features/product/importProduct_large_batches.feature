@@ -290,7 +290,7 @@ Feature: Product import - one start imports any number of rows in background bat
     And exactly 0 M_Product exist with the value of I_Product "R02"
     And exactly 0 M_Product exist with the value of I_Product "R07"
     And the last import run sent exactly one notification with imported rows 6, failed rows 6, created 6, updated 0
-    # An error text of an import starts with "ERR=": none of the 6 imported rows carries one.
+    # Each error segment of an import is prefixed with "ERR=": none of the 6 imported rows carries one.
     And validate I_Product:
       | Identifier | I_ErrorMsg_NotContains |
       | R01        | ERR=                   |
