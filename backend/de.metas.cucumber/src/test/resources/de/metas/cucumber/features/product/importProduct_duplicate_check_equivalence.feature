@@ -50,8 +50,14 @@ Feature: Product import - the duplicate checks flag the rows that the correlated
       | cl_0       | org_1                | 0            | IMP_DC_CLI     | 4012345734807 | bp_dc                    | IMP_DC_VPN_6    |                          |               |       | N            |
       | cl0_a      | org_1                | 0            | IMP_DC_CL0     | 4012345734808 | bp_dc                    | IMP_DC_VPN_7    |                          |               |       | N            |
       | cl0_b      | org_1                | 0            | IMP_DC_CL0     | 4012345734808 | bp_dc                    | IMP_DC_VPN_7    |                          |               |       | N            |
+      # NULL vendor product number with a business partner: never flagged by the vendor check, the search key pair still is
+      | vn_1       | org_1                |              | IMP_DC_VNN     |               | bp_dc                    |                 |                          |               |       | N            |
+      | vn_2       | org_1                |              | IMP_DC_VNN     |               | bp_dc                    |                 |                          |               |       | N            |
+      # the same search key, UPC and vendor product number, but NULL vs a value in the price list version name: another group
+      | pn_1       | org_1                |              | IMP_DC_PLN     | 4012345734809 | bp_dc                    | IMP_DC_VPN_9    |                          |               |       | N            |
+      | pn_2       | org_1                |              | IMP_DC_PLN     | 4012345734809 | bp_dc                    | IMP_DC_VPN_9    | IMP_DC_PLV               |               |       | N            |
     Then the old and new duplicate checks flag the same I_Product rows
-    And for the Value check the old SQL flags "val_1,val_2,upc_1,upc_2,ven_1,ven_2,nul_1,nul_2,set_1,set_2,cl0_a,cl0_b" and the new SQL flags "val_1,val_2,upc_1,upc_2,ven_1,ven_2,nul_1,nul_2,set_1,set_2,cl0_a,cl0_b"
+    And for the Value check the old SQL flags "val_1,val_2,upc_1,upc_2,ven_1,ven_2,nul_1,nul_2,set_1,set_2,vn_1,vn_2,cl0_a,cl0_b" and the new SQL flags "val_1,val_2,upc_1,upc_2,ven_1,ven_2,nul_1,nul_2,set_1,set_2,vn_1,vn_2,cl0_a,cl0_b"
     And for the UPC check the old SQL flags "upc_1,upc_2,nul_1,nul_2,set_1,set_2,imp_2,cl0_a,cl0_b" and the new SQL flags "upc_1,upc_2,nul_1,nul_2,set_1,set_2,imp_2,cl0_a,cl0_b"
     And for the vendor check the old SQL flags "ven_1,ven_2,nul_1,nul_2,set_1,set_2,imp_2,cl0_a,cl0_b" and the new SQL flags "ven_1,ven_2,nul_1,nul_2,set_1,set_2,imp_2,cl0_a,cl0_b"
 

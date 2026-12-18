@@ -704,7 +704,7 @@ public class MProductImportTableSqlUpdater
 
 	/**
 	 * Predicate (leading {@code AND}) flagging a staging row {@code i} whose organization and search key are shared by
-	 * another not yet imported row of the same client and the same price list version, packing and quantity.
+	 * another active, not yet imported row of the same client and the same price list version, packing and quantity.
 	 */
 	public static String sqlWhereValueNotUnique()
 	{
