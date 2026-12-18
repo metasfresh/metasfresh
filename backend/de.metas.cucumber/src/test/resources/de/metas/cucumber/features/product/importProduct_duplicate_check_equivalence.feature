@@ -65,6 +65,6 @@ Feature: Product import - the duplicate checks flag the rows that the correlated
       | B_U        | org_1                | IMP_DC_INA_U  | 4012345734811 |                          |                 | N        |
       | A_P        | org_1                | IMP_DC_INA_P  |               | bp_dc                    | IMP_DC_VPN_8    | Y        |
       | B_P        | org_1                | IMP_DC_INA_P  |               | bp_dc                    | IMP_DC_VPN_8    | N        |
-    Then for the Value check the old SQL flags "A_V,B_V,A_U,B_U,A_P,B_P" and the new SQL flags "-"
-    And for the UPC check the old SQL flags "A_U,B_U" and the new SQL flags "A_U"
+    Then for the UPC check the old SQL flags "A_U,B_U" and the new SQL flags "A_U"
     And for the vendor check the old SQL flags "A_P,B_P" and the new SQL flags "A_P"
+    And for the Value check the old SQL flags "A_V,B_V,A_U,B_U,A_P,B_P" and the new SQL flags "-"

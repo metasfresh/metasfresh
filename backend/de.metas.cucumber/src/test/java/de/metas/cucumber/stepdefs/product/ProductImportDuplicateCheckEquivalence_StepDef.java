@@ -23,8 +23,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -120,8 +120,8 @@ public class ProductImportDuplicateCheckEquivalence_StepDef
 		{
 			final Set<String> oldFlagged = flaggedByOldSql(check);
 			final Set<String> newFlagged = flaggedByNewSql(check);
-			assertThat(oldFlagged).as("rows flagged by the old %s check (a vacuous pass is no pass)", check.name).isNotEmpty();
-			assertThat(newFlagged).as("rows flagged by the new %s check", check.name).isEqualTo(oldFlagged);
+			assertThat(oldFlagged).as("rows flagged by the old %s check (a vacuous pass is no pass)", check.checkName).isNotEmpty();
+			assertThat(newFlagged).as("rows flagged by the new %s check", check.checkName).isEqualTo(oldFlagged);
 		}
 	}
 
@@ -132,21 +132,21 @@ public class ProductImportDuplicateCheckEquivalence_StepDef
 			@NonNull final String expectedNew)
 	{
 		final Check_ check = Check_.ofName(checkName);
-		assertThat(flaggedByOldSql(check)).as("rows flagged by the old %s check", check.name).isEqualTo(parseIdentifiers(expectedOld));
-		assertThat(flaggedByNewSql(check)).as("rows flagged by the new %s check", check.name).isEqualTo(parseIdentifiers(expectedNew));
+		assertThat(flaggedByOldSql(check)).as("rows flagged by the old %s check", check.checkName).isEqualTo(parseIdentifiers(expectedOld));
+		assertThat(flaggedByNewSql(check)).as("rows flagged by the new %s check", check.checkName).isEqualTo(parseIdentifiers(expectedNew));
 	}
 
 	private Set<String> flaggedByOldSql(@NonNull final Check_ check)
 	{
-		return flagged(check.extraWhere + check.oldPredicate, check);
+		return flagged(check.extraWhere + check.oldPredicate);
 	}
 
 	private Set<String> flaggedByNewSql(@NonNull final Check_ check)
 	{
-		return flagged(check.extraWhere + EXTRA_ACTIVE_ONLY + check.newPredicate.get(), check);
+		return flagged(check.extraWhere + EXTRA_ACTIVE_ONLY + check.newPredicate.get());
 	}
 
-	private Set<String> flagged(@NonNull final String whereClause, @NonNull final Check_ check)
+	private Set<String> flagged(@NonNull final String whereClause)
 	{
 		Check.assumeNotEmpty(iProductIdByIdentifier, "the scenario has I_Product rows");
 
@@ -193,29 +193,29 @@ public class ProductImportDuplicateCheckEquivalence_StepDef
 		UPC("UPC", EXTRA_VALUE_AND_UPC, OLD_WHERE_UPC_NOT_UNIQUE, MProductImportTableSqlUpdater::sqlWhereUpcNotUnique),
 		VENDOR("vendor", EXTRA_VENDOR, OLD_WHERE_VENDOR_PRODUCT_NO_NOT_UNIQUE, MProductImportTableSqlUpdater::sqlWhereVendorProductNoNotUnique);
 
-		private final String name;
+		private final String checkName;
 		private final String extraWhere;
 		private final String oldPredicate;
 		private final Supplier<String> newPredicate;
 
-		Check_(final String name, final String extraWhere, final String oldPredicate, final Supplier<String> newPredicate)
+		Check_(final String checkName, final String extraWhere, final String oldPredicate, final Supplier<String> newPredicate)
 		{
-			this.name = name;
+			this.checkName = checkName;
 			this.extraWhere = extraWhere;
 			this.oldPredicate = oldPredicate;
 			this.newPredicate = newPredicate;
 		}
 
-		static Check_ ofName(final String name)
+		static Check_ ofName(final String checkName)
 		{
 			for (final Check_ check : values())
 			{
-				if (check.name.equals(name))
+				if (check.checkName.equals(checkName))
 				{
 					return check;
 				}
 			}
-			throw new IllegalArgumentException("Unknown duplicate check: " + name + " (expected Value, UPC or vendor)");
+			throw new IllegalArgumentException("Unknown duplicate check: " + checkName + " (expected Value, UPC or vendor)");
 		}
 	}
 }
