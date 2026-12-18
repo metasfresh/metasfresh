@@ -3387,6 +3387,7 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    # line 20 covers shipment_B and shipment_C: the INVOIC JSON lists one entry per delivery note (both with Invoice_Line 20)
     Then the metasfresh REST-API responds with
     """
 {
@@ -3397,10 +3398,17 @@ Feature: EDI INVOIC export via postgREST
       "Order_IsPOReferenceBuyerOrderNo": true,
       "Lines": [
         {
+          "Invoice_Line": 10,
           "Order_POReference": "REF-A",
           "Order_IsPOReferenceBuyerOrderNo": true
         },
         {
+          "Invoice_Line": 20,
+          "Order_POReference": "REF-A",
+          "Order_IsPOReferenceBuyerOrderNo": false
+        },
+        {
+          "Invoice_Line": 20,
           "Order_POReference": "REF-A",
           "Order_IsPOReferenceBuyerOrderNo": false
         }
