@@ -1,6 +1,7 @@
 package de.metas.cucumber.stepdefs.accounting;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableListMultimap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.FactAcctQuery;
@@ -410,9 +411,13 @@ public class Fact_Acct_StepDef
 
 		final LocalDate lastDate = LocalDate.parse(lastDateAcct);
 		final ZoneId orgTimeZone = orgDAO.getTimeZone(StepDefConstants.ORG_ID);
+		final ImmutableListMultimap<TableRecordReference, I_Fact_Acct> recordsByDocument = factAcctDAO
+				.list(recordRefs.stream().map(recordRef -> FactAcctQuery.builder().recordRef(recordRef).build()).collect(ImmutableList.toImmutableList()))
+				.stream()
+				.collect(ImmutableListMultimap.toImmutableListMultimap(record -> TableRecordReference.of(record.getAD_Table_ID(), record.getRecord_ID()), record -> record));
 		for (final TableRecordReference recordRef : recordRefs)
 		{
-			final List<I_Fact_Acct> records = factAcctDAO.list(ImmutableList.of(FactAcctQuery.builder().recordRef(recordRef).build()));
+			final List<I_Fact_Acct> records = recordsByDocument.get(recordRef);
 			assertThat(records).as("Fact_Acct records of %s", recordRef).isNotEmpty();
 			for (final I_Fact_Acct record : records)
 			{

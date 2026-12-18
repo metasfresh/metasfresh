@@ -17,6 +17,9 @@ import lombok.RequiredArgsConstructor;
 import org.assertj.core.api.SoftAssertions;
 import org.compiere.SpringContextHolder;
 
+/**
+ * Checks the inventory valuation report ({@link InventoryValuationService}) for one product in one warehouse on a date.
+ */
 @RequiredArgsConstructor
 public class Report_InventoryValue_StepDef
 {
@@ -24,6 +27,26 @@ public class Report_InventoryValue_StepDef
 	@NonNull private final M_Product_StepDefData productTable;
 	@NonNull private final M_Warehouse_StepDefData warehouseTable;
 
+	/**
+	 * Asserts the single report line of each row's product and warehouse on the given date; only the listed optional columns are compared.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Date</b> — (required) accounting date of the report, e.g. 2025-05-05<br>
+	 *   <b>M_Product_ID</b> — (required) identifier of the product<br>
+	 *   <b>M_Warehouse_ID</b> — (required) identifier of the warehouse<br>
+	 *   <b>Qty</b> — (optional)<br>
+	 *   <b>Acct_ExpectedAmt</b>, <b>Acct_CostPrice</b>, <b>Acct_ErrorAmt</b> — (optional) accounted amounts<br>
+	 *   <b>Costing_CostPrice</b>, <b>Costing_ExpectedAmt</b>, <b>Costing_ErrorAmt</b> — (optional) costing amounts<br>
+	 *   <b>InventoryValueAcctAmt</b> — (optional)<br>
+	 * @cucumber.depends StepDefData: M_Product_StepDefData, M_Warehouse_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Then expect inventory valuation report
+	 *   | Date       | M_Product_ID | M_Warehouse_ID | Qty | Acct_ExpectedAmt | Costing_ErrorAmt |
+	 *   | 2025-05-05 | p1           | warehouseStd   | 10  | 100              | 0                |
+	 * </pre>
+	 */
 	@Then("expect inventory valuation report")
 	public void expectInventoryValue(final DataTable dataTable)
 	{

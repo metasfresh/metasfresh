@@ -186,7 +186,7 @@ public class M_Inventory_StepDef
 
 	/**
 	 * Identifies the one {@code M_Inventory}, other than the given one, that references the given {@code M_HU},
-	 * e.g. a draft created by a data import, so that later steps can complete or check it.
+	 * e.g. a draft created by a data import.
 	 * Fails if there is not exactly one such inventory.
 	 *
 	 * @cucumber.stepdef

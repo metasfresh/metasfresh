@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
+import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDefData;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
@@ -20,7 +21,9 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
+import static de.metas.common.util.CoalesceUtil.coalesce;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -86,20 +89,27 @@ public class Report_Saldobilanz_StepDef
 		final Map<String, BigDecimal> expectedChanges = new HashMap<>();
 		DataTableRows.of(dataTable).forEach(row -> expectedChanges.put(row.getAsString("Account"), row.getAsBigDecimal("Change")));
 
-		final long deadline = System.currentTimeMillis() + timeoutSec * 1000L;
-		Map<String, BigDecimal> actualChanges;
-		while (true)
-		{
-			actualChanges = computeChanges(retrieveBalances(LocalDate.parse(date), warehouseIdentifier), ImmutableList.copyOf(expectedChanges.keySet()));
-			if (isMatching(actualChanges, expectedChanges) || System.currentTimeMillis() > deadline)
-			{
-				break;
-			}
-			Thread.sleep(1000);
-		}
+		final ImmutableList<String> accounts = ImmutableList.copyOf(expectedChanges.keySet());
+		final AtomicReference<Map<String, BigDecimal>> actualChangesRef = new AtomicReference<>(ImmutableMap.of());
+		StepDefUtil.tryAndWait(
+				timeoutSec,
+				1000,
+				() -> {
+					final Map<String, BigDecimal> actualChanges = computeChanges(retrieveBalances(LocalDate.parse(date), warehouseIdentifier), accounts);
+					actualChangesRef.set(actualChanges);
+					return isMatching(actualChanges, expectedChanges);
+				},
+				// on timeout: fail with the per-account detail instead of a generic timeout message
+				() -> assertChanges(actualChangesRef.get(), expectedChanges));
+	}
 
+	private static void assertChanges(@NonNull final Map<String, BigDecimal> actualChanges, @NonNull final Map<String, BigDecimal> expectedChanges)
+	{
 		for (final Map.Entry<String, BigDecimal> expected : expectedChanges.entrySet())
 		{
+			assertThat(actualChanges)
+					.as("Saldobilanz contains account %s (an account missing from the report, e.g. a mistyped Account, fails)", expected.getKey())
+					.containsKey(expected.getKey());
 			assertThat(actualChanges.get(expected.getKey()))
 					.as("Saldobilanz change of account %s (all changes: %s)", expected.getKey(), actualChanges)
 					.isEqualByComparingTo(expected.getValue());
@@ -113,22 +123,28 @@ public class Report_Saldobilanz_StepDef
 	private static void waitUntilSummaryIsUpToDate() throws InterruptedException
 	{
 		final int lastLogId = DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COALESCE(MAX(Fact_Acct_Log_ID), 0) FROM Fact_Acct_Log");
-		final long deadline = System.currentTimeMillis() + 120_000L;
-		while (DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COUNT(1) FROM Fact_Acct_Log WHERE Fact_Acct_Log_ID <= ?", lastLogId) > 0)
-		{
-			assertThat(System.currentTimeMillis()).as("Fact_Acct_Log rows up to Fact_Acct_Log_ID=%s processed within 120s", lastLogId).isLessThan(deadline);
-			Thread.sleep(500);
-		}
+		StepDefUtil.tryAndWait(
+				120,
+				500,
+				() -> DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COUNT(1) FROM Fact_Acct_Log WHERE Fact_Acct_Log_ID <= ?", lastLogId) == 0,
+				() -> {});
 	}
 
+	/**
+	 * @return the change per account since remembered; an account that is neither remembered nor returned by the report now has no entry
+	 */
 	private Map<String, BigDecimal> computeChanges(@NonNull final ImmutableMap<String, BigDecimal> balances, @NonNull final List<String> accounts)
 	{
 		final Map<String, BigDecimal> changes = new HashMap<>();
 		for (final String account : accounts)
 		{
-			final BigDecimal now = balances.getOrDefault(account, BigDecimal.ZERO);
-			final BigDecimal before = rememberedBalances.getOrDefault(account, BigDecimal.ZERO);
-			changes.put(account, now.subtract(before));
+			final BigDecimal now = balances.get(account);
+			final BigDecimal before = rememberedBalances.get(account);
+			if (now == null && before == null)
+			{
+				continue;
+			}
+			changes.put(account, coalesce(now, BigDecimal.ZERO).subtract(coalesce(before, BigDecimal.ZERO)));
 		}
 		return changes;
 	}
