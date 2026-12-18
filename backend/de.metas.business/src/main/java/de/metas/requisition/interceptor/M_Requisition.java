@@ -3,6 +3,7 @@ package de.metas.requisition.interceptor;
 import org.adempiere.ad.callout.spi.IProgramaticCalloutProvider;
 import org.adempiere.ad.modelvalidator.annotations.Init;
 import org.adempiere.ad.modelvalidator.annotations.Interceptor;
+import org.adempiere.ad.ui.api.ITabCalloutFactory;
 import org.compiere.model.I_M_Requisition;
 import org.springframework.stereotype.Component;
 
@@ -40,5 +41,9 @@ public class M_Requisition
 		final IProgramaticCalloutProvider registry = Services.get(IProgramaticCalloutProvider.class);
 		registry.registerAnnotatedCallout(new de.metas.requisition.callout.M_Requisition());
 		registry.registerAnnotatedCallout(new de.metas.requisition.callout.M_RequisitionLine());
+
+		Services.get(ITabCalloutFactory.class).registerTabCalloutForTable(
+				I_M_Requisition.Table_Name,
+				de.metas.requisition.callout.M_Requisition_TabCallout.class);
 	}
 }
