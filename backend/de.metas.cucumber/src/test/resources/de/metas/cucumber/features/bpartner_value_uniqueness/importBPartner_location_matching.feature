@@ -3,8 +3,9 @@
 Feature: I_BPartner import matches existing locations by ExternalId and address
   The import pre-step resolves I_BPartner.C_BPartner_Location_ID for rows of an existing partner:
   - first by the row's C_BPartner_Location_ExternalId
-  - then by address (Address1, Address2, City, Postal, Postal_Add, region, country)
-  A location with another ExternalId is never matched by address, even when the address is the same.
+  - then by the C_Location address fields (Address1, Address2, City, Postal, Postal_Add, region, country)
+  The location ExternalId identifies the location: a location with another ExternalId is never matched on the address fields,
+  even when its C_Location has the same address fields.
 
   Background:
     Given infrastructure and metasfresh are running
@@ -38,10 +39,11 @@ Feature: I_BPartner import matches existing locations by ExternalId and address
 # ###############################################################################################################################################
 # ###############################################################################################################################################
   @from:cucumber
-  Scenario: a row whose ExternalId is the location's ExternalId padded with spaces is matched to that location
+  Scenario: a row whose ExternalId is the location's ExternalId padded with spaces is matched to that location, not to an older location without ExternalId at the same address
     Given metasfresh contains C_BPartner_Locations:
-      | Identifier   | C_BPartner_ID | ExternalId | C_Country_ID | Address1           | Address2 | City | Postal | Postal_Add | C_Region_ID         |
-      | mainLocation | customer      | MAIN       | DE           | Industriestraße 12 | Tor 2    | Köln | 50735  | 1001       | Nordrhein-Westfalen |
+      | Identifier      | C_BPartner_ID | GLN           | ExternalId | C_Country_ID | Address1           | Address2 | City | Postal | Postal_Add | C_Region_ID         |
+      | noExternalIdLoc | customer      | 4012345000016 |            | DE           | Industriestraße 12 | Tor 2    | Köln | 50735  | 1001       | Nordrhein-Westfalen |
+      | mainLocation    | customer      | 4012345000023 | MAIN       | DE           | Industriestraße 12 | Tor 2    | Köln | 50735  | 1001       | Nordrhein-Westfalen |
     And metasfresh contains I_BPartner:
       | Identifier | C_BPartner_ID | IsCustomer | C_BPartner_Location_ExternalId | Address1           | Address2 | City | Postal | Postal_Add | RegionName          | CountryCode |
       | paddedRow  | customer      | Y          | MAIN                           | Industriestraße 12 | Tor 2    | Köln | 50735  | 1001       | Nordrhein-Westfalen | DE          |

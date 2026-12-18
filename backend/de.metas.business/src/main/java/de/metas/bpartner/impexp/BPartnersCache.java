@@ -121,9 +121,9 @@ final class BPartnersCache
 		}
 
 		/**
-		 * @param externalId the import row's location ExternalId; when set, only a location without ExternalId or with this ExternalId matches:
-		 *                   a row whose ExternalId belongs to no location yet is another location, even when its address is the same
-		 *                   (e.g. a ship-to address equal to the main address).
+		 * @param externalId the import row's location ExternalId, which identifies the location. Several locations may have C_Locations with the
+		 *                   same address fields of the matching key (e.g. a ship-to equal to the main address); when set, only a location
+		 *                   without ExternalId or with this ExternalId matches.
 		 */
 		public Optional<I_C_BPartner_Location> getFirstBPLocationMatching(
 				@NonNull final BPartnerLocationMatchingKey matchingKey,

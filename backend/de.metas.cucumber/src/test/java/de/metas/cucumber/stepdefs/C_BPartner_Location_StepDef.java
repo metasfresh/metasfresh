@@ -90,7 +90,7 @@ public class C_BPartner_Location_StepDef
 	 *   <b>GLN</b> — (optional) the location's GLN; also the key of the upsert<br>
 	 *   <b>ExternalId</b> — (optional) the location's external identifier (e.g. the ID an import file uses for it)<br>
 	 *   <b>IsShipTo</b>, <b>IsShipToDefault</b>, <b>IsBillTo</b>, <b>IsBillToDefault</b>, <b>IsRemitTo</b> — (optional) location flags<br>
-	 *   <b>C_Location_ID</b> — (optional, identifier-ref) existing address; when omitted, a new address is created from the columns below<br>
+	 *   <b>C_Location_ID.Identifier</b> — (optional, identifier-ref) existing C_Location; when omitted, a new address is created from the columns below<br>
 	 *   <b>C_Country_ID</b> — (optional) country code of the new address; defaults to the test default country<br>
 	 *   <b>Address1</b>..<b>Address4</b>, <b>City</b>, <b>Postal</b>, <b>Postal_Add</b> — (optional) fields of the new address<br>
 	 *   <b>C_Region_ID</b> — (optional) name of a region of the new address' country (e.g. {@code Nordrhein-Westfalen})<br>
