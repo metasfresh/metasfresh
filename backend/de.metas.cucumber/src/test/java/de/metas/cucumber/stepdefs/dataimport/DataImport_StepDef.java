@@ -6,6 +6,7 @@ import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.context.TestContext;
+import de.metas.cucumber.stepdefs.data_import.ImportRun_StepDef;
 import de.metas.impexp.DataImportRequest;
 import de.metas.impexp.DataImportResult;
 import de.metas.impexp.DataImportService;
@@ -54,6 +55,7 @@ public class DataImport_StepDef
 	@NonNull private final AD_ImpFormat_StepDefData impFormatTable;
 	@NonNull private final C_DataImport_StepDefData dataImportTable;
 	@NonNull private final TestContext restTestContext;
+	@NonNull private final ImportRun_StepDef importRun;
 
 	/** The parameters of the import process for the next data import of this scenario; see {@link #the_next_data_import_has_the_parameters(DataTable)}. */
 	@Nullable private Params nextImportParameters;
@@ -230,6 +232,47 @@ public class DataImport_StepDef
 	 *   """
 	 * </pre>
 	 */
+	/**
+	 * Imports the CSV like the REST endpoint does when it is called to run in the background: the import records are
+	 * only validated and then scheduled, not imported in the calling thread (the endpoint's {@code runSynchronous=false}).
+	 * Unlike {@link #the_following_CSV_is_imported_via_data_import_config(String, String)} it does not require the upload
+	 * to be free of errors: an upload with invalid rows is a case of its own.
+	 * <p>
+	 * The step takes the marks of the import run (see {@link ImportRun_StepDef}) before the upload and returns when
+	 * the run is finished, so that the run steps ({@code the last import run ...}) can assert on it.
+	 */
+	@When("the following CSV is imported in background via data import config {string}:")
+	public void the_following_CSV_is_imported_in_background_via_data_import_config(
+			@NonNull final String configIdentifierStr,
+			@NonNull final String csvContent) throws InterruptedException
+	{
+		final StepDefDataIdentifier configIdentifier = StepDefDataIdentifier.ofString(configIdentifierStr);
+		final I_C_DataImport config = configIdentifier.lookupNotNullIn(dataImportTable);
+		final DataImportConfigId configId = DataImportConfigId.ofRepoId(config.getC_DataImport_ID());
+		final I_AD_ImpFormat format = InterfaceWrapperHelper.load(config.getAD_ImpFormat_ID(), I_AD_ImpFormat.class);
+		final String importTableName = adTableDAO.retrieveTableName(format.getAD_Table_ID());
+
+		final ByteArrayResource csvResource = new ByteArrayResource(csvContent.getBytes(StandardCharsets.UTF_8));
+		final Params additionalParameters = nextImportParameters != null ? nextImportParameters : Params.EMPTY;
+		nextImportParameters = null;
+
+		importRun.resetMarks();
+
+		dataImportService.importDataFromResource(DataImportRequest.builder()
+				.data(csvResource)
+				.dataImportConfigId(configId)
+				.clientId(StepDefConstants.CLIENT_ID)
+				.orgId(StepDefConstants.ORG_ID)
+				.userId(UserId.METASFRESH)
+				.completeDocuments(false)
+				.processImportRecordsSynchronously(false)
+				.stopOnFirstError(true)
+				.additionalParameters(additionalParameters)
+				.build());
+
+		importRun.waitUntilRunFinished(ImportRun_StepDef.DEFAULT_TIMEOUT_SECONDS, importTableName);
+	}
+
 	@When("the following CSV with REST context variables is imported via data import config {string}:")
 	public void the_following_CSV_with_context_variables_is_imported_via_data_import_config(
 			@NonNull final String configIdentifierStr,

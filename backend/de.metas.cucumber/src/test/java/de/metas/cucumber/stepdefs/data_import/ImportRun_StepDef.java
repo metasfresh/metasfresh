@@ -44,19 +44,21 @@ public class ImportRun_StepDef
 
 	private static final long POLL_INTERVAL_MS = 2_000;
 	private static final long PROGRESS_LOG_INTERVAL_MS = 60_000;
-	static final int DEFAULT_TIMEOUT_SECONDS = 120;
+	public static final int DEFAULT_TIMEOUT_SECONDS = 120;
 
 	private final ObjectMapper jsonMapper = new ObjectMapper();
 
 	private int lastWorkPackageId = 0;
 	private int lastNoteId = 0;
+	private int lastInventoryId = 0;
 
-	/** Remembers the current max ids of work packages and notes; everything created later belongs to the run to be started. */
+	/** Remembers the current max ids of work packages, notes and inventory documents; everything created later belongs to the run to be started. */
 	@Given("the import run marks are reset")
 	public void resetMarks()
 	{
 		lastWorkPackageId = DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COALESCE(MAX(C_Queue_WorkPackage_ID), 0) FROM C_Queue_WorkPackage");
 		lastNoteId = DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COALESCE(MAX(AD_Note_ID), 0) FROM AD_Note");
+		lastInventoryId = DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COALESCE(MAX(M_Inventory_ID), 0) FROM M_Inventory");
 	}
 
 	/**
@@ -178,6 +180,36 @@ public class ImportRun_StepDef
 	{
 		assertThat(countImportWorkPackages())
 				.as("import work packages created since the last mark")
+				.isEqualTo(expectedCount);
+	}
+
+	/**
+	 * Every import work package of the run carries its row limit as the parameter {@code Limit} (0 = no limit).
+	 */
+	@Then("the last import run's work packages have parameter Limit {int}")
+	public void assertWorkPackageLimit(final int expectedLimit)
+	{
+		final List<Integer> limits = DB.retrieveRowsOutOfTrx(
+				"SELECT COALESCE((SELECT p.P_Number FROM C_Queue_WorkPackage_Param p"
+						+ " WHERE p.C_Queue_WorkPackage_ID=wp.C_Queue_WorkPackage_ID AND p.ParameterName='Limit'), -1)::int" // -1 = no such parameter
+						+ " FROM " + FROM_IMPORT_WORKPACKAGES
+						+ " ORDER BY wp.C_Queue_WorkPackage_ID",
+				ImmutableList.<Object>of(lastWorkPackageId),
+				rs -> rs.getInt(1));
+		assertThat(limits)
+				.as("parameter Limit of the import work packages since the last mark (%s work packages in all)", countImportWorkPackages())
+				.isNotEmpty()
+				.hasSize(countImportWorkPackages())
+				.containsOnly(expectedLimit);
+	}
+
+	@Then("the last import run created {int} M_Inventory documents")
+	public void assertInventoryCount(final int expectedCount)
+	{
+		assertThat(DB.getSQLValueEx(ITrx.TRXNAME_None,
+				"SELECT COUNT(1) FROM M_Inventory WHERE M_Inventory_ID>? AND AD_Client_ID=?",
+				lastInventoryId, StepDefConstants.CLIENT_ID.getRepoId()))
+				.as("M_Inventory documents created since the last mark")
 				.isEqualTo(expectedCount);
 	}
 
