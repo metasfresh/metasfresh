@@ -84,8 +84,9 @@ public class M_Product_PlanningSchema_StepDef
 		final I_M_Product_PlanningSchema schema = row.getAsIdentifier("M_Product_PlanningSchema_Identifier").lookupNotNullIn(planningSchemaTable);
 		final int schemaId = schema.getM_Product_PlanningSchema_ID();
 		final int matchingPlannings = DB.getSQLValueEx(ITrx.TRXNAME_None,
-				"SELECT COUNT(1) FROM PP_Product_Planning WHERE M_Product_ID=? AND M_Product_PlanningSchema_ID=? AND AD_Org_ID=? AND IsPurchased=? AND IsActive='Y'",
-				productId, schemaId, schema.getAD_Org_ID(), schema.getIsPurchased());
+				"SELECT COUNT(1) FROM PP_Product_Planning WHERE M_Product_ID=? AND M_Product_PlanningSchema_ID=? AND AD_Org_ID=? AND IsActive='Y'"
+						+ " AND IsPurchased=(SELECT s.IsPurchased FROM M_Product_PlanningSchema s WHERE s.M_Product_PlanningSchema_ID=?)", // compared in SQL: the schema's DB default 'N' applies when the step sets none
+				productId, schemaId, schema.getAD_Org_ID(), schemaId);
 		assertThat(matchingPlannings)
 				.as("active PP_Product_Planning rows of M_Product_ID=%s (I_Product[%s]) from M_Product_PlanningSchema_ID=%s with the schema's org and IsPurchased",
 					productId, iProductIdentifier, schemaId)
