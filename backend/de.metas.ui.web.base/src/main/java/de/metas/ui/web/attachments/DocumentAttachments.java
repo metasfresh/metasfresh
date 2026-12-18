@@ -258,8 +258,7 @@ final class DocumentAttachments
 			throw new EntityNotFoundException(id.toJson());
 		}
 
-		return attachmentEntryService.getByIdIfExists(attachmentEntryId)
-				.filter(entry -> entry.getLinkedRecords().contains(recordRef))
+		return attachmentEntryService.getByIdAndReferencedRecord(attachmentEntryId, recordRef)
 				.orElseThrow(() -> new EntityNotFoundException(id.toJson()));
 	}
 
