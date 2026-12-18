@@ -278,7 +278,6 @@ public class DataImport_StepDef
 				.isNotNull();
 	}
 
-
 	/**
 	 * Like {@link #the_following_CSV_is_imported_via_data_import_config(String, String)}, but first replaces each
 	 * {@code @name@} token of the CSV with the REST context variable of that name, as the REST steps do for their payloads.
