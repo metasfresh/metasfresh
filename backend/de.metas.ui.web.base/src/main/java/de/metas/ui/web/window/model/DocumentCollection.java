@@ -252,7 +252,7 @@ public class DocumentCollection
 	 */
 	public void assertCanViewRootDocument(@NonNull final DocumentPath documentPath)
 	{
-		// check the window access first, so that the answer does not depend on whether the record exists
+		// check the window access first
 		DocumentPermissionsHelper.assertWindowReadAccess(documentPath, UserSession.getCurrentPermissions());
 
 		final Document rootDocument = getOrLoadDocument(DocumentKey.ofRootDocumentPath(documentPath.getRootDocumentPath()));

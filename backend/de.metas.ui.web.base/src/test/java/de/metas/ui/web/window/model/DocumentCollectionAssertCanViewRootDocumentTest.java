@@ -68,6 +68,11 @@ class DocumentCollectionAssertCanViewRootDocumentTest
 	@BeforeEach
 	void beforeEach() throws Exception
 	{
+		// capture the previous value first, so that afterEach never overwrites it with null if the setup fails midway
+		final Field staticUserSession = UserSession.class.getDeclaredField("_staticUserSession");
+		staticUserSession.setAccessible(true);
+		previousStaticUserSession = staticUserSession.get(null);
+
 		AdempiereTestHelper.get().init();
 
 		rolePermLoggingBL = mock(IRolePermLoggingBL.class);
@@ -83,9 +88,6 @@ class DocumentCollectionAssertCanViewRootDocumentTest
 
 		// UserSession.getCurrentPermissions() resolves the session through a static cache and requires a web thread.
 		// Note: mutating this static field is not parallel-safe.
-		final Field staticUserSession = UserSession.class.getDeclaredField("_staticUserSession");
-		staticUserSession.setAccessible(true);
-		previousStaticUserSession = staticUserSession.get(null);
 		staticUserSession.set(null, userSession);
 		RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
 
