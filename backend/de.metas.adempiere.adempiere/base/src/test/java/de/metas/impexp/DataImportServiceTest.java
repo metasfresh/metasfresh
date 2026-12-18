@@ -3,20 +3,13 @@ package de.metas.impexp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.concurrent.atomic.AtomicInteger;
-import org.adempiere.exceptions.AdempiereException;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mockito;
-import de.metas.impexp.processing.ImportRunTotals;
-import de.metas.notification.INotificationBL;
-import de.metas.notification.UserNotificationRequest;
-import de.metas.util.Services;
-
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.OptionalInt;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.service.ClientId;
 import org.adempiere.test.AdempiereTestHelper;
 import org.adempiere.util.api.Params;
@@ -24,6 +17,8 @@ import org.compiere.model.I_I_Product;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.springframework.core.io.ByteArrayResource;
 
 import com.google.common.collect.ImmutableList;
@@ -31,8 +26,12 @@ import com.google.common.collect.ImmutableList;
 import de.metas.impexp.parser.ImpDataCell;
 import de.metas.impexp.parser.ImpDataLine;
 import de.metas.impexp.processing.ImportProcessResult;
+import de.metas.impexp.processing.ImportRunTotals;
+import de.metas.notification.INotificationBL;
+import de.metas.notification.UserNotificationRequest;
 import de.metas.organization.OrgId;
 import de.metas.user.UserId;
+import de.metas.util.Services;
 
 /*
  * #%L
@@ -303,6 +302,9 @@ public class DataImportServiceTest
 					.isInstanceOf(AdempiereException.class)
 					.hasMessageContaining("Import run stopped and the database is unreachable")
 					.hasMessageContaining("connection refused");
+
+			// case B: no notification at all
+			Mockito.verify(notificationBL, Mockito.never()).send(Mockito.any(UserNotificationRequest.class));
 		}
 
 		@Test
@@ -320,6 +322,9 @@ public class DataImportServiceTest
 					.isInstanceOf(AdempiereException.class)
 					.hasMessageContaining("Import run stopped and the database is unreachable")
 					.hasMessageContaining("connection lost");
+
+			// the stop notification went out first, then the post-send check failed
+			Mockito.verify(notificationBL, Mockito.times(1)).send(Mockito.any(UserNotificationRequest.class));
 		}
 
 		@Test
