@@ -100,8 +100,10 @@ import static org.compiere.model.MakeUniqueLocationNameCommand.BPARTNER_LOCATION
 
 		if (bpartnerLocation == null)
 		{
+			// match on the address fields, but not a location with another ExternalId (see BPartnersCache.BPartner.getFirstBPLocationMatching)
 			final BPartnerLocationMatchingKey bpLocationMatchingKey = BPartnerLocationMatchingKey.of(importRecord);
-			bpartnerLocation = bpartner.getFirstBPLocationMatching(bpLocationMatchingKey).orElse(null);
+			bpartnerLocation = bpartner.getFirstBPLocationMatching(bpLocationMatchingKey, importRecord.getC_BPartner_Location_ExternalId())
+					.orElse(null);
 		}
 
 		if (bpartnerLocation != null)
