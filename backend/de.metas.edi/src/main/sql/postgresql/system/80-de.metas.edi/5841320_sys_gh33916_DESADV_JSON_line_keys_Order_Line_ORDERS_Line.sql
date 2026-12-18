@@ -311,7 +311,7 @@ BEGIN
         ORDER BY iol_inner.m_inoutline_id
         LIMIT 1
         ) iol ON TRUE
-        -- Resolve OrderLine / Order context DIRECTLY from edi_desadvline -> c_orderline
+        -- Resolve Order_Line / ORDERS_Line / Order context DIRECTLY from edi_desadvline -> c_orderline
         -- (not via iol). For unshipped desadv lines, iol is NULL but c_orderline still
         -- exists and we must still expose its line number / order header in the JSON
         -- (test scenario "DESADV export includes unshipped order lines in

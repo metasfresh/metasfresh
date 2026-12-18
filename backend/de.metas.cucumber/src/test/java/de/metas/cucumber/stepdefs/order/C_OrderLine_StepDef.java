@@ -147,6 +147,16 @@ public class C_OrderLine_StepDef
 	@NonNull private final C_Project_StepDefData projectTable;
 	@NonNull private final C_Order_CompensationGroup_StepDefData compGroupTable;
 
+	/**
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <ul>
+	 *     <li>{@code C_OrderLine_ID} — required, identifier under which the line is registered</li>
+	 *     <li>{@code OPT.ExternalSeqNo} — optional, sets {@code C_OrderLine.ExternalSeqNo}, i.e. the line
+	 *         number of the incoming ORDERS message</li>
+	 *     <li>{@code OPT.ExternalId} — optional, sets {@code C_OrderLine.ExternalId}</li>
+	 *   </ul>
+	 */
 	@Given("metasfresh contains C_OrderLines:")
 	public void metasfresh_contains_c_order_lines(@NonNull final DataTable dataTable)
 	{
