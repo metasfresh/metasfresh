@@ -419,6 +419,31 @@ public class PPOrderCostDifferenceDistributorTest
 			assertThat(distributor.isCostDifferenceLeftAfterDistribution(ppOrderId)).isFalse();
 		}
 
+		@Test
+		void withoutDistribution_mainProductResidualOnly_left()
+		{
+			// main product received at 360 of 450 issued: the residual is on WIP although a distribution would book it
+			givenOrderCosts("450", "360", null);
+
+			assertThat(distributor.isCostDifferenceLeftWithoutDistribution(ppOrderId)).isTrue();
+		}
+
+		@Test
+		void withoutDistribution_coProductResidualOnly_left()
+		{
+			givenOrderCosts("450", "315", "120");
+
+			assertThat(distributor.isCostDifferenceLeftWithoutDistribution(ppOrderId)).isTrue();
+		}
+
+		@Test
+		void withoutDistribution_everythingBalanced_nothingLeft()
+		{
+			givenOrderCosts("450", "315", "135");
+
+			assertThat(distributor.isCostDifferenceLeftWithoutDistribution(ppOrderId)).isFalse();
+		}
+
 		/** Posted state of the order: amounts accumulated as posting does, post-calculation amounts recomputed. */
 		private void givenOrderCosts(final String issuedAmt, final String mainReceivedAmt, @Nullable final String coProductReceivedAmt)
 		{

@@ -549,10 +549,11 @@ class ManufacturingJobServiceTest
 		}
 
 		@Test
-		void mainProductReceivedWithoutHandIssue_notClosed_planningCompleted()
+		void mainProductReceivedWithoutHandIssue_differenceLeft_notClosed_planningCompleted()
 		{
-			// e.g. label-only order: output without raw material issued by hand
+			// e.g. label-only order: output without raw material issued by hand, the receipt is valued above what was issued
 			final ManufacturingJob job = givenJob(1, "6", bomLine(BOMComponentType.Component, BOMComponentIssueMethod.Issue, "0", "0"));
+			when(distributor.isCostDifferenceLeftWithoutDistribution(job.getPpOrderId())).thenReturn(true);
 
 			service.withActivityCompleted(job, lastActivityId(job));
 
@@ -560,6 +561,54 @@ class ManufacturingJobServiceTest
 			verify(ppOrderBL, never()).closeOrder(any());
 			verify(ppOrderBL, times(1)).processPlanning(PPOrderPlanningStatus.COMPLETE, job.getPpOrderId());
 			assertLastActivityCompleted(job);
+		}
+
+		@Test
+		void mainProductReceivedWithoutHandIssue_noDifference_plainClose_posted()
+		{
+			// e.g. repacking order: the receipt is valued at exactly what was issued automatically with it
+			final ManufacturingJob job = givenJob(1, "6", bomLine(BOMComponentType.Packing, BOMComponentIssueMethod.IssueOnlyForReceived, "6", "6"));
+			final I_PP_Cost_Collector receipt = givenCostCollector(job.getPpOrderId(), X_PP_Cost_Collector.COSTCOLLECTORTYPE_MaterialReceipt, X_PP_Cost_Collector.DOCSTATUS_Completed, false);
+			final List<TableRecordReference> postedWhenDeciding = new ArrayList<>();
+			when(distributor.isCostDifferenceLeftWithoutDistribution(job.getPpOrderId())).thenAnswer(invocation -> {
+				postedWhenDeciding.addAll(postedDocuments);
+				return false;
+			});
+
+			service.withActivityCompleted(job, lastActivityId(job));
+
+			// the residual is read from PP_Order_Cost, which only posting fills
+			assertThat(postedWhenDeciding).contains(TableRecordReference.of(I_PP_Order.Table_Name, job.getPpOrderId()), TableRecordReference.of(receipt));
+			verify(distributor, never()).distribute(any());
+			verify(ppOrderBL, times(1)).closeOrder(job.getPpOrderId());
+			assertLastActivityCompleted(job);
+		}
+
+		@Test
+		void noHandIssue_mainProductReceived_postingError_propagates_beforeCloseTrx()
+		{
+			final ManufacturingJob job = givenJob(1, "6", bomLine(BOMComponentType.Packing, BOMComponentIssueMethod.IssueOnlyForReceived, "6", "6"));
+			final PPOrderId ppOrderId = job.getPpOrderId();
+			final I_PP_Order ppOrder = InterfaceWrapperHelper.load(ppOrderId, I_PP_Order.class);
+			ppOrder.setPosted(true);
+			InterfaceWrapperHelper.saveRecord(ppOrder);
+			final I_PP_Cost_Collector receipt = givenCostCollector(ppOrderId, X_PP_Cost_Collector.COSTCOLLECTORTYPE_MaterialReceipt, X_PP_Cost_Collector.DOCSTATUS_Completed, false);
+			postingFailure = new AdempiereException("posting failed");
+
+			assertThatThrownBy(() -> service.withActivityCompleted(job, lastActivityId(job)))
+					.isSameAs(postingFailure);
+
+			final ArgumentCaptor<DocumentPostRequest> loggedError = ArgumentCaptor.forClass(DocumentPostRequest.class);
+			verify(postingLog, times(1)).logPostingError(loggedError.capture(), any());
+			assertThat(loggedError.getValue().getRecord()).isEqualTo(TableRecordReference.of(receipt));
+			verify(distributor, never()).distribute(any());
+			verify(ppOrderBL, never()).closeOrder(any());
+			verify(ppOrderBL, never()).processPlanning(any(), any());
+			assertThat(Services.get(IPPOrderRoutingRepository.class)
+					.getByOrderId(ppOrderId)
+					.getActivityById(job.getActivities().get(0).getOrderRoutingActivityId())
+					.getStatus())
+					.isEqualTo(PPOrderRoutingActivityStatus.NOT_STARTED);
 		}
 
 		@Test
@@ -628,10 +677,11 @@ class ManufacturingJobServiceTest
 		}
 
 		@Test
-		void notClosed_planningAlreadyComplete_planningNotProcessedAgain()
+		void notClosed_differenceLeft_planningAlreadyComplete_planningNotProcessedAgain()
 		{
 			// e.g. the desktop «Verarbeiten» already completed the planning
 			final ManufacturingJob job = givenJob(1, "6", bomLine(BOMComponentType.Component, BOMComponentIssueMethod.Issue, "0", "0"));
+			when(distributor.isCostDifferenceLeftWithoutDistribution(job.getPpOrderId())).thenReturn(true);
 			final I_PP_Order ppOrder = InterfaceWrapperHelper.load(job.getPpOrderId(), I_PP_Order.class);
 			ppOrder.setPlanningStatus(PPOrderPlanningStatus.COMPLETE.getCode());
 			InterfaceWrapperHelper.saveRecord(ppOrder);

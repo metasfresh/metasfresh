@@ -107,7 +107,7 @@ Feature: Finish production on mobile - the order is closed only when no WIP diff
   @Id:S33815_MF_1
   Scenario: Raw material issued by hand, by-product received, no main product: not closed on mobile, settled by Nachberechnung
     # Reference case: 370 kg (KGM) by-product at 0.05 CHF/kg on a by-product line planned with quantity 0, no main product.
-    # Received 0 - issued 450 = CostDifference -450; nothing is settled on mobile.
+    # Main product received 0 - issued 450 = CostDifference -450; nothing is settled on mobile.
     And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |

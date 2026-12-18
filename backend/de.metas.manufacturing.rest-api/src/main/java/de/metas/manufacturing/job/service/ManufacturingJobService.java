@@ -528,12 +528,16 @@ public class ManufacturingJobService
 		// Decided once, outside the transaction: a decision flipping inside a retry attempt would settle on unposted collectors.
 		// Without accounting, or with a costing method that keeps no order costs (e.g. Standard), there is never anything to settle.
 		final I_PP_Order ppOrder = ppOrderBL.getById(ppOrderId);
-		final boolean isSettleWipCostDifference = closeOnFinishDecider.isCostDifferenceTracked(ppOrder)
-				&& closeOnFinishDecider.hasRawMaterialIssuedByHand(ppOrderId);
-		if (isSettleWipCostDifference && closeOnFinishDecider.isCloseOnFinishPossible(ppOrder))
+		final boolean isCostDifferenceTracked = closeOnFinishDecider.isCostDifferenceTracked(ppOrder);
+		final boolean isRawMaterialIssuedByHand = closeOnFinishDecider.hasRawMaterialIssuedByHand(ppOrderId);
+		final boolean isSettleWipCostDifference = isCostDifferenceTracked && isRawMaterialIssuedByHand;
+		final boolean isResidualRead = isRawMaterialIssuedByHand
+				? closeOnFinishDecider.isCloseOnFinishPossible(ppOrder)
+				: closeOnFinishDecider.isMainProductReceived(ppOrder);
+		if (isCostDifferenceTracked && isResidualRead)
 		{
 			// The residual is read from PP_Order_Cost, which only posting fills; asynchronous posting may still be behind.
-			// Not needed for an order that stays open whatever its costs are: nothing is settled for it.
+			// Not needed for an order whose close decision reads no residual: it stays open whatever its costs are, or closes with nothing received.
 			ppOrderPostingService.postOrderAndCostCollectorsIfNotPosted(ppOrderId);
 		}
 

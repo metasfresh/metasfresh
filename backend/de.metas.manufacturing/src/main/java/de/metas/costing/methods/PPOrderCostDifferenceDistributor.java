@@ -156,11 +156,23 @@ public class PPOrderCostDifferenceDistributor
 	public boolean isCostDifferenceLeftAfterDistribution(@NonNull final PPOrderId orderId)
 	{
 		final I_PP_Order order = ppOrdersRepo.getById(orderId);
-		if (isDistributionBooking(order))
-		{
-			return false;
-		}
+		return !isDistributionBooking(order) && isCostDifferenceLeftWithoutDistribution(order);
+	}
 
+	/**
+	 * Whether a main- or co-product residual is on the order's WIP, whether or not {@link #distribute(PPOrderId)} would book it.
+	 * For an order whose finish never settles (no raw material issued by hand), this is what stays on WIP.
+	 * <p>
+	 * Reads {@code PP_Order_Cost}, which only posting fills: post the order and its cost collectors first.
+	 */
+	public boolean isCostDifferenceLeftWithoutDistribution(@NonNull final PPOrderId orderId)
+	{
+		return isCostDifferenceLeftWithoutDistribution(ppOrdersRepo.getById(orderId));
+	}
+
+	private boolean isCostDifferenceLeftWithoutDistribution(@NonNull final I_PP_Order order)
+	{
+		final PPOrderId orderId = PPOrderId.ofRepoId(order.getPP_Order_ID());
 		final AcctSchema acctSchema = getAcctSchema(order);
 		final CostElementId materialCostElementId = getMaterialCostElementId(acctSchema.getCosting().getCostingMethod());
 		final PPOrderCosts orderCosts = ppOrderCostsService.getByOrderId(orderId);

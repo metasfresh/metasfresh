@@ -109,27 +109,52 @@ class PPOrderCloseOnFinishDeciderTest
 	}
 
 	@Test
-	void mainProductReceivedWithoutIssue_staysOpen()
+	void mainProductReceivedWithoutIssue_differenceLeft_staysOpen()
 	{
 		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.Issue, "0"));
+		when(distributor.isCostDifferenceLeftWithoutDistribution(PPOrderId.ofRepoId(order.getPP_Order_ID()))).thenReturn(true);
 
 		assertThat(decider.isCloseOnFinish(order)).isFalse();
 	}
 
 	@Test
-	void mainProductReceived_onlyIssueForReceivedLineIssued_staysOpen()
+	void mainProductReceivedWithoutIssue_noDifference_closes()
+	{
+		// nothing is settled without an issue by hand, so the WIP as it is decides
+		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.Issue, "0"));
+		when(distributor.isCostDifferenceLeftWithoutDistribution(PPOrderId.ofRepoId(order.getPP_Order_ID()))).thenReturn(false);
+
+		assertThat(decider.isCloseOnFinish(order)).isTrue();
+		verify(distributor, never()).isCostDifferenceLeftAfterDistribution(any());
+	}
+
+	@Test
+	void mainProductReceived_onlyIssueForReceivedLineIssued_differenceLeft_staysOpen()
 	{
 		// label-only order: the foil is issued automatically with the receipt, which is not an issue by hand
 		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.IssueOnlyForReceived, "6"));
+		when(distributor.isCostDifferenceLeftWithoutDistribution(PPOrderId.ofRepoId(order.getPP_Order_ID()))).thenReturn(true);
 
 		assertThat(decider.isCloseOnFinish(order)).isFalse();
 	}
 
 	@Test
-	void mainProductReceived_usageVarianceOnly_staysOpen()
+	void mainProductReceived_onlyIssueForReceivedLineIssued_noDifference_closes()
+	{
+		// repacking order: the receipt is valued at exactly what was issued automatically with it
+		final I_PP_Order order = givenOrder("6", rawLine(BOMComponentIssueMethod.IssueOnlyForReceived, "6"));
+		when(distributor.isCostDifferenceLeftWithoutDistribution(PPOrderId.ofRepoId(order.getPP_Order_ID()))).thenReturn(false);
+
+		assertThat(decider.isCloseOnFinish(order)).isTrue();
+		verify(distributor, never()).isCostDifferenceLeftAfterDistribution(any());
+	}
+
+	@Test
+	void mainProductReceived_usageVarianceOnly_differenceLeft_staysOpen()
 	{
 		// the close's usage variance fills QtyDelivered only, never QtyDeliveredActual
 		final I_PP_Order order = givenOrder("6", bomLine(BOMComponentType.Component, BOMComponentIssueMethod.Issue, "30", "0"));
+		when(distributor.isCostDifferenceLeftWithoutDistribution(PPOrderId.ofRepoId(order.getPP_Order_ID()))).thenReturn(true);
 
 		assertThat(decider.isCloseOnFinish(order)).isFalse();
 	}

@@ -95,7 +95,8 @@ public class PPOrderCloseOnFinishDecider
 	 *     <li>no cost difference tracked ({@link #isCostDifferenceTracked(I_PP_Order)}): close</li>
 	 *     <li>nothing received (main, co- or by-product): close - with raw material issued by hand the existing settlement books it to cost of goods sold</li>
 	 *     <li>raw material issued by hand and main product received: close only if the settlement leaves no difference (e.g. no co-product rest)</li>
-	 *     <li>anything else - output without raw material issued by hand, or co-/by-product without main product: do not close</li>
+	 *     <li>main product received without raw material issued by hand: nothing is settled, so close only if no main- or co-product residual is on WIP</li>
+	 *     <li>anything else - co-/by-product or scrap without main product received: do not close</li>
 	 * </ul>
 	 */
 	public boolean isCloseOnFinish(@NonNull final I_PP_Order order)
@@ -111,7 +112,8 @@ public class PPOrderCloseOnFinishDecider
 
 		final PPOrderId orderId = PPOrderId.ofRepoId(order.getPP_Order_ID());
 		return hasRawMaterialIssuedByHand(orderId)
-				&& !costDifferenceDistributor.isCostDifferenceLeftAfterDistribution(orderId);
+				? !costDifferenceDistributor.isCostDifferenceLeftAfterDistribution(orderId)
+				: !costDifferenceDistributor.isCostDifferenceLeftWithoutDistribution(orderId);
 	}
 
 	/**
@@ -131,7 +133,7 @@ public class PPOrderCloseOnFinishDecider
 		return !hasOutput(order, ppOrderBOMBL.getOrderBOMLines(PPOrderId.ofRepoId(order.getPP_Order_ID())));
 	}
 
-	private boolean isMainProductReceived(@NonNull final I_PP_Order order)
+	public boolean isMainProductReceived(@NonNull final I_PP_Order order)
 	{
 		return ppOrderBL.getQuantities(order).getQtyReceived().signum() != 0;
 	}
