@@ -654,3 +654,31 @@ Feature: Product import - one start imports any number of rows in background bat
       | R5         | Y            |
       | R6         | Y            |
     And the last import run sent exactly one notification with imported rows 3, failed rows 0, created 3, updated 0
+
+  # T8 batch derivation (batch size 3): 4 valid active open rows IMP_T8_1..4 in org_1, one row per product (no
+  # extension): batch 1 = 1, 2, 3; batch 2 = 4; final work package. 2 batches + 1 = 3 work packages.
+  # The default product plannings are created once per run (after the last batch), for every product of the run.
+  Scenario: T8 plannings
+    Given metasfresh contains M_Product_PlanningSchema:
+      | Identifier | M_ProductPlanningSchema_Selector | AD_Org_ID.Identifier | IsPurchased |
+      | schema_t8  | N                                | org_1                | Y           |
+    And metasfresh contains I_Product:
+      | Identifier | Value    | AD_Org_ID.Identifier | M_ProductPlanningSchema_Selector |
+      | P1         | IMP_T8_1 | org_1                | N                                |
+      | P2         | IMP_T8_2 | org_1                | N                                |
+      | P3         | IMP_T8_3 | org_1                | N                                |
+      | P4         | IMP_T8_4 | org_1                | N                                |
+    When the ImportProduct process is invoked
+    Then the last import run used 3 import work packages
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | P1         | Y            |
+      | P2         | Y            |
+      | P3         | Y            |
+      | P4         | Y            |
+    And the imported products have PP_Product_Planning:
+      | Identifier | M_Product_PlanningSchema_Identifier |
+      | P1         | schema_t8                           |
+      | P2         | schema_t8                           |
+      | P3         | schema_t8                           |
+      | P4         | schema_t8                           |
