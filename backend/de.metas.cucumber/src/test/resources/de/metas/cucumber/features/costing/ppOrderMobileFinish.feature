@@ -31,6 +31,7 @@ Feature: Finish production on mobile - the order is closed only when no WIP diff
       | mainProd   | PCE      |
       | rawProduct | PCE      |
       | byProd     | PCE      |
+      | kgByProd   | KGM      |
 
     # Raw material stock: 30 PCE at 15 CHF.
     And metasfresh contains single line completed inventories
@@ -40,6 +41,7 @@ Feature: Finish production on mobile - the order is closed only when no WIP diff
       | M_Product_ID | CurrentCostPrice |
       | rawProduct   | 15 CHF           |
       | mainProd     | 15 CHF           |
+      | kgByProd     | 0.05 CHF         |
 
     And metasfresh contains M_HU_PI:
       | M_HU_PI_ID.Identifier | Name   |
@@ -57,15 +59,17 @@ Feature: Finish production on mobile - the order is closed only when no WIP diff
       | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty | ValidFrom  |
       | mainProdItem                       | packTUItem                 | mainProd                | 6   | 2022-01-01 |
       | byProdItem                         | packTUItem                 | byProd                  | 6   | 2022-01-01 |
+      | kgByProdItem                       | packTUItem                 | kgByProd                | 370 | 2022-01-01 |
 
     # The by-product line is planned at quantity 0 (the by-product is not part of the recipe, it just turns up).
     And metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
       | bom        | mainProd                | 2021-01-02 | bomVersion                           |
     And metasfresh contains PP_Product_BOMLines
-      | Identifier | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | ValidFrom  | QtyBatch | ComponentType |
-      | inputLine  | bom                          | rawProduct              | 2021-01-02 | 5        | CO            |
-      | byProdLine | bom                          | byProd                  | 2021-01-02 | 0        | BY            |
+      | Identifier   | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | ValidFrom  | QtyBatch | ComponentType |
+      | inputLine    | bom                          | rawProduct              | 2021-01-02 | 5        | CO            |
+      | byProdLine   | bom                          | byProd                  | 2021-01-02 | 0        | BY            |
+      | kgByProdLine | bom                          | kgByProd                | 2021-01-02 | 0        | BY            |
     And the PP_Product_BOM identified by bom is completed
 
     And load AD_Workflow:
@@ -86,6 +90,7 @@ Feature: Finish production on mobile - the order is closed only when no WIP diff
       | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
       | inputBomLine                   | ppOrder                | rawProduct              | 30           | false           | PCE               | CO            |
       | byProdBomLine                  | ppOrder                | byProd                  | 0            | false           | PCE               | BY            |
+      | kgByProdBomLine                | ppOrder                | kgByProd                | 0            | false           | KGM               | BY            |
     # The operator starts the mobile manufacturing job when production begins.
     And create JsonWFProcessStartRequest for manufacturing and store it in context as request payload:
       | PP_Order_ID.Identifier |
@@ -101,12 +106,12 @@ Feature: Finish production on mobile - the order is closed only when no WIP diff
   @from:cucumber
   @Id:S33815_MF_1
   Scenario: Raw material issued by hand, by-product received, no main product: not closed on mobile, settled by Nachberechnung
-    # Reference case: 370 kg by-product on a zero-planned by-product line, no main product.
+    # Reference case: 370 kg (KGM) by-product at 0.05 CHF/kg on a by-product line planned with quantity 0, no main product.
     # Received 0 - issued 450 = CostDifference -450; nothing is settled on mobile.
     And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | byProdBomLine       | byHU               | N               | 0     | N               | 1     | N               | 6           | byProdItem                         |
+      | ppOrder     | kgByProdBomLine     | kgByHU             | N               | 0     | N               | 1     | N               | 370         | kgByProdItem                       |
     And complete planning for PP_Order:
       | PP_Order_ID.Identifier |
       | ppOrder                |

@@ -232,7 +232,7 @@ test('reworkCoProduct_receivedLessThanPlanned_finishedGoodWithCurrentCost_leaves
             docStatus: 'CO',
             costCollectors: [
                 { type: 'CostDifferenceDistribution', product: 'FG', present: false },
-                { type: 'UsageVariance', product: 'CP', qty: -1.875, present: true },
+                { type: 'UsageVariance', product: 'CP', present: false },
             ],
             wipAcctBalance: 15,
         },

@@ -147,6 +147,19 @@ class PPOrderCloseOnFinishDeciderTest
 	}
 
 	@Test
+	void issuedByHand_mainProductOnlyScrapped_nothingReceived_staysOpen()
+	{
+		// scrap is output: the scrapped main product has to be settled by a responsible person, not written off to cost of goods sold on finish
+		final I_PP_Order order = givenOrder("0", rawLine(BOMComponentIssueMethod.Issue, "30"));
+		order.setQtyScrap(new BigDecimal("6"));
+		InterfaceWrapperHelper.saveRecord(order);
+
+		assertThat(decider.isCloseOnFinish(order)).isFalse();
+		assertThat(decider.isCloseOnFinishPossible(order)).isFalse();
+		verify(distributor, never()).isCostDifferenceLeftAfterDistribution(any());
+	}
+
+	@Test
 	void byProductReceivedWithoutIssue_staysOpen()
 	{
 		final I_PP_Order order = givenOrder("0",
