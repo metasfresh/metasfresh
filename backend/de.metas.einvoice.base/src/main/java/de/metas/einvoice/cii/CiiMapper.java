@@ -145,9 +145,14 @@ public class CiiMapper
 		this.mailService = mailService;
 	}
 
-	/** EN 16931 guideline IDs per invoice format. */
+	// EN 16931 guideline IDs per invoice format.
+	/**
+	 * ZUGFeRD 2.x / Factur-X EN 16931 (COMFORT) profile ID, BT-24. Only this exact value is allowed
+	 * (Factur-X 1.07 code list 1, rule FX-SCH-A-000556); "#compliant#…" / "#conformant#…" suffixes
+	 * belong to other profiles (BASIC, EXTENDED, XRechnung).
+	 */
 	private static final String GUIDELINE_ID_ZUGFERD =
-			"urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:en16931";
+			"urn:cen.eu:en16931:2017";
 	/**
 	 * XRechnung 3.0 CIUS ID — as specified by the KoSIT schematron (xeinkauf.de domain).
 	 * Note: the legacy xoev-de domain is NOT accepted by the KoSIT 3.0 schematron (BR-DE-21).
