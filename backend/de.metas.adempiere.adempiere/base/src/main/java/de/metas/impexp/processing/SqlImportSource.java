@@ -161,7 +161,7 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 	}
 
 	/**
-	 * Partner chain: the first rows in import order. Rows with errors are accepted, because they might have been corrected in the meantime.
+	 * Partner chain: the first rows in import order. Only open ({@code I_IsImported='N'}), active rows; errors are cleared for the main selection before scheduling.
 	 */
 	@NonNull
 	private ImportRecordsSelection createLimitedBatchSelection()

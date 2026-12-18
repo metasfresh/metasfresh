@@ -103,10 +103,11 @@ Feature: Business partner import - one start imports every open row in backgroun
     And the last import run sent exactly one notification with imported rows 0, failed rows 1, created 0, updated 0
 
   # Same data and start as T3b, but the rows are inserted in the opposite order, so the physical order of the table is
-  # the reverse of the key order. A batch takes the rows with the lowest keys, never the first rows of the table:
-  # the first batch is again P1, P1F and P2, so only P1F is flagged. Had the batch taken the first 3 rows of the table
-  # (P6F, P6, P5F), P6F and P5F would be flagged instead and P1F would stay 'N'.
-  Scenario: T3c a batch takes the lowest keys, whatever the physical order of the rows is
+  # the reverse of the import order (AD_Org_ID, BPValue, ...). A batch takes the rows that are lowest in import order
+  # (BPValue order), never the first rows of the table: the first batch is again P1, P1F and P2, so only P1F is flagged.
+  # Had the batch taken the first 3 rows of the table (P6F, P6, P5F), P6F and P5F would be flagged instead and P1F
+  # would stay 'N'.
+  Scenario: T3c a batch follows the BPValue order, whatever the physical order of the rows is
     Given metasfresh contains I_BPartner:
       | Identifier | BPValue    | Name               | IsCustomer | IsVendor | BPContactGreeting    |
       | P6F        | IMP_T3_P6F | IMP_T3 Partner P6F | Y          | N        | IMP_NO_SUCH_GREETING |
