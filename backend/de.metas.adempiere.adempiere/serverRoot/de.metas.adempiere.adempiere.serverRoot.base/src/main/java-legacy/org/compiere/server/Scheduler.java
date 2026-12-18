@@ -413,7 +413,7 @@ public class Scheduler extends AdempiereServer
 
 		// Report
 		final Properties ctx = pi.getCtx();
-		final ReportResultData reportData = pi.getResult().getReportData();
+		final ReportResultData reportData = pi.getResult().getSingleReportData();
 		if (reportData == null)
 		{
 			return "Cannot create Report AD_Process_ID=" + process.getAD_Process_ID() + " - " + process.getName();

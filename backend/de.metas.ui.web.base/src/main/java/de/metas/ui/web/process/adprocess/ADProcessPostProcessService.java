@@ -1,6 +1,7 @@
 package de.metas.ui.web.process.adprocess;
 
 import com.google.common.base.Suppliers;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.document.references.zoom_into.RecordWindowFinder;
 import de.metas.logging.LogManager;
@@ -11,14 +12,19 @@ import de.metas.process.ProcessExecutionResult.RecordsToOpen.OpenTarget;
 import de.metas.process.ProcessExecutionResult.ViewOpenTarget;
 import de.metas.process.ProcessExecutionResult.WebuiViewToOpen;
 import de.metas.process.ProcessInfo;
+import de.metas.process.ProcessResultFile;
 import de.metas.report.ReportResultData;
 import de.metas.ui.web.process.ProcessInstanceResult;
 import de.metas.ui.web.process.ProcessInstanceResult.DisplayQRCodeAction;
+import de.metas.ui.web.process.ProcessInstanceResult.DownloadFileRef;
+import de.metas.ui.web.process.ProcessInstanceResult.DownloadFilesAction;
 import de.metas.ui.web.process.ProcessInstanceResult.OpenIncludedViewAction;
 import de.metas.ui.web.process.ProcessInstanceResult.OpenReportAction;
 import de.metas.ui.web.process.ProcessInstanceResult.OpenSingleDocument;
 import de.metas.ui.web.process.ProcessInstanceResult.OpenViewAction;
 import de.metas.ui.web.process.ProcessInstanceResult.ResultAction;
+import de.metas.ui.web.process.download.DownloadFileProxyService;
+import de.metas.ui.web.process.download.DownloadFileToken;
 import de.metas.ui.web.view.CreateViewRequest;
 import de.metas.ui.web.view.IView;
 import de.metas.ui.web.view.IViewsRepository;
@@ -80,6 +86,7 @@ public class ADProcessPostProcessService
 
 	private final IViewsRepository viewsRepo;
 	private final DocumentCollection documentsCollection;
+	@NonNull private final DownloadFileProxyService downloadFileProxyService;
 
 	// TODO: hardcoded limit. It shall be much more obvious!!!
 	private static final int MAX_REFERENCED_DOCUMENTPATHS_ALLOWED = 200;
@@ -87,10 +94,12 @@ public class ADProcessPostProcessService
 	@Builder
 	private ADProcessPostProcessService(
 			@NonNull final IViewsRepository viewsRepo,
-			@NonNull final DocumentCollection documentsCollection)
+			@NonNull final DocumentCollection documentsCollection,
+			@NonNull final DownloadFileProxyService downloadFileProxyService)
 	{
 		this.viewsRepo = viewsRepo;
 		this.documentsCollection = documentsCollection;
+		this.downloadFileProxyService = downloadFileProxyService;
 	}
 
 	public ProcessInstanceResult postProcess(@NonNull final ADProcessPostProcessRequest request)
@@ -130,7 +139,9 @@ public class ADProcessPostProcessService
 
 		//
 		// Refresh all
-		boolean viewInvalidateAllCalled = false;
+		boolean viewFullyInvalidated = false;
+
+		final boolean recreateViewSelection = processExecutionResult.isRecreateViewSelectionAfterExecution();
 
 		if (processExecutionResult.isRefreshAllAfterExecution())
 		{
@@ -138,10 +149,20 @@ public class ADProcessPostProcessService
 
 			if (view != null)
 			{ // multiple rows selected
-				view.invalidateAll();
-				ViewChangesCollector.getCurrentOrAutoflush()
-						.collectFullyChanged(view);
-				viewInvalidateAllCalled = true;
+				if (recreateViewSelection)
+				{
+					// Rebuilds the selection so records the process moved out of scope actually leave it.
+					// Resets the row cache and collects the change event itself, so the else-branch must
+					// not also run.
+					view.invalidateSelection();
+				}
+				else
+				{
+					view.invalidateAll();
+					ViewChangesCollector.getCurrentOrAutoflush()
+							.collectFullyChanged(view);
+				}
+				viewFullyInvalidated = true;
 
 				documentsCollection.invalidateDocumentsByWindowId(view.getViewId().getWindowId());
 			}
@@ -161,7 +182,7 @@ public class ADProcessPostProcessService
 			documentsCollection.invalidateDocumentByRecordId(recordToRefresh.getTableName(), recordToRefresh.getRecord_ID());
 
 			final IView view = viewSupplier.get();
-			if (!viewInvalidateAllCalled && view != null)
+			if (!viewFullyInvalidated && view != null)
 			{
 				final boolean watchedByFrontend = viewsRepo.isWatchedByFrontend(view.getViewId());
 				view.notifyRecordsChanged(TableRecordReferenceSet.of(recordToRefresh), watchedByFrontend);
@@ -193,7 +214,7 @@ public class ADProcessPostProcessService
 	{
 		//
 		// If we are not dealing with a report, stop here
-		final ReportResultData reportData = processExecutionResult.getReportData();
+		final ReportResultData reportData = processExecutionResult.getSingleReportData();
 		if (reportData == null || reportData.isEmpty())
 		{
 			return null;
@@ -212,7 +233,10 @@ public class ADProcessPostProcessService
 		WindowId windowId = WindowId.fromNullableJson(recordsToOpen.getWindowIdString());
 		if (windowId == null)
 		{
-			windowId = WindowId.ofNullable(RecordWindowFinder.findAdWindowId(recordRef).orElse(null));
+			windowId = WindowId.ofNullable(RecordWindowFinder.newInstance(recordRef)
+					.checkRecordPresentInWindow()
+					.findAdWindowId()
+					.orElse(null));
 		}
 
 		return DocumentPath.rootDocumentPath(windowId, documentId);
@@ -305,9 +329,27 @@ public class ADProcessPostProcessService
 				.build();
 	}
 
+	private DownloadFileRef toDownloadFileRef(
+			@NonNull final ProcessResultFile file,
+			@NonNull final ProcessInfo processInfo)
+	{
+		final DownloadFileToken token = downloadFileProxyService.register(file, processInfo.getUserId());
+		return new DownloadFileRef(token, file.getFilename(), file.getContentType());
+	}
+
 	@Nullable
 	private ResultAction createResultAction(final ProcessInfo processInfo, final ProcessExecutionResult processExecutionResult)
 	{
+		//
+		// Download files: must come first, saveReportToDiskIfAny() would throw for a DOWNLOAD result
+		if (processExecutionResult.isDownloadFiles())
+		{
+			final ImmutableList<DownloadFileRef> files = processExecutionResult.getDownloadFiles().stream()
+					.map(file -> toDownloadFileRef(file, processInfo))
+					.collect(ImmutableList.toImmutableList());
+			return new DownloadFilesAction(files);
+		}
+
 		final Resource reportTempFile = saveReportToDiskIfAny(processExecutionResult);
 		final RecordsToOpen recordsToOpen = processExecutionResult.getRecordsToOpen();
 
@@ -317,8 +359,8 @@ public class ADProcessPostProcessService
 		{
 			logger.debug("The processExecutionResult specifies reportTempFile={}", reportTempFile);
 			return OpenReportAction.builder()
-					.filename(processExecutionResult.getReportFilename())
-					.contentType(processExecutionResult.getReportContentType())
+					.filename(processExecutionResult.getSingleReportFilename())
+					.contentType(processExecutionResult.getSingleReportContentType())
 					.reportData(reportTempFile)
 					.build();
 		}

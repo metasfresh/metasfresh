@@ -22,6 +22,7 @@ package org.adempiere.archive.api.impl;
  * #L%
  */
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.service.IBPartnerBL;
@@ -38,6 +39,7 @@ import de.metas.util.Services;
 import de.metas.util.lang.SpringResourceUtils;
 import lombok.NonNull;
 import org.adempiere.ad.dao.QueryLimit;
+import org.adempiere.ad.persistence.ModelDynAttributeAccessor;
 import org.adempiere.archive.AdArchive;
 import org.adempiere.archive.ArchiveId;
 import org.adempiere.archive.api.ArchiveRequest;
@@ -61,6 +63,7 @@ import org.compiere.util.Env;
 import org.springframework.core.io.Resource;
 
 import java.io.InputStream;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
@@ -72,6 +75,13 @@ public class ArchiveBL implements IArchiveBL
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 
 	private final String SYSCONFIG_AttachDateAndTime = "de.metas.archive.AttachDateAndTime";
+
+	/**
+	 * Transient (non-persisted) flag telling the printing module to skip printing-queue-item creation for a given
+	 * archive. Implementation detail behind {@link #setSuppressAutoPrint(I_AD_Archive, boolean)} /
+	 * {@link #isSuppressAutoPrint(I_AD_Archive)} — do not access directly from outside this class.
+	 */
+	private static final ModelDynAttributeAccessor<I_AD_Archive, Boolean> SUPPRESS_AUTO_PRINT = new ModelDynAttributeAccessor<>(Boolean.class);
 
 	@Override
 	public @NonNull ArchiveResult archive(@NonNull final ArchiveRequest request)
@@ -385,9 +395,39 @@ public class ArchiveBL implements IArchiveBL
 	}
 
 	@Override
+	public ImmutableMap<TableRecordReference, I_AD_Archive> getLastArchiveRecordsByRecordRef(@NonNull final Collection<TableRecordReference> recordRefs)
+	{
+		return archiveDAO.retrieveLastArchivesByRecordRef(recordRefs);
+	}
+
+	@Override
+	public Optional<I_AD_Archive> getArchiveRecordById(@NonNull final ArchiveId archiveId)
+	{
+		return Optional.ofNullable(archiveDAO.retrieveArchive(archiveId));
+	}
+
+	@Override
+	public ImmutableMap<ArchiveId, I_AD_Archive> getArchiveRecordsByIds(@NonNull final Collection<ArchiveId> archiveIds)
+	{
+		return archiveDAO.retrieveArchivesByIds(archiveIds);
+	}
+
+	@Override
 	public void updatePrintedRecords(final ImmutableSet<ArchiveId> ids, final UserId userId)
 	{
 		archiveDAO.updatePrintedRecords(ids, userId);
+	}
+
+	@Override
+	public void setSuppressAutoPrint(final I_AD_Archive archive, final boolean suppressAutoPrint)
+	{
+		SUPPRESS_AUTO_PRINT.setValue(archive, suppressAutoPrint);
+	}
+
+	@Override
+	public boolean isSuppressAutoPrint(final I_AD_Archive archive)
+	{
+		return SUPPRESS_AUTO_PRINT.getValue(archive, false);
 	}
 
 	private AdArchive toAdArchive(final I_AD_Archive record)

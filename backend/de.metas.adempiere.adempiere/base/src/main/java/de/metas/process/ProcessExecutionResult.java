@@ -148,7 +148,7 @@ public class ProcessExecutionResult
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	@Nullable
-	private ReportResultData reportData;
+	private ProcessResultFiles resultFiles;
 
 	/**
 	 * If the process fails with a Throwable, the Throwable is caught and stored here
@@ -160,7 +160,27 @@ public class ProcessExecutionResult
 	/**
 	 * Tells if the whole window tab shall be refreshed after process execution (applies only when the process was started from a user window)
 	 */
-	@Setter @Getter private boolean refreshAllAfterExecution = false;
+	@Setter private boolean refreshAllAfterExecution = false;
+
+	/**
+	 * Tells that the view's row selection has to be rebuilt, not merely re-read (the process changed
+	 * whether its records still belong to the view). The stronger form of {@link #refreshAllAfterExecution}:
+	 * a process asks for this one alone, and {@link #isRefreshAllAfterExecution()} answers true as well,
+	 * so a client that knows only the coarser flag (the Swing one) still refreshes.
+	 * <p>
+	 * Only a view that materializes a selection implements the rebuild, so set this only on a process that
+	 * runs on an AD-window view; elsewhere it throws after the process has already committed.
+	 */
+	@Setter @Getter private boolean recreateViewSelectionAfterExecution = false;
+
+	/**
+	 * True when anything at all has to be refreshed — including the stronger
+	 * {@link #recreateViewSelectionAfterExecution}, which subsumes it.
+	 */
+	public boolean isRefreshAllAfterExecution()
+	{
+		return refreshAllAfterExecution || recreateViewSelectionAfterExecution;
+	}
 
 	@Setter @Getter @JsonInclude(JsonInclude.Include.NON_EMPTY)
 	private TableRecordReference recordToRefreshAfterExecution = null;
@@ -224,7 +244,7 @@ public class ProcessExecutionResult
 			// @JsonProperty("logs") final List<ProcessInfoLog> logs, // transient
 			@JsonProperty("showProcessLogsPolicy") final ShowProcessLogs showProcessLogsPolicy,
 			// @JsonProperty("printFormat") final MPrintFormat printFormat, // transient
-			@JsonProperty("reportData") @Nullable final ReportResultData reportData,
+			@JsonProperty("resultFiles") @Nullable final ProcessResultFiles resultFiles,
 			// @JsonProperty("throwable") final Throwable throwable, // transient
 			@JsonProperty("refreshAllAfterExecution") final boolean refreshAllAfterExecution,
 			@JsonProperty("recordToRefreshAfterExecution") final TableRecordReference recordToRefreshAfterExecution,
@@ -239,7 +259,7 @@ public class ProcessExecutionResult
 		this.error = error;
 		this.timeout = timeout;
 		this.showProcessLogsPolicy = showProcessLogsPolicy;
-		this.reportData = reportData;
+		this.resultFiles = resultFiles;
 		this.refreshAllAfterExecution = refreshAllAfterExecution;
 		this.recordToRefreshAfterExecution = recordToRefreshAfterExecution;
 		this.recordToSelectAfterExecution = recordToSelectAfterExecution;
@@ -389,6 +409,17 @@ public class ProcessExecutionResult
 		}
 	}
 
+	public void setRecordToOpen(@NonNull final String tableName, @NonNull final RepoIdAware recordId)
+	{
+		setRecordToOpen(RecordsToOpen.builder()
+				.record(TableRecordReference.of(tableName, recordId))
+				.adWindowId(null)
+				.target(OpenTarget.SingleDocument)
+				.targetTab(RecordsToOpen.TargetTab.NEW_TAB)
+				.automaticallySetReferencingDocumentPaths(true)
+				.build());
+	}
+
 	public void setRecordsToOpen(@NonNull final String tableName, final Collection<Integer> recordIds, final String adWindowId)
 	{
 		if (recordIds == null || recordIds.isEmpty())
@@ -517,41 +548,82 @@ public class ProcessExecutionResult
 
 	public void setReportData(@Nullable final ReportResultData reportData)
 	{
-		this.reportData = reportData;
+		this.resultFiles = reportData != null ? ProcessResultFiles.ofOpen(reportData) : null;
+	}
+
+	public void setDownloadFiles(@NonNull final List<ProcessResultFile> files)
+	{
+		this.resultFiles = ProcessResultFiles.ofDownload(files);
 	}
 
 	@Nullable
-	public ReportResultData getReportData()
+	public ProcessResultFiles getResultFiles()
 	{
-		return reportData;
+		return resultFiles;
+	}
+
+	@JsonIgnore
+	public boolean isDownloadFiles()
+	{
+		return resultFiles != null && resultFiles.isDownload();
+	}
+
+	@JsonIgnore
+	@NonNull
+	public ImmutableList<ProcessResultFile> getDownloadFiles()
+	{
+		if (resultFiles == null || !resultFiles.isDownload())
+		{
+			throw new AdempiereException("The process result is not a file download: " + resultFiles);
+		}
+		return resultFiles.getDownloadFiles();
 	}
 
 	@Nullable
-	public Resource getReportDataResource()
+	private ReportResultData getSingleReportOrNull()
 	{
+		if (resultFiles == null)
+		{
+			return null;
+		}
+		if (resultFiles.isDownload())
+		{
+			throw new AdempiereException("Result has files to download; not a single report");
+		}
+		return resultFiles.getOpenReportOrNull();
+	}
+
+	@Nullable
+	public ReportResultData getSingleReportData()
+	{
+		return getSingleReportOrNull();
+	}
+
+	@Nullable
+	public Resource getSingleReportDataResource()
+	{
+		final ReportResultData reportData = getSingleReportOrNull();
 		return reportData != null ? reportData.getReportData() : null;
 	}
 
 	@JsonIgnore
-	public boolean isReportDataResourceAvailable()
+	public boolean isSingleReportDataAvailable()
 	{
-		return reportData != null;
+		return resultFiles != null && !resultFiles.isDownload();
 	}
 
 	@Nullable
-	public String getReportFilename()
+	public String getSingleReportFilename()
 	{
-		return reportData != null
-				? reportData.getReportFilename()
-				: null;
+		final ReportResultData reportData = getSingleReportOrNull();
+		return reportData != null ? reportData.getReportFilename() : null;
 	}
 
 	@Nullable
-	public String getReportContentType()
+	public String getSingleReportContentType()
 	{
-		return reportData != null
-				? reportData.getReportContentType()
-				: null;
+		final ReportResultData reportData = getSingleReportOrNull();
+		return reportData != null ? reportData.getReportContentType() : null;
 	}
 
 	/**
@@ -816,9 +888,10 @@ public class ProcessExecutionResult
 		//
 		// Reporting
 		printFormat = otherResult.printFormat;
-		reportData = otherResult.reportData;
+		resultFiles = otherResult.resultFiles;
 
 		refreshAllAfterExecution = otherResult.refreshAllAfterExecution;
+		recreateViewSelectionAfterExecution = otherResult.recreateViewSelectionAfterExecution;
 
 		recordToSelectAfterExecution = otherResult.recordToSelectAfterExecution;
 		recordsToOpen = otherResult.recordsToOpen;
@@ -829,6 +902,7 @@ public class ProcessExecutionResult
 	public void syncLogsToDB()
 	{
 		logsDebouncer.processAndClearBufferSync();
+		logsDebouncer.shutdown();
 	}
 
 	private void syncCollectedLogsToDB(@NonNull final List<ProcessInfoLog> collectedProcessInfoLogs)

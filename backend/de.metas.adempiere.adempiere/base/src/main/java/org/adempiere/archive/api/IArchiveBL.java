@@ -22,6 +22,7 @@ package org.adempiere.archive.api;
  * #L%
  */
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.report.PrintCopies;
 import de.metas.user.UserId;
@@ -35,6 +36,7 @@ import org.compiere.model.I_AD_Archive;
 import org.springframework.core.io.Resource;
 
 import java.io.InputStream;
+import java.util.Collection;
 import java.util.Optional;
 
 /**
@@ -52,6 +54,21 @@ public interface IArchiveBL extends ISingletonService
 	 */
 	ModelDynAttributeAccessor<I_AD_Archive, PrintCopies> COPIES_PER_ARCHIVE = new ModelDynAttributeAccessor<>(PrintCopies.class);
 
+	/**
+	 * Stamp the transient suppress-auto-print flag on the given archive. When {@code true}, the printing module skips
+	 * printing-queue-item creation for this archive, even if it would otherwise qualify (e.g. direct-enqueue /
+	 * direct-process-queue-item config). The flag is transient (non-persisted): storing it inside the AD_Archive record
+	 * (i.e. DB) makes no sense for the same reason as {@link #COPIES_PER_ARCHIVE}: one AD_Archive can be printed multiple
+	 * times, and this decision is specific to the printing-queue-item created right after this archive.
+	 */
+	void setSuppressAutoPrint(I_AD_Archive archive, boolean suppressAutoPrint);
+
+	/**
+	 * @return the transient suppress-auto-print flag stamped on the given archive via
+	 * {@link #setSuppressAutoPrint(I_AD_Archive, boolean)}, or {@code false} when it was never set.
+	 */
+	boolean isSuppressAutoPrint(I_AD_Archive archive);
+
 	@NonNull
 	ArchiveResult archive(@NonNull ArchiveRequest request);
 
@@ -68,6 +85,23 @@ public interface IArchiveBL extends ISingletonService
 	Optional<AdArchive> getLastArchive(@NonNull TableRecordReference reference);
 
 	Optional<Resource> getLastArchiveBinaryData(@NonNull TableRecordReference reference);
+
+	/**
+	 * Batch variant of {@link #getLastArchiveRecord(TableRecordReference)}: the newest active archive per given record.
+	 *
+	 * @return records without an active archive are not in the map
+	 */
+	ImmutableMap<TableRecordReference, I_AD_Archive> getLastArchiveRecordsByRecordRef(@NonNull Collection<TableRecordReference> recordRefs);
+
+	/**
+	 * @return empty if there is no archive with the given ID
+	 */
+	Optional<I_AD_Archive> getArchiveRecordById(@NonNull ArchiveId archiveId);
+
+	/**
+	 * @return IDs without an archive are not in the map
+	 */
+	ImmutableMap<ArchiveId, I_AD_Archive> getArchiveRecordsByIds(@NonNull Collection<ArchiveId> archiveIds);
 
 	void updatePrintedRecords(ImmutableSet<ArchiveId> ids, UserId userId);
 }

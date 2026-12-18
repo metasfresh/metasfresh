@@ -177,6 +177,7 @@ public class DocumentReportService
 		return report.toBuilder()
 				.poReference(reportInfo.getPoReference())
 				.bpartnerId(reportInfo.getBpartnerId())
+				.suppressAutoPrint(reportInfo.isSuppressAutoPrint())
 				.build();
 	}
 
@@ -257,7 +258,7 @@ public class DocumentReportService
 		reportProcessResult.propagateErrorIfAny();
 
 		return ExecuteReportProcessResult.builder()
-				.reportData(reportProcessResult.getReportData())
+				.reportData(reportProcessResult.getSingleReportData())
 				.reportPInstanceId(reportProcessResult.getPinstanceId())
 				.build();
 	}

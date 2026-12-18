@@ -5,6 +5,7 @@ import de.metas.ad_reference.ADReferenceService;
 import de.metas.ad_reference.ReferenceId;
 import de.metas.bpartner.BPartnerId;
 import de.metas.handlingunits.HuId;
+import de.metas.handlingunits.HuUnitType;
 import de.metas.handlingunits.IHUStatusBL;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.IHandlingUnitsDAO;
@@ -451,12 +452,17 @@ public class WebuiHUTransformParametersFiller
 		}
 	}
 
+	@Nullable
 	private HuId getParentHUIdOfSelectedRow()
 	{
 		final HUEditorRow huRow = getSelectedRow();
 		final I_M_HU hu = huRow.getM_HU();
-		final int parentIdOfSelectedHU = handlingUnitsDAO.retrieveParentId(hu);
-		return HuId.ofRepoIdOrNull(parentIdOfSelectedHU);
+		if (hu == null)
+		{
+			return null;
+		}
+
+		return handlingUnitsDAO.retrieveParentId(hu);
 	}
 
 	public LookupValuesList getM_HU_PI_Item_IDs()
@@ -496,7 +502,7 @@ public class WebuiHUTransformParametersFiller
 
 		return handlingUnitsDAO.retrieveParentPIItemsForParentPI(
 				effectivePIVersion.getM_HU_PI(),
-				null,
+				HuUnitType.LU,
 				IHandlingUnitsBL.extractBPartnerIdOrNull(tuHU));
 	}
 
