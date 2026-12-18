@@ -456,6 +456,9 @@ Feature: Product import - one start imports any number of rows in background bat
     And exactly 1 M_Product exist with the value of I_Product "R7"
     And exactly 1 M_Product exist with the value of I_Product "R8"
     And exactly 1 M_Product exist with the value of I_Product "R9"
+    And exactly 0 M_Product exist with the value of I_Product "R4"
+    And exactly 0 M_Product exist with the value of I_Product "R5"
+    And exactly 0 M_Product exist with the value of I_Product "R6"
     And the last import run sent exactly one notification with imported rows 6, failed rows 3, created 6, updated 0
 
   # T10b: Residual case, accepted: when the selection of a batch fails on every attempt, the run stops. The test pins
@@ -493,6 +496,12 @@ Feature: Product import - one start imports any number of rows in background bat
       | R7         | N            |
       | R8         | N            |
       | R9         | N            |
+    And exactly 0 M_Product exist with the value of I_Product "R4"
+    And exactly 0 M_Product exist with the value of I_Product "R5"
+    And exactly 0 M_Product exist with the value of I_Product "R6"
+    And exactly 0 M_Product exist with the value of I_Product "R7"
+    And exactly 0 M_Product exist with the value of I_Product "R8"
+    And exactly 0 M_Product exist with the value of I_Product "R9"
     And the last import run sent exactly one stop notification with imported rows 3, open rows 6 and error containing "Simulated selection error in batch 2"
     And the import run marks are reset
     And the product import test double is removed
@@ -589,6 +598,9 @@ Feature: Product import - one start imports any number of rows in background bat
       | R4         | Batch import failed, details in AD_Issue |
       | R5         | Batch import failed, details in AD_Issue |
       | R6         | Batch import failed, details in AD_Issue |
+    And exactly 0 M_Product exist with the value of I_Product "R4"
+    And exactly 0 M_Product exist with the value of I_Product "R5"
+    And exactly 0 M_Product exist with the value of I_Product "R6"
     And the last import run sent exactly one notification with imported rows 6, failed rows 3, created 6, updated 0
 
   # T10e batch derivation (batch size 3): 9 valid active open rows IMP_T10E_1..9 in org_1, one row per product (no
@@ -628,6 +640,9 @@ Feature: Product import - one start imports any number of rows in background bat
       | R4         | N            |
       | R5         | N            |
       | R6         | N            |
+    And exactly 0 M_Product exist with the value of I_Product "R4"
+    And exactly 0 M_Product exist with the value of I_Product "R5"
+    And exactly 0 M_Product exist with the value of I_Product "R6"
     And the last import run sent exactly one notification with imported rows 6, failed rows 0 and unflagged rows 3
     And the import run marks are reset
     And the product import test double is removed
