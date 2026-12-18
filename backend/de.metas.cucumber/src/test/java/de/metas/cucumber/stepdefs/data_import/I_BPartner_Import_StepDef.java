@@ -24,7 +24,11 @@ import org.compiere.process.ImportBPartner;
 import org.compiere.util.DB;
 
 import java.math.BigDecimal;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -51,7 +55,8 @@ public class I_BPartner_Import_StepDef
 
 	/**
 	 * Deletes all I_BPartner staging records of the test client, so that a run of the real import process
-	 * (which takes every open row of the client) sees only the rows of the scenario.
+	 * (which takes every open row of the client) sees only the rows of the scenario. Resets the physical row order
+	 * when the table ends up empty (see the comment in the method).
 	 */
 	@Given("all I_BPartner staging records are deleted")
 	public void all_I_BPartner_staging_records_are_deleted()
@@ -59,6 +64,14 @@ public class I_BPartner_Import_StepDef
 		DB.executeUpdateAndThrowExceptionOnFail(
 				"DELETE FROM I_BPartner WHERE AD_Client_ID=" + StepDefConstants.CLIENT_ID.getRepoId(),
 				ITrx.TRXNAME_None);
+
+		// A batch is taken from the open rows without an ORDER BY (SqlImportSource.createBatchSelection creates its selection
+		// through TypedSqlQuery.createSelection, which ignores the order), i.e. in the physical order of the table.
+		// Emptying the table resets that order to the insertion order of the scenario; DELETE alone leaves free space that is reused in an arbitrary order.
+		if (DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COUNT(1) FROM I_BPartner") == 0)
+		{
+			DB.executeUpdateAndThrowExceptionOnFail("TRUNCATE TABLE I_BPartner", ITrx.TRXNAME_None);
+		}
 	}
 
 	/**
@@ -138,7 +151,7 @@ public class I_BPartner_Import_StepDef
 		// so the SQL updater only processes our test rows
 		final String currentIdList = iBPartnerTable.streamRecords()
 				.map(r -> String.valueOf(r.getI_BPartner_ID()))
-				.collect(java.util.stream.Collectors.joining(","));
+				.collect(Collectors.joining(","));
 
 		if (!currentIdList.isEmpty())
 		{
@@ -151,16 +164,16 @@ public class I_BPartner_Import_StepDef
 		// test runs so the HAVING count(*)=1 disambiguation can work.
 		final String currentBPIdList = bPartnerTable.streamRecords()
 				.map(r -> String.valueOf(r.getC_BPartner_ID()))
-				.collect(java.util.stream.Collectors.joining(","));
+				.collect(Collectors.joining(","));
 
 		if (!currentBPIdList.isEmpty())
 		{
 			final String bpValues = iBPartnerTable.streamRecords()
 					.map(I_I_BPartner::getBPValue)
-					.filter(java.util.Objects::nonNull)
+					.filter(Objects::nonNull)
 					.distinct()
 					.map(v -> "'" + v.replace("'", "''") + "'")
-					.collect(java.util.stream.Collectors.joining(","));
+					.collect(Collectors.joining(","));
 
 			if (!bpValues.isEmpty())
 			{
@@ -188,7 +201,7 @@ public class I_BPartner_Import_StepDef
 	@When("the ImportBPartner process is invoked and the run has finished")
 	public void the_ImportBPartner_process_is_invoked_and_the_run_has_finished() throws InterruptedException
 	{
-		invokeImportBPartner(java.util.Collections.emptyMap());
+		invokeImportBPartner(Collections.emptyMap());
 	}
 
 	/**
@@ -201,7 +214,7 @@ public class I_BPartner_Import_StepDef
 	@When("the ImportBPartner process is invoked with parameters and the run has finished:")
 	public void the_ImportBPartner_process_is_invoked_with_parameters_and_the_run_has_finished(@NonNull final DataTable dataTable) throws InterruptedException
 	{
-		final Map<String, String> parameters = new java.util.LinkedHashMap<>();
+		final Map<String, String> parameters = new LinkedHashMap<>();
 		for (final Map<String, String> row : dataTable.asMaps())
 		{
 			parameters.put(row.get("Name"), row.get("Value"));
@@ -224,7 +237,7 @@ public class I_BPartner_Import_StepDef
 				.executeSync()
 				.getResult();
 
-		importRun.waitUntilRunFinished(ImportRun_StepDef.DEFAULT_TIMEOUT_SECONDS);
+		importRun.waitUntilRunFinished(ImportRun_StepDef.DEFAULT_TIMEOUT_SECONDS, I_I_BPartner.Table_Name);
 	}
 
 	/**

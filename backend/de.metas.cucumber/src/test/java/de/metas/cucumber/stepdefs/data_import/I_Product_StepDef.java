@@ -246,7 +246,7 @@ public class I_Product_StepDef
 				.executeSync()
 				.getResult();
 
-		importRun.waitUntilRunFinished(timeoutSeconds);
+		importRun.waitUntilRunFinished(timeoutSeconds, I_I_Product.Table_Name);
 	}
 
 	/**

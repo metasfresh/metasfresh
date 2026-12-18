@@ -63,7 +63,7 @@ public class ImportRun_StepDef
 	 * Waits until the import run started after the last mark is finished, see class doc of the steps in
 	 * {@code I_Product_StepDef}. Fails fast when an import work package ended with an error.
 	 */
-	public void waitUntilRunFinished(final int timeoutSeconds) throws InterruptedException
+	public void waitUntilRunFinished(final int timeoutSeconds, @NonNull final String importTableName) throws InterruptedException
 	{
 		final long start = System.currentTimeMillis();
 		final long deadline = start + timeoutSeconds * 1000L;
@@ -85,11 +85,11 @@ public class ImportRun_StepDef
 			final long now = System.currentTimeMillis();
 			if (now >= deadline)
 			{
-				throw new AssertionError("The import run was not finished within " + timeoutSeconds + "s. " + describeProgress());
+				throw new AssertionError("The import run was not finished within " + timeoutSeconds + "s. " + describeProgress(importTableName));
 			}
 			if (now >= nextProgressLog)
 			{
-				log.info("Waiting for the import run to finish: {}", describeProgress());
+				log.info("Waiting for the import run to finish: {}", describeProgress(importTableName));
 				nextProgressLog = now + PROGRESS_LOG_INTERVAL_MS;
 			}
 			Thread.sleep(Math.min(POLL_INTERVAL_MS, Math.max(1, deadline - now)));
@@ -127,15 +127,15 @@ public class ImportRun_StepDef
 				lastWorkPackageId);
 	}
 
-	private String describeProgress()
+	private String describeProgress(@NonNull final String importTableName)
 	{
 		final int processed = DB.getSQLValueEx(ITrx.TRXNAME_None,
 				"SELECT COUNT(1) FROM " + FROM_IMPORT_WORKPACKAGES + " AND wp.Processed='Y'", lastWorkPackageId);
 		final int total = countImportWorkPackages();
 		final int openRows = DB.getSQLValueEx(ITrx.TRXNAME_None,
-				"SELECT COUNT(1) FROM I_Product WHERE AD_Client_ID=? AND Processed<>'Y' AND I_IsImported<>'Y'",
+				"SELECT COUNT(1) FROM " + importTableName + " WHERE AD_Client_ID=? AND Processed<>'Y' AND I_IsImported<>'Y'",
 				StepDefConstants.CLIENT_ID.getRepoId());
-		return "import work packages processed=" + processed + " of " + total + ", open I_Product rows of the client=" + openRows;
+		return "import work packages processed=" + processed + " of " + total + ", open " + importTableName + " rows of the client=" + openRows;
 	}
 
 	private int getContextUserId()
