@@ -61,6 +61,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 @Repository
 public class AttachmentEntryRepository
 {
+	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final AttachmentEntryFactory attachmentEntryFactory;
 	private final TableAttachmentListenerService tableAttachmentListenerService;
 
@@ -79,7 +80,7 @@ public class AttachmentEntryRepository
 	}
 
 	/**
-	 * Loads the attachment entry only if it is actively linked to the given record: the link is checked first,
+	 * Loads the attachment entry only if it is actively linked to the given record: the entry is selected through its link in one query,
 	 * so nothing of an entry which belongs to another record is loaded or converted.
 	 *
 	 * @return the active attachment entry with the given ID (including all its active links), or empty if there is no such entry linked to the given record
@@ -88,27 +89,16 @@ public class AttachmentEntryRepository
 			@NonNull final AttachmentEntryId id,
 			@NonNull final TableRecordReference referencedRecord)
 	{
-		final IQueryBL queryBL = Services.get(IQueryBL.class);
-
-		final boolean linkedToRecord = queryBL
+		return queryBL
 				.createQueryBuilder(I_AD_Attachment_MultiRef.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_AD_Attachment_MultiRef.COLUMN_AD_AttachmentEntry_ID, id)
 				.addEqualsFilter(I_AD_Attachment_MultiRef.COLUMN_Record_ID, referencedRecord.getRecord_ID())
 				.addEqualsFilter(I_AD_Attachment_MultiRef.COLUMNNAME_AD_Table_ID, referencedRecord.getAD_Table_ID())
+				.andCollect(I_AD_Attachment_MultiRef.COLUMN_AD_AttachmentEntry_ID)
+				.addOnlyActiveRecordsFilter() // the entry itself must be active too, not only its link
 				.create()
-				.anyMatch();
-		if (!linkedToRecord)
-		{
-			return Optional.empty();
-		}
-
-		return queryBL
-				.createQueryBuilder(I_AD_AttachmentEntry.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_AD_AttachmentEntry.COLUMN_AD_AttachmentEntry_ID, id)
-				.create()
-				.firstOnlyOptional(I_AD_AttachmentEntry.class)
+				.firstOnlyOptional()
 				.map(this::forRecord);
 	}
 
@@ -124,8 +114,6 @@ public class AttachmentEntryRepository
 
 	public List<AttachmentEntry> getByReferencedRecord(@NonNull final TableRecordReference referencedRecord)
 	{
-		final IQueryBL queryBL = Services.get(IQueryBL.class);
-
 		final List<I_AD_Attachment_MultiRef> multiRefRecords = queryBL
 				.createQueryBuilder(I_AD_Attachment_MultiRef.class)
 				.addOnlyActiveRecordsFilter()
@@ -308,7 +296,7 @@ public class AttachmentEntryRepository
 			return ImmutableList.of();
 		}
 
-		return Services.get(IQueryBL.class)
+		return queryBL
 				.createQueryBuilder(I_AD_Attachment_MultiRef.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_AD_Attachment_MultiRef.COLUMN_AD_AttachmentEntry_ID, attachmentEntryId)
@@ -318,7 +306,7 @@ public class AttachmentEntryRepository
 
 	private void deleteAllAttachmentMultiRefs(@NonNull final AttachmentEntryId attachmententryId)
 	{
-		Services.get(IQueryBL.class)
+		queryBL
 				.createQueryBuilder(I_AD_Attachment_MultiRef.class)
 				.addEqualsFilter(I_AD_Attachment_MultiRef.COLUMN_AD_AttachmentEntry_ID, attachmententryId)
 				.create()
@@ -329,7 +317,7 @@ public class AttachmentEntryRepository
 	{
 		deleteAllAttachmentMultiRefs(attachmentEntry.getId());
 
-		Services.get(IQueryBL.class).createQueryBuilder(I_AD_AttachmentEntry.class)
+		queryBL.createQueryBuilder(I_AD_AttachmentEntry.class)
 				.addEqualsFilter(I_AD_AttachmentEntry.COLUMN_AD_AttachmentEntry_ID, attachmentEntry.getId())
 				.create()
 				.delete();
