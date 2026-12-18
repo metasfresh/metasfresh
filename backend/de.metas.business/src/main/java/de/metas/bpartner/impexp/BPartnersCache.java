@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 
+import javax.annotation.Nullable;
+
 import org.compiere.model.I_AD_User;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
@@ -14,6 +16,7 @@ import de.metas.bpartner.BPartnerContactId;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.bpartner.service.IBPartnerDAO;
+import de.metas.util.StringUtils;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NonNull;
@@ -117,9 +120,28 @@ final class BPartnersCache
 			return getFirstBPLocationMatching(bplRecord -> bplRecord.getC_BPartner_Location_ID() == bpLocationRepoId);
 		}
 
-		public Optional<I_C_BPartner_Location> getFirstBPLocationMatching(@NonNull final BPartnerLocationMatchingKey matchingKey)
+		/**
+		 * @param externalId the import row's location ExternalId, which identifies the location. Several locations may have C_Locations with the
+		 *                   same address fields of the matching key (e.g. a ship-to equal to the main address); when set, only a location
+		 *                   without ExternalId or with this ExternalId matches.
+		 */
+		public Optional<I_C_BPartner_Location> getFirstBPLocationMatching(
+				@NonNull final BPartnerLocationMatchingKey matchingKey,
+				@Nullable final String externalId)
 		{
-			return getFirstBPLocationMatching(bpLocation -> isBPartnerLocationMatching(bpLocation, matchingKey));
+			final String externalIdNorm = StringUtils.trimBlankToNull(externalId);
+			return getFirstBPLocationMatching(bpLocation -> isExternalIdCompatible(bpLocation, externalIdNorm)
+					&& isBPartnerLocationMatching(bpLocation, matchingKey));
+		}
+
+		private boolean isExternalIdCompatible(@NonNull final I_C_BPartner_Location bpLocation, @Nullable final String externalIdNorm)
+		{
+			if (externalIdNorm == null)
+			{
+				return true;
+			}
+			final String locationExternalId = StringUtils.trimBlankToNull(bpLocation.getExternalId());
+			return locationExternalId == null || locationExternalId.equals(externalIdNorm);
 		}
 
 		private boolean isBPartnerLocationMatching(@NonNull final I_C_BPartner_Location bpLocation, @NonNull final BPartnerLocationMatchingKey matchingKey)
