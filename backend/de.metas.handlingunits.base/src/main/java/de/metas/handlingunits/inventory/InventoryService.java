@@ -423,6 +423,8 @@ public class InventoryService
 	}
 
 	/**
+	 * Returns the model records (not the domain objects), for the reason given at {@link InventoryRepository#retrieveInventoryLineHURecords(Collection)}.
+	 *
 	 * @see InventoryRepository#retrieveInventoryLineHURecords(Collection)
 	 */
 	@NonNull

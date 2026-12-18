@@ -329,7 +329,11 @@ public final class InventoryRepository
 	}
 
 	/**
-	 * @return the active {@code M_InventoryLine_HU} records of the given inventory lines, ordered by {@code M_HU_ID}
+	 * Returns the model records (not the domain objects) because the values are needed exactly as stored,
+	 * e.g. {@code QtyBook}, which the {@link Inventory} aggregate does not expose unchanged
+	 * (loading a draft inventory refreshes it from the HU storage).
+	 *
+	 * @return the active {@code M_InventoryLine_HU} records of the given inventory lines, ordered by {@code M_HU_ID}; empty if there are no lines
 	 */
 	@NonNull
 	public ImmutableList<I_M_InventoryLine_HU> retrieveInventoryLineHURecords(@NonNull final Collection<InventoryLineId> inventoryLineIds)
@@ -338,7 +342,7 @@ public final class InventoryRepository
 	}
 
 	/**
-	 * Shared with {@link InventoryLoaderAndSaver}, so that both read the same set of records.
+	 * @return the active {@code M_InventoryLine_HU} records of the given inventory lines, ordered by {@code M_HU_ID}; empty if there are no lines
 	 */
 	@NonNull
 	static ImmutableList<I_M_InventoryLine_HU> retrieveInventoryLineHURecords(@NonNull final IQueryBL queryBL, @NonNull final Collection<InventoryLineId> inventoryLineIds)
