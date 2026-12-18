@@ -81,7 +81,7 @@ public class I_Product_StepDef
 	 * @cucumber.columns
 	 * <b>Identifier</b> — (required) alias for cross-step reference<br>
 	 * <b>Value</b> — (optional) product search key; auto-generated if not provided<br>
-	 * <b>Name</b> — (optional) product name; auto-generated if not provided<br>
+	 * <b>Name</b> — (optional) product name; auto-generated if not provided; overrides the name copied via M_Product_Identifier<br>
 	 * <b>ProductType</b> — (optional) product type: I=Item, S=Service, etc.<br>
 	 * <b>IsStocked</b> — (optional) is stocked flag (Y/N); when omitted, NULL means "not provided"<br>
 	 * <b>X12DE355</b> — (optional) UOM code (e.g. PCE, KGM)<br>
@@ -90,7 +90,6 @@ public class I_Product_StepDef
 	 * <b>M_Product_Identifier</b> — (optional) copies Value from the referenced M_Product (for upsert tests)<br>
 	 * <b>UPC</b> — (optional) product UPC<br>
 	 * <b>AD_Org_ID</b> — (optional) identifier of a previously created AD_Org; defaults to the main org<br>
-	 * <b>Name</b> — (optional) overrides the name (also the one copied via M_Product_Identifier)<br>
 	 * <b>VendorProductNo</b> — (optional)<br>
 	 * <b>IsActive</b> — (optional, Y/N) N saves the row inactive<br>
 	 * <b>M_PriceList_Version_Name</b> — (optional)<br>

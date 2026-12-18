@@ -3,6 +3,7 @@ package de.metas.cucumber.stepdefs.data_import;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import de.metas.cucumber.stepdefs.StepDefConstants;
+import de.metas.user.UserId;
 import de.metas.util.Check;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -14,7 +15,6 @@ import org.compiere.util.Env;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,6 +37,10 @@ public class ImportRun_StepDef
 
 	private static final ImmutableList<String> RUN_END_MESSAGES = ImmutableList.of(
 			MSG_ImportRunFinished, MSG_ImportRunStopped, MSG_ImportRunFinishedUnflagged, MSG_RecordsImported);
+
+	private static final String FROM_IMPORT_WORKPACKAGES = "C_Queue_WorkPackage wp"
+			+ " JOIN C_Queue_PackageProcessor pp ON pp.C_Queue_PackageProcessor_ID=wp.C_Queue_PackageProcessor_ID"
+			+ " WHERE pp.Classname='" + IMPORT_PROCESSOR_CLASSNAME + "' AND wp.C_Queue_WorkPackage_ID>?";
 
 	private static final long POLL_INTERVAL_MS = 2_000;
 	private static final long PROGRESS_LOG_INTERVAL_MS = 60_000;
@@ -110,10 +114,6 @@ public class ImportRun_StepDef
 		return countNotes(RUN_END_MESSAGES, false) > 0;
 	}
 
-	private static final String FROM_IMPORT_WORKPACKAGES = "C_Queue_WorkPackage wp"
-			+ " JOIN C_Queue_PackageProcessor pp ON pp.C_Queue_PackageProcessor_ID=wp.C_Queue_PackageProcessor_ID"
-			+ " WHERE pp.Classname='" + IMPORT_PROCESSOR_CLASSNAME + "' AND wp.C_Queue_WorkPackage_ID>?";
-
 	private int countImportWorkPackages()
 	{
 		return DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COUNT(1) FROM " + FROM_IMPORT_WORKPACKAGES, lastWorkPackageId);
@@ -138,9 +138,11 @@ public class ImportRun_StepDef
 		return "import work packages processed=" + processed + " of " + total + ", open I_Product rows of the client=" + openRows;
 	}
 
-	private Optional<Integer> getContextUserId()
+	private int getContextUserId()
 	{
-		return Env.getLoggedUserIdIfExists().map(userId -> userId.getRepoId());
+		return Env.getLoggedUserIdIfExists()
+				.map(UserId::getRepoId)
+				.orElseThrow(() -> new AssertionError("No logged-in context user: the import run notification steps count only the notes of the context user, so they cannot run without one"));
 	}
 
 	private int countNotes(@NonNull final List<String> messageValues, final boolean forContextUserOnly)
@@ -163,10 +165,8 @@ public class ImportRun_StepDef
 		sql.append(")");
 		if (forContextUserOnly)
 		{
-			getContextUserId().ifPresent(userId -> {
-				sql.append(" AND n.AD_User_ID=?");
-				sqlParams.add(userId);
-			});
+			sql.append(" AND n.AD_User_ID=?");
+			sqlParams.add(getContextUserId());
 		}
 		sql.append(" ORDER BY n.AD_Note_ID");
 
