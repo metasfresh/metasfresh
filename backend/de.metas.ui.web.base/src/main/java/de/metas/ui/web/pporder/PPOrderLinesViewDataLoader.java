@@ -248,9 +248,7 @@ class PPOrderLinesViewDataLoader
 
 		final String packingInfoOrNull = computePackingInfo(ppOrder);
 
-		final ImmutableList<PPOrderLineRow> includedRows = createIncludedRowsForPPOrderQtys(
-				ppOrderQtysforMainProduct,
-				readOnly);
+		final ImmutableList<PPOrderLineRow> includedRows = createIncludedRowsForPPOrderQtys(ppOrderQtysforMainProduct);
 
 		return PPOrderLineRow.builderForPPOrder()
 				.ppOrder(ppOrder)
@@ -303,7 +301,7 @@ class PPOrderLinesViewDataLoader
 			qtyProcessedIssuedOrReceived = bomLineQtys.getQtyIssuedOrReceived();
 		}
 
-		final ImmutableList<PPOrderLineRow> includedRows = createIncludedRowsForPPOrderQtys(ppOrderQtys, readOnly);
+		final ImmutableList<PPOrderLineRow> includedRows = createIncludedRowsForPPOrderQtys(ppOrderQtys);
 
 		return PPOrderLineRow.builderForPPOrderBomLine()
 				.ppOrderBomLine(bomLine)
@@ -338,27 +336,29 @@ class PPOrderLinesViewDataLoader
 				.format(packingInfo);
 	}
 
-	private ImmutableList<PPOrderLineRow> createIncludedRowsForPPOrderQtys(
-			@NonNull final List<I_PP_Order_Qty> ppOrderQtys,
-			final boolean readOnly)
+	/**
+	 * The candidate rows are not made read-only by the parent's read-only flag (planning status Complete): each one carries its own
+	 * processed flag, so that a not processed candidate stays recognisable and can be removed («HU entfernen»).
+	 * Adding issues or receipts is still prevented on the parent rows and by the processes' own planning status checks.
+	 */
+	private ImmutableList<PPOrderLineRow> createIncludedRowsForPPOrderQtys(@NonNull final List<I_PP_Order_Qty> ppOrderQtys)
 	{
 		return ppOrderQtys.stream()
-				.map(ppOrderQty -> createForPPOrderQty(ppOrderQty, readOnly))
+				.map(this::createForPPOrderQty)
 				.collect(ImmutableList.toImmutableList());
 	}
 
-	private PPOrderLineRow createForPPOrderQty(final I_PP_Order_Qty ppOrderQty, final boolean readonly)
+	private PPOrderLineRow createForPPOrderQty(final I_PP_Order_Qty ppOrderQty)
 	{
 		final HUEditorRow huEditorRow = huEditorRepo.retrieveForHUId(HuId.ofRepoId(ppOrderQty.getM_HU_ID()));
 		final HUEditorRow parentHUViewRecord = null;
-		return createForHUViewRecordRecursively(ppOrderQty, huEditorRow, parentHUViewRecord, readonly);
+		return createForHUViewRecordRecursively(ppOrderQty, huEditorRow, parentHUViewRecord);
 	}
 
 	private PPOrderLineRow createForHUViewRecordRecursively(
 			@NonNull final I_PP_Order_Qty ppOrderQty,
 			@NonNull final HUEditorRow huEditorRow,
-			@Nullable final HUEditorRow parentHUEditorRow,
-			final boolean readonly)
+			@Nullable final HUEditorRow parentHUEditorRow)
 	{
 		final Quantity quantity = computeQuantityForHuPPOrderLineRow(ppOrderQty, huEditorRow, parentHUEditorRow);
 
@@ -366,8 +366,7 @@ class PPOrderLinesViewDataLoader
 				.map(includedHUEditorRow -> createForHUViewRecordRecursively(
 						ppOrderQty,
 						includedHUEditorRow,
-						huEditorRow,
-						readonly))
+						huEditorRow))
 				.collect(ImmutableList.toImmutableList());
 
 		final PPOrderLineRowId rowId = PPOrderLineRowId.ofIssuedOrReceivedHU(parentHUEditorRow != null ? parentHUEditorRow.getId() : null, huEditorRow.getHuId());
@@ -376,7 +375,6 @@ class PPOrderLinesViewDataLoader
 				.rowId(rowId)
 				.type(huEditorRow.getType())
 				.ppOrderQty(ppOrderQty)
-				.parentRowReadonly(readonly)
 				.attributesSupplier(huEditorRow.getAttributesSupplier()
 						.map(supplier -> supplier.changeRowId(rowId.toDocumentId()))
 						.orElse(null))
