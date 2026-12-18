@@ -23,6 +23,12 @@
 package de.metas.cucumber.stepdefs;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.i18n.AdMessageKey;
+import de.metas.i18n.IMsgBL;
+import de.metas.util.Services;
+import org.adempiere.exceptions.AdempiereException;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.compiere.util.Env;
 import de.metas.i18n.BooleanWithReason;
 import de.metas.i18n.ExplainedOptional;
 import de.metas.logging.LogManager;
@@ -46,6 +52,8 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static de.metas.common.util.CoalesceUtil.coalesce;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 
 /**
@@ -353,5 +361,34 @@ public class StepDefUtil
 	public List<String> splitByColon(@NonNull final String s)
 	{
 		return Arrays.asList(s.split(":"));
+	}
+
+	/**
+	 * Runs {@code action} and asserts that it fails with an {@link AdempiereException} raised for {@code adMessage}, anywhere in the cause chain.
+	 * <p>
+	 * An exception counts as raised for {@code adMessage} if it was created with that {@link AdMessageKey} (matched via its error code),
+	 * or if it was created from the message's text, as in {@code new AdempiereException(msgBL.getMsg(ctx, key))}.
+	 *
+	 * @return the outermost matching exception, e.g. to check the parameters rendered into its message.
+	 * This can be a wrapper that inherited the error code of the exception it wraps.
+	 */
+	@NonNull
+	public AdempiereException assertThrowsWithAdMessage(@NonNull final ThrowingCallable action, @NonNull final AdMessageKey adMessage)
+	{
+		final Throwable thrown = catchThrowable(action);
+		assertThat(thrown).as("expected a failure with AD_Message %s", adMessage).isNotNull();
+
+		final IMsgBL msgBL = Services.get(IMsgBL.class);
+		final String expectedErrorCode = coalesce(msgBL.getErrorCode(adMessage), adMessage.toAD_Message());
+		final String messageText = msgBL.getMsg(Env.getCtx(), adMessage);
+		for (Throwable cause = thrown; cause != null; cause = cause.getCause())
+		{
+			if (cause instanceof AdempiereException
+					&& (expectedErrorCode.equals(((AdempiereException)cause).getErrorCode()) || cause.getMessage().contains(messageText)))
+			{
+				return (AdempiereException)cause;
+			}
+		}
+		throw new AssertionError("expected a failure with AD_Message " + adMessage + ", but was: " + thrown, thrown);
 	}
 }

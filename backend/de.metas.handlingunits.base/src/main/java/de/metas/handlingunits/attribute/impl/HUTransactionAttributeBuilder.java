@@ -36,6 +36,7 @@ import de.metas.handlingunits.hutransaction.IHUTrxBL;
 import de.metas.logging.LogManager;
 import de.metas.util.Services;
 import lombok.NonNull;
+import org.adempiere.mm.attributes.AttributeCode;
 import org.adempiere.mm.attributes.api.IAttributeSet;
 import org.compiere.model.I_M_Attribute;
 import org.slf4j.Logger;
@@ -43,6 +44,7 @@ import org.slf4j.Logger;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Standard {@link IHUTransactionAttributeBuilder} implementation.
@@ -125,6 +127,12 @@ public class HUTransactionAttributeBuilder implements IHUTransactionAttributeBui
 				continue;
 			}
 
+			if (isExcludedFromTransfer(attribute))
+			{
+				logger.trace("Skip transfering attribute {} because the HU context excludes it", attribute);
+				continue;
+			}
+
 			final IHUAttributeTransferStrategy transferFromStrategy = getHUAttributeTransferStrategy(request, attribute);
 
 			//
@@ -138,6 +146,12 @@ public class HUTransactionAttributeBuilder implements IHUTransactionAttributeBui
 			transferFromStrategy.transferAttribute(request, attribute);
 			logger.trace("Attribute {} was transfered to target storage", attribute);
 		}
+	}
+
+	private boolean isExcludedFromTransfer(@NonNull final I_M_Attribute attribute)
+	{
+		final Set<AttributeCode> attributesNotTransferred = huContext.getProperty(IHUContext.PROPERTY_AttributesNotTransferred);
+		return attributesNotTransferred != null && attributesNotTransferred.contains(AttributeCode.ofString(attribute.getValue()));
 	}
 
 	private IHUAttributeTransferStrategy getHUAttributeTransferStrategy(final IHUAttributeTransferRequest request, final I_M_Attribute attribute)
