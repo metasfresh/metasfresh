@@ -7,6 +7,7 @@ import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.ValueAndName;
 import de.metas.cucumber.stepdefs.org.AD_Org_StepDefData;
+import de.metas.cucumber.stepdefs.productCategory.M_Product_Category_StepDefData;
 import de.metas.process.AdProcessId;
 import de.metas.process.IADProcessDAO;
 import de.metas.process.ProcessInfo;
@@ -38,6 +39,7 @@ public class I_Product_StepDef
 	@NonNull private final I_Product_StepDefData iProductTable;
 	@NonNull private final M_Product_StepDefData productTable;
 	@NonNull private final AD_Org_StepDefData orgTable;
+	@NonNull private final M_Product_Category_StepDefData productCategoryTable;
 	private final IADProcessDAO adProcessDAO = Services.get(IADProcessDAO.class);
 
 	/**
@@ -269,6 +271,26 @@ public class I_Product_StepDef
 				assertThat(product.getProductType())
 						.as("M_Product.ProductType for I_Product[%s]", iProductIdentifier)
 						.isEqualTo(expected));
+
+		row.getAsOptionalIdentifier("Expected_M_Product_Identifier").ifPresent(expectedIdentifier ->
+				assertThat(product.getM_Product_ID())
+						.as("M_Product for I_Product[%s] should be the stored M_Product[%s]", iProductIdentifier, expectedIdentifier)
+						.isEqualTo(expectedIdentifier.lookupNotNullIn(productTable).getM_Product_ID()));
+
+		row.getAsOptionalIdentifier("NotExpected_M_Product_Identifier").ifPresent(notExpectedIdentifier ->
+				assertThat(product.getM_Product_ID())
+						.as("M_Product for I_Product[%s] should not be the stored M_Product[%s]", iProductIdentifier, notExpectedIdentifier)
+						.isNotEqualTo(notExpectedIdentifier.lookupNotNullIn(productTable).getM_Product_ID()));
+
+		row.getAsOptionalIdentifier(I_M_Product.COLUMNNAME_AD_Org_ID).ifPresent(orgIdentifier ->
+				assertThat(product.getAD_Org_ID())
+						.as("M_Product.AD_Org_ID for I_Product[%s]", iProductIdentifier)
+						.isEqualTo(orgTable.getIdAsInt(orgIdentifier)));
+
+		row.getAsOptionalIdentifier(I_M_Product.COLUMNNAME_M_Product_Category_ID).ifPresent(categoryIdentifier ->
+				assertThat(product.getM_Product_Category_ID())
+						.as("M_Product.M_Product_Category_ID for I_Product[%s]", iProductIdentifier)
+						.isEqualTo(categoryIdentifier.lookupNotNullIn(productCategoryTable).getM_Product_Category_ID()));
 
 		// Optionally store the M_Product for later reference
 		row.getAsOptionalIdentifier("M_Product_Identifier").ifPresent(productIdentifier ->
