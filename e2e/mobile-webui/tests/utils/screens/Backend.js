@@ -135,6 +135,26 @@ export const Backend = {
     }),
 
     /**
+     * Change the planning status of a manufacturing order like the desktop actions «Status: Planung» / «Status: Fertig» do,
+     * e.g. back to planning after production was finished on mobile without closing the order.
+     *
+     * @param {string|number} args.jobId - the mobile manufacturing job id (= PP_Order_ID)
+     * @param {string} args.planningStatus - PP_Order.PlanningStatus code: 'P' (planning), 'R' (review) or 'C' (complete)
+     */
+    setManufacturingOrderPlanningStatus: async ({ jobId, planningStatus }) => await test.step(`Backend: set planning status of PP order ${jobId} to ${planningStatus}`, async () => {
+        const backendBaseUrl = await getBackendBaseUrl();
+        const response = await page.request.post(`${backendBaseUrl}/frontendTesting/ppOrder/planningStatus`, {
+            data: { ppOrderId: Number(jobId), planningStatus },
+            headers: { 'Content-Type': 'application/json' },
+        });
+        if (!response.ok()) {
+            const responseBody = await response.json();
+            assertNoErrors({ responseBody });
+            throw new Error(`setManufacturingOrderPlanningStatus failed: ${response.status()}`);
+        }
+    }),
+
+    /**
      * Set PP_Order.DateStartSchedule of an existing manufacturing order.
      *
      * @param {string} args.documentNo - the order's DocumentNo

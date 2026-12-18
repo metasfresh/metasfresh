@@ -63,6 +63,7 @@ import de.metas.organization.ClientAndOrgId;
 import de.metas.process.AdProcessId;
 import de.metas.process.IADPInstanceDAO;
 import de.metas.process.IADProcessDAO;
+import de.metas.process.ProcessExecutionResult;
 import de.metas.process.ProcessInfo;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
@@ -179,7 +180,9 @@ public class PP_Order_StepDef
 	 *   <b>M_AttributeSetInstance_ID</b> — (optional, identifier-ref) expected ASI, compared by attributes-key<br>
 	 *   <b>M_HU_PI_Item_Product_ID</b> — (optional, identifier-ref) expected packing item-product<br>
 	 *   <b>DocStatus</b> — (optional) expected document status<br>
-	 *   <b>CostDifference</b> — (optional) expected cumulatedamt minus postcalculationamt on the order's main-product (MR) PP_Order_Cost row, i.e. the negation of the residual the post-calculation posts<br>
+	 *   <b>CostDifference</b> — (optional) expected sum of cumulatedamt minus postcalculationamt over the order's main- and co-product (MR, CO) PP_Order_Cost rows, i.e. the negation of the residuals the post-calculation posts<br>
+	 *   <b>HasCostDifference</b> — (optional, Y/N) expected Yes when any main- or co-product PP_Order_Cost row has cumulatedamt minus postcalculationamt other than zero<br>
+	 *   <b>PlanningStatus</b> — (optional) expected planning status code (P = planning, R = review, C = complete)<br>
 	 * @cucumber.depends StepDefData: PP_Order_StepDefData
 	 * @cucumber.example
 	 * <pre>
@@ -324,6 +327,48 @@ public class PP_Order_StepDef
 		StepDefUtil.assertRefusedWithMessageContaining(expectedMessagePart, () -> compute_PPOrderCreateRequest_to_create_pp_order(dataTable));
 	}
 
+	/**
+	 * Changes the planning status of the given orders through {@code IHUPPOrderBL.processPlanning}, like the WebUI actions
+	 * «Status: Planung» / «Status: Review» / «Verarbeiten» do.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>PP_Order_ID</b> — (required, identifier-ref) the order<br>
+	 *   <b>ErrorMessage</b> — (optional) the change is expected to fail with a message containing this text<br>
+	 * @cucumber.depends StepDefData: PP_Order_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And change planning status to PLANNING for PP_Order:
+	 *   | PP_Order_ID | ErrorMessage                     |
+	 *   | ppOrder     | Cannot change planning status    |
+	 * </pre>
+	 */
+	@And("^change planning status to (PLANNING|REVIEW|COMPLETE) for PP_Order:$")
+	public void change_planning_status(@NonNull final String targetPlanningStatusName, @NonNull final DataTable dataTable)
+	{
+		final PPOrderPlanningStatus targetPlanningStatus = PPOrderPlanningStatus.valueOf(targetPlanningStatusName);
+		DataTableRows.of(dataTable).forEach(row -> {
+			final I_PP_Order ppOrder = row.getAsIdentifier(I_PP_Order.COLUMNNAME_PP_Order_ID).lookupNotNullIn(ppOrderTable);
+			final String errorMessage = row.getAsOptionalString("ErrorMessage").orElse(null);
+
+			final Throwable thrown = catchThrowable(() -> trxManager.runInThreadInheritedTrx(() -> huPPOrderBL.processPlanning(targetPlanningStatus, PPOrderId.ofRepoId(ppOrder.getPP_Order_ID()))));
+			if (errorMessage == null)
+			{
+				assertThat(thrown).as("changing the planning status of %s to %s", ppOrder.getDocumentNo(), targetPlanningStatus).isNull();
+			}
+			else
+			{
+				assertThat(thrown).as("changing the planning status of %s to %s should have been refused", ppOrder.getDocumentNo(), targetPlanningStatus).isNotNull();
+				final StringBuilder messages = new StringBuilder();
+				for (Throwable t = thrown; t != null; t = t.getCause())
+				{
+					messages.append(t.getMessage()).append('\n');
+				}
+				assertThat(messages.toString()).contains(errorMessage);
+			}
+		});
+	}
+
 	@And("complete planning for PP_Order:")
 	public void process_pp_order(@NonNull final DataTable dataTable) throws Exception
 	{
@@ -348,7 +393,7 @@ public class PP_Order_StepDef
 	}
 
 	/**
-	 * Sets the picking instruction of already-loaded PP_Order_BOMLines.
+	 * Updates already-loaded PP_Order_BOMLines.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
@@ -580,6 +625,28 @@ public class PP_Order_StepDef
 	}
 
 	/**
+	 * Asserts that closing the given manufacturing order is REFUSED and that the refusal carries the given text
+	 * (the refusal may arrive wrapped, so the whole cause chain is searched).
+	 * <p>
+	 * Gherkin: {@code the manufacturing order identified by <identifier> is closed expecting error containing '<text>'}
+	 */
+	@And("^the manufacturing order identified by (.*) is closed expecting error containing '(.*)'$")
+	public void manufacturing_order_is_closed_expecting_error_containing(
+			@NonNull final String orderIdentifier,
+			@NonNull final String errorText)
+	{
+		final Throwable thrown = catchThrowable(() -> order_action(orderIdentifier, StepDefDocAction.closed.name()));
+		assertThat(thrown).as("closing the manufacturing order %s should have been refused", orderIdentifier).isNotNull();
+
+		final StringBuilder messages = new StringBuilder();
+		for (Throwable t = thrown; t != null; t = t.getCause())
+		{
+			messages.append(t.getMessage()).append('\n');
+		}
+		assertThat(messages.toString()).contains(errorText);
+	}
+
+	/**
 	 * Asserts that completing the given manufacturing order is REFUSED, and that it is refused for the
 	 * expected reason: the thrown {@link AdempiereException} must carry the given error code.
 	 * <p>
@@ -609,16 +676,42 @@ public class PP_Order_StepDef
 	@And("^the manufacturing order identified by (.*) is distributed$")
 	public void distributeOrder(@NonNull final String orderIdentifier)
 	{
+		runPostCalculation(orderIdentifier);
+	}
+
+	/**
+	 * Runs {@link PP_Order_PostCalculation} on the given order and asserts that it FAILED with an error whose
+	 * summary (or cause chain) contains the given text. The plain {@code is distributed} step does not report a failure.
+	 * <p>
+	 * Gherkin: {@code the manufacturing order identified by <identifier> is distributed expecting error containing '<text>'}
+	 */
+	@And("^the manufacturing order identified by (.*) is distributed expecting error containing '(.*)'$")
+	public void distributeOrderExpectingError(@NonNull final String orderIdentifier, @NonNull final String errorText)
+	{
+		final ProcessExecutionResult result = runPostCalculation(orderIdentifier);
+		assertThat(result.isError()).as("post calculation of %s should have failed; summary: %s", orderIdentifier, result.getSummary()).isTrue();
+
+		final StringBuilder messages = new StringBuilder(String.valueOf(result.getSummary())).append('\n');
+		for (Throwable t = result.getThrowable(); t != null; t = t.getCause())
+		{
+			messages.append(t.getMessage()).append('\n');
+		}
+		assertThat(messages.toString()).contains(errorText);
+	}
+
+	private ProcessExecutionResult runPostCalculation(@NonNull final String orderIdentifier)
+	{
 		final I_PP_Order orderRecord = ppOrderTable.get(orderIdentifier);
 
 		final AdProcessId processId = adProcessDAO.retrieveProcessIdByClass(PP_Order_PostCalculation.class);
 
-		ProcessInfo.builder()
+		return ProcessInfo.builder()
 				.setCtx(Env.getCtx())
 				.setAD_Process_ID(processId)
 				.setRecord(TableRecordReference.of(orderRecord))
 				.buildAndPrepareExecution()
-				.executeSync();
+				.executeSync()
+				.getResult();
 	}
 
 	private void validatePP_Order_BomLine(final int timeoutSec, @NonNull final DataTableRow row) throws InterruptedException
@@ -772,6 +865,12 @@ public class PP_Order_StepDef
 
 		row.getAsOptionalBigDecimal(I_PP_Order.COLUMNNAME_CostDifference)
 				.ifPresent(costDifference -> softly.assertThat(actual.getCostDifference()).as("CostDifference").isEqualByComparingTo(costDifference));
+
+		row.getAsOptionalBoolean(I_PP_Order.COLUMNNAME_HasCostDifference)
+				.ifPresent(hasCostDifference -> softly.assertThat(actual.isHasCostDifference()).as("HasCostDifference").isEqualTo(hasCostDifference));
+
+		row.getAsOptionalString(I_PP_Order.COLUMNNAME_PlanningStatus)
+				.ifPresent(planningStatus -> softly.assertThat(actual.getPlanningStatus()).as("PlanningStatus").isEqualTo(planningStatus));
 
 		softly.assertAll();
 	}

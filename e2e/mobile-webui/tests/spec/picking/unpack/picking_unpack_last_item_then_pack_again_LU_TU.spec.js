@@ -96,7 +96,7 @@ test('Unpack the last item so the pack-to TU is destroyed while its LU stays liv
     await ApplicationsListScreen.expectVisible();
     await ApplicationsListScreen.startApplication('picking');
     await PickingJobsListScreen.waitForScreen();
-    const { pickingJobId } = await PickingJobsListScreen.startJob({ index: 1, qtyToDeliver: 8 });
+    const { pickingJobId } = await PickingJobsListScreen.startJob({ index: 1, qtyToDeliver: 8, productId: masterdata.products.P1.id });
     await PickingJobScreen.scanPickFromHU({ qrCode: masterdata.handlingUnits.HU1.qrCode });
     await PickingJobScreen.scanPickingSlot({ qrCode: masterdata.pickingSlots.slot1.qrCode });
     // line-level (PRODUCT): the TU pick target lives on the line

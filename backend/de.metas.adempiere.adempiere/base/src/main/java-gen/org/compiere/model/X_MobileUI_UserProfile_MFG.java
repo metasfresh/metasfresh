@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_MobileUI_UserProfile_MFG extends org.compiere.model.PO implements I_MobileUI_UserProfile_MFG, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1219969750L;
+	private static final long serialVersionUID = 1509380872L;
 
     /** Standard Constructor */
     public X_MobileUI_UserProfile_MFG (final Properties ctx, final int MobileUI_UserProfile_MFG_ID, @Nullable final String trxName)
@@ -152,6 +152,27 @@ public class X_MobileUI_UserProfile_MFG extends org.compiere.model.PO implements
 	public java.lang.String getIsCaptureCatchWeightAtReceipt() 
 	{
 		return get_ValueAsString(COLUMNNAME_IsCaptureCatchWeightAtReceipt);
+	}
+
+	/** 
+	 * IsEnforceComponentIssue AD_Reference_ID=319
+	 * Reference name: _YesNo
+	 */
+	public static final int ISENFORCECOMPONENTISSUE_AD_Reference_ID=319;
+	/** Yes = Y */
+	public static final String ISENFORCECOMPONENTISSUE_Yes = "Y";
+	/** No = N */
+	public static final String ISENFORCECOMPONENTISSUE_No = "N";
+	@Override
+	public void setIsEnforceComponentIssue (final @Nullable java.lang.String IsEnforceComponentIssue)
+	{
+		set_Value (COLUMNNAME_IsEnforceComponentIssue, IsEnforceComponentIssue);
+	}
+
+	@Override
+	public java.lang.String getIsEnforceComponentIssue() 
+	{
+		return get_ValueAsString(COLUMNNAME_IsEnforceComponentIssue);
 	}
 
 	/** 

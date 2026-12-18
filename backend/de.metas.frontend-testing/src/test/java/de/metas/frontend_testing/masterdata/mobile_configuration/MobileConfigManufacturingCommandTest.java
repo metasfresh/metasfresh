@@ -153,4 +153,18 @@ public class MobileConfigManufacturingCommandTest
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining("NoSuchAttribute_Typo");
 	}
+
+	@Test
+	public void enforceComponentIssue_switchedOffForTheLoginUserOnly()
+	{
+		execute(JsonMobileConfigRequest.Manufacturing.builder()
+				.isEnforceComponentIssue(false)
+				.build());
+
+		final MobileUIManufacturingConfigRepository freshRepository = new MobileUIManufacturingConfigRepository();
+		assertThat(freshRepository.getConfig(UserId.ofRepoId(1234567), ClientId.METASFRESH).getIsEnforceComponentIssueEffective()).isFalse();
+		// the global row is not written: another user still has the switch on
+		assertThat(freshRepository.getGlobalConfig(ClientId.METASFRESH)).isNull();
+		assertThat(freshRepository.getConfig(UserId.ofRepoId(7654321), ClientId.METASFRESH).getIsEnforceComponentIssueEffective()).isTrue();
+	}
 }

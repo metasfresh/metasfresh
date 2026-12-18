@@ -38,6 +38,7 @@ public class MobileUIManufacturingConfig
 	@NonNull @Builder.Default OptionalBoolean isAllowEmptyingHUs = OptionalBoolean.UNKNOWN;
 	@NonNull @Builder.Default OptionalBoolean isConfirmEmptyingHU = OptionalBoolean.UNKNOWN;
 	@NonNull @Builder.Default OptionalBoolean isFinishedGoodsCatchWeightScanRequired = OptionalBoolean.UNKNOWN;
+	@NonNull @Builder.Default OptionalBoolean isEnforceComponentIssue = OptionalBoolean.UNKNOWN;
 
 	@NonNull
 	public ReceiveUnitType getReceiveUnitTypeEffective()
@@ -74,6 +75,15 @@ public class MobileUIManufacturingConfig
 	public boolean getIsFinishedGoodsCatchWeightScanRequiredEffective()
 	{
 		return isFinishedGoodsCatchWeightScanRequired.orElseFalse();
+	}
+
+	/**
+	 * Refuse finishing production when the main product was received but no component that has to be issued by hand was issued.
+	 * Enforced unless switched off, hence TRUE by default.
+	 */
+	public boolean getIsEnforceComponentIssueEffective()
+	{
+		return isEnforceComponentIssue.orElseTrue();
 	}
 
 	@NonNull
@@ -147,6 +157,7 @@ public class MobileUIManufacturingConfig
 				.isAllowEmptyingHUs(this.isAllowEmptyingHUs.ifUnknown(other.isAllowEmptyingHUs))
 				.isConfirmEmptyingHU(this.isConfirmEmptyingHU.ifUnknown(other.isConfirmEmptyingHU))
 				.isFinishedGoodsCatchWeightScanRequired(this.isFinishedGoodsCatchWeightScanRequired.ifUnknown(other.isFinishedGoodsCatchWeightScanRequired))
+				.isEnforceComponentIssue(this.isEnforceComponentIssue.ifUnknown(other.isEnforceComponentIssue))
 				.build();
 		if (result.equals(this))
 		{

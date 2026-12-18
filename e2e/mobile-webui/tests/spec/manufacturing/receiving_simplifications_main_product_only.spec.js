@@ -27,6 +27,8 @@ const createMasterdata = async () => {
             },
             mobileConfig: {
                 manufacturing: {
+                    // finishes without issuing a component by hand: «Komponenten zuteilen erzwingen» off for this test user
+                    isEnforceComponentIssue: false,
                     isAllowFinishedGoodsReceiveToLU: true,
                     isAllowFinishedGoodsReceiveToTU: false,
                     isSkipFinishedGoodsReceiveTargetStep: true,

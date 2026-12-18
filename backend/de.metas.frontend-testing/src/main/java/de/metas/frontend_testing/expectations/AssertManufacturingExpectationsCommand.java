@@ -114,12 +114,16 @@ public class AssertManufacturingExpectationsCommand
 		softly(() -> {
 			softlyPutContext("ppOrderId", ppOrderId);
 
-			if (expectation.getDocStatus() != null || expectation.getCostDifference() != null)
+			if (expectation.getDocStatus() != null || expectation.getPlanningStatus() != null || expectation.getCostDifference() != null)
 			{
 				final I_PP_Order order = ppOrderDAO.getById(ppOrderId);
 				if (expectation.getDocStatus() != null)
 				{
 					assertThat(order.getDocStatus()).as("docStatus").isEqualTo(expectation.getDocStatus());
+				}
+				if (expectation.getPlanningStatus() != null)
+				{
+					assertThat(order.getPlanningStatus()).as("planningStatus").isEqualTo(expectation.getPlanningStatus());
 				}
 				if (expectation.getCostDifference() != null)
 				{

@@ -1,5 +1,6 @@
 package de.metas.ui.web.pporder.process;
 
+import com.google.common.annotations.VisibleForTesting;
 import de.metas.handlingunits.model.I_PP_Order_Qty;
 import de.metas.handlingunits.pporder.api.IHUPPOrderQtyBL;
 import de.metas.handlingunits.pporder.api.IHUPPOrderQtyDAO;
@@ -9,6 +10,7 @@ import de.metas.process.ProcessPreconditionsResolution;
 import de.metas.ui.web.pporder.PPOrderLineRow;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
+import lombok.NonNull;
 import org.eevolution.api.BOMComponentIssueMethod;
 
 /*
@@ -56,7 +58,16 @@ public class WEBUI_PP_Order_ReverseCandidate
 			return ProcessPreconditionsResolution.rejectWithInternalReason(internalReason);
 		}
 
-		final PPOrderLineRow row = getSingleSelectedRow();
+		return checkPreconditionsApplicable(getSingleSelectedRow());
+	}
+
+	/**
+	 * Deliberately no planning status check: a not processed candidate can be removed also while the planning status is Complete,
+	 * because such a candidate blocks closing the order.
+	 */
+	@VisibleForTesting
+	static ProcessPreconditionsResolution checkPreconditionsApplicable(@NonNull final PPOrderLineRow row)
+	{
 		if (row.isSourceHU())
 		{
 			return ProcessPreconditionsResolution.rejectWithInternalReason("Not available for source HU line");

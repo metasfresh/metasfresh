@@ -714,4 +714,40 @@ class MobileUIManufacturingConfigTest
 			assertThat(config.effectiveForReceiveLine(false, false).isAllowReceiveWithoutPackingItem()).isFalse();
 		}
 	}
+
+	@Nested
+	class getIsEnforceComponentIssueEffective
+	{
+		@Test
+		void unknown_defaultsToTrue()
+		{
+			assertThat(configBuilder().build().getIsEnforceComponentIssueEffective()).isTrue();
+		}
+
+		@Test
+		void userValueOverridesGlobal()
+		{
+			final MobileUIManufacturingConfig user = configBuilder().isEnforceComponentIssue(OptionalBoolean.FALSE).build();
+			final MobileUIManufacturingConfig global = configBuilder().isEnforceComponentIssue(OptionalBoolean.TRUE).build();
+
+			assertThat(user.fallbackTo(global).getIsEnforceComponentIssueEffective()).isFalse();
+		}
+
+		@Test
+		void userUnknownInheritsGlobal()
+		{
+			final MobileUIManufacturingConfig user = configBuilder().build();
+			final MobileUIManufacturingConfig global = configBuilder().isEnforceComponentIssue(OptionalBoolean.FALSE).build();
+
+			assertThat(user.fallbackTo(global).getIsEnforceComponentIssueEffective()).isFalse();
+		}
+
+		@Test
+		void saveUserConfigPersistsTheFlag()
+		{
+			repo.saveUserConfig(configBuilder().isEnforceComponentIssue(OptionalBoolean.FALSE).build(), USER_ID);
+
+			assertThat(repo.getConfig(USER_ID, clientId).getIsEnforceComponentIssueEffective()).isFalse();
+		}
+	}
 }

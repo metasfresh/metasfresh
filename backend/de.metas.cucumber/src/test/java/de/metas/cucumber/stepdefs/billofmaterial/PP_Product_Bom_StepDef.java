@@ -45,6 +45,7 @@ import org.adempiere.exceptions.AdempiereException;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Product;
 import org.compiere.util.TimeUtil;
+import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.BOMType;
 import org.eevolution.api.BOMUse;
@@ -237,6 +238,9 @@ public class PP_Product_Bom_StepDef
 
 		final BOMComponentType componentType = row.getAsOptionalEnum(I_PP_Product_BOMLine.COLUMNNAME_ComponentType, BOMComponentType.class).orElse(BOMComponentType.Component);
 		bomLine.setComponentType(componentType.getCode());
+		// optional code per BOMComponentIssueMethod, e.g. 9 = issue only for what was received; the order BOM line copies it
+		row.getAsOptionalEnum(I_PP_Product_BOMLine.COLUMNNAME_IssueMethod, BOMComponentIssueMethod.class)
+				.ifPresent(issueMethod -> bomLine.setIssueMethod(issueMethod.getCode()));
 
 		final Timestamp validFrom = row.getAsOptionalLocalDate(I_PP_Product_BOMLine.COLUMNNAME_ValidFrom)
 				.map(localDate -> Timestamp.valueOf(localDate.atStartOfDay()))

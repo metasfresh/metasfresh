@@ -18,6 +18,7 @@ import de.metas.frontend_testing.masterdata.CreateMasterdataCommandSupportingSer
 import de.metas.frontend_testing.masterdata.JsonCreateMasterdataRequest;
 import de.metas.frontend_testing.masterdata.JsonCreateMasterdataResponse;
 import de.metas.frontend_testing.masterdata.pp_order.SetPPOrderDateStartScheduleCommand;
+import de.metas.frontend_testing.masterdata.pp_order.SetPPOrderPlanningStatusCommand;
 import de.metas.frontend_testing.masterdata.shipment.JsonGenerateShipmentsRequest;
 import de.metas.frontend_testing.masterdata.shipment.JsonGenerateShipmentsResponse;
 import de.metas.frontend_testing.masterdata.shipment.GenerateShipmentsCommand;
@@ -262,6 +263,19 @@ public class FrontendTestingRestController
 	{
 		callInContext(() -> {
 			SetPPOrderDateStartScheduleCommand.builder()
+					.request(request)
+					.build()
+					.execute();
+			return null;
+		});
+	}
+
+	/** e.g. «Status: Planung» on a manufacturing order whose production was finished on mobile; see {@link SetPPOrderPlanningStatusCommand}. */
+	@PostMapping("ppOrder/planningStatus")
+	public void setPPOrderPlanningStatus(@RequestBody @NonNull final SetPPOrderPlanningStatusCommand.Request request)
+	{
+		callInContext(() -> {
+			SetPPOrderPlanningStatusCommand.builder()
 					.request(request)
 					.build()
 					.execute();

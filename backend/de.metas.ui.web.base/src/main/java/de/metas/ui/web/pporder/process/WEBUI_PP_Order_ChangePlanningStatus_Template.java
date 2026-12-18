@@ -1,5 +1,6 @@
 package de.metas.ui.web.pporder.process;
 
+import de.metas.document.engine.DocStatus;
 import de.metas.handlingunits.model.I_PP_Order;
 import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
 import de.metas.process.IProcessPrecondition;
@@ -48,7 +49,8 @@ class WEBUI_PP_Order_ChangePlanningStatus_Template extends WEBUI_PP_Order_Templa
 	{
 		final PPOrderLinesView view = getView();
 		final PPOrderPlanningStatus planningStatus = view.getPlanningStatus();
-		if (!huPPOrderBL.canChangePlanningStatus(planningStatus, targetPlanningStatus))
+		final DocStatus docStatus = DocStatus.ofCode(huPPOrderBL.getById(view.getPpOrderId()).getDocStatus());
+		if (!huPPOrderBL.canChangePlanningStatus(docStatus, planningStatus, targetPlanningStatus))
 		{
 			return ProcessPreconditionsResolution.rejectWithInternalReason("not applicable for current status");
 		}

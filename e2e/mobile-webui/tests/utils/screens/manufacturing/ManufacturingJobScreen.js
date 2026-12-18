@@ -1,4 +1,4 @@
-import { ID_BACK_BUTTON, page, SLOW_ACTION_TIMEOUT, step, VERY_SLOW_ACTION_TIMEOUT } from '../../common';
+import { expectErrorToast, ID_BACK_BUTTON, page, SLOW_ACTION_TIMEOUT, step, VERY_SLOW_ACTION_TIMEOUT } from '../../common';
 import { test } from '../../../../playwright.config';
 import { expect } from '@playwright/test';
 import { RawMaterialIssueLineScreen } from './issue/RawMaterialIssueLineScreen';
@@ -98,6 +98,21 @@ export const ManufacturingJobScreen = {
         await YesNoDialog.waitForDialog();
         await YesNoDialog.clickYesButton();
         await ManufacturingJobsListScreen.waitForScreen({ timeout: VERY_SLOW_ACTION_TIMEOUT });
+    }),
+
+    /** Presses "Finish production", confirms, expects the refusal toast containing messageContains, and stays on the job screen. */
+    completeExpectingRefusal: async ({ messageContains }) => await test.step(`${NAME} - Complete, expect refusal`, async () => {
+        await expectErrorToast(`Finish production refused: ${messageContains}`, async () => {
+            await ManufacturingJobScreen.expectVisible();
+            await page.locator('#last-confirm-button').tap();
+            await YesNoDialog.waitForDialog();
+            await YesNoDialog.clickYesButton();
+            // on success the jobs list would show up; on a refusal the toast wins the race
+            await ManufacturingJobsListScreen.waitForScreen({ timeout: VERY_SLOW_ACTION_TIMEOUT });
+        }, ({ textContent }) => {
+            expect(textContent).toContain(messageContains);
+        });
+        await ManufacturingJobScreen.waitForScreen();
     }),
 };
 
