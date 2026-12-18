@@ -3,6 +3,7 @@ package de.metas.product.impexp;
 import de.metas.impexp.ImportRecordsAsyncExecutor;
 import de.metas.impexp.format.ImportTableDescriptorRepository;
 import de.metas.impexp.processing.DBFunctionsRepository;
+import de.metas.impexp.processing.ImportOnlyBatching;
 import de.metas.material.planning.ProductPlanning;
 import de.metas.product.IProductPlanningSchemaBL;
 import de.metas.product.ProductId;
@@ -47,6 +48,14 @@ public class ProductImportProcessTest
 		importRecord.setAD_Org_ID(orgId);
 		save(importRecord);
 		return importRecord;
+	}
+
+	/** the factory answers from the class marker, the process from its batch group column: both must say the same */
+	@Test
+	void importOnlyBatchingMarker_matchesTheProcess()
+	{
+		assertThat(ProductImportProcess.class.isAnnotationPresent(ImportOnlyBatching.class)).isTrue();
+		assertThat(new ProductImportProcess().isImportOnlyBatchingSupported()).isTrue();
 	}
 
 	@Test

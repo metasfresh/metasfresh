@@ -6,6 +6,7 @@ import de.metas.impexp.format.ImpFormat;
 import de.metas.impexp.format.ImportTableDescriptor;
 import de.metas.impexp.parser.ImpDataParser;
 import de.metas.impexp.parser.ImpDataParserFactory;
+import de.metas.impexp.processing.ImportBatchSize;
 import de.metas.logging.LogManager;
 import de.metas.organization.OrgId;
 import de.metas.process.PInstanceId;
@@ -164,12 +165,16 @@ final class DataImportCommand
 			else
 			{
 				validationResult = dataImportService.validateImportRecords(requestToValidateImportRecords());
-				if (stopOnFirstError && validationResult.hasErrors())
+				final boolean importOnlyBatches = dataImportService.isImportOnlyBatchingSupported(importFormat.getImportTableName());
+				// An import in import-only batches flags the invalid rows and imports the valid ones, so invalid rows do not stop it.
+				if (!importOnlyBatches && stopOnFirstError && validationResult.hasErrors())
 				{
 					return createResult();
 				}
 
-				asyncImportResult = dataImportService.importRecordsAsync(requestToActuallyImportRecords());
+				asyncImportResult = dataImportService.importRecordsAsync(importOnlyBatches
+						? requestToImportInBatches()
+						: requestToActuallyImportRecords());
 			}
 		}
 
@@ -188,12 +193,25 @@ final class DataImportCommand
 
 	private ImportRecordsRequest requestToActuallyImportRecords()
 	{
+		return newRequestToActuallyImportRecords().build();
+	}
+
+	private ImportRecordsRequest.ImportRecordsRequestBuilder newRequestToActuallyImportRecords()
+	{
 		return ImportRecordsRequest.builder()
 				.importTableName(importFormat.getImportTableName())
 				.selectionId(getOrCreateRecordsToImportSelectionId())
 				.notifyUserId(userId)
 				.completeDocuments(completeDocuments)
-				.additionalParameters(additionalParameters)
+				.additionalParameters(additionalParameters);
+	}
+
+	/** the rows were validated already (above), so the batches only import them */
+	private ImportRecordsRequest requestToImportInBatches()
+	{
+		return newRequestToActuallyImportRecords()
+				.limit(ImportBatchSize.get(clientId))
+				.importOnly(true)
 				.build();
 	}
 

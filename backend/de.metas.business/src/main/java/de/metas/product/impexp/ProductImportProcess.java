@@ -24,6 +24,7 @@ package de.metas.product.impexp;
 
 import com.google.common.collect.ImmutableMap;
 import de.metas.adempiere.model.I_M_Product;
+import de.metas.impexp.processing.ImportOnlyBatching;
 import de.metas.impexp.processing.ImportRecordsSelection;
 import de.metas.impexp.processing.SimpleImportProcessTemplate;
 import de.metas.pricing.InvoicableQtyBasedOn;
@@ -62,6 +63,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.save;
  *
  * @author tsa
  */
+@ImportOnlyBatching // keep in sync with getBatchGroupColumnNameOrNull(), see ProductImportProcessTest
 public class ProductImportProcess extends SimpleImportProcessTemplate<I_I_Product>
 {
 	private static final String PARAM_M_PriceList_Version_ID = "M_PriceList_Version_ID";

@@ -37,6 +37,7 @@ public class DataImportServiceRunNotificationTest
 
 	private INotificationBL notificationBL;
 	private IImportProcess<?> importProcess;
+	private IImportProcessFactory importProcessFactory;
 	private DataImportService dataImportService;
 
 	@BeforeEach
@@ -52,7 +53,7 @@ public class DataImportServiceRunNotificationTest
 		Services.registerService(IADTableDAO.class, tableDAO);
 
 		importProcess = Mockito.mock(IImportProcess.class);
-		final IImportProcessFactory importProcessFactory = Mockito.mock(IImportProcessFactory.class);
+		importProcessFactory = Mockito.mock(IImportProcessFactory.class);
 		Mockito.doReturn(importProcess).when(importProcessFactory).newImportProcessForTableName(I_I_Product.Table_Name);
 		Services.registerService(IImportProcessFactory.class, importProcessFactory);
 
@@ -159,13 +160,16 @@ public class DataImportServiceRunNotificationTest
 	}
 
 	@Test
-	void isImportOnlyBatchingSupported_asksTheImportProcess()
+	void isImportOnlyBatchingSupported_asksTheFactoryAboutTheRegisteredClass_andNeverCreatesAProcess()
 	{
-		Mockito.when(importProcess.isImportOnlyBatchingSupported()).thenReturn(true);
+		Mockito.when(importProcessFactory.isImportOnlyBatchingSupported(I_I_Product.Table_Name)).thenReturn(true);
 		assertThat(dataImportService.isImportOnlyBatchingSupported(I_I_Product.Table_Name)).isTrue();
 
-		Mockito.when(importProcess.isImportOnlyBatchingSupported()).thenReturn(false);
+		Mockito.when(importProcessFactory.isImportOnlyBatchingSupported(I_I_Product.Table_Name)).thenReturn(false);
 		assertThat(dataImportService.isImportOnlyBatchingSupported(I_I_Product.Table_Name)).isFalse();
+
+		Mockito.verify(importProcessFactory, Mockito.never()).newImportProcessForTableName(anyString());
+		Mockito.verifyNoInteractions(importProcess);
 	}
 
 }

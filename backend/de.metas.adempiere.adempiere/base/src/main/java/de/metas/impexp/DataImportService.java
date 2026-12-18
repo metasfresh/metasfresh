@@ -183,11 +183,12 @@ public class DataImportService
 	}
 
 	/**
-	 * @return true if the import of the given import table can run as a chain of import-only batches (see {@link IImportProcess#isImportOnlyBatchingSupported()})
+	 * @return true if the import of the given import table can run as a chain of import-only batches (see {@link IImportProcess#isImportOnlyBatchingSupported()});
+	 * answered from the registered process class, no process is created
 	 */
 	public boolean isImportOnlyBatchingSupported(@NonNull final String importTableName)
 	{
-		return importProcessFactory.newImportProcessForTableName(importTableName).isImportOnlyBatchingSupported();
+		return importProcessFactory.isImportOnlyBatchingSupported(importTableName);
 	}
 
 	/**

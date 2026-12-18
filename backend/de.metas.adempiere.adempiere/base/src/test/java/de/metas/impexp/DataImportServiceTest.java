@@ -25,6 +25,10 @@ import com.google.common.collect.ImmutableList;
 
 import de.metas.impexp.parser.ImpDataCell;
 import de.metas.impexp.parser.ImpDataLine;
+import de.metas.impexp.processing.IImportProcess;
+import de.metas.impexp.processing.IImportProcessFactory;
+import de.metas.impexp.processing.ImportBatchSize;
+import de.metas.impexp.processing.ImportOnlyBatching;
 import de.metas.impexp.processing.ImportProcessResult;
 import de.metas.impexp.processing.ImportRunTotals;
 import de.metas.notification.INotificationBL;
@@ -243,6 +247,95 @@ public class DataImportServiceTest
 							.additionalParameters(Params.EMPTY)
 							.build());
 		}
+	}
+
+	/**
+	 * A background (async) upload with invalid rows: an import that supports import-only batches flags the invalid rows and imports the valid ones in batches
+	 * (it schedules the import despite the validation errors); any other import keeps stopping before it schedules anything.
+	 */
+	@Nested
+	public class backgroundUploadWithInvalidRowsTest
+	{
+		private DataImportServiceTestContext<I_I_Product, MockedImportProcess<I_I_Product>> context;
+		private MockedImportRecordsAsyncExecutor importRecordsAsyncExecutor;
+
+		private void setupContext(final boolean batchingSupported)
+		{
+			importRecordsAsyncExecutor = new MockedImportRecordsAsyncExecutor();
+
+			context = DataImportServiceTestContext.<I_I_Product, MockedImportProcess<I_I_Product>> builder()
+					.importModelClass(I_I_Product.class)
+					.impFormatId(ImportFormatBuilder.newInstance(I_I_Product.Table_Name)
+							.name("productImportFormat")
+							.manualImport(false)
+							.stringColumn("Value")
+							.stringColumn("Name")
+							.charset(StandardCharsets.UTF_8)
+							.build())
+					.importProcessFactory(() -> MockedImportProcess.<I_I_Product> builder()
+							.importModelClass(I_I_Product.class)
+							.onRun(() -> {
+								final ImportProcessResult.ImportProcessResultCollector collector = ImportProcessResult.newCollector("TargetTable")
+										.importTableName(I_I_Product.Table_Name);
+								collector.setCountImportRecordsWithValidationErrors(1);
+								return collector.toResult();
+							})
+							.build())
+					.importRecordsAsyncExecutor(importRecordsAsyncExecutor)
+					.build();
+			context.createWindowForTable("TargetTable");
+
+			if (batchingSupported)
+			{
+				@SuppressWarnings("unchecked") final Class<IImportProcess<I_I_Product>> processClass = (Class<IImportProcess<I_I_Product>>)(Class<?>)BatchingStaticDelegatingImportProcess.class;
+				Services.get(IImportProcessFactory.class).registerImportProcess(I_I_Product.class, processClass);
+			}
+		}
+
+		private void uploadInBackground()
+		{
+			context.getDataImportService()
+					.importDataFromResource(DataImportRequest.builder()
+							.data(toResource("value1,name1\nvalue2,name2"))
+							.dataImportConfigId(context.getDataImportConfigId())
+							.clientId(ClientId.METASFRESH)
+							.orgId(OrgId.ANY)
+							.userId(UserId.METASFRESH)
+							.completeDocuments(false)
+							.processImportRecordsSynchronously(false)
+							.stopOnFirstError(true)
+							.build());
+		}
+
+		@Test
+		public void batchingSupported_schedulesImportOnlyBatchesDespiteValidationErrors()
+		{
+			setupContext(true);
+
+			uploadInBackground();
+
+			importRecordsAsyncExecutor.assertOneCall();
+			final ImportRecordsRequest scheduledRequest = importRecordsAsyncExecutor.getSingleScheduledRequest();
+			assertThat(scheduledRequest.getLimit()).isEqualTo(ImportBatchSize.get(ClientId.METASFRESH));
+			assertThat(scheduledRequest.getLimit().isLimited()).isTrue();
+			assertThat(scheduledRequest.isImportOnly()).isTrue();
+			assertThat(scheduledRequest.getNotifyUserId()).isEqualTo(UserId.METASFRESH);
+		}
+
+		@Test
+		public void batchingNotSupported_stopsBeforeSchedulingAnything()
+		{
+			setupContext(false);
+
+			uploadInBackground();
+
+			importRecordsAsyncExecutor.assertNoCalls();
+		}
+	}
+
+	@ImportOnlyBatching
+	public static class BatchingStaticDelegatingImportProcess extends StaticDelegatingImportProcess
+	{
 	}
 
 	/**
