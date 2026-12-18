@@ -1,6 +1,6 @@
 @from:cucumber
 @ghActions:run_on_executor5
-Feature: I_BPartner import matches existing locations by ExternalId and address
+Feature: I_BPartner import matches existing locations by ExternalId and C_Location address fields
   The import pre-step resolves I_BPartner.C_BPartner_Location_ID for rows of an existing partner:
   - first by the row's C_BPartner_Location_ExternalId
   - then by the C_Location address fields (Address1, Address2, City, Postal, Postal_Add, region, country)
@@ -21,7 +21,7 @@ Feature: I_BPartner import matches existing locations by ExternalId and address
 # ###############################################################################################################################################
 # ###############################################################################################################################################
   @from:cucumber
-  Scenario: a ship-to address equal to the main address but with another ExternalId is not matched to the main location
+  Scenario: a ship-to row with the main location's address fields but another ExternalId is not matched to the main location
     Given metasfresh contains C_BPartner_Locations:
       | Identifier   | C_BPartner_ID | ExternalId | C_Country_ID | Address1           | Address2 | City | Postal | Postal_Add | C_Region_ID         |
       | mainLocation | customer      | MAIN       | DE           | Industriestraße 12 | Tor 2    | Köln | 50735  | 1001       | Nordrhein-Westfalen |
@@ -39,7 +39,7 @@ Feature: I_BPartner import matches existing locations by ExternalId and address
 # ###############################################################################################################################################
 # ###############################################################################################################################################
   @from:cucumber
-  Scenario: a row whose ExternalId is the location's ExternalId padded with spaces is matched to that location, not to an older location without ExternalId at the same address
+  Scenario: a row whose ExternalId is the location's ExternalId padded with spaces is matched to that location, not to an older location without ExternalId with the same address fields
     Given metasfresh contains C_BPartner_Locations:
       | Identifier      | C_BPartner_ID | GLN           | ExternalId | C_Country_ID | Address1           | Address2 | City | Postal | Postal_Add | C_Region_ID         |
       | noExternalIdLoc | customer      | 4012345000016 |            | DE           | Industriestraße 12 | Tor 2    | Köln | 50735  | 1001       | Nordrhein-Westfalen |
@@ -59,7 +59,7 @@ Feature: I_BPartner import matches existing locations by ExternalId and address
 # ###############################################################################################################################################
 # ###############################################################################################################################################
   @from:cucumber
-  Scenario: two locations without ExternalId at the same address: a row without ExternalId is matched to the older one
+  Scenario: two locations without ExternalId with the same address fields: a row without ExternalId is matched to the older one
     Given metasfresh contains C_BPartner_Locations:
       | Identifier       | C_BPartner_ID | GLN           | C_Country_ID | Address1           | Address2 | City | Postal | Postal_Add | C_Region_ID         | IsBillToDefault | IsShipToDefault |
       | billToLocation   | customer      | 4012345000016 | DE           | Industriestraße 12 | Tor 2    | Köln | 50735  | 1001       | Nordrhein-Westfalen | Y               | N               |
@@ -78,7 +78,7 @@ Feature: I_BPartner import matches existing locations by ExternalId and address
 # ###############################################################################################################################################
 # ###############################################################################################################################################
   @from:cucumber
-  Scenario: a row without ExternalId is matched by address to a location that has an ExternalId
+  Scenario: a row without ExternalId is matched on the address fields to a location that has an ExternalId
     Given metasfresh contains C_BPartner_Locations:
       | Identifier   | C_BPartner_ID | ExternalId | C_Country_ID | Address1           | Address2 | City | Postal | Postal_Add | C_Region_ID         |
       | mainLocation | customer      | MAIN       | DE           | Industriestraße 12 | Tor 2    | Köln | 50735  | 1001       | Nordrhein-Westfalen |

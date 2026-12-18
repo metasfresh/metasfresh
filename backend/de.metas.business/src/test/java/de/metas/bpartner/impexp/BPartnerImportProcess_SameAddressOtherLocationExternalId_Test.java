@@ -31,10 +31,9 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * A ship-to address with the same street, postcode and city as the partner's main (bill-to) address, but its own
- * {@code C_BPartner_Location_ExternalId}, is a second location: the import must not match it by address to the main location
- * and overwrite that one (it would lose its ExternalId and its bill-to flags).
- * Real case: a customer migrated from a legacy system whose ship-to address equals its customer address.
+ * The {@code C_BPartner_Location_ExternalId} identifies the location. A ship-to row whose C_Location address fields equal those of the
+ * partner's main (bill-to) location, but with its own ExternalId, is a second location: the import must not match it on the address
+ * fields to the main location and overwrite that one (it would lose its ExternalId and its bill-to flags).
  */
 public class BPartnerImportProcess_SameAddressOtherLocationExternalId_Test
 {
