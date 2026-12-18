@@ -187,6 +187,36 @@ public class M_Inventory_StepDef
 	}
 
 	/**
+	 * Identifies the one {@code M_Inventory}, other than the given one, that references the given {@code M_HU},
+	 * e.g. a draft created by a data import, so that later steps can complete or check it.
+	 * Fails if there is not exactly one such inventory.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_HU_StepDefData, M_Inventory_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And the M_Inventory for the M_HU identified by looseHU other than the inventory identified by initialLoose is identified by importedDraft
+	 * </pre>
+	 * @see InventoryService#retrieveAllLinesForHU(HuId)
+	 */
+	@And("^the M_Inventory for the M_HU identified by (.*) other than the inventory identified by (.*) is identified by (.*)$")
+	public void identifyOtherInventoryForHU(@NonNull final String huIdentifier, @NonNull final String knownInventoryIdentifier, @NonNull final String newInventoryIdentifier)
+	{
+		final HuId huId = StepDefDataIdentifier.ofString(huIdentifier).lookupIdIn(huTable);
+		final InventoryId knownInventoryId = inventoryTable.getId(knownInventoryIdentifier);
+
+		final List<InventoryId> otherInventoryIds = inventoryService.retrieveAllLinesForHU(huId)
+				.stream()
+				.map(line -> InventoryId.ofRepoId(line.getM_Inventory_ID()))
+				.filter(inventoryId -> !InventoryId.equals(inventoryId, knownInventoryId))
+				.distinct()
+				.collect(ImmutableList.toImmutableList());
+		assertThat(otherInventoryIds).as("M_Inventory_IDs (other than %s) referencing M_HU %s", knownInventoryId, huId).hasSize(1);
+
+		inventoryTable.put(newInventoryIdentifier, InterfaceWrapperHelper.load(otherInventoryIds.get(0).getRepoId(), I_M_Inventory.class));
+	}
+
+	/**
 	 * Asserts that exactly the listed {@code M_InventoryLine}s, plus those of the given {@code M_Inventory}, reference the given {@code M_HU}.
 	 * The order of the rows does not matter.
 	 *
