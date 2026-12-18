@@ -229,3 +229,181 @@ Feature: Product import - one start imports any number of rows in background bat
       | I_Product_Identifier | Expected_M_Product_Identifier |
       | A3                   | p_t12c                        |
     And the last import run sent exactly one notification with imported rows 2, failed rows 1, created 1, updated 1
+
+  # Batch derivation (batch size 3). Rows: 8 valid ones IMP_T2_01..IMP_T2_08 and 4 that fail the validation at the
+  # start (NOUOM): IMP_T2_01F, _03F, _05F, _07F. The 4 are flagged and never enter a batch. The values are chosen so
+  # that each failing row sorts between two valid ones (01 < 01F < 02), i.e. they are interleaved with them.
+  # Run 1, open rows in the order of Value: 01, 02, 03, 04, 05, 06, 07, 08 (one row per product, so no extension)
+  #   Batch 1: 01, 02, 03 - 02 fails the import (test double)
+  #   Batch 2: 04, 05, 06
+  #   Batch 3: 07, 08     - 07 fails the import (test double); 02 and 07 are in different batches
+  #   Final work package: no row any more. 3 batches + 1 = 4 work packages.
+  #   Notification: imported 6 (01, 03, 04, 05, 06, 08), failed 6 (4 validation + 02 + 07), created 6, updated 0.
+  # Run 2 (a second start; the test double is removed, the 4 rows get a valid UOM): the rows that are not imported
+  #   are 01F, 02, 03F, 05F, 07, 07F (4 repaired + the 2 that failed the import). Order of Value:
+  #   01F (< 02), 02, 03F, 05F, 07, 07F (07 is a prefix of 07F).
+  #   Batch 1: 01F, 02, 03F; batch 2: 05F, 07, 07F; final work package: 2 batches + 1 = 3 work packages.
+  #   Notification: imported 6, failed 0, created 6, updated 0 (none of the 6 existed after run 1).
+  Scenario: T2 failed rows
+    Given metasfresh contains I_Product:
+      | Identifier | Value        | AD_Org_ID.Identifier | X12DE355 |
+      | R01        | IMP_T2_01    | org_1                |          |
+      | R01F       | IMP_T2_01F   | org_1                | NOUOM    |
+      | R02        | IMP_T2_02    | org_1                |          |
+      | R03        | IMP_T2_03    | org_1                |          |
+      | R03F       | IMP_T2_03F   | org_1                | NOUOM    |
+      | R04        | IMP_T2_04    | org_1                |          |
+      | R05        | IMP_T2_05    | org_1                |          |
+      | R05F       | IMP_T2_05F   | org_1                | NOUOM    |
+      | R06        | IMP_T2_06    | org_1                |          |
+      | R07        | IMP_T2_07    | org_1                |          |
+      | R07F       | IMP_T2_07F   | org_1                | NOUOM    |
+      | R08        | IMP_T2_08    | org_1                |          |
+    And the product import fails importing the rows with values:
+      | Value     |
+      | IMP_T2_02 |
+      | IMP_T2_07 |
+    When the ImportProduct process is invoked
+    Then the last import run used 4 import work packages
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | R01        | Y            |
+      | R03        | Y            |
+      | R04        | Y            |
+      | R05        | Y            |
+      | R06        | Y            |
+      | R08        | Y            |
+    And validate I_Product:
+      | Identifier | I_ErrorMsg_Contains |
+      | R01F       | Invalid UOM         |
+      | R03F       | Invalid UOM         |
+      | R05F       | Invalid UOM         |
+      | R07F       | Invalid UOM         |
+      | R02        | Simulated import    |
+      | R07        | Simulated import    |
+    And exactly 1 M_Product exist with the value of I_Product "R01"
+    And exactly 1 M_Product exist with the value of I_Product "R03"
+    And exactly 1 M_Product exist with the value of I_Product "R04"
+    And exactly 1 M_Product exist with the value of I_Product "R05"
+    And exactly 1 M_Product exist with the value of I_Product "R06"
+    And exactly 1 M_Product exist with the value of I_Product "R08"
+    And exactly 0 M_Product exist with the value of I_Product "R02"
+    And exactly 0 M_Product exist with the value of I_Product "R07"
+    And the last import run sent exactly one notification with imported rows 6, failed rows 6, created 6, updated 0
+    And validate M_Product for I_Product:
+      | I_Product_Identifier | M_Product_Identifier |
+      | R01                  | p_t2_01              |
+      | R03                  | p_t2_03              |
+      | R04                  | p_t2_04              |
+      | R05                  | p_t2_05              |
+      | R06                  | p_t2_06              |
+      | R08                  | p_t2_08              |
+    And the state of I_Product rows is remembered:
+      | Identifier |
+      | R01        |
+      | R03        |
+      | R04        |
+      | R05        |
+      | R06        |
+      | R08        |
+    And the import run marks are reset
+    And the product import test double is removed
+    And update I_Product:
+      | Identifier | X12DE355 |
+      | R01F       | PCE      |
+      | R03F       | PCE      |
+      | R05F       | PCE      |
+      | R07F       | PCE      |
+    When the ImportProduct process is invoked
+    Then the last import run used 3 import work packages
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | R01        | Y            |
+      | R01F       | Y            |
+      | R02        | Y            |
+      | R03        | Y            |
+      | R03F       | Y            |
+      | R04        | Y            |
+      | R05        | Y            |
+      | R05F       | Y            |
+      | R06        | Y            |
+      | R07        | Y            |
+      | R07F       | Y            |
+      | R08        | Y            |
+    And validate I_Product:
+      | Identifier | Unchanged |
+      | R01        | true      |
+      | R03        | true      |
+      | R04        | true      |
+      | R05        | true      |
+      | R06        | true      |
+      | R08        | true      |
+    And validate M_Product for I_Product:
+      | I_Product_Identifier | Expected_M_Product_Identifier |
+      | R01                  | p_t2_01                       |
+      | R03                  | p_t2_03                       |
+      | R04                  | p_t2_04                       |
+      | R05                  | p_t2_05                       |
+      | R06                  | p_t2_06                       |
+      | R08                  | p_t2_08                       |
+    And exactly 1 M_Product exist with the value of I_Product "R01"
+    And exactly 1 M_Product exist with the value of I_Product "R02"
+    And exactly 1 M_Product exist with the value of I_Product "R07"
+    And the last import run sent exactly one notification with imported rows 6, failed rows 0, created 6, updated 0
+
+  # Batch derivation (batch size 3): 7 active open rows IMP_T5_1..IMP_T5_7 in org_1, one row per product (no
+  # extension): batch 1 = 1, 2, 3; batch 2 = 4, 5, 6; batch 3 = 7; final work package. 3 batches + 1 = 4 work packages.
+  # The rows carry a PriceStd but no price list version name, so the price list version comes from the process
+  # parameter M_PriceList_Version_ID, which every batch has to apply: all 7 products get a price in that version.
+  # Notification: imported 7, failed 0, created 7, updated 0.
+  Scenario: T5 price list version
+    Given metasfresh contains M_PricingSystems
+      | Identifier |
+      | ps_t5      |
+    And metasfresh contains M_PriceLists
+      | Identifier | M_PricingSystem_ID.Identifier | OPT.C_Country.CountryCode | C_Currency.ISO_Code | SOTrx | IsTaxIncluded | PricePrecision |
+      | pl_t5      | ps_t5                         | DE                        | EUR                 | true  | false         | 2              |
+    And metasfresh contains M_PriceList_Versions
+      | Identifier | M_PriceList_ID.Identifier | M_PriceList_Version_Name | ValidFrom  |
+      | plv_t5     | pl_t5                     | IMP_T5_PLV               | 2026-01-01 |
+    And metasfresh contains I_Product:
+      | Identifier | Value     | AD_Org_ID.Identifier | PriceStd |
+      | P1         | IMP_T5_1  | org_1                | 11       |
+      | P2         | IMP_T5_2  | org_1                | 12       |
+      | P3         | IMP_T5_3  | org_1                | 13       |
+      | P4         | IMP_T5_4  | org_1                | 14       |
+      | P5         | IMP_T5_5  | org_1                | 15       |
+      | P6         | IMP_T5_6  | org_1                | 16       |
+      | P7         | IMP_T5_7  | org_1                | 17       |
+    When the ImportProduct process is invoked with parameters:
+      | Name                               | Value  |
+      | M_PriceList_Version_ID.Identifier  | plv_t5 |
+    Then the last import run used 4 import work packages
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | P1         | Y            |
+      | P2         | Y            |
+      | P3         | Y            |
+      | P4         | Y            |
+      | P5         | Y            |
+      | P6         | Y            |
+      | P7         | Y            |
+    And validate M_Product for I_Product:
+      | I_Product_Identifier | M_Product_Identifier |
+      | P1                   | p_t5_1               |
+      | P2                   | p_t5_2               |
+      | P3                   | p_t5_3               |
+      | P4                   | p_t5_4               |
+      | P5                   | p_t5_5               |
+      | P6                   | p_t5_6               |
+      | P7                   | p_t5_7               |
+    And the M_ProductPrices of M_PriceList_Version plv_t5 are:
+      | M_Product_ID.Identifier | PriceStd |
+      | p_t5_1                  | 11       |
+      | p_t5_2                  | 12       |
+      | p_t5_3                  | 13       |
+      | p_t5_4                  | 14       |
+      | p_t5_5                  | 15       |
+      | p_t5_6                  | 16       |
+      | p_t5_7                  | 17       |
+    And the last import run sent exactly one notification with imported rows 7, failed rows 0, created 7, updated 0
