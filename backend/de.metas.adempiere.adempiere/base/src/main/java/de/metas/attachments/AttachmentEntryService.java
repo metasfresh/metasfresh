@@ -364,6 +364,11 @@ public class AttachmentEntryService
 		return attachmentEntryRepository.getById(id);
 	}
 
+	public Optional<AttachmentEntry> getByIdIfExists(@NonNull final AttachmentEntryId id)
+	{
+		return attachmentEntryRepository.getByIdIfExists(id);
+	}
+
 	public byte[] retrieveData(@NonNull final AttachmentEntryId attachmentEntryId)
 	{
 		return attachmentEntryRepository.retrieveAttachmentEntryData(attachmentEntryId);
