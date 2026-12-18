@@ -2,31 +2,44 @@ package de.metas.cucumber.stepdefs.data_import;
 
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
+import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.ValueAndName;
 import de.metas.cucumber.stepdefs.org.AD_Org_StepDefData;
+import de.metas.cucumber.stepdefs.pricing.M_PriceList_Version_StepDefData;
 import de.metas.cucumber.stepdefs.productCategory.M_Product_Category_StepDefData;
 import de.metas.process.AdProcessId;
 import de.metas.process.IADProcessDAO;
 import de.metas.process.ProcessInfo;
+import de.metas.util.Check;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
+import io.cucumber.java.After;
+import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_I_Product;
+import org.compiere.model.I_M_PriceList_Version;
 import org.compiere.model.I_M_Product;
+import org.compiere.model.I_M_Product_Category;
 import org.compiere.process.ImportProduct;
 import org.compiere.util.DB;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -40,7 +53,12 @@ public class I_Product_StepDef
 	@NonNull private final M_Product_StepDefData productTable;
 	@NonNull private final AD_Org_StepDefData orgTable;
 	@NonNull private final M_Product_Category_StepDefData productCategoryTable;
+	@NonNull private final M_PriceList_Version_StepDefData priceListVersionTable;
+	@NonNull private final C_BPartner_StepDefData bpartnerTable;
+	@NonNull private final ImportRun_StepDef importRun;
 	private final IADProcessDAO adProcessDAO = Services.get(IADProcessDAO.class);
+	private final Map<String, Boolean> defaultProductCategoryFlagsBefore = new LinkedHashMap<>();
+	private final Map<StepDefDataIdentifier, RememberedState> rememberedStates = new HashMap<>();
 
 	/**
 	 * Deletes all I_Product staging records for the test client.
@@ -72,6 +90,12 @@ public class I_Product_StepDef
 	 * <b>M_Product_Identifier</b> — (optional) copies Value from the referenced M_Product (for upsert tests)<br>
 	 * <b>UPC</b> — (optional) product UPC<br>
 	 * <b>AD_Org_ID</b> — (optional) identifier of a previously created AD_Org; defaults to the main org<br>
+	 * <b>Name</b> — (optional) overrides the name (also the one copied via M_Product_Identifier)<br>
+	 * <b>VendorProductNo</b> — (optional)<br>
+	 * <b>IsActive</b> — (optional, Y/N) N saves the row inactive<br>
+	 * <b>M_PriceList_Version_Name</b> — (optional)<br>
+	 * <b>PriceList</b>, <b>PriceStd</b> — (optional) prices<br>
+	 * <b>M_ProductPlanningSchema_Selector</b> — (optional)<br>
 	 */
 	@Given("metasfresh contains I_Product:")
 	public void metasfresh_contains_I_Product(@NonNull final DataTable dataTable)
@@ -111,6 +135,20 @@ public class I_Product_StepDef
 				.ifPresent(record::setBPartner_Value);
 		row.getAsOptionalString(I_I_Product.COLUMNNAME_UPC)
 				.ifPresent(record::setUPC);
+		row.getAsOptionalString(I_I_Product.COLUMNNAME_Name)
+				.ifPresent(record::setName);
+		row.getAsOptionalString(I_I_Product.COLUMNNAME_VendorProductNo)
+				.ifPresent(record::setVendorProductNo);
+		row.getAsOptionalString(I_I_Product.COLUMNNAME_M_PriceList_Version_Name)
+				.ifPresent(record::setM_PriceList_Version_Name);
+		row.getAsOptionalBigDecimal(I_I_Product.COLUMNNAME_PriceList)
+				.ifPresent(record::setPriceList);
+		row.getAsOptionalBigDecimal(I_I_Product.COLUMNNAME_PriceStd)
+				.ifPresent(record::setPriceStd);
+		row.getAsOptionalString(I_I_Product.COLUMNNAME_M_ProductPlanningSchema_Selector)
+				.ifPresent(record::setM_ProductPlanningSchema_Selector);
+		row.getAsOptionalBoolean(I_I_Product.COLUMNNAME_IsActive)
+				.ifPresent(record::setIsActive);
 		// IsStocked is a List column (not YesNo) so we must set it as a String, not Boolean.
 		row.getAsOptionalString(I_I_Product.COLUMNNAME_IsStocked)
 				.ifPresent(value -> InterfaceWrapperHelper.setValue(record, I_I_Product.COLUMNNAME_IsStocked, value));
@@ -127,21 +165,89 @@ public class I_Product_StepDef
 	}
 
 	/**
-	 * Runs the ImportProduct process with the current client context.
+	 * Runs the ImportProduct process with the current client context and waits until the import run is finished
+	 * (see {@link ImportRun_StepDef}): a background run is processed by the async queue processor.
 	 */
 	@When("the ImportProduct process is invoked")
-	public void the_ImportProduct_process_is_invoked()
+	public void the_ImportProduct_process_is_invoked() throws InterruptedException
+	{
+		invokeImportProduct(java.util.Collections.emptyMap(), ImportRun_StepDef.DEFAULT_TIMEOUT_SECONDS);
+	}
+
+	/**
+	 * Same as {@code the ImportProduct process is invoked}, with additional process parameters.
+	 *
+	 * @cucumber.columns
+	 * <b>Name</b> — (required) parameter name; {@code M_PriceList_Version_ID.Identifier} is resolved via the price list version identifier<br>
+	 * <b>Value</b> — (required) parameter value, e.g. {@code Y} for {@code IsValidateOnly}<br>
+	 */
+	@When("the ImportProduct process is invoked with parameters:")
+	public void the_ImportProduct_process_is_invoked_with_parameters(@NonNull final DataTable dataTable) throws InterruptedException
+	{
+		invokeImportProduct(toParameters(dataTable), ImportRun_StepDef.DEFAULT_TIMEOUT_SECONDS);
+	}
+
+	@When("the ImportProduct process is invoked and the run is awaited for at most {int} seconds")
+	public void the_ImportProduct_process_is_invoked_and_awaited(final int timeoutSeconds) throws InterruptedException
+	{
+		invokeImportProduct(java.util.Collections.emptyMap(), timeoutSeconds);
+	}
+
+	@When("the ImportProduct process is invoked with parameters and the run is awaited for at most {int} seconds:")
+	public void the_ImportProduct_process_is_invoked_with_parameters_and_awaited(final int timeoutSeconds, @NonNull final DataTable dataTable) throws InterruptedException
+	{
+		invokeImportProduct(toParameters(dataTable), timeoutSeconds);
+	}
+
+	private Map<String, Object> toParameters(@NonNull final DataTable dataTable)
+	{
+		final Map<String, Object> parameters = new LinkedHashMap<>();
+		for (final Map<String, String> row : dataTable.asMaps())
+		{
+			final String name = row.get("Name");
+			final String value = row.get("Value");
+			if (name.endsWith(".Identifier"))
+			{
+				final String parameterName = name.substring(0, name.length() - ".Identifier".length());
+				Check.assume(I_M_PriceList_Version.COLUMNNAME_M_PriceList_Version_ID.equals(parameterName),
+							 "Only {}.Identifier is supported but got {}", I_M_PriceList_Version.COLUMNNAME_M_PriceList_Version_ID, name);
+				final I_M_PriceList_Version plv = StepDefDataIdentifier.ofString(value).lookupNotNullIn(priceListVersionTable);
+				parameters.put(parameterName, plv.getM_PriceList_Version_ID());
+			}
+			else
+			{
+				parameters.put(name, value);
+			}
+		}
+		return parameters;
+	}
+
+	private void invokeImportProduct(@NonNull final Map<String, Object> parameters, final int timeoutSeconds) throws InterruptedException
 	{
 		final AdProcessId processId = adProcessDAO.retrieveProcessIdByClass(ImportProduct.class);
-
 		final int adClientId = StepDefConstants.CLIENT_ID.getRepoId();
 
-		ProcessInfo.builder()
+		importRun.resetMarks();
+
+		final ProcessInfo.ProcessInfoBuilder builder = ProcessInfo.builder()
 				.setAD_Process_ID(processId.getRepoId())
-				.addParameter("AD_Client_ID", BigDecimal.valueOf(adClientId))
-				.buildAndPrepareExecution()
+				.addParameter("AD_Client_ID", BigDecimal.valueOf(adClientId));
+		parameters.forEach((name, value) -> {
+			if (value instanceof Integer)
+			{
+				builder.addParameter(name, ((Integer)value).intValue());
+			}
+			else
+			{
+				builder.addParameter(name, (String)value);
+			}
+		});
+
+		builder.buildAndPrepareExecution()
 				.executeSync()
 				.getResult();
+
+		importRun.waitUntilRunFinished(timeoutSeconds);
 	}
 
 	/**
@@ -155,6 +261,8 @@ public class I_Product_StepDef
 	 * <b>I_ErrorMsg_Contains</b> — (optional) expected error message substring; also asserts I_IsImported='E' (unlike I_ErrorMsg, no BPartner assertion)<br>
 	 * <b>I_ErrorMsg_NotContains</b> — (optional) error message substring that must NOT be in I_ErrorMsg (the row may have other errors)<br>
 	 * <b>IsResolved</b> — (optional, boolean) if true, asserts C_BPartner_ID &gt; 0<br>
+	 * <b>I_IsImported</b> — (optional) exact expected value Y / N / E<br>
+	 * <b>Unchanged</b> — (optional, boolean) if true, asserts the row state equals the one remembered by {@code the state of I_Product rows is remembered:}<br>
 	 */
 	@Then("validate I_Product:")
 	public void validate_I_Product(@NonNull final DataTable dataTable)
@@ -204,6 +312,23 @@ public class I_Product_StepDef
 					.as("I_Product[%s].I_ErrorMsg should not contain '%s'", rowIdentifier, unexpectedErr)
 					.doesNotContain(unexpectedErr);
 		});
+
+		row.getAsOptionalString("I_IsImported").ifPresent(expected -> {
+			final String dbImported = DB.getSQLValueStringEx(ITrx.TRXNAME_None,
+					"SELECT I_IsImported FROM I_Product WHERE I_Product_ID=?", record.getI_Product_ID());
+			assertThat(dbImported)
+					.as("I_Product[%s].I_IsImported", rowIdentifier)
+					.isEqualTo(expected);
+		});
+
+		if (row.getAsOptionalBoolean("Unchanged").orElseFalse())
+		{
+			final RememberedState remembered = rememberedStates.get(rowIdentifier);
+			assertThat(remembered).as("I_Product[%s] must have been remembered by 'the state of I_Product rows is remembered:'", rowIdentifier).isNotNull();
+			assertThat(retrieveState(record.getI_Product_ID()))
+					.as("state (xmin, I_IsImported, I_ErrorMsg, Updated) of I_Product[%s]", rowIdentifier)
+					.isEqualTo(remembered);
+		}
 
 		if (row.getAsOptionalBoolean("IsResolved").orElseFalse())
 		{
@@ -333,5 +458,153 @@ public class I_Product_StepDef
 				.isNotNull();
 
 		iProductTable.putOrReplace(identifier, record);
+	}
+
+	@Value
+	private static class RememberedState
+	{
+		String xmin;
+		String isImported;
+		String errorMsg;
+		String updated;
+	}
+
+	private RememberedState retrieveState(final int iProductId)
+	{
+		final List<RememberedState> states = DB.retrieveRowsOutOfTrx(
+				"SELECT xmin::text, I_IsImported, I_ErrorMsg, Updated::text FROM I_Product WHERE I_Product_ID=?",
+				java.util.Collections.<Object>singletonList(iProductId),
+				rs -> new RememberedState(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)));
+		assertThat(states).as("I_Product_ID=%s", iProductId).hasSize(1);
+		return states.get(0);
+	}
+
+	/**
+	 * Remembers xmin (changes on every UPDATE, even one writing equal values), I_IsImported, I_ErrorMsg and Updated of the given rows,
+	 * to be compared via {@code Unchanged = true} in {@code validate I_Product:}.
+	 */
+	@Given("the state of I_Product rows is remembered:")
+	public void the_state_of_I_Product_rows_is_remembered(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(row -> {
+			final StepDefDataIdentifier identifier = row.getAsIdentifier();
+			final I_I_Product record = identifier.lookupNotNullIn(iProductTable);
+			rememberedStates.put(identifier, retrieveState(record.getI_Product_ID()));
+		});
+	}
+
+	/**
+	 * Makes the given category (loaded by identifier, or created with a value derived from the identifier) the only default product category of the client.
+	 * The previous flags are restored after the scenario.
+	 */
+	@Given("the product category {string} is the only default product category of the client")
+	public void the_product_category_is_the_only_default_product_category_of_the_client(@NonNull final String categoryIdentifierString)
+	{
+		final StepDefDataIdentifier identifier = StepDefDataIdentifier.ofString(categoryIdentifierString);
+		I_M_Product_Category category = identifier.lookupIn(productCategoryTable);
+		if (category == null)
+		{
+			final String value = ValueAndName.unique(categoryIdentifierString).getValue();
+			category = InterfaceWrapperHelper.newInstance(I_M_Product_Category.class);
+			category.setIsActive(true);
+			category.setValue(value);
+			category.setName(value);
+			InterfaceWrapperHelper.saveRecord(category);
+			productCategoryTable.putOrReplace(identifier, category);
+		}
+
+		final int clientId = StepDefConstants.CLIENT_ID.getRepoId();
+		final List<Object[]> before = new ArrayList<>(); // M_Product_Category_ID, IsDefault
+		DB.retrieveRowsOutOfTrx(
+				"SELECT M_Product_Category_ID, IsDefault FROM M_Product_Category WHERE AD_Client_ID=?",
+				java.util.Collections.<Object>singletonList(clientId),
+				rs -> {
+					before.add(new Object[] { rs.getInt(1), rs.getString(2) });
+					return Boolean.TRUE;
+				});
+		for (final Object[] flag : before)
+		{
+			defaultProductCategoryFlagsBefore.putIfAbsent(String.valueOf(flag[0]), "Y".equals(flag[1]));
+		}
+
+		final int categoryId = category.getM_Product_Category_ID();
+		DB.executeUpdateAndThrowExceptionOnFail(
+				"UPDATE M_Product_Category SET IsDefault=(CASE WHEN M_Product_Category_ID=" + categoryId + " THEN 'Y' ELSE 'N' END) WHERE AD_Client_ID=" + clientId,
+				ITrx.TRXNAME_None);
+	}
+
+	@After
+	public void restoreDefaultProductCategoryFlags()
+	{
+		defaultProductCategoryFlagsBefore.forEach((categoryId, wasDefault) -> DB.executeUpdateAndThrowExceptionOnFail(
+				"UPDATE M_Product_Category SET IsDefault='" + (wasDefault ? "Y" : "N") + "' WHERE M_Product_Category_ID=" + categoryId,
+				ITrx.TRXNAME_None));
+		defaultProductCategoryFlagsBefore.clear();
+	}
+
+	@Then("exactly {int} M_Product exist with the value of I_Product {string}")
+	public void exactly_n_M_Product_exist_with_the_value_of_I_Product(final int expectedCount, @NonNull final String iProductIdentifierString)
+	{
+		final I_I_Product record = StepDefDataIdentifier.ofString(iProductIdentifierString).lookupNotNullIn(iProductTable);
+		final int count = DB.getSQLValueEx(ITrx.TRXNAME_None,
+				"SELECT COUNT(1) FROM M_Product WHERE AD_Client_ID=? AND Value=?",
+				StepDefConstants.CLIENT_ID.getRepoId(), record.getValue());
+		assertThat(count)
+				.as("M_Product records with Value='%s' (I_Product[%s]), all orgs of the client", record.getValue(), iProductIdentifierString)
+				.isEqualTo(expectedCount);
+	}
+
+	/**
+	 * Updates I_Product rows by direct SQL (the row validation reads with SQL, too).
+	 *
+	 * @cucumber.columns
+	 * <b>Identifier</b> — (required) the I_Product row<br>
+	 * <b>Name, VendorProductNo, IsActive (Y/N), M_PriceList_Version_Name, PriceList, PriceStd, M_ProductPlanningSchema_Selector, X12DE355, I_IsImported, I_ErrorMsg</b> — (optional) new values<br>
+	 * <b>C_BPartner_ID.Identifier</b> — (optional) identifier of a previously loaded C_BPartner<br>
+	 */
+	@And("update I_Product:")
+	public void update_I_Product(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(row -> {
+			final StepDefDataIdentifier identifier = row.getAsIdentifier();
+			final I_I_Product record = identifier.lookupNotNullIn(iProductTable);
+
+			final List<String> sets = new ArrayList<>();
+			final List<Object> params = new ArrayList<>();
+			for (final String column : new String[] {
+					I_I_Product.COLUMNNAME_Name, I_I_Product.COLUMNNAME_VendorProductNo, I_I_Product.COLUMNNAME_M_PriceList_Version_Name,
+					I_I_Product.COLUMNNAME_M_ProductPlanningSchema_Selector, I_I_Product.COLUMNNAME_X12DE355,
+					I_I_Product.COLUMNNAME_I_IsImported, I_I_Product.COLUMNNAME_I_ErrorMsg })
+			{
+				row.getAsOptionalString(column).ifPresent(value -> {
+					sets.add(column + "=?");
+					params.add(value);
+				});
+			}
+			for (final String column : new String[] { I_I_Product.COLUMNNAME_PriceList, I_I_Product.COLUMNNAME_PriceStd })
+			{
+				row.getAsOptionalBigDecimal(column).ifPresent(value -> {
+					sets.add(column + "=?");
+					params.add(value);
+				});
+			}
+			row.getAsOptionalBoolean(I_I_Product.COLUMNNAME_IsActive).ifPresent(value -> {
+				sets.add("IsActive=?");
+				params.add(value ? "Y" : "N");
+			});
+			row.getAsOptionalIdentifier("C_BPartner_ID.Identifier").ifPresent(bpIdentifier -> {
+				sets.add("C_BPartner_ID=?");
+				params.add(InterfaceWrapperHelper.getId(bpIdentifier.lookupNotNullIn(bpartnerTable)));
+			});
+
+			assertThat(sets).as("update I_Product[%s] needs at least one column to update", identifier).isNotEmpty();
+			params.add(record.getI_Product_ID());
+			DB.executeUpdateAndThrowExceptionOnFail(
+					"UPDATE I_Product SET " + String.join(", ", sets) + " WHERE I_Product_ID=?",
+					params.toArray(),
+					ITrx.TRXNAME_None);
+
+			iProductTable.putOrReplace(identifier, InterfaceWrapperHelper.loadOutOfTrx(record.getI_Product_ID(), I_I_Product.class));
+		});
 	}
 }
