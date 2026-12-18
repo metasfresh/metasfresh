@@ -107,15 +107,16 @@ public class Report_Saldobilanz_StepDef
 	}
 
 	/**
-	 * Postings of earlier steps or scenarios reach {@code Fact_Acct_Summary} through {@code Fact_Acct_Log}; wait until that queue is empty,
-	 * so the remembered state contains them all.
+	 * Postings of earlier steps reach {@code Fact_Acct_Summary} through {@code Fact_Acct_Log}; wait until the log rows that exist now are processed,
+	 * so the remembered state contains them all. Log rows written later (e.g. by postings running in parallel) do not delay the wait.
 	 */
 	private static void waitUntilSummaryIsUpToDate() throws InterruptedException
 	{
+		final int lastLogId = DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COALESCE(MAX(Fact_Acct_Log_ID), 0) FROM Fact_Acct_Log");
 		final long deadline = System.currentTimeMillis() + 120_000L;
-		while (DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COUNT(1) FROM Fact_Acct_Log") > 0)
+		while (DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COUNT(1) FROM Fact_Acct_Log WHERE Fact_Acct_Log_ID <= ?", lastLogId) > 0)
 		{
-			assertThat(System.currentTimeMillis()).as("Fact_Acct_Log processed within 120s").isLessThan(deadline);
+			assertThat(System.currentTimeMillis()).as("Fact_Acct_Log rows up to Fact_Acct_Log_ID=%s processed within 120s", lastLogId).isLessThan(deadline);
 			Thread.sleep(500);
 		}
 	}
