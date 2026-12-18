@@ -24,6 +24,8 @@ package de.metas.ui.web.window.model;
 
 import de.metas.copy_with_details.CopyRecordService;
 import de.metas.security.IUserRolePermissions;
+import org.adempiere.service.IRolePermLoggingBL;
+import de.metas.util.Services;
 import de.metas.security.RoleId;
 import de.metas.security.permissions.ElementPermission;
 import de.metas.security.permissions.ElementResource;
@@ -60,13 +62,18 @@ class DocumentCollectionAssertCanViewRootDocumentTest
 	private DocumentDescriptorFactory documentDescriptorFactory;
 	private DocumentCollection documentCollection;
 	private Object previousStaticUserSession;
+	private IUserRolePermissions permissions;
+	private IRolePermLoggingBL rolePermLoggingBL;
 
 	@BeforeEach
 	void beforeEach() throws Exception
 	{
 		AdempiereTestHelper.get().init();
 
-		final IUserRolePermissions permissions = mock(IUserRolePermissions.class);
+		rolePermLoggingBL = mock(IRolePermLoggingBL.class);
+		Services.registerService(IRolePermLoggingBL.class, rolePermLoggingBL);
+
+		permissions = mock(IUserRolePermissions.class);
 		when(permissions.getName()).thenReturn("testRole");
 		when(permissions.getRoleId()).thenReturn(RoleId.ofRepoId(1000000));
 		when(permissions.checkWindowPermission(any())).thenReturn(ElementPermission.none(ElementResource.of("AD_Window", 143)));
@@ -74,7 +81,8 @@ class DocumentCollectionAssertCanViewRootDocumentTest
 		final UserSession userSession = mock(UserSession.class);
 		when(userSession.getUserRolePermissions()).thenReturn(permissions);
 
-		// UserSession.getCurrentPermissions() resolves the session through a static cache and requires a web thread
+		// UserSession.getCurrentPermissions() resolves the session through a static cache and requires a web thread.
+		// Note: mutating this static field is not parallel-safe.
 		final Field staticUserSession = UserSession.class.getDeclaredField("_staticUserSession");
 		staticUserSession.setAccessible(true);
 		previousStaticUserSession = staticUserSession.get(null);
@@ -101,11 +109,29 @@ class DocumentCollectionAssertCanViewRootDocumentTest
 	}
 
 	@Test
-	void roleWithoutWindowAccess_nonExistingRecord_isRefusedLikeAnExistingOne_withoutLoadingTheRecord()
+	void roleWithoutWindowAccess_nonExistingRecord_isRefused_withoutLoadingTheRecord()
 	{
 		assertThatThrownBy(() -> documentCollection.assertCanViewRootDocument(DocumentPath.rootDocumentPath(WINDOW_ID, "999999")))
 				.isInstanceOf(DocumentPermissionException.class);
 
 		verifyZeroInteractions(documentDescriptorFactory);
+	}
+
+	@Test
+	void roleWithoutWindowAccess_isRefusedWithoutWritingThePermissionRequestLog()
+	{
+		assertThatThrownBy(() -> documentCollection.assertCanViewRootDocument(DocumentPath.rootDocumentPath(WINDOW_ID, "999999")))
+				.isInstanceOf(DocumentPermissionException.class);
+
+		verifyZeroInteractions(rolePermLoggingBL);
+	}
+
+	@Test
+	void roleWithWindowAccess_nonExistingRecord_isStillNotFound()
+	{
+		when(permissions.checkWindowPermission(any())).thenReturn(ElementPermission.ofReadWriteFlag(ElementResource.of("AD_Window", 143), false));
+
+		assertThatThrownBy(() -> documentCollection.assertCanViewRootDocument(DocumentPath.rootDocumentPath(WINDOW_ID, "999999")))
+				.hasRootCauseInstanceOf(DocumentNotFoundException.class); // the document cache wraps it
 	}
 }

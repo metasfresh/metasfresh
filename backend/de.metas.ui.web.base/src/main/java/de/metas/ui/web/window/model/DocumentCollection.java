@@ -246,17 +246,14 @@ public class DocumentCollection
 	 * Asserts that the current user is allowed to view the given root document,
 	 * i.e. has read access to its window and view access to its underlying record (client, org and record level).
 	 *
-	 * @throws DocumentNotFoundException if the document does not exist
-	 * @throws DocumentPermissionException if the user is not allowed to view the document
+	 * @throws DocumentPermissionException if the user has no read access to the window (checked first, whether or not the record exists),
+	 *                                     or is not allowed to view the record
+	 * @throws DocumentNotFoundException if the user may open the window but the document does not exist
 	 */
 	public void assertCanViewRootDocument(@NonNull final DocumentPath documentPath)
 	{
 		// check the window access first, so that the answer does not depend on whether the record exists
-		final WindowId windowId = documentPath.getWindowIdOrNull();
-		if (windowId != null)
-		{
-			DocumentPermissionsHelper.assertViewAccess(windowId, null, UserSession.getCurrentPermissions());
-		}
+		DocumentPermissionsHelper.assertWindowReadAccess(documentPath, UserSession.getCurrentPermissions());
 
 		final Document rootDocument = getOrLoadDocument(DocumentKey.ofRootDocumentPath(documentPath.getRootDocumentPath()));
 
