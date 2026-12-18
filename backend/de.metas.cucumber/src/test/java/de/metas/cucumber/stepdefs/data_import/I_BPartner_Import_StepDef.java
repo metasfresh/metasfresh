@@ -16,6 +16,7 @@ import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import lombok.NonNull;
 import org.adempiere.ad.trx.api.ITrx;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.compiere.model.I_C_BPartner;
@@ -66,15 +67,23 @@ public class I_BPartner_Import_StepDef
 	}
 
 	/**
-	 * Deactivates C_BPartner records of the test client left over from earlier runs whose Value starts with the given prefix,
-	 * so that a re-run of a scenario on the same database creates its partners again instead of updating the old ones
-	 * (the import only matches active partners).
+	 * Neutralises C_BPartner records of the test client left over from earlier runs whose Value starts with the given prefix,
+	 * so that a re-run of a scenario on the same database creates its partners again.
+	 * <p>
+	 * Deactivating alone is not enough: the import matches only active partners, but the unique index on
+	 * (Value, AD_Client_ID, AD_Org_ID) ignores IsActive, so a new partner with the old value would fail with a duplicate key.
+	 * Therefore the leftovers are deactivated and their Value is renamed (to {@code zz_old_<C_BPartner_ID>_<Value>}, which no longer
+	 * matches the prefix, so the step is idempotent). Only test values (prefix {@code IMP_}) are allowed.
 	 */
-	@Given("no active C_BPartner with a value starting with {string} exists")
-	public void no_active_C_BPartner_with_a_value_starting_with_exists(@NonNull final String valuePrefix)
+	@Given("no C_BPartner with a value starting with {string} exists")
+	public void no_C_BPartner_with_a_value_starting_with_exists(@NonNull final String valuePrefix)
 	{
+		if (!valuePrefix.startsWith("IMP_"))
+		{
+			throw new AdempiereException("Only test values starting with IMP_ may be neutralised, but got: " + valuePrefix);
+		}
 		DB.executeUpdateAndThrowExceptionOnFail(
-				"UPDATE C_BPartner SET IsActive='N' WHERE AD_Client_ID=? AND IsActive='Y' AND Value LIKE ?",
+				"UPDATE C_BPartner SET IsActive='N', Value='zz_old_' || C_BPartner_ID || '_' || Value WHERE AD_Client_ID=? AND Value LIKE ?",
 				new Object[] { StepDefConstants.CLIENT_ID.getRepoId(), valuePrefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" },
 				ITrx.TRXNAME_None);
 	}

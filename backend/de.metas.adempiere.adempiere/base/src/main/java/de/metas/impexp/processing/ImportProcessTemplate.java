@@ -559,12 +559,10 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 	 */
 	private void finishImportOnlyRun(@NonNull final ImportSource<ImportRecordType> importSource)
 	{
-		final int countFailedRows;
 		try
 		{
 			afterImport();
 			importSource.runSQLAfterAllImportForMainSelection();
-			countFailedRows = importSource.countErrorRecordsInMainSelection();
 		}
 		catch (final Exception ex)
 		{
@@ -573,7 +571,8 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		}
 
 		loggable.addLog("Import run finished");
-		getResultCollector().chainFinished(runTotals, countFailedRows);
+		// as in the validate-per-batch chain: the run is finished even if counting its failed rows fails (shown as unknown)
+		getResultCollector().chainFinished(runTotals, countOrMinusOne(importSource::countErrorRecordsInMainSelection));
 	}
 
 	/**
@@ -636,6 +635,8 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 			loggable.addLog("Validate only: no further batch");
 			getResultCollector().chainFinished(newRunTotals, countOrMinusOne(importSource::countErrorRecordsInMainSelection));
 		}
+		// NOTE: rows that a successful batch leaves open (neither imported nor flagged) are selected again by the next batch;
+		// if a whole batch consists of such rows, there is no progress and the run ends here (it never loops)
 		else if (batchFailed || countOpenAfter < countOpenBefore || !unflaggedRecordIds.isEmpty())
 		{
 			final ImmutableSet<Integer> nextExcludedRecordIds = ImmutableSet.<Integer>builder()
