@@ -66,6 +66,7 @@ public class DataImportService
 	private final DataImportRunsService dataImportRunService;
 	private final InsertIntoImportTableService insertIntoImportTableService;
 	private final ImportRecordsAsyncExecutor importRecordsAsyncExecutor;
+	private final DatabaseReachabilityCheck databaseReachabilityCheck;
 
 	private static final AdMessageKey MSG_Event_RecordsImported = AdMessageKey.of("org.adempiere.impexp.async.Event_RecordsImported");
 	private static final AdMessageKey MSG_Event_ImportRunFinished = AdMessageKey.of("org.adempiere.impexp.async.Event_ImportRunFinished");
@@ -80,12 +81,15 @@ public class DataImportService
 			@NonNull final ImpFormatRepository importFormatsRepo,
 			@NonNull final DataImportRunsService dataImportRunService,
 			@NonNull final InsertIntoImportTableService insertIntoImportTableService,
-			@NonNull final Optional<ImportRecordsAsyncExecutor> importRecordsAsyncExecutor)
+			@NonNull final Optional<ImportRecordsAsyncExecutor> importRecordsAsyncExecutor,
+			@NonNull final Optional<DatabaseReachabilityCheck> databaseReachabilityCheck)
 	{
 		this.dataImportConfigsRepo = dataImportConfigsRepo;
 		this.importFormatsRepo = importFormatsRepo;
 		this.dataImportRunService = dataImportRunService;
 		this.insertIntoImportTableService = insertIntoImportTableService;
+
+		this.databaseReachabilityCheck = databaseReachabilityCheck.orElseGet(DatabaseReachabilityCheckImpl::new);
 
 		this.importRecordsAsyncExecutor = importRecordsAsyncExecutor.orElse(null);
 		if (this.importRecordsAsyncExecutor != null)
@@ -195,6 +199,14 @@ public class DataImportService
 			@NonNull final UserId recipientUserId)
 	{
 		final ActualImportRecordsResult result = processResult.getActualImport();
+
+		// case B: a stopped run must not end silently when the stop notification cannot be sent (the send below swallows)
+		final boolean stopped = processResult.getRunState() == ImportRunState.CHAIN_STOPPED;
+		if (stopped)
+		{
+			assertDatabaseReachableForStoppedRun();
+		}
+
 		try
 		{
 			final UserNotificationRequest.UserNotificationRequestBuilder request = UserNotificationRequest.builder()
@@ -240,6 +252,24 @@ public class DataImportService
 		catch (final Exception ex)
 		{
 			logger.warn("Failed notifying user '{}' about {}. Ignored.", recipientUserId, result, ex);
+		}
+
+		if (stopped)
+		{
+			assertDatabaseReachableForStoppedRun();
+		}
+	}
+
+	/** @throws AdempiereException (so the work package ends in error) if the database is unreachable */
+	private void assertDatabaseReachableForStoppedRun()
+	{
+		try
+		{
+			databaseReachabilityCheck.assertReachable();
+		}
+		catch (final Exception ex)
+		{
+			throw new AdempiereException("Import run stopped and the database is unreachable: " + ex.getMessage(), ex);
 		}
 	}
 
