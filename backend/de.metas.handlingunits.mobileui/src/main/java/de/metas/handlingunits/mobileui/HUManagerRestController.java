@@ -182,7 +182,8 @@ public class HUManagerRestController
 	{
 		assertActionAccess(HUManagerAction.ChangeQty);
 
-		final HuId huId = handlingUnitsService.updateQty(request);
+		// the operator explicitly confirmed a qty: document it (as an inventory) even if it equals the HU's current qty
+		final HuId huId = handlingUnitsService.updateQty(request, true);
 
 		return handlingUnitsService.getByIdSupplier(
 				() -> GetByIdRequest.builder()

@@ -51,6 +51,7 @@ import de.metas.quantity.Quantity;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.mm.attributes.api.ImmutableAttributeSet;
 import org.adempiere.warehouse.LocatorId;
@@ -67,12 +68,19 @@ public class HUQtyService
 	@NonNull
 	private final InventoryService inventoryService;
 
+	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
 	private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 	private final IDocTypeDAO docTypeDAO = Services.get(IDocTypeDAO.class);
 	private final IWarehouseDAO warehouseDAO = Services.get(IWarehouseDAO.class);
 
 	@Nullable
 	public Inventory updateQty(@NonNull final UpdateHUQtyRequest request)
+	{
+		return trxManager.callInThreadInheritedTrx(() -> updateQtyInTrx(request));
+	}
+
+	@Nullable
+	private Inventory updateQtyInTrx(@NonNull final UpdateHUQtyRequest request)
 	{
 		final Quantity newQty = request.getQty();
 
@@ -108,6 +116,9 @@ public class HUQtyService
 		else
 		{
 			huQRCode = null;
+
+			// Lock before reading the current qty, else two concurrent requests would both book the difference to the same current qty.
+			handlingUnitsBL.lockTopLevelHU(huId);
 			final I_M_HU hu = handlingUnitsBL.getById(huId);
 			final IHUProductStorage singleProductStorage = getSingleStorage(hu);
 
@@ -125,8 +136,9 @@ public class HUQtyService
 		}
 
 		//
-		// No qty change
-		if (huQty.compareTo(newQty) == 0)
+		// No qty change.
+		final boolean isCreateDocForExistingHU = request.isCreateDocIfQtyUnchanged() && huId != null;
+		if (!isCreateDocForExistingHU && huQty.compareTo(newQty) == 0)
 		{
 			return null;
 		}

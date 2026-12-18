@@ -91,6 +91,9 @@ public class PPOrderIssueScheduleService
 					.setParameter("issueSchedule", issueSchedule);
 		}
 
+		// Lock before the HU's storage is changed, not after: a concurrent qty change of the same HU locks first, so the opposite order could deadlock.
+		handlingUnitsBL.lockTopLevelHU(issueSchedule.getIssueFromHUId());
+
 		if (request.getHuWeightGrossBeforeIssue() != null)
 		{
 			weightHU(issueSchedule.getIssueFromHUId(), request.getHuWeightGrossBeforeIssue());
