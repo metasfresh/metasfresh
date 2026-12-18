@@ -94,6 +94,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * It also holds step definitions that run plain SQL in the test DB: creating or replacing PL/pgSQL functions (used by scenarios that verify
  * DB-function-driven sequence providers), running a migration script from the source tree (whole, or one of its statements),
  * and hiding an {@code AD_MigrationScript} record for one scenario.
+ *
+ * Step definitions to read the text result of a PL/pgSQL / SQL report function and assert it line by line.
+ * It also holds the set-up steps the QR-bill scenarios need (organization as QR-bill creditor, a dunning letter on an invoice).
+ * Limits of the result step: the function has one numeric argument (an invoice or dunning document ID), returns a column named
+ * <code>QR_Code</code>, and <code>&lt;GrandTotal&gt;</code> is resolved from an invoice, so it fits the QR-bill functions only.
  */
 public class DB_Function_StepDef
 {
