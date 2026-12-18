@@ -55,8 +55,7 @@ public class I_BPartner_Import_StepDef
 
 	/**
 	 * Deletes all I_BPartner staging records of the test client, so that a run of the real import process
-	 * (which takes every open row of the client) sees only the rows of the scenario. Resets the physical row order
-	 * when the table ends up empty (see the comment in the method).
+	 * (which takes every open row of the client) sees only the rows of the scenario.
 	 */
 	@Given("all I_BPartner staging records are deleted")
 	public void all_I_BPartner_staging_records_are_deleted()
@@ -64,14 +63,6 @@ public class I_BPartner_Import_StepDef
 		DB.executeUpdateAndThrowExceptionOnFail(
 				"DELETE FROM I_BPartner WHERE AD_Client_ID=" + StepDefConstants.CLIENT_ID.getRepoId(),
 				ITrx.TRXNAME_None);
-
-		// A batch is taken from the open rows without an ORDER BY (SqlImportSource.createBatchSelection creates its selection
-		// through TypedSqlQuery.createSelection, which ignores the order), i.e. in the physical order of the table.
-		// Emptying the table resets that order to the insertion order of the scenario; DELETE alone leaves free space that is reused in an arbitrary order.
-		if (DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COUNT(1) FROM I_BPartner") == 0)
-		{
-			DB.executeUpdateAndThrowExceptionOnFail("TRUNCATE TABLE I_BPartner", ITrx.TRXNAME_None);
-		}
 	}
 
 	/**
