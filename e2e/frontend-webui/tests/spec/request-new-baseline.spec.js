@@ -22,8 +22,10 @@ const NOTIFICATION_ERROR = '.notification-item.error';
 
 test.describe('Request window (Vorgang): New', () => {
     test('New request can be saved and is listed', async ({ page }) => {
-        allure.epic('Request');
-        allure.story('Create new request via WebUI');
+        allure.epic('E0270: CRM');
+        allure.story('Request window — New opens, saves and lists a new request');
+        allure.tag('F00855: Request Management');
+        allure.tag('F00855');
         allure.severity('critical');
         test.setTimeout(120000);
 
