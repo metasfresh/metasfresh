@@ -329,10 +329,19 @@ public final class InventoryRepository
 	}
 
 	/**
-	 * @return the active {@code M_InventoryLine_HU} records of the given inventory lines, ordered by {@code M_InventoryLine_HU_ID}
+	 * @return the active {@code M_InventoryLine_HU} records of the given inventory lines, ordered by {@code M_HU_ID}
 	 */
 	@NonNull
 	public ImmutableList<I_M_InventoryLine_HU> retrieveInventoryLineHURecords(@NonNull final Collection<InventoryLineId> inventoryLineIds)
+	{
+		return retrieveInventoryLineHURecords(queryBL, inventoryLineIds);
+	}
+
+	/**
+	 * Shared with {@link InventoryLoaderAndSaver}, so that both read the same set of records.
+	 */
+	@NonNull
+	static ImmutableList<I_M_InventoryLine_HU> retrieveInventoryLineHURecords(@NonNull final IQueryBL queryBL, @NonNull final Collection<InventoryLineId> inventoryLineIds)
 	{
 		if (inventoryLineIds.isEmpty())
 		{
@@ -342,7 +351,7 @@ public final class InventoryRepository
 		return queryBL.createQueryBuilder(I_M_InventoryLine_HU.class)
 				.addOnlyActiveRecordsFilter()
 				.addInArrayFilter(I_M_InventoryLine_HU.COLUMNNAME_M_InventoryLine_ID, inventoryLineIds)
-				.orderBy(I_M_InventoryLine_HU.COLUMNNAME_M_InventoryLine_HU_ID)
+				.orderBy(I_M_InventoryLine_HU.COLUMN_M_HU_ID)
 				.create()
 				.listImmutable(I_M_InventoryLine_HU.class);
 	}

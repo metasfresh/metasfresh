@@ -332,10 +332,6 @@ public class M_Inventory_StepDef
 				.collect(ImmutableMap.toImmutableMap(
 						line -> InventoryLineId.ofRepoId(line.getM_InventoryLine_ID()),
 						line -> ProductId.ofRepoId(line.getM_Product_ID())));
-		if (productIdsByLineId.isEmpty())
-		{
-			return ImmutableList.of();
-		}
 
 		return inventoryService.retrieveInventoryLineHURecords(productIdsByLineId.keySet())
 				.stream()

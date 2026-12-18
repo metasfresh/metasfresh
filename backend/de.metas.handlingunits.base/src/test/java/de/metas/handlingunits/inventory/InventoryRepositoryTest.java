@@ -169,13 +169,14 @@ class InventoryRepositoryTest
 		final InventoryLineId lineId = createInventoryLineRecord(inventoryId);
 		final InventoryLineId otherLineId = createInventoryLineRecord(inventoryId);
 
-		final I_M_InventoryLine_HU active = createInventoryLineHURecord(inventoryId, lineId, 100, true);
-		createInventoryLineHURecord(inventoryId, lineId, 200, false);
-		createInventoryLineHURecord(inventoryId, otherLineId, 300, true);
+		final I_M_InventoryLine_HU active = createInventoryLineHURecord(inventoryId, lineId, HuId.ofRepoId(100), true);
+		createInventoryLineHURecord(inventoryId, lineId, HuId.ofRepoId(200), false);
+		final I_M_InventoryLine_HU activeWithLowerHuId = createInventoryLineHURecord(inventoryId, lineId, HuId.ofRepoId(50), true);
+		createInventoryLineHURecord(inventoryId, otherLineId, HuId.ofRepoId(300), true);
 
 		assertThat(inventoryRepository.retrieveInventoryLineHURecords(ImmutableSet.of(lineId)))
 				.extracting(I_M_InventoryLine_HU::getM_InventoryLine_HU_ID)
-				.containsExactly(active.getM_InventoryLine_HU_ID());
+				.containsExactly(activeWithLowerHuId.getM_InventoryLine_HU_ID(), active.getM_InventoryLine_HU_ID());
 		assertThat(inventoryRepository.retrieveInventoryLineHURecords(ImmutableSet.of())).isEmpty();
 	}
 
@@ -187,12 +188,12 @@ class InventoryRepositoryTest
 		return InventoryLineId.ofRepoId(lineRecord.getM_InventoryLine_ID());
 	}
 
-	private I_M_InventoryLine_HU createInventoryLineHURecord(final InventoryId inventoryId, final InventoryLineId lineId, final int huId, final boolean isActive)
+	private I_M_InventoryLine_HU createInventoryLineHURecord(final InventoryId inventoryId, final InventoryLineId lineId, final HuId huId, final boolean isActive)
 	{
 		final I_M_InventoryLine_HU lineHU = newInstance(I_M_InventoryLine_HU.class);
 		lineHU.setM_Inventory_ID(inventoryId.getRepoId());
 		lineHU.setM_InventoryLine_ID(lineId.getRepoId());
-		lineHU.setM_HU_ID(huId);
+		lineHU.setM_HU_ID(huId.getRepoId());
 		lineHU.setIsActive(isActive);
 		saveRecord(lineHU);
 		return lineHU;

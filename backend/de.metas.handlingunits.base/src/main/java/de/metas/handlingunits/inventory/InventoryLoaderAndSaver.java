@@ -708,11 +708,7 @@ class InventoryLoaderAndSaver
 			return ImmutableMap.of();
 		}
 
-		@NotNull final Map<InventoryLineId, List<I_M_InventoryLine_HU>> map = queryBL.createQueryBuilder(I_M_InventoryLine_HU.class)
-				.addOnlyActiveRecordsFilter()
-				.addInArrayFilter(I_M_InventoryLine_HU.COLUMNNAME_M_InventoryLine_ID, inventoryLineIds)
-				.orderBy(I_M_InventoryLine_HU.COLUMN_M_HU_ID)
-				.create()
+		@NotNull final Map<InventoryLineId, List<I_M_InventoryLine_HU>> map = InventoryRepository.retrieveInventoryLineHURecords(queryBL, inventoryLineIds)
 				.stream()
 				.collect(Collectors.groupingBy(InventoryLoaderAndSaver::extractInventoryLineId, Collectors.toList()));
 
