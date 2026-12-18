@@ -31,6 +31,7 @@ import de.metas.cucumber.stepdefs.M_Locator_StepDefData;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
+import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.attribute.M_AttributeSetInstance_StepDefData;
 import de.metas.cucumber.stepdefs.charge.C_Charge_StepDefData;
 import de.metas.cucumber.stepdefs.context.SharedTestContext;
@@ -45,11 +46,14 @@ import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.inventory.CreateVirtualInventoryWithQtyReq;
 import de.metas.handlingunits.inventory.InventoryLine;
+import de.metas.handlingunits.inventory.InventoryLineCountRequest;
 import de.metas.handlingunits.inventory.InventoryLineHU;
 import de.metas.handlingunits.inventory.InventoryService;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_M_InventoryLine;
 import de.metas.handlingunits.model.I_M_ShipmentSchedule;
+import de.metas.i18n.AdMessageKey;
+import de.metas.inventory.InventoryAndLineId;
 import de.metas.inventory.InventoryId;
 import de.metas.inventory.InventoryLineId;
 import de.metas.organization.OrgId;
@@ -60,6 +64,7 @@ import de.metas.uom.UomId;
 import de.metas.util.Optionals;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
+import de.metas.util.collections.CollectionUtils;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
@@ -80,6 +85,7 @@ import org.compiere.model.I_M_Product;
 import org.compiere.model.X_M_InventoryLine;
 import org.jetbrains.annotations.NotNull;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -90,6 +96,9 @@ import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Step definitions for {@code M_Inventory} and {@code M_InventoryLine}: create, complete, reverse, and assert which inventories reference an {@code M_HU}.
+ */
 @RequiredArgsConstructor
 public class M_Inventory_StepDef
 {
@@ -159,6 +168,104 @@ public class M_Inventory_StepDef
 		documentBL.processEx(inventory, IDocument.ACTION_Complete, IDocument.STATUS_Completed);
 	}
 
+	/**
+	 * Asserts that completing the given inventory is refused with the given {@code AD_Message}.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_Inventory_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Then the inventory identified by count cannot be completed because of AD_Message NoUOMConversion
+	 * </pre>
+	 */
+	@And("^the inventory identified by (.*) cannot be completed because of AD_Message (.*)$")
+	public void inventory_cannot_be_completed_because_of_AD_Message(
+			@NonNull final String inventoryIdentifier,
+			@NonNull final String adMessage)
+	{
+		StepDefUtil.assertThrowsWithAdMessage(() -> inventory_is_completed(inventoryIdentifier), AdMessageKey.of(adMessage));
+	}
+
+	/**
+	 * Asserts that no {@code M_Inventory} other than the given one references the given {@code M_HU}.
+	 * References are found via {@link InventoryService#retrieveAllLinesForHU(HuId)}: {@code M_InventoryLine.M_HU_ID},
+	 * {@code M_InventoryLine_HU}, HU assignments, and included HUs.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_HU_StepDefData, M_Inventory_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And there is no M_Inventory for the M_HU identified by createdCU other than the inventory identified by inventory
+	 * </pre>
+	 * @see InventoryService#retrieveAllLinesForHU(HuId)
+	 */
+	@And("^there is no M_Inventory for the M_HU identified by (.*) other than the inventory identified by (.*)$")
+	public void validateNoOtherInventoryForHU(@NonNull final String huIdentifier, @NonNull final String inventoryIdentifier)
+	{
+		final HuId huId = StepDefDataIdentifier.ofString(huIdentifier).lookupIdIn(huTable);
+		final InventoryId knownInventoryId = inventoryTable.getId(inventoryIdentifier);
+
+		final List<InventoryId> otherInventoryIds = inventoryService.retrieveAllLinesForHU(huId)
+				.stream()
+				.map(line -> InventoryId.ofRepoId(line.getM_Inventory_ID()))
+				.filter(inventoryId -> !InventoryId.equals(inventoryId, knownInventoryId))
+				.distinct()
+				.collect(ImmutableList.toImmutableList());
+		assertThat(otherInventoryIds).as("M_Inventory_IDs (other than %s) referencing M_HU %s", knownInventoryId, huId).isEmpty();
+	}
+
+	/**
+	 * Asserts that exactly the listed {@code M_InventoryLine}s, plus those of the given {@code M_Inventory}, reference the given {@code M_HU}.
+	 * The order of the rows does not matter.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>DocStatus</b> — (required) status of the line's {@code M_Inventory}<br>
+	 *   <b>QtyBook</b> — (required)<br>
+	 *   <b>QtyCount</b> — (required)<br>
+	 * @cucumber.depends StepDefData: M_HU_StepDefData, M_Inventory_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And the M_InventoryLines for the M_HU identified by createdCU other than those of the inventory identified by inventory are:
+	 *   | DocStatus | QtyBook | QtyCount |
+	 *   | CO        | 10      | 7        |
+	 *   | CO        | 7       | 7        |
+	 * </pre>
+	 * @see InventoryService#retrieveAllLinesForHU(HuId)
+	 */
+	@And("^the M_InventoryLines for the M_HU identified by (.*) other than those of the inventory identified by (.*) are:$")
+	public void validateOtherInventoryLinesForHU(@NonNull final String huIdentifier, @NonNull final String inventoryIdentifier, @NonNull final DataTable dataTable)
+	{
+		final HuId huId = StepDefDataIdentifier.ofString(huIdentifier).lookupIdIn(huTable);
+		final InventoryId knownInventoryId = inventoryTable.getId(inventoryIdentifier);
+
+		final List<String> actualLines = inventoryService.retrieveAllLinesForHU(huId)
+				.stream()
+				.filter(line -> line.getM_Inventory_ID() != knownInventoryId.getRepoId())
+				.map(line -> toComparableString(
+						inventoryService.getById(InventoryId.ofRepoId(line.getM_Inventory_ID())).getDocStatus().getCode(),
+						line.getQtyBook(),
+						line.getQtyCount()))
+				.collect(ImmutableList.toImmutableList());
+
+		final List<String> expectedLines = DataTableRows.of(dataTable)
+				.stream()
+				.map(row -> toComparableString(
+						row.getAsString(I_M_Inventory.COLUMNNAME_DocStatus),
+						row.getAsBigDecimal(I_M_InventoryLine.COLUMNNAME_QtyBook),
+						row.getAsBigDecimal(I_M_InventoryLine.COLUMNNAME_QtyCount)))
+				.collect(ImmutableList.toImmutableList());
+
+		assertThat(actualLines).as("M_InventoryLines (other than those of %s) referencing M_HU %s", knownInventoryId, huId).containsExactlyInAnyOrderElementsOf(expectedLines);
+	}
+
+	private static String toComparableString(@NonNull final String docStatus, @NonNull final BigDecimal qtyBook, @NonNull final BigDecimal qtyCount)
+	{
+		return "DocStatus=" + docStatus
+				+ ", QtyBook=" + qtyBook.stripTrailingZeros().toPlainString()
+				+ ", QtyCount=" + qtyCount.stripTrailingZeros().toPlainString();
+	}
+
 	@Given("^the inventory identified by (.*) is reversed$")
 	public void inventory_is_reversed(@NonNull final String inventoryIdentifier)
 	{
@@ -183,6 +290,31 @@ public class M_Inventory_StepDef
 
 		final I_M_Inventory reversal = inventoryService.getReversalRecord(inventoryTable.getId(inventoryIdentifier));
 		inventoryTable.putOrReplace(StepDefDataIdentifier.ofString(reversalIdentifier), reversal);
+	}
+
+	/**
+	 * Reverses an inventory whose reversal puts its whole quantity into a new {@code M_HU}, and stores that {@code M_HU}.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_Inventory_StepDefData, M_HU_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * When the inventory identified by count is reversed into the new M_HU newHU
+	 * </pre>
+	 */
+	@Given("^the inventory identified by (.*) is reversed into the new M_HU (.*)$")
+	public void inventory_is_reversed_into_new_HU(@NonNull final String inventoryIdentifier, @NonNull final String huIdentifier)
+	{
+		inventory_is_reversed(inventoryIdentifier);
+
+		final I_M_Inventory inventory = inventoryTable.get(inventoryIdentifier);
+		InterfaceWrapperHelper.refresh(inventory);
+
+		final InventoryId reversalId = InventoryId.ofRepoId(inventory.getReversal_ID());
+		final InventoryLine reversalLine = CollectionUtils.singleElement(inventoryService.getById(reversalId).getLines());
+		final InventoryLineHU reversalLineHU = CollectionUtils.singleElement(reversalLine.getInventoryLineHUs());
+		assertThat(reversalLineHU.getHuId()).as("new M_HU of the reversal").isNotNull();
+		huTable.put(huIdentifier, handlingUnitsBL.getById(reversalLineHU.getHuId()));
 	}
 
 	@And("the following virtual inventory is created")
@@ -338,6 +470,50 @@ public class M_Inventory_StepDef
 	private static boolean isInboundTrx(final I_M_InventoryLine inventoryLine)
 	{
 		return inventoryLine.getQtyCount().subtract(inventoryLine.getQtyBook()).signum() >= 0;
+	}
+
+	/**
+	 * Counts {@code M_HU}s on drafted {@code M_InventoryLine}s, the same way the mobile inventory application does. The booked quantity is the current quantity of the {@code M_HU}.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>M_InventoryLine_ID</b> — (required, identifier-ref)<br>
+	 *   <b>M_HU_ID</b> — (required, identifier-ref)<br>
+	 *   <b>QtyCount</b> — (required) counted quantity with UOM (e.g. "90 PCE")<br>
+	 * @cucumber.depends StepDefData: M_InventoryLine_StepDefData, M_HU_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And the M_HUs are counted on M_InventoryLines:
+	 *   | M_InventoryLine_ID | M_HU_ID | QtyCount |
+	 *   | countLine          | hu1     | 90 PCE   |
+	 *   | countLine          | hu2     | 75 PCE   |
+	 * </pre>
+	 */
+	@And("the M_HUs are counted on M_InventoryLines:")
+	public void countHUsOnInventoryLines(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(this::countHUOnInventoryLine);
+	}
+
+	private void countHUOnInventoryLine(@NonNull final DataTableRow row)
+	{
+		final InventoryAndLineId inventoryAndLineId = InventoryAndLineId.of(row.getAsIdentifier(I_M_InventoryLine.COLUMNNAME_M_InventoryLine_ID).lookupNotNullIn(inventoryLineTable));
+		final HuId huId = row.getAsIdentifier(I_M_InventoryLine.COLUMNNAME_M_HU_ID).lookupIdIn(huTable);
+		final Quantity qtyCount = row.getAsQuantity(I_M_InventoryLine.COLUMNNAME_QtyCount, null, uomDAO::getByX12DE355);
+
+		inventoryService.updateById(inventoryAndLineId.getInventoryId(), inventory -> inventory.updatingLineById(inventoryAndLineId.getInventoryLineId(), line -> {
+			final Quantity qtyBook = handlingUnitsBL.getStorageFactory()
+					.getStorage(handlingUnitsBL.getById(huId))
+					.getProductStorage(line.getProductId())
+					.getQty();
+
+			return line.withCounting(InventoryLineCountRequest.builder()
+					.huId(huId)
+					.qtyBook(qtyBook)
+					.qtyCount(qtyCount)
+					.asiId(line.getAsiId())
+					.build());
+		}));
 	}
 
 	/**
