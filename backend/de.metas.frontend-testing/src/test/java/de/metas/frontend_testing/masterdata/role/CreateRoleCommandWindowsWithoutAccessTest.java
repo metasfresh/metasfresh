@@ -10,6 +10,8 @@ import org.adempiere.test.AdempiereTestHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.Collections;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -30,7 +32,7 @@ public class CreateRoleCommandWindowsWithoutAccessTest
 	@Test
 	public void jsonNumbers_areRejected()
 	{
-		// Identifier has only a String @JsonCreator, so a spec must send the window ID as a string
+		// Rejecting a JSON number is intentional, to pin that: Identifier is created from a string only, so callers must send window IDs as JSON strings.
 		assertThatThrownBy(() -> jsonMapper.readValue("{\"windowsWithoutAccess\":[123]}", JsonCreateRoleRequest.class))
 				.isInstanceOf(MismatchedInputException.class);
 	}
@@ -47,8 +49,8 @@ public class CreateRoleCommandWindowsWithoutAccessTest
 	public void nonNumericWindow_failsNamingTheField()
 	{
 		final JsonCreateRoleRequest request = JsonCreateRoleRequest.builder()
-				.includedRoles(java.util.Collections.emptyList())
-				.windowsWithoutAccess(java.util.Collections.singletonList(Identifier.ofString("notAWindow")))
+				.includedRoles(Collections.emptyList())
+				.windowsWithoutAccess(Collections.singletonList(Identifier.ofString("notAWindow")))
 				.build();
 
 		assertThatThrownBy(() -> CreateRoleCommand.builder()

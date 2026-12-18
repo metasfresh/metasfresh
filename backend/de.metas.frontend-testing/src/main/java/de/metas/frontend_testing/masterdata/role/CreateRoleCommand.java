@@ -2,7 +2,6 @@ package de.metas.frontend_testing.masterdata.role;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
-import com.google.common.collect.Lists;
 import de.metas.frontend_testing.masterdata.Identifier;
 import de.metas.frontend_testing.masterdata.MasterdataContext;
 import de.metas.security.IRoleDAO;
@@ -160,7 +159,10 @@ public class CreateRoleCommand
 			return;
 		}
 
-		for (final AdWindowId adWindowId : ImmutableSet.copyOf(Lists.transform(windows, this::getWindowId)))
+		final ImmutableSet<AdWindowId> adWindowIds = windows.stream()
+				.map(this::getWindowId)
+				.collect(ImmutableSet.toImmutableSet());
+		for (final AdWindowId adWindowId : adWindowIds)
 		{
 			userRolePermissionsDAO.deleteWindowAccess(RemoveWindowAccessRequest.builder()
 					.roleId(roleId)
