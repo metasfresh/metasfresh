@@ -180,7 +180,8 @@ public class PP_Order_StepDef
 	 *   <b>M_AttributeSetInstance_ID</b> — (optional, identifier-ref) expected ASI, compared by attributes-key<br>
 	 *   <b>M_HU_PI_Item_Product_ID</b> — (optional, identifier-ref) expected packing item-product<br>
 	 *   <b>DocStatus</b> — (optional) expected document status<br>
-	 *   <b>CostDifference</b> — (optional) expected cumulatedamt minus postcalculationamt on the order's main-product (MR) PP_Order_Cost row, i.e. the negation of the residual the post-calculation posts<br>
+	 *   <b>CostDifference</b> — (optional) expected sum of cumulatedamt minus postcalculationamt over the order's main- and co-product (MR, CO) PP_Order_Cost rows, i.e. the negation of the residuals the post-calculation posts<br>
+	 *   <b>HasCostDifference</b> — (optional, Y/N) expected Yes when any main- or co-product PP_Order_Cost row has cumulatedamt minus postcalculationamt other than zero<br>
 	 *   <b>PlanningStatus</b> — (optional) expected planning status code (P = planning, R = review, C = complete)<br>
 	 * @cucumber.depends StepDefData: PP_Order_StepDefData
 	 * @cucumber.example
@@ -864,6 +865,9 @@ public class PP_Order_StepDef
 
 		row.getAsOptionalBigDecimal(I_PP_Order.COLUMNNAME_CostDifference)
 				.ifPresent(costDifference -> softly.assertThat(actual.getCostDifference()).as("CostDifference").isEqualByComparingTo(costDifference));
+
+		row.getAsOptionalBoolean(I_PP_Order.COLUMNNAME_HasCostDifference)
+				.ifPresent(hasCostDifference -> softly.assertThat(actual.isHasCostDifference()).as("HasCostDifference").isEqualTo(hasCostDifference));
 
 		row.getAsOptionalString(I_PP_Order.COLUMNNAME_PlanningStatus)
 				.ifPresent(planningStatus -> softly.assertThat(actual.getPlanningStatus()).as("PlanningStatus").isEqualTo(planningStatus));

@@ -316,15 +316,15 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | ppOrder                |
     When a 'POST' request is sent to metasfresh REST-API with endpointPath from context and fulfills with '200' status code
     Then after not more than 60s, PP_Orders are found
-      | Identifier | DocStatus   | PlanningStatus |
-      | ppOrder    | <docStatus> | C              |
+      | Identifier | DocStatus   | PlanningStatus | CostDifference | HasCostDifference |
+      | ppOrder    | <docStatus> | C              | <costDiff>     | <hasCostDiff>     |
     And PP_Order ppOrder has <distributions> completed PP_Cost_Collector of type CostDifferenceDistribution with total MovementQty 0
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
       | P_WIP_Acct            | <wip>       |
 
     Examples:
-      | fgCost | kg     | docStatus | distributions | wip |
-      | 0      | 16.875 | CL        | 1             | 0   |
-      | 0      | 15     | CL        | 1             | 0   |
-      | 105    | 15     | CO        | 0             | 15  |
+      | fgCost | kg     | docStatus | distributions | wip | costDiff | hasCostDiff |
+      | 0      | 16.875 | CL        | 1             | 0   | 0        | N           |
+      | 0      | 15     | CL        | 1             | 0   | 0        | N           |
+      | 105    | 15     | CO        | 0             | 15  | -15      | Y           |
