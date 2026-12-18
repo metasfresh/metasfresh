@@ -1,6 +1,7 @@
 import { test } from "../../../playwright.config";
 import { expect } from "@playwright/test";
-import { expectErrorToast } from "../../utils/common";
+import { expectErrorToast, SLOW_ACTION_TIMEOUT } from "../../utils/common";
+import { waitForNoInFlightXhr } from "../../utils/inFlightXhr";
 import { ErrorToast } from "../../utils/dialogs/ErrorToast";
 import { Backend } from "../../utils/screens/Backend";
 import { PickingJobScreen } from "../../utils/screens/picking/PickingJobScreen";
@@ -799,6 +800,8 @@ test('Scan each CU: GRAI scan with a slow request, a CU label scanned right afte
     await PickLineScanScreen.typeQRCode(packLabelOf({ masterdata, lot, packId: 2 }));
     await restoreTargetSpeed();
     await PickLineScanScreen.expectOpenTUCaption(masterdata.packingInstructions.G1.tuName);
+    // the CU label is booked only after the crate is open: the caption shows the open crate, its booking request is sent right after
+    await waitForNoInFlightXhr(page, { urlPattern: /\/picking\//, timeout: SLOW_ACTION_TIMEOUT });
 
     await Backend.expect({
         pickings: {
@@ -960,4 +963,51 @@ test('"Next TU" with a count typed: the tap books nothing, the next Pick books t
         pickings: { [pickingJobId]: { shipmentSchedules: { P1: { qtyPicked: [qtyPickedRow({ qty: 2, vhu: 'vhu1', tu: 'tu1' }), qtyPickedRow({ qty: 4, vhu: 'vhu2', tu: 'tu2' })] } } } },
         hus: { tu1: { storages: { P1: '2 PCE' } }, tu2: { storages: { P1: '4 PCE' } } },
     });
+});
+
+// noinspection JSUnusedLocalSymbols
+test('"Gebinde" list: when the backend refuses the chosen crate type, the error is shown and the list stays', async ({ page }) => {
+    allureMeta('Next TU button');
+    const MSG_REFUSED = 'Gebinde nicht erlaubt (Testablehnung)';
+
+    const masterdata = await createScanEachMasterdata({
+        packFormatName: uniqueFormatName(),
+        orders: [{ key: 'A', qty: 2, graiRequired: 'Y', piItemProduct: null }],
+        packingInstructions: graiTuType('G1'),
+    });
+    const tuName = masterdata.packingInstructions.P1_20x4.tuName;
+    await startJob(masterdata, { qtyToDeliver: 2 });
+    await openScanEachLine({ index: 1, openTU: false });
+    await PickLineScanScreen.nextTU();
+    await SelectPickTargetTUScreen.waitForScreen();
+
+    // the backend refuses to set the target (stubbed answer, the real refusal depends on the masterdata)
+    await page.route(/\/picking\/job\/[^/]+\/target/, async (route) => {
+        if (route.request().method() === 'POST') {
+            await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ errors: [{ message: MSG_REFUSED, userFriendlyError: true }] }) });
+        } else {
+            await route.continue();
+        }
+    });
+    await expectErrorToast('crate type refused by the backend', async () => {
+        await SelectPickTargetTUScreen.clickTUButton({ tu: tuName });
+    }, async ({ textContent }) => {
+        expect(textContent).toContain(MSG_REFUSED);
+    });
+    await SelectPickTargetTUScreen.waitForScreen(); // still on the list
+    await page.unroute(/\/picking\/job\/[^/]+\/target/);
+});
+
+// noinspection JSUnusedLocalSymbols
+test('"Pick from" not scanned: tapping the line stays on the job screen with the message', async ({ page }) => {
+    allureMeta('Pick from refused');
+
+    const masterdata = await createMasterdata({ formatName: uniqueFormatName(), orders: [{ key: 'A', qty: 8 }] });
+    await startJob(masterdata, { qtyToDeliver: 8, scanPickFrom: false });
+    await expectErrorToast('line tapped before "Pick from"', async () => {
+        await PickingJobScreen.clickLineButton({ index: 1 });
+    }, async ({ textContent }) => {
+        expect(textContent).toContain(MESSAGES.pickFromRequired.en);
+    });
+    await PickingJobScreen.waitForScreen(); // still on the job screen
 });
