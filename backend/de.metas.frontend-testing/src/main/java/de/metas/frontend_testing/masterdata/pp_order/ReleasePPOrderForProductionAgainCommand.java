@@ -5,7 +5,6 @@ import lombok.Builder;
 import lombok.NonNull;
 import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
-import org.adempiere.ad.trx.api.ITrxManager;
 import org.eevolution.api.IPPOrderBL;
 import org.eevolution.api.PPOrderId;
 
@@ -16,7 +15,6 @@ import org.eevolution.api.PPOrderId;
 @Builder
 public class ReleasePPOrderForProductionAgainCommand
 {
-	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
 	@NonNull private final IPPOrderBL ppOrderBL = Services.get(IPPOrderBL.class);
 
 	@NonNull private final Request request;
@@ -33,6 +31,6 @@ public class ReleasePPOrderForProductionAgainCommand
 	public void execute()
 	{
 		final PPOrderId ppOrderId = PPOrderId.ofRepoId(request.getPpOrderId());
-		trxManager.runInThreadInheritedTrx(() -> ppOrderBL.releaseForProductionAgain(ppOrderId));
+		ppOrderBL.releaseForProductionAgain(ppOrderId);
 	}
 }

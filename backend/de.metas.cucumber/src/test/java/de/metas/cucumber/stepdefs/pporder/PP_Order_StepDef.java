@@ -106,7 +106,6 @@ import org.eevolution.model.I_PP_Order_BOMLine;
 import org.eevolution.model.I_PP_Order_Candidate;
 import org.eevolution.process.PP_Order_PostCalculation;
 
-import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -349,18 +348,15 @@ public class PP_Order_StepDef
 	{
 		DataTableRows.of(dataTable).forEach(row -> {
 			final I_PP_Order ppOrder = row.getAsIdentifier(I_PP_Order.COLUMNNAME_PP_Order_ID).lookupNotNullIn(ppOrderTable);
+			final Runnable release = () -> ppOrderService.releaseForProductionAgain(PPOrderId.ofRepoId(ppOrder.getPP_Order_ID()));
 			final String expectedErrorCode = row.getAsOptionalString("ErrorCode").orElse(null);
-			final String action = "releasing " + ppOrder.getDocumentNo() + " for production again";
-
-			final Throwable thrown = catchThrowable(() -> trxManager.runInThreadInheritedTrx(() -> ppOrderService.releaseForProductionAgain(PPOrderId.ofRepoId(ppOrder.getPP_Order_ID()))));
 			if (expectedErrorCode == null)
 			{
-				assertThat(thrown).as(action).isNull();
+				release.run();
 			}
 			else
 			{
-				assertThat(thrown).as(action + " should have been refused").isNotNull();
-				assertThat(AdempiereException.extractErrorCodeOrNull(thrown)).as("ErrorCode when " + action).isEqualTo(expectedErrorCode);
+				StepDefUtil.assertRefusedWithErrorCode(expectedErrorCode, release);
 			}
 		});
 	}
@@ -390,26 +386,23 @@ public class PP_Order_StepDef
 			final I_PP_Order ppOrder = row.getAsIdentifier(I_PP_Order.COLUMNNAME_PP_Order_ID).lookupNotNullIn(ppOrderTable);
 			final String errorMessage = row.getAsOptionalString("ErrorMessage").orElse(null);
 
+			final String action = "changing the planning status of " + ppOrder.getDocumentNo() + " to " + targetPlanningStatus;
+
 			final Throwable thrown = catchThrowable(() -> trxManager.runInThreadInheritedTrx(() -> huPPOrderBL.processPlanning(targetPlanningStatus, PPOrderId.ofRepoId(ppOrder.getPP_Order_ID()))));
-			assertExpectedOutcome(thrown, errorMessage, "changing the planning status of " + ppOrder.getDocumentNo() + " to " + targetPlanningStatus);
+			if (errorMessage == null)
+			{
+				assertThat(thrown).as(action).isNull();
+				return;
+			}
+
+			assertThat(thrown).as(action + " should have been refused").isNotNull();
+			final StringBuilder messages = new StringBuilder();
+			for (Throwable t = thrown; t != null; t = t.getCause())
+			{
+				messages.append(t.getMessage()).append('\n');
+			}
+			assertThat(messages.toString()).as("Messages when " + action).contains(errorMessage);
 		});
-	}
-
-	private static void assertExpectedOutcome(@Nullable final Throwable thrown, @Nullable final String expectedErrorMessage, @NonNull final String action)
-	{
-		if (expectedErrorMessage == null)
-		{
-			assertThat(thrown).as(action).isNull();
-			return;
-		}
-
-		assertThat(thrown).as(action + " should have been refused").isNotNull();
-		final StringBuilder messages = new StringBuilder();
-		for (Throwable t = thrown; t != null; t = t.getCause())
-		{
-			messages.append(t.getMessage()).append('\n');
-		}
-		assertThat(messages.toString()).contains(expectedErrorMessage);
 	}
 
 	@And("complete planning for PP_Order:")
