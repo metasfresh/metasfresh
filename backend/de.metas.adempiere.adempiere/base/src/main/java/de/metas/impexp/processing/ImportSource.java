@@ -67,6 +67,14 @@ public interface ImportSource<ImportRecordType>
 	/** Marks the records of the current batch that are still not imported as errors */
 	default void markNotImportedRecordsOfBatchAsError(@NonNull final Throwable exception) {throw new UnsupportedOperationException("markNotImportedRecordsOfBatchAsError not supported by " + getClass());}
 
+	/**
+	 * Pins the rows of an import run: a new selection of the records of the main selection that are not imported (open or flagged with an error) now.
+	 * Rows that become open or active later (inserted or re-activated while the run is running) are not part of it.
+	 *
+	 * @return the ID of the new selection
+	 */
+	default PInstanceId createSelectionOfNotImportedRecordsInMainSelection() {throw new UnsupportedOperationException("createSelectionOfNotImportedRecordsInMainSelection not supported by " + getClass());}
+
 	/** Like {@link #runSQLAfterAllImport()}, but over the whole main selection instead of the current batch */
 	default void runSQLAfterAllImportForMainSelection() {throw new UnsupportedOperationException("runSQLAfterAllImportForMainSelection not supported by " + getClass());}
 }

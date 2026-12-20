@@ -279,6 +279,18 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 	public PInstanceId getMainSelectionId() {return mainSelection.getSelectionId();}
 
 	@Override
+	public PInstanceId createSelectionOfNotImportedRecordsInMainSelection()
+	{
+		final PInstanceId selectionId = Services.get(IADPInstanceDAO.class).createSelectionId();
+		final int count = DB.executeUpdateAndThrowExceptionOnFail(
+				ImportBatchSql.toNotImportedSelectionSql(mainSelection.getImportTableName(), tableDescriptor.getKeyColumnName(), mainSelection),
+				new Object[] { selectionId },
+				ITrx.TRXNAME_None);
+		loggable.addLog("Rows of the run: " + count + " (selection " + selectionId.getRepoId() + ")");
+		return selectionId;
+	}
+
+	@Override
 	public ActualImportRecordsResult.Error markAsError(
 			@NonNull final Set<Integer> importRecordIds,
 			@NonNull final Throwable exception)

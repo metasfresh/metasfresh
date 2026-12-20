@@ -683,3 +683,42 @@ Feature: Product import - one start imports any number of rows in background bat
       | P2         | schema_t8                           |
       | P3         | schema_t8                           |
       | P4         | schema_t8                           |
+
+  # T14 batch derivation (batch size 3): the start validates the 6 active open rows IMP_T14_1..6 in org_1 (one row per
+  # product, none failing): batch 1 = 1, 2, 3; batch 2 = 4, 5, 6; final work package. 2 batches + 1 = 3 work packages.
+  # While the run is running, rows become open and active that the start did not validate: N1 is inserted before batch 1
+  # selects its rows, X1 (inactive at the start) is re-activated before batch 2 selects its rows. Both sort after the
+  # rows of the run, so a walk over the live table would reach them. The run imports only the rows it validated at the
+  # start; N1 and X1 stay open for the next start, which validates them.
+  # Notification: imported 6, failed 0, created 6, updated 0.
+  Scenario: T14 rows that become open during the run are not imported by it
+    Given metasfresh contains I_Product:
+      | Identifier | Value     | AD_Org_ID.Identifier | IsActive |
+      | T14_1      | IMP_T14_1 | org_1                |          |
+      | T14_2      | IMP_T14_2 | org_1                |          |
+      | T14_3      | IMP_T14_3 | org_1                |          |
+      | T14_4      | IMP_T14_4 | org_1                |          |
+      | T14_5      | IMP_T14_5 | org_1                |          |
+      | T14_6      | IMP_T14_6 | org_1                |          |
+      | T14_X1     | IMP_T14_7 | org_1                | N        |
+    And while the product import runs, before import batch 1, metasfresh contains I_Product:
+      | Identifier | Value     | AD_Org_ID.Identifier |
+      | T14_N1     | IMP_T14_8 | org_1                |
+    And while the product import runs, before import batch 2, update I_Product:
+      | Identifier | IsActive |
+      | T14_X1     | Y        |
+    When the ImportProduct process is invoked
+    Then the last import run used 3 import work packages
+    And validate I_Product:
+      | Identifier | I_IsImported |
+      | T14_1      | Y            |
+      | T14_2      | Y            |
+      | T14_3      | Y            |
+      | T14_4      | Y            |
+      | T14_5      | Y            |
+      | T14_6      | Y            |
+      | T14_N1     | N            |
+      | T14_X1     | N            |
+    And exactly 0 M_Product exist with the value of I_Product "T14_N1"
+    And exactly 0 M_Product exist with the value of I_Product "T14_X1"
+    And the last import run sent exactly one notification with imported rows 6, failed rows 0, created 6, updated 0

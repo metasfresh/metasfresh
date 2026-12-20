@@ -74,6 +74,22 @@ class ImportBatchSqlTest
 	}
 
 	@Test
+	void notImportedSelection_takesOpenAndFlaggedRowsOfTheMainSelection_withoutOrderOrLimit()
+	{
+		final ImportRecordsSelection clientWideActiveRows = ImportRecordsSelection.builder()
+				.importTableName("I_Product")
+				.importKeyColumnName("I_Product_ID")
+				.clientId(ClientId.ofRepoId(1000000))
+				.build()
+				.withOnlyActiveRows(true);
+
+		final String sql = normalized(ImportBatchSql.toNotImportedSelectionSql("I_Product", "I_Product_ID", clientWideActiveRows));
+
+		assertThat(sql).isEqualTo("INSERT INTO T_Selection (AD_PInstance_ID, T_Selection_ID) SELECT ?, I_Product_ID FROM I_Product"
+				+ " WHERE COALESCE(I_IsImported,'N')<>'Y' AND (I_Product.AD_Client_ID=1000000 AND COALESCE(I_Product.IsActive,'Y')='Y')");
+	}
+
+	@Test
 	void limitedSelection_ordersByImportOrderThenKey_withRealOrderByAndLimit()
 	{
 		final String sql = normalized(ImportBatchSql.toLimitedSelectionSql(

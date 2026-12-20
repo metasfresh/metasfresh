@@ -40,6 +40,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -56,9 +57,12 @@ public class I_Product_StepDef
 	@NonNull private final M_PriceList_Version_StepDefData priceListVersionTable;
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
 	@NonNull private final ImportRun_StepDef importRun;
+	@NonNull private final ProductImportTestDouble_StepDef productImportTestDouble;
 	private final IADProcessDAO adProcessDAO = Services.get(IADProcessDAO.class);
 	private final Map<String, Boolean> defaultProductCategoryFlagsBefore = new LinkedHashMap<>();
 	private final Map<StepDefDataIdentifier, RememberedState> rememberedStates = new HashMap<>();
+	/** rows saved by a work package of the run; registered in {@link #iProductTable} by the step thread when the run is finished */
+	private final Map<StepDefDataIdentifier, I_I_Product> rowsSavedDuringRun = new ConcurrentHashMap<>();
 
 	/**
 	 * Deletes all I_Product staging records for the test client.
@@ -133,7 +137,33 @@ public class I_Product_StepDef
 		DataTableRows.of(dataTable).forEach(this::createIProduct);
 	}
 
+	/**
+	 * Like {@code metasfresh contains I_Product:}, but the rows are saved while the product import runs: in the work package
+	 * of the given import-only batch, before that batch selects its rows (uses the product import test double).
+	 * The rows are prepared now and can be referenced by their Identifier once the run is finished.
+	 */
+	@Given("while the product import runs, before import batch {int}, metasfresh contains I_Product:")
+	public void while_the_product_import_runs_metasfresh_contains_I_Product(final int batchNo, @NonNull final DataTable dataTable)
+	{
+		final Map<StepDefDataIdentifier, I_I_Product> records = new LinkedHashMap<>();
+		DataTableRows.of(dataTable).forEach(row -> records.put(row.getAsIdentifier(), newIProduct(row)));
+
+		productImportTestDouble.registerKeepingConfig();
+		TestDoubleProductImportProcess.beforeBatch(batchNo, () -> records.forEach((identifier, record) -> {
+			saveIProduct(record);
+			rowsSavedDuringRun.put(identifier, record);
+		}));
+	}
+
 	private void createIProduct(@NonNull final DataTableRow row)
+	{
+		final I_I_Product record = newIProduct(row);
+		saveIProduct(record);
+		row.getAsOptionalIdentifier().ifPresent(identifier -> iProductTable.putOrReplace(identifier, record));
+	}
+
+	/** @return a new, not yet saved row */
+	private I_I_Product newIProduct(@NonNull final DataTableRow row)
 	{
 		final I_I_Product record = InterfaceWrapperHelper.newInstance(I_I_Product.class);
 		record.setAD_Org_ID(row.getAsOptionalIdentifier(I_I_Product.COLUMNNAME_AD_Org_ID)
@@ -184,14 +214,17 @@ public class I_Product_StepDef
 				.ifPresent(value -> InterfaceWrapperHelper.setValue(record, I_I_Product.COLUMNNAME_IsStocked, value));
 
 		record.setI_IsImported(false);
+		return record;
+	}
+
+	private static void saveIProduct(@NonNull final I_I_Product record)
+	{
 		InterfaceWrapperHelper.saveRecord(record);
 
 		// The PO framework auto-fills C_BPartner_ID from context; null it out so the import resolves it from BPartner_Value.
 		// This cannot be done via InterfaceWrapperHelper because the generated setter takes int (not nullable).
 		record.setC_BPartner_ID(0);
 		InterfaceWrapperHelper.saveRecord(record);
-
-		row.getAsOptionalIdentifier().ifPresent(identifier -> iProductTable.putOrReplace(identifier, record));
 	}
 
 	/**
@@ -278,6 +311,9 @@ public class I_Product_StepDef
 				.getResult();
 
 		importRun.waitUntilRunFinished(timeoutSeconds, I_I_Product.Table_Name);
+
+		rowsSavedDuringRun.forEach(iProductTable::putOrReplace);
+		rowsSavedDuringRun.clear();
 	}
 
 	/**
@@ -596,45 +632,64 @@ public class I_Product_StepDef
 	public void update_I_Product(@NonNull final DataTable dataTable)
 	{
 		DataTableRows.of(dataTable).forEach(row -> {
-			final StepDefDataIdentifier identifier = row.getAsIdentifier();
-			final I_I_Product record = identifier.lookupNotNullIn(iProductTable);
-
-			final List<String> sets = new ArrayList<>();
-			final List<Object> params = new ArrayList<>();
-			for (final String column : new String[] {
-					I_I_Product.COLUMNNAME_Name, I_I_Product.COLUMNNAME_VendorProductNo, I_I_Product.COLUMNNAME_M_PriceList_Version_Name,
-					I_I_Product.COLUMNNAME_M_ProductPlanningSchema_Selector, I_I_Product.COLUMNNAME_X12DE355,
-					I_I_Product.COLUMNNAME_I_IsImported, I_I_Product.COLUMNNAME_I_ErrorMsg })
-			{
-				row.getAsOptionalString(column).ifPresent(value -> {
-					sets.add(column + "=?");
-					params.add(value);
-				});
-			}
-			for (final String column : new String[] { I_I_Product.COLUMNNAME_PriceList, I_I_Product.COLUMNNAME_PriceStd })
-			{
-				row.getAsOptionalBigDecimal(column).ifPresent(value -> {
-					sets.add(column + "=?");
-					params.add(value);
-				});
-			}
-			row.getAsOptionalBoolean(I_I_Product.COLUMNNAME_IsActive).ifPresent(value -> {
-				sets.add("IsActive=?");
-				params.add(value ? "Y" : "N");
-			});
-			row.getAsOptionalIdentifier("C_BPartner_ID.Identifier").ifPresent(bpIdentifier -> {
-				sets.add("C_BPartner_ID=?");
-				params.add(InterfaceWrapperHelper.getId(bpIdentifier.lookupNotNullIn(bpartnerTable)));
-			});
-
-			assertThat(sets).as("update I_Product[%s] needs at least one column to update", identifier).isNotEmpty();
-			params.add(record.getI_Product_ID());
-			DB.executeUpdateAndThrowExceptionOnFail(
-					"UPDATE I_Product SET " + String.join(", ", sets) + " WHERE I_Product_ID=?",
-					params.toArray(),
-					ITrx.TRXNAME_None);
-
-			iProductTable.putOrReplace(identifier, InterfaceWrapperHelper.loadOutOfTrx(record.getI_Product_ID(), I_I_Product.class));
+			final I_I_Product record = row.getAsIdentifier().lookupNotNullIn(iProductTable);
+			prepareIProductUpdate(row).run();
+			iProductTable.putOrReplace(row.getAsIdentifier(), InterfaceWrapperHelper.loadOutOfTrx(record.getI_Product_ID(), I_I_Product.class));
 		});
+	}
+
+	/**
+	 * Like {@code update I_Product:}, but the rows are updated while the product import runs: in the work package of the
+	 * given import-only batch, before that batch selects its rows (uses the product import test double). E.g. {@code IsActive = Y}
+	 * re-activates a row during the run.
+	 */
+	@Given("while the product import runs, before import batch {int}, update I_Product:")
+	public void while_the_product_import_runs_update_I_Product(final int batchNo, @NonNull final DataTable dataTable)
+	{
+		final List<Runnable> updates = new ArrayList<>();
+		DataTableRows.of(dataTable).forEach(row -> updates.add(prepareIProductUpdate(row)));
+
+		productImportTestDouble.registerKeepingConfig();
+		TestDoubleProductImportProcess.beforeBatch(batchNo, () -> updates.forEach(Runnable::run));
+	}
+
+	/** @return the SQL update of the row, resolved now (identifiers, values) and executed when run */
+	private Runnable prepareIProductUpdate(@NonNull final DataTableRow row)
+	{
+		final StepDefDataIdentifier identifier = row.getAsIdentifier();
+		final I_I_Product record = identifier.lookupNotNullIn(iProductTable);
+
+		final List<String> sets = new ArrayList<>();
+		final List<Object> params = new ArrayList<>();
+		for (final String column : new String[] {
+				I_I_Product.COLUMNNAME_Name, I_I_Product.COLUMNNAME_VendorProductNo, I_I_Product.COLUMNNAME_M_PriceList_Version_Name,
+				I_I_Product.COLUMNNAME_M_ProductPlanningSchema_Selector, I_I_Product.COLUMNNAME_X12DE355,
+				I_I_Product.COLUMNNAME_I_IsImported, I_I_Product.COLUMNNAME_I_ErrorMsg })
+		{
+			row.getAsOptionalString(column).ifPresent(value -> {
+				sets.add(column + "=?");
+				params.add(value);
+			});
+		}
+		for (final String column : new String[] { I_I_Product.COLUMNNAME_PriceList, I_I_Product.COLUMNNAME_PriceStd })
+		{
+			row.getAsOptionalBigDecimal(column).ifPresent(value -> {
+				sets.add(column + "=?");
+				params.add(value);
+			});
+		}
+		row.getAsOptionalBoolean(I_I_Product.COLUMNNAME_IsActive).ifPresent(value -> {
+			sets.add("IsActive=?");
+			params.add(value ? "Y" : "N");
+		});
+		row.getAsOptionalIdentifier("C_BPartner_ID.Identifier").ifPresent(bpIdentifier -> {
+			sets.add("C_BPartner_ID=?");
+			params.add(InterfaceWrapperHelper.getId(bpIdentifier.lookupNotNullIn(bpartnerTable)));
+		});
+
+		assertThat(sets).as("update I_Product[%s] needs at least one column to update", identifier).isNotEmpty();
+		params.add(record.getI_Product_ID());
+		final String sql = "UPDATE I_Product SET " + String.join(", ", sets) + " WHERE I_Product_ID=?";
+		return () -> DB.executeUpdateAndThrowExceptionOnFail(sql, params.toArray(), ITrx.TRXNAME_None);
 	}
 }

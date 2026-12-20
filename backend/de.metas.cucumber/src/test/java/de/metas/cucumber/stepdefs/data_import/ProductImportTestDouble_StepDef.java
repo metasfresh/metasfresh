@@ -94,8 +94,8 @@ public class ProductImportTestDouble_StepDef
 		restoreRegistration();
 	}
 
-	/** Registers the test double on the first call of a scenario; later calls keep the failures configured so far. */
-	private void registerKeepingConfig()
+	/** Registers the test double on the first call of a scenario; later calls keep the failures and actions configured so far. */
+	void registerKeepingConfig()
 	{
 		if (!registered)
 		{

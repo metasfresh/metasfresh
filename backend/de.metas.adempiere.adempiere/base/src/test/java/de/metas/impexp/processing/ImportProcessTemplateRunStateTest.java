@@ -144,6 +144,27 @@ class ImportProcessTemplateRunStateTest
 			assertThat(request.getRunTotals()).isEqualTo(ImportRunTotals.ZERO);
 			assertThat(request.getLimit()).isEqualTo(BATCH_SIZE);
 			assertThat(request.getSelectionId()).isEqualTo(FakeImportSource.MAIN_SELECTION_ID);
+			assertThat(source.runSelectionCalls).as("the main selection (e.g. of a REST upload) already pins the rows of the run").isZero();
+		}
+
+		/**
+		 * The WebUI start has no selection: the main selection is every row of the client. The batches must import only the rows validated
+		 * by the start, not the rows that become open or active while the run is running.
+		 */
+		@Test
+		void withoutMainSelection_schedulesTheBatchesOnASelectionOfTheValidatedRows()
+		{
+			givenOpenRows(5);
+			source.mainSelectionId = null;
+			final TestImportProcess process = newProcess(true);
+			process.async(true).limit(BATCH_SIZE);
+
+			process.run();
+
+			assertThat(source.runSelectionCalls).isEqualTo(1);
+			assertThat(source.runSelectionValidationCallsBefore).as("the selection is taken after the validation").isEqualTo(1);
+			asyncExecutor.assertOneCall();
+			assertThat(scheduledRequest(0).getSelectionId()).isEqualTo(FakeImportSource.RUN_SELECTION_ID);
 		}
 
 		@Test
@@ -558,6 +579,7 @@ class ImportProcessTemplateRunStateTest
 		{
 			this.source = source;
 			this.importOnlyBatchingSupported = importOnlyBatchingSupported;
+			source.process = this;
 		}
 
 		void failValidationOf(final int id) {idsFailingValidation.add(id);}
@@ -633,6 +655,12 @@ class ImportProcessTemplateRunStateTest
 	private static class FakeImportSource implements ImportSource<I_I_BPartner>
 	{
 		static final PInstanceId MAIN_SELECTION_ID = PInstanceId.ofRepoId(123);
+		static final PInstanceId RUN_SELECTION_ID = PInstanceId.ofRepoId(456);
+
+		@Nullable PInstanceId mainSelectionId = MAIN_SELECTION_ID;
+		@Nullable TestImportProcess process; // to record the validations done before the run selection
+		int runSelectionCalls = 0;
+		int runSelectionValidationCallsBefore = -1;
 
 		private final Map<Integer, I_I_BPartner> records = new LinkedHashMap<>();
 		private final Map<Integer, String> status = new LinkedHashMap<>();
@@ -782,7 +810,15 @@ class ImportProcessTemplateRunStateTest
 		}
 
 		@Override
-		public PInstanceId getMainSelectionId() {return MAIN_SELECTION_ID;}
+		public PInstanceId getMainSelectionId() {return mainSelectionId;}
+
+		@Override
+		public PInstanceId createSelectionOfNotImportedRecordsInMainSelection()
+		{
+			runSelectionCalls++;
+			runSelectionValidationCallsBefore = process != null ? process.validationCalls : -1;
+			return RUN_SELECTION_ID;
+		}
 
 		@Override
 		public ActualImportRecordsResult.Error markAsError(@NonNull final Set<Integer> importRecordIds, @NonNull final Throwable exception)

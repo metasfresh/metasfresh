@@ -446,7 +446,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		else if (async)
 		{
 			prepareBeforeImporting();
-			scheduleNextBatch(false, null, ImportRunTotals.ZERO, ImmutableSet.of());
+			scheduleNextBatch(false, getImportSource().getMainSelectionId(), null, ImportRunTotals.ZERO, ImmutableSet.of());
 			resultCollector.chainContinues(ImportRunTotals.ZERO);
 		}
 		//
@@ -474,7 +474,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 	 */
 	private void startImportOnlyRun()
 	{
-		// the source of the start covers the whole main selection: deleting, resetting and validating must see every row, and the batches get its selection ID
+		// the source of the start covers the whole main selection: deleting, resetting and validating must see every row
 		this._importSource = createInputSource(QueryLimit.NO_LIMIT);
 
 		prepareBeforeImporting();
@@ -487,8 +487,15 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 			return; // SINGLE_PASS
 		}
 
-		// a failure here goes to the user who started the import (nothing is imported yet)
-		scheduleNextBatch(true, null, ImportRunTotals.ZERO, ImmutableSet.of());
+		// The batches import only the rows validated now. Without a selection of its own (WebUI start: every row of the client), the main selection
+		// would be re-read from the live table by every batch, so rows inserted or re-activated while the run is running would be imported without validation.
+		// They wait for the next start instead. A selection of its own (REST upload) already pins the rows.
+		// A failure here goes to the user who started the import (nothing is imported yet).
+		final ImportSource<ImportRecordType> importSource = getImportSource();
+		final PInstanceId runSelectionId = importSource.getMainSelectionId() != null
+				? importSource.getMainSelectionId()
+				: importSource.createSelectionOfNotImportedRecordsInMainSelection();
+		scheduleNextBatch(true, runSelectionId, null, ImportRunTotals.ZERO, ImmutableSet.of());
 		getResultCollector().chainContinues(ImportRunTotals.ZERO);
 	}
 
@@ -818,7 +825,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 	{
 		try
 		{
-			scheduleNextBatch(nextImportOnly, nextCursor, newRunTotals, nextExcludedRecordIds);
+			scheduleNextBatch(nextImportOnly, importSource.getMainSelectionId(), nextCursor, newRunTotals, nextExcludedRecordIds);
 		}
 		catch (final Exception ex)
 		{
@@ -859,6 +866,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 
 	private void scheduleNextBatch(
 			final boolean nextImportOnly,
+			@Nullable final PInstanceId selectionId,
 			@Nullable final ImportBatchCursor nextCursor,
 			@NonNull final ImportRunTotals nextRunTotals,
 			@NonNull final ImmutableSet<Integer> nextExcludedRecordIds)
@@ -866,7 +874,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		asyncImportScheduler.schedule(ImportRecordsRequest.builder()
 				.importTableName(getImportTableName())
 				.clientId(getClientId())
-				.selectionId(getImportSource().getMainSelectionId())
+				.selectionId(selectionId)
 				.notifyUserId(notifyUserId)
 				.limit(limit)
 				.completeDocuments(isCompleteDocuments())

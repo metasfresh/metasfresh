@@ -34,6 +34,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <li><b>flagging call</b>: a call of {@link ImportSource#markNotImportedRecordsOfBatchAsError(Throwable)} on the source of
  * that batch (the flagging of a failed batch and its retry with the generic message are two calls).</li>
  * </ul>
+ * It can also run an action before an import-only batch selects its rows (e.g. a load into the import table while the run
+ * is running), see {@link #beforeBatch(int, Runnable)}.
  */
 public class TestDoubleProductImportProcess extends ProductImportProcess
 {
@@ -44,6 +46,7 @@ public class TestDoubleProductImportProcess extends ProductImportProcess
 	private static final Set<Integer> wholeBatchesToFail = ConcurrentHashMap.newKeySet();
 	private static final Map<Integer, Integer> failingSelectionAttemptsByBatch = new ConcurrentHashMap<>();
 	private static final Map<Integer, Integer> failingFlaggingCallsByBatch = new ConcurrentHashMap<>();
+	private static final Map<Integer, Runnable> actionsBeforeBatch = new ConcurrentHashMap<>();
 
 	private int batchNo = 0;
 
@@ -69,7 +72,16 @@ public class TestDoubleProductImportProcess extends ProductImportProcess
 		failingFlaggingCallsByBatch.put(batchNo, failingCalls);
 	}
 
-	/** Zeroes the batch counter and drops all configured failures. */
+	/** @param action runs in the work package of the given import-only batch, before the batch selects its rows */
+	public static void beforeBatch(final int batchNo, @NonNull final Runnable action)
+	{
+		actionsBeforeBatch.merge(batchNo, action, (first, second) -> () -> {
+			first.run();
+			second.run();
+		});
+	}
+
+	/** Zeroes the batch counter and drops all configured failures and actions. */
 	public static void reset()
 	{
 		batchCounter.set(0);
@@ -77,6 +89,7 @@ public class TestDoubleProductImportProcess extends ProductImportProcess
 		wholeBatchesToFail.clear();
 		failingSelectionAttemptsByBatch.clear();
 		failingFlaggingCallsByBatch.clear();
+		actionsBeforeBatch.clear();
 	}
 
 	@Override
@@ -89,6 +102,11 @@ public class TestDoubleProductImportProcess extends ProductImportProcess
 		}
 
 		batchNo = batchCounter.incrementAndGet();
+		final Runnable actionBeforeBatch = actionsBeforeBatch.remove(batchNo);
+		if (actionBeforeBatch != null)
+		{
+			actionBeforeBatch.run();
+		}
 		final int failingAttempts = failingSelectionAttemptsByBatch.getOrDefault(batchNo, 0);
 		final int failingFlaggingCalls = failingFlaggingCallsByBatch.getOrDefault(batchNo, 0);
 		if (failingAttempts == 0 && failingFlaggingCalls == 0)
@@ -184,6 +202,9 @@ public class TestDoubleProductImportProcess extends ProductImportProcess
 
 		@Override
 		public PInstanceId getMainSelectionId() {return delegate.getMainSelectionId();}
+
+		@Override
+		public PInstanceId createSelectionOfNotImportedRecordsInMainSelection() {return delegate.createSelectionOfNotImportedRecordsInMainSelection();}
 
 		@Override
 		public ActualImportRecordsResult.Error markAsError(@NonNull final Set<Integer> importRecordIds, @NonNull final Throwable exception)

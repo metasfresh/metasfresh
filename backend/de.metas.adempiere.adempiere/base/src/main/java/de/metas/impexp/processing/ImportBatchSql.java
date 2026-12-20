@@ -53,6 +53,21 @@ class ImportBatchSql
 	}
 
 	/**
+	 * Fills a T_Selection with the rows of the main selection that are not imported (open or flagged with an error): the rows of an
+	 * import-only run, taken once after its validation. The key walk takes only the open ones; the flagged ones are counted at the end of the run.
+	 * <p>
+	 * Parameter: AD_PInstance_ID of the new selection.
+	 */
+	static String toNotImportedSelectionSql(
+			@NonNull final String table,
+			@NonNull final String key,
+			@NonNull final ImportRecordsSelection mainSelection)
+	{
+		return "INSERT INTO T_Selection (AD_PInstance_ID, T_Selection_ID) SELECT ?, " + key + " FROM " + table
+				+ "\n WHERE COALESCE(I_IsImported,'N')<>'Y' " + mainSelection.toSqlWhereClause(table);
+	}
+
+	/**
 	 * Fills a T_Selection with the first rows in import order. The {@code ORDER BY} is part of the statement that fills
 	 * the selection, so the rows are the lowest ones in that order, whatever the physical order of the table is.
 	 * <p>
