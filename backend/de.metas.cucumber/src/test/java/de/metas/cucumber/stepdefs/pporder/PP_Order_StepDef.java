@@ -386,22 +386,15 @@ public class PP_Order_StepDef
 			final I_PP_Order ppOrder = row.getAsIdentifier(I_PP_Order.COLUMNNAME_PP_Order_ID).lookupNotNullIn(ppOrderTable);
 			final String errorMessage = row.getAsOptionalString("ErrorMessage").orElse(null);
 
-			final String action = "changing the planning status of " + ppOrder.getDocumentNo() + " to " + targetPlanningStatus;
-
-			final Throwable thrown = catchThrowable(() -> trxManager.runInThreadInheritedTrx(() -> huPPOrderBL.processPlanning(targetPlanningStatus, PPOrderId.ofRepoId(ppOrder.getPP_Order_ID()))));
+			final Runnable changePlanningStatus = () -> trxManager.runInThreadInheritedTrx(() -> huPPOrderBL.processPlanning(targetPlanningStatus, PPOrderId.ofRepoId(ppOrder.getPP_Order_ID())));
 			if (errorMessage == null)
 			{
-				assertThat(thrown).as(action).isNull();
-				return;
+				changePlanningStatus.run();
 			}
-
-			assertThat(thrown).as(action + " should have been refused").isNotNull();
-			final StringBuilder messages = new StringBuilder();
-			for (Throwable t = thrown; t != null; t = t.getCause())
+			else
 			{
-				messages.append(t.getMessage()).append('\n');
+				StepDefUtil.assertRefusedWithMessageContaining(errorMessage, changePlanningStatus);
 			}
-			assertThat(messages.toString()).as("Messages when " + action).contains(errorMessage);
 		});
 	}
 
