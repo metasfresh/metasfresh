@@ -250,6 +250,8 @@ test.describe('Release for production again («Wieder für Produktion freigeben�
       await page.keyboard.press('Alt+1');
       expect((await actionsLoaded).ok()).toBe(true);
       await expect(page.locator('.subheader-container')).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+      // the items replace the loader once the answer is rendered (an empty answer renders an item, too)
+      await expect(page.locator('.subheader-items li')).not.toHaveCount(0, { timeout: SLOW_ACTION_TIMEOUT });
       await expect(runnableReleaseAction(page)).toHaveCount(0);
       await closeActionMenu({ page });
     });
