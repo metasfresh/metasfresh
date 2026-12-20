@@ -335,13 +335,13 @@ public class PP_Order_StepDef
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>PP_Order_ID</b> — (required, identifier-ref) the order<br>
-	 *   <b>ErrorMessage</b> — (optional) the release is expected to fail with a message containing this text<br>
+	 *   <b>ErrorCode</b> — (optional) the release is expected to be refused with this {@code AD_Message.ErrorCode}<br>
 	 * @cucumber.depends StepDefData: PP_Order_StepDefData
 	 * @cucumber.example
 	 * <pre>
 	 * When release PP_Order for production again:
-	 *   | PP_Order_ID |
-	 *   | ppOrder     |
+	 *   | PP_Order_ID | ErrorCode                     |
+	 *   | ppOrder     | PPOrderReleaseAgainNotAllowed |
 	 * </pre>
 	 */
 	@And("^release PP_Order for production again:$")
@@ -349,10 +349,19 @@ public class PP_Order_StepDef
 	{
 		DataTableRows.of(dataTable).forEach(row -> {
 			final I_PP_Order ppOrder = row.getAsIdentifier(I_PP_Order.COLUMNNAME_PP_Order_ID).lookupNotNullIn(ppOrderTable);
-			final String errorMessage = row.getAsOptionalString("ErrorMessage").orElse(null);
+			final String expectedErrorCode = row.getAsOptionalString("ErrorCode").orElse(null);
+			final String action = "releasing " + ppOrder.getDocumentNo() + " for production again";
 
 			final Throwable thrown = catchThrowable(() -> trxManager.runInThreadInheritedTrx(() -> ppOrderService.releaseForProductionAgain(PPOrderId.ofRepoId(ppOrder.getPP_Order_ID()))));
-			assertExpectedOutcome(thrown, errorMessage, "releasing " + ppOrder.getDocumentNo() + " for production again");
+			if (expectedErrorCode == null)
+			{
+				assertThat(thrown).as(action).isNull();
+			}
+			else
+			{
+				assertThat(thrown).as(action + " should have been refused").isNotNull();
+				assertThat(AdempiereException.extractErrorCodeOrNull(thrown)).as("ErrorCode when " + action).isEqualTo(expectedErrorCode);
+			}
 		});
 	}
 

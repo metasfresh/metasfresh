@@ -87,8 +87,10 @@ const closeActionMenu = async ({ page }) => {
   await expect(page.locator('.subheader-container')).toBeHidden({ timeout: SLOW_ACTION_TIMEOUT });
 };
 
-/** The release action as a runnable menu item: a rejected one is either absent (hidden) or rendered disabled. */
+/** The release action as a runnable menu item; a selection that is not exactly one order renders it disabled. */
 const runnableReleaseAction = (page) => page.locator(`[data-testid="${RELEASE_ACTION}"]:not(.subheader-item-disabled)`);
+/** The release action in any form: an order in the wrong state hides it entirely. */
+const anyReleaseAction = (page) => page.getByTestId(RELEASE_ACTION);
 
 /** Opens the order (navigating away from any open dialog), then its «Produzieren» dialog and the dialog's quick-action list. */
 const openProduceDialogQuickActions = async ({ page, ppOrderId }) =>
@@ -146,7 +148,7 @@ test.describe('Release for production again («Wieder für Produktion freigeben�
       await test.step('The action is no longer offered: the planning is not complete anymore', async () => {
         await closeActionMenu({ page });
         await openActionMenu({ page });
-        await expect(runnableReleaseAction(page)).toHaveCount(0);
+        await expect(anyReleaseAction(page)).toHaveCount(0);
         await closeActionMenu({ page });
       });
 
@@ -194,7 +196,7 @@ test.describe('Release for production again («Wieder für Produktion freigeben�
 
         await openOrder({ page, ppOrderId });
         await openActionMenu({ page });
-        await expect(runnableReleaseAction(page)).toHaveCount(0);
+        await expect(anyReleaseAction(page)).toHaveCount(0);
         await closeActionMenu({ page });
 
         expect(await readStatuses({ ppOrderId })).toEqual(expected);
@@ -243,15 +245,19 @@ test.describe('Release for production again («Wieder für Produktion freigeben�
       await expect(row2).not.toHaveClass(/row-selected/);
       await row1.click({ modifiers: ['ControlOrMeta'] }); // ... and a ctrl-click deselects it
       await expect(page.locator('tr.row-selected')).toHaveCount(0);
+      // nothing in the menu is offered without a selection, so wait for the server's answer instead of a control action
+      const actionsLoaded = page.waitForResponse((response) => /\/documentView\/.+\/actions(\?|$)/.test(response.url()));
       await page.keyboard.press('Alt+1');
+      expect((await actionsLoaded).ok()).toBe(true);
+      await expect(page.locator('.subheader-container')).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
       await expect(runnableReleaseAction(page)).toHaveCount(0);
+      await closeActionMenu({ page });
     });
 
     expect(await readStatuses({ ppOrderId: PP1.ppOrderId })).toEqual({ docStatus: 'CO', planningStatus: 'C' });
     expect(await readStatuses({ ppOrderId: PP2.ppOrderId })).toEqual({ docStatus: 'CO', planningStatus: 'C' });
 
     await test.step('Run it on one selected order: its row shows the new planning status without reloading the list', async () => {
-      await closeActionMenu({ page });
       const planningStatusCell = row1.locator('[data-cy="cell-PlanningStatus"]');
       const planningStatusBefore = (await planningStatusCell.innerText()).trim();
 

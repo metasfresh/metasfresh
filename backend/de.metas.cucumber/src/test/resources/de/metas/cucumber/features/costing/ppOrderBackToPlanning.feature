@@ -94,8 +94,11 @@ Feature: Finished order set back to planning (C -> P) without reversal, then pos
       | ppOrder    | CO        | C              | -540           |
     And PP_Order ppOrder has 2 completed PP_Cost_Collector of type ComponentIssue with total MovementQty 40
     And PP_Order ppOrder has 1 completed PP_Cost_Collector of type MaterialReceipt with total MovementQty 4
-    # The «Produzieren» dialog («Status: Planung») does not set a complete planning back to planning ...
+    # The «Produzieren» dialog («Status: Planung», «Status: Review») does not set a complete planning back ...
     When change planning status to PLANNING for PP_Order:
+      | PP_Order_ID | ErrorMessage                  |
+      | ppOrder     | Cannot change planning status |
+    And change planning status to REVIEW for PP_Order:
       | PP_Order_ID | ErrorMessage                  |
       | ppOrder     | Cannot change planning status |
     And after not more than 60s, PP_Orders are found
@@ -266,8 +269,8 @@ Feature: Finished order set back to planning (C -> P) without reversal, then pos
       | Identifier | DocStatus | PlanningStatus |
       | ppOrder    | CL        | C              |
     When release PP_Order for production again:
-      | PP_Order_ID | ErrorMessage                                            |
-      | ppOrder     | kann nicht wieder für die Produktion freigegeben werden |
+      | PP_Order_ID | ErrorCode                     |
+      | ppOrder     | PPOrderReleaseAgainNotAllowed |
     # The «Produzieren» dialog («Status: Planung») does not set it back to planning either
     And change planning status to PLANNING for PP_Order:
       | PP_Order_ID | ErrorMessage                  |
@@ -289,14 +292,14 @@ Feature: Finished order set back to planning (C -> P) without reversal, then pos
       | Identifier | DocStatus | PlanningStatus |
       | ppOrder    | CO        | P              |
     When release PP_Order for production again:
-      | PP_Order_ID | ErrorMessage                                            |
-      | ppOrder     | kann nicht wieder für die Produktion freigegeben werden |
+      | PP_Order_ID | ErrorCode                     |
+      | ppOrder     | PPOrderReleaseAgainNotAllowed |
     And change planning status to REVIEW for PP_Order:
       | PP_Order_ID |
       | ppOrder     |
     And release PP_Order for production again:
-      | PP_Order_ID | ErrorMessage                                            |
-      | ppOrder     | kann nicht wieder für die Produktion freigegeben werden |
+      | PP_Order_ID | ErrorCode                     |
+      | ppOrder     | PPOrderReleaseAgainNotAllowed |
     Then after not more than 60s, PP_Orders are found
       | Identifier | DocStatus | PlanningStatus |
       | ppOrder    | CO        | R              |
