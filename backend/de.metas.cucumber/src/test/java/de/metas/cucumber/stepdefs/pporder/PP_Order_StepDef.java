@@ -654,25 +654,17 @@ public class PP_Order_StepDef
 	}
 
 	/**
-	 * Asserts that closing the given manufacturing order is REFUSED and that the refusal carries the given text
-	 * (the refusal may arrive wrapped, so the whole cause chain is searched).
+	 * Asserts that closing the given manufacturing order is REFUSED with the given {@code AD_Message} (its error code or its
+	 * text, anywhere in the cause chain).
 	 * <p>
-	 * Gherkin: {@code the manufacturing order identified by <identifier> is closed expecting error containing '<text>'}
+	 * Gherkin: {@code the manufacturing order identified by <identifier> is closed expecting AD_Message <AD_Message.Value>}
 	 */
-	@And("^the manufacturing order identified by (.*) is closed expecting error containing '(.*)'$")
-	public void manufacturing_order_is_closed_expecting_error_containing(
+	@And("^the manufacturing order identified by (.*) is closed expecting AD_Message (.*)$")
+	public void manufacturing_order_is_closed_expecting_ad_message(
 			@NonNull final String orderIdentifier,
-			@NonNull final String errorText)
+			@NonNull final String adMessage)
 	{
-		final Throwable thrown = catchThrowable(() -> order_action(orderIdentifier, StepDefDocAction.closed.name()));
-		assertThat(thrown).as("closing the manufacturing order %s should have been refused", orderIdentifier).isNotNull();
-
-		final StringBuilder messages = new StringBuilder();
-		for (Throwable t = thrown; t != null; t = t.getCause())
-		{
-			messages.append(t.getMessage()).append('\n');
-		}
-		assertThat(messages.toString()).contains(errorText);
+		StepDefUtil.assertThrowsWithAdMessage(() -> order_action(orderIdentifier, StepDefDocAction.closed.name()), AdMessageKey.of(adMessage));
 	}
 
 	/**
@@ -709,23 +701,22 @@ public class PP_Order_StepDef
 	}
 
 	/**
-	 * Runs {@link PP_Order_PostCalculation} on the given order and asserts that it FAILED with an error whose
-	 * summary (or cause chain) contains the given text. The plain {@code is distributed} step does not report a failure.
+	 * Runs {@link PP_Order_PostCalculation} on the given order and asserts that it FAILED with the given {@code AD_Message}.
+	 * The plain {@code is distributed} step does not report a failure.
 	 * <p>
-	 * Gherkin: {@code the manufacturing order identified by <identifier> is distributed expecting error containing '<text>'}
+	 * Gherkin: {@code the manufacturing order identified by <identifier> is distributed expecting AD_Message <AD_Message.Value>}
 	 */
-	@And("^the manufacturing order identified by (.*) is distributed expecting error containing '(.*)'$")
-	public void distributeOrderExpectingError(@NonNull final String orderIdentifier, @NonNull final String errorText)
+	@And("^the manufacturing order identified by (.*) is distributed expecting AD_Message (.*)$")
+	public void distributeOrderExpectingAdMessage(@NonNull final String orderIdentifier, @NonNull final String adMessage)
 	{
 		final ProcessExecutionResult result = runPostCalculation(orderIdentifier);
 		assertThat(result.isError()).as("post calculation of %s should have failed; summary: %s", orderIdentifier, result.getSummary()).isTrue();
 
-		final StringBuilder messages = new StringBuilder(String.valueOf(result.getSummary())).append('\n');
-		for (Throwable t = result.getThrowable(); t != null; t = t.getCause())
-		{
-			messages.append(t.getMessage()).append('\n');
-		}
-		assertThat(messages.toString()).contains(errorText);
+		StepDefUtil.assertThrowsWithAdMessage(
+				() -> {
+					throw result.getThrowable() != null ? result.getThrowable() : new AdempiereException(String.valueOf(result.getSummary()));
+				},
+				AdMessageKey.of(adMessage));
 	}
 
 	private ProcessExecutionResult runPostCalculation(@NonNull final String orderIdentifier)

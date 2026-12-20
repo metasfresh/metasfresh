@@ -103,7 +103,7 @@ Feature: Main product received after production was finished, then post-calculat
     And after not more than 60s, PP_Orders are found
       | Identifier | DocStatus | PlanningStatus | CostDifference |
       | ppOrder    | CO        | C              | -540           |
-    And the manufacturing order identified by ppOrder is closed expecting error containing 'Verarbeiten'
+    And the manufacturing order identified by ppOrder is closed expecting AD_Message ManufacturingOrderUnprocessedCandidates
 
 
 # #############################################################################################################################################

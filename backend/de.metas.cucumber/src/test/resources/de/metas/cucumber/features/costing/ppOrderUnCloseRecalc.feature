@@ -173,7 +173,7 @@ Feature: Production order reopened and post-calculated again
         | Identifier | DocStatus | CostDifference |
         | ppOrder    | CO        | 0              |
       # The unprocessed receipt also blocks the close: the order stays Completed.
-      And the manufacturing order identified by ppOrder is closed expecting error containing 'Verarbeiten'
+      And the manufacturing order identified by ppOrder is closed expecting AD_Message ManufacturingOrderUnprocessedCandidates
       And after not more than 60s, PP_Orders are found
         | Identifier | DocStatus |
         | ppOrder    | CO        |

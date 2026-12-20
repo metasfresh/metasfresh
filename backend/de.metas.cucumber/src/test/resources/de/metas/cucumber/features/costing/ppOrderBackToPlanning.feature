@@ -223,7 +223,7 @@ Feature: Finished order set back to planning (C -> P) without reversal, then pos
       | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
       | ppOrder     | mainHU2            | N               | 0     | N               | 1     | N               | 4           | mainProdItem                       |
     # No «Verarbeiten»: the receipt candidate stays unprocessed, the close inside Nachberechnung refuses it.
-    When the manufacturing order identified by ppOrder is distributed expecting error containing 'Verarbeiten'
+    When the manufacturing order identified by ppOrder is distributed expecting AD_Message ManufacturingOrderUnprocessedCandidates
     Then after not more than 60s, PP_Orders are found
       | Identifier | DocStatus | PlanningStatus | CostDifference |
       | ppOrder    | CO        | P              | -540           |
