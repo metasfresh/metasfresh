@@ -41,7 +41,6 @@ import de.metas.inoutcandidate.model.I_M_ReceiptSchedule;
 import de.metas.inout.InOutLineId;
 import de.metas.inoutcandidate.model.I_M_ReceiptSchedule_Alloc;
 import de.metas.order.OrderLineId;
-import de.metas.inoutcandidate.modelvalidator.InOutCandidateValidator;
 import de.metas.inoutcandidate.modelvalidator.ReceiptScheduleValidator;
 import de.metas.interfaces.I_C_DocType;
 import de.metas.logging.LogManager;
@@ -108,11 +107,6 @@ public abstract class ReceiptScheduleTestBase
 		SpringContextHolder.registerJUnitBean(new OrderEmailPropagationSysConfigRepository(sysConfigBL));
 
 		SpringContextHolder.registerJUnitBean(new ReceiptScheduleDeliveryStopGuard());
-		
-		//
-		// Mimic ModelValidator behaviour
-		// Services.get(IModelInterceptorRegistry.class).addModelInterceptor(ReceiptScheduleValidator.instance);
-		InOutCandidateValidator.registerSSAggregationKeyDependencies();
 	}
 
 	protected IReceiptScheduleBL receiptScheduleBL;
