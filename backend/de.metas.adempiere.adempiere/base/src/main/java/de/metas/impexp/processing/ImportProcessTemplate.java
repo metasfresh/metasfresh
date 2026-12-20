@@ -54,6 +54,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.IntSupplier;
 
 /**
  * Base implementation of {@link IImportProcess}.
@@ -790,7 +791,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 				unflaggedRecordIds.size());
 	}
 
-	private static int countImportedRecordsInBatchSelectionOrZero(@NonNull final ImportSource<?> importSource)
+	private int countImportedRecordsInBatchSelectionOrZero(@NonNull final ImportSource<?> importSource)
 	{
 		try
 		{
@@ -798,12 +799,12 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		}
 		catch (final Exception ex)
 		{
-			LogManager.getLogger(ImportProcessTemplate.class).warn("Failed counting the imported rows of the batch; assuming 0", ex);
+			logger.warn("Failed counting the imported rows of the batch; assuming 0", ex);
 			return 0;
 		}
 	}
 
-	private int countOrMinusOne(@NonNull final java.util.function.IntSupplier counter)
+	private int countOrMinusOne(@NonNull final IntSupplier counter)
 	{
 		try
 		{

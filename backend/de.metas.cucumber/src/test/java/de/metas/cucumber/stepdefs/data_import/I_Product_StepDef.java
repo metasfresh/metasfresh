@@ -36,6 +36,7 @@ import org.compiere.util.DB;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -234,7 +235,7 @@ public class I_Product_StepDef
 	@When("the ImportProduct process is invoked")
 	public void the_ImportProduct_process_is_invoked() throws InterruptedException
 	{
-		invokeImportProduct(java.util.Collections.emptyMap(), ImportRun_StepDef.DEFAULT_TIMEOUT_SECONDS);
+		invokeImportProduct(Collections.emptyMap(), ImportRun_StepDef.DEFAULT_TIMEOUT_SECONDS);
 	}
 
 	/**
@@ -253,7 +254,7 @@ public class I_Product_StepDef
 	@When("the ImportProduct process is invoked and the run is awaited for at most {int} seconds")
 	public void the_ImportProduct_process_is_invoked_and_awaited(final int timeoutSeconds) throws InterruptedException
 	{
-		invokeImportProduct(java.util.Collections.emptyMap(), timeoutSeconds);
+		invokeImportProduct(Collections.emptyMap(), timeoutSeconds);
 	}
 
 	@When("the ImportProduct process is invoked with parameters and the run is awaited for at most {int} seconds:")
@@ -539,7 +540,7 @@ public class I_Product_StepDef
 	{
 		final List<RememberedState> states = DB.retrieveRowsOutOfTrx(
 				"SELECT xmin::text, I_IsImported, I_ErrorMsg, Updated::text FROM I_Product WHERE I_Product_ID=?",
-				java.util.Collections.<Object>singletonList(iProductId),
+				Collections.<Object>singletonList(iProductId),
 				rs -> new RememberedState(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)));
 		assertThat(states).as("I_Product_ID=%s", iProductId).hasSize(1);
 		return states.get(0);
@@ -583,7 +584,7 @@ public class I_Product_StepDef
 		final List<Object[]> before = new ArrayList<>(); // M_Product_Category_ID, IsDefault
 		DB.retrieveRowsOutOfTrx(
 				"SELECT M_Product_Category_ID, IsDefault FROM M_Product_Category WHERE AD_Client_ID=?",
-				java.util.Collections.<Object>singletonList(clientId),
+				Collections.<Object>singletonList(clientId),
 				rs -> {
 					before.add(new Object[] { rs.getInt(1), rs.getString(2) });
 					return Boolean.TRUE;
