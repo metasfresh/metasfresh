@@ -19,10 +19,10 @@ Feature: Product import - a UPC matches an existing product only within the row'
   Scenario: A UPC of another organization's product does not match
     Given metasfresh contains M_Products:
       | Identifier | Value        | UPC           | AD_Org_ID.Identifier |
-      | p_org2     | IMP_UPC_P2   | 4012345734731 | org_2                |
+      | p_org2     | IMP_UPC_P2   | 4012345000016 | org_2                |
     And metasfresh contains I_Product:
       | Identifier | Value         | UPC           | AD_Org_ID.Identifier | ProductCategory_Value |
-      | iProd_upc  | IMP_UPC_NEW1  | 4012345734731 | org_1                | IMP_CAT_UPC           |
+      | iProd_upc  | IMP_UPC_NEW1  | 4012345000016 | org_1                | IMP_CAT_UPC           |
     When the ImportProduct process is invoked
     Then validate M_Product for I_Product:
       | I_Product_Identifier | AD_Org_ID.Identifier | NotExpected_M_Product_Identifier |
