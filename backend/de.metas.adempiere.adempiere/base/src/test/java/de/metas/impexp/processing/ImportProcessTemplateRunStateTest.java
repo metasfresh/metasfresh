@@ -143,16 +143,18 @@ class ImportProcessTemplateRunStateTest
 			assertThat(request.getBatchCursor()).isNull();
 			assertThat(request.getRunTotals()).isEqualTo(ImportRunTotals.ZERO);
 			assertThat(request.getLimit()).isEqualTo(BATCH_SIZE);
-			assertThat(request.getSelectionId()).isEqualTo(FakeImportSource.MAIN_SELECTION_ID);
-			assertThat(source.runSelectionCalls).as("the main selection (e.g. of a REST upload) already pins the rows of the run").isZero();
+			// a selection of its own (e.g. of a REST upload) is narrowed to its rows that are not imported at the start, too:
+			// a selected row that is inactive at the start (so not validated) and re-activated later must not be imported by this run
+			assertThat(source.runSelectionCalls).isEqualTo(1);
+			assertThat(request.getSelectionId()).isEqualTo(FakeImportSource.RUN_SELECTION_ID);
 		}
 
 		/**
-		 * The WebUI start has no selection: the main selection is every row of the client. The batches must import only the rows validated
-		 * by the start, not the rows that become open or active while the run is running.
+		 * The WebUI start has no selection: the main selection is every row of the client. The batches must import only the rows that
+		 * existed when the start began to validate, not the rows that become open or active later (during the validation or while the run is running).
 		 */
 		@Test
-		void withoutMainSelection_schedulesTheBatchesOnASelectionOfTheValidatedRows()
+		void withoutMainSelection_schedulesTheBatchesOnASelectionTakenAfterTheResetAndBeforeTheValidation()
 		{
 			givenOpenRows(5);
 			source.mainSelectionId = null;
@@ -162,7 +164,8 @@ class ImportProcessTemplateRunStateTest
 			process.run();
 
 			assertThat(source.runSelectionCalls).isEqualTo(1);
-			assertThat(source.runSelectionValidationCallsBefore).as("the selection is taken after the validation").isEqualTo(1);
+			assertThat(source.runSelectionResetCallsBefore).as("the selection is taken after the reset").isEqualTo(1);
+			assertThat(source.runSelectionValidationCallsBefore).as("the selection is taken before the validation").isZero();
 			asyncExecutor.assertOneCall();
 			assertThat(scheduledRequest(0).getSelectionId()).isEqualTo(FakeImportSource.RUN_SELECTION_ID);
 		}
@@ -179,6 +182,7 @@ class ImportProcessTemplateRunStateTest
 			assertThat(result.getRunState()).isEqualTo(ImportRunState.SINGLE_PASS);
 			assertThat(process.validationCalls).isEqualTo(1);
 			asyncExecutor.assertNoCalls();
+			assertThat(source.runSelectionCalls).as("nothing is imported, so no rows are pinned").isZero();
 		}
 	}
 
@@ -661,6 +665,7 @@ class ImportProcessTemplateRunStateTest
 		@Nullable TestImportProcess process; // to record the validations done before the run selection
 		int runSelectionCalls = 0;
 		int runSelectionValidationCallsBefore = -1;
+		int runSelectionResetCallsBefore = -1;
 
 		private final Map<Integer, I_I_BPartner> records = new LinkedHashMap<>();
 		private final Map<Integer, String> status = new LinkedHashMap<>();
@@ -817,6 +822,7 @@ class ImportProcessTemplateRunStateTest
 		{
 			runSelectionCalls++;
 			runSelectionValidationCallsBefore = process != null ? process.validationCalls : -1;
+			runSelectionResetCallsBefore = resetStandardColumnsCalls;
 			return RUN_SELECTION_ID;
 		}
 

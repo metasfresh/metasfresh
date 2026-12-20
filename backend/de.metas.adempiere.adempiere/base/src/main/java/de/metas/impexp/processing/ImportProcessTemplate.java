@@ -478,8 +478,17 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		// the source of the start covers the whole main selection: deleting, resetting and validating must see every row
 		this._importSource = createInputSource(QueryLimit.NO_LIMIT);
 
+		final ImportSource<ImportRecordType> importSource = getImportSource();
 		prepareBeforeImporting();
-		getImportSource().resetStandardColumns();
+		importSource.resetStandardColumns();
+
+		// Pin the rows of the run before the validation: the batches import only rows that exist now, so every validation statement sees them.
+		// Otherwise every batch would re-read the main selection from the live table (for a WebUI start: every row of the client), and rows inserted
+		// or re-activated later (during the validation or while the run is running) would be imported without (full) validation.
+		// They wait for the next start instead. A selection of its own (REST upload) is narrowed the same way (e.g. a selected row inactive now).
+		// A failure here goes to the user who started the import (nothing is imported yet).
+		final PInstanceId runSelectionId = isImportData() ? importSource.createSelectionOfNotImportedRecordsInMainSelection() : null;
+
 		updateAndValidateImportRecords();
 
 		if (!isImportData())
@@ -488,14 +497,6 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 			return; // SINGLE_PASS
 		}
 
-		// The batches import only the rows validated now. Without a selection of its own (WebUI start: every row of the client), the main selection
-		// would be re-read from the live table by every batch, so rows inserted or re-activated while the run is running would be imported without validation.
-		// They wait for the next start instead. A selection of its own (REST upload) already pins the rows.
-		// A failure here goes to the user who started the import (nothing is imported yet).
-		final ImportSource<ImportRecordType> importSource = getImportSource();
-		final PInstanceId runSelectionId = importSource.getMainSelectionId() != null
-				? importSource.getMainSelectionId()
-				: importSource.createSelectionOfNotImportedRecordsInMainSelection();
 		scheduleNextBatch(true, runSelectionId, null, ImportRunTotals.ZERO, ImmutableSet.of());
 		getResultCollector().chainContinues(ImportRunTotals.ZERO);
 	}

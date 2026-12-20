@@ -54,7 +54,7 @@ class ImportBatchSql
 
 	/**
 	 * Fills a T_Selection with the rows of the main selection that are not imported (open or flagged with an error): the rows of an
-	 * import-only run, taken once after its validation. The key walk takes only the open ones; the flagged ones are counted at the end of the run.
+	 * import-only run, taken once at its start, before its validation. The key walk takes only the open ones; the rows flagged by the validation are counted at the end of the run.
 	 * <p>
 	 * Parameter: AD_PInstance_ID of the new selection.
 	 */

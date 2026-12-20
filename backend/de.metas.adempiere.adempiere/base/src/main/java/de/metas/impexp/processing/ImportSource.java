@@ -69,7 +69,7 @@ public interface ImportSource<ImportRecordType>
 
 	/**
 	 * Pins the rows of an import run: a new selection of the records of the main selection that are not imported (open or flagged with an error) now.
-	 * Rows that become open or active later (inserted or re-activated while the run is running) are not part of it.
+	 * Rows that become open or active after it is taken (inserted or re-activated) are not part of it.
 	 *
 	 * @return the ID of the new selection
 	 */
