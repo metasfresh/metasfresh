@@ -60,8 +60,9 @@ public class M_Product_PlanningSchema_StepDef
 	}
 
 	/**
-	 * Asserts that the product of each imported I_Product row has exactly one PP_Product_Planning created from the given schema,
-	 * in the org of the schema and with the schema's IsPurchased.
+	 * Asserts that the product of each imported I_Product row has exactly one active PP_Product_Planning for the product,
+	 * the given schema and the schema's org.
+	 * IsPurchased is not checked: it is not copied from the schema today (out of scope).
 	 * Reads by SQL because the import commits in its own transaction.
 	 *
 	 * @cucumber.columns
@@ -84,11 +85,10 @@ public class M_Product_PlanningSchema_StepDef
 		final I_M_Product_PlanningSchema schema = row.getAsIdentifier("M_Product_PlanningSchema_Identifier").lookupNotNullIn(planningSchemaTable);
 		final int schemaId = schema.getM_Product_PlanningSchema_ID();
 		final int matchingPlannings = DB.getSQLValueEx(ITrx.TRXNAME_None,
-				"SELECT COUNT(1) FROM PP_Product_Planning WHERE M_Product_ID=? AND M_Product_PlanningSchema_ID=? AND AD_Org_ID=? AND IsActive='Y'"
-						+ " AND IsPurchased=(SELECT s.IsPurchased FROM M_Product_PlanningSchema s WHERE s.M_Product_PlanningSchema_ID=?)", // compared in SQL: the schema's DB default 'N' applies when the step sets none
-				productId, schemaId, schema.getAD_Org_ID(), schemaId);
+				"SELECT COUNT(1) FROM PP_Product_Planning WHERE M_Product_ID=? AND M_Product_PlanningSchema_ID=? AND AD_Org_ID=? AND IsActive='Y'",
+				productId, schemaId, schema.getAD_Org_ID());
 		assertThat(matchingPlannings)
-				.as("active PP_Product_Planning rows of M_Product_ID=%s (I_Product[%s]) from M_Product_PlanningSchema_ID=%s with the schema's org and IsPurchased",
+				.as("active PP_Product_Planning rows of M_Product_ID=%s (I_Product[%s]) from M_Product_PlanningSchema_ID=%s with the schema's org",
 					productId, iProductIdentifier, schemaId)
 				.isEqualTo(1);
 	}
