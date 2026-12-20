@@ -1,6 +1,5 @@
 package de.metas.handlingunits.pporder.api;
 
-import de.metas.document.engine.DocStatus;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.IHUQueryBuilder;
 import de.metas.handlingunits.allocation.IAllocationSource;
@@ -72,7 +71,7 @@ public interface IHUPPOrderBL extends ISingletonService
 
 	void processPlanning(PPOrderPlanningStatus targetPlanningStatus, PPOrderId ppOrderId);
 
-	boolean canChangePlanningStatus(DocStatus docStatus, PPOrderPlanningStatus fromPlanningStatus, PPOrderPlanningStatus toPlanningStatus);
+	boolean canChangePlanningStatus(PPOrderPlanningStatus fromPlanningStatus, PPOrderPlanningStatus toPlanningStatus);
 
 	void addAssignedHandlingUnits(I_PP_Order ppOrder, Collection<I_M_HU> hus);
 

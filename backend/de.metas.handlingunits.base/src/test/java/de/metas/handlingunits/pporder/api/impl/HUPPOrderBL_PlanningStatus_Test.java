@@ -37,8 +37,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Back to planning after production was finished: allowed while the order is completed (CO), so a later issue or receipt can be
- * processed; not for a closed order. Only the planning status changes, nothing is reversed.
+ * The «Produzieren» dialog («Status: Planung» / «Status: Review» / «Verarbeiten») does not set a complete planning back to planning:
+ * that is the separate action «Wieder für Produktion freigeben» ({@code IPPOrderBL.releaseForProductionAgain}, tested in
+ * {@code PPOrderBL_releaseForProductionAgain_Test}).
  */
 public class HUPPOrderBL_PlanningStatus_Test
 {
@@ -52,38 +53,33 @@ public class HUPPOrderBL_PlanningStatus_Test
 	}
 
 	@Test
-	public void completeToPlanning_completedOrder_allowed()
+	public void completeToPlanning_refusedForTheDialog()
 	{
-		assertThat(huPPOrderBL.canChangePlanningStatus(DocStatus.Completed, PPOrderPlanningStatus.COMPLETE, PPOrderPlanningStatus.PLANNING)).isTrue();
-	}
-
-	@Test
-	public void completeToPlanning_closedOrder_refused()
-	{
-		assertThat(huPPOrderBL.canChangePlanningStatus(DocStatus.Closed, PPOrderPlanningStatus.COMPLETE, PPOrderPlanningStatus.PLANNING)).isFalse();
+		assertThat(huPPOrderBL.canChangePlanningStatus(PPOrderPlanningStatus.COMPLETE, PPOrderPlanningStatus.PLANNING)).isFalse();
 	}
 
 	@Test
 	public void completeToReview_refused()
 	{
-		assertThat(huPPOrderBL.canChangePlanningStatus(DocStatus.Completed, PPOrderPlanningStatus.COMPLETE, PPOrderPlanningStatus.REVIEW)).isFalse();
+		assertThat(huPPOrderBL.canChangePlanningStatus(PPOrderPlanningStatus.COMPLETE, PPOrderPlanningStatus.REVIEW)).isFalse();
 	}
 
 	@Test
 	public void planningToComplete_unchanged()
 	{
-		assertThat(huPPOrderBL.canChangePlanningStatus(DocStatus.Completed, PPOrderPlanningStatus.PLANNING, PPOrderPlanningStatus.COMPLETE)).isTrue();
-		assertThat(huPPOrderBL.canChangePlanningStatus(DocStatus.Completed, PPOrderPlanningStatus.REVIEW, PPOrderPlanningStatus.PLANNING)).isTrue();
+		assertThat(huPPOrderBL.canChangePlanningStatus(PPOrderPlanningStatus.PLANNING, PPOrderPlanningStatus.COMPLETE)).isTrue();
+		assertThat(huPPOrderBL.canChangePlanningStatus(PPOrderPlanningStatus.REVIEW, PPOrderPlanningStatus.PLANNING)).isTrue();
 	}
 
 	@Test
-	public void processPlanning_backToPlanning_completedOrder_setsPlanning()
+	public void processPlanning_backToPlanning_completedOrder_refusedForTheDialog()
 	{
 		final PPOrderId ppOrderId = givenOrder(DocStatus.Completed, PPOrderPlanningStatus.COMPLETE);
 
-		Services.get(ITrxManager.class).runInThreadInheritedTrx(() -> huPPOrderBL.processPlanning(PPOrderPlanningStatus.PLANNING, ppOrderId));
+		assertThatThrownBy(() -> Services.get(ITrxManager.class).runInThreadInheritedTrx(() -> huPPOrderBL.processPlanning(PPOrderPlanningStatus.PLANNING, ppOrderId)))
+				.hasMessageContaining("Cannot change planning status");
 
-		assertThat(InterfaceWrapperHelper.load(ppOrderId, I_PP_Order.class).getPlanningStatus()).isEqualTo(PPOrderPlanningStatus.PLANNING.getCode());
+		assertThat(InterfaceWrapperHelper.load(ppOrderId, I_PP_Order.class).getPlanningStatus()).isEqualTo(PPOrderPlanningStatus.COMPLETE.getCode());
 	}
 
 	@Test

@@ -5,7 +5,7 @@
 Feature: Finished order set back to planning (C -> P) without reversal, then post-calculated
 ## F1500: Costing
 
-  # Production finished (planning C) but the order stays CO; «Status: Planung» sets the planning status back to P (nothing is reversed),
+  # Production finished (planning C) but the order stays CO; «Wieder für Produktion freigeben» sets the planning status back to P (nothing is reversed),
   # the missing main product is received on the desktop and processed with «Verarbeiten», then post-calculated.
   # Raw material issued by hand at 15 CHF; main product received at its current cost. Amounts in CHF.
 
@@ -94,7 +94,15 @@ Feature: Finished order set back to planning (C -> P) without reversal, then pos
       | ppOrder    | CO        | C              | -540           |
     And PP_Order ppOrder has 2 completed PP_Cost_Collector of type ComponentIssue with total MovementQty 40
     And PP_Order ppOrder has 1 completed PP_Cost_Collector of type MaterialReceipt with total MovementQty 4
+    # The «Produzieren» dialog («Status: Planung») does not set a complete planning back to planning ...
     When change planning status to PLANNING for PP_Order:
+      | PP_Order_ID | ErrorMessage                  |
+      | ppOrder     | Cannot change planning status |
+    And after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus | PlanningStatus |
+      | ppOrder    | CO        | C              |
+    # ... the separate action «Wieder für Produktion freigeben» does
+    And release PP_Order for production again:
       | PP_Order_ID |
       | ppOrder     |
     And after not more than 60s, PP_Orders are found
@@ -158,7 +166,7 @@ Feature: Finished order set back to planning (C -> P) without reversal, then pos
     And after not more than 60s, PP_Orders are found
       | Identifier | DocStatus | PlanningStatus |
       | ppOrder    | CO        | C              |
-    When change planning status to PLANNING for PP_Order:
+    When release PP_Order for production again:
       | PP_Order_ID |
       | ppOrder     |
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
@@ -205,7 +213,7 @@ Feature: Finished order set back to planning (C -> P) without reversal, then pos
     And after not more than 60s, PP_Orders are found
       | Identifier | DocStatus | PlanningStatus | CostDifference |
       | ppOrder    | CO        | C              | -540           |
-    And change planning status to PLANNING for PP_Order:
+    And release PP_Order for production again:
       | PP_Order_ID |
       | ppOrder     |
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
@@ -257,9 +265,9 @@ Feature: Finished order set back to planning (C -> P) without reversal, then pos
     And after not more than 60s, PP_Orders are found
       | Identifier | DocStatus | PlanningStatus |
       | ppOrder    | CL        | C              |
-    When change planning status to PLANNING for PP_Order:
-      | PP_Order_ID | ErrorMessage                  |
-      | ppOrder     | Cannot change planning status |
+    When release PP_Order for production again:
+      | PP_Order_ID | ErrorMessage                                                                                         |
+      | ppOrder     | Only a completed manufacturing order whose planning is complete can be released for production again |
     Then after not more than 60s, PP_Orders are found
       | Identifier | DocStatus | PlanningStatus |
       | ppOrder    | CL        | C              |

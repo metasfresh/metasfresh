@@ -106,6 +106,7 @@ import org.eevolution.model.I_PP_Order_BOMLine;
 import org.eevolution.model.I_PP_Order_Candidate;
 import org.eevolution.process.PP_Order_PostCalculation;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -328,8 +329,37 @@ public class PP_Order_StepDef
 	}
 
 	/**
+	 * «Wieder für Produktion freigeben»: sets a completed order whose planning is complete back to planning through
+	 * {@code IPPOrderBL.releaseForProductionAgain}, like the WebUI action of the same name does.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>PP_Order_ID</b> — (required, identifier-ref) the order<br>
+	 *   <b>ErrorMessage</b> — (optional) the release is expected to fail with a message containing this text<br>
+	 * @cucumber.depends StepDefData: PP_Order_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * When release PP_Order for production again:
+	 *   | PP_Order_ID |
+	 *   | ppOrder     |
+	 * </pre>
+	 */
+	@And("^release PP_Order for production again:$")
+	public void release_for_production_again(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(row -> {
+			final I_PP_Order ppOrder = row.getAsIdentifier(I_PP_Order.COLUMNNAME_PP_Order_ID).lookupNotNullIn(ppOrderTable);
+			final String errorMessage = row.getAsOptionalString("ErrorMessage").orElse(null);
+
+			final Throwable thrown = catchThrowable(() -> trxManager.runInThreadInheritedTrx(() -> ppOrderService.releaseForProductionAgain(PPOrderId.ofRepoId(ppOrder.getPP_Order_ID()))));
+			assertExpectedOutcome(thrown, errorMessage, "releasing " + ppOrder.getDocumentNo() + " for production again");
+		});
+	}
+
+	/**
 	 * Changes the planning status of the given orders through {@code IHUPPOrderBL.processPlanning}, like the WebUI actions
-	 * «Status: Planung» / «Status: Review» / «Verarbeiten» do.
+	 * «Status: Planung» / «Status: Review» / «Verarbeiten» do. A complete planning is not set back to planning this way; that is
+	 * {@code release PP_Order for production again}.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
@@ -352,21 +382,25 @@ public class PP_Order_StepDef
 			final String errorMessage = row.getAsOptionalString("ErrorMessage").orElse(null);
 
 			final Throwable thrown = catchThrowable(() -> trxManager.runInThreadInheritedTrx(() -> huPPOrderBL.processPlanning(targetPlanningStatus, PPOrderId.ofRepoId(ppOrder.getPP_Order_ID()))));
-			if (errorMessage == null)
-			{
-				assertThat(thrown).as("changing the planning status of %s to %s", ppOrder.getDocumentNo(), targetPlanningStatus).isNull();
-			}
-			else
-			{
-				assertThat(thrown).as("changing the planning status of %s to %s should have been refused", ppOrder.getDocumentNo(), targetPlanningStatus).isNotNull();
-				final StringBuilder messages = new StringBuilder();
-				for (Throwable t = thrown; t != null; t = t.getCause())
-				{
-					messages.append(t.getMessage()).append('\n');
-				}
-				assertThat(messages.toString()).contains(errorMessage);
-			}
+			assertExpectedOutcome(thrown, errorMessage, "changing the planning status of " + ppOrder.getDocumentNo() + " to " + targetPlanningStatus);
 		});
+	}
+
+	private static void assertExpectedOutcome(@Nullable final Throwable thrown, @Nullable final String expectedErrorMessage, @NonNull final String action)
+	{
+		if (expectedErrorMessage == null)
+		{
+			assertThat(thrown).as(action).isNull();
+			return;
+		}
+
+		assertThat(thrown).as(action + " should have been refused").isNotNull();
+		final StringBuilder messages = new StringBuilder();
+		for (Throwable t = thrown; t != null; t = t.getCause())
+		{
+			messages.append(t.getMessage()).append('\n');
+		}
+		assertThat(messages.toString()).contains(expectedErrorMessage);
 	}
 
 	@And("complete planning for PP_Order:")

@@ -24,6 +24,12 @@ public class JsonPPOrderRequest
 	@Nullable Identifier lutuConfigurationTU;
 	@Nullable Identifier piItemProduct;
 
+	/** true: complete the planning after the order is created, as «Verarbeiten» of the «Produzieren» dialog does (nothing to process yet) */
+	@Nullable Boolean completePlanning;
+
+	/** true: close the order after it is created (document action Close, which completes the planning first) */
+	@Nullable Boolean close;
+
 	@Nullable Map<String, Line> lines;
 
 	//

@@ -53,6 +53,7 @@ import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.IPPOrderRoutingRepository;
 import org.eevolution.api.PPOrderId;
+import org.eevolution.api.IPPOrderBL;
 import org.eevolution.api.PPOrderPlanningStatus;
 import org.eevolution.api.PPOrderRoutingActivityId;
 import org.eevolution.api.PPOrderRoutingActivityStatus;
@@ -704,9 +705,15 @@ class ManufacturingJobServiceTest
 			verify(distributor, never()).distribute(any());
 			assertLastActivityCompleted(job);
 
-			// «Status: Planung», then the missing main product is received on mobile and production is finished again
+			// the order stays completed with a complete planning (processPlanning is stubbed in this test, so that state is given here) ...
 			final I_PP_Order ppOrder = InterfaceWrapperHelper.load(job.getPpOrderId(), I_PP_Order.class);
-			ppOrder.setPlanningStatus(PPOrderPlanningStatus.PLANNING.getCode());
+			ppOrder.setDocStatus(X_PP_Order.DOCSTATUS_Completed);
+			ppOrder.setPlanningStatus(PPOrderPlanningStatus.COMPLETE.getCode());
+			InterfaceWrapperHelper.saveRecord(ppOrder);
+			// ... «Wieder für Produktion freigeben», then the missing main product is received on mobile and production is finished again
+			Services.get(IPPOrderBL.class).releaseForProductionAgain(job.getPpOrderId());
+			InterfaceWrapperHelper.refresh(ppOrder);
+			assertThat(ppOrder.getPlanningStatus()).isEqualTo(PPOrderPlanningStatus.PLANNING.getCode());
 			ppOrder.setQtyDelivered(new BigDecimal("6"));
 			InterfaceWrapperHelper.saveRecord(ppOrder);
 			when(distributor.isCostDifferenceLeftAfterDistribution(job.getPpOrderId())).thenReturn(false);

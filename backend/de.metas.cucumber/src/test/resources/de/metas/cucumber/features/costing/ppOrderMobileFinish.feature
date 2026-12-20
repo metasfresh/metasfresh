@@ -163,8 +163,8 @@ Feature: Finish production on mobile - the order is closed only when no WIP diff
     And no PP_Cost_Collector of type CostDifferenceDistribution exists for PP_Order ppOrder
     And a 'GET' request is sent to metasfresh REST-API 'api/v2/userWorkflows/launchers?applicationId=mfg' and fulfills with '200' status code
     And the mobile job list in the response does not offer the PP_Order identified by ppOrder
-    # «Status: Planung» offers it on mobile again.
-    When change planning status to PLANNING for PP_Order:
+    # «Wieder für Produktion freigeben» offers it on mobile again.
+    When release PP_Order for production again:
       | PP_Order_ID |
       | ppOrder     |
     Then after not more than 60s, PP_Orders are found
@@ -284,7 +284,7 @@ Feature: Finish production on mobile - the order is closed only when no WIP diff
     And after not more than 60s, PP_Orders are found
       | Identifier | DocStatus | PlanningStatus | CostDifference |
       | ppOrder    | CO        | C              | -450           |
-    When change planning status to PLANNING for PP_Order:
+    When release PP_Order for production again:
       | PP_Order_ID |
       | ppOrder     |
     And a 'GET' request is sent to metasfresh REST-API 'api/v2/userWorkflows/launchers?applicationId=mfg' and fulfills with '200' status code

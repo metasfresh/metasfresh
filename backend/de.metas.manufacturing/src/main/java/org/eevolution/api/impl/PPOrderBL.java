@@ -90,6 +90,7 @@ import org.eevolution.api.PPOrderCloseResult;
 import org.eevolution.api.PPOrderCreateRequest;
 import org.eevolution.api.PPOrderDocBaseType;
 import org.eevolution.api.PPOrderId;
+import org.eevolution.api.PPOrderPlanningStatus;
 import org.eevolution.api.PPOrderRouting;
 import org.eevolution.api.PPOrderRoutingActivity;
 import org.eevolution.api.PPOrderRoutingActivityStatus;
@@ -384,6 +385,31 @@ public class PPOrderBL implements IPPOrderBL
 		final I_PP_Order ppOrder = ppOrdersRepo.getById(ppOrderId);
 
 		closeOrder(ppOrder);
+	}
+
+	@Override
+	public boolean canReleaseForProductionAgain(@NonNull final I_PP_Order ppOrder)
+	{
+		return DocStatus.ofCode(ppOrder.getDocStatus()).isCompleted()
+				&& PPOrderPlanningStatus.ofCode(ppOrder.getPlanningStatus()).isComplete();
+	}
+
+	@Override
+	public void releaseForProductionAgain(@NonNull final PPOrderId ppOrderId)
+	{
+		final I_PP_Order ppOrder = ppOrdersRepo.getById(ppOrderId);
+		if (!canReleaseForProductionAgain(ppOrder))
+		{
+			throw new AdempiereException("Only a completed manufacturing order whose planning is complete can be released for production again")
+					.appendParametersToMessage()
+					.setParameter("DocumentNo", ppOrder.getDocumentNo())
+					.setParameter("DocStatus", ppOrder.getDocStatus())
+					.setParameter("PlanningStatus", ppOrder.getPlanningStatus());
+		}
+
+		// planning status only: no issue, receipt or posting is reversed
+		ppOrder.setPlanningStatus(PPOrderPlanningStatus.PLANNING.getCode());
+		ppOrdersRepo.save(ppOrder);
 	}
 
 	@Override

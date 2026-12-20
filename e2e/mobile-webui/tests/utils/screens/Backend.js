@@ -135,22 +135,21 @@ export const Backend = {
     }),
 
     /**
-     * Change the planning status of a manufacturing order like the desktop actions «Status: Planung» / «Status: Fertig» do,
-     * e.g. back to planning after production was finished on mobile without closing the order.
+     * «Wieder für Produktion freigeben» on a manufacturing order, like the desktop action of the same name: a completed (not closed)
+     * order whose planning is complete goes back to planning, e.g. after production was finished on mobile without closing the order.
      *
      * @param {string|number} args.jobId - the mobile manufacturing job id (= PP_Order_ID)
-     * @param {string} args.planningStatus - PP_Order.PlanningStatus code: 'P' (planning), 'R' (review) or 'C' (complete)
      */
-    setManufacturingOrderPlanningStatus: async ({ jobId, planningStatus }) => await test.step(`Backend: set planning status of PP order ${jobId} to ${planningStatus}`, async () => {
+    releaseManufacturingOrderForProductionAgain: async ({ jobId }) => await test.step(`Backend: release PP order ${jobId} for production again`, async () => {
         const backendBaseUrl = await getBackendBaseUrl();
-        const response = await page.request.post(`${backendBaseUrl}/frontendTesting/ppOrder/planningStatus`, {
-            data: { ppOrderId: Number(jobId), planningStatus },
+        const response = await page.request.post(`${backendBaseUrl}/frontendTesting/ppOrder/releaseForProductionAgain`, {
+            data: { ppOrderId: Number(jobId) },
             headers: { 'Content-Type': 'application/json' },
         });
         if (!response.ok()) {
             const responseBody = await response.json();
             assertNoErrors({ responseBody });
-            throw new Error(`setManufacturingOrderPlanningStatus failed: ${response.status()}`);
+            throw new Error(`releaseManufacturingOrderForProductionAgain failed: ${response.status()}`);
         }
     }),
 

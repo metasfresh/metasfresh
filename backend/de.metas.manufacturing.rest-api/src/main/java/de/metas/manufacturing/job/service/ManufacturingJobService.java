@@ -582,7 +582,7 @@ public class ManufacturingJobService
 	}
 
 	/**
-	 * Same planning status as a close would leave: the order is no longer offered on mobile until it is set back to planning.
+	 * Same planning status as a close would leave: the order is no longer offered on mobile until it is released for production again (IPPOrderBL.releaseForProductionAgain).
 	 */
 	private void completePlanningIfNotAlready(@NonNull final PPOrderId ppOrderId)
 	{

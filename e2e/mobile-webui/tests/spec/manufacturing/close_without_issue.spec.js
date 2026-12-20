@@ -12,7 +12,7 @@ import { MaterialReceiptLineScreen } from '../../utils/screens/manufacturing/rec
 //   the raw material line is a component issued by hand (Backflush) and was never issued; nothing is written;
 // - with the switch off (or a routing without issue step) the order is not closed: it stays completed (docStatus CO)
 //   with planning status complete, nothing is settled (no cost difference distribution), and the order is no longer
-//   offered in the job list - until a responsible person sets it back to planning («Status: Planung»);
+//   offered in the job list - until a responsible person releases it for production again («Wieder für Produktion freigeben»);
 // - with nothing issued and nothing received the order is closed plainly (docStatus CL).
 //
 // Test data mirrors a real production order: the finished good is priced per piece, the foil is priced per
@@ -268,7 +268,7 @@ test('outputWithoutIssue_finished_notOfferedUntilBackToPlanning', async ({ page 
     allure.tag('F1500');
     allure.tag('F8032');
     allure.tag('F8034');
-    allure.story('A finished order that is not closed leaves the job list and is offered again after «Status: Planung»');
+    allure.story('A finished order that is not closed leaves the job list and is offered again after «Wieder für Produktion freigeben»');
     allure.severity('critical');
 
     await setNode540277({ isActive: true, alwaysAvailableToUser: '' });
@@ -297,8 +297,8 @@ test('outputWithoutIssue_finished_notOfferedUntilBackToPlanning', async ({ page 
         await ManufacturingJobsListScreen.expectJobNotListed({ documentNo });
     });
 
-    await test.step('A responsible person sets the order back to planning («Status: Planung»)', async () => {
-        await Backend.setManufacturingOrderPlanningStatus({ jobId, planningStatus: 'P' });
+    await test.step('A responsible person releases the order for production again («Wieder für Produktion freigeben»)', async () => {
+        await Backend.releaseManufacturingOrderForProductionAgain({ jobId });
         await Backend.expect({
             title: 'Back to planning, still completed',
             manufacturings: { [jobId]: { docStatus: 'CO', planningStatus: 'P' } },
