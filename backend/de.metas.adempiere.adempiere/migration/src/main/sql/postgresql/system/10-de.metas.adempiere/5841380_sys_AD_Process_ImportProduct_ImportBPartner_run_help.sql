@@ -1,5 +1,5 @@
 -- Product import (Import_Product) and business partner import (Import_BPartner): tell the user how a background import run behaves.
--- Short Description; the explanation is appended to the existing Help text.
+-- Short Description; the explanation is appended to the existing Help text (once: re-applying the script does not append it again).
 -- German in AD_Process and in the de_DE / de_CH translation, English in the en_US translation.
 
 -- Import_Product
@@ -9,7 +9,7 @@ UPDATE AD_Process SET
         || '<p>Ein Import importiert nur die Importzeilen, die bei seinem Start offen und aktiv waren. Importzeilen, die während eines laufenden Imports geladen oder wieder aktiviert werden, warten auf den nächsten Import und werden dann geprüft.'
         || '<p>Starten Sie keinen zweiten Import, solange einer läuft; warten Sie auf die Benachrichtigung.',
     Updated=TO_TIMESTAMP('2026-12-20 10:00:00','YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
-WHERE AD_Process_ID=196
+WHERE AD_Process_ID=196 AND COALESCE(Help, '') NOT LIKE '%Ablauf eines Imports%'
 ;
 
 -- Import_BPartner
@@ -18,7 +18,7 @@ UPDATE AD_Process SET
     Help=COALESCE(Help, '') || '<p>Ablauf eines Imports: Nach dem Start läuft der Import im Hintergrund in Teilpaketen weiter. Am Ende erhalten Sie eine Benachrichtigung mit der Anzahl der importierten und der fehlerhaften Importzeilen.'
         || '<p>Starten Sie keinen zweiten Import, solange einer läuft; warten Sie auf die Benachrichtigung.',
     Updated=TO_TIMESTAMP('2026-12-20 10:00:01','YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
-WHERE AD_Process_ID=194
+WHERE AD_Process_ID=194 AND COALESCE(Help, '') NOT LIKE '%Ablauf eines Imports%'
 ;
 
 -- Translation rows for every system language, if missing (normally they exist)
@@ -47,7 +47,7 @@ UPDATE AD_Process_Trl SET
         || '<p>Do not start a second run while one is going; wait for the notification.',
     IsTranslated='Y',
     Updated=TO_TIMESTAMP('2026-12-20 10:00:03','YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
-WHERE AD_Process_ID=196 AND AD_Language='en_US'
+WHERE AD_Process_ID=196 AND AD_Language='en_US' AND COALESCE(Help, '') NOT LIKE '%How an import run works%'
 ;
 
 -- en_US: Import_BPartner
@@ -57,5 +57,5 @@ UPDATE AD_Process_Trl SET
         || '<p>Do not start a second run while one is going; wait for the notification.',
     IsTranslated='Y',
     Updated=TO_TIMESTAMP('2026-12-20 10:00:04','YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
-WHERE AD_Process_ID=194 AND AD_Language='en_US'
+WHERE AD_Process_ID=194 AND AD_Language='en_US' AND COALESCE(Help, '') NOT LIKE '%How an import run works%'
 ;
