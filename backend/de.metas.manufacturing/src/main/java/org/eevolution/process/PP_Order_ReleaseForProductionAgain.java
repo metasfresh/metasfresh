@@ -26,6 +26,7 @@ import de.metas.process.IProcessPrecondition;
 import de.metas.process.IProcessPreconditionsContext;
 import de.metas.process.JavaProcess;
 import de.metas.process.ProcessPreconditionsResolution;
+import de.metas.util.Check;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.eevolution.api.IPPOrderBL;
@@ -33,9 +34,8 @@ import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Order;
 
 /**
- * «Wieder für Produktion freigeben»: sets a completed (not closed) manufacturing order whose planning is complete back to planning, so it
- * is offered again in mobile manufacturing and accepts further issues and receipts. Its own process, so that it can be granted to a role
- * on its own; the «Produzieren» dialog does not offer complete back to planning.
+ * «Wieder für Produktion freigeben»: sets a completed (not closed) manufacturing order whose planning is complete back to planning;
+ * nothing is reversed. A process of its own, so that it can be granted to a role on its own.
  */
 public class PP_Order_ReleaseForProductionAgain extends JavaProcess implements IProcessPrecondition
 {
@@ -65,7 +65,8 @@ public class PP_Order_ReleaseForProductionAgain extends JavaProcess implements I
 	@Override
 	protected String doIt()
 	{
-		ppOrderBL.releaseForProductionAgain(PPOrderId.ofRepoId(getRecord_ID()));
+		final PPOrderId ppOrderId = Check.assumeNotNull(PPOrderId.ofRepoIdOrNull(getRecord_ID()), "Record_ID should be set");
+		ppOrderBL.releaseForProductionAgain(ppOrderId);
 		return MSG_OK;
 	}
 }

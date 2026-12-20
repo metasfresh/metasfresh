@@ -102,8 +102,8 @@ public interface IPPOrderBL extends ISingletonService
 	boolean canReleaseForProductionAgain(@NonNull I_PP_Order ppOrder);
 
 	/**
-	 * «Wieder für Produktion freigeben»: sets the planning status of a completed (not closed) order from complete back to planning, so that a
-	 * later issue or receipt can be processed with the next «Verarbeiten». Changes the planning status only; nothing is reversed.
+	 * Sets the planning status of a completed (not closed) order from complete back to planning. Changes the planning status only;
+	 * nothing is reversed.
 	 *
 	 * @throws org.adempiere.exceptions.AdempiereException if the order is not completed or its planning is not complete
 	 */

@@ -34,6 +34,7 @@ import de.metas.document.IDocTypeDAO;
 import de.metas.document.engine.DocStatus;
 import de.metas.document.engine.IDocument;
 import de.metas.document.engine.IDocumentBL;
+import de.metas.i18n.AdMessageKey;
 import de.metas.logging.LogManager;
 import de.metas.manufacturing.order.exportaudit.APIExportStatus;
 import de.metas.material.event.PostMaterialEventService;
@@ -120,6 +121,8 @@ import java.util.stream.Stream;
 
 public class PPOrderBL implements IPPOrderBL
 {
+	private static final AdMessageKey MSG_ReleaseForProductionAgainNotAllowed = AdMessageKey.of("org.eevolution.api.impl.PPOrderBL.ReleaseForProductionAgainNotAllowed");
+
 	private static final Logger logger = LogManager.getLogger(PPOrderBL.class);
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
@@ -400,9 +403,7 @@ public class PPOrderBL implements IPPOrderBL
 		final I_PP_Order ppOrder = ppOrdersRepo.getById(ppOrderId);
 		if (!canReleaseForProductionAgain(ppOrder))
 		{
-			throw new AdempiereException("Only a completed manufacturing order whose planning is complete can be released for production again")
-					.appendParametersToMessage()
-					.setParameter("DocumentNo", ppOrder.getDocumentNo())
+			throw new AdempiereException(MSG_ReleaseForProductionAgainNotAllowed, ppOrder.getDocumentNo())
 					.setParameter("DocStatus", ppOrder.getDocStatus())
 					.setParameter("PlanningStatus", ppOrder.getPlanningStatus());
 		}

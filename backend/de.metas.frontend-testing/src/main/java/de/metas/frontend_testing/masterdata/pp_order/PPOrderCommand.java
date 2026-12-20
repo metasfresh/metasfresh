@@ -90,9 +90,10 @@ public class PPOrderCommand
 
 		checkBOMLines(ppOrderId);
 
-		if (Boolean.TRUE.equals(request.getCompletePlanning()))
+		if (request.getPlanningStatus() != null)
 		{
-			trxManager.runInThreadInheritedTrx(() -> huPPOrderBL.processPlanning(PPOrderPlanningStatus.COMPLETE, ppOrderId));
+			final PPOrderPlanningStatus targetPlanningStatus = PPOrderPlanningStatus.ofCode(request.getPlanningStatus());
+			trxManager.runInThreadInheritedTrx(() -> huPPOrderBL.processPlanning(targetPlanningStatus, ppOrderId));
 		}
 		if (Boolean.TRUE.equals(request.getClose()))
 		{

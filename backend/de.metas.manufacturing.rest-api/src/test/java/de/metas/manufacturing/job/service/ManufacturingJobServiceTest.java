@@ -199,6 +199,7 @@ class ManufacturingJobServiceTest
 		private ProductId productId;
 		private PPOrderCostDifferenceDistributor distributor;
 		private IHUPPOrderBL ppOrderBL;
+		private IPPOrderBL ppOrderService;
 		private ITrxManager trxManager;
 		private ManufacturingJobService service;
 
@@ -243,6 +244,7 @@ class ManufacturingJobServiceTest
 			doNothing().when(ppOrderBL).closeOrder(any());
 			doNothing().when(ppOrderBL).processPlanning(any(), any());
 			Services.registerService(IHUPPOrderBL.class, ppOrderBL);
+			ppOrderService = Services.get(IPPOrderBL.class);
 
 			trxManager = Services.get(ITrxManager.class);
 			service = spy(ManufacturingJobService.newInstanceForUnitTesting());
@@ -711,7 +713,7 @@ class ManufacturingJobServiceTest
 			ppOrder.setPlanningStatus(PPOrderPlanningStatus.COMPLETE.getCode());
 			InterfaceWrapperHelper.saveRecord(ppOrder);
 			// ... «Wieder für Produktion freigeben», then the missing main product is received on mobile and production is finished again
-			Services.get(IPPOrderBL.class).releaseForProductionAgain(job.getPpOrderId());
+			ppOrderService.releaseForProductionAgain(job.getPpOrderId());
 			InterfaceWrapperHelper.refresh(ppOrder);
 			assertThat(ppOrder.getPlanningStatus()).isEqualTo(PPOrderPlanningStatus.PLANNING.getCode());
 			ppOrder.setQtyDelivered(new BigDecimal("6"));

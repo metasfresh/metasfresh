@@ -266,8 +266,37 @@ Feature: Finished order set back to planning (C -> P) without reversal, then pos
       | Identifier | DocStatus | PlanningStatus |
       | ppOrder    | CL        | C              |
     When release PP_Order for production again:
-      | PP_Order_ID | ErrorMessage                                                                                         |
-      | ppOrder     | Only a completed manufacturing order whose planning is complete can be released for production again |
+      | PP_Order_ID | ErrorMessage                                            |
+      | ppOrder     | kann nicht wieder für die Produktion freigegeben werden |
+    # The «Produzieren» dialog («Status: Planung») does not set it back to planning either
+    And change planning status to PLANNING for PP_Order:
+      | PP_Order_ID | ErrorMessage                  |
+      | ppOrder     | Cannot change planning status |
     Then after not more than 60s, PP_Orders are found
       | Identifier | DocStatus | PlanningStatus |
       | ppOrder    | CL        | C              |
+
+
+# #############################################################################################################################################
+# #############################################################################################################################################
+  @from:cucumber
+  @Id:S33815_BP_E
+  Scenario: Back to planning is refused while the order is still in production (planning status Planning or Review)
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrder                | MOP         | mainProd                | 8          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
+    And after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus | PlanningStatus |
+      | ppOrder    | CO        | P              |
+    When release PP_Order for production again:
+      | PP_Order_ID | ErrorMessage                                            |
+      | ppOrder     | kann nicht wieder für die Produktion freigegeben werden |
+    And change planning status to REVIEW for PP_Order:
+      | PP_Order_ID |
+      | ppOrder     |
+    And release PP_Order for production again:
+      | PP_Order_ID | ErrorMessage                                            |
+      | ppOrder     | kann nicht wieder für die Produktion freigegeben werden |
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus | PlanningStatus |
+      | ppOrder    | CO        | R              |
