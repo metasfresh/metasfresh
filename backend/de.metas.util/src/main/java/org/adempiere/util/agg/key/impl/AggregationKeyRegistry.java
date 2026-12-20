@@ -22,6 +22,7 @@ package org.adempiere.util.agg.key.impl;
  * #L%
  */
 
+import com.google.common.annotations.VisibleForTesting;
 import lombok.NonNull;
 import org.adempiere.util.agg.key.IAggregationKeyRegistry;
 import org.adempiere.util.agg.key.IAggregationKeyValueHandler;
@@ -87,6 +88,13 @@ public class AggregationKeyRegistry implements IAggregationKeyRegistry
 	public void clearHandlers(final String registrationKey)
 	{
 		_valueHandlers.remove(registrationKey);
+	}
+
+	@VisibleForTesting
+	public static void resetForUnitTesting()
+	{
+		dependsOnColumnNames.clear();
+		_valueHandlers.clear();
 	}
 
 	@Override
