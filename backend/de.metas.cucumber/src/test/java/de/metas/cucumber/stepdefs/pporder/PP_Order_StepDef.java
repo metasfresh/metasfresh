@@ -712,11 +712,7 @@ public class PP_Order_StepDef
 		final ProcessExecutionResult result = runPostCalculation(orderIdentifier);
 		assertThat(result.isError()).as("post calculation of %s should have failed; summary: %s", orderIdentifier, result.getSummary()).isTrue();
 
-		StepDefUtil.assertThrowsWithAdMessage(
-				() -> {
-					throw result.getThrowable() != null ? result.getThrowable() : new AdempiereException(String.valueOf(result.getSummary()));
-				},
-				AdMessageKey.of(adMessage));
+		StepDefUtil.assertThrowsWithAdMessage(result::propagateErrorIfAny, AdMessageKey.of(adMessage));
 	}
 
 	private ProcessExecutionResult runPostCalculation(@NonNull final String orderIdentifier)
