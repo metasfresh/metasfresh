@@ -7,12 +7,6 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
-import javax.xml.parsers.DocumentBuilderFactory;
-import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_AD_OrgInfo;
 import org.compiere.model.I_C_BP_BankAccount;
@@ -30,8 +24,16 @@ import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Product;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -49,6 +51,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 public class EInvoiceCiiServiceTest
 {
+	private static final int BONUS_LINE_NO = 20;
+
+	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private EInvoiceCiiService service;
 
 	@BeforeEach
@@ -347,11 +352,26 @@ public class EInvoiceCiiServiceTest
 		doc.getDocumentElement().normalize();
 		final NodeList lineItems = doc.getElementsByTagNameNS("*", "IncludedSupplyChainTradeLineItem");
 		assertThat(lineItems.getLength()).isEqualTo(2);
-		final Element bonusLine = (Element)lineItems.item(1);
+		final Element bonusLine = findLineById(lineItems, BONUS_LINE_NO);
 		final BigDecimal bt146 = new BigDecimal(firstText(bonusLine, "NetPriceProductTradePrice", "ChargeAmount"));
 		final BigDecimal bt129 = new BigDecimal(firstText(bonusLine, "SpecifiedLineTradeDelivery", "BilledQuantity"));
-		assertThat(bt146).as("BT-146").isGreaterThanOrEqualTo(BigDecimal.ZERO);
+		final BigDecimal bt131 = new BigDecimal(firstText(bonusLine, "SpecifiedTradeSettlementLineMonetarySummation", "LineTotalAmount"));
+		assertThat(bt146).as("BT-146").isEqualByComparingTo("3.84");
+		assertThat(bt131).as("BT-131 unchanged (negative line net)").isEqualByComparingTo("-3.84");
 		assertThat(bt129).as("BT-129").isEqualByComparingTo("-1");
+	}
+
+	private static Element findLineById(final NodeList lineItems, final int lineNo)
+	{
+		for (int i = 0; i < lineItems.getLength(); i++)
+		{
+			final Element lineItem = (Element)lineItems.item(i);
+			if (String.valueOf(lineNo).equals(firstText(lineItem, "AssociatedDocumentLineDocument", "LineID")))
+			{
+				return lineItem;
+			}
+		}
+		throw new AssertionError("No line item with LineID " + lineNo);
 	}
 
 	private static String firstText(final Element parent, final String containerLocalName, final String leafLocalName)
@@ -519,7 +539,6 @@ public class EInvoiceCiiServiceTest
 			@NonNull final BigDecimal priceActual,
 			@NonNull final BigDecimal lineNetAmt)
 	{
-		final IQueryBL queryBL = Services.get(IQueryBL.class);
 		final I_C_Invoice invoice = InterfaceWrapperHelper.load(invoiceId, I_C_Invoice.class);
 		final I_C_InvoiceLine goodsLine = queryBL.createQueryBuilder(I_C_InvoiceLine.class)
 				.addEqualsFilter(I_C_InvoiceLine.COLUMNNAME_C_Invoice_ID, invoiceId)
@@ -528,7 +547,7 @@ public class EInvoiceCiiServiceTest
 
 		final I_C_InvoiceLine bonusLine = newInstance(I_C_InvoiceLine.class);
 		bonusLine.setC_Invoice_ID(invoice.getC_Invoice_ID());
-		bonusLine.setLine(20);
+		bonusLine.setLine(BONUS_LINE_NO);
 		bonusLine.setM_Product_ID(goodsLine.getM_Product_ID());
 		bonusLine.setC_UOM_ID(goodsLine.getC_UOM_ID());
 		bonusLine.setC_Tax_ID(goodsLine.getC_Tax_ID());
@@ -538,7 +557,7 @@ public class EInvoiceCiiServiceTest
 		saveRecord(bonusLine);
 
 		final BigDecimal totalLines = goodsLine.getLineNetAmt().add(lineNetAmt);
-		final BigDecimal taxAmt = totalLines.multiply(new BigDecimal("0.19")).setScale(2, java.math.RoundingMode.HALF_UP);
+		final BigDecimal taxAmt = totalLines.multiply(new BigDecimal("0.19")).setScale(2, RoundingMode.HALF_UP);
 		invoice.setTotalLines(totalLines);
 		invoice.setGrandTotal(totalLines.add(taxAmt));
 		saveRecord(invoice);
