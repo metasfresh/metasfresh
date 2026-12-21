@@ -55,12 +55,39 @@ public class ReceiveAsIssuedService
 	}
 
 	/**
+	 * Converts a quantity of a raw material to the UOM of the given co-/by-product line, with the raw product's UOM conversion.
+	 *
+	 * @throws AdempiereException if the raw material cannot be converted to that UOM, naming both products and both UOMs
+	 */
+	@NonNull
+	public Quantity convertToCoProductUom(
+			@NonNull final Quantity qty,
+			@NonNull final ProductId rawProductId,
+			@NonNull final ReceiveAsIssuedLine coProductLine)
+	{
+		final UomId targetUomId = coProductLine.getUomId();
+		if (UomId.equals(qty.getUomId(), targetUomId))
+		{
+			return qty;
+		}
+
+		try
+		{
+			return getUomConverter().convertQuantityTo(qty, rawProductId, targetUomId);
+		}
+		catch (final NoUOMConversionException ex)
+		{
+			throw newNoUOMConversionException(rawProductId, qty.getUomId(), coProductLine, ex);
+		}
+	}
+
+	/**
 	 * Converts with the product's UOM conversion. The quantity gets {@link #CONVERSION_PRECISION} digits first and the conversion keeps them
 	 * ({@link UOMConversionContext.Rounding#PRESERVE_SCALE} keeps at least the scale of the quantity),
 	 * so a small quantity of few digits (e.g. an issue of {@code 1} PCE) is not rounded to the target UOM's precision before the total is rounded once.
 	 */
 	@NonNull
-	public QuantityUOMConverter getUomConverter()
+	private QuantityUOMConverter getUomConverter()
 	{
 		return (qty, productId, targetUomId) -> uomConversionBL.convertQuantityTo(
 				qty.toBigDecimal().scale() >= CONVERSION_PRECISION.toInt() ? qty : qty.setScale(CONVERSION_PRECISION, RoundingMode.HALF_UP),
@@ -144,27 +171,14 @@ public class ReceiveAsIssuedService
 
 	private Quantity convertTo(@NonNull final ReceiveAsIssuedLine rawLine, @NonNull final ReceiveAsIssuedLine coProductLine)
 	{
-		final UomId targetUomId = coProductLine.getUomId();
-		if (UomId.equals(rawLine.getUomId(), targetUomId))
-		{
-			return rawLine.getQtyPerFinishedGood();
-		}
-
-		try
-		{
-			return getUomConverter().convertQuantityTo(rawLine.getQtyPerFinishedGood(), rawLine.getProductId(), targetUomId);
-		}
-		catch (final NoUOMConversionException ex)
-		{
-			throw newNoUOMConversionException(rawLine.getProductId(), rawLine.getUomId(), coProductLine, ex);
-		}
+		return convertToCoProductUom(rawLine.getQtyPerFinishedGood(), rawLine.getProductId(), coProductLine);
 	}
 
 	/**
 	 * @return the refusal for a raw material that cannot be converted to the unit of the co-/by-product line
 	 */
 	@NonNull
-	public AdempiereException newNoUOMConversionException(
+	private AdempiereException newNoUOMConversionException(
 			@NonNull final ProductId rawProductId,
 			@NonNull final UomId rawUomId,
 			@NonNull final ReceiveAsIssuedLine coProductLine,

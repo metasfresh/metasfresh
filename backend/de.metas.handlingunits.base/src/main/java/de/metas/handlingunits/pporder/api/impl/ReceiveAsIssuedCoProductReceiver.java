@@ -55,7 +55,6 @@ import lombok.Builder;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
-import org.adempiere.exceptions.NoUOMConversionException;
 import org.adempiere.model.PlainContextAware;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.adempiere.util.lang.impl.TableRecordReferenceSet;
@@ -405,14 +404,7 @@ public class ReceiveAsIssuedCoProductReceiver
 				}
 				else
 				{
-					try
-					{
-						qtyInUom = receiveAsIssuedService.getUomConverter().convertQuantityTo(issuedQty.getMovementQty(), issuedQty.getProductId(), uomId);
-					}
-					catch (final NoUOMConversionException ex)
-					{
-						throw receiveAsIssuedService.newNoUOMConversionException(issuedQty.getProductId(), issuedQty.getMovementQty().getUomId(), coProductLine, ex);
-					}
+					qtyInUom = receiveAsIssuedService.convertToCoProductUom(issuedQty.getMovementQty(), issuedQty.getProductId(), coProductLine);
 				}
 				result.merge(issuedQty.getLineId(), qtyInUom, Quantity::add);
 			}

@@ -243,17 +243,18 @@ class ReceiveAsIssuedQtyCalculatorTest
 		conversion(cheesePceProductId, pce, kg, "0.0004");
 		final ReceiveAsIssuedLine cheese = line(RAW1, cheesePceProductId, BOMComponentType.Component, "10000", pce, false);
 		final UomId kgId = UomId.ofRepoId(kg.getC_UOM_ID());
+		final ReceiveAsIssuedLine coProduct = cp("-10");
 
-		final Quantity onePiece = service.getUomConverter().convertQuantityTo(Quantity.of(BigDecimal.ONE, pce), cheesePceProductId, kgId);
+		final Quantity onePiece = service.convertToCoProductUom(Quantity.of(BigDecimal.ONE, pce), cheesePceProductId, coProduct);
 		assertThat(onePiece.toBigDecimal()).isEqualByComparingTo("0.0004");
 
 		Quantity issuedInKg = Quantitys.zero(kgId);
 		for (int i = 0; i < 2500; i++)
 		{
-			issuedInKg = issuedInKg.add(service.getUomConverter().convertQuantityTo(Quantity.of(BigDecimal.ONE, pce), cheesePceProductId, kgId));
+			issuedInKg = issuedInKg.add(service.convertToCoProductUom(Quantity.of(BigDecimal.ONE, pce), cheesePceProductId, coProduct));
 		}
 		assertThat(issuedInKg.toBigDecimal()).isEqualByComparingTo("1");
-		assertQty(calc(cp("-10"), Collections.singletonMap(RAW1, issuedInKg), "0", cheese).build().computeQtyToReceiveNow(), "2.500");
+		assertQty(calc(coProduct, Collections.singletonMap(RAW1, issuedInKg), "0", cheese).build().computeQtyToReceiveNow(), "2.500");
 	}
 
 	@Test
