@@ -2,8 +2,8 @@ package org.eevolution.model.validator;
 
 import de.metas.business.BusinessTestHelper;
 import de.metas.material.planning.pporder.LiberoException;
-import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.ad.wrapper.POJOLookupMap;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Product;
@@ -11,6 +11,7 @@ import org.eevolution.api.BOMComponentType;
 import org.eevolution.model.I_PP_Product_BOM;
 import org.eevolution.model.I_PP_Product_BOMLine;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -52,10 +53,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 public class PP_Product_BOMLineTest
 {
-	private static final String MSG_KEY = "PP_Product_BOMLine_CoProductQtyMustBeNegative";
+	private static final String MSG_KEY = PP_Product_BOMLine.MSG_CoProductQtyMustBeNegative.toAD_Message();
 
 	private I_C_UOM kg;
-	private I_M_Product product;
 	private I_PP_Product_BOM bom;
 
 	@BeforeEach
@@ -63,11 +63,10 @@ public class PP_Product_BOMLineTest
 	{
 		AdempiereTestHelper.get().init();
 
-		// Install the interceptor under test
 		POJOLookupMap.get().addModelValidator(new PP_Product_BOMLine());
 
 		kg = BusinessTestHelper.createUOM("kg", 3, 0);
-		product = BusinessTestHelper.createProduct("Finished good", kg);
+		final I_M_Product product = BusinessTestHelper.createProduct("Finished good", kg);
 
 		bom = newInstance(I_PP_Product_BOM.class);
 		bom.setM_Product_ID(product.getM_Product_ID());
@@ -112,44 +111,52 @@ public class PP_Product_BOMLineTest
 				.isEqualTo(MSG_KEY);
 	}
 
-	@Test
-	public void coProduct_absoluteQty_positive_isRefused()
+	@Nested
+	class CoProductAbsoluteQty
 	{
-		assertRefusedWithMessage(absoluteQtyLine(BOMComponentType.CoProduct, "20"));
+		@Test
+		void positive_isRefused()
+		{
+			assertRefusedWithMessage(absoluteQtyLine(BOMComponentType.CoProduct, "20"));
+		}
+
+		@Test
+		void zero_isRefused()
+		{
+			assertRefusedWithMessage(absoluteQtyLine(BOMComponentType.CoProduct, "0"));
+		}
+
+		@Test
+		void negative_isSaved()
+		{
+			final I_PP_Product_BOMLine line = absoluteQtyLine(BOMComponentType.CoProduct, "-20");
+			assertThatCode(() -> save(line)).doesNotThrowAnyException();
+			assertThat(line.getPP_Product_BOMLine_ID()).isGreaterThan(0);
+		}
 	}
 
-	@Test
-	public void coProduct_absoluteQty_zero_isRefused()
+	@Nested
+	class CoProductPercentQty
 	{
-		assertRefusedWithMessage(absoluteQtyLine(BOMComponentType.CoProduct, "0"));
-	}
+		@Test
+		void positive_isRefused()
+		{
+			assertRefusedWithMessage(percentQtyLine(BOMComponentType.CoProduct, "20"));
+		}
 
-	@Test
-	public void coProduct_absoluteQty_negative_isSaved()
-	{
-		final I_PP_Product_BOMLine line = absoluteQtyLine(BOMComponentType.CoProduct, "-20");
-		assertThatCode(() -> save(line)).doesNotThrowAnyException();
-		assertThat(line.getPP_Product_BOMLine_ID()).isGreaterThan(0);
-	}
+		@Test
+		void zero_isRefused()
+		{
+			assertRefusedWithMessage(percentQtyLine(BOMComponentType.CoProduct, "0"));
+		}
 
-	@Test
-	public void coProduct_percentQty_positive_isRefused()
-	{
-		assertRefusedWithMessage(percentQtyLine(BOMComponentType.CoProduct, "20"));
-	}
-
-	@Test
-	public void coProduct_percentQty_zero_isRefused()
-	{
-		assertRefusedWithMessage(percentQtyLine(BOMComponentType.CoProduct, "0"));
-	}
-
-	@Test
-	public void coProduct_percentQty_negative_isSaved()
-	{
-		final I_PP_Product_BOMLine line = percentQtyLine(BOMComponentType.CoProduct, "-20");
-		assertThatCode(() -> save(line)).doesNotThrowAnyException();
-		assertThat(line.getPP_Product_BOMLine_ID()).isGreaterThan(0);
+		@Test
+		void negative_isSaved()
+		{
+			final I_PP_Product_BOMLine line = percentQtyLine(BOMComponentType.CoProduct, "-20");
+			assertThatCode(() -> save(line)).doesNotThrowAnyException();
+			assertThat(line.getPP_Product_BOMLine_ID()).isGreaterThan(0);
+		}
 	}
 
 	@Test

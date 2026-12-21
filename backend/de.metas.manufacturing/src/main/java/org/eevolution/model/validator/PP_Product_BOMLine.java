@@ -44,6 +44,8 @@ import java.util.List;
 @Validator(I_PP_Product_BOMLine.class)
 public class PP_Product_BOMLine
 {
+	static final AdMessageKey MSG_CoProductQtyMustBeNegative = AdMessageKey.of("PP_Product_BOMLine_CoProductQtyMustBeNegative");
+
 	@Init
 	public void init()
 	{
@@ -71,11 +73,11 @@ public class PP_Product_BOMLine
 		final BOMComponentType componentType = BOMComponentType.ofCode(bomLine.getComponentType());
 
 		//
-		// For Co/By Products, Qty must be negative (zero is refused too):
+		// For Co-Products, Qty must be negative (zero is refused too):
 		if (componentType.isCoProduct()
 				&& Services.get(IProductBOMBL.class).getQtyExcludingScrap(bomLine).signum() >= 0)
 		{
-			throw new LiberoException(AdMessageKey.of("PP_Product_BOMLine_CoProductQtyMustBeNegative")).markAsUserValidationError();
+			throw new LiberoException(MSG_CoProductQtyMustBeNegative);
 		}
 
 		if (componentType.isVariant() && Check.isEmpty(bomLine.getVariantGroup()))
