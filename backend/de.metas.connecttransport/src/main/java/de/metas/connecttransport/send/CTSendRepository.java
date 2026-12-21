@@ -39,6 +39,7 @@ import java.util.Optional;
 public class CTSendRepository
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	private final ILockManager lockManager = Services.get(ILockManager.class);
 
 	@NonNull
 	public I_CT_Send getById(@NonNull final CTSendId ctSendId)
@@ -264,7 +265,7 @@ public class CTSendRepository
 	{
 		try
 		{
-			return Optional.of(Services.get(ILockManager.class)
+			return Optional.of(lockManager
 					.lock()
 					.setOwner(LockOwner.newOwner("CTUpload"))
 					.setFailIfAlreadyLocked(true)

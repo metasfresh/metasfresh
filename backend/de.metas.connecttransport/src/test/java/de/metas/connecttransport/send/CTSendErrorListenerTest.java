@@ -141,12 +141,13 @@ public class CTSendErrorListenerTest
 		InterfaceWrapperHelper.saveRecord(hourly);
 		InterfaceWrapperHelper.saveRecord(finalSend);
 
+		assertThat(hourly.getCT_Send_ID()).as("precondition: the hourly send is the first send of the file").isLessThan(finalSend.getCT_Send_ID());
+
 		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(400, "{\"reason\":\"Invalid token\"}"));
 
 		final ArgumentCaptor<I_CT_Send> noticed = ArgumentCaptor.forClass(I_CT_Send.class);
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadLateAnswer(noticed.capture(), Mockito.eq(CTLateAnswer.REJECTED_RUN_LOCKED), Mockito.eq("HTTP 400: Invalid token"));
 		assertThat(noticed.getValue().getCT_Send_ID()).as("the final send decides: its run is locked and needs the re-upload").isEqualTo(finalSend.getCT_Send_ID());
-		assertThat(hourly.getCT_Send_ID()).isNotEqualTo(finalSend.getCT_Send_ID());
 	}
 
 	@Test
