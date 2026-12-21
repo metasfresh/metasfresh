@@ -2,6 +2,9 @@ package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.externalsystem.ExternalSystemExportStatus;
+import de.metas.externalsystem.endpoint.ExternalSystemEndpoint;
+import de.metas.externalsystem.endpoint.ExternalSystemEndpointRepository;
+import de.metas.externalsystem.endpoint.TransportType;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
 import de.metas.externalsystem.ExternalSystemParentConfigId;
 import de.metas.externalsystem.endpoint.ExternalSystemEndpointId;
@@ -28,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.util.List;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,6 +45,7 @@ public class CTScriptedExportInvokerTest
 	private ExternalSystemExportStatusService statusService;
 	private ExternalSystemScriptedExportConversionConfig config;
 	private CTScriptedExportInvoker invoker;
+	private ExternalSystemEndpointRepository endpointRepository;
 	private TableRecordReference sourceRecord;
 
 	@BeforeEach
@@ -77,8 +82,34 @@ public class CTScriptedExportInvokerTest
 			return null;
 		}).when(conversionService).recordPendingForConfig(Mockito.any(), Mockito.eq(CT_SEND_ID));
 
-		invoker = new CTScriptedExportInvoker(conversionService, configRepository, statusService);
+		endpointRepository = Mockito.mock(ExternalSystemEndpointRepository.class);
+		invoker = new CTScriptedExportInvoker(conversionService, configRepository, statusService, endpointRepository);
 		setConfigIdSysConfig("7");
+	}
+
+	@Test
+	public void uploadResponseTimeout_isTheReadTimeoutOfTheConfiguredEndpoint()
+	{
+		Mockito.when(endpointRepository.getById(ExternalSystemEndpointId.ofRepoId(1)))
+				.thenReturn(ExternalSystemEndpoint.builder()
+						.id(ExternalSystemEndpointId.ofRepoId(1))
+						.value("ct")
+						.transportType(TransportType.HTTP)
+						.httpReadTimeoutSec(900)
+						.build());
+
+		assertThat(invoker.getUploadResponseTimeout()).contains(Duration.ofSeconds(900));
+	}
+
+	@Test
+	public void uploadResponseTimeout_isEmptyWithoutAReadTimeoutOrAConfiguredExport()
+	{
+		Mockito.when(endpointRepository.getById(ExternalSystemEndpointId.ofRepoId(1)))
+				.thenReturn(ExternalSystemEndpoint.builder().id(ExternalSystemEndpointId.ofRepoId(1)).value("ct").transportType(TransportType.HTTP).build());
+		assertThat(invoker.getUploadResponseTimeout()).as("no read timeout on the endpoint").isEmpty();
+
+		setConfigIdSysConfig("");
+		assertThat(invoker.getUploadResponseTimeout()).as("no export configured").isEmpty();
 	}
 
 	@Test

@@ -34,6 +34,7 @@ import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.notification.INotificationBL;
 import de.metas.organization.OrgId;
 import de.metas.common.util.time.SystemTime;
+import de.metas.lock.api.ILock;
 import de.metas.process.PInstanceId;
 import de.metas.shipping.MPackageRepository;
 import de.metas.shipping.ShipperRepository;
@@ -78,6 +79,7 @@ import org.mockito.Mockito;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -85,6 +87,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.Set;
 import java.util.Map;
@@ -118,6 +121,7 @@ public class CTSendServiceTest
 	private CTNotifier notifier;
 	private CTRunLock runLock;
 	private CTSendService service;
+	private CTSendRepository sendRepository;
 	private DeliveryPlanningService deliveryPlanningService;
 
 	private String stubbedInvoiceEmail;
@@ -157,7 +161,8 @@ public class CTSendServiceTest
 		invoker = new StubInvoker();
 		notifier = Mockito.mock(CTNotifier.class);
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTSendService(selector, planningEnsurer, invoker, notifier, new CTStopJsonMapper(new CTMasterDataRepository(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder());
+		sendRepository = new CTSendRepository();
+		service = new CTSendService(selector, planningEnsurer, invoker, notifier, new CTStopJsonMapper(new CTMasterDataRepository(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository(), sendRepository, new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder());
 
 		ctShipper = newInstance(I_M_Shipper.class);
 		ctShipper.setAD_Org_ID(orgId.getRepoId());
@@ -1808,6 +1813,53 @@ public class CTSendServiceTest
 		}
 	}
 
+	/** The window follows the endpoint's read timeout (+ 60 s), not a fixed 16 minutes. */
+	@Test
+	public void awaitingWindow_followsTheEndpointsReadTimeout()
+	{
+		try
+		{
+			schedule();
+			invoker.responseTimeout = Duration.ofMinutes(30);
+			uploadAwaitingResponse();
+			final CTDueSend finalSend = due(MON, TUE, CTTourType.NIGHT, true);
+
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(20 * 60).atZone(ORG_ZONE));
+			assertThat(service.sendInOneFile(ImmutableList.of(finalSend)).getSendCount()).as("after 20 minutes, read timeout 30 minutes").isZero();
+
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(31 * 60 + 1).atZone(ORG_ZONE));
+			assertThat(service.sendInOneFile(ImmutableList.of(finalSend)).getSendCount()).as("after the read timeout plus the margin").isEqualTo(1);
+		}
+		finally
+		{
+			SystemTime.resetTimeSource();
+		}
+	}
+
+	/** Check and upload are one step: a concurrent caller (scheduler, manual action, other node) that meets the upload lock is refused. */
+	@Test
+	public void concurrentUpload_isRefused_whileAnotherHoldsTheUploadLock()
+	{
+		schedule();
+		final ILock otherUpload = sendRepository.tryLockUploads().orElseThrow(() -> new AssertionError("the upload lock is free"));
+		try
+		{
+			assertThat(service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false))).getSendCount()).as("scheduler tick").isZero();
+			assertThatThrownBy(() -> service.send(due(MON, TUE, CTTourType.NIGHT, true)))
+					.as("send final now")
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining(CTSendService.MSG_UploadAwaitsResponse.toAD_Message());
+			assertThat(sendsInIdOrder()).isEmpty();
+		}
+		finally
+		{
+			otherUpload.unlockAll();
+		}
+
+		assertThat(service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false))).getSendCount()).as("lock released").isEqualTo(1);
+		assertThat(sendRepository.tryLockUploads()).as("the service released its lock").isPresent();
+	}
+
 	@Test
 	public void guardCoversReUploadAndSendFinalNow()
 	{
@@ -1870,8 +1922,16 @@ public class CTSendServiceTest
 	{
 		final List<String> calls = new ArrayList<>();
 		CTExportOutcome outcome = CTExportOutcome.ok(null);
+		/** the read timeout of the endpoint; {@code null}: none configured */
+		Duration responseTimeout;
 		/** what the export does with the file, e.g. build it as the real export's outbound-data process does */
 		Consumer<CTSendId> onExport = sendId -> {};
+
+		@Override
+		public Optional<Duration> getUploadResponseTimeout()
+		{
+			return Optional.ofNullable(responseTimeout);
+		}
 
 		@Override
 		public void recordPending(final CTSendId ctSendId)

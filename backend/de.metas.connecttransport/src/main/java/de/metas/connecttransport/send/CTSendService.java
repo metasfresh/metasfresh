@@ -13,6 +13,7 @@ import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.IMsgBL;
+import de.metas.lock.api.ILock;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
@@ -72,14 +73,15 @@ import java.util.function.Consumer;
 public class CTSendService
 {
 	public static final AdMessageKey MSG_ExportFailed = AdMessageKey.of("de.metas.connecttransport.ExportFailed");
-	/** A manual send is refused while an upload still awaits the answer of Connect-Transport: it takes one file at a time. */
 	/**
-	 * How long an upload may await its answer: the client waits at most 900 s for it (the read timeout of the endpoint) and the answer is
-	 * then applied; 60 s of margin. An upload still without an answer after this is treated as having an unknown outcome and no longer holds
-	 * the next one back.
+	 * How long the client waits for the response of an upload when the endpoint has no read timeout (the Connect-Transport import takes up to
+	 * 900 s, spec 2.2).
 	 */
-	static final Duration UPLOAD_AWAITING_RESPONSE_MAX = Duration.ofMinutes(16);
+	static final Duration DEFAULT_UPLOAD_RESPONSE_TIMEOUT = Duration.ofSeconds(900);
+	/** The time after the read timeout for the answer to be applied. */
+	static final Duration UPLOAD_RESPONSE_MARGIN = Duration.ofSeconds(60);
 
+	/** A manual send is refused while an upload still awaits the answer of Connect-Transport: it takes one file at a time. */
 	public static final AdMessageKey MSG_UploadAwaitsResponse = AdMessageKey.of("de.metas.connecttransport.UploadAwaitsResponse");
 
 	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
@@ -130,12 +132,25 @@ public class CTSendService
 	{
 		// Connect-Transport takes the next file only after the response to the previous one. Nothing is created here, so the due sends are
 		// still due, and are sent by the next tick that finds no upload awaiting its answer.
-		if (isUploadAwaitingResponse())
+		final ILock uploadLock = sendRepository.tryLockUploads().orElse(null);
+		if (uploadLock == null || isUploadAwaitingResponse())
 		{
-			log.info("Skipping the due sends {}: an upload still awaits the response of Connect-Transport", dueSends);
+			log.info("Skipping the due sends {}: an upload is being sent or still awaits the response of Connect-Transport", dueSends);
+			unlock(uploadLock);
 			return new CTFileSendResult(0, 0);
 		}
+		try
+		{
+			return sendInOneFileUnderUploadLock(dueSends);
+		}
+		finally
+		{
+			unlock(uploadLock);
+		}
+	}
 
+	private CTFileSendResult sendInOneFileUnderUploadLock(@NonNull final List<CTDueSend> dueSends)
+	{
 		CTSendId fileSendId = null;
 		int sendCount = 0;
 		int failedCount = 0;
@@ -267,22 +282,39 @@ public class CTSendService
 
 	private CTSendResult sendInOwnFile(@NonNull final CTDueSend dueSend, final boolean isReUpload)
 	{
-		if (isUploadAwaitingResponse())
+		final ILock uploadLock = sendRepository.tryLockUploads().orElse(null);
+		if (uploadLock == null || isUploadAwaitingResponse())
 		{
+			unlock(uploadLock);
 			throw new AdempiereException(MSG_UploadAwaitsResponse);
 		}
-
-		final CTSendResult result = trxManager.callInNewTrx(() -> createSend(dueSend, isReUpload, null));
-		if (!result.isSuperseded())
+		try
 		{
-			exportFile(Check.assumeNotNull(result.getSendId(), "a not superseded send has an id: {}", result));
+			final CTSendResult result = trxManager.callInNewTrx(() -> createSend(dueSend, isReUpload, null));
+			if (!result.isSuperseded())
+			{
+				exportFile(Check.assumeNotNull(result.getSendId(), "a not superseded send has an id: {}", result));
+			}
+			return result;
 		}
-		return result;
+		finally
+		{
+			unlock(uploadLock);
+		}
+	}
+
+	private static void unlock(@Nullable final ILock lock)
+	{
+		if (lock != null)
+		{
+			lock.unlockAll();
+		}
 	}
 
 	private boolean isUploadAwaitingResponse()
 	{
-		return sendRepository.hasUploadAwaitingResponse(SystemTime.asInstant().minus(UPLOAD_AWAITING_RESPONSE_MAX));
+		final Duration window = exportInvoker.getUploadResponseTimeout().orElse(DEFAULT_UPLOAD_RESPONSE_TIMEOUT).plus(UPLOAD_RESPONSE_MARGIN);
+		return sendRepository.hasUploadAwaitingResponse(SystemTime.asInstant().minus(window));
 	}
 
 	/** Exports the file of the given file send and stores the outcome on every send of the file. */
