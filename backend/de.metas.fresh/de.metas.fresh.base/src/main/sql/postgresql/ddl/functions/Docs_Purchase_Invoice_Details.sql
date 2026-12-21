@@ -199,16 +199,20 @@ FROM C_InvoiceLine il
     -- we join the first M_MatchInv record to get it's M_InOutLine's ASI
     -- if there are many inoutLines with different ASIs, then we can assume that all of them have that same instance values for those attributes that are flagged with M_Attribute.IsAttrDocumentRelevant='Y'
     -- and these are also the only M_Attributes's instance values that we show
+    -- the inner DISTINCT makes sure that several M_MatchInv records with the same ASI don't print the same attribute more than once
+    -- no name prefix if the value already carries its label: HU_BestBeforeDate's "MHD: " or a PrintValue_Override that is printed as both name and value (e.g. "AdR")
 
          LEFT OUTER JOIN
-     (SELECT DISTINCT ON (C_InvoiceLine_ID) STRING_AGG(att.ai_value, ', ' ORDER BY LENGTH(att.ai_value),att.ai_value) AS Attributes, att.M_AttributeSetInstance_ID, il.c_invoiceline_id
-      FROM c_invoiceline il
-               JOIN m_matchinv mi ON mi.c_invoiceline_id = il.c_invoiceline_id AND mi.isActive = 'Y'
-               JOIN Report.fresh_Attributes att ON mi.m_attributesetinstance_id = att.m_attributesetinstance_id
+     (SELECT DISTINCT ON (mi.C_InvoiceLine_ID) STRING_AGG(CASE WHEN att.at_Value = 'HU_BestBeforeDate' OR att.at_Name = att.ai_value THEN att.ai_value ELSE COALESCE(att.at_Name || ': ', '') || att.ai_value END, ', ' ORDER BY LENGTH(att.ai_value),att.ai_value) AS Attributes, mi.M_AttributeSetInstance_ID, mi.C_InvoiceLine_ID
+      FROM (SELECT DISTINCT mi.C_InvoiceLine_ID, mi.M_AttributeSetInstance_ID
+            FROM m_matchinv mi
+                     JOIN c_invoiceline il ON mi.c_invoiceline_id = il.c_invoiceline_id AND il.isActive = 'Y'
+            WHERE il.c_invoice_id = p_C_Invoice_ID
+              AND mi.isActive = 'Y') mi,
+           Report.fresh_Attributes(mi.M_AttributeSetInstance_ID) att
       WHERE att.IsPrintedInDocument = 'Y'
-        AND il.c_invoice_id = p_C_Invoice_ID
-        AND il.isActive = 'Y'
-      GROUP BY att.M_AttributeSetInstance_ID, il.c_invoiceline_id) att ON att.C_InvoiceLine_ID = il.C_InvoiceLine_ID
+      GROUP BY mi.C_InvoiceLine_ID, mi.M_AttributeSetInstance_ID
+      ORDER BY mi.C_InvoiceLine_ID, mi.M_AttributeSetInstance_ID) att ON att.C_InvoiceLine_ID = il.C_InvoiceLine_ID
 
 
 WHERE il.C_Invoice_ID = p_C_Invoice_ID

@@ -27,6 +27,7 @@ import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationAndCaptureId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.bpartner.ShipmentAllocationBestBeforePolicy;
+import de.metas.document.DocTypeId;
 import de.metas.i18n.Language;
 import de.metas.lang.SOTrx;
 import de.metas.location.CountryId;
@@ -62,6 +63,13 @@ public interface IBPartnerBL extends ISingletonService
 	I_C_BPartner getById(BPartnerId bpartnerId);
 
 	<T extends I_C_BPartner> T getById(@NonNull BPartnerId bpartnerId, @NonNull Class<T> type);
+
+	/**
+	 * @return the partner's own sales order type ({@code C_BPartner.SO_DocTypeTarget_ID}), or empty if the partner has none.
+	 * Only reads the partner's setting: it does not check that the doc type is active, a sales order type or fits an organisation.
+	 * The result is cached per partner and reset when {@code C_BPartner} changes.
+	 */
+	Optional<DocTypeId> getSalesOrderDocTypeId(@NonNull BPartnerId bpartnerId);
 
 	String getBPartnerValue(final BPartnerId bpartnerId);
 
@@ -103,6 +111,22 @@ public interface IBPartnerBL extends ISingletonService
 	void updateMemo(@NonNull final BPartnerId bpartnerId, String memo);
 
 	I_AD_User retrieveShipContact(I_C_BPartner bpartner);
+
+	/**
+	 * @return true iff the given contact exists and is active
+	 */
+	boolean isActiveContact(@NonNull UserId contactId);
+
+	/**
+	 * @return the active contacts of the given partner, in the same order as {@link IBPartnerDAO#retrieveContacts(I_C_BPartner)}
+	 */
+	List<I_AD_User> retrieveActiveContacts(@NonNull I_C_BPartner bpartner);
+
+	/**
+	 * @return true iff the given e-mail (compared trimmed and case-insensitively) is held by an inactive contact or inactive location of the partner,
+	 * and by no active contact, no active location and not by the partner's own e-mail, i.e. it must not be used as a recipient.
+	 */
+	boolean isEMailOfInactiveContactOrLocationOnly(@NonNull BPartnerId bpartnerId, @Nullable String eMail);
 
 	/**
 	 * Creates a draft contact linked to given partner.
@@ -265,7 +289,8 @@ public interface IBPartnerBL extends ISingletonService
 		@Default
 		boolean onlyIfInvoiceEmailEnabled = false;
 
-		boolean onlyActive;
+		@Default
+		boolean onlyActive = true;
 
 		@Default
 		IfNotFound ifNotFound = IfNotFound.RETURN_DEFAULT_CONTACT;

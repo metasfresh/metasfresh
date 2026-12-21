@@ -84,31 +84,33 @@ public class InOutDocOutboundLogMailRecipientProvider implements DocOutboundLogM
 		final boolean propagateToDocOutboundLog = orderEmailPropagationSysConfigRepository.isPropagateToDocOutboundLog(
 				ClientAndOrgId.ofClientAndOrg(request.getClientId(), request.getOrgId()));
 
-		final String inoutEmail = propagateToDocOutboundLog ? inOutRecord.getEMail() : null;
+		final BPartnerId bpartnerId = BPartnerId.ofRepoId(inOutRecord.getC_BPartner_ID());
+
+		final String inoutEmail = propagateToDocOutboundLog ? recipientRepository.toUsableEMailOrNull(bpartnerId, inOutRecord.getEMail()) : null;
 		final String locationEmail = inoutBL.getLocationEmail(InOutId.ofRepoId(inOutRecord.getM_InOut_ID()));
 
 		if (inOutRecord.getAD_User_ID() > 0)
 		{
-			final DocOutBoundRecipient inOutUser = recipientRepository.getById(DocOutBoundRecipientId.ofRepoId(inOutRecord.getAD_User_ID()));
+			final DocOutBoundRecipient inOutUser = recipientRepository.getByIdIfActive(DocOutBoundRecipientId.ofRepoId(inOutRecord.getAD_User_ID())).orElse(null);
 
-			if (Check.isNotBlank(inoutEmail))
+			if (inOutUser != null)
 			{
-				return DocOutBoundRecipients.optionalOfTo(inOutUser.withEmailAddress(inoutEmail));
-			}
+				if (Check.isNotBlank(inoutEmail))
+				{
+					return DocOutBoundRecipients.optionalOfTo(inOutUser.withEmailAddress(inoutEmail));
+				}
 
-			if (Check.isNotBlank(inOutUser.getEmailAddress()))
-			{
-				return DocOutBoundRecipients.optionalOfTo(inOutUser);
-			}
+				if (Check.isNotBlank(inOutUser.getEmailAddress()))
+				{
+					return DocOutBoundRecipients.optionalOfTo(inOutUser);
+				}
 
-			if (Check.isNotBlank(locationEmail))
-			{
-				return DocOutBoundRecipients.optionalOfTo(inOutUser.withEmailAddress(locationEmail));
+				if (Check.isNotBlank(locationEmail))
+				{
+					return DocOutBoundRecipients.optionalOfTo(inOutUser.withEmailAddress(locationEmail));
+				}
 			}
-
 		}
-
-		final BPartnerId bpartnerId = BPartnerId.ofRepoId(inOutRecord.getC_BPartner_ID());
 
 		final User billContact = bpartnerBL.retrieveContactOrNull(
 				IBPartnerBL.RetrieveContactRequest

@@ -76,6 +76,40 @@ public class PP_Cost_Collector_StepDef
 
 
 	/**
+	 * Asserts that the production order has no active, completed or closed cost collector of the given type.
+	 * Use it to prove that a cost collector type was NOT booked (e.g. the cost-difference distribution
+	 * {@code CostDifferenceDistribution}), which the balance of the order's accounting cannot tell when the
+	 * amount would have been 0.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And no PP_Cost_Collector of type CostDifferenceDistribution exists for PP_Order ppOrder
+	 * </pre>
+	 *
+	 * @param costCollectorTypeName {@link CostCollectorType} enum name
+	 * @param ppOrderIdentifier identifier of the production order
+	 */
+	@And("^no PP_Cost_Collector of type (.*) exists for PP_Order (.*)$")
+	public void no_PP_Cost_Collector_of_type_exists(@NonNull final String costCollectorTypeName, @NonNull final String ppOrderIdentifier)
+	{
+		final I_PP_Order ppOrder = ppOrderTable.get(ppOrderIdentifier);
+		final CostCollectorType type = CostCollectorType.valueOf(costCollectorTypeName);
+
+		final int count = queryBL.createQueryBuilder(I_PP_Cost_Collector.class)
+				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_PP_Order_ID, ppOrder.getPP_Order_ID())
+				.addEqualsFilter(COLUMNNAME_CostCollectorType, type.getCode())
+				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_IsActive, true)
+				.addInArrayFilter(COLUMNNAME_DocStatus, X_PP_Cost_Collector.DOCSTATUS_Completed, X_PP_Cost_Collector.DOCSTATUS_Closed)
+				.create()
+				.count();
+
+		assertThat(count)
+				.as("number of completed/closed PP_Cost_Collector of type %s for PP_Order %s (PP_Order_ID=%s)", type, ppOrderIdentifier, ppOrder.getPP_Order_ID())
+				.isZero();
+	}
+
+	/**
 	 * Loads PP_Cost_Collector records from the database by matching the given DataTable rows,
 	 * with a timeout to account for asynchronous cost collector creation.
 	 *

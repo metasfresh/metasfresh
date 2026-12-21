@@ -347,6 +347,7 @@ import static de.metas.report.server.ReportConstants.REPORT_PARAM_REPORT_FORMAT;
 		final ADProcessPostProcessService postProcessService = ADProcessPostProcessService.builder()
 				.viewsRepo(context.getViewsRepo())
 				.documentsCollection(context.getDocumentsCollection())
+				.downloadFileProxyService(context.getDownloadFileProxyService())
 				.build();
 		return postProcessService.postProcess(ADProcessPostProcessRequest.builder()
 				.viewId(getViewId())

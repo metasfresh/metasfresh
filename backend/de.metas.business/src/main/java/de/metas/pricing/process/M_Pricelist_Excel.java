@@ -9,7 +9,6 @@ import de.metas.process.JavaProcess;
 import de.metas.process.Param;
 import de.metas.process.ProcessExecutionResult;
 import de.metas.process.ProcessInfo;
-import de.metas.report.ReportResultData;
 import de.metas.report.server.OutputType;
 
 /*
@@ -66,7 +65,7 @@ public class M_Pricelist_Excel extends JavaProcess
 				.executeSync()
 				.getResult();
 
-		getProcessInfo().getResult().setReportData(result.getReportData());
+		getProcessInfo().getResult().setReportData(result.getSingleReportData());
 
 		return MSG_OK;
 	}

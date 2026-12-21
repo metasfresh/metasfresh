@@ -1180,6 +1180,33 @@ public class HUTransformServiceTests
 	}
 
 	@Test
+	public void husToNewSingleCU_twoUnreservedPieces_oneCUOfTheSum()
+	{
+		final LUTUProducerDestinationTestSupport data = testsBase.getData();
+
+		final I_M_HU piece1 = testsBase.createStandaloneSaladCU(FOUR);
+		final I_M_HU piece2 = testsBase.createStandaloneSaladCU(FOUR);
+
+		final HUsToNewCUsRequest request = HUsToNewCUsRequest.builder()
+				.sourceHU(piece1)
+				.sourceHU(piece2)
+				.productId(data.helper.pSaladProductId)
+				.qtyCU(Quantity.of(FIVE, data.helper.uomKg))
+				.build();
+
+		final I_M_HU singleCU = huTransformService.husToNewSingleCU(request);
+
+		assertThat(singleCU).isTopLevelHU();
+		assertThat(singleCU).hasStorage(data.helper.pSaladProductId, Quantity.of(FIVE, data.helper.uomKg));
+		assertThat(singleCU.getHUStatus()).isEqualTo(X_M_HU.HUSTATUS_Active);
+		assertThat(IHandlingUnitsBL.extractLocatorIdOrNull(singleCU)).isEqualTo(testsBase.getStandaloneCUMasterData().locatorId);
+		assertThat(singleCU.getC_BPartner_ID()).isEqualTo(testsBase.getStandaloneCUMasterData().bpartnerId.getRepoId());
+		assertThat(singleCU.getC_BPartner_Location_ID()).isEqualTo(testsBase.getStandaloneCUMasterData().bpartnerLocationId);
+
+		assertThat(piece2).hasStorage(data.helper.pSaladProductId, Quantity.of(THREE, data.helper.uomKg));
+	}
+
+	@Test
 	public void husToNewCUs_with_aggregate_source_HU_partial_TU()
 	{
 		final LUTUProducerDestinationTestSupport data = testsBase.getData();
@@ -1810,6 +1837,69 @@ public class HUTransformServiceTests
 		Assertions.assertThat(handlingUnitsBL.getTopLevelParent(realTU).getM_HU_ID()).as("TU is under the new LU").isEqualTo(newLU.getM_HU_ID());
 		Assertions.assertThat(countTUs(newLU)).as("TUs on new LU").isEqualTo(1);
 		Assertions.assertThat(countTUs(sourceLU)).as("TUs remaining on source LU").isEqualTo(1);
+	}
+
+	/**
+	 * Pre-check of the HU consolidation: a real TU without partner on a pallet of partner P, target pallet without partner, item bound to P only.
+	 * The move accepts it (partner resolved from the source pallet), so the pre-check must not refuse it.
+	 */
+	@Test
+	public void isTUAttachableToExistingLU_realTUOnPartnerPallet_itemBoundToPartnerOnly_likeTheMove()
+	{
+		SpringContextHolder.registerJUnitBean(new DistributionNetworkRepository());
+		final BPartnerId partnerP = createBPartner("Customer");
+		final PalletFixture fixture = createPalletFixture(partnerP);
+		final I_M_HU sourceLU = createPallet(fixture, partnerP, null, 1);
+		final I_M_HU realTU = createStandaloneTU(fixture);
+		huTransformService.tuToExistingLU(realTU, QtyTU.ONE, sourceLU);
+		final I_M_HU targetLU = createPallet(fixture, null, null, 1);
+		Assertions.assertThat(handlingUnitsBL.getTopLevelParent(realTU).getM_HU_ID()).as("guard: TU on source pallet").isEqualTo(sourceLU.getM_HU_ID());
+
+		Assertions.assertThat(huTransformService.isTUAttachableToExistingLU(realTU, targetLU)).as("pre-check").isTrue();
+
+		huTransformService.tuToExistingLU(realTU, QtyTU.ONE, targetLU); // the move accepts it
+		Assertions.assertThat(handlingUnitsBL.getTopLevelParent(realTU).getM_HU_ID()).as("TU is under the target LU").isEqualTo(targetLU.getM_HU_ID());
+	}
+
+	/**
+	 * Same for a new pallet: {@code tuToNewLU} accepts the TU (see {@link #tuToNewLU_realTUOnPartnerPallet_itemBoundToPartnerOnly_works()}), so the pre-check must too.
+	 */
+	@Test
+	public void isTUAttachableToNewLU_realTUOnPartnerPallet_itemBoundToPartnerOnly_likeTheMove()
+	{
+		SpringContextHolder.registerJUnitBean(new DistributionNetworkRepository());
+		final BPartnerId partnerP = createBPartner("Customer");
+		final PalletFixture fixture = createPalletFixture(partnerP);
+		final I_M_HU sourceLU = createPallet(fixture, partnerP, null, 1);
+		final I_M_HU realTU = createStandaloneTU(fixture);
+		huTransformService.tuToExistingLU(realTU, QtyTU.ONE, sourceLU);
+		final HuPackingInstructionsId luPIId = HuPackingInstructionsId.ofRepoId(fixture.piLU.getM_HU_PI_ID());
+
+		Assertions.assertThat(huTransformService.isTUAttachableToNewLU(luPIId, realTU)).as("pre-check").isTrue();
+		Assertions.assertThat(huTransformService.tuToNewLU(realTU, QtyTU.ONE, luPIId).getLURecords()).as("the move accepts it").hasSize(1);
+	}
+
+	/**
+	 * Negative counterpart of the two pre-check tests above: the crate sits on a pallet of partner Q, the item is bound to partner P only,
+	 * so neither a new pallet nor an existing pallet without partner takes it, and the pre-check must say so.
+	 */
+	@Test
+	public void isTUAttachableTo_realTUOnOtherPartnersPallet_itemBoundToPartnerPOnly_refused()
+	{
+		SpringContextHolder.registerJUnitBean(new DistributionNetworkRepository());
+		final BPartnerId partnerP = createBPartner("Customer P");
+		final BPartnerId partnerQ = createBPartner("Customer Q");
+		final PalletFixture fixture = createPalletFixture(partnerP);
+		final I_M_HU sourceLU = createPallet(fixture, partnerP, null, 1);
+		final I_M_HU realTU = createStandaloneTU(fixture);
+		huTransformService.tuToExistingLU(realTU, QtyTU.ONE, sourceLU);
+		sourceLU.setC_BPartner_ID(partnerQ.getRepoId()); // the pallet the crate sits on belongs to Q now
+		saveRecord(sourceLU);
+		final I_M_HU targetLU = createPallet(fixture, null, null, 1);
+
+		Assertions.assertThat(huTransformService.isTUAttachableToExistingLU(realTU, targetLU)).as("existing LU").isFalse();
+		Assertions.assertThat(huTransformService.isTUAttachableToNewLU(HuPackingInstructionsId.ofRepoId(fixture.piLU.getM_HU_PI_ID()), realTU)).as("new LU").isFalse();
+		Assertions.assertThatThrownBy(() -> huTransformService.tuToExistingLU(realTU, QtyTU.ONE, targetLU)).as("the move refuses too").isInstanceOf(org.adempiere.exceptions.AdempiereException.class);
 	}
 
 	/**

@@ -702,7 +702,7 @@ public class CT_Send_StepDef
 				.getResult();
 		result.propagateErrorIfAny();
 
-		final JsonNode stops = JsonObjectMapperHolder.sharedJsonObjectMapper().readTree(result.getReportDataResource().getInputStream());
+		final JsonNode stops = JsonObjectMapperHolder.sharedJsonObjectMapper().readTree(result.getSingleReportDataResource().getInputStream());
 		assertThat(stops.isArray()).as("outbound JSON of %s is an array of stops: %s", sendIdentifier, stops).isTrue();
 		return stops;
 	}

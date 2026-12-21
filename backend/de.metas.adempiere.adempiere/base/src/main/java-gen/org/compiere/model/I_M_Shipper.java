@@ -1,5 +1,6 @@
 package org.compiere.model;
 
+import java.math.BigDecimal;
 import javax.annotation.Nullable;
 import org.adempiere.model.ModelColumn;
 
@@ -119,6 +120,29 @@ public interface I_M_Shipper
 	String COLUMNNAME_Description = "Description";
 
 	/**
+	 * Set Document Copies.
+	 * Number of copies to be printed. (Can be overwritten in the Print Format tab in the Business Partner window)
+	 *
+	 * <br>Type: Quantity
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setDocumentCopies (@Nullable BigDecimal DocumentCopies);
+
+	/**
+	 * Get Document Copies.
+	 * Number of copies to be printed. (Can be overwritten in the Print Format tab in the Business Partner window)
+	 *
+	 * <br>Type: Quantity
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	BigDecimal getDocumentCopies();
+
+	ModelColumn<I_M_Shipper, Object> COLUMN_DocumentCopies = new ModelColumn<>(I_M_Shipper.class, "DocumentCopies", null);
+	String COLUMNNAME_DocumentCopies = "DocumentCopies";
+
+	/**
 	 * Set Internal Name.
 	 * Generally used to give records a name that can be safely referenced from code.
 	 *
@@ -232,6 +256,27 @@ public interface I_M_Shipper
 
 	ModelColumn<I_M_Shipper, Object> COLUMN_IsDefault = new ModelColumn<>(I_M_Shipper.class, "IsDefault", null);
 	String COLUMNNAME_IsDefault = "IsDefault";
+
+	/**
+	 * Set Lead time (days).
+	 *
+	 * <br>Type: Integer
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setLeadTimeDays (int LeadTimeDays);
+
+	/**
+	 * Get Lead time (days).
+	 *
+	 * <br>Type: Integer
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	int getLeadTimeDays();
+
+	ModelColumn<I_M_Shipper, Object> COLUMN_LeadTimeDays = new ModelColumn<>(I_M_Shipper.class, "LeadTimeDays", null);
+	String COLUMNNAME_LeadTimeDays = "LeadTimeDays";
 
 	/**
 	 * Set Shipper.

@@ -2198,6 +2198,85 @@ public interface I_C_Order
 	String COLUMNNAME_IsInvoiced = "IsInvoiced";
 
 	/**
+	 * Set Cancelled.
+	 * Indicates whether the order has been cancelled.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: true (lazy loading)
+	 * @deprecated Please don't use it because this is a virtual column
+	 */
+	@Deprecated
+	void setIsOrderCancelled (boolean IsOrderCancelled);
+
+	/**
+	 * Get Cancelled.
+	 * Indicates whether the order has been cancelled.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: true (lazy loading)
+	 * @deprecated Please don't use it because this is a lazy loading column and it might affect the performances
+	 */
+	@Deprecated
+	boolean isOrderCancelled();
+
+	ModelColumn<I_C_Order, Object> COLUMN_IsOrderCancelled = new ModelColumn<>(I_C_Order.class, "IsOrderCancelled", null);
+	String COLUMNNAME_IsOrderCancelled = "IsOrderCancelled";
+
+	/**
+	 * Set Fully Invoiced.
+	 * Indicates whether the order has been fully invoiced.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: true (lazy loading)
+	 * @deprecated Please don't use it because this is a virtual column
+	 */
+	@Deprecated
+	void setIsOrderFullyInvoiced (boolean IsOrderFullyInvoiced);
+
+	/**
+	 * Get Fully Invoiced.
+	 * Indicates whether the order has been fully invoiced.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: true (lazy loading)
+	 * @deprecated Please don't use it because this is a lazy loading column and it might affect the performances
+	 */
+	@Deprecated
+	boolean isOrderFullyInvoiced();
+
+	ModelColumn<I_C_Order, Object> COLUMN_IsOrderFullyInvoiced = new ModelColumn<>(I_C_Order.class, "IsOrderFullyInvoiced", null);
+	String COLUMNNAME_IsOrderFullyInvoiced = "IsOrderFullyInvoiced";
+
+	/**
+	 * Set PO reference is customer's order no..
+	 * The PO reference is the customer's own order number (EDI RFF+ON);
+ otherwise it is our order number (RFF+VN).
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsPOReferenceBuyerOrderNo (boolean IsPOReferenceBuyerOrderNo);
+
+	/**
+	 * Get PO reference is customer's order no..
+	 * The PO reference is the customer's own order number (EDI RFF+ON);
+ otherwise it is our order number (RFF+VN).
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isPOReferenceBuyerOrderNo();
+
+	ModelColumn<I_C_Order, Object> COLUMN_IsPOReferenceBuyerOrderNo = new ModelColumn<>(I_C_Order.class, "IsPOReferenceBuyerOrderNo", null);
+	String COLUMNNAME_IsPOReferenceBuyerOrderNo = "IsPOReferenceBuyerOrderNo";
+
+	/**
 	 * Set Pre-Advice Required.
 	 *
 	 * <br>Type: YesNo

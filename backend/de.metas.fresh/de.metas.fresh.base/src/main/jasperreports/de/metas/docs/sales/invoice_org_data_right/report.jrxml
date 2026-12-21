@@ -87,6 +87,17 @@
 				<connectionExpression><![CDATA[$P{REPORT_CONNECTION}]]></connectionExpression>
 				<subreportExpression><![CDATA["de/metas/docs/sales/invoice_org_data_right/report_description.jasper"]]></subreportExpression>
 			</subreport>
+			<subreport isUsingCache="true">
+				<reportElement positionType="Float" key="subreport-destination" x="56" y="306" width="410" height="1" uuid="8f4da153-6e70-4c9d-8b44-3d4e5f607182"/>
+				<subreportParameter name="ad_language">
+					<subreportParameterExpression><![CDATA[$P{ad_language}]]></subreportParameterExpression>
+				</subreportParameter>
+				<subreportParameter name="RECORD_ID">
+					<subreportParameterExpression><![CDATA[$P{RECORD_ID}]]></subreportParameterExpression>
+				</subreportParameter>
+				<connectionExpression><![CDATA[$P{REPORT_CONNECTION}]]></connectionExpression>
+				<subreportExpression><![CDATA["de/metas/docs/sales/invoice_org_data_right/report_destination.jasper"]]></subreportExpression>
+			</subreport>
 		</band>
 	</title>
 	<detail>

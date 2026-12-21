@@ -80,17 +80,22 @@ public class M_Shipper_StepDef
 	 *   <b>PickupTimeTo</b> — (optional) defaults to 17:00<br>
 	 *   <b>InternalName</b> — (optional)<br>
 	 *   <b>ShipperGateway</b> — (optional)<br>
+	 *   <b>TrackingURL</b> — (optional)<br>
 	 *   <b>IsApiCarrierAdvise</b> — (optional)<br>
 	 *   <b>IsCreateDeliveryPlanning</b> — (optional)<br>
 	 *   <b>PriorityRule</b> — (optional) the shipper's priority rule code (1=Urgent, 3=High, 5=Medium,
 	 *     7=Low, 9=Minor); left empty (the AD column default) when omitted<br>
 	 *   <b>OrderTransmissionStartTime</b>, <b>OrderCutOffTime</b> — (optional) start of the order transmission and order cut-off, time of day {@code HH:mm}<br>
+	 *   <b>DocumentCopies</b> — (optional) number of delivery-note copies printed for shipments with this
+	 *     shipper; 0 means "print nothing"; left NULL (fall back to the partner / doc-type copies) when omitted<br>
+	 *   <b>LeadTimeDays</b> — (optional) the shipper's lead time in working days (Mon-Fri); opts the shipper's
+	 *     orders into the lead-time preparation-date calc; left NULL (no calc) when omitted<br>
 	 * @cucumber.depends StepDefData: M_Shipper_StepDefData
 	 * @cucumber.example
 	 * <pre>
 	 * And contains M_Shippers
-	 *   | Identifier | PriorityRule |
-	 *   | express    | 1            |
+	 *   | Identifier | PriorityRule | DocumentCopies |
+	 *   | express    | 1            | 3              |
 	 * </pre>
 	 */
 	@And("contains M_Shippers")
@@ -131,6 +136,10 @@ public class M_Shipper_StepDef
 				.map(StringUtils::trimBlankToNull)
 				.ifPresent(record::setShipperGateway);
 
+		row.getAsOptionalString(I_M_Shipper.COLUMNNAME_TrackingURL)
+				.map(StringUtils::trimBlankToNull)
+				.ifPresent(record::setTrackingURL);
+
 		row.getAsOptionalBoolean(I_M_Shipper.COLUMNNAME_IsApiCarrierAdvise)
 				.ifPresent(record::setIsApiCarrierAdvise);
 
@@ -142,6 +151,12 @@ public class M_Shipper_StepDef
 				.ifPresent(record::setPriorityRule);
 		row.getAsOptionalLocalTime(I_M_Shipper.COLUMNNAME_OrderTransmissionStartTime).map(M_Shipper_StepDef::toTimeOfDay).ifPresent(record::setOrderTransmissionStartTime);
 		row.getAsOptionalLocalTime(I_M_Shipper.COLUMNNAME_OrderCutOffTime).map(M_Shipper_StepDef::toTimeOfDay).ifPresent(record::setOrderCutOffTime);
+
+		row.getAsOptionalBigDecimal(I_M_Shipper.COLUMNNAME_DocumentCopies)
+				.ifPresent(record::setDocumentCopies);
+
+		row.getAsOptionalInt(I_M_Shipper.COLUMNNAME_LeadTimeDays)
+				.ifPresent(record::setLeadTimeDays);
 
 		InterfaceWrapperHelper.save(record);
 
@@ -160,6 +175,9 @@ public class M_Shipper_StepDef
 	 *     7=Low, 9=Minor)<br>
 	 *   <b>ShipperGateway</b> — (optional) the shipper's gateway, e.g. {@code connecttransport} for a Connect-Transport shipper<br>
 	 *   <b>OrderTransmissionStartTime</b>, <b>OrderCutOffTime</b> — (optional) start of the order transmission and order cut-off, time of day {@code HH:mm}<br>
+	 *   <b>LeadTimeDays</b> — (optional) the shipper's lead time in working days (Mon-Fri); setting it on an
+	 *     already-known shipper models the *Lieferweg* window gaining a lead time later, without re-saving
+	 *     any order that already references the shipper<br>
 	 * @cucumber.depends StepDefData: M_Shipper_StepDefData
 	 * @cucumber.example
 	 * <pre>
@@ -186,6 +204,9 @@ public class M_Shipper_StepDef
 				.ifPresent(record::setShipperGateway);
 		row.getAsOptionalLocalTime(I_M_Shipper.COLUMNNAME_OrderTransmissionStartTime).map(M_Shipper_StepDef::toTimeOfDay).ifPresent(record::setOrderTransmissionStartTime);
 		row.getAsOptionalLocalTime(I_M_Shipper.COLUMNNAME_OrderCutOffTime).map(M_Shipper_StepDef::toTimeOfDay).ifPresent(record::setOrderCutOffTime);
+
+		row.getAsOptionalInt(I_M_Shipper.COLUMNNAME_LeadTimeDays)
+				.ifPresent(record::setLeadTimeDays);
 
 		InterfaceWrapperHelper.save(record);
 

@@ -184,6 +184,62 @@ public class BPartnerBL_RetrieveContactOrNullTests
 		assertThat(result.getName()).isEqualTo("C");
 	}
 
+	/** Reference case: the alphabetically-first contact at the location is inactive, no contact is flagged default. */
+	@Test
+	public void retrieveBillContact_referenceCase_alphabeticallyFirstInactive_returnsActive()
+	{
+		userRecordCreator().name("contactA_inactive").bpartnerLocationId(bpartnerLocationId).active(false).createAndSave();
+		userRecordCreator().name("contactB_active").bpartnerLocationId(bpartnerLocationId).createAndSave();
+		userRecordCreator().name("contactC_inactive").bpartnerLocationId(bpartnerLocationId).active(false).createAndSave();
+		userRecordCreator().name("contactD_inactive").bpartnerLocationId(bpartnerLocationId).active(false).createAndSave();
+		userRecordCreator().name("contactE_inactive_noLocation").active(false).createAndSave();
+
+		final User result = invokeMethodUnderTest();
+
+		assertThat(result).isNotNull();
+		assertThat(result.getName()).isEqualTo("contactB_active");
+	}
+
+	@Test
+	public void retrieveBillContact_onlyBillToDefaultIsInactive_returnsNextActive()
+	{
+		userRecordCreator().name("A").bpartnerLocationId(bpartnerLocationId).createAndSave();
+		userRecordCreator().name("B").bpartnerLocationId(bpartnerLocationId).billToDefaultContact(true).active(false).createAndSave();
+
+		final User result = invokeMethodUnderTest();
+
+		assertThat(result).isNotNull();
+		assertThat(result.getName()).isEqualTo("A");
+	}
+
+	/** Same request shape as M_InOutLine_Handler / M_InventoryLine_Handler: no contactType. */
+	@Test
+	public void retrieveContact_handlerShapedRequest_noContactType_skipsInactive()
+	{
+		// the inactive contact is created last, so it is the last one iterated (and thus the "type match" when no contactType is given)
+		userRecordCreator().name("A_active").bpartnerLocationId(bpartnerLocationId).createAndSave();
+		userRecordCreator().name("B_inactive").bpartnerLocationId(bpartnerLocationId).active(false).createAndSave();
+
+		final User result = bPartnerBL.retrieveContactOrNull(RetrieveContactRequest.builder()
+				.bpartnerId(bpartnerId)
+				.bPartnerLocationId(bpartnerLocationId)
+				.build());
+
+		assertThat(result).isNotNull();
+		assertThat(result.getName()).isEqualTo("A_active");
+	}
+
+	@Test
+	public void retrieveBillContact_allInactive_returnsNull()
+	{
+		userRecordCreator().name("A").bpartnerLocationId(bpartnerLocationId).active(false).createAndSave();
+		userRecordCreator().name("B").active(false).createAndSave();
+
+		final User result = invokeMethodUnderTest();
+
+		assertThat(result).isNull();
+	}
+
 	private BPartnerBL_RetrieveContactOrNullTests.UserRecordCreator.UserRecordCreatorBuilder userRecordCreator()
 	{
 		final BPartnerBL_RetrieveContactOrNullTests.UserRecordCreator.UserRecordCreatorBuilder builder = UserRecordCreator
@@ -203,7 +259,8 @@ public class BPartnerBL_RetrieveContactOrNullTests
 				@Nullable BPartnerLocationId bpartnerLocationId,
 				@NonNull String name,
 				boolean defaultContact,
-				boolean billToDefaultContact)
+				boolean billToDefaultContact,
+				@Nullable Boolean active)
 		{
 			userRecord = newInstance(I_AD_User.class);
 			userRecord.setC_BPartner_ID(bpartnerId.getRepoId());
@@ -214,6 +271,7 @@ public class BPartnerBL_RetrieveContactOrNullTests
 			userRecord.setName(name);
 			userRecord.setIsDefaultContact(defaultContact);
 			userRecord.setIsBillToContact_Default(billToDefaultContact);
+			userRecord.setIsActive(active == null || active);
 			saveRecord(userRecord);
 		}
 

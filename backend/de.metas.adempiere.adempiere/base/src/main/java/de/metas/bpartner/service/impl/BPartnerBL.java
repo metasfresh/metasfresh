@@ -42,7 +42,9 @@ import de.metas.bpartner.service.IBPartnerAware;
 import de.metas.bpartner.service.IBPartnerBL;
 import de.metas.bpartner.service.IBPartnerBL.RetrieveContactRequest.ContactType;
 import de.metas.bpartner.service.IBPartnerDAO;
+import de.metas.cache.CCache;
 import de.metas.common.util.StringUtils;
+import de.metas.document.DocTypeId;
 import de.metas.greeting.GreetingId;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.Language;
@@ -61,6 +63,7 @@ import de.metas.tax.api.VATIdentifier;
 import de.metas.user.User;
 import de.metas.user.UserId;
 import de.metas.user.UserRepository;
+import de.metas.user.api.IUserDAO;
 import de.metas.util.Check;
 import de.metas.util.Services;
 import lombok.NonNull;
@@ -82,6 +85,7 @@ import javax.annotation.Nullable;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
@@ -102,6 +106,13 @@ public class BPartnerBL implements IBPartnerBL
 	private final UserRepository userRepository;
 	private final IBPGroupDAO bpGroupDAO;
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+	/** {@code C_BPartner.SO_DocTypeTarget_ID} by partner; avoids re-loading the partner for every caller of a bulk process */
+	private final CCache<BPartnerId, Optional<DocTypeId>> salesOrderDocTypeIdCache = CCache.<BPartnerId, Optional<DocTypeId>>builder()
+			.cacheName(BPartnerBL.class.getSimpleName() + "#salesOrderDocTypeId")
+			.tableName(I_C_BPartner.Table_Name)
+			.build();
+
+	private final IUserDAO userDAO = Services.get(IUserDAO.class);
 
 	public BPartnerBL()
 	{
@@ -123,6 +134,14 @@ public class BPartnerBL implements IBPartnerBL
 	public I_C_BPartner getById(@NonNull final BPartnerId bpartnerId)
 	{
 		return bpartnersRepo.getById(bpartnerId);
+	}
+
+	@Override
+	public Optional<DocTypeId> getSalesOrderDocTypeId(@NonNull final BPartnerId bpartnerId)
+	{
+		return salesOrderDocTypeIdCache.getOrLoad(
+				bpartnerId,
+				() -> Optional.ofNullable(DocTypeId.ofRepoIdOrNull(getById(bpartnerId).getSO_DocTypeTarget_ID())));
 	}
 
 	@Override
@@ -229,6 +248,76 @@ public class BPartnerBL implements IBPartnerBL
 		final String trxName = InterfaceWrapperHelper.getTrxName(bpartner);
 		final org.compiere.model.I_AD_User userPO = retrieveShipContact(ctx, bPartnerId, trxName);
 		return InterfaceWrapperHelper.create(userPO, I_AD_User.class);
+	}
+
+	@Override
+	public boolean isActiveContact(@NonNull final UserId contactId)
+	{
+		final I_AD_User contact = userDAO.retrieveUserOrNull(Env.getCtx(), contactId.getRepoId());
+		return contact != null && contact.isActive();
+	}
+
+	@Override
+	public List<I_AD_User> retrieveActiveContacts(@NonNull final I_C_BPartner bpartner)
+	{
+		return bpartnersRepo.retrieveContacts(bpartner)
+				.stream()
+				.filter(I_AD_User::isActive)
+				.collect(ImmutableList.toImmutableList());
+	}
+
+	@Override
+	public boolean isEMailOfInactiveContactOrLocationOnly(@NonNull final BPartnerId bpartnerId, @Nullable final String eMail)
+	{
+		final String normalizedEMail = normalizeEMail(eMail);
+		if (normalizedEMail == null)
+		{
+			return false;
+		}
+
+		boolean inactiveMatch = false;
+		boolean activeMatch = false;
+
+		for (final I_AD_User contact : bpartnersRepo.retrieveContacts(bpartnerId))
+		{
+			if (normalizedEMail.equals(normalizeEMail(contact.getEMail())))
+			{
+				if (contact.isActive())
+				{
+					activeMatch = true;
+				}
+				else
+				{
+					inactiveMatch = true;
+				}
+			}
+		}
+
+		for (final I_C_BPartner_Location location : bpartnersRepo.retrieveBPartnerLocations(bpartnerId, true))
+		{
+			if (normalizedEMail.equals(normalizeEMail(location.getEMail())))
+			{
+				if (location.isActive())
+				{
+					activeMatch = true;
+				}
+				else
+				{
+					inactiveMatch = true;
+				}
+			}
+		}
+
+		final boolean partnerMatch = normalizedEMail.equals(normalizeEMail(bpartnersRepo.getById(bpartnerId).getEMail()));
+
+		return inactiveMatch && !activeMatch && !partnerMatch;
+	}
+
+	@Nullable
+	private static String normalizeEMail(@Nullable final String eMail)
+	{
+		final String trimmed = StringUtils.trimBlankToNull(eMail);
+		return trimmed != null ? trimmed.toLowerCase(Locale.ROOT) : null;
 	}
 
 	@Override
@@ -376,7 +465,10 @@ public class BPartnerBL implements IBPartnerBL
 	@Nullable
 	private I_AD_User retrieveUserForLoc(final Properties ctx, final int bPartnerId, final int bPartnerLocationId, final String trxName)
 	{
-		final List<I_AD_User> users = bpartnersRepo.retrieveContacts(ctx, bPartnerId, trxName);
+		final List<I_AD_User> users = bpartnersRepo.retrieveContacts(ctx, bPartnerId, trxName)
+				.stream()
+				.filter(I_AD_User::isActive)
+				.collect(ImmutableList.toImmutableList());
 
 		if (bPartnerLocationId > 0)
 		{
