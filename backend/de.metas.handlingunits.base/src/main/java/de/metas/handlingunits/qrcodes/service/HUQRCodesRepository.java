@@ -34,6 +34,10 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
+/**
+ * Repository Tables: M_HU_QRCode, M_HU_QRCode_Assignment
+ * Repository Cluster: HUQRCodesRepository
+ */
 @Repository
 public class HUQRCodesRepository
 {
@@ -173,6 +177,31 @@ public class HUQRCodesRepository
 				});
 	}
 
+	/**
+	 * Sets {@code IsActive='Y'} on the inactive {@code M_HU_QRCode_Assignment} rows linking the given QR code to the given HU,
+	 * so the QR code resolves to that HU again. Does nothing if no such row exists.
+	 */
+	public void reactivateAssignment(@NonNull final HUQRCode qrCode, @NonNull final HuId huId)
+	{
+		final I_M_HU_QRCode qrCodeRecord = getByUniqueId(qrCode.getId()).orElse(null);
+		if (qrCodeRecord == null)
+		{
+			return;
+		}
+
+		final List<I_M_HU_QRCode_Assignment> inactiveAssignments = queryBL.createQueryBuilder(I_M_HU_QRCode_Assignment.class)
+				.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_QRCode_ID, qrCodeRecord.getM_HU_QRCode_ID())
+				.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_ID, huId)
+				.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_IsActive, false)
+				.create()
+				.list();
+		for (final I_M_HU_QRCode_Assignment assignment : inactiveAssignments)
+		{
+			assignment.setIsActive(true);
+			InterfaceWrapperHelper.save(assignment);
+		}
+	}
+
 	public boolean isQRCodeAssignedToHU(@NonNull final HUQRCode qrCode, @NonNull final HuId huId)
 	{
 		return getHUAssignmentByQRCode(qrCode)
@@ -228,6 +257,20 @@ public class HUQRCodesRepository
 		return queryByHuId(huId)
 				.create()
 				.firstOptional(I_M_HU_QRCode.class)
+				.map(HUQRCodesRepository::toHUQRCode);
+	}
+
+	/**
+	 * Returns the QR code of the given HU's most recent {@code M_HU_QRCode_Assignment} row, whether that row is active or not.
+	 */
+	public Optional<HUQRCode> getLastQRCodeByHuIdIncludingInactive(@NonNull final HuId huId)
+	{
+		return queryBL.createQueryBuilder(I_M_HU_QRCode_Assignment.class)
+				.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_ID, huId)
+				.orderByDescending(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_QRCode_Assignment_ID)
+				.create()
+				.firstOptional(I_M_HU_QRCode_Assignment.class)
+				.map(assignment -> InterfaceWrapperHelper.load(assignment.getM_HU_QRCode_ID(), I_M_HU_QRCode.class))
 				.map(HUQRCodesRepository::toHUQRCode);
 	}
 
@@ -296,24 +339,9 @@ public class HUQRCodesRepository
 	@NonNull
 	public List<HUQRCodeAssignment> getHUAssignmentsByQRCode(@NonNull final Collection<HUQRCode> huQRCodes)
 	{
-		if (huQRCodes.isEmpty())
-		{
-			return ImmutableList.of();
-		}
+		final List<HUQRCodeAssignment> huQrCodeAssignments = getHUAssignmentsByQRCodeIfExist(huQRCodes);
 
-		final Set<String> qrCodeIds = huQRCodes.stream()
-				.map(HUQRCode::getId)
-				.map(HUQRCodeUniqueId::getAsString)
-				.collect(ImmutableSet.toImmutableSet());
-
-		final ImmutableList<I_M_HU_QRCode> huQrCodes = queryBL.createQueryBuilder(I_M_HU_QRCode.class)
-				.addOnlyActiveRecordsFilter()
-				.addInArrayFilter(I_M_HU_QRCode.COLUMNNAME_UniqueId, qrCodeIds)
-				.create()
-				.listImmutable(I_M_HU_QRCode.class);
-
-		final List<HUQRCodeAssignment> huQrCodeAssignments = toHUQRCodeAssignment(huQrCodes).collect(ImmutableList.toImmutableList());
-
+		final Set<String> qrCodeIds = toUniqueIdStrings(huQRCodes);
 		if (qrCodeIds.size() != huQrCodeAssignments.size())
 		{
 			throw new AdempiereException("HuQRCodeAssignment not found for some of the QRCodes!")
@@ -322,6 +350,33 @@ public class HUQRCodesRepository
 					.setParameter("qrCodeIds", qrCodeIds);
 		}
 		return huQrCodeAssignments;
+	}
+
+	/** Like {@link #getHUAssignmentsByQRCode(Collection)}, but skips a QR code without an assignment instead of failing. */
+	@NonNull
+	public List<HUQRCodeAssignment> getHUAssignmentsByQRCodeIfExist(@NonNull final Collection<HUQRCode> huQRCodes)
+	{
+		if (huQRCodes.isEmpty())
+		{
+			return ImmutableList.of();
+		}
+
+		final ImmutableList<I_M_HU_QRCode> huQrCodes = queryBL.createQueryBuilder(I_M_HU_QRCode.class)
+				.addOnlyActiveRecordsFilter()
+				.addInArrayFilter(I_M_HU_QRCode.COLUMNNAME_UniqueId, toUniqueIdStrings(huQRCodes))
+				.create()
+				.listImmutable(I_M_HU_QRCode.class);
+
+		return toHUQRCodeAssignment(huQrCodes).collect(ImmutableList.toImmutableList());
+	}
+
+	@NonNull
+	private static Set<String> toUniqueIdStrings(@NonNull final Collection<HUQRCode> huQRCodes)
+	{
+		return huQRCodes.stream()
+				.map(HUQRCode::getId)
+				.map(HUQRCodeUniqueId::getAsString)
+				.collect(ImmutableSet.toImmutableSet());
 	}
 
 	@NonNull

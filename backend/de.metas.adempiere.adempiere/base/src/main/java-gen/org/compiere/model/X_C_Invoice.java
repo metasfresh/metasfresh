@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_C_Invoice extends org.compiere.model.PO implements I_C_Invoice, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -391288279L;
+	private static final long serialVersionUID = -1698724033L;
 
     /** Standard Constructor */
     public X_C_Invoice (final Properties ctx, final int C_Invoice_ID, @Nullable final String trxName)
@@ -135,6 +135,18 @@ public class X_C_Invoice extends org.compiere.model.PO implements I_C_Invoice, o
 	public java.lang.String getBPartnerAddress() 
 	{
 		return get_ValueAsString(COLUMNNAME_BPartnerAddress);
+	}
+
+	@Override
+	public void setBuyerVATaxID (final @Nullable java.lang.String BuyerVATaxID)
+	{
+		set_Value (COLUMNNAME_BuyerVATaxID, BuyerVATaxID);
+	}
+
+	@Override
+	public java.lang.String getBuyerVATaxID() 
+	{
+		return get_ValueAsString(COLUMNNAME_BuyerVATaxID);
 	}
 
 	@Override
@@ -598,6 +610,18 @@ public class X_C_Invoice extends org.compiere.model.PO implements I_C_Invoice, o
 	}
 
 	@Override
+	public void setCreateDta (final @Nullable java.lang.String CreateDta)
+	{
+		set_Value (COLUMNNAME_CreateDta, CreateDta);
+	}
+
+	@Override
+	public java.lang.String getCreateDta() 
+	{
+		return get_ValueAsString(COLUMNNAME_CreateDta);
+	}
+
+	@Override
 	public void setCreateFrom (final @Nullable java.lang.String CreateFrom)
 	{
 		set_Value (COLUMNNAME_CreateFrom, CreateFrom);
@@ -676,6 +700,57 @@ public class X_C_Invoice extends org.compiere.model.PO implements I_C_Invoice, o
 	public java.sql.Timestamp getDatePrinted() 
 	{
 		return get_ValueAsTimestamp(COLUMNNAME_DatePrinted);
+	}
+
+	@Override
+	public void setDeliverToAddress (final @Nullable java.lang.String DeliverToAddress)
+	{
+		set_Value (COLUMNNAME_DeliverToAddress, DeliverToAddress);
+	}
+
+	@Override
+	public java.lang.String getDeliverToAddress() 
+	{
+		return get_ValueAsString(COLUMNNAME_DeliverToAddress);
+	}
+
+	@Override
+	public org.compiere.model.I_C_Location getDeliverTo_Location()
+	{
+		return get_ValueAsPO(COLUMNNAME_DeliverTo_Location_ID, org.compiere.model.I_C_Location.class);
+	}
+
+	@Override
+	public void setDeliverTo_Location(final org.compiere.model.I_C_Location DeliverTo_Location)
+	{
+		set_ValueFromPO(COLUMNNAME_DeliverTo_Location_ID, org.compiere.model.I_C_Location.class, DeliverTo_Location);
+	}
+
+	@Override
+	public void setDeliverTo_Location_ID (final int DeliverTo_Location_ID)
+	{
+		if (DeliverTo_Location_ID < 1) 
+			set_Value (COLUMNNAME_DeliverTo_Location_ID, null);
+		else 
+			set_Value (COLUMNNAME_DeliverTo_Location_ID, DeliverTo_Location_ID);
+	}
+
+	@Override
+	public int getDeliverTo_Location_ID() 
+	{
+		return get_ValueAsInt(COLUMNNAME_DeliverTo_Location_ID);
+	}
+
+	@Override
+	public void setDeliverToName (final @Nullable java.lang.String DeliverToName)
+	{
+		set_Value (COLUMNNAME_DeliverToName, DeliverToName);
+	}
+
+	@Override
+	public java.lang.String getDeliverToName() 
+	{
+		return get_ValueAsString(COLUMNNAME_DeliverToName);
 	}
 
 	@Override

@@ -3,12 +3,16 @@ package de.metas.handlingunits.picking.job.repository;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.ImmutableSetMultimap;
 import de.metas.bpartner.BPartnerId;
 import de.metas.dao.ValueRestriction;
 import de.metas.document.DocumentNoFilter;
+import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.model.I_M_Picking_Job;
 import de.metas.handlingunits.model.I_M_Picking_Job_Line;
 import de.metas.handlingunits.model.I_M_Picking_Job_Step;
+import de.metas.handlingunits.model.I_M_Picking_Job_Step_PickedHU;
+import de.metas.handlingunits.picking.job.model.PickedHUsBySchedule;
 import de.metas.handlingunits.picking.job.model.PickingJob;
 import de.metas.handlingunits.picking.job.model.PickingJobDocStatus;
 import de.metas.handlingunits.picking.job.model.PickingJobId;
@@ -26,6 +30,7 @@ import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.IQueryFilter;
+import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.ad.dao.impl.InSubQueryFilter;
 import org.adempiere.service.ClientId;
 import org.adempiere.warehouse.WarehouseId;
@@ -36,6 +41,7 @@ import org.compiere.util.DB;
 import org.springframework.stereotype.Repository;
 
 import javax.annotation.Nullable;
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -213,6 +219,14 @@ public class PickingJobRepository
 			@NonNull final PickingJobLoaderSupportingServices loadingSupportServices)
 	{
 		final IQueryBuilder<I_M_Picking_Job> queryBuilder = queryBuilderDraftJobsByPickerId(ValueRestriction.equalsToOrNull(query.getPickerId()));
+
+		// A drafted job whose schedules were all delivered/closed has nothing left to pick, so it must not be offered as "already started".
+		// Applied here (not in queryBuilderDraftJobsByPickerId) because abort/unassign must still see such stranded drafts.
+		queryBuilder.addInSubQueryFilter(
+				I_M_Picking_Job.COLUMNNAME_M_Picking_Job_ID,
+				I_M_Picking_Job_Line.COLUMNNAME_M_Picking_Job_ID,
+				queryLinesWithSomethingToPick());
+
 		final Set<BPartnerId> onlyCustomerIds = query.getOnlyCustomerIds();
 		if (!onlyCustomerIds.isEmpty())
 		{
@@ -270,6 +284,30 @@ public class PickingJobRepository
 				.streamPickingJobReferences(pickingJobIds);
 	}
 
+	/**
+	 * Picking job lines whose shipment schedule still has something to pick.
+	 * Mirrors the "nothing left to pick" part of the "new orders" view {@code M_Packageable_V}: active, not processed, not closed,
+	 * and QtyToDeliver or QtyPickList greater than zero. (The view additionally filters on other dimensions, e.g. the customer's
+	 * SO credit status, which are out of scope for this launcher guard.)
+	 */
+	private IQuery<I_M_Picking_Job_Line> queryLinesWithSomethingToPick()
+	{
+		final IQueryBuilder<I_M_ShipmentSchedule> schedulesQueryBuilder = queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_Processed, false)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsClosed, false);
+		schedulesQueryBuilder.addCompositeQueryFilter()
+				.setJoinOr()
+				.addCompareFilter(I_M_ShipmentSchedule.COLUMNNAME_QtyToDeliver, CompareQueryFilter.Operator.GREATER, BigDecimal.ZERO)
+				.addCompareFilter(I_M_ShipmentSchedule.COLUMNNAME_QtyPickList, CompareQueryFilter.Operator.GREATER, BigDecimal.ZERO);
+		final IQuery<I_M_ShipmentSchedule> schedulesWithSomethingToPickQuery = schedulesQueryBuilder.create();
+
+		return queryBL.createQueryBuilder(I_M_Picking_Job_Line.class)
+				.addOnlyActiveRecordsFilter()
+				.addInSubQueryFilter(I_M_Picking_Job_Line.COLUMNNAME_M_ShipmentSchedule_ID, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID, schedulesWithSomethingToPickQuery)
+				.create();
+	}
+
 	public boolean hasDraftJobsUsingPickingSlot(
 			@NonNull final PickingSlotId pickingSlotId,
 			@Nullable final PickingJobId excludePickingJobId)
@@ -311,6 +349,53 @@ public class PickingJobRepository
 						step -> ShipmentScheduleId.ofRepoId(step.getM_ShipmentSchedule_ID()),
 						Collectors.mapping(step -> PickingJobId.ofRepoId(step.getM_Picking_Job_ID()),
 								Collectors.toList())));
+	}
+
+	/**
+	 * @return per shipment schedule the HUs that the active picking job steps of the schedule recorded as picked
+	 * ({@code M_Picking_Job_Step_PickedHU.Picked_HU_ID}); a schedule without any has no entry
+	 */
+	@NonNull
+	public PickedHUsBySchedule getPickedHuIdsByShipmentScheduleIds(@NonNull final Set<ShipmentScheduleId> shipmentScheduleIds)
+	{
+		if (shipmentScheduleIds.isEmpty())
+		{
+			return PickedHUsBySchedule.EMPTY;
+		}
+
+		final Map<PickingJobStepId, ShipmentScheduleId> scheduleIdByStepId = queryBL.createQueryBuilder(I_M_Picking_Job_Step.class)
+				.addOnlyActiveRecordsFilter()
+				.addInArrayFilter(I_M_Picking_Job_Step.COLUMNNAME_M_ShipmentSchedule_ID, shipmentScheduleIds)
+				.create()
+				.stream()
+				.collect(Collectors.toMap(
+						step -> PickingJobStepId.ofRepoId(step.getM_Picking_Job_Step_ID()),
+						step -> ShipmentScheduleId.ofRepoId(step.getM_ShipmentSchedule_ID())));
+		if (scheduleIdByStepId.isEmpty())
+		{
+			return PickedHUsBySchedule.EMPTY;
+		}
+
+		final ImmutableSetMultimap.Builder<ShipmentScheduleId, HuId> result = ImmutableSetMultimap.builder();
+		queryBL.createQueryBuilder(I_M_Picking_Job_Step_PickedHU.class)
+				.addOnlyActiveRecordsFilter()
+				.addInArrayFilter(I_M_Picking_Job_Step_PickedHU.COLUMNNAME_M_Picking_Job_Step_ID, scheduleIdByStepId.keySet())
+				.create()
+				.stream()
+				.forEach(pickedHU -> putPickedHuIfSet(result, scheduleIdByStepId, pickedHU));
+		return PickedHUsBySchedule.of(result.build());
+	}
+
+	private static void putPickedHuIfSet(
+			@NonNull final ImmutableSetMultimap.Builder<ShipmentScheduleId, HuId> result,
+			@NonNull final Map<PickingJobStepId, ShipmentScheduleId> scheduleIdByStepId,
+			@NonNull final I_M_Picking_Job_Step_PickedHU pickedHU)
+	{
+		final HuId huId = HuId.ofRepoIdOrNull(pickedHU.getPicked_HU_ID());
+		if (huId != null)
+		{
+			result.put(scheduleIdByStepId.get(PickingJobStepId.ofRepoId(pickedHU.getM_Picking_Job_Step_ID())), huId);
+		}
 	}
 
 	/**

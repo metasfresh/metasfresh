@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+import { expect } from '@playwright/test';
 import { test } from '../../playwright.config';
 import { ErrorToast } from './components/ErrorToast';
 
@@ -9,6 +11,75 @@ export const SLOW_ACTION_TIMEOUT = 20000;        // 20 seconds
 export const VERY_SLOW_ACTION_TIMEOUT = 40000;   // 40 seconds
 
 export const getPage = () => global.currentPage;
+
+/** A short token that is unique per call (time in base 36 plus 2 random bytes), for test-data names and values. */
+export const newUnique = () => `${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
+
+// Sysconfig rows the current test overwrote, each with its value from BEFORE the test's first overwrite of that row
+// (first previous value per name+clientId+orgId wins). Filled by Backend's sysconfig-writing calls; the page fixture
+// restores them after every test, also a failed one, so no spec needs its own afterEach.
+let sysconfigsToRestore = [];
+
+const isSameRow = (a, b) => a.name === b.name && a.clientId === b.clientId && a.orgId === b.orgId;
+
+// The backend resets these to their defaults on every master data request and reports their previous values too.
+const SCANNER_SYSCONFIG_PREFIX = 'mobileui.frontend.barcodeScanner.';
+
+/**
+ * Remembers the previous value of each row the request changed, so the page fixture can restore it after the test.
+ * Left out: a row the request wrote with the value it already had, and a barcode-scanner row the request did not
+ * write itself (the next master data request resets it again).
+ * @param {{previousSysconfigs?: Array<{name: string, value: ?string, clientId: number, orgId: number}>}} response as returned by the backend
+ * @param {Object<string, string>} [written] the sysconfigs the request wrote explicitly, by name
+ */
+export const rememberSysconfigsToRestore = ({ previousSysconfigs }, written) => {
+  const writtenByName = written ?? {};
+  const isChange = (previous) =>
+    previous.name in writtenByName
+      ? previous.value !== writtenByName[previous.name]
+      : !previous.name.startsWith(SCANNER_SYSCONFIG_PREFIX);
+  (previousSysconfigs ?? [])
+    .filter(isChange)
+    .filter((previous) => !sysconfigsToRestore.some((remembered) => isSameRow(remembered, previous)))
+    .forEach((previous) => sysconfigsToRestore.push(previous));
+};
+
+/** Returns the remembered values; they stay remembered until forgetSysconfigsToRestore, so a failed restore is retried. */
+export const getSysconfigsToRestore = () => [...sysconfigsToRestore];
+
+/** Forgets the remembered values; call only after the restore succeeded. */
+export const forgetSysconfigsToRestore = () => {
+  sysconfigsToRestore = [];
+};
+
+/**
+ * Selects the given grid rows: the first one with a plain click, the others with Ctrl/Cmd+click. Starting
+ * from the WebUI's default single-row selection it selects nothing else; rows that are already selected
+ * besides the first row are not deselected.
+ * The WebUI selects a table's first row by itself when the rows arrive, or when they change and no valid
+ * selection is left (frontend `reducers/tables.js`, `CREATE_TABLE` / `UPDATE_TABLE`). A plain click on the
+ * only selected row deselects it (frontend `Table.handleClick`), so the first row is clicked only when it is
+ * not selected yet.
+ *
+ * Use this for every row selection instead of a bare `row.click()`: a click on the auto-selected row
+ * deselects it, and retrying the click (`expect(...).toPass()`) only hides that.
+ *
+ * @param {import('@playwright/test').Locator[]} rows - visible grid rows (`tr[data-testid="table-row-<id>"]`)
+ */
+export async function selectRows(rows) {
+  expect(rows.length, 'selectRows needs at least one row').toBeGreaterThan(0);
+  const [firstRow, ...otherRows] = rows;
+  const isFirstRowSelected = await firstRow.evaluate((el) => el.classList.contains('row-selected'));
+  if (!isFirstRowSelected) {
+    await firstRow.click();
+  }
+  for (const row of otherRows) {
+    await row.click({ modifiers: ['ControlOrMeta'] });
+  }
+  for (const row of rows) {
+    await expect(row, 'every row must be selected').toHaveClass(/row-selected/);
+  }
+}
 
 /**
  * Waits for the next animation frame plus one timer turn, then sends a marker request from the

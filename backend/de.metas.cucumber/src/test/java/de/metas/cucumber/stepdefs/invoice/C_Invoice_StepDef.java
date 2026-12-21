@@ -60,6 +60,7 @@ import de.metas.document.DocTypeQuery;
 import de.metas.document.IDocTypeBL;
 import de.metas.document.engine.DocStatus;
 import de.metas.document.engine.IDocument;
+import de.metas.i18n.AdMessageKey;
 import de.metas.document.engine.IDocumentBL;
 import de.metas.externalsystem.ExternalSystemId;
 import de.metas.externalsystem.ExternalSystemRepository;
@@ -95,6 +96,7 @@ import de.metas.payment.paymentterm.repository.IPaymentTermRepository;
 import de.metas.user.UserId;
 import de.metas.util.Check;
 import de.metas.util.Services;
+import de.metas.util.StringUtils;
 import de.metas.util.collections.CollectionUtils;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
@@ -165,6 +167,15 @@ import static org.compiere.model.I_C_Invoice.COLUMNNAME_POReference;
 import static org.compiere.model.I_C_Invoice.COLUMNNAME_TotalLines;
 import static org.compiere.model.I_C_InvoiceLine.COLUMNNAME_C_InvoiceLine_ID;
 
+/**
+ * Step definitions for invoices ({@code C_Invoice}): creating, completing, reversing, loading and asserting them.
+ *
+ * <p><b>Gherkin usage example</b>:
+ * <pre>{@code
+ * And the invoice identified by invoice is reversed
+ * And the reversal of invoice invoice is identified by invoiceReversal
+ * }</pre>
+ */
 @RequiredArgsConstructor
 public class C_Invoice_StepDef
 {
@@ -257,6 +268,48 @@ public class C_Invoice_StepDef
 		}
 	}
 
+	/**
+	 * Runs the given document action on the invoice through the document engine and checks the resulting doc status.
+	 * Unlike {@code the invoice identified by ... is (completed|reversed|voided)}, the action and the expected status are free,
+	 * so it can pin e.g. that {@code VO} on a completed invoice ends in {@code RE}.
+	 * <p>
+	 * Example: {@code And the invoice identified by invoice is processed with DocAction VO expecting DocStatus RE}
+	 */
+	@And("^the invoice identified by (.*) is processed with DocAction (\\w+) expecting DocStatus (\\w+)$")
+	public void invoice_processed_with_docAction(
+			@NonNull final String invoiceIdentifier,
+			@NonNull final String docAction,
+			@NonNull final String expectedDocStatus)
+	{
+		final I_C_Invoice invoice = invoiceTable.get(invoiceIdentifier);
+		documentBL.processEx(invoice, docAction, expectedDocStatus);
+	}
+
+	/**
+	 * Asserts that completing the invoice is refused with the given AD_Message and leaves the invoice uncompleted.
+	 * The message must have its parameters filled in.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: C_Invoice_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And the invoice identified by invoice_1 cannot be completed because of error code C_Invoice_BuyerVATaxIDMissing
+	 * </pre>
+	 */
+	@And("^the invoice identified by (.*) cannot be completed because of error code (.*)$")
+	public void invoice_cannot_be_completed(@NonNull final String invoiceIdentifier, @NonNull final String errorCode)
+	{
+		final I_C_Invoice invoice = invoiceTable.get(invoiceIdentifier);
+
+		final AdempiereException exception = StepDefUtil.assertThrowsWithAdMessage(
+				() -> invoice_action(invoiceIdentifier, "completed"),
+				AdMessageKey.of(errorCode));
+		assertThat(exception.getMessage()).as("unresolved message parameter").doesNotContain("{0}");
+
+		InterfaceWrapperHelper.refresh(invoice);
+		assertThat(invoice.getDocStatus()).as("DocStatus of %s", invoiceIdentifier).isNotEqualTo(IDocument.STATUS_Completed);
+	}
+
 	@And("^the reversal of invoice (.*) is identified by (.*)$")
 	public void identify_reversal_invoice(
 			@NonNull final String invoiceIdentifier,
@@ -268,6 +321,32 @@ public class C_Invoice_StepDef
 		Check.assume(reversalId > 0, "Invoice {} must have a reversal", invoiceIdentifier);
 		final I_C_Invoice reversal = InterfaceWrapperHelper.load(reversalId, I_C_Invoice.class);
 		invoiceTable.putOrReplace(StepDefDataIdentifier.ofString(reversalIdentifier), reversal);
+	}
+
+	/**
+	 * Stores the ID and the document number of an already identified invoice in the {@link TestContext}, so that API requests can reference them as
+	 * {@code @idVariable@} and {@code @documentNoVariable@}. Needed for an invoice that no step can find by its invoice candidate, e.g. a reversal:
+	 * it and its original both end as {@code RE} and share the same invoice candidates.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   none (inline arguments: the invoice identifier, the ID variable name, the document-number variable name)
+	 * @cucumber.depends StepDefData: C_Invoice_StepDefData; for a reversal, step {@code the reversal of invoice ... is identified by ...} first
+	 * @cucumber.example
+	 * <pre>
+	 * And the reversal of invoice invoice is identified by reversal
+	 * And the ID and document number of invoice reversal are stored in the REST context as reversalInvoiceID and reversalDocNo
+	 * </pre>
+	 */
+	@And("^the ID and document number of invoice (.*) are stored in the REST context as (.*) and (.*)$")
+	public void store_invoice_in_rest_context(
+			@NonNull final String invoiceIdentifier,
+			@NonNull final String idVariableName,
+			@NonNull final String documentNoVariableName)
+	{
+		final I_C_Invoice invoice = invoiceTable.get(invoiceIdentifier);
+		restTestContext.setVariable(idVariableName, invoice.getC_Invoice_ID());
+		restTestContext.setVariable(documentNoVariableName, invoice.getDocumentNo());
 	}
 
 	@And("load C_Invoice:")
@@ -456,6 +535,37 @@ public class C_Invoice_StepDef
 
 		row.getAsOptionalString(COLUMNNAME_POReference)
 				.ifPresent(poReference -> softly.assertThat(invoice.getPOReference()).as("POReference for Identifier=%s", identifierStr).isEqualTo(poReference));
+
+		// buyer VAT snapshot, written at completion of an invoice with a tax-free intra-community line; the "null" token expects it empty
+		row.getAsOptionalString(I_C_Invoice.COLUMNNAME_BuyerVATaxID)
+				.ifPresent(expected -> softly.assertThat(StringUtils.trimBlankToNull(invoice.getBuyerVATaxID())).as("BuyerVATaxID for Identifier=%s", identifierStr).isEqualTo(DataTableUtil.nullToken2Null(expected)));
+		row.getAsOptionalString(I_C_Invoice.COLUMNNAME_DeliverToName)
+				.ifPresent(expected -> softly.assertThat(StringUtils.trimBlankToNull(invoice.getDeliverToName())).as("DeliverToName for Identifier=%s", identifierStr).isEqualTo(DataTableUtil.nullToken2Null(expected)));
+		row.getAsOptionalString(I_C_Invoice.COLUMNNAME_DeliverToAddress)
+				.ifPresent(expected -> {
+					final String actual = StringUtils.trimBlankToNull(invoice.getDeliverToAddress());
+					final String expectedPart = DataTableUtil.nullToken2Null(expected);
+					if (expectedPart == null)
+					{
+						softly.assertThat(actual).as("DeliverToAddress for Identifier=%s", identifierStr).isNull();
+					}
+					else
+					{
+						softly.assertThat(actual).as("DeliverToAddress for Identifier=%s", identifierStr).contains(expectedPart);
+					}
+				});
+		row.getAsOptionalIdentifier("DeliverTo_BPartnerLocation_ID")
+				.ifPresent(locationIdentifier -> {
+					if (locationIdentifier.isNullPlaceholder())
+					{
+						softly.assertThat(invoice.getDeliverTo_Location_ID()).as("DeliverTo_Location_ID for Identifier=%s", identifierStr).isLessThanOrEqualTo(0);
+					}
+					else
+					{
+						final I_C_BPartner_Location bpLocation = locationIdentifier.lookupNotNullIn(bPartnerLocationTable);
+						softly.assertThat(invoice.getDeliverTo_Location_ID()).as("DeliverTo_Location_ID for Identifier=%s", identifierStr).isEqualTo(bpLocation.getC_Location_ID());
+					}
+				});
 
 		row.getAsOptionalBoolean("processed")
 				.ifPresent(processed -> softly.assertThat(invoice.isProcessed()).as("Processed for Identifier=%s", identifierStr).isEqualTo(processed));
@@ -973,35 +1083,48 @@ public class C_Invoice_StepDef
 		restTestContext.setIntVariableFromRow(row, invoice::getC_Invoice_ID);
 	}
 
+	/**
+	 * Updates the given (typically still draft) invoices; only the columns that are present are changed.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (required) identifier of the invoice to update<br>
+	 *   <b>DateInvoiced</b> — (optional) the new invoice date<br>
+	 *   <b>Description</b> — (optional) the new invoice description<br>
+	 *   <b>POReference</b> — (optional) the new PO reference<br>
+	 *   <b>C_PaymentTerm_ID</b> — (optional, identifier-ref; falls back to the payment term's value) the new payment term<br>
+	 *   Older features prefix the optional columns with <code>OPT.</code> (e.g. <code>OPT.DateInvoiced</code>); both forms are read.
+	 * @cucumber.depends StepDefData: C_Invoice_StepDefData, C_PaymentTerm_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And update C_Invoice:
+	 *   | Identifier | Description | POReference |
+	 *   | inv_1      | Invoice 1   | PO_4711     |
+	 * </pre>
+	 */
 	@And("update C_Invoice:")
 	public void update_C_Invoice(@NonNull final DataTable dataTable)
 	{
-		for (final Map<String, String> row : dataTable.asMaps())
-		{
-			updateInvoice(row);
-		}
+		DataTableRows.of(dataTable).forEach(this::updateInvoice);
 	}
 
-	private void updateInvoice(@NonNull final Map<String, String> row)
+	private void updateInvoice(@NonNull final DataTableRow row)
 	{
-		final String invoiceIdentifier = DataTableUtil.extractRecordIdentifier(row, "C_Invoice");
-
+		final StepDefDataIdentifier invoiceIdentifier = row.getAsIdentifier();
 		final I_C_Invoice invoice = invoiceTable.get(invoiceIdentifier);
 
-		final Timestamp dateInvoiced = DataTableUtil.extractDateTimestampForColumnNameOrNull(row, "OPT." + COLUMNNAME_DateInvoiced);
-		if (dateInvoiced != null)
-		{
-			invoice.setDateInvoiced(dateInvoiced);
-		}
+		row.getAsOptionalLocalDateTimestamp(COLUMNNAME_DateInvoiced).ifPresent(invoice::setDateInvoiced);
+		row.getAsOptionalString(I_C_Invoice.COLUMNNAME_Description).ifPresent(invoice::setDescription);
+		row.getAsOptionalString(COLUMNNAME_POReference).ifPresent(invoice::setPOReference);
 
 		// Look up the payment term via paymentTermStepDef so identifier-based lookups (e.g. "pt_net90")
 		// resolve correctly even when the DB record has a unique timestamped Value.
-		paymentTermStepDef.extractPaymentTermId(DataTableRow.builder().lineNo(0).values(row).build())
+		paymentTermStepDef.extractPaymentTermId(row)
 				.ifPresent(paymentTermId -> invoice.setC_PaymentTerm_ID(paymentTermId.getRepoId()));
 
 		InterfaceWrapperHelper.save(invoice);
 
-		invoiceTable.putOrReplace(invoiceIdentifier, invoice);
+		invoiceIdentifier.putOrReplace(invoiceTable, invoice);
 	}
 
 	/**

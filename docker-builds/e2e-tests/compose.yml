@@ -13,6 +13,10 @@ services:
 
   db:
     image: $mfregistry/metas-db:$mfversion-$dbqualifier
+    # Docker's default /dev/shm is 64 MB. Postgres keeps a dynamic shared memory segment per
+    # connection that ran a parallel query, so a long e2e shard fills it up and every further
+    # parallel query fails with "could not resize shared memory segment ... No space left on device".
+    shm_size: 128m
     ports:
       - "14432:5432"
     healthcheck:
@@ -98,6 +102,7 @@ services:
       - "SPRING_RABBITMQ_PASSWORD=metasfresh"
       - "SPRING_DATA_ELASTICSEARCH_CLIENT_REACTIVE_ENDPOINTS=search:9200"
       - "FRONTEND_TESTING=true"
+      - "SUMUP_BASEURL=http://wiremock:8080/sumup/v0.1"
     depends_on:
       db:
         condition: service_healthy
@@ -127,12 +132,13 @@ services:
       start_period: 60s
       retries: 30
     environment:
-      - "JAVA_TOOL_OPTIONS=-Xmx512M -XX:+HeapDumpOnOutOfMemoryError -Dde.metas.adempiere.report.jasper.JRServerServlet=http://app:8282/adempiereJasper/ReportServlet -Dde.metas.adempiere.report.barcode.BarcodeServlet=http://app:8282/adempiereJasper/BarcodeServlet -DPO_AllowReactivationIfReceiptsCreated=Y"
+      - "JAVA_TOOL_OPTIONS=-Xmx1024M -XX:+HeapDumpOnOutOfMemoryError -Dde.metas.adempiere.report.jasper.JRServerServlet=http://app:8282/adempiereJasper/ReportServlet -Dde.metas.adempiere.report.barcode.BarcodeServlet=http://app:8282/adempiereJasper/BarcodeServlet -DPO_AllowReactivationIfReceiptsCreated=Y"
       - "SPRING_RABBITMQ_HOST=rabbitmq"
       - "SPRING_RABBITMQ_PORT=5672"
       - "SPRING_RABBITMQ_USERNAME=metasfresh"
       - "SPRING_RABBITMQ_PASSWORD=metasfresh"
       - "SPRING_DATA_ELASTICSEARCH_CLIENT_REACTIVE_ENDPOINTS=search:9200"
+      - "SUMUP_BASEURL=http://wiremock:8080/sumup/v0.1"
     depends_on:
       db:
         condition: service_healthy

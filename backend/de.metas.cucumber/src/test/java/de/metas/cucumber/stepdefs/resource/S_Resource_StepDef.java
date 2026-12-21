@@ -22,10 +22,12 @@
 
 package de.metas.cucumber.stepdefs.resource;
 
+import de.metas.cucumber.stepdefs.AD_User_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.ValueAndName;
+import de.metas.cucumber.stepdefs.resourcetype.S_ResourceType_StepDefData;
 import de.metas.material.planning.IResourceDAO;
 import de.metas.material.planning.ManufacturingResourceType;
 import de.metas.material.planning.ResourceTypeId;
@@ -51,6 +53,8 @@ public class S_Resource_StepDef
 	@NonNull private final IUOMDAO uomDao = Services.get(IUOMDAO.class);
 	@NonNull private final IResourceDAO resourceDAO = Services.get(IResourceDAO.class);
 	@NonNull private final S_Resource_StepDefData resourceTable;
+	@NonNull private final AD_User_StepDefData userTable;
+	@NonNull private final S_ResourceType_StepDefData resourceTypeTable;
 
 	@And("load S_Resource:")
 	public void load_S_Resource(@NonNull final DataTable dataTable)
@@ -92,7 +96,9 @@ public class S_Resource_StepDef
 	 * Creates {@code S_Resource} record(s) from the DataTable.
 	 * <p>
 	 * Required columns: {@code Identifier} and {@code S_ResourceType_ID}; the value/name pair is derived via
-	 * {@code row.suggestValueAndName()}.
+	 * {@code row.suggestValueAndName()}. {@code S_ResourceType_ID} is the identifier of an {@code S_ResourceType}
+	 * created by {@code metasfresh contains S_ResourceType:}, or the numeric {@code S_ResourceType_ID} of an
+	 * existing record (e.g. {@code 1000000}, which exists in the core DB but need not exist in a customer DB).
 	 * <p>
 	 * Optional columns:
 	 * <ul>
@@ -102,6 +108,8 @@ public class S_Resource_StepDef
 	 *     segment, reached via {@code PP_Order.WorkStation_ID -> S_Resource.LotNumberCode}</li>
 	 *     <li>{@code PlanningHorizon}</li>
 	 *     <li>{@code CapacityPerProductionCycle} (+ its UOM column)</li>
+	 *     <li>{@code AD_User_ID} — identifier of an {@code AD_User}: the resource's responsible user (for a plant: the user
+	 *     the Plant order checkup (PL) is printed for; without one its printing-queue item is cancelled)</li>
 	 * </ul>
 	 * <pre>
 	 * And create S_Resource:
@@ -120,7 +128,7 @@ public class S_Resource_StepDef
 
 	private void createResource(@NonNull final DataTableRow row)
 	{
-		final ResourceTypeId resourceTypeId = row.getAsIdentifier(I_S_Resource.COLUMNNAME_S_ResourceType_ID).getAsId(ResourceTypeId.class);
+		final ResourceTypeId resourceTypeId = resourceTypeTable.getIdOrParse(row.getAsIdentifier(I_S_Resource.COLUMNNAME_S_ResourceType_ID));
 		final ValueAndName valueAndName = row.suggestValueAndName();
 
 		final I_S_Resource record = InterfaceWrapperHelper.newInstance(I_S_Resource.class);
@@ -136,6 +144,9 @@ public class S_Resource_StepDef
 				.ifPresent(record::setManufacturingResourceType);
 		row.getAsOptionalString(I_S_Resource.COLUMNNAME_LotNumberCode).ifPresent(record::setLotNumberCode);
 		row.getAsOptionalInt(I_S_Resource.COLUMNNAME_PlanningHorizon).ifPresent(record::setPlanningHorizon);
+		row.getAsOptionalIdentifier(I_S_Resource.COLUMNNAME_AD_User_ID)
+				.map(identifier -> identifier.lookupNotNullIdIn(userTable))
+				.ifPresent(userId -> record.setAD_User_ID(userId.getRepoId()));
 
 		row.getAsOptionalQuantity(
 						I_S_Resource.COLUMNNAME_CapacityPerProductionCycle,

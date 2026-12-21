@@ -13,7 +13,6 @@ import de.metas.handlingunits.model.I_M_HU_PI;
 import de.metas.handlingunits.model.X_M_HU_PI_Version;
 import de.metas.handlingunits.movement.api.IHUMovementBL;
 import de.metas.handlingunits.movement.generate.HUMovementGenerateRequest;
-import de.metas.handlingunits.qrcodes.model.HUQRCode;
 import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.i18n.AdMessageKey;
 import de.metas.scannable_code.ScannedCode;
@@ -26,6 +25,7 @@ import org.adempiere.model.PlainContextAware;
 import org.adempiere.warehouse.LocatorId;
 import org.adempiere.warehouse.api.IWarehouseDAO;
 
+import javax.annotation.Nullable;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -54,8 +54,14 @@ public class MoveHUCommand
 	private MoveHUCommand(
 			@NonNull final HUQRCodesService huQRCodesService,
 			@NonNull final Set<MoveHURequestItem> requestItems,
-			@NonNull final ScannedCode targetQRCode)
+			@Nullable final ScannedCode targetQRCode,
+			@Nullable final HuId targetHuId)
 	{
+		if ((targetQRCode == null) == (targetHuId == null))
+		{
+			throw new AdempiereException("Exactly one of targetQRCode and targetHuId is required, but got targetQRCode=" + targetQRCode + ", targetHuId=" + targetHuId);
+		}
+
 		this.huTransformService = HUTransformService.builder()
 				.huQRCodesService(huQRCodesService)
 				.build();
@@ -63,8 +69,7 @@ public class MoveHUCommand
 		this.huQRCodesService = huQRCodesService;
 		this.requestItems = ImmutableSet.copyOf(requestItems);
 
-		final MoveTargetResolver moveTargetResolver = new MoveTargetResolver();
-		this.target = moveTargetResolver.resolve(targetQRCode);
+		this.target = targetHuId != null ? MoveTarget.ofHuId(targetHuId) : new MoveTargetResolver().resolve(targetQRCode);
 	}
 
 	public ImmutableSet<HuId> execute()
@@ -80,13 +85,18 @@ public class MoveHUCommand
 
 	private ImmutableSet<HuId> executeInTrx()
 	{
-		if (target.getLocatorId() != null)
+		if (target.getHuId() != null)
+		{
+			return getMoveToTargetHUFunction(target.getHuId())
+					.apply(extractHUIdsToMove());
+		}
+		else if (target.getLocatorId() != null)
 		{
 			return moveHUIdsToLocator(extractHUIdsToMove(), target.getLocatorId());
 		}
 		else if (target.getHuQRCode() != null)
 		{
-			return getMoveToTargetHUFunction(target.getHuQRCode())
+			return getMoveToTargetHUFunction(huQRCodesService.getHuIdByQRCode(target.getHuQRCode()))
 					.apply(extractHUIdsToMove());
 		}
 		else
@@ -96,9 +106,9 @@ public class MoveHUCommand
 	}
 
 	@NonNull
-	private Function<List<HuId>, ImmutableSet<HuId>> getMoveToTargetHUFunction(@NonNull final HUQRCode huQRCode)
+	private Function<List<HuId>, ImmutableSet<HuId>> getMoveToTargetHUFunction(@NonNull final HuId toHuId)
 	{
-		final I_M_HU targetHU = handlingUnitsBL.getById(huQRCodesService.getHuIdByQRCode(huQRCode));
+		final I_M_HU targetHU = handlingUnitsBL.getById(toHuId);
 		if (handlingUnitsBL.isDestroyed(targetHU))
 		{
 			handlingUnitsBL.reactivateDestroyedHU(targetHU, PlainContextAware.newWithThreadInheritedTrx());

@@ -29,9 +29,11 @@ import de.metas.handlingunits.model.I_M_HU;
 import de.metas.product.ProductId;
 import de.metas.util.ISingletonService;
 import lombok.NonNull;
+import org.adempiere.exceptions.NoUOMConversionException;
 import org.adempiere.mm.attributes.AttributeCode;
 import org.adempiere.mm.attributes.api.IAttributeSet;
 import org.adempiere.mm.attributes.api.ImmutableAttributeSet;
+import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Attribute;
 
 import javax.annotation.Nullable;
@@ -132,4 +134,10 @@ public interface IHUAttributesBL extends ISingletonService
 	IAttributeValue getAttributeValue(@NonNull I_M_HU hu, @NonNull AttributeCode attributeCode);
 
 	Optional<IAttributeValue> getAttributeValueIfExists(@NonNull I_M_HU hu, @NonNull AttributeCode attributeCode);
+
+	/**
+	 * @return true if the product has a positive net weight in the given UOM, false if it has none
+	 * @throws NoUOMConversionException if the product has a net weight which cannot be converted to the given UOM
+	 */
+	boolean isHUWeightCalculatedFromProduct(@NonNull ProductId productId, @NonNull I_C_UOM qtyUOM);
 }

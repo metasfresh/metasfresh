@@ -175,18 +175,32 @@ SELECT
 FROM
 	(
 		SELECT
+			l.C_BPartner_ID,
+			l.M_Product_ID,
+			SUM( CASE WHEN l.IsInPeriod THEN l.AmtAcct ELSE 0 END ) AS SamePeriodSum,
+			SUM( CASE WHEN l.IsInCompPeriod THEN l.AmtAcct ELSE 0 END ) AS CompPeriodSum,
+			SUM( CASE WHEN l.IsInPeriod THEN l.QtyInvoiced ELSE 0 END ) AS SamePeriodQtySum,
+			SUM( CASE WHEN l.IsInCompPeriod THEN l.QtyInvoiced ELSE 0 END ) AS CompPeriodQtySum,
+			1 AS Line_Order,
+			l.ad_org_id,
+			l.delivery_bp_name
+		FROM
+		(
+		-- One row per invoice line: a line can have several Fact_Acct records
+		-- (e.g. a purchase line is posted separately for the received and the not received quantity),
+		-- so the amounts are summed up, but QtyInvoiced must be counted only once.
+		SELECT
 			fa.C_BPartner_ID,
 			fa.M_Product_ID,
-			SUM( CASE WHEN IsInPeriod THEN AmtAcct ELSE 0 END ) AS SamePeriodSum,
-			SUM( CASE WHEN IsInCompPeriod THEN AmtAcct ELSE 0 END  ) AS CompPeriodSum,
-			
-			SUM( CASE WHEN IsInPeriod THEN 	il.qtyinvoiced ELSE 0 END ) AS SamePeriodQtySum,
-			SUM( CASE WHEN IsInCompPeriod THEN il.qtyinvoiced ELSE 0 END  ) AS CompPeriodQtySum,
-			1 AS Line_Order,
 			fa.ad_org_id,
-			COALESCE(
-				CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END,
-				bp_orderer.Name
+			il.C_InvoiceLine_ID,
+			fa.IsInPeriod,
+			fa.IsInCompPeriod,
+			SUM( fa.AmtAcct ) AS AmtAcct,
+			il.QtyInvoiced,
+			NULLIF(
+				COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name),
+				bp_bill.Name
 			) AS delivery_bp_name
 		FROM
 			(
@@ -205,6 +219,7 @@ FROM
 			 * filters Fact Acct records for e.g. Taxes
 			 */  
 			INNER JOIN M_Product p ON fa.M_Product_ID = p.M_Product_ID
+			INNER JOIN C_BPartner bp_bill ON fa.C_BPartner_ID = bp_bill.C_BPartner_ID
 
 			-- DropShip / delivery recipient joins
 			LEFT JOIN C_OrderLine ol_ds ON il.C_OrderLine_ID = ol_ds.C_OrderLine_ID AND ol_ds.isActive = 'Y'
@@ -251,7 +266,17 @@ FROM
 			fa.C_BPartner_ID,
 			fa.M_Product_ID,
 			fa.ad_org_id,
-			COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name)
+			il.C_InvoiceLine_ID,
+			il.QtyInvoiced,
+			fa.IsInPeriod,
+			fa.IsInCompPeriod,
+			NULLIF(COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name), bp_bill.Name)
+		) l
+		GROUP BY
+			l.C_BPartner_ID,
+			l.M_Product_ID,
+			l.ad_org_id,
+			l.delivery_bp_name
 	) a
 
 	INNER JOIN C_BPartner bp ON a.C_BPartner_ID = bp.C_BPartner_ID AND bp.isActive = 'Y'

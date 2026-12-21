@@ -1,15 +1,21 @@
 package de.metas.frontend_testing.masterdata.bpartner;
 
+import com.google.common.collect.ImmutableMap;
 import de.metas.bpartner.BPGroupId;
 import de.metas.bpartner.BPartnerId;
+import de.metas.currency.CurrencyCode;
 import de.metas.currency.CurrencyRepository;
 import de.metas.document.DocSubType;
 import de.metas.document.DocTypeId;
+import de.metas.currency.impl.PlainCurrencyDAO;
 import de.metas.frontend_testing.masterdata.Identifier;
 import de.metas.frontend_testing.masterdata.MasterdataContext;
 import de.metas.pricing.pricelist.PriceListVersionRepository;
+import de.metas.util.Services;
+import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_C_BP_BankAccount;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_DocType;
@@ -483,5 +489,64 @@ public class CreateBPartnerCommandTest
 
 		final I_C_BPartner bpartner = InterfaceWrapperHelper.load(response.getId(), I_C_BPartner.class);
 		assertThat(DocTypeId.ofRepoIdOrNull(bpartner.getSO_DocTypeTarget_ID())).isNull();
+	}
+
+	@Test
+	public void execute_withBankAccountWithoutName_shouldUseIbanAsName()
+	{
+		// given: a bank account request with only an IBAN, as e.g. buyer-vat-id-field.spec.js sends it
+		PlainCurrencyDAO.createCurrency(CurrencyCode.EUR);
+		final JsonCreateBPartnerRequest request = JsonCreateBPartnerRequest.builder()
+				.bpartnerCode("BP_BANK_001")
+				.isVendor(true)
+				.bankAccounts(ImmutableMap.of("bank1", JsonBankAccountRequest.builder().iban("DE89370400440532013000").build()))
+				.build();
+
+		// when
+		final JsonCreateBPartnerResponse response = newCommand(request, "bpBank1").execute();
+
+		// then: the account has a caption, so it can be picked in bank-account dropdowns
+		final I_C_BP_BankAccount bankAccount = retrieveSingleBankAccount(response.getId());
+		assertThat(bankAccount.getIBAN()).isEqualTo("DE89370400440532013000");
+		assertThat(bankAccount.getName()).isEqualTo("DE89370400440532013000");
+	}
+
+	@Test
+	public void execute_withBankAccountWithName_shouldUseThatName()
+	{
+		// given
+		PlainCurrencyDAO.createCurrency(CurrencyCode.EUR);
+		final JsonCreateBPartnerRequest request = JsonCreateBPartnerRequest.builder()
+				.bpartnerCode("BP_BANK_002")
+				.isVendor(true)
+				.bankAccounts(ImmutableMap.of("bank1", JsonBankAccountRequest.builder().iban("DE89370400440532013000").name("Seller Bank").build()))
+				.build();
+
+		// when
+		final JsonCreateBPartnerResponse response = newCommand(request, "bpBank2").execute();
+
+		// then
+		final I_C_BP_BankAccount bankAccount = retrieveSingleBankAccount(response.getId());
+		assertThat(bankAccount.getIBAN()).isEqualTo("DE89370400440532013000");
+		assertThat(bankAccount.getName()).isEqualTo("Seller Bank");
+	}
+
+	private CreateBPartnerCommand newCommand(final JsonCreateBPartnerRequest request, final String identifier)
+	{
+		return CreateBPartnerCommand.builder()
+				.currencyRepository(currencyRepository)
+				.priceListVersionRepository(new PriceListVersionRepository())
+				.context(context)
+				.request(request)
+				.identifier(identifier)
+				.build();
+	}
+
+	private static I_C_BP_BankAccount retrieveSingleBankAccount(final BPartnerId bpartnerId)
+	{
+		return Services.get(IQueryBL.class).createQueryBuilder(I_C_BP_BankAccount.class)
+				.addEqualsFilter(I_C_BP_BankAccount.COLUMNNAME_C_BPartner_ID, bpartnerId)
+				.create()
+				.firstOnlyNotNull(I_C_BP_BankAccount.class);
 	}
 }

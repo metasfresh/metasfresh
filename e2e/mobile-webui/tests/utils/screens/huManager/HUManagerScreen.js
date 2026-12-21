@@ -127,13 +127,28 @@ export const HUManagerScreen = {
         await HUMoveScreen.move({ qrCode });
     }),
 
-    changeQty: async ({ expectQtyEntered, qtyEntered, description }) => await test.step(`${NAME} - Change Qty`, async () => {
+    /** Opens the change quantity dialog and leaves it open */
+    openChangeQtyDialog: async () => await test.step(`${NAME} - Open change quantity dialog`, async () => {
         await HUManagerScreen.clickButton({ testId: 'change-qty-button' });
         await ChangeHUQtyDialog.waitForDialog();
+    }),
+
+    /** Opens the move screen and leaves it open */
+    openMoveScreen: async () => await test.step(`${NAME} - Open move screen`, async () => {
+        await HUManagerScreen.clickButton({ testId: 'move-button' });
+        await HUMoveScreen.waitForScreen();
+    }),
+
+    changeQty: async ({ expectQtyEntered, qtyEntered, description, doubleTapOK = false }) => await test.step(`${NAME} - Change Qty`, async () => {
+        await HUManagerScreen.openChangeQtyDialog();
         if (expectQtyEntered != null) await ChangeHUQtyDialog.expectFieldValue({ field: 'qtyEntered', expectedValue: expectQtyEntered });
         if (qtyEntered != null) await ChangeHUQtyDialog.type({ field: 'qtyEntered', value: qtyEntered });
         if (description != null) await ChangeHUQtyDialog.type({ field: 'description', value: description });
-        await ChangeHUQtyDialog.clickOK();
+        if (doubleTapOK) {
+            await ChangeHUQtyDialog.doubleTapOK();
+        } else {
+            await ChangeHUQtyDialog.clickOK();
+        }
     }),
 
     changeClearanceStatus: async ({ status, note }) => await test.step(`${NAME} - Change Clearance Status`, async () => {

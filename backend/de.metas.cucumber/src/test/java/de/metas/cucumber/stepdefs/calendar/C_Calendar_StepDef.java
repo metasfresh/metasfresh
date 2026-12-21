@@ -48,7 +48,8 @@ public class C_Calendar_StepDef
 	 * and one {@link I_C_Year} per table row, each with its 12 standard monthly periods ({@code PeriodType='S'}, calendar months).
 	 * Does not touch the organisation's or client's own calendar.
 	 * <p>
-	 * Columns: {@code C_Year_ID} (identifier), {@code FiscalYear} (e.g. {@code 2025}).
+	 * Columns: {@code C_Year_ID} (identifier), {@code FiscalYear} (e.g. {@code 2025}),
+	 * {@code StartDate} (optional, {@code yyyy-MM-dd}; the first period starts there; defaults to 1 January of the fiscal year).
 	 * Saving a period creates its {@code C_PeriodControl} rows (via {@code MPeriod.afterSave}), as in the "Create Periods" process.
 	 */
 	@Given("metasfresh contains C_Calendar {string} with fiscal years:")
@@ -72,7 +73,8 @@ public class C_Calendar_StepDef
 		year.setFiscalYear(fiscalYear);
 		InterfaceWrapperHelper.saveRecord(year);
 
-		final LocalDate startDate = LocalDate.of(Integer.parseInt(fiscalYear), 1, 1);
+		final LocalDate startDate = row.getAsOptionalLocalDate("StartDate")
+				.orElseGet(() -> LocalDate.of(Integer.parseInt(fiscalYear), 1, 1));
 		MYear.createStdPeriods(year, Locale.ENGLISH, TimeUtil.asTimestamp(startDate), null);
 
 		yearTable.putOrReplace(row.getAsIdentifier(I_C_Year.COLUMNNAME_C_Year_ID), year);

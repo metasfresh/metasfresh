@@ -24,6 +24,7 @@ package org.adempiere.service;
 
 import de.metas.organization.ClientAndOrgId;
 import de.metas.util.ISingletonService;
+import de.metas.util.OptionalBoolean;
 import lombok.NonNull;
 
 import javax.annotation.Nullable;
@@ -59,6 +60,43 @@ public interface ISysConfigDAO extends ISingletonService
 
 	/** Deletes exactly the given row, if it exists; reads then fall back to the next less specific row. */
 	void deleteExactRow(@NonNull String name, @NonNull ClientAndOrgId clientAndOrgId);
+
+	/**
+	 * Intended for test tooling that restores exactly the row it changed (value and {@code IsActive}).
+	 *
+	 * @return {@code IsActive} of exactly the given row; {@link OptionalBoolean#UNKNOWN} if there is no such row. Reads ignore an inactive
+	 * row, so a value written to it with {@link #setValue(String, String, ClientAndOrgId)} does not take effect until the row is activated.
+	 */
+	OptionalBoolean isActiveExactRow(@NonNull String name, @NonNull ClientAndOrgId clientAndOrgId);
+
+	/**
+	 * Sets {@code IsActive} of exactly the given row, if it exists.
+	 * <p>
+	 * Intended for test tooling that restores exactly the row it changed (value and {@code IsActive}).
+	 */
+	void setActiveExactRow(@NonNull String name, @NonNull ClientAndOrgId clientAndOrgId, boolean active);
+
+	/**
+	 * Reads the raw value of the {@code AD_SysConfig} record with exactly the given name, client and org, whether it is active or not.
+	 * The DB only makes the active record unique ({@code ad_sysconfig_unique}); if inactive duplicates exist besides it, this method throws.
+	 * Unlike {@link #getValue(String, ClientAndOrgId)} it ignores the client/org fallback, the cache and the spring properties.
+	 *
+	 * @return the record's {@code Value} (as stored, i.e. including a no-value marker), or empty if there is no such record
+	 */
+	Optional<String> getRecordValue(@NonNull String name, @NonNull ClientAndOrgId clientAndOrgId);
+
+	/**
+	 * Throws if more than one {@code AD_SysConfig} record has exactly the given name, client and org (the DB allows inactive duplicates).
+	 *
+	 * @return {@code true} if the {@code AD_SysConfig} record with exactly the given name, client and org exists and is active; {@code false} if it is inactive or does not exist
+	 */
+	boolean isRecordActive(@NonNull String name, @NonNull ClientAndOrgId clientAndOrgId);
+
+	/**
+	 * Deletes the {@code AD_SysConfig} record with exactly the given name, client and org (active or not); does nothing if there is none.
+	 * Throws if more than one such record exists (the DB allows inactive duplicates).
+	 */
+	void deleteRecord(@NonNull String name, @NonNull ClientAndOrgId clientAndOrgId);
 
 	/** @return the ConfigurationLevel ('S'/'C'/'O') declared on the System-level (client=0,org=0) record, or empty if none. */
 	Optional<String> getConfigurationLevel(@NonNull String name);

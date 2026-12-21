@@ -1,5 +1,6 @@
 package de.metas.acct.gljournal_sap.service;
 
+import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.gljournal_sap.SAPGLJournal;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
@@ -8,6 +9,7 @@ import de.metas.acct.model.I_SAP_GLJournalLine;
 import de.metas.document.engine.DocStatus;
 import de.metas.util.lang.SeqNo;
 import lombok.NonNull;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.compiere.util.DB;
 import org.springframework.stereotype.Repository;
@@ -15,6 +17,11 @@ import org.springframework.stereotype.Repository;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+/**
+ * Repository Tables: SAP_GLJournal, SAP_GLJournalLine
+ * <p>
+ * Repository Cluster: SAPGLJournalRepository
+ */
 @Repository
 public class SAPGLJournalRepository
 {
@@ -65,6 +72,18 @@ public class SAPGLJournalRepository
 	{
 		final SAPGLJournalLoaderAndSaver loaderAndSaver = new SAPGLJournalLoaderAndSaver();
 		return loaderAndSaver.updateById(glJournalId, processor);
+	}
+
+	@NonNull
+	public AcctSchemaId getAcctSchemaId(@NonNull final SAPGLJournalId glJournalId)
+	{
+		return AcctSchemaId.ofRepoId(getRecordById(glJournalId).getC_AcctSchema_ID());
+	}
+
+	@NonNull
+	private static I_SAP_GLJournal getRecordById(@NonNull final SAPGLJournalId glJournalId)
+	{
+		return InterfaceWrapperHelper.load(glJournalId, I_SAP_GLJournal.class);
 	}
 
 	public DocStatus getDocStatus(final SAPGLJournalId glJournalId)

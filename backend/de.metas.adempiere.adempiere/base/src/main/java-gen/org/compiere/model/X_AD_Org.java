@@ -1,9 +1,9 @@
 // Generated Model - DO NOT CHANGE
 package org.compiere.model;
 
-import javax.annotation.Nullable;
 import java.sql.ResultSet;
 import java.util.Properties;
+import javax.annotation.Nullable;
 
 /** Generated Model for AD_Org
  *  @author metasfresh (generated) 
@@ -12,7 +12,7 @@ import java.util.Properties;
 public class X_AD_Org extends org.compiere.model.PO implements I_AD_Org, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1255990917L;
+	private static final long serialVersionUID = 1098134781L;
 
     /** Standard Constructor */
     public X_AD_Org (final Properties ctx, final int AD_Org_ID, @Nullable final String trxName)
@@ -71,6 +71,18 @@ public class X_AD_Org extends org.compiere.model.PO implements I_AD_Org, org.com
 	public java.lang.String getDescription() 
 	{
 		return get_ValueAsString(COLUMNNAME_Description);
+	}
+
+	@Override
+	public void setIsBuyerVATaxIDRequiredOnDelivery (final boolean IsBuyerVATaxIDRequiredOnDelivery)
+	{
+		set_Value (COLUMNNAME_IsBuyerVATaxIDRequiredOnDelivery, IsBuyerVATaxIDRequiredOnDelivery);
+	}
+
+	@Override
+	public boolean isBuyerVATaxIDRequiredOnDelivery() 
+	{
+		return get_ValueAsBoolean(COLUMNNAME_IsBuyerVATaxIDRequiredOnDelivery);
 	}
 
 	@Override

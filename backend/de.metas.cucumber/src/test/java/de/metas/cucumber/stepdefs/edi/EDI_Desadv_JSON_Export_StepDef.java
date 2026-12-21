@@ -268,8 +268,8 @@ public class EDI_Desadv_JSON_Export_StepDef
 	/**
 	 * Verifies that the last {@code M_InOut_EDI_Export_JSON/invoke} REST response (a JSON array)
 	 * represents a strict per-element intersection between each emitted DESADV JSON and exactly one
-	 * source order — at both header (POReference / EDI_Desadv_ID) and line level
-	 * ({@code Packings[].LineItems[].DesadvLine.OrderPOReference} + {@code QtyDeliveredInDesadvLineUOM}).
+	 * source order — at both header (Order_POReference / EDI_Desadv_ID) and line level
+	 * ({@code Packings[].LineItems[].DesadvLine.Order_POReference} + {@code QtyDeliveredInDesadvLineUOM}).
 	 * <p>
 	 * For a consolidated multi-source-order shipment the REST endpoint returns one array element per
 	 * linked source DESADV. Each element must represent the intersection of (shipment ∩ that one source
@@ -340,7 +340,7 @@ public class EDI_Desadv_JSON_Export_StepDef
 			final JsonNode element = responseArray.get(0);
 			final JsonNode desadvNode = element.path("metasfresh_DESADV");
 			final int actualEdiDesadvId = desadvNode.path("EDI_Desadv_ID").asInt();
-			final String actualPoReference = desadvNode.path("POReference").asText(null);
+			final String actualPoReference = desadvNode.path("Order_POReference").asText(null);
 
 			assertThat(actualEdiDesadvId)
 					.as("Response element EDI_Desadv_ID must match the order's EDI_Desadv_ID")
@@ -621,7 +621,7 @@ public class EDI_Desadv_JSON_Export_StepDef
 
 		// POReferences — each source order must contribute its own
 		final List<String> responsePoRefs = desadvNodes.stream()
-				.map(n -> n.path("POReference").asText(null))
+				.map(n -> n.path("Order_POReference").asText(null))
 				.collect(ImmutableList.toImmutableList());
 
 		final I_C_Order orderA = orderTable.get(orderAIdentifier);
@@ -651,7 +651,7 @@ public class EDI_Desadv_JSON_Export_StepDef
 				.findFirst()
 				.orElseThrow(() -> new AssertionError(
 						"No response element found for orderA's EDI_Desadv_ID (" + desadvIdA + ")"));
-		assertThat(desadvNodeForOrderA.path("POReference").asText(null))
+		assertThat(desadvNodeForOrderA.path("Order_POReference").asText(null))
 				.as("Response element for orderA's DESADV must carry orderA's POReference (shipment ∩ orderA)")
 				.isEqualTo(poRefA);
 
@@ -663,7 +663,7 @@ public class EDI_Desadv_JSON_Export_StepDef
 				.findFirst()
 				.orElseThrow(() -> new AssertionError(
 						"No response element found for orderB's EDI_Desadv_ID (" + desadvIdB + ")"));
-		assertThat(desadvNodeForOrderB.path("POReference").asText(null))
+		assertThat(desadvNodeForOrderB.path("Order_POReference").asText(null))
 				.as("Response element for orderB's DESADV must carry orderB's POReference (shipment ∩ orderB)")
 				.isEqualTo(poRefB);
 
@@ -714,9 +714,9 @@ public class EDI_Desadv_JSON_Export_StepDef
 						.as("LineItem must contain DesadvLine for EDI_Desadv_ID=%d", ediDesadvId)
 						.isFalse();
 
-				final String actualPoRef = desadvLine.path("OrderPOReference").asText(null);
+				final String actualPoRef = desadvLine.path("Order_POReference").asText(null);
 				assertThat(actualPoRef)
-						.as("LineItem.DesadvLine.OrderPOReference for EDI_Desadv_ID=%d must equal the element's POReference "
+						.as("LineItem.DesadvLine.Order_POReference for EDI_Desadv_ID=%d must equal the element's POReference "
 								+ "(shipment ∩ orderPOReference=%s) — never the other source order's POReference",
 								ediDesadvId, expectedPoReference)
 						.isEqualTo(expectedPoReference);

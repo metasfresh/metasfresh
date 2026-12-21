@@ -16,6 +16,7 @@
 
 package org.eevolution.model;
 
+import de.metas.bpartner.service.IBPartnerBL;
 import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.document.DocBaseType;
 import de.metas.document.engine.IDocument;
@@ -68,6 +69,8 @@ public class MDDOrder extends X_DD_Order implements IDocument
 	 *
 	 */
 	private static final long serialVersionUID = -2407222565384020843L;
+
+	private final IBPartnerBL bpartnerBL = Services.get(IBPartnerBL.class);
 
 	public MDDOrder(Properties ctx, int DD_Order_ID, String trxName)
 	{
@@ -205,7 +208,7 @@ public class MDDOrder extends X_DD_Order implements IDocument
 		}
 
 		// Set Contact
-		final List<I_AD_User> contacts = bpartnersRepo.retrieveContacts(bp);
+		final List<I_AD_User> contacts = bpartnerBL.retrieveActiveContacts(bp);
 		if (contacts != null && contacts.size() == 1)
 		{
 			setAD_User_ID(contacts.get(0).getAD_User_ID());

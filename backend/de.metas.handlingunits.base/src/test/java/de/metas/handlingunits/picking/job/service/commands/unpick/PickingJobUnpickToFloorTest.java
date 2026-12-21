@@ -17,6 +17,7 @@ import de.metas.handlingunits.picking.config.mobileui.PickingJobAggregationType;
 import de.metas.handlingunits.picking.job.model.HUInfo;
 import de.metas.handlingunits.picking.job.model.PickingJob;
 import de.metas.handlingunits.picking.job.model.PickingJobLine;
+import de.metas.handlingunits.picking.job.model.PickingJobLineId;
 import de.metas.handlingunits.picking.job.model.PickingJobStep;
 import de.metas.handlingunits.picking.job.model.PickingJobStepEvent;
 import de.metas.handlingunits.picking.job.model.PickingJobStepEventType;
@@ -176,5 +177,130 @@ class PickingJobUnpickToFloorTest
 		assertThat(childrenAfter)
 				.as("the pick-to TU must hold NO orphan CU after skip-to-floor unpick")
 				.isEmpty();
+	}
+
+	private static final class PickedIntoTU
+	{
+		PickingJob pickingJob;
+		PickingJobLine line;
+		ProductId productId;
+		HUInfo pickFromVHU;
+		HuPackingInstructionsId tuPIId;
+		HuId tuId;
+	}
+
+	/** Creates a job, sets a NEW-TU pick-to target (header or line level), picks 1 CU of "10" into it so the TU materialises. */
+	private PickedIntoTU pickCUsIntoNewTU(@NonNull final PickingJobAggregationType aggregationType, @NonNull final String suffix, @NonNull final BigDecimal qtyToPick)
+	{
+		final PickedIntoTU ctx = new PickedIntoTU();
+		ctx.productId = BusinessTestHelper.createProductId("P-UNPICK-" + suffix, helper.uomEach);
+		final I_M_Product product = InterfaceWrapperHelper.load(ctx.productId, I_M_Product.class);
+		product.setM_Product_Category_ID(BusinessTestHelper.createProductCategory("P-UNPICK-Cat-" + suffix, null).getRepoId());
+		InterfaceWrapperHelper.save(product);
+
+		ctx.tuPIId = createTuPI(product, 100);
+		ctx.pickFromVHU = helper.createVHUInfo(ctx.productId, "10", "QR-VHU-UNPICK-" + suffix);
+
+		final OrderAndLineId orderAndLineId = helper.createOrderAndLineId("salesOrderUnpick" + suffix);
+		helper.packageable()
+				.orderAndLineId(orderAndLineId)
+				.productId(ctx.productId)
+				.qtyToDeliver("10")
+				.build();
+
+		PickingJob pickingJob = helper.pickingJobService.createPickingJob(
+						PickingJobCreateRequest.builder()
+								.aggregationType(aggregationType)
+								.pickerId(UserId.ofRepoId(1234))
+								.salesOrderId(orderAndLineId.getOrderId())
+								.deliveryBPLocationId(helper.shipToBPLocationId)
+								.isAllowPickingAnyHU(false)
+								.build())
+				.withPickingSlot(PickingSlotIdAndCaption.of(helper.pickingSlotId, "TEST"));
+
+		ctx.line = CollectionUtils.singleElement(pickingJob.getLines());
+		final PickingJobLineId targetLineId = pickingJob.isLineLevelPickTarget() ? ctx.line.getId() : null;
+
+		pickingJob = helper.pickingJobService.setTUPickingTarget(pickingJob, targetLineId,
+				TUPickingTarget.ofPackingInstructions(ctx.tuPIId, "UNPICK-TU-PI"));
+
+		final PickingJobStepId stepId = CollectionUtils.singleElement(
+				pickingJob.streamSteps().map(PickingJobStep::getId).collect(ImmutableSet.toImmutableSet()));
+
+		pickingJob = helper.pickingJobService.processStepEvent(pickingJob, PickingJobStepEvent.builder()
+				.pickingLineId(ctx.line.getId())
+				.pickingStepId(stepId)
+				.pickFromKey(PickingJobStepPickFromKey.MAIN)
+				.eventType(PickingJobStepEventType.PICK)
+				.qrCode(ctx.pickFromVHU.getQrCode().toScannedCode())
+				.qtyPicked(qtyToPick)
+				.qtyRejectedReasonCode(null)
+				.build());
+
+		final TUPickingTarget tuTarget = pickingJob.getTuPickingTargetEffective(ctx.line.getId()).orElse(null);
+		assertThat(tuTarget).as("TU picking target after pick").isNotNull();
+		assertThat(tuTarget.isExistingTU()).as("after pick the new-TU target must have materialised into a physical TU").isTrue();
+		ctx.tuId = tuTarget.getTuIdNotNull();
+		ctx.pickingJob = pickingJob;
+		return ctx;
+	}
+
+	private PickingJob unpickOneCUToFloor(@NonNull final PickedIntoTU ctx)
+	{
+		return helper.pickingJobService.processStepEvent(ctx.pickingJob, PickingJobStepEvent.builder()
+				.pickingLineId(ctx.line.getId())
+				.eventType(PickingJobStepEventType.UNPICK)
+				.qrCode(ctx.pickFromVHU.getQrCode().toScannedCode())
+				.unpickProductId(ctx.productId)
+				.qtyToUnpick(BigDecimal.ONE)
+				.unpickToTargetQRCode(null) // floor
+				.build());
+	}
+
+	private void assertTUTargetReinitialized(@NonNull final PickingJobAggregationType aggregationType, @NonNull final String suffix)
+	{
+		final PickedIntoTU ctx = pickCUsIntoNewTU(aggregationType, suffix, BigDecimal.ONE);
+
+		final PickingJob pickingJobAfter = unpickOneCUToFloor(ctx);
+
+		assertThat(handlingUnitsBL.isDestroyed(ctx.tuId))
+				.as("precondition: unpicking the last CU must destroy the pick-to TU")
+				.isTrue();
+
+		final TUPickingTarget tuTargetAfter = pickingJobAfter.getTuPickingTargetEffective(ctx.line.getId()).orElse(null);
+		assertThat(tuTargetAfter).as("TU picking target after destroying unpick").isNotNull();
+		assertThat(tuTargetAfter.isNewTU())
+				.as("destroyed pack-to TU must be reset to a NEW-TU target, not still reference the destroyed existing-TU")
+				.isTrue();
+		assertThat(tuTargetAfter.getTuPIIdNotNull()).as("same packing instructions kept").isEqualTo(ctx.tuPIId);
+	}
+
+	/** TC2 (header level): destroying unpick must reset the destroyed pack-to TU target. */
+	@Test
+	void unpickLastCU_destroysTU_headerLevel_resetsTUTargetToNewTU()
+	{
+		assertTUTargetReinitialized(PickingJobAggregationType.SALES_ORDER, "HDR");
+	}
+
+	/** TC2 (line level, PRODUCT aggregation): same as header level. */
+	@Test
+	void unpickLastCU_destroysTU_lineLevel_resetsTUTargetToNewTU()
+	{
+		assertTUTargetReinitialized(PickingJobAggregationType.PRODUCT, "LINE");
+	}
+
+	/** TC3 (must stay OK): partial unpick leaving qty in the TU keeps the same existing TU as target. */
+	@Test
+	void unpickOneOfTwoQty_tuKeepsQty_keepsSameExistingTU()
+	{
+		// pick qty 2 so that unpicking 1 leaves qty in the TU
+		final PickedIntoTU ctx = pickCUsIntoNewTU(PickingJobAggregationType.SALES_ORDER, "PART", new BigDecimal("2"));
+
+		final PickingJob pickingJobAfter = unpickOneCUToFloor(ctx);
+
+		final TUPickingTarget tuTargetAfter = pickingJobAfter.getTuPickingTargetEffective(ctx.line.getId()).orElse(null);
+		assertThat(tuTargetAfter).isNotNull();
+		assertThat(tuTargetAfter.isExistingTU()).as("TU still holds a CU -> must remain the same existing TU").isTrue();
+		assertThat(tuTargetAfter.getTuIdNotNull()).isEqualTo(ctx.tuId);
 	}
 }

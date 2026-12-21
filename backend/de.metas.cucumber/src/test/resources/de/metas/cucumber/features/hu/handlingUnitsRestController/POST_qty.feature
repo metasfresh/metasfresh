@@ -129,3 +129,98 @@ Feature: REST /api/v2/material/handlingunits/qty
     And validate M_HU_Storage:
       | M_HU_ID  | M_Product_ID | Qty |
       | createHU | huProduct    | 100 |
+
+
+# ##############################################################################################################################
+# ##############################################################################################################################
+# ##############################################################################################################################
+
+  Scenario: Posting the unchanged qty of an existing HU creates no inventory
+    Given metasfresh contains M_Inventories:
+      | M_Inventory_ID | MovementDate | M_Warehouse_ID |
+      | inventory      | 2022-01-02   | warehouseStd   |
+    And metasfresh contains M_InventoriesLines:
+      | M_Inventory_ID | M_InventoryLine_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 |
+      | inventory      | inventoryLine      | huProduct    | 0       | 10       | PCE          |
+    And the inventory identified by inventory is completed
+    And after not more than 60s, there are added M_HUs for inventory
+      | M_InventoryLine_ID | M_HU_ID   | REST.Context |
+      | inventoryLine      | createdCU | M_HU_ID      |
+    And validate M_HU_Storage:
+      | M_HU_ID   | M_Product_ID | Qty |
+      | createdCU | huProduct    | 10  |
+
+    When a 'POST' request with the below payload is sent to the metasfresh REST-API '/api/v2/material/handlingunits/qty' and fulfills with '200' status code
+      """
+      {
+        "huId": "@M_HU_ID@",
+        "qty": { "qty": 10, "uomCode":"PCE" }
+      }
+      """
+    Then validate M_HU_Storage:
+      | M_HU_ID   | M_Product_ID | Qty |
+      | createdCU | huProduct    | 10  |
+    And there is no M_Inventory for the M_HU identified by createdCU other than the inventory identified by inventory
+
+
+# ##############################################################################################################################
+# ##############################################################################################################################
+# ##############################################################################################################################
+
+  Scenario: The same qty counted twice at the same moment in the HU manager creates two inventories, only the first with a difference
+    Given metasfresh contains M_Inventories:
+      | M_Inventory_ID | MovementDate | M_Warehouse_ID |
+      | inventory      | 2022-01-02   | warehouseStd   |
+    And metasfresh contains M_InventoriesLines:
+      | M_Inventory_ID | M_InventoryLine_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 |
+      | inventory      | inventoryLine      | huProduct    | 0       | 10       | PCE          |
+    And the inventory identified by inventory is completed
+    And after not more than 60s, there are added M_HUs for inventory
+      | M_InventoryLine_ID | M_HU_ID   | REST.Context |
+      | inventoryLine      | createdCU | M_HU_ID      |
+
+    When 2 concurrent 'POST' requests with the below payload are sent to the metasfresh REST-API '/api/v2/material/handlingunits/hu-manager/changeQty' and fulfill with '200' status code
+      """
+      {
+        "huId": "@M_HU_ID@",
+        "qty": { "qty": 7, "uomCode":"PCE" }
+      }
+      """
+    Then the M_InventoryLines for the M_HU identified by createdCU other than those of the inventory identified by inventory are:
+      | DocStatus | QtyBook | QtyCount |
+      | CO        | 10      | 7        |
+      | CO        | 7       | 7        |
+    And validate M_HU_Storage:
+      | M_HU_ID   | M_Product_ID | Qty |
+      | createdCU | huProduct    | 7   |
+
+
+# ##############################################################################################################################
+# ##############################################################################################################################
+# ##############################################################################################################################
+
+  Scenario: The same qty counted twice at the same moment via the REST endpoint creates only one inventory, the second request finds nothing to document
+    Given metasfresh contains M_Inventories:
+      | M_Inventory_ID | MovementDate | M_Warehouse_ID |
+      | inventory      | 2022-01-02   | warehouseStd   |
+    And metasfresh contains M_InventoriesLines:
+      | M_Inventory_ID | M_InventoryLine_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 |
+      | inventory      | inventoryLine      | huProduct    | 0       | 10       | PCE          |
+    And the inventory identified by inventory is completed
+    And after not more than 60s, there are added M_HUs for inventory
+      | M_InventoryLine_ID | M_HU_ID   | REST.Context |
+      | inventoryLine      | createdCU | M_HU_ID      |
+
+    When 2 concurrent 'POST' requests with the below payload are sent to the metasfresh REST-API '/api/v2/material/handlingunits/qty' and fulfill with '200' status code
+      """
+      {
+        "huId": "@M_HU_ID@",
+        "qty": { "qty": 7, "uomCode":"PCE" }
+      }
+      """
+    Then the M_InventoryLines for the M_HU identified by createdCU other than those of the inventory identified by inventory are:
+      | DocStatus | QtyBook | QtyCount |
+      | CO        | 10      | 7        |
+    And validate M_HU_Storage:
+      | M_HU_ID   | M_Product_ID | Qty |
+      | createdCU | huProduct    | 7   |
