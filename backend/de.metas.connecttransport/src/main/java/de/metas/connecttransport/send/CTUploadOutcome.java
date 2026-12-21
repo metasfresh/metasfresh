@@ -50,6 +50,9 @@ public class CTUploadOutcome
 	/** The column {@code CT_Send.ErrorMsg} has 2000 characters. */
 	public static final int MAX_STORED_MESSAGE_LENGTH = 2000;
 
+	/** A reason or a list of failing steps shown to the dispatcher (notice, {@code AD_Issue}) is cut here: a response body can be a whole page. */
+	public static final int MAX_TEXT_LENGTH = 1000;
+
 	private static final int ENVELOPE_VERSION = 1;
 	private static final String REASON_IMPORT_FAILED = "Import failed";
 	private static final String STORED_PREFIX_REJECTED_FINAL = "[REJECTED] ";
@@ -59,6 +62,8 @@ public class CTUploadOutcome
 	@Nullable Integer httpCode;
 	@Nullable String reason;
 	@NonNull @Builder.Default ImmutableList<FailedStep> failedSteps = ImmutableList.of();
+	/** Partly imported without a failing step found in {@code result} (unexpected structure): an excerpt of {@code result} to tell the dispatcher something */
+	@Nullable String resultExcerpt;
 
 	@NonNull
 	public static CTUploadOutcome parse(@NonNull final String errorMessage)
@@ -83,11 +88,14 @@ public class CTUploadOutcome
 	private static CTUploadOutcome parseHttp(final int httpCode, @NonNull final String body)
 	{
 		final JsonNode response = readJson(body);
-		final String reason = response != null && response.hasNonNull("reason") ? response.get("reason").asText() : body;
+		final String reason = cut(response != null && response.hasNonNull("reason") ? response.get("reason").asText() : body);
 
 		if (REASON_IMPORT_FAILED.equals(reason))
 		{
-			return builder().kind(Kind.PARTLY_IMPORTED).httpCode(httpCode).reason(reason).failedSteps(parseFailedSteps(response)).build();
+			final ImmutableList<FailedStep> failedSteps = parseFailedSteps(response);
+			return builder().kind(Kind.PARTLY_IMPORTED).httpCode(httpCode).reason(reason).failedSteps(failedSteps)
+					.resultExcerpt(failedSteps.isEmpty() && response != null && !response.path("result").isMissingNode() ? cut(response.path("result").toString()) : null)
+					.build();
 		}
 		return builder()
 				.kind(httpCode >= 500 ? Kind.REJECTED_RETRY : Kind.REJECTED_FINAL)
@@ -96,38 +104,54 @@ public class CTUploadOutcome
 				.build();
 	}
 
+	/**
+	 * Spec 2.2: {@code result} holds, per tour, a list of processing steps; a failing step has an {@code error}. The nesting is walked (arrays and
+	 * objects at any depth) and every object with a non-empty {@code error} is a failing step.
+	 */
 	private static ImmutableList<FailedStep> parseFailedSteps(@Nullable final JsonNode response)
 	{
 		final ImmutableList.Builder<FailedStep> steps = ImmutableList.builder();
 		if (response != null)
 		{
-			for (final JsonNode entry : response.path("result"))
-			{
-				final String error = text(entry, "error");
-				if (error == null)
-				{
-					continue; // a step that worked
-				}
-				steps.add(FailedStep.builder()
-						.orderKey(text(entry, "order_key"))
-						.tourRef(text(entry, "tour_ref"))
-						.code(text(entry, "returncode") != null ? text(entry, "returncode") : text(entry, "code"))
-						.error(error)
-						.build());
-			}
+			collectFailedSteps(response.path("result"), steps);
 		}
 		return steps.build();
+	}
+
+	private static void collectFailedSteps(@NonNull final JsonNode node, @NonNull final ImmutableList.Builder<FailedStep> steps)
+	{
+		if (node.isObject() && text(node, "error") != null)
+		{
+			final String returnCode = text(node, "returncode");
+			final String code = text(node, "code");
+			steps.add(FailedStep.builder()
+					.orderKey(text(node, "order_key"))
+					.tourRef(text(node, "tour_ref"))
+					.code(returnCode != null && code != null ? returnCode + "/" + code : (returnCode != null ? returnCode : code))
+					.error(text(node, "error"))
+					.build());
+			return;
+		}
+		if (node.isContainerNode())
+		{
+			node.forEach(child -> collectFailedSteps(child, steps));
+		}
 	}
 
 	/** @return the failing steps for the dispatcher: the order keys without the {@code A_} / {@code Z_} side prefix, the tours, each with the error text of Connect-Transport */
 	@NonNull
 	public String describeFailedSteps()
 	{
-		return failedSteps.stream()
+		if (failedSteps.isEmpty())
+		{
+			// nothing recognisable in `result`: an excerpt, so the notice is not empty
+			return resultExcerpt != null ? "details: " + resultExcerpt : "details are in the response of Connect-Transport";
+		}
+		return cut(failedSteps.stream()
 				.map(step -> (step.getOrderKey() != null ? stripSidePrefix(step.getOrderKey()) : "tour " + step.getTourRef())
 						+ (step.getCode() != null ? " (" + step.getCode() + ")" : "")
 						+ ": " + step.getError())
-				.collect(Collectors.joining("; "));
+				.collect(Collectors.joining("; ")));
 	}
 
 	/** @return the text stored in {@code CT_Send.ErrorMsg}; rejections that are not retried are marked, see {@link #isRejectedFinal} */
@@ -156,6 +180,12 @@ public class CTUploadOutcome
 	public static boolean isRejectedFinal(@Nullable final String storedMessage)
 	{
 		return storedMessage != null && storedMessage.startsWith(STORED_PREFIX_REJECTED_FINAL);
+	}
+
+	@NonNull
+	private static String cut(@NonNull final String text)
+	{
+		return text.length() > MAX_TEXT_LENGTH ? text.substring(0, MAX_TEXT_LENGTH) : text;
 	}
 
 	@NonNull

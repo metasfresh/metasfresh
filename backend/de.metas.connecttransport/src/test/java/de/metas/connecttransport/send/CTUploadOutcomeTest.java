@@ -126,4 +126,72 @@ public class CTUploadOutcomeTest
 		assertThat(CTUploadOutcome.isRejectedFinal(CTUploadOutcome.parse(http(503, "{\"reason\":\"x\"}")).toStoredMessage())).isFalse();
 		assertThat(CTUploadOutcome.isRejectedFinal("put failed")).isFalse();
 	}
+
+	/** Spec 2.2 describes {@code result} as one list of steps per tour: an array of arrays. */
+	@Test
+	public void importFailed_resultAsOneListPerTour_isWalked()
+	{
+		final String body = "{\"status\":\"500 Internal Server Error\",\"reason\":\"Import failed\",\"result\":["
+				+ "[{\"tour_ref\":\"Tour A\",\"returncode\":0,\"message\":\"ok\"},{\"order_key\":\"A_K1\",\"returncode\":1302,\"error\":\"Unknown ORDER_KEY\"}],"
+				+ "[{\"tour_ref\":\"Tour B\",\"code\":\"MAX_TOUR_STOPS_EXCEEDED\",\"returncode\":20015,\"error\":\"Too many stops\"}]]}";
+
+		final CTUploadOutcome outcome = CTUploadOutcome.parse(http(500, body));
+
+		assertThat(outcome.getKind()).isEqualTo(CTUploadOutcome.Kind.PARTLY_IMPORTED);
+		assertThat(outcome.getFailedSteps()).hasSize(2);
+		assertThat(outcome.getFailedSteps().get(0).getOrderKey()).isEqualTo("A_K1");
+		assertThat(outcome.getFailedSteps().get(1).getTourRef()).isEqualTo("Tour B");
+		assertThat(outcome.getFailedSteps().get(1).getCode()).as("both the numeric and the symbolic code are kept").isEqualTo("20015/MAX_TOUR_STOPS_EXCEEDED");
+	}
+
+	@Test
+	public void importFailed_resultAsObjectOfLists_isWalked()
+	{
+		final String body = "{\"reason\":\"Import failed\",\"result\":{\"Tour A\":[{\"order_key\":\"Z_K9\",\"returncode\":1304,\"error\":\"Bad stop\"}]}}";
+
+		final CTUploadOutcome outcome = CTUploadOutcome.parse(http(500, body));
+
+		assertThat(outcome.getFailedSteps()).hasSize(1);
+		assertThat(outcome.describeFailedSteps()).contains("K9").doesNotContain("Z_K9").contains("Bad stop");
+	}
+
+	/** No failing step found in a structure nobody expected: the notice still says something (an excerpt), not an empty list. */
+	@Test
+	public void importFailed_withoutAnyFailingStepFound_describesWithAnExcerpt()
+	{
+		final CTUploadOutcome outcome = CTUploadOutcome.parse(http(500, "{\"reason\":\"Import failed\",\"result\":\"unexpected shape\"}"));
+
+		assertThat(outcome.getKind()).isEqualTo(CTUploadOutcome.Kind.PARTLY_IMPORTED);
+		assertThat(outcome.getFailedSteps()).isEmpty();
+		assertThat(outcome.describeFailedSteps()).contains("unexpected shape");
+	}
+
+	/**
+	 * The spec's own rejection example (nothing imported): an HTTP 500 whose reason is not "Import failed". By the outcome rules (a 5xx is retried,
+	 * a 4xx is not) it is a rejection that is retried.
+	 */
+	@Test
+	public void specRejectionExample_isARetriedRejection()
+	{
+		final String body = "{\"status\":\"500 Internal Server Error\",\"reason\":\"Error: Invalid Record Length: columns length is 48, got 47 on line 4\"}";
+
+		final CTUploadOutcome outcome = CTUploadOutcome.parse(http(500, body));
+
+		assertThat(outcome.getKind()).isEqualTo(CTUploadOutcome.Kind.REJECTED_RETRY);
+		assertThat(outcome.getReason()).isEqualTo("Error: Invalid Record Length: columns length is 48, got 47 on line 4");
+	}
+
+	@Test
+	public void texts_areCutToAReasonableLength()
+	{
+		final StringBuilder longBody = new StringBuilder();
+		for (int i = 0; i < 30_000; i++)
+		{
+			longBody.append("0123456789");
+		}
+
+		final CTUploadOutcome outcome = CTUploadOutcome.parse(http(502, longBody.toString()));
+
+		assertThat(outcome.getReason().length()).isLessThanOrEqualTo(CTUploadOutcome.MAX_TEXT_LENGTH);
+	}
 }
