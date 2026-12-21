@@ -83,7 +83,7 @@ import java.util.Map;
 /**
  * Receives the co-/by-product lines with issue method "Receive as issued" right after a raw material issue was processed:
  * each such line gets the quantity {@link ReceiveAsIssuedQtyCalculator} computes from all processed issues of the order's raw lines
- * (Component and Variant lines, converted to the co-product line's UOM), minus what that line already received (processed and draft).
+ * (Component lines and the Variant lines of a Component line's variant group, converted to the co-product line's UOM), minus what that line already received (processed and draft).
  * <p>
  * Runs in the caller's (thread-inherited) transaction, so a failing receipt fails the issue.
  */
@@ -283,7 +283,7 @@ public class ReceiveAsIssuedCoProductReceiver
 	}
 
 	/**
-	 * A catch-weight product (e.g. a cheese wheel stocked in pieces, weighed in kg) is booked at pieces x nominal rate;
+	 * A catch-weight product (e.g. a cheese wheel stocked in pieces, weighed in kg) has a cost collector {@code MovementQty} in pieces, which converted with the nominal piece-to-kg rate gives the nominal weight;
 	 * its real quantity is the sum of the issued HUs' {@code WeightNet}.
 	 * <p>
 	 * Precondition: each issued HU is a whole HU or a CU split off for exactly the issued qty ({@code HUTransformService#husToNewCUs}, whose split scales {@code WeightNet} via {@code RedistributeQtyHUAttributeTransferStrategy}), so its {@code WeightNet} is the real weight of the issued qty.
@@ -307,7 +307,7 @@ public class ReceiveAsIssuedCoProductReceiver
 			return ImmutableMap.of();
 		}
 
-		// two reads for all cost collectors: their assigned HUs, then those HUs' attribute storages
+		// one read for the HUs assigned to all cost collectors, then one attribute storage per HU
 		final ImmutableSetMultimap<TableRecordReference, HuId> huIdsByCostCollector = huAssignmentDAO.retrieveHUsByRecordRefs(
 				TableRecordReferenceSet.of(I_PP_Cost_Collector.Table_Name, catchUomIdByCostCollectorId.keySet()));
 		final List<I_M_HU> hus = handlingUnitsBL.getByIds(huIdsByCostCollector.values());
@@ -395,7 +395,6 @@ public class ReceiveAsIssuedCoProductReceiver
 			final Map<PPOrderBOMLineId, Quantity> result = new HashMap<>();
 			for (final IssuedQty issuedQty : issuedQtys)
 			{
-				// the real weight, if there is one, else the cost collector's quantity; either one in the UOM of the co-product line
 				final Quantity catchWeight = issuedQty.getCatchWeight();
 				final Quantity qtyInUom = receiveAsIssuedService.convertToCoProductUom(
 						catchWeight != null ? catchWeight : issuedQty.getMovementQty(),

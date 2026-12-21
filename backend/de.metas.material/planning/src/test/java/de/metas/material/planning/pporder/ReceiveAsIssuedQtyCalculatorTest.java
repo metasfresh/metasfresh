@@ -301,7 +301,7 @@ class ReceiveAsIssuedQtyCalculatorTest
 	@Test
 	void variantOfPackingLine_isNoRawLine_noConversionNeeded_notCounted()
 	{
-		// the real BOM 2007357 shape: a tray (Packing, group 02) with its Variant in pieces; the raw cheese has no variant group
+		// a BOM with packing and variant lines in other UOMs: a tray (Packing, group 02) with its Variant in pieces; the raw cheese has no variant group
 		final ReceiveAsIssuedLine trayVariant = line(VA, cheesePceProductId, BOMComponentType.Variant, "1", pce, false, "02");
 		final Quantity qty = calc(cp("-20"), issued(kg, RAW1, "120", VA, "9"), "0", raw(RAW1, "120"), trayVariant).build().computeQtyToReceiveNow();
 		assertQty(qty, "20.000");

@@ -54,7 +54,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
       | packLUItem      | packLUVersion      | 1   | HU       | packTU            |
       | packTUItem      | packTUVersion      | 1   | MI       |                   |
 
-    # BOM 100366 shape
+    # rework only, no finished good on the BOM
     And metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID | ValidFrom  | PP_Product_BOMVersions_ID |
       | bom        | mainProd     | 2021-01-02 | bomVersion                |
@@ -271,7 +271,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
   @from:cucumber
   @Id:S34660_180
   Scenario: Several raw lines - each issue books its share; a variant issue counts like its component line
-    # BOM 2006462 shape: raw lines 60 / 30 / 30 %, a variant of the first raw line, rework -20 %
+    # shape: raw lines 60 / 30 / 30 %, a variant of the first raw line, rework -20 %
     Given metasfresh contains M_Products:
       | Identifier | X12DE355 |
       | mainProdM  | PCE      |
@@ -343,7 +343,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 # ###############################################################################################################################################
   @from:cucumber
   @Id:S34660_190
-  Scenario: BOM 2007357 shape - packing and variant lines in other UOMs never count
+  Scenario: Packing and variant lines in other UOMs never count
     # finished good: 1 PCE = 4 KGM; raw 117 %; foil 0.4 per piece; tray 1 per piece and its variant; rework -17 % (= -(117 - 100))
     Given metasfresh contains M_Products:
       | Identifier | X12DE355 |

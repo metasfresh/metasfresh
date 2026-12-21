@@ -107,12 +107,12 @@ public class ReceiveAsIssued_StepDef
 	 *   <b>PP_Order_BOMLine_ID</b> — (required) the order line<br>
 	 *   <b>IssueMethod</b> — (optional) enum name or code<br>
 	 *   <b>ComponentType</b> — (optional)<br>
-	 *   <b>ErrorCode</b>, <b>ErrorMessage</b> — (optional) the save must be refused with this AD_Message.ErrorCode / a message containing this text
+	 *   <b>ErrorCode</b> — (optional) the save must be refused with this AD_Message.ErrorCode (stable, unlike the translated text); <b>ErrorMessage</b> — (optional) a message containing this text
 	 * @cucumber.example
 	 * <pre>
 	 * When update PP_Order_BOMLine:
-	 *   | PP_Order_BOMLine_ID | IssueMethod     | ErrorCode                              | ErrorMessage                   |
-	 *   | rawOrderLine        | ReceiveAsIssued | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE | ist bei einer Position der Art |
+	 *   | PP_Order_BOMLine_ID | IssueMethod     | ErrorCode                              |
+	 *   | rawOrderLine        | ReceiveAsIssued | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE |
 	 * </pre>
 	 */
 	@And("update PP_Order_BOMLine:")

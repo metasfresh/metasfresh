@@ -266,12 +266,12 @@ public class PP_Product_Bom_StepDef
 	 *   <b>ComponentType</b>, <b>QtyBatch</b> (QtyBatch of a percentage line, else QtyBOM), <b>Description</b> — (optional)<br>
 	 *   <b>BypassInterceptors</b> — (optional, Y) test-data setup only: writes IssueMethod with plain SQL, so a line exists as if it
 	 *   had been saved before a save check existed; the other columns of the row are still saved normally<br>
-	 *   <b>ErrorCode</b>, <b>ErrorMessage</b> — (optional) the save must be refused with this AD_Message.ErrorCode / a message containing this text
+	 *   <b>ErrorCode</b> — (optional) the save must be refused with this AD_Message.ErrorCode (stable, unlike the translated text); <b>ErrorMessage</b> — (optional) a message containing this text
 	 * @cucumber.example
 	 * <pre>
 	 * When update PP_Product_BOMLine:
-	 *   | PP_Product_BOMLine_ID | IssueMethod          | ErrorCode                              | ErrorMessage                   |
-	 *   | cpLine                | IssueOnlyForReceived | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE | ist bei einer Position der Art |
+	 *   | PP_Product_BOMLine_ID | IssueMethod          | ErrorCode                              |
+	 *   | cpLine                | IssueOnlyForReceived | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE |
 	 * </pre>
 	 */
 	@And("update PP_Product_BOMLine:")

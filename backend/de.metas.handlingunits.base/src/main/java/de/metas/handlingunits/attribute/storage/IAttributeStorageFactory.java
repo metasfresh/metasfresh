@@ -62,7 +62,7 @@ public interface IAttributeStorageFactory
 	IAttributeStorage getAttributeStorage(Object model);
 
 	/**
-	 * @return the attribute storage of each given HU, by HU ID. For now one by one: the single place to load them in one go.
+	 * @return the attribute storage of each given HU, by HU ID. Loads the storage of each HU one by one.
 	 */
 	default ImmutableMap<HuId, IAttributeStorage> getAttributeStorages(@NonNull final Collection<I_M_HU> hus)
 	{
