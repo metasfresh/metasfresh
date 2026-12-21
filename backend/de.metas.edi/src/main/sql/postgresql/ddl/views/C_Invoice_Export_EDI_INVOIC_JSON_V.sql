@@ -117,7 +117,7 @@ FROM edi_cctop_invoic_v invoic_v
                                             'Invoice_Line', v.line,
                                             'Invoice_QtyInvoiced', v.QtyInvoiced,
                                             'Invoice_QtyInvoiced_UOM', v.eancom_uom,
-                                            'ORDERS_Line', v.externalseqno,
+                                            'ORDERS_Line', NULLIF(v.externalseqno, 0),
                                             'ORDERS_QtyInvoiced', v.qtyEnteredInBPartnerUOM,
                                             'ORDERS_QtyInvoiced_UOM', uom.x12de355,
                                             'Order_POReference', v.orderporeference,

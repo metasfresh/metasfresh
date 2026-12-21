@@ -1932,6 +1932,133 @@ Feature: EDI INVOIC export via postgREST
     """
 
 
+
+
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
+  Scenario: INVOIC line of an order candidate without a line number exports ORDERS_Line null, not 0
+    Given metasfresh contains M_Products:
+      | Identifier | Name                     |
+      | product    | invOrdersLineNullProduct |
+    And metasfresh contains M_ProductPrices
+      | Identifier | M_PriceList_Version_ID.Identifier | M_Product_ID.Identifier | PriceStd | C_UOM_ID.X12DE355 | C_TaxCategory_ID.InternalName |
+      | pp_product | salesPLV                          | product                 | 5.00     | PCE               | Normal                        |
+    And metasfresh contains M_Warehouse:
+      | M_Warehouse_ID |
+      | warehouse      |
+    And metasfresh contains C_BPartners:
+      | Identifier | OPT.IsCustomer | OPT.IsVendor | M_PricingSystem_ID.Identifier | OPT.C_BPartner_Location_ID | GLN           | deliveryRule |
+      | customer   | Y              | N            | pricingSystem                 | customerLocation           | 4337010331107 | F            |
+    And metasfresh contains C_BPartner_Locations:
+      | Identifier       | GLN           | C_BPartner_ID.Identifier | IsShipToDefault | IsBillToDefault |
+      | customerLocation | 4337010331107 | customer                 | Y               | Y               |
+    When a 'POST' request with the below payload is sent to the metasfresh REST-API 'api/v2/orders/sales/candidates/bulk' and fulfills with '201' status code
+  """
+{
+    "requests": [
+        {
+            "orgCode": "001",
+            "externalHeaderId": "invOrdersLineNullHeader",
+            "externalLineId": "invOrdersLineNullHeader_1",
+            "externalSystemCode": "Shopware6",
+            "dataSource": "int-DEST.de.metas.edi.eddyson",
+            "bpartner": {
+                "bpartnerIdentifier": "gln-4337010331107",
+                "bpartnerLocationIdentifier": "gln-4337010331107"
+            },
+            "dateRequired": "2025-05-01",
+            "dateOrdered": "2025-05-01",
+            "orderDocType": "SalesOrder",
+            "productIdentifier": "val-invOrdersLineNullProduct",
+            "qty": 2,
+            "currencyCode": "EUR",
+            "discount": 0,
+            "poReference": "0021234567",
+            "deliveryViaRule": "S",
+            "deliveryRule": "F"
+        }
+    ]
+}
+"""
+    And process metasfresh response JsonOLCandCreateBulkResponse
+      | C_OLCand_ID.Identifier |
+      | olCand_1               |
+    And a 'PUT' request with the below payload is sent to the metasfresh REST-API 'api/v2/orders/sales/candidates/process' and fulfills with '200' status code
+"""
+{
+    "externalHeaderId": "invOrdersLineNullHeader",
+    "externalSystemCode": "Shopware6",
+    "ship": false,
+    "invoice": false,
+    "closeOrder": false
+}
+"""
+    And process metasfresh response
+      | C_Order_ID.Identifier |
+      | order_1               |
+    And validate the created orders
+      | C_Order_ID.Identifier | POReference | IsPOReferenceBuyerOrderNo |
+      | order_1               | 0021234567  | true                      |
+    And validate the created order lines
+      | C_OrderLine_ID.Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyOrdered |
+      | ol_1                      | order_1               | product                 | 2          |
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
+      | ss_1       | ol_1                      | N             |
+    And 'generate shipments' process is invoked individually for each M_ShipmentSchedule
+      | M_ShipmentSchedule_ID.Identifier | QuantityType | IsCompleteShipments | IsShipToday |
+      | ss_1                             | D            | true                | false       |
+    And after not more than 60s, M_InOut is found:
+      | M_ShipmentSchedule_ID.Identifier | M_InOut_ID.Identifier |
+      | ss_1                             | shipment_1            |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier | QtyToInvoice |
+      | ic_1                              | ol_1                      | 2            |
+    When process invoice candidates and wait 60s for C_Invoice_Candidate to be processed
+      | C_Invoice_Candidate_ID.Identifier |
+      | ic_1                              |
+    And after not more than 60s, C_Invoice are found:
+      | C_Invoice_Candidate_ID.Identifier | C_Invoice_ID.Identifier | REST.Context |
+      | ic_1                              | invoice                 | invoice_ID   |
+    And the following API_Audit_Config records are created:
+      | Identifier | SeqNo | OPT.Method | OPT.PathPrefix   | IsForceProcessedAsync | IsSynchronousAuditLoggingEnabled | IsWrapApiResponse |
+      | c_1        | 10    | GET        | api/v2/processes | N                     | Y                                | N                 |
+    And add HTTP headers
+      | Key          | Value                          |
+      | Content-Type | application/json;charset=UTF-8 |
+      | accept       | application/json;charset=UTF-8 |
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/C_Invoice_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "C_Invoice_ID",
+      "value": "@invoice_ID@"
+    }
+  ]
+}
+    """
+    Then the metasfresh REST-API responds with
+    """
+{
+  "metasfresh_INVOIC": [
+    {
+      "Invoice_ID": @invoice_ID@,
+      "Version": "0.3",
+      "Order_POReference": "0021234567",
+      "Lines": [
+        {
+          "ORDERS_Line": null,
+          "Order_POReference": "0021234567"
+        }
+      ]
+    }
+  ]
+}
+    """
+
 # ############################################################################################################################################
 # ############################################################################################################################################
 # ############################################################################################################################################
