@@ -111,3 +111,68 @@ Feature: EDI INVOIC export via External System
       | C_Invoice_ID | EDI_ExportStatus |
       | salesInvoice | E                |
 
+
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
+  @from:cucumber
+  @allure.label.epic:E0292_EDI
+  @allure.label.feature:F00350_EDI
+  @F00350
+  Scenario: a script error of the INVOIC export is shown on the invoice in full
+
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | DatePromised | POReference   |
+      | o_1        | true    | customer1     | 2025-04-17  | 2025-04-18Z  | testReference |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID.Identifier | M_Product_ID | QtyEntered |
+      | ol_1       | o_1                   | product      | 100        |
+
+    And the order identified by o_1 is completed
+
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
+      | s_s_1      | ol_1                      | N             |
+
+    And 'generate shipments' process is invoked individually for each M_ShipmentSchedule
+      | M_ShipmentSchedule_ID.Identifier | QuantityType | IsCompleteShipments | IsShipToday |
+      | s_s_1                            | D            | true                | false       |
+
+    And after not more than 60s, M_InOut is found:
+      | M_ShipmentSchedule_ID.Identifier | M_InOut_ID.Identifier |
+      | s_s_1                            | s_1                   |
+
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier | QtyToInvoice | QtyDelivered |
+      | ic1                               | ol_1                      | 100          | 100          |
+    When process invoice candidates
+      | C_Invoice_Candidate_ID |
+      | ic1                    |
+    Then after not more than 60s, C_Invoice are found:
+      | C_Invoice_Candidate_ID | C_Invoice_ID  |
+      | ic1                    | salesInvoice  |
+
+    And invoice is enqueued for EDI export
+      | C_Invoice_ID |
+      | salesInvoice |
+
+    Then after not more than 120s, C_Invoice records have the following export status
+      | C_Invoice_ID | EDI_ExportStatus |
+      | salesInvoice | S                |
+
+    Then RabbitMQ receives a JsonExternalSystemRequest with the following external system config and parameter:
+      | ExternalSystem_Config_ID.Identifier | ConfigIDOnly |
+      | externalSystemConfig_1              | true         |
+
+    And the external system sends an error response for the invoice
+      | C_Invoice_ID | ErrorMessage |
+      | salesInvoice | scpriptIdentifier=migros_edi_json_check; errorMsg=Error: Migros-Prüfung Rechnung 7654321: Position 1: Bestellreferenz fehlt; Position 2: Bestellreferenz fehlt; Position 3: Bestellreferenz fehlt; Position 4: Bestellreferenz fehlt; Position 5: Bestellreferenz fehlt; Position 6: Bestellreferenz fehlt; Position 7: Bestellreferenz fehlt; Position 8: Bestellreferenz fehlt; Position 9: Bestellreferenz fehlt; Position 10: Bestellreferenz fehlt; Position 11: Bestellreferenz fehlt; Position 12: Bestellreferenz fehlt; Position 13: Bestellreferenz fehlt; Position 14: Bestellreferenz fehlt; Position 15: Bestellreferenz fehlt; Position 16: Bestellreferenz fehlt; Position 17: Bestellreferenz fehlt; Position 18: Bestellreferenz fehlt; Position 19: Bestellreferenz fehlt; Position 20: Bestellreferenz fehlt; Position 21: Bestellreferenz fehlt; Position 22: Bestellreferenz fehlt; Position 23: Bestellreferenz fehlt; Position 24: Bestellreferenz fehlt; Position 25: Bestellreferenz fehlt; Position 26: Bestellreferenz fehlt; Position 27: Bestellreferenz fehlt; Position 28: Bestellreferenz fehlt; Position 29: Bestellreferenz fehlt; Position 30: Bestellreferenz fehlt; Position 31: Bestellreferenz fehlt; Position 32: Bestellreferenz fehlt; Position 33: Bestellreferenz fehlt; Position 34: Bestellreferenz fehlt; Position 35: Bestellreferenz fehlt; Position 36: Bestellreferenz fehlt; Position 37: Bestellreferenz fehlt; Position 38: Bestellreferenz fehlt; Position 39: Bestellreferenz fehlt; Position 40: Bestellreferenz fehlt; Position 41: Bestellreferenz fehlt; Position 42: Bestellreferenz fehlt; Position 43: Bestellreferenz fehlt; Position 44: Bestellreferenz fehlt; Position 45: Bestellreferenz fehlt; Position 46: Bestellreferenz fehlt; Position 47: Bestellreferenz fehlt; Position 48: Bestellreferenz fehlt; Position 49: Bestellreferenz fehlt; ….... |
+
+    Then after not more than 120s, C_Invoice records have the following export status
+      | C_Invoice_ID | EDI_ExportStatus | EDIErrorMsg |
+      | salesInvoice | E                | scpriptIdentifier=migros_edi_json_check; errorMsg=Error: Migros-Prüfung Rechnung 7654321: Position 1: Bestellreferenz fehlt; Position 2: Bestellreferenz fehlt; Position 3: Bestellreferenz fehlt; Position 4: Bestellreferenz fehlt; Position 5: Bestellreferenz fehlt; Position 6: Bestellreferenz fehlt; Position 7: Bestellreferenz fehlt; Position 8: Bestellreferenz fehlt; Position 9: Bestellreferenz fehlt; Position 10: Bestellreferenz fehlt; Position 11: Bestellreferenz fehlt; Position 12: Bestellreferenz fehlt; Position 13: Bestellreferenz fehlt; Position 14: Bestellreferenz fehlt; Position 15: Bestellreferenz fehlt; Position 16: Bestellreferenz fehlt; Position 17: Bestellreferenz fehlt; Position 18: Bestellreferenz fehlt; Position 19: Bestellreferenz fehlt; Position 20: Bestellreferenz fehlt; Position 21: Bestellreferenz fehlt; Position 22: Bestellreferenz fehlt; Position 23: Bestellreferenz fehlt; Position 24: Bestellreferenz fehlt; Position 25: Bestellreferenz fehlt; Position 26: Bestellreferenz fehlt; Position 27: Bestellreferenz fehlt; Position 28: Bestellreferenz fehlt; Position 29: Bestellreferenz fehlt; Position 30: Bestellreferenz fehlt; Position 31: Bestellreferenz fehlt; Position 32: Bestellreferenz fehlt; Position 33: Bestellreferenz fehlt; Position 34: Bestellreferenz fehlt; Position 35: Bestellreferenz fehlt; Position 36: Bestellreferenz fehlt; Position 37: Bestellreferenz fehlt; Position 38: Bestellreferenz fehlt; Position 39: Bestellreferenz fehlt; Position 40: Bestellreferenz fehlt; Position 41: Bestellreferenz fehlt; Position 42: Bestellreferenz fehlt; Position 43: Bestellreferenz fehlt; Position 44: Bestellreferenz fehlt; Position 45: Bestellreferenz fehlt; Position 46: Bestellreferenz fehlt; Position 47: Bestellreferenz fehlt; Position 48: Bestellreferenz fehlt; Position 49: Bestellreferenz fehlt; ….... |
+
+    And after not more than 60s, an AD_Issue with the following IssueSummary exists
+      | IssueSummary |
+      | scpriptIdentifier=migros_edi_json_check; errorMsg=Error: Migros-Prüfung Rechnung 7654321: Position 1: Bestellreferenz fehlt; Position 2: Bestellreferenz fehlt; Position 3: Bestellreferenz fehlt; Position 4: Bestellreferenz fehlt; Position 5: Bestellreferenz fehlt; Position 6: Bestellreferenz fehlt; Position 7: Bestellreferenz fehlt; Position 8: Bestellreferenz fehlt; Position 9: Bestellreferenz fehlt; Position 10: Bestellreferenz fehlt; Position 11: Bestellreferenz fehlt; Position 12: Bestellreferenz fehlt; Position 13: Bestellreferenz fehlt; Position 14: Bestellreferenz fehlt; Position 15: Bestellreferenz fehlt; Position 16: Bestellreferenz fehlt; Position 17: Bestellreferenz fehlt; Position 18: Bestellreferenz fehlt; Position 19: Bestellreferenz fehlt; Position 20: Bestellreferenz fehlt; Position 21: Bestellreferenz fehlt; Position 22: Bestellreferenz fehlt; Position 23: Bestellreferenz fehlt; Position 24: Bestellreferenz fehlt; Position 25: Bestellreferenz fehlt; Position 26: Bestellreferenz fehlt; Position 27: Bestellreferenz fehlt; Position 28: Bestellreferenz fehlt; Position 29: Bestellreferenz fehlt; Position 30: Bestellreferenz fehlt; Position 31: Bestellreferenz fehlt; Position 32: Bestellreferenz fehlt; Position 33: Bestellreferenz fehlt; Position 34: Bestellreferenz fehlt; Position 35: Bestellreferenz fehlt; Position 36: Bestellreferenz fehlt; Position 37: Bestellreferenz fehlt; Position 38: Bestellreferenz fehlt; Position 39: Bestellreferenz fehlt; Position 40: Bestellreferenz fehlt; Position 41: Bestellreferenz fehlt; Position 42: Bestellreferenz fehlt; Position 43: Bestellreferenz fehlt; Position 44: Bestellreferenz fehlt; Position 45: Bestellreferenz fehlt; Position 46: Bestellreferenz fehlt; Position 47: Bestellreferenz fehlt; Position 48: Bestellreferenz fehlt; Position 49: Bestellreferenz fehlt; ….... |
