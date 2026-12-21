@@ -210,6 +210,21 @@ public class CTSendRepository
 	}
 
 	/**
+	 * Reads committed data (out of transaction). @return {@code true} if an earlier send of the same run (tour instance) already failed ({@code E}) with
+	 * exactly the given message: a failure that repeats at every retry
+	 */
+	public boolean hasEarlierFailedSendWithMessage(@NonNull final I_CT_Send send, @NonNull final String errorMsg)
+	{
+		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_M_Tour_Instance_ID, send.getM_Tour_Instance_ID())
+				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_Send_ID, CompareQueryFilter.Operator.LESS, send.getCT_Send_ID())
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_E)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_ErrorMsg, errorMsg)
+				.create()
+				.anyMatch();
+	}
+
+	/**
 	 * Reads committed data (out of transaction). @return the sends whose upload awaited its answer (see {@link #hasUploadAwaitingResponse}) but was
 	 * exported before {@code exportedBefore}: no answer is to be expected any more
 	 */

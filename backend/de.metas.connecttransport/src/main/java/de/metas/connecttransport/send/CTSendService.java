@@ -402,8 +402,13 @@ public class CTSendService
 				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_R, outcome.toStoredMessage(), marked -> notifier.notifyUploadRejected(marked.get(0), outcome));
 				return;
 			case REJECTED_RETRY:
-				// nothing imported (HTTP 5xx): failed, retried
-				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_E, outcome.toStoredMessage(), marked -> notifier.notifyUploadRejected(marked.get(0), outcome));
+				// nothing imported (HTTP 5xx): failed, retried at every tick; the dispatcher is told about a failure that repeats once, not at every retry
+				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_E, outcome.toStoredMessage(), marked -> {
+					if (!sendRepository.hasEarlierFailedSendWithMessage(sendOfFile, outcome.toStoredMessage()))
+					{
+						notifier.notifyUploadRejected(marked.get(0), outcome);
+					}
+				});
 				return;
 			default:
 				// transport error, or a plain message (SFTP, file building): failed, retried

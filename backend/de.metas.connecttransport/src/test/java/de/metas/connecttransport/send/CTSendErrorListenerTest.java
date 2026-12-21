@@ -63,6 +63,31 @@ public class CTSendErrorListenerTest
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadRejected(Mockito.any(), Mockito.any());
 	}
 
+	/**
+	 * A 5xx rejection is retried at every tick (a new send each time) until the deadline; the dispatcher is told about that failure once, not at every
+	 * tick. A different failure of the same run is a new notice.
+	 */
+	@Test
+	public void rejected5xx_retriedAtEveryTick_notifiesOncePerFailure()
+	{
+		final I_CT_Send first = newSend(555, X_CT_Send.CT_SENDSTATUS_P, true);
+		final I_CT_Send retry = newSendOfRun(556, first);
+		final I_CT_Send secondRetry = newSendOfRun(557, first);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(500, "{\"reason\":\"Error: Invalid Record Length\"}"));
+		listener.onInvocationError(PInstanceId.ofRepoId(556), ExternalSystemInvocationContext.UNKNOWN, envelope(500, "{\"reason\":\"Error: Invalid Record Length\"}"));
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyUploadRejected(Mockito.any(), Mockito.any());
+		InterfaceWrapperHelper.refresh(retry);
+		assertThat(retry.getCT_SendStatus()).as("still marked failed, and retried").isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(557), ExternalSystemInvocationContext.UNKNOWN, envelope(500, "{\"reason\":\"Another failure\"}"));
+
+		Mockito.verify(notifier, Mockito.times(2)).notifyUploadRejected(Mockito.any(), Mockito.any());
+		InterfaceWrapperHelper.refresh(secondRetry);
+		assertThat(secondRetry.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
+	}
+
 	@Test
 	public void rejected4xx_noRetryNotifiesOnce()
 	{
@@ -169,6 +194,20 @@ public class CTSendErrorListenerTest
 		send.setIsCT_Final(isFinal);
 		send.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
 		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
+		InterfaceWrapperHelper.saveRecord(send);
+		return send;
+	}
+
+	/** A send of the same run (tour instance) as the given one */
+	private static I_CT_Send newSendOfRun(final int pInstanceId, final I_CT_Send sameRunAs)
+	{
+		final I_CT_Send send = InterfaceWrapperHelper.newInstance(I_CT_Send.class);
+		send.setM_Tour_Instance_ID(sameRunAs.getM_Tour_Instance_ID());
+		send.setAD_PInstance_ID(pInstanceId);
+		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
+		send.setIsCT_Final(true);
+		send.setCT_RunDate(sameRunAs.getCT_RunDate());
+		send.setCT_TourType(sameRunAs.getCT_TourType());
 		InterfaceWrapperHelper.saveRecord(send);
 		return send;
 	}
