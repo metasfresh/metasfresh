@@ -48,7 +48,9 @@ import org.assertj.core.api.SoftAssertions;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Location;
+import org.compiere.model.I_C_Region;
 import org.compiere.util.DB;
+import org.compiere.util.Env;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -78,6 +80,33 @@ public class C_BPartner_Location_StepDef
 
 	@Nullable private AdempiereException lastUpdateException = null;
 
+	/**
+	 * Creates (or, when a location with the same partner and GLN exists, updates) business partner locations.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (required) alias for cross-step reference<br>
+	 *   <b>C_BPartner_ID</b> — (required, identifier-ref) the location's business partner<br>
+	 *   <b>GLN</b> — (optional) the location's GLN; also the key of the upsert<br>
+	 *   <b>ExternalId</b> — (optional) the location's external identifier (e.g. the ID an import file uses for it)<br>
+	 *   <b>IsShipTo</b>, <b>IsShipToDefault</b>, <b>IsBillTo</b>, <b>IsBillToDefault</b>, <b>IsRemitTo</b> — (optional) location flags<br>
+	 *   <b>C_Location_ID.Identifier</b> — (optional, identifier-ref) existing C_Location; when omitted, a new address is created from the columns below<br>
+	 *   <b>C_Country_ID</b> — (optional) country code of the new address; defaults to the test default country<br>
+	 *   <b>Address1</b>..<b>Address4</b>, <b>City</b>, <b>Postal</b>, <b>Postal_Add</b> — (optional) fields of the new address<br>
+	 *   <b>C_Region_ID</b> — (optional) name of a region of the new address' country (e.g. {@code Nordrhein-Westfalen})<br>
+	 *   <b>VATaxID</b> — (optional) the VAT ID of the location itself, as opposed to the partner's<br>
+	 *   <b>EMail</b>, <b>Name</b>, <b>BPartnerName</b>, <b>Phone</b>, <b>Attention</b>, <b>IsPreAdviceRequired</b> — (optional) further location fields<br>
+	 *   <b>M_Shipper_ID</b> — (optional, identifier-ref) the location's shipper<br>
+	 *   <b>C_BPartner_Location_ID</b> — (optional) explicit record ID<br>
+	 *   <b>REST.Context.C_BPartner_Location_ID</b> — (optional) REST test-context variable that receives the record ID<br>
+	 * @cucumber.depends StepDefData: C_BPartner_StepDefData, C_Location_StepDefData, M_Shipper_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And metasfresh contains C_BPartner_Locations:
+	 *   | Identifier   | C_BPartner_ID | ExternalId | C_Country_ID | Address1      | City | Postal | C_Region_ID         |
+	 *   | mainLocation | customer      | MAIN       | DE           | Hauptstr. 1   | Köln | 50667  | Nordrhein-Westfalen |
+	 * </pre>
+	 */
 	@Given("metasfresh contains C_BPartner_Locations:")
 	public void createC_BPartner_Location(@NonNull final DataTable dataTable)
 	{
@@ -92,6 +121,7 @@ public class C_BPartner_Location_StepDef
 	 *                   <b>EMail</b> — (optional) new email address; use {@code null} token to clear<br>
 	 *                   <b>GLN</b> — (optional) new GLN; use {@code null} token to clear<br>
 	 *                   <b>VATaxID</b> — (optional) new VAT-ID value; use {@code null} token to clear<br>
+	 *                   <b>C_Location_ID</b> — (optional, identifier-ref) a {@code C_Location} to use as the new address<br>
 	 * @cucumber.example
 	 * <pre>
 	 * And update C_BPartner_Location:
@@ -243,6 +273,10 @@ public class C_BPartner_Location_StepDef
 			tableRow.getAsOptionalString(I_C_Location.COLUMNNAME_Address2).ifPresent(locationRecord::setAddress2);
 			tableRow.getAsOptionalString(I_C_Location.COLUMNNAME_Address3).ifPresent(locationRecord::setAddress3);
 			tableRow.getAsOptionalString(I_C_Location.COLUMNNAME_Address4).ifPresent(locationRecord::setAddress4);
+			tableRow.getAsOptionalString(I_C_Location.COLUMNNAME_Postal_Add).ifPresent(locationRecord::setPostal_Add);
+			tableRow.getAsOptionalString(I_C_Location.COLUMNNAME_C_Region_ID)
+					.map(regionName -> getRegionByName(countryId, regionName))
+					.ifPresent(region -> locationRecord.setC_Region_ID(region.getC_Region_ID()));
 
 			saveRecord(locationRecord);
 
@@ -261,6 +295,10 @@ public class C_BPartner_Location_StepDef
 			bPartnerLocationRecord.setName(name);
 		}
 
+		tableRow.getAsOptionalString(I_C_BPartner_Location.COLUMNNAME_VATaxID)
+				.filter(Check::isNotBlank)
+				.ifPresent(bPartnerLocationRecord::setVATaxID);
+
 		final String bpLocationBPartnerName = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_C_BPartner_Location.COLUMNNAME_BPartnerName);
 		if (Check.isNotBlank(bpLocationBPartnerName))
 		{
@@ -272,6 +310,9 @@ public class C_BPartner_Location_StepDef
 		{
 			bPartnerLocationRecord.setPhone(phone);
 		}
+
+		tableRow.getAsOptionalString(I_C_BPartner_Location.COLUMNNAME_ExternalId)
+				.ifPresent(bPartnerLocationRecord::setExternalId);
 
 		tableRow.getAsOptionalString(I_C_BPartner_Location.COLUMNNAME_Attention)
 				.ifPresent(bPartnerLocationRecord::setAttention);
@@ -295,6 +336,16 @@ public class C_BPartner_Location_StepDef
 				.ifPresent(id -> restTestContext.setVariable(id.getAsString(), bPartnerLocationRecord.getC_BPartner_Location_ID()));
 
 		bPartnerLocationTable.putOrReplace(tableRow.getAsIdentifier(), bPartnerLocationRecord);
+	}
+
+	@NonNull
+	private I_C_Region getRegionByName(@NonNull final CountryId countryId, @NonNull final String regionName)
+	{
+		return countryDAO.retrieveRegions(Env.getCtx(), countryId.getRepoId())
+				.stream()
+				.filter(region -> regionName.equals(region.getName()))
+				.findFirst()
+				.orElseThrow(() -> new AdempiereException("No C_Region found for name=" + regionName + " and " + countryId));
 	}
 
 	private void load_bpartner_location(@NonNull final DataTableRow tableRow)
@@ -342,6 +393,14 @@ public class C_BPartner_Location_StepDef
 
 		row.getAsOptionalString(I_C_BPartner_Location.COLUMNNAME_VATaxID)
 				.ifPresent(vataxId -> bPartnerLocation.setVATaxID(DataTableUtil.nullToken2Null(vataxId)));
+
+		row.getAsOptionalIdentifier(I_C_BPartner_Location.COLUMNNAME_C_Location_ID)
+				.filter(StepDefDataIdentifier::isNotNullPlaceholder)
+				.map(locationIdentifier -> locationIdentifier.lookupNotNullIn(locationTable))
+				.ifPresent(location -> {
+					bPartnerLocation.setC_Location_ID(location.getC_Location_ID());
+					bPartnerLocation.setAddress(locationBL.mkAddress(location));
+				});
 
 		saveRecord(bPartnerLocation);
 		bPartnerLocationTable.putOrReplace(bPartnerLocationIdentifier, bPartnerLocation);

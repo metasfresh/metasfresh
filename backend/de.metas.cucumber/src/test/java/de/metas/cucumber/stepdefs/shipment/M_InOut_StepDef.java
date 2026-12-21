@@ -31,14 +31,17 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.JsonObjectMapperHolder;
 import de.metas.async.model.I_C_Queue_Element;
 import de.metas.async.QueueWorkPackageId;
+import de.metas.async.model.I_C_Queue_WorkPackage;
 import de.metas.common.rest_api.common.JsonMetasfreshId;
 import de.metas.common.shipping.v2.receipt.JsonCreateReceiptsResponse;
 import de.metas.common.util.time.SystemTime;
+import de.metas.cucumber.stepdefs.AD_User_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
+import de.metas.cucumber.stepdefs.DocumentProcessingInTrx;
 import de.metas.cucumber.stepdefs.ItemProvider;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
@@ -57,6 +60,7 @@ import de.metas.cucumber.stepdefs.shipper.M_Shipper_StepDefData;
 import de.metas.cucumber.stepdefs.shipmentschedule.ShipmentScheduleRecomputeRaceHarness;
 import de.metas.cucumber.stepdefs.tourplanning.M_Tour_StepDefData;
 import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDefData;
+import de.metas.cucumber.stepdefs.workpackage.C_Queue_WorkPackage_StepDefData;
 import de.metas.document.DocBaseType;
 import de.metas.document.DocSubType;
 import de.metas.document.DocTypeId;
@@ -79,6 +83,8 @@ import de.metas.handlingunits.shipmentschedule.api.QtyToDeliverMap;
 import de.metas.handlingunits.shipmentschedule.api.ShipmentScheduleEnqueuer;
 import de.metas.handlingunits.shipmentschedule.api.ShipmentScheduleWorkPackageParameters;
 import de.metas.handlingunits.shipmentschedule.api.ShipmentService;
+import de.metas.handlingunits.shipmentschedule.api.HUShippingFacade;
+import de.metas.handlingunits.shipmentschedule.async.GenerateInOutFromHU;
 import de.metas.i18n.AdMessageKey;
 import de.metas.impex.api.IInputDataSourceDAO;
 import de.metas.impex.model.I_AD_InputDataSource;
@@ -181,6 +187,7 @@ public class M_InOut_StepDef
 	private final M_InOutLine_StepDefData inoutLineTable;
 	private final C_BPartner_StepDefData bpartnerTable;
 	private final C_BPartner_Location_StepDefData bpartnerLocationTable;
+	private final AD_User_StepDefData userTable;
 	private final M_ShipmentSchedule_StepDefData shipmentScheduleTable;
 	private final C_Order_StepDefData orderTable;
 	private final C_OrderLine_StepDefData orderLineTable;
@@ -192,6 +199,7 @@ public class M_InOut_StepDef
 	private final C_Project_StepDefData projectTable;
 	@NonNull private final M_Product_StepDefData productTable;
 	private final M_Shipper_StepDefData shipperTable;
+	@NonNull private final C_Queue_WorkPackage_StepDefData workPackageTable;
 	private final TestContext restTestContext;
 	@NonNull private final ShipmentScheduleRecomputeRaceHarness recomputeRaceHarness;
 
@@ -234,17 +242,18 @@ public class M_InOut_StepDef
 	 * <b>MovementDate</b> — (optional) expected movement date, e.g., "2022-05-17"<br>
 	 * <b>processed</b> — (required) true/false<br>
 	 * <b>DocStatus</b> — (required) expected doc status: DR, IP, CO, VO, RE, CL<br>
-	 * <b>POReference</b> — (optional) expected PO reference<br>
+	 * <b>POReference</b> — (optional) expected PO reference; {@code null} asserts that it is not set<br>
 	 * <b>AD_InputDataSource_ID.InternalName</b> — (optional) expected input data source internal name<br>
 	 * <b>ExternalSystem.Value</b> — (optional) expected external system value<br>
 	 * <b>C_DocType.DocBaseType</b> — (optional) expected doc base type + C_DocType.Name<br>
 	 * <b>ExternalId</b> — (optional) expected external ID<br>
 	 * <b>M_Warehouse_ID</b> — (optional, identifier-ref) expected warehouse<br>
 	 * <b>MovementType</b> — (optional) expected movement type code (e.g. {@code C+} for a customer return)<br>
+	 * <b>AD_User_ID</b> — (optional, identifier-ref) expected contact, an alias from AD_User_StepDefData<br>
 	 * <b>OPT.C_Order_ID</b> — (optional, identifier-ref, null-allowed) expected sales order; pass
 	 *   {@code null} to assert the shipment/receipt carries no order (e.g. a POS return, which is order-less)<br>
 	 * <b>M_Shipper_ID</b> — (optional, identifier-ref) expected shipper (Lieferweg) on the shipment header<br>
-	 * @cucumber.depends StepDefData: M_InOut_StepDefData, C_BPartner_StepDefData, C_BPartner_Location_StepDefData, M_Shipper_StepDefData
+	 * @cucumber.depends StepDefData: M_InOut_StepDefData, C_BPartner_StepDefData, C_BPartner_Location_StepDefData, M_Shipper_StepDefData, AD_User_StepDefData
 	 * @cucumber.example <pre>
 	 * And validate the created shipments
 	 *   | M_InOut_ID | C_BPartner_ID | C_BPartner_Location_ID | DateOrdered | processed | DocStatus |
@@ -281,7 +290,7 @@ public class M_InOut_StepDef
 
 		row.getAsOptionalString(I_M_InOut.COLUMNNAME_POReference)
 				.filter(Check::isNotBlank)
-				.ifPresent(poReference -> softly.assertThat(inout.getPOReference()).isEqualTo(poReference));
+				.ifPresent(poReference -> softly.assertThat(inout.getPOReference()).as("POReference").isEqualTo(DataTableUtil.nullToken2Null(poReference)));
 
 		row.getAsOptionalBoolean("processed")
 				.ifPresent(processed -> softly.assertThat(inout.isProcessed()).isEqualTo(processed));
@@ -340,6 +349,9 @@ public class M_InOut_StepDef
 		row.getAsOptionalIdentifier(I_M_InOut.COLUMNNAME_M_Shipper_ID)
 				.map(shipperTable::getId)
 				.ifPresent(expectedShipperId -> softly.assertThat(inout.getM_Shipper_ID()).as("M_Shipper_ID").isEqualTo(expectedShipperId.getRepoId()));
+		row.getAsOptionalIdentifier(I_M_InOut.COLUMNNAME_AD_User_ID)
+				.map(userTable::getIdOrParse)
+				.ifPresent(expectedUserId -> softly.assertThat(inout.getAD_User_ID()).as("AD_User_ID").isEqualTo(expectedUserId.getRepoId()));
 
 		softly.assertAll();
 	}
@@ -1028,7 +1040,7 @@ public class M_InOut_StepDef
 	{
 		final I_M_InOut inout = inoutTable.get(identifier);
 		InterfaceWrapperHelper.refresh(inout);
-		processExInTrx(inout, IDocument.ACTION_Reverse_Correct, IDocument.STATUS_Reversed);
+		DocumentProcessingInTrx.processEx(inout, IDocument.ACTION_Reverse_Correct, IDocument.STATUS_Reversed);
 
 		final InOutId reversalId = InOutId.ofRepoId(inout.getReversal_ID());
 		final I_M_InOut reversal = inOutDAO.getById(reversalId);
@@ -1062,23 +1074,23 @@ public class M_InOut_StepDef
 		{
 			case completed:
 				shipment.setDocAction(IDocument.ACTION_Complete); // we need this because otherwise MInOut.completeIt() won't complete it
-				processExInTrx(shipment, IDocument.ACTION_Complete, IDocument.STATUS_Completed);
+				DocumentProcessingInTrx.processEx(shipment, IDocument.ACTION_Complete, IDocument.STATUS_Completed);
 				break;
 			case reactivated:
 				shipment.setDocAction(IDocument.ACTION_Complete); // we need this because otherwise MInOut.completeIt() won't complete it
-				processExInTrx(shipment, IDocument.ACTION_ReActivate, IDocument.STATUS_InProgress);
+				DocumentProcessingInTrx.processEx(shipment, IDocument.ACTION_ReActivate, IDocument.STATUS_InProgress);
 				break;
 			case reversed:
 				shipment.setDocAction(IDocument.ACTION_Complete); // we need this because otherwise MInOut.completeIt() won't complete it
-				processExInTrx(shipment, IDocument.ACTION_Reverse_Correct, IDocument.STATUS_Reversed);
+				DocumentProcessingInTrx.processEx(shipment, IDocument.ACTION_Reverse_Correct, IDocument.STATUS_Reversed);
 				break;
 			case voided:
 				shipment.setDocAction(IDocument.ACTION_Complete); // we need this because otherwise MInOut.completeIt() won't complete it
-				processExInTrx(shipment, IDocument.ACTION_Void, IDocument.STATUS_Voided);
+				DocumentProcessingInTrx.processEx(shipment, IDocument.ACTION_Void, IDocument.STATUS_Voided);
 				break;
 			case closed:
 				shipment.setDocAction(IDocument.ACTION_Complete); // we need this because otherwise MInOut.completeIt() won't complete it
-				processExInTrx(shipment, IDocument.ACTION_Close, IDocument.STATUS_Closed);
+				DocumentProcessingInTrx.processEx(shipment, IDocument.ACTION_Close, IDocument.STATUS_Closed);
 				break;
 			default:
 				throw new AdempiereException("Unhandled M_InOut action")
@@ -1090,7 +1102,7 @@ public class M_InOut_StepDef
 	private void reverse(@NonNull final I_M_InOut shipment)
 	{
 		shipment.setDocAction(IDocument.ACTION_Complete); // we need this because otherwise MInOut.completeIt() won't complete it
-		documentBL.processEx(shipment, IDocument.ACTION_Reverse_Correct, IDocument.STATUS_Reversed);
+		DocumentProcessingInTrx.processEx(shipment, IDocument.ACTION_Reverse_Correct, IDocument.STATUS_Reversed);
 	}
 
 	/**
@@ -1150,21 +1162,6 @@ public class M_InOut_StepDef
 				.stream()
 				.map(I_M_ShipmentSchedule_QtyPicked::getQtyPicked)
 				.reduce(BigDecimal.ZERO, BigDecimal::add);
-	}
-
-	/**
-	 * Runs the doc-action <b>and</b> the subsequent save of the document header in ONE transaction, like the WebUI does
-	 * (it runs each document action within a transaction).
-	 * <p>
-	 * Without an enclosing transaction, {@link IDocumentBL#processEx(Object, String, String)} lets the document engine commit
-	 * its own transaction <i>before</i> it saves the header with the new {@code DocStatus}. An async consumer running in between
-	 * sees the doc-action's side effects together with the old {@code DocStatus}. E.g. on reactivate, the invoice candidate recompute
-	 * consumes the {@code C_Invoice_Candidate_Recompute} markers while still reading the shipment as completed,
-	 * and the candidate keeps the pre-reactivation {@code QtyDelivered}.
-	 */
-	private void processExInTrx(@NonNull final I_M_InOut inout, @NonNull final String docAction, @Nullable final String expectedDocStatus)
-	{
-		trxManager.runInThreadInheritedTrx(() -> documentBL.processEx(inout, docAction, expectedDocStatus));
 	}
 
 	/**
@@ -1239,7 +1236,7 @@ public class M_InOut_StepDef
 		{
 			final I_M_InOut shipment = row.getAsIdentifier(I_M_InOut.COLUMNNAME_M_InOut_ID).lookupNotNullIn(inoutTable);
 			final String docAction = row.getAsString(I_M_InOut.COLUMNNAME_DocAction);
-			processExInTrx(shipment, docAction, null);
+			DocumentProcessingInTrx.processEx(shipment, docAction, null);
 		});
 	}
 
@@ -1275,6 +1272,29 @@ public class M_InOut_StepDef
 				});
 	}
 
+	/**
+	 * Asserts that the shipment belongs to the async batch of the workpackage that created it.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_InOut_StepDefData, C_Queue_WorkPackage_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And the M_InOut shipment1 carries the C_Async_Batch_ID of the C_Queue_WorkPackage shipmentWorkPackage
+	 * </pre>
+	 */
+	@And("^the M_InOut (.*) carries the C_Async_Batch_ID of the C_Queue_WorkPackage (.*)$")
+	public void shipment_carries_async_batch_of_workpackage(
+			@NonNull final String shipmentIdentifier,
+			@NonNull final String workPackageIdentifier)
+	{
+		final I_C_Queue_WorkPackage workPackage = workPackageTable.get(workPackageIdentifier);
+		assertThat(workPackage.getC_Async_Batch_ID()).as("C_Async_Batch_ID of C_Queue_WorkPackage %s", workPackageIdentifier).isGreaterThan(0);
+
+		final I_M_InOut shipment = inoutTable.get(shipmentIdentifier);
+		InterfaceWrapperHelper.refresh(shipment);
+		assertThat(shipment.getC_Async_Batch_ID()).as("C_Async_Batch_ID of M_InOut %s", shipmentIdentifier).isEqualTo(workPackage.getC_Async_Batch_ID());
+	}
+
 	@And("^reset M_InOut packing lines for shipment (.*)$")
 	public void reset_M_InOut_PackingLines(@NonNull final String shipmentIdentifier)
 	{
@@ -1299,20 +1319,21 @@ public class M_InOut_StepDef
 		assertThat(inOut).isNull();
 	}
 
-
 	/**
-	 * Updates existing {@link I_M_InOut} records (e.g. to set a non-quantity field before reactivation).
-	 * <p>
-	 * Columns:
-	 * <ul>
-	 *     <li>M_InOut_ID (required): identifier of the shipment to update.</li>
-	 *     <li>OPT.M_Tour_ID (optional): identifier of an {@link de.metas.tourplanning.model.I_M_Tour} to set on the shipment.</li>
-	 * </ul>
-	 * Example:
+	 * Updates fields of an existing {@code M_InOut} (e.g. before or after completion, or a non-quantity field before reactivation) and saves it.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>M_InOut_ID</b> — (required, identifier-ref) the shipment/receipt to update<br>
+	 *   <b>MovementDate</b> — (optional) new movement date, e.g. 2022-05-17<br>
+	 *   <b>POReference</b> — (optional) new PO reference<br>
+	 *   <b>M_Tour_ID</b> — (optional, identifier-ref; also read as <code>OPT.M_Tour_ID</code>) tour to set on the shipment<br>
+	 * @cucumber.depends StepDefData: M_InOut_StepDefData, M_Tour_StepDefData
+	 * @cucumber.example
 	 * <pre>
 	 * And update M_InOut:
-	 *   | M_InOut_ID | OPT.M_Tour_ID |
-	 *   | shipment   | tour          |
+	 *   | M_InOut_ID | MovementDate | POReference |
+	 *   | shipment_1 | 2022-05-17   | PO_4711     |
 	 * </pre>
 	 */
 	@And("update M_InOut:")
@@ -1326,6 +1347,8 @@ public class M_InOut_StepDef
 					.ifPresent(inOut::setMovementDate);
 			row.getAsOptionalIdentifier("M_Tour_ID")
 					.ifPresent(tourIdentifier -> inOut.setM_Tour_ID(tourTable.get(tourIdentifier).getM_Tour_ID()));
+			row.getAsOptionalString(I_M_InOut.COLUMNNAME_POReference)
+					.ifPresent(inOut::setPOReference);
 
 			InterfaceWrapperHelper.saveRecord(inOut);
 		});
@@ -1953,6 +1976,66 @@ public class M_InOut_StepDef
 				.collect(ImmutableList.toImmutableList());
 
 		assertThat(actualRows).as("packing section of the shipment report of " + shipmentIdentifier).containsExactlyInAnyOrderElementsOf(expectedRows);
+	}
+
+	/**
+	 * Asserts the lines the shipment report prints (function {@code Docs_Sales_InOut_Details}, text lines excluded): quantity and lot number per line.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns <b>QtyEntered</b> — (required) the printed quantity<br>
+	 * <b>LotNo</b> — (required, may be empty) the printed lot number<br>
+	 * @cucumber.depends StepDefData: M_InOut_StepDefData
+	 * @cucumber.example <pre>
+	 * And the shipment report details of shipment_1 in language de_DE have exactly:
+	 *   | QtyEntered | LotNo |
+	 *   | 2          | L1    |
+	 * </pre>
+	 */
+	@And("^the shipment report details of (.*) in language (.*) have exactly:$")
+	public void shipmentReportDetailsHaveExactly(
+			@NonNull final String shipmentIdentifier,
+			@NonNull final String adLanguage,
+			@NonNull final DataTable dataTable)
+	{
+		final I_M_InOut shipment = inoutTable.get(shipmentIdentifier);
+
+		final ImmutableList<String> actualRows = DB.retrieveRowsOutOfTrx(
+				"SELECT qtyEntered, lotno FROM de_metas_endcustomer_fresh_reports.Docs_Sales_InOut_Details(?, ?) WHERE IsTextLine = 'N'",
+				ImmutableList.of(shipment.getM_InOut_ID(), adLanguage),
+				rs -> toDetailsRowString(rs.getBigDecimal("qtyEntered"), rs.getString("lotno")));
+		final ImmutableList<String> expectedRows = DataTableRows.of(dataTable).stream()
+				.map(row -> toDetailsRowString(row.getAsBigDecimal("QtyEntered"), row.getAsOptionalString("LotNo").orElse(null)))
+				.collect(ImmutableList.toImmutableList());
+
+		assertThat(actualRows).as("details of the shipment report of " + shipmentIdentifier).containsExactlyInAnyOrderElementsOf(expectedRows);
+	}
+
+	private static String toDetailsRowString(@NonNull final BigDecimal qty, @Nullable final String lotNo)
+	{
+		return qty.stripTrailingZeros().toPlainString() + " | " + (lotNo == null ? "" : lotNo);
+	}
+
+	/**
+	 * Ships a TU through the HU shipping process (the desktop action "Shipment" on a HU), completing the shipment, without invoicing.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns (none — parameters are in the step text)
+	 * @cucumber.depends StepDefData: M_HU_StepDefData, M_InOut_StepDefData
+	 * @cucumber.example <pre>
+	 * And ship HU identified by shipped_tu via the HU shipping process as shipment_1
+	 * </pre>
+	 */
+	@And("^ship HU identified by (.*) via the HU shipping process as (.*)$")
+	public void shipHUViaHUShippingProcess(@NonNull final String huIdentifier, @NonNull final String shipmentIdentifier)
+	{
+		final HUShippingFacade facade = HUShippingFacade.builder()
+				.hu(huTable.get(huIdentifier))
+				.completeShipments(true)
+				.invoiceMode(GenerateInOutFromHU.BillAssociatedInvoiceCandidates.NO)
+				.failIfNoShipmentCandidatesFound(true)
+				.build();
+		final I_M_InOut shipment = facade.generateShippingDocuments().getInOuts().get(0);
+		inoutTable.putOrReplace(shipmentIdentifier, shipment);
 	}
 
 	private static String toReportRowString(@NonNull final String productName, @NonNull final BigDecimal qty)

@@ -162,16 +162,23 @@ export function getFieldLabelFromLayout(layout, fieldName) {
  *
  * @param {string} windowId - Window ID
  * @param {string} recordId - Record ID
+ * @param {string} [tabId] - Tab ID; with `rowId`, reads the references of that included row instead of the document
+ * @param {string} [rowId] - Row ID within the tab (requires `tabId`; exactly one of the two throws)
  * @returns {Promise<Object[]>} the references (`internalName`, `id`, `targetWindowId`, `documentsCount`, ...)
  */
-export async function getDocumentReferences(windowId, recordId) {
+export async function getDocumentReferences(windowId, recordId, tabId, rowId) {
+  if ((tabId == null) !== (rowId == null)) {
+    // one of the two alone would silently read the references of the whole document instead of the row's
+    throw new Error(`getDocumentReferences(${windowId}, ${recordId}): pass both tabId and rowId (row references) or neither (document references); got tabId=${tabId}, rowId=${rowId}`);
+  }
   const page = getPage();
 
-  const response = await page.request.get(`${WEBAPI_BASE_URL}/window/${windowId}/${recordId}/references/sse`, {
+  const included = tabId != null ? `/${tabId}/${rowId}` : '';
+  const response = await page.request.get(`${WEBAPI_BASE_URL}/window/${windowId}/${recordId}${included}/references/sse`, {
     headers: { Accept: 'text/event-stream' },
   });
   if (!response.ok()) {
-    throw new Error(`HTTP ${response.status()} reading references of window ${windowId} record ${recordId}`);
+    throw new Error(`HTTP ${response.status()} reading references of window ${windowId} record ${recordId}${included}`);
   }
 
   const events = (await response.text())
@@ -179,7 +186,7 @@ export async function getDocumentReferences(windowId, recordId) {
     .filter((line) => line.startsWith('data:'))
     .map((line) => JSON.parse(line.substring('data:'.length).trim()));
   if (!events.some((event) => event.type === 'COMPLETED')) {
-    throw new Error(`References stream of window ${windowId} record ${recordId} ended without its COMPLETED event`);
+    throw new Error(`References stream of window ${windowId} record ${recordId}${included} ended without its COMPLETED event`);
   }
   return events
     .filter((event) => event.type === 'PARTIAL_RESULT' && event.partialGroup)
@@ -239,19 +246,23 @@ export async function getAccountingFacts(windowId, recordId) {
  *
  * @param {string} windowId - Window ID (e.g., '143' for Sales Order)
  * @param {string} recordId - Record ID (e.g., '1000020')
+ * @param {Object} [options]
+ * @param {boolean} [options.advanced=false] - also return the fields that only the record's Advanced Edit shows
+ *   (the plain GET leaves them out of fieldsByName)
  * @returns {Promise<Object>} Record data including fieldsByName, validStatus, saveStatus, includedTabsInfo
  *
  * @example
  * const recordData = await getRecordData('143', '1000020');
  * console.log('Is saved:', recordData.saveStatus.saved);
  * console.log('Can add lines:', recordData.includedTabsInfo['AD_Tab-187'].allowCreateNew);
+ * const withAdvancedFields = await getRecordData('167', '1000004', { advanced: true });
  */
-export async function getRecordData(windowId, recordId) {
+export async function getRecordData(windowId, recordId, { advanced = false } = {}) {
   try {
     const page = getPage();
 
     // Use Playwright's page.request to make API call with browser's cookies
-    const response = await page.request.get(`${WEBAPI_BASE_URL}/window/${windowId}/${recordId}`, {
+    const response = await page.request.get(`${WEBAPI_BASE_URL}/window/${windowId}/${recordId}${advanced ? '?advanced=true' : ''}`, {
       headers: {
         'Content-Type': 'application/json',
       },
@@ -578,6 +589,8 @@ export async function waitForTabAllowsNew(windowId, recordId, tabId, options = {
  * @param {string} windowId - Window ID
  * @param {string} recordId - Record ID
  * @param {string} fieldName - Field name (e.g., 'M_Warehouse_ID')
+ * @param {Object} [options]
+ * @param {boolean} [options.advanced=false] - look the field up among the Advanced Edit fields too
  * @returns {Promise<Object>} Field data including value, mandatory, readonly, validStatus
  *
  * @example
@@ -586,8 +599,8 @@ export async function waitForTabAllowsNew(windowId, recordId, tabId, options = {
  * console.log('Is mandatory:', warehouseField.mandatory);
  * console.log('Is valid:', warehouseField.validStatus.valid);
  */
-export async function getFieldData(windowId, recordId, fieldName) {
-  const recordData = await getRecordData(windowId, recordId);
+export async function getFieldData(windowId, recordId, fieldName, { advanced = false } = {}) {
+  const recordData = await getRecordData(windowId, recordId, { advanced });
 
   if (!recordData.fieldsByName || !recordData.fieldsByName[fieldName]) {
     throw new Error(`Field ${fieldName} not found in window ${windowId} record ${recordId}`);

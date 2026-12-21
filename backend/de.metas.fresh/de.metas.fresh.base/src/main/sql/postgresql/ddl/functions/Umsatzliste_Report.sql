@@ -77,9 +77,9 @@ FROM
 			SUM( CASE WHEN fap.C_Year_ID = pp.C_Year_ID AND fap.periodNo <= pp.PeriodNo THEN AmtAcct ELSE 0 END ) AS LastYearSum,
 			att.Attributes,
 			fa.ad_org_id,
-			COALESCE(
-				CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END,
-				bp_orderer.Name
+			NULLIF(
+				COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name),
+				bp.Name
 			) AS delivery_bp_name
 		FROM
 			C_Period p
@@ -167,7 +167,7 @@ FROM
 			py.fiscalYear,
 			att.Attributes,
 			fa.ad_org_id,
-			COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name)
+			NULLIF(COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name), bp.Name)
 	) a
 ORDER BY
 	SameYearSum DESC$BODY$

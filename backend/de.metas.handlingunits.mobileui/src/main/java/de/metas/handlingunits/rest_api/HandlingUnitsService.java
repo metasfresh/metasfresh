@@ -170,6 +170,33 @@ public class HandlingUnitsService
 				.build();
 	}
 
+	/**
+	 * Like {@link #getFullHUsList(Collection, String)} but does not reject non-physical HUs (e.g. shipped or destroyed):
+	 * every HU is returned, in the given order, with its {@link JsonHU#getHuStatus()}.
+	 */
+	public JsonHUList getHUsListOfAnyStatus(
+			@NonNull final Collection<HuId> huIds,
+			@NonNull final String adLanguage)
+	{
+		final Map<HuId, I_M_HU> husById = handlingUnitsBL.getByIdsReturningMap(huIds); // one query for all HUs
+
+		return JsonHUList.builder()
+				.hus(huIds.stream()
+						.map(huId -> {
+							final I_M_HU hu = husById.get(huId);
+							if (hu == null)
+							{
+								throw new AdempiereException("No HU found for M_HU_ID: " + huId);
+							}
+							return toJson(LoadJsonHURequest.builder()
+									.hu(hu)
+									.adLanguage(adLanguage)
+									.build());
+						})
+						.collect(ImmutableList.toImmutableList()))
+				.build();
+	}
+
 	@NonNull
 	public JsonHU getFullHU(
 			@NonNull final HuId huId,
@@ -623,7 +650,16 @@ public class HandlingUnitsService
 	@NonNull
 	public HuId updateQty(@NonNull final JsonHUQtyChangeRequest request)
 	{
-		return trxManager.callInThreadInheritedTrx(() -> updateQtyInTrx(request));
+		return updateQty(request, false);
+	}
+
+	/**
+	 * @param isCreateDocIfQtyUnchanged if {@code true}, an inventory document is created and completed even if the given qty equals the HU's current qty
+	 */
+	@NonNull
+	public HuId updateQty(@NonNull final JsonHUQtyChangeRequest request, final boolean isCreateDocIfQtyUnchanged)
+	{
+		return trxManager.callInThreadInheritedTrx(() -> updateQtyInTrx(request, isCreateDocIfQtyUnchanged));
 	}
 
 	@Nullable
@@ -684,7 +720,7 @@ public class HandlingUnitsService
 	}
 
 	@NonNull
-	private HuId updateQtyInTrx(@NonNull final JsonHUQtyChangeRequest request)
+	private HuId updateQtyInTrx(@NonNull final JsonHUQtyChangeRequest request, final boolean isCreateDocIfQtyUnchanged)
 	{
 		@Nullable final HUQRCode qrCode = HUQRCode.fromNullable(request.getHuQRCode());
 
@@ -708,6 +744,12 @@ public class HandlingUnitsService
 			}
 		}
 
+		if (huId != null)
+		{
+			// Lock already here and not only when the qty is booked, because a TU might be split out before.
+			handlingUnitsBL.lockTopLevelHU(huId);
+		}
+
 		if (huId != null && qrCode != null)
 		{
 			huQRCodeService.assertQRCodeAssignedToHU(qrCode, huId);
@@ -725,6 +767,7 @@ public class HandlingUnitsService
 				.locatorId(locatorId)
 				.qty(qty)
 				.description(request.getDescription())
+				.isCreateDocIfQtyUnchanged(isCreateDocIfQtyUnchanged)
 				.build());
 
 		if (inventory != null)

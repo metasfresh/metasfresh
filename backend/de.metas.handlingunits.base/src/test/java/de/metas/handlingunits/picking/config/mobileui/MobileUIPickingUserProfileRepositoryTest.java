@@ -63,6 +63,7 @@ class MobileUIPickingUserProfileRepositoryTest
 		record.setIsAllowAnyCustomer(true);
 		record.setPickingJobAggregationType(X_MobileUI_UserProfile_Picking.PICKINGJOBAGGREGATIONTYPE_Sales_order);
 		record.setCreateShipmentPolicy(X_MobileUI_UserProfile_Picking.CREATESHIPMENTPOLICY_DO_NOT_CREATE);
+		record.setPickAboveHUQtyPolicy(X_MobileUI_UserProfile_Picking.PICKABOVEHUQTYPOLICY_ALLOW);
 		return record;
 	}
 
@@ -145,6 +146,39 @@ class MobileUIPickingUserProfileRepositoryTest
 
 			assertThat(profile.getFilterGroupsInOrder())
 					.containsExactly(PickingJobFacetGroup.DELIVERY_DATE, PickingJobFacetGroup.CUSTOMER);
+		}
+	}
+
+	@Nested
+	class PickAboveHUQtyPolicyOption
+	{
+		@Test
+		void block_isReadAsLimitPickToHUQty()
+		{
+			final I_MobileUI_UserProfile_Picking record = newProfileRecord();
+			record.setPickAboveHUQtyPolicy(X_MobileUI_UserProfile_Picking.PICKABOVEHUQTYPOLICY_BLOCK);
+			saveRecord(record);
+
+			final PickingJobOptions options = repository.getProfile().getDefaultPickingJobOptions();
+
+			assertThat(options.getPickAboveHUQtyPolicyOrDefault()).isEqualTo(PickAboveHUQtyPolicy.BLOCK);
+			assertThat(options.isLimitPickToHUQty()).isTrue();
+		}
+
+		@Test
+		void allow_isNotLimited()
+		{
+			final I_MobileUI_UserProfile_Picking record = newProfileRecord();
+			record.setPickAboveHUQtyPolicy(X_MobileUI_UserProfile_Picking.PICKABOVEHUQTYPOLICY_ALLOW);
+			saveRecord(record);
+
+			assertThat(repository.getProfile().getDefaultPickingJobOptions().isLimitPickToHUQty()).isFalse();
+		}
+
+		@Test
+		void noProfileRecord_isNotLimited()
+		{
+			assertThat(repository.getProfile().getDefaultPickingJobOptions().isLimitPickToHUQty()).isFalse();
 		}
 	}
 

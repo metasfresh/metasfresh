@@ -15,6 +15,7 @@ import de.metas.acct.gljournal_sap.SAPGLJournalCurrencyConversionCtx;
 import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.gljournal_sap.SAPGLJournalLine;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
+import de.metas.acct.gljournal_sap.TaxSOPOType;
 import de.metas.acct.model.I_SAP_GLJournal;
 import de.metas.acct.model.I_SAP_GLJournalLine;
 import de.metas.acct.open_items.FAOpenItemKey;
@@ -235,6 +236,8 @@ public class SAPGLJournalLoaderAndSaver
 				//
 				.isTaxIncluded(record.isTaxIncluded())
 				//
+				.taxSOPOType(TaxSOPOType.ofNullableCode(record.getTaxSOPOType()))
+				//
 				.build();
 	}
 
@@ -323,6 +326,7 @@ public class SAPGLJournalLoaderAndSaver
 			InterfaceWrapperHelper.save(lineRecord);
 			lineId = extractId(lineRecord);
 			line.assignId(lineId);
+			line.updateTaxSOPOTypeFromSavedRecord(TaxSOPOType.ofNullableCode(lineRecord.getTaxSOPOType()));
 
 			savedLineIds.add(lineId);
 		}
@@ -360,6 +364,7 @@ public class SAPGLJournalLoaderAndSaver
 		lineRecord.setAmtAcct(line.getAmountAcct().toBigDecimal());
 		lineRecord.setC_Tax_ID(TaxId.toRepoId(line.getTaxId()));
 		lineRecord.setIsTaxIncluded(line.isTaxIncluded());
+		lineRecord.setTaxSOPOType(TaxSOPOType.toCodeOrNull(line.getTaxSOPOType()));
 
 		lineRecord.setAD_Org_ID(line.getOrgId().getRepoId());
 		lineRecord.setC_BPartner_ID(BPartnerId.toRepoId(line.getBpartnerId()));

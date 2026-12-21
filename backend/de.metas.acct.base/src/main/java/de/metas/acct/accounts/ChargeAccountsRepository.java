@@ -10,13 +10,18 @@ import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import de.metas.acct.Account;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_C_Charge_Acct;
 import org.springframework.stereotype.Repository;
 
+/**
+ * Repository Tables: C_Charge_Acct
+ * Repository Cluster: ChargeAccountsRepository
+ */
 @Repository
 public class ChargeAccountsRepository
 {
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 
 	private final CCache<ChargeId, ImmutableMap<AcctSchemaId, ChargeAccounts>> cache = CCache.<ChargeId, ImmutableMap<AcctSchemaId, ChargeAccounts>>builder()
 			.tableName(I_C_Charge_Acct.Table_Name)
@@ -33,6 +38,26 @@ public class ChargeAccountsRepository
 			throw new AdempiereException("No Charge accounts defined for " + chargeId + " and " + acctSchemaId);
 		}
 		return accounts;
+	}
+
+	/**
+	 * Sets the expense and revenue accounts of the existing {@code C_Charge_Acct} of the given charge and the accounting schema of {@code accounts}.
+	 */
+	public void updateAccounts(@NonNull final ChargeId chargeId, @NonNull final ChargeAccounts accounts)
+	{
+		final I_C_Charge_Acct record = queryBL.createQueryBuilder(I_C_Charge_Acct.class)
+				.addEqualsFilter(I_C_Charge_Acct.COLUMNNAME_C_Charge_ID, chargeId)
+				.addEqualsFilter(I_C_Charge_Acct.COLUMNNAME_C_AcctSchema_ID, accounts.getAcctSchemaId())
+				.create()
+				.firstOnlyNotNull(I_C_Charge_Acct.class);
+		final AccountId expenseAccountId = accounts.getCh_Expense_AccountId();
+		final AccountId revenueAccountId = accounts.getCh_Revenue_AccountId();
+		record.setCh_Expense_Acct(expenseAccountId.getRepoId());
+		record.setCh_Revenue_Acct(revenueAccountId.getRepoId());
+		InterfaceWrapperHelper.saveRecord(record);
+
+		// C_Charge_Acct has a composite key, so saving it does not reset this cache
+		cache.reset();
 	}
 
 	private ImmutableMap<AcctSchemaId, ChargeAccounts> retrieveAccounts(@NonNull final ChargeId chargeId)

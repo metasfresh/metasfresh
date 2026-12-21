@@ -93,7 +93,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.loadOutOfTrx;
 
 /**
  * Repository Tables: C_Tax, C_TaxCategory, C_VAT_SmallBusiness
- * Repository Cluster: TaxDAO; C_Tax is additionally read (FK lookups only) by CiiMappingRepository.
+ * Repository Cluster: TaxDAO; C_Tax is additionally read (FK lookups only) by CiiMappingRepository and (EN16931VATCategory only) by InvoiceBuyerVATRepository.
  */
 public class TaxDAO implements ITaxDAO
 {

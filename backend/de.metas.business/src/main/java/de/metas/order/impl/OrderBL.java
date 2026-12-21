@@ -372,7 +372,9 @@ public class OrderBL implements IOrderBL
 				.map(BPartnerLocationAndCaptureId::getBpartnerLocationId)
 				.orElse(null);
 		final BPartnerContactId shipToContactId = BPartnerContactId.ofRepoIdOrNull(order.getC_BPartner_ID(), order.getAD_User_ID());
-		if (BPartnerLocationId.equals(shipToBPLocationId, billToBPLocationId) && shipToContactId != null)
+		if (BPartnerLocationId.equals(shipToBPLocationId, billToBPLocationId)
+				&& shipToContactId != null
+				&& bPartnerBL.isActiveContact(shipToContactId.getUserId()))
 		{
 			order.setBill_User_ID(shipToContactId.getRepoId());
 			return true;
@@ -386,8 +388,7 @@ public class OrderBL implements IOrderBL
 			retrieveBillContactRequest.bPartnerLocationId(billToBPLocationId);
 
 		}
-		final IBPartnerBL bpartnerBL = Services.get(IBPartnerBL.class);
-		final User billContact = bpartnerBL.retrieveContactOrNull(retrieveBillContactRequest.build());
+		final User billContact = bPartnerBL.retrieveContactOrNull(retrieveBillContactRequest.build());
 		if (billContact == null)
 		{
 			return false;
@@ -1274,7 +1275,7 @@ public class OrderBL implements IOrderBL
 		//
 		// Check main (ship) location
 		{
-			final I_C_BPartner_Location bpartnerLocation = bPartnerBL.getBPartnerLocationById(BPartnerLocationId.ofRepoId(bpartnerId, order.getC_BPartner_Location_ID()));
+			final I_C_BPartner_Location bpartnerLocation = bPartnerBL.getBPartnerLocationByIdInTrx(BPartnerLocationId.ofRepoId(bpartnerId, order.getC_BPartner_Location_ID()));
 			final String locationEmail = bpartnerLocation != null ? StringUtils.trimBlankToNull(bpartnerLocation.getEMail()) : null;
 			if (locationEmail != null)
 			{
@@ -1299,7 +1300,7 @@ public class OrderBL implements IOrderBL
 		final BPartnerLocationId billBPLocationId = BPartnerLocationId.ofRepoIdOrNull(order.getBill_BPartner_ID(), order.getBill_Location_ID());
 		if (billBPLocationId != null)
 		{
-			final I_C_BPartner_Location billLocationRecord = bPartnerBL.getBPartnerLocationById(billBPLocationId);
+			final I_C_BPartner_Location billLocationRecord = bPartnerBL.getBPartnerLocationByIdInTrx(billBPLocationId);
 			final String billLocationEmail = billLocationRecord != null ? StringUtils.trimBlankToNull(billLocationRecord.getEMail()) : null;
 			return billLocationEmail;
 		}

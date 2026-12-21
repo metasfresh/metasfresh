@@ -17,6 +17,7 @@ import de.metas.handlingunits.IHUStatusBL;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.attribute.IHUAttributesBL;
 import de.metas.handlingunits.attribute.weightable.Weightables;
+import de.metas.handlingunits.pporder.api.FinishedGoodsReceivedHUsToLabel;
 import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
 import de.metas.handlingunits.pporder.api.IHUPPOrderQtyBL;
 import de.metas.handlingunits.pporder.api.issue_schedule.PPOrderIssueSchedule;
@@ -112,7 +113,6 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Stream;
 
 @Service
@@ -752,9 +752,14 @@ public class ManufacturingJobService
 	}
 
 	@NonNull
-	public Set<HuId> getFinishedGoodsReceivedHUIds(@NonNull final PPOrderId ppOrderId)
+	public FinishedGoodsReceivedHUsToLabel getFinishedGoodsReceivedHUsToLabel(@NonNull final PPOrderId ppOrderId)
 	{
-		return huPPOrderQtyBL.getFinishedGoodsReceivedHUIds(ppOrderId);
+		return huPPOrderQtyBL.getFinishedGoodsReceivedHUsToLabel(ppOrderId);
+	}
+
+	public void markHULabelPrinted(@NonNull final FinishedGoodsReceivedHUsToLabel husToLabel)
+	{
+		huPPOrderQtyBL.markHULabelPrinted(husToLabel);
 	}
 
 	@NonNull

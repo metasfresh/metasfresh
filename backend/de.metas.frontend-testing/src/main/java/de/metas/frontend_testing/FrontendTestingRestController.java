@@ -1,6 +1,13 @@
 package de.metas.frontend_testing;
 
+import com.google.common.collect.ImmutableSet;
 import de.metas.Profiles;
+import de.metas.frontend_testing.describe.DescribeHUsCommand;
+import de.metas.frontend_testing.describe.JsonDescribeHUsRequest;
+import de.metas.frontend_testing.describe.JsonDescribeHUsResponse;
+import de.metas.document.archive.api.IDocOutboundDAO;
+import de.metas.frontend_testing.doc_outbound.SetDocOutboundLogActiveCommand;
+import de.metas.frontend_testing.i18n.FormatADMessageCommand;
 import de.metas.frontend_testing.expectations.AssertExpectationsCommand;
 import de.metas.frontend_testing.expectations.request.JsonExpectations;
 import de.metas.frontend_testing.expectations.request.JsonExpectationsResponse;
@@ -8,6 +15,9 @@ import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.IAcctSchemaDAO;
 import de.metas.frontend_testing.acctschema.SetAcctSchemaCostingMethodCommand;
 import de.metas.frontend_testing.huQRCode.GetHUQRCodeCommand;
+import de.metas.frontend_testing.hutransform.JsonTUToExistingLURequest;
+import de.metas.frontend_testing.hutransform.JsonTUToExistingLUResponse;
+import de.metas.frontend_testing.hutransform.TUToExistingLUCommand;
 import de.metas.frontend_testing.huQRCode.JsonGetHUQRCodeRequest;
 import de.metas.frontend_testing.huQRCode.JsonGetHUQRCodeResponse;
 import de.metas.frontend_testing.masterdata.CreateMasterdataCommand;
@@ -30,10 +40,16 @@ import de.metas.frontend_testing.masterdata.sysconfig.SystemSysconfigCommand;
 import de.metas.frontend_testing.wfnode.JsonSetWFNodeFlagsRequest;
 import de.metas.frontend_testing.wfnode.JsonSetWFNodeFlagsResponse;
 import de.metas.frontend_testing.wfnode.SetWFNodeFlagsCommand;
+import de.metas.frontend_testing.pickingslot.EmptyPickingSlotsCommand;
+import de.metas.frontend_testing.pickingslot.JsonEmptyPickingSlotsRequest;
+import de.metas.handlingunits.picking.slot.PickingSlotService;
 import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
+import de.metas.i18n.ILanguageBL;
+import de.metas.i18n.IMsgBL;
 import de.metas.i18n.TranslatableStrings;
 import de.metas.logging.LogManager;
 import de.metas.organization.OrgId;
+import de.metas.picking.api.PickingSlotId;
 import de.metas.security.permissions2.PermissionNotGrantedException;
 import de.metas.user.UserId;
 import de.metas.util.Services;
@@ -60,6 +76,11 @@ import java.util.Properties;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+/**
+ * Masterdata is created AND updated through the one createMasterdata endpoint: to update an entity created earlier,
+ * send its identifier again with the changed fields (see {@code CreateBPartnerCommand}).
+ * Do not add per-entity update endpoints.
+ */
 @RequestMapping(FrontendTestingRestController.ENDPOINT)
 @RestController
 @Profile(Profiles.PROFILE_App)
@@ -71,9 +92,13 @@ public class FrontendTestingRestController
 
 	@NonNull private final Logger logger = LogManager.getLogger(FrontendTestingRestController.class);
 	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+	@NonNull private final IDocOutboundDAO docOutboundDAO = Services.get(IDocOutboundDAO.class);
+	@NonNull private final IMsgBL msgBL = Services.get(IMsgBL.class);
+	@NonNull private final ILanguageBL languageBL = Services.get(ILanguageBL.class);
 	@NonNull private final UserAuthTokenFilterConfiguration userAuthTokenFilterConfiguration;
 	@NonNull private final CreateMasterdataCommandSupportingServices services;
 	@NonNull private final HUQRCodesService huQRCodesService;
+	@NonNull private final PickingSlotService pickingSlotService;
 
 	private boolean isEnabled()
 	{
@@ -146,6 +171,15 @@ public class FrontendTestingRestController
 				.execute());
 	}
 
+	@PostMapping("describeHUs")
+	public JsonDescribeHUsResponse describeHUs(@RequestBody @NonNull final JsonDescribeHUsRequest request)
+	{
+		return callInContext(() -> DescribeHUsCommand.builder()
+				.request(request)
+				.build()
+				.execute());
+	}
+
 	/** Sets sysconfigs at their configuration level (see {@code SysconfigCommand}); the response tells how to restore them. */
 	@PostMapping("setSysconfigs")
 	public JsonSetSysconfigsResponse setSysconfigs(@RequestBody @NonNull final Map<String, String> sysconfigs)
@@ -194,11 +228,34 @@ public class FrontendTestingRestController
 		});
 	}
 
+	@PostMapping("emptyPickingSlots")
+	public void emptyPickingSlots(@RequestBody @NonNull final JsonEmptyPickingSlotsRequest request)
+	{
+		callInContext(() -> {
+			EmptyPickingSlotsCommand.builder()
+					.pickingSlotService(pickingSlotService)
+					.pickingSlotIds(request.getPickingSlotIds().stream().map(PickingSlotId::ofRepoId).collect(ImmutableSet.toImmutableSet()))
+					.build()
+					.execute();
+			return null;
+		});
+	}
+
 	@PostMapping("getHUQRCode")
 	public JsonGetHUQRCodeResponse getHUQRCode(@RequestBody @NonNull final JsonGetHUQRCodeRequest request)
 	{
 		return callInContext(() -> GetHUQRCodeCommand.builder()
 				.huQRCodesService(huQRCodesService)
+				.request(request)
+				.build()
+				.execute());
+	}
+
+	/** Packs an existing TU onto an existing LU (HU-editor "Transform"); see {@link TUToExistingLUCommand}. */
+	@PostMapping("tuToExistingLU")
+	public JsonTUToExistingLUResponse tuToExistingLU(@RequestBody @NonNull final JsonTUToExistingLURequest request)
+	{
+		return callInContext(() -> TUToExistingLUCommand.builder()
 				.request(request)
 				.build()
 				.execute());
@@ -254,6 +311,30 @@ public class FrontendTestingRestController
 					.execute();
 			return null;
 		});
+	}
+
+	@PostMapping("docOutboundLog/active")
+	public void setDocOutboundLogActive(@RequestBody @NonNull final SetDocOutboundLogActiveCommand.Request request)
+	{
+		callInContext(() -> {
+			SetDocOutboundLogActiveCommand.builder()
+					.docOutboundDAO(docOutboundDAO)
+					.request(request)
+					.build()
+					.execute();
+			return null;
+		});
+	}
+
+	@PostMapping("adMessage/format")
+	public FormatADMessageCommand.Response formatADMessage(@RequestBody @NonNull final FormatADMessageCommand.Request request)
+	{
+		return callInContext(() -> FormatADMessageCommand.builder()
+				.msgBL(msgBL)
+				.languageBL(languageBL)
+				.request(request)
+				.build()
+				.execute());
 	}
 
 	@PostMapping("acctSchema/costingMethod")

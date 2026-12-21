@@ -118,7 +118,7 @@ test('Rapidly mashing device/browser Back stays put and never leaves the app', a
     const masterdata = await createMasterdata();
 
     //
-    // Log in and go deep: Home -> Picking jobs list -> a picking job -> the "Neues LU" / select-target screen.
+    // Log in and go deep: Home -> Picking jobs list -> a picking job -> the "Neue LU" / select-target screen.
     await LoginScreen.login(masterdata.login.user);
     await ApplicationsListScreen.expectVisible();
     await ApplicationsListScreen.startApplication('picking');

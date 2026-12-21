@@ -26,9 +26,11 @@ import ch.qos.logback.classic.Level;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.common.util.EmptyUtil;
+import de.metas.common.util.time.SystemTime;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDefData;
+import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
@@ -46,6 +48,13 @@ import de.metas.cucumber.stepdefs.shipment.M_InOutLine_StepDefData;
 import de.metas.cucumber.stepdefs.shipment.M_InOut_StepDefData;
 import de.metas.cucumber.stepdefs.tax.C_Tax_StepDefData;
 import de.metas.document.DocTypeId;
+import de.metas.document.references.related_documents.POZoomSource;
+import de.metas.document.references.related_documents.RelatedDocuments;
+import de.metas.document.references.related_documents.RelatedDocumentsEvaluationContext;
+import de.metas.document.references.related_documents.RelatedDocumentsFactory;
+import de.metas.document.references.related_documents.RelatedDocumentsPermissions;
+import de.metas.document.references.related_documents.RelatedDocumentsPermissionsFactory;
+import de.metas.document.references.related_documents.RelatedDocumentsTargetWindow;
 import de.metas.impex.api.IInputDataSourceDAO;
 import de.metas.impex.model.I_AD_InputDataSource;
 import de.metas.invoice.InvoiceId;
@@ -70,11 +79,15 @@ import de.metas.process.ProcessExecutionResult;
 import de.metas.process.ProcessInfo;
 import de.metas.process.PInstanceId;
 import de.metas.project.ProjectId;
+import de.metas.security.IUserRolePermissions;
+import de.metas.security.IUserRolePermissionsDAO;
 import de.metas.security.RoleId;
 import de.metas.user.UserId;
+import de.metas.uom.IUOMDAO;
 import de.metas.util.Check;
 import de.metas.util.Loggables;
 import de.metas.util.Services;
+import de.metas.util.lang.RepoIdAwares;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Then;
@@ -83,7 +96,9 @@ import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.QueryLimit;
+import org.adempiere.ad.dao.impl.TypedSqlQueryFilter;
 import org.adempiere.ad.trx.api.ITrx;
+import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.util.lang.IAutoCloseable;
@@ -116,6 +131,8 @@ import java.sql.SQLException;
 import java.text.MessageFormat;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -180,7 +197,11 @@ public class C_Invoice_Candidate_StepDef
 	private final IInvoiceCandBL invoiceCandBL = Services.get(IInvoiceCandBL.class);
 	private final IInvoiceCandidateHandlerBL invoiceCandidateHandlerBL = Services.get(IInvoiceCandidateHandlerBL.class);
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	private final ITrxManager trxManager = Services.get(ITrxManager.class);
+	private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	private final IInputDataSourceDAO inputDataSourceDAO = Services.get(IInputDataSourceDAO.class);
+	private final RelatedDocumentsFactory relatedDocumentsFactory = SpringContextHolder.instance.getBean(RelatedDocumentsFactory.class);
+	private final IUserRolePermissionsDAO userRolePermissionsDAO = Services.get(IUserRolePermissionsDAO.class);
 
 	private final C_Invoice_Candidate_StepDefData invoiceCandTable;
 	private final C_Invoice_StepDefData invoiceTable;
@@ -195,6 +216,7 @@ public class C_Invoice_Candidate_StepDef
 	private final C_Project_StepDefData projectTable;
 	private final C_PromotionCode_StepDefData promotionCodeTable;
 	private final C_ElementValue_StepDefData elementValueTable;
+	private final TestContext restTestContext;
 
 	public C_Invoice_Candidate_StepDef(
 			@NonNull final C_Invoice_Candidate_StepDefData invoiceCandTable,
@@ -209,7 +231,8 @@ public class C_Invoice_Candidate_StepDef
 			@NonNull final M_InOut_StepDefData shipmentTable,
 			@NonNull final C_Project_StepDefData projectTable,
 			@NonNull final C_PromotionCode_StepDefData promotionCodeTable,
-			@NonNull final C_ElementValue_StepDefData elementValueTable)
+			@NonNull final C_ElementValue_StepDefData elementValueTable,
+			@NonNull final TestContext restTestContext)
 	{
 		this.invoiceCandTable = invoiceCandTable;
 		this.invoiceTable = invoiceTable;
@@ -224,6 +247,7 @@ public class C_Invoice_Candidate_StepDef
 		this.projectTable = projectTable;
 		this.promotionCodeTable = promotionCodeTable;
 		this.elementValueTable = elementValueTable;
+		this.restTestContext = restTestContext;
 	}
 
 	@And("^locate invoice candidates for invoice: (.*)$")
@@ -850,10 +874,10 @@ public class C_Invoice_Candidate_StepDef
 				});
 	}
 
-	private static final String INVOICING_PROCESS_ROLE_NAME = "WebUI";
-
 	/** Summary returned by the last invoicing-process run. */
 	private String lastInvoicingRunSummary;
+	/** Whether the last invoicing-process run ended in error. */
+	private boolean lastInvoicingRunWasError;
 
 	/**
 	 * Runs the {@code C_Invoice_Candidate_EnqueueSelectionForInvoicing} AD_Process and keeps its summary.
@@ -870,34 +894,192 @@ public class C_Invoice_Candidate_StepDef
 				.as("the invoicing run must not fail; summary=" + result.getSummary())
 				.isFalse();
 
+		recordInvoicingRun(result, "invoice candidates");
+	}
+
+	private void recordInvoicingRun(@NonNull final ProcessExecutionResult result, @NonNull final String label)
+	{
+		lastInvoicingRunWasError = result.isError();
 		lastInvoicingRunSummary = result.getSummary();
-		logger.info("Invoicing run summary: {}", lastInvoicingRunSummary);
+		logger.info("INVOICING RUN FOR {}: isError={}, summary={}", label, lastInvoicingRunWasError, lastInvoicingRunSummary);
 	}
 
 	private ProcessExecutionResult executeInvoicingProcess(@NonNull final DataTable dataTable)
 	{
-		final List<Integer> invoiceCandidateIds = new ArrayList<>();
-		DataTableRows.of(dataTable).forEach(row -> row
-				.getAsIdentifier(COLUMNNAME_C_Invoice_Candidate_ID)
-				.toCommaSeparatedList()
-				.forEach(identifier -> invoiceCandidateIds.add(invoiceCandTable.getId(identifier).getRepoId())));
+		return executeInvoicingProcess(extractInvoiceCandidateIds(dataTable));
+	}
 
-		Check.assumeNotEmpty(invoiceCandidateIds, "at least one C_Invoice_Candidate_ID.Identifier is required");
+	/** The invoice candidates of the {@code C_Invoice_Candidate_ID} column (comma-separated identifiers allowed) of all rows. */
+	private Set<InvoiceCandidateId> extractInvoiceCandidateIds(@NonNull final DataTable dataTable)
+	{
+		final List<StepDefDataIdentifier> identifiers = new ArrayList<>();
+		DataTableRows.of(dataTable).forEach(row -> identifiers.addAll(row.getAsIdentifier(COLUMNNAME_C_Invoice_Candidate_ID).toCommaSeparatedList()));
+		return invoiceCandTable.getIds(identifiers);
+	}
+
+	/**
+	 * The "related documents" entries of the shipment that open {@code C_Invoice_Candidate}s, as the WebUI shows them:
+	 * the backend publishes every reference (no "seen window" tracking), the frontend merges references with the same
+	 * key (target window + category) and keeps the one with the higher priority
+	 * (see {@code DocumentReferencesRestController#evaluateAndPublishNow} and {@code frontend/src/utils/documentReferencesHelper.js}).
+	 * Evaluated with the permissions of the WebUI user's role, like the WebUI does: the role's access SQL is added to the
+	 * related-documents query, so a target where clause the access-SQL parser cannot handle fails here as it fails in the WebUI.
+	 */
+	private Map<RelatedDocumentsTargetWindow, RelatedDocuments> retrieveInvoiceCandidateEntriesOpenedFromShipment(@NonNull final String shipmentIdentifier)
+	{
+		final I_M_InOut shipment = shipmentTable.get(shipmentIdentifier);
+		final RelatedDocumentsPermissions permissions = RelatedDocumentsPermissionsFactory.ofRolePermissions(retrieveWebUIUserRolePermissions());
+		final RelatedDocumentsEvaluationContext context = RelatedDocumentsEvaluationContext.builder()
+				.permissions(permissions)
+				.doNotTrackSeenWindows(true)
+				.build();
+
+		final Map<RelatedDocumentsTargetWindow, RelatedDocuments> entriesByKey = new LinkedHashMap<>();
+		relatedDocumentsFactory
+				.getRelatedDocumentsCandidates(POZoomSource.of(InterfaceWrapperHelper.getPO(shipment)), permissions)
+				.stream()
+				.flatMap(candidateGroup -> candidateGroup.evaluateAndStream(context))
+				.filter(relatedDocuments -> I_C_Invoice_Candidate.Table_Name.equals(relatedDocuments.getQuery().getZoomTableName()))
+				.forEach(relatedDocuments -> entriesByKey.merge(
+						relatedDocuments.getTargetWindow(),
+						relatedDocuments,
+						(existing, toAdd) -> toAdd.getPriority().isHigherThan(existing.getPriority()) ? toAdd : existing));
+		return entriesByKey;
+	}
+
+	/** Permissions of the user {@code metasfresh} with the role {@code WebUI} (the user and role the WebUI logs in with). */
+	private IUserRolePermissions retrieveWebUIUserRolePermissions()
+	{
+		return userRolePermissionsDAO.getUserRolePermissions(RoleId.WEBUI, UserId.METASFRESH, StepDefConstants.CLIENT_ID, SystemTime.asLocalDate());
+	}
+
+	/** The invoice candidates the user sees in the "related documents" entries of the shipment. */
+	private Set<InvoiceCandidateId> retrieveInvoiceCandidateIdsOpenedFromShipment(@NonNull final String shipmentIdentifier)
+	{
+		return retrieveInvoiceCandidateEntriesOpenedFromShipment(shipmentIdentifier)
+				.values()
+				.stream()
+				.flatMap(relatedDocuments -> getInvoiceCandidateIds(relatedDocuments).stream())
+				.collect(ImmutableSet.toImmutableSet());
+	}
+
+	/** The invoice candidates a "related documents" entry opens, i.e. those matching its target where clause. */
+	private ImmutableList<InvoiceCandidateId> getInvoiceCandidateIds(@NonNull final RelatedDocuments relatedDocuments)
+	{
+		return queryBL.createQueryBuilder(I_C_Invoice_Candidate.class)
+				.filter(TypedSqlQueryFilter.<I_C_Invoice_Candidate>of(relatedDocuments.getQuery().getWhereClause()))
+				.create()
+				.listIds(InvoiceCandidateId::ofRepoId);
+	}
+
+	/**
+	 * @cucumber.stepdef Asserts that the invoice candidates the WebUI lists in the shipment's "related documents"
+	 * (after the frontend merge of entries with the same target window and category) are exactly the given ones.
+	 * @cucumber.columns
+	 *   <b>C_Invoice_Candidate_ID</b> — (required, identifier-ref, comma-separated list allowed) the expected invoice candidates<br>
+	 * @cucumber.depends StepDefData: M_InOut_StepDefData, C_Invoice_Candidate_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Then the related invoice candidates of shipment "shipment1" are:
+	 *   | C_Invoice_Candidate_ID |
+	 *   | ic_G1, ic_G2           |
+	 * </pre>
+	 */
+	@Then("the related invoice candidates of shipment {string} are:")
+	public void related_invoice_candidates_of_shipment_are(@NonNull final String shipmentIdentifier, @NonNull final DataTable dataTable)
+	{
+		assertThat(retrieveInvoiceCandidateIdsOpenedFromShipment(shipmentIdentifier))
+				.as("C_Invoice_Candidates listed in the related documents of shipment " + shipmentIdentifier)
+				.containsExactlyInAnyOrderElementsOf(extractInvoiceCandidateIds(dataTable));
+	}
+
+	/**
+	 * @cucumber.stepdef Asserts how many related-documents entries (distinct target window + category, after the
+	 * frontend merge) open invoice candidates for the shipment.
+	 * @cucumber.depends StepDefData: M_InOut_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Then shipment "shipment1" has 1 related documents entry to the invoice candidates
+	 * </pre>
+	 */
+	@Then("shipment {string} has {int} related documents entry/entries to the invoice candidates")
+	public void shipment_has_n_related_documents_entries_to_invoice_candidates(@NonNull final String shipmentIdentifier, final int expectedCount)
+	{
+		assertThat(retrieveInvoiceCandidateEntriesOpenedFromShipment(shipmentIdentifier))
+				.as("related documents entries to C_Invoice_Candidate of shipment " + shipmentIdentifier)
+				.hasSize(expectedCount);
+	}
+
+	/**
+	 * @cucumber.stepdef Invoices all invoice candidates the user gets when opening the shipment's "related documents"
+	 * entry to the invoice candidates, and records the outcome (asserts nothing).
+	 * Follow with {@code the invoicing run failed} / {@code the invoicing run succeeded}.
+	 * @cucumber.depends StepDefData: M_InOut_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * When run the invoicing process for the invoice candidates opened from the shipment "shipment1"
+	 * </pre>
+	 */
+	@When("run the invoicing process for the invoice candidates opened from the shipment {string}")
+	public void run_invoicing_process_for_shipment_candidates(@NonNull final String shipmentIdentifier)
+	{
+		final ProcessExecutionResult result = executeInvoicingProcess(retrieveInvoiceCandidateIdsOpenedFromShipment(shipmentIdentifier));
+		recordInvoicingRun(result, "shipment " + shipmentIdentifier);
+	}
+
+	/**
+	 * @cucumber.stepdef Invoices only the invoice candidates the user ticks (partial selection) and records the outcome, asserts nothing.
+	 * Follow with {@code the invoicing run failed} / {@code the invoicing run succeeded}.
+	 * @cucumber.depends StepDefData: C_Invoice_Candidate_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * When run the invoicing process for the invoice candidates "ic_G1, ic_bonus"
+	 * </pre>
+	 */
+	@When("run the invoicing process for the invoice candidates {string}")
+	public void run_invoicing_process_for_invoice_candidates(@NonNull final String invoiceCandidateIdentifiers)
+	{
+		final ProcessExecutionResult result = executeInvoicingProcess(invoiceCandTable.getIds(StepDefDataIdentifier.ofCommaSeparatedString(invoiceCandidateIdentifiers)));
+		recordInvoicingRun(result, invoiceCandidateIdentifiers);
+	}
+
+	/**
+	 * @cucumber.stepdef Asserts that the last invoicing-process run (started by one of the {@code run the invoicing process ...} steps) ended in error.
+	 * @cucumber.depends Step: a preceding {@code run the invoicing process for ...} step
+	 * @cucumber.example
+	 * <pre>
+	 * Then the invoicing run failed
+	 * </pre>
+	 */
+	@Then("the invoicing run failed")
+	public void invoicing_run_failed()
+	{
+		assertThat(lastInvoicingRunWasError).as("invoicing run isError; summary=" + lastInvoicingRunSummary).isTrue();
+	}
+
+	/**
+	 * @cucumber.stepdef Asserts that the last invoicing-process run (started by one of the {@code run the invoicing process ...} steps) ended without error.
+	 * @cucumber.depends Step: a preceding {@code run the invoicing process for ...} step
+	 * @cucumber.example
+	 * <pre>
+	 * Then the invoicing run succeeded
+	 * </pre>
+	 */
+	@Then("the invoicing run succeeded")
+	public void invoicing_run_succeeded()
+	{
+		assertThat(lastInvoicingRunWasError).as("invoicing run isError; summary=" + lastInvoicingRunSummary).isFalse();
+	}
+
+	private ProcessExecutionResult executeInvoicingProcess(@NonNull final Collection<InvoiceCandidateId> invoiceCandidateIds)
+	{
+		Check.assumeNotEmpty(invoiceCandidateIds, "at least one C_Invoice_Candidate_ID is required");
 
 		final AdProcessId processId = Services.get(IADProcessDAO.class)
 				.retrieveProcessIdByValue("C_Invoice_Candidate_EnqueueSelectionForInvoicing");
 		assertThat(processId).as("AD_Process C_Invoice_Candidate_EnqueueSelectionForInvoicing must exist").isNotNull();
 
-		final StringBuilder idList = new StringBuilder();
-		for (final Integer id : invoiceCandidateIds)
-		{
-			if (idList.length() > 0)
-			{
-				idList.append(",");
-			}
-			idList.append(id);
-		}
-		final String whereClause = COLUMNNAME_C_Invoice_Candidate_ID + " IN (" + idList + ")";
+		final String whereClause = COLUMNNAME_C_Invoice_Candidate_ID + " IN (" + RepoIdAwares.toCommaSeparatedString(invoiceCandidateIds) + ")";
 
 		final ProcessExecutionResult result;
 		try (final IAutoCloseable ignore = Loggables.temporarySetLoggable(new LogbackLoggable(logger, Level.INFO)))
@@ -935,14 +1117,11 @@ public class C_Invoice_Candidate_StepDef
 	 */
 	private Properties createInvoicingProcessCtx()
 	{
-		final UserId userId = StepDefUtil.getUserIdByLogin(StepDefConstants.METASFRESH_VALUE);
-		final RoleId roleId = StepDefUtil.getRoleIdByName(userId, StepDefConstants.METASFRESH_VALUE, INVOICING_PROCESS_ROLE_NAME);
-
 		final Properties processCtx = Env.copyCtx(Env.getCtx());
 		Env.setClientId(processCtx, StepDefConstants.CLIENT_ID);
 		Env.setOrgId(processCtx, StepDefConstants.ORG_ID);
-		Env.setLoggedUserId(processCtx, userId);
-		Env.setContext(processCtx, Env.CTXNAME_AD_Role_ID, roleId.getRepoId());
+		Env.setLoggedUserId(processCtx, UserId.METASFRESH);
+		Env.setContext(processCtx, Env.CTXNAME_AD_Role_ID, RoleId.WEBUI.getRepoId());
 
 		return processCtx;
 	}
@@ -1051,6 +1230,27 @@ public class C_Invoice_Candidate_StepDef
 				.forEach(row -> findInvoiceCandidateByOrderId(timeoutSec, row));
 	}
 
+	/**
+	 * Waits until the active {@code C_Invoice_Candidate}s with the given {@code ExternalHeaderId} exist (polled every 500 ms, up to the given
+	 * number of seconds) and registers them under the given identifier. Typically used after the invoice candidates were created through the REST API.
+	 * <p>
+	 * Columns (both required):
+	 * <ul>
+	 * <li>{@code C_Invoice_Candidate_ID.Identifier}: identifier (or comma-separated identifiers, one per found record) to register the candidate(s) under.</li>
+	 * <li>{@code ExternalHeaderId}: the external header id to search for. It may contain {@code @name@} tokens of the REST test context
+	 * (e.g. a value saved by an earlier REST step); they are resolved on each run, so the id can be unique per run and the scenario can be repeated.</li>
+	 * </ul>
+	 * The step waits until the number of found candidates equals the number of given identifiers; with more than one candidate the
+	 * assignment of identifiers to records is not ordered.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And after not more than 60s, locate C_Invoice_Candidates by externalHeaderId
+	 *   | C_Invoice_Candidate_ID.Identifier | ExternalHeaderId |
+	 *   | ic1                               | @billPValue@_H   |
+	 * </pre>
+	 */
 	@And("^after not more than (.*)s, locate C_Invoice_Candidates by externalHeaderId$")
 	public void locate_invoice_candidate_by_externalHeaderId(final int timeoutSec, @NonNull final DataTable dataTable) throws InterruptedException
 	{
@@ -1221,13 +1421,19 @@ public class C_Invoice_Candidate_StepDef
 
 	/**
 	 * Closes the one invoice candidate by hand, like the user's "close" action does for it (the WebUI process calls the plural {@code closeInvoiceCandidates}).
+	 * <p>
+	 * Runs in one transaction, like that process does: the recompute marker written by the close becomes visible only together with {@code Processed_Override=Y}.
+	 * Without a transaction the async recompute could load the candidate between the two commits and later save its stale {@code Processed=N} over the close.
 	 */
 	@And("^the C_Invoice_Candidate identified by (.*) is closed by hand$")
 	public void closeInvoiceCandidateByHand(@NonNull final String invoiceCandIdentifier)
 	{
 		final I_C_Invoice_Candidate invoiceCandidate = invoiceCandTable.get(invoiceCandIdentifier);
-		InterfaceWrapperHelper.refresh(invoiceCandidate);
-		invoiceCandBL.closeInvoiceCandidate(invoiceCandidate);
+		trxManager.runInNewTrx(() -> {
+			InterfaceWrapperHelper.setThreadInheritedTrxName(invoiceCandidate);
+			InterfaceWrapperHelper.refresh(invoiceCandidate);
+			invoiceCandBL.closeInvoiceCandidate(invoiceCandidate);
+		});
 	}
 
 	/**
@@ -1240,6 +1446,7 @@ public class C_Invoice_Candidate_StepDef
 	 *   <b>OPT.Updated</b> — (optional) instant, e.g. {@code 2026-01-01T00:00:00Z}<br>
 	 *   <b>OPT.C_Tax_Override_ID</b> — (optional) the tax override's numeric ID, e.g. {@code 100} (Tax_Not_Found)<br>
 	 *   <b>OPT.Processed</b> — (optional) boolean, written to both {@code Processed} and {@code Processed_Calc}, e.g. to restore the state of a candidate stored before a rule existed<br>
+	 *   <b>OPT.Price_UOM_ID</b> — (optional) UOM code (X12DE355), e.g. {@code PCE}; for candidates created without a price UOM (e.g. via REST)<br>
 	 * @cucumber.example
 	 * <pre>
 	 * And update C_Invoice_Candidate by plain SQL, without interceptors or recompute:
@@ -1271,6 +1478,12 @@ public class C_Invoice_Candidate_StepDef
 							.ifPresent(processed -> DB.executeUpdateAndThrowExceptionOnFail(
 									"UPDATE C_Invoice_Candidate SET Processed = ?, Processed_Calc = ? WHERE C_Invoice_Candidate_ID = ?",
 									new Object[] { processed ? "Y" : "N", processed ? "Y" : "N", invoiceCandidateId },
+									ITrx.TRXNAME_None));
+
+					row.getAsOptionalUOMCode(I_C_Invoice_Candidate.COLUMNNAME_Price_UOM_ID)
+							.ifPresent(uomCode -> DB.executeUpdateAndThrowExceptionOnFail(
+									"UPDATE C_Invoice_Candidate SET Price_UOM_ID = ? WHERE C_Invoice_Candidate_ID = ?",
+									new Object[] { uomDAO.getByX12DE355(uomCode).getC_UOM_ID(), invoiceCandidateId },
 									ITrx.TRXNAME_None));
 
 					InterfaceWrapperHelper.refresh(invoiceCandidate);
@@ -1759,7 +1972,7 @@ public class C_Invoice_Candidate_StepDef
 	@NonNull
 	private Boolean loadInvoiceCandidatesByExternalHeaderId(@NonNull final Map<String, String> row)
 	{
-		final String externalHeaderId = DataTableUtil.extractStringForColumnName(row, I_C_Invoice_Candidate.COLUMNNAME_ExternalHeaderId);
+		final String externalHeaderId = restTestContext.resolveVariables(DataTableUtil.extractStringForColumnName(row, I_C_Invoice_Candidate.COLUMNNAME_ExternalHeaderId));
 
 		final String invoiceCandidateIdentifier = DataTableUtil.extractStringForColumnName(row, COLUMNNAME_C_Invoice_Candidate_ID + "." + StepDefConstants.TABLECOLUMN_IDENTIFIER);
 

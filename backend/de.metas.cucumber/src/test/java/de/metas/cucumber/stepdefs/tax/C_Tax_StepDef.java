@@ -22,14 +22,26 @@
 
 package de.metas.cucumber.stepdefs.tax;
 
+import de.metas.acct.accounts.TaxAccountsRepository;
+import de.metas.acct.accounts.TaxDueAndCreditAccountIds;
+import de.metas.acct.api.AccountId;
+import de.metas.acct.api.AcctSchema;
+import de.metas.acct.api.IAcctSchemaBL;
+import de.metas.acct.api.impl.ElementValueId;
 import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.StringUtils;
+import de.metas.cucumber.CucumberLifeCycleSupport;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
+import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.ValueAndName;
+import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDef;
+import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDefData;
 import de.metas.cucumber.stepdefs.org.AD_Org_StepDefData;
 import de.metas.location.ICountryDAO;
+import de.metas.letters.model.I_AD_BoilerPlate;
+import de.metas.organization.OrgId;
 import de.metas.tax.api.Tax;
 import de.metas.tax.api.TaxCategoryId;
 import de.metas.tax.api.TaxId;
@@ -41,16 +53,20 @@ import io.cucumber.java.en.Then;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.exceptions.DBException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.assertj.core.api.SoftAssertions;
+import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_Tax;
+import org.compiere.model.X_C_Tax;
 import org.compiere.util.DB;
 import org.compiere.util.TimeUtil;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static de.metas.cucumber.stepdefs.StepDefConstants.DEFAULT_ValidFrom;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,11 +82,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @RequiredArgsConstructor
 public class C_Tax_StepDef
 {
+	private static final String COLUMN_TaxNote = "TaxNote";
+
 	@NonNull private final ICountryDAO countryDAO = Services.get(ICountryDAO.class);
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final C_Tax_StepDefData taxTable;
 	@NonNull private final C_TaxCategory_StepDef taxCategoryStepDef;
 	@NonNull private final AD_Org_StepDefData orgTable;
+	@NonNull private final C_ElementValue_StepDefData elementValueTable;
+	@NonNull private final C_ElementValue_StepDef elementValueStepDef;
+	@NonNull private final IAcctSchemaBL acctSchemaBL = Services.get(IAcctSchemaBL.class);
+	@NonNull private final TaxAccountsRepository taxAccountsRepository = SpringContextHolder.instance.getBean(TaxAccountsRepository.class);
 
 	/**
 	 * Create / upsert a {@link I_C_Tax} per data-table row.
@@ -89,6 +111,8 @@ public class C_Tax_StepDef
 	 *     <li>{@code IsTaxExempt}, {@code IsReverseCharge}, {@code IsWholeTax}, {@code IsDocumentLevel} — {@code Y}/{@code N}/{@code true}/{@code false}</li>
 	 *     <li>{@code SeqNo} — integer; auto-assigned if missing</li>
 	 *     <li>{@code EN16931VATCategory} — EN16931 VAT category code (e.g. {@code S}), required for e-invoice mapping</li>
+	 *     <li>{@code TaxNote} — text of the note printed on documents with this tax (e.g. the exemption clause);
+	 *         creates the {@code AD_BoilerPlate} the tax refers to</li>
 	 *     <li>{@code TypeOfDestCountry}, {@code ValidFrom} — as documented in {@link I_C_Tax}</li>
 	 *     <li>{@code ValidTo} — date; the tax stops matching after it. Omitted leaves the DB default
 	 *         ({@code 9999-12-31}), i.e. the tax never expires. Set it to make a tax invisible to tax
@@ -96,6 +120,8 @@ public class C_Tax_StepDef
 	 *     <li>{@code IsActive} — {@code Y}/{@code N}/{@code true}/{@code false}; defaults to {@code Y}.
 	 *         Set it to {@code N} to make a tax invisible to tax determination, which only ever
 	 *         considers active records</li>
+	 *     <li>{@code SOPOType} — {@code S} (sales), {@code P} (purchase) or {@code B} (both): the VAT direction of the tax
+	 *         ({@code C_Tax.SOPOType}); omitted leaves the DB default</li>
 	 *     <li>{@code RequiresTaxCertificate} — {@code Y}/{@code N}/{@code true}/{@code false}; tri-state column
 	 *         (blank/omitted leaves it unset, i.e. matches regardless) — this tax only applies to a BPartner
 	 *         that holds (or lacks) a tax certificate, as resolved during tax determination in
@@ -118,6 +144,38 @@ public class C_Tax_StepDef
 		DataTableRows.of(dataTable)
 				.setAdditionalRowIdentifierColumnName(I_C_Tax.COLUMNNAME_C_Tax_ID)
 				.forEach(this::createC_Tax);
+	}
+
+	/**
+	 * Sets the VAT accounts of the tax in the primary accounting schema: {@code C_Tax_Acct.T_Due_Acct} and {@code C_Tax_Acct.T_Credit_Acct} become the
+	 * {@code C_ValidCombination} of the given {@code C_ElementValue}s ({@link OrgId#ANY}), so a scenario can give each tax its own accounts of a chosen
+	 * {@code C_ElementValue.AccountType}. Fails if {@code TaxAccountsRepository} still returns other accounts afterwards.
+	 *
+	 * <p><b>Columns</b>:
+	 * <ul>
+	 *     <li>{@code T_Due_Acct} — identifier of a {@code C_ElementValue}</li>
+	 *     <li>{@code T_Credit_Acct} — identifier of a {@code C_ElementValue}</li>
+	 * </ul>
+	 */
+	@And("the VAT accounts of tax {string} are:")
+	public void setVATAccountsOfTax(@NonNull final String taxIdentifier, @NonNull final DataTable dataTable)
+	{
+		final TaxId taxId = taxTable.getId(StepDefDataIdentifier.ofString(taxIdentifier));
+		final AcctSchema acctSchema = acctSchemaBL.getPrimaryAcctSchema(StepDefConstants.CLIENT_ID);
+		final DataTableRow row = DataTableRow.singleRow(dataTable);
+		final ElementValueId dueElementValueId = row.getAsIdentifier("T_Due_Acct").lookupNotNullIdIn(elementValueTable);
+		final ElementValueId creditElementValueId = row.getAsIdentifier("T_Credit_Acct").lookupNotNullIdIn(elementValueTable);
+
+		final AccountId dueAccountId = elementValueStepDef.getOrCreateAccountId(dueElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID, OrgId.ANY);
+		final AccountId creditAccountId = elementValueStepDef.getOrCreateAccountId(creditElementValueId, acctSchema.getId(), StepDefConstants.CLIENT_ID, OrgId.ANY);
+		taxAccountsRepository.updateDueAndCreditAccounts(taxId, acctSchema.getId(), TaxDueAndCreditAccountIds.builder().dueAccountId(dueAccountId).creditAccountId(creditAccountId).build());
+
+		assertThat(taxAccountsRepository.getAccounts(taxId, acctSchema.getId()).getT_Due_AccountId())
+				.as("TaxAccountsRepository T_Due_Acct of " + taxId)
+				.isEqualTo(dueAccountId);
+		assertThat(taxAccountsRepository.getAccounts(taxId, acctSchema.getId()).getT_Credit_AccountId())
+				.as("TaxAccountsRepository T_Credit_Acct of " + taxId)
+				.isEqualTo(creditAccountId);
 	}
 
 	private void createC_Tax(@NonNull final DataTableRow tableRow)
@@ -172,13 +230,55 @@ public class C_Tax_StepDef
 				.ifPresent(taxRecord::setIsDocumentLevel);
 		tableRow.getAsOptionalString(I_C_Tax.COLUMNNAME_EN16931VATCategory)
 				.ifPresent(taxRecord::setEN16931VATCategory);
+		tableRow.getAsOptionalString(I_C_Tax.COLUMNNAME_SOPOType)
+				.ifPresent(taxRecord::setSOPOType);
 		tableRow.getAsOptionalBoolean(I_C_Tax.COLUMNNAME_RequiresTaxCertificate)
 				.ifPresent(value -> taxRecord.setRequiresTaxCertificate(StringUtils.ofBoolean(value)));
+
+		tableRow.getAsOptionalString(COLUMN_TaxNote)
+				.ifPresent(taxNote -> taxRecord.setAD_BoilerPlate_ID(createTaxNoteBoilerPlate(taxName, taxNote)));
 
 		InterfaceWrapperHelper.saveRecord(taxRecord);
 
 		tableRow.getAsOptionalIdentifier()
 				.ifPresent(identifier -> taxTable.putOrReplace(identifier, TaxUtils.from(taxRecord)));
+	}
+
+	private static int createTaxNoteBoilerPlate(@NonNull final String taxName, @NonNull final String taxNote)
+	{
+		final I_AD_BoilerPlate boilerPlate = InterfaceWrapperHelper.newInstance(I_AD_BoilerPlate.class);
+		boilerPlate.setName(taxName.replaceAll("[^A-Za-z0-9_]", "_") + "_note"); // a boilerplate name is used as a text tag
+		boilerPlate.setTextSnippet(taxNote);
+		InterfaceWrapperHelper.saveRecord(boilerPlate);
+		return boilerPlate.getAD_BoilerPlate_ID();
+	}
+
+	/**
+	 * Asserts that every active tax of EN 16931 VAT category K (intra-community supply) is a tax-exempt tax for deliveries
+	 * within the country area, i.e. that the category agrees with the flags tax determination works with.
+	 * It scans the taxes that existed before the test run started (the seed / master data), so taxes other features create
+	 * in the shared database cannot affect it.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * Then every active C_Tax of EN16931 VAT category K that existed before the test run is tax-exempt and within the country area
+	 * </pre>
+	 */
+	@Then("every active C_Tax of EN16931 VAT category K that existed before the test run is tax-exempt and within the country area")
+	public void assert_every_K_tax_is_exempt_and_within_country_area()
+	{
+		final List<String> offendingTaxes = queryBL.createQueryBuilder(I_C_Tax.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_C_Tax.COLUMNNAME_EN16931VATCategory, X_C_Tax.EN16931VATCATEGORY_K)
+				.addCompareFilter(I_C_Tax.COLUMNNAME_C_Tax_ID, CompareQueryFilter.Operator.LESS_OR_EQUAL, CucumberLifeCycleSupport.getLastSeedC_Tax_ID())
+				.create()
+				.stream()
+				.filter(tax -> !tax.isTaxExempt() || !X_C_Tax.TYPEOFDESTCOUNTRY_EU_Foreign.equals(tax.getTypeOfDestCountry()))
+				.map(tax -> tax.getC_Tax_ID() + " " + tax.getName() + " (IsTaxExempt=" + tax.isTaxExempt() + ", TypeOfDestCountry=" + tax.getTypeOfDestCountry() + ")")
+				.collect(Collectors.toList());
+
+		assertThat(offendingTaxes).as("active K taxes that are not tax-exempt intra-community taxes").isEmpty();
 	}
 
 	/**
@@ -194,6 +294,7 @@ public class C_Tax_StepDef
 	 * <ul>
 	 *     <li>{@code IsTaxExempt}, {@code IsReverseCharge}, {@code IsWholeTax}, {@code IsDocumentLevel} — expected boolean</li>
 	 *     <li>{@code Rate} — expected decimal</li>
+	 *     <li>{@code EN16931VATCategory}, {@code TypeOfDestCountry} — expected codes</li>
 	 * </ul>
 	 *
 	 * <p><b>Gherkin usage example</b>:
@@ -237,6 +338,15 @@ public class C_Tax_StepDef
 				.ifPresent(expected -> softly.assertThat(reloaded.getRate())
 						.as(identifier + ".Rate")
 						.isEqualByComparingTo(expected));
+
+		row.getAsOptionalString(I_C_Tax.COLUMNNAME_EN16931VATCategory)
+				.ifPresent(expected -> softly.assertThat(reloaded.getEN16931VATCategory())
+						.as(identifier + ".EN16931VATCategory")
+						.isEqualTo(expected));
+		row.getAsOptionalString(I_C_Tax.COLUMNNAME_TypeOfDestCountry)
+				.ifPresent(expected -> softly.assertThat(reloaded.getTypeOfDestCountry())
+						.as(identifier + ".TypeOfDestCountry")
+						.isEqualTo(expected));
 
 		// refresh the cached immutable snapshot so subsequent steps see the latest state
 		taxTable.putOrReplace(identifier, TaxUtils.from(reloaded));

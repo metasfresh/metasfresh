@@ -65,6 +65,17 @@ const translations = {
       buttonCaption: 'Wagen freigeben',
     },
   },
+  picking: {
+    cuLabel: {
+      formatMismatch: 'Das Etikett passt nicht zum Etikettenformat des Kommissionierprofils. Es wurde nichts gebucht.',
+      noFormat: 'Kein Etikettenformat im Kommissionierprofil hinterlegt.',
+      noPackId: 'Das Etikett enthält keine Packungs-ID. Es wurde nichts gebucht.',
+    },
+    pickFromRequired: "Bitte zuerst 'Kommissionieren aus' scannen.",
+    nextTU: 'Weitere TU',
+    nextTUOpened: 'Neue TU geöffnet – noch nichts gebucht',
+    nextTUBusy: 'Es wird gerade eine TU geöffnet. Bitte gleich nochmal scannen.',
+  },
   login: {
     submitButton: 'Login',
     alternativeMethods: 'Wechseln zu...',
@@ -142,8 +153,14 @@ const translations = {
       pickQtyButton: 'Menge verpacken',
       notEligibleHUBarcode: 'HU Code passt nicht',
       qtyAboveMax: '%(qtyDiff)s über max',
+      qtyAboveHUQty: 'Die gescannte HU enthält nur %(qtyHU)s',
       notPositiveQtyNotAllowed: 'Null oder negative Menge nicht erlaubt', // TODO verify trl
       confirmDone: 'OK',
+      confirmPick: 'Picken',
+      pickedOfTarget: 'Ist',
+      scanTU: 'TU scannen',
+      scanPackLabel: 'Packetikett scannen',
+      bookedToast: '%(qtyBooked)s gebucht · Ist %(picked)s',
       confirmDoneAndCloseTarget: 'OK und LU schließen',
       rejectedPrompt: 'Es gibt %(qtyRejected)s %(uom)s unverpackte Mengen. Warum?',
       unPickBtn: 'Entpacken',
@@ -178,24 +195,24 @@ const translations = {
         differentProduct: 'Das gescannte QR Produkt stimmt nicht mit dem in der Packzeile überein',
       },
       pickingTarget: {
-        New: 'Neues LU',
+        New: 'Neue LU',
         Select: 'Gebinde',
         Current: 'Offenes Gebinde',
         CloseTarget: 'Schließen',
       },
       tuPickingTarget: {
-        New: 'Neues TU',
+        New: 'Neue TU',
         Select: 'Select Target',
-        Current: 'Current',
+        Current: 'Offene TU',
         CloseTarget: 'Schließen',
       },
       graiScan: {
         multipleScanned:
-          'Mehrere GRAIs erkannt. Halten Sie den Leser näher an eine einzelne Kiste und scannen Sie erneut.',
+          'Mehrere GRAIs erkannt. Halten Sie den Leser näher an eine einzelne TU und scannen Sie erneut.',
         count: '%(scanned)s / %(total)s GRAIs gescannt',
         countExtra: '(%(extra)s extra)',
         countSkipped: '(%(count)s übersprungen — bereits auf dieser Ladeeinheit)',
-        skippedNotice: '%(count)s Kiste(n) waren bereits auf dieser Ladeeinheit und wurden übersprungen',
+        skippedNotice: '%(count)s TU(s) waren bereits auf dieser Ladeeinheit und wurden übersprungen',
         save: {
           buttonCaption: 'Speichern',
         },

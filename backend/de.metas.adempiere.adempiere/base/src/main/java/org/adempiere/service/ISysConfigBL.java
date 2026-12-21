@@ -107,6 +107,15 @@ public interface ISysConfigBL extends ISingletonService
 
 	void setValue(String name, String value, ClientId clientId, OrgId orgId);
 
+	/** Delegates to {@link ISysConfigDAO#getRecordValue(String, ClientAndOrgId)}: the raw value of the exact record, active or not. */
+	Optional<String> getRecordValue(@NonNull String name, @NonNull ClientAndOrgId clientAndOrgId);
+
+	/** Delegates to {@link ISysConfigDAO#isRecordActive(String, ClientAndOrgId)}. */
+	boolean isRecordActive(@NonNull String name, @NonNull ClientAndOrgId clientAndOrgId);
+
+	/** Delegates to {@link ISysConfigDAO#deleteRecord(String, ClientAndOrgId)}. */
+	void deleteRecord(@NonNull String name, @NonNull ClientAndOrgId clientAndOrgId);
+
 	/** Writes the sysconfig at the (client,org) matching its declared ConfigurationLevel (System→0/0, Client→METASFRESH/ANY, else METASFRESH/MAIN), so the AD_SysConfig interceptor does not reject it. */
 	void setValueAtConfigLevel(@NonNull String name, @NonNull String value);
 

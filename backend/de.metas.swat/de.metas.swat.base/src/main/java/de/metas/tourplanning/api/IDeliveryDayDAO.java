@@ -31,11 +31,13 @@ import java.util.List;
 
 import org.adempiere.util.lang.IContextAware;
 
+import de.metas.bpartner.BPartnerLocationId;
 import de.metas.tourplanning.model.I_M_DeliveryDay;
 import de.metas.tourplanning.model.I_M_DeliveryDay_Alloc;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.util.ISingletonService;
+import lombok.NonNull;
 
 /**
  * {@link I_M_DeliveryDay} related DAO
@@ -45,6 +47,12 @@ import de.metas.util.ISingletonService;
  */
 public interface IDeliveryDayDAO extends ISingletonService
 {
+	/**
+	 * @return true if there is an active to-be-fetched (pickup) delivery day for the given partner location, or one that
+	 *         applies to all locations / all partners (null location / partner); date and processed state are ignored.
+	 */
+	boolean hasActiveToBeFetchedDeliveryDays(@NonNull BPartnerLocationId bpartnerLocationId);
+
 	/**
 	 * Gets the closest delivery day by partner, location, before given date/time.
 	 * 
