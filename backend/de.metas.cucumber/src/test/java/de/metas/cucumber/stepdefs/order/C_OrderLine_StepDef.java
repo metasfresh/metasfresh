@@ -182,6 +182,8 @@ public class C_OrderLine_StepDef
 	 *       a local date in the order line's org time zone.</li>
 	 *   <li>{@code Price} (optional) — sets a manual price on the line</li>
 	 *   <li>{@code C_CompensationGroup_CalibrationRule_ID} (optional, identifier-ref) — the calibration rule the line refers to</li>
+	 *   <li>{@code OPT.ExternalSeqNo} (optional) — sets {@code C_OrderLine.ExternalSeqNo}, i.e. the line number of the incoming ORDERS message</li>
+	 *   <li>{@code OPT.ExternalId} (optional) — sets {@code C_OrderLine.ExternalId}</li>
 	 * </ul>
 	 */
 	@Given("metasfresh contains C_OrderLines:")
@@ -312,6 +314,9 @@ public class C_OrderLine_StepDef
 
 		tableRow.getAsOptionalString(I_C_OrderLine.COLUMNNAME_ExternalId)
 				.ifPresent(orderLine::setExternalId);
+
+		tableRow.getAsOptionalInt(I_C_OrderLine.COLUMNNAME_ExternalSeqNo)
+				.ifPresent(orderLine::setExternalSeqNo);
 
 		tableRow.getAsOptionalIdentifier(COLUMNNAME_C_Project_ID)
 				.map(projectTable::get)

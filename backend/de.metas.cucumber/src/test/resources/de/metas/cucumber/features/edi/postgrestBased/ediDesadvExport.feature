@@ -83,8 +83,8 @@ Feature: EDI DESADV export via postgREST
       | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | DatePromised | OPT.POReference |
       | o_1        | true    | customer1     | 2025-04-17  | 2025-04-18Z  | testReference   |
     And metasfresh contains C_OrderLines:
-      | Identifier | C_Order_ID.Identifier | M_Product_ID      | QtyEntered | OPT.M_HU_PI_Item_Product_ID.Identifier |
-      | ol_1       | o_1                   | product_S0468_010 | 100        | huAuditProductTU_S0468_010             |
+      | Identifier | C_Order_ID.Identifier | M_Product_ID      | QtyEntered | OPT.M_HU_PI_Item_Product_ID.Identifier | OPT.ExternalSeqNo |
+      | ol_1       | o_1                   | product_S0468_010 | 100        | huAuditProductTU_S0468_010             | 1000              |
 
     And the order identified by o_1 is completed
     And store order-values in TestContext
@@ -230,7 +230,8 @@ Feature: EDI DESADV export via postgREST
                 "GrossWeightUOM": {},
                 "SupplierProductNo": "postgRESTExportProductValue"
               },
-              "OrderLine": 10,
+              "Order_Line": 10,
+              "ORDERS_Line": 1000,
               "DesadvLine": 10,
               "InvoicingUOM": {
                 "Name": "Stück",
@@ -601,11 +602,13 @@ Feature: EDI DESADV export via postgREST
       | Identifier      |
       | prod_shipped    |
       | prod_notShipped |
+      | prod_noSeqNo    |
 
     And metasfresh contains M_Product_ASI_Data:
-      | Identifier        | M_Product_ID    | C_BPartner_ID | SeqNo |
-      | asiData_shipped   | prod_shipped    | customer1     | 10    |
-      | asiData_notShip   | prod_notShipped | customer1     | 10    |
+      | Identifier      | M_Product_ID    | C_BPartner_ID | SeqNo |
+      | asiData_shipped | prod_shipped    | customer1     | 10    |
+      | asiData_notShip | prod_notShipped | customer1     | 10    |
+      | asiData_noSeqNo | prod_noSeqNo    | customer1     | 10    |
     And metasfresh contains M_HU_PackingMaterial:
       | M_HU_PackingMaterial_ID | M_Product_ID | Name        |
       | pm_shipped              | prod_shipped | pmShipped   |
@@ -634,15 +637,18 @@ Feature: EDI DESADV export via postgREST
       | M_PriceList_Version_ID | M_Product_ID    | PriceStd | C_UOM_ID |
       | salesPLV               | prod_shipped    | 5.00     | PCE      |
       | salesPLV               | prod_notShipped | 3.00     | PCE      |
+      | salesPLV               | prod_noSeqNo    | 2.00     | PCE      |
 
     # Order with 2 lines
     And metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | DatePromised | OPT.POReference   |
       | o_ns       | true    | customer1     | 2025-04-17  | 2025-04-18Z  | partialShipRef    |
     And metasfresh contains C_OrderLines:
-      | Identifier    | C_Order_ID | M_Product_ID    | QtyEntered | OPT.M_HU_PI_Item_Product_ID |
-      | ol_shipped    | o_ns       | prod_shipped    | 100        | huPiProd_ns                 |
-      | ol_notShipped | o_ns       | prod_notShipped | 50         |                             |
+      | Identifier    | C_Order_ID | M_Product_ID    | QtyEntered | OPT.M_HU_PI_Item_Product_ID | OPT.ExternalSeqNo |
+      | ol_shipped    | o_ns       | prod_shipped    | 100        | huPiProd_ns                 |                   |
+      | ol_notShipped | o_ns       | prod_notShipped | 50         |                             | 2000              |
+      # ExternalSeqNo 0 = line number of the incoming ORDERS unknown (e.g. order candidate without a line number): exported as null
+      | ol_noSeqNo    | o_ns       | prod_noSeqNo    | 30         |                             | 0                 |
     And the order identified by o_ns is completed
 
     And wait until all rabbitMQ queues are empty or throw exception after 5 minutes
@@ -650,6 +656,7 @@ Feature: EDI DESADV export via postgREST
       | Identifier    | C_OrderLine_ID | IsToRecompute |
       | ss_shipped    | ol_shipped     | N             |
       | ss_notShipped | ol_notShipped  | N             |
+      | ss_noSeqNo    | ol_noSeqNo     | N             |
 
     And setup the SSCC18 code generator with GS1ManufacturerCode 1234567, GS1ExtensionDigit 0 and next sequence number always=1000000.
 
@@ -693,8 +700,9 @@ Feature: EDI DESADV export via postgREST
       | 1            | 1                | 0               | true             |
 
     And verify DESADV JSON export has DesadvLineWithNoPacking:
-      | OrderLine | QtyOrderedInDesadvLineUOM | QtyDeliveredInDesadvLineUOM | IsDeliveryClosed | QtyCUsPerTU |
-      | 20        | 50                        | 0                           | false            | 0           |
+      | Order_Line | ORDERS_Line | QtyOrderedInDesadvLineUOM | QtyDeliveredInDesadvLineUOM | IsDeliveryClosed | QtyCUsPerTU |
+      | 20         | 2000        | 50                        | 0                           | false            | 0           |
+      | 30         |             | 30                        | 0                           | false            | 0           |
 
   @Id:S0468_050
   @from:cucumber
@@ -746,8 +754,8 @@ Feature: EDI DESADV export via postgREST
       | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | DatePromised | OPT.POReference    |
       | o_050      | true    | customer1     | 2025-04-17  | 2025-04-18Z  | ean13FallbackRef   |
     And metasfresh contains C_OrderLines:
-      | Identifier | C_Order_ID | M_Product_ID      | QtyEntered | OPT.M_HU_PI_Item_Product_ID.Identifier |
-      | ol_050     | o_050      | product_S0468_050 | 100        | huAuditProductTU_S0468_050             |
+      | Identifier | C_Order_ID | M_Product_ID      | QtyEntered | OPT.M_HU_PI_Item_Product_ID.Identifier | OPT.ExternalSeqNo |
+      | ol_050     | o_050      | product_S0468_050 | 100        | huAuditProductTU_S0468_050             | 0                 |
 
     And the order identified by o_050 is completed
     And store order-values in TestContext
@@ -895,7 +903,8 @@ Feature: EDI DESADV export via postgREST
                 "GrossWeightUOM": {},
                 "SupplierProductNo": "ean13FallbackProductValue"
               },
-              "OrderLine": 10,
+              "Order_Line": 10,
+              "ORDERS_Line": null,
               "DesadvLine": 10,
               "InvoicingUOM": {
                 "Name": "Stück",
