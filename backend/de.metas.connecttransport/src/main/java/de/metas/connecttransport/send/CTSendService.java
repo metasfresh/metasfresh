@@ -40,6 +40,7 @@ import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -71,6 +72,15 @@ import java.util.function.Consumer;
 public class CTSendService
 {
 	public static final AdMessageKey MSG_ExportFailed = AdMessageKey.of("de.metas.connecttransport.ExportFailed");
+	/** A manual send is refused while an upload still awaits the answer of Connect-Transport: it takes one file at a time. */
+	/**
+	 * How long an upload may await its answer: the client waits at most 900 s for it (the read timeout of the endpoint) and the answer is
+	 * then applied; 60 s of margin. An upload still without an answer after this is treated as having an unknown outcome and no longer holds
+	 * the next one back.
+	 */
+	static final Duration UPLOAD_AWAITING_RESPONSE_MAX = Duration.ofMinutes(16);
+
+	public static final AdMessageKey MSG_UploadAwaitsResponse = AdMessageKey.of("de.metas.connecttransport.UploadAwaitsResponse");
 
 	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
 	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
@@ -118,6 +128,14 @@ public class CTSendService
 	 */
 	public CTFileSendResult sendInOneFile(@NonNull final List<CTDueSend> dueSends)
 	{
+		// Connect-Transport takes the next file only after the response to the previous one. Nothing is created here, so the due sends are
+		// still due, and are sent by the next tick that finds no upload awaiting its answer.
+		if (isUploadAwaitingResponse())
+		{
+			log.info("Skipping the due sends {}: an upload still awaits the response of Connect-Transport", dueSends);
+			return new CTFileSendResult(0, 0);
+		}
+
 		CTSendId fileSendId = null;
 		int sendCount = 0;
 		int failedCount = 0;
@@ -249,12 +267,22 @@ public class CTSendService
 
 	private CTSendResult sendInOwnFile(@NonNull final CTDueSend dueSend, final boolean isReUpload)
 	{
+		if (isUploadAwaitingResponse())
+		{
+			throw new AdempiereException(MSG_UploadAwaitsResponse);
+		}
+
 		final CTSendResult result = trxManager.callInNewTrx(() -> createSend(dueSend, isReUpload, null));
 		if (!result.isSuperseded())
 		{
 			exportFile(Check.assumeNotNull(result.getSendId(), "a not superseded send has an id: {}", result));
 		}
 		return result;
+	}
+
+	private boolean isUploadAwaitingResponse()
+	{
+		return sendRepository.hasUploadAwaitingResponse(SystemTime.asInstant().minus(UPLOAD_AWAITING_RESPONSE_MAX));
 	}
 
 	/** Exports the file of the given file send and stores the outcome on every send of the file. */

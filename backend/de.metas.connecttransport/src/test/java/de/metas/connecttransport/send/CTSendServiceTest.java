@@ -33,6 +33,7 @@ import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.notification.INotificationBL;
 import de.metas.organization.OrgId;
+import de.metas.common.util.time.SystemTime;
 import de.metas.process.PInstanceId;
 import de.metas.shipping.MPackageRepository;
 import de.metas.shipping.ShipperRepository;
@@ -1722,6 +1723,116 @@ public class CTSendServiceTest
 				ArgumentMatchers.eq(dueSend),
 				ArgumentMatchers.argThat((Collection<String> nos) -> nos.contains("ORD-DEPOT")),
 				ArgumentMatchers.eq(200));
+	}
+
+	// ---------------------------------------------------------------- one upload at a time
+
+	private static final Instant UPLOAD_TIME = Instant.parse("2026-11-23T14:00:00Z");
+
+	/** Sends the run as the scheduler does and leaves the upload awaiting its answer (status P, export invoked at {@link #UPLOAD_TIME}). */
+	private I_CT_Send uploadAwaitingResponse()
+	{
+		SystemTime.setFixedTimeSource(UPLOAD_TIME.atZone(ORG_ZONE));
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+		final CTFileSendResult result = service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false)));
+		assertThat(result.getSendCount()).isEqualTo(1);
+		return sendsInIdOrder().get(0);
+	}
+
+	@Test
+	public void noSecondUploadWhileFirstAwaitsResponse()
+	{
+		try
+		{
+			schedule();
+			uploadAwaitingResponse();
+			invoker.calls.clear();
+
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(5 * 60).atZone(ORG_ZONE));
+			final CTFileSendResult result = service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true)));
+
+			assertThat(result.getSendCount()).as("the due send is skipped").isZero();
+			assertThat(sendsInIdOrder()).as("no second send").hasSize(1);
+			assertThat(invoker.calls).as("nothing uploaded").isEmpty();
+		}
+		finally
+		{
+			SystemTime.resetTimeSource();
+		}
+	}
+
+	@Test
+	public void skippedFinalSendRunsOnNextTick()
+	{
+		try
+		{
+			schedule();
+			final I_CT_Send awaiting = uploadAwaitingResponse();
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(5 * 60).atZone(ORG_ZONE));
+			final CTDueSend finalSend = due(MON, TUE, CTTourType.NIGHT, true);
+			assertThat(service.sendInOneFile(ImmutableList.of(finalSend)).getSendCount()).isZero();
+
+			// the answer of the first upload arrived: the next tick sends the skipped final send
+			service.markFileSuccess(awaiting);
+			final CTFileSendResult next = service.sendInOneFile(ImmutableList.of(finalSend));
+
+			assertThat(next.getSendCount()).isEqualTo(1);
+			assertThat(sendsInIdOrder()).hasSize(2);
+			assertThat(sendsInIdOrder().get(1).isCT_Final()).isTrue();
+		}
+		finally
+		{
+			SystemTime.resetTimeSource();
+		}
+	}
+
+	/** The client waits at most 900 s for the answer: after 16 minutes without one the upload no longer holds the next one back. */
+	@Test
+	public void uploadWithoutAnswer_after16Minutes_noLongerHoldsBackTheNextOne()
+	{
+		try
+		{
+			schedule();
+			uploadAwaitingResponse();
+			final CTDueSend finalSend = due(MON, TUE, CTTourType.NIGHT, true);
+
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(15 * 60).atZone(ORG_ZONE));
+			assertThat(service.sendInOneFile(ImmutableList.of(finalSend)).getSendCount()).as("after 15 minutes").isZero();
+
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(17 * 60).atZone(ORG_ZONE));
+			assertThat(service.sendInOneFile(ImmutableList.of(finalSend)).getSendCount()).as("after 17 minutes").isEqualTo(1);
+		}
+		finally
+		{
+			SystemTime.resetTimeSource();
+		}
+	}
+
+	@Test
+	public void guardCoversReUploadAndSendFinalNow()
+	{
+		try
+		{
+			schedule();
+			uploadAwaitingResponse();
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(60).atZone(ORG_ZONE));
+			final I_M_Tour_Instance tourInstance = tourInstances(nightTour).get(0);
+			final CTRunCalendar runCalendar = Mockito.mock(CTRunCalendar.class);
+			Mockito.when(runCalendar.getDeliveryDate(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(TUE);
+			final CTFinalSendNow finalSendNow = new CTFinalSendNow(service, runCalendar, new CTTourInstanceRepository());
+
+			assertThatThrownBy(() -> finalSendNow.sendNow(tourInstance))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining(CTSendService.MSG_UploadAwaitsResponse.toAD_Message());
+			assertThatThrownBy(() -> service.reUpload(due(MON, TUE, CTTourType.NIGHT, true)))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining(CTSendService.MSG_UploadAwaitsResponse.toAD_Message());
+			assertThat(sendsInIdOrder()).as("no further send").hasSize(1);
+		}
+		finally
+		{
+			SystemTime.resetTimeSource();
+		}
 	}
 
 	// ---------------------------------------------------------------- helpers

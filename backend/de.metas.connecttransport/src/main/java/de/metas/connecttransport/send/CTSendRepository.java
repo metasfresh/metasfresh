@@ -200,6 +200,23 @@ public class CTSendRepository
 				.anyMatch();
 	}
 
+	/**
+	 * Reads committed data (out of transaction). The upload of a send is awaiting its answer while the send is pending ({@code P}), its export was
+	 * invoked (it has a process instance; the process instance is stored with the outcome of the invocation) and it was last written at
+	 * {@code exportedAfter} or later, i.e. when the export was invoked.
+	 *
+	 * @return {@code true} if a send's upload awaits its answer
+	 */
+	public boolean hasUploadAwaitingResponse(@NonNull final Instant exportedAfter)
+	{
+		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_P)
+				.addNotNull(I_CT_Send.COLUMNNAME_AD_PInstance_ID)
+				.addCompareFilter(I_CT_Send.COLUMNNAME_Updated, CompareQueryFilter.Operator.GREATER_OR_EQUAL, Timestamp.from(exportedAfter))
+				.create()
+				.anyMatch();
+	}
+
 	/** @return the send whose {@code AD_PInstance_ID} is the given one (the lowest {@code CT_Send_ID} if several) */
 	@NonNull
 	public Optional<I_CT_Send> findByPInstanceId(@NonNull final PInstanceId pInstanceId)
