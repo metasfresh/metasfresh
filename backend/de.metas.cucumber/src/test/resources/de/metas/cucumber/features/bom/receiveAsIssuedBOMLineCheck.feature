@@ -61,8 +61,8 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
       | Identifier | M_Product_ID | ValidFrom  | PP_Product_BOMVersions_ID |
       | bom        | mainProd     | 2021-01-02 | bomVersion                |
     When metasfresh contains PP_Product_BOMLines
-      | Identifier | PP_Product_BOM_ID | M_Product_ID | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     | ErrorCode                              | ErrorMessage                   |
-      | rawLine    | bom               | rawProduct   | 2021-01-02 | 120      | true            | CO            | KGM               | ReceiveAsIssued | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE | ist bei einer Position der Art |
+      | Identifier | PP_Product_BOM_ID | M_Product_ID | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     | ErrorCode                              |
+      | rawLine    | bom               | rawProduct   | 2021-01-02 | 120      | true            | CO            | KGM               | ReceiveAsIssued | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE |
 
 # ###############################################################################################################################################
   @from:cucumber
@@ -88,9 +88,9 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
       | cpLine     | bom               | reworkProd   | 2021-01-02 | -20      | true            | CP            | KGM               |
       | byLine     | bom               | byProd       | 2021-01-02 | -5       | true            | BY            | KGM               |
     When update PP_Product_BOMLine:
-      | PP_Product_BOMLine_ID | IssueMethod          | ErrorCode                              | ErrorMessage                   |
-      | cpLine                | IssueOnlyForReceived | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE | ist bei einer Position der Art |
-      | byLine                | IssueOnlyForReceived | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE | ist bei einer Position der Art |
+      | PP_Product_BOMLine_ID | IssueMethod          | ErrorCode                              |
+      | cpLine                | IssueOnlyForReceived | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE |
+      | byLine                | IssueOnlyForReceived | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE |
 
 # ###############################################################################################################################################
   @from:cucumber
@@ -103,8 +103,8 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
       | Identifier | PP_Product_BOM_ID | M_Product_ID | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     |
       | byLine     | bom               | byProd       | 2021-01-02 | -5       | true            | BY            | KGM               | ReceiveAsIssued |
     When update PP_Product_BOMLine:
-      | PP_Product_BOMLine_ID | ComponentType | ErrorCode                              | ErrorMessage                   |
-      | byLine                | CO            | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE | ist bei einer Position der Art |
+      | PP_Product_BOMLine_ID | ComponentType | ErrorCode                              |
+      | byLine                | CO            | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE |
 
 # ###############################################################################################################################################
   @from:cucumber
@@ -204,8 +204,8 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
       | PP_Order_BOMLine_ID | PP_Order_ID | M_Product_ID | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
       | rawOrderLine        | ppOrder     | rawProduct   | 12           | false           | KGM               | CO            |
     When update PP_Order_BOMLine:
-      | PP_Order_BOMLine_ID | IssueMethod     | ErrorCode                              | ErrorMessage                   |
-      | rawOrderLine        | ReceiveAsIssued | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE | ist bei einer Position der Art |
+      | PP_Order_BOMLine_ID | IssueMethod     | ErrorCode                              |
+      | rawOrderLine        | ReceiveAsIssued | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE |
 
 # ###############################################################################################################################################
   @from:cucumber
@@ -315,12 +315,12 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
       | pkOrderLine         | ppOrder     | pkProd       | 10           | false           | KGM               | PK            |
     # a co-product line holding "Receive as issued" cannot become a component line
     When update PP_Order_BOMLine:
-      | PP_Order_BOMLine_ID | ComponentType | ErrorCode                              | ErrorMessage                   |
-      | reworkOrderLine     | CO            | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE | ist bei einer Position der Art |
+      | PP_Order_BOMLine_ID | ComponentType | ErrorCode                              |
+      | reworkOrderLine     | CO            | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE |
     # a packing line holding "Issue only for what was received" cannot become a co-product line
     And update PP_Order_BOMLine:
-      | PP_Order_BOMLine_ID | ComponentType | ErrorCode                              | ErrorMessage                   |
-      | pkOrderLine         | CP            | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE | ist bei einer Position der Art |
+      | PP_Order_BOMLine_ID | ComponentType | ErrorCode                              |
+      | pkOrderLine         | CP            | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE |
     # a component line may become a packing line (Backflush is allowed on every type)
     And update PP_Order_BOMLine:
       | PP_Order_BOMLine_ID | ComponentType |

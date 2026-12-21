@@ -38,7 +38,7 @@ Feature: Receive as issued - reversing a raw material issue or an automatic co-p
       | rawProduct   | 5 CHF            |
       | reworkProd   | 8 CHF            |
 
-    # BOM 100366 shape
+    # rework only, no finished good on the BOM
     And metasfresh contains PP_Product_BOM
       | Identifier | M_Product_ID | ValidFrom  | PP_Product_BOMVersions_ID |
       | bom        | mainProd     | 2021-01-02 | bomVersion                |

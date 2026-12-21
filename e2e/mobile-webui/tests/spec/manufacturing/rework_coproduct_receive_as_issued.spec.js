@@ -65,7 +65,7 @@ const startJob = async (masterdata) => {
 };
 
 // noinspection JSUnusedLocalSymbols
-test('reworkReceiveAsIssued_bom2007357Shape_wheelsIssued_reworkReceivedAutomatically', async ({ page }) => {
+test('reworkReceiveAsIssued_packingAndVariantLinesInOtherUoms_wheelsIssued_reworkReceivedAutomatically', async ({ page }) => {
     // === ALLURE METADATA ===
     allure.epic('E0160: Manufacturing Execution');
     allure.feature('F1500: Costing');
@@ -158,7 +158,7 @@ test('reworkReceiveAsIssued_bom2007357Shape_wheelsIssued_reworkReceivedAutomatic
                         { type: 'MixVariance', product: 'CP', qty: -1.739, present: true },
                         { type: 'CostDifferenceDistribution', product: 'FG', present: true },
                     ],
-                    // today's distributor starts on the main residual and also settles the co-product leftover
+                    // the CostDifferenceDistribution cost collector distributes the cost difference of the main product (amount in CHF), and also the cost difference of the co-product (amount in CHF, not a quantity)
                     wipAcctBalance: 0,
                     receivedCoProductHUs: [{}, {}],
                 },
@@ -168,7 +168,7 @@ test('reworkReceiveAsIssued_bom2007357Shape_wheelsIssued_reworkReceivedAutomatic
 });
 
 // noinspection JSUnusedLocalSymbols
-test('reworkReceiveAsIssued_bom100366Shape_noMainProduct_finishSettlesAndCloses', async ({ page }) => {
+test('reworkReceiveAsIssued_reworkOnlyNoFinishedGood_finishDistributesCostDifferenceAndCloses', async ({ page }) => {
     // === ALLURE METADATA ===
     allure.epic('E0160: Manufacturing Execution');
     allure.feature('F1500: Costing');
@@ -177,7 +177,7 @@ test('reworkReceiveAsIssued_bom100366Shape_noMainProduct_finishSettlesAndCloses'
     allure.tag('F8044');
     allure.feature('F8034: Manufacturing Workflow Activity - Material Receipt');
     allure.tag('F8034');
-    allure.story('Rework with issue method "Receive as issued": finishing without a finished good receipt settles and closes');
+    allure.story('Rework with issue method "Receive as issued": finishing without a finished good receipt distributes the cost difference (an amount in CHF) and closes');
     allure.severity('normal');
 
     const masterdata = await Backend.createMasterdata({
@@ -222,8 +222,9 @@ test('reworkReceiveAsIssued_bom100366Shape_noMainProduct_finishSettlesAndCloses'
         await ManufacturingJobScreen.complete();
     });
     await test.step('Check the closed order and its accounts', async () => {
-        // issue cost 1 PCE x CHF 175 = 175; carve 20 % = 35; rework received 5.9 kg x CHF 6 = 35.4, the leftover -0.4 is settled to the rework;
-        // main share 175 - 35 = 140 with no finished good made: all to the cost of goods sold
+        // issue cost (amount): 1 PCE x CHF 175 = CHF 175; carve-out of 20 % = CHF 35;
+        // rework received (quantity 5.9 kg) x CHF 6 per kg = CHF 35.40, so its cost difference (amount, not a quantity) is CHF -0.40 and the CostDifferenceDistribution cost collector books it to the rework;
+        // main share (amount) CHF 175 - CHF 35 = CHF 140 with no finished good made: all of it to the cost of goods sold, cogsAcctBalance = CHF 140
         await Backend.expect({
             title: 'Finished without a finished good: closed, the main share goes to the cost of goods sold',
             manufacturings: {

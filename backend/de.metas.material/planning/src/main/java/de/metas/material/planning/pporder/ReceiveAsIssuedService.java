@@ -27,9 +27,9 @@ import org.eevolution.model.I_PP_Product_BOM;
 import org.eevolution.model.I_PP_Product_BOMLine;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Collection;
-import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -109,11 +109,10 @@ public class ReceiveAsIssuedService
 	@NonNull
 	private ReceiveAsIssuedLines ofProductBOM(@NonNull final I_PP_Product_BOM bom, @NonNull final Collection<I_PP_Product_BOMLine> bomLines)
 	{
-		final ImmutableSet<String> componentVariantGroups = bomLines.stream()
-				.filter(bomLine -> BOMComponentType.ofCode(bomLine.getComponentType()).isComponent())
-				.map(I_PP_Product_BOMLine::getVariantGroup)
-				.filter(Objects::nonNull)
-				.collect(ImmutableSet.toImmutableSet());
+		final ImmutableSet<String> componentVariantGroups = ReceiveAsIssuedLines.componentVariantGroups(
+				bomLines,
+				bomLine -> BOMComponentType.ofCode(bomLine.getComponentType()),
+				I_PP_Product_BOMLine::getVariantGroup);
 
 		return ReceiveAsIssuedLines.of(bomLines.stream()
 				.map(bomLine -> ReceiveAsIssuedLine.ofBOMLineValues(
@@ -130,10 +129,8 @@ public class ReceiveAsIssuedService
 
 	private static boolean isQtyNeeded(@NonNull final I_PP_Product_BOMLine bomLine, @NonNull final Set<String> componentVariantGroups)
 	{
-		final BOMComponentType componentType = BOMComponentType.ofCode(bomLine.getComponentType());
 		return BOMComponentIssueMethod.isReceiveAsIssued(bomLine.getIssueMethod())
-				|| componentType.isComponent()
-				|| (componentType.isVariant() && bomLine.getVariantGroup() != null && componentVariantGroups.contains(bomLine.getVariantGroup()));
+				|| ReceiveAsIssuedLines.isRawLine(BOMComponentType.ofCode(bomLine.getComponentType()), bomLine.getVariantGroup(), componentVariantGroups);
 	}
 
 	/**
@@ -143,7 +140,7 @@ public class ReceiveAsIssuedService
 	 */
 	public void assertCanReceive(@NonNull final I_PP_Product_BOM bom, @NonNull final Collection<I_PP_Product_BOMLine> bomLines)
 	{
-		// a BOM without such a line behaves as before: nothing to check, and no quantity to compute
+		// without such a line there is nothing to check and no quantity to compute
 		if (bomLines.stream().noneMatch(bomLine -> BOMComponentIssueMethod.isReceiveAsIssued(bomLine.getIssueMethod())))
 		{
 			return;
@@ -171,7 +168,20 @@ public class ReceiveAsIssuedService
 		if (!coProductLine.getQtyPerFinishedGood().isZero())
 		{
 			computeComponentsQtyPerFinishedGood(lines, coProductLine);
+			lines.getRawLines().forEach(rawLine -> assertCatchUomConvertible(rawLine, coProductLine));
 		}
+	}
+
+	/**
+	 * The issue of a weighed raw product (catch UOM other than its stock UOM) converts the real weight, in the catch UOM, to the UOM of the co-/by-product line;
+	 * the conversion of the raw line's own UOM does not tell that this one exists.
+	 */
+	private void assertCatchUomConvertible(@NonNull final ReceiveAsIssuedLine rawLine, @NonNull final ReceiveAsIssuedLine coProductLine)
+	{
+		final ProductId rawProductId = rawLine.getProductId();
+		productBL.getCatchUOMId(rawProductId)
+				.filter(catchUomId -> !UomId.equals(catchUomId, productBL.getStockUOMId(rawProductId)))
+				.ifPresent(catchUomId -> convertToCoProductUom(Quantitys.of(BigDecimal.ONE, catchUomId), rawProductId, coProductLine));
 	}
 
 	/**

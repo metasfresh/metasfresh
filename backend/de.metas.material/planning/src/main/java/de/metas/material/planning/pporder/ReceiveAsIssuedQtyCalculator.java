@@ -15,13 +15,13 @@ import java.util.Map;
 /**
  * Computes the quantity of a "Receive as issued" co-/by-product to receive right now:
  * <pre>
- * total = issued qty of all raw lines (Component + Variant, in the co-product line's UOM)
+ * total = issued qty of all raw lines (Component lines and the Variant lines of a Component line's variant group, in the co-product line's UOM)
  *         * |co-product qty per finished good| / sum of qty per finished good of the raw Component lines (in the co-product line's UOM)
  * target = total, rounded once (HALF_UP) to the precision
  * receive now = max(target - alreadyReceived, 0)
  * </pre>
  * Raw lines in another UOM than the co-product line are converted with the product's UOM conversion.
- * No DB access of its own: the conversion and the refusals are the caller's {@link ReceiveAsIssuedService}.
+ * No DB access of its own: the conversion and the refusals come from the injected {@link ReceiveAsIssuedService}; the caller is {@code ReceiveAsIssuedCoProductReceiver}.
  */
 @Builder
 public class ReceiveAsIssuedQtyCalculator

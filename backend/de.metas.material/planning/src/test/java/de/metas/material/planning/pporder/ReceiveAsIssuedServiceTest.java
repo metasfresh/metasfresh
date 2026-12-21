@@ -106,6 +106,57 @@ class ReceiveAsIssuedServiceTest
 			assertThatCode(() -> service.assertCanReceive(bom, lines)).doesNotThrowAnyException();
 		}
 
+		/** the weighed issue converts the catch UOM (kg) to the UOM of the co-product line (box), so the verification has to check that conversion too */
+		@Test
+		void rawLineWithCatchUomWithoutConversionToCoProductUom_fails()
+		{
+			final I_C_UOM box = BusinessTestHelper.createUOM("box", null, 0);
+			final ProductId boxReworkProductId = BusinessTestHelper.createProductId("reworkInBoxes", box);
+			catchUomConversion(kg);
+			productConversion(pce, box, "2");
+			final List<I_PP_Product_BOMLine> lines = Arrays.asList(
+					line(cheeseProductId, BOMComponentType.Component, BOMComponentIssueMethod.Backflush, pce, "2"),
+					line(boxReworkProductId, BOMComponentType.CoProduct, BOMComponentIssueMethod.ReceiveAsIssued, box, "-1"));
+			assertThatThrownBy(() -> service.assertCanReceive(bom, lines))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining("cheese");
+		}
+
+		@Test
+		void rawLineWithCatchUomWithConversionToCoProductUom_ok()
+		{
+			final I_C_UOM box = BusinessTestHelper.createUOM("box", null, 0);
+			final ProductId boxReworkProductId = BusinessTestHelper.createProductId("reworkInBoxes", box);
+			catchUomConversion(kg);
+			productConversion(pce, box, "2");
+			productConversion(kg, box, "0.1");
+			final List<I_PP_Product_BOMLine> lines = Arrays.asList(
+					line(cheeseProductId, BOMComponentType.Component, BOMComponentIssueMethod.Backflush, pce, "2"),
+					line(boxReworkProductId, BOMComponentType.CoProduct, BOMComponentIssueMethod.ReceiveAsIssued, box, "-1"));
+			assertThatCode(() -> service.assertCanReceive(bom, lines)).doesNotThrowAnyException();
+		}
+
+		private void catchUomConversion(final I_C_UOM catchUom)
+		{
+			Services.get(IUOMConversionDAO.class).createUOMConversion(CreateUOMConversionRequest.builder()
+					.productId(cheeseProductId)
+					.fromUomId(UomId.ofRepoId(pce.getC_UOM_ID()))
+					.toUomId(UomId.ofRepoId(catchUom.getC_UOM_ID()))
+					.fromToMultiplier(new BigDecimal("3"))
+					.catchUOMForProduct(true)
+					.build());
+		}
+
+		private void productConversion(final I_C_UOM from, final I_C_UOM to, final String multiplier)
+		{
+			Services.get(IUOMConversionDAO.class).createUOMConversion(CreateUOMConversionRequest.builder()
+					.productId(cheeseProductId)
+					.fromUomId(UomId.ofRepoId(from.getC_UOM_ID()))
+					.toUomId(UomId.ofRepoId(to.getC_UOM_ID()))
+					.fromToMultiplier(new BigDecimal(multiplier))
+					.build());
+		}
+
 		@Test
 		void rawLineWithoutQuantity_coProductWithQuantity_fails()
 		{
