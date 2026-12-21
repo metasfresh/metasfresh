@@ -9,10 +9,10 @@ import de.metas.impexp.config.DataImportConfigId;
 import de.metas.impexp.config.DataImportConfigRepository;
 import de.metas.impexp.format.ImpFormat;
 import de.metas.impexp.format.ImpFormatRepository;
-import de.metas.impexp.processing.IImportProcess;
 import de.metas.impexp.processing.IImportProcessFactory;
 import de.metas.impexp.processing.ImportDataDeleteRequest;
 import de.metas.impexp.processing.ImportProcessResult;
+import de.metas.impexp.processing.ImportProcessTemplate;
 import de.metas.impexp.processing.ImportRunState;
 import de.metas.impexp.processing.ImportRunTotals;
 import de.metas.logging.LogManager;
@@ -183,7 +183,7 @@ public class DataImportService
 	}
 
 	/**
-	 * @return true if the import of the given import table can run as a chain of import-only batches (see {@link IImportProcess#isImportOnlyBatchingSupported()});
+	 * @return true if the import of the given import table can run as a chain of import-only batches (see {@link ImportProcessTemplate#isImportOnlyBatchingSupported()});
 	 * answered from the registered process class, no process is created
 	 */
 	public boolean isImportOnlyBatchingSupported(@NonNull final String importTableName)

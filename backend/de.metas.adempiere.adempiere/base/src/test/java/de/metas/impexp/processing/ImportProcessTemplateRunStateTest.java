@@ -16,6 +16,7 @@ import org.adempiere.ad.dao.QueryLimit;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.service.ClientId;
 import org.adempiere.test.AdempiereTestHelper;
+import org.adempiere.util.api.Params;
 import org.adempiere.util.lang.IMutable;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_I_BPartner;
@@ -112,6 +113,8 @@ class ImportProcessTemplateRunStateTest
 		return process;
 	}
 
+	private static ImportRunParams runParams(@NonNull final ImportRecordsRequest request) {return ImportRunParams.ofParams(request.toParams());}
+
 	private ImportRecordsRequest scheduledRequest(@SuppressWarnings("SameParameterValue") final int index)
 	{
 		assertThat(index).isZero();
@@ -139,9 +142,9 @@ class ImportProcessTemplateRunStateTest
 
 			asyncExecutor.assertOneCall();
 			final ImportRecordsRequest request = scheduledRequest(0);
-			assertThat(request.isImportOnly()).isTrue();
-			assertThat(request.getBatchCursor()).isNull();
-			assertThat(request.getRunTotals()).isEqualTo(ImportRunTotals.ZERO);
+			assertThat(runParams(request).isImportOnly()).isTrue();
+			assertThat(runParams(request).getBatchCursor()).isNull();
+			assertThat(runParams(request).getRunTotals()).isEqualTo(ImportRunTotals.ZERO);
 			assertThat(request.getLimit()).isEqualTo(BATCH_SIZE);
 			// a selection of its own (e.g. of a REST upload) is narrowed to its rows that are not imported at the start, too:
 			// a selected row that is inactive at the start (so not validated) and re-activated later must not be imported by this run
@@ -197,9 +200,12 @@ class ImportProcessTemplateRunStateTest
 					.clientId(ClientId.METASFRESH)
 					.selectionId(FakeImportSource.MAIN_SELECTION_ID)
 					.limit(BATCH_SIZE)
-					.importOnly(true)
-					.batchCursor(cursor)
-					.runTotals(totals)
+					.additionalParameters(ImportRunParams.builder()
+							.importOnly(true)
+							.batchCursor(cursor)
+							.runTotals(totals)
+							.build()
+							.updateParams(Params.EMPTY))
 					.build());
 			return process;
 		}
@@ -223,9 +229,9 @@ class ImportProcessTemplateRunStateTest
 
 			asyncExecutor.assertOneCall();
 			final ImportRecordsRequest request = scheduledRequest(0);
-			assertThat(request.isImportOnly()).isTrue();
-			assertThat(request.getBatchCursor()).isEqualTo(new ImportBatchCursor(0, "V3", id(3)));
-			assertThat(request.getRunTotals()).isEqualTo(new ImportRunTotals(13, 7, 1, 0));
+			assertThat(runParams(request).isImportOnly()).isTrue();
+			assertThat(runParams(request).getBatchCursor()).isEqualTo(new ImportBatchCursor(0, "V3", id(3)));
+			assertThat(runParams(request).getRunTotals()).isEqualTo(new ImportRunTotals(13, 7, 1, 0));
 		}
 
 		@Test
@@ -313,7 +319,7 @@ class ImportProcessTemplateRunStateTest
 			assertThat(source.errorIds()).containsExactly(ids(1, 2, 3));
 			assertThat(result.getRunTotals()).isEqualTo(ImportRunTotals.ZERO);
 			verify(errorManager, never()).createIssue(any(Throwable.class)); // the flagging writes the AD_Issue
-			assertThat(scheduledRequest(0).getBatchCursor()).isEqualTo(new ImportBatchCursor(0, "V3", id(3)));
+			assertThat(runParams(scheduledRequest(0)).getBatchCursor()).isEqualTo(new ImportBatchCursor(0, "V3", id(3)));
 		}
 
 		@Test
@@ -345,8 +351,8 @@ class ImportProcessTemplateRunStateTest
 			verify(errorManager, times(1)).createIssue(any(Throwable.class));
 			assertThat(result.getRunState()).isEqualTo(ImportRunState.CHAIN_CONTINUES);
 			assertThat(result.getRunTotals()).isEqualTo(new ImportRunTotals(1, 1, 0, 3));
-			assertThat(scheduledRequest(0).getBatchCursor()).isEqualTo(new ImportBatchCursor(0, "V3", id(3)));
-			assertThat(scheduledRequest(0).getRunTotals()).isEqualTo(new ImportRunTotals(1, 1, 0, 3));
+			assertThat(runParams(scheduledRequest(0)).getBatchCursor()).isEqualTo(new ImportBatchCursor(0, "V3", id(3)));
+			assertThat(runParams(scheduledRequest(0)).getRunTotals()).isEqualTo(new ImportRunTotals(1, 1, 0, 3));
 		}
 
 		@Test
@@ -390,8 +396,11 @@ class ImportProcessTemplateRunStateTest
 					.clientId(ClientId.METASFRESH)
 					.selectionId(FakeImportSource.MAIN_SELECTION_ID)
 					.limit(BATCH_SIZE)
-					.runTotals(totals)
-					.excludedRecordIds(excludedIds)
+					.additionalParameters(ImportRunParams.builder()
+							.runTotals(totals)
+							.excludedRecordIds(excludedIds)
+							.build()
+							.updateParams(Params.EMPTY))
 					.build());
 			return process;
 		}
@@ -409,8 +418,8 @@ class ImportProcessTemplateRunStateTest
 			assertThat(process.validationCalls).isZero();
 			assertThat(source.clearErrorsCalls).isEqualTo(1);
 			asyncExecutor.assertOneCall();
-			assertThat(scheduledRequest(0).isImportOnly()).isFalse();
-			assertThat(scheduledRequest(0).getRunTotals()).isEqualTo(ImportRunTotals.ZERO);
+			assertThat(runParams(scheduledRequest(0)).isImportOnly()).isFalse();
+			assertThat(runParams(scheduledRequest(0)).getRunTotals()).isEqualTo(ImportRunTotals.ZERO);
 		}
 
 		@Test
@@ -435,7 +444,7 @@ class ImportProcessTemplateRunStateTest
 			assertThat(process.afterImportCalls).isEqualTo(1); // per batch, as before
 			assertThat(result.getRunState()).isEqualTo(ImportRunState.CHAIN_CONTINUES);
 			assertThat(result.getRunTotals()).isEqualTo(new ImportRunTotals(2, 2, 0, 0));
-			assertThat(scheduledRequest(0).isImportOnly()).isFalse();
+			assertThat(runParams(scheduledRequest(0)).isImportOnly()).isFalse();
 		}
 
 		@Test
@@ -506,8 +515,8 @@ class ImportProcessTemplateRunStateTest
 
 			assertThat(result.getRunState()).isEqualTo(ImportRunState.CHAIN_CONTINUES);
 			assertThat(result.getRunTotals().getCountUnflaggedRows()).isEqualTo(3);
-			assertThat(scheduledRequest(0).getExcludedRecordIds()).containsExactlyInAnyOrder(99, id(1), id(2), id(3));
-			assertThat(scheduledRequest(0).isImportOnly()).isFalse();
+			assertThat(runParams(scheduledRequest(0)).getExcludedRecordIds()).containsExactlyInAnyOrder(99, id(1), id(2), id(3));
+			assertThat(runParams(scheduledRequest(0)).isImportOnly()).isFalse();
 		}
 
 		@Test
@@ -520,7 +529,7 @@ class ImportProcessTemplateRunStateTest
 
 			final ImportProcessResult result = newBatchProcess(ImportRunTotals.ZERO, ImmutableSet.of(), false).getResult();
 
-			assertThat(scheduledRequest(0).getExcludedRecordIds()).containsExactlyInAnyOrder(ids(1, 2, 3));
+			assertThat(runParams(scheduledRequest(0)).getExcludedRecordIds()).containsExactlyInAnyOrder(ids(1, 2, 3));
 			assertThat(result.getRunTotals().getCountUnflaggedRows()).isEqualTo(3);
 		}
 
@@ -592,8 +601,8 @@ class ImportProcessTemplateRunStateTest
 		public ImportProcessResult validateAndImport(@NonNull final ImportRecordsRequest request)
 		{
 			// what the SQL source gets from the process, the fake gets from the request
-			source.cursor = request.getBatchCursor();
-			source.excludedIds = request.getExcludedRecordIds();
+			source.cursor = runParams(request).getBatchCursor();
+			source.excludedIds = runParams(request).getExcludedRecordIds();
 			result = super.validateAndImport(request);
 			return result;
 		}

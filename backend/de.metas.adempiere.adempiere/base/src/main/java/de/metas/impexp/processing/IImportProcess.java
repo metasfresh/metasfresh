@@ -38,7 +38,6 @@ import org.adempiere.util.lang.impl.TableRecordReferenceSet;
 
 import javax.annotation.Nullable;
 import java.util.Properties;
-import java.util.Set;
 
 /**
  * All processes that are importing data should implement this interface.
@@ -113,42 +112,8 @@ public interface IImportProcess<ImportRecordType>
 		completeDocuments(request.isCompleteDocuments());
 		setParameters(request.getAdditionalParameters());
 		notifyUserId(request.getNotifyUserId());
-		importOnly(request.isImportOnly());
-		batchCursor(request.getBatchCursor());
-		runTotals(request.getRunTotals());
-		excludedRecordIds(request.getExcludedRecordIds());
 		return run();
 	}
-
-	//
-	// Chained (batched) runs.
-	// The setters are no-ops by default, because they are called by {@link #validateAndImport(ImportRecordsRequest)}
-	// also for implementations that do not support chained runs.
-
-	/**
-	 * @return true if this process can validate all rows once at the start and then import them in import-only batches
-	 */
-	default boolean isImportOnlyBatchingSupported() {return false;}
-
-	/**
-	 * Import-only batch: import the next batch of already validated rows, without validating.
-	 */
-	default IImportProcess<ImportRecordType> importOnly(final boolean importOnly) {return this;}
-
-	/**
-	 * Import-only batch: the batch starts strictly after this position; {@code null} = the first batch.
-	 */
-	default IImportProcess<ImportRecordType> batchCursor(@Nullable final ImportBatchCursor batchCursor) {return this;}
-
-	/**
-	 * Totals of the previous batches of the run.
-	 */
-	default IImportProcess<ImportRecordType> runTotals(@NonNull final ImportRunTotals runTotals) {return this;}
-
-	/**
-	 * Import rows that later batches of the run shall not select (rows of a failed batch that could not be flagged).
-	 */
-	default IImportProcess<ImportRecordType> excludedRecordIds(@NonNull final Set<Integer> excludedRecordIds) {return this;}
 
 	IImportProcess<ImportRecordType> notifyUserId(@Nullable UserId notifyUserId);
 

@@ -2,6 +2,7 @@ package de.metas.impexp;
 
 import com.google.common.collect.ImmutableSet;
 import de.metas.impexp.processing.ImportBatchCursor;
+import de.metas.impexp.processing.ImportRunParams;
 import de.metas.impexp.processing.ImportRunTotals;
 import de.metas.process.PInstanceId;
 import de.metas.user.UserId;
@@ -42,19 +43,23 @@ class ImportRecordsRequestTest
 	{
 		final ImportRecordsRequest request = ImportRecordsRequest.builder()
 				.importTableName("MyImportTable")
-				.importOnly(true)
-				.batchCursor(new ImportBatchCursor(1000003, "", 42))
-				.runTotals(new ImportRunTotals(9, 5, 7, 2))
-				.excludedRecordIds(ImmutableSet.of(11, 12))
+				.additionalParameters(ImportRunParams.builder()
+						.importOnly(true)
+						.batchCursor(new ImportBatchCursor(1000003, "", 42))
+						.runTotals(new ImportRunTotals(9, 5, 7, 2))
+						.excludedRecordIds(ImmutableSet.of(11, 12))
+						.build()
+						.updateParams(Params.EMPTY))
 				.build();
 
 		final ImportRecordsRequest request2 = ImportRecordsRequest.ofParams(request.toParams());
 
 		assertThat(request2).isEqualTo(request);
-		assertThat(request2.isImportOnly()).isTrue();
-		assertThat(request2.getBatchCursor()).isEqualTo(new ImportBatchCursor(1000003, "", 42));
-		assertThat(request2.getRunTotals()).isEqualTo(new ImportRunTotals(9, 5, 7, 2));
-		assertThat(request2.getExcludedRecordIds()).containsExactlyInAnyOrder(11, 12);
+		final ImportRunParams runParams2 = ImportRunParams.ofParams(request2.toParams());
+		assertThat(runParams2.isImportOnly()).isTrue();
+		assertThat(runParams2.getBatchCursor()).isEqualTo(new ImportBatchCursor(1000003, "", 42));
+		assertThat(runParams2.getRunTotals()).isEqualTo(new ImportRunTotals(9, 5, 7, 2));
+		assertThat(runParams2.getExcludedRecordIds()).containsExactlyInAnyOrder(11, 12);
 	}
 
 	@Test
@@ -67,10 +72,11 @@ class ImportRecordsRequestTest
 		final ImportRecordsRequest request2 = ImportRecordsRequest.ofParams(request.toParams());
 
 		assertThat(request2).isEqualTo(request);
-		assertThat(request2.isImportOnly()).isFalse();
-		assertThat(request2.getBatchCursor()).isNull();
-		assertThat(request2.getRunTotals()).isEqualTo(ImportRunTotals.ZERO);
-		assertThat(request2.getExcludedRecordIds()).isEmpty();
+		final ImportRunParams runParams2 = ImportRunParams.ofParams(request2.toParams());
+		assertThat(runParams2.isImportOnly()).isFalse();
+		assertThat(runParams2.getBatchCursor()).isNull();
+		assertThat(runParams2.getRunTotals()).isEqualTo(ImportRunTotals.ZERO);
+		assertThat(runParams2.getExcludedRecordIds()).isEmpty();
 		assertThat(request.toParams().hasParameter("BatchCursor_Record_ID")).isFalse();
 		assertThat(request.toParams().hasParameter("ExcludedRecordIds")).isFalse();
 	}
@@ -80,14 +86,16 @@ class ImportRecordsRequestTest
 	{
 		final ImportRecordsRequest request = ImportRecordsRequest.builder()
 				.importTableName("MyImportTable")
-				.batchCursor(new ImportBatchCursor(1, "A", 7))
-				.additionalParameters(Params.builder().value("M_PriceList_Version_ID", 1234).build())
+				.additionalParameters(ImportRunParams.builder()
+						.batchCursor(new ImportBatchCursor(1, "A", 7))
+						.build()
+						.updateParams(Params.builder().value("M_PriceList_Version_ID", 1234).build()))
 				.build();
 
 		final ImportRecordsRequest request2 = ImportRecordsRequest.ofParams(request.toParams());
 
 		assertThat(request2.toParams().getParameterAsInt("M_PriceList_Version_ID", -1)).isEqualTo(1234);
-		assertThat(request2.getBatchCursor()).isEqualTo(new ImportBatchCursor(1, "A", 7));
+		assertThat(ImportRunParams.ofParams(request2.toParams()).getBatchCursor()).isEqualTo(new ImportBatchCursor(1, "A", 7));
 	}
 
 	@Test
@@ -102,16 +110,19 @@ class ImportRecordsRequestTest
 	{
 		final ImportRecordsRequest previous = ImportRecordsRequest.builder()
 				.importTableName("MyImportTable")
-				.batchCursor(new ImportBatchCursor(1000003, "", 42))
-				.excludedRecordIds(ImmutableSet.of(11, 12))
+				.additionalParameters(ImportRunParams.builder()
+						.batchCursor(new ImportBatchCursor(1000003, "", 42))
+						.excludedRecordIds(ImmutableSet.of(11, 12))
+						.build()
+						.updateParams(Params.EMPTY))
 				.build();
 
 		final ImportRecordsRequest rebuilt = ImportRecordsRequest.builder()
 				.importTableName("MyImportTable")
-				.additionalParameters(previous.toParams())
+				.additionalParameters(ImportRunParams.NONE.updateParams(previous.toParams()))
 				.build();
 
-		final ImportRecordsRequest roundTripped = ImportRecordsRequest.ofParams(rebuilt.toParams());
+		final ImportRunParams roundTripped = ImportRunParams.ofParams(ImportRecordsRequest.ofParams(rebuilt.toParams()).toParams());
 		assertThat(roundTripped.getBatchCursor()).isNull();
 		assertThat(roundTripped.getExcludedRecordIds()).isEmpty();
 		assertThat(rebuilt.toParams().hasParameter("BatchCursor_Record_ID")).isFalse();
@@ -126,7 +137,7 @@ class ImportRecordsRequestTest
 				.value("ExcludedRecordIds", "11,abc")
 				.build();
 
-		assertThatThrownBy(() -> ImportRecordsRequest.ofParams(params))
+		assertThatThrownBy(() -> ImportRunParams.ofParams(params))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining("ExcludedRecordIds")
 				.hasMessageContaining("abc");

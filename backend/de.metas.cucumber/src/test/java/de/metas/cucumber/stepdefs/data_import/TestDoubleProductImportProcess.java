@@ -5,6 +5,7 @@ import de.metas.impexp.ActualImportRecordsResult;
 import de.metas.impexp.processing.ImportBatchCursor;
 import de.metas.impexp.processing.ImportDataDeleteRequest;
 import de.metas.impexp.processing.ImportRecordsSelection;
+import de.metas.impexp.processing.ImportRunParams;
 import de.metas.impexp.processing.ImportSource;
 import de.metas.process.PInstanceId;
 import de.metas.product.impexp.ProductImportProcess;
@@ -39,8 +40,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public class TestDoubleProductImportProcess extends ProductImportProcess
 {
-	private static final String PARAM_ImportOnly = "ImportOnly";
-
 	private static final AtomicInteger batchCounter = new AtomicInteger(0);
 	private static volatile Set<String> valuesToFail = ImmutableSet.of();
 	private static final Set<Integer> wholeBatchesToFail = ConcurrentHashMap.newKeySet();
@@ -96,7 +95,7 @@ public class TestDoubleProductImportProcess extends ProductImportProcess
 	protected ImportSource<I_I_Product> createInputSource()
 	{
 		final ImportSource<I_I_Product> source = super.createInputSource();
-		if (!getParameters().getParameterAsBool(PARAM_ImportOnly))
+		if (!ImportRunParams.ofParams(getParameters()).isImportOnly())
 		{
 			return source;
 		}

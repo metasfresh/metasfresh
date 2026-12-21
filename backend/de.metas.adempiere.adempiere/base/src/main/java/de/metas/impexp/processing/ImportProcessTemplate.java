@@ -98,10 +98,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 	private boolean async;
 	@NonNull private QueryLimit limit = QueryLimit.NO_LIMIT;
 	@Nullable private UserId notifyUserId;
-	private boolean importOnly;
-	@Nullable private ImportBatchCursor batchCursor;
-	@NonNull private ImportRunTotals runTotals = ImportRunTotals.ZERO;
-	@NonNull private ImmutableSet<Integer> excludedRecordIds = ImmutableSet.of();
+	@NonNull private ImportRunParams runParams = ImportRunParams.NONE;
 
 	//
 	// State
@@ -153,6 +150,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		assertNotStarted();
 
 		this._parameters = Params.copyOf(params);
+		this.runParams = ImportRunParams.ofParams(params);
 		return this;
 	}
 
@@ -265,38 +263,6 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		return this;
 	}
 
-	@Override
-	public final ImportProcessTemplate<ImportRecordType, ImportGroupKey> importOnly(final boolean importOnly)
-	{
-		assertNotStarted();
-		this.importOnly = importOnly;
-		return this;
-	}
-
-	@Override
-	public final ImportProcessTemplate<ImportRecordType, ImportGroupKey> batchCursor(@Nullable final ImportBatchCursor batchCursor)
-	{
-		assertNotStarted();
-		this.batchCursor = batchCursor;
-		return this;
-	}
-
-	@Override
-	public final ImportProcessTemplate<ImportRecordType, ImportGroupKey> runTotals(@NonNull final ImportRunTotals runTotals)
-	{
-		assertNotStarted();
-		this.runTotals = runTotals;
-		return this;
-	}
-
-	@Override
-	public final ImportProcessTemplate<ImportRecordType, ImportGroupKey> excludedRecordIds(@NonNull final Set<Integer> excludedRecordIds)
-	{
-		assertNotStarted();
-		this.excludedRecordIds = ImmutableSet.copyOf(excludedRecordIds);
-		return this;
-	}
-
 	/**
 	 * @return the column that, together with {@code AD_Org_ID}, groups the rows of one target record (e.g. the product's value),
 	 * so that the import-only batches never split such a group; {@code null} if this import does not support import-only batches.
@@ -309,7 +275,9 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		return batching != null ? batching.batchGroupColumnName() : null;
 	}
 
-	@Override
+	/**
+	 * @return true if this process can validate all rows once at the start and then import them in import-only batches
+	 */
 	public final boolean isImportOnlyBatchingSupported() {return getBatchGroupColumnNameOrNull() != null;}
 
 	/**
@@ -384,9 +352,9 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 				.limit(limit)
 				.onlyActiveRowsInMainSelection(isOnlyActiveRowsInMainSelection())
 				.batchGroupColumnName(getBatchGroupColumnNameOrNull())
-				.importOnly(importOnly)
-				.batchCursor(batchCursor)
-				.excludedRecordIds(excludedRecordIds)
+				.importOnly(runParams.isImportOnly())
+				.batchCursor(runParams.getBatchCursor())
+				.excludedRecordIds(runParams.getExcludedRecordIds())
 				.build();
 	}
 
@@ -425,10 +393,10 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		loggable.addLog("Async: " + async);
 		loggable.addLog("Limit: " + limit);
 		loggable.addLog("NotifyUserId: " + UserId.toRepoId(notifyUserId));
-		loggable.addLog("ImportOnly: " + importOnly);
-		loggable.addLog("BatchCursor: " + batchCursor);
-		loggable.addLog("RunTotals: " + runTotals);
-		loggable.addLog("ExcludedRecordIds: " + excludedRecordIds.size());
+		loggable.addLog("ImportOnly: " + runParams.isImportOnly());
+		loggable.addLog("BatchCursor: " + runParams.getBatchCursor());
+		loggable.addLog("RunTotals: " + runParams.getRunTotals());
+		loggable.addLog("ExcludedRecordIds: " + runParams.getExcludedRecordIds().size());
 
 		//
 		// Case: start of a run that validates all rows once and then imports them in import-only batches
@@ -438,7 +406,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		}
 		//
 		// Case: called by asynchronous processor to import one import-only batch of already validated rows
-		else if (importOnly)
+		else if (runParams.isImportOnly())
 		{
 			runImportOnlyBatch();
 		}
@@ -524,7 +492,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		}
 		catch (final Exception ex)
 		{
-			stopRun(importSource, runTotals, ex);
+			stopRun(importSource, runParams.getRunTotals(), ex);
 			return;
 		}
 
@@ -565,7 +533,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 			stopRun(importSource, newRunTotals, ex);
 			return;
 		}
-		scheduleNextBatchOrStop(importSource, true, nextCursor, newRunTotals, excludedRecordIds);
+		scheduleNextBatchOrStop(importSource, true, nextCursor, newRunTotals, runParams.getExcludedRecordIds());
 	}
 
 	/**
@@ -580,13 +548,13 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		}
 		catch (final Exception ex)
 		{
-			stopRun(importSource, runTotals, ex);
+			stopRun(importSource, runParams.getRunTotals(), ex);
 			return;
 		}
 
 		loggable.addLog("Import run finished");
 		// as in the validate-per-batch chain: the run is finished even if counting its failed rows fails (shown as unknown)
-		getResultCollector().chainFinished(runTotals, countOrMinusOne(importSource::countErrorRecordsInMainSelection));
+		getResultCollector().chainFinished(runParams.getRunTotals(), countOrMinusOne(importSource::countErrorRecordsInMainSelection));
 	}
 
 	/**
@@ -606,14 +574,14 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		}
 		catch (final Exception ex)
 		{
-			stopRun(importSource, runTotals, ex);
+			stopRun(importSource, runParams.getRunTotals(), ex);
 			return;
 		}
 
 		if (batchSelection.isEmpty())
 		{
 			loggable.addLog("No more records to import");
-			getResultCollector().chainFinished(runTotals, countOrMinusOne(importSource::countErrorRecordsInMainSelection));
+			getResultCollector().chainFinished(runParams.getRunTotals(), countOrMinusOne(importSource::countErrorRecordsInMainSelection));
 			return;
 		}
 
@@ -654,7 +622,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		else if (batchFailed || countOpenAfter < countOpenBefore || !unflaggedRecordIds.isEmpty())
 		{
 			final ImmutableSet<Integer> nextExcludedRecordIds = ImmutableSet.<Integer>builder()
-					.addAll(excludedRecordIds)
+					.addAll(runParams.getExcludedRecordIds())
 					.addAll(unflaggedRecordIds)
 					.build();
 			scheduleNextBatchOrStop(importSource, false, null, newRunTotals, nextExcludedRecordIds);
@@ -785,7 +753,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 	private ImportRunTotals addBatchToRunTotals(final int countImportedRows, @NonNull final Set<Integer> unflaggedRecordIds)
 	{
 		final ImportProcessResultCollector resultCollector = getResultCollector();
-		return runTotals.add(
+		return runParams.getRunTotals().add(
 				countImportedRows,
 				resultCollector.getCountInsertsIntoTargetTable(),
 				resultCollector.getCountUpdatesIntoTargetTable(),
@@ -880,11 +848,13 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 				.notifyUserId(notifyUserId)
 				.limit(limit)
 				.completeDocuments(isCompleteDocuments())
-				.importOnly(nextImportOnly)
-				.batchCursor(nextCursor)
-				.runTotals(nextRunTotals)
-				.excludedRecordIds(nextExcludedRecordIds)
-				.additionalParameters(getParameters())
+				.additionalParameters(ImportRunParams.builder()
+						.importOnly(nextImportOnly)
+						.batchCursor(nextCursor)
+						.runTotals(nextRunTotals)
+						.excludedRecordIds(nextExcludedRecordIds)
+						.build()
+						.updateParams(getParameters()))
 				.build());
 
 		loggable.addLog("Scheduled next workpackage");
