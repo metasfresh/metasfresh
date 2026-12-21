@@ -100,6 +100,17 @@ public class CTScriptedExportInvokerTest
 		assertThat(outcome.getPInstanceId()).isEqualTo(P_INSTANCE_ID);
 	}
 
+	/** A file without data rows is not exported: its Pending row must not stay open but say that it was not sent. */
+	@Test
+	public void recordNotExported_closesThePendingRowAsDontSend_withoutInvoking()
+	{
+		invoker.recordPending(CTSendId.ofRepoId(CT_SEND_ID));
+		invoker.recordNotExported(CTSendId.ofRepoId(CT_SEND_ID));
+
+		assertThat(latestStatus().getStatus()).isEqualTo(ExternalSystemExportStatus.DontSend);
+		Mockito.verify(conversionService, Mockito.never()).executeInvokeScriptedExportConversionActionAndGetResult(Mockito.any(), Mockito.anyInt(), Mockito.any());
+	}
+
 	@Test
 	public void successWithInvalidStatusRow_isFailed_withTheRowsMessage()
 	{

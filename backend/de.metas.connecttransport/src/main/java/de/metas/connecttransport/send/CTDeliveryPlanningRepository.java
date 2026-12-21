@@ -119,6 +119,28 @@ public class CTDeliveryPlanningRepository
 				.collect(ImmutableList.toImmutableList());
 	}
 
+	/**
+	 * @return the shipment schedules of the plannings keyed for the run (they carry a stop key, finally sent or not) that Connect-Transport has
+	 * not reported delivered or cancelled: the orders sent to CT for the run; once each, in planning order
+	 */
+	@NonNull
+	public ImmutableList<ShipmentScheduleId> getKeyedOpenInCTScheduleIds(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_TourType, tourType.getCode())
+				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.stream(I_M_Delivery_Planning.class)
+				.filter(planning -> !X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()) && !X_M_Delivery_Planning.CT_STATUS_C.equals(planning.getCT_Status()))
+				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
+				.filter(Objects::nonNull)
+				.distinct()
+				.collect(ImmutableList.toImmutableList());
+	}
+
 	/** @return the plannings keyed for the run (they carry a stop key) that are not finally sent */
 	@NonNull
 	public Stream<I_M_Delivery_Planning> streamKeyedNotFinallySent(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)

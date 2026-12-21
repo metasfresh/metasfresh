@@ -918,6 +918,8 @@ public class CTSendServiceTest
 	{
 		final CTScheduleSelector stubbedSelector = Mockito.mock(CTScheduleSelector.class);
 		Mockito.when(stubbedSelector.select(dueSend)).thenReturn(selection);
+		// the file is built (to check it has data rows) before the export: from the send's snapshot, empty here
+		Mockito.when(stubbedSelector.getLines(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(ImmutableMap.of());
 		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(new CTMasterDataRepository(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder());
 	}
 
@@ -1379,7 +1381,156 @@ public class CTSendServiceTest
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadFailed(Mockito.any());
 	}
 
+	// ---------------------------------------------------------------- Connect-Transport limits (spec 2.2 "Hoechstlaengen")
+
+	/**
+	 * CT does not truncate A_NAME / Z_NAME (200 characters): a longer name makes CT drop the stop, and as the import deletes an order before
+	 * re-creating it, the version already in CT vanishes too. Such a stop is left out of the send, neither keyed nor locked, and the final send
+	 * tells the dispatcher which orders and why.
+	 */
+	@Test
+	public void finalSend_aStopWhoseNameIsLongerThan200Characters_isLeftOut_notKeyedNorLocked_andNotified()
+	{
+		final ScheduleBuilder ok = schedule().orderNo("ORD-OK").bpartnerName(repeat('a', 200));
+		final ScheduleBuilder tooLong = schedule().orderNo("ORD-LONG").bpartnerName(repeat('b', 201));
+		final List<String> fileOrderNos = new ArrayList<>();
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+		invoker.onExport = sendId -> service.getFileStopsJson(sendId).forEach(stop -> fileOrderNos.addAll(stop.getOrderNos()));
+		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
+
+		final CTSendResult result = service.send(dueSend);
+
+		assertThat(fileOrderNos).as("a name of exactly 200 characters is sent").containsExactly("ORD-OK");
+		assertThat(InterfaceWrapperHelper.load(result.getSendId().getRepoId(), I_CT_Send.class).getCT_StopCount()).isEqualTo(1);
+		assertThat(currentPlanning(ok).getCT_StopKey()).isNotNull();
+		assertThat(currentPlanningOrNull(tooLong)).as("not keyed").satisfiesAnyOf(
+				planning -> assertThat(planning).isNull(),
+				planning -> assertThat(planning.getCT_StopKey()).isNull());
+		Mockito.verify(notifier, Mockito.times(1)).notifyNameTooLong(
+				ArgumentMatchers.eq(dueSend),
+				ArgumentMatchers.argThat((Collection<String> nos) -> nos.size() == 1 && nos.contains("ORD-LONG")),
+				ArgumentMatchers.eq(200));
+
+		new CTSendSuccessListener(new CTSendLookup(new CTSendRepository()), service)
+				.onInvocationSuccess(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+		assertThat(refreshed(ok.record).isCT_Locked()).isTrue();
+		assertThat(refreshed(tooLong.record).isCT_Locked()).as("not in the file").isFalse();
+	}
+
+	@Test
+	public void hourlySend_aStopWhoseNameIsTooLong_isLeftOut_butNotNotified()
+	{
+		final ScheduleBuilder tooLong = schedule().orderNo("ORD-LONG").bpartnerName(repeat('b', 201));
+
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		assertThat(currentPlanningOrNull(tooLong)).as("not keyed").satisfiesAnyOf(
+				planning -> assertThat(planning).isNull(),
+				planning -> assertThat(planning.getCT_StopKey()).isNull());
+		Mockito.verify(notifier, Mockito.never()).notifyNameTooLong(Mockito.any(), Mockito.any(), Mockito.anyInt());
+	}
+
+	// ---------------------------------------------------------------- a file without data rows / a run that becomes empty
+
+	/**
+	 * CT rejects a file without data rows: nothing is uploaded. The final send still counts as the run's final send (status S, the run is
+	 * finally sent), so the deadline monitor does not report it and no later final send is due.
+	 */
+	@Test
+	public void finalSend_withNothingToSend_isNotUploaded_butCountsAsTheRunsFinalSend()
+	{
+		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+
+		final int sendId = result.getSendId().getRepoId();
+		assertThat(invoker.calls).as("no upload of a file without data rows").containsExactly("pending:" + sendId, "notExported:" + sendId);
+		final I_CT_Send send = InterfaceWrapperHelper.load(sendId, I_CT_Send.class);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
+		assertThat(send.getCT_StopCount()).isZero();
+		assertThat(tourInstances(nightTour).get(0).getCT_FinalSentAt()).as("the run is finally sent").isNotNull();
+		assertThat(new CTTourInstanceRepository().hasInstanceWithoutFinalSend(MON, CTTourType.NIGHT)).isFalse();
+		Mockito.verify(notifier, Mockito.never()).notifyUploadFailed(Mockito.any());
+	}
+
+	@Test
+	public void sendInOneFile_noRunHasAnythingToSend_nothingIsUploaded()
+	{
+		final CTFileSendResult result = service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false), due(MON, TUE, CTTourType.DAY, false)));
+
+		assertThat(result.getSendCount()).isEqualTo(2);
+		final List<I_CT_Send> sends = Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID).create().list(I_CT_Send.class);
+		final int fileSendId = sends.get(0).getCT_Send_ID();
+		assertThat(invoker.calls).containsExactly("pending:" + fileSendId, "notExported:" + fileSendId);
+		assertThat(sends).extracting(I_CT_Send::getCT_SendStatus).containsOnly(X_CT_Send.CT_SENDSTATUS_S);
+	}
+
+	/**
+	 * A run whose orders were all cancelled between two sends has no stop any more: its tour is not in the next file, so CT does not remove
+	 * the orders sent before. The dispatcher is told which orders to remove by hand; the plannings are still cleared (they left the run).
+	 */
+	@Test
+	public void runThatBecomesEmpty_notifiesTheOrdersThatRemainInCT_andClearsThePlannings()
+	{
+		final ScheduleBuilder cancelled = schedule().orderNo("ORD-GONE");
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		assertThat(currentPlanning(cancelled).getCT_StopKey()).isNotNull();
+
+		cancelled.closed(true);
+		final CTDueSend secondSend = due(MON, TUE, CTTourType.NIGHT, false);
+		service.send(secondSend);
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyOrdersRemainInCT(
+				ArgumentMatchers.eq(secondSend),
+				ArgumentMatchers.argThat((Collection<String> nos) -> nos.size() == 1 && nos.contains("ORD-GONE")));
+		assertThat(currentPlanning(cancelled).getCT_StopKey()).as("left the run").isNull();
+
+		// the next empty send has nothing left in CT to report
+		service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		Mockito.verify(notifier, Mockito.times(1)).notifyOrdersRemainInCT(Mockito.any(), Mockito.any());
+	}
+
+	/** One file per slot: the night run still has a stop, so the file is uploaded; the day run became empty and its tour is not in it. */
+	@Test
+	public void sendInOneFile_oneRunBecomesEmpty_theFileIsUploaded_andTheEmptyRunsOrdersAreNotified()
+	{
+		schedule().orderNo("ORD-N");
+		final ScheduleBuilder day = schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_T);
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false), due(MON, TUE, CTTourType.DAY, false)));
+
+		day.closed(true);
+		invoker.calls.clear();
+		final CTDueSend daySend = due(MON, TUE, CTTourType.DAY, false);
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false), daySend));
+
+		assertThat(invoker.calls).as("the file has the night run's stop").anyMatch(call -> call.startsWith("export:"));
+		Mockito.verify(notifier, Mockito.times(1)).notifyOrdersRemainInCT(
+				ArgumentMatchers.eq(daySend),
+				ArgumentMatchers.argThat((Collection<String> nos) -> nos.size() == 1 && nos.contains("ORD-T")));
+	}
+
+	@Test
+	public void runWithStops_doesNotNotifyOrdersRemainingInCT()
+	{
+		schedule().orderNo("ORD-1");
+		final ScheduleBuilder cancelled = schedule().orderNo("ORD-2");
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		cancelled.closed(true);
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		Mockito.verify(notifier, Mockito.never()).notifyOrdersRemainInCT(Mockito.any(), Mockito.any());
+	}
+
 	// ---------------------------------------------------------------- helpers
+
+	private static String repeat(final char c, final int count)
+	{
+		final StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < count; i++)
+		{
+			sb.append(c);
+		}
+		return sb.toString();
+	}
 
 	private static class StubInvoker implements CTExportInvoker
 	{
@@ -1392,6 +1543,12 @@ public class CTSendServiceTest
 		public void recordPending(final CTSendId ctSendId)
 		{
 			calls.add("pending:" + ctSendId.getRepoId());
+		}
+
+		@Override
+		public void recordNotExported(final CTSendId ctSendId)
+		{
+			calls.add("notExported:" + ctSendId.getRepoId());
 		}
 
 		@Override

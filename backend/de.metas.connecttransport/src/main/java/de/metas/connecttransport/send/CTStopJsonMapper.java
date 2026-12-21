@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerId;
@@ -44,6 +45,14 @@ import java.util.stream.Collectors;
 public class CTStopJsonMapper
 {
 	private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
+
+	/**
+	 * Connect-Transport limit of {@code A_NAME} / {@code Z_NAME}, in characters (spec 2.2, "Höchstlängen"). CT does not truncate: a longer name
+	 * makes CT drop the stop, and since its import deletes an order before re-creating it, the version already in CT vanishes too. Only the
+	 * customer name can exceed it ({@code C_BPartner_Location.BPartnerName} is varchar(255)); the depot name ({@code M_Warehouse.Name},
+	 * varchar(60)) and {@code C_BPartner.Name} (varchar(100)) cannot.
+	 */
+	public static final int MAX_NAME_LENGTH = 200;
 
 	@NonNull private final CTMasterDataRepository masterDataRepository;
 	@NonNull private final CTInvoiceEmailSource invoiceEmailSource;
@@ -102,7 +111,7 @@ public class CTStopJsonMapper
 				.depotTimeEarliest(window != null ? formatTime(window.getCT_TimeEarliest()) : null)
 				.depotTimeLatest(window != null ? formatTime(window.getCT_TimeLatest()) : null)
 				.customerNo(bpartner.getValue())
-				.customerName(CoalesceUtil.coalesceNotNull(StringUtils.trimBlankToNull(location.getBPartnerName()), bpartner.getName()))
+				.customerName(getCustomerName(location, bpartner))
 				.address1(address != null ? address.getAddress1() : null)
 				.address2(address != null ? address.getAddress2() : null)
 				.postal(address != null ? address.getPostal() : null)
@@ -119,6 +128,34 @@ public class CTStopJsonMapper
 				.priceInItemText(bpartner.isCT_PriceInItemText())
 				.items(items)
 				.build();
+	}
+
+	/**
+	 * @return the stops whose customer name ({@code Z_NAME} of a delivery, {@code A_NAME} of a pickup) is longer than {@link #MAX_NAME_LENGTH}
+	 * characters: Connect-Transport would not create them
+	 */
+	public List<CTStop> getStopsWithNameTooLong(@NonNull final List<CTStop> stops)
+	{
+		if (stops.isEmpty())
+		{
+			return ImmutableList.of();
+		}
+		final CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations = masterDataRepository.getBPartnerLocationsByIds(
+				stops.stream().map(CTStop::getBpartnerLocationId).collect(ImmutableSet.toImmutableSet()));
+		final CTRecordsById<BPartnerId, I_C_BPartner> bpartners = masterDataRepository.getBPartnersByIds(
+				stops.stream().map(stop -> stop.getBpartnerLocationId().getBpartnerId()).collect(ImmutableSet.toImmutableSet()));
+		return stops.stream()
+				.filter(stop -> {
+					final String name = getCustomerName(locations.get(stop.getBpartnerLocationId()), bpartners.get(stop.getBpartnerLocationId().getBpartnerId()));
+					return name.codePointCount(0, name.length()) > MAX_NAME_LENGTH;
+				})
+				.collect(ImmutableList.toImmutableList());
+	}
+
+	/** {@code Z_NAME} of a delivery, {@code A_NAME} of a pickup: the business partner name of the location, else the partner's name. */
+	private static String getCustomerName(@NonNull final I_C_BPartner_Location location, @NonNull final I_C_BPartner bpartner)
+	{
+		return CoalesceUtil.coalesceNotNull(StringUtils.trimBlankToNull(location.getBPartnerName()), bpartner.getName());
 	}
 
 	/** {@code Z_EMAIL}: the first non-blank of the location's tour-notification e-mail, the location's e-mail, the partner's invoice e-mail. */

@@ -114,7 +114,7 @@ public class CTSendService
 	 * Sends the runs due in one time slot in one upload file: one {@code CT_Send} per run (run date and tour type), the first one created is
 	 * the file's send. Several due sends of the same run (e.g. of two shippers with different slot settings) are sent once: as the final send
 	 * if one of them is final, else as the first one. A run whose send cannot be created is logged and counted; the other runs still go into
-	 * the file. Nothing is exported if no send was created (all superseded or failed).
+	 * the file. Nothing is exported if no send was created (all superseded or failed), nor if the file has no data rows (see {@link #exportFile}).
 	 */
 	public CTFileSendResult sendInOneFile(@NonNull final List<CTDueSend> dueSends)
 	{
@@ -187,14 +187,36 @@ public class CTSendService
 		final List<JsonCTStop> stops = new ArrayList<>();
 		for (final CTSendId sendIdOfFile : sendRepository.getSendIdsOfFile(sendRepository.getById(ctSendId)))
 		{
-			final SendStops sendStops = buildStops(sendIdOfFile);
-			stops.addAll(sendStops.getStops());
-			if (!sendStops.getLeftOutScheduleIds().isEmpty())
-			{
-				trxManager.runInNewTrx(() -> removeFromSnapshot(sendIdOfFile, sendStops.getLeftOutScheduleIds(), sendStops.getStops().size()));
-			}
+			stops.addAll(toJson(sendIdOfFile, buildStopsOfFile(sendIdOfFile)));
 		}
 		return stops;
+	}
+
+	/**
+	 * Builds the stops of every send of the file as {@link #getFileStopsJson} does (removing the left-out schedules from the snapshots), without
+	 * mapping them.
+	 *
+	 * @return the number of stops in the file; 0: the file has no data rows
+	 */
+	private int prepareFile(@NonNull final CTSendId fileSendId)
+	{
+		int stopCount = 0;
+		for (final CTSendId sendIdOfFile : sendRepository.getSendIdsOfFile(sendRepository.getById(fileSendId)))
+		{
+			stopCount += buildStopsOfFile(sendIdOfFile).size();
+		}
+		return stopCount;
+	}
+
+	/** @return the stops of the given send that go into its file; the schedules left out are removed from the send's snapshot */
+	private List<CTStop> buildStopsOfFile(@NonNull final CTSendId sendIdOfFile)
+	{
+		final SendStops sendStops = buildStops(sendIdOfFile);
+		if (!sendStops.getLeftOutScheduleIds().isEmpty())
+		{
+			trxManager.runInNewTrx(() -> removeFromSnapshot(sendIdOfFile, sendStops.getLeftOutScheduleIds(), sendStops.getStops().size()));
+		}
+		return sendStops.getStops();
 	}
 
 	private void removeFromSnapshot(final CTSendId ctSendId, final Set<ShipmentScheduleId> scheduleIds, final int stopCountInFile)
@@ -222,6 +244,15 @@ public class CTSendService
 	/** Exports the file of the given file send and stores the outcome on every send of the file. */
 	private void exportFile(@NonNull final CTSendId fileSendId)
 	{
+		// CT rejects a file without data rows: such a file is not uploaded. There is nothing to deliver to CT, so every send of the file is
+		// marked succeeded right away; a final send then still counts as its run's final send (CT_FinalSentAt, no deadline notice).
+		if (prepareFile(fileSendId) == 0)
+		{
+			exportInvoker.recordNotExported(fileSendId);
+			markFileSuccess(sendRepository.getById(fileSendId));
+			return;
+		}
+
 		final CTExportOutcome outcome = invokeExport(fileSendId);
 		final ImmutableList<CTSendId> sendIdsOfFile = sendRepository.getSendIdsOfFile(sendRepository.getById(fileSendId));
 		trxManager.runInNewTrx(() -> sendIdsOfFile.forEach(sendId -> applyOutcome(sendId, outcome)));
@@ -496,7 +527,26 @@ public class CTSendService
 			notifier.notifyWithoutTourType(dueSend, getOrderDocumentNos(selection.getWithoutTourType()));
 		}
 
-		final List<CTStop> stops = stopBuilder.build(selection.getSelected());
+		final List<CTStop> builtStops = stopBuilder.build(selection.getSelected());
+		// CT does not truncate: a stop with a longer name would not be created there (and its earlier version deleted), so it is left out here,
+		// neither keyed nor in the snapshot (thus never locked) and stays open for a later send once the name is fixed
+		final List<CTStop> nameTooLong = stopJsonMapper.getStopsWithNameTooLong(builtStops);
+		if (dueSend.isFinal() && !nameTooLong.isEmpty())
+		{
+			notifier.notifyNameTooLong(dueSend, getOrderDocumentNos(getScheduleIds(nameTooLong)), CTStopJsonMapper.MAX_NAME_LENGTH);
+		}
+		final List<CTStop> stops = builtStops.stream().filter(stop -> !nameTooLong.contains(stop)).collect(ImmutableList.toImmutableList());
+
+		// one file per time slot: a run without stops has no TOUR_NAME in the file, and CT removes a missing order only if its tour is in
+		// the file; so the orders sent before for this run stay in CT. Checked before clearDroppedStops below clears their keys (hence once).
+		if (stops.isEmpty())
+		{
+			final ImmutableList<ShipmentScheduleId> remainingInCT = planningRepository.getKeyedOpenInCTScheduleIds(dueSend.getRunDate(), dueSend.getTourType());
+			if (!remainingInCT.isEmpty())
+			{
+				notifier.notifyOrdersRemainInCT(dueSend, getOrderDocumentNos(remainingInCT));
+			}
+		}
 
 		final I_CT_Send send = sendRepository.createPending(tourInstance, dueSend, stops.size(), fileSendId);
 		final CTSendId sendId = CTSendId.ofRepoId(send.getCT_Send_ID());
@@ -514,6 +564,15 @@ public class CTSendService
 		}
 
 		return new CTSendResult(sendId, selection);
+	}
+
+	private static ImmutableList<ShipmentScheduleId> getScheduleIds(final List<CTStop> stops)
+	{
+		return stops.stream()
+				.flatMap(stop -> stop.getItems().stream())
+				.map(CTStopItem::getShipmentScheduleId)
+				.distinct()
+				.collect(ImmutableList.toImmutableList());
 	}
 
 	private List<String> getOrderDocumentNos(final List<ShipmentScheduleId> shipmentScheduleIds)
@@ -705,13 +764,19 @@ public class CTSendService
 	 */
 	public List<JsonCTStop> getStopsJson(@NonNull final CTSendId ctSendId)
 	{
-		return buildStops(ctSendId).getStops();
+		return toJson(ctSendId, buildStops(ctSendId).getStops());
+	}
+
+	private List<JsonCTStop> toJson(@NonNull final CTSendId ctSendId, @NonNull final List<CTStop> stops)
+	{
+		final I_CT_Send send = sendRepository.getById(ctSendId);
+		final I_M_Tour_Instance tourInstance = tourInstanceRepository.getById(TourInstanceId.ofRepoId(send.getM_Tour_Instance_ID()));
+		return stopJsonMapper.toJson(stops, TourId.ofRepoId(tourInstance.getM_Tour_ID()));
 	}
 
 	private SendStops buildStops(@NonNull final CTSendId ctSendId)
 	{
 		final I_CT_Send send = sendRepository.getById(ctSendId);
-		final I_M_Tour_Instance tourInstance = tourInstanceRepository.getById(TourInstanceId.ofRepoId(send.getM_Tour_Instance_ID()));
 		final CTDueSend dueSend = CTDueSend.builder()
 				.runDate(TimeUtil.asLocalDate(send.getCT_RunDate()))
 				.deliveryDate(TimeUtil.asLocalDate(send.getDeliveryDate()))
@@ -727,16 +792,15 @@ public class CTSendService
 				.collect(ImmutableList.toImmutableList());
 		final Set<ShipmentScheduleId> inFile = lines.stream().map(CTScheduleLine::getShipmentScheduleId).collect(ImmutableSet.toImmutableSet());
 
-		final List<CTStop> stops = stopBuilder.build(lines);
 		return new SendStops(
-				stopJsonMapper.toJson(stops, TourId.ofRepoId(tourInstance.getM_Tour_ID())),
+				stopBuilder.build(lines),
 				scheduleIds.stream().filter(scheduleId -> !inFile.contains(scheduleId)).collect(ImmutableSet.toImmutableSet()));
 	}
 
 	@Value
 	private static class SendStops
 	{
-		@NonNull List<JsonCTStop> stops;
+		@NonNull List<CTStop> stops;
 		@NonNull ImmutableSet<ShipmentScheduleId> leftOutScheduleIds;
 	}
 }

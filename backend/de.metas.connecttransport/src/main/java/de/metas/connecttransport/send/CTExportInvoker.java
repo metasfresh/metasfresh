@@ -11,6 +11,12 @@ public interface CTExportInvoker
 	/** Call inside the send transaction: records the export-status row ({@code Pending}) of the {@code CT_Send}; a no-op if no export is configured. */
 	void recordPending(@NonNull CTSendId ctSendId);
 
+	/**
+	 * Call instead of {@link #export} when the file has no data rows (Connect-Transport rejects such a file): records that the
+	 * {@code CT_Send} was not exported ({@code DontSend}), so its {@code Pending} row does not stay open; a no-op if no export is configured.
+	 */
+	void recordNotExported(@NonNull CTSendId ctSendId);
+
 	/** Call after the send transaction committed. Never throws: a failure is reported in the outcome. */
 	@NonNull CTExportOutcome export(@NonNull CTSendId ctSendId);
 }

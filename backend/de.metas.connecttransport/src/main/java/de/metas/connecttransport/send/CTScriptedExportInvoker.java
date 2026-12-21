@@ -45,6 +45,12 @@ public class CTScriptedExportInvoker implements CTExportInvoker
 	}
 
 	@Override
+	public void recordNotExported(@NonNull final CTSendId ctSendId)
+	{
+		getConfig().ifPresent(config -> exportStatusService.recordDontSend(config.getId(), TableRecordReference.of(config.getTableId(), ctSendId.getRepoId())));
+	}
+
+	@Override
 	@NonNull
 	public CTExportOutcome export(@NonNull final CTSendId ctSendId)
 	{

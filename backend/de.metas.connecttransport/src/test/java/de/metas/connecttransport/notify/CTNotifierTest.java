@@ -171,6 +171,20 @@ public class CTNotifierTest
 	}
 
 	@Test
+	public void notifyNameTooLong()
+	{
+		notifier.notifyNameTooLong(run(), ImmutableList.of("SO-5"), 200);
+		assertOneIssueAndNotificationToEveryRoleUser("longer than 200 characters (Connect-Transport would not create the order): orders SO-5", CTNotifier.MSG_NameTooLong, "2026-12-07 N", "SO-5", 200);
+	}
+
+	@Test
+	public void notifyOrdersRemainInCT()
+	{
+		notifier.notifyOrdersRemainInCT(run(), ImmutableList.of("SO-6"));
+		assertOneIssueAndNotificationToEveryRoleUser("remove them by hand in Connect-Transport: orders SO-6", CTNotifier.MSG_OrdersRemainInCT, "2026-12-07 N", "SO-6");
+	}
+
+	@Test
 	public void notifyReEntered()
 	{
 		notifier.notifyReEntered(ImmutableList.of("SO-7"), ImmutableList.of("SO-8"));

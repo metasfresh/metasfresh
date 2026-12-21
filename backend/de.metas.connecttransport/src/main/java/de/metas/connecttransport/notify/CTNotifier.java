@@ -47,6 +47,8 @@ public class CTNotifier
 	public static final AdMessageKey MSG_RunNotSendable = AdMessageKey.of("de.metas.connecttransport.RunNotSendable");
 	public static final AdMessageKey MSG_WarehouseWithoutPlaceId = AdMessageKey.of("de.metas.connecttransport.WarehouseWithoutPlaceId");
 	public static final AdMessageKey MSG_OrdersWithoutTourType = AdMessageKey.of("de.metas.connecttransport.OrdersWithoutTourType");
+	public static final AdMessageKey MSG_NameTooLong = AdMessageKey.of("de.metas.connecttransport.NameTooLong");
+	public static final AdMessageKey MSG_OrdersRemainInCT = AdMessageKey.of("de.metas.connecttransport.OrdersRemainInCT");
 	public static final AdMessageKey MSG_OrdersReEntered = AdMessageKey.of("de.metas.connecttransport.OrdersReEntered");
 	public static final AdMessageKey MSG_ImportError = AdMessageKey.of("de.metas.connecttransport.ImportError");
 	public static final AdMessageKey MSG_FetchFailed = AdMessageKey.of("de.metas.connecttransport.FetchFailed");
@@ -89,6 +91,25 @@ public class CTNotifier
 	{
 		report("Connect-Transport run " + describe(run) + ": not sent, neither the order nor the delivery address has a Connect-Transport tour type (CT_TourType): orders " + join(orderNos), null,
 				MSG_OrdersWithoutTourType, describe(run), join(orderNos));
+	}
+
+	/** @param maxLength the Connect-Transport limit of {@code A_NAME} / {@code Z_NAME}, in characters */
+	public void notifyNameTooLong(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos, final int maxLength)
+	{
+		report("Connect-Transport run " + describe(run) + ": not sent, the name of the delivery address is longer than " + maxLength
+						+ " characters (Connect-Transport would not create the order): orders " + join(orderNos), null,
+				MSG_NameTooLong, describe(run), join(orderNos), maxLength);
+	}
+
+	/**
+	 * The run has nothing to send any more, so its tour is not in the upload file and Connect-Transport does not remove the orders sent
+	 * for it before: the dispatcher removes them by hand.
+	 */
+	public void notifyOrdersRemainInCT(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
+	{
+		report("Connect-Transport run " + describe(run) + ": nothing to send any more, the tour is not in the file, so Connect-Transport keeps the orders sent before;"
+						+ " remove them by hand in Connect-Transport: orders " + join(orderNos), null,
+				MSG_OrdersRemainInCT, describe(run), join(orderNos));
 	}
 
 	public void notifyReEntered(@NonNull final Collection<String> orderNos, @NonNull final Collection<String> waitingRemainderOrderNos)
