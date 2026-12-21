@@ -103,11 +103,11 @@ Feature: ZUGFeRD e-invoice of an invoice with a compensation-group bonus line (q
       | Identifier | M_PricingSystem_ID.Identifier | OPT.IsCustomer | OPT.InvoiceRule | IsEInvoiceRecipeint | EInvoiceType | EInvoice_BuyerReference | OPT.AD_Language |
       | buyer      | contractPS                    | Y              | D               | Y                   | Z            | 991-1234512345-06       | de_DE           |
     And metasfresh contains C_BPartner_Locations:
-      | Identifier     | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City    | Postal | Address1    | OPT.EMail          |
-      | buyer_location | 4088888000003 | buyer                    | true         | true         | DE           | Hamburg | 20095  | Käuferweg 5 | einkauf@kaeufer.de |
+      | Identifier     | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City    | Postal | Address1    | OPT.EMail                |
+      | buyer_location | 4088888000003 | buyer                    | true         | true         | DE           | Hamburg | 20095  | Käuferweg 5 | einkauf-bonus@kaeufer.de |
     And metasfresh contains AD_Users:
-      | Identifier | OPT.EMail          | OPT.C_BPartner_ID.Identifier | OPT.C_BPartner_Location_ID.Identifier |
-      | buyer_user | einkauf@kaeufer.de | buyer                        | buyer_location                        |
+      | Identifier | OPT.EMail                | OPT.C_BPartner_ID.Identifier | OPT.C_BPartner_Location_ID.Identifier |
+      | buyer_user | einkauf-bonus@kaeufer.de | buyer                        | buyer_location                        |
 
     # ── Contract: compensation group "Bonus Verpackung 0,6 %" on the goods of goods_cat (Jonagold: 0,6 % of 640,00 = 3,84) ──
     And load C_DocType:
