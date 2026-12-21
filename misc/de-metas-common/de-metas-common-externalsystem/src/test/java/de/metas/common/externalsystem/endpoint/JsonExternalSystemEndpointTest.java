@@ -96,4 +96,28 @@ class JsonExternalSystemEndpointTest
 		final JsonExternalSystemEndpoint deserialized = objectMapper.readValue(json, JsonExternalSystemEndpoint.class);
 		assertThat(deserialized).isEqualTo(endpoint);
 	}
+
+	@Test
+	void formTokenAndReadTimeout_serializeDeserialize() throws Exception
+	{
+		final JsonExternalSystemEndpoint endpoint = JsonExternalSystemEndpoint.builder()
+				.value("form-token-test")
+				.authType(JsonEndpointAuthType.FormToken)
+				.token("token")
+				.endpointUrl("https://example.com/import?output=json")
+				.method("POST")
+				.httpReadTimeoutSec(900)
+				.build();
+
+		final String json = objectMapper.writeValueAsString(endpoint);
+		assertThat(json).contains("\"httpReadTimeoutSec\":900");
+		assertThat(objectMapper.readValue(json, JsonExternalSystemEndpoint.class)).isEqualTo(endpoint);
+	}
+
+	@Test
+	void readTimeoutNotSet_isOmitted() throws Exception
+	{
+		final JsonExternalSystemEndpoint endpoint = JsonExternalSystemEndpoint.builder().value("x").build();
+		assertThat(objectMapper.writeValueAsString(endpoint)).doesNotContain("httpReadTimeoutSec");
+	}
 }

@@ -204,4 +204,40 @@ class ExternalSystemEndpointTest
 		final ObjectMapper objectMapper = JsonObjectMapperHolder.sharedJsonObjectMapper();
 		assertThat(objectMapper.writeValueAsString(json)).doesNotContain("sftpPort");
 	}
+
+	@Test
+	void getById_httpReadTimeoutSec_roundTripsToJson()
+	{
+		// given
+		final I_ExternalSystem_Endpoint endpointRecord = newInstance(I_ExternalSystem_Endpoint.class);
+		endpointRecord.setValue("FormTokenEndpoint");
+		endpointRecord.setTransportType(X_ExternalSystem_Endpoint.TRANSPORTTYPE_HTTP);
+		endpointRecord.setAuthType(X_ExternalSystem_Endpoint.AUTHTYPE_FormToken);
+		endpointRecord.setHttpReadTimeoutSec(900);
+		saveRecord(endpointRecord);
+
+		// when
+		final ExternalSystemEndpoint endpoint = externalSystemEndpointRepository.getById(
+				ExternalSystemEndpointId.ofRepoId(endpointRecord.getExternalSystem_Endpoint_ID()));
+
+		// then
+		assertThat(endpoint.getAuthType()).isEqualTo(EndpointAuthType.FormToken);
+		assertThat(endpoint.getHttpReadTimeoutSec()).isEqualTo(900);
+		assertThat(endpoint.toJson().getHttpReadTimeoutSec()).isEqualTo(900);
+	}
+
+	@Test
+	void getById_httpReadTimeoutSecNotSet_isNull()
+	{
+		final I_ExternalSystem_Endpoint endpointRecord = newInstance(I_ExternalSystem_Endpoint.class);
+		endpointRecord.setValue("NoTimeoutEndpoint");
+		endpointRecord.setTransportType(X_ExternalSystem_Endpoint.TRANSPORTTYPE_HTTP);
+		saveRecord(endpointRecord);
+
+		final ExternalSystemEndpoint endpoint = externalSystemEndpointRepository.getById(
+				ExternalSystemEndpointId.ofRepoId(endpointRecord.getExternalSystem_Endpoint_ID()));
+
+		assertThat(endpoint.getHttpReadTimeoutSec()).isNull();
+		assertThat(endpoint.toJson().getHttpReadTimeoutSec()).isNull();
+	}
 }

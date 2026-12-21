@@ -142,6 +142,7 @@ public class ExternalSystemEndpointRepository
 				.oauthTokenUrl(endpointRecord.getOAuthTokenUrl())
 				.oauthScope(endpointRecord.getOAuthScope())
 				.isFileUpload(endpointRecord.isFileUpload())
+				.httpReadTimeoutSec(endpointRecord.getHttpReadTimeoutSec() > 0 ? endpointRecord.getHttpReadTimeoutSec() : null)
 				.build();
 	}
 

@@ -119,4 +119,8 @@ public class JsonExternalSystemEndpoint
 	/** If TRUE, the request body is sent as multipart/form-data (document + binary file). */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	Boolean isFileUpload;
+
+	/** Seconds to wait for the HTTP response; unset = the client's default. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	Integer httpReadTimeoutSec;
 }

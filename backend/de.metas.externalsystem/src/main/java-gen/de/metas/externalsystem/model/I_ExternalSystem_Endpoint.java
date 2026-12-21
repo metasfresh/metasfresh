@@ -300,6 +300,29 @@ public interface I_ExternalSystem_Endpoint
 	String COLUMNNAME_HttpEndPoint = "HttpEndPoint";
 
 	/**
+	 * Set HTTP read timeout (sec).
+	 * Seconds to wait for the response of the HTTP endpoint.
+	 *
+	 * <br>Type: Integer
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setHttpReadTimeoutSec (int HttpReadTimeoutSec);
+
+	/**
+	 * Get HTTP read timeout (sec).
+	 * Seconds to wait for the response of the HTTP endpoint.
+	 *
+	 * <br>Type: Integer
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	int getHttpReadTimeoutSec();
+
+	ModelColumn<I_ExternalSystem_Endpoint, Object> COLUMN_HttpReadTimeoutSec = new ModelColumn<>(I_ExternalSystem_Endpoint.class, "HttpReadTimeoutSec", null);
+	String COLUMNNAME_HttpReadTimeoutSec = "HttpReadTimeoutSec";
+
+	/**
 	 * Set Import Filename Pattern.
 	 * Changes the resulting name of an imported file — for the attachment on the record and for the copy in the directory for processed or failed files. Placeholders: 
 {

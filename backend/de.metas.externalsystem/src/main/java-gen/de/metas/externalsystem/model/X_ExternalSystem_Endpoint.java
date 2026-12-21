@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_ExternalSystem_Endpoint extends org.compiere.model.PO implements I_ExternalSystem_Endpoint, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 208833395L;
+	private static final long serialVersionUID = 1474425460L;
 
     /** Standard Constructor */
     public X_ExternalSystem_Endpoint (final Properties ctx, final int ExternalSystem_Endpoint_ID, @Nullable final String trxName)
@@ -61,6 +61,8 @@ public class X_ExternalSystem_Endpoint extends org.compiere.model.PO implements 
 	public static final String AUTHTYPE_SAS = "SAS";
 	/** OAuth2 = OAuth2 */
 	public static final String AUTHTYPE_OAuth2 = "OAuth2";
+	/** FormToken = FormToken */
+	public static final String AUTHTYPE_FormToken = "FormToken";
 	@Override
 	public void setAuthType (final @Nullable java.lang.String AuthType)
 	{
@@ -181,6 +183,18 @@ public class X_ExternalSystem_Endpoint extends org.compiere.model.PO implements 
 	public java.lang.String getHttpEndPoint() 
 	{
 		return get_ValueAsString(COLUMNNAME_HttpEndPoint);
+	}
+
+	@Override
+	public void setHttpReadTimeoutSec (final int HttpReadTimeoutSec)
+	{
+		set_Value (COLUMNNAME_HttpReadTimeoutSec, HttpReadTimeoutSec);
+	}
+
+	@Override
+	public int getHttpReadTimeoutSec() 
+	{
+		return get_ValueAsInt(COLUMNNAME_HttpReadTimeoutSec);
 	}
 
 	@Override

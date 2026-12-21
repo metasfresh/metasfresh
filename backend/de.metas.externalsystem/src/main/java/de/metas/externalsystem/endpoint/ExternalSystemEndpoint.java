@@ -114,6 +114,9 @@ public class ExternalSystemEndpoint
 	/** If TRUE the payload is uploaded as multipart/form-data. */
 	@Default boolean isFileUpload = false;
 
+	/** Seconds to wait for the HTTP response; null = not configured (the client's default applies). */
+	@Nullable Integer httpReadTimeoutSec;
+
 	/**
 	 * Converts this endpoint to a JSON DTO. The transport type (HTTP, SFTP, or LOCAL_FILE) is always
 	 * included; only the HTTP and SFTP outbound-dispatch fields are carried, as LOCAL_FILE endpoints
@@ -148,6 +151,7 @@ public class ExternalSystemEndpoint
 				.oauthTokenUrl(oauthTokenUrl)
 				.oauthScope(oauthScope)
 				.isFileUpload(isFileUpload ? Boolean.TRUE : null)
+				.httpReadTimeoutSec(httpReadTimeoutSec != null && httpReadTimeoutSec > 0 ? httpReadTimeoutSec : null)
 				.build();
 	}
 }

@@ -553,6 +553,33 @@ public class ExternalSystemEndpointServiceTest
 		}
 
 		@Test
+		void basicToFormToken_clearsTheUsernameAndPassword_keepsTheTokenAndTheReadTimeout()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setHttpReadTimeoutSec(900);
+
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getLoginUsername()).isNull();
+			assertThat(endpoint.getPassword()).isNull();
+			assertThat(endpoint.getAuthToken()).isEqualTo("token");
+			assertThat(endpoint.getHttpReadTimeoutSec()).isEqualTo(900);
+		}
+
+		@Test
+		void switchingToSftp_clearsTheHttpReadTimeout()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setHttpReadTimeoutSec(900);
+
+			endpoint.setTransportType(TransportType.SFTP.getCode());
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getHttpReadTimeoutSec()).isZero();
+		}
+
+		@Test
 		void basicToSas_clearsEveryOtherCredential_keepsTheSignature()
 		{
 			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();

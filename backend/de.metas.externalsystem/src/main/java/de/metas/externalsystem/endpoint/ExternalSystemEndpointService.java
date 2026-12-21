@@ -110,6 +110,7 @@ public class ExternalSystemEndpointService
 				// HTTP transport
 				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_HttpEndPoint, VISIBLE_FOR_HTTP),
 				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_OutboundHttpMethod, VISIBLE_FOR_HTTP),
+				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_HttpReadTimeoutSec, VISIBLE_FOR_HTTP),
 				hideableWithColumnDefault(I_ExternalSystem_Endpoint.COLUMNNAME_ContentType, VISIBLE_FOR_HTTP,
 						"application/json"),
 				hideableWithColumnDefault(I_ExternalSystem_Endpoint.COLUMNNAME_IsFileUpload, VISIBLE_FOR_HTTP,
@@ -117,7 +118,7 @@ public class ExternalSystemEndpointService
 				// HTTP authentication
 				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_AuthType, VISIBLE_FOR_HTTP),
 				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_AuthToken,
-						"@TransportType/X@='HTTP' & @AuthType/X@='Token'"),
+						"@TransportType/X@='HTTP' & (@AuthType/X@='Token' | @AuthType/X@='FormToken')"),
 				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_LoginUsername,
 						"@TransportType/X@='HTTP' & (@AuthType/X@='OAuth' | @AuthType/X@='Basic' | @AuthType/X@='OAuth2')"),
 				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_Password,
