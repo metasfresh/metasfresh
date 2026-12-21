@@ -246,6 +246,18 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 		assertThat(envelope.get("httpCode").isNull()).isTrue();
 	}
 
+	/** A configuration error, not a transport failure: nothing is sent and the message names the conflicting flag. */
+	@Test
+	void isFileUploadOnAFormTokenEndpoint_isRejectedWithAClearMessage() throws Exception
+	{
+		send("A;B", 900, receiver.getPort(), true);
+
+		assertThat(receiver.requests()).isEmpty();
+		assertThat(errorMessages).hasSize(1);
+		assertThat(errorMessages.get(0)).contains("IsFileUpload").contains("FormToken");
+		assertThat(errorMessages.get(0)).doesNotContain("ctUpload");
+	}
+
 	private void assertEnvelope(final int httpCode, final String body, final String kind) throws IOException
 	{
 		assertThat(errorMessages).hasSize(1);
@@ -260,6 +272,11 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 	}
 
 	private void send(@NonNull final String csv, final int readTimeoutSec, final int receiverPort) throws Exception
+	{
+		send(csv, readTimeoutSec, receiverPort, false);
+	}
+
+	private void send(@NonNull final String csv, final int readTimeoutSec, final int receiverPort, final boolean isFileUpload) throws Exception
 	{
 		final JavaScriptRepo javaScriptRepo = new JavaScriptRepo(context.resolvePropertyPlaceholders("{{" + PROPERTY_SCRIPTING_REPO_BASE_DIR + "}}"));
 		scriptBaseDir = context.resolvePropertyPlaceholders("{{" + PROPERTY_SCRIPTING_REPO_BASE_DIR + "}}");
@@ -287,8 +304,9 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 								  "authType" : "FormToken",
 								  "token" : "%s",
 								  "sftpCharset" : "%s",
-								  "httpReadTimeoutSec" : %d
-								}""".formatted(receiverPort, TOKEN, charset, readTimeoutSec))
+								  "httpReadTimeoutSec" : %d,
+								  "isFileUpload" : %b
+								}""".formatted(receiverPort, TOKEN, charset, readTimeoutSec, isFileUpload))
 						.parameter(PARAM_SCRIPTEDADAPTER_OUTBOUND_RECORD_TABLE_NAME, "C_Order")
 						.parameter(PARAM_SCRIPTEDADAPTER_OUTBOUND_RECORD_ID, "42")
 						.build());

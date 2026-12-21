@@ -72,7 +72,6 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.Base64;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -278,6 +277,7 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 
 							// Make the rest-call and handle the case of a stale OAuth/OAuth2 token
 							.process(fileUploadProcessor::applyFileUploadBodyIfRequested)
+							.process(this::markFormTokenUploadInFlight)
 							.toD("${header." + Exchange.HTTP_URI + "}").id(ScriptedExportConversion_ConvertMsgFromMF_OUTBOUND_HTTP_EP_ID)
 							// a FormToken upload does not throw on a non-2xx response (the response body is part of the outcome): raise it here
 							.process(this::raiseFormTokenUploadFailureIfAny)
@@ -775,6 +775,8 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 	 * file field {@code upload}. The call does not throw on a non-2xx response ({@code throwExceptionOnFailure=false}),
 	 * {@link #raiseFormTokenUploadFailureIfAny} turns it into the outcome envelope; {@code bridgeEndpoint} keeps the
 	 * request on the endpoint URL (incl. its own query such as {@code output=json}), so the Camel options are not sent.
+	 * <p>
+	 * Single-request path only: the fan-out sub-route does not support this authentication type (one upload is one file).
 	 */
 	private void prepareHttpRequestForFormToken(@NonNull final Exchange exchange)
 	{
@@ -784,7 +786,14 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 		Check.assumeEquals(endpointParameters.getAuthType(), JsonEndpointAuthType.FormToken);
 		Check.assumeNotEmpty(endpointParameters.getEndpointUrl(), "endpointUrl must not be empty for FormToken auth");
 		Check.assumeNotEmpty(endpointParameters.getToken(), "token must not be empty for FormToken auth");
+		if (Boolean.TRUE.equals(endpointParameters.getIsFileUpload()))
+		{
+			// the multipart body of the FormToken upload is built here; the generic file-upload body (JSON document + base64 file) would replace it
+			throw new RuntimeCamelException("IsFileUpload cannot be combined with authentication type FormToken: the FormToken upload builds its own multipart body. Clear IsFileUpload on the endpoint");
+		}
 
+		// SftpCharset / SftpFilenamePattern are SFTP-only columns in the window, so an endpoint saved there has neither: the production
+		// upload is UTF-8 under the default file name. They are honoured when a JSON endpoint carries them anyway (e.g. a migration).
 		final Charset charset = Check.isBlank(endpointParameters.getSftpCharset())
 				? StandardCharsets.UTF_8
 				: Charset.forName(endpointParameters.getSftpCharset().trim());
@@ -822,19 +831,21 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 		exchange.getIn().setHeader(Exchange.CONTENT_TYPE, multipartEntity.getContentType());
 		exchange.getIn().setHeader(Exchange.HTTP_METHOD, HttpMethods.valueOf(endpointParameters.getMethod()));
 		exchange.getIn().setBody(body.toByteArray());
-		exchange.setProperty(EXCHANGE_PROPERTY_FORM_TOKEN_UPLOAD_IN_FLIGHT, Boolean.TRUE);
+	}
+
+	/** Right before the HTTP call, so that only that call is classified as TIMEOUT / TRANSPORT and not the preparation or any other step. */
+	private void markFormTokenUploadInFlight(@NonNull final Exchange exchange)
+	{
+		if (JsonEndpointAuthType.FormToken.equals(getMsgFromMfContext(exchange).getEndpointParameters().getAuthType()))
+		{
+			exchange.setProperty(EXCHANGE_PROPERTY_FORM_TOKEN_UPLOAD_IN_FLIGHT, Boolean.TRUE);
+		}
 	}
 
 	@NonNull
 	private static String buildUploadFileName(@NonNull final MsgFromMfContext context, @NonNull final JsonExternalSystemEndpoint endpoint)
 	{
-		final Map<String, String> variables = new HashMap<>();
-		if (!Check.isBlank(context.getOutboundDocumentNo()))
-		{
-			variables.put("documentno", context.getOutboundDocumentNo());
-		}
-		variables.put("table", context.getOutboundRecordTableName());
-		variables.put("recordid", context.getOutboundRecordId());
+		final Map<String, String> variables = SftpDeliveryProcessor.buildFilenameVariables(context, null);
 
 		final String pattern = Check.isBlank(endpoint.getSftpFilenamePattern()) ? DEFAULT_UPLOAD_FILENAME_PATTERN : endpoint.getSftpFilenamePattern();
 		return FilenamePatternResolver.resolve(pattern, variables);

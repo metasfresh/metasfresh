@@ -131,7 +131,7 @@ public class SftpDeliveryProcessor implements Processor
 	}
 
 	@NonNull
-	private static Map<String, String> buildFilenameVariables(@NonNull final MsgFromMfContext context, @Nullable final Integer fanOutIndex)
+	static Map<String, String> buildFilenameVariables(@NonNull final MsgFromMfContext context, @Nullable final Integer fanOutIndex)
 	{
 		final var variables = new java.util.HashMap<String, String>();
 		if (!Check.isBlank(context.getOutboundDocumentNo()))
