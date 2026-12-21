@@ -83,7 +83,7 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 	/** Column that should propagate to C_OrderLine (line). */
 	private static final String LINE_COL = "TestLineCustomCol";
 	/** Kommission text: custom column on C_OLCand and C_OrderLine, must reach the order line only. */
-	private static final String COMMISSION_TEXT_COL = "CT_CommissionText";
+	private static final String END_CUSTOMER_REFERENCE_COL = "EndCustomerReference";
 
 	private CountryId countryDE;
 	private I_C_UOM uomKg;
@@ -114,8 +114,8 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 		createCustomColumn(olCandTableId, LINE_COL);
 		createCustomColumn(orderTableId, HEADER_COL);
 		createCustomColumn(orderLineTableId, LINE_COL);
-		createCustomColumn(olCandTableId, COMMISSION_TEXT_COL);
-		createCustomColumn(orderLineTableId, COMMISSION_TEXT_COL);
+		createCustomColumn(olCandTableId, END_CUSTOMER_REFERENCE_COL);
+		createCustomColumn(orderLineTableId, END_CUSTOMER_REFERENCE_COL);
 		CustomColumnService.newInstanceForUnitTesting();
 
 		countryDE = createCountry("DE", "@A1@ @CO@");
@@ -185,12 +185,12 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 	}
 
 	@Test
-	void commissionTextPropagatedToOrderLine_descriptionStaysEmpty()
+	void endCustomerReferencePropagatedToOrderLine_descriptionStaysEmpty()
 	{
-		// Given: an OLCand that carries CT_CommissionText = "Muster"
+		// Given: an OLCand that carries EndCustomerReference = "Muster"
 		final DocumentLocation docLocation = createDocumentLocation(countryDE, "testAddr3");
 		final I_C_OLCand olCandRecord = newOLCandRecord(docLocation);
-		POJOWrapper.getWrapper(olCandRecord).setValue(COMMISSION_TEXT_COL, "Muster");
+		POJOWrapper.getWrapper(olCandRecord).setValue(END_CUSTOMER_REFERENCE_COL, "Muster");
 		saveRecord(olCandRecord);
 		final OLCand olCand = new OLCandFactory().toOLCand(olCandRecord);
 
@@ -199,15 +199,15 @@ class OLCandOrderFactoryCustomColumnPropagationTest
 		factory.addOLCand(olCand);
 		factory.closeCurrentOrderLine();
 
-		// Then: the order line carries the text in CT_CommissionText; it is not written into Description (the factory sets no Description, so the line's stays empty)
+		// Then: the order line carries the text in EndCustomerReference; it is not written into Description (the factory sets no Description, so the line's stays empty)
 		final I_C_OrderLine savedLine = POJOLookupMap.get()
 				.getFirstOnly(I_C_OrderLine.class, ol -> true);
 		Assertions.assertThat(savedLine).isNotNull();
-		Assertions.assertThat(POJOWrapper.getWrapper(savedLine).getValue(COMMISSION_TEXT_COL, Object.class))
-				.as("CT_CommissionText should have been propagated to C_OrderLine")
+		Assertions.assertThat(POJOWrapper.getWrapper(savedLine).getValue(END_CUSTOMER_REFERENCE_COL, Object.class))
+				.as("EndCustomerReference should have been propagated to C_OrderLine")
 				.isEqualTo("Muster");
 		Assertions.assertThat(savedLine.getDescription())
-				.as("the commission text must not be written into Description")
+				.as("the end customer reference must not be written into Description")
 				.isNullOrEmpty();
 	}
 

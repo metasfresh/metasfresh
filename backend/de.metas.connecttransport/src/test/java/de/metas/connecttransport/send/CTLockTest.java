@@ -5,7 +5,6 @@ import com.google.common.collect.ImmutableMap;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
-import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.reentry.CTReEntryReason;
@@ -71,7 +70,7 @@ public class CTLockTest
 		listener = new CTSendSuccessListener(new CTSendLookup(new CTSendRepository()), newSendService());
 
 		tour = newInstance(I_M_Tour.class);
-		tour.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+		tour.setTourType(X_CT_Send.CT_TOURTYPE_Night);
 		saveRecord(tour);
 		tourInstance = newInstance(I_M_Tour_Instance.class);
 		tourInstance.setM_Tour_ID(tour.getM_Tour_ID());
@@ -103,7 +102,7 @@ public class CTLockTest
 	{
 		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
 		final I_M_ShipmentSchedule schedule = newSchedule();
-		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1", send);
+		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-1", send);
 
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
@@ -125,10 +124,10 @@ public class CTLockTest
 		final I_CT_Send otherRunSend = newSend(true, X_CT_Send.CT_SENDSTATUS_S, P_INSTANCE_ID + 1);
 		final I_CT_Send otherTypeSend = newSend(true, X_CT_Send.CT_SENDSTATUS_S, P_INSTANCE_ID + 2);
 		final I_M_ShipmentSchedule otherRunSchedule = newSchedule();
-		final I_M_Delivery_Planning otherRun = newPlanning(otherRunSchedule, RUN_DATE.minusDays(1), X_CT_Send.CT_TOURTYPE_N, "KEY-OLD", otherRunSend);
+		final I_M_Delivery_Planning otherRun = newPlanning(otherRunSchedule, RUN_DATE.minusDays(1), X_CT_Send.CT_TOURTYPE_Night, "KEY-OLD", otherRunSend);
 		final I_M_ShipmentSchedule otherTypeSchedule = newSchedule();
-		final I_M_Delivery_Planning otherType = newPlanning(otherTypeSchedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_T, "KEY-DAY", otherTypeSend);
-		newPlanning(newSchedule(), RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-OWN", send);
+		final I_M_Delivery_Planning otherType = newPlanning(otherTypeSchedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_Day, "KEY-DAY", otherTypeSend);
+		newPlanning(newSchedule(), RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-OWN", send);
 
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
@@ -149,11 +148,11 @@ public class CTLockTest
 		final I_CT_Send finalSend = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
 		final I_CT_Send hourlySend = newSend(false, X_CT_Send.CT_SENDSTATUS_S, P_INSTANCE_ID + 1);
 		final I_M_ShipmentSchedule scheduleA = newSchedule();
-		final I_M_Delivery_Planning planningA = newPlanning(scheduleA, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-A", finalSend);
+		final I_M_Delivery_Planning planningA = newPlanning(scheduleA, RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-A", finalSend);
 		final I_M_ShipmentSchedule scheduleB = newSchedule();
-		final I_M_Delivery_Planning planningB = newPlanning(scheduleB, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-B", hourlySend);
+		final I_M_Delivery_Planning planningB = newPlanning(scheduleB, RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-B", hourlySend);
 		final I_M_ShipmentSchedule scheduleC = newSchedule();
-		final I_M_Delivery_Planning planningC = newPlanning(scheduleC, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-C");
+		final I_M_Delivery_Planning planningC = newPlanning(scheduleC, RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-C");
 
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
@@ -185,11 +184,11 @@ public class CTLockTest
 		final I_M_ShipmentSchedule finallySentSchedule = newSchedule();
 		finallySentSchedule.setIsCT_Locked(true);
 		saveRecord(finallySentSchedule);
-		final I_M_Delivery_Planning finallySent = newPlanning(finallySentSchedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1", reUpload);
+		final I_M_Delivery_Planning finallySent = newPlanning(finallySentSchedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-1", reUpload);
 		finallySent.setIsCT_FinalSent(true);
 		saveRecord(finallySent);
 		final I_M_ShipmentSchedule lateSchedule = newSchedule();
-		final I_M_Delivery_Planning late = newPlanning(lateSchedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-2", reUpload);
+		final I_M_Delivery_Planning late = newPlanning(lateSchedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-2", reUpload);
 
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
@@ -211,7 +210,7 @@ public class CTLockTest
 	{
 		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
 		final I_M_ShipmentSchedule schedule = newSchedule();
-		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1", send);
+		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-1", send);
 		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())),
 				CTReEntryReason.BACKOFFICE_RELEASE);
@@ -229,7 +228,7 @@ public class CTLockTest
 	{
 		final I_CT_Send send = newSend(false, X_CT_Send.CT_SENDSTATUS_P);
 		final I_M_ShipmentSchedule schedule = newSchedule();
-		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1");
+		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-1");
 
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
@@ -248,7 +247,7 @@ public class CTLockTest
 	{
 		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
 		final I_M_ShipmentSchedule schedule = newSchedule();
-		newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1");
+		newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-1");
 
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(999), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
@@ -264,7 +263,7 @@ public class CTLockTest
 	public void secondCallback_isNoop()
 	{
 		newSend(true, X_CT_Send.CT_SENDSTATUS_P);
-		newPlanning(newSchedule(), RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1");
+		newPlanning(newSchedule(), RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-1");
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
 		SystemTime.setFixedTimeSource(NOW.plusSeconds(60).atZone(ZoneId.of("Europe/Berlin")));
@@ -279,7 +278,7 @@ public class CTLockTest
 	{
 		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_E);
 		final I_M_ShipmentSchedule schedule = newSchedule();
-		newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1");
+		newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-1");
 
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
@@ -297,7 +296,7 @@ public class CTLockTest
 	public void lateError_afterTheSuccessCommitted_keepsTheSuccess_noFailureNotice()
 	{
 		final I_CT_Send send = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
-		newPlanning(newSchedule(), RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1", send);
+		newPlanning(newSchedule(), RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-1", send);
 		final I_CT_Send readByTheErrorPath = InterfaceWrapperHelper.load(send.getCT_Send_ID(), I_CT_Send.class);
 		listener.onInvocationSuccess(PInstanceId.ofRepoId(P_INSTANCE_ID), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 		Mockito.clearInvocations(runLock);
@@ -343,32 +342,6 @@ public class CTLockTest
 	}
 
 	@Test
-	public void sendFinalNow_finalSent_tourAssigned_isNotOffered()
-	{
-		markFinallySent(newSchedule());
-		final I_CT_Tour ctTour = newInstance(I_CT_Tour.class);
-		ctTour.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
-		saveRecord(ctTour);
-
-		assertNotOffered(newFinalSendNow());
-	}
-
-	@Test
-	public void sendFinalNow_finalSent_otherInstancesTour_isNotOffered()
-	{
-		markFinallySent(newSchedule());
-		final I_M_Tour_Instance otherInstance = newInstance(I_M_Tour_Instance.class);
-		otherInstance.setM_Tour_ID(tour.getM_Tour_ID());
-		otherInstance.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE.minusDays(1)));
-		saveRecord(otherInstance);
-		final I_CT_Tour ctTour = newInstance(I_CT_Tour.class);
-		ctTour.setM_Tour_Instance_ID(otherInstance.getM_Tour_Instance_ID());
-		saveRecord(ctTour);
-
-		assertNotOffered(newFinalSendNow());
-	}
-
-	@Test
 	public void sendFinalNow_finalSent_pickingJobStarted_isNotOffered()
 	{
 		final I_M_ShipmentSchedule schedule = newSchedule();
@@ -408,7 +381,7 @@ public class CTLockTest
 	public void sendFinalNow_noFinalSentYet_pickingJobDoesNotBlock()
 	{
 		final I_M_ShipmentSchedule schedule = newSchedule();
-		newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1"); // sent hourly, not finally
+		newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-1"); // sent hourly, not finally
 		final I_M_Picking_Job_Line jobLine = newInstance(I_M_Picking_Job_Line.class);
 		jobLine.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
 		saveRecord(jobLine);
@@ -426,7 +399,7 @@ public class CTLockTest
 	{
 		tourInstance.setCT_FinalSentAt(Timestamp.from(NOW.minusSeconds(3600)));
 		saveRecord(tourInstance);
-		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_N, "KEY-1");
+		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-1");
 		planning.setIsCT_FinalSent(true);
 		saveRecord(planning);
 		schedule.setIsCT_Locked(true);
@@ -525,7 +498,7 @@ public class CTLockTest
 		send.setAD_PInstance_ID(pInstanceId);
 		send.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
 		send.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
-		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
 		send.setIsCT_Final(isFinal);
 		send.setCT_SendStatus(status);
 		saveRecord(send);

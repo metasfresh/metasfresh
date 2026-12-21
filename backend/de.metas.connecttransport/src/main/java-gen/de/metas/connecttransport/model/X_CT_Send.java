@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_CT_Send extends org.compiere.model.PO implements I_CT_Send, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -1273576785L;
+	private static final long serialVersionUID = -15775926L;
 
     /** Standard Constructor */
     public X_CT_Send (final Properties ctx, final int CT_Send_ID, @Nullable final String trxName)
@@ -139,14 +139,14 @@ public class X_CT_Send extends org.compiere.model.PO implements I_CT_Send, org.c
 	}
 
 	/** 
-	 * CT_TourType AD_Reference_ID=542162
-	 * Reference name: CT Tour Type
+	 * CT_TourType AD_Reference_ID=542170
+	 * Reference name: TourType
 	 */
-	public static final int CT_TOURTYPE_AD_Reference_ID=542162;
-	/** N = N */
-	public static final String CT_TOURTYPE_N = "N";
-	/** T = T */
-	public static final String CT_TOURTYPE_T = "T";
+	public static final int CT_TOURTYPE_AD_Reference_ID=542170;
+	/** Night = N */
+	public static final String CT_TOURTYPE_Night = "N";
+	/** Day = T */
+	public static final String CT_TOURTYPE_Day = "T";
 	@Override
 	public void setCT_TourType (final @Nullable java.lang.String CT_TourType)
 	{

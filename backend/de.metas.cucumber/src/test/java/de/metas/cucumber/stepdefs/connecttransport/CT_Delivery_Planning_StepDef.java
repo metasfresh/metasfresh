@@ -31,12 +31,9 @@ public class CT_Delivery_Planning_StepDef
 			I_M_Delivery_Planning.COLUMNNAME_CT_StopKey,
 			I_M_Delivery_Planning.COLUMNNAME_CT_TourType,
 			I_M_Delivery_Planning.COLUMNNAME_CT_Status,
-			I_M_Delivery_Planning.COLUMNNAME_CT_ResultText,
 			I_M_Delivery_Planning.COLUMNNAME_CT_RunDate,
 			I_M_Delivery_Planning.COLUMNNAME_CT_DeliveryDate,
 			I_M_Delivery_Planning.COLUMNNAME_CT_ReEntryFromRunDate,
-			I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo,
-			I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID,
 			I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent,
 			I_M_Delivery_Planning.COLUMNNAME_PlannedLoadedQuantity);
 
@@ -50,10 +47,8 @@ public class CT_Delivery_Planning_StepDef
 	 * @cucumber.columns
 	 *   <b>M_Delivery_Planning_ID</b> — (required, identifier-ref) the planning<br>
 	 *   <b>CT_StopKey</b> — (optional, null-allowed) expected stop key, with the identifier of the delivery location, see {@link CTStopKeyExpectation}<br>
-	 *   <b>CT_TourType</b>, <b>CT_Status</b>, <b>CT_ResultText</b> — (optional, null-allowed) expected tour type, status and result text<br>
+	 *   <b>CT_TourType</b>, <b>CT_Status</b> — (optional, null-allowed) expected tour type and status<br>
 	 *   <b>CT_RunDate</b>, <b>CT_DeliveryDate</b>, <b>CT_ReEntryFromRunDate</b> — (optional, null-allowed) expected dates ({@code yyyy-MM-dd})<br>
-	 *   <b>CT_StopSeqNo</b> — (optional, null-allowed) expected stop sequence number; {@code null} asserts none (0)<br>
-	 *   <b>CT_Tour_ID</b> — (optional) only {@code null}: asserts that the planning has no Connect-Transport tour<br>
 	 *   <b>IsCT_FinalSent</b> — (optional) expected flag "sent with the final Connect-Transport send"<br>
 	 *   <b>PlannedLoadedQuantity</b> — (optional) expected planned quantity, compared by value<br>
 	 * @cucumber.depends StepDefData: M_Delivery_Planning_StepDefData, C_BPartner_Location_StepDefData
@@ -82,18 +77,9 @@ public class CT_Delivery_Planning_StepDef
 						.isEqualTo(CTStopKeyExpectation.resolve(expected, bpartnerLocationTable).orElse(null)));
 		assertNullableString(row, I_M_Delivery_Planning.COLUMNNAME_CT_TourType, planning.getCT_TourType(), softly);
 		assertNullableString(row, I_M_Delivery_Planning.COLUMNNAME_CT_Status, planning.getCT_Status(), softly);
-		assertNullableString(row, I_M_Delivery_Planning.COLUMNNAME_CT_ResultText, planning.getCT_ResultText(), softly);
 		assertNullableDate(row, I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, planning.getCT_RunDate(), softly);
 		assertNullableDate(row, I_M_Delivery_Planning.COLUMNNAME_CT_DeliveryDate, planning.getCT_DeliveryDate(), softly);
 		assertNullableDate(row, I_M_Delivery_Planning.COLUMNNAME_CT_ReEntryFromRunDate, planning.getCT_ReEntryFromRunDate(), softly);
-		row.getAsOptionalString(I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo)
-				.ifPresent(expected -> softly.assertThat(planning.getCT_StopSeqNo()).as(I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo)
-						.isEqualTo(Optional.ofNullable(DataTableUtil.nullToken2Null(expected)).map(Integer::parseInt).orElse(0)));
-		row.getAsOptionalString(I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID)
-				.ifPresent(expected -> {
-					softly.assertThat(DataTableUtil.nullToken2Null(expected)).as("only null is supported for " + I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID).isNull();
-					softly.assertThat(planning.getCT_Tour_ID()).as(I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID).isLessThanOrEqualTo(0);
-				});
 		row.getAsOptionalBoolean(I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent)
 				.ifPresent(expected -> softly.assertThat(planning.isCT_FinalSent()).as(I_M_Delivery_Planning.COLUMNNAME_IsCT_FinalSent).isEqualTo(expected));
 		row.getAsOptionalBigDecimal(I_M_Delivery_Planning.COLUMNNAME_PlannedLoadedQuantity)

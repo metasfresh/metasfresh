@@ -1030,7 +1030,7 @@ public class C_Order_StepDef
 	 *   <li>{@code C_DocType_ID} (optional) — identifier of the expected {@code C_DocType} of the order itself; unlike {@code DocBaseType},
 	 *       it does not fall back to {@code C_DocTypeTarget_ID}, so it detects an order that was completed without its {@code C_DocType_ID}</li>
 	 *   <li>{@code IsApproved} (optional) — expected approval flag</li>
-	 *   <li>{@code CT_TourType} (optional) — expected Connect-Transport tour-type override</li>
+	 *   <li>{@code TourType} (optional) — expected tour-type override of the order</li>
 	 * </ul>
 	 */
 	@And("validate the created orders")
@@ -1063,7 +1063,7 @@ public class C_Order_StepDef
 	 *       {@code C_DocTypeTarget_ID}/{@code C_BPartner_ID} at creation re-derives it from the doc type's
 	 *       {@code DocumentNote} ({@code C_Order} model interceptor {@code updateDescriptionFromDocType}), so
 	 *       a value set at creation time is silently overwritten before the insert.</li>
-	 *   <li>{@code CT_TourType} – Connect-Transport tour-type override of the order ({@code N} Nachttour, {@code T} Tagtour)</li>
+	 *   <li>{@code TourType} – tour-type override of the order ({@code N} night tour, {@code T} day tour)</li>
 	 * </ul>
 	 *
 	 * <p>Example:
@@ -1121,8 +1121,8 @@ public class C_Order_StepDef
 				.ifPresent(order::setPOReference);
 		tableRow.getAsOptionalString(I_C_Order.COLUMNNAME_DescriptionBottom)
 				.ifPresent(order::setDescriptionBottom);
-		tableRow.getAsOptionalString(I_C_Order.COLUMNNAME_CT_TourType)
-				.ifPresent(order::setCT_TourType);
+		tableRow.getAsOptionalString(I_C_Order.COLUMNNAME_TourType)
+				.ifPresent(order::setTourType);
 		saveRecord(order);
 
 		orderTable.putOrReplace(tableRow.getAsIdentifier(), order);
@@ -1215,8 +1215,8 @@ public class C_Order_StepDef
 		final SoftAssertions softly = new SoftAssertions();
 		final OrgId orgId = OrgId.ofRepoId(order.getAD_Org_ID());
 
-		row.getAsOptionalString(I_C_Order.COLUMNNAME_CT_TourType)
-				.ifPresent(tourType -> softly.assertThat(order.getCT_TourType()).as("CT_TourType for Identifier=%s", identifierStr).isEqualTo(tourType));
+		row.getAsOptionalString(I_C_Order.COLUMNNAME_TourType)
+				.ifPresent(tourType -> softly.assertThat(order.getTourType()).as("TourType for Identifier=%s", identifierStr).isEqualTo(tourType));
 
 		row.getAsOptionalIdentifier(COLUMNNAME_C_BPartner_ID)
 				.ifPresent(bpartnerIdentifier -> {

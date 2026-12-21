@@ -118,7 +118,7 @@ public class CTScheduleSelectorTest
 		warehouse = newInstance(I_M_Warehouse.class);
 		warehouse.setValue("DEPOT");
 		warehouse.setName("Depot");
-		warehouse.setCT_PlaceId("DEPOT-1");
+		warehouse.setCarrierPlaceId("DEPOT-1");
 		saveRecord(warehouse);
 
 		final I_M_Product_Category category = newInstance(I_M_Product_Category.class);
@@ -478,7 +478,7 @@ public class CTScheduleSelectorTest
 	@Test
 	public void orderTourTypeOverride_winsOverLocation()
 	{
-		schedule().locationTourType(X_M_Delivery_Planning.CT_TOURTYPE_N).orderTourType(X_M_Delivery_Planning.CT_TOURTYPE_T);
+		schedule().locationTourType(X_M_Delivery_Planning.CT_TOURTYPE_Night).orderTourType(X_M_Delivery_Planning.CT_TOURTYPE_Day);
 
 		assertThat(select(CTTourType.NIGHT).getSelected()).isEmpty();
 		assertThat(select(CTTourType.DAY).getSelected()).hasSize(1);
@@ -487,7 +487,7 @@ public class CTScheduleSelectorTest
 	@Test
 	public void noOrderOverride_locationTourTypeUsed()
 	{
-		schedule().locationTourType(X_M_Delivery_Planning.CT_TOURTYPE_T);
+		schedule().locationTourType(X_M_Delivery_Planning.CT_TOURTYPE_Day);
 
 		assertThat(select(CTTourType.NIGHT).getSelected()).isEmpty();
 		assertThat(select(CTTourType.DAY).getSelected()).hasSize(1);
@@ -516,7 +516,7 @@ public class CTScheduleSelectorTest
 	@Test
 	public void orderTourTypeOnly_notListedAsWithoutTourType()
 	{
-		schedule().locationTourType(null).orderTourType(X_M_Delivery_Planning.CT_TOURTYPE_T);
+		schedule().locationTourType(null).orderTourType(X_M_Delivery_Planning.CT_TOURTYPE_Day);
 
 		assertThat(select(CTTourType.NIGHT).getWithoutTourType()).isEmpty();
 	}
@@ -608,7 +608,7 @@ public class CTScheduleSelectorTest
 		assertThat(plannings.get(third.id()).getM_Delivery_Planning_ID()).isEqualTo(newestOfThird.getM_Delivery_Planning_ID());
 	}
 
-	/** The lines of several schedules in the order asked for; a schedule whose warehouse has no CT_PlaceId has none. */
+	/** The lines of several schedules in the order asked for; a schedule whose warehouse has no CarrierPlaceId has none. */
 	@Test
 	public void getLines_ofSeveralSchedules_inTheGivenOrder_withoutTheOneWithoutPlaceId()
 	{
@@ -654,7 +654,7 @@ public class CTScheduleSelectorTest
 		final I_M_Shipper shipper = newInstance(I_M_Shipper.class);
 		shipper.setAD_Org_ID(orgId.getRepoId());
 		shipper.setName("Shipper" + ctEnabled);
-		shipper.setIsCT_Enabled(ctEnabled);
+		shipper.setShipperGateway(ctEnabled ? CTShipperGateway.ID.toJson() : null);
 		shipper.setIsCreateDeliveryPlanning(false);
 		saveRecord(shipper);
 		return shipper;
@@ -694,7 +694,7 @@ public class CTScheduleSelectorTest
 		private final I_C_BPartner_Location location = newInstance(I_C_BPartner_Location.class);
 		private final I_C_Order order = newInstance(I_C_Order.class);
 		private final I_C_Location cLocation = newCLocation();
-		private String locationTourType = X_M_Delivery_Planning.CT_TOURTYPE_N;
+		private String locationTourType = X_M_Delivery_Planning.CT_TOURTYPE_Night;
 		private boolean addressAllowed = true;
 		private String orderTourType;
 		private I_M_Shipper shipper = ctShipper;
@@ -751,7 +751,7 @@ public class CTScheduleSelectorTest
 
 			order.setAD_Org_ID(orgId.getRepoId());
 			order.setDocumentNo("ORD-1");
-			order.setCT_TourType(orderTourType);
+			order.setTourType(orderTourType);
 			order.setC_BPartner_ID(bpartner.getC_BPartner_ID());
 			order.setC_BPartner_Location_ID(location.getC_BPartner_Location_ID());
 			order.setC_BPartner_Location_Value_ID(cLocation.getC_Location_ID());

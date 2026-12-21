@@ -313,7 +313,7 @@ public class CTReEntryNightlyTest
 		f.planning.setCT_RunDate(TimeUtil.asTimestamp(X));
 		saveRecord(f.planning);
 		final I_M_Tour dayTour = newInstance(I_M_Tour.class);
-		dayTour.setCT_TourType(CTTourType.DAY.getCode());
+		dayTour.setTourType(CTTourType.DAY.getCode());
 		saveRecord(dayTour);
 		final I_M_Tour_Instance run = newInstance(I_M_Tour_Instance.class);
 		run.setM_Tour_ID(dayTour.getM_Tour_ID());

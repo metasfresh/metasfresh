@@ -8,10 +8,13 @@ import de.metas.JsonObjectMapperHolder;
 import de.metas.common.rest_api.v2.JsonError;
 import de.metas.common.rest_api.v2.JsonErrorItem;
 import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.lock.CTLockService;
 import de.metas.connecttransport.model.I_CT_BPartner_DeliveryDay;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
-import de.metas.connecttransport.model.I_CT_Tour;
+import de.metas.connecttransport.send.CTShipperGateway;
+import de.metas.connecttransport.send.CTStopJsonMapper;
+import de.metas.order.OrderId;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTSendDueResult;
 import de.metas.connecttransport.send.CTSendId;
@@ -170,9 +173,9 @@ public class CT_Send_StepDef
 
 	/**
 	 * Removes the Connect-Transport state of earlier scenarios (this feature on a re-run, or a failed run), so that the selection of a run
-	 * only sees the records of this scenario: every shipper is switched off for Connect-Transport, the tours lose their tour type,
-	 * the delivery plannings that carry CT data are deactivated and forget their {@code CT_Send}, all {@code CT_Tour}, {@code CT_Send_Planning} and {@code CT_Send} rows are deleted and
-	 * the scripted-export config sysconfig is emptied. Put it at the start of the {@code Background}.
+	 * only sees the records of this scenario: every Connect-Transport shipper loses its gateway, the tours lose their tour type,
+	 * the delivery plannings that carry CT data are deactivated and forget their {@code CT_Send}, all {@code CT_Send_Planning} and {@code CT_Send} rows are deleted and
+	 * the scripted-export config and drop-off permission sysconfigs are emptied. Put it at the start of the {@code Background}.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
@@ -184,17 +187,17 @@ public class CT_Send_StepDef
 	public void cleanLeftoverState()
 	{
 		queryBL.createQueryBuilder(I_M_Shipper.class)
-				.addEqualsFilter(I_M_Shipper.COLUMNNAME_IsCT_Enabled, true)
+				.addEqualsFilter(I_M_Shipper.COLUMNNAME_ShipperGateway, CTShipperGateway.ID.toJson())
 				.create()
 				.updateDirectly()
-				.addSetColumnValue(I_M_Shipper.COLUMNNAME_IsCT_Enabled, false)
+				.addSetColumnValue(I_M_Shipper.COLUMNNAME_ShipperGateway, null)
 				.execute();
 
 		queryBL.createQueryBuilder(I_M_Tour.class)
-				.addNotNull(I_M_Tour.COLUMNNAME_CT_TourType)
+				.addNotNull(I_M_Tour.COLUMNNAME_TourType)
 				.create()
 				.updateDirectly()
-				.addSetColumnValue(I_M_Tour.COLUMNNAME_CT_TourType, null)
+				.addSetColumnValue(I_M_Tour.COLUMNNAME_TourType, null)
 				.execute();
 
 		final ICompositeQueryFilter<I_M_Delivery_Planning> carriesCTData = queryBL.createCompositeQueryFilter(I_M_Delivery_Planning.class)
@@ -208,7 +211,6 @@ public class CT_Send_StepDef
 				.create()
 				.updateDirectly()
 				.addSetColumnValue(I_M_Delivery_Planning.COLUMNNAME_IsActive, false)
-				.addSetColumnValue(I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID, null)
 				.execute();
 
 		// a planning remembers the CT_Send that keyed it (FK), so it must let go before the sends are deleted
@@ -219,11 +221,11 @@ public class CT_Send_StepDef
 				.addSetColumnValue(I_M_Delivery_Planning.COLUMNNAME_CT_Send_ID, null)
 				.execute();
 
-		queryBL.createQueryBuilder(I_CT_Tour.class).create().deleteDirectly();
 		queryBL.createQueryBuilder(I_CT_Send_Planning.class).create().deleteDirectly(); // the sends' snapshots reference the sends (FK)
 		queryBL.createQueryBuilder(I_CT_Send.class).create().deleteDirectly();
 
 		sysConfigBL.setValue(SYSCONFIG_ScriptedExportConfigId, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
+		sysConfigBL.setValue(CTStopJsonMapper.SYSCONFIG_DropOffPermissionText, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		issueIdBaseline = queryBL.createQueryBuilder(I_AD_Issue.class).create().maxInt(I_AD_Issue.COLUMNNAME_AD_Issue_ID);
 		lastReportedSendId = 0;
 	}
@@ -372,7 +374,7 @@ public class CT_Send_StepDef
 	{
 		final List<I_M_Shipper> shippers = queryBL.createQueryBuilder(I_M_Shipper.class)
 				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Shipper.COLUMNNAME_IsCT_Enabled, true)
+				.addEqualsFilter(I_M_Shipper.COLUMNNAME_ShipperGateway, CTShipperGateway.ID.toJson())
 				.orderBy(I_M_Shipper.COLUMNNAME_M_Shipper_ID)
 				.create()
 				.list();
@@ -881,21 +883,23 @@ public class CT_Send_StepDef
 	}
 
 	/**
-	 * Creates a {@code CT_Tour} under the tour instance of a send (what Connect-Transport's tour assignment does).
+	 * Asserts whether the sales order is Connect-Transport relevant: a planning of one of its schedules was in the file of a send, so the
+	 * back-office may release it.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
 	 * <pre>{@code
-	 * And CT: a CT_Tour exists under the tour instance of send finalN
+	 * Then CT: the order order1 is Connect-Transport relevant
+	 * Then CT: the order copy is not Connect-Transport relevant
 	 * }</pre>
 	 */
-	@Given("^CT: a CT_Tour exists under the tour instance of send (\\S+)$")
-	public void createCTTour(@NonNull final String sendIdentifier)
+	@Then("^CT: the order (\\S+) is (not )?Connect-Transport relevant$")
+	public void orderIsCTRelevant(@NonNull final String orderIdentifier, final String not)
 	{
-		final I_CT_Tour tour = InterfaceWrapperHelper.newInstance(I_CT_Tour.class);
-		tour.setM_Tour_Instance_ID(ctSendTable.get(sendIdentifier).getM_Tour_Instance_ID());
-		tour.setCT_TourRef("2026-12-02-Tour-21");
-		InterfaceWrapperHelper.saveRecord(tour);
+		final OrderId orderId = OrderId.ofRepoId(orderTable.get(orderIdentifier).getC_Order_ID());
+		assertThat(SpringContextHolder.instance.getBean(CTLockService.class).hasCTRelevantSchedule(orderId))
+				.as("order %s is Connect-Transport relevant", orderIdentifier)
+				.isEqualTo(not == null);
 	}
 
 	// ------------------------------------------------------------------------------------------------------------

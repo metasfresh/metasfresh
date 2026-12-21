@@ -12,7 +12,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Notifies once per run when its final send has not succeeded before the deadline ({@code cut-off + CT_FinalSendDeadlineMin}):
+ * Notifies once per run when its final send has not succeeded before the deadline (order cut-off time + {@link CTRunCalendar#SYSCONFIG_FinalSendDeadlineMinutes}):
  * the run exists (its tour instance), has no {@code CT_FinalSentAt}, and the deadline has passed.
  * <p>
  * The deadline is the shipper's, so the notified runs are remembered per shipper, run date and tour type (tour instances themselves

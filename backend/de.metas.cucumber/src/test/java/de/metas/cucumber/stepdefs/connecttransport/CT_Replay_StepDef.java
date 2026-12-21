@@ -8,7 +8,9 @@ import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.send.CTRunCalendar;
 import de.metas.connecttransport.send.CTSendId;
 import de.metas.connecttransport.send.CTSendService;
+import de.metas.connecttransport.send.CTShipperGateway;
 import de.metas.connecttransport.send.CTStopBuilder;
+import de.metas.connecttransport.send.CTStopJsonMapper;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDef;
@@ -275,16 +277,13 @@ public class CT_Replay_StepDef
 				.filter(text -> !text.isEmpty())
 				.findFirst()
 				.orElse(null);
-		final List<String> columns = new ArrayList<>(Arrays.asList("Identifier", "IsCT_Enabled", "CT_SendStartTime", "CT_CutOffTime", "CT_FinalSendDelayMin", "CT_FinalSendRetryMin", "CT_FinalSendDeadlineMin"));
-		final List<String> values = new ArrayList<>(Arrays.asList(SHIPPER, "Y", "06:30", "14:30", "10", "5", "60"));
-		if (agreementText != null)
-		{
-			columns.add("CT_DeliveryAgreementText");
-			values.add(agreementText);
-		}
-		shipperStepDef.updateShipper(table(columns, values));
+		shipperStepDef.updateShipper(table(
+				columns("Identifier", "ShipperGateway", "OrderTransmissionStartTime", "OrderCutOffTime"),
+				values(SHIPPER, CTShipperGateway.ID.toJson(), "06:30", "14:30")));
+		// Z_ASG is the same text for every delivery stop: the drop-off permission sysconfig
+		sysConfigBL.setValue(CTStopJsonMapper.SYSCONFIG_DropOffPermissionText, agreementText != null ? agreementText : "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 
-		tourStepDef.metasfresh_contains_M_Tours(tableOfRows(columns("Identifier", "CT_TourType"), ImmutableList.of(values(NIGHT_TOUR, "N"), values(DAY_TOUR, "T"))));
+		tourStepDef.metasfresh_contains_M_Tours(tableOfRows(columns("Identifier", "TourType"), ImmutableList.of(values(NIGHT_TOUR, "N"), values(DAY_TOUR, "T"))));
 	}
 
 	/** @return the warehouse identifier by depot place id ({@code A_PLACE_ID}) */
@@ -301,7 +300,7 @@ public class CT_Replay_StepDef
 				identifier = "depot_" + placeId;
 				identifierByPlaceId.put(placeId, identifier);
 
-				warehouseStepDef.create_M_Warehouse(table(columns("Identifier", "CT_PlaceId"), values(identifier, placeId)));
+				warehouseStepDef.create_M_Warehouse(table(columns("Identifier", "CarrierPlaceId"), values(identifier, placeId)));
 
 				final I_C_Location location = InterfaceWrapperHelper.newInstance(I_C_Location.class);
 				location.setC_Country_ID(StepDefConstants.COUNTRY_ID.getRepoId());
@@ -449,7 +448,7 @@ public class CT_Replay_StepDef
 			// the price is printed in ITEM_DESCRIPTION for the customers that have a price there
 			final boolean isPriceInItemText = rows.stream().anyMatch(row -> row.getItem().getPrice() != null);
 			final I_C_BPartner customer = bpartnerTable.get(customerIdentifier(customerNo));
-			customer.setIsCT_PriceInItemText(isPriceInItemText);
+			customer.setIsShipmentPricePrinted(isPriceInItemText);
 			bpartnerDAO.save(customer);
 
 			// one ship-to location per delivery address (Z_PLACE_ID) of the customer
@@ -491,7 +490,7 @@ public class CT_Replay_StepDef
 		final List<String> columns = new ArrayList<>(Arrays.asList("C_BPartner_Location_ID", "IsCT_DeliveryAllowed", "CT_TourType"));
 		final List<String> values = new ArrayList<>(Arrays.asList(locationIdentifier, "Y", first.getTourType()));
 		addIfNotBlank(columns, values, "EMail", firstNotBlank(rows, "Z_EMAIL"));
-		addIfNotBlank(columns, values, "CT_DriverNote", firstNotBlank(rows, "Z_ORDER_REMARK"));
+		addIfNotBlank(columns, values, "DeliveryInfo", firstNotBlank(rows, "Z_ORDER_REMARK"));
 		bpartnerLocationStepDef.update_C_BPartner_Location(table(columns, values));
 	}
 
@@ -538,7 +537,7 @@ public class CT_Replay_StepDef
 		lineNo = 0;
 		for (final List<Row> rows : rowsByOrder.values())
 		{
-			orderStepDef.update_order(table(columns("C_Order_ID", "CT_TourType"), values("replayOrder" + (++orderNo), rows.get(0).getTourType())));
+			orderStepDef.update_order(table(columns("C_Order_ID", "TourType"), values("replayOrder" + (++orderNo), rows.get(0).getTourType())));
 			for (final Row row : rows)
 			{
 				lineNo++;
@@ -546,8 +545,8 @@ public class CT_Replay_StepDef
 				if (commissionText != null && !commissionText.trim().isEmpty())
 				{
 					final I_C_OrderLine orderLine = orderLineTable.get("replayLine" + lineNo);
-					// CT_CommissionText is not part of the generated model; the CT JSON mapper reads it by column name, too
-					InterfaceWrapperHelper.setValue(orderLine, "CT_CommissionText", commissionText.trim());
+					// EndCustomerReference is not part of the generated model; the CT JSON mapper reads it by column name, too
+					InterfaceWrapperHelper.setValue(orderLine, CTStopJsonMapper.COLUMNNAME_C_OrderLine_EndCustomerReference, commissionText.trim());
 					orderDAO.save(orderLine);
 				}
 			}

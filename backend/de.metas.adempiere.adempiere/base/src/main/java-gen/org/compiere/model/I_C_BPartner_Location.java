@@ -282,54 +282,6 @@ public interface I_C_BPartner_Location
 	String COLUMNNAME_C_SalesRegion_ID = "C_SalesRegion_ID";
 
 	/**
-	 * Set CT driver note.
-	 * Note for the driver about this delivery location.
-	 *
-	 * <br>Type: String
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setCT_DriverNote (@Nullable java.lang.String CT_DriverNote);
-
-	/**
-	 * Get CT driver note.
-	 * Note for the driver about this delivery location.
-	 *
-	 * <br>Type: String
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	@Nullable java.lang.String getCT_DriverNote();
-
-	ModelColumn<I_C_BPartner_Location, Object> COLUMN_CT_DriverNote = new ModelColumn<>(I_C_BPartner_Location.class, "CT_DriverNote", null);
-	String COLUMNNAME_CT_DriverNote = "CT_DriverNote";
-
-	/**
-	 * Set CT tour notification e-mail.
-	 * E-mail address for the tour notification of this delivery location;
- takes precedence over the location e-mail and the invoice e-mail.
-	 *
-	 * <br>Type: String
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setCT_TourNotificationEMail (@Nullable java.lang.String CT_TourNotificationEMail);
-
-	/**
-	 * Get CT tour notification e-mail.
-	 * E-mail address for the tour notification of this delivery location;
- takes precedence over the location e-mail and the invoice e-mail.
-	 *
-	 * <br>Type: String
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	@Nullable java.lang.String getCT_TourNotificationEMail();
-
-	ModelColumn<I_C_BPartner_Location, Object> COLUMN_CT_TourNotificationEMail = new ModelColumn<>(I_C_BPartner_Location.class, "CT_TourNotificationEMail", null);
-	String COLUMNNAME_CT_TourNotificationEMail = "CT_TourNotificationEMail";
-
-	/**
 	 * Set CT tour type.
 	 * Tour type (night tour or day tour) in Connect-Transport.
 	 *
@@ -351,6 +303,27 @@ public interface I_C_BPartner_Location
 
 	ModelColumn<I_C_BPartner_Location, Object> COLUMN_CT_TourType = new ModelColumn<>(I_C_BPartner_Location.class, "CT_TourType", null);
 	String COLUMNNAME_CT_TourType = "CT_TourType";
+
+	/**
+	 * Set Delivery info.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setDeliveryInfo (@Nullable java.lang.String DeliveryInfo);
+
+	/**
+	 * Get Delivery info.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getDeliveryInfo();
+
+	ModelColumn<I_C_BPartner_Location, Object> COLUMN_DeliveryInfo = new ModelColumn<>(I_C_BPartner_Location.class, "DeliveryInfo", null);
+	String COLUMNNAME_DeliveryInfo = "DeliveryInfo";
 
 	/**
 	 * Set eMail.

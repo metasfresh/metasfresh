@@ -1,5 +1,6 @@
 package de.metas.connecttransport.reentry.process;
 
+import de.metas.connecttransport.send.CTShipperGateway;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.reentry.CTReEntryNightlyResult;
 import de.metas.connecttransport.reentry.CTReEntryNightlyService;
@@ -48,7 +49,7 @@ public class CT_ReEntryNightlyTest
 		final OrgId shipperOrgId = AdempiereTestHelper.createOrgWithTimeZone(ZoneId.of("Pacific/Kiritimati"));
 		final I_M_Shipper shipper = newInstance(I_M_Shipper.class);
 		shipper.setAD_Org_ID(shipperOrgId.getRepoId());
-		shipper.setIsCT_Enabled(true);
+		shipper.setShipperGateway(CTShipperGateway.ID.toJson());
 		saveRecord(shipper);
 		SystemTime.setFixedTimeSource(Instant.parse("2026-12-10T12:00:00Z").atZone(ZoneId.of("UTC")));
 

@@ -1143,29 +1143,6 @@ public interface I_C_Order
 	String COLUMNNAME_CreateNewFromProposal = "CreateNewFromProposal";
 
 	/**
-	 * Set CT tour type.
-	 * Tour type (night tour or day tour) in Connect-Transport.
-	 *
-	 * <br>Type: List
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setCT_TourType (@Nullable java.lang.String CT_TourType);
-
-	/**
-	 * Get CT tour type.
-	 * Tour type (night tour or day tour) in Connect-Transport.
-	 *
-	 * <br>Type: List
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	@Nullable java.lang.String getCT_TourType();
-
-	ModelColumn<I_C_Order, Object> COLUMN_CT_TourType = new ModelColumn<>(I_C_Order.class, "CT_TourType", null);
-	String COLUMNNAME_CT_TourType = "CT_TourType";
-
-	/**
 	 * Set Accounting Date.
 	 * Accounting Date
 	 *
@@ -1391,7 +1368,7 @@ public interface I_C_Order
 
 	/**
 	 * Set Process Batch.
-	 * Der zukünftige Status des Belegs
+	 * The targeted status of the document.
 	 *
 	 * <br>Type: Button
 	 * <br>Mandatory: true
@@ -1401,7 +1378,7 @@ public interface I_C_Order
 
 	/**
 	 * Get Process Batch.
-	 * Der zukünftige Status des Belegs
+	 * The targeted status of the document.
 	 *
 	 * <br>Type: Button
 	 * <br>Mandatory: true
@@ -2266,7 +2243,7 @@ public interface I_C_Order
 
 	/**
 	 * Set Reprint Order Checkup.
-	 * Controls whether the order checkup is reprinted when this order is reactivated.
+	 * Controls whether completing a reactivated order produces a new order checkup, or keeps the existing one. Work that has no order checkup yet still gets one printed.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -2276,7 +2253,7 @@ public interface I_C_Order
 
 	/**
 	 * Get Reprint Order Checkup.
-	 * Controls whether the order checkup is reprinted when this order is reactivated.
+	 * Controls whether completing a reactivated order produces a new order checkup, or keeps the existing one. Work that has no order checkup yet still gets one printed.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -3350,6 +3327,29 @@ public interface I_C_Order
 
 	ModelColumn<I_C_Order, Object> COLUMN_TotalLines = new ModelColumn<>(I_C_Order.class, "TotalLines", null);
 	String COLUMNNAME_TotalLines = "TotalLines";
+
+	/**
+	 * Set Tour type.
+	 * Type of the tour: day tour or night tour.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setTourType (@Nullable java.lang.String TourType);
+
+	/**
+	 * Get Tour type.
+	 * Type of the tour: day tour or night tour.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getTourType();
+
+	ModelColumn<I_C_Order, Object> COLUMN_TourType = new ModelColumn<>(I_C_Order.class, "TourType", null);
+	String COLUMNNAME_TourType = "TourType";
 
 	/**
 	 * Get Updated.

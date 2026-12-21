@@ -2,7 +2,6 @@ package de.metas.connecttransport.reentry;
 
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.model.I_CT_Send;
-import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTRunLock;
@@ -60,34 +59,7 @@ public class CTReEntryServiceTest
 		assertThat(planning.getCT_Send_ID()).as("a late success of the old send must not lock the released planning again").isLessThanOrEqualTo(0);
 		assertThat(planning.getCT_RunDate()).isNull();
 		assertThat(planning.getCT_DeliveryDate()).isNull();
-		assertThat(planning.getCT_Tour_ID()).isLessThanOrEqualTo(0);
-		assertThat(InterfaceWrapperHelper.isNull(planning, I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo)).isTrue();
-		assertThat(planning.getCT_ETA_Arrived()).isNull();
-		assertThat(planning.getCT_ETA_Done()).isNull();
-		assertThat(planning.getCT_AssignedReceivedAt()).isNull();
 		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
-	}
-
-	/** A re-entered planning starts without the result of its old run: result code, text and time, and the time of the last event. */
-	@ParameterizedTest
-	@EnumSource(CTReEntryReason.class)
-	public void reset_clearsTheResultOfTheOldRun(final CTReEntryReason reason)
-	{
-		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true));
-		final Timestamp ts = Timestamp.valueOf("2026-11-24 09:00:00");
-		planning.setCT_ResultCode("F");
-		planning.setCT_ResultText("customer not at home");
-		planning.setCT_ResultAt(ts);
-		planning.setCT_LastEventAt(ts);
-		saveRecord(planning);
-
-		service.reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), reason);
-
-		refresh(planning);
-		assertThat(planning.getCT_ResultCode()).isNull();
-		assertThat(planning.getCT_ResultText()).isNull();
-		assertThat(planning.getCT_ResultAt()).isNull();
-		assertThat(planning.getCT_LastEventAt()).isNull();
 	}
 
 	/**
@@ -144,7 +116,7 @@ public class CTReEntryServiceTest
 	public void reset_locksThePlanningsRun_beforeWriting(final CTReEntryReason reason)
 	{
 		final I_M_Tour tour = newInstance(I_M_Tour.class);
-		tour.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+		tour.setTourType(X_CT_Send.CT_TOURTYPE_Night);
 		saveRecord(tour);
 		final I_M_Tour_Instance run = newInstance(I_M_Tour_Instance.class);
 		run.setM_Tour_ID(tour.getM_Tour_ID());
@@ -152,7 +124,7 @@ public class CTReEntryServiceTest
 		saveRecord(run);
 		final I_M_ShipmentSchedule schedule = newSchedule(true);
 		final I_M_Delivery_Planning planning = newSentPlanning(schedule);
-		planning.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+		planning.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
 		saveRecord(planning);
 		Mockito.doAnswer(invocation -> {
 			refresh(planning);
@@ -179,13 +151,9 @@ public class CTReEntryServiceTest
 
 	private static I_M_Delivery_Planning newSentPlanning(final I_M_ShipmentSchedule schedule)
 	{
-		final I_CT_Tour ctTour = newInstance(I_CT_Tour.class);
-		saveRecord(ctTour);
-
 		final I_CT_Send ctSend = newInstance(I_CT_Send.class);
 		saveRecord(ctSend);
 
-		final Timestamp ts = Timestamp.valueOf("2026-11-23 10:00:00");
 		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);
 		planning.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
 		planning.setIsCT_FinalSent(true);
@@ -193,11 +161,6 @@ public class CTReEntryServiceTest
 		planning.setCT_Send_ID(ctSend.getCT_Send_ID());
 		planning.setCT_RunDate(Timestamp.valueOf(LocalDate.of(2026, 11, 23).atStartOfDay()));
 		planning.setCT_DeliveryDate(Timestamp.valueOf(LocalDate.of(2026, 11, 24).atStartOfDay()));
-		planning.setCT_Tour_ID(ctTour.getCT_Tour_ID());
-		planning.setCT_StopSeqNo(3);
-		planning.setCT_ETA_Arrived(ts);
-		planning.setCT_ETA_Done(ts);
-		planning.setCT_AssignedReceivedAt(ts);
 		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
 		saveRecord(planning);
 		return planning;

@@ -16,6 +16,8 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.service.ClientId;
+import org.adempiere.service.ISysConfigBL;
 import org.compiere.model.I_M_Shipper;
 
 import java.sql.Timestamp;
@@ -36,8 +38,9 @@ import java.util.stream.Collectors;
 /**
  * Decides which Connect-Transport send is due at a given time: whether a slot of a run is due.
  * <p>
- * Slots of a run day, configured on {@code M_Shipper} ({@code CT_SendStartTime}, {@code CT_CutOffTime}, {@code CT_FinalSendDelayMin},
- * {@code CT_FinalSendRetryMin}, {@code CT_FinalSendDeadlineMin}; the time columns are read as time of day):
+ * Slots of a run day, configured on {@code M_Shipper} ({@code OrderTransmissionStartTime}, {@code OrderCutOffTime}, read as time of day) and
+ * in the system configuration ({@link #SYSCONFIG_FinalSendDelayMinutes}, {@link #SYSCONFIG_FinalSendRetryMinutes},
+ * {@link #SYSCONFIG_FinalSendDeadlineMinutes}). A shipper without {@code OrderCutOffTime} is not scheduled: nothing is due for it.
  * <ul>
  * <li>hourly slots every hour from the send start time, strictly before the cut-off time; a slot is due from its start until the next slot starts
  * (or the cut-off is reached). It is due only if there is no non-final {@code CT_Send} of the same run date, tour type and slot start, in any status
@@ -45,7 +48,7 @@ import java.util.stream.Collectors;
  * and no {@code M_Tour_Instance.CT_FinalSentAt} (an early "send final now" ends the run's sends).</li>
  * <li>final slot at cut-off + final send delay. It is due only if the run has no final send in status S or P and the tour type has no
  * {@code M_Tour_Instance.CT_FinalSentAt} for the run date. After a failed (E) final send, a retry slot is due every
- * {@code CT_FinalSendRetryMin} until cut-off + {@code CT_FinalSendDeadlineMin} (inclusive).</li>
+ * final send retry minutes until cut-off + final send deadline minutes (inclusive).</li>
  * </ul>
  * Night tour (N) and day tour (T) run in the same slots, one {@link CTDueSend} per tour type. Nothing is due on Saturday, Sunday or a
  * {@code C_NonBusinessDay}. The run date is the local date in the <b>org time zone</b>.
@@ -57,9 +60,16 @@ import java.util.stream.Collectors;
 public class CTRunCalendar
 {
 	public static final AdMessageKey MSG_ShipperColumnNotSet = AdMessageKey.of("de.metas.connecttransport.ShipperColumnNotSet");
+	public static final String SYSCONFIG_FinalSendDelayMinutes = "de.metas.connecttransport.FinalSendDelayMinutes";
+	public static final String SYSCONFIG_FinalSendRetryMinutes = "de.metas.connecttransport.FinalSendRetryMinutes";
+	public static final String SYSCONFIG_FinalSendDeadlineMinutes = "de.metas.connecttransport.FinalSendDeadlineMinutes";
+	private static final int DEFAULT_FinalSendDelayMinutes = 10;
+	private static final int DEFAULT_FinalSendRetryMinutes = 5;
+	private static final int DEFAULT_FinalSendDeadlineMinutes = 60;
 
 	private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	private final ICalendarDAO calendarDAO = Services.get(ICalendarDAO.class);
+	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 
 	@NonNull private final CTFinalSends finalSends;
 	@NonNull private final CTSendRepository sendRepository;
@@ -105,7 +115,11 @@ public class CTRunCalendar
 			return Optional.empty();
 		}
 
-		final Slots slots = getSlots(shipper, runDate, zone);
+		final Slots slots = getSlots(shipper, runDate, zone).orElse(null);
+		if (slots == null)
+		{
+			return Optional.empty(); // shipper not scheduled
+		}
 		final LocalDate deliveryDate = getDeliveryDate(runDate, tourType, nonBusinessDays);
 
 		if (now.isBefore(slots.getStart()))
@@ -145,14 +159,19 @@ public class CTRunCalendar
 		return now.atZone(getOrgZone(loadShipper(shipperId))).toLocalDate();
 	}
 
-	/** @return {@code true} if {@code now} is after cut-off + {@code CT_FinalSendDeadlineMin} of the run date, i.e. no final-send retry will happen any more */
+	/**
+	 * @return {@code true} if {@code now} is after cut-off + final send deadline minutes of the run date, i.e. no final-send retry will happen any
+	 * more; {@code false} for a shipper that is not scheduled (no {@code OrderCutOffTime})
+	 */
 	public boolean isFinalSendDeadlinePassed(
 			@NonNull final ShipperId shipperId,
 			@NonNull final LocalDate runDate,
 			@NonNull final Instant now)
 	{
 		final I_M_Shipper shipper = loadShipper(shipperId);
-		return now.isAfter(getSlots(shipper, runDate, getOrgZone(shipper)).getFinalDeadline());
+		return getSlots(shipper, runDate, getOrgZone(shipper))
+				.map(slots -> now.isAfter(slots.getFinalDeadline()))
+				.orElse(false);
 	}
 
 	/**
@@ -166,11 +185,11 @@ public class CTRunCalendar
 
 	/**
 	 * @return the local date of {@code now} in the org time zone of the Connect-Transport shipper (the first active one with
-	 * {@code IsCT_Enabled}; the system time zone if there is none)
+	 * {@link CTShipperGateway}; the system time zone if there is none)
 	 */
 	public LocalDate getToday(@NonNull final Instant now)
 	{
-		final I_M_Shipper ctShipper = masterDataRepository.getFirstCTEnabledShipper().orElse(null);
+		final I_M_Shipper ctShipper = masterDataRepository.getFirstCTShipper().orElse(null);
 		final ZoneId zone = ctShipper != null ? getOrgZone(ctShipper) : SystemTime.zoneId();
 		return now.atZone(zone).toLocalDate();
 	}
@@ -220,16 +239,30 @@ public class CTRunCalendar
 		return masterDataRepository.getShipperOutOfTrx(shipperId);
 	}
 
-	private static Slots getSlots(final I_M_Shipper shipper, final LocalDate runDate, final ZoneId zone)
+	/** @return empty if the shipper has no {@code OrderCutOffTime}: it is not scheduled */
+	private Optional<Slots> getSlots(final I_M_Shipper shipper, final LocalDate runDate, final ZoneId zone)
 	{
-		final Instant cutOff = toInstant(runDate, timeOfDay(shipper.getCT_CutOffTime(), "CT_CutOffTime"), zone);
-		return Slots.builder()
-				.start(toInstant(runDate, timeOfDay(shipper.getCT_SendStartTime(), "CT_SendStartTime"), zone))
+		final Timestamp cutOffTime = shipper.getOrderCutOffTime();
+		if (cutOffTime == null)
+		{
+			return Optional.empty();
+		}
+
+		final ClientId clientId = ClientId.ofRepoId(shipper.getAD_Client_ID());
+		final OrgId orgId = OrgId.ofRepoIdOrAny(shipper.getAD_Org_ID());
+		final Instant cutOff = toInstant(runDate, cutOffTime.toLocalDateTime().toLocalTime(), zone);
+		return Optional.of(Slots.builder()
+				.start(toInstant(runDate, timeOfDay(shipper.getOrderTransmissionStartTime(), I_M_Shipper.COLUMNNAME_OrderTransmissionStartTime), zone))
 				.cutOff(cutOff)
-				.finalStart(cutOff.plus(Duration.ofMinutes(shipper.getCT_FinalSendDelayMin())))
-				.retryInterval(Duration.ofMinutes(Math.max(shipper.getCT_FinalSendRetryMin(), 0)))
-				.finalDeadline(cutOff.plus(Duration.ofMinutes(shipper.getCT_FinalSendDeadlineMin())))
-				.build();
+				.finalStart(cutOff.plus(Duration.ofMinutes(getMinutes(SYSCONFIG_FinalSendDelayMinutes, DEFAULT_FinalSendDelayMinutes, clientId, orgId))))
+				.retryInterval(Duration.ofMinutes(Math.max(getMinutes(SYSCONFIG_FinalSendRetryMinutes, DEFAULT_FinalSendRetryMinutes, clientId, orgId), 0)))
+				.finalDeadline(cutOff.plus(Duration.ofMinutes(getMinutes(SYSCONFIG_FinalSendDeadlineMinutes, DEFAULT_FinalSendDeadlineMinutes, clientId, orgId))))
+				.build());
+	}
+
+	private int getMinutes(final String sysConfigName, final int defaultValue, final ClientId clientId, final OrgId orgId)
+	{
+		return sysConfigBL.getIntValue(sysConfigName, defaultValue, clientId.getRepoId(), orgId.getRepoId());
 	}
 
 	private static LocalTime timeOfDay(final Timestamp timestamp, final String columnName)

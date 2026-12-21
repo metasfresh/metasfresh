@@ -16,7 +16,6 @@ import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.IMsgBL;
 import de.metas.i18n.TranslatableStrings;
 import de.metas.inout.ShipmentScheduleId;
-import de.metas.inoutcandidate.ShipmentScheduleRepository;
 import de.metas.inoutcandidate.api.IShipmentScheduleAllocDAO;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.api.IShipmentSchedulePA;
@@ -78,13 +77,12 @@ public class CTLockService
 	@NonNull private final CTReEntryService reEntryService;
 	@NonNull private final CommentsRepository commentsRepository;
 	@NonNull private final CTRunLock runLock;
-	@NonNull private final ShipmentScheduleRepository shipmentScheduleRepository;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 
-	/** @return {@code true} if the order has a shipment schedule that was ever put into a Connect-Transport file: only such an order can be released */
+	/** @return {@code true} if a shipment schedule of the order was ever in a Connect-Transport file: only such an order can be released */
 	public boolean hasCTRelevantSchedule(@NonNull final OrderId orderId)
 	{
-		return shipmentScheduleRepository.existsCTRelevantByOrderId(orderId);
+		return planningRepository.existsInAnyFileByOrderId(orderId);
 	}
 
 	/**

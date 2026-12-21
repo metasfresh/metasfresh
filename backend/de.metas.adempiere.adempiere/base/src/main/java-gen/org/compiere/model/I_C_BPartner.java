@@ -1685,29 +1685,6 @@ public interface I_C_BPartner
 	String COLUMNNAME_IsCreateDefaultPOReference = "IsCreateDefaultPOReference";
 
 	/**
-	 * Set CT price in item text.
-	 * The price is passed to Connect-Transport in the item text.
-	 *
-	 * <br>Type: YesNo
-	 * <br>Mandatory: true
-	 * <br>Virtual Column: false
-	 */
-	void setIsCT_PriceInItemText (boolean IsCT_PriceInItemText);
-
-	/**
-	 * Get CT price in item text.
-	 * The price is passed to Connect-Transport in the item text.
-	 *
-	 * <br>Type: YesNo
-	 * <br>Mandatory: true
-	 * <br>Virtual Column: false
-	 */
-	boolean isCT_PriceInItemText();
-
-	ModelColumn<I_C_BPartner, Object> COLUMN_IsCT_PriceInItemText = new ModelColumn<>(I_C_BPartner.class, "IsCT_PriceInItemText", null);
-	String COLUMNNAME_IsCT_PriceInItemText = "IsCT_PriceInItemText";
-
-	/**
 	 * Set Customer.
 	 * Indicates if this Business Partner is a Customer
 	 *
@@ -1953,7 +1930,8 @@ public interface I_C_BPartner
 	String COLUMNNAME_IsOneTime = "IsOneTime";
 
 	/**
-	 * Set Verpackungslizenzierung befreit.
+	 * Set Package Licensing Exempt.
+	 * Vendor is exempt from package licensing (pre-licensed)
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: false
@@ -1962,7 +1940,8 @@ public interface I_C_BPartner
 	void setIsPackageLicensingExempt (boolean IsPackageLicensingExempt);
 
 	/**
-	 * Get Verpackungslizenzierung befreit.
+	 * Get Package Licensing Exempt.
+	 * Vendor is exempt from package licensing (pre-licensed)
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: false

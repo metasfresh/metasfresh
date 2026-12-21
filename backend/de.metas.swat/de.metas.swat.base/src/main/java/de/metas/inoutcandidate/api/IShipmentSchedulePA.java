@@ -14,6 +14,7 @@ import de.metas.order.OrderId;
 import de.metas.order.OrderLineId;
 import de.metas.process.PInstanceId;
 import de.metas.product.ProductId;
+import de.metas.shipping.ShipperGatewayId;
 import de.metas.shipping.ShipperId;
 import de.metas.util.ISingletonService;
 import lombok.NonNull;
@@ -94,10 +95,10 @@ public interface IShipmentSchedulePA extends ISingletonService
 	List<I_M_ShipmentSchedule> retrieveActiveByOrderId(@NonNull OrderId orderId);
 
 	/**
-	 * @return the active, unprocessed, not closed schedules without delivery stop whose shipper is an active Connect-Transport shipper
-	 * ({@code IsCT_Enabled}), ordered by {@code M_ShipmentSchedule_ID}
+	 * @return the active, unprocessed, not closed schedules without delivery stop whose shipper is an active shipper with the given
+	 * {@code ShipperGateway}, ordered by {@code M_ShipmentSchedule_ID}
 	 */
-	List<I_M_ShipmentSchedule> retrieveOpenOfCTEnabledShippers();
+	List<I_M_ShipmentSchedule> retrieveOpenOfShipperGateway(@NonNull ShipperGatewayId shipperGatewayId);
 
 	Set<ShipmentScheduleId> retrieveUnprocessedIdsByOrderId(OrderId orderId);
 

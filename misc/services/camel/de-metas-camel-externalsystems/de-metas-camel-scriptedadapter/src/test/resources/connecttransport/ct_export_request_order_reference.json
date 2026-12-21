@@ -8,7 +8,7 @@
     "customerNo": "10010", "customerName": "Probe Reifen GmbH",
     "address1": "Beispielweg 10", "postal": "54321", "city": "Beispieldorf", "countryCode": "DE",
     "orderNos": ["7000010", "7000011"],
-    "priceInItemText": false,
+    "shipmentPricePrinted": false,
     "items": [
       { "shipmentScheduleId": 600010, "orderNo": "7000010", "orderReference": "PO-4711", "qty": 2, "productNo": "90000010", "productName": "205/55R16 91H SUMMER",
         "gtin": "4000000000103", "unitGrossWeightKg": 10, "spaceQty": 2 },

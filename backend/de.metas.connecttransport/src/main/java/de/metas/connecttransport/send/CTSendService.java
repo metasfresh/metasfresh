@@ -736,14 +736,12 @@ public class CTSendService
 	/** @return the ids of the plannings that carry a stop key after this send */
 	private Set<DeliveryPlanningId> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final CTSendId ctSendId)
 	{
-		final Timestamp now = SystemTime.asTimestamp();
 		final Timestamp runDate = TimeUtil.asTimestamp(dueSend.getRunDate());
 		final Set<DeliveryPlanningId> keyedPlanningIds = new LinkedHashSet<>();
 
 		// read once per send, inside the send transaction after the run's lock was taken (fresh state), not per stop item
 		final ImmutableList<ShipmentScheduleId> scheduleIds = getScheduleIds(stops);
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> plannings = planningEnsurer.ensureCurrentPlannings(scheduleIds);
-		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getShipmentSchedulesByIds(scheduleIds);
 
 		for (final CTStop stop : stops)
 		{
@@ -752,7 +750,7 @@ public class CTSendService
 				final I_M_Delivery_Planning planning = plannings.get(item.getShipmentScheduleId());
 				final DeliveryPlanningId planningId = DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID());
 
-				// a planning sent for another run (or whose stop changed) starts without tour
+				// a planning sent for another run (or whose stop changed) starts without the status of the old one
 				final boolean sentBefore = planning.getCT_StopKey() != null;
 				final boolean sameStop = sentBefore
 						&& stop.getKey().equals(planning.getCT_StopKey())
@@ -760,7 +758,6 @@ public class CTSendService
 				// a delivered planning is never reset (same guard as clearDroppedStops)
 				if (sentBefore && !sameStop && !X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()))
 				{
-					CTPlanningTourFields.clear(planning);
 					planning.setCT_Status(null);
 				}
 
@@ -768,7 +765,6 @@ public class CTSendService
 				planning.setCT_RunDate(runDate);
 				planning.setCT_DeliveryDate(TimeUtil.asTimestamp(stop.getDeliveryDate()));
 				planning.setCT_TourType(stop.getTourType().getCode());
-				planning.setCT_SentAt(now);
 				planning.setCT_Send_ID(ctSendId.getRepoId());
 				planning.setCT_ReEntryFromRunDate(null); // keyed again: whatever run it left before, it is in this one now
 				if (StringUtils.trimBlankToNull(planning.getCT_Status()) == null)
@@ -777,13 +773,6 @@ public class CTSendService
 				}
 				planningRepository.save(planning);
 				keyedPlanningIds.add(planningId);
-
-				final I_M_ShipmentSchedule schedule = schedules.get(item.getShipmentScheduleId());
-				if (!schedule.isCT_Relevant())
-				{
-					schedule.setIsCT_Relevant(true);
-					shipmentSchedulePA.save(schedule);
-				}
 			}
 		}
 		return keyedPlanningIds;
@@ -791,7 +780,7 @@ public class CTSendService
 
 	/**
 	 * Plannings of the same run date and tour type that carried a stop key before but are not in this snapshot lose all their
-	 * CT stop and tour fields. Delivered and finally sent plannings are never touched.
+	 * CT stop fields. Delivered and finally sent plannings are never touched.
 	 */
 	private void clearDroppedStops(final CTDueSend dueSend, final Set<DeliveryPlanningId> keyedPlanningIds)
 	{
@@ -801,17 +790,15 @@ public class CTSendService
 				.forEach(this::clearStop);
 	}
 
-	/** The planning leaves the run: it loses all its CT stop and tour fields. */
+	/** The planning leaves the run: it loses all its CT stop fields. */
 	private void clearStop(@NonNull final I_M_Delivery_Planning planning)
 	{
 		planning.setCT_StopKey(null);
 		planning.setCT_RunDate(null);
 		planning.setCT_DeliveryDate(null);
 		planning.setCT_TourType(null);
-		planning.setCT_SentAt(null);
 		planning.setCT_Send_ID(CTSendId.toRepoId(null));
 		planning.setCT_Status(null);
-		CTPlanningTourFields.clear(planning);
 		planningRepository.save(planning);
 	}
 

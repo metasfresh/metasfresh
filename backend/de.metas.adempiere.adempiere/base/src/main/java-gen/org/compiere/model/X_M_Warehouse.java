@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_M_Warehouse extends org.compiere.model.PO implements I_M_Warehouse, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1662508366L;
+	private static final long serialVersionUID = -147893774L;
 
     /** Standard Constructor */
     public X_M_Warehouse (final Properties ctx, final int M_Warehouse_ID, @Nullable final String trxName)
@@ -62,6 +62,18 @@ public class X_M_Warehouse extends org.compiere.model.PO implements I_M_Warehous
 	public int getC_Activity_ID() 
 	{
 		return get_ValueAsInt(COLUMNNAME_C_Activity_ID);
+	}
+
+	@Override
+	public void setCarrierPlaceId (final @Nullable java.lang.String CarrierPlaceId)
+	{
+		set_Value (COLUMNNAME_CarrierPlaceId, CarrierPlaceId);
+	}
+
+	@Override
+	public java.lang.String getCarrierPlaceId() 
+	{
+		return get_ValueAsString(COLUMNNAME_CarrierPlaceId);
 	}
 
 	@Override
@@ -119,18 +131,6 @@ public class X_M_Warehouse extends org.compiere.model.PO implements I_M_Warehous
 	public int getC_Location_ID() 
 	{
 		return get_ValueAsInt(COLUMNNAME_C_Location_ID);
-	}
-
-	@Override
-	public void setCT_PlaceId (final @Nullable java.lang.String CT_PlaceId)
-	{
-		set_Value (COLUMNNAME_CT_PlaceId, CT_PlaceId);
-	}
-
-	@Override
-	public java.lang.String getCT_PlaceId() 
-	{
-		return get_ValueAsString(COLUMNNAME_CT_PlaceId);
 	}
 
 	@Override

@@ -1,7 +1,7 @@
 -- Connect-Transport (CT): manual re-upload of a run after its final send (replaces the final re-send of "send final now").
 -- * process "Connect-Transport re-upload" on M_Tour_Instance: offered once the run has a successful final send (CT_FinalSentAt set);
 --   it ignores the lock and sends every open CT order of the run; the confirmation is the process dialog text (AD_Process.Description)
--- * M_Delivery_Planning.CT_ReEntryFromRunDate: the run date a planning left by a CT cancel / CT failure / back-office release;
+-- * M_Delivery_Planning.CT_ReEntryFromRunDate (Connect-Transport integration state: EntityType de.metas.connecttransport, force-included): the run date a planning left by a CT cancel / CT failure / back-office release;
 --   such a planning is not in a re-upload of that run (it goes with the next delivery day's run). Internal technical column, set and
 --   read by code only, hence no AD_Field (all Connect-Transport UI lives in the customer's own override windows)
 -- * "send final now" is not offered once the run is finally sent: reject message RunAlreadyFinallySent
@@ -19,7 +19,7 @@ SELECT public.db_alter_table('M_Delivery_Planning', 'ALTER TABLE public.M_Delive
 
 -- 2. Elements
 INSERT INTO AD_Element (AD_Element_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, ColumnName, Name, PrintName, Description, EntityType)
-VALUES (585719 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-09 22:00:00','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-09 22:00:00','YYYY-MM-DD HH24:MI:SS'), 100, 'CT_ReEntryFromRunDate', 'CT-Rückkehr aus Lauf', 'CT-Rückkehr aus Lauf', 'Laufdatum, aus dem der Auftrag durch Storno, Fehlschlag oder Freigabe herausgenommen wurde; keine weitere Übertragung dieses Laufs (stündlich, final, erneuter Upload) enthält ihn. Wird geleert, sobald ein späterer Lauf ihn enthält.', 'D');
+VALUES (585719 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-09 22:00:00','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-09 22:00:00','YYYY-MM-DD HH24:MI:SS'), 100, 'CT_ReEntryFromRunDate', 'CT-Rückkehr aus Lauf', 'CT-Rückkehr aus Lauf', 'Laufdatum, aus dem der Auftrag durch Storno, Fehlschlag oder Freigabe herausgenommen wurde; keine weitere Übertragung dieses Laufs (stündlich, final, erneuter Upload) enthält ihn. Wird geleert, sobald ein späterer Lauf ihn enthält.', 'de.metas.connecttransport');
 INSERT INTO AD_Element_Trl (AD_Language, AD_Element_ID, Name, PrintName, Description, Help, IsTranslated, AD_Client_ID, AD_Org_ID, Created, Createdby, Updated, UpdatedBy)
 SELECT l.AD_Language, t.AD_Element_ID, t.Name, t.PrintName, t.Description, t.Help, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.Createdby, t.Updated, t.UpdatedBy
 FROM AD_Language l, AD_Element t
@@ -35,13 +35,13 @@ INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive, Created,
                        AD_Table_ID, AD_Element_ID, ColumnName, AD_Reference_ID, AD_Reference_Value_ID, AD_Val_Rule_ID, FieldLength,
                        IsKey, IsParent, IsMandatory, IsUpdateable, IsAlwaysUpdateable, IsIdentifier, SeqNo,
                        IsSelectionColumn, IsTranslated, IsEncrypted, IsAllowLogging,
-                       DefaultValue, EntityType, PersonalDataCategory, Version)
+                       DefaultValue, EntityType, PersonalDataCategory, Version, IsForceIncludeInGeneratedModel)
 VALUES
 (593971 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-09 22:00:06','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-09 22:00:06','YYYY-MM-DD HH24:MI:SS'), 100,
      542259, 585719, 'CT_ReEntryFromRunDate', 15, NULL, NULL, 7,
      'N', 'N', 'N', 'Y', 'N', 'N', NULL,
      'N', 'N', 'N', 'Y',
-     NULL, 'D', 'NP', 0);
+     NULL, 'de.metas.connecttransport', 'NP', 0, 'Y');
 INSERT INTO AD_Column_Trl (AD_Language, AD_Column_ID, Name, IsTranslated, AD_Client_ID, AD_Org_ID, Created, Createdby, Updated, UpdatedBy, IsActive)
 SELECT l.AD_Language, t.AD_Column_ID, t.ColumnName, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.Createdby, t.Updated, t.UpdatedBy, 'Y'
 FROM AD_Language l, AD_Column t

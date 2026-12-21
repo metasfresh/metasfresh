@@ -41,7 +41,7 @@ import java.util.Set;
 
 /**
  * Repository Tables: M_Shipper
- * Repository Cluster: ShipperRepository, ShipperConfigRepository, CTMasterDataRepository (reads M_Shipper by id in transaction, also inactive ones)
+ * Repository Cluster: ShipperRepository, ShipperConfigRepository, CTMasterDataRepository (reads M_Shipper by id in transaction, also inactive ones, and by gateway)
  */
 @Repository
 public class ShipperRepository
@@ -88,14 +88,14 @@ public class ShipperRepository
 	/**
 	 * Read from the database, not from the cache.
 	 *
-	 * @return the active shippers with {@code IsCT_Enabled = Y} (Connect-Transport), ordered by {@code M_Shipper_ID}
+	 * @return the active shippers with the given {@code ShipperGateway}, ordered by {@code M_Shipper_ID}
 	 */
 	@NonNull
-	public ImmutableList<ShipperId> getCTEnabledShipperIds()
+	public ImmutableList<ShipperId> getActiveShipperIdsByGateway(@NonNull final ShipperGatewayId shipperGatewayId)
 	{
 		return ImmutableList.copyOf(queryBL.createQueryBuilder(I_M_Shipper.class)
 				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Shipper.COLUMNNAME_IsCT_Enabled, true)
+				.addEqualsFilter(I_M_Shipper.COLUMNNAME_ShipperGateway, shipperGatewayId.toJson())
 				.orderBy(I_M_Shipper.COLUMNNAME_M_Shipper_ID)
 				.create()
 				.listIds(ShipperId::ofRepoId));

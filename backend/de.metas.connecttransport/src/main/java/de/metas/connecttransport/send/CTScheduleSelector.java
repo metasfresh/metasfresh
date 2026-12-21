@@ -68,7 +68,7 @@ public class CTScheduleSelector
 		final ImmutableList.Builder<ShipmentScheduleId> withoutTourType = ImmutableList.builder();
 
 		// only schedules of Connect-Transport shippers are loaded; the (replaceable) shippingTypeFilter is still applied to the candidates
-		final List<I_M_ShipmentSchedule> candidates = shipmentSchedulePA.retrieveOpenOfCTEnabledShippers();
+		final List<I_M_ShipmentSchedule> candidates = shipmentSchedulePA.retrieveOpenOfShipperGateway(CTShipperGateway.ID);
 
 		// loaded once per send, not per schedule
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> currentPlannings = planningEnsurer.getCurrentPlannings(toIds(candidates));
@@ -121,7 +121,7 @@ public class CTScheduleSelector
 	 * The lines of the given schedules for the given run, without applying any selection condition. Loads the schedules and their master data
 	 * with one query per table.
 	 *
-	 * @return the lines by schedule, in the order of the given ids; a schedule whose warehouse has no {@code CT_PlaceId} is missing
+	 * @return the lines by schedule, in the order of the given ids; a schedule whose warehouse has no {@code M_Warehouse.CarrierPlaceId} is missing
 	 */
 	public ImmutableMap<ShipmentScheduleId, CTScheduleLine> getLines(@NonNull final Collection<ShipmentScheduleId> scheduleIds, @NonNull final CTDueSend dueSend)
 	{
@@ -199,7 +199,7 @@ public class CTScheduleSelector
 	private CTTourType getTourType(final I_M_ShipmentSchedule schedule, final MasterData masterData)
 	{
 		final I_C_Order order = masterData.getOrders().getOrNull(OrderId.ofRepoIdOrNull(schedule.getC_Order_ID()));
-		final String orderTourType = order != null ? StringUtils.trimBlankToNull(order.getCT_TourType()) : null;
+		final String orderTourType = order != null ? StringUtils.trimBlankToNull(order.getTourType()) : null;
 		if (orderTourType != null)
 		{
 			return CTTourType.ofCode(orderTourType);
@@ -211,7 +211,7 @@ public class CTScheduleSelector
 	}
 
 	/**
-	 * @return empty if the schedule's warehouse has no {@code CT_PlaceId}: the stop key needs the depot code, so the schedule is
+	 * @return empty if the schedule's warehouse has no {@code M_Warehouse.CarrierPlaceId}: the stop key needs the depot code, so the schedule is
 	 * excluded from the run instead of aborting the run for every other customer (the final send reports it).
 	 */
 	private Optional<CTScheduleLine> toLine(
@@ -227,11 +227,11 @@ public class CTScheduleSelector
 		final I_M_Product_Category category = masterData.getCategories().getOrNull(ProductCategoryId.ofRepoIdOrNull(product.getM_Product_Category_ID()));
 
 		final WarehouseId warehouseId = scheduleEffectiveBL.getWarehouseId(schedule);
-		final String ctPlaceId = StringUtils.trimBlankToNull(masterData.getWarehouses().get(warehouseId).getCT_PlaceId());
+		final String ctPlaceId = StringUtils.trimBlankToNull(masterData.getWarehouses().get(warehouseId).getCarrierPlaceId());
 		if (ctPlaceId == null)
 		{
 			// configuration error of one warehouse: exclude the schedule and keep the run going
-			log.warn("Excluding {} from the Connect-Transport run: warehouse {} has no CT_PlaceId (depot code)", scheduleId, warehouseId);
+			log.warn("Excluding {} from the Connect-Transport run: warehouse {} has no CarrierPlaceId (depot code)", scheduleId, warehouseId);
 			return Optional.empty();
 		}
 

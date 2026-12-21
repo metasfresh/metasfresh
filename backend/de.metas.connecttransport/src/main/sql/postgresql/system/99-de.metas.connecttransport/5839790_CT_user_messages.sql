@@ -21,12 +21,12 @@ VALUES (0, 0, 546056 /*From ID Server*/, TO_TIMESTAMP('2026-12-10 23:10:02','YYY
 
 -- de.metas.connecttransport.WarehouseWithoutPlaceId: notification; {0} = run, {1} = order numbers
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
-VALUES (0, 0, 546057 /*From ID Server*/, TO_TIMESTAMP('2026-12-10 23:10:03','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport-Lauf {0}: nicht gesendet, das Lager hat keine Connect-Transport-Platz-ID (Depotcode, CT_PlaceId): Aufträge {1}', 'I', NULL, TO_TIMESTAMP('2026-12-10 23:10:03','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.WarehouseWithoutPlaceId')
+VALUES (0, 0, 546057 /*From ID Server*/, TO_TIMESTAMP('2026-12-10 23:10:03','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport-Lauf {0}: nicht gesendet, das Lager hat keine Platz-ID beim Transportdienstleister (Depotcode, CarrierPlaceId): Aufträge {1}', 'I', NULL, TO_TIMESTAMP('2026-12-10 23:10:03','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.WarehouseWithoutPlaceId')
 ;
 
 -- de.metas.connecttransport.OrdersWithoutTourType: notification; {0} = run, {1} = order numbers
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
-VALUES (0, 0, 546058 /*From ID Server*/, TO_TIMESTAMP('2026-12-10 23:10:04','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport-Lauf {0}: nicht gesendet, weder der Auftrag noch die Lieferadresse hat eine Connect-Transport-Tourart (CT_TourType): Aufträge {1}', 'I', NULL, TO_TIMESTAMP('2026-12-10 23:10:04','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.OrdersWithoutTourType')
+VALUES (0, 0, 546058 /*From ID Server*/, TO_TIMESTAMP('2026-12-10 23:10:04','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport-Lauf {0}: nicht gesendet, weder der Auftrag (TourType) noch die Lieferadresse (CT_TourType) hat eine Tourart: Aufträge {1}', 'I', NULL, TO_TIMESTAMP('2026-12-10 23:10:04','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.OrdersWithoutTourType')
 ;
 
 -- de.metas.connecttransport.OrdersReEntered: notification; {0} = order numbers, {1} = order numbers of waiting remainders
@@ -59,7 +59,7 @@ VALUES (0, 0, 546065 /*From ID Server*/, TO_TIMESTAMP('2026-12-10 23:10:11','YYY
 
 -- de.metas.connecttransport.NoTourForTourType: {0} = tour type code
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
-VALUES (0, 0, 546066 /*From ID Server*/, TO_TIMESTAMP('2026-12-10 23:10:12','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Es gibt keine aktive Tour mit der Connect-Transport-Tourart {0}; Connect-Transport braucht eine je Tourart', 'E', 'CT_NO_TOUR_FOR_TOUR_TYPE', TO_TIMESTAMP('2026-12-10 23:10:12','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.NoTourForTourType')
+VALUES (0, 0, 546066 /*From ID Server*/, TO_TIMESTAMP('2026-12-10 23:10:12','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Es gibt keine aktive Tour mit der Tourart {0}; Connect-Transport braucht eine je Tourart', 'E', 'CT_NO_TOUR_FOR_TOUR_TYPE', TO_TIMESTAMP('2026-12-10 23:10:12','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.NoTourForTourType')
 ;
 
 -- de.metas.connecttransport.ShipperColumnNotSet: {0} = field name
@@ -105,11 +105,11 @@ UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport run {
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546056
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport run {0}: not sent, the warehouse has no Connect-Transport place id (depot code, CT_PlaceId): orders {1}', Updated = TO_TIMESTAMP('2026-12-10 23:10:21','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport run {0}: not sent, the warehouse has no carrier place ID (depot code, CarrierPlaceId): orders {1}', Updated = TO_TIMESTAMP('2026-12-10 23:10:21','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546057
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport run {0}: not sent, neither the order nor the delivery address has a Connect-Transport tour type (CT_TourType): orders {1}', Updated = TO_TIMESTAMP('2026-12-10 23:10:22','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport run {0}: not sent, neither the order (TourType) nor the delivery address (CT_TourType) has a tour type: orders {1}', Updated = TO_TIMESTAMP('2026-12-10 23:10:22','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546058
 ;
 
@@ -137,7 +137,7 @@ UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'The run cannot be re-up
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546065
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'No active tour has the Connect-Transport tour type {0}; Connect-Transport needs one per tour type', Updated = TO_TIMESTAMP('2026-12-10 23:10:30','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'No active tour has the tour type {0}; Connect-Transport needs one per tour type', Updated = TO_TIMESTAMP('2026-12-10 23:10:30','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546066
 ;
 

@@ -4,7 +4,6 @@ import com.google.common.collect.ImmutableMap;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
-import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.handlingunits.model.I_M_Picking_Job_Line;
@@ -62,7 +61,7 @@ public class CTReUploadTest
 		sendService = new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(new CTMasterDataRepository(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder());
 
 		final I_M_Tour tour = newInstance(I_M_Tour.class);
-		tour.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+		tour.setTourType(X_CT_Send.CT_TOURTYPE_Night);
 		saveRecord(tour);
 		tourInstance = newInstance(I_M_Tour_Instance.class);
 		tourInstance.setM_Tour_ID(tour.getM_Tour_ID());
@@ -195,18 +194,15 @@ public class CTReUploadTest
 	}
 
 	/**
-	 * Offered after the final send, also with a tour assigned and picking started: once picking started, running it is refused with a message that
-	 * tells the dispatcher why (a hidden process would not tell).
+	 * Offered after the final send, also with picking started: once picking started, running it is refused with a message that tells the
+	 * dispatcher why (a hidden process would not tell).
 	 */
 	@Test
-	public void reUpload_offered_afterTheFinalSend_alsoWithTourAssignedAndPickingStarted_butRunningItIsRefused()
+	public void reUpload_offered_afterTheFinalSend_alsoWithPickingStarted_butRunningItIsRefused()
 	{
 		stampFinalSentAt();
 		final I_CT_Send finalSend = newSend();
 		pickingStarted(finallySent(newPlanning(newSchedule(newOrder("ORD-A")), finalSend)));
-		final I_CT_Tour ctTour = newInstance(I_CT_Tour.class);
-		ctTour.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
-		saveRecord(ctTour);
 		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
 		Mockito.when(calendar.getDeliveryDate(RUN_DATE, CTTourType.NIGHT)).thenReturn(RUN_DATE.plusDays(1));
 		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar, new CTTourInstanceRepository());
@@ -251,7 +247,7 @@ public class CTReUploadTest
 		final I_CT_Send send = newInstance(I_CT_Send.class);
 		send.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
 		send.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
-		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
 		send.setIsCT_Final(true);
 		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
 		saveRecord(send);
@@ -280,7 +276,7 @@ public class CTReUploadTest
 		planning.setCT_Send_ID(send.getCT_Send_ID());
 		planning.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
 		planning.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
-		planning.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+		planning.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
 		planning.setCT_StopKey("KEY-" + schedule.getM_ShipmentSchedule_ID());
 		saveRecord(planning);
 		// the send's snapshot: the plannings its file was built from

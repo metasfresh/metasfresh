@@ -30,7 +30,7 @@ public class CTSendScheduler
 
 	public CTSendDueResult sendDue(@NonNull final Instant now)
 	{
-		final ImmutableList<ShipperId> shipperIds = shipperRepository.getCTEnabledShipperIds();
+		final ImmutableList<ShipperId> shipperIds = shipperRepository.getActiveShipperIdsByGateway(CTShipperGateway.ID);
 
 		final List<CTDueSend> dueSends = new ArrayList<>();
 		int failedCount = 0;

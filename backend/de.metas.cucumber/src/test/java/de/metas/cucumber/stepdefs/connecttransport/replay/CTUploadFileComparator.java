@@ -225,8 +225,8 @@ public final class CTUploadFileComparator
 		compareText(key, "Z_ADDRESS_POSTCODE", first.getTrimmed("Z_ADDRESS_POSTCODE"), stop.getPostal(), diffs);
 		compareText(key, "Z_ADDRESS_CITY", first.getTrimmed("Z_ADDRESS_CITY"), stop.getCity(), diffs);
 		compareText(key, "Z_ADDRESS_COUNTRYCODE", first.getTrimmed("Z_ADDRESS_COUNTRYCODE"), stop.getCountryCode(), diffs);
-		compareText(key, "Z_ORDER_REMARK", first.getTrimmed("Z_ORDER_REMARK"), stop.getDriverNote(), diffs);
-		compareText(key, "Z_ASG", first.getTrimmed("Z_ASG"), stop.getDeliveryAgreementText(), diffs);
+		compareText(key, "Z_ORDER_REMARK", first.getTrimmed("Z_ORDER_REMARK"), stop.getDeliveryInfo(), diffs);
+		compareText(key, "Z_ASG", first.getTrimmed("Z_ASG"), stop.getDropOffPermission(), diffs);
 
 		// coordinates of the delivery address; the depot coordinates are an allowed difference
 		compareCoordinate(key, "Z_ADDRESS_LATITUDE", first.getDecimal("Z_ADDRESS_LATITUDE"), stop.getLatitude(), diffs);
@@ -267,12 +267,12 @@ public final class CTUploadFileComparator
 			compareText(what, "ITEM_BARCODE", row.getTrimmed("ITEM_BARCODE"), producedItem.getGtin(), diffs);
 			compareNumber(what, "ITEM_WEIGHT", row.getDecimal("ITEM_WEIGHT"), producedItem.getUnitGrossWeightKg(), UNIT_WEIGHT_TOLERANCE, diffs);
 			compareNumber(what, "ITEM_SPACE", row.getDecimal("ITEM_SPACE"), producedItem.getSpaceQty(), BigDecimal.ZERO, diffs);
-			compareText(what, "Kommission (ITEM_DESCRIPTION)", item.getCommissionText(), producedItem.getCommissionText(), diffs);
+			compareText(what, "Kommission (ITEM_DESCRIPTION)", item.getCommissionText(), producedItem.getEndCustomerReference(), diffs);
 
 			// the price is printed only for price customers: reference with price <=> flag set and same net price
 			if (item.getPrice() != null)
 			{
-				if (!stop.isPriceInItemText())
+				if (!stop.isShipmentPricePrinted())
 				{
 					diffs.add(what + ": ITEM_DESCRIPTION of the reference has the price " + item.getPrice() + " but the customer is not flagged to print it");
 				}
@@ -281,7 +281,7 @@ public final class CTUploadFileComparator
 					compareNumber(what, "price (ITEM_DESCRIPTION)", item.getPrice(), producedItem.getPriceActual(), BigDecimal.ZERO, diffs);
 				}
 			}
-			else if (stop.isPriceInItemText())
+			else if (stop.isShipmentPricePrinted())
 			{
 				diffs.add(what + ": ITEM_DESCRIPTION of the reference has no price but the customer is flagged to print it");
 			}

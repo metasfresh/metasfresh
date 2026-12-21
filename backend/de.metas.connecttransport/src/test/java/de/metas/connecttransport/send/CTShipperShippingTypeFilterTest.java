@@ -59,7 +59,7 @@ public class CTShipperShippingTypeFilterTest
 	{
 		final I_M_Shipper shipper = newInstance(I_M_Shipper.class);
 		shipper.setName("Shipper");
-		shipper.setIsCT_Enabled(ctEnabled);
+		shipper.setShipperGateway(ctEnabled ? CTShipperGateway.ID.toJson() : null);
 		saveRecord(shipper);
 		return shipper;
 	}

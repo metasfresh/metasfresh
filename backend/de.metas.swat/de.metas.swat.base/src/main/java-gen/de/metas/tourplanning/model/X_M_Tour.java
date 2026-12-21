@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_M_Tour extends org.compiere.model.PO implements I_M_Tour, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 778630972L;
+	private static final long serialVersionUID = 1998824169L;
 
     /** Standard Constructor */
     public X_M_Tour (final Properties ctx, final int M_Tour_ID, @Nullable final String trxName)
@@ -32,27 +32,6 @@ public class X_M_Tour extends org.compiere.model.PO implements I_M_Tour, org.com
 	protected org.compiere.model.POInfo initPO(final Properties ctx)
 	{
 		return org.compiere.model.POInfo.getPOInfo(Table_Name);
-	}
-
-	/** 
-	 * CT_TourType AD_Reference_ID=542162
-	 * Reference name: CT Tour Type
-	 */
-	public static final int CT_TOURTYPE_AD_Reference_ID=542162;
-	/** N = N */
-	public static final String CT_TOURTYPE_N = "N";
-	/** T = T */
-	public static final String CT_TOURTYPE_T = "T";
-	@Override
-	public void setCT_TourType (final @Nullable java.lang.String CT_TourType)
-	{
-		set_Value (COLUMNNAME_CT_TourType, CT_TourType);
-	}
-
-	@Override
-	public java.lang.String getCT_TourType() 
-	{
-		return get_ValueAsString(COLUMNNAME_CT_TourType);
 	}
 
 	@Override
@@ -80,5 +59,26 @@ public class X_M_Tour extends org.compiere.model.PO implements I_M_Tour, org.com
 	public java.lang.String getName() 
 	{
 		return get_ValueAsString(COLUMNNAME_Name);
+	}
+
+	/** 
+	 * TourType AD_Reference_ID=542170
+	 * Reference name: TourType
+	 */
+	public static final int TOURTYPE_AD_Reference_ID=542170;
+	/** Night = N */
+	public static final String TOURTYPE_Night = "N";
+	/** Day = T */
+	public static final String TOURTYPE_Day = "T";
+	@Override
+	public void setTourType (final @Nullable java.lang.String TourType)
+	{
+		set_Value (COLUMNNAME_TourType, TourType);
+	}
+
+	@Override
+	public java.lang.String getTourType() 
+	{
+		return get_ValueAsString(COLUMNNAME_TourType);
 	}
 }

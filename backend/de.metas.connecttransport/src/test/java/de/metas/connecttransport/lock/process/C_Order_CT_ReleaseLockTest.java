@@ -7,7 +7,6 @@ import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningService;
-import de.metas.inoutcandidate.ShipmentScheduleRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.process.IProcessPreconditionsContext;
 import de.metas.process.ProcessPreconditionsResolution;
@@ -16,6 +15,9 @@ import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_Order;
 import org.compiere.util.Env;
+import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.I_CT_Send_Planning;
+import org.compiere.model.I_M_Delivery_Planning;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -27,7 +29,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * The release action is offered only for an order that was ever keyed for Connect-Transport, i.e. has a schedule with {@code IsCT_Relevant = Y}.
+ * The release action is offered only for an order that was ever keyed for Connect-Transport, i.e. has an active schedule whose delivery planning
+ * is in the snapshot ({@code CT_Send_Planning}) of a send.
  */
 public class C_Order_CT_ReleaseLockTest
 {
@@ -46,7 +49,7 @@ public class C_Order_CT_ReleaseLockTest
 				Mockito.mock(CTReEntryService.class),
 				Mockito.mock(CommentsRepository.class),
 				Mockito.mock(CTRunLock.class),
-				ShipmentScheduleRepository.newInstanceForUnitTesting(), new CTDeliveryPlanningRepository()));
+				new CTDeliveryPlanningRepository()));
 
 		order = newInstance(I_C_Order.class);
 		order.setIsSOTrx(true);
@@ -140,8 +143,21 @@ public class C_Order_CT_ReleaseLockTest
 	{
 		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
 		schedule.setC_Order_ID(scheduleOrder.getC_Order_ID());
-		schedule.setIsCT_Relevant(ctRelevant);
 		schedule.setIsActive(active);
 		saveRecord(schedule);
+
+		// every schedule has a planning; only a Connect-Transport relevant one was in the file (snapshot) of a send
+		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);
+		planning.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
+		saveRecord(planning);
+		if (ctRelevant)
+		{
+			final I_CT_Send send = newInstance(I_CT_Send.class);
+			saveRecord(send);
+			final I_CT_Send_Planning snapshotLine = newInstance(I_CT_Send_Planning.class);
+			snapshotLine.setCT_Send_ID(send.getCT_Send_ID());
+			snapshotLine.setM_Delivery_Planning_ID(planning.getM_Delivery_Planning_ID());
+			saveRecord(snapshotLine);
+		}
 	}
 }

@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_C_Order extends org.compiere.model.PO implements I_C_Order, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1369393361L;
+	private static final long serialVersionUID = 1909865718L;
 
     /** Standard Constructor */
     public X_C_Order (final Properties ctx, final int C_Order_ID, @Nullable final String trxName)
@@ -830,27 +830,6 @@ public class X_C_Order extends org.compiere.model.PO implements I_C_Order, org.c
 	public java.lang.String getCreateNewFromProposal() 
 	{
 		return get_ValueAsString(COLUMNNAME_CreateNewFromProposal);
-	}
-
-	/** 
-	 * CT_TourType AD_Reference_ID=542162
-	 * Reference name: CT Tour Type
-	 */
-	public static final int CT_TOURTYPE_AD_Reference_ID=542162;
-	/** N = N */
-	public static final String CT_TOURTYPE_N = "N";
-	/** T = T */
-	public static final String CT_TOURTYPE_T = "T";
-	@Override
-	public void setCT_TourType (final @Nullable java.lang.String CT_TourType)
-	{
-		set_Value (COLUMNNAME_CT_TourType, CT_TourType);
-	}
-
-	@Override
-	public java.lang.String getCT_TourType() 
-	{
-		return get_ValueAsString(COLUMNNAME_CT_TourType);
 	}
 
 	@Override
@@ -2375,6 +2354,27 @@ public class X_C_Order extends org.compiere.model.PO implements I_C_Order, org.c
 	{
 		final BigDecimal bd = get_ValueAsBigDecimal(COLUMNNAME_TotalLines);
 		return bd != null ? bd : BigDecimal.ZERO;
+	}
+
+	/** 
+	 * TourType AD_Reference_ID=542170
+	 * Reference name: TourType
+	 */
+	public static final int TOURTYPE_AD_Reference_ID=542170;
+	/** Night = N */
+	public static final String TOURTYPE_Night = "N";
+	/** Day = T */
+	public static final String TOURTYPE_Day = "T";
+	@Override
+	public void setTourType (final @Nullable java.lang.String TourType)
+	{
+		set_Value (COLUMNNAME_TourType, TourType);
+	}
+
+	@Override
+	public java.lang.String getTourType() 
+	{
+		return get_ValueAsString(COLUMNNAME_TourType);
 	}
 
 	@Override

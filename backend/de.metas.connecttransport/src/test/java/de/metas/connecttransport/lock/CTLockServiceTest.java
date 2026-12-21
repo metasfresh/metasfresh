@@ -14,7 +14,6 @@ import de.metas.deliveryplanning.interceptor.M_Delivery_Planning;
 import de.metas.i18n.IMsgBL;
 import de.metas.i18n.TranslatableStrings;
 import de.metas.i18n.impl.PlainMsgBL;
-import de.metas.inoutcandidate.ShipmentScheduleRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule_QtyPicked;
 import de.metas.order.OrderId;
@@ -99,7 +98,7 @@ public class CTLockServiceTest
 
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository());
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(runLock, new CTDeliveryPlanningRepository()), commentsRepository, runLock, ShipmentScheduleRepository.newInstanceForUnitTesting(), new CTDeliveryPlanningRepository());
+		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(runLock, new CTDeliveryPlanningRepository()), commentsRepository, runLock, new CTDeliveryPlanningRepository());
 
 		final I_C_UOM uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);
@@ -337,7 +336,7 @@ public class CTLockServiceTest
 		if (nightTour == null)
 		{
 			nightTour = newInstance(I_M_Tour.class);
-			nightTour.setCT_TourType(CTTourType.NIGHT.getCode());
+			nightTour.setTourType(CTTourType.NIGHT.getCode());
 			saveRecord(nightTour);
 		}
 		final I_M_Tour_Instance tourInstance = newInstance(I_M_Tour_Instance.class);

@@ -16,7 +16,7 @@ import java.util.Collection;
 import java.util.Objects;
 
 /**
- * Default {@link CTShippingTypeFilter}: the schedule's {@code M_Shipper_ID} points to a shipper with {@code IsCT_Enabled = Y}.
+ * Default {@link CTShippingTypeFilter}: the schedule's {@code M_Shipper_ID} points to a Connect-Transport shipper ({@link CTShipperGateway}).
  */
 @Component
 @RequiredArgsConstructor
@@ -42,7 +42,7 @@ public class CTShipperShippingTypeFilter implements CTShippingTypeFilter
 		return schedules.stream()
 				.filter(schedule -> {
 					final I_M_Shipper shipper = shippers.getOrNull(ShipperId.ofRepoIdOrNull(schedule.getM_Shipper_ID()));
-					return shipper != null && shipper.isCT_Enabled();
+					return shipper != null && CTShipperGateway.isCTShipper(shipper);
 				})
 				.map(schedule -> ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID()))
 				.collect(ImmutableSet.toImmutableSet());

@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_Delivery_Planning, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 101730462L;
+	private static final long serialVersionUID = -1828390026L;
 
     /** Standard Constructor */
     public X_M_Delivery_Planning (final Properties ctx, final int M_Delivery_Planning_ID, @Nullable final String trxName)
@@ -214,18 +214,6 @@ public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_
 	}
 
 	@Override
-	public void setCT_AssignedReceivedAt (final @Nullable java.sql.Timestamp CT_AssignedReceivedAt)
-	{
-		set_Value (COLUMNNAME_CT_AssignedReceivedAt, CT_AssignedReceivedAt);
-	}
-
-	@Override
-	public java.sql.Timestamp getCT_AssignedReceivedAt() 
-	{
-		return get_ValueAsTimestamp(COLUMNNAME_CT_AssignedReceivedAt);
-	}
-
-	@Override
 	public void setCT_DeliveryDate (final @Nullable java.sql.Timestamp CT_DeliveryDate)
 	{
 		set_Value (COLUMNNAME_CT_DeliveryDate, CT_DeliveryDate);
@@ -238,42 +226,6 @@ public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_
 	}
 
 	@Override
-	public void setCT_ETA_Arrived (final @Nullable java.sql.Timestamp CT_ETA_Arrived)
-	{
-		set_Value (COLUMNNAME_CT_ETA_Arrived, CT_ETA_Arrived);
-	}
-
-	@Override
-	public java.sql.Timestamp getCT_ETA_Arrived() 
-	{
-		return get_ValueAsTimestamp(COLUMNNAME_CT_ETA_Arrived);
-	}
-
-	@Override
-	public void setCT_ETA_Done (final @Nullable java.sql.Timestamp CT_ETA_Done)
-	{
-		set_Value (COLUMNNAME_CT_ETA_Done, CT_ETA_Done);
-	}
-
-	@Override
-	public java.sql.Timestamp getCT_ETA_Done() 
-	{
-		return get_ValueAsTimestamp(COLUMNNAME_CT_ETA_Done);
-	}
-
-	@Override
-	public void setCT_LastEventAt (final @Nullable java.sql.Timestamp CT_LastEventAt)
-	{
-		set_Value (COLUMNNAME_CT_LastEventAt, CT_LastEventAt);
-	}
-
-	@Override
-	public java.sql.Timestamp getCT_LastEventAt() 
-	{
-		return get_ValueAsTimestamp(COLUMNNAME_CT_LastEventAt);
-	}
-
-	@Override
 	public void setCT_ReEntryFromRunDate (final @Nullable java.sql.Timestamp CT_ReEntryFromRunDate)
 	{
 		set_Value (COLUMNNAME_CT_ReEntryFromRunDate, CT_ReEntryFromRunDate);
@@ -283,42 +235,6 @@ public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_
 	public java.sql.Timestamp getCT_ReEntryFromRunDate() 
 	{
 		return get_ValueAsTimestamp(COLUMNNAME_CT_ReEntryFromRunDate);
-	}
-
-	@Override
-	public void setCT_ResultAt (final @Nullable java.sql.Timestamp CT_ResultAt)
-	{
-		set_Value (COLUMNNAME_CT_ResultAt, CT_ResultAt);
-	}
-
-	@Override
-	public java.sql.Timestamp getCT_ResultAt() 
-	{
-		return get_ValueAsTimestamp(COLUMNNAME_CT_ResultAt);
-	}
-
-	@Override
-	public void setCT_ResultCode (final @Nullable java.lang.String CT_ResultCode)
-	{
-		set_Value (COLUMNNAME_CT_ResultCode, CT_ResultCode);
-	}
-
-	@Override
-	public java.lang.String getCT_ResultCode() 
-	{
-		return get_ValueAsString(COLUMNNAME_CT_ResultCode);
-	}
-
-	@Override
-	public void setCT_ResultText (final @Nullable java.lang.String CT_ResultText)
-	{
-		set_Value (COLUMNNAME_CT_ResultText, CT_ResultText);
-	}
-
-	@Override
-	public java.lang.String getCT_ResultText() 
-	{
-		return get_ValueAsString(COLUMNNAME_CT_ResultText);
 	}
 
 	@Override
@@ -346,18 +262,6 @@ public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_
 	public int getCT_Send_ID() 
 	{
 		return get_ValueAsInt(COLUMNNAME_CT_Send_ID);
-	}
-
-	@Override
-	public void setCT_SentAt (final @Nullable java.sql.Timestamp CT_SentAt)
-	{
-		set_Value (COLUMNNAME_CT_SentAt, CT_SentAt);
-	}
-
-	@Override
-	public java.sql.Timestamp getCT_SentAt() 
-	{
-		return get_ValueAsTimestamp(COLUMNNAME_CT_SentAt);
 	}
 
 	/** 
@@ -399,42 +303,15 @@ public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_
 		return get_ValueAsString(COLUMNNAME_CT_StopKey);
 	}
 
-	@Override
-	public void setCT_StopSeqNo (final int CT_StopSeqNo)
-	{
-		set_Value (COLUMNNAME_CT_StopSeqNo, CT_StopSeqNo);
-	}
-
-	@Override
-	public int getCT_StopSeqNo() 
-	{
-		return get_ValueAsInt(COLUMNNAME_CT_StopSeqNo);
-	}
-
-	@Override
-	public void setCT_Tour_ID (final int CT_Tour_ID)
-	{
-		if (CT_Tour_ID < 1) 
-			set_Value (COLUMNNAME_CT_Tour_ID, null);
-		else 
-			set_Value (COLUMNNAME_CT_Tour_ID, CT_Tour_ID);
-	}
-
-	@Override
-	public int getCT_Tour_ID() 
-	{
-		return get_ValueAsInt(COLUMNNAME_CT_Tour_ID);
-	}
-
 	/** 
-	 * CT_TourType AD_Reference_ID=542162
-	 * Reference name: CT Tour Type
+	 * CT_TourType AD_Reference_ID=542170
+	 * Reference name: TourType
 	 */
-	public static final int CT_TOURTYPE_AD_Reference_ID=542162;
-	/** N = N */
-	public static final String CT_TOURTYPE_N = "N";
-	/** T = T */
-	public static final String CT_TOURTYPE_T = "T";
+	public static final int CT_TOURTYPE_AD_Reference_ID=542170;
+	/** Night = N */
+	public static final String CT_TOURTYPE_Night = "N";
+	/** Day = T */
+	public static final String CT_TOURTYPE_Day = "T";
 	@Override
 	public void setCT_TourType (final @Nullable java.lang.String CT_TourType)
 	{

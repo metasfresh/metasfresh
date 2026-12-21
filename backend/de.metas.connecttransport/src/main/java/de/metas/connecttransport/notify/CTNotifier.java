@@ -84,13 +84,13 @@ public class CTNotifier
 
 	public void notifyWarehouseWithoutPlaceId(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
 	{
-		report("Connect-Transport run " + describe(run) + ": not sent, the warehouse has no Connect-Transport place id (depot code, CT_PlaceId): orders " + join(orderNos), null,
+		report("Connect-Transport run " + describe(run) + ": not sent, the warehouse has no carrier place ID (depot code, CarrierPlaceId): orders " + join(orderNos), null,
 				MSG_WarehouseWithoutPlaceId, describe(run), join(orderNos));
 	}
 
 	public void notifyWithoutTourType(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
 	{
-		report("Connect-Transport run " + describe(run) + ": not sent, neither the order nor the delivery address has a Connect-Transport tour type (CT_TourType): orders " + join(orderNos), null,
+		report("Connect-Transport run " + describe(run) + ": not sent, neither the order (TourType) nor the delivery address (CT_TourType) has a tour type: orders " + join(orderNos), null,
 				MSG_OrdersWithoutTourType, describe(run), join(orderNos));
 	}
 

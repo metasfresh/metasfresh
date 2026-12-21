@@ -561,7 +561,7 @@ public interface I_M_ShipmentSchedule
 	String COLUMNNAME_C_BPartner_Override_ID = "C_BPartner_Override_ID";
 
 	/**
-	 * Set Vendor.
+	 * Set C_BPartner_Vendor_ID.
 	 *
 	 * <br>Type: Search
 	 * <br>Mandatory: false
@@ -570,7 +570,7 @@ public interface I_M_ShipmentSchedule
 	void setC_BPartner_Vendor_ID (int C_BPartner_Vendor_ID);
 
 	/**
-	 * Get Vendor.
+	 * Get C_BPartner_Vendor_ID.
 	 *
 	 * <br>Type: Search
 	 * <br>Mandatory: false
@@ -1258,29 +1258,6 @@ public interface I_M_ShipmentSchedule
 
 	ModelColumn<I_M_ShipmentSchedule, Object> COLUMN_IsCT_Locked = new ModelColumn<>(I_M_ShipmentSchedule.class, "IsCT_Locked", null);
 	String COLUMNNAME_IsCT_Locked = "IsCT_Locked";
-
-	/**
-	 * Set CT relevant.
-	 * The shipping type of the shipment schedule is Connect-Transport.
-	 *
-	 * <br>Type: YesNo
-	 * <br>Mandatory: true
-	 * <br>Virtual Column: false
-	 */
-	void setIsCT_Relevant (boolean IsCT_Relevant);
-
-	/**
-	 * Get CT relevant.
-	 * The shipping type of the shipment schedule is Connect-Transport.
-	 *
-	 * <br>Type: YesNo
-	 * <br>Mandatory: true
-	 * <br>Virtual Column: false
-	 */
-	boolean isCT_Relevant();
-
-	ModelColumn<I_M_ShipmentSchedule, Object> COLUMN_IsCT_Relevant = new ModelColumn<>(I_M_ShipmentSchedule.class, "IsCT_Relevant", null);
-	String COLUMNNAME_IsCT_Relevant = "IsCT_Relevant";
 
 	/**
 	 * Set Delivery Stop.
@@ -2085,7 +2062,7 @@ public interface I_M_ShipmentSchedule
 
 	/**
 	 * Set Packaging capacity.
-	 * Capacity in the respective product's unit of measuerement
+	 * Capacity in the respective product's unit of measurement
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: false
@@ -2097,7 +2074,7 @@ public interface I_M_ShipmentSchedule
 
 	/**
 	 * Get Packaging capacity.
-	 * Capacity in the respective product's unit of measuerement
+	 * Capacity in the respective product's unit of measurement
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: false

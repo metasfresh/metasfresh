@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send.process;
 
+import de.metas.connecttransport.send.CTShipperGateway;
 import com.google.common.collect.ImmutableList;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.send.CTDueSend;
@@ -36,7 +37,7 @@ public class CT_SendIfDueTest
 		AdempiereTestHelper.get().init();
 		Services.registerService(IMsgBL.class, new PlainMsgBL()); // renders an AD_Message as "key - param, param, ..."
 		final I_M_Shipper shipper = newInstance(I_M_Shipper.class);
-		shipper.setIsCT_Enabled(true);
+		shipper.setShipperGateway(CTShipperGateway.ID.toJson());
 		saveRecord(shipper);
 
 		final CTDueSend hourly = dueSend(false);
@@ -62,7 +63,7 @@ public class CT_SendIfDueTest
 		try
 		{
 			final I_M_Shipper shipper = newInstance(I_M_Shipper.class);
-			shipper.setIsCT_Enabled(true);
+			shipper.setShipperGateway(CTShipperGateway.ID.toJson());
 			saveRecord(shipper);
 			final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
 			Mockito.when(calendar.getDueSends(Mockito.any(), Mockito.any())).thenReturn(ImmutableList.of());

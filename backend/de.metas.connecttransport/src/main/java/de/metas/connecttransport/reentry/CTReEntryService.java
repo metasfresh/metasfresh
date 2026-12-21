@@ -1,7 +1,6 @@
 package de.metas.connecttransport.reentry;
 
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
-import de.metas.connecttransport.send.CTPlanningTourFields;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
@@ -32,7 +31,7 @@ public class CTReEntryService
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 
 	/**
-	 * Per planning: {@code IsCT_FinalSent = N}, the stop and run fields and the tour fields ({@link CTPlanningTourFields}) empty and {@code CT_Status = O}; for every
+	 * Per planning: {@code IsCT_FinalSent = N}, the stop and run fields empty and {@code CT_Status = O}; for every
 	 * reason except {@link CTReEntryReason#NIGHTLY}, {@code CT_ReEntryFromRunDate} = the run date it leaves, so no later send of that run (hourly, final, re-upload)
 	 * carries it.
 	 * Per schedule: {@code IsCT_Locked = N} for every reason except {@link CTReEntryReason#NIGHTLY}.
@@ -68,7 +67,6 @@ public class CTReEntryService
 		planning.setCT_Send_ID(-1); // the planning is no longer in the file of that send
 		planning.setCT_RunDate(null);
 		planning.setCT_DeliveryDate(null);
-		CTPlanningTourFields.clear(planning);
 		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
 		planningRepository.save(planning);
 	}

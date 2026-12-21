@@ -53,19 +53,19 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | dayLocation            | Y                    | T           |
 
     And metasfresh contains M_Warehouse:
-      | Identifier | CT_PlaceId |
-      | depot      | 0-55500    |
+      | Identifier | CarrierPlaceId |
+      | depot      | 0-55500        |
     And contains M_Shippers
       | Identifier   |
       | ctShipper    |
       | otherShipper |
     And update M_Shipper:
-      | Identifier | IsCT_Enabled | CT_SendStartTime | CT_CutOffTime | CT_FinalSendDelayMin | CT_FinalSendRetryMin | CT_FinalSendDeadlineMin |
-      | ctShipper  | Y            | 06:30            | 14:30         | 10                   | 5                    | 60                      |
+      | Identifier | ShipperGateway   | OrderTransmissionStartTime | OrderCutOffTime |
+      | ctShipper  | connecttransport | 06:30                      | 14:30           |
     And metasfresh contains M_Tours:
-      | Identifier | CT_TourType |
-      | nightTour  | N           |
-      | dayTour    | T           |
+      | Identifier | TourType |
+      | nightTour  | N        |
+      | dayTour    | T        |
     # a run sends only what is available for delivery: tyreA and tyreB are in stock at the depot, tyreC is not
     And metasfresh contains M_Inventories:
       | Identifier | M_Warehouse_ID | MovementDate |
@@ -198,10 +198,10 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | planning2              | null       | null       | null      |
 
   @Id:S34380_TC3
-  Scenario: Day to night switch of the order and a delivery address change move the stop and clear the old tour data
+  Scenario: Day to night switch of the order and a delivery address change move the stop and clear the old Connect-Transport status
   _Given a Nachttour order that was sent hourly
   _When the order is switched to Tagtour, and later its delivery address is overridden
-  _Then each send moves the stop to the new key; the data of the old tour assignment is cleared
+  _Then each send moves the stop to the new key; the Connect-Transport status of the old stop is reset to waiting for tour
     Given metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
       | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
@@ -231,8 +231,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
 
     # day <-> night switch on the order
     When update order
-      | C_Order_ID | CT_TourType |
-      | order1     | T           |
+      | C_Order_ID | TourType |
+      | order1     | T        |
     And CT: the scheduler ticks at 2026-11-23T08:35
     Then CT: the new sends are:
       | Identifier | CT_TourType | CT_StopCount |
@@ -242,10 +242,10 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_Delivery_Planning_ID | CT_StopKey                    | CT_TourType | CT_RunDate | CT_DeliveryDate |
       | planning1              | 20261123-T-location-D-0-55500 | T           | 2026-11-23 | 2026-11-24      |
 
-    # delivery address change, with stale tour data on the planning
+    # delivery address change, with a stale Connect-Transport status on the planning
     When update M_Delivery_Planning:
-      | M_Delivery_Planning_ID | CT_StopSeqNo | CT_ResultText |
-      | planning1              | 3            | delivered     |
+      | M_Delivery_Planning_ID | CT_Status |
+      | planning1              | P         |
     And update shipment schedules
       | M_ShipmentSchedule_ID | C_BPartner_Override_ID | C_BP_Location_Override_ID |
       | schedule_order1       | customer               | otherLocation             |
@@ -255,8 +255,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | thirdN     | N           | 0            |
       | thirdT     | T           | 1            |
     And CT: validate the Connect-Transport columns of M_Delivery_Planning:
-      | M_Delivery_Planning_ID | CT_StopKey                         | CT_StopSeqNo | CT_ResultText |
-      | planning1              | 20261123-T-otherLocation-D-0-55500 | null         | null          |
+      | M_Delivery_Planning_ID | CT_StopKey                         | CT_Status |
+      | planning1              | 20261123-T-otherLocation-D-0-55500 | O         |
 
   @Id:S34380_TC4
   Scenario: Final send locks the orders only after the upload succeeded; the locked order cannot be reactivated, voided or closed
@@ -609,8 +609,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     When CT: back-office releases order order1 with reason "customer postponed"
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
     Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
-      | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey | CT_Tour_ID | CT_Status |
-      | planning1              | N              | null       | null       | O         |
+      | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey | CT_Status |
+      | planning1              | N              | null       | O         |
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order1       | N           |
@@ -724,7 +724,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
 
   @Id:S34380_TC9
   Scenario: Connect-Transport re-upload after the cut-off is possible until picking starts: the file carries the finally sent order and an order entered after the cut-off, the late order is locked after the upload and the final-sent time stays; once picking started for order1 the re-upload is refused
-  _Given order1 finally sent and a Connect-Transport tour assigned to the run, then order2 entered after the cut-off
+  _Given order1 finally sent, then order2 entered after the cut-off
   _When "Connect-Transport re-upload" is run on the run and its upload succeeds, then picking starts for order1 and the re-upload is run again
   _Then the first file carries order1 and order2, order2 is locked and CT_FinalSentAt is unchanged; the second re-upload is refused because picking started, no send is created and nobody is notified
     Given metasfresh contains C_Orders:
@@ -744,7 +744,6 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalT     | T           | Y          | P             | 0            |
     When the CT upload of send "finalN" is reported OK
     And CT: CT_FinalSentAt of the tour instance of send finalN is remembered
-    And CT: a CT_Tour exists under the tour instance of send finalN
 
     # order2 is entered after the cut-off (14:30)
     When metasfresh has date and time 2026-11-23T15:00:00+01:00[Europe/Berlin]
@@ -1142,7 +1141,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
   Scenario: A copied sales order keeps the tour-type override and carries no Connect-Transport state
   _Given a sent order with the tour-type override T
   _When the order is copied and the copy completed
-  _Then the copy has the override, its schedule is not locked and has no CT state or planning
+  _Then the copy has the override, its schedule is not locked and has no CT state or planning, and the copied order is not Connect-Transport relevant
     Given metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
       | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
@@ -1154,24 +1153,22 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
       | schedule_order1 | line_order1               | N             |
     And update order
-      | C_Order_ID | CT_TourType |
-      | order1     | T           |
+      | C_Order_ID | TourType |
+      | order1     | T        |
 
     When CT: the scheduler ticks at 2026-11-23T07:35
     Then CT: the new sends are:
       | Identifier | CT_TourType | CT_StopCount |
       | hourlyN    | N           | 0            |
       | hourlyT    | T           | 1            |
-    And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Relevant |
-      | schedule_order1       | Y             |
+    And CT: the order order1 is Connect-Transport relevant
 
     When C_Order is cloned
       | C_Order_ID.Identifier | ClonedOrder.C_Order_ID.Identifier |
       | order1                | copy                              |
     Then validate the created orders
-      | C_Order_ID | CT_TourType |
-      | copy       | T           |
+      | C_Order_ID | TourType |
+      | copy       | T        |
     When the order identified by copy is completed
     And load C_OrderLines from C_Order:
       | C_Order_ID | C_OrderLine_ID |
@@ -1180,8 +1177,9 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier   | C_OrderLine_ID | IsToRecompute |
       | copySchedule | copyLine       | N             |
     Then validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Relevant | IsCT_Locked |
-      | copySchedule          | N             | N           |
+      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | copySchedule          | N           |
+    And CT: the order copy is not Connect-Transport relevant
     And CT: shipment schedule copySchedule has 0 active delivery plannings
 
   @Id:S34380_TC18

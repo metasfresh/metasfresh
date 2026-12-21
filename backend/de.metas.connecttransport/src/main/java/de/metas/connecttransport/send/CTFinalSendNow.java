@@ -37,7 +37,7 @@ public class CTFinalSendNow
 	@NonNull private final CTRunCalendar runCalendar;
 	@NonNull private final CTTourInstanceRepository tourInstanceRepository;
 
-	/** @return {@code true} if the tour instance belongs to a Connect-Transport tour (the tour has a {@code CT_TourType}) */
+	/** @return {@code true} if the tour instance belongs to a Connect-Transport tour (the tour has a {@code TourType}) */
 	public boolean isCTTourInstance(@NonNull final I_M_Tour_Instance tourInstance)
 	{
 		return getTourTypeOrNull(tourInstance) != null;
@@ -120,7 +120,7 @@ public class CTFinalSendNow
 	{
 		final TourId tourId = TourId.ofRepoIdOrNull(tourInstance.getM_Tour_ID());
 		final I_M_Tour tour = tourId != null ? tourInstanceRepository.getTourByIdOrNull(tourId) : null;
-		final String code = tour != null ? tour.getCT_TourType() : null;
+		final String code = tour != null ? tour.getTourType() : null;
 		return code != null ? CTTourType.ofCode(code) : null;
 	}
 }

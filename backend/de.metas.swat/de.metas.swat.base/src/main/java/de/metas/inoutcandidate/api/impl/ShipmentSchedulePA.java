@@ -30,6 +30,7 @@ import de.metas.order.OrderId;
 import de.metas.order.OrderLineId;
 import de.metas.process.PInstanceId;
 import de.metas.product.ProductId;
+import de.metas.shipping.ShipperGatewayId;
 import de.metas.shipping.ShipperId;
 import de.metas.util.Check;
 import de.metas.util.Services;
@@ -271,11 +272,11 @@ public class ShipmentSchedulePA implements IShipmentSchedulePA
 	}
 
 	@Override
-	public List<I_M_ShipmentSchedule> retrieveOpenOfCTEnabledShippers()
+	public List<I_M_ShipmentSchedule> retrieveOpenOfShipperGateway(@NonNull final ShipperGatewayId shipperGatewayId)
 	{
-		final IQuery<I_M_Shipper> ctShippersQuery = queryBL.createQueryBuilder(I_M_Shipper.class)
+		final IQuery<I_M_Shipper> gatewayShippersQuery = queryBL.createQueryBuilder(I_M_Shipper.class)
 				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Shipper.COLUMNNAME_IsCT_Enabled, true)
+				.addEqualsFilter(I_M_Shipper.COLUMNNAME_ShipperGateway, shipperGatewayId.toJson())
 				.create();
 
 		return queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
@@ -283,7 +284,7 @@ public class ShipmentSchedulePA implements IShipmentSchedulePA
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_Processed, false)
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsClosed, false)
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsDeliveryStop, false)
-				.addInSubQueryFilter(I_M_ShipmentSchedule.COLUMNNAME_M_Shipper_ID, I_M_Shipper.COLUMNNAME_M_Shipper_ID, ctShippersQuery)
+				.addInSubQueryFilter(I_M_ShipmentSchedule.COLUMNNAME_M_Shipper_ID, I_M_Shipper.COLUMNNAME_M_Shipper_ID, gatewayShippersQuery)
 				.orderBy(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID)
 				.create()
 				.list(I_M_ShipmentSchedule.class);

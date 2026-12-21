@@ -32,5 +32,6 @@ public class JsonCTStopItem
 	@NonNull BigDecimal spaceQty;
 	/** {@code C_OrderLine.PriceActual} */
 	@Nullable BigDecimal priceActual;
-	@Nullable String commissionText;
+	/** {@code C_OrderLine.EndCustomerReference} */
+	@Nullable String endCustomerReference;
 }

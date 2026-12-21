@@ -27,6 +27,7 @@ import de.metas.product.ProductCategoryId;
 import de.metas.product.ProductId;
 import de.metas.shipping.ShipperId;
 import de.metas.tourplanning.model.TourId;
+import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.lang.RepoIdAware;
 import lombok.NonNull;
@@ -34,6 +35,7 @@ import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.persistence.TableModelLoader;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.warehouse.WarehouseId;
+import org.compiere.model.I_AD_User;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Country;
@@ -59,9 +61,9 @@ import java.util.Objects;
  * their owners' DAOs; warehouses, product categories, countries and shippers are read here, because their owners read out of transaction,
  * from a cache or only active records.
  * <p>
- * Repository Tables: M_Warehouse, M_Product_Category, C_Country, M_Shipper (read), C_NonBusinessDay (read), CT_DepotTimeWindow (read),
+ * Repository Tables: M_Warehouse, M_Product_Category, C_Country, M_Shipper (read), AD_User (read: ship-to contacts), C_NonBusinessDay (read), CT_DepotTimeWindow (read),
  * CT_BPartner_DeliveryDay (read)
- * Repository Cluster: CTMasterDataRepository, WarehouseRepository, WarehouseDAO, HUWarehouseDAO, ProductDAO, ShipperRepository, CiiMappingRepository
+ * Repository Cluster: CTMasterDataRepository, WarehouseRepository, WarehouseDAO, HUWarehouseDAO, ProductDAO, ShipperRepository, CiiMappingRepository, CTInvoiceEmailRepository
  */
 @Repository
 public class CTMasterDataRepository
@@ -139,6 +141,35 @@ public class CTMasterDataRepository
 		return loadByIds(ids, I_C_Country.class);
 	}
 
+	/**
+	 * The e-mail of each location's ship-to contact: an active contact ({@code AD_User}) of the location ({@code C_BPartner_Location_ID}) with
+	 * {@code IsShipToContact_Default = Y} and a non-blank e-mail; the one with the lowest {@code AD_User_ID} if there are several.
+	 *
+	 * @return the e-mail by location; a location without such a contact is missing
+	 */
+	@NonNull
+	public ImmutableMap<BPartnerLocationId, String> getShipToContactEmails(@NonNull final Collection<BPartnerLocationId> locationIds)
+	{
+		final Map<Integer, BPartnerLocationId> locationIdsByRepoId = new LinkedHashMap<>();
+		locationIds.forEach(locationId -> locationIdsByRepoId.put(locationId.getRepoId(), locationId));
+
+		final Map<BPartnerLocationId, String> result = new LinkedHashMap<>();
+		for (final List<Integer> chunk : Iterables.partition(locationIdsByRepoId.keySet(), MAX_IDS_PER_QUERY))
+		{
+			queryBL.createQueryBuilder(I_AD_User.class)
+					.addOnlyActiveRecordsFilter()
+					.addInArrayFilter(I_AD_User.COLUMNNAME_C_BPartner_Location_ID, chunk)
+					.addEqualsFilter(I_AD_User.COLUMNNAME_IsShipToContact_Default, true)
+					.addNotNull(I_AD_User.COLUMNNAME_EMail)
+					.orderBy(I_AD_User.COLUMNNAME_AD_User_ID)
+					.create()
+					.stream(I_AD_User.class)
+					.filter(contact -> !Check.isBlank(contact.getEMail()))
+					.forEach(contact -> result.putIfAbsent(locationIdsByRepoId.get(contact.getC_BPartner_Location_ID()), contact.getEMail().trim()));
+		}
+		return ImmutableMap.copyOf(result);
+	}
+
 	/** In the current transaction, including inactive ones (unlike {@code IShipperDAO#getByIds}, which reads only active ones). */
 	@NonNull
 	public CTRecordsById<ShipperId, I_M_Shipper> getShippersByIds(@NonNull final Collection<ShipperId> ids)
@@ -191,13 +222,13 @@ public class CTMasterDataRepository
 		return ImmutableMap.copyOf(result);
 	}
 
-	/** @return the first active Connect-Transport shipper ({@code IsCT_Enabled}, lowest {@code M_Shipper_ID}), if any */
+	/** @return the first active Connect-Transport shipper ({@link CTShipperGateway}, lowest {@code M_Shipper_ID}), if any */
 	@NonNull
-	public Optional<I_M_Shipper> getFirstCTEnabledShipper()
+	public Optional<I_M_Shipper> getFirstCTShipper()
 	{
 		return Optional.ofNullable(queryBL.createQueryBuilder(I_M_Shipper.class)
 				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Shipper.COLUMNNAME_IsCT_Enabled, true)
+				.addEqualsFilter(I_M_Shipper.COLUMNNAME_ShipperGateway, CTShipperGateway.ID.toJson())
 				.orderBy(I_M_Shipper.COLUMNNAME_M_Shipper_ID)
 				.create()
 				.first(I_M_Shipper.class));

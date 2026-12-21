@@ -2,11 +2,14 @@ package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
+import org.adempiere.service.ClientId;
 import de.metas.organization.OrgId;
 import de.metas.shipping.ShipperId;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.util.Services;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_Calendar;
 import org.compiere.model.I_C_NonBusinessDay;
@@ -56,12 +59,13 @@ public class CTRunCalendarTest
 
 		shipper = newInstance(I_M_Shipper.class);
 		shipper.setAD_Org_ID(shipperOrgId.getRepoId());
-		shipper.setCT_SendStartTime(time(6, 30));
-		shipper.setCT_CutOffTime(time(14, 30));
-		shipper.setCT_FinalSendDelayMin(10);
-		shipper.setCT_FinalSendRetryMin(5);
-		shipper.setCT_FinalSendDeadlineMin(60);
+		shipper.setOrderTransmissionStartTime(time(6, 30));
+		shipper.setOrderCutOffTime(time(14, 30));
 		saveRecord(shipper);
+		// the values the migration ships
+		setSysConfig(CTRunCalendar.SYSCONFIG_FinalSendDelayMinutes, 10);
+		setSysConfig(CTRunCalendar.SYSCONFIG_FinalSendRetryMinutes, 5);
+		setSysConfig(CTRunCalendar.SYSCONFIG_FinalSendDeadlineMinutes, 60);
 		shipperId = ShipperId.ofRepoId(shipper.getM_Shipper_ID());
 	}
 
@@ -70,7 +74,7 @@ public class CTRunCalendarTest
 	@Test
 	public void isDeliveryOver_fromTheDayAfterTheDeliveryDate_inTheCTShipperOrgZone()
 	{
-		shipper.setIsCT_Enabled(true);
+		shipper.setShipperGateway(CTShipperGateway.ID.toJson());
 		saveRecord(shipper);
 
 		// night tour MON delivers TUE
@@ -102,9 +106,21 @@ public class CTRunCalendarTest
 	}
 
 	@Test
-	public void shipperWithoutSendStartTime_isRefused()
+	public void shipperWithoutOrderCutOffTime_isNotScheduled()
 	{
-		shipper.setCT_SendStartTime(null);
+		shipper.setOrderCutOffTime(null);
+		saveRecord(shipper);
+
+		assertThat(calendar.getDueSends(at(MON, 6, 30), shipperId)).isEmpty();
+		assertThat(calendar.getDueSends(at(MON, 13, 32), shipperId)).isEmpty();
+		assertThat(calendar.getDueSends(at(MON, 14, 40), shipperId)).isEmpty();
+		assertThat(calendar.isFinalSendDeadlinePassed(shipperId, MON, at(MON, 23, 0))).isFalse();
+	}
+
+	@Test
+	public void shipperWithCutOffButWithoutTransmissionStartTime_isRefused()
+	{
+		shipper.setOrderTransmissionStartTime(null);
 		saveRecord(shipper);
 
 		assertThatThrownBy(() -> dueOf(at(MON, 13, 32), CTTourType.NIGHT))
@@ -163,7 +179,7 @@ public class CTRunCalendarTest
 	@Test
 	public void finalSlot_1540_afterMasterDataSwitchToCutOff1530_sameDay()
 	{
-		shipper.setCT_CutOffTime(time(15, 30));
+		shipper.setOrderCutOffTime(time(15, 30));
 		saveRecord(shipper);
 
 		assertThat(dueOf(at(MON, 14, 40), CTTourType.NIGHT).map(CTDueSend::isFinal)).contains(false); // still an hourly slot (14:30)
@@ -192,6 +208,23 @@ public class CTRunCalendarTest
 		assertThat(calendar.isFinalSendDeadlinePassed(shipperId, MON, at(MON, 15, 31))).isTrue();
 		assertThat(dueOf(at(MON, 15, 35), CTTourType.NIGHT)).isEmpty();
 		assertThat(dueOf(at(MON, 16, 0), CTTourType.NIGHT)).isEmpty();
+	}
+
+	@Test
+	public void finalSendDelayRetryAndDeadline_fromSysConfig()
+	{
+		setSysConfig(CTRunCalendar.SYSCONFIG_FinalSendDelayMinutes, 20);
+		setSysConfig(CTRunCalendar.SYSCONFIG_FinalSendRetryMinutes, 10);
+		setSysConfig(CTRunCalendar.SYSCONFIG_FinalSendDeadlineMinutes, 40);
+
+		assertThat(dueOf(at(MON, 14, 45), CTTourType.NIGHT)).isEmpty();
+		assertThat(dueOf(at(MON, 14, 50), CTTourType.NIGHT).map(CTDueSend::getSlotStart)).contains(at(MON, 14, 50));
+
+		sent(MON, CTTourType.NIGHT, at(MON, 14, 50), true, X_CT_Send.CT_SENDSTATUS_E);
+		assertThat(dueOf(at(MON, 14, 55), CTTourType.NIGHT)).isEmpty();
+		assertThat(dueOf(at(MON, 15, 0), CTTourType.NIGHT).map(CTDueSend::getSlotStart)).contains(at(MON, 15, 0));
+		assertThat(calendar.isFinalSendDeadlinePassed(shipperId, MON, at(MON, 15, 10))).isFalse();
+		assertThat(calendar.isFinalSendDeadlinePassed(shipperId, MON, at(MON, 15, 11))).isTrue();
 	}
 
 	@Test
@@ -358,6 +391,11 @@ public class CTRunCalendarTest
 		return Timestamp.valueOf(LocalDateTime.of(1970, 1, 1, hour, minute));
 	}
 
+	private static void setSysConfig(final String name, final int value)
+	{
+		Services.get(ISysConfigBL.class).setValue(name, value, ClientId.SYSTEM, OrgId.ANY);
+	}
+
 	private void sent(final LocalDate runDate, final CTTourType tourType, final Instant slotStart, final boolean isFinal, final String status)
 	{
 		final I_CT_Send send = newInstance(I_CT_Send.class);
@@ -372,7 +410,7 @@ public class CTRunCalendarTest
 	private void tourInstance(final CTTourType tourType, final LocalDate deliveryDate, final Instant finalSentAt)
 	{
 		final I_M_Tour tour = newInstance(I_M_Tour.class);
-		tour.setCT_TourType(tourType.getCode());
+		tour.setTourType(tourType.getCode());
 		saveRecord(tour);
 		final I_M_Tour_Instance ti = newInstance(I_M_Tour_Instance.class);
 		ti.setM_Tour_ID(tour.getM_Tour_ID());

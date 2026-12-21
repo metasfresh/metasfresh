@@ -10,6 +10,7 @@ import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.order.OrderId;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
@@ -157,6 +158,25 @@ public class CTDeliveryPlanningRepository
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
 				.create()
 				.list(I_M_Delivery_Planning.class);
+	}
+
+	/**
+	 * @return {@code true} if a planning of an active shipment schedule of the order was ever in a Connect-Transport file: it is in the snapshot
+	 * ({@code CT_Send_Planning}) of a send
+	 */
+	public boolean existsInAnyFileByOrderId(@NonNull final OrderId orderId)
+	{
+		final IQuery<I_M_ShipmentSchedule> schedulesOfOrder = queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID, orderId)
+				.create();
+		final IQuery<I_CT_Send_Planning> snapshots = queryBL.createQueryBuilder(I_CT_Send_Planning.class)
+				.create();
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID, schedulesOfOrder)
+				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID, I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, snapshots)
+				.create()
+				.anyMatch();
 	}
 
 	/** Bounds the scans to unprocessed schedules, so they do not grow with every completed delivery. */

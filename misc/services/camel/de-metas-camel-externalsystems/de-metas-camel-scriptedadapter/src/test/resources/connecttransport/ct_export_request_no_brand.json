@@ -9,7 +9,7 @@
     "address1": "Beispielweg 9", "postal": "54321", "city": "Beispieldorf", "countryCode": "DE",
     "latitude": 48.13724, "longitude": 11.56309,
     "orderNos": ["7000009"],
-    "priceInItemText": false,
+    "shipmentPricePrinted": false,
     "items": [
       { "shipmentScheduleId": 600009, "orderNo": "7000009", "orderReference": "7000009", "qty": 1, "productNo": "90000009", "productName": "SENSOR TPMS",
         "gtin": "4000000000099", "unitGrossWeightKg": 0, "spaceQty": 1 }

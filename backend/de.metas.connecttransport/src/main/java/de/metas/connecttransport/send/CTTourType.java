@@ -7,12 +7,12 @@ import lombok.Getter;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
-/** Tour type of a run, as stored in the {@code CT_TourType} ref-list: night tour ({@code N}) or day tour ({@code T}). */
+/** Tour type of a run, as stored in the {@code TourType} ref-list ({@code M_Tour.TourType}, {@code C_Order.TourType} and the Connect-Transport copies {@code CT_TourType}): night tour ({@code N}) or day tour ({@code T}). */
 @RequiredArgsConstructor
 public enum CTTourType implements ReferenceListAwareEnum
 {
-	NIGHT(X_CT_Send.CT_TOURTYPE_N),
-	DAY(X_CT_Send.CT_TOURTYPE_T);
+	NIGHT(X_CT_Send.CT_TOURTYPE_Night),
+	DAY(X_CT_Send.CT_TOURTYPE_Day);
 
 	private static final ReferenceListAwareEnums.ValuesIndex<CTTourType> index = ReferenceListAwareEnums.index(values());
 

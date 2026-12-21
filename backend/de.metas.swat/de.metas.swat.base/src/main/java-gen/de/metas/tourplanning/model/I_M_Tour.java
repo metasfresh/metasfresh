@@ -76,29 +76,6 @@ public interface I_M_Tour
 	String COLUMNNAME_CreatedBy = "CreatedBy";
 
 	/**
-	 * Set CT tour type.
-	 * Tour type (night tour or day tour) in Connect-Transport.
-	 *
-	 * <br>Type: List
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setCT_TourType (@Nullable java.lang.String CT_TourType);
-
-	/**
-	 * Get CT tour type.
-	 * Tour type (night tour or day tour) in Connect-Transport.
-	 *
-	 * <br>Type: List
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	@Nullable java.lang.String getCT_TourType();
-
-	ModelColumn<I_M_Tour, Object> COLUMN_CT_TourType = new ModelColumn<>(I_M_Tour.class, "CT_TourType", null);
-	String COLUMNNAME_CT_TourType = "CT_TourType";
-
-	/**
 	 * Set Active.
 	 * The record is active in the system
 	 *
@@ -164,6 +141,29 @@ public interface I_M_Tour
 
 	ModelColumn<I_M_Tour, Object> COLUMN_Name = new ModelColumn<>(I_M_Tour.class, "Name", null);
 	String COLUMNNAME_Name = "Name";
+
+	/**
+	 * Set Tour type.
+	 * Type of the tour: day tour or night tour.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setTourType (@Nullable java.lang.String TourType);
+
+	/**
+	 * Get Tour type.
+	 * Type of the tour: day tour or night tour.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getTourType();
+
+	ModelColumn<I_M_Tour, Object> COLUMN_TourType = new ModelColumn<>(I_M_Tour.class, "TourType", null);
+	String COLUMNNAME_TourType = "TourType";
 
 	/**
 	 * Get Updated.

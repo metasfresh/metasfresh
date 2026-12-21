@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 
 /**
  * Repository Tables: AD_User, C_BPartner_Location (both read through the SQL function {@code get_bill_to_email})
- * Repository Cluster: CTInvoiceEmailRepository
+ * Repository Cluster: CTInvoiceEmailRepository, CTMasterDataRepository (reads AD_User: ship-to contacts)
  * <p>
  * Same value as the virtual column {@code C_BPartner.Invoice_Email}; the SQL function is called directly because the model getter loads lazily,
  * once for all requested partners.

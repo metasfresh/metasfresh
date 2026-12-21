@@ -160,14 +160,14 @@ public class CTNotifierTest
 	public void notifyWarehouseWithoutPlaceId()
 	{
 		notifier.notifyWarehouseWithoutPlaceId(run(), ImmutableList.of("SO-3"));
-		assertOneIssueAndNotificationToEveryRoleUser("CT_PlaceId): orders SO-3", CTNotifier.MSG_WarehouseWithoutPlaceId, "2026-12-07 N", "SO-3");
+		assertOneIssueAndNotificationToEveryRoleUser("CarrierPlaceId): orders SO-3", CTNotifier.MSG_WarehouseWithoutPlaceId, "2026-12-07 N", "SO-3");
 	}
 
 	@Test
 	public void notifyWithoutTourType()
 	{
 		notifier.notifyWithoutTourType(run(), ImmutableList.of("SO-4"));
-		assertOneIssueAndNotificationToEveryRoleUser("CT_TourType): orders SO-4", CTNotifier.MSG_OrdersWithoutTourType, "2026-12-07 N", "SO-4");
+		assertOneIssueAndNotificationToEveryRoleUser("delivery address (CT_TourType) has a tour type: orders SO-4", CTNotifier.MSG_OrdersWithoutTourType, "2026-12-07 N", "SO-4");
 	}
 
 	@Test

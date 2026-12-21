@@ -80,7 +80,7 @@ public class CTTourInstanceRepositoryTest
 	{
 		final I_M_Tour tour = newInstance(I_M_Tour.class);
 		tour.setName("Night tour");
-		tour.setCT_TourType(CTTourType.NIGHT.getCode());
+		tour.setTourType(CTTourType.NIGHT.getCode());
 		saveRecord(tour);
 		return tour;
 	}

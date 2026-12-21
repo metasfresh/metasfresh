@@ -155,11 +155,10 @@ class M_ShipmentSchedule_CTLockTest
 	}
 
 	@Test
-	void lockedSchedule_acceptsCTOwnWrites_andUnrelatedChanges()
+	void lockedSchedule_acceptsUnrelatedChanges()
 	{
 		final I_M_ShipmentSchedule schedule = newSchedule(true);
 
-		schedule.setIsCT_Relevant(true);
 		schedule.setIsScheduledForPicking(true);
 
 		assertThatCode(() -> saveAsUserEdit(schedule)).doesNotThrowAnyException();

@@ -39,7 +39,7 @@ public class CTTourInstanceIsolationTest
 		AdempiereTestHelper.get().init();
 
 		ctTour = newTour("CT night tour");
-		ctTour.setCT_TourType("N");
+		ctTour.setTourType("N");
 		saveRecord(ctTour);
 		otherTour = newTour("Other tour");
 

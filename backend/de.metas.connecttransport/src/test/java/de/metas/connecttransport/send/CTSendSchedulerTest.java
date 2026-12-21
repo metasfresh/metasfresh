@@ -109,7 +109,7 @@ public class CTSendSchedulerTest
 	private static ShipperId shipper(final boolean ctEnabled)
 	{
 		final I_M_Shipper shipper = newInstance(I_M_Shipper.class);
-		shipper.setIsCT_Enabled(ctEnabled);
+		shipper.setShipperGateway(ctEnabled ? CTShipperGateway.ID.toJson() : null);
 		saveRecord(shipper);
 		return ShipperId.ofRepoId(shipper.getM_Shipper_ID());
 	}

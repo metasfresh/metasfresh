@@ -66,7 +66,7 @@ public class M_Tour_Instance_CT_ProcessesTest
 	public void reUpload_notOfferedOnARunWithoutFinalSend()
 	{
 		final I_M_Tour ctTour = newInstance(I_M_Tour.class);
-		ctTour.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+		ctTour.setTourType(X_CT_Send.CT_TOURTYPE_Night);
 		saveRecord(ctTour);
 		nonCTTourInstance.setM_Tour_ID(ctTour.getM_Tour_ID()); // now a Connect-Transport run, not finally sent
 		saveRecord(nonCTTourInstance);

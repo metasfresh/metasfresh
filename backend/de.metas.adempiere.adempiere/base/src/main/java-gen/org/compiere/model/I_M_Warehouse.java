@@ -95,6 +95,29 @@ public interface I_M_Warehouse
 	String COLUMNNAME_C_Activity_ID = "C_Activity_ID";
 
 	/**
+	 * Set Carrier place ID.
+	 * Identifier of this warehouse as a place (depot) in the system of the carrier.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCarrierPlaceId (@Nullable java.lang.String CarrierPlaceId);
+
+	/**
+	 * Get Carrier place ID.
+	 * Identifier of this warehouse as a place (depot) in the system of the carrier.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getCarrierPlaceId();
+
+	ModelColumn<I_M_Warehouse, Object> COLUMN_CarrierPlaceId = new ModelColumn<>(I_M_Warehouse.class, "CarrierPlaceId", null);
+	String COLUMNNAME_CarrierPlaceId = "CarrierPlaceId";
+
+	/**
 	 * Set Business Partner.
 	 *
 	 * <br>Type: Search
@@ -185,29 +208,6 @@ public interface I_M_Warehouse
 	int getCreatedBy();
 
 	String COLUMNNAME_CreatedBy = "CreatedBy";
-
-	/**
-	 * Set CT place ID.
-	 * Place ID of the warehouse in Connect-Transport.
-	 *
-	 * <br>Type: String
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setCT_PlaceId (@Nullable java.lang.String CT_PlaceId);
-
-	/**
-	 * Get CT place ID.
-	 * Place ID of the warehouse in Connect-Transport.
-	 *
-	 * <br>Type: String
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	@Nullable java.lang.String getCT_PlaceId();
-
-	ModelColumn<I_M_Warehouse, Object> COLUMN_CT_PlaceId = new ModelColumn<>(I_M_Warehouse.class, "CT_PlaceId", null);
-	String COLUMNNAME_CT_PlaceId = "CT_PlaceId";
 
 	/**
 	 * Set Network Distribution.
@@ -305,7 +305,7 @@ public interface I_M_Warehouse
 
 	/**
 	 * Set Auto Distribution Order.
-	 * If Yes, this warehouse runs the dedicated DD_Order reconcile flow for picking — instead of the general material-disposition flow. Requires MRP_Exclude=Y and a distribution network to be set.
+	 * If Yes, this warehouse runs the dedicated DD_Order reconcile flow for picking — instead of the general material-disposition flow. Requires a distribution network to be set.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -315,7 +315,7 @@ public interface I_M_Warehouse
 
 	/**
 	 * Get Auto Distribution Order.
-	 * If Yes, this warehouse runs the dedicated DD_Order reconcile flow for picking — instead of the general material-disposition flow. Requires MRP_Exclude=Y and a distribution network to be set.
+	 * If Yes, this warehouse runs the dedicated DD_Order reconcile flow for picking — instead of the general material-disposition flow. Requires a distribution network to be set.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true

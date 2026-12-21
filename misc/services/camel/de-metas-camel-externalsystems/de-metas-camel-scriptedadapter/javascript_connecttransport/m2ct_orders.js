@@ -109,12 +109,12 @@ function orderDescription(stop) {
 function itemDescription(stop, item) {
 	var text = '/ ' + item.orderReference + ' / ' + qtyText(item.qty) + 'x ' + item.productNo + ' - '
 		+ (isBlank(item.brand) ? '' : item.brand + ' - ') + item.productName;
-	if (stop.priceInItemText === true && !isBlank(item.priceActual)) {
+	if (stop.shipmentPricePrinted === true && !isBlank(item.priceActual)) {
 		text += ' - ' + de2(item.priceActual) + ' ' + EURO;
 	}
 	text += '  ';
-	if (!isBlank(item.commissionText)) {
-		text += ' (Kommission: ' + item.commissionText + ')';
+	if (!isBlank(item.endCustomerReference)) {
+		text += ' (Kommission: ' + item.endCustomerReference + ')';
 	}
 	return text;
 }
@@ -166,7 +166,7 @@ function buildRow(stop, item) {
 		A_ITEM_RETURNCODE: '300',
 		Z_ITEM_RETURNCODE: isPickup ? '400' : '',
 		Z_EMAIL: stop.email,
-		Z_ORDER_REMARK: stop.driverNote,
+		Z_ORDER_REMARK: stop.deliveryInfo,
 		A_ORDER_ERP_REF: orderErpRef,
 		Z_ORDER_ERP_REF: orderErpRef,
 		ITEM_ERP_REF: item.shipmentScheduleId + '-' + stop.customerNo + '-' + item.productNo + '-' + runDateDe(stop)
@@ -188,7 +188,7 @@ function buildRow(stop, item) {
 		row.Z_PLACE_ID = stop.customerNo + '-' + stop.postal;
 		row.A_ORDER_TIME_EARLIEST = stop.depotTimeEarliest;
 		row.A_ORDER_TIME_LATEST = stop.depotTimeLatest;
-		row.Z_ASG = stop.deliveryAgreementText;
+		row.Z_ASG = stop.dropOffPermission;
 		row.Z_ADDRESS_LATITUDE = deCoordinate(stop.latitude);
 		row.Z_ADDRESS_LONGITUDE = deCoordinate(stop.longitude);
 	}

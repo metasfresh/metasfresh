@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_C_BPartner_Location extends org.compiere.model.PO implements I_C_BPartner_Location, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -1114079908L;
+	private static final long serialVersionUID = -1267718779L;
 
     /** Standard Constructor */
     public X_C_BPartner_Location (final Properties ctx, final int C_BPartner_Location_ID, @Nullable final String trxName)
@@ -193,39 +193,15 @@ public class X_C_BPartner_Location extends org.compiere.model.PO implements I_C_
 		return get_ValueAsInt(COLUMNNAME_C_SalesRegion_ID);
 	}
 
-	@Override
-	public void setCT_DriverNote (final @Nullable java.lang.String CT_DriverNote)
-	{
-		set_Value (COLUMNNAME_CT_DriverNote, CT_DriverNote);
-	}
-
-	@Override
-	public java.lang.String getCT_DriverNote() 
-	{
-		return get_ValueAsString(COLUMNNAME_CT_DriverNote);
-	}
-
-	@Override
-	public void setCT_TourNotificationEMail (final @Nullable java.lang.String CT_TourNotificationEMail)
-	{
-		set_Value (COLUMNNAME_CT_TourNotificationEMail, CT_TourNotificationEMail);
-	}
-
-	@Override
-	public java.lang.String getCT_TourNotificationEMail() 
-	{
-		return get_ValueAsString(COLUMNNAME_CT_TourNotificationEMail);
-	}
-
 	/** 
-	 * CT_TourType AD_Reference_ID=542162
-	 * Reference name: CT Tour Type
+	 * CT_TourType AD_Reference_ID=542170
+	 * Reference name: TourType
 	 */
-	public static final int CT_TOURTYPE_AD_Reference_ID=542162;
-	/** N = N */
-	public static final String CT_TOURTYPE_N = "N";
-	/** T = T */
-	public static final String CT_TOURTYPE_T = "T";
+	public static final int CT_TOURTYPE_AD_Reference_ID=542170;
+	/** Night = N */
+	public static final String CT_TOURTYPE_Night = "N";
+	/** Day = T */
+	public static final String CT_TOURTYPE_Day = "T";
 	@Override
 	public void setCT_TourType (final @Nullable java.lang.String CT_TourType)
 	{
@@ -236,6 +212,18 @@ public class X_C_BPartner_Location extends org.compiere.model.PO implements I_C_
 	public java.lang.String getCT_TourType() 
 	{
 		return get_ValueAsString(COLUMNNAME_CT_TourType);
+	}
+
+	@Override
+	public void setDeliveryInfo (final @Nullable java.lang.String DeliveryInfo)
+	{
+		set_Value (COLUMNNAME_DeliveryInfo, DeliveryInfo);
+	}
+
+	@Override
+	public java.lang.String getDeliveryInfo() 
+	{
+		return get_ValueAsString(COLUMNNAME_DeliveryInfo);
 	}
 
 	@Override

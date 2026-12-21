@@ -1,5 +1,5 @@
 -- Connect-Transport (CT): send-run table CT_Send (source record of the scripted export) and its document sequence.
--- Reuses AD_Reference 542162 (CT Tour Type) and the AD_Elements CT_RunDate, CT_TourType, DeliveryDate, DocumentNo, ErrorMsg, AD_PInstance_ID, M_Tour_Instance_ID.
+-- Reuses AD_Reference 542170 (TourType) and the AD_Elements CT_RunDate, CT_TourType, DeliveryDate, DocumentNo, ErrorMsg, AD_PInstance_ID, M_Tour_Instance_ID.
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
 --   AD_MigrationScript 5838690 (file prefix)
 --   AD_Element 585684
@@ -233,7 +233,7 @@ VALUES
      'N', 'N', 'N', 'Y',
      NULL, 'D', 'NP', 0),
 (593918 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-06 10:00:39','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-06 10:00:39','YYYY-MM-DD HH24:MI:SS'), 100,
-     542662, 585666, 'CT_TourType', 17, 542162, NULL, 1,
+     542662, 585666, 'CT_TourType', 17, 542170, NULL, 1,
      'N', 'N', 'N', 'Y', 'N', 'N', NULL,
      'N', 'N', 'N', 'Y',
      NULL, 'D', 'NP', 0),

@@ -15,13 +15,14 @@ import de.metas.location.CountryId;
 import de.metas.location.LocationId;
 import de.metas.order.OrderLineId;
 import de.metas.product.ProductId;
-import de.metas.shipping.ShipperId;
 import de.metas.tourplanning.model.TourId;
+import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.service.ISysConfigBL;
 import org.adempiere.warehouse.WarehouseId;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
@@ -29,7 +30,6 @@ import org.compiere.model.I_C_Country;
 import org.compiere.model.I_C_Location;
 import org.compiere.model.I_C_OrderLine;
 import org.compiere.model.I_M_Product;
-import org.compiere.model.I_M_Shipper;
 import org.compiere.model.I_M_Warehouse;
 import org.springframework.stereotype.Component;
 
@@ -51,6 +51,8 @@ import java.util.stream.Collectors;
 public class CTStopJsonMapper
 {
 	private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
+	/** REST-API custom column of {@code C_OrderLine} (copied by name from {@code C_OLCand}), not part of the generated model */
+	public static final String COLUMNNAME_C_OrderLine_EndCustomerReference = "EndCustomerReference";
 
 	/**
 	 * Connect-Transport limit of {@code A_NAME} / {@code Z_NAME}, in characters (spec 2.2, "Höchstlängen"). CT does not truncate: a longer name
@@ -66,6 +68,11 @@ public class CTStopJsonMapper
 	 */
 	public static final int MAX_ADDRESS_LENGTH = 200;
 
+	/** {@code Z_ASG} of every delivery stop; empty = none */
+	public static final String SYSCONFIG_DropOffPermissionText = "de.metas.connecttransport.DropOffPermissionText";
+
+	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+
 	@NonNull private final CTMasterDataRepository masterDataRepository;
 	@NonNull private final CTInvoiceEmailSource invoiceEmailSource;
 
@@ -74,24 +81,27 @@ public class CTStopJsonMapper
 	{
 		final ImmutableMap<BPartnerId, String> invoiceEmails = invoiceEmailSource.getInvoiceEmails(
 				stops.stream().map(stop -> stop.getBpartnerLocationId().getBpartnerId()).collect(ImmutableSet.toImmutableSet()));
+		final ImmutableMap<BPartnerLocationId, String> shipToContactEmails = masterDataRepository.getShipToContactEmails(
+				stops.stream().map(CTStop::getBpartnerLocationId).collect(ImmutableSet.toImmutableSet()));
 		final CTStopsMasterData masterData = CTStopsMasterData.load(stops, tourId, masterDataRepository);
+		final String dropOffPermission = StringUtils.trimBlankToNull(sysConfigBL.getValue(SYSCONFIG_DropOffPermissionText, ""));
 		return stops.stream()
-				.map(stop -> toJson(stop, invoiceEmails, masterData))
+				.map(stop -> toJson(stop, invoiceEmails, shipToContactEmails, dropOffPermission, masterData))
 				.collect(Collectors.toList());
 	}
 
-	private static JsonCTStop toJson(final CTStop stop, final Map<BPartnerId, String> invoiceEmails, final CTStopsMasterData masterData)
+	private static JsonCTStop toJson(
+			final CTStop stop,
+			final Map<BPartnerId, String> invoiceEmails,
+			final Map<BPartnerLocationId, String> shipToContactEmails,
+			@Nullable final String dropOffPermission,
+			final CTStopsMasterData masterData)
 	{
 		final List<JsonCTStopItem> items = new ArrayList<>();
 		final Set<String> orderNos = new LinkedHashSet<>();
-		I_M_Shipper shipper = null;
 		for (final CTStopItem item : stop.getItems())
 		{
 			final I_M_ShipmentSchedule schedule = masterData.getSchedules().get(item.getShipmentScheduleId());
-			if (shipper == null && schedule.getM_Shipper_ID() > 0)
-			{
-				shipper = masterData.getShippers().getOrNull(ShipperId.ofRepoIdOrNull(schedule.getM_Shipper_ID()));
-			}
 			orderNos.add(item.getOrderNo());
 			items.add(toJson(item, schedule, masterData));
 		}
@@ -119,7 +129,7 @@ public class CTStopJsonMapper
 				.depotPostal(depotAddress != null ? depotAddress.getPostal() : null)
 				.depotCity(depotAddress != null ? depotAddress.getCity() : null)
 				.depotCountryCode(masterData.getCountryCodeOrNull(depotAddress))
-				.depotPlaceId(warehouse.getCT_PlaceId())
+				.depotPlaceId(warehouse.getCarrierPlaceId())
 				.depotTimeEarliest(window != null ? formatTime(window.getCT_TimeEarliest()) : null)
 				.depotTimeLatest(window != null ? formatTime(window.getCT_TimeLatest()) : null)
 				.customerNo(bpartner.getValue())
@@ -133,11 +143,11 @@ public class CTStopJsonMapper
 				// a location without coordinates must send empty, not 0 (0,0 is a real but wrong location).
 				.latitude(address != null && !InterfaceWrapperHelper.isNull(address, I_C_Location.COLUMNNAME_Latitude) ? address.getLatitude() : null)
 				.longitude(address != null && !InterfaceWrapperHelper.isNull(address, I_C_Location.COLUMNNAME_Longitude) ? address.getLongitude() : null)
-				.email(getDeliveryEmail(location, invoiceEmails.get(locationId.getBpartnerId())))
-				.driverNote(StringUtils.trimBlankToNull(location.getCT_DriverNote()))
-				.deliveryAgreementText(stop.getDirection() == CTDirection.DELIVERY && shipper != null ? StringUtils.trimBlankToNull(shipper.getCT_DeliveryAgreementText()) : null)
+				.email(getDeliveryEmail(shipToContactEmails.get(locationId), location, invoiceEmails.get(locationId.getBpartnerId())))
+				.deliveryInfo(StringUtils.trimBlankToNull(location.getDeliveryInfo()))
+				.dropOffPermission(stop.getDirection() == CTDirection.DELIVERY ? dropOffPermission : null)
 				.orderNos(orderNos)
-				.priceInItemText(bpartner.isCT_PriceInItemText())
+				.shipmentPricePrinted(bpartner.isShipmentPricePrinted())
 				.items(items)
 				.build();
 	}
@@ -237,11 +247,14 @@ public class CTStopJsonMapper
 		return CoalesceUtil.coalesceNotNull(StringUtils.trimBlankToNull(location.getBPartnerName()), bpartner.getName());
 	}
 
-	/** {@code Z_EMAIL}: the first non-blank of the location's tour-notification e-mail, the location's e-mail, the partner's invoice e-mail. */
+	/**
+	 * {@code Z_EMAIL}: the first non-blank of the e-mail of the location's ship-to contact ({@link CTMasterDataRepository#getShipToContactEmails}),
+	 * the location's e-mail, the partner's invoice e-mail.
+	 */
 	@Nullable
-	private static String getDeliveryEmail(@NonNull final I_C_BPartner_Location location, @Nullable final String invoiceEmail)
+	private static String getDeliveryEmail(@Nullable final String shipToContactEmail, @NonNull final I_C_BPartner_Location location, @Nullable final String invoiceEmail)
 	{
-		return CoalesceUtil.firstNotBlank(location.getCT_TourNotificationEMail(), location.getEMail(), invoiceEmail);
+		return CoalesceUtil.firstNotBlank(shipToContactEmail, location.getEMail(), invoiceEmail);
 	}
 
 	private static JsonCTStopItem toJson(final CTStopItem item, final I_M_ShipmentSchedule schedule, final CTStopsMasterData masterData)
@@ -252,13 +265,13 @@ public class CTStopJsonMapper
 				: null;
 
 		BigDecimal priceActual = null;
-		String commissionText = null;
+		String endCustomerReference = null;
 		if (schedule.getC_OrderLine_ID() > 0)
 		{
 			final I_C_OrderLine orderLine = masterData.getOrderLines().get(OrderLineId.ofRepoId(schedule.getC_OrderLine_ID()));
 			priceActual = orderLine.getPriceActual();
 			// REST-API custom column (IsRestAPICustomColumn = Y), filled from C_OLCand by name and not in the core generated model: read by name
-			commissionText = StringUtils.trimBlankToNull(InterfaceWrapperHelper.getValueOrNull(orderLine, "CT_CommissionText"));
+			endCustomerReference = StringUtils.trimBlankToNull(InterfaceWrapperHelper.getValueOrNull(orderLine, COLUMNNAME_C_OrderLine_EndCustomerReference));
 		}
 
 		return JsonCTStopItem.builder()
@@ -273,7 +286,7 @@ public class CTStopJsonMapper
 				.unitGrossWeightKg(item.getWeightKg())
 				.spaceQty(item.getSpaceQty())
 				.priceActual(priceActual)
-				.commissionText(commissionText)
+				.endCustomerReference(endCustomerReference)
 				.build();
 	}
 

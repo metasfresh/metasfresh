@@ -1,5 +1,6 @@
 -- Connect-Transport (CT): M_Delivery_Planning.CT_Send_ID = the CT_Send whose file contained the planning (set on every planning a send keys).
 -- The lock of a final send covers exactly the plannings of that send, and an early "send final now" ends the run's sends.
+-- Connect-Transport integration state: EntityType de.metas.connecttransport, force-included in the core model class.
 -- Internal technical link: set and read by the send / lock code only. Users never edit it and CT_Send has no window, so the column
 -- intentionally has no AD_Field (all Connect-Transport UI lives in the customer's own override windows).
 -- The element CT_Send_ID (585684, "CT-Versand") already exists (5838690) and is reused; the column takes its description from that element.
@@ -16,13 +17,13 @@ INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive, Created,
                        AD_Table_ID, AD_Element_ID, ColumnName, AD_Reference_ID, AD_Reference_Value_ID, AD_Val_Rule_ID, FieldLength,
                        IsKey, IsParent, IsMandatory, IsUpdateable, IsAlwaysUpdateable, IsIdentifier, SeqNo,
                        IsSelectionColumn, IsTranslated, IsEncrypted, IsAllowLogging,
-                       DefaultValue, EntityType, PersonalDataCategory, Version)
+                       DefaultValue, EntityType, PersonalDataCategory, Version, IsForceIncludeInGeneratedModel)
 VALUES
 (593970 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-09 20:00:00','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-09 20:00:00','YYYY-MM-DD HH24:MI:SS'), 100,
      542259, 585684, 'CT_Send_ID', 19, NULL, NULL, 10,
      'N', 'N', 'N', 'Y', 'N', 'N', NULL,
      'N', 'N', 'N', 'Y',
-     NULL, 'D', 'NP', 0);
+     NULL, 'de.metas.connecttransport', 'NP', 0, 'Y');
 INSERT INTO AD_Column_Trl (AD_Language, AD_Column_ID, Name, IsTranslated, AD_Client_ID, AD_Org_ID, Created, Createdby, Updated, UpdatedBy, IsActive)
 SELECT l.AD_Language, t.AD_Column_ID, t.ColumnName, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.Createdby, t.Updated, t.UpdatedBy, 'Y'
 FROM AD_Language l, AD_Column t

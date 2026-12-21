@@ -209,7 +209,6 @@ public interface I_M_Delivery_Planning
 
 	/**
 	 * Set Location.
-	 * Identifies the address of the business partner
 	 *
 	 * <br>Type: Search
 	 * <br>Mandatory: false
@@ -219,7 +218,6 @@ public interface I_M_Delivery_Planning
 
 	/**
 	 * Get Location.
-	 * Identifies the address of the business partner
 	 *
 	 * <br>Type: Search
 	 * <br>Mandatory: false
@@ -362,29 +360,6 @@ public interface I_M_Delivery_Planning
 	String COLUMNNAME_CreatedBy = "CreatedBy";
 
 	/**
-	 * Set CT assignment received at.
-	 * Time at which the tour assignment was received from Connect-Transport.
-	 *
-	 * <br>Type: DateTime
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setCT_AssignedReceivedAt (@Nullable java.sql.Timestamp CT_AssignedReceivedAt);
-
-	/**
-	 * Get CT assignment received at.
-	 * Time at which the tour assignment was received from Connect-Transport.
-	 *
-	 * <br>Type: DateTime
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	@Nullable java.sql.Timestamp getCT_AssignedReceivedAt();
-
-	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_AssignedReceivedAt = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_AssignedReceivedAt", null);
-	String COLUMNNAME_CT_AssignedReceivedAt = "CT_AssignedReceivedAt";
-
-	/**
 	 * Set CT delivery date.
 	 * Delivery date with which the stop was sent to Connect-Transport.
 	 *
@@ -408,78 +383,9 @@ public interface I_M_Delivery_Planning
 	String COLUMNNAME_CT_DeliveryDate = "CT_DeliveryDate";
 
 	/**
-	 * Set CT ETA arrived.
-	 * Expected or actual arrival time at the stop as reported by Connect-Transport.
-	 *
-	 * <br>Type: DateTime
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setCT_ETA_Arrived (@Nullable java.sql.Timestamp CT_ETA_Arrived);
-
-	/**
-	 * Get CT ETA arrived.
-	 * Expected or actual arrival time at the stop as reported by Connect-Transport.
-	 *
-	 * <br>Type: DateTime
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	@Nullable java.sql.Timestamp getCT_ETA_Arrived();
-
-	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_ETA_Arrived = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_ETA_Arrived", null);
-	String COLUMNNAME_CT_ETA_Arrived = "CT_ETA_Arrived";
-
-	/**
-	 * Set CT ETA done.
-	 * Expected or actual time of completion at the stop as reported by Connect-Transport.
-	 *
-	 * <br>Type: DateTime
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setCT_ETA_Done (@Nullable java.sql.Timestamp CT_ETA_Done);
-
-	/**
-	 * Get CT ETA done.
-	 * Expected or actual time of completion at the stop as reported by Connect-Transport.
-	 *
-	 * <br>Type: DateTime
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	@Nullable java.sql.Timestamp getCT_ETA_Done();
-
-	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_ETA_Done = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_ETA_Done", null);
-	String COLUMNNAME_CT_ETA_Done = "CT_ETA_Done";
-
-	/**
-	 * Set CT last event at.
-	 * Time of the last event received from Connect-Transport for the stop.
-	 *
-	 * <br>Type: DateTime
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setCT_LastEventAt (@Nullable java.sql.Timestamp CT_LastEventAt);
-
-	/**
-	 * Get CT last event at.
-	 * Time of the last event received from Connect-Transport for the stop.
-	 *
-	 * <br>Type: DateTime
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	@Nullable java.sql.Timestamp getCT_LastEventAt();
-
-	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_LastEventAt = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_LastEventAt", null);
-	String COLUMNNAME_CT_LastEventAt = "CT_LastEventAt";
-
-	/**
 	 * Set CT re-entry from run.
 	 * Run date the order was taken out of by a cancel, a failure or a release;
- a re-upload of that run does not carry it.
+ no later send of that run (hourly, final, re-upload) carries it. Cleared when a later run includes it.
 	 *
 	 * <br>Type: Date
 	 * <br>Mandatory: false
@@ -490,7 +396,7 @@ public interface I_M_Delivery_Planning
 	/**
 	 * Get CT re-entry from run.
 	 * Run date the order was taken out of by a cancel, a failure or a release;
- a re-upload of that run does not carry it.
+ no later send of that run (hourly, final, re-upload) carries it. Cleared when a later run includes it.
 	 *
 	 * <br>Type: Date
 	 * <br>Mandatory: false
@@ -500,75 +406,6 @@ public interface I_M_Delivery_Planning
 
 	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_ReEntryFromRunDate = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_ReEntryFromRunDate", null);
 	String COLUMNNAME_CT_ReEntryFromRunDate = "CT_ReEntryFromRunDate";
-
-	/**
-	 * Set CT result at.
-	 * Time at which Connect-Transport reported the result of the stop.
-	 *
-	 * <br>Type: DateTime
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setCT_ResultAt (@Nullable java.sql.Timestamp CT_ResultAt);
-
-	/**
-	 * Get CT result at.
-	 * Time at which Connect-Transport reported the result of the stop.
-	 *
-	 * <br>Type: DateTime
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	@Nullable java.sql.Timestamp getCT_ResultAt();
-
-	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_ResultAt = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_ResultAt", null);
-	String COLUMNNAME_CT_ResultAt = "CT_ResultAt";
-
-	/**
-	 * Set CT result code.
-	 * Result code of the stop as reported by Connect-Transport.
-	 *
-	 * <br>Type: String
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setCT_ResultCode (@Nullable java.lang.String CT_ResultCode);
-
-	/**
-	 * Get CT result code.
-	 * Result code of the stop as reported by Connect-Transport.
-	 *
-	 * <br>Type: String
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	@Nullable java.lang.String getCT_ResultCode();
-
-	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_ResultCode = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_ResultCode", null);
-	String COLUMNNAME_CT_ResultCode = "CT_ResultCode";
-
-	/**
-	 * Set CT result text.
-	 * Result text of the stop as reported by Connect-Transport.
-	 *
-	 * <br>Type: Text
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setCT_ResultText (@Nullable java.lang.String CT_ResultText);
-
-	/**
-	 * Get CT result text.
-	 * Result text of the stop as reported by Connect-Transport.
-	 *
-	 * <br>Type: Text
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	@Nullable java.lang.String getCT_ResultText();
-
-	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_ResultText = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_ResultText", null);
-	String COLUMNNAME_CT_ResultText = "CT_ResultText";
 
 	/**
 	 * Set CT run date.
@@ -617,29 +454,6 @@ public interface I_M_Delivery_Planning
 	String COLUMNNAME_CT_Send_ID = "CT_Send_ID";
 
 	/**
-	 * Set CT sent at.
-	 * Time at which the stop was sent to Connect-Transport.
-	 *
-	 * <br>Type: DateTime
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setCT_SentAt (@Nullable java.sql.Timestamp CT_SentAt);
-
-	/**
-	 * Get CT sent at.
-	 * Time at which the stop was sent to Connect-Transport.
-	 *
-	 * <br>Type: DateTime
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	@Nullable java.sql.Timestamp getCT_SentAt();
-
-	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_SentAt = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_SentAt", null);
-	String COLUMNNAME_CT_SentAt = "CT_SentAt";
-
-	/**
 	 * Set CT status.
 	 * Status of the stop according to Connect-Transport.
 	 *
@@ -684,52 +498,6 @@ public interface I_M_Delivery_Planning
 
 	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_StopKey = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_StopKey", null);
 	String COLUMNNAME_CT_StopKey = "CT_StopKey";
-
-	/**
-	 * Set CT stop sequence.
-	 * Position of the stop in the Connect-Transport tour.
-	 *
-	 * <br>Type: Integer
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setCT_StopSeqNo (int CT_StopSeqNo);
-
-	/**
-	 * Get CT stop sequence.
-	 * Position of the stop in the Connect-Transport tour.
-	 *
-	 * <br>Type: Integer
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	int getCT_StopSeqNo();
-
-	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_StopSeqNo = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_StopSeqNo", null);
-	String COLUMNNAME_CT_StopSeqNo = "CT_StopSeqNo";
-
-	/**
-	 * Set CT tour.
-	 * Tour as reported by Connect-Transport for a tour instance.
-	 *
-	 * <br>Type: TableDir
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setCT_Tour_ID (int CT_Tour_ID);
-
-	/**
-	 * Get CT tour.
-	 * Tour as reported by Connect-Transport for a tour instance.
-	 *
-	 * <br>Type: TableDir
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	int getCT_Tour_ID();
-
-	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_Tour_ID = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_Tour_ID", null);
-	String COLUMNNAME_CT_Tour_ID = "CT_Tour_ID";
 
 	/**
 	 * Set CT tour type.

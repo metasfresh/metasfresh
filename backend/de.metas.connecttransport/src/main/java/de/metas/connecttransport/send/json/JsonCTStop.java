@@ -53,13 +53,14 @@ public class JsonCTStop
 	@Nullable BigDecimal latitude;
 	@Nullable BigDecimal longitude;
 	@Nullable String email;
-	@Nullable String driverNote;
-	/** {@code Z_ASG}: the shipper's delivery agreement text; deliveries only */
-	@Nullable String deliveryAgreementText;
+	/** {@code C_BPartner_Location.DeliveryInfo} */
+	@Nullable String deliveryInfo;
+	/** {@code Z_ASG}: the drop-off permission text (system configuration {@code de.metas.connecttransport.DropOffPermissionText}); deliveries only */
+	@Nullable String dropOffPermission;
 
 	@Singular List<String> orderNos;
-	/** {@code C_BPartner.IsCT_PriceInItemText} */
-	boolean priceInItemText;
+	/** {@code C_BPartner.IsShipmentPricePrinted}: the price goes into the item text */
+	boolean shipmentPricePrinted;
 
 	@Singular List<JsonCTStopItem> items;
 }

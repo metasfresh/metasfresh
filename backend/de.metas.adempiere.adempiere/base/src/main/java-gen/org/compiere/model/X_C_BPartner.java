@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_C_BPartner extends org.compiere.model.PO implements I_C_BPartner, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1117592205L;
+	private static final long serialVersionUID = 1659951853L;
 
     /** Standard Constructor */
     public X_C_BPartner (final Properties ctx, final int C_BPartner_ID, @Nullable final String trxName)
@@ -1138,18 +1138,6 @@ public class X_C_BPartner extends org.compiere.model.PO implements I_C_BPartner,
 	public boolean isCreateDefaultPOReference() 
 	{
 		return get_ValueAsBoolean(COLUMNNAME_IsCreateDefaultPOReference);
-	}
-
-	@Override
-	public void setIsCT_PriceInItemText (final boolean IsCT_PriceInItemText)
-	{
-		set_Value (COLUMNNAME_IsCT_PriceInItemText, IsCT_PriceInItemText);
-	}
-
-	@Override
-	public boolean isCT_PriceInItemText() 
-	{
-		return get_ValueAsBoolean(COLUMNNAME_IsCT_PriceInItemText);
 	}
 
 	@Override

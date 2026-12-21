@@ -10,9 +10,9 @@ import lombok.Value;
  *
  * @param selected            the schedules to send in the run
  * @param notSendableAddress       schedules that fail only because the delivery address is not allowed for Connect-Transport
- * @param warehouseWithoutPlaceId  schedules that are due but not sent because their warehouse has no {@code CT_PlaceId} (depot code)
- * @param withoutTourType          schedules that are due but not sent because neither the order nor the delivery address has a
- *                                 {@code CT_TourType}, so they belong to no run
+ * @param warehouseWithoutPlaceId  schedules that are due but not sent because their warehouse has no {@code M_Warehouse.CarrierPlaceId} (depot code)
+ * @param withoutTourType          schedules that are due but not sent because neither the order ({@code TourType}) nor the delivery
+ *                                 address ({@code CT_TourType}) has a tour type, so they belong to no run
  */
 @Value
 public class CTSelection

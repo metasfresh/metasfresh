@@ -6,7 +6,6 @@ import de.metas.bpartner.BPartnerId;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
-import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.reentry.CTReEntryReason;
@@ -46,8 +45,10 @@ import org.adempiere.ad.wrapper.POJOWrapper;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
+import javax.annotation.Nullable;
 import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_AD_User;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Country;
@@ -158,19 +159,19 @@ public class CTSendServiceTest
 		ctShipper = newInstance(I_M_Shipper.class);
 		ctShipper.setAD_Org_ID(orgId.getRepoId());
 		ctShipper.setName("CT shipper");
-		ctShipper.setIsCT_Enabled(true);
+		ctShipper.setShipperGateway(CTShipperGateway.ID.toJson());
 		ctShipper.setIsCreateDeliveryPlanning(false);
-		ctShipper.setCT_DeliveryAgreementText("Wie vertraglich vereinbart");
 		saveRecord(ctShipper);
+		Services.get(ISysConfigBL.class).setValue(CTStopJsonMapper.SYSCONFIG_DropOffPermissionText, "Wie vertraglich vereinbart", ClientId.SYSTEM, OrgId.ANY);
 
-		nightTour = tour("Nachttour", X_CT_Send.CT_TOURTYPE_N);
-		dayTour = tour("Tagtour", X_CT_Send.CT_TOURTYPE_T);
+		nightTour = tour("Nachttour", X_CT_Send.CT_TOURTYPE_Night);
+		dayTour = tour("Tagtour", X_CT_Send.CT_TOURTYPE_Day);
 
 		final I_C_Location depotLocation = newCLocation("Depotweg 1", "55500", "Depotstadt");
 		warehouse = newInstance(I_M_Warehouse.class);
 		warehouse.setValue("DEPOT");
 		warehouse.setName("Depot Nord");
-		warehouse.setCT_PlaceId("0-90001");
+		warehouse.setCarrierPlaceId("0-90001");
 		warehouse.setC_Location_ID(depotLocation.getC_Location_ID());
 		saveRecord(warehouse);
 
@@ -199,14 +200,14 @@ public class CTSendServiceTest
 		bpartner = newInstance(I_C_BPartner.class);
 		bpartner.setValue("10001");
 		bpartner.setName("Muster Kunde");
-		bpartner.setIsCT_PriceInItemText(true);
+		bpartner.setIsShipmentPricePrinted(true);
 		saveRecord(bpartner);
 	}
 
 	// ---------------------------------------------------------------- stop lifecycle
 
 	@Test
-	public void keysWrittenWithRunDate_statusO_relevantSet()
+	public void keysWrittenWithRunDate_statusO_inSnapshot()
 	{
 		final ScheduleBuilder s = schedule();
 
@@ -216,11 +217,10 @@ public class CTSendServiceTest
 		assertThat(planning.getCT_StopKey()).isEqualTo("20261123-N-" + s.location.getC_BPartner_Location_ID() + "-D-0-90001");
 		assertThat(TimeUtil.asLocalDate(planning.getCT_RunDate())).isEqualTo(MON);
 		assertThat(TimeUtil.asLocalDate(planning.getCT_DeliveryDate())).isEqualTo(TUE); // the night tour delivers the next morning
-		assertThat(planning.getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_N);
-		assertThat(planning.getCT_SentAt()).isNotNull();
+		assertThat(planning.getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_Night);
 		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
 		assertThat(planning.getCT_Send_ID()).as("the planning remembers the send that keyed it").isEqualTo(result.getSendId().getRepoId());
-		assertThat(refreshed(s.record).isCT_Relevant()).isTrue();
+		assertThat(snapshotRowsOf(planning.getM_Delivery_Planning_ID())).as("in the snapshot of the send: the order is Connect-Transport relevant").isEqualTo(1);
 
 		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId().getRepoId(), I_CT_Send.class);
 		assertThat(send.getCT_StopCount()).isEqualTo(1);
@@ -273,7 +273,7 @@ public class CTSendServiceTest
 			// a concurrent "send final now" commits while this transaction waits for the lock: the re-check after the lock must see it
 			final I_CT_Send concurrentFinal = newInstance(I_CT_Send.class);
 			concurrentFinal.setCT_RunDate(TimeUtil.asTimestamp(MON));
-			concurrentFinal.setCT_TourType(X_CT_Send.CT_TOURTYPE_N);
+			concurrentFinal.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
 			concurrentFinal.setIsCT_Final(true);
 			concurrentFinal.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
 			saveRecord(concurrentFinal);
@@ -387,15 +387,6 @@ public class CTSendServiceTest
 
 		final I_M_Delivery_Planning droppedPlanning = currentPlanning(dropped);
 		droppedPlanning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
-		droppedPlanning.setCT_Tour_ID(tourRecord().getCT_Tour_ID());
-		droppedPlanning.setCT_StopSeqNo(3);
-		droppedPlanning.setCT_AssignedReceivedAt(new Timestamp(1));
-		droppedPlanning.setCT_ETA_Arrived(new Timestamp(1));
-		droppedPlanning.setCT_ETA_Done(new Timestamp(1));
-		droppedPlanning.setCT_ResultCode("X");
-		droppedPlanning.setCT_ResultText("text");
-		droppedPlanning.setCT_ResultAt(new Timestamp(1));
-		droppedPlanning.setCT_LastEventAt(new Timestamp(1));
 		saveRecord(droppedPlanning);
 		dropped.closed(true);
 
@@ -406,33 +397,20 @@ public class CTSendServiceTest
 		assertThat(cleared.getCT_RunDate()).isNull();
 		assertThat(cleared.getCT_DeliveryDate()).isNull();
 		assertThat(cleared.getCT_TourType()).isNull();
-		assertThat(cleared.getCT_SentAt()).isNull();
 		assertThat(cleared.getCT_Send_ID()).isLessThanOrEqualTo(0);
 		assertThat(cleared.getCT_Status()).isNull();
-		assertThat(InterfaceWrapperHelper.isNull(cleared, I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID)).as("CT_Tour_ID cleared").isTrue();
-		assertThat(InterfaceWrapperHelper.isNull(cleared, I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo)).as("CT_StopSeqNo cleared, not 0").isTrue();
-		assertThat(cleared.getCT_AssignedReceivedAt()).isNull();
-		assertThat(cleared.getCT_ETA_Arrived()).isNull();
-		assertThat(cleared.getCT_ETA_Done()).isNull();
-		assertThat(cleared.getCT_ResultCode()).isNull();
-		assertThat(cleared.getCT_ResultText()).isNull();
-		assertThat(cleared.getCT_ResultAt()).isNull();
-		assertThat(cleared.getCT_LastEventAt()).isNull();
 
 		assertThat(currentPlanning(kept).getCT_StopKey()).isNotNull();
 	}
 
 	@Test
-	public void reSentForNextRun_startsWithoutTour()
+	public void reSentForNextRun_startsWithoutTheOldStatus()
 	{
 		final ScheduleBuilder s = schedule();
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
 		final I_M_Delivery_Planning planning = currentPlanning(s);
 		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
-		planning.setCT_Tour_ID(tourRecord().getCT_Tour_ID());
-		planning.setCT_StopSeqNo(2);
-		planning.setCT_ETA_Done(new Timestamp(1));
 		saveRecord(planning);
 
 		s.deliveryDate(TUE);
@@ -441,9 +419,6 @@ public class CTSendServiceTest
 		final I_M_Delivery_Planning resent = currentPlanning(s);
 		assertThat(TimeUtil.asLocalDate(resent.getCT_RunDate())).isEqualTo(TUE);
 		assertThat(resent.getCT_StopKey()).startsWith("20261124-N-");
-		assertThat(InterfaceWrapperHelper.isNull(resent, I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID)).as("CT_Tour_ID cleared").isTrue();
-		assertThat(InterfaceWrapperHelper.isNull(resent, I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo)).as("CT_StopSeqNo cleared, not 0").isTrue();
-		assertThat(resent.getCT_ETA_Done()).isNull();
 		assertThat(resent.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
 	}
 
@@ -454,21 +429,19 @@ public class CTSendServiceTest
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 		final I_M_Delivery_Planning planning = currentPlanning(s);
 		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
-		planning.setCT_Tour_ID(tourRecord().getCT_Tour_ID());
 		saveRecord(planning);
 
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
 		final I_M_Delivery_Planning after = currentPlanning(s);
 		assertThat(after.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
-		assertThat(after.getCT_Tour_ID()).isEqualTo(planning.getCT_Tour_ID());
 	}
 
 	@Test
 	public void tourInstanceCreatedOncePerRun_andPerTourType()
 	{
 		schedule();
-		schedule().locationTourType(X_CT_Send.CT_TOURTYPE_T);
+		schedule().locationTourType(X_CT_Send.CT_TOURTYPE_Day);
 
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
@@ -480,14 +453,14 @@ public class CTSendServiceTest
 		assertThat(tourInstances(dayTour)).hasSize(1);
 
 		final I_CT_Send daySend = Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class)
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, X_CT_Send.CT_TOURTYPE_T).create().firstOnly(I_CT_Send.class);
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, X_CT_Send.CT_TOURTYPE_Day).create().firstOnly(I_CT_Send.class);
 		assertThat(daySend.getM_Tour_Instance_ID()).isEqualTo(tourInstances(dayTour).get(0).getM_Tour_Instance_ID());
 	}
 
 	@Test
 	public void dayTour_keyOnRunDate_deliveryDateIsNextWorkingDay()
 	{
-		final ScheduleBuilder s = schedule().locationTourType(X_CT_Send.CT_TOURTYPE_T).deliveryDate(NEXT_MON);
+		final ScheduleBuilder s = schedule().locationTourType(X_CT_Send.CT_TOURTYPE_Day).deliveryDate(NEXT_MON);
 
 		service.send(due(FRI, NEXT_MON, CTTourType.DAY, false));
 
@@ -495,7 +468,7 @@ public class CTSendServiceTest
 		assertThat(planning.getCT_StopKey()).isEqualTo("20261127-T-" + s.location.getC_BPartner_Location_ID() + "-D-0-90001");
 		assertThat(TimeUtil.asLocalDate(planning.getCT_RunDate())).isEqualTo(FRI);
 		assertThat(TimeUtil.asLocalDate(planning.getCT_DeliveryDate())).isEqualTo(NEXT_MON);
-		assertThat(planning.getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_T);
+		assertThat(planning.getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_Day);
 	}
 
 	// ---------------------------------------------------------------- manual re-upload after the final send
@@ -830,7 +803,7 @@ public class CTSendServiceTest
 	@Test
 	public void finalSend_notifiesOrdersWhoseWarehouseHasNoPlaceId()
 	{
-		warehouse.setCT_PlaceId(null);
+		warehouse.setCarrierPlaceId(null);
 		saveRecord(warehouse);
 		schedule().orderNo("ORD-NP-1");
 		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
@@ -846,7 +819,7 @@ public class CTSendServiceTest
 	@Test
 	public void hourlySend_doesNotNotifyOrdersWhoseWarehouseHasNoPlaceId()
 	{
-		warehouse.setCT_PlaceId(null);
+		warehouse.setCarrierPlaceId(null);
 		saveRecord(warehouse);
 		schedule().orderNo("ORD-NP-2");
 
@@ -861,7 +834,7 @@ public class CTSendServiceTest
 		schedule().orderNo("ORD-NP-3");
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		service.markFileSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
-		warehouse.setCT_PlaceId(null);
+		warehouse.setCarrierPlaceId(null);
 		saveRecord(warehouse);
 
 		final CTDueSend reUploadDue = due(MON, TUE, CTTourType.NIGHT, true);
@@ -926,19 +899,35 @@ public class CTSendServiceTest
 	// ---------------------------------------------------------------- Z_EMAIL fallback chain
 
 	@Test
-	public void email_tourNotificationEmailWins()
+	public void email_shipToContactEmailWins()
 	{
 		stubbedInvoiceEmail = "invoice@example.com";
-		final ScheduleBuilder s = schedule().tourNotificationEmail("tour@example.com").email("location@example.com");
+		final ScheduleBuilder s = schedule().shipToContactEmail("tour@example.com").email("location@example.com");
 		assertThat(sentEmail(s)).isEqualTo("tour@example.com");
 	}
 
 	@Test
-	public void email_locationEmailWhenNoTourNotificationEmail()
+	public void email_locationEmailWhenShipToContactHasNoEmail()
 	{
 		stubbedInvoiceEmail = "invoice@example.com";
-		final ScheduleBuilder s = schedule().tourNotificationEmail("  ").email("location@example.com");
+		final ScheduleBuilder s = schedule().shipToContactEmail("  ").email("location@example.com");
 		assertThat(sentEmail(s)).isEqualTo("location@example.com");
+	}
+
+	@Test
+	public void email_contactOfTheLocationThatIsNotItsShipToContact_isNotUsed()
+	{
+		stubbedInvoiceEmail = "invoice@example.com";
+		final ScheduleBuilder s = schedule().otherContactEmail("sales@example.com").email("location@example.com");
+		assertThat(sentEmail(s)).isEqualTo("location@example.com");
+	}
+
+	@Test
+	public void email_inactiveShipToContact_isNotUsed()
+	{
+		stubbedInvoiceEmail = "invoice@example.com";
+		final ScheduleBuilder s = schedule().shipToContactEmail("tour@example.com").shipToContactActive(false);
+		assertThat(sentEmail(s)).isEqualTo("invoice@example.com");
 	}
 
 	@Test
@@ -987,7 +976,7 @@ public class CTSendServiceTest
 	@Test
 	public void json_containsEveryField()
 	{
-		final ScheduleBuilder s = schedule().commissionText("Kommission: Muster").price("56.38").bpartnerName("Muster Reifen GmbH").email("kunde@example.com").driverNote("Hintereingang");
+		final ScheduleBuilder s = schedule().endCustomerReference("Kommission: Muster").price("56.38").bpartnerName("Muster Reifen GmbH").email("kunde@example.com").deliveryInfo("Hintereingang");
 		final I_CT_DepotTimeWindow window = newInstance(I_CT_DepotTimeWindow.class);
 		window.setM_Warehouse_ID(warehouse.getM_Warehouse_ID());
 		window.setM_Tour_ID(nightTour.getM_Tour_ID());
@@ -1024,10 +1013,10 @@ public class CTSendServiceTest
 		assertThat(stop.getLatitude()).isEqualByComparingTo("48.1");
 		assertThat(stop.getLongitude()).isEqualByComparingTo("9.2");
 		assertThat(stop.getEmail()).isEqualTo("kunde@example.com");
-		assertThat(stop.getDriverNote()).isEqualTo("Hintereingang");
-		assertThat(stop.getDeliveryAgreementText()).isEqualTo("Wie vertraglich vereinbart");
+		assertThat(stop.getDeliveryInfo()).isEqualTo("Hintereingang");
+		assertThat(stop.getDropOffPermission()).isEqualTo("Wie vertraglich vereinbart");
 		assertThat(stop.getOrderNos()).containsExactly("ORD-1");
-		assertThat(stop.isPriceInItemText()).isTrue();
+		assertThat(stop.isShipmentPricePrinted()).isTrue();
 		assertThat(stop.getItems()).hasSize(1);
 		final JsonCTStopItem item = stop.getItems().get(0);
 		assertThat(item.getOrderNo()).isEqualTo("ORD-1");
@@ -1040,14 +1029,14 @@ public class CTSendServiceTest
 		assertThat(item.getUnitGrossWeightKg()).isEqualByComparingTo("9.80");
 		assertThat(item.getSpaceQty()).isEqualByComparingTo("4");
 		assertThat(item.getPriceActual()).isEqualByComparingTo("56.38");
-		assertThat(item.getCommissionText()).isEqualTo("Kommission: Muster");
+		assertThat(item.getEndCustomerReference()).isEqualTo("Kommission: Muster");
 		assertThat(item.getShipmentScheduleId()).isEqualTo(s.id().getRepoId());
 
 		// the other stop has no BPartnerName on its location: the partner name is used; no window of its own
 		final JsonCTStop other = stops.stream().filter(st -> st != stop).findFirst().get();
 		assertThat(other.getCustomerName()).isEqualTo("Muster Kunde");
 		assertThat(other.getItems().get(0).getShipmentScheduleId()).isEqualTo(second.id().getRepoId());
-		assertThat(other.getItems().get(0).getCommissionText()).isNull();
+		assertThat(other.getItems().get(0).getEndCustomerReference()).isNull();
 	}
 
 	@Test
@@ -1200,7 +1189,7 @@ public class CTSendServiceTest
 	public void sendInOneFile_runsOfTheSlotGoInOneFile_oneExport_eachSendKeepsItsRun()
 	{
 		schedule().orderNo("ORD-N");
-		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_T);
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
 		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
 
 		final CTFileSendResult result = service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false), due(MON, TUE, CTTourType.DAY, false)));
@@ -1208,7 +1197,7 @@ public class CTSendServiceTest
 		assertThat(result.getSendCount()).isEqualTo(2);
 		assertThat(result.getFailedCount()).isZero();
 		final List<I_CT_Send> sends = Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID).create().list(I_CT_Send.class);
-		assertThat(sends).extracting(I_CT_Send::getCT_TourType).containsExactly(X_CT_Send.CT_TOURTYPE_N, X_CT_Send.CT_TOURTYPE_T);
+		assertThat(sends).extracting(I_CT_Send::getCT_TourType).containsExactly(X_CT_Send.CT_TOURTYPE_Night, X_CT_Send.CT_TOURTYPE_Day);
 		final int fileSendId = sends.get(0).getCT_Send_ID();
 		assertThat(invoker.calls).as("one export, of the file's first send").containsExactly("pending:" + fileSendId, "export:" + fileSendId);
 		assertThat(sends).extracting(I_CT_Send::getCT_FileSend_ID).containsOnly(fileSendId);
@@ -1291,7 +1280,7 @@ public class CTSendServiceTest
 	public void sendInOneFile_exportFails_everySendOfTheFileIsError_oneNotice()
 	{
 		schedule().orderNo("ORD-N");
-		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_T);
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
 		invoker.outcome = CTExportOutcome.failed(PInstanceId.ofRepoId(555), "script failed");
 
 		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true), due(MON, TUE, CTTourType.DAY, true)));
@@ -1309,7 +1298,7 @@ public class CTSendServiceTest
 	public void uploadCallbacks_applyToEverySendOfTheFile_finalSendsLockTheirOwnRun()
 	{
 		final ScheduleBuilder night = schedule().orderNo("ORD-N");
-		final ScheduleBuilder day = schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_T);
+		final ScheduleBuilder day = schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
 		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
 		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true), due(MON, TUE, CTTourType.DAY, true)));
 
@@ -1320,8 +1309,8 @@ public class CTSendServiceTest
 				.extracting(I_CT_Send::getCT_SendStatus).containsOnly(X_CT_Send.CT_SENDSTATUS_S);
 		assertThat(currentPlanning(night).isCT_FinalSent()).isTrue();
 		assertThat(currentPlanning(day).isCT_FinalSent()).isTrue();
-		assertThat(currentPlanning(night).getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_N);
-		assertThat(currentPlanning(day).getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_T);
+		assertThat(currentPlanning(night).getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_Night);
+		assertThat(currentPlanning(day).getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_Day);
 		assertThat(tourInstances(nightTour).get(0).getCT_FinalSentAt()).isNotNull();
 		assertThat(tourInstances(dayTour).get(0).getCT_FinalSentAt()).isNotNull();
 	}
@@ -1330,7 +1319,7 @@ public class CTSendServiceTest
 	public void successOfAFile_aSendWhoseMarkingFails_doesNotStopTheOtherSends_theFailureIsRethrown()
 	{
 		final ScheduleBuilder night = schedule().orderNo("ORD-N");
-		final ScheduleBuilder day = schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_T);
+		final ScheduleBuilder day = schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
 		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true), due(MON, TUE, CTTourType.DAY, true)));
 		final List<I_CT_Send> sends = sendsInIdOrder();
 		// the first send of the file (night run) fails while it is marked: its run cannot be locked
@@ -1348,7 +1337,7 @@ public class CTSendServiceTest
 	public void errorOfAFile_aSendWhoseMarkingFails_doesNotStopTheOtherSends_theFailureIsRethrown()
 	{
 		schedule().orderNo("ORD-N");
-		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_T);
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
 		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true), due(MON, TUE, CTTourType.DAY, true)));
 		final List<I_CT_Send> sends = sendsInIdOrder();
 		Mockito.doThrow(new RuntimeException("lock timeout")).when(runLock).lockById(TourInstanceId.ofRepoId(sends.get(0).getM_Tour_Instance_ID()));
@@ -1369,7 +1358,7 @@ public class CTSendServiceTest
 	public void errorCallback_appliesToEverySendOfTheFile_oneNotice()
 	{
 		schedule().orderNo("ORD-N");
-		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_T);
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
 		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
 		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true), due(MON, TUE, CTTourType.DAY, true)));
 
@@ -1494,7 +1483,7 @@ public class CTSendServiceTest
 	public void sendInOneFile_oneRunBecomesEmpty_theFileIsUploaded_andTheEmptyRunsOrdersAreNotified()
 	{
 		schedule().orderNo("ORD-N");
-		final ScheduleBuilder day = schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_T);
+		final ScheduleBuilder day = schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
 		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false), due(MON, TUE, CTTourType.DAY, false)));
 		succeedAllSends();
 
@@ -1567,13 +1556,13 @@ public class CTSendServiceTest
 	public void runEmptiedBetweenSendAndExport_notifiesTheOrdersThatRemainInCT_andLeavesNoStaleKey()
 	{
 		final ScheduleBuilder night = schedule().orderNo("ORD-N");
-		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_T);
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
 		succeed(service.send(due(MON, TUE, CTTourType.NIGHT, false)));
 
 		Mockito.doAnswer(invocation -> {
 			final I_M_Tour_Instance tourInstance = invocation.getArgument(0);
 			final boolean nightFinalSendCreated = Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class)
-					.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, X_CT_Send.CT_TOURTYPE_N)
+					.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, X_CT_Send.CT_TOURTYPE_Night)
 					.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
 					.create().anyMatch();
 			if (tourInstance.getM_Tour_ID() == dayTour.getM_Tour_ID() && nightFinalSendCreated)
@@ -1605,7 +1594,7 @@ public class CTSendServiceTest
 	public void emptyRunInAFailingSharedFile_isNotifiedOncePerRun()
 	{
 		schedule().orderNo("ORD-N");
-		final ScheduleBuilder day = schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_T);
+		final ScheduleBuilder day = schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
 		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false), due(MON, TUE, CTTourType.DAY, false)));
 		succeedAllSends();
 
@@ -1791,18 +1780,9 @@ public class CTSendServiceTest
 	{
 		final I_M_Tour tour = newInstance(I_M_Tour.class);
 		tour.setName(name);
-		tour.setCT_TourType(tourType);
+		tour.setTourType(tourType);
 		saveRecord(tour);
 		return tour;
-	}
-
-	private I_CT_Tour tourRecord()
-	{
-		final I_CT_Tour ctTour = newInstance(I_CT_Tour.class);
-		ctTour.setM_Tour_Instance_ID(tourInstances(nightTour).get(0).getM_Tour_Instance_ID());
-		ctTour.setCT_TourRef("T-1");
-		saveRecord(ctTour);
-		return ctTour;
 	}
 
 	private List<I_M_Tour_Instance> tourInstances(final I_M_Tour tour)
@@ -1873,7 +1853,7 @@ public class CTSendServiceTest
 		private final I_C_Order order = newInstance(I_C_Order.class);
 		private final I_C_OrderLine orderLine = newInstance(I_C_OrderLine.class);
 		private final I_C_Location cLocation = newCLocation("Musterstrasse 5", "12345", "Musterstadt");
-		private String locationTourType = X_CT_Send.CT_TOURTYPE_N;
+		private String locationTourType = X_CT_Send.CT_TOURTYPE_Night;
 		private LocalDate deliveryDate = MON;
 		private String orderNo = "ORD-1";
 		private String poReference;
@@ -1882,12 +1862,16 @@ public class CTSendServiceTest
 		/** what the shipment schedule updater computed as available for delivery; by default the whole default order quantity */
 		private BigDecimal qtyToDeliver = new BigDecimal("4");
 		private boolean closed;
-		private String commissionText;
+		private String endCustomerReference;
 		private BigDecimal price;
 		private String bpartnerName;
 		private String email;
-		private String tourNotificationEmail;
-		private String driverNote;
+		private String shipToContactEmail;
+		private boolean shipToContactActive = true;
+		private I_AD_User shipToContact;
+		private String otherContactEmail;
+		private I_AD_User otherContact;
+		private String deliveryInfo;
 
 		ScheduleBuilder()
 		{
@@ -1902,12 +1886,14 @@ public class CTSendServiceTest
 		ScheduleBuilder qtyDelivered(final String v) { qtyDelivered = new BigDecimal(v); return saveAll(); }
 		ScheduleBuilder qtyToDeliver(final String v) { qtyToDeliver = new BigDecimal(v); return saveAll(); }
 		ScheduleBuilder closed(final boolean v) { closed = v; return saveAll(); }
-		ScheduleBuilder commissionText(final String v) { commissionText = v; return saveAll(); }
+		ScheduleBuilder endCustomerReference(final String v) { endCustomerReference = v; return saveAll(); }
 		ScheduleBuilder price(final String v) { price = new BigDecimal(v); return saveAll(); }
 		ScheduleBuilder bpartnerName(final String v) { bpartnerName = v; return saveAll(); }
 		ScheduleBuilder email(final String v) { email = v; return saveAll(); }
-		ScheduleBuilder tourNotificationEmail(final String v) { tourNotificationEmail = v; return saveAll(); }
-		ScheduleBuilder driverNote(final String v) { driverNote = v; return saveAll(); }
+		ScheduleBuilder shipToContactEmail(final String v) { shipToContactEmail = v; return saveAll(); }
+		ScheduleBuilder shipToContactActive(final boolean v) { shipToContactActive = v; return saveAll(); }
+		ScheduleBuilder otherContactEmail(final String v) { otherContactEmail = v; return saveAll(); }
+		ScheduleBuilder deliveryInfo(final String v) { deliveryInfo = v; return saveAll(); }
 
 		ScheduleBuilder address(final String address1, final String postal, final String city, final I_C_Country country)
 		{
@@ -1928,6 +1914,20 @@ public class CTSendServiceTest
 			return this;
 		}
 
+		/** a contact of the partner at this location */
+		private I_AD_User saveContact(@Nullable final I_AD_User existing, final String email, final boolean shipToDefault, final boolean active)
+		{
+			final I_AD_User contact = existing != null ? existing : newInstance(I_AD_User.class);
+			contact.setC_BPartner_ID(bpartner.getC_BPartner_ID());
+			contact.setC_BPartner_Location_ID(location.getC_BPartner_Location_ID());
+			contact.setName("Contact " + email);
+			contact.setEMail(email);
+			contact.setIsShipToContact_Default(shipToDefault);
+			contact.setIsActive(active);
+			saveRecord(contact);
+			return contact;
+		}
+
 		ShipmentScheduleId id()
 		{
 			return ShipmentScheduleId.ofRepoId(record.getM_ShipmentSchedule_ID());
@@ -1941,9 +1941,16 @@ public class CTSendServiceTest
 			location.setCT_TourType(locationTourType);
 			location.setBPartnerName(bpartnerName);
 			location.setEMail(email);
-			location.setCT_TourNotificationEMail(tourNotificationEmail);
-			location.setCT_DriverNote(driverNote);
+			location.setDeliveryInfo(deliveryInfo);
 			saveRecord(location);
+			if (shipToContactEmail != null)
+			{
+				shipToContact = saveContact(shipToContact, shipToContactEmail, true, shipToContactActive);
+			}
+			if (otherContactEmail != null)
+			{
+				otherContact = saveContact(otherContact, otherContactEmail, false, true);
+			}
 
 			order.setAD_Org_ID(orgId.getRepoId());
 			order.setDocumentNo(orderNo);
@@ -1956,7 +1963,7 @@ public class CTSendServiceTest
 			orderLine.setC_Order_ID(order.getC_Order_ID());
 			orderLine.setPriceActual(price == null ? BigDecimal.ZERO : price);
 			// custom column without a generated getter: the POJO wrapper only accepts it set directly
-			POJOWrapper.getWrapper(orderLine).setValue("CT_CommissionText", commissionText);
+			POJOWrapper.getWrapper(orderLine).setValue(CTStopJsonMapper.COLUMNNAME_C_OrderLine_EndCustomerReference, endCustomerReference);
 			saveRecord(orderLine);
 
 			record.setAD_Org_ID(orgId.getRepoId());

@@ -9,7 +9,7 @@
     "address1": "Beispielweg 11", "postal": "54321", "city": "Beispieldorf", "countryCode": "DE",
     "latitude": 47.9659967308322, "longitude": 7.82119543210987,
     "orderNos": ["7000011"],
-    "priceInItemText": false,
+    "shipmentPricePrinted": false,
     "items": [
       { "shipmentScheduleId": 600011, "orderNo": "7000011", "orderReference": "7000011", "qty": 1, "productNo": "90000011", "productName": "SENSOR TPMS",
         "gtin": "4000000000111", "unitGrossWeightKg": 0, "spaceQty": 1 }
@@ -25,7 +25,7 @@
     "address1": "Retourweg 12", "postal": "22222", "city": "Retourstadt", "countryCode": "DE",
     "latitude": 48.5, "longitude": -0.123456789,
     "orderNos": ["TA-0012"],
-    "priceInItemText": false,
+    "shipmentPricePrinted": false,
     "items": [
       { "shipmentScheduleId": 600012, "orderNo": "TA-0012", "orderReference": "TA-0012", "qty": 1, "productNo": "90000012", "productName": "225/45R17 91Y",
         "gtin": "4000000000128", "unitGrossWeightKg": 9, "spaceQty": 1 }
@@ -40,7 +40,7 @@
     "customerNo": "10013", "customerName": "Ohne Koordinaten GmbH",
     "address1": "Beispielweg 13", "postal": "54321", "city": "Beispieldorf", "countryCode": "DE",
     "orderNos": ["7000013"],
-    "priceInItemText": false,
+    "shipmentPricePrinted": false,
     "items": [
       { "shipmentScheduleId": 600013, "orderNo": "7000013", "orderReference": "7000013", "qty": 1, "productNo": "90000013", "productName": "SENSOR TPMS",
         "gtin": "4000000000135", "unitGrossWeightKg": 0, "spaceQty": 1 }

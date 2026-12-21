@@ -1309,8 +1309,7 @@ public class M_ShipmentSchedule_StepDef
 	 *   <b>DeliveryDate</b> — (optional) expected per-line delivery date (the line's promised delivery date),
 	 *     as a plain calendar date compared in the order's time zone<br>
 	 *   <b>PriorityRule</b> — (optional) expected priority rule code (1=Urgent, 3=High, 5=Medium, 7=Low, 9=Minor)<br>
-	 *   <b>IsCT_Relevant</b>, <b>IsCT_Locked</b> — (optional) expected Connect-Transport flags:
-	 *     the schedule takes part in Connect-Transport, is locked by its final send<br>
+	 *   <b>IsCT_Locked</b> — (optional) expected Connect-Transport flag: the schedule is locked by its final send<br>
 	 * @cucumber.depends StepDefData: M_ShipmentSchedule_StepDefData
 	 * @cucumber.example
 	 * <pre>
@@ -2162,8 +2161,6 @@ public class M_ShipmentSchedule_StepDef
 		tableRow.getAsOptionalString(I_M_ShipmentSchedule.COLUMNNAME_PriorityRule)
 				.ifPresent(expected -> softly.assertThat(shipmentSchedule.getPriorityRule()).as("PriorityRule for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(expected));
 
-		tableRow.getAsOptionalBoolean(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Relevant)
-				.ifPresent(expected -> softly.assertThat(shipmentSchedule.isCT_Relevant()).as("IsCT_Relevant for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(expected));
 		tableRow.getAsOptionalBoolean(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked)
 				.ifPresent(expected -> softly.assertThat(shipmentSchedule.isCT_Locked()).as("IsCT_Locked for M_ShipmentSchedule_ID.Identifier=%s", shipmentScheduleIdentifier).isEqualTo(expected));
 

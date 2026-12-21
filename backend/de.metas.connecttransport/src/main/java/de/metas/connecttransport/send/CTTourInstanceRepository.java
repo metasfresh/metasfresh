@@ -148,7 +148,7 @@ public class CTTourInstanceRepository
 	{
 		return queryBL.createQueryBuilder(I_M_Tour.class)
 				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Tour.COLUMNNAME_CT_TourType, tourType.getCode());
+				.addEqualsFilter(I_M_Tour.COLUMNNAME_TourType, tourType.getCode());
 	}
 
 	/** The tour instance of a run is keyed by the run date. */

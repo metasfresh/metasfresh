@@ -12,7 +12,6 @@ import de.metas.location.CountryId;
 import de.metas.location.LocationId;
 import de.metas.order.OrderLineId;
 import de.metas.product.ProductId;
-import de.metas.shipping.ShipperId;
 import de.metas.tourplanning.model.TourId;
 import lombok.Builder;
 import lombok.NonNull;
@@ -24,7 +23,6 @@ import org.compiere.model.I_C_Country;
 import org.compiere.model.I_C_Location;
 import org.compiere.model.I_C_OrderLine;
 import org.compiere.model.I_M_Product;
-import org.compiere.model.I_M_Shipper;
 import org.compiere.model.I_M_Warehouse;
 
 import javax.annotation.Nullable;
@@ -39,7 +37,6 @@ import java.util.Set;
 class CTStopsMasterData
 {
 	@NonNull CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules;
-	@NonNull CTRecordsById<ShipperId, I_M_Shipper> shippers;
 	@NonNull CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations;
 	@NonNull CTRecordsById<BPartnerId, I_C_BPartner> bpartners;
 	@NonNull CTRecordsById<LocationId, I_C_Location> addresses;
@@ -83,8 +80,6 @@ class CTStopsMasterData
 
 		return CTStopsMasterData.builder()
 				.schedules(schedules)
-				.shippers(masterDataRepository.getShippersByIds(
-						schedules.getRecords().stream().map(schedule -> ShipperId.ofRepoIdOrNull(schedule.getM_Shipper_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet())))
 				.locations(locations)
 				.bpartners(masterDataRepository.getBPartnersByIds(bpartnerIds))
 				.addresses(addresses)

@@ -24,7 +24,7 @@ public class CTScheduleLine
 	@NonNull String orderReference;
 	@NonNull String customerNo;
 	@NonNull BPartnerLocationId bpartnerLocationId;
-	/** {@code CT_PlaceId} of the address, e.g. {@code 0-55500}; part of the stop key. */
+	/** {@code M_Warehouse.CarrierPlaceId} of the schedule's warehouse, e.g. {@code 0-55500}; part of the stop key. */
 	@NonNull String ctPlaceId;
 	@NonNull CTDirection direction;
 	@NonNull WarehouseId warehouseId;
