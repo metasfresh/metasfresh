@@ -506,6 +506,56 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 
 # ###############################################################################################################################################
   @from:cucumber
+  @Id:S34660_206
+  Scenario: A Receive-as-issued line without quantity and a raw line in another unit without a UOM conversion - the BOM verification passes and the raw issue is accepted
+    # the line has nothing to receive, so neither the raw issue nor the BOM verification converts anything
+    Given metasfresh contains M_Products:
+      | Identifier | X12DE355 |
+      | mainProdZ  | PCE      |
+      | cheeseZ    | PCE      |
+      | byProdZ    | KGM      |
+    And metasfresh contains C_UOM_Conversions
+      | M_Product_ID | FROM_C_UOM_ID.X12DE355 | TO_C_UOM_ID.X12DE355 | MultiplyRate |
+      | mainProdZ    | PCE                    | KGM                  | 0.2          |
+    And metasfresh contains PP_Product_BOM
+      | Identifier | M_Product_ID | ValidFrom  | PP_Product_BOMVersions_ID |
+      | bomZ       | mainProdZ    | 2021-01-02 | bomZVersion               |
+    # cheese in pieces, by-product in KGM without quantity, and no PCE -> KGM conversion for the cheese
+    And metasfresh contains PP_Product_BOMLines
+      | Identifier  | PP_Product_BOM_ID | M_Product_ID | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     |
+      | cheeseLineZ | bomZ              | cheeseZ      | 2021-01-02 | 1        | false           | CO            | PCE               | Backflush       |
+      | byLineZ     | bomZ              | byProdZ      | 2021-01-02 | 0        | false           | BY            | KGM               | ReceiveAsIssued |
+    And the PP_Product_BOM identified by bomZ is completed
+    And metasfresh contains PP_Product_Plannings
+      | Identifier | AD_Workflow_ID | M_Product_ID | PP_Product_BOMVersions_ID | IsCreatePlan |
+      | prodPlanZ  | mobileWorkflow | mainProdZ    | bomZVersion               | false        |
+    And metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID  |
+      | inventory1     | inventoryLine1     | 2024-03-20   | 540008         | cheeseZ      | 0       | 10       | PCE          | 5         | cheeseHU |
+    And create PP_Order:
+      | PP_Order_ID | DocBaseType | M_Product_ID | QtyEntered | S_Resource_ID | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | PP_Product_Planning_ID |
+      | ppOrderZ    | MOP         | mainProdZ    | 10         | testResource  | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlanZ              |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID | PP_Order_ID | M_Product_ID | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | cheeseBomLineZ      | ppOrderZ    | cheeseZ      | 10           | false           | PCE               | CO            |
+      | byBomLineZ          | ppOrderZ    | byProdZ      | 0            | false           | KGM               | BY            |
+    And complete planning for PP_Order:
+      | PP_Order_ID |
+      | ppOrderZ    |
+
+    When verify the BOM bomZ
+    Then the PP_Product_BOM_Check result is OK with message key OK
+    And M_Product is verified:
+      | M_Product_ID | IsVerified |
+      | mainProdZ    | Y          |
+
+    When the handling unit identified by cheeseHU is issued whole to PP_Order_BOMLine cheeseBomLineZ
+    Then the PP_Order_BOMLine cheeseBomLineZ has QtyDeliveredActual 10
+    And no PP_Cost_Collector exists for PP_Order_BOMLine byBomLineZ
+
+
+# ###############################################################################################################################################
+  @from:cucumber
   @Id:S34660_210
   Scenario: Catch-weight wheels - the receipt uses the real weight of each wheel, not the nominal one
     # wheel stocked in pieces, nominal 1 PCE = 35 KGM, issued on a KGM line: two wheels weigh 34.2 kg and 36.0 kg

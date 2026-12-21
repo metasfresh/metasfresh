@@ -198,12 +198,6 @@ public class PlainWeightable implements IWeightable
 	}
 
 	@Override
-	public Quantity getWeightNetAsQuantity()
-	{
-		return Quantity.of(weightNet, uom);
-	}
-
-	@Override
 	public Quantity getWeightGrossAsQuantity()
 	{
 		return Quantity.of(weightGross, uom);

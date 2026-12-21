@@ -1,6 +1,6 @@
 -- Reference: IssueMethod (AD_Reference_ID=53226), new value R "Receive as issued"
 -- 2026-12-16T10:00:00.000Z
-INSERT INTO AD_Ref_List (AD_Client_ID,AD_Org_ID,AD_Ref_List_ID,AD_Reference_ID,Created,CreatedBy,Description,EntityType,IsActive,Name,Updated,UpdatedBy,Value,ValueName) VALUES (0,0,544420 /*From ID Server*/,53226,TO_TIMESTAMP('2026-12-16 10:00:00','YYYY-MM-DD HH24:MI:SS'),100,'Ko-/Nebenprodukt wird bei jeder Zuteilung im Verhältnis zur zugeteilten Menge empfangen.','EE01','Y','Empfang wie zugeteilt',TO_TIMESTAMP('2026-12-16 10:00:00','YYYY-MM-DD HH24:MI:SS'),100,'R','ReceiveAsIssued')
+INSERT INTO AD_Ref_List (AD_Client_ID,AD_Org_ID,AD_Ref_List_ID,AD_Reference_ID,Created,CreatedBy,Description,EntityType,IsActive,Name,Updated,UpdatedBy,Value,ValueName) VALUES (0,0,544420 /*From ID Server*/,53226,TO_TIMESTAMP('2026-12-16 10:00:00','YYYY-MM-DD HH24:MI:SS'),100,'Neben- oder Co-Produkt wird bei jeder Zuteilung im Verhältnis zur zugeteilten Menge empfangen.','EE01','Y','Empfang wie zugeteilt',TO_TIMESTAMP('2026-12-16 10:00:00','YYYY-MM-DD HH24:MI:SS'),100,'R','ReceiveAsIssued')
 ;
 
 -- 2026-12-16T10:00:01.000Z

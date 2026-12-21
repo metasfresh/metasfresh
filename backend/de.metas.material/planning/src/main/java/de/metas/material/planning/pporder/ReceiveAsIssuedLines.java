@@ -56,9 +56,8 @@ public final class ReceiveAsIssuedLines
 	}
 
 	/**
-	 * The single definition of a raw line, for {@link #getRawLines()} and for whoever has to decide it before the {@link ReceiveAsIssuedLine}s exist.
-	 *
 	 * @param componentVariantGroups see {@link #componentVariantGroups(Collection, Function, Function)}
+	 * @return true for a Component line, and for a Variant line whose variant group is one of the given Component variant groups
 	 */
 	public static boolean isRawLine(
 			@NonNull final BOMComponentType componentType,

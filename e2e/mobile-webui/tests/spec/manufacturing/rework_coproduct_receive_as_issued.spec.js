@@ -129,12 +129,12 @@ test('reworkReceiveAsIssued_packingAndVariantLinesInOtherUoms_wheelsIssued_rewor
     await test.step('Issue the first wheel: the rework is received automatically and the line is read-only', async () => {
         await ManufacturingJobScreen.issueRawProduct({ index: 1, qrCode: masterdata.handlingUnits.WHEEL_A.qrCode });
         // 6.12 kg x 17 / 117 = 0.889 kg (shown in g): the real weight of the wheel, not the nominal 6 kg
-        await ManufacturingJobScreen.expectReceiveButton({ index: 2, qtyReceived: '889 g', disabled: true });
+        await ManufacturingJobScreen.expectReceiveButton({ index: 2, qtyReceived: '889 g', isDisabled: true });
     });
     await test.step('Issue the second wheel: the rework is topped up to the total', async () => {
         await ManufacturingJobScreen.issueRawProduct({ index: 1, qrCode: masterdata.handlingUnits.WHEEL_B.qrCode });
         // (6.12 + 5.85) kg x 17 / 117 = 1.739 kg in total, this receipt 0.850 kg
-        await ManufacturingJobScreen.expectReceiveButton({ index: 2, qtyReceived: '1.739 kg', disabled: true });
+        await ManufacturingJobScreen.expectReceiveButton({ index: 2, qtyReceived: '1.739 kg', isDisabled: true });
     });
     await test.step('Receive 2 pieces of the finished good by hand', async () => {
         // 11.97 kg / 1.17 = 10.23 kg = 2.56 trays: 2 whole pieces
@@ -216,7 +216,7 @@ test('reworkReceiveAsIssued_reworkOnlyNoFinishedGood_finishDistributesCostDiffer
     await test.step('Issue the wheel: the rework is received automatically and the line is read-only', async () => {
         await ManufacturingJobScreen.issueRawProduct({ index: 1, qrCode: masterdata.handlingUnits.WHEEL_C.qrCode });
         // 35.4 kg x 20 / 120 = 5.9 kg
-        await ManufacturingJobScreen.expectReceiveButton({ index: 2, qtyReceived: '5.9 kg', disabled: true });
+        await ManufacturingJobScreen.expectReceiveButton({ index: 2, qtyReceived: '5.9 kg', isDisabled: true });
     });
     await test.step('Finish without receiving any finished good', async () => {
         await ManufacturingJobScreen.complete();

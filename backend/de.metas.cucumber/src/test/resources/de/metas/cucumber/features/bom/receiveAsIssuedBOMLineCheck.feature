@@ -203,7 +203,7 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
     And after not more than 60s, PP_Order_BomLines are found
       | PP_Order_BOMLine_ID | PP_Order_ID | M_Product_ID | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
       | rawOrderLine        | ppOrder     | rawProduct   | 12           | false           | KGM               | CO            |
-    When update PP_Order_BOMLine:
+    When update PP_Order_BOMLines:
       | PP_Order_BOMLine_ID | IssueMethod     | ErrorCode                              |
       | rawOrderLine        | ReceiveAsIssued | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE |
 
@@ -314,15 +314,15 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
       | reworkOrderLine     | ppOrder     | reworkProd   | -1           | false           | KGM               | CP            |
       | pkOrderLine         | ppOrder     | pkProd       | 10           | false           | KGM               | PK            |
     # a co-product line holding "Receive as issued" cannot become a component line
-    When update PP_Order_BOMLine:
+    When update PP_Order_BOMLines:
       | PP_Order_BOMLine_ID | ComponentType | ErrorCode                              |
       | reworkOrderLine     | CO            | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE |
     # a packing line holding "Issue only for what was received" cannot become a co-product line
-    And update PP_Order_BOMLine:
+    And update PP_Order_BOMLines:
       | PP_Order_BOMLine_ID | ComponentType | ErrorCode                              |
       | pkOrderLine         | CP            | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE |
     # a component line may become a packing line (Backflush is allowed on every type)
-    And update PP_Order_BOMLine:
+    And update PP_Order_BOMLines:
       | PP_Order_BOMLine_ID | ComponentType |
       | rawOrderLine        | PK            |
     # the refused saves changed nothing, the accepted one did

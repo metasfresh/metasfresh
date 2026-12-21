@@ -13,7 +13,7 @@ import org.eevolution.api.PPOrderBOMLineId;
 import javax.annotation.Nullable;
 
 /**
- * Plain snapshot of a BOM line (of a production order or of a product BOM), as needed by {@link ReceiveAsIssuedQtyCalculator}.
+ * Plain snapshot of a BOM line (of a production order or of a product BOM): its product, component type, variant group and quantity (with UOM) for one finished good.
  * <p>
  * {@link #qtyPerFinishedGood} is the line's quantity for one finished good in the line's own UOM (a percentage line already resolved
  * with the BOM product's UOM conversion, see {@code QtyCalculationsBOMLine#getQtyRequiredForOneFinishedGood()}).
