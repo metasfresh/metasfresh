@@ -151,7 +151,7 @@ public class ExternalSystemEndpoint
 				.oauthTokenUrl(oauthTokenUrl)
 				.oauthScope(oauthScope)
 				.isFileUpload(isFileUpload ? Boolean.TRUE : null)
-				.httpReadTimeoutSec(httpReadTimeoutSec != null && httpReadTimeoutSec > 0 ? httpReadTimeoutSec : null)
+				.httpReadTimeoutSec(httpReadTimeoutSec)
 				.build();
 	}
 }
