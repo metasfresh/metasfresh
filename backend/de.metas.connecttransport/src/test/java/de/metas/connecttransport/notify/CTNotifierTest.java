@@ -172,6 +172,39 @@ public class CTNotifierTest
 		assertOneIssueAndNotificationToEveryRoleUser("CT-1003", CTNotifier.MSG_UploadPartlyImported, "CT-1003", "K1 (1302): Unknown");
 	}
 
+	/** A response body can be a whole page: the AD_Issue summary stays within its column (2000). */
+	@Test
+	public void notifyUploadRejected_withAHugeReason_isCutToTheIssueColumn()
+	{
+		final StringBuilder body = new StringBuilder();
+		for (int i = 0; i < 20_000; i++)
+		{
+			body.append("0123456789");
+		}
+		final CTUploadOutcome outcome = CTUploadOutcome.parse("{\"ctUpload\":1,\"kind\":\"HTTP\",\"httpCode\":502,\"body\":\"" + body + "\"}");
+
+		notifier.notifyUploadRejected(sendWithDocumentNo("CT-1006"), outcome);
+
+		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary().length()).isLessThanOrEqualTo(2000);
+		assertThat(sentNotifications()).allSatisfy(r -> assertThat(String.valueOf(r.getContentADMessageParams().get(1)).length()).isLessThanOrEqualTo(2000));
+	}
+
+	@Test
+	public void notifyUploadFailed_withAHugeMessage_isCutToTheIssueColumn()
+	{
+		final I_CT_Send send = sendWithDocumentNo("CT-1007");
+		final StringBuilder message = new StringBuilder();
+		for (int i = 0; i < 2_000; i++)
+		{
+			message.append("x");
+		}
+		send.setErrorMsg(message.toString());
+
+		notifier.notifyUploadFailed(send);
+
+		assertThat(POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary().length()).isLessThanOrEqualTo(2000);
+	}
+
 	@Test
 	public void notifyUploadResultUnknown()
 	{
