@@ -105,9 +105,14 @@ Feature: ZUGFeRD e-invoice of an invoice with a compensation-group bonus line (q
     And metasfresh contains C_BPartner_Locations:
       | Identifier     | GLN           | C_BPartner_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | C_Country_ID | City    | Postal | Address1    | OPT.EMail                |
       | buyer_location | 4088888000003 | buyer                    | true         | true         | DE           | Hamburg | 20095  | Käuferweg 5 | einkauf-bonus@kaeufer.de |
+    # The buyer contact carries NO EMail on purpose: AD_User_StepDef keys on email client-wide
+    # (retrieveUserIdByEMail), so a fixed email would re-point a PRIOR run's AD_User that a completed
+    # invoice still FK-references (aduser_cinvoice) on a reused DB. With no email it gets a unique
+    # auto-generated Name and is created fresh each run; the invoice mail still resolves its recipient
+    # from the bill-to location EMail above (InvoiceDocOutboundLogMailRecipientProvider.getMailTo).
     And metasfresh contains AD_Users:
-      | Identifier | OPT.EMail                | OPT.C_BPartner_ID.Identifier | OPT.C_BPartner_Location_ID.Identifier |
-      | buyer_user | einkauf-bonus@kaeufer.de | buyer                        | buyer_location                        |
+      | Identifier | OPT.C_BPartner_ID.Identifier | OPT.C_BPartner_Location_ID.Identifier |
+      | buyer_user | buyer                        | buyer_location                        |
 
     # ── Contract: compensation group "Bonus Verpackung 0,6 %" on the goods of goods_cat (Jonagold: 0,6 % of 640,00 = 3,84) ──
     And load C_DocType:
