@@ -224,7 +224,7 @@ public class C_DunningDoc_StepDef
 				.onErrorThrowException(true)
 				.executeSync()
 				.getResult()
-				.getReportDataResource();
+				.getSingleReportDataResource();
 		assertThat(reportData).as("report data of process " + processValue).isNotNull();
 
 		return toBytes(reportData);

@@ -184,9 +184,9 @@ FROM
 			SUM( CASE WHEN IsInCompPeriod THEN il.qtyinvoiced ELSE 0 END  ) AS CompPeriodQtySum,
 			1 AS Line_Order,
 			fa.ad_org_id,
-			COALESCE(
-				CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END,
-				bp_orderer.Name
+			NULLIF(
+				COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name),
+				bp_bill.Name
 			) AS delivery_bp_name
 		FROM
 			(
@@ -205,6 +205,7 @@ FROM
 			 * filters Fact Acct records for e.g. Taxes
 			 */  
 			INNER JOIN M_Product p ON fa.M_Product_ID = p.M_Product_ID
+			INNER JOIN C_BPartner bp_bill ON fa.C_BPartner_ID = bp_bill.C_BPartner_ID
 
 			-- DropShip / delivery recipient joins
 			LEFT JOIN C_OrderLine ol_ds ON il.C_OrderLine_ID = ol_ds.C_OrderLine_ID AND ol_ds.isActive = 'Y'
@@ -251,7 +252,7 @@ FROM
 			fa.C_BPartner_ID,
 			fa.M_Product_ID,
 			fa.ad_org_id,
-			COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name)
+			NULLIF(COALESCE(CASE WHEN ord.IsDropShip = 'Y' THEN bp_dropship.Name END, bp_orderer.Name), bp_bill.Name)
 	) a
 
 	INNER JOIN C_BPartner bp ON a.C_BPartner_ID = bp.C_BPartner_ID AND bp.isActive = 'Y'

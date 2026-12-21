@@ -65,7 +65,7 @@ let sysconfigsToRestore = [];
 
 const isSameRow = (a, b) => a.name === b.name && a.clientId === b.clientId && a.orgId === b.orgId;
 
-/** @param {{previousSysconfigs?: Array<{name: string, value: ?string, clientId: number, orgId: number}>}} response as returned by the backend */
+/** @param {{previousSysconfigs?: Array<{name: string, value: ?string, clientId: number, orgId: number, active: boolean}>}} response as returned by the backend */
 export const rememberSysconfigsToRestore = ({ previousSysconfigs }) => {
     (previousSysconfigs ?? [])
         .filter((previous) => !sysconfigsToRestore.some((remembered) => isSameRow(remembered, previous)))
@@ -151,6 +151,11 @@ export const revealForCaptureIfEnabled = async (locator) => {
     await locator.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
     await holdForCaptureIfEnabled();
 };
+
+/** Attaches a screenshot of the current page (at the test's viewport and device scale factor) to the test report. */
+export const attachScreenshot = async (name) => await test.step(`Screenshot ${name}`, async () => {
+    await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' });
+});
 
 export const step = async (title, func) => await test.step(title, async () => await runAndWatchForErrors(func));
 
@@ -364,4 +369,3 @@ export const expectErrorToast = async (title, func, toastValidator) => {
         }
     });
 };
-

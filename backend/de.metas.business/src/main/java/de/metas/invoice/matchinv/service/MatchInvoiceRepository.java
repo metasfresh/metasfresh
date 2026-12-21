@@ -2,6 +2,7 @@ package de.metas.invoice.matchinv.service;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.ImmutableSetMultimap;
 import de.metas.costing.CostElementId;
 import de.metas.inout.InOutAndLineId;
 import de.metas.inout.InOutLineId;
@@ -207,6 +208,30 @@ public class MatchInvoiceRepository
 		}
 
 		return sqlQueryBuilder;
+	}
+
+	/**
+	 * @return the shipment/receipt lines that the given invoice lines are matched to by material matches ({@code M_MatchInv.Type='M'}), in matching order;
+	 * an invoice line that combines several shipment lines has no {@code C_InvoiceLine.M_InOutLine_ID} and is linked to them only here
+	 */
+	public ImmutableSetMultimap<InvoiceAndLineId, InOutLineId> getMaterialInOutLineIdsByInvoiceLineId(@NonNull final Set<InvoiceAndLineId> invoiceAndLineIds)
+	{
+		if (invoiceAndLineIds.isEmpty())
+		{
+			return ImmutableSetMultimap.of();
+		}
+
+		return queryBL
+				.createQueryBuilder(I_M_MatchInv.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_MatchInv.COLUMNNAME_Type, MatchInvType.Material)
+				.addInArrayFilter(I_M_MatchInv.COLUMNNAME_C_InvoiceLine_ID, invoiceAndLineIds)
+				.orderBy(I_M_MatchInv.COLUMNNAME_M_MatchInv_ID)
+				.create()
+				.stream()
+				.collect(ImmutableSetMultimap.toImmutableSetMultimap(
+						record -> InvoiceAndLineId.ofRepoId(record.getC_Invoice_ID(), record.getC_InvoiceLine_ID()),
+						record -> InOutLineId.ofRepoId(record.getM_InOutLine_ID())));
 	}
 
 	public Set<MatchInvId> getIdsProcessedButNotPostedByInOutLineIds(@NonNull final Set<InOutLineId> inoutLineIds)

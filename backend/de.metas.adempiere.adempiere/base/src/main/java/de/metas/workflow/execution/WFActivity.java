@@ -790,7 +790,7 @@ public class WFActivity
 			throw new IllegalStateException("Not a Report AD_Process_ID=" + pi);
 		}
 
-		final ReportResultData reportData = pi.getResult().getReportData();
+		final ReportResultData reportData = pi.getResult().getSingleReportData();
 		if (reportData == null)
 		{
 			throw new AdempiereException("Cannot create Report AD_Process_ID=" + wfNode.getProcessId());

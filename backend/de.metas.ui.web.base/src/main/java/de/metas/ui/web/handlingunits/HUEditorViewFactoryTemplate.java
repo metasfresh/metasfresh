@@ -109,7 +109,7 @@ public abstract class HUEditorViewFactoryTemplate implements IViewFactory
 
 	private final IADProcessDAO adProcessDAO = Services.get(IADProcessDAO.class);
 
-	private final IMsgBL msgBL = Services.get(IMsgBL.class);
+	@NonNull protected final IMsgBL msgBL = Services.get(IMsgBL.class);
 
 
 	@Autowired
@@ -120,6 +120,14 @@ public abstract class HUEditorViewFactoryTemplate implements IViewFactory
 	private ADReferenceService adReferenceService;
 
 	private static final String SYSCFG_AlwaysUseSameLayout = "de.metas.ui.web.handlingunits.HUEditorViewFactory.AlwaysUseSameLayout";
+
+	/**
+	 * SysConfig that gates the HU Editor "Lot No" column. Ships OFF by default; set to {@code Y} per instance to enable.
+	 * MUST equal the key the {@link HUEditorRow#FIELDNAME_Lot} {@code @ViewColumn} derives from
+	 * {@code displayedSysConfigPrefix = }{@link HUEditorRow#SYSCFG_PREFIX}, i.e. {@code <prefix>.<fieldName>.IsDisplayed},
+	 * so the same key both displays the column and triggers the value extraction below.
+	 */
+	private static final String SYSCFG_ShowLotNo = HUEditorRow.SYSCFG_PREFIX + "." + HUEditorRow.FIELDNAME_Lot + ".IsDisplayed";
 
 	private final ImmutableListMultimap<String, HUEditorViewCustomizer> viewCustomizersByReferencingTableName;
 	private final ImmutableMap<String, HUEditorRowIsProcessedPredicate> rowProcessedPredicateByReferencingTableName;
@@ -313,7 +321,7 @@ public abstract class HUEditorViewFactoryTemplate implements IViewFactory
 
 		final ViewLayout.Builder viewLayoutBuilder = ViewLayout.builder()
 				.setWindowId(windowId)
-				.setCaption("HU Editor")
+				.setCaption(getViewCaption())
 				.setEmptyResultText(msgBL.getTranslatableMsgText(LayoutFactory.TAB_EMPTY_RESULT_TEXT))
 				.setEmptyResultHint(msgBL.getTranslatableMsgText(LayoutFactory.TAB_EMPTY_RESULT_HINT))
 				.setIdFieldName(HUEditorRow.FIELDNAME_M_HU_ID)
@@ -330,6 +338,15 @@ public abstract class HUEditorViewFactoryTemplate implements IViewFactory
 		}
 
 		return viewLayoutBuilder.build();
+	}
+
+	/**
+	 * @return the view's caption, which the frontend shows as the title of the view's modal.
+	 * @apiNote applied where the base layout is built, i.e. also when {@link #isAlwaysUseSameLayout()}.
+	 */
+	protected ITranslatableString getViewCaption()
+	{
+		return TranslatableStrings.constant("HU Editor");
 	}
 
 	protected boolean isMaterialReceipt() { return false; }
@@ -361,7 +378,8 @@ public abstract class HUEditorViewFactoryTemplate implements IViewFactory
 							.build())
 					.sqlViewBinding(sqlViewBinding)
 					.huReservationService(huReservationService)
-					.adReferenceService(adReferenceService);
+					.adReferenceService(adReferenceService)
+					.showLotNumber(Services.get(ISysConfigBL.class).getBooleanValue(SYSCFG_ShowLotNo, false));
 
 			customizeHUEditorViewRepository(huEditorViewRepositoryBuilder);
 

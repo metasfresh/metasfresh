@@ -107,6 +107,19 @@ public class DeliveryDayDAO implements IDeliveryDayDAO
 	}
 
 	@Override
+	public boolean hasActiveToBeFetchedDeliveryDays(@NonNull final BPartnerLocationId bpartnerLocationId)
+	{
+		return Services.get(IQueryBL.class)
+				.createQueryBuilder(I_M_DeliveryDay.class)
+				.addOnlyActiveRecordsFilter()
+				.addInArrayFilter(I_M_DeliveryDay.COLUMNNAME_C_BPartner_ID, null, bpartnerLocationId.getBpartnerId())
+				.addInArrayFilter(I_M_DeliveryDay.COLUMNNAME_C_BPartner_Location_ID, null, bpartnerLocationId)
+				.addEqualsFilter(I_M_DeliveryDay.COLUMNNAME_IsToBeFetched, true)
+				.create()
+				.anyMatch();
+	}
+
+	@Override
 	public I_M_DeliveryDay retrieveDeliveryDay(final IContextAware context, final IDeliveryDayQueryParams params)
 	{
 		final IQueryBuilder<I_M_DeliveryDay> queryBuilder = Services.get(IQueryBL.class)

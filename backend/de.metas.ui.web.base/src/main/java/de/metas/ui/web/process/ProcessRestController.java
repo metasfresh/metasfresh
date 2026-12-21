@@ -64,6 +64,7 @@ import de.metas.ui.web.window.datatypes.json.JSONLookupValuesPage;
 import de.metas.ui.web.window.datatypes.json.JSONOptions;
 import de.metas.ui.web.window.datatypes.json.JsonProcessHealthResponse;
 import de.metas.ui.web.window.exceptions.DocumentLayoutBuildException;
+import de.metas.ui.web.process.download.DownloadFileProxyService;
 import de.metas.ui.web.window.model.DocumentCollection;
 import de.metas.ui.web.window.model.DocumentQueryOrderByList;
 import de.metas.ui.web.window.model.IDocumentChangesCollector;
@@ -116,6 +117,7 @@ public class ProcessRestController
 	private final UserSession userSession;
 	private final IViewsRepository viewsRepo;
 	private final DocumentCollection documentsCollection;
+	@NonNull private final DownloadFileProxyService downloadFileProxyService;
 
 	private static final ReasonSupplier REASON_Value_DirectSetFromCommitAPI = () -> "direct set from commit API";
 
@@ -123,7 +125,8 @@ public class ProcessRestController
 			@NonNull final List<IProcessInstancesRepository> pinstancesRepositories,
 			@NonNull final UserSession userSession,
 			@NonNull final IViewsRepository viewsRepo,
-			@NonNull final DocumentCollection documentsCollection)
+			@NonNull final DocumentCollection documentsCollection,
+			@NonNull final DownloadFileProxyService downloadFileProxyService)
 	{
 		this.pinstancesRepositoriesByHandlerType = Maps.uniqueIndex(pinstancesRepositories, IProcessInstancesRepository::getProcessHandlerType);
 		logger.info("Registered process instances repositories: {}", pinstancesRepositoriesByHandlerType);
@@ -131,6 +134,7 @@ public class ProcessRestController
 		this.userSession = userSession;
 		this.viewsRepo = viewsRepo;
 		this.documentsCollection = documentsCollection;
+		this.downloadFileProxyService = downloadFileProxyService;
 	}
 
 	private IAutoCloseable putMDC(
@@ -158,7 +162,10 @@ public class ProcessRestController
 
 	private JSONDocumentOptions newJsonDocumentOptions()
 	{
-		return JSONDocumentOptions.of(userSession);
+		return JSONDocumentOptions.builder()
+				.userSession(userSession)
+				.isUnboxPasswordFields(true) // process parameters: "show password" needs the clear value
+				.build();
 	}
 
 	public Stream<WebuiRelatedProcessDescriptor> streamDocumentRelatedProcesses(final WebuiPreconditionsContext preconditionsContext)
@@ -336,6 +343,7 @@ public class ProcessRestController
 								.adLanguage(userSession.getAD_Language())
 								.viewsRepo(viewsRepo)
 								.documentsCollection(documentsCollection)
+								.downloadFileProxyService(downloadFileProxyService)
 								.build());
 						return JSONProcessInstanceResult.of(result);
 					}));

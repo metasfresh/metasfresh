@@ -46,6 +46,7 @@ public class MobileUIPickingUserProfile
 			.isAllowPickingAnyCustomer(true)
 			.isMassPrinting(false)
 			.isShowQtyAvailableForLines(false)
+			.isAutoSetCurrentTU(false)
 			.defaultPickingJobOptions(PickingJobOptions.builder()
 					.aggregationType(PickingJobAggregationType.DEFAULT)
 					.allowedPickToStructures(AllowedPickToStructures.DEFAULT)
@@ -69,6 +70,7 @@ public class MobileUIPickingUserProfile
 	boolean isAllowQuickPackAll;
 	boolean isMassPrinting;
 	boolean isShowQtyAvailableForLines;
+	boolean isAutoSetCurrentTU;
 	@Getter @NonNull PickingCustomerConfigsCollection customerConfigs;
 	@NonNull PickingJobOptions defaultPickingJobOptions;
 	@Getter(AccessLevel.NONE) @NonNull PickingFiltersList filters;
@@ -87,6 +89,7 @@ public class MobileUIPickingUserProfile
 			final boolean isAllowQuickPackAll,
 			final boolean isMassPrinting,
 			final boolean isShowQtyAvailableForLines,
+			final boolean isAutoSetCurrentTU,
 			final @Nullable PickingCustomerConfigsCollection customerConfigs,
 			final @NonNull PickingJobOptions defaultPickingJobOptions,
 			final @Nullable PickingFiltersList filters,
@@ -100,6 +103,7 @@ public class MobileUIPickingUserProfile
 		this.isAllowQuickPackAll = isAllowQuickPackAll;
 		this.isMassPrinting = isMassPrinting;
 		this.isShowQtyAvailableForLines = isShowQtyAvailableForLines;
+		this.isAutoSetCurrentTU = isAutoSetCurrentTU;
 		this.customerConfigs = customerConfigs != null ? customerConfigs : PickingCustomerConfigsCollection.EMPTY;
 		this.defaultPickingJobOptions = defaultPickingJobOptions;
 		this.filters = filters != null ? filters : PickingFiltersList.EMPTY;

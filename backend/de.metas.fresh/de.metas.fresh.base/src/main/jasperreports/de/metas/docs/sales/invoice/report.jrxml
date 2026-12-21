@@ -72,6 +72,10 @@ JOIN report.isShowESR_QR(1000000, r.ad_org_id)  showESR_QR on 1=1
 	</field>
 	<background>
 		<band height="842" splitType="Stretch">
+			<image scaleImage="RetainShape" hAlign="Center" vAlign="Middle" onErrorType="Blank">
+				<reportElement key="reportBackgroundImage" x="0" y="0" width="595" height="842" uuid="157eada7-eca3-4c91-8cef-c64111d673f5"/>
+				<imageExpression><![CDATA["de/metas/org/images/ReportBackground_Image_ID.png"]]></imageExpression>
+			</image>
 			<textField evaluationTime="Auto" isBlankWhenNull="false">
 				<reportElement key="textField-61" x="33" y="206" width="518" height="63" forecolor="#CCCCCC" uuid="9892a88d-b029-4f36-8ffb-0591144a39aa"/>
 				<box>
@@ -151,6 +155,17 @@ JOIN report.isShowESR_QR(1000000, r.ad_org_id)  showESR_QR on 1=1
 				</subreportParameter>
 				<connectionExpression><![CDATA[$P{REPORT_CONNECTION}]]></connectionExpression>
 				<subreportExpression><![CDATA["de/metas/docs/sales/invoice/report_header_qr.jasper"]]></subreportExpression>
+			</subreport>
+			<subreport isUsingCache="true">
+				<reportElement positionType="Float" key="subreport-destination" x="37" y="286" width="523" height="1" uuid="7e3c9042-5d6f-4b8c-9a33-2c3d4e5f6071"/>
+				<subreportParameter name="ad_language">
+					<subreportParameterExpression><![CDATA[$P{ad_language}]]></subreportParameterExpression>
+				</subreportParameter>
+				<subreportParameter name="RECORD_ID">
+					<subreportParameterExpression><![CDATA[$P{RECORD_ID}]]></subreportParameterExpression>
+				</subreportParameter>
+				<connectionExpression><![CDATA[$P{REPORT_CONNECTION}]]></connectionExpression>
+				<subreportExpression><![CDATA["de/metas/docs/sales/invoice/report_destination.jasper"]]></subreportExpression>
 			</subreport>
 		</band>
 	</title>

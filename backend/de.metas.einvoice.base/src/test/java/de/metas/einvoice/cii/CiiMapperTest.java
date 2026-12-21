@@ -315,6 +315,82 @@ public class CiiMapperTest
 	}
 
 	/**
+	 * BR-CO-09 regression: a VAT-ID typed with blanks (incl. non-breaking spaces) made KoSIT reject the
+	 * invoice, because BT-48 must start with the ISO country prefix and contain no whitespace. The mapper strips all
+	 * whitespace from BT-31/BT-48; a whitespace-only VAT-ID is omitted instead of written as an empty ID.
+	 */
+	@Test
+	void vatIds_bt31_bt48_whitespaceIsRemoved() throws Exception
+	{
+		final I_AD_Org org = newInstance(I_AD_Org.class);
+		saveRecord(org);
+		final I_C_Country country = newInstance(I_C_Country.class);
+		country.setCountryCode("DE");
+		saveRecord(country);
+
+		final I_C_Location sellerLocation = newInstance(I_C_Location.class);
+		sellerLocation.setC_Country_ID(country.getC_Country_ID());
+		saveRecord(sellerLocation);
+		final I_C_BPartner sellerBP = newInstance(I_C_BPartner.class);
+		sellerBP.setName("Seller GmbH");
+		sellerBP.setVATaxID(" \u00A0 ");   // whitespace only -> BT-31 omitted
+		sellerBP.setTaxID("Steuernr-0815");
+		sellerBP.setAD_OrgBP_ID(org.getAD_Org_ID());
+		saveRecord(sellerBP);
+		final I_C_BPartner_Location sellerBPLoc = newInstance(I_C_BPartner_Location.class);
+		sellerBPLoc.setC_BPartner_ID(sellerBP.getC_BPartner_ID());
+		sellerBPLoc.setC_Location_ID(sellerLocation.getC_Location_ID());
+		saveRecord(sellerBPLoc);
+		final I_AD_OrgInfo orgInfo = newInstance(I_AD_OrgInfo.class);
+		orgInfo.setAD_Org_ID(org.getAD_Org_ID());
+		orgInfo.setOrg_BPartner_ID(sellerBP.getC_BPartner_ID());
+		saveRecord(orgInfo);
+
+		final I_C_Location buyerLocation = newInstance(I_C_Location.class);
+		buyerLocation.setC_Country_ID(country.getC_Country_ID());
+		saveRecord(buyerLocation);
+		final I_C_BPartner buyerBP = newInstance(I_C_BPartner.class);
+		buyerBP.setName("Buyer AG");
+		buyerBP.setVATaxID(" DE 987\u00A0654\t321 ");
+		saveRecord(buyerBP);
+		final I_C_BPartner_Location buyerBPLoc = newInstance(I_C_BPartner_Location.class);
+		buyerBPLoc.setC_BPartner_ID(buyerBP.getC_BPartner_ID());
+		buyerBPLoc.setC_Location_ID(buyerLocation.getC_Location_ID());
+		saveRecord(buyerBPLoc);
+
+		final I_C_Currency currency = newInstance(I_C_Currency.class);
+		currency.setISO_Code("EUR");
+		currency.setDescription("EUR");
+		saveRecord(currency);
+		final I_C_DocType docType = newInstance(I_C_DocType.class);
+		docType.setDocBaseType("ARI");
+		saveRecord(docType);
+
+		final I_C_Invoice invoice = newInstance(I_C_Invoice.class);
+		invoice.setAD_Org_ID(org.getAD_Org_ID());
+		invoice.setDocumentNo("RE-BRCO09-001");
+		invoice.setDateInvoiced(Timestamp.from(LocalDate.of(2024, 6, 15).atStartOfDay(ZoneOffset.UTC).toInstant()));
+		invoice.setC_Currency_ID(currency.getC_Currency_ID());
+		invoice.setC_DocType_ID(docType.getC_DocType_ID());
+		invoice.setC_BPartner_ID(buyerBP.getC_BPartner_ID());
+		invoice.setC_BPartner_Location_ID(buyerBPLoc.getC_BPartner_Location_ID());
+		saveRecord(invoice);
+
+		final CrossIndustryInvoiceType cii = new CiiMapper().map(invoice, EInvoiceRecipientConfig.builder().format(EInvoiceFormat.ZUGFeRD).build());
+		final XmlAssert xmlAssert = toXmlAssert(cii);
+
+		final String agreement = "//rsm:CrossIndustryInvoice/rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement";
+		xmlAssert.valueByXPath(agreement + "/ram:BuyerTradeParty/ram:SpecifiedTaxRegistration/ram:ID[@schemeID='VA']")
+				.as("BT-48: whitespace stripped")
+				.isEqualTo("DE987654321");
+		xmlAssert.valueByXPath("count(" + agreement + "/ram:SellerTradeParty/ram:SpecifiedTaxRegistration/ram:ID[@schemeID='VA'])")
+				.as("BT-31: whitespace-only VAT-ID is omitted")
+				.isEqualTo("0");
+		xmlAssert.valueByXPath(agreement + "/ram:SellerTradeParty/ram:SpecifiedTaxRegistration/ram:ID[@schemeID='FC']")
+				.isEqualTo("Steuernr-0815");
+	}
+
+	/**
 	 * Timezone regression (BT-2): {@code DateInvoiced} is a {@code timestamp without time zone},
 	 * which JDBC returns as wall-clock midnight in the JVM default zone. Under a positive-offset
 	 * zone (CI/prod run {@code TZ=Europe/Berlin}) a naive {@code toInstant().atOffset(UTC)}

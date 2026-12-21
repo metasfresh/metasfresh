@@ -45,6 +45,7 @@ import de.metas.currency.CurrencyCode;
 import de.metas.currency.CurrencyRepository;
 import de.metas.currency.impl.PlainCurrencyDAO;
 import de.metas.invoice.matchinv.service.MatchInvoiceService;
+import de.metas.material.planning.pporder.IPPOrderBOMDAO;
 import de.metas.money.CurrencyId;
 import de.metas.order.costs.OrderCostService;
 import de.metas.organization.OrgId;
@@ -61,6 +62,7 @@ import org.adempiere.test.AdempiereTestWatcher;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Cost;
 import org.compiere.util.Env;
+import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.CostCollectorType;
 import org.eevolution.api.IPPOrderCostBL;
 import org.eevolution.api.PPCostCollectorId;
@@ -70,6 +72,7 @@ import org.eevolution.api.PPOrderCosts;
 import org.eevolution.api.PPOrderId;
 import org.eevolution.api.impl.MockedProductCostingBL;
 import org.eevolution.model.I_PP_Cost_Collector;
+import org.eevolution.model.I_PP_Order_BOMLine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -80,6 +83,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Covers the {@code ComponentIssue} cost-collector path of the three manufacturing costing-method handlers:
@@ -108,6 +112,7 @@ class ManufacturingComponentIssueReversalTest
 	private ProductId mainProductId;
 	private ProductId componentProductId;
 
+	private IPPOrderBOMDAO ppOrderBOMDAO;
 	private CostElementRepository costElementRepo;
 	private CostingMethodHandlerUtils utils;
 	private PPOrderCostDifferenceDistributor distributor;
@@ -172,6 +177,7 @@ class ManufacturingComponentIssueReversalTest
 	{
 		AdempiereTestHelper.get().init();
 		Env.setClientId(Env.getCtx(), clientId);
+		ppOrderBOMDAO = Services.get(IPPOrderBOMDAO.class);
 
 		uomEach = BusinessTestHelper.createUomEach();
 		currencyId = PlainCurrencyDAO.createCurrencyId(CurrencyCode.EUR);
@@ -218,6 +224,68 @@ class ManufacturingComponentIssueReversalTest
 		assertThat(materialIssueCost.getAccumulatedQty().toBigDecimal()).isEqualByComparingTo(BigDecimal.ZERO);
 	}
 
+	/**
+	 * A substitute component (issued product differs from the BOM line's product) is on no BOM line of the order,
+	 * so {@code CreatePPOrderCostsCommand} created no {@code PP_Order_Cost} row for it. Issuing it must still book,
+	 * and must add the missing MaterialIssue row instead of failing with "No order costs found".
+	 */
+	@ParameterizedTest
+	@EnumSource(ManufacturingHandlerUnderTest.class)
+	void componentIssue_ofProductWithoutOrderCostRow_createsTheMaterialIssueRow(final ManufacturingHandlerUnderTest handlerUnderTest)
+	{
+		setupOrderFor(handlerUnderTest, false);
+
+		handler.createOrUpdateCost(issueRequest());
+
+		final PPOrderCost materialIssueCost = materialIssueCost();
+		assertThat(materialIssueCost.getTrxType()).isEqualTo(PPOrderCostTrxType.MaterialIssue);
+		assertThat(materialIssueCost.getAccumulatedAmount().toBigDecimal()).isEqualByComparingTo(ISSUED_COST);
+		assertThat(materialIssueCost.getAccumulatedQty().toBigDecimal()).isEqualByComparingTo(ISSUED_QTY);
+	}
+
+	@ParameterizedTest
+	@EnumSource(ManufacturingHandlerUnderTest.class)
+	void componentIssue_ofProductWithoutOrderCostRow_thenReversal_netsAccumulatedAmountBackToZero(final ManufacturingHandlerUnderTest handlerUnderTest)
+	{
+		setupOrderFor(handlerUnderTest, false);
+
+		final CostDetailCreateRequest issueRequest = issueRequest();
+		handler.createOrUpdateCost(issueRequest);
+		handler.createOrUpdateCost(reversalRequestOf(issueRequest));
+
+		final PPOrderCost materialIssueCost = materialIssueCost();
+		assertThat(materialIssueCost.getAccumulatedAmount().toBigDecimal()).isEqualByComparingTo(BigDecimal.ZERO);
+		assertThat(materialIssueCost.getAccumulatedQty().toBigDecimal()).isEqualByComparingTo(BigDecimal.ZERO);
+	}
+
+	/**
+	 * A {@code MethodChangeVariance} on a co-product / by-product BOM line is not posted like a component issue
+	 * (see {@code IPPCostCollectorBL#isIssuedLikeComponent}), so it must not get a new MaterialIssue row either:
+	 * it fails with "No order costs found" instead of silently creating the row.
+	 */
+	@ParameterizedTest
+	@EnumSource(ManufacturingHandlerUnderTest.class)
+	void methodChangeVarianceOnCoProductLine_ofProductWithoutOrderCostRow_doesNotCreateTheMaterialIssueRow(final ManufacturingHandlerUnderTest handlerUnderTest)
+	{
+		setupOrderFor(handlerUnderTest, false);
+
+		final I_PP_Order_BOMLine coProductLine = InterfaceWrapperHelper.newInstance(I_PP_Order_BOMLine.class);
+		coProductLine.setComponentType(BOMComponentType.CoProduct.getCode());
+		ppOrderBOMDAO.save(coProductLine);
+
+		final I_PP_Cost_Collector cc = InterfaceWrapperHelper.newInstance(I_PP_Cost_Collector.class);
+		cc.setCostCollectorType(CostCollectorType.MethodChangeVariance.getCode());
+		cc.setPP_Order_ID(orderId.getRepoId());
+		cc.setPP_Order_BOMLine_ID(coProductLine.getPP_Order_BOMLine_ID());
+		cc.setMovementQty(ISSUED_QTY.negate());
+		InterfaceWrapperHelper.saveRecord(cc);
+
+		final CostDetailCreateRequest request = issueRequestOf(PPCostCollectorId.ofRepoId(cc.getPP_Cost_Collector_ID()));
+
+		assertThatThrownBy(() -> handler.createOrUpdateCost(request))
+				.hasMessageContaining("No order costs found");
+	}
+
 	//
 	//
 	// fixture
@@ -225,6 +293,13 @@ class ManufacturingComponentIssueReversalTest
 	//
 
 	private void setupOrderFor(@NonNull final ManufacturingHandlerUnderTest handlerUnderTest)
+	{
+		setupOrderFor(handlerUnderTest, true);
+	}
+
+	private void setupOrderFor(
+			@NonNull final ManufacturingHandlerUnderTest handlerUnderTest,
+			final boolean orderHasMaterialIssueCostRow)
 	{
 		acctSchemaId = AcctSchemaTestHelper.newAcctSchema()
 				.costingLevel(CostingLevel.Client)
@@ -238,7 +313,7 @@ class ManufacturingComponentIssueReversalTest
 		reversalCollectorId = createComponentIssueCollector();
 
 		saveCurrentCost(componentProductId, COMPONENT_COST_PRICE, "100");
-		createOrderCosts();
+		createOrderCosts(orderHasMaterialIssueCostRow);
 	}
 
 	private PPCostCollectorId createComponentIssueCollector()
@@ -275,7 +350,7 @@ class ManufacturingComponentIssueReversalTest
 	 * The rows {@code CreatePPOrderCostsCommand} leaves behind for a freshly created order. The main-product row is
 	 * mandatory: post-calculation, which every handler runs after each collector, requires exactly one per cost element.
 	 */
-	private void createOrderCosts()
+	private void createOrderCosts(final boolean includeMaterialIssueCostRow)
 	{
 		final CostDetailCreateRequest issueRequest = issueRequest();
 
@@ -297,7 +372,7 @@ class ManufacturingComponentIssueReversalTest
 
 		Services.get(IPPOrderCostBL.class).save(PPOrderCosts.builder()
 				.orderId(orderId)
-				.costs(ImmutableList.of(materialIssue, mainProduct))
+				.costs(includeMaterialIssueCostRow ? ImmutableList.of(materialIssue, mainProduct) : ImmutableList.of(mainProduct))
 				.build());
 	}
 
@@ -313,6 +388,11 @@ class ManufacturingComponentIssueReversalTest
 	/** what {@code DocLine_CostCollector} hands the handler for a ComponentIssue collector: a qty, and no amount */
 	private CostDetailCreateRequest issueRequest()
 	{
+		return issueRequestOf(issueCollectorId);
+	}
+
+	private CostDetailCreateRequest issueRequestOf(@NonNull final PPCostCollectorId collectorId)
+	{
 		return CostDetailCreateRequest.builder()
 				.acctSchemaId(acctSchemaId)
 				.clientId(clientId)
@@ -320,7 +400,7 @@ class ManufacturingComponentIssueReversalTest
 				.productId(componentProductId)
 				.attributeSetInstanceId(AttributeSetInstanceId.NONE)
 				.costElement(costElement)
-				.documentRef(CostingDocumentRef.ofCostCollectorId(issueCollectorId))
+				.documentRef(CostingDocumentRef.ofCostCollectorId(collectorId))
 				.qty(Quantity.of(ISSUED_QTY, uomEach))
 				.amt(CostAmount.zero(currencyId)) // N/A - the handler values the issue at the component's current cost
 				.date(DATE)

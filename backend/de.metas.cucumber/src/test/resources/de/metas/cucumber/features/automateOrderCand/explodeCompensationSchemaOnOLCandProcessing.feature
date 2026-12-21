@@ -214,7 +214,7 @@ Feature: Explode a compensation-group-schema product into its component order li
       | order_ship            | shipment_ship         |
 
     And validate the created shipments
-      | M_InOut_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | DateOrdered | poreference          | processed | DocStatus |
+      | M_InOut_ID.Identifier | C_BPartner_ID.Identifier | C_BPartner_Location_ID.Identifier | DateOrdered | POReference          | processed | DocStatus |
       | shipment_ship         | customer                 | customerLocation                  | 2026-07-20  | schemaExplosion_ship | true      | CO        |
 
     # the shipment must carry ONE line per exploded component product, with the scaled quantities (2x2=4, 3x2=6)
@@ -603,8 +603,8 @@ Feature: Explode a compensation-group-schema product into its component order li
       | customer   | customer | Y              | N            | ps_schema                     | customerLocation           | 4009900001234 |
     And metasfresh contains C_CompensationGroup_CalibrationRule:
       | Identifier | SeqNo | C_BPartner_ID | M_Product_ID | GroupCompensationCalibrationFactor |
-      | rule_10    | 10    | customer      | reis         | 50                                 |
-      | rule_20    | 20    | customer      | haehnchen    | 60                                 |
+      | rule_10    | 10    | customer      | reis         | 0.5                                |
+      | rule_20    | 20    | customer      | haehnchen    | 0.6                                |
 
     When a 'POST' request with the below payload is sent to the metasfresh REST-API 'api/v2/orders/sales/candidates/bulk' and fulfills with '201' status code
   """
@@ -661,5 +661,5 @@ Feature: Explode a compensation-group-schema product into its component order li
       | orderLine_calibrated_haehnchen | order_calibrated    | haehnchen               | 60         | true      |
     And validate C_OrderLine:
       | C_OrderLine_ID                 | M_Product_ID | OPT.QtyEntered | OPT.GroupCompensationCalibrationFactor | OPT.GroupCompensationQtyEnteredUncalibrated | OPT.C_CompensationGroup_CalibrationRule_ID |
-      | orderLine_calibrated_reis      | reis         | 100            | 50                                     | 200                                         | rule_10                                    |
-      | orderLine_calibrated_haehnchen | haehnchen    | 60             | 60                                     | 100                                         | rule_20                                    |
+      | orderLine_calibrated_reis      | reis         | 100            | 0.5                                    | 200                                         | rule_10                                    |
+      | orderLine_calibrated_haehnchen | haehnchen    | 60             | 0.6                                    | 100                                         | rule_20                                    |

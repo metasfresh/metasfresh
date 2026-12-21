@@ -2,6 +2,7 @@ package de.metas.frontend_testing.masterdata.mobile_configuration;
 
 import com.google.common.collect.ImmutableList;
 import de.metas.bpartner.BPartnerId;
+import de.metas.common.util.CoalesceUtil;
 import de.metas.frontend_testing.masterdata.MasterdataContext;
 import de.metas.handlingunits.picking.config.mobileui.AllowedPickToStructures;
 import de.metas.handlingunits.picking.config.mobileui.MobileUIPickingUserProfile;
@@ -14,6 +15,7 @@ import de.metas.handlingunits.picking.config.mobileui.PickingCustomerConfigsColl
 import de.metas.handlingunits.picking.config.mobileui.PickingFilter;
 import de.metas.handlingunits.picking.config.mobileui.PickingFiltersList;
 import de.metas.handlingunits.picking.config.mobileui.PickingJobField;
+import de.metas.handlingunits.picking.config.mobileui.PickAboveHUQtyPolicy;
 import de.metas.handlingunits.picking.config.mobileui.PickingJobOptions;
 import de.metas.handlingunits.picking.job.model.facets.PickingJobFacetGroup;
 import de.metas.util.OptionalBoolean;
@@ -41,6 +43,8 @@ class MobileConfigPickingCommand
 
 	public JsonMobileConfigResponse.Picking execute()
 	{
+		final JsonMobileConfigResponse.Picking previous = toJson(mobilePickingConfigService.getProfile(), null);
+
 		mobilePickingConfigService.update((profile) -> {
 			final MobileUIPickingUserProfile.MobileUIPickingUserProfileBuilder newProfileBuilder = profile.toBuilder()
 					.defaultPickingJobOptions(updatePickingJobOptions(profile.getDefaultPickingJobOptions(), request))
@@ -51,7 +55,8 @@ class MobileConfigPickingCommand
 					.isConsiderOnlyJobScheduledToWorkplace(request.getConsiderOnlyJobScheduledToWorkplace() != null ? request.getConsiderOnlyJobScheduledToWorkplace() : false)
 					.isAllowQuickPackAll(request.getAllowQuickPackAll() != null ? request.getAllowQuickPackAll() : false)
 					.isMassPrinting(request.getMassPrinting() != null ? request.getMassPrinting() : false)
-					.isShowQtyAvailableForLines(request.getShowQtyAvailableForLines() != null ? request.getShowQtyAvailableForLines() : false);
+					.isShowQtyAvailableForLines(CoalesceUtil.coalesceNotNull(request.getShowQtyAvailableForLines(), false))
+					.isAutoSetCurrentTU(CoalesceUtil.coalesceNotNull(request.getAutoSetCurrentTU(), false));
 
 			if (request.getAllowPickingAnyCustomer() != null)
 			{
@@ -78,10 +83,10 @@ class MobileConfigPickingCommand
 			throw new AdempiereException("Picking profile shall have at least one pick to structure available");
 		}
 
-		return toJson(newProfile);
+		return toJson(newProfile, previous);
 	}
 
-	private static JsonMobileConfigResponse.Picking toJson(final MobileUIPickingUserProfile profile)
+	private static JsonMobileConfigResponse.Picking toJson(final MobileUIPickingUserProfile profile, @Nullable final JsonMobileConfigResponse.Picking previous)
 	{
 		return JsonMobileConfigResponse.Picking.builder()
 				.aggregationType(profile.getDefaultPickingJobOptions().getAggregationType())
@@ -102,6 +107,7 @@ class MobileConfigPickingCommand
 				.considerOnlyJobScheduledToWorkplace(profile.isConsiderOnlyJobScheduledToWorkplace())
 				.massPrinting(profile.isMassPrinting())
 				.filters(profile.getFilterGroupsInOrder())
+				.previous(previous)
 				.build();
 	}
 
@@ -157,6 +163,9 @@ class MobileConfigPickingCommand
 		builder.isCatchWeightTUPickingEnabled(Boolean.TRUE.equals(from.getCatchWeightTUPickingEnabled()));
 
 		builder.isShowConfirmationPromptWhenOverPick(Boolean.TRUE.equals(from.getShowPromptWhenOverPicking()));
+
+		// not sticky, like the other flags above: a spec that omits it gets ALLOW
+		builder.pickAboveHUQtyPolicy(CoalesceUtil.coalesceNotNull(from.getPickAboveHUQtyPolicy(), PickAboveHUQtyPolicy.DEFAULT));
 
 		if (from.getWarnShelfLifeUndercut() != null)
 		{

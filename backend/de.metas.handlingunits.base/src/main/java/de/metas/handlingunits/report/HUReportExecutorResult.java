@@ -36,5 +36,5 @@ public class HUReportExecutorResult
 	@NonNull ProcessInfo processInfo;
 	@NonNull ProcessExecutionResult processExecutionResult;
 
-	public ReportResultData getReportData() {return getProcessExecutionResult().getReportData();}
+	public ReportResultData getReportData() {return getProcessExecutionResult().getSingleReportData();}
 }

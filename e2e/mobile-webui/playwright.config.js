@@ -12,7 +12,7 @@ import os from 'os';
 // source every such spec would carry its own copy that silently drifts when an arg is added here.
 export const MOBILE_CHROME_LAUNCH_ARGS = [
     '--no-sandbox', // Avoids sandboxing issues inside Docker
-    '--unsafely-treat-insecure-origin-as-secure=http://app-test:8282,http://mobile:80,http://mobile', // Treats these as secure origins so navigator.mediaDevices (secure-context-only) is defined at http://mobile (mirrors production HTTPS)
+    '--unsafely-treat-insecure-origin-as-secure=http://app-test:8282,http://mobile:80,http://mobile', // Treats these as secure origins so navigator.mediaDevices (secure-context-only) is defined at http://mobile — mirrors production HTTPS
     '--disable-features=StrictOriginPolicy,HttpsOnlyMode,BlockInsecurePrivateNetworkRequests', // Disables HSTS enforcement
     '--disable-site-isolation-trials', // Helps disable security sandboxing
     '--disable-web-security', // Disables web security (CORS, mixed content, etc.)
@@ -25,6 +25,14 @@ export const MOBILE_CHROME_LAUNCH_ARGS = [
     // see tests/utils/fakeCamera.js, which fills that gap.
     '--use-fake-device-for-media-stream',
 ];
+
+// Larger screen kept for the POS specs (tests/spec/pos): the POS UI is not a handheld-scanner screen, so it
+// stays on the Pixel 5 screen size instead of the 320x534 default of the Mobile Chrome project below.
+// A POS spec applies it with `test.use(POS_SCREEN)`, which is scoped to that file.
+export const POS_SCREEN = {
+    viewport: devices['Pixel 5'].viewport,
+    screen: devices['Pixel 5'].screen,
+};
 
 /**
  * @see https://playwright.dev/docs/test-configuration
@@ -90,6 +98,11 @@ export default defineConfig({
             name: 'Mobile Chrome',
             use: {
                 ...devices['Pixel 5'],
+                // Smallest real handheld scanner we support (Zebra MC3300x, 320x534 CSS px): every spec must pass
+                // at this size, so a layout that works here works on the larger devices too (e.g. Zebra TC22, 360x720).
+                // Keeps the Pixel 5 touch / mobile / user-agent emulation; only the screen size is replaced.
+                viewport: { width: 320, height: 534 },
+                screen: { width: 320, height: 534 },
                 launchOptions: {
                     args: [...MOBILE_CHROME_LAUNCH_ARGS],
                 },

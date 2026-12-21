@@ -249,6 +249,12 @@ public class OrgDAO implements IOrgDAO
 				result.put(I_AD_OrgInfo.COLUMNNAME_ReportBottom_Logo_ID, reportBottomLogoId);
 			}
 
+			final AdImageId reportBackgroundImageId = AdImageId.ofRepoIdOrNull(orgInfo.getReportBackground_Image_ID());
+			if (reportBackgroundImageId != null)
+			{
+				result.put(I_AD_OrgInfo.COLUMNNAME_ReportBackground_Image_ID, reportBackgroundImageId);
+			}
+
 			return OrgImagesMap.ofImageIdsByColumnName(result);
 		}
 		else
@@ -277,6 +283,18 @@ public class OrgDAO implements IOrgDAO
 	public WarehouseId getOrgWarehouseId(@NonNull final OrgId orgId)
 	{
 		return getOrgInfoById(orgId).getWarehouseId();
+	}
+
+	@Override
+	public Optional<WarehouseId> getOrgWarehouseIdIfExists(@NonNull final OrgId orgId)
+	{
+		if (orgId.isAny())
+		{
+			return Optional.empty();
+		}
+
+		final I_AD_OrgInfo orgInfo = retrieveOrgInfoRecordOrNull(orgId, ITrx.TRXNAME_None);
+		return orgInfo != null ? Optional.ofNullable(WarehouseId.ofRepoIdOrNull(orgInfo.getM_Warehouse_ID())) : Optional.empty();
 	}
 
 	@Override
@@ -351,12 +369,24 @@ public class OrgDAO implements IOrgDAO
 	@Override
 	public boolean isEUOneStopShop(@NonNull final OrgId orgId)
 	{
+		return getByIdNotNull(orgId).isEUOneStopShop();
+	}
+
+	@Override
+	public boolean isBuyerVATaxIDRequiredOnDelivery(@NonNull final OrgId orgId)
+	{
+		return getByIdNotNull(orgId).isBuyerVATaxIDRequiredOnDelivery();
+	}
+
+	@NonNull
+	private I_AD_Org getByIdNotNull(@NonNull final OrgId orgId)
+	{
 		final I_AD_Org org = getById(orgId);
 		if (org == null)
 		{
 			throw new AdempiereException("No Organization found for ID: " + orgId);
 		}
-		return org.isEUOneStopShop();
+		return org;
 	}
 
 	@Override

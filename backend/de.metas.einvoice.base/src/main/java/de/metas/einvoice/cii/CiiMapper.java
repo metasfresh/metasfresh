@@ -73,6 +73,7 @@ import de.metas.tax.api.Tax;
 import de.metas.tax.api.TaxId;
 import de.metas.util.Check;
 import de.metas.util.Services;
+import de.metas.util.StringUtils;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
@@ -95,7 +96,9 @@ import org.compiere.model.I_M_Product;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
 
+import com.google.common.annotations.VisibleForTesting;
 import javax.annotation.Nullable;
+import java.util.regex.Pattern;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -420,7 +423,36 @@ public class CiiMapper
 		event.setOccurrenceDateTime(toDateTime(invoice.getDateInvoiced()));
 		delivery.setActualDeliverySupplyChainEvent(event);
 
+		// BG-13 / BT-70 / BG-15 / BT-80 Deliver-to party — only for invoices carrying a buyer-VAT snapshot
+		// (tax-free intra-Community supply, EN16931 VAT category K; BR-IC-12). Built solely from the
+		// snapshot columns and the C_Location captured at completion, never from the live shipment or bpartner location.
+		if (hasBuyerVatSnapshot(invoice) && invoice.getDeliverTo_Location_ID() > 0)
+		{
+			delivery.setShipToTradeParty(buildDeliverToParty(invoice));
+		}
+
 		return delivery;
+	}
+
+	private static boolean hasBuyerVatSnapshot(@NonNull final I_C_Invoice invoice)
+	{
+		return StringUtils.trimBlankToNull(invoice.getBuyerVATaxID()) != null;
+	}
+
+	private TradePartyType buildDeliverToParty(@NonNull final I_C_Invoice invoice)
+	{
+		final TradePartyType deliverTo = new TradePartyType();
+
+		// BT-70 Deliver to party name — snapshot DeliverToName
+		final String name = StringUtils.trimBlankToNull(invoice.getDeliverToName());
+		if (name != null)
+		{
+			deliverTo.setName(text(name));
+		}
+
+		// BG-15 Deliver to address incl. BT-80 country code — from the C_Location captured at completion
+		deliverTo.setPostalTradeAddress(buildAddress(repo.getLocation(invoice.getDeliverTo_Location_ID())));
+		return deliverTo;
 	}
 
 	// ===== BG-25 Invoice line item =====
@@ -578,6 +610,26 @@ public class CiiMapper
 
 	// ===== Seller trade party (BG-4/BG-5) =====
 
+	/**
+	 * BR-CO-09: a VAT identifier (BT-31, BT-48) must start with the ISO country prefix and must not contain blanks.
+	 * Users often type it with blanks (also non-breaking ones), so all whitespace is removed.
+	 *
+	 * @return the VAT-ID without whitespace, or {@code null} if nothing is left
+	 */
+	@Nullable
+	@VisibleForTesting
+	static String normalizeVATaxID(@Nullable final String vataxId)
+	{
+		if (vataxId == null)
+		{
+			return null;
+		}
+		final String normalized = VATAXID_WHITESPACE.matcher(vataxId).replaceAll("");
+		return normalized.isEmpty() ? null : normalized;
+	}
+
+	private static final Pattern VATAXID_WHITESPACE = Pattern.compile("[\\s\\u00A0\\u2007\\u202F]+");
+
 	private TradePartyType buildSellerParty(@NonNull final I_C_Invoice invoice)
 	{
 		final I_C_BPartner sellerBP = bPartnerDAO.retrieveOrgBPartner(
@@ -607,8 +659,8 @@ public class CiiMapper
 		}
 
 		// BT-31 VAT identifier (Umsatzsteuer-ID, scheme VA) — source: VATaxID
-		final String vataxId = sellerBP.getVATaxID();
-		if (vataxId != null && !vataxId.isEmpty())
+		final String vataxId = normalizeVATaxID(sellerBP.getVATaxID());
+		if (vataxId != null)
 		{
 			final TaxRegistrationType vatReg = new TaxRegistrationType();
 			final IDType vatId = new IDType();
@@ -815,9 +867,14 @@ public class CiiMapper
 					? companyName
 					: buyerBP.getName()));
 
-			// BT-48 Buyer VAT identifier (Umsatzsteuer-ID, scheme VA) — source: VATaxID
-			final String buyerVataxId = buyerBP.getVATaxID();
-			if (buyerVataxId != null && !buyerVataxId.isEmpty())
+			// BT-48 Buyer VAT identifier (Umsatzsteuer-ID, scheme VA).
+			// Source: the invoice snapshot BuyerVATaxID when present (tax-free intra-Community supply,
+			// frozen at completion so re-exports stay stable); otherwise the partner's VATaxID.
+			// Whitespace is removed in both cases (BR-CO-09 checks the first 2 chars for a country code).
+			final String buyerVataxId = normalizeVATaxID(hasBuyerVatSnapshot(invoice)
+					? invoice.getBuyerVATaxID()
+					: buyerBP.getVATaxID());
+			if (buyerVataxId != null)
 			{
 				final TaxRegistrationType vatReg = new TaxRegistrationType();
 				final IDType vatId = new IDType();

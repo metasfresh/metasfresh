@@ -94,6 +94,9 @@ public interface IOrgDAO extends ISingletonService
 
 	WarehouseId getOrgWarehouseId(OrgId orgId);
 
+	/** Like {@link #getOrgWarehouseId(OrgId)}, but empty (instead of an exception) for an organisation without an {@code AD_OrgInfo} row, for org {@code *} and for an organisation without a warehouse. */
+	Optional<WarehouseId> getOrgWarehouseIdIfExists(OrgId orgId);
+
 	WarehouseId getOrgPOWarehouseId(OrgId orgId);
 
 	WarehouseId getOrgDropshipWarehouseId(OrgId orgId);
@@ -126,6 +129,11 @@ public interface IOrgDAO extends ISingletonService
 	 * @return true if the given org falls under the european One-Stop-Shop (OSS) regulations
 	 */
 	boolean isEUOneStopShop(@NonNull OrgId orgId);
+
+	/**
+	 * @return true if a tax-free intra-Community sales invoice of the given org must not be completed when its delivery address has no VAT ID of its own
+	 */
+	boolean isBuyerVATaxIDRequiredOnDelivery(@NonNull OrgId orgId);
 
 	UserGroupId getSupplierApprovalExpirationNotifyUserGroupID(OrgId ofRepoId);
 
