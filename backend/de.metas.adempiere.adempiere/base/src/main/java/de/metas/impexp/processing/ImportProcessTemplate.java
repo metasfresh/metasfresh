@@ -7,6 +7,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.error.IErrorManager;
 import de.metas.impexp.ActualImportRecordsResult;
+import de.metas.impexp.DataImportService;
 import de.metas.impexp.ImportRecordsAsyncExecutor;
 import de.metas.impexp.ImportRecordsRequest;
 import de.metas.impexp.format.ImportStatus;
@@ -76,6 +77,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 	@NonNull private final DBFunctionsRepository dbFunctionsRepo = SpringContextHolder.instance.getBean(DBFunctionsRepository.class);
 	@NonNull private final ImportTableDescriptorRepository importTableDescriptorRepo = SpringContextHolder.instance.getBean(ImportTableDescriptorRepository.class);
 	@NonNull private final ImportRecordsAsyncExecutor asyncImportScheduler = SpringContextHolder.instance.getBean(ImportRecordsAsyncExecutor.class);
+	@NonNull private final SpringContextHolder.Lazy<DataImportService> dataImportServiceHolder = SpringContextHolder.lazyBean(DataImportService.class);
 
 	private static final int LOG_PROGRESS_EACH_N_ROWS = 100;
 
@@ -264,16 +266,13 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 	}
 
 	/**
+	 * Override it to let this import run as a chain of import-only batches: validated once at the start, then imported batch by batch.
+	 *
 	 * @return the column that, together with {@code AD_Org_ID}, groups the rows of one target record (e.g. the product's value),
-	 * so that the import-only batches never split such a group; {@code null} if this import does not support import-only batches.
-	 * By default taken from {@link ImportOnlyBatching} on the process class (or a superclass).
+	 * so that the import-only batches never split such a group; {@code null} (default) if this import does not support import-only batches
 	 */
 	@Nullable
-	protected String getBatchGroupColumnNameOrNull()
-	{
-		final ImportOnlyBatching batching = getClass().getAnnotation(ImportOnlyBatching.class);
-		return batching != null ? batching.batchGroupColumnName() : null;
-	}
+	protected String getBatchGroupColumnNameOrNull() {return null;}
 
 	/**
 	 * @return true if this process can validate all rows once at the start and then import them in import-only batches
@@ -373,6 +372,17 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 
 	private boolean isRunningInAsyncWorkpackage() {return limit.isLimited();}
 
+	/**
+	 * @return true if this is the work package of a background upload (REST): no limit and no run state yet, like a synchronous upload,
+	 * but marked by the async executor
+	 */
+	private boolean isStartInAsyncWorkpackage()
+	{
+		return getParameters().getParameterAsBool(ImportRecordsAsyncExecutor.PARAM_IsAsyncImportWorkpackage)
+				&& !limit.isLimited()
+				&& !runParams.isImportOnly();
+	}
+
 	@Override
 	public final ImportProcessResult run()
 	{
@@ -402,6 +412,14 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		// Case: start of a run that validates all rows once and then imports them in import-only batches
 		if (async && limit.isLimited() && isImportOnlyBatchingSupported())
 		{
+			startImportOnlyRun();
+		}
+		//
+		// Case: called by asynchronous processor for a background upload: validate all rows once and then import them in import-only batches
+		else if (isStartInAsyncWorkpackage() && isImportOnlyBatchingSupported())
+		{
+			limit = dataImportServiceHolder.get().getImportBatchSize(getClientId());
+			loggable.addLog("Import-only batches of " + limit);
 			startImportOnlyRun();
 		}
 		//

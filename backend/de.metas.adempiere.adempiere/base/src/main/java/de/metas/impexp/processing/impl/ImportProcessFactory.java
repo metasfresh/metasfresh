@@ -7,7 +7,6 @@ import org.slf4j.Logger;
 
 import de.metas.impexp.processing.IImportProcess;
 import de.metas.impexp.processing.IImportProcessFactory;
-import de.metas.impexp.processing.ImportOnlyBatching;
 import de.metas.logging.LogManager;
 import lombok.NonNull;
 
@@ -93,16 +92,5 @@ public class ImportProcessFactory implements IImportProcessFactory
 			throw new AdempiereException("No import process found for " + importTableName);
 		}
 		return importProcess;
-	}
-
-	@Override
-	public boolean isImportOnlyBatchingSupported(@NonNull final String importTableName)
-	{
-		final Class<?> importProcessClass = importProcessDescriptorsMap.getImportProcessClassByImportTableNameOrNull(importTableName);
-		if (importProcessClass == null)
-		{
-			throw new AdempiereException("No import process found for " + importTableName);
-		}
-		return importProcessClass.isAnnotationPresent(ImportOnlyBatching.class);
 	}
 }

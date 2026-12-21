@@ -25,9 +25,6 @@ import com.google.common.collect.ImmutableList;
 
 import de.metas.impexp.parser.ImpDataCell;
 import de.metas.impexp.parser.ImpDataLine;
-import de.metas.impexp.processing.IImportProcess;
-import de.metas.impexp.processing.IImportProcessFactory;
-import de.metas.impexp.processing.ImportOnlyBatching;
 import de.metas.impexp.processing.ImportProcessResult;
 import de.metas.impexp.processing.ImportRunParams;
 import de.metas.impexp.processing.ImportRunTotals;
@@ -250,16 +247,16 @@ public class DataImportServiceTest
 	}
 
 	/**
-	 * A background (async) upload with invalid rows: an import that supports import-only batches flags the invalid rows and imports the valid ones in batches
-	 * (it schedules the import despite the validation errors); any other import keeps stopping before it schedules anything.
+	 * A background (async) upload hands the import of its rows to a work package with the same request as a synchronous upload (no limit, no run state);
+	 * the import process decides in that work package whether it imports in batches. Invalid rows stop the upload before it schedules anything, as before.
 	 */
 	@Nested
-	public class backgroundUploadWithInvalidRowsTest
+	public class backgroundUploadTest
 	{
 		private DataImportServiceTestContext<I_I_Product, MockedImportProcess<I_I_Product>> context;
 		private MockedImportRecordsAsyncExecutor importRecordsAsyncExecutor;
 
-		private void setupContext(final boolean batchingSupported)
+		private void setupContext(final int countValidationErrors)
 		{
 			importRecordsAsyncExecutor = new MockedImportRecordsAsyncExecutor();
 
@@ -277,19 +274,13 @@ public class DataImportServiceTest
 							.onRun(() -> {
 								final ImportProcessResult.ImportProcessResultCollector collector = ImportProcessResult.newCollector("TargetTable")
 										.importTableName(I_I_Product.Table_Name);
-								collector.setCountImportRecordsWithValidationErrors(1);
+								collector.setCountImportRecordsWithValidationErrors(countValidationErrors);
 								return collector.toResult();
 							})
 							.build())
 					.importRecordsAsyncExecutor(importRecordsAsyncExecutor)
 					.build();
 			context.createWindowForTable("TargetTable");
-
-			if (batchingSupported)
-			{
-				@SuppressWarnings("unchecked") final Class<IImportProcess<I_I_Product>> processClass = (Class<IImportProcess<I_I_Product>>)(Class<?>)BatchingStaticDelegatingImportProcess.class;
-				Services.get(IImportProcessFactory.class).registerImportProcess(I_I_Product.class, processClass);
-			}
 		}
 
 		private void uploadInBackground()
@@ -308,34 +299,30 @@ public class DataImportServiceTest
 		}
 
 		@Test
-		public void batchingSupported_schedulesImportOnlyBatchesDespiteValidationErrors()
+		public void withoutValidationErrors_schedulesTheImportOfTheUploadedRows_withoutLimitAndRunState()
 		{
-			setupContext(true);
+			setupContext(0);
 
 			uploadInBackground();
 
 			importRecordsAsyncExecutor.assertOneCall();
 			final ImportRecordsRequest scheduledRequest = importRecordsAsyncExecutor.getSingleScheduledRequest();
-			assertThat(scheduledRequest.getLimit()).isEqualTo(context.getDataImportService().getImportBatchSize(ClientId.METASFRESH));
-			assertThat(scheduledRequest.getLimit().isLimited()).isTrue();
-			assertThat(ImportRunParams.ofParams(scheduledRequest.toParams()).isImportOnly()).isTrue();
+			assertThat(scheduledRequest.getImportTableName()).isEqualTo(I_I_Product.Table_Name);
+			assertThat(scheduledRequest.getSelectionId()).isNotNull();
+			assertThat(scheduledRequest.getLimit().isLimited()).isFalse();
+			assertThat(ImportRunParams.ofParams(scheduledRequest.toParams())).isEqualTo(ImportRunParams.NONE);
 			assertThat(scheduledRequest.getNotifyUserId()).isEqualTo(UserId.METASFRESH);
 		}
 
 		@Test
-		public void batchingNotSupported_stopsBeforeSchedulingAnything()
+		public void withValidationErrors_stopsBeforeSchedulingAnything()
 		{
-			setupContext(false);
+			setupContext(1);
 
 			uploadInBackground();
 
 			importRecordsAsyncExecutor.assertNoCalls();
 		}
-	}
-
-	@ImportOnlyBatching(batchGroupColumnName = I_I_Product.COLUMNNAME_Value)
-	public static class BatchingStaticDelegatingImportProcess extends StaticDelegatingImportProcess
-	{
 	}
 
 	/**

@@ -11,7 +11,6 @@ import de.metas.impexp.format.ImpFormat;
 import de.metas.impexp.format.ImpFormatRepository;
 import de.metas.impexp.processing.IImportProcessFactory;
 import de.metas.impexp.processing.ImportDataDeleteRequest;
-import de.metas.impexp.processing.ImportOnlyBatching;
 import de.metas.impexp.processing.ImportProcessResult;
 import de.metas.impexp.processing.ImportRunState;
 import de.metas.impexp.processing.ImportRunTotals;
@@ -188,15 +187,6 @@ public class DataImportService
 		}
 
 		return importRecordsAsyncExecutor.schedule(request);
-	}
-
-	/**
-	 * @return true if the import of the given import table can run as a chain of import-only batches (see {@link ImportOnlyBatching});
-	 * answered from the registered process class, no process is created
-	 */
-	public boolean isImportOnlyBatchingSupported(@NonNull final String importTableName)
-	{
-		return importProcessFactory.isImportOnlyBatchingSupported(importTableName);
 	}
 
 	/**

@@ -24,7 +24,6 @@ package de.metas.product.impexp;
 
 import com.google.common.collect.ImmutableMap;
 import de.metas.adempiere.model.I_M_Product;
-import de.metas.impexp.processing.ImportOnlyBatching;
 import de.metas.impexp.processing.ImportRecordsSelection;
 import de.metas.impexp.processing.SimpleImportProcessTemplate;
 import de.metas.pricing.InvoicableQtyBasedOn;
@@ -63,8 +62,6 @@ import static org.adempiere.model.InterfaceWrapperHelper.save;
  *
  * @author tsa
  */
-// Rows of the same product (same org and search key) are never split between two import-only batches, see getImportOrderBySql()
-@ImportOnlyBatching(batchGroupColumnName = I_I_Product.COLUMNNAME_Value)
 public class ProductImportProcess extends SimpleImportProcessTemplate<I_I_Product>
 {
 	private static final String PARAM_M_PriceList_Version_ID = "M_PriceList_Version_ID";
@@ -119,6 +116,13 @@ public class ProductImportProcess extends SimpleImportProcessTemplate<I_I_Produc
 				.valueName(I_I_Product.COLUMNNAME_Value)
 				.build()
 				.updateIProduct();
+	}
+
+	/** Product import runs in import-only batches; rows of the same product (same org and search key) are never split between two batches, see {@link #getImportOrderBySql()}. */
+	@Override
+	protected String getBatchGroupColumnNameOrNull()
+	{
+		return I_I_Product.COLUMNNAME_Value;
 	}
 
 	/** Inactive rows are never imported, so a run neither validates nor flags nor rewrites them. */

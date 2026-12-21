@@ -168,10 +168,6 @@ public class DataImportRestController
 		return new ByteArrayResource(data, filename);
 	}
 
-	/**
-	 * Note: {@link DataImportResult#hasErrors()} includes the validation errors, so an import that batches (see {@code ImportOnlyBatching}) and counts validation errors
-	 * would get HTTP 400 although its import was scheduled. No effect today: product import does not count validation errors.
-	 */
 	private static ResponseEntity<JsonDataImportResponseWrapper> toHttpResponse(final DataImportResult result)
 	{
 		final JsonDataImportResponse jsonResult = toJson(result);

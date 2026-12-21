@@ -25,6 +25,7 @@ public final class AsyncImportRecordsAsyncExecutor implements ImportRecordsAsync
 				.getQueueForEnqueuing(ctx, AsyncImportWorkpackageProcessor.class)
 				.newWorkPackage()
 				.parameters(request.toParams())
+				.parameter(PARAM_IsAsyncImportWorkpackage, true)
 				.buildAndGetId();
 
 		return AsyncImportRecordsResponse.builder()

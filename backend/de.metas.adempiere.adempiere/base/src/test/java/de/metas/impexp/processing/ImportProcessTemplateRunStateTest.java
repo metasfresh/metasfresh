@@ -1,10 +1,12 @@
 package de.metas.impexp.processing;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.error.AdIssueId;
 import de.metas.error.IErrorManager;
 import de.metas.impexp.ActualImportRecordsResult;
+import de.metas.impexp.DataImportService;
 import de.metas.impexp.ImportRecordsAsyncExecutor;
 import de.metas.impexp.ImportRecordsRequest;
 import de.metas.impexp.MockedImportRecordsAsyncExecutor;
@@ -553,6 +555,77 @@ class ImportProcessTemplateRunStateTest
 
 			assertThat(source.selectionAttempts).isEqualTo(4);
 			assertThat(process.getResult().getRunState()).isEqualTo(ImportRunState.CHAIN_STOPPED);
+			asyncExecutor.assertNoCalls();
+		}
+	}
+
+	/**
+	 * A REST background upload hands the import to a work package with the same request as a synchronous REST upload (no limit, no run state).
+	 * Only the work package carries the async executor's marker, so only there a batching process starts a run of import-only batches.
+	 */
+	@Nested
+	class StartWithoutLimit
+	{
+		private TestImportProcess runWithoutLimit(final boolean importOnlyBatchingSupported, final boolean inAsyncWorkpackage)
+		{
+			final DataImportService dataImportService = Mockito.mock(DataImportService.class);
+			Mockito.when(dataImportService.getImportBatchSize(ClientId.METASFRESH)).thenReturn(BATCH_SIZE);
+			SpringContextHolder.registerJUnitBean(DataImportService.class, dataImportService);
+
+			final TestImportProcess process = newProcess(importOnlyBatchingSupported);
+			process.validateAndImport(ImportRecordsRequest.builder()
+					.importTableName(I_I_BPartner.Table_Name)
+					.clientId(ClientId.METASFRESH)
+					.selectionId(FakeImportSource.MAIN_SELECTION_ID)
+					.additionalParameters(inAsyncWorkpackage
+							? Params.ofMap(ImmutableMap.<String, Object> of(ImportRecordsAsyncExecutor.PARAM_IsAsyncImportWorkpackage, true))
+							: Params.EMPTY)
+					.build());
+			return process;
+		}
+
+		@Test
+		void batchingProcess_inAsyncWorkpackage_validatesOnce_andSchedulesImportOnlyBatchesOfTheBatchSize()
+		{
+			givenOpenRows(5);
+
+			final TestImportProcess process = runWithoutLimit(true, true);
+
+			assertThat(process.getResult().getRunState()).isEqualTo(ImportRunState.CHAIN_CONTINUES);
+			assertThat(process.validationCalls).isEqualTo(1);
+			assertThat(source.importedIds()).isEmpty();
+			assertThat(process.createdSourceLimits).containsExactly(QueryLimit.NO_LIMIT);
+
+			asyncExecutor.assertOneCall();
+			final ImportRecordsRequest request = scheduledRequest(0);
+			assertThat(runParams(request).isImportOnly()).isTrue();
+			assertThat(runParams(request).getBatchCursor()).isNull();
+			assertThat(request.getLimit()).isEqualTo(BATCH_SIZE);
+			assertThat(request.getSelectionId()).isEqualTo(FakeImportSource.RUN_SELECTION_ID);
+		}
+
+		@Test
+		void batchingProcess_synchronousCall_importsEverythingNow()
+		{
+			givenOpenRows(5);
+
+			final TestImportProcess process = runWithoutLimit(true, false);
+
+			assertThat(process.getResult().getRunState()).isEqualTo(ImportRunState.SINGLE_PASS);
+			assertThat(source.importedIds()).containsExactly(ids(1, 2, 3, 4, 5));
+			assertThat(process.validationCalls).isEqualTo(1);
+			asyncExecutor.assertNoCalls();
+		}
+
+		@Test
+		void nonBatchingProcess_inAsyncWorkpackage_importsEverythingNow()
+		{
+			givenOpenRows(5);
+
+			final TestImportProcess process = runWithoutLimit(false, true);
+
+			assertThat(process.getResult().getRunState()).isEqualTo(ImportRunState.SINGLE_PASS);
+			assertThat(source.importedIds()).containsExactly(ids(1, 2, 3, 4, 5));
 			asyncExecutor.assertNoCalls();
 		}
 	}

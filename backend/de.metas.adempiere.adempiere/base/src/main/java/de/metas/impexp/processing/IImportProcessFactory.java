@@ -23,10 +23,4 @@ public interface IImportProcessFactory extends ISingletonService
 	<ImportRecordType> IImportProcess<ImportRecordType> newImportProcess(Class<ImportRecordType> modelImportClass);
 
 	<ImportRecordType> IImportProcess<ImportRecordType> newImportProcessForTableName(String importTableName);
-
-	/**
-	 * @return true if the process class registered for the given import table is marked {@link ImportOnlyBatching}; asks the class, never creates a process
-	 * @throws org.adempiere.exceptions.AdempiereException if no import process is registered for the table
-	 */
-	boolean isImportOnlyBatchingSupported(String importTableName);
 }

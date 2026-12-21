@@ -16,11 +16,12 @@ Feature: Data import in background - REST upload of products in batches, invento
     And temporarily set sys config int value 3 for sys config "Import.BatchSize"
 
   # Batch derivation:
-  # The upload validates every row once; the row with the unknown UOM fails the validation, is flagged and never enters
-  # a batch. The 7 valid rows are 7 products of their own (one row per product, so no batch is extended).
+  # The upload hands the import to one work package, as for any table. There the product import validates every row
+  # once and schedules the first batch (work package 1); the row with the unknown UOM fails the validation, is flagged
+  # and never enters a batch. The 7 valid rows are 7 products of their own (one row per product, so no batch is extended).
   # Batch 1: IMP_RB_01, IMP_RB_02, IMP_RB_03; batch 2: IMP_RB_04, IMP_RB_05, IMP_RB_06; batch 3: IMP_RB_07 (1 row).
   # One extra work package, the last one, finds no row any more and ends the run with the notification:
-  # 3 batches + 1 = 4 work packages.
+  # 1 start + 3 batches + 1 = 5 work packages.
   # Notification: imported 7; failed 1 (IMP_RB_BAD); created 7, updated 0 (none of the products existed before).
   # Today (before the batches) the upload does not report the validation error of the bad row (the product import
   # counts no validation errors), so it schedules one work package (Limit 0) for all 8 rows instead.
@@ -43,7 +44,7 @@ Feature: Data import in background - REST upload of products in batches, invento
       IMP_RB_06,IMP Rest Background 06,Standard,PCE
       IMP_RB_07,IMP Rest Background 07,Standard,PCE
       """
-    Then the last import run used 4 import work packages
+    Then the last import run used 5 import work packages
     And the last background upload inserted all lines and scheduled the import
     And load imported I_Product records by Value:
       | Identifier | Value      |

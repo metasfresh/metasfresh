@@ -3,7 +3,6 @@ package de.metas.product.impexp;
 import de.metas.impexp.ImportRecordsAsyncExecutor;
 import de.metas.impexp.format.ImportTableDescriptorRepository;
 import de.metas.impexp.processing.DBFunctionsRepository;
-import de.metas.impexp.processing.ImportOnlyBatching;
 import de.metas.material.planning.ProductPlanning;
 import de.metas.product.IProductPlanningSchemaBL;
 import de.metas.product.ProductId;
@@ -51,10 +50,9 @@ public class ProductImportProcessTest
 	}
 
 	@Test
-	void importOnlyBatching_isDeclaredByTheMarker()
+	void importOnlyBatching_groupsTheBatchesBySearchKey()
 	{
-		assertThat(ProductImportProcess.class.isAnnotationPresent(ImportOnlyBatching.class)).isTrue();
-		assertThat(ProductImportProcess.class.getAnnotation(ImportOnlyBatching.class).batchGroupColumnName()).isEqualTo(I_I_Product.COLUMNNAME_Value);
+		assertThat(new ProductImportProcess().getBatchGroupColumnNameOrNull()).isEqualTo(I_I_Product.COLUMNNAME_Value);
 	}
 
 	@Test

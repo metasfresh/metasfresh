@@ -25,8 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
 /**
- * The end-of-run notification of {@link DataImportService#validateAndImportRecordsNow(ImportRecordsRequest)} by run state,
- * and {@link DataImportService#isImportOnlyBatchingSupported(String)}.
+ * The end-of-run notification of {@link DataImportService#validateAndImportRecordsNow(ImportRecordsRequest)} by run state.
  */
 public class DataImportServiceRunNotificationTest
 {
@@ -157,19 +156,6 @@ public class DataImportServiceRunNotificationTest
 				.build());
 
 		Mockito.verify(notificationBL, Mockito.never()).send(any(UserNotificationRequest.class));
-	}
-
-	@Test
-	void isImportOnlyBatchingSupported_asksTheFactoryAboutTheRegisteredClass_andNeverCreatesAProcess()
-	{
-		Mockito.when(importProcessFactory.isImportOnlyBatchingSupported(I_I_Product.Table_Name)).thenReturn(true);
-		assertThat(dataImportService.isImportOnlyBatchingSupported(I_I_Product.Table_Name)).isTrue();
-
-		Mockito.when(importProcessFactory.isImportOnlyBatchingSupported(I_I_Product.Table_Name)).thenReturn(false);
-		assertThat(dataImportService.isImportOnlyBatchingSupported(I_I_Product.Table_Name)).isFalse();
-
-		Mockito.verify(importProcessFactory, Mockito.never()).newImportProcessForTableName(anyString());
-		Mockito.verifyNoInteractions(importProcess);
 	}
 
 }
