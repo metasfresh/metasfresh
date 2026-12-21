@@ -261,6 +261,8 @@ public class X_PP_Product_BOMLine extends org.compiere.model.PO implements I_PP_
 	public static final String ISSUEMETHOD_FloorStock = "2";
 	/** IssueOnlyForReceived = 9 */
 	public static final String ISSUEMETHOD_IssueOnlyForReceived = "9";
+	/** ReceiveAsIssued = R */
+	public static final String ISSUEMETHOD_ReceiveAsIssued = "R";
 	@Override
 	public void setIssueMethod (final java.lang.String IssueMethod)
 	{

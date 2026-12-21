@@ -78,7 +78,7 @@ export const ManufacturingJobScreen = {
         await MaterialReceiptLineScreen.waitForScreen();
     }),
 
-    expectReceiveButton: async ({ index, qtyToReceive, qtyReceived, catchWeight }) => await step(`${NAME} - Expect line button at index ${index}`, async () => {
+    expectReceiveButton: async ({ index, qtyToReceive, qtyReceived, catchWeight, isDisabled }) => await step(`${NAME} - Expect line button at index ${index}`, async () => {
         const lineButton = locateReceiveButton({ index });
 
         if (qtyReceived !== undefined) {
@@ -89,6 +89,9 @@ export const ManufacturingJobScreen = {
         }
         if (qtyToReceive !== undefined) {
             await expectButtonAttribute({ lineButton, attribute: 'data-qtytarget', value: qtyToReceive });
+        }
+        if (isDisabled !== undefined) {
+            await (isDisabled ? expect(lineButton).toBeDisabled() : expect(lineButton).toBeEnabled());
         }
     }),
 

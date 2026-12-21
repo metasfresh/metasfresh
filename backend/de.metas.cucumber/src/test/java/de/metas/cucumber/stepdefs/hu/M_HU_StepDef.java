@@ -85,6 +85,7 @@ import de.metas.handlingunits.model.I_M_HU_Storage;
 import de.metas.handlingunits.model.I_M_HU_Trace;
 import de.metas.handlingunits.model.I_M_Picking_Candidate;
 import de.metas.handlingunits.model.X_M_HU_PI_Version;
+import de.metas.handlingunits.movement.api.IHUMovementBL;
 import de.metas.handlingunits.rest_api.HandlingUnitsService;
 import de.metas.handlingunits.storage.IHUProductStorage;
 import de.metas.inventory.InventoryLineId;
@@ -165,6 +166,7 @@ public class M_HU_StepDef
 	private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 	private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
 	private final IHUTrxBL huTrxBL = Services.get(IHUTrxBL.class);
+	private final IHUMovementBL huMovementBL = Services.get(IHUMovementBL.class);
 	private final ReturnsServiceFacade returnsServiceFacade = SpringContextHolder.instance.getBean(ReturnsServiceFacade.class);
 
 	private final C_BPartner_StepDefData bpartnerTable;
@@ -1260,4 +1262,18 @@ public class M_HU_StepDef
 		});
 	}
 
+	/**
+	 * Moves the handling unit to the locator, like a warehouse movement does; the locator of the HU then differs from the one of the receipt.
+	 * <p>
+	 * Example: {@code the HU identified by reworkHU1 is moved to M_Locator otherLocator}
+	 */
+	@And("^the HU identified by (.*) is moved to M_Locator (.*)$")
+	public void move_hu_to_locator(@NonNull final String huIdentifier, @NonNull final String locatorIdentifier)
+	{
+		final I_M_HU hu = huTable.get(huIdentifier);
+		final I_M_Locator locator = locatorTable.get(locatorIdentifier);
+		final LocatorId locatorId = LocatorId.ofRepoId(locator.getM_Warehouse_ID(), locator.getM_Locator_ID());
+
+		huMovementBL.moveHUsToLocator(ImmutableList.of(hu), locatorId);
+	}
 }

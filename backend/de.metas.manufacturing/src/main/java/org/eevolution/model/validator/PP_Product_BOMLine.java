@@ -32,6 +32,7 @@ import org.adempiere.ad.modelvalidator.annotations.Init;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
 import org.adempiere.ad.modelvalidator.annotations.Validator;
 import org.compiere.model.ModelValidator;
+import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.IProductBOMBL;
 import org.eevolution.api.IProductBOMDAO;
@@ -66,6 +67,20 @@ public class PP_Product_BOMLine
 			bomLine.setLine(lastLineNo + 10);
 		}
 
+	}
+
+	/**
+	 * Refuses an issue method that does not suit the component type, judged on the values after the save,
+	 * so changing both columns in one save to a suitable pair passes.
+	 * Checked only when one of the two columns changes, so lines that were saved before this check stay editable in their other columns.
+	 * A BOM copy is not checked: it takes the values of the original lines as they are.
+	 */
+	@ModelChange(timings = { ModelValidator.TYPE_BEFORE_NEW, ModelValidator.TYPE_BEFORE_CHANGE },
+			ifColumnsChanged = { I_PP_Product_BOMLine.COLUMNNAME_IssueMethod, I_PP_Product_BOMLine.COLUMNNAME_ComponentType },
+			skipIfCopying = true)
+	public void checkIssueMethodAllowedForComponentType(final I_PP_Product_BOMLine bomLine)
+	{
+		BOMComponentIssueMethod.assertAllowedForComponentType(bomLine.getIssueMethod(), bomLine.getComponentType());
 	}
 
 	private void validate(final I_PP_Product_BOMLine bomLine)
