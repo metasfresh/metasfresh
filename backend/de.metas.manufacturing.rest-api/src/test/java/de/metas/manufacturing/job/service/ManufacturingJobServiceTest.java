@@ -789,6 +789,7 @@ class ManufacturingJobServiceTest
 					.qtyToReceive(Quantity.of(BigDecimal.TEN, uomPCE))
 					.qtyReceived(Quantity.zero(uomPCE))
 					.catchWeightUOMId(uomKgId)
+					.allowManualReceipt(true)
 					.build();
 		}
 
