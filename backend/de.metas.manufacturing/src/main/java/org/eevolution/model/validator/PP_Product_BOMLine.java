@@ -22,6 +22,7 @@ package org.eevolution.model.validator;
  * #L%
  */
 
+import de.metas.i18n.AdMessageKey;
 import de.metas.material.planning.pporder.LiberoException;
 import de.metas.product.ProductId;
 import de.metas.util.Check;
@@ -43,6 +44,8 @@ import java.util.List;
 @Validator(I_PP_Product_BOMLine.class)
 public class PP_Product_BOMLine
 {
+	static final AdMessageKey MSG_CoProductQtyMustBeNegative = AdMessageKey.of("org.eevolution.model.validator.PP_Product_BOMLine.CoProductQtyMustBeNegative");
+
 	@Init
 	public void init()
 	{
@@ -70,11 +73,11 @@ public class PP_Product_BOMLine
 		final BOMComponentType componentType = BOMComponentType.ofCode(bomLine.getComponentType());
 
 		//
-		// For Co/By Products, Qty should be always negative:
+		// For Co-Products, Qty must be negative (zero is refused too):
 		if (componentType.isCoProduct()
 				&& Services.get(IProductBOMBL.class).getQtyExcludingScrap(bomLine).signum() >= 0)
 		{
-			throw new LiberoException("@Qty@ > 0");
+			throw new LiberoException(MSG_CoProductQtyMustBeNegative);
 		}
 
 		if (componentType.isVariant() && Check.isEmpty(bomLine.getVariantGroup()))
