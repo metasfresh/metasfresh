@@ -121,7 +121,9 @@ public class CTReUploadTest
 
 		sendService.markFileSuccess(finalSend);
 
-		Mockito.verifyZeroInteractions(notifier);
+		// only the positive "final send imported" notice: nothing about picking
+		Mockito.verify(notifier).notifyFinalImported(ArgumentMatchers.any());
+		Mockito.verifyNoMoreInteractions(notifier);
 		refresh(tourInstance);
 		assertThat(tourInstance.getCT_FinalSentAt()).isEqualTo(Timestamp.from(NOW));
 	}
@@ -143,7 +145,9 @@ public class CTReUploadTest
 		SystemTime.setFixedTimeSource(NOW.plusSeconds(60).atZone(ZONE));
 		sendService.markFileSuccess(InterfaceWrapperHelper.load(sendFinalNow.getCT_Send_ID(), I_CT_Send.class));
 
-		Mockito.verifyZeroInteractions(notifier);
+		// each file that was imported notifies "final send imported"; nothing about picking
+		Mockito.verify(notifier, Mockito.times(2)).notifyFinalImported(ArgumentMatchers.any());
+		Mockito.verifyNoMoreInteractions(notifier);
 		refresh(tourInstance);
 		refresh(planning);
 		assertThat(tourInstance.getCT_FinalSentAt()).as("set by the first success only").isEqualTo(Timestamp.from(NOW));

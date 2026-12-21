@@ -98,7 +98,9 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -553,6 +555,37 @@ public class CT_Send_StepDef
 				.payload(payload)
 				.expectedStatusCode(200)
 				.build());
+	}
+
+	/**
+	 * Reports the upload of a send as answered by Connect-Transport with an HTTP status >= 400: posts the real error callback with the outcome
+	 * envelope the HTTPS route builds ({@code {"ctUpload":1,"kind":"HTTP","httpCode":..,"body":..}}); the doc string is the response body.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * When the CT upload of send "finalN" is answered with HTTP 500 and the body:
+	 *   """
+	 *   {"result":[{"order_key":"K1","returncode":1302,"error":"Unknown ORDER_KEY"}],"reason":"Import failed"}
+	 *   """
+	 * }</pre>
+	 */
+	@When("^the CT upload of send \"([^\"]*)\" is answered with HTTP (\\d+) and the body:$")
+	public void uploadAnsweredWithHttpError(@NonNull final String sendIdentifier, final int httpCode, @NonNull final String responseBody)
+	{
+		final Map<String, Object> envelope = new LinkedHashMap<>();
+		envelope.put("ctUpload", 1);
+		envelope.put("kind", "HTTP");
+		envelope.put("httpCode", httpCode);
+		envelope.put("body", responseBody);
+		try
+		{
+			uploadReportedFailed(sendIdentifier, JsonObjectMapperHolder.sharedJsonObjectMapper().writeValueAsString(envelope));
+		}
+		catch (final IOException e)
+		{
+			throw AdempiereException.wrapIfNeeded(e);
+		}
 	}
 
 	/**

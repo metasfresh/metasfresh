@@ -31,6 +31,7 @@ import de.metas.externalsystem.ExternalSystemExportStatus;
 import de.metas.logging.LogManager;
 import de.metas.process.PInstanceId;
 import de.metas.util.Services;
+import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.util.lang.impl.TableRecordReference;
@@ -55,6 +56,11 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class ExternalSystemExportStatusService
 {
+	/** The length of {@code ExternalSystem_ScriptedExportConversion_Status.StatusMessage}: an error message (e.g. the outcome of an HTTPS upload, up to 200,000 characters) is cut to it. */
+	private static final int STATUS_MESSAGE_MAX_LENGTH = 255;
+	/** The length of {@code AD_Issue.IssueSummary}. */
+	private static final int ISSUE_SUMMARY_MAX_LENGTH = 2000;
+
 	private static final Logger log = LogManager.getLogger(ExternalSystemExportStatusService.class);
 
 	@NonNull private final ExternalSystemExportStatusRepository repo;
@@ -354,7 +360,7 @@ public class ExternalSystemExportStatusService
 		final AdIssueId resolvedAdIssueId = adIssueId != null
 				? adIssueId
 				: errorManager.createIssue(IssueCreateRequest.builder()
-						.summary(message)
+						.summary(StringUtils.trunc(message, ISSUE_SUMMARY_MAX_LENGTH))
 						.sourceClassname(ExternalSystemExportStatusService.class.getName())
 						.build());
 
@@ -362,7 +368,7 @@ public class ExternalSystemExportStatusService
 				.withStatus(ExternalSystemExportStatus.Error)
 				.withHttpResponseCode(null)
 				.withAdIssueId(resolvedAdIssueId)
-				.withStatusMessage(message));
+				.withStatusMessage(StringUtils.trunc(message, STATUS_MESSAGE_MAX_LENGTH)));
 	}
 
 	/**

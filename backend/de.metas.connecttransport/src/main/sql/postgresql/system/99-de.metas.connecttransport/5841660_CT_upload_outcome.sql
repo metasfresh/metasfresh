@@ -1,0 +1,90 @@
+-- Connect-Transport (CT): the outcome classes of an upload (rejected, partly imported, result unknown, final imported): the list value U
+-- "Result unknown" of the send status and the dispatcher notices. Base-language texts are German, en_US is translated.
+-- IDs allocated from idserver.metas.de (central ID server), one call per ID:
+--   AD_MigrationScript 5841660 (file prefix)
+--   AD_Ref_List 544425
+--   AD_Message 546091, 546092, 546093, 546094
+
+-- CT_Send status (reference 542164): U = result unknown (no answer within the read timeout): counts as sent, locks the run, is not retried
+INSERT INTO AD_Ref_List (AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, AD_Reference_ID, AD_Ref_List_ID, Value, Name, EntityType, ValueName)
+VALUES (0, 0, 'Y', TO_TIMESTAMP('2026-12-22 09:00:00','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-22 09:00:00','YYYY-MM-DD HH24:MI:SS'), 100, 542164, 544425 /*From ID Server*/, 'U', 'Ergebnis unbekannt', 'de.metas.connecttransport', 'U')
+;
+
+INSERT INTO AD_Ref_List_Trl (AD_Language, AD_Ref_List_ID, Name, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
+SELECT l.AD_Language, t.AD_Ref_List_ID, t.Name, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy, 'Y'
+FROM AD_Language l, AD_Ref_List t
+WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Ref_List_ID = 544425
+  AND NOT EXISTS (SELECT 1 FROM AD_Ref_List_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Ref_List_ID = t.AD_Ref_List_ID)
+;
+
+UPDATE AD_Ref_List_Trl SET IsTranslated = 'Y', Name = 'Result unknown', Updated = TO_TIMESTAMP('2026-12-22 09:00:01','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'en_US' AND AD_Ref_List_ID = 544425
+;
+
+UPDATE AD_Ref_List_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-22 09:00:02','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Ref_List_ID = 544425
+;
+
+-- de.metas.connecttransport.UploadRejected: notification
+INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
+VALUES (0, 0, 546091 /*From ID Server*/, TO_TIMESTAMP('2026-12-22 09:10:10','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport hat die Übertragung {0} abgelehnt: {1}', 'I', NULL, TO_TIMESTAMP('2026-12-22 09:10:10','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.UploadRejected')
+;
+
+INSERT INTO AD_Message_Trl (AD_Language, AD_Message_ID, MsgText, MsgTip, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
+SELECT l.AD_Language, t.AD_Message_ID, t.MsgText, t.MsgTip, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy, 'Y'
+FROM AD_Language l, AD_Message t
+WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Message_ID = 546091
+  AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Message_ID = t.AD_Message_ID)
+;
+
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport rejected the transmission {0}: {1}', Updated = TO_TIMESTAMP('2026-12-22 09:10:11','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'en_US' AND AD_Message_ID = 546091
+;
+
+-- de.metas.connecttransport.UploadPartlyImported: notification
+INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
+VALUES (0, 0, 546092 /*From ID Server*/, TO_TIMESTAMP('2026-12-22 09:10:12','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport-Übertragung {0} wurde teilweise importiert, fehlgeschlagen: {1}', 'I', NULL, TO_TIMESTAMP('2026-12-22 09:10:12','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.UploadPartlyImported')
+;
+
+INSERT INTO AD_Message_Trl (AD_Language, AD_Message_ID, MsgText, MsgTip, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
+SELECT l.AD_Language, t.AD_Message_ID, t.MsgText, t.MsgTip, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy, 'Y'
+FROM AD_Language l, AD_Message t
+WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Message_ID = 546092
+  AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Message_ID = t.AD_Message_ID)
+;
+
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport transmission {0} was imported partly, failed: {1}', Updated = TO_TIMESTAMP('2026-12-22 09:10:13','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'en_US' AND AD_Message_ID = 546092
+;
+
+-- de.metas.connecttransport.UploadResultUnknown: notification
+INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
+VALUES (0, 0, 546093 /*From ID Server*/, TO_TIMESTAMP('2026-12-22 09:10:14','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport-Übertragung {0}: Ergebnis unbekannt, bitte die E-Mail von Connect-Transport prüfen', 'I', NULL, TO_TIMESTAMP('2026-12-22 09:10:14','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.UploadResultUnknown')
+;
+
+INSERT INTO AD_Message_Trl (AD_Language, AD_Message_ID, MsgText, MsgTip, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
+SELECT l.AD_Language, t.AD_Message_ID, t.MsgText, t.MsgTip, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy, 'Y'
+FROM AD_Language l, AD_Message t
+WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Message_ID = 546093
+  AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Message_ID = t.AD_Message_ID)
+;
+
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport transmission {0}: result unknown, please check the e-mail of Connect-Transport', Updated = TO_TIMESTAMP('2026-12-22 09:10:15','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'en_US' AND AD_Message_ID = 546093
+;
+
+-- de.metas.connecttransport.FinalImported: notification
+INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID /*From ID Server*/, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
+VALUES (0, 0, 546094 /*From ID Server*/, TO_TIMESTAMP('2026-12-22 09:10:16','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Der endgültige Connect-Transport-Versand des Laufs {0} wurde importiert', 'I', NULL, TO_TIMESTAMP('2026-12-22 09:10:16','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.FinalImported')
+;
+
+INSERT INTO AD_Message_Trl (AD_Language, AD_Message_ID, MsgText, MsgTip, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
+SELECT l.AD_Language, t.AD_Message_ID, t.MsgText, t.MsgTip, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy, 'Y'
+FROM AD_Language l, AD_Message t
+WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Message_ID = 546094
+  AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Message_ID = t.AD_Message_ID)
+;
+
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'The final Connect-Transport transmission of run {0} was imported', Updated = TO_TIMESTAMP('2026-12-22 09:10:17','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'en_US' AND AD_Message_ID = 546094
+;

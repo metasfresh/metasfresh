@@ -162,7 +162,8 @@ public class CTSendRepository
 	{
 		return Optional.ofNullable(queryBL.createQueryBuilder(I_CT_Send.class)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_M_Tour_Instance_ID, send.getM_Tour_Instance_ID())
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_S)
+				// U: the file was sent completely, Connect-Transport most probably has it
+				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_S, X_CT_Send.CT_SENDSTATUS_U)
 				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_Send_ID, CompareQueryFilter.Operator.LESS, send.getCT_Send_ID())
 				.orderByDescending(I_CT_Send.COLUMNNAME_CT_Send_ID)
 				.create()
@@ -188,9 +189,41 @@ public class CTSendRepository
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
-				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_S, X_CT_Send.CT_SENDSTATUS_P)
+				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_S, X_CT_Send.CT_SENDSTATUS_U, X_CT_Send.CT_SENDSTATUS_P)
 				.create()
 				.anyMatch();
+	}
+
+	/**
+	 * Reads committed data (out of transaction). @return {@code true} if the run has a failed final send that Connect-Transport rejected in a way a
+	 * retry cannot change (HTTP 4xx, see {@link CTUploadOutcome#isRejectedFinal}); the final send is not retried automatically
+	 */
+	public boolean hasFinalSendRejectedWithoutRetry(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	{
+		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_E)
+				.create()
+				.stream(I_CT_Send.class)
+				.anyMatch(send -> CTUploadOutcome.isRejectedFinal(send.getErrorMsg()));
+	}
+
+	/**
+	 * Reads committed data (out of transaction). @return the sends whose upload awaited its answer (see {@link #hasUploadAwaitingResponse}) but was
+	 * exported before {@code exportedBefore}: no answer is to be expected any more
+	 */
+	@NonNull
+	public ImmutableList<I_CT_Send> getUploadsWithoutResponseSince(@NonNull final Instant exportedBefore)
+	{
+		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_P)
+				.addNotNull(I_CT_Send.COLUMNNAME_AD_PInstance_ID)
+				.addCompareFilter(I_CT_Send.COLUMNNAME_Updated, CompareQueryFilter.Operator.LESS, Timestamp.from(exportedBefore))
+				.orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID)
+				.create()
+				.listImmutable(I_CT_Send.class);
 	}
 
 	/** Reads committed data (out of transaction). @return {@code true} if the run has a send (of any status) of the given slot and kind */

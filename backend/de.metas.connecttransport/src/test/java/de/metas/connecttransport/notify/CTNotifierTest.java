@@ -5,6 +5,7 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
 import de.metas.connecttransport.send.CTTourType;
+import de.metas.connecttransport.send.CTUploadOutcome;
 import de.metas.i18n.AdMessageKey;
 import de.metas.notification.INotificationBL;
 import de.metas.notification.UserNotificationRequest;
@@ -140,6 +141,59 @@ public class CTNotifierTest
 		notifier.notifyUploadFailed(send);
 
 		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1001 failed: SFTP refused", CTNotifier.MSG_UploadFailed, "CT-1001", "SFTP refused");
+	}
+
+	private static I_CT_Send sendWithDocumentNo(final String documentNo)
+	{
+		final I_CT_Send send = InterfaceWrapperHelper.newInstance(I_CT_Send.class);
+		send.setDocumentNo(documentNo);
+		send.setCT_RunDate(java.sql.Timestamp.valueOf("2026-12-07 00:00:00"));
+		send.setCT_TourType(de.metas.connecttransport.model.X_CT_Send.CT_TOURTYPE_Night);
+		InterfaceWrapperHelper.saveRecord(send);
+		return send;
+	}
+
+	@Test
+	public void notifyUploadRejected()
+	{
+		notifier.notifyUploadRejected(sendWithDocumentNo("CT-1002"), CTUploadOutcome.parse("{\"ctUpload\":1,\"kind\":\"HTTP\",\"httpCode\":400,\"body\":\"{\\\"reason\\\":\\\"Invalid token\\\"}\"}"));
+
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1002", CTNotifier.MSG_UploadRejected, "CT-1002", "HTTP 400: Invalid token");
+	}
+
+	@Test
+	public void notifyUploadPartlyImported_namesTheFailingStops()
+	{
+		final String body = "{\"result\":[{\"order_key\":\"A_K1\",\"returncode\":1302,\"error\":\"Unknown\"}],\"reason\":\"Import failed\"}";
+		final CTUploadOutcome outcome = CTUploadOutcome.parse("{\"ctUpload\":1,\"kind\":\"HTTP\",\"httpCode\":500,\"body\":" + new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(body) + "}");
+
+		notifier.notifyUploadPartlyImported(sendWithDocumentNo("CT-1003"), outcome);
+
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1003", CTNotifier.MSG_UploadPartlyImported, "CT-1003", "K1 (1302): Unknown");
+	}
+
+	@Test
+	public void notifyUploadResultUnknown()
+	{
+		notifier.notifyUploadResultUnknown(sendWithDocumentNo("CT-1004"));
+
+		assertOneIssueAndNotificationToEveryRoleUser("CT-1004", CTNotifier.MSG_UploadResultUnknown, "CT-1004");
+	}
+
+	/** The positive notice: no AD_Issue (nothing is wrong), the severity is a plain notice. */
+	@Test
+	public void notifyFinalImported_isAPlainNotice_noIssue()
+	{
+		notifier.notifyFinalImported(sendWithDocumentNo("CT-1005"));
+
+		assertThat(issueCount()).isZero();
+		final List<UserNotificationRequest> sent = sentNotifications();
+		assertThat(recipientUserIds(sent)).containsExactly(USER_1, USER_2);
+		assertThat(sent).allSatisfy(r -> {
+			assertThat(r.getContentADMessage()).isEqualTo(CTNotifier.MSG_FinalImported);
+			assertThat(r.getContentADMessageParams()).containsExactly("2026-12-07 N");
+			assertThat(r.getSeverity()).isEqualTo(de.metas.notification.impl.NotificationSeverity.Notice);
+		});
 	}
 
 	@Test

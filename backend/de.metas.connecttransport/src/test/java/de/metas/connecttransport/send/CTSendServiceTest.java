@@ -1791,21 +1791,47 @@ public class CTSendServiceTest
 		}
 	}
 
-	/** The client waits at most 900 s for the answer: after 16 minutes without one the upload no longer holds the next one back. */
+	/** The client waits at most 900 s for the answer: after 16 minutes without one the upload is a result-unknown (U) send and no longer holds back the next one. */
 	@Test
-	public void uploadWithoutAnswer_after16Minutes_noLongerHoldsBackTheNextOne()
+	public void uploadWithoutAnswer_after16Minutes_becomesResultUnknown_andNoLongerHoldsBackTheNextOne()
 	{
 		try
 		{
 			schedule();
-			uploadAwaitingResponse();
+			final I_CT_Send awaiting = uploadAwaitingResponse();
 			final CTDueSend finalSend = due(MON, TUE, CTTourType.NIGHT, true);
 
 			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(15 * 60).atZone(ORG_ZONE));
 			assertThat(service.sendInOneFile(ImmutableList.of(finalSend)).getSendCount()).as("after 15 minutes").isZero();
+			refresh(awaiting);
+			assertThat(awaiting.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
 
 			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(17 * 60).atZone(ORG_ZONE));
 			assertThat(service.sendInOneFile(ImmutableList.of(finalSend)).getSendCount()).as("after 17 minutes").isEqualTo(1);
+			refresh(awaiting);
+			assertThat(awaiting.getCT_SendStatus()).as("treated as outcome U").isEqualTo(X_CT_Send.CT_SENDSTATUS_U);
+			Mockito.verify(notifier).notifyUploadResultUnknown(ArgumentMatchers.argThat(send -> send.getCT_Send_ID() == awaiting.getCT_Send_ID()));
+		}
+		finally
+		{
+			SystemTime.resetTimeSource();
+		}
+	}
+
+	/** The scheduler resolves an expired upload on every tick, also when nothing is due. */
+	@Test
+	public void expiredUpload_isResolvedByTheTick_evenWithNothingDue()
+	{
+		try
+		{
+			schedule();
+			final I_CT_Send awaiting = uploadAwaitingResponse();
+
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(17 * 60).atZone(ORG_ZONE));
+			service.markExpiredUploadsResultUnknown();
+
+			refresh(awaiting);
+			assertThat(awaiting.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_U);
 		}
 		finally
 		{

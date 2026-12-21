@@ -1,6 +1,9 @@
 package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableMap;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
@@ -10,29 +13,150 @@ import de.metas.process.PInstanceId;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
+import java.time.LocalDate;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 public class CTSendErrorListenerTest
 {
+	private static final LocalDate RUN_DATE = LocalDate.of(2026, 11, 23);
+
+	private static String envelope(final int httpCode, final String responseBody)
+	{
+		try
+		{
+			return new ObjectMapper().writeValueAsString(ImmutableMap.of("ctUpload", 1, "kind", "HTTP", "httpCode", httpCode, "body", responseBody));
+		}
+		catch (final JsonProcessingException e)
+		{
+			throw new RuntimeException(e);
+		}
+	}
+
+	private static final String TIMEOUT_ENVELOPE = "{\"ctUpload\":1,\"kind\":\"TIMEOUT\",\"httpCode\":null,\"body\":\"\"}";
+	private static final String IMPORT_FAILED_BODY = "{\"result\":[{\"order_key\":\"Z_20261123-N-17-D-0-90001\",\"returncode\":1302,\"error\":\"Unknown ORDER_KEY\"},{\"tour_ref\":\"Tour 4\",\"code\":20015,\"error\":\"TOUR_NAME too long\"}],\"reason\":\"Import failed\"}";
+
+	private I_M_Tour_Instance tourInstanceOf(final I_CT_Send send)
+	{
+		return InterfaceWrapperHelper.load(send.getM_Tour_Instance_ID(), I_M_Tour_Instance.class);
+	}
+
+	@Test
+	public void rejected5xx_retriesAndNotifiesOnce()
+	{
+		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_P, true);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(503, "{\"reason\":\"Service unavailable\"}"));
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(503, "{\"reason\":\"Service unavailable\"}"));
+
+		InterfaceWrapperHelper.refresh(send);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
+		assertThat(send.getErrorMsg()).isEqualTo("HTTP 503: Service unavailable");
+		assertThat(tourInstanceOf(send).getCT_FinalSentAt()).as("not locked").isNull();
+		assertThat(finalSends.exists(RUN_DATE, CTTourType.NIGHT)).as("the existing retry applies").isFalse();
+		Mockito.verify(notifier, Mockito.times(1)).notifyUploadRejected(Mockito.any(), Mockito.any());
+	}
+
+	@Test
+	public void rejected4xx_noRetryNotifiesOnce()
+	{
+		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_P, true);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(400, "{\"reason\":\"Invalid token\"}"));
+
+		InterfaceWrapperHelper.refresh(send);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
+		assertThat(CTUploadOutcome.isRejectedFinal(send.getErrorMsg())).isTrue();
+		assertThat(tourInstanceOf(send).getCT_FinalSentAt()).as("not locked").isNull();
+		assertThat(finalSends.exists(RUN_DATE, CTTourType.NIGHT)).as("no automatic retry of a rejected final send").isTrue();
+		Mockito.verify(notifier, Mockito.times(1)).notifyUploadRejected(Mockito.any(), Mockito.any());
+		Mockito.verify(notifier, Mockito.never()).notifyUploadFailed(Mockito.any());
+	}
+
+	@Test
+	public void partialImport_noRetry_listsKeysAndTours()
+	{
+		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_P, true);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(500, IMPORT_FAILED_BODY));
+
+		InterfaceWrapperHelper.refresh(send);
+		assertThat(send.getCT_SendStatus()).as("counts as sent").isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
+		assertThat(tourInstanceOf(send).getCT_FinalSentAt()).as("the run is locked").isNotNull();
+		assertThat(finalSends.exists(RUN_DATE, CTTourType.NIGHT)).isTrue();
+		final ArgumentCaptor<CTUploadOutcome> captor = ArgumentCaptor.forClass(CTUploadOutcome.class);
+		Mockito.verify(notifier, Mockito.times(1)).notifyUploadPartlyImported(Mockito.any(), captor.capture());
+		assertThat(captor.getValue().describeFailedSteps())
+				.contains("20261123-N-17-D-0-90001").doesNotContain("Z_2026").contains("Unknown ORDER_KEY")
+				.contains("Tour 4").contains("TOUR_NAME too long");
+		Mockito.verify(notifier, Mockito.never()).notifyUploadFailed(Mockito.any());
+	}
+
+	@Test
+	public void timeout_lockedNoRetry_reUploadOffered()
+	{
+		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_P, true);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, TIMEOUT_ENVELOPE);
+
+		InterfaceWrapperHelper.refresh(send);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_U);
+		final I_M_Tour_Instance tourInstance = tourInstanceOf(send);
+		assertThat(tourInstance.getCT_FinalSentAt()).as("locked").isNotNull();
+		assertThat(finalSends.exists(RUN_DATE, CTTourType.NIGHT)).as("no retry").isTrue();
+		assertThat(new CTTourInstanceRepository().hasInstanceWithoutFinalSend(RUN_DATE, CTTourType.NIGHT)).as("no deadline notice").isFalse();
+		Mockito.verify(notifier, Mockito.times(1)).notifyUploadResultUnknown(Mockito.any());
+		Mockito.verify(notifier, Mockito.never()).notifyUploadFailed(Mockito.any());
+	}
+
+	/** Send final now and the re-upload end in the same classes: the outcome rules do not depend on how the file was started. */
+	@Test
+	public void sameClassesForReUploadAndSendFinalNow()
+	{
+		final I_CT_Send sendFinalNow = newSend(555, X_CT_Send.CT_SENDSTATUS_P, true);
+		final I_CT_Send reUpload = newSend(556, X_CT_Send.CT_SENDSTATUS_P, true);
+		final I_M_Tour_Instance finallySentRun = tourInstanceOf(reUpload);
+		finallySentRun.setCT_FinalSentAt(SystemTime.asTimestamp());
+		InterfaceWrapperHelper.saveRecord(finallySentRun);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(500, IMPORT_FAILED_BODY));
+		listener.onInvocationError(PInstanceId.ofRepoId(556), ExternalSystemInvocationContext.UNKNOWN, envelope(500, IMPORT_FAILED_BODY));
+
+		InterfaceWrapperHelper.refresh(sendFinalNow);
+		InterfaceWrapperHelper.refresh(reUpload);
+		assertThat(sendFinalNow.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
+		assertThat(reUpload.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
+		assertThat(tourInstanceOf(reUpload).getCT_FinalSentAt()).as("a re-upload does not move the lock time").isNotNull();
+		Mockito.verify(notifier, Mockito.times(2)).notifyUploadPartlyImported(Mockito.any(), Mockito.any());
+	}
+
 	private CTNotifier notifier;
 	private CTSendErrorListener listener;
+	private CTFinalSends finalSends;
 
 	@BeforeEach
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
 		notifier = Mockito.mock(CTNotifier.class);
+		finalSends = new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository());
 		listener = new CTSendErrorListener(
 				new CTSendLookup(new CTSendRepository()),
 				new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(new CTMasterDataRepository(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder()));
 	}
 
 	private static I_CT_Send newSend(final int pInstanceId, final String status)
+	{
+		return newSend(pInstanceId, status, false);
+	}
+
+	private static I_CT_Send newSend(final int pInstanceId, final String status, final boolean isFinal)
 	{
 		// M_Tour_Instance_ID is mandatory: the error handling locks the send's run
 		final I_M_Tour_Instance tourInstance = InterfaceWrapperHelper.newInstance(I_M_Tour_Instance.class);
@@ -42,6 +166,9 @@ public class CTSendErrorListenerTest
 		send.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
 		send.setAD_PInstance_ID(pInstanceId);
 		send.setCT_SendStatus(status);
+		send.setIsCT_Final(isFinal);
+		send.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
+		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
 		InterfaceWrapperHelper.saveRecord(send);
 		return send;
 	}

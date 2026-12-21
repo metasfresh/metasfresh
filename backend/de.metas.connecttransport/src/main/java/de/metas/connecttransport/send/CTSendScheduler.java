@@ -33,6 +33,16 @@ public class CTSendScheduler
 
 	public CTSendDueResult sendDue(@NonNull final Instant now)
 	{
+		// an upload that got no answer within the read timeout is a result-unknown send, whether or not anything is due now
+		try
+		{
+			sendService.markExpiredUploadsResultUnknown();
+		}
+		catch (final Exception ex)
+		{
+			log.error("Failed to resolve the uploads without an answer; continuing", ex);
+		}
+
 		final ImmutableList<ShipperId> shipperIds = shipperRepository.getActiveShipperIdsByGateway(CTShipperGateway.ID);
 
 		final List<CTDueSend> dueSends = new ArrayList<>();

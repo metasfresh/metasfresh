@@ -1,0 +1,129 @@
+package de.metas.connecttransport.send;
+
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** The classes of an upload outcome, parsed from the envelope the route posts as the error message (httpCode, kind, response body). */
+public class CTUploadOutcomeTest
+{
+	private static String http(final int code, final String body)
+	{
+		return "{\"ctUpload\":1,\"kind\":\"HTTP\",\"httpCode\":" + code + ",\"body\":" + quote(body) + "}";
+	}
+
+	private static String quote(final String s)
+	{
+		return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+	}
+
+	@Test
+	public void http5xxWithAnotherReason_isRejectedRetry()
+	{
+		final CTUploadOutcome outcome = CTUploadOutcome.parse(http(503, "{\"reason\":\"Service unavailable\"}"));
+
+		assertThat(outcome.getKind()).isEqualTo(CTUploadOutcome.Kind.REJECTED_RETRY);
+		assertThat(outcome.getHttpCode()).isEqualTo(503);
+		assertThat(outcome.getReason()).isEqualTo("Service unavailable");
+	}
+
+	@Test
+	public void http4xxWithAnotherReason_isRejectedFinal()
+	{
+		final CTUploadOutcome outcome = CTUploadOutcome.parse(http(400, "{\"reason\":\"Invalid token\"}"));
+
+		assertThat(outcome.getKind()).isEqualTo(CTUploadOutcome.Kind.REJECTED_FINAL);
+		assertThat(outcome.getReason()).isEqualTo("Invalid token");
+	}
+
+	/** A body that is no JSON (an HTML error page of a proxy) is a rejection with the cut body as its reason. */
+	@Test
+	public void bodyThatIsNoJson_isARejectionWithTheBodyAsReason()
+	{
+		final CTUploadOutcome outcome = CTUploadOutcome.parse(http(502, "<html>Bad gateway</html>"));
+
+		assertThat(outcome.getKind()).isEqualTo(CTUploadOutcome.Kind.REJECTED_RETRY);
+		assertThat(outcome.getReason()).isEqualTo("<html>Bad gateway</html>");
+	}
+
+	@Test
+	public void importFailed_isPartlyImported_withEveryFailingStep()
+	{
+		final String body = "{\"result\":["
+				+ "{\"order_key\":\"A_20261123-N-17-D-0-90001\",\"returncode\":1302,\"error\":\"Unknown ORDER_KEY\"},"
+				+ "{\"tour_ref\":\"Tour 4\",\"code\":20015,\"error\":\"TOUR_NAME too long\"},"
+				+ "{\"order_key\":\"Z_20261123-N-18-P-0-90002\",\"returncode\":0}"
+				+ "],\"reason\":\"Import failed\"}";
+
+		final CTUploadOutcome outcome = CTUploadOutcome.parse(http(500, body));
+
+		assertThat(outcome.getKind()).isEqualTo(CTUploadOutcome.Kind.PARTLY_IMPORTED);
+		assertThat(outcome.getReason()).isEqualTo("Import failed");
+		assertThat(outcome.getFailedSteps()).hasSize(2);
+		assertThat(outcome.getFailedSteps().get(0).getOrderKey()).isEqualTo("A_20261123-N-17-D-0-90001");
+		assertThat(outcome.getFailedSteps().get(0).getCode()).isEqualTo("1302");
+		assertThat(outcome.getFailedSteps().get(0).getError()).isEqualTo("Unknown ORDER_KEY");
+		assertThat(outcome.getFailedSteps().get(1).getOrderKey()).as("a failing tour has no order key").isNull();
+		assertThat(outcome.getFailedSteps().get(1).getTourRef()).isEqualTo("Tour 4");
+		assertThat(outcome.getFailedSteps().get(1).getCode()).isEqualTo("20015");
+	}
+
+	@Test
+	public void partlyImported_listsTheOrderKeysWithoutThePrefix_andTheToursWithTheirErrorText()
+	{
+		final String body = "{\"result\":["
+				+ "{\"order_key\":\"A_20261123-N-17-D-0-90001\",\"returncode\":1302,\"error\":\"Unknown ORDER_KEY\"},"
+				+ "{\"tour_ref\":\"Tour 4\",\"code\":20015,\"error\":\"TOUR_NAME too long\"}],\"reason\":\"Import failed\"}";
+
+		final CTUploadOutcome outcome = CTUploadOutcome.parse(http(500, body));
+
+		assertThat(outcome.describeFailedSteps())
+				.contains("20261123-N-17-D-0-90001")
+				.doesNotContain("A_2026")
+				.contains("Unknown ORDER_KEY")
+				.contains("Tour 4")
+				.contains("TOUR_NAME too long");
+	}
+
+	@Test
+	public void timeout_isUnknown()
+	{
+		final CTUploadOutcome outcome = CTUploadOutcome.parse("{\"ctUpload\":1,\"kind\":\"TIMEOUT\",\"httpCode\":null,\"body\":\"\"}");
+
+		assertThat(outcome.getKind()).isEqualTo(CTUploadOutcome.Kind.UNKNOWN);
+	}
+
+	@Test
+	public void transportKind_isTransport()
+	{
+		assertThat(CTUploadOutcome.parse("{\"ctUpload\":1,\"kind\":\"TRANSPORT\",\"httpCode\":null,\"body\":\"\"}").getKind())
+				.isEqualTo(CTUploadOutcome.Kind.TRANSPORT);
+	}
+
+	/** The SFTP path (and any other failure) posts a plain message: it keeps today's semantics. */
+	@Test
+	public void messageThatIsNoEnvelope_isTransport()
+	{
+		assertThat(CTUploadOutcome.parse("put failed").getKind()).isEqualTo(CTUploadOutcome.Kind.TRANSPORT);
+		assertThat(CTUploadOutcome.parse("{\"some\":\"json\"}").getKind()).isEqualTo(CTUploadOutcome.Kind.TRANSPORT);
+		assertThat(CTUploadOutcome.parse("{\"ctUpload\":2,\"kind\":\"HTTP\",\"httpCode\":500,\"body\":\"\"}").getKind()).as("another envelope version").isEqualTo(CTUploadOutcome.Kind.TRANSPORT);
+	}
+
+	@Test
+	public void storedMessage_isShortEnoughForTheColumn_andKeepsTheClass()
+	{
+		final StringBuilder steps = new StringBuilder();
+		for (int i = 0; i < 500; i++)
+		{
+			steps.append("{\"order_key\":\"K\",\"error\":\"e\"},");
+		}
+		final String longBody = "{\"result\":[" + steps + "{\"order_key\":\"L\",\"error\":\"e\"}],\"reason\":\"Import failed\"}";
+
+		final String stored = CTUploadOutcome.parse(http(500, longBody)).toStoredMessage();
+
+		assertThat(stored.length()).isLessThanOrEqualTo(CTUploadOutcome.MAX_STORED_MESSAGE_LENGTH);
+		assertThat(CTUploadOutcome.isRejectedFinal(CTUploadOutcome.parse(http(400, "{\"reason\":\"Invalid token\"}")).toStoredMessage())).isTrue();
+		assertThat(CTUploadOutcome.isRejectedFinal(CTUploadOutcome.parse(http(503, "{\"reason\":\"x\"}")).toStoredMessage())).isFalse();
+		assertThat(CTUploadOutcome.isRejectedFinal("put failed")).isFalse();
+	}
+}

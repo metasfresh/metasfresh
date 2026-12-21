@@ -59,6 +59,7 @@ public class ScriptedExportStatusErrorListenerTest
 {
 	private static final AdIssueId STUB_AD_ISSUE_ID = AdIssueId.ofRepoId(8888);
 
+	private IErrorManager errorManager;
 	private ExternalSystemExportStatusRepository repo;
 	private ExternalSystemExportStatusService statusService;
 	private ScriptedExportStatusErrorListener listener;
@@ -68,7 +69,7 @@ public class ScriptedExportStatusErrorListenerTest
 	{
 		AdempiereTestHelper.get().init();
 
-		final IErrorManager errorManager = Mockito.mock(IErrorManager.class);
+		errorManager = Mockito.mock(IErrorManager.class);
 		Mockito.when(errorManager.createIssue(Mockito.any(IssueCreateRequest.class))).thenReturn(STUB_AD_ISSUE_ID);
 		SpringContextHolder.registerJUnitBean(IErrorManager.class, errorManager);
 
@@ -119,6 +120,38 @@ public class ScriptedExportStatusErrorListenerTest
 		assertThat(after.get().getAdIssueId())
 				.as("Status row must be linked to the AD_Issue created via IErrorManager")
 				.isEqualTo(STUB_AD_ISSUE_ID);
+	}
+
+	/**
+	 * A failed HTTPS upload reports an envelope with the response body, up to 200,000 characters; {@code StatusMessage} holds 255 and the
+	 * {@code AD_Issue} summary 2000: the row is still written, with the texts cut to the columns.
+	 */
+	@Test
+	void longEnvelopeTruncated()
+	{
+		final I_M_InOut inout = InterfaceWrapperHelper.newInstance(I_M_InOut.class);
+		InterfaceWrapperHelper.saveRecord(inout);
+		final TableRecordReference sourceRecord = TableRecordReference.of(I_M_InOut.Table_Name, inout.getM_InOut_ID());
+		final I_ExternalSystem_Config_ScriptedExportConversion cfg = createConfig(getM_InOutTableId());
+		final ExternalSystemScriptedExportConversionConfigId configId =
+				ExternalSystemScriptedExportConversionConfigId.ofRepoId(cfg.getExternalSystem_Config_ScriptedExportConversion_ID());
+		final PInstanceId pInstanceId = PInstanceId.ofRepoId(1002);
+		statusService.recordPending(configId, sourceRecord);
+		statusService.markEnqueued(configId, sourceRecord, pInstanceId);
+
+		final StringBuilder envelope = new StringBuilder("{\"ctUpload\":1,\"kind\":\"HTTP\",\"httpCode\":500,\"body\":\"");
+		for (int i = 0; i < 20_000; i++)
+		{
+			envelope.append("0123456789");
+		}
+		envelope.append("\"}");
+
+		listener.onInvocationError(pInstanceId, ExternalSystemInvocationContext.UNKNOWN, envelope.toString());
+
+		final ScriptedExportConversionStatus after = repo.getLatestByPInstanceId(pInstanceId).get();
+		assertThat(after.getStatus()).isEqualTo(ExternalSystemExportStatus.Error);
+		assertThat(after.getStatusMessage()).hasSize(255).startsWith("{\"ctUpload\":1");
+		Mockito.verify(errorManager).createIssue(Mockito.argThat((IssueCreateRequest request) -> request.getSummary().length() == 2000));
 	}
 
 	// -----------------------------------------------------------------------

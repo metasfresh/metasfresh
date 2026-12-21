@@ -3,6 +3,7 @@ package de.metas.connecttransport.notify;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
+import de.metas.connecttransport.send.CTUploadOutcome;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.error.IErrorManager;
@@ -21,6 +22,8 @@ import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.adempiere.service.ISysConfigBL;
 import org.springframework.stereotype.Component;
+
+import org.compiere.util.TimeUtil;
 
 import javax.annotation.Nullable;
 import java.time.Duration;
@@ -45,6 +48,10 @@ public class CTNotifier
 	public static final String SYSCONFIG_NotifyRoleId = "de.metas.connecttransport.NotifyRoleId";
 
 	public static final AdMessageKey MSG_UploadFailed = AdMessageKey.of("de.metas.connecttransport.UploadFailed");
+	public static final AdMessageKey MSG_UploadRejected = AdMessageKey.of("de.metas.connecttransport.UploadRejected");
+	public static final AdMessageKey MSG_UploadPartlyImported = AdMessageKey.of("de.metas.connecttransport.UploadPartlyImported");
+	public static final AdMessageKey MSG_UploadResultUnknown = AdMessageKey.of("de.metas.connecttransport.UploadResultUnknown");
+	public static final AdMessageKey MSG_FinalImported = AdMessageKey.of("de.metas.connecttransport.FinalImported");
 	public static final AdMessageKey MSG_FinalSendDeadlinePassed = AdMessageKey.of("de.metas.connecttransport.FinalSendDeadlinePassed");
 	public static final AdMessageKey MSG_WarehouseWithoutPlaceId = AdMessageKey.of("de.metas.connecttransport.WarehouseWithoutPlaceId");
 	public static final AdMessageKey MSG_OrdersWithoutTourType = AdMessageKey.of("de.metas.connecttransport.OrdersWithoutTourType");
@@ -73,6 +80,38 @@ public class CTNotifier
 	{
 		final String text = "Connect-Transport send " + send.getDocumentNo() + " failed: " + send.getErrorMsg();
 		report(text, TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()), MSG_UploadFailed, send.getDocumentNo(), send.getErrorMsg());
+	}
+
+	/** The file was rejected (HTTP >= 400, nothing imported): {0} = send, {1} = the reason of Connect-Transport */
+	public void notifyUploadRejected(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
+	{
+		final String reason = "HTTP " + outcome.getHttpCode() + ": " + outcome.getReason();
+		report("Connect-Transport rejected send " + send.getDocumentNo() + ": " + reason, TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()),
+				NotificationSeverity.Error, MSG_UploadRejected, send.getDocumentNo(), reason);
+	}
+
+	/** The file was imported except the failing orders and tours (they are named with Connect-Transport's error text): counts as sent */
+	public void notifyUploadPartlyImported(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
+	{
+		final String failedSteps = outcome.describeFailedSteps();
+		report("Connect-Transport send " + send.getDocumentNo() + " was imported partly, failed: " + failedSteps, TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()),
+				NotificationSeverity.Warning, MSG_UploadPartlyImported, send.getDocumentNo(), failedSteps);
+	}
+
+	/** No answer within the read timeout: counts as sent, the dispatcher checks the mail of Connect-Transport */
+	public void notifyUploadResultUnknown(@NonNull final I_CT_Send send)
+	{
+		report("Connect-Transport send " + send.getDocumentNo() + ": result unknown", TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()),
+				NotificationSeverity.Warning, MSG_UploadResultUnknown, send.getDocumentNo());
+	}
+
+	/** The final send of a run was imported (positive notice, no issue) */
+	public void notifyFinalImported(@NonNull final I_CT_Send send)
+	{
+		final String run = TimeUtil.asLocalDate(send.getCT_RunDate()) + " " + send.getCT_TourType();
+		log.info("Connect-Transport final send {} of run {} was imported", send.getDocumentNo(), run);
+		notifyRoleUsers("final send of run " + run + " imported", TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()),
+				NotificationSeverity.Notice, MSG_FinalImported, run);
 	}
 
 	/** A Connect-Transport shipper without {@code OrderCutOffTime}: its orders are not transmitted on a schedule */
@@ -188,7 +227,14 @@ public class CTNotifier
 
 	private void report(final String issueText, @Nullable final TargetRecordAction target, final AdMessageKey userMessage, final Object... userMessageParams)
 	{
-		report(issueText, target, true, userMessage, userMessageParams);
+		report(issueText, target, NotificationSeverity.Error, userMessage, userMessageParams);
+	}
+
+	private void report(final String issueText, @Nullable final TargetRecordAction target, final NotificationSeverity severity, final AdMessageKey userMessage, final Object... userMessageParams)
+	{
+		log.warn(issueText);
+		createIssue(issueText);
+		notifyRoleUsers(issueText, target, severity, userMessage, userMessageParams);
 	}
 
 	private void report(
@@ -202,7 +248,7 @@ public class CTNotifier
 		createIssue(issueText);
 		if (notifyUsers)
 		{
-			notifyRoleUsers(issueText, target, userMessage, userMessageParams);
+			notifyRoleUsers(issueText, target, NotificationSeverity.Error, userMessage, userMessageParams);
 		}
 	}
 
@@ -221,7 +267,7 @@ public class CTNotifier
 		}
 	}
 
-	private void notifyRoleUsers(final String text, @Nullable final TargetRecordAction target, final AdMessageKey userMessage, final Object... userMessageParams)
+	private void notifyRoleUsers(final String text, @Nullable final TargetRecordAction target, final NotificationSeverity severity, final AdMessageKey userMessage, final Object... userMessageParams)
 	{
 		try
 		{
@@ -245,7 +291,7 @@ public class CTNotifier
 							.subjectPlain("Connect-Transport") // product name, the same in every language
 							.contentADMessage(userMessage)
 							.contentADMessageParams(Arrays.asList(userMessageParams))
-							.severity(NotificationSeverity.Error)
+							.severity(severity)
 							.important(true)
 							.targetAction(target)
 							.build())
