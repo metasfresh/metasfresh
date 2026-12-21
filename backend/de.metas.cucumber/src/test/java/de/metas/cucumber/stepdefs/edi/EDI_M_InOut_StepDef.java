@@ -41,6 +41,8 @@ import lombok.RequiredArgsConstructor;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.util.Env;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 @RequiredArgsConstructor
 public class EDI_M_InOut_StepDef
 {
@@ -68,6 +70,9 @@ public class EDI_M_InOut_StepDef
 			InterfaceWrapperHelper.refresh(inoutRecord);
 			return exportStatus.equals(inoutRecord.getEDI_ExportStatus());
 		});
+
+		tableRow.getAsOptionalString(I_M_InOut.COLUMNNAME_EDIErrorMsg)
+				.ifPresent(expected -> assertThat(inoutRecord.getEDIErrorMsg()).as("EDIErrorMsg").isEqualTo(expected));
 	}
 
 	@Then("M_InOut is enqueued for EDI export")
