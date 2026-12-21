@@ -433,6 +433,23 @@ public final class PPOrderCosts
 	}
 
 	/**
+	 * @return {@code true} if the main-product row or any co-product row has a cost remainder ({@link PPOrderCost#getResidualCost()},
+	 * an amount in the schema's currency, no quantity) that is not zero. The cost difference distribution has to
+	 * start on a co-product's cost remainder too: the main product's own cost remainder can be 0 while a
+	 * co-product's is not (its receipt was valued differently from its share of the order's cost).
+	 */
+	public boolean hasAnyResidualCost(
+			@NonNull final AcctSchemaId acctSchemaId,
+			@NonNull final CostElementId costElementId)
+	{
+		return costs.values().stream()
+				.filter(cost -> cost.isMainProduct() || cost.isCoProduct())
+				.filter(cost -> acctSchemaId.equals(cost.getAcctSchemaId()))
+				.filter(cost -> costElementId.equals(cost.getCostElementId()))
+				.anyMatch(cost -> !cost.getResidualCost().isZero());
+	}
+
+	/**
 	 * When the inbound rows sum to zero the order received value out of no input cost, so the post-calculation
 	 * amount stays zero and the residual degenerates into minus the whole receipt - not a cost difference.
 	 */

@@ -348,7 +348,7 @@ public class PPOrderCostDifferenceDistributorTest
 
 	/**
 	 * The main product's cost remainder is 0 CHF (post-calculation amount 60 CHF = accumulated amount 60 CHF) while the co-product's is 15 CHF
-	 * (post-calculation amount 40 CHF, accumulated amount 25 CHF): the distribution must still be created. The collector carries no quantity.
+	 * (post-calculation amount 40 CHF, accumulated amount 25 CHF): the distribution must still be created.
 	 */
 	@Test
 	public void createDistributionIfResidual_createsTheCollector_whenOnlyTheCoProductHasACostRemainder()

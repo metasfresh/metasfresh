@@ -35,7 +35,7 @@ import org.eevolution.model.X_PP_Cost_Collector;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @RequiredArgsConstructor
-public class PPOrderCostSettlement_StepDef
+public class PPCostCollectorCount_StepDef
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 
@@ -43,22 +43,22 @@ public class PPOrderCostSettlement_StepDef
 
 	/**
 	 * Asserts the exact number of active {@code PP_Cost_Collector} rows of the given {@code CostCollectorType} of a production order whose
-	 * {@code DocStatus} is Completed or Closed. Use it for "exactly one cost difference distribution": the step
+	 * {@code DocStatus} is Completed (CO) or Closed (CL). Use it for "exactly one cost difference distribution": the step
 	 * {@code no PP_Cost_Collector of type ... exists for PP_Order ...} only covers zero, and the loader step
 	 * {@code PP_Cost_Collector are found} takes the first row only.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
 	 * <pre>
-	 * And PP_Order ppOrder has 1 completed PP_Cost_Collector of type CostDifferenceDistribution
+	 * And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
 	 * </pre>
 	 *
 	 * @param ppOrderIdentifier     identifier of the production order
 	 * @param expectedCount         the expected number of rows
 	 * @param costCollectorTypeName {@link CostCollectorType} enum name
 	 */
-	@And("^PP_Order (.*) has (\\d+) completed PP_Cost_Collector of type (.*)$")
-	public void ppOrder_has_n_completed_PP_Cost_Collectors_of_type(
+	@And("^PP_Order (.*) has (\\d+) completed or closed PP_Cost_Collector of type (.*)$")
+	public void ppOrder_has_n_completed_or_closed_PP_Cost_Collectors_of_type(
 			@NonNull final String ppOrderIdentifier,
 			final int expectedCount,
 			@NonNull final String costCollectorTypeName)
@@ -75,7 +75,7 @@ public class PPOrderCostSettlement_StepDef
 				.count();
 
 		assertThat(count)
-				.as("number of completed/closed PP_Cost_Collector of type %s for PP_Order %s (PP_Order_ID=%s)", type, ppOrderIdentifier, ppOrder.getPP_Order_ID())
+				.as("number of completed or closed PP_Cost_Collector of type %s for PP_Order %s (PP_Order_ID=%s)", type, ppOrderIdentifier, ppOrder.getPP_Order_ID())
 				.isEqualTo(expectedCount);
 	}
 }

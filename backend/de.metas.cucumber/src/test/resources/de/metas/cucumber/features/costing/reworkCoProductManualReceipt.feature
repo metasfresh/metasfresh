@@ -282,7 +282,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
 # Post calculation («Nachberechnung», AD_Process PP_Order_PostCalculation) distributes the cost remainder (an amount in CHF, never a quantity)
 # of a co-product also when the finished good's own cost remainder is 0 CHF: the finished good is received at its current cost 105 CHF x 3 PCE =
 # 315 CHF (its share of the order's cost), so only the co-product's receipt (current cost 8 CHF x received kg) differs from its share
-# (M_Product.CoProductCostDistributionPercent 30 x 450 CHF = 135 CHF). Afterwards the P_WIP_Acct balance of the order is 0.
+# (M_Product.CoProductCostDistributionPercent 30 % x 450 CHF = 135 CHF). Afterwards the P_WIP_Acct balance of the order is 0.
 # ###############################################################################################################################################
   @from:cucumber
   @Id:S34660_postCalc_singleRaw
@@ -316,7 +316,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType |
       | reworkReceiptCostCollector      | ppOrder                | reworkProd              | -<kg>       | CO        | MixVariance       |
     And Wait until documents reworkReceiptCostCollector are posted
-    # Before: P_WIP_Acct = 450 (raw material issued) - 315 (finished good received) - <receipt> (rework received).
+    # Before: P_WIP_Acct = 450 CHF (raw material issued) - 315 CHF (finished good received) - <receipt> CHF (rework received).
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
       | P_WIP_Acct            | <wipBefore> |
@@ -327,16 +327,16 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     Then after not more than 60s, PP_Orders are found
       | Identifier | DocStatus |
       | ppOrder    | CL        |
-    And PP_Order ppOrder has 1 completed PP_Cost_Collector of type CostDifferenceDistribution
+    And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
     And after not more than 60s, PP_Cost_Collector are found:
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType          |
       | distributionCostCollector       | ppOrder                | mainProd                | 0           | CO        | CostDifferenceDistribution |
     And Wait until documents distributionCostCollector are posted
-    # Only the rework product has a leg: the finished good's cost remainder is 0 CHF. The cost difference books an amount only (Qty 0 KGM).
+    # Only the rework product has a leg: the finished good's cost remainder is 0 CHF. The cost difference books an amount only (Qty 0 PCE: the unit of the collector, which is the finished good's).
     And Fact_Acct records are matching
       | Record_ID                 | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr   | AmtAcctCr   | Qty   |
-      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | <assetDr>   | <assetCr>   | 0 KGM |
-      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | <wipDr>     | <wipCr>     | 0 KGM |
+      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | <assetDr>   | <assetCr>   | 0 PCE |
+      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | <wipDr>     | <wipCr>     | 0 PCE |
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
       | P_WIP_Acct            | 0           |
@@ -385,7 +385,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | reworkReceiptCostCollector      | ppOrder                | reworkProd              | -15         | CO        | MixVariance       |
     And Wait until documents reworkReceiptCostCollector are posted
 
-    # Ship 5 KGM of the rework product (modelled on the scenario of the same name pattern TC6 in coProductCostDistributionPercent.feature).
+    # Ship 5 KGM of the rework product, so that only 10 KGM are still in stock.
     And metasfresh contains M_PricingSystems
       | Identifier |
       | salesPS    |
@@ -424,16 +424,16 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     Then after not more than 60s, PP_Orders are found
       | Identifier | DocStatus |
       | ppOrder    | CL        |
-    And PP_Order ppOrder has 1 completed PP_Cost_Collector of type CostDifferenceDistribution
+    And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
     And after not more than 60s, PP_Cost_Collector are found:
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType          |
       | distributionCostCollector       | ppOrder                | mainProd                | 0           | CO        | CostDifferenceDistribution |
     And Wait until documents distributionCostCollector are posted
     And Fact_Acct records are matching
       | Record_ID                 | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty   |
-      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 10        | 0         | 0 KGM |
-      | distributionCostCollector | P_COGS_Acct           | reworkProd   | mainLocator  | 5         | 0         | 0 KGM |
-      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 15        | 0 KGM |
+      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 10        | 0         | 0 PCE |
+      | distributionCostCollector | P_COGS_Acct           | reworkProd   | mainLocator  | 5         | 0         | 0 PCE |
+      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 15        | 0 PCE |
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
       | P_WIP_Acct            | 0           |
@@ -505,7 +505,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType |
       | reworkReceiptCostCollector      | ppOrder                | reworkProd              | -15         | CO        | MixVariance       |
     And Wait until documents reworkReceiptCostCollector are posted
-    # Before: P_WIP_Acct = 495 - 346.5 - 120.
+    # Before: P_WIP_Acct = 495 CHF - 346.5 CHF - 120 CHF.
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
       | P_WIP_Acct            | 28.5        |
@@ -515,15 +515,15 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     Then after not more than 60s, PP_Orders are found
       | Identifier | DocStatus |
       | ppOrder    | CL        |
-    And PP_Order ppOrder has 1 completed PP_Cost_Collector of type CostDifferenceDistribution
+    And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
     And after not more than 60s, PP_Cost_Collector are found:
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType          |
       | distributionCostCollector       | ppOrder                | mainProd2               | 0           | CO        | CostDifferenceDistribution |
     And Wait until documents distributionCostCollector are posted
     And Fact_Acct records are matching
       | Record_ID                 | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty   |
-      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 28.5      | 0         | 0 KGM |
-      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 28.5      | 0 KGM |
+      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 28.5      | 0         | 0 PCE |
+      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 28.5      | 0 PCE |
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
       | P_WIP_Acct            | 0           |
@@ -588,7 +588,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType |
       | reworkReceiptCostCollector      | ppOrder                | reworkProd              | -15         | CO        | MixVariance       |
     And Wait until documents reworkReceiptCostCollector are posted
-    # Before: P_WIP_Acct = 450 - 315 - 120 - 0.
+    # Before: P_WIP_Acct = 450 CHF - 315 CHF - 120 CHF - 0 CHF (waste).
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
       | P_WIP_Acct            | 15          |
@@ -598,7 +598,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     Then after not more than 60s, PP_Orders are found
       | Identifier | DocStatus |
       | ppOrder    | CL        |
-    And PP_Order ppOrder has 1 completed PP_Cost_Collector of type CostDifferenceDistribution
+    And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
     And after not more than 60s, PP_Cost_Collector are found:
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType          |
       | distributionCostCollector       | ppOrder                | mainProd3               | 0           | CO        | CostDifferenceDistribution |
@@ -606,8 +606,8 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     # The step matches every line of the collector: with no row for wasteProd, the by-product has no leg.
     And Fact_Acct records are matching
       | Record_ID                 | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty   |
-      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 15        | 0         | 0 KGM |
-      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 15        | 0 KGM |
+      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 15        | 0         | 0 PCE |
+      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 15        | 0 PCE |
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
       | P_WIP_Acct            | 0           |
@@ -616,3 +616,72 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | acctSchema      | mainProd3    | MovingAverageInvoice | 105 CHF          | 3 PCE      |
       | acctSchema      | reworkProd   | MovingAverageInvoice | 9 CHF            | 15 KGM     |
       | acctSchema      | wasteProd    | MovingAverageInvoice | 0 CHF            | 3 KGM      |
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_postCalc_reversal
+  Scenario: Post calculation distributes the co-product's cost remainder (CHF) after a rework receipt was reversed and received again with another quantity
+    # 17 kg rework received (136 CHF), that receipt reversed, then 15 kg received (120 CHF): only the 15 kg count; cost remainder 135 - 120 = 15 CHF.
+    And metasfresh contains M_HU_PI_Item_Product:
+      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty | ValidFrom  |
+      | reworkProdItem17                   | packTUItem                 | reworkProd              | 17  | 2022-01-01 |
+      | reworkProdItem15                   | packTUItem                 | reworkProd              | 15  | 2022-01-02 |
+    And update current costs
+      | M_Product_ID | CurrentCostPrice |
+      | mainProd     | 105 CHF          |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrder                | MOP         | mainProd                | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | inputBomLine                   | ppOrder                | rawProduct              | 90           | false           | KGM               | CO            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -16.875      | false           | KGM               | CP            |
+    And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                        |
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | reworkBomLine       | reworkHU1          | N               | 0     | N               | 1     | N               | 17          | reworkProdItem17                   |
+    And complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrder                |
+    And after not more than 60s, PP_Cost_Collector are found:
+      | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType |
+      | reworkReceipt1                  | ppOrder                | reworkProd              | -17         | CO        | MixVariance       |
+    And Wait until documents reworkReceipt1 are posted
+    And the PP_Cost_Collector identified by reworkReceipt1 is reversed as reworkReceipt1Reversal
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | reworkBomLine       | reworkHU2          | N               | 0     | N               | 1     | N               | 15          | reworkProdItem15                   |
+    And the not yet processed receipts and issues of PP_Order ppOrder are processed
+    And after not more than 60s, PP_Cost_Collector are found:
+      | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType |
+      | reworkReceipt2                  | ppOrder                | reworkProd              | -15         | CO        | MixVariance       |
+    And Wait until documents reworkReceipt2 are posted
+    # Before: P_WIP_Acct = 450 CHF - 315 CHF - 120 CHF (the reversed receipt and its reversal net to 0 CHF).
+    And Fact_Acct records balances over the whole PP_Order ppOrder are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | 15          |
+
+    When the manufacturing order identified by ppOrder is distributed
+
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus |
+      | ppOrder    | CL        |
+    And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
+    And after not more than 60s, PP_Cost_Collector are found:
+      | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType          |
+      | distributionCostCollector       | ppOrder                | mainProd                | 0           | CO        | CostDifferenceDistribution |
+    And Wait until documents distributionCostCollector are posted
+    And Fact_Acct records are matching
+      | Record_ID                 | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty   |
+      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 15        | 0         | 0 PCE |
+      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 15        | 0 PCE |
+    And Fact_Acct records balances over the whole PP_Order ppOrder are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | 0           |
+    And validate current costs
+      | C_AcctSchema_ID | M_Product_ID | M_CostElement_ID     | CurrentCostPrice | CurrentQty |
+      | acctSchema      | mainProd     | MovingAverageInvoice | 105 CHF          | 3 PCE      |
+      | acctSchema      | reworkProd   | MovingAverageInvoice | 9 CHF            | 15 KGM     |

@@ -33,6 +33,7 @@ import de.metas.util.Check;
 import lombok.NonNull;
 import org.compiere.SpringContextHolder;
 import org.eevolution.api.PPOrderId;
+import org.eevolution.api.impl.PPOrderCloseCostSettlementService;
 import org.eevolution.model.I_PP_Order;
 
 import javax.annotation.Nullable;
@@ -47,6 +48,7 @@ public class PP_Order_PostCalculation extends JavaProcess implements IProcessPre
 	private static final AdMessageKey MSG_NoComponentIssued = AdMessageKey.of("org.eevolution.process.PP_Order_PostCalculation.NoComponentIssued");
 
 	@NonNull private final PPOrderCostDifferenceDistributor costDifferenceDistributor = SpringContextHolder.instance.getBean(PPOrderCostDifferenceDistributor.class);
+	@NonNull private final PPOrderCloseCostSettlementService costSettlementService = SpringContextHolder.instance.getBean(PPOrderCloseCostSettlementService.class);
 
 	@Override
 	public ProcessPreconditionsResolution checkPreconditionsApplicable(final IProcessPreconditionsContext context)
@@ -93,7 +95,8 @@ public class PP_Order_PostCalculation extends JavaProcess implements IProcessPre
 
 		final PPOrderId ppOrderId = getPPOrderId();
 
-		costDifferenceDistributor.distribute(ppOrderId);
+		// posts the order and its cost collectors first: the cost remainder is read from the PP_Order_Cost rows that posting fills
+		costSettlementService.postAndDistribute(ppOrderId);
 
 		return MSG_OK;
 	}

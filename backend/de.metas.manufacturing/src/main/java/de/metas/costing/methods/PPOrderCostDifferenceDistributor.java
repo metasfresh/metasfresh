@@ -58,8 +58,6 @@ import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Order;
 import org.springframework.stereotype.Component;
 
-import javax.annotation.Nullable;
-
 import java.util.List;
 
 /**
@@ -130,14 +128,34 @@ public class PPOrderCostDifferenceDistributor
 	 */
 	public boolean distribute(@NonNull final PPOrderId orderId)
 	{
+		if (!createDistributionIfResidual(orderId))
+		{
+			return false;
+		}
+
+		// Closing is part of discharging: it stops a further issue or receipt from re-opening the cost remainder that
+		// was just posted away, and withdraws the action from the order.
+		ppOrdersService.closeOrder(orderId);
+		return true;
+	}
+
+	/**
+	 * Creates the {@code CostDifferenceDistribution} collector (does not close the order) if the main product or any
+	 * co-product has a cost remainder (an amount, not a quantity) that is not zero. A co-product's cost remainder
+	 * alone is enough: the main product's own cost remainder can be 0 (balanced finished good) while a co-product's
+	 * is not.
+	 *
+	 * @return {@code true} if and only if it created the collector
+	 */
+	public boolean createDistributionIfResidual(@NonNull final PPOrderId orderId)
+	{
 		final I_PP_Order order = ppOrdersRepo.getById(orderId);
 
 		// Only decides whether there is anything to discharge at all; the amount that gets posted is recomputed
 		// per accounting schema while the collector is posted.
 		final AcctSchemaId acctSchemaId = getAcctSchema(order).getId();
 
-		final CostAmount residual = getResidualCostForOrderOrNull(orderId, acctSchemaId);
-		if (residual == null || residual.isZero())
+		if (!hasAnyResidualCostForOrder(orderId, acctSchemaId))
 		{
 			return false;
 		}
@@ -149,10 +167,6 @@ public class PPOrderCostDifferenceDistributor
 		}
 
 		costCollectorsService.createCostDifferenceDistribution(order, SystemTime.asZonedDateTime());
-
-		// Closing is part of discharging: it stops a further issue or receipt from re-opening the residual that
-		// was just posted away, and withdraws the action from the order.
-		ppOrdersService.closeOrder(orderId);
 		return true;
 	}
 
@@ -358,8 +372,7 @@ public class PPOrderCostDifferenceDistributor
 		utils.saveCurrentCost(currentCost);
 	}
 
-	@Nullable
-	private CostAmount getResidualCostForOrderOrNull(
+	private boolean hasAnyResidualCostForOrder(
 			@NonNull final PPOrderId orderId,
 			@NonNull final AcctSchemaId acctSchemaId)
 	{
@@ -367,7 +380,7 @@ public class PPOrderCostDifferenceDistributor
 		final CostingMethod costingMethod = acctSchema.getCosting().getCostingMethod();
 		final CostElementId materialCostElementId = getMaterialCostElementId(costingMethod);
 
-		return ppOrderCostsService.getByOrderId(orderId).getResidualCost(acctSchemaId, materialCostElementId);
+		return ppOrderCostsService.getByOrderId(orderId).hasAnyResidualCost(acctSchemaId, materialCostElementId);
 	}
 
 	private CostElementId getMaterialCostElementId(@NonNull final CostingMethod costingMethod)

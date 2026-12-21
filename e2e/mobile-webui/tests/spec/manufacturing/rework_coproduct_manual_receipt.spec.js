@@ -9,7 +9,8 @@ import { MaterialReceiptLineScreen } from '../../utils/screens/manufacturing/rec
 
 // A rework co-product line (negative quantity, kg) is received by hand in the mobile manufacturing job, and the job is finished.
 // What the finish books depends on the received rework quantity and on whether the finished good already has a current cost:
-// the cost difference distribution only runs when the finished good has a residual to distribute.
+// the cost difference distribution (cost collector type CostDifferenceDistribution) is created when the finished good or the rework has a cost remainder
+// (an amount in CHF, no quantity) that is not 0.
 
 // production costing method is MovingAverageInvoice
 const COSTING_METHOD_MOVING_AVERAGE_INVOICE = 'M';
@@ -140,7 +141,7 @@ const runFlow = async ({ fgCost, reworkKg, expectation }) => {
     });
     await test.step('Check the cost collectors, the WIP account and the current costs', async () => {
         await Backend.expect({
-            title: 'Finished: the rework is booked as a mix variance, the cost difference is distributed only when the finished good has a residual',
+            title: 'Finished: the rework is booked as a mix variance, the cost difference is distributed when the finished good or the rework has a cost remainder',
             manufacturings: {
                 [jobId]: {
                     waitUntilPostedSeconds: 60,
