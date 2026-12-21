@@ -93,6 +93,7 @@ import org.compiere.model.I_M_Product;
 import org.compiere.model.I_S_Resource;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
+import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.IPPOrderBL;
 import org.eevolution.api.PPOrderCreateRequest;
@@ -988,5 +989,83 @@ public class PP_Order_StepDef
 	{
 		final I_PP_Order ppOrder = ppOrderTable.get(ppOrderIdentifier);
 		InterfaceWrapperHelper.delete(ppOrder);
+	}
+
+	/** Looks the order line of the given order and product up fresh from the DB. */
+	private I_PP_Order_BOMLine retrieveOrderBOMLineFresh(@NonNull final String ppOrderIdentifier, @NonNull final String productIdentifier)
+	{
+		final I_PP_Order ppOrder = ppOrderTable.get(ppOrderIdentifier);
+		final I_M_Product product = productTable.get(productIdentifier);
+
+		final I_PP_Order_BOMLine bomLine = queryBL.createQueryBuilder(I_PP_Order_BOMLine.class)
+				.addEqualsFilter(I_PP_Order_BOMLine.COLUMNNAME_PP_Order_ID, ppOrder.getPP_Order_ID())
+				.addEqualsFilter(I_PP_Order_BOMLine.COLUMNNAME_M_Product_ID, product.getM_Product_ID())
+				.create()
+				.firstOnlyNotNull(I_PP_Order_BOMLine.class);
+
+		InterfaceWrapperHelper.refresh(bomLine);
+		return bomLine;
+	}
+
+	/**
+	 * Looks the order line up fresh from the DB: the order lines are re-created when the order is re-pointed to another BOM version.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And the PP_Order_BOMLine of PP_Order ppOrder for product reworkProd has IssueMethod ReceiveAsIssued
+	 * </pre>
+	 */
+	@And("^the PP_Order_BOMLine of PP_Order (.*) for product (.*) has IssueMethod (.*)$")
+	public void order_bomLine_has_issueMethod(
+			@NonNull final String ppOrderIdentifier,
+			@NonNull final String productIdentifier,
+			@NonNull final String expectedIssueMethod)
+	{
+		final I_PP_Order_BOMLine bomLine = retrieveOrderBOMLineFresh(ppOrderIdentifier, productIdentifier);
+		assertThat(BOMComponentIssueMethod.ofNullableCode(bomLine.getIssueMethod()))
+				.as("PP_Order_BOMLine.IssueMethod of the line for %s of %s", productIdentifier, ppOrderIdentifier)
+				.isEqualTo(PP_Product_Bom_StepDef.parseIssueMethod(expectedIssueMethod));
+	}
+
+	/**
+	 * Looks the order line up fresh from the DB and asserts its ComponentType.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And the PP_Order_BOMLine of PP_Order ppOrder for product reworkProd has ComponentType CP
+	 * </pre>
+	 */
+	@And("^the PP_Order_BOMLine of PP_Order (.*) for product (.*) has ComponentType (.*)$")
+	public void order_bomLine_has_componentType(
+			@NonNull final String ppOrderIdentifier,
+			@NonNull final String productIdentifier,
+			@NonNull final String expectedComponentType)
+	{
+		final I_PP_Order_BOMLine bomLine = retrieveOrderBOMLineFresh(ppOrderIdentifier, productIdentifier);
+		assertThat(bomLine.getComponentType())
+				.as("PP_Order_BOMLine.ComponentType of the line for %s of %s", productIdentifier, ppOrderIdentifier)
+				.isEqualTo(BOMComponentType.ofCode(expectedComponentType).getCode());
+	}
+
+	/**
+	 * The received (negative) or issued quantity the WebUI shows on the order BOM line.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -20
+	 * </pre>
+	 */
+	@And("^the PP_Order_BOMLine (.*) has QtyDeliveredActual (.*)$")
+	public void bom_line_has_qtyDeliveredActual(@NonNull final String bomLineIdentifier, @NonNull final String expectedQty)
+	{
+		final I_PP_Order_BOMLine bomLine = ppOrderBomLineTable.get(bomLineIdentifier);
+		InterfaceWrapperHelper.refresh(bomLine);
+
+		assertThat(bomLine.getQtyDeliveredActual())
+				.as("PP_Order_BOMLine.QtyDeliveredActual of %s", bomLineIdentifier)
+				.isEqualByComparingTo(new BigDecimal(expectedQty));
 	}
 }

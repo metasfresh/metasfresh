@@ -60,6 +60,12 @@ public class ReceiveAsIssuedLine
 		return qtyPerFinishedGood.getUomId();
 	}
 
+	/** false for a line without quantity: it has nothing to receive and nothing to convert */
+	public boolean hasQtyPerFinishedGood()
+	{
+		return !qtyPerFinishedGood.isZero();
+	}
+
 	/** a co-/by-product line with issue method "Receive as issued" */
 	public boolean isReceiveAsIssuedCoProduct()
 	{

@@ -24,6 +24,7 @@ package de.metas.cucumber.stepdefs;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableSet;
 import de.metas.JsonObjectMapperHolder;
 import de.metas.cucumber.stepdefs.order.C_Order_StepDefData;
 import de.metas.cucumber.stepdefs.resourcetype.S_ResourceType_StepDefData;
@@ -45,10 +46,14 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_AD_Column;
+import org.compiere.model.I_AD_Field;
+import org.compiere.model.I_AD_Tab;
+import org.compiere.model.I_AD_UI_Element;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_S_ResourceType;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static de.metas.cucumber.stepdefs.StepDefConstants.TABLECOLUMN_IDENTIFIER;
@@ -283,5 +288,49 @@ public class AD_Column_StepDef
 		InterfaceWrapperHelper.refresh(resourceType);
 
 		return customColumnService.getCustomColumnsJsonValues(InterfaceWrapperHelper.getPO(resourceType)).toMap();
+	}
+
+	/**
+	 * Asserts that the given column is laid out in a window tab (so the WebUI can show it): an active AD_Field of the column on an active AD_Tab of the table,
+	 * displayed in the AD_Field and laid out by an active, displayed AD_UI_Element (for a section-backed tab the AD_UI_Element decides, not the AD_Field).
+	 * Cucumber does not render the WebUI and the step checks no particular window (any active tab of the table); it checks the metadata only.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And the column PP_Order_BOMLine.QtyDeliveredActual is laid out in a window tab
+	 * </pre>
+	 */
+	@And("^the column (\\w+)\\.(\\w+) is laid out in a window tab$")
+	public void column_is_laid_out_in_window_tab(@NonNull final String tableName, @NonNull final String columnName)
+	{
+		final AdTableId tableId = AdTableId.ofRepoId(tableDAO.retrieveTableId(tableName));
+
+		final List<I_AD_Field> fields = queryBL.createQueryBuilder(I_AD_Field.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_AD_Field.COLUMNNAME_IsDisplayed, true)
+				.addInSubQueryFilter(I_AD_Field.COLUMNNAME_AD_Column_ID, I_AD_Column.COLUMNNAME_AD_Column_ID,
+						queryBL.createQueryBuilder(I_AD_Column.class)
+								.addOnlyActiveRecordsFilter()
+								.addEqualsFilter(I_AD_Column.COLUMNNAME_AD_Table_ID, tableId)
+								.addEqualsFilter(I_AD_Column.COLUMNNAME_ColumnName, columnName)
+								.create())
+				.addInSubQueryFilter(I_AD_Field.COLUMNNAME_AD_Tab_ID, I_AD_Tab.COLUMNNAME_AD_Tab_ID,
+						queryBL.createQueryBuilder(I_AD_Tab.class)
+								.addOnlyActiveRecordsFilter()
+								.addEqualsFilter(I_AD_Tab.COLUMNNAME_AD_Table_ID, tableId)
+								.create())
+				.create()
+				.list();
+		assertThat(fields).as("displayed AD_Field of %s.%s on an active AD_Tab", tableName, columnName).isNotEmpty();
+
+		final ImmutableSet<Integer> fieldIds = fields.stream().map(I_AD_Field::getAD_Field_ID).collect(ImmutableSet.toImmutableSet());
+		final boolean laidOut = queryBL.createQueryBuilder(I_AD_UI_Element.class)
+				.addOnlyActiveRecordsFilter()
+				.addInArrayFilter(I_AD_UI_Element.COLUMNNAME_AD_Field_ID, fieldIds)
+				.addEqualsFilter(I_AD_UI_Element.COLUMNNAME_IsDisplayed, true)
+				.create()
+				.anyMatch();
+		assertThat(laidOut).as("active, displayed AD_UI_Element of the AD_Field of %s.%s", tableName, columnName).isTrue();
 	}
 }
