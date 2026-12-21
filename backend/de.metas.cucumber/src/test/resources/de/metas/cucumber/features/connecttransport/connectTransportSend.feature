@@ -47,10 +47,6 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier  | C_BPartner_ID.Identifier | OPT.IsBillToDefault | OPT.IsShipToDefault |
       | location    | customer                 | true                | true                |
       | dayLocation | dayCustomer              | true                | true                |
-    And update C_BPartner_Location:
-      | C_BPartner_Location_ID | IsCT_DeliveryAllowed | CT_TourType |
-      | location               | Y                    | N           |
-      | dayLocation            | Y                    | T           |
 
     And metasfresh contains M_Warehouse:
       | Identifier | CarrierPlaceId |
@@ -62,10 +58,23 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And update M_Shipper:
       | Identifier | ShipperGateway   | OrderTransmissionStartTime | OrderCutOffTime |
       | ctShipper  | connecttransport | 06:30                      | 14:30           |
+    # the run tours of Connect-Transport (their tour instances are the runs) and the customer tours of the tour master: an address is sent in
+    # the runs of the tour type of its customer tours, on their weekdays
     And metasfresh contains M_Tours:
-      | Identifier | TourType |
-      | nightTour  | N        |
-      | dayTour    | T        |
+      | Identifier        | TourType |
+      | nightTour         | N        |
+      | dayTour           | T        |
+      | customerNightTour | N        |
+      | customerDayTour   | T        |
+    And CT: the run tours are nightTour (Nachttour) and dayTour (Tagtour)
+    And metasfresh contains M_TourVersions:
+      | Identifier          | M_Tour_ID         | ValidFrom  | IsWeekly | OnMonday | OnTuesday | OnWednesday | OnThursday | OnFriday | OnSaturday | OnSunday |
+      | customerNightTourV  | customerNightTour | 2000-01-01 | Y        | Y        | Y         | Y           | Y          | Y        | Y          | Y        |
+      | customerDayTourV    | customerDayTour   | 2000-01-01 | Y        | Y        | Y         | Y           | Y          | Y        | Y          | Y        |
+    And metasfresh contains M_TourVersionLines:
+      | M_TourVersion_ID   | C_BPartner_Location_ID | IsToBeFetched | SeqNo |
+      | customerNightTourV | location               | N             | 10    |
+      | customerDayTourV   | dayLocation            | N             | 10    |
     # a run sends only what is available for delivery: tyreA and tyreB are in stock at the depot, tyreC is not
     And metasfresh contains M_Inventories:
       | Identifier | M_Warehouse_ID | MovementDate |
@@ -215,9 +224,9 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And metasfresh contains C_BPartner_Locations:
       | Identifier    | C_BPartner_ID.Identifier | GLN           | OPT.IsBillToDefault | OPT.IsShipToDefault |
       | otherLocation | customer                 | 4000000000011 | false               | false               |
-    And update C_BPartner_Location:
-      | C_BPartner_Location_ID | IsCT_DeliveryAllowed | CT_TourType |
-      | otherLocation          | Y                    | N           |
+    And metasfresh contains M_TourVersionLines:
+      | M_TourVersion_ID   | C_BPartner_Location_ID | IsToBeFetched | SeqNo |
+      | customerNightTourV | otherLocation          | N             | 20    |
 
     When CT: the scheduler ticks at 2026-11-23T07:35
     Then CT: the new sends are:
@@ -852,41 +861,63 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | schedule_order3       | N           |
 
   @Id:S34380_TC11
-  Scenario: Delivery days of the customer decide whether its order is in a run
-  _Given customer Mon/Wed/Fri (Nachttour), a Tagtour customer with Tuesday only, and a customer without delivery days
-  _When the runs of Monday, Tuesday, Thursday and Friday are sent
-  _Then Thursday's run lacks the Mon/Wed/Fri customer, Friday's has it; the Tagtour customer is in Monday's run (delivery Tuesday) and not in Tuesday's; the customer without rows is in every run it is due
+  Scenario: The weekdays of the customer tours decide whether an order is in a run; a customer tour without weekdays holds its orders back
+  _Given customer tours: Nachttour Mon/Wed/Fri, Tagtour Tuesday only, Nachttour every day and Nachttour without weekdays, one customer address on each
+  _When the runs of Monday, Tuesday, Thursday and Friday are sent, Friday's also finally
+  _Then Thursday's run lacks the Mon/Wed/Fri address, Friday's has it; the Tagtour address is in Monday's run (delivery Tuesday) and not in Tuesday's; the every-day address is in every run it is due; the address on the tour without weekdays is in no run and not reported
     Given metasfresh contains C_BPartners without locations:
-      | Identifier  | IsCustomer | M_PricingSystem_ID |
-      | anyCustomer | Y          | ps                 |
+      | Identifier    | IsCustomer | M_PricingSystem_ID |
+      | mwfCustomer   | Y          | ps                 |
+      | tueCustomer   | Y          | ps                 |
+      | anyCustomer   | Y          | ps                 |
+      | noDayCustomer | Y          | ps                 |
     And metasfresh contains C_BPartner_Locations:
-      | Identifier  | C_BPartner_ID.Identifier | OPT.IsBillToDefault | OPT.IsShipToDefault |
-      | anyLocation | anyCustomer              | true                | true                |
-    And update C_BPartner_Location:
-      | C_BPartner_Location_ID | IsCT_DeliveryAllowed | CT_TourType |
-      | anyLocation            | Y                    | N           |
-    And CT: the delivery days of customer customer are Monday, Wednesday, Friday
-    And CT: the delivery days of customer dayCustomer are Tuesday
+      | Identifier    | C_BPartner_ID.Identifier | OPT.IsBillToDefault | OPT.IsShipToDefault |
+      | mwfLocation   | mwfCustomer              | true                | true                |
+      | tueLocation   | tueCustomer              | true                | true                |
+      | anyLocation   | anyCustomer              | true                | true                |
+      | noDayLocation | noDayCustomer            | true                | true                |
+    And metasfresh contains M_Tours:
+      | Identifier | TourType |
+      | mwfTour    | N        |
+      | tueTour    | T        |
+      | noDayTour  | N        |
+    And metasfresh contains M_TourVersions:
+      | Identifier          | M_Tour_ID         | ValidFrom  | IsWeekly | OnMonday | OnTuesday | OnWednesday | OnThursday | OnFriday | OnSaturday | OnSunday |
+      | mwfTourV            | mwfTour           | 2026-01-01 | Y        | Y        | N         | Y           | N          | Y        | N          | N        |
+      | tueTourV            | tueTour           | 2026-01-01 | Y        | N        | Y         | N           | N          | N        | N          | N        |
+      | noDayTourV          | noDayTour         | 2026-01-01 | Y        | N        | N         | N           | N          | N        | N          | N        |
+    And metasfresh contains M_TourVersionLines:
+      | M_TourVersion_ID   | C_BPartner_Location_ID | IsToBeFetched | SeqNo |
+      | mwfTourV           | mwfLocation            | N             | 10    |
+      | tueTourV           | tueLocation            | N             | 10    |
+      | customerNightTourV | anyLocation            | N             | 30    |
+      | noDayTourV         | noDayLocation          | N             | 10    |
     And metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
-      | orderMWF   | true    | customer                 | 2026-11-20  | location                              | depot                         |
-      | orderTue   | true    | dayCustomer              | 2026-11-20  | dayLocation                           | depot                         |
+      | orderMWF   | true    | mwfCustomer              | 2026-11-20  | mwfLocation                           | depot                         |
+      | orderTue   | true    | tueCustomer              | 2026-11-20  | tueLocation                           | depot                         |
       | orderAny   | true    | anyCustomer              | 2026-11-20  | anyLocation                           | depot                         |
+      | orderNoDay | true    | noDayCustomer            | 2026-11-20  | noDayLocation                         | depot                         |
     And metasfresh contains C_OrderLines:
-      | Identifier    | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
-      | line_orderMWF | orderMWF              | tyreA                   | 4          | 2026-11-27       | depot                         | ctShipper                   |
-      | line_orderTue | orderTue              | tyreA                   | 3          | 2026-11-23       | depot                         | ctShipper                   |
-      | line_orderAny | orderAny              | tyreB                   | 2          | 2026-11-27       | depot                         | ctShipper                   |
+      | Identifier      | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_orderMWF   | orderMWF              | tyreA                   | 4          | 2026-11-27       | depot                         | ctShipper                   |
+      | line_orderTue   | orderTue              | tyreA                   | 3          | 2026-11-23       | depot                         | ctShipper                   |
+      | line_orderAny   | orderAny              | tyreB                   | 2          | 2026-11-27       | depot                         | ctShipper                   |
+      | line_orderNoDay | orderNoDay            | tyreB                   | 1          | 2026-11-23       | depot                         | ctShipper                   |
     And the order identified by orderMWF is completed
     And the order identified by orderTue is completed
     And the order identified by orderAny is completed
+    And the order identified by orderNoDay is completed
     And after not more than 30s, M_ShipmentSchedules are found:
-      | Identifier        | C_OrderLine_ID.Identifier | IsToRecompute |
-      | schedule_orderMWF | line_orderMWF             | N             |
-      | schedule_orderTue | line_orderTue             | N             |
-      | schedule_orderAny | line_orderAny             | N             |
+      | Identifier          | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_orderMWF   | line_orderMWF             | N             |
+      | schedule_orderTue   | line_orderTue             | N             |
+      | schedule_orderAny   | line_orderAny             | N             |
+      | schedule_orderNoDay | line_orderNoDay           | N             |
 
-    # Monday: Tagtour delivery is Tuesday; the Nachttour orders are dated Friday (arrival morning of Thursday's run), so not yet due
+    # Monday: Tagtour delivery is Tuesday; the Nachttour orders of the Mon/Wed/Fri and the every-day address are dated Friday (arrival
+    # morning of Thursday's run), so not yet due; the order of the address on the tour without weekdays is due but held back
     When CT: the scheduler ticks at 2026-11-23T07:35
     Then CT: the new sends are:
       | Identifier | CT_TourType | CT_StopCount |
@@ -894,16 +925,16 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | mondayT    | T           | 1            |
     And CT: the outbound JSON of send "mondayT" has stops:
       | stopKey                          | C_Order_ID |
-      | 20261123-T-dayLocation-D-0-55500 | orderTue   |
+      | 20261123-T-tueLocation-D-0-55500 | orderTue   |
 
-    # Tuesday: Tagtour delivery is Wednesday - not a day of the Tagtour customer
+    # Tuesday: Tagtour delivery is Wednesday - not a day of the Tagtour customer tour
     When CT: the scheduler ticks at 2026-11-24T07:35
     Then CT: the new sends are:
       | Identifier | CT_TourType | CT_StopCount |
       | tuesdayN   | N           | 0            |
       | tuesdayT   | T           | 0            |
 
-    # Thursday: the Mon/Wed/Fri customer is not scheduled, the customer without delivery days is
+    # Thursday: the Mon/Wed/Fri tour does not run, the every-day tour does
     When CT: the scheduler ticks at 2026-11-26T07:35
     Then CT: the new sends are:
       | Identifier | CT_TourType | CT_StopCount |
@@ -913,12 +944,23 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | stopKey                          | C_Order_ID |
       | 20261126-N-anyLocation-D-0-55500 | orderAny   |
 
-    # Friday: now the Mon/Wed/Fri customer is in the run
+    # Friday: now the Mon/Wed/Fri address is in the run; the address on the tour without weekdays is still held back, also by the final
+    # send, which does not report it (a tour without weekdays holds its orders back on purpose)
     When CT: the scheduler ticks at 2026-11-27T07:35
     Then CT: the new sends are:
       | Identifier | CT_TourType | CT_StopCount |
       | fridayN    | N           | 2            |
       | fridayT    | T           | 0            |
+    And CT: the outbound JSON of send "fridayN" has stops:
+      | stopKey                          | C_Order_ID |
+      | 20261127-N-mwfLocation-D-0-55500 | orderMWF   |
+      | 20261127-N-anyLocation-D-0-55500 | orderAny   |
+    When CT: the scheduler ticks at 2026-11-27T14:40
+    Then CT: the new sends are:
+      | Identifier   | CT_TourType | IsCT_Final | CT_StopCount |
+      | fridayFinalN | N           | Y          | 2            |
+      | fridayFinalT | T           | Y          | 0            |
+    And CT: 0 notifications contain "{order:orderNoDay}"
 
   @Id:S34380_TC12
   Scenario: Tagtour run on a Friday is keyed on Friday and delivers on Monday
@@ -1008,23 +1050,20 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | planningD              | Y              | D         |
 
   @Id:S34380_TC14
-  Scenario: Selection of a run: other shipper, blocked address, delivery stop, future and out-of-stock orders are out; overdue orders are in
+  Scenario: Selection of a run: other shipper, address on no customer tour, delivery stop, future and out-of-stock orders are out; overdue orders are in
   _Given 7 open orders of Connect-Transport and other shippers / addresses, one of them for a product without stock at the depot
   _When the final send runs
-  _Then only the due orders of allowed addresses with stock are sent, the order of the blocked address is reported as not sendable, the order without stock is not reported
+  _Then only the due orders of addresses on a customer tour with stock are sent, the order of the address on no customer tour is reported by the final send of each run, the order without stock is not reported
     Given metasfresh contains C_BPartner_Locations:
       | Identifier      | C_BPartner_ID.Identifier | GLN           | OPT.IsBillToDefault | OPT.IsShipToDefault |
-      | blockedLocation | customer                 | 4000000000028 | false               | false               |
-    And update C_BPartner_Location:
-      | C_BPartner_Location_ID | IsCT_DeliveryAllowed | CT_TourType |
-      | blockedLocation        | N                    | N           |
+      | noTourLocation  | customer                 | 4000000000028 | false               | false               |
     And metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
       | oSent      | true    | customer                 | 2026-11-20  | location                              | depot                         |
       | oOverdue   | true    | customer                 | 2026-11-20  | location                              | depot                         |
       | oFuture    | true    | customer                 | 2026-11-20  | location                              | depot                         |
       | oOther     | true    | customer                 | 2026-11-20  | location                              | depot                         |
-      | oBlocked   | true    | customer                 | 2026-11-20  | blockedLocation                       | depot                         |
+      | oNoTour   | true    | customer                 | 2026-11-20  | noTourLocation                        | depot                         |
       | oStop      | true    | customer                 | 2026-11-20  | location                              | depot                         |
       | oNoStock   | true    | customer                 | 2026-11-20  | location                              | depot                         |
     And metasfresh contains C_OrderLines:
@@ -1033,14 +1072,14 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | line_oOverdue | oOverdue              | tyreB                   | 2          | 2026-11-20       | depot                         | ctShipper                   |
       | line_oFuture  | oFuture               | tyreA                   | 1          | 2026-11-30       | depot                         | ctShipper                   |
       | line_oOther   | oOther                | tyreA                   | 1          | 2026-11-23       | depot                         | otherShipper                |
-      | line_oBlocked | oBlocked              | tyreA                   | 1          | 2026-11-23       | depot                         | ctShipper                   |
+      | line_oNoTour | oNoTour              | tyreA                   | 1          | 2026-11-23       | depot                         | ctShipper                   |
       | line_oStop    | oStop                 | tyreA                   | 1          | 2026-11-23       | depot                         | ctShipper                   |
       | line_oNoStock | oNoStock              | tyreC                   | 1          | 2026-11-23       | depot                         | ctShipper                   |
     And the order identified by oSent is completed
     And the order identified by oOverdue is completed
     And the order identified by oFuture is completed
     And the order identified by oOther is completed
-    And the order identified by oBlocked is completed
+    And the order identified by oNoTour is completed
     And the order identified by oStop is completed
     And the order identified by oNoStock is completed
     And after not more than 30s, M_ShipmentSchedules are found:
@@ -1049,7 +1088,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | schedule_oOverdue | line_oOverdue             | N             |
       | schedule_oFuture  | line_oFuture              | N             |
       | schedule_oOther   | line_oOther               | N             |
-      | schedule_oBlocked | line_oBlocked             | N             |
+      | schedule_oNoTour | line_oNoTour             | N             |
       | schedule_oStop    | line_oStop                | N             |
       | schedule_oNoStock | line_oNoStock             | N             |
     And update shipment schedules
@@ -1064,7 +1103,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: the outbound JSON of send "finalN" has stops:
       | stopKey                       | weightKg | space | itemCount | C_Order_ID     |
       | 20261123-N-location-D-0-55500 | 72.42    | 6     | 2         | oSent,oOverdue |
-    And CT: 1 notification contains "not sendable, delivery address not allowed for Connect-Transport: orders {order:oBlocked}"
+    # an address on no customer tour (and an order without tour type) belongs to no run: the final send of each run reports it
+    And CT: 2 notifications contain "the delivery address is on no tour with a tour type: orders {order:oNoTour}"
     And CT: 0 notifications contain "{order:oNoStock}"
 
   @Id:S34380_TC15

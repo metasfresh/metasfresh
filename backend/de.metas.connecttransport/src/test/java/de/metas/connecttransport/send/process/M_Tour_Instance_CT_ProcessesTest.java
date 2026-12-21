@@ -5,10 +5,15 @@ import de.metas.connecttransport.send.CTFinalSendNow;
 import de.metas.connecttransport.send.CTRunCalendar;
 import de.metas.connecttransport.send.CTSendService;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
+import de.metas.connecttransport.send.CTTourType;
+import de.metas.organization.OrgId;
+import de.metas.util.Services;
 import de.metas.process.IProcessPreconditionsContext;
 import de.metas.process.ProcessPreconditionsResolution;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import org.adempiere.service.ClientId;
+import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.SpringContextHolder;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,12 +67,29 @@ public class M_Tour_Instance_CT_ProcessesTest
 		assertThat(resolution.isInternal()).as("hidden, not shown disabled").isTrue();
 	}
 
+	/** An ordinary tour with a tour type is not a Connect-Transport run tour: the CT processes are not offered on its instances. */
+	@Test
+	public void sendFinalNow_notOfferedOnAnOrdinaryTourWithATourType()
+	{
+		final I_M_Tour ordinaryTour = newInstance(I_M_Tour.class);
+		ordinaryTour.setTourType(X_CT_Send.CT_TOURTYPE_Night);
+		saveRecord(ordinaryTour);
+		nonCTTourInstance.setM_Tour_ID(ordinaryTour.getM_Tour_ID());
+		saveRecord(nonCTTourInstance);
+
+		final ProcessPreconditionsResolution resolution = new M_Tour_Instance_CT_SendFinalNow().checkPreconditionsApplicable(context());
+
+		assertThat(resolution.isAccepted()).isFalse();
+		assertThat(resolution.getRejectReason().getDefaultValue()).contains(CTFinalSendNow.MSG_NotACTTourInstance.toAD_Message());
+	}
+
 	@Test
 	public void reUpload_notOfferedOnARunWithoutFinalSend()
 	{
 		final I_M_Tour ctTour = newInstance(I_M_Tour.class);
 		ctTour.setTourType(X_CT_Send.CT_TOURTYPE_Night);
 		saveRecord(ctTour);
+		Services.get(ISysConfigBL.class).setValue(CTTourInstanceRepository.getRunTourSysConfigName(CTTourType.NIGHT), ctTour.getM_Tour_ID(), ClientId.SYSTEM, OrgId.ANY);
 		nonCTTourInstance.setM_Tour_ID(ctTour.getM_Tour_ID()); // now a Connect-Transport run, not finally sent
 		saveRecord(nonCTTourInstance);
 

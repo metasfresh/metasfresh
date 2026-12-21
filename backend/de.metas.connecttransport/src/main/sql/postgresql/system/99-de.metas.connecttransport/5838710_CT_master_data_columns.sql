@@ -5,8 +5,7 @@
 --   C_BPartner_Location.DeliveryInfo (standing delivery note of the address; reuses the existing AD_Element DeliveryInfo 578126, as on C_Order),
 --   M_Warehouse.CarrierPlaceId (the warehouse as a place in the carrier system),
 --   C_OLCand/C_OrderLine.EndCustomerReference (ONE AD_Element shared by both),
--- plus the Connect-Transport-owned C_BPartner_Location.CT_TourType (integration state, EntityType de.metas.connecttransport, force-included)
--- and table CT_DepotTimeWindow. DeliveryInfo and EndCustomerReference are PersonalDataCategory P: free text that can carry names or number plates.
+-- plus the Connect-Transport table CT_DepotTimeWindow. DeliveryInfo and EndCustomerReference are PersonalDataCategory P: free text that can carry names or number plates.
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
 --   AD_MigrationScript 5838710
 --   AD_Element 585735
@@ -19,7 +18,6 @@
 --   AD_Element 585706
 --   AD_Ref_List 544423
 --   AD_Table 542663
---   AD_Column 593928
 --   AD_Column 593998
 --   AD_Column 593999
 --   AD_Column 594000
@@ -42,13 +40,15 @@
 --   AD_Column 593955
 
 -- 1. Physical objects (DDL first, before any row-DML)
-ALTER TABLE C_BPartner_Location ADD COLUMN CT_TourType CHAR(1);
 ALTER TABLE C_BPartner_Location ADD COLUMN DeliveryInfo VARCHAR(255);
 ALTER TABLE C_Order ADD COLUMN TourType CHAR(1);
 ALTER TABLE M_Warehouse ADD COLUMN CarrierPlaceId VARCHAR(20);
 ALTER TABLE M_Shipper ADD COLUMN OrderCutOffTime TIMESTAMP WITHOUT TIME ZONE;
 ALTER TABLE M_Shipper ADD COLUMN OrderTransmissionStartTime TIMESTAMP WITHOUT TIME ZONE;
 ALTER TABLE M_Tour ADD COLUMN TourType CHAR(1);
+-- list columns: <ColumnName>_Check per the AD ref-list convention (prefixed with the table name, like the other checks of this module)
+ALTER TABLE C_Order ADD CONSTRAINT C_Order_TourType_Check CHECK (TourType IN ('N','T'));
+ALTER TABLE M_Tour ADD CONSTRAINT M_Tour_TourType_Check CHECK (TourType IN ('N','T'));
 ALTER TABLE C_OLCand ADD COLUMN EndCustomerReference VARCHAR(255);
 ALTER TABLE C_OrderLine ADD COLUMN EndCustomerReference VARCHAR(255);
 
@@ -184,8 +184,6 @@ WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Ref_List_ID = 54442
   AND NOT EXISTS (SELECT 1 FROM AD_Ref_List_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Ref_List_ID = t.AD_Ref_List_ID);
 
 -- 4. AD_Column + AD_Column_Trl
-INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, AD_Table_ID, AD_Element_ID, ColumnName, AD_Reference_ID, AD_Reference_Value_ID, AD_Val_Rule_ID, FieldLength, IsKey, IsParent, IsMandatory, IsUpdateable, IsAlwaysUpdateable, IsIdentifier, SeqNo, IsSelectionColumn, IsTranslated, IsEncrypted, IsAllowLogging, DefaultValue, EntityType, PersonalDataCategory, Version, IsForceIncludeInGeneratedModel)
-VALUES (593928 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-06 11:00:58','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-06 11:00:58','YYYY-MM-DD HH24:MI:SS'), 100, 293, 585666, 'CT_TourType', 17, 542170, NULL, 1, 'N', 'N', 'N', 'Y', 'N', 'N', NULL, 'N', 'N', 'N', 'Y', NULL, 'de.metas.connecttransport', 'NP', 0, 'Y');
 INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, AD_Table_ID, AD_Element_ID, ColumnName, AD_Reference_ID, AD_Reference_Value_ID, AD_Val_Rule_ID, FieldLength, IsKey, IsParent, IsMandatory, IsUpdateable, IsAlwaysUpdateable, IsIdentifier, SeqNo, IsSelectionColumn, IsTranslated, IsEncrypted, IsAllowLogging, DefaultValue, EntityType, PersonalDataCategory, Version)
 VALUES (594003 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-06 11:01:00','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-06 11:01:00','YYYY-MM-DD HH24:MI:SS'), 100, 293, 578126, 'DeliveryInfo', 10, NULL, NULL, 255, 'N', 'N', 'N', 'Y', 'N', 'N', NULL, 'N', 'N', 'N', 'Y', NULL, 'D', 'P', 0);
 INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, AD_Table_ID, AD_Element_ID, ColumnName, AD_Reference_ID, AD_Reference_Value_ID, AD_Val_Rule_ID, FieldLength, IsKey, IsParent, IsMandatory, IsUpdateable, IsAlwaysUpdateable, IsIdentifier, SeqNo, IsSelectionColumn, IsTranslated, IsEncrypted, IsAllowLogging, DefaultValue, EntityType, PersonalDataCategory, Version)
@@ -230,9 +228,9 @@ INSERT INTO AD_Column_Trl (AD_Language, AD_Column_ID, Name, IsTranslated, AD_Cli
 SELECT l.AD_Language, t.AD_Column_ID, t.ColumnName, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.Createdby, t.Updated, t.UpdatedBy, 'Y'
 FROM AD_Language l, AD_Column t
 WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Table_ID IN (190, 253, 259, 260, 293, 540244, 540294, 542663)
-  AND t.AD_Column_ID IN (593928, 594003, 594001, 594002, 593998, 593999, 594000, 594004, 594005, 593944, 593945, 593946, 593947, 593948, 593949, 593950, 593951, 593952, 593953, 593954, 593955)
+  AND t.AD_Column_ID IN (594003, 594001, 594002, 593998, 593999, 594000, 594004, 594005, 593944, 593945, 593946, 593947, 593948, 593949, 593950, 593951, 593952, 593953, 593954, 593955)
   AND NOT EXISTS (SELECT 1 FROM AD_Column_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Column_ID = t.AD_Column_ID);
 
 -- 5. Propagate element translations to the columns
 SELECT update_TRL_Tables_On_AD_Element_TRL_Update(x.AD_Element_ID)
-FROM (VALUES (578126), (585738), (585737), (585735), (585736), (585739), (585704), (585705), (585706), (585666)) AS x(AD_Element_ID);
+FROM (VALUES (578126), (585738), (585737), (585735), (585736), (585739), (585704), (585705), (585706)) AS x(AD_Element_ID);

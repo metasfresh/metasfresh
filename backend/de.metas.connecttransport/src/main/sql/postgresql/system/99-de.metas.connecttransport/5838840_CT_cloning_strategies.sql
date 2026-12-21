@@ -1,9 +1,9 @@
 -- Connect-Transport (CT): copy rules. Columns whose value must NOT follow a copied record get CloningStrategy 'SK' (Skip): the warehouse's
 -- place id in the carrier system (unique per warehouse) and the machine-set state of the CT interface (final-sent stamp, schedule lock,
 -- planning stop fields), not master data.
--- All other columns keep the default CloningStrategy (Auto => direct copy): BP location delivery info / CT delivery allowed / CT tour type,
--- order tour-type override, shipper order cut-off / transmission start; the child tables CT_DepotTimeWindow and CT_BPartner_DeliveryDay
--- follow their parent. Idempotent: columns already 'SK' (M_Warehouse.CarrierPlaceId, schedule lock) are re-set.
+-- All other columns keep the default CloningStrategy (Auto => direct copy): BP location delivery info, order tour-type override, shipper
+-- order cut-off / transmission start; the table CT_DepotTimeWindow. A copy of the Connect-Transport shipper loses its gateway in code
+-- (CTShipperCopyListener), not here: the core column M_Shipper.ShipperGateway is copied for every other gateway. Idempotent: columns already 'SK' (M_Warehouse.CarrierPlaceId, schedule lock) are re-set.
 -- No new AD rows, hence no AD_* IDs besides the file prefix:
 --   AD_MigrationScript 5838840 (file prefix, from the central ID server)
 

@@ -109,6 +109,17 @@ public class M_Tour_StepDef
 		tv.setM_Tour_ID(tour.getM_Tour_ID());
 		tv.setName(name);
 		row.getAsOptionalLocalDateTimestamp(I_M_TourVersion.COLUMNNAME_ValidFrom).ifPresent(tv::setValidFrom);
+		// frequency and weekdays (optional): the tour master of e.g. Connect-Transport's delivery weekdays
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_IsWeekly).ifPresent(tv::setIsWeekly);
+		row.getAsOptionalInt(I_M_TourVersion.COLUMNNAME_EveryWeek).ifPresent(tv::setEveryWeek);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_IsMonthly).ifPresent(tv::setIsMonthly);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_OnMonday).ifPresent(tv::setOnMonday);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_OnTuesday).ifPresent(tv::setOnTuesday);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_OnWednesday).ifPresent(tv::setOnWednesday);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_OnThursday).ifPresent(tv::setOnThursday);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_OnFriday).ifPresent(tv::setOnFriday);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_OnSaturday).ifPresent(tv::setOnSaturday);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_OnSunday).ifPresent(tv::setOnSunday);
 		saveRecord(tv);
 
 		row.getAsOptionalIdentifier().ifPresent(id -> tourVersionTable.putOrReplace(id, tv));

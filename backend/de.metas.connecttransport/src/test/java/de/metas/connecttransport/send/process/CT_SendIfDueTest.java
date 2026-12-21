@@ -10,6 +10,7 @@ import de.metas.connecttransport.send.CTRunCalendar;
 import de.metas.connecttransport.send.CTSendScheduler;
 import de.metas.connecttransport.send.CTSendService;
 import de.metas.connecttransport.send.CTTourType;
+import de.metas.connecttransport.send.CTUnscheduledShipperMonitor;
 import de.metas.i18n.IMsgBL;
 import de.metas.i18n.impl.PlainMsgBL;
 import de.metas.shipping.ShipperId;
@@ -47,7 +48,7 @@ public class CT_SendIfDueTest
 		final CTSendService sendService = Mockito.mock(CTSendService.class);
 		// the slot's sends go out in one file: the hourly send is superseded, the final one is created
 		Mockito.when(sendService.sendInOneFile(ImmutableList.of(hourly, finalSend))).thenReturn(new CTFileSendResult(1, 0));
-		SpringContextHolder.registerJUnitBean(CTSendScheduler.class, new CTSendScheduler(new ShipperRepository(), calendar, sendService, Mockito.mock(CTFinalSendDeadlineMonitor.class)));
+		SpringContextHolder.registerJUnitBean(CTSendScheduler.class, new CTSendScheduler(new ShipperRepository(), calendar, sendService, Mockito.mock(CTFinalSendDeadlineMonitor.class), Mockito.mock(CTUnscheduledShipperMonitor.class)));
 
 		final String summary = new CT_SendIfDue().doIt();
 
@@ -68,7 +69,7 @@ public class CT_SendIfDueTest
 			final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
 			Mockito.when(calendar.getDueSends(Mockito.any(), Mockito.any())).thenReturn(ImmutableList.of());
 			final CTFinalSendDeadlineMonitor deadlineMonitor = Mockito.mock(CTFinalSendDeadlineMonitor.class);
-			SpringContextHolder.registerJUnitBean(CTSendScheduler.class, new CTSendScheduler(new ShipperRepository(), calendar, Mockito.mock(CTSendService.class), deadlineMonitor));
+			SpringContextHolder.registerJUnitBean(CTSendScheduler.class, new CTSendScheduler(new ShipperRepository(), calendar, Mockito.mock(CTSendService.class), deadlineMonitor, Mockito.mock(CTUnscheduledShipperMonitor.class)));
 
 			new CT_SendIfDue().doIt();
 

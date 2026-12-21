@@ -11,7 +11,6 @@ import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.calendar.CalendarId;
-import de.metas.connecttransport.model.I_CT_BPartner_DeliveryDay;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentSchedulePA;
@@ -30,6 +29,10 @@ import de.metas.tourplanning.model.TourId;
 import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.lang.RepoIdAware;
+import de.metas.tourplanning.model.I_M_Tour;
+import de.metas.tourplanning.model.I_M_TourVersion;
+import de.metas.tourplanning.model.I_M_TourVersionLine;
+import java.util.ArrayList;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.persistence.TableModelLoader;
@@ -62,7 +65,7 @@ import java.util.Objects;
  * from a cache or only active records.
  * <p>
  * Repository Tables: M_Warehouse, M_Product_Category, C_Country, M_Shipper (read), AD_User (read: ship-to contacts), C_NonBusinessDay (read), CT_DepotTimeWindow (read),
- * CT_BPartner_DeliveryDay (read)
+ * M_Tour, M_TourVersion, M_TourVersionLine (read: the tour master of the delivery addresses)
  * Repository Cluster: CTMasterDataRepository, WarehouseRepository, WarehouseDAO, HUWarehouseDAO, ProductDAO, ShipperRepository, CiiMappingRepository, CTInvoiceEmailRepository
  */
 @Repository
@@ -144,6 +147,11 @@ public class CTMasterDataRepository
 	/**
 	 * The e-mail of each location's ship-to contact: an active contact ({@code AD_User}) of the location ({@code C_BPartner_Location_ID}) with
 	 * {@code IsShipToContact_Default = Y} and a non-blank e-mail; the one with the lowest {@code AD_User_ID} if there are several.
+	 * <p>
+	 * Deliberately narrower than the core lookup ({@code IBPartnerBL#retrieveContactOrNull} with {@code SHIP_TO_DEFAULT}), which falls back to
+	 * the partner's default ship-to contact of another location or of no location: the e-mail goes to Connect-Transport as the contact of
+	 * this one delivery stop, and a contact of another location (e.g. the head office for a branch) would receive the delivery notices of a
+	 * stop it has nothing to do with. Without a contact at the location, the stop is sent without e-mail.
 	 *
 	 * @return the e-mail by location; a location without such a contact is missing
 	 */
@@ -254,13 +262,45 @@ public class CTMasterDataRepository
 				.collect(ImmutableSet.toImmutableSet());
 	}
 
-	/** @return all active {@code CT_BPartner_DeliveryDay} rows */
+	/** @return the active tour version lines ({@code M_TourVersionLine}) of the given delivery addresses */
 	@NonNull
-	public List<I_CT_BPartner_DeliveryDay> getActiveBPartnerDeliveryDays()
+	public List<I_M_TourVersionLine> getActiveTourVersionLinesByLocationRepoIds(@NonNull final Collection<Integer> locationRepoIds)
 	{
-		return queryBL.createQueryBuilder(I_CT_BPartner_DeliveryDay.class)
-				.addOnlyActiveRecordsFilter()
-				.create()
-				.list();
+		return listActiveIn(I_M_TourVersionLine.class, I_M_TourVersionLine.COLUMNNAME_C_BPartner_Location_ID, locationRepoIds);
+	}
+
+	@NonNull
+	public List<I_M_TourVersion> getActiveTourVersionsByIds(@NonNull final Collection<Integer> tourVersionRepoIds)
+	{
+		return listActiveIn(I_M_TourVersion.class, I_M_TourVersion.COLUMNNAME_M_TourVersion_ID, tourVersionRepoIds);
+	}
+
+	/** @return all active versions of the given tours */
+	@NonNull
+	public List<I_M_TourVersion> getActiveTourVersionsByTourIds(@NonNull final Collection<TourId> tourIds)
+	{
+		return listActiveIn(I_M_TourVersion.class, I_M_TourVersion.COLUMNNAME_M_Tour_ID,
+				tourIds.stream().map(TourId::getRepoId).collect(ImmutableSet.toImmutableSet()));
+	}
+
+	@NonNull
+	public List<I_M_Tour> getActiveToursByIds(@NonNull final Collection<TourId> tourIds)
+	{
+		return listActiveIn(I_M_Tour.class, I_M_Tour.COLUMNNAME_M_Tour_ID,
+				tourIds.stream().map(TourId::getRepoId).collect(ImmutableSet.toImmutableSet()));
+	}
+
+	private <T> List<T> listActiveIn(final Class<T> modelClass, final String columnName, final Collection<Integer> repoIds)
+	{
+		final List<T> result = new ArrayList<>();
+		for (final List<Integer> chunk : Iterables.partition(ImmutableSet.copyOf(repoIds), MAX_IDS_PER_QUERY))
+		{
+			result.addAll(queryBL.createQueryBuilder(modelClass)
+					.addOnlyActiveRecordsFilter()
+					.addInArrayFilter(columnName, chunk)
+					.create()
+					.list(modelClass));
+		}
+		return result;
 	}
 }

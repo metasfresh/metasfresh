@@ -1,5 +1,6 @@
 package de.metas.connecttransport.reentry;
 
+import de.metas.connecttransport.CTRunTourTestHelper;
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
@@ -315,6 +316,7 @@ public class CTReEntryNightlyTest
 		final I_M_Tour dayTour = newInstance(I_M_Tour.class);
 		dayTour.setTourType(CTTourType.DAY.getCode());
 		saveRecord(dayTour);
+		CTRunTourTestHelper.configureRunTour(CTTourType.DAY, dayTour);
 		final I_M_Tour_Instance run = newInstance(I_M_Tour_Instance.class);
 		run.setM_Tour_ID(dayTour.getM_Tour_ID());
 		run.setDeliveryDate(TimeUtil.asTimestamp(X));

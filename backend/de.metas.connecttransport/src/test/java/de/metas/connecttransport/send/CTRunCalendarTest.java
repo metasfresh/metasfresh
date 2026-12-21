@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
 import org.adempiere.service.ClientId;
@@ -48,6 +49,7 @@ public class CTRunCalendarTest
 	private CTRunCalendar calendar;
 	private ShipperId shipperId;
 	private I_M_Shipper shipper;
+	private final java.util.Map<CTTourType, I_M_Tour> runTours = new java.util.EnumMap<>(CTTourType.class);
 
 	@BeforeEach
 	public void init()
@@ -409,9 +411,14 @@ public class CTRunCalendarTest
 
 	private void tourInstance(final CTTourType tourType, final LocalDate deliveryDate, final Instant finalSentAt)
 	{
-		final I_M_Tour tour = newInstance(I_M_Tour.class);
-		tour.setTourType(tourType.getCode());
-		saveRecord(tour);
+		// one run tour per tour type, as configured on an instance
+		final I_M_Tour tour = runTours.computeIfAbsent(tourType, type -> {
+			final I_M_Tour newTour = newInstance(I_M_Tour.class);
+			newTour.setTourType(type.getCode());
+			saveRecord(newTour);
+			CTRunTourTestHelper.configureRunTour(type, newTour);
+			return newTour;
+		});
 		final I_M_Tour_Instance ti = newInstance(I_M_Tour_Instance.class);
 		ti.setM_Tour_ID(tour.getM_Tour_ID());
 		ti.setDeliveryDate(TimeUtil.asTimestamp(deliveryDate));

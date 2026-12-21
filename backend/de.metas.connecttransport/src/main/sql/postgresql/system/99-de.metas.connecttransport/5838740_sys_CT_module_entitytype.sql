@@ -6,10 +6,10 @@
 
 UPDATE AD_Table
 SET EntityType = 'de.metas.connecttransport', Updated = TO_TIMESTAMP('2026-12-06 10:00:06','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE TableName IN ('CT_Send', 'CT_DepotTimeWindow', 'CT_BPartner_DeliveryDay')
+WHERE TableName IN ('CT_Send', 'CT_DepotTimeWindow')
 ;
 
 UPDATE AD_Column
 SET EntityType = 'de.metas.connecttransport', Updated = TO_TIMESTAMP('2026-12-06 10:00:07','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Table_ID IN (SELECT AD_Table_ID FROM AD_Table WHERE TableName IN ('CT_Send', 'CT_DepotTimeWindow', 'CT_BPartner_DeliveryDay'))
+WHERE AD_Table_ID IN (SELECT AD_Table_ID FROM AD_Table WHERE TableName IN ('CT_Send', 'CT_DepotTimeWindow'))
 ;

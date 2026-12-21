@@ -44,15 +44,17 @@ public class CTNotifier
 
 	public static final AdMessageKey MSG_UploadFailed = AdMessageKey.of("de.metas.connecttransport.UploadFailed");
 	public static final AdMessageKey MSG_FinalSendDeadlinePassed = AdMessageKey.of("de.metas.connecttransport.FinalSendDeadlinePassed");
-	public static final AdMessageKey MSG_RunNotSendable = AdMessageKey.of("de.metas.connecttransport.RunNotSendable");
 	public static final AdMessageKey MSG_WarehouseWithoutPlaceId = AdMessageKey.of("de.metas.connecttransport.WarehouseWithoutPlaceId");
 	public static final AdMessageKey MSG_OrdersWithoutTourType = AdMessageKey.of("de.metas.connecttransport.OrdersWithoutTourType");
+	public static final AdMessageKey MSG_OrdersOnToursOfBothTourTypes = AdMessageKey.of("de.metas.connecttransport.OrdersOnToursOfBothTourTypes");
+	public static final AdMessageKey MSG_OrdersOnTourWithUnsupportedFrequency = AdMessageKey.of("de.metas.connecttransport.OrdersOnTourWithUnsupportedFrequency");
 	public static final AdMessageKey MSG_NameTooLong = AdMessageKey.of("de.metas.connecttransport.NameTooLong");
 	public static final AdMessageKey MSG_AddressTooLong = AdMessageKey.of("de.metas.connecttransport.AddressTooLong");
 	public static final AdMessageKey MSG_OrdersRemainInCT = AdMessageKey.of("de.metas.connecttransport.OrdersRemainInCT");
 	public static final AdMessageKey MSG_OrdersReEntered = AdMessageKey.of("de.metas.connecttransport.OrdersReEntered");
 	public static final AdMessageKey MSG_ImportError = AdMessageKey.of("de.metas.connecttransport.ImportError");
 	public static final AdMessageKey MSG_FetchFailed = AdMessageKey.of("de.metas.connecttransport.FetchFailed");
+	public static final AdMessageKey MSG_ShipperWithoutOrderCutOffTime = AdMessageKey.of("de.metas.connecttransport.ShipperWithoutOrderCutOffTime");
 
 	/** A connect / auth failure repeats at every poll, so it notifies at most once per endpoint in this window. */
 	static final Duration FETCH_FAILED_NOTIFICATION_WINDOW = Duration.ofMinutes(60);
@@ -71,15 +73,28 @@ public class CTNotifier
 		report(text, TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()), MSG_UploadFailed, send.getDocumentNo(), send.getErrorMsg());
 	}
 
+	/** A Connect-Transport shipper without {@code OrderCutOffTime}: its orders are not transmitted on a schedule */
+	public void notifyShipperWithoutOrderCutOffTime(@NonNull final String shipperName)
+	{
+		report("Connect-Transport shipper " + shipperName + " has no order cut-off time: its orders are not transmitted to Connect-Transport", null,
+				MSG_ShipperWithoutOrderCutOffTime, shipperName);
+	}
+
 	public void notifyFinalSendDeadlinePassed(@NonNull final CTDueSend run)
 	{
 		report("Connect-Transport final send of run " + describe(run) + " has not succeeded before its deadline", null, MSG_FinalSendDeadlinePassed, describe(run));
 	}
 
-	public void notifyNotSendable(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
+	public void notifyOnToursOfBothTourTypes(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
 	{
-		report("Connect-Transport run " + describe(run) + ": not sendable, delivery address not allowed for Connect-Transport: orders " + join(orderNos), null,
-				MSG_RunNotSendable, describe(run), join(orderNos));
+		report("Connect-Transport run " + describe(run) + ": not sent, the delivery address is on tours of both tour types and the order has no tour type: orders " + join(orderNos), null,
+				MSG_OrdersOnToursOfBothTourTypes, describe(run), join(orderNos));
+	}
+
+	public void notifyOnTourWithUnsupportedFrequency(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
+	{
+		report("Connect-Transport run " + describe(run) + ": held back, the tour of the delivery address does not run every week: orders " + join(orderNos), null,
+				MSG_OrdersOnTourWithUnsupportedFrequency, describe(run), join(orderNos));
 	}
 
 	public void notifyWarehouseWithoutPlaceId(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
@@ -90,7 +105,7 @@ public class CTNotifier
 
 	public void notifyWithoutTourType(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
 	{
-		report("Connect-Transport run " + describe(run) + ": not sent, neither the order (TourType) nor the delivery address (CT_TourType) has a tour type: orders " + join(orderNos), null,
+		report("Connect-Transport run " + describe(run) + ": not sent, the order has no tour type and the delivery address is on no tour with a tour type: orders " + join(orderNos), null,
 				MSG_OrdersWithoutTourType, describe(run), join(orderNos));
 	}
 

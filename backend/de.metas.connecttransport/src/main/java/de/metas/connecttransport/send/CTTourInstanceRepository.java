@@ -6,19 +6,20 @@ import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourId;
 import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.Services;
+import org.adempiere.service.ISysConfigBL;
 import lombok.NonNull;
 import org.adempiere.ad.dao.ForUpdate;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
-import org.compiere.model.IQuery;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Repository;
 
 import javax.annotation.Nullable;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.util.Optional;
 import java.util.List;
 
 /**
@@ -34,7 +35,37 @@ public class CTTourInstanceRepository
 {
 	public static final AdMessageKey MSG_NoTourForTourType = AdMessageKey.of("de.metas.connecttransport.NoTourForTourType");
 
+	/** {@code M_Tour_ID} of the Connect-Transport run tour of the night tours; a tour is a run tour only if it is named here (not by its {@code TourType}) */
+	public static final String SYSCONFIG_RunTourId_Night = "de.metas.connecttransport.RunTourId.Night";
+	/** {@code M_Tour_ID} of the Connect-Transport run tour of the day tours */
+	public static final String SYSCONFIG_RunTourId_Day = "de.metas.connecttransport.RunTourId.Day";
+
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+
+	public static String getRunTourSysConfigName(@NonNull final CTTourType tourType)
+	{
+		return tourType.isNight() ? SYSCONFIG_RunTourId_Night : SYSCONFIG_RunTourId_Day;
+	}
+
+	/** @return the configured run tour of the tour type, if any ({@link #getRunTourSysConfigName}) */
+	public Optional<TourId> getRunTourId(@NonNull final CTTourType tourType)
+	{
+		return Optional.ofNullable(TourId.ofRepoIdOrNull(sysConfigBL.getIntValue(getRunTourSysConfigName(tourType), -1)));
+	}
+
+	/** @return the tour type whose run tour the given tour is; empty for every other tour, whatever its {@code TourType} */
+	public Optional<CTTourType> getRunTourType(@NonNull final TourId tourId)
+	{
+		for (final CTTourType tourType : CTTourType.values())
+		{
+			if (getRunTourId(tourType).filter(tourId::equals).isPresent())
+			{
+				return Optional.of(tourType);
+			}
+		}
+		return Optional.empty();
+	}
 
 	@NonNull
 	public I_M_Tour_Instance getById(@NonNull final TourInstanceId tourInstanceId)
@@ -84,20 +115,16 @@ public class CTTourInstanceRepository
 	}
 
 	/**
-	 * @return the run's tour instance: the one of the first active tour of the tour type (lowest {@code M_Tour_ID}); created for that tour if
+	 * @return the run's tour instance: the one of the configured run tour of the tour type ({@link #getRunTourId}); created for that tour if
 	 * it has none yet
-	 * @throws AdempiereException if no active tour has the tour type
+	 * @throws AdempiereException if no active run tour is configured for the tour type
 	 */
 	public I_M_Tour_Instance getOrCreateByRun(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
 	{
-		final I_M_Tour tour = toursOfType(tourType)
-				.orderBy(I_M_Tour.COLUMNNAME_M_Tour_ID)
-				.create()
-				.first(I_M_Tour.class);
-		if (tour == null)
-		{
-			throw new AdempiereException(MSG_NoTourForTourType, tourType.getCode());
-		}
+		final I_M_Tour tour = getRunTourId(tourType)
+				.map(this::getTourByIdOrNull)
+				.filter(I_M_Tour::isActive)
+				.orElseThrow(() -> new AdempiereException(MSG_NoTourForTourType, tourType.getCode(), getRunTourSysConfigName(tourType)));
 
 		final I_M_Tour_Instance existing = queryBL.createQueryBuilder(I_M_Tour_Instance.class)
 				.addOnlyActiveRecordsFilter()
@@ -133,22 +160,17 @@ public class CTTourInstanceRepository
 				.firstOnly(I_M_Tour_Instance.class);
 	}
 
+	/** the instances of the run tour of the tour type on the run date; none if no run tour is configured */
 	private IQueryBuilder<I_M_Tour_Instance> queryByRun(final LocalDate runDate, final CTTourType tourType)
 	{
-		final IQuery<I_M_Tour> toursOfType = toursOfType(tourType).create();
+		// -1 matches no tour: without a configured run tour the run has no instance
+		final int runTourRepoId = getRunTourId(tourType).map(TourId::getRepoId).orElse(-1);
 		return queryBL.createQueryBuilder(I_M_Tour_Instance.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_DeliveryDate, toRunDateTimestamp(runDate))
 				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_ShipperTransportation_ID, null)
-				.addInSubQueryFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_ID, I_M_Tour.COLUMNNAME_M_Tour_ID, toursOfType)
+				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_ID, runTourRepoId)
 				.orderBy(I_M_Tour_Instance.COLUMNNAME_M_Tour_Instance_ID);
-	}
-
-	private IQueryBuilder<I_M_Tour> toursOfType(final CTTourType tourType)
-	{
-		return queryBL.createQueryBuilder(I_M_Tour.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Tour.COLUMNNAME_TourType, tourType.getCode());
 	}
 
 	/** The tour instance of a run is keyed by the run date. */

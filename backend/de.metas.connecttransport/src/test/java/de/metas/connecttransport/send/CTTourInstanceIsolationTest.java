@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.tourplanning.api.ITourInstanceBL;
 import de.metas.tourplanning.model.I_M_DeliveryDay;
 import de.metas.tourplanning.model.I_M_DeliveryDay_Alloc;
@@ -41,6 +42,7 @@ public class CTTourInstanceIsolationTest
 		ctTour = newTour("CT night tour");
 		ctTour.setTourType("N");
 		saveRecord(ctTour);
+		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, ctTour);
 		otherTour = newTour("Other tour");
 
 		// shaped like CTSendService#findOrCreateTourInstance: keyed by the run date, no shipper transportation

@@ -8,17 +8,20 @@ import lombok.Value;
 /**
  * Result of {@link CTScheduleSelector#select(CTDueSend)}.
  *
- * @param selected            the schedules to send in the run
- * @param notSendableAddress       schedules that fail only because the delivery address is not allowed for Connect-Transport
- * @param warehouseWithoutPlaceId  schedules that are due but not sent because their warehouse has no {@code M_Warehouse.CarrierPlaceId} (depot code)
- * @param withoutTourType          schedules that are due but not sent because neither the order ({@code TourType}) nor the delivery
- *                                 address ({@code CT_TourType}) has a tour type, so they belong to no run
+ * @param selected                  the schedules to send in the run
+ * @param onToursOfBothTourTypes    schedules that are due but not sent because the order has no {@code TourType} and the delivery address is on
+ *                                  tours of both tour types, so their run is not known
+ * @param warehouseWithoutPlaceId   schedules that are due but not sent because their warehouse has no {@code M_Warehouse.CarrierPlaceId} (depot code)
+ * @param withoutTourType           schedules that are due but not sent because the order has no {@code TourType} and the delivery address is on
+ *                                  no tour with a tour type, so they belong to no run
+ * @param unsupportedTourFrequency  schedules of the run held back because the tours of the run's type with their address do not run every week
  */
 @Value
 public class CTSelection
 {
 	@NonNull ImmutableList<CTScheduleLine> selected;
-	@NonNull ImmutableList<ShipmentScheduleId> notSendableAddress;
+	@NonNull ImmutableList<ShipmentScheduleId> onToursOfBothTourTypes;
 	@NonNull ImmutableList<ShipmentScheduleId> warehouseWithoutPlaceId;
 	@NonNull ImmutableList<ShipmentScheduleId> withoutTourType;
+	@NonNull ImmutableList<ShipmentScheduleId> unsupportedTourFrequency;
 }

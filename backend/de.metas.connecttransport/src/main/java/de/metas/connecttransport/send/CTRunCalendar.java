@@ -153,6 +153,12 @@ public class CTRunCalendar
 		}
 	}
 
+	/** @return {@code false} if the shipper has no {@code OrderCutOffTime}: nothing is ever due for it */
+	public boolean isScheduled(@NonNull final ShipperId shipperId)
+	{
+		return loadShipper(shipperId).getOrderCutOffTime() != null;
+	}
+
 	/** @return the run date of {@code now}: the local date in the shipper's org time zone */
 	public LocalDate getRunDate(@NonNull final Instant now, @NonNull final ShipperId shipperId)
 	{

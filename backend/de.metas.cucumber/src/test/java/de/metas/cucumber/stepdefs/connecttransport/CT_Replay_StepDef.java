@@ -11,6 +11,7 @@ import de.metas.connecttransport.send.CTSendService;
 import de.metas.connecttransport.send.CTShipperGateway;
 import de.metas.connecttransport.send.CTStopBuilder;
 import de.metas.connecttransport.send.CTStopJsonMapper;
+import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDef;
@@ -106,6 +107,9 @@ public class CT_Replay_StepDef
 	private static final String SHIPPER = "replayShipper";
 	private static final String NIGHT_TOUR = "replayNightTour";
 	private static final String DAY_TOUR = "replayDayTour";
+	/** the customer tours (tour master) of the delivery addresses, every day of the week */
+	private static final String CUSTOMER_NIGHT_TOUR_VERSION = "replayCustomerNightTourVersion";
+	private static final String CUSTOMER_DAY_TOUR_VERSION = "replayCustomerDayTourVersion";
 	private static final String ACCESSORIES_CATEGORY_NAME = "Accessories";
 	private static final String DEFAULT_PRICE = "50.00";
 	/** send start 06:30, cut-off 14:30 + final send delay 10 min = final send at 14:40 */
@@ -284,6 +288,15 @@ public class CT_Replay_StepDef
 		sysConfigBL.setValue(CTStopJsonMapper.SYSCONFIG_DropOffPermissionText, agreementText != null ? agreementText : "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 
 		tourStepDef.metasfresh_contains_M_Tours(tableOfRows(columns("Identifier", "TourType"), ImmutableList.of(values(NIGHT_TOUR, "N"), values(DAY_TOUR, "T"))));
+		sysConfigBL.setValue(CTTourInstanceRepository.SYSCONFIG_RunTourId_Night, String.valueOf(tourTable.get(NIGHT_TOUR).getM_Tour_ID()), ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
+		sysConfigBL.setValue(CTTourInstanceRepository.SYSCONFIG_RunTourId_Day, String.valueOf(tourTable.get(DAY_TOUR).getM_Tour_ID()), ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
+
+		tourStepDef.metasfresh_contains_M_Tours(tableOfRows(columns("Identifier", "TourType"),
+				ImmutableList.of(values("replayCustomerNightTour", "N"), values("replayCustomerDayTour", "T"))));
+		final List<String> versionColumns = columns("Identifier", "M_Tour_ID", "ValidFrom", "IsWeekly", "OnMonday", "OnTuesday", "OnWednesday", "OnThursday", "OnFriday", "OnSaturday", "OnSunday");
+		tourStepDef.metasfresh_contains_M_TourVersions(tableOfRows(versionColumns, ImmutableList.of(
+				values(CUSTOMER_NIGHT_TOUR_VERSION, "replayCustomerNightTour", "2000-01-01", "Y", "Y", "Y", "Y", "Y", "Y", "Y", "Y"),
+				values(CUSTOMER_DAY_TOUR_VERSION, "replayCustomerDayTour", "2000-01-01", "Y", "Y", "Y", "Y", "Y", "Y", "Y", "Y"))));
 	}
 
 	/** @return the warehouse identifier by depot place id ({@code A_PLACE_ID}) */
@@ -487,8 +500,13 @@ public class CT_Replay_StepDef
 			locationDAO.save(location);
 		}
 
-		final List<String> columns = new ArrayList<>(Arrays.asList("C_BPartner_Location_ID", "IsCT_DeliveryAllowed", "CT_TourType"));
-		final List<String> values = new ArrayList<>(Arrays.asList(locationIdentifier, "Y", first.getTourType()));
+		// the address is on the every-day customer tour of its tour type
+		tourStepDef.metasfresh_contains_M_TourVersionLines(table(
+				columns("M_TourVersion_ID", "C_BPartner_Location_ID", "IsToBeFetched", "SeqNo"),
+				values("N".equals(first.getTourType()) ? CUSTOMER_NIGHT_TOUR_VERSION : CUSTOMER_DAY_TOUR_VERSION, locationIdentifier, "N", "10")));
+
+		final List<String> columns = new ArrayList<>(Arrays.asList("C_BPartner_Location_ID"));
+		final List<String> values = new ArrayList<>(Arrays.asList(locationIdentifier));
 		addIfNotBlank(columns, values, "EMail", firstNotBlank(rows, "Z_EMAIL"));
 		addIfNotBlank(columns, values, "DeliveryInfo", firstNotBlank(rows, "Z_ORDER_REMARK"));
 		bpartnerLocationStepDef.update_C_BPartner_Location(table(columns, values));

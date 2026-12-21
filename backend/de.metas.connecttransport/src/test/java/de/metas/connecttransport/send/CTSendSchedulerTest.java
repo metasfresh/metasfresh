@@ -36,7 +36,7 @@ public class CTSendSchedulerTest
 		calendar = Mockito.mock(CTRunCalendar.class);
 		sendService = Mockito.mock(CTSendService.class);
 		deadlineMonitor = Mockito.mock(CTFinalSendDeadlineMonitor.class);
-		scheduler = new CTSendScheduler(new ShipperRepository(), calendar, sendService, deadlineMonitor);
+		scheduler = new CTSendScheduler(new ShipperRepository(), calendar, sendService, deadlineMonitor, Mockito.mock(CTUnscheduledShipperMonitor.class));
 	}
 
 	@Test

@@ -58,6 +58,8 @@ CREATE TABLE CT_Send
     CONSTRAINT CT_Send_key PRIMARY KEY (CT_Send_ID),
     CONSTRAINT CT_Send_IsActive_check CHECK (IsActive IN ('Y', 'N')),
     CONSTRAINT CT_Send_IsCT_Final_check CHECK (IsCT_Final IN ('Y', 'N')),
+    CONSTRAINT CT_Send_CT_TourType_Check CHECK (CT_TourType IN ('N', 'T')),
+    CONSTRAINT CT_Send_CT_SendStatus_Check CHECK (CT_SendStatus IN ('P', 'S', 'E')),
     CONSTRAINT MTourInstance_CTSend FOREIGN KEY (M_Tour_Instance_ID) REFERENCES M_Tour_Instance (M_Tour_Instance_ID) DEFERRABLE INITIALLY DEFERRED,
     CONSTRAINT ADPInstance_CTSend FOREIGN KEY (AD_PInstance_ID) REFERENCES AD_PInstance (AD_PInstance_ID) DEFERRABLE INITIALLY DEFERRED
 );

@@ -13,7 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * What the {@code CT_SendIfDue} scheduler does at every tick: for every Connect-Transport shipper, checks the final-send deadline and
+ * What the {@code CT_SendIfDue} scheduler does at every tick: for every Connect-Transport shipper, checks the final-send deadline, reports a shipper without order cut-off time
+ * ({@link CTUnscheduledShipperMonitor}) and
  * collects the sends that are due at the given time; then sends all of them in one upload file ({@link CTSendService#sendInOneFile}). A
  * failure of one shipper (its due sends cannot be determined, its deadline check fails) or of one send is logged and counted; the other
  * shippers and sends still go out.
@@ -27,6 +28,7 @@ public class CTSendScheduler
 	@NonNull private final CTRunCalendar runCalendar;
 	@NonNull private final CTSendService sendService;
 	@NonNull private final CTFinalSendDeadlineMonitor deadlineMonitor;
+	@NonNull private final CTUnscheduledShipperMonitor unscheduledShipperMonitor;
 
 	public CTSendDueResult sendDue(@NonNull final Instant now)
 	{
@@ -55,6 +57,16 @@ public class CTSendScheduler
 			{
 				failedCount++;
 				log.error("Failed to check the final-send deadline of shipperId={}; continuing", shipperId.getRepoId(), ex);
+			}
+
+			try
+			{
+				unscheduledShipperMonitor.notifyIfNotScheduled(shipperId, now);
+			}
+			catch (final Exception ex)
+			{
+				failedCount++;
+				log.error("Failed to check whether shipperId={} is scheduled; continuing", shipperId.getRepoId(), ex);
 			}
 		}
 

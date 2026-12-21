@@ -9,7 +9,6 @@ import de.metas.common.rest_api.v2.JsonError;
 import de.metas.common.rest_api.v2.JsonErrorItem;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.lock.CTLockService;
-import de.metas.connecttransport.model.I_CT_BPartner_DeliveryDay;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.send.CTShipperGateway;
@@ -38,6 +37,7 @@ import de.metas.cucumber.stepdefs.invoicecandidate.C_Invoice_Candidate_StepDefDa
 import de.metas.cucumber.stepdefs.order.C_Order_StepDefData;
 import de.metas.cucumber.stepdefs.shipmentschedule.M_ShipmentSchedule_StepDefData;
 import de.metas.cucumber.stepdefs.shipper.M_Shipper_StepDefData;
+import de.metas.cucumber.stepdefs.tourplanning.M_Tour_StepDefData;
 import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDefData;
 import de.metas.document.engine.IDocument;
 import de.metas.document.engine.IDocumentBL;
@@ -93,14 +93,12 @@ import javax.annotation.Nullable;
 
 import java.io.IOException;
 import java.sql.Timestamp;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -158,6 +156,7 @@ public class CT_Send_StepDef
 	@NonNull private final M_Warehouse_StepDefData warehouseTable;
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
 	@NonNull private final C_BPartner_Location_StepDefData bpartnerLocationTable;
+	@NonNull private final M_Tour_StepDefData tourTable;
 	@NonNull private final ExternalSystem_Config_ScriptedExportConversion_StepDefData scriptedCfgTable;
 	@NonNull private final C_Invoice_Candidate_StepDefData invoiceCandidateTable;
 
@@ -226,6 +225,8 @@ public class CT_Send_StepDef
 
 		sysConfigBL.setValue(SYSCONFIG_ScriptedExportConfigId, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		sysConfigBL.setValue(CTStopJsonMapper.SYSCONFIG_DropOffPermissionText, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
+		sysConfigBL.setValue(CTTourInstanceRepository.SYSCONFIG_RunTourId_Night, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
+		sysConfigBL.setValue(CTTourInstanceRepository.SYSCONFIG_RunTourId_Day, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		issueIdBaseline = queryBL.createQueryBuilder(I_AD_Issue.class).create().maxInt(I_AD_Issue.COLUMNNAME_AD_Issue_ID);
 		lastReportedSendId = 0;
 	}
@@ -248,26 +249,21 @@ public class CT_Send_StepDef
 	}
 
 	/**
-	 * Creates the delivery-day rows ({@code CT_BPartner_DeliveryDay}) of a customer.
+	 * Configures the two Connect-Transport run tours (the {@code M_Tour}s of the run's tour instances): sysconfigs
+	 * {@value CTTourInstanceRepository#SYSCONFIG_RunTourId_Night} and {@value CTTourInstanceRepository#SYSCONFIG_RunTourId_Day}.
 	 *
 	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_Tour_StepDefData
 	 * @cucumber.example
 	 * <pre>{@code
-	 * And CT: the delivery days of customer customer are Monday, Wednesday, Friday
+	 * And CT: the run tours are nightTour (Nachttour) and dayTour (Tagtour)
 	 * }</pre>
 	 */
-	@Given("^CT: the delivery days of customer (\\S+) are (.+)$")
-	public void createDeliveryDays(@NonNull final String customerIdentifier, @NonNull final String weekDays)
+	@Given("^CT: the run tours are (\\S+) \\(Nachttour\\) and (\\S+) \\(Tagtour\\)$")
+	public void configureRunTours(@NonNull final String nightTourIdentifier, @NonNull final String dayTourIdentifier)
 	{
-		final int bpartnerId = bpartnerTable.get(customerIdentifier).getC_BPartner_ID();
-		for (final String name : weekDays.split(","))
-		{
-			final DayOfWeek dayOfWeek = DayOfWeek.valueOf(name.trim().toUpperCase(Locale.ROOT));
-			final I_CT_BPartner_DeliveryDay row = InterfaceWrapperHelper.newInstance(I_CT_BPartner_DeliveryDay.class);
-			row.setC_BPartner_ID(bpartnerId);
-			row.setWeekDay(String.valueOf(dayOfWeek.getValue()));
-			InterfaceWrapperHelper.saveRecord(row);
-		}
+		sysConfigBL.setValue(CTTourInstanceRepository.SYSCONFIG_RunTourId_Night, String.valueOf(tourTable.get(nightTourIdentifier).getM_Tour_ID()), ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
+		sysConfigBL.setValue(CTTourInstanceRepository.SYSCONFIG_RunTourId_Day, String.valueOf(tourTable.get(dayTourIdentifier).getM_Tour_ID()), ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 	}
 
 	/**

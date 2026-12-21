@@ -150,10 +150,17 @@ public class CTNotifierTest
 	}
 
 	@Test
-	public void notifyNotSendable()
+	public void notifyOnToursOfBothTourTypes()
 	{
-		notifier.notifyNotSendable(run(), ImmutableList.of("SO-1", "SO-2"));
-		assertOneIssueAndNotificationToEveryRoleUser("SO-1, SO-2", CTNotifier.MSG_RunNotSendable, "2026-12-07 N", "SO-1, SO-2");
+		notifier.notifyOnToursOfBothTourTypes(run(), ImmutableList.of("SO-1", "SO-2"));
+		assertOneIssueAndNotificationToEveryRoleUser("tours of both tour types and the order has no tour type: orders SO-1, SO-2", CTNotifier.MSG_OrdersOnToursOfBothTourTypes, "2026-12-07 N", "SO-1, SO-2");
+	}
+
+	@Test
+	public void notifyOnTourWithUnsupportedFrequency()
+	{
+		notifier.notifyOnTourWithUnsupportedFrequency(run(), ImmutableList.of("SO-3"));
+		assertOneIssueAndNotificationToEveryRoleUser("does not run every week: orders SO-3", CTNotifier.MSG_OrdersOnTourWithUnsupportedFrequency, "2026-12-07 N", "SO-3");
 	}
 
 	@Test
@@ -167,7 +174,7 @@ public class CTNotifierTest
 	public void notifyWithoutTourType()
 	{
 		notifier.notifyWithoutTourType(run(), ImmutableList.of("SO-4"));
-		assertOneIssueAndNotificationToEveryRoleUser("delivery address (CT_TourType) has a tour type: orders SO-4", CTNotifier.MSG_OrdersWithoutTourType, "2026-12-07 N", "SO-4");
+		assertOneIssueAndNotificationToEveryRoleUser("the delivery address is on no tour with a tour type: orders SO-4", CTNotifier.MSG_OrdersWithoutTourType, "2026-12-07 N", "SO-4");
 	}
 
 	@Test

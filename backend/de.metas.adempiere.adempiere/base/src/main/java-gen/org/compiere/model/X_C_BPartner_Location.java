@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_C_BPartner_Location extends org.compiere.model.PO implements I_C_BPartner_Location, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -1267718779L;
+	private static final long serialVersionUID = -613271398L;
 
     /** Standard Constructor */
     public X_C_BPartner_Location (final Properties ctx, final int C_BPartner_Location_ID, @Nullable final String trxName)
@@ -193,27 +193,6 @@ public class X_C_BPartner_Location extends org.compiere.model.PO implements I_C_
 		return get_ValueAsInt(COLUMNNAME_C_SalesRegion_ID);
 	}
 
-	/** 
-	 * CT_TourType AD_Reference_ID=542170
-	 * Reference name: TourType
-	 */
-	public static final int CT_TOURTYPE_AD_Reference_ID=542170;
-	/** Night = N */
-	public static final String CT_TOURTYPE_Night = "N";
-	/** Day = T */
-	public static final String CT_TOURTYPE_Day = "T";
-	@Override
-	public void setCT_TourType (final @Nullable java.lang.String CT_TourType)
-	{
-		set_Value (COLUMNNAME_CT_TourType, CT_TourType);
-	}
-
-	@Override
-	public java.lang.String getCT_TourType() 
-	{
-		return get_ValueAsString(COLUMNNAME_CT_TourType);
-	}
-
 	@Override
 	public void setDeliveryInfo (final @Nullable java.lang.String DeliveryInfo)
 	{
@@ -356,18 +335,6 @@ public class X_C_BPartner_Location extends org.compiere.model.PO implements I_C_
 	public boolean isCommissionToDefault() 
 	{
 		return get_ValueAsBoolean(COLUMNNAME_IsCommissionToDefault);
-	}
-
-	@Override
-	public void setIsCT_DeliveryAllowed (final boolean IsCT_DeliveryAllowed)
-	{
-		set_Value (COLUMNNAME_IsCT_DeliveryAllowed, IsCT_DeliveryAllowed);
-	}
-
-	@Override
-	public boolean isCT_DeliveryAllowed() 
-	{
-		return get_ValueAsBoolean(COLUMNNAME_IsCT_DeliveryAllowed);
 	}
 
 	@Override

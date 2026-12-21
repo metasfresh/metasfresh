@@ -73,16 +73,12 @@ public class CTCopyRulesTest
 		final List<POInfo> poInfos = ImmutableList.of(
 				poInfo("C_BPartner_Location", 540101, "C_BPartner_Location_ID",
 						parentColumns("C_BPartner_ID"),
-						I_C_BPartner_Location.COLUMNNAME_DeliveryInfo, I_C_BPartner_Location.COLUMNNAME_CT_TourType,
-						I_C_BPartner_Location.COLUMNNAME_IsCT_DeliveryAllowed),
+						I_C_BPartner_Location.COLUMNNAME_DeliveryInfo),
 				poInfo("C_BPartner", 540102, "C_BPartner_ID",
 						ImmutableSet.of()),
 				poInfo("C_Order", 540103, "C_Order_ID",
 						ImmutableSet.of(),
 						I_C_Order.COLUMNNAME_TourType),
-				poInfo("CT_BPartner_DeliveryDay", 540104, "CT_BPartner_DeliveryDay_ID",
-						parentColumns("C_BPartner_ID"),
-						"WeekDay"),
 				poInfo("CT_DepotTimeWindow", 540105, "CT_DepotTimeWindow_ID",
 						ImmutableSet.of(),
 						"CT_TimeEarliest", "CT_TimeLatest", "M_Tour_ID", "M_Warehouse_ID"),
@@ -112,27 +108,7 @@ public class CTCopyRulesTest
 	{
 		final CopyTemplate template = template("C_BPartner_Location");
 		assertCopied(template,
-				I_C_BPartner_Location.COLUMNNAME_DeliveryInfo,
-				I_C_BPartner_Location.COLUMNNAME_IsCT_DeliveryAllowed,
-				I_C_BPartner_Location.COLUMNNAME_CT_TourType);
-	}
-
-	/**
-	 * Empirical outcome: the delivery days DO follow the C_BPartner copy. The template of the partner includes the child table, because
-	 * C_BPartner downline strategy is Auto, CT_BPartner_DeliveryDay's when-child strategy and cloning flag are Auto/not-disabled (checked in the
-	 * local DB: ad_table.downlinecloningstrategy / whenchildcloningstrategy / cloningenabled = 'A'), and C_BPartner_ID is its parent-link column.
-	 */
-	@Test
-	public void bpartner_deliveryDayRowsFollowTheCopy()
-	{
-		final CopyTemplate template = template("C_BPartner");
-		assertThat(template.hasChildTableName("CT_BPartner_DeliveryDay")).as("delivery day rows follow the C_BPartner copy").isTrue();
-
-		final CopyTemplate child = template.getChildTemplates().stream()
-				.filter(childTemplate -> "CT_BPartner_DeliveryDay".equals(childTemplate.getTableName()))
-				.findFirst().get();
-		assertThat(child.getLinkColumnName()).isEqualTo("C_BPartner_ID");
-		assertCopied(child, "WeekDay");
+				I_C_BPartner_Location.COLUMNNAME_DeliveryInfo);
 	}
 
 	@Test

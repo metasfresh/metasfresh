@@ -1,5 +1,6 @@
 package de.metas.connecttransport.lock;
 
+import de.metas.connecttransport.CTRunTourTestHelper;
 import com.google.common.collect.ImmutableList;
 import de.metas.comments.CommentsRepository;
 import de.metas.common.util.time.SystemTime;
@@ -338,6 +339,7 @@ public class CTLockServiceTest
 			nightTour = newInstance(I_M_Tour.class);
 			nightTour.setTourType(CTTourType.NIGHT.getCode());
 			saveRecord(nightTour);
+			CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, nightTour);
 		}
 		final I_M_Tour_Instance tourInstance = newInstance(I_M_Tour_Instance.class);
 		tourInstance.setM_Tour_ID(nightTour.getM_Tour_ID());

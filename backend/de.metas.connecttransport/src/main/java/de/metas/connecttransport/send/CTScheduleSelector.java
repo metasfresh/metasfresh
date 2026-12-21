@@ -22,7 +22,6 @@ import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.adempiere.warehouse.WarehouseId;
 import org.compiere.model.I_C_BPartner;
-import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.I_M_Product;
@@ -45,7 +44,12 @@ import java.util.Optional;
 /**
  * Selects the open Connect-Transport shipment schedules a run sends, with the quantity that is available for delivery (a schedule with nothing
  * available is not sent), and those that would be sent but cannot be
- * ({@link CTSelection}: address not allowed, warehouse without depot code, no tour type).
+ * ({@link CTSelection}: no or no unique tour type, tour not every week, warehouse without depot code).
+ * <p>
+ * The run type of a schedule is the order's {@code TourType}; without it, the tour type of the customer tours the delivery address is on
+ * ({@link CTTourMasterDeliveryDayFilter}). The address is sent on the weekdays of its tours of the run's type. An order with its own
+ * {@code TourType} whose address is on no tour of that type is sent in the next run of that type: the order's tour type is the dispatcher's
+ * explicit decision.
  */
 @Service
 @Slf4j
@@ -56,16 +60,17 @@ public class CTScheduleSelector
 	private final IShipmentScheduleEffectiveBL scheduleEffectiveBL = Services.get(IShipmentScheduleEffectiveBL.class);
 
 	@NonNull private final CTShippingTypeFilter shippingTypeFilter;
-	@NonNull private final CTDeliveryDayFilter deliveryDayFilter;
+	@NonNull private final CTTourMasterDeliveryDayFilter tourMasterDeliveryDayFilter;
 	@NonNull private final CTPlanningEnsurer planningEnsurer;
 	@NonNull private final CTMasterDataRepository masterDataRepository;
 
 	public CTSelection select(@NonNull final CTDueSend dueSend)
 	{
 		final ImmutableList.Builder<CTScheduleLine> selected = ImmutableList.builder();
-		final ImmutableList.Builder<ShipmentScheduleId> notSendableAddress = ImmutableList.builder();
+		final ImmutableList.Builder<ShipmentScheduleId> onToursOfBothTourTypes = ImmutableList.builder();
 		final ImmutableList.Builder<ShipmentScheduleId> warehouseWithoutPlaceId = ImmutableList.builder();
 		final ImmutableList.Builder<ShipmentScheduleId> withoutTourType = ImmutableList.builder();
+		final ImmutableList.Builder<ShipmentScheduleId> unsupportedTourFrequency = ImmutableList.builder();
 
 		// only schedules of Connect-Transport shippers are loaded; the (replaceable) shippingTypeFilter is still applied to the candidates
 		final List<I_M_ShipmentSchedule> candidates = shipmentSchedulePA.retrieveOpenOfShipperGateway(CTShipperGateway.ID);
@@ -79,42 +84,65 @@ public class CTScheduleSelector
 				.filter(schedule -> isDue(schedule, currentPlannings, dueSend))
 				.collect(ImmutableList.toImmutableList());
 		final MasterData masterData = loadMasterData(due);
+		final ImmutableMap<BPartnerLocationId, CTAddressTours> addressTours = tourMasterDeliveryDayFilter.getAddressTours(
+				due.stream().map(scheduleEffectiveBL::getBPartnerLocationId).collect(ImmutableSet.toImmutableSet()),
+				dueSend.getTourDay());
 
 		for (final I_M_ShipmentSchedule schedule : due)
 		{
 			final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID());
-			final CTTourType tourType = getTourType(schedule, masterData);
-			if (tourType == null)
+			final BPartnerLocationId locationId = scheduleEffectiveBL.getBPartnerLocationId(schedule);
+			final CTAddressTours tours = addressTours.getOrDefault(locationId, CTAddressTours.NONE);
+
+			final CTTourType orderTourType = getOrderTourType(schedule, masterData);
+			final CTTourType tourType;
+			if (orderTourType != null)
+			{
+				tourType = orderTourType;
+			}
+			else if (tours.getTourTypes().isEmpty())
 			{
 				withoutTourType.add(scheduleId);
 				continue;
+			}
+			else if (tours.getTourTypes().size() > 1)
+			{
+				onToursOfBothTourTypes.add(scheduleId);
+				continue;
+			}
+			else
+			{
+				tourType = tours.getTourTypes().iterator().next();
 			}
 			if (tourType != dueSend.getTourType())
 			{
 				continue;
 			}
 
-			final BPartnerLocationId locationId = scheduleEffectiveBL.getBPartnerLocationId(schedule);
-			final I_C_BPartner_Location location = masterData.getLocations().get(locationId);
-			if (location.isCT_DeliveryAllowed())
+			final CTTourDayDecision dayDecision = tours.decide(tourType, dueSend.getTourDay().getDayOfWeek());
+			if (dayDecision == CTTourDayDecision.NOT_TODAY)
 			{
-				final Optional<CTScheduleLine> line = toLine(schedule, scheduleId, locationId, dueSend, masterData);
-				if (line.isPresent())
-				{
-					selected.add(line.get());
-				}
-				else
-				{
-					warehouseWithoutPlaceId.add(scheduleId);
-				}
+				continue; // held back until a weekday of its tours
+			}
+			if (dayDecision == CTTourDayDecision.UNSUPPORTED_FREQUENCY)
+			{
+				unsupportedTourFrequency.add(scheduleId);
+				continue;
+			}
+			// SCHEDULED, or NO_TOUR_OF_TYPE: only reached with the order's own tour type, which is sent
+
+			final Optional<CTScheduleLine> line = toLine(schedule, scheduleId, locationId, dueSend, masterData);
+			if (line.isPresent())
+			{
+				selected.add(line.get());
 			}
 			else
 			{
-				notSendableAddress.add(scheduleId);
+				warehouseWithoutPlaceId.add(scheduleId);
 			}
 		}
 
-		return new CTSelection(selected.build(), notSendableAddress.build(), warehouseWithoutPlaceId.build(), withoutTourType.build());
+		return new CTSelection(selected.build(), onToursOfBothTourTypes.build(), warehouseWithoutPlaceId.build(), withoutTourType.build(), unsupportedTourFrequency.build());
 	}
 
 	/**
@@ -138,7 +166,7 @@ public class CTScheduleSelector
 		return ImmutableMap.copyOf(lines);
 	}
 
-	/** Every condition except the shipping type, the address and the tour type one. */
+	/** Every condition except the shipping type, the tour type and the tour master weekdays. */
 	private boolean isDue(
 			final I_M_ShipmentSchedule schedule,
 			final Map<ShipmentScheduleId, I_M_Delivery_Planning> currentPlannings,
@@ -170,7 +198,7 @@ public class CTScheduleSelector
 			return false;
 		}
 
-		return deliveryDayFilter.isScheduled(schedule, dueSend.getTourDay());
+		return true;
 	}
 
 	/**
@@ -196,18 +224,11 @@ public class CTScheduleSelector
 	}
 
 	@Nullable
-	private CTTourType getTourType(final I_M_ShipmentSchedule schedule, final MasterData masterData)
+	private CTTourType getOrderTourType(final I_M_ShipmentSchedule schedule, final MasterData masterData)
 	{
 		final I_C_Order order = masterData.getOrders().getOrNull(OrderId.ofRepoIdOrNull(schedule.getC_Order_ID()));
 		final String orderTourType = order != null ? StringUtils.trimBlankToNull(order.getTourType()) : null;
-		if (orderTourType != null)
-		{
-			return CTTourType.ofCode(orderTourType);
-		}
-
-		final I_C_BPartner_Location location = masterData.getLocations().get(scheduleEffectiveBL.getBPartnerLocationId(schedule));
-		final String locationTourType = StringUtils.trimBlankToNull(location.getCT_TourType());
-		return locationTourType != null ? CTTourType.ofCode(locationTourType) : null;
+		return orderTourType != null ? CTTourType.ofCode(orderTourType) : null;
 	}
 
 	/**
@@ -264,7 +285,7 @@ public class CTScheduleSelector
 				.collect(ImmutableList.toImmutableList());
 	}
 
-	/** The orders, delivery locations, partners, products, product categories and warehouses of the given schedules: one query per table. */
+	/** The orders, partners, products, product categories and warehouses of the given schedules: one query per table. */
 	private MasterData loadMasterData(final Collection<I_M_ShipmentSchedule> schedules)
 	{
 		final CTRecordsById<ProductId, I_M_Product> products = masterDataRepository.getProductsByIds(
@@ -273,8 +294,6 @@ public class CTScheduleSelector
 		return MasterData.builder()
 				.orders(masterDataRepository.getOrdersByIds(
 						schedules.stream().map(schedule -> OrderId.ofRepoIdOrNull(schedule.getC_Order_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet())))
-				.locations(masterDataRepository.getBPartnerLocationsByIds(
-						schedules.stream().map(scheduleEffectiveBL::getBPartnerLocationId).collect(ImmutableSet.toImmutableSet())))
 				.bpartners(masterDataRepository.getBPartnersByIds(
 						schedules.stream().map(scheduleEffectiveBL::getBPartnerId).collect(ImmutableSet.toImmutableSet())))
 				.products(products)
@@ -290,7 +309,6 @@ public class CTScheduleSelector
 	private static class MasterData
 	{
 		@NonNull CTRecordsById<OrderId, I_C_Order> orders;
-		@NonNull CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations;
 		@NonNull CTRecordsById<BPartnerId, I_C_BPartner> bpartners;
 		@NonNull CTRecordsById<ProductId, I_M_Product> products;
 		@NonNull CTRecordsById<ProductCategoryId, I_M_Product_Category> categories;

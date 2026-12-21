@@ -1,6 +1,7 @@
 package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.deliveryplanning.DeliveryInstructionRepository;
@@ -22,6 +23,8 @@ import de.metas.shipping.ShipperTransportationDocSubTypeGuard;
 import de.metas.user.UserId;
 import de.metas.util.Services;
 import org.adempiere.ad.dao.IQueryBL;
+import de.metas.tourplanning.model.I_M_TourVersion;
+import de.metas.tourplanning.model.I_M_TourVersionLine;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_BPartner;
@@ -47,12 +50,15 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.time.DayOfWeek;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
+import static de.metas.connecttransport.CTTourMasterTestHelper.VALID_SINCE_EVER;
+import static de.metas.connecttransport.CTTourMasterTestHelper.line;
+import static de.metas.connecttransport.CTTourMasterTestHelper.tour;
+import static de.metas.connecttransport.CTTourMasterTestHelper.weeklyVersion;
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -73,8 +79,7 @@ public class CTScheduleSelectorTest
 	private I_M_Product product;
 	private I_C_BPartner bpartner;
 
-	private final Set<ShipmentScheduleId> notScheduledOnDeliveryDay = new HashSet<>();
-	private final List<LocalDate> deliveryDayFilterCalls = new ArrayList<>();
+	private final List<LocalDate> tourMasterTourDays = new ArrayList<>();
 	private CTScheduleSelector selector;
 	private CTPlanningEnsurer planningEnsurer;
 	private DeliveryPlanningService deliveryPlanningService;
@@ -104,11 +109,16 @@ public class CTScheduleSelectorTest
 				new ShipperTransportationDocSubTypeGuard());
 
 		planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository());
-		final CTDeliveryDayFilter deliveryDayFilter = (scheduleId, day) -> {
-			deliveryDayFilterCalls.add(day);
-			return !notScheduledOnDeliveryDay.contains(scheduleId);
+		final CTTourMasterDeliveryDayFilter tourMasterFilter = new CTTourMasterDeliveryDayFilter(new CTMasterDataRepository())
+		{
+			@Override
+			public ImmutableMap<BPartnerLocationId, CTAddressTours> getAddressTours(final Collection<BPartnerLocationId> locationIds, final LocalDate tourDay)
+			{
+				tourMasterTourDays.add(tourDay);
+				return super.getAddressTours(locationIds, tourDay);
+			}
 		};
-		selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(new CTMasterDataRepository()), deliveryDayFilter, planningEnsurer, new CTMasterDataRepository());
+		selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(new CTMasterDataRepository()), tourMasterFilter, planningEnsurer, new CTMasterDataRepository());
 
 		ctShipper = shipper(true);
 
@@ -147,7 +157,7 @@ public class CTScheduleSelectorTest
 		final ScheduleBuilder s = schedule();
 		final CTSelection selection = select();
 
-		assertThat(selection.getNotSendableAddress()).isEmpty();
+		assertThat(selection.getOnToursOfBothTourTypes()).isEmpty();
 		assertThat(selection.getSelected()).hasSize(1);
 		final CTScheduleLine line = selection.getSelected().get(0);
 		assertThat(line.getShipmentScheduleId()).isEqualTo(s.id());
@@ -176,7 +186,7 @@ public class CTScheduleSelectorTest
 
 		final CTSelection selection = select();
 
-		assertThat(selection.getNotSendableAddress()).isEmpty();
+		assertThat(selection.getOnToursOfBothTourTypes()).isEmpty();
 		assertThat(selection.getSelected()).extracting(CTScheduleLine::getShipmentScheduleId)
 				.containsExactly(valid.id())
 				.doesNotContain(broken.id());
@@ -204,36 +214,47 @@ public class CTScheduleSelectorTest
 	}
 
 	@Test
-	public void addressNotAllowed_goesToNotSendableAddress_notDropped()
+	public void addressOnToursOfBothTourTypes_withoutOrderTourType_goesToOnToursOfBothTourTypes_inEveryRun()
 	{
-		final ScheduleBuilder s = schedule().addressAllowed(false);
+		final ScheduleBuilder s = schedule().alsoOnTourOfType(CTTourType.DAY);
 
 		final CTSelection selection = select();
 
 		assertThat(selection.getSelected()).isEmpty();
-		assertThat(selection.getNotSendableAddress()).containsExactly(s.id());
+		assertThat(selection.getOnToursOfBothTourTypes()).containsExactly(s.id());
+		assertThat(select(CTTourType.DAY).getOnToursOfBothTourTypes()).containsExactly(s.id());
 	}
 
 	@Test
-	public void addressNotAllowed_andAlsoDeliveryStop_notListedAsNotSendable()
+	public void addressOnToursOfBothTourTypes_withOrderTourType_selectedInTheRunOfTheOrder()
 	{
-		schedule().addressAllowed(false).deliveryStop(true);
+		final ScheduleBuilder s = schedule().alsoOnTourOfType(CTTourType.DAY).orderTourType(X_M_Delivery_Planning.CT_TOURTYPE_Day);
 
-		final CTSelection selection = select();
-
-		assertThat(selection.getSelected()).isEmpty();
-		assertThat(selection.getNotSendableAddress()).isEmpty();
+		assertThat(select(CTTourType.NIGHT).getSelected()).isEmpty();
+		assertThat(select(CTTourType.NIGHT).getOnToursOfBothTourTypes()).isEmpty();
+		assertThat(select(CTTourType.DAY).getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(s.id());
 	}
 
 	@Test
-	public void otherShipper_andAddressNotAllowed_notListedAsNotSendable()
+	public void addressOnToursOfBothTourTypes_andAlsoDeliveryStop_notListed()
 	{
-		schedule().shipper(shipper(false)).addressAllowed(false);
+		schedule().alsoOnTourOfType(CTTourType.DAY).deliveryStop(true);
 
 		final CTSelection selection = select();
 
 		assertThat(selection.getSelected()).isEmpty();
-		assertThat(selection.getNotSendableAddress()).isEmpty();
+		assertThat(selection.getOnToursOfBothTourTypes()).isEmpty();
+	}
+
+	@Test
+	public void otherShipper_andAddressOnToursOfBothTourTypes_notListed()
+	{
+		schedule().shipper(shipper(false)).alsoOnTourOfType(CTTourType.DAY);
+
+		final CTSelection selection = select();
+
+		assertThat(selection.getSelected()).isEmpty();
+		assertThat(selection.getOnToursOfBothTourTypes()).isEmpty();
 	}
 
 	@Test
@@ -282,13 +303,14 @@ public class CTScheduleSelectorTest
 	}
 
 	@Test
-	public void nightTour_deliveryDayFilterGetsTheTourDay_notTheDeliveryDate()
+	public void nightTour_weekdayOfTheTourDay_notOfTheDeliveryDate()
 	{
-		schedule().deliveryDate(RUN_DATE);
+		// RUN_DATE is a Monday; the night tour departs on Monday and delivers on Tuesday
+		final ScheduleBuilder monday = schedule().deliveryDate(RUN_DATE).weekDays(DayOfWeek.MONDAY);
+		schedule().deliveryDate(RUN_DATE).weekDays(DayOfWeek.TUESDAY);
 
-		assertThat(select().getSelected()).hasSize(1);
-
-		assertThat(deliveryDayFilterCalls).containsExactly(RUN_DATE); // the departure day, not X + 1
+		assertThat(select().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(monday.id());
+		assertThat(tourMasterTourDays).containsOnly(RUN_DATE); // the departure day, not X + 1
 	}
 
 	@Test
@@ -299,7 +321,7 @@ public class CTScheduleSelectorTest
 		schedule().deliveryDate(RUN_DATE);
 
 		final List<Integer> shippingTypeBulkCalls = new ArrayList<>();
-		final List<ShipmentScheduleId> deliveryDayCalls = new ArrayList<>();
+		final List<Integer> tourMasterBulkCalls = new ArrayList<>();
 		final CTShippingTypeFilter shippingTypeFilter = new CTShipperShippingTypeFilter(new CTMasterDataRepository())
 		{
 			@Override
@@ -315,27 +337,21 @@ public class CTScheduleSelectorTest
 				return super.retainCTShippingType(schedules);
 			}
 		};
-		final CTDeliveryDayFilter deliveryDayFilter = new CTDeliveryDayFilter()
+		final CTTourMasterDeliveryDayFilter tourMasterFilter = new CTTourMasterDeliveryDayFilter(new CTMasterDataRepository())
 		{
 			@Override
-			public boolean isScheduled(final ShipmentScheduleId shipmentScheduleId, final LocalDate tourDay)
+			public ImmutableMap<BPartnerLocationId, CTAddressTours> getAddressTours(final Collection<BPartnerLocationId> locationIds, final LocalDate tourDay)
 			{
-				throw new AssertionError("the selector must hand the loaded schedule over, not an id to load: " + shipmentScheduleId);
-			}
-
-			@Override
-			public boolean isScheduled(final I_M_ShipmentSchedule schedule, final LocalDate tourDay)
-			{
-				deliveryDayCalls.add(ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID()));
-				return true;
+				tourMasterBulkCalls.add(locationIds.size());
+				return super.getAddressTours(locationIds, tourDay);
 			}
 		};
-		selector = new CTScheduleSelector(shippingTypeFilter, deliveryDayFilter, planningEnsurer, new CTMasterDataRepository());
+		selector = new CTScheduleSelector(shippingTypeFilter, tourMasterFilter, planningEnsurer, new CTMasterDataRepository());
 
 		assertThat(select().getSelected()).hasSize(3);
 
 		assertThat(shippingTypeBulkCalls).containsExactly(3); // one call for all candidates
-		assertThat(deliveryDayCalls).hasSize(3);
+		assertThat(tourMasterBulkCalls).containsExactly(3); // one call for the addresses of all candidates
 	}
 
 	@Test
@@ -349,11 +365,42 @@ public class CTScheduleSelectorTest
 	}
 
 	@Test
-	public void deliveryDayStubSaysNotScheduled_notSelected()
+	public void tourOfTheAddressNotOnTheTourDay_heldBack_notReported()
 	{
-		final ScheduleBuilder s = schedule();
-		notScheduledOnDeliveryDay.add(s.id());
-		assertThat(select().getSelected()).isEmpty();
+		schedule().weekDays(DayOfWeek.TUESDAY);
+
+		final CTSelection selection = select();
+		assertThat(selection.getSelected()).isEmpty();
+		assertThat(selection.getUnsupportedTourFrequency()).isEmpty();
+		assertThat(selection.getWithoutTourType()).isEmpty();
+	}
+
+	@Test
+	public void tourOfTheAddressWithoutWeekdays_heldBack_notReported()
+	{
+		schedule().weekDays();
+
+		final CTSelection selection = select();
+		assertThat(selection.getSelected()).isEmpty();
+		assertThat(selection.getUnsupportedTourFrequency()).isEmpty();
+	}
+
+	@Test
+	public void tourOfTheAddressNotEveryWeek_heldBackAndReturnedForTheNotice()
+	{
+		final ScheduleBuilder s = schedule().everyOtherWeek();
+
+		final CTSelection selection = select();
+		assertThat(selection.getSelected()).isEmpty();
+		assertThat(selection.getUnsupportedTourFrequency()).containsExactly(s.id());
+	}
+
+	@Test
+	public void orderTourType_addressOnNoTourOfThatType_selectedInTheNextRunOfThatType()
+	{
+		final ScheduleBuilder s = schedule().orderTourType(X_M_Delivery_Planning.CT_TOURTYPE_Day).weekDays(DayOfWeek.TUESDAY);
+
+		assertThat(select(CTTourType.DAY).getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(s.id());
 	}
 
 	@Test
@@ -392,7 +439,7 @@ public class CTScheduleSelectorTest
 
 		final CTSelection selection = select();
 		assertThat(selection.getSelected()).isEmpty();
-		assertThat(selection.getNotSendableAddress()).isEmpty();
+		assertThat(selection.getOnToursOfBothTourTypes()).isEmpty();
 		assertThat(selection.getWarehouseWithoutPlaceId()).isEmpty();
 		assertThat(selection.getWithoutTourType()).isEmpty();
 	}
@@ -463,7 +510,7 @@ public class CTScheduleSelectorTest
 		saveRecord(planning);
 
 		assertThat(select().getSelected()).as("no later send of the run it left").isEmpty();
-		assertThat(select().getNotSendableAddress()).isEmpty();
+		assertThat(select().getOnToursOfBothTourTypes()).isEmpty();
 
 		final CTDueSend nextRun = CTDueSend.builder()
 				.runDate(RUN_DATE.plusDays(1))
@@ -485,7 +532,7 @@ public class CTScheduleSelectorTest
 	}
 
 	@Test
-	public void noOrderOverride_locationTourTypeUsed()
+	public void noOrderOverride_tourTypeOfTheAddressToursUsed()
 	{
 		schedule().locationTourType(X_M_Delivery_Planning.CT_TOURTYPE_Day);
 
@@ -509,7 +556,7 @@ public class CTScheduleSelectorTest
 		final CTSelection night = select(CTTourType.NIGHT);
 		assertThat(night.getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(valid.id());
 		assertThat(night.getWithoutTourType()).as("returned, so the final send can report it").containsExactly(noTourType.id());
-		assertThat(night.getNotSendableAddress()).isEmpty();
+		assertThat(night.getOnToursOfBothTourTypes()).isEmpty();
 		assertThat(select(CTTourType.DAY).getWithoutTourType()).as("it belongs to no run, so every run reports it").containsExactly(noTourType.id());
 	}
 
@@ -694,8 +741,12 @@ public class CTScheduleSelectorTest
 		private final I_C_BPartner_Location location = newInstance(I_C_BPartner_Location.class);
 		private final I_C_Order order = newInstance(I_C_Order.class);
 		private final I_C_Location cLocation = newCLocation();
+		/** the tour type of the customer tour the address is on; {@code null}: on no tour */
 		private String locationTourType = X_M_Delivery_Planning.CT_TOURTYPE_Night;
-		private boolean addressAllowed = true;
+		private DayOfWeek[] weekDays = DayOfWeek.values();
+		private boolean everyOtherWeek;
+		private CTTourType alsoOnTourOfType;
+		private final List<I_M_TourVersionLine> tourLines = new ArrayList<>();
 		private String orderTourType;
 		private I_M_Shipper shipper = ctShipper;
 		private I_M_Warehouse scheduleWarehouse = warehouse;
@@ -720,7 +771,9 @@ public class CTScheduleSelectorTest
 
 		ScheduleBuilder warehouse(final I_M_Warehouse v) { scheduleWarehouse = v; return saveAll(); }
 		ScheduleBuilder shipper(final I_M_Shipper v) { shipper = v; return saveAll(); }
-		ScheduleBuilder addressAllowed(final boolean v) { addressAllowed = v; return saveAll(); }
+		ScheduleBuilder weekDays(final DayOfWeek... v) { weekDays = v; return saveAll(); }
+		ScheduleBuilder everyOtherWeek() { everyOtherWeek = true; return saveAll(); }
+		ScheduleBuilder alsoOnTourOfType(final CTTourType v) { alsoOnTourOfType = v; return saveAll(); }
 		ScheduleBuilder locationTourType(final String v) { locationTourType = v; return saveAll(); }
 		ScheduleBuilder orderTourType(final String v) { orderTourType = v; return saveAll(); }
 		ScheduleBuilder deliveryDate(final LocalDate v) { deliveryDate = v; return saveAll(); }
@@ -741,13 +794,34 @@ public class CTScheduleSelectorTest
 			return ShipmentScheduleId.ofRepoId(record.getM_ShipmentSchedule_ID());
 		}
 
+		/** The customer tours of the address: replaced on every change of the builder. */
+		private void putOnTours()
+		{
+			tourLines.forEach(InterfaceWrapperHelper::delete);
+			tourLines.clear();
+			if (locationTourType != null)
+			{
+				final I_M_TourVersion version = weeklyVersion(tour(CTTourType.ofCode(locationTourType)), VALID_SINCE_EVER, weekDays);
+				if (everyOtherWeek)
+				{
+					version.setIsWeekly(false);
+					version.setEveryWeek(2);
+					saveRecord(version);
+				}
+				tourLines.add(line(version, location));
+			}
+			if (alsoOnTourOfType != null)
+			{
+				tourLines.add(line(weeklyVersion(tour(alsoOnTourOfType), VALID_SINCE_EVER, DayOfWeek.values()), location));
+			}
+		}
+
 		private ScheduleBuilder saveAll()
 		{
 			location.setC_BPartner_ID(bpartner.getC_BPartner_ID());
 			location.setC_Location_ID(cLocation.getC_Location_ID());
-			location.setIsCT_DeliveryAllowed(addressAllowed);
-			location.setCT_TourType(locationTourType);
 			saveRecord(location);
+			putOnTours();
 
 			order.setAD_Org_ID(orgId.getRepoId());
 			order.setDocumentNo("ORD-1");

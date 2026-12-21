@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import de.metas.connecttransport.CTRunTourTestHelper;
 import com.google.common.collect.ImmutableMap;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
@@ -63,6 +64,7 @@ public class CTReUploadTest
 		final I_M_Tour tour = newInstance(I_M_Tour.class);
 		tour.setTourType(X_CT_Send.CT_TOURTYPE_Night);
 		saveRecord(tour);
+		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, tour);
 		tourInstance = newInstance(I_M_Tour_Instance.class);
 		tourInstance.setM_Tour_ID(tour.getM_Tour_ID());
 		tourInstance.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE));

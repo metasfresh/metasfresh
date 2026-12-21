@@ -1,5 +1,8 @@
 package de.metas.connecttransport.send;
 
+import de.metas.connecttransport.CTRunTourTestHelper;
+import de.metas.connecttransport.CTTourMasterTestHelper;
+import de.metas.tourplanning.model.I_M_TourVersionLine;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import de.metas.bpartner.BPartnerId;
@@ -149,8 +152,7 @@ public class CTSendServiceTest
 				new ShipperTransportationDocSubTypeGuard());
 
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository());
-		final CTDeliveryDayFilter deliveryDayFilter = (scheduleId, deliveryDate) -> true;
-		final CTScheduleSelector selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(new CTMasterDataRepository()), deliveryDayFilter, planningEnsurer, new CTMasterDataRepository());
+		final CTScheduleSelector selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(new CTMasterDataRepository()), new CTTourMasterDeliveryDayFilter(new CTMasterDataRepository()), planningEnsurer, new CTMasterDataRepository());
 		invoker = new StubInvoker();
 		notifier = Mockito.mock(CTNotifier.class);
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
@@ -356,7 +358,8 @@ public class CTSendServiceTest
 		assertThat(currentPlanningOrNull(noStock)).as("no planning keyed").satisfiesAnyOf(
 				planning -> assertThat(planning).isNull(),
 				planning -> assertThat(planning.getCT_StopKey()).isNull());
-		Mockito.verify(notifier, Mockito.never()).notifyNotSendable(Mockito.any(), Mockito.any());
+		Mockito.verify(notifier, Mockito.never()).notifyOnToursOfBothTourTypes(Mockito.any(), Mockito.any());
+		Mockito.verify(notifier, Mockito.never()).notifyOnTourWithUnsupportedFrequency(Mockito.any(), Mockito.any());
 		Mockito.verify(notifier, Mockito.never()).notifyWarehouseWithoutPlaceId(Mockito.any(), Mockito.any());
 		Mockito.verify(notifier, Mockito.never()).notifyWithoutTourType(Mockito.any(), Mockito.any());
 	}
@@ -772,32 +775,58 @@ public class CTSendServiceTest
 		saveRecord(planning);
 	}
 
-	// ---------------------------------------------------------------- not-sendable notification
+	// ---------------------------------------------------------------- tour master notifications
 
 	@Test
-	public void finalSend_notifiesOrdersNotSendableForTheirAddress()
+	public void finalSend_notifiesOrdersOnToursOfBothTourTypes()
 	{
-		final ScheduleBuilder blocked = schedule().orderNo("ORD-NS-1");
+		final ScheduleBuilder ambiguous = schedule().orderNo("ORD-NS-1");
 		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
-		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(blocked.id()), ImmutableList.of(), ImmutableList.of()));
+		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(ambiguous.id()), ImmutableList.of(), ImmutableList.of(), ImmutableList.of()));
 
 		serviceWithStubbedSelector.send(dueSend);
 
-		Mockito.verify(notifier, Mockito.times(1)).notifyNotSendable(
+		Mockito.verify(notifier, Mockito.times(1)).notifyOnToursOfBothTourTypes(
 				ArgumentMatchers.eq(dueSend),
 				ArgumentMatchers.argThat((Collection<String> nos) -> nos.contains("ORD-NS-1")));
 	}
 
 	@Test
-	public void hourlySend_doesNotNotifyNotSendableOrders()
+	public void hourlySend_doesNotNotifyOrdersOnToursOfBothTourTypes()
 	{
-		final ScheduleBuilder blocked = schedule().orderNo("ORD-NS-2");
+		final ScheduleBuilder ambiguous = schedule().orderNo("ORD-NS-2");
 		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, false);
-		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(blocked.id()), ImmutableList.of(), ImmutableList.of()));
+		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(ambiguous.id()), ImmutableList.of(), ImmutableList.of(), ImmutableList.of()));
 
 		serviceWithStubbedSelector.send(dueSend);
 
-		Mockito.verify(notifier, Mockito.never()).notifyNotSendable(ArgumentMatchers.any(), ArgumentMatchers.any());
+		Mockito.verify(notifier, Mockito.never()).notifyOnToursOfBothTourTypes(ArgumentMatchers.any(), ArgumentMatchers.any());
+	}
+
+	@Test
+	public void finalSend_notifiesOrdersOnTourWithUnsupportedFrequency()
+	{
+		final ScheduleBuilder heldBack = schedule().orderNo("ORD-FQ-1");
+		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
+		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(heldBack.id())));
+
+		serviceWithStubbedSelector.send(dueSend);
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyOnTourWithUnsupportedFrequency(
+				ArgumentMatchers.eq(dueSend),
+				ArgumentMatchers.argThat((Collection<String> nos) -> nos.contains("ORD-FQ-1")));
+	}
+
+	@Test
+	public void hourlySend_doesNotNotifyOrdersOnTourWithUnsupportedFrequency()
+	{
+		final ScheduleBuilder heldBack = schedule().orderNo("ORD-FQ-2");
+		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, false);
+		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(heldBack.id())));
+
+		serviceWithStubbedSelector.send(dueSend);
+
+		Mockito.verify(notifier, Mockito.never()).notifyOnTourWithUnsupportedFrequency(ArgumentMatchers.any(), ArgumentMatchers.any());
 	}
 
 	@Test
@@ -850,7 +879,7 @@ public class CTSendServiceTest
 	{
 		final ScheduleBuilder noTourType = schedule().orderNo("ORD-TT-1");
 		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
-		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(noTourType.id())));
+		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(noTourType.id()), ImmutableList.of()));
 
 		serviceWithStubbedSelector.send(dueSend);
 
@@ -864,7 +893,7 @@ public class CTSendServiceTest
 	{
 		final ScheduleBuilder noTourType = schedule().orderNo("ORD-TT-2");
 		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, false);
-		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(noTourType.id())));
+		final CTSendService serviceWithStubbedSelector = serviceSelecting(dueSend, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(noTourType.id()), ImmutableList.of()));
 
 		serviceWithStubbedSelector.send(dueSend);
 
@@ -1636,7 +1665,7 @@ public class CTSendServiceTest
 	{
 		final ScheduleBuilder s = schedule().orderNo("ORD-X");
 		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
-		final CTScheduleSelector failingSelector = Mockito.spy(new CTScheduleSelector(new CTShipperShippingTypeFilter(new CTMasterDataRepository()), (scheduleId, deliveryDate) -> true, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), new CTMasterDataRepository()));
+		final CTScheduleSelector failingSelector = Mockito.spy(new CTScheduleSelector(new CTShipperShippingTypeFilter(new CTMasterDataRepository()), new CTTourMasterDeliveryDayFilter(new CTMasterDataRepository()), new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), new CTMasterDataRepository()));
 		Mockito.doThrow(new AdempiereException("master data gone")).when(failingSelector).getLines(ArgumentMatchers.any(), ArgumentMatchers.any());
 		final CTSendService failingService = new CTSendService(failingSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(new CTMasterDataRepository(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder());
 
@@ -1782,6 +1811,7 @@ public class CTSendServiceTest
 		tour.setName(name);
 		tour.setTourType(tourType);
 		saveRecord(tour);
+		CTRunTourTestHelper.configureRunTour(CTTourType.ofCode(tourType), tour);
 		return tour;
 	}
 
@@ -1853,7 +1883,9 @@ public class CTSendServiceTest
 		private final I_C_Order order = newInstance(I_C_Order.class);
 		private final I_C_OrderLine orderLine = newInstance(I_C_OrderLine.class);
 		private final I_C_Location cLocation = newCLocation("Musterstrasse 5", "12345", "Musterstadt");
+		/** the tour type of the every-day customer tour the address is on; {@code null}: on no tour */
 		private String locationTourType = X_CT_Send.CT_TOURTYPE_Night;
+		private final List<I_M_TourVersionLine> tourLines = new ArrayList<>();
 		private LocalDate deliveryDate = MON;
 		private String orderNo = "ORD-1";
 		private String poReference;
@@ -1937,12 +1969,11 @@ public class CTSendServiceTest
 		{
 			location.setC_BPartner_ID(bpartner.getC_BPartner_ID());
 			location.setC_Location_ID(cLocation.getC_Location_ID());
-			location.setIsCT_DeliveryAllowed(true);
-			location.setCT_TourType(locationTourType);
 			location.setBPartnerName(bpartnerName);
 			location.setEMail(email);
 			location.setDeliveryInfo(deliveryInfo);
 			saveRecord(location);
+			CTTourMasterTestHelper.replaceEveryDayTour(tourLines, location, locationTourType);
 			if (shipToContactEmail != null)
 			{
 				shipToContact = saveContact(shipToContact, shipToContactEmail, true, shipToContactActive);

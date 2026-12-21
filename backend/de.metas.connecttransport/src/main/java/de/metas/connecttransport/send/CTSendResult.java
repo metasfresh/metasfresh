@@ -19,7 +19,7 @@ public class CTSendResult
 	 */
 	public static CTSendResult superseded()
 	{
-		return new CTSendResult(null, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of()));
+		return new CTSendResult(null, new CTSelection(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of()));
 	}
 
 	public boolean isSuperseded()

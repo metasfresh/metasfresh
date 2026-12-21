@@ -39,6 +39,8 @@ ALTER TABLE M_Delivery_Planning ADD COLUMN CT_TourType CHAR(1);
 ALTER TABLE M_Delivery_Planning ADD COLUMN IsCT_FinalSent CHAR(1) NOT NULL DEFAULT 'N';
 ALTER TABLE M_Delivery_Planning ADD COLUMN CT_Status CHAR(1);
 ALTER TABLE M_Delivery_Planning ADD CONSTRAINT M_Delivery_Planning_IsCT_FinalSent_Check CHECK (IsCT_FinalSent IN ('Y','N'));
+ALTER TABLE M_Delivery_Planning ADD CONSTRAINT M_Delivery_Planning_CT_TourType_Check CHECK (CT_TourType IN ('N','T'));
+ALTER TABLE M_Delivery_Planning ADD CONSTRAINT M_Delivery_Planning_CT_Status_Check CHECK (CT_Status IN ('O','P','D','F','C'));
 CREATE INDEX M_Delivery_Planning_CT_StopKey_RunDate ON M_Delivery_Planning (CT_StopKey, CT_RunDate);
 
 -- 2. AD_Element + AD_Reference/AD_Ref_List (translations seeded for all system languages)

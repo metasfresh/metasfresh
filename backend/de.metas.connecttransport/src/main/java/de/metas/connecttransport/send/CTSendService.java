@@ -544,9 +544,13 @@ public class CTSendService
 		final CTSelection selection = isReUpload ? selectForReUpload(dueSend) : scheduleSelector.select(dueSend);
 
 		// only the final send reports; hourly sends see the same selection but must not notify
-		if (dueSend.isFinal() && !selection.getNotSendableAddress().isEmpty())
+		if (dueSend.isFinal() && !selection.getOnToursOfBothTourTypes().isEmpty())
 		{
-			notifier.notifyNotSendable(dueSend, getOrderDocumentNos(selection.getNotSendableAddress()));
+			notifier.notifyOnToursOfBothTourTypes(dueSend, getOrderDocumentNos(selection.getOnToursOfBothTourTypes()));
+		}
+		if (dueSend.isFinal() && !selection.getUnsupportedTourFrequency().isEmpty())
+		{
+			notifier.notifyOnTourWithUnsupportedFrequency(dueSend, getOrderDocumentNos(selection.getUnsupportedTourFrequency()));
 		}
 		if (dueSend.isFinal() && !selection.getWarehouseWithoutPlaceId().isEmpty())
 		{
@@ -696,7 +700,7 @@ public class CTSendService
 
 		warehouseWithoutPlaceId.addAll(due.getWarehouseWithoutPlaceId());
 
-		return new CTSelection(ImmutableList.copyOf(lines.values()), due.getNotSendableAddress(), ImmutableList.copyOf(warehouseWithoutPlaceId), due.getWithoutTourType());
+		return new CTSelection(ImmutableList.copyOf(lines.values()), due.getOnToursOfBothTourTypes(), ImmutableList.copyOf(warehouseWithoutPlaceId), due.getWithoutTourType(), due.getUnsupportedTourFrequency());
 	}
 
 	/** Same criteria as the normal selection ({@link CTScheduleSelector}): not processed, not closed and a quantity available for delivery &gt; 0. */
