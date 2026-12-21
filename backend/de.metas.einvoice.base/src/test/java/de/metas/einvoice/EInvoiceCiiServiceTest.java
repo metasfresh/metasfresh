@@ -432,7 +432,7 @@ public class EInvoiceCiiServiceTest
 				.isTrue();
 
 		final Element bonusLine = findLineById(parseLineItems(result), BONUS_LINE_NO);
-		assertThat(lineAmount(bonusLine, "NetPriceProductTradePrice", "ChargeAmount")).as("BT-146").isGreaterThanOrEqualTo(BigDecimal.ZERO);
+		assertThat(lineAmount(bonusLine, "NetPriceProductTradePrice", "ChargeAmount")).as("BT-146").isEqualByComparingTo("3.84");
 		assertThat(lineAmount(bonusLine, "SpecifiedLineTradeDelivery", "BilledQuantity")).as("BT-129").isEqualByComparingTo("-1");
 	}
 

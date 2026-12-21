@@ -47,6 +47,7 @@ import javax.xml.bind.JAXBException;
 import javax.xml.bind.Marshaller;
 import java.io.StringWriter;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -3253,7 +3254,7 @@ public class CiiMapperTest
 		invoiceTax.setC_Tax_ID(tax.getC_Tax_ID());
 		invoiceTax.setIsTaxIncluded(false);
 		invoiceTax.setTaxBaseAmt(lineNetAmt);
-		invoiceTax.setTaxAmt(lineNetAmt.multiply(new BigDecimal("0.19")).setScale(2, java.math.RoundingMode.HALF_UP));
+		invoiceTax.setTaxAmt(lineNetAmt.multiply(new BigDecimal("0.19")).setScale(2, RoundingMode.HALF_UP));
 		saveRecord(invoiceTax);
 
 		final I_C_InvoiceLine line = newInstance(I_C_InvoiceLine.class);
