@@ -31,6 +31,7 @@ import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.CostCollectorType;
 import org.eevolution.api.IPPCostCollectorDAO;
+import org.eevolution.api.PPOrderDocBaseType;
 import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order;
@@ -137,6 +138,19 @@ public class PPOrderCloseCostSettlementServiceTest
 	}
 
 	@Test
+	public void settleBeforeClose_doesNothing_forARepairOrder()
+	{
+		// the spare parts of a repair order are issued by hand, but their cost goes to the repair project when the order is closed: no cost difference distribution
+		Mockito.when(ppOrder.getDocBaseType()).thenReturn(PPOrderDocBaseType.REPAIR_ORDER.getCode());
+
+		final boolean created = service.settleBeforeClose(ppOrder);
+
+		assertThat(created).isFalse();
+		Mockito.verifyNoInteractions(ppOrderPostingService);
+		Mockito.verify(costDifferenceDistributor, Mockito.never()).createDistributionIfResidual(Mockito.any());
+	}
+
+	@Test
 	public void settleBeforeClose_doesNothing_whenAccountingIsDisabled()
 	{
 		Mockito.when(postingService.isEnabled()).thenReturn(false);
@@ -193,7 +207,7 @@ public class PPOrderCloseCostSettlementServiceTest
 	}
 
 	@Test
-	public void postingError_flagSet_closesWithoutSettling()
+	public void postingError_flagSet_createsNoDistribution()
 	{
 		Mockito.doThrow(new IllegalStateException("posting failed")).when(ppOrderPostingService).postOrderAndCostCollectorsIfNotPosted(ppOrderId);
 

@@ -1,6 +1,8 @@
 @from:cucumber
 @allure.label.epic:E0226_Costing
 @allure.label.feature:F1500_Costing
+@allure.label.feature:F8044_MobileUI_Manufacturing_Automatic_Receipt_of_Packaging_Items
+@allure.label.feature:F8034_Manufacturing_Workflow_Activity_Material_Receipt
 @ghActions:run_on_executor9
 Feature: Picking order - the cost remainders are distributed when the picking closes the picking order
 ## F1500: Costing

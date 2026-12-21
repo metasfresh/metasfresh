@@ -61,8 +61,8 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * Discharges the WIP cost residual of a completed-but-not-closed manufacturing order: the in-stock portion is
- * capitalized onto the finished good's current cost price, the already-shipped remainder spills to COGS.
+ * Discharges the WIP cost residual of a completed-but-not-closed manufacturing order, for the finished good and for each co-product:
+ * the in-stock portion is capitalized onto the product's current cost price, the already-shipped remainder spills to COGS.
  * <p>
  * The residual is recomputed from the order's {@code PP_Order_Cost} rows as {@code issued - received}, i.e. the
  * <b>opposite sign</b> of the {@code PP_Order.CostDifference} display column, which is never read here.

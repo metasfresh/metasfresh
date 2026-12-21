@@ -31,8 +31,17 @@ import org.adempiere.ad.trx.api.ITrxManager;
 import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Order;
 
+/**
+ * Processes the receipts and issues of a manufacturing order that were received or issued by hand and are still waiting as candidates
+ * ({@code HUPPOrderIssueReceiptCandidatesProcessor}): this creates their {@code PP_Cost_Collector} rows.
+ * <p>
+ * Steps take no DataTable. Example:
+ * <pre>
+ * And the not yet processed receipts and issues of PP_Order ppOrder are processed
+ * </pre>
+ */
 @RequiredArgsConstructor
-public class PPOrderPlanning_StepDef
+public class PPOrderCandidatesProcessing_StepDef
 {
 	private final ITrxManager trxManager = Services.get(ITrxManager.class);
 

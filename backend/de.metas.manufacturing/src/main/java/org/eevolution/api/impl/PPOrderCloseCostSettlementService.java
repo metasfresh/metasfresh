@@ -29,11 +29,14 @@ import de.metas.manufacturing.acct.PPOrderPostingService;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
 import de.metas.util.Loggables;
 import de.metas.util.Services;
+import lombok.AccessLevel;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.CostCollectorType;
 import org.eevolution.api.IPPCostCollectorDAO;
+import org.eevolution.api.PPOrderDocBaseType;
 import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order;
@@ -49,6 +52,7 @@ import org.springframework.stereotype.Component;
  * that are not posted yet (e.g. created earlier in the same transaction, or posted asynchronously) are missing in it.
  */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class PPOrderCloseCostSettlementService
 {
 	/**
@@ -73,21 +77,6 @@ public class PPOrderCloseCostSettlementService
 				Services.get(IPostingService.class),
 				Services.get(IPPOrderBOMBL.class),
 				Services.get(IPPCostCollectorDAO.class));
-	}
-
-	@VisibleForTesting
-	PPOrderCloseCostSettlementService(
-			@NonNull final PPOrderPostingService ppOrderPostingService,
-			@NonNull final PPOrderCostDifferenceDistributor costDifferenceDistributor,
-			@NonNull final IPostingService postingService,
-			@NonNull final IPPOrderBOMBL ppOrderBOMBL,
-			@NonNull final IPPCostCollectorDAO costCollectorDAO)
-	{
-		this.ppOrderPostingService = ppOrderPostingService;
-		this.costDifferenceDistributor = costDifferenceDistributor;
-		this.postingService = postingService;
-		this.ppOrderBOMBL = ppOrderBOMBL;
-		this.costCollectorDAO = costCollectorDAO;
 	}
 
 	/**
@@ -156,17 +145,24 @@ public class PPOrderCloseCostSettlementService
 	}
 
 	/**
-	 * True when accounting is enabled, the costing method keeps order costs ({@code PP_Order_Cost}), raw material was issued by hand and no
+	 * True when the order is not a repair order, accounting is enabled, the costing method keeps order costs ({@code PP_Order_Cost}), raw material was issued by hand and no
 	 * {@code CostDifferenceDistribution} collector of the order is waiting to be posted: such a collector was created a moment ago in the same transaction,
 	 * and a second one would be created before the first is posted.
 	 */
 	private boolean isSettlementApplicable(@NonNull final I_PP_Order order)
 	{
 		final PPOrderId ppOrderId = PPOrderId.ofRepoId(order.getPP_Order_ID());
-		return postingService.isEnabled()
+		return !isRepairOrder(order)
+				&& postingService.isEnabled()
 				&& hasRawMaterialIssuedByHand(ppOrderId)
 				&& costDifferenceDistributor.hasOrderCosts(order)
 				&& !hasNotPostedCostDifferenceDistribution(ppOrderId);
+	}
+
+	/** Repair orders are not settled at Close: the cost of their issued spare parts goes to the repair project when the order is closed. */
+	private static boolean isRepairOrder(@NonNull final I_PP_Order order)
+	{
+		return PPOrderDocBaseType.optionalOfNullable(order.getDocBaseType()).orElse(PPOrderDocBaseType.MANUFACTURING_ORDER).isRepairOrder();
 	}
 
 	/**
@@ -187,7 +183,7 @@ public class PPOrderCloseCostSettlementService
 		return costCollectorDAO.getByOrderId(ppOrderId)
 				.stream()
 				.filter(I_PP_Cost_Collector::isActive)
-				.anyMatch(costCollector -> CostCollectorType.ofCode(costCollector.getCostCollectorType()) == CostCollectorType.CostDifferenceDistribution
+				.anyMatch(costCollector -> CostCollectorType.ofCode(costCollector.getCostCollectorType()).isCostDifferenceDistribution()
 						&& !costCollector.isPosted());
 	}
 }

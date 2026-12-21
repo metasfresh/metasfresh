@@ -347,8 +347,8 @@ public class PPOrderCostDifferenceDistributorTest
 	}
 
 	/**
-	 * The main product's cost remainder is 0 CHF (post-calculation amount 60 CHF = accumulated amount 60 CHF) while the co-product's is 15 CHF
-	 * (post-calculation amount 40 CHF, accumulated amount 25 CHF): the distribution must still be created.
+	 * The main product's cost remainder is 0 (post-calculation amount 60 = accumulated amount 60) while the co-product's is 15
+	 * (post-calculation amount 40, accumulated amount 25): the distribution must still be created.
 	 */
 	@Test
 	public void createDistributionIfResidual_createsTheCollector_whenOnlyTheCoProductHasACostRemainder()
@@ -367,7 +367,7 @@ public class PPOrderCostDifferenceDistributorTest
 		Mockito.verify(costCollectorsService).createCostDifferenceDistribution(Mockito.any(), Mockito.any());
 	}
 
-	/** Nothing to distribute: both the main product's and the co-product's cost remainder are 0 CHF. */
+	/** Nothing to distribute: both the main product's and the co-product's cost remainder are 0. */
 	@Test
 	public void createDistributionIfResidual_createsNothing_whenNeitherMainNorCoProductHasACostRemainder()
 	{
@@ -398,8 +398,8 @@ public class PPOrderCostDifferenceDistributorTest
 	}
 
 	/**
-	 * Rows of an order whose raw material issue accumulated 100 CHF: a main-product row and a co-product row, each with the given post-calculation
-	 * amount and accumulated amount in CHF (cost remainder = post-calculation amount - accumulated amount).
+	 * Rows of an order whose raw material issue accumulated 100: a main-product row and a co-product row, each with the given post-calculation
+	 * amount and accumulated amount in the accounting schema's currency (cost remainder = post-calculation amount - accumulated amount).
 	 */
 	private void givenOrderCosts(
 			@NonNull final PPOrderId ppOrderId,

@@ -95,7 +95,6 @@ public class PP_Order_PostCalculation extends JavaProcess implements IProcessPre
 
 		final PPOrderId ppOrderId = getPPOrderId();
 
-		// posts the order and its cost collectors first: the cost remainder is read from the PP_Order_Cost rows that posting fills
 		costSettlementService.postAndDistribute(ppOrderId);
 
 		return MSG_OK;

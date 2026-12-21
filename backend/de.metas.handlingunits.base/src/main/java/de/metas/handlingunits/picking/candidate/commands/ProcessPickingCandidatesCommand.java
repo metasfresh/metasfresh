@@ -177,7 +177,6 @@ public class ProcessPickingCandidatesCommand
 
 			packedToHuId = packToHU(pickingCandidate, vhuId);
 
-			// a posting error before the close must not undo the picking: the picking order is closed without a cost difference distribution then
 			PPOrderCloseCostSettlementService.runWithSettlementPostingErrorsTolerated(() -> ppOrderService.closeOrder(pickingOrderId));
 		}
 		else

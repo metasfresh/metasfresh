@@ -34,7 +34,13 @@ import org.eevolution.model.X_PP_Cost_Collector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Kept apart from {@code PP_Cost_Collector_StepDef}: that file is also changed by another open pull request, and a step added there would conflict with it. */
+/**
+ * Counts the completed or closed {@code PP_Cost_Collector} rows of one {@code CostCollectorType} of a manufacturing order, e.g. to assert that exactly one
+ * cost difference distribution exists. The step takes no DataTable; the order is an identifier of {@code PP_Order_StepDefData}. Example:
+ * <pre>
+ * And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
+ * </pre>
+ */
 @RequiredArgsConstructor
 public class PPCostCollectorCount_StepDef
 {

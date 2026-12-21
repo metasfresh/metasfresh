@@ -90,7 +90,6 @@ public class PickingJobCompleteCommand
 		// State
 		PickingJob pickingJob = initialPickingJob0;
 
-		// a posting error before the close must not undo the picking: the picking orders are closed without a cost difference distribution then
 		final ImmutableSet<PPOrderId> manufacturingOrderIds = pickingJob.getManufacturingOrderIds();
 		PPOrderCloseCostSettlementService.runWithSettlementPostingErrorsTolerated(() -> ppOrderBL.closeOrdersByIds(manufacturingOrderIds));
 

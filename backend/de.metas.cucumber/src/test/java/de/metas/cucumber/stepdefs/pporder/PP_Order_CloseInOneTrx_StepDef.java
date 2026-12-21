@@ -22,6 +22,8 @@
 
 package de.metas.cucumber.stepdefs.pporder;
 
+import com.google.common.collect.ImmutableMap;
+import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.hu.M_HU_StepDefData;
 import de.metas.document.engine.IDocument;
 import de.metas.document.engine.IDocumentBL;
@@ -30,7 +32,6 @@ import de.metas.handlingunits.pporder.api.HUPPOrderIssueReceiptCandidatesProcess
 import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
 import de.metas.quantity.Quantity;
 import de.metas.uom.IUOMDAO;
-import de.metas.uom.X12DE355;
 import de.metas.util.Services;
 import io.cucumber.java.en.And;
 import lombok.NonNull;
@@ -42,7 +43,7 @@ import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Order;
 import org.eevolution.model.I_PP_Order_BOMLine;
 
-import java.math.BigDecimal;
+
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -87,7 +88,7 @@ public class PP_Order_CloseInOneTrx_StepDef
 		final I_PP_Order_BOMLine bomLine = ppOrderBOMLineTable.get(bomLineIdentifier);
 		final I_PP_Order ppOrder = ppOrderTable.get(orderIdentifier);
 		final PPOrderId ppOrderId = PPOrderId.ofRepoId(ppOrder.getPP_Order_ID());
-		final Quantity qtyToReceive = parseQuantity(quantityAndUom);
+		final Quantity qtyToReceive = DataTableRow.singleRow(ImmutableMap.of("Qty", quantityAndUom)).getAsQuantity("Qty", null, uomDAO::getByX12DE355);
 		final LocatorId locatorId = LocatorId.ofRepoId(ppOrder.getM_Warehouse_ID(), ppOrder.getM_Locator_ID());
 
 		trxManager.runInThreadInheritedTrx(() -> {
@@ -132,15 +133,5 @@ public class PP_Order_CloseInOneTrx_StepDef
 		assertThatThrownBy(() -> documentBL.processEx(ppOrder, IDocument.ACTION_Close, IDocument.STATUS_Closed))
 				.as("closing PP_Order %s must be refused", orderIdentifier)
 				.hasMessageContaining("AD_Message: " + expectedAdMessage);
-	}
-
-	private Quantity parseQuantity(@NonNull final String quantityAndUom)
-	{
-		final String[] parts = quantityAndUom.trim().split("\\s+");
-		if (parts.length != 2)
-		{
-			throw new IllegalArgumentException("Expected '<qty> <UOM X12DE355>', e.g. '3 PCE', but got: " + quantityAndUom);
-		}
-		return Quantity.of(new BigDecimal(parts[0]), uomDAO.getByX12DE355(X12DE355.ofCode(parts[1])));
 	}
 }

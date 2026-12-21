@@ -48,7 +48,6 @@ public class HUMaturingWorkpackageProcessor extends WorkpackageProcessorAdapter
 	{
 		final I_PP_Order ppOrder = CollectionUtils.singleElement(queueDAO.retrieveAllItems(workPackage, I_PP_Order.class));
 
-		// a posting error before the close must not undo the maturing: the order is closed without a cost difference distribution then
 		PPOrderCloseCostSettlementService.runWithSettlementPostingErrorsTolerated(() -> huOrderBL.issueAndReceiveMaturingHUs(ppOrder));
 
 		return Result.SUCCESS;

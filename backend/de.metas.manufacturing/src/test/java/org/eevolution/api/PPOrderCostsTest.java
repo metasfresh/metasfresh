@@ -824,7 +824,7 @@ public class PPOrderCostsTest
 	}
 
 	@Test
-	public void hasAnyResidualCost_isFalseWhenThereIsNoMainProductRowForThatSchemaAndElement()
+	public void hasAnyResidualCost_isFalseWhenThereIsNoRowForThatSchemaAndElement()
 	{
 		final PPOrderCosts orderCosts = PPOrderCosts.builder()
 				.orderId(ppOrderId)
