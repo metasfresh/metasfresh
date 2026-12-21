@@ -194,7 +194,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     When the order identified by order2 is voided
     And the shipment schedule identified by schedule_order2 is processed after not more than 60 seconds
     # Connect-Transport takes the next file only after the response to the previous one
-    And the CT upload of send "firstN" is reported OK
+    When the CT upload of send "firstN" is reported OK
     And CT: the scheduler ticks at 2026-11-23T08:35
 
     Then CT: the new sends are:
@@ -245,7 +245,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | C_Order_ID | TourType |
       | order1     | T        |
     # Connect-Transport takes the next file only after the response to the previous one
-    And the CT upload of send "firstN" is reported OK
+    When the CT upload of send "firstN" is reported OK
     And CT: the scheduler ticks at 2026-11-23T08:35
     Then CT: the new sends are:
       | Identifier | CT_TourType | CT_StopCount |
@@ -263,7 +263,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_ShipmentSchedule_ID | C_BPartner_Override_ID | C_BP_Location_Override_ID |
       | schedule_order1       | customer               | otherLocation             |
     # Connect-Transport takes the next file only after the response to the previous one
-    And the CT upload of send "secondN" is reported OK
+    When the CT upload of send "secondN" is reported OK
     And CT: the scheduler ticks at 2026-11-23T09:35
     Then CT: the new sends are:
       | Identifier | CT_TourType | CT_StopCount |
@@ -499,22 +499,13 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
 
     When metasfresh has date and time 2026-11-23T11:00:00+01:00[Europe/Berlin]
     # Connect-Transport takes the next file only after the response to the previous one
-    And the CT upload of send "hourlyN" is reported OK
+    When the CT upload of send "hourlyN" is reported OK
     And CT: "send final now" is run for the tour instance of send hourlyN
     Then CT: the new sends are:
       | Identifier  | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
       | earlyFinalN | N           | Y          | P             | 1            |
-    # the response of Connect-Transport arrives within minutes; the next file goes out only after it
-    When the CT upload of send "earlyFinalN" is reported OK
-
-    # the Nachttour run has its final send: its 11:30 and 12:30 hourly slots do not send (the Tagtour run has none yet, so its hourly sends continue)
-    # a Tagtour send without stops alone in its file: the file has no data rows, so it is not uploaded and the send succeeds right away
-    When CT: the scheduler ticks at 2026-11-23T11:35
-    Then CT: the new sends are:
-      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount | IsExportInvoked |
-      | hourlyT2   | T           | N          | S             | 0            | false           |
-
-    When metasfresh has date and time 2026-11-23T12:00:00+01:00[Europe/Berlin]
+    # order2 is entered while the final file awaits its response: it is not in that file and not locked by its success
+    When metasfresh has date and time 2026-11-23T11:05:00+01:00[Europe/Berlin]
     And metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
       | order2     | true    | customer                 | 2026-11-23  | location                              | depot                         |
@@ -525,6 +516,17 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And after not more than 30s, M_ShipmentSchedules are found:
       | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
       | schedule_order2 | line_order2               | N             |
+
+    # the response of Connect-Transport to the final file arrives within minutes (before the next file goes out)
+    When metasfresh has date and time 2026-11-23T11:10:00+01:00[Europe/Berlin]
+    And the CT upload of send "earlyFinalN" is reported OK
+
+    # the Nachttour run has its final send: its 11:30 and 12:30 hourly slots do not send (the Tagtour run has none yet, so its hourly sends continue)
+    # a Tagtour send without stops alone in its file: the file has no data rows, so it is not uploaded and the send succeeds right away
+    When CT: the scheduler ticks at 2026-11-23T11:35
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount | IsExportInvoked |
+      | hourlyT2   | T           | N          | S             | 0            | false           |
 
     When CT: the scheduler ticks at 2026-11-23T12:35
     Then CT: the new sends are:
@@ -673,6 +675,9 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | stopKey                       | weightKg | space | C_Order_ID    |
       | 20261123-N-location-D-0-55500 | 72.42    | 6     | order1,order2 |
 
+    # the response of Connect-Transport to the hourly file arrives within minutes
+    When the CT upload of send "hourlyN" is reported OK
+
     When metasfresh has date and time 2026-11-23T14:00:00+01:00[Europe/Berlin]
     And CT: back-office releases order order1 with reason "customer postponed"
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
@@ -680,8 +685,6 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey | CT_RunDate | CT_ReEntryFromRunDate |
       | planning1              | N              | null       | null       | 2026-11-23            |
 
-    # Connect-Transport takes the next file only after the response to the previous one
-    And the CT upload of send "hourlyN" is reported OK
     When CT: the scheduler ticks at 2026-11-23T14:40
     Then CT: the new sends are:
       | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
@@ -938,9 +941,9 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | stopKey                          | C_Order_ID |
       | 20261123-T-tueLocation-D-0-55500 | orderTue   |
 
-    # Tuesday: Tagtour delivery is Wednesday - not a day of the Tagtour customer tour
     # Connect-Transport takes the next file only after the response to the previous one
-    And the CT upload of send "mondayN" is reported OK
+    When the CT upload of send "mondayN" is reported OK
+    # Tuesday: Tagtour delivery is Wednesday - not a day of the Tagtour customer tour
     When CT: the scheduler ticks at 2026-11-24T07:35
     Then CT: the new sends are:
       | Identifier | CT_TourType | CT_StopCount |
@@ -957,10 +960,10 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | stopKey                          | C_Order_ID |
       | 20261126-N-anyLocation-D-0-55500 | orderAny   |
 
+    # Connect-Transport takes the next file only after the response to the previous one
+    When the CT upload of send "thursdayN" is reported OK
     # Friday: now the Mon/Wed/Fri address is in the run; the address on the tour without weekdays is still held back, also by the final
     # send, which does not report it (a tour without weekdays holds its orders back on purpose)
-    # Connect-Transport takes the next file only after the response to the previous one
-    And the CT upload of send "thursdayN" is reported OK
     When CT: the scheduler ticks at 2026-11-27T07:35
     Then CT: the new sends are:
       | Identifier | CT_TourType | CT_StopCount |
@@ -971,7 +974,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | 20261127-N-mwfLocation-D-0-55500 | orderMWF   |
       | 20261127-N-anyLocation-D-0-55500 | orderAny   |
     # Connect-Transport takes the next file only after the response to the previous one
-    And the CT upload of send "fridayN" is reported OK
+    When the CT upload of send "fridayN" is reported OK
     When CT: the scheduler ticks at 2026-11-27T14:40
     Then CT: the new sends are:
       | Identifier   | CT_TourType | IsCT_Final | CT_StopCount |
@@ -1197,6 +1200,79 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule_order1       | Y           |
+    When CT: the scheduler ticks at 2026-11-23T14:45
+    Then CT: no new send exists
+
+  @Id:S34380_TC42
+  Scenario: Final upload without any answer: after the read timeout the result is unknown (U), the run is locked, no retry, the dispatcher is notified
+  _Given an order whose final upload got no answer
+  _When the scheduler ticks 17 minutes after the upload (read timeout 900 s plus a margin of 60 s)
+  _Then the sends are U, the order is locked, no retry send is created, and one notice says the result is unknown
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    # 5 minutes later the upload still awaits its answer: nothing happens
+    When CT: the scheduler ticks at 2026-11-23T14:45
+    Then CT: no new send exists
+    And validate CT_Send:
+      | CT_Send_ID | CT_SendStatus |
+      | finalN     | P             |
+    When CT: the scheduler ticks at 2026-11-23T14:57
+    Then validate CT_Send:
+      | CT_Send_ID | CT_SendStatus |
+      | finalN     | U             |
+      | finalT     | U             |
+    And CT: 1 notification contains "result unknown"
+    And validate shipment schedules:
+      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | schedule_order1       | Y           |
+    And CT: CT_FinalSentAt of the tour instance of send finalN is set
+    And CT: no new send exists
+
+  @Id:S34380_TC43
+  Scenario: Final upload rejected for good (HTTP 400): status R, nothing is locked, the final send is not retried, the dispatcher is notified
+  _Given an order whose final upload was answered with HTTP 400
+  _When the retry slot 5 minutes later is reached
+  _Then the sends are R, the order is not locked, no retry send is created, and one notice names the reason
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier  | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1 | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier      | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1 | line_order1               | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is answered with HTTP 400 and the body:
+      """
+      {"status":"400 Bad Request","reason":"Invalid token"}
+      """
+    Then validate CT_Send:
+      | CT_Send_ID | CT_SendStatus |
+      | finalN     | R             |
+      | finalT     | R             |
+    And CT: 1 notification contains "HTTP 400: Invalid token"
+    And validate shipment schedules:
+      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | schedule_order1       | N           |
     When CT: the scheduler ticks at 2026-11-23T14:45
     Then CT: no new send exists
 
@@ -1449,7 +1525,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_ShipmentSchedule_ID | QtyOrdered | QtyToDeliver |
       | schedule_order1       | 4          | 4            |
     # Connect-Transport takes the next file only after the response to the previous one
-    And the CT upload of send "hourlyN" is reported OK
+    When the CT upload of send "hourlyN" is reported OK
     And CT: the scheduler ticks at 2026-11-23T08:35
     Then CT: the new sends are:
       | Identifier | CT_TourType | IsCT_Final | CT_StopCount |
