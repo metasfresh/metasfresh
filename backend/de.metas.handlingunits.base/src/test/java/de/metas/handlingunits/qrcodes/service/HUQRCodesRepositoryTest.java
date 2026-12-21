@@ -17,6 +17,7 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.mm.attributes.AttributeCode;
 import org.adempiere.test.AdempiereTestHelper;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
@@ -25,10 +26,13 @@ import static org.assertj.core.api.Assertions.*;
 
 class HUQRCodesRepositoryTest
 {
+	private HUQRCodesRepository repo;
+
 	@BeforeEach
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+		repo = new HUQRCodesRepository();
 	}
 
 	private HUQRCode generateRandomQRCode()
@@ -66,7 +70,6 @@ class HUQRCodesRepositoryTest
 	{
 		final HUQRCode qrCode = generateRandomQRCode();
 
-		final HUQRCodesRepository repo = new HUQRCodesRepository();
 		repo.createNew(qrCode, HuId.ofRepoId(667));
 
 		final HUQRCode qrCodeLoaded = repo.getFirstQRCodeByHuId(HuId.ofRepoId(667))
@@ -87,7 +90,6 @@ class HUQRCodesRepositoryTest
 	{
 		final HUQRCode qrCode = generateRandomQRCode();
 
-		final HUQRCodesRepository repo = new HUQRCodesRepository();
 		repo.createNew(qrCode, HuId.ofRepoId(667));
 
 		final I_M_HU_QRCode record = POJOLookupMap.get().getFirstOnly(I_M_HU_QRCode.class);
@@ -101,5 +103,53 @@ class HUQRCodesRepositoryTest
 		assertThat(assignment.getM_HU_ID()).isEqualTo(667);
 		assertThat(assignment.getM_HU_QRCode_ID()).isEqualTo(record.getM_HU_QRCode_ID());
 
+	}
+
+	@Nested
+	class ReactivateAssignment
+	{
+		@Test
+		void after_deactivateAssignmentsByHuId_resolvesTheQRCodeAgain()
+		{
+			final HUQRCode qrCode = generateRandomQRCode();
+			final HuId huId = HuId.ofRepoId(667);
+
+			repo.createNew(qrCode, huId);
+			repo.deactivateAssignmentsByHuId(huId);
+			assertThat(repo.getHUAssignmentByQRCode(qrCode)).isEmpty();
+
+			repo.reactivateAssignment(qrCode, huId);
+
+			assertThat(repo.getHUAssignmentByQRCode(qrCode))
+					.hasValueSatisfying(assignment -> assertThat(assignment.isAssignedToHuId(huId)).isTrue());
+		}
+
+		@Test
+		void ofAnotherHU_keepsTheQRCodeUnresolved()
+		{
+			final HUQRCode qrCode = generateRandomQRCode();
+
+			repo.createNew(qrCode, HuId.ofRepoId(667));
+			repo.deactivateAssignmentsByHuId(HuId.ofRepoId(667));
+
+			repo.reactivateAssignment(qrCode, HuId.ofRepoId(668));
+
+			assertThat(repo.getHUAssignmentByQRCode(qrCode)).isEmpty();
+		}
+	}
+
+	@Test
+	void getLastQRCodeByHuIdIncludingInactive_findsTheQRCodeOfADeactivatedAssignment()
+	{
+		final HUQRCode qrCode = generateRandomQRCode();
+		final HuId huId = HuId.ofRepoId(667);
+
+		repo.createNew(qrCode, huId);
+		repo.deactivateAssignmentsByHuId(huId);
+		assertThat(repo.getFirstQRCodeByHuId(huId)).isEmpty();
+
+		assertThat(repo.getLastQRCodeByHuIdIncludingInactive(huId))
+				.hasValueSatisfying(found -> assertThat(found.getId()).isEqualTo(qrCode.getId()));
+		assertThat(repo.getLastQRCodeByHuIdIncludingInactive(HuId.ofRepoId(668))).isEmpty();
 	}
 }

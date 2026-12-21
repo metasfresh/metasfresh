@@ -28,6 +28,8 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.adempiere.model.I_C_Invoice;
 import de.metas.adempiere.model.I_C_InvoiceLine;
 import de.metas.adempiere.model.I_C_Order;
+import de.metas.acct.api.DocumentUnpostRequest;
+import de.metas.acct.api.IPostingService;
 import de.metas.allocation.api.IAllocationBL;
 import de.metas.allocation.api.IAllocationDAO;
 import de.metas.allocation.api.InvoiceOpenRequest;
@@ -136,7 +138,6 @@ import org.adempiere.util.comparator.ComparatorChain;
 import org.adempiere.warehouse.WarehouseId;
 import org.adempiere.warehouse.api.IWarehouseBL;
 import org.compiere.SpringContextHolder;
-import org.compiere.model.I_AD_User;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Charge;
@@ -188,6 +189,7 @@ public abstract class AbstractInvoiceBL implements IInvoiceBL
 	private final IAllocationDAO allocationDAO = Services.get(IAllocationDAO.class);
 	private final IPaymentDAO paymentDAO = Services.get(IPaymentDAO.class);
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+	@NonNull private final IPostingService postingService = Services.get(IPostingService.class);
 
 	/**
 	 * See {@link #setHasFixedLineNumber(I_C_InvoiceLine, boolean)}.
@@ -2064,38 +2066,20 @@ public abstract class AbstractInvoiceBL implements IInvoiceBL
 		final BPartnerId bpartnerId = BPartnerId.ofRepoId(invoice.getC_BPartner_ID());
 		final I_C_BPartner_Location bpartnerLocation = partnersRepo.getBPartnerLocationByIdEvenInactive(BPartnerLocationId.ofRepoId(bpartnerId, invoice.getC_BPartner_Location_ID()));
 
-		final String locationEmail = bpartnerLocation.getEMail();
+		// the invoice may still point to a location that was deactivated meanwhile: its e-mail is not used
+		final String locationEmail = bpartnerLocation != null && bpartnerLocation.isActive() ? bpartnerLocation.getEMail() : null;
 		if (!Check.isEmpty(locationEmail))
 		{
 			return locationEmail;
 		}
 
 		final BPartnerContactId invoiceContactId = BPartnerContactId.ofRepoIdOrNull(bpartnerId, invoice.getAD_User_ID());
-
 		if (invoiceContactId == null)
 		{
 			return null;
 		}
 
-		final I_AD_User invoiceContactRecord = partnersRepo.getContactById(invoiceContactId);
-
-		final BPartnerLocationId contactLocationId = BPartnerLocationId.ofRepoIdOrNull(bpartnerId, invoiceContactRecord.getC_BPartner_Location_ID());
-		if (contactLocationId != null)
-		{
-			final I_C_BPartner_Location contactLocationRecord = partnersRepo.getBPartnerLocationByIdEvenInactive(contactLocationId);
-			if (contactLocationRecord == null)
-			{
-				return null;
-			}
-			final String contactLocationEmail = contactLocationRecord.getEMail();
-			if (!Check.isEmpty(contactLocationEmail))
-			{
-				return contactLocationEmail;
-			}
-
-		}
-
-		return null;
+		return partnersRepo.getContactLocationEmail(invoiceContactId);
 	}
 
 	@Override
@@ -2153,5 +2137,20 @@ public abstract class AbstractInvoiceBL implements IInvoiceBL
 	public void save(@NonNull final org.compiere.model.I_C_Invoice invoice)
 	{
 		invoiceDAO.save(invoice);
+	}
+
+	@Override
+	public void unpostIfPosted(@NonNull final org.compiere.model.I_C_Invoice invoice)
+	{
+		if (!invoice.isPosted())
+		{
+			return;
+		}
+
+		postingService.unpost(DocumentUnpostRequest.builder()
+				.document(invoice)
+				.dateAcct(TimeUtil.asInstant(invoice.getDateAcct()))
+				.docBaseType(getInvoiceDocBaseType(invoice).getDocBaseType())
+				.build());
 	}
 }

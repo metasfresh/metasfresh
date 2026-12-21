@@ -128,7 +128,7 @@ public class ManufacturingAveragePOCostingMethodHandler implements CostingMethod
 		{
 			orderCosts = ppOrderCostsService.getByOrderId(orderId);
 			currentCost = utils.getCurrentCostForUpdate(request);
-			result = createComponentIssue(request, currentCost, orderCosts);
+			result = new ComponentIssueCostDetailCreator(utils, costCollectorsService).create(request, cc, currentCost, orderCosts);
 		}
 		else if (costCollectorType.isActivityControl())
 		{
@@ -234,45 +234,6 @@ public class ManufacturingAveragePOCostingMethodHandler implements CostingMethod
 				costSegmentAndElement,
 				requestEffective.getAmt().negate(),
 				requestEffective.getQty().negate(),
-				utils.getQuantityUOMConverter());
-
-		return result;
-	}
-
-	private CostDetailCreateResult createComponentIssue(
-			@NonNull final CostDetailCreateRequest request,
-			@NonNull final CurrentCost currentCosts,
-			@NonNull final PPOrderCosts orderCosts)
-	{
-		final CostDetailPreviousAmounts previousCosts = CostDetailPreviousAmounts.of(currentCosts);
-
-		final CostDetailCreateRequest requestEffective;
-		final CostDetailCreateResult result;
-		if (request.isReversal())
-		{
-			requestEffective = request;
-			result = utils.createCostDetailRecordWithChangedCosts(requestEffective, previousCosts);
-			currentCosts.addWeightedAverage(requestEffective.getAmt(), requestEffective.getQty(), utils.getQuantityUOMConverter());
-		}
-		else
-		{
-			// Value the issue at the component's CURRENT M_Cost; the request itself carries no amount.
-			final CostPrice price = currentCosts.getCostPrice();
-			final Quantity qty = utils.convertToUOM(request.getQty(), price.getUomId(), request.getProductId());
-			final CostAmount amt = price.multiply(qty).roundToPrecisionIfNeeded(currentCosts.getPrecision());
-			requestEffective = request.withAmountAndQty(amt, qty);
-			result = utils.createCostDetailRecordWithChangedCosts(requestEffective, previousCosts);
-
-			currentCosts.addToCurrentQtyAndCumulate(requestEffective.getQty(), requestEffective.getAmt());
-		}
-
-		// Accumulate to order costs
-		// NOTE: PP_Order_Cost keeps the stock-movement direction in the qty, but accumulates the cost that went
-		// INTO the order with the opposite sign - hence the negate() on the amount only.
-		orderCosts.accumulateInboundCostAmount(
-				utils.extractCostSegmentAndElement(request),
-				requestEffective.getAmt().negate(),
-				requestEffective.getQty(),
 				utils.getQuantityUOMConverter());
 
 		return result;

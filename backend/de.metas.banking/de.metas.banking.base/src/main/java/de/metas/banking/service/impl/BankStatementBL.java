@@ -25,7 +25,7 @@ package de.metas.banking.service.impl;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.acct.api.DocumentPostRequest;
-import de.metas.acct.api.IFactAcctDAO;
+import de.metas.acct.api.DocumentUnpostRequest;
 import de.metas.acct.api.IPostingService;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
 import de.metas.banking.BankAccountId;
@@ -41,6 +41,8 @@ import de.metas.currency.Amount;
 import de.metas.document.DocBaseType;
 import de.metas.document.engine.DocStatus;
 import de.metas.invoice.InvoiceId;
+import de.metas.order.IOrderDAO;
+import de.metas.order.OrderId;
 import de.metas.invoice.service.IInvoiceDAO;
 import de.metas.money.CurrencyId;
 import de.metas.money.MoneyService;
@@ -58,14 +60,14 @@ import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_C_BankStatement;
 import org.compiere.model.I_C_BankStatementLine;
 import org.compiere.model.I_C_Invoice;
-import org.compiere.model.MPeriod;
+import org.compiere.model.I_C_Order;
+import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Properties;
 import java.util.Set;
 
 @Service
@@ -73,8 +75,8 @@ public class BankStatementBL implements IBankStatementBL
 {
 	private final IBankStatementDAO bankStatementDAO = Services.get(IBankStatementDAO.class);
 	private final IBankStatementListenerService bankStatementListenersService = Services.get(IBankStatementListenerService.class);
+	@NonNull private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final IPaymentBL paymentBL = Services.get(IPaymentBL.class);
-	private final IFactAcctDAO factAcctDAO = Services.get(IFactAcctDAO.class);
 	private final IPostingService postingService = Services.get(IPostingService.class);
 	private final BankAccountService bankAccountService;
 	private final MoneyService moneyService;
@@ -130,19 +132,23 @@ public class BankStatementBL implements IBankStatementBL
 	@Override
 	public void unpost(final I_C_BankStatement bankStatement)
 	{
-		// Make sure the period is open
 		if (bankStatement.isPosted())
 		{
-			final Properties ctx = InterfaceWrapperHelper.getCtx(bankStatement);
-			MPeriod.testPeriodOpen(ctx, bankStatement.getStatementDate(), DocBaseType.BankStatement, bankStatement.getAD_Org_ID());
-
-			factAcctDAO.deleteForDocumentModel(bankStatement);
-
-			bankStatement.setPosted(false);
-			InterfaceWrapperHelper.save(bankStatement);
+			unpostThroughPostingService(bankStatement);
 		}
+		else
+		{
+			postIt(bankStatement);
+		}
+	}
 
-		postIt(bankStatement);
+	private void unpostThroughPostingService(final I_C_BankStatement bankStatement)
+	{
+		postingService.unpost(DocumentUnpostRequest.builder()
+				.document(bankStatement)
+				.dateAcct(TimeUtil.asInstant(bankStatement.getStatementDate()))
+				.docBaseType(DocBaseType.BankStatement)
+				.build());
 	}
 
 	private void postIt(final I_C_BankStatement bankStatement)
@@ -377,6 +383,13 @@ public class BankStatementBL implements IBankStatementBL
 			bankStatementLine.setTrxAmt(openAmt.getAsBigDecimal());
 			bankStatementLine.setC_Currency_ID(invoice.getC_Currency_ID());
 		}
+	}
+
+	@Override
+	public void updateLineFromOrder(final @NonNull I_C_BankStatementLine bankStatementLine, @NonNull final OrderId orderId)
+	{
+		final I_C_Order order = orderDAO.getById(orderId);
+		bankStatementLine.setC_BPartner_ID(order.getBill_BPartner_ID());
 	}
 
 	@Override

@@ -38,6 +38,7 @@ import de.metas.contracts.ConditionsId;
 import de.metas.currency.CurrencyPrecision;
 import de.metas.currency.ICurrencyDAO;
 import de.metas.document.DocTypeId;
+import de.metas.document.IDocTypeBL;
 import de.metas.document.engine.DocStatus;
 import de.metas.document.engine.IDocumentBL;
 import de.metas.error.AdIssueId;
@@ -47,6 +48,8 @@ import de.metas.freighcost.FreightCostRule;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.IMsgBL;
 import de.metas.i18n.Language;
+import de.metas.impexp.InputDataSourceId;
+import de.metas.impex.api.IInputDataSourceDAO;
 import de.metas.interfaces.I_C_OrderLine;
 import de.metas.logging.LogManager;
 import de.metas.money.CurrencyId;
@@ -69,6 +72,7 @@ import de.metas.order.compensationGroup.GroupTemplateId;
 import de.metas.order.compensationGroup.GroupTemplateRepository;
 import de.metas.order.compensationGroup.OrderGroupRepository;
 import de.metas.order.compensationGroup.calibration.CompensationGroupCalibrationService;
+import de.metas.order.location.OrderBillLocationProvidedMarker;
 import de.metas.order.location.adapter.OrderDocumentLocationAdapterFactory;
 import de.metas.ordercandidate.model.I_C_OLCand;
 import de.metas.ordercandidate.model.I_C_Order_Line_Alloc;
@@ -107,6 +111,7 @@ import org.adempiere.mm.attributes.asi_aware.IAttributeSetInstanceAware;
 import org.adempiere.mm.attributes.asi_aware.factory.IAttributeSetInstanceAwareFactoryService;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ISysConfigBL;
+import org.adempiere.util.lang.IAutoCloseable;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.adempiere.warehouse.WarehouseId;
 import org.compiere.SpringContextHolder;
@@ -150,6 +155,7 @@ class OLCandOrderFactory
 	private final IUserDAO userDAO = Services.get(IUserDAO.class);
 	private final IMsgBL msgBL = Services.get(IMsgBL.class);
 	private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
+	@NonNull private final IDocTypeBL docTypeBL = Services.get(IDocTypeBL.class);
 	private final IAttributeSetInstanceBL attributeSetInstanceBL = Services.get(IAttributeSetInstanceBL.class);
 	private final IAttributeSetInstanceAwareFactoryService attributeSetInstanceAwareFactoryService = Services.get(IAttributeSetInstanceAwareFactoryService.class);
 	private final IAttributePricingBL attributePricingBL = Services.get(IAttributePricingBL.class);
@@ -166,6 +172,7 @@ class OLCandOrderFactory
 	private final ITrxManager trxManager = Services.get(ITrxManager.class);
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 	private final BPartnerAddressEffectiveBL bpartnerAddressEffectiveBL = SpringContextHolder.instance.getBean(BPartnerAddressEffectiveBL.class);
+	private final IInputDataSourceDAO inputDataSourceDAO = Services.get(IInputDataSourceDAO.class);
 
 	private final OrderGroupRepository orderGroupsRepository = SpringContextHolder.instance.getBean(OrderGroupRepository.class);
 	private final GroupTemplateRepository groupTemplateRepository = SpringContextHolder.instance.getBean(GroupTemplateRepository.class);
@@ -227,6 +234,14 @@ class OLCandOrderFactory
 
 	}
 
+	private boolean isPOReferenceBuyerOrderNo(@NonNull final OLCand candidate)
+	{
+		final InputDataSourceId inputDataSourceId = InputDataSourceId.ofRepoIdOrNull(candidate.getAD_InputDataSource_ID());
+		return inputDataSourceId != null
+				&& Check.isNotBlank(candidate.getPOReference())
+				&& inputDataSourceDAO.isEDIChannel(inputDataSourceId);
+	}
+
 	private I_C_Order newOrder(@NonNull final OLCand candidateOfGroup)
 	{
 		final I_C_Order order = newInstance(I_C_Order.class);
@@ -246,7 +261,8 @@ class OLCandOrderFactory
 				.locationAdapter(order)
 				.setFrom(candidateOfGroup.getBPartnerInfo());
 
-		// if the olc has no value set, we are not falling back here!
+		// without a bill partner/location of its own, the effective bill info falls back to the buyer's override location, else the buyer's location;
+		// only a candidate without any buyer location falls back to the buyer partner's master data, preferring a bill-to location
 		final BPartnerInfo billBPartner = candidateOfGroup.getBillBPartnerInfo();
 		if (billBPartner != null)
 		{
@@ -350,6 +366,7 @@ class OLCandOrderFactory
 
 		final de.metas.order.model.I_C_Order orderWithDataSource = InterfaceWrapperHelper.create(order, de.metas.order.model.I_C_Order.class);
 		orderWithDataSource.setAD_InputDataSource_ID(candidateOfGroup.getAD_InputDataSource_ID());
+		order.setIsPOReferenceBuyerOrderNo(isPOReferenceBuyerOrderNo(candidateOfGroup));
 
 		setBPSalesRepIdToOrder(order, candidateOfGroup);
 
@@ -377,7 +394,10 @@ class OLCandOrderFactory
 
 		customColumnService.copyCustomColumns(candidateOfGroup.unbox(), I_C_OLCand.Table_Name, I_C_Order.Table_Name, order);
 
-		save(order);
+		try (final IAutoCloseable ignored = candidateOfGroup.isBillLocationExplicit() ? OrderBillLocationProvidedMarker.temporaryMark(order) : IAutoCloseable.NOP)
+		{
+			save(order);
+		}
 		return order;
 	}
 
@@ -408,7 +428,7 @@ class OLCandOrderFactory
 			}
 			try
 			{
-				documentBL.processEx(order, X_C_Order.DOCACTION_Complete, DocStatus.Completed.getCode());
+				completeOrder(order);
 				save(order);
 
 				loggable.addLog("@Created@ @C_Order_ID@ " + order.getDocumentNo());
@@ -430,6 +450,31 @@ class OLCandOrderFactory
 					olCandValidatorService.sendNotificationAfterCommit(TableRecordReference.of(I_C_OLCand.Table_Name, candidate.getId()));
 				}
 			}
+		}
+	}
+
+	/**
+	 * Completes the given order. A prepay order that is not paid yet is not completed but waits for the payment
+	 * ({@link DocStatus#WaitingPayment}); that is the regular outcome for such an order, not a failure.
+	 */
+	private void completeOrder(@NonNull final I_C_Order order)
+	{
+		final boolean isPrepayOrder = docTypeBL.isPrepay(DocTypeId.ofRepoId(order.getC_DocTypeTarget_ID()));
+		if (!isPrepayOrder)
+		{
+			documentBL.processEx(order, X_C_Order.DOCACTION_Complete, DocStatus.Completed.getCode());
+			return;
+		}
+
+		documentBL.processEx(order, X_C_Order.DOCACTION_Complete, null);
+
+		final DocStatus docStatus = DocStatus.ofCode(order.getDocStatus());
+		if (!docStatus.isCompleted() && !docStatus.isWaitingForPayment())
+		{
+			throw new AdempiereException("Prepay order does not have expected status (Expected=" + DocStatus.Completed + " or " + DocStatus.WaitingPayment + ", actual=" + docStatus + ")")
+					.appendParametersToMessage()
+					.setParameter("C_Order_ID", order.getC_Order_ID())
+					.setParameter("DocumentNo", order.getDocumentNo());
 		}
 	}
 

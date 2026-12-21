@@ -5,12 +5,14 @@ import com.google.common.collect.ImmutableListMultimap;
 import de.metas.acct.AccountConceptualName;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.vatcode.VATCode;
+import de.metas.acct.vatcode.VATCodeAmountType;
 import de.metas.bpartner.BPartnerId;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.tax.C_Tax_StepDefData;
 import de.metas.cucumber.stepdefs.tax.C_VAT_Code_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
+import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.M_Locator_StepDefData;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefConstants;
@@ -103,6 +105,7 @@ public class FactAcctMatchersFactory
 				.documentRef(documentRef)
 				.taxId(extractTaxId(row))
 				.vatCode(extractVatCode(row))
+				.vatCodeAmountType(extractVatCodeAmountType(row))
 				.bpartnerId(extractBPartnerId(row))
 				.productId(extractProductId(row))
 				.invoiceId(extractInvoiceId(row))
@@ -207,6 +210,26 @@ public class FactAcctMatchersFactory
 			return Optional.empty();
 		}
 		return Optional.of(vatCodeTable.get(identifier).getCode());
+	}
+
+	/**
+	 * Resolves the optional {@code VATCodeAmountType} column ({@code Fact_Acct.VATCodeAmountType}): {@code N} (net), {@code T} (tax) or {@code -} (empty).
+	 * Returns {@code null} (skip matching) if the column is absent, {@code Optional.empty()} for the null placeholder, same convention as {@code C_VAT_Code_ID}.
+	 */
+	@SuppressWarnings("OptionalAssignedToNull")
+	@Nullable
+	private Optional<VATCodeAmountType> extractVatCodeAmountType(final @NonNull DataTableRow row)
+	{
+		final String code = row.getAsOptionalString(I_Fact_Acct.COLUMNNAME_VATCodeAmountType).orElse(null);
+		if (code == null)
+		{
+			return null;
+		}
+		if (DataTableUtil.isNullPlaceholder(code))
+		{
+			return Optional.empty();
+		}
+		return Optional.of(VATCodeAmountType.ofCode(code.trim()));
 	}
 
 	@SuppressWarnings("OptionalAssignedToNull")

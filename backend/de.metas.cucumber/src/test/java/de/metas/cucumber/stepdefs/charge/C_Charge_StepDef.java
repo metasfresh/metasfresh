@@ -22,51 +22,82 @@
 
 package de.metas.cucumber.stepdefs.charge;
 
+import de.metas.acct.Account;
+import de.metas.acct.accounts.ChargeAccounts;
+import de.metas.acct.accounts.ChargeAccountsRepository;
 import de.metas.acct.api.AccountDimension;
 import de.metas.acct.api.AccountId;
 import de.metas.acct.api.AcctSchema;
 import de.metas.acct.api.AcctSchemaId;
 import de.metas.acct.api.ChartOfAccountsId;
+import de.metas.acct.api.IAccountDAO;
 import de.metas.acct.api.IAcctSchemaDAO;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.costing.ChargeId;
+import de.metas.costing.impl.ChargeRepository;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
+import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.ValueAndName;
+import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDefData;
+import de.metas.cucumber.stepdefs.tax.C_TaxCategory_StepDef;
 import de.metas.cucumber.stepdefs.tax.C_TaxCategory_StepDefData;
 import de.metas.elementvalue.ElementValue;
 import de.metas.elementvalue.ElementValueService;
+import de.metas.inventory.impl.InventoryBL;
+import de.metas.organization.ClientAndOrgId;
+import de.metas.organization.OrgId;
 import de.metas.tax.api.TaxCategoryId;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
+import io.cucumber.java.After;
 import io.cucumber.java.en.And;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.service.ClientId;
+import org.adempiere.service.ISysConfigBL;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_Charge;
 import org.compiere.model.I_C_ChargeType;
 import org.compiere.model.I_C_Charge_Acct;
+import org.compiere.model.I_C_ElementValue;
 import org.compiere.model.MAccount;
 import org.compiere.util.Env;
+
+import javax.annotation.Nullable;
 
 /**
  * Step definitions for {@code C_Charge}, {@code C_ChargeType} master data and the {@code C_Charge_Acct}
  * per-schema account assignment (charge expense/revenue GL accounts).
+ *
+ * @see C_Charge_StepDefData
  */
 @RequiredArgsConstructor
 public class C_Charge_StepDef
 {
+	private static final ClientAndOrgId SYSTEM_LEVEL = ClientAndOrgId.ofClientAndOrg(ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
+
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IAcctSchemaDAO acctSchemaDAO = Services.get(IAcctSchemaDAO.class);
 	@NonNull private final ElementValueService elementValueService = SpringContextHolder.instance.getBean(ElementValueService.class);
+	@NonNull private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+	@NonNull private final ChargeRepository chargeRepository = SpringContextHolder.instance.getBean(ChargeRepository.class);
+	@NonNull private final ChargeAccountsRepository chargeAccountsRepository = SpringContextHolder.instance.getBean(ChargeAccountsRepository.class);
+	@NonNull private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
 
 	private final C_Charge_StepDefData chargeTable;
 	private final C_ChargeType_StepDefData chargeTypeTable;
 	private final C_TaxCategory_StepDefData taxCategoryTable;
+	@NonNull private final C_ElementValue_StepDefData elementValueTable;
+	@NonNull private final C_TaxCategory_StepDef taxCategoryStepDef;
+
+	/** The default-charge sys config as it was before a scenario changed it; restored by {@link #restoreDefaultChargeSysConfig()}. */
+	@Nullable private DefaultChargeSysConfigBackup defaultChargeSysConfigBackup;
 
 	/**
 	 * Creates one {@link I_C_ChargeType} record per data-table row.
@@ -105,29 +136,51 @@ public class C_Charge_StepDef
 	}
 
 	/**
-	 * Creates one {@link I_C_Charge} record per data-table row.
+	 * Creates charges, in one of two forms selected by the columns of the data table.
+	 * <p>
+	 * With a {@code C_ChargeType_ID} column: creates one {@link I_C_Charge} record per row, of the given charge type.
+	 * <p>
+	 * Without it: creates a {@code C_Charge} and sets its expense and revenue accounts ({@code C_Charge_Acct.Ch_Expense_Acct},
+	 * {@code C_Charge_Acct.Ch_Revenue_Acct}) for the accounting schema of the current client and org; an existing charge of the
+	 * same name is reused (its accounts are set again).
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>Identifier</b> — (required) alias for cross-step reference<br>
-	 *   <b>Name</b> — (optional) name; auto-generated from identifier if absent<br>
-	 *   <b>C_ChargeType_ID</b> — (required, identifier-ref) the charge's type<br>
-	 *   <b>OPT.C_TaxCategory_ID</b> — (optional, identifier-ref) tax category<br>
-	 * @cucumber.depends C_Charge_StepDefData, C_ChargeType_StepDefData, C_TaxCategory_StepDefData
+	 *   <b>Name</b> — (optional) name; with C_ChargeType_ID auto-generated from identifier if absent, without it defaults to {@code TEST_<identifier>}<br>
+	 *   <b>C_ChargeType_ID</b> — (identifier-ref) the charge's type; selects the first form<br>
+	 *   <b>OPT.C_TaxCategory_ID</b> — (optional, identifier-ref) tax category; first form only<br>
+	 *   <b>C_TaxCategory_ID</b> — (optional) tax category identifier or internal name, defaults to the default tax category; second form only<br>
+	 *   <b>Ch_Expense_Acct</b> — (required in the second form, identifier-ref) alias from C_ElementValue_StepDefData<br>
+	 *   <b>Ch_Revenue_Acct</b> — (required in the second form, identifier-ref) alias from C_ElementValue_StepDefData<br>
+	 * @cucumber.depends C_Charge_StepDefData, C_ChargeType_StepDefData, C_TaxCategory_StepDefData, C_ElementValue_StepDefData
 	 * @cucumber.example
 	 * <pre>
 	 * And metasfresh contains C_Charge:
 	 *   | Identifier | Name                     | C_ChargeType_ID.Identifier |
 	 *   | charge1    | Cash Withdrawal Charge 1 | chargeType1                |
+	 *
+	 * And metasfresh contains C_Charge:
+	 *   | Identifier | Ch_Expense_Acct | Ch_Revenue_Acct |
+	 *   | charge_1   | expenseAccount  | revenueAccount  |
 	 * </pre>
 	 */
 	@And("metasfresh contains C_Charge:")
 	public void createC_Charges(@NonNull final DataTable dataTable)
 	{
-		DataTableRows.of(dataTable).forEach(this::createCharge);
+		DataTableRows.of(dataTable).forEach(row -> {
+			if (row.getAsOptionalIdentifier(I_C_Charge.COLUMNNAME_C_ChargeType_ID).isPresent())
+			{
+				createChargeOfType(row);
+			}
+			else
+			{
+				createChargeWithAccounts(row);
+			}
+		});
 	}
 
-	private void createCharge(@NonNull final DataTableRow row)
+	private void createChargeOfType(@NonNull final DataTableRow row)
 	{
 		final ValueAndName valueAndName = row.suggestValueAndName();
 		final String name = row.getAsOptionalString(I_C_Charge.COLUMNNAME_Name).orElseGet(valueAndName::getName);
@@ -260,5 +313,111 @@ public class C_Charge_StepDef
 
 		final MAccount account = MAccount.get(Env.getCtx(), dimension);
 		return AccountId.ofRepoId(account.getC_ValidCombination_ID());
+	}
+
+	private void createChargeWithAccounts(@NonNull final DataTableRow row)
+	{
+		final StepDefDataIdentifier identifier = row.getAsIdentifier();
+
+		final String name = row.getAsOptionalString("Name").orElseGet(() -> "TEST_" + identifier.getAsString());
+
+		// C_Charge.Name is unique per client and the test DB is not reset between scenarios: reuse the charge of an earlier scenario
+		final ClientAndOrgId clientAndOrgId = Env.getClientAndOrgId();
+		final ChargeId chargeId = chargeRepository.getIdByName(clientAndOrgId.getClientId(), name)
+				.orElseGet(() -> chargeRepository.create(clientAndOrgId, name, taxCategoryStepDef.extractTaxCategoryIdOrDefault(row)));
+
+		final AcctSchemaId acctSchemaId = acctSchemaDAO.getAcctSchemaIdByClientAndOrg(clientAndOrgId.getClientId(), clientAndOrgId.getOrgId());
+		chargeAccountsRepository.updateAccounts(
+				chargeId,
+				ChargeAccounts.builder()
+						.acctSchemaId(acctSchemaId)
+						.Ch_Expense_Acct(getOrCreateAccount(clientAndOrgId, acctSchemaId, row, I_C_Charge_Acct.COLUMNNAME_Ch_Expense_Acct))
+						.Ch_Revenue_Acct(getOrCreateAccount(clientAndOrgId, acctSchemaId, row, I_C_Charge_Acct.COLUMNNAME_Ch_Revenue_Acct))
+						.build());
+
+		chargeTable.putOrReplace(identifier, chargeRepository.getById(chargeId));
+	}
+
+	private Account getOrCreateAccount(
+			@NonNull final ClientAndOrgId clientAndOrgId,
+			@NonNull final AcctSchemaId acctSchemaId,
+			@NonNull final DataTableRow row,
+			@NonNull final String accountColumnName)
+	{
+		final ClientId clientId = clientAndOrgId.getClientId();
+		final I_C_ElementValue elementValue = elementValueTable.get(row.getAsIdentifier(accountColumnName));
+		final AccountId accountId = accountDAO.getOrCreateOutOfTrx(
+				AccountDimension.builder()
+						.setAcctSchemaId(acctSchemaId)
+						.setC_ElementValue_ID(elementValue.getC_ElementValue_ID())
+						.setAD_Client_ID(clientId.getRepoId())
+						.setAD_Org_ID(OrgId.ANY.getRepoId())
+						.build());
+		return Account.of(accountId, accountColumnName);
+	}
+
+	/**
+	 * Makes the given charge the default charge of internal-use inventories (the one
+	 * {@code M_HU are disposed:} uses) by setting the sys config
+	 * {@code de.metas.adempiere.callout.M_Inventory.QuickInput.C_Charge_ID}. The previous state is restored after the scenario.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends C_Charge_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And the charge charge_1 is the default internal-use charge
+	 * </pre>
+	 */
+	@And("^the charge (.*) is the default internal-use charge$")
+	public void setDefaultInternalUseCharge(@NonNull final String chargeIdentifier)
+	{
+		final I_C_Charge charge = chargeTable.get(chargeIdentifier);
+
+		if (defaultChargeSysConfigBackup == null)
+		{
+			final String previousValue = sysConfigBL.getRecordValue(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, SYSTEM_LEVEL).orElse(null);
+			if (previousValue != null && !sysConfigBL.isRecordActive(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, SYSTEM_LEVEL))
+			{
+				// SysConfigDAO.setValue would write into the inactive row without activating it, so the step would have no effect
+				throw new AdempiereException("AD_SysConfig " + InventoryBL.SYSCONFIG_QuickInput_Charge_ID + " exists but is inactive; activate or delete it before running this scenario");
+			}
+			defaultChargeSysConfigBackup = new DefaultChargeSysConfigBackup(previousValue);
+		}
+
+		setDefaultChargeSysConfig(String.valueOf(charge.getC_Charge_ID()));
+	}
+
+	/**
+	 * Puts the default-charge sys config back as it was before the scenario; if the scenario created the row, the row is deleted.
+	 */
+	@After
+	public void restoreDefaultChargeSysConfig()
+	{
+		final DefaultChargeSysConfigBackup backup = this.defaultChargeSysConfigBackup;
+		this.defaultChargeSysConfigBackup = null;
+		if (backup == null)
+		{
+			return;
+		}
+
+		if (backup.getPreviousValue() != null)
+		{
+			setDefaultChargeSysConfig(backup.getPreviousValue());
+		}
+		else
+		{
+			sysConfigBL.deleteRecord(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, SYSTEM_LEVEL);
+		}
+	}
+
+	private void setDefaultChargeSysConfig(@NonNull final String value)
+	{
+		sysConfigBL.setValue(InventoryBL.SYSCONFIG_QuickInput_Charge_ID, value, SYSTEM_LEVEL.getClientId(), SYSTEM_LEVEL.getOrgId());
+	}
+
+	@Value
+	private static class DefaultChargeSysConfigBackup
+	{
+		@Nullable String previousValue;
 	}
 }

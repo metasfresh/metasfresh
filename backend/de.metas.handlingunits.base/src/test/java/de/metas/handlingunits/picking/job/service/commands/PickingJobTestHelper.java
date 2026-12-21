@@ -37,6 +37,7 @@ import de.metas.handlingunits.picking.job.model.HUInfo;
 import de.metas.handlingunits.picking.job.repository.DefaultPickingJobLoaderSupportingServicesFactory;
 import de.metas.handlingunits.picking.job.repository.MockedPickingJobLoaderSupportingServices;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
+import de.metas.handlingunits.picking.job.service.PickingCULabelService;
 import de.metas.handlingunits.picking.job.service.PickingJobGraiTargetService;
 import de.metas.handlingunits.picking.job.service.PickingJobLockService;
 import de.metas.handlingunits.picking.job.service.PickingJobService;
@@ -78,6 +79,10 @@ import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.location.impl.DummyDocumentLocationBL;
 import de.metas.order.IOrderBL;
 import de.metas.order.OrderAndLineId;
+import de.metas.picking.api.PickingSlotIdAndCaption;
+import de.metas.handlingunits.picking.job.model.PickingJob;
+import de.metas.handlingunits.picking.config.mobileui.PickingJobAggregationType;
+import de.metas.handlingunits.picking.config.mobileui.PickAboveHUQtyPolicy;
 import de.metas.order.OrderId;
 import de.metas.organization.OrgId;
 import de.metas.picking.api.IPackagingDAO;
@@ -95,6 +100,7 @@ import de.metas.test.MetasfreshSnapshotFunction;
 import de.metas.uom.UomId;
 import de.metas.user.UserId;
 import de.metas.user.UserRepository;
+import de.metas.scannable_code.format.service.ScannableCodeFormatService;
 import de.metas.util.Services;
 import de.metas.workplace.Workplace;
 import de.metas.workplace.WorkplaceCreateRequest;
@@ -173,6 +179,11 @@ public class PickingJobTestHelper
 
 	public PickingJobTestHelper()
 	{
+		this(PickingCULabelService::newInstanceForUnitTesting);
+	}
+
+	public PickingJobTestHelper(@NonNull final java.util.function.Supplier<PickingCULabelService> cuLabelServiceSupplier)
+	{
 		huTestHelper = HUTestHelper.newInstanceOutOfTrx();
 		SystemTime.setFixedTimeSource(LocalDate.parse("2021-01-01").atStartOfDay(MockedPickingJobLoaderSupportingServices.ZONE_ID));
 
@@ -231,7 +242,8 @@ public class PickingJobTestHelper
 				huLabelService,
 				huReservationService,
 				inventoryService,
-				new HUGraiService(new HUPIGraiRepository()));
+				new HUGraiService(new HUPIGraiRepository()),
+				ScannableCodeFormatService.newInstanceForUnitTesting());
 
 		final DefaultPickingJobLoaderSupportingServicesFactory defaultPickingJobLoaderSupportingServicesFactory = new DefaultPickingJobLoaderSupportingServicesFactory(
 				configService,
@@ -261,7 +273,8 @@ public class PickingJobTestHelper
 				PickingJobCarrierAdviseConsistencyService.newInstanceForUnitTesting(Mockito.mock(CarrierAdviseConsistencyService.class)),
 				new PickingJobGraiTargetService(huService),
 				new PickingJobUnpickProductResolver(huService, productService),
-				new PickingShelfLifeCheck(productService, bpartnerService)
+				new PickingShelfLifeCheck(productService, bpartnerService),
+				cuLabelServiceSupplier.get()
 		);
 
 		huTracer = new HUTracerInstance()
@@ -378,6 +391,47 @@ public class PickingJobTestHelper
 	public void updateMobileProfile(final UnaryOperator<MobileUIPickingUserProfile> updater)
 	{
 		configService.update(updater);
+	}
+
+	/** the picker of the jobs {@link #createPickingJobForOneOrderLine} creates */
+	public static final UserId PICKER_ID = UserId.ofRepoId(1234);
+
+	public void setPickAboveHUQtyPolicy(@NonNull final PickAboveHUQtyPolicy policy)
+	{
+		updateMobileProfile(profile -> profile.toBuilder()
+				.defaultPickingJobOptions(profile.getDefaultPickingJobOptions().toBuilder().pickAboveHUQtyPolicy(policy).build())
+				.build());
+	}
+
+	/**
+	 * Creates a sales order line of the given qty and a picking job for it that may pick from any HU, with the test picking slot.
+	 */
+	public PickingJob createPickingJobForOneOrderLine(@NonNull final ProductId productId, @NonNull final String qtyToDeliver)
+	{
+		return createPickingJobForOneOrderLine(productId, qtyToDeliver, true);
+	}
+
+	/**
+	 * Creates a sales order line of the given qty and a picking job for it, with the test picking slot.
+	 */
+	public PickingJob createPickingJobForOneOrderLine(@NonNull final ProductId productId, @NonNull final String qtyToDeliver, final boolean isAllowPickingAnyHU)
+	{
+		final OrderAndLineId orderAndLineId = createOrderAndLineId("SO1");
+		packageable()
+				.orderAndLineId(orderAndLineId)
+				.productId(productId)
+				.qtyToDeliver(qtyToDeliver)
+				.build();
+
+		return pickingJobService.createPickingJob(
+						PickingJobCreateRequest.builder()
+								.pickerId(PICKER_ID)
+								.aggregationType(PickingJobAggregationType.SALES_ORDER)
+								.salesOrderId(orderAndLineId.getOrderId())
+								.deliveryBPLocationId(shipToBPLocationId)
+								.isAllowPickingAnyHU(isAllowPickingAnyHU)
+								.build())
+				.withPickingSlot(PickingSlotIdAndCaption.of(pickingSlotId, "TEST"));
 	}
 
 	public OrderAndLineId createOrderAndLineId(final String documentNo)

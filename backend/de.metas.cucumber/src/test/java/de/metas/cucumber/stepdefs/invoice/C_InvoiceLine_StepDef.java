@@ -37,6 +37,7 @@ import de.metas.cucumber.stepdefs.order.C_OrderLine_StepDefData;
 import de.metas.cucumber.stepdefs.tax.C_TaxCategory_StepDefData;
 import de.metas.cucumber.stepdefs.project.C_Project_StepDefData;
 import de.metas.cucumber.stepdefs.shipment.M_InOutLine_StepDefData;
+import de.metas.inout.InOutLineId;
 import de.metas.invoice.InvoiceId;
 import de.metas.invoice.matchinv.service.MatchInvoiceService;
 import de.metas.invoice.service.IInvoiceBL;
@@ -67,8 +68,10 @@ import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_Activity;
 import org.compiere.model.I_C_Invoice;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -128,10 +131,11 @@ public class C_InvoiceLine_StepDef
 	 *   <b>Price</b> — (optional) explicit price<br>
 	 *   <b>IsPackagingMaterial</b> — (optional) mark the line as packaging material; omit to keep the model default (N)<br>
 	 *   <b>C_OrderLine_ID</b> — (optional, identifier-ref) source order line<br>
+	 *   <b>C_Project_ID</b> — (optional, identifier-ref) project (Positions Nr.) of the line<br>
 	 *   <b>M_InOutLine_ID</b> — (optional, identifier-ref) source receipt/shipment line<br>
 	 *   <b>C_ElementValue_Override_ID</b> — (optional, identifier-ref) per-line GL account override (purchase invoices)<br>
 	 *   <b>Identifier</b> — (optional) alias for cross-step reference<br>
-	 * @cucumber.depends C_Invoice_StepDefData, M_Product_StepDefData, C_Tax_StepDefData, C_ElementValue_StepDefData, C_OrderLine_StepDefData
+	 * @cucumber.depends C_Invoice_StepDefData, M_Product_StepDefData, C_Tax_StepDefData, C_ElementValue_StepDefData, C_OrderLine_StepDefData, C_Project_StepDefData
 	 * @cucumber.example
 	 * <pre>
 	 * And metasfresh contains C_InvoiceLines
@@ -155,7 +159,8 @@ public class C_InvoiceLine_StepDef
 	 * <b>C_Invoice_ID</b> — (required, identifier-ref) the invoice<br>
 	 * <b>M_Product_ID</b> — (required, identifier-ref or id) filter and assertion: the line's product<br>
 	 * <b>QtyInvoiced</b> — (required) filter and assertion: the line's invoiced quantity<br>
-	 * <b>M_InOutLine_ID</b> — (optional, identifier-ref) filter: the line's shipment line<br>
+	 * <b>M_InOutLine_ID</b> — (optional, identifier-ref) filter and assertion: the line's shipment line; {@code null} expects none
+	 * (a line that combines several shipment lines)<br>
 	 * <b>C_Project_ID</b> — (optional, identifier-ref or id) expected project; {@code null} expects no project<br>
 	 * further optional assertion columns: QtyEntered, QtyEnteredInBPartnerUOM, C_UOM_BPartner_ID.X12DE355, C_UOM_ID.X12DE355,
 	 * Processed, PriceEntered, PriceActual, LineNetAmt, Discount, C_Tax_ID, C_TaxCategory_ID, Line, TaxAmtInfo, Price_UOM_ID.X12DE355,
@@ -192,8 +197,13 @@ public class C_InvoiceLine_StepDef
 
 		// ...or if they do, they have different inoutlines
 		row.getAsOptionalIdentifier(I_C_InvoiceLine.COLUMNNAME_M_InOutLine_ID)
+				.filter(inOutLineIdentifier -> !inOutLineIdentifier.isNullPlaceholder())
 				.map(inOutLineTable::getId)
 				.ifPresent(inOutLineId -> queryBuilder.addEqualsFilter(I_C_InvoiceLine.COLUMNNAME_M_InOutLine_ID, inOutLineId.getRepoId()));
+
+		// ...or the same product and qty on lines of different projects
+		row.getAsOptionalIdentifier(I_C_InvoiceLine.COLUMNNAME_C_Project_ID)
+				.ifPresent(projectIdentifier -> queryBuilder.addEqualsFilter(I_C_InvoiceLine.COLUMNNAME_C_Project_ID, extractExpectedProjectId(projectIdentifier)));
 
 		final List<I_C_InvoiceLine> invoiceLineRecords = queryBuilder.create().list(I_C_InvoiceLine.class);
 		if (invoiceLineRecords.isEmpty())
@@ -225,6 +235,29 @@ public class C_InvoiceLine_StepDef
 		}
 	}
 
+	/**
+	 * Validates ALL lines of the given invoice: the invoice must have exactly as many lines as the table has rows,
+	 * and each row is matched to the one line with its product and invoiced quantity (+ project).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns <b>C_InvoiceLine_ID</b> — (optional) alias to store the found line under, in C_InvoiceLine_StepDefData<br>
+	 * <b>M_Product_ID</b> — (required, identifier-ref or id) match and assertion: the line's product<br>
+	 * <b>QtyInvoiced</b> — (required) match and assertion: the line's invoiced quantity<br>
+	 * <b>C_Project_ID</b> — (optional, identifier-ref or id) match and assertion: the line's project; {@code null} selects the project-less line<br>
+	 * <b>M_InOutLine_ID</b> — (optional, identifier-ref) expected shipment line; {@code null} expects none (a line that combines several shipment lines)<br>
+	 * further optional assertion columns: as for {@code validate created invoice lines} (QtyEntered, PriceEntered, PriceActual, LineNetAmt, Discount, C_Tax_ID, …)
+	 * @cucumber.depends StepDefData: C_Invoice_StepDefData, M_Product_StepDefData, C_Project_StepDefData, M_InOutLine_StepDefData
+	 * @cucumber.example <pre>
+	 * And validate invoice lines for bonusCreditMemo:
+	 *   | M_Product_ID | QtyInvoiced | C_Project_ID | LineNetAmt |
+	 *   | bonusWare    | 1           | project1     | 3.12       |
+	 *   | bonusWare    | 1           | project2     | 2.08       |
+	 *   | bonusPack    | 1           | null         | 0.40       |
+	 * And validate invoice lines for invoice:
+	 *   | M_Product_ID | QtyInvoiced | M_InOutLine_ID |
+	 *   | product      | 10          | null           |
+	 * </pre>
+	 */
 	@And("^validate invoice lines for (.*):$")
 	public void validate_invoice_lines(@NonNull final String invoiceIdentifier, @NonNull final DataTable table)
 	{
@@ -261,10 +294,27 @@ public class C_InvoiceLine_StepDef
 			final I_C_InvoiceLine currentInvoiceLine = Check.singleElement(invoiceLines.stream()
 					.filter(line -> line.getM_Product_ID() == productId.getRepoId())
 					.filter(line -> line.getQtyInvoiced().equals(qtyInvoiced))
+					.filter(line -> isOfExpectedProject(line, row))
 					.collect(ImmutableList.toImmutableList()));
 
 			validateInvoiceLine(currentInvoiceLine, invoiceRecord, row);
 		});
+	}
+
+	private boolean isOfExpectedProject(@NonNull final I_C_InvoiceLine invoiceLine, @NonNull final DataTableRow row)
+	{
+		return row.getAsOptionalIdentifier(I_C_InvoiceLine.COLUMNNAME_C_Project_ID)
+				.map(projectIdentifier -> Objects.equals(ProjectId.ofRepoIdOrNull(invoiceLine.getC_Project_ID()), extractExpectedProjectId(projectIdentifier)))
+				.orElse(true);
+	}
+
+	/** @return the identified project, or {@code null} for the {@code null} placeholder (expects no project) */
+	@Nullable
+	private ProjectId extractExpectedProjectId(@NonNull final StepDefDataIdentifier projectIdentifier)
+	{
+		return projectIdentifier.isNullPlaceholder()
+				? null
+				: projectTable.getIdOptional(projectIdentifier).orElseGet(() -> projectIdentifier.getAsId(ProjectId.class));
 	}
 
 	private ProductId getProductId(final DataTableRow row)
@@ -379,12 +429,15 @@ public class C_InvoiceLine_StepDef
 			softly.assertThat(invoiceLine.getQtyInvoicedInPriceUOM()).as(COLUMNNAME_QtyInvoicedInPriceUOM).isEqualByComparingTo(qtyInvoicedInPriceUOM);
 		}
 
+		row.getAsOptionalIdentifier(I_C_InvoiceLine.COLUMNNAME_M_InOutLine_ID)
+				.ifPresent(inOutLineIdentifier -> softly.assertThat(InOutLineId.ofRepoIdOrNull(invoiceLine.getM_InOutLine_ID()))
+						.as(I_C_InvoiceLine.COLUMNNAME_M_InOutLine_ID)
+						.isEqualTo(inOutLineIdentifier.isNullPlaceholder() ? null : inOutLineTable.getId(inOutLineIdentifier)));
+
 		row.getAsOptionalIdentifier(I_C_InvoiceLine.COLUMNNAME_C_Project_ID)
 				.ifPresent(projectIdentifier -> softly.assertThat(ProjectId.ofRepoIdOrNull(invoiceLine.getC_Project_ID()))
 						.as(I_C_InvoiceLine.COLUMNNAME_C_Project_ID)
-						.isEqualTo(projectIdentifier.isNullPlaceholder()
-								? null
-								: projectTable.getIdOptional(projectIdentifier).orElseGet(() -> projectIdentifier.getAsId(ProjectId.class))));
+						.isEqualTo(extractExpectedProjectId(projectIdentifier)));
 
 		final String costCenterIdentifier = DataTableUtil.extractStringOrNullForColumnName(row, "OPT." + I_C_InvoiceLine.COLUMNNAME_C_Activity_ID + "." + TABLECOLUMN_IDENTIFIER);
 		if (Check.isNotBlank(costCenterIdentifier))
@@ -466,6 +519,11 @@ public class C_InvoiceLine_StepDef
 		row.getAsOptionalIdentifier(I_C_InvoiceLine.COLUMNNAME_C_OrderLine_ID)
 				.map(orderLineTable::getId)
 				.ifPresent(orderLineId -> invoiceLine.setC_OrderLine_ID(orderLineId.getRepoId()));
+
+		row.getAsOptionalIdentifier(I_C_InvoiceLine.COLUMNNAME_C_Project_ID)
+				.filter(StepDefDataIdentifier::isNotNullPlaceholder)
+				.map(projectIdentifier -> projectTable.getIdOptional(projectIdentifier).orElseGet(() -> projectIdentifier.getAsId(ProjectId.class)))
+				.ifPresent(projectId -> invoiceLine.setC_Project_ID(projectId.getRepoId()));
 
 		row.getAsOptionalIdentifier(I_C_InvoiceLine.COLUMNNAME_M_InOutLine_ID)
 				.map(inOutLineTable::getId)

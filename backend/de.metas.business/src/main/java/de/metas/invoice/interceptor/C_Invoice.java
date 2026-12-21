@@ -16,6 +16,7 @@ import de.metas.document.location.IDocumentLocationBL;
 import de.metas.i18n.AdMessageKey;
 import de.metas.inout.InOutLineId;
 import de.metas.invoice.InvoiceId;
+import de.metas.invoice.buyervat.InvoiceBuyerVATSnapshotService;
 import de.metas.invoice.IsPartialInvoice;
 import de.metas.invoice.due_date.InvoiceDueDateProviderService;
 import de.metas.invoice.export.async.C_Invoice_CreateExportData;
@@ -98,6 +99,7 @@ public class C_Invoice // 03771
 	@NonNull private final PaymentReservationService paymentReservationService;
 	@NonNull private final IDocumentLocationBL documentLocationBL;
 	@NonNull private final InvoiceDueDateProviderService invoiceDueDateProviderService;
+	@NonNull private final InvoiceBuyerVATSnapshotService buyerVATSnapshotService;
 
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	@NonNull private final IPaymentTermRepository paymentTermRepository = Services.get(IPaymentTermRepository.class);
@@ -589,6 +591,12 @@ public class C_Invoice // 03771
 		{
 			throw new AdempiereException(MSG_CreditMemoReasonMandatory, linesWithoutReason);
 		}
+	}
+
+	@DocValidate(timings = { ModelValidator.TIMING_BEFORE_COMPLETE })
+	public void snapshotBuyerVATaxID(@NonNull final I_C_Invoice invoice)
+	{
+		buyerVATSnapshotService.snapshotAndGuard(invoice);
 	}
 
 	@DocValidate(timings = { ModelValidator.TIMING_BEFORE_COMPLETE })

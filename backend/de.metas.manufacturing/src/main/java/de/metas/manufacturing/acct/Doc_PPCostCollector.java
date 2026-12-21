@@ -149,7 +149,7 @@ public class Doc_PPCostCollector extends Doc<DocLine_CostCollector>
 		{
 			facts.addAll(createFacts_MaterialReceipt(as));
 		}
-		else if (CostCollectorType.ComponentIssue.equals(costCollectorType))
+		else if (ppCostCollectorBL.isIssuedLikeComponent(getPP_Cost_Collector()))
 		{
 			facts.addAll(createFacts_ComponentIssue(as));
 		}

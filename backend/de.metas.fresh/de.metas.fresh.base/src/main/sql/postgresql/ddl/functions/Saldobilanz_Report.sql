@@ -240,6 +240,7 @@ FROM (SELECT lvl.Lvl1_name                                                      
                                 , ev.ad_client_id
                                 , ev.AccountType
                                 , ev.AD_Org_ID
+                                , ev.C_Element_ID
                            FROM C_ElementValue ev
                                     JOIN C_Element e ON e.C_Element_id = ev.C_Element_ID AND e.IsActive = 'Y'
 
@@ -254,6 +255,15 @@ FROM (SELECT lvl.Lvl1_name                                                      
         -- make sure we get accounting schema for org 0 in any case
         AND (acs.ad_org_id = p_ad_org_id OR acs.ad_org_id = 0)
         AND acs.isActive = 'Y'
+        -- only the accounting schema(s) whose account element uses the account's chart of accounts;
+        -- otherwise each account is repeated once per accounting schema if a client has e.g. one schema and one chart per org
+        AND EXISTS (SELECT 1
+                    FROM C_AcctSchema_Element ase
+                    WHERE ase.C_AcctSchema_ID = acs.C_AcctSchema_ID
+                      AND ase.ElementType = 'AC'
+                      AND ase.C_Element_ID = ev.C_Element_ID
+                      AND ase.IsActive = 'Y'
+                    OFFSET 0) -- OFFSET 0 keeps this a per-row filter; as a semi-join the planner moved the period filter below the account join (report ran minutes instead of milliseconds)
         -- Period: determine it by DateAcct
         AND p.C_Period_ID = report.Get_Period(ci.C_Calendar_ID, p_Date)
         -- Shall we Show default accounts?
