@@ -22,14 +22,17 @@
 
 package de.metas.cucumber.stepdefs.pporder;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.cucumber.stepdefs.DataTableRows;
+import de.metas.cucumber.stepdefs.M_Locator_StepDefData;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.billofmaterial.PP_Product_Bom_StepDef;
 import de.metas.cucumber.stepdefs.hu.M_HU_StepDefData;
 import de.metas.document.engine.IDocument;
 import de.metas.document.engine.IDocumentBL;
 import de.metas.handlingunits.model.I_M_HU;
+import de.metas.handlingunits.movement.api.IHUMovementBL;
 import de.metas.handlingunits.pporder.api.IHUPPCostCollectorBL;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
@@ -39,12 +42,14 @@ import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.warehouse.LocatorId;
 import org.compiere.model.I_AD_Column;
 import org.compiere.model.I_AD_Field;
 import org.compiere.model.I_AD_Tab;
 import org.compiere.model.I_AD_Table;
 import org.compiere.model.I_AD_UI_Element;
 import org.compiere.model.I_Fact_Acct;
+import org.compiere.model.I_M_Locator;
 import org.compiere.model.I_M_Product;
 import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
@@ -85,12 +90,14 @@ public class ReceiveAsIssued_StepDef
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IHUPPCostCollectorBL huPPCostCollectorBL = Services.get(IHUPPCostCollectorBL.class);
 	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
+	@NonNull private final IHUMovementBL huMovementBL = Services.get(IHUMovementBL.class);
 
 	@NonNull private final PP_Order_StepDefData ppOrderTable;
 	@NonNull private final PP_Order_BOMLine_StepDefData ppOrderBOMLineTable;
 	@NonNull private final M_Product_StepDefData productTable;
 	@NonNull private final PP_Cost_Collector_StepDefData ppCostCollectorTable;
 	@NonNull private final M_HU_StepDefData huTable;
+	@NonNull private final M_Locator_StepDefData locatorTable;
 
 	/**
 	 * Updates an existing PP_Order_BOMLine through the normal save (so the save interceptors run).
@@ -208,6 +215,17 @@ public class ReceiveAsIssued_StepDef
 		final List<I_M_HU> hus = huPPCostCollectorBL.getTopLevelHUs(costCollector);
 		assertThat(hus).as("HUs received by PP_Cost_Collector_ID=%s", costCollector.getPP_Cost_Collector_ID()).hasSize(1);
 		huTable.putOrReplace(huIdentifier, hus.get(0));
+	}
+
+	/** Moves the handling unit to the locator, like a warehouse movement does; the locator of the HU then differs from the one of the receipt. */
+	@And("^the HU identified by (.*) is moved to M_Locator (.*)$")
+	public void move_hu_to_locator(@NonNull final String huIdentifier, @NonNull final String locatorIdentifier)
+	{
+		final I_M_HU hu = huTable.get(huIdentifier);
+		final I_M_Locator locator = locatorTable.get(locatorIdentifier);
+		final LocatorId locatorId = LocatorId.ofRepoId(locator.getM_Warehouse_ID(), locator.getM_Locator_ID());
+
+		huMovementBL.moveHUsToLocator(ImmutableList.of(hu), locatorId);
 	}
 
 	/** Number of completed (CO/CL) co-/by-product receipt cost collectors of the line; reversed ones are not counted. */

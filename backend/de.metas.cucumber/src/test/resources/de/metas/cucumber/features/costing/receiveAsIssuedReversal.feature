@@ -218,3 +218,19 @@ Feature: Receive as issued - reversing a raw material issue or an automatic co-p
     And the PP_Cost_Collector identified by reworkIssueCC has DocStatus CO
     And the PP_Order_BOMLine reworkBomLine has 2 completed receipt PP_Cost_Collectors
     And the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -20
+
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_255
+  Scenario: The rework HU was moved to another locator - reversing its receipt is refused and nothing changes
+    Given metasfresh contains M_Locator:
+      | Identifier   | M_Warehouse_ID | Value        |
+      | otherLocator | 540008         | otherLocator |
+    And the HU identified by reworkHU1 is moved to M_Locator otherLocator
+
+    When reversing the PP_Cost_Collector identified by receipt1 fails with an error containing M_Locator_ID mismatch between HU and cost collector
+
+    Then the PP_Cost_Collector identified by receipt1 has DocStatus CO
+    And the PP_Order_BOMLine reworkBomLine has 2 completed receipt PP_Cost_Collectors
+    And the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -20

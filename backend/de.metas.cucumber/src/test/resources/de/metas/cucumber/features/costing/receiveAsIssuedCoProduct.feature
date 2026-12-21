@@ -742,3 +742,45 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 
     # 35.4 x 20 / 120 = 5.9, shown as the received (negative) quantity
     Then the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -5.9
+
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_310
+  Scenario: The receipt line of a Receive-as-issued co-product is read-only and a manual receipt of it is refused
+    Given metasfresh contains M_HU_PI_Item_Product:
+      | M_HU_PI_Item_Product_ID | M_HU_PI_Item_ID | M_Product_ID | Qty | ValidFrom  |
+      | mainTUPIP               | packTUItem      | mainProd     | 1   | 2000-01-01 |
+      | reworkTUPIP             | packTUItem      | reworkProd   | 1   | 2000-01-01 |
+    # the mobile job plans the raw material issue, so the raw material must be in stock
+    And metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
+      | inventory1     | inventoryLine1     | 2024-03-20   | 540008         | rawProduct   | 0       | 120      | KGM          | 5         | rawHU1  |
+    And create PP_Order:
+      | PP_Order_ID | DocBaseType | M_Product_ID | QtyEntered | S_Resource_ID | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | PP_Product_Planning_ID |
+      | ppOrder     | MOP         | mainProd     | 500        | testResource  | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan               |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID | PP_Order_ID | M_Product_ID | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | rawBomLine          | ppOrder     | rawProduct   | 120          | true            | KGM               | CO            |
+      | reworkBomLine       | ppOrder     | reworkProd   | -20          | true            | KGM               | CP            |
+    When complete planning for PP_Order:
+      | PP_Order_ID |
+      | ppOrder     |
+    And create JsonWFProcessStartRequest for manufacturing and store it in context as request payload:
+      | PP_Order_ID |
+      | ppOrder     |
+    And the metasfresh REST-API endpoint path 'api/v2/userWorkflows/wfProcess/start' receives a 'POST' request with the payload from context and responds with '200' status code
+    And process response and extract manufacturing receive lines by product:
+      | WorkflowProcess | WorkflowActivity             | M_Product_ID | WorkflowLine    | WorkflowReceivingTargetValues | ReadOnly |
+      | mfgWorkflow     | workflowManufacturingReceipt | mainProd     | mainReceiveLn   |                               | false    |
+      | mfgWorkflow     | workflowManufacturingReceipt | reworkProd   | reworkReceiveLn | reworkTarget                  | true     |
+
+    When create JsonManufacturingOrderEvent and store it in context as request payload:
+      | Event       | WorkflowProcess | WorkflowActivity             | WorkflowLine    | WorkflowReceivingTargetValues |
+      | ReceiveFrom | mfgWorkflow     | workflowManufacturingReceipt | reworkReceiveLn | reworkTarget                  |
+    Then the metasfresh REST-API endpoint path 'api/v2/manufacturing/event' receives a 'POST' request with the payload from context and responds with '422' status code
+    And the metasfresh REST-API error message contains:
+      | Value                                                            |
+      | Cannot manually receive a BOM line configured as ReceiveAsIssued |
+    And the PP_Order_BOMLine reworkBomLine has 0 completed receipt PP_Cost_Collectors
+    And the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual 0
