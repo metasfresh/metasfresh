@@ -433,10 +433,9 @@ public final class PPOrderCosts
 	}
 
 	/**
-	 * @return {@code true} if the main-product row or any co-product row has a cost remainder ({@link PPOrderCost#getResidualCost()},
-	 * an amount in the schema's currency, no quantity) that is not zero. The cost difference distribution has to
-	 * start on a co-product's cost remainder too: the main product's own cost remainder can be 0 while a
-	 * co-product's is not (its receipt was valued differently from its share of the order's cost).
+	 * @return {@code true} if the main-product row or any co-product row of the given accounting schema and cost element has a cost remainder
+	 * ({@link PPOrderCost#getResidualCost()}: an amount in the schema's currency, no quantity) that is not zero. The main product's cost remainder
+	 * can be zero while a co-product's is not (its receipt was valued differently from its share of the order's cost).
 	 */
 	public boolean hasAnyResidualCost(
 			@NonNull final AcctSchemaId acctSchemaId,

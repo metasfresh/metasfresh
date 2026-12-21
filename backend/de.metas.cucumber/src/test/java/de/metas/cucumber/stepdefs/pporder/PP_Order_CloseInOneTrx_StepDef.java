@@ -36,7 +36,6 @@ import io.cucumber.java.en.And;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.trx.api.ITrxManager;
-import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.warehouse.LocatorId;
 import org.eevolution.api.IPPOrderBL;
 import org.eevolution.api.PPOrderId;
@@ -45,7 +44,6 @@ import org.eevolution.model.I_PP_Order_BOMLine;
 
 import java.math.BigDecimal;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
@@ -112,26 +110,28 @@ public class PP_Order_CloseInOneTrx_StepDef
 	}
 
 	/**
-	 * Asserts that the document action Close of the order is refused and that the refusal carries the given error code (the {@code AD_Message.ErrorCode},
-	 * else the {@code AD_Message.Value}). Without the code the step would also pass when the close failed for an unrelated reason.
+	 * Asserts that the document action Close of the order is refused and that the refusal names the given {@code AD_Message.Value} (the line {@code AD_Message: <value>} of the
+	 * exception message): a posting error of the co-product cost distribution has no {@code AD_Message.ErrorCode}. Without the message the step would also pass when the close
+	 * failed for an unrelated reason.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
 	 * <pre>
-	 * And closing the manufacturing order identified by ppOrder fails with error code de.metas.manufacturing.CoProductCostDistributionPercentSum_ExceedsMax
+	 * And closing the manufacturing order identified by ppOrder fails with AD_Message de.metas.manufacturing.CoProductCostDistributionPercentSum_ExceedsMax
 	 * </pre>
 	 */
-	@And("^closing the manufacturing order identified by (.*) fails with error code (.*)$")
-	public void closing_fails_with_error_code(
+	@And("^closing the manufacturing order identified by (.*) fails with AD_Message (.*)$")
+	public void closing_fails_with_AD_Message(
 			@NonNull final String orderIdentifier,
-			@NonNull final String expectedErrorCode)
+			@NonNull final String expectedAdMessage)
 	{
 		final I_PP_Order ppOrder = ppOrderTable.get(orderIdentifier);
 		ppOrder.setDocAction(IDocument.ACTION_Close);
 
+		// the exception message lists the parameter "AD_Message: <AD_Message.Value>" in every language
 		assertThatThrownBy(() -> documentBL.processEx(ppOrder, IDocument.ACTION_Close, IDocument.STATUS_Closed))
 				.as("closing PP_Order %s must be refused", orderIdentifier)
-				.satisfies(ex -> assertThat(AdempiereException.extractErrorCodeOrNull(ex)).as("error code of %s", ex).isEqualTo(expectedErrorCode));
+				.hasMessageContaining("AD_Message: " + expectedAdMessage);
 	}
 
 	private Quantity parseQuantity(@NonNull final String quantityAndUom)

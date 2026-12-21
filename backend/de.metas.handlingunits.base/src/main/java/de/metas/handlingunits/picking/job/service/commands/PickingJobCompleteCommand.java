@@ -1,5 +1,6 @@
 package de.metas.handlingunits.picking.job.service.commands;
 
+import com.google.common.collect.ImmutableSet;
 import de.metas.handlingunits.picking.config.mobileui.MobileUIPickingUserProfileService;
 import de.metas.handlingunits.picking.config.mobileui.PickingJobOptions;
 import de.metas.handlingunits.picking.job.model.PickingJob;
@@ -20,6 +21,8 @@ import lombok.NonNull;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
 import org.eevolution.api.IPPOrderBL;
+import org.eevolution.api.PPOrderId;
+import org.eevolution.api.impl.PPOrderCloseCostSettlementService;
 
 public class PickingJobCompleteCommand
 {
@@ -87,7 +90,9 @@ public class PickingJobCompleteCommand
 		// State
 		PickingJob pickingJob = initialPickingJob0;
 
-		ppOrderBL.closeOrdersByIds(pickingJob.getManufacturingOrderIds());
+		// a posting error before the close must not undo the picking: the picking orders are closed without a cost difference distribution then
+		final ImmutableSet<PPOrderId> manufacturingOrderIds = pickingJob.getManufacturingOrderIds();
+		PPOrderCloseCostSettlementService.runWithSettlementPostingErrorsTolerated(() -> ppOrderBL.closeOrdersByIds(manufacturingOrderIds));
 
 		pickingJob = pickingJob.withDocStatus(PickingJobDocStatus.Completed);
 		pickingJobRepository.save(pickingJob);

@@ -27,6 +27,7 @@ import de.metas.acct.api.IPostingService;
 import de.metas.costing.methods.PPOrderCostDifferenceDistributor;
 import de.metas.manufacturing.acct.PPOrderPostingService;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
+import de.metas.util.Loggables;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.eevolution.api.BOMComponentIssueMethod;
@@ -51,6 +52,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class PPOrderCloseCostSettlementService
 {
+	/**
+	 * Set (per thread) by {@link #runWithSettlementPostingErrorsTolerated(Runnable)}: a posting error while a close posts first does not refuse the close.
+	 * Named failure it prevents: an accounting error undoing the operator's picking or maturing step.
+	 */
+	private static final ThreadLocal<Boolean> postingErrorsTolerated = ThreadLocal.withInitial(() -> false);
+
 	@NonNull private final PPOrderPostingService ppOrderPostingService;
 	@NonNull private final PPOrderCostDifferenceDistributor costDifferenceDistributor;
 	@NonNull private final IPostingService postingService;
@@ -85,7 +92,7 @@ public class PPOrderCloseCostSettlementService
 	}
 
 	/**
-	 * «Nachberechnung» ({@code PP_Order_PostCalculation}): posts the order and its collectors, then creates the distribution and closes the order.
+	 * Posts the order and its cost collectors, then creates the cost difference distribution and closes the order.
 	 *
 	 * @return {@code true} if and only if it created the distribution and closed the order
 	 */
@@ -96,8 +103,10 @@ public class PPOrderCloseCostSettlementService
 	}
 
 	/**
-	 * Called by {@code MPPOrder#closeIt} before the order is closed: posts the order and its collectors, then creates the distribution if the main product
-	 * or a co-product has a cost remainder. Does not close the order (the close that called it does).
+	 * Posts the order and its cost collectors, then creates the cost difference distribution if the main product or a co-product has a cost remainder.
+	 * Does not close the order. Does nothing when {@link #isSettlementApplicable(I_PP_Order)} is false.
+	 * <p>
+	 * A posting error is rethrown, except inside {@link #runWithSettlementPostingErrorsTolerated(Runnable)}: there it is logged and no distribution is created.
 	 *
 	 * @return {@code true} if and only if it created the distribution
 	 */
@@ -109,14 +118,47 @@ public class PPOrderCloseCostSettlementService
 			return false;
 		}
 
-		ppOrderPostingService.postOrderAndCostCollectorsIfNotPosted(ppOrderId);
+		try
+		{
+			ppOrderPostingService.postOrderAndCostCollectorsIfNotPosted(ppOrderId);
+		}
+		catch (final RuntimeException postingError)
+		{
+			if (!postingErrorsTolerated.get())
+			{
+				throw postingError;
+			}
+
+			// PPOrderPostingService has logged the posting error on the document; the close goes on without a cost difference distribution
+			Loggables.addLog("Posting before the close failed, the order is closed without a cost difference distribution: {}", postingError.getLocalizedMessage());
+			return false;
+		}
+
 		return costDifferenceDistributor.createDistributionIfResidual(ppOrderId);
 	}
 
 	/**
-	 * Within the scope of today's settlement only: accounting is enabled, the costing method keeps order costs ({@code PP_Order_Cost}) and raw material
-	 * was issued by hand. Mobile finish and «Nachberechnung» create the {@code CostDifferenceDistribution} collector and then close the order in the same transaction:
-	 * with such a collector not posted yet, a second one would be created before the first is posted, so none is created.
+	 * Runs the given close with posting errors of {@link #settleBeforeClose(I_PP_Order)} tolerated: the order is then closed without a cost difference
+	 * distribution (the cost remainder stays in the order's {@code P_WIP_Acct} balance) instead of the close failing. Without it the posting error is rethrown.
+	 */
+	public static void runWithSettlementPostingErrorsTolerated(@NonNull final Runnable close)
+	{
+		final boolean previous = postingErrorsTolerated.get();
+		postingErrorsTolerated.set(true);
+		try
+		{
+			close.run();
+		}
+		finally
+		{
+			postingErrorsTolerated.set(previous);
+		}
+	}
+
+	/**
+	 * True when accounting is enabled, the costing method keeps order costs ({@code PP_Order_Cost}), raw material was issued by hand and no
+	 * {@code CostDifferenceDistribution} collector of the order is waiting to be posted: such a collector was created a moment ago in the same transaction,
+	 * and a second one would be created before the first is posted.
 	 */
 	private boolean isSettlementApplicable(@NonNull final I_PP_Order order)
 	{

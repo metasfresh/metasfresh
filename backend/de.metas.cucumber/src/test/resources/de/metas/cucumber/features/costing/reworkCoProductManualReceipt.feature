@@ -846,7 +846,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     And complete planning for PP_Order:
       | PP_Order_ID.Identifier |
       | ppOrderE               |
-    When closing the manufacturing order identified by ppOrderE fails with error code de.metas.manufacturing.CoProductCostDistributionPercentSum_ExceedsMax
+    When closing the manufacturing order identified by ppOrderE fails with AD_Message de.metas.manufacturing.CoProductCostDistributionPercentSum_ExceedsMax
     Then PP_Order ppOrderE has 0 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
     And after not more than 60s, PP_Orders are found
       | Identifier | DocStatus |

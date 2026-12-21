@@ -39,6 +39,7 @@ import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.warehouse.LocatorId;
 import org.eevolution.api.PPOrderId;
+import org.eevolution.api.impl.PPOrderCloseCostSettlementService;
 
 import java.util.HashMap;
 import java.util.List;
@@ -176,7 +177,8 @@ public class ProcessPickingCandidatesCommand
 
 			packedToHuId = packToHU(pickingCandidate, vhuId);
 
-			ppOrderService.closeOrder(pickingOrderId);
+			// a posting error before the close must not undo the picking: the picking order is closed without a cost difference distribution then
+			PPOrderCloseCostSettlementService.runWithSettlementPostingErrorsTolerated(() -> ppOrderService.closeOrder(pickingOrderId));
 		}
 		else
 		{

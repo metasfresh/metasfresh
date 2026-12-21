@@ -43,6 +43,7 @@ import org.mockito.Mockito;
 import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Pins the call order «post, then calculate the cost remainder»: the cucumber background posts synchronously
@@ -178,5 +179,38 @@ public class PPOrderCloseCostSettlementServiceTest
 
 		givenBOMLines(bomLine(BOMComponentType.Component, BOMComponentIssueMethod.Backflush, "0.5"));
 		assertThat(service.hasRawMaterialIssuedByHand(ppOrderId)).isTrue();
+	}
+
+	@Test
+	public void postingError_flagNotSet_rethrows()
+	{
+		Mockito.doThrow(new IllegalStateException("posting failed")).when(ppOrderPostingService).postOrderAndCostCollectorsIfNotPosted(ppOrderId);
+
+		assertThatThrownBy(() -> service.settleBeforeClose(ppOrder))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("posting failed");
+		Mockito.verify(costDifferenceDistributor, Mockito.never()).createDistributionIfResidual(Mockito.any());
+	}
+
+	@Test
+	public void postingError_flagSet_closesWithoutSettling()
+	{
+		Mockito.doThrow(new IllegalStateException("posting failed")).when(ppOrderPostingService).postOrderAndCostCollectorsIfNotPosted(ppOrderId);
+
+		final boolean[] created = new boolean[] { true };
+		PPOrderCloseCostSettlementService.runWithSettlementPostingErrorsTolerated(() -> created[0] = service.settleBeforeClose(ppOrder));
+
+		assertThat(created[0]).isFalse();
+		Mockito.verify(costDifferenceDistributor, Mockito.never()).createDistributionIfResidual(Mockito.any());
+	}
+
+	@Test
+	public void postingErrorsTolerated_isOnlySetWhileTheCloseRuns()
+	{
+		Mockito.doThrow(new IllegalStateException("posting failed")).when(ppOrderPostingService).postOrderAndCostCollectorsIfNotPosted(ppOrderId);
+		PPOrderCloseCostSettlementService.runWithSettlementPostingErrorsTolerated(() -> service.settleBeforeClose(ppOrder));
+
+		// afterwards (also after a tolerated run) the next close is refused again
+		assertThatThrownBy(() -> service.settleBeforeClose(ppOrder)).isInstanceOf(IllegalStateException.class);
 	}
 }
