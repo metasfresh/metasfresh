@@ -3,6 +3,7 @@ package de.metas.connecttransport.notify;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
+import de.metas.connecttransport.send.CTLateAnswer;
 import de.metas.connecttransport.send.CTUploadOutcome;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
@@ -51,7 +52,10 @@ public class CTNotifier
 	public static final AdMessageKey MSG_UploadRejected = AdMessageKey.of("de.metas.connecttransport.UploadRejected");
 	public static final AdMessageKey MSG_UploadPartlyImported = AdMessageKey.of("de.metas.connecttransport.UploadPartlyImported");
 	public static final AdMessageKey MSG_UploadResultUnknown = AdMessageKey.of("de.metas.connecttransport.UploadResultUnknown");
-	public static final AdMessageKey MSG_UploadLateAnswer = AdMessageKey.of("de.metas.connecttransport.UploadLateAnswer");
+	public static final AdMessageKey MSG_UploadLateImported = AdMessageKey.of("de.metas.connecttransport.UploadLateImported");
+	public static final AdMessageKey MSG_UploadLatePartlyImported = AdMessageKey.of("de.metas.connecttransport.UploadLatePartlyImported");
+	public static final AdMessageKey MSG_UploadLateRejectedRunLocked = AdMessageKey.of("de.metas.connecttransport.UploadLateRejectedRunLocked");
+	public static final AdMessageKey MSG_UploadLateRejectedNotLocked = AdMessageKey.of("de.metas.connecttransport.UploadLateRejectedNotLocked");
 	public static final AdMessageKey MSG_FinalImported = AdMessageKey.of("de.metas.connecttransport.FinalImported");
 	public static final AdMessageKey MSG_FinalSendDeadlinePassed = AdMessageKey.of("de.metas.connecttransport.FinalSendDeadlinePassed");
 	public static final AdMessageKey MSG_WarehouseWithoutPlaceId = AdMessageKey.of("de.metas.connecttransport.WarehouseWithoutPlaceId");
@@ -109,11 +113,33 @@ public class CTNotifier
 				NotificationSeverity.Warning, MSG_UploadResultUnknown, send.getDocumentNo());
 	}
 
-	/** The answer of Connect-Transport came after the send was declared result unknown and was applied: {0} = send, {1} = what the answer says */
-	public void notifyUploadLateAnswer(@NonNull final I_CT_Send send, @NonNull final String summary)
+	/**
+	 * The answer of Connect-Transport came after the send was declared result unknown and was applied. Each case has its own translated message.
+	 *
+	 * @param detail {1} of the message: the failed steps ({@link CTLateAnswer#PARTLY_IMPORTED}) or the HTTP reason of the rejection; unused for {@link CTLateAnswer#IMPORTED}
+	 */
+	public void notifyUploadLateAnswer(@NonNull final I_CT_Send send, @NonNull final CTLateAnswer answer, @Nullable final String detail)
 	{
-		report("Connect-Transport send " + send.getDocumentNo() + ": the answer came after the result was declared unknown: " + summary, TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()),
-				NotificationSeverity.Warning, MSG_UploadLateAnswer, send.getDocumentNo(), summary);
+		final AdMessageKey message;
+		switch (answer)
+		{
+			case IMPORTED:
+				message = MSG_UploadLateImported;
+				break;
+			case PARTLY_IMPORTED:
+				message = MSG_UploadLatePartlyImported;
+				break;
+			case REJECTED_RUN_LOCKED:
+				message = MSG_UploadLateRejectedRunLocked;
+				break;
+			case REJECTED_NOT_LOCKED:
+				message = MSG_UploadLateRejectedNotLocked;
+				break;
+			default:
+				throw new IllegalArgumentException("Unsupported answer: " + answer);
+		}
+		report("Connect-Transport send " + send.getDocumentNo() + ": the answer came after the result was declared unknown (" + answer + (detail != null ? ", " + detail : "") + ")",
+				TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()), NotificationSeverity.Warning, message, send.getDocumentNo(), detail != null ? detail : "");
 	}
 
 	/** The final send of a run was imported (positive notice, no issue) */

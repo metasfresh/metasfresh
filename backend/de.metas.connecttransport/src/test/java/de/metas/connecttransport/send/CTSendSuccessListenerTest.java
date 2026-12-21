@@ -94,7 +94,7 @@ public class CTSendSuccessListenerTest
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
-		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), Mockito.contains("imported"));
+		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), Mockito.eq(CTLateAnswer.IMPORTED), Mockito.isNull());
 		Mockito.verify(notifier, Mockito.never()).notifyFinalImported(Mockito.any());
 	}
 }

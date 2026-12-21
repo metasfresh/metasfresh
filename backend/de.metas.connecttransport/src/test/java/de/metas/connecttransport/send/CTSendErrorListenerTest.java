@@ -99,9 +99,9 @@ public class CTSendErrorListenerTest
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).as("the answer is known now: sent, partly imported").isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
-		final ArgumentCaptor<String> summary = ArgumentCaptor.forClass(String.class);
-		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), summary.capture());
-		assertThat(summary.getValue()).contains("20261123-N-17-D-0-90001").contains("Unknown ORDER_KEY").contains("Tour 4");
+		final ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
+		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), Mockito.eq(CTLateAnswer.PARTLY_IMPORTED), detail.capture());
+		assertThat(detail.getValue()).contains("20261123-N-17-D-0-90001").contains("Unknown ORDER_KEY").contains("Tour 4");
 		Mockito.verify(notifier, Mockito.never()).notifyUploadPartlyImported(Mockito.any(), Mockito.any());
 	}
 
@@ -114,9 +114,20 @@ public class CTSendErrorListenerTest
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_R);
-		final ArgumentCaptor<String> summary = ArgumentCaptor.forClass(String.class);
-		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), summary.capture());
-		assertThat(summary.getValue()).contains("HTTP 400: Invalid token");
+		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), Mockito.eq(CTLateAnswer.REJECTED_RUN_LOCKED), Mockito.eq("HTTP 400: Invalid token"));
+	}
+
+	@Test
+	public void lateAnswer_rejected_afterUnknown_ofAnHourlySend_saysNothingIsLocked()
+	{
+		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_U, false);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(400, "{\"reason\":\"Invalid token\"}"));
+
+		InterfaceWrapperHelper.refresh(send);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_R);
+		assertThat(tourInstanceOf(send).getCT_FinalSentAt()).as("an hourly send locks nothing").isNull();
+		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), Mockito.eq(CTLateAnswer.REJECTED_NOT_LOCKED), Mockito.eq("HTTP 400: Invalid token"));
 	}
 
 	@Test
