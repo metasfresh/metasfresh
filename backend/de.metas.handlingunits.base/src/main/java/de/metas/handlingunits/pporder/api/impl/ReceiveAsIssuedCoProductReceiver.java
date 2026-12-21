@@ -387,25 +387,20 @@ public class ReceiveAsIssuedCoProductReceiver
 		@NonNull ImmutableList<IssuedQty> issuedQtys;
 
 		/**
-		 * @return real issued quantity per raw line of the processed (not reversed) issue cost collectors of the order, in the given UOM:
-		 * the real weight if the UOM is the product's catch UOM, else the cost collector's quantity converted to the UOM
+		 * @return real issued quantity per raw line of the processed (not reversed) issue cost collectors of the order, in the UOM of the co-product line:
+		 * the real weight if the issued HUs have one, else the cost collector's quantity, converted to that UOM
 		 */
 		Map<PPOrderBOMLineId, Quantity> getIssuedQtyByLineId(@NonNull final ReceiveAsIssuedLine coProductLine)
 		{
-			final UomId uomId = coProductLine.getUomId();
 			final Map<PPOrderBOMLineId, Quantity> result = new HashMap<>();
 			for (final IssuedQty issuedQty : issuedQtys)
 			{
+				// the real weight, if there is one, else the cost collector's quantity; either one in the UOM of the co-product line
 				final Quantity catchWeight = issuedQty.getCatchWeight();
-				final Quantity qtyInUom;
-				if (catchWeight != null && UomId.equals(catchWeight.getUomId(), uomId))
-				{
-					qtyInUom = catchWeight;
-				}
-				else
-				{
-					qtyInUom = receiveAsIssuedService.convertToCoProductUom(issuedQty.getMovementQty(), issuedQty.getProductId(), coProductLine);
-				}
+				final Quantity qtyInUom = receiveAsIssuedService.convertToCoProductUom(
+						catchWeight != null ? catchWeight : issuedQty.getMovementQty(),
+						issuedQty.getProductId(),
+						coProductLine);
 				result.merge(issuedQty.getLineId(), qtyInUom, Quantity::add);
 			}
 			return result;

@@ -129,5 +129,35 @@ class ReceiveAsIssuedServiceTest
 			final List<I_PP_Product_BOMLine> lines = Arrays.asList(line(cheeseProductId, BOMComponentType.Component, BOMComponentIssueMethod.Backflush, pce, "2"));
 			assertThatCode(() -> service.assertCanReceive(bom, lines)).doesNotThrowAnyException();
 		}
+
+		/** a percentage line is converted to the UOM of the finished good, which fails without a conversion */
+		private I_PP_Product_BOMLine percentageLine(final ProductId productId, final BOMComponentType type, final BOMComponentIssueMethod issueMethod, final I_C_UOM uom, final String qtyBatch)
+		{
+			final I_PP_Product_BOMLine line = line(productId, type, issueMethod, uom, "0");
+			line.setIsQtyPercentage(true);
+			line.setQtyBatch(new BigDecimal(qtyBatch));
+			InterfaceWrapperHelper.save(line);
+			return line;
+		}
+
+		@Test
+		void bomWithoutReceiveAsIssuedLine_percentageLineWithoutConversion_notChecked()
+		{
+			// percentage line in kg of a finished good in pieces, no conversion: fails when its quantity is computed, so it must not be computed
+			final List<I_PP_Product_BOMLine> lines = Arrays.asList(percentageLine(cheeseProductId, BOMComponentType.Component, BOMComponentIssueMethod.Backflush, kg, "120"));
+			assertThatCode(() -> service.assertCanReceive(bom, lines)).doesNotThrowAnyException();
+		}
+
+		@Test
+		void packingLineWithoutConversion_isNotComputed()
+		{
+			conversion();
+			final ProductId packingProductId = BusinessTestHelper.createProductId("packing", pce);
+			final List<I_PP_Product_BOMLine> lines = Arrays.asList(
+					line(cheeseProductId, BOMComponentType.Component, BOMComponentIssueMethod.Backflush, pce, "2"),
+					line(reworkProductId, BOMComponentType.CoProduct, BOMComponentIssueMethod.ReceiveAsIssued, kg, "-10"),
+					percentageLine(packingProductId, BOMComponentType.Packing, BOMComponentIssueMethod.Backflush, kg, "5"));
+			assertThatCode(() -> service.assertCanReceive(bom, lines)).doesNotThrowAnyException();
+		}
 	}
 }

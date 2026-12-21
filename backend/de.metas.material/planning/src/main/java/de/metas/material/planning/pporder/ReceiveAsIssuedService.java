@@ -2,6 +2,7 @@ package de.metas.material.planning.pporder;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import de.metas.i18n.AdMessageKey;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
@@ -19,6 +20,8 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.exceptions.NoUOMConversionException;
 import org.compiere.Adempiere;
 import org.compiere.SpringContextHolder;
+import org.eevolution.api.BOMComponentIssueMethod;
+import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.IProductBOMBL;
 import org.eevolution.model.I_PP_Product_BOM;
 import org.eevolution.model.I_PP_Product_BOMLine;
@@ -26,6 +29,8 @@ import org.springframework.stereotype.Service;
 
 import java.math.RoundingMode;
 import java.util.Collection;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * What "Receive as issued" needs the services for: building the {@link ReceiveAsIssuedLines} of a product BOM,
@@ -96,20 +101,39 @@ public class ReceiveAsIssuedService
 	}
 
 	/**
+	 * Only the lines that "Receive as issued" works with get their quantity per finished good computed: the raw lines (Component lines and the Variant lines of their variant groups)
+	 * and the "Receive as issued" lines. The quantity of another line (e.g. a packing line) is not needed, and computing it can fail for no reason that matters here.
+	 *
 	 * @param bomLines the lines of the given product BOM
 	 */
 	@NonNull
 	private ReceiveAsIssuedLines ofProductBOM(@NonNull final I_PP_Product_BOM bom, @NonNull final Collection<I_PP_Product_BOMLine> bomLines)
 	{
+		final ImmutableSet<String> componentVariantGroups = bomLines.stream()
+				.filter(bomLine -> BOMComponentType.ofCode(bomLine.getComponentType()).isComponent())
+				.map(I_PP_Product_BOMLine::getVariantGroup)
+				.filter(Objects::nonNull)
+				.collect(ImmutableSet.toImmutableSet());
+
 		return ReceiveAsIssuedLines.of(bomLines.stream()
 				.map(bomLine -> ReceiveAsIssuedLine.ofBOMLineValues(
 						null,
 						ProductId.ofRepoId(bomLine.getM_Product_ID()),
 						bomLine.getComponentType(),
 						bomLine.getVariantGroup(),
-						productBOMBL.toQtyCalculationsBOMLine(bomLine, bom).getQtyRequiredForOneFinishedGood(),
+						isQtyNeeded(bomLine, componentVariantGroups)
+								? productBOMBL.toQtyCalculationsBOMLine(bomLine, bom).getQtyRequiredForOneFinishedGood()
+								: Quantitys.zero(UomId.ofRepoId(bomLine.getC_UOM_ID())),
 						bomLine.getIssueMethod()))
 				.collect(ImmutableList.toImmutableList()));
+	}
+
+	private static boolean isQtyNeeded(@NonNull final I_PP_Product_BOMLine bomLine, @NonNull final Set<String> componentVariantGroups)
+	{
+		final BOMComponentType componentType = BOMComponentType.ofCode(bomLine.getComponentType());
+		return BOMComponentIssueMethod.isReceiveAsIssued(bomLine.getIssueMethod())
+				|| componentType.isComponent()
+				|| (componentType.isVariant() && bomLine.getVariantGroup() != null && componentVariantGroups.contains(bomLine.getVariantGroup()));
 	}
 
 	/**
@@ -119,6 +143,12 @@ public class ReceiveAsIssuedService
 	 */
 	public void assertCanReceive(@NonNull final I_PP_Product_BOM bom, @NonNull final Collection<I_PP_Product_BOMLine> bomLines)
 	{
+		// a BOM without such a line behaves as before: nothing to check, and no quantity to compute
+		if (bomLines.stream().noneMatch(bomLine -> BOMComponentIssueMethod.isReceiveAsIssued(bomLine.getIssueMethod())))
+		{
+			return;
+		}
+
 		assertCanReceive(ofProductBOM(bom, bomLines));
 	}
 

@@ -560,6 +560,60 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 
 # ###############################################################################################################################################
   @from:cucumber
+  @Id:S34660_215
+  Scenario: Catch-weight wheels and a rework line in grams - the real weight in kg is converted, not the nominal one
+    # wheel stocked in pieces, nominal 1 PCE = 35 KGM (catch UOM kg); per finished good: wheel 0.24 KGM, rework -40 GRM; two wheels weigh 34.2 kg and 36.0 kg
+    Given metasfresh contains M_Products:
+      | Identifier | X12DE355 |
+      | mainProdW  | PCE      |
+      | wheelW     | PCE      |
+    And metasfresh contains C_UOM_Conversions
+      | M_Product_ID | FROM_C_UOM_ID.X12DE355 | TO_C_UOM_ID.X12DE355 | MultiplyRate | IsCatchUOMForProduct |
+      | mainProdW    | PCE                    | KGM                  | 0.2          | N                    |
+      | wheelW       | PCE                    | KGM                  | 35           | Y                    |
+      | reworkProd   | KGM                    | GRM                  | 1000         | N                    |
+    And metasfresh contains PP_Product_BOM
+      | Identifier | M_Product_ID | ValidFrom  | PP_Product_BOMVersions_ID |
+      | bomW       | mainProdW    | 2021-01-02 | bomWVersion               |
+    And metasfresh contains PP_Product_BOMLines
+      | Identifier  | PP_Product_BOM_ID | M_Product_ID | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     |
+      | wheelLineW  | bomW              | wheelW       | 2021-01-02 | 0.24     | false           | CO            | KGM               | Backflush       |
+      | reworkLineW | bomW              | reworkProd   | 2021-01-02 | -40      | false           | CP            | GRM               | ReceiveAsIssued |
+    And the PP_Product_BOM identified by bomW is completed
+    And metasfresh contains PP_Product_Plannings
+      | Identifier | AD_Workflow_ID | M_Product_ID | PP_Product_BOMVersions_ID | IsCreatePlan |
+      | prodPlanW  | mobileWorkflow | mainProdW    | bomWVersion               | false        |
+    And metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID  |
+      | inventory1     | inventoryLine1     | 2024-03-20   | 540008         | wheelW       | 0       | 1        | PCE          | 175       | wheelHU1 |
+      | inventory2     | inventoryLine2     | 2024-03-20   | 540008         | wheelW       | 0       | 1        | PCE          | 175       | wheelHU2 |
+    And M_HU_Attribute is changed
+      | M_HU_ID  | M_Attribute_ID.Value | ValueNumber |
+      | wheelHU1 | WeightNet            | 34.2        |
+      | wheelHU2 | WeightNet            | 36.0        |
+    And create PP_Order:
+      | PP_Order_ID | DocBaseType | M_Product_ID | QtyEntered | S_Resource_ID | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | PP_Product_Planning_ID |
+      | ppOrder     | MOP         | mainProdW    | 500        | testResource  | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlanW              |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID | PP_Order_ID | M_Product_ID | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | wheelBomLine        | ppOrder     | wheelW       | 120          | false           | KGM               | CO            |
+      | reworkBomLine       | ppOrder     | reworkProd   | -20000       | false           | GRM               | CP            |
+    And complete planning for PP_Order:
+      | PP_Order_ID |
+      | ppOrder     |
+
+    # 34.2 kg x 40 GRM / 0.24 KGM = 5700 GRM (the nominal 35 kg would give 5833.333 GRM)
+    When the handling unit identified by wheelHU1 is issued whole to PP_Order_BOMLine wheelBomLine
+    Then the receipt PP_Cost_Collector on PP_Order_BOMLine reworkBomLine with MovementQty -5700 is identified by receipt1
+
+    # (34.2 + 36.0) kg x 40 / 0.24 = 11700 GRM -> 11700 - 5700 = 6000 GRM (nominal: 5833.334)
+    When the handling unit identified by wheelHU2 is issued whole to PP_Order_BOMLine wheelBomLine
+    Then the receipt PP_Cost_Collector on PP_Order_BOMLine reworkBomLine with MovementQty -6000 is identified by receipt2
+    And the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -11700
+
+
+# ###############################################################################################################################################
+  @from:cucumber
   @Id:S34660_260
   Scenario: Raw lines in other weight units than the rework line - the issued grams are converted to the kg of the rework line
     # per finished good (1 PCE = 0.2 KGM): raw 1 in grams (48 GRM = 0.048 KGM), raw 2 in kg (0.192 KGM) = 0.24 KGM raw (120 %), rework -0.04 KGM (-20 %); the order of 10 PCE plans 480 GRM + 1.92 KGM raw and -0.4 KGM rework
