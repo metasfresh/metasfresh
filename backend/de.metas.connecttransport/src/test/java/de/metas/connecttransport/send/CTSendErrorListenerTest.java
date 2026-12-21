@@ -131,6 +131,21 @@ public class CTSendErrorListenerTest
 	}
 
 	@Test
+	public void lateAnswer_rejected_afterUnknown_ofAFileWithAnHourlyAndAFinalSend_isNoticedForTheFinalSend()
+	{
+		// one file carries the due sends of several runs; the hourly send of one run comes first
+		final I_CT_Send hourly = newSend(555, X_CT_Send.CT_SENDSTATUS_U, false);
+		final I_CT_Send finalSend = newSend(555, X_CT_Send.CT_SENDSTATUS_U, true);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(400, "{\"reason\":\"Invalid token\"}"));
+
+		final ArgumentCaptor<I_CT_Send> noticed = ArgumentCaptor.forClass(I_CT_Send.class);
+		Mockito.verify(notifier, Mockito.times(1)).notifyUploadLateAnswer(noticed.capture(), Mockito.eq(CTLateAnswer.REJECTED_RUN_LOCKED), Mockito.eq("HTTP 400: Invalid token"));
+		assertThat(noticed.getValue().getCT_Send_ID()).as("the final send decides: its run is locked and needs the re-upload").isEqualTo(finalSend.getCT_Send_ID());
+		assertThat(hourly.getCT_Send_ID()).isNotEqualTo(finalSend.getCT_Send_ID());
+	}
+
+	@Test
 	public void lateAnswer_unknownAgainOrTransport_afterUnknown_isIgnored()
 	{
 		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_U, true);

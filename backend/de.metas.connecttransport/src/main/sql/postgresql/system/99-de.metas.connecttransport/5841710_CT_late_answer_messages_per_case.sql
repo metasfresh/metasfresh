@@ -1,11 +1,8 @@
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
 --   AD_MigrationScript 5841710 (file prefix)
 --   AD_Message 546097, 546098, 546099, 546100
--- The late-answer notice (AD_Message 546096, one text with an English variable part) is replaced by one translated message per case:
+-- Notices of an answer that arrives after the send was declared result unknown, one translated message per case:
 -- imported, partly imported, rejected for a final send (run locked, re-upload) and rejected for an hourly send (nothing locked).
-
-UPDATE AD_Message SET IsActive = 'N', Updated = TO_TIMESTAMP('2026-12-22 12:00:01','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100 WHERE AD_Message_ID = 546096
-;
 
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
 VALUES (0, 0, 546097 /*From ID Server*/, TO_TIMESTAMP('2026-12-22 12:00:02','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport-Übertragung {0}: Die Antwort kam nach Ablauf der Wartezeit: importiert', 'I', NULL, TO_TIMESTAMP('2026-12-22 12:00:03','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.UploadLateImported')
@@ -54,7 +51,7 @@ WHERE AD_Language IN ('de_DE','de_CH') AND AD_Message_ID = 546098
 ;
 
 INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
-VALUES (0, 0, 546099 /*From ID Server*/, TO_TIMESTAMP('2026-12-22 12:00:12','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport-Übertragung {0}: Die Antwort kam nach Ablauf der Wartezeit: abgelehnt, nichts importiert ({1}). Der Lauf bleibt als gesendet gesperrt, bitte mit dem erneuten Hochladen erneut senden', 'I', NULL, TO_TIMESTAMP('2026-12-22 12:00:13','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.UploadLateRejectedRunLocked')
+VALUES (0, 0, 546099 /*From ID Server*/, TO_TIMESTAMP('2026-12-22 12:00:12','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport-Übertragung {0}: Die Antwort kam nach Ablauf der Wartezeit: abgelehnt, nichts importiert ({1}). Der Lauf bleibt als gesendet gesperrt, bitte mit der Aktion „Connect-Transport erneut hochladen“ erneut senden', 'I', NULL, TO_TIMESTAMP('2026-12-22 12:00:13','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.UploadLateRejectedRunLocked')
 ;
 
 INSERT INTO AD_Message_Trl (AD_Language, AD_Message_ID, MsgText, MsgTip, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
@@ -64,11 +61,11 @@ WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Message_ID = 546099
   AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Message_ID = t.AD_Message_ID)
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport transmission {0}: the answer came after the waiting time had passed: rejected, nothing imported ({1}). The run stays locked as sent, please send it again with the re-upload', Updated = TO_TIMESTAMP('2026-12-22 12:00:14','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport transmission {0}: the answer came after the waiting time had passed: rejected, nothing imported ({1}). The run stays locked as sent, please send it again with the action "Connect-Transport re-upload"', Updated = TO_TIMESTAMP('2026-12-22 12:00:14','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546099
 ;
 
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après l''expiration du délai d''attente : rejetée, rien n''a été importé ({1}). La course reste verrouillée comme envoyée, veuillez la renvoyer avec la retransmission', Updated = TO_TIMESTAMP('2026-12-22 12:00:15','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après l''expiration du délai d''attente : rejetée, rien n''a été importé ({1}). La course reste verrouillée comme envoyée, veuillez la renvoyer avec l''action « Connect-Transport re-upload »', Updated = TO_TIMESTAMP('2026-12-22 12:00:15','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546099
 ;
 

@@ -93,7 +93,7 @@ public class CTNotifier
 	/** The file was rejected (HTTP >= 400, nothing imported): {0} = send, {1} = the reason of Connect-Transport */
 	public void notifyUploadRejected(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
-		final String reason = "HTTP " + outcome.getHttpCode() + ": " + outcome.getReason();
+		final String reason = outcome.describeRejection();
 		report("Connect-Transport rejected send " + send.getDocumentNo() + ": " + reason, TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()),
 				NotificationSeverity.Error, MSG_UploadRejected, send.getDocumentNo(), reason);
 	}

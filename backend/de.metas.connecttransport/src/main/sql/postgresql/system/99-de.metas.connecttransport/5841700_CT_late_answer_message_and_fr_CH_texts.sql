@@ -1,28 +1,8 @@
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
 --   AD_MigrationScript 5841700 (file prefix)
---   AD_Message 546096
--- 1. New notification: the answer of Connect-Transport came after the result was declared unknown (base language German)
--- 2. The result-unknown text no longer sends the dispatcher to a mail (the dispatcher checks the orders in Connect-Transport)
--- 3. fr_CH texts of the Connect-Transport messages 546090-546096 and of the re-upload confirmation (fr_CH was left on the English/German text)
+-- 1. The result-unknown text no longer sends the dispatcher to a mail (the dispatcher checks the orders in Connect-Transport)
+-- 2. fr_CH texts of the Connect-Transport messages 546090-546095 and of the re-upload confirmation (fr_CH was left on the English/German text)
 
-INSERT INTO AD_Message (AD_Client_ID, AD_Org_ID, AD_Message_ID, Created, CreatedBy, EntityType, IsActive, MsgText, MsgType, ErrorCode, Updated, UpdatedBy, Value)
-VALUES (0, 0, 546096 /*From ID Server*/, TO_TIMESTAMP('2026-12-22 11:00:01','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport', 'Y', 'Connect-Transport-Übertragung {0}: Antwort nach Ablauf der Wartezeit eingetroffen: {1}', 'I', NULL, TO_TIMESTAMP('2026-12-22 11:00:02','YYYY-MM-DD HH24:MI:SS'), 100, 'de.metas.connecttransport.UploadLateAnswer')
-;
-
-INSERT INTO AD_Message_Trl (AD_Language, AD_Message_ID, MsgText, MsgTip, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
-SELECT l.AD_Language, t.AD_Message_ID, t.MsgText, t.MsgTip, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy, 'Y'
-FROM AD_Language l, AD_Message t
-WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Message_ID = 546096
-  AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Message_ID = t.AD_Message_ID)
-;
-
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport transmission {0}: the answer came after the waiting time had passed: {1}', Updated = TO_TIMESTAMP('2026-12-22 11:00:03','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Language = 'en_US' AND AD_Message_ID = 546096
-;
-
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : la réponse est arrivée après lexpiration du délai dattente : {1}', Updated = TO_TIMESTAMP('2026-12-22 11:00:04','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546096
-;
 
 UPDATE AD_Message SET MsgText = 'Connect-Transport-Übertragung {0}: Ergebnis unbekannt, bitte den Stand der Aufträge in Connect-Transport prüfen', Updated = TO_TIMESTAMP('2026-12-22 11:00:05','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Message_ID = 546093

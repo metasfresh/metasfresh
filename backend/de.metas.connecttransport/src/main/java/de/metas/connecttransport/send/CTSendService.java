@@ -403,11 +403,11 @@ public class CTSendService
 				return;
 			case REJECTED_FINAL:
 				// nothing imported and a retry cannot change that (HTTP 4xx): status R, not retried (CTFinalSends)
-				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_R, outcome.toStoredMessage(), CTLateAnswer.REJECTED_RUN_LOCKED, rejectionDetail(outcome), marked -> notifier.notifyUploadRejected(marked.get(0), outcome));
+				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_R, outcome.toStoredMessage(), CTLateAnswer.REJECTED_RUN_LOCKED, outcome.describeRejection(), marked -> notifier.notifyUploadRejected(marked.get(0), outcome));
 				return;
 			case REJECTED_RETRY:
 				// nothing imported (HTTP 5xx): failed, retried at every tick; the dispatcher is told about a failure that repeats once, not at every retry
-				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_E, outcome.toStoredMessage(), CTLateAnswer.REJECTED_RUN_LOCKED, rejectionDetail(outcome), marked -> {
+				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_E, outcome.toStoredMessage(), CTLateAnswer.REJECTED_RUN_LOCKED, outcome.describeRejection(), marked -> {
 					if (!sendRepository.hasEarlierFailedSendWithMessage(sendOfFile, outcome.toStoredMessage()))
 					{
 						notifier.notifyUploadRejected(marked.get(0), outcome);
@@ -418,13 +418,6 @@ public class CTSendService
 				// transport error, or a plain message (SFTP, file building): failed, retried
 				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_E, errorMessage, null, null, marked -> notifier.notifyUploadFailed(marked.get(0)));
 		}
-	}
-
-	/** What Connect-Transport answered, as shown to the dispatcher in the notice of a late rejection */
-	@NonNull
-	private static String rejectionDetail(@NonNull final CTUploadOutcome outcome)
-	{
-		return "HTTP " + outcome.getHttpCode() + ": " + outcome.getReason();
 	}
 
 	/** Marks every pending send of the file as failed ({@code E}: retried, {@code R}: rejected for good) with the given message; the notice gets the marked sends, after those transactions committed. */
@@ -535,25 +528,26 @@ public class CTSendService
 			@NonNull final Consumer<List<I_CT_Send>> notice)
 	{
 		final List<I_CT_Send> regular = new ArrayList<>();
-		I_CT_Send firstLate = null;
+		// the noticed late send is the first final one (its run is locked), else the first late one, like the regular notice of markFileSuccess
+		I_CT_Send noticedLate = null;
 		for (final I_CT_Send send : markedSends)
 		{
 			if (!lateSendIds.contains(send.getCT_Send_ID()))
 			{
 				regular.add(send);
 			}
-			else if (firstLate == null)
+			else if (noticedLate == null || (send.isCT_Final() && !noticedLate.isCT_Final()))
 			{
-				firstLate = send;
+				noticedLate = send;
 			}
 		}
 		if (!regular.isEmpty())
 		{
 			notice.accept(regular);
 		}
-		if (firstLate != null && lateAnswer != null)
+		if (noticedLate != null && lateAnswer != null)
 		{
-			notifier.notifyUploadLateAnswer(firstLate, resolveLateAnswer(lateAnswer, firstLate), lateAnswerDetail);
+			notifier.notifyUploadLateAnswer(noticedLate, resolveLateAnswer(lateAnswer, noticedLate), lateAnswerDetail);
 		}
 	}
 

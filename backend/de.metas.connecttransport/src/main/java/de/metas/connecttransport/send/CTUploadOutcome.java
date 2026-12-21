@@ -139,6 +139,13 @@ public class CTUploadOutcome
 		}
 	}
 
+	/** @return what Connect-Transport answered to a rejected file, e.g. {@code HTTP 400: Invalid token} */
+	@NonNull
+	public String describeRejection()
+	{
+		return "HTTP " + httpCode + ": " + reason;
+	}
+
 	/** @return the failing steps for the dispatcher: the order keys without the {@code A_} / {@code Z_} side prefix, the tours, each with the error text of Connect-Transport */
 	@NonNull
 	public String describeFailedSteps()
@@ -164,7 +171,7 @@ public class CTUploadOutcome
 		{
 			case REJECTED_FINAL:
 			case REJECTED_RETRY:
-				text = "HTTP " + httpCode + ": " + reason;
+				text = describeRejection();
 				break;
 			case PARTLY_IMPORTED:
 				text = "Import failed for: " + describeFailedSteps();
