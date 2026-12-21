@@ -1741,7 +1741,9 @@ public class CTSendServiceTest
 		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
 		final CTFileSendResult result = service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false)));
 		assertThat(result.getSendCount()).isEqualTo(1);
-		return sendsInIdOrder().get(0);
+		final I_CT_Send send = sendsInIdOrder().get(0);
+		assertThat(send.getCT_ExportedAt()).as("the export time is set with the clock of the system").isEqualTo(java.sql.Timestamp.from(UPLOAD_TIME));
+		return send;
 	}
 
 	@Test

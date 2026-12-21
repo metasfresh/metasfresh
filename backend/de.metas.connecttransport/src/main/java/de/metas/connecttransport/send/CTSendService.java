@@ -398,22 +398,25 @@ public class CTSendService
 				markFileSent(sendOfFile, X_CT_Send.CT_SENDSTATUS_U, null, marked -> notifier.notifyUploadResultUnknown(marked.get(0)));
 				return;
 			case REJECTED_FINAL:
+				// nothing imported and a retry cannot change that (HTTP 4xx): status R, not retried (CTFinalSends)
+				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_R, outcome.toStoredMessage(), marked -> notifier.notifyUploadRejected(marked.get(0), outcome));
+				return;
 			case REJECTED_RETRY:
-				// nothing imported; a rejection that is final (HTTP 4xx) is not retried (CTFinalSends), a 5xx is
-				markFileFailed(sendOfFile, outcome.toStoredMessage(), marked -> notifier.notifyUploadRejected(marked.get(0), outcome));
+				// nothing imported (HTTP 5xx): failed, retried
+				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_E, outcome.toStoredMessage(), marked -> notifier.notifyUploadRejected(marked.get(0), outcome));
 				return;
 			default:
 				// transport error, or a plain message (SFTP, file building): failed, retried
-				markFileFailed(sendOfFile, errorMessage, marked -> notifier.notifyUploadFailed(marked.get(0)));
+				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_E, errorMessage, marked -> notifier.notifyUploadFailed(marked.get(0)));
 		}
 	}
 
-	/** Marks every pending send of the file as errored ({@code E}) with the given message; the notice gets the marked sends, after those transactions committed. */
-	private void markFileFailed(@NonNull final I_CT_Send sendOfFile, @NonNull final String errorMsg, @NonNull final Consumer<List<I_CT_Send>> notice)
+	/** Marks every pending send of the file as failed ({@code E}: retried, {@code R}: rejected for good) with the given message; the notice gets the marked sends, after those transactions committed. */
+	private void markFileFailed(@NonNull final I_CT_Send sendOfFile, @NonNull final String status, @NonNull final String errorMsg, @NonNull final Consumer<List<I_CT_Send>> notice)
 	{
 		final List<I_CT_Send> markedSends = new ArrayList<>();
 		final RuntimeException failure = forEachSendOfFile(sendOfFile, ctSendId -> {
-			final I_CT_Send markedSend = markSendError(ctSendId, errorMsg);
+			final I_CT_Send markedSend = markSendError(ctSendId, status, errorMsg);
 			if (markedSend != null)
 			{
 				markedSends.add(markedSend);
@@ -465,7 +468,7 @@ public class CTSendService
 
 	/** @return the send if it was pending and is now errored, else {@code null} */
 	@Nullable
-	private I_CT_Send markSendError(@NonNull final CTSendId ctSendId, @NonNull final String errorMsg)
+	private I_CT_Send markSendError(@NonNull final CTSendId ctSendId, @NonNull final String status, @NonNull final String errorMsg)
 	{
 		return trxManager.callInNewTrx(() -> {
 			final I_CT_Send send = sendRepository.getById(ctSendId);
@@ -478,7 +481,7 @@ public class CTSendService
 				return null;
 			}
 
-			send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_E);
+			send.setCT_SendStatus(status);
 			send.setErrorMsg(errorMsg);
 			sendRepository.save(send);
 			return send;
@@ -651,6 +654,8 @@ public class CTSendService
 		if (pInstanceId != null)
 		{
 			send.setAD_PInstance_ID(pInstanceId.getRepoId());
+			// from now on the upload awaits the answer of Connect-Transport
+			send.setCT_ExportedAt(SystemTime.asTimestamp());
 		}
 		sendRepository.save(send);
 	}

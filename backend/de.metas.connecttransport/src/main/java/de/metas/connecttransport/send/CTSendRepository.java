@@ -196,7 +196,7 @@ public class CTSendRepository
 
 	/**
 	 * Reads committed data (out of transaction). @return {@code true} if the run has a failed final send that Connect-Transport rejected in a way a
-	 * retry cannot change (HTTP 4xx, see {@link CTUploadOutcome#isRejectedFinal}); the final send is not retried automatically
+	 * retry cannot change (status {@code R}, HTTP 4xx); the final send is not retried automatically
 	 */
 	public boolean hasFinalSendRejectedWithoutRetry(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
 	{
@@ -204,10 +204,9 @@ public class CTSendRepository
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_E)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_R)
 				.create()
-				.stream(I_CT_Send.class)
-				.anyMatch(send -> CTUploadOutcome.isRejectedFinal(send.getErrorMsg()));
+				.anyMatch();
 	}
 
 	/**
@@ -219,8 +218,8 @@ public class CTSendRepository
 	{
 		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_P)
-				.addNotNull(I_CT_Send.COLUMNNAME_AD_PInstance_ID)
-				.addCompareFilter(I_CT_Send.COLUMNNAME_Updated, CompareQueryFilter.Operator.LESS, Timestamp.from(exportedBefore))
+				.addNotNull(I_CT_Send.COLUMNNAME_CT_ExportedAt)
+				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_ExportedAt, CompareQueryFilter.Operator.LESS, Timestamp.from(exportedBefore))
 				.orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID)
 				.create()
 				.listImmutable(I_CT_Send.class);
@@ -265,10 +264,8 @@ public class CTSendRepository
 	}
 
 	/**
-	 * Reads committed data (out of transaction). The upload of a send is awaiting its answer while the send is pending ({@code P}), its export was
-	 * invoked (it has a process instance; the process instance is stored with the outcome of the invocation) and it was last written at
-	 * {@code exportedAfter} or later, i.e. when the export was invoked. Depends on {@code Updated}: a later save of a pending send restarts
-	 * the window.
+	 * Reads committed data (out of transaction). The upload of a send is awaiting its answer while the send is pending ({@code P}) and its export was
+	 * invoked at {@code exportedAfter} or later ({@code CT_ExportedAt}, set with the outcome of the invocation).
 	 *
 	 * @return {@code true} if a send's upload awaits its answer
 	 */
@@ -276,8 +273,8 @@ public class CTSendRepository
 	{
 		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_P)
-				.addNotNull(I_CT_Send.COLUMNNAME_AD_PInstance_ID)
-				.addCompareFilter(I_CT_Send.COLUMNNAME_Updated, CompareQueryFilter.Operator.GREATER_OR_EQUAL, Timestamp.from(exportedAfter))
+				.addNotNull(I_CT_Send.COLUMNNAME_CT_ExportedAt)
+				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_ExportedAt, CompareQueryFilter.Operator.GREATER_OR_EQUAL, Timestamp.from(exportedAfter))
 				.create()
 				.anyMatch();
 	}

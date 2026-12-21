@@ -55,7 +55,6 @@ public class CTUploadOutcome
 
 	private static final int ENVELOPE_VERSION = 1;
 	private static final String REASON_IMPORT_FAILED = "Import failed";
-	private static final String STORED_PREFIX_REJECTED_FINAL = "[REJECTED] ";
 	private static final ObjectMapper objectMapper = new ObjectMapper();
 
 	@NonNull Kind kind;
@@ -154,7 +153,7 @@ public class CTUploadOutcome
 				.collect(Collectors.joining("; ")));
 	}
 
-	/** @return the text stored in {@code CT_Send.ErrorMsg}; rejections that are not retried are marked, see {@link #isRejectedFinal} */
+	/** @return the text stored in {@code CT_Send.ErrorMsg} */
 	@NonNull
 	public String toStoredMessage()
 	{
@@ -162,8 +161,6 @@ public class CTUploadOutcome
 		switch (kind)
 		{
 			case REJECTED_FINAL:
-				text = STORED_PREFIX_REJECTED_FINAL + "HTTP " + httpCode + ": " + reason;
-				break;
 			case REJECTED_RETRY:
 				text = "HTTP " + httpCode + ": " + reason;
 				break;
@@ -174,12 +171,6 @@ public class CTUploadOutcome
 				text = kind.name();
 		}
 		return text.length() > MAX_STORED_MESSAGE_LENGTH ? text.substring(0, MAX_STORED_MESSAGE_LENGTH) : text;
-	}
-
-	/** @return {@code true} if the stored message of a failed send says the file was rejected in a way a retry cannot change (HTTP 4xx) */
-	public static boolean isRejectedFinal(@Nullable final String storedMessage)
-	{
-		return storedMessage != null && storedMessage.startsWith(STORED_PREFIX_REJECTED_FINAL);
 	}
 
 	@NonNull

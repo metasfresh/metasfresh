@@ -110,7 +110,7 @@ public class CTUploadOutcomeTest
 	}
 
 	@Test
-	public void storedMessage_isShortEnoughForTheColumn_andKeepsTheClass()
+	public void storedMessage_isShortEnoughForTheColumn()
 	{
 		final StringBuilder steps = new StringBuilder();
 		for (int i = 0; i < 500; i++)
@@ -122,9 +122,7 @@ public class CTUploadOutcomeTest
 		final String stored = CTUploadOutcome.parse(http(500, longBody)).toStoredMessage();
 
 		assertThat(stored.length()).isLessThanOrEqualTo(CTUploadOutcome.MAX_STORED_MESSAGE_LENGTH);
-		assertThat(CTUploadOutcome.isRejectedFinal(CTUploadOutcome.parse(http(400, "{\"reason\":\"Invalid token\"}")).toStoredMessage())).isTrue();
-		assertThat(CTUploadOutcome.isRejectedFinal(CTUploadOutcome.parse(http(503, "{\"reason\":\"x\"}")).toStoredMessage())).isFalse();
-		assertThat(CTUploadOutcome.isRejectedFinal("put failed")).isFalse();
+		// that a rejection for good is not retried is state, not text: status R, see CTSendErrorListenerTest#rejected4xx_noRetryNotifiesOnce
 	}
 
 	/** Spec 2.2 describes {@code result} as one list of steps per tour: an array of arrays. */

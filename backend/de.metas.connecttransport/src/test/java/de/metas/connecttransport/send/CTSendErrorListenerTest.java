@@ -48,7 +48,7 @@ public class CTSendErrorListenerTest
 	}
 
 	@Test
-	public void rejected5xx_retriesAndNotifiesOnce()
+	public void rejected5xx_retries_andACallbackDeliveredTwiceNotifiesOnce()
 	{
 		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_P, true);
 
@@ -71,8 +71,8 @@ public class CTSendErrorListenerTest
 		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(400, "{\"reason\":\"Invalid token\"}"));
 
 		InterfaceWrapperHelper.refresh(send);
-		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
-		assertThat(CTUploadOutcome.isRejectedFinal(send.getErrorMsg())).isTrue();
+		assertThat(send.getCT_SendStatus()).as("rejected for good").isEqualTo(X_CT_Send.CT_SENDSTATUS_R);
+		assertThat(send.getErrorMsg()).isEqualTo("HTTP 400: Invalid token");
 		assertThat(tourInstanceOf(send).getCT_FinalSentAt()).as("not locked").isNull();
 		assertThat(finalSends.exists(RUN_DATE, CTTourType.NIGHT)).as("no automatic retry of a rejected final send").isTrue();
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadRejected(Mockito.any(), Mockito.any());
