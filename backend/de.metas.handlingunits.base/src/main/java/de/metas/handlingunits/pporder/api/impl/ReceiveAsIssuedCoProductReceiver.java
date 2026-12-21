@@ -42,6 +42,7 @@ import de.metas.material.planning.pporder.ReceiveAsIssuedLine;
 import de.metas.material.planning.pporder.ReceiveAsIssuedLines;
 import de.metas.material.planning.pporder.ReceiveAsIssuedQtyCalculator;
 import de.metas.material.planning.pporder.ReceiveAsIssuedService;
+import de.metas.material.planning.pporder.impl.PPOrderBOMBL;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
@@ -91,7 +92,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ReceiveAsIssuedCoProductReceiver
 {
-	@NonNull private final IPPOrderBOMBL ppOrderBOMBL = Services.get(IPPOrderBOMBL.class);
+	@NonNull private final IPPOrderBOMBL ppOrderBOMBL;
 	@NonNull private final IPPOrderBL ppOrderBL = Services.get(IPPOrderBL.class);
 	@NonNull private final IHUPPOrderBL huPPOrderBL = Services.get(IHUPPOrderBL.class);
 	@NonNull private final IHUPPOrderQtyBL huPPOrderQtyBL = Services.get(IHUPPOrderQtyBL.class);
@@ -110,7 +111,9 @@ public class ReceiveAsIssuedCoProductReceiver
 		//noinspection DataFlowIssue
 		return SpringContextHolder.getBeanOrSupply(
 				ReceiveAsIssuedCoProductReceiver.class,
-				() -> new ReceiveAsIssuedCoProductReceiver(ReceiveAsIssuedService.newInstanceForUnitTesting()));
+				() -> new ReceiveAsIssuedCoProductReceiver(
+						PPOrderBOMBL.newInstanceForUnitTesting(),
+						ReceiveAsIssuedService.newInstanceForUnitTesting()));
 	}
 
 	/**

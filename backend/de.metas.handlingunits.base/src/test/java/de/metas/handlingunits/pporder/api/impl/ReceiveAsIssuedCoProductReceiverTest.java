@@ -54,7 +54,6 @@ class ReceiveAsIssuedCoProductReceiverTest
 		ppOrderBL = mock(IPPOrderBL.class);
 		huPPOrderBL = mock(IHUPPOrderBL.class);
 		ppCostCollectorDAO = mock(IPPCostCollectorDAO.class);
-		Services.registerService(IPPOrderBOMBL.class, ppOrderBOMBL);
 		Services.registerService(IPPOrderBL.class, ppOrderBL);
 		Services.registerService(IHUPPOrderBL.class, huPPOrderBL);
 		Services.registerService(IHUPPOrderQtyBL.class, mock(IHUPPOrderQtyBL.class));
@@ -64,7 +63,7 @@ class ReceiveAsIssuedCoProductReceiverTest
 		Services.registerService(IUOMConversionBL.class, mock(IUOMConversionBL.class));
 		Services.registerService(IUOMDAO.class, mock(IUOMDAO.class));
 		Services.registerService(IPPCostCollectorDAO.class, ppCostCollectorDAO);
-		receiver = new ReceiveAsIssuedCoProductReceiver(mock(ReceiveAsIssuedService.class));
+		receiver = new ReceiveAsIssuedCoProductReceiver(ppOrderBOMBL, mock(ReceiveAsIssuedService.class));
 	}
 
 	private static I_PP_Cost_Collector issue()
