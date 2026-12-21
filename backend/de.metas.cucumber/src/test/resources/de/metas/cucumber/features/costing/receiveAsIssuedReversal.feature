@@ -225,8 +225,8 @@ Feature: Receive as issued - reversing a raw material issue or an automatic co-p
   @Id:S34660_255
   Scenario: The rework HU was moved to another locator - reversing its receipt is refused and nothing changes
     Given metasfresh contains M_Locator:
-      | Identifier   | M_Warehouse_ID | Value        |
-      | otherLocator | 540008         | otherLocator |
+      | Identifier   | M_Warehouse_ID | Value        | IsDefault |
+      | otherLocator | 540008         | otherLocator | N         |
     And the HU identified by reworkHU1 is moved to M_Locator otherLocator
 
     When reversing the PP_Cost_Collector identified by receipt1 fails with an error containing M_Locator_ID mismatch between HU and cost collector

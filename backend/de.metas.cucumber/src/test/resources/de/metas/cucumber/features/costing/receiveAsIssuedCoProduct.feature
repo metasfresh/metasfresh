@@ -529,7 +529,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
       | Identifier | AD_Workflow_ID | M_Product_ID | PP_Product_BOMVersions_ID | IsCreatePlan |
       | prodPlanC  | mobileWorkflow | mainProdC    | bomCVersion               | false        |
     And metasfresh contains single line completed inventories
-      | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
+      | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID  |
       | inventory1     | inventoryLine1     | 2024-03-20   | 540008         | wheel        | 0       | 1        | PCE          | 175       | wheelHU1 |
       | inventory2     | inventoryLine2     | 2024-03-20   | 540008         | wheel        | 0       | 1        | PCE          | 175       | wheelHU2 |
     And M_HU_Attribute is changed

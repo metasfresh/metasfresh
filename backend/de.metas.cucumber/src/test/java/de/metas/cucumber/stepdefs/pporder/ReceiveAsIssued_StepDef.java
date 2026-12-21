@@ -147,7 +147,11 @@ public class ReceiveAsIssued_StepDef
 		return bomLine;
 	}
 
-	/** Looks the order line up fresh from the DB: the order lines are re-created when the order is re-pointed to another BOM version. */
+	/**
+	 * Looks the order line up fresh from the DB: the order lines are re-created when the order is re-pointed to another BOM version.
+	 * <p>
+	 * Example: {@code the PP_Order_BOMLine of PP_Order ppOrder for product reworkProd has IssueMethod ReceiveAsIssued}
+	 */
 	@And("^the PP_Order_BOMLine of PP_Order (.*) for product (.*) has IssueMethod (.*)$")
 	public void order_bomLine_has_issueMethod(
 			@NonNull final String ppOrderIdentifier,
@@ -160,7 +164,11 @@ public class ReceiveAsIssued_StepDef
 				.isEqualTo(PP_Product_Bom_StepDef.parseIssueMethod(expectedIssueMethod));
 	}
 
-	/** Looks the order line up fresh from the DB and asserts its ComponentType. */
+	/**
+	 * Looks the order line up fresh from the DB and asserts its ComponentType.
+	 * <p>
+	 * Example: {@code the PP_Order_BOMLine of PP_Order ppOrder for product reworkProd has ComponentType CP}
+	 */
 	@And("^the PP_Order_BOMLine of PP_Order (.*) for product (.*) has ComponentType (.*)$")
 	public void order_bomLine_has_componentType(
 			@NonNull final String ppOrderIdentifier,
@@ -203,6 +211,8 @@ public class ReceiveAsIssued_StepDef
 	/**
 	 * Finds the one completed co-/by-product receipt cost collector (type MixVariance) of the given order line with the given MovementQty
 	 * and registers the one handling unit it received under the given identifier.
+	 * <p>
+	 * Example: {@code the co-product HU received on PP_Order_BOMLine reworkBomLine by the cost collector with MovementQty -10 is identified by reworkHU1}
 	 */
 	@And("^the co-product HU received on PP_Order_BOMLine (.*) by the cost collector with MovementQty (.*) is identified by (.*)$")
 	public void identify_received_hu(
@@ -217,7 +227,11 @@ public class ReceiveAsIssued_StepDef
 		huTable.putOrReplace(huIdentifier, hus.get(0));
 	}
 
-	/** Moves the handling unit to the locator, like a warehouse movement does; the locator of the HU then differs from the one of the receipt. */
+	/**
+	 * Moves the handling unit to the locator, like a warehouse movement does; the locator of the HU then differs from the one of the receipt.
+	 * <p>
+	 * Example: {@code the HU identified by reworkHU1 is moved to M_Locator otherLocator}
+	 */
 	@And("^the HU identified by (.*) is moved to M_Locator (.*)$")
 	public void move_hu_to_locator(@NonNull final String huIdentifier, @NonNull final String locatorIdentifier)
 	{
@@ -228,7 +242,11 @@ public class ReceiveAsIssued_StepDef
 		huMovementBL.moveHUsToLocator(ImmutableList.of(hu), locatorId);
 	}
 
-	/** Number of completed (CO/CL) co-/by-product receipt cost collectors of the line; reversed ones are not counted. */
+	/**
+	 * Number of completed (CO/CL) co-/by-product receipt cost collectors of the line; reversed ones are not counted.
+	 * <p>
+	 * Example: {@code the PP_Order_BOMLine reworkBomLine has 2 completed receipt PP_Cost_Collectors}
+	 */
 	@And("^the PP_Order_BOMLine (.*) has (\\d+) completed receipt PP_Cost_Collectors$")
 	public void bom_line_has_completed_receipts(@NonNull final String bomLineIdentifier, final int expectedCount)
 	{
@@ -239,7 +257,11 @@ public class ReceiveAsIssued_StepDef
 		assertThat(count).as("number of completed receipt PP_Cost_Collectors on PP_Order_BOMLine %s", bomLineIdentifier).isEqualTo(expectedCount);
 	}
 
-	/** Asserts the current {@code DocStatus} (e.g. CO, RE) of the given cost collector, read fresh from the DB. */
+	/**
+	 * Asserts the current {@code DocStatus} (e.g. CO, RE) of the given cost collector, read fresh from the DB.
+	 * <p>
+	 * Example: {@code the PP_Cost_Collector identified by receipt1 has DocStatus CO}
+	 */
 	@And("^the PP_Cost_Collector identified by (.*) has DocStatus (.*)$")
 	public void cost_collector_has_docStatus(@NonNull final String costCollectorIdentifier, @NonNull final String expectedDocStatus)
 	{
@@ -314,7 +336,11 @@ public class ReceiveAsIssued_StepDef
 		assertThat(count).as("number of PP_Cost_Collectors on PP_Order_BOMLine %s", bomLineIdentifier).isZero();
 	}
 
-	/** The received (negative) or issued quantity the WebUI shows on the order BOM line. */
+	/**
+	 * The received (negative) or issued quantity the WebUI shows on the order BOM line.
+	 * <p>
+	 * Example: {@code the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -20}
+	 */
 	@And("^the PP_Order_BOMLine (.*) has QtyDeliveredActual (.*)$")
 	public void bom_line_has_qtyDeliveredActual(@NonNull final String bomLineIdentifier, @NonNull final String expectedQty)
 	{
