@@ -1597,6 +1597,28 @@ public class CTSendServiceTest
 		assertThat(refreshed(night.record).isCT_Locked()).isFalse();
 	}
 
+	/**
+	 * The empty day run shares its slot file with the night run, and that file's upload keeps failing: CT still holds the day run's orders,
+	 * but the dispatcher was told so with the first empty send; the next empty sends do not repeat it.
+	 */
+	@Test
+	public void emptyRunInAFailingSharedFile_isNotifiedOncePerRun()
+	{
+		schedule().orderNo("ORD-N");
+		final ScheduleBuilder day = schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_T);
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false), due(MON, TUE, CTTourType.DAY, false)));
+		succeedAllSends();
+
+		day.closed(true);
+		invoker.outcome = CTExportOutcome.failed(null, "SFTP connection refused");
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false, Instant.parse("2026-11-23T06:30:00Z")), due(MON, TUE, CTTourType.DAY, false, Instant.parse("2026-11-23T06:30:00Z"))));
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false, Instant.parse("2026-11-23T07:30:00Z")), due(MON, TUE, CTTourType.DAY, false, Instant.parse("2026-11-23T07:30:00Z"))));
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyOrdersRemainInCT(
+				Mockito.any(),
+				ArgumentMatchers.argThat((Collection<String> nos) -> nos.size() == 1 && nos.contains("ORD-T")));
+	}
+
 	/** A re-upload with nothing left to send is not uploaded; the run stays finally sent at the same time, and CT's orders are notified. */
 	@Test
 	public void reUpload_withNothingToSend_isNotUploaded_keepsTheFinalSentTime_andNotifiesTheOrdersThatRemainInCT()
@@ -1636,6 +1658,7 @@ public class CTSendServiceTest
 		assertThat(send.getErrorMsg()).contains("master data gone");
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadFailed(Mockito.any());
 		assertThat(invoker.calls).noneMatch(call -> call.startsWith("export:"));
+		assertThat(invoker.calls).as("the export-status row is closed as failed, not left pending").contains("exportFailed:" + send.getCT_Send_ID());
 		assertThat(currentPlanning(s).getCT_StopKey()).isNotNull();
 	}
 
@@ -1731,6 +1754,12 @@ public class CTSendServiceTest
 		public void recordNotExported(final CTSendId ctSendId)
 		{
 			calls.add("notExported:" + ctSendId.getRepoId());
+		}
+
+		@Override
+		public void recordExportFailed(final CTSendId ctSendId, final String errorMsg)
+		{
+			calls.add("exportFailed:" + ctSendId.getRepoId());
 		}
 
 		@Override

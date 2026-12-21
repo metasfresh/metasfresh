@@ -529,6 +529,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     Then CT: the new sends are:
       | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount | IsExportInvoked |
       | finalT     | T           | Y          | S             | 0            | false           |
+    And CT: CT_FinalSentAt of the tour instance of send finalT is set
 
     When CT: the scheduler ticks at 2026-11-24T07:35
     Then CT: the new sends are:

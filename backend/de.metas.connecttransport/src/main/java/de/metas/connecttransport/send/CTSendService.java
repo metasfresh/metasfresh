@@ -271,9 +271,9 @@ public class CTSendService
 		{
 			// the file is built here as the export builds it: a failure is an export failure (error status, notice, retry of a final send)
 			log.warn("Building the file of CT_Send_ID={} failed", fileSendId.getRepoId(), ex);
-			markFileError(
-					sendRepository.getById(fileSendId),
-					CoalesceUtil.coalesceNotNull(StringUtils.trimBlankToNull(ex.getMessage()), () -> msgBL.getMsg(Env.getCtx(), MSG_ExportFailed)));
+			final String errorMsg = CoalesceUtil.coalesceNotNull(StringUtils.trimBlankToNull(ex.getMessage()), () -> msgBL.getMsg(Env.getCtx(), MSG_ExportFailed));
+			exportInvoker.recordExportFailed(fileSendId, errorMsg);
+			markFileError(sendRepository.getById(fileSendId), errorMsg);
 			return;
 		}
 		if (stopCountOfFile == 0)
@@ -606,13 +606,19 @@ public class CTSendService
 	 * Called for a send of the run whose file has no stop of the run: one file per time slot, so the run's TOUR_NAME is not in the file, and CT
 	 * removes a missing order only if its tour is in the file. So CT keeps the orders of the last file of the run it received, i.e. of the
 	 * run's latest succeeded send before this one; if that send had stops, the dispatcher is told to remove those orders by hand (except those
-	 * CT reported delivered or cancelled). If it had none, they were reported then: each run is reported once per time it becomes empty. An
+	 * CT reported delivered or cancelled). If it had none, or an empty send of the run came after it (whatever its upload status), they were
+	 * reported then: each run is reported once per time it becomes empty. An
 	 * order whose sends never reached CT (upload failed) is in no succeeded send, so it is not reported.
 	 */
 	private void notifyOrdersRemainingInCT(@NonNull final I_CT_Send emptySend, @NonNull final CTDueSend run)
 	{
 		final I_CT_Send lastFileInCT = sendRepository.getLatestSucceededBefore(emptySend).orElse(null);
 		if (lastFileInCT == null || lastFileInCT.getCT_StopCount() <= 0)
+		{
+			return;
+		}
+		// an empty send of the run since then (e.g. one whose shared file failed to upload) already reported these orders
+		if (sendRepository.hasEmptySendBetween(lastFileInCT, emptySend))
 		{
 			return;
 		}

@@ -111,6 +111,18 @@ public class CTScriptedExportInvokerTest
 		Mockito.verify(conversionService, Mockito.never()).executeInvokeScriptedExportConversionActionAndGetResult(Mockito.any(), Mockito.anyInt(), Mockito.any());
 	}
 
+	/** The file could not be built, so nothing was exported: the Pending row is closed as Invalid with the reason, not left in flight. */
+	@Test
+	public void recordExportFailed_closesThePendingRowAsInvalid_withoutInvoking()
+	{
+		invoker.recordPending(CTSendId.ofRepoId(CT_SEND_ID));
+		invoker.recordExportFailed(CTSendId.ofRepoId(CT_SEND_ID), "master data gone");
+
+		assertThat(latestStatus().getStatus()).isEqualTo(ExternalSystemExportStatus.Invalid);
+		assertThat(latestStatus().getStatusMessage()).isEqualTo("master data gone");
+		Mockito.verify(conversionService, Mockito.never()).executeInvokeScriptedExportConversionActionAndGetResult(Mockito.any(), Mockito.anyInt(), Mockito.any());
+	}
+
 	@Test
 	public void successWithInvalidStatusRow_isFailed_withTheRowsMessage()
 	{

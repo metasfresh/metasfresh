@@ -51,6 +51,12 @@ public class CTScriptedExportInvoker implements CTExportInvoker
 	}
 
 	@Override
+	public void recordExportFailed(@NonNull final CTSendId ctSendId, @Nullable final String errorMsg)
+	{
+		getConfig().ifPresent(config -> exportStatusService.markInvalidByRecord(config.getId(), TableRecordReference.of(config.getTableId(), ctSendId.getRepoId()), errorMsg));
+	}
+
+	@Override
 	@NonNull
 	public CTExportOutcome export(@NonNull final CTSendId ctSendId)
 	{

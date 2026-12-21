@@ -164,6 +164,18 @@ public class CTSendRepository
 				.first(I_CT_Send.class));
 	}
 
+	/** @return {@code true} if the run (tour instance) has a send without stops after {@code from} and before {@code to}, of any status */
+	public boolean hasEmptySendBetween(@NonNull final I_CT_Send from, @NonNull final I_CT_Send to)
+	{
+		return queryBL.createQueryBuilder(I_CT_Send.class)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_M_Tour_Instance_ID, to.getM_Tour_Instance_ID())
+				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_Send_ID, CompareQueryFilter.Operator.GREATER, from.getCT_Send_ID())
+				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_Send_ID, CompareQueryFilter.Operator.LESS, to.getCT_Send_ID())
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_StopCount, 0)
+				.create()
+				.anyMatch();
+	}
+
 	/** Reads committed data (out of transaction). @return {@code true} if the run has a final send that is pending or succeeded */
 	public boolean hasFinalSendPendingOrSucceeded(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
 	{
