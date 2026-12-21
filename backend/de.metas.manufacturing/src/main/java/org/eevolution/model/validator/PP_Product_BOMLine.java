@@ -44,7 +44,7 @@ import java.util.List;
 @Validator(I_PP_Product_BOMLine.class)
 public class PP_Product_BOMLine
 {
-	static final AdMessageKey MSG_CoProductQtyMustBeNegative = AdMessageKey.of("PP_Product_BOMLine_CoProductQtyMustBeNegative");
+	static final AdMessageKey MSG_CoProductQtyMustBeNegative = AdMessageKey.of("org.eevolution.model.validator.PP_Product_BOMLine.CoProductQtyMustBeNegative");
 
 	@Init
 	public void init()
