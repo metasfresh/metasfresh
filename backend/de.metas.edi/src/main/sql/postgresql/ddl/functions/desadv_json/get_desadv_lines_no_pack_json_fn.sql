@@ -66,7 +66,7 @@ BEGIN
                                    'QtyDeliveredInInvoicingUOM', dl.qtydeliveredininvoiceuom,
                                    'InvoicingUOM', COALESCE(inv_uom.uom_json, '{}'::jsonb),
                                    'Order_Line', ol.line,
-                                   'ORDERS_Line', ol.externalseqno,
+                                   'ORDERS_Line', NULLIF(ol.externalseqno, 0),
                                    'ShipmentLine', iol.line,
                                    'Order_POReference', o.poreference,
                                    'Order_IsPOReferenceBuyerOrderNo', COALESCE(o.IsPOReferenceBuyerOrderNo = 'Y' AND NULLIF(o.poreference, '') IS NOT NULL, FALSE),
