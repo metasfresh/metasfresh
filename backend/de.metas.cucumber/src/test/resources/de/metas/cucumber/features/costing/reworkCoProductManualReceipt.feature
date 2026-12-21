@@ -151,8 +151,8 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
 # ###############################################################################################################################################
   @from:cucumber
   @Id:S_reworkReceipt_closeSelection
-  Scenario Outline: Close selection leaves the residual on WIP (documented gap)
-    # Close selection does not distribute the cost difference today; this outline documents that behaviour and is changed when the distribution on every close path is built.
+  Scenario Outline: Close selection first distributes the cost remainder (CHF) of the finished good and of the co-product, so the order's P_WIP_Acct ends at 0
+    # Closing first distributes the cost remainder (an amount in CHF): the order is posted, then the cost difference distribution is created if the finished good or the rework has a cost remainder that is not 0 CHF.
     # The rework TU holds exactly the received kg (the TU quantity must equal the packing instruction's).
     And metasfresh contains M_HU_PI_Item_Product:
       | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty  | ValidFrom  |
@@ -200,27 +200,27 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | Record_ID                  | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty       |
       | reworkReceiptCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | <receipt> | 0         | <kg> KGM  |
       | reworkReceiptCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | <receipt> | -<kg> KGM |
-    And no PP_Cost_Collector of type CostDifferenceDistribution exists for PP_Order ppOrder
+    And PP_Order ppOrder has <count170> completed or closed PP_Cost_Collector of type CostDifferenceDistribution
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
-      | P_WIP_Acct            | <wip>       |
-    # No type 170, so the finished good keeps its current cost.
+      | P_WIP_Acct            | 0           |
+    # The finished good ends at 105 CHF (its share 315 CHF / 3 PCE), whether it was received at 0 CHF or at 105 CHF.
     And validate current costs
       | C_AcctSchema_ID | M_Product_ID | M_CostElement_ID     | CurrentCostPrice |
-      | acctSchema      | mainProd     | MovingAverageInvoice | <fgCost> CHF     |
+      | acctSchema      | mainProd     | MovingAverageInvoice | 105 CHF          |
 
     Examples:
-      | fgCost | kg     | receipt | wip |
-      | 0      | 16.875 | 135     | 315 |
-      | 105    | 16.875 | 135     | 0   |
-      | 0      | 15     | 120     | 330 |
-      | 105    | 15     | 120     | 15  |
+      | fgCost | kg     | receipt | count170 |
+      | 0      | 16.875 | 135     | 1        |
+      | 105    | 16.875 | 135     | 0        |
+      | 0      | 15     | 120     | 1        |
+      | 105    | 15     | 120     | 1        |
 
 # ###############################################################################################################################################
   @from:cucumber
   @Id:S_reworkReceipt_docActionClose
-  Scenario Outline: Document action Close leaves the residual on WIP (documented gap)
-    # The document action Close does not distribute the cost difference today (wip 330 = 315 + (135 - 120): the finished good's residual plus the rework carve minus the rework receipt); this outline documents that behaviour and is changed when the distribution on every close path is built.
+  Scenario Outline: Document action Close first distributes the cost remainder (CHF) of the finished good and of the co-product, so the order's P_WIP_Acct ends at 0
+    # Before the close the order's P_WIP_Acct balance is e.g. 330 CHF (= 315 CHF + (135 CHF - 120 CHF): the finished good's cost remainder plus the rework's share minus its receipt); the close distributes it.
     # The rework TU holds exactly the received kg (the TU quantity must equal the packing instruction's).
     And metasfresh contains M_HU_PI_Item_Product:
       | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty  | ValidFrom  |
@@ -263,20 +263,20 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | Record_ID                  | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty       |
       | reworkReceiptCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | <receipt> | 0         | <kg> KGM  |
       | reworkReceiptCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | <receipt> | -<kg> KGM |
-    And no PP_Cost_Collector of type CostDifferenceDistribution exists for PP_Order ppOrder
+    And PP_Order ppOrder has <count170> completed or closed PP_Cost_Collector of type CostDifferenceDistribution
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
-      | P_WIP_Acct            | <wip>       |
-    # No type 170, so the finished good keeps its current cost.
+      | P_WIP_Acct            | 0           |
+    # The finished good ends at 105 CHF (its share 315 CHF / 3 PCE), whether it was received at 0 CHF or at 105 CHF.
     And validate current costs
       | C_AcctSchema_ID | M_Product_ID | M_CostElement_ID     | CurrentCostPrice |
-      | acctSchema      | mainProd     | MovingAverageInvoice | <fgCost> CHF     |
+      | acctSchema      | mainProd     | MovingAverageInvoice | 105 CHF          |
 
     Examples:
-      | fgCost | kg     | receipt | wip |
-      | 0      | 16.875 | 135     | 315 |
-      | 105    | 16.875 | 135     | 0   |
-      | 0      | 15     | 120     | 330 |
+      | fgCost | kg     | receipt | count170 |
+      | 0      | 16.875 | 135     | 1        |
+      | 105    | 16.875 | 135     | 0        |
+      | 0      | 15     | 120     | 1        |
 
 # ###############################################################################################################################################
 # Post calculation («Nachberechnung», AD_Process PP_Order_PostCalculation) distributes the cost remainder (an amount in CHF, never a quantity)
@@ -685,3 +685,255 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | C_AcctSchema_ID | M_Product_ID | M_CostElement_ID     | CurrentCostPrice | CurrentQty |
       | acctSchema      | mainProd     | MovingAverageInvoice | 105 CHF          | 3 PCE      |
       | acctSchema      | reworkProd   | MovingAverageInvoice | 9 CHF            | 15 KGM     |
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_close_noDifference
+  Scenario: Document action Close creates no cost difference distribution when neither the finished good nor the co-product has a cost remainder
+    # The finished good is received at 105 CHF x 3 PCE = 315 CHF and the rework at the planned 16.875 kg x 8 CHF = 135 CHF: both equal their share.
+    And metasfresh contains M_HU_PI_Item_Product:
+      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty   | ValidFrom  |
+      | reworkProdItem                     | packTUItem                 | reworkProd              | 16.875 | 2022-01-01 |
+    And update current costs
+      | M_Product_ID | CurrentCostPrice |
+      | mainProd     | 105 CHF |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrder                | MOP         | mainProd                | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | inputBomLine                   | ppOrder                | rawProduct              | 90           | false           | KGM               | CO            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -16.875      | false           | KGM               | CP            |
+    And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                        |
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | reworkBomLine       | reworkHU           | N               | 0     | N               | 1     | N               | 16.875      | reworkProdItem                     |
+    And complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrder                |
+    When the manufacturing order identified by ppOrder is closed
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus |
+      | ppOrder    | CL        |
+    And PP_Order ppOrder has 0 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
+    And Fact_Acct records balances over the whole PP_Order ppOrder are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | 0           |
+    And validate current costs
+      | C_AcctSchema_ID | M_Product_ID | M_CostElement_ID     | CurrentCostPrice |
+      | acctSchema      | mainProd     | MovingAverageInvoice | 105 CHF          |
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_postCalc_closes_once
+  Scenario: Post calculation creates the cost difference distribution once, although the close it ends with also distributes first
+    # Post calculation creates the cost difference distribution and then closes the order in the same transaction: the close must not create a second one
+    # before the first is posted.
+    And metasfresh contains M_HU_PI_Item_Product:
+      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty   | ValidFrom  |
+      | reworkProdItem                     | packTUItem                 | reworkProd              | 15 | 2022-01-01 |
+    And update current costs
+      | M_Product_ID | CurrentCostPrice |
+      | mainProd     | 0 CHF |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrder                | MOP         | mainProd                | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | inputBomLine                   | ppOrder                | rawProduct              | 90           | false           | KGM               | CO            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -16.875      | false           | KGM               | CP            |
+    And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                        |
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | reworkBomLine       | reworkHU           | N               | 0     | N               | 1     | N               | 15      | reworkProdItem                     |
+    And complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrder                |
+    When the manufacturing order identified by ppOrder is distributed
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus |
+      | ppOrder    | CL        |
+    And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
+    And Fact_Acct records balances over the whole PP_Order ppOrder are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | 0           |
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_close_inOneTrx
+  Scenario: Raw material issue, receipt of the finished good and close in one transaction, as the picking does - the cost remainders are distributed before the close
+    # The issue and the receipt are not posted yet when the order is closed in the same transaction. The finished good is received at 0 CHF; the rework is not received at all.
+    And update current costs
+      | M_Product_ID | CurrentCostPrice |
+      | mainProd     | 0 CHF            |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrder                | MOP         | mainProd                | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | inputBomLine                   | ppOrder                | rawProduct              | 90           | false           | KGM               | CO            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -16.875      | false           | KGM               | CP            |
+    When the HU inputHU is issued to PP_Order_BOMLine inputBomLine, the order ppOrder receives 3 PCE and is closed in one transaction
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus |
+      | ppOrder    | CL        |
+    And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
+    And Fact_Acct records balances over the whole PP_Order ppOrder are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | 0           |
+
+# ###############################################################################################################################################
+# Posting error while a close posts first: two co-products whose M_Product.CoProductCostDistributionPercent add up to 110 % make the posting of their
+# receipt cost collectors fail (as in coProductCostDistributionPercent.feature, the scenario with 60 % and 50 %).
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_postingError_docActionClose_refused
+  Scenario: Document action Close is refused when the posting before the close fails
+    And metasfresh contains M_Products:
+      | Identifier  | X12DE355 |
+      | mainProdE   | PCE      |
+      | rawProductE | PCE      |
+      | coProdAE    | PCE      |
+      | coProdBE    | PCE      |
+    And metasfresh contains single line completed inventories
+      | M_Inventory_ID  | M_InventoryLine_ID  | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID  |
+      | inputInventoryE | inputInventoryLineE | 2024-03-20   | 540008         | rawProductE  | 0       | 30       | PCE          | 15        | inputHUE |
+    And update M_Product:
+      | M_Product_ID.Identifier | CoProductCostDistributionPercent |
+      | coProdAE                | 60                               |
+      | coProdBE                | 50                               |
+    And metasfresh contains M_HU_PI_Item_Product:
+      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty | ValidFrom  |
+      | mainProdEItem                      | packTUItem                 | mainProdE               | 24  | 2022-01-01 |
+      | coProdAEItem                       | packTUItem                 | coProdAE                | 6   | 2022-01-01 |
+      | coProdBEItem                       | packTUItem                 | coProdBE                | 6   | 2022-01-01 |
+    And metasfresh contains PP_Product_BOM
+      | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
+      | bomE       | mainProdE               | 2021-01-02 | bomVersionE                          |
+    And metasfresh contains PP_Product_BOMLines
+      | Identifier   | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | ValidFrom  | QtyBatch | ComponentType |
+      | inputLineE   | bomE                         | rawProductE             | 2021-01-02 | 5        | CO            |
+      | coProdALineE | bomE                         | coProdAE                | 2021-01-02 | -1       | CP            |
+      | coProdBLineE | bomE                         | coProdBE                | 2021-01-02 | -1       | CP            |
+    And the PP_Product_BOM identified by bomE is completed
+    And metasfresh contains PP_Product_Plannings
+      | Identifier | OPT.AD_Workflow_ID.Identifier | M_Product_ID.Identifier | OPT.PP_Product_BOMVersions_ID.Identifier | IsCreatePlan |
+      | prodPlanE  | mobileWorkflow                | mainProdE               | bomVersionE                              | false        |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrderE               | MOP         | mainProdE               | 6          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlanE                             |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | inputBomLineE                  | ppOrderE               | rawProductE             | 30           | false           | PCE               | CO            |
+      | coProdABomLineE                | ppOrderE               | coProdAE                | -6           | false           | PCE               | CP            |
+      | coProdBBomLineE                | ppOrderE               | coProdBE                | -6           | false           | PCE               | CP            |
+    And the handling unit identified by inputHUE is issued whole to PP_Order_BOMLine inputBomLineE
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrderE    | mainHUE            | N               | 0     | N               | 1     | N               | 24          | mainProdEItem                      |
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrderE    | coProdABomLineE     | coHUAE             | N               | 0     | N               | 1     | N               | 6           | coProdAEItem                       |
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrderE    | coProdBBomLineE     | coHUBE             | N               | 0     | N               | 1     | N               | 6           | coProdBEItem                       |
+    And complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrderE               |
+    When closing the manufacturing order identified by ppOrderE fails with error code de.metas.manufacturing.CoProductCostDistributionPercentSum_ExceedsMax
+    Then PP_Order ppOrderE has 0 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
+    And after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus |
+      | ppOrderE   | CO        |
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_postingError_bulkClose_countedFailed
+  Scenario: Close selection counts an order whose posting before the close fails as failed and closes the other one
+    And metasfresh contains M_Products:
+      | Identifier  | X12DE355 |
+      | mainProdE   | PCE      |
+      | rawProductE | PCE      |
+      | coProdAE    | PCE      |
+      | coProdBE    | PCE      |
+    And metasfresh contains single line completed inventories
+      | M_Inventory_ID  | M_InventoryLine_ID  | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID  |
+      | inputInventoryE | inputInventoryLineE | 2024-03-20   | 540008         | rawProductE  | 0       | 30       | PCE          | 15        | inputHUE |
+    And update M_Product:
+      | M_Product_ID.Identifier | CoProductCostDistributionPercent |
+      | coProdAE                | 60                               |
+      | coProdBE                | 50                               |
+    And metasfresh contains M_HU_PI_Item_Product:
+      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty | ValidFrom  |
+      | mainProdEItem                      | packTUItem                 | mainProdE               | 24  | 2022-01-01 |
+      | coProdAEItem                       | packTUItem                 | coProdAE                | 6   | 2022-01-01 |
+      | coProdBEItem                       | packTUItem                 | coProdBE                | 6   | 2022-01-01 |
+    And metasfresh contains PP_Product_BOM
+      | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
+      | bomE       | mainProdE               | 2021-01-02 | bomVersionE                          |
+    And metasfresh contains PP_Product_BOMLines
+      | Identifier   | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | ValidFrom  | QtyBatch | ComponentType |
+      | inputLineE   | bomE                         | rawProductE             | 2021-01-02 | 5        | CO            |
+      | coProdALineE | bomE                         | coProdAE                | 2021-01-02 | -1       | CP            |
+      | coProdBLineE | bomE                         | coProdBE                | 2021-01-02 | -1       | CP            |
+    And the PP_Product_BOM identified by bomE is completed
+    And metasfresh contains PP_Product_Plannings
+      | Identifier | OPT.AD_Workflow_ID.Identifier | M_Product_ID.Identifier | OPT.PP_Product_BOMVersions_ID.Identifier | IsCreatePlan |
+      | prodPlanE  | mobileWorkflow                | mainProdE               | bomVersionE                              | false        |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrderE               | MOP         | mainProdE               | 6          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlanE                             |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | inputBomLineE                  | ppOrderE               | rawProductE             | 30           | false           | PCE               | CO            |
+      | coProdABomLineE                | ppOrderE               | coProdAE                | -6           | false           | PCE               | CP            |
+      | coProdBBomLineE                | ppOrderE               | coProdBE                | -6           | false           | PCE               | CP            |
+    And the handling unit identified by inputHUE is issued whole to PP_Order_BOMLine inputBomLineE
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrderE    | mainHUE            | N               | 0     | N               | 1     | N               | 24          | mainProdEItem                      |
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrderE    | coProdABomLineE     | coHUAE             | N               | 0     | N               | 1     | N               | 6           | coProdAEItem                       |
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrderE    | coProdBBomLineE     | coHUBE             | N               | 0     | N               | 1     | N               | 6           | coProdBEItem                       |
+    And complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrderE               |
+    And metasfresh contains M_HU_PI_Item_Product:
+      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty   | ValidFrom  |
+      | reworkProdItem                     | packTUItem                 | reworkProd              | 16.875 | 2022-01-01 |
+    And update current costs
+      | M_Product_ID | CurrentCostPrice |
+      | mainProd     | 0 CHF |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrder                | MOP         | mainProd                | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | inputBomLine                   | ppOrder                | rawProduct              | 90           | false           | KGM               | CO            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -16.875      | false           | KGM               | CP            |
+    And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                        |
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | reworkBomLine       | reworkHU           | N               | 0     | N               | 1     | N               | 16.875      | reworkProdItem                     |
+    And complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrder                |
+    When the AD_Process with value 'PP_Order_CloseSelection' is run on the records identified by 'ppOrderE,ppOrder'
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus |
+      | ppOrderE   | CO        |
+      | ppOrder    | CL        |
+    And PP_Order ppOrderE has 0 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
+    And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution

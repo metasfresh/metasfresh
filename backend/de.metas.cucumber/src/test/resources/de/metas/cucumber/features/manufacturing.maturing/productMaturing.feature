@@ -226,3 +226,183 @@ Feature: Maturing scenarios
     And the AD_Process with value 'PP_Order_Candidate_CreateMaturingCandidates' is run
 
     Then after not more than 60s, no PP_Order_Candidates are found for Issue_HU_ID: 'rawgood_hu_30'
+
+
+  @from:cucumber
+@allure.label.epic:E0160_Manufacturing_Execution
+@allure.label.feature:F8031_Manufacturing_Workflows
+@F8031
+  @Id:S34660_maturing_distributes
+  Scenario: Maturing distributes the cost remainder (CHF) of the matured good before the maturing order is closed - raw good at 5 CHF, matured good at 3 CHF
+    # 10 PCE raw good issued at 5 CHF = 50 CHF, 10 PCE matured good received at 3 CHF = 30 CHF: cost remainder 20 CHF.
+    And documents are accounted immediately
+    And load and update C_AcctSchema:
+      | C_AcctSchema_ID | Name                  | CostingMethod |
+      | acctSchema      | metas fresh UN/34 CHF | M             |
+    And cost elements for material costing methods MovingAverageInvoice are active
+    And metasfresh contains M_Products:
+      | Identifier      |
+      | maturedGoodS1 |
+      | rawGoodS1     |
+
+    And metasfresh contains PP_Product_BOM
+      | Identifier | M_Product_ID | PP_Product_BOMVersions_ID |
+      | bom_S1      | maturedGoodS1  | bomVersions_S1             |
+    And metasfresh contains PP_Product_BOMLines
+      | Identifier | PP_Product_BOM_ID | M_Product_ID | QtyBatch | ComponentType |
+      | boml_S1_1 | bom_S1 | rawGoodS1 | 1 | CO |
+    And the PP_Product_BOM identified by bom_S1 is completed
+    And metasfresh contains M_Maturing_Configurations
+      | Identifier     | Name           |
+      | maturingConfigS1 | maturingConfigS1 |
+    And metasfresh contains M_Maturing_Configuration_Lines
+      | Identifier         | M_Maturing_Configuration_ID | From_Product_ID | Matured_Product_ID | MaturityAge |
+      | maturingConfigLineS1 | maturingConfigS1              | rawGoodS1         | maturedGoodS1        | 5           |
+    And metasfresh contains PP_Product_Plannings
+      | Identifier   | M_Product_ID | IsCreatePlan | M_Warehouse_ID    | IsMatured | M_Maturing_Configuration_ID | M_Maturing_Configuration_Line_ID | PP_Product_BOMVersions_ID |
+      | prodPlanningS1 | maturedGoodS1  | false        | maturingWarehouse | true      | maturingConfigS1              | maturingConfigLineS1               | bomVersions_S1             |
+    When metasfresh contains M_Inventories:
+      | M_Inventory_ID | MovementDate | DocumentNo   | M_Warehouse_ID    |
+      | maturingInvS1    | 2024-01-01   | maturingInvS1 | maturingWarehouse |
+
+    And metasfresh contains M_AttributeSetInstance with identifier "huASI_S1":
+  """
+  {
+    "attributeInstances":[
+      {
+        "attributeCode":"ProductionDate",
+          "valueStr":"2023-01-01"
+      }
+    ]
+  }
+  """
+
+    And metasfresh contains M_InventoriesLines:
+      | M_Inventory_ID | M_InventoryLine_ID | M_Product_ID | QtyBook | QtyCount | M_AttributeSetInstance_ID | UOM.X12DE355 |
+      | maturingInvS1    | maturing_inv_S1    | rawGoodS1      | 0       | 10       | huASI_S1                  | PCE          |
+    And complete inventory with inventoryIdentifier 'maturingInvS1'
+
+    And after not more than 60s, there are added M_HUs for inventory
+      | M_InventoryLine_ID | M_HU_ID       |
+      | maturing_inv_S1    | rawgood_hu_S1 |
+
+    And update current costs
+      | M_Product_ID | CurrentCostPrice |
+      | rawGoodS1      | 5 CHF            |
+      | maturedGoodS1  | 3 CHF            |
+
+    And wait until all rabbitMQ queues are empty or throw exception after 5 minutes
+
+    And the AD_Process with value 'PP_Order_Candidate_CreateMaturingCandidates' is run
+
+    Then after not more than 60s, PP_Order_Candidates are found
+      | Identifier | Processed | M_Product_ID | PP_Product_BOM_ID | PP_Product_Planning_ID | S_Resource_ID | QtyEntered | QtyToProcess | QtyProcessed | DatePromised         | DateStartSchedule    | IsClosed | IsMaturing |
+      | oc_S1       | false     | maturedGoodS1  | bom_S1             | prodPlanningS1           | 540006        | 10 PCE     | 10 PCE       | 0 PCE        | 2023-05-31T22:00:00Z | 2023-05-31T22:00:00Z | false    | true       |
+
+    And wait until all rabbitMQ queues are empty or throw exception after 5 minutes
+
+    And AD_Scheduler for classname 'org.eevolution.productioncandidate.process.PP_Order_Candidate_AlreadyMaturedForOrdering' is ran once
+
+    And after not more than 60s, load PP_Order by candidate id: oc_S1
+      | PP_Order_ID | QtyEntered |
+      | ppOrder_mS1   | 10         |
+
+    And after not more than 60s, PP_Orders are found
+      | Identifier  | DocStatus |
+      | ppOrder_mS1  | CL        |
+    And PP_Order ppOrder_mS1 has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
+    And Fact_Acct records balances over the whole PP_Order ppOrder_mS1 are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | 0           |
+
+
+  @from:cucumber
+@allure.label.epic:E0160_Manufacturing_Execution
+@allure.label.feature:F8031_Manufacturing_Workflows
+@F8031
+  @Id:S34660_postingError_maturing_closesWithoutDistribution
+  Scenario: A posting error before the close does not undo the maturing: the maturing order is closed without a cost difference distribution
+    # Two co-products whose M_Product.CoProductCostDistributionPercent add up to 110 % make the posting of the maturing order's cost collectors fail.
+    And documents are accounted immediately
+    And load and update C_AcctSchema:
+      | C_AcctSchema_ID | Name                  | CostingMethod |
+      | acctSchema      | metas fresh UN/34 CHF | M             |
+    And cost elements for material costing methods MovingAverageInvoice are active
+    And metasfresh contains M_Products:
+      | Identifier      |
+      | maturedGoodS2 |
+      | rawGoodS2     |
+      | coProdAS2 |
+      | coProdBS2 |
+    And metasfresh contains PP_Product_BOM
+      | Identifier | M_Product_ID | PP_Product_BOMVersions_ID |
+      | bom_S2      | maturedGoodS2  | bomVersions_S2             |
+    And metasfresh contains PP_Product_BOMLines
+      | Identifier | PP_Product_BOM_ID | M_Product_ID | QtyBatch | ComponentType |
+      | boml_S2_1 | bom_S2 | rawGoodS2 | 1  | CO |
+      | boml_S2_2 | bom_S2 | coProdAS2 | -1 | CP |
+      | boml_S2_3 | bom_S2 | coProdBS2 | -1 | CP |
+    And the PP_Product_BOM identified by bom_S2 is completed
+    And metasfresh contains M_Maturing_Configurations
+      | Identifier     | Name           |
+      | maturingConfigS2 | maturingConfigS2 |
+    And metasfresh contains M_Maturing_Configuration_Lines
+      | Identifier         | M_Maturing_Configuration_ID | From_Product_ID | Matured_Product_ID | MaturityAge |
+      | maturingConfigLineS2 | maturingConfigS2              | rawGoodS2         | maturedGoodS2        | 5           |
+    And metasfresh contains PP_Product_Plannings
+      | Identifier   | M_Product_ID | IsCreatePlan | M_Warehouse_ID    | IsMatured | M_Maturing_Configuration_ID | M_Maturing_Configuration_Line_ID | PP_Product_BOMVersions_ID |
+      | prodPlanningS2 | maturedGoodS2  | false        | maturingWarehouse | true      | maturingConfigS2              | maturingConfigLineS2               | bomVersions_S2             |
+    And update M_Product:
+      | M_Product_ID.Identifier | CoProductCostDistributionPercent |
+      | coProdAS2                | 60                               |
+      | coProdBS2                | 50                               |
+    When metasfresh contains M_Inventories:
+      | M_Inventory_ID | MovementDate | DocumentNo   | M_Warehouse_ID    |
+      | maturingInvS2    | 2024-01-01   | maturingInvS2 | maturingWarehouse |
+
+    And metasfresh contains M_AttributeSetInstance with identifier "huASI_S2":
+  """
+  {
+    "attributeInstances":[
+      {
+        "attributeCode":"ProductionDate",
+          "valueStr":"2023-01-01"
+      }
+    ]
+  }
+  """
+
+    And metasfresh contains M_InventoriesLines:
+      | M_Inventory_ID | M_InventoryLine_ID | M_Product_ID | QtyBook | QtyCount | M_AttributeSetInstance_ID | UOM.X12DE355 |
+      | maturingInvS2    | maturing_inv_S2    | rawGoodS2      | 0       | 10       | huASI_S2                  | PCE          |
+    And complete inventory with inventoryIdentifier 'maturingInvS2'
+
+    And after not more than 60s, there are added M_HUs for inventory
+      | M_InventoryLine_ID | M_HU_ID       |
+      | maturing_inv_S2    | rawgood_hu_S2 |
+
+    And update current costs
+      | M_Product_ID | CurrentCostPrice |
+      | rawGoodS2      | 5 CHF            |
+      | maturedGoodS2  | 3 CHF            |
+
+    And wait until all rabbitMQ queues are empty or throw exception after 5 minutes
+
+    And the AD_Process with value 'PP_Order_Candidate_CreateMaturingCandidates' is run
+
+    Then after not more than 60s, PP_Order_Candidates are found
+      | Identifier | Processed | M_Product_ID | PP_Product_BOM_ID | PP_Product_Planning_ID | S_Resource_ID | QtyEntered | QtyToProcess | QtyProcessed | DatePromised         | DateStartSchedule    | IsClosed | IsMaturing |
+      | oc_S2       | false     | maturedGoodS2  | bom_S2             | prodPlanningS2           | 540006        | 10 PCE     | 10 PCE       | 0 PCE        | 2023-05-31T22:00:00Z | 2023-05-31T22:00:00Z | false    | true       |
+
+    And wait until all rabbitMQ queues are empty or throw exception after 5 minutes
+
+    And AD_Scheduler for classname 'org.eevolution.productioncandidate.process.PP_Order_Candidate_AlreadyMaturedForOrdering' is ran once
+
+    And after not more than 60s, load PP_Order by candidate id: oc_S2
+      | PP_Order_ID | QtyEntered |
+      | ppOrder_mS2   | 10         |
+
+    And after not more than 60s, PP_Orders are found
+      | Identifier  | DocStatus |
+      | ppOrder_mS2  | CL        |
+    And PP_Order ppOrder_mS2 has 0 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
