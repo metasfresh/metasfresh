@@ -124,12 +124,8 @@ public class ReceiveAsIssued_StepDef
 		});
 	}
 
-	/** Looks the order line up fresh from the DB: the order lines are re-created when the order is re-pointed to another BOM version. */
-	@And("^the PP_Order_BOMLine of PP_Order (.*) for product (.*) has IssueMethod (.*)$")
-	public void order_bomLine_has_issueMethod(
-			@NonNull final String ppOrderIdentifier,
-			@NonNull final String productIdentifier,
-			@NonNull final String expectedIssueMethod)
+	/** Looks the order line of the given order and product up fresh from the DB. */
+	private I_PP_Order_BOMLine retrieveOrderBOMLineFresh(@NonNull final String ppOrderIdentifier, @NonNull final String productIdentifier)
 	{
 		final I_PP_Order ppOrder = ppOrderTable.get(ppOrderIdentifier);
 		final I_M_Product product = productTable.get(productIdentifier);
@@ -141,6 +137,17 @@ public class ReceiveAsIssued_StepDef
 				.firstOnlyNotNull(I_PP_Order_BOMLine.class);
 
 		InterfaceWrapperHelper.refresh(bomLine);
+		return bomLine;
+	}
+
+	/** Looks the order line up fresh from the DB: the order lines are re-created when the order is re-pointed to another BOM version. */
+	@And("^the PP_Order_BOMLine of PP_Order (.*) for product (.*) has IssueMethod (.*)$")
+	public void order_bomLine_has_issueMethod(
+			@NonNull final String ppOrderIdentifier,
+			@NonNull final String productIdentifier,
+			@NonNull final String expectedIssueMethod)
+	{
+		final I_PP_Order_BOMLine bomLine = retrieveOrderBOMLineFresh(ppOrderIdentifier, productIdentifier);
 		assertThat(BOMComponentIssueMethod.ofNullableCode(bomLine.getIssueMethod()))
 				.as("PP_Order_BOMLine.IssueMethod of the line for %s of %s", productIdentifier, ppOrderIdentifier)
 				.isEqualTo(PP_Product_Bom_StepDef.parseIssueMethod(expectedIssueMethod));
@@ -153,16 +160,7 @@ public class ReceiveAsIssued_StepDef
 			@NonNull final String productIdentifier,
 			@NonNull final String expectedComponentType)
 	{
-		final I_PP_Order ppOrder = ppOrderTable.get(ppOrderIdentifier);
-		final I_M_Product product = productTable.get(productIdentifier);
-
-		final I_PP_Order_BOMLine bomLine = queryBL.createQueryBuilder(I_PP_Order_BOMLine.class)
-				.addEqualsFilter(I_PP_Order_BOMLine.COLUMNNAME_PP_Order_ID, ppOrder.getPP_Order_ID())
-				.addEqualsFilter(I_PP_Order_BOMLine.COLUMNNAME_M_Product_ID, product.getM_Product_ID())
-				.create()
-				.firstOnlyNotNull(I_PP_Order_BOMLine.class);
-
-		InterfaceWrapperHelper.refresh(bomLine);
+		final I_PP_Order_BOMLine bomLine = retrieveOrderBOMLineFresh(ppOrderIdentifier, productIdentifier);
 		assertThat(bomLine.getComponentType())
 				.as("PP_Order_BOMLine.ComponentType of the line for %s of %s", productIdentifier, ppOrderIdentifier)
 				.isEqualTo(BOMComponentType.ofCode(expectedComponentType).getCode());
