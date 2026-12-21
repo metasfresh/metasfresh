@@ -489,10 +489,11 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | earlyFinalN | N           | Y          | P             | 1            |
 
     # the Nachttour run has its final send: its 11:30 and 12:30 hourly slots do not send (the Tagtour run has none yet, so its hourly sends continue)
+    # a Tagtour send without stops alone in its file: the file has no data rows, so it is not uploaded and the send succeeds right away
     When CT: the scheduler ticks at 2026-11-23T11:35
     Then CT: the new sends are:
-      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
-      | hourlyT2   | T           | N          | P             | 0            |
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount | IsExportInvoked |
+      | hourlyT2   | T           | N          | S             | 0            | false           |
 
     When metasfresh has date and time 2026-11-23T12:00:00+01:00[Europe/Berlin]
     And metasfresh contains C_Orders:
@@ -508,8 +509,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
 
     When CT: the scheduler ticks at 2026-11-23T12:35
     Then CT: the new sends are:
-      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
-      | hourlyT3   | T           | N          | P             | 0            |
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount | IsExportInvoked |
+      | hourlyT3   | T           | N          | S             | 0            | false           |
 
     When the CT upload of send "earlyFinalN" is reported OK
     Then validate shipment schedules:
@@ -526,8 +527,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     # at the cut-off slot the Nachttour sends nothing more; only the Tagtour final send is due
     When CT: the scheduler ticks at 2026-11-23T14:40
     Then CT: the new sends are:
-      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
-      | finalT     | T           | Y          | P             | 0            |
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount | IsExportInvoked |
+      | finalT     | T           | Y          | S             | 0            | false           |
 
     When CT: the scheduler ticks at 2026-11-24T07:35
     Then CT: the new sends are:
