@@ -77,6 +77,9 @@ public class PPOrderPostingService
 	 * Posts the order first (it creates the {@code PP_Order_Cost} rows), then each processed cost collector in creation order.
 	 * Documents already posted ({@code Posted='Y'}) are skipped; not posted and posting-error ones are (re)posted.
 	 * A document that is currently being posted elsewhere is waited for, up to 30 seconds per document.
+	 * <p>
+	 * A posting error, and a document still being posted after that wait, is recorded on the document (posting error log and {@code AD_Issue},
+	 * both written outside the caller's transaction) and then thrown.
 	 */
 	public void postOrderAndCostCollectorsIfNotPosted(@NonNull final PPOrderId ppOrderId)
 	{
@@ -100,7 +103,7 @@ public class PPOrderPostingService
 	{
 		final TableRecordReference documentRef = TableRecordReference.of(document);
 
-		waitWhileProcessing(document, isProcessing, documentRef);
+		waitWhileProcessing(document, isProcessing, documentRef, clientId);
 		if (isPosted.getAsBoolean())
 		{
 			return;
@@ -121,7 +124,7 @@ public class PPOrderPostingService
 			}
 
 			logger.debug("Accounting service locked {} before us; waiting for it", documentRef, postingError);
-			waitWhileProcessing(document, isProcessing, documentRef);
+			waitWhileProcessing(document, isProcessing, documentRef, clientId);
 			if (!isPosted.getAsBoolean())
 			{
 				try
@@ -159,15 +162,18 @@ public class PPOrderPostingService
 	private void waitWhileProcessing(
 			@NonNull final Object document,
 			@NonNull final BooleanSupplier isProcessing,
-			@NonNull final TableRecordReference documentRef)
+			@NonNull final TableRecordReference documentRef,
+			@NonNull final ClientId clientId)
 	{
 		InterfaceWrapperHelper.refresh(document);
 		for (long poll = 0; isProcessing.getAsBoolean(); poll++)
 		{
 			if (poll >= maxPolls)
 			{
-				throw new AdempiereException("Document " + documentRef + " is still being posted by the accounting service after "
+				final AdempiereException timeout = new AdempiereException("Document " + documentRef + " is still being posted by the accounting service after "
 						+ DEFAULT_MAX_WAIT.getSeconds() + "s. Please try again; if it persists, check the document's posting.");
+				logPostingError(documentRef, clientId, timeout);
+				throw timeout;
 			}
 
 			try

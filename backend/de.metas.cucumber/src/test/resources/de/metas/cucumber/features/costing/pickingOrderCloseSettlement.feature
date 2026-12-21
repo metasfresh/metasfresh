@@ -118,10 +118,10 @@ Feature: Picking order - the cost remainders are distributed when the picking cl
     And set sys config boolean value false for sys config AUTO_SHIP_AND_INVOICE
     And for costing, create completed order with one line
       | C_OrderLine_ID | C_BPartner_ID | DateOrdered | DocBaseType | M_Warehouse_ID | M_Product_ID | QtyEntered | Price |
-      | so1_l1         | customer      | 2024-03-26  | SOO         | 540008         | mainProd   | 3          | 200    |
+      | so1_l1         | customer      | 2024-03-26  | SOO         | 540008         | mainProd     | 3          | 200   |
     And after not more than 60s, M_ShipmentSchedules are found:
       | Identifier | C_OrderLine_ID.Identifier |
-      | sched     | so1_l1                    |
+      | sched      | so1_l1                    |
     When the following qty is picked from the picking order
       | M_ShipmentSchedule_ID | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID | QtyPicked | QtyToIssue |
       | sched                 | ppOrder     | inputBomLine        | inputHU | 3 PCE     | 90 KGM     |
@@ -171,29 +171,29 @@ Feature: Picking order - the cost remainders are distributed when the picking cl
       | inputBomLineE                  | ppOrderE               | rawProductE             | 30           | false           | KGM               | CO            |
     And metasfresh contains M_PricingSystems
       | Identifier |
-      | salesPSE    |
+      | salesPSE   |
     And metasfresh contains M_PriceLists
       | Identifier | M_PricingSystem_ID | C_Country_ID | C_Currency_ID | SOTrx |
-      | salesPLE    | salesPSE            | CH           | CHF           | true  |
+      | salesPLE   | salesPSE           | CH           | CHF           | true  |
     And metasfresh contains M_PriceList_Versions
       | Identifier | M_PriceList_ID |
-      | salesPLVE   | salesPLE        |
+      | salesPLVE  | salesPLE       |
     And metasfresh contains M_ProductPrices
       | M_PriceList_Version_ID | M_Product_ID | PriceStd | C_UOM_ID |
-      | salesPLVE               | mainProdE     | 200      | PCE      |
+      | salesPLVE              | mainProdE    | 200      | PCE      |
     And metasfresh contains C_BPartners without locations:
       | Identifier | IsVendor | IsCustomer | M_PricingSystem_ID |
-      | customerE   | N        | Y          | salesPSE            |
+      | customerE  | N        | Y          | salesPSE           |
     And metasfresh contains C_BPartner_Locations:
-      | Identifier       | C_BPartner_ID | C_Country_ID | IsShipToDefault | IsBillToDefault |
-      | customerLocationE | customerE      | CH           | Y               | Y               |
+      | Identifier        | C_BPartner_ID | C_Country_ID | IsShipToDefault | IsBillToDefault |
+      | customerLocationE | customerE     | CH           | Y               | Y               |
     And set sys config boolean value false for sys config AUTO_SHIP_AND_INVOICE
     And for costing, create completed order with one line
       | C_OrderLine_ID | C_BPartner_ID | DateOrdered | DocBaseType | M_Warehouse_ID | M_Product_ID | QtyEntered | Price |
-      | so1_l1E         | customerE      | 2024-03-26  | SOO         | 540008         | mainProdE   | 3          | 200    |
+      | so1_l1E        | customerE     | 2024-03-26  | SOO         | 540008         | mainProdE    | 3          | 200   |
     And after not more than 60s, M_ShipmentSchedules are found:
       | Identifier | C_OrderLine_ID.Identifier |
-      | schedE     | so1_l1E                    |
+      | schedE     | so1_l1E                   |
     When the following qty is picked from the picking order
       | M_ShipmentSchedule_ID | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID  | QtyPicked | QtyToIssue |
       | schedE                | ppOrderE    | inputBomLineE       | inputHUE | 3 PCE     | 30 KGM     |

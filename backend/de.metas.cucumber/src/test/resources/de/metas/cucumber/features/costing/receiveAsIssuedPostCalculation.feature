@@ -87,18 +87,18 @@ Feature: Receive as issued - post calculation after the automatic co-product rec
   Scenario: Post calculation after the automatic co-product receipt balances P_WIP_Acct - one raw material
     And metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
-      | inventory1 | inventoryLine1 | 2024-03-20 | 540008 | rawProduct | 0 | 90 | KGM | 5 | inputHU |
+      | inventory1     | inventoryLine1     | 2024-03-20   | 540008         | rawProduct   | 0       | 90       | KGM          | 5         | inputHU |
     And create PP_Order:
       | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
-      | ppOrder                | MOP         | mainProd | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan |
+      | ppOrder                | MOP         | mainProd                | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
     And after not more than 60s, PP_Order_BomLines are found
       | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
-      | inputBomLine | ppOrder | rawProduct | 90 | false | KGM | CO |
-      | reworkBomLine | ppOrder | reworkProd | -16.875 | false | KGM | CP |
+      | inputBomLine                   | ppOrder                | rawProduct              | 90           | false           | KGM               | CO            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -16.875      | false           | KGM               | CP            |
     And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                       |
     And complete planning for PP_Order:
       | PP_Order_ID.Identifier |
       | ppOrder                |
@@ -119,20 +119,20 @@ Feature: Receive as issued - post calculation after the automatic co-product rec
     And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
     And after not more than 60s, PP_Cost_Collector are found:
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType          |
-      | distributionCostCollector       | ppOrder                | mainProd | 0           | CO        | CostDifferenceDistribution |
+      | distributionCostCollector       | ppOrder                | mainProd                | 0           | CO        | CostDifferenceDistribution |
     And Wait until documents distributionCostCollector are posted
     # The cost difference books an amount only (Qty 0 PCE: the unit of the collector, which is the finished good's); only the co-product has a leg.
     And Fact_Acct records are matching
       | Record_ID                 | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty   |
-      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 27 | 0         | 0 PCE |
-      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 27 | 0 PCE |
+      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 27        | 0         | 0 PCE |
+      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 27        | 0 PCE |
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
       | P_WIP_Acct            | 0           |
     And validate current costs
       | C_AcctSchema_ID | M_Product_ID | M_CostElement_ID     | CurrentCostPrice | CurrentQty |
-      | acctSchema      | mainProd | MovingAverageInvoice | 105 CHF | 3 PCE |
-      | acctSchema      | reworkProd   | MovingAverageInvoice | 8 CHF | 16.875 KGM |
+      | acctSchema      | mainProd     | MovingAverageInvoice | 105 CHF          | 3 PCE      |
+      | acctSchema      | reworkProd   | MovingAverageInvoice | 8 CHF            | 16.875 KGM |
 
 # ###############################################################################################################################################
   @from:cucumber
@@ -153,10 +153,10 @@ Feature: Receive as issued - post calculation after the automatic co-product rec
       | mainProd2    | 115.5 CHF        |
     And metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
-      | inventoryA | inventoryLineA | 2024-03-20 | 540008 | rawA | 0 | 60 | KGM | 5 | huA |
+      | inventoryA     | inventoryLineA     | 2024-03-20   | 540008         | rawA         | 0       | 60       | KGM          | 5         | huA     |
     And metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
-      | inventoryB | inventoryLineB | 2024-03-20 | 540008 | rawB | 0 | 30 | KGM | 6.5 | huB |
+      | inventoryB     | inventoryLineB     | 2024-03-20   | 540008         | rawB         | 0       | 30       | KGM          | 6.5       | huB     |
     And metasfresh contains M_HU_PI_Item_Product:
       | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty | ValidFrom  |
       | mainProd2Item                      | packTUItem                 | mainProd2               | 3   | 2022-01-01 |
@@ -174,16 +174,16 @@ Feature: Receive as issued - post calculation after the automatic co-product rec
       | prodPlan2  | mobileWorkflow                | mainProd2               | bomVersion2                              | false        |
     And create PP_Order:
       | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
-      | ppOrder                | MOP         | mainProd2 | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan2 |
+      | ppOrder                | MOP         | mainProd2               | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan2                             |
     And after not more than 60s, PP_Order_BomLines are found
       | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
-      | rawABomLine | ppOrder | rawA | 60 | false | KGM | CO |
-      | rawBBomLine | ppOrder | rawB | 30 | false | KGM | CO |
-      | reworkBomLine | ppOrder | reworkProd | -16.875 | false | KGM | CP |
+      | rawABomLine                    | ppOrder                | rawA                    | 60           | false           | KGM               | CO            |
+      | rawBBomLine                    | ppOrder                | rawB                    | 30           | false           | KGM               | CO            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -16.875      | false           | KGM               | CP            |
     And the handling unit identified by huA is issued whole to PP_Order_BOMLine rawABomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProd2Item |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProd2Item                      |
     And complete planning for PP_Order:
       | PP_Order_ID.Identifier |
       | ppOrder                |
@@ -195,7 +195,7 @@ Feature: Receive as issued - post calculation after the automatic co-product rec
     # Before: P_WIP_Acct = raw material issued - finished good received - co-product received = 40.5 CHF.
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
-      | P_WIP_Acct            | 40.5          |
+      | P_WIP_Acct            | 40.5        |
     And no PP_Cost_Collector of type CostDifferenceDistribution exists for PP_Order ppOrder
 
     When the manufacturing order identified by ppOrder is distributed
@@ -206,20 +206,20 @@ Feature: Receive as issued - post calculation after the automatic co-product rec
     And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
     And after not more than 60s, PP_Cost_Collector are found:
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType          |
-      | distributionCostCollector       | ppOrder                | mainProd2 | 0           | CO        | CostDifferenceDistribution |
+      | distributionCostCollector       | ppOrder                | mainProd2               | 0           | CO        | CostDifferenceDistribution |
     And Wait until documents distributionCostCollector are posted
     # The cost difference books an amount only (Qty 0 PCE: the unit of the collector, which is the finished good's); only the co-product has a leg.
     And Fact_Acct records are matching
       | Record_ID                 | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty   |
-      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 40.5 | 0         | 0 PCE |
-      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 40.5 | 0 PCE |
+      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 40.5      | 0         | 0 PCE |
+      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 40.5      | 0 PCE |
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
       | P_WIP_Acct            | 0           |
     And validate current costs
       | C_AcctSchema_ID | M_Product_ID | M_CostElement_ID     | CurrentCostPrice | CurrentQty |
-      | acctSchema      | mainProd2 | MovingAverageInvoice | 115.5 CHF | 3 PCE |
-      | acctSchema      | reworkProd   | MovingAverageInvoice | 8.8 CHF | 16.875 KGM |
+      | acctSchema      | mainProd2    | MovingAverageInvoice | 115.5 CHF        | 3 PCE      |
+      | acctSchema      | reworkProd   | MovingAverageInvoice | 8.8 CHF          | 16.875 KGM |
 
 # ###############################################################################################################################################
   @from:cucumber
@@ -235,7 +235,7 @@ Feature: Receive as issued - post calculation after the automatic co-product rec
       | mainProd3    | 105 CHF          |
     And metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
-      | inventory1 | inventoryLine1 | 2024-03-20 | 540008 | rawProduct | 0 | 90 | KGM | 5 | inputHU |
+      | inventory1     | inventoryLine1     | 2024-03-20   | 540008         | rawProduct   | 0       | 90       | KGM          | 5         | inputHU |
     And metasfresh contains M_HU_PI_Item_Product:
       | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty | ValidFrom  |
       | mainProd3Item                      | packTUItem                 | mainProd3               | 3   | 2022-01-01 |
@@ -253,16 +253,16 @@ Feature: Receive as issued - post calculation after the automatic co-product rec
       | prodPlan3  | mobileWorkflow                | mainProd3               | bomVersion3                              | false        |
     And create PP_Order:
       | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
-      | ppOrder                | MOP         | mainProd3 | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan3 |
+      | ppOrder                | MOP         | mainProd3               | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan3                             |
     And after not more than 60s, PP_Order_BomLines are found
       | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
-      | inputBomLine | ppOrder | rawProduct | 90 | false | KGM | CO |
-      | reworkBomLine | ppOrder | reworkProd | -16.875 | false | KGM | CP |
-      | wasteBomLine | ppOrder | wasteProd | -3 | false | KGM | BY |
+      | inputBomLine                   | ppOrder                | rawProduct              | 90           | false           | KGM               | CO            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -16.875      | false           | KGM               | CP            |
+      | wasteBomLine                   | ppOrder                | wasteProd               | -3           | false           | KGM               | BY            |
     And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProd3Item |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProd3Item                      |
     And complete planning for PP_Order:
       | PP_Order_ID.Identifier |
       | ppOrder                |
@@ -283,20 +283,20 @@ Feature: Receive as issued - post calculation after the automatic co-product rec
     And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
     And after not more than 60s, PP_Cost_Collector are found:
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType          |
-      | distributionCostCollector       | ppOrder                | mainProd3 | 0           | CO        | CostDifferenceDistribution |
+      | distributionCostCollector       | ppOrder                | mainProd3               | 0           | CO        | CostDifferenceDistribution |
     And Wait until documents distributionCostCollector are posted
     # The cost difference books an amount only (Qty 0 PCE: the unit of the collector, which is the finished good's); only the co-product has a leg.
     And Fact_Acct records are matching
       | Record_ID                 | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty   |
-      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 27 | 0         | 0 PCE |
-      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 27 | 0 PCE |
+      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 27        | 0         | 0 PCE |
+      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 27        | 0 PCE |
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
       | P_WIP_Acct            | 0           |
     And validate current costs
       | C_AcctSchema_ID | M_Product_ID | M_CostElement_ID     | CurrentCostPrice | CurrentQty |
-      | acctSchema      | mainProd3 | MovingAverageInvoice | 105 CHF | 3 PCE |
-      | acctSchema      | reworkProd   | MovingAverageInvoice | 8 CHF | 16.875 KGM |
+      | acctSchema      | mainProd3    | MovingAverageInvoice | 105 CHF          | 3 PCE      |
+      | acctSchema      | reworkProd   | MovingAverageInvoice | 8 CHF            | 16.875 KGM |
       | acctSchema      | wasteProd    | MovingAverageInvoice | 0 CHF            | 3 KGM      |
 
 # ###############################################################################################################################################
@@ -307,20 +307,20 @@ Feature: Receive as issued - post calculation after the automatic co-product rec
     # = 450 CHF, 16.875 kg already received, so the last issue receives nothing. Cost remainder 135 - 108 = 27 CHF.
     And metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
-      | inventory1 | inventoryLine1 | 2024-03-20 | 540008 | rawProduct | 0 | 60 | KGM | 5 | rawHU1 |
-      | inventory2 | inventoryLine2 | 2024-03-20 | 540008 | rawProduct | 0 | 30 | KGM | 5 | rawHU2 |
-      | inventory3 | inventoryLine3 | 2024-03-20 | 540008 | rawProduct | 0 | 30 | KGM | 5 | rawHU3 |
+      | inventory1     | inventoryLine1     | 2024-03-20   | 540008         | rawProduct   | 0       | 60       | KGM          | 5         | rawHU1  |
+      | inventory2     | inventoryLine2     | 2024-03-20   | 540008         | rawProduct   | 0       | 30       | KGM          | 5         | rawHU2  |
+      | inventory3     | inventoryLine3     | 2024-03-20   | 540008         | rawProduct   | 0       | 30       | KGM          | 5         | rawHU3  |
     And create PP_Order:
       | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
-      | ppOrder                | MOP         | mainProd | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan |
+      | ppOrder                | MOP         | mainProd                | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
     And after not more than 60s, PP_Order_BomLines are found
       | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
-      | inputBomLine | ppOrder | rawProduct | 90 | false | KGM | CO |
-      | reworkBomLine | ppOrder | reworkProd | -16.875 | false | KGM | CP |
+      | inputBomLine                   | ppOrder                | rawProduct              | 90           | false           | KGM               | CO            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -16.875      | false           | KGM               | CP            |
     And the handling unit identified by rawHU1 is issued whole to PP_Order_BOMLine inputBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                       |
     And complete planning for PP_Order:
       | PP_Order_ID.Identifier |
       | ppOrder                |
@@ -350,20 +350,20 @@ Feature: Receive as issued - post calculation after the automatic co-product rec
     And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
     And after not more than 60s, PP_Cost_Collector are found:
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType          |
-      | distributionCostCollector       | ppOrder                | mainProd | 0           | CO        | CostDifferenceDistribution |
+      | distributionCostCollector       | ppOrder                | mainProd                | 0           | CO        | CostDifferenceDistribution |
     And Wait until documents distributionCostCollector are posted
     # The cost difference books an amount only (Qty 0 PCE: the unit of the collector, which is the finished good's); only the co-product has a leg.
     And Fact_Acct records are matching
       | Record_ID                 | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty   |
-      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 27 | 0         | 0 PCE |
-      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 27 | 0 PCE |
+      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | 27        | 0         | 0 PCE |
+      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | 0         | 27        | 0 PCE |
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
       | P_WIP_Acct            | 0           |
     And validate current costs
       | C_AcctSchema_ID | M_Product_ID | M_CostElement_ID     | CurrentCostPrice | CurrentQty |
-      | acctSchema      | mainProd | MovingAverageInvoice | 105 CHF | 3 PCE |
-      | acctSchema      | reworkProd   | MovingAverageInvoice | 8 CHF | 16.875 KGM |
+      | acctSchema      | mainProd     | MovingAverageInvoice | 105 CHF          | 3 PCE      |
+      | acctSchema      | reworkProd   | MovingAverageInvoice | 8 CHF            | 16.875 KGM |
 
 # ###############################################################################################################################################
   @from:cucumber
@@ -380,7 +380,7 @@ Feature: Receive as issued - post calculation after the automatic co-product rec
       | packProd     | 2 CHF            |
     And metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
-      | inventory1 | inventoryLine1 | 2024-03-20 | 540008 | packProd | 0 | 10 | PCE | 2 | packHU |
+      | inventory1     | inventoryLine1     | 2024-03-20   | 540008         | packProd     | 0       | 10       | PCE          | 2         | packHU  |
     And metasfresh contains M_HU_PI_Item_Product:
       | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty | ValidFrom  |
       | mainProd4Item                      | packTUItem                 | mainProd4               | 3   | 2022-01-01 |
@@ -396,14 +396,14 @@ Feature: Receive as issued - post calculation after the automatic co-product rec
       | prodPlan4  | mobileWorkflow                | mainProd4               | bomVersion4                              | false        |
     And create PP_Order:
       | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
-      | ppOrder                | MOP         | mainProd4 | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan4 |
+      | ppOrder                | MOP         | mainProd4               | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan4                             |
     And after not more than 60s, PP_Order_BomLines are found
       | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
       | packBomLine                    | ppOrder                | packProd                | 3            | false           | PCE               | PK            |
     And the handling unit identified by packHU is issued whole to PP_Order_BOMLine packBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProd4Item |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProd4Item                      |
     And complete planning for PP_Order:
       | PP_Order_ID.Identifier |
       | ppOrder                |

@@ -4,7 +4,7 @@
 @allure.label.feature:F8044_MobileUI_Manufacturing_Automatic_Receipt_of_Packaging_Items
 @allure.label.feature:F8034_Manufacturing_Workflow_Activity_Material_Receipt
 @ghActions:run_on_executor9
-Feature: Manual rework co-product receipt - what stays open on WIP per close path
+Feature: Manual rework co-product receipt - cost remainder distribution per close path
 ## F1500: Costing
 
   # A rework co-product (CP, negative BOM quantity) is received by hand on its own PP_Order_BOMLine. That receipt is valued at the
@@ -281,6 +281,71 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | 0      | 16.875 | 135     | 1        |
       | 105    | 16.875 | 135     | 0        |
       | 0      | 15     | 120     | 1        |
+      | 105    | 15     | 120     | 1        |
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_close_unClose_close
+  Scenario: A closed order is un-closed (PP_Order_UnClose), receives more of the co-product and is closed again - exactly one further distribution
+    # First close: 15 kg rework (120 CHF) against its share of 135 CHF. Then 15 kg more are received at the rework product's new current cost
+    # 9 CHF/kg (135 CHF), so the P_WIP_Acct balance is -135 CHF; the second close distributes it: 135 CHF / 30 kg = 4.5 CHF/kg.
+    And metasfresh contains M_HU_PI_Item_Product:
+      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty | ValidFrom  |
+      | reworkProdItem                     | packTUItem                 | reworkProd              | 15  | 2022-01-01 |
+    And update current costs
+      | M_Product_ID | CurrentCostPrice |
+      | mainProd     | 105 CHF          |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrder                | MOP         | mainProd                | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | inputBomLine                   | ppOrder                | rawProduct              | 90           | false           | KGM               | CO            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -16.875      | false           | KGM               | CP            |
+    And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                       |
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | reworkBomLine       | reworkHU           | N               | 0     | N               | 1     | N               | 15          | reworkProdItem                     |
+    And complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrder                |
+    And the manufacturing order identified by ppOrder is closed
+    And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
+    And after not more than 60s, PP_Cost_Collector are found:
+      | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType          |
+      | firstDistributionCostCollector  | ppOrder                | mainProd                | 0           | CO        | CostDifferenceDistribution |
+    And Wait until documents firstDistributionCostCollector are posted
+    And Fact_Acct records balances over the whole PP_Order ppOrder are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | 0           |
+
+    When the AD_Process with value 'PP_Order_UnClose' is run on the records identified by 'ppOrder'
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus |
+      | ppOrder    | CO        |
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | reworkBomLine       | furtherReworkHU    | N               | 0     | N               | 1     | N               | 15          | reworkProdItem                     |
+    And the not yet processed receipts and issues of PP_Order ppOrder are processed
+    And Fact_Acct records balances over the whole PP_Order ppOrder are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | -135        |
+    And the manufacturing order identified by ppOrder is closed
+
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus |
+      | ppOrder    | CL        |
+    And PP_Order ppOrder has 2 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
+    And Fact_Acct records balances over the whole PP_Order ppOrder are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | 0           |
+    And validate current costs
+      | C_AcctSchema_ID | M_Product_ID | M_CostElement_ID     | CurrentCostPrice | CurrentQty |
+      | acctSchema      | mainProd     | MovingAverageInvoice | 105 CHF          | 3 PCE      |
+      | acctSchema      | reworkProd   | MovingAverageInvoice | 4.5 CHF          | 30 KGM     |
 
 # ###############################################################################################################################################
 # Post calculation («Nachberechnung», AD_Process PP_Order_PostCalculation) distributes the cost remainder (an amount in CHF, never a quantity)
@@ -308,7 +373,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                        |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                       |
     # The by-hand rework receipt on the rework BOM line.
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
@@ -338,9 +403,9 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     And Wait until documents distributionCostCollector are posted
     # Only the rework product has a leg: the finished good's cost remainder is 0 CHF. The cost difference books an amount only (Qty 0 PCE: the unit of the collector, which is the finished good's).
     And Fact_Acct records are matching
-      | Record_ID                 | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr   | AmtAcctCr   | Qty   |
-      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | <assetDr>   | <assetCr>   | 0 PCE |
-      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | <wipDr>     | <wipCr>     | 0 PCE |
+      | Record_ID                 | AccountConceptualName | M_Product_ID | M_Locator_ID | AmtAcctDr | AmtAcctCr | Qty   |
+      | distributionCostCollector | P_Asset_Acct          | reworkProd   | mainLocator  | <assetDr> | <assetCr> | 0 PCE |
+      | distributionCostCollector | P_WIP_Acct            | reworkProd   | mainLocator  | <wipDr>   | <wipCr>   | 0 PCE |
     And Fact_Acct records balances over the whole PP_Order ppOrder are matching
       | AccountConceptualName | AcctBalance |
       | P_WIP_Acct            | 0           |
@@ -377,7 +442,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                        |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                       |
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
       | ppOrder     | reworkBomLine       | reworkHU           | N               | 0     | N               | 1     | N               | 15          | reworkProdItem                     |
@@ -498,7 +563,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     And the handling unit identified by huB is issued whole to PP_Order_BOMLine rawBBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProd2Item                       |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProd2Item                      |
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
       | ppOrder     | reworkBomLine       | reworkHU           | N               | 0     | N               | 1     | N               | 15          | reworkProdItem                     |
@@ -578,7 +643,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProd3Item                       |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProd3Item                      |
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
       | ppOrder     | reworkBomLine       | reworkHU           | N               | 0     | N               | 1     | N               | 15          | reworkProdItem                     |
@@ -643,7 +708,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                        |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                       |
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
       | ppOrder     | reworkBomLine       | reworkHU1          | N               | 0     | N               | 1     | N               | 17          | reworkProdItem17                   |
@@ -696,11 +761,11 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
   Scenario: Document action Close creates no cost difference distribution when neither the finished good nor the co-product has a cost remainder
     # The finished good is received at 105 CHF x 3 PCE = 315 CHF and the rework at the planned 16.875 kg x 8 CHF = 135 CHF: both equal their share.
     And metasfresh contains M_HU_PI_Item_Product:
-      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty   | ValidFrom  |
+      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty    | ValidFrom  |
       | reworkProdItem                     | packTUItem                 | reworkProd              | 16.875 | 2022-01-01 |
     And update current costs
       | M_Product_ID | CurrentCostPrice |
-      | mainProd     | 105 CHF |
+      | mainProd     | 105 CHF          |
     And create PP_Order:
       | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
       | ppOrder                | MOP         | mainProd                | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
@@ -711,7 +776,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                        |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                       |
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
       | ppOrder     | reworkBomLine       | reworkHU           | N               | 0     | N               | 1     | N               | 16.875      | reworkProdItem                     |
@@ -737,11 +802,11 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     # Post calculation creates the cost difference distribution and then closes the order in the same transaction: the close must not create a second one
     # before the first is posted.
     And metasfresh contains M_HU_PI_Item_Product:
-      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty   | ValidFrom  |
-      | reworkProdItem                     | packTUItem                 | reworkProd              | 15 | 2022-01-01 |
+      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty | ValidFrom  |
+      | reworkProdItem                     | packTUItem                 | reworkProd              | 15  | 2022-01-01 |
     And update current costs
       | M_Product_ID | CurrentCostPrice |
-      | mainProd     | 0 CHF |
+      | mainProd     | 0 CHF            |
     And create PP_Order:
       | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
       | ppOrder                | MOP         | mainProd                | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
@@ -752,10 +817,10 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                        |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                       |
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | reworkBomLine       | reworkHU           | N               | 0     | N               | 1     | N               | 15      | reworkProdItem                     |
+      | ppOrder     | reworkBomLine       | reworkHU           | N               | 0     | N               | 1     | N               | 15          | reworkProdItem                     |
     And complete planning for PP_Order:
       | PP_Order_ID.Identifier |
       | ppOrder                |
@@ -912,11 +977,11 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | PP_Order_ID.Identifier |
       | ppOrderE               |
     And metasfresh contains M_HU_PI_Item_Product:
-      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty   | ValidFrom  |
+      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty    | ValidFrom  |
       | reworkProdItem                     | packTUItem                 | reworkProd              | 16.875 | 2022-01-01 |
     And update current costs
       | M_Product_ID | CurrentCostPrice |
-      | mainProd     | 0 CHF |
+      | mainProd     | 0 CHF            |
     And create PP_Order:
       | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
       | ppOrder                | MOP         | mainProd                | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
@@ -927,7 +992,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
     And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
-      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                        |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                       |
     And receive HUs for PP_Order with M_HU_LUTU_Configuration:
       | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
       | ppOrder     | reworkBomLine       | reworkHU           | N               | 0     | N               | 1     | N               | 16.875      | reworkProdItem                     |

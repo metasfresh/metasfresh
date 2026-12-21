@@ -22,9 +22,11 @@
 
 package org.eevolution.api.impl;
 
+import ch.qos.logback.classic.Level;
 import com.google.common.annotations.VisibleForTesting;
 import de.metas.acct.api.IPostingService;
 import de.metas.costing.methods.PPOrderCostDifferenceDistributor;
+import de.metas.logging.LogManager;
 import de.metas.manufacturing.acct.PPOrderPostingService;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
 import de.metas.util.Loggables;
@@ -40,6 +42,7 @@ import org.eevolution.api.PPOrderDocBaseType;
 import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order;
+import org.slf4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -55,6 +58,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class PPOrderCloseCostSettlementService
 {
+	private static final Logger logger = LogManager.getLogger(PPOrderCloseCostSettlementService.class);
+
 	/**
 	 * Set (per thread) by {@link #runWithSettlementPostingErrorsTolerated(Runnable)}: a posting error while a close posts first does not refuse the close; the order is closed without the distribution.
 	 */
@@ -117,8 +122,10 @@ public class PPOrderCloseCostSettlementService
 				throw postingError;
 			}
 
-			// PPOrderPostingService has logged the posting error on the document; the close goes on without a cost difference distribution
-			Loggables.addLog("Posting before the close failed, the order is closed without a cost difference distribution: {}", postingError.getLocalizedMessage());
+			// The close goes on without a cost difference distribution. PPOrderPostingService records a posting error or timeout on the failing document;
+			// this entry names the order and keeps the stack trace, also for any other failure of the posting call.
+			Loggables.withLogger(logger, Level.WARN)
+					.addLog("Posting before the close of PP_Order_ID={} failed, the order is closed without a cost difference distribution", ppOrderId.getRepoId(), postingError);
 			return false;
 		}
 
