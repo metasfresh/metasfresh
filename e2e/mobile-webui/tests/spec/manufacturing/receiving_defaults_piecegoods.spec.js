@@ -35,7 +35,11 @@ const createMasterdata = async ({ bestBeforeDays, lotNoSequence, editableAttribu
                 'bestBeforeDateAttr': { value: BEST_BEFORE_DATE, attributeSetNames: ['mfgAttrSet'] },
             },
             mobileConfig: {
-                manufacturing: { editableAttributes },
+                manufacturing: {
+                    editableAttributes,
+                    // finishes without issuing a component by hand: «Komponenten zuteilen erzwingen» off for this test user
+                    isEnforceComponentIssue: false,
+                },
             },
             warehouses: { 'wh': {} },
             products: {

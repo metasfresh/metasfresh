@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.model.I_PP_Order_Qty;
 import de.metas.handlingunits.model.X_M_HU;
+import de.metas.handlingunits.pporder.api.PPOrderQtyStatus;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.ui.web.handlingunits.HUEditorRowType;
@@ -164,7 +165,6 @@ public class PPOrderLineRowTest
 				.includedRows(ImmutableList.of())
 				.packingInfo("packingInfo")
 				.ppOrderQty(ppOrderQty)
-				.parentRowReadonly(true)
 				.product(JSONLookupValue.of(35, "product"))
 				.quantity(new Quantity(BigDecimal.TEN, uom))
 				.rowId(PPOrderLineRowId.ofIssuedOrReceivedHU(DocumentId.of(40), HuId.ofRepoId(10)))
@@ -175,6 +175,54 @@ public class PPOrderLineRowTest
 		assertThat(result.getPackingInfo()).isEqualTo("packingInfo");
 		assertThat(result.isTopLevelHU()).isTrue();
 		assertThat(result.isHUStatusActive()).isTrue();
+	}
+
+	/**
+	 * A receipt candidate (PP_Order_Qty) of an order whose planning status is Complete: the row's processed flag
+	 * is the candidate's own, so a not processed candidate (HU in planning) stays recognisable and «HU entfernen»
+	 * ({@link de.metas.ui.web.pporder.process.WEBUI_PP_Order_ReverseCandidate}) is offered for it.
+	 */
+	@Nested
+	class issuedOrReceivedHU_of_planningCompleteOrder
+	{
+		private PPOrderLineRow buildRow(final boolean candidateProcessed)
+		{
+			final I_PP_Order_Qty ppOrderQty = newInstance(I_PP_Order_Qty.class);
+			ppOrderQty.setPP_Order_ID(1); // dummy
+			ppOrderQty.setM_HU_ID(10);
+			ppOrderQty.setProcessed(candidateProcessed);
+			save(ppOrderQty);
+
+			return PPOrderLineRow.builderForIssuedOrReceivedHU()
+					.attributesSupplier(() -> null)
+					.code("code")
+					.includedRows(ImmutableList.of())
+					.packingInfo("packingInfo")
+					.ppOrderQty(ppOrderQty)
+					.product(JSONLookupValue.of(35, "product"))
+					.quantity(new Quantity(BigDecimal.TEN, uom))
+					.rowId(PPOrderLineRowId.ofIssuedOrReceivedHU(DocumentId.of(40), HuId.ofRepoId(10)))
+					.type(HUEditorRowType.LU)
+					.topLevelHU(true)
+					.huStatus(JSONLookupValue.of(X_M_HU.HUSTATUS_Planning, "Planning"))
+					.build();
+		}
+
+		@Test
+		void notProcessedCandidate_isNotProcessed()
+		{
+			final PPOrderLineRow row = buildRow(false);
+			assertThat(row.isProcessed()).isFalse();
+			assertThat(row.getIssueOrReceiveCandidateStatus()).isEqualTo(PPOrderQtyStatus.DRAFT);
+		}
+
+		@Test
+		void processedCandidate_isProcessed()
+		{
+			final PPOrderLineRow row = buildRow(true);
+			assertThat(row.isProcessed()).isTrue();
+			assertThat(row.getIssueOrReceiveCandidateStatus()).isEqualTo(PPOrderQtyStatus.COMPLETED);
+		}
 	}
 
 	@Nested

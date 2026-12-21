@@ -20,6 +20,7 @@ import org.compiere.util.TimeUtil;
 import org.eevolution.api.IPPOrderDAO;
 import org.eevolution.api.ManufacturingOrderQuery;
 import org.eevolution.api.PPOrderId;
+import org.eevolution.api.PPOrderPlanningStatus;
 import org.eevolution.api.ProductBOMId;
 import org.eevolution.api.ProductBOMVersionsId;
 import org.eevolution.model.I_PP_Cost_Collector;
@@ -128,6 +129,11 @@ public class PPOrderDAO implements IPPOrderDAO
 		{
 			queryBuilder.addEqualsFilter(I_PP_Order.COLUMN_Processed, true);
 			queryBuilder.addEqualsFilter(I_PP_Order.COLUMN_DocStatus, DocStatus.Completed);
+		}
+
+		if (query.isExcludePlanningComplete())
+		{
+			queryBuilder.addNotEqualsFilter(I_PP_Order.COLUMNNAME_PlanningStatus, PPOrderPlanningStatus.COMPLETE);
 		}
 
 		// Export Status

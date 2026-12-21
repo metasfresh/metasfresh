@@ -166,7 +166,6 @@ public class PPOrderLineRow implements IViewRow, HUReportAwareViewRow
 			@NonNull final PPOrderLineRowId rowId,
 			@NonNull final HUEditorRowType type,
 			@NonNull final I_PP_Order_Qty ppOrderQty,
-			final boolean parentRowReadonly,
 			@Nullable final Supplier<? extends IViewRowAttributes> attributesSupplier,
 			@Nullable final String code, // can be null if type=HU_Storage
 			@Nullable final BPartnerId huBPartnerId,
@@ -189,7 +188,7 @@ public class PPOrderLineRow implements IViewRow, HUReportAwareViewRow
 		this.ppOrderQtyId = PPOrderQtyId.ofRepoId(ppOrderQty.getPP_Order_Qty_ID());
 
 		this.issueOrReceiveCandidateStatus = PPOrderQtyStatus.ofProcessedFlag(ppOrderQty.isProcessed());
-		this.processed = parentRowReadonly || PPOrderQtyStatus.isProcessed(issueOrReceiveCandidateStatus);
+		this.processed = PPOrderQtyStatus.isProcessed(issueOrReceiveCandidateStatus);
 
 		// Values
 		this.product = product;

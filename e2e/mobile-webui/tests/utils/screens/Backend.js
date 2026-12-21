@@ -135,6 +135,25 @@ export const Backend = {
     }),
 
     /**
+     * «Wieder für Produktion freigeben» on a manufacturing order, like the desktop action of the same name: a completed (not closed)
+     * order whose planning is complete goes back to planning, e.g. after production was finished on mobile without closing the order.
+     *
+     * @param {string|number} args.jobId - the mobile manufacturing job id (= PP_Order_ID)
+     */
+    releaseManufacturingOrderForProductionAgain: async ({ jobId }) => await test.step(`Backend: release PP order ${jobId} for production again`, async () => {
+        const backendBaseUrl = await getBackendBaseUrl();
+        const response = await page.request.post(`${backendBaseUrl}/frontendTesting/ppOrder/releaseForProductionAgain`, {
+            data: { ppOrderId: Number(jobId) },
+            headers: { 'Content-Type': 'application/json' },
+        });
+        if (!response.ok()) {
+            const responseBody = await response.json();
+            assertNoErrors({ responseBody });
+            throw new Error(`releaseManufacturingOrderForProductionAgain failed: ${response.status()}`);
+        }
+    }),
+
+    /**
      * Set PP_Order.DateStartSchedule of an existing manufacturing order.
      *
      * @param {string} args.documentNo - the order's DocumentNo

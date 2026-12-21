@@ -96,6 +96,19 @@ public interface IPPOrderBL extends ISingletonService
 
 	void closeOrder(I_PP_Order ppOrder);
 
+	/**
+	 * @return whether {@link #releaseForProductionAgain(PPOrderId)} accepts the given order: completed (not closed) with a complete planning
+	 */
+	boolean canReleaseForProductionAgain(@NonNull I_PP_Order ppOrder);
+
+	/**
+	 * Sets the planning status of a completed (not closed) order from complete back to planning. Changes the planning status only;
+	 * nothing is reversed.
+	 *
+	 * @throws org.adempiere.exceptions.AdempiereException if the order is not completed or its planning is not complete
+	 */
+	void releaseForProductionAgain(@NonNull PPOrderId ppOrderId);
+
 	void closeOrdersByIds(@NonNull Set<PPOrderId> ppOrderIds);
 
 	/**

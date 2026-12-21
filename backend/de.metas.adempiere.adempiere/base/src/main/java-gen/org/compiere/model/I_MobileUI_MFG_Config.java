@@ -259,8 +259,32 @@ public interface I_MobileUI_MFG_Config
 	String COLUMNNAME_IsConfirmEmptyingHU = "IsConfirmEmptyingHU";
 
 	/**
-	 * Set Finished goods: require catch-weight scan.
-	 * Receiving a catch-weight finished good at production receipt requires a scan.
+	 * Set Enforce component issue.
+	 * Refuses "Finish production" when the main product was received but no component that has to be issued by hand (packaging included) was issued.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsEnforceComponentIssue (boolean IsEnforceComponentIssue);
+
+	/**
+	 * Get Enforce component issue.
+	 * Refuses "Finish production" when the main product was received but no component that has to be issued by hand (packaging included) was issued.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isEnforceComponentIssue();
+
+	ModelColumn<I_MobileUI_MFG_Config, Object> COLUMN_IsEnforceComponentIssue = new ModelColumn<>(I_MobileUI_MFG_Config.class, "IsEnforceComponentIssue", null);
+	String COLUMNNAME_IsEnforceComponentIssue = "IsEnforceComponentIssue";
+
+	/**
+	 * Set Finished goods: receive by label scan only.
+	 * Catch-weight main product: label scan pre-fills lot and best-before date (and the weight, with "Capture catch weight") for review;
+ 1 piece per scan, no manual input.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -269,8 +293,9 @@ public interface I_MobileUI_MFG_Config
 	void setIsFinishedGoodsCatchWeightScanRequired (boolean IsFinishedGoodsCatchWeightScanRequired);
 
 	/**
-	 * Get Finished goods: require catch-weight scan.
-	 * Receiving a catch-weight finished good at production receipt requires a scan.
+	 * Get Finished goods: receive by label scan only.
+	 * Catch-weight main product: label scan pre-fills lot and best-before date (and the weight, with "Capture catch weight") for review;
+ 1 piece per scan, no manual input.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true

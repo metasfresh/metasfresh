@@ -200,6 +200,7 @@ public class HUPPOrderBL implements IHUPPOrderBL
 			.put(PPOrderPlanningStatus.REVIEW, PPOrderPlanningStatus.PLANNING)
 			.put(PPOrderPlanningStatus.REVIEW, PPOrderPlanningStatus.COMPLETE)
 			// .put(PPOrderPlanningStatus.COMPLETE, PPOrderPlanningStatus.PLANNING) // don't allow this transition unless https://github.com/metasfresh/metasfresh/issues/2708 is done
+			// complete back to planning without reversing anything is the separate action IPPOrderBL.releaseForProductionAgain, not this dialog
 			.build();
 
 	@Override

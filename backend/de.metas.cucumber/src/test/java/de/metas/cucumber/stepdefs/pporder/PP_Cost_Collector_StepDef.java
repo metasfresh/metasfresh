@@ -110,6 +110,42 @@ public class PP_Cost_Collector_StepDef
 	}
 
 	/**
+	 * Asserts how many completed/closed cost collectors of the given type the production order has, and the sum of
+	 * their MovementQty. Use it to prove that processing candidates again did not book an earlier issue or receipt twice.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And PP_Order ppOrder has 2 completed PP_Cost_Collector of type ComponentIssue with total MovementQty 40
+	 * </pre>
+	 */
+	@And("^PP_Order (.*) has (\\d+) completed PP_Cost_Collector of type (.*) with total MovementQty (.*)$")
+	public void count_PP_Cost_Collector_of_type(
+			@NonNull final String ppOrderIdentifier,
+			final int expectedCount,
+			@NonNull final String costCollectorTypeName,
+			@NonNull final String expectedTotalQty)
+	{
+		final I_PP_Order ppOrder = ppOrderTable.get(ppOrderIdentifier);
+		final CostCollectorType type = CostCollectorType.valueOf(costCollectorTypeName);
+
+		final List<I_PP_Cost_Collector> costCollectors = queryBL.createQueryBuilder(I_PP_Cost_Collector.class)
+				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_PP_Order_ID, ppOrder.getPP_Order_ID())
+				.addEqualsFilter(COLUMNNAME_CostCollectorType, type.getCode())
+				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_IsActive, true)
+				.addInArrayFilter(COLUMNNAME_DocStatus, X_PP_Cost_Collector.DOCSTATUS_Completed, X_PP_Cost_Collector.DOCSTATUS_Closed)
+				.create()
+				.list();
+
+		final BigDecimal totalQty = costCollectors.stream().map(I_PP_Cost_Collector::getMovementQty).reduce(BigDecimal.ZERO, BigDecimal::add);
+
+		assertThat(costCollectors)
+				.as("completed/closed PP_Cost_Collector of type %s for PP_Order %s (PP_Order_ID=%s)", type, ppOrderIdentifier, ppOrder.getPP_Order_ID())
+				.hasSize(expectedCount);
+		assertThat(totalQty).as("total MovementQty").isEqualByComparingTo(new BigDecimal(expectedTotalQty));
+	}
+
+	/**
 	 * Loads PP_Cost_Collector records from the database by matching the given DataTable rows,
 	 * with a timeout to account for asynchronous cost collector creation.
 	 *

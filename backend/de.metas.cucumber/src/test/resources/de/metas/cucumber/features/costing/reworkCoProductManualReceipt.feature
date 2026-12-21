@@ -277,3 +277,60 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
       | 0      | 16.875 | 135     | 315 |
       | 105    | 16.875 | 135     | 0   |
       | 0      | 15     | 120     | 330 |
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S33815_RW_1
+  Scenario Outline: Finish production on mobile closes only when the settlement leaves no WIP difference
+    # Main product residual non-zero: the mobile finish settles it (and the rework residual) and closes. Main product balanced but
+    # rework received below its carve (row 3: 120 instead of 135): nothing would be settled, so the order stays completed with WIP 15.
+    # Before the finish, «Kostendifferenz» sums the main- and co-product residuals and «Kostendifferenz vorhanden» says whether any is
+    # not 0: main product only (row 1), both (row 2), co-product only (row 3), main +15 and co-product -15 cancelling out (row 4: 0 / Y).
+    And metasfresh contains M_HU_PI_Item_Product:
+      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty  | ValidFrom  |
+      | reworkProdItem                     | packTUItem                 | reworkProd              | <kg> | 2022-01-01 |
+    And update current costs
+      | M_Product_ID | CurrentCostPrice |
+      | mainProd     | <fgCost> CHF     |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrder                | MOP         | mainProd                | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | inputBomLine                   | ppOrder                | rawProduct              | 90           | false           | KGM               | CO            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -16.875      | false           | KGM               | CP            |
+    # The operator starts the mobile manufacturing job when production begins.
+    And create JsonWFProcessStartRequest for manufacturing and store it in context as request payload:
+      | PP_Order_ID.Identifier |
+      | ppOrder                |
+    And the metasfresh REST-API endpoint path 'api/v2/userWorkflows/wfProcess/start' receives a 'POST' request with the payload from context and responds with '200' status code
+    And store the endpoint path confirming the last activity of the workflow process from the response
+    And the handling unit identified by inputHU is issued whole to PP_Order_BOMLine inputBomLine
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdItem                       |
+    # The by-hand rework receipt on the rework BOM line.
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | reworkBomLine       | reworkHU           | N               | 0     | N               | 1     | N               | <kg>        | reworkProdItem                     |
+    And complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrder                |
+    And after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus | CostDifference     | HasCostDifference     |
+      | ppOrder    | CO        | <costDiffBefore>   | <hasCostDiffBefore>   |
+    When a 'POST' request is sent to metasfresh REST-API with endpointPath from context and fulfills with '200' status code
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus   | PlanningStatus | CostDifference | HasCostDifference |
+      | ppOrder    | <docStatus> | C              | <costDiff>     | <hasCostDiff>     |
+    And PP_Order ppOrder has <distributions> completed PP_Cost_Collector of type CostDifferenceDistribution with total MovementQty 0
+    And Fact_Acct records balances over the whole PP_Order ppOrder are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | <wip>       |
+
+    Examples:
+      | fgCost | kg     | costDiffBefore | hasCostDiffBefore | docStatus | distributions | wip | costDiff | hasCostDiff |
+      | 0      | 16.875 | -315           | Y                 | CL        | 1             | 0   | 0        | N           |
+      | 0      | 15     | -330           | Y                 | CL        | 1             | 0   | 0        | N           |
+      | 105    | 15     | -15            | Y                 | CO        | 0             | 15  | -15      | Y           |
+      | 110    | 15     | 0              | Y                 | CL        | 1             | 0   | 0        | N           |

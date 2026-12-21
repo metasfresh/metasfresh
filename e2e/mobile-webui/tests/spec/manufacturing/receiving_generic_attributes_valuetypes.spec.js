@@ -38,6 +38,8 @@ const createMasterdata = async () => {
             productCategories: { 'mfgCatVT': { attributeSetName: 'mfgAttrSetVT' } },
             mobileConfig: {
                 manufacturing: {
+                    // finishes without issuing a component by hand: «Komponenten zuteilen erzwingen» off for this test user
+                    isEnforceComponentIssue: false,
                     // Referenced by identifier - the backend resolves each to its per-run M_Attribute code.
                     editableAttributes: [
                         'bestBeforeDateAttr', 'lotNumberAttr',

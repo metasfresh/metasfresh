@@ -76,6 +76,10 @@ class MobileConfigManufacturingCommand
 		{
 			newConfigBuilder.isFinishedGoodsCatchWeightScanRequired(OptionalBoolean.ofBoolean(request.getIsFinishedGoodsCatchWeightScanRequired()));
 		}
+		if (request.getIsEnforceComponentIssue() != null)
+		{
+			newConfigBuilder.isEnforceComponentIssue(OptionalBoolean.ofBoolean(request.getIsEnforceComponentIssue()));
+		}
 
 		final MobileUIManufacturingConfig newConfig = newConfigBuilder.build();
 		mobileManufacturingConfigRepository.saveUserConfig(newConfig, loginUserId);
@@ -109,6 +113,7 @@ class MobileConfigManufacturingCommand
 				.isAllowEmptyingHUs(newConfig.getIsAllowEmptyingHUs().toBooleanOrNull())
 				.isConfirmEmptyingHU(newConfig.getIsConfirmEmptyingHU().toBooleanOrNull())
 				.isFinishedGoodsCatchWeightScanRequired(newConfig.getIsFinishedGoodsCatchWeightScanRequired().toBooleanOrNull())
+				.isEnforceComponentIssue(newConfig.getIsEnforceComponentIssue().toBooleanOrNull())
 				.build();
 	}
 

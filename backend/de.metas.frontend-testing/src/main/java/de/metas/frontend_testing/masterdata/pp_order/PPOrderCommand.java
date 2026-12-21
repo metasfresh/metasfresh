@@ -7,6 +7,7 @@ import de.metas.handlingunits.IHUPIItemProductDAO;
 import de.metas.handlingunits.allocation.ILUTUConfigurationFactory;
 import de.metas.handlingunits.model.I_M_HU_LUTU_Configuration;
 import de.metas.handlingunits.model.I_M_HU_PI_Item_Product;
+import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
 import de.metas.order.OrderLineId;
 import de.metas.organization.ClientAndOrgId;
@@ -18,6 +19,7 @@ import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.Builder;
 import lombok.NonNull;
+import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.warehouse.WarehouseId;
@@ -26,6 +28,7 @@ import org.eevolution.api.PPOrderBOMLineId;
 import org.eevolution.api.PPOrderCreateRequest;
 import org.eevolution.api.PPOrderDocBaseType;
 import org.eevolution.api.PPOrderId;
+import org.eevolution.api.PPOrderPlanningStatus;
 import org.eevolution.model.I_PP_Order;
 import org.eevolution.model.I_PP_Order_BOMLine;
 
@@ -40,6 +43,8 @@ public class PPOrderCommand
 	@NonNull private final IProductBL productBL = Services.get(IProductBL.class);
 	@NonNull private final IPPOrderBL ppOrderBL = Services.get(IPPOrderBL.class);
 	@NonNull private final IPPOrderBOMBL ppOrderBOMBL = Services.get(IPPOrderBOMBL.class);
+	@NonNull private final IHUPPOrderBL huPPOrderBL = Services.get(IHUPPOrderBL.class);
+	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
 
 	@NonNull MasterdataContext context;
 	@NonNull JsonPPOrderRequest request;
@@ -84,6 +89,16 @@ public class PPOrderCommand
 		}
 
 		checkBOMLines(ppOrderId);
+
+		if (request.getPlanningStatus() != null)
+		{
+			final PPOrderPlanningStatus targetPlanningStatus = PPOrderPlanningStatus.ofCode(request.getPlanningStatus());
+			trxManager.runInThreadInheritedTrx(() -> huPPOrderBL.processPlanning(targetPlanningStatus, ppOrderId));
+		}
+		if (Boolean.TRUE.equals(request.getClose()))
+		{
+			trxManager.runInThreadInheritedTrx(() -> ppOrderBL.closeOrder(ppOrderId));
+		}
 
 		return JsonPPOrderResponse.builder()
 				.ppOrderId(ppOrderId)

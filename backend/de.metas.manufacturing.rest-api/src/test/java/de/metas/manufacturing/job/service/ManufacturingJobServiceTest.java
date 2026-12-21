@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import de.metas.acct.api.DocumentPostRequest;
 import de.metas.acct.api.IPostingService;
+import de.metas.i18n.AdMessageKey;
 import de.metas.acct.posting.log.DocumentPostingLogService;
 import de.metas.business.BusinessTestHelper;
 import de.metas.costing.methods.PPOrderCostDifferenceDistributor;
@@ -18,6 +19,7 @@ import de.metas.manufacturing.job.model.FinishedGoodsReceiveLine;
 import de.metas.manufacturing.job.model.ManufacturingJob;
 import de.metas.manufacturing.job.model.ManufacturingJobActivity;
 import de.metas.manufacturing.job.model.ManufacturingJobActivityId;
+import de.metas.manufacturing.job.model.ManufacturingJobReference;
 import de.metas.manufacturing.job.service.commands.receive.ReceiveGoodsCommand;
 import de.metas.manufacturing.workflows_api.activity_handlers.receive.json.JsonNewTUTarget;
 import de.metas.manufacturing.workflows_api.activity_handlers.receive.json.JsonTUReceivingTarget;
@@ -51,6 +53,8 @@ import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.IPPOrderRoutingRepository;
 import org.eevolution.api.PPOrderId;
+import org.eevolution.api.IPPOrderBL;
+import org.eevolution.api.PPOrderPlanningStatus;
 import org.eevolution.api.PPOrderRoutingActivityId;
 import org.eevolution.api.PPOrderRoutingActivityStatus;
 import org.eevolution.model.I_PP_Cost_Collector;
@@ -59,6 +63,7 @@ import org.eevolution.model.I_PP_Order_BOMLine;
 import org.eevolution.model.I_PP_Order_Node;
 import org.eevolution.model.I_PP_Order_Workflow;
 import org.eevolution.model.X_PP_Cost_Collector;
+import org.eevolution.model.X_PP_Order;
 import org.eevolution.model.X_PP_Order_Workflow;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -134,6 +139,59 @@ class ManufacturingJobServiceTest
 		}
 	}
 
+	/**
+	 * An order whose production was finished (planning status complete) is not offered on mobile, neither as the user's
+	 * started job nor as a new one; setting it back to planning offers it again.
+	 */
+	@Nested
+	class streamJobReferencesForUser
+	{
+		private final UserId user = UserId.ofRepoId(1234);
+		private I_C_UOM uom;
+
+		@BeforeEach
+		void beforeEach()
+		{
+			uom = BusinessTestHelper.createUomPCE();
+		}
+
+		@Test
+		void planningComplete_notOffered()
+		{
+			final PPOrderId startedInPlanning = givenCompletedOrder(user, PPOrderPlanningStatus.PLANNING);
+			final PPOrderId startedInReview = givenCompletedOrder(user, PPOrderPlanningStatus.REVIEW);
+			givenCompletedOrder(user, PPOrderPlanningStatus.COMPLETE);
+			final PPOrderId newInPlanning = givenCompletedOrder(null, PPOrderPlanningStatus.PLANNING);
+			givenCompletedOrder(null, PPOrderPlanningStatus.COMPLETE);
+
+			assertThat(manufacturingJobService.streamJobReferencesForUser(query()).map(ManufacturingJobReference::getPpOrderId))
+					.containsExactlyInAnyOrder(startedInPlanning, startedInReview, newInPlanning);
+		}
+
+		private ManufacturingJobReferenceQuery query()
+		{
+			return ManufacturingJobReferenceQuery.builder()
+					.responsibleId(user)
+					.now(SystemTime.asInstant())
+					.build();
+		}
+
+		private PPOrderId givenCompletedOrder(@Nullable final UserId responsibleId, final PPOrderPlanningStatus planningStatus)
+		{
+			final I_PP_Order ppOrder = InterfaceWrapperHelper.newInstance(I_PP_Order.class);
+			ppOrder.setM_Product_ID(BusinessTestHelper.createProductId("finished good", uom).getRepoId());
+			ppOrder.setC_UOM_ID(uom.getC_UOM_ID());
+			ppOrder.setQtyOrdered(BigDecimal.TEN);
+			ppOrder.setDateStartSchedule(SystemTime.asTimestamp());
+			ppOrder.setDocStatus(X_PP_Order.DOCSTATUS_Completed);
+			ppOrder.setProcessed(true);
+			ppOrder.setPlanningStatus(planningStatus.getCode());
+			ppOrder.setAD_User_Responsible_ID(responsibleId != null ? responsibleId.getRepoId() : -1);
+			InterfaceWrapperHelper.saveRecord(ppOrder);
+			return PPOrderId.ofRepoId(ppOrder.getPP_Order_ID());
+		}
+	}
+
 	@Nested
 	class withActivityCompleted_lastActivity
 	{
@@ -141,6 +199,7 @@ class ManufacturingJobServiceTest
 		private ProductId productId;
 		private PPOrderCostDifferenceDistributor distributor;
 		private IHUPPOrderBL ppOrderBL;
+		private IPPOrderBL ppOrderService;
 		private ITrxManager trxManager;
 		private ManufacturingJobService service;
 
@@ -183,7 +242,9 @@ class ManufacturingJobServiceTest
 
 			ppOrderBL = spy(Services.get(IHUPPOrderBL.class));
 			doNothing().when(ppOrderBL).closeOrder(any());
+			doNothing().when(ppOrderBL).processPlanning(any(), any());
 			Services.registerService(IHUPPOrderBL.class, ppOrderBL);
+			ppOrderService = Services.get(IPPOrderBL.class);
 
 			trxManager = Services.get(ITrxManager.class);
 			service = spy(ManufacturingJobService.newInstanceForUnitTesting());
@@ -492,6 +553,266 @@ class ManufacturingJobServiceTest
 		}
 
 		@Test
+		void mainProductReceivedWithoutHandIssue_differenceLeft_notClosed_planningCompleted()
+		{
+			// e.g. label-only order: output without raw material issued by hand, the receipt is valued above what was issued
+			final ManufacturingJob job = givenJob(1, "6", bomLine(BOMComponentType.Component, BOMComponentIssueMethod.Issue, "0", "0"));
+			when(distributor.isCostDifferenceLeftWithoutDistribution(job.getPpOrderId())).thenReturn(true);
+
+			service.withActivityCompleted(job, lastActivityId(job));
+
+			verify(distributor, never()).distribute(any());
+			verify(ppOrderBL, never()).closeOrder(any());
+			verify(ppOrderBL, times(1)).processPlanning(PPOrderPlanningStatus.COMPLETE, job.getPpOrderId());
+			assertLastActivityCompleted(job);
+		}
+
+		@Test
+		void mainProductReceivedWithoutHandIssue_noDifference_plainClose_posted()
+		{
+			// e.g. repacking order: the receipt is valued at exactly what was issued automatically with it
+			final ManufacturingJob job = givenJob(1, "6", bomLine(BOMComponentType.Packing, BOMComponentIssueMethod.IssueOnlyForReceived, "6", "6"));
+			final I_PP_Cost_Collector receipt = givenCostCollector(job.getPpOrderId(), X_PP_Cost_Collector.COSTCOLLECTORTYPE_MaterialReceipt, X_PP_Cost_Collector.DOCSTATUS_Completed, false);
+			final List<TableRecordReference> postedWhenDeciding = new ArrayList<>();
+			when(distributor.isCostDifferenceLeftWithoutDistribution(job.getPpOrderId())).thenAnswer(invocation -> {
+				postedWhenDeciding.addAll(postedDocuments);
+				return false;
+			});
+
+			service.withActivityCompleted(job, lastActivityId(job));
+
+			// the residual is read from PP_Order_Cost, which only posting fills
+			assertThat(postedWhenDeciding).contains(TableRecordReference.of(I_PP_Order.Table_Name, job.getPpOrderId()), TableRecordReference.of(receipt));
+			verify(distributor, never()).distribute(any());
+			verify(ppOrderBL, times(1)).closeOrder(job.getPpOrderId());
+			assertLastActivityCompleted(job);
+		}
+
+		@Test
+		void noHandIssue_mainProductReceived_postingError_propagates_beforeCloseTrx()
+		{
+			final ManufacturingJob job = givenJob(1, "6", bomLine(BOMComponentType.Packing, BOMComponentIssueMethod.IssueOnlyForReceived, "6", "6"));
+			final PPOrderId ppOrderId = job.getPpOrderId();
+			final I_PP_Order ppOrder = InterfaceWrapperHelper.load(ppOrderId, I_PP_Order.class);
+			ppOrder.setPosted(true);
+			InterfaceWrapperHelper.saveRecord(ppOrder);
+			final I_PP_Cost_Collector receipt = givenCostCollector(ppOrderId, X_PP_Cost_Collector.COSTCOLLECTORTYPE_MaterialReceipt, X_PP_Cost_Collector.DOCSTATUS_Completed, false);
+			postingFailure = new AdempiereException("posting failed");
+
+			assertThatThrownBy(() -> service.withActivityCompleted(job, lastActivityId(job)))
+					.isSameAs(postingFailure);
+
+			final ArgumentCaptor<DocumentPostRequest> loggedError = ArgumentCaptor.forClass(DocumentPostRequest.class);
+			verify(postingLog, times(1)).logPostingError(loggedError.capture(), any());
+			assertThat(loggedError.getValue().getRecord()).isEqualTo(TableRecordReference.of(receipt));
+			verify(distributor, never()).distribute(any());
+			verify(ppOrderBL, never()).closeOrder(any());
+			verify(ppOrderBL, never()).processPlanning(any(), any());
+			assertThat(Services.get(IPPOrderRoutingRepository.class)
+					.getByOrderId(ppOrderId)
+					.getActivityById(job.getActivities().get(0).getOrderRoutingActivityId())
+					.getStatus())
+					.isEqualTo(PPOrderRoutingActivityStatus.NOT_STARTED);
+		}
+
+		@Test
+		void handIssued_byProductReceived_noMainProduct_notClosed_noSettlement()
+		{
+			// reference case: raw material issued by hand, by-product received, no main product
+			final ManufacturingJob job = givenJob(1, "0", handLine(), bomLine(BOMComponentType.ByProduct, BOMComponentIssueMethod.Issue, "-370", "-370"));
+
+			service.withActivityCompleted(job, lastActivityId(job));
+
+			verify(distributor, never()).distribute(any());
+			verify(ppOrderBL, never()).closeOrder(any());
+			verify(ppOrderBL, times(1)).processPlanning(PPOrderPlanningStatus.COMPLETE, job.getPpOrderId());
+			assertLastActivityCompleted(job);
+		}
+
+		@Test
+		void handIssued_byProductReceived_noMainProduct_notClosed_nothingPosted()
+		{
+			// stays open whatever its costs are, so posting it first would be wasted work inside the operator's finish request
+			final ManufacturingJob job = givenJob(1, "0", handLine(), bomLine(BOMComponentType.ByProduct, BOMComponentIssueMethod.Issue, "-370", "-370"));
+			givenCostCollector(job.getPpOrderId(), X_PP_Cost_Collector.COSTCOLLECTORTYPE_ComponentIssue, X_PP_Cost_Collector.DOCSTATUS_Completed, false);
+			postingFailure = new AdempiereException("posting failed");
+
+			service.withActivityCompleted(job, lastActivityId(job));
+
+			assertThat(trxsSeenByPoster).isEmpty();
+			verify(ppOrderBL, never()).closeOrder(any());
+			verify(ppOrderBL, times(1)).processPlanning(PPOrderPlanningStatus.COMPLETE, job.getPpOrderId());
+			assertLastActivityCompleted(job);
+		}
+
+		@Test
+		void handIssued_mainProductReceived_differenceLeftAfterSettlement_notClosed_noSettlement()
+		{
+			// e.g. a rework co-product received below its carve while the finished good is balanced
+			final ManufacturingJob job = givenJob(1, "6", handLine());
+			final I_PP_Cost_Collector receipt = givenCostCollector(job.getPpOrderId(), X_PP_Cost_Collector.COSTCOLLECTORTYPE_MaterialReceipt, X_PP_Cost_Collector.DOCSTATUS_Completed, false);
+			final List<TableRecordReference> postedWhenDeciding = new ArrayList<>();
+			when(distributor.isCostDifferenceLeftAfterDistribution(job.getPpOrderId())).thenAnswer(invocation -> {
+				postedWhenDeciding.addAll(postedDocuments);
+				return true;
+			});
+
+			service.withActivityCompleted(job, lastActivityId(job));
+
+			// the difference is read from PP_Order_Cost, which only posting fills
+			assertThat(postedWhenDeciding).contains(TableRecordReference.of(receipt));
+			verify(distributor, never()).distribute(any());
+			verify(ppOrderBL, never()).closeOrder(any());
+			verify(ppOrderBL, times(1)).processPlanning(PPOrderPlanningStatus.COMPLETE, job.getPpOrderId());
+		}
+
+		@Test
+		void handIssued_mainProductReceived_noDifferenceLeft_settles()
+		{
+			final ManufacturingJob job = givenJob(1, "6", handLine());
+			when(distributor.isCostDifferenceLeftAfterDistribution(job.getPpOrderId())).thenReturn(false);
+			when(distributor.distribute(job.getPpOrderId())).thenReturn(true);
+
+			service.withActivityCompleted(job, lastActivityId(job));
+
+			verify(distributor, times(1)).distribute(job.getPpOrderId());
+			verify(ppOrderBL, never()).closeOrder(any());
+			verify(ppOrderBL, never()).processPlanning(any(), any());
+		}
+
+		@Test
+		void notClosed_differenceLeft_planningAlreadyComplete_planningNotProcessedAgain()
+		{
+			// e.g. the desktop «Verarbeiten» already completed the planning
+			final ManufacturingJob job = givenJob(1, "6", bomLine(BOMComponentType.Component, BOMComponentIssueMethod.Issue, "0", "0"));
+			when(distributor.isCostDifferenceLeftWithoutDistribution(job.getPpOrderId())).thenReturn(true);
+			final I_PP_Order ppOrder = InterfaceWrapperHelper.load(job.getPpOrderId(), I_PP_Order.class);
+			ppOrder.setPlanningStatus(PPOrderPlanningStatus.COMPLETE.getCode());
+			InterfaceWrapperHelper.saveRecord(ppOrder);
+
+			service.withActivityCompleted(job, lastActivityId(job));
+
+			verify(ppOrderBL, never()).closeOrder(any());
+			verify(ppOrderBL, never()).processPlanning(any(), any());
+			assertLastActivityCompleted(job);
+		}
+
+		@Test
+		void secondFinishAfterBackToPlanning_mainProductReceived_settles()
+		{
+			// reference case first: raw material issued by hand, by-product received, no main product -> not closed
+			final ManufacturingJob job = givenJob(1, "0", handLine(), bomLine(BOMComponentType.ByProduct, BOMComponentIssueMethod.Issue, "-370", "-370"));
+			service.withActivityCompleted(job, lastActivityId(job));
+			verify(ppOrderBL, never()).closeOrder(any());
+			verify(distributor, never()).distribute(any());
+			assertLastActivityCompleted(job);
+
+			// the order stays completed with a complete planning (processPlanning is stubbed in this test, so that state is given here) ...
+			final I_PP_Order ppOrder = InterfaceWrapperHelper.load(job.getPpOrderId(), I_PP_Order.class);
+			ppOrder.setDocStatus(X_PP_Order.DOCSTATUS_Completed);
+			ppOrder.setPlanningStatus(PPOrderPlanningStatus.COMPLETE.getCode());
+			InterfaceWrapperHelper.saveRecord(ppOrder);
+			// ... «Wieder für Produktion freigeben», then the missing main product is received on mobile and production is finished again
+			ppOrderService.releaseForProductionAgain(job.getPpOrderId());
+			InterfaceWrapperHelper.refresh(ppOrder);
+			assertThat(ppOrder.getPlanningStatus()).isEqualTo(PPOrderPlanningStatus.PLANNING.getCode());
+			ppOrder.setQtyDelivered(new BigDecimal("6"));
+			InterfaceWrapperHelper.saveRecord(ppOrder);
+			when(distributor.isCostDifferenceLeftAfterDistribution(job.getPpOrderId())).thenReturn(false);
+			when(distributor.distribute(job.getPpOrderId())).thenReturn(true);
+
+			// the last activity is already completed: finishing it again is accepted
+			service.withActivityCompleted(job, lastActivityId(job));
+
+			verify(distributor, times(1)).distribute(job.getPpOrderId());
+			verify(ppOrderBL, never()).closeOrder(any());
+			assertLastActivityCompleted(job);
+		}
+
+		@Test
+		void mainProductReceived_handIssueLineNotIssued_refused()
+		{
+			// label-only shape: the raw material to issue by hand was never issued, only the finished good received
+			final ManufacturingJob job = givenJobWithIssueStep("6", rawLineNotIssued());
+			givenCostCollector(job.getPpOrderId(), X_PP_Cost_Collector.COSTCOLLECTORTYPE_MaterialReceipt, X_PP_Cost_Collector.DOCSTATUS_Completed, false);
+
+			assertFinishRefused(job, ManufacturingJobService.MSG_FinishRefused_ReceivedWithoutIssue);
+		}
+
+		@Test
+		void mainProductReceived_handIssueLineNotIssued_postingDisabled_refused()
+		{
+			// quantities only: the switch applies regardless of cost tracking
+			Services.get(ISysConfigDAO.class).setValue("org.adempiere.acct.Enabled", "N", ClientAndOrgId.SYSTEM);
+			final ManufacturingJob job = givenJobWithIssueStep("6", rawLineNotIssued());
+
+			assertFinishRefused(job, ManufacturingJobService.MSG_FinishRefused_ReceivedWithoutIssue);
+		}
+
+		@Test
+		void mainProductReceived_handIssueLineNotIssued_costingWithoutOrderCosts_refused()
+		{
+			when(distributor.hasOrderCosts(any())).thenReturn(false);
+			final ManufacturingJob job = givenJobWithIssueStep("6", rawLineNotIssued());
+
+			assertFinishRefused(job, ManufacturingJobService.MSG_FinishRefused_ReceivedWithoutIssue);
+		}
+
+		@Test
+		void mainProductReceived_noHandIssueLine_notRefused()
+		{
+			// BOM without raw material to issue by hand: only a foil issued with the receipt
+			final ManufacturingJob job = givenJobWithIssueStep("6", bomLine(BOMComponentType.Component, BOMComponentIssueMethod.IssueOnlyForReceived, "6", "6").required("6"));
+
+			service.withActivityCompleted(job, lastActivityId(job));
+
+			verify(ppOrderBL, times(1)).closeOrder(job.getPpOrderId());
+			assertLastActivityCompleted(job);
+		}
+
+		@Test
+		void mainProductReceived_handIssueLineNotIssued_jobWithoutIssueActivity_notRefused()
+		{
+			// routing without an issue step: nothing can be issued on mobile
+			final ManufacturingJob job = givenJob(1, "6", rawLineNotIssued());
+			when(distributor.isCostDifferenceLeftWithoutDistribution(job.getPpOrderId())).thenReturn(true);
+
+			service.withActivityCompleted(job, lastActivityId(job));
+
+			verify(ppOrderBL, never()).closeOrder(any());
+			verify(ppOrderBL, times(1)).processPlanning(PPOrderPlanningStatus.COMPLETE, job.getPpOrderId());
+			assertLastActivityCompleted(job);
+		}
+
+		@Test
+		void mainProductReceived_handIssueLinePartlyIssued_notRefused()
+		{
+			final ManufacturingJob job = givenJobWithIssueStep("6", bomLine(BOMComponentType.Component, BOMComponentIssueMethod.Issue, "10", "10").required("30"));
+			when(distributor.isCostDifferenceLeftAfterDistribution(job.getPpOrderId())).thenReturn(false);
+			when(distributor.distribute(job.getPpOrderId())).thenReturn(true);
+
+			service.withActivityCompleted(job, lastActivityId(job));
+
+			verify(distributor, times(1)).distribute(job.getPpOrderId());
+			assertLastActivityCompleted(job);
+		}
+
+		@Test
+		void mainProductReceived_handIssueLineNotIssued_switchOff_notClosed_planningCompleted()
+		{
+			givenUserConfigEnforceComponentIssue(UserId.ofRepoId(1234), "N");
+			final ManufacturingJob job = givenJobWithIssueStep("6", rawLineNotIssued());
+			when(distributor.isCostDifferenceLeftWithoutDistribution(job.getPpOrderId())).thenReturn(true);
+
+			service.withActivityCompleted(job, lastActivityId(job));
+
+			verify(distributor, never()).distribute(any());
+			verify(ppOrderBL, never()).closeOrder(any());
+			verify(ppOrderBL, times(1)).processPlanning(PPOrderPlanningStatus.COMPLETE, job.getPpOrderId());
+			assertLastActivityCompleted(job);
+		}
+
+		@Test
 		void accountingDisabled_handIssued_plainClose_nothingPosted()
 		{
 			Services.get(ISysConfigDAO.class).setValue("org.adempiere.acct.Enabled", "N", ClientAndOrgId.SYSTEM);
@@ -574,6 +895,50 @@ class ManufacturingJobServiceTest
 			return costCollector;
 		}
 
+		/** Nothing is written: the last activity stays open, nothing is posted, planned, settled or closed. */
+		private void assertFinishRefused(final ManufacturingJob job, final AdMessageKey expectedMessage)
+		{
+			assertThatThrownBy(() -> service.withActivityCompleted(job, lastActivityId(job)))
+					.isInstanceOf(AdempiereException.class)
+					.satisfies(ex -> assertThat(((AdempiereException)ex).isUserValidationError()).isTrue())
+					.hasMessageContaining(expectedMessage.toAD_Message());
+
+			assertThat(trxsSeenByPoster).isEmpty();
+			verify(distributor, never()).distribute(any());
+			verify(ppOrderBL, never()).closeOrder(any());
+			verify(ppOrderBL, never()).processPlanning(any(), any());
+			final ManufacturingJobActivity lastActivity = job.getActivities().get(job.getActivities().size() - 1);
+			assertThat(Services.get(IPPOrderRoutingRepository.class)
+					.getByOrderId(job.getPpOrderId())
+					.getActivityById(lastActivity.getOrderRoutingActivityId())
+					.getStatus())
+					.isEqualTo(PPOrderRoutingActivityStatus.NOT_STARTED);
+		}
+
+		private void givenUserConfigEnforceComponentIssue(final UserId userId, final String isEnforce)
+		{
+			final I_MobileUI_UserProfile_MFG userConfig = InterfaceWrapperHelper.newInstance(I_MobileUI_UserProfile_MFG.class);
+			userConfig.setAD_User_ID(userId.getRepoId());
+			userConfig.setIsEnforceComponentIssue(isEnforce);
+			InterfaceWrapperHelper.saveRecord(userConfig);
+		}
+
+		/** Raw material to issue by hand, required 30, nothing issued. */
+		private BomLineSpec rawLineNotIssued()
+		{
+			return bomLine(BOMComponentType.Component, BOMComponentIssueMethod.Issue, "0", "0").required("30");
+		}
+
+		private void assertLastActivityCompleted(final ManufacturingJob job)
+		{
+			final ManufacturingJobActivity lastActivity = job.getActivities().get(job.getActivities().size() - 1);
+			assertThat(Services.get(IPPOrderRoutingRepository.class)
+					.getByOrderId(job.getPpOrderId())
+					.getActivityById(lastActivity.getOrderRoutingActivityId())
+					.getStatus())
+					.isEqualTo(PPOrderRoutingActivityStatus.COMPLETED);
+		}
+
 		private ManufacturingJobActivityId lastActivityId(final ManufacturingJob job)
 		{
 			return job.getActivities().get(job.getActivities().size() - 1).getId();
@@ -592,21 +957,47 @@ class ManufacturingJobServiceTest
 
 		private ManufacturingJob givenJob(final int activityCount, final BomLineSpec bomLineSpec)
 		{
+			return givenJob(activityCount, "0", bomLineSpec);
+		}
+
+		/**
+		 * @param qtyReceived main product received
+		 */
+		private ManufacturingJob givenJob(final int activityCount, final String qtyReceived, final BomLineSpec... bomLineSpecs)
+		{
+			return givenJob(java.util.Collections.nCopies(activityCount, PPRoutingActivityType.WorkReport), qtyReceived, bomLineSpecs);
+		}
+
+		/** Job whose routing has a raw material issue step, followed by the last activity. */
+		private ManufacturingJob givenJobWithIssueStep(final String qtyReceived, final BomLineSpec... bomLineSpecs)
+		{
+			return givenJob(ImmutableList.of(PPRoutingActivityType.RawMaterialsIssue, PPRoutingActivityType.WorkReport), qtyReceived, bomLineSpecs);
+		}
+
+		private ManufacturingJob givenJob(final List<PPRoutingActivityType> activityTypes, final String qtyReceived, final BomLineSpec... bomLineSpecs)
+		{
+			final int activityCount = activityTypes.size();
 			final I_PP_Order ppOrder = InterfaceWrapperHelper.newInstance(I_PP_Order.class);
 			ppOrder.setM_Product_ID(productId.getRepoId());
 			ppOrder.setC_UOM_ID(uom.getC_UOM_ID());
+			ppOrder.setQtyDelivered(new BigDecimal(qtyReceived));
+			ppOrder.setPlanningStatus(PPOrderPlanningStatus.PLANNING.getCode());
 			InterfaceWrapperHelper.saveRecord(ppOrder);
 			final PPOrderId ppOrderId = PPOrderId.ofRepoId(ppOrder.getPP_Order_ID());
 
-			final I_PP_Order_BOMLine bomLine = InterfaceWrapperHelper.newInstance(I_PP_Order_BOMLine.class);
-			bomLine.setPP_Order_ID(ppOrderId.getRepoId());
-			bomLine.setM_Product_ID(BusinessTestHelper.createProductId("component", uom).getRepoId());
-			bomLine.setC_UOM_ID(uom.getC_UOM_ID());
-			bomLine.setComponentType(bomLineSpec.componentType.getCode());
-			bomLine.setIssueMethod(bomLineSpec.issueMethod.getCode());
-			bomLine.setQtyDelivered(bomLineSpec.qtyDelivered);
-			bomLine.setQtyDeliveredActual(bomLineSpec.qtyDeliveredActual);
-			InterfaceWrapperHelper.saveRecord(bomLine);
+			for (final BomLineSpec bomLineSpec : bomLineSpecs)
+			{
+				final I_PP_Order_BOMLine bomLine = InterfaceWrapperHelper.newInstance(I_PP_Order_BOMLine.class);
+				bomLine.setPP_Order_ID(ppOrderId.getRepoId());
+				bomLine.setM_Product_ID(BusinessTestHelper.createProductId("component", uom).getRepoId());
+				bomLine.setC_UOM_ID(uom.getC_UOM_ID());
+				bomLine.setComponentType(bomLineSpec.componentType.getCode());
+				bomLine.setIssueMethod(bomLineSpec.issueMethod.getCode());
+				bomLine.setQtyDelivered(bomLineSpec.qtyDelivered);
+				bomLine.setQtyDeliveredActual(bomLineSpec.qtyDeliveredActual);
+				bomLine.setQtyRequiered(bomLineSpec.qtyRequired);
+				InterfaceWrapperHelper.saveRecord(bomLine);
+			}
 
 			final I_PP_Order_Workflow workflow = InterfaceWrapperHelper.newInstance(I_PP_Order_Workflow.class);
 			workflow.setPP_Order_ID(ppOrderId.getRepoId());
@@ -626,7 +1017,8 @@ class ManufacturingJobServiceTest
 				node.setName("Activity " + i);
 				node.setS_Resource_ID(BusinessTestHelper.createManufacturingResource("workstation" + i, uom).getRepoId());
 				node.setC_UOM_ID(uom.getC_UOM_ID());
-				node.setPP_Activity_Type(PPRoutingActivityType.WorkReport.getCode());
+				final PPRoutingActivityType activityType = activityTypes.get(i - 1);
+				node.setPP_Activity_Type(activityType.getCode());
 				node.setDocStatus(PPOrderRoutingActivityStatus.NOT_STARTED.getDocStatus());
 				InterfaceWrapperHelper.saveRecord(node);
 				if (i == 1)
@@ -639,7 +1031,7 @@ class ManufacturingJobServiceTest
 				activities.add(ManufacturingJobActivity.builder()
 						.id(ManufacturingJobActivityId.of(routingActivityId))
 						.name(node.getName())
-						.type(PPRoutingActivityType.WorkReport)
+						.type(activityType)
 						.orderRoutingActivityId(routingActivityId)
 						.routingActivityStatus(PPOrderRoutingActivityStatus.NOT_STARTED)
 						.alwaysAvailableToUser(PPAlwaysAvailableToUser.DEFAULT)
@@ -667,6 +1059,7 @@ class ManufacturingJobServiceTest
 		final BOMComponentIssueMethod issueMethod;
 		final BigDecimal qtyDelivered;
 		final BigDecimal qtyDeliveredActual;
+		BigDecimal qtyRequired = BigDecimal.ZERO;
 
 		BomLineSpec(final BOMComponentType componentType, final BOMComponentIssueMethod issueMethod, final BigDecimal qtyDelivered, final BigDecimal qtyDeliveredActual)
 		{
@@ -674,6 +1067,12 @@ class ManufacturingJobServiceTest
 			this.issueMethod = issueMethod;
 			this.qtyDelivered = qtyDelivered;
 			this.qtyDeliveredActual = qtyDeliveredActual;
+		}
+
+		BomLineSpec required(final String qtyRequired)
+		{
+			this.qtyRequired = new BigDecimal(qtyRequired);
+			return this;
 		}
 	}
 

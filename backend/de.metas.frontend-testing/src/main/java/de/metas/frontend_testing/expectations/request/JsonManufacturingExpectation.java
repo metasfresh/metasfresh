@@ -23,6 +23,9 @@ public class JsonManufacturingExpectation
 	/** {@code PP_Order.DocStatus}, e.g. {@code "CL"} */
 	@Nullable String docStatus;
 
+	/** {@code PP_Order.PlanningStatus}, e.g. {@code "C"} (complete) */
+	@Nullable String planningStatus;
+
 	/**
 	 * Polls every second, up to this many seconds, until all the order's cost collectors are posted
 	 * ({@code Posted='Y'}); fails on timeout or when a collector has a posting error. Runs before the other cost assertions.

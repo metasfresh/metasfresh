@@ -3,7 +3,6 @@ package de.metas.manufacturing.job.service;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
-import de.metas.acct.api.IPostingService;
 import de.metas.costing.methods.PPOrderCostDifferenceDistributor;
 import de.metas.dao.ValueRestriction;
 import de.metas.device.accessor.DeviceAccessor;
@@ -92,14 +91,14 @@ import org.adempiere.warehouse.WarehouseId;
 import org.adempiere.warehouse.api.IWarehouseDAO;
 import org.compiere.SpringContextHolder;
 import org.compiere.util.TimeUtil;
-import org.eevolution.api.BOMComponentIssueMethod;
-import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.ManufacturingOrderQuery;
 import org.eevolution.api.PPOrderBOMLineId;
 import org.eevolution.api.PPOrderId;
+import org.eevolution.api.PPOrderPlanningStatus;
 import org.eevolution.api.PPOrderRouting;
 import org.eevolution.api.PPOrderRoutingActivity;
 import org.eevolution.api.PPOrderRoutingActivityId;
+import org.eevolution.api.impl.PPOrderCloseOnFinishDecider;
 import org.eevolution.model.I_PP_Order;
 import org.eevolution.model.I_PP_Order_BOMLine;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -131,7 +130,6 @@ public class ManufacturingJobService
 	@NonNull private final IProductBL productBL = Services.get(IProductBL.class);
 	@NonNull private final IHUPPOrderBL ppOrderBL = Services.get(IHUPPOrderBL.class);
 	@NonNull private final IPPOrderBOMBL ppOrderBOMBL = Services.get(IPPOrderBOMBL.class);
-	@NonNull private final IPostingService postingService = Services.get(IPostingService.class);
 	@NonNull private final PPOrderIssueScheduleService ppOrderIssueScheduleService;
 	@NonNull private final HUReservationService huReservationService;
 	@NonNull private final PPOrderSourceHUService ppOrderSourceHUService;
@@ -144,11 +142,14 @@ public class ManufacturingJobService
 	@NonNull private final MaterialReceiptEditableAttributes materialReceiptEditableAttributes;
 	@NonNull private final PPOrderCostDifferenceDistributor costDifferenceDistributor;
 	@NonNull private final PPOrderPostingService ppOrderPostingService;
+	@NonNull private final PPOrderCloseOnFinishDecider closeOnFinishDecider;
 	@NonNull private final DeadlockRetryPolicy deadlockRetryPolicy;
 
 	@VisibleForTesting
 	static final String SYSCONFIG_defaultFilters = "mobileui.manufacturing.defaultFilters";
 	private static final AdMessageKey MSG_ScaleDeviceNotRegistered = AdMessageKey.of("ScaleDeviceNotRegistered");
+	@VisibleForTesting
+	static final AdMessageKey MSG_FinishRefused_ReceivedWithoutIssue = AdMessageKey.of("de.metas.manufacturing.job.service.FinishRefused_ReceivedWithoutIssue");
 
 	@Autowired
 	public ManufacturingJobService(
@@ -163,7 +164,8 @@ public class ManufacturingJobService
 			@NonNull final HUQRCodesService huQRCodesService,
 			@NonNull final MaterialReceiptEditableAttributes materialReceiptEditableAttributes,
 			@NonNull final PPOrderCostDifferenceDistributor costDifferenceDistributor,
-			@NonNull final PPOrderPostingService ppOrderPostingService)
+			@NonNull final PPOrderPostingService ppOrderPostingService,
+			@NonNull final PPOrderCloseOnFinishDecider closeOnFinishDecider)
 	{
 		this(
 				ppOrderIssueScheduleService,
@@ -178,6 +180,7 @@ public class ManufacturingJobService
 				materialReceiptEditableAttributes,
 				costDifferenceDistributor,
 				ppOrderPostingService,
+				closeOnFinishDecider,
 				DeadlockRetryPolicy.DEFAULT);
 	}
 
@@ -199,6 +202,7 @@ public class ManufacturingJobService
 						new MaterialReceiptEditableAttributes(),
 						SpringContextHolder.instance.getBean(PPOrderCostDifferenceDistributor.class),
 						SpringContextHolder.instance.getBean(PPOrderPostingService.class),
+						PPOrderCloseOnFinishDecider.newInstanceForUnitTesting(),
 						DeadlockRetryPolicy.builder().backoffMillis(0).build()
 				)
 		);
@@ -352,7 +356,11 @@ public class ManufacturingJobService
 
 		//
 		// Already started jobs
-		streamAlreadyAssignedManufacturingOrders(responsibleId)
+		ppOrderBL.streamManufacturingOrders(ManufacturingOrderQuery.builder()
+						.onlyCompleted(true)
+						.excludePlanningComplete(true)
+						.responsibleId(ValueRestriction.equalsTo(responsibleId))
+						.build())
 				.forEach(ppOrder -> collector.collect(ppOrder, true));
 
 		//
@@ -365,6 +373,10 @@ public class ManufacturingJobService
 		}
 	}
 
+	/**
+	 * All orders assigned to the user, including those whose production was finished (planning status complete): unlike the
+	 * job list, {@link #abortAllJobs(UserId)} must unassign those too.
+	 */
 	private Stream<de.metas.handlingunits.model.I_PP_Order> streamAlreadyAssignedManufacturingOrders(@NonNull final UserId responsibleId)
 	{
 		return ppOrderBL.streamManufacturingOrders(ManufacturingOrderQuery.builder()
@@ -379,6 +391,7 @@ public class ManufacturingJobService
 
 		final ManufacturingOrderQuery.ManufacturingOrderQueryBuilder queryBuilder = ManufacturingOrderQuery.builder()
 				.onlyCompleted(true)
+				.excludePlanningComplete(true) // production already finished
 				.responsibleId(ValueRestriction.isNull()) // NOT assigned
 				;
 
@@ -516,27 +529,68 @@ public class ManufacturingJobService
 
 		// Decided once, outside the transaction: a decision flipping inside a retry attempt would settle on unposted collectors.
 		// Without accounting, or with a costing method that keeps no order costs (e.g. Standard), there is never anything to settle.
-		final boolean isSettleWipCostDifference = postingService.isEnabled()
-				&& hasRawMaterialIssuedByHand(ppOrderId)
-				&& costDifferenceDistributor.hasOrderCosts(ppOrderBL.getById(ppOrderId));
-		if (isSettleWipCostDifference)
+		final I_PP_Order ppOrder = ppOrderBL.getById(ppOrderId);
+		assertFinishNotRefused(job, ppOrder);
+
+		final boolean isSettleWipCostDifference = closeOnFinishDecider.isCostDifferenceTracked(ppOrder)
+				&& closeOnFinishDecider.hasRawMaterialIssuedByHand(ppOrderId);
+		if (closeOnFinishDecider.isPostingNeededBeforeFinish(ppOrder))
 		{
 			// The residual is read from PP_Order_Cost, which only posting fills; asynchronous posting may still be behind.
 			ppOrderPostingService.postOrderAndCostCollectorsIfNotPosted(ppOrderId);
 		}
 
+		// Decided before anything is settled: an order that is not closed here is resolved by a responsible person, so nothing is settled for it either.
+		// Like the settlement decision above, it reads a snapshot taken before the transaction: a desktop issue or receipt posted in between is not seen.
+		final boolean isCloseOrder = closeOnFinishDecider.isCloseOnFinish(ppOrder);
+
 		runInOneTrxWithDeadlockRetry(() -> {
 			changeRoutingActivityStatusToCompleted(ppOrderId, orderRoutingActivityId);
 
-			// the distributor closes the order itself when it settles
-			final boolean isOrderClosedBySettlement = isSettleWipCostDifference && costDifferenceDistributor.distribute(ppOrderId);
-			if (!isOrderClosedBySettlement)
+			if (isCloseOrder)
 			{
-				ppOrderBL.closeOrder(ppOrderId);
+				// the distributor closes the order itself when it settles
+				final boolean isOrderClosedBySettlement = isSettleWipCostDifference && costDifferenceDistributor.distribute(ppOrderId);
+				if (!isOrderClosedBySettlement)
+				{
+					ppOrderBL.closeOrder(ppOrderId);
+				}
+			}
+			else
+			{
+				completePlanningIfNotAlready(ppOrderId);
 			}
 		});
 
 		return getJobById(ppOrderId);
+	}
+
+	/**
+	 * Checked before anything is written, so a refused finish leaves routing, planning status and order as they were.
+	 * Quantities only: applies whether or not a cost difference is tracked.
+	 */
+	private void assertFinishNotRefused(@NonNull final ManufacturingJob job, @NonNull final I_PP_Order ppOrder)
+	{
+		final MobileUIManufacturingConfig config = mobileUIManufacturingConfigRepository.getConfig(job.getResponsibleId(), ClientId.METASFRESH);
+		if (config.getIsEnforceComponentIssueEffective()
+				// a routing without an issue step offers nothing to issue on mobile
+				&& job.getActivities().stream().anyMatch(ManufacturingJobActivity::isRawMaterialsIssue)
+				&& closeOnFinishDecider.isFinishRefusalShapeReceivedWithoutIssue(ppOrder))
+		{
+			throw new AdempiereException(MSG_FinishRefused_ReceivedWithoutIssue).markAsUserValidationError();
+		}
+	}
+
+	/**
+	 * Same planning status as a close would leave: the order is no longer offered on mobile until it is released for production again (IPPOrderBL.releaseForProductionAgain).
+	 */
+	private void completePlanningIfNotAlready(@NonNull final PPOrderId ppOrderId)
+	{
+		final I_PP_Order ppOrder = ppOrderBL.getById(ppOrderId);
+		if (!PPOrderPlanningStatus.ofCode(ppOrder.getPlanningStatus()).isComplete())
+		{
+			ppOrderBL.processPlanning(PPOrderPlanningStatus.COMPLETE, ppOrderId);
+		}
 	}
 
 	/**
@@ -553,18 +607,6 @@ public class ManufacturingJobService
 		{
 			deadlockRetryPolicy.run(() -> trxManager.runInThreadInheritedTrx(action));
 		}
-	}
-
-	/**
-	 * Only {@code QtyDeliveredActual} counts: issue collectors fill it, the close's usage variance fills {@code QtyDelivered} only.
-	 */
-	private boolean hasRawMaterialIssuedByHand(@NonNull final PPOrderId ppOrderId)
-	{
-		return ppOrderBOMBL.getOrderBOMLines(ppOrderId)
-				.stream()
-				.anyMatch(bomLine -> BOMComponentType.ofNullableCodeOrComponent(bomLine.getComponentType()).isIssue()
-						&& BOMComponentIssueMethod.ofNullableCode(bomLine.getIssueMethod()) != BOMComponentIssueMethod.IssueOnlyForReceived
-						&& bomLine.getQtyDeliveredActual().signum() != 0);
 	}
 
 	private boolean changeRoutingActivityStatusToCompleted(final PPOrderId ppOrderId, final PPOrderRoutingActivityId orderRoutingActivityId)

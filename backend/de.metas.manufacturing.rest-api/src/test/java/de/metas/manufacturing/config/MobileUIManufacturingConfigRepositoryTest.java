@@ -159,6 +159,70 @@ class MobileUIManufacturingConfigRepositoryTest
 		}
 	}
 
+	/**
+	 * «Komponenten zuteilen erzwingen»: unset = on at every level; a per-user Y/N overrides the global row, a per-user NULL takes it.
+	 */
+	@Nested
+	class getIsEnforceComponentIssueEffective
+	{
+		@Test
+		void noConfigAtAll_on()
+		{
+			assertThat(repo.getConfig(USER_ID, clientId).getIsEnforceComponentIssueEffective()).isTrue();
+		}
+
+		@Test
+		void globalOff_off()
+		{
+			givenGlobalEnforceComponentIssue(false);
+
+			assertThat(repo.getConfig(USER_ID, clientId).getIsEnforceComponentIssueEffective()).isFalse();
+		}
+
+		@Test
+		void globalOn_userOff_off()
+		{
+			givenGlobalEnforceComponentIssue(true);
+			givenUserEnforceComponentIssue("N");
+
+			assertThat(repo.getConfig(USER_ID, clientId).getIsEnforceComponentIssueEffective()).isFalse();
+		}
+
+		@Test
+		void globalOff_userNull_off()
+		{
+			givenGlobalEnforceComponentIssue(false);
+			givenUserEnforceComponentIssue(null);
+
+			assertThat(repo.getConfig(USER_ID, clientId).getIsEnforceComponentIssueEffective()).isFalse();
+		}
+
+		@Test
+		void globalOn_userNull_on()
+		{
+			givenGlobalEnforceComponentIssue(true);
+			givenUserEnforceComponentIssue(null);
+
+			assertThat(repo.getConfig(USER_ID, clientId).getIsEnforceComponentIssueEffective()).isTrue();
+		}
+
+		private void givenGlobalEnforceComponentIssue(final boolean isEnforce)
+		{
+			final I_MobileUI_MFG_Config record = createGlobalConfig(null);
+			record.setIsEnforceComponentIssue(isEnforce);
+			InterfaceWrapperHelper.save(record);
+		}
+
+		private void givenUserEnforceComponentIssue(final String isEnforce)
+		{
+			final I_MobileUI_UserProfile_MFG record = InterfaceWrapperHelper.newInstance(I_MobileUI_UserProfile_MFG.class);
+			record.setAD_User_ID(USER_ID.getRepoId());
+			record.setIsActive(true);
+			record.setIsEnforceComponentIssue(isEnforce);
+			InterfaceWrapperHelper.save(record);
+		}
+	}
+
 	@Nested
 	class getEditableAttributeCodesInOrder
 	{

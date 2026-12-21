@@ -131,19 +131,7 @@ public class PPOrderCostDifferenceDistributor
 	public boolean distribute(@NonNull final PPOrderId orderId)
 	{
 		final I_PP_Order order = ppOrdersRepo.getById(orderId);
-
-		// Only decides whether there is anything to discharge at all; the amount that gets posted is recomputed
-		// per accounting schema while the collector is posted.
-		final AcctSchemaId acctSchemaId = getAcctSchema(order).getId();
-
-		final CostAmount residual = getResidualCostForOrderOrNull(orderId, acctSchemaId);
-		if (residual == null || residual.isZero())
-		{
-			return false;
-		}
-
-		// Repeated from the process precondition so an API caller cannot bypass it.
-		if (!hasInboundCosts(order))
+		if (!isDistributionBooking(order))
 		{
 			return false;
 		}
@@ -154,6 +142,66 @@ public class PPOrderCostDifferenceDistributor
 		// was just posted away, and withdraws the action from the order.
 		ppOrdersService.closeOrder(orderId);
 		return true;
+	}
+
+	/**
+	 * Whether a cost difference stays on the order's WIP after {@link #distribute(PPOrderId)}, decided before anything is booked.
+	 * <p>
+	 * When {@link #distribute(PPOrderId)} books, the collector it creates discharges the main-product residual and every
+	 * co-product residual ({@link #distributeCoProductResiduals}). So something is left exactly when it does not book although
+	 * a main- or co-product residual exists, e.g. a co-product received below its carve while the main product is balanced.
+	 * <p>
+	 * Reads {@code PP_Order_Cost}, which only posting fills: post the order and its cost collectors first.
+	 */
+	public boolean isCostDifferenceLeftAfterDistribution(@NonNull final PPOrderId orderId)
+	{
+		final I_PP_Order order = ppOrdersRepo.getById(orderId);
+		return !isDistributionBooking(order) && isCostDifferenceLeftWithoutDistribution(order);
+	}
+
+	/**
+	 * Whether a main- or co-product residual is on the order's WIP, whether or not {@link #distribute(PPOrderId)} would book it.
+	 * For an order whose finish never settles (no raw material issued by hand), this is what stays on WIP.
+	 * <p>
+	 * Reads {@code PP_Order_Cost}, which only posting fills: post the order and its cost collectors first.
+	 */
+	public boolean isCostDifferenceLeftWithoutDistribution(@NonNull final PPOrderId orderId)
+	{
+		return isCostDifferenceLeftWithoutDistribution(ppOrdersRepo.getById(orderId));
+	}
+
+	private boolean isCostDifferenceLeftWithoutDistribution(@NonNull final I_PP_Order order)
+	{
+		final PPOrderId orderId = PPOrderId.ofRepoId(order.getPP_Order_ID());
+		final AcctSchema acctSchema = getAcctSchema(order);
+		final CostElementId materialCostElementId = getMaterialCostElementId(acctSchema.getCosting().getCostingMethod());
+		final PPOrderCosts orderCosts = ppOrderCostsService.getByOrderId(orderId);
+
+		final CostAmount mainProductResidual = orderCosts.getResidualCost(acctSchema.getId(), materialCostElementId);
+		return (mainProductResidual != null && !mainProductResidual.isZero())
+				|| orderCosts.getCoProductCosts(acctSchema.getId(), materialCostElementId)
+				.stream()
+				.anyMatch(coProductCost -> !coProductCost.getResidualCost().isZero());
+	}
+
+	/**
+	 * The single decision whether {@link #distribute(PPOrderId)} books, shared with {@link #isCostDifferenceLeftAfterDistribution(PPOrderId)}
+	 * so the two cannot drift apart.
+	 */
+	private boolean isDistributionBooking(@NonNull final I_PP_Order order)
+	{
+		// Only decides whether there is anything to discharge at all; the amount that gets posted is recomputed
+		// per accounting schema while the collector is posted.
+		final AcctSchemaId acctSchemaId = getAcctSchema(order).getId();
+
+		final CostAmount residual = getResidualCostForOrderOrNull(PPOrderId.ofRepoId(order.getPP_Order_ID()), acctSchemaId);
+		if (residual == null || residual.isZero())
+		{
+			return false;
+		}
+
+		// Repeated from the process precondition so an API caller cannot bypass it.
+		return hasInboundCosts(order);
 	}
 
 	/**

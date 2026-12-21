@@ -18,6 +18,7 @@ import de.metas.frontend_testing.masterdata.CreateMasterdataCommandSupportingSer
 import de.metas.frontend_testing.masterdata.JsonCreateMasterdataRequest;
 import de.metas.frontend_testing.masterdata.JsonCreateMasterdataResponse;
 import de.metas.frontend_testing.masterdata.pp_order.SetPPOrderDateStartScheduleCommand;
+import de.metas.frontend_testing.masterdata.pp_order.ReleasePPOrderForProductionAgainCommand;
 import de.metas.frontend_testing.masterdata.shipment.JsonGenerateShipmentsRequest;
 import de.metas.frontend_testing.masterdata.shipment.JsonGenerateShipmentsResponse;
 import de.metas.frontend_testing.masterdata.shipment.GenerateShipmentsCommand;
@@ -262,6 +263,19 @@ public class FrontendTestingRestController
 	{
 		callInContext(() -> {
 			SetPPOrderDateStartScheduleCommand.builder()
+					.request(request)
+					.build()
+					.execute();
+			return null;
+		});
+	}
+
+	/** «Wieder für Produktion freigeben» on a manufacturing order whose production was finished on mobile; see {@link ReleasePPOrderForProductionAgainCommand}. */
+	@PostMapping("ppOrder/releaseForProductionAgain")
+	public void releasePPOrderForProductionAgain(@RequestBody @NonNull final ReleasePPOrderForProductionAgainCommand.Request request)
+	{
+		callInContext(() -> {
+			ReleasePPOrderForProductionAgainCommand.builder()
 					.request(request)
 					.build()
 					.execute();

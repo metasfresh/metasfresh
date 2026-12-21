@@ -34,6 +34,7 @@ import de.metas.document.IDocTypeDAO;
 import de.metas.document.engine.DocStatus;
 import de.metas.document.engine.IDocument;
 import de.metas.document.engine.IDocumentBL;
+import de.metas.i18n.AdMessageKey;
 import de.metas.logging.LogManager;
 import de.metas.manufacturing.order.exportaudit.APIExportStatus;
 import de.metas.material.event.PostMaterialEventService;
@@ -90,6 +91,7 @@ import org.eevolution.api.PPOrderCloseResult;
 import org.eevolution.api.PPOrderCreateRequest;
 import org.eevolution.api.PPOrderDocBaseType;
 import org.eevolution.api.PPOrderId;
+import org.eevolution.api.PPOrderPlanningStatus;
 import org.eevolution.api.PPOrderRouting;
 import org.eevolution.api.PPOrderRoutingActivity;
 import org.eevolution.api.PPOrderRoutingActivityStatus;
@@ -119,6 +121,8 @@ import java.util.stream.Stream;
 
 public class PPOrderBL implements IPPOrderBL
 {
+	private static final AdMessageKey MSG_ReleaseForProductionAgainNotAllowed = AdMessageKey.of("org.eevolution.api.impl.PPOrderBL.ReleaseForProductionAgainNotAllowed");
+
 	private static final Logger logger = LogManager.getLogger(PPOrderBL.class);
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
@@ -384,6 +388,29 @@ public class PPOrderBL implements IPPOrderBL
 		final I_PP_Order ppOrder = ppOrdersRepo.getById(ppOrderId);
 
 		closeOrder(ppOrder);
+	}
+
+	@Override
+	public boolean canReleaseForProductionAgain(@NonNull final I_PP_Order ppOrder)
+	{
+		return DocStatus.ofCode(ppOrder.getDocStatus()).isCompleted()
+				&& PPOrderPlanningStatus.ofCode(ppOrder.getPlanningStatus()).isComplete();
+	}
+
+	@Override
+	public void releaseForProductionAgain(@NonNull final PPOrderId ppOrderId)
+	{
+		final I_PP_Order ppOrder = ppOrdersRepo.getById(ppOrderId);
+		if (!canReleaseForProductionAgain(ppOrder))
+		{
+			throw new AdempiereException(MSG_ReleaseForProductionAgainNotAllowed, ppOrder.getDocumentNo())
+					.setParameter("DocStatus", ppOrder.getDocStatus())
+					.setParameter("PlanningStatus", ppOrder.getPlanningStatus());
+		}
+
+		// planning status only: no issue, receipt or posting is reversed
+		ppOrder.setPlanningStatus(PPOrderPlanningStatus.PLANNING.getCode());
+		ppOrdersRepo.save(ppOrder);
 	}
 
 	@Override
