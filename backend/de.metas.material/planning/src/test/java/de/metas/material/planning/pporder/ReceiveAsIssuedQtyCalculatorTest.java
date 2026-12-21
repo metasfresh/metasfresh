@@ -49,7 +49,7 @@ class ReceiveAsIssuedQtyCalculatorTest
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
-		service = ReceiveAsIssuedService.newInstance();
+		service = ReceiveAsIssuedService.newInstanceForUnitTesting();
 		kg = BusinessTestHelper.createUomKg();
 		pce = BusinessTestHelper.createUomPCE();
 		stk = BusinessTestHelper.createUOM("Stk", 0);

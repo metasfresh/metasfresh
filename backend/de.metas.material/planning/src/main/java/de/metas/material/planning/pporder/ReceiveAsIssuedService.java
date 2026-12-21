@@ -1,5 +1,6 @@
 package de.metas.material.planning.pporder;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import de.metas.i18n.AdMessageKey;
 import de.metas.product.IProductBL;
@@ -16,9 +17,12 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.exceptions.NoUOMConversionException;
+import org.compiere.Adempiere;
+import org.compiere.SpringContextHolder;
 import org.eevolution.api.IProductBOMBL;
 import org.eevolution.model.I_PP_Product_BOM;
 import org.eevolution.model.I_PP_Product_BOMLine;
+import org.springframework.stereotype.Service;
 
 import java.math.RoundingMode;
 import java.util.Collection;
@@ -26,8 +30,9 @@ import java.util.Collection;
 /**
  * What "Receive as issued" needs the services for: building the {@link ReceiveAsIssuedLines} of a product BOM,
  * the UOM conversion, and the checks and refusals that name products and UOMs.
- * The receiver and the BOM verification hold an instance; {@link ReceiveAsIssuedLines} and {@link ReceiveAsIssuedQtyCalculator} stay free of service lookups.
+ * A Spring bean: the receiver gets it injected, the BOM verification process looks it up; {@link ReceiveAsIssuedLines} and {@link ReceiveAsIssuedQtyCalculator} stay free of service lookups.
  */
+@Service
 public class ReceiveAsIssuedService
 {
 	private static final AdMessageKey MSG_NoUOMConversion = AdMessageKey.of("de.metas.material.planning.pporder.ReceiveAsIssuedService.NoUOMConversion");
@@ -36,33 +41,17 @@ public class ReceiveAsIssuedService
 	/** digits a converted quantity keeps, so that no conversion rounds before the one rounding of the co-product total */
 	private static final UOMPrecision CONVERSION_PRECISION = UOMPrecision.ofInt(12);
 
-	@NonNull private final IProductBOMBL productBOMBL;
-	@NonNull private final IUOMConversionBL uomConversionBL;
-	@NonNull private final IUOMDAO uomDAO;
-	@NonNull private final IProductBL productBL;
+	@NonNull private final IProductBOMBL productBOMBL = Services.get(IProductBOMBL.class);
+	@NonNull private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
+	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
+	@NonNull private final IProductBL productBL = Services.get(IProductBL.class);
 
-	public ReceiveAsIssuedService(
-			@NonNull final IProductBOMBL productBOMBL,
-			@NonNull final IUOMConversionBL uomConversionBL,
-			@NonNull final IUOMDAO uomDAO,
-			@NonNull final IProductBL productBL)
+	@VisibleForTesting
+	public static ReceiveAsIssuedService newInstanceForUnitTesting()
 	{
-		this.productBOMBL = productBOMBL;
-		this.uomConversionBL = uomConversionBL;
-		this.uomDAO = uomDAO;
-		this.productBL = productBL;
-	}
-
-	/**
-	 * Only passes the looked-up services to the constructor.
-	 */
-	public static ReceiveAsIssuedService newInstance()
-	{
-		return new ReceiveAsIssuedService(
-				Services.get(IProductBOMBL.class),
-				Services.get(IUOMConversionBL.class),
-				Services.get(IUOMDAO.class),
-				Services.get(IProductBL.class));
+		Adempiere.assertUnitTestMode();
+		//noinspection DataFlowIssue
+		return SpringContextHolder.getBeanOrSupply(ReceiveAsIssuedService.class, ReceiveAsIssuedService::new);
 	}
 
 	/**

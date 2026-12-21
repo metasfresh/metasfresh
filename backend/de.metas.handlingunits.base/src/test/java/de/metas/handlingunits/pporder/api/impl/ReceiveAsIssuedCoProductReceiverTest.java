@@ -9,6 +9,8 @@ import de.metas.material.planning.pporder.ReceiveAsIssuedService;
 import de.metas.product.IProductBL;
 import de.metas.uom.IUOMConversionBL;
 import de.metas.uom.IUOMDAO;
+import de.metas.util.Services;
+import org.adempiere.test.AdempiereTestHelper;
 import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.IPPCostCollectorDAO;
 import org.eevolution.api.IPPOrderBL;
@@ -46,22 +48,23 @@ class ReceiveAsIssuedCoProductReceiverTest
 	@BeforeEach
 	void beforeEach()
 	{
+		AdempiereTestHelper.get().init();
+
 		ppOrderBOMBL = mock(IPPOrderBOMBL.class);
 		ppOrderBL = mock(IPPOrderBL.class);
 		huPPOrderBL = mock(IHUPPOrderBL.class);
 		ppCostCollectorDAO = mock(IPPCostCollectorDAO.class);
-		receiver = new ReceiveAsIssuedCoProductReceiver(
-				ppOrderBOMBL,
-				ppOrderBL,
-				huPPOrderBL,
-				mock(IHUPPOrderQtyBL.class),
-				mock(IHandlingUnitsBL.class),
-				mock(IHUAssignmentDAO.class),
-				mock(IProductBL.class),
-				mock(IUOMConversionBL.class),
-				mock(IUOMDAO.class),
-				ppCostCollectorDAO,
-				mock(ReceiveAsIssuedService.class));
+		Services.registerService(IPPOrderBOMBL.class, ppOrderBOMBL);
+		Services.registerService(IPPOrderBL.class, ppOrderBL);
+		Services.registerService(IHUPPOrderBL.class, huPPOrderBL);
+		Services.registerService(IHUPPOrderQtyBL.class, mock(IHUPPOrderQtyBL.class));
+		Services.registerService(IHandlingUnitsBL.class, mock(IHandlingUnitsBL.class));
+		Services.registerService(IHUAssignmentDAO.class, mock(IHUAssignmentDAO.class));
+		Services.registerService(IProductBL.class, mock(IProductBL.class));
+		Services.registerService(IUOMConversionBL.class, mock(IUOMConversionBL.class));
+		Services.registerService(IUOMDAO.class, mock(IUOMDAO.class));
+		Services.registerService(IPPCostCollectorDAO.class, ppCostCollectorDAO);
+		receiver = new ReceiveAsIssuedCoProductReceiver(mock(ReceiveAsIssuedService.class));
 	}
 
 	private static I_PP_Cost_Collector issue()

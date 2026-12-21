@@ -22,6 +22,7 @@
 
 package de.metas.handlingunits.pporder.api.impl;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSetMultimap;
@@ -57,6 +58,8 @@ import org.adempiere.exceptions.NoUOMConversionException;
 import org.adempiere.model.PlainContextAware;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.adempiere.util.lang.impl.TableRecordReferenceSet;
+import org.compiere.Adempiere;
+import org.compiere.SpringContextHolder;
 import org.compiere.util.TimeUtil;
 import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.CostCollectorType;
@@ -69,6 +72,7 @@ import org.eevolution.api.QtyCalculationsBOM;
 import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order;
 import org.eevolution.model.I_PP_Order_BOMLine;
+import org.springframework.stereotype.Component;
 
 import javax.annotation.Nullable;
 import java.util.Collection;
@@ -83,38 +87,30 @@ import java.util.Map;
  * <p>
  * Runs in the caller's (thread-inherited) transaction, so a failing receipt fails the issue.
  */
+@Component
 @RequiredArgsConstructor
 public class ReceiveAsIssuedCoProductReceiver
 {
-	@NonNull private final IPPOrderBOMBL ppOrderBOMBL;
-	@NonNull private final IPPOrderBL ppOrderBL;
-	@NonNull private final IHUPPOrderBL huPPOrderBL;
-	@NonNull private final IHUPPOrderQtyBL huPPOrderQtyBL;
-	@NonNull private final IHandlingUnitsBL handlingUnitsBL;
-	@NonNull private final IHUAssignmentDAO huAssignmentDAO;
-	@NonNull private final IProductBL productBL;
-	@NonNull private final IUOMConversionBL uomConversionBL;
-	@NonNull private final IUOMDAO uomDAO;
-	@NonNull private final IPPCostCollectorDAO ppCostCollectorDAO;
+	@NonNull private final IPPOrderBOMBL ppOrderBOMBL = Services.get(IPPOrderBOMBL.class);
+	@NonNull private final IPPOrderBL ppOrderBL = Services.get(IPPOrderBL.class);
+	@NonNull private final IHUPPOrderBL huPPOrderBL = Services.get(IHUPPOrderBL.class);
+	@NonNull private final IHUPPOrderQtyBL huPPOrderQtyBL = Services.get(IHUPPOrderQtyBL.class);
+	@NonNull private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
+	@NonNull private final IHUAssignmentDAO huAssignmentDAO = Services.get(IHUAssignmentDAO.class);
+	@NonNull private final IProductBL productBL = Services.get(IProductBL.class);
+	@NonNull private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
+	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
+	@NonNull private final IPPCostCollectorDAO ppCostCollectorDAO = Services.get(IPPCostCollectorDAO.class);
 	@NonNull private final ReceiveAsIssuedService receiveAsIssuedService;
 
-	/**
-	 * Only passes the looked-up services to the constructor.
-	 */
-	public static ReceiveAsIssuedCoProductReceiver newInstance()
+	@VisibleForTesting
+	public static ReceiveAsIssuedCoProductReceiver newInstanceForUnitTesting()
 	{
-		return new ReceiveAsIssuedCoProductReceiver(
-				Services.get(IPPOrderBOMBL.class),
-				Services.get(IPPOrderBL.class),
-				Services.get(IHUPPOrderBL.class),
-				Services.get(IHUPPOrderQtyBL.class),
-				Services.get(IHandlingUnitsBL.class),
-				Services.get(IHUAssignmentDAO.class),
-				Services.get(IProductBL.class),
-				Services.get(IUOMConversionBL.class),
-				Services.get(IUOMDAO.class),
-				Services.get(IPPCostCollectorDAO.class),
-				ReceiveAsIssuedService.newInstance());
+		Adempiere.assertUnitTestMode();
+		//noinspection DataFlowIssue
+		return SpringContextHolder.getBeanOrSupply(
+				ReceiveAsIssuedCoProductReceiver.class,
+				() -> new ReceiveAsIssuedCoProductReceiver(ReceiveAsIssuedService.newInstanceForUnitTesting()));
 	}
 
 	/**

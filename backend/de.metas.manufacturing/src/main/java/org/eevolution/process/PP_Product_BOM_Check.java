@@ -22,6 +22,7 @@ import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.util.lang.IAutoCloseable;
+import org.compiere.SpringContextHolder;
 import org.compiere.model.IQuery;
 import org.compiere.model.I_M_Product;
 import org.eevolution.api.IProductBOMBL;
@@ -52,7 +53,7 @@ public class PP_Product_BOM_Check extends JavaProcess implements IProcessPrecond
 	private final transient IProductBOMDAO productBOMDAO = Services.get(IProductBOMDAO.class);
 	private final transient IProductBL productBL = Services.get(IProductBL.class);
 	private final transient ITrxManager trxManager = Services.get(ITrxManager.class);
-	@NonNull private final transient ReceiveAsIssuedService receiveAsIssuedService = ReceiveAsIssuedService.newInstance();
+	@NonNull private final transient ReceiveAsIssuedService receiveAsIssuedService = SpringContextHolder.instance.getBean(ReceiveAsIssuedService.class);
 
 	@Param(parameterName = I_M_Product.COLUMNNAME_M_Product_Category_ID, mandatory = false)
 	private int p_M_Product_Category_ID;

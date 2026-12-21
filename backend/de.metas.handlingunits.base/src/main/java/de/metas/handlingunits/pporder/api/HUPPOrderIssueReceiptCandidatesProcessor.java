@@ -53,6 +53,7 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.model.PlainContextAware;
 import org.adempiere.warehouse.LocatorId;
 import org.adempiere.warehouse.api.IWarehouseDAO;
+import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_UOM;
 import org.compiere.util.TimeUtil;
 import org.eevolution.api.BOMComponentType;
@@ -127,6 +128,10 @@ public class HUPPOrderIssueReceiptCandidatesProcessor
 	private final transient IHUPPOrderQtyDAO huPPOrderQtyDAO = Services.get(IHUPPOrderQtyDAO.class);
 	private final transient IWarehouseDAO warehousesRepo = Services.get(IWarehouseDAO.class);
 	private final transient IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
+	/**
+	 * Lazy: this processor is no Spring bean (it is built by {@link #newInstance()}), and only an issue that is processed needs the receiver.
+	 */
+	@NonNull private final SpringContextHolder.Lazy<ReceiveAsIssuedCoProductReceiver> receiveAsIssuedCoProductReceiver = SpringContextHolder.instance.lazyBean(ReceiveAsIssuedCoProductReceiver.class);
 
 	private static final AdMessageKey MSG_ONLY_CLEARED_HUs_CAN_BE_ISSUED = AdMessageKey.of("OnlyClearedHUsCanBeIssued");
 
@@ -312,7 +317,7 @@ public class HUPPOrderIssueReceiptCandidatesProcessor
 			markProcessedAndSave(candidate, cc);
 
 			// Co-/by-product lines with issue method "Receive as issued": receive their share of this issue in the same transaction
-			ReceiveAsIssuedCoProductReceiver.newInstance().receiveForIssue(cc);
+			receiveAsIssuedCoProductReceiver.get().receiveForIssue(cc);
 
 			return cc;
 		}
