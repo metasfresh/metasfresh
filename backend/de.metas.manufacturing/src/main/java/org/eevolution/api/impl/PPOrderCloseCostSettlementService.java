@@ -57,7 +57,7 @@ public class PPOrderCloseCostSettlementService
 {
 	/**
 	 * Set (per thread) by {@link #runWithSettlementPostingErrorsTolerated(Runnable)}: a posting error while a close posts first does not refuse the close.
-	 * Named failure it prevents: an accounting error undoing the operator's picking or maturing step.
+	 * A posting error then does not fail the close; the order is closed without the distribution.
 	 */
 	private static final ThreadLocal<Boolean> postingErrorsTolerated = ThreadLocal.withInitial(() -> false);
 

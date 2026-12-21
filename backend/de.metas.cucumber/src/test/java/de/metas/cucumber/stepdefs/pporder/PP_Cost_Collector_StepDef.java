@@ -118,6 +118,44 @@ public class PP_Cost_Collector_StepDef
 	}
 
 	/**
+	 * Asserts the exact number of active {@code PP_Cost_Collector} rows of the given {@code CostCollectorType} of a production order whose
+	 * {@code DocStatus} is Completed (CO) or Closed (CL). Use it for "exactly one cost difference distribution": the step
+	 * {@code no PP_Cost_Collector of type ... exists for PP_Order ...} only covers zero, and the loader step
+	 * {@code PP_Cost_Collector are found} takes the first row only.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
+	 * </pre>
+	 *
+	 * @param ppOrderIdentifier     identifier of the production order
+	 * @param expectedCount         the expected number of rows
+	 * @param costCollectorTypeName {@link CostCollectorType} enum name
+	 */
+	@And("^PP_Order (.*) has (\\d+) completed or closed PP_Cost_Collector of type (.*)$")
+	public void ppOrder_has_n_completed_or_closed_PP_Cost_Collectors_of_type(
+			@NonNull final String ppOrderIdentifier,
+			final int expectedCount,
+			@NonNull final String costCollectorTypeName)
+	{
+		final I_PP_Order ppOrder = ppOrderTable.get(ppOrderIdentifier);
+		final CostCollectorType type = CostCollectorType.valueOf(costCollectorTypeName);
+
+		final int count = queryBL.createQueryBuilder(I_PP_Cost_Collector.class)
+				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_PP_Order_ID, ppOrder.getPP_Order_ID())
+				.addEqualsFilter(COLUMNNAME_CostCollectorType, type.getCode())
+				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_IsActive, true)
+				.addInArrayFilter(COLUMNNAME_DocStatus, X_PP_Cost_Collector.DOCSTATUS_Completed, X_PP_Cost_Collector.DOCSTATUS_Closed)
+				.create()
+				.count();
+
+		assertThat(count)
+				.as("number of completed or closed PP_Cost_Collector of type %s for PP_Order %s (PP_Order_ID=%s)", type, ppOrderIdentifier, ppOrder.getPP_Order_ID())
+				.isEqualTo(expectedCount);
+	}
+
+	/**
 	 * Loads PP_Cost_Collector records from the database by matching the given DataTable rows,
 	 * with a timeout to account for asynchronous cost collector creation.
 	 *

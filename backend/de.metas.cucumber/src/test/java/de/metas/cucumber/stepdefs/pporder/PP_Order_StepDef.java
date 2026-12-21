@@ -23,6 +23,7 @@
 package de.metas.cucumber.stepdefs.pporder;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Ordering;
 import de.metas.bpartner.BPartnerId;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
@@ -54,6 +55,7 @@ import de.metas.externalsystem.model.I_ExternalSystem_Config_LeichMehl;
 import de.metas.handlingunits.HUPIItemProductId;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_PP_Order_Qty;
+import de.metas.handlingunits.pporder.api.HUPPOrderIssueReceiptCandidatesProcessor;
 import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.IMsgBL;
@@ -84,6 +86,7 @@ import org.adempiere.mm.attributes.AttributeSetInstanceId;
 import org.adempiere.mm.attributes.keys.AttributesKeys;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.util.lang.impl.TableRecordReference;
+import org.adempiere.warehouse.LocatorId;
 import org.adempiere.warehouse.WarehouseId;
 import org.assertj.core.api.SoftAssertions;
 import org.compiere.SpringContextHolder;
@@ -118,6 +121,7 @@ import java.util.function.Supplier;
 import static de.metas.cucumber.stepdefs.StepDefConstants.TABLECOLUMN_IDENTIFIER;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 /**
@@ -1067,5 +1071,95 @@ public class PP_Order_StepDef
 		assertThat(bomLine.getQtyDeliveredActual())
 				.as("PP_Order_BOMLine.QtyDeliveredActual of %s", bomLineIdentifier)
 				.isEqualByComparingTo(new BigDecimal(expectedQty));
+	}
+
+	/**
+	 * Processes the receipts and issues that were received or issued by hand but not processed yet, of an order whose planning status is already
+	 * Complete (the step {@code complete planning for PP_Order} cannot run a second time: "Already COMPLETE"). Use it to receive again after a cost collector was reversed.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And the not yet processed receipts and issues of PP_Order ppOrder are processed
+	 * </pre>
+	 */
+	@And("^the not yet processed receipts and issues of PP_Order (.*) are processed$")
+	public void process_pending_receipts_and_issues(@NonNull final String ppOrderIdentifier)
+	{
+		final I_PP_Order ppOrder = ppOrderTable.get(ppOrderIdentifier);
+
+		trxManager.runInThreadInheritedTrx(() -> HUPPOrderIssueReceiptCandidatesProcessor.newInstance()
+				.setCandidatesToProcessByPPOrderId(PPOrderId.ofRepoId(ppOrder.getPP_Order_ID()))
+				.process());
+	}
+
+	/**
+	 * In one transaction: issues the whole handling unit to the BOM line, receives the given quantity of the finished good (virtual HU, into the order's locator)
+	 * and closes the order through {@link IPPOrderBL#closeOrder(PPOrderId)}.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * When the HU inputHU is issued to PP_Order_BOMLine inputBomLine, the order ppOrder receives 3 PCE and is closed in one transaction
+	 * </pre>
+	 *
+	 * @param quantityAndUom the quantity of the finished good and its UOM ({@code X12DE355}), e.g. {@code 3 PCE}
+	 */
+	@And("^the HU (.*) is issued to PP_Order_BOMLine (.*), the order (.*) receives (.*) and is closed in one transaction$")
+	public void issue_receive_and_close_in_one_trx(
+			@NonNull final String huIdentifier,
+			@NonNull final String bomLineIdentifier,
+			@NonNull final String orderIdentifier,
+			@NonNull final String quantityAndUom)
+	{
+		final I_M_HU hu = huTable.get(huIdentifier);
+		final I_PP_Order_BOMLine bomLine = ppOrderBomLineTable.get(bomLineIdentifier);
+		final I_PP_Order ppOrder = ppOrderTable.get(orderIdentifier);
+		final PPOrderId ppOrderId = PPOrderId.ofRepoId(ppOrder.getPP_Order_ID());
+		final Quantity qtyToReceive = DataTableRow.singleRow(ImmutableMap.of("Qty", quantityAndUom)).getAsQuantity("Qty", null, uomDAO::getByX12DE355);
+		final LocatorId locatorId = LocatorId.ofRepoId(ppOrder.getM_Warehouse_ID(), ppOrder.getM_Locator_ID());
+
+		trxManager.runInThreadInheritedTrx(() -> {
+			huPPOrderBL.createIssueProducer(ppOrderId)
+					.considerIssueMethodForQtyToIssueCalculation(false)
+					.targetOrderBOMLine(bomLine)
+					.createIssue(hu);
+
+			huPPOrderBL.receivingMainProduct(ppOrderId)
+					.locatorId(locatorId)
+					.receiveVHU(qtyToReceive);
+
+			// the receipt and the issue are processed in this transaction, as the picking and the maturing code do: the cost collectors are created, but not posted yet
+			HUPPOrderIssueReceiptCandidatesProcessor.newInstance()
+					.setCandidatesToProcessByPPOrderId(ppOrderId)
+					.process();
+
+			ppOrderService.closeOrder(ppOrderId);
+		});
+	}
+
+	/**
+	 * Asserts that the document action Close of the order is refused and that the refusal names the given {@code AD_Message.Value} (the line {@code AD_Message: <value>} of the
+	 * exception message): a posting error of the co-product cost distribution has no {@code AD_Message.ErrorCode}. Without the message the step would also pass when the close
+	 * failed for an unrelated reason.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And closing the manufacturing order identified by ppOrder fails with AD_Message de.metas.manufacturing.CoProductCostDistributionPercentSum_ExceedsMax
+	 * </pre>
+	 */
+	@And("^closing the manufacturing order identified by (.*) fails with AD_Message (.*)$")
+	public void closing_fails_with_AD_Message(
+			@NonNull final String orderIdentifier,
+			@NonNull final String expectedAdMessage)
+	{
+		final I_PP_Order ppOrder = ppOrderTable.get(orderIdentifier);
+		ppOrder.setDocAction(IDocument.ACTION_Close);
+
+		// the exception message lists the parameter "AD_Message: <AD_Message.Value>" in every language
+		assertThatThrownBy(() -> documentBL.processEx(ppOrder, IDocument.ACTION_Close, IDocument.STATUS_Closed))
+				.as("closing PP_Order %s must be refused", orderIdentifier)
+				.hasMessageContaining("AD_Message: " + expectedAdMessage);
 	}
 }

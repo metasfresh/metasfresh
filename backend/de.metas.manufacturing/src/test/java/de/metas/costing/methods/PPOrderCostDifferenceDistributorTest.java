@@ -107,6 +107,7 @@ public class PPOrderCostDifferenceDistributorTest
 	private final ClientId orderClientId = ClientId.ofRepoId(1);
 	private final OrgId orderOrgId = OrgId.ofRepoId(0);
 	private ProductId finishedGoodId;
+	private IPPOrderCostBL ppOrderCostBL;
 
 	@BeforeEach
 	public void beforeEach()
@@ -114,6 +115,7 @@ public class PPOrderCostDifferenceDistributorTest
 		AdempiereTestHelper.get().init();
 		Env.setClientId(Env.getCtx(), orderClientId);
 		Env.setOrgId(Env.getCtx(), orderOrgId);
+		ppOrderCostBL = Services.get(IPPOrderCostBL.class);
 
 		uomEach = BusinessTestHelper.createUomEach();
 		uomEachId = UomId.ofRepoId(uomEach.getC_UOM_ID());
@@ -409,6 +411,7 @@ public class PPOrderCostDifferenceDistributorTest
 			@NonNull final String coProductPostCalculationAmt,
 			@NonNull final String coProductAccumulatedAmt)
 	{
+		// looked up here, not in a field: the DAO is the one registered by givenDistributor, and registering replaces it only while nothing has used it yet
 		final AcctSchemaId orderAcctSchemaId = Services.get(IAcctSchemaDAO.class).getByClientAndOrg(orderClientId, orderOrgId).getId();
 		final CostElementId costElementId = CostElementId.ofRepoId(materialCostElement.getM_CostElement_ID());
 		final ProductId componentProductId = BusinessTestHelper.createProductId("component", uomEach);
@@ -419,7 +422,7 @@ public class PPOrderCostDifferenceDistributorTest
 		costs.add(orderCost(PPOrderCostTrxType.MainProduct, finishedGoodId, orderAcctSchemaId, costElementId, mainPostCalculationAmt, mainAccumulatedAmt));
 		costs.add(orderCost(PPOrderCostTrxType.CoProduct, coProductId, orderAcctSchemaId, costElementId, coProductPostCalculationAmt, coProductAccumulatedAmt));
 
-		Services.get(IPPOrderCostBL.class).save(PPOrderCosts.builder()
+		ppOrderCostBL.save(PPOrderCosts.builder()
 				.orderId(ppOrderId)
 				.costs(costs.build())
 				.build());

@@ -231,6 +231,9 @@ Feature: Maturing scenarios
   @from:cucumber
 @allure.label.epic:E0160_Manufacturing_Execution
 @allure.label.feature:F8031_Manufacturing_Workflows
+@allure.label.feature:F1500_Costing
+@allure.label.feature:F8044_MobileUI_Manufacturing_Automatic_Receipt_of_Packaging_Items
+@allure.label.feature:F8034_Manufacturing_Workflow_Activity_Material_Receipt
 @F8031
   @Id:S34660_maturing_distributes
   Scenario: Maturing distributes the cost remainder (CHF) of the matured good before the maturing order is closed - raw good at 5 CHF, matured good at 3 CHF
@@ -319,6 +322,9 @@ Feature: Maturing scenarios
   @from:cucumber
 @allure.label.epic:E0160_Manufacturing_Execution
 @allure.label.feature:F8031_Manufacturing_Workflows
+@allure.label.feature:F1500_Costing
+@allure.label.feature:F8044_MobileUI_Manufacturing_Automatic_Receipt_of_Packaging_Items
+@allure.label.feature:F8034_Manufacturing_Workflow_Activity_Material_Receipt
 @F8031
   @Id:S34660_postingError_maturing_closesWithoutDistribution
   Scenario: A posting error before the close does not undo the maturing: the maturing order is closed without a cost difference distribution
