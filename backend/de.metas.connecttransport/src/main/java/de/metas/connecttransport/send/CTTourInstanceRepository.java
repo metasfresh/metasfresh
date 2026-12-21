@@ -54,6 +54,15 @@ public class CTTourInstanceRepository
 		return Optional.ofNullable(TourId.ofRepoIdOrNull(sysConfigBL.getIntValue(getRunTourSysConfigName(tourType), -1)));
 	}
 
+	/** @return {@code true} if an active run tour is configured for the tour type: a run of that type can be sent */
+	public boolean isRunTourConfigured(@NonNull final CTTourType tourType)
+	{
+		return getRunTourId(tourType)
+				.map(this::getTourByIdOrNull)
+				.filter(I_M_Tour::isActive)
+				.isPresent();
+	}
+
 	/** @return the tour type whose run tour the given tour is; empty for every other tour, whatever its {@code TourType} */
 	public Optional<CTTourType> getRunTourType(@NonNull final TourId tourId)
 	{

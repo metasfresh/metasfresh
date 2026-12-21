@@ -14,7 +14,7 @@ import java.util.List;
 
 /**
  * What the {@code CT_SendIfDue} scheduler does at every tick: for every Connect-Transport shipper, checks the final-send deadline, reports a shipper without order cut-off time
- * ({@link CTUnscheduledShipperMonitor}) and
+ * ({@link CTUnscheduledShipperMonitor}), reports a tour type without configured run tour ({@link CTRunTourConfigMonitor}) and
  * collects the sends that are due at the given time; then sends all of them in one upload file ({@link CTSendService#sendInOneFile}). A
  * failure of one shipper (its due sends cannot be determined, its deadline check fails) or of one send is logged and counted; the other
  * shippers and sends still go out.
@@ -29,6 +29,7 @@ public class CTSendScheduler
 	@NonNull private final CTSendService sendService;
 	@NonNull private final CTFinalSendDeadlineMonitor deadlineMonitor;
 	@NonNull private final CTUnscheduledShipperMonitor unscheduledShipperMonitor;
+	@NonNull private final CTRunTourConfigMonitor runTourConfigMonitor;
 
 	public CTSendDueResult sendDue(@NonNull final Instant now)
 	{
@@ -67,6 +68,16 @@ public class CTSendScheduler
 			{
 				failedCount++;
 				log.error("Failed to check whether shipperId={} is scheduled; continuing", shipperId.getRepoId(), ex);
+			}
+
+			try
+			{
+				runTourConfigMonitor.notifyIfRunTourNotConfigured(shipperId, now);
+			}
+			catch (final Exception ex)
+			{
+				failedCount++;
+				log.error("Failed to check the run tour configuration for shipperId={}; continuing", shipperId.getRepoId(), ex);
 			}
 		}
 

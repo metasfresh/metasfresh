@@ -1,6 +1,7 @@
 package de.metas.connecttransport.send;
 
 import de.metas.bpartner.BPartnerLocationId;
+import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_TourVersion;
 import de.metas.tourplanning.model.I_M_TourVersionLine;
@@ -38,7 +39,7 @@ public class CTTourMasterDeliveryDayFilterTest
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
-		filter = new CTTourMasterDeliveryDayFilter(new CTMasterDataRepository());
+		filter = new CTTourMasterDeliveryDayFilter(new CTMasterDataRepository(), new CTTourInstanceRepository());
 		location = location();
 		assertThat(MONDAY.getDayOfWeek()).isEqualTo(DayOfWeek.MONDAY);
 	}
@@ -185,6 +186,18 @@ public class CTTourMasterDeliveryDayFilterTest
 
 		assertThat(tourTypes(MONDAY)).containsExactlyInAnyOrder(NIGHT, DAY);
 		assertThat(decide(DAY, MONDAY)).isEqualTo(CTTourDayDecision.NOT_TODAY);
+	}
+
+	/** A run tour (sysconfig RunTourId) is not a customer tour, even with a TourType and a version line for the address. */
+	@Test
+	public void runTour_isNoCandidateTour()
+	{
+		final I_M_Tour runTour = tour(NIGHT);
+		line(weeklyVersion(runTour, VALID_SINCE_EVER, DayOfWeek.MONDAY), location);
+		CTRunTourTestHelper.configureRunTour(NIGHT, runTour);
+
+		assertThat(tourTypes(MONDAY)).isEmpty();
+		assertThat(decide(NIGHT, MONDAY)).isEqualTo(CTTourDayDecision.NO_TOUR_OF_TYPE);
 	}
 
 	@Test

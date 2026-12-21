@@ -152,7 +152,7 @@ public class CTSendServiceTest
 				new ShipperTransportationDocSubTypeGuard());
 
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository());
-		final CTScheduleSelector selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(new CTMasterDataRepository()), new CTTourMasterDeliveryDayFilter(new CTMasterDataRepository()), planningEnsurer, new CTMasterDataRepository());
+		final CTScheduleSelector selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(new CTMasterDataRepository()), new CTTourMasterDeliveryDayFilter(new CTMasterDataRepository(), new CTTourInstanceRepository()), planningEnsurer, new CTMasterDataRepository());
 		invoker = new StubInvoker();
 		notifier = Mockito.mock(CTNotifier.class);
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
@@ -1665,7 +1665,7 @@ public class CTSendServiceTest
 	{
 		final ScheduleBuilder s = schedule().orderNo("ORD-X");
 		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
-		final CTScheduleSelector failingSelector = Mockito.spy(new CTScheduleSelector(new CTShipperShippingTypeFilter(new CTMasterDataRepository()), new CTTourMasterDeliveryDayFilter(new CTMasterDataRepository()), new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), new CTMasterDataRepository()));
+		final CTScheduleSelector failingSelector = Mockito.spy(new CTScheduleSelector(new CTShipperShippingTypeFilter(new CTMasterDataRepository()), new CTTourMasterDeliveryDayFilter(new CTMasterDataRepository(), new CTTourInstanceRepository()), new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), new CTMasterDataRepository()));
 		Mockito.doThrow(new AdempiereException("master data gone")).when(failingSelector).getLines(ArgumentMatchers.any(), ArgumentMatchers.any());
 		final CTSendService failingService = new CTSendService(failingSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(new CTMasterDataRepository(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder());
 

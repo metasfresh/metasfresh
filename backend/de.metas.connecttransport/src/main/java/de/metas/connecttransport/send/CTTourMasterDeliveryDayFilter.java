@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -31,7 +32,7 @@ import java.util.Set;
 /**
  * Delivery weekdays and run type of delivery addresses from the tour master: the customer tours ({@code M_Tour} with a {@code TourType}),
  * their versions ({@code M_TourVersion}: weekdays, frequency, {@code ValidFrom}) and the addresses on them ({@code M_TourVersionLine}).
- * Only active tours, versions and lines count; per tour, the version valid on the tour day (the latest {@code ValidFrom} not after it).
+ * Only active tours, versions and lines count, and not the two Connect-Transport run tours ({@link CTTourInstanceRepository#getRunTourId}); per tour, the version valid on the tour day (the latest {@code ValidFrom} not after it).
  * No {@code M_DeliveryDay} is needed (the process "Liefertage generieren" need not run).
  */
 @Component
@@ -39,6 +40,7 @@ import java.util.Set;
 public class CTTourMasterDeliveryDayFilter
 {
 	@NonNull private final CTMasterDataRepository masterDataRepository;
+	@NonNull private final CTTourInstanceRepository tourInstanceRepository;
 
 	/**
 	 * Loads the tour master of the given addresses with one query per table.
@@ -59,9 +61,20 @@ public class CTTourMasterDeliveryDayFilter
 				lines.stream().map(I_M_TourVersionLine::getM_TourVersion_ID).collect(ImmutableSet.toImmutableSet()));
 		final ImmutableSet<TourId> tourIds = linesVersions.stream().map(version -> TourId.ofRepoId(version.getM_Tour_ID())).collect(ImmutableSet.toImmutableSet());
 
+		// the run tours (sysconfig RunTourId) carry the runs' tour instances; they are no customer tours, whatever their versions
+		final ImmutableSet<TourId> runTourIds = Arrays.stream(CTTourType.values())
+				.map(tourInstanceRepository::getRunTourId)
+				.filter(Optional::isPresent)
+				.map(Optional::get)
+				.collect(ImmutableSet.toImmutableSet());
+
 		final Map<TourId, CTTourType> tourTypes = new HashMap<>();
 		for (final I_M_Tour tour : masterDataRepository.getActiveToursByIds(tourIds))
 		{
+			if (runTourIds.contains(TourId.ofRepoId(tour.getM_Tour_ID())))
+			{
+				continue;
+			}
 			final String tourType = StringUtils.trimBlankToNull(tour.getTourType());
 			if (tourType != null)
 			{

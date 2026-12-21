@@ -129,7 +129,9 @@ public class CTScheduleSelector
 				unsupportedTourFrequency.add(scheduleId);
 				continue;
 			}
-			// SCHEDULED, or NO_TOUR_OF_TYPE: only reached with the order's own tour type, which is sent
+			// SCHEDULED, or NO_TOUR_OF_TYPE: only reached with the order's own tour type, and deliberately sent (decided 2026-12-21): the
+			// order's TourType is the dispatcher's explicit routing of this order, typically to the other tour type than the address's tours;
+			// holding it back would make the override useless. Pinned by CTScheduleSelectorTest#orderTourType_addressOnNoTourOfThatType_*
 
 			final Optional<CTScheduleLine> line = toLine(schedule, scheduleId, locationId, dueSend, masterData);
 			if (line.isPresent())

@@ -3,6 +3,8 @@ package de.metas.connecttransport.notify;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
+import de.metas.connecttransport.send.CTTourInstanceRepository;
+import de.metas.connecttransport.send.CTTourType;
 import de.metas.error.IErrorManager;
 import de.metas.error.IssueCreateRequest;
 import de.metas.i18n.AdMessageKey;
@@ -78,6 +80,13 @@ public class CTNotifier
 	{
 		report("Connect-Transport shipper " + shipperName + " has no order cut-off time: its orders are not transmitted to Connect-Transport", null,
 				MSG_ShipperWithoutOrderCutOffTime, shipperName);
+	}
+
+	/** @param sysConfigName the system configuration that names the run tour of the tour type */
+	public void notifyRunTourNotConfigured(@NonNull final CTTourType tourType, @NonNull final String sysConfigName)
+	{
+		report("No active Connect-Transport run tour is configured for the tour type " + tourType.getCode() + " (system configuration " + sysConfigName + "): its runs are not sent", null,
+				CTTourInstanceRepository.MSG_NoTourForTourType, tourType.getCode(), sysConfigName);
 	}
 
 	public void notifyFinalSendDeadlinePassed(@NonNull final CTDueSend run)
