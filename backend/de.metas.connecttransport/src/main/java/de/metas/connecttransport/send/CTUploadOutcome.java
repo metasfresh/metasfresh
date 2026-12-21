@@ -119,7 +119,8 @@ public class CTUploadOutcome
 
 	private static void collectFailedSteps(@NonNull final JsonNode node, @NonNull final ImmutableList.Builder<FailedStep> steps)
 	{
-		if (node.isObject() && text(node, "error") != null)
+		// a failing step has an `error`; the step of a tour with too many stops carries the `code` MAX_TOUR_STOPS_EXCEEDED (spec 2.2), a working one only returncode and message
+		if (node.isObject() && (text(node, "error") != null || text(node, "code") != null))
 		{
 			final String returnCode = text(node, "returncode");
 			final String code = text(node, "code");
@@ -127,7 +128,7 @@ public class CTUploadOutcome
 					.orderKey(text(node, "order_key"))
 					.tourRef(text(node, "tour_ref"))
 					.code(returnCode != null && code != null ? returnCode + "/" + code : (returnCode != null ? returnCode : code))
-					.error(text(node, "error"))
+					.error(text(node, "error") != null ? text(node, "error") : code)
 					.build());
 			return;
 		}

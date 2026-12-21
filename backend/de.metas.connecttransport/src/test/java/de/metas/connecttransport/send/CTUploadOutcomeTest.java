@@ -192,4 +192,32 @@ public class CTUploadOutcomeTest
 
 		assertThat(outcome.getReason().length()).isLessThanOrEqualTo(CTUploadOutcome.MAX_TEXT_LENGTH);
 	}
+
+	/** The step of the spec's DELETE example (excerpt of spec 2.2, "Fehler beim Import"): tour_ref, order_key, a numeric returncode and an error text. */
+	@Test
+	public void specStepExample_unknownStop1302()
+	{
+		final String body = "{\"status\":\"500 Internal Server Error\",\"reason\":\"Import failed\",\"data\":{},\"result\":[[{\"tour_ref\":\"Tour 1\",\"returncode\":0,\"message\":\"Der Auftrag wurde angelegt\"}],"
+				+ "[{\"tour_ref\":\"A_M0999\",\"order_key\":\"A_M0999\",\"returncode\":1302,\"error\":\"Der Auftrag wurde nicht gefunden\"}]]}";
+
+		final CTUploadOutcome outcome = CTUploadOutcome.parse(http(500, body));
+
+		assertThat(outcome.getKind()).isEqualTo(CTUploadOutcome.Kind.PARTLY_IMPORTED);
+		assertThat(outcome.getFailedSteps()).hasSize(1);
+		assertThat(outcome.describeFailedSteps()).isEqualTo("M0999 (1302): Der Auftrag wurde nicht gefunden");
+	}
+
+	/** Spec 2.2: the step of a tour that would exceed 2,500 stops carries {@code code = MAX_TOUR_STOPS_EXCEEDED}; the spec does not say it also carries an {@code error}. */
+	@Test
+	public void specStepExample_tourWithTooManyStops_codeWithoutError()
+	{
+		final String body = "{\"status\":\"500 Internal Server Error\",\"reason\":\"Import failed\",\"result\":[[{\"tour_ref\":\"Tour 7\",\"code\":\"MAX_TOUR_STOPS_EXCEEDED\"}],"
+				+ "[{\"tour_ref\":\"Tour 8\",\"returncode\":0,\"message\":\"Der Auftrag wurde angelegt\"}]]}";
+
+		final CTUploadOutcome outcome = CTUploadOutcome.parse(http(500, body));
+
+		assertThat(outcome.getFailedSteps()).hasSize(1);
+		assertThat(outcome.getFailedSteps().get(0).getTourRef()).isEqualTo("Tour 7");
+		assertThat(outcome.describeFailedSteps()).contains("Tour 7").contains("MAX_TOUR_STOPS_EXCEEDED");
+	}
 }
