@@ -3164,6 +3164,44 @@ public class CiiMapperTest
 				"3.84", "1", "3.84");
 	}
 
+	/** (d) negative price x qty != 1 (qty 2 x price -5.00): both negated together, BT-131 stays qty x price = -10.00. */
+	@Test
+	void br27_negativePrice_qtyNotOne_negatesBothAndKeepsLineTotal() throws Exception
+	{
+		assertLineBt146Bt129Bt131(new BigDecimal("-5.00"), new BigDecimal("2"), new BigDecimal("-10.00"),
+				"5.00", "-2", "-10.00");
+	}
+
+	/** (e) two negative-price lines in one invoice are each flipped independently; the document total stays the sum of the stored line totals. */
+	@Test
+	void br27_twoNegativePriceLines_eachFlippedIndependently() throws Exception
+	{
+		assertLinesBt146Bt129Bt131(
+				new LineCase("-5.00", "2", "-10.00", "5.00", "-2", "-10.00"),
+				new LineCase("-3.84", "1", "-3.84", "3.84", "-1", "-3.84"));
+	}
+
+	private static final class LineCase
+	{
+		final BigDecimal priceActual;
+		final BigDecimal qtyInvoiced;
+		final BigDecimal lineNetAmt;
+		final String expectedBt146;
+		final String expectedBt129;
+		final String expectedBt131;
+
+		LineCase(final String priceActual, final String qtyInvoiced, final String lineNetAmt,
+				final String expectedBt146, final String expectedBt129, final String expectedBt131)
+		{
+			this.priceActual = new BigDecimal(priceActual);
+			this.qtyInvoiced = new BigDecimal(qtyInvoiced);
+			this.lineNetAmt = new BigDecimal(lineNetAmt);
+			this.expectedBt146 = expectedBt146;
+			this.expectedBt129 = expectedBt129;
+			this.expectedBt131 = expectedBt131;
+		}
+	}
+
 	private void assertLineBt146Bt129Bt131(
 			@NonNull final BigDecimal priceActual,
 			@NonNull final BigDecimal qtyInvoiced,
@@ -3172,6 +3210,13 @@ public class CiiMapperTest
 			@NonNull final String expectedBt129,
 			@NonNull final String expectedBt131) throws Exception
 	{
+		assertLinesBt146Bt129Bt131(new LineCase(priceActual.toPlainString(), qtyInvoiced.toPlainString(), lineNetAmt.toPlainString(),
+				expectedBt146, expectedBt129, expectedBt131));
+	}
+
+	private void assertLinesBt146Bt129Bt131(@NonNull final LineCase... cases) throws Exception
+	{
+		final BigDecimal totalNetAmt = java.util.Arrays.stream(cases).map(c -> c.lineNetAmt).reduce(BigDecimal.ZERO, BigDecimal::add);
 		final I_AD_Org org = newInstance(I_AD_Org.class);
 		saveRecord(org);
 		final I_C_Country sellerCountry = newInstance(I_C_Country.class);
@@ -3226,8 +3271,8 @@ public class CiiMapperTest
 		invoice.setC_BPartner_ID(buyerBP.getC_BPartner_ID());
 		invoice.setC_BPartner_Location_ID(buyerBPLoc.getC_BPartner_Location_ID());
 		invoice.setIsTaxIncluded(false);
-		invoice.setTotalLines(lineNetAmt);
-		invoice.setGrandTotal(lineNetAmt);
+		invoice.setTotalLines(totalNetAmt);
+		invoice.setGrandTotal(totalNetAmt);
 		saveRecord(invoice);
 
 		final I_C_UOM uom = newInstance(I_C_UOM.class);
@@ -3253,35 +3298,47 @@ public class CiiMapperTest
 		invoiceTax.setC_Invoice_ID(invoice.getC_Invoice_ID());
 		invoiceTax.setC_Tax_ID(tax.getC_Tax_ID());
 		invoiceTax.setIsTaxIncluded(false);
-		invoiceTax.setTaxBaseAmt(lineNetAmt);
-		invoiceTax.setTaxAmt(lineNetAmt.multiply(new BigDecimal("0.19")).setScale(2, RoundingMode.HALF_UP));
+		invoiceTax.setTaxBaseAmt(totalNetAmt);
+		invoiceTax.setTaxAmt(totalNetAmt.multiply(new BigDecimal("0.19")).setScale(2, RoundingMode.HALF_UP));
 		saveRecord(invoiceTax);
 
-		final I_C_InvoiceLine line = newInstance(I_C_InvoiceLine.class);
-		line.setC_Invoice_ID(invoice.getC_Invoice_ID());
-		line.setLine(10);
-		line.setM_Product_ID(product.getM_Product_ID());
-		line.setC_UOM_ID(uom.getC_UOM_ID());
-		line.setC_Tax_ID(tax.getC_Tax_ID());
-		line.setQtyInvoiced(qtyInvoiced);
-		line.setPriceActual(priceActual);
-		line.setLineNetAmt(lineNetAmt);
-		saveRecord(line);
+		for (int i = 0; i < cases.length; i++)
+		{
+			final I_C_InvoiceLine line = newInstance(I_C_InvoiceLine.class);
+			line.setC_Invoice_ID(invoice.getC_Invoice_ID());
+			line.setLine((i + 1) * 10);
+			line.setM_Product_ID(product.getM_Product_ID());
+			line.setC_UOM_ID(uom.getC_UOM_ID());
+			line.setC_Tax_ID(tax.getC_Tax_ID());
+			line.setQtyInvoiced(cases[i].qtyInvoiced);
+			line.setPriceActual(cases[i].priceActual);
+			line.setLineNetAmt(cases[i].lineNetAmt);
+			saveRecord(line);
+		}
 
 		final EInvoiceRecipientConfig recipientConfig = EInvoiceRecipientConfig.builder()
 				.format(EInvoiceFormat.ZUGFeRD)
 				.build();
 		final XmlAssert xmlAssert = toXmlAssert(new CiiMapper().map(invoice, recipientConfig));
 
-		final String lineBase = "//rsm:CrossIndustryInvoice/rsm:SupplyChainTradeTransaction"
-				+ "/ram:IncludedSupplyChainTradeLineItem[1]";
-		xmlAssert.valueByXPath(lineBase + "/ram:SpecifiedLineTradeAgreement/ram:NetPriceProductTradePrice/ram:ChargeAmount")
-				.isEqualTo(expectedBt146);
-		xmlAssert.valueByXPath(lineBase + "/ram:SpecifiedLineTradeDelivery/ram:BilledQuantity")
-				.isEqualTo(expectedBt129);
-		xmlAssert.valueByXPath(lineBase + "/ram:SpecifiedLineTradeSettlement"
-						+ "/ram:SpecifiedTradeSettlementLineMonetarySummation/ram:LineTotalAmount")
-				.isEqualTo(expectedBt131);
+		for (int i = 0; i < cases.length; i++)
+		{
+			final String lineBase = "//rsm:CrossIndustryInvoice/rsm:SupplyChainTradeTransaction"
+					+ "/ram:IncludedSupplyChainTradeLineItem[" + (i + 1) + "]";
+			xmlAssert.valueByXPath(lineBase + "/ram:SpecifiedLineTradeAgreement/ram:NetPriceProductTradePrice/ram:ChargeAmount")
+					.isEqualTo(cases[i].expectedBt146);
+			xmlAssert.valueByXPath(lineBase + "/ram:SpecifiedLineTradeDelivery/ram:BilledQuantity")
+					.isEqualTo(cases[i].expectedBt129);
+			xmlAssert.valueByXPath(lineBase + "/ram:SpecifiedLineTradeSettlement"
+							+ "/ram:SpecifiedTradeSettlementLineMonetarySummation/ram:LineTotalAmount")
+					.isEqualTo(cases[i].expectedBt131);
+		}
+		if (cases.length > 1)
+		{
+			xmlAssert.valueByXPath("//rsm:CrossIndustryInvoice/rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement"
+							+ "/ram:SpecifiedTradeSettlementHeaderMonetarySummation/ram:LineTotalAmount")
+					.isEqualTo(totalNetAmt.toPlainString());
+		}
 	}
 
 	// ===== Shared helpers =====
