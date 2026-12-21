@@ -51,6 +51,7 @@ public class CTNotifier
 	public static final AdMessageKey MSG_UploadRejected = AdMessageKey.of("de.metas.connecttransport.UploadRejected");
 	public static final AdMessageKey MSG_UploadPartlyImported = AdMessageKey.of("de.metas.connecttransport.UploadPartlyImported");
 	public static final AdMessageKey MSG_UploadResultUnknown = AdMessageKey.of("de.metas.connecttransport.UploadResultUnknown");
+	public static final AdMessageKey MSG_UploadLateAnswer = AdMessageKey.of("de.metas.connecttransport.UploadLateAnswer");
 	public static final AdMessageKey MSG_FinalImported = AdMessageKey.of("de.metas.connecttransport.FinalImported");
 	public static final AdMessageKey MSG_FinalSendDeadlinePassed = AdMessageKey.of("de.metas.connecttransport.FinalSendDeadlinePassed");
 	public static final AdMessageKey MSG_WarehouseWithoutPlaceId = AdMessageKey.of("de.metas.connecttransport.WarehouseWithoutPlaceId");
@@ -101,11 +102,18 @@ public class CTNotifier
 				NotificationSeverity.Warning, MSG_UploadPartlyImported, send.getDocumentNo(), failedSteps);
 	}
 
-	/** No answer within the read timeout: counts as sent, the dispatcher checks the mail of Connect-Transport */
+	/** No answer within the read timeout: counts as sent, the dispatcher checks the state of the orders in Connect-Transport */
 	public void notifyUploadResultUnknown(@NonNull final I_CT_Send send)
 	{
 		report("Connect-Transport send " + send.getDocumentNo() + ": result unknown", TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()),
 				NotificationSeverity.Warning, MSG_UploadResultUnknown, send.getDocumentNo());
+	}
+
+	/** The answer of Connect-Transport came after the send was declared result unknown and was applied: {0} = send, {1} = what the answer says */
+	public void notifyUploadLateAnswer(@NonNull final I_CT_Send send, @NonNull final String summary)
+	{
+		report("Connect-Transport send " + send.getDocumentNo() + ": the answer came after the result was declared unknown: " + summary, TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()),
+				NotificationSeverity.Warning, MSG_UploadLateAnswer, send.getDocumentNo(), summary);
 	}
 
 	/** The final send of a run was imported (positive notice, no issue) */

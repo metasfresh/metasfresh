@@ -88,6 +88,50 @@ public class CTSendErrorListenerTest
 		assertThat(secondRetry.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
 	}
 
+	// ---------------------------------------------------------------- an answer that arrives after the send was marked "result unknown"
+
+	@Test
+	public void lateAnswer_importFailed_afterUnknown_isApplied_andTheDispatcherIsToldWhatFailed()
+	{
+		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_U, true);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(500, IMPORT_FAILED_BODY));
+
+		InterfaceWrapperHelper.refresh(send);
+		assertThat(send.getCT_SendStatus()).as("the answer is known now: sent, partly imported").isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
+		final ArgumentCaptor<String> summary = ArgumentCaptor.forClass(String.class);
+		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), summary.capture());
+		assertThat(summary.getValue()).contains("20261123-N-17-D-0-90001").contains("Unknown ORDER_KEY").contains("Tour 4");
+		Mockito.verify(notifier, Mockito.never()).notifyUploadPartlyImported(Mockito.any(), Mockito.any());
+	}
+
+	@Test
+	public void lateAnswer_rejected_afterUnknown_isApplied_withTheRunStillLocked()
+	{
+		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_U, true);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(400, "{\"reason\":\"Invalid token\"}"));
+
+		InterfaceWrapperHelper.refresh(send);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_R);
+		final ArgumentCaptor<String> summary = ArgumentCaptor.forClass(String.class);
+		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), summary.capture());
+		assertThat(summary.getValue()).contains("HTTP 400: Invalid token");
+	}
+
+	@Test
+	public void lateAnswer_unknownAgainOrTransport_afterUnknown_isIgnored()
+	{
+		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_U, true);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, TIMEOUT_ENVELOPE);
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, "connection reset");
+
+		InterfaceWrapperHelper.refresh(send);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_U);
+		Mockito.verifyZeroInteractions(notifier);
+	}
+
 	@Test
 	public void rejected4xx_noRetryNotifiesOnce()
 	{

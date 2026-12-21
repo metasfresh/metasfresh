@@ -81,4 +81,20 @@ public class CTSendSuccessListenerTest
 
 		Mockito.verify(notifier, Mockito.times(1)).notifyFinalImported(Mockito.any());
 	}
+
+	/** The answer "imported" arrives after the read timeout: the send is sent (S) and the dispatcher learns that the answer came. */
+	@Test
+	public void lateSuccess_afterUnknown_isApplied_andTheDispatcherIsTold()
+	{
+		final I_CT_Send send = newPendingSend(555, true);
+		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_U);
+		InterfaceWrapperHelper.saveRecord(send);
+
+		listener.onInvocationSuccess(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		InterfaceWrapperHelper.refresh(send);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
+		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), Mockito.contains("imported"));
+		Mockito.verify(notifier, Mockito.never()).notifyFinalImported(Mockito.any());
+	}
 }

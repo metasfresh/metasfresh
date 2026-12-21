@@ -376,11 +376,15 @@ public class CTSendService
 	}
 
 	/**
-	 * Marks every send of the upload file of the given send as errored ({@code E} + error message) and notifies the configured role once for
-	 * the file (naming its first errored send).
+	 * Applies the failure answer of an upload to every send of its file, by the class of the outcome ({@link CTUploadOutcome}): partly imported -> sent
+	 * ({@code S}, the run is locked); no answer in time -> result unknown ({@code U}); rejected for good (HTTP 4xx) -> {@code R}, not retried; rejected
+	 * (HTTP 5xx), transport error or a plain message (SFTP, file building) -> errored ({@code E}, retried). The dispatcher is notified once for the file
+	 * (naming its first marked send).
 	 * <p>
-	 * Only a pending send ({@code P}) moves to {@code E}: the same failure can be reported twice (synchronously and by the
-	 * external-system error callback), and a late error must not undo a success. Like {@link #markFileSuccess}, each send's status is re-read
+	 * Only a pending send ({@code P}) is marked: the same failure can be reported twice (synchronously and by the
+	 * external-system error callback), and a late error must not undo a success. The one exception is a real answer (partly imported or rejected) that
+	 * arrives after the send was marked result unknown ({@code U}): it is applied and the dispatcher is told that a late answer came
+	 * ({@link CTNotifier#notifyUploadLateAnswer}); a repeated "no answer" or a transport error leaves {@code U} alone. Like {@link #markFileSuccess}, each send's status is re-read
 	 * under its run's lock in a transaction of its own, so an error that races the success callback of the same send sees the committed success.
 	 * The notice goes out after those transactions committed. A send that cannot be marked does not stop the others of the file; the first such
 	 * failure is rethrown after the notice, the further ones are attached to it as suppressed.
@@ -392,18 +396,18 @@ public class CTSendService
 		{
 			case PARTLY_IMPORTED:
 				// imported except the failing steps: a successful send (locks the run), never retried
-				markFileSent(sendOfFile, X_CT_Send.CT_SENDSTATUS_S, outcome.toStoredMessage(), marked -> notifier.notifyUploadPartlyImported(marked.get(0), outcome));
+				markFileSent(sendOfFile, X_CT_Send.CT_SENDSTATUS_S, outcome.toStoredMessage(), "imported partly, failed: " + outcome.describeFailedSteps(), marked -> notifier.notifyUploadPartlyImported(marked.get(0), outcome));
 				return;
 			case UNKNOWN:
-				markFileSent(sendOfFile, X_CT_Send.CT_SENDSTATUS_U, null, marked -> notifier.notifyUploadResultUnknown(marked.get(0)));
+				markFileSent(sendOfFile, X_CT_Send.CT_SENDSTATUS_U, null, null, marked -> notifier.notifyUploadResultUnknown(marked.get(0)));
 				return;
 			case REJECTED_FINAL:
 				// nothing imported and a retry cannot change that (HTTP 4xx): status R, not retried (CTFinalSends)
-				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_R, outcome.toStoredMessage(), marked -> notifier.notifyUploadRejected(marked.get(0), outcome));
+				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_R, outcome.toStoredMessage(), lateRejection(outcome), marked -> notifier.notifyUploadRejected(marked.get(0), outcome));
 				return;
 			case REJECTED_RETRY:
 				// nothing imported (HTTP 5xx): failed, retried at every tick; the dispatcher is told about a failure that repeats once, not at every retry
-				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_E, outcome.toStoredMessage(), marked -> {
+				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_E, outcome.toStoredMessage(), lateRejection(outcome), marked -> {
 					if (!sendRepository.hasEarlierFailedSendWithMessage(sendOfFile, outcome.toStoredMessage()))
 					{
 						notifier.notifyUploadRejected(marked.get(0), outcome);
@@ -412,16 +416,29 @@ public class CTSendService
 				return;
 			default:
 				// transport error, or a plain message (SFTP, file building): failed, retried
-				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_E, errorMessage, marked -> notifier.notifyUploadFailed(marked.get(0)));
+				markFileFailed(sendOfFile, X_CT_Send.CT_SENDSTATUS_E, errorMessage, null, marked -> notifier.notifyUploadFailed(marked.get(0)));
 		}
 	}
 
+	/** What a rejection that arrives after the result was declared unknown tells the dispatcher */
+	@NonNull
+	private static String lateRejection(@NonNull final CTUploadOutcome outcome)
+	{
+		return "rejected, nothing was imported (the run stays locked as sent, send it again with the re-upload): " + outcome.toStoredMessage();
+	}
+
 	/** Marks every pending send of the file as failed ({@code E}: retried, {@code R}: rejected for good) with the given message; the notice gets the marked sends, after those transactions committed. */
-	private void markFileFailed(@NonNull final I_CT_Send sendOfFile, @NonNull final String status, @NonNull final String errorMsg, @NonNull final Consumer<List<I_CT_Send>> notice)
+	private void markFileFailed(
+			@NonNull final I_CT_Send sendOfFile,
+			@NonNull final String status,
+			@NonNull final String errorMsg,
+			@Nullable final String lateAnswerSummary,
+			@NonNull final Consumer<List<I_CT_Send>> notice)
 	{
 		final List<I_CT_Send> markedSends = new ArrayList<>();
+		final Set<Integer> lateSendIds = new LinkedHashSet<>();
 		final RuntimeException failure = forEachSendOfFile(sendOfFile, ctSendId -> {
-			final I_CT_Send markedSend = markSendError(ctSendId, status, errorMsg);
+			final I_CT_Send markedSend = markSendError(ctSendId, status, errorMsg, lateAnswerSummary != null, lateSendIds);
 			if (markedSend != null)
 			{
 				markedSends.add(markedSend);
@@ -429,10 +446,7 @@ public class CTSendService
 		});
 
 		sendRepository.refresh(sendOfFile);
-		if (!markedSends.isEmpty())
-		{
-			notice.accept(markedSends);
-		}
+		noticeOfMarkedSends(markedSends, lateSendIds, lateAnswerSummary, notice);
 		if (failure != null)
 		{
 			throw failure;
@@ -473,24 +487,72 @@ public class CTSendService
 
 	/** @return the send if it was pending and is now errored, else {@code null} */
 	@Nullable
-	private I_CT_Send markSendError(@NonNull final CTSendId ctSendId, @NonNull final String status, @NonNull final String errorMsg)
+	private I_CT_Send markSendError(
+			@NonNull final CTSendId ctSendId,
+			@NonNull final String status,
+			@NonNull final String errorMsg,
+			final boolean isLateAnswer,
+			@NonNull final Set<Integer> lateSendIds)
 	{
 		return trxManager.callInNewTrx(() -> {
 			final I_CT_Send send = sendRepository.getById(ctSendId);
 			// same lock order as the send and the success handling (tour instance first)
 			lockRunOf(send);
 			sendRepository.refresh(send);
-			if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
+			if (!isPendingOrAwaitingLateAnswer(send, isLateAnswer))
 			{
 				log.debug("CT_Send_ID={} is not pending (status={}): ignoring the error", ctSendId.getRepoId(), send.getCT_SendStatus());
 				return null;
 			}
 
-			send.setCT_SendStatus(status);
+			final boolean isLate = X_CT_Send.CT_SENDSTATUS_U.equals(send.getCT_SendStatus());
+			if (isLate)
+			{
+				lateSendIds.add(send.getCT_Send_ID());
+			}
+			// the run is already locked as sent: a late rejection is never retried, whatever its class
+			send.setCT_SendStatus(isLate ? X_CT_Send.CT_SENDSTATUS_R : status);
 			send.setErrorMsg(errorMsg);
 			sendRepository.save(send);
 			return send;
 		});
+	}
+
+	/** A pending send takes its answer; so does a send declared result unknown ({@code U}) when a real answer arrives late */
+	private static boolean isPendingOrAwaitingLateAnswer(@NonNull final I_CT_Send send, final boolean isLateAnswer)
+	{
+		return X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus())
+				|| (isLateAnswer && X_CT_Send.CT_SENDSTATUS_U.equals(send.getCT_SendStatus()));
+	}
+
+	/** A late answer has a notice of its own (once per file); the other marked sends get the regular one */
+	private void noticeOfMarkedSends(
+			@NonNull final List<I_CT_Send> markedSends,
+			@NonNull final Set<Integer> lateSendIds,
+			@Nullable final String lateAnswerSummary,
+			@NonNull final Consumer<List<I_CT_Send>> notice)
+	{
+		final List<I_CT_Send> regular = new ArrayList<>();
+		I_CT_Send firstLate = null;
+		for (final I_CT_Send send : markedSends)
+		{
+			if (!lateSendIds.contains(send.getCT_Send_ID()))
+			{
+				regular.add(send);
+			}
+			else if (firstLate == null)
+			{
+				firstLate = send;
+			}
+		}
+		if (!regular.isEmpty())
+		{
+			notice.accept(regular);
+		}
+		if (firstLate != null && lateAnswerSummary != null)
+		{
+			notifier.notifyUploadLateAnswer(firstLate, lateAnswerSummary);
+		}
 	}
 
 	private void lockRunOf(final I_CT_Send send)
@@ -505,7 +567,7 @@ public class CTSendService
 	 */
 	public void markFileSuccess(@NonNull final I_CT_Send sendOfFile)
 	{
-		markFileSent(sendOfFile, X_CT_Send.CT_SENDSTATUS_S, null, marked -> marked.stream()
+		markFileSent(sendOfFile, X_CT_Send.CT_SENDSTATUS_S, null, "imported", marked -> marked.stream()
 				.filter(I_CT_Send::isCT_Final)
 				.findFirst()
 				.ifPresent(notifier::notifyFinalImported));
@@ -519,21 +581,20 @@ public class CTSendService
 			@NonNull final I_CT_Send sendOfFile,
 			@NonNull final String status,
 			@Nullable final String errorMsg,
+			@Nullable final String lateAnswerSummary,
 			@NonNull final Consumer<List<I_CT_Send>> notice)
 	{
 		final List<I_CT_Send> markedSends = new ArrayList<>();
+		final Set<Integer> lateSendIds = new LinkedHashSet<>();
 		final RuntimeException failure = forEachSendOfFile(sendOfFile, ctSendId -> {
-			final I_CT_Send markedSend = markSendSent(ctSendId, status, errorMsg);
+			final I_CT_Send markedSend = markSendSent(ctSendId, status, errorMsg, lateAnswerSummary != null, lateSendIds);
 			if (markedSend != null)
 			{
 				markedSends.add(markedSend);
 			}
 		});
 		sendRepository.refresh(sendOfFile);
-		if (!markedSends.isEmpty())
-		{
-			notice.accept(markedSends);
-		}
+		noticeOfMarkedSends(markedSends, lateSendIds, lateAnswerSummary, notice);
 		if (failure != null)
 		{
 			throw failure;
@@ -546,12 +607,18 @@ public class CTSendService
 	 * is still empty (a re-upload, or a second final send that was pending at the same time, does not move it). An hourly send changes
 	 * nothing but its status.
 	 * <p>
-	 * Only a pending send ({@code P}) is acted upon: the callback can arrive twice, and a late answer must not undo an error.
+	 * Only a pending send ({@code P}) is acted upon: the callback can arrive twice, and a late answer must not undo an error. A send declared result
+	 * unknown ({@code U}) also takes a real answer ({@code isLateAnswer}); it is then reported in {@code lateSendIds}.
 	 *
 	 * @return the send if it was pending and is now marked, else {@code null}
 	 */
 	@Nullable
-	private I_CT_Send markSendSent(@NonNull final CTSendId ctSendId, @NonNull final String status, @Nullable final String errorMsg)
+	private I_CT_Send markSendSent(
+			@NonNull final CTSendId ctSendId,
+			@NonNull final String status,
+			@Nullable final String errorMsg,
+			final boolean isLateAnswer,
+			@NonNull final Set<Integer> lateSendIds)
 	{
 		// own transaction (like markSendError): the status and the lock are durable and succeed or fail together;
 		// a failure is logged by forEachSendOfFile (the external-system dispatcher only logs listener exceptions)
@@ -560,10 +627,14 @@ public class CTSendService
 			// same lock order as the send transaction (tour instance first), so overlapping sends of a run cannot deadlock
 			lockRunOf(send);
 			sendRepository.refresh(send);
-			if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
+			if (!isPendingOrAwaitingLateAnswer(send, isLateAnswer))
 			{
 				log.debug("CT_Send_ID={} is not pending (status={}): ignoring the answer", ctSendId.getRepoId(), send.getCT_SendStatus());
 				return null;
+			}
+			if (X_CT_Send.CT_SENDSTATUS_U.equals(send.getCT_SendStatus()))
+			{
+				lateSendIds.add(send.getCT_Send_ID());
 			}
 
 			send.setCT_SendStatus(status);
@@ -583,7 +654,7 @@ public class CTSendService
 
 	/**
 	 * A send whose upload got no answer within the read timeout (plus a margin, {@link #getUploadAwaitingWindow()}) is a result-unknown send ({@code U}):
-	 * it counts as sent and locks the run, is not retried, and the dispatcher checks the mail of Connect-Transport. Called at every scheduler tick
+	 * it counts as sent and locks the run, is not retried, and the dispatcher checks the state of the orders in Connect-Transport. A real answer that arrives later is still applied ({@link #markFileError}, {@link #markFileSuccess}). Called at every scheduler tick
 	 * and before a send; safe to call concurrently (only a pending send is marked).
 	 */
 	public void markExpiredUploadsResultUnknown()
@@ -593,7 +664,7 @@ public class CTSendService
 		{
 			try
 			{
-				markFileSent(expired, X_CT_Send.CT_SENDSTATUS_U, null, marked -> notifier.notifyUploadResultUnknown(marked.get(0)));
+				markFileSent(expired, X_CT_Send.CT_SENDSTATUS_U, null, null, marked -> notifier.notifyUploadResultUnknown(marked.get(0)));
 			}
 			catch (final RuntimeException ex)
 			{
