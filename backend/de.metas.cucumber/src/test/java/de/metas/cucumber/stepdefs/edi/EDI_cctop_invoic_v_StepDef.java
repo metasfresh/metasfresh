@@ -350,6 +350,8 @@ public class EDI_cctop_invoic_v_StepDef
 						.as("EDIErrorMsg of C_Invoice %s is expected to contain the text of the message %s in one of %s, but is: %s",
 							tableRow.getAsIdentifier(I_C_Invoice.COLUMNNAME_C_Invoice_ID).getAsString(), messageKey, SYSTEM_LANGUAGES, ediInvoiceRecord.getEDIErrorMsg())
 						.isTrue());
+		tableRow.getAsOptionalString(de.metas.edi.model.I_EDI_Document.COLUMNNAME_EDIErrorMsg)
+				.ifPresent(expected -> assertThat(ediInvoiceRecord.getEDIErrorMsg()).as("EDIErrorMsg").isEqualTo(expected));
 	}
 
 	@Then("EDI_cctop_invoic_500_v of the following EDI_cctop_invoic_v is validated")
