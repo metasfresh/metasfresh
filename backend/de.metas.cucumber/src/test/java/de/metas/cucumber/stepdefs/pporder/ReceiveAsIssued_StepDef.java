@@ -146,6 +146,28 @@ public class ReceiveAsIssued_StepDef
 				.isEqualTo(PP_Product_Bom_StepDef.parseIssueMethod(expectedIssueMethod));
 	}
 
+	/** Looks the order line up fresh from the DB and asserts its ComponentType. */
+	@And("^the PP_Order_BOMLine of PP_Order (.*) for product (.*) has ComponentType (.*)$")
+	public void order_bomLine_has_componentType(
+			@NonNull final String ppOrderIdentifier,
+			@NonNull final String productIdentifier,
+			@NonNull final String expectedComponentType)
+	{
+		final I_PP_Order ppOrder = ppOrderTable.get(ppOrderIdentifier);
+		final I_M_Product product = productTable.get(productIdentifier);
+
+		final I_PP_Order_BOMLine bomLine = queryBL.createQueryBuilder(I_PP_Order_BOMLine.class)
+				.addEqualsFilter(I_PP_Order_BOMLine.COLUMNNAME_PP_Order_ID, ppOrder.getPP_Order_ID())
+				.addEqualsFilter(I_PP_Order_BOMLine.COLUMNNAME_M_Product_ID, product.getM_Product_ID())
+				.create()
+				.firstOnlyNotNull(I_PP_Order_BOMLine.class);
+
+		InterfaceWrapperHelper.refresh(bomLine);
+		assertThat(bomLine.getComponentType())
+				.as("PP_Order_BOMLine.ComponentType of the line for %s of %s", productIdentifier, ppOrderIdentifier)
+				.isEqualTo(BOMComponentType.ofCode(expectedComponentType).getCode());
+	}
+
 	/**
 	 * Finds the one completed component issue ({@code issue}) or co-/by-product receipt ({@code receipt}, type MixVariance, negative MovementQty)
 	 * cost collector of the given order line with the given MovementQty and registers it under the given identifier.
@@ -289,14 +311,14 @@ public class ReceiveAsIssued_StepDef
 	}
 
 	/**
-	 * Asserts that the WebUI shows the given column in a window tab: an active AD_Field of the column on an active AD_Tab of the table,
+	 * Asserts that the given column is laid out in a window tab (so the WebUI can show it): an active AD_Field of the column on an active AD_Tab of the table,
 	 * displayed in the AD_Field and laid out by an active, displayed AD_UI_Element (for a section-backed tab the AD_UI_Element decides, not the AD_Field).
-	 * Cucumber does not render the WebUI; together with {@code the PP_Order_BOMLine ... has QtyDeliveredActual} this pins what the WebUI shows.
+	 * Cucumber does not render the WebUI and the step checks no particular window (any active tab of the table); it checks the metadata only.
 	 * <p>
-	 * Example: {@code the WebUI shows the column PP_Order_BOMLine.QtyDeliveredActual in a window tab}
+	 * Example: {@code the column PP_Order_BOMLine.QtyDeliveredActual is laid out in a window tab}
 	 */
-	@And("^the WebUI shows the column (\\w+)\\.(\\w+) in a window tab$")
-	public void webui_shows_column(@NonNull final String tableName, @NonNull final String columnName)
+	@And("^the column (\\w+)\\.(\\w+) is laid out in a window tab$")
+	public void column_is_laid_out_in_window_tab(@NonNull final String tableName, @NonNull final String columnName)
 	{
 		final int tableId = queryBL.createQueryBuilder(I_AD_Table.class)
 				.addEqualsFilter(I_AD_Table.COLUMNNAME_TableName, tableName)
@@ -309,6 +331,7 @@ public class ReceiveAsIssued_StepDef
 				.addEqualsFilter(I_AD_Field.COLUMNNAME_IsDisplayed, true)
 				.addInSubQueryFilter(I_AD_Field.COLUMNNAME_AD_Column_ID, I_AD_Column.COLUMNNAME_AD_Column_ID,
 						queryBL.createQueryBuilder(I_AD_Column.class)
+								.addOnlyActiveRecordsFilter()
 								.addEqualsFilter(I_AD_Column.COLUMNNAME_AD_Table_ID, tableId)
 								.addEqualsFilter(I_AD_Column.COLUMNNAME_ColumnName, columnName)
 								.create())

@@ -325,5 +325,9 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
     And update PP_Order_BOMLine:
       | PP_Order_BOMLine_ID.Identifier | OPT.ComponentType |
       | rawOrderLine                   | PK                |
+    # the refused saves changed nothing, the accepted one did
+    And the PP_Order_BOMLine of PP_Order ppOrder for product reworkProd has ComponentType CP
+    And the PP_Order_BOMLine of PP_Order ppOrder for product pkProd has ComponentType PK
+    And the PP_Order_BOMLine of PP_Order ppOrder for product rawProduct has ComponentType PK
     And the PP_Order_BOMLine of PP_Order ppOrder for product reworkProd has IssueMethod ReceiveAsIssued
     And the PP_Order_BOMLine of PP_Order ppOrder for product pkProd has IssueMethod IssueOnlyForReceived
