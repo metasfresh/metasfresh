@@ -108,6 +108,12 @@ public class ReceiveAsIssued_StepDef
 	 *   <b>IssueMethod</b> — (optional) enum name or code<br>
 	 *   <b>ComponentType</b> — (optional)<br>
 	 *   <b>ErrorCode</b>, <b>ErrorMessage</b> — (optional) the save must be refused with this AD_Message.ErrorCode / a message containing this text
+	 * @cucumber.example
+	 * <pre>
+	 * When update PP_Order_BOMLine:
+	 *   | PP_Order_BOMLine_ID | IssueMethod     | ErrorCode                              | ErrorMessage                   |
+	 *   | rawOrderLine        | ReceiveAsIssued | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE | ist bei einer Position der Art |
+	 * </pre>
 	 */
 	@And("update PP_Order_BOMLine:")
 	public void update_PP_Order_BOMLine(@NonNull final DataTable dataTable)
@@ -276,6 +282,8 @@ public class ReceiveAsIssued_StepDef
 	/**
 	 * Reverse-Corrects the given cost collector and asserts that it is refused with an error containing the given text.
 	 * The document engine rolls its transaction back, so nothing of the attempt is persisted.
+	 * <p>
+	 * Example: {@code reversing the PP_Cost_Collector identified by receipt1 fails with an error containing M_Locator_ID mismatch between HU and cost collector}
 	 */
 	@And("^reversing the PP_Cost_Collector identified by (.*) fails with an error containing (.*)$")
 	public void reverse_cost_collector_fails(@NonNull final String costCollectorIdentifier, @NonNull final String errorFragment)
