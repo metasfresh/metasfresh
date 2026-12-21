@@ -1230,6 +1230,11 @@ public class CT_Send_StepDef
 		{
 			processInfo.addParameter("CT_ReleaseReason", releaseReason);
 		}
+		if (PROCESS_ReUpload.equals(processValue))
+		{
+			// the dispatcher confirms that planning in Connect-Transport has not started
+			processInfo.addParameter("IsPlanningNotStarted", true);
+		}
 		processInfo.buildAndPrepareExecution().executeSync().getResult().propagateErrorIfAny();
 	}
 

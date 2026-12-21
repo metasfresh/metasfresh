@@ -162,7 +162,7 @@ public class CTReUploadTest
 		final CTFinalSendNow finalSendNow = newFinalSendNow();
 
 		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).isFalse();
-		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance))
+		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance, true))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadNotAllowed.toAD_Message());
 	}
@@ -214,7 +214,7 @@ public class CTReUploadTest
 		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar, new CTTourInstanceRepository());
 
 		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).isTrue();
-		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance))
+		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance, true))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadPickingStarted.toAD_Message())
 				.hasMessageContaining("ORD-A");
@@ -230,9 +230,28 @@ public class CTReUploadTest
 		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar, new CTTourInstanceRepository());
 
 		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).isFalse();
-		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance))
+		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance, true))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadNotAllowed.toAD_Message());
+	}
+
+	/**
+	 * Connect-Transport takes no file that touches a tour once its planning has begun: the dispatcher confirms that it has not, and the re-upload
+	 * does not run without that confirmation (checked before any other refusal, nothing is sent).
+	 */
+	@Test
+	public void refusedWithoutPlanningNotStartedConfirmation()
+	{
+		stampFinalSentAt();
+		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
+		Mockito.when(calendar.getDeliveryDate(RUN_DATE, CTTourType.NIGHT)).thenReturn(RUN_DATE.plusDays(1));
+		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar, new CTTourInstanceRepository());
+		final int sendCountBefore = sendCount();
+
+		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance, false))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadPlanningNotConfirmed.toAD_Message());
+		assertThat(sendCount()).as("nothing sent").isEqualTo(sendCountBefore);
 	}
 
 	// ---------------------------------------------------------------- fixtures
