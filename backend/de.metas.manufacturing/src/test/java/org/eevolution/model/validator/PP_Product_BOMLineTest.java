@@ -46,7 +46,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Tests the quantity check of {@link PP_Product_BOMLine}: a co-product line needs a negative quantity,
- * zero and positive quantities are refused with the message {@value #MSG_KEY}.
+ * zero and positive quantities are refused with the message {@link PP_Product_BOMLine#MSG_CoProductQtyMustBeNegative}.
  * <p>
  * Rework co-product lines are tested in kg, once with an absolute quantity ({@code IsQtyPercentage}=N, {@code QtyBOM})
  * and once with a percentage ({@code IsQtyPercentage}=Y, {@code QtyBatch}).
