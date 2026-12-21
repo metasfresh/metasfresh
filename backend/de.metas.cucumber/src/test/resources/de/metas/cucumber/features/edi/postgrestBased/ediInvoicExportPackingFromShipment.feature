@@ -531,7 +531,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Tax_AmtWithSurchargeAmt": 26.95
         }
       ],
-      "Version": "0.2"
+      "Version": "0.3"
     }
   ]
 }
@@ -957,7 +957,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Tax_AmtWithSurchargeAmt": 37.35
         }
       ],
-      "Version": "0.2"
+      "Version": "0.3"
     }
   ]
 }
@@ -1552,7 +1552,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Tax_AmtWithSurchargeAmt": 153.66
         }
       ],
-      "Version": "0.2"
+      "Version": "0.3"
     }
   ]
 }
