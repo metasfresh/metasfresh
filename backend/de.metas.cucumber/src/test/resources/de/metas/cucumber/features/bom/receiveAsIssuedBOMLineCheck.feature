@@ -288,3 +288,42 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
       | reworkLine_clone                 | CP                | -0.1         | ReceiveAsIssued |
     When the PP_Product_BOM identified by bomFixed is completed
     Then the PP_Order_BOMLine of PP_Order ppOrder for product reworkProd has IssueMethod ReceiveAsIssued
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_300
+  Scenario: Changing the component type of an existing manufacturing order line so that its issue method is no longer allowed is refused
+    Given metasfresh contains PP_Product_BOM
+      | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
+      | bom        | mainProd                | 2021-01-02 | bomVersion                           |
+    And metasfresh contains PP_Product_BOMLines
+      | Identifier | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     |
+      | rawLine    | bom                          | rawProduct              | 2021-01-02 | 1.2      | false           | CO            | KGM               | Backflush       |
+      | reworkLine | bom                          | reworkProd              | 2021-01-02 | -0.1     | false           | CP            | KGM               | ReceiveAsIssued |
+      | pkLine     | bom                          | pkProd                  | 2021-01-02 | 1        | false           | PK            | KGM               | IssueOnlyForReceived |
+    And the PP_Product_BOM identified by bom is completed
+    And metasfresh contains PP_Product_Plannings
+      | Identifier | OPT.AD_Workflow_ID.Identifier | M_Product_ID.Identifier | OPT.PP_Product_BOMVersions_ID.Identifier | IsCreatePlan |
+      | prodPlan   | mobileWorkflow                | mainProd                | bomVersion                               | false        |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrder                | MOP         | mainProd                | 10         | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | N                | prodPlan                              |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | rawOrderLine                   | ppOrder                | rawProduct              | 12           | false           | KGM               | CO            |
+      | reworkOrderLine                | ppOrder                | reworkProd              | -1           | false           | KGM               | CP            |
+      | pkOrderLine                    | ppOrder                | pkProd                  | 10           | false           | KGM               | PK            |
+    # a co-product line holding "Receive as issued" cannot become a component line
+    When update PP_Order_BOMLine:
+      | PP_Order_BOMLine_ID.Identifier | OPT.ComponentType | OPT.ErrorCode                          | OPT.ErrorMessage               |
+      | reworkOrderLine                | CO                | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE | ist bei einer Position der Art |
+    # a packing line holding "Issue only for what was received" cannot become a co-product line
+    And update PP_Order_BOMLine:
+      | PP_Order_BOMLine_ID.Identifier | OPT.ComponentType | OPT.ErrorCode                          | OPT.ErrorMessage               |
+      | pkOrderLine                    | CP                | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE | ist bei einer Position der Art |
+    # a component line may become a packing line (Backflush is allowed on every type)
+    And update PP_Order_BOMLine:
+      | PP_Order_BOMLine_ID.Identifier | OPT.ComponentType |
+      | rawOrderLine                   | PK                |
+    And the PP_Order_BOMLine of PP_Order ppOrder for product reworkProd has IssueMethod ReceiveAsIssued
+    And the PP_Order_BOMLine of PP_Order ppOrder for product pkProd has IssueMethod IssueOnlyForReceived

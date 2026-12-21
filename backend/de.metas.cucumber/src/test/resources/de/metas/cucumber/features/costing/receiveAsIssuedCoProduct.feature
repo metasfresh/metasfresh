@@ -556,3 +556,190 @@ Feature: Receive as issued - the co-product is received automatically at each pr
     When the handling unit identified by wheelHU2 is issued whole to PP_Order_BOMLine wheelBomLine
     Then the receipt PP_Cost_Collector on PP_Order_BOMLine reworkBomLine with MovementQty -6.0 is identified by receipt2
     And the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -11.7
+
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_260
+  Scenario: Raw lines in other weight units than the rework line - the issued grams are converted to the kg of the rework line
+    # per finished good: raw 1 in grams (240 GRM = 0.24 KGM), raw 2 in kg (0.96 KGM), rework -0.2 KGM; the order of 10 PCE plans 2400 GRM + 9.6 KGM raw and -2 KGM rework
+    Given metasfresh contains M_Products:
+      | Identifier | X12DE355 |
+      | mainProdG  | PCE      |
+      | rawG       | KGM      |
+      | rawK       | KGM      |
+    And metasfresh contains C_UOM_Conversions
+      | M_Product_ID.Identifier | FROM_C_UOM_ID.X12DE355 | TO_C_UOM_ID.X12DE355 | MultiplyRate |
+      | mainProdG               | PCE                    | KGM                  | 0.2          |
+      | rawG                    | KGM                    | GRM                  | 1000         |
+    And metasfresh contains PP_Product_BOM
+      | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
+      | bomG       | mainProdG               | 2021-01-02 | bomGVersion                          |
+    And metasfresh contains PP_Product_BOMLines
+      | Identifier  | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     |
+      | rawLineG    | bomG                         | rawG                    | 2021-01-02 | 240      | false           | CO            | GRM               | Backflush       |
+      | rawLineK    | bomG                         | rawK                    | 2021-01-02 | 0.96     | false           | CO            | KGM               | Backflush       |
+      | reworkLineG | bomG                         | reworkProd              | 2021-01-02 | -0.2     | false           | CP            | KGM               | ReceiveAsIssued |
+    And the PP_Product_BOM identified by bomG is completed
+    And metasfresh contains PP_Product_Plannings
+      | Identifier | OPT.AD_Workflow_ID.Identifier | M_Product_ID.Identifier | OPT.PP_Product_BOMVersions_ID.Identifier | IsCreatePlan |
+      | prodPlanG  | mobileWorkflow                | mainProdG               | bomGVersion                              | false        |
+    And metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
+      | inventory1     | inventoryLine1     | 2024-03-20   | 540008         | rawG         | 0       | 2.4      | KGM          | 5         | rawHU1  |
+      | inventory2     | inventoryLine2     | 2024-03-20   | 540008         | rawK         | 0       | 9.6      | KGM          | 5         | rawHU2  |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrder                | MOP         | mainProdG               | 10         | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlanG                             |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | rawBomLineG                    | ppOrder                | rawG                    | 2400         | false           | GRM               | CO            |
+      | rawBomLineK                    | ppOrder                | rawK                    | 9.6          | false           | KGM               | CO            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -2           | false           | KGM               | CP            |
+    And complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrder                |
+
+    # 2.4 kg issued on the gram line (2400 GRM): 2.4 x 0.2 / 1.2 = 0.4
+    When the handling unit identified by rawHU1 is issued whole to PP_Order_BOMLine rawBomLineG
+    Then the PP_Order_BOMLine rawBomLineG has QtyDeliveredActual 2400
+    And the receipt PP_Cost_Collector on PP_Order_BOMLine reworkBomLine with MovementQty -0.4 is identified by receipt1
+    And the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -0.4
+
+    # (2.4 + 9.6) x 0.2 / 1.2 = 2.0 -> 2.0 - 0.4 = 1.6
+    When the handling unit identified by rawHU2 is issued whole to PP_Order_BOMLine rawBomLineK
+    Then the receipt PP_Cost_Collector on PP_Order_BOMLine reworkBomLine with MovementQty -1.6 is identified by receipt2
+    And the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -2
+
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_270
+  Scenario: Two co-product lines on one BOM - each raw issue receives both, each by its own ratio
+    # raw 120 %, co-products -20 % and -10 %: 60 kg raw give 10 kg and 5 kg, 120 kg raw give 20 kg and 10 kg
+    Given metasfresh contains M_Products:
+      | Identifier | X12DE355 |
+      | mainProdT  | PCE      |
+      | coProd2    | KGM      |
+    And metasfresh contains C_UOM_Conversions
+      | M_Product_ID.Identifier | FROM_C_UOM_ID.X12DE355 | TO_C_UOM_ID.X12DE355 | MultiplyRate |
+      | mainProdT               | PCE                    | KGM                  | 0.2          |
+    And update current costs
+      | M_Product_ID | CurrentCostPrice |
+      | coProd2      | 6 CHF            |
+    And metasfresh contains PP_Product_BOM
+      | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
+      | bomT       | mainProdT               | 2021-01-02 | bomTVersion                          |
+    And metasfresh contains PP_Product_BOMLines
+      | Identifier   | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     |
+      | rawLineT     | bomT                         | rawProduct              | 2021-01-02 | 120      | true            | CO            | KGM               | Backflush       |
+      | reworkLineT  | bomT                         | reworkProd              | 2021-01-02 | -20      | true            | CP            | KGM               | ReceiveAsIssued |
+      | coProd2LineT | bomT                         | coProd2                 | 2021-01-02 | -10      | true            | CP            | KGM               | ReceiveAsIssued |
+    And the PP_Product_BOM identified by bomT is completed
+    And metasfresh contains PP_Product_Plannings
+      | Identifier | OPT.AD_Workflow_ID.Identifier | M_Product_ID.Identifier | OPT.PP_Product_BOMVersions_ID.Identifier | IsCreatePlan |
+      | prodPlanT  | mobileWorkflow                | mainProdT               | bomTVersion                              | false        |
+    And metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
+      | inventory1     | inventoryLine1     | 2024-03-20   | 540008         | rawProduct   | 0       | 60       | KGM          | 5         | rawHU1  |
+      | inventory2     | inventoryLine2     | 2024-03-20   | 540008         | rawProduct   | 0       | 60       | KGM          | 5         | rawHU2  |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrder                | MOP         | mainProdT               | 500        | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlanT                             |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | rawBomLine                     | ppOrder                | rawProduct              | 120          | true            | KGM               | CO            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -20          | true            | KGM               | CP            |
+      | coProd2BomLine                 | ppOrder                | coProd2                 | -10          | true            | KGM               | CP            |
+    And complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrder                |
+
+    When the handling unit identified by rawHU1 is issued whole to PP_Order_BOMLine rawBomLine
+    Then the receipt PP_Cost_Collector on PP_Order_BOMLine reworkBomLine with MovementQty -10 is identified by reworkReceipt1
+    And the receipt PP_Cost_Collector on PP_Order_BOMLine coProd2BomLine with MovementQty -5 is identified by coProd2Receipt1
+    And the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -10
+    And the PP_Order_BOMLine coProd2BomLine has QtyDeliveredActual -5
+
+    When the handling unit identified by rawHU2 is issued whole to PP_Order_BOMLine rawBomLine
+    Then the receipt PP_Cost_Collector on PP_Order_BOMLine reworkBomLine with MovementQty -10 besides reworkReceipt1 is identified by reworkReceipt2
+    And the receipt PP_Cost_Collector on PP_Order_BOMLine coProd2BomLine with MovementQty -5 besides coProd2Receipt1 is identified by coProd2Receipt2
+    And the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -20
+    And the PP_Order_BOMLine coProd2BomLine has QtyDeliveredActual -10
+
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_280
+  Scenario: Draft issues on two raw lines processed together - the receipt follows the summed issued kg, nothing is received twice
+    # BOM shape of several raw lines: raw 80 % + 40 %, rework -20 %; both issues stay drafts until "Verarbeiten" (complete planning) processes them in one go
+    Given metasfresh contains M_Products:
+      | Identifier | X12DE355 |
+      | mainProdB  | PCE      |
+      | raw1B      | KGM      |
+      | raw2B      | KGM      |
+    And metasfresh contains C_UOM_Conversions
+      | M_Product_ID.Identifier | FROM_C_UOM_ID.X12DE355 | TO_C_UOM_ID.X12DE355 | MultiplyRate |
+      | mainProdB               | PCE                    | KGM                  | 0.2          |
+    And metasfresh contains PP_Product_BOM
+      | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
+      | bomB       | mainProdB               | 2021-01-02 | bomBVersion                          |
+    And metasfresh contains PP_Product_BOMLines
+      | Identifier  | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     |
+      | raw1LineB   | bomB                         | raw1B                   | 2021-01-02 | 80       | true            | CO            | KGM               | Backflush       |
+      | raw2LineB   | bomB                         | raw2B                   | 2021-01-02 | 40       | true            | CO            | KGM               | Backflush       |
+      | reworkLineB | bomB                         | reworkProd              | 2021-01-02 | -20      | true            | CP            | KGM               | ReceiveAsIssued |
+    And the PP_Product_BOM identified by bomB is completed
+    And metasfresh contains PP_Product_Plannings
+      | Identifier | OPT.AD_Workflow_ID.Identifier | M_Product_ID.Identifier | OPT.PP_Product_BOMVersions_ID.Identifier | IsCreatePlan |
+      | prodPlanB  | mobileWorkflow                | mainProdB               | bomBVersion                              | false        |
+    And metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
+      | inventory1     | inventoryLine1     | 2024-03-20   | 540008         | raw1B        | 0       | 80       | KGM          | 5         | rawHU1  |
+      | inventory2     | inventoryLine2     | 2024-03-20   | 540008         | raw2B        | 0       | 40       | KGM          | 5         | rawHU2  |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrder                | MOP         | mainProdB               | 500        | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlanB                             |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | raw1BomLine                    | ppOrder                | raw1B                   | 80           | true            | KGM               | CO            |
+      | raw2BomLine                    | ppOrder                | raw2B                   | 40           | true            | KGM               | CO            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -20          | true            | KGM               | CP            |
+
+    When the handling unit identified by rawHU1 is issued whole to PP_Order_BOMLine raw1BomLine
+    And the handling unit identified by rawHU2 is issued whole to PP_Order_BOMLine raw2BomLine
+    Then no PP_Cost_Collector exists for PP_Order_BOMLine reworkBomLine
+
+    # (80 + 40) x 20 / 120 = 20 in total, however the two issues are processed
+    When complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrder                |
+    Then the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -20
+
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_290
+  Scenario: The WebUI shows the received co-product quantity of the order BOM line
+    # the WebUI window "Produktionsauftrag" shows PP_Order_BOMLine.QtyDeliveredActual of the co-product line; each automatic receipt moves it
+    Given metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
+      | inventory1     | inventoryLine1     | 2024-03-20   | 540008         | rawProduct   | 0       | 35.4     | KGM          | 5         | rawHU1  |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrder                | MOP         | mainProd                | 500        | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | rawBomLine                     | ppOrder                | rawProduct              | 120          | true            | KGM               | CO            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -20          | true            | KGM               | CP            |
+    And complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrder                |
+    And the WebUI shows the column PP_Order_BOMLine.QtyDeliveredActual in a window tab
+    And the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual 0
+
+    When the handling unit identified by rawHU1 is issued whole to PP_Order_BOMLine rawBomLine
+
+    # 35.4 x 20 / 120 = 5.9, shown as the received (negative) quantity
+    Then the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -5.9
+    And the WebUI shows the column PP_Order_BOMLine.QtyDeliveredActual in a window tab

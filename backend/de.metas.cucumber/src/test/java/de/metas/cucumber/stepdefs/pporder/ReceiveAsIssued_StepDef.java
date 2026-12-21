@@ -39,6 +39,11 @@ import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.model.InterfaceWrapperHelper;
+import org.compiere.model.I_AD_Column;
+import org.compiere.model.I_AD_Field;
+import org.compiere.model.I_AD_Tab;
+import org.compiere.model.I_AD_Table;
+import org.compiere.model.I_AD_UI_Element;
 import org.compiere.model.I_Fact_Acct;
 import org.compiere.model.I_M_Product;
 import org.eevolution.api.BOMComponentIssueMethod;
@@ -281,6 +286,48 @@ public class ReceiveAsIssued_StepDef
 		assertThat(bomLine.getQtyDeliveredActual())
 				.as("PP_Order_BOMLine.QtyDeliveredActual of %s", bomLineIdentifier)
 				.isEqualByComparingTo(new BigDecimal(expectedQty));
+	}
+
+	/**
+	 * Asserts that the WebUI shows the given column in a window tab: an active AD_Field of the column on an active AD_Tab of the table,
+	 * displayed in the AD_Field and laid out by an active, displayed AD_UI_Element (for a section-backed tab the AD_UI_Element decides, not the AD_Field).
+	 * Cucumber does not render the WebUI; together with {@code the PP_Order_BOMLine ... has QtyDeliveredActual} this pins what the WebUI shows.
+	 * <p>
+	 * Example: {@code the WebUI shows the column PP_Order_BOMLine.QtyDeliveredActual in a window tab}
+	 */
+	@And("^the WebUI shows the column (\\w+)\\.(\\w+) in a window tab$")
+	public void webui_shows_column(@NonNull final String tableName, @NonNull final String columnName)
+	{
+		final int tableId = queryBL.createQueryBuilder(I_AD_Table.class)
+				.addEqualsFilter(I_AD_Table.COLUMNNAME_TableName, tableName)
+				.create()
+				.firstIdOnly();
+		assertThat(tableId).as("AD_Table %s", tableName).isGreaterThan(0);
+
+		final List<I_AD_Field> fields = queryBL.createQueryBuilder(I_AD_Field.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_AD_Field.COLUMNNAME_IsDisplayed, true)
+				.addInSubQueryFilter(I_AD_Field.COLUMNNAME_AD_Column_ID, I_AD_Column.COLUMNNAME_AD_Column_ID,
+						queryBL.createQueryBuilder(I_AD_Column.class)
+								.addEqualsFilter(I_AD_Column.COLUMNNAME_AD_Table_ID, tableId)
+								.addEqualsFilter(I_AD_Column.COLUMNNAME_ColumnName, columnName)
+								.create())
+				.addInSubQueryFilter(I_AD_Field.COLUMNNAME_AD_Tab_ID, I_AD_Tab.COLUMNNAME_AD_Tab_ID,
+						queryBL.createQueryBuilder(I_AD_Tab.class)
+								.addOnlyActiveRecordsFilter()
+								.addEqualsFilter(I_AD_Tab.COLUMNNAME_AD_Table_ID, tableId)
+								.create())
+				.create()
+				.list();
+		assertThat(fields).as("displayed AD_Field of %s.%s on an active AD_Tab", tableName, columnName).isNotEmpty();
+
+		final boolean laidOut = fields.stream().anyMatch(field -> queryBL.createQueryBuilder(I_AD_UI_Element.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_AD_UI_Element.COLUMNNAME_AD_Field_ID, field.getAD_Field_ID())
+				.addEqualsFilter(I_AD_UI_Element.COLUMNNAME_IsDisplayed, true)
+				.create()
+				.anyMatch());
+		assertThat(laidOut).as("active, displayed AD_UI_Element of the AD_Field of %s.%s", tableName, columnName).isTrue();
 	}
 
 	/** Asserts that the given cost collector has no Fact_Acct with a non-zero debit or credit. Example: {@code no Fact_Acct with a non-zero amount exists for PP_Cost_Collector issue1} */
