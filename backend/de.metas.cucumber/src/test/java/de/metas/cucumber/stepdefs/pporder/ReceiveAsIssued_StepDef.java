@@ -74,8 +74,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Example:
  * <pre>
  * And update PP_Order_BOMLine:
- *   | PP_Order_BOMLine_ID.Identifier | OPT.IssueMethod |
- *   | reworkBomLine                  | ReceiveAsIssued |
+ *   | PP_Order_BOMLine_ID | IssueMethod     |
+ *   | reworkBomLine       | ReceiveAsIssued |
  * And the PP_Order_BOMLine reworkBomLine has 1 completed receipt PP_Cost_Collectors
  * </pre>
  */
@@ -97,10 +97,10 @@ public class ReceiveAsIssued_StepDef
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
-	 *   <b>PP_Order_BOMLine_ID.Identifier</b> — (required) the order line<br>
-	 *   <b>OPT.IssueMethod</b> — (optional) enum name or code<br>
-	 *   <b>OPT.ComponentType</b> — (optional)<br>
-	 *   <b>OPT.ErrorCode</b>, <b>OPT.ErrorMessage</b> — (optional) the save must be refused with this AD_Message.ErrorCode / a message containing this text
+	 *   <b>PP_Order_BOMLine_ID</b> — (required) the order line<br>
+	 *   <b>IssueMethod</b> — (optional) enum name or code<br>
+	 *   <b>ComponentType</b> — (optional)<br>
+	 *   <b>ErrorCode</b>, <b>ErrorMessage</b> — (optional) the save must be refused with this AD_Message.ErrorCode / a message containing this text
 	 */
 	@And("update PP_Order_BOMLine:")
 	public void update_PP_Order_BOMLine(@NonNull final DataTable dataTable)

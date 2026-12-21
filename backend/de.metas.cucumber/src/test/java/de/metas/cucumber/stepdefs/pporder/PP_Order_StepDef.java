@@ -327,12 +327,10 @@ public class PP_Order_StepDef
 	@And("complete planning for PP_Order:")
 	public void process_pp_order(@NonNull final DataTable dataTable) throws Exception
 	{
-		for (final Map<String, String> tableRow : dataTable.asMaps())
-		{
-			final String ppOrderIdentifier = DataTableUtil.extractStringForColumnName(tableRow, I_PP_Order.COLUMNNAME_PP_Order_ID + "." + TABLECOLUMN_IDENTIFIER);
-			final I_PP_Order ppOrder = ppOrderTable.get(ppOrderIdentifier);
+		DataTableRows.of(dataTable).forEach(row -> {
+			final I_PP_Order ppOrder = ppOrderTable.get(row.getAsIdentifier(I_PP_Order.COLUMNNAME_PP_Order_ID));
 
-			final String errorMessage = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT.ErrorMessage");
+			final String errorMessage = row.getAsOptionalString("ErrorMessage").orElse(null);
 
 			try
 			{
@@ -344,7 +342,7 @@ public class PP_Order_StepDef
 			{
 				StepDefUtil.validateErrorMessage(e, errorMessage);
 			}
-		}
+		});
 	}
 
 	/**

@@ -31,8 +31,8 @@ Feature: Receive as issued - reversing a raw material issue or an automatic co-p
       | rawProduct | KGM      |
       | reworkProd | KGM      |
     And metasfresh contains C_UOM_Conversions
-      | M_Product_ID.Identifier | FROM_C_UOM_ID.X12DE355 | TO_C_UOM_ID.X12DE355 | MultiplyRate |
-      | mainProd                | PCE                    | KGM                  | 0.2          |
+      | M_Product_ID | FROM_C_UOM_ID.X12DE355 | TO_C_UOM_ID.X12DE355 | MultiplyRate |
+      | mainProd     | PCE                    | KGM                  | 0.2          |
     And update current costs
       | M_Product_ID | CurrentCostPrice |
       | rawProduct   | 5 CHF            |
@@ -40,20 +40,20 @@ Feature: Receive as issued - reversing a raw material issue or an automatic co-p
 
     # BOM 100366 shape
     And metasfresh contains PP_Product_BOM
-      | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
-      | bom        | mainProd                | 2021-01-02 | bomVersion                           |
+      | Identifier | M_Product_ID | ValidFrom  | PP_Product_BOMVersions_ID |
+      | bom        | mainProd     | 2021-01-02 | bomVersion                |
     And metasfresh contains PP_Product_BOMLines
-      | Identifier | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     |
-      | rawLine    | bom                          | rawProduct              | 2021-01-02 | 120      | true            | CO            | KGM               | Backflush       |
-      | reworkLine | bom                          | reworkProd              | 2021-01-02 | -20      | true            | CP            | KGM               | ReceiveAsIssued |
+      | Identifier | PP_Product_BOM_ID | M_Product_ID | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     |
+      | rawLine    | bom               | rawProduct   | 2021-01-02 | 120      | true            | CO            | KGM               | Backflush       |
+      | reworkLine | bom               | reworkProd   | 2021-01-02 | -20      | true            | CP            | KGM               | ReceiveAsIssued |
     And the PP_Product_BOM identified by bom is completed
 
     And load AD_Workflow:
-      | AD_Workflow_ID.Identifier | Name                   |
-      | mobileWorkflow            | mobileUI_workflow_test |
+      | AD_Workflow_ID | Name                   |
+      | mobileWorkflow | mobileUI_workflow_test |
     And metasfresh contains PP_Product_Plannings
-      | Identifier | OPT.AD_Workflow_ID.Identifier | M_Product_ID.Identifier | OPT.PP_Product_BOMVersions_ID.Identifier | IsCreatePlan |
-      | prodPlan   | mobileWorkflow                | mainProd                | bomVersion                               | false        |
+      | Identifier | AD_Workflow_ID | M_Product_ID | PP_Product_BOMVersions_ID | IsCreatePlan |
+      | prodPlan   | mobileWorkflow | mainProd     | bomVersion                | false        |
     And load S_Resource:
       | S_Resource_ID.Identifier | S_Resource_ID |
       | testResource             | 540011        |
@@ -65,18 +65,18 @@ Feature: Receive as issued - reversing a raw material issue or an automatic co-p
       | inventory3     | inventoryLine3     | 2024-03-20   | 540008         | rawProduct   | 0       | 60       | KGM          | 5         | rawHU3  |
     # 500 PCE x 0.2 kg: 120 kg raw planned, 20 kg rework
     And create PP_Order:
-      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
-      | ppOrder                | MOP         | mainProd                | 500        | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan                              |
+      | PP_Order_ID | DocBaseType | M_Product_ID | QtyEntered | S_Resource_ID | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | PP_Product_Planning_ID |
+      | ppOrder     | MOP         | mainProd     | 500        | testResource  | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan               |
     And after not more than 60s, PP_Order_BomLines are found
-      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
-      | rawBomLine                     | ppOrder                | rawProduct              | 120          | true            | KGM               | CO            |
-      | reworkBomLine                  | ppOrder                | reworkProd              | -20          | true            | KGM               | CP            |
+      | PP_Order_BOMLine_ID | PP_Order_ID | M_Product_ID | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | rawBomLine          | ppOrder     | rawProduct   | 120          | true            | KGM               | CO            |
+      | reworkBomLine       | ppOrder     | reworkProd   | -20          | true            | KGM               | CP            |
 
     # 60 kg issued: 60 x 20 / 120 = 10 kg rework
     And the handling unit identified by rawHU1 is issued whole to PP_Order_BOMLine rawBomLine
     And complete planning for PP_Order:
-      | PP_Order_ID.Identifier |
-      | ppOrder                |
+      | PP_Order_ID |
+      | ppOrder     |
     And the issue PP_Cost_Collector on PP_Order_BOMLine rawBomLine with MovementQty 60 is identified by issueCC1
     And the receipt PP_Cost_Collector on PP_Order_BOMLine reworkBomLine with MovementQty -10 is identified by receipt1
     And the co-product HU received on PP_Order_BOMLine reworkBomLine by the cost collector with MovementQty -10 is identified by reworkHU1
@@ -174,37 +174,37 @@ Feature: Receive as issued - reversing a raw material issue or an automatic co-p
       | Identifier | X12DE355 |
       | mainProd2  | PCE      |
     And metasfresh contains C_UOM_Conversions
-      | M_Product_ID.Identifier | FROM_C_UOM_ID.X12DE355 | TO_C_UOM_ID.X12DE355 | MultiplyRate |
-      | mainProd2               | PCE                    | KGM                  | 0.2          |
+      | M_Product_ID | FROM_C_UOM_ID.X12DE355 | TO_C_UOM_ID.X12DE355 | MultiplyRate |
+      | mainProd2    | PCE                    | KGM                  | 0.2          |
     And metasfresh contains PP_Product_BOM
-      | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
-      | bom2       | mainProd2               | 2021-01-02 | bom2Version                          |
+      | Identifier | M_Product_ID | ValidFrom  | PP_Product_BOMVersions_ID |
+      | bom2       | mainProd2    | 2021-01-02 | bom2Version               |
     And metasfresh contains PP_Product_BOMLines
-      | Identifier  | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod |
-      | reworkLine2 | bom2                         | reworkProd              | 2021-01-02 | 100      | true            | CO            | KGM               | Backflush   |
+      | Identifier  | PP_Product_BOM_ID | M_Product_ID | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod |
+      | reworkLine2 | bom2              | reworkProd   | 2021-01-02 | 100      | true            | CO            | KGM               | Backflush   |
     And the PP_Product_BOM identified by bom2 is completed
     And metasfresh contains PP_Product_Plannings
-      | Identifier | OPT.AD_Workflow_ID.Identifier | M_Product_ID.Identifier | OPT.PP_Product_BOMVersions_ID.Identifier | IsCreatePlan |
-      | prodPlan2  | mobileWorkflow                | mainProd2               | bom2Version                              | false        |
+      | Identifier | AD_Workflow_ID | M_Product_ID | PP_Product_BOMVersions_ID | IsCreatePlan |
+      | prodPlan2  | mobileWorkflow | mainProd2    | bom2Version               | false        |
     And create PP_Order:
-      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
-      | ppOrder2               | MOP         | mainProd2               | 100        | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan2                             |
+      | PP_Order_ID | DocBaseType | M_Product_ID | QtyEntered | S_Resource_ID | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | PP_Product_Planning_ID |
+      | ppOrder2    | MOP         | mainProd2    | 100        | testResource  | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlan2              |
     And after not more than 60s, PP_Order_BomLines are found
-      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
-      | reworkInputLine                | ppOrder2               | reworkProd              | 20           | true            | KGM               | CO            |
+      | PP_Order_BOMLine_ID | PP_Order_ID | M_Product_ID | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | reworkInputLine     | ppOrder2    | reworkProd   | 20           | true            | KGM               | CO            |
     # 4 of the 10 kg of the rework HU are used
     And 4 KGM of the handling unit identified by reworkHU1 are issued to PP_Order_BOMLine reworkInputLine
     And complete planning for PP_Order:
-      | PP_Order_ID.Identifier |
-      | ppOrder2               |
+      | PP_Order_ID |
+      | ppOrder2    |
     And the issue PP_Cost_Collector on PP_Order_BOMLine reworkInputLine with MovementQty 4 is identified by reworkIssueCC
     # the 4 kg were split off; 6 kg stay in the rework HU, which keeps the status Issued (I) the partial issue gave it
     And M_HU are validated:
       | M_HU_ID   | HUStatus |
       | reworkHU1 | I        |
     And validate M_HU_Storage:
-      | M_HU_ID.Identifier | M_Product_ID.Identifier | Qty   |
-      | reworkHU1          | reworkProd              | 6.000 |
+      | M_HU_ID   | M_Product_ID | Qty   |
+      | reworkHU1 | reworkProd   | 6.000 |
 
     When reversing the PP_Cost_Collector identified by receipt1 fails with an error containing Quantity mismatch between sum quantity of HUs and cost collector
 
@@ -213,8 +213,8 @@ Feature: Receive as issued - reversing a raw material issue or an automatic co-p
       | M_HU_ID   | HUStatus |
       | reworkHU1 | I        |
     And validate M_HU_Storage:
-      | M_HU_ID.Identifier | M_Product_ID.Identifier | Qty   |
-      | reworkHU1          | reworkProd              | 6.000 |
+      | M_HU_ID   | M_Product_ID | Qty   |
+      | reworkHU1 | reworkProd   | 6.000 |
     And the PP_Cost_Collector identified by reworkIssueCC has DocStatus CO
     And the PP_Order_BOMLine reworkBomLine has 2 completed receipt PP_Cost_Collectors
     And the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -20

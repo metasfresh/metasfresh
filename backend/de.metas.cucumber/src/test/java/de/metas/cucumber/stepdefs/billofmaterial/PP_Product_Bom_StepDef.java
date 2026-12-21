@@ -261,12 +261,12 @@ public class PP_Product_Bom_StepDef
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
-	 *   <b>PP_Product_BOMLine_ID.Identifier</b> — (required) the line<br>
-	 *   <b>OPT.IssueMethod</b> — (optional) enum name or code, e.g. ReceiveAsIssued<br>
-	 *   <b>OPT.ComponentType</b>, <b>OPT.QtyBatch</b> (QtyBatch of a percentage line, else QtyBOM), <b>OPT.Description</b> — (optional)<br>
-	 *   <b>OPT.BypassInterceptors</b> — (optional, Y) test-data setup only: writes IssueMethod with plain SQL, so a line exists as if it
+	 *   <b>PP_Product_BOMLine_ID</b> — (required) the line<br>
+	 *   <b>IssueMethod</b> — (optional) enum name or code, e.g. ReceiveAsIssued<br>
+	 *   <b>ComponentType</b>, <b>QtyBatch</b> (QtyBatch of a percentage line, else QtyBOM), <b>Description</b> — (optional)<br>
+	 *   <b>BypassInterceptors</b> — (optional, Y) test-data setup only: writes IssueMethod with plain SQL, so a line exists as if it
 	 *   had been saved before a save check existed; the other columns of the row are still saved normally<br>
-	 *   <b>OPT.ErrorCode</b>, <b>OPT.ErrorMessage</b> — (optional) the save must be refused with this AD_Message.ErrorCode / a message containing this text
+	 *   <b>ErrorCode</b>, <b>ErrorMessage</b> — (optional) the save must be refused with this AD_Message.ErrorCode / a message containing this text
 	 */
 	@And("update PP_Product_BOMLine:")
 	public void update_PP_Product_BOMLine(@NonNull final DataTable dataTable)

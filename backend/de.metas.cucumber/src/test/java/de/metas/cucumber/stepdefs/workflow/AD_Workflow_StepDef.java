@@ -139,19 +139,16 @@ public class AD_Workflow_StepDef
 	@And("load AD_Workflow:")
 	public void load_AD_Workflow(@NonNull final DataTable dataTable)
 	{
-		final List<Map<String, String>> rows = dataTable.asMaps();
-		for (final Map<String, String> row : rows)
-		{
-			final String workflowName = DataTableUtil.extractStringForColumnName(row, COLUMNNAME_Name);
+		DataTableRows.of(dataTable).forEach(row -> {
+			final String workflowName = row.getAsString(COLUMNNAME_Name);
 
 			final I_AD_Workflow workflow = queryBL.createQueryBuilder(I_AD_Workflow.class)
 					.addEqualsFilter(COLUMNNAME_Name, workflowName)
 					.create()
 					.firstOnlyNotNull(I_AD_Workflow.class);
 
-			final String workflowIdentifier = DataTableUtil.extractStringForColumnName(row, COLUMNNAME_AD_Workflow_ID + "." + TABLECOLUMN_IDENTIFIER);
-			workflowTable.put(workflowIdentifier, workflow);
-		}
+			workflowTable.put(row.getAsIdentifier(COLUMNNAME_AD_Workflow_ID), workflow);
+		});
 	}
 
 	/**
