@@ -9,7 +9,7 @@ Feature: Issue method "Receive as issued" on a BOM line - save check
   # "Receive as issued" (ReceiveAsIssued) is allowed on co-product (CP) and by-product (BY) lines only; "Issue only for what was received"
   # (IssueOnlyForReceived) on every other line type. The check runs when a PP_Product_BOMLine is saved and judges the values AFTER the save,
   # only when IssueMethod or ComponentType changes (so the existing lines that were saved before the check stay editable). A BOM copy is not checked.
-  # The refusals are asserted with the AD_Message.ErrorCode and the start of the German base text (the client runs in de_DE).
+  # The refusals are asserted with the AD_Message.ErrorCode.
   # Lines "saved before the check existed" are prepared with BypassInterceptors = Y (a plain SQL update of IssueMethod).
 
   Background:

@@ -118,7 +118,7 @@ public enum BOMComponentIssueMethod implements ReferenceListAwareEnum
 	public static void assertAllowedForComponentType(@Nullable final String issueMethodCode, @Nullable final String componentTypeCode)
 	{
 		final BOMComponentIssueMethod issueMethod = ofNullableCode(issueMethodCode);
-		final BOMComponentType componentType = componentTypeCode != null ? BOMComponentType.ofCode(componentTypeCode) : null;
+		final BOMComponentType componentType = BOMComponentType.optionalOfNullableCode(componentTypeCode).orElse(null);
 		if (issueMethod == null || componentType == null || issueMethod.isAllowedFor(componentType))
 		{
 			return;

@@ -9,7 +9,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 
   # A co-product (CP) or by-product (BY) line with the issue method "Receive as issued" (ReceiveAsIssued) is received automatically, in the
   # same step, each time a raw material issue of the order is processed:
-  #   target = issued qty of the raw lines (Component + Variant), converted to the UOM of the co-product line, x |co-product qty per finished good|
+  #   target = issued qty of the raw lines (the Component lines and the Variant lines of a Component line's VariantGroup), converted to the UOM of the co-product line, x |co-product qty per finished good|
   #            / sum of the qty per finished good of the raw Component lines, rounded to the UOM precision
   #   received now = target - already received (processed and draft receipts of that line)
   # BOM shape of the reference case: finished good in PCE (1 PCE = 0.2 KGM), raw 120 % KGM, rework co-product -20 % KGM.
@@ -229,7 +229,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 # ###############################################################################################################################################
   @from:cucumber
   @Id:S34660_170
-  Scenario: Closing the order books no further co-product receipt; the usage variance of the open quantity stays as today
+  Scenario: Closing the order books no further co-product receipt; the usage variance of the open quantity is booked as without Receive as issued
     # An order of 600 PCE plans 144 kg raw and -24 kg rework; 120 kg is issued, so 24 kg raw and -4 kg rework stay open.
     Given metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
@@ -260,7 +260,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
       | Identifier | DocStatus |
       | ppOrder    | CL        |
     And the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -20
-    # usage variance of the open quantities, as today (the step compares MovementQty with its stored scale)
+    # usage variance of the open quantities (booked as without Receive as issued; the step compares MovementQty with its stored scale)
     And after not more than 60s, PP_Cost_Collector are found:
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType |
       | rawUsageVariance                | ppOrder                | rawProduct              | 24.00000000 | CO        | UsageVariance     |

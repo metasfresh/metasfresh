@@ -22,6 +22,7 @@
 
 package de.metas.handlingunits.pporder.api.impl;
 
+import de.metas.common.util.CoalesceUtil;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -397,7 +398,7 @@ public class ReceiveAsIssuedCoProductReceiver
 			{
 				final Quantity catchWeight = issuedQty.getCatchWeight();
 				final Quantity qtyInUom = receiveAsIssuedService.convertToCoProductUom(
-						catchWeight != null ? catchWeight : issuedQty.getMovementQty(),
+						CoalesceUtil.coalesceNotNull(catchWeight, issuedQty.getMovementQty()),
 						issuedQty.getProductId(),
 						coProductLine);
 				result.merge(issuedQty.getLineId(), qtyInUom, Quantity::add);

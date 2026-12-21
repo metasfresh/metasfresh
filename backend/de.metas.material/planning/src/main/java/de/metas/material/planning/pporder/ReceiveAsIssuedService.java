@@ -35,7 +35,7 @@ import java.util.Set;
 /**
  * What "Receive as issued" needs the services for: building the {@link ReceiveAsIssuedLines} of a product BOM,
  * the UOM conversion, and the checks and refusals that name products and UOMs.
- * A Spring bean: the receiver gets it injected, the BOM verification process looks it up; {@link ReceiveAsIssuedLines} and {@link ReceiveAsIssuedQtyCalculator} stay free of service lookups.
+ * {@link ReceiveAsIssuedLines} and {@link ReceiveAsIssuedQtyCalculator} stay free of service lookups.
  */
 @Service
 public class ReceiveAsIssuedService
