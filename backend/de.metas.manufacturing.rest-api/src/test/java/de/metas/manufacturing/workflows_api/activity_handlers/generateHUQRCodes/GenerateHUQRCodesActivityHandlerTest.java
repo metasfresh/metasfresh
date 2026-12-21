@@ -90,6 +90,7 @@ class GenerateHUQRCodesActivityHandlerTest
 				.attributes(ImmutableAttributeSet.EMPTY)
 				.qtyToReceive(qtyToReceive)
 				.qtyReceived(new Quantity(BigDecimal.ZERO, uomKg))
+				.allowManualReceipt(true)
 				.build();
 	}
 }

@@ -23,9 +23,12 @@
 package de.metas.cucumber.stepdefs.billofmaterial;
 
 import de.metas.common.util.CoalesceUtil;
+import de.metas.copy_with_details.CopyRecordRequest;
+import de.metas.copy_with_details.CopyRecordService;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
+import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.attribute.M_AttributeSetInstance_StepDefData;
 import de.metas.cucumber.stepdefs.sequence.AD_Sequence_StepDefData;
 import de.metas.document.engine.IDocument;
@@ -34,6 +37,7 @@ import de.metas.product.ProductId;
 import de.metas.uom.IUOMDAO;
 import de.metas.uom.UomId;
 import de.metas.uom.X12DE355;
+import de.metas.util.Check;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
@@ -41,10 +45,17 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.trx.api.ITrx;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.util.lang.impl.TableRecordReference;
+import org.compiere.SpringContextHolder;
+import org.compiere.model.PO;
+import org.compiere.util.DB;
 import org.adempiere.exceptions.AdempiereException;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Product;
 import org.compiere.util.TimeUtil;
+import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.BOMType;
 import org.eevolution.api.BOMUse;
@@ -59,7 +70,9 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -82,6 +95,7 @@ public class PP_Product_Bom_StepDef
 {
 	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final CopyRecordService copyRecordService = SpringContextHolder.instance.getBean(CopyRecordService.class);
 
 	private static final int DEFAULT_C_DOCTYPE_ID = 541027;
 	/** The report function rounds Cost to 6 decimals and QtyBOM derives from unrounded percentage quantities. */
@@ -202,6 +216,177 @@ public class PP_Product_Bom_StepDef
 		});
 	}
 
+	/**
+	 * Clones a PP_Product_BOM via {@link CopyRecordService}, the way the WebUI "Clone" does: the BOM lines are copied too.
+	 * Each copied PP_Product_BOMLine is registered as {@code <identifier of the original line>_clone}; the copy is matched to the original by <b>Line</b>.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And the PP_Product_BOM identified by bom is cloned as bomClone
+	 * </pre>
+	 */
+	@And("^the PP_Product_BOM identified by (.*) is cloned as (.*)$")
+	public void product_BOM_is_cloned(@NonNull final String productBOMIdentifier, @NonNull final String clonedBOMIdentifier)
+	{
+		final I_PP_Product_BOM originalBOM = productBOMTable.get(productBOMIdentifier);
+
+		final PO clonedPO = copyRecordService.copyRecord(CopyRecordRequest.builder()
+				.tableRecordReference(TableRecordReference.of(I_PP_Product_BOM.Table_Name, originalBOM.getPP_Product_BOM_ID()))
+				.build());
+		final I_PP_Product_BOM clonedBOM = InterfaceWrapperHelper.load(clonedPO.get_ID(), I_PP_Product_BOM.class);
+		productBOMTable.putOrReplace(clonedBOMIdentifier, clonedBOM);
+
+		final List<I_PP_Product_BOMLine> clonedLines = queryBL.createQueryBuilder(I_PP_Product_BOMLine.class)
+				.addEqualsFilter(I_PP_Product_BOMLine.COLUMNNAME_PP_Product_BOM_ID, clonedBOM.getPP_Product_BOM_ID())
+				.create()
+				.list();
+
+		final Map<String, I_PP_Product_BOMLine> clonedLinesByIdentifier = new LinkedHashMap<>();
+		productBOMLineTable.forEach((lineIdentifier, originalLine) -> {
+			if (!ProductBOMId.equals(ProductBOMId.ofRepoId(originalLine.getPP_Product_BOM_ID()), ProductBOMId.ofRepoId(originalBOM.getPP_Product_BOM_ID())))
+			{
+				return;
+			}
+			clonedLines.stream()
+					.filter(clonedLine -> clonedLine.getLine() == originalLine.getLine())
+					.findFirst()
+					.ifPresent(clonedLine -> clonedLinesByIdentifier.put(lineIdentifier.getAsString() + "_clone", clonedLine));
+		});
+		clonedLinesByIdentifier.forEach(productBOMLineTable::putOrReplace);
+	}
+
+	/**
+	 * Updates an existing PP_Product_BOMLine through the normal save (so the save interceptors run).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>PP_Product_BOMLine_ID</b> — (required) the line<br>
+	 *   <b>IssueMethod</b> — (optional) enum name or code, e.g. ReceiveAsIssued<br>
+	 *   <b>ComponentType</b>, <b>QtyBatch</b> (QtyBatch of a percentage line, else QtyBOM), <b>Description</b> — (optional)<br>
+	 *   <b>BypassInterceptors</b> — (optional, Y) test-data setup only: writes IssueMethod with plain SQL, so a line exists as if it
+	 *   had been saved before a save check existed; the other columns of the row are still saved normally<br>
+	 *   <b>ErrorCode</b> — (optional) the save must be refused with this AD_Message.ErrorCode (stable, unlike the translated text); <b>ErrorMessage</b> — (optional) a message containing this text
+	 * @cucumber.example
+	 * <pre>
+	 * When update PP_Product_BOMLine:
+	 *   | PP_Product_BOMLine_ID | IssueMethod          | ErrorCode                              |
+	 *   | cpLine                | IssueOnlyForReceived | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE |
+	 * </pre>
+	 */
+	@And("update PP_Product_BOMLine:")
+	public void update_PP_Product_BOMLine(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(row -> {
+			final I_PP_Product_BOMLine bomLine = row.getAsIdentifier(I_PP_Product_BOMLine.COLUMNNAME_PP_Product_BOMLine_ID).lookupNotNullIn(productBOMLineTable);
+			final BOMComponentIssueMethod issueMethod = parseOptionalIssueMethod(row).orElse(null);
+			final boolean bypassInterceptors = row.getAsOptionalBoolean("BypassInterceptors").orElseFalse();
+
+			if (bypassInterceptors)
+			{
+				if (issueMethod == null)
+				{
+					throw new AdempiereException("BypassInterceptors needs an IssueMethod");
+				}
+				DB.executeUpdateAndThrowExceptionOnFail(
+						"UPDATE PP_Product_BOMLine SET IssueMethod=? WHERE PP_Product_BOMLine_ID=?",
+						new Object[] { issueMethod.getCode(), bomLine.getPP_Product_BOMLine_ID() },
+						ITrx.TRXNAME_ThreadInherited);
+				InterfaceWrapperHelper.refresh(bomLine);
+			}
+			else
+			{
+				if (issueMethod != null)
+				{
+					bomLine.setIssueMethod(issueMethod.getCode());
+				}
+			}
+
+			row.getAsOptionalEnum(I_PP_Product_BOMLine.COLUMNNAME_ComponentType, BOMComponentType.class)
+					.ifPresent(componentType -> bomLine.setComponentType(componentType.getCode()));
+			row.getAsOptionalBigDecimal(I_PP_Product_BOMLine.COLUMNNAME_QtyBatch)
+					.ifPresent(qty -> {
+						if (bomLine.isQtyPercentage())
+						{
+							bomLine.setQtyBatch(qty);
+						}
+						else
+						{
+							bomLine.setQtyBOM(qty);
+						}
+					});
+			row.getAsOptionalString(I_PP_Product_BOMLine.COLUMNNAME_Description).ifPresent(bomLine::setDescription);
+
+			if (assertRefusedIfExpected(row, () -> saveRecord(bomLine)))
+			{
+				// discard the refused values, so a later save of this record does not store them
+				InterfaceWrapperHelper.refresh(bomLine);
+			}
+			else
+			{
+				saveRecord(bomLine);
+			}
+		});
+	}
+
+	/** Asserts the {@code IssueMethod} (enum name or code) of the given PP_Product_BOMLine, read fresh from the DB. Example: {@code the PP_Product_BOMLine identified by rework has IssueMethod ReceiveAsIssued} */
+	@And("^the PP_Product_BOMLine identified by (.*) has IssueMethod (.*)$")
+	public void bomLine_has_issueMethod(@NonNull final String bomLineIdentifier, @NonNull final String expectedIssueMethod)
+	{
+		final I_PP_Product_BOMLine bomLine = productBOMLineTable.get(bomLineIdentifier);
+		InterfaceWrapperHelper.refresh(bomLine);
+		assertThat(BOMComponentIssueMethod.ofNullableCode(bomLine.getIssueMethod()))
+				.as("PP_Product_BOMLine.IssueMethod of %s", bomLineIdentifier)
+				.isEqualTo(parseIssueMethod(expectedIssueMethod));
+	}
+
+	/** @return the issue method named in column <b>IssueMethod</b>, by enum name (e.g. ReceiveAsIssued) or code. */
+	public static Optional<BOMComponentIssueMethod> parseOptionalIssueMethod(@NonNull final DataTableRow row)
+	{
+		return row.getAsOptionalString(I_PP_Product_BOMLine.COLUMNNAME_IssueMethod)
+				.filter(Check::isNotBlank)
+				.map(PP_Product_Bom_StepDef::parseIssueMethod);
+	}
+
+	public static BOMComponentIssueMethod parseIssueMethod(@NonNull final String value)
+	{
+		final String valueNorm = value.trim();
+		for (final BOMComponentIssueMethod method : BOMComponentIssueMethod.values())
+		{
+			if (method.name().equals(valueNorm))
+			{
+				return method;
+			}
+		}
+		return BOMComponentIssueMethod.ofCode(valueNorm);
+	}
+
+	/**
+	 * Runs {@code action}, which must be refused with the {@code AD_Message.ErrorCode} of column <b>ErrorCode</b>
+	 * and, when given, a message containing column <b>ErrorMessage</b> (the user-facing text).
+	 *
+	 * @return false (and runs nothing) when the row names neither column
+	 */
+	public static boolean assertRefusedIfExpected(@NonNull final DataTableRow row, @NonNull final Runnable action)
+	{
+		final String errorCode = row.getAsOptionalString("ErrorCode").filter(Check::isNotBlank).orElse(null);
+		final String errorMessage = row.getAsOptionalString("ErrorMessage").filter(Check::isNotBlank).orElse(null);
+		if (errorCode == null && errorMessage == null)
+		{
+			return false;
+		}
+
+		if (errorCode != null)
+		{
+			StepDefUtil.assertRefusedWithErrorCode(errorCode, action);
+		}
+		if (errorMessage != null)
+		{
+			StepDefUtil.assertRefusedWithMessageContaining(errorMessage, action);
+		}
+		return true;
+	}
+
 	private void createPP_Product_BOMLine(@NonNull final DataTableRow row)
 	{
 		final I_PP_Product_BOM bom = row.getAsIdentifier(I_PP_Product_BOM.COLUMNNAME_PP_Product_BOM_ID).lookupNotNullIn(productBOMTable);
@@ -265,6 +450,16 @@ public class PP_Product_Bom_StepDef
 				.ifPresent(asiId -> bomLine.setM_AttributeSetInstance_ID(asiId.getRepoId()));
 
 		row.getAsOptionalString(I_PP_Product_BOMLine.COLUMNNAME_PickingInstruction).ifPresent(bomLine::setPickingInstruction);
+
+		row.getAsOptionalString(I_PP_Product_BOMLine.COLUMNNAME_VariantGroup)
+				.filter(Check::isNotBlank)
+				.ifPresent(bomLine::setVariantGroup);
+		parseOptionalIssueMethod(row).ifPresent(issueMethod -> bomLine.setIssueMethod(issueMethod.getCode()));
+
+		if (assertRefusedIfExpected(row, () -> saveRecord(bomLine)))
+		{
+			return;
+		}
 
 		saveRecord(bomLine);
 

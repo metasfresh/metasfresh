@@ -1,5 +1,6 @@
 package de.metas.manufacturing.job.service;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableListMultimap;
 import com.google.common.collect.ImmutableMap;
@@ -309,6 +310,7 @@ public class ManufacturingJobLoaderAndSaver
 				.qtyToReceive(orderQuantities.getQtyRequiredToProduce())
 				.qtyReceived(orderQuantities.getQtyReceived())
 				.coProductBOMLineId(null)
+				.allowManualReceipt(true)
 				.receivingTarget(extractReceivingTarget(ppOrder))
 				.catchWeightUOMId(supportingServices.getCatchWeightUOMId(productId).orElse(null))
 				.tuPIItemProductId(HUPIItemProductId.ofRepoIdOrNull(ppOrder.getCurrent_Receiving_TU_PI_Item_Product_ID()))
@@ -362,9 +364,19 @@ public class ManufacturingJobLoaderAndSaver
 				.qtyToReceive(bomLineQuantities.getQtyRequired().negate())
 				.qtyReceived(bomLineQuantities.getQtyIssuedOrReceived().negate())
 				.coProductBOMLineId(PPOrderBOMLineId.ofRepoId(orderBOMLine.getPP_Order_BOMLine_ID()))
+				.allowManualReceipt(isManualReceiptAllowed(orderBOMLine.getIssueMethod()))
 				.receivingTarget(extractReceivingTarget(orderBOMLine))
 				.catchWeightUOMId(supportingServices.getCatchWeightUOMId(productId).orElse(null))
 				.build();
+	}
+
+	/**
+	 * @return {@code false} if the issue method is "Receive as issued", i.e. the quantity is received automatically
+	 */
+	@VisibleForTesting
+	static boolean isManualReceiptAllowed(@Nullable final String issueMethodCode)
+	{
+		return !BOMComponentIssueMethod.isReceiveAsIssued(issueMethodCode);
 	}
 
 	@Nullable
