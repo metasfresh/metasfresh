@@ -178,6 +178,13 @@ public class CTNotifierTest
 	}
 
 	@Test
+	public void notifyAddressTooLong()
+	{
+		notifier.notifyAddressTooLong(run(), ImmutableList.of("SO-9"), 200);
+		assertOneIssueAndNotificationToEveryRoleUser("longer than 200 characters (Connect-Transport would not create the order): orders SO-9", CTNotifier.MSG_AddressTooLong, "2026-12-07 N", "SO-9", 200);
+	}
+
+	@Test
 	public void notifyOrdersRemainInCT()
 	{
 		notifier.notifyOrdersRemainInCT(run(), ImmutableList.of("SO-6"));

@@ -48,6 +48,7 @@ public class CTNotifier
 	public static final AdMessageKey MSG_WarehouseWithoutPlaceId = AdMessageKey.of("de.metas.connecttransport.WarehouseWithoutPlaceId");
 	public static final AdMessageKey MSG_OrdersWithoutTourType = AdMessageKey.of("de.metas.connecttransport.OrdersWithoutTourType");
 	public static final AdMessageKey MSG_NameTooLong = AdMessageKey.of("de.metas.connecttransport.NameTooLong");
+	public static final AdMessageKey MSG_AddressTooLong = AdMessageKey.of("de.metas.connecttransport.AddressTooLong");
 	public static final AdMessageKey MSG_OrdersRemainInCT = AdMessageKey.of("de.metas.connecttransport.OrdersRemainInCT");
 	public static final AdMessageKey MSG_OrdersReEntered = AdMessageKey.of("de.metas.connecttransport.OrdersReEntered");
 	public static final AdMessageKey MSG_ImportError = AdMessageKey.of("de.metas.connecttransport.ImportError");
@@ -99,6 +100,14 @@ public class CTNotifier
 		report("Connect-Transport run " + describe(run) + ": not sent, the name of the delivery address is longer than " + maxLength
 						+ " characters (Connect-Transport would not create the order): orders " + join(orderNos), null,
 				MSG_NameTooLong, describe(run), join(orderNos), maxLength);
+	}
+
+	/** @param maxLength the Connect-Transport limit of the address (street, postcode, city and country name together), in characters */
+	public void notifyAddressTooLong(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos, final int maxLength)
+	{
+		report("Connect-Transport run " + describe(run) + ": not sent, the address (street, postcode, city and country name) of the delivery address or of the depot is longer than "
+						+ maxLength + " characters (Connect-Transport would not create the order): orders " + join(orderNos), null,
+				MSG_AddressTooLong, describe(run), join(orderNos), maxLength);
 	}
 
 	/**

@@ -219,16 +219,32 @@ public class CTSendService
 		return sendStops.getStops();
 	}
 
+	/**
+	 * Under the run's lock: removes the left-out plannings from the send's snapshot, sets the send's stop count to the stops in its file, and
+	 * takes the left-out plannings this send keyed off the run (as {@link #clearDroppedStops} does for the next send), so no stop key of the run
+	 * stays on them after a final send. If the send has no stop left, its run is not in the file: the orders CT keeps are notified.
+	 */
 	private void removeFromSnapshot(final CTSendId ctSendId, final Set<ShipmentScheduleId> scheduleIds, final int stopCountInFile)
 	{
 		final I_CT_Send send = sendRepository.getById(ctSendId);
-		final ImmutableList<DeliveryPlanningId> planningIds = planningRepository.getPlanningsOfFile(send).stream()
+		lockRunOf(send);
+		sendRepository.refresh(send);
+		final ImmutableList<I_M_Delivery_Planning> leftOut = planningRepository.getPlanningsOfFile(send).stream()
 				.filter(planning -> scheduleIds.contains(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID())))
-				.map(planning -> DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()))
 				.collect(ImmutableList.toImmutableList());
-		sendRepository.deleteSnapshotLines(send, planningIds);
+		sendRepository.deleteSnapshotLines(send, leftOut.stream().map(planning -> DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())).collect(ImmutableList.toImmutableList()));
+		leftOut.stream()
+				// not if a later send of the run keyed it meanwhile; never a delivered or finally sent planning
+				.filter(planning -> planning.getCT_Send_ID() == send.getCT_Send_ID())
+				.filter(planning -> !X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()) && !planning.isCT_FinalSent())
+				.forEach(this::clearStop);
 		send.setCT_StopCount(stopCountInFile);
 		sendRepository.save(send);
+
+		if (stopCountInFile == 0)
+		{
+			notifyOrdersRemainingInCT(send, toDueSend(send));
+		}
 	}
 
 	private CTSendResult sendInOwnFile(@NonNull final CTDueSend dueSend, final boolean isReUpload)
@@ -246,7 +262,21 @@ public class CTSendService
 	{
 		// CT rejects a file without data rows: such a file is not uploaded. There is nothing to deliver to CT, so every send of the file is
 		// marked succeeded right away; a final send then still counts as its run's final send (CT_FinalSentAt, no deadline notice).
-		if (prepareFile(fileSendId) == 0)
+		final int stopCountOfFile;
+		try
+		{
+			stopCountOfFile = prepareFile(fileSendId);
+		}
+		catch (final Exception ex)
+		{
+			// the file is built here as the export builds it: a failure is an export failure (error status, notice, retry of a final send)
+			log.warn("Building the file of CT_Send_ID={} failed", fileSendId.getRepoId(), ex);
+			markFileError(
+					sendRepository.getById(fileSendId),
+					CoalesceUtil.coalesceNotNull(StringUtils.trimBlankToNull(ex.getMessage()), () -> msgBL.getMsg(Env.getCtx(), MSG_ExportFailed)));
+			return;
+		}
+		if (stopCountOfFile == 0)
 		{
 			exportInvoker.recordNotExported(fileSendId);
 			markFileSuccess(sendRepository.getById(fileSendId));
@@ -528,28 +558,25 @@ public class CTSendService
 		}
 
 		final List<CTStop> builtStops = stopBuilder.build(selection.getSelected());
-		// CT does not truncate: a stop with a longer name would not be created there (and its earlier version deleted), so it is left out here,
-		// neither keyed nor in the snapshot (thus never locked) and stays open for a later send once the name is fixed
-		final List<CTStop> nameTooLong = stopJsonMapper.getStopsWithNameTooLong(builtStops);
-		if (dueSend.isFinal() && !nameTooLong.isEmpty())
+		// CT does not truncate: a stop with a longer name or address would not be created there (and its earlier version deleted), so it is
+		// left out here, neither keyed nor in the snapshot (thus never locked), and stays open for a later send once the master data is fixed
+		final CTStopJsonMapper.StopsOverLimit overLimit = stopJsonMapper.getStopsOverLimit(builtStops);
+		if (dueSend.isFinal() && !overLimit.getNameTooLong().isEmpty())
 		{
-			notifier.notifyNameTooLong(dueSend, getOrderDocumentNos(getScheduleIds(nameTooLong)), CTStopJsonMapper.MAX_NAME_LENGTH);
+			notifier.notifyNameTooLong(dueSend, getOrderDocumentNos(getScheduleIds(overLimit.getNameTooLong())), CTStopJsonMapper.MAX_NAME_LENGTH);
 		}
-		final List<CTStop> stops = builtStops.stream().filter(stop -> !nameTooLong.contains(stop)).collect(ImmutableList.toImmutableList());
-
-		// one file per time slot: a run without stops has no TOUR_NAME in the file, and CT removes a missing order only if its tour is in
-		// the file; so the orders sent before for this run stay in CT. Checked before clearDroppedStops below clears their keys (hence once).
-		if (stops.isEmpty())
+		if (dueSend.isFinal() && !overLimit.getAddressTooLong().isEmpty())
 		{
-			final ImmutableList<ShipmentScheduleId> remainingInCT = planningRepository.getKeyedOpenInCTScheduleIds(dueSend.getRunDate(), dueSend.getTourType());
-			if (!remainingInCT.isEmpty())
-			{
-				notifier.notifyOrdersRemainInCT(dueSend, getOrderDocumentNos(remainingInCT));
-			}
+			notifier.notifyAddressTooLong(dueSend, getOrderDocumentNos(getScheduleIds(overLimit.getAddressTooLong())), CTStopJsonMapper.MAX_ADDRESS_LENGTH);
 		}
+		final List<CTStop> stops = builtStops.stream().filter(stop -> !overLimit.contains(stop)).collect(ImmutableList.toImmutableList());
 
 		final I_CT_Send send = sendRepository.createPending(tourInstance, dueSend, stops.size(), fileSendId);
 		final CTSendId sendId = CTSendId.ofRepoId(send.getCT_Send_ID());
+		if (stops.isEmpty())
+		{
+			notifyOrdersRemainingInCT(send, dueSend);
+		}
 
 		final Set<DeliveryPlanningId> keyedPlanningIds = writeStops(stops, dueSend, sendId);
 		clearDroppedStops(dueSend, keyedPlanningIds);
@@ -573,6 +600,32 @@ public class CTSendService
 				.map(CTStopItem::getShipmentScheduleId)
 				.distinct()
 				.collect(ImmutableList.toImmutableList());
+	}
+
+	/**
+	 * Called for a send of the run whose file has no stop of the run: one file per time slot, so the run's TOUR_NAME is not in the file, and CT
+	 * removes a missing order only if its tour is in the file. So CT keeps the orders of the last file of the run it received, i.e. of the
+	 * run's latest succeeded send before this one; if that send had stops, the dispatcher is told to remove those orders by hand (except those
+	 * CT reported delivered or cancelled). If it had none, they were reported then: each run is reported once per time it becomes empty. An
+	 * order whose sends never reached CT (upload failed) is in no succeeded send, so it is not reported.
+	 */
+	private void notifyOrdersRemainingInCT(@NonNull final I_CT_Send emptySend, @NonNull final CTDueSend run)
+	{
+		final I_CT_Send lastFileInCT = sendRepository.getLatestSucceededBefore(emptySend).orElse(null);
+		if (lastFileInCT == null || lastFileInCT.getCT_StopCount() <= 0)
+		{
+			return;
+		}
+		final ImmutableList<ShipmentScheduleId> remainingInCT = planningRepository.getPlanningsOfSnapshot(lastFileInCT).stream()
+				.filter(planning -> !X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()) && !X_M_Delivery_Planning.CT_STATUS_C.equals(planning.getCT_Status()))
+				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
+				.filter(Objects::nonNull)
+				.distinct()
+				.collect(ImmutableList.toImmutableList());
+		if (!remainingInCT.isEmpty())
+		{
+			notifier.notifyOrdersRemainInCT(run, getOrderDocumentNos(remainingInCT));
+		}
 	}
 
 	private List<String> getOrderDocumentNos(final List<ShipmentScheduleId> shipmentScheduleIds)
@@ -682,11 +735,7 @@ public class CTSendService
 		final Set<DeliveryPlanningId> keyedPlanningIds = new LinkedHashSet<>();
 
 		// read once per send, inside the send transaction after the run's lock was taken (fresh state), not per stop item
-		final ImmutableList<ShipmentScheduleId> scheduleIds = stops.stream()
-				.flatMap(stop -> stop.getItems().stream())
-				.map(CTStopItem::getShipmentScheduleId)
-				.distinct()
-				.collect(ImmutableList.toImmutableList());
+		final ImmutableList<ShipmentScheduleId> scheduleIds = getScheduleIds(stops);
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> plannings = planningEnsurer.ensureCurrentPlannings(scheduleIds);
 		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getShipmentSchedulesByIds(scheduleIds);
 
@@ -743,17 +792,21 @@ public class CTSendService
 		planningRepository.streamKeyedNotFinallySent(dueSend.getRunDate(), dueSend.getTourType())
 				.filter(planning -> !keyedPlanningIds.contains(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())))
 				.filter(planning -> !X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()))
-				.forEach(planning -> {
-					planning.setCT_StopKey(null);
-					planning.setCT_RunDate(null);
-					planning.setCT_DeliveryDate(null);
-					planning.setCT_TourType(null);
-					planning.setCT_SentAt(null);
-					planning.setCT_Send_ID(CTSendId.toRepoId(null));
-					planning.setCT_Status(null);
-					CTPlanningTourFields.clear(planning);
-					planningRepository.save(planning);
-				});
+				.forEach(this::clearStop);
+	}
+
+	/** The planning leaves the run: it loses all its CT stop and tour fields. */
+	private void clearStop(@NonNull final I_M_Delivery_Planning planning)
+	{
+		planning.setCT_StopKey(null);
+		planning.setCT_RunDate(null);
+		planning.setCT_DeliveryDate(null);
+		planning.setCT_TourType(null);
+		planning.setCT_SentAt(null);
+		planning.setCT_Send_ID(CTSendId.toRepoId(null));
+		planning.setCT_Status(null);
+		CTPlanningTourFields.clear(planning);
+		planningRepository.save(planning);
 	}
 
 	// ------------------------------------------------------------------ outbound JSON
@@ -777,13 +830,7 @@ public class CTSendService
 	private SendStops buildStops(@NonNull final CTSendId ctSendId)
 	{
 		final I_CT_Send send = sendRepository.getById(ctSendId);
-		final CTDueSend dueSend = CTDueSend.builder()
-				.runDate(TimeUtil.asLocalDate(send.getCT_RunDate()))
-				.deliveryDate(TimeUtil.asLocalDate(send.getDeliveryDate()))
-				.tourType(CTTourType.ofCode(send.getCT_TourType()))
-				.isFinal(send.isCT_Final())
-				.slotStart(send.getCT_SlotStart() != null ? send.getCT_SlotStart().toInstant() : Instant.EPOCH)
-				.build();
+		final CTDueSend dueSend = toDueSend(send);
 
 		final ImmutableList<ShipmentScheduleId> scheduleIds = planningRepository.getScheduleIdsOfFile(send);
 		// built from the current schedules: a schedule with nothing to deliver any more (e.g. after a recompute) is left out, as the selection would
@@ -795,6 +842,17 @@ public class CTSendService
 		return new SendStops(
 				stopBuilder.build(lines),
 				scheduleIds.stream().filter(scheduleId -> !inFile.contains(scheduleId)).collect(ImmutableSet.toImmutableSet()));
+	}
+
+	private static CTDueSend toDueSend(@NonNull final I_CT_Send send)
+	{
+		return CTDueSend.builder()
+				.runDate(TimeUtil.asLocalDate(send.getCT_RunDate()))
+				.deliveryDate(TimeUtil.asLocalDate(send.getDeliveryDate()))
+				.tourType(CTTourType.ofCode(send.getCT_TourType()))
+				.isFinal(send.isCT_Final())
+				.slotStart(send.getCT_SlotStart() != null ? send.getCT_SlotStart().toInstant() : Instant.EPOCH)
+				.build();
 	}
 
 	@Value

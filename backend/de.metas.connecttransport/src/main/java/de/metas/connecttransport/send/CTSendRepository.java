@@ -10,6 +10,7 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import com.google.common.collect.ImmutableList;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
@@ -145,6 +146,22 @@ public class CTSendRepository
 				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, planning.getM_Delivery_Planning_ID())
 				.create()
 				.deleteDirectly();
+	}
+
+	/**
+	 * @return the latest succeeded send of the same run (tour instance) before the given send: the last file of the run Connect-Transport
+	 * received
+	 */
+	@NonNull
+	public Optional<I_CT_Send> getLatestSucceededBefore(@NonNull final I_CT_Send send)
+	{
+		return Optional.ofNullable(queryBL.createQueryBuilder(I_CT_Send.class)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_M_Tour_Instance_ID, send.getM_Tour_Instance_ID())
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_S)
+				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_Send_ID, CompareQueryFilter.Operator.LESS, send.getCT_Send_ID())
+				.orderByDescending(I_CT_Send.COLUMNNAME_CT_Send_ID)
+				.create()
+				.first(I_CT_Send.class));
 	}
 
 	/** Reads committed data (out of transaction). @return {@code true} if the run has a final send that is pending or succeeded */

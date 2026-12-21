@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.base.Joiner;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -10,6 +11,7 @@ import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.connecttransport.send.json.JsonCTStopItem;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.location.CountryId;
 import de.metas.location.LocationId;
 import de.metas.order.OrderLineId;
 import de.metas.product.ProductId;
@@ -18,9 +20,12 @@ import de.metas.tourplanning.model.TourId;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.warehouse.WarehouseId;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
+import org.compiere.model.I_C_Country;
 import org.compiere.model.I_C_Location;
 import org.compiere.model.I_C_OrderLine;
 import org.compiere.model.I_M_Product;
@@ -36,6 +41,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -53,6 +59,12 @@ public class CTStopJsonMapper
 	 * varchar(60)) and {@code C_BPartner.Name} (varchar(100)) cannot.
 	 */
 	public static final int MAX_NAME_LENGTH = 200;
+
+	/**
+	 * Connect-Transport limit of the address: street, postcode, city and country name together, in characters (spec 2.2, "Höchstlängen"); same
+	 * consequence as the name. Street (100), postcode (10) and city (60) plus a country name (up to 60) can exceed it.
+	 */
+	public static final int MAX_ADDRESS_LENGTH = 200;
 
 	@NonNull private final CTMasterDataRepository masterDataRepository;
 	@NonNull private final CTInvoiceEmailSource invoiceEmailSource;
@@ -131,25 +143,92 @@ public class CTStopJsonMapper
 	}
 
 	/**
-	 * @return the stops whose customer name ({@code Z_NAME} of a delivery, {@code A_NAME} of a pickup) is longer than {@link #MAX_NAME_LENGTH}
-	 * characters: Connect-Transport would not create them
+	 * @return the stops Connect-Transport would not create because a value is longer than its limit: the customer name ({@code Z_NAME} of a
+	 * delivery, {@code A_NAME} of a pickup) longer than {@link #MAX_NAME_LENGTH}, or the address of the customer or of the depot as CT builds
+	 * it ({@link #getCTAddress}) longer than {@link #MAX_ADDRESS_LENGTH} characters. A stop over both limits is reported for its name only.
 	 */
-	public List<CTStop> getStopsWithNameTooLong(@NonNull final List<CTStop> stops)
+	public StopsOverLimit getStopsOverLimit(@NonNull final List<CTStop> stops)
 	{
 		if (stops.isEmpty())
 		{
-			return ImmutableList.of();
+			return new StopsOverLimit(ImmutableList.of(), ImmutableList.of());
 		}
 		final CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations = masterDataRepository.getBPartnerLocationsByIds(
 				stops.stream().map(CTStop::getBpartnerLocationId).collect(ImmutableSet.toImmutableSet()));
 		final CTRecordsById<BPartnerId, I_C_BPartner> bpartners = masterDataRepository.getBPartnersByIds(
 				stops.stream().map(stop -> stop.getBpartnerLocationId().getBpartnerId()).collect(ImmutableSet.toImmutableSet()));
-		return stops.stream()
-				.filter(stop -> {
-					final String name = getCustomerName(locations.get(stop.getBpartnerLocationId()), bpartners.get(stop.getBpartnerLocationId().getBpartnerId()));
-					return name.codePointCount(0, name.length()) > MAX_NAME_LENGTH;
-				})
-				.collect(ImmutableList.toImmutableList());
+		final CTRecordsById<WarehouseId, I_M_Warehouse> warehouses = masterDataRepository.getWarehousesByIds(
+				stops.stream().map(CTStop::getWarehouseId).collect(ImmutableSet.toImmutableSet()));
+		final Set<LocationId> addressIds = new LinkedHashSet<>();
+		locations.getRecords().forEach(location -> addIfNotNull(addressIds, LocationId.ofRepoIdOrNull(location.getC_Location_ID())));
+		warehouses.getRecords().forEach(warehouse -> addIfNotNull(addressIds, LocationId.ofRepoIdOrNull(warehouse.getC_Location_ID())));
+		final CTRecordsById<LocationId, I_C_Location> addresses = masterDataRepository.getLocationsByIds(addressIds);
+		final CTRecordsById<CountryId, I_C_Country> countries = masterDataRepository.getCountriesByIds(
+				addresses.getRecords().stream().map(address -> CountryId.ofRepoIdOrNull(address.getC_Country_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
+
+		final ImmutableList.Builder<CTStop> nameTooLong = ImmutableList.builder();
+		final ImmutableList.Builder<CTStop> addressTooLong = ImmutableList.builder();
+		for (final CTStop stop : stops)
+		{
+			final I_C_BPartner_Location location = locations.get(stop.getBpartnerLocationId());
+			if (length(getCustomerName(location, bpartners.get(stop.getBpartnerLocationId().getBpartnerId()))) > MAX_NAME_LENGTH)
+			{
+				nameTooLong.add(stop);
+				continue;
+			}
+			final I_C_Location customerAddress = addresses.getOrNull(LocationId.ofRepoIdOrNull(location.getC_Location_ID()));
+			final I_C_Location depotAddress = addresses.getOrNull(LocationId.ofRepoIdOrNull(warehouses.get(stop.getWarehouseId()).getC_Location_ID()));
+			if (length(getCTAddress(customerAddress, countries)) > MAX_ADDRESS_LENGTH || length(getCTAddress(depotAddress, countries)) > MAX_ADDRESS_LENGTH)
+			{
+				addressTooLong.add(stop);
+			}
+		}
+		return new StopsOverLimit(nameTooLong.build(), addressTooLong.build());
+	}
+
+	@Value
+	public static class StopsOverLimit
+	{
+		@NonNull ImmutableList<CTStop> nameTooLong;
+		@NonNull ImmutableList<CTStop> addressTooLong;
+
+		public boolean contains(@NonNull final CTStop stop)
+		{
+			return nameTooLong.contains(stop) || addressTooLong.contains(stop);
+		}
+	}
+
+	/**
+	 * The address as Connect-Transport builds it to check its limit (spec 2.2, "Höchstlängen"): street, postcode, city and country name, e.g.
+	 * {@code Biberacher Straße 20, 88400 Biberach an der Riß, Deutschland}; blank parts left out. CT names the country itself from the country
+	 * code; the country's name in metasfresh ({@code C_Country.Name}, German) stands in for it.
+	 */
+	static String getCTAddress(@Nullable final I_C_Location address, @NonNull final CTRecordsById<CountryId, I_C_Country> countries)
+	{
+		if (address == null)
+		{
+			return "";
+		}
+		final I_C_Country country = countries.getOrNull(CountryId.ofRepoIdOrNull(address.getC_Country_ID()));
+		final String postalAndCity = Joiner.on(' ').skipNulls().join(StringUtils.trimBlankToNull(address.getPostal()), StringUtils.trimBlankToNull(address.getCity()));
+		return Joiner.on(", ").skipNulls().join(
+				StringUtils.trimBlankToNull(address.getAddress1()),
+				StringUtils.trimBlankToNull(postalAndCity),
+				country != null ? StringUtils.trimBlankToNull(country.getName()) : null);
+	}
+
+	/** "Zeichen" in the spec: every character counts once */
+	private static int length(@NonNull final String value)
+	{
+		return value.codePointCount(0, value.length());
+	}
+
+	private static <T> void addIfNotNull(final Set<T> set, @Nullable final T element)
+	{
+		if (element != null)
+		{
+			set.add(element);
+		}
 	}
 
 	/** {@code Z_NAME} of a delivery, {@code A_NAME} of a pickup: the business partner name of the location, else the partner's name. */

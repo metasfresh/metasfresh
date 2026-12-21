@@ -1465,13 +1465,14 @@ public class CTSendServiceTest
 
 	/**
 	 * A run whose orders were all cancelled between two sends has no stop any more: its tour is not in the next file, so CT does not remove
-	 * the orders sent before. The dispatcher is told which orders to remove by hand; the plannings are still cleared (they left the run).
+	 * the orders of the last file it received for the run. The dispatcher is told which orders to remove by hand; the plannings are still
+	 * cleared (they left the run).
 	 */
 	@Test
 	public void runThatBecomesEmpty_notifiesTheOrdersThatRemainInCT_andClearsThePlannings()
 	{
 		final ScheduleBuilder cancelled = schedule().orderNo("ORD-GONE");
-		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		succeed(service.send(due(MON, TUE, CTTourType.NIGHT, false)));
 		assertThat(currentPlanning(cancelled).getCT_StopKey()).isNotNull();
 
 		cancelled.closed(true);
@@ -1495,6 +1496,7 @@ public class CTSendServiceTest
 		schedule().orderNo("ORD-N");
 		final ScheduleBuilder day = schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_T);
 		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false), due(MON, TUE, CTTourType.DAY, false)));
+		succeedAllSends();
 
 		day.closed(true);
 		invoker.calls.clear();
@@ -1512,7 +1514,7 @@ public class CTSendServiceTest
 	{
 		schedule().orderNo("ORD-1");
 		final ScheduleBuilder cancelled = schedule().orderNo("ORD-2");
-		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+		succeed(service.send(due(MON, TUE, CTTourType.NIGHT, false)));
 
 		cancelled.closed(true);
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
@@ -1520,7 +1522,187 @@ public class CTSendServiceTest
 		Mockito.verify(notifier, Mockito.never()).notifyOrdersRemainInCT(Mockito.any(), Mockito.any());
 	}
 
+	/** An order CT reported delivered or cancelled needs no removal by hand: it is not in the notice. */
+	@Test
+	public void runThatBecomesEmpty_ordersCTReportedDeliveredOrCancelled_areNotInTheNotice()
+	{
+		final ScheduleBuilder delivered = schedule().orderNo("ORD-D");
+		final ScheduleBuilder cancelledByCT = schedule().orderNo("ORD-C");
+		final ScheduleBuilder open = schedule().orderNo("ORD-O");
+		succeed(service.send(due(MON, TUE, CTTourType.NIGHT, false)));
+		setStatus(delivered, X_M_Delivery_Planning.CT_STATUS_D);
+		setStatus(cancelledByCT, X_M_Delivery_Planning.CT_STATUS_C);
+		delivered.closed(true);
+		cancelledByCT.closed(true);
+		open.closed(true);
+
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyOrdersRemainInCT(
+				Mockito.any(),
+				ArgumentMatchers.argThat((Collection<String> nos) -> nos.size() == 1 && nos.contains("ORD-O")));
+	}
+
+	/** Orders whose only send never reached CT (upload failed) are not in CT: nothing to remove by hand. */
+	@Test
+	public void runThatBecomesEmpty_ordersThatNeverReachedCT_areNotNotified()
+	{
+		final ScheduleBuilder s = schedule().orderNo("ORD-NEVER");
+		invoker.outcome = CTExportOutcome.failed(null, "SFTP connection refused");
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		invoker.outcome = CTExportOutcome.ok(null);
+		s.closed(true);
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		Mockito.verify(notifier, Mockito.never()).notifyOrdersRemainInCT(Mockito.any(), Mockito.any());
+	}
+
+	/**
+	 * The run's only order drops to nothing to deliver after its final send was created but before the file was built (one file per slot,
+	 * the day run's send is created in between): the night run is empty in the file, so CT keeps the order it received before. The dispatcher
+	 * is told; the final send's success neither marks nor locks the order, and leaves no stop key on it.
+	 */
+	@Test
+	public void runEmptiedBetweenSendAndExport_notifiesTheOrdersThatRemainInCT_andLeavesNoStaleKey()
+	{
+		final ScheduleBuilder night = schedule().orderNo("ORD-N");
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_T);
+		succeed(service.send(due(MON, TUE, CTTourType.NIGHT, false)));
+
+		Mockito.doAnswer(invocation -> {
+			final I_M_Tour_Instance tourInstance = invocation.getArgument(0);
+			final boolean nightFinalSendCreated = Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class)
+					.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, X_CT_Send.CT_TOURTYPE_N)
+					.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
+					.create().anyMatch();
+			if (tourInstance.getM_Tour_ID() == dayTour.getM_Tour_ID() && nightFinalSendCreated)
+			{
+				night.qtyToDeliver("0"); // e.g. a recompute, after the night run's final send was created
+			}
+			return invocation.callRealMethod();
+		}).when(runLock).lock(ArgumentMatchers.any());
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true), due(MON, TUE, CTTourType.DAY, true)));
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyOrdersRemainInCT(
+				ArgumentMatchers.argThat((CTDueSend run) -> run.getTourType() == CTTourType.NIGHT && run.getRunDate().equals(MON)),
+				ArgumentMatchers.argThat((Collection<String> nos) -> nos.size() == 1 && nos.contains("ORD-N")));
+
+		new CTSendSuccessListener(new CTSendLookup(new CTSendRepository()), service)
+				.onInvocationSuccess(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+		final I_M_Delivery_Planning planning = currentPlanning(night);
+		assertThat(planning.isCT_FinalSent()).isFalse();
+		assertThat(planning.getCT_StopKey()).as("no stale key of the finally sent run").isNull();
+		assertThat(refreshed(night.record).isCT_Locked()).isFalse();
+	}
+
+	/** A re-upload with nothing left to send is not uploaded; the run stays finally sent at the same time, and CT's orders are notified. */
+	@Test
+	public void reUpload_withNothingToSend_isNotUploaded_keepsTheFinalSentTime_andNotifiesTheOrdersThatRemainInCT()
+	{
+		final ScheduleBuilder s = schedule().orderNo("ORD-RU");
+		succeed(service.send(due(MON, TUE, CTTourType.NIGHT, true)));
+		final Timestamp finalSentAt = tourInstances(nightTour).get(0).getCT_FinalSentAt();
+		assertThat(finalSentAt).isNotNull();
+
+		s.closed(true);
+		invoker.calls.clear();
+		final CTSendResult reUpload = service.reUpload(due(MON, TUE, CTTourType.NIGHT, true));
+
+		final int sendId = reUpload.getSendId().getRepoId();
+		assertThat(invoker.calls).containsExactly("pending:" + sendId, "notExported:" + sendId);
+		assertThat(InterfaceWrapperHelper.load(sendId, I_CT_Send.class).getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
+		assertThat(tourInstances(nightTour).get(0).getCT_FinalSentAt()).isEqualTo(finalSentAt);
+		Mockito.verify(notifier, Mockito.times(1)).notifyOrdersRemainInCT(
+				Mockito.any(),
+				ArgumentMatchers.argThat((Collection<String> nos) -> nos.size() == 1 && nos.contains("ORD-RU")));
+	}
+
+	/** Building the file before the export fails like the export itself: the send is errored and the failure notified, nothing is thrown. */
+	@Test
+	public void buildingTheFileFails_theSendIsErrored_andNotified()
+	{
+		final ScheduleBuilder s = schedule().orderNo("ORD-X");
+		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
+		final CTScheduleSelector failingSelector = Mockito.spy(new CTScheduleSelector(new CTShipperShippingTypeFilter(new CTMasterDataRepository()), (scheduleId, deliveryDate) -> true, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), new CTMasterDataRepository()));
+		Mockito.doThrow(new AdempiereException("master data gone")).when(failingSelector).getLines(ArgumentMatchers.any(), ArgumentMatchers.any());
+		final CTSendService failingService = new CTSendService(failingSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(new CTMasterDataRepository(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder());
+
+		final CTSendResult result = failingService.send(dueSend);
+
+		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId().getRepoId(), I_CT_Send.class);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
+		assertThat(send.getErrorMsg()).contains("master data gone");
+		Mockito.verify(notifier, Mockito.times(1)).notifyUploadFailed(Mockito.any());
+		assertThat(invoker.calls).noneMatch(call -> call.startsWith("export:"));
+		assertThat(currentPlanning(s).getCT_StopKey()).isNotNull();
+	}
+
+	// ---------------------------------------------------------------- address limit (spec 2.2: street, postcode, city and country name together, 200 characters)
+
+	@Test
+	public void finalSend_aStopWhoseAddressIsLongerThan200Characters_isLeftOut_notKeyed_andNotified()
+	{
+		// CT's address string: "<street>, <postcode> <city>, <country name>" = 100 + 2 + 5 + 1 + 60 + 2 + country name
+		final ScheduleBuilder ok = schedule().orderNo("ORD-OK").address(repeat('s', 100), "12345", repeat('c', 60), country("X1", repeat('n', 30)));
+		final ScheduleBuilder tooLong = schedule().orderNo("ORD-LONG").address(repeat('s', 100), "12345", repeat('c', 60), country("X2", repeat('n', 31)));
+		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
+
+		final CTSendResult result = service.send(dueSend);
+
+		assertThat(InterfaceWrapperHelper.load(result.getSendId().getRepoId(), I_CT_Send.class).getCT_StopCount()).as("200 characters are sent").isEqualTo(1);
+		assertThat(currentPlanning(ok).getCT_StopKey()).isNotNull();
+		assertThat(currentPlanningOrNull(tooLong)).as("not keyed").satisfiesAnyOf(
+				planning -> assertThat(planning).isNull(),
+				planning -> assertThat(planning.getCT_StopKey()).isNull());
+		Mockito.verify(notifier, Mockito.times(1)).notifyAddressTooLong(
+				ArgumentMatchers.eq(dueSend),
+				ArgumentMatchers.argThat((Collection<String> nos) -> nos.size() == 1 && nos.contains("ORD-LONG")),
+				ArgumentMatchers.eq(200));
+	}
+
+	@Test
+	public void finalSend_aDepotAddressLongerThan200Characters_leavesOutTheStop()
+	{
+		final I_C_Location depotLocation = InterfaceWrapperHelper.load(warehouse.getC_Location_ID(), I_C_Location.class);
+		depotLocation.setAddress1(repeat('s', 100));
+		depotLocation.setCity(repeat('c', 60));
+		depotLocation.setPostal("12345");
+		depotLocation.setC_Country_ID(country("X3", repeat('n', 31)).getC_Country_ID());
+		saveRecord(depotLocation);
+		schedule().orderNo("ORD-DEPOT");
+		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
+
+		final CTSendResult result = service.send(dueSend);
+
+		assertThat(InterfaceWrapperHelper.load(result.getSendId().getRepoId(), I_CT_Send.class).getCT_StopCount()).isZero();
+		Mockito.verify(notifier, Mockito.times(1)).notifyAddressTooLong(
+				ArgumentMatchers.eq(dueSend),
+				ArgumentMatchers.argThat((Collection<String> nos) -> nos.contains("ORD-DEPOT")),
+				ArgumentMatchers.eq(200));
+	}
+
 	// ---------------------------------------------------------------- helpers
+
+	private void succeed(final CTSendResult result)
+	{
+		service.markFileSuccess(InterfaceWrapperHelper.load(result.getSendId().getRepoId(), I_CT_Send.class));
+	}
+
+	private void succeedAllSends()
+	{
+		Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().list(I_CT_Send.class).forEach(service::markFileSuccess);
+	}
+
+	private static I_C_Country country(final String countryCode, final String name)
+	{
+		final I_C_Country country = newInstance(I_C_Country.class);
+		country.setCountryCode(countryCode);
+		country.setName(name);
+		saveRecord(country);
+		return country;
+	}
 
 	private static String repeat(final char c, final int count)
 	{
@@ -1697,6 +1879,16 @@ public class CTSendServiceTest
 		ScheduleBuilder email(final String v) { email = v; return saveAll(); }
 		ScheduleBuilder tourNotificationEmail(final String v) { tourNotificationEmail = v; return saveAll(); }
 		ScheduleBuilder driverNote(final String v) { driverNote = v; return saveAll(); }
+
+		ScheduleBuilder address(final String address1, final String postal, final String city, final I_C_Country country)
+		{
+			cLocation.setAddress1(address1);
+			cLocation.setPostal(postal);
+			cLocation.setCity(city);
+			cLocation.setC_Country_ID(country.getC_Country_ID());
+			saveRecord(cLocation);
+			return this;
+		}
 
 		/** Clears the delivery address coordinates (NULL columns) — a location metasfresh has no lat/long for. */
 		ScheduleBuilder noCoordinates()
