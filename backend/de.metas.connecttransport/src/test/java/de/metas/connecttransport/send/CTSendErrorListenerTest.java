@@ -136,6 +136,10 @@ public class CTSendErrorListenerTest
 		// one file carries the due sends of several runs; the hourly send of one run comes first
 		final I_CT_Send hourly = newSend(555, X_CT_Send.CT_SENDSTATUS_U, false);
 		final I_CT_Send finalSend = newSend(555, X_CT_Send.CT_SENDSTATUS_U, true);
+		hourly.setCT_FileSend_ID(hourly.getCT_Send_ID());
+		finalSend.setCT_FileSend_ID(hourly.getCT_Send_ID());
+		InterfaceWrapperHelper.saveRecord(hourly);
+		InterfaceWrapperHelper.saveRecord(finalSend);
 
 		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(400, "{\"reason\":\"Invalid token\"}"));
 
