@@ -15,5 +15,8 @@ public class JsonPickingExpectation
 	/** Expected {@code PickingJobDocStatus} constant name (e.g. {@code Drafted}), matched case-insensitively. */
 	@Nullable String docStatus;
 
+	/** true = the job has a picker (Picking_User_ID set), false = unassigned */
+	@Nullable Boolean pickerAssigned;
+
 	@Nullable Map<String, JsonShipmentScheduleExpectation> shipmentSchedules;
 }
