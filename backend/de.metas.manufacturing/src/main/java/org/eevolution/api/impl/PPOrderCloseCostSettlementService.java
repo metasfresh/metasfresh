@@ -56,8 +56,7 @@ import org.springframework.stereotype.Component;
 public class PPOrderCloseCostSettlementService
 {
 	/**
-	 * Set (per thread) by {@link #runWithSettlementPostingErrorsTolerated(Runnable)}: a posting error while a close posts first does not refuse the close.
-	 * A posting error then does not fail the close; the order is closed without the distribution.
+	 * Set (per thread) by {@link #runWithSettlementPostingErrorsTolerated(Runnable)}: a posting error while a close posts first does not refuse the close; the order is closed without the distribution.
 	 */
 	private static final ThreadLocal<Boolean> postingErrorsTolerated = ThreadLocal.withInitial(() -> false);
 
