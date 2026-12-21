@@ -376,4 +376,73 @@ public class PP_Cost_Collector_StepDef
 				.create()
 				.list(I_PP_Cost_Collector.class);
 	}
+
+	/**
+	 * Asserts the current {@code DocStatus} (e.g. CO, RE) of the given cost collector, read fresh from the DB.
+	 * <p>
+	 * Example: {@code the PP_Cost_Collector identified by receipt1 has DocStatus CO}
+	 */
+	@And("^the PP_Cost_Collector identified by (.*) has DocStatus (.*)$")
+	public void cost_collector_has_docStatus(@NonNull final String costCollectorIdentifier, @NonNull final String expectedDocStatus)
+	{
+		final I_PP_Cost_Collector costCollector = ppCostCollectorTable.get(costCollectorIdentifier);
+		InterfaceWrapperHelper.refresh(costCollector);
+
+		assertThat(costCollector.getDocStatus())
+				.as("PP_Cost_Collector.DocStatus of %s", costCollectorIdentifier)
+				.isEqualTo(expectedDocStatus);
+	}
+
+	/**
+	 * Reverse-Corrects the given cost collector and asserts that it is refused with an error containing the given text.
+	 * The document engine rolls its transaction back, so nothing of the attempt is persisted.
+	 * <p>
+	 * Example: {@code reversing the PP_Cost_Collector identified by receipt1 fails with an error containing M_Locator_ID mismatch between HU and cost collector}
+	 */
+	@And("^reversing the PP_Cost_Collector identified by (.*) fails with an error containing (.*)$")
+	public void reverse_cost_collector_fails(@NonNull final String costCollectorIdentifier, @NonNull final String errorFragment)
+	{
+		final I_PP_Cost_Collector costCollector = ppCostCollectorTable.get(costCollectorIdentifier);
+		InterfaceWrapperHelper.refresh(costCollector);
+
+		assertThatThrownBy(() -> documentBL.processEx(costCollector, IDocument.ACTION_Reverse_Correct, IDocument.STATUS_Reversed))
+				.as("reversal of PP_Cost_Collector %s must be refused", costCollectorIdentifier)
+				.hasMessageContaining(errorFragment);
+
+		// the in-memory record may carry values of the rolled-back attempt
+		InterfaceWrapperHelper.refresh(costCollector);
+	}
+
+	/** Asserts that no PP_Cost_Collector of any type or status exists on the given order line. Example: {@code no PP_Cost_Collector exists for PP_Order_BOMLine reworkBomLine} */
+	@And("^no PP_Cost_Collector exists for PP_Order_BOMLine (.*)$")
+	public void no_cost_collector_for_bom_line(@NonNull final String bomLineIdentifier)
+	{
+		final I_PP_Order_BOMLine bomLine = bomLineTable.get(bomLineIdentifier);
+
+		final int count = queryBL.createQueryBuilder(I_PP_Cost_Collector.class)
+				.addEqualsFilter(I_PP_Cost_Collector.COLUMNNAME_PP_Order_BOMLine_ID, bomLine.getPP_Order_BOMLine_ID())
+				.create()
+				.count();
+
+		assertThat(count).as("number of PP_Cost_Collectors on PP_Order_BOMLine %s", bomLineIdentifier).isZero();
+	}
+
+	/** Asserts that the given cost collector has no Fact_Acct with a non-zero debit or credit. Example: {@code no Fact_Acct with a non-zero amount exists for PP_Cost_Collector issue1} */
+	@And("^no Fact_Acct with a non-zero amount exists for PP_Cost_Collector (.*)$")
+	public void no_nonZero_fact_acct(@NonNull final String costCollectorIdentifier)
+	{
+		final I_PP_Cost_Collector costCollector = ppCostCollectorTable.get(costCollectorIdentifier);
+
+		final int count = queryBL.createQueryBuilder(I_Fact_Acct.class)
+				.addEqualsFilter(I_Fact_Acct.COLUMNNAME_AD_Table_ID, InterfaceWrapperHelper.getTableId(I_PP_Cost_Collector.class))
+				.addEqualsFilter(I_Fact_Acct.COLUMNNAME_Record_ID, costCollector.getPP_Cost_Collector_ID())
+				.filter(queryBL.createCompositeQueryFilter(I_Fact_Acct.class)
+						.setJoinOr()
+						.addNotEqualsFilter(I_Fact_Acct.COLUMNNAME_AmtAcctDr, BigDecimal.ZERO)
+						.addNotEqualsFilter(I_Fact_Acct.COLUMNNAME_AmtAcctCr, BigDecimal.ZERO))
+				.create()
+				.count();
+
+		assertThat(count).as("number of Fact_Acct with a non-zero amount for PP_Cost_Collector %s", costCollectorIdentifier).isZero();
+	}
 }

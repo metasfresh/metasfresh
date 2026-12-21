@@ -25,15 +25,16 @@ package de.metas.handlingunits.pporder.api.impl;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSetMultimap;
+import de.metas.common.util.CoalesceUtil;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.IHUAssignmentDAO;
-import de.metas.handlingunits.IHandlingUnitsBL;
-import de.metas.handlingunits.IMutableHUContext;
-import de.metas.handlingunits.attribute.storage.IAttributeStorage;
-import de.metas.handlingunits.attribute.weightable.IWeightable;
+import de.metas.handlingunits.attribute.IHUAttributesDAO;
+import de.metas.handlingunits.attribute.IHUPIAttributesDAO;
 import de.metas.handlingunits.attribute.weightable.Weightables;
-import de.metas.handlingunits.model.I_M_HU;
+import de.metas.handlingunits.model.I_M_HU_Attribute;
+import de.metas.handlingunits.model.I_M_HU_PI_Attribute;
 import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
 import de.metas.handlingunits.pporder.api.IHUPPOrderQtyBL;
 import de.metas.material.planning.pporder.DraftPPOrderQuantities;
@@ -43,7 +44,6 @@ import de.metas.material.planning.pporder.ReceiveAsIssuedLines;
 import de.metas.material.planning.pporder.ReceiveAsIssuedQtyCalculator;
 import de.metas.material.planning.pporder.ReceiveAsIssuedService;
 import de.metas.material.planning.pporder.impl.PPOrderBOMBL;
-import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.quantity.Quantitys;
@@ -55,7 +55,8 @@ import lombok.Builder;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
-import org.adempiere.model.PlainContextAware;
+import org.adempiere.mm.attributes.AttributeId;
+import org.adempiere.mm.attributes.api.IAttributeDAO;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.adempiere.util.lang.impl.TableRecordReferenceSet;
 import org.compiere.Adempiere;
@@ -75,17 +76,19 @@ import org.eevolution.model.I_PP_Order_BOMLine;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.Nullable;
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Receives the co-/by-product lines with issue method "Receive as issued" right after a raw material issue was processed:
  * each such line gets the quantity {@link ReceiveAsIssuedQtyCalculator} computes from all processed issues of the order's raw lines
  * (Component lines and the Variant lines of a Component line's variant group, converted to the co-product line's UOM), minus what that line already received (processed and draft).
  * <p>
- * Runs in the caller's (thread-inherited) transaction, so a failing receipt fails the issue.
+ * Runs in the caller's (thread-inherited) transaction.
  */
 @Component
 @RequiredArgsConstructor
@@ -95,9 +98,10 @@ public class ReceiveAsIssuedCoProductReceiver
 	@NonNull private final IPPOrderBL ppOrderBL = Services.get(IPPOrderBL.class);
 	@NonNull private final IHUPPOrderBL huPPOrderBL = Services.get(IHUPPOrderBL.class);
 	@NonNull private final IHUPPOrderQtyBL huPPOrderQtyBL = Services.get(IHUPPOrderQtyBL.class);
-	@NonNull private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
+	@NonNull private final IHUAttributesDAO huAttributesDAO = Services.get(IHUAttributesDAO.class);
+	@NonNull private final IHUPIAttributesDAO huPIAttributesDAO = Services.get(IHUPIAttributesDAO.class);
+	@NonNull private final IAttributeDAO attributeDAO = Services.get(IAttributeDAO.class);
 	@NonNull private final IHUAssignmentDAO huAssignmentDAO = Services.get(IHUAssignmentDAO.class);
-	@NonNull private final IProductBL productBL = Services.get(IProductBL.class);
 	@NonNull private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
 	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	@NonNull private final IPPCostCollectorDAO ppCostCollectorDAO = Services.get(IPPCostCollectorDAO.class);
@@ -161,6 +165,11 @@ public class ReceiveAsIssuedCoProductReceiver
 			@NonNull final DraftPPOrderQuantities draftQuantities,
 			@NonNull final I_PP_Cost_Collector issueCostCollector)
 	{
+		if (coProductLine.getQtyPerFinishedGood().isZero())
+		{
+			return; // nothing to receive: the issued quantities, and their UOM conversions, do not matter
+		}
+
 		final UomId uomId = coProductLine.getUomId();
 		final PPOrderBOMLineId coProductLineId = coProductLine.getIdNotNull();
 
@@ -295,24 +304,18 @@ public class ReceiveAsIssuedCoProductReceiver
 		final Map<PPCostCollectorId, UomId> catchUomIdByCostCollectorId = new HashMap<>();
 		for (final I_PP_Cost_Collector costCollector : issueCostCollectors)
 		{
-			final ProductId productId = ProductId.ofRepoId(costCollector.getM_Product_ID());
-			final UomId catchUomId = productBL.getCatchUOMId(productId).orElse(null);
-			if (catchUomId != null && !UomId.equals(catchUomId, productBL.getStockUOMId(productId)))
-			{
-				catchUomIdByCostCollectorId.put(PPCostCollectorId.ofRepoId(costCollector.getPP_Cost_Collector_ID()), catchUomId);
-			}
+			receiveAsIssuedService.getWeighedCatchUomId(ProductId.ofRepoId(costCollector.getM_Product_ID()))
+					.ifPresent(catchUomId -> catchUomIdByCostCollectorId.put(PPCostCollectorId.ofRepoId(costCollector.getPP_Cost_Collector_ID()), catchUomId));
 		}
 		if (catchUomIdByCostCollectorId.isEmpty())
 		{
 			return ImmutableMap.of();
 		}
 
-		// one read for the HUs assigned to all cost collectors, then one attribute storage per HU
+		// one read for the HUs assigned to all cost collectors, one for their attributes
 		final ImmutableSetMultimap<TableRecordReference, HuId> huIdsByCostCollector = huAssignmentDAO.retrieveHUsByRecordRefs(
 				TableRecordReferenceSet.of(I_PP_Cost_Collector.Table_Name, catchUomIdByCostCollectorId.keySet()));
-		final List<I_M_HU> hus = handlingUnitsBL.getByIds(huIdsByCostCollector.values());
-		final IMutableHUContext huContext = handlingUnitsBL.createMutableHUContext(PlainContextAware.newWithThreadInheritedTrx());
-		final Map<HuId, IAttributeStorage> attributeStorageByHuId = huContext.getHUAttributeStorageFactory().getAttributeStorages(hus);
+		final Map<HuId, Quantity> weightNetByHuId = retrievePositiveWeightNets(ImmutableSet.copyOf(huIdsByCostCollector.values()));
 
 		final Map<PPCostCollectorId, Quantity> result = new HashMap<>();
 		for (final I_PP_Cost_Collector costCollector : issueCostCollectors)
@@ -326,7 +329,7 @@ public class ReceiveAsIssuedCoProductReceiver
 
 			final Quantity totalWeightNet = sumWeightNet(
 					huIdsByCostCollector.get(TableRecordReference.of(I_PP_Cost_Collector.Table_Name, costCollectorId)),
-					attributeStorageByHuId,
+					weightNetByHuId,
 					ProductId.ofRepoId(costCollector.getM_Product_ID()),
 					catchUomId);
 			if (totalWeightNet != null)
@@ -338,12 +341,47 @@ public class ReceiveAsIssuedCoProductReceiver
 	}
 
 	/**
+	 * @return the {@code WeightNet} of each given HU that has a positive one, in the UOM of its HU attribute (the UOM of the HU's packing instruction attribute, else the UOM of the attribute itself)
+	 */
+	private Map<HuId, Quantity> retrievePositiveWeightNets(@NonNull final Collection<HuId> huIds)
+	{
+		final AttributeId weightNetAttributeId = attributeDAO.getAttributeIdByCode(Weightables.ATTR_WeightNet);
+		final UomId attributeUomId = attributeDAO.getAttributeById(weightNetAttributeId).getUomId();
+
+		final List<I_M_HU_Attribute> weightNetRecords = huAttributesDAO.retrieveAllAttributesNoCache(huIds).stream()
+				.filter(huAttribute -> AttributeId.equals(AttributeId.ofRepoId(huAttribute.getM_Attribute_ID()), weightNetAttributeId))
+				.collect(ImmutableList.toImmutableList());
+
+		final Set<Integer> piAttributeIds = weightNetRecords.stream()
+				.map(I_M_HU_Attribute::getM_HU_PI_Attribute_ID)
+				.filter(piAttributeId -> piAttributeId > 0)
+				.collect(ImmutableSet.toImmutableSet());
+		final Map<Integer, UomId> piAttributeUomIdById = new HashMap<>();
+		for (final I_M_HU_PI_Attribute piAttribute : huPIAttributesDAO.retrievePIAttributesByIds(piAttributeIds))
+		{
+			piAttributeUomIdById.put(piAttribute.getM_HU_PI_Attribute_ID(), UomId.ofRepoIdOrNull(piAttribute.getC_UOM_ID()));
+		}
+
+		final Map<HuId, Quantity> result = new HashMap<>();
+		for (final I_M_HU_Attribute weightNetRecord : weightNetRecords)
+		{
+			final UomId uomId = CoalesceUtil.coalesce(piAttributeUomIdById.get(weightNetRecord.getM_HU_PI_Attribute_ID()), attributeUomId);
+			final BigDecimal weightNet = weightNetRecord.getValueNumber();
+			if (uomId != null && weightNet != null && weightNet.signum() > 0)
+			{
+				result.put(HuId.ofRepoId(weightNetRecord.getM_HU_ID()), Quantitys.of(weightNet, uomId));
+			}
+		}
+		return result;
+	}
+
+	/**
 	 * @return sum of the HUs' {@code WeightNet} in the given UOM, or {@code null} if there is no HU or any of them has no positive {@code WeightNet}
 	 */
 	@Nullable
 	private Quantity sumWeightNet(
 			@NonNull final Collection<HuId> huIds,
-			@NonNull final Map<HuId, IAttributeStorage> attributeStorageByHuId,
+			@NonNull final Map<HuId, Quantity> weightNetByHuId,
 			@NonNull final ProductId productId,
 			@NonNull final UomId uomId)
 	{
@@ -355,13 +393,8 @@ public class ReceiveAsIssuedCoProductReceiver
 		Quantity total = Quantitys.zero(uomId);
 		for (final HuId huId : huIds)
 		{
-			final IWeightable weightable = Weightables.wrap(attributeStorageByHuId.get(huId));
-			if (!weightable.hasWeightNet())
-			{
-				return null;
-			}
-			final Quantity weightNet = weightable.getWeightNetAsQuantity();
-			if (weightNet.signum() <= 0)
+			final Quantity weightNet = weightNetByHuId.get(huId);
+			if (weightNet == null)
 			{
 				return null;
 			}
@@ -397,7 +430,7 @@ public class ReceiveAsIssuedCoProductReceiver
 			{
 				final Quantity catchWeight = issuedQty.getCatchWeight();
 				final Quantity qtyInUom = receiveAsIssuedService.convertToCoProductUom(
-						catchWeight != null ? catchWeight : issuedQty.getMovementQty(),
+						CoalesceUtil.coalesceNotNull(catchWeight, issuedQty.getMovementQty()),
 						issuedQty.getProductId(),
 						coProductLine);
 				result.merge(issuedQty.getLineId(), qtyInUom, Quantity::add);

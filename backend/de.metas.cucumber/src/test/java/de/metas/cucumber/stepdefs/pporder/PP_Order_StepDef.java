@@ -36,6 +36,7 @@ import de.metas.cucumber.stepdefs.StepDefDocAction;
 import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.attribute.M_AttributeSetInstance_StepDefData;
 import de.metas.cucumber.stepdefs.billofmaterial.PP_Product_BOM_StepDefData;
+import de.metas.cucumber.stepdefs.billofmaterial.PP_Product_Bom_StepDef;
 import de.metas.cucumber.stepdefs.externalsystem.ExternalSystem_Config_LeichMehl_StepDefData;
 import de.metas.cucumber.stepdefs.hu.M_HU_PI_Item_Product_StepDefData;
 import de.metas.cucumber.stepdefs.hu.M_HU_StepDefData;
@@ -346,18 +347,22 @@ public class PP_Order_StepDef
 	}
 
 	/**
-	 * Sets the picking instruction of already-loaded PP_Order_BOMLines.
+	 * Updates already-loaded PP_Order_BOMLines through the normal save, so the save interceptors run.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>PP_Order_BOMLine_ID</b> — (required, identifier-ref) the BOM line to update<br>
-	 *   <b>PickingInstruction</b> — (required) the new picking instruction<br>
+	 *   <b>PickingInstruction</b> — (optional) the new picking instruction<br>
+	 *   <b>IssueMethod</b> — (optional) enum name or code<br>
+	 *   <b>ComponentType</b> — (optional) the new component type<br>
+	 *   <b>ErrorCode</b> — (optional) the save must be refused with this AD_Message.ErrorCode (stable, unlike the translated text); <b>ErrorMessage</b> — (optional) a message containing this text
 	 * @cucumber.depends StepDefData: PP_Order_BOMLine_StepDefData
 	 * @cucumber.example
 	 * <pre>
 	 * And update PP_Order_BOMLines:
-	 *   | PP_Order_BOMLine_ID | PickingInstruction |
-	 *   | bomLine1            | Shelf 4            |
+	 *   | PP_Order_BOMLine_ID | PickingInstruction | IssueMethod     | ErrorCode                              |
+	 *   | bomLine1            | Shelf 4            |                 |                                        |
+	 *   | rawOrderLine        |                    | ReceiveAsIssued | ISSUE_METHOD_NOT_ALLOWED_FOR_COMP_TYPE |
 	 * </pre>
 	 */
 	@And("update PP_Order_BOMLines:")
@@ -365,8 +370,22 @@ public class PP_Order_StepDef
 	{
 		DataTableRows.of(dataTable).forEach(row -> {
 			final I_PP_Order_BOMLine bomLine = row.getAsIdentifier(I_PP_Order_BOMLine.COLUMNNAME_PP_Order_BOMLine_ID).lookupNotNullIn(ppOrderBomLineTable);
-			bomLine.setPickingInstruction(row.getAsString(I_PP_Order_BOMLine.COLUMNNAME_PickingInstruction));
-			saveRecord(bomLine);
+
+			row.getAsOptionalString(I_PP_Order_BOMLine.COLUMNNAME_PickingInstruction).ifPresent(bomLine::setPickingInstruction);
+			PP_Product_Bom_StepDef.parseOptionalIssueMethod(row)
+					.ifPresent(issueMethod -> bomLine.setIssueMethod(issueMethod.getCode()));
+			row.getAsOptionalEnum(I_PP_Order_BOMLine.COLUMNNAME_ComponentType, BOMComponentType.class)
+					.ifPresent(componentType -> bomLine.setComponentType(componentType.getCode()));
+
+			if (PP_Product_Bom_StepDef.assertRefusedIfExpected(row, () -> saveRecord(bomLine)))
+			{
+				// discard the refused values, so a later save of this record does not store them
+				InterfaceWrapperHelper.refresh(bomLine);
+			}
+			else
+			{
+				saveRecord(bomLine);
+			}
 		});
 	}
 

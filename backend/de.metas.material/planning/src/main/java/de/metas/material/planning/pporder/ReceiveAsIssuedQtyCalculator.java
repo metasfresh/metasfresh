@@ -1,5 +1,6 @@
 package de.metas.material.planning.pporder;
 
+import de.metas.common.util.CoalesceUtil;
 import de.metas.quantity.Quantity;
 import de.metas.quantity.Quantitys;
 import de.metas.uom.UOMPrecision;
@@ -21,7 +22,7 @@ import java.util.Map;
  * receive now = max(target - alreadyReceived, 0)
  * </pre>
  * Raw lines in another UOM than the co-product line are converted with the product's UOM conversion.
- * No DB access of its own: the conversion and the refusals come from the injected {@link ReceiveAsIssuedService}; the caller is {@code ReceiveAsIssuedCoProductReceiver}.
+ * No DB access of its own: the conversion and the refusals come from the given {@link ReceiveAsIssuedService}.
  */
 @Builder
 public class ReceiveAsIssuedQtyCalculator
@@ -69,7 +70,7 @@ public class ReceiveAsIssuedQtyCalculator
 				.divide(componentsQtyPerFG.toBigDecimalAssumingUOM(uomId), INTERMEDIATE_SCALE, RoundingMode.HALF_UP)
 				.setScale(precision, RoundingMode.HALF_UP);
 
-		final Quantity alreadyReceivedAbs = alreadyReceived != null ? alreadyReceived.abs() : Quantitys.zero(uomId);
+		final Quantity alreadyReceivedAbs = CoalesceUtil.coalesceNotNull(alreadyReceived, Quantitys.zero(uomId)).abs();
 		return target.subtract(alreadyReceivedAbs).toZeroIfNegative();
 	}
 }

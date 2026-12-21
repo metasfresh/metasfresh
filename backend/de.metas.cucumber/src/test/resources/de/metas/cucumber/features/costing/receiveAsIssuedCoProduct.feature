@@ -9,7 +9,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 
   # A co-product (CP) or by-product (BY) line with the issue method "Receive as issued" (ReceiveAsIssued) is received automatically, in the
   # same step, each time a raw material issue of the order is processed:
-  #   target = issued qty of the raw lines (Component + Variant), converted to the UOM of the co-product line, x |co-product qty per finished good|
+  #   target = issued qty of the raw lines (the Component lines and the Variant lines of a Component line's VariantGroup), converted to the UOM of the co-product line, x |co-product qty per finished good|
   #            / sum of the qty per finished good of the raw Component lines, rounded to the UOM precision
   #   received now = target - already received (processed and draft receipts of that line)
   # BOM shape of the reference case: finished good in PCE (1 PCE = 0.2 KGM), raw 120 % KGM, rework co-product -20 % KGM.
@@ -229,7 +229,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 # ###############################################################################################################################################
   @from:cucumber
   @Id:S34660_170
-  Scenario: Closing the order books no further co-product receipt; the usage variance of the open quantity stays as today
+  Scenario: Closing the order books no further co-product receipt; the usage variance of the open quantity is booked as without Receive as issued
     # An order of 600 PCE plans 144 kg raw and -24 kg rework; 120 kg is issued, so 24 kg raw and -4 kg rework stay open.
     Given metasfresh contains single line completed inventories
       | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
@@ -260,7 +260,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
       | Identifier | DocStatus |
       | ppOrder    | CL        |
     And the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -20
-    # usage variance of the open quantities, as today (the step compares MovementQty with its stored scale)
+    # usage variance of the open quantities (booked as without Receive as issued; the step compares MovementQty with its stored scale)
     And after not more than 60s, PP_Cost_Collector are found:
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType |
       | rawUsageVariance                | ppOrder                | rawProduct              | 24.00000000 | CO        | UsageVariance     |
@@ -502,6 +502,56 @@ Feature: Receive as issued - the co-product is received automatically at each pr
     And M_Product is verified:
       | M_Product_ID | IsVerified |
       | mainProdW    | N          |
+
+
+# ###############################################################################################################################################
+  @from:cucumber
+  @Id:S34660_206
+  Scenario: A Receive-as-issued line without quantity and a raw line in another unit without a UOM conversion - the BOM verification passes and the raw issue is accepted
+    # the line has nothing to receive, so neither the raw issue nor the BOM verification converts anything
+    Given metasfresh contains M_Products:
+      | Identifier | X12DE355 |
+      | mainProdZ  | PCE      |
+      | cheeseZ    | PCE      |
+      | byProdZ    | KGM      |
+    And metasfresh contains C_UOM_Conversions
+      | M_Product_ID | FROM_C_UOM_ID.X12DE355 | TO_C_UOM_ID.X12DE355 | MultiplyRate |
+      | mainProdZ    | PCE                    | KGM                  | 0.2          |
+    And metasfresh contains PP_Product_BOM
+      | Identifier | M_Product_ID | ValidFrom  | PP_Product_BOMVersions_ID |
+      | bomZ       | mainProdZ    | 2021-01-02 | bomZVersion               |
+    # cheese in pieces, by-product in KGM without quantity, and no PCE -> KGM conversion for the cheese
+    And metasfresh contains PP_Product_BOMLines
+      | Identifier  | PP_Product_BOM_ID | M_Product_ID | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     |
+      | cheeseLineZ | bomZ              | cheeseZ      | 2021-01-02 | 1        | false           | CO            | PCE               | Backflush       |
+      | byLineZ     | bomZ              | byProdZ      | 2021-01-02 | 0        | false           | BY            | KGM               | ReceiveAsIssued |
+    And the PP_Product_BOM identified by bomZ is completed
+    And metasfresh contains PP_Product_Plannings
+      | Identifier | AD_Workflow_ID | M_Product_ID | PP_Product_BOMVersions_ID | IsCreatePlan |
+      | prodPlanZ  | mobileWorkflow | mainProdZ    | bomZVersion               | false        |
+    And metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID  |
+      | inventory1     | inventoryLine1     | 2024-03-20   | 540008         | cheeseZ      | 0       | 10       | PCE          | 5         | cheeseHU |
+    And create PP_Order:
+      | PP_Order_ID | DocBaseType | M_Product_ID | QtyEntered | S_Resource_ID | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | PP_Product_Planning_ID |
+      | ppOrderZ    | MOP         | mainProdZ    | 10         | testResource  | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlanZ              |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID | PP_Order_ID | M_Product_ID | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | cheeseBomLineZ      | ppOrderZ    | cheeseZ      | 10           | false           | PCE               | CO            |
+      | byBomLineZ          | ppOrderZ    | byProdZ      | 0            | false           | KGM               | BY            |
+    And complete planning for PP_Order:
+      | PP_Order_ID |
+      | ppOrderZ    |
+
+    When verify the BOM bomZ
+    Then the PP_Product_BOM_Check result is OK with message key OK
+    And M_Product is verified:
+      | M_Product_ID | IsVerified |
+      | mainProdZ    | Y          |
+
+    When the handling unit identified by cheeseHU is issued whole to PP_Order_BOMLine cheeseBomLineZ
+    Then the PP_Order_BOMLine cheeseBomLineZ has QtyDeliveredActual 10
+    And no PP_Cost_Collector exists for PP_Order_BOMLine byBomLineZ
 
 
 # ###############################################################################################################################################

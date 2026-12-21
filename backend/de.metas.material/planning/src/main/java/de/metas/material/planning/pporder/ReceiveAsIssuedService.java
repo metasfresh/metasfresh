@@ -30,12 +30,13 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Collection;
+import java.util.Optional;
 import java.util.Set;
 
 /**
  * What "Receive as issued" needs the services for: building the {@link ReceiveAsIssuedLines} of a product BOM,
  * the UOM conversion, and the checks and refusals that name products and UOMs.
- * A Spring bean: the receiver gets it injected, the BOM verification process looks it up; {@link ReceiveAsIssuedLines} and {@link ReceiveAsIssuedQtyCalculator} stay free of service lookups.
+ * {@link ReceiveAsIssuedLines} and {@link ReceiveAsIssuedQtyCalculator} stay free of service lookups.
  */
 @Service
 public class ReceiveAsIssuedService
@@ -173,15 +174,24 @@ public class ReceiveAsIssuedService
 	}
 
 	/**
-	 * The issue of a weighed raw product (catch UOM other than its stock UOM) converts the real weight, in the catch UOM, to the UOM of the co-/by-product line;
+	 * The issue of a weighed raw product (see {@link #getWeighedCatchUomId(ProductId)}) converts the real weight, in the catch UOM, to the UOM of the co-/by-product line;
 	 * the conversion of the raw line's own UOM does not tell that this one exists.
 	 */
 	private void assertCatchUomConvertible(@NonNull final ReceiveAsIssuedLine rawLine, @NonNull final ReceiveAsIssuedLine coProductLine)
 	{
 		final ProductId rawProductId = rawLine.getProductId();
-		productBL.getCatchUOMId(rawProductId)
-				.filter(catchUomId -> !UomId.equals(catchUomId, productBL.getStockUOMId(rawProductId)))
+		getWeighedCatchUomId(rawProductId)
 				.ifPresent(catchUomId -> convertToCoProductUom(Quantitys.of(BigDecimal.ONE, catchUomId), rawProductId, coProductLine));
+	}
+
+	/**
+	 * @return the catch UOM of the given product if it is a weighed product, i.e. its catch UOM is set and is not its stock UOM; empty otherwise
+	 */
+	@NonNull
+	public Optional<UomId> getWeighedCatchUomId(@NonNull final ProductId productId)
+	{
+		return productBL.getCatchUOMId(productId)
+				.filter(catchUomId -> !UomId.equals(catchUomId, productBL.getStockUOMId(productId)));
 	}
 
 	/**
