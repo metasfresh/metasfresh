@@ -97,6 +97,7 @@ public class CTUploadOutcome
 					.build();
 		}
 		return builder()
+				// only a 5xx is retried; any other failure (4xx) means the file itself is refused, resending it unchanged cannot help
 				.kind(httpCode >= 500 ? Kind.REJECTED_RETRY : Kind.REJECTED_FINAL)
 				.httpCode(httpCode)
 				.reason(reason)

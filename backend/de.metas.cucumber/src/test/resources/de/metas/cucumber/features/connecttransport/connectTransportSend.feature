@@ -479,7 +479,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
   @Id:S34380_TC24
   Scenario: Early "send final now" ends the run's sends: no hourly send after it, the lock covers exactly the final file, a later order goes into the next day's run
   _Given order1 sent in the 10:30 hourly slot, then "send final now" at 11:00 before the cut-off
-  _When the hourly slots 11:30 and 12:30 and the cut-off slot pass, and order2 is entered at 12:00
+  _When the hourly slots 11:30 and 12:30 and the cut-off slot pass, and order2 is entered at 11:05
   _Then no Nachttour send follows the early final send, the success locks order1 only, and order2 is in the next day's run only
     Given metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
