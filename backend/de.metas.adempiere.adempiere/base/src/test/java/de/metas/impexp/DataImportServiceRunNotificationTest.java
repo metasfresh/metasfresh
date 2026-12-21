@@ -63,7 +63,7 @@ public class DataImportServiceRunNotificationTest
 				Mockito.mock(DataImportRunsService.class),
 				Mockito.mock(InsertIntoImportTableService.class),
 				Optional.empty(),
-				Optional.of(() -> { /* database reachable */ }));
+				() -> { /* database reachable */ });
 	}
 
 	private ImportProcessResult.ImportProcessResultCollector newCollector()

@@ -205,7 +205,7 @@ class ImportProcessTemplateRunStateTest
 							.batchCursor(cursor)
 							.runTotals(totals)
 							.build()
-							.updateParams(Params.EMPTY))
+							.toParams(Params.EMPTY))
 					.build());
 			return process;
 		}
@@ -400,7 +400,7 @@ class ImportProcessTemplateRunStateTest
 							.runTotals(totals)
 							.excludedRecordIds(excludedIds)
 							.build()
-							.updateParams(Params.EMPTY))
+							.toParams(Params.EMPTY))
 					.build());
 			return process;
 		}

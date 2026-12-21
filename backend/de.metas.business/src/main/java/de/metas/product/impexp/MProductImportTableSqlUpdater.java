@@ -22,6 +22,7 @@
 
 package de.metas.product.impexp;
 
+import com.google.common.annotations.VisibleForTesting;
 import de.metas.impexp.processing.ImportRecordsSelection;
 import de.metas.logging.LogManager;
 import de.metas.product.ProductType;
@@ -706,6 +707,7 @@ public class MProductImportTableSqlUpdater
 	 * Predicate (leading {@code AND}) flagging a staging row {@code i} whose organization and search key are shared by
 	 * another active, not yet imported row of the same client and the same price list version, packing and quantity.
 	 */
+	@VisibleForTesting
 	public static String sqlWhereValueNotUnique()
 	{
 		return " AND (AD_Client_ID, AD_Org_ID, Value) IN (SELECT AD_Client_ID, AD_Org_ID, Value FROM I_Product WHERE I_IsImported <> 'Y' AND COALESCE(IsActive,'Y') = 'Y' GROUP BY AD_Client_ID, AD_Org_ID, Value, M_PriceList_Version_Name, M_HU_PI_Value, QtyCU HAVING COUNT(*) > 1)";
@@ -715,6 +717,7 @@ public class MProductImportTableSqlUpdater
 	 * Predicate (leading {@code AND}) flagging a staging row {@code i} whose organization and UPC are shared by
 	 * another row of the same client with the same search key, price list version, packing and quantity.
 	 */
+	@VisibleForTesting
 	public static String sqlWhereUpcNotUnique()
 	{
 		return " AND (AD_Client_ID, AD_Org_ID, UPC) IN (SELECT AD_Client_ID, AD_Org_ID, UPC FROM I_Product GROUP BY AD_Client_ID, AD_Org_ID, UPC, Value, M_PriceList_Version_Name, M_HU_PI_Value, QtyCU HAVING COUNT(*) > 1)";
@@ -724,6 +727,7 @@ public class MProductImportTableSqlUpdater
 	 * Predicate (leading {@code AND}) flagging a staging row {@code i} whose organization, business partner and
 	 * vendor product number are shared by another row of the same client with the same search key and price list version.
 	 */
+	@VisibleForTesting
 	public static String sqlWhereVendorProductNoNotUnique()
 	{
 		return " AND (AD_Client_ID, AD_Org_ID, C_BPartner_ID, VendorProductNo) IN (SELECT AD_Client_ID, AD_Org_ID, C_BPartner_ID, VendorProductNo FROM I_Product GROUP BY AD_Client_ID, AD_Org_ID, C_BPartner_ID, VendorProductNo, Value, M_PriceList_Version_Name HAVING COUNT(*) > 1)";

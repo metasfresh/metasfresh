@@ -6,7 +6,6 @@ import de.metas.impexp.format.ImpFormat;
 import de.metas.impexp.format.ImportTableDescriptor;
 import de.metas.impexp.parser.ImpDataParser;
 import de.metas.impexp.parser.ImpDataParserFactory;
-import de.metas.impexp.processing.ImportBatchSize;
 import de.metas.impexp.processing.ImportRunParams;
 import de.metas.logging.LogManager;
 import de.metas.organization.OrgId;
@@ -211,8 +210,8 @@ final class DataImportCommand
 	private ImportRecordsRequest requestToImportInBatches()
 	{
 		return newRequestToActuallyImportRecords()
-				.limit(ImportBatchSize.get(clientId))
-				.additionalParameters(ImportRunParams.builder().importOnly(true).build().updateParams(additionalParameters))
+				.limit(dataImportService.getImportBatchSize(clientId))
+				.additionalParameters(ImportRunParams.builder().importOnly(true).build().toParams(additionalParameters))
 				.build();
 	}
 

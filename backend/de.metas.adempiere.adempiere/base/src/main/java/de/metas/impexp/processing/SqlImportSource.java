@@ -1,5 +1,6 @@
 package de.metas.impexp.processing;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableSet;
 import de.metas.cache.CacheMgt;
 import de.metas.cache.model.CacheInvalidateMultiRequest;
@@ -50,6 +51,7 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 	// Services
 	@NonNull private final IQueryBL queryBL;
 	@NonNull private final IErrorManager errorManager;
+	@NonNull private final IADPInstanceDAO adPInstanceDAO = Services.get(IADPInstanceDAO.class);
 	@NonNull private final ILoggable loggable;
 
 	// Params
@@ -124,6 +126,23 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 		loggable.addLog("Using " + this.dbFunctions);
 	}
 
+	@VisibleForTesting
+	boolean isImportOnly() {return importOnly;}
+
+	@VisibleForTesting
+	@Nullable
+	ImportBatchCursor getBatchCursor() {return batchCursor;}
+
+	@VisibleForTesting
+	Set<Integer> getExcludedRecordIds() {return excludedRecordIds;}
+
+	@VisibleForTesting
+	QueryLimit getLimit() {return limit;}
+
+	@VisibleForTesting
+	@Nullable
+	String getBatchGroupColumnName() {return batchGroupColumnName;}
+
 	@NonNull
 	@Override
 	public ImportRecordsSelection getSelection()
@@ -166,7 +185,7 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 	@NonNull
 	private ImportRecordsSelection createLimitedBatchSelection()
 	{
-		final PInstanceId batchSelectionId = Services.get(IADPInstanceDAO.class).createSelectionId();
+		final PInstanceId batchSelectionId = adPInstanceDAO.createSelectionId();
 		final String sql = ImportBatchSql.toLimitedSelectionSql(
 				mainSelection.getImportTableName(),
 				tableDescriptor.getKeyColumnName(),
@@ -281,7 +300,7 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 	@Override
 	public PInstanceId createSelectionOfNotImportedRecordsInMainSelection()
 	{
-		final PInstanceId selectionId = Services.get(IADPInstanceDAO.class).createSelectionId();
+		final PInstanceId selectionId = adPInstanceDAO.createSelectionId();
 		final int count = DB.executeUpdateAndThrowExceptionOnFail(
 				ImportBatchSql.toNotImportedSelectionSql(mainSelection.getImportTableName(), tableDescriptor.getKeyColumnName(), mainSelection),
 				new Object[] { selectionId },

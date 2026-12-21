@@ -11,18 +11,22 @@ import de.metas.impexp.format.ImpFormat;
 import de.metas.impexp.format.ImpFormatRepository;
 import de.metas.impexp.processing.IImportProcessFactory;
 import de.metas.impexp.processing.ImportDataDeleteRequest;
+import de.metas.impexp.processing.ImportOnlyBatching;
 import de.metas.impexp.processing.ImportProcessResult;
-import de.metas.impexp.processing.ImportProcessTemplate;
 import de.metas.impexp.processing.ImportRunState;
 import de.metas.impexp.processing.ImportRunTotals;
 import de.metas.logging.LogManager;
 import de.metas.notification.INotificationBL;
 import de.metas.notification.UserNotificationRequest;
+import de.metas.organization.OrgId;
 import de.metas.user.UserId;
 import de.metas.util.Services;
 import lombok.NonNull;
+import org.adempiere.ad.dao.QueryLimit;
 import org.adempiere.ad.table.api.IADTableDAO;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.service.ClientId;
+import org.adempiere.service.ISysConfigBL;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
 import org.slf4j.Logger;
@@ -61,12 +65,16 @@ public class DataImportService
 	private final IImportProcessFactory importProcessFactory = Services.get(IImportProcessFactory.class);
 	private final INotificationBL notificationBL = Services.get(INotificationBL.class);
 	private final IADTableDAO adTableDAO = Services.get(IADTableDAO.class);
+	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 	private final DataImportConfigRepository dataImportConfigsRepo;
 	private final ImpFormatRepository importFormatsRepo;
 	private final DataImportRunsService dataImportRunService;
 	private final InsertIntoImportTableService insertIntoImportTableService;
 	private final ImportRecordsAsyncExecutor importRecordsAsyncExecutor;
 	private final DatabaseReachabilityCheck databaseReachabilityCheck;
+
+	private static final String SYSCONFIG_ImportBatchSize = "Import.BatchSize";
+	private static final int DEFAULT_ImportBatchSize = 1000;
 
 	private static final AdMessageKey MSG_Event_RecordsImported = AdMessageKey.of("org.adempiere.impexp.async.Event_RecordsImported");
 	private static final AdMessageKey MSG_Event_ImportRunFinished = AdMessageKey.of("org.adempiere.impexp.async.Event_ImportRunFinished");
@@ -82,14 +90,14 @@ public class DataImportService
 			@NonNull final DataImportRunsService dataImportRunService,
 			@NonNull final InsertIntoImportTableService insertIntoImportTableService,
 			@NonNull final Optional<ImportRecordsAsyncExecutor> importRecordsAsyncExecutor,
-			@NonNull final Optional<DatabaseReachabilityCheck> databaseReachabilityCheck)
+			@NonNull final DatabaseReachabilityCheck databaseReachabilityCheck)
 	{
 		this.dataImportConfigsRepo = dataImportConfigsRepo;
 		this.importFormatsRepo = importFormatsRepo;
 		this.dataImportRunService = dataImportRunService;
 		this.insertIntoImportTableService = insertIntoImportTableService;
 
-		this.databaseReachabilityCheck = databaseReachabilityCheck.orElseGet(DatabaseReachabilityCheckImpl::new);
+		this.databaseReachabilityCheck = databaseReachabilityCheck;
 
 		this.importRecordsAsyncExecutor = importRecordsAsyncExecutor.orElse(null);
 		if (this.importRecordsAsyncExecutor != null)
@@ -183,12 +191,21 @@ public class DataImportService
 	}
 
 	/**
-	 * @return true if the import of the given import table can run as a chain of import-only batches (see {@link ImportProcessTemplate#isImportOnlyBatchingSupported()});
+	 * @return true if the import of the given import table can run as a chain of import-only batches (see {@link ImportOnlyBatching});
 	 * answered from the registered process class, no process is created
 	 */
 	public boolean isImportOnlyBatchingSupported(@NonNull final String importTableName)
 	{
 		return importProcessFactory.isImportOnlyBatchingSupported(importTableName);
+	}
+
+	/**
+	 * @return the number of import rows per background batch, from the sysconfig {@code Import.BatchSize} (default 1000)
+	 */
+	public QueryLimit getImportBatchSize(@NonNull final ClientId clientId)
+	{
+		final int batchSize = sysConfigBL.getIntValue(SYSCONFIG_ImportBatchSize, -1, clientId.getRepoId(), OrgId.ANY.getRepoId());
+		return QueryLimit.ofInt(batchSize > 0 ? batchSize : DEFAULT_ImportBatchSize);
 	}
 
 	/**

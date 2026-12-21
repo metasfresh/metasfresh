@@ -278,7 +278,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 	/**
 	 * @return true if this process can validate all rows once at the start and then import them in import-only batches
 	 */
-	public final boolean isImportOnlyBatchingSupported() {return getBatchGroupColumnNameOrNull() != null;}
+	private boolean isImportOnlyBatchingSupported() {return getBatchGroupColumnNameOrNull() != null;}
 
 	/**
 	 * @return true if inactive import rows shall not be part of the main selection (so neither reset, validated nor imported)
@@ -854,7 +854,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 						.runTotals(nextRunTotals)
 						.excludedRecordIds(nextExcludedRecordIds)
 						.build()
-						.updateParams(getParameters()))
+						.toParams(getParameters()))
 				.build());
 
 		loggable.addLog("Scheduled next workpackage");

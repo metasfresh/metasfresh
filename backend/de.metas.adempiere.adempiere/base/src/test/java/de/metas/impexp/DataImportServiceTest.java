@@ -27,7 +27,6 @@ import de.metas.impexp.parser.ImpDataCell;
 import de.metas.impexp.parser.ImpDataLine;
 import de.metas.impexp.processing.IImportProcess;
 import de.metas.impexp.processing.IImportProcessFactory;
-import de.metas.impexp.processing.ImportBatchSize;
 import de.metas.impexp.processing.ImportOnlyBatching;
 import de.metas.impexp.processing.ImportProcessResult;
 import de.metas.impexp.processing.ImportRunParams;
@@ -317,7 +316,7 @@ public class DataImportServiceTest
 
 			importRecordsAsyncExecutor.assertOneCall();
 			final ImportRecordsRequest scheduledRequest = importRecordsAsyncExecutor.getSingleScheduledRequest();
-			assertThat(scheduledRequest.getLimit()).isEqualTo(ImportBatchSize.get(ClientId.METASFRESH));
+			assertThat(scheduledRequest.getLimit()).isEqualTo(context.getDataImportService().getImportBatchSize(ClientId.METASFRESH));
 			assertThat(scheduledRequest.getLimit().isLimited()).isTrue();
 			assertThat(ImportRunParams.ofParams(scheduledRequest.toParams()).isImportOnly()).isTrue();
 			assertThat(scheduledRequest.getNotifyUserId()).isEqualTo(UserId.METASFRESH);

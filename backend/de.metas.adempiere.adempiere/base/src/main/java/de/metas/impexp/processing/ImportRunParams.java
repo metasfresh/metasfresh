@@ -21,7 +21,7 @@ public class ImportRunParams
 {
 	public static final ImportRunParams NONE = builder().build();
 
-	public static final String PARAM_ImportOnly = "ImportOnly";
+	private static final String PARAM_ImportOnly = "ImportOnly";
 
 	private static final String PARAM_BatchCursor_AD_Org_ID = "BatchCursor_AD_Org_ID";
 	private static final String PARAM_BatchCursor_Value = "BatchCursor_Value";
@@ -77,9 +77,9 @@ public class ImportRunParams
 	}
 
 	/**
-	 * @return the given params, with this run state instead of any run state they contain
+	 * @return a copy of the given params, with this run state instead of any run state they contain
 	 */
-	public Params updateParams(@NonNull final IParams params)
+	public Params toParams(@NonNull final IParams params)
 	{
 		final Params.ParamsBuilder builder = Params.builder();
 		for (final String name : params.getParameterNames())

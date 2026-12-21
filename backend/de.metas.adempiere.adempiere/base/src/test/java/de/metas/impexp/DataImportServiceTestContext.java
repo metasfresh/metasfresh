@@ -102,7 +102,7 @@ class DataImportServiceTestContext<ImportRecordType, ImportProcessType extends I
 				new DataImportRunsService(),
 				importTableAppenderService,
 				Optional.ofNullable(importRecordsAsyncExecutor),
-				Optional.ofNullable(databaseReachabilityCheck));
+				databaseReachabilityCheck != null ? databaseReachabilityCheck : () -> { /* database reachable */ });
 
 		mockImportTableDescriptor(importTableName);
 

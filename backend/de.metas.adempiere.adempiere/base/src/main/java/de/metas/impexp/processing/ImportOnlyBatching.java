@@ -8,7 +8,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Marks an {@link ImportProcessTemplate} class whose import can run as a chain of import-only batches (see {@link ImportProcessTemplate#isImportOnlyBatchingSupported()}).
+ * Marks an {@link ImportProcessTemplate} class whose import can run as a chain of import-only batches: validated once at the start, then imported batch by batch.
  * <p>
  * This is the single source of truth: {@link ImportProcessTemplate#getBatchGroupColumnNameOrNull()} reads {@link #batchGroupColumnName()} from it,
  * and {@link IImportProcessFactory#isImportOnlyBatchingSupported(String)} answers from the registered class without creating a process.

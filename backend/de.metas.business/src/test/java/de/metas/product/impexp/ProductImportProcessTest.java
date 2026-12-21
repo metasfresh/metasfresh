@@ -50,12 +50,11 @@ public class ProductImportProcessTest
 		return importRecord;
 	}
 
-	/** the factory answers from the class marker, the process derives its support from the same marker */
 	@Test
 	void importOnlyBatching_isDeclaredByTheMarker()
 	{
 		assertThat(ProductImportProcess.class.isAnnotationPresent(ImportOnlyBatching.class)).isTrue();
-		assertThat(new ProductImportProcess().isImportOnlyBatchingSupported()).isTrue();
+		assertThat(ProductImportProcess.class.getAnnotation(ImportOnlyBatching.class).batchGroupColumnName()).isEqualTo(I_I_Product.COLUMNNAME_Value);
 	}
 
 	@Test

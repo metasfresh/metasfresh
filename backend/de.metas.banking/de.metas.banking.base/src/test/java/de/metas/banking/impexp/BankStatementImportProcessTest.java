@@ -42,6 +42,7 @@ import de.metas.impexp.format.ImportTableDescriptor;
 import de.metas.impexp.format.ImportTableDescriptorRepository;
 import de.metas.impexp.processing.DBFunctions;
 import de.metas.impexp.processing.DBFunctionsRepository;
+import de.metas.impexp.processing.ImportBatchCursor;
 import de.metas.impexp.processing.ImportDataDeleteRequest;
 import de.metas.impexp.processing.ImportRecordsSelection;
 import de.metas.impexp.processing.ImportSource;
@@ -304,6 +305,38 @@ public class BankStatementImportProcessTest
 						.setParameter("importRecordIds", importRecordIds)
 						.appendParametersToMessage();
 			}
+
+			// a single-pass import uses none of the batch methods
+
+			@Override
+			public Optional<ImportBatchCursor> getBatchEndCursor() {throw new UnsupportedOperationException();}
+
+			@Override
+			public Set<Integer> getBatchRecordIds() {throw new UnsupportedOperationException();}
+
+			@Override
+			public int countOpenRecordsInBatchSelection() {throw new UnsupportedOperationException();}
+
+			@Override
+			public Set<Integer> retrieveOpenRecordIdsInBatchSelection() {throw new UnsupportedOperationException();}
+
+			@Override
+			public int countImportedRecordsInBatchSelection() {throw new UnsupportedOperationException();}
+
+			@Override
+			public int countErrorRecordsInMainSelection() {throw new UnsupportedOperationException();}
+
+			@Override
+			public int countOpenRecordsInMainSelection() {throw new UnsupportedOperationException();}
+
+			@Override
+			public void markNotImportedRecordsOfBatchAsError(@NonNull final Throwable exception) {throw new UnsupportedOperationException();}
+
+			@Override
+			public PInstanceId createSelectionOfNotImportedRecordsInMainSelection() {throw new UnsupportedOperationException();}
+
+			@Override
+			public void runSQLAfterAllImportForMainSelection() {throw new UnsupportedOperationException();}
 		};
 	}
 
