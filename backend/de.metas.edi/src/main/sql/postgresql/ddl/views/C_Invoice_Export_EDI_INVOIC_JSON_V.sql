@@ -21,6 +21,24 @@ SELECT invoic_v.c_invoice_id,
                        'CreditMemo_ReasonText', invoic_v.CreditMemoReasonText,
                    -- order
                        'Order_POReference', invoic_v.POReference,
+                   -- true iff the header reference is not empty, at least one line with an order carries it (as the line emits it: the order's reference, or the invoice's as fallback)
+                   -- and every such line has its order flagged; lines without an order (packaging, charges) do not count
+                       'Order_IsPOReferenceBuyerOrderNo', COALESCE((SELECT BOOL_AND(COALESCE(o_hdr.IsPOReferenceBuyerOrderNo = 'Y' AND NULLIF(o_hdr.poreference, '') IS NOT NULL, FALSE))
+                                                                    FROM edi_cctop_invoic_500_v v_hdr
+                                                                             JOIN c_orderline ol_hdr ON ol_hdr.c_orderline_id = v_hdr.c_orderline_id AND ol_hdr.isactive = 'Y'
+                                                                             JOIN c_order o_hdr ON o_hdr.c_order_id = ol_hdr.c_order_id
+                                                                    WHERE v_hdr.c_invoice_id = invoic_v.c_invoice_id
+                                                                      AND NULLIF(TRIM(invoic_v.POReference), '') IS NOT NULL
+                                                                      AND TRIM(v_hdr.orderporeference) = TRIM(invoic_v.POReference)), FALSE),
+                       'Invoice_PaymentReference', (SELECT rn.referenceno
+                                                    FROM c_referenceno_doc rnd
+                                                             JOIN c_referenceno rn ON rn.c_referenceno_id = rnd.c_referenceno_id AND rn.isactive = 'Y'
+                                                    WHERE rnd.ad_table_id = (SELECT ad_table_id FROM ad_table WHERE tablename = 'C_Invoice')
+                                                      AND rnd.record_id = invoic_v.c_invoice_id
+                                                      AND rnd.isactive = 'Y'
+                                                      AND rn.c_referenceno_type_id IN (SELECT c_referenceno_type_id FROM c_referenceno_type WHERE name = 'InvoiceReference' AND isactive = 'Y')
+                                                    ORDER BY rnd.created DESC, rnd.c_referenceno_doc_id DESC
+                                                    LIMIT 1),
                        'Order_Date', invoic_v.DateOrdered,
                    -- shipment
                        'Shipment_Date', invoic_v.MovementDate,
@@ -43,7 +61,7 @@ SELECT invoic_v.c_invoice_id,
                        'PaymentDiscounts', edi_140_v.json_data,
                        'Lines', edi_500_v.json_data,
                        'Sums', edi_901_991_v.json_data,
-                       'Version', '0.2'
+                       'Version', '0.3'
                    )
            )
            ) AS embedded_json
@@ -103,6 +121,7 @@ FROM edi_cctop_invoic_v invoic_v
                                             'ORDERS_QtyInvoiced', v.qtyEnteredInBPartnerUOM,
                                             'ORDERS_QtyInvoiced_UOM', uom.x12de355,
                                             'Order_POReference', v.orderporeference,
+                                            'Order_IsPOReferenceBuyerOrderNo', COALESCE(o.IsPOReferenceBuyerOrderNo = 'Y' AND NULLIF(o.poreference, '') IS NOT NULL, FALSE),
                                             'Order_Line', v.orderline,
                                             'Order_QtyInvoiced', v.QtyInvoicedInOrderedUOM,
                                             'Order_QtyInvoiced_UOM', v.eancom_ordered_uom,
@@ -126,6 +145,8 @@ FROM edi_cctop_invoic_v invoic_v
                                         ) ORDER BY v.line) AS json_data
                     FROM edi_cctop_invoic_500_v v
                              LEFT JOIN c_uom uom ON uom.c_uom_id = v.C_UOM_BPartner_ID
+                             LEFT JOIN c_orderline ol ON ol.c_orderline_id = v.c_orderline_id AND ol.isactive = 'Y'
+                             LEFT JOIN c_order o ON o.c_order_id = ol.c_order_id
                     GROUP BY c_invoice_id) edi_500_v ON edi_500_v.c_invoice_id = invoic_v.c_invoice_id
          LEFT JOIN (SELECT c_invoice_id,
                            JSON_AGG(JSON_BUILD_OBJECT(

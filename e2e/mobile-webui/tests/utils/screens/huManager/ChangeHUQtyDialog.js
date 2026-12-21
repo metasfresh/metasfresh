@@ -29,6 +29,33 @@ export const ChangeHUQtyDialog = {
         await page.getByTestId(field).type(value);
     }),
 
+    enterQty: async (value) => await test.step(`${NAME} - Enter qty ${value}`, async () => {
+        await ChangeHUQtyDialog.expectVisible();
+        await page.getByTestId('qtyEntered').fill(value);
+    }),
+
+    expectQtyValidationError: async (expectedText) => await test.step(`${NAME} - Expect qty validation error '${expectedText}'`, async () => {
+        await expect(page.getByTestId('qty-validation-error')).toContainText(expectedText);
+    }),
+
+    expectNoQtyValidationError: async () => await test.step(`${NAME} - Expect no qty validation error`, async () => {
+        await expect(page.getByTestId('qty-validation-error')).toHaveText(/^\s*$/);
+    }),
+
+    expectOKDisabled: async () => await test.step(`${NAME} - Expect OK button disabled`, async () => {
+        await expect(page.getByTestId('ok-button')).toBeDisabled();
+    }),
+
+    expectOKEnabled: async () => await test.step(`${NAME} - Expect OK button enabled`, async () => {
+        await expect(page.getByTestId('ok-button')).toBeEnabled();
+    }),
+
+    clickCancel: async () => await test.step(`${NAME} - Click Cancel`, async () => {
+        await ChangeHUQtyDialog.expectVisible();
+        await page.getByTestId('cancel-button').tap();
+        await ChangeHUQtyDialog.waitForDialogToClose();
+    }),
+
     /** Taps OK twice in a row, the second tap not waiting for the first one to be processed. */
     doubleTapOK: async () => await test.step(`${NAME} - Double tap OK`, async () => {
         await ChangeHUQtyDialog.expectVisible();

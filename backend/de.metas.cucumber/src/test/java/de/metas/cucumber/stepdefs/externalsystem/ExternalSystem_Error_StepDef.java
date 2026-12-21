@@ -34,6 +34,7 @@ import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.api.APIRequest;
 import de.metas.cucumber.stepdefs.api.RESTUtil;
 import de.metas.cucumber.stepdefs.invoice.C_Invoice_StepDefData;
+import de.metas.cucumber.stepdefs.issue.AD_Issue_StepDef;
 import de.metas.cucumber.stepdefs.shipment.M_InOut_StepDefData;
 import de.metas.edi.model.I_C_Invoice;
 import de.metas.edi.model.I_M_InOut;
@@ -62,6 +63,7 @@ public class ExternalSystem_Error_StepDef
 {
 	@NonNull private final M_InOut_StepDefData inoutTable;
 	@NonNull private final C_Invoice_StepDefData invoiceTable;
+	@NonNull private final AD_Issue_StepDef adIssueStepDef;
 
 	private static final int MAX_WAIT_SECONDS_FOR_PINSTANCE = 60;
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
@@ -127,6 +129,8 @@ public class ExternalSystem_Error_StepDef
 
 	private void sendErrorResponse(@NonNull final DataTableRow row, @NonNull final PInstanceId pInstanceId) throws IOException
 	{
+		adIssueStepDef.rememberMaxAdIssueId();
+
 		final String errorMessage = row.getAsString("ErrorMessage");
 
 		final JsonError jsonError = JsonError.builder()
