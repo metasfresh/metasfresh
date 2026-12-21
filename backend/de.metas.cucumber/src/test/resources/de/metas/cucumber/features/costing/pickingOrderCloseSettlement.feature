@@ -7,7 +7,7 @@ Feature: Picking order - the cost remainders are distributed when the picking cl
 
   # Picking a finished good from a picking order issues the raw material, receives the finished good and closes the order in one transaction
   # (ProcessPickingCandidatesCommand). Before the close the order is posted, then the cost difference distribution is created if the finished good or
-  # a co-product has a cost remainder (an amount in CHF) that is not 0 CHF, so the order's P_WIP_Acct balance ends at 0.
+  # a co-product has a cost remainder (an amount in CHF) that is not 0 CHF, so the order's P_WIP_Acct balance ends at 0 CHF.
 
   Background:
     Given infrastructure and metasfresh are running

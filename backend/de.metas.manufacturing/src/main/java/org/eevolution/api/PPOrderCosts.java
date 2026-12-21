@@ -30,7 +30,6 @@ import lombok.ToString;
 import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
 
-import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.Comparator;
@@ -412,24 +411,6 @@ public final class PPOrderCosts
 			return totalInboundCostAmount.toZero();
 		}
 		return totalInboundCostAmount.multiply(distributionPercent, precision);
-	}
-
-	/**
-	 * The order's not-yet-discharged WIP cost for the given accounting schema and cost element.
-	 * Positive =&gt; more was issued into the order than was received out of it.
-	 *
-	 * @return {@code null} if there is no main-product cost row for that schema and cost element - the costing
-	 * engine explodes the client's cost elements against the schema being posted, so a handler can be asked for
-	 * a costing method this order has no rows for.
-	 */
-	@Nullable
-	public CostAmount getResidualCost(
-			@NonNull final AcctSchemaId acctSchemaId,
-			@NonNull final CostElementId costElementId)
-	{
-		return getMainProductCost(acctSchemaId, costElementId)
-				.map(PPOrderCost::getResidualCost)
-				.orElse(null);
 	}
 
 	/**

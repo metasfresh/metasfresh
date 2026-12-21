@@ -40,7 +40,6 @@ import org.eevolution.model.I_PP_Order;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-
 /**
  * Posts a manufacturing order and its cost collectors to accounting (amounts only) <b>before</b> the cost remainder
  * of the order is calculated, then creates the {@code CostDifferenceDistribution} collector
@@ -104,7 +103,8 @@ public class PPOrderCloseCostSettlementService
 
 	/**
 	 * Posts the order and its cost collectors, then creates the cost difference distribution if the main product or a co-product has a cost remainder.
-	 * Does not close the order. Does nothing when {@link #isSettlementApplicable(I_PP_Order)} is false.
+	 * Does not close the order. Does nothing when accounting is disabled, when the costing method keeps no order costs, when no raw material was issued by hand
+	 * or when a cost difference distribution of the order is not posted yet.
 	 * <p>
 	 * A posting error is rethrown, except inside {@link #runWithSettlementPostingErrorsTolerated(Runnable)}: there it is logged and no distribution is created.
 	 *
@@ -112,12 +112,12 @@ public class PPOrderCloseCostSettlementService
 	 */
 	public boolean settleBeforeClose(@NonNull final I_PP_Order order)
 	{
-		final PPOrderId ppOrderId = PPOrderId.ofRepoId(order.getPP_Order_ID());
 		if (!isSettlementApplicable(order))
 		{
 			return false;
 		}
 
+		final PPOrderId ppOrderId = PPOrderId.ofRepoId(order.getPP_Order_ID());
 		try
 		{
 			ppOrderPostingService.postOrderAndCostCollectorsIfNotPosted(ppOrderId);

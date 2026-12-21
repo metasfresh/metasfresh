@@ -34,6 +34,7 @@ import org.eevolution.model.X_PP_Cost_Collector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/** Kept apart from {@code PP_Cost_Collector_StepDef}: that file is also changed by another open pull request, and a step added there would conflict with it. */
 @RequiredArgsConstructor
 public class PPCostCollectorCount_StepDef
 {

@@ -7,9 +7,11 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
 
   # A rework co-product (CP, negative BOM quantity) is received by hand on its own PP_Order_BOMLine. That receipt is valued at the
   # rework product's CURRENT cost x received kg, while the cost carve (M_Product.CoProductCostDistributionPercent x total inbound
-  # costs) is applied only inside a cost-difference distribution (cost collector type CostDifferenceDistribution). Post calculation
-  # runs that distribution; Close selection (PP_Order_CloseSelection) and the document action Close do not. This feature pins the
-  # resulting P_WIP_Acct balance per path. Several examples document a gap: the figures are the behaviour today, not the target.
+  # costs) is applied only inside a cost-difference distribution (cost collector type CostDifferenceDistribution). Post calculation,
+  # Close selection (PP_Order_CloseSelection), the document action Close and the closes that end the picking and the maturing each post
+  # the order and its cost collectors first and then create that collector when the finished good or the co-product has a cost remainder
+  # (an amount in CHF) that is not 0 CHF, so the order's P_WIP_Acct balance ends at 0 CHF. A posting error refuses the document action Close
+  # and the close selection of that order; the picking and the maturing close the order without the collector.
 
   Background:
     Given infrastructure and metasfresh are running
@@ -151,7 +153,7 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
 # ###############################################################################################################################################
   @from:cucumber
   @Id:S_reworkReceipt_closeSelection
-  Scenario Outline: Close selection first distributes the cost remainder (CHF) of the finished good and of the co-product, so the order's P_WIP_Acct ends at 0
+  Scenario Outline: Close selection first distributes the cost remainder (CHF) of the finished good and of the co-product, so the order's P_WIP_Acct balance ends at 0 CHF
     # Closing first distributes the cost remainder (an amount in CHF): the order is posted, then the cost difference distribution is created if the finished good or the rework has a cost remainder that is not 0 CHF.
     # The rework TU holds exactly the received kg (the TU quantity must equal the packing instruction's).
     And metasfresh contains M_HU_PI_Item_Product:
@@ -219,8 +221,8 @@ Feature: Manual rework co-product receipt - what stays open on WIP per close pat
 # ###############################################################################################################################################
   @from:cucumber
   @Id:S_reworkReceipt_docActionClose
-  Scenario Outline: Document action Close first distributes the cost remainder (CHF) of the finished good and of the co-product, so the order's P_WIP_Acct ends at 0
-    # Before the close the order's P_WIP_Acct balance is e.g. 330 CHF (= 315 CHF + (135 CHF - 120 CHF): the finished good's cost remainder plus the rework's share minus its receipt); the close distributes it.
+  Scenario Outline: Document action Close first distributes the cost remainder (CHF) of the finished good and of the co-product, so the order's P_WIP_Acct balance ends at 0 CHF
+    # Before the close the order's P_WIP_Acct balance is the finished good's cost remainder (315 CHF at a current cost of 0 CHF, else 0 CHF) plus the rework's share (135 CHF) minus its receipt (<receipt> CHF); the close distributes it.
     # The rework TU holds exactly the received kg (the TU quantity must equal the packing instruction's).
     And metasfresh contains M_HU_PI_Item_Product:
       | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty  | ValidFrom  |
