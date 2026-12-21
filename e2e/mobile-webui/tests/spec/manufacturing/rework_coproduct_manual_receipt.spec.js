@@ -203,7 +203,7 @@ test('reworkCoProduct_finishedGoodWithCurrentCost_noDistribution', async ({ page
     allure.story('Rework received by hand is valued by the cost difference distribution');
     allure.severity('normal');
 
-    // the finished good has a residual of 315 - 105 x 3 = 0, so no cost difference is distributed and the WIP account is 0
+    // the finished good has a cost remainder of CHF 0 (315 - 105 x 3) and the rework (received at the planned 16.875 kg) has none either, so no cost difference is distributed and the WIP account is CHF 0
     await runFlow({
         fgCost: 105,
         reworkKg: REWORK_KG_PLANNED,
@@ -215,7 +215,7 @@ test('reworkCoProduct_finishedGoodWithCurrentCost_noDistribution', async ({ page
 });
 
 // noinspection JSUnusedLocalSymbols
-test('reworkCoProduct_receivedLessThanPlanned_finishedGoodWithCurrentCost_leavesWipOpen', async ({ page }) => {
+test('reworkCoProduct_receivedLessThanPlanned_finishedGoodWithCurrentCost_coProductCostRemainderDistributed', async ({ page }) => {
     // === ALLURE METADATA ===
     allure.epic('E0160: Manufacturing Execution');
     allure.feature('F1500: Costing');
@@ -223,17 +223,19 @@ test('reworkCoProduct_receivedLessThanPlanned_finishedGoodWithCurrentCost_leaves
     allure.story('Rework received by hand is valued by the cost difference distribution');
     allure.severity('normal');
 
-    // the finished good has no residual, so no cost difference is distributed and the rework is not trued up;
-    // this test documents that behaviour: CHF 15 stay open on the WIP account (450 - 315 - 120)
+    // the finished good has a cost remainder of CHF 0 (315 - 105 x 3), but the rework (15 kg received at CHF 8 per kg = CHF 120)
+    // has one of CHF 15 against its share of CHF 135: the cost difference distribution is created for it, the WIP account ends at CHF 0
     await runFlow({
         fgCost: 105,
         reworkKg: 15,
         expectation: {
             costCollectors: [
-                { type: 'CostDifferenceDistribution', product: 'FG', present: false },
+                { type: 'CostDifferenceDistribution', product: 'FG', present: true },
                 { type: 'UsageVariance', product: 'CP', qty: -1.875, present: true },
             ],
-            wipAcctBalance: 15,
+            wipAcctBalance: 0,
+            // (15 kg x CHF 8 + CHF 15) / 15 kg = CHF 9 per kg
+            currentCostPrices: { CP: 9 },
         },
     });
 });
