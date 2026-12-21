@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
  * Production {@link DatabaseReachabilityCheck}: runs a trivial query outside any transaction.
  */
 @Component
-public class DatabaseReachabilityCheckImpl implements DatabaseReachabilityCheck
+class DatabaseReachabilityCheckImpl implements DatabaseReachabilityCheck
 {
 	@Override
 	public void assertReachable()

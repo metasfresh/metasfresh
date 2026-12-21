@@ -314,7 +314,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 	 * @param limit the batch size; {@link QueryLimit#NO_LIMIT} for a source over the whole main selection
 	 */
 	@VisibleForTesting
-	protected ImportSource<ImportRecordType> createInputSource(@NonNull final QueryLimit limit)
+	ImportSource<ImportRecordType> createInputSource(@NonNull final QueryLimit limit)
 	{
 		final PInstanceId mainSelectionId;
 		if (selectedRecordRefs != null)
@@ -373,7 +373,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 	private boolean isRunningInAsyncWorkpackage() {return limit.isLimited();}
 
 	/**
-	 * @return true if this is the work package of a background upload (REST): no limit and no run state yet, like a synchronous upload,
+	 * @return true if this is the work package of a background upload (REST or Daten-Import attachment): no limit and no run state yet, like a synchronous upload,
 	 * but marked by the async executor
 	 */
 	private boolean isStartInAsyncWorkpackage()
@@ -433,7 +433,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		else if (async)
 		{
 			prepareBeforeImporting();
-			scheduleNextBatch(false, getImportSource().getMainSelectionId(), null, ImportRunTotals.ZERO, ImmutableSet.of());
+			scheduleNextBatch(getImportSource().getMainSelectionId(), startRunParams(false));
 			resultCollector.chainContinues(ImportRunTotals.ZERO);
 		}
 		//
@@ -472,7 +472,8 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 		// Otherwise every batch would re-read the main selection from the live table (for a WebUI start: every row of the client), and rows inserted
 		// or re-activated later (during the validation or while the run is running) would be imported without (full) validation.
 		// They wait for the next start instead. A selection of its own (REST upload) is narrowed the same way (e.g. a selected row inactive now).
-		// A failure here goes to the user who started the import (nothing is imported yet).
+		// A failure here imports nothing yet: for a WebUI start the process shows the error to the user; for a start in an async work package
+		// (REST or Daten-Import attachment upload) the work package ends in error (AD_Issue), without a user notification, as on base.
 		final PInstanceId runSelectionId = isImportData() ? importSource.createSelectionOfNotImportedRecordsInMainSelection() : null;
 
 		updateAndValidateImportRecords();
@@ -483,7 +484,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 			return; // SINGLE_PASS
 		}
 
-		scheduleNextBatch(true, runSelectionId, null, ImportRunTotals.ZERO, ImmutableSet.of());
+		scheduleNextBatch(runSelectionId, startRunParams(true));
 		getResultCollector().chainContinues(ImportRunTotals.ZERO);
 	}
 
@@ -551,7 +552,12 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 			stopRun(importSource, newRunTotals, ex);
 			return;
 		}
-		scheduleNextBatchOrStop(importSource, true, nextCursor, newRunTotals, runParams.getExcludedRecordIds());
+		scheduleNextBatchOrStop(importSource, ImportRunParams.builder()
+				.importOnly(true)
+				.batchCursor(nextCursor)
+				.runTotals(newRunTotals)
+				.excludedRecordIds(runParams.getExcludedRecordIds())
+				.build());
 	}
 
 	/**
@@ -643,7 +649,11 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 					.addAll(runParams.getExcludedRecordIds())
 					.addAll(unflaggedRecordIds)
 					.build();
-			scheduleNextBatchOrStop(importSource, false, null, newRunTotals, nextExcludedRecordIds);
+			scheduleNextBatchOrStop(importSource, ImportRunParams.builder()
+					.importOnly(false)
+					.runTotals(newRunTotals)
+					.excludedRecordIds(nextExcludedRecordIds)
+					.build());
 		}
 		else
 		{
@@ -699,7 +709,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 	}
 
 	@VisibleForTesting
-	protected void pauseBeforeBatchSelectionRetry(@NonNull final Duration pause)
+	void pauseBeforeBatchSelectionRetry(@NonNull final Duration pause)
 	{
 		try
 		{
@@ -806,21 +816,18 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 
 	private void scheduleNextBatchOrStop(
 			@NonNull final ImportSource<ImportRecordType> importSource,
-			final boolean nextImportOnly,
-			@Nullable final ImportBatchCursor nextCursor,
-			@NonNull final ImportRunTotals newRunTotals,
-			@NonNull final ImmutableSet<Integer> nextExcludedRecordIds)
+			@NonNull final ImportRunParams nextRunParams)
 	{
 		try
 		{
-			scheduleNextBatch(nextImportOnly, importSource.getMainSelectionId(), nextCursor, newRunTotals, nextExcludedRecordIds);
+			scheduleNextBatch(importSource.getMainSelectionId(), nextRunParams);
 		}
 		catch (final Exception ex)
 		{
-			stopRun(importSource, newRunTotals, ex);
+			stopRun(importSource, nextRunParams.getRunTotals(), ex);
 			return;
 		}
-		getResultCollector().chainContinues(newRunTotals);
+		getResultCollector().chainContinues(nextRunParams.getRunTotals());
 	}
 
 	/**
@@ -852,12 +859,14 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 				AdempiereException.extractMessage(error));
 	}
 
+	private static ImportRunParams startRunParams(final boolean importOnly)
+	{
+		return ImportRunParams.builder().importOnly(importOnly).build();
+	}
+
 	private void scheduleNextBatch(
-			final boolean nextImportOnly,
 			@Nullable final PInstanceId selectionId,
-			@Nullable final ImportBatchCursor nextCursor,
-			@NonNull final ImportRunTotals nextRunTotals,
-			@NonNull final ImmutableSet<Integer> nextExcludedRecordIds)
+			@NonNull final ImportRunParams nextRunParams)
 	{
 		asyncImportScheduler.schedule(ImportRecordsRequest.builder()
 				.importTableName(getImportTableName())
@@ -866,13 +875,7 @@ public abstract class ImportProcessTemplate<ImportRecordType, ImportGroupKey>
 				.notifyUserId(notifyUserId)
 				.limit(limit)
 				.completeDocuments(isCompleteDocuments())
-				.additionalParameters(ImportRunParams.builder()
-						.importOnly(nextImportOnly)
-						.batchCursor(nextCursor)
-						.runTotals(nextRunTotals)
-						.excludedRecordIds(nextExcludedRecordIds)
-						.build()
-						.toParams(getParameters()))
+				.additionalParameters(nextRunParams.toParams(getParameters()))
 				.build());
 
 		loggable.addLog("Scheduled next workpackage");

@@ -5,7 +5,7 @@ package de.metas.impexp;
  * from an ordinary notification failure (see {@link DataImportService}).
  */
 @FunctionalInterface
-public interface DatabaseReachabilityCheck
+interface DatabaseReachabilityCheck
 {
 	/**
 	 * @throws RuntimeException if the database cannot be reached
