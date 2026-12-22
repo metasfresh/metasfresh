@@ -212,14 +212,14 @@ public class CTNotifier
 	}
 
 	/**
-	 * The stops of the run whose delivery address has no postcode are sent all the same (the place ID is the customer number only); the dispatcher is
-	 * told which addresses they are.
+	 * The stops of the run whose delivery address has no postcode are put into the file all the same (the place ID is the customer number only);
+	 * the dispatcher is told which addresses they are. Raised before the upload, so it says nothing about the upload outcome.
 	 *
 	 * @param addresses one text per address: the customer, the street, the city and the order numbers
 	 */
 	public void notifyPostalMissing(@NonNull final CTDueSend run, @NonNull final Collection<String> addresses)
 	{
-		report("Connect-Transport run " + describe(run) + ": sent, but the delivery address has no postcode (the place ID consists of the customer number only): " + String.join("; ", addresses), null,
+		report("Connect-Transport run " + describe(run) + ": the delivery address has no postcode and is sent without postcode (the place ID consists of the customer number only): " + String.join("; ", addresses), null,
 				MSG_PostalMissing, describe(run), String.join("; ", addresses));
 	}
 

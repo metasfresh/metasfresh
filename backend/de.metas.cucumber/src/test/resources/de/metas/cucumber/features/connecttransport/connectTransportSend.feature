@@ -1638,6 +1638,6 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | stopKey                               | C_Order_ID |
       | 20261123-N-location-D-0-55500         | order1     |
       | 20261123-N-noPostalLocation-D-0-55500 | orderNoPc  |
-    And CT: 1 notification contains "the delivery address has no postcode (the place ID consists of the customer number only): "
+    And CT: 1 notification contains "the delivery address has no postcode and is sent without postcode (the place ID consists of the customer number only): "
     And CT: 1 notification contains "Postfreie Strasse 7, Ortlos, orders {order:orderNoPc}"
     And CT: 0 notifications contain "Musterstrasse 5"
