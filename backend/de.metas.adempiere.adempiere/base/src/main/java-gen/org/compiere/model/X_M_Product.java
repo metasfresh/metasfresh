@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_M_Product extends org.compiere.model.PO implements I_M_Product, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -786884977L;
+	private static final long serialVersionUID = -1201948471L;
 
     /** Standard Constructor */
     public X_M_Product (final Properties ctx, final int M_Product_ID, @Nullable final String trxName)
@@ -45,6 +45,29 @@ public class X_M_Product extends org.compiere.model.PO implements I_M_Product, o
 	public java.lang.String getAdditional_produktinfos() 
 	{
 		return get_ValueAsString(COLUMNNAME_Additional_produktinfos);
+	}
+
+	/** 
+	 * AllowanceChargeServiceCode AD_Reference_ID=542171
+	 * Reference name: AllowanceChargeServiceCode
+	 */
+	public static final int ALLOWANCECHARGESERVICECODE_AD_Reference_ID=542171;
+	/** DI = DI */
+	public static final String ALLOWANCECHARGESERVICECODE_DI = "DI";
+	/** RAA = RAA */
+	public static final String ALLOWANCECHARGESERVICECODE_RAA = "RAA";
+	/** FC = FC */
+	public static final String ALLOWANCECHARGESERVICECODE_FC = "FC";
+	@Override
+	public void setAllowanceChargeServiceCode (final @Nullable java.lang.String AllowanceChargeServiceCode)
+	{
+		set_Value (COLUMNNAME_AllowanceChargeServiceCode, AllowanceChargeServiceCode);
+	}
+
+	@Override
+	public java.lang.String getAllowanceChargeServiceCode() 
+	{
+		return get_ValueAsString(COLUMNNAME_AllowanceChargeServiceCode);
 	}
 
 	@Override
