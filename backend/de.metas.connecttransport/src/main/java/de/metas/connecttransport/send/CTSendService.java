@@ -723,7 +723,7 @@ public class CTSendService
 	private void assertNoPickingStarted(final CTDueSend dueSend)
 	{
 		final ImmutableList<ShipmentScheduleId> finallySentScheduleIds = planningRepository.getFinallySentScheduleIds(dueSend.getRunDate(), dueSend.getTourType());
-		final List<ShipmentScheduleId> scheduleIdsInPicking = ImmutableList.copyOf(pickingJobRepository.retrieveScheduleIdsWithPickingJobLine(finallySentScheduleIds));
+		final List<ShipmentScheduleId> scheduleIdsInPicking = ImmutableList.copyOf(new CTPickingStartedChecker(pickingJobRepository).getScheduleIdsInPicking(finallySentScheduleIds));
 		if (!scheduleIdsInPicking.isEmpty())
 		{
 			throw new AdempiereException(CTFinalSendNow.MSG_ReUploadPickingStarted, String.join(", ", getOrderDocumentNos(scheduleIdsInPicking)));

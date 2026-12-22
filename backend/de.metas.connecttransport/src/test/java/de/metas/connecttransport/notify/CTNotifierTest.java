@@ -308,6 +308,19 @@ public class CTNotifierTest
 		});
 	}
 
+	/** Each late change has its own translated message: the order number and the detail; an AD_Issue for support as well. */
+	@Test
+	public void notifyAfterPickingStarted_repointed_andCancelled()
+	{
+		notifier.notifyAfterPickingStarted("SO-7", CTLateChange.REPOINTED, "2026_12_01_Nachttour_2");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport order SO-7 moved to another tour after picking started: 2026_12_01_Nachttour_2",
+				CTLateChange.REPOINTED.getMessage(), "SO-7", "2026_12_01_Nachttour_2");
+
+		notifier.notifyAfterPickingStarted("SO-8", CTLateChange.CANCELLED, "1210 Abbruch");
+		assertThat(sentNotifications()).extracting(UserNotificationRequest::getContentADMessage).contains(CTLateChange.CANCELLED.getMessage());
+		assertThat(CTLateChange.REPOINTED.getMessage()).isNotEqualTo(CTLateChange.CANCELLED.getMessage());
+	}
+
 	@Test
 	public void notifyImportError()
 	{

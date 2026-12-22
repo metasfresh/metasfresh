@@ -253,6 +253,18 @@ public class CTNotifier
 		notifyRoleUsers("orders not delivered, planned again: " + orders, null, NotificationSeverity.Warning, MSG_OrdersNotDelivered, orders);
 	}
 
+	/**
+	 * Connect-Transport changed an order after picking had started for it (the stop was moved to another tour, or cancelled): the warehouse
+	 * works on the order as it was sent, so the dispatcher decides what to do.
+	 *
+	 * @param detail the reference of the new tour ({@link CTLateChange#REPOINTED}) or the result code with its text ({@link CTLateChange#CANCELLED})
+	 */
+	public void notifyAfterPickingStarted(@NonNull final String orderNo, @NonNull final CTLateChange reason, @NonNull final String detail)
+	{
+		report("Connect-Transport order " + orderNo + " " + reason.getIssueText() + " after picking started: " + detail, null,
+				NotificationSeverity.Warning, reason.getMessage(), orderNo, detail);
+	}
+
 	public void notifyImportError(@NonNull final String text)
 	{
 		report("Connect-Transport import error: " + text, null, MSG_ImportError, text);

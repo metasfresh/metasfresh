@@ -4,12 +4,14 @@ import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.model.I_CT_PendingResult;
 import de.metas.connecttransport.model.I_CT_Tour;
+import de.metas.connecttransport.notify.CTLateChange;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.reentry.CTReEntryReason;
 import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTDirection;
+import de.metas.connecttransport.send.CTPickingStartedChecker;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTStopKey;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
@@ -109,6 +111,7 @@ public class CTEventApplierImpl implements CTEventApplier
 	@NonNull private final CTPodAttachments podAttachments;
 	@NonNull private final CTIssueReporter issueReporter;
 	@NonNull private final CTShipmentAttachmentService shipmentAttachmentService;
+	@NonNull private final CTPickingStartedChecker pickingStartedChecker;
 
 	@Override
 	public void apply(@NonNull final JsonCTEvent event)
@@ -301,7 +304,13 @@ public class CTEventApplierImpl implements CTEventApplier
 			{
 				return; // the same cancel again (a duplicate file, or the other row of the stop): the planning already left the run
 			}
-			reportIssue("event " + eventType + " for stop " + stopKey + " has no delivery planning");
+			final String text = "event " + eventType + " for stop " + stopKey + " has no delivery planning";
+			if (!EVENT_TYPE_ORDER_FINISHED.equals(eventType) && isLateCopyOfAnOldCancel(keyParts, eventAt))
+			{
+				reportIssue(text + " (a newer event of the address was applied: a late copy of an old cancel)");
+				return;
+			}
+			notifier.notifyImportError(text);
 			return;
 		}
 
@@ -318,6 +327,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		}
 
 		final ImmutableList.Builder<DeliveryPlanningId> toReEnter = ImmutableList.builder();
+		final ImmutableList.Builder<I_M_Delivery_Planning> cancelledPlannings = ImmutableList.builder();
 		final ImmutableList.Builder<I_M_Delivery_Planning> appliedPlannings = ImmutableList.builder();
 		final TreeSet<String> orders = new TreeSet<>();
 		for (final I_M_Delivery_Planning planning : plannings)
@@ -346,6 +356,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			applyCancelled(planning, eventAt, resultCode);
 			appliedPlannings.add(planning);
 			toReEnter.add(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()));
+			cancelledPlannings.add(planning);
 			orders.add(describeOrder(planning, stopKey, resultCode));
 		}
 
@@ -362,6 +373,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		final ImmutableList<DeliveryPlanningId> toReEnterIds = toReEnter.build();
 		if (!toReEnterIds.isEmpty())
 		{
+			notifyCancelledAfterPickingStarted(cancelledPlannings.build(), stopKey, resultCode);
 			reEntryService.reset(toReEnterIds, EVENT_TYPE_TOUR_CANCELLED.equals(eventType) ? CTReEntryReason.CT_CANCELLED : CTReEntryReason.CT_FAILED);
 			reEnteredOrders.addAll(orders);
 		}
@@ -448,7 +460,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			final List<I_M_Delivery_Planning> plannings = readPlanningsUnderRunLock(keyParts, stopKey);
 			if (plannings.isEmpty())
 			{
-				reportIssue("event " + EVENT_TYPE_TOUR_ASSIGNED + " for stop " + stopKey + " has no delivery planning");
+				notifier.notifyImportError("event " + EVENT_TYPE_TOUR_ASSIGNED + " for stop " + stopKey + " has no delivery planning");
 				return;
 			}
 			final I_M_Tour_Instance tourInstance = getRunTourInstanceOrNull(keyParts);
@@ -476,6 +488,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			reportUnreadableTime(stopKey, "ETA_DONE", event.getEtaDone(), etaDone);
 
 			final Set<Integer> leftTourIds = new HashSet<>();
+			final ImmutableList.Builder<I_M_Delivery_Planning> repointed = ImmutableList.builder();
 			for (final I_M_Delivery_Planning planning : toAssign)
 			{
 				final int oldTourId = planning.getCT_Tour_ID();
@@ -486,8 +499,10 @@ public class CTEventApplierImpl implements CTEventApplier
 				if (oldTourId > 0 && oldTourId != tour.getCT_Tour_ID())
 				{
 					leftTourIds.add(oldTourId);
+					repointed.add(planning);
 				}
 			}
+			notifyRepointedAfterPickingStarted(repointed.build(), stopKey, tourRef);
 			leftTourIds.forEach(this::deactivateTourIfEmpty);
 		});
 	}
@@ -596,7 +611,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			final List<I_M_Delivery_Planning> plannings = readPlanningsUnderRunLock(keyParts, stopKey);
 			if (plannings.isEmpty())
 			{
-				reportIssue("event " + EVENT_TYPE_TOUR_FINISHED + " for stop " + stopKey + " has no delivery planning");
+				notifier.notifyImportError("event " + EVENT_TYPE_TOUR_FINISHED + " for stop " + stopKey + " has no delivery planning");
 				return;
 			}
 
@@ -763,11 +778,60 @@ public class CTEventApplierImpl implements CTEventApplier
 	/** @return {@code <order no>: <code> <text of the code>}, for the notification of the re-entered orders */
 	private String describeOrder(final I_M_Delivery_Planning planning, final String stopKey, final int resultCode)
 	{
+		return getOrderNo(planning, stopKey) + ": " + describeResult(resultCode);
+	}
+
+	private static String describeResult(final int resultCode)
+	{
+		final CTResultCode known = CTResultCode.ofCodeOrNull(resultCode);
+		return resultCode + (known != null ? " " + known.getDetail() : "");
+	}
+
+	/** @return the number of the order of the planning, the stop key if it has none */
+	private String getOrderNo(final I_M_Delivery_Planning planning, final String stopKey)
+	{
 		final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID());
 		final OrderId orderId = scheduleId != null ? OrderId.ofRepoIdOrNull(shipmentSchedulePA.getById(scheduleId).getC_Order_ID()) : null;
-		final String orderNo = orderId != null ? orderDAO.getById(orderId).getDocumentNo() : stopKey;
-		final CTResultCode known = CTResultCode.ofCodeOrNull(resultCode);
-		return orderNo + ": " + resultCode + (known != null ? " " + known.getDetail() : "");
+		return orderId != null ? orderDAO.getById(orderId).getDocumentNo() : stopKey;
+	}
+
+	/** The cancelled plannings are re-entered next; for an order that picking started for, the dispatcher is told (once per order). */
+	private void notifyCancelledAfterPickingStarted(final List<I_M_Delivery_Planning> cancelledPlannings, final String stopKey, final int resultCode)
+	{
+		notifyAfterPickingStarted(cancelledPlannings, stopKey, CTLateChange.CANCELLED, describeResult(resultCode));
+	}
+
+	private void notifyRepointedAfterPickingStarted(final List<I_M_Delivery_Planning> repointedPlannings, final String stopKey, final String tourRef)
+	{
+		notifyAfterPickingStarted(repointedPlannings, stopKey, CTLateChange.REPOINTED, tourRef);
+	}
+
+	private void notifyAfterPickingStarted(final List<I_M_Delivery_Planning> plannings, final String stopKey, final CTLateChange change, final String detail)
+	{
+		final TreeSet<String> orderNos = new TreeSet<>();
+		for (final I_M_Delivery_Planning planning : plannings)
+		{
+			final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID());
+			if (scheduleId != null && pickingStartedChecker.isPickingStarted(scheduleId))
+			{
+				orderNos.add(getOrderNo(planning, stopKey));
+			}
+		}
+		orderNos.forEach(orderNo -> notifier.notifyAfterPickingStarted(orderNo, change, detail));
+	}
+
+	/**
+	 * A cancel whose stop is not found, while a newer event was applied to a planning of the same address: the planning was re-entered and has moved on,
+	 * so this is a copy of an old cancel that arrived very late. It is only an {@code AD_Issue}, not an import error for the dispatcher.
+	 */
+	private boolean isLateCopyOfAnOldCancel(final CTStopKey.Parts keyParts, final Timestamp eventAt)
+	{
+		return planningRepository.getByLastEventAfter(eventAt).stream()
+				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
+				.filter(Objects::nonNull)
+				.map(shipmentSchedulePA::getById)
+				.map(this::getLocationRepoId)
+				.anyMatch(locationRepoId -> locationRepoId == keyParts.getBpartnerLocationRepoId());
 	}
 
 	private void reportIssue(final String text)

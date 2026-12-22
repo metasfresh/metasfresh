@@ -14,6 +14,7 @@ import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
 import de.metas.util.Services;
 import lombok.NonNull;
+import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.ad.dao.ICompositeQueryFilter;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.impl.UpperCaseQueryFilterModifier;
@@ -93,6 +94,18 @@ public class CTDeliveryPlanningRepository
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_LastEventAt, eventAt)
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_ResultCode, resultCode)
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.list(I_M_Delivery_Planning.class);
+	}
+
+	/** @return the active plannings whose last applied Connect-Transport event is later than {@code eventAt} */
+	@NonNull
+	public List<I_M_Delivery_Planning> getByLastEventAfter(@NonNull final Timestamp eventAt)
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addCompareFilter(I_M_Delivery_Planning.COLUMNNAME_CT_LastEventAt, CompareQueryFilter.Operator.GREATER, eventAt)
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
 				.create()
 				.list(I_M_Delivery_Planning.class);

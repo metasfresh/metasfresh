@@ -7,14 +7,18 @@ import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
+import de.metas.connecttransport.notify.CTLateChange;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.reentry.CTReEntryReason;
 import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
+import de.metas.connecttransport.send.CTPickingStartedChecker;
 import de.metas.connecttransport.send.CTRunLock;
+import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
+import de.metas.handlingunits.model.I_M_Picking_Job_Line;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
@@ -98,7 +102,8 @@ public class CTEventApplierTest
 				new CTPendingResultRepository(),
 				podAttachments,
 				new CTIssueReporter(),
-				shipmentAttachmentService);
+				shipmentAttachmentService,
+				new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()));
 	}
 
 	@AfterEach
@@ -338,13 +343,29 @@ public class CTEventApplierTest
 		assertThat(issueSummary()).contains(KEY_1);
 	}
 
+	/** A result of a stop of ours that Connect-Transport reports, but that has no planning: the dispatcher is told (the notifier writes the AD_Issue too). */
 	@Test
-	public void ownKeyWithoutPlanning_issue()
+	public void ownKeyWithoutPlanning_notifiesImportError()
 	{
 		applier.apply(finished(KEY_1, "Z", "29999", T_FINISHED));
 
-		assertThat(issues()).isEqualTo(1);
-		assertThat(issueSummary()).contains(KEY_1);
+		verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1));
+		verify(notifier).notifyImportError(ArgumentMatchers.contains("no delivery planning"));
+	}
+
+	@Test
+	public void foreignKey_noNotice()
+	{
+		sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.apply(finished("351-70001-7700001", "Z", "29999", 1796200000000L));
+		applier.apply(cancelled("351-70001-7700001", "Z", "1210", 1796200000001L));
+		applier.apply(tourCancelled("351-70001-7700001", "Z"));
+		applier.apply(assigned("351-70001-7700001", "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+		applier.apply(finished("9100001-10000001", "A", "29999", 1796200000002L));
+
+		Mockito.verifyZeroInteractions(notifier);
+		assertThat(issues()).isZero();
 	}
 
 	@Test
@@ -457,7 +478,7 @@ public class CTEventApplierTest
 
 			refresh(planning);
 			assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
-			assertThat(issues()).as("an own key without a planning of its run").isEqualTo(1);
+			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1)); // an own key without a planning of its run
 		}
 
 		@Test
@@ -613,14 +634,14 @@ public class CTEventApplierTest
 		}
 
 		@Test
-		public void duplicateOrderCancelled_ofAnotherStopWithoutPlanning_isStillReported()
+		public void duplicateOrderCancelled_ofAnotherStopWithoutPlanning_isStillNotified()
 		{
 			sentPlanning(KEY_1, schedule(LOCATION_1, true), X_M_Delivery_Planning.CT_STATUS_P);
 			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
 
 			applier.apply(cancelled(KEY_2, "Z", "1210", T_CANCELLED));
 
-			assertThat(issues()).as("the same timestamp must not hide a stop that has no planning").isEqualTo(1);
+			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_2));
 		}
 
 		/** The next send keys the planning for another run (new key, run date, no re-entry mark); a late copy of the old cancel must not raise an issue. */
@@ -644,6 +665,131 @@ public class CTEventApplierTest
 			verify(reEntryService, Mockito.never()).reset(any(), any());
 			verify(planningRepository, Mockito.never()).save(any());
 			verify(notifier, Mockito.never()).notifyNotDelivered(any());
+		}
+	}
+
+	// ------------------------------------------------------------------ late changes and import errors (R9)
+
+	@Nested
+	public class LateChangeRules
+	{
+		@Test
+		public void repointAfterPickingStarted_notifies()
+		{
+			runInstance();
+			final I_M_Delivery_Planning planning = sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_O);
+			applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+			pickingStarted(planning);
+
+			applier.apply(assigned(KEY_1, "Z", 2, TOUR_B, "09:10", "09:15", "", T_ASSIGNED + 1000));
+
+			verify(notifier).notifyAfterPickingStarted("SO-1", CTLateChange.REPOINTED, TOUR_B);
+		}
+
+		@Test
+		public void repointBeforePickingStarted_noNotice_andFirstAssignmentAfterPickingStarted_isNoMove()
+		{
+			runInstance();
+			final I_M_Delivery_Planning moved = sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_O);
+			applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+			applier.apply(assigned(KEY_1, "Z", 2, TOUR_B, "09:10", "09:15", "", T_ASSIGNED + 1000));
+			final I_M_Delivery_Planning first = sentPlanning(KEY_2, scheduleOfOrder(LOCATION_2, "SO-2"), X_M_Delivery_Planning.CT_STATUS_O);
+			pickingStarted(first);
+
+			applier.apply(assigned(KEY_2, "Z", 7, TOUR_A, "17:40", "17:45", "", T_ASSIGNED));
+
+			verify(notifier, never()).notifyAfterPickingStarted(any(), any(), any());
+			refresh(moved);
+			assertThat(moved.getCT_StopSeqNo()).isEqualTo(2);
+		}
+
+		@Test
+		public void sameTourAssignedAgainAfterPickingStarted_noNotice()
+		{
+			runInstance();
+			final I_M_Delivery_Planning planning = sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_O);
+			applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+			pickingStarted(planning);
+
+			applier.apply(assigned(KEY_1, "Z", 6, TOUR_A, "17:30", "17:35", "", T_ASSIGNED + 1000));
+
+			verify(notifier, never()).notifyAfterPickingStarted(any(), any(), any());
+		}
+
+		@Test
+		public void cancelAfterPickingStarted_notifies()
+		{
+			pickingStarted(sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_P));
+
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+
+			verify(notifier).notifyAfterPickingStarted(ArgumentMatchers.eq("SO-1"), ArgumentMatchers.eq(CTLateChange.CANCELLED), ArgumentMatchers.contains("1210"));
+		}
+
+		@Test
+		public void tourCancelAfterPickingStarted_notifiesOncePerOrder()
+		{
+			final I_M_ShipmentSchedule schedule = scheduleOfOrder(LOCATION_1, "SO-1");
+			pickingStarted(sentPlanning(KEY_1, schedule, X_M_Delivery_Planning.CT_STATUS_P));
+			pickingStarted(sentPlanning(KEY_1, schedule, X_M_Delivery_Planning.CT_STATUS_P));
+
+			applier.apply(tourCancelled(KEY_1, "Z"));
+
+			verify(notifier, times(1)).notifyAfterPickingStarted(ArgumentMatchers.eq("SO-1"), ArgumentMatchers.eq(CTLateChange.CANCELLED), any());
+		}
+
+		@Test
+		public void cancelBeforePickingStarted_noPickingNotice()
+		{
+			sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_P);
+
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+
+			verify(notifier, never()).notifyAfterPickingStarted(any(), any(), any());
+			verify(notifier).notifyNotDelivered(any());
+		}
+
+		/** A delivered stop is not cancelled: nothing changes for the order, so there is nothing to tell about picking. */
+		@Test
+		public void cancelOfADeliveredStop_afterPickingStarted_noPickingNotice()
+		{
+			pickingStarted(sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_D));
+
+			applier.apply(tourCancelled(KEY_1, "Z"));
+
+			verify(notifier, never()).notifyAfterPickingStarted(any(), any(), any());
+		}
+
+		@Test
+		public void tourFinishedWithoutPlanning_notifiesImportError()
+		{
+			runInstance();
+
+			applier.apply(finishedTour(KEY_1, "Z", "2026-12-01 18:33:03"));
+
+			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1));
+		}
+
+		/**
+		 * A very late copy of an old cancel: the planning was re-entered and has since had newer events, so the cancel finds no planning under its key.
+		 * It is an AD_Issue only, never a notice to the dispatcher.
+		 */
+		@Test
+		public void veryLateCopyOfAnOldCancel_isAnIssueOnly_noNotice()
+		{
+			final I_M_Delivery_Planning planning = sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_P);
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+			refresh(planning);
+			planning.setCT_LastEventAt(new Timestamp(T_CANCELLED + 86_400_000L)); // a newer event of the next run
+			planning.setCT_ResultCode(0);
+			saveRecord(planning);
+			Mockito.clearInvocations(notifier);
+
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+
+			Mockito.verifyZeroInteractions(notifier);
+			assertThat(issues()).isEqualTo(1);
+			assertThat(issueSummary()).contains(KEY_1);
 		}
 	}
 
@@ -814,15 +960,15 @@ public class CTEventApplierTest
 		}
 
 		@Test
-		public void tourAssigned_ownKeyWithoutPlanning_issue()
+		public void tourAssigned_ownKeyWithoutPlanning_notifiesImportError()
 		{
 			runInstance();
 
 			applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
 
 			assertThat(ctTours()).isEmpty();
-			assertThat(issues()).isEqualTo(1);
-			assertThat(issueSummary()).contains(KEY_1).contains("no delivery planning");
+			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1));
+			verify(notifier).notifyImportError(ArgumentMatchers.contains("no delivery planning"));
 		}
 
 		/**
@@ -1205,6 +1351,13 @@ public class CTEventApplierTest
 		schedule.setC_Order_ID(order.getC_Order_ID());
 		saveRecord(schedule);
 		return schedule;
+	}
+
+	private static void pickingStarted(final I_M_Delivery_Planning planning)
+	{
+		final I_M_Picking_Job_Line jobLine = newInstance(I_M_Picking_Job_Line.class);
+		jobLine.setM_ShipmentSchedule_ID(planning.getM_ShipmentSchedule_ID());
+		saveRecord(jobLine);
 	}
 
 	private static I_M_ShipmentSchedule schedule(final int locationId, final boolean locked)
