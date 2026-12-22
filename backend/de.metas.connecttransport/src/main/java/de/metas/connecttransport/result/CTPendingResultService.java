@@ -1,10 +1,7 @@
 package de.metas.connecttransport.result;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import de.metas.JsonObjectMapperHolder;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_PendingResult;
-import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +19,8 @@ import java.util.List;
  * {@value #SYSCONFIG_PodWaitMinutes} minutes ({@link #applyDue}, run by the scheduler process {@code CT_ApplyPendingResults}).
  * <p>
  * Applying is idempotent ({@link CTEventApplier}); a row is marked processed after its event was applied, so a failure in between applies it again, which
- * changes nothing.
+ * changes nothing. A row that cannot be applied stays open and is tried again at the next run; the process reports it as an error (the run's
+ * {@code AD_PInstance} and {@code AD_Issue}); nothing else shows a waiting row.
  */
 @Service
 @RequiredArgsConstructor
@@ -40,17 +38,14 @@ public class CTPendingResultService
 	/** Applies the open results of the stop: its PDF arrived. */
 	public void applyOfStop(@NonNull final String stopKey)
 	{
-		for (final I_CT_PendingResult row : repository.getOpenByStopKey(stopKey))
-		{
-			apply(row);
-		}
+		repository.getOpenByStopKey(stopKey).forEach(this::apply);
 	}
 
 	/**
 	 * Applies the open results that waited for the configured time. One that cannot be applied does not keep the others back.
 	 *
 	 * @return the number of results applied
-	 * @throws AdempiereException after all were tried, if some failed (they stay open and are tried again at the next run)
+	 * @throws AdempiereException after all were tried, if some failed (they stay open)
 	 */
 	public int applyDue()
 	{
@@ -59,16 +54,20 @@ public class CTPendingResultService
 
 		int applied = 0;
 		final List<Exception> failures = new ArrayList<>();
-		for (final I_CT_PendingResult row : repository.getOpenReceivedAtOrBefore(receivedAtOrBefore))
+		for (final int pendingResultRepoId : repository.getOpenIdsReceivedAtOrBefore(receivedAtOrBefore))
 		{
 			try
 			{
-				apply(row);
-				applied++;
+				final I_CT_PendingResult row = repository.getOpenByIdOrNull(pendingResultRepoId);
+				if (row != null) // applied meanwhile, e.g. by its PDF
+				{
+					apply(row);
+					applied++;
+				}
 			}
 			catch (final Exception ex)
 			{
-				log.warn("Failed applying the pending Connect-Transport result {} of stop {}", row.getCT_PendingResult_ID(), row.getCT_StopKey(), ex);
+				log.warn("Failed applying the pending Connect-Transport result {}", pendingResultRepoId, ex);
 				failures.add(ex);
 			}
 		}
@@ -82,33 +81,7 @@ public class CTPendingResultService
 
 	private void apply(final I_CT_PendingResult row)
 	{
-		applier.applyWithoutWaitingForPod(toEvent(row));
+		applier.applyWithoutWaitingForPod(CTEventJson.fromJson(row.getEventPayload()));
 		repository.markProcessed(row);
-	}
-
-	@NonNull
-	public static String toPayload(@NonNull final JsonCTEvent event)
-	{
-		try
-		{
-			return JsonObjectMapperHolder.sharedJsonObjectMapper().writeValueAsString(event);
-		}
-		catch (final JsonProcessingException ex)
-		{
-			throw AdempiereException.wrapIfNeeded(ex);
-		}
-	}
-
-	@NonNull
-	private static JsonCTEvent toEvent(final I_CT_PendingResult row)
-	{
-		try
-		{
-			return JsonObjectMapperHolder.sharedJsonObjectMapper().readValue(row.getEventPayload(), JsonCTEvent.class);
-		}
-		catch (final JsonProcessingException ex)
-		{
-			throw AdempiereException.wrapIfNeeded(ex);
-		}
 	}
 }

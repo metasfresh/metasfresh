@@ -21,6 +21,7 @@ import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.Services;
 import org.adempiere.ad.wrapper.POJOLookupMap;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
@@ -48,6 +49,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.refresh;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -61,6 +63,8 @@ public class CTPodAttacherTest
 	private static final String KEY_1 = "20261201-N-" + LOCATION_1 + "-D-0-12345";
 	private static final String PDF_1 = "Z_" + KEY_1 + ".pdf";
 	private static final long T_FINISHED = 1796152215069L;
+	private static final long T_EARLY = 1000L;
+	private static final long T_LATE = 2000L;
 	private static final long T_FINISHED_AGAIN = T_FINISHED + 3_600_000L;
 	private static final LocalDateTime RECEIVED_AT = LocalDateTime.of(2026, 12, 1, 20, 0, 0);
 	private static final byte[] PDF_BYTES = "%PDF-1.4 first".getBytes(StandardCharsets.ISO_8859_1);
@@ -92,9 +96,10 @@ public class CTPodAttacherTest
 				new CTTourRepository(),
 				new CTTourInstanceRepository(),
 				pendingResultRepository,
-				podAttachments);
+				podAttachments,
+				new CTIssueReporter());
 		pendingResultService = new CTPendingResultService(pendingResultRepository, applier);
-		attacher = new CTPodAttacherImpl(planningRepository, runLock, podAttachments, pendingResultService);
+		attacher = new CTPodAttacherImpl(planningRepository, runLock, podAttachments, pendingResultService, pendingResultRepository, new CTIssueReporter());
 	}
 
 	@AfterEach
@@ -395,6 +400,181 @@ public class CTPodAttacherTest
 		assertThat(podEntries(planning)).hasSize(1);
 	}
 
+	// ------------------------------------------------------------------ review round: cancels during the wait, depot leg, failures
+
+	/** A tour cancel that comes while the finish waits for its PDF spares the stop: it is delivered for Connect-Transport. */
+	@Test
+	public void tourCancelledWhileFinishWaitsForPdf_stopStaysDelivered()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		applier.apply(finishedWithPdf(KEY_1, T_EARLY));
+
+		applier.apply(cancelEvent("tour_cancelled", KEY_1, "A", "1098", T_LATE));
+		applier.apply(cancelEvent("tour_cancelled", KEY_1, "Z", "1098", T_LATE));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(planning.getCT_StopKey()).as("not re-entered").isEqualTo(KEY_1);
+		assertThat(planning.getCT_ResultCode()).isEqualTo(29999);
+		assertThat(pendingRows().get(0).isProcessed()).as("the finish was applied").isTrue();
+	}
+
+	@Test
+	public void orderCancelledWhileFinishWaitsForPdf_notApplied_reported()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		applier.apply(finishedWithPdf(KEY_1, T_EARLY));
+
+		applier.apply(cancelEvent("order_cancelled", KEY_1, "Z", "1210", T_LATE));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(planning.getCT_StopKey()).isEqualTo(KEY_1);
+		assertThat(issues()).hasSize(1);
+		assertThat(issues().get(0).getIssueSummary()).contains("reported delivered");
+		assertThat(pendingRows().get(0).isProcessed()).isTrue();
+	}
+
+	/** The ePOC of the depot pickup ({@code A_}) is no proof of delivery: it does not release the wait, it is kept as a depot document. */
+	@Test
+	public void depotLegPdf_doesNotReleaseTheDeliveryResult()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		attacher.attach("A_" + KEY_1 + ".pdf", PDF_BYTES);
+
+		applier.apply(finishedWithPdf(KEY_1, T_FINISHED));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).as("still waiting for the delivery PDF").isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(pendingRows()).hasSize(1);
+		assertThat(podEntries(planning)).isEmpty();
+		assertThat(attachmentService.getByReferencedRecord(planning)).hasSize(1);
+		assertThat(attachmentService.getByReferencedRecord(planning).get(0).getTags().getTagValueOrNull("ct-doc")).isEqualTo("poc-depot");
+
+		attacher.attach(PDF_1, PDF_BYTES_2);
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(podNames(planning)).containsExactly(PDF_1);
+	}
+
+	/** The carrier encodes the place id in the file name (space becomes {@code _}): the waiting result is found by the name its event stored. */
+	@Test
+	public void pdfNameWithEncodedPlaceId_foundByStoredPdfFileName()
+	{
+		final String key = "20261201-N-1000101-D-PLACE X";
+		final I_M_Delivery_Planning planning = sentPlanning(key);
+		applier.apply(finishedWithPdfName(key, T_FINISHED, "Z_20261201-N-1000101-D-PLACE_X.pdf"));
+
+		attacher.attach("Z_20261201-N-1000101-D-PLACE_X.pdf", PDF_BYTES);
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(podEntries(planning)).hasSize(1);
+		assertThat(issues()).isEmpty();
+	}
+
+	/** Stop reset, then finished again: both finishes wait, the PDF applies both in order, the newer result stays. */
+	@Test
+	public void twoFinishesWhilePending_pdfArrives_newerResultStored()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		applier.apply(finishedWithPdf(KEY_1, T_FINISHED));
+		applier.apply(finishedWithPdf(KEY_1, T_FINISHED_AGAIN));
+		assertThat(pendingRows()).hasSize(2);
+
+		attacher.attach(PDF_1, PDF_BYTES);
+
+		refresh(planning);
+		assertThat(planning.getCT_ResultAt()).isEqualTo(new Timestamp(T_FINISHED_AGAIN));
+		assertThat(pendingRows()).allMatch(I_CT_PendingResult::isProcessed);
+	}
+
+	/** An entry of the stop that is no PoD (R7 adds the delivery note with the stop tag) does not release the wait. */
+	@Test
+	public void entryOfTheStopWithoutPodTag_doesNotReleaseTheWait()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		attachmentService.createNewAttachment(planning, de.metas.attachments.AttachmentEntryCreateRequest.builderFromByteArray("note.txt", PDF_BYTES)
+				.tags(de.metas.attachments.AttachmentTags.ofMap(com.google.common.collect.ImmutableMap.of("ct-stop", KEY_1.toUpperCase())))
+				.build());
+
+		applier.apply(finishedWithPdf(KEY_1, T_FINISHED));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(pendingRows()).hasSize(1);
+	}
+
+	@Test
+	public void emptyPdf_isReported_notAttached_doesNotReleaseTheWait()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		applier.apply(finishedWithPdf(KEY_1, T_FINISHED));
+
+		attacher.attach(PDF_1, new byte[0]);
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(attachmentService.getByReferencedRecord(planning)).isEmpty();
+		assertThat(issues()).hasSize(1);
+		assertThat(issues().get(0).getIssueSummary()).contains("empty");
+	}
+
+	/** The file name is {@code A_} or {@code Z_} + key: nothing else is a file of ours. */
+	@Test
+	public void fileNameWithOtherOrNoPrefix_isReported_notAttached()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+
+		attacher.attach("X_" + KEY_1 + ".pdf", PDF_BYTES);
+		attacher.attach(KEY_1 + ".pdf", PDF_BYTES);
+
+		assertThat(attachmentService.getByReferencedRecord(planning)).isEmpty();
+		assertThat(issues()).hasSize(2);
+	}
+
+	@Test
+	public void processedRow_keepsNoPayload()
+	{
+		sentPlanning(KEY_1);
+		applier.apply(finishedWithPdf(KEY_1, T_FINISHED));
+
+		attacher.attach(PDF_1, PDF_BYTES);
+
+		assertThat(pendingRows().get(0).isProcessed()).isTrue();
+		assertThat(pendingRows().get(0).getEventPayload()).isNull();
+	}
+
+	/** One result that cannot be applied does not keep the others back and does not reopen them; the failure is thrown after all were tried. */
+	@Test
+	public void applyDue_firstRowFails_secondIsProcessed_firstStaysOpen_throws()
+	{
+		sentPlanning(KEY_1);
+		applier.apply(finishedWithPdf(KEY_1, T_FINISHED));
+		final I_CT_PendingResult broken = newInstance(I_CT_PendingResult.class);
+		broken.setCT_StopKey("20261201-N-1000999-D-0-1");
+		broken.setEventTimestamp(new Timestamp(1));
+		broken.setEventPayload("{not json");
+		broken.setReceivedAt(Timestamp.valueOf(RECEIVED_AT.minusMinutes(10)));
+		saveRecord(broken);
+		SystemTime.setFixedTimeSource(RECEIVED_AT.plusMinutes(31).atZone(SystemTime.zoneId()));
+
+		assertThatThrownBy(() -> pendingResultService.applyDue()).isInstanceOf(AdempiereException.class);
+
+		refresh(broken);
+		assertThat(broken.isProcessed()).isFalse();
+		final I_CT_PendingResult ok = pendingRows().stream().filter(row -> row.getCT_StopKey().equals(KEY_1.toUpperCase())).findFirst().get();
+		assertThat(ok.isProcessed()).isTrue();
+	}
+
+	/** The process applies the due results outside its own transaction: the processed flags survive a failing row. */
+	@Test
+	public void applyPendingResultsProcess_runsOutOfTrx() throws Exception
+	{
+		assertThat(de.metas.connecttransport.result.process.CT_ApplyPendingResults.class.getDeclaredMethod("doIt")
+				.isAnnotationPresent(de.metas.process.RunOutOfTrx.class)).isTrue();
+	}
+
 	@Nested
 	public class CsvWithoutPdf
 	{
@@ -466,6 +646,11 @@ public class CTPodAttacherTest
 	private static List<I_AD_Issue> issues()
 	{
 		return POJOLookupMap.get().getRecords(I_AD_Issue.class);
+	}
+
+	private static JsonCTEvent cancelEvent(final String type, final String key, final String side, final String code, final long timestamp)
+	{
+		return JsonCTEvent.builder().eventType(type).eventTimestamp(timestamp).orderKey(key).side(side).resultCode(code).resultText("").pdfFileName("").build();
 	}
 
 	private static JsonCTEvent finishedWithPdf(final String key, final long timestamp)

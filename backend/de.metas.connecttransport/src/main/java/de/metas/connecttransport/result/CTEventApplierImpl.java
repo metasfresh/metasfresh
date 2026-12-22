@@ -2,6 +2,7 @@ package de.metas.connecttransport.result;
 
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.tour.CTTourRepository;
+import de.metas.connecttransport.model.I_CT_PendingResult;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.reentry.CTReEntryReason;
@@ -14,8 +15,6 @@ import de.metas.connecttransport.send.CTStopKey;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.common.util.time.SystemTime;
-import de.metas.error.IErrorManager;
-import de.metas.error.IssueCreateRequest;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleEffectiveBL;
 import de.metas.inoutcandidate.api.IShipmentSchedulePA;
@@ -30,6 +29,7 @@ import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.compiere.model.I_M_Delivery_Planning;
@@ -90,12 +90,10 @@ public class CTEventApplierImpl implements CTEventApplier
 	/** ORDER_RESULT_CODE of "no result" */
 	private static final int NO_RESULT = -1;
 	private static final Pattern INTEGER = Pattern.compile("-?\\d{1,9}");
-	private static final int ISSUE_SUMMARY_MAX_LENGTH = 2000;
 	/** {@code TOUR_START}: local time of the tour's org, without a zone */
 	private static final DateTimeFormatter TOUR_START_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm[:ss]");
 
 	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
-	@NonNull private final IErrorManager errorManager = Services.get(IErrorManager.class);
 	@NonNull private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
 	@NonNull private final IShipmentScheduleEffectiveBL scheduleEffectiveBL = Services.get(IShipmentScheduleEffectiveBL.class);
 	@NonNull private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
@@ -109,6 +107,7 @@ public class CTEventApplierImpl implements CTEventApplier
 	@NonNull private final CTTourInstanceRepository tourInstanceRepository;
 	@NonNull private final CTPendingResultRepository pendingResultRepository;
 	@NonNull private final CTPodAttachments podAttachments;
+	@NonNull private final CTIssueReporter issueReporter;
 
 	@Override
 	public void apply(@NonNull final JsonCTEvent event)
@@ -218,7 +217,8 @@ public class CTEventApplierImpl implements CTEventApplier
 			return;
 		}
 
-		trxManager.runInNewTrx(() -> apply(event, eventType, stopKey, keyParts, new Timestamp(event.getEventTimestamp()), resultCode, reEnteredOrders, waitForPod));
+		final StopEvent stopEvent = new StopEvent(event, eventType, stopKey, keyParts, new Timestamp(event.getEventTimestamp()), resultCode);
+		trxManager.runInNewTrx(() -> apply(stopEvent, reEnteredOrders, waitForPod));
 	}
 
 	/** @return the code to store, or {@code null} if the event is not applied (reported, unless it is a "no result") */
@@ -272,16 +272,26 @@ public class CTEventApplierImpl implements CTEventApplier
 		return isDeliveryLeg ? CTResultCode.Kind.DELIVERY : CTResultCode.Kind.PICKUP;
 	}
 
-	private void apply(
-			final JsonCTEvent event,
-			final String eventType,
-			final String stopKey,
-			final CTStopKey.Parts keyParts,
-			final Timestamp eventAt,
-			final int resultCode,
-			final TreeSet<String> reEnteredOrders,
-			final boolean waitForPod)
+	/** An event of a customer-side stop whose result is to be applied: the event with what was read from it */
+	@Value
+	private static class StopEvent
 	{
+		JsonCTEvent event;
+		String eventType;
+		String stopKey;
+		CTStopKey.Parts keyParts;
+		Timestamp eventAt;
+		int resultCode;
+	}
+
+	private void apply(final StopEvent stopEvent, final TreeSet<String> reEnteredOrders, final boolean waitForPod)
+	{
+		final JsonCTEvent event = stopEvent.getEvent();
+		final String eventType = stopEvent.getEventType();
+		final String stopKey = stopEvent.getStopKey();
+		final CTStopKey.Parts keyParts = stopEvent.getKeyParts();
+		final Timestamp eventAt = stopEvent.getEventAt();
+		final int resultCode = stopEvent.getResultCode();
 		// the lock of the run is held until the end of the transaction: no send / nightly re-entry of that run overwrites what is decided here
 		final List<I_M_Delivery_Planning> plannings = readPlanningsUnderRunLock(keyParts, stopKey);
 		if (plannings.isEmpty())
@@ -297,8 +307,13 @@ public class CTEventApplierImpl implements CTEventApplier
 		if (waitForPod && EVENT_TYPE_ORDER_FINISHED.equals(eventType) && awaitsPod(event, plannings, eventAt, resultCode))
 		{
 			// decided under the lock of the run: a PDF that arrives now waits for that lock and finds the row
-			pendingResultRepository.addIfMissing(stopKey, eventAt, CTPendingResultService.toPayload(event), event.getPdfFileName(), SystemTime.asTimestamp());
+			pendingResultRepository.addIfMissing(event, SystemTime.asTimestamp());
 			return;
+		}
+
+		if (!EVENT_TYPE_ORDER_FINISHED.equals(eventType))
+		{
+			applyWaitingFinishes(plannings, stopKey);
 		}
 
 		final ImmutableList.Builder<DeliveryPlanningId> toReEnter = ImmutableList.builder();
@@ -335,6 +350,38 @@ public class CTEventApplierImpl implements CTEventApplier
 		{
 			reEntryService.reset(toReEnterIds, EVENT_TYPE_TOUR_CANCELLED.equals(eventType) ? CTReEntryReason.CT_CANCELLED : CTReEntryReason.CT_FAILED);
 			reEnteredOrders.addAll(orders);
+		}
+	}
+
+	/**
+	 * A finish that still waits for its PDF is a delivered stop for Connect-Transport: it is applied before a cancel is looked at, so that the cancel finds the
+	 * stop delivered (AC23 / AC37: a delivered stop never re-enters). The row is marked processed in the same transaction.
+	 */
+	private void applyWaitingFinishes(final List<I_M_Delivery_Planning> plannings, final String stopKey)
+	{
+		for (final I_CT_PendingResult row : pendingResultRepository.getOpenByStopKey(stopKey))
+		{
+			final JsonCTEvent finish;
+			final int resultCode;
+			try
+			{
+				finish = CTEventJson.fromJson(row.getEventPayload());
+				resultCode = Integer.parseInt(finish.getResultCode().trim());
+			}
+			catch (final RuntimeException ex)
+			{
+				log.warn("Not applying the waiting result {} of stop {} before a cancel: {}", row.getCT_PendingResult_ID(), stopKey, ex.toString());
+				continue; // stays open: the scheduler reports it
+			}
+			final Timestamp finishedAt = new Timestamp(finish.getEventTimestamp());
+			for (final I_M_Delivery_Planning planning : plannings)
+			{
+				if (!isOlderThanLastEvent(planning, finishedAt))
+				{
+					applyFinished(planning, finishedAt, resultCode);
+				}
+			}
+			pendingResultRepository.markProcessed(row);
 		}
 	}
 
@@ -705,18 +752,6 @@ public class CTEventApplierImpl implements CTEventApplier
 
 	private void reportIssue(final String text)
 	{
-		final String message = "Connect-Transport " + text;
-		log.warn(message);
-		try
-		{
-			errorManager.createIssue(IssueCreateRequest.builder()
-					.summary(StringUtils.trunc(message, ISSUE_SUMMARY_MAX_LENGTH))
-					.loggerName(CTEventApplierImpl.class.getName())
-					.build());
-		}
-		catch (final Exception ex)
-		{
-			log.warn("Failed creating the AD_Issue for: {}", message, ex);
-		}
+		issueReporter.report(CTEventApplierImpl.class, text);
 	}
 }

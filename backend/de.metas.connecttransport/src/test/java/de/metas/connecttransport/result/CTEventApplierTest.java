@@ -83,7 +83,7 @@ public class CTEventApplierTest
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
 		notifier = Mockito.mock(CTNotifier.class);
 		reEntryService = Mockito.spy(new CTReEntryService(runLock, planningRepository, new CTTourRepository()));
-		applier = new CTEventApplierImpl(planningRepository, reEntryService, runLock, notifier, new CTTourRepository(), new CTTourInstanceRepository(), new CTPendingResultRepository(), new CTPodAttachments(AttachmentEntryService.createInstanceForUnitTesting()));
+		applier = new CTEventApplierImpl(planningRepository, reEntryService, runLock, notifier, new CTTourRepository(), new CTTourInstanceRepository(), new CTPendingResultRepository(), new CTPodAttachments(AttachmentEntryService.createInstanceForUnitTesting()), new CTIssueReporter());
 	}
 
 	@AfterEach

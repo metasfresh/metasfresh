@@ -1,6 +1,7 @@
 package de.metas.connecttransport.result;
 
 import de.metas.connecttransport.model.I_CT_PendingResult;
+import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
@@ -16,7 +17,7 @@ import java.util.Locale;
 
 /**
  * The results of finished stops that wait for their proof of delivery ({@code CT_PendingResult}). The stop key is stored in upper case, so that the lookups are
- * equalities on the stored value.
+ * equalities on the stored value. A processed row stays as the record, without its payload (it holds personal data).
  * <p>
  * Repository Tables: CT_PendingResult (read, create, update)
  * Repository Cluster: CTPendingResultRepository
@@ -26,16 +27,13 @@ public class CTPendingResultRepository
 {
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 
-	/** Adds the result of the stop at {@code eventAt} unless an open one is there already (the same file arrived again while it waits). */
-	public void addIfMissing(
-			@NonNull final String stopKey,
-			@NonNull final Timestamp eventAt,
-			@NonNull final String payload,
-			@Nullable final String pdfFileName,
-			@NonNull final Timestamp receivedAt)
+	/** Adds the result unless an open one of the same stop and event time is there already (the same file arrived again while it waits). */
+	public void addIfMissing(@NonNull final JsonCTEvent event, @NonNull final Timestamp receivedAt)
 	{
+		final String stopKey = normalize(event.getOrderKey());
+		final Timestamp eventAt = new Timestamp(event.getEventTimestamp());
 		final boolean isOpenRowThere = queryOpen()
-				.addEqualsFilter(I_CT_PendingResult.COLUMNNAME_CT_StopKey, normalize(stopKey))
+				.addEqualsFilter(I_CT_PendingResult.COLUMNNAME_CT_StopKey, stopKey)
 				.addEqualsFilter(I_CT_PendingResult.COLUMNNAME_EventTimestamp, eventAt)
 				.create()
 				.anyMatch();
@@ -45,10 +43,10 @@ public class CTPendingResultRepository
 		}
 
 		final I_CT_PendingResult row = InterfaceWrapperHelper.newInstance(I_CT_PendingResult.class);
-		row.setCT_StopKey(normalize(stopKey));
+		row.setCT_StopKey(stopKey);
 		row.setEventTimestamp(eventAt);
-		row.setEventPayload(payload);
-		row.setPdfFileName(pdfFileName);
+		row.setEventPayload(CTEventJson.toJson(event));
+		row.setPdfFileName(event.getPdfFileName());
 		row.setReceivedAt(receivedAt);
 		InterfaceWrapperHelper.saveRecord(row);
 	}
@@ -65,21 +63,44 @@ public class CTPendingResultRepository
 				.list(I_CT_PendingResult.class);
 	}
 
-	/** @return the open results received at or before the instant, the oldest first */
+	/** @return the open results whose event named this PDF file */
 	@NonNull
-	public List<I_CT_PendingResult> getOpenReceivedAtOrBefore(@NonNull final Timestamp receivedAtOrBefore)
+	public List<I_CT_PendingResult> getOpenByPdfFileName(@NonNull final String pdfFileName)
+	{
+		return queryOpen()
+				.addEqualsFilter(I_CT_PendingResult.COLUMNNAME_PdfFileName, pdfFileName)
+				.orderBy(I_CT_PendingResult.COLUMNNAME_CT_PendingResult_ID)
+				.create()
+				.list(I_CT_PendingResult.class);
+	}
+
+	/** @return the ids of the open results received at or before the instant, the oldest first (ids, not rows: the caller processes them one by one) */
+	@NonNull
+	public List<Integer> getOpenIdsReceivedAtOrBefore(@NonNull final Timestamp receivedAtOrBefore)
 	{
 		return queryOpen()
 				.addCompareFilter(I_CT_PendingResult.COLUMNNAME_ReceivedAt, CompareQueryFilter.Operator.LESS_OR_EQUAL, receivedAtOrBefore)
 				.orderBy(I_CT_PendingResult.COLUMNNAME_ReceivedAt)
 				.orderBy(I_CT_PendingResult.COLUMNNAME_CT_PendingResult_ID)
 				.create()
-				.list(I_CT_PendingResult.class);
+				.listIds();
 	}
 
+	/** @return the row, or null when it is not open any more */
+	@Nullable
+	public I_CT_PendingResult getOpenByIdOrNull(final int pendingResultRepoId)
+	{
+		return queryOpen()
+				.addEqualsFilter(I_CT_PendingResult.COLUMNNAME_CT_PendingResult_ID, pendingResultRepoId)
+				.create()
+				.firstOnly(I_CT_PendingResult.class);
+	}
+
+	/** Marks the row processed and drops its payload. */
 	public void markProcessed(@NonNull final I_CT_PendingResult row)
 	{
 		row.setProcessed(true);
+		row.setEventPayload(null);
 		InterfaceWrapperHelper.saveRecord(row);
 	}
 
