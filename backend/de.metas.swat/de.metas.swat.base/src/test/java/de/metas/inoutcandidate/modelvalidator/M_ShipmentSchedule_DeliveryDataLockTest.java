@@ -119,12 +119,6 @@ class M_ShipmentSchedule_DeliveryDataLockTest
 
 		assertThat(modelChange.ifUIAction()).as("only a user's save from a window is guarded; system writes pass").isTrue();
 		assertThat(modelChange.timings()).containsExactly(ModelValidator.TYPE_BEFORE_CHANGE);
-		assertThat(modelChange.ifColumnsChanged())
-				.as("the annotation watches exactly the guard's locked columns plus IsClosed")
-				.containsExactlyInAnyOrderElementsOf(ImmutableSet.<String>builder()
-						.addAll(ShipmentScheduleDeliveryDataLockGuard.getLockedColumns())
-						.add(I_M_ShipmentSchedule.COLUMNNAME_IsClosed)
-						.build());
 	}
 
 	@Test
@@ -228,6 +222,21 @@ class M_ShipmentSchedule_DeliveryDataLockTest
 		final IShipmentScheduleUpdater injected = Mockito.mock(IShipmentScheduleUpdater.class);
 		assertThatCode(() -> new M_ShipmentSchedule_DeliveryDataLock(injected)).doesNotThrowAnyException();
 		Mockito.verifyZeroInteractions(injected);
+	}
+
+	@Test
+	void watchedColumns_equalGuardLockedColumnsPlusIsClosed() throws NoSuchMethodException
+	{
+		final ModelChange modelChange = M_ShipmentSchedule_DeliveryDataLock.class
+				.getMethod("rejectChangesWhileLocked", I_M_ShipmentSchedule.class)
+				.getAnnotation(ModelChange.class);
+
+		assertThat(modelChange.ifColumnsChanged())
+				.as("the annotation watches exactly the guard's locked columns plus IsClosed")
+				.containsExactlyInAnyOrderElementsOf(ImmutableSet.<String>builder()
+						.addAll(ShipmentScheduleDeliveryDataLockGuard.getLockedColumns())
+						.add(I_M_ShipmentSchedule.COLUMNNAME_IsClosed)
+						.build());
 	}
 
 	private static I_M_ShipmentSchedule newSchedule(final boolean locked)
