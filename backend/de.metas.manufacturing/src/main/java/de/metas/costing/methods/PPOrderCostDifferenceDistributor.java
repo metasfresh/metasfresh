@@ -58,18 +58,16 @@ import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Order;
 import org.springframework.stereotype.Component;
 
-import javax.annotation.Nullable;
-
 import java.util.List;
 
 /**
- * Discharges the WIP cost residual of a completed-but-not-closed manufacturing order: the in-stock portion is
- * capitalized onto the finished good's current cost price, the already-shipped remainder spills to COGS.
+ * Discharges the WIP cost residual of a completed-but-not-closed manufacturing order, for the finished good and for each co-product:
+ * the in-stock portion is capitalized onto the product's current cost price, the already-shipped remainder spills to COGS.
  * <p>
- * The residual is recomputed from the order's {@code PP_Order_Cost} rows as {@code issued - received}, i.e. the
+ * The residual is recomputed from the order's {@code PP_Order_Cost} rows as each product's share of the issued cost minus what it received, i.e. the
  * <b>opposite sign</b> of the {@code PP_Order.CostDifference} display column, which is never read here.
  * <p>
- * Posting accumulates the residual back onto the main-product line, so it reads zero afterwards - that
+ * Posting accumulates each residual back onto its own product's line (main product or co-product), so it reads zero afterwards - that
  * self-zeroing is what keeps a re-run (e.g. after a {@code PP_Order_UnClose}) from discharging it twice.
  */
 @Component
@@ -130,14 +128,34 @@ public class PPOrderCostDifferenceDistributor
 	 */
 	public boolean distribute(@NonNull final PPOrderId orderId)
 	{
+		if (!createDistributionIfResidual(orderId))
+		{
+			return false;
+		}
+
+		// Closing is part of discharging: it stops a further issue or receipt from re-opening the cost remainder that
+		// was just posted away, and withdraws the action from the order.
+		ppOrdersService.closeOrder(orderId);
+		return true;
+	}
+
+	/**
+	 * Creates the {@code CostDifferenceDistribution} collector (does not close the order) if the main product or any
+	 * co-product has a cost remainder (an amount, not a quantity) that is not zero. A co-product's cost remainder
+	 * alone is enough: the main product's own cost remainder can be 0 (balanced finished good) while a co-product's
+	 * is not. Creates nothing when the order has no inbound costs.
+	 *
+	 * @return {@code true} if and only if it created the collector
+	 */
+	public boolean createDistributionIfResidual(@NonNull final PPOrderId orderId)
+	{
 		final I_PP_Order order = ppOrdersRepo.getById(orderId);
 
 		// Only decides whether there is anything to discharge at all; the amount that gets posted is recomputed
 		// per accounting schema while the collector is posted.
 		final AcctSchemaId acctSchemaId = getAcctSchema(order).getId();
 
-		final CostAmount residual = getResidualCostForOrderOrNull(orderId, acctSchemaId);
-		if (residual == null || residual.isZero())
+		if (!hasAnyResidualCostForOrder(orderId, acctSchemaId))
 		{
 			return false;
 		}
@@ -149,16 +167,12 @@ public class PPOrderCostDifferenceDistributor
 		}
 
 		costCollectorsService.createCostDifferenceDistribution(order, SystemTime.asZonedDateTime());
-
-		// Closing is part of discharging: it stops a further issue or receipt from re-opening the residual that
-		// was just posted away, and withdraws the action from the order.
-		ppOrdersService.closeOrder(orderId);
 		return true;
 	}
 
 	/**
-	 * Creates the cost details of a {@code CostDifferenceDistribution} collector and capitalizes the adjustment leg
-	 * onto the finished good's {@link CurrentCost}. Driven from each manufacturing costing-method handler, so schema,
+	 * Creates the cost details of a {@code CostDifferenceDistribution} collector and capitalizes each adjustment leg
+	 * onto the {@link CurrentCost} of its own product (finished good or co-product). Driven from each manufacturing costing-method handler, so schema,
 	 * cost element and — on a reversal — the already-negated amounts come from the framework.
 	 */
 	public CostDetailCreateResultsList createCostDetails(
@@ -358,8 +372,7 @@ public class PPOrderCostDifferenceDistributor
 		utils.saveCurrentCost(currentCost);
 	}
 
-	@Nullable
-	private CostAmount getResidualCostForOrderOrNull(
+	private boolean hasAnyResidualCostForOrder(
 			@NonNull final PPOrderId orderId,
 			@NonNull final AcctSchemaId acctSchemaId)
 	{
@@ -367,7 +380,7 @@ public class PPOrderCostDifferenceDistributor
 		final CostingMethod costingMethod = acctSchema.getCosting().getCostingMethod();
 		final CostElementId materialCostElementId = getMaterialCostElementId(costingMethod);
 
-		return ppOrderCostsService.getByOrderId(orderId).getResidualCost(acctSchemaId, materialCostElementId);
+		return ppOrderCostsService.getByOrderId(orderId).hasAnyResidualCost(acctSchemaId, materialCostElementId);
 	}
 
 	private CostElementId getMaterialCostElementId(@NonNull final CostingMethod costingMethod)

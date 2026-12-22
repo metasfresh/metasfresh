@@ -531,6 +531,7 @@ class MaterialReceiptActivityHandlerTest
 					.qtyReceived(Quantity.zero(uom))
 					.coProductBOMLineId(coProductBOMLineId)
 					.catchWeightUOMId(catchWeightUomId)
+					.allowManualReceipt(true)
 					.build();
 		}
 
