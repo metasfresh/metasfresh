@@ -195,11 +195,7 @@ final class DocumentAttachments
 
 		if (ID_PREFIX_Attachment.equals(idPrefix))
 		{
-			final AttachmentEntry entry = attachmentService.getById(AttachmentEntryId.ofRepoId(entryId));
-			if (entry == null)
-			{
-				throw new EntityNotFoundException(id.toJson());
-			}
+			final AttachmentEntry entry = getAttachmentEntryLinkedToRecord(id, entryId);
 			return DocumentAttachmentEntry.of(id, entry);
 		}
 		else if (ID_PREFIX_Archive.equals(idPrefix))
@@ -226,7 +222,7 @@ final class DocumentAttachments
 
 		if (ID_PREFIX_Attachment.equals(idPrefix))
 		{
-			final AttachmentEntry entry = attachmentService.getById(AttachmentEntryId.ofRepoId(entryId));
+			final AttachmentEntry entry = getAttachmentEntryLinkedToRecord(id, entryId);
 			attachmentService.unattach(recordRef, entry);
 
 			notifyRelatedDocumentTabsChanged();
@@ -246,6 +242,24 @@ final class DocumentAttachments
 		{
 			throw new EntityNotFoundException(id.toJson());
 		}
+	}
+
+	/**
+	 * @return the attachment entry with the given ID, but only if it's attached to this document's record;
+	 * an ID of another record and an ID that does not exist both end as "not found"
+	 */
+	@NonNull
+	private AttachmentEntry getAttachmentEntryLinkedToRecord(@NonNull final DocumentId id, final int entryId)
+	{
+		final AttachmentEntryId attachmentEntryId = AttachmentEntryId.ofRepoIdOrNull(entryId);
+
+		if (attachmentEntryId == null)
+		{
+			throw new EntityNotFoundException(id.toJson());
+		}
+
+		return attachmentService.getByIdAndReferencedRecord(attachmentEntryId, recordRef)
+				.orElseThrow(() -> new EntityNotFoundException(id.toJson()));
 	}
 
 	private static IPair<String, Integer> toPrefixAndEntryId(final DocumentId id)

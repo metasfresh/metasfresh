@@ -441,6 +441,11 @@ public class AttachmentService
 		return attachmentEntryRepository.getById(id);
 	}
 
+	public Optional<AttachmentEntry> getByIdAndReferencedRecord(@NonNull final AttachmentEntryId id, @NonNull final TableRecordReference referencedRecord)
+	{
+		return attachmentEntryRepository.getByIdAndReferencedRecord(id, referencedRecord);
+	}
+
 	public byte[] retrieveData(@NonNull final AttachmentEntryId attachmentEntryId)
 	{
 		return attachmentEntryRepository.retrieveAttachmentEntryData(attachmentEntryId);
