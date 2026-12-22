@@ -3,9 +3,13 @@ package de.metas.einvoice;
 import de.metas.adempiere.model.I_C_InvoiceLine;
 import de.metas.einvoice.cii.CiiValidationResult;
 import de.metas.invoice.InvoiceId;
+import de.metas.util.Services;
 import lombok.NonNull;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_AD_OrgInfo;
+import org.compiere.model.I_AD_User;
 import org.compiere.model.I_C_BP_BankAccount;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
@@ -17,12 +21,21 @@ import org.compiere.model.I_C_Invoice;
 import org.compiere.model.I_C_InvoiceTax;
 import org.compiere.model.I_C_Location;
 import org.compiere.model.I_C_Tax;
+import org.compiere.model.I_C_TaxCategory;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Product;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -40,6 +53,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 public class EInvoiceCiiServiceTest
 {
+	private static final int BONUS_LINE_NO = 20;
+
+	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private EInvoiceCiiService service;
 
 	@BeforeEach
@@ -315,6 +331,145 @@ public class EInvoiceCiiServiceTest
 				.noneMatch(id -> id.startsWith("BR-DE"));
 	}
 
+	/**
+	 * EN 16931 BR-27: the item net price (BT-146) must not be negative. A bonus / compensation-group line
+	 * (qty 1 x price -3.84) must therefore be emitted as qty -1 x price +3.84 (same line total BT-131).
+	 */
+	@Test
+	void generateAndValidate_zugferd_negativePriceLine_isValid() throws Exception
+	{
+		final InvoiceId invoiceId = buildCompleteInvoice(EInvoiceFormat.ZUGFeRD, /* clearBuyerReference */ false);
+		appendBonusLine(invoiceId, new BigDecimal("1"), new BigDecimal("-3.84"), new BigDecimal("-3.84"));
+
+		final EInvoiceCiiService.GenerateAndValidateResult result = service.generateAndValidate(invoiceId).orElseThrow(AssertionError::new);
+
+		assertThat(result.isValid())
+				.as("fatal/error rule ids: %s", result.getFatalAndErrorRuleIds())
+				.isTrue();
+
+		final DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+		dbf.setNamespaceAware(true);
+		final Document doc = dbf.newDocumentBuilder()
+				.parse(new ByteArrayInputStream(result.getCiiXml().getBytes(StandardCharsets.UTF_8)));
+		doc.getDocumentElement().normalize();
+		final NodeList lineItems = doc.getElementsByTagNameNS("*", "IncludedSupplyChainTradeLineItem");
+		assertThat(lineItems.getLength()).isEqualTo(2);
+		final Element bonusLine = findLineById(lineItems, BONUS_LINE_NO);
+		final BigDecimal bt146 = new BigDecimal(firstText(bonusLine, "NetPriceProductTradePrice", "ChargeAmount"));
+		final BigDecimal bt129 = new BigDecimal(firstText(bonusLine, "SpecifiedLineTradeDelivery", "BilledQuantity"));
+		final BigDecimal bt131 = new BigDecimal(firstText(bonusLine, "SpecifiedTradeSettlementLineMonetarySummation", "LineTotalAmount"));
+		assertThat(bt146).as("BT-146").isEqualByComparingTo("3.84");
+		assertThat(bt131).as("BT-131 unchanged (negative line net)").isEqualByComparingTo("-3.84");
+		assertThat(bt129).as("BT-129").isEqualByComparingTo("-1");
+	}
+
+	/**
+	 * BR-27 through the full XRechnung/KoSIT pipeline. Baseline: the same invoice without the bonus line is
+	 * KoSIT-clean, so any BR-DE-* failure with the bonus line is attributable to the bonus line.
+	 */
+	@Test
+	void generateAndValidate_xrechnung_negativePriceLine_isValid()
+	{
+		final InvoiceId baselineId = buildCompleteInvoice(EInvoiceFormat.XRECHNUNG, /* clearBuyerReference */ false);
+		final EInvoiceCiiService.GenerateAndValidateResult baseline = service.generateAndValidate(baselineId).orElseThrow(AssertionError::new);
+		assertThat(baseline.getFatalAndErrorRuleIds())
+				.as("baseline (no bonus line) must be free of BR-DE-* errors")
+				.noneMatch(id -> id.startsWith("BR-DE"));
+		assertThat(baseline.isValid())
+				.as("baseline (no bonus line) must be KoSIT-clean; rule ids: %s", baseline.getFatalAndErrorRuleIds())
+				.isTrue();
+
+		final InvoiceId invoiceId = buildCompleteInvoice(EInvoiceFormat.XRECHNUNG, /* clearBuyerReference */ false);
+		appendBonusLine(invoiceId, new BigDecimal("1"), new BigDecimal("-3.84"), new BigDecimal("-3.84"));
+
+		final EInvoiceCiiService.GenerateAndValidateResult result = service.generateAndValidate(invoiceId).orElseThrow(AssertionError::new);
+
+		assertThat(result.getFatalAndErrorRuleIds())
+				.as("no BR-DE-* rule id expected")
+				.noneMatch(id -> id.startsWith("BR-DE"));
+		assertThat(result.isValid())
+				.as("fatal/error rule ids: %s", result.getFatalAndErrorRuleIds())
+				.isTrue();
+	}
+
+	/**
+	 * Tax-included invoice: the bonus line is stored GROSS (-4.57 = -3.84 net at 19 %). BT-146 must be the
+	 * positive net (3.84), BT-129 = -1, and the document must still be EN16931-valid.
+	 */
+	@Test
+	void generateAndValidate_taxIncluded_negativePriceLine_isValid() throws Exception
+	{
+		final InvoiceId invoiceId = buildCompleteInvoice(EInvoiceFormat.ZUGFeRD, /* clearBuyerReference */ false);
+		convertToTaxIncludedWithBonusLine(invoiceId, new BigDecimal("-4.57"));
+
+		final EInvoiceCiiService.GenerateAndValidateResult result = service.generateAndValidate(invoiceId).orElseThrow(AssertionError::new);
+
+		assertThat(result.isValid())
+				.as("fatal/error rule ids: %s", result.getFatalAndErrorRuleIds())
+				.isTrue();
+
+		final Element bonusLine = findLineById(parseLineItems(result), BONUS_LINE_NO);
+		assertThat(lineAmount(bonusLine, "NetPriceProductTradePrice", "ChargeAmount")).as("BT-146 (net of gross)").isEqualByComparingTo("3.84");
+		assertThat(lineAmount(bonusLine, "SpecifiedLineTradeDelivery", "BilledQuantity")).as("BT-129").isEqualByComparingTo("-1");
+		assertThat(lineAmount(bonusLine, "SpecifiedTradeSettlementLineMonetarySummation", "LineTotalAmount")).as("BT-131 (derived net)").isEqualByComparingTo("-3.84");
+	}
+
+	/**
+	 * Credit memo (ARC -> type code 381, with BT-25 preceding-invoice reference) carrying a negative-price line.
+	 */
+	@Test
+	void generateAndValidate_creditMemo_negativePriceLine_isValid() throws Exception
+	{
+		final InvoiceId invoiceId = buildCompleteInvoice(EInvoiceFormat.ZUGFeRD, /* clearBuyerReference */ false);
+		convertToCreditMemo(invoiceId);
+		appendBonusLine(invoiceId, new BigDecimal("1"), new BigDecimal("-3.84"), new BigDecimal("-3.84"));
+
+		final EInvoiceCiiService.GenerateAndValidateResult result = service.generateAndValidate(invoiceId).orElseThrow(AssertionError::new);
+
+		assertThat(result.getCiiXml()).as("credit note type code").contains(">381<");
+		assertThat(result.isValid())
+				.as("fatal/error rule ids: %s", result.getFatalAndErrorRuleIds())
+				.isTrue();
+
+		final Element bonusLine = findLineById(parseLineItems(result), BONUS_LINE_NO);
+		assertThat(lineAmount(bonusLine, "NetPriceProductTradePrice", "ChargeAmount")).as("BT-146").isEqualByComparingTo("3.84");
+		assertThat(lineAmount(bonusLine, "SpecifiedLineTradeDelivery", "BilledQuantity")).as("BT-129").isEqualByComparingTo("-1");
+	}
+
+	private static NodeList parseLineItems(final EInvoiceCiiService.GenerateAndValidateResult result) throws Exception
+	{
+		final DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+		dbf.setNamespaceAware(true);
+		final Document doc = dbf.newDocumentBuilder()
+				.parse(new ByteArrayInputStream(result.getCiiXml().getBytes(StandardCharsets.UTF_8)));
+		doc.getDocumentElement().normalize();
+		return doc.getElementsByTagNameNS("*", "IncludedSupplyChainTradeLineItem");
+	}
+
+	private static BigDecimal lineAmount(final Element line, final String container, final String leaf)
+	{
+		return new BigDecimal(firstText(line, container, leaf));
+	}
+
+	private static Element findLineById(final NodeList lineItems, final int lineNo)
+	{
+		for (int i = 0; i < lineItems.getLength(); i++)
+		{
+			final Element lineItem = (Element)lineItems.item(i);
+			if (String.valueOf(lineNo).equals(firstText(lineItem, "AssociatedDocumentLineDocument", "LineID")))
+			{
+				return lineItem;
+			}
+		}
+		throw new AssertionError("No line item with LineID " + lineNo);
+	}
+
+	private static String firstText(final Element parent, final String containerLocalName, final String leafLocalName)
+	{
+		final Element container = (Element)parent.getElementsByTagNameNS("*", containerLocalName).item(0);
+		return container.getElementsByTagNameNS("*", leafLocalName).item(0).getTextContent().trim();
+	}
+
 	// -------------------------------------------------------------------------
 	// Fixture builder
 	// -------------------------------------------------------------------------
@@ -364,10 +519,19 @@ public class EInvoiceCiiServiceTest
 		orgInfo.setOrg_BPartner_ID(sellerBP.getC_BPartner_ID());
 		saveRecord(orgInfo);
 
+		// === Seller contact (AD_User) — BG-6; required by XRechnung BR-DE-2/5/6/7 so a complete XRechnung is KoSIT-clean ===
+		final I_AD_User sellerContact = newInstance(I_AD_User.class);
+		sellerContact.setC_BPartner_ID(sellerBP.getC_BPartner_ID());
+		sellerContact.setName("Max Mustermann");
+		sellerContact.setPhone("+49 30 123456789");
+		sellerContact.setEMail("max.mustermann@muster.de");
+		saveRecord(sellerContact);
+
 		// === Currency + bank ===
 		final I_C_Currency currency = newInstance(I_C_Currency.class);
 		currency.setISO_Code("EUR");
 		currency.setDescription("EUR");
+		currency.setStdPrecision(2);
 		saveRecord(currency);
 
 		final I_C_BP_BankAccount sellerBank = newInstance(I_C_BP_BankAccount.class);
@@ -405,6 +569,8 @@ public class EInvoiceCiiServiceTest
 		buyerBPLoc.setC_BPartner_ID(buyerBP.getC_BPartner_ID());
 		buyerBPLoc.setC_Location_ID(buyerLocation.getC_Location_ID());
 		buyerBPLoc.setIsBillTo(true);
+		// BT-49 buyer electronic address — required by XRechnung (PEPPOL-EN16931-R010)
+		buyerBPLoc.setEMail("einkauf@kaeufer.de");
 		saveRecord(buyerBPLoc);
 
 		// === DocType + Invoice ===
@@ -462,5 +628,127 @@ public class EInvoiceCiiServiceTest
 		saveRecord(line);
 
 		return InvoiceId.ofRepoId(invoice.getC_Invoice_ID());
+	}
+
+	/**
+	 * Appends a second (bonus) line to the invoice built by {@link #buildCompleteInvoice} and re-derives the
+	 * header totals and the single {@link I_C_InvoiceTax} (19 % VAT) from the sum of all lines.
+	 */
+	private void appendBonusLine(
+			@NonNull final InvoiceId invoiceId,
+			@NonNull final BigDecimal qty,
+			@NonNull final BigDecimal priceActual,
+			@NonNull final BigDecimal lineNetAmt)
+	{
+		final I_C_Invoice invoice = InterfaceWrapperHelper.load(invoiceId, I_C_Invoice.class);
+		final I_C_InvoiceLine goodsLine = queryBL.createQueryBuilder(I_C_InvoiceLine.class)
+				.addEqualsFilter(I_C_InvoiceLine.COLUMNNAME_C_Invoice_ID, invoiceId)
+				.create()
+				.first(I_C_InvoiceLine.class);
+
+		final I_C_InvoiceLine bonusLine = newInstance(I_C_InvoiceLine.class);
+		bonusLine.setC_Invoice_ID(invoice.getC_Invoice_ID());
+		bonusLine.setLine(BONUS_LINE_NO);
+		bonusLine.setM_Product_ID(goodsLine.getM_Product_ID());
+		bonusLine.setC_UOM_ID(goodsLine.getC_UOM_ID());
+		bonusLine.setC_Tax_ID(goodsLine.getC_Tax_ID());
+		bonusLine.setQtyInvoiced(qty);
+		bonusLine.setPriceActual(priceActual);
+		bonusLine.setLineNetAmt(lineNetAmt);
+		saveRecord(bonusLine);
+
+		final BigDecimal totalLines = goodsLine.getLineNetAmt().add(lineNetAmt);
+		final BigDecimal taxAmt = totalLines.multiply(new BigDecimal("0.19")).setScale(2, RoundingMode.HALF_UP);
+		invoice.setTotalLines(totalLines);
+		invoice.setGrandTotal(totalLines.add(taxAmt));
+		saveRecord(invoice);
+
+		final I_C_InvoiceTax invoiceTax = queryBL.createQueryBuilder(I_C_InvoiceTax.class)
+				.addEqualsFilter(I_C_InvoiceTax.COLUMNNAME_C_Invoice_ID, invoiceId)
+				.create()
+				.firstOnly(I_C_InvoiceTax.class);
+		invoiceTax.setTaxBaseAmt(totalLines);
+		invoiceTax.setTaxAmt(taxAmt);
+		saveRecord(invoiceTax);
+	}
+
+	/**
+	 * Turns the invoice built by {@link #buildCompleteInvoice} into a tax-included one (19 %): the goods line becomes
+	 * 119.00 gross (100.00 net) and a bonus line with the given GROSS price is appended. Header totals and the
+	 * {@link I_C_InvoiceTax} follow the tax-included semantics (TaxBaseAmt = net, TotalLines/GrandTotal = gross).
+	 */
+	private void convertToTaxIncludedWithBonusLine(@NonNull final InvoiceId invoiceId, @NonNull final BigDecimal bonusGross)
+	{
+		final I_C_Invoice invoice = InterfaceWrapperHelper.load(invoiceId, I_C_Invoice.class);
+		final I_C_InvoiceLine goodsLine = queryBL.createQueryBuilder(I_C_InvoiceLine.class)
+				.addEqualsFilter(I_C_InvoiceLine.COLUMNNAME_C_Invoice_ID, invoiceId)
+				.create()
+				.first(I_C_InvoiceLine.class);
+
+		// C_Tax needs ValidFrom + C_TaxCategory for taxBL.getTaxById
+		final I_C_TaxCategory taxCategory = newInstance(I_C_TaxCategory.class);
+		saveRecord(taxCategory);
+		final I_C_Tax tax = InterfaceWrapperHelper.load(goodsLine.getC_Tax_ID(), I_C_Tax.class);
+		tax.setC_TaxCategory_ID(taxCategory.getC_TaxCategory_ID());
+		tax.setValidFrom(Timestamp.from(LocalDate.of(2000, 1, 1).atStartOfDay(ZoneOffset.UTC).toInstant()));
+		saveRecord(tax);
+
+		final BigDecimal goodsGross = new BigDecimal("119.00");
+		goodsLine.setPriceActual(goodsGross);
+		goodsLine.setLineNetAmt(goodsGross);
+		saveRecord(goodsLine);
+
+		final I_C_InvoiceLine bonusLine = newInstance(I_C_InvoiceLine.class);
+		bonusLine.setC_Invoice_ID(invoice.getC_Invoice_ID());
+		bonusLine.setLine(BONUS_LINE_NO);
+		bonusLine.setM_Product_ID(goodsLine.getM_Product_ID());
+		bonusLine.setC_UOM_ID(goodsLine.getC_UOM_ID());
+		bonusLine.setC_Tax_ID(goodsLine.getC_Tax_ID());
+		bonusLine.setQtyInvoiced(BigDecimal.ONE);
+		bonusLine.setPriceActual(bonusGross);
+		bonusLine.setLineNetAmt(bonusGross);
+		saveRecord(bonusLine);
+
+		final BigDecimal gross = goodsGross.add(bonusGross);
+		final BigDecimal net = gross.divide(new BigDecimal("1.19"), 2, RoundingMode.HALF_UP);
+		invoice.setIsTaxIncluded(true);
+		invoice.setTotalLines(gross);
+		invoice.setGrandTotal(gross);
+		saveRecord(invoice);
+
+		final I_C_InvoiceTax invoiceTax = queryBL.createQueryBuilder(I_C_InvoiceTax.class)
+				.addEqualsFilter(I_C_InvoiceTax.COLUMNNAME_C_Invoice_ID, invoiceId)
+				.create()
+				.firstOnly(I_C_InvoiceTax.class);
+		invoiceTax.setIsTaxIncluded(true);
+		invoiceTax.setTaxBaseAmt(net);
+		invoiceTax.setTaxAmt(gross.subtract(net));
+		saveRecord(invoiceTax);
+	}
+
+	/**
+	 * Makes the invoice a credit memo (doc base type ARC -> CII type code 381) referencing a preceding invoice (BT-25/BT-26).
+	 */
+	private void convertToCreditMemo(@NonNull final InvoiceId invoiceId)
+	{
+		final I_C_Invoice invoice = InterfaceWrapperHelper.load(invoiceId, I_C_Invoice.class);
+
+		final I_C_DocType creditMemoDocType = newInstance(I_C_DocType.class);
+		creditMemoDocType.setDocBaseType("ARC");
+		saveRecord(creditMemoDocType);
+
+		final I_C_Invoice precedingInvoice = newInstance(I_C_Invoice.class);
+		precedingInvoice.setAD_Org_ID(invoice.getAD_Org_ID());
+		precedingInvoice.setDocumentNo("RE-KOSIT-TEST-000");
+		precedingInvoice.setDateInvoiced(Timestamp.from(LocalDate.of(2024, 5, 1).atStartOfDay(ZoneOffset.UTC).toInstant()));
+		precedingInvoice.setC_Currency_ID(invoice.getC_Currency_ID());
+		precedingInvoice.setC_DocType_ID(invoice.getC_DocType_ID());
+		precedingInvoice.setC_BPartner_ID(invoice.getC_BPartner_ID());
+		precedingInvoice.setC_BPartner_Location_ID(invoice.getC_BPartner_Location_ID());
+		saveRecord(precedingInvoice);
+
+		invoice.setC_DocType_ID(creditMemoDocType.getC_DocType_ID());
+		invoice.setRef_Invoice_ID(precedingInvoice.getC_Invoice_ID());
+		saveRecord(invoice);
 	}
 }
