@@ -96,6 +96,17 @@ public class CTDeliveryPlanningRepository
 				.list(I_M_Delivery_Planning.class);
 	}
 
+	/** @return {@code true} if an active planning still in a run has the Connect-Transport tour (a planning that left its run no longer belongs to it) */
+	public boolean existsInRunByTourId(final int ctTourRepoId)
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID, ctTourRepoId)
+				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+				.create()
+				.anyMatch();
+	}
+
 	/** @return the current planning of the schedule: its newest active one */
 	@NonNull
 	public Optional<I_M_Delivery_Planning> getCurrentPlanning(@NonNull final ShipmentScheduleId shipmentScheduleId)

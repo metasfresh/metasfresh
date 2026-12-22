@@ -1,6 +1,14 @@
 package de.metas.connecttransport.result;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.model.I_CT_Tour;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import static org.adempiere.model.InterfaceWrapperHelper.load;
+import static org.mockito.Mockito.never;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
@@ -24,6 +32,7 @@ import org.compiere.model.I_AD_Issue;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -71,7 +80,13 @@ public class CTEventApplierTest
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
 		notifier = Mockito.mock(CTNotifier.class);
 		reEntryService = Mockito.spy(new CTReEntryService(runLock, planningRepository));
-		applier = new CTEventApplierImpl(planningRepository, reEntryService, runLock, notifier);
+		applier = new CTEventApplierImpl(planningRepository, reEntryService, runLock, notifier, new CTTourRepository(), new CTTourInstanceRepository());
+	}
+
+	@AfterEach
+	public void resetTime()
+	{
+		SystemTime.resetTimeSource();
 	}
 
 	@Test
@@ -282,12 +297,10 @@ public class CTEventApplierTest
 	}
 
 	@Test
-	public void tourEventsAndUnknownEventTypes_areIgnoredHere()
+	public void unknownEventTypes_areIgnored()
 	{
 		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
 
-		applier.apply(event("tour_assigned", KEY_1, "Z", "3050", 1796136351971L));
-		applier.apply(event("tour_finished", KEY_1, "Z", "3099", 1796153130889L));
 		applier.apply(event("something_new", KEY_1, "Z", "29999", 1796153130890L));
 
 		refresh(planning);
@@ -569,7 +582,316 @@ public class CTEventApplierTest
 		}
 	}
 
+	// ------------------------------------------------------------------ tour_assigned / tour_finished (spec 1.9)
+
+	/** Fixture {@code tour_assigned}: a depot row (no key of ours) and the stops with NR, ETAs (HH:mm), driver and the tour reference. */
+	@Test
+	public void tourAssigned_ctTourPositionsDriverEta()
+	{
+		final I_M_Tour_Instance runInstance = runInstance();
+		final I_M_Delivery_Planning first = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_O);
+		final I_M_Delivery_Planning second = sentPlanning(KEY_2, LOCATION_2, X_M_Delivery_Planning.CT_STATUS_O);
+		SystemTime.setFixedTimeSource(RECEIVED_AT.atZone(ZONE));
+
+		applier.applyAll(ImmutableList.of(
+				assigned(KEY_1, "A", 2, TOUR_A, "16:05", "16:05", "", T_ASSIGNED),
+				assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "2026-12-01 16:00:00", T_ASSIGNED),
+				assigned(KEY_2, "Z", 6, TOUR_A, "17:40", "17:45", "", T_ASSIGNED)));
+
+		final List<I_CT_Tour> tours = ctTours();
+		assertThat(tours).hasSize(1);
+		final I_CT_Tour tour = tours.get(0);
+		assertThat(tour.getM_Tour_Instance_ID()).isEqualTo(runInstance.getM_Tour_Instance_ID());
+		assertThat(tour.getTourRef()).isEqualTo(TOUR_A);
+		assertThat(tour.getDriverName()).isEqualTo("driver.one");
+		assertThat(tour.getDriverEMail()).isEqualTo("driver.one@example.com");
+		assertThat(tour.isFinished()).isFalse();
+		assertThat(tour.isActive()).isTrue();
+		assertThat(tour.getTourStart()).as("local time without zone: the org zone applies").isEqualTo(local("2026-12-01T16:00:00"));
+		refresh(first);
+		refresh(second);
+		assertThat(first.getCT_Tour_ID()).isEqualTo(tour.getCT_Tour_ID());
+		assertThat(first.getCT_StopSeqNo()).isEqualTo(5);
+		assertThat(first.getCT_ETA_Arrived()).isEqualTo(local("2026-12-01T17:28:00"));
+		assertThat(first.getCT_ETA_Done()).isEqualTo(local("2026-12-01T17:33:00"));
+		assertThat(first.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(first.getCT_AssignedReceivedAt()).isEqualTo(Timestamp.from(RECEIVED_AT));
+		assertThat(first.getCT_LastEventAt()).isEqualTo(new Timestamp(T_ASSIGNED));
+		assertThat(first.getCT_StopKey()).as("the key stays").isEqualTo(KEY_1);
+		assertThat(second.getCT_Tour_ID()).isEqualTo(tour.getCT_Tour_ID());
+		assertThat(second.getCT_StopSeqNo()).isEqualTo(6);
+		assertThat(issues()).as("the pickup row of the stop is the other leg: no issue, no position").isZero();
+	}
+
+	@Test
+	public void newerTourAssigned_repointsStop_oldTourDeactivated()
+	{
+		runInstance();
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_O);
+		applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+		refresh(planning);
+		final int oldTourId = planning.getCT_Tour_ID();
+
+		applier.apply(assigned(KEY_1, "Z", 2, TOUR_B, "09:10", "09:15", "", T_ASSIGNED + 1000));
+
+		refresh(planning);
+		assertThat(planning.getCT_Tour_ID()).isNotEqualTo(oldTourId);
+		assertThat(planning.getCT_StopSeqNo()).isEqualTo(2);
+		assertThat(planning.getCT_LastEventAt()).isEqualTo(new Timestamp(T_ASSIGNED + 1000));
+		final I_CT_Tour oldTour = load(oldTourId, I_CT_Tour.class);
+		assertThat(oldTour.getTourRef()).isEqualTo(TOUR_A);
+		assertThat(oldTour.isActive()).as("the tour lost its last stop").isFalse();
+		final I_CT_Tour newTour = load(planning.getCT_Tour_ID(), I_CT_Tour.class);
+		assertThat(newTour.getTourRef()).isEqualTo(TOUR_B);
+		assertThat(newTour.isActive()).isTrue();
+	}
+
+	@Test
+	public void newerTourAssigned_oldTourWithOtherStops_staysActive()
+	{
+		runInstance();
+		final I_M_Delivery_Planning moved = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_O);
+		final I_M_Delivery_Planning stays = sentPlanning(KEY_2, LOCATION_2, X_M_Delivery_Planning.CT_STATUS_O);
+		applier.applyAll(ImmutableList.of(
+				assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED),
+				assigned(KEY_2, "Z", 6, TOUR_A, "17:40", "17:45", "", T_ASSIGNED)));
+		refresh(stays);
+		final int oldTourId = stays.getCT_Tour_ID();
+
+		applier.apply(assigned(KEY_1, "Z", 2, TOUR_B, "09:10", "09:15", "", T_ASSIGNED + 1000));
+
+		refresh(moved);
+		refresh(stays);
+		assertThat(moved.getCT_Tour_ID()).isNotEqualTo(oldTourId);
+		assertThat(stays.getCT_Tour_ID()).isEqualTo(oldTourId);
+		assertThat(load(oldTourId, I_CT_Tour.class).isActive()).isTrue();
+	}
+
+	@Test
+	public void olderTourAssigned_isIgnored()
+	{
+		runInstance();
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_O);
+		applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+		refresh(planning);
+		final String stateAfterNewest = tourState(planning);
+
+		applier.apply(assigned(KEY_1, "Z", 2, TOUR_B, "09:10", "09:15", "", T_ASSIGNED - 1));
+
+		refresh(planning);
+		assertThat(tourState(planning)).isEqualTo(stateAfterNewest);
+		assertThat(ctTours()).extracting(I_CT_Tour::getTourRef).containsExactly(TOUR_A);
+		assertThat(issues()).isZero();
+	}
+
+	/** A stop that CT reported delivered is not touched by a later-arriving (newer) tour assignment. */
+	@Test
+	public void tourAssigned_ofADeliveredStop_isUntouched()
+	{
+		runInstance();
+		final I_M_Delivery_Planning delivered = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_D);
+		delivered.setCT_LastEventAt(new Timestamp(T_ASSIGNED - 1)); // delivered BEFORE this assignment: only the status rule spares it
+		saveRecord(delivered);
+
+		applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+
+		refresh(delivered);
+		assertThat(delivered.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(delivered.getCT_Tour_ID()).isZero();
+		assertThat(delivered.getCT_LastEventAt()).isEqualTo(new Timestamp(T_ASSIGNED - 1));
+		assertThat(ctTours()).isEmpty();
+	}
+
+	@Test
+	public void tourAssignedWithoutTourRef_skippedAndReported()
+	{
+		runInstance();
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_O);
+
+		applier.apply(assigned(KEY_1, "Z", 5, "", "17:28", "17:33", "", T_ASSIGNED));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
+		assertThat(planning.getCT_Tour_ID()).isZero();
+		assertThat(planning.getCT_LastEventAt()).isNull();
+		assertThat(ctTours()).isEmpty();
+		assertThat(issues()).isEqualTo(1);
+		assertThat(issueSummary()).contains("TOUR_REF").contains(KEY_1);
+	}
+
+	@Test
+	public void tourAssigned_ownKeyWithoutPlanning_issue()
+	{
+		runInstance();
+
+		applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+
+		assertThat(ctTours()).isEmpty();
+		assertThat(issues()).isEqualTo(1);
+		assertThat(issueSummary()).contains(KEY_1).contains("no delivery planning");
+	}
+
+	/**
+	 * ETAs are HH:mm without a date: they follow the run date and roll to the next day when the time goes backwards along the tour (the tour
+	 * starts in the evening of the run date and crosses midnight). Tour start and ETAs are local times of the org.
+	 */
+	@Test
+	public void tourAssigned_crossingMidnight_etasRollToTheNextDay()
+	{
+		runInstance();
+		final I_M_Delivery_Planning beforeMidnight = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_O);
+		final I_M_Delivery_Planning afterMidnight = sentPlanning(KEY_2, LOCATION_2, X_M_Delivery_Planning.CT_STATUS_O);
+
+		applier.applyAll(ImmutableList.of(
+				assigned(KEY_1, "A", 2, TOUR_A, "22:40", "22:45", "", T_ASSIGNED),
+				assigned(KEY_1, "Z", 3, TOUR_A, "23:40", "23:50", "2026-12-01 22:30:00", T_ASSIGNED),
+				assigned(KEY_2, "A", 4, TOUR_A, "23:55", "23:58", "", T_ASSIGNED),
+				assigned(KEY_2, "Z", 5, TOUR_A, "00:20", "00:25", "", T_ASSIGNED)));
+
+		refresh(beforeMidnight);
+		refresh(afterMidnight);
+		assertThat(beforeMidnight.getCT_ETA_Arrived()).isEqualTo(local("2026-12-01T23:40:00"));
+		assertThat(beforeMidnight.getCT_ETA_Done()).isEqualTo(local("2026-12-01T23:50:00"));
+		assertThat(afterMidnight.getCT_ETA_Arrived()).isEqualTo(local("2026-12-02T00:20:00"));
+		assertThat(afterMidnight.getCT_ETA_Done()).isEqualTo(local("2026-12-02T00:25:00"));
+		assertThat(ctTours().get(0).getTourStart()).isEqualTo(local("2026-12-01T22:30:00"));
+		assertThat(issues()).isZero();
+	}
+
+	/** The same file again (a failed delete): nothing is written, in particular not the time the assignment was received. */
+	@Test
+	public void duplicateTourAssigned_isANoOp()
+	{
+		runInstance();
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_O);
+		final ImmutableList<JsonCTEvent> file = ImmutableList.of(
+				assigned(KEY_1, "A", 2, TOUR_A, "16:05", "16:05", "", T_ASSIGNED),
+				assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "2026-12-01 16:00:00", T_ASSIGNED));
+		SystemTime.setFixedTimeSource(RECEIVED_AT.atZone(ZONE));
+		applier.applyAll(file);
+		refresh(planning);
+		final String stateOnce = tourState(planning);
+		final I_CT_Tour tourOnce = ctTours().get(0);
+		Mockito.clearInvocations(planningRepository);
+
+		SystemTime.setFixedTimeSource(RECEIVED_AT.plusSeconds(600).atZone(ZONE));
+		applier.applyAll(file);
+
+		refresh(planning);
+		assertThat(tourState(planning)).isEqualTo(stateOnce);
+		assertThat(planning.getCT_AssignedReceivedAt()).isEqualTo(Timestamp.from(RECEIVED_AT));
+		verify(planningRepository, never()).save(any());
+		assertThat(ctTours()).hasSize(1);
+		assertThat(ctTours().get(0).getCT_Tour_ID()).isEqualTo(tourOnce.getCT_Tour_ID());
+		assertThat(issues()).isZero();
+	}
+
+	@Test
+	public void tourFinished_marksTourOnly()
+	{
+		runInstance();
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_O);
+		applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+		refresh(planning);
+		final String stopBefore = tourState(planning);
+
+		// the tour name of the finish event is not the one of the assignment (spec 1.9 fixtures): the tour is found by its stop
+		applier.applyAll(ImmutableList.of(
+				event("tour_finished", KEY_1, "A", "3099", T_TOUR_FINISHED, TOUR_FINISHED_NAME),
+				event("tour_finished", KEY_1, "Z", "3099", T_TOUR_FINISHED, TOUR_FINISHED_NAME)));
+
+		assertThat(ctTours()).hasSize(1);
+		assertThat(ctTours().get(0).isFinished()).isTrue();
+		refresh(planning);
+		assertThat(tourState(planning)).as("no stop change").isEqualTo(stopBefore);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(planning.getCT_LastEventAt()).isEqualTo(new Timestamp(T_ASSIGNED));
+		assertThat(issues()).isZero();
+	}
+
+	@Test
+	public void tourFinished_ofAStopOnNoTour_isReported()
+	{
+		runInstance();
+		sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_O);
+
+		applier.apply(event("tour_finished", KEY_1, "Z", "3099", T_TOUR_FINISHED, TOUR_FINISHED_NAME));
+
+		assertThat(ctTours()).isEmpty();
+		assertThat(issues()).isEqualTo(1);
+		assertThat(issueSummary()).contains(KEY_1).contains("no tour");
+	}
+
 	// ------------------------------------------------------------------ helpers
+
+	private static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
+	private static final Instant RECEIVED_AT = Instant.parse("2026-12-01T10:00:00Z");
+	private static final String TOUR_A = "2026_12_01_Nachttour";
+	private static final String TOUR_B = "2026_12_01_Nachttour_2";
+	private static final String TOUR_FINISHED_NAME = "2026-12-01-Tour-21";
+	private static final long T_ASSIGNED = 1796136351971L;
+	private static final long T_TOUR_FINISHED = 1796153130889L;
+
+	/** The run of {@link #RUN_DATE} (night): its tour instance belongs to an org with a time zone different from UTC. */
+	private static I_M_Tour_Instance runInstance()
+	{
+		final I_M_Tour tour = newInstance(I_M_Tour.class);
+		tour.setName("Night run tour");
+		tour.setTourType(CTTourType.NIGHT.getCode());
+		saveRecord(tour);
+		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, tour);
+		final I_M_Tour_Instance instance = new CTTourInstanceRepository().getOrCreateByRun(RUN_DATE, CTTourType.NIGHT);
+		instance.setAD_Org_ID(AdempiereTestHelper.createOrgWithTimeZone(ZONE).getRepoId());
+		saveRecord(instance);
+		return instance;
+	}
+
+	private static JsonCTEvent assigned(
+			final String key, final String side, final int position, final String tourRef,
+			final String etaArrived, final String etaDone, final String tourStart, final long timestamp)
+	{
+		return JsonCTEvent.builder()
+				.eventType("tour_assigned")
+				.eventTimestamp(timestamp)
+				.orderKey(key)
+				.side(side)
+				.stopPosition(position)
+				.tourRef(tourRef)
+				.driverName("driver.one")
+				.driverEMail("driver.one@example.com")
+				.tourStart(tourStart)
+				.etaArrived(etaArrived)
+				.etaDone(etaDone)
+				.resultCode("3050")
+				.resultText("")
+				.pdfFileName("")
+				.build();
+	}
+
+	private static JsonCTEvent event(final String type, final String key, final String side, final String code, final long timestamp, final String tourRef)
+	{
+		return JsonCTEvent.builder()
+				.eventType(type).eventTimestamp(timestamp).orderKey(key).side(side).tourRef(tourRef).resultCode(code)
+				.etaArrived("").etaDone("").tourStart("").resultText("").pdfFileName("")
+				.build();
+	}
+
+	private static Timestamp local(final String localDateTime)
+	{
+		return Timestamp.from(LocalDateTime.parse(localDateTime).atZone(ZONE).toInstant());
+	}
+
+	private static List<I_CT_Tour> ctTours()
+	{
+		return POJOLookupMap.get().getRecords(I_CT_Tour.class);
+	}
+
+	private static String tourState(final I_M_Delivery_Planning planning)
+	{
+		return planning.getCT_Status() + "|" + planning.getCT_Tour_ID() + "|" + planning.getCT_StopSeqNo() + "|" + planning.getCT_ETA_Arrived() + "|"
+				+ planning.getCT_ETA_Done() + "|" + planning.getCT_AssignedReceivedAt() + "|" + planning.getCT_LastEventAt() + "|" + planning.getCT_StopKey();
+	}
+
 
 	private static JsonCTEvent finished(final String key, final String side, final String code, final Long timestamp)
 	{
