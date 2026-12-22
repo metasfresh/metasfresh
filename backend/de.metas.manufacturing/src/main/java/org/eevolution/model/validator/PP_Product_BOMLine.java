@@ -37,7 +37,6 @@ import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.IProductBOMBL;
 import org.eevolution.api.IProductBOMDAO;
 import org.eevolution.api.impl.ProductBOMDAO;
-import org.eevolution.model.I_PP_Order_BOMLine;
 import org.eevolution.model.I_PP_Product_BOMLine;
 
 import java.util.List;
@@ -113,7 +112,7 @@ public class PP_Product_BOMLine
 	 * After the variant group of a main line (component or packing) changed, moves the variant lines
 	 * whose group no longer has a main line to the main line's new group.
 	 */
-	@ModelChange(timings = { ModelValidator.TYPE_AFTER_CHANGE }, ifColumnsChanged = I_PP_Order_BOMLine.COLUMNNAME_VariantGroup)
+	@ModelChange(timings = { ModelValidator.TYPE_AFTER_CHANGE }, ifColumnsChanged = I_PP_Product_BOMLine.COLUMNNAME_VariantGroup)
 	public void setVariantGroupToVA(final I_PP_Product_BOMLine bomLine)
 	{
 		final BOMComponentType currentComponentType = BOMComponentType.ofCode(bomLine.getComponentType());
@@ -124,29 +123,13 @@ public class PP_Product_BOMLine
 			for (I_PP_Product_BOMLine bl : bomLines)
 			{
 				final BOMComponentType componentType = BOMComponentType.ofCode(bl.getComponentType());
-				if (componentType.isVariant() && noAccordinglyVariantGroup(bl))
+				if (componentType.isVariant() && !Services.get(IProductBOMBL.class).isValidVariantGroup(bl))
 				{
 					bl.setVariantGroup(bomLine.getVariantGroup());
 					bomDAO.save(bl);
 				}
 			}
 		}
-	}
-
-	private boolean noAccordinglyVariantGroup(final I_PP_Product_BOMLine bomLine)
-	{
-		final IProductBOMDAO bomDAO = Services.get(IProductBOMDAO.class);
-		final List<I_PP_Product_BOMLine> bomLines = bomDAO.retrieveLines(bomLine.getPP_Product_BOM());
-		for (I_PP_Product_BOMLine bl : bomLines)
-		{
-			final BOMComponentType componentType = BOMComponentType.ofCode(bl.getComponentType());
-			if (componentType.isComponentOrPacking() && bomLine.getVariantGroup().equals(bl.getVariantGroup()))
-			{
-				return false;
-			}
-		}
-
-		return true;
 	}
 
 	@ModelChange(timings = { ModelValidator.TYPE_AFTER_NEW, ModelValidator.TYPE_AFTER_CHANGE }, skipIfCopying = true)

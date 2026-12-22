@@ -250,6 +250,18 @@ public class PP_Product_BOMLineTest
 		}
 
 		@Test
+		void componentLineChangesSharedGroup_variantStaysWithPackingLine()
+		{
+			final I_PP_Product_BOMLine component = savedLine(BOMComponentType.Component, "01");
+			savedLine(BOMComponentType.Packing, "01");
+			final I_PP_Product_BOMLine variant = savedLine(BOMComponentType.Variant, "01");
+
+			changeVariantGroup(component, "03");
+
+			assertVariantGroup(variant, "01");
+		}
+
+		@Test
 		void packingLineChangesGroup_itsVariantFollows()
 		{
 			final I_PP_Product_BOMLine packing = savedLine(BOMComponentType.Packing, "02");
