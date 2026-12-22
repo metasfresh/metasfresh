@@ -47,6 +47,8 @@ public class CTFeedbackPollerConfig
 	@NonNull String remoteBaseDir;
 	@NonNull Path archiveDir;
 	@Builder.Default int timeoutMs = 120_000;
+	/** Upper bound for one whole poll; the session is dropped when it is exceeded (a stalled transfer does not time out by itself). */
+	@Builder.Default int pollTimeoutMs = 600_000;
 
 	@NonNull
 	public static CTFeedbackPollerConfig ofParameters(@NonNull final Map<String, String> params)
@@ -67,19 +69,16 @@ public class CTFeedbackPollerConfig
 				.build();
 	}
 
-	/** An explicitly configured processed folder is used as is; the default is a folder of its own per configuration. */
+	/** A folder of its own per configuration, below the configured (or default) processed folder, so no other route's archive is shared. */
 	private static Path archiveDirOf(final Map<String, String> params, final String remoteBaseDir)
 	{
 		final String configured = params.get(ExternalSystemConstants.PARAM_PROCESSED_DIR);
-		if (configured != null && !configured.isBlank())
-		{
-			return Paths.get(configured);
-		}
+		final String baseDir = configured != null && !configured.isBlank() ? configured : DEFAULT_LOCAL_PROCESSED_DIR;
 		final String routeKey = params.get(ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ROUTE_KEY);
 		final String discriminator = routeKey != null && !routeKey.isBlank()
 				? routeKey
 				: params.get(ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_HOST) + "_" + remoteBaseDir;
-		return Paths.get(DEFAULT_LOCAL_PROCESSED_DIR, "connecttransport", discriminator.replaceAll("[^A-Za-z0-9._-]", "_"));
+		return Paths.get(baseDir, "connecttransport", discriminator.replaceAll("[^A-Za-z0-9._-]", "_"));
 	}
 
 	private static String require(final Map<String, String> params, final String name)

@@ -44,6 +44,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Polls the carrier's feedback folder with ONE SFTP session per poll covering all subfolders.
@@ -94,9 +97,19 @@ public class CTFeedbackPoller
 
 		Session session = null;
 		ChannelSftp channel = null;
+		final ScheduledExecutorService watchdog = Executors.newSingleThreadScheduledExecutor(runnable -> {
+			final Thread thread = new Thread(runnable, "ct-feedback-watchdog");
+			thread.setDaemon(true);
+			return thread;
+		});
 		try
 		{
 			session = openSession();
+			final Session sessionToWatch = session;
+			watchdog.schedule(() -> {
+				log.warn("Feedback poll exceeded {} ms; dropping the session", config.getPollTimeoutMs());
+				sessionToWatch.disconnect();
+			}, config.getPollTimeoutMs(), TimeUnit.MILLISECONDS);
 			channel = (ChannelSftp)session.openChannel("sftp");
 			channel.connect(config.getTimeoutMs());
 
@@ -113,6 +126,7 @@ public class CTFeedbackPoller
 		}
 		finally
 		{
+			watchdog.shutdownNow();
 			if (channel != null)
 			{
 				channel.disconnect();

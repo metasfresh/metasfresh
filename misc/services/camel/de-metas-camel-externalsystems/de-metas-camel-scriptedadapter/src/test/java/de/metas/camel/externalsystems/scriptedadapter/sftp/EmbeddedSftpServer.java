@@ -66,6 +66,8 @@ public class EmbeddedSftpServer implements Closeable
 	private final List<Path> openedDirectories = new CopyOnWriteArrayList<>();
 	private final List<Path> openedFiles = new CopyOnWriteArrayList<>();
 	private volatile boolean failingRemovals;
+	private final java.util.concurrent.CountDownLatch releaseReads = new java.util.concurrent.CountDownLatch(1);
+	private volatile boolean stallingReads;
 
 	public EmbeddedSftpServer(final Path rootDir, final String username, final String password) throws IOException
 	{
@@ -83,6 +85,22 @@ public class EmbeddedSftpServer implements Closeable
 				if (failingRemovals)
 				{
 					throw new IOException("removal refused by the test server");
+				}
+			}
+
+			@Override
+			public void reading(final ServerSession session, final String remoteHandle, final FileHandle localHandle, final long offset, final byte[] data, final int dataOffset, final int dataLen) throws IOException
+			{
+				if (stallingReads)
+				{
+					try
+					{
+						releaseReads.await();
+					}
+					catch (final InterruptedException e)
+					{
+						Thread.currentThread().interrupt();
+					}
 				}
 			}
 
@@ -125,6 +143,12 @@ public class EmbeddedSftpServer implements Closeable
 		return rootDir;
 	}
 
+	/** While set, file reads block until the server is closed. */
+	public void setStallingReads(final boolean stallingReads)
+	{
+		this.stallingReads = stallingReads;
+	}
+
 	/** While {@code true}, the server refuses to delete files. */
 	public void setFailingRemovals(final boolean failingRemovals)
 	{
@@ -152,6 +176,7 @@ public class EmbeddedSftpServer implements Closeable
 	@Override
 	public void close() throws IOException
 	{
+		releaseReads.countDown();
 		sshd.stop(true);
 	}
 }

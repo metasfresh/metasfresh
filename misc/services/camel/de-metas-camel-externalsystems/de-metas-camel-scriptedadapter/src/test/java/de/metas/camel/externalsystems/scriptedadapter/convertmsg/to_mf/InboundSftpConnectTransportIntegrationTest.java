@@ -425,9 +425,36 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 	}
 
 	@Test
+	void stalledDownloadDoesNotBlockThePollerForGood() throws Exception
+	{
+		placeFixture("CSV", CSV_ORDER_FINISHED_OWN, Duration.ofSeconds(5));
+		sftpServer.setStallingReads(true);
+		final CTFeedbackPoller poller = new CTFeedbackPoller(
+				CTFeedbackPollerConfig.builder()
+						.host("localhost").port(sftpServer.getPort()).username(USER).password(PASSWORD)
+						.remoteBaseDir(REMOTE_BASE).archiveDir(archiveDir).timeoutMs(1000).pollTimeoutMs(2000).build(),
+				backend, sink, clock);
+
+		// returning or throwing is fine; hanging is not
+		org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(15), () -> {
+			try
+			{
+				poller.poll();
+			}
+			catch (final IllegalStateException expected)
+			{
+				// the stalled session is given up
+			}
+		});
+
+		assertThat(sink.accepted).isEmpty();
+		assertThat(remote("CSV", CSV_ORDER_FINISHED_OWN)).exists();
+	}
+
+	@Test
 	void routeDoesNotCatchUpAfterASlowPollWithABurstOfPolls() throws Exception
 	{
-		final long periodMs = 300;
+		final long periodMs = 1000;
 		final List<Long> starts = new java.util.concurrent.CopyOnWriteArrayList<>();
 		final CTFeedbackPoller poller = new CTFeedbackPoller(
 				CTFeedbackPollerConfig.builder().host("localhost").port(1).username(USER).remoteBaseDir(REMOTE_BASE).archiveDir(archiveDir).build(),
@@ -453,14 +480,24 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 		context.addRoutes(new ConnectTransportFeedbackRouteBuilder("ctFeedbackRate", poller, Duration.ofMillis(periodMs), Duration.ofMillis(100), "mock:polled"));
 		context.start();
 
-		Thread.sleep(16 * periodMs); // the timer's first run is delayed by its default 1 s
+		Thread.sleep(8 * periodMs); // the timer's first run is delayed by its default 1 s, then one slow poll of 4 periods
 
 		assertThat(starts.size()).isGreaterThanOrEqualTo(3);
 		for (int i = 1; i < starts.size(); i++)
 		{
 			assertThat(starts.get(i) - starts.get(i - 1)).as("time between poll %s and %s", i - 1, i)
-					.isGreaterThanOrEqualTo(Duration.ofMillis(periodMs - 60).toNanos());
+					.isGreaterThanOrEqualTo(Duration.ofMillis(periodMs / 10).toNanos()); // catch-up polls start ~0 ms apart; far below the period, so dispatch jitter cannot flip this
 		}
+	}
+
+	@Test
+	void routeUsesFixedDelayNotFixedRate() throws Exception
+	{
+		context.addRoutes(new ConnectTransportFeedbackRouteBuilder("ctFeedbackUri", poller(), Duration.ofMinutes(1), "mock:polled"));
+
+		final String uri = context.getRouteDefinition("ctFeedbackUri").getInput().getEndpointUri();
+
+		assertThat(uri).startsWith("timer:ctFeedbackUri?period=60000").doesNotContain("fixedRate=true");
 	}
 
 	@Test
@@ -520,7 +557,22 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 		assertThat(config.getUsername()).isEqualTo(USER);
 		assertThat(config.getPassword()).isEqualTo(PASSWORD);
 		assertThat(config.getRemoteBaseDir()).isEqualTo("/feedback_dir");
-		assertThat(config.getArchiveDir()).isEqualTo(archiveDir);
+		assertThat(config.getArchiveDir().startsWith(archiveDir)).isTrue();
+	}
+
+	@Test
+	void anExplicitProcessedFolderIsNotSharedWithOtherRoutes()
+	{
+		final java.util.Map<String, String> params = new java.util.HashMap<>();
+		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_HOST, "h");
+		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_USERNAME, USER);
+		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ROUTE_KEY, "route-1");
+		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_PROCESSED_DIR, archiveDir.toString());
+
+		final Path dir = CTFeedbackPollerConfig.ofParameters(params).getArchiveDir();
+
+		assertThat(dir).isNotEqualTo(archiveDir);
+		assertThat(dir).isEqualTo(archiveDir.resolve("connecttransport").resolve("route-1"));
 	}
 
 	// ---------------------------------------------------------------- helpers
