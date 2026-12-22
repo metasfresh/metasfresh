@@ -1065,6 +1065,8 @@ public class C_Invoice_Candidate_StepDef
 	 * Then the invoicing run succeeded
 	 * </pre>
 	 */
+	// NOTE: weak by design - async failures (e.g. EN16931 BR-27) surface only in AD_Issue, so this passes even in the RED case.
+	// RED/GREEN discrimination rests on the downstream "C_Invoice are found" + PDF-email + BT-146/BT-129 assertions, not on this step.
 	@Then("the invoicing run succeeded")
 	public void invoicing_run_succeeded()
 	{
