@@ -1,13 +1,17 @@
 package de.metas.connecttransport.result;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import de.metas.attachments.AttachmentEntry;
+import de.metas.attachments.AttachmentEntryCreateRequest;
 import de.metas.attachments.AttachmentEntryService;
+import de.metas.attachments.AttachmentTags;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_PendingResult;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.reentry.CTReEntryService;
+import de.metas.connecttransport.result.process.CT_ApplyPendingResults;
 import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTRunLock;
@@ -16,6 +20,7 @@ import de.metas.connecttransport.send.CTTourType;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.process.RunOutOfTrx;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
@@ -99,7 +104,7 @@ public class CTPodAttacherTest
 				podAttachments,
 				new CTIssueReporter());
 		pendingResultService = new CTPendingResultService(pendingResultRepository, applier);
-		attacher = new CTPodAttacherImpl(planningRepository, runLock, podAttachments, pendingResultService, pendingResultRepository, new CTIssueReporter());
+		attacher = new CTPodAttacherImpl(planningRepository, runLock, podAttachments, pendingResultService, new CTIssueReporter());
 	}
 
 	@AfterEach
@@ -400,7 +405,7 @@ public class CTPodAttacherTest
 		assertThat(podEntries(planning)).hasSize(1);
 	}
 
-	// ------------------------------------------------------------------ review round: cancels during the wait, depot leg, failures
+	// ------------------------------------------------------------------ cancels during the wait, depot leg, failures
 
 	/** A tour cancel that comes while the finish waits for its PDF spares the stop: it is delivered for Connect-Transport. */
 	@Test
@@ -494,8 +499,8 @@ public class CTPodAttacherTest
 	public void entryOfTheStopWithoutPodTag_doesNotReleaseTheWait()
 	{
 		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
-		attachmentService.createNewAttachment(planning, de.metas.attachments.AttachmentEntryCreateRequest.builderFromByteArray("note.txt", PDF_BYTES)
-				.tags(de.metas.attachments.AttachmentTags.ofMap(com.google.common.collect.ImmutableMap.of("ct-stop", KEY_1.toUpperCase())))
+		attachmentService.createNewAttachment(planning, AttachmentEntryCreateRequest.builderFromByteArray("note.txt", PDF_BYTES)
+				.tags(AttachmentTags.ofMap(ImmutableMap.of("ct-stop", KEY_1.toUpperCase())))
 				.build());
 
 		applier.apply(finishedWithPdf(KEY_1, T_FINISHED));
@@ -571,8 +576,48 @@ public class CTPodAttacherTest
 	@Test
 	public void applyPendingResultsProcess_runsOutOfTrx() throws Exception
 	{
-		assertThat(de.metas.connecttransport.result.process.CT_ApplyPendingResults.class.getDeclaredMethod("doIt")
-				.isAnnotationPresent(de.metas.process.RunOutOfTrx.class)).isTrue();
+		assertThat(CT_ApplyPendingResults.class.getDeclaredMethod("doIt")
+				.isAnnotationPresent(RunOutOfTrx.class)).isTrue();
+	}
+
+	/** A waiting finish that cannot be read is no reason to let a cancel re-enter the stop: the cancel is not applied, the dispatcher gets an issue. */
+	@Test
+	public void cancelWhileAWaitingFinishIsUnreadable_stopNotReEntered_reported()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		final I_CT_PendingResult broken = newInstance(I_CT_PendingResult.class);
+		broken.setCT_StopKey(KEY_1.toUpperCase());
+		broken.setEventTimestamp(new Timestamp(T_EARLY));
+		broken.setEventPayload("{not json");
+		broken.setReceivedAt(Timestamp.valueOf(RECEIVED_AT));
+		saveRecord(broken);
+
+		applier.apply(cancelEvent("tour_cancelled", KEY_1, "Z", "1098", T_LATE));
+
+		refresh(planning);
+		assertThat(planning.getCT_StopKey()).as("not re-entered").isEqualTo(KEY_1);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(issues()).hasSize(1);
+		assertThat(issues().get(0).getIssueSummary()).contains(KEY_1.toUpperCase());
+		refresh(broken);
+		assertThat(broken.isProcessed()).isFalse();
+	}
+
+	/** A waiting finish older than what the planning carries already is not applied: it must not overwrite the newer result. */
+	@Test
+	public void waitingFinishOlderThanThePlanningsLastEvent_isNotApplied_byACancel()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		applier.apply(finishedWithPdf(KEY_1, T_EARLY));
+		planning.setCT_LastEventAt(new Timestamp(5000L));
+		planning.setCT_ResultCode(111);
+		saveRecord(planning);
+
+		applier.apply(cancelEvent("order_cancelled", KEY_1, "Z", "1210", T_LATE));
+
+		refresh(planning);
+		assertThat(planning.getCT_ResultCode()).isEqualTo(111);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
 	}
 
 	@Nested

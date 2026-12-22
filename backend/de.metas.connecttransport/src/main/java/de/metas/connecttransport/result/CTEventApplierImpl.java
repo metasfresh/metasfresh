@@ -311,9 +311,9 @@ public class CTEventApplierImpl implements CTEventApplier
 			return;
 		}
 
-		if (!EVENT_TYPE_ORDER_FINISHED.equals(eventType))
+		if (!EVENT_TYPE_ORDER_FINISHED.equals(eventType) && !applyWaitingFinishes(plannings, stopKey))
 		{
-			applyWaitingFinishes(plannings, stopKey);
+			return; // the stop has a finish that cannot be read: fail closed, the cancel must not re-enter a stop that may be delivered
 		}
 
 		final ImmutableList.Builder<DeliveryPlanningId> toReEnter = ImmutableList.builder();
@@ -356,8 +356,10 @@ public class CTEventApplierImpl implements CTEventApplier
 	/**
 	 * A finish that still waits for its PDF is a delivered stop for Connect-Transport: it is applied before a cancel is looked at, so that the cancel finds the
 	 * stop delivered (AC23 / AC37: a delivered stop never re-enters). The row is marked processed in the same transaction.
+	 *
+	 * @return false if a waiting finish cannot be read (reported): the cancel is then not applied
 	 */
-	private void applyWaitingFinishes(final List<I_M_Delivery_Planning> plannings, final String stopKey)
+	private boolean applyWaitingFinishes(final List<I_M_Delivery_Planning> plannings, final String stopKey)
 	{
 		for (final I_CT_PendingResult row : pendingResultRepository.getOpenByStopKey(stopKey))
 		{
@@ -370,8 +372,8 @@ public class CTEventApplierImpl implements CTEventApplier
 			}
 			catch (final RuntimeException ex)
 			{
-				log.warn("Not applying the waiting result {} of stop {} before a cancel: {}", row.getCT_PendingResult_ID(), stopKey, ex.toString());
-				continue; // stays open: the scheduler reports it
+				reportIssue("event for stop " + stopKey + " not applied: its waiting result " + row.getCT_PendingResult_ID() + " cannot be read (" + ex + ")");
+				return false; // stays open
 			}
 			final Timestamp finishedAt = new Timestamp(finish.getEventTimestamp());
 			for (final I_M_Delivery_Planning planning : plannings)
@@ -383,6 +385,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			}
 			pendingResultRepository.markProcessed(row);
 		}
+		return true;
 	}
 
 	/**

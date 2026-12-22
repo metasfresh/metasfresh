@@ -10,8 +10,10 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.service.ISysConfigBL;
 import org.springframework.stereotype.Service;
 
+import javax.annotation.Nullable;
 import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 
 /**
@@ -35,6 +37,16 @@ public class CTPendingResultService
 	@NonNull private final CTPendingResultRepository repository;
 	@NonNull private final CTEventApplier applier;
 
+	/** @return the key of the stop whose waiting result named this PDF file, or null (the carrier encodes some characters of the place id in the file name) */
+	@Nullable
+	public String getWaitingStopKeyByPdfFileNameOrNull(@NonNull final String pdfFileName)
+	{
+		return repository.getOpenByPdfFileName(pdfFileName).stream()
+				.map(I_CT_PendingResult::getCT_StopKey)
+				.findFirst()
+				.orElse(null);
+	}
+
 	/** Applies the open results of the stop: its PDF arrived. */
 	public void applyOfStop(@NonNull final String stopKey)
 	{
@@ -54,20 +66,18 @@ public class CTPendingResultService
 
 		int applied = 0;
 		final List<Exception> failures = new ArrayList<>();
-		for (final int pendingResultRepoId : repository.getOpenIdsReceivedAtOrBefore(receivedAtOrBefore))
+		final Iterator<I_CT_PendingResult> dueRows = repository.iterateOpenReceivedAtOrBefore(receivedAtOrBefore);
+		while (dueRows.hasNext())
 		{
+			final I_CT_PendingResult row = dueRows.next();
 			try
 			{
-				final I_CT_PendingResult row = repository.getOpenByIdOrNull(pendingResultRepoId);
-				if (row != null) // applied meanwhile, e.g. by its PDF
-				{
-					apply(row);
-					applied++;
-				}
+				apply(row);
+				applied++;
 			}
 			catch (final Exception ex)
 			{
-				log.warn("Failed applying the pending Connect-Transport result {}", pendingResultRepoId, ex);
+				log.warn("Failed applying the pending Connect-Transport result {}", row.getCT_PendingResult_ID(), ex);
 				failures.add(ex);
 			}
 		}

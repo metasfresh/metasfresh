@@ -59,6 +59,7 @@ public class CTPodAttachments
 		final String normalizedStopKey = CTPendingResultRepository.normalize(stopKey);
 		final String sha256 = Hashing.sha256().hashBytes(content).toString();
 
+		// one attachment query per planning: the attachment API queries one record at a time, and a stop has 1-3 plannings
 		final ImmutableList.Builder<I_M_Delivery_Planning> withoutPdf = ImmutableList.builder();
 		AttachmentEntry existingEntry = null;
 		for (final I_M_Delivery_Planning planning : plannings)

@@ -10,8 +10,8 @@ import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.springframework.stereotype.Repository;
 
-import javax.annotation.Nullable;
 import java.sql.Timestamp;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 
@@ -74,26 +74,19 @@ public class CTPendingResultRepository
 				.list(I_CT_PendingResult.class);
 	}
 
-	/** @return the ids of the open results received at or before the instant, the oldest first (ids, not rows: the caller processes them one by one) */
+	/**
+	 * @return the open results received at or before the instant, the oldest first, read in chunks. The caller marks each processed while it iterates: a row
+	 * that a chunk boundary skips is open at the next run.
+	 */
 	@NonNull
-	public List<Integer> getOpenIdsReceivedAtOrBefore(@NonNull final Timestamp receivedAtOrBefore)
+	public Iterator<I_CT_PendingResult> iterateOpenReceivedAtOrBefore(@NonNull final Timestamp receivedAtOrBefore)
 	{
 		return queryOpen()
 				.addCompareFilter(I_CT_PendingResult.COLUMNNAME_ReceivedAt, CompareQueryFilter.Operator.LESS_OR_EQUAL, receivedAtOrBefore)
 				.orderBy(I_CT_PendingResult.COLUMNNAME_ReceivedAt)
 				.orderBy(I_CT_PendingResult.COLUMNNAME_CT_PendingResult_ID)
 				.create()
-				.listIds();
-	}
-
-	/** @return the row, or null when it is not open any more */
-	@Nullable
-	public I_CT_PendingResult getOpenByIdOrNull(final int pendingResultRepoId)
-	{
-		return queryOpen()
-				.addEqualsFilter(I_CT_PendingResult.COLUMNNAME_CT_PendingResult_ID, pendingResultRepoId)
-				.create()
-				.firstOnly(I_CT_PendingResult.class);
+				.iterate(I_CT_PendingResult.class);
 	}
 
 	/** Marks the row processed and drops its payload. */

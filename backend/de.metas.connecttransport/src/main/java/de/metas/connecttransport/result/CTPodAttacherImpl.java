@@ -1,6 +1,5 @@
 package de.metas.connecttransport.result;
 
-import de.metas.connecttransport.model.I_CT_PendingResult;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTDirection;
 import de.metas.connecttransport.send.CTRunLock;
@@ -46,7 +45,6 @@ public class CTPodAttacherImpl implements CTPodAttacher
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final CTPodAttachments podAttachments;
 	@NonNull private final CTPendingResultService pendingResultService;
-	@NonNull private final CTPendingResultRepository pendingResultRepository;
 	@NonNull private final CTIssueReporter issueReporter;
 
 	@Override
@@ -101,9 +99,7 @@ public class CTPodAttacherImpl implements CTPodAttacher
 	/** The key of the waiting result that names this file, else the one the file name holds */
 	private String getStopKey(final String fileName, final String keyOfFileName)
 	{
-		return pendingResultRepository.getOpenByPdfFileName(fileName).stream()
-				.map(I_CT_PendingResult::getCT_StopKey)
-				.findFirst()
-				.orElse(keyOfFileName);
+		final String waitingStopKey = pendingResultService.getWaitingStopKeyByPdfFileNameOrNull(fileName);
+		return waitingStopKey != null ? waitingStopKey : keyOfFileName;
 	}
 }
