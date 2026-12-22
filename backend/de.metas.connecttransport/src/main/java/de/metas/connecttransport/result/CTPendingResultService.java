@@ -3,6 +3,7 @@ package de.metas.connecttransport.result;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_PendingResult;
 import de.metas.util.Services;
+import de.metas.util.collections.IteratorUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -10,11 +11,11 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.service.ISysConfigBL;
 import org.springframework.stereotype.Service;
 
-import javax.annotation.Nullable;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Applies the results that waited for their proof of delivery: when the PDF arrived ({@link #applyOfStop}), or when it did not come within
@@ -37,14 +38,13 @@ public class CTPendingResultService
 	@NonNull private final CTPendingResultRepository repository;
 	@NonNull private final CTEventApplier applier;
 
-	/** @return the key of the stop whose waiting result named this PDF file, or null (the carrier encodes some characters of the place id in the file name) */
-	@Nullable
-	public String getWaitingStopKeyByPdfFileNameOrNull(@NonNull final String pdfFileName)
+	/** @return the key of the stop whose waiting result named this PDF file (the carrier encodes some characters of the place id in the file name) */
+	@NonNull
+	public Optional<String> getWaitingStopKeyByPdfFileName(@NonNull final String pdfFileName)
 	{
 		return repository.getOpenByPdfFileName(pdfFileName).stream()
 				.map(I_CT_PendingResult::getCT_StopKey)
-				.findFirst()
-				.orElse(null);
+				.findFirst();
 	}
 
 	/** Applies the open results of the stop: its PDF arrived. */
@@ -67,19 +67,30 @@ public class CTPendingResultService
 		int applied = 0;
 		final List<Exception> failures = new ArrayList<>();
 		final Iterator<I_CT_PendingResult> dueRows = repository.iterateOpenReceivedAtOrBefore(receivedAtOrBefore);
-		while (dueRows.hasNext())
+		try
 		{
-			final I_CT_PendingResult row = dueRows.next();
-			try
+			while (dueRows.hasNext())
 			{
-				apply(row);
-				applied++;
+				final I_CT_PendingResult row = dueRows.next();
+				if (row.isProcessed())
+				{
+					continue; // processed after the snapshot of the due rows, by its PDF or by a cancel
+				}
+				try
+				{
+					apply(row);
+					applied++;
+				}
+				catch (final Exception ex)
+				{
+					log.warn("Failed applying the pending Connect-Transport result {}", row.getCT_PendingResult_ID(), ex);
+					failures.add(ex);
+				}
 			}
-			catch (final Exception ex)
-			{
-				log.warn("Failed applying the pending Connect-Transport result {}", row.getCT_PendingResult_ID(), ex);
-				failures.add(ex);
-			}
+		}
+		finally
+		{
+			IteratorUtils.close(dueRows);
 		}
 
 		if (!failures.isEmpty())

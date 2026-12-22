@@ -8,6 +8,7 @@ import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.model.InterfaceWrapperHelper;
+import org.compiere.model.IQuery;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Timestamp;
@@ -75,8 +76,8 @@ public class CTPendingResultRepository
 	}
 
 	/**
-	 * @return the open results received at or before the instant, the oldest first, read in chunks. The caller marks each processed while it iterates: a row
-	 * that a chunk boundary skips is open at the next run.
+	 * @return the open results received at or before the instant, the oldest first: a guaranteed iterator, i.e. a snapshot of the ids, read in chunks.
+	 * Marking rows processed while iterating skips none. A row processed by another thread after the snapshot comes back processed. The caller closes it.
 	 */
 	@NonNull
 	public Iterator<I_CT_PendingResult> iterateOpenReceivedAtOrBefore(@NonNull final Timestamp receivedAtOrBefore)
@@ -86,6 +87,8 @@ public class CTPendingResultRepository
 				.orderBy(I_CT_PendingResult.COLUMNNAME_ReceivedAt)
 				.orderBy(I_CT_PendingResult.COLUMNNAME_CT_PendingResult_ID)
 				.create()
+				.setOption(IQuery.OPTION_GuaranteedIteratorRequired, true)
+				.setOption(IQuery.OPTION_IteratorBufferSize, 50)
 				.iterate(I_CT_PendingResult.class);
 	}
 

@@ -620,6 +620,31 @@ public class CTPodAttacherTest
 		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
 	}
 
+	/** A row that its PDF (or a cancel) processed after the snapshot comes back processed and without payload: it is skipped, the run succeeds. */
+	@Test
+	public void applyDue_rowProcessedMeanwhile_isSkipped_noError()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		applier.apply(finishedWithPdf(KEY_1, T_FINISHED));
+		final I_CT_PendingResult waiting = pendingRows().get(0);
+		final I_CT_PendingResult processedMeanwhile = newInstance(I_CT_PendingResult.class);
+		processedMeanwhile.setCT_StopKey("20261201-N-1000999-D-0-1");
+		processedMeanwhile.setEventTimestamp(new Timestamp(1));
+		processedMeanwhile.setProcessed(true);
+		processedMeanwhile.setEventPayload(null);
+		processedMeanwhile.setReceivedAt(Timestamp.valueOf(RECEIVED_AT.minusMinutes(10)));
+		saveRecord(processedMeanwhile);
+		final CTPendingResultRepository snapshotRepository = Mockito.spy(pendingResultRepository);
+		Mockito.doReturn(ImmutableList.of(processedMeanwhile, waiting).iterator()).when(snapshotRepository).iterateOpenReceivedAtOrBefore(ArgumentMatchers.any());
+		SystemTime.setFixedTimeSource(RECEIVED_AT.plusMinutes(31).atZone(SystemTime.zoneId()));
+
+		final int applied = new CTPendingResultService(snapshotRepository, applier).applyDue();
+
+		assertThat(applied).isEqualTo(1);
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+	}
+
 	@Nested
 	public class CsvWithoutPdf
 	{

@@ -99,7 +99,6 @@ public class CTPodAttacherImpl implements CTPodAttacher
 	/** The key of the waiting result that names this file, else the one the file name holds */
 	private String getStopKey(final String fileName, final String keyOfFileName)
 	{
-		final String waitingStopKey = pendingResultService.getWaitingStopKeyByPdfFileNameOrNull(fileName);
-		return waitingStopKey != null ? waitingStopKey : keyOfFileName;
+		return pendingResultService.getWaitingStopKeyByPdfFileName(fileName).orElse(keyOfFileName);
 	}
 }
