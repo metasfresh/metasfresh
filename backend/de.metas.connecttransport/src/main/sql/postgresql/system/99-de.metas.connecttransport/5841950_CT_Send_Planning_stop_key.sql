@@ -7,7 +7,7 @@
 --   AD_Column 594048
 
 -- 1. Physical column and the case-insensitive lookup (like M_Delivery_Planning: events carry the key in any case)
-ALTER TABLE CT_Send_Planning ADD COLUMN CT_StopKey VARCHAR(48);
+SELECT public.db_alter_table('CT_Send_Planning', 'ALTER TABLE public.CT_Send_Planning ADD COLUMN IF NOT EXISTS CT_StopKey VARCHAR(48)');
 CREATE INDEX CT_Send_Planning_CT_StopKey_Upper ON CT_Send_Planning (UPPER(CT_StopKey));
 
 -- 2. AD_Column + AD_Column_Trl
