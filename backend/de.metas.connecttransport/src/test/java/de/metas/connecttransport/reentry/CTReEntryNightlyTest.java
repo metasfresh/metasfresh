@@ -1,5 +1,6 @@
 package de.metas.connecttransport.reentry;
 
+import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.notify.CTNotifier;
@@ -348,6 +349,11 @@ public class CTReEntryNightlyTest
 		assertThat(f.planning.isCT_FinalSent()).isFalse();
 		assertThat(f.planning.getCT_StopKey()).isNull();
 		assertThat(f.planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
+		assertThat(f.planning.getCT_Tour_ID()).as("the tour of the run it left").isLessThanOrEqualTo(0);
+		assertThat(f.planning.getCT_StopSeqNo()).isZero();
+		assertThat(f.planning.getCT_ETA_Arrived()).isNull();
+		assertThat(f.planning.getCT_ETA_Done()).isNull();
+		assertThat(f.planning.getCT_AssignedReceivedAt()).isNull();
 	}
 
 	private static void assertNotReset(final Fixture f)
@@ -395,6 +401,13 @@ public class CTReEntryNightlyTest
 		planning.setCT_DeliveryDate(deliveryDate != null ? TimeUtil.asTimestamp(deliveryDate) : null);
 		planning.setIsCT_FinalSent(finalSent);
 		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
+		final I_CT_Tour tour = newInstance(I_CT_Tour.class);
+		saveRecord(tour);
+		planning.setCT_Tour_ID(tour.getCT_Tour_ID());
+		planning.setCT_StopSeqNo(5);
+		planning.setCT_ETA_Arrived(TimeUtil.asTimestamp(X));
+		planning.setCT_ETA_Done(TimeUtil.asTimestamp(X));
+		planning.setCT_AssignedReceivedAt(TimeUtil.asTimestamp(X));
 		saveRecord(planning);
 		return planning;
 	}

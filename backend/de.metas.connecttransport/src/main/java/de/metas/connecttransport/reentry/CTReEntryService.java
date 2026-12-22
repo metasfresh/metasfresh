@@ -68,6 +68,12 @@ public class CTReEntryService
 		planning.setCT_RunDate(null);
 		planning.setCT_DeliveryDate(null);
 		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
+		// the tour belongs to the run the planning leaves; the next tour_assigned sets the one of its new run. The result of that run stays.
+		planning.setCT_Tour_ID(-1);
+		planning.setCT_StopSeqNo(0);
+		planning.setCT_ETA_Arrived(null);
+		planning.setCT_ETA_Done(null);
+		planning.setCT_AssignedReceivedAt(null);
 		planningRepository.save(planning);
 	}
 

@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.sql.Timestamp;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -138,6 +139,26 @@ public class CTEventApplierTest
 		assertThat(planning.getCT_LastEventAt()).isEqualTo(new Timestamp(T_CANCELLED));
 		assertThat(schedule.isCT_Locked()).as("the order is released").isFalse();
 		assertThat(issues()).isZero();
+	}
+
+	/** A re-entered order never carries the tour of the run it left (the re-entry clears it, the next {@code tour_assigned} sets the new one). */
+	@Test
+	public void orderCancelled_clearsTheTourOfTheRun()
+	{
+		runInstance();
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_O);
+		applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+
+		applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+
+		refresh(planning);
+		assertThat(planning.getCT_StopKey()).isNull();
+		assertThat(planning.getCT_Tour_ID()).isLessThanOrEqualTo(0);
+		assertThat(planning.getCT_StopSeqNo()).isZero();
+		assertThat(planning.getCT_ETA_Arrived()).isNull();
+		assertThat(planning.getCT_ETA_Done()).isNull();
+		assertThat(planning.getCT_AssignedReceivedAt()).isNull();
+		assertThat(planning.getCT_ResultCode()).isEqualTo(1210);
 	}
 
 	/** Fixture {@code tour_cancelled}: every stop is in the file with its pickup ({@code A_}) and its delivery ({@code Z_}) row, both with the tour code. */
@@ -805,6 +826,8 @@ public class CTEventApplierTest
 		@Test
 		public void tourAssigned_dayTourOfAFridayRun_etasOnTheDeliveryDate()
 		{
+			assertThat(FRIDAY_RUN.getDayOfWeek()).isEqualTo(DayOfWeek.FRIDAY);
+			assertThat(FRIDAY_RUN.plusDays(3).getDayOfWeek()).isEqualTo(DayOfWeek.MONDAY);
 			runInstance(CTTourType.DAY, FRIDAY_RUN);
 			final I_M_Delivery_Planning planning = sentPlanning(DAY_KEY, schedule(LOCATION_1, true), X_M_Delivery_Planning.CT_STATUS_O, CTTourType.DAY, FRIDAY_RUN, FRIDAY_RUN.plusDays(3));
 
@@ -813,8 +836,8 @@ public class CTEventApplierTest
 					assigned(DAY_KEY, "Z", 3, TOUR_A, "09:10", "09:15", "", T_ASSIGNED)));
 
 			refresh(planning);
-			assertThat(planning.getCT_ETA_Arrived()).isEqualTo(local("2026-01-18T09:10:00"));
-			assertThat(planning.getCT_ETA_Done()).isEqualTo(local("2026-01-18T09:15:00"));
+			assertThat(planning.getCT_ETA_Arrived()).isEqualTo(local("2027-01-18T09:10:00"));
+			assertThat(planning.getCT_ETA_Done()).isEqualTo(local("2027-01-18T09:15:00"));
 		}
 
 		/** A night tour departs in the evening of the run date, also when the run is on a Friday and the delivery date is Monday. */
@@ -827,7 +850,7 @@ public class CTEventApplierTest
 			applier.apply(assigned(NIGHT_FRIDAY_KEY, "Z", 3, TOUR_A, "23:10", "23:15", "", T_ASSIGNED));
 
 			refresh(planning);
-			assertThat(planning.getCT_ETA_Arrived()).isEqualTo(local("2026-01-15T23:10:00"));
+			assertThat(planning.getCT_ETA_Arrived()).isEqualTo(local("2027-01-15T23:10:00"));
 		}
 
 		/** The same file again (a failed delete): nothing is written, in particular not the time the assignment was received. */
@@ -940,6 +963,40 @@ public class CTEventApplierTest
 			assertThat(issueSummary()).contains(KEY_1).contains("no tour").contains(TOUR_FINISHED_NAME);
 		}
 
+		/** An unreadable start is reported once per tour (like the one of {@code tour_assigned}); the tour is finished anyway. */
+		@Test
+		public void tourFinished_withAnUnreadableStart_isReportedOncePerTour()
+		{
+			runInstance();
+			sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_O);
+			sentPlanning(KEY_2, LOCATION_2, X_M_Delivery_Planning.CT_STATUS_O);
+			applier.applyAll(ImmutableList.of(
+					assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED),
+					assigned(KEY_2, "Z", 6, TOUR_A, "17:40", "17:45", "", T_ASSIGNED)));
+
+			applier.applyAll(ImmutableList.of(finishedTour(KEY_1, "Z", "yesterday 6pm"), finishedTour(KEY_2, "Z", "yesterday 6pm")));
+
+			assertThat(ctTours().get(0).isFinished()).isTrue();
+			assertThat(ctTours().get(0).getTourStart()).isNull();
+			assertThat(issues()).isEqualTo(1);
+			assertThat(issueSummary()).contains("TOUR_START").contains("yesterday 6pm");
+		}
+
+		/** Only the row of the customer side counts: the pickup row of a delivery stop is the other leg (its start would be the same, a report would be doubled). */
+		@Test
+		public void tourFinished_onTheOtherLeg_isNotApplied()
+		{
+			runInstance();
+			sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_O);
+			applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+
+			applier.apply(finishedTour(KEY_1, "A", "2026-12-01 18:33:03"));
+
+			assertThat(ctTours().get(0).isFinished()).isFalse();
+			assertThat(ctTours().get(0).getTourStart()).isNull();
+			assertThat(issues()).isZero();
+		}
+
 		/** CTRunLock: the run is locked before the tour is changed. */
 		@Test
 		public void tourFinished_locksTheRunOfTheStop_beforeWriting()
@@ -973,9 +1030,9 @@ public class CTEventApplierTest
 	private static final String TOUR_FINISHED_NAME = "2026-12-01-Tour-21";
 	private static final long T_ASSIGNED = 1796136351971L;
 	private static final long T_TOUR_FINISHED = 1796153130889L;
-	private static final LocalDate FRIDAY_RUN = LocalDate.of(2026, 1, 15);
-	private static final String DAY_KEY = "20260115-T-" + LOCATION_1 + "-D-0-12345";
-	private static final String NIGHT_FRIDAY_KEY = "20260115-N-" + LOCATION_1 + "-D-0-12345";
+	private static final LocalDate FRIDAY_RUN = LocalDate.of(2027, 1, 15);
+	private static final String DAY_KEY = "20270115-T-" + LOCATION_1 + "-D-0-12345";
+	private static final String NIGHT_FRIDAY_KEY = "20270115-N-" + LOCATION_1 + "-D-0-12345";
 
 	/** The night run of {@link #RUN_DATE}: its tour instance belongs to an org with a time zone different from UTC. */
 	private static I_M_Tour_Instance runInstance()

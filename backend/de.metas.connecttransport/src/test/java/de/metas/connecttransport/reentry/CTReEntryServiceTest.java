@@ -1,6 +1,7 @@
 package de.metas.connecttransport.reentry;
 
 import de.metas.connecttransport.CTRunTourTestHelper;
+import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.send.CTTourType;
 import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.model.I_CT_Send;
@@ -62,6 +63,32 @@ public class CTReEntryServiceTest
 		assertThat(planning.getCT_RunDate()).isNull();
 		assertThat(planning.getCT_DeliveryDate()).isNull();
 		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
+	}
+
+	/**
+	 * A re-entered order never carries the tour of the run it left: tour, position, ETAs and the time the assignment was received go with the run.
+	 * The result of that run (code, time) stays for now.
+	 */
+	@ParameterizedTest
+	@EnumSource(CTReEntryReason.class)
+	public void reset_clearsTheTourOfTheRun_perReason(final CTReEntryReason reason)
+	{
+		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true));
+		final Timestamp resultAt = Timestamp.valueOf(LocalDate.of(2026, 11, 23).atTime(20, 0));
+		planning.setCT_ResultCode(1210);
+		planning.setCT_ResultAt(resultAt);
+		saveRecord(planning);
+
+		service.reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), reason);
+
+		refresh(planning);
+		assertThat(planning.getCT_Tour_ID()).isLessThanOrEqualTo(0);
+		assertThat(planning.getCT_StopSeqNo()).isZero();
+		assertThat(planning.getCT_ETA_Arrived()).isNull();
+		assertThat(planning.getCT_ETA_Done()).isNull();
+		assertThat(planning.getCT_AssignedReceivedAt()).isNull();
+		assertThat(planning.getCT_ResultCode()).as("result: waits for the decision").isEqualTo(1210);
+		assertThat(planning.getCT_ResultAt()).isEqualTo(resultAt);
 	}
 
 	/**
@@ -165,6 +192,13 @@ public class CTReEntryServiceTest
 		planning.setCT_RunDate(Timestamp.valueOf(LocalDate.of(2026, 11, 23).atStartOfDay()));
 		planning.setCT_DeliveryDate(Timestamp.valueOf(LocalDate.of(2026, 11, 24).atStartOfDay()));
 		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
+		final I_CT_Tour tour = newInstance(I_CT_Tour.class);
+		saveRecord(tour);
+		planning.setCT_Tour_ID(tour.getCT_Tour_ID());
+		planning.setCT_StopSeqNo(5);
+		planning.setCT_ETA_Arrived(Timestamp.valueOf(LocalDate.of(2026, 11, 24).atTime(9, 10)));
+		planning.setCT_ETA_Done(Timestamp.valueOf(LocalDate.of(2026, 11, 24).atTime(9, 15)));
+		planning.setCT_AssignedReceivedAt(Timestamp.valueOf(LocalDate.of(2026, 11, 23).atTime(19, 0)));
 		saveRecord(planning);
 		return planning;
 	}

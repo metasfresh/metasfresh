@@ -519,6 +519,10 @@ public class CTEventApplierImpl implements CTEventApplier
 
 			final I_M_Tour_Instance tourInstance = getRunTourInstanceOrNull(keyParts);
 			final Timestamp tourStart = parseTourStart(event.getTourStart(), orgDAO.getTimeZone(OrgId.ofRepoIdOrAny(tourInstance != null ? tourInstance.getAD_Org_ID() : -1)));
+			if (tourStart == null && StringUtils.trimBlankToNull(event.getTourStart()) != null && toursReportedWithoutTour.add("start:" + tourRef))
+			{
+				reportIssue("event " + EVENT_TYPE_TOUR_FINISHED + " for stop " + stopKey + " (tour " + tourRef + "): TOUR_START " + event.getTourStart() + " is not a date and time (yyyy-MM-dd HH:mm:ss); not applied");
+			}
 			for (final I_CT_Tour tour : tours)
 			{
 				boolean isChanged = false;
