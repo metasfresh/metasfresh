@@ -1,6 +1,7 @@
 package de.metas.connecttransport.reentry;
 
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
+import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
@@ -10,7 +11,6 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.model.X_M_Delivery_Planning;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
@@ -67,7 +67,7 @@ public class CTReEntryService
 		planning.setCT_Send_ID(-1); // the planning is no longer in the file of that send
 		planning.setCT_RunDate(null);
 		planning.setCT_DeliveryDate(null);
-		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
+		planning.setCT_Status(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
 		planningRepository.save(planning);
 	}
 

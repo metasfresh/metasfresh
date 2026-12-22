@@ -2,7 +2,6 @@ package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
-import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.process.PInstanceId;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
@@ -71,7 +70,7 @@ public class CTSendRepository
 		send.setCT_TourType(dueSend.getTourType().getCode());
 		send.setIsCT_Final(dueSend.isFinal());
 		send.setCT_SlotStart(Timestamp.from(dueSend.getSlotStart()));
-		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
+		send.setCT_SendStatus(CTSendStatus.PENDING.getCode());
 		send.setCT_StopCount(stopCount);
 		send.setCT_FileSend_ID(CTSendId.toRepoId(fileSendId));
 		InterfaceWrapperHelper.saveRecord(send);
@@ -157,7 +156,7 @@ public class CTSendRepository
 	{
 		return Optional.ofNullable(queryBL.createQueryBuilder(I_CT_Send.class)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_M_Tour_Instance_ID, send.getM_Tour_Instance_ID())
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_S)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.SENT)
 				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_Send_ID, CompareQueryFilter.Operator.LESS, send.getCT_Send_ID())
 				.orderByDescending(I_CT_Send.COLUMNNAME_CT_Send_ID)
 				.create()
@@ -183,7 +182,7 @@ public class CTSendRepository
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
-				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_S, X_CT_Send.CT_SENDSTATUS_P)
+				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.SENT, CTSendStatus.PENDING)
 				.create()
 				.anyMatch();
 	}

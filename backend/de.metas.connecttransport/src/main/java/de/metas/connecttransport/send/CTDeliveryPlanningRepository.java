@@ -17,7 +17,6 @@ import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.IQuery;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Repository;
 
@@ -153,7 +152,7 @@ public class CTDeliveryPlanningRepository
 	{
 		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Status, X_M_Delivery_Planning.CT_STATUS_D)
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Status, CTPlanningStatus.DELIVERED)
 				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID, unprocessedSchedules())
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
 				.create()

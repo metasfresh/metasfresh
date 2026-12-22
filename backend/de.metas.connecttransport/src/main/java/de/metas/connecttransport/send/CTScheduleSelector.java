@@ -27,7 +27,6 @@ import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_Product_Category;
 import org.compiere.model.I_M_Warehouse;
-import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
@@ -185,7 +184,7 @@ public class CTScheduleSelector
 
 		final I_M_Delivery_Planning planning = currentPlannings.get(scheduleId);
 		if (planning != null
-				&& (planning.isCT_FinalSent() || X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status())))
+				&& (planning.isCT_FinalSent() || CTPlanningStatus.isDeliveredCode(planning.getCT_Status())))
 		{
 			return false;
 		}

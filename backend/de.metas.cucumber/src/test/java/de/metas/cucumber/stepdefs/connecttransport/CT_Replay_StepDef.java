@@ -4,10 +4,10 @@ import com.google.common.collect.ImmutableList;
 import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.connecttransport.model.I_CT_Send;
-import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.send.CTRunCalendar;
 import de.metas.connecttransport.send.CTSendId;
 import de.metas.connecttransport.send.CTSendService;
+import de.metas.connecttransport.send.CTSendStatus;
 import de.metas.connecttransport.send.CTShipperGateway;
 import de.metas.connecttransport.send.CTStopBuilder;
 import de.metas.connecttransport.send.CTStopJsonMapper;
@@ -634,7 +634,7 @@ public class CT_Replay_StepDef
 		assertThat(retrieveFinalSends(runDate))
 				.as("final sends of run date %s after the upload of their file was reported OK", runDate)
 				.extracting(I_CT_Send::getCT_SendStatus)
-				.containsOnly(X_CT_Send.CT_SENDSTATUS_S);
+				.containsOnly(CTSendStatus.SENT.getCode());
 	}
 
 	private List<I_CT_Send> retrieveFinalSends(final LocalDate runDate)

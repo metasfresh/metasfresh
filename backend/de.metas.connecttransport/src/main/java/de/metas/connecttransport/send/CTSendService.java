@@ -6,7 +6,6 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
-import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.deliveryplanning.DeliveryPlanningId;
@@ -33,7 +32,6 @@ import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Service;
@@ -236,7 +234,7 @@ public class CTSendService
 		leftOut.stream()
 				// not if a later send of the run keyed it meanwhile; never a delivered or finally sent planning
 				.filter(planning -> planning.getCT_Send_ID() == send.getCT_Send_ID())
-				.filter(planning -> !X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()) && !planning.isCT_FinalSent())
+				.filter(planning -> !CTPlanningStatus.isDeliveredCode(planning.getCT_Status()) && !planning.isCT_FinalSent())
 				.forEach(this::clearStop);
 		send.setCT_StopCount(stopCountInFile);
 		sendRepository.save(send);
@@ -381,13 +379,13 @@ public class CTSendService
 			// same lock order as the send and the success handling (tour instance first)
 			lockRunOf(send);
 			sendRepository.refresh(send);
-			if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
+			if (!CTSendStatus.ofCode(send.getCT_SendStatus()).isPending())
 			{
 				log.debug("CT_Send_ID={} is not pending (status={}): ignoring the error", ctSendId.getRepoId(), send.getCT_SendStatus());
 				return null;
 			}
 
-			send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_E);
+			send.setCT_SendStatus(CTSendStatus.ERROR.getCode());
 			send.setErrorMsg(errorMsg);
 			sendRepository.save(send);
 			return send;
@@ -430,13 +428,13 @@ public class CTSendService
 			// same lock order as the send transaction (tour instance first), so overlapping sends of a run cannot deadlock
 			lockRunOf(send);
 			sendRepository.refresh(send);
-			if (!X_CT_Send.CT_SENDSTATUS_P.equals(send.getCT_SendStatus()))
+			if (!CTSendStatus.ofCode(send.getCT_SendStatus()).isPending())
 			{
 				log.debug("CT_Send_ID={} is not pending (status={}): ignoring the success", ctSendId.getRepoId(), send.getCT_SendStatus());
 				return;
 			}
 
-			send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_S);
+			send.setCT_SendStatus(CTSendStatus.SENT.getCode());
 			sendRepository.save(send);
 
 			if (send.isCT_Final())
@@ -610,7 +608,7 @@ public class CTSendService
 	 * Called for a send of the run whose file has no stop of the run: one file per time slot, so the run's TOUR_NAME is not in the file, and CT
 	 * removes a missing order only if its tour is in the file. So CT keeps the orders of the last file of the run it received, i.e. of the
 	 * run's latest succeeded send before this one; if that send had stops, the dispatcher is told to remove those orders by hand (except those
-	 * CT reported delivered or cancelled). If it had none, or an empty send of the run came after it (whatever its upload status), they were
+	 * CT reported delivered). If it had none, or an empty send of the run came after it (whatever its upload status), they were
 	 * reported then: each run is reported once per time it becomes empty. An
 	 * order whose sends never reached CT (upload failed) is in no succeeded send, so it is not reported.
 	 */
@@ -627,7 +625,7 @@ public class CTSendService
 			return;
 		}
 		final ImmutableList<ShipmentScheduleId> remainingInCT = planningRepository.getPlanningsOfSnapshot(lastFileInCT).stream()
-				.filter(planning -> !X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()) && !X_M_Delivery_Planning.CT_STATUS_C.equals(planning.getCT_Status()))
+				.filter(planning -> !CTPlanningStatus.isDeliveredCode(planning.getCT_Status()))
 				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
 				.filter(Objects::nonNull)
 				.distinct()
@@ -661,7 +659,7 @@ public class CTSendService
 	/**
 	 * The file of a re-upload: the run's still open finally sent orders with what is available for delivery now (ignoring the lock) plus every
 	 * order now due for the run, deduplicated
-	 * by shipment schedule, without the orders that left this run and those CT reported delivered or cancelled.
+	 * by shipment schedule, without the orders that left this run and those CT reported delivered.
 	 */
 	private CTSelection selectForReUpload(final CTDueSend dueSend)
 	{
@@ -690,7 +688,7 @@ public class CTSendService
 			}
 		}
 
-		// the selector already skips finally sent and CT-delivered plannings and those that left this run; CT-cancelled ones are left out here
+		// the selector already skips finally sent and CT-delivered plannings and those that left this run
 		final CTSelection due = scheduleSelector.select(dueSend);
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> dueCurrentPlannings = planningEnsurer.getCurrentPlannings(
 				due.getSelected().stream().map(CTScheduleLine::getShipmentScheduleId).collect(ImmutableList.toImmutableList()));
@@ -717,7 +715,7 @@ public class CTSendService
 
 	/**
 	 * @param currentPlanning the current planning of the schedule, {@code null} if it has none
-	 * @return {@code false} if the current planning was reported delivered / cancelled by CT, or left this run (released, CT cancel / failure).
+	 * @return {@code false} if the current planning was reported delivered by CT, or left this run (released, CT cancel / failure).
 	 */
 	private static boolean isInReUpload(@Nullable final I_M_Delivery_Planning currentPlanning, final CTDueSend dueSend)
 	{
@@ -726,8 +724,7 @@ public class CTSendService
 			return true;
 		}
 
-		final String ctStatus = currentPlanning.getCT_Status();
-		if (X_M_Delivery_Planning.CT_STATUS_D.equals(ctStatus) || X_M_Delivery_Planning.CT_STATUS_C.equals(ctStatus))
+		if (CTPlanningStatus.isDeliveredCode(currentPlanning.getCT_Status()))
 		{
 			return false;
 		}
@@ -760,7 +757,7 @@ public class CTSendService
 						&& stop.getKey().equals(planning.getCT_StopKey())
 						&& runDate.equals(planning.getCT_RunDate());
 				// a delivered planning is never reset (same guard as clearDroppedStops)
-				if (sentBefore && !sameStop && !X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()))
+				if (sentBefore && !sameStop && !CTPlanningStatus.isDeliveredCode(planning.getCT_Status()))
 				{
 					planning.setCT_Status(null);
 				}
@@ -773,7 +770,7 @@ public class CTSendService
 				planning.setCT_ReEntryFromRunDate(null); // keyed again: whatever run it left before, it is in this one now
 				if (StringUtils.trimBlankToNull(planning.getCT_Status()) == null)
 				{
-					planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
+					planning.setCT_Status(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
 				}
 				planningRepository.save(planning);
 				keyedPlanningIds.add(planningId);
@@ -790,7 +787,7 @@ public class CTSendService
 	{
 		planningRepository.streamKeyedNotFinallySent(dueSend.getRunDate(), dueSend.getTourType())
 				.filter(planning -> !keyedPlanningIds.contains(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())))
-				.filter(planning -> !X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()))
+				.filter(planning -> !CTPlanningStatus.isDeliveredCode(planning.getCT_Status()))
 				.forEach(this::clearStop);
 	}
 

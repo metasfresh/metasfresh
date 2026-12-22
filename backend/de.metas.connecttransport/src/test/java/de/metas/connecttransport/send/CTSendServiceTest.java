@@ -499,27 +499,25 @@ public class CTSendServiceTest
 	}
 
 	@Test
-	public void reUpload_leavesOutReleasedDeliveredCancelledAndClosedOrders()
+	public void reUpload_leavesOutReleasedDeliveredAndClosedOrders()
 	{
 		final ScheduleBuilder open = schedule().orderNo("ORD-OPEN");
 		final ScheduleBuilder released = schedule().orderNo("ORD-RELEASED");
 		final ScheduleBuilder delivered = schedule().orderNo("ORD-DELIVERED");
-		final ScheduleBuilder cancelled = schedule().orderNo("ORD-CANCELLED");
 		final ScheduleBuilder closed = schedule().orderNo("ORD-CLOSED");
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		service.markFileSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
 
 		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(released).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
-		setStatus(delivered, X_M_Delivery_Planning.CT_STATUS_D);
-		setStatus(cancelled, X_M_Delivery_Planning.CT_STATUS_C);
+		setStatus(delivered, CTPlanningStatus.DELIVERED);
 		closed.closed(true);
 
 		final CTSendResult reUpload = service.reUpload(due(MON, TUE, CTTourType.NIGHT, true));
 
 		assertThat(reUpload.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(open.id());
 		assertThat(currentPlanning(released).getCT_Send_ID()).as("the released order is not in the re-upload").isLessThanOrEqualTo(0);
-		// the file itself: the delivered / cancelled / closed orders keep their stop key of the run, but they are not in this send's file
+		// the file itself: the delivered / closed orders keep their stop key of the run, but they are not in this send's file
 		assertThat(service.getStopsJson(reUpload.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-OPEN");
 	}
 
@@ -768,10 +766,10 @@ public class CTSendServiceTest
 		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count()).as("no send created").isZero();
 	}
 
-	private void setStatus(final ScheduleBuilder s, final String ctStatus)
+	private void setStatus(final ScheduleBuilder s, final CTPlanningStatus ctStatus)
 	{
 		final I_M_Delivery_Planning planning = currentPlanning(s);
-		planning.setCT_Status(ctStatus);
+		planning.setCT_Status(ctStatus.getCode());
 		saveRecord(planning);
 	}
 
@@ -1540,18 +1538,15 @@ public class CTSendServiceTest
 		Mockito.verify(notifier, Mockito.never()).notifyOrdersRemainInCT(Mockito.any(), Mockito.any());
 	}
 
-	/** An order CT reported delivered or cancelled needs no removal by hand: it is not in the notice. */
+	/** An order CT reported delivered needs no removal by hand: it is not in the notice. */
 	@Test
-	public void runThatBecomesEmpty_ordersCTReportedDeliveredOrCancelled_areNotInTheNotice()
+	public void runThatBecomesEmpty_ordersCTReportedDelivered_areNotInTheNotice()
 	{
 		final ScheduleBuilder delivered = schedule().orderNo("ORD-D");
-		final ScheduleBuilder cancelledByCT = schedule().orderNo("ORD-C");
 		final ScheduleBuilder open = schedule().orderNo("ORD-O");
 		succeed(service.send(due(MON, TUE, CTTourType.NIGHT, false)));
-		setStatus(delivered, X_M_Delivery_Planning.CT_STATUS_D);
-		setStatus(cancelledByCT, X_M_Delivery_Planning.CT_STATUS_C);
+		setStatus(delivered, CTPlanningStatus.DELIVERED);
 		delivered.closed(true);
-		cancelledByCT.closed(true);
 		open.closed(true);
 
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));

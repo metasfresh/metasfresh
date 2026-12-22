@@ -5,6 +5,7 @@ import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
+import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
@@ -20,7 +21,6 @@ import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.I_M_Product;
-import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -195,12 +195,12 @@ public class CTReEntryNightlyTest
 		processed.schedule.setProcessed(true);
 		saveRecord(processed.schedule);
 		final Fixture processedDelivered = sent(CTTourType.DAY, X, 4, 2);
-		processedDelivered.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		processedDelivered.planning.setCT_Status(CTPlanningStatus.DELIVERED.getCode());
 		saveRecord(processedDelivered.planning);
 		processedDelivered.schedule.setProcessed(true);
 		saveRecord(processedDelivered.schedule);
 		final Fixture openDelivered = sent(CTTourType.DAY, X, 4, 2);
-		openDelivered.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		openDelivered.planning.setCT_Status(CTPlanningStatus.DELIVERED.getCode());
 		saveRecord(openDelivered.planning);
 
 		assertThat(new CTDeliveryPlanningRepository().getFinallySentOfUnprocessedSchedules())
@@ -229,14 +229,14 @@ public class CTReEntryNightlyTest
 	public void deliveredAndOpen_notReset_butListedAsWaitingRemainder()
 	{
 		final Fixture f = sent(CTTourType.DAY, X, 4, 2);
-		f.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		f.planning.setCT_Status(CTPlanningStatus.DELIVERED.getCode());
 		saveRecord(f.planning);
 
 		service.reEnterOpenOrdersOfPastRuns(X.plusDays(3));
 
 		refresh(f.planning);
 		assertThat(f.planning.isCT_FinalSent()).isTrue();
-		assertThat(f.planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(f.planning.getCT_Status()).isEqualTo(CTPlanningStatus.DELIVERED.getCode());
 		assertThat(f.planning.getCT_StopKey()).isEqualTo("KEY-1");
 		Mockito.verify(notifier).notifyReEntered(ImmutableList.of(), ImmutableList.of("SO-1"));
 	}
@@ -245,7 +245,7 @@ public class CTReEntryNightlyTest
 	public void nightWithOnlyAWaitingRemainder_notifies_evenBeforeTheDeliveryDayIsOver()
 	{
 		final Fixture f = sent(CTTourType.NIGHT, X.plusDays(1), 4, 2);
-		f.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		f.planning.setCT_Status(CTPlanningStatus.DELIVERED.getCode());
 		saveRecord(f.planning);
 
 		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
@@ -257,7 +257,7 @@ public class CTReEntryNightlyTest
 	public void deliveredAndCompletelyShipped_isNoWaitingRemainder()
 	{
 		final Fixture f = sent(CTTourType.DAY, X, 4, 4);
-		f.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		f.planning.setCT_Status(CTPlanningStatus.DELIVERED.getCode());
 		saveRecord(f.planning);
 
 		service.reEnterOpenOrdersOfPastRuns(X.plusDays(3));
@@ -270,7 +270,7 @@ public class CTReEntryNightlyTest
 	{
 		final Fixture toReset = sent(CTTourType.DAY, X); // SO-1
 		final Fixture waiting = sent(CTTourType.DAY, X, 4, 2); // SO-2
-		waiting.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		waiting.planning.setCT_Status(CTPlanningStatus.DELIVERED.getCode());
 		saveRecord(waiting.planning);
 
 		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
@@ -327,7 +327,7 @@ public class CTReEntryNightlyTest
 			released.setCT_StopKey(null);
 			released.setCT_RunDate(null);
 			released.setCT_ReEntryFromRunDate(TimeUtil.asTimestamp(X));
-			released.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
+			released.setCT_Status(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
 			saveRecord(released);
 			return invocation.callRealMethod();
 		}).when(runLock).lockById(ArgumentMatchers.any(TourInstanceId.class));
@@ -347,7 +347,7 @@ public class CTReEntryNightlyTest
 		refresh(f.planning);
 		assertThat(f.planning.isCT_FinalSent()).isFalse();
 		assertThat(f.planning.getCT_StopKey()).isNull();
-		assertThat(f.planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
+		assertThat(f.planning.getCT_Status()).isEqualTo(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
 	}
 
 	private static void assertNotReset(final Fixture f)
@@ -394,7 +394,7 @@ public class CTReEntryNightlyTest
 		planning.setCT_StopKey(stopKey);
 		planning.setCT_DeliveryDate(deliveryDate != null ? TimeUtil.asTimestamp(deliveryDate) : null);
 		planning.setIsCT_FinalSent(finalSent);
-		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
+		planning.setCT_Status(CTPlanningStatus.PLANNED.getCode());
 		saveRecord(planning);
 		return planning;
 	}

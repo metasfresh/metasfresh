@@ -9,6 +9,7 @@ import de.metas.connecttransport.reentry.CTReEntryReason;
 import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
+import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.deliveryplanning.DeliveryPlanningService;
@@ -32,7 +33,6 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.Env;
 import org.springframework.stereotype.Service;
 
@@ -237,7 +237,7 @@ public class CTLockService
 
 		boolean isDelivered()
 		{
-			return X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status());
+			return CTPlanningStatus.isDeliveredCode(planning.getCT_Status());
 		}
 	}
 }

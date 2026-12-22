@@ -6,6 +6,7 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
+import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
@@ -20,7 +21,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
@@ -87,7 +87,7 @@ public class CTReEntryNightlyService
 		{
 			final I_M_ShipmentSchedule schedule = openSchedules.getScheduleIfOpenAndCurrent(planning);
 			if (schedule == null
-					|| X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status())
+					|| CTPlanningStatus.isDeliveredCode(planning.getCT_Status())
 					|| !isDeliveryOver(planning, today))
 			{
 				continue;

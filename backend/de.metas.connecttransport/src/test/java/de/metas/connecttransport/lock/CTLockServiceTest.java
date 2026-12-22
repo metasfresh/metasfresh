@@ -7,6 +7,7 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
+import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
@@ -31,7 +32,6 @@ import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.I_M_Product;
-import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.AfterEach;
@@ -123,14 +123,14 @@ public class CTLockServiceTest
 	public void caseI_notDelivered_resetsPlanning_unlocks_writesExactlyOneComment()
 	{
 		final I_M_ShipmentSchedule schedule = newSchedule(4, 0, true);
-		final I_M_Delivery_Planning planning = newPlanning(schedule, X_M_Delivery_Planning.CT_STATUS_P);
+		final I_M_Delivery_Planning planning = newPlanning(schedule, CTPlanningStatus.PLANNED);
 
 		service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "customer called");
 
 		refresh(planning);
 		refresh(schedule);
 		assertThat(planning.getCT_StopKey()).isNull();
-		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
+		assertThat(planning.getCT_Status()).isEqualTo(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
 		assertThat(schedule.isCT_Locked()).isFalse();
 
 		final ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
@@ -148,13 +148,13 @@ public class CTLockServiceTest
 	public void caseII_deliveredWithShippedPart_newCurrentPlanningForTheRemainder()
 	{
 		final I_M_ShipmentSchedule schedule = newSchedule(4, 2, true);
-		final I_M_Delivery_Planning delivered = newPlanning(schedule, X_M_Delivery_Planning.CT_STATUS_D);
+		final I_M_Delivery_Planning delivered = newPlanning(schedule, CTPlanningStatus.DELIVERED);
 
 		service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "remainder");
 
 		// the delivered planning stays untouched
 		refresh(delivered);
-		assertThat(delivered.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(delivered.getCT_Status()).isEqualTo(CTPlanningStatus.DELIVERED.getCode());
 		assertThat(delivered.getCT_StopKey()).isEqualTo("KEY-1");
 
 		final List<I_M_Delivery_Planning> all = plannings(schedule);
@@ -174,7 +174,7 @@ public class CTLockServiceTest
 	public void caseII_remainderLeavesTheRunOfTheDeliveredPlanning()
 	{
 		final I_M_ShipmentSchedule schedule = newSchedule(4, 2, true);
-		final I_M_Delivery_Planning delivered = newPlanning(schedule, X_M_Delivery_Planning.CT_STATUS_D);
+		final I_M_Delivery_Planning delivered = newPlanning(schedule, CTPlanningStatus.DELIVERED);
 		delivered.setCT_RunDate(TimeUtil.asTimestamp(MON));
 		saveRecord(delivered);
 
@@ -193,7 +193,7 @@ public class CTLockServiceTest
 	public void caseIII_deliveredNothingShipped_refused_nothingChanged()
 	{
 		final I_M_ShipmentSchedule schedule = newSchedule(4, 0, true);
-		final I_M_Delivery_Planning delivered = newPlanning(schedule, X_M_Delivery_Planning.CT_STATUS_D);
+		final I_M_Delivery_Planning delivered = newPlanning(schedule, CTPlanningStatus.DELIVERED);
 
 		assertThatThrownBy(() -> service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "x"))
 				.isInstanceOf(AdempiereException.class)
@@ -208,7 +208,7 @@ public class CTLockServiceTest
 	public void caseIV_shippedOnCompletedAndDraftShipment_refusedWithDraftMessage_noNewPlanning()
 	{
 		final I_M_ShipmentSchedule schedule = newSchedule(4, 2, true);
-		final I_M_Delivery_Planning delivered = newPlanning(schedule, X_M_Delivery_Planning.CT_STATUS_D);
+		final I_M_Delivery_Planning delivered = newPlanning(schedule, CTPlanningStatus.DELIVERED);
 		newAlloc(schedule, 2, true); // on a completed shipment
 		newAlloc(schedule, 2, false); // on a draft shipment
 
@@ -223,7 +223,7 @@ public class CTLockServiceTest
 	public void caseIV_isCheckedBeforeIII()
 	{
 		final I_M_ShipmentSchedule schedule = newSchedule(4, 0, true); // nothing shipped (iii) ...
-		newPlanning(schedule, X_M_Delivery_Planning.CT_STATUS_D);
+		newPlanning(schedule, CTPlanningStatus.DELIVERED);
 		newAlloc(schedule, 4, false); // ... but a draft shipment (iv)
 
 		assertThatThrownBy(() -> service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "x"))
@@ -234,9 +234,9 @@ public class CTLockServiceTest
 	public void refusalOfOneSchedule_refusesTheWholeRelease_noCommentAndNoPartialReset()
 	{
 		final I_M_ShipmentSchedule fine = newSchedule(4, 0, true);
-		final I_M_Delivery_Planning finePlanning = newPlanning(fine, X_M_Delivery_Planning.CT_STATUS_P);
+		final I_M_Delivery_Planning finePlanning = newPlanning(fine, CTPlanningStatus.PLANNED);
 		final I_M_ShipmentSchedule blocked = newSchedule(4, 0, true);
-		newPlanning(blocked, X_M_Delivery_Planning.CT_STATUS_D);
+		newPlanning(blocked, CTPlanningStatus.DELIVERED);
 
 		assertThatThrownBy(() -> service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "x"))
 				.isInstanceOf(AdempiereException.class);
@@ -251,12 +251,12 @@ public class CTLockServiceTest
 	public void deliveredWithNothingOpen_doesNothingForThatSchedule()
 	{
 		final I_M_ShipmentSchedule schedule = newSchedule(4, 4, true);
-		final I_M_Delivery_Planning delivered = newPlanning(schedule, X_M_Delivery_Planning.CT_STATUS_D);
+		final I_M_Delivery_Planning delivered = newPlanning(schedule, CTPlanningStatus.DELIVERED);
 
 		service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "x");
 
 		refresh(delivered);
-		assertThat(delivered.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(delivered.getCT_Status()).isEqualTo(CTPlanningStatus.DELIVERED.getCode());
 		assertThat(plannings(schedule)).hasSize(1);
 		Mockito.verify(commentsRepository, Mockito.never()).createCommentEntry(anyString(), any()); // nothing released, no comment
 	}
@@ -269,8 +269,8 @@ public class CTLockServiceTest
 		final I_M_ShipmentSchedule otherSchedule = newSchedule(4, 0, true);
 		otherSchedule.setC_Order_ID(other.getC_Order_ID());
 		saveRecord(otherSchedule);
-		final I_M_Delivery_Planning otherPlanning = newPlanning(otherSchedule, X_M_Delivery_Planning.CT_STATUS_P);
-		newPlanning(newSchedule(4, 0, true), X_M_Delivery_Planning.CT_STATUS_P);
+		final I_M_Delivery_Planning otherPlanning = newPlanning(otherSchedule, CTPlanningStatus.PLANNED);
+		newPlanning(newSchedule(4, 0, true), CTPlanningStatus.PLANNED);
 
 		service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "x");
 
@@ -294,7 +294,7 @@ public class CTLockServiceTest
 		final I_M_Tour_Instance mondayRun = newRun(MON);
 		final I_M_Tour_Instance tuesdayRun = newRun(MON.plusDays(1));
 		final I_M_ShipmentSchedule schedule = newSchedule(4, 0, true);
-		final I_M_Delivery_Planning planning = keyedFor(newPlanning(schedule, X_M_Delivery_Planning.CT_STATUS_P), MON);
+		final I_M_Delivery_Planning planning = keyedFor(newPlanning(schedule, CTPlanningStatus.PLANNED), MON);
 		final List<Integer> lockedTourInstanceIds = new ArrayList<>();
 		Mockito.doAnswer(invocation -> {
 			final TourInstanceId tourInstanceId = invocation.getArgument(0);
@@ -322,8 +322,8 @@ public class CTLockServiceTest
 	{
 		final I_M_Tour_Instance mondayRun = newRun(MON);
 		final I_M_Tour_Instance tuesdayRun = newRun(MON.plusDays(1));
-		keyedFor(newPlanning(newSchedule(4, 0, true), X_M_Delivery_Planning.CT_STATUS_P), MON.plusDays(1));
-		keyedFor(newPlanning(newSchedule(4, 0, true), X_M_Delivery_Planning.CT_STATUS_P), MON);
+		keyedFor(newPlanning(newSchedule(4, 0, true), CTPlanningStatus.PLANNED), MON.plusDays(1));
+		keyedFor(newPlanning(newSchedule(4, 0, true), CTPlanningStatus.PLANNED), MON);
 
 		service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "two runs");
 
@@ -384,13 +384,13 @@ public class CTLockServiceTest
 		return schedule;
 	}
 
-	private static I_M_Delivery_Planning newPlanning(final I_M_ShipmentSchedule schedule, final String ctStatus)
+	private static I_M_Delivery_Planning newPlanning(final I_M_ShipmentSchedule schedule, final CTPlanningStatus ctStatus)
 	{
 		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);
 		planning.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
 		planning.setTransportDirection(TransportDirection.Outgoing.getCode());
 		planning.setCT_StopKey("KEY-1");
-		planning.setCT_Status(ctStatus);
+		planning.setCT_Status(ctStatus.getCode());
 		saveRecord(planning);
 		return planning;
 	}
