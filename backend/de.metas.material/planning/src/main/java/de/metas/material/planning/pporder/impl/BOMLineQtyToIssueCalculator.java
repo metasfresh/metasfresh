@@ -100,7 +100,7 @@ class BOMLineQtyToIssueCalculator
 
 	private BOMLineQtyToIssue getQtyNotReplacedByVariants(@NonNull final I_PP_Order_BOMLine mainLine, @NonNull final List<I_PP_Order_BOMLine> groupLines)
 	{
-		final Quantity qtyReplaced = getQtyReplacedByVariants(mainLine, groupLines);
+		final Quantity qtyReplaced = UnroundedQtyConverter.withoutNoise(getQtyReplacedByVariants(mainLine, groupLines));
 		if (qtyReplaced.isZero())
 		{
 			return getOwnQtyToIssue(mainLine);

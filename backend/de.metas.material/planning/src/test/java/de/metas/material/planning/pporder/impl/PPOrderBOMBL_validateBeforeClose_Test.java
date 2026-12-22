@@ -2,6 +2,9 @@ package de.metas.material.planning.pporder.impl;
 
 import de.metas.business.BusinessTestHelper;
 import de.metas.product.IssuingToleranceSpec;
+import de.metas.product.ProductId;
+import de.metas.uom.CreateUOMConversionRequest;
+import de.metas.uom.UomId;
 import de.metas.util.lang.Percent;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -78,6 +81,26 @@ class PPOrderBOMBL_validateBeforeClose_Test
 		assertThatThrownBy(() -> validateBeforeClose(component))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining("CannotIssueLessThan");
+	}
+
+	/** 9 kg, 1 kg = 0.333333333333 Stk, are 2.999999999997 Stk and count as the 3 Stk of the Component. */
+	@Test
+	void allIssuedOnTheVariant_inAUOMWithPeriodicConversion()
+	{
+		final I_C_UOM uomStk = BusinessTestHelper.createUOM("Stk", 0);
+		final I_PP_Order_BOMLine component = component("0");
+		component.setC_UOM_ID(uomStk.getC_UOM_ID());
+		component.setQtyRequiered(new BigDecimal("3"));
+		InterfaceWrapperHelper.saveRecord(component);
+		final I_PP_Order_BOMLine variant = variant("9");
+		BusinessTestHelper.createUOMConversion(CreateUOMConversionRequest.builder()
+				.productId(ProductId.ofRepoId(variant.getM_Product_ID()))
+				.fromUomId(UomId.ofRepoId(uomKg.getC_UOM_ID()))
+				.toUomId(UomId.ofRepoId(uomStk.getC_UOM_ID()))
+				.fromToMultiplier(new BigDecimal("0.333333333333"))
+				.build());
+
+		assertThatCode(() -> validateBeforeClose(component)).doesNotThrowAnyException();
 	}
 
 	/** The upper bound still refers to the line's own quantity: 20.16 kg. */

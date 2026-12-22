@@ -52,8 +52,14 @@ public class UnroundedQtyConverter
 	}
 
 	@NonNull
+	public static Quantity withoutNoise(@NonNull final Quantity qty)
+	{
+		return qty.setScale(NOISE_FREE_PRECISION, RoundingMode.HALF_UP);
+	}
+
+	@NonNull
 	public static Quantity roundToUOMPrecision(@NonNull final Quantity qty, @NonNull final RoundingMode roundingMode)
 	{
-		return qty.setScale(NOISE_FREE_PRECISION, RoundingMode.HALF_UP).setScale(qty.getUOMPrecision(), roundingMode);
+		return withoutNoise(qty).setScale(qty.getUOMPrecision(), roundingMode);
 	}
 }
