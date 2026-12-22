@@ -29,7 +29,7 @@ public class CTSendSuccessListenerTest
 		notifier = Mockito.mock(CTNotifier.class);
 		listener = new CTSendSuccessListener(
 				new CTSendLookup(new CTSendRepository()),
-				new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(new CTMasterDataRepository(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder()));
+				new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(new CTMasterDataRepository(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder()));
 	}
 
 	private static I_CT_Send newPendingSend(final int pInstanceId, final boolean isFinal)

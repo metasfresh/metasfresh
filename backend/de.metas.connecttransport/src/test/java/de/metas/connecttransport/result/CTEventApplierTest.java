@@ -5,6 +5,8 @@ import de.metas.attachments.AttachmentEntryService;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.CTRunTourTestHelper;
+import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTLateChange;
@@ -773,66 +775,119 @@ public class CTEventApplierTest
 			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1));
 		}
 
-		/** A re-sent tour_assigned of a stop that was cancelled meanwhile: the planning moved on, so it is an AD_Issue only. */
+		/**
+		 * A key metasfresh issued (it is in the snapshot of a send) whose planning was re-entered by a cancel is known but no longer planned:
+		 * whatever Connect-Transport sends for it later, whatever its time, is an AD_Issue only.
+		 */
 		@Test
 		public void staleTourAssignedAfterACancel_isAnIssueOnly_noNotice()
 		{
 			runInstance();
-			sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_O);
+			final I_M_Delivery_Planning planning = issuedPlanning(KEY_1, LOCATION_1);
 			applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
 			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+			assertThat(reload(planning).getCT_StopKey()).as("the cancel cleared the key").isNull();
 			Mockito.clearInvocations(notifier);
 
 			applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
 
-			Mockito.verifyZeroInteractions(notifier);
-			assertThat(issues()).isEqualTo(1);
-			assertThat(issueSummary()).contains(KEY_1).contains("no delivery planning");
+			assertNoNoticeButOneIssue("no delivery planning");
 		}
 
 		@Test
-		public void staleTourFinishedAfterACancel_isAnIssueOnly_noNotice()
+		public void tourFinishedAfterTheCancel_isAnIssueOnly_noNotice()
 		{
 			runInstance();
-			sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_O);
+			issuedPlanning(KEY_1, LOCATION_1);
 			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
 			Mockito.clearInvocations(notifier);
 
-			applier.apply(finishedTour(KEY_1, "Z", "2026-12-01 18:33:03")); // its timestamp is older than the cancel
+			applier.apply(finishedTour(KEY_1, "Z", "2026-12-01 18:33:03", T_CANCELLED + 3_600_000L)); // the tour ends after its stop was cancelled
 
-			Mockito.verifyZeroInteractions(notifier);
-			assertThat(issues()).isEqualTo(1);
+			assertNoNoticeButOneIssue(KEY_1);
 		}
 
-		/** The late-copy recognition looks at the address of the key: a newer event of another address explains nothing. */
 		@Test
-		public void cancelWithoutPlanning_newerEventOfAnotherAddress_isStillNotified()
+		public void tourCancelledAfterTheStopCancel_isAnIssueOnly_noNotice()
 		{
-			final I_M_Delivery_Planning other = sentPlanning(KEY_2, scheduleOfOrder(LOCATION_2, "SO-2"), X_M_Delivery_Planning.CT_STATUS_P);
-			other.setCT_LastEventAt(new Timestamp(T_CANCELLED + 86_400_000L));
-			saveRecord(other);
-
+			issuedPlanning(KEY_1, LOCATION_1);
 			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+			Mockito.clearInvocations(notifier);
+
+			applier.apply(event("tour_cancelled", KEY_1, "Z", "1098", T_CANCELLED + 3_600_000L));
+
+			assertNoNoticeButOneIssue(KEY_1);
+		}
+
+		@Test
+		public void tourAssignedAgainAfterTheCancel_withALaterTime_isAnIssueOnly_noNotice()
+		{
+			runInstance();
+			issuedPlanning(KEY_1, LOCATION_1);
+			applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+			Mockito.clearInvocations(notifier);
+
+			applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_CANCELLED + 3_600_000L)); // the re-optimised tour still lists the stop
+
+			assertNoNoticeButOneIssue(KEY_1);
+		}
+
+		/** The planning was keyed for another run by a later send: the old key is known, an event for it is an issue only. */
+		@Test
+		public void eventOfTheOldKey_afterTheNextSendKeyedThePlanningAgain_isAnIssueOnly_noNotice()
+		{
+			runInstance();
+			final I_M_Delivery_Planning planning = issuedPlanning(KEY_1, LOCATION_1);
+			planning.setCT_StopKey("20261202-N-" + LOCATION_1 + "-D-0-12345");
+			planning.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE.plusDays(1)));
+			saveRecord(planning);
+
+			applier.apply(finishedTour(KEY_1, "Z", "2026-12-01 18:33:03", T_CANCELLED + 3_600_000L));
+
+			assertNoNoticeButOneIssue(KEY_1);
+		}
+
+		@Test
+		public void orderFinishedOfAKnownButUnplannedKey_isAnIssueOnly_noNotice()
+		{
+			issuedPlanning(KEY_1, LOCATION_1);
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+			Mockito.clearInvocations(notifier);
+
+			applier.apply(finished(KEY_1, "Z", "29999", T_FINISHED));
+
+			assertNoNoticeButOneIssue(KEY_1);
+		}
+
+		/** Only a key metasfresh never issued is an import error: the issued ones are of another address / run / tour type. */
+		@Test
+		public void keyNeverIssued_isNotified_evenIfOtherKeysWereIssued()
+		{
+			issuedPlanning(KEY_2, LOCATION_2); // another address, same run
+			issuedPlanning("20261130-N-" + LOCATION_1 + "-D-0-12345", LOCATION_1, RUN_DATE.minusDays(1), CTTourType.NIGHT); // same address, another run
+			issuedPlanning("20261201-T-" + LOCATION_1 + "-D-0-12345", LOCATION_1, RUN_DATE, CTTourType.DAY); // same address and run, the other tour type
+
+			applier.apply(finishedTour(KEY_1, "Z", "2026-12-01 18:33:03", T_CANCELLED + 3_600_000L));
 
 			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1));
+			assertThat(issues()).isZero();
 		}
 
 		/** The address of a schedule is its override if it has one. */
 		@Test
-		public void staleCancel_matchesTheOverrideAddressOfTheSchedule()
+		public void issuedKey_matchesTheOverrideAddressOfTheSchedule()
 		{
 			final I_M_ShipmentSchedule schedule = scheduleOfOrder(LOCATION_2, "SO-2");
 			schedule.setC_BPartner_Override_ID(1000001);
 			schedule.setC_BP_Location_Override_ID(LOCATION_1);
 			saveRecord(schedule);
 			final I_M_Delivery_Planning planning = sentPlanning(KEY_2, schedule, X_M_Delivery_Planning.CT_STATUS_P);
-			planning.setCT_LastEventAt(new Timestamp(T_CANCELLED + 86_400_000L));
-			saveRecord(planning);
+			issuedInSend(planning, RUN_DATE, CTTourType.NIGHT);
 
-			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED)); // the key of the address of the override: no planning carries it any more
 
-			Mockito.verifyZeroInteractions(notifier);
-			assertThat(issues()).isEqualTo(1);
+			assertNoNoticeButOneIssue(KEY_1);
 		}
 
 		/**
@@ -842,7 +897,7 @@ public class CTEventApplierTest
 		@Test
 		public void veryLateCopyOfAnOldCancel_isAnIssueOnly_noNotice()
 		{
-			final I_M_Delivery_Planning planning = sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_P);
+			final I_M_Delivery_Planning planning = issuedPlanning(KEY_1, LOCATION_1);
 			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
 			refresh(planning);
 			planning.setCT_LastEventAt(new Timestamp(T_CANCELLED + 86_400_000L)); // a newer event of the next run
@@ -852,9 +907,14 @@ public class CTEventApplierTest
 
 			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
 
+			assertNoNoticeButOneIssue(KEY_1);
+		}
+
+		private void assertNoNoticeButOneIssue(final String expectedInSummary)
+		{
 			Mockito.verifyZeroInteractions(notifier);
 			assertThat(issues()).isEqualTo(1);
-			assertThat(issueSummary()).contains(KEY_1);
+			assertThat(issueSummary()).contains(expectedInSummary);
 		}
 	}
 
@@ -1357,8 +1417,13 @@ public class CTEventApplierTest
 	/** {@code tour_finished} as in the 1.9 example: the name of the tour at the finish, the actual start. */
 	private static JsonCTEvent finishedTour(final String key, final String side, final String tourStart)
 	{
+		return finishedTour(key, side, tourStart, T_TOUR_FINISHED);
+	}
+
+	private static JsonCTEvent finishedTour(final String key, final String side, final String tourStart, final long timestamp)
+	{
 		return JsonCTEvent.builder()
-				.eventType("tour_finished").eventTimestamp(T_TOUR_FINISHED).orderKey(key).side(side).tourRef(TOUR_FINISHED_NAME).tourStart(tourStart)
+				.eventType("tour_finished").eventTimestamp(timestamp).orderKey(key).side(side).tourRef(TOUR_FINISHED_NAME).tourStart(tourStart)
 				.resultCode("3099").etaArrived("").etaDone("").resultText("").pdfFileName("")
 				.build();
 	}
@@ -1417,6 +1482,39 @@ public class CTEventApplierTest
 		schedule.setC_Order_ID(order.getC_Order_ID());
 		saveRecord(schedule);
 		return schedule;
+	}
+
+	/** A planning that a send put into its file: its key is one metasfresh issued (the snapshot of the send names it). */
+	private static I_M_Delivery_Planning issuedPlanning(final String key, final int locationId)
+	{
+		return issuedPlanning(key, locationId, RUN_DATE, CTTourType.NIGHT);
+	}
+
+	private static I_M_Delivery_Planning issuedPlanning(final String key, final int locationId, final LocalDate runDate, final CTTourType tourType)
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(key, scheduleOfOrder(locationId, "SO-" + locationId), X_M_Delivery_Planning.CT_STATUS_P);
+		planning.setCT_RunDate(TimeUtil.asTimestamp(runDate));
+		saveRecord(planning);
+		issuedInSend(planning, runDate, tourType);
+		return planning;
+	}
+
+	private static void issuedInSend(final I_M_Delivery_Planning planning, final LocalDate runDate, final CTTourType tourType)
+	{
+		final I_CT_Send send = newInstance(I_CT_Send.class);
+		send.setCT_RunDate(TimeUtil.asTimestamp(runDate));
+		send.setCT_TourType(tourType.getCode());
+		saveRecord(send);
+		final I_CT_Send_Planning snapshotLine = newInstance(I_CT_Send_Planning.class);
+		snapshotLine.setCT_Send_ID(send.getCT_Send_ID());
+		snapshotLine.setM_Delivery_Planning_ID(planning.getM_Delivery_Planning_ID());
+		saveRecord(snapshotLine);
+	}
+
+	private static I_M_Delivery_Planning reload(final I_M_Delivery_Planning planning)
+	{
+		refresh(planning);
+		return planning;
 	}
 
 	private static void pickingStarted(final I_M_Delivery_Planning planning)

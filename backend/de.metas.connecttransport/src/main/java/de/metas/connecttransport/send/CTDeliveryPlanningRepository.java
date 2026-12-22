@@ -14,7 +14,6 @@ import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
 import de.metas.util.Services;
 import lombok.NonNull;
-import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.ad.dao.ICompositeQueryFilter;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.impl.UpperCaseQueryFilterModifier;
@@ -100,11 +99,11 @@ public class CTDeliveryPlanningRepository
 	}
 
 	/**
-	 * One query: is there an active planning at the address (the effective delivery location of its shipment schedule) whose last applied Connect-Transport
-	 * event is not older than {@code eventAt}? Then an event of that time for the address is stale or re-sent: the stop has moved on since.
-	 * The range on {@code CT_LastEventAt} is served by the partial index {@code M_Delivery_Planning_CT_LastEventAt}; the schedules are a sub-select (semi-join) on their primary key.
+	 * Did metasfresh issue a stop key for the run and the address? Yes if the snapshot of a send of that run (run date, tour type; any status) holds a planning
+	 * whose shipment schedule is at the address (its effective delivery location). The snapshot ({@code CT_Send_Planning}) outlives the key on the planning,
+	 * which a re-entry or a re-keying clears. One query, no entity loads.
 	 */
-	public boolean existsWithEventNotBefore(@NonNull final Timestamp eventAt, final int bpartnerLocationRepoId)
+	public boolean existsInSendOfRunAtAddress(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType, final int bpartnerLocationRepoId)
 	{
 		final ICompositeQueryFilter<I_M_ShipmentSchedule> noOverrideAtTheAddress = queryBL.createCompositeQueryFilter(I_M_ShipmentSchedule.class)
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_BP_Location_Override_ID, null)
@@ -116,10 +115,18 @@ public class CTDeliveryPlanningRepository
 		final IQuery<I_M_ShipmentSchedule> schedulesAtTheAddress = queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
 				.filter(overrideOrNoOverrideAtTheAddress)
 				.create();
-		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+
+		final IQuery<I_CT_Send> sendsOfTheRun = queryBL.createQueryBuilder(I_CT_Send.class)
 				.addOnlyActiveRecordsFilter()
-				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_LastEventAt) // also the predicate of the partial index
-				.addCompareFilter(I_M_Delivery_Planning.COLUMNNAME_CT_LastEventAt, CompareQueryFilter.Operator.GREATER_OR_EQUAL, eventAt)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType.getCode())
+				.create();
+		final IQuery<I_CT_Send_Planning> snapshotsOfTheRun = queryBL.createQueryBuilder(I_CT_Send_Planning.class)
+				.addInSubQueryFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, I_CT_Send.COLUMNNAME_CT_Send_ID, sendsOfTheRun)
+				.create();
+
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID, I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, snapshotsOfTheRun)
 				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID, schedulesAtTheAddress)
 				.create()
 				.anyMatch();

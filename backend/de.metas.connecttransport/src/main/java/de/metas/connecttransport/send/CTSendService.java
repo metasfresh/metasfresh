@@ -10,7 +10,6 @@ import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.deliveryplanning.DeliveryPlanningId;
-import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.IMsgBL;
 import de.metas.lock.api.ILock;
@@ -103,26 +102,6 @@ public class CTSendService
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 	@NonNull private final CTPickingStartedChecker pickingStartedChecker;
 	@NonNull private final CTStopBuilder stopBuilder;
-
-	/** Builds the picking-started check from the picking job repository (the construction the unit tests use). */
-	CTSendService(
-			@NonNull final CTScheduleSelector scheduleSelector,
-			@NonNull final CTPlanningEnsurer planningEnsurer,
-			@NonNull final CTExportInvoker exportInvoker,
-			@NonNull final CTNotifier notifier,
-			@NonNull final CTStopJsonMapper stopJsonMapper,
-			@NonNull final CTFinalSends finalSends,
-			@NonNull final CTTourInstanceRepository tourInstanceRepository,
-			@NonNull final CTRunLock runLock,
-			@NonNull final CTMasterDataRepository masterDataRepository,
-			@NonNull final CTSendRepository sendRepository,
-			@NonNull final CTDeliveryPlanningRepository planningRepository,
-			@NonNull final PickingJobRepository pickingJobRepository,
-			@NonNull final CTStopBuilder stopBuilder)
-	{
-		this(scheduleSelector, planningEnsurer, exportInvoker, notifier, stopJsonMapper, finalSends, tourInstanceRepository, runLock, masterDataRepository, sendRepository,
-				planningRepository, new CTPickingStartedChecker(pickingJobRepository), stopBuilder);
-	}
 
 	/** Sends the given run in an upload file of its own (send final now, tests). */
 	public CTSendResult send(@NonNull final CTDueSend dueSend)

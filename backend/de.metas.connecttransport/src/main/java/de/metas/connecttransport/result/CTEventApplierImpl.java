@@ -304,7 +304,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			{
 				return; // the same cancel again (a duplicate file, or the other row of the stop): the planning already left the run
 			}
-			reportNoPlanning(eventType, stopKey, keyParts, eventAt);
+			reportNoPlanning(eventType, stopKey, keyParts);
 			return;
 		}
 
@@ -454,7 +454,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			final List<I_M_Delivery_Planning> plannings = readPlanningsUnderRunLock(keyParts, stopKey);
 			if (plannings.isEmpty())
 			{
-				reportNoPlanning(EVENT_TYPE_TOUR_ASSIGNED, stopKey, keyParts, eventAt);
+				reportNoPlanning(EVENT_TYPE_TOUR_ASSIGNED, stopKey, keyParts);
 				return;
 			}
 			final I_M_Tour_Instance tourInstance = getRunTourInstanceOrNull(keyParts);
@@ -605,7 +605,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			final List<I_M_Delivery_Planning> plannings = readPlanningsUnderRunLock(keyParts, stopKey);
 			if (plannings.isEmpty())
 			{
-				reportNoPlanning(EVENT_TYPE_TOUR_FINISHED, stopKey, keyParts, new Timestamp(event.getEventTimestamp()));
+				reportNoPlanning(EVENT_TYPE_TOUR_FINISHED, stopKey, keyParts);
 				return;
 			}
 
@@ -814,22 +814,14 @@ public class CTEventApplierImpl implements CTEventApplier
 		orderNos.forEach(orderNo -> notifier.notifyAfterPickingStarted(orderNo, change, detail));
 	}
 
-	/**
-	 * An event whose stop is not found, while a planning at the address of the key already has an event that is not older: the planning was re-entered
-	 * (cancel) or has moved on, so this is a stale or re-sent copy. It is only an {@code AD_Issue}, not an import error for the dispatcher.
-	 */
-	private boolean isStaleOrResent(final CTStopKey.Parts keyParts, final Timestamp eventAt)
-	{
-		return planningRepository.existsWithEventNotBefore(eventAt, keyParts.getBpartnerLocationRepoId());
-	}
-
-	/** An own key without a planning: a genuine import error for the dispatcher, unless the event is stale or re-sent (then an issue only). */
-	private void reportNoPlanning(final String eventType, final String stopKey, final CTStopKey.Parts keyParts, final Timestamp eventAt)
+	/** An own key without a planning: an import error for the dispatcher only if metasfresh never issued the key; else an issue only. */
+	private void reportNoPlanning(final String eventType, final String stopKey, final CTStopKey.Parts keyParts)
 	{
 		final String text = "event " + eventType + " for stop " + stopKey + " has no delivery planning";
-		if (isStaleOrResent(keyParts, eventAt))
+		// a key that a send issued stays known after a re-entry or re-keying cleared it from the planning: the event is late, not unknown
+		if (planningRepository.existsInSendOfRunAtAddress(keyParts.getRunDate(), keyParts.getTourType(), keyParts.getBpartnerLocationRepoId()))
 		{
-			reportIssue(text + " (a newer event of the address was applied: a stale or re-sent event)");
+			reportIssue(text + " (the key was issued by an earlier send, the stop is no longer planned under it)");
 			return;
 		}
 		notifier.notifyImportError(text);
