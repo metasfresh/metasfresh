@@ -10,10 +10,10 @@ import de.metas.attachments.AttachmentEntryCreateRequest;
 import de.metas.attachments.AttachmentEntryId;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.attachments.AttachmentTags;
+import de.metas.bpartner.service.IBPartnerOrgBL;
 import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTRunLock;
-import de.metas.bpartner.service.IBPartnerOrgBL;
 import de.metas.document.engine.IDocument;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.IMsgBL;
@@ -23,7 +23,6 @@ import de.metas.inout.InOutId;
 import de.metas.inout.InOutLineId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleAllocDAO;
-import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule_QtyPicked;
 import de.metas.organization.IOrgDAO;
 import de.metas.organization.OrgId;
@@ -115,7 +114,7 @@ public class CTShipmentAttachmentService
 	}
 
 	@VisibleForTesting
-	public CTShipmentAttachmentService(
+	CTShipmentAttachmentService(
 			@NonNull final AttachmentEntryService attachmentEntryService,
 			@NonNull final CTPodAttachments stopAttachments,
 			@NonNull final CTDeliveryPlanningRepository planningRepository,

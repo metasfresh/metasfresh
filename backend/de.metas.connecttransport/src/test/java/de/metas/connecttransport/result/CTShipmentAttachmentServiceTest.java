@@ -13,11 +13,13 @@ import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.i18n.Language;
 import de.metas.inout.InOutId;
 import de.metas.util.Services;
+import org.adempiere.ad.trx.api.DeadlockRetryPolicy;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.ad.trx.api.impl.MockedTrx;
 import org.adempiere.ad.trx.api.impl.MockedTrxManager;
 import org.adempiere.ad.trx.api.OnTrxMissingPolicy;
 import org.adempiere.ad.wrapper.POJOLookupMap;
+import org.adempiere.exceptions.DBDeadLockDetectedException;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_AD_Issue;
 import org.compiere.model.I_M_Delivery_Planning;
@@ -30,8 +32,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -640,6 +644,39 @@ public class CTShipmentAttachmentServiceTest
 	public void linkToCompletedShipment_failure_isThrown()
 	{
 		assertThatThrownBy(() -> service.linkToCompletedShipment(InOutId.ofRepoId(999999))).isInstanceOf(RuntimeException.class);
+	}
+
+	/**
+	 * The link locks the runs of all the stops the shipment belongs to, so it can deadlock with another writer that locks several runs: the whole link
+	 * is run again, each attempt in a transaction of its own.
+	 */
+	@Test
+	public void linkToCompletedShipment_retriesOnDeadlock()
+	{
+		final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
+		attachPod(planning);
+		final I_M_InOut shipment = completedShipment(RUN_DATE);
+		carry(shipment, planning);
+		final CTRunLock runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
+		final ITrxManager trxManager = Services.get(ITrxManager.class);
+		final List<String> trxNamesOfReads = new ArrayList<>();
+		Mockito.doAnswer(invocation -> {
+					trxNamesOfReads.add(trxManager.getThreadInheritedTrxName());
+					if (trxNamesOfReads.size() == 1)
+					{
+						throw new DBDeadLockDetectedException(new SQLException("deadlock detected", "40P01"), null);
+					}
+					return invocation.callRealMethod();
+				})
+				.when(runLock).readUnderRunLocks(Mockito.any(), Mockito.any());
+		final CTShipmentAttachmentService retryingService = new CTShipmentAttachmentService(
+				attachmentService, podAttachments, new CTDeliveryPlanningRepository(), runLock, new CTIssueReporter(), DeadlockRetryPolicy.builder().backoffMillis(0).build());
+
+		retryingService.linkToCompletedShipment(InOutId.ofRepoId(shipment.getM_InOut_ID()));
+
+		assertThat(attachmentService.getByReferencedRecord(shipment)).extracting(AttachmentEntry::getFilename).containsExactly(PDF_1);
+		assertThat(trxNamesOfReads).hasSize(2).doesNotContainNull();
+		assertThat(trxNamesOfReads.get(1)).as("a deadlocked transaction is not reused").isNotEqualTo(trxNamesOfReads.get(0));
 	}
 
 	// ------------------------------------------------------------------ helpers
