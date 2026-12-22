@@ -98,6 +98,7 @@ Feature: EDI INVOIC export via postgREST
       "Invoice_Currency_Code": "EUR",
       "Invoice_GrandTotal": 5.95,
       "Invoice_TotalLines": 5.0,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 0.95,
       "Invoice_TotalVATBaseAmt": 5.0,
       "Invoice_SurchargeAmt": 0.0,
@@ -140,6 +141,7 @@ Feature: EDI INVOIC export via postgREST
           "Discount_Amt": 0.0
         }
       ],
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -155,8 +157,9 @@ Feature: EDI INVOIC export via postgREST
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 5.0,
+          "PricePerUnit_BeforeDiscount": 5.0,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": null,
           "NetAmt": 5.0,
           "Tax_Percent": 19.0,
@@ -192,6 +195,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
   @Id:S0467_020
   @from:cucumber
@@ -247,6 +253,7 @@ Feature: EDI INVOIC export via postgREST
       "Invoice_ID": @salesInvoiceS0467_020_ID@,
       "Order_IsPOReferenceBuyerOrderNo": false,
       "Invoice_DocumentNo": "S0467_020",
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -262,6 +269,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
   @Id:S0467_030
   @from:cucumber
@@ -319,6 +329,7 @@ Feature: EDI INVOIC export via postgREST
     {
       "Invoice_ID": @salesInvoiceS0467_030_ID@,
       "Invoice_DocumentNo": "S0467_030",
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -334,6 +345,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
   @from:cucumber
 @allure.label.epic:E0292_EDI
@@ -437,6 +451,7 @@ Feature: EDI INVOIC export via postgREST
       "Invoice_Currency_Code": "EUR",
       "Invoice_GrandTotal": 5.95,
       "Invoice_TotalLines": 5.0,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 0.95,
       "Invoice_TotalVATBaseAmt": 5.0,
       "Invoice_SurchargeAmt": 0.0,
@@ -555,6 +570,7 @@ Feature: EDI INVOIC export via postgREST
           "Discount_Amt": 0.0
         }
       ],
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -569,8 +585,9 @@ Feature: EDI INVOIC export via postgREST
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 5.0,
+          "PricePerUnit_BeforeDiscount": 5.0,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": "Nominal",
           "NetAmt": 5.0,
           "Tax_Percent": 19.0,
@@ -606,6 +623,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
   @from:cucumber
 @allure.label.epic:E0292_EDI
@@ -688,6 +708,7 @@ Feature: EDI INVOIC export via postgREST
     {
       "Invoice_ID": @pkgInvoice_ID@,
       "Order_IsPOReferenceBuyerOrderNo": false,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -720,6 +741,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
   @Id:S31499_010
   @from:cucumber
 @allure.label.epic:E0292_EDI
@@ -781,6 +805,7 @@ Feature: EDI INVOIC export via postgREST
       "Invoice_ID": @salesInvoiceS31499_010_ID@,
       "Order_IsPOReferenceBuyerOrderNo": false,
       "Invoice_DocumentNo": "S31499_010",
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -796,6 +821,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
   @Id:S31499_020
   @from:cucumber
@@ -857,6 +885,7 @@ Feature: EDI INVOIC export via postgREST
       "Invoice_ID": @salesInvoiceS31499_020_ID@,
       "Order_IsPOReferenceBuyerOrderNo": false,
       "Invoice_DocumentNo": "S31499_020",
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -872,6 +901,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
   @Id:S32406_010
   @from:cucumber
@@ -931,11 +963,15 @@ Feature: EDI INVOIC export via postgREST
       "Invoice_DocumentNo": "S32406_010",
       "DocType_Base": "ARC",
       "Invoice_Date": "2025-05-01T00:00:00",
-      "Order_Date": "2025-05-01T00:00:00"
+      "Order_Date": "2025-05-01T00:00:00",
+      "AllowancesAndCharges": []
     }
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -1038,8 +1074,10 @@ Feature: EDI INVOIC export via postgREST
     {
       "Invoice_ID": @inv_ID@,
       "Invoice_TotalLines": 437.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 36.93,
       "Invoice_GrandTotal": 474.43,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -1131,6 +1169,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -1227,8 +1268,10 @@ Feature: EDI INVOIC export via postgREST
     {
       "Invoice_ID": @inv_ID@,
       "Invoice_TotalLines": 608.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 51.6,
       "Invoice_GrandTotal": 660.1,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -1292,6 +1335,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -1394,8 +1440,10 @@ Feature: EDI INVOIC export via postgREST
     {
       "Invoice_ID": @inv_ID@,
       "Invoice_TotalLines": 385.0,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 26.95,
       "Invoice_GrandTotal": 411.95,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -1485,6 +1533,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -1580,8 +1631,10 @@ Feature: EDI INVOIC export via postgREST
     {
       "Invoice_ID": @inv_ID@,
       "Invoice_TotalLines": 533.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 37.35,
       "Invoice_GrandTotal": 570.85,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -1644,6 +1697,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -1770,6 +1826,7 @@ Feature: EDI INVOIC export via postgREST
     {
       "Invoice_ID": @salesInvoice_S33256_010_ID@,
       "Invoice_DocumentNo": "S33256_010",
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -1785,6 +1842,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ############################################################
@@ -1848,6 +1908,7 @@ Feature: EDI INVOIC export via postgREST
     {
       "Invoice_ID": @salesInvoice_S33268_010_ID@,
       "Invoice_DocumentNo": "S33268_010",
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -1862,6 +1923,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ############################################################
@@ -1925,6 +1989,7 @@ Feature: EDI INVOIC export via postgREST
     {
       "Invoice_ID": @salesInvoice_S33268_020_ID@,
       "Invoice_DocumentNo": "S33268_020",
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -1939,6 +2004,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -2002,6 +2070,7 @@ Feature: EDI INVOIC export via postgREST
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "S27050_TC1d_a",
       "Shipment_DocumentNo": null,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 187,
@@ -2022,6 +2091,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
 # ############################################################################################################################################
@@ -2150,6 +2222,7 @@ Feature: EDI INVOIC export via postgREST
       "Order_IsPOReferenceBuyerOrderNo": true,
       "Invoice_PaymentReference": "@invoiceReference@",
       "Order_POReference": "0021234567",
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Order_POReference": "0021234567",
@@ -2160,6 +2233,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
     Examples:
       | key     | dataSource                | header                | gln           |
@@ -2239,6 +2315,7 @@ Feature: EDI INVOIC export via postgREST
       "Order_IsPOReferenceBuyerOrderNo": false,
       "Invoice_PaymentReference": null,
       "Order_POReference": "REF-ESR-OFF",
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Order_POReference": "REF-ESR-OFF",
@@ -2249,6 +2326,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
 # ############################################################################################################################################
@@ -2368,6 +2448,7 @@ Feature: EDI INVOIC export via postgREST
     {
       "Invoice_ID": @invoice_ID@,
       "Order_IsPOReferenceBuyerOrderNo": false,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Order_POReference": "0029999993",
@@ -2378,6 +2459,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
 # ############################################################################################################################################
@@ -2495,6 +2579,7 @@ Feature: EDI INVOIC export via postgREST
       "Invoice_ID": @invoice_ID@,
       "Order_IsPOReferenceBuyerOrderNo": false,
       "Order_POReference": "INVOICE-REF",
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Order_POReference": "0021234569",
@@ -2505,6 +2590,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
 # ############################################################################################################################################
@@ -2636,6 +2724,7 @@ Feature: EDI INVOIC export via postgREST
       "Invoice_ID": @invoice_ID@,
       "Order_POReference": null,
       "Order_IsPOReferenceBuyerOrderNo": false,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Order_POReference": "0021234570",
@@ -2650,6 +2739,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
 # ############################################################################################################################################
@@ -2754,6 +2846,7 @@ Feature: EDI INVOIC export via postgREST
     {
       "Invoice_ID": @invoice_ID@,
       "Order_IsPOReferenceBuyerOrderNo": false,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Order_POReference": "INVOICE-REF",
@@ -2768,6 +2861,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
 # ############################################################################################################################################
@@ -2846,6 +2942,7 @@ Feature: EDI INVOIC export via postgREST
     {
       "Invoice_ID": @invoice_ID@,
       "Order_IsPOReferenceBuyerOrderNo": false,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Order_POReference": "INVOICE-REF",
@@ -2856,6 +2953,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
 # ############################################################################################################################################
@@ -2918,6 +3018,7 @@ Feature: EDI INVOIC export via postgREST
       "Invoice_ID": @invoice_ID@,
       "Order_IsPOReferenceBuyerOrderNo": false,
       "Invoice_PaymentReference": "@invoiceReference@",
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Order_POReference": null,
@@ -2928,6 +3029,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
 # ############################################################################################################################################
@@ -2988,6 +3092,7 @@ Feature: EDI INVOIC export via postgREST
       "Order_IsPOReferenceBuyerOrderNo": false,
       "DocType_Base": "ARC",
       "Invoice_PaymentReference": null,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Order_POReference": null,
@@ -2998,6 +3103,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
 # ############################################################################################################################################
@@ -3115,6 +3223,7 @@ Feature: EDI INVOIC export via postgREST
       "Order_IsPOReferenceBuyerOrderNo": true,
       "Version": "0.3",
       "Order_POReference": "0021234567",
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Order_POReference": "0021234567",
@@ -3125,6 +3234,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
 
@@ -3243,6 +3355,7 @@ Feature: EDI INVOIC export via postgREST
       "Invoice_ID": @invoice_ID@,
       "Version": "0.3",
       "Order_POReference": "0021234567",
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "ORDERS_Line": null,
@@ -3253,6 +3366,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 # ############################################################################################################################################
 # ############################################################################################################################################
@@ -3386,6 +3502,7 @@ Feature: EDI INVOIC export via postgREST
       "Invoice_ID": @invoice_ID@,
       "Order_POReference": "0021234570",
       "Order_IsPOReferenceBuyerOrderNo": true,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Order_POReference": "0021234570",
@@ -3400,6 +3517,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
 # ############################################################################################################################################
@@ -3523,6 +3643,7 @@ Feature: EDI INVOIC export via postgREST
       "Invoice_ID": @invoice_ID@,
       "Order_POReference": "REF-A",
       "Order_IsPOReferenceBuyerOrderNo": true,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Order_POReference": "REF-A",
@@ -3541,6 +3662,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
 # ############################################################################################################################################
@@ -3640,6 +3764,7 @@ Feature: EDI INVOIC export via postgREST
       "Invoice_ID": @invoice_ID@,
       "Order_POReference": "REF-A",
       "Order_IsPOReferenceBuyerOrderNo": false,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Order_POReference": "REF-A",
@@ -3654,6 +3779,9 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
 # ############################################################################################################################################
@@ -3788,6 +3916,7 @@ Feature: EDI INVOIC export via postgREST
       "Invoice_ID": @invoice_ID@,
       "Order_POReference": "0021234570",
       "Order_IsPOReferenceBuyerOrderNo": false,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Order_POReference": "0021234570",
@@ -3802,3 +3931,6 @@ Feature: EDI INVOIC export via postgREST
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys

@@ -250,6 +250,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_Currency_Code": "EUR",
       "Invoice_GrandTotal": 474.43,
       "Invoice_TotalLines": 437.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 36.93,
       "Invoice_TotalVATBaseAmt": 437.5,
       "Invoice_SurchargeAmt": 0.0,
@@ -376,6 +377,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Discount_Amt": 0.0
         }
       ],
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -390,8 +392,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1,
+          "PricePerUnit_BeforeDiscount": 1,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": "Nominal",
           "NetAmt": 220,
           "Tax_Percent": 7,
@@ -422,8 +425,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1,
+          "PricePerUnit_BeforeDiscount": 1,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": "Nominal",
           "NetAmt": 165,
           "Tax_Percent": 7,
@@ -453,8 +457,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1.5,
+          "PricePerUnit_BeforeDiscount": 1.5,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": null,
           "NetAmt": 22.5,
           "Tax_Percent": 19,
@@ -486,8 +491,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1.5,
+          "PricePerUnit_BeforeDiscount": 1.5,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": null,
           "NetAmt": 30.0,
           "Tax_Percent": 19,
@@ -535,6 +541,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
     And the INVOIC JSON response lists its Lines in this Invoice_Line order:
       | Invoice_Line |
       | 10           |
@@ -1670,6 +1679,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_Currency_Code": "EUR",
       "Invoice_GrandTotal": 2591.62,
       "Invoice_TotalLines": 2399.2,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 192.42,
       "Invoice_TotalVATBaseAmt": 2399.2,
       "Invoice_SurchargeAmt": 0.0,
@@ -1796,6 +1806,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Discount_Amt": 0.0
         }
       ],
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_Line": 10,
@@ -1810,8 +1821,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1.4,
+          "PricePerUnit_BeforeDiscount": 1.4,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": "Nominal",
           "NetAmt": 1355.2,
           "Tax_Percent": 7,
@@ -1842,8 +1854,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1.5,
+          "PricePerUnit_BeforeDiscount": 1.5,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": "Nominal",
           "NetAmt": 720.0,
           "Tax_Percent": 7,
@@ -1874,8 +1887,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1,
+          "PricePerUnit_BeforeDiscount": 1,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": "Nominal",
           "NetAmt": 120,
           "Tax_Percent": 7,
@@ -1905,8 +1919,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 0,
+          "PricePerUnit_BeforeDiscount": 0,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": null,
           "NetAmt": 0,
           "Tax_Percent": 19,
@@ -1938,8 +1953,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Order_QtyInvoiced_UOM": "PCE",
           "Currency_Code": "EUR",
           "PricePerUnit": 1.5,
+          "PricePerUnit_BeforeDiscount": 1.5,
           "PriceUOM": "PCE",
-          "Discount_Amt": 0,
+          "Discount_Percent": 0,
           "QtyBasedOn": null,
           "NetAmt": 204.0,
           "Tax_Percent": 19,
@@ -1987,6 +2003,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
     And the INVOIC JSON response lists its Lines in this Invoice_Line order:
       | Invoice_Line |
       | 10           |
@@ -2099,7 +2118,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 330,
@@ -2142,6 +2163,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
   # ################################################################################################
   # ################################################################################################
@@ -2251,7 +2275,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 319.0,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 22.33,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 220,
@@ -2294,6 +2320,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -2419,7 +2448,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 110,
@@ -2470,6 +2501,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -2599,7 +2633,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 110,
@@ -2652,6 +2688,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -2785,7 +2824,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 330,
@@ -2826,6 +2867,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
 
@@ -2955,7 +2999,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 110,
@@ -3006,6 +3052,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -3140,7 +3189,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 220,
@@ -3191,6 +3242,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -3314,6 +3368,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 330,
@@ -3328,6 +3383,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -3445,6 +3503,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 330,
@@ -3459,6 +3518,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -3560,6 +3622,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 330,
@@ -3574,6 +3637,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -3674,6 +3740,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   "metasfresh_INVOIC": [
     {
       "Invoice_ID": @invoice_ID@,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 330,
@@ -3688,6 +3755,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -3823,7 +3893,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @reversalInvoiceID@,
       "Invoice_DocumentNo": "@reversalDocNo@",
       "Invoice_TotalLines": -478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": -33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": -110,
@@ -3874,6 +3946,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
 
 
   # ################################################################################################
@@ -3980,7 +4055,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
       "Invoice_ID": @invoice_ID@,
       "Invoice_DocumentNo": "@invoiceDocNo@",
       "Invoice_TotalLines": 478.5,
+      "Invoice_TotalAllowancesCharges": 0,
       "Invoice_TotalVAT": 33.5,
+      "AllowancesAndCharges": [],
       "Lines": [
         {
           "Invoice_QtyInvoiced": 330,
@@ -4023,3 +4100,6 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
   ]
 }
     """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
