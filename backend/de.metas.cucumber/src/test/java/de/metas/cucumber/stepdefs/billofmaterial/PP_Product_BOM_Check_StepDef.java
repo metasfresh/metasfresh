@@ -222,6 +222,25 @@ public class PP_Product_BOM_Check_StepDef
 	}
 
 	/**
+	 * Checks that the process ended with an error whose error code (the {@code AD_Message.ErrorCode}, else the {@code AD_Message.Value}) is the given one.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * Then the PP_Product_BOM_Check result is an error with code RECEIVE_AS_ISSUED_NO_UOM_CONVERSION
+	 * </pre>
+	 */
+	@Then("^the PP_Product_BOM_Check result is an error with code (.*)$")
+	public void result_is_error_with_code(@NonNull final String expectedErrorCode)
+	{
+		final ProcessExecutionResult processResult = getResult();
+		assertThat(processResult.isError()).as("PP_Product_BOM_Check ended with an error, summary=%s", processResult.getSummary()).isTrue();
+		assertThat(AdempiereException.extractErrorCodeOrNull(processResult.getThrowable()))
+				.as("error code of %s", processResult.getThrowable())
+				.isEqualTo(expectedErrorCode);
+	}
+
+	/**
 	 * Checks the process log (AD_PInstance_Log): per row one log line that names the product (Value and Name) and contains the reason
 	 * (the given AD_Message, translated, for the product).
 	 *

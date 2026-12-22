@@ -9,7 +9,8 @@ import { MaterialReceiptLineScreen } from '../../utils/screens/manufacturing/rec
 
 // A rework co-product line (negative quantity, kg) is received by hand in the mobile manufacturing job, and the job is finished.
 // What the finish books depends on the received rework quantity and on whether the finished good already has a current cost:
-// the cost difference distribution only runs when the finished good has a residual to distribute.
+// the cost difference distribution (cost collector type CostDifferenceDistribution) is created when the finished good or the rework has a cost remainder
+// (an amount in CHF, no quantity) that is not 0.
 
 // production costing method is MovingAverageInvoice
 const COSTING_METHOD_MOVING_AVERAGE_INVOICE = 'M';
@@ -140,7 +141,7 @@ const runFlow = async ({ fgCost, reworkKg, expectation }) => {
     });
     await test.step('Check the cost collectors, the WIP account and the current costs', async () => {
         await Backend.expect({
-            title: 'Finished: the rework is booked as a mix variance, the cost difference is distributed only when the finished good has a residual',
+            title: 'Finished: the rework is booked as a mix variance, the cost difference is distributed when the finished good or the rework has a cost remainder',
             manufacturings: {
                 [jobId]: {
                     waitUntilPostedSeconds: 60,
@@ -203,7 +204,7 @@ test('reworkCoProduct_finishedGoodWithCurrentCost_noDistribution', async ({ page
     allure.story('Rework received by hand is valued by the cost difference distribution');
     allure.severity('normal');
 
-    // the finished good has a residual of 315 - 105 x 3 = 0, so no cost difference is distributed and the WIP account is 0
+    // the finished good has a cost remainder of CHF 0 (315 - 105 x 3) and the rework (received at the planned 16.875 kg) has none either, so no cost difference is distributed and the WIP account is CHF 0
     await runFlow({
         fgCost: 105,
         reworkKg: REWORK_KG_PLANNED,
@@ -215,7 +216,7 @@ test('reworkCoProduct_finishedGoodWithCurrentCost_noDistribution', async ({ page
 });
 
 // noinspection JSUnusedLocalSymbols
-test('reworkCoProduct_receivedLessThanPlanned_finishedGoodWithCurrentCost_leavesWipOpen', async ({ page }) => {
+test('reworkCoProduct_receivedLessThanPlanned_finishedGoodWithCurrentCost_coProductCostRemainderDistributed', async ({ page }) => {
     // === ALLURE METADATA ===
     allure.epic('E0160: Manufacturing Execution');
     allure.feature('F1500: Costing');
@@ -223,17 +224,19 @@ test('reworkCoProduct_receivedLessThanPlanned_finishedGoodWithCurrentCost_leaves
     allure.story('Rework received by hand is valued by the cost difference distribution');
     allure.severity('normal');
 
-    // the finished good has no residual, so no cost difference is distributed and the rework is not trued up;
-    // this test documents that behaviour: CHF 15 stay open on the WIP account (450 - 315 - 120)
+    // the finished good has a cost remainder of CHF 0 (315 - 105 x 3), but the rework (15 kg received at CHF 8 per kg = CHF 120)
+    // has one of CHF 15 against its share of CHF 135: the cost difference distribution is created for it, the WIP account ends at CHF 0
     await runFlow({
         fgCost: 105,
         reworkKg: 15,
         expectation: {
             costCollectors: [
-                { type: 'CostDifferenceDistribution', product: 'FG', present: false },
+                { type: 'CostDifferenceDistribution', product: 'FG', present: true },
                 { type: 'UsageVariance', product: 'CP', qty: -1.875, present: true },
             ],
-            wipAcctBalance: 15,
+            wipAcctBalance: 0,
+            // (15 kg x CHF 8 + CHF 15) / 15 kg = CHF 9 per kg
+            currentCostPrices: { CP: 9 },
         },
     });
 });

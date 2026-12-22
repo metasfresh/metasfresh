@@ -75,6 +75,12 @@ class AssertPickingExpectationsCommand
 			assertThat(pickingJob.getDocStatus()).as("pickingJob.docStatus").isEqualTo(expectedDocStatus);
 		}
 
+		if (pickingExpectation.getPickerAssigned() != null)
+		{
+			softlyPutContext("pickingJobId", pickingJobId);
+			assertThat(pickingJob.getLockedBy() != null).as("pickingJob.pickerAssigned").isEqualTo(pickingExpectation.getPickerAssigned());
+		}
+
 		if (pickingExpectation.getShipmentSchedules() != null)
 		{
 			final Set<ShipmentScheduleId> shipmentScheduleIdSet = pickingJob.getScheduleIds().getShipmentScheduleIds();

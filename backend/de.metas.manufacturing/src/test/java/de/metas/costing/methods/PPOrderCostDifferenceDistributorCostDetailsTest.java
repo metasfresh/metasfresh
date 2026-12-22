@@ -238,7 +238,7 @@ class PPOrderCostDifferenceDistributorCostDetailsTest
 
 	private CostAmount residualOf(final AcctSchemaId acctSchemaId, final CostElementId costElementId)
 	{
-		return ppOrderCostBL.getByOrderId(orderId).getResidualCost(acctSchemaId, costElementId);
+		return ppOrderCostBL.getByOrderId(orderId).getMainProductCost(acctSchemaId, costElementId).get().getResidualCost();
 	}
 
 	private void saveCurrentCost(
