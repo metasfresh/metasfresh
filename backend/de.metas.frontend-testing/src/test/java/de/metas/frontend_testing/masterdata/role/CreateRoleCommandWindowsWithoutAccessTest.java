@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import de.metas.JsonObjectMapperHolder;
 import de.metas.frontend_testing.masterdata.Identifier;
 import de.metas.frontend_testing.masterdata.MasterdataContext;
+import de.metas.mobile.application.repository.MobileApplicationInfoRepository;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.test.AdempiereTestHelper;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,6 +55,7 @@ public class CreateRoleCommandWindowsWithoutAccessTest
 				.build();
 
 		assertThatThrownBy(() -> CreateRoleCommand.builder()
+				.mobileApplicationInfoRepository(new MobileApplicationInfoRepository())
 				.context(new MasterdataContext())
 				.request(request)
 				.identifier(Identifier.ofString("role1"))
