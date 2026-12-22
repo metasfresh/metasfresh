@@ -351,6 +351,7 @@ public class CTEventApplierTest
 
 		verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1));
 		verify(notifier).notifyImportError(ArgumentMatchers.contains("no delivery planning"));
+		assertThat(issues()).as("the notifier writes the issue, not the applier").isZero();
 	}
 
 	@Test
@@ -479,6 +480,7 @@ public class CTEventApplierTest
 			refresh(planning);
 			assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
 			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1)); // an own key without a planning of its run
+			assertThat(issues()).as("the notifier writes the issue, not the applier").isZero();
 		}
 
 		@Test
@@ -642,6 +644,7 @@ public class CTEventApplierTest
 			applier.apply(cancelled(KEY_2, "Z", "1210", T_CANCELLED));
 
 			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_2));
+			assertThat(issues()).as("the notifier writes the issue, not the applier").isZero();
 		}
 
 		/** The next send keys the planning for another run (new key, run date, no re-entry mark); a late copy of the old cancel must not raise an issue. */
@@ -768,6 +771,68 @@ public class CTEventApplierTest
 			applier.apply(finishedTour(KEY_1, "Z", "2026-12-01 18:33:03"));
 
 			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1));
+		}
+
+		/** A re-sent tour_assigned of a stop that was cancelled meanwhile: the planning moved on, so it is an AD_Issue only. */
+		@Test
+		public void staleTourAssignedAfterACancel_isAnIssueOnly_noNotice()
+		{
+			runInstance();
+			sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_O);
+			applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+			Mockito.clearInvocations(notifier);
+
+			applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+
+			Mockito.verifyZeroInteractions(notifier);
+			assertThat(issues()).isEqualTo(1);
+			assertThat(issueSummary()).contains(KEY_1).contains("no delivery planning");
+		}
+
+		@Test
+		public void staleTourFinishedAfterACancel_isAnIssueOnly_noNotice()
+		{
+			runInstance();
+			sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_O);
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+			Mockito.clearInvocations(notifier);
+
+			applier.apply(finishedTour(KEY_1, "Z", "2026-12-01 18:33:03")); // its timestamp is older than the cancel
+
+			Mockito.verifyZeroInteractions(notifier);
+			assertThat(issues()).isEqualTo(1);
+		}
+
+		/** The late-copy recognition looks at the address of the key: a newer event of another address explains nothing. */
+		@Test
+		public void cancelWithoutPlanning_newerEventOfAnotherAddress_isStillNotified()
+		{
+			final I_M_Delivery_Planning other = sentPlanning(KEY_2, scheduleOfOrder(LOCATION_2, "SO-2"), X_M_Delivery_Planning.CT_STATUS_P);
+			other.setCT_LastEventAt(new Timestamp(T_CANCELLED + 86_400_000L));
+			saveRecord(other);
+
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+
+			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1));
+		}
+
+		/** The address of a schedule is its override if it has one. */
+		@Test
+		public void staleCancel_matchesTheOverrideAddressOfTheSchedule()
+		{
+			final I_M_ShipmentSchedule schedule = scheduleOfOrder(LOCATION_2, "SO-2");
+			schedule.setC_BPartner_Override_ID(1000001);
+			schedule.setC_BP_Location_Override_ID(LOCATION_1);
+			saveRecord(schedule);
+			final I_M_Delivery_Planning planning = sentPlanning(KEY_2, schedule, X_M_Delivery_Planning.CT_STATUS_P);
+			planning.setCT_LastEventAt(new Timestamp(T_CANCELLED + 86_400_000L));
+			saveRecord(planning);
+
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+
+			Mockito.verifyZeroInteractions(notifier);
+			assertThat(issues()).isEqualTo(1);
 		}
 
 		/**
@@ -969,6 +1034,7 @@ public class CTEventApplierTest
 			assertThat(ctTours()).isEmpty();
 			verify(notifier).notifyImportError(ArgumentMatchers.contains(KEY_1));
 			verify(notifier).notifyImportError(ArgumentMatchers.contains("no delivery planning"));
+			assertThat(issues()).as("the notifier writes the issue, not the applier").isZero();
 		}
 
 		/**

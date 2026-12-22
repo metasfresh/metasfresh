@@ -304,13 +304,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			{
 				return; // the same cancel again (a duplicate file, or the other row of the stop): the planning already left the run
 			}
-			final String text = "event " + eventType + " for stop " + stopKey + " has no delivery planning";
-			if (!EVENT_TYPE_ORDER_FINISHED.equals(eventType) && isLateCopyOfAnOldCancel(keyParts, eventAt))
-			{
-				reportIssue(text + " (a newer event of the address was applied: a late copy of an old cancel)");
-				return;
-			}
-			notifier.notifyImportError(text);
+			reportNoPlanning(eventType, stopKey, keyParts, eventAt);
 			return;
 		}
 
@@ -460,7 +454,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			final List<I_M_Delivery_Planning> plannings = readPlanningsUnderRunLock(keyParts, stopKey);
 			if (plannings.isEmpty())
 			{
-				notifier.notifyImportError("event " + EVENT_TYPE_TOUR_ASSIGNED + " for stop " + stopKey + " has no delivery planning");
+				reportNoPlanning(EVENT_TYPE_TOUR_ASSIGNED, stopKey, keyParts, eventAt);
 				return;
 			}
 			final I_M_Tour_Instance tourInstance = getRunTourInstanceOrNull(keyParts);
@@ -611,7 +605,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			final List<I_M_Delivery_Planning> plannings = readPlanningsUnderRunLock(keyParts, stopKey);
 			if (plannings.isEmpty())
 			{
-				notifier.notifyImportError("event " + EVENT_TYPE_TOUR_FINISHED + " for stop " + stopKey + " has no delivery planning");
+				reportNoPlanning(EVENT_TYPE_TOUR_FINISHED, stopKey, keyParts, new Timestamp(event.getEventTimestamp()));
 				return;
 			}
 
@@ -821,17 +815,24 @@ public class CTEventApplierImpl implements CTEventApplier
 	}
 
 	/**
-	 * A cancel whose stop is not found, while a newer event was applied to a planning of the same address: the planning was re-entered and has moved on,
-	 * so this is a copy of an old cancel that arrived very late. It is only an {@code AD_Issue}, not an import error for the dispatcher.
+	 * An event whose stop is not found, while a planning at the address of the key already has an event that is not older: the planning was re-entered
+	 * (cancel) or has moved on, so this is a stale or re-sent copy. It is only an {@code AD_Issue}, not an import error for the dispatcher.
 	 */
-	private boolean isLateCopyOfAnOldCancel(final CTStopKey.Parts keyParts, final Timestamp eventAt)
+	private boolean isStaleOrResent(final CTStopKey.Parts keyParts, final Timestamp eventAt)
 	{
-		return planningRepository.getByLastEventAfter(eventAt).stream()
-				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
-				.filter(Objects::nonNull)
-				.map(shipmentSchedulePA::getById)
-				.map(this::getLocationRepoId)
-				.anyMatch(locationRepoId -> locationRepoId == keyParts.getBpartnerLocationRepoId());
+		return planningRepository.existsWithEventNotBefore(eventAt, keyParts.getBpartnerLocationRepoId());
+	}
+
+	/** An own key without a planning: a genuine import error for the dispatcher, unless the event is stale or re-sent (then an issue only). */
+	private void reportNoPlanning(final String eventType, final String stopKey, final CTStopKey.Parts keyParts, final Timestamp eventAt)
+	{
+		final String text = "event " + eventType + " for stop " + stopKey + " has no delivery planning";
+		if (isStaleOrResent(keyParts, eventAt))
+		{
+			reportIssue(text + " (a newer event of the address was applied: a stale or re-sent event)");
+			return;
+		}
+		notifier.notifyImportError(text);
 	}
 
 	private void reportIssue(final String text)

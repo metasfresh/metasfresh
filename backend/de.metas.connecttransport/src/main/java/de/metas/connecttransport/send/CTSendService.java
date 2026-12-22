@@ -37,6 +37,7 @@ import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
@@ -69,7 +70,7 @@ import java.util.function.Consumer;
  */
 @Service
 @Slf4j
-@RequiredArgsConstructor
+@RequiredArgsConstructor(onConstructor_ = @__(@Autowired))
 public class CTSendService
 {
 	public static final AdMessageKey MSG_ExportFailed = AdMessageKey.of("de.metas.connecttransport.ExportFailed");
@@ -100,8 +101,28 @@ public class CTSendService
 	@NonNull private final CTMasterDataRepository masterDataRepository;
 	@NonNull private final CTSendRepository sendRepository;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
-	@NonNull private final PickingJobRepository pickingJobRepository;
+	@NonNull private final CTPickingStartedChecker pickingStartedChecker;
 	@NonNull private final CTStopBuilder stopBuilder;
+
+	/** Builds the picking-started check from the picking job repository (the construction the unit tests use). */
+	CTSendService(
+			@NonNull final CTScheduleSelector scheduleSelector,
+			@NonNull final CTPlanningEnsurer planningEnsurer,
+			@NonNull final CTExportInvoker exportInvoker,
+			@NonNull final CTNotifier notifier,
+			@NonNull final CTStopJsonMapper stopJsonMapper,
+			@NonNull final CTFinalSends finalSends,
+			@NonNull final CTTourInstanceRepository tourInstanceRepository,
+			@NonNull final CTRunLock runLock,
+			@NonNull final CTMasterDataRepository masterDataRepository,
+			@NonNull final CTSendRepository sendRepository,
+			@NonNull final CTDeliveryPlanningRepository planningRepository,
+			@NonNull final PickingJobRepository pickingJobRepository,
+			@NonNull final CTStopBuilder stopBuilder)
+	{
+		this(scheduleSelector, planningEnsurer, exportInvoker, notifier, stopJsonMapper, finalSends, tourInstanceRepository, runLock, masterDataRepository, sendRepository,
+				planningRepository, new CTPickingStartedChecker(pickingJobRepository), stopBuilder);
+	}
 
 	/** Sends the given run in an upload file of its own (send final now, tests). */
 	public CTSendResult send(@NonNull final CTDueSend dueSend)
@@ -723,7 +744,7 @@ public class CTSendService
 	private void assertNoPickingStarted(final CTDueSend dueSend)
 	{
 		final ImmutableList<ShipmentScheduleId> finallySentScheduleIds = planningRepository.getFinallySentScheduleIds(dueSend.getRunDate(), dueSend.getTourType());
-		final List<ShipmentScheduleId> scheduleIdsInPicking = ImmutableList.copyOf(new CTPickingStartedChecker(pickingJobRepository).getScheduleIdsInPicking(finallySentScheduleIds));
+		final List<ShipmentScheduleId> scheduleIdsInPicking = ImmutableList.copyOf(pickingStartedChecker.getScheduleIdsInPicking(finallySentScheduleIds));
 		if (!scheduleIdsInPicking.isEmpty())
 		{
 			throw new AdempiereException(CTFinalSendNow.MSG_ReUploadPickingStarted, String.join(", ", getOrderDocumentNos(scheduleIdsInPicking)));

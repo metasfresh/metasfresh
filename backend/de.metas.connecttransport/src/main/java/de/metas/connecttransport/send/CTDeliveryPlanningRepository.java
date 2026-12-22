@@ -99,16 +99,30 @@ public class CTDeliveryPlanningRepository
 				.list(I_M_Delivery_Planning.class);
 	}
 
-	/** @return the active plannings whose last applied Connect-Transport event is later than {@code eventAt} */
-	@NonNull
-	public List<I_M_Delivery_Planning> getByLastEventAfter(@NonNull final Timestamp eventAt)
+	/**
+	 * One query: is there an active planning at the address (the effective delivery location of its shipment schedule) whose last applied Connect-Transport
+	 * event is not older than {@code eventAt}? Then an event of that time for the address is stale or re-sent: the stop has moved on since.
+	 * The range on {@code CT_LastEventAt} is served by the partial index {@code M_Delivery_Planning_CT_LastEventAt}; the schedules are a sub-select (semi-join) on their primary key.
+	 */
+	public boolean existsWithEventNotBefore(@NonNull final Timestamp eventAt, final int bpartnerLocationRepoId)
 	{
+		final ICompositeQueryFilter<I_M_ShipmentSchedule> noOverrideAtTheAddress = queryBL.createCompositeQueryFilter(I_M_ShipmentSchedule.class)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_BP_Location_Override_ID, null)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_BPartner_Location_ID, bpartnerLocationRepoId);
+		final ICompositeQueryFilter<I_M_ShipmentSchedule> overrideOrNoOverrideAtTheAddress = queryBL.createCompositeQueryFilter(I_M_ShipmentSchedule.class)
+				.setJoinOr()
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_BP_Location_Override_ID, bpartnerLocationRepoId)
+				.addFilter(noOverrideAtTheAddress);
+		final IQuery<I_M_ShipmentSchedule> schedulesAtTheAddress = queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
+				.filter(overrideOrNoOverrideAtTheAddress)
+				.create();
 		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
-				.addCompareFilter(I_M_Delivery_Planning.COLUMNNAME_CT_LastEventAt, CompareQueryFilter.Operator.GREATER, eventAt)
-				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_LastEventAt) // also the predicate of the partial index
+				.addCompareFilter(I_M_Delivery_Planning.COLUMNNAME_CT_LastEventAt, CompareQueryFilter.Operator.GREATER_OR_EQUAL, eventAt)
+				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID, schedulesAtTheAddress)
 				.create()
-				.list(I_M_Delivery_Planning.class);
+				.anyMatch();
 	}
 
 	/** @return {@code true} if an active planning still in a run has the Connect-Transport tour (a planning that left its run no longer belongs to it) */
