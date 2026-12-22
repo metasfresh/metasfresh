@@ -46,6 +46,7 @@ public class CTFeedbackPollerConfig
 	@Nullable String privateKey;
 	@NonNull String remoteBaseDir;
 	@NonNull Path archiveDir;
+	@Builder.Default int timeoutMs = 120_000;
 
 	@NonNull
 	public static CTFeedbackPollerConfig ofParameters(@NonNull final Map<String, String> params)
@@ -62,8 +63,23 @@ public class CTFeedbackPollerConfig
 				.password(params.get(ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PASSWORD))
 				.privateKey(params.get(ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PRIVATE_KEY))
 				.remoteBaseDir(remoteBaseDir.startsWith("/") ? remoteBaseDir : "/" + remoteBaseDir)
-				.archiveDir(Paths.get(params.getOrDefault(ExternalSystemConstants.PARAM_PROCESSED_DIR, DEFAULT_LOCAL_PROCESSED_DIR)))
+				.archiveDir(archiveDirOf(params, remoteBaseDir))
 				.build();
+	}
+
+	/** An explicitly configured processed folder is used as is; the default is a folder of its own per configuration. */
+	private static Path archiveDirOf(final Map<String, String> params, final String remoteBaseDir)
+	{
+		final String configured = params.get(ExternalSystemConstants.PARAM_PROCESSED_DIR);
+		if (configured != null && !configured.isBlank())
+		{
+			return Paths.get(configured);
+		}
+		final String routeKey = params.get(ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ROUTE_KEY);
+		final String discriminator = routeKey != null && !routeKey.isBlank()
+				? routeKey
+				: params.get(ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_HOST) + "_" + remoteBaseDir;
+		return Paths.get(DEFAULT_LOCAL_PROCESSED_DIR, "connecttransport", discriminator.replaceAll("[^A-Za-z0-9._-]", "_"));
 	}
 
 	private static String require(final Map<String, String> params, final String name)

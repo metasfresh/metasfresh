@@ -32,10 +32,10 @@ public class ConnectTransportFeedbackRouteBuilder extends RouteBuilder
 {
 	static final Duration MIN_PERIOD = Duration.ofMinutes(1);
 
-	private final String routeId;
-	private final CTFeedbackPoller poller;
-	private final Duration period;
-	private final String afterPollUri;
+	@NonNull private final String routeId;
+	@NonNull private final CTFeedbackPoller poller;
+	@NonNull private final Duration period;
+	@NonNull private final String afterPollUri;
 
 	public ConnectTransportFeedbackRouteBuilder(
 			@NonNull final String routeId,
@@ -43,9 +43,19 @@ public class ConnectTransportFeedbackRouteBuilder extends RouteBuilder
 			@NonNull final Duration period,
 			@NonNull final String afterPollUri)
 	{
-		if (period.compareTo(MIN_PERIOD) < 0)
+		this(routeId, poller, period, MIN_PERIOD, afterPollUri);
+	}
+
+	ConnectTransportFeedbackRouteBuilder(
+			@NonNull final String routeId,
+			@NonNull final CTFeedbackPoller poller,
+			@NonNull final Duration period,
+			@NonNull final Duration minPeriod,
+			@NonNull final String afterPollUri)
+	{
+		if (period.compareTo(minPeriod) < 0)
 		{
-			throw new IllegalArgumentException("The feedback poll period must be at least " + MIN_PERIOD + " but was " + period);
+			throw new IllegalArgumentException("The feedback poll period must be at least " + minPeriod + " but was " + period);
 		}
 		this.routeId = routeId;
 		this.poller = poller;
@@ -56,7 +66,8 @@ public class ConnectTransportFeedbackRouteBuilder extends RouteBuilder
 	@Override
 	public void configure()
 	{
-		from("timer:" + routeId + "?period=" + period.toMillis() + "&fixedRate=true")
+		// no fixedRate: a slow poll must delay the next one, never trigger a catch-up burst of logins
+		from("timer:" + routeId + "?period=" + period.toMillis())
 				.routeId(routeId)
 				.process(exchange -> poller.poll())
 				.to(afterPollUri);

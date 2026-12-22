@@ -128,7 +128,25 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 
 		assertThat(remote("CSV", CSV_LASTMILEINFO_FOREIGN)).exists();
 		assertThat(remote("CSV", CSV_OLD_ERP_KEY_FOREIGN)).exists();
-		assertArchivedByteIdentical("CSV", CSV_LASTMILEINFO_FOREIGN, fixture("CSV", CSV_LASTMILEINFO_FOREIGN));
+		assertThat(archivedNames("CSV")).containsExactlyInAnyOrder(
+				archivedName(CSV_ORDER_FINISHED_OWN), archivedName(CSV_ORDER_CANCELLED_OWN));
+	}
+
+	@Test
+	void foreignFilesAreNeverArchived() throws Exception
+	{
+		placeFixture("CSV", CSV_LASTMILEINFO_FOREIGN, Duration.ofSeconds(5));
+		placeFixture("CSV", CSV_OLD_ERP_KEY_FOREIGN, Duration.ofSeconds(5));
+
+		poller().poll();
+
+		assertThat(backend.verdictRequests).hasSize(2);
+		assertThat(archivedNames("CSV")).isEmpty();
+		try (Stream<Path> all = Files.walk(archiveDir))
+		{
+			assertThat(all.filter(Files::isRegularFile).map(p -> p.getFileName().toString()))
+					.noneMatch(n -> n.contains("lastmileinfo") || n.contains("351-70001"));
+		}
 	}
 
 	@Test
@@ -149,13 +167,21 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 	void atMostTenSessionsInTenSimulatedMinutes() throws Exception
 	{
 		final CTFeedbackPoller poller = poller();
-		for (int i = 0; i < 10; i++)
+		for (int i = 1; i <= 10; i++)
 		{
+			// work in every folder, so a poll that opened a session per folder or per file would show
+			if (i == 2) { placeFixture("CSV", CSV_ORDER_FINISHED_OWN, Duration.ofSeconds(5)); }
+			if (i == 3) { placeFixture("PDF", PDF_OWN, Duration.ofSeconds(5)); }
+			if (i == 4) { placeBytes("ZIP", ZIP_NAME, zipBytes(), Duration.ofMinutes(5)); backend.ownNames.add(ZIP_NAME); }
+			if (i == 5) { placeFixture("CSV", CSV_LASTMILEINFO_FOREIGN, Duration.ofSeconds(5)); placeFixture("CSV", CSV_ORDER_CANCELLED_OWN, Duration.ofSeconds(5)); }
+
 			poller.poll();
+
+			assertThat(sftpServer.getSessionCount()).as("sessions after poll %s", i).isEqualTo(i);
 			clock.advance(Duration.ofMinutes(1));
 		}
 
-		assertThat(sftpServer.getSessionCount()).isLessThanOrEqualTo(10).isEqualTo(10);
+		assertThat(sftpServer.getSessionCount()).isLessThanOrEqualTo(10);
 	}
 
 	@Test
@@ -298,6 +324,163 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 	}
 
 	@Test
+	void failedDownloadOfOneFileDoesNotStopTheRestOfThePoll() throws Exception
+	{
+		// listed, but cannot be read: a dangling link
+		Files.createSymbolicLink(remote("CSV", "0000_unreadable.csv"), sftpRoot.resolve("does-not-exist"));
+		placeFixture("CSV", CSV_ORDER_FINISHED_OWN, Duration.ofSeconds(5));
+		placeFixture("PDF", PDF_OWN, Duration.ofSeconds(5));
+
+		poller().poll();
+
+		assertThat(sink.accepted).containsExactlyInAnyOrder("CSV/" + CSV_ORDER_FINISHED_OWN, "PDF/" + PDF_OWN);
+	}
+
+	@Test
+	void archiveFailureKeepsTheOwnFileOnTheServerAndItIsRetried() throws Exception
+	{
+		placeFixture("CSV", CSV_ORDER_FINISHED_OWN, Duration.ofSeconds(5));
+		Files.write(archiveDir.resolve("CSV"), new byte[] { 0 }); // a file where the archive folder must be
+		final CTFeedbackPoller poller = poller();
+
+		poller.poll();
+
+		assertThat(remote("CSV", CSV_ORDER_FINISHED_OWN)).exists();
+		assertThat(sink.accepted).isEmpty();
+
+		Files.delete(archiveDir.resolve("CSV"));
+		clock.advance(Duration.ofMinutes(1));
+		poller.poll();
+
+		assertThat(remote("CSV", CSV_ORDER_FINISHED_OWN)).doesNotExist();
+		assertThat(sink.accepted).containsExactly("CSV/" + CSV_ORDER_FINISHED_OWN);
+	}
+
+	@Test
+	void failedDeleteIsRetriedWithoutDownloadingOrProcessingAgain() throws Exception
+	{
+		placeFixture("CSV", CSV_ORDER_FINISHED_OWN, Duration.ofSeconds(5));
+		sftpServer.setFailingRemovals(true);
+		final CTFeedbackPoller poller = poller();
+
+		poller.poll();
+
+		assertThat(remote("CSV", CSV_ORDER_FINISHED_OWN)).exists();
+		assertThat(sink.accepted).hasSize(1);
+		sftpServer.getOpenedFiles().clear();
+
+		sftpServer.setFailingRemovals(false);
+		clock.advance(Duration.ofMinutes(1));
+		poller.poll();
+
+		assertThat(remote("CSV", CSV_ORDER_FINISHED_OWN)).doesNotExist();
+		assertThat(sink.accepted).hasSize(1);
+		assertThat(backend.verdictRequests).hasSize(1);
+		assertThat(sftpServer.getOpenedFiles()).isEmpty();
+	}
+
+	@Test
+	void pendingDeleteSurvivesANewPollerInstance() throws Exception
+	{
+		placeFixture("CSV", CSV_ORDER_FINISHED_OWN, Duration.ofSeconds(5));
+		sftpServer.setFailingRemovals(true);
+		poller().poll();
+		sftpServer.setFailingRemovals(false);
+
+		poller().poll();
+
+		assertThat(remote("CSV", CSV_ORDER_FINISHED_OWN)).doesNotExist();
+		assertThat(sink.accepted).hasSize(1);
+	}
+
+	@Test
+	void seenListForgetsFilesThatLeftTheServer() throws Exception
+	{
+		placeFixture("CSV", CSV_OLD_ERP_KEY_FOREIGN, Duration.ofSeconds(5));
+		final CTFeedbackPoller poller = poller();
+		poller.poll();
+		assertThat(Files.readString(archiveDir.resolve("seen.txt"))).contains(CSV_OLD_ERP_KEY_FOREIGN);
+
+		Files.delete(remote("CSV", CSV_OLD_ERP_KEY_FOREIGN));
+		clock.advance(Duration.ofMinutes(1));
+		poller.poll();
+
+		assertThat(Files.readString(archiveDir.resolve("seen.txt"))).doesNotContain(CSV_OLD_ERP_KEY_FOREIGN);
+	}
+
+	@Test
+	void stalledServerDoesNotBlockThePollerForGood() throws Exception
+	{
+		try (java.net.ServerSocket silent = new java.net.ServerSocket(0))
+		{
+			final CTFeedbackPoller poller = new CTFeedbackPoller(
+					CTFeedbackPollerConfig.builder()
+							.host("localhost").port(silent.getLocalPort()).username(USER).password(PASSWORD)
+							.remoteBaseDir(REMOTE_BASE).archiveDir(archiveDir).timeoutMs(500).build(),
+					backend, sink, clock);
+
+			org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(10),
+					() -> org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, poller::poll));
+		}
+	}
+
+	@Test
+	void routeDoesNotCatchUpAfterASlowPollWithABurstOfPolls() throws Exception
+	{
+		final long periodMs = 300;
+		final List<Long> starts = new java.util.concurrent.CopyOnWriteArrayList<>();
+		final CTFeedbackPoller poller = new CTFeedbackPoller(
+				CTFeedbackPollerConfig.builder().host("localhost").port(1).username(USER).remoteBaseDir(REMOTE_BASE).archiveDir(archiveDir).build(),
+				backend, sink, clock)
+		{
+			@Override
+			public synchronized void poll()
+			{
+				starts.add(System.nanoTime());
+				if (starts.size() == 1)
+				{
+					try
+					{
+						Thread.sleep(4 * periodMs); // one slow poll that outlasts several periods
+					}
+					catch (final InterruptedException e)
+					{
+						Thread.currentThread().interrupt();
+					}
+				}
+			}
+		};
+		context.addRoutes(new ConnectTransportFeedbackRouteBuilder("ctFeedbackRate", poller, Duration.ofMillis(periodMs), Duration.ofMillis(100), "mock:polled"));
+		context.start();
+
+		Thread.sleep(16 * periodMs); // the timer's first run is delayed by its default 1 s
+
+		assertThat(starts.size()).isGreaterThanOrEqualTo(3);
+		for (int i = 1; i < starts.size(); i++)
+		{
+			assertThat(starts.get(i) - starts.get(i - 1)).as("time between poll %s and %s", i - 1, i)
+					.isGreaterThanOrEqualTo(Duration.ofMillis(periodMs - 60).toNanos());
+		}
+	}
+
+	@Test
+	void archiveFolderDefaultsToAFeedbackSpecificFolderPerConfig()
+	{
+		final java.util.Map<String, String> a = new java.util.HashMap<>();
+		a.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_HOST, "h");
+		a.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_USERNAME, USER);
+		final java.util.Map<String, String> b = new java.util.HashMap<>(a);
+		a.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ROUTE_KEY, "route-1");
+		b.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ROUTE_KEY, "route-2");
+
+		final Path dirA = CTFeedbackPollerConfig.ofParameters(a).getArchiveDir();
+		final Path dirB = CTFeedbackPollerConfig.ofParameters(b).getArchiveDir();
+
+		assertThat(dirA).isNotEqualTo(dirB);
+		assertThat(dirA.toString()).contains("connecttransport").contains("route-1");
+	}
+
+	@Test
 	void routePollsOnStart() throws Exception
 	{
 		placeFixture("CSV", CSV_ORDER_FINISHED_OWN, Duration.ofSeconds(5));
@@ -354,6 +537,24 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 						.archiveDir(archiveDir)
 						.build(),
 				backend, sink, clock);
+	}
+
+	private static String archivedName(final String name)
+	{
+		return name + "@";
+	}
+
+	private List<String> archivedNames(final String folder) throws IOException
+	{
+		final Path dir = archiveDir.resolve(folder);
+		if (!Files.isDirectory(dir))
+		{
+			return new ArrayList<>();
+		}
+		try (Stream<Path> files = Files.list(dir))
+		{
+			return files.map(p -> p.getFileName().toString().replaceAll("@.*$", "@")).collect(Collectors.toList());
+		}
 	}
 
 	private Path remote(final String folder, final String name)

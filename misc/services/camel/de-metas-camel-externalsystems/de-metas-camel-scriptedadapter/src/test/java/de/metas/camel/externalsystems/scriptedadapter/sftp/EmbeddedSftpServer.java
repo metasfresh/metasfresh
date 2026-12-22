@@ -65,6 +65,7 @@ public class EmbeddedSftpServer implements Closeable
 	private final AtomicInteger sessionCount = new AtomicInteger();
 	private final List<Path> openedDirectories = new CopyOnWriteArrayList<>();
 	private final List<Path> openedFiles = new CopyOnWriteArrayList<>();
+	private volatile boolean failingRemovals;
 
 	public EmbeddedSftpServer(final Path rootDir, final String username, final String password) throws IOException
 	{
@@ -76,6 +77,15 @@ public class EmbeddedSftpServer implements Closeable
 		final SftpSubsystemFactory sftpSubsystemFactory = new SftpSubsystemFactory();
 		sftpSubsystemFactory.addSftpEventListener(new SftpEventListener()
 		{
+			@Override
+			public void removing(final ServerSession session, final Path path, final boolean isDirectory) throws IOException
+			{
+				if (failingRemovals)
+				{
+					throw new IOException("removal refused by the test server");
+				}
+			}
+
 			@Override
 			public void open(final ServerSession session, final String remoteHandle, final Handle localHandle)
 			{
@@ -113,6 +123,12 @@ public class EmbeddedSftpServer implements Closeable
 	public Path getRootDir()
 	{
 		return rootDir;
+	}
+
+	/** While {@code true}, the server refuses to delete files. */
+	public void setFailingRemovals(final boolean failingRemovals)
+	{
+		this.failingRemovals = failingRemovals;
 	}
 
 	/** @return number of SSH sessions (logins) the server has accepted so far */

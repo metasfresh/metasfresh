@@ -36,7 +36,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
+import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -58,14 +58,18 @@ public class CTFeedbackPoller
 {
 	static final List<String> FOLDERS = List.of("CSV", "PDF", "ZIP");
 	static final Duration ZIP_MIN_AGE = Duration.ofSeconds(60);
-	private static final int CONNECT_TIMEOUT_MS = 30_000;
-	private static final String SEEN_FILE_NAME = "seen.txt";
+	private static final String STATE_FILE_NAME = "seen.txt";
+	private static final String SEEN_PREFIX = "S\t";
+	private static final String PENDING_DELETE_PREFIX = "P\t";
 
-	private final CTFeedbackPollerConfig config;
-	private final CTFeedbackBackend backend;
-	private final CTFeedbackFileSink sink;
-	private final Clock clock;
+	@NonNull private final CTFeedbackPollerConfig config;
+	@NonNull private final CTFeedbackBackend backend;
+	@NonNull private final CTFeedbackFileSink sink;
+	@NonNull private final Clock clock;
+	/** Files that need no further look: foreign ones, and own ones already processed. */
 	private final Set<String> seenKeys = new HashSet<>();
+	/** Own files that were processed and archived but could not be deleted on the server yet. */
+	private final Set<String> pendingDeleteKeys = new HashSet<>();
 
 	public CTFeedbackPoller(
 			@NonNull final CTFeedbackPollerConfig config,
@@ -77,7 +81,7 @@ public class CTFeedbackPoller
 		this.backend = backend;
 		this.sink = sink;
 		this.clock = clock;
-		loadSeenKeys();
+		loadState();
 	}
 
 	public synchronized void poll()
@@ -94,12 +98,14 @@ public class CTFeedbackPoller
 		{
 			session = openSession();
 			channel = (ChannelSftp)session.openChannel("sftp");
-			channel.connect(CONNECT_TIMEOUT_MS);
+			channel.connect(config.getTimeoutMs());
 
+			final Set<String> listedKeys = new HashSet<>();
 			for (final String folder : FOLDERS)
 			{
-				pollFolder(channel, folder);
+				pollFolder(channel, folder, listedKeys);
 			}
+			forgetFilesNotListedAnymore(listedKeys);
 		}
 		catch (final JSchException | SftpException e)
 		{
@@ -132,12 +138,14 @@ public class CTFeedbackPoller
 		}
 		// same host-key policy as the other SFTP routes of this adapter
 		session.setConfig("StrictHostKeyChecking", "no");
-		session.connect(CONNECT_TIMEOUT_MS);
+		// bounds connect, handshake and every later read: a stalled transfer must not block the poller for good
+		session.setTimeout(config.getTimeoutMs());
+		session.connect(config.getTimeoutMs());
 		return session;
 	}
 
 	@SuppressWarnings("unchecked")
-	private void pollFolder(final ChannelSftp channel, final String folder) throws SftpException
+	private void pollFolder(final ChannelSftp channel, final String folder, final Set<String> listedKeys) throws SftpException
 	{
 		final String remoteDir = config.getRemoteBaseDir().replaceAll("/+$", "") + "/" + folder;
 		final List<ChannelSftp.LsEntry> entries;
@@ -162,6 +170,12 @@ public class CTFeedbackPoller
 			}
 			final Instant modified = Instant.ofEpochSecond(entry.getAttrs().getMTime());
 			final String key = folder + "/" + entry.getFilename() + "@" + modified.getEpochSecond() + "-" + entry.getAttrs().getSize();
+			listedKeys.add(key);
+			if (pendingDeleteKeys.contains(key))
+			{
+				deleteOnServer(channel, remoteDir + "/" + entry.getFilename(), key);
+				continue;
+			}
 			if (seenKeys.contains(key))
 			{
 				continue;
@@ -175,7 +189,7 @@ public class CTFeedbackPoller
 			{
 				handleFile(channel, remoteDir, folder, entry.getFilename(), modified, key);
 			}
-			catch (final RuntimeException e)
+			catch (final RuntimeException | SftpException e)
 			{
 				log.warn("Could not process {}; it stays on the server and is retried at the next poll", key, e);
 			}
@@ -186,21 +200,32 @@ public class CTFeedbackPoller
 			throws SftpException
 	{
 		final CTFeedbackFile file = new CTFeedbackFile(folder, name, download(channel, remoteDir + "/" + name), modified);
-		archive(file, key);
 
 		if (backend.getVerdict(file) == CTFeedbackVerdict.OWN)
 		{
+			archive(file, key);
 			sink.accept(file);
-			try
-			{
-				channel.rm(remoteDir + "/" + name);
-			}
-			catch (final SftpException e)
-			{
-				log.warn("Processed {} but could not delete it on the server", key, e);
-			}
+			markPendingDelete(key);
+			deleteOnServer(channel, remoteDir + "/" + name, key);
 		}
-		markSeen(key);
+		else
+		{
+			// foreign: no content is kept, only the key
+			markSeen(key);
+		}
+	}
+
+	private void deleteOnServer(final ChannelSftp channel, final String remotePath, final String key)
+	{
+		try
+		{
+			channel.rm(remotePath);
+			clearPendingDelete(key);
+		}
+		catch (final SftpException e)
+		{
+			log.warn("Processed {} but could not delete it on the server; the delete is retried at the next poll", key, e);
+		}
 	}
 
 	private static byte[] download(final ChannelSftp channel, final String remotePath) throws SftpException
@@ -224,34 +249,77 @@ public class CTFeedbackPoller
 		}
 	}
 
-	private void loadSeenKeys()
+	private void loadState()
 	{
-		final Path seenFile = config.getArchiveDir().resolve(SEEN_FILE_NAME);
-		if (Files.exists(seenFile))
+		final Path stateFile = config.getArchiveDir().resolve(STATE_FILE_NAME);
+		if (!Files.exists(stateFile))
 		{
-			try
+			return;
+		}
+		try
+		{
+			for (final String line : Files.readAllLines(stateFile, StandardCharsets.UTF_8))
 			{
-				seenKeys.addAll(Files.readAllLines(seenFile, StandardCharsets.UTF_8));
+				if (line.startsWith(PENDING_DELETE_PREFIX))
+				{
+					pendingDeleteKeys.add(line.substring(PENDING_DELETE_PREFIX.length()));
+				}
+				else if (line.startsWith(SEEN_PREFIX))
+				{
+					seenKeys.add(line.substring(SEEN_PREFIX.length()));
+				}
 			}
-			catch (final IOException e)
-			{
-				throw new UncheckedIOException("Cannot read " + seenFile, e);
-			}
+		}
+		catch (final IOException e)
+		{
+			throw new UncheckedIOException("Cannot read " + stateFile, e);
+		}
+	}
+
+	/** Drops state of files that are gone from the server (the carrier purges old files), so the state does not grow forever. */
+	private void forgetFilesNotListedAnymore(final Set<String> listedKeys)
+	{
+		final boolean changed = seenKeys.retainAll(listedKeys) | pendingDeleteKeys.retainAll(listedKeys);
+		if (changed)
+		{
+			persistState();
 		}
 	}
 
 	private void markSeen(final String key)
 	{
 		seenKeys.add(key);
+		persistState();
+	}
+
+	private void markPendingDelete(final String key)
+	{
+		pendingDeleteKeys.add(key);
+		persistState();
+	}
+
+	private void clearPendingDelete(final String key)
+	{
+		pendingDeleteKeys.remove(key);
+		persistState();
+	}
+
+	private void persistState()
+	{
+		final List<String> lines = new ArrayList<>();
+		seenKeys.forEach(key -> lines.add(SEEN_PREFIX + key));
+		pendingDeleteKeys.forEach(key -> lines.add(PENDING_DELETE_PREFIX + key));
 		try
 		{
 			Files.createDirectories(config.getArchiveDir());
-			Files.write(config.getArchiveDir().resolve(SEEN_FILE_NAME), List.of(key), StandardCharsets.UTF_8,
-					StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+			final Path stateFile = config.getArchiveDir().resolve(STATE_FILE_NAME);
+			final Path tmp = config.getArchiveDir().resolve(STATE_FILE_NAME + ".tmp");
+			Files.write(tmp, lines, StandardCharsets.UTF_8);
+			Files.move(tmp, stateFile, StandardCopyOption.REPLACE_EXISTING);
 		}
 		catch (final IOException e)
 		{
-			throw new UncheckedIOException("Cannot record " + key, e);
+			throw new UncheckedIOException("Cannot record the poll state in " + config.getArchiveDir(), e);
 		}
 	}
 }
