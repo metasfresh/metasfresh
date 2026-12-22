@@ -121,4 +121,17 @@ describe('computeStepScanPropsFromActivity', () => {
     });
     expect(result.qtyRejectedReasons).toEqual([{ key: 'R1', caption: 'Reason 1' }]);
   });
+
+  // 74.52 - 35 is 39.519999999999996 in IEEE-754. The target is prefilled into the qty input and sent to
+  // the server when confirmed, the remaining qty is displayed, the max is what the entered qty is checked
+  // against: all three must be the exact decimal.
+  it('subtracts the issued qty without a floating-point artifact', () => {
+    const result = call_computeStepScanPropsFromActivity({
+      line: { qtyToIssue: 74.52, qtyToIssueMax: 74.52, qtyIssued: 35 },
+      step: { qtyToIssue: 74.52, qtyHUCapacity: 100 },
+    });
+    expect(result.lineQtyToIssueRemaining).toEqual(39.52);
+    expect(result.qtyToIssueTarget).toEqual(39.52);
+    expect(result.qtyToIssueMax).toEqual(39.52);
+  });
 });

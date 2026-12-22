@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
+import counterpart from 'counterpart';
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
@@ -106,4 +107,25 @@ it('builds the "above max" message in exactly one place, so there is only one ce
 
   // The constant itself, plus the single place that turns it into the message.
   expect(componentSource.match(/DEFAULT_MSG_qtyAboveMax/g)).toHaveLength(2);
+});
+
+it('names the qty above the max without a floating-point artifact', async () => {
+  counterpart.registerTranslations('en', { test: { aboveMax: '%(qtyDiff)s above max' } });
+  render(
+    <Provider store={createStore(combineReducers({ settings }))}>
+      <ScanHUAndGetQtyComponent
+        qtyMax={35}
+        qtyTarget={35}
+        uom="kg"
+        invalidQtyMessageKey="test.aboveMax"
+        resolveScannedBarcode={async () => ({ qtyInitial: 74.52 })}
+        onResult={jest.fn()}
+      />
+    </Provider>
+  );
+  await act(async () => {});
+  await scanWholeTU('HU-1');
+
+  // not 39.519999999999996 kg
+  expect(screen.getByTestId('qty-validation-error')).toHaveTextContent('39.52 kg above max');
 });

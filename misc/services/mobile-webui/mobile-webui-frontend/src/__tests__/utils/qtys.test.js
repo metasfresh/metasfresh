@@ -1,4 +1,4 @@
-import { countDecimalPlaces, formatQtyToHumanReadable } from '../../utils/qtys';
+import { addQtys, countDecimalPlaces, formatQtyToHumanReadable, subtractQtys } from '../../utils/qtys';
 
 describe('qtys tests', () => {
   describe('countDecimalPlaces', () => {
@@ -112,6 +112,39 @@ describe('qtys tests', () => {
         expect(result.qtyEffectiveStr).toBe(expectedQtyStr);
         expect(result.uomEffective).toBe(expectedUom);
       });
+    }
+  });
+
+  describe('subtractQtys', () => {
+    const expectations = [
+      // [ qty1, qty2, expected ]; the plain subtraction of each fractional pair has a floating-point artifact
+      [74.52, 35, 39.52], // plain: 39.519999999999996
+      [0.502, 0.49, 0.012], // plain: 0.012000000000000011
+      [35, 74.52, -39.52],
+      [39.52, '30.1', 9.42], // the entered qty is a string
+      [5, 3, 2],
+      [5, '3', 2],
+      [5, 5, 0],
+      [1.5, 1e-7, 1.5 - 1e-7], // exponential notation: left unrounded, never truncated
+    ];
+
+    for (const [qty1, qty2, expected] of expectations) {
+      it(`${qty1} - ${JSON.stringify(qty2)} -> ${expected}`, () => expect(subtractQtys(qty1, qty2)).toBe(expected));
+    }
+  });
+
+  describe('addQtys', () => {
+    const expectations = [
+      // [ qty1, qty2, expected ]
+      [0.1, 0.2, 0.3], // plain: 0.30000000000000004
+      [1.5, 0.001, 1.501],
+      [2, 3, 5],
+      [1e-7, 1e-7, 2e-7],
+      [1.5e-7, 1e-7, 1.5e-7 + 1e-7],
+    ];
+
+    for (const [qty1, qty2, expected] of expectations) {
+      it(`${qty1} + ${qty2} -> ${expected}`, () => expect(addQtys(qty1, qty2)).toBe(expected));
     }
   });
 });

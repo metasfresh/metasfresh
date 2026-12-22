@@ -4,6 +4,7 @@ import {
   getScaleDeviceFromActivity,
   getStepByIdFromLine,
 } from '../../../../../reducers/wfProcesses';
+import { subtractQtys } from '../../../../../utils/qtys';
 
 export const computeStepScanPropsFromActivity = ({ activity, lineId, stepId, isProcessedQtyStillOnScale }) => {
   const line = getLineByIdFromActivity(activity, lineId);
@@ -28,12 +29,12 @@ export const computeStepScanPropsFromActivity = ({ activity, lineId, stepId, isP
   const qtyToIssueMax =
     isWeightable && isProcessedQtyStillOnScale
       ? Math.max(lineQtyToIssueMax, 0)
-      : Math.max(stepQtyToIssueMax ?? lineQtyToIssueMax - lineQtyIssued, 0);
+      : Math.max(stepQtyToIssueMax ?? subtractQtys(lineQtyToIssueMax, lineQtyIssued), 0);
 
   const qtyAlreadyOnScale = isWeightable && isProcessedQtyStillOnScale ? Math.max(lineQtyIssued, 0) : undefined;
   //qtyToIssueMax = Math.min(qtyToIssueMax, qtyHUCapacity); // allow exceeding the HU capacity
 
-  const lineQtyToIssueRemaining = Math.max(lineQtyToIssue - lineQtyIssued, 0);
+  const lineQtyToIssueRemaining = Math.max(subtractQtys(lineQtyToIssue, lineQtyIssued), 0);
   // For a weightable line the step UOM equals the line UOM (weight), so all three terms share a UOM.
   // Otherwise the target is capped purely in the stocking UOM: stepQtyToIssue and qtyToIssueMax are both
   // in the stocking UOM, while lineQtyToIssueRemaining is in the (different) BOM line UOM — mixing it in

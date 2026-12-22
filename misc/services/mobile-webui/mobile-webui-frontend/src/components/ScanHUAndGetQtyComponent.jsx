@@ -8,7 +8,7 @@ import Button from './buttons/Button';
 import ButtonWithIndicator from './buttons/ButtonWithIndicator';
 import GraiCapturePanel from './GraiCapturePanel';
 import { getAssignedGrais, getExtraGrais, mergeGraiArrays } from '../utils/grai';
-import { formatQtyToHumanReadable, formatQtyToHumanReadableStr } from '../utils/qtys';
+import { formatQtyToHumanReadable, formatQtyToHumanReadableStr, subtractQtys } from '../utils/qtys';
 import { useBooleanSetting } from '../reducers/settings';
 import { toastError, toastErrorFromObj, toastNotification } from '../utils/toast';
 import { toQRCodeString } from '../utils/qrCode/hu';
@@ -567,7 +567,10 @@ const validateQtyAgainstMax = ({ qty, qtyMax, uom, invalidQtyMessageKey }) => {
     return null;
   }
 
-  const { qtyEffective: diff, uomEffective: diffUom } = formatQtyToHumanReadable({ qty: qty - qtyMax, uom });
+  const { qtyEffective: diff, uomEffective: diffUom } = formatQtyToHumanReadable({
+    qty: subtractQtys(qty, qtyMax),
+    uom,
+  });
   if (diff <= 0) {
     return null;
   }

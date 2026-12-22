@@ -20,6 +20,7 @@ import {
 } from '../../../../reducers/wfProcesses';
 
 import PickQuantityButton from './PickQuantityButton';
+import { subtractQtys } from '../../../../utils/qtys';
 import { toQRCodeDisplayable } from '../../../../utils/qrCode/hu';
 import ButtonWithIndicator from '../../../../components/buttons/ButtonWithIndicator';
 import Spinner from '../../../../components/Spinner';
@@ -87,7 +88,7 @@ const MaterialReceiptLineScreen = () => {
           },
           {
             caption: trl('activities.mfg.receipts.qtyToReceive'),
-            value: `${Math.max(qtyToReceive - qtyReceived, 0)} ${uom}`,
+            value: `${Math.max(subtractQtys(qtyToReceive, qtyReceived), 0)} ${uom}`,
             bold: true,
           },
         ],
@@ -196,7 +197,7 @@ const MaterialReceiptLineScreen = () => {
           <div className="row is-full is-size-7">{btnReceiveTargetCaption2}</div>
         </ButtonWithIndicator>
         <PickQuantityButton
-          qtyTarget={qtyToReceive - qtyReceived}
+          qtyTarget={subtractQtys(qtyToReceive, qtyReceived)}
           catchWeightUom={catchWeightUomSymbol}
           isDisabled={!allowReceivingQty}
           onClick={handleQuantityChange}

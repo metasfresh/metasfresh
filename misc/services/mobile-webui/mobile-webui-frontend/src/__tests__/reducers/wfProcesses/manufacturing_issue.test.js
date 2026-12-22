@@ -221,4 +221,19 @@ describe('reducers: manufacturing issue tests', () => {
       expect(line.completeStatus).toEqual(CompleteStatus.COMPLETED);
     });
   });
+
+  describe('no floating-point artifact in the line quantities', () => {
+    it('qtyToIssueRemaining', () => {
+      const draftActivityDataStored = {
+        lines: [{ uom: 'kg', qtyToIssue: 74.52, qtyIssued: 35, steps: {} }],
+      };
+      updateActivityBottomUp({ draftActivityDataStored });
+      expect(draftActivityDataStored.lines[0].qtyToIssueRemaining).toEqual(39.52); // not 39.519999999999996
+    });
+
+    it('qtyIssued summed from the steps', () => {
+      const draftLine = { steps: { 1: { qtyIssued: 0.1 }, 2: { qtyIssued: 0.2 } } };
+      expect(computeLineQtyIssuedFromSteps({ draftLine })).toEqual(0.3); // not 0.30000000000000004
+    });
+  });
 });
