@@ -65,10 +65,11 @@ BEGIN
                                    'DesadvLineUOM', COALESCE(dl_uom.uom_json, '{}'::jsonb),
                                    'QtyDeliveredInInvoicingUOM', dl.qtydeliveredininvoiceuom,
                                    'InvoicingUOM', COALESCE(inv_uom.uom_json, '{}'::jsonb),
-                                   'OrderLine', ol.line,
+                                   'Order_Line', ol.line,
+                                   'ORDERS_Line', NULLIF(ol.externalseqno, 0),
                                    'ShipmentLine', iol.line,
-                                   'OrderPOReference', o.poreference,
-                                   'OrderIsPOReferenceBuyerOrderNo', COALESCE(o.IsPOReferenceBuyerOrderNo = 'Y' AND NULLIF(o.poreference, '') IS NOT NULL, FALSE),
+                                   'Order_POReference', o.poreference,
+                                   'Order_IsPOReferenceBuyerOrderNo', COALESCE(o.IsPOReferenceBuyerOrderNo = 'Y' AND NULLIF(o.poreference, '') IS NOT NULL, FALSE),
                                    'OrderDocumentNo', o.documentno,
                                    'DesadvLine', dl.line,
                                    'IsDeliveryClosed',
@@ -103,14 +104,14 @@ BEGIN
         ORDER BY iol_inner.m_inoutline_id
         LIMIT 1
         ) iol ON TRUE
-        -- Resolve OrderLine / Order context DIRECTLY from edi_desadvline -> c_orderline
+        -- Resolve Order_Line / ORDERS_Line / Order context DIRECTLY from edi_desadvline -> c_orderline
         -- (not via iol). For unshipped desadv lines, iol is NULL but c_orderline still
         -- exists and we must still expose its line number / order header in the JSON
         -- (test scenario "DESADV export includes unshipped order lines in
-        -- DesadvLineWithNoPacking" requires OrderLine=20 for the unshipped line).
+        -- DesadvLineWithNoPacking" requires Order_Line=20 for the unshipped line).
         -- LATERAL + LIMIT 1 guards against the same 1:N multiplication risk.
              LEFT JOIN LATERAL (
-        SELECT ol_inner.line, ol_inner.c_order_id
+        SELECT ol_inner.line, ol_inner.externalseqno, ol_inner.c_order_id
         FROM c_orderline ol_inner
         WHERE ol_inner.edi_desadvline_id = dl.edi_desadvline_id
         ORDER BY ol_inner.c_orderline_id

@@ -26,7 +26,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import de.metas.common.rest_api.v1.JsonError;
 import de.metas.common.rest_api.v1.JsonErrorItem;
 import de.metas.common.rest_api.v1.issue.JsonCreateIssueResponse;
+import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
+import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.cucumber.stepdefs.rabbitMQ.RabbitMQ_StepDef;
@@ -69,6 +71,8 @@ public class AD_Issue_StepDef
 	/** {@code null} if the AD_Issue table was empty when remembered */
 	@Nullable private AdIssueId rememberedMaxIssueId;
 	private boolean isExistingIssuesRemembered = false;
+	/** Highest {@code AD_Issue_ID} before the error callback of this scenario: issues of earlier scenarios or runs never satisfy {@link #an_AD_Issue_with_summary_exists}. */
+	private int maxAdIssueIdBeforeErrorCallback;
 
 	@Given("I_AD_PInstance with id {int} is created")
 	public void new_PInstanceId_is_created(final int pInstanceIdString)
@@ -117,6 +121,48 @@ public class AD_Issue_StepDef
 		assertThat(issue.getAD_PInstance_ID()).isEqualTo(pInstanceId.getRepoId());
 		assertThat(orgId).isNotNull();
 		assertThat(issue.getAD_Org_ID()).isEqualTo(orgId.getRepoId());
+	}
+
+	/** Called right before the step under test raises the issue, see {@link #an_AD_Issue_with_summary_exists}. */
+	public void rememberMaxAdIssueId()
+	{
+		maxAdIssueIdBeforeErrorCallback = retrieveMaxAdIssueId();
+	}
+
+	private int retrieveMaxAdIssueId()
+	{
+		final I_AD_Issue lastIssue = queryBL.createQueryBuilderOutOfTrx(I_AD_Issue.class)
+				.orderByDescending(I_AD_Issue.COLUMNNAME_AD_Issue_ID)
+				.create()
+				.first(I_AD_Issue.class);
+		return lastIssue != null ? lastIssue.getAD_Issue_ID() : 0;
+	}
+
+	/**
+	 * Polls until an {@code AD_Issue} with exactly the given {@code IssueSummary} exists that was created after the error callback of this scenario (see {@link #rememberMaxAdIssueId()}).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>IssueSummary</b> — (required) the complete issue summary text<br>
+	 * @cucumber.example
+	 * <pre>
+	 * Then after not more than 60s, an AD_Issue with the following IssueSummary exists
+	 *   | IssueSummary          |
+	 *   | External system error |
+	 * </pre>
+	 */
+	@Then("^after not more than (.*)s, an AD_Issue with the following IssueSummary exists$")
+	public void an_AD_Issue_with_summary_exists(final int timeoutSec, @NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(row -> {
+			final String issueSummary = row.getAsString(I_AD_Issue.COLUMNNAME_IssueSummary);
+			StepDefUtil.tryAndWait(timeoutSec, 1000, () -> queryBL
+					.createQueryBuilderOutOfTrx(I_AD_Issue.class)
+					.addEqualsFilter(I_AD_Issue.COLUMNNAME_IssueSummary, issueSummary)
+					.addCompareFilter(I_AD_Issue.COLUMNNAME_AD_Issue_ID, CompareQueryFilter.Operator.GREATER, maxAdIssueIdBeforeErrorCallback)
+					.create()
+					.anyMatch());
+		});
 	}
 
 	@And("validate AD_Issue")

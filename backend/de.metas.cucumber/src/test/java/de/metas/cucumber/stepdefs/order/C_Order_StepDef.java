@@ -1057,7 +1057,7 @@ public class C_Order_StepDef
 	 *   <li>{@code LC_Date}</li>
 	 *   <li>{@code POReference} – the customer's purchase-order reference; a {@code @Date@} placeholder
 	 *       in the value is resolved to the current timestamp, so a scenario can keep it unique across
-	 *       repeated local runs</li>
+	 *       repeated local runs; the null placeholder ({@code null} or a blank cell) clears the reference</li>
 	 *   <li>{@code DescriptionBottom} – text printed at the end of the order document. Deliberately NOT a
 	 *       creation-time column ({@code metasfresh contains C_Orders:} has no such field): setting
 	 *       {@code C_DocTypeTarget_ID}/{@code C_BPartner_ID} at creation re-derives it from the doc type's
@@ -1117,9 +1117,10 @@ public class C_Order_StepDef
 				.ifPresent(expected -> order.setPreparationDate(Timestamp.from(expected)));
 		tableRow.getAsOptionalInstant(I_C_Order.COLUMNNAME_LC_Date)
 				.ifPresent(expected -> order.setLC_Date(Timestamp.from(expected)));
-		// getAsOptionalName (not ...String) so that a @Date@ placeholder in the value is resolved
-		tableRow.getAsOptionalName(COLUMNNAME_POReference)
-				.ifPresent(order::setPOReference);
+		// the null placeholder (the null token or a blank cell) clears the reference; getAsName resolves a @Date@ placeholder in any other value
+		tableRow.getAsOptionalString(COLUMNNAME_POReference)
+				.ifPresent(poReference -> order.setPOReference(
+						DataTableUtil.isNullPlaceholder(poReference) ? null : tableRow.getAsName(COLUMNNAME_POReference)));
 		tableRow.getAsOptionalString(I_C_Order.COLUMNNAME_DescriptionBottom)
 				.ifPresent(order::setDescriptionBottom);
 		tableRow.getAsOptionalBoolean(I_C_Order.COLUMNNAME_IsPOReferenceBuyerOrderNo)
