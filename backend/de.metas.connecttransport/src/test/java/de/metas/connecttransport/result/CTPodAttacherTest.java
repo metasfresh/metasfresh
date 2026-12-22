@@ -92,6 +92,7 @@ public class CTPodAttacherTest
 		AdempiereTestHelper.get().init();
 		Env.setContext(Env.getCtx(), Env.CTXNAME_AD_User_ID, 100); // the creator of an attachment entry
 		SystemTime.setFixedTimeSource(RECEIVED_AT.atZone(SystemTime.zoneId()));
+		CTShipmentTestHelper.registerNoteLanguage("de_DE");
 		attachmentService = AttachmentEntryService.createInstanceForUnitTesting();
 		final CTDeliveryPlanningRepository planningRepository = new CTDeliveryPlanningRepository();
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));

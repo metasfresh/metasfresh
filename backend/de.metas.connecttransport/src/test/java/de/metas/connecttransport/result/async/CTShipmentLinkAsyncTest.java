@@ -11,12 +11,16 @@ import de.metas.attachments.AttachmentEntry;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.connecttransport.result.CTIssueReporter;
 import de.metas.connecttransport.result.CTPodAttachments;
+import de.metas.connecttransport.result.CTShipmentTestHelper;
 import de.metas.connecttransport.result.CTShipmentAttachmentService;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.util.Services;
+import de.metas.organization.OrgId;
 import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.service.ClientId;
+import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_M_Delivery_Planning;
@@ -54,6 +58,7 @@ public class CTShipmentLinkAsyncTest
 	{
 		AdempiereTestHelper.get().init();
 		Env.setContext(Env.getCtx(), Env.CTXNAME_AD_User_ID, 100);
+		CTShipmentTestHelper.registerNoteLanguage("de_DE");
 		attachmentService = AttachmentEntryService.createInstanceForUnitTesting();
 		podAttachments = new CTPodAttachments(attachmentService);
 		service = new CTShipmentAttachmentService(attachmentService, podAttachments, new CTDeliveryPlanningRepository(), new CTRunLock(new CTTourInstanceRepository()), new CTIssueReporter());
@@ -72,6 +77,7 @@ public class CTShipmentLinkAsyncTest
 		Mockito.when(builder.bindToThreadInheritedTrx()).thenReturn(builder);
 		Mockito.when(builder.addElement(ArgumentMatchers.any())).thenReturn(builder);
 		final I_M_InOut shipment = completedShipment(RUN_DATE);
+		configureConnectTransport();
 
 		new CTShipmentLinkEnqueuer().enqueue(shipment);
 
@@ -79,6 +85,18 @@ public class CTShipmentLinkAsyncTest
 		Mockito.verify(builder).bindToThreadInheritedTrx();
 		Mockito.verify(builder).addElement(shipment);
 		Mockito.verify(builder).buildAndEnqueue();
+	}
+
+	/** An instance without Connect-Transport has no stops: no work package for its shipments */
+	@Test
+	public void enqueue_connectTransportNotConfigured_enqueuesNothing()
+	{
+		final IWorkPackageQueueFactory queueFactory = Mockito.mock(IWorkPackageQueueFactory.class);
+		Services.registerService(IWorkPackageQueueFactory.class, queueFactory);
+
+		new CTShipmentLinkEnqueuer().enqueue(completedShipment(RUN_DATE));
+
+		Mockito.verifyZeroInteractions(queueFactory);
 	}
 
 	@Test
@@ -111,6 +129,11 @@ public class CTShipmentLinkAsyncTest
 		processor.setC_Queue_WorkPackage(workPackage);
 
 		assertThatThrownBy(() -> processor.processWorkPackage(workPackage, null)).isInstanceOf(IllegalStateException.class);
+	}
+
+	private static void configureConnectTransport()
+	{
+		Services.get(ISysConfigBL.class).setValue("de.metas.connecttransport.ScriptedExportConfigId", "540001", ClientId.SYSTEM, OrgId.ANY);
 	}
 
 	private static I_C_Queue_WorkPackage workPackageWithElement(final I_M_InOut shipment)

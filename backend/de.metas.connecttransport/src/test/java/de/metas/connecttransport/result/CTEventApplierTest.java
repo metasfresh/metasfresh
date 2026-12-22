@@ -84,6 +84,7 @@ public class CTEventApplierTest
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
 		notifier = Mockito.mock(CTNotifier.class);
 		reEntryService = Mockito.spy(new CTReEntryService(runLock, planningRepository, new CTTourRepository()));
+		CTShipmentTestHelper.registerNoteLanguage("de_DE");
 		final AttachmentEntryService attachmentService = AttachmentEntryService.createInstanceForUnitTesting();
 		final CTPodAttachments podAttachments = new CTPodAttachments(attachmentService);
 		shipmentAttachmentService = Mockito.spy(new CTShipmentAttachmentService(attachmentService, podAttachments, planningRepository, runLock, new CTIssueReporter()));
@@ -157,7 +158,7 @@ public class CTEventApplierTest
 		assertThat(issues()).isZero();
 	}
 
-	/** The note of a red stop is attached while the plannings still carry the stop's key and dates (the re-entry clears them, and the shipments are found by them) */
+	/** The note of a red stop is attached before the re-entry that follows the cancel */
 	@Test
 	public void orderCancelled_noteAttachedBeforeTheReEntry()
 	{

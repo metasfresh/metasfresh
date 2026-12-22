@@ -5,6 +5,7 @@ import de.metas.attachments.AttachmentEntry;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.connecttransport.result.CTIssueReporter;
 import de.metas.connecttransport.result.CTPodAttachments;
+import de.metas.connecttransport.result.CTShipmentTestHelper;
 import de.metas.connecttransport.result.CTShipmentAttachmentService;
 import de.metas.connecttransport.result.async.CTShipmentLinkEnqueuer;
 import de.metas.inout.InOutId;
@@ -57,6 +58,7 @@ public class CTShipmentCompleteInterceptorTest
 	{
 		AdempiereTestHelper.get().init();
 		Env.setContext(Env.getCtx(), Env.CTXNAME_AD_User_ID, 100);
+		CTShipmentTestHelper.registerNoteLanguage("de_DE");
 		attachmentService = AttachmentEntryService.createInstanceForUnitTesting();
 		podAttachments = new CTPodAttachments(attachmentService);
 		service = new CTShipmentAttachmentService(

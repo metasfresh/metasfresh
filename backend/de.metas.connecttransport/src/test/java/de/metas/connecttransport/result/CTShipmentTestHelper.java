@@ -10,6 +10,12 @@ import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.model.X_M_InOut;
 import org.compiere.util.TimeUtil;
 
+import de.metas.bpartner.service.IBPartnerOrgBL;
+import de.metas.i18n.IMsgBL;
+import de.metas.i18n.impl.PlainMsgBL;
+import de.metas.util.Services;
+import org.mockito.Mockito;
+
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -77,5 +83,14 @@ public final class CTShipmentTestHelper
 	public static Timestamp toTimestamp(final LocalDate date)
 	{
 		return TimeUtil.asTimestamp(date);
+	}
+
+	/** The services the labels of the delivery note come from: a message renders as {@code <language>_<key>}, the org's language is the given one. Call before the service is created. */
+	public static void registerNoteLanguage(final String adLanguage)
+	{
+		Services.registerService(IMsgBL.class, new PlainMsgBL());
+		final IBPartnerOrgBL partnerOrgBL = Mockito.mock(IBPartnerOrgBL.class);
+		Mockito.when(partnerOrgBL.getOrgLanguageOrLoggedInUserLanguage(Mockito.any())).thenReturn(adLanguage);
+		Services.registerService(IBPartnerOrgBL.class, partnerOrgBL);
 	}
 }

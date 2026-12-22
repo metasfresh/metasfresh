@@ -13,7 +13,8 @@ import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.inout.InOutId;
 import de.metas.util.Services;
 import org.adempiere.ad.trx.api.ITrxManager;
-import org.adempiere.ad.trx.api.impl.PlainTrx;
+import org.adempiere.ad.trx.api.impl.MockedTrx;
+import org.adempiere.ad.trx.api.impl.MockedTrxManager;
 import org.adempiere.ad.trx.api.OnTrxMissingPolicy;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.test.AdempiereTestHelper;
@@ -54,6 +55,8 @@ public class CTShipmentAttachmentServiceTest
 	private static final String PDF_1 = "Z_" + KEY_1 + ".pdf";
 	private static final byte[] PDF_BYTES = "%PDF-1.4 first".getBytes(StandardCharsets.ISO_8859_1);
 	private static final byte[] PDF_BYTES_2 = "%PDF-1.4 second".getBytes(StandardCharsets.ISO_8859_1);
+	private static final String NOTE_LANGUAGE = "en_US";
+	private static final String MSG_PREFIX = NOTE_LANGUAGE + "_de.metas.connecttransport.";
 	private static final long T_FINISHED = 1796152215069L;
 	private static final long T_FINISHED_AGAIN = T_FINISHED + 3_600_000L;
 	private static final long T_BEFORE = T_FINISHED - 3_600_000L;
@@ -67,6 +70,7 @@ public class CTShipmentAttachmentServiceTest
 	{
 		AdempiereTestHelper.get().init();
 		Env.setContext(Env.getCtx(), Env.CTXNAME_AD_User_ID, 100); // the creator of an attachment entry
+		CTShipmentTestHelper.registerNoteLanguage(NOTE_LANGUAGE);
 		attachmentService = Mockito.spy(AttachmentEntryService.createInstanceForUnitTesting());
 		podAttachments = new CTPodAttachments(attachmentService);
 		service = new CTShipmentAttachmentService(
@@ -336,7 +340,10 @@ public class CTShipmentAttachmentServiceTest
 			assertThat(note.getTags().getTagValueOrNull("ct-doc")).isEqualTo("note");
 			final String content = new String(attachmentService.retrieveData(note.getId()), StandardCharsets.UTF_8);
 			assertThat(content)
-					.contains("29999")
+					.contains(MSG_PREFIX + "DeliveryNoteResult: 29999")
+					.contains(MSG_PREFIX + "DeliveryNoteTime: ")
+					.contains(MSG_PREFIX + "DeliveryNoteText: Vor der Tür abgestellt")
+					.contains(MSG_PREFIX + "DeliveryNoteSignee: M. Muster")
 					.contains("Abschluss (grüner Stopp): Abstellgenehmigung")
 					.contains("Vor der Tür abgestellt")
 					.contains("M. Muster")
@@ -354,7 +361,7 @@ public class CTShipmentAttachmentServiceTest
 			attachNote(ImmutableList.of(planning), KEY_1, finished(T_FINISHED, "Hinweis", ""));
 
 			// 1796152215069 ms = 2026-12-01T19:10:15Z, Kiritimati is UTC+14
-			assertThat(noteContent(planning)).contains("Zeit: 2026-12-02 09:10:15\n");
+			assertThat(noteContent(planning)).contains(MSG_PREFIX + "DeliveryNoteTime: 2026-12-02 09:10:15\n");
 		}
 
 		@Test
@@ -377,7 +384,7 @@ public class CTShipmentAttachmentServiceTest
 
 			attachNote(ImmutableList.of(planning), KEY_1, finished(T_FINISHED, "Hinweis", ""));
 
-			assertThat(noteContent(planning)).contains("Hinweis").doesNotContain("Unterzeichner");
+			assertThat(noteContent(planning)).contains("Hinweis").doesNotContain("DeliveryNoteSignee");
 		}
 
 		/** No shipment yet: the entry stays on the plannings; it is linked when the shipment is completed */
@@ -527,26 +534,50 @@ public class CTShipmentAttachmentServiceTest
 		assertThat(issues()).hasSize(1);
 	}
 
-	/** In a running transaction the work runs under a savepoint, gone again afterwards (a failed SQL statement aborts the transaction otherwise, and the result of the stop is lost with it) */
+	/** In a running transaction the work runs under a savepoint that a failure rolls back to (a failed SQL statement aborts the transaction otherwise, and the result of the stop is lost with it) */
 	@Test
-	public void runningTransaction_workRunsUnderASavepoint_gonePassedSuccessAndFailure()
+	public void runningTransaction_failure_rollsBackToTheSavepoint()
 	{
-		final ITrxManager trxManager = Services.get(ITrxManager.class);
+		final ITrxManager trxManager = useMockedTrxManager();
 		final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
-		final boolean[] savepointDuringWork = { false };
-		Mockito.doAnswer(invocation -> {
-			savepointDuringWork[0] = ((PlainTrx)trxManager.getThreadInheritedTrx(OnTrxMissingPolicy.Fail)).hasActiveSavepoints();
-			throw new IllegalStateException("attachment store down");
-		}).when(attachmentService).createNewAttachment(Mockito.<Object>any(), Mockito.any(AttachmentEntryCreateRequest.class));
+		Mockito.doThrow(new IllegalStateException("attachment store down")).when(attachmentService).createNewAttachment(Mockito.<Object>any(), Mockito.any(AttachmentEntryCreateRequest.class));
 
-		trxManager.runInNewTrx(() -> {
+		final MockedTrx trx = trxManager.callInNewTrx(() -> {
 			attachNote(ImmutableList.of(planning), KEY_1, finished(T_FINISHED, "Hinweis", ""));
-
-			assertThat(((PlainTrx)trxManager.getThreadInheritedTrx(OnTrxMissingPolicy.Fail)).hasActiveSavepoints()).as("after the failure").isFalse();
+			return (MockedTrx)trxManager.getThreadInheritedTrx(OnTrxMissingPolicy.Fail);
 		});
 
-		assertThat(savepointDuringWork[0]).as("during the work").isTrue();
+		assertThat(trx.getRollbacksToSavePoint()).as("only the failed step is rolled back").hasSize(1);
+		assertThat(trx.getCreatedSavepoints()).contains(trx.getRollbacksToSavePoint().get(0));
+		assertThat(trx.hasActiveSavepoints()).isFalse();
 		assertThat(issues()).hasSize(1);
+	}
+
+	/** What worked stays: the savepoint is released, the transaction is not rolled back */
+	@Test
+	public void runningTransaction_success_releasesTheSavepoint()
+	{
+		final ITrxManager trxManager = useMockedTrxManager();
+		final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
+
+		final MockedTrx trx = trxManager.callInNewTrx(() -> {
+			attachNote(ImmutableList.of(planning), KEY_1, finished(T_FINISHED, "Hinweis", ""));
+			return (MockedTrx)trxManager.getThreadInheritedTrx(OnTrxMissingPolicy.Fail);
+		});
+
+		assertThat(trx.getCreatedSavepoints()).isNotEmpty();
+		assertThat(trx.getRollbacksToSavePoint()).isEmpty();
+		assertThat(trx.hasActiveSavepoints()).isFalse();
+		assertThat(noteEntries(planning)).hasSize(1);
+	}
+
+	/** Registers the transaction manager that records savepoint calls and builds the service on it (the service reads the manager when it is created) */
+	private ITrxManager useMockedTrxManager()
+	{
+		final MockedTrxManager trxManager = new MockedTrxManager();
+		Services.registerService(ITrxManager.class, trxManager);
+		service = new CTShipmentAttachmentService(attachmentService, podAttachments, new CTDeliveryPlanningRepository(), new CTRunLock(new CTTourInstanceRepository()), new CTIssueReporter());
+		return trxManager;
 	}
 
 	/** The text of the note holds a signee and driver free text: neither goes to the issue text */

@@ -120,7 +120,7 @@ public class CTScriptedExportInvoker implements CTExportInvoker
 	 * {@value #SYSCONFIG_ScriptedExportConfigId} is blank or malformed (that must not crash the send transaction)
 	 */
 	@NonNull
-	static Optional<ExternalSystemScriptedExportConversionConfigId> getConfiguredConfigId(@NonNull final ISysConfigBL sysConfigBL)
+	public static Optional<ExternalSystemScriptedExportConversionConfigId> getConfiguredConfigId(@NonNull final ISysConfigBL sysConfigBL)
 	{
 		final String value = StringUtils.trimBlankToNull(sysConfigBL.getValue(SYSCONFIG_ScriptedExportConfigId, ""));
 		return Optional.ofNullable(parseConfigId(value));

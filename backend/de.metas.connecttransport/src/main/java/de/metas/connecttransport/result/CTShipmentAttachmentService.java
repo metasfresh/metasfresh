@@ -12,7 +12,11 @@ import de.metas.attachments.AttachmentTags;
 import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTRunLock;
+import de.metas.bpartner.service.IBPartnerOrgBL;
 import de.metas.document.engine.IDocument;
+import de.metas.i18n.AdMessageKey;
+import de.metas.i18n.IMsgBL;
+import de.metas.i18n.Language;
 import de.metas.inout.IInOutDAO;
 import de.metas.inout.InOutId;
 import de.metas.inout.InOutLineId;
@@ -64,9 +68,10 @@ import java.util.stream.Collectors;
  * ({@code EVENT_TIMESTAMP}) replaces the note on plannings and shipments, an older one changes nothing, and a newer result without text removes the note.</li>
  * <li>No shipment yet: the entries stay on the plannings and are linked to the shipment when it is completed ({@link #linkToCompletedShipment}). Only the
  * entries of the stop a planning is in now are linked: a planning that left its run keeps those of the stop that did not deliver.</li>
- * <li>The delivery note is German by design: the customer's language, as the result-code texts of spec 1.9 it quotes ({@link CTResultCode}).</li>
+ * <li>The labels of the delivery note are AD_Messages in the language of the org; the result-code text in it is the carrier's (spec 1.9, {@link CTResultCode}) and stays as it is.</li>
  * <li>The delivery note holds the signee and the driver's free text, which are personal data: neither goes to a log or an issue.</li>
- * <li>A failure is reported to {@code AD_Issue} and not thrown: the result of a stop must not be lost because its attachment failed.</li>
+ * <li>While a result or a PDF is applied, a failure is reported to {@code AD_Issue} and not thrown (under a savepoint of the running transaction): the result of a
+ * stop must not be lost because its attachment failed. {@link #linkToCompletedShipment} throws.</li>
  * </ul>
  * Callers hold the lock of the run of the plannings ({@link CTRunLock}), except {@link #linkToCompletedShipment} which takes it.
  */
@@ -76,12 +81,18 @@ import java.util.stream.Collectors;
 public class CTShipmentAttachmentService
 {
 	private static final DateTimeFormatter NOTE_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+	private static final AdMessageKey MSG_Result = AdMessageKey.of("de.metas.connecttransport.DeliveryNoteResult");
+	private static final AdMessageKey MSG_Time = AdMessageKey.of("de.metas.connecttransport.DeliveryNoteTime");
+	private static final AdMessageKey MSG_Text = AdMessageKey.of("de.metas.connecttransport.DeliveryNoteText");
+	private static final AdMessageKey MSG_Signee = AdMessageKey.of("de.metas.connecttransport.DeliveryNoteSignee");
 	private static final String NOTE_FILE_NAME_PREFIX = "Zustellhinweis-";
 
 	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
 	@NonNull private final IShipmentScheduleAllocDAO shipmentScheduleAllocDAO = Services.get(IShipmentScheduleAllocDAO.class);
 	@NonNull private final IInOutDAO inOutDAO = Services.get(IInOutDAO.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
+	@NonNull private final IMsgBL msgBL = Services.get(IMsgBL.class);
+	@NonNull private final IBPartnerOrgBL partnerOrgBL = Services.get(IBPartnerOrgBL.class);
 
 	@NonNull private final AttachmentEntryService attachmentEntryService;
 	@NonNull private final CTPodAttachments stopAttachments;
@@ -162,7 +173,7 @@ public class CTShipmentAttachmentService
 				return;
 			}
 
-			final byte[] content = formatNote(event, resultCode, text, getTimeZone(plannings)).getBytes(StandardCharsets.UTF_8);
+			final byte[] content = formatNote(event, resultCode, text, getTimeZone(plannings), getNoteLanguage(plannings)).getBytes(StandardCharsets.UTF_8);
 			final String sha256 = CTPodAttachments.sha256Of(content);
 			AttachmentEntry note = existingNotes.values().stream()
 					.filter(existing -> sha256.equals(existing.getTags().getTagValueOrNull(CTPodAttachments.TAG_SHA256)) && getEventAt(existing) == eventAt)
@@ -368,24 +379,38 @@ public class CTShipmentAttachmentService
 
 	// ------------------------------------------------------------------ note text
 
-	private static String formatNote(final JsonCTEvent event, final int resultCode, final String text, final ZoneId zone)
+	private String formatNote(final JsonCTEvent event, final int resultCode, final String text, final ZoneId zone, final String adLanguage)
 	{
 		final CTResultCode known = CTResultCode.ofCodeOrNull(resultCode);
 		final StringBuilder note = new StringBuilder();
-		note.append("Ergebnis: ").append(resultCode);
+		note.append(msgBL.getMsg(adLanguage, MSG_Result)).append(": ").append(resultCode);
 		if (known != null)
 		{
 			note.append(' ').append(known.getDetail());
 		}
 		note.append('\n');
-		note.append("Zeit: ").append(NOTE_TIME_FORMAT.format(Instant.ofEpochMilli(event.getEventTimestamp()).atZone(zone))).append('\n');
-		note.append("Hinweis: ").append(text).append('\n');
+		note.append(msgBL.getMsg(adLanguage, MSG_Time)).append(": ").append(NOTE_TIME_FORMAT.format(Instant.ofEpochMilli(event.getEventTimestamp()).atZone(zone))).append('\n');
+		note.append(msgBL.getMsg(adLanguage, MSG_Text)).append(": ").append(text).append('\n');
 		final String signee = StringUtils.trimBlankToNull(event.getResultSignee());
 		if (signee != null)
 		{
-			note.append("Unterzeichner: ").append(signee).append('\n');
+			note.append(msgBL.getMsg(adLanguage, MSG_Signee)).append(": ").append(signee).append('\n');
 		}
 		return note.toString();
+	}
+
+	/** the language of the org of the first planning; the base language when the org has no business partner to take it from */
+	private String getNoteLanguage(final Collection<I_M_Delivery_Planning> plannings)
+	{
+		try
+		{
+			return partnerOrgBL.getOrgLanguageOrLoggedInUserLanguage(OrgId.ofRepoIdOrAny(plannings.iterator().next().getAD_Org_ID()));
+		}
+		catch (final RuntimeException ex)
+		{
+			log.debug("No language of the org of the delivery note, using the base language", ex);
+			return Language.getBaseLanguage().getAD_Language();
+		}
 	}
 
 	private ZoneId getTimeZone(final Collection<I_M_Delivery_Planning> plannings)
