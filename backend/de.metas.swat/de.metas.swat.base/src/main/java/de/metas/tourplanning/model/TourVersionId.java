@@ -29,6 +29,8 @@ import de.metas.util.lang.RepoIdAware;
 import lombok.NonNull;
 import lombok.Value;
 
+import javax.annotation.Nullable;
+
 @Value
 public class TourVersionId implements RepoIdAware
 {
@@ -51,5 +53,16 @@ public class TourVersionId implements RepoIdAware
 	public static TourVersionId ofRepoId(final int repoId)
 	{
 		return new TourVersionId(repoId);
+	}
+
+	@Nullable
+	public static TourVersionId ofRepoIdOrNull(final int repoId)
+	{
+		return repoId > 0 ? new TourVersionId(repoId) : null;
+	}
+
+	public static int toRepoId(@Nullable final TourVersionId tourVersionId)
+	{
+		return tourVersionId != null ? tourVersionId.getRepoId() : -1;
 	}
 }
