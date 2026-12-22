@@ -223,6 +223,98 @@ Feature: Receive as issued - post calculation after the automatic co-product rec
 
 # ###############################################################################################################################################
   @from:cucumber
+  @Id:S34660_rai_postCalc_variantWithoutQty
+  Scenario: Post calculation after issues on a raw line and on its variant line without quantity balances P_WIP_Acct
+    # Per finished good: 30 kg raw material (CO), -5.625 kg co-product; the variant (VA) of the raw material has no quantity of its own. An order for 3 PCE plans 90 kg.
+    # 60 kg of the raw material (300 CHF) and 30 kg of its variant (150 CHF) are issued = 450 CHF: the share of the co-product is 30 % = 135 CHF, the finished good's 315 CHF = 3 PCE x 105 CHF.
+    # The receipts follow the summed issued kg: 60 kg -> 11.25 kg, then 90 kg -> 16.875 kg, i.e. 5.625 kg more: 108 CHF at 6.4 CHF/kg, cost remainder 135 - 108 = 27 CHF.
+    And metasfresh contains M_Products:
+      | Identifier | X12DE355 |
+      | mainProdV  | PCE      |
+      | rawV       | KGM      |
+      | rawVVar    | KGM      |
+    And update current costs
+      | M_Product_ID | CurrentCostPrice |
+      | rawV         | 5 CHF            |
+      | rawVVar      | 5 CHF            |
+      | mainProdV    | 105 CHF          |
+    And metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID |
+      | inventoryV     | inventoryLineV     | 2024-03-20   | 540008         | rawV         | 0       | 60       | KGM          | 5         | huV     |
+      | inventoryVVar  | inventoryLineVVar  | 2024-03-20   | 540008         | rawVVar      | 0       | 30       | KGM          | 5         | huVVar  |
+    And metasfresh contains M_HU_PI_Item_Product:
+      | M_HU_PI_Item_Product_ID.Identifier | M_HU_PI_Item_ID.Identifier | M_Product_ID.Identifier | Qty | ValidFrom  |
+      | mainProdVItem                      | packTUItem                 | mainProdV               | 3   | 2022-01-01 |
+    And metasfresh contains PP_Product_BOM
+      | Identifier | M_Product_ID.Identifier | ValidFrom  | PP_Product_BOMVersions_ID.Identifier |
+      | bomV       | mainProdV               | 2021-01-02 | bomVersionV                          |
+    And metasfresh contains PP_Product_BOMLines
+      | Identifier  | PP_Product_BOM_ID.Identifier | M_Product_ID.Identifier | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     | VariantGroup |
+      | rawVLine    | bomV                         | rawV                    | 2021-01-02 | 30       | false           | CO            | KGM               | Backflush       | 01           |
+      | rawVVarLine | bomV                         | rawVVar                 | 2021-01-02 | 0        | false           | VA            | KGM               | Backflush       | 01           |
+      | reworkLineV | bomV                         | reworkProd              | 2021-01-02 | -5.625   | false           | CP            | KGM               | ReceiveAsIssued |              |
+    And the PP_Product_BOM identified by bomV is completed
+    And metasfresh contains PP_Product_Plannings
+      | Identifier | OPT.AD_Workflow_ID.Identifier | M_Product_ID.Identifier | OPT.PP_Product_BOMVersions_ID.Identifier | IsCreatePlan |
+      | prodPlanV  | mobileWorkflow                | mainProdV               | bomVersionV                              | false        |
+    And create PP_Order:
+      | PP_Order_ID.Identifier | DocBaseType | M_Product_ID.Identifier | QtyEntered | S_Resource_ID.Identifier | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | OPT.PP_Product_Planning_ID.Identifier |
+      | ppOrder                | MOP         | mainProdV               | 3          | testResource             | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlanV                             |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | rawVBomLine                    | ppOrder                | rawV                    | 90           | false           | KGM               | CO            |
+      | rawVVarBomLine                 | ppOrder                | rawVVar                 | 0            | false           | KGM               | VA            |
+      | reworkBomLine                  | ppOrder                | reworkProd              | -16.875      | false           | KGM               | CP            |
+    And the handling unit identified by huV is issued whole to PP_Order_BOMLine rawVBomLine
+    And receive HUs for PP_Order with M_HU_LUTU_Configuration:
+      | PP_Order_ID | M_HU_ID.Identifier | IsInfiniteQtyLU | QtyLU | IsInfiniteQtyTU | QtyTU | IsInfiniteQtyCU | QtyCUsPerTU | M_HU_PI_Item_Product_ID.Identifier |
+      | ppOrder     | mainHU             | N               | 0     | N               | 1     | N               | 3           | mainProdVItem                      |
+    And complete planning for PP_Order:
+      | PP_Order_ID.Identifier |
+      | ppOrder                |
+    And the receipt PP_Cost_Collector on PP_Order_BOMLine reworkBomLine with MovementQty -11.25 is identified by reworkReceipt1
+    # the order is planning-complete now: the next issue is processed right away
+    And the handling unit identified by huVVar is issued whole to PP_Order_BOMLine rawVVarBomLine
+    And the receipt PP_Cost_Collector on PP_Order_BOMLine reworkBomLine with MovementQty -5.625 besides reworkReceipt1 is identified by reworkReceipt2
+    And after not more than 60s, PP_Cost_Collector are found:
+      | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus |
+      | componentIssue                  | ppOrder                | rawV                    | 60.000      | CO        |
+      | variantIssue                    | ppOrder                | rawVVar                 | 30.000      | CO        |
+    And Wait until documents componentIssue,variantIssue,reworkReceipt1,reworkReceipt2 are posted
+    # The issue on the variant line books like the one on its component line.
+    And Fact_Acct records are matching
+      | Record_ID      | AccountConceptualName | M_Product_ID | AmtAcctDr | AmtAcctCr | Qty     |
+      | componentIssue | P_WIP_Acct            | rawV         | 300       | 0         | 60 KGM  |
+      | componentIssue | P_Asset_Acct          | rawV         | 0         | 300       | -60 KGM |
+      | variantIssue   | P_WIP_Acct            | rawVVar      | 150       | 0         | 30 KGM  |
+      | variantIssue   | P_Asset_Acct          | rawVVar      | 0         | 150       | -30 KGM |
+    # Before: P_WIP_Acct = raw material issued - finished good received - co-product received = 450 - 315 - 108 = 27 CHF.
+    And Fact_Acct records balances over the whole PP_Order ppOrder are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | 27          |
+    And no PP_Cost_Collector of type CostDifferenceDistribution exists for PP_Order ppOrder
+
+    When the manufacturing order identified by ppOrder is distributed
+
+    Then after not more than 60s, PP_Orders are found
+      | Identifier | DocStatus |
+      | ppOrder    | CL        |
+    And PP_Order ppOrder has 1 completed or closed PP_Cost_Collector of type CostDifferenceDistribution
+    And after not more than 60s, PP_Cost_Collector are found:
+      | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus | CostCollectorType          |
+      | distributionCostCollector       | ppOrder                | mainProdV               | 0           | CO        | CostDifferenceDistribution |
+    And Wait until documents distributionCostCollector are posted
+    And Fact_Acct records balances over the whole PP_Order ppOrder are matching
+      | AccountConceptualName | AcctBalance |
+      | P_WIP_Acct            | 0           |
+    And validate current costs
+      | C_AcctSchema_ID | M_Product_ID | M_CostElement_ID     | CurrentCostPrice | CurrentQty |
+      | acctSchema      | mainProdV    | MovingAverageInvoice | 105 CHF          | 3 PCE      |
+      | acctSchema      | reworkProd   | MovingAverageInvoice | 8 CHF            | 16.875 KGM |
+      | acctSchema      | rawVVar      | MovingAverageInvoice | 5 CHF            | 0 KGM      |
+
+# ###############################################################################################################################################
+  @from:cucumber
   @Id:S34660_rai_postCalc_coAndByProduct
   Scenario: Post calculation after the automatic receipts balances P_WIP_Acct - a by-product on the BOM has no leg and stays at 0 CHF
     # As the one raw material scenario plus a by-product: -1 kg waste per finished good (BY, ReceiveAsIssued): 90 kg x 1 kg / 30 kg = 3 kg, received at 0 CHF.

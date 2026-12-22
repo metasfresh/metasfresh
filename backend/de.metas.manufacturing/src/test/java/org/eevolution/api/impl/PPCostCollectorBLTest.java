@@ -22,13 +22,16 @@
 
 package org.eevolution.api.impl;
 
+import com.google.common.collect.ImmutableList;
 import de.metas.product.ProductId;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
+import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.CostCollectorType;
 import org.eevolution.model.I_PP_Order_BOMLine;
 import org.eevolution.model.X_PP_Product_BOMLine;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -97,5 +100,66 @@ class PPCostCollectorBLTest
 		final CostCollectorType type = PPCostCollectorBL.extractCostCollectorTypeToUseForComponentIssue(componentLine, PRODUCT_ID);
 
 		assertThat(type).isEqualTo(CostCollectorType.MethodChangeVariance);
+	}
+
+	/**
+	 * Which type the issue on a Variant line without quantity gets depends on the other lines of its order.
+	 */
+	@Nested
+	class variantLineWithoutQuantity
+	{
+		private final I_PP_Order_BOMLine componentLine = line(X_PP_Product_BOMLine.COMPONENTTYPE_Component, "1.2", "01", BOMComponentIssueMethod.Issue);
+		private final I_PP_Order_BOMLine packingLine = line(X_PP_Product_BOMLine.COMPONENTTYPE_Packing, "1", "02", BOMComponentIssueMethod.IssueOnlyForReceived);
+		private final I_PP_Order_BOMLine receiveAsIssuedLine = line(X_PP_Product_BOMLine.COMPONENTTYPE_Co_Product, "-0.2", null, BOMComponentIssueMethod.ReceiveAsIssued);
+		private final I_PP_Order_BOMLine backflushCoProductLine = line(X_PP_Product_BOMLine.COMPONENTTYPE_Co_Product, "-0.2", null, BOMComponentIssueMethod.Backflush);
+		private final I_PP_Order_BOMLine rawVariantLine = line(X_PP_Product_BOMLine.COMPONENTTYPE_Variant, "0", "01", BOMComponentIssueMethod.Issue);
+		private final I_PP_Order_BOMLine packingVariantLine = line(X_PP_Product_BOMLine.COMPONENTTYPE_Variant, "0", "02", BOMComponentIssueMethod.Issue);
+
+		private I_PP_Order_BOMLine line(final String componentType, final String qtyBOM, final String variantGroup, final BOMComponentIssueMethod issueMethod)
+		{
+			final I_PP_Order_BOMLine line = createOrderBOMLine(componentType, BigDecimal.ZERO, new BigDecimal(qtyBOM));
+			line.setVariantGroup(variantGroup);
+			line.setIssueMethod(issueMethod.getCode());
+			return line;
+		}
+
+		private CostCollectorType extractType(final I_PP_Order_BOMLine issuedLine, final ProductId productId, final I_PP_Order_BOMLine... orderBOMLines)
+		{
+			return PPCostCollectorBL.extractCostCollectorTypeToUseForComponentIssue(issuedLine, productId, () -> ImmutableList.copyOf(orderBOMLines));
+		}
+
+		@Test
+		void orderWithReceiveAsIssuedLine_isComponentIssue()
+		{
+			assertThat(extractType(rawVariantLine, PRODUCT_ID, componentLine, rawVariantLine, receiveAsIssuedLine)).isEqualTo(CostCollectorType.ComponentIssue);
+		}
+
+		@Test
+		void orderWithoutReceiveAsIssuedLine_isMethodChangeVariance()
+		{
+			assertThat(extractType(rawVariantLine, PRODUCT_ID, componentLine, rawVariantLine, backflushCoProductLine)).isEqualTo(CostCollectorType.MethodChangeVariance);
+		}
+
+		@Test
+		void variantOfPackingLine_isComponentIssue()
+		{
+			assertThat(extractType(packingVariantLine, PRODUCT_ID, componentLine, packingLine, packingVariantLine, receiveAsIssuedLine)).isEqualTo(CostCollectorType.ComponentIssue);
+		}
+
+		@Test
+		void otherProductIssued_isMethodChangeVariance()
+		{
+			final ProductId otherProductId = ProductId.ofRepoId(PRODUCT_ID.getRepoId() + 1);
+
+			assertThat(extractType(rawVariantLine, otherProductId, componentLine, rawVariantLine, receiveAsIssuedLine)).isEqualTo(CostCollectorType.MethodChangeVariance);
+		}
+
+		@Test
+		void componentLineWithoutQuantity_isMethodChangeVariance()
+		{
+			final I_PP_Order_BOMLine componentLineWithoutQty = line(X_PP_Product_BOMLine.COMPONENTTYPE_Component, "0", null, BOMComponentIssueMethod.Issue);
+
+			assertThat(extractType(componentLineWithoutQty, PRODUCT_ID, componentLine, componentLineWithoutQty, receiveAsIssuedLine)).isEqualTo(CostCollectorType.MethodChangeVariance);
+		}
 	}
 }
