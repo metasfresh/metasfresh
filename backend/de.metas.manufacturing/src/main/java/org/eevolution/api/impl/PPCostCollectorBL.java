@@ -78,6 +78,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.function.Supplier;
 
 public class PPCostCollectorBL implements IPPCostCollectorBL
 {
@@ -194,13 +195,45 @@ public class PPCostCollectorBL implements IPPCostCollectorBL
 		}
 	}
 
+	/**
+	 * Like {@link #extractCostCollectorTypeToUseForComponentIssue(I_PP_Order_BOMLine, ProductId)}, except that the issue on a Variant line without quantity
+	 * is a Component Issue if the order has a co-/by-product line "Receive as issued": its cost has to be part of the order cost that is distributed to that line.
+	 *
+	 * @param orderBOMLinesSupplier all BOM lines of the order; called only for a Variant line that would get a Method Change Variance
+	 */
+	@VisibleForTesting
+	static CostCollectorType extractCostCollectorTypeToUseForComponentIssue(
+			@NonNull final I_PP_Order_BOMLine orderBOMLine,
+			@NonNull final ProductId productId,
+			@NonNull final Supplier<List<I_PP_Order_BOMLine>> orderBOMLinesSupplier)
+	{
+		final CostCollectorType costCollectorType = extractCostCollectorTypeToUseForComponentIssue(orderBOMLine, productId);
+		if (costCollectorType.isMethodChangeVariance()
+				&& ProductId.equals(productId, ProductId.ofRepoId(orderBOMLine.getM_Product_ID()))
+				&& PPOrderUtil.isVariant(orderBOMLine)
+				&& hasReceiveAsIssuedLine(orderBOMLinesSupplier.get()))
+		{
+			return CostCollectorType.ComponentIssue;
+		}
+		return costCollectorType;
+	}
+
+	private static boolean hasReceiveAsIssuedLine(@NonNull final List<I_PP_Order_BOMLine> orderBOMLines)
+	{
+		return orderBOMLines.stream()
+				.anyMatch(line -> PPOrderUtil.isCoOrByProduct(line) && BOMComponentIssueMethod.isReceiveAsIssued(line.getIssueMethod()));
+	}
+
 	@Override
 	public I_PP_Cost_Collector createIssue(final ComponentIssueCreateRequest request)
 	{
 		final I_PP_Order_BOMLine orderBOMLine = request.getOrderBOMLine();
 		final ProductId productId = request.getProductId();
 		final I_C_UOM bomLineUOM = ppOrderBOMBL.getBOMLineUOM(orderBOMLine);
-		final CostCollectorType costCollectorType = extractCostCollectorTypeToUseForComponentIssue(orderBOMLine, productId);
+		final CostCollectorType costCollectorType = extractCostCollectorTypeToUseForComponentIssue(
+				orderBOMLine,
+				productId,
+				() -> ppOrderBOMBL.getOrderBOMLines(PPOrderId.ofRepoId(orderBOMLine.getPP_Order_ID())));
 		final PPOrderBOMLineId orderBOMLineId = PPOrderBOMLineId.ofRepoId(orderBOMLine.getPP_Order_BOMLine_ID());
 		//
 		final I_PP_Order order = orderBOMLine.getPP_Order();

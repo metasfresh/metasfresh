@@ -79,6 +79,13 @@ class ReceiveAsIssuedCoProductReceiverSnapshotWeightTest
 	private static final PPOrderId ORDER_ID = PPOrderId.ofRepoId(1000);
 	private static final ProductId RAW_PRODUCT_ID = ProductId.ofRepoId(10);
 	private static final ProductId CO_PRODUCT_ID = ProductId.ofRepoId(11);
+	private static final ProductId PACKING_PRODUCT_ID = ProductId.ofRepoId(12);
+	private static final int RAW_LINE_ID = 101;
+	private static final int VARIANT_LINE_ID = 103;
+	private static final int PACKING_LINE_ID = 104;
+	private static final int PACKING_VARIANT_LINE_ID = 105;
+	private static final String VARIANT_GROUP = "01";
+	private static final String PACKING_VARIANT_GROUP = "02";
 	private static final AttributeId WEIGHT_NET_ID = AttributeId.ofRepoId(60);
 
 	private IHUPPOrderBL huPPOrderBL;
@@ -134,15 +141,30 @@ class ReceiveAsIssuedCoProductReceiverSnapshotWeightTest
 		// all quantities of these tests are already in the target UOM
 		when(uomConversionBL.convertQuantityTo(any(Quantity.class), any(ProductId.class), any(UomId.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
+		final I_PP_Order_BOMLine rawLine = bomLine(RAW_LINE_ID, RAW_PRODUCT_ID, BOMComponentType.Component, BOMComponentIssueMethod.Issue);
+		rawLine.setVariantGroup(VARIANT_GROUP);
+		// a Variant line without quantity, as maintained in practice: the quantity stands on the Component line only
+		final I_PP_Order_BOMLine variantLine = bomLine(VARIANT_LINE_ID, RAW_PRODUCT_ID, BOMComponentType.Variant, BOMComponentIssueMethod.Issue);
+		variantLine.setVariantGroup(VARIANT_GROUP);
+		final I_PP_Order_BOMLine packingLine = bomLine(PACKING_LINE_ID, PACKING_PRODUCT_ID, BOMComponentType.Packing, BOMComponentIssueMethod.IssueOnlyForReceived);
+		packingLine.setVariantGroup(PACKING_VARIANT_GROUP);
+		final I_PP_Order_BOMLine packingVariantLine = bomLine(PACKING_VARIANT_LINE_ID, PACKING_PRODUCT_ID, BOMComponentType.Variant, BOMComponentIssueMethod.Issue);
+		packingVariantLine.setVariantGroup(PACKING_VARIANT_GROUP);
 		final ImmutableList<I_PP_Order_BOMLine> bomLines = ImmutableList.of(
-				bomLine(101, RAW_PRODUCT_ID, BOMComponentType.Component, BOMComponentIssueMethod.Issue),
-				bomLine(102, CO_PRODUCT_ID, BOMComponentType.CoProduct, BOMComponentIssueMethod.ReceiveAsIssued));
+				rawLine,
+				bomLine(102, CO_PRODUCT_ID, BOMComponentType.CoProduct, BOMComponentIssueMethod.ReceiveAsIssued),
+				variantLine,
+				packingLine,
+				packingVariantLine);
 		when(ppOrderBOMBL.getOrderBOMLines(ORDER_ID)).thenReturn(bomLines);
 		final I_PP_Order order = newInstance(I_PP_Order.class);
 		when(ppOrderBL.getById(ORDER_ID)).thenReturn(order);
 		when(ppOrderBOMBL.getQtyCalculationsBOM(order)).thenReturn(QtyCalculationsBOM.builder()
-				.line(calculationLine(101, RAW_PRODUCT_ID, BOMComponentType.Component, "1.2"))
+				.line(calculationLine(RAW_LINE_ID, RAW_PRODUCT_ID, BOMComponentType.Component, "1.2"))
 				.line(calculationLine(102, CO_PRODUCT_ID, BOMComponentType.CoProduct, "-0.2"))
+				.line(calculationLine(VARIANT_LINE_ID, RAW_PRODUCT_ID, BOMComponentType.Variant, "0"))
+				.line(calculationLine(PACKING_LINE_ID, PACKING_PRODUCT_ID, BOMComponentType.Packing, "1"))
+				.line(calculationLine(PACKING_VARIANT_LINE_ID, PACKING_PRODUCT_ID, BOMComponentType.Variant, "0"))
 				.build());
 		when(ppOrderBOMBL.getQuantities(any(I_PP_Order_BOMLine.class))).thenReturn(OrderBOMLineQuantities.ofQtyRequired(Quantity.zero(kg)));
 
@@ -248,6 +270,45 @@ class ReceiveAsIssuedCoProductReceiverSnapshotWeightTest
 		assertRefused(issue, "The HU snapshot has no quantity");
 	}
 
+	/**
+	 * The issue on a BOM line without quantity gets the cost collector type {@link CostCollectorType#MethodChangeVariance} (see {@code PPOrderUtil#isMethodChangeVariance}).
+	 */
+	@Test
+	void issueOnVariantLineWithoutQuantity_countsWithItsRealWeight()
+	{
+		weighedIssue(1, "6.42", RAW_LINE_ID, CostCollectorType.ComponentIssue);
+		final I_PP_Cost_Collector variantIssue = weighedIssue(2, "5.88", VARIANT_LINE_ID, CostCollectorType.MethodChangeVariance);
+
+		receiver.receiveForIssue(variantIssue);
+
+		assertReceived("2.05"); // (6.42 kg + 5.88 kg) x 0.2 / 1.2
+	}
+
+	@Test
+	void issueOnVariantOfPackingLine_doesNotCount()
+	{
+		issue(1, "snapshot-1", PACKING_VARIANT_LINE_ID, CostCollectorType.ComponentIssue);
+		final I_PP_Cost_Collector rawIssue = weighedIssue(2, "6.42", RAW_LINE_ID, CostCollectorType.ComponentIssue);
+
+		receiver.receiveForIssue(rawIssue);
+
+		assertReceived("1.07"); // 6.42 kg x 0.2 / 1.2
+	}
+
+	/**
+	 * A usage variance is no issue: it books the open quantity of the line and has no HU.
+	 */
+	@Test
+	void usageVarianceOnRawLine_doesNotCount()
+	{
+		issue(1, null, RAW_LINE_ID, CostCollectorType.UsageVariance);
+		final I_PP_Cost_Collector rawIssue = weighedIssue(2, "6.42", RAW_LINE_ID, CostCollectorType.ComponentIssue);
+
+		receiver.receiveForIssue(rawIssue);
+
+		assertReceived("1.07"); // 6.42 kg x 0.2 / 1.2
+	}
+
 	private void assertRefused(final I_PP_Cost_Collector issue, final String expectedMessage)
 	{
 		assertThatThrownBy(() -> receiver.receiveForIssue(issue))
@@ -266,13 +327,29 @@ class ReceiveAsIssuedCoProductReceiverSnapshotWeightTest
 	/** an issue of nominal 30 kg from the HU {@code 50 + index} */
 	private I_PP_Cost_Collector issue(final int index, final String snapshotId)
 	{
+		return issue(index, snapshotId, RAW_LINE_ID, CostCollectorType.ComponentIssue);
+	}
+
+	/** an issue of the whole HU {@code 50 + index}, one wheel of the given weight */
+	private I_PP_Cost_Collector weighedIssue(final int index, final String weightNet, final int orderBOMLineId, final CostCollectorType costCollectorType)
+	{
+		final String snapshotId = "snapshot-" + index;
+		final I_PP_Cost_Collector issue = issue(index, snapshotId, orderBOMLineId, costCollectorType);
+		weightSnapshot(index, snapshotId, weightNet);
+		storageSnapshot(index, snapshotId, "1");
+		orderQty(issue, "1");
+		return issue;
+	}
+
+	private I_PP_Cost_Collector issue(final int index, final String snapshotId, final int orderBOMLineId, final CostCollectorType costCollectorType)
+	{
 		final de.metas.handlingunits.model.I_PP_Cost_Collector issue = newInstance(de.metas.handlingunits.model.I_PP_Cost_Collector.class);
 		issue.setPP_Order_ID(ORDER_ID.getRepoId());
-		issue.setPP_Order_BOMLine_ID(101);
+		issue.setPP_Order_BOMLine_ID(orderBOMLineId);
 		issue.setM_Product_ID(RAW_PRODUCT_ID.getRepoId());
 		issue.setC_UOM_ID(kg.getC_UOM_ID());
 		issue.setMovementQty(new BigDecimal("30"));
-		issue.setCostCollectorType(CostCollectorType.ComponentIssue.getCode());
+		issue.setCostCollectorType(costCollectorType.getCode());
 		issue.setSnapshot_UUID(snapshotId);
 		saveRecord(issue);
 
