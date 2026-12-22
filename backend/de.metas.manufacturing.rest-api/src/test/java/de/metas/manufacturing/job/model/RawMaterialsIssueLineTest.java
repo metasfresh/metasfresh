@@ -21,8 +21,11 @@ import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Product;
 import org.eevolution.api.PPOrderBOMLineId;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 
@@ -157,6 +160,76 @@ class RawMaterialsIssueLineTest
 		final Quantity max = line.getRemainingQtyToIssueMaxInUOM(uomStkId);
 		assertThat(max.getUomId()).isEqualTo(uomStkId);
 		assertThat(max.toBigDecimal()).isEqualByComparingTo("1");
+	}
+
+	/** Nothing was issued on this line, but another line of its variant group took over everything: it must not keep the activity open. */
+	@Test
+	void variantGroupFulfilled_isCompleted()
+	{
+		final RawMaterialsIssueLine line = newLine("0", ImmutableList.of(newStep(SCHEDULE_ID, "0")));
+		assertThat(line.getStatus()).isEqualTo(WFActivityStatus.NOT_STARTED);
+		assertThat(line.toBuilder().isVariantGroupFulfilled(true).build().getStatus()).isEqualTo(WFActivityStatus.COMPLETED);
+	}
+
+	/** Variant line without quantity: its tolerance is a hard limit, also if the variant group still needs more. */
+	@Nested
+	class qtyMaxByTolerance
+	{
+		@ParameterizedTest(name = "tolerance {0} kg, {1} kg needed")
+		@CsvSource({
+				// tolerance, needed, expectedMaxKg, expectedMaxStk (35 kg each)
+				"0,   0,   0,   0",
+				"0.5, 0.5, 0.5, 0",
+				"0.5, 0.3, 0.3, 0",
+				"70,  70,  70,  2",
+				"69,  69,  69,  1",
+				"70,  1,   1,   1",
+		})
+		void remainingMax(final String tolerance, final String needed, final String expectedMaxKg, final String expectedMaxStk)
+		{
+			final RawMaterialsIssueLine line = variantLine(tolerance, needed, false);
+
+			assertThat(line.getRemainingQtyToIssueMaxInUOM(uomKgId).toBigDecimal()).isEqualByComparingTo(expectedMaxKg);
+			assertThat(line.getRemainingQtyToIssueMaxInUOM(uomStkId()).toBigDecimal()).isEqualByComparingTo(expectedMaxStk);
+		}
+
+		@Test
+		void isBlocked_onlyInAUnitWhichExceedsTheTolerance()
+		{
+			final RawMaterialsIssueLine line = variantLine("0.5", "0.5", false);
+			assertThat(line.isBlockedByTolerance(uomStkId())).isTrue();
+			assertThat(line.isBlockedByTolerance(uomKgId)).isFalse();
+		}
+
+		@Test
+		void isNotBlocked_whenTheVariantGroupNeedsNothing()
+		{
+			assertThat(variantLine("0", "0", false).isBlockedByTolerance(uomKgId)).isTrue();
+			assertThat(variantLine("0", "0", true).isBlockedByTolerance(uomKgId)).isFalse();
+		}
+
+		/** The main line is issued within its own tolerance: the group is fulfilled, but its rest is still offered. */
+		@Test
+		void isBlocked_whenTheRestOfAFulfilledVariantGroupIsTooSmallForAPiece()
+		{
+			assertThat(variantLine("0.5", "0.4", true).isBlockedByTolerance(uomStkId())).isTrue();
+		}
+
+		@Test
+		void isNotBlocked_withoutTolerance()
+		{
+			assertThat(newLine("0", ImmutableList.of(newStep(SCHEDULE_ID, "0"))).isBlockedByTolerance(uomKgId)).isFalse();
+		}
+
+		private UomId uomStkId() {return UomId.ofRepoId(uomStk.getC_UOM_ID());}
+
+		private RawMaterialsIssueLine variantLine(final String tolerance, final String needed, final boolean isVariantGroupFulfilled)
+		{
+			return newLine(needed, ImmutableList.of(newStep(SCHEDULE_ID, "0"))).toBuilder()
+					.qtyMaxByTolerance(Quantity.of(tolerance, uomKg))
+					.isVariantGroupFulfilled(isVariantGroupFulfilled)
+					.build();
+		}
 	}
 
 	@Test

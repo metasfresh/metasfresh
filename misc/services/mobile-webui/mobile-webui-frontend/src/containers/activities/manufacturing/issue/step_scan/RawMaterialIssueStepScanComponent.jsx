@@ -10,6 +10,7 @@ import ScanHUAndGetQtyComponent from '../../../../../components/ScanHUAndGetQtyC
 import { toQRCodeString } from '../../../../../utils/qrCode/hu';
 import { computeIssueRequest } from './computeIssueRequest';
 import { computeEmptyingConfirmationPrompt } from './computeEmptyingConfirmationPrompt';
+import { computeScanRefusedMessage } from './computeScanRefusedMessage';
 import { computeStepScanPropsFromActivity } from './computeStepScanPropsFromActivity';
 import { computeStepScanUserInfoQtys } from './computeStepScanUserInfoQtys';
 import PropTypes from 'prop-types';
@@ -84,7 +85,7 @@ const RawMaterialIssueStepScanComponent = ({ wfProcessId, activityId, lineId, st
         }
       } catch (e) {
         console.warn('On-the-fly issue schedule creation failed:', e);
-        // fall through to throw original error
+        throw computeScanRefusedMessage(e);
       }
     }
 
@@ -97,6 +98,7 @@ const RawMaterialIssueStepScanComponent = ({ wfProcessId, activityId, lineId, st
       lineUom,
       qtyToIssueTarget,
       qtyToIssueMax,
+      notIssuableMessageKey,
       lineQtyToIssue,
       lineQtyToIssueTolerance,
       lineQtyToIssueRemaining,
@@ -113,6 +115,11 @@ const RawMaterialIssueStepScanComponent = ({ wfProcessId, activityId, lineId, st
       stepId: step.id,
       isProcessedQtyStillOnScale,
     });
+
+    // The quantity dialog takes a maximum of 0 as "no maximum", so refuse before it opens.
+    if (notIssuableMessageKey) {
+      throw trl(notIssuableMessageKey);
+    }
 
     return {
       //

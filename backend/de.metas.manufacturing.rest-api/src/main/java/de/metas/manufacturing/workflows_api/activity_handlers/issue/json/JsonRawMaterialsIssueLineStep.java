@@ -4,7 +4,9 @@ import de.metas.global_qrcodes.JsonDisplayableQRCode;
 import de.metas.handlingunits.picking.QtyRejectedWithReason;
 import de.metas.handlingunits.pporder.api.issue_schedule.PPOrderIssueSchedule;
 import de.metas.handlingunits.qrcodes.model.HUQRCode;
+import de.metas.manufacturing.job.model.RawMaterialsIssueLine;
 import de.metas.manufacturing.job.model.RawMaterialsIssueStep;
+import de.metas.uom.UomId;
 import de.metas.workflow.rest_api.controller.v2.json.JsonOpts;
 import lombok.Builder;
 import lombok.NonNull;
@@ -33,6 +35,8 @@ public class JsonRawMaterialsIssueLineStep
 	// The BOM line's remaining demand (incl. tolerance) converted to this step's stocking UOM and rounded UP.
 	// Caps the mobile Qty input, which is entered in the stocking UOM. See RawMaterialsIssueLine.getRemainingQtyToIssueMaxInUOM.
 	@Nullable BigDecimal qtyToIssueMax;
+	/** See {@link RawMaterialsIssueLine#isBlockedByTolerance(UomId)}. */
+	boolean isBlockedByTolerance;
 	@Nullable BigDecimal qtyIssued;
 	@Nullable BigDecimal qtyRejected;
 	@Nullable String qtyRejectedReasonCode;
@@ -40,10 +44,12 @@ public class JsonRawMaterialsIssueLineStep
 	@Nullable JsonDisplayableQRCode huQRCode;
 	boolean isAllowEmptying;
 
-	public static JsonRawMaterialsIssueLineStep of(RawMaterialsIssueStep step, @Nullable BigDecimal qtyToIssueMax, JsonOpts jsonOpts)
+	public static JsonRawMaterialsIssueLineStep of(@NonNull final RawMaterialsIssueStep step, @NonNull final RawMaterialsIssueLine line, @NonNull final JsonOpts jsonOpts)
 	{
+		final UomId uomId = step.getQtyToIssue().getUomId();
 		final JsonRawMaterialsIssueLineStepBuilder builder = builder()
-				.qtyToIssueMax(qtyToIssueMax)
+				.qtyToIssueMax(line.getRemainingQtyToIssueMaxInUOM(uomId).toBigDecimal())
+				.isBlockedByTolerance(line.isBlockedByTolerance(uomId))
 				.id(String.valueOf(step.getId().getRepoId()))
 				.isAlternativeIssue(step.isAlternativeIssue())
 				.productId(String.valueOf(step.getProductId().getRepoId()))
