@@ -83,6 +83,23 @@ public class M_Tour_Instance_CT_ProcessesTest
 		assertThat(resolution.getRejectReason().getDefaultValue()).contains(CTFinalSendNow.MSG_NotACTTourInstance.toAD_Message());
 	}
 
+	/** A run tour's instance without a send (e.g. created by hand) is no run's: "send final now" would fail on it, so it is not offered. */
+	@Test
+	public void sendFinalNow_notOfferedOnARunTourInstanceWithoutSend()
+	{
+		final I_M_Tour ctTour = newInstance(I_M_Tour.class);
+		saveRecord(ctTour);
+		Services.get(ISysConfigBL.class).setValue(CTTourInstanceRepository.getRunTourSysConfigName(CTTourType.NIGHT), ctTour.getM_Tour_ID(), ClientId.SYSTEM, OrgId.ANY);
+		nonCTTourInstance.setM_Tour_ID(ctTour.getM_Tour_ID());
+		saveRecord(nonCTTourInstance);
+
+		final ProcessPreconditionsResolution resolution = new M_Tour_Instance_CT_SendFinalNow().checkPreconditionsApplicable(context());
+
+		assertThat(resolution.isAccepted()).isFalse();
+		assertThat(resolution.getRejectReason().getDefaultValue()).contains(CTFinalSendNow.MSG_NotACTTourInstance.toAD_Message());
+		assertThat(resolution.isInternal()).as("hidden, not shown disabled").isTrue();
+	}
+
 	@Test
 	public void reUpload_notOfferedOnARunWithoutFinalSend()
 	{

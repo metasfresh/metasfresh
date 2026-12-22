@@ -469,7 +469,7 @@ public class CTLockTest
 		Mockito.verifyZeroInteractions(notifier);
 	}
 
-	/** A tour instance of a shipper transportation on the run date (not created by Connect-Transport) is not the run. */
+	/** A tour instance of a shipper transportation on the delivery date (not created by Connect-Transport) is not the run. */
 	@Test
 	public void deadlinePassed_onlyATourInstanceOfAShipperTransportation_noNotification()
 	{

@@ -29,7 +29,7 @@ public class M_Tour_Instance_CT_SendFinalNow extends JavaProcess implements IPro
 		}
 
 		final I_M_Tour_Instance tourInstance = context.getSelectedModel(I_M_Tour_Instance.class);
-		if (!finalSendNow.isCTTourInstance(tourInstance))
+		if (!finalSendNow.hasRun(tourInstance))
 		{
 			return ProcessPreconditionsResolution.rejectWithInternalReason(CTFinalSendNow.MSG_NotACTTourInstance);
 		}

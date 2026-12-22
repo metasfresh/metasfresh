@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.X_CT_Send;
 import org.adempiere.service.ClientId;
 import de.metas.organization.OrgId;
@@ -18,6 +19,7 @@ import org.compiere.model.I_M_Shipper;
 import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -167,6 +169,20 @@ public class CTRunCalendarTest
 		final CTDueSend next = dueOf(at(MON, 8, 30), CTTourType.NIGHT).orElseThrow(AssertionError::new);
 		assertThat(next.getSlotStart()).isEqualTo(at(MON, 8, 30));
 		assertThat(next.isFinal()).isFalse();
+	}
+
+	/** The scheduler asks every few minutes: outside a slot window the run's sends are not looked up. */
+	@Test
+	public void noRunLookupOutsideTheSlotWindows()
+	{
+		final CTSendRepository sendRepository = Mockito.spy(new CTSendRepository());
+		final CTRunCalendar spiedCalendar = new CTRunCalendar(new CTFinalSends(new CTTourInstanceRepository(), sendRepository), sendRepository, CTMasterDataLoader.newInstanceForUnitTesting());
+
+		assertThat(spiedCalendar.getDueSends(at(MON, 6, 29), shipperId)).isEmpty(); // before the start
+		assertThat(spiedCalendar.getDueSends(at(MON, 14, 35), shipperId)).isEmpty(); // between cut-off and final send
+		assertThat(spiedCalendar.getDueSends(at(MON, 15, 31), shipperId)).isEmpty(); // after the final send deadline
+
+		Mockito.verify(sendRepository, Mockito.never()).getRunIfSent(Mockito.any(), Mockito.any());
 	}
 
 	// ---------------------------------------------------------------- final + retries
@@ -454,7 +470,7 @@ public class CTRunCalendarTest
 		final I_M_Tour_Instance ti = newInstance(I_M_Tour_Instance.class);
 		ti.setM_Tour_ID(configuredRunTour(tourType).getM_Tour_ID());
 		ti.setDeliveryDate(TimeUtil.asTimestamp(deliveryDate));
-		ti.setCT_FinalSentAt(Timestamp.from(Instant.now()));
+		ti.setCT_FinalSentAt(Timestamp.from(SystemTime.asInstant()));
 		saveRecord(ti);
 	}
 

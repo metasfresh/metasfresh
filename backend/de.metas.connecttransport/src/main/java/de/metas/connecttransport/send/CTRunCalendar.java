@@ -120,8 +120,7 @@ public class CTRunCalendar
 		{
 			return Optional.empty(); // shipper not scheduled
 		}
-		final CTRun run = getRun(runDate, tourType, nonBusinessDays);
-
+		// the run is resolved (a CT_Send query) only inside a slot window: the scheduler asks every few minutes
 		if (now.isBefore(slots.getStart()))
 		{
 			return Optional.empty();
@@ -130,6 +129,7 @@ public class CTRunCalendar
 		{
 			final long hoursSinceStart = Duration.between(slots.getStart(), now).toHours();
 			final Instant slotStart = slots.getStart().plus(Duration.ofHours(hoursSinceStart));
+			final CTRun run = getRun(runDate, tourType, nonBusinessDays);
 			return finalSends.exists(run) || sendRepository.hasSend(runDate, tourType, slotStart, false)
 					? Optional.empty()
 					: Optional.of(newDueSend(run, false, slotStart));
@@ -140,6 +140,7 @@ public class CTRunCalendar
 		}
 		else
 		{
+			final CTRun run = getRun(runDate, tourType, nonBusinessDays);
 			if (finalSends.exists(run))
 			{
 				return Optional.empty();

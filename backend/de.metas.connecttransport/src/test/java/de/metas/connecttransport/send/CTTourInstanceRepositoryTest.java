@@ -143,7 +143,7 @@ public class CTTourInstanceRepositoryTest
 	}
 
 	/**
-	 * An ordinary tour of the same tour type (lower {@code M_Tour_ID}, with an instance of the run date) is not the run tour: the run uses
+	 * An ordinary tour of the same tour type (lower {@code M_Tour_ID}, with an instance of the delivery date) is not the run tour: the run uses
 	 * the tour named in the run-tour system configuration.
 	 */
 	@Test

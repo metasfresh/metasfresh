@@ -41,6 +41,15 @@ public class CTFinalSendNow
 		return getTourTypeOrNull(tourInstance) != null;
 	}
 
+	/**
+	 * @return {@code true} if the tour instance has a Connect-Transport run: it is of a run tour and has a send. "Send final now" needs one;
+	 * an instance of a run tour without a send is no run's.
+	 */
+	public boolean hasRun(@NonNull final I_M_Tour_Instance tourInstance)
+	{
+		return getRunOrNull(tourInstance) != null;
+	}
+
 	/** @return {@code true} while the run has no successful final send; afterwards only the re-upload sends again */
 	public boolean isAllowed(@NonNull final I_M_Tour_Instance tourInstance)
 	{
