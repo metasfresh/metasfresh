@@ -66,6 +66,12 @@ public class POSOrder
 
 	@Nullable @Getter @Setter private OrderId salesOrderId;
 
+	/**
+	 * Not persisted version of this order's state, see {@link POSOrderVersionSource}. Null until the order was loaded, or saved and committed.
+	 * The greater version is the newer state, except after two concurrent saves of the same order.
+	 */
+	@EqualsAndHashCode.Exclude @Nullable @Getter @Setter private Long version;
+
 	@Builder
 	private POSOrder(
 			@NonNull final POSOrderExternalId externalId,

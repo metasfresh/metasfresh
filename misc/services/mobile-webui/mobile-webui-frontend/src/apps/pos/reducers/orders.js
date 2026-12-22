@@ -43,6 +43,9 @@ export function ordersReducer(applicationState, action) {
     }
     case UPDATE_ORDER: {
       const { order } = action.payload;
+      if (isNotNewerThanOrderInState({ applicationState, order })) {
+        return applicationState;
+      }
 
       let isOpenOrder = isOpenOrderStatus(order.status);
       return syncOrdersFromSource({
@@ -50,6 +53,7 @@ export function ordersReducer(applicationState, action) {
         posTerminalId: order.posTerminalId,
         fromOrdersArray: isOpenOrder ? [order] : [],
         missingIds: isOpenOrder ? [] : [order.uuid],
+        removedVersionsByUUID: !isOpenOrder && order.version != null ? { [order.uuid]: order.version } : undefined,
         isUpdateOnly: true,
       });
     }
@@ -146,7 +150,24 @@ const changeOrder = ({ ordersState, order_uuid, mapper }) => {
 //
 //
 
-const syncOrdersFromSource = ({ applicationState, posTerminalId, fromOrdersArray, missingIds, isUpdateOnly }) => {
+/**
+ * @returns true if the snapshot has a version, not greater than the known one (of the order in state, or which removed it).
+ * The same version counts as not newer, because applying it again can only drop local changes which are not saved yet.
+ */
+const isNotNewerThanOrderInState = ({ applicationState, order }) => {
+  const ordersState = applicationState.orders;
+  const knownVersion = ordersState?.byUUID?.[order.uuid]?.version ?? ordersState?.removedVersionsByUUID?.[order.uuid];
+  return order.version != null && knownVersion != null && order.version <= knownVersion;
+};
+
+const syncOrdersFromSource = ({
+  applicationState,
+  posTerminalId,
+  fromOrdersArray,
+  missingIds,
+  removedVersionsByUUID,
+  isUpdateOnly,
+}) => {
   return changeOrdersStateInApplicationState({
     applicationState,
     mapper: (ordersState) =>
@@ -155,16 +176,33 @@ const syncOrdersFromSource = ({ applicationState, posTerminalId, fromOrdersArray
         posTerminalId,
         fromOrdersArray,
         missingIds,
+        removedVersionsByUUID,
         isUpdateOnly,
       }),
   });
 };
 
-const syncOrdersStateFromSource = ({ ordersState, posTerminalId, fromOrdersArray, missingIds, isUpdateOnly }) => {
+const syncOrdersStateFromSource = ({
+  ordersState,
+  posTerminalId,
+  fromOrdersArray,
+  missingIds,
+  removedVersionsByUUID: removedVersionsByUUIDToAdd,
+  isUpdateOnly,
+}) => {
   const byUUID = isUpdateOnly ? { ...ordersState.byUUID } : {};
+  // versions of the orders removed from state, so that a delayed snapshot does not bring them back (see isNotNewerThanOrderInState)
+  // forgotten on a full reload, because the loaded orders are the new reference
+  const removedVersionsByUUID = {
+    ...(isUpdateOnly ? ordersState.removedVersionsByUUID : {}),
+    ...removedVersionsByUUIDToAdd,
+  };
 
   if (fromOrdersArray?.length > 0) {
-    fromOrdersArray.forEach((order) => (byUUID[order.uuid] = recomputeOrderDetails({ order })));
+    fromOrdersArray.forEach((order) => {
+      byUUID[order.uuid] = recomputeOrderDetails({ order });
+      delete removedVersionsByUUID[order.uuid];
+    });
   }
 
   if (missingIds?.length > 0) {
@@ -194,6 +232,7 @@ const syncOrdersStateFromSource = ({ ordersState, posTerminalId, fromOrdersArray
     ...ordersState,
     current_uuid,
     byUUID,
+    removedVersionsByUUID,
   };
 };
 
