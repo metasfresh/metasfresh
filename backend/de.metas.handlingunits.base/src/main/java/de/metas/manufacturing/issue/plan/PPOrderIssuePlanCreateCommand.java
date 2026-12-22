@@ -9,6 +9,7 @@ import de.metas.handlingunits.pporder.source_hu.PPOrderSourceHUService;
 import de.metas.handlingunits.reservation.HUReservationService;
 import de.metas.i18n.AdMessageKey;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
+import de.metas.material.planning.pporder.OrderBOMLineQuantities;
 import de.metas.material.planning.pporder.RawMaterialsIssueStrategy;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
@@ -110,7 +111,11 @@ public class PPOrderIssuePlanCreateCommand
 		final ProductId productId = ProductId.ofRepoId(orderBOMLine.getM_Product_ID());
 		final LocatorId pickFromLocatorId = getPickFromLocatorId(orderBOMLine);
 
-		final Quantity targetQty = ppOrderBOMBL.getQuantities(orderBOMLine).getRemainingQtyToIssue();
+		final OrderBOMLineQuantities lineQtys = ppOrderBOMBL.getQuantities(orderBOMLine);
+		final Quantity targetQty = lineQtys.getRemainingQtyToIssue();
+		// A Variant without quantity takes over the quantity of its main line, so its HUs are planned as alternatives only.
+		// They are issued in the HU's own UOM, as when the HU is scanned without a plan: a wheel is issued as 1 piece, not as 1 kg.
+		final boolean isAlternativesInHuUom = bomComponentType.isVariant() && lineQtys.getQtyRequired().isZero();
 		final ArrayList<PPOrderIssuePlanStep> planSteps = new ArrayList<>();
 
 		final Quantity allocatedQty = createAndCollectSteps(orderBOMLineId,
@@ -118,7 +123,8 @@ public class PPOrderIssuePlanCreateCommand
 				targetQty,
 				pickFromLocatorId,
 				planSteps,
-				true);
+				true,
+				isAlternativesInHuUom);
 
 		Quantity qtyToAllocate = targetQty.subtract(allocatedQty);
 
@@ -136,7 +142,8 @@ public class PPOrderIssuePlanCreateCommand
 						qtyToAllocate,
 						locatorId,
 						planSteps,
-						false);
+						false,
+						isAlternativesInHuUom);
 
 				qtyToAllocate = qtyToAllocate.subtract(additionalAllocatedQty);
 
@@ -169,13 +176,17 @@ public class PPOrderIssuePlanCreateCommand
 			@NonNull final Quantity targetQty,
 			@NonNull final LocatorId pickFromLocatorId,
 			@NonNull final ArrayList<PPOrderIssuePlanStep> planSteps,
-			final boolean createStepsForIncludedTUs)
+			final boolean createStepsForIncludedTUs,
+			final boolean isAlternativesInHuUom)
 	{
 		Quantity allocatedQty = targetQty.toZero();
 		final AllocableHUsList availableHUs = getAvailableHusForLine(orderBOMLineId, pickFromLocatorId);
 		for (final AllocableHU allocableHU : availableHUs)
 		{
 			final Quantity remainingQtyToAllocate = targetQty.subtract(allocatedQty);
+			final Quantity alternativeQtyToIssue = isAlternativesInHuUom
+					? allocableHU.getQtyAvailableToAllocateInHuUom().toZero()
+					: targetQty.toZero();
 
 			//
 			// Case 1: We fully allocated everything,
@@ -185,7 +196,7 @@ public class PPOrderIssuePlanCreateCommand
 				planSteps.add(PPOrderIssuePlanStep.builder()
 						.orderBOMLineId(orderBOMLineId)
 						.productId(productId)
-						.qtyToIssue(targetQty.toZero())
+						.qtyToIssue(alternativeQtyToIssue)
 						.pickFromLocatorId(allocableHU.getLocatorId())
 						.pickFromTopLevelHU(allocableHU.getTopLevelHU())
 						.isAlternative(true)
@@ -244,7 +255,7 @@ public class PPOrderIssuePlanCreateCommand
 						.map(tu -> PPOrderIssuePlanStep.builder()
 								.orderBOMLineId(orderBOMLineId)
 								.productId(productId)
-								.qtyToIssue(targetQty.toZero())
+								.qtyToIssue(alternativeQtyToIssue)
 								.pickFromLocatorId(allocableHU.getLocatorId())
 								.pickFromTopLevelHU(tu)
 								.isAlternative(true)

@@ -94,7 +94,7 @@ public class IssueRawMaterialsCommand
 					.setParameter("job", job);
 		}
 
-		save();
+		reloadAndSaveActivityStatuses();
 	}
 
 	private RawMaterialsIssueStep issueToStep(final RawMaterialsIssueStep step)
@@ -157,9 +157,12 @@ public class IssueRawMaterialsCommand
 		return mobileUIManufacturingConfigRepository.getConfig(responsibleId, clientId);
 	}
 
-	private void save()
+	private void reloadAndSaveActivityStatuses()
 	{
-		newSaver().saveActivityStatuses(job);
+		// The issue can also complete other lines, i.e. those which share their quantity with the issued line (variant group).
+		final ManufacturingJobLoaderAndSaver loaderAndSaver = newSaver();
+		job = loaderAndSaver.load(job.getPpOrderId());
+		loaderAndSaver.saveActivityStatuses(job);
 	}
 
 	@NonNull

@@ -36,6 +36,10 @@ public class RawMaterialsIssueLine
 	boolean isWeightable;
 	@NonNull BOMComponentIssueMethod issueMethod;
 	@NonNull Quantity qtyToIssue;
+	/** The line shares the quantity of its variant group and nothing of it is left for this line, no matter on which line of the group it was issued. */
+	boolean nothingLeftInVariantGroup;
+	/** Something is left in the variant group, but the issuing tolerance of this line does not allow to issue it here. */
+	boolean notAllowedByTolerance;
 	@Nullable IssuingToleranceSpec issuingToleranceSpec;
 	@NonNull ImmutableList<RawMaterialsIssueStep> steps;
 
@@ -57,6 +61,8 @@ public class RawMaterialsIssueLine
 			final boolean isWeightable,
 			@Nullable BOMComponentIssueMethod issueMethod,
 			@NonNull final Quantity qtyToIssue,
+			final boolean nothingLeftInVariantGroup,
+			final boolean notAllowedByTolerance,
 			@Nullable final IssuingToleranceSpec issuingToleranceSpec,
 			@NonNull final ImmutableList<RawMaterialsIssueStep> steps,
 			@NonNull final IUOMConversionBL uomConversionBL,
@@ -69,6 +75,8 @@ public class RawMaterialsIssueLine
 		this.isWeightable = isWeightable;
 		this.issueMethod = issueMethod != null ? issueMethod : BOMComponentIssueMethod.Issue;
 		this.qtyToIssue = qtyToIssue;
+		this.nothingLeftInVariantGroup = nothingLeftInVariantGroup;
+		this.notAllowedByTolerance = notAllowedByTolerance;
 		this.issuingToleranceSpec = issuingToleranceSpec;
 		this.steps = steps;
 		this.uomConversionBL = uomConversionBL;
@@ -76,7 +84,7 @@ public class RawMaterialsIssueLine
 		this.qtyIssued = computeQtyIssued(this.steps, this.productId, this.qtyToIssue.getUomId(), this.uomConversionBL)
 				.orElseGet(qtyToIssue::toZero);
 		this.seqNo = seqNo;
-		this.status = computeStatus(this.qtyToIssue, this.qtyIssued, this.steps);
+		this.status = computeStatus(this.qtyToIssue, this.nothingLeftInVariantGroup, this.qtyIssued, this.steps);
 	}
 
 	/**
@@ -101,10 +109,15 @@ public class RawMaterialsIssueLine
 
 	private static WFActivityStatus computeStatus(
 			final @NonNull Quantity qtyToIssue,
+			final boolean nothingLeftInVariantGroup,
 			final @NonNull Quantity qtyIssued,
 			final @NonNull ImmutableList<RawMaterialsIssueStep> steps)
 	{
-		if (qtyIssued.isZero())
+		if (nothingLeftInVariantGroup)
+		{
+			return WFActivityStatus.COMPLETED;
+		}
+		else if (qtyIssued.isZero())
 		{
 			return WFActivityStatus.NOT_STARTED;
 		}

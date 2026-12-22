@@ -159,6 +159,15 @@ class RawMaterialsIssueLineTest
 		assertThat(max.toBigDecimal()).isEqualByComparingTo("1");
 	}
 
+	/** Nothing was issued on this line, but another line of its variant group took over everything: it must not keep the activity open. */
+	@Test
+	void nothingLeftInVariantGroup_isCompleted()
+	{
+		final RawMaterialsIssueLine line = newLine("0", ImmutableList.of(newStep(SCHEDULE_ID, "0")));
+		assertThat(line.getStatus()).isEqualTo(WFActivityStatus.NOT_STARTED);
+		assertThat(line.toBuilder().nothingLeftInVariantGroup(true).build().getStatus()).isEqualTo(WFActivityStatus.COMPLETED);
+	}
+
 	@Test
 	void issuingStkFromHU_acrossTwoSteps_sumsConvertedQtyInKg()
 	{

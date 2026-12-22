@@ -25,22 +25,26 @@ export const computeStepScanPropsFromActivity = ({ activity, lineId, stepId, isP
   // and cannot cap a Stk entry (that let a manual override issue e.g. 30 Stk against a 34.5 kg demand).
   const stepQtyToIssueMax = step.qtyToIssueMax;
 
-  const qtyToIssueMax =
-    isWeightable && isProcessedQtyStillOnScale
-      ? Math.max(lineQtyToIssueMax, 0)
-      : Math.max(stepQtyToIssueMax ?? lineQtyToIssueMax - lineQtyIssued, 0);
+  // A weightable line (kg) can be issued from an HU stocked in pieces, e.g. wheels. The operator enters pieces then,
+  // so nothing is weighed and no line-level quantity (kg) may be mixed into the quantities of the step.
+  const isQtyEnteredInLineUom = uom === lineUom;
+  const isIssuedQtyStillOnScale = isWeightable && isProcessedQtyStillOnScale && isQtyEnteredInLineUom;
 
-  const qtyAlreadyOnScale = isWeightable && isProcessedQtyStillOnScale ? Math.max(lineQtyIssued, 0) : undefined;
+  const qtyToIssueMax = isIssuedQtyStillOnScale
+    ? Math.max(lineQtyToIssueMax, 0)
+    : Math.max(stepQtyToIssueMax ?? lineQtyToIssueMax - lineQtyIssued, 0);
+
+  const qtyAlreadyOnScale = isIssuedQtyStillOnScale ? Math.max(lineQtyIssued, 0) : undefined;
   //qtyToIssueMax = Math.min(qtyToIssueMax, qtyHUCapacity); // allow exceeding the HU capacity
 
   const lineQtyToIssueRemaining = Math.max(lineQtyToIssue - lineQtyIssued, 0);
-  // For a weightable line the step UOM equals the line UOM (weight), so all three terms share a UOM.
-  // Otherwise the target is capped purely in the stocking UOM: stepQtyToIssue and qtyToIssueMax are both
-  // in the stocking UOM, while lineQtyToIssueRemaining is in the (different) BOM line UOM — mixing it in
-  // would wrongly cap the target (e.g. undo the round-up to a whole stocking unit).
-  const qtyToIssueTarget = isWeightable
-    ? Math.min(stepQtyToIssue, lineQtyToIssueRemaining, qtyToIssueMax, qtyHUCapacity)
-    : Math.min(stepQtyToIssue, qtyToIssueMax, qtyHUCapacity);
+  // When the qty is weighed, all terms share the line UOM. Otherwise the target is capped purely in the stocking UOM:
+  // stepQtyToIssue and qtyToIssueMax are both in the stocking UOM, while lineQtyToIssueRemaining is in the (different)
+  // BOM line UOM — mixing it in would wrongly cap the target (e.g. undo the round-up to a whole stocking unit).
+  const qtyToIssueTarget =
+    isWeightable && isQtyEnteredInLineUom
+      ? Math.min(stepQtyToIssue, lineQtyToIssueRemaining, qtyToIssueMax, qtyHUCapacity)
+      : Math.min(stepQtyToIssue, qtyToIssueMax, qtyHUCapacity);
 
   console.log('RawMaterialIssueStepScanScreen.getPropsFromState', {
     qtyToIssueTarget,
@@ -65,6 +69,7 @@ export const computeStepScanPropsFromActivity = ({ activity, lineId, stepId, isP
     qtyToIssueTarget,
     qtyToIssueMax,
     qtyHUCapacity,
+    notIssuableMessageKey: getNotIssuableMessageKey(line),
     lineQtyToIssue,
     lineQtyToIssueTolerance,
     lineQtyToIssueRemaining,
@@ -84,4 +89,11 @@ export const computeStepScanPropsFromActivity = ({ activity, lineId, stepId, isP
     scaleDevice: isWeightable ? getScaleDeviceFromActivity(activity) : null,
     scaleTolerance: isWeightable ? step.scaleTolerance : null,
   };
+};
+
+const getNotIssuableMessageKey = (line) => {
+  if (line.nothingLeftInVariantGroup) {
+    return 'activities.manufacturing.nothingLeftToIssue';
+  }
+  return line.notAllowedByTolerance ? 'activities.manufacturing.notAllowedByTolerance' : undefined;
 };

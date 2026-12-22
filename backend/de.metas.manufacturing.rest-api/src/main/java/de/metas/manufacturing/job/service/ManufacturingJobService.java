@@ -61,6 +61,7 @@ import de.metas.material.planning.IResourceDAO;
 import de.metas.material.planning.ResourceType;
 import de.metas.material.planning.ResourceTypeId;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
+import de.metas.material.planning.pporder.OrderBOMLineQuantities;
 import de.metas.material.planning.pporder.RawMaterialsIssueStrategy;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
@@ -149,6 +150,7 @@ public class ManufacturingJobService
 	@VisibleForTesting
 	static final String SYSCONFIG_defaultFilters = "mobileui.manufacturing.defaultFilters";
 	private static final AdMessageKey MSG_ScaleDeviceNotRegistered = AdMessageKey.of("ScaleDeviceNotRegistered");
+	private static final AdMessageKey MSG_NothingLeftToIssue = AdMessageKey.of("de.metas.manufacturing.NothingLeftToIssue");
 
 	@Autowired
 	public ManufacturingJobService(
@@ -924,7 +926,20 @@ public class ManufacturingJobService
 		// over-issuing the HU's full qty when the product is stocked in whole units (e.g. pieces)
 		// but the BOM demands a fractional-unit UOM (e.g. kg).
 		final UomId stockingUomId = productBL.getStockUOMId(matchingProductId);
-		final Quantity remainingDemand = ppOrderBOMBL.getQuantities(matchingBomLine).getRemainingQtyToIssue();
+		final OrderBOMLineQuantities matchingBomLineQtys = ppOrderBOMBL.getQuantities(matchingBomLine);
+		final Quantity remainingDemand = matchingBomLineQtys.getProjectedRemainingQtyToIssue(ppOrderBOMBL.getQtyToIssue(matchingBomLine, bomLines).getQty());
+		if (remainingDemand.signum() <= 0)
+		{
+			// tells the operator that the issuing tolerance is what does not allow more
+			matchingBomLineQtys.assertIssuingToleranceNotUsedUp();
+
+			throw new AdempiereException(MSG_NothingLeftToIssue, productBL.getProductNameTrl(matchingProductId))
+					.setParameter("huId", topLevelHUId)
+					.setParameter("ppOrderBOMLineId", matchingBomLineId)
+					.setParameter("productId", matchingProductId)
+					.setParameter("remainingDemand", remainingDemand)
+					.markAsUserValidationError();
+		}
 		final Quantity demandInStockingUOM = uomConversionBL.convertQuantityTo(
 				remainingDemand,
 				UOMConversionContext.of(matchingProductId),
@@ -939,6 +954,16 @@ public class ManufacturingJobService
 					.setParameter("huId", topLevelHUId)
 					.setParameter("productId", matchingProductId)
 					.markAsUserValidationError();
+		}
+
+		// A tolerance on a line without quantity (Variant) can be smaller than one stocking unit, e.g. 0.5 kg and a wheel of 6 kg.
+		// The booking of the issue would refuse that, so tell it already now.
+		if (matchingBomLineQtys.getQtyRequired().isZero())
+		{
+			matchingBomLineQtys.assertIssuingToleranceAllows(uomConversionBL.convertQuantityTo(
+					qtyToIssue,
+					UOMConversionContext.of(matchingProductId),
+					remainingDemand.getUomId()));
 		}
 
 		// Determine next seqNo

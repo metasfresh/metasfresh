@@ -1,11 +1,12 @@
 import { computeStepScanPropsFromActivity } from '../../../../../../containers/activities/manufacturing/issue/step_scan/computeStepScanPropsFromActivity';
 
-const call_computeStepScanPropsFromActivity = ({ line, step }) => {
+const call_computeStepScanPropsFromActivity = ({ line, step, isProcessedQtyStillOnScale }) => {
   return computeStepScanPropsFromActivity({
     activity: {
       dataStored: {
         lines: {
           L1: {
+            uom: 'kg',
             qtyIssued: 0,
             weightable: true,
             ...line,
@@ -29,6 +30,7 @@ const call_computeStepScanPropsFromActivity = ({ line, step }) => {
     },
     lineId: 'L1',
     stepId: 'S1',
+    isProcessedQtyStillOnScale,
   });
 };
 
@@ -82,6 +84,58 @@ describe('computeStepScanPropsFromActivity', () => {
     // Bug: Math.min(20, 20, 20) = 20 — qtyHUCapacity not in min, dialog suggests 20 when HU only has 5
     // Fix: Math.min(20, 20, 20, 5) = 5
     expect(result.qtyToIssueTarget).toEqual(5);
+  });
+
+  // Wheels: weighed in kg on the BOM line, but the HU is stocked (and the qty entered) in pieces.
+  describe('weightable kg line, HU stocked in pieces', () => {
+    it('the kg left on the line does not cap the target in pieces', () => {
+      const result = call_computeStepScanPropsFromActivity({
+        line: { uom: 'kg', qtyToIssue: 13.2, qtyToIssueMax: null, qtyIssued: 12.8 },
+        step: { uom: 'Stk', qtyToIssue: 1, qtyToIssueMax: 1, qtyHUCapacity: 5 },
+      });
+      expect(result.qtyToIssueTarget).toEqual(1); // not 0.4
+      expect(result.qtyToIssueMax).toEqual(1);
+    });
+
+    it('issued qty still on the scale: pieces are not weighed, so kg are neither the max nor subtracted', () => {
+      const result = call_computeStepScanPropsFromActivity({
+        line: { uom: 'kg', qtyToIssue: 13.2, qtyToIssueMax: null, qtyIssued: 6 },
+        step: { uom: 'Stk', qtyToIssue: 2, qtyToIssueMax: 2, qtyHUCapacity: 5 },
+        isProcessedQtyStillOnScale: true,
+      });
+      expect(result.qtyToIssueTarget).toEqual(2);
+      expect(result.qtyToIssueMax).toEqual(2); // not 13.2 and not 2 Stk + 6 kg
+      expect(result.qtyAlreadyOnScale).toBeUndefined();
+    });
+  });
+
+  it('issued qty still on the scale, all in kg: the max is the whole line qty', () => {
+    const result = call_computeStepScanPropsFromActivity({
+      line: { qtyToIssue: 10, qtyToIssueMax: 12, qtyIssued: 2 },
+      step: { qtyToIssue: 6, qtyToIssueMax: 10, qtyHUCapacity: 8 },
+      isProcessedQtyStillOnScale: true,
+    });
+    expect(result.qtyToIssueTarget).toEqual(6);
+    expect(result.qtyToIssueMax).toEqual(12);
+    expect(result.qtyAlreadyOnScale).toEqual(2);
+  });
+
+  it('why nothing may be issued on the line', () => {
+    const step = { qtyToIssue: 0, qtyToIssueMax: 0, qtyHUCapacity: 8 };
+    const call = (line) =>
+      call_computeStepScanPropsFromActivity({ line: { qtyToIssue: 0, ...line }, step }).notIssuableMessageKey;
+    expect(call({ nothingLeftInVariantGroup: true })).toEqual('activities.manufacturing.nothingLeftToIssue');
+    expect(call({ notAllowedByTolerance: true })).toEqual('activities.manufacturing.notAllowedByTolerance');
+    expect(call({})).toBeUndefined();
+  });
+
+  it('nothing left to issue: the backend max of 0 caps the target', () => {
+    const result = call_computeStepScanPropsFromActivity({
+      line: { qtyToIssue: 0, qtyIssued: 0 },
+      step: { qtyToIssue: 6, qtyToIssueMax: 0, qtyHUCapacity: 8 },
+    });
+    expect(result.qtyToIssueTarget).toEqual(0);
+    expect(result.qtyToIssueMax).toEqual(0);
   });
 
   // The reason list is offered on EVERY step, whatever the step's target is next to the HU's own

@@ -38,6 +38,16 @@ describe('reducers: manufacturing issue tests', () => {
   }); // computeStepStatus
 
   describe('updateActivityBottomUp', () => {
+    // e.g. a Variant line nobody issued on, because its main line is issued completely
+    it('nothing issued on the line, but nothing left in its variant group', () => {
+      const lines = normalizeLines([
+        { qtyToIssue: 0, qtyIssued: 0, nothingLeftInVariantGroup: true, steps: [{ id: '1', qtyToIssue: 0 }] },
+      ]);
+      const draftActivityDataStored = { lines };
+      updateActivityBottomUp({ draftActivityDataStored });
+      expect(draftActivityDataStored.completeStatus).toEqual(CompleteStatus.COMPLETED);
+    });
+
     it('single step, not issued at all', () => {
       const draftActivityDataStored = {
         lines: [
