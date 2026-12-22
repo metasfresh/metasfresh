@@ -76,6 +76,9 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 
 	private static final Pattern OWN_KEY = Pattern.compile("[AZ]_\\d{8}-[NT]-\\d+-[DP]-[^\";.]+", Pattern.CASE_INSENSITIVE);
 
+	/** DOS time resolution is 2 s; a fixed entry time keeps the fixture bytes identical however often it is built. */
+	private static final long ZIP_ENTRY_TIME = java.time.LocalDateTime.of(2026, 12, 1, 10, 0, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+
 	private static final Instant CUT_OVER = Instant.parse("2027-01-18T14:40:00Z");
 
 	@TempDir
@@ -540,6 +543,17 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 	}
 
 	@Test
+	void zipFixtureDoesNotDependOnTheWallClock() throws Exception
+	{
+		try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zipBytes())))
+		{
+			final long entryTime = zip.getNextEntry().getTime();
+
+			assertThat(entryTime).isEqualTo(ZIP_ENTRY_TIME);
+		}
+	}
+
+	@Test
 	void configIsReadFromTheSftpEndpointParameters()
 	{
 		final java.util.Map<String, String> params = new java.util.HashMap<>();
@@ -661,7 +675,9 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 	{
 		try (ByteArrayOutputStream out = new ByteArrayOutputStream(); ZipOutputStream zip = new ZipOutputStream(out))
 		{
-			zip.putNextEntry(new ZipEntry("tour.csv"));
+			final ZipEntry entry = new ZipEntry("tour.csv");
+			entry.setTime(ZIP_ENTRY_TIME);
+			zip.putNextEntry(entry);
 			zip.write("\"TOUR_REF\"\r\n\"1\"".getBytes(StandardCharsets.ISO_8859_1));
 			zip.closeEntry();
 			zip.finish();
