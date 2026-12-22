@@ -126,20 +126,20 @@ public interface I_CT_PendingResult
 	 * The event as JSON.
 	 *
 	 * <br>Type: TextLong
-	 * <br>Mandatory: true
+	 * <br>Mandatory: false
 	 * <br>Virtual Column: false
 	 */
-	void setEventPayload (java.lang.String EventPayload);
+	void setEventPayload (@Nullable java.lang.String EventPayload);
 
 	/**
 	 * Get Event data.
 	 * The event as JSON.
 	 *
 	 * <br>Type: TextLong
-	 * <br>Mandatory: true
+	 * <br>Mandatory: false
 	 * <br>Virtual Column: false
 	 */
-	java.lang.String getEventPayload();
+	@Nullable java.lang.String getEventPayload();
 
 	ModelColumn<I_CT_PendingResult, Object> COLUMN_EventPayload = new ModelColumn<>(I_CT_PendingResult.class, "EventPayload", null);
 	String COLUMNNAME_EventPayload = "EventPayload";

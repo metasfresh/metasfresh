@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_CT_PendingResult extends org.compiere.model.PO implements I_CT_PendingResult, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 2115379550L;
+	private static final long serialVersionUID = 1923538717L;
 
     /** Standard Constructor */
     public X_CT_PendingResult (final Properties ctx, final int CT_PendingResult_ID, @Nullable final String trxName)
@@ -62,7 +62,7 @@ public class X_CT_PendingResult extends org.compiere.model.PO implements I_CT_Pe
 	}
 
 	@Override
-	public void setEventPayload (final java.lang.String EventPayload)
+	public void setEventPayload (final @Nullable java.lang.String EventPayload)
 	{
 		set_ValueNoCheck (COLUMNNAME_EventPayload, EventPayload);
 	}
