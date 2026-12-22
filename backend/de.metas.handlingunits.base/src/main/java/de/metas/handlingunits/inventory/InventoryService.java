@@ -423,7 +423,7 @@ public class InventoryService
 	}
 
 	/**
-	 * Returns the model records (not the domain objects), for the reason given at {@link InventoryRepository#retrieveInventoryLineHURecords(Collection)}.
+	 * Returns model records, because the {@link Inventory} aggregate does not expose all values as stored.
 	 *
 	 * @see InventoryRepository#retrieveInventoryLineHURecords(Collection)
 	 */

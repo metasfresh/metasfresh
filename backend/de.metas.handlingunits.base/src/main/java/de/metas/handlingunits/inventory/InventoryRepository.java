@@ -333,9 +333,7 @@ public final class InventoryRepository
 	}
 
 	/**
-	 * Returns the model records (not the domain objects) because the values are needed exactly as stored,
-	 * e.g. {@code QtyBook}, which the {@link Inventory} aggregate does not expose unchanged
-	 * (loading an inventory refreshes it from the HU storage when the record has an HU).
+	 * Returns model records, because the {@link Inventory} aggregate does not expose all values as stored (e.g. {@code QtyBook}).
 	 *
 	 * @return the active {@code M_InventoryLine_HU} records of the given inventory lines, ordered by {@code M_HU_ID}; empty if there are no lines
 	 */
@@ -346,7 +344,7 @@ public final class InventoryRepository
 	}
 
 	/**
-	 * @return the active {@code M_InventoryLine_HU} records of the given inventory lines, ordered by {@code M_HU_ID}; empty if there are no lines
+	 * @see #retrieveInventoryLineHURecords(Collection)
 	 */
 	@NonNull
 	static ImmutableList<I_M_InventoryLine_HU> retrieveInventoryLineHURecords(@NonNull final IQueryBL queryBL, @NonNull final Collection<InventoryLineId> inventoryLineIds)

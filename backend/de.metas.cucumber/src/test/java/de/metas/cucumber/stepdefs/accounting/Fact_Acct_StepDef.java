@@ -397,8 +397,9 @@ public class Fact_Acct_StepDef
 
 	/**
 	 * Asserts that each given document has postings and that all of its {@code Fact_Acct} rows are dated ({@code DateAcct}, in the time zone of the record's organisation)
-	 * on or before the given date, e.g. that a year-end count is accounted in the old year.
+	 * on or before the given date. Waits until the documents are posted.
 	 *
+	 * @cucumber.stepdef
 	 * @cucumber.example
 	 * <pre>
 	 * And all Fact_Acct records of documents importedDraft are dated on or before 2025-12-31
@@ -412,7 +413,7 @@ public class Fact_Acct_StepDef
 
 		final LocalDate lastDate = LocalDate.parse(lastDateAcct);
 		final ImmutableListMultimap<TableRecordReference, I_Fact_Acct> recordsByDocument = factAcctDAO
-				.list(recordRefs.stream().map(recordRef -> FactAcctQuery.builder().recordRef(recordRef).build()).collect(ImmutableList.toImmutableList()))
+				.list(toFactAcctQueries(recordRefs))
 				.stream()
 				.collect(ImmutableListMultimap.toImmutableListMultimap(record -> TableRecordReference.of(record.getAD_Table_ID(), record.getRecord_ID()), record -> record));
 		for (final TableRecordReference recordRef : recordRefs)
@@ -421,11 +422,23 @@ public class Fact_Acct_StepDef
 			assertThat(records).as("Fact_Acct records of %s", recordRef).isNotEmpty();
 			for (final I_Fact_Acct record : records)
 			{
-				assertThat(InstantAndOrgId.ofTimestamp(record.getDateAcct(), OrgId.ofRepoIdOrAny(record.getAD_Org_ID())).toLocalDate(orgDAO::getTimeZone))
+				assertThat(extractDateAcct(record))
 						.as("DateAcct of Fact_Acct_ID=%s of %s", record.getFact_Acct_ID(), recordRef)
 						.isBeforeOrEqualTo(lastDate);
 			}
 		}
+	}
+
+	private LocalDate extractDateAcct(@NonNull final I_Fact_Acct record)
+	{
+		return InstantAndOrgId.ofTimestamp(record.getDateAcct(), OrgId.ofRepoIdOrAny(record.getAD_Org_ID())).toLocalDate(orgDAO::getTimeZone);
+	}
+
+	private static ImmutableList<FactAcctQuery> toFactAcctQueries(@NonNull final ImmutableSet<TableRecordReference> recordRefs)
+	{
+		return recordRefs.stream()
+				.map(recordRef -> FactAcctQuery.builder().recordRef(recordRef).build())
+				.collect(ImmutableList.toImmutableList());
 	}
 
 	@And("^Fact_Acct records balances for documents (.*) are matching$")
@@ -493,11 +506,8 @@ public class Fact_Acct_StepDef
 
 	private void assertWholeOrderDebitsEqualCredits(@NonNull final ImmutableSet<TableRecordReference> recordRefs)
 	{
-		final List<FactAcctQuery> queries = recordRefs.stream()
-				.map(recordRef -> FactAcctQuery.builder().recordRef(recordRef).build())
-				.collect(ImmutableList.toImmutableList());
 		final FactAcctRecords records = FactAcctRecords.builder()
-				.list(ImmutableList.copyOf(factAcctDAO.list(queries)))
+				.list(ImmutableList.copyOf(factAcctDAO.list(toFactAcctQueries(recordRefs))))
 				.tabularStringConverter(factAcctTabularStringConverter)
 				.build();
 

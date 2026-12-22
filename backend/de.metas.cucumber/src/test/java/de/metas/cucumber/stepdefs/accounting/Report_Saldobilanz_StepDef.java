@@ -2,6 +2,7 @@ package de.metas.cucumber.stepdefs.accounting;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.StepDefUtil;
@@ -10,6 +11,7 @@ import de.metas.organization.OrgId;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Then;
+import lombok.Builder;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
@@ -67,7 +69,11 @@ public class Report_Saldobilanz_StepDef
 		final OrgId orgId = getOrgId(warehouseIdentifier);
 
 		waitUntilSummaryIsUpToDate();
-		rememberedBalances = new RememberedBalances(localDate, orgId, retrieveBalances(localDate, orgId));
+		rememberedBalances = RememberedBalances.builder()
+				.date(localDate)
+				.orgId(orgId)
+				.balances(retrieveBalances(localDate, orgId))
+				.build();
 	}
 
 	/**
@@ -102,15 +108,7 @@ public class Report_Saldobilanz_StepDef
 		assertThat(LocalDate.parse(date)).as("Date of the Saldobilanz must be the remembered one").isEqualTo(remembered.getDate());
 		assertThat(getOrgId(warehouseIdentifier)).as("Organisation of warehouse %s must be the remembered one", warehouseIdentifier).isEqualTo(remembered.getOrgId());
 
-		final Map<String, BigDecimal> expectedChanges = new HashMap<>();
-		DataTableRows.of(dataTable).forEach(row -> {
-			final String account = row.getAsString("Account");
-			if (expectedChanges.put(account, row.getAsBigDecimal("Change")) != null)
-			{
-				throw new AdempiereException("Account " + account + " is listed more than once in the table");
-			}
-		});
-
+		final ImmutableMap<String, BigDecimal> expectedChanges = extractExpectedChanges(dataTable);
 		final ImmutableList<String> accounts = ImmutableList.copyOf(expectedChanges.keySet());
 		final AtomicReference<Map<String, BigDecimal>> actualChangesRef = new AtomicReference<>(ImmutableMap.of());
 		waitUntilSummaryIsUpToDate();
@@ -120,6 +118,22 @@ public class Report_Saldobilanz_StepDef
 				() -> pollChanges(remembered, accounts, expectedChanges, actualChangesRef),
 				// on timeout: fail with the per-account detail instead of a generic timeout message
 				() -> assertChanges(actualChangesRef.get(), expectedChanges));
+	}
+
+	private static ImmutableMap<String, BigDecimal> extractExpectedChanges(@NonNull final DataTable dataTable)
+	{
+		final Map<String, BigDecimal> expectedChanges = new HashMap<>();
+		DataTableRows.of(dataTable).forEach(row -> addExpectedChange(expectedChanges, row));
+		return ImmutableMap.copyOf(expectedChanges);
+	}
+
+	private static void addExpectedChange(@NonNull final Map<String, BigDecimal> expectedChanges, @NonNull final DataTableRow row)
+	{
+		final String account = row.getAsString("Account");
+		if (expectedChanges.put(account, row.getAsBigDecimal("Change")) != null)
+		{
+			throw new AdempiereException("Account " + account + " is listed more than once in the table");
+		}
 	}
 
 	/**
@@ -152,8 +166,7 @@ public class Report_Saldobilanz_StepDef
 	}
 
 	/**
-	 * Postings of earlier steps reach {@code Fact_Acct_Summary} through {@code Fact_Acct_Log}; wait until the log rows that exist now are processed,
-	 * so the report contains them all. Log rows written later (e.g. by postings running in parallel) do not delay the wait.
+	 * Waits until the {@code Fact_Acct_Log} rows that exist now are processed, so the report contains them all. Log rows written later do not delay the wait.
 	 */
 	private static void waitUntilSummaryIsUpToDate() throws InterruptedException
 	{
@@ -175,23 +188,25 @@ public class Report_Saldobilanz_StepDef
 		final Map<String, BigDecimal> changes = new HashMap<>();
 		for (final String account : accounts)
 		{
-			final BigDecimal now = balances.get(account);
-			final BigDecimal before = remembered.get(account);
-			if (now == null && before == null)
+			final BigDecimal currentBalance = balances.get(account);
+			final BigDecimal rememberedBalance = remembered.get(account);
+			if (currentBalance == null && rememberedBalance == null)
 			{
 				continue;
 			}
-			changes.put(account, coalesce(now, BigDecimal.ZERO).subtract(coalesce(before, BigDecimal.ZERO)));
+			changes.put(account, coalesce(currentBalance, BigDecimal.ZERO).subtract(coalesce(rememberedBalance, BigDecimal.ZERO)));
 		}
 		return changes;
 	}
 
 	private static boolean isMatching(@NonNull final Map<String, BigDecimal> actual, @NonNull final Map<String, BigDecimal> expected)
 	{
-		return expected.entrySet().stream().allMatch(expectedEntry -> {
-			final BigDecimal actualChange = actual.get(expectedEntry.getKey());
-			return actualChange != null && actualChange.compareTo(expectedEntry.getValue()) == 0;
-		});
+		return expected.entrySet().stream().allMatch(expectedEntry -> isSameAmount(actual.get(expectedEntry.getKey()), expectedEntry.getValue()));
+	}
+
+	private static boolean isSameAmount(@Nullable final BigDecimal actual, @NonNull final BigDecimal expected)
+	{
+		return actual != null && actual.compareTo(expected) == 0;
 	}
 
 	private OrgId getOrgId(@NonNull final String warehouseIdentifier)
@@ -206,7 +221,7 @@ public class Report_Saldobilanz_StepDef
 		for (final AccountBalance row : DB.retrieveRowsOutOfTrx(
 				SQL_SELECT,
 				ImmutableList.of(Timestamp.valueOf(date.atStartOfDay()), orgId.getRepoId()),
-				rs -> new AccountBalance(rs.getString("namevalue"), coalesce(rs.getBigDecimal("sameyearsum"), BigDecimal.ZERO))))
+				rs -> AccountBalance.of(rs.getString("namevalue"), coalesce(rs.getBigDecimal("sameyearsum"), BigDecimal.ZERO))))
 		{
 			// the report CROSS JOINs C_AcctSchema: two schemas of the org give two rows per account, which must not be mixed up
 			if (balances.put(row.getAccount(), row.getBalance()) != null)
@@ -218,6 +233,7 @@ public class Report_Saldobilanz_StepDef
 	}
 
 	@Value
+	@Builder
 	private static class RememberedBalances
 	{
 		@NonNull LocalDate date;
@@ -225,7 +241,7 @@ public class Report_Saldobilanz_StepDef
 		@NonNull ImmutableMap<String, BigDecimal> balances;
 	}
 
-	@Value
+	@Value(staticConstructor = "of")
 	private static class AccountBalance
 	{
 		@NonNull String account;

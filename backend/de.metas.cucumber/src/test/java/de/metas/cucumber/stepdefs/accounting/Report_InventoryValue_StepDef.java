@@ -62,14 +62,17 @@ public class Report_InventoryValue_StepDef
 		SharedTestContext.put("response", InventoryValuationResponseToTabularStringConverter.toTabularString(response));
 		final InventoryValue inventoryValue = response.getSingleLine();
 
+		final InventoryValue.Amounts accounted = inventoryValue.getAccounted();
+		final InventoryValue.Amounts costing = inventoryValue.getCosting();
+
 		final SoftAssertions softly = new SoftAssertions();
 
 		row.getAsOptionalBigDecimal("Qty").ifPresent(qty -> softly.assertThat(inventoryValue.getQty()).as("Qty").isEqualByComparingTo(qty));
-		row.getAsOptionalBigDecimal("Acct_ExpectedAmt").ifPresent(totalAmt -> softly.assertThat(inventoryValue.getAccounted().getExpectedAmt()).as("Acct_ExpectedAmt").isEqualByComparingTo(totalAmt));
-		row.getAsOptionalBigDecimal("Acct_CostPrice").ifPresent(costPrice -> softly.assertThat(inventoryValue.getAccounted().getCostPrice()).as("Acct_CostPrice").isEqualByComparingTo(costPrice));
-		row.getAsOptionalBigDecimal("Acct_ErrorAmt").ifPresent(errorAmt -> softly.assertThat(inventoryValue.getAccounted().getErrorAmt()).as("Acct_ErrorAmt").isEqualByComparingTo(errorAmt));
-		row.getAsOptionalBigDecimal("Costing_CostPrice").ifPresent(costPrice -> softly.assertThat(inventoryValue.getCosting().getCostPrice()).as("Costing_CostPrice").isEqualByComparingTo(costPrice));
-		row.getAsOptionalBigDecimal("Costing_ErrorAmt").ifPresent(errorAmt -> softly.assertThat(inventoryValue.getCosting().getErrorAmt()).as("Costing_ErrorAmt").isEqualByComparingTo(errorAmt));
+		row.getAsOptionalBigDecimal("Acct_ExpectedAmt").ifPresent(totalAmt -> softly.assertThat(accounted.getExpectedAmt()).as("Acct_ExpectedAmt").isEqualByComparingTo(totalAmt));
+		row.getAsOptionalBigDecimal("Acct_CostPrice").ifPresent(costPrice -> softly.assertThat(accounted.getCostPrice()).as("Acct_CostPrice").isEqualByComparingTo(costPrice));
+		row.getAsOptionalBigDecimal("Acct_ErrorAmt").ifPresent(errorAmt -> softly.assertThat(accounted.getErrorAmt()).as("Acct_ErrorAmt").isEqualByComparingTo(errorAmt));
+		row.getAsOptionalBigDecimal("Costing_CostPrice").ifPresent(costPrice -> softly.assertThat(costing.getCostPrice()).as("Costing_CostPrice").isEqualByComparingTo(costPrice));
+		row.getAsOptionalBigDecimal("Costing_ErrorAmt").ifPresent(errorAmt -> softly.assertThat(costing.getErrorAmt()).as("Costing_ErrorAmt").isEqualByComparingTo(errorAmt));
 		row.getAsOptionalBigDecimal("InventoryValueAcctAmt").ifPresent(inventoryValueAcctAmt -> softly.assertThat(inventoryValue.getInventoryValueAcctAmt()).as("InventoryValueAcctAmt").isEqualByComparingTo(inventoryValueAcctAmt));
 
 		softly.assertAll();

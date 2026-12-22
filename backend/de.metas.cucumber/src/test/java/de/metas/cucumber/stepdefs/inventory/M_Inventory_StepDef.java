@@ -92,7 +92,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import static de.metas.common.util.CoalesceUtil.coalesce;
 import static de.metas.cucumber.stepdefs.StepDefConstants.TABLECOLUMN_IDENTIFIER;
 import static de.metas.cucumber.stepdefs.accounting.AccountingCucumberHelper.waitUtilPosted;
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
@@ -189,8 +188,7 @@ public class M_Inventory_StepDef
 	}
 
 	/**
-	 * Identifies the one {@code M_Inventory}, other than the given one, that references the given {@code M_HU},
-	 * e.g. a draft created by a data import.
+	 * Identifies the one {@code M_Inventory}, other than the given one, that references the given {@code M_HU}.
 	 * Fails if there is not exactly one such inventory.
 	 *
 	 * @cucumber.stepdef
@@ -274,9 +272,8 @@ public class M_Inventory_StepDef
 
 	/**
 	 * Asserts exactly the stored {@code M_InventoryLine_HU} records of the given {@code M_Inventory}, i.e. which HUs the inventory counts and with which quantities.
-	 * The values are those persisted in the records (in the record's {@code C_UOM_ID}, not converted), read without the domain loader that would refresh {@code QtyBook} from the current HU storage.
-	 * An {@code M_InventoryLine} without {@code M_InventoryLine_HU} records contributes no row. A {@code null} {@code QtyBook} or {@code QtyCount} compares as 0.
-	 * The order of the rows does not matter.
+	 * The quantities are compared as stored, in the record's {@code C_UOM_ID}; {@code null} compares as 0.
+	 * An {@code M_InventoryLine} without {@code M_InventoryLine_HU} records contributes no row. The order of the rows does not matter.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
@@ -299,23 +296,24 @@ public class M_Inventory_StepDef
 
 		final List<String> actualRows = retrieveStoredInventoryLineHUs(inventoryId)
 				.stream()
-				.map(storedRow -> toComparableString(
-						storedRow.getProductId(),
-						HuId.ofRepoIdOrNull(storedRow.getLineHU().getM_HU_ID()),
-						coalesce(storedRow.getLineHU().getQtyBook(), BigDecimal.ZERO),
-						coalesce(storedRow.getLineHU().getQtyCount(), BigDecimal.ZERO)))
+				.map(StoredInventoryLineHU::toComparableString)
 				.collect(ImmutableList.toImmutableList());
 
 		final List<String> expectedRows = DataTableRows.of(dataTable)
 				.stream()
-				.map(row -> toComparableString(
-						row.getAsIdentifier(I_M_InventoryLine.COLUMNNAME_M_Product_ID).lookupIdIn(productTable),
-						row.getAsIdentifier(I_M_InventoryLine.COLUMNNAME_M_HU_ID).lookupIdIn(huTable),
-						row.getAsBigDecimal(I_M_InventoryLine.COLUMNNAME_QtyBook),
-						row.getAsBigDecimal(I_M_InventoryLine.COLUMNNAME_QtyCount)))
+				.map(this::extractExpectedInventoryLineHU)
 				.collect(ImmutableList.toImmutableList());
 
 		assertThat(actualRows).as("M_InventoryLine_HUs of M_Inventory %s", inventoryId).containsExactlyInAnyOrderElementsOf(expectedRows);
+	}
+
+	private String extractExpectedInventoryLineHU(@NonNull final DataTableRow row)
+	{
+		return toComparableString(
+				row.getAsIdentifier(I_M_InventoryLine.COLUMNNAME_M_Product_ID).lookupIdIn(productTable),
+				row.getAsIdentifier(I_M_InventoryLine_HU.COLUMNNAME_M_HU_ID).lookupIdIn(huTable),
+				row.getAsBigDecimal(I_M_InventoryLine_HU.COLUMNNAME_QtyBook),
+				row.getAsBigDecimal(I_M_InventoryLine_HU.COLUMNNAME_QtyCount));
 	}
 
 	/**
@@ -332,29 +330,38 @@ public class M_Inventory_StepDef
 
 		return inventoryService.retrieveInventoryLineHURecords(productIdsByLineId.keySet())
 				.stream()
-				.map(lineHU -> new StoredInventoryLineHU(productIdsByLineId.get(InventoryLineId.ofRepoId(lineHU.getM_InventoryLine_ID())), lineHU))
+				.map(lineHU -> StoredInventoryLineHU.of(productIdsByLineId.get(InventoryLineId.ofRepoId(lineHU.getM_InventoryLine_ID())), lineHU))
 				.collect(ImmutableList.toImmutableList());
 	}
 
-	@Value
+	@Value(staticConstructor = "of")
 	private static class StoredInventoryLineHU
 	{
 		@NonNull ProductId productId;
 		@NonNull I_M_InventoryLine_HU lineHU;
+
+		private String toComparableString()
+		{
+			return M_Inventory_StepDef.toComparableString(productId, HuId.ofRepoIdOrNull(lineHU.getM_HU_ID()), lineHU.getQtyBook(), lineHU.getQtyCount());
+		}
 	}
 
 	private static String toComparableString(@NonNull final ProductId productId, @Nullable final HuId huId, @NonNull final BigDecimal qtyBook, @NonNull final BigDecimal qtyCount)
 	{
 		return "M_Product_ID=" + productId.getRepoId()
 				+ ", M_HU_ID=" + (huId != null ? huId.getRepoId() : "null")
-				+ ", QtyBook=" + qtyBook.stripTrailingZeros().toPlainString()
-				+ ", QtyCount=" + qtyCount.stripTrailingZeros().toPlainString();
+				+ ", " + toComparableString(qtyBook, qtyCount);
 	}
 
 	private static String toComparableString(@NonNull final String docStatus, @NonNull final BigDecimal qtyBook, @NonNull final BigDecimal qtyCount)
 	{
 		return "DocStatus=" + docStatus
-				+ ", QtyBook=" + qtyBook.stripTrailingZeros().toPlainString()
+				+ ", " + toComparableString(qtyBook, qtyCount);
+	}
+
+	private static String toComparableString(@NonNull final BigDecimal qtyBook, @NonNull final BigDecimal qtyCount)
+	{
+		return "QtyBook=" + qtyBook.stripTrailingZeros().toPlainString()
 				+ ", QtyCount=" + qtyCount.stripTrailingZeros().toPlainString();
 	}
 
