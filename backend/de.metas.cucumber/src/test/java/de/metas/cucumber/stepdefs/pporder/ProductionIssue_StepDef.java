@@ -51,7 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class ProductionIssue_StepDef
 {
 	private final IHUPPOrderBL huPPOrderBL = Services.get(IHUPPOrderBL.class);
-	private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
+	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 
 	@NonNull private final PP_Order_BOMLine_StepDefData ppOrderBOMLineTable;
 	@NonNull private final M_HU_StepDefData huTable;
@@ -80,7 +80,12 @@ public class ProductionIssue_StepDef
 
 	/**
 	 * Whole-HU issue that is refused: asserts the error code (the {@code AD_Message.ErrorCode}, else the {@code AD_Message.Value}) of the refusal.
-	 * Example: {@code issuing the handling unit identified by cheeseHU to PP_Order_BOMLine cheeseBomLine fails with error code RECEIVE_AS_ISSUED_NO_UOM_CONVERSION}
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And issuing the handling unit identified by cheeseHU to PP_Order_BOMLine cheeseBomLine fails with error code RECEIVE_AS_ISSUED_NO_UOM_CONVERSION
+	 * </pre>
 	 */
 	@And("^issuing the handling unit identified by (.*) to PP_Order_BOMLine (.*) fails with error code (.*)$")
 	public void issue_whole_hu_to_bom_line_fails(
@@ -95,8 +100,12 @@ public class ProductionIssue_StepDef
 
 	/**
 	 * Issues only the given quantity (in the given UOM, by X12DE355) of the handling unit to the order line; the rest stays in the HU.
-	 * <p>
-	 * Example: {@code 4 KGM of the handling unit identified by reworkHU1 are issued to PP_Order_BOMLine reworkInputLine}
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And 4 KGM of the handling unit identified by reworkHU1 are issued to PP_Order_BOMLine reworkInputLine
+	 * </pre>
 	 */
 	@And("^(\\S+) (\\S+) of the handling unit identified by (\\S+) are issued to PP_Order_BOMLine (\\S+)$")
 	public void issue_part_of_hu_to_bom_line(

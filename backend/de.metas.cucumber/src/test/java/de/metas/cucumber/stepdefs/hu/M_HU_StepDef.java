@@ -166,7 +166,7 @@ public class M_HU_StepDef
 	private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 	private final IHandlingUnitsDAO handlingUnitsDAO = Services.get(IHandlingUnitsDAO.class);
 	private final IHUTrxBL huTrxBL = Services.get(IHUTrxBL.class);
-	private final IHUMovementBL huMovementBL = Services.get(IHUMovementBL.class);
+	@NonNull private final IHUMovementBL huMovementBL = Services.get(IHUMovementBL.class);
 	private final ReturnsServiceFacade returnsServiceFacade = SpringContextHolder.instance.getBean(ReturnsServiceFacade.class);
 
 	private final C_BPartner_StepDefData bpartnerTable;
@@ -1264,8 +1264,12 @@ public class M_HU_StepDef
 
 	/**
 	 * Moves the handling unit to the locator, like a warehouse movement does; the locator of the HU then differs from the one of the receipt.
-	 * <p>
-	 * Example: {@code the HU identified by reworkHU1 is moved to M_Locator otherLocator}
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And the HU identified by reworkHU1 is moved to M_Locator otherLocator
+	 * </pre>
 	 */
 	@And("^the HU identified by (.*) is moved to M_Locator (.*)$")
 	public void move_hu_to_locator(@NonNull final String huIdentifier, @NonNull final String locatorIdentifier)

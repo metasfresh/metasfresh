@@ -29,6 +29,7 @@ import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSetMultimap;
 import de.metas.common.util.CoalesceUtil;
 import de.metas.handlingunits.HuId;
+import de.metas.handlingunits.HuPackingInstructionsAttributeId;
 import de.metas.handlingunits.IHUAssignmentDAO;
 import de.metas.handlingunits.attribute.IHUAttributesDAO;
 import de.metas.handlingunits.attribute.IHUPIAttributesDAO;
@@ -165,7 +166,7 @@ public class ReceiveAsIssuedCoProductReceiver
 			@NonNull final DraftPPOrderQuantities draftQuantities,
 			@NonNull final I_PP_Cost_Collector issueCostCollector)
 	{
-		if (coProductLine.getQtyPerFinishedGood().isZero())
+		if (!coProductLine.hasQtyPerFinishedGood())
 		{
 			return; // nothing to receive: the issued quantities, and their UOM conversions, do not matter
 		}
@@ -352,20 +353,21 @@ public class ReceiveAsIssuedCoProductReceiver
 				.filter(huAttribute -> AttributeId.equals(AttributeId.ofRepoId(huAttribute.getM_Attribute_ID()), weightNetAttributeId))
 				.collect(ImmutableList.toImmutableList());
 
-		final Set<Integer> piAttributeIds = weightNetRecords.stream()
+		final Set<Integer> piAttributeRepoIds = weightNetRecords.stream()
 				.map(I_M_HU_Attribute::getM_HU_PI_Attribute_ID)
 				.filter(piAttributeId -> piAttributeId > 0)
 				.collect(ImmutableSet.toImmutableSet());
-		final Map<Integer, UomId> piAttributeUomIdById = new HashMap<>();
-		for (final I_M_HU_PI_Attribute piAttribute : huPIAttributesDAO.retrievePIAttributesByIds(piAttributeIds))
+		// the DAO takes raw ids: they are wrapped as soon as they come back
+		final Map<HuPackingInstructionsAttributeId, UomId> piAttributeUomIdById = new HashMap<>();
+		for (final I_M_HU_PI_Attribute piAttribute : huPIAttributesDAO.retrievePIAttributesByIds(piAttributeRepoIds))
 		{
-			piAttributeUomIdById.put(piAttribute.getM_HU_PI_Attribute_ID(), UomId.ofRepoIdOrNull(piAttribute.getC_UOM_ID()));
+			piAttributeUomIdById.put(HuPackingInstructionsAttributeId.ofRepoId(piAttribute.getM_HU_PI_Attribute_ID()), UomId.ofRepoIdOrNull(piAttribute.getC_UOM_ID()));
 		}
 
 		final Map<HuId, Quantity> result = new HashMap<>();
 		for (final I_M_HU_Attribute weightNetRecord : weightNetRecords)
 		{
-			final UomId uomId = CoalesceUtil.coalesce(piAttributeUomIdById.get(weightNetRecord.getM_HU_PI_Attribute_ID()), attributeUomId);
+			final UomId uomId = CoalesceUtil.coalesce(piAttributeUomIdById.get(HuPackingInstructionsAttributeId.ofRepoIdOrNull(weightNetRecord.getM_HU_PI_Attribute_ID())), attributeUomId);
 			final BigDecimal weightNet = weightNetRecord.getValueNumber();
 			if (uomId != null && weightNet != null && weightNet.signum() > 0)
 			{

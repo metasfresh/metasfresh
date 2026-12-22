@@ -13,11 +13,13 @@ import de.metas.security.IUserRolePermissionsDAO;
 import de.metas.security.RoleId;
 import de.metas.security.requests.CreateMobileApplicationAccessRequest;
 import de.metas.security.requests.CreateTableAccessRequest;
+import de.metas.security.requests.RemoveWindowAccessRequest;
 import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.lang.SeqNo;
 import lombok.Builder;
 import lombok.NonNull;
+import org.adempiere.ad.element.api.AdWindowId;
 import org.adempiere.ad.table.api.AdTableId;
 import org.adempiere.ad.table.api.IADTableDAO;
 import org.adempiere.exceptions.AdempiereException;
@@ -68,6 +70,7 @@ public class CreateRoleCommand
 
 		createTableAccessRecords(roleId);
 		createMobileApplicationAccessRecords(roleId);
+		removeWindowAccessRecords(roleId);
 
 		return JsonCreateRoleResponse.builder()
 				.roleId(roleId)
@@ -217,5 +220,39 @@ public class CreateRoleCommand
 								+ "` has no action `" + actionInternalName + "`"))
 						.getId())
 				.collect(ImmutableSet.toImmutableSet());
+	}
+
+	private void removeWindowAccessRecords(@NonNull final RoleId roleId)
+	{
+		final List<Identifier> windows = request.getWindowsWithoutAccess();
+		if (windows == null || windows.isEmpty())
+		{
+			return;
+		}
+
+		final ImmutableSet<AdWindowId> adWindowIds = windows.stream()
+				.map(this::getWindowId)
+				.collect(ImmutableSet.toImmutableSet());
+		for (final AdWindowId adWindowId : adWindowIds)
+		{
+			userRolePermissionsDAO.deleteWindowAccess(RemoveWindowAccessRequest.builder()
+					.roleId(roleId)
+					.clientId(MasterdataContext.CLIENT_ID)
+					.orgId(MasterdataContext.ORG_ID)
+					.adWindowId(adWindowId)
+					.build());
+		}
+	}
+
+	private AdWindowId getWindowId(@NonNull final Identifier window)
+	{
+		try
+		{
+			return window.toId(AdWindowId.class);
+		}
+		catch (final Exception ex)
+		{
+			throw new AdempiereException("windowsWithoutAccess: `" + window.getAsString() + "` is not an AD_Window_ID", ex);
+		}
 	}
 }

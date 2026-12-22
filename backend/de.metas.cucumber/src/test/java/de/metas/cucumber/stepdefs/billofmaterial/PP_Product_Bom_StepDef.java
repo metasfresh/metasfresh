@@ -337,7 +337,15 @@ public class PP_Product_Bom_StepDef
 		});
 	}
 
-	/** Asserts the {@code IssueMethod} (enum name or code) of the given PP_Product_BOMLine, read fresh from the DB. Example: {@code the PP_Product_BOMLine identified by rework has IssueMethod ReceiveAsIssued} */
+	/**
+	 * Asserts the {@code IssueMethod} (enum name or code) of the given PP_Product_BOMLine, read fresh from the DB.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And the PP_Product_BOMLine identified by rework has IssueMethod ReceiveAsIssued
+	 * </pre>
+	 */
 	@And("^the PP_Product_BOMLine identified by (.*) has IssueMethod (.*)$")
 	public void bomLine_has_issueMethod(@NonNull final String bomLineIdentifier, @NonNull final String expectedIssueMethod)
 	{

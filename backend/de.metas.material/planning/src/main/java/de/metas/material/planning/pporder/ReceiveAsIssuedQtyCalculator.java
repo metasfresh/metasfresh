@@ -46,11 +46,11 @@ public class ReceiveAsIssuedQtyCalculator
 	public Quantity computeQtyToReceiveNow()
 	{
 		final UomId uomId = coProductLine.getUomId();
-		final Quantity coProductQtyPerFG = coProductLine.getQtyPerFinishedGood().abs();
-		if (coProductQtyPerFG.isZero())
+		if (!coProductLine.hasQtyPerFinishedGood())
 		{
 			return Quantitys.zero(uomId);
 		}
+		final Quantity coProductQtyPerFG = coProductLine.getQtyPerFinishedGood().abs();
 
 		final Quantity componentsQtyPerFG = receiveAsIssuedService.computeComponentsQtyPerFinishedGood(lines, coProductLine);
 

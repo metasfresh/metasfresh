@@ -166,7 +166,7 @@ public class ReceiveAsIssuedService
 	 */
 	public void assertCanReceive(@NonNull final ReceiveAsIssuedLines lines, @NonNull final ReceiveAsIssuedLine coProductLine)
 	{
-		if (!coProductLine.getQtyPerFinishedGood().isZero())
+		if (coProductLine.hasQtyPerFinishedGood())
 		{
 			computeComponentsQtyPerFinishedGood(lines, coProductLine);
 			lines.getRawLines().forEach(rawLine -> assertCatchUomConvertible(rawLine, coProductLine));

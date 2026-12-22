@@ -46,6 +46,8 @@ import org.compiere.model.I_AD_Process;
 import org.compiere.model.X_AD_Process;
 import org.compiere.SpringContextHolder;
 import org.compiere.util.Env;
+import org.eevolution.api.PPOrderId;
+import org.eevolution.api.impl.PPOrderCloseCostSettlementService;
 import org.eevolution.model.I_PP_Order;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -73,6 +75,7 @@ class PP_Order_PostCalculationTest
 
 	private ProductId finishedGoodId;
 	private PPOrderCostDifferenceDistributor costDifferenceDistributor;
+	private PPOrderCloseCostSettlementService costSettlementService;
 
 	@BeforeEach
 	void setUp()
@@ -86,6 +89,8 @@ class PP_Order_PostCalculationTest
 		// the process resolves it in a field initializer
 		costDifferenceDistributor = Mockito.mock(PPOrderCostDifferenceDistributor.class);
 		SpringContextHolder.registerJUnitBean(PPOrderCostDifferenceDistributor.class, costDifferenceDistributor);
+		costSettlementService = Mockito.mock(PPOrderCloseCostSettlementService.class);
+		SpringContextHolder.registerJUnitBean(PPOrderCloseCostSettlementService.class, costSettlementService);
 		// default to "something was issued" so each test exercises only the condition it names
 		Mockito.when(costDifferenceDistributor.hasInboundCosts(Mockito.any())).thenReturn(true);
 	}
@@ -123,6 +128,8 @@ class PP_Order_PostCalculationTest
 
 		assertThat(processInfo.getResult().isRecreateViewSelectionAfterExecution()).isTrue();
 		assertThat(processInfo.getResult().isRefreshAllAfterExecution()).isTrue();
+		// the order and its cost collectors are posted first, then the cost remainder is calculated: that is the service's job
+		Mockito.verify(costSettlementService).postAndDistribute(PPOrderId.ofRepoId(ppOrder.getPP_Order_ID()));
 	}
 
 	@Test
