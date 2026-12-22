@@ -174,6 +174,7 @@ public class CTNotifierTest
 		final I_CT_Send send = InterfaceWrapperHelper.newInstance(I_CT_Send.class);
 		send.setDocumentNo(documentNo);
 		send.setCT_RunDate(java.sql.Timestamp.valueOf("2026-12-07 00:00:00"));
+		send.setDeliveryDate(java.sql.Timestamp.valueOf("2026-12-08 00:00:00"));
 		send.setCT_TourType(de.metas.connecttransport.model.X_CT_Send.CT_TOURTYPE_Night);
 		InterfaceWrapperHelper.saveRecord(send);
 		return send;

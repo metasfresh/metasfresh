@@ -5,9 +5,9 @@ import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
 import de.metas.connecttransport.send.CTLateAnswer;
 import de.metas.connecttransport.send.CTRun;
-import de.metas.connecttransport.send.CTUploadOutcome;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
+import de.metas.connecttransport.send.CTUploadOutcome;
 import de.metas.error.IErrorManager;
 import de.metas.error.IssueCreateRequest;
 import de.metas.i18n.AdMessageKey;
@@ -24,8 +24,6 @@ import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.adempiere.service.ISysConfigBL;
 import org.springframework.stereotype.Component;
-
-import org.compiere.util.TimeUtil;
 
 import javax.annotation.Nullable;
 import java.time.Duration;
@@ -151,7 +149,7 @@ public class CTNotifier
 	/** The final send of a run was imported (positive notice, no issue) */
 	public void notifyFinalImported(@NonNull final I_CT_Send send)
 	{
-		final String run = TimeUtil.asLocalDate(send.getCT_RunDate()) + " " + send.getCT_TourType();
+		final String run = CTRun.ofSend(send).describe();
 		log.info("Connect-Transport final send {} of run {} was imported", send.getDocumentNo(), run);
 		notifyRoleUsers("final send of run " + run + " imported", TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()),
 				NotificationSeverity.Notice, MSG_FinalImported, run);
