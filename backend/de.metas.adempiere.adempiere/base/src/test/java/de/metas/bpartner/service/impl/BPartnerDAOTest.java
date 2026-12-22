@@ -1,5 +1,7 @@
 package de.metas.bpartner.service.impl;
 
+import org.adempiere.ad.persistence.TableModelLoader;
+import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerContactId;
 import de.metas.bpartner.BPartnerLocationId;
@@ -28,6 +30,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.save;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /*
@@ -514,5 +517,54 @@ public class BPartnerDAOTest
 	public void getContactLocationEmail_activeContact_returnsLocationEMail()
 	{
 		assertThat(contactLocationEmailOf(true)).isEqualTo("loc@example.org");
+	}
+
+	@Test
+	public void retrieveShipToDefaultContactEMailsByLocationIds_activeShipToContactWithEMail_lowestIdWins()
+	{
+		shipToContact(100, "  ", true, true);
+		shipToContact(100, "inactive@example.com", true, false);
+		shipToContact(100, "not-ship-to@example.com", false, true);
+		shipToContact(100, null, true, true);
+		shipToContact(100, " first@example.com ", true, true);
+		shipToContact(100, "second@example.com", true, true);
+		shipToContact(101, "not-ship-to@example.com", false, true);
+		shipToContact(102, "other-location@example.com", true, true);
+
+		assertThat(bpartnerDAO.retrieveShipToDefaultContactEMailsByLocationIds(ImmutableSet.of(locationId(100), locationId(101))))
+				.containsExactly(entry(locationId(100), "first@example.com"));
+		assertThat(bpartnerDAO.retrieveShipToDefaultContactEMailsByLocationIds(ImmutableSet.of())).isEmpty();
+	}
+
+	@Test
+	public void retrieveShipToDefaultContactEMailsByLocationIds_moreIdsThanFitOneQuery()
+	{
+		final int lastLocationRepoId = TableModelLoader.MAX_IDS_PER_QUERY + 1;
+		shipToContact(1, "first@example.com", true, true);
+		shipToContact(lastLocationRepoId, "last@example.com", true, true);
+		final ImmutableSet.Builder<BPartnerLocationId> locationIds = ImmutableSet.builder();
+		for (int repoId = 1; repoId <= lastLocationRepoId; repoId++)
+		{
+			locationIds.add(locationId(repoId));
+		}
+
+		assertThat(bpartnerDAO.retrieveShipToDefaultContactEMailsByLocationIds(locationIds.build()))
+				.containsOnly(entry(locationId(1), "first@example.com"), entry(locationId(lastLocationRepoId), "last@example.com"));
+	}
+
+	private static BPartnerLocationId locationId(final int repoId)
+	{
+		return BPartnerLocationId.ofRepoId(BPartnerId.ofRepoId(1), repoId);
+	}
+
+	private static void shipToContact(final int locationRepoId, final String email, final boolean shipToDefault, final boolean active)
+	{
+		final I_AD_User contact = newInstance(I_AD_User.class);
+		contact.setC_BPartner_ID(1);
+		contact.setC_BPartner_Location_ID(locationRepoId);
+		contact.setEMail(email);
+		contact.setIsShipToContact_Default(shipToDefault);
+		contact.setIsActive(active);
+		saveRecord(contact);
 	}
 }

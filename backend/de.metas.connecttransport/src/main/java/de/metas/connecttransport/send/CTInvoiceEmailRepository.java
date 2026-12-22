@@ -14,7 +14,7 @@ import java.util.Set;
 
 /**
  * Repository Tables: C_BPartner (virtual column {@code Invoice_Email})
- * Repository Cluster: CTInvoiceEmailRepository, CTMasterDataRepository (reads AD_User: ship-to contacts)
+ * Repository Cluster: CTInvoiceEmailRepository
  * <p>
  * {@code C_BPartner.Invoice_Email} is a lazy-loaded virtual column, so it is selected in one query for all requested partners
  * instead of through the model getter, which would load it once per partner.

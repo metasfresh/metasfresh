@@ -73,7 +73,7 @@ public class CTStopJsonMapper
 
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 
-	@NonNull private final CTMasterDataRepository masterDataRepository;
+	@NonNull private final CTMasterDataLoader masterDataLoader;
 	@NonNull private final CTInvoiceEmailSource invoiceEmailSource;
 
 	/** @param tourId the tour of the send's tour instance: its depot time windows apply */
@@ -81,9 +81,9 @@ public class CTStopJsonMapper
 	{
 		final ImmutableMap<BPartnerId, String> invoiceEmails = invoiceEmailSource.getInvoiceEmails(
 				stops.stream().map(stop -> stop.getBpartnerLocationId().getBpartnerId()).collect(ImmutableSet.toImmutableSet()));
-		final ImmutableMap<BPartnerLocationId, String> shipToContactEmails = masterDataRepository.getShipToContactEmails(
+		final ImmutableMap<BPartnerLocationId, String> shipToContactEmails = masterDataLoader.getShipToContactEmails(
 				stops.stream().map(CTStop::getBpartnerLocationId).collect(ImmutableSet.toImmutableSet()));
-		final CTStopsMasterData masterData = CTStopsMasterData.load(stops, tourId, masterDataRepository);
+		final CTStopsMasterData masterData = CTStopsMasterData.load(stops, tourId, masterDataLoader);
 		final String dropOffPermission = StringUtils.trimBlankToNull(sysConfigBL.getValue(SYSCONFIG_DropOffPermissionText, ""));
 		return stops.stream()
 				.map(stop -> toJson(stop, invoiceEmails, shipToContactEmails, dropOffPermission, masterData))
@@ -163,17 +163,17 @@ public class CTStopJsonMapper
 		{
 			return new StopsOverLimit(ImmutableList.of(), ImmutableList.of());
 		}
-		final CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations = masterDataRepository.getBPartnerLocationsByIds(
+		final CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations = masterDataLoader.getBPartnerLocationsByIds(
 				stops.stream().map(CTStop::getBpartnerLocationId).collect(ImmutableSet.toImmutableSet()));
-		final CTRecordsById<BPartnerId, I_C_BPartner> bpartners = masterDataRepository.getBPartnersByIds(
+		final CTRecordsById<BPartnerId, I_C_BPartner> bpartners = masterDataLoader.getBPartnersByIds(
 				stops.stream().map(stop -> stop.getBpartnerLocationId().getBpartnerId()).collect(ImmutableSet.toImmutableSet()));
-		final CTRecordsById<WarehouseId, I_M_Warehouse> warehouses = masterDataRepository.getWarehousesByIds(
+		final CTRecordsById<WarehouseId, I_M_Warehouse> warehouses = masterDataLoader.getWarehousesByIds(
 				stops.stream().map(CTStop::getWarehouseId).collect(ImmutableSet.toImmutableSet()));
 		final Set<LocationId> addressIds = new LinkedHashSet<>();
 		locations.getRecords().forEach(location -> addIfNotNull(addressIds, LocationId.ofRepoIdOrNull(location.getC_Location_ID())));
 		warehouses.getRecords().forEach(warehouse -> addIfNotNull(addressIds, LocationId.ofRepoIdOrNull(warehouse.getC_Location_ID())));
-		final CTRecordsById<LocationId, I_C_Location> addresses = masterDataRepository.getLocationsByIds(addressIds);
-		final CTRecordsById<CountryId, I_C_Country> countries = masterDataRepository.getCountriesByIds(
+		final CTRecordsById<LocationId, I_C_Location> addresses = masterDataLoader.getLocationsByIds(addressIds);
+		final CTRecordsById<CountryId, I_C_Country> countries = masterDataLoader.getCountriesByIds(
 				addresses.getRecords().stream().map(address -> CountryId.ofRepoIdOrNull(address.getC_Country_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
 
 		final ImmutableList.Builder<CTStop> nameTooLong = ImmutableList.builder();
@@ -248,7 +248,7 @@ public class CTStopJsonMapper
 	}
 
 	/**
-	 * {@code Z_EMAIL}: the first non-blank of the e-mail of the location's ship-to contact ({@link CTMasterDataRepository#getShipToContactEmails}),
+	 * {@code Z_EMAIL}: the first non-blank of the e-mail of the location's ship-to contact ({@link CTMasterDataLoader#getShipToContactEmails}),
 	 * the location's e-mail, the partner's invoice e-mail.
 	 */
 	@Nullable

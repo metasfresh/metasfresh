@@ -4,6 +4,8 @@
 package de.metas.tourplanning.api.impl;
 
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterables;
+import de.metas.bpartner.BPartnerLocationId;
 import de.metas.cache.annotation.CacheCtx;
 import de.metas.cache.annotation.CacheTrx;
 import de.metas.calendar.ICalendarBL;
@@ -22,12 +24,14 @@ import de.metas.util.time.generator.DateSequenceGenerator;
 import de.metas.util.time.generator.Frequency;
 import de.metas.util.time.generator.FrequencyType;
 import de.metas.util.time.generator.IDateShifter;
+import java.util.Collection;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.IQueryOrderBy.Direction;
 import org.adempiere.ad.dao.IQueryOrderBy.Nulls;
 import org.adempiere.ad.dao.impl.CompareQueryFilter.Operator;
+import org.adempiere.ad.persistence.TableModelLoader;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.util.proxy.Cached;
@@ -65,6 +69,50 @@ public class TourDAO implements ITourDAO
 			throw new AdempiereException("@NotFound@: " + tourId);
 		}
 		return tour;
+	}
+
+	@Override
+	@NonNull
+	public List<I_M_Tour> getActiveByIds(@NonNull final Collection<TourId> tourIds)
+	{
+		return listActiveIn(I_M_Tour.class, I_M_Tour.COLUMNNAME_M_Tour_ID, tourIds);
+	}
+
+	@Override
+	@NonNull
+	public List<I_M_TourVersionLine> retrieveActiveTourVersionLinesByLocationIds(@NonNull final Collection<BPartnerLocationId> locationIds)
+	{
+		return listActiveIn(I_M_TourVersionLine.class, I_M_TourVersionLine.COLUMNNAME_C_BPartner_Location_ID, locationIds);
+	}
+
+	@Override
+	@NonNull
+	public List<I_M_TourVersion> retrieveActiveTourVersionsByIds(@NonNull final Collection<Integer> tourVersionRepoIds)
+	{
+		return listActiveIn(I_M_TourVersion.class, I_M_TourVersion.COLUMNNAME_M_TourVersion_ID, tourVersionRepoIds);
+	}
+
+	@Override
+	@NonNull
+	public List<I_M_TourVersion> retrieveActiveTourVersionsByTourIds(@NonNull final Collection<TourId> tourIds)
+	{
+		return listActiveIn(I_M_TourVersion.class, I_M_TourVersion.COLUMNNAME_M_Tour_ID, tourIds);
+	}
+
+	/** One query per {@link TableModelLoader#MAX_IDS_PER_QUERY} ids, so that the bind parameter limit of the JDBC driver is kept. */
+	private <T> List<T> listActiveIn(@NonNull final Class<T> modelClass, @NonNull final String columnName, @NonNull final Collection<?> ids)
+	{
+		final List<T> result = new ArrayList<>();
+		for (final List<?> chunk : Iterables.partition(ImmutableSet.copyOf(ids), TableModelLoader.MAX_IDS_PER_QUERY))
+		{
+			result.addAll(Services.get(IQueryBL.class)
+					.createQueryBuilder(modelClass)
+					.addOnlyActiveRecordsFilter()
+					.addInArrayFilter(columnName, chunk)
+					.create()
+					.list(modelClass));
+		}
+		return result;
 	}
 
 	@Override

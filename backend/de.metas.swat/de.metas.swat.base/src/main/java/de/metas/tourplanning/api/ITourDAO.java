@@ -3,6 +3,7 @@
  */
 package de.metas.tourplanning.api;
 
+import de.metas.bpartner.BPartnerLocationId;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_TourVersion;
 import de.metas.tourplanning.model.I_M_TourVersionLine;
@@ -10,8 +11,10 @@ import de.metas.tourplanning.model.TourId;
 import de.metas.util.ISingletonService;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Properties;
+import lombok.NonNull;
 
 /**
  * @author cg
@@ -22,6 +25,22 @@ public interface ITourDAO extends ISingletonService
 	I_M_Tour getById(TourId tourId);
 
 	List<I_M_Tour> retriveAllTours(Properties ctx);
+
+	/** @return the active ones of the given tours */
+	@NonNull
+	List<I_M_Tour> getActiveByIds(@NonNull Collection<TourId> tourIds);
+
+	/** @return the active tour version lines of the given delivery addresses */
+	@NonNull
+	List<I_M_TourVersionLine> retrieveActiveTourVersionLinesByLocationIds(@NonNull Collection<BPartnerLocationId> locationIds);
+
+	/** @return the active ones of the given tour versions */
+	@NonNull
+	List<I_M_TourVersion> retrieveActiveTourVersionsByIds(@NonNull Collection<Integer> tourVersionRepoIds);
+
+	/** @return all active versions of the given tours */
+	@NonNull
+	List<I_M_TourVersion> retrieveActiveTourVersionsByTourIds(@NonNull Collection<TourId> tourIds);
 
 	List<I_M_TourVersion> retrieveTourVersions(I_M_Tour tour);
 

@@ -39,7 +39,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class CTTourMasterDeliveryDayFilter
 {
-	@NonNull private final CTMasterDataRepository masterDataRepository;
+	@NonNull private final CTMasterDataLoader masterDataLoader;
 	@NonNull private final CTTourInstanceRepository tourInstanceRepository;
 
 	/**
@@ -56,8 +56,8 @@ public class CTTourMasterDeliveryDayFilter
 			return ImmutableMap.of();
 		}
 
-		final List<I_M_TourVersionLine> lines = masterDataRepository.getActiveTourVersionLinesByLocationRepoIds(locationIdsByRepoId.keySet());
-		final List<I_M_TourVersion> linesVersions = masterDataRepository.getActiveTourVersionsByIds(
+		final List<I_M_TourVersionLine> lines = masterDataLoader.getActiveTourVersionLinesByLocationIds(locationIdsByRepoId.values());
+		final List<I_M_TourVersion> linesVersions = masterDataLoader.getActiveTourVersionsByIds(
 				lines.stream().map(I_M_TourVersionLine::getM_TourVersion_ID).collect(ImmutableSet.toImmutableSet()));
 		final ImmutableSet<TourId> tourIds = linesVersions.stream().map(version -> TourId.ofRepoId(version.getM_Tour_ID())).collect(ImmutableSet.toImmutableSet());
 
@@ -69,7 +69,7 @@ public class CTTourMasterDeliveryDayFilter
 				.collect(ImmutableSet.toImmutableSet());
 
 		final Map<TourId, CTTourType> tourTypes = new HashMap<>();
-		for (final I_M_Tour tour : masterDataRepository.getActiveToursByIds(tourIds))
+		for (final I_M_Tour tour : masterDataLoader.getActiveToursByIds(tourIds))
 		{
 			if (runTourIds.contains(TourId.ofRepoId(tour.getM_Tour_ID())))
 			{
@@ -84,7 +84,7 @@ public class CTTourMasterDeliveryDayFilter
 
 		// per tour, the version valid on the tour day
 		final Map<TourId, I_M_TourVersion> validVersions = new HashMap<>();
-		for (final I_M_TourVersion version : masterDataRepository.getActiveTourVersionsByTourIds(tourTypes.keySet()))
+		for (final I_M_TourVersion version : masterDataLoader.getActiveTourVersionsByTourIds(tourTypes.keySet()))
 		{
 			final LocalDate validFrom = TimeUtil.asLocalDate(version.getValidFrom());
 			if (validFrom == null || validFrom.isAfter(tourDay))

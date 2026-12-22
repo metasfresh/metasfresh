@@ -23,7 +23,7 @@ import java.util.Objects;
 public class CTShipperShippingTypeFilter implements CTShippingTypeFilter
 {
 	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
-	@NonNull private final CTMasterDataRepository masterDataRepository;
+	@NonNull private final CTMasterDataLoader masterDataLoader;
 
 	@Override
 	public boolean isCTShippingType(@NonNull final ShipmentScheduleId shipmentScheduleId)
@@ -36,7 +36,7 @@ public class CTShipperShippingTypeFilter implements CTShippingTypeFilter
 	@Override
 	public ImmutableSet<ShipmentScheduleId> retainCTShippingType(@NonNull final Collection<I_M_ShipmentSchedule> schedules)
 	{
-		final CTRecordsById<ShipperId, I_M_Shipper> shippers = masterDataRepository.getShippersByIds(
+		final CTRecordsById<ShipperId, I_M_Shipper> shippers = masterDataLoader.getShippersByIds(
 				schedules.stream().map(schedule -> ShipperId.ofRepoIdOrNull(schedule.getM_Shipper_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
 
 		return schedules.stream()

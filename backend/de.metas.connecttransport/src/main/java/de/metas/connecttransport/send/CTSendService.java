@@ -83,7 +83,7 @@ public class CTSendService
 	@NonNull private final CTFinalSends finalSends;
 	@NonNull private final CTTourInstanceRepository tourInstanceRepository;
 	@NonNull private final CTRunLock runLock;
-	@NonNull private final CTMasterDataRepository masterDataRepository;
+	@NonNull private final CTMasterDataLoader masterDataLoader;
 	@NonNull private final CTSendRepository sendRepository;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 	@NonNull private final PickingJobRepository pickingJobRepository;
@@ -451,7 +451,7 @@ public class CTSendService
 	private void lockFinallySentRun(final I_CT_Send finalSend)
 	{
 		final List<I_M_Delivery_Planning> plannings = planningRepository.getPlanningsOfFile(finalSend);
-		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getShipmentSchedulesByIds(
+		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataLoader.getShipmentSchedulesByIds(
 				plannings.stream().map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
@@ -668,7 +668,7 @@ public class CTSendService
 
 		final ImmutableList<ShipmentScheduleId> finallySentScheduleIds = planningRepository.getFinallySentScheduleIds(dueSend.getRunDate(), dueSend.getTourType());
 
-		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> finallySentSchedules = masterDataRepository.getShipmentSchedulesByIds(finallySentScheduleIds);
+		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> finallySentSchedules = masterDataLoader.getShipmentSchedulesByIds(finallySentScheduleIds);
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> finallySentCurrentPlannings = planningEnsurer.getCurrentPlannings(finallySentScheduleIds);
 		final ImmutableList<ShipmentScheduleId> stillOpen = finallySentScheduleIds.stream()
 				.filter(scheduleId -> isScheduleOpen(finallySentSchedules.getOrNull(scheduleId)))

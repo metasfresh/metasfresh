@@ -109,7 +109,7 @@ public class CTScheduleSelectorTest
 				new ShipperTransportationDocSubTypeGuard());
 
 		planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository());
-		final CTTourMasterDeliveryDayFilter tourMasterFilter = new CTTourMasterDeliveryDayFilter(new CTMasterDataRepository(), new CTTourInstanceRepository())
+		final CTTourMasterDeliveryDayFilter tourMasterFilter = new CTTourMasterDeliveryDayFilter(CTMasterDataLoader.newInstanceForUnitTesting(), new CTTourInstanceRepository())
 		{
 			@Override
 			public ImmutableMap<BPartnerLocationId, CTAddressTours> getAddressTours(final Collection<BPartnerLocationId> locationIds, final LocalDate tourDay)
@@ -118,7 +118,7 @@ public class CTScheduleSelectorTest
 				return super.getAddressTours(locationIds, tourDay);
 			}
 		};
-		selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(new CTMasterDataRepository()), tourMasterFilter, planningEnsurer, new CTMasterDataRepository());
+		selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(CTMasterDataLoader.newInstanceForUnitTesting()), tourMasterFilter, planningEnsurer, CTMasterDataLoader.newInstanceForUnitTesting());
 
 		ctShipper = shipper(true);
 
@@ -322,7 +322,7 @@ public class CTScheduleSelectorTest
 
 		final List<Integer> shippingTypeBulkCalls = new ArrayList<>();
 		final List<Integer> tourMasterBulkCalls = new ArrayList<>();
-		final CTShippingTypeFilter shippingTypeFilter = new CTShipperShippingTypeFilter(new CTMasterDataRepository())
+		final CTShippingTypeFilter shippingTypeFilter = new CTShipperShippingTypeFilter(CTMasterDataLoader.newInstanceForUnitTesting())
 		{
 			@Override
 			public boolean isCTShippingType(final ShipmentScheduleId shipmentScheduleId)
@@ -337,7 +337,7 @@ public class CTScheduleSelectorTest
 				return super.retainCTShippingType(schedules);
 			}
 		};
-		final CTTourMasterDeliveryDayFilter tourMasterFilter = new CTTourMasterDeliveryDayFilter(new CTMasterDataRepository(), new CTTourInstanceRepository())
+		final CTTourMasterDeliveryDayFilter tourMasterFilter = new CTTourMasterDeliveryDayFilter(CTMasterDataLoader.newInstanceForUnitTesting(), new CTTourInstanceRepository())
 		{
 			@Override
 			public ImmutableMap<BPartnerLocationId, CTAddressTours> getAddressTours(final Collection<BPartnerLocationId> locationIds, final LocalDate tourDay)
@@ -346,7 +346,7 @@ public class CTScheduleSelectorTest
 				return super.getAddressTours(locationIds, tourDay);
 			}
 		};
-		selector = new CTScheduleSelector(shippingTypeFilter, tourMasterFilter, planningEnsurer, new CTMasterDataRepository());
+		selector = new CTScheduleSelector(shippingTypeFilter, tourMasterFilter, planningEnsurer, CTMasterDataLoader.newInstanceForUnitTesting());
 
 		assertThat(select().getSelected()).hasSize(3);
 

@@ -22,6 +22,7 @@
 
 package de.metas.calendar;
 
+import com.google.common.collect.ImmutableSet;
 import de.metas.organization.OrgId;
 import de.metas.util.ISingletonService;
 import lombok.NonNull;
@@ -65,6 +66,9 @@ public interface ICalendarDAO extends ISingletonService
 	CalendarNonBusinessDays getCalendarNonBusinessDays(final CalendarId calendarId);
 
 	void validate(I_C_NonBusinessDay record);
+
+	/** Reads committed data (out of transaction). @return the calendars that have an active non-business day */
+	@NonNull ImmutableSet<CalendarId> getCalendarIdsWithActiveNonBusinessDays();
 
 	@Nullable String getName(CalendarId calendarId);
 

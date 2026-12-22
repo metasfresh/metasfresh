@@ -61,7 +61,7 @@ public class CTScheduleSelector
 	@NonNull private final CTShippingTypeFilter shippingTypeFilter;
 	@NonNull private final CTTourMasterDeliveryDayFilter tourMasterDeliveryDayFilter;
 	@NonNull private final CTPlanningEnsurer planningEnsurer;
-	@NonNull private final CTMasterDataRepository masterDataRepository;
+	@NonNull private final CTMasterDataLoader masterDataLoader;
 
 	public CTSelection select(@NonNull final CTDueSend dueSend)
 	{
@@ -154,7 +154,7 @@ public class CTScheduleSelector
 	 */
 	public ImmutableMap<ShipmentScheduleId, CTScheduleLine> getLines(@NonNull final Collection<ShipmentScheduleId> scheduleIds, @NonNull final CTDueSend dueSend)
 	{
-		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getShipmentSchedulesByIds(scheduleIds);
+		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataLoader.getShipmentSchedulesByIds(scheduleIds);
 		final MasterData masterData = loadMasterData(schedules.getRecords());
 
 		final Map<ShipmentScheduleId, CTScheduleLine> lines = new LinkedHashMap<>();
@@ -289,18 +289,18 @@ public class CTScheduleSelector
 	/** The orders, partners, products, product categories and warehouses of the given schedules: one query per table. */
 	private MasterData loadMasterData(final Collection<I_M_ShipmentSchedule> schedules)
 	{
-		final CTRecordsById<ProductId, I_M_Product> products = masterDataRepository.getProductsByIds(
+		final CTRecordsById<ProductId, I_M_Product> products = masterDataLoader.getProductsByIds(
 				schedules.stream().map(schedule -> ProductId.ofRepoIdOrNull(schedule.getM_Product_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
 
 		return MasterData.builder()
-				.orders(masterDataRepository.getOrdersByIds(
+				.orders(masterDataLoader.getOrdersByIds(
 						schedules.stream().map(schedule -> OrderId.ofRepoIdOrNull(schedule.getC_Order_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet())))
-				.bpartners(masterDataRepository.getBPartnersByIds(
+				.bpartners(masterDataLoader.getBPartnersByIds(
 						schedules.stream().map(scheduleEffectiveBL::getBPartnerId).collect(ImmutableSet.toImmutableSet())))
 				.products(products)
-				.categories(masterDataRepository.getProductCategoriesByIds(
+				.categories(masterDataLoader.getProductCategoriesByIds(
 						products.getRecords().stream().map(product -> ProductCategoryId.ofRepoIdOrNull(product.getM_Product_Category_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet())))
-				.warehouses(masterDataRepository.getWarehousesByIds(
+				.warehouses(masterDataLoader.getWarehousesByIds(
 						schedules.stream().map(scheduleEffectiveBL::getWarehouseId).collect(ImmutableSet.toImmutableSet())))
 				.build();
 	}

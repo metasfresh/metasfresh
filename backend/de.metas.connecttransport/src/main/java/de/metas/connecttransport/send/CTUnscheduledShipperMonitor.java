@@ -26,7 +26,7 @@ public class CTUnscheduledShipperMonitor
 
 	@NonNull private final CTRunCalendar runCalendar;
 	@NonNull private final CTNotifier notifier;
-	@NonNull private final CTMasterDataRepository masterDataRepository;
+	@NonNull private final CTMasterDataLoader masterDataLoader;
 
 	public void notifyIfNotScheduled(@NonNull final ShipperId shipperId, @NonNull final Instant now)
 	{
@@ -41,6 +41,6 @@ public class CTUnscheduledShipperMonitor
 			return; // already notified today
 		}
 
-		notifier.notifyShipperWithoutOrderCutOffTime(masterDataRepository.getShipperOutOfTrx(shipperId).getName());
+		notifier.notifyShipperWithoutOrderCutOffTime(masterDataLoader.getShipperOutOfTrx(shipperId).getName());
 	}
 }

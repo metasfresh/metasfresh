@@ -73,7 +73,7 @@ public class CTRunCalendar
 
 	@NonNull private final CTFinalSends finalSends;
 	@NonNull private final CTSendRepository sendRepository;
-	@NonNull private final CTMasterDataRepository masterDataRepository;
+	@NonNull private final CTMasterDataLoader masterDataLoader;
 
 	/** @return the first due send (night tour before day tour); use {@link #getDueSends(Instant, ShipperId)} to get one per tour type */
 	public Optional<CTDueSend> getDueSend(@NonNull final Instant now, @NonNull final ShipperId shipperId)
@@ -195,7 +195,7 @@ public class CTRunCalendar
 	 */
 	public LocalDate getToday(@NonNull final Instant now)
 	{
-		final I_M_Shipper ctShipper = masterDataRepository.getFirstCTShipper().orElse(null);
+		final I_M_Shipper ctShipper = masterDataLoader.getFirstCTShipper().orElse(null);
 		final ZoneId zone = ctShipper != null ? getOrgZone(ctShipper) : SystemTime.zoneId();
 		return now.atZone(zone).toLocalDate();
 	}
@@ -231,7 +231,7 @@ public class CTRunCalendar
 
 	private Predicate<LocalDate> getNonBusinessDays()
 	{
-		final Set<CalendarId> calendarIds = masterDataRepository.getCalendarIdsWithNonBusinessDays();
+		final Set<CalendarId> calendarIds = masterDataLoader.getCalendarIdsWithNonBusinessDays();
 
 		// a day is a non-business day if any calendar says so
 		final List<CalendarNonBusinessDays> perCalendar = calendarIds.stream()
@@ -242,7 +242,7 @@ public class CTRunCalendar
 
 	private I_M_Shipper loadShipper(final ShipperId shipperId)
 	{
-		return masterDataRepository.getShipperOutOfTrx(shipperId);
+		return masterDataLoader.getShipperOutOfTrx(shipperId);
 	}
 
 	/** @return empty if the shipper has no {@code OrderCutOffTime}: it is not scheduled */

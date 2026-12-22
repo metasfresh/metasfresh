@@ -37,9 +37,9 @@ public class CTRunTourConfigMonitorTest
 		AdempiereTestHelper.get().init();
 		orgId = AdempiereTestHelper.createOrgWithTimeZone(ORG_ZONE);
 		notifier = Mockito.mock(CTNotifier.class);
-		final CTMasterDataRepository masterDataRepository = new CTMasterDataRepository();
+		final CTMasterDataLoader masterDataLoader = CTMasterDataLoader.newInstanceForUnitTesting();
 		final CTTourInstanceRepository tourInstanceRepository = new CTTourInstanceRepository();
-		final CTRunCalendar runCalendar = new CTRunCalendar(new CTFinalSends(tourInstanceRepository, new CTSendRepository()), new CTSendRepository(), masterDataRepository);
+		final CTRunCalendar runCalendar = new CTRunCalendar(new CTFinalSends(tourInstanceRepository, new CTSendRepository()), new CTSendRepository(), masterDataLoader);
 		monitor = new CTRunTourConfigMonitor(runCalendar, notifier, tourInstanceRepository);
 	}
 
