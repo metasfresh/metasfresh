@@ -202,54 +202,64 @@ public class OrderBOMLineQuantities
 		return adjustCoProductQty(getQtyIssuedOrReceived());
 	}
 
-	public void assertQtyToIssueToleranceIsRespected()
+	/**
+	 * @return the most which may be issued in total; null if there is no issuing tolerance, i.e. no limit
+	 */
+	@Nullable
+	public Quantity getQtyMaxByTolerance()
 	{
-		assertQtyToIssueToleranceIsRespected(qtyRequired);
+		return issuingToleranceSpec != null ? issuingToleranceSpec.addTo(qtyRequired) : null;
 	}
 
 	/**
-	 * @param qtyRequiredAtLeast the quantity the lower bound refers to; less than {@link #getQtyRequired()} if a part of it was issued on another line
+	 * @param qty the issued quantity, including what was issued on other lines instead
+	 * @return true if there is an issuing tolerance and the quantity is not less than it allows
 	 */
-	public void assertQtyToIssueToleranceIsRespected(@NonNull final Quantity qtyRequiredAtLeast)
+	public boolean isEnoughByTolerance(@NonNull final Quantity qty)
 	{
-		assertQtyToIssueToleranceIsRespected_LowerBound(qtyIssuedOrReceivedActual, qtyRequiredAtLeast);
+		return issuingToleranceSpec != null && qty.compareTo(issuingToleranceSpec.subtractFrom(qtyRequired)) >= 0;
+	}
+
+	public void assertQtyToIssueToleranceIsRespected()
+	{
+		assertQtyToIssueToleranceIsRespected(qtyRequired.toZero());
+	}
+
+	/**
+	 * @param qtyIssuedOnOtherLines how much of the required quantity was issued on other lines instead; counts for the lower bound only
+	 */
+	public void assertQtyToIssueToleranceIsRespected(@NonNull final Quantity qtyIssuedOnOtherLines)
+	{
+		assertQtyToIssueToleranceIsRespected_LowerBound(qtyIssuedOrReceivedActual.add(qtyIssuedOnOtherLines));
 		assertQtyToIssueToleranceIsRespected_UpperBound(qtyIssuedOrReceivedActual);
 	}
 
-	private void assertQtyToIssueToleranceIsRespected_LowerBound(final Quantity qtyIssuedOrReceivedActual, final Quantity qtyRequiredAtLeast)
+	private void assertQtyToIssueToleranceIsRespected_LowerBound(final Quantity qtyIssuedOrReceivedActual)
 	{
-		if (issuingToleranceSpec == null)
+		if (issuingToleranceSpec == null || isEnoughByTolerance(qtyIssuedOrReceivedActual))
 		{
 			return;
 		}
 
-		final Quantity qtyIssuedOrReceivedActualMin = issuingToleranceSpec.subtractFrom(qtyRequiredAtLeast);
-		if (qtyIssuedOrReceivedActual.compareTo(qtyIssuedOrReceivedActualMin) < 0)
-		{
-			final ITranslatableString qtyStr = TranslatableStrings.builder()
-					.appendQty(qtyIssuedOrReceivedActualMin.toBigDecimal(), qtyIssuedOrReceivedActualMin.getUOMSymbol())
-					.append(" (")
-					.appendQty(qtyRequiredAtLeast.toBigDecimal(), qtyRequiredAtLeast.getUOMSymbol())
-					.append(" - ")
-					.append(issuingToleranceSpec.toTranslatableString())
-					.append(")")
-					.build();
-			throw new AdempiereException(MSG_CannotIssueLessThan, qtyStr)
-					.markAsUserValidationError();
-		}
+		final Quantity qtyIssuedOrReceivedActualMin = issuingToleranceSpec.subtractFrom(qtyRequired);
+		final ITranslatableString qtyStr = TranslatableStrings.builder()
+				.appendQty(qtyIssuedOrReceivedActualMin.toBigDecimal(), qtyIssuedOrReceivedActualMin.getUOMSymbol())
+				.append(" (")
+				.appendQty(qtyRequired.toBigDecimal(), qtyRequired.getUOMSymbol())
+				.append(" - ")
+				.append(issuingToleranceSpec.toTranslatableString())
+				.append(")")
+				.build();
+		throw new AdempiereException(MSG_CannotIssueLessThan, qtyStr)
+				.markAsUserValidationError();
 	}
 
 	private void assertQtyToIssueToleranceIsRespected_UpperBound(final Quantity qtyIssuedOrReceivedActual)
 	{
-		if (issuingToleranceSpec == null)
+		final Quantity qtyMax = getQtyMaxByTolerance();
+		if (qtyMax != null && qtyIssuedOrReceivedActual.compareTo(qtyMax) > 0)
 		{
-			return;
-		}
-
-		final Quantity qtyIssuedOrReceivedActualMax = issuingToleranceSpec.addTo(qtyRequired);
-		if (qtyIssuedOrReceivedActual.compareTo(qtyIssuedOrReceivedActualMax) > 0)
-		{
-			throw newCannotIssueMoreThanException(issuingToleranceSpec, qtyIssuedOrReceivedActualMax);
+			throw newCannotIssueMoreThanException(issuingToleranceSpec, qtyMax);
 		}
 	}
 
@@ -258,15 +268,10 @@ public class OrderBOMLineQuantities
 	 */
 	public void assertIssuingToleranceNotUsedUp()
 	{
-		if (issuingToleranceSpec == null)
+		final Quantity qtyMax = getQtyMaxByTolerance();
+		if (qtyMax != null && qtyIssuedOrReceivedActual.compareTo(qtyMax) >= 0)
 		{
-			return;
-		}
-
-		final Quantity qtyIssuedOrReceivedActualMax = issuingToleranceSpec.addTo(qtyRequired);
-		if (qtyIssuedOrReceivedActual.compareTo(qtyIssuedOrReceivedActualMax) >= 0)
-		{
-			throw newCannotIssueMoreThanException(issuingToleranceSpec, qtyIssuedOrReceivedActualMax);
+			throw newCannotIssueMoreThanException(issuingToleranceSpec, qtyMax);
 		}
 	}
 

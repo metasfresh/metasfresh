@@ -60,9 +60,11 @@ import de.metas.manufacturing.workflows_api.rest_api.json.JsonManufacturingOrder
 import de.metas.material.planning.IResourceDAO;
 import de.metas.material.planning.ResourceType;
 import de.metas.material.planning.ResourceTypeId;
+import de.metas.material.planning.pporder.BOMLineQtyToIssue;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
 import de.metas.material.planning.pporder.OrderBOMLineQuantities;
 import de.metas.material.planning.pporder.RawMaterialsIssueStrategy;
+import de.metas.material.planning.pporder.UnroundedQtyConverter;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
 import de.metas.product.ResourceId;
@@ -965,7 +967,8 @@ public class ManufacturingJobService
 	{
 		final ProductId productId = ProductId.ofRepoId(bomLine.getM_Product_ID());
 		final OrderBOMLineQuantities quantities = ppOrderBOMBL.getQuantities(bomLine);
-		final Quantity remainingDemand = quantities.getProjectedRemainingQtyToIssue(ppOrderBOMBL.getTotalQtyToIssue(bomLine, orderBOMLines).getQty());
+		final BOMLineQtyToIssue totalQtyToIssue = ppOrderBOMBL.getTotalQtyToIssue(bomLine, orderBOMLines);
+		final Quantity remainingDemand = quantities.getProjectedRemainingQtyToIssue(totalQtyToIssue.getQty());
 		if (remainingDemand.signum() <= 0)
 		{
 			// tells the operator that the issuing tolerance is what does not allow more
@@ -978,7 +981,7 @@ public class ManufacturingJobService
 					.markAsUserValidationError();
 		}
 
-		final Quantity qtyToIssue = uomConversionBL
+		Quantity qtyToIssue = uomConversionBL
 				.convertQuantityTo(remainingDemand, UOMConversionContext.of(productId), huQtyInStockingUOM.getUomId())
 				.min(huQtyInStockingUOM)
 				.withoutSource(); // else the conversion back to the line's UOM would return the demand and not what 1 piece weighs
@@ -989,10 +992,18 @@ public class ManufacturingJobService
 					.markAsUserValidationError();
 		}
 
-		// A tolerance on a line without quantity (Variant) can be smaller than one stocking unit, e.g. 0.5 kg and a wheel of 6 kg.
-		// The booking of the issue would refuse that, so tell it already now.
-		if (quantities.getQtyRequired().isZero())
+		final Quantity qtyMaxByTolerance = totalQtyToIssue.getQtyMaxByTolerance();
+		if (qtyMaxByTolerance != null)
 		{
+			final Quantity qtyMax = new UnroundedQtyConverter(uomConversionBL)
+					.convertRoundedDown(quantities.getProjectedRemainingQtyToIssue(qtyMaxByTolerance), productId, huQtyInStockingUOM.getUomId());
+			if (qtyMax.signum() > 0)
+			{
+				qtyToIssue = qtyToIssue.min(qtyMax);
+			}
+
+			// The tolerance can be smaller than one stocking unit, e.g. 0.5 kg and a wheel of 6 kg.
+			// The booking of the issue would refuse that, so tell it already now.
 			quantities.assertIssuingToleranceAllows(uomConversionBL.convertQuantityTo(
 					qtyToIssue,
 					UOMConversionContext.of(productId),

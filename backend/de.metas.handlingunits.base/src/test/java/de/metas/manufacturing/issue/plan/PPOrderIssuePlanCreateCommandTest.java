@@ -68,7 +68,7 @@ class PPOrderIssuePlanCreateCommandTest
 		assertThat(steps).allSatisfy(step -> assertAlternativeIn(step, uomStk));
 	}
 
-	/** As before: only a Variant without quantity is planned in the unit of the HU. */
+	/** Only a Variant without quantity is planned in the unit of the HU. */
 	@Test
 	void component_wheelsNotNeededAreAlternativesInTheUnitOfTheLine()
 	{

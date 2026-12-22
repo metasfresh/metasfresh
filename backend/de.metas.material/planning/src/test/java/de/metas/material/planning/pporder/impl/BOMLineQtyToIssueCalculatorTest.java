@@ -99,6 +99,17 @@ class BOMLineQtyToIssueCalculatorTest
 			assertQtyToIssue(variant, "10", uomKg);
 		}
 
+		/** 12 kg of 10 kg issued on the first main line: the second one still needs its 4 kg. */
+		@Test
+		void overIssueOnOneMainLine_doesNotReduceWhatTheOtherOneNeeds()
+		{
+			line(BOMComponentType.Component, "01", "10", "12", uomKg);
+			line(BOMComponentType.Component, "01", "4", "0", uomKg);
+			final I_PP_Order_BOMLine variant = line(BOMComponentType.Variant, "01", "0", "0", uomKg);
+
+			assertQtyToIssue(variant, "4", uomKg);
+		}
+
 		@Test
 		void groupOverIssued_isZero()
 		{
@@ -229,7 +240,7 @@ class BOMLineQtyToIssueCalculatorTest
 			assertQtyToIssue(main, "6", uomKg);
 		}
 
-		/** A variant with its own quantity is planned in addition, as before. */
+		/** A variant with its own quantity is planned in addition. */
 		@Test
 		void issuedOnVariantWithQty_notReplaced()
 		{
@@ -358,6 +369,17 @@ class BOMLineQtyToIssueCalculatorTest
 			assertFulfilled(main, false);
 			assertFulfilled(variant, true);
 			assertQtyToIssue(variant, "0.4", uomKg);
+		}
+
+		/** 10 kg - 5 %: the 9.6 kg are enough on the variant too. */
+		@Test
+		void variantIssuedWithinTheToleranceOfItsMainLine()
+		{
+			final I_PP_Order_BOMLine main = line(BOMComponentType.Component, "01", "10", "0", uomKg, IssuingToleranceSpec.ofPercent(Percent.of(5)));
+			final I_PP_Order_BOMLine variant = line(BOMComponentType.Variant, "01", "0", "9.6", uomKg);
+
+			assertFulfilled(main, true);
+			assertFulfilled(variant, true);
 		}
 
 		@Test

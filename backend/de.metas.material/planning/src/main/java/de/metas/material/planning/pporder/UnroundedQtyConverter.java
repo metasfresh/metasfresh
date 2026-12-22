@@ -44,6 +44,13 @@ public class UnroundedQtyConverter
 		return Quantitys.of(qtyConverted, toUomId);
 	}
 
+	/** How much of the target UOM fits into the given quantity: 7 kg of a product with 6 kg per piece are 1 piece. */
+	@NonNull
+	public Quantity convertRoundedDown(@NonNull final Quantity qty, @NonNull final ProductId productId, @NonNull final UomId toUomId)
+	{
+		return roundToUOMPrecision(convert(qty, productId, toUomId), RoundingMode.DOWN);
+	}
+
 	@NonNull
 	public static Quantity roundToUOMPrecision(@NonNull final Quantity qty, @NonNull final RoundingMode roundingMode)
 	{

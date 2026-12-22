@@ -5,7 +5,6 @@ import de.metas.logging.LogManager;
 import de.metas.material.planning.pporder.BOMLineQtyToIssue;
 import de.metas.material.planning.pporder.OrderBOMLineQuantities;
 import de.metas.material.planning.pporder.UnroundedQtyConverter;
-import de.metas.product.IssuingToleranceSpec;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.uom.IUOMConversionBL;
@@ -94,6 +93,7 @@ class BOMLineQtyToIssueCalculator
 		final OrderBOMLineQuantities quantities = quantitiesProvider.apply(bomLine);
 		return BOMLineQtyToIssue.builder()
 				.qty(quantities.getQtyRequired())
+				.qtyReplacedByVariants(quantities.getQtyRequired().toZero())
 				.toleranceSpec(quantities.getIssuingToleranceSpec())
 				.build();
 	}
@@ -110,8 +110,9 @@ class BOMLineQtyToIssueCalculator
 		final Quantity qty = roundOpenQtyUp(quantities.getQtyRequired().subtract(qtyReplaced), quantities);
 		return BOMLineQtyToIssue.builder()
 				.qty(qty)
+				.qtyReplacedByVariants(qtyReplaced)
 				.toleranceSpec(quantities.getIssuingToleranceSpec())
-				.isVariantGroupFulfilled(isNothingLeft(quantities, qty))
+				.isVariantGroupFulfilled(isNothingLeft(quantities, qty) || quantities.isEnoughByTolerance(quantities.getQtyIssuedOrReceived().add(qtyReplaced)))
 				.build();
 	}
 
@@ -125,7 +126,7 @@ class BOMLineQtyToIssueCalculator
 			final OrderBOMLineQuantities groupLineQtys = quantitiesProvider.apply(groupLine);
 			if (isMainLine(groupLine))
 			{
-				qtyOfGroup = qtyOfGroup.add(convert(groupLineQtys.getRemainingQtyToIssue(), groupLine, qtyOfGroup.getUomId()));
+				qtyOfGroup = qtyOfGroup.add(convert(groupLineQtys.getRemainingQtyToIssue().toZeroIfNegative(), groupLine, qtyOfGroup.getUomId()));
 			}
 			else if (isVariantWithoutQty(groupLine) && !isSameLine(groupLine, variantLine))
 			{
@@ -135,11 +136,11 @@ class BOMLineQtyToIssueCalculator
 		qtyOfGroup = roundOpenQtyUp(qtyOfGroup, variantQtys).toZeroIfNegative();
 
 		// The booking of the issue checks the tolerance against the line's own quantity, so it would refuse more than that.
-		final IssuingToleranceSpec toleranceSpec = variantQtys.getIssuingToleranceSpec();
-		final Quantity qtyMaxByTolerance = toleranceSpec != null ? toleranceSpec.addTo(variantQtys.getQtyRequired()) : null;
+		final Quantity qtyMaxByTolerance = variantQtys.getQtyMaxByTolerance();
 
 		return BOMLineQtyToIssue.builder()
 				.qty(qtyMaxByTolerance != null ? qtyOfGroup.min(qtyMaxByTolerance) : qtyOfGroup)
+				.qtyReplacedByVariants(variantQtys.getQtyRequired().toZero())
 				.qtyMaxByTolerance(qtyMaxByTolerance)
 				.isVariantGroupFulfilled(isNothingLeft(variantQtys, qtyOfGroup) || isEachMainLineCompleted(groupLines))
 				.build();
@@ -157,16 +158,9 @@ class BOMLineQtyToIssueCalculator
 	{
 		final OrderBOMLineQuantities quantities = quantitiesProvider.apply(mainLine);
 		final BOMLineQtyToIssue qtyToIssue = getQtyNotReplacedByVariants(mainLine, groupLines);
-		if (isNothingLeft(quantities, qtyToIssue.getQty()))
-		{
-			return true;
-		}
-
-		final Quantity qtyIssued = quantities.getQtyIssuedOrReceived();
-		final IssuingToleranceSpec toleranceSpec = qtyToIssue.getToleranceSpec();
-		return toleranceSpec != null
-				&& qtyIssued.signum() > 0
-				&& qtyIssued.compareTo(toleranceSpec.subtractFrom(qtyToIssue.getQty())) >= 0;
+		return qtyToIssue.isVariantGroupFulfilled()
+				|| isNothingLeft(quantities, qtyToIssue.getQty())
+				|| (quantities.getQtyIssuedOrReceived().signum() > 0 && quantities.isEnoughByTolerance(quantities.getQtyIssuedOrReceived()));
 	}
 
 	private static boolean isNothingLeft(@NonNull final OrderBOMLineQuantities quantities, @NonNull final Quantity qtyToIssue)

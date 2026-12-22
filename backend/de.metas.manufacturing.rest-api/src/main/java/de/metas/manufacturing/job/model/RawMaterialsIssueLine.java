@@ -24,7 +24,6 @@ import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.PPOrderBOMLineId;
 
 import javax.annotation.Nullable;
-import java.math.RoundingMode;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
@@ -213,9 +212,7 @@ public class RawMaterialsIssueLine
 	private Quantity getRemainingQtyByToleranceInUOM(@NonNull final Quantity qtyMaxByTolerance, @NonNull final UomId targetUomId)
 	{
 		final Quantity remaining = qtyMaxByTolerance.subtract(qtyIssued).toZeroIfNegative();
-		return UnroundedQtyConverter.roundToUOMPrecision(
-				new UnroundedQtyConverter(uomConversionBL).convert(remaining, productId, targetUomId),
-				RoundingMode.DOWN);
+		return new UnroundedQtyConverter(uomConversionBL).convertRoundedDown(remaining, productId, targetUomId);
 	}
 
 	/**

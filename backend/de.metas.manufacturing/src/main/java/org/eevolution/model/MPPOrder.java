@@ -394,7 +394,8 @@ public class MPPOrder extends X_PP_Order implements IDocument
 		//
 		// Validate BOM Lines before closing them
 		final IPPOrderBOMBL ppOrderBOMLineBL = Services.get(IPPOrderBOMBL.class);
-		getLines().forEach(ppOrderBOMLineBL::validateBeforeClose);
+		final List<I_PP_Order_BOMLine> lines = getLines();
+		lines.forEach(line -> ppOrderBOMLineBL.validateBeforeClose(line, lines));
 
 		//
 		// Create usage variances

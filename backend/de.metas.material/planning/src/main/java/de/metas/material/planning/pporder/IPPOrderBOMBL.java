@@ -153,7 +153,8 @@ public interface IPPOrderBOMBL extends ISingletonService
 
 	void voidBOMLine(I_PP_Order_BOMLine line);
 
-	void validateBeforeClose(I_PP_Order_BOMLine line);
+	/** @param orderBOMLines all BOM lines of the order */
+	void validateBeforeClose(I_PP_Order_BOMLine line, List<I_PP_Order_BOMLine> orderBOMLines);
 
 	void close(I_PP_Order_BOMLine line);
 

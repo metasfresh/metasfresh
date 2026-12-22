@@ -18,6 +18,9 @@ public class BOMLineQtyToIssue
 	/** How much may be issued on the line in total; what was already issued on it is NOT subtracted. */
 	@NonNull Quantity qty;
 
+	/** How much of the line's required quantity was issued on Variant lines instead, not rounded. */
+	@NonNull Quantity qtyReplacedByVariants;
+
 	/** How much {@link #qty} may be exceeded; null if there is no tolerance or if it is already contained in {@link #qtyMaxByTolerance}. */
 	@Nullable IssuingToleranceSpec toleranceSpec;
 

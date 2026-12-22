@@ -9,6 +9,7 @@ import org.adempiere.test.AdempiereTestHelper;
 import org.adempiere.test.AdempiereTestWatcher;
 import org.compiere.model.I_C_UOM;
 import org.eevolution.api.BOMComponentType;
+import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Order_BOMLine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +43,7 @@ class PPOrderBOMBL_validateBeforeClose_Test
 		final I_PP_Order_BOMLine component = component("1.2");
 		variant("0");
 
-		assertThatThrownBy(() -> ppOrderBOMBL.validateBeforeClose(component))
+		assertThatThrownBy(() -> validateBeforeClose(component))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining("CannotIssueLessThan");
 	}
@@ -53,18 +54,28 @@ class PPOrderBOMBL_validateBeforeClose_Test
 		final I_PP_Order_BOMLine component = component("1.2");
 		final I_PP_Order_BOMLine variant = variant("18");
 
-		assertThatCode(() -> ppOrderBOMBL.validateBeforeClose(component)).doesNotThrowAnyException();
-		assertThatCode(() -> ppOrderBOMBL.validateBeforeClose(variant)).doesNotThrowAnyException();
+		assertThatCode(() -> validateBeforeClose(component)).doesNotThrowAnyException();
+		assertThatCode(() -> validateBeforeClose(variant)).doesNotThrowAnyException();
 	}
 
-	/** 1.2 kg - 5 % are still missing */
+	/** The tolerance refers to the 19.2 kg, no matter on which line they were issued: 18.24 kg are enough. */
+	@Test
+	void issuedWithinTheTolerance_onlyOnTheVariant()
+	{
+		final I_PP_Order_BOMLine component = component("0");
+		variant("18.5");
+
+		assertThatCode(() -> validateBeforeClose(component)).doesNotThrowAnyException();
+	}
+
+	/** 18 kg are less than 19.2 kg - 5 % = 18.24 kg. */
 	@Test
 	void tooLittleOnBoth()
 	{
 		final I_PP_Order_BOMLine component = component("0");
 		variant("18");
 
-		assertThatThrownBy(() -> ppOrderBOMBL.validateBeforeClose(component))
+		assertThatThrownBy(() -> validateBeforeClose(component))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining("CannotIssueLessThan");
 	}
@@ -76,9 +87,14 @@ class PPOrderBOMBL_validateBeforeClose_Test
 		final I_PP_Order_BOMLine component = component("20.2");
 		variant("0");
 
-		assertThatThrownBy(() -> ppOrderBOMBL.validateBeforeClose(component))
+		assertThatThrownBy(() -> validateBeforeClose(component))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining("CannotIssueMoreThan");
+	}
+
+	private void validateBeforeClose(final I_PP_Order_BOMLine line)
+	{
+		ppOrderBOMBL.validateBeforeClose(line, ppOrderBOMBL.getOrderBOMLines(PPOrderId.ofRepoId(PP_ORDER_ID)));
 	}
 
 	private I_PP_Order_BOMLine component(final String qtyIssued)

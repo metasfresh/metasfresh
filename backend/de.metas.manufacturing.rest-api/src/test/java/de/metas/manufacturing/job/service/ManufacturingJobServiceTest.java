@@ -901,6 +901,16 @@ class ManufacturingJobServiceTest
 			assertRefused(bomLine(BOMComponentType.Variant, "0", "0", IssuingToleranceSpec.ofQuantity(Quantity.of("0.5", uomKg))), "CannotIssueMoreThan");
 		}
 
+		/** 7 kg are 1.17 Stk: one wheel of 6 kg is allowed, two are not. */
+		@Test
+		void qtyToleranceOfTheVariantAllowsOnePiece_isLimitedToIt()
+		{
+			bomLine(BOMComponentType.Component, "12", "0", null);
+			final I_PP_Order_BOMLine variant = bomLine(BOMComponentType.Variant, "0", "0", IssuingToleranceSpec.ofQuantity(Quantity.of("7", uomKg)));
+
+			Assertions.assertThat(compute(variant, "5")).isEqualByComparingTo("1");
+		}
+
 		private void assertRefused(final I_PP_Order_BOMLine bomLine, final String expectedErrorCode)
 		{
 			Assertions.assertThatThrownBy(() -> compute(bomLine, "5"))

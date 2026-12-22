@@ -674,17 +674,10 @@ public class PPOrderBOMBL implements IPPOrderBOMBL
 	}
 
 	@Override
-	public void validateBeforeClose(final I_PP_Order_BOMLine line)
+	public void validateBeforeClose(@NonNull final I_PP_Order_BOMLine line, @NonNull final List<I_PP_Order_BOMLine> orderBOMLines)
 	{
-		final OrderBOMLineQuantities quantities = getQuantities(line);
-		if (quantities.getIssuingToleranceSpec() == null)
-		{
-			return;
-		}
-
 		// what was issued on a Variant instead of this line does not have to be issued on this line
-		final PPOrderId orderId = PPOrderId.ofRepoId(line.getPP_Order_ID());
-		quantities.assertQtyToIssueToleranceIsRespected(getTotalQtyToIssue(line, getOrderBOMLines(orderId)).getQty());
+		getQuantities(line).assertQtyToIssueToleranceIsRespected(getTotalQtyToIssue(line, orderBOMLines).getQtyReplacedByVariants());
 	}
 
 	@Override
