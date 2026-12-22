@@ -1,6 +1,8 @@
 package de.metas.connecttransport;
 
+import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.cache.CCache;
 import de.metas.cache.CacheMgt;
@@ -51,8 +53,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The copy decisions are taken by {@link CopyTemplateService} (the record-copy support behind {@code CopyRecordFactory}
  * / {@code GeneralCopyRecordSupport}), from the {@code AD_Column.CloningStrategy} of the table's {@link POInfo}.
  * A unit test has no application dictionary, hence the POInfos are registered by reflection; the reset columns
- * (CloningStrategy {@code SK}) are not declared here but parsed from the module's migrations ({@code *_CT_cloning_strategies.sql} and the later ones that add a column),
- * so the migration is what this test pins. All other CT columns keep the default strategy (Auto) and are copied.
+ * (CloningStrategy {@code SK}) are not declared here but parsed from the module's migrations (the {@code AD_Column} INSERT rows and
+ * the later {@code UPDATE}s), so the migration is what this test pins. All other CT columns keep the default strategy (Auto) and are copied.
  */
 public class CTCopyRulesTest
 {
@@ -60,6 +62,16 @@ public class CTCopyRulesTest
 	private static final Pattern RESET_UPDATE = Pattern.compile(
 			"SET\\s+CloningStrategy\\s*=\\s*'SK'.*?TableName\\s*=\\s*'(\\w+)'\\s*\\)\\s*AND\\s+ColumnName\\s+IN\\s*\\(([^)]*)\\)",
 			Pattern.DOTALL);
+	/** A quoted literal or a comment; matched together, so that neither is found inside the other. */
+	private static final Pattern LITERAL_OR_COMMENT = Pattern.compile("('(?:[^']|'')*')|--[^\\n]*|/\\*.*?\\*/", Pattern.DOTALL);
+	private static final Pattern COLUMN_INSERT = Pattern.compile("INSERT\\s+INTO\\s+AD_Column\\s*\\(([^)]*)\\)\\s*VALUES\\s*", Pattern.CASE_INSENSITIVE);
+	private static final Pattern COLUMN_INSERT_START = Pattern.compile("INSERT\\s+INTO\\s+AD_Column\\b", Pattern.CASE_INSENSITIVE);
+	/** The tables the module's migrations add a reset column to, by {@code AD_Table_ID} as written in the INSERT rows. */
+	private static final Map<String, String> TABLE_NAMES_BY_ID = ImmutableMap.of(
+			"190", "M_Warehouse",
+			"500221", "M_ShipmentSchedule",
+			"540609", "M_Tour_Instance",
+			"542259", "M_Delivery_Planning");
 
 	private CopyTemplateService copyTemplateService;
 	private Map<String, Set<String>> resetColumnsByTable;
@@ -183,13 +195,15 @@ public class CTCopyRulesTest
 		{
 			stream.forEach(files::add);
 		}
-		assertThat(files).as("migration *_CT_cloning_strategies.sql in " + SQL_DIR.toAbsolutePath())
-				.anyMatch(file -> file.getFileName().toString().endsWith("_CT_cloning_strategies.sql"));
+		assertThat(files).as("migrations in " + SQL_DIR.toAbsolutePath()).isNotEmpty();
 
 		// every migration of the module may set CloningStrategy = 'SK' on a column of a copyable table
 		for (final Path file : files)
 		{
-			final Matcher matcher = RESET_UPDATE.matcher(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+			final String sql = stripComments(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+			addResetColumnsOfInserts(sql, result);
+
+			final Matcher matcher = RESET_UPDATE.matcher(sql);
 			while (matcher.find())
 			{
 				final Set<String> columns = result.computeIfAbsent(matcher.group(1), k -> new TreeSet<>());
@@ -200,6 +214,97 @@ public class CTCopyRulesTest
 			}
 		}
 		return result;
+	}
+
+	private static String stripComments(final String sql)
+	{
+		final Matcher matcher = LITERAL_OR_COMMENT.matcher(sql);
+		final StringBuffer result = new StringBuffer();
+		while (matcher.find())
+		{
+			matcher.appendReplacement(result, Matcher.quoteReplacement(matcher.group(1) != null ? matcher.group(1) : " "));
+		}
+		matcher.appendTail(result);
+		return result.toString();
+	}
+
+	/** Adds the columns which an {@code INSERT INTO AD_Column ... VALUES} row creates with CloningStrategy {@code SK}. */
+	private static void addResetColumnsOfInserts(final String sql, final Map<String, Set<String>> result)
+	{
+		final Matcher insert = COLUMN_INSERT.matcher(sql);
+		int parsedInserts = 0;
+		while (insert.find())
+		{
+			parsedInserts++;
+			final List<String> columnNames = Splitter.on(',').trimResults().splitToList(insert.group(1));
+			for (final List<String> row : parseRows(sql, insert.end()))
+			{
+				assertThat(row).as("values of an AD_Column row").hasSameSizeAs(columnNames);
+				final int cloningStrategyIdx = columnNames.indexOf("CloningStrategy");
+				if (cloningStrategyIdx < 0 || !"'SK'".equals(row.get(cloningStrategyIdx)))
+				{
+					continue;
+				}
+
+				final String adTableId = row.get(columnNames.indexOf("AD_Table_ID"));
+				result.computeIfAbsent(TABLE_NAMES_BY_ID.getOrDefault(adTableId, "AD_Table_ID=" + adTableId), k -> new TreeSet<>())
+						.add(row.get(columnNames.indexOf("ColumnName")).replace("'", ""));
+			}
+		}
+
+		// an INSERT of another shape would be skipped silently
+		final Matcher insertStart = COLUMN_INSERT_START.matcher(sql);
+		int inserts = 0;
+		while (insertStart.find())
+		{
+			inserts++;
+		}
+		assertThat(parsedInserts).as("parsed INSERT INTO AD_Column statements").isEqualTo(inserts);
+	}
+
+	/** @return the values of the {@code (..), (..)} rows starting at the given position */
+	private static List<List<String>> parseRows(final String sql, final int start)
+	{
+		final List<List<String>> rows = new ArrayList<>();
+		List<String> row = new ArrayList<>();
+		final StringBuilder value = new StringBuilder();
+		boolean quoted = false;
+		int depth = 0;
+		for (int i = start; i < sql.length(); i++)
+		{
+			final char c = sql.charAt(i);
+			if (c == '\'')
+			{
+				quoted = !quoted;
+			}
+			if (!quoted && c == '(' && depth++ == 0)
+			{
+				row = new ArrayList<>();
+				value.setLength(0);
+				continue;
+			}
+			if (!quoted && c == ')' && --depth == 0)
+			{
+				row.add(value.toString().trim());
+				rows.add(row);
+				continue;
+			}
+			if (!quoted && depth == 1 && c == ',')
+			{
+				row.add(value.toString().trim());
+				value.setLength(0);
+				continue;
+			}
+			if (depth > 0)
+			{
+				value.append(c);
+			}
+			else if (c != ',' && !Character.isWhitespace(c))
+			{
+				break; // end of the VALUES list
+			}
+		}
+		return rows;
 	}
 
 	private static ImmutableSet<String> parentColumns(final String... names) {return ImmutableSet.copyOf(names);}
