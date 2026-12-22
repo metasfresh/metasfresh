@@ -53,11 +53,11 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
       | depotOwner | N          | N        | pricingSystem      |             | depotName         | depotValue         |
       | fixedBP    | Y          | N        | pricingSystem      | D           | fixedName         | fixedValue         |
     And metasfresh contains C_BPartner_Locations:
-      | Identifier | GLN           | C_BPartner_ID.Identifier | OPT.C_Location_ID.Identifier | OPT.IsShipTo | OPT.IsBillTo | OPT.IsShipToDefault | OPT.IsBillToDefault | OPT.BPartnerName |
-      | storeLoc   | 4300003443314 | store                    | loc_store                    | true         | true         | true                | true                | storeSiteName    |
-      | centralLoc | 4300003443321 | central                  | loc_central                  | true         | true         | true                | true                | centralSiteName  |
-      | depotLoc   | 4300003443345 | depotOwner               | loc_warehouse                | true         | true         | true                | true                | depotSiteName    |
-      | fixedLoc   | 4300000000052 | fixedBP                  | loc_store                    | true         | true         | true                | true                | storeSiteName    |
+      | Identifier | GLN           | C_BPartner_ID | OPT.C_Location_ID.Identifier | IsShipTo | IsBillTo | IsShipToDefault | IsBillToDefault | OPT.BPartnerName |
+      | storeLoc   | 4300003443314 | store         | loc_store                    | true     | true     | true            | true            | storeSiteName    |
+      | centralLoc | 4300003443321 | central       | loc_central                  | true     | true     | true            | true            | centralSiteName  |
+      | depotLoc   | 4300003443345 | depotOwner    | loc_warehouse                | true     | true     | true            | true            | depotSiteName    |
+      | fixedLoc   | 4300000000052 | fixedBP       | loc_store                    | true     | true     | true            | true            | storeSiteName    |
     And metasfresh contains M_Warehouse:
       | Identifier    | C_BPartner_ID | C_BPartner_Location_ID |
       | mainWarehouse | depotOwner    | depotLoc               |
@@ -121,21 +121,21 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
       | DocBaseType | DocSubType | C_DocType_ID      |
       | SOO         | SO         | docTypeSalesOrder |
     And metasfresh contains C_Flatrate_Transition:
-      | Identifier   | TermDuration | TermDurationUnit | OPT.TermOfNotice | OPT.TermOfNoticeUnit | OPT.ExtensionType | OPT.EnsurePeriodsForYears |
-      | zeroDurTrans | 0            | day              | 0                | day                  | EO                | 2026,2027                 |
+      | Identifier   | TermDuration | TermDurationUnit | TermOfNotice | TermOfNoticeUnit | ExtensionType | EnsurePeriodsForYears |
+      | zeroDurTrans | 0            | day              | 0            | day              | EO            | 2026,2027             |
     And metasfresh contains C_CompensationGroup_Schema:
       | Identifier  | Name                                     | IsAdditive |
       | bonusSchema | INVOIC allowances Goods 3% + Carton 0,6% | true       |
     And metasfresh contains C_CompensationGroup_SchemaLine:
-      | Identifier      | C_CompensationGroup_Schema_ID.Identifier | M_Product_ID.Identifier | OPT.CompleteOrderDiscount | OPT.M_Product_Category_ID.Identifier | OPT.M_Product_Category_PackingMaterial_ID.Identifier |
-      | bonusLineGoods  | bonusSchema                              | discountGoods           | 3                         | goods_cat                            |                                                      |
-      | bonusLineCarton | bonusSchema                              | discountCarton          | 0.6                       | goods_cat                            | carton_cat                                           |
+      | Identifier      | SeqNo | C_CompensationGroup_Schema_ID | M_Product_ID   | CompleteOrderDiscount | M_Product_Category_ID | M_Product_Category_PackingMaterial_ID |
+      | bonusLineGoods  | 10    | bonusSchema                   | discountGoods  | 3                     | goods_cat             |                                       |
+      | bonusLineCarton | 20    | bonusSchema                   | discountCarton | 0.6                   | goods_cat             | carton_cat                            |
     And metasfresh contains C_CompensationGroup_ContractSettings:
-      | Identifier    | Name                       | C_CompensationGroup_Schema_ID.Identifier |
-      | bonusSettings | INVOIC allowances settings | bonusSchema                              |
+      | Identifier    | Name                       | C_CompensationGroup_Schema_ID |
+      | bonusSettings | INVOIC allowances settings | bonusSchema                   |
     And metasfresh contains C_CompensationGroup_ContractSettings_DocType:
-      | C_CompensationGroup_ContractSettings_ID.Identifier | C_DocType_ID.Identifier |
-      | bonusSettings                                      | docTypeSalesOrder       |
+      | C_CompensationGroup_ContractSettings_ID | C_DocType_ID      |
+      | bonusSettings                           | docTypeSalesOrder |
     And metasfresh contains C_Flatrate_Conditions:
       | Identifier      | Type_Conditions   | OPT.C_Flatrate_Transition_ID.Identifier | OPT.C_CompensationGroup_ContractSettings_ID.Identifier |
       | bonusConditions | CompensationGroup | zeroDurTrans                            | bonusSettings                                          |
@@ -166,9 +166,9 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
     When the order identified by salesOrder is completed
 
     Then validate the created order lines
-      | C_OrderLine_ID.Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyOrdered | OPT.IsGroupCompensationLine | price  | OPT.C_Flatrate_Term_ID.Identifier |
-      | ol_goodsBonus             | salesOrder            | discountGoods           | 1          | true                        | -49.92 | bonusTerm                         |
-      | ol_cartonBonus            | salesOrder            | discountCarton          | 1          | true                        | -7.34  | bonusTerm                         |
+      | C_OrderLine_ID | C_Order_ID | M_Product_ID   | QtyOrdered | IsGroupCompensationLine | price  | C_Flatrate_Term_ID |
+      | ol_goodsBonus  | salesOrder | discountGoods  | 1          | true                    | -49.92 | bonusTerm          |
+      | ol_cartonBonus | salesOrder | discountCarton | 1          | true                    | -7.34  | bonusTerm          |
     And after not more than 60s, M_ShipmentSchedules are found:
       | Identifier     | C_OrderLine_ID | IsToRecompute |
       | ss_goodsA      | ol_goodsA      | N             |
@@ -218,14 +218,14 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
       | invoice      | ic_goodsA              |
     And validate invoice lines for invoice:
       | C_InvoiceLine_ID | M_Product_ID    | QtyInvoiced | LineNetAmt | GroupCompensationPercentage | GroupCompensationBaseAmt |
-      | il_goodsA        | goodsA          | 600         | 720        |                             |                          |
-      | il_goodsB        | goodsB          | 400         | 440        |                             |                          |
-      | il_goodsC        | goodsC          | 360         | 504        |                             |                          |
+      | il_goodsA        | goodsA          | 600         | 720        | null                        | null                     |
+      | il_goodsB        | goodsB          | 400         | 440        | null                        | null                     |
+      | il_goodsC        | goodsC          | 360         | 504        | null                        | null                     |
       | il_goodsBonus    | discountGoods   | 1           | -49.92     | 3                           | 1664                     |
       | il_cartonBonus   | discountCarton  | 1           | -7.34      | 0.6                         | 1224                     |
-      | il_carton10      | cartonProduct10 | 60          | 0          |                             |                          |
-      | il_crate         | crateProduct    | 40          | 0          |                             |                          |
-      | il_carton12      | cartonProduct12 | 30          | 0          |                             |                          |
+      | il_carton10      | cartonProduct10 | 60          | 0          | null                        | null                     |
+      | il_crate         | crateProduct    | 40          | 0          | null                        | null                     |
+      | il_carton12      | cartonProduct12 | 30          | 0          | null                        | null                     |
     And the ID and document number of invoice invoice are stored in the REST context as invoice_ID and invoiceDocNo
     And the following API_Audit_Config records are created:
       | Identifier | SeqNo | OPT.Method | OPT.PathPrefix   | IsForceProcessedAsync | IsSynchronousAuditLoggingEnabled | IsWrapApiResponse |
@@ -245,7 +245,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
   ]
 }
     """
-    # Invoice_Line of the two entries: taken from the response of the RED run (the numbering follows the invoicing and is not under test).
+    # Invoice_Line = order line number: the goods first, then the bonus lines in schema line order (40, 50).
     Then the metasfresh REST-API responds with
     """
 {
@@ -329,11 +329,13 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
       "Sums": [
         {
           "Tax_Percent": 7,
+          "Tax_BaseAmt": 1614.08,
           "TotalLinesAmt": 1664,
           "TotalAllowancesChargesAmt": -49.92
         },
         {
           "Tax_Percent": 19,
+          "Tax_BaseAmt": -7.34,
           "TotalLinesAmt": 0,
           "TotalAllowancesChargesAmt": -7.34
         }
@@ -418,7 +420,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
   ]
 }
     """
-    # Invoice_Line of the entry: taken from the response of the RED run (the numbering follows the invoicing and is not under test).
+    # Invoice_Line = order line number: the goods first (10), then the rebate line (20).
     Then the metasfresh REST-API responds with
     """
 {
@@ -455,6 +457,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
       "Sums": [
         {
           "Tax_Percent": 7,
+          "Tax_BaseAmt": 115,
           "TotalLinesAmt": 120,
           "TotalAllowancesChargesAmt": -5
         }
@@ -560,6 +563,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
       "Sums": [
         {
           "Tax_Percent": 7,
+          "Tax_BaseAmt": 90,
           "TotalLinesAmt": 90,
           "TotalAllowancesChargesAmt": 0
         }
