@@ -202,56 +202,99 @@ public class OrderBOMLineQuantities
 		return adjustCoProductQty(getQtyIssuedOrReceived());
 	}
 
+	/**
+	 * @return the most which may be issued in total; null if there is no issuing tolerance, i.e. no limit
+	 */
+	@Nullable
+	public Quantity getQtyMaxByTolerance()
+	{
+		return issuingToleranceSpec != null ? issuingToleranceSpec.addTo(qtyRequired) : null;
+	}
+
+	/**
+	 * @param qty the issued quantity, including what was issued on other lines instead
+	 * @return true if there is an issuing tolerance and the quantity is not less than it allows
+	 */
+	public boolean isEnoughByTolerance(@NonNull final Quantity qty)
+	{
+		return issuingToleranceSpec != null && qty.compareTo(issuingToleranceSpec.subtractFrom(qtyRequired)) >= 0;
+	}
+
 	public void assertQtyToIssueToleranceIsRespected()
 	{
-		assertQtyToIssueToleranceIsRespected_LowerBound(qtyIssuedOrReceivedActual);
+		assertQtyToIssueToleranceIsRespected(qtyRequired.toZero());
+	}
+
+	/**
+	 * @param qtyIssuedOnOtherLines how much of the required quantity was issued on other lines instead; counts for the lower bound only
+	 */
+	public void assertQtyToIssueToleranceIsRespected(@NonNull final Quantity qtyIssuedOnOtherLines)
+	{
+		assertQtyToIssueToleranceIsRespected_LowerBound(qtyIssuedOrReceivedActual.add(qtyIssuedOnOtherLines));
 		assertQtyToIssueToleranceIsRespected_UpperBound(qtyIssuedOrReceivedActual);
 	}
 
 	private void assertQtyToIssueToleranceIsRespected_LowerBound(final Quantity qtyIssuedOrReceivedActual)
 	{
-		if (issuingToleranceSpec == null)
+		if (issuingToleranceSpec == null || isEnoughByTolerance(qtyIssuedOrReceivedActual))
 		{
 			return;
 		}
 
 		final Quantity qtyIssuedOrReceivedActualMin = issuingToleranceSpec.subtractFrom(qtyRequired);
-		if (qtyIssuedOrReceivedActual.compareTo(qtyIssuedOrReceivedActualMin) < 0)
-		{
-			final ITranslatableString qtyStr = TranslatableStrings.builder()
-					.appendQty(qtyIssuedOrReceivedActualMin.toBigDecimal(), qtyIssuedOrReceivedActualMin.getUOMSymbol())
-					.append(" (")
-					.appendQty(qtyRequired.toBigDecimal(), qtyRequired.getUOMSymbol())
-					.append(" - ")
-					.append(issuingToleranceSpec.toTranslatableString())
-					.append(")")
-					.build();
-			throw new AdempiereException(MSG_CannotIssueLessThan, qtyStr)
-					.markAsUserValidationError();
-		}
+		final ITranslatableString qtyStr = TranslatableStrings.builder()
+				.appendQty(qtyIssuedOrReceivedActualMin.toBigDecimal(), qtyIssuedOrReceivedActualMin.getUOMSymbol())
+				.append(" (")
+				.appendQty(qtyRequired.toBigDecimal(), qtyRequired.getUOMSymbol())
+				.append(" - ")
+				.append(issuingToleranceSpec.toTranslatableString())
+				.append(")")
+				.build();
+		throw new AdempiereException(MSG_CannotIssueLessThan, qtyStr)
+				.markAsUserValidationError();
 	}
 
 	private void assertQtyToIssueToleranceIsRespected_UpperBound(final Quantity qtyIssuedOrReceivedActual)
 	{
-		if (issuingToleranceSpec == null)
+		final Quantity qtyMax = getQtyMaxByTolerance();
+		if (qtyMax != null && qtyIssuedOrReceivedActual.compareTo(qtyMax) > 0)
 		{
-			return;
+			throw newCannotIssueMoreThanException(issuingToleranceSpec, qtyMax);
 		}
+	}
 
-		final Quantity qtyIssuedOrReceivedActualMax = issuingToleranceSpec.addTo(qtyRequired);
-		if (qtyIssuedOrReceivedActual.compareTo(qtyIssuedOrReceivedActualMax) > 0)
+	/**
+	 * Fails if there is an issuing tolerance which does not allow to issue anything more, not even the smallest quantity.
+	 */
+	public void assertIssuingToleranceNotUsedUp()
+	{
+		final Quantity qtyMax = getQtyMaxByTolerance();
+		if (qtyMax != null && qtyIssuedOrReceivedActual.compareTo(qtyMax) >= 0)
 		{
-			final ITranslatableString qtyStr = TranslatableStrings.builder()
-					.appendQty(qtyIssuedOrReceivedActualMax.toBigDecimal(), qtyIssuedOrReceivedActualMax.getUOMSymbol())
-					.append(" (")
-					.appendQty(qtyRequired.toBigDecimal(), qtyRequired.getUOMSymbol())
-					.append(" + ")
-					.append(issuingToleranceSpec.toTranslatableString())
-					.append(")")
-					.build();
-			throw new AdempiereException(MSG_CannotIssueMoreThan, qtyStr)
-					.markAsUserValidationError();
+			throw newCannotIssueMoreThanException(issuingToleranceSpec, qtyMax);
 		}
+	}
+
+	/**
+	 * Fails if there is an issuing tolerance which does not allow to issue the given quantity in addition to what is already issued.
+	 */
+	public void assertIssuingToleranceAllows(@NonNull final Quantity qtyToAdd)
+	{
+		assertQtyToIssueToleranceIsRespected_UpperBound(qtyIssuedOrReceivedActual.add(qtyToAdd));
+	}
+
+	private AdempiereException newCannotIssueMoreThanException(@NonNull final IssuingToleranceSpec issuingToleranceSpec, @NonNull final Quantity qtyIssuedOrReceivedActualMax)
+	{
+		final ITranslatableString qtyStr = TranslatableStrings.builder()
+				.appendQty(qtyIssuedOrReceivedActualMax.toBigDecimal(), qtyIssuedOrReceivedActualMax.getUOMSymbol())
+				.append(" (")
+				.appendQty(qtyRequired.toBigDecimal(), qtyRequired.getUOMSymbol())
+				.append(" + ")
+				.append(issuingToleranceSpec.toTranslatableString())
+				.append(")")
+				.build();
+		return new AdempiereException(MSG_CannotIssueMoreThan, qtyStr)
+				.markAsUserValidationError();
 	}
 
 	@NonNull

@@ -60,8 +60,11 @@ import de.metas.manufacturing.workflows_api.rest_api.json.JsonManufacturingOrder
 import de.metas.material.planning.IResourceDAO;
 import de.metas.material.planning.ResourceType;
 import de.metas.material.planning.ResourceTypeId;
+import de.metas.material.planning.pporder.BOMLineQtyToIssue;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
+import de.metas.material.planning.pporder.OrderBOMLineQuantities;
 import de.metas.material.planning.pporder.RawMaterialsIssueStrategy;
+import de.metas.material.planning.pporder.UnroundedQtyConverter;
 import de.metas.product.IProductBL;
 import de.metas.product.ProductId;
 import de.metas.product.ResourceId;
@@ -149,6 +152,7 @@ public class ManufacturingJobService
 	@VisibleForTesting
 	static final String SYSCONFIG_defaultFilters = "mobileui.manufacturing.defaultFilters";
 	private static final AdMessageKey MSG_ScaleDeviceNotRegistered = AdMessageKey.of("ScaleDeviceNotRegistered");
+	private static final AdMessageKey MSG_NothingLeftToIssue = AdMessageKey.of("de.metas.manufacturing.NothingLeftToIssue");
 
 	@Autowired
 	public ManufacturingJobService(
@@ -919,27 +923,7 @@ public class ManufacturingJobService
 
 		final PPOrderBOMLineId matchingBomLineId = PPOrderBOMLineId.ofRepoId(matchingBomLine.getPP_Order_BOMLine_ID());
 
-		// Determine how much to issue: whole stocking units, rounded up to cover the BOM line's remaining
-		// demand, capped at what the scanned HU actually holds. This avoids both mislabeling the UOM and
-		// over-issuing the HU's full qty when the product is stocked in whole units (e.g. pieces)
-		// but the BOM demands a fractional-unit UOM (e.g. kg).
-		final UomId stockingUomId = productBL.getStockUOMId(matchingProductId);
-		final Quantity remainingDemand = ppOrderBOMBL.getQuantities(matchingBomLine).getRemainingQtyToIssue();
-		final Quantity demandInStockingUOM = uomConversionBL.convertQuantityTo(
-				remainingDemand,
-				UOMConversionContext.of(matchingProductId),
-				stockingUomId);
-		final Quantity qtyAvailableInStockingUOM = matchingStorage.getQtyInStockingUOM();
-		final Quantity qtyToIssue = demandInStockingUOM.min(qtyAvailableInStockingUOM);
-
-		// Validate qty
-		if (qtyToIssue.isZero())
-		{
-			throw new AdempiereException("HU has zero quantity for the matching product")
-					.setParameter("huId", topLevelHUId)
-					.setParameter("productId", matchingProductId)
-					.markAsUserValidationError();
-		}
+		final Quantity qtyToIssue = computeOnTheFlyQtyToIssue(matchingBomLine, bomLines, matchingStorage.getQtyInStockingUOM());
 
 		// Determine next seqNo
 		final ImmutableList<PPOrderIssueSchedule> existingSchedules = ppOrderIssueScheduleService.getByOrderId(ppOrderId);
@@ -969,6 +953,64 @@ public class ManufacturingJobService
 
 		// Reload and return the updated job
 		return getJobById(ppOrderId);
+	}
+
+	/**
+	 * @return whole stocking units, rounded up to cover the BOM line's remaining demand, capped at what the scanned HU holds.
+	 * Not the HU's full qty, because the product can be stocked in pieces while the BOM demands kg.
+	 */
+	@VisibleForTesting
+	Quantity computeOnTheFlyQtyToIssue(
+			@NonNull final I_PP_Order_BOMLine bomLine,
+			@NonNull final List<I_PP_Order_BOMLine> orderBOMLines,
+			@NonNull final Quantity huQtyInStockingUOM)
+	{
+		final ProductId productId = ProductId.ofRepoId(bomLine.getM_Product_ID());
+		final OrderBOMLineQuantities quantities = ppOrderBOMBL.getQuantities(bomLine);
+		final BOMLineQtyToIssue totalQtyToIssue = ppOrderBOMBL.getTotalQtyToIssue(bomLine, orderBOMLines);
+		final Quantity remainingDemand = quantities.getProjectedRemainingQtyToIssue(totalQtyToIssue.getQty());
+		if (remainingDemand.signum() <= 0)
+		{
+			// tells the operator that the issuing tolerance is what does not allow more
+			quantities.assertIssuingToleranceNotUsedUp();
+
+			throw new AdempiereException(MSG_NothingLeftToIssue, productBL.getProductNameTrl(productId))
+					.setParameter("ppOrderBOMLineId", bomLine.getPP_Order_BOMLine_ID())
+					.setParameter("productId", productId)
+					.setParameter("remainingDemand", remainingDemand)
+					.markAsUserValidationError();
+		}
+
+		Quantity qtyToIssue = uomConversionBL
+				.convertQuantityTo(remainingDemand, UOMConversionContext.of(productId), huQtyInStockingUOM.getUomId())
+				.min(huQtyInStockingUOM)
+				.withoutSource(); // else the conversion back to the line's UOM would return the demand and not what 1 piece weighs
+		if (qtyToIssue.isZero())
+		{
+			throw new AdempiereException("HU has zero quantity for the matching product")
+					.setParameter("productId", productId)
+					.markAsUserValidationError();
+		}
+
+		final Quantity qtyMaxByTolerance = totalQtyToIssue.getQtyMaxByTolerance();
+		if (qtyMaxByTolerance != null)
+		{
+			final Quantity qtyMax = new UnroundedQtyConverter(uomConversionBL)
+					.convertRoundedDown(quantities.getProjectedRemainingQtyToIssue(qtyMaxByTolerance), productId, huQtyInStockingUOM.getUomId());
+			if (qtyMax.signum() > 0)
+			{
+				qtyToIssue = qtyToIssue.min(qtyMax);
+			}
+
+			// The tolerance can be smaller than one stocking unit, e.g. 0.5 kg and a wheel of 6 kg.
+			// The booking of the issue would refuse that, so tell it already now.
+			quantities.assertIssuingToleranceAllows(uomConversionBL.convertQuantityTo(
+					qtyToIssue,
+					UOMConversionContext.of(productId),
+					remainingDemand.getUomId()));
+		}
+
+		return qtyToIssue;
 	}
 
 	public ManufacturingJob autoIssueWhatWasReceived(

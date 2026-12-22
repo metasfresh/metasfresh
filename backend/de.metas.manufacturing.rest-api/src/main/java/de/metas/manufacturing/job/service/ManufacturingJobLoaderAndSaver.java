@@ -25,6 +25,7 @@ import de.metas.manufacturing.job.model.RawMaterialsIssueLine;
 import de.metas.manufacturing.job.model.RawMaterialsIssueStep;
 import de.metas.manufacturing.job.model.ReceivingTarget;
 import de.metas.manufacturing.job.model.ValidateLocatorInfo;
+import de.metas.material.planning.pporder.BOMLineQtyToIssue;
 import de.metas.material.planning.pporder.OrderBOMLineQuantities;
 import de.metas.material.planning.pporder.PPOrderQuantities;
 import de.metas.organization.InstantAndOrgId;
@@ -221,9 +222,8 @@ public class ManufacturingJobLoaderAndSaver
 		final PPOrderId ppOrderId = PPOrderId.ofRepoId(orderBOMLine.getPP_Order_ID());
 		final PPOrderBOMLineId ppOrderBOMLineId = PPOrderBOMLineId.ofRepoId(orderBOMLine.getPP_Order_BOMLine_ID());
 		final ProductId productId = ProductId.ofRepoId(orderBOMLine.getM_Product_ID());
-		final OrderBOMLineQuantities quantities = supportingServices.getQuantities(orderBOMLine);
-		final Quantity qtyToIssue = quantities.getQtyRequired();
-		final boolean isWeightable = !orderBOMLine.isManualQtyInput() && qtyToIssue.isWeightable();
+		final BOMLineQtyToIssue qtyToIssue = supportingServices.getTotalQtyToIssue(orderBOMLine, getBOMLines(ppOrderId));
+		final boolean isWeightable = !orderBOMLine.isManualQtyInput() && qtyToIssue.getQty().isWeightable();
 
 		return RawMaterialsIssueLine.builder()
 				.uomConversionBL(supportingServices.getUOMConversionBL())
@@ -233,8 +233,10 @@ public class ManufacturingJobLoaderAndSaver
 				.productValue(supportingServices.getProductValue(productId))
 				.isWeightable(isWeightable)
 				.issueMethod(BOMComponentIssueMethod.ofNullableCode(orderBOMLine.getIssueMethod()))
-				.qtyToIssue(qtyToIssue)
-				.issuingToleranceSpec(quantities.getIssuingToleranceSpec())
+				.qtyToIssue(qtyToIssue.getQty())
+				.issuingToleranceSpec(qtyToIssue.getToleranceSpec())
+				.isVariantGroupFulfilled(qtyToIssue.isVariantGroupFulfilled())
+				.qtyMaxByTolerance(qtyToIssue.getQtyMaxByTolerance())
 				.steps(getIssueSchedules(ppOrderId)
 						.get(ppOrderBOMLineId)
 						.stream()

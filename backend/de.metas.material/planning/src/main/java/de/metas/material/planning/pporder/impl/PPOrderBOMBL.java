@@ -28,6 +28,7 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.document.sequence.DocSequenceId;
 import de.metas.i18n.IMsgBL;
 import de.metas.material.planning.exception.MrpException;
+import de.metas.material.planning.pporder.BOMLineQtyToIssue;
 import de.metas.material.planning.pporder.ComputeQtyRequiredRequest;
 import de.metas.material.planning.pporder.DraftPPOrderQuantities;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
@@ -653,6 +654,12 @@ public class PPOrderBOMBL implements IPPOrderBOMBL
 	}
 
 	@Override
+	public BOMLineQtyToIssue getTotalQtyToIssue(@NonNull final I_PP_Order_BOMLine orderBOMLine, @NonNull final List<I_PP_Order_BOMLine> orderBOMLines)
+	{
+		return new BOMLineQtyToIssueCalculator(uomConversionService, this::getQuantities).getTotalQtyToIssue(orderBOMLine, orderBOMLines);
+	}
+
+	@Override
 	public void voidBOMLine(final I_PP_Order_BOMLine line)
 	{
 		final Quantity qtyRequiredOld = getQtyRequiredToIssue(line);
@@ -667,9 +674,10 @@ public class PPOrderBOMBL implements IPPOrderBOMBL
 	}
 
 	@Override
-	public void validateBeforeClose(final I_PP_Order_BOMLine line)
+	public void validateBeforeClose(@NonNull final I_PP_Order_BOMLine line, @NonNull final List<I_PP_Order_BOMLine> orderBOMLines)
 	{
-		getQuantities(line).assertQtyToIssueToleranceIsRespected();
+		// what was issued on a Variant instead of this line does not have to be issued on this line
+		getQuantities(line).assertQtyToIssueToleranceIsRespected(getTotalQtyToIssue(line, orderBOMLines).getQtyReplacedByVariants());
 	}
 
 	@Override

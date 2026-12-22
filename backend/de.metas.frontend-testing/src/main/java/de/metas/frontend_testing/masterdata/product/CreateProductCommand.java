@@ -477,6 +477,7 @@ public class CreateProductCommand
 		lineRecord.setC_UOM_ID(uomId.getRepoId());
 
 		lineRecord.setComponentType(componentType.getCode());
+		lineRecord.setVariantGroup(line.getVariantGroup());
 		lineRecord.setValidFrom(bomRecord.getValidFrom());
 
 		// Optionally set Issue Method if provided by test data (e.g., IssueOnlyForReceived)

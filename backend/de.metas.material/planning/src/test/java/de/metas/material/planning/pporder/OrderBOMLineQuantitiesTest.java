@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -117,6 +118,63 @@ class OrderBOMLineQuantitiesTest
 					.qtyUsageVariance(Quantity.zero(uomKg))
 					.qtyPost(Quantity.zero(uomKg))
 					.qtyReserved(Quantity.zero(uomKg))
+					.build();
+		}
+	}
+
+	@Nested
+	class issuingToleranceBeforeAnIssue
+	{
+		@Test
+		void noTolerance()
+		{
+			assertThatCode(() -> quantities("10", "10", null).assertIssuingToleranceNotUsedUp()).doesNotThrowAnyException();
+		}
+
+		@Test
+		void moreIsAllowed()
+		{
+			assertThatCode(() -> quantities("10", "10.4", 5).assertIssuingToleranceNotUsedUp()).doesNotThrowAnyException();
+		}
+
+		@Test
+		void maximumReached()
+		{
+			assertThatThrownBy(() -> quantities("10", "10.5", 5).assertIssuingToleranceNotUsedUp())
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining("CannotIssueMoreThan");
+		}
+
+		/** 0 + 5 % = 0 */
+		@Test
+		void percentToleranceOfZero()
+		{
+			assertThatThrownBy(() -> quantities("0", "0", 5).assertIssuingToleranceNotUsedUp())
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining("CannotIssueMoreThan");
+		}
+
+		/** 0 kg + 0.5 kg allows 0.5 kg, but not a wheel of 6 kg. */
+		@Test
+		void allowsOnlyUpToTheMaximum()
+		{
+			final OrderBOMLineQuantities qtys = quantities("0", "0", null).toBuilder()
+					.issuingToleranceSpec(IssuingToleranceSpec.ofQuantity(Quantity.of("0.5", uomKg)))
+					.build();
+
+			assertThatCode(() -> qtys.assertIssuingToleranceAllows(Quantity.of("0.5", uomKg))).doesNotThrowAnyException();
+			assertThatThrownBy(() -> qtys.assertIssuingToleranceAllows(Quantity.of("6", uomKg)))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining("CannotIssueMoreThan");
+		}
+
+		private OrderBOMLineQuantities quantities(final String qtyRequired, final String qtyIssued, @Nullable final Integer tolerancePerc)
+		{
+			return OrderBOMLineQuantities.builder()
+					.qtyRequired(Quantity.of(qtyRequired, uomKg))
+					.qtyIssuedOrReceived(Quantity.of(qtyIssued, uomKg))
+					.qtyIssuedOrReceivedActual(Quantity.of(qtyIssued, uomKg))
+					.issuingToleranceSpec(tolerancePerc != null ? IssuingToleranceSpec.ofPercent(Percent.of(tolerancePerc)) : null)
 					.build();
 		}
 	}
