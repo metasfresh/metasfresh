@@ -23,6 +23,16 @@ package de.metas.handlingunits.snapshot.impl;
  */
 
 
+import com.google.common.collect.ImmutableList;
+import de.metas.handlingunits.HuId;
+import de.metas.handlingunits.model.I_M_HU_Attribute_Snapshot;
+import de.metas.handlingunits.model.I_M_HU_Storage_Snapshot;
+import de.metas.util.Services;
+import lombok.NonNull;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.mm.attributes.AttributeId;
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 import de.metas.handlingunits.model.I_M_HU;
@@ -30,8 +40,14 @@ import de.metas.handlingunits.snapshot.IHUSnapshotDAO;
 import de.metas.handlingunits.snapshot.ISnapshotProducer;
 import de.metas.handlingunits.snapshot.ISnapshotRestorer;
 
+/**
+ * Repository Tables: M_HU_Snapshot, M_HU_Item_Snapshot, M_HU_Item_Storage_Snapshot, M_HU_Attribute_Snapshot, M_HU_Storage_Snapshot
+ * Repository Cluster: HUSnapshotDAO, M_HU_Snapshot_ProducerAndRestorer, M_HU_SnapshotHandler, M_HU_Item_SnapshotHandler, M_HU_Item_Storage_SnapshotHandler, M_HU_Attribute_SnapshotHandler, M_HU_Storage_SnapshotHandler
+ */
 public class HUSnapshotDAO implements IHUSnapshotDAO
 {
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
+
 	private final String createSnapshotId()
 	{
 		return UUID.randomUUID().toString();
@@ -56,4 +72,41 @@ public class HUSnapshotDAO implements IHUSnapshotDAO
 		return new M_HU_Snapshot_ProducerAndRestorer();
 	}
 
+	@Override
+	public List<I_M_HU_Attribute_Snapshot> retrieveHUAttributeSnapshots(
+			@NonNull final Collection<String> snapshotIds,
+			@NonNull final Collection<HuId> huIds,
+			@NonNull final AttributeId attributeId)
+	{
+		if (snapshotIds.isEmpty() || huIds.isEmpty())
+		{
+			return ImmutableList.of();
+		}
+
+		return queryBL
+				.createQueryBuilder(I_M_HU_Attribute_Snapshot.class)
+				.addInArrayFilter(I_M_HU_Attribute_Snapshot.COLUMNNAME_Snapshot_UUID, snapshotIds)
+				.addInArrayFilter(I_M_HU_Attribute_Snapshot.COLUMNNAME_M_HU_ID, huIds)
+				.addEqualsFilter(I_M_HU_Attribute_Snapshot.COLUMNNAME_M_Attribute_ID, attributeId)
+				.create()
+				.list();
+	}
+
+	@Override
+	public List<I_M_HU_Storage_Snapshot> retrieveHUStorageSnapshots(
+			@NonNull final Collection<String> snapshotIds,
+			@NonNull final Collection<HuId> huIds)
+	{
+		if (snapshotIds.isEmpty() || huIds.isEmpty())
+		{
+			return ImmutableList.of();
+		}
+
+		return queryBL
+				.createQueryBuilder(I_M_HU_Storage_Snapshot.class)
+				.addInArrayFilter(I_M_HU_Storage_Snapshot.COLUMNNAME_Snapshot_UUID, snapshotIds)
+				.addInArrayFilter(I_M_HU_Storage_Snapshot.COLUMNNAME_M_HU_ID, huIds)
+				.create()
+				.list();
+	}
 }
