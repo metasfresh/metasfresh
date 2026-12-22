@@ -219,7 +219,7 @@ public class CTNotifier
 	 */
 	public void notifyPostalMissing(@NonNull final CTDueSend run, @NonNull final Collection<String> addresses)
 	{
-		report("Connect-Transport run " + describe(run) + ": the delivery address has no postcode and is sent without postcode (the place ID consists of the customer number only): " + String.join("; ", addresses), null,
+		report("Connect-Transport run " + describe(run) + ": addresses without postcode are sent without postcode (the place ID consists of the customer number only): " + String.join("; ", addresses), null,
 				MSG_PostalMissing, describe(run), String.join("; ", addresses));
 	}
 

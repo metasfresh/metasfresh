@@ -110,7 +110,7 @@ public class CTStopJsonMapper
 		final BPartnerLocationId locationId = stop.getBpartnerLocationId();
 		final I_C_BPartner_Location location = masterData.getLocations().get(locationId);
 		final I_C_BPartner bpartner = masterData.getBpartners().get(locationId.getBpartnerId());
-		final I_C_Location address = masterData.getAddresses().getOrNull(LocationId.ofRepoIdOrNull(location.getC_Location_ID()));
+		final I_C_Location address = getCustomerAddressOrNull(masterData.getAddresses(), location);
 
 		final I_M_Warehouse warehouse = masterData.getWarehouses().get(stop.getWarehouseId());
 		final I_C_Location depotAddress = masterData.getAddresses().getOrNull(LocationId.ofRepoIdOrNull(warehouse.getC_Location_ID()));
@@ -169,9 +169,9 @@ public class CTStopJsonMapper
 		final Set<LocationId> depotAddressIds = new LinkedHashSet<>();
 		warehouses.getRecords().forEach(warehouse -> addIfNotNull(depotAddressIds, LocationId.ofRepoIdOrNull(warehouse.getC_Location_ID())));
 		final CustomerMasterData customers = loadCustomerMasterData(stops, depotAddressIds);
-		final CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations = customers.locations;
-		final CTRecordsById<BPartnerId, I_C_BPartner> bpartners = customers.bpartners;
-		final CTRecordsById<LocationId, I_C_Location> addresses = customers.addresses;
+		final CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations = customers.getLocations();
+		final CTRecordsById<BPartnerId, I_C_BPartner> bpartners = customers.getBpartners();
+		final CTRecordsById<LocationId, I_C_Location> addresses = customers.getAddresses();
 		final CTRecordsById<CountryId, I_C_Country> countries = masterDataRepository.getCountriesByIds(
 				addresses.getRecords().stream().map(address -> CountryId.ofRepoIdOrNull(address.getC_Country_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
 
@@ -185,7 +185,7 @@ public class CTStopJsonMapper
 				nameTooLong.add(stop);
 				continue;
 			}
-			final I_C_Location customerAddress = addresses.getOrNull(LocationId.ofRepoIdOrNull(location.getC_Location_ID()));
+			final I_C_Location customerAddress = getCustomerAddressOrNull(addresses, location);
 			final I_C_Location depotAddress = addresses.getOrNull(LocationId.ofRepoIdOrNull(warehouses.get(stop.getWarehouseId()).getC_Location_ID()));
 			if (length(getCTAddress(customerAddress, countries)) > MAX_ADDRESS_LENGTH || length(getCTAddress(depotAddress, countries)) > MAX_ADDRESS_LENGTH)
 			{
@@ -211,8 +211,8 @@ public class CTStopJsonMapper
 		final Map<BPartnerLocationId, List<CTStop>> stopsByAddress = new LinkedHashMap<>();
 		for (final CTStop stop : stops)
 		{
-			final I_C_BPartner_Location location = customers.locations.get(stop.getBpartnerLocationId());
-			final I_C_Location address = customers.addresses.getOrNull(LocationId.ofRepoIdOrNull(location.getC_Location_ID()));
+			final I_C_BPartner_Location location = customers.getLocations().get(stop.getBpartnerLocationId());
+			final I_C_Location address = getCustomerAddressOrNull(customers.getAddresses(), location);
 			if (address == null || StringUtils.trimBlankToNull(address.getPostal()) == null)
 			{
 				stopsByAddress.computeIfAbsent(stop.getBpartnerLocationId(), k -> new ArrayList<>()).add(stop);
@@ -221,9 +221,9 @@ public class CTStopJsonMapper
 
 		final ImmutableList.Builder<String> result = ImmutableList.builder();
 		stopsByAddress.forEach((locationId, addressStops) -> {
-			final I_C_BPartner_Location location = customers.locations.get(locationId);
-			final I_C_Location address = customers.addresses.getOrNull(LocationId.ofRepoIdOrNull(location.getC_Location_ID()));
-			final I_C_BPartner bpartner = customers.bpartners.get(locationId.getBpartnerId());
+			final I_C_BPartner_Location location = customers.getLocations().get(locationId);
+			final I_C_Location address = getCustomerAddressOrNull(customers.getAddresses(), location);
+			final I_C_BPartner bpartner = customers.getBpartners().get(locationId.getBpartnerId());
 			final String orderNos = addressStops.stream().flatMap(stop -> stop.getItems().stream()).map(CTStopItem::getOrderNo).distinct().collect(Collectors.joining(", "));
 			result.add(Joiner.on(", ").skipNulls().join(
 					getCustomerName(location, bpartner) + " (" + bpartner.getValue() + ")",
@@ -247,12 +247,19 @@ public class CTStopJsonMapper
 		return new CustomerMasterData(locations, bpartners, masterDataRepository.getLocationsByIds(addressIds));
 	}
 
-	@lombok.AllArgsConstructor
-	private static final class CustomerMasterData
+	/** @return the address (C_Location) of the bpartner location, or {@code null} if it has none */
+	@Nullable
+	private static I_C_Location getCustomerAddressOrNull(final CTRecordsById<LocationId, I_C_Location> addresses, final I_C_BPartner_Location location)
 	{
-		final CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations;
-		final CTRecordsById<BPartnerId, I_C_BPartner> bpartners;
-		final CTRecordsById<LocationId, I_C_Location> addresses;
+		return addresses.getOrNull(LocationId.ofRepoIdOrNull(location.getC_Location_ID()));
+	}
+
+	@Value
+	private static class CustomerMasterData
+	{
+		@NonNull CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations;
+		@NonNull CTRecordsById<BPartnerId, I_C_BPartner> bpartners;
+		@NonNull CTRecordsById<LocationId, I_C_Location> addresses;
 	}
 
 	@Value
