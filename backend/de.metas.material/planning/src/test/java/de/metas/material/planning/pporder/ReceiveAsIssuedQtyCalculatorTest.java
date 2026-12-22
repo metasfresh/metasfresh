@@ -38,6 +38,7 @@ class ReceiveAsIssuedQtyCalculatorTest
 	private static final PPOrderBOMLineId PK_LINE = PPOrderBOMLineId.ofRepoId(106);
 
 	private ReceiveAsIssuedService service;
+	private IUOMConversionDAO uomConversionDAO;
 	private I_C_UOM kg;
 	private I_C_UOM pce;
 	private I_C_UOM stk;
@@ -49,6 +50,7 @@ class ReceiveAsIssuedQtyCalculatorTest
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+		uomConversionDAO = Services.get(IUOMConversionDAO.class);
 		service = ReceiveAsIssuedService.newInstanceForUnitTesting();
 		kg = BusinessTestHelper.createUomKg();
 		pce = BusinessTestHelper.createUomPCE();
@@ -60,7 +62,7 @@ class ReceiveAsIssuedQtyCalculatorTest
 
 	private void conversion(final ProductId productId, final I_C_UOM from, final I_C_UOM to, final String multiplier)
 	{
-		Services.get(IUOMConversionDAO.class).createUOMConversion(CreateUOMConversionRequest.builder()
+		uomConversionDAO.createUOMConversion(CreateUOMConversionRequest.builder()
 				.productId(productId)
 				.fromUomId(UomId.ofRepoId(from.getC_UOM_ID()))
 				.toUomId(UomId.ofRepoId(to.getC_UOM_ID()))

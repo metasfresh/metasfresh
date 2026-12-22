@@ -163,8 +163,8 @@ public class PP_Order_UnClose extends JavaProcess implements IProcessPreconditio
 			}
 
 			final CostCollectorType costCollectorType = CostCollectorType.ofCode(cc.getCostCollectorType());
-			// Only the collectors that closeIt() generated itself are reversed here. Adding
-			// CostDifferenceDistribution would re-open the residual it discharged and let it post twice.
+			// Only the usage variances are reversed. The CostDifferenceDistribution, also when closeIt() created it, stays:
+			// reversing it would re-open the residual it discharged.
 			if (costCollectorType == CostCollectorType.UsageVariance)
 			{
 				if (docStatus.isClosed())
