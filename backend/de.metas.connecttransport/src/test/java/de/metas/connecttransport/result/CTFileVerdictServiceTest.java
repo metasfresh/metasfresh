@@ -1,6 +1,7 @@
 package de.metas.connecttransport.result;
 
 import de.metas.connecttransport.model.I_CT_Tour;
+import org.junit.jupiter.api.Assumptions;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,6 +11,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -25,7 +32,7 @@ public class CTFileVerdictServiceTest
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
-		service = new CTFileVerdictService();
+		service = new CTFileVerdictService(new CTTourRepository());
 	}
 
 	@Test
@@ -59,6 +66,46 @@ public class CTFileVerdictServiceTest
 		final byte[] csv = "\"DRIVER\";\"LAT\";\"LON\"\r\n\"d\";\"1.0\";\"2.0\"".getBytes(StandardCharsets.ISO_8859_1);
 
 		assertThat(service.getVerdict("CSV", "1_lastmileinfo_driver.csv", csv)).isEqualTo(CTFileVerdict.FOREIGN);
+	}
+
+	@Test
+	public void verdict_lastmileinfoWithAnOwnKeyInTheRealShape_isForeign()
+	{
+		// the real lastmileinfo file has the full header; even a stop key in it must not make the file ours (it is left in the folder)
+		final byte[] csv = ("\"NR\";\"ORDER_KEY\";\"EVENT_TYPE\"\r\n\"1\";\"Z_20261201-N-1000101-D-0-12345\";\"lastmileinfo\"").getBytes(StandardCharsets.ISO_8859_1);
+
+		assertThat(service.getVerdict("CSV", "1_lastmileinfo_driver.csv", csv)).isEqualTo(CTFileVerdict.FOREIGN);
+	}
+
+	@Test
+	public void verdict_lastmileinfoRowsDoNotCount_inAMixedFile()
+	{
+		final byte[] csv = ("\"NR\";\"ORDER_KEY\";\"EVENT_TYPE\"\r\n\"1\";\"Z_20261201-N-1000101-D-0-12345\";\"lastmileinfo\"\r\n\"2\";\"Z_20261201-N-1000102-D-0-12345\";\"order_finished\"").getBytes(StandardCharsets.ISO_8859_1);
+
+		assertThat(service.getVerdict("CSV", "x.csv", csv)).isEqualTo(CTFileVerdict.OWN);
+	}
+
+	@Test
+	public void verdict_realFixtures()
+	{
+		final Path dir = Paths.get("../../misc/services/camel/de-metas-camel-externalsystems/de-metas-camel-scriptedadapter/src/test/resources/connecttransport/ct19/CSV");
+		Assumptions.assumeTrue(Files.isDirectory(dir), "fixtures not checked out");
+		try (Stream<Path> files = Files.list(dir))
+		{
+			final List<Path> all = files.filter(f -> f.toString().endsWith(".csv")).collect(Collectors.toList());
+			assertThat(all).isNotEmpty();
+			for (final Path file : all)
+			{
+				final String name = file.getFileName().toString();
+				final boolean foreign = name.contains("lastmileinfo") || name.contains("_Z_351-");
+				assertThat(service.getVerdict("CSV", name, Files.readAllBytes(file))).as(name)
+						.isEqualTo(foreign ? CTFileVerdict.FOREIGN : CTFileVerdict.OWN);
+			}
+		}
+		catch (final IOException e)
+		{
+			throw new UncheckedIOException(e);
+		}
 	}
 
 	@Test

@@ -1,14 +1,13 @@
 package de.metas.connecttransport.result;
 
-import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.send.CTStopKey;
-import de.metas.util.Services;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.adempiere.ad.dao.IQueryBL;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -29,10 +28,12 @@ import java.util.zip.ZipInputStream;
  * <li>ZIP: a {@code TOUR_REF} of a CSV inside equals a {@code CT_Tour.TourRef} ever stored (active or not).</li>
  * <li>anything else, and anything unreadable: foreign.</li>
  * </ul>
- * The file content is only read here: it is never stored and never logged, because most of it is foreign.
+ * The file content is only read here: it is never stored and never logged here, because most of it is foreign;
+ * the API audit is bypassed for the endpoint by migration 5841800.
  */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class CTFileVerdictService
 {
 	private static final Pattern SIDE_PREFIX = Pattern.compile("^[AZ]_(.*)$", Pattern.CASE_INSENSITIVE);
@@ -40,7 +41,7 @@ public class CTFileVerdictService
 	private static final long MAX_ZIP_ENTRY_BYTES = 20L * 1024 * 1024;
 	private static final int MAX_ZIP_ENTRIES = 1000;
 
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final CTTourRepository tourRepository;
 
 	@NonNull
 	public CTFileVerdict getVerdict(@NonNull final String folder, @NonNull final String name, @NonNull final byte[] content)
@@ -69,7 +70,9 @@ public class CTFileVerdictService
 
 	private static boolean isOwnCsv(final byte[] content)
 	{
-		final List<String> orderKeys = CTFeedbackCsv.columnValues(new String(content, StandardCharsets.ISO_8859_1), "ORDER_KEY");
+		// a lastmileinfo row never makes a file ours: those files are left in the folder, whatever key they carry
+		final List<String> orderKeys = CTFeedbackCsv.columnValues(new String(content, StandardCharsets.ISO_8859_1), "ORDER_KEY",
+				row -> !"lastmileinfo".equalsIgnoreCase(row.get("EVENT_TYPE")));
 		return orderKeys.stream().anyMatch(key -> CTStopKey.isOwnFormat(stripSidePrefix(key)));
 	}
 
@@ -104,12 +107,12 @@ public class CTFileVerdictService
 				}
 			}
 		}
-		return !tourRefs.isEmpty() && existsTourRef(tourRefs);
+		return tourRepository.isAnyTourRefKnown(tourRefs);
 	}
 
 	private static byte[] readLimited(final InputStream in) throws IOException
 	{
-		final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+		final ByteArrayOutputStream out = new ByteArrayOutputStream();
 		final byte[] buffer = new byte[8192];
 		long total = 0;
 		int read;
@@ -123,15 +126,6 @@ public class CTFileVerdictService
 			out.write(buffer, 0, read);
 		}
 		return out.toByteArray();
-	}
-
-	private boolean existsTourRef(final Set<String> tourRefs)
-	{
-		// no active filter on purpose: a tour deactivated after a re-assignment still marks its files as ours
-		return queryBL.createQueryBuilder(I_CT_Tour.class)
-				.addInArrayFilter(I_CT_Tour.COLUMNNAME_TourRef, tourRefs)
-				.create()
-				.anyMatch();
 	}
 
 	private static String stripSidePrefix(final String key)

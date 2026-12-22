@@ -7,6 +7,7 @@ import de.metas.connecttransport.result.CTFileVerdictService;
 import de.metas.connecttransport.result.CTPodAttacher;
 import de.metas.util.web.MetasfreshRestAPIConstants;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,34 +21,22 @@ import java.time.format.DateTimeFormatter;
 import java.util.Optional;
 
 /**
- * The endpoints the Camel feedback route calls. The request body of {@code fileVerdict} is foreign content: it is neither stored nor logged.
+ * The endpoints the Camel feedback route calls. The request body of {@code fileVerdict} is foreign content: this class neither stores nor logs it,
+ * and the API audit does not either, because migration 5841800 bypasses it for {@code **}{@code /connecttransport/**}.
  */
 @RestController
+@RequiredArgsConstructor
 @RequestMapping(CTRestController.ENDPOINT)
 @Profile(Profiles.PROFILE_App)
 public class CTRestController
 {
 	public static final String ENDPOINT = MetasfreshRestAPIConstants.ENDPOINT_API_V2 + "/connecttransport";
 
-	private final Optional<CTEventApplier> eventApplier;
-	private final Optional<CTPodAttacher> podAttacher;
-	private final CTNotifier notifier;
-	private final CTFileVerdictService verdictService;
-	private final CTFetchConfig fetchConfig;
-
-	public CTRestController(
-			@NonNull final Optional<CTEventApplier> eventApplier,
-			@NonNull final Optional<CTPodAttacher> podAttacher,
-			@NonNull final CTNotifier notifier,
-			@NonNull final CTFileVerdictService verdictService,
-			@NonNull final CTFetchConfig fetchConfig)
-	{
-		this.eventApplier = eventApplier;
-		this.podAttacher = podAttacher;
-		this.notifier = notifier;
-		this.verdictService = verdictService;
-		this.fetchConfig = fetchConfig;
-	}
+	@NonNull private final Optional<CTEventApplier> eventApplier;
+	@NonNull private final Optional<CTPodAttacher> podAttacher;
+	@NonNull private final CTNotifier notifier;
+	@NonNull private final CTFileVerdictService verdictService;
+	@NonNull private final CTFetchConfig fetchConfig;
 
 	@PostMapping("/events")
 	public void events(@RequestBody @NonNull final JsonCTEventsRequest request)

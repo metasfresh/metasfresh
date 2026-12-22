@@ -63,9 +63,14 @@ public class CTMetasfreshFeedbackClient implements CTFeedbackBackend
 	@NonNull
 	public Instant getFetchFrom()
 	{
-		final JsonNode response = readTree(send(HttpMethods.GET, "/fetchConfig", null));
+		final JsonNode response = readAnswer(send(HttpMethods.GET, "/fetchConfig", null));
+		// the key must be there (null = "not configured" is an answer): a missing key is a changed or foreign answer, not "never fetch"
+		if (!response.has("fetchFrom"))
+		{
+			throw new IllegalStateException("The fetchConfig answer of metasfresh has no 'fetchFrom'");
+		}
 		final JsonNode fetchFrom = response.get("fetchFrom");
-		if (fetchFrom == null || fetchFrom.isNull() || fetchFrom.asText().isBlank())
+		if (fetchFrom.isNull() || fetchFrom.asText().isBlank())
 		{
 			return Instant.MAX;
 		}
@@ -81,7 +86,7 @@ public class CTMetasfreshFeedbackClient implements CTFeedbackBackend
 		request.put("name", file.getName());
 		request.put("content", file.getContent());
 
-		final JsonNode verdict = readTree(send(HttpMethods.POST, "/fileVerdict", request)).get("verdict");
+		final JsonNode verdict = readAnswer(send(HttpMethods.POST, "/fileVerdict", request)).get("verdict");
 		if (verdict == null)
 		{
 			throw new IllegalStateException("The file verdict answer has no verdict");
@@ -142,6 +147,24 @@ public class CTMetasfreshFeedbackClient implements CTFeedbackBackend
 		}
 		final String response = result.getMessage().getBody(String.class);
 		return response != null ? response : "";
+	}
+
+	/**
+	 * The answer object. A configuration of the metasfresh API audit may wrap it as {@code {"requestId":..,"endpointResponse":{..}}}: that is unwrapped.
+	 * Anything that is not a JSON object is an error.
+	 */
+	private JsonNode readAnswer(final String json)
+	{
+		JsonNode answer = readTree(json);
+		if (answer != null && answer.has("endpointResponse"))
+		{
+			answer = answer.get("endpointResponse");
+		}
+		if (answer == null || !answer.isObject())
+		{
+			throw new IllegalStateException("Unexpected answer of metasfresh: not a JSON object");
+		}
+		return answer;
 	}
 
 	private JsonNode readTree(final String json)

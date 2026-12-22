@@ -12,6 +12,7 @@ import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mockito;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -21,6 +22,9 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,7 +45,7 @@ public class CTRestControllerTest
 		podAttacher = Mockito.mock(CTPodAttacher.class);
 		notifier = Mockito.mock(CTNotifier.class);
 		verdictService = Mockito.mock(CTFileVerdictService.class);
-		controller = new CTRestController(Optional.of(eventApplier), Optional.of(podAttacher), notifier, verdictService, new CTFetchConfig());
+		controller = new CTRestController(Optional.of(eventApplier), Optional.of(podAttacher), notifier, verdictService, new CTFetchConfig(notifier));
 	}
 
 	@Test
@@ -52,7 +56,7 @@ public class CTRestControllerTest
 
 		controller.events(new JsonCTEventsRequest(Arrays.asList(first, second)));
 
-		final org.mockito.InOrder inOrder = Mockito.inOrder(eventApplier);
+		final InOrder inOrder = Mockito.inOrder(eventApplier);
 		inOrder.verify(eventApplier).apply(first);
 		inOrder.verify(eventApplier).apply(second);
 	}
@@ -60,7 +64,7 @@ public class CTRestControllerTest
 	@Test
 	public void events_withoutApplierBean_is501_andNothingIsLost()
 	{
-		final CTRestController withoutApplier = new CTRestController(Optional.empty(), Optional.of(podAttacher), notifier, verdictService, new CTFetchConfig());
+		final CTRestController withoutApplier = new CTRestController(Optional.empty(), Optional.of(podAttacher), notifier, verdictService, new CTFetchConfig(notifier));
 
 		assertThatThrownBy(() -> withoutApplier.events(new JsonCTEventsRequest(Arrays.asList(JsonCTEvent.builder().build()))))
 				.isInstanceOf(ResponseStatusException.class)
@@ -115,8 +119,11 @@ public class CTRestControllerTest
 	public void fetchConfig_unsetOrInvalid_isNull_soNothingIsFetched()
 	{
 		assertThat(controller.fetchConfig().getFetchFrom()).isNull();
+		verify(notifier, never()).notifyFetchFailed(any(), any(), any()); // unset is a valid "not yet", not an error
 
 		Services.get(ISysConfigBL.class).setValue(CTFetchConfig.SYSCONFIG_FetchFrom, "tomorrow-ish", ClientId.SYSTEM, OrgId.ANY);
 		assertThat(controller.fetchConfig().getFetchFrom()).isNull();
+		// a set but unreadable value switches the feed off: somebody must be told
+		verify(notifier).notifyFetchFailed(eq("Connect-Transport fetch-from"), isNull(), contains(CTFetchConfig.SYSCONFIG_FetchFrom));
 	}
 }

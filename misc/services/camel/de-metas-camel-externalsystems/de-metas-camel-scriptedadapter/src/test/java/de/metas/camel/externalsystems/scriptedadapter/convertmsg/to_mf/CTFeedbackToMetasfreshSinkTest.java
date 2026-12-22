@@ -260,6 +260,35 @@ class CTFeedbackToMetasfreshSinkTest
 		assertThatThrownBy(() -> client.getVerdict(file("CSV", "x.csv", new byte[] { 1 }, MODIFIED))).isInstanceOf(RuntimeException.class);
 	}
 
+	@Test
+	void wrappedAnswers_areUnwrapped()
+	{
+		responseByPath.put("/fetchConfig", "{\"requestId\":1,\"endpointResponse\":{\"fetchFrom\":\"2027-01-18T14:40:00Z\"}}");
+		responseByPath.put("/fileVerdict", "{\"requestId\":2,\"endpointResponse\":{\"verdict\":\"OWN\"}}");
+
+		assertThat(client.getFetchFrom()).isEqualTo(Instant.parse("2027-01-18T14:40:00Z"));
+		assertThat(client.getVerdict(file("CSV", "x.csv", new byte[] { 1 }, MODIFIED))).isEqualTo(CTFeedbackVerdict.OWN);
+	}
+
+	@Test
+	void unexpectedFetchConfigShape_failsLoudly_itNeverMeansNeverFetch()
+	{
+		for (final String answer : new String[] { "{}", "{\"requestId\":1,\"somethingElse\":{}}", "[]", "not json", "" })
+		{
+			responseByPath.put("/fetchConfig", answer);
+
+			assertThatThrownBy(() -> client.getFetchFrom()).as(answer).isInstanceOf(RuntimeException.class);
+		}
+	}
+
+	@Test
+	void unexpectedVerdictShape_failsLoudly()
+	{
+		responseByPath.put("/fileVerdict", "{\"requestId\":1,\"somethingElse\":{}}");
+
+		assertThatThrownBy(() -> client.getVerdict(file("CSV", "x.csv", new byte[] { 1 }, MODIFIED))).isInstanceOf(RuntimeException.class);
+	}
+
 	// ---- helpers ----
 
 	private JsonNode parse(final String json)

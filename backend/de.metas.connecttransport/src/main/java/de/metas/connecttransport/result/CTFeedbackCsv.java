@@ -4,7 +4,10 @@ import lombok.NonNull;
 import lombok.experimental.UtilityClass;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
 
 /** Minimal reader of the carrier's feedback CSV: header-driven, field delimiter {@code ;}, fields in {@code "} ({@code ""} = one quote). */
 @UtilityClass
@@ -16,13 +19,20 @@ class CTFeedbackCsv
 	 */
 	static List<String> columnValues(@NonNull final String text, @NonNull final String columnName)
 	{
+		return columnValues(text, columnName, row -> true);
+	}
+
+	/** @param rowFilter gets the values of a data row by column name; only rows it accepts are read */
+	static List<String> columnValues(@NonNull final String text, @NonNull final String columnName, @NonNull final Predicate<Map<String, String>> rowFilter)
+	{
 		final List<List<String>> rows = parse(text);
 		final List<String> result = new ArrayList<>();
 		if (rows.isEmpty())
 		{
 			return result;
 		}
-		final int column = rows.get(0).indexOf(columnName);
+		final List<String> header = rows.get(0);
+		final int column = header.indexOf(columnName);
 		if (column < 0)
 		{
 			return result;
@@ -30,7 +40,12 @@ class CTFeedbackCsv
 		for (int i = 1; i < rows.size(); i++)
 		{
 			final List<String> row = rows.get(i);
-			if (column < row.size() && !row.get(column).isEmpty())
+			final Map<String, String> byName = new HashMap<>();
+			for (int c = 0; c < header.size() && c < row.size(); c++)
+			{
+				byName.put(header.get(c), row.get(c));
+			}
+			if (column < row.size() && !row.get(column).isEmpty() && rowFilter.test(byName))
 			{
 				result.add(row.get(column));
 			}

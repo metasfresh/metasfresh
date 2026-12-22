@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.NonNull;
+import lombok.ToString;
 import lombok.Value;
 
 /** A proof-of-delivery PDF; {@code content} is base64 in JSON. */
@@ -12,7 +13,7 @@ import lombok.Value;
 public class JsonCTPodRequest
 {
 	@NonNull String fileName;
-	@NonNull byte[] content;
+	@NonNull @ToString.Exclude byte[] content;
 
 	@JsonCreator
 	public JsonCTPodRequest(

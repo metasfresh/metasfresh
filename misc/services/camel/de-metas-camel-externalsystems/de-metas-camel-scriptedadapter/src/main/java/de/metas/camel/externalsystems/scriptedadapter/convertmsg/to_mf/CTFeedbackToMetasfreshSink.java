@@ -30,8 +30,10 @@ import de.metas.camel.externalsystems.scriptedadapter.JavaScriptRepo;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -57,7 +59,7 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 	private final ObjectMapper objectMapper = JsonObjectMapperHolder.sharedJsonObjectMapper();
 
 	/** Files whose import error was reported already; bounded, oldest first out (a restart forgets it: one more notice per file). */
-	private final Set<String> notifiedFiles = Collections.newSetFromMap(new java.util.LinkedHashMap<String, Boolean>()
+	private final Set<String> notifiedFiles = Collections.newSetFromMap(new LinkedHashMap<String, Boolean>()
 	{
 		@Override
 		protected boolean removeEldestEntry(final Map.Entry<String, Boolean> eldest)
@@ -126,7 +128,7 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 		{
 			events = objectMapper.readTree(output).get("events");
 		}
-		catch (final java.io.IOException e)
+		catch (final IOException e)
 		{
 			throw new IllegalStateException("The import script did not return JSON", e);
 		}
