@@ -123,7 +123,7 @@ class OrderBOMLineQuantitiesTest
 	}
 
 	@Nested
-	class assertIssuingToleranceNotUsedUp
+	class issuingToleranceBeforeAnIssue
 	{
 		@Test
 		void noTolerance()
@@ -150,6 +150,20 @@ class OrderBOMLineQuantitiesTest
 		void percentToleranceOfZero()
 		{
 			assertThatThrownBy(() -> quantities("0", "0", 5).assertIssuingToleranceNotUsedUp())
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining("CannotIssueMoreThan");
+		}
+
+		/** 0 kg + 0.5 kg allows 0.5 kg, but not a wheel of 6 kg. */
+		@Test
+		void allowsOnlyUpToTheMaximum()
+		{
+			final OrderBOMLineQuantities qtys = quantities("0", "0", null).toBuilder()
+					.issuingToleranceSpec(IssuingToleranceSpec.ofQuantity(Quantity.of("0.5", uomKg)))
+					.build();
+
+			assertThatCode(() -> qtys.assertIssuingToleranceAllows(Quantity.of("0.5", uomKg))).doesNotThrowAnyException();
+			assertThatThrownBy(() -> qtys.assertIssuingToleranceAllows(Quantity.of("6", uomKg)))
 					.isInstanceOf(AdempiereException.class)
 					.hasMessageContaining("CannotIssueMoreThan");
 		}

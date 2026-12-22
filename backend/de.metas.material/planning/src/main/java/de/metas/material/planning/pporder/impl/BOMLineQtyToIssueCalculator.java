@@ -14,6 +14,7 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.exceptions.NoUOMConversionException;
 import org.eevolution.api.BOMComponentType;
+import org.eevolution.api.PPOrderBOMLineId;
 import org.eevolution.model.I_PP_Order_BOMLine;
 import org.slf4j.Logger;
 
@@ -83,7 +84,7 @@ class BOMLineQtyToIssueCalculator
 		}
 		catch (final NoUOMConversionException ex)
 		{
-			// Not propagated: it would make the whole job impossible to open.
+			// Not propagated: missing master data of one group must not make the whole order unusable.
 			logger.warn("The quantities of variant group {} cannot be compared, so BOM line {} (PP_Order_ID={}) keeps its own quantity. Add the missing UOM conversion.",
 					variantGroup, bomLine.getLine(), bomLine.getPP_Order_ID(), ex);
 			return ownQtyToIssue;
@@ -194,6 +195,8 @@ class BOMLineQtyToIssueCalculator
 
 	private static boolean isSameLine(@NonNull final I_PP_Order_BOMLine line1, @NonNull final I_PP_Order_BOMLine line2)
 	{
-		return line1.getPP_Order_BOMLine_ID() == line2.getPP_Order_BOMLine_ID();
+		return PPOrderBOMLineId.equals(
+				PPOrderBOMLineId.ofRepoId(line1.getPP_Order_BOMLine_ID()),
+				PPOrderBOMLineId.ofRepoId(line2.getPP_Order_BOMLine_ID()));
 	}
 }
