@@ -100,7 +100,7 @@ public interface I_CT_Tour
 
 	/**
 	 * Set Driver e-mail.
-	 * E-mail address of the driver according to Connect-Transport.
+	 * E-mail address of the driver.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -110,7 +110,7 @@ public interface I_CT_Tour
 
 	/**
 	 * Get Driver e-mail.
-	 * E-mail address of the driver according to Connect-Transport.
+	 * E-mail address of the driver.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -123,7 +123,7 @@ public interface I_CT_Tour
 
 	/**
 	 * Set Driver.
-	 * Name of the driver according to Connect-Transport.
+	 * Name of the driver.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -133,7 +133,7 @@ public interface I_CT_Tour
 
 	/**
 	 * Get Driver.
-	 * Name of the driver according to Connect-Transport.
+	 * Name of the driver.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -169,7 +169,7 @@ public interface I_CT_Tour
 
 	/**
 	 * Set Finished.
-	 * The tour was finished according to Connect-Transport.
+	 * The record is finished.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -179,7 +179,7 @@ public interface I_CT_Tour
 
 	/**
 	 * Get Finished.
-	 * The tour was finished according to Connect-Transport.
+	 * The record is finished.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -213,7 +213,7 @@ public interface I_CT_Tour
 
 	/**
 	 * Set Tour reference.
-	 * Reference of the tour in the Connect-Transport interface.
+	 * Reference of the tour.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -223,7 +223,7 @@ public interface I_CT_Tour
 
 	/**
 	 * Get Tour reference.
-	 * Reference of the tour in the Connect-Transport interface.
+	 * Reference of the tour.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -236,7 +236,7 @@ public interface I_CT_Tour
 
 	/**
 	 * Set Tour start.
-	 * Time at which the tour was started according to Connect-Transport.
+	 * Time at which the tour was started.
 	 *
 	 * <br>Type: DateTime
 	 * <br>Mandatory: false
@@ -246,7 +246,7 @@ public interface I_CT_Tour
 
 	/**
 	 * Get Tour start.
-	 * Time at which the tour was started according to Connect-Transport.
+	 * Time at which the tour was started.
 	 *
 	 * <br>Type: DateTime
 	 * <br>Mandatory: false
