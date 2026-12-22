@@ -14,9 +14,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
+import static org.adempiere.model.InterfaceWrapperHelper.refresh;
 import static org.adempiere.model.InterfaceWrapperHelper.save;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -50,6 +52,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * <p>
  * Rework co-product lines are tested in kg, once with an absolute quantity ({@code IsQtyPercentage}=N, {@code QtyBOM})
  * and once with a percentage ({@code IsQtyPercentage}=Y, {@code QtyBatch}).
+ * <p>
+ * Also tests what a change of {@code PP_Product_BOMLine.VariantGroup} of a main line does to the variant lines.
  */
 public class PP_Product_BOMLineTest
 {
@@ -156,6 +160,139 @@ public class PP_Product_BOMLineTest
 			final I_PP_Product_BOMLine line = percentQtyLine(BOMComponentType.CoProduct, "-20");
 			assertThatCode(() -> save(line)).doesNotThrowAnyException();
 			assertThat(line.getPP_Product_BOMLine_ID()).isGreaterThan(0);
+		}
+	}
+
+	/**
+	 * The main line of a variant group is a component or a packing line.
+	 */
+	@Nested
+	class VariantGroupOfMainLineChanged
+	{
+		private I_PP_Product_BOMLine savedLine(final BOMComponentType componentType, @Nullable final String variantGroup)
+		{
+			final I_PP_Product_BOMLine line = absoluteQtyLine(componentType, "1");
+			line.setVariantGroup(variantGroup);
+			save(line);
+			return line;
+		}
+
+		private void changeVariantGroup(final I_PP_Product_BOMLine line, @Nullable final String variantGroup)
+		{
+			line.setVariantGroup(variantGroup);
+			save(line);
+		}
+
+		private void assertVariantGroup(final I_PP_Product_BOMLine line, final String expectedVariantGroup)
+		{
+			refresh(line);
+			assertThat(line.getVariantGroup()).isEqualTo(expectedVariantGroup);
+		}
+
+		@Test
+		void componentLineGetsGroup_variantOfPackingLineKeepsItsGroup()
+		{
+			final I_PP_Product_BOMLine component = savedLine(BOMComponentType.Component, null);
+			savedLine(BOMComponentType.Packing, "02");
+			final I_PP_Product_BOMLine variant = savedLine(BOMComponentType.Variant, "02");
+
+			changeVariantGroup(component, "01");
+
+			assertVariantGroup(variant, "02");
+		}
+
+		@Test
+		void componentLineLosesGroup_variantOfPackingLineKeepsItsGroup()
+		{
+			final I_PP_Product_BOMLine component = savedLine(BOMComponentType.Component, "01");
+			savedLine(BOMComponentType.Packing, "02");
+			final I_PP_Product_BOMLine variant = savedLine(BOMComponentType.Variant, "02");
+
+			changeVariantGroup(component, null);
+
+			assertVariantGroup(variant, "02");
+		}
+
+		@Test
+		void componentLineChangesGroup_itsVariantFollows()
+		{
+			final I_PP_Product_BOMLine component = savedLine(BOMComponentType.Component, "01");
+			final I_PP_Product_BOMLine variant = savedLine(BOMComponentType.Variant, "01");
+
+			changeVariantGroup(component, "03");
+
+			assertVariantGroup(variant, "03");
+		}
+
+		@Test
+		void componentLineChangesGroup_variantOfTheOtherGroupKeepsItsGroup()
+		{
+			final I_PP_Product_BOMLine component = savedLine(BOMComponentType.Component, "01");
+			final I_PP_Product_BOMLine variant = savedLine(BOMComponentType.Variant, "01");
+			savedLine(BOMComponentType.Component, "02");
+			final I_PP_Product_BOMLine otherVariant = savedLine(BOMComponentType.Variant, "02");
+
+			changeVariantGroup(component, "03");
+
+			assertVariantGroup(variant, "03");
+			assertVariantGroup(otherVariant, "02");
+		}
+
+		@Test
+		void componentLineLosesGroup_withVariant_isRefused()
+		{
+			final I_PP_Product_BOMLine component = savedLine(BOMComponentType.Component, "01");
+			savedLine(BOMComponentType.Variant, "01");
+
+			assertThatThrownBy(() -> changeVariantGroup(component, null))
+					.isInstanceOf(LiberoException.class)
+					.hasMessageContaining("MandatoryVariant");
+		}
+
+		@Test
+		void componentLineChangesSharedGroup_variantStaysWithPackingLine()
+		{
+			final I_PP_Product_BOMLine component = savedLine(BOMComponentType.Component, "01");
+			savedLine(BOMComponentType.Packing, "01");
+			final I_PP_Product_BOMLine variant = savedLine(BOMComponentType.Variant, "01");
+
+			changeVariantGroup(component, "03");
+
+			assertVariantGroup(variant, "01");
+		}
+
+		@Test
+		void packingLineChangesGroup_itsVariantFollows()
+		{
+			final I_PP_Product_BOMLine packing = savedLine(BOMComponentType.Packing, "02");
+			final I_PP_Product_BOMLine variant = savedLine(BOMComponentType.Variant, "02");
+
+			changeVariantGroup(packing, "03");
+
+			assertVariantGroup(variant, "03");
+		}
+
+		@Test
+		void packingLineLosesGroup_withVariant_isRefused()
+		{
+			final I_PP_Product_BOMLine packing = savedLine(BOMComponentType.Packing, "02");
+			savedLine(BOMComponentType.Variant, "02");
+
+			assertThatThrownBy(() -> changeVariantGroup(packing, null))
+					.isInstanceOf(LiberoException.class)
+					.hasMessageContaining("MandatoryVariant");
+		}
+
+		@Test
+		void packingLineLosesSharedGroup_variantStaysWithComponentLine()
+		{
+			savedLine(BOMComponentType.Component, "01");
+			final I_PP_Product_BOMLine packing = savedLine(BOMComponentType.Packing, "01");
+			final I_PP_Product_BOMLine variant = savedLine(BOMComponentType.Variant, "01");
+
+			changeVariantGroup(packing, null);
+
+			assertVariantGroup(variant, "01");
 		}
 	}
 
