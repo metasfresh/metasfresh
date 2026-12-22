@@ -443,19 +443,23 @@ public class M_Inventory_StepDef
 		final HuId huId = row.getAsIdentifier(I_M_InventoryLine.COLUMNNAME_M_HU_ID).lookupIdIn(huTable);
 		final Quantity qtyCount = row.getAsQuantity(I_M_InventoryLine.COLUMNNAME_QtyCount, null, uomDAO::getByX12DE355);
 
-		inventoryService.updateById(inventoryAndLineId.getInventoryId(), inventory -> inventory.updatingLineById(inventoryAndLineId.getInventoryLineId(), line -> {
-			final Quantity qtyBook = handlingUnitsBL.getStorageFactory()
-					.getStorage(handlingUnitsBL.getById(huId))
-					.getProductStorage(line.getProductId())
-					.getQty();
+		inventoryService.updateById(inventoryAndLineId.getInventoryId(),
+				inventory -> inventory.updatingLineById(inventoryAndLineId.getInventoryLineId(), line -> countHU(line, huId, qtyCount)));
+	}
 
-			return line.withCounting(InventoryLineCountRequest.builder()
-					.huId(huId)
-					.qtyBook(qtyBook)
-					.qtyCount(qtyCount)
-					.asiId(line.getAsiId())
-					.build());
-		}));
+	private InventoryLine countHU(@NonNull final InventoryLine line, @NonNull final HuId huId, @NonNull final Quantity qtyCount)
+	{
+		final Quantity qtyBook = handlingUnitsBL.getStorageFactory()
+				.getStorage(handlingUnitsBL.getById(huId))
+				.getProductStorage(line.getProductId())
+				.getQty();
+
+		return line.withCounting(InventoryLineCountRequest.builder()
+				.huId(huId)
+				.qtyBook(qtyBook)
+				.qtyCount(qtyCount)
+				.asiId(line.getAsiId())
+				.build());
 	}
 
 	@Given("metasfresh contains single line completed inventories")
