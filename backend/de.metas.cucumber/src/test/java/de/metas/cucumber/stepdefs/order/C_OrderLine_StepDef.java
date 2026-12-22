@@ -169,7 +169,7 @@ public class C_OrderLine_StepDef
 	/**
 	 * Creates {@code C_OrderLine} records for an existing {@code C_Order}.
 	 * <p>
-	 * Required columns: {@code C_Order_ID} (identifier-ref), {@code M_Product_ID} (identifier-ref), {@code QtyEntered}.<br>
+	 * Required columns: {@code C_OrderLine_ID} (identifier under which the line is registered), {@code C_Order_ID} (identifier-ref), {@code M_Product_ID} (identifier-ref), {@code QtyEntered}.<br>
 	 * Selected optional columns:
 	 * <ul>
 	 *   <li>{@code DatePromised} (optional) — per-line promised/delivery date; when set, this line's delivery date
@@ -180,9 +180,13 @@ public class C_OrderLine_StepDef
 	 *       A value set here is overwritten by that derivation whenever {@code DatePromised}/{@code PresetDateShipped}
 	 *       change. Preparation-date overrides belong on {@code M_ShipmentSchedule.PreparationDate_Override}. Parsed as
 	 *       a local date in the order line's org time zone.</li>
+	 *   <li>{@code ExternalSeqNo} (optional) — sets {@code C_OrderLine.ExternalSeqNo}, i.e. the line number of the incoming ORDERS message</li>
+	 *   <li>{@code ExternalId} (optional) — sets {@code C_OrderLine.ExternalId}</li>
 	 *   <li>{@code Price} (optional) — sets a manual price on the line</li>
 	 *   <li>{@code C_CompensationGroup_CalibrationRule_ID} (optional, identifier-ref) — the calibration rule the line refers to</li>
 	 * </ul>
+	 *
+	 * @cucumber.stepdef
 	 */
 	@Given("metasfresh contains C_OrderLines:")
 	public void metasfresh_contains_c_order_lines(@NonNull final DataTable dataTable)
@@ -312,6 +316,9 @@ public class C_OrderLine_StepDef
 
 		tableRow.getAsOptionalString(I_C_OrderLine.COLUMNNAME_ExternalId)
 				.ifPresent(orderLine::setExternalId);
+
+		tableRow.getAsOptionalInt(I_C_OrderLine.COLUMNNAME_ExternalSeqNo)
+				.ifPresent(orderLine::setExternalSeqNo);
 
 		tableRow.getAsOptionalIdentifier(COLUMNNAME_C_Project_ID)
 				.map(projectTable::get)
