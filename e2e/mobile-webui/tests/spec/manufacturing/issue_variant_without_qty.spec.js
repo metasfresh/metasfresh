@@ -234,10 +234,11 @@ test.describe('Issue on a Variant line without quantity', () => {
 
         await ManufacturingJobScreen.issueRawProduct({ index: MAIN_LINE, qrCode: masterdata.handlingUnits.MAIN_HU.qrCode, expectQtyEntered: '9.6' });
         await ManufacturingJobScreen.expectIssueButton({ index: MAIN_LINE, qtyIssued: '9.6 kg', indicatorColor: 'green' });
-        await ManufacturingJobScreen.expectIssueButton({ index: VARIANT_LINE, qtyToIssue: '0.4 kg', qtyIssued: '0 kg', indicatorColor: 'green' });
+        // 0.4 kg: less than 1 kg is displayed in g
+        await ManufacturingJobScreen.expectIssueButton({ index: VARIANT_LINE, qtyToIssue: '400 g', qtyIssued: '0 kg', indicatorColor: 'green' });
 
         await ManufacturingJobScreen.issueRawProduct({ index: VARIANT_LINE, qrCode: masterdata.handlingUnits.VARIANT_HU.qrCode, expectQtyEntered: '0.4' });
-        await ManufacturingJobScreen.expectIssueButton({ index: VARIANT_LINE, qtyIssued: '0.4 kg', indicatorColor: 'green' });
+        await ManufacturingJobScreen.expectIssueButton({ index: VARIANT_LINE, qtyIssued: '400 g', indicatorColor: 'green' });
     });
 
     // noinspection JSUnusedLocalSymbols
