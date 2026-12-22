@@ -1031,6 +1031,9 @@ public class WindowRestController
 		final DocumentId rowId = DocumentId.of(rowIdStr);
 		final DocumentPath documentPath = DocumentPath.singleWindowDocumentPath(windowId, documentId, tabId, rowId);
 
+		// the row has to be a row of the addressed record, and the user has to be allowed to view it
+		documentCollection.getDocumentReadonly(documentPath);
+
 		return documentChangeLogService.getJSONDocumentChangeLog(documentPath);
 	}
 
