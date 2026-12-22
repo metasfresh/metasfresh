@@ -4,6 +4,8 @@ import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.CTTourMasterTestHelper;
 import de.metas.tourplanning.model.I_M_TourVersionLine;
 import com.google.common.collect.ImmutableList;
+import de.metas.bpartner.BPartnerLocationId;
+import org.adempiere.warehouse.WarehouseId;
 import com.google.common.collect.ImmutableMap;
 import de.metas.bpartner.BPartnerId;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
@@ -1481,6 +1483,51 @@ public class CTSendServiceTest
 						&& addresses.iterator().next().contains("Ortlos")
 						&& addresses.iterator().next().contains("ORD-NOPOSTAL")
 						&& !addresses.iterator().next().contains("ORD-OK")));
+	}
+
+	/** A whitespace-only postcode is no postcode: reported like a missing one (the script trims it as well). */
+	@Test
+	public void missingPostal_blankPostcode_isNotified()
+	{
+		schedule().orderNo("ORD-OK");
+		schedule().orderNo("ORD-BLANK").address("Leerzeichen Strasse 3", "  ", "Blankstadt", country("X6", "Land"));
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(322));
+		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
+
+		service.send(dueSend);
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyPostalMissing(
+				ArgumentMatchers.eq(dueSend),
+				ArgumentMatchers.argThat((Collection<String> addresses) -> addresses.size() == 1
+						&& addresses.iterator().next().contains("Leerzeichen Strasse 3")
+						&& addresses.iterator().next().contains("ORD-BLANK")
+						&& !addresses.iterator().next().contains("ORD-OK")));
+	}
+
+	/** One text per ADDRESS: an address with a delivery and a pickup stop is listed once, with the order numbers of both stops. */
+	@Test
+	public void describeStopsWithoutPostal_oneTextPerAddress_notPerStop()
+	{
+		final ScheduleBuilder withoutPostal = schedule().orderNo("ORD-DELIVERY").address("Postfreie Strasse 7", null, "Ortlos", country("X7", "Land"));
+		final ScheduleBuilder otherWithoutPostal = schedule().orderNo("ORD-OTHER").address("Andere Strasse 9", null, "Andernorts", country("X8", "Land"));
+		final BPartnerLocationId locationId = BPartnerLocationId.ofRepoId(bpartner.getC_BPartner_ID(), withoutPostal.location.getC_BPartner_Location_ID());
+		final BPartnerLocationId otherLocationId = BPartnerLocationId.ofRepoId(bpartner.getC_BPartner_ID(), otherWithoutPostal.location.getC_BPartner_Location_ID());
+
+		final List<String> texts = new CTStopJsonMapper(new CTMasterDataRepository(), invoiceEmailSource).describeStopsWithoutPostal(ImmutableList.of(
+				stopOf(locationId, CTDirection.DELIVERY, "ORD-DELIVERY"),
+				stopOf(otherLocationId, CTDirection.DELIVERY, "ORD-OTHER"),
+				stopOf(locationId, CTDirection.PICKUP, "ORD-RETURN")));
+
+		assertThat(texts).hasSize(2);
+		assertThat(texts.get(0)).contains("Postfreie Strasse 7").contains("ORD-DELIVERY").contains("ORD-RETURN").doesNotContain("ORD-OTHER");
+		assertThat(texts.get(1)).contains("Andere Strasse 9").contains("ORD-OTHER");
+	}
+
+	private CTStop stopOf(final BPartnerLocationId locationId, final CTDirection direction, final String orderNo)
+	{
+		return new CTStop("key-" + orderNo, MON, MON, CTTourType.NIGHT, direction, locationId, WarehouseId.ofRepoId(warehouse.getM_Warehouse_ID()),
+				ImmutableList.of(new CTStopItem(ShipmentScheduleId.ofRepoId(1), orderNo, orderNo, "P1", "Product", BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE)),
+				BigDecimal.ONE, BigDecimal.ONE);
 	}
 
 	@Test
