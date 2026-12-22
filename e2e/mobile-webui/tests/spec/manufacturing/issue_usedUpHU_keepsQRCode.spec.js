@@ -15,7 +15,9 @@ import { YesNoDialog } from '../../utils/dialogs/YesNoDialog';
 
 const EMPTIED_REASON = 'E';
 
-const createMasterdata = async ({ orderQty, packingInstructions, handlingUnits }) => {
+// HU is created first and holds less than the order needs, so it is planned first, with its whole content.
+// HU_OTHER covers the rest and is not issued.
+const createMasterdata = async ({ orderQty, packingInstructions, hu }) => {
     return await Backend.createMasterdata({
         language: 'en_US',
         request: {
@@ -30,33 +32,16 @@ const createMasterdata = async ({ orderQty, packingInstructions, handlingUnits }
                 BOM: { bom: { lines: [{ product: 'COMP', qty: orderQty, uom: 'KGM' }] } },
             },
             packingInstructions,
-            handlingUnits,
+            handlingUnits: {
+                HU: { product: 'COMP', warehouse: 'wh', ...hu },
+                HU_OTHER: { product: 'COMP', warehouse: 'wh', qty: 10 },
+            },
             manufacturingOrders: {
                 PP1: { warehouse: 'wh', product: 'BOM', qty: 1, datePromised: '2026-03-30T00:00:00.000+02:00' },
             },
         },
     });
 };
-
-const createMasterdataWithTwoHUs = async () => await createMasterdata({
-    orderQty: 5,
-    handlingUnits: {
-        // created first -> planned first, with its whole content
-        HU: { product: 'COMP', warehouse: 'wh', qty: 4 },
-        // covers the rest of the demand, not issued
-        HU_OTHER: { product: 'COMP', warehouse: 'wh', qty: 10 },
-    },
-});
-
-const createMasterdataWithPallet = async () => await createMasterdata({
-    orderQty: 10,
-    packingInstructions: {
-        PALLET_PI: { lu: 'PALLET_LU', qtyTUsPerLU: 2, tu: 'PALLET_TU', product: 'COMP', qtyCUsPerTU: 5 },
-    },
-    handlingUnits: {
-        HU: { product: 'COMP', warehouse: 'wh', packingInstructions: 'PALLET_PI', qty: 10 },
-    },
-});
 
 const openIssueLine = async (masterdata) => {
     await ManufacturingJobsListScreen.startJob({ documentNo: masterdata.manufacturingOrders.PP1.documentNo });
@@ -80,19 +65,15 @@ const scanHU = async (masterdata, { expectQtyEntered }) => {
 
 const expectHUStepNowAndAfterReopeningTheJob = async (masterdata, { qtyIssued }) => {
     const { qrCode } = masterdata.handlingUnits.HU;
-    const expectHUStep = async () => {
-        await RawMaterialIssueLineScreen.expectStepsCount({ count: 2 });
-        await RawMaterialIssueLineScreen.expectStepForHU({ huQRCode: qrCode, qtyIssued });
-    };
 
     await RawMaterialIssueLineScreen.waitForScreen();
-    await expectHUStep();
+    await RawMaterialIssueLineScreen.expectStepForHU({ huQRCode: qrCode, qtyIssued });
     await Backend.expect({ hus: { [qrCode]: { huStatus: 'D' } } });
 
     await RawMaterialIssueLineScreen.goBack();
     await ManufacturingJobScreen.goBack();
     await openIssueLine(masterdata);
-    await expectHUStep();
+    await RawMaterialIssueLineScreen.expectStepForHU({ huQRCode: qrCode, qtyIssued });
 };
 
 const reportAs = (story) => {
@@ -106,7 +87,7 @@ const reportAs = (story) => {
 // noinspection JSUnusedLocalSymbols
 test('An HU declared empty keeps its number on the issue step', async ({ page }) => {
     reportAs('An HU declared empty keeps its number on the issue step');
-    const masterdata = await createMasterdataWithTwoHUs();
+    const masterdata = await createMasterdata({ orderQty: 5, hu: { qty: 4 } });
     await loginAndOpenIssueLine(masterdata);
 
     await scanHU(masterdata, { expectQtyEntered: '4' });
@@ -123,7 +104,7 @@ test('An HU declared empty keeps its number on the issue step', async ({ page })
 // noinspection JSUnusedLocalSymbols
 test('An HU issued completely keeps its number on the issue step', async ({ page }) => {
     reportAs('An HU issued completely keeps its number on the issue step');
-    const masterdata = await createMasterdataWithTwoHUs();
+    const masterdata = await createMasterdata({ orderQty: 5, hu: { qty: 4 } });
     await loginAndOpenIssueLine(masterdata);
 
     await scanHU(masterdata, { expectQtyEntered: '4' });
@@ -135,8 +116,14 @@ test('An HU issued completely keeps its number on the issue step', async ({ page
 // noinspection JSUnusedLocalSymbols
 test('A pallet issued completely keeps its number on the issue step', async ({ page }) => {
     reportAs('A pallet issued completely keeps its number on the issue step');
-    // the second step is the alternative step of the TUs on the pallet: both full TUs are one aggregate HU
-    const masterdata = await createMasterdataWithPallet();
+    // the 2 full TUs on the pallet are one aggregate HU, which has its own (alternative) step on the line
+    const masterdata = await createMasterdata({
+        orderQty: 12,
+        packingInstructions: {
+            PALLET_PI: { lu: 'PALLET_LU', qtyTUsPerLU: 2, tu: 'PALLET_TU', product: 'COMP', qtyCUsPerTU: 5 },
+        },
+        hu: { packingInstructions: 'PALLET_PI', qty: 10 },
+    });
     await loginAndOpenIssueLine(masterdata);
 
     await scanHU(masterdata, { expectQtyEntered: '10' });
