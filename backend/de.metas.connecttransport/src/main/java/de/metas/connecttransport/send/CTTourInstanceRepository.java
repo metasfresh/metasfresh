@@ -36,7 +36,7 @@ import java.util.List;
  * The core tour planning does not share these instances: the run tours have no tour versions, so they have no delivery days
  * ({@code CTTourInstanceIsolationTest}).
  * <p>
- * Repository Tables: M_Tour_Instance (read, create, update, row lock), M_Tour (read), CT_Send (read: the run of an instance)
+ * Repository Tables: M_Tour_Instance (read, create, update, row lock), M_Tour (read, row lock), CT_Send (read: the run of an instance)
  * Repository Cluster: CTTourInstanceRepository, CTSendRepository
  */
 @Repository
@@ -131,7 +131,10 @@ public class CTTourInstanceRepository
 
 	/**
 	 * @return the run's tour instance: the one of the configured run tour of the tour type ({@link #getRunTourId}) on the run's delivery date;
-	 * created for that tour if it has none yet
+	 * created for that tour if it has none yet.
+	 * <p>
+	 * Locks the run tour row first, so two concurrent sends of the run cannot both create an instance; no unique index on the core table.
+	 * Lock order: {@code M_Tour} before {@code M_Tour_Instance}, never {@code M_Tour} while holding a run lock ({@link CTRunLock}).
 	 * @throws AdempiereException              if no active run tour is configured for the tour type
 	 * @throws CTRunDeliveryDateTakenException if the run tour's instance on the run's delivery date belongs to another run
 	 */
@@ -142,6 +145,9 @@ public class CTTourInstanceRepository
 				.map(this::getTourByIdOrNull)
 				.filter(I_M_Tour::isActive)
 				.orElseThrow(() -> new AdempiereException(MSG_NoTourForTourType, tourType.getCode(), getRunTourSysConfigName(tourType)));
+
+		// before both lookups: a concurrent send that commits between an unlocked lookup and the insert would go unseen
+		lockRunTourForNoKeyUpdate(TourId.ofRepoId(tour.getM_Tour_ID()));
 
 		final CTRun takingRun = findTakingRun(run).orElse(null);
 		if (takingRun != null)
@@ -189,11 +195,21 @@ public class CTTourInstanceRepository
 				.firstOnly(I_M_Tour_Instance.class);
 	}
 
+	/** {@code SELECT … FOR NO KEY UPDATE} of the run tour; held until the end of the current transaction. */
+	void lockRunTourForNoKeyUpdate(@NonNull final TourId tourId)
+	{
+		queryBL.createQueryBuilder(I_M_Tour.class)
+				.addEqualsFilter(I_M_Tour.COLUMNNAME_M_Tour_ID, tourId)
+				.create()
+				.setForUpdate(ForUpdate.FOR_NO_KEY_UPDATE)
+				.firstOnly(I_M_Tour.class);
+	}
+
 	/**
 	 * @return the run's instances: those {@link #findInstancesAtKey at the run's key} that have no send yet (created in this transaction, before
 	 * its first {@code CT_Send}) or whose earliest send is of this run
 	 */
-	private List<I_M_Tour_Instance> findOwnInstances(final CTRun run)
+	List<I_M_Tour_Instance> findOwnInstances(final CTRun run)
 	{
 		return findInstancesAtKey(run).stream()
 				.filter(tourInstance -> getRunOfInstance(tourInstance).map(run::isSameRun).orElse(true))
@@ -201,7 +217,7 @@ public class CTTourInstanceRepository
 	}
 
 	/** @return the other run an instance {@link #findInstancesAtKey at the run's key} belongs to, if any */
-	private Optional<CTRun> findTakingRun(final CTRun run)
+	Optional<CTRun> findTakingRun(final CTRun run)
 	{
 		return findInstancesAtKey(run).stream()
 				.map(tourInstance -> getRunOfInstance(tourInstance).orElse(null))

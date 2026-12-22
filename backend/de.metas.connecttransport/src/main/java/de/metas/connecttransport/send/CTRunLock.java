@@ -18,6 +18,9 @@ import java.util.function.Supplier;
 /**
  * The lock of a Connect-Transport run (its tour instance row, held until the end of the transaction): every writer of the run's plannings
  * and schedules takes it before reading them, so the writers of one run are serialised. Several runs are locked in ascending id order.
+ * <p>
+ * Lock order: {@code M_Tour} before {@code M_Tour_Instance}. Never lock {@code M_Tour} while holding a run lock
+ * ({@link CTTourInstanceRepository#getOrCreateByRun} locks the run tour before the run is locked).
  */
 @Component
 @RequiredArgsConstructor

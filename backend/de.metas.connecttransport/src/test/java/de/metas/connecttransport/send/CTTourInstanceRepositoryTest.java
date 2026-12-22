@@ -11,6 +11,8 @@ import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
 
 import java.time.LocalDate;
 
@@ -125,6 +127,25 @@ public class CTTourInstanceRepositoryTest
 		assertThat(repository.hasInstanceWithoutFinalSend(thursdayRun)).isFalse();
 		assertThat(repository.getByRun(thursdayRun)).isEmpty();
 		assertThatThrownBy(() -> repository.getOrCreateByRun(thursdayRun)).isInstanceOf(CTRunDeliveryDateTakenException.class);
+	}
+
+	/**
+	 * Two concurrent sends of a run are serialised by the row lock of the run tour, taken before both lookups. The in-memory DAO ignores
+	 * {@code FOR UPDATE}: this pins the call order (lock before lookup); PostgreSQL provides the blocking.
+	 */
+	@Test
+	public void getOrCreateByRun_locksTheRunTourBeforeLookup()
+	{
+		final I_M_Tour runTour = newTour();
+		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, runTour);
+		final CTTourInstanceRepository spy = Mockito.spy(repository);
+
+		spy.getOrCreateByRun(RUN);
+
+		final InOrder inOrder = Mockito.inOrder(spy);
+		inOrder.verify(spy).lockRunTourForNoKeyUpdate(TourId.ofRepoId(runTour.getM_Tour_ID()));
+		inOrder.verify(spy).findTakingRun(RUN);
+		inOrder.verify(spy).findOwnInstances(RUN);
 	}
 
 	/** The run of a tour instance is the one of its earliest send; an instance without a send has none. */
