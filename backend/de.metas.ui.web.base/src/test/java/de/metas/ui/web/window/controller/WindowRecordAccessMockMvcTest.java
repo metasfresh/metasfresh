@@ -1,6 +1,7 @@
 package de.metas.ui.web.window.controller;
 
 import com.google.common.collect.ImmutableMap;
+import com.google.common.util.concurrent.UncheckedExecutionException;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.attachments.listener.TableAttachmentListenerService;
 import de.metas.ad_reference.ADReferenceService;
@@ -19,6 +20,7 @@ import de.metas.ui.web.window.descriptor.DetailId;
 import de.metas.ui.web.window.descriptor.factory.AdvancedSearchDescriptorsProvider;
 import de.metas.ui.web.window.descriptor.factory.DocumentDescriptorFactory;
 import de.metas.ui.web.window.descriptor.factory.NewRecordDescriptorsProvider;
+import de.metas.ui.web.window.exceptions.DocumentNotFoundException;
 import de.metas.ui.web.window.exceptions.DocumentPermissionException;
 import de.metas.ui.web.window.exceptions.DocumentPermissionException.DocumentPermission;
 import de.metas.ui.web.window.model.DocumentChangeLogService;
@@ -50,7 +52,6 @@ import java.util.concurrent.Callable;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -244,7 +245,23 @@ class WindowRecordAccessMockMvcTest
 		requestsBelow(RECORD).forEach((name, request) -> assertThat(failureOf(request)).as(name).isInstanceOf(DocumentPermissionException.class));
 
 		verify(documentCollection, never()).invalidateRootDocument(any());
-		verify(documentCollection, never()).forDocumentReadonly(any(), any());
+		verify(documentCollection, never()).getDocumentReadonly(any());
+		verifyNoMoreInteractions(documentChangeLogService, commentsService, documentDescriptorFactory, attachmentEntryService);
+	}
+
+	@Test
+	void recordDoesNotExist_isNotFound() throws Exception
+	{
+		// the document cache wraps the exception
+		doThrow(new UncheckedExecutionException(new DocumentNotFoundException(RECORD_PATH)))
+				.when(documentCollection).assertCanViewRootDocument(RECORD_PATH);
+
+		for (final Map.Entry<String, MockHttpServletRequestBuilder> request : requestsBelow(RECORD).entrySet())
+		{
+			assertThat(status(request.getValue())).as(request.getKey()).isEqualTo(404);
+		}
+
+		verify(documentCollection, never()).invalidateRootDocument(any());
 		verifyNoMoreInteractions(documentChangeLogService, commentsService, documentDescriptorFactory, attachmentEntryService);
 	}
 
@@ -277,11 +294,22 @@ class WindowRecordAccessMockMvcTest
 		void rowMayNotBeViewed_changeLogIsNotRead()
 		{
 			doThrow(DocumentPermissionException.noAccess(DocumentPermission.View))
-					.when(documentCollection).forDocumentReadonly(eq(ROW_PATH), any());
+					.when(documentCollection).getDocumentReadonly(ROW_PATH);
 
 			assertThat(failureOf(get(ROW + "/changeLog"))).isInstanceOf(DocumentPermissionException.class);
 
 			verify(documentCollection).assertCanViewRootDocument(RECORD_PATH);
+			verifyNoMoreInteractions(documentChangeLogService);
+		}
+
+		@Test
+		void rowDoesNotExist_isNotFound() throws Exception
+		{
+			doThrow(new DocumentNotFoundException(ROW_PATH))
+					.when(documentCollection).getDocumentReadonly(ROW_PATH);
+
+			assertThat(status(get(ROW + "/changeLog"))).isEqualTo(404);
+
 			verifyNoMoreInteractions(documentChangeLogService);
 		}
 
@@ -291,7 +319,7 @@ class WindowRecordAccessMockMvcTest
 			assertThat(status(get(ROW + "/changeLog"))).isEqualTo(200);
 
 			verify(documentCollection).assertCanViewRootDocument(RECORD_PATH);
-			verify(documentCollection).forDocumentReadonly(eq(ROW_PATH), any());
+			verify(documentCollection).getDocumentReadonly(ROW_PATH);
 			verify(documentChangeLogService).getJSONDocumentChangeLog(ROW_PATH);
 		}
 	}
@@ -316,7 +344,7 @@ class WindowRecordAccessMockMvcTest
 
 		verify(documentCollection, never()).assertCanViewRootDocument(any());
 		verify(documentCollection, never()).invalidateRootDocument(any());
-		verify(documentCollection, never()).forDocumentReadonly(any(), any());
+		verify(documentCollection, never()).getDocumentReadonly(any());
 		verifyNoMoreInteractions(documentChangeLogService, commentsService, documentDescriptorFactory, attachmentEntryService);
 	}
 

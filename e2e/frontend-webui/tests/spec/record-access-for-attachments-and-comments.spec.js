@@ -25,13 +25,15 @@ import { WEBAPI_BASE_URL } from '../utils/WebAPIValidation';
  * to that window. So the spec covers a record the role cannot open because of the window; a record that is
  * refused because of its organization is not covered here.
  *
- * A second business partner checks that an attachment can be fetched only through its own record.
+ * A second business partner checks that an attachment can be fetched only through its own record. For a record that
+ * does not exist, a user who may open the window gets "not found" (404).
  */
 
 const H = { 'Content-Type': 'application/json' };
 const SECRET_FILE_CONTENT = 'secret-attachment-content-record-access-spec';
 const SECRET_COMMENT = 'secret-comment-record-access-spec';
 const INTRUDER_COMMENT = 'intruder-comment-must-not-be-stored';
+const NON_EXISTING_RECORD_ID = '999999999';
 const RECORD_PERMISSION_EXCEPTION = 'de.metas.ui.web.window.exceptions.DocumentPermissionException';
 
 /**
@@ -120,6 +122,18 @@ test.describe('Record access for attachments, comments and change log', () => {
             const viaOther = await page.request.get(`${recordUrl(otherRecordId)}/attachments/${attachmentId}`);
             expect(viaOther.status(), 'fetching it through another record is "not found"').toBe(404);
             expect(await viaOther.text(), 'the response must not carry the file content').not.toContain(SECRET_FILE_CONTENT);
+        });
+
+        await test.step('A record that does not exist is "not found"', async () => {
+            const missing = recordUrl(NON_EXISTING_RECORD_ID);
+            for (const path of ['attachments', `attachments/${attachmentId}`, 'comments', 'changeLog']) {
+                const r = await page.request.get(`${missing}/${path}`);
+                expect(r.status(), `GET ${path} of a record that does not exist`).toBe(404);
+            }
+            const comment = await addComment(page, NON_EXISTING_RECORD_ID, 'comment on a record that does not exist');
+            expect(comment.status(), 'commenting on a record that does not exist').toBe(404);
+            const upload = await uploadFile(page, NON_EXISTING_RECORD_ID, 'missing.txt', 'file for a record that does not exist');
+            expect(upload.status(), 'uploading to a record that does not exist').toBe(404);
         });
 
         // ---- (2) the narrow-role user: everything is refused, nothing changes
