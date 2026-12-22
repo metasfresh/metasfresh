@@ -212,7 +212,7 @@ public class CTNotifier
 	}
 
 	/**
-	 * The stops of the run whose delivery address has no postcode are put into the file all the same (the place ID is the customer number only);
+	 * The stops of the run whose address (delivery or pickup) has no postcode are put into the file all the same (the place ID is the customer number only);
 	 * the dispatcher is told which addresses they are. Raised before the upload, so it says nothing about the upload outcome.
 	 *
 	 * @param addresses one text per address: the customer, the street, the city and the order numbers
