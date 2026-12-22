@@ -126,7 +126,6 @@ public class ProductBOMBL implements IProductBOMBL
 			return true;
 		}
 
-		// An empty group matches no main line, so there is nothing to compare; a save refuses it with @MandatoryVariant@
 		if (Check.isEmpty(bomLine.getVariantGroup()))
 		{
 			return true;
