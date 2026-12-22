@@ -13,4 +13,17 @@ public enum CTDirection
 
 	@Getter
 	@NonNull private final String code;
+
+	/** @param code {@code D} or {@code P}, any case */
+	public static CTDirection ofCode(@NonNull final String code)
+	{
+		for (final CTDirection direction : values())
+		{
+			if (direction.code.equalsIgnoreCase(code))
+			{
+				return direction;
+			}
+		}
+		throw new IllegalArgumentException("Unknown direction code: " + code);
+	}
 }

@@ -2,6 +2,7 @@ package de.metas.connecttransport.rest;
 
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.result.CTEventApplier;
+import de.metas.connecttransport.result.CTEventApplierImpl;
 import de.metas.connecttransport.result.CTFileVerdict;
 import de.metas.connecttransport.result.CTFileVerdictService;
 import de.metas.connecttransport.result.CTPodAttacher;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
+import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Arrays;
@@ -69,6 +71,27 @@ public class CTRestControllerTest
 		assertThatThrownBy(() -> withoutApplier.events(new JsonCTEventsRequest(Arrays.asList(JsonCTEvent.builder().build()))))
 				.isInstanceOf(ResponseStatusException.class)
 				.hasMessageContaining("501");
+	}
+
+	/** The 501 of {@link #events_withoutApplierBean_is501_andNothingIsLost} is only for an instance without the result handling: this module has it, as a Spring bean. */
+	@Test
+	public void events_theResultHandlingIsASpringBean_soTheEndpointDoesNotAnswer501()
+	{
+		assertThat(CTEventApplier.class).isAssignableFrom(CTEventApplierImpl.class);
+		assertThat(CTEventApplierImpl.class).hasAnnotation(Service.class);
+	}
+
+	@Test
+	public void events_aFailingEvent_isNotAcknowledged_andTheNextOnesAreNotApplied()
+	{
+		final JsonCTEvent first = JsonCTEvent.builder().eventType("order_finished").orderKey("k1").eventTimestamp(1L).build();
+		final JsonCTEvent second = JsonCTEvent.builder().eventType("order_cancelled").orderKey("k2").eventTimestamp(2L).build();
+		Mockito.doThrow(new IllegalStateException("boom")).when(eventApplier).apply(first);
+
+		assertThatThrownBy(() -> controller.events(new JsonCTEventsRequest(Arrays.asList(first, second))))
+				.isInstanceOf(IllegalStateException.class);
+
+		verify(eventApplier, never()).apply(second);
 	}
 
 	@Test

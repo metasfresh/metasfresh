@@ -1,0 +1,493 @@
+package de.metas.connecttransport.result;
+
+import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.model.X_CT_Send;
+import de.metas.connecttransport.reentry.CTReEntryReason;
+import de.metas.connecttransport.reentry.CTReEntryService;
+import de.metas.connecttransport.rest.JsonCTEvent;
+import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
+import de.metas.connecttransport.send.CTRunLock;
+import de.metas.connecttransport.send.CTTourInstanceRepository;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import org.adempiere.ad.wrapper.POJOLookupMap;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_AD_Issue;
+import org.compiere.model.I_M_Delivery_Planning;
+import org.compiere.model.X_M_Delivery_Planning;
+import org.compiere.util.TimeUtil;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+import java.sql.Timestamp;
+import java.time.LocalDate;
+
+import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
+import static org.adempiere.model.InterfaceWrapperHelper.refresh;
+import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
+/**
+ * Applies the stop results of spec 1.9. The events are the ones {@code ct2m_events.js} builds from the neutral fixtures in
+ * {@code de-metas-camel-scriptedadapter/src/test/resources/connecttransport/ct19} (same keys, codes and timestamps), on a neutral run of 2026-12-01.
+ */
+public class CTEventApplierTest
+{
+	private static final LocalDate RUN_DATE = LocalDate.of(2026, 12, 1);
+	private static final int LOCATION_1 = 1000101;
+	private static final int LOCATION_2 = 1000105;
+	private static final String KEY_1 = "20261201-N-" + LOCATION_1 + "-D-0-12345";
+	private static final String KEY_2 = "20261201-N-" + LOCATION_2 + "-D-0-12345";
+
+	private static final long T_FINISHED = 1796152215069L;
+	private static final long T_CANCELLED = 1796160947958L;
+	private static final long T_TOUR_CANCELLED = 1796143453134L;
+
+	private CTDeliveryPlanningRepository planningRepository;
+	private CTReEntryService reEntryService;
+	private CTEventApplierImpl applier;
+
+	@BeforeEach
+	public void init()
+	{
+		AdempiereTestHelper.get().init();
+		planningRepository = Mockito.spy(new CTDeliveryPlanningRepository());
+		reEntryService = Mockito.spy(new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), planningRepository));
+		applier = new CTEventApplierImpl(planningRepository, reEntryService);
+	}
+
+	// ------------------------------------------------------------------ order_finished
+
+	@Test
+	public void orderFinished_delivered()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+		final I_M_Delivery_Planning sameStopOtherSchedule = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+		final I_M_Delivery_Planning otherStop = sentPlanning(KEY_2, LOCATION_2, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.apply(finished(KEY_1, "Z", "29999", T_FINISHED));
+
+		for (final I_M_Delivery_Planning stopPlanning : ImmutableList.of(planning, sameStopOtherSchedule))
+		{
+			refresh(stopPlanning);
+			assertThat(stopPlanning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+			assertThat(stopPlanning.getCT_ResultCode()).isEqualTo(29999);
+			assertThat(stopPlanning.getCT_ResultAt()).isEqualTo(new Timestamp(T_FINISHED));
+			assertThat(stopPlanning.getCT_LastEventAt()).isEqualTo(new Timestamp(T_FINISHED));
+			assertThat(stopPlanning.getCT_StopKey()).as("a delivered stop keeps its key").isEqualTo(KEY_1);
+		}
+		refresh(otherStop);
+		assertThat(otherStop.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(otherStop.getCT_ResultCode()).isZero();
+		assertThat(issues()).isZero();
+	}
+
+	@Test
+	public void orderFinished_matchesTheKeyCaseInsensitive_neverByTourRef()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.apply(JsonCTEvent.builder()
+				.eventType("order_finished").eventTimestamp(T_FINISHED).orderKey(KEY_1.toLowerCase()).side("Z").resultCode("202")
+				.tourRef("2026-12-01-Tour-21") // a tour name of the carrier: never used to find the stop
+				.build());
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(planning.getCT_ResultCode()).isEqualTo(202);
+	}
+
+	@Test
+	public void orderFinished_planningOfAnotherRunDate_isNotTheStop()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+		planning.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE.plusDays(1)));
+		saveRecord(planning);
+
+		applier.apply(finished(KEY_1, "Z", "29999", T_FINISHED));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(issues()).as("an own key without a planning of its run").isEqualTo(1);
+	}
+
+	@Test
+	public void orderFinished_unknownCode_isAppliedByEventType()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.apply(finished(KEY_1, "Z", "77777", T_FINISHED));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(planning.getCT_ResultCode()).isEqualTo(77777);
+	}
+
+	@Test
+	public void orderFinished_withARedCode_isNotAppliedAndReported()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.apply(finished(KEY_1, "Z", "1210", T_FINISHED));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(planning.getCT_LastEventAt()).isNull();
+		assertThat(issues()).isEqualTo(1);
+	}
+
+	/** The pickup at the depot is the other leg of a delivery stop: it is not the result of the delivery. */
+	@Test
+	public void orderFinished_ofTheDepotLeg_isNotTheDelivery()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.apply(finished(KEY_1, "A", "100", T_FINISHED));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(planning.getCT_LastEventAt()).isNull();
+		assertThat(issues()).isZero();
+	}
+
+	// ------------------------------------------------------------------ order_cancelled
+
+	@Test
+	public void orderCancelled_notDeliveredWithReason_releasesAndReEnters()
+	{
+		final I_M_ShipmentSchedule schedule = schedule(LOCATION_1, true);
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, schedule, X_M_Delivery_Planning.CT_STATUS_P);
+		final boolean[] wasFailedWhenReset = { false };
+		Mockito.doAnswer(invocation -> {
+			refresh(planning);
+			wasFailedWhenReset[0] = X_M_Delivery_Planning.CT_STATUS_F.equals(planning.getCT_Status()) && planning.getCT_ResultCode() == 1210;
+			return invocation.callRealMethod();
+		}).when(reEntryService).reset(any(), eq(CTReEntryReason.CT_FAILED));
+
+		applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+
+		assertThat(wasFailedWhenReset[0]).as("status F with the code is written before the re-entry").isTrue();
+		refresh(planning);
+		refresh(schedule);
+		assertThat(planning.getCT_StopKey()).isNull();
+		assertThat(planning.isCT_FinalSent()).isFalse();
+		assertThat(planning.getCT_ReEntryFromRunDate()).isEqualTo(TimeUtil.asTimestamp(RUN_DATE));
+		assertThat(planning.getCT_ResultCode()).isEqualTo(1210);
+		assertThat(planning.getCT_ResultAt()).isEqualTo(new Timestamp(T_CANCELLED));
+		assertThat(planning.getCT_LastEventAt()).isEqualTo(new Timestamp(T_CANCELLED));
+		assertThat(schedule.isCT_Locked()).as("the order is released").isFalse();
+		assertThat(issues()).isZero();
+	}
+
+	@Test
+	public void orderCancelled_aRedDepotLeg_cancelsTheStop()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.apply(cancelled(KEY_1, "A", "1198", T_CANCELLED));
+
+		refresh(planning);
+		assertThat(planning.getCT_StopKey()).isNull();
+		assertThat(planning.getCT_ResultCode()).isEqualTo(1198);
+	}
+
+	@Test
+	public void orderCancelled_withAGreenCode_isNotAppliedAndReported()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.apply(cancelled(KEY_1, "Z", "202", T_CANCELLED));
+
+		refresh(planning);
+		assertThat(planning.getCT_StopKey()).isEqualTo(KEY_1);
+		assertThat(issues()).isEqualTo(1);
+		verify(reEntryService, Mockito.never()).reset(any(), any());
+	}
+
+	// ------------------------------------------------------------------ tour_cancelled
+
+	/** Fixture {@code tour_cancelled}: every stop is in the file with its pickup ({@code A_}) and its delivery ({@code Z_}) row, both with the tour code. */
+	@Test
+	public void tourCancelled_sparesDelivered()
+	{
+		final I_M_Delivery_Planning delivered = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_D);
+		delivered.setCT_ResultCode(29999);
+		delivered.setCT_LastEventAt(new Timestamp(T_FINISHED));
+		saveRecord(delivered);
+		final I_M_Delivery_Planning open = sentPlanning(KEY_2, LOCATION_2, X_M_Delivery_Planning.CT_STATUS_P);
+
+		for (final String key : ImmutableList.of(KEY_1, KEY_2))
+		{
+			applier.apply(tourCancelled(key, "A"));
+			applier.apply(tourCancelled(key, "Z"));
+		}
+
+		refresh(delivered);
+		assertThat(delivered.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(delivered.getCT_StopKey()).isEqualTo(KEY_1);
+		assertThat(delivered.getCT_ResultCode()).isEqualTo(29999);
+		refresh(open);
+		assertThat(open.getCT_StopKey()).isNull();
+		assertThat(open.getCT_ResultCode()).as("the tour code").isEqualTo(1098);
+		assertThat(open.getCT_ResultAt()).isEqualTo(new Timestamp(T_TOUR_CANCELLED));
+		assertThat(open.getCT_ReEntryFromRunDate()).isEqualTo(TimeUtil.asTimestamp(RUN_DATE));
+		verify(reEntryService, times(1)).reset(any(), eq(CTReEntryReason.CT_FAILED));
+		assertThat(issues()).as("the second row of a stop (A_ then Z_) is the same stop again: nothing to report").isZero();
+	}
+
+	// ------------------------------------------------------------------ ordering and idempotency
+
+	@Test
+	public void olderEventIgnored()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+		applier.apply(finished(KEY_1, "Z", "29999", T_FINISHED));
+
+		applier.apply(cancelled(KEY_1, "Z", "1210", T_FINISHED - 1));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(planning.getCT_ResultCode()).isEqualTo(29999);
+		assertThat(planning.getCT_StopKey()).isEqualTo(KEY_1);
+		assertThat(issues()).isZero();
+	}
+
+	@Test
+	public void newerEventWins_theHighestTimestampCounts()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+		applier.apply(finished(KEY_1, "Z", "210", T_FINISHED));
+
+		applier.apply(finished(KEY_1, "Z", "29999", T_FINISHED + 1));
+
+		refresh(planning);
+		assertThat(planning.getCT_ResultCode()).isEqualTo(29999);
+		assertThat(planning.getCT_LastEventAt()).isEqualTo(new Timestamp(T_FINISHED + 1));
+	}
+
+	/** The stop's rows of one event arrive with the same timestamp: an equal timestamp is applied (not skipped) and gives the same result. */
+	@Test
+	public void equalTimestamp_sameResult()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+		applier.apply(finished(KEY_1, "Z", "202", T_FINISHED));
+		refresh(planning);
+		final String stateOnce = state(planning);
+
+		applier.apply(finished(KEY_1, "Z", "202", T_FINISHED));
+
+		refresh(planning);
+		assertThat(state(planning)).isEqualTo(stateOnce);
+		applier.apply(finished(KEY_1, "Z", "210", T_FINISHED));
+		refresh(planning);
+		assertThat(planning.getCT_ResultCode()).as("equal timestamp is not 'older'").isEqualTo(210);
+	}
+
+	@Test
+	public void duplicateOrderFinished_isANoOp()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+		applier.apply(finished(KEY_1, "Z", "29999", T_FINISHED));
+		Mockito.clearInvocations(planningRepository);
+
+		applier.apply(finished(KEY_1, "Z", "29999", T_FINISHED));
+
+		verify(planningRepository, Mockito.never()).save(any());
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(issues()).isZero();
+	}
+
+	/** After the first call the planning left the run (no stop key): the same file again must neither change anything nor raise an issue. */
+	@Test
+	public void duplicateOrderCancelled_isANoOpAndSilent()
+	{
+		final I_M_ShipmentSchedule schedule = schedule(LOCATION_1, true);
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, schedule, X_M_Delivery_Planning.CT_STATUS_P);
+		applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+		Mockito.clearInvocations(planningRepository, reEntryService);
+		// the order was meanwhile locked again by something else: a duplicate must not release it again
+		schedule.setIsCT_Locked(true);
+		saveRecord(schedule);
+
+		applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+
+		verify(reEntryService, Mockito.never()).reset(any(), any());
+		verify(planningRepository, Mockito.never()).save(any());
+		refresh(schedule);
+		assertThat(schedule.isCT_Locked()).isTrue();
+		refresh(planning);
+		assertThat(planning.getCT_StopKey()).isNull();
+		assertThat(issues()).isZero();
+	}
+
+	@Test
+	public void duplicateOrderCancelled_ofAnotherStopWithoutPlanning_isStillReported()
+	{
+		sentPlanning(KEY_1, schedule(LOCATION_1, true), X_M_Delivery_Planning.CT_STATUS_P);
+		applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+
+		applier.apply(cancelled(KEY_2, "Z", "1210", T_CANCELLED));
+
+		assertThat(issues()).as("the same timestamp must not hide a stop that has no planning").isEqualTo(1);
+	}
+
+	// ------------------------------------------------------------------ not applied
+
+	@Test
+	public void minusOne_noResult()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.apply(finished(KEY_1, "Z", "-1", T_FINISHED));
+		applier.apply(cancelled(KEY_1, "Z", "-1", T_FINISHED + 1));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(planning.getCT_StopKey()).isEqualTo(KEY_1);
+		assertThat(planning.getCT_LastEventAt()).as("nothing was applied").isNull();
+		assertThat(issues()).isZero();
+	}
+
+	@Test
+	public void resultEventWithoutNumericCode_isNotAppliedAndReported()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.apply(finished(KEY_1, "Z", "", T_FINISHED));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(issues()).isEqualTo(1);
+	}
+
+	@Test
+	public void nullEventTimestamp_notAppliedAndReported()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.apply(finished(KEY_1, "Z", "29999", null));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(planning.getCT_LastEventAt()).isNull();
+		assertThat(issues()).isEqualTo(1);
+		assertThat(issueSummary()).contains(KEY_1);
+	}
+
+	@Test
+	public void ownKeyWithoutPlanning_issue()
+	{
+		applier.apply(finished(KEY_1, "Z", "29999", T_FINISHED));
+
+		assertThat(issues()).isEqualTo(1);
+		assertThat(issueSummary()).contains(KEY_1);
+	}
+
+	@Test
+	public void foreignOrDepotKey_ignored()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.apply(finished("351-70001-7700001", "Z", "29999", 1796200000000L));
+		applier.apply(finished("9100001-10000001", "A", "29999", 1796200000001L));
+		applier.apply(cancelled("351-70001-7700001", "Z", "1210", 1796200000002L));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(issues()).isZero();
+	}
+
+	@Test
+	public void tourEventsAndUnknownEventTypes_areIgnoredHere()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.apply(event("tour_assigned", KEY_1, "Z", "3050", 1796136351971L));
+		applier.apply(event("tour_finished", KEY_1, "Z", "3099", 1796153130889L));
+		applier.apply(event("something_new", KEY_1, "Z", "29999", 1796153130890L));
+
+		refresh(planning);
+		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
+		assertThat(planning.getCT_LastEventAt()).isNull();
+		assertThat(issues()).isZero();
+	}
+
+	// ------------------------------------------------------------------ helpers
+
+	private static JsonCTEvent finished(final String key, final String side, final String code, final Long timestamp)
+	{
+		return event("order_finished", key, side, code, timestamp);
+	}
+
+	private static JsonCTEvent cancelled(final String key, final String side, final String code, final Long timestamp)
+	{
+		return event("order_cancelled", key, side, code, timestamp);
+	}
+
+	private static JsonCTEvent tourCancelled(final String key, final String side)
+	{
+		return event("tour_cancelled", key, side, "1098", T_TOUR_CANCELLED);
+	}
+
+	private static JsonCTEvent event(final String type, final String key, final String side, final String code, final Long timestamp)
+	{
+		return JsonCTEvent.builder()
+				.eventType(type)
+				.eventTimestamp(timestamp)
+				.orderKey(key)
+				.side(side)
+				.resultCode(code)
+				.resultText("")
+				.pdfFileName("")
+				.build();
+	}
+
+	private static I_M_ShipmentSchedule schedule(final int locationId, final boolean locked)
+	{
+		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
+		schedule.setC_BPartner_ID(1000001);
+		schedule.setC_BPartner_Location_ID(locationId);
+		schedule.setIsCT_Locked(locked);
+		saveRecord(schedule);
+		return schedule;
+	}
+
+	private static I_M_Delivery_Planning sentPlanning(final String key, final int locationId, final String status)
+	{
+		return sentPlanning(key, schedule(locationId, true), status);
+	}
+
+	private static I_M_Delivery_Planning sentPlanning(final String key, final I_M_ShipmentSchedule schedule, final String status)
+	{
+		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);
+		planning.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
+		planning.setIsCT_FinalSent(true);
+		planning.setCT_StopKey(key);
+		planning.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
+		planning.setCT_DeliveryDate(TimeUtil.asTimestamp(RUN_DATE.plusDays(1)));
+		planning.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
+		planning.setCT_Status(status);
+		saveRecord(planning);
+		return planning;
+	}
+
+	private static String state(final I_M_Delivery_Planning planning)
+	{
+		return planning.getCT_Status() + "|" + planning.getCT_ResultCode() + "|" + planning.getCT_ResultAt() + "|" + planning.getCT_LastEventAt() + "|" + planning.getCT_StopKey();
+	}
+
+	private static int issues()
+	{
+		return POJOLookupMap.get().getRecords(I_AD_Issue.class).size();
+	}
+
+	private static String issueSummary()
+	{
+		return POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary();
+	}
+}

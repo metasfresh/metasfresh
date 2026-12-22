@@ -14,6 +14,7 @@ import de.metas.order.OrderId;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.impl.UpperCaseQueryFilterModifier;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.IQuery;
 import org.compiere.model.I_M_Delivery_Planning;
@@ -21,6 +22,7 @@ import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Comparator;
@@ -60,6 +62,40 @@ public class CTDeliveryPlanningRepository
 		return deliveryPlanningIds.stream()
 				.map(plannings::get)
 				.collect(ImmutableList.toImmutableList());
+	}
+
+	/**
+	 * @return the active plannings of the stop: they carry the key (case-insensitive) and the run date; one per shipment schedule of the stop's orders.
+	 * A planning that left its run (stop key cleared) is not among them.
+	 */
+	@NonNull
+	public List<I_M_Delivery_Planning> getByStopKey(@NonNull final LocalDate runDate, @NonNull final String stopKey)
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey, stopKey, UpperCaseQueryFilterModifier.instance)
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.list(I_M_Delivery_Planning.class);
+	}
+
+	/**
+	 * @return the plannings that left the run {@code runDate} (stop key cleared, {@code CT_ReEntryFromRunDate} = the run) because of the Connect-Transport
+	 * event at {@code eventAt} with {@code resultCode}: what an applied cancel leaves behind
+	 */
+	@NonNull
+	public List<I_M_Delivery_Planning> getReEnteredByEvent(@NonNull final LocalDate runDate, @NonNull final Timestamp eventAt, final int resultCode)
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey, null)
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_ReEntryFromRunDate, TimeUtil.asTimestamp(runDate))
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_LastEventAt, eventAt)
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_ResultCode, resultCode)
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.list(I_M_Delivery_Planning.class);
 	}
 
 	/** @return the current planning of the schedule: its newest active one */
