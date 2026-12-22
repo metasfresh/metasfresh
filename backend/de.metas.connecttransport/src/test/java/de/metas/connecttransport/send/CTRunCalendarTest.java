@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.X_CT_Send;
 import org.adempiere.service.ClientId;
 import de.metas.organization.OrgId;
@@ -18,6 +19,7 @@ import org.compiere.model.I_M_Shipper;
 import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -57,7 +59,7 @@ public class CTRunCalendarTest
 		AdempiereTestHelper.get().init();
 		// deliberately NOT put into Env: the zone must come from the shipper's org
 		final OrgId shipperOrgId = AdempiereTestHelper.createOrgWithTimeZone(ORG_ZONE);
-		calendar = new CTRunCalendar(new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTSendRepository(), new CTMasterDataRepository());
+		calendar = new CTRunCalendar(new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTSendRepository(), CTMasterDataLoader.newInstanceForUnitTesting());
 
 		shipper = newInstance(I_M_Shipper.class);
 		shipper.setAD_Org_ID(shipperOrgId.getRepoId());
@@ -80,14 +82,16 @@ public class CTRunCalendarTest
 		saveRecord(shipper);
 
 		// night tour MON delivers TUE
-		assertThat(calendar.isDeliveryOver(MON, CTTourType.NIGHT, at(MON, 16, 0))).isFalse();
-		assertThat(calendar.isDeliveryOver(MON, CTTourType.NIGHT, at(TUE, 23, 59))).isFalse();
-		assertThat(calendar.isDeliveryOver(MON, CTTourType.NIGHT, at(WED, 0, 0))).isTrue();
+		final CTRun mondayNightRun = calendar.getRun(MON, CTTourType.NIGHT);
+		assertThat(calendar.isDeliveryOver(mondayNightRun, at(MON, 16, 0))).isFalse();
+		assertThat(calendar.isDeliveryOver(mondayNightRun, at(TUE, 23, 59))).isFalse();
+		assertThat(calendar.isDeliveryOver(mondayNightRun, at(WED, 0, 0))).isTrue();
 		// 23:30 UTC on TUE is already WED in the shipper's zone
-		assertThat(calendar.isDeliveryOver(MON, CTTourType.NIGHT, LocalDateTime.of(TUE, LocalTime.of(23, 30)).atZone(ZoneId.of("UTC")).toInstant())).isTrue();
+		assertThat(calendar.isDeliveryOver(mondayNightRun, LocalDateTime.of(TUE, LocalTime.of(23, 30)).atZone(ZoneId.of("UTC")).toInstant())).isTrue();
 		// day tour FRI delivers NEXT_MON
-		assertThat(calendar.isDeliveryOver(FRI, CTTourType.DAY, at(SUN, 12, 0))).isFalse();
-		assertThat(calendar.isDeliveryOver(FRI, CTTourType.DAY, at(NEXT_MON.plusDays(1), 0, 1))).isTrue();
+		final CTRun fridayDayRun = calendar.getRun(FRI, CTTourType.DAY);
+		assertThat(calendar.isDeliveryOver(fridayDayRun, at(SUN, 12, 0))).isFalse();
+		assertThat(calendar.isDeliveryOver(fridayDayRun, at(NEXT_MON.plusDays(1), 0, 1))).isTrue();
 	}
 
 	// ---------------------------------------------------------------- hourly slots
@@ -165,6 +169,20 @@ public class CTRunCalendarTest
 		final CTDueSend next = dueOf(at(MON, 8, 30), CTTourType.NIGHT).orElseThrow(AssertionError::new);
 		assertThat(next.getSlotStart()).isEqualTo(at(MON, 8, 30));
 		assertThat(next.isFinal()).isFalse();
+	}
+
+	/** The scheduler asks every few minutes: outside a slot window the run's sends are not looked up. */
+	@Test
+	public void noRunLookupOutsideTheSlotWindows()
+	{
+		final CTSendRepository sendRepository = Mockito.spy(new CTSendRepository());
+		final CTRunCalendar spiedCalendar = new CTRunCalendar(new CTFinalSends(new CTTourInstanceRepository(), sendRepository), sendRepository, CTMasterDataLoader.newInstanceForUnitTesting());
+
+		assertThat(spiedCalendar.getDueSends(at(MON, 6, 29), shipperId)).isEmpty(); // before the start
+		assertThat(spiedCalendar.getDueSends(at(MON, 14, 35), shipperId)).isEmpty(); // between cut-off and final send
+		assertThat(spiedCalendar.getDueSends(at(MON, 15, 31), shipperId)).isEmpty(); // after the final send deadline
+
+		Mockito.verify(sendRepository, Mockito.never()).getRunIfSent(Mockito.any(), Mockito.any());
 	}
 
 	// ---------------------------------------------------------------- final + retries
@@ -254,7 +272,7 @@ public class CTRunCalendarTest
 	@Test
 	public void noHourlySlot_whenTourInstanceHasFinalSentAt_beforeCutOff()
 	{
-		tourInstance(CTTourType.NIGHT, MON, Instant.now());
+		finallySentInstanceOfRun(CTTourType.NIGHT, MON);
 		assertThat(dueOf(at(MON, 11, 30), CTTourType.NIGHT)).isEmpty();
 		assertThat(dueOf(at(MON, 11, 30), CTTourType.DAY)).as("the other tour type has no final send").isPresent();
 	}
@@ -269,23 +287,27 @@ public class CTRunCalendarTest
 	@Test
 	public void noFinalRetry_whenTourInstanceHasFinalSentAt()
 	{
-		tourInstance(CTTourType.NIGHT, MON, Instant.now());
+		finallySentInstanceOfRun(CTTourType.NIGHT, MON);
 		assertThat(dueOf(at(MON, 14, 45), CTTourType.NIGHT)).isEmpty();
 		assertThat(dueOf(at(MON, 14, 45), CTTourType.DAY)).isPresent();
 	}
 
 	@Test
-	public void noFinalRetry_whenDayTourInstanceOfTheRunDateHasFinalSentAt()
+	public void noFinalRetry_whenDayTourInstanceOfTheDeliveryDateHasFinalSentAt()
 	{
-		// the tour instance is keyed by the run date, not by the day tour's later delivery date
-		tourInstance(CTTourType.DAY, MON, Instant.now());
+		// the tour instance is keyed by the delivery date (Tuesday for Monday's day run), not by the run date: Monday's instance is
+		// Friday's day run, it does not end Monday's run
+		finallySentInstanceOn(CTTourType.DAY, MON);
+		assertThat(dueOf(at(MON, 14, 45), CTTourType.DAY)).isPresent();
+
+		finallySentInstanceOn(CTTourType.DAY, TUE);
 		assertThat(dueOf(at(MON, 14, 45), CTTourType.DAY)).isEmpty();
 	}
 
 	@Test
 	public void finalSentAtOfAnotherRunDate_doesNotBlock()
 	{
-		tourInstance(CTTourType.NIGHT, TUE, Instant.now());
+		finallySentInstanceOfRun(CTTourType.NIGHT, TUE);
 		assertThat(dueOf(at(MON, 14, 45), CTTourType.NIGHT)).isPresent();
 	}
 
@@ -297,6 +319,32 @@ public class CTRunCalendarTest
 	}
 
 	// ---------------------------------------------------------------- delivery date
+
+	/**
+	 * Once a run is sent, its delivery date is the one its first send froze: a non-business day added later on that date changes neither
+	 * the run's delivery date nor its tour instance (else the run would get a second instance, lose its lock and be finally sent again).
+	 */
+	@Test
+	public void getRun_prefersFrozenDeliveryDateOfTheRunsSend()
+	{
+		assertThat(calendar.getRun(FRI, CTTourType.DAY)).as("not sent: computed").isEqualTo(CTRun.of(FRI, CTTourType.DAY, NEXT_MON));
+		assertThat(calendar.getRun(MON, CTTourType.NIGHT)).as("not sent: computed").isEqualTo(CTRun.of(MON, CTTourType.NIGHT, TUE));
+
+		final CTTourInstanceRepository tourInstanceRepository = new CTTourInstanceRepository();
+		configuredRunTour(CTTourType.DAY);
+		final I_M_Tour_Instance tourInstance = tourInstanceRepository.getOrCreateByRun(calendar.getRun(FRI, CTTourType.DAY));
+		final I_CT_Send firstSend = sent(FRI, CTTourType.DAY, at(FRI, 6, 30), false, X_CT_Send.CT_SENDSTATUS_S);
+		firstSend.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
+		saveRecord(firstSend);
+
+		nonBusinessDay(NEXT_MON);
+
+		assertThat(calendar.getDeliveryDate(FRI, CTTourType.DAY)).as("computed anew").isEqualTo(NEXT_MON.plusDays(1));
+		final CTRun run = calendar.getRun(FRI, CTTourType.DAY);
+		assertThat(run).isEqualTo(CTRun.of(FRI, CTTourType.DAY, NEXT_MON));
+		assertThat(dueOf(at(FRI, 7, 30), CTTourType.DAY).map(CTDueSend::getDeliveryDate)).contains(NEXT_MON);
+		assertThat(tourInstanceRepository.getOrCreateByRun(run).getM_Tour_Instance_ID()).isEqualTo(tourInstance.getM_Tour_Instance_ID());
+	}
 
 	@Test
 	public void deliveryDate_night_isNextCalendarDay()
@@ -398,32 +446,44 @@ public class CTRunCalendarTest
 		Services.get(ISysConfigBL.class).setValue(name, value, ClientId.SYSTEM, OrgId.ANY);
 	}
 
-	private void sent(final LocalDate runDate, final CTTourType tourType, final Instant slotStart, final boolean isFinal, final String status)
+	private I_CT_Send sent(final LocalDate runDate, final CTTourType tourType, final Instant slotStart, final boolean isFinal, final String status)
 	{
 		final I_CT_Send send = newInstance(I_CT_Send.class);
 		send.setCT_RunDate(TimeUtil.asTimestamp(runDate));
+		send.setDeliveryDate(TimeUtil.asTimestamp(calendar.getDeliveryDate(runDate, tourType))); // as CTSendRepository#createPending
 		send.setCT_TourType(tourType.getCode());
 		send.setCT_SlotStart(Timestamp.from(slotStart));
 		send.setIsCT_Final(isFinal);
 		send.setCT_SendStatus(status);
 		saveRecord(send);
+		return send;
 	}
 
-	private void tourInstance(final CTTourType tourType, final LocalDate deliveryDate, final Instant finalSentAt)
+	/** a finally sent tour instance of the run: on the run's delivery date */
+	private void finallySentInstanceOfRun(final CTTourType tourType, final LocalDate runDate)
 	{
-		// one run tour per tour type, as configured on an instance
-		final I_M_Tour tour = runTours.computeIfAbsent(tourType, type -> {
+		finallySentInstanceOn(tourType, calendar.getDeliveryDate(runDate, tourType));
+	}
+
+	private void finallySentInstanceOn(final CTTourType tourType, final LocalDate deliveryDate)
+	{
+		final I_M_Tour_Instance ti = newInstance(I_M_Tour_Instance.class);
+		ti.setM_Tour_ID(configuredRunTour(tourType).getM_Tour_ID());
+		ti.setDeliveryDate(TimeUtil.asTimestamp(deliveryDate));
+		ti.setCT_FinalSentAt(Timestamp.from(SystemTime.asInstant()));
+		saveRecord(ti);
+	}
+
+	/** one run tour per tour type, as configured on an instance */
+	private I_M_Tour configuredRunTour(final CTTourType tourType)
+	{
+		return runTours.computeIfAbsent(tourType, type -> {
 			final I_M_Tour newTour = newInstance(I_M_Tour.class);
 			newTour.setTourType(type.getCode());
 			saveRecord(newTour);
 			CTRunTourTestHelper.configureRunTour(type, newTour);
 			return newTour;
 		});
-		final I_M_Tour_Instance ti = newInstance(I_M_Tour_Instance.class);
-		ti.setM_Tour_ID(tour.getM_Tour_ID());
-		ti.setDeliveryDate(TimeUtil.asTimestamp(deliveryDate));
-		ti.setCT_FinalSentAt(Timestamp.from(finalSentAt));
-		saveRecord(ti);
 	}
 
 	private void nonBusinessDay(final LocalDate date)

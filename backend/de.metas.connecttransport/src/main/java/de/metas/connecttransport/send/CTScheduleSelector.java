@@ -7,8 +7,8 @@ import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.common.util.CoalesceUtil;
 import de.metas.inout.ShipmentScheduleId;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.api.IShipmentScheduleEffectiveBL;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
 import de.metas.product.ProductCategoryId;
@@ -27,7 +27,6 @@ import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_Product_Category;
 import org.compiere.model.I_M_Warehouse;
-import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
@@ -56,13 +55,13 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class CTScheduleSelector
 {
-	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 	private final IShipmentScheduleEffectiveBL scheduleEffectiveBL = Services.get(IShipmentScheduleEffectiveBL.class);
 
 	@NonNull private final CTShippingTypeFilter shippingTypeFilter;
 	@NonNull private final CTTourMasterDeliveryDayFilter tourMasterDeliveryDayFilter;
 	@NonNull private final CTPlanningEnsurer planningEnsurer;
-	@NonNull private final CTMasterDataRepository masterDataRepository;
+	@NonNull private final CTMasterDataLoader masterDataLoader;
 
 	public CTSelection select(@NonNull final CTDueSend dueSend)
 	{
@@ -73,7 +72,7 @@ public class CTScheduleSelector
 		final ImmutableList.Builder<ShipmentScheduleId> unsupportedTourFrequency = ImmutableList.builder();
 
 		// only schedules of Connect-Transport shippers are loaded; the (replaceable) shippingTypeFilter is still applied to the candidates
-		final List<I_M_ShipmentSchedule> candidates = shipmentSchedulePA.retrieveOpenOfShipperGateway(CTShipperGateway.ID);
+		final List<I_M_ShipmentSchedule> candidates = shipmentScheduleBL.retrieveOpenOfShipperGateway(CTShipperGateway.ID);
 
 		// loaded once per send, not per schedule
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> currentPlannings = planningEnsurer.getCurrentPlannings(toIds(candidates));
@@ -155,7 +154,7 @@ public class CTScheduleSelector
 	 */
 	public ImmutableMap<ShipmentScheduleId, CTScheduleLine> getLines(@NonNull final Collection<ShipmentScheduleId> scheduleIds, @NonNull final CTDueSend dueSend)
 	{
-		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataRepository.getShipmentSchedulesByIds(scheduleIds);
+		final CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = masterDataLoader.getShipmentSchedulesByIds(scheduleIds);
 		final MasterData masterData = loadMasterData(schedules.getRecords());
 
 		final Map<ShipmentScheduleId, CTScheduleLine> lines = new LinkedHashMap<>();
@@ -185,7 +184,7 @@ public class CTScheduleSelector
 
 		final I_M_Delivery_Planning planning = currentPlannings.get(scheduleId);
 		if (planning != null
-				&& (planning.isCT_FinalSent() || X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status())))
+				&& (planning.isCT_FinalSent() || CTPlanningStatus.isDeliveredCode(planning.getCT_Status())))
 		{
 			return false;
 		}
@@ -290,18 +289,18 @@ public class CTScheduleSelector
 	/** The orders, partners, products, product categories and warehouses of the given schedules: one query per table. */
 	private MasterData loadMasterData(final Collection<I_M_ShipmentSchedule> schedules)
 	{
-		final CTRecordsById<ProductId, I_M_Product> products = masterDataRepository.getProductsByIds(
+		final CTRecordsById<ProductId, I_M_Product> products = masterDataLoader.getProductsByIds(
 				schedules.stream().map(schedule -> ProductId.ofRepoIdOrNull(schedule.getM_Product_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
 
 		return MasterData.builder()
-				.orders(masterDataRepository.getOrdersByIds(
+				.orders(masterDataLoader.getOrdersByIds(
 						schedules.stream().map(schedule -> OrderId.ofRepoIdOrNull(schedule.getC_Order_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet())))
-				.bpartners(masterDataRepository.getBPartnersByIds(
+				.bpartners(masterDataLoader.getBPartnersByIds(
 						schedules.stream().map(scheduleEffectiveBL::getBPartnerId).collect(ImmutableSet.toImmutableSet())))
 				.products(products)
-				.categories(masterDataRepository.getProductCategoriesByIds(
+				.categories(masterDataLoader.getProductCategoriesByIds(
 						products.getRecords().stream().map(product -> ProductCategoryId.ofRepoIdOrNull(product.getM_Product_Category_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet())))
-				.warehouses(masterDataRepository.getWarehousesByIds(
+				.warehouses(masterDataLoader.getWarehousesByIds(
 						schedules.stream().map(scheduleEffectiveBL::getWarehouseId).collect(ImmutableSet.toImmutableSet())))
 				.build();
 	}

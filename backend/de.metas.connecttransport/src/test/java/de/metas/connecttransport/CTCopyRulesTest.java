@@ -1,6 +1,8 @@
 package de.metas.connecttransport;
 
+import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.cache.CCache;
 import de.metas.cache.CacheMgt;
@@ -51,15 +53,31 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The copy decisions are taken by {@link CopyTemplateService} (the record-copy support behind {@code CopyRecordFactory}
  * / {@code GeneralCopyRecordSupport}), from the {@code AD_Column.CloningStrategy} of the table's {@link POInfo}.
  * A unit test has no application dictionary, hence the POInfos are registered by reflection; the reset columns
- * (CloningStrategy {@code SK}) are not declared here but parsed from the module's migrations ({@code *_CT_cloning_strategies.sql} and the later ones that add a column),
- * so the migration is what this test pins. All other CT columns keep the default strategy (Auto) and are copied.
+ * (CloningStrategy {@code SK}) are not declared here but parsed from the module's migrations (the {@code AD_Column} INSERT rows and
+ * the later {@code UPDATE}s), so the migration is what this test pins. All other CT columns keep the default strategy (Auto) and are copied.
+ * <p>
+ * The lock flag of the shipment schedule was created by this module's migration and then renamed by a core (swat) migration, which
+ * keeps the {@code AD_Column} and so its CloningStrategy; the parsed column names follow that rename.
  */
 public class CTCopyRulesTest
 {
 	private static final Path SQL_DIR = Paths.get("src/main/sql/postgresql/system/99-de.metas.connecttransport");
+	/** The core migration which renames this module's lock flag to its carrier-neutral name. */
+	private static final Path LOCK_RENAME_SQL = Paths.get("../de.metas.swat/de.metas.swat.base/src/main/sql/postgresql/system/48-de.metas.inoutcandidate/5842130_M_ShipmentSchedule_IsDeliveryDataLocked.sql");
+	private static final Pattern RENAME_COLUMN = Pattern.compile("ALTER\\s+TABLE\\s+(\\w+)\\s+RENAME\\s+COLUMN\\s+(\\w+)\\s+TO\\s+(\\w+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern RESET_UPDATE = Pattern.compile(
 			"SET\\s+CloningStrategy\\s*=\\s*'SK'.*?TableName\\s*=\\s*'(\\w+)'\\s*\\)\\s*AND\\s+ColumnName\\s+IN\\s*\\(([^)]*)\\)",
 			Pattern.DOTALL);
+	/** A quoted literal or a comment; matched together, so that neither is found inside the other. */
+	private static final Pattern LITERAL_OR_COMMENT = Pattern.compile("('(?:[^']|'')*')|--[^\\n]*|/\\*.*?\\*/", Pattern.DOTALL);
+	private static final Pattern COLUMN_INSERT = Pattern.compile("INSERT\\s+INTO\\s+AD_Column\\s*\\(([^)]*)\\)\\s*(VALUES|SELECT)\\s*", Pattern.CASE_INSENSITIVE);
+	private static final Pattern COLUMN_INSERT_START = Pattern.compile("INSERT\\s+INTO\\s+AD_Column\\b", Pattern.CASE_INSENSITIVE);
+	/** The tables the module's migrations add a reset column to, by {@code AD_Table_ID} as written in the INSERT rows. */
+	private static final Map<String, String> TABLE_NAMES_BY_ID = ImmutableMap.of(
+			"190", "M_Warehouse",
+			"500221", "M_ShipmentSchedule",
+			"540609", "M_Tour_Instance",
+			"542259", "M_Delivery_Planning");
 
 	private CopyTemplateService copyTemplateService;
 	private Map<String, Set<String>> resetColumnsByTable;
@@ -87,7 +105,7 @@ public class CTCopyRulesTest
 						"OrderCutOffTime", "OrderTransmissionStartTime"),
 				poInfo("M_Warehouse", 540107, "M_Warehouse_ID", ImmutableSet.of(), "CarrierPlaceId"),
 				poInfo("M_Tour_Instance", 540108, "M_Tour_Instance_ID", ImmutableSet.of(), "CT_FinalSentAt"),
-				poInfo("M_ShipmentSchedule", 540109, "M_ShipmentSchedule_ID", ImmutableSet.of(), "IsCT_Locked"),
+				poInfo("M_ShipmentSchedule", 540109, "M_ShipmentSchedule_ID", ImmutableSet.of(), "IsDeliveryDataLocked"),
 				poInfo("M_Delivery_Planning", 540110, "M_Delivery_Planning_ID", ImmutableSet.of(),
 						"CT_DeliveryDate", "CT_ReEntryFromRunDate", "CT_RunDate", "CT_Send_ID", "CT_Status", "CT_StopKey", "CT_TourType", "IsCT_FinalSent"));
 		registerPOInfos(poInfos);
@@ -134,7 +152,7 @@ public class CTCopyRulesTest
 	{
 		assertReset(template("M_Warehouse"), "CarrierPlaceId");
 		assertReset(template("M_Tour_Instance"), "CT_FinalSentAt");
-		assertReset(template("M_ShipmentSchedule"), "IsCT_Locked");
+		assertReset(template("M_ShipmentSchedule"), "IsDeliveryDataLocked");
 		assertReset(template("M_Delivery_Planning"),
 				"CT_DeliveryDate", "CT_ReEntryFromRunDate", "CT_RunDate", "CT_Send_ID", "CT_Status", "CT_StopKey", "CT_TourType", "IsCT_FinalSent");
 	}
@@ -148,7 +166,7 @@ public class CTCopyRulesTest
 		assertThat(resetColumnsByTable.keySet()).containsExactlyInAnyOrder("M_Warehouse", "M_Tour_Instance", "M_ShipmentSchedule", "M_Delivery_Planning");
 		assertThat(resetColumnsByTable.get("M_Warehouse")).containsExactly("CarrierPlaceId");
 		assertThat(resetColumnsByTable.get("M_Tour_Instance")).containsExactly("CT_FinalSentAt");
-		assertThat(resetColumnsByTable.get("M_ShipmentSchedule")).containsExactly("IsCT_Locked");
+		assertThat(resetColumnsByTable.get("M_ShipmentSchedule")).containsExactly("IsDeliveryDataLocked");
 		assertThat(resetColumnsByTable.get("M_Delivery_Planning")).hasSize(8).allMatch(name -> name.startsWith("CT_") || name.startsWith("IsCT_"));
 	}
 
@@ -183,13 +201,15 @@ public class CTCopyRulesTest
 		{
 			stream.forEach(files::add);
 		}
-		assertThat(files).as("migration *_CT_cloning_strategies.sql in " + SQL_DIR.toAbsolutePath())
-				.anyMatch(file -> file.getFileName().toString().endsWith("_CT_cloning_strategies.sql"));
+		assertThat(files).as("migrations in " + SQL_DIR.toAbsolutePath()).isNotEmpty();
 
 		// every migration of the module may set CloningStrategy = 'SK' on a column of a copyable table
 		for (final Path file : files)
 		{
-			final Matcher matcher = RESET_UPDATE.matcher(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+			final String sql = stripComments(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+			addResetColumnsOfInserts(sql, result);
+
+			final Matcher matcher = RESET_UPDATE.matcher(sql);
 			while (matcher.find())
 			{
 				final Set<String> columns = result.computeIfAbsent(matcher.group(1), k -> new TreeSet<>());
@@ -199,7 +219,157 @@ public class CTCopyRulesTest
 				}
 			}
 		}
+
+		applyColumnRenames(stripComments(new String(Files.readAllBytes(LOCK_RENAME_SQL), StandardCharsets.UTF_8)), result);
 		return result;
+	}
+
+	private static void applyColumnRenames(final String sql, final Map<String, Set<String>> result)
+	{
+		final Matcher matcher = RENAME_COLUMN.matcher(sql);
+		int renamed = 0;
+		while (matcher.find())
+		{
+			final Set<String> columns = result.get(matcher.group(1));
+			if (columns != null && columns.remove(matcher.group(2)))
+			{
+				columns.add(matcher.group(3));
+				renamed++;
+			}
+		}
+		assertThat(renamed).as("reset columns renamed by " + LOCK_RENAME_SQL).isEqualTo(1);
+	}
+
+	private static String stripComments(final String sql)
+	{
+		final Matcher matcher = LITERAL_OR_COMMENT.matcher(sql);
+		final StringBuffer result = new StringBuffer();
+		while (matcher.find())
+		{
+			matcher.appendReplacement(result, Matcher.quoteReplacement(matcher.group(1) != null ? matcher.group(1) : " "));
+		}
+		matcher.appendTail(result);
+		return result.toString();
+	}
+
+	/** Adds the columns which an {@code INSERT INTO AD_Column ... VALUES / SELECT} row creates with CloningStrategy {@code SK}. */
+	private static void addResetColumnsOfInserts(final String sql, final Map<String, Set<String>> result)
+	{
+		final Matcher insert = COLUMN_INSERT.matcher(sql);
+		int parsedInserts = 0;
+		while (insert.find())
+		{
+			parsedInserts++;
+			final List<String> columnNames = Splitter.on(',').trimResults().splitToList(insert.group(1));
+			final List<List<String>> rows = "SELECT".equalsIgnoreCase(insert.group(2))
+					? ImmutableList.of(parseSelectList(sql, insert.end()))
+					: parseRows(sql, insert.end());
+			for (final List<String> row : rows)
+			{
+				assertThat(row).as("values of an AD_Column row").hasSameSizeAs(columnNames);
+				final int cloningStrategyIdx = columnNames.indexOf("CloningStrategy");
+				if (cloningStrategyIdx < 0 || !"'SK'".equals(row.get(cloningStrategyIdx)))
+				{
+					continue;
+				}
+
+				final String adTableId = row.get(columnNames.indexOf("AD_Table_ID"));
+				result.computeIfAbsent(TABLE_NAMES_BY_ID.getOrDefault(adTableId, "AD_Table_ID=" + adTableId), k -> new TreeSet<>())
+						.add(row.get(columnNames.indexOf("ColumnName")).replace("'", ""));
+			}
+		}
+
+		// an INSERT of another shape would be skipped silently
+		final Matcher insertStart = COLUMN_INSERT_START.matcher(sql);
+		int inserts = 0;
+		while (insertStart.find())
+		{
+			inserts++;
+		}
+		assertThat(parsedInserts).as("parsed INSERT INTO AD_Column statements").isEqualTo(inserts);
+	}
+
+	/** @return the values of the {@code (..), (..)} rows starting at the given position */
+	private static List<List<String>> parseRows(final String sql, final int start)
+	{
+		final List<List<String>> rows = new ArrayList<>();
+		List<String> row = new ArrayList<>();
+		final StringBuilder value = new StringBuilder();
+		boolean quoted = false;
+		int depth = 0;
+		for (int i = start; i < sql.length(); i++)
+		{
+			final char c = sql.charAt(i);
+			if (c == '\'')
+			{
+				quoted = !quoted;
+			}
+			if (!quoted && c == '(' && depth++ == 0)
+			{
+				row = new ArrayList<>();
+				value.setLength(0);
+				continue;
+			}
+			if (!quoted && c == ')' && --depth == 0)
+			{
+				row.add(value.toString().trim());
+				rows.add(row);
+				continue;
+			}
+			if (!quoted && depth == 1 && c == ',')
+			{
+				row.add(value.toString().trim());
+				value.setLength(0);
+				continue;
+			}
+			if (depth > 0)
+			{
+				value.append(c);
+			}
+			else if (c != ',' && !Character.isWhitespace(c))
+			{
+				break; // end of the VALUES list
+			}
+		}
+		return rows;
+	}
+
+	/** @return the values of the single row of an {@code INSERT ... SELECT <values> FROM ...} starting at the given position */
+	private static List<String> parseSelectList(final String sql, final int start)
+	{
+		final List<String> row = new ArrayList<>();
+		final StringBuilder value = new StringBuilder();
+		boolean quoted = false;
+		int depth = 0;
+		for (int i = start; i < sql.length(); i++)
+		{
+			final char c = sql.charAt(i);
+			if (c == '\'')
+			{
+				quoted = !quoted;
+			}
+			else if (!quoted && c == '(')
+			{
+				depth++;
+			}
+			else if (!quoted && c == ')')
+			{
+				depth--;
+			}
+			else if (!quoted && depth == 0 && c == ',')
+			{
+				row.add(value.toString().trim());
+				value.setLength(0);
+				continue;
+			}
+			else if (!quoted && depth == 0 && Character.isWhitespace(c) && sql.regionMatches(true, i + 1, "FROM", 0, 4))
+			{
+				row.add(value.toString().trim());
+				return row;
+			}
+			value.append(c);
+		}
+		throw new IllegalStateException("No FROM after the SELECT of an INSERT INTO AD_Column: " + sql.substring(start, Math.min(sql.length(), start + 200)));
 	}
 
 	private static ImmutableSet<String> parentColumns(final String... names) {return ImmutableSet.copyOf(names);}

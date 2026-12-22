@@ -105,7 +105,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 
 /**
  * Repository Tables: M_Product, M_Product_Category, M_Product_SupplierApproval_Norm
- * Repository Cluster: product master data, CTMasterDataRepository (reads M_Product_Category by id in transaction)
+ * Repository Cluster: product master data
  * <p>
  * Also reads C_OrderLine / C_InvoiceLine / M_InOutLine / M_CostDetail, but only to answer
  * {@link #isProductUsed(de.metas.product.ProductId)} — it owns none of those tables.
@@ -481,6 +481,13 @@ public class ProductDAO implements IProductDAO
 	public <T extends I_M_Product_Category> T getProductCategoryById(@NonNull final ProductCategoryId id, final Class<T> modelClass)
 	{
 		return loadOutOfTrx(id, modelClass);
+	}
+
+	@Override
+	@NonNull
+	public ImmutableList<I_M_Product_Category> getProductCategoriesByIdsInTrxIncludingInactive(@NonNull final Set<ProductCategoryId> productCategoryIds)
+	{
+		return ImmutableList.copyOf(InterfaceWrapperHelper.loadByRepoIdAwares(productCategoryIds, I_M_Product_Category.class));
 	}
 
 	@Override

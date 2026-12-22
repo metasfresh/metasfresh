@@ -86,10 +86,10 @@ public class M_ShipmentSchedule_ChangeDeliveryDate extends JavaProcess implement
 		final IQueryFilter<I_M_ShipmentSchedule> userSelectionFilter = getProcessInfo().getQueryFilterOrElseFalse();
 		final IQueryBuilder<I_M_ShipmentSchedule> queryBuilderForShipmentSchedulesSelection = shipmentSchedulePA.createQueryForShipmentScheduleSelection(getCtx(), userSelectionFilter);
 
-		// The dates are written by a direct SQL update that no model interceptor sees, so the Connect-Transport lock is checked here;
+		// The dates are written by a direct SQL update that no model interceptor sees, so the delivery-data lock is checked here;
 		// the filter also leaves out a schedule locked by a final send that commits after the check.
-		shipmentSchedulePA.assertNoneCTLocked(queryBuilderForShipmentSchedulesSelection);
-		queryBuilderForShipmentSchedulesSelection.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, false);
+		shipmentSchedulePA.assertNoneDeliveryDataLocked(queryBuilderForShipmentSchedulesSelection);
+		queryBuilderForShipmentSchedulesSelection.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsDeliveryDataLocked, false);
 
 		//
 		// Create selection and return how many items were added

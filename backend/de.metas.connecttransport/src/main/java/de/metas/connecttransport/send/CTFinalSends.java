@@ -4,9 +4,7 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDate;
-
-/** Whether a run (run date and tour type) already has its final send. */
+/** Whether a run already has its final send. */
 @Component
 @RequiredArgsConstructor
 public class CTFinalSends
@@ -19,10 +17,10 @@ public class CTFinalSends
 	 * A result-unknown final send ({@code U}) counts as sent, and so does a final send Connect-Transport rejected for good (HTTP 4xx). Neither another
 	 * final send nor an hourly send is due for such a run; any other failed final send ({@code E}) does not count (it is retried).
 	 */
-	public boolean exists(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	public boolean exists(@NonNull final CTRun run)
 	{
-		return sendRepository.hasFinalSendPendingOrSucceeded(runDate, tourType)
-				|| sendRepository.hasFinalSendRejectedWithoutRetry(runDate, tourType)
-				|| tourInstanceRepository.isFinallySent(runDate, tourType);
+		return sendRepository.hasFinalSendPendingOrSucceeded(run.getRunDate(), run.getTourType())
+				|| sendRepository.hasFinalSendRejectedWithoutRetry(run.getRunDate(), run.getTourType())
+				|| tourInstanceRepository.isFinallySent(run);
 	}
 }

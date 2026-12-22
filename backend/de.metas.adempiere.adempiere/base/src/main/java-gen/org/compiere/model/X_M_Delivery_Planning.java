@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_Delivery_Planning, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -1828390026L;
+	private static final long serialVersionUID = -177147262L;
 
     /** Standard Constructor */
     public X_M_Delivery_Planning (final Properties ctx, final int M_Delivery_Planning_ID, @Nullable final String trxName)
@@ -277,8 +277,6 @@ public class X_M_Delivery_Planning extends org.compiere.model.PO implements I_M_
 	public static final String CT_STATUS_D = "D";
 	/** F = F */
 	public static final String CT_STATUS_F = "F";
-	/** C = C */
-	public static final String CT_STATUS_C = "C";
 	@Override
 	public void setCT_Status (final @Nullable java.lang.String CT_Status)
 	{

@@ -5,6 +5,7 @@ import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
+import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
@@ -14,13 +15,19 @@ import de.metas.shipping.TransportDirection;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
+import de.metas.util.Services;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import org.adempiere.ad.trx.api.DeadlockRetryPolicy;
+import org.adempiere.ad.trx.api.ITrxManager;
+import org.adempiere.exceptions.DBDeadLockDetectedException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.I_M_Product;
-import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +35,7 @@ import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.time.LocalDate;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
@@ -59,7 +67,7 @@ public class CTReEntryNightlyTest
 		notifier = Mockito.mock(CTNotifier.class);
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(Mockito.mock(DeliveryPlanningService.class), new CTDeliveryPlanningRepository());
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(runLock, new CTDeliveryPlanningRepository()), notifier, runLock, new CTDeliveryPlanningRepository());
+		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(runLock, new CTDeliveryPlanningRepository()), notifier, runLock, new CTDeliveryPlanningRepository(), DeadlockRetryPolicy.builder().backoffMillis(0).build());
 
 		uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);
@@ -195,12 +203,12 @@ public class CTReEntryNightlyTest
 		processed.schedule.setProcessed(true);
 		saveRecord(processed.schedule);
 		final Fixture processedDelivered = sent(CTTourType.DAY, X, 4, 2);
-		processedDelivered.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		processedDelivered.planning.setCT_Status(CTPlanningStatus.DELIVERED.getCode());
 		saveRecord(processedDelivered.planning);
 		processedDelivered.schedule.setProcessed(true);
 		saveRecord(processedDelivered.schedule);
 		final Fixture openDelivered = sent(CTTourType.DAY, X, 4, 2);
-		openDelivered.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		openDelivered.planning.setCT_Status(CTPlanningStatus.DELIVERED.getCode());
 		saveRecord(openDelivered.planning);
 
 		assertThat(new CTDeliveryPlanningRepository().getFinallySentOfUnprocessedSchedules())
@@ -229,14 +237,14 @@ public class CTReEntryNightlyTest
 	public void deliveredAndOpen_notReset_butListedAsWaitingRemainder()
 	{
 		final Fixture f = sent(CTTourType.DAY, X, 4, 2);
-		f.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		f.planning.setCT_Status(CTPlanningStatus.DELIVERED.getCode());
 		saveRecord(f.planning);
 
 		service.reEnterOpenOrdersOfPastRuns(X.plusDays(3));
 
 		refresh(f.planning);
 		assertThat(f.planning.isCT_FinalSent()).isTrue();
-		assertThat(f.planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+		assertThat(f.planning.getCT_Status()).isEqualTo(CTPlanningStatus.DELIVERED.getCode());
 		assertThat(f.planning.getCT_StopKey()).isEqualTo("KEY-1");
 		Mockito.verify(notifier).notifyReEntered(ImmutableList.of(), ImmutableList.of("SO-1"));
 	}
@@ -245,7 +253,7 @@ public class CTReEntryNightlyTest
 	public void nightWithOnlyAWaitingRemainder_notifies_evenBeforeTheDeliveryDayIsOver()
 	{
 		final Fixture f = sent(CTTourType.NIGHT, X.plusDays(1), 4, 2);
-		f.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		f.planning.setCT_Status(CTPlanningStatus.DELIVERED.getCode());
 		saveRecord(f.planning);
 
 		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
@@ -257,7 +265,7 @@ public class CTReEntryNightlyTest
 	public void deliveredAndCompletelyShipped_isNoWaitingRemainder()
 	{
 		final Fixture f = sent(CTTourType.DAY, X, 4, 4);
-		f.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		f.planning.setCT_Status(CTPlanningStatus.DELIVERED.getCode());
 		saveRecord(f.planning);
 
 		service.reEnterOpenOrdersOfPastRuns(X.plusDays(3));
@@ -270,7 +278,7 @@ public class CTReEntryNightlyTest
 	{
 		final Fixture toReset = sent(CTTourType.DAY, X); // SO-1
 		final Fixture waiting = sent(CTTourType.DAY, X, 4, 2); // SO-2
-		waiting.planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		waiting.planning.setCT_Status(CTPlanningStatus.DELIVERED.getCode());
 		saveRecord(waiting.planning);
 
 		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
@@ -298,7 +306,7 @@ public class CTReEntryNightlyTest
 		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
 
 		refresh(f.schedule);
-		assertThat(f.schedule.isCT_Locked()).isTrue();
+		assertThat(f.schedule.isDeliveryDataLocked()).isTrue();
 	}
 
 	// ---------------------------------------------------------------- run lock
@@ -327,7 +335,7 @@ public class CTReEntryNightlyTest
 			released.setCT_StopKey(null);
 			released.setCT_RunDate(null);
 			released.setCT_ReEntryFromRunDate(TimeUtil.asTimestamp(X));
-			released.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
+			released.setCT_Status(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
 			saveRecord(released);
 			return invocation.callRealMethod();
 		}).when(runLock).lockById(ArgumentMatchers.any(TourInstanceId.class));
@@ -340,6 +348,39 @@ public class CTReEntryNightlyTest
 		assertThat(f.planning.getCT_ReEntryFromRunDate()).as("the release's state stays").isEqualTo(TimeUtil.asTimestamp(X));
 	}
 
+	/** The nightly re-entry locks several runs, so it can deadlock with another multi-run writer: the whole re-entry is run again. */
+	@Test
+	public void nightly_retriesOnDeadlock()
+	{
+		final Fixture f = sent(CTTourType.DAY, X);
+		final ITrxManager trxManager = Services.get(ITrxManager.class);
+		final List<String> trxNamesOfReads = new ArrayList<>();
+		Mockito.doAnswer(invocation -> {
+					trxNamesOfReads.add(trxManager.getThreadInheritedTrxName());
+					if (trxNamesOfReads.size() == 1)
+					{
+						throw new DBDeadLockDetectedException(new SQLException("deadlock detected", "40P01"), null);
+					}
+					return invocation.callRealMethod();
+				})
+				.when(runLock).readUnderRunLocks(any(), any());
+		final AtomicReference<String> callerTrxName = new AtomicReference<>();
+
+		final CTReEntryNightlyResult result = trxManager.callInNewTrx(() -> {
+			callerTrxName.set(trxManager.getThreadInheritedTrxName());
+			return service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
+		});
+
+		assertReset(f);
+		assertThat(result.getResetPlanningCount()).isEqualTo(1);
+		Mockito.verify(notifier, Mockito.times(1)).notifyReEntered(ImmutableList.of("SO-1"), ImmutableList.of());
+		// the failed read, then the second attempt's read of the re-entry and of the reset
+		Mockito.verify(runLock, Mockito.times(3)).readUnderRunLocks(any(), any());
+		// each attempt runs in a new transaction of its own: a deadlocked one cannot be reused, and the caller's is not one to roll back
+		assertThat(trxNamesOfReads).doesNotContain(callerTrxName.get()).doesNotContainNull();
+		assertThat(trxNamesOfReads.get(1)).isNotEqualTo(trxNamesOfReads.get(0));
+	}
+
 	// ---------------------------------------------------------------- helpers
 
 	private static void assertReset(final Fixture f)
@@ -347,7 +388,7 @@ public class CTReEntryNightlyTest
 		refresh(f.planning);
 		assertThat(f.planning.isCT_FinalSent()).isFalse();
 		assertThat(f.planning.getCT_StopKey()).isNull();
-		assertThat(f.planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
+		assertThat(f.planning.getCT_Status()).isEqualTo(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
 	}
 
 	private static void assertNotReset(final Fixture f)
@@ -374,7 +415,7 @@ public class CTReEntryNightlyTest
 		schedule.setM_Product_ID(product.getM_Product_ID());
 		schedule.setQtyOrdered_Calculated(BigDecimal.valueOf(qtyOrdered));
 		schedule.setQtyDelivered(BigDecimal.valueOf(qtyDelivered));
-		schedule.setIsCT_Locked(true);
+		schedule.setIsDeliveryDataLocked(true);
 		saveRecord(schedule);
 
 		return new Fixture(schedule, newPlanning(schedule, tourType, deliveryDate, "KEY-1", true));
@@ -394,7 +435,7 @@ public class CTReEntryNightlyTest
 		planning.setCT_StopKey(stopKey);
 		planning.setCT_DeliveryDate(deliveryDate != null ? TimeUtil.asTimestamp(deliveryDate) : null);
 		planning.setIsCT_FinalSent(finalSent);
-		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
+		planning.setCT_Status(CTPlanningStatus.PLANNED.getCode());
 		saveRecord(planning);
 		return planning;
 	}

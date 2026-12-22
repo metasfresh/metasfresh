@@ -3,7 +3,7 @@ package de.metas.connecttransport.send;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.inout.ShipmentScheduleId;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.shipping.ShipperId;
 import de.metas.util.Services;
@@ -22,13 +22,13 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class CTShipperShippingTypeFilter implements CTShippingTypeFilter
 {
-	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
-	@NonNull private final CTMasterDataRepository masterDataRepository;
+	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
+	@NonNull private final CTMasterDataLoader masterDataLoader;
 
 	@Override
 	public boolean isCTShippingType(@NonNull final ShipmentScheduleId shipmentScheduleId)
 	{
-		final I_M_ShipmentSchedule schedule = shipmentSchedulePA.getById(shipmentScheduleId);
+		final I_M_ShipmentSchedule schedule = shipmentScheduleBL.getById(shipmentScheduleId);
 		return retainCTShippingType(ImmutableList.of(schedule)).contains(shipmentScheduleId);
 	}
 
@@ -36,7 +36,7 @@ public class CTShipperShippingTypeFilter implements CTShippingTypeFilter
 	@Override
 	public ImmutableSet<ShipmentScheduleId> retainCTShippingType(@NonNull final Collection<I_M_ShipmentSchedule> schedules)
 	{
-		final CTRecordsById<ShipperId, I_M_Shipper> shippers = masterDataRepository.getShippersByIds(
+		final CTRecordsById<ShipperId, I_M_Shipper> shippers = masterDataLoader.getShippersByIds(
 				schedules.stream().map(schedule -> ShipperId.ofRepoIdOrNull(schedule.getM_Shipper_ID())).filter(Objects::nonNull).collect(ImmutableSet.toImmutableSet()));
 
 		return schedules.stream()

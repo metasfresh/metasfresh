@@ -111,7 +111,7 @@ import static org.compiere.util.TimeUtil.asTimestamp;
  * Repository Tables: M_ShipmentSchedule (query owner), M_ShipmentSchedule_QtyPicked (read, {@link #loadByPackageIds}),
  * M_ShipmentSchedule_Recompute (sub-query filter only), M_PackageLine (read, {@link #loadByPackageIds}),
  * M_Locator (read, {@link #streamFromSegment}), C_Order (sub-query filter only)
- * Repository Cluster: ShipmentScheduleRepository, CTDeliveryPlanningRepository (uses M_ShipmentSchedule only as a sub-query filter)
+ * Repository Cluster: ShipmentScheduleRepository
  */
 @Repository
 @RequiredArgsConstructor

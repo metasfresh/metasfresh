@@ -1,21 +1,22 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
-import java.util.Optional;
-import java.util.function.Function;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Maps;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.calendar.CalendarId;
+import de.metas.calendar.ICalendarDAO;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.inout.ShipmentScheduleId;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.location.CountryId;
+import de.metas.location.ICountryDAO;
 import de.metas.location.ILocationDAO;
 import de.metas.location.LocationId;
 import de.metas.order.IOrderDAO;
@@ -24,59 +25,81 @@ import de.metas.order.OrderLineId;
 import de.metas.product.IProductDAO;
 import de.metas.product.ProductCategoryId;
 import de.metas.product.ProductId;
+import de.metas.shipping.IShipperDAO;
 import de.metas.shipping.ShipperId;
-import de.metas.tourplanning.model.TourId;
-import de.metas.util.Check;
-import de.metas.util.Services;
-import de.metas.util.lang.RepoIdAware;
+import de.metas.shipping.ShipperRepository;
+import de.metas.tourplanning.api.ITourDAO;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_TourVersion;
 import de.metas.tourplanning.model.I_M_TourVersionLine;
-import java.util.ArrayList;
+import de.metas.tourplanning.model.TourId;
+import de.metas.tourplanning.model.TourVersionId;
+import de.metas.util.Services;
+import de.metas.util.lang.RepoIdAware;
 import lombok.NonNull;
-import org.adempiere.ad.dao.IQueryBL;
+import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.persistence.TableModelLoader;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.warehouse.WarehouseId;
-import org.compiere.model.I_AD_User;
+import org.adempiere.warehouse.api.IWarehouseDAO;
+import org.compiere.Adempiere;
+import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
 import org.compiere.model.I_C_Country;
 import org.compiere.model.I_C_Location;
-import org.compiere.model.I_C_NonBusinessDay;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_OrderLine;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_Product_Category;
 import org.compiere.model.I_M_Shipper;
 import org.compiere.model.I_M_Warehouse;
-import org.springframework.stereotype.Repository;
+import org.springframework.stereotype.Service;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
 
 /**
- * Reads the master data Connect-Transport needs (records of core tables, with their Connect-Transport columns) with one query per table
- * instead of one per row. Shipment schedules, orders, order lines, partners, partner locations, locations and products are read through
- * their owners' DAOs; warehouses, product categories, countries and shippers are read here, because their owners read out of transaction,
- * from a cache or only active records.
- * <p>
- * Repository Tables: M_Warehouse, M_Product_Category, C_Country, M_Shipper (read), AD_User (read: ship-to contacts), C_NonBusinessDay (read), CT_DepotTimeWindow (read),
- * M_Tour, M_TourVersion, M_TourVersionLine (read: the tour master of the delivery addresses)
- * Repository Cluster: CTMasterDataRepository, WarehouseRepository, WarehouseDAO, HUWarehouseDAO, ProductDAO, ShipperRepository, CiiMappingRepository, CTInvoiceEmailRepository
+ * Loads the master data Connect-Transport needs (records of core tables, with their Connect-Transport columns) with one query per table
+ * instead of one per row. It owns no table: records are read through their owners' DAOs and repositories. The {@code get…ByIds} methods for
+ * warehouses, product categories, countries and shippers read in the current transaction and include inactive records. The depot time windows
+ * come from {@link CTDepotTimeWindowRepository}.
  */
-@Repository
-public class CTMasterDataRepository
+@Service
+@RequiredArgsConstructor
+public class CTMasterDataLoader
 {
-	private final IQueryBL queryBL = Services.get(IQueryBL.class);
-	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+	@VisibleForTesting
+	public static CTMasterDataLoader newInstanceForUnitTesting()
+	{
+		Adempiere.assertUnitTestMode();
+		//noinspection DataFlowIssue
+		return SpringContextHolder.getBeanOrSupply(
+				CTMasterDataLoader.class,
+				() -> new CTMasterDataLoader(
+						CTDepotTimeWindowRepository.newInstanceForUnitTesting(),
+						ShipperRepository.newInstanceForUnitTesting()));
+	}
+
+	@NonNull private final CTDepotTimeWindowRepository depotTimeWindowRepository;
+	@NonNull private final ShipperRepository shipperRepository;
+
+	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
 	private final ILocationDAO locationDAO = Services.get(ILocationDAO.class);
 	private final IProductDAO productDAO = Services.get(IProductDAO.class);
+	private final ITourDAO tourDAO = Services.get(ITourDAO.class);
+	private final ICalendarDAO calendarDAO = Services.get(ICalendarDAO.class);
+	private final IWarehouseDAO warehouseDAO = Services.get(IWarehouseDAO.class);
+	private final ICountryDAO countryDAO = Services.get(ICountryDAO.class);
+	private final IShipperDAO shipperDAO = Services.get(IShipperDAO.class);
 
 	/** Most ids in one {@code IN (?, …)} list (bind parameter limit of the JDBC driver); the chunk size of {@link InterfaceWrapperHelper#loadByIds}. */
 	public static final int MAX_IDS_PER_QUERY = TableModelLoader.MAX_IDS_PER_QUERY;
@@ -84,7 +107,7 @@ public class CTMasterDataRepository
 	@NonNull
 	public CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> getShipmentSchedulesByIds(@NonNull final Collection<ShipmentScheduleId> ids)
 	{
-		return index(ids.isEmpty() ? ImmutableList.of() : shipmentSchedulePA.getByIds(ImmutableSet.copyOf(ids)).values(), I_M_ShipmentSchedule.class);
+		return index(ids.isEmpty() ? ImmutableList.of() : shipmentScheduleBL.getByIds(ImmutableSet.copyOf(ids)).values(), I_M_ShipmentSchedule.class);
 	}
 
 	@NonNull
@@ -127,26 +150,25 @@ public class CTMasterDataRepository
 	@NonNull
 	public CTRecordsById<WarehouseId, I_M_Warehouse> getWarehousesByIds(@NonNull final Collection<WarehouseId> ids)
 	{
-		return loadByIds(ids, I_M_Warehouse.class);
+		return getByNonNullIds(ids, warehouseDAO::getByIdsInTrxIncludingInactive, I_M_Warehouse.class);
 	}
 
 	/** In the current transaction (unlike {@code IProductDAO#getProductCategoryById}, which reads out of transaction). */
 	@NonNull
 	public CTRecordsById<ProductCategoryId, I_M_Product_Category> getProductCategoriesByIds(@NonNull final Collection<ProductCategoryId> ids)
 	{
-		return loadByIds(ids, I_M_Product_Category.class);
+		return getByNonNullIds(ids, productDAO::getProductCategoriesByIdsInTrxIncludingInactive, I_M_Product_Category.class);
 	}
 
 	/** In the current transaction, including inactive ones (unlike the cached {@code ICountryDAO#getById}). */
 	@NonNull
 	public CTRecordsById<CountryId, I_C_Country> getCountriesByIds(@NonNull final Collection<CountryId> ids)
 	{
-		return loadByIds(ids, I_C_Country.class);
+		return getByNonNullIds(ids, countryDAO::getByIdsInTrxIncludingInactive, I_C_Country.class);
 	}
 
 	/**
-	 * The e-mail of each location's ship-to contact: an active contact ({@code AD_User}) of the location ({@code C_BPartner_Location_ID}) with
-	 * {@code IsShipToContact_Default = Y} and a non-blank e-mail; the one with the lowest {@code AD_User_ID} if there are several.
+	 * The e-mail of each location's ship-to contact, see {@link IBPartnerDAO#retrieveShipToDefaultContactEMailsByLocationIds}.
 	 * <p>
 	 * Deliberately narrower than the core lookup ({@code IBPartnerBL#retrieveContactOrNull} with {@code SHIP_TO_DEFAULT}), which falls back to
 	 * the partner's default ship-to contact of another location or of no location: the e-mail goes to Connect-Transport as the contact of
@@ -158,40 +180,25 @@ public class CTMasterDataRepository
 	@NonNull
 	public ImmutableMap<BPartnerLocationId, String> getShipToContactEmails(@NonNull final Collection<BPartnerLocationId> locationIds)
 	{
-		final Map<Integer, BPartnerLocationId> locationIdsByRepoId = new LinkedHashMap<>();
-		locationIds.forEach(locationId -> locationIdsByRepoId.put(locationId.getRepoId(), locationId));
-
-		final Map<BPartnerLocationId, String> result = new LinkedHashMap<>();
-		for (final List<Integer> chunk : Iterables.partition(locationIdsByRepoId.keySet(), MAX_IDS_PER_QUERY))
-		{
-			queryBL.createQueryBuilder(I_AD_User.class)
-					.addOnlyActiveRecordsFilter()
-					.addInArrayFilter(I_AD_User.COLUMNNAME_C_BPartner_Location_ID, chunk)
-					.addEqualsFilter(I_AD_User.COLUMNNAME_IsShipToContact_Default, true)
-					.addNotNull(I_AD_User.COLUMNNAME_EMail)
-					.orderBy(I_AD_User.COLUMNNAME_AD_User_ID)
-					.create()
-					.stream(I_AD_User.class)
-					.filter(contact -> !Check.isBlank(contact.getEMail()))
-					.forEach(contact -> result.putIfAbsent(locationIdsByRepoId.get(contact.getC_BPartner_Location_ID()), contact.getEMail().trim()));
-		}
-		return ImmutableMap.copyOf(result);
+		return bpartnerDAO.retrieveShipToDefaultContactEMailsByLocationIds(ImmutableSet.copyOf(locationIds));
 	}
 
 	/** In the current transaction, including inactive ones (unlike {@code IShipperDAO#getByIds}, which reads only active ones). */
 	@NonNull
 	public CTRecordsById<ShipperId, I_M_Shipper> getShippersByIds(@NonNull final Collection<ShipperId> ids)
 	{
-		return loadByIds(ids, I_M_Shipper.class);
+		return getByNonNullIds(ids, shipperDAO::getByIdsInTrxIncludingInactive, I_M_Shipper.class);
 	}
 
-	private static <ID extends RepoIdAware, T> CTRecordsById<ID, T> loadByIds(@NonNull final Collection<ID> ids, @NonNull final Class<T> modelClass)
+	private static <ID extends RepoIdAware, T> CTRecordsById<ID, T> getByNonNullIds(
+			@NonNull final Collection<ID> ids,
+			@NonNull final Function<Set<ID>, List<T>> query,
+			@NonNull final Class<T> modelClass)
 	{
-		final ImmutableSet<Integer> repoIds = ids.stream()
+		final ImmutableSet<ID> nonNullIds = ids.stream()
 				.filter(Objects::nonNull)
-				.map(RepoIdAware::getRepoId)
 				.collect(ImmutableSet.toImmutableSet());
-		return index(repoIds.isEmpty() ? ImmutableList.of() : InterfaceWrapperHelper.loadByIds(repoIds, modelClass), modelClass);
+		return index(nonNullIds.isEmpty() ? ImmutableList.of() : query.apply(nonNullIds), modelClass);
 	}
 
 	/** For owner queries with an {@code IN} list: at most {@link #MAX_IDS_PER_QUERY} ids per query. */
@@ -215,92 +222,56 @@ public class CTMasterDataRepository
 	@NonNull
 	public ImmutableMap<WarehouseId, I_CT_DepotTimeWindow> getDepotTimeWindows(@NonNull final Collection<WarehouseId> warehouseIds, @NonNull final TourId tourId)
 	{
-		final Map<WarehouseId, I_CT_DepotTimeWindow> result = new LinkedHashMap<>();
-		for (final List<WarehouseId> warehouseIdsChunk : Iterables.partition(warehouseIds, MAX_IDS_PER_QUERY))
-		{
-			queryBL.createQueryBuilder(I_CT_DepotTimeWindow.class)
-					.addOnlyActiveRecordsFilter()
-					.addInArrayFilter(I_CT_DepotTimeWindow.COLUMNNAME_M_Warehouse_ID, warehouseIdsChunk)
-					.addEqualsFilter(I_CT_DepotTimeWindow.COLUMNNAME_M_Tour_ID, tourId)
-					.create()
-					.stream(I_CT_DepotTimeWindow.class)
-					// unique per warehouse and tour (index CT_DepotTimeWindow_Warehouse_Tour)
-					.forEach(window -> result.putIfAbsent(WarehouseId.ofRepoId(window.getM_Warehouse_ID()), window));
-		}
-		return ImmutableMap.copyOf(result);
+		return depotTimeWindowRepository.getByWarehousesAndTour(warehouseIds, tourId);
 	}
 
-	/** @return the first active Connect-Transport shipper ({@link CTShipperGateway}, lowest {@code M_Shipper_ID}), if any */
+	/** In the current transaction. @return the first active Connect-Transport shipper ({@link CTShipperGateway}, lowest {@code M_Shipper_ID}), if any */
 	@NonNull
 	public Optional<I_M_Shipper> getFirstCTShipper()
 	{
-		return Optional.ofNullable(queryBL.createQueryBuilder(I_M_Shipper.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Shipper.COLUMNNAME_ShipperGateway, CTShipperGateway.ID.toJson())
-				.orderBy(I_M_Shipper.COLUMNNAME_M_Shipper_ID)
-				.create()
-				.first(I_M_Shipper.class));
+		return shipperRepository.getActiveShipperIdsByGateway(CTShipperGateway.ID)
+				.stream()
+				.findFirst()
+				.map(shipperDAO::getByIdInTrx);
 	}
 
 	/** Reads committed data (out of transaction). */
 	@NonNull
 	public I_M_Shipper getShipperOutOfTrx(@NonNull final ShipperId shipperId)
 	{
-		return InterfaceWrapperHelper.loadOutOfTrx(shipperId, I_M_Shipper.class);
+		return shipperDAO.getById(shipperId);
 	}
 
 	/** Reads committed data (out of transaction). @return the calendars that have an active non-business day */
 	@NonNull
 	public ImmutableSet<CalendarId> getCalendarIdsWithNonBusinessDays()
 	{
-		return queryBL.createQueryBuilderOutOfTrx(I_C_NonBusinessDay.class)
-				.addOnlyActiveRecordsFilter()
-				.create()
-				.listDistinct(I_C_NonBusinessDay.COLUMNNAME_C_Calendar_ID, Integer.class)
-				.stream()
-				.map(CalendarId::ofRepoId)
-				.collect(ImmutableSet.toImmutableSet());
+		return calendarDAO.getCalendarIdsWithActiveNonBusinessDays();
 	}
 
 	/** @return the active tour version lines ({@code M_TourVersionLine}) of the given delivery addresses */
 	@NonNull
-	public List<I_M_TourVersionLine> getActiveTourVersionLinesByLocationRepoIds(@NonNull final Collection<Integer> locationRepoIds)
+	public List<I_M_TourVersionLine> getActiveTourVersionLinesByLocationIds(@NonNull final Collection<BPartnerLocationId> locationIds)
 	{
-		return listActiveIn(I_M_TourVersionLine.class, I_M_TourVersionLine.COLUMNNAME_C_BPartner_Location_ID, locationRepoIds);
+		return tourDAO.retrieveActiveTourVersionLinesByLocationIds(locationIds);
 	}
 
 	@NonNull
-	public List<I_M_TourVersion> getActiveTourVersionsByIds(@NonNull final Collection<Integer> tourVersionRepoIds)
+	public List<I_M_TourVersion> getActiveTourVersionsByIds(@NonNull final Collection<TourVersionId> tourVersionIds)
 	{
-		return listActiveIn(I_M_TourVersion.class, I_M_TourVersion.COLUMNNAME_M_TourVersion_ID, tourVersionRepoIds);
+		return tourDAO.retrieveActiveTourVersionsByIds(tourVersionIds);
 	}
 
 	/** @return all active versions of the given tours */
 	@NonNull
 	public List<I_M_TourVersion> getActiveTourVersionsByTourIds(@NonNull final Collection<TourId> tourIds)
 	{
-		return listActiveIn(I_M_TourVersion.class, I_M_TourVersion.COLUMNNAME_M_Tour_ID,
-				tourIds.stream().map(TourId::getRepoId).collect(ImmutableSet.toImmutableSet()));
+		return tourDAO.retrieveActiveTourVersionsByTourIds(tourIds);
 	}
 
 	@NonNull
 	public List<I_M_Tour> getActiveToursByIds(@NonNull final Collection<TourId> tourIds)
 	{
-		return listActiveIn(I_M_Tour.class, I_M_Tour.COLUMNNAME_M_Tour_ID,
-				tourIds.stream().map(TourId::getRepoId).collect(ImmutableSet.toImmutableSet()));
-	}
-
-	private <T> List<T> listActiveIn(final Class<T> modelClass, final String columnName, final Collection<Integer> repoIds)
-	{
-		final List<T> result = new ArrayList<>();
-		for (final List<Integer> chunk : Iterables.partition(ImmutableSet.copyOf(repoIds), MAX_IDS_PER_QUERY))
-		{
-			result.addAll(queryBL.createQueryBuilder(modelClass)
-					.addOnlyActiveRecordsFilter()
-					.addInArrayFilter(columnName, chunk)
-					.create()
-					.list(modelClass));
-		}
-		return result;
+		return tourDAO.getActiveByIds(tourIds);
 	}
 }

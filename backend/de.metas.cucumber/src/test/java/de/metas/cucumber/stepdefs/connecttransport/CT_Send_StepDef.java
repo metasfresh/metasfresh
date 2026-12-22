@@ -626,7 +626,7 @@ public class CT_Send_StepDef
 			final String what = "stop " + i + " of " + sendIdentifier + ": ";
 			row.getAsOptionalString("stopKey")
 					.map(expected -> CTStopKeyExpectation.resolve(expected, bpartnerLocationTable).orElse(null))
-					.ifPresent(expected -> softly.assertThat(stop.getStopKey()).as(what + "stopKey").isEqualTo(expected));
+					.ifPresent(expected -> softly.assertThat(stop.getStopKey().getAsString()).as(what + "stopKey").isEqualTo(expected));
 			row.getAsOptionalBigDecimal("weightKg")
 					.ifPresent(expected -> softly.assertThat(stop.getWeightKg()).as(what + "weightKg").isEqualByComparingTo(expected));
 			row.getAsOptionalBigDecimal("space")
@@ -995,7 +995,7 @@ public class CT_Send_StepDef
 				expectedStatus = IDocument.STATUS_Closed;
 				break;
 		}
-		StepDefUtil.assertThrowsWithAdMessage(() -> documentBL.processEx(order, docAction, expectedStatus), CT_LOCKED);
+		StepDefUtil.assertThrowsWithAdMessage(() -> documentBL.processEx(order, docAction, expectedStatus), DELIVERY_DATA_LOCKED);
 	}
 
 	/**
@@ -1101,7 +1101,7 @@ public class CT_Send_StepDef
 						I_M_ShipmentSchedule.Table_Name,
 						I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID + "=" + schedule.getM_ShipmentSchedule_ID(),
 						processInfo -> processInfo.addParameter(M_ShipmentSchedule_ChangeDeliveryDate.PARAM_DeliveryDate, TimeUtil.asTimestamp(LocalDate.parse(deliveryDate)))),
-				CT_LOCKED);
+				DELIVERY_DATA_LOCKED);
 
 		InterfaceWrapperHelper.refresh(schedule);
 		assertThat(schedule.getDeliveryDate_Override()).as("DeliveryDate_Override of %s", scheduleIdentifier).isEqualTo(deliveryDateOverrideBefore);
@@ -1130,7 +1130,7 @@ public class CT_Send_StepDef
 						I_C_Invoice_Candidate.Table_Name,
 						I_C_Invoice_Candidate.COLUMNNAME_C_Invoice_Candidate_ID + "=" + candidate.getC_Invoice_Candidate_ID(),
 						processInfo -> {}),
-				CT_LOCKED);
+				DELIVERY_DATA_LOCKED);
 
 		InterfaceWrapperHelper.refresh(candidate);
 		assertThat(candidate.getProcessed_Override()).as("Processed_Override of %s", invoiceCandidateIdentifier).isNotEqualTo("Y");
@@ -1177,7 +1177,7 @@ public class CT_Send_StepDef
 		InterfaceWrapperHelperUtils.set_ManualUserAction(schedule);
 		try
 		{
-			StepDefUtil.assertThrowsWithAdMessage(() -> InterfaceWrapperHelper.saveRecord(schedule), CT_LOCKED);
+			StepDefUtil.assertThrowsWithAdMessage(() -> InterfaceWrapperHelper.saveRecord(schedule), DELIVERY_DATA_LOCKED);
 		}
 		finally
 		{
@@ -1214,7 +1214,7 @@ public class CT_Send_StepDef
 	// helpers
 	// ------------------------------------------------------------------------------------------------------------
 
-	private static final AdMessageKey CT_LOCKED = AdMessageKey.of("de.metas.inoutcandidate.CTLockedByFinalSend");
+	private static final AdMessageKey DELIVERY_DATA_LOCKED = AdMessageKey.of("de.metas.inoutcandidate.DeliveryDataLocked");
 
 	private List<I_CT_Send> retrieveNewSends()
 	{

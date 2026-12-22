@@ -23,6 +23,7 @@
 package de.metas.bpartner.service;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPGroupId;
 import de.metas.bpartner.BPartnerContactId;
@@ -123,6 +124,16 @@ public interface IBPartnerDAO extends ISingletonService
 	<T extends I_C_BPartner> T retrieveOrgBPartner(Properties ctx, int orgId, Class<T> clazz, @Nullable String trxName);
 
 	Optional<UserId> getDefaultContactId(BPartnerId bpartnerId);
+
+	/**
+	 * Only contacts of the given locations count; there is no fallback to a contact of another location of the partner.
+	 *
+	 * @return by location, the trimmed e-mail of its active contact ({@code AD_User.C_BPartner_Location_ID}) with
+	 * {@code IsShipToContact_Default = Y} and a non-blank e-mail, the one with the lowest {@code AD_User_ID} if there are several;
+	 * a location without such a contact is missing
+	 */
+	@NonNull
+	ImmutableMap<BPartnerLocationId, String> retrieveShipToDefaultContactEMailsByLocationIds(@NonNull Set<BPartnerLocationId> locationIds);
 
 	Stream<UserId> getUserIdsForBpartnerLocation(BPartnerLocationId bpartnerId);
 

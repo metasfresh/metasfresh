@@ -28,6 +28,7 @@ package de.metas.location;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 
 import lombok.NonNull;
 import org.compiere.model.I_C_Country;
@@ -46,6 +47,9 @@ import de.metas.util.ISingletonService;
 public interface ICountryDAO extends ISingletonService
 {
 	I_C_Country getById(CountryId id);
+
+	/** Reads from the database in the current transaction, not from the cache of {@link #getById}. Inactive countries are returned too. */
+	List<I_C_Country> getByIdsInTrxIncludingInactive(@NonNull Set<CountryId> countryIds);
 
 	/**
 	 * retrieve custom user info

@@ -4,14 +4,13 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.i18n.AdMessageKey;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourId;
+import de.metas.tourplanning.model.TourInstanceId;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.exceptions.AdempiereException;
-import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.Nullable;
-import java.time.LocalDate;
 
 /**
  * The two manual sends of a run's tour instance:
@@ -42,6 +41,15 @@ public class CTFinalSendNow
 	public boolean isCTTourInstance(@NonNull final I_M_Tour_Instance tourInstance)
 	{
 		return getTourTypeOrNull(tourInstance) != null;
+	}
+
+	/**
+	 * @return {@code true} if the tour instance has a Connect-Transport run: it is of a run tour and has a send. "Send final now" needs one;
+	 * an instance of a run tour without a send is no run's.
+	 */
+	public boolean hasRun(@NonNull final I_M_Tour_Instance tourInstance)
+	{
+		return getRunOrNull(tourInstance) != null;
 	}
 
 	/** @return {@code true} while the run has no successful final send; afterwards only the re-upload sends again */
@@ -83,9 +91,8 @@ public class CTFinalSendNow
 		{
 			return false;
 		}
-		final CTTourType tourType = getTourTypeOrNull(tourInstance);
-		return tourType != null
-				&& !runCalendar.isDeliveryOver(TimeUtil.asLocalDate(tourInstance.getDeliveryDate()), tourType, SystemTime.asInstant());
+		final CTRun run = getRunOrNull(tourInstance);
+		return run != null && !runCalendar.isDeliveryOver(run, SystemTime.asInstant());
 	}
 
 	/**
@@ -109,20 +116,33 @@ public class CTFinalSendNow
 
 	private CTDueSend toFinalDueSend(final I_M_Tour_Instance tourInstance)
 	{
-		final CTTourType tourType = getTourTypeOrNull(tourInstance);
-		if (tourType == null)
+		final CTRun run = getRunOrNull(tourInstance);
+		if (run == null)
 		{
 			throw new AdempiereException(MSG_NotACTTourInstance);
 		}
 
-		final LocalDate runDate = TimeUtil.asLocalDate(tourInstance.getDeliveryDate()); // the tour instance is keyed by the run date
 		return CTDueSend.builder()
-				.runDate(runDate)
-				.deliveryDate(runCalendar.getDeliveryDate(runDate, tourType))
-				.tourType(tourType)
+				.runDate(run.getRunDate())
+				.deliveryDate(run.getDeliveryDate())
+				.tourType(run.getTourType())
 				.isFinal(true)
 				.slotStart(SystemTime.asInstant())
 				.build();
+	}
+
+	/**
+	 * @return the run of a Connect-Transport tour instance, read from the instance's own sends (its date is the delivery date, not the run
+	 * date); {@code null} if the instance is not of a run tour or has no send
+	 */
+	@Nullable
+	private CTRun getRunOrNull(final I_M_Tour_Instance tourInstance)
+	{
+		if (getTourTypeOrNull(tourInstance) == null)
+		{
+			return null;
+		}
+		return tourInstanceRepository.getRunOfTourInstance(TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID())).orElse(null);
 	}
 
 	@Nullable

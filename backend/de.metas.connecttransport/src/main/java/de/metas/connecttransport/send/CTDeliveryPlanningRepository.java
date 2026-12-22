@@ -17,7 +17,6 @@ import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.IQuery;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Repository;
 
@@ -35,8 +34,8 @@ import java.util.stream.Stream;
  * The Connect-Transport view of the delivery plannings ({@code M_Delivery_Planning} with its {@code CT_*} columns).
  * <p>
  * Repository Tables: M_Delivery_Planning (read, update), CT_Send_Planning (sub-query filter only), M_ShipmentSchedule (sub-query filter only)
- * Repository Cluster: CTDeliveryPlanningRepository, DeliveryPlanningRepository (it reads and writes only the Connect-Transport columns), CTSendRepository,
- * ShipmentScheduleRepository
+ * Repository Cluster: CTDeliveryPlanningRepository, DeliveryPlanningRepository, CTSendRepository, ShipmentScheduleRepository
+ * (writes only the Connect-Transport columns of M_Delivery_Planning; core does not name this downstream class by design)
  */
 @Repository
 public class CTDeliveryPlanningRepository
@@ -153,7 +152,7 @@ public class CTDeliveryPlanningRepository
 	{
 		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Status, X_M_Delivery_Planning.CT_STATUS_D)
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Status, CTPlanningStatus.DELIVERED)
 				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID, unprocessedSchedules())
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
 				.create()

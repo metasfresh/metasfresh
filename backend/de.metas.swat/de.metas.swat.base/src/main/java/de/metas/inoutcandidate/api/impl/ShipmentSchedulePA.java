@@ -250,14 +250,14 @@ public class ShipmentSchedulePA implements IShipmentSchedulePA
 	}
 
 	@Override
-	public boolean existsCTLockedShipmentScheduleForOrder(@NonNull final OrderId orderId)
+	public boolean existsDeliveryDataLockedUnprocessedScheduleForOrder(@NonNull final OrderId orderId)
 	{
 		return queryBL
 				.createQueryBuilder(I_M_ShipmentSchedule.class)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_Order_ID, orderId)
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_Processed, false)
-				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, true)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsDeliveryDataLocked, true)
 				.anyMatch();
 	}
 
@@ -292,14 +292,14 @@ public class ShipmentSchedulePA implements IShipmentSchedulePA
 	}
 
 	@Override
-	public ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull final IQueryBuilder<I_C_Invoice_Candidate> invoiceCandidates)
+	public ImmutableSet<OrderLineId> retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(@NonNull final IQueryBuilder<I_C_Invoice_Candidate> invoiceCandidates)
 	{
 		final IQuery<I_C_Invoice_Candidate> salesCandidates = invoiceCandidates.copy()
 				.addEqualsFilter(I_C_Invoice_Candidate.COLUMNNAME_IsSOTrx, true)
 				.create();
 
 		return queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
-				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, true)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsDeliveryDataLocked, true)
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_Processed, false)
 				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsClosed, false)
 				.addInSubQueryFilter(I_M_ShipmentSchedule.COLUMNNAME_C_OrderLine_ID, I_C_Invoice_Candidate.COLUMNNAME_C_OrderLine_ID, salesCandidates)
@@ -311,27 +311,27 @@ public class ShipmentSchedulePA implements IShipmentSchedulePA
 	}
 
 	@Override
-	public ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull final Set<InvoiceCandidateId> invoiceCandidateIds)
+	public ImmutableSet<OrderLineId> retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(@NonNull final Set<InvoiceCandidateId> invoiceCandidateIds)
 	{
 		if (invoiceCandidateIds.isEmpty())
 		{
 			return ImmutableSet.of();
 		}
 
-		return retrieveOrderLineIdsWithCTLockedOpenSchedule(queryBL.createQueryBuilder(I_C_Invoice_Candidate.class)
+		return retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(queryBL.createQueryBuilder(I_C_Invoice_Candidate.class)
 				.addInArrayFilter(I_C_Invoice_Candidate.COLUMNNAME_C_Invoice_Candidate_ID, invoiceCandidateIds));
 	}
 
 	@Override
-	public void assertNoneCTLocked(@NonNull final IQueryBuilder<I_M_ShipmentSchedule> selection)
+	public void assertNoneDeliveryDataLocked(@NonNull final IQueryBuilder<I_M_ShipmentSchedule> selection)
 	{
 		final boolean isAnyLocked = selection.copy()
-				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsCT_Locked, true)
+				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_IsDeliveryDataLocked, true)
 				.create()
 				.anyMatch();
 		if (isAnyLocked)
 		{
-			throw new AdempiereException(MSG_CT_LOCKED_BY_FINAL_SEND);
+			throw ShipmentScheduleDeliveryDataLockGuard.newLockedException();
 		}
 	}
 

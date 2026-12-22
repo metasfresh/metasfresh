@@ -2,7 +2,6 @@ package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
-import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.lock.api.ILock;
 import de.metas.lock.api.ILockManager;
@@ -33,7 +32,8 @@ import java.util.Optional;
  * (read through {@link CTDeliveryPlanningRepository#getPlanningsOfFile}). The sends of one upload file are linked by {@code CT_FileSend_ID}.
  * <p>
  * Repository Tables: CT_Send (read, create, update), CT_Send_Planning (read, create, delete)
- * Repository Cluster: CTSendRepository, CTDeliveryPlanningRepository (reads CT_Send_Planning to find the plannings of a send's file)
+ * Repository Cluster: CTSendRepository, CTDeliveryPlanningRepository (reads CT_Send_Planning to find the plannings of a send's file),
+ * CTTourInstanceRepository (reads CT_Send to find the run of a tour instance)
  */
 @Repository
 public class CTSendRepository
@@ -77,7 +77,7 @@ public class CTSendRepository
 		send.setCT_TourType(dueSend.getTourType().getCode());
 		send.setIsCT_Final(dueSend.isFinal());
 		send.setCT_SlotStart(Timestamp.from(dueSend.getSlotStart()));
-		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
+		send.setCT_SendStatus(CTSendStatus.PENDING.getCode());
 		send.setCT_StopCount(stopCount);
 		send.setCT_FileSend_ID(CTSendId.toRepoId(fileSendId));
 		InterfaceWrapperHelper.saveRecord(send);
@@ -164,7 +164,7 @@ public class CTSendRepository
 		return Optional.ofNullable(queryBL.createQueryBuilder(I_CT_Send.class)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_M_Tour_Instance_ID, send.getM_Tour_Instance_ID())
 				// U: the file was sent completely, Connect-Transport most probably has it
-				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_S, X_CT_Send.CT_SENDSTATUS_U)
+				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.SENT, CTSendStatus.RESULT_UNKNOWN)
 				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_Send_ID, CompareQueryFilter.Operator.LESS, send.getCT_Send_ID())
 				.orderByDescending(I_CT_Send.COLUMNNAME_CT_Send_ID)
 				.create()
@@ -183,6 +183,21 @@ public class CTSendRepository
 				.anyMatch();
 	}
 
+	/**
+	 * @return the run as its earliest {@code CT_Send} (lowest {@code CT_Send_ID}) froze it, with the delivery date of that send; empty if the
+	 * run has no send yet
+	 */
+	public Optional<CTRun> getRunIfSent(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	{
+		return Optional.ofNullable(queryBL.createQueryBuilder(I_CT_Send.class)
+						.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
+						.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
+						.orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID)
+						.create()
+						.first(I_CT_Send.class))
+				.map(CTRun::ofSend);
+	}
+
 	/** Reads committed data (out of transaction). @return {@code true} if the run has a final send that is pending or succeeded */
 	public boolean hasFinalSendPendingOrSucceeded(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
 	{
@@ -190,7 +205,7 @@ public class CTSendRepository
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
-				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_S, X_CT_Send.CT_SENDSTATUS_U, X_CT_Send.CT_SENDSTATUS_P)
+				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.SENT, CTSendStatus.RESULT_UNKNOWN, CTSendStatus.PENDING)
 				.create()
 				.anyMatch();
 	}
@@ -205,7 +220,7 @@ public class CTSendRepository
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_R)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.REJECTED)
 				.create()
 				.anyMatch();
 	}
@@ -219,7 +234,7 @@ public class CTSendRepository
 		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_M_Tour_Instance_ID, send.getM_Tour_Instance_ID())
 				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_Send_ID, CompareQueryFilter.Operator.LESS, send.getCT_Send_ID())
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_E)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.ERROR)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_ErrorMsg, errorMsg)
 				.create()
 				.anyMatch();
@@ -233,7 +248,7 @@ public class CTSendRepository
 	public ImmutableList<I_CT_Send> getUploadsWithoutResponseSince(@NonNull final Instant exportedBefore)
 	{
 		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_P)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.PENDING)
 				.addNotNull(I_CT_Send.COLUMNNAME_CT_ExportedAt)
 				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_ExportedAt, CompareQueryFilter.Operator.LESS, Timestamp.from(exportedBefore))
 				.orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID)
@@ -288,7 +303,7 @@ public class CTSendRepository
 	public boolean hasUploadAwaitingResponse(@NonNull final Instant exportedAfter)
 	{
 		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, X_CT_Send.CT_SENDSTATUS_P)
+				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.PENDING)
 				.addNotNull(I_CT_Send.COLUMNNAME_CT_ExportedAt)
 				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_ExportedAt, CompareQueryFilter.Operator.GREATER_OR_EQUAL, Timestamp.from(exportedAfter))
 				.create()

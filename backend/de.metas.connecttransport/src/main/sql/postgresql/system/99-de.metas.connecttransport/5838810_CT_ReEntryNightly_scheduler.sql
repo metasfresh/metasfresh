@@ -1,3 +1,4 @@
+-- client/org 1000000 and AD_Role_ID 540024 (the WebUI role of core migration 5456600) follow the core scheduler precedent, e.g. 5819060; the row is an inactive template
 -- Connect-Transport (CT): process CT_ReEntryNightly (nightly re-entry of open orders of past runs) and an INACTIVE AD_Scheduler (cron 02:00 every day).
 -- The scheduler stays inactive; it is activated per instance when the instance is configured.
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:

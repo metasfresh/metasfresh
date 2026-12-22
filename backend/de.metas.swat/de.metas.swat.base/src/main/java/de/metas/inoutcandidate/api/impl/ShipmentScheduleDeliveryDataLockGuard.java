@@ -1,7 +1,7 @@
 package de.metas.inoutcandidate.api.impl;
 
 import com.google.common.collect.ImmutableSet;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import lombok.NonNull;
 import lombok.experimental.UtilityClass;
@@ -9,15 +9,16 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 
 /**
- * While a shipment schedule is locked by the Connect-Transport final send ({@code IsCT_Locked = Y}), a USER must not change its
+ * While a shipment schedule has locked delivery data ({@code IsDeliveryDataLocked = Y}; set by a carrier integration once the carrier
+ * received the final data), a USER must not change its
  * delivery data: the {@link #getLockedColumns() locked columns} and closing the schedule are refused with
- * {@link IShipmentSchedulePA#MSG_CT_LOCKED_BY_FINAL_SEND}.
+ * {@link IShipmentScheduleBL#MSG_DeliveryDataLocked}.
  * <p>
  * It checks a user change. System writes (shipping the order, closing on shipment completion or for an out-of-stock notice,
  * the recompute, ...) must not call it.
  */
 @UtilityClass
-public class ShipmentScheduleCTLockGuard
+public class ShipmentScheduleDeliveryDataLockGuard
 {
 	private static final ImmutableSet<String> LOCKED_COLUMNS = ImmutableSet.of(
 			I_M_ShipmentSchedule.COLUMNNAME_QtyOrdered_Override,
@@ -45,13 +46,13 @@ public class ShipmentScheduleCTLockGuard
 	 */
 	public static void assertUserMayChange(@NonNull final I_M_ShipmentSchedule schedule)
 	{
-		if (!schedule.isCT_Locked())
+		if (!schedule.isDeliveryDataLocked())
 		{
 			return;
 		}
 
 		final boolean isLockedColumnChanged = InterfaceWrapperHelper.isValueChanged(schedule, LOCKED_COLUMNS.toArray(new String[0]));
-		// closing a processed (fully shipped) schedule changes no delivery: Connect-Transport has nothing left to plan for it
+		// closing a processed (fully shipped) schedule changes no delivery: a carrier has nothing left to plan for it
 		final boolean isClosing = schedule.isClosed() && !schedule.isProcessed() && InterfaceWrapperHelper.isValueChanged(schedule, I_M_ShipmentSchedule.COLUMNNAME_IsClosed);
 		if (isLockedColumnChanged || isClosing)
 		{
@@ -59,8 +60,8 @@ public class ShipmentScheduleCTLockGuard
 		}
 	}
 
-	private static AdempiereException newLockedException()
+	static AdempiereException newLockedException()
 	{
-		return new AdempiereException(IShipmentSchedulePA.MSG_CT_LOCKED_BY_FINAL_SEND);
+		return new AdempiereException(IShipmentScheduleBL.MSG_DeliveryDataLocked);
 	}
 }

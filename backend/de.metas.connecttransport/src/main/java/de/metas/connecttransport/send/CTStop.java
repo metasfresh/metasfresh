@@ -12,7 +12,7 @@ import java.time.LocalDate;
 @Value
 public class CTStop
 {
-	@NonNull String key;
+	@NonNull CTStopKey key;
 	@NonNull LocalDate runDate;
 	@NonNull LocalDate deliveryDate;
 	@NonNull CTTourType tourType;

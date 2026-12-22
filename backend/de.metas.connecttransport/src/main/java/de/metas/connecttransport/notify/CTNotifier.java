@@ -4,6 +4,7 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
 import de.metas.connecttransport.send.CTLateAnswer;
+import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTUploadOutcome;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
@@ -40,7 +41,8 @@ import java.util.stream.Collectors;
 /**
  * Reports Connect-Transport problems: always an {@code AD_Issue} (English text, for support), plus a translated user notification
  * ({@code AD_Message}) to every user of the role named by sysconfig {@value #SYSCONFIG_NotifyRoleId}. Without a (valid) role only the
- * {@code AD_Issue} is written and a warning logged; a notification problem never propagates to the caller.
+ * {@code AD_Issue} is written and a warning logged; a notification problem never propagates to the caller. A refused run
+ * is reported only once per run and slot ({@link #notifyRunDeliveryDateTaken}).
  */
 @Component
 @Slf4j
@@ -84,6 +86,9 @@ public class CTNotifier
 
 	/** Per endpoint name: when the last throttled notification was sent. Per JVM, in memory (accepted limit: restart resets it). */
 	private final Map<String, Instant> lastFetchFailedNotificationByEndpoint = new ConcurrentHashMap<>();
+
+	/** Run and slot of the refused runs already reported. Per JVM, in memory (accepted limit: a restart can report a slot once more). */
+	private final Set<String> notifiedRefusedSlots = ConcurrentHashMap.newKeySet();
 
 	public void notifyUploadFailed(@NonNull final I_CT_Send send)
 	{
@@ -169,6 +174,24 @@ public class CTNotifier
 	public void notifyFinalSendDeadlinePassed(@NonNull final CTDueSend run)
 	{
 		report("Connect-Transport final send of run " + describe(run) + " has not succeeded before its deadline", null, MSG_FinalSendDeadlinePassed, describe(run));
+	}
+
+	/**
+	 * The run is not sent because its delivery date already belongs to {@code otherRun}. Nothing marks its slot as handled, so it stays due
+	 * and comes here at every scheduler tick: it is reported (log, {@code AD_Issue}, notification) once per run and slot.
+	 */
+	public void notifyRunDeliveryDateTaken(@NonNull final CTRun run, @NonNull final CTRun otherRun, @NonNull final Instant slotStart)
+	{
+		final String runText = run.describe();
+		if (!notifiedRefusedSlots.add(runText + " " + slotStart))
+		{
+			return;
+		}
+		final String text = "Connect-Transport run " + runText + ": not sent, the delivery date " + run.getDeliveryDate()
+				+ " already belongs to the run of " + otherRun.getRunDate() + "; check the calendar of non-business days";
+
+		report(text, null, CTTourInstanceRepository.MSG_RunDeliveryDateTaken,
+				runText, run.getDeliveryDate().toString(), otherRun.getRunDate().toString());
 	}
 
 	public void notifyOnToursOfBothTourTypes(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
@@ -356,7 +379,7 @@ public class CTNotifier
 
 	private static String describe(final CTDueSend run)
 	{
-		return run.getRunDate() + " " + run.getTourType().getCode();
+		return run.getRun().describe();
 	}
 
 	private static String join(final Collection<String> values)

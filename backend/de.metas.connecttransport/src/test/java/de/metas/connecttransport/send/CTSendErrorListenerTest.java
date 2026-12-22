@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class CTSendErrorListenerTest
 {
 	private static final LocalDate RUN_DATE = LocalDate.of(2026, 11, 23);
+	private static final CTRun RUN = CTRun.of(RUN_DATE, CTTourType.NIGHT, RUN_DATE.plusDays(1));
 
 	private static String envelope(final int httpCode, final String responseBody)
 	{
@@ -59,7 +60,7 @@ public class CTSendErrorListenerTest
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
 		assertThat(send.getErrorMsg()).isEqualTo("HTTP 503: Service unavailable");
 		assertThat(tourInstanceOf(send).getCT_FinalSentAt()).as("not locked").isNull();
-		assertThat(finalSends.exists(RUN_DATE, CTTourType.NIGHT)).as("the existing retry applies").isFalse();
+		assertThat(finalSends.exists(RUN)).as("the existing retry applies").isFalse();
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadRejected(Mockito.any(), Mockito.any());
 	}
 
@@ -174,7 +175,7 @@ public class CTSendErrorListenerTest
 		assertThat(send.getCT_SendStatus()).as("rejected for good").isEqualTo(X_CT_Send.CT_SENDSTATUS_R);
 		assertThat(send.getErrorMsg()).isEqualTo("HTTP 400: Invalid token");
 		assertThat(tourInstanceOf(send).getCT_FinalSentAt()).as("not locked").isNull();
-		assertThat(finalSends.exists(RUN_DATE, CTTourType.NIGHT)).as("no automatic retry of a rejected final send").isTrue();
+		assertThat(finalSends.exists(RUN)).as("no automatic retry of a rejected final send").isTrue();
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadRejected(Mockito.any(), Mockito.any());
 		Mockito.verify(notifier, Mockito.never()).notifyUploadFailed(Mockito.any());
 	}
@@ -189,7 +190,7 @@ public class CTSendErrorListenerTest
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).as("counts as sent").isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
 		assertThat(tourInstanceOf(send).getCT_FinalSentAt()).as("the run is locked").isNotNull();
-		assertThat(finalSends.exists(RUN_DATE, CTTourType.NIGHT)).isTrue();
+		assertThat(finalSends.exists(RUN)).isTrue();
 		final ArgumentCaptor<CTUploadOutcome> captor = ArgumentCaptor.forClass(CTUploadOutcome.class);
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadPartlyImported(Mockito.any(), captor.capture());
 		assertThat(captor.getValue().describeFailedSteps())
@@ -209,8 +210,8 @@ public class CTSendErrorListenerTest
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_U);
 		final I_M_Tour_Instance tourInstance = tourInstanceOf(send);
 		assertThat(tourInstance.getCT_FinalSentAt()).as("locked").isNotNull();
-		assertThat(finalSends.exists(RUN_DATE, CTTourType.NIGHT)).as("no retry").isTrue();
-		assertThat(new CTTourInstanceRepository().hasInstanceWithoutFinalSend(RUN_DATE, CTTourType.NIGHT)).as("no deadline notice").isFalse();
+		assertThat(finalSends.exists(RUN)).as("no retry").isTrue();
+		assertThat(new CTTourInstanceRepository().hasInstanceWithoutFinalSend(RUN)).as("no deadline notice").isFalse();
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadResultUnknown(Mockito.any());
 		Mockito.verify(notifier, Mockito.never()).notifyUploadFailed(Mockito.any());
 	}
@@ -248,7 +249,7 @@ public class CTSendErrorListenerTest
 		finalSends = new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository());
 		listener = new CTSendErrorListener(
 				new CTSendLookup(new CTSendRepository()),
-				new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(new CTMasterDataRepository(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder()));
+				new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder()));
 	}
 
 	private static I_CT_Send newSend(final int pInstanceId, final String status)

@@ -1,5 +1,6 @@
 package de.metas.connecttransport.lock;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -9,6 +10,7 @@ import de.metas.connecttransport.reentry.CTReEntryReason;
 import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
+import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.deliveryplanning.DeliveryPlanningService;
@@ -18,7 +20,6 @@ import de.metas.i18n.TranslatableStrings;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleAllocDAO;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.IOrderDAO;
 import de.metas.order.OrderId;
@@ -28,12 +29,14 @@ import de.metas.user.api.IUserDAO;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.adempiere.ad.trx.api.DeadlockRetryPolicy;
+import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.Env;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -57,7 +60,6 @@ import java.util.Set;
  * A refusal of one schedule refuses the whole release before anything is changed. A release that changed something writes one comment on the sales order; a no-op release (everything delivered, nothing open) writes none.
  */
 @Service
-@RequiredArgsConstructor
 public class CTLockService
 {
 	public static final AdMessageKey MSG_DeliveredShipmentInDraft = AdMessageKey.of("de.metas.connecttransport.ReleaseDeliveredShipmentInDraft");
@@ -65,12 +67,12 @@ public class CTLockService
 	public static final AdMessageKey MSG_OrderNotCTRelevant = AdMessageKey.of("de.metas.connecttransport.OrderNotCTRelevant");
 	public static final AdMessageKey MSG_LockReleasedComment = AdMessageKey.of("de.metas.connecttransport.LockReleasedComment");
 
-	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
 	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 	private final IShipmentScheduleAllocDAO shipmentScheduleAllocDAO = Services.get(IShipmentScheduleAllocDAO.class);
 	private final IUserDAO userDAO = Services.get(IUserDAO.class);
 	private final IMsgBL msgBL = Services.get(IMsgBL.class);
+	private final ITrxManager trxManager = Services.get(ITrxManager.class);
 
 	@NonNull private final CTPlanningEnsurer planningEnsurer;
 	@NonNull private final DeliveryPlanningService deliveryPlanningService;
@@ -78,6 +80,38 @@ public class CTLockService
 	@NonNull private final CommentsRepository commentsRepository;
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
+	@NonNull private final DeadlockRetryPolicy deadlockRetryPolicy;
+
+	@Autowired
+	public CTLockService(
+			@NonNull final CTPlanningEnsurer planningEnsurer,
+			@NonNull final DeliveryPlanningService deliveryPlanningService,
+			@NonNull final CTReEntryService reEntryService,
+			@NonNull final CommentsRepository commentsRepository,
+			@NonNull final CTRunLock runLock,
+			@NonNull final CTDeliveryPlanningRepository planningRepository)
+	{
+		this(planningEnsurer, deliveryPlanningService, reEntryService, commentsRepository, runLock, planningRepository, DeadlockRetryPolicy.DEFAULT);
+	}
+
+	@VisibleForTesting
+	CTLockService(
+			@NonNull final CTPlanningEnsurer planningEnsurer,
+			@NonNull final DeliveryPlanningService deliveryPlanningService,
+			@NonNull final CTReEntryService reEntryService,
+			@NonNull final CommentsRepository commentsRepository,
+			@NonNull final CTRunLock runLock,
+			@NonNull final CTDeliveryPlanningRepository planningRepository,
+			@NonNull final DeadlockRetryPolicy deadlockRetryPolicy)
+	{
+		this.planningEnsurer = planningEnsurer;
+		this.deliveryPlanningService = deliveryPlanningService;
+		this.reEntryService = reEntryService;
+		this.commentsRepository = commentsRepository;
+		this.runLock = runLock;
+		this.planningRepository = planningRepository;
+		this.deadlockRetryPolicy = deadlockRetryPolicy;
+	}
 
 	/** @return {@code true} if a shipment schedule of the order was ever in a Connect-Transport file: only such an order can be released */
 	public boolean hasCTRelevantSchedule(@NonNull final OrderId orderId)
@@ -86,10 +120,20 @@ public class CTLockService
 	}
 
 	/**
+	 * Runs and commits in a transaction of its own, independently of the caller's transaction; repeated as a whole on a DB deadlock.
+	 * The caller must not hold row locks.
+	 *
 	 * @param reason free text, written to the comment on the sales order
 	 * @throws AdempiereException if a schedule of the order is refused (delivered with a draft shipment, or delivered and open with nothing shipped); nothing is changed then
 	 */
 	public void releaseByBackOffice(@NonNull final OrderId orderId, @NonNull final String reason)
+	{
+		// New transaction: a deadlock aborts the whole DB transaction, so only a transaction of its own can be run again.
+		// Removable once the process framework itself repeats a process transaction on a deadlock.
+		deadlockRetryPolicy.run(() -> trxManager.runInNewTrx(() -> releaseInTrx(orderId, reason)), orderId);
+	}
+
+	private void releaseInTrx(final OrderId orderId, final String reason)
 	{
 		final String orderDocumentNo = orderDAO.getById(orderId).getDocumentNo();
 		// decided on what is read under the locks of the plannings' runs: a send or its success that committed meanwhile is seen, and none
@@ -133,7 +177,7 @@ public class CTLockService
 	 */
 	private List<ScheduleAndPlanning> retrieveSchedulesWithPlanning(final OrderId orderId)
 	{
-		final List<I_M_ShipmentSchedule> schedules = shipmentSchedulePA.retrieveActiveByOrderId(orderId);
+		final List<I_M_ShipmentSchedule> schedules = shipmentScheduleBL.retrieveActiveByOrderId(orderId);
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> currentPlannings = planningEnsurer.getCurrentPlannings(
 				schedules.stream().map(schedule -> ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID())).collect(ImmutableList.toImmutableList()));
 
@@ -195,8 +239,8 @@ public class CTLockService
 		remainderPlanning.setCT_ReEntryFromRunDate(candidate.planning.getCT_RunDate()); // the delivered planning keeps its run date: no later send of that run carries the remainder
 		planningRepository.save(remainderPlanning);
 
-		schedule.setIsCT_Locked(false);
-		shipmentSchedulePA.save(schedule);
+		schedule.setIsDeliveryDataLocked(false);
+		shipmentScheduleBL.save(schedule);
 		return true;
 	}
 
@@ -237,7 +281,7 @@ public class CTLockService
 
 		boolean isDelivered()
 		{
-			return X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status());
+			return CTPlanningStatus.isDeliveredCode(planning.getCT_Status());
 		}
 	}
 }

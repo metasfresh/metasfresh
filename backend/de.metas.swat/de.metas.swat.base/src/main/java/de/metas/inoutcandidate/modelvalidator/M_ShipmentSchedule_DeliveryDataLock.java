@@ -1,7 +1,7 @@
 package de.metas.inoutcandidate.modelvalidator;
 
 import de.metas.inoutcandidate.api.IShipmentScheduleUpdater;
-import de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard;
+import de.metas.inoutcandidate.api.impl.ShipmentScheduleDeliveryDataLockGuard;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -11,7 +11,7 @@ import org.compiere.model.ModelValidator;
 import org.springframework.stereotype.Component;
 
 /**
- * Refuses a user's change of a shipment schedule locked by the Connect-Transport final send ({@link ShipmentScheduleCTLockGuard}),
+ * Refuses a user's change of a shipment schedule with locked delivery data ({@link ShipmentScheduleDeliveryDataLockGuard}),
  * for saves from a window ({@code ifUIAction = true}: the WebUI marks the PO as a manual user action). Non-window saves are system
  * writes or check the guard themselves.
  * <p>
@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 @Interceptor(I_M_ShipmentSchedule.class)
 @Component
 @RequiredArgsConstructor
-public class M_ShipmentSchedule_CTLock
+public class M_ShipmentSchedule_DeliveryDataLock
 {
 	@NonNull private final IShipmentScheduleUpdater shipmentScheduleUpdater;
 
@@ -40,7 +40,7 @@ public class M_ShipmentSchedule_CTLock
 			I_M_ShipmentSchedule.COLUMNNAME_IsClosed })
 	public void rejectChangesWhileLocked(final I_M_ShipmentSchedule schedule)
 	{
-		if (!schedule.isCT_Locked())
+		if (!schedule.isDeliveryDataLocked())
 		{
 			return;
 		}
@@ -51,6 +51,6 @@ public class M_ShipmentSchedule_CTLock
 			return;
 		}
 
-		ShipmentScheduleCTLockGuard.assertUserMayChange(schedule);
+		ShipmentScheduleDeliveryDataLockGuard.assertUserMayChange(schedule);
 	}
 }
