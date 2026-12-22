@@ -224,12 +224,7 @@ public class CTShipmentAttachmentService
 	/** @return true if a planning that still carries a stop key names the shipment or has its schedule on it: only then there is anything to link */
 	public boolean isShipmentOfAStop(@NonNull final I_M_InOut shipment)
 	{
-		if (!planningRepository.getKeyedByInOutId(InOutId.ofRepoId(shipment.getM_InOut_ID())).isEmpty())
-		{
-			return true;
-		}
-		final ImmutableSet<ShipmentScheduleId> scheduleIds = getScheduleIds(shipment);
-		return !scheduleIds.isEmpty() && !planningRepository.getKeyedByScheduleIds(scheduleIds).isEmpty();
+		return planningRepository.existsKeyedByInOutIdOrScheduleIds(InOutId.ofRepoId(shipment.getM_InOut_ID()), getScheduleIds(shipment));
 	}
 
 	// ------------------------------------------------------------------ shipments of a stop

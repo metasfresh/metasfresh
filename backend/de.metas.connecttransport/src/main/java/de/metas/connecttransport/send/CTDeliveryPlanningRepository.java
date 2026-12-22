@@ -14,6 +14,7 @@ import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
 import de.metas.util.Services;
 import lombok.NonNull;
+import org.adempiere.ad.dao.ICompositeQueryFilter;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.impl.UpperCaseQueryFilterModifier;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -137,6 +138,38 @@ public class CTDeliveryPlanningRepository
 					.list(I_M_Delivery_Planning.class));
 		}
 		return result.build();
+	}
+
+	/**
+	 * @return true if an active planning that still carries a stop key names the shipment or has one of the schedules. One query per chunk of schedules,
+	 * with {@code CT_StopKey IS NOT NULL} as a literal condition: the partial indexes on {@code M_InOut_ID} and {@code M_ShipmentSchedule_ID} serve it.
+	 */
+	public boolean existsKeyedByInOutIdOrScheduleIds(@NonNull final InOutId shipmentId, @NonNull final Collection<ShipmentScheduleId> shipmentScheduleIds)
+	{
+		final List<List<ShipmentScheduleId>> chunks = shipmentScheduleIds.isEmpty()
+				? ImmutableList.of(ImmutableList.<ShipmentScheduleId>of())
+				: ImmutableList.copyOf(Iterables.partition(ImmutableSet.copyOf(shipmentScheduleIds), CTMasterDataRepository.MAX_IDS_PER_QUERY));
+		for (final List<ShipmentScheduleId> chunk : chunks)
+		{
+			final ICompositeQueryFilter<I_M_Delivery_Planning> namesTheShipmentOrHasASchedule = queryBL.createCompositeQueryFilter(I_M_Delivery_Planning.class)
+					.setJoinOr()
+					.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_M_InOut_ID, shipmentId);
+			if (!chunk.isEmpty())
+			{
+				namesTheShipmentOrHasASchedule.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, chunk);
+			}
+			final boolean exists = queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+					.addOnlyActiveRecordsFilter()
+					.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+					.filter(namesTheShipmentOrHasASchedule)
+					.create()
+					.anyMatch();
+			if (exists)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** @return the current planning of the schedule: its newest active one */
