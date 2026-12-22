@@ -18,4 +18,10 @@ public interface CTEventApplier
 	 * event). A failing event ends the batch: the events before it stay applied.
 	 */
 	void applyAll(@NonNull List<JsonCTEvent> events);
+
+	/**
+	 * Applies one event without holding an {@code order_finished} back for its proof of delivery: for a result that waited for it long enough, or whose PDF
+	 * arrived. Otherwise as {@link #apply(JsonCTEvent)}.
+	 */
+	void applyWithoutWaitingForPod(@NonNull JsonCTEvent event);
 }

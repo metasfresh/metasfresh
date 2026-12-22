@@ -107,6 +107,8 @@ public class CTEventApplierImpl implements CTEventApplier
 	@NonNull private final CTNotifier notifier;
 	@NonNull private final CTTourRepository tourRepository;
 	@NonNull private final CTTourInstanceRepository tourInstanceRepository;
+	@NonNull private final CTPendingResultRepository pendingResultRepository;
+	@NonNull private final CTPodAttachments podAttachments;
 
 	@Override
 	public void apply(@NonNull final JsonCTEvent event)
@@ -115,7 +117,18 @@ public class CTEventApplierImpl implements CTEventApplier
 	}
 
 	@Override
+	public void applyWithoutWaitingForPod(@NonNull final JsonCTEvent event)
+	{
+		applyAll(ImmutableList.of(event), false);
+	}
+
+	@Override
 	public void applyAll(@NonNull final List<JsonCTEvent> events)
+	{
+		applyAll(events, true);
+	}
+
+	private void applyAll(final List<JsonCTEvent> events, final boolean waitForPod)
 	{
 		final TreeSet<String> reEnteredOrders = new TreeSet<>();
 		final Set<String> toursReportedWithoutTour = new HashSet<>();
@@ -124,7 +137,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		{
 			for (final JsonCTEvent event : events)
 			{
-				apply(event, reEnteredOrders, etaClock, toursReportedWithoutTour);
+				apply(event, reEnteredOrders, etaClock, toursReportedWithoutTour, waitForPod);
 			}
 		}
 		finally
@@ -150,7 +163,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		}
 	}
 
-	private void apply(final JsonCTEvent event, final TreeSet<String> reEnteredOrders, final CTEtaClock etaClock, final Set<String> toursReportedWithoutTour)
+	private void apply(final JsonCTEvent event, final TreeSet<String> reEnteredOrders, final CTEtaClock etaClock, final Set<String> toursReportedWithoutTour, final boolean waitForPod)
 	{
 		final String eventType = StringUtils.trimBlankToNull(event.getEventType());
 		if (!EVENT_TYPE_ORDER_FINISHED.equals(eventType) && !EVENT_TYPE_ORDER_CANCELLED.equals(eventType) && !EVENT_TYPE_TOUR_CANCELLED.equals(eventType)
@@ -205,7 +218,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			return;
 		}
 
-		trxManager.runInNewTrx(() -> apply(eventType, stopKey, keyParts, new Timestamp(event.getEventTimestamp()), resultCode, reEnteredOrders));
+		trxManager.runInNewTrx(() -> apply(event, eventType, stopKey, keyParts, new Timestamp(event.getEventTimestamp()), resultCode, reEnteredOrders, waitForPod));
 	}
 
 	/** @return the code to store, or {@code null} if the event is not applied (reported, unless it is a "no result") */
@@ -260,12 +273,14 @@ public class CTEventApplierImpl implements CTEventApplier
 	}
 
 	private void apply(
+			final JsonCTEvent event,
 			final String eventType,
 			final String stopKey,
 			final CTStopKey.Parts keyParts,
 			final Timestamp eventAt,
 			final int resultCode,
-			final TreeSet<String> reEnteredOrders)
+			final TreeSet<String> reEnteredOrders,
+			final boolean waitForPod)
 	{
 		// the lock of the run is held until the end of the transaction: no send / nightly re-entry of that run overwrites what is decided here
 		final List<I_M_Delivery_Planning> plannings = readPlanningsUnderRunLock(keyParts, stopKey);
@@ -279,11 +294,18 @@ public class CTEventApplierImpl implements CTEventApplier
 			return;
 		}
 
+		if (waitForPod && EVENT_TYPE_ORDER_FINISHED.equals(eventType) && awaitsPod(event, plannings, eventAt, resultCode))
+		{
+			// decided under the lock of the run: a PDF that arrives now waits for that lock and finds the row
+			pendingResultRepository.addIfMissing(stopKey, eventAt, CTPendingResultService.toPayload(event), event.getPdfFileName(), SystemTime.asTimestamp());
+			return;
+		}
+
 		final ImmutableList.Builder<DeliveryPlanningId> toReEnter = ImmutableList.builder();
 		final TreeSet<String> orders = new TreeSet<>();
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
-			if (planning.getCT_LastEventAt() != null && eventAt.before(planning.getCT_LastEventAt()))
+			if (isOlderThanLastEvent(planning, eventAt))
 			{
 				continue; // the row with the highest EVENT_TIMESTAMP counts
 			}
@@ -314,6 +336,17 @@ public class CTEventApplierImpl implements CTEventApplier
 			reEntryService.reset(toReEnterIds, EVENT_TYPE_TOUR_CANCELLED.equals(eventType) ? CTReEntryReason.CT_CANCELLED : CTReEntryReason.CT_FAILED);
 			reEnteredOrders.addAll(orders);
 		}
+	}
+
+	/**
+	 * A green stop whose event names a PDF waits for it, as long as the event would change a planning (an older event or the one a planning carries already
+	 * changes nothing and is not held back) and no PDF is attached to the stop.
+	 */
+	private boolean awaitsPod(final JsonCTEvent event, final List<I_M_Delivery_Planning> plannings, final Timestamp eventAt, final int resultCode)
+	{
+		return StringUtils.trimBlankToNull(event.getPdfFileName()) != null
+				&& plannings.stream().anyMatch(planning -> !isOlderThanLastEvent(planning, eventAt) && !isFinishedAlready(planning, eventAt, resultCode))
+				&& !podAttachments.hasPod(plannings);
 	}
 
 	// ------------------------------------------------------------------ tour_assigned / tour_finished
@@ -605,15 +638,25 @@ public class CTEventApplierImpl implements CTEventApplier
 
 	private void applyFinished(final I_M_Delivery_Planning planning, final Timestamp eventAt, final int resultCode)
 	{
-		if (X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status())
-				&& planning.getCT_ResultCode() == resultCode
-				&& eventAt.equals(planning.getCT_ResultAt())
-				&& eventAt.equals(planning.getCT_LastEventAt()))
+		if (isFinishedAlready(planning, eventAt, resultCode))
 		{
 			return; // the same event again
 		}
 		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
 		saveResult(planning, eventAt, resultCode);
+	}
+
+	private static boolean isOlderThanLastEvent(final I_M_Delivery_Planning planning, final Timestamp eventAt)
+	{
+		return planning.getCT_LastEventAt() != null && eventAt.before(planning.getCT_LastEventAt());
+	}
+
+	private static boolean isFinishedAlready(final I_M_Delivery_Planning planning, final Timestamp eventAt, final int resultCode)
+	{
+		return X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status())
+				&& planning.getCT_ResultCode() == resultCode
+				&& eventAt.equals(planning.getCT_ResultAt())
+				&& eventAt.equals(planning.getCT_LastEventAt());
 	}
 
 	private void applyCancelled(final I_M_Delivery_Planning planning, final Timestamp eventAt, final int resultCode)
