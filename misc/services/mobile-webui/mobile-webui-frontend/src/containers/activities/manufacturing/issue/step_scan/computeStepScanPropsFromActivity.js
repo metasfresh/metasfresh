@@ -28,7 +28,8 @@ export const computeStepScanPropsFromActivity = ({ activity, lineId, stepId, isP
   // A weightable line (kg) can be issued from an HU stocked in pieces, e.g. wheels. The operator enters pieces then,
   // so nothing is weighed and no line-level quantity (kg) may be mixed into the quantities of the step.
   const isQtyEnteredInLineUom = uom === lineUom;
-  const isIssuedQtyStillOnScale = isWeightable && isProcessedQtyStillOnScale && isQtyEnteredInLineUom;
+  const isWeighed = isWeightable && isQtyEnteredInLineUom;
+  const isIssuedQtyStillOnScale = isWeighed && isProcessedQtyStillOnScale;
 
   const qtyToIssueMax = isIssuedQtyStillOnScale
     ? Math.max(lineQtyToIssueMax, 0)
@@ -41,10 +42,9 @@ export const computeStepScanPropsFromActivity = ({ activity, lineId, stepId, isP
   // When the qty is weighed, all terms share the line UOM. Otherwise the target is capped purely in the stocking UOM:
   // stepQtyToIssue and qtyToIssueMax are both in the stocking UOM, while lineQtyToIssueRemaining is in the (different)
   // BOM line UOM — mixing it in would wrongly cap the target (e.g. undo the round-up to a whole stocking unit).
-  const qtyToIssueTarget =
-    isWeightable && isQtyEnteredInLineUom
-      ? Math.min(stepQtyToIssue, lineQtyToIssueRemaining, qtyToIssueMax, qtyHUCapacity)
-      : Math.min(stepQtyToIssue, qtyToIssueMax, qtyHUCapacity);
+  const qtyToIssueTarget = isWeighed
+    ? Math.min(stepQtyToIssue, lineQtyToIssueRemaining, qtyToIssueMax, qtyHUCapacity)
+    : Math.min(stepQtyToIssue, qtyToIssueMax, qtyHUCapacity);
 
   console.log('RawMaterialIssueStepScanScreen.getPropsFromState', {
     qtyToIssueTarget,
@@ -69,7 +69,7 @@ export const computeStepScanPropsFromActivity = ({ activity, lineId, stepId, isP
     qtyToIssueTarget,
     qtyToIssueMax,
     qtyHUCapacity,
-    notIssuableMessageKey: getNotIssuableMessageKey(line),
+    notIssuableMessageKey: getNotIssuableMessageKey({ step, line, lineQtyToIssueRemaining }),
     lineQtyToIssue,
     lineQtyToIssueTolerance,
     lineQtyToIssueRemaining,
@@ -86,14 +86,17 @@ export const computeStepScanPropsFromActivity = ({ activity, lineId, stepId, isP
     // pallet's primary LU step). See JsonRawMaterialsIssueLineStep#isAllowEmptying (wire key
     // `allowEmptying`).
     qtyRejectedReasons: getQtyRejectedReasonsForStep(activity, step),
-    scaleDevice: isWeightable ? getScaleDeviceFromActivity(activity) : null,
-    scaleTolerance: isWeightable ? step.scaleTolerance : null,
+    scaleDevice: isWeighed ? getScaleDeviceFromActivity(activity) : null,
+    scaleTolerance: isWeighed ? step.scaleTolerance : null,
   };
 };
 
-const getNotIssuableMessageKey = (line) => {
-  if (line.nothingLeftInVariantGroup) {
-    return 'activities.manufacturing.nothingLeftToIssue';
+const getNotIssuableMessageKey = ({ step, line, lineQtyToIssueRemaining }) => {
+  if (step.blockedByTolerance) {
+    return 'activities.manufacturing.notAllowedByTolerance';
   }
-  return line.notAllowedByTolerance ? 'activities.manufacturing.notAllowedByTolerance' : undefined;
+  // within the tolerance of its main line, a variant group is fulfilled although something is still left
+  return line.isVariantGroupFulfilled && lineQtyToIssueRemaining <= 0
+    ? 'activities.manufacturing.nothingLeftToIssue'
+    : undefined;
 };

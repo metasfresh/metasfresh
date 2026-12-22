@@ -22,14 +22,18 @@ import de.metas.manufacturing.job.service.commands.receive.ReceiveGoodsCommand;
 import de.metas.manufacturing.workflows_api.activity_handlers.receive.json.JsonNewTUTarget;
 import de.metas.manufacturing.workflows_api.activity_handlers.receive.json.JsonTUReceivingTarget;
 import de.metas.manufacturing.workflows_api.rest_api.json.JsonManufacturingOrderEvent;
+import de.metas.material.planning.pporder.IPPOrderBOMBL;
 import de.metas.material.planning.pporder.PPAlwaysAvailableToUser;
 import de.metas.material.planning.pporder.PPRoutingActivityType;
 import de.metas.organization.ClientAndOrgId;
+import de.metas.product.IssuingToleranceSpec;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
+import de.metas.uom.CreateUOMConversionRequest;
 import de.metas.uom.UomId;
 import de.metas.user.UserId;
 import de.metas.util.Services;
+import de.metas.util.lang.Percent;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.ad.trx.api.OnTrxMissingPolicy;
@@ -842,6 +846,99 @@ class ManufacturingJobServiceTest
 							.newTU(JsonNewTUTarget.builder().tuPIItemProductId(HUPIItemProductId.ofRepoId(1000)).build())
 							.build())
 					.build();
+		}
+	}
+
+	/** Component 12 kg and a Variant without quantity, which may replace it; 1 Stk = 6 kg. */
+	@Nested
+	class computeOnTheFlyQtyToIssue
+	{
+		private I_C_UOM uomKg;
+		private I_C_UOM uomStk;
+		private final List<I_PP_Order_BOMLine> bomLines = new ArrayList<>();
+
+		@BeforeEach
+		void beforeEach()
+		{
+			uomKg = BusinessTestHelper.createUOM("Kg", 3);
+			uomStk = BusinessTestHelper.createUOM("Stk", 0);
+			bomLines.clear();
+		}
+
+		@Test
+		void variantTakesOverWhatTheComponentNeeds_inWholePieces()
+		{
+			bomLine(BOMComponentType.Component, "12", "1", null);
+			final I_PP_Order_BOMLine variant = bomLine(BOMComponentType.Variant, "0", "0", null);
+
+			// 11 kg are 1.83 Stk
+			Assertions.assertThat(compute(variant, "5")).isEqualByComparingTo("2");
+			Assertions.assertThat(compute(variant, "1")).isEqualByComparingTo("1");
+		}
+
+		@Test
+		void nothingLeft_isRefused()
+		{
+			final I_PP_Order_BOMLine component = bomLine(BOMComponentType.Component, "12", "0", null);
+			final I_PP_Order_BOMLine variant = bomLine(BOMComponentType.Variant, "0", "12", null);
+
+			assertRefused(component, "de.metas.manufacturing.NothingLeftToIssue");
+			assertRefused(variant, "de.metas.manufacturing.NothingLeftToIssue");
+		}
+
+		/** 0 kg + 5 % = 0 kg */
+		@Test
+		void percentToleranceOfTheVariant_isRefusedWithTheToleranceAsReason()
+		{
+			bomLine(BOMComponentType.Component, "12", "0", null);
+			assertRefused(bomLine(BOMComponentType.Variant, "0", "0", IssuingToleranceSpec.ofPercent(Percent.of(5))), "CannotIssueMoreThan");
+		}
+
+		@Test
+		void qtyToleranceOfTheVariantSmallerThanOnePiece_isRefusedWithTheToleranceAsReason()
+		{
+			bomLine(BOMComponentType.Component, "12", "0", null);
+			assertRefused(bomLine(BOMComponentType.Variant, "0", "0", IssuingToleranceSpec.ofQuantity(Quantity.of("0.5", uomKg))), "CannotIssueMoreThan");
+		}
+
+		private void assertRefused(final I_PP_Order_BOMLine bomLine, final String expectedErrorCode)
+		{
+			Assertions.assertThatThrownBy(() -> compute(bomLine, "5"))
+					.isInstanceOf(AdempiereException.class)
+					.hasMessageContaining(expectedErrorCode);
+		}
+
+		private BigDecimal compute(final I_PP_Order_BOMLine bomLine, final String huQtyStk)
+		{
+			return manufacturingJobService.computeOnTheFlyQtyToIssue(bomLine, bomLines, Quantity.of(huQtyStk, uomStk)).toBigDecimal();
+		}
+
+		private I_PP_Order_BOMLine bomLine(
+				final BOMComponentType componentType,
+				final String qtyRequired,
+				final String qtyIssued,
+				@Nullable final IssuingToleranceSpec toleranceSpec)
+		{
+			final ProductId productId = BusinessTestHelper.createProductId(componentType.name(), uomStk);
+			BusinessTestHelper.createUOMConversion(CreateUOMConversionRequest.builder()
+					.productId(productId)
+					.fromUomId(UomId.ofRepoId(uomStk.getC_UOM_ID()))
+					.toUomId(UomId.ofRepoId(uomKg.getC_UOM_ID()))
+					.fromToMultiplier(new BigDecimal("6"))
+					.build());
+
+			final I_PP_Order_BOMLine bomLine = InterfaceWrapperHelper.newInstance(I_PP_Order_BOMLine.class);
+			bomLine.setComponentType(componentType.getCode());
+			bomLine.setVariantGroup("01");
+			bomLine.setM_Product_ID(productId.getRepoId());
+			bomLine.setC_UOM_ID(uomKg.getC_UOM_ID());
+			bomLine.setQtyRequiered(new BigDecimal(qtyRequired));
+			bomLine.setQtyDelivered(new BigDecimal(qtyIssued));
+			bomLine.setQtyDeliveredActual(new BigDecimal(qtyIssued));
+			Services.get(IPPOrderBOMBL.class).updateIssuingToleranceSpec(bomLine, toleranceSpec);
+			InterfaceWrapperHelper.saveRecord(bomLine);
+			bomLines.add(bomLine);
+			return bomLine;
 		}
 	}
 }

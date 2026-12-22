@@ -33,7 +33,7 @@ const updateLineFromSteps = ({ draftLine }) => {
 };
 
 const computeLineStatus = ({ draftLine }) => {
-  if (draftLine.nothingLeftInVariantGroup) {
+  if (draftLine.isVariantGroupFulfilled) {
     return CompleteStatus.COMPLETED;
   }
   if (!draftLine.qtyIssued) {
@@ -103,8 +103,7 @@ export const normalizeLines = (lines) => {
       readOnly: line.readOnly ?? false,
       qtyToIssue: line.qtyToIssue,
       qtyIssued: line.qtyIssued,
-      nothingLeftInVariantGroup: !!line.nothingLeftInVariantGroup,
-      notAllowedByTolerance: !!line.notAllowedByTolerance,
+      isVariantGroupFulfilled: !!line.variantGroupFulfilled,
       qtyToIssueMin: line.qtyToIssueMin,
       qtyToIssueMax: line.qtyToIssueMax,
       qtyToIssueTolerance: line.qtyToIssueTolerance,

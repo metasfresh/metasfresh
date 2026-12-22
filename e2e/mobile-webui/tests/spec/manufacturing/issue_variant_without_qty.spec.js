@@ -25,7 +25,7 @@ const setAllureMetadata = ({ severity }) => {
     allure.severity(severity);
 };
 
-const createMasterdata = async ({ isAllowIssuingAnyHU, mainProduct, variantProduct, variantBOMLine, qtyRequiredKg, handlingUnits }) => {
+const createMasterdata = async ({ isAllowIssuingAnyHU, mainProduct, mainBOMLine, variantProduct, variantBOMLine, qtyRequiredKg, handlingUnits }) => {
     return await Backend.createMasterdata({
         language: 'en_US',
         request: {
@@ -41,7 +41,7 @@ const createMasterdata = async ({ isAllowIssuingAnyHU, mainProduct, variantProdu
                 FG: {
                     bom: {
                         lines: [
-                            { product: 'MAIN', qty: qtyRequiredKg, uom: 'KGM', componentType: 'Component', variantGroup: '01' },
+                            { product: 'MAIN', qty: qtyRequiredKg, uom: 'KGM', componentType: 'Component', variantGroup: '01', ...mainBOMLine },
                             { product: 'VARIANT', qty: 0, uom: 'KGM', componentType: 'Variant', variantGroup: '01', ...variantBOMLine },
                         ],
                     },
@@ -213,6 +213,55 @@ test.describe('Issue on a Variant line without quantity', () => {
         await ManufacturingJobScreen.issueRawProduct({ index: MAIN_LINE, qrCode: masterdata.handlingUnits.MAIN_HU.qrCode, expectQtyEntered: '4' });
         await ManufacturingJobScreen.issueRawProduct({ index: VARIANT_LINE, qrCode: masterdata.handlingUnits.VARIANT_HU.qrCode, expectQtyEntered: '6' });
         await ManufacturingJobScreen.expectIssueButton({ index: VARIANT_LINE, qtyIssued: '6 kg' });
+    });
+
+    // noinspection JSUnusedLocalSymbols
+    test('Any HU allowed, the main line is issued within its tolerance: the variant line is completed too, but may still take the rest', async ({ page }) => {
+        setAllureMetadata({ severity: 'normal' });
+
+        const masterdata = await createMasterdata({
+            isAllowIssuingAnyHU: true,
+            mainProduct: { uom: 'KGM' },
+            mainBOMLine: { issuingTolerancePerc: 5 },
+            variantProduct: { uom: 'KGM' },
+            qtyRequiredKg: 10,
+            handlingUnits: {
+                MAIN_HU: { product: 'MAIN', warehouse: 'wh', qty: 9.6 },
+                VARIANT_HU: { product: 'VARIANT', warehouse: 'wh', qty: 8 },
+            },
+        });
+        await startJob(masterdata);
+
+        await ManufacturingJobScreen.issueRawProduct({ index: MAIN_LINE, qrCode: masterdata.handlingUnits.MAIN_HU.qrCode, expectQtyEntered: '9.6' });
+        await ManufacturingJobScreen.expectIssueButton({ index: MAIN_LINE, qtyIssued: '9.6 kg', indicatorColor: 'green' });
+        await ManufacturingJobScreen.expectIssueButton({ index: VARIANT_LINE, qtyToIssue: '0.4 kg', qtyIssued: '0 kg', indicatorColor: 'green' });
+
+        await ManufacturingJobScreen.issueRawProduct({ index: VARIANT_LINE, qrCode: masterdata.handlingUnits.VARIANT_HU.qrCode, expectQtyEntered: '0.4' });
+        await ManufacturingJobScreen.expectIssueButton({ index: VARIANT_LINE, qtyIssued: '0.4 kg', indicatorColor: 'green' });
+    });
+
+    // noinspection JSUnusedLocalSymbols
+    test('Only planned HUs allowed, variant line with an issuing tolerance: refused before the quantity dialog opens', async ({ page }) => {
+        setAllureMetadata({ severity: 'normal' });
+
+        const masterdata = await createMasterdata({
+            isAllowIssuingAnyHU: false,
+            mainProduct: WHEEL,
+            variantProduct: WHEEL,
+            variantBOMLine: { issuingTolerancePerc: 5 },
+            qtyRequiredKg: 12,
+            handlingUnits: {
+                MAIN_STACK: { product: 'MAIN', warehouse: 'wh', qty: 2, weightNet: 12 },
+                VARIANT_WHEEL: { product: 'VARIANT', warehouse: 'wh', qty: 1, weightNet: 5.88 },
+            },
+        });
+        await startJob(masterdata);
+
+        await expectScanRefused({
+            index: VARIANT_LINE,
+            qrCode: masterdata.handlingUnits.VARIANT_WHEEL.qrCode,
+            expectedMessage: 'The issuing tolerance of this line does not allow any quantity',
+        });
     });
 
     // The plan made at the job start offers the variant's HUs as alternatives without a suggested quantity, in the unit of the HU:

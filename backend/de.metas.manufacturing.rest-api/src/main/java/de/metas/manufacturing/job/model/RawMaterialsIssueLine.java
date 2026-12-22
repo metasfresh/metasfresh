@@ -6,6 +6,8 @@ import de.metas.handlingunits.pporder.api.issue_schedule.PPOrderIssueScheduleId;
 import de.metas.i18n.ITranslatableString;
 import de.metas.i18n.TranslatableStringBuilder;
 import de.metas.i18n.TranslatableStrings;
+import de.metas.material.planning.pporder.BOMLineQtyToIssue;
+import de.metas.material.planning.pporder.UnroundedQtyConverter;
 import de.metas.product.IssuingToleranceSpec;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
@@ -22,6 +24,7 @@ import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.PPOrderBOMLineId;
 
 import javax.annotation.Nullable;
+import java.math.RoundingMode;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
@@ -36,10 +39,10 @@ public class RawMaterialsIssueLine
 	boolean isWeightable;
 	@NonNull BOMComponentIssueMethod issueMethod;
 	@NonNull Quantity qtyToIssue;
-	/** The line shares the quantity of its variant group and nothing of it is left for this line, no matter on which line of the group it was issued. */
-	boolean nothingLeftInVariantGroup;
-	/** Something is left in the variant group, but the issuing tolerance of this line does not allow to issue it here. */
-	boolean notAllowedByTolerance;
+	/** See {@link BOMLineQtyToIssue#isVariantGroupFulfilled()}. */
+	boolean isVariantGroupFulfilled;
+	/** See {@link BOMLineQtyToIssue#getQtyMaxByTolerance()}. */
+	@Nullable Quantity qtyMaxByTolerance;
 	@Nullable IssuingToleranceSpec issuingToleranceSpec;
 	@NonNull ImmutableList<RawMaterialsIssueStep> steps;
 
@@ -61,8 +64,8 @@ public class RawMaterialsIssueLine
 			final boolean isWeightable,
 			@Nullable BOMComponentIssueMethod issueMethod,
 			@NonNull final Quantity qtyToIssue,
-			final boolean nothingLeftInVariantGroup,
-			final boolean notAllowedByTolerance,
+			final boolean isVariantGroupFulfilled,
+			@Nullable final Quantity qtyMaxByTolerance,
 			@Nullable final IssuingToleranceSpec issuingToleranceSpec,
 			@NonNull final ImmutableList<RawMaterialsIssueStep> steps,
 			@NonNull final IUOMConversionBL uomConversionBL,
@@ -75,8 +78,8 @@ public class RawMaterialsIssueLine
 		this.isWeightable = isWeightable;
 		this.issueMethod = issueMethod != null ? issueMethod : BOMComponentIssueMethod.Issue;
 		this.qtyToIssue = qtyToIssue;
-		this.nothingLeftInVariantGroup = nothingLeftInVariantGroup;
-		this.notAllowedByTolerance = notAllowedByTolerance;
+		this.isVariantGroupFulfilled = isVariantGroupFulfilled;
+		this.qtyMaxByTolerance = qtyMaxByTolerance;
 		this.issuingToleranceSpec = issuingToleranceSpec;
 		this.steps = steps;
 		this.uomConversionBL = uomConversionBL;
@@ -84,7 +87,7 @@ public class RawMaterialsIssueLine
 		this.qtyIssued = computeQtyIssued(this.steps, this.productId, this.qtyToIssue.getUomId(), this.uomConversionBL)
 				.orElseGet(qtyToIssue::toZero);
 		this.seqNo = seqNo;
-		this.status = computeStatus(this.qtyToIssue, this.nothingLeftInVariantGroup, this.qtyIssued, this.steps);
+		this.status = computeStatus(this.qtyToIssue, this.isVariantGroupFulfilled, this.qtyIssued, this.steps);
 	}
 
 	/**
@@ -109,11 +112,11 @@ public class RawMaterialsIssueLine
 
 	private static WFActivityStatus computeStatus(
 			final @NonNull Quantity qtyToIssue,
-			final boolean nothingLeftInVariantGroup,
+			final boolean isVariantGroupFulfilled,
 			final @NonNull Quantity qtyIssued,
 			final @NonNull ImmutableList<RawMaterialsIssueStep> steps)
 	{
-		if (nothingLeftInVariantGroup)
+		if (isVariantGroupFulfilled)
 		{
 			return WFActivityStatus.COMPLETED;
 		}
@@ -200,7 +203,30 @@ public class RawMaterialsIssueLine
 	{
 		final Quantity maxToIssue = getQtyToIssueMax().orElse(qtyToIssue); // BOM line UOM, incl. issuing tolerance
 		final Quantity remaining = maxToIssue.subtract(qtyIssued).toZeroIfNegative();
-		return uomConversionBL.convertQuantityTo(remaining, productId, targetUomId);
+		final Quantity remainingInTargetUOM = uomConversionBL.convertQuantityTo(remaining, productId, targetUomId);
+		return qtyMaxByTolerance != null
+				? remainingInTargetUOM.min(getRemainingQtyByToleranceInUOM(qtyMaxByTolerance, targetUomId))
+				: remainingInTargetUOM;
+	}
+
+	/** Rounded down: one piece of 6 kg is already more than a tolerance of 0.5 kg. */
+	private Quantity getRemainingQtyByToleranceInUOM(@NonNull final Quantity qtyMaxByTolerance, @NonNull final UomId targetUomId)
+	{
+		final Quantity remaining = qtyMaxByTolerance.subtract(qtyIssued).toZeroIfNegative();
+		return UnroundedQtyConverter.roundToUOMPrecision(
+				new UnroundedQtyConverter(uomConversionBL).convert(remaining, productId, targetUomId),
+				RoundingMode.DOWN);
+	}
+
+	/**
+	 * @return true if the variant group still needs something, but the issuing tolerance of this line does not even allow
+	 * the smallest quantity in the given UOM, e.g. a whole piece
+	 */
+	public boolean isBlockedByTolerance(@NonNull final UomId targetUomId)
+	{
+		return qtyMaxByTolerance != null
+				&& (!isVariantGroupFulfilled || getQtyLeftToIssue().signum() > 0)
+				&& getRemainingQtyToIssueMaxInUOM(targetUomId).signum() <= 0;
 	}
 
 	public boolean isAllowManualIssue()

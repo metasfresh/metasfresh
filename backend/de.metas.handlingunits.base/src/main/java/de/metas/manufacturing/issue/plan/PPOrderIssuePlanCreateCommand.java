@@ -16,6 +16,7 @@ import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.uom.IUOMConversionBL;
 import de.metas.util.Services;
+import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.NonNull;
 import org.adempiere.exceptions.AdempiereException;
@@ -118,13 +119,15 @@ public class PPOrderIssuePlanCreateCommand
 		final boolean isAlternativesInHuUom = bomComponentType.isVariant() && lineQtys.getQtyRequired().isZero();
 		final ArrayList<PPOrderIssuePlanStep> planSteps = new ArrayList<>();
 
-		final Quantity allocatedQty = createAndCollectSteps(orderBOMLineId,
-				productId,
-				targetQty,
-				pickFromLocatorId,
-				planSteps,
-				true,
-				isAlternativesInHuUom);
+		final Quantity allocatedQty = prepareCreateAndCollectSteps()
+				.orderBOMLineId(orderBOMLineId)
+				.productId(productId)
+				.targetQty(targetQty)
+				.pickFromLocatorId(pickFromLocatorId)
+				.planSteps(planSteps)
+				.isCreateStepsForIncludedTUs(true)
+				.isAlternativesInHuUom(isAlternativesInHuUom)
+				.build();
 
 		Quantity qtyToAllocate = targetQty.subtract(allocatedQty);
 
@@ -137,13 +140,15 @@ public class PPOrderIssuePlanCreateCommand
 
 			for (final LocatorId locatorId : theOtherLocatorsInWarehouse)
 			{
-				final Quantity additionalAllocatedQty = createAndCollectSteps(orderBOMLineId,
-						productId,
-						qtyToAllocate,
-						locatorId,
-						planSteps,
-						false,
-						isAlternativesInHuUom);
+				final Quantity additionalAllocatedQty = prepareCreateAndCollectSteps()
+						.orderBOMLineId(orderBOMLineId)
+						.productId(productId)
+						.targetQty(qtyToAllocate)
+						.pickFromLocatorId(locatorId)
+						.planSteps(planSteps)
+						.isCreateStepsForIncludedTUs(false)
+						.isAlternativesInHuUom(isAlternativesInHuUom)
+						.build();
 
 				qtyToAllocate = qtyToAllocate.subtract(additionalAllocatedQty);
 
@@ -170,13 +175,14 @@ public class PPOrderIssuePlanCreateCommand
 	}
 
 	@NonNull
+	@Builder(builderMethodName = "prepareCreateAndCollectSteps", builderClassName = "CreateAndCollectStepsBuilder", access = AccessLevel.PRIVATE)
 	private Quantity createAndCollectSteps(
 			@NonNull final PPOrderBOMLineId orderBOMLineId,
 			@NonNull final ProductId productId,
 			@NonNull final Quantity targetQty,
 			@NonNull final LocatorId pickFromLocatorId,
 			@NonNull final ArrayList<PPOrderIssuePlanStep> planSteps,
-			final boolean createStepsForIncludedTUs,
+			final boolean isCreateStepsForIncludedTUs,
 			final boolean isAlternativesInHuUom)
 	{
 		Quantity allocatedQty = targetQty.toZero();
@@ -249,7 +255,7 @@ public class PPOrderIssuePlanCreateCommand
 				planSteps.add(planStep);
 			}
 
-			if (createStepsForIncludedTUs)
+			if (isCreateStepsForIncludedTUs)
 			{
 				streamIncludedTUs(allocableHU)
 						.map(tu -> PPOrderIssuePlanStep.builder()

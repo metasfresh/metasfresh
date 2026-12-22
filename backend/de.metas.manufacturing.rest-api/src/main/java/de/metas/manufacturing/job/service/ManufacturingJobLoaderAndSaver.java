@@ -222,7 +222,7 @@ public class ManufacturingJobLoaderAndSaver
 		final PPOrderId ppOrderId = PPOrderId.ofRepoId(orderBOMLine.getPP_Order_ID());
 		final PPOrderBOMLineId ppOrderBOMLineId = PPOrderBOMLineId.ofRepoId(orderBOMLine.getPP_Order_BOMLine_ID());
 		final ProductId productId = ProductId.ofRepoId(orderBOMLine.getM_Product_ID());
-		final BOMLineQtyToIssue qtyToIssue = supportingServices.getQtyToIssue(orderBOMLine, getBOMLines(ppOrderId));
+		final BOMLineQtyToIssue qtyToIssue = supportingServices.getTotalQtyToIssue(orderBOMLine, getBOMLines(ppOrderId));
 		final boolean isWeightable = !orderBOMLine.isManualQtyInput() && qtyToIssue.getQty().isWeightable();
 
 		return RawMaterialsIssueLine.builder()
@@ -235,8 +235,8 @@ public class ManufacturingJobLoaderAndSaver
 				.issueMethod(BOMComponentIssueMethod.ofNullableCode(orderBOMLine.getIssueMethod()))
 				.qtyToIssue(qtyToIssue.getQty())
 				.issuingToleranceSpec(qtyToIssue.getToleranceSpec())
-				.nothingLeftInVariantGroup(qtyToIssue.isNothingLeftInVariantGroup())
-				.notAllowedByTolerance(qtyToIssue.isNotAllowedByTolerance())
+				.isVariantGroupFulfilled(qtyToIssue.isVariantGroupFulfilled())
+				.qtyMaxByTolerance(qtyToIssue.getQtyMaxByTolerance())
 				.steps(getIssueSchedules(ppOrderId)
 						.get(ppOrderBOMLineId)
 						.stream()

@@ -88,15 +88,15 @@ class BOMLineQtyToIssueCalculatorTest
 			assertQtyToIssue(variant, "3", uomStk);
 		}
 
-		/** The quantity of a variant is an alternative to the main line's quantity, so it does not raise the demand of the group. */
+		/** A variant with its own quantity is planned in addition: neither its quantity nor its issues count for the group, as on the main line. */
 		@Test
-		void siblingVariantWithQty_doesNotRaiseTheDemand()
+		void siblingVariantWithQty_isNotPartOfTheGroup()
 		{
 			line(BOMComponentType.Component, "01", "10", "0", uomKg);
 			line(BOMComponentType.Variant, "01", "7", "2", uomKg);
 			final I_PP_Order_BOMLine variant = line(BOMComponentType.Variant, "01", "0", "0", uomKg);
 
-			assertQtyToIssue(variant, "8", uomKg);
+			assertQtyToIssue(variant, "10", uomKg);
 		}
 
 		@Test
@@ -117,6 +117,30 @@ class BOMLineQtyToIssueCalculatorTest
 			final I_PP_Order_BOMLine variant = line(BOMComponentType.Variant, "01", "0", "0", uomKg);
 
 			assertQtyToIssue(variant, "12", uomKg);
+		}
+
+		/** 20 kg + 10 kg of the main products, 6 kg per Stk, are 5 Stk and not 4 Stk + 2 Stk. */
+		@Test
+		void severalMainLinesInAnotherUOM_onlyTheSumIsRoundedUp()
+		{
+			conversionStkToKg(line(BOMComponentType.Component, "01", "20", "0", uomKg), "6");
+			conversionStkToKg(line(BOMComponentType.Component, "01", "10", "0", uomKg), "6");
+			final I_PP_Order_BOMLine variant = line(BOMComponentType.Variant, "01", "0", "0", uomStk);
+
+			assertQtyToIssue(variant, "5", uomStk);
+		}
+
+		/** 5 kg + 5 kg + 10 kg of the main products, 3 kg per Stk, less 20 kg of the other variant: no piece may remain because of a periodic number. */
+		@Test
+		void piecesAreExact_whenEverythingIsIssued()
+		{
+			conversionStkToKg(line(BOMComponentType.Component, "01", "5", "0", uomKg), "3");
+			conversionStkToKg(line(BOMComponentType.Component, "01", "5", "0", uomKg), "3");
+			conversionStkToKg(line(BOMComponentType.Component, "01", "10", "0", uomKg), "3");
+			conversionStkToKg(line(BOMComponentType.Variant, "01", "0", "20", uomKg), "3");
+			final I_PP_Order_BOMLine variant = line(BOMComponentType.Variant, "01", "0", "0", uomStk);
+
+			assertQtyToIssue(variant, "0", uomStk);
 		}
 
 		@Test
@@ -147,7 +171,8 @@ class BOMLineQtyToIssueCalculatorTest
 
 			assertQtyToIssue(variant, "0", uomKg);
 			assertThat(getQtyToIssue(variant).getToleranceSpec()).isNull();
-			assertThat(getQtyToIssue(variant).isNotAllowedByTolerance()).isTrue();
+			assertThat(getQtyToIssue(variant).getQtyMaxByTolerance()).isEqualByComparingTo(Quantity.of("0", uomKg));
+			assertThat(getQtyToIssue(variant).isVariantGroupFulfilled()).isFalse();
 		}
 
 		/** 0 kg + 0.5 kg */
@@ -159,7 +184,7 @@ class BOMLineQtyToIssueCalculatorTest
 
 			assertQtyToIssue(variant, "0.5", uomKg);
 			assertThat(getQtyToIssue(variant).getToleranceSpec()).isNull();
-			assertThat(getQtyToIssue(variant).isNotAllowedByTolerance()).isFalse();
+			assertThat(getQtyToIssue(variant).getQtyMaxByTolerance()).isEqualByComparingTo(Quantity.of("0.5", uomKg));
 		}
 	}
 
@@ -247,6 +272,16 @@ class BOMLineQtyToIssueCalculatorTest
 			assertQtyToIssue(main, "1", uomStk);
 		}
 
+		/** 7 kg of the variant, 6 kg per Stk: 11 kg are still open, which are 2 Stk. */
+		@Test
+		void variantInAnotherUOM_whatIsStillOpenIsRoundedUp()
+		{
+			final I_PP_Order_BOMLine main = line(BOMComponentType.Component, "01", "3", "0", uomStk);
+			conversionStkToKg(line(BOMComponentType.Variant, "01", "0", "7", uomKg), "6");
+
+			assertQtyToIssue(main, "2", uomStk);
+		}
+
 		@Test
 		void variantNotConvertible_ownQty()
 		{
@@ -276,7 +311,7 @@ class BOMLineQtyToIssueCalculatorTest
 	}
 
 	@Nested
-	class nothingLeftInVariantGroup
+	class isVariantGroupFulfilled
 	{
 		@Test
 		void somethingLeft()
@@ -284,15 +319,15 @@ class BOMLineQtyToIssueCalculatorTest
 			final I_PP_Order_BOMLine main = line(BOMComponentType.Component, "01", "19.2", "6", uomKg);
 			final I_PP_Order_BOMLine variant = line(BOMComponentType.Variant, "01", "0", "12", uomKg);
 
-			assertNothingLeft(main, false);
-			assertNothingLeft(variant, false);
+			assertFulfilled(main, false);
+			assertFulfilled(variant, false);
 		}
 
 		@Test
 		void allIssuedOnTheMainLine()
 		{
 			line(BOMComponentType.Component, "01", "10", "10", uomKg);
-			assertNothingLeft(line(BOMComponentType.Variant, "01", "0", "0", uomKg), true);
+			assertFulfilled(line(BOMComponentType.Variant, "01", "0", "0", uomKg), true);
 		}
 
 		@Test
@@ -301,8 +336,8 @@ class BOMLineQtyToIssueCalculatorTest
 			final I_PP_Order_BOMLine main = line(BOMComponentType.Component, "01", "10", "0", uomKg);
 			final I_PP_Order_BOMLine variant = line(BOMComponentType.Variant, "01", "0", "10", uomKg);
 
-			assertNothingLeft(main, true);
-			assertNothingLeft(variant, true);
+			assertFulfilled(main, true);
+			assertFulfilled(variant, true);
 		}
 
 		/** The tolerance does not allow an issue on the variant, but the main line still needs its quantity. */
@@ -310,7 +345,26 @@ class BOMLineQtyToIssueCalculatorTest
 		void onlyTheToleranceForbidsMore()
 		{
 			line(BOMComponentType.Component, "01", "10", "0", uomKg);
-			assertNothingLeft(line(BOMComponentType.Variant, "01", "0", "0", uomKg, IssuingToleranceSpec.ofPercent(Percent.of(5))), false);
+			assertFulfilled(line(BOMComponentType.Variant, "01", "0", "0", uomKg, IssuingToleranceSpec.ofPercent(Percent.of(5))), false);
+		}
+
+		/** 10 kg - 5 %: with 9.6 kg the main line counts as completed, so the variant must not keep the activity open. The last 0.4 kg may still be issued on it. */
+		@Test
+		void mainLineIssuedWithinItsTolerance()
+		{
+			final I_PP_Order_BOMLine main = line(BOMComponentType.Component, "01", "10", "9.6", uomKg, IssuingToleranceSpec.ofPercent(Percent.of(5)));
+			final I_PP_Order_BOMLine variant = line(BOMComponentType.Variant, "01", "0", "0", uomKg);
+
+			assertFulfilled(main, false);
+			assertFulfilled(variant, true);
+			assertQtyToIssue(variant, "0.4", uomKg);
+		}
+
+		@Test
+		void mainLineIssuedBelowItsTolerance()
+		{
+			line(BOMComponentType.Component, "01", "10", "9.4", uomKg, IssuingToleranceSpec.ofPercent(Percent.of(5)));
+			assertFulfilled(line(BOMComponentType.Variant, "01", "0", "0", uomKg), false);
 		}
 
 		/** Without an issue on a variant the main line behaves like a line without variant group. */
@@ -320,18 +374,18 @@ class BOMLineQtyToIssueCalculatorTest
 			final I_PP_Order_BOMLine main = line(BOMComponentType.Component, "01", "10", "10", uomKg);
 			line(BOMComponentType.Variant, "01", "0", "0", uomKg);
 
-			assertNothingLeft(main, false);
+			assertFulfilled(main, false);
 		}
 
-		private void assertNothingLeft(final I_PP_Order_BOMLine line, final boolean expected)
+		private void assertFulfilled(final I_PP_Order_BOMLine line, final boolean expected)
 		{
-			assertThat(getQtyToIssue(line).isNothingLeftInVariantGroup()).isEqualTo(expected);
+			assertThat(getQtyToIssue(line).isVariantGroupFulfilled()).isEqualTo(expected);
 		}
 	}
 
 	private BOMLineQtyToIssue getQtyToIssue(final I_PP_Order_BOMLine line)
 	{
-		return calculator.getQtyToIssue(line, ImmutableList.copyOf(lines));
+		return calculator.getTotalQtyToIssue(line, ImmutableList.copyOf(lines));
 	}
 
 	private void assertQtyToIssue(final I_PP_Order_BOMLine line, final String expected, final I_C_UOM expectedUOM)

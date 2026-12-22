@@ -107,6 +107,30 @@ describe('computeStepScanPropsFromActivity', () => {
       expect(result.qtyToIssueMax).toEqual(2); // not 13.2 and not 2 Stk + 6 kg
       expect(result.qtyAlreadyOnScale).toBeUndefined();
     });
+
+    it('no scale is offered: its kg would be taken as pieces', () => {
+      const result = call_computeStepScanPropsFromActivity({
+        line: { uom: 'kg', qtyToIssue: 13.2, qtyToIssueMax: null, qtyIssued: 0 },
+        step: {
+          uom: 'Stk',
+          qtyToIssue: 1,
+          qtyToIssueMax: 3,
+          qtyHUCapacity: 1,
+          scaleTolerance: { positiveTolerance: 1 },
+        },
+      });
+      expect(result.scaleDevice).toBeNull();
+      expect(result.scaleTolerance).toBeNull();
+    });
+  });
+
+  it('all in kg: the scale is offered', () => {
+    const result = call_computeStepScanPropsFromActivity({
+      line: { qtyToIssue: 10 },
+      step: { qtyToIssue: 6, qtyToIssueMax: 10, qtyHUCapacity: 8, scaleTolerance: { positiveTolerance: 1 } },
+    });
+    expect(result.scaleDevice).toEqual({ key: 'scale01', caption: 'scale 1' });
+    expect(result.scaleTolerance).toEqual({ positiveTolerance: 1 });
   });
 
   it('issued qty still on the scale, all in kg: the max is the whole line qty', () => {
@@ -121,12 +145,22 @@ describe('computeStepScanPropsFromActivity', () => {
   });
 
   it('why nothing may be issued on the line', () => {
-    const step = { qtyToIssue: 0, qtyToIssueMax: 0, qtyHUCapacity: 8 };
-    const call = (line) =>
-      call_computeStepScanPropsFromActivity({ line: { qtyToIssue: 0, ...line }, step }).notIssuableMessageKey;
-    expect(call({ nothingLeftInVariantGroup: true })).toEqual('activities.manufacturing.nothingLeftToIssue');
-    expect(call({ notAllowedByTolerance: true })).toEqual('activities.manufacturing.notAllowedByTolerance');
+    const call = (line, step) =>
+      call_computeStepScanPropsFromActivity({
+        line: { qtyToIssue: 0, ...line },
+        step: { qtyToIssue: 0, qtyToIssueMax: 0, qtyHUCapacity: 8, ...step },
+      }).notIssuableMessageKey;
+    expect(call({ isVariantGroupFulfilled: true })).toEqual('activities.manufacturing.nothingLeftToIssue');
+    expect(call({}, { blockedByTolerance: true })).toEqual('activities.manufacturing.notAllowedByTolerance');
     expect(call({})).toBeUndefined();
+  });
+
+  it('main line issued within its tolerance: the rest may still be issued on the variant', () => {
+    const result = call_computeStepScanPropsFromActivity({
+      line: { qtyToIssue: 0.4, qtyIssued: 0, isVariantGroupFulfilled: true },
+      step: { qtyToIssue: 0, qtyToIssueMax: 0.4, qtyHUCapacity: 8 },
+    });
+    expect(result.notIssuableMessageKey).toBeUndefined();
   });
 
   it('nothing left to issue: the backend max of 0 caps the target', () => {

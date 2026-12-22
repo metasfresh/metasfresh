@@ -315,7 +315,7 @@ Feature: Receive as issued - post calculation after the automatic co-product rec
 
 # ###############################################################################################################################################
   @from:cucumber
-  @Id:S34660_rai_close_onlyVariantWithoutQty
+  @Id:S34660_320
   Scenario: Document action Close after issues on the variant line without quantity only balances P_WIP_Acct
     # Per finished good: 30 kg raw material (CO), -5.625 kg co-product; the variant (VA) of the raw material has no quantity of its own. Nothing is issued on the raw material's own line.
     # 90 kg of the variant are issued at 5 CHF = 450 CHF: the share of the co-product is 30 % = 135 CHF, the finished good's 315 CHF = 3 PCE x 105 CHF.

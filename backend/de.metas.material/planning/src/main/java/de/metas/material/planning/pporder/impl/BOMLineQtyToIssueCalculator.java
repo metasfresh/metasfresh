@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import de.metas.logging.LogManager;
 import de.metas.material.planning.pporder.BOMLineQtyToIssue;
 import de.metas.material.planning.pporder.OrderBOMLineQuantities;
+import de.metas.material.planning.pporder.UnroundedQtyConverter;
 import de.metas.product.IssuingToleranceSpec;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
@@ -11,13 +12,13 @@ import de.metas.uom.IUOMConversionBL;
 import de.metas.uom.UomId;
 import de.metas.util.Check;
 import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 import org.adempiere.exceptions.NoUOMConversionException;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.PPOrderBOMLineId;
 import org.eevolution.model.I_PP_Order_BOMLine;
 import org.slf4j.Logger;
 
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
@@ -33,28 +34,32 @@ import java.util.function.Function;
  * <li>18 kg issued on the Variant: 1.2 kg of the Component may be issued.
  * </ul>
  */
-@RequiredArgsConstructor
 class BOMLineQtyToIssueCalculator
 {
 	private static final Logger logger = LogManager.getLogger(BOMLineQtyToIssueCalculator.class);
 
-	@NonNull private final IUOMConversionBL uomConversionBL;
+	@NonNull private final UnroundedQtyConverter qtyConverter;
 	@NonNull private final Function<I_PP_Order_BOMLine, OrderBOMLineQuantities> quantitiesProvider;
+
+	BOMLineQtyToIssueCalculator(
+			@NonNull final IUOMConversionBL uomConversionBL,
+			@NonNull final Function<I_PP_Order_BOMLine, OrderBOMLineQuantities> quantitiesProvider)
+	{
+		this.qtyConverter = new UnroundedQtyConverter(uomConversionBL);
+		this.quantitiesProvider = quantitiesProvider;
+	}
 
 	/**
 	 * @param orderBOMLines all BOM lines of the order
 	 * @return quantities in the line's UOM
 	 */
 	@NonNull
-	BOMLineQtyToIssue getQtyToIssue(@NonNull final I_PP_Order_BOMLine bomLine, @NonNull final List<I_PP_Order_BOMLine> orderBOMLines)
+	BOMLineQtyToIssue getTotalQtyToIssue(@NonNull final I_PP_Order_BOMLine bomLine, @NonNull final List<I_PP_Order_BOMLine> orderBOMLines)
 	{
-		final OrderBOMLineQuantities quantities = quantitiesProvider.apply(bomLine);
-		final BOMLineQtyToIssue ownQtyToIssue = BOMLineQtyToIssue.of(quantities.getQtyRequired(), quantities.getIssuingToleranceSpec(), false, false);
-
 		final String variantGroup = bomLine.getVariantGroup();
 		if (Check.isBlank(variantGroup))
 		{
-			return ownQtyToIssue;
+			return getOwnQtyToIssue(bomLine);
 		}
 
 		final ImmutableList<I_PP_Order_BOMLine> groupLines = orderBOMLines.stream()
@@ -64,14 +69,7 @@ class BOMLineQtyToIssueCalculator
 		{
 			if (isMainLine(bomLine))
 			{
-				final Quantity qtyReplaced = getQtyReplacedByVariants(bomLine, groupLines);
-				if (qtyReplaced.isZero())
-				{
-					return ownQtyToIssue;
-				}
-
-				final Quantity qty = quantities.getQtyRequired().subtract(qtyReplaced);
-				return BOMLineQtyToIssue.of(qty, quantities.getIssuingToleranceSpec(), isNothingLeft(quantities, qty), false);
+				return getQtyNotReplacedByVariants(bomLine, groupLines);
 			}
 			else if (isVariantWithoutQty(bomLine) && groupLines.stream().anyMatch(BOMLineQtyToIssueCalculator::isMainLine))
 			{
@@ -79,7 +77,7 @@ class BOMLineQtyToIssueCalculator
 			}
 			else
 			{
-				return ownQtyToIssue;
+				return getOwnQtyToIssue(bomLine);
 			}
 		}
 		catch (final NoUOMConversionException ex)
@@ -87,40 +85,88 @@ class BOMLineQtyToIssueCalculator
 			// Not propagated: missing master data of one group must not make the whole order unusable.
 			logger.warn("The quantities of variant group {} cannot be compared, so BOM line {} (PP_Order_ID={}) keeps its own quantity. Add the missing UOM conversion.",
 					variantGroup, bomLine.getLine(), bomLine.getPP_Order_ID(), ex);
-			return ownQtyToIssue;
+			return getOwnQtyToIssue(bomLine);
 		}
+	}
+
+	private BOMLineQtyToIssue getOwnQtyToIssue(@NonNull final I_PP_Order_BOMLine bomLine)
+	{
+		final OrderBOMLineQuantities quantities = quantitiesProvider.apply(bomLine);
+		return BOMLineQtyToIssue.builder()
+				.qty(quantities.getQtyRequired())
+				.toleranceSpec(quantities.getIssuingToleranceSpec())
+				.build();
+	}
+
+	private BOMLineQtyToIssue getQtyNotReplacedByVariants(@NonNull final I_PP_Order_BOMLine mainLine, @NonNull final List<I_PP_Order_BOMLine> groupLines)
+	{
+		final Quantity qtyReplaced = getQtyReplacedByVariants(mainLine, groupLines);
+		if (qtyReplaced.isZero())
+		{
+			return getOwnQtyToIssue(mainLine);
+		}
+
+		final OrderBOMLineQuantities quantities = quantitiesProvider.apply(mainLine);
+		final Quantity qty = roundOpenQtyUp(quantities.getQtyRequired().subtract(qtyReplaced), quantities);
+		return BOMLineQtyToIssue.builder()
+				.qty(qty)
+				.toleranceSpec(quantities.getIssuingToleranceSpec())
+				.isVariantGroupFulfilled(isNothingLeft(quantities, qty))
+				.build();
 	}
 
 	private BOMLineQtyToIssue getQtyTakenOverFromMainLines(@NonNull final I_PP_Order_BOMLine variantLine, @NonNull final List<I_PP_Order_BOMLine> groupLines)
 	{
 		final OrderBOMLineQuantities variantQtys = quantitiesProvider.apply(variantLine);
 
-		Quantity result = variantQtys.getQtyRequired().toZero();
+		Quantity qtyOfGroup = variantQtys.getQtyRequired().toZero();
 		for (final I_PP_Order_BOMLine groupLine : groupLines)
 		{
 			final OrderBOMLineQuantities groupLineQtys = quantitiesProvider.apply(groupLine);
 			if (isMainLine(groupLine))
 			{
-				result = result.add(convert(groupLineQtys.getRemainingQtyToIssue(), groupLine, result.getUomId()));
+				qtyOfGroup = qtyOfGroup.add(convert(groupLineQtys.getRemainingQtyToIssue(), groupLine, qtyOfGroup.getUomId()));
 			}
-			else if (isVariant(groupLine) && !isSameLine(groupLine, variantLine))
+			else if (isVariantWithoutQty(groupLine) && !isSameLine(groupLine, variantLine))
 			{
-				// a variant's own required quantity is an alternative to the main line's one, so only its issues count
-				result = result.subtract(convert(groupLineQtys.getQtyIssuedOrReceived(), groupLine, result.getUomId()));
+				qtyOfGroup = qtyOfGroup.subtract(convert(groupLineQtys.getQtyIssuedOrReceived(), groupLine, qtyOfGroup.getUomId()));
 			}
 		}
-		result = result.toZeroIfNegative();
+		qtyOfGroup = roundOpenQtyUp(qtyOfGroup, variantQtys).toZeroIfNegative();
 
-		final boolean nothingLeftInVariantGroup = isNothingLeft(variantQtys, result);
+		// The booking of the issue checks the tolerance against the line's own quantity, so it would refuse more than that.
 		final IssuingToleranceSpec toleranceSpec = variantQtys.getIssuingToleranceSpec();
-		if (toleranceSpec == null)
+		final Quantity qtyMaxByTolerance = toleranceSpec != null ? toleranceSpec.addTo(variantQtys.getQtyRequired()) : null;
+
+		return BOMLineQtyToIssue.builder()
+				.qty(qtyMaxByTolerance != null ? qtyOfGroup.min(qtyMaxByTolerance) : qtyOfGroup)
+				.qtyMaxByTolerance(qtyMaxByTolerance)
+				.isVariantGroupFulfilled(isNothingLeft(variantQtys, qtyOfGroup) || isEachMainLineCompleted(groupLines))
+				.build();
+	}
+
+	private boolean isEachMainLineCompleted(@NonNull final List<I_PP_Order_BOMLine> groupLines)
+	{
+		return groupLines.stream()
+				.filter(BOMLineQtyToIssueCalculator::isMainLine)
+				.allMatch(mainLine -> isMainLineCompleted(mainLine, groupLines));
+	}
+
+	/** An issue within the issuing tolerance completes the line, although its variants could still take over the rest. */
+	private boolean isMainLineCompleted(@NonNull final I_PP_Order_BOMLine mainLine, @NonNull final List<I_PP_Order_BOMLine> groupLines)
+	{
+		final OrderBOMLineQuantities quantities = quantitiesProvider.apply(mainLine);
+		final BOMLineQtyToIssue qtyToIssue = getQtyNotReplacedByVariants(mainLine, groupLines);
+		if (isNothingLeft(quantities, qtyToIssue.getQty()))
 		{
-			return BOMLineQtyToIssue.of(result, null, nothingLeftInVariantGroup, false);
+			return true;
 		}
 
-		// An issuing tolerance is checked against the line's own quantity when the issue is booked, so more than that would be refused there.
-		final Quantity resultAllowed = result.min(toleranceSpec.addTo(variantQtys.getQtyRequired()));
-		return BOMLineQtyToIssue.of(resultAllowed, null, nothingLeftInVariantGroup, !nothingLeftInVariantGroup && isNothingLeft(variantQtys, resultAllowed));
+		final Quantity qtyIssued = quantities.getQtyIssuedOrReceived();
+		final IssuingToleranceSpec toleranceSpec = qtyToIssue.getToleranceSpec();
+		return toleranceSpec != null
+				&& qtyIssued.signum() > 0
+				&& qtyIssued.compareTo(toleranceSpec.subtractFrom(qtyToIssue.getQty())) >= 0;
 	}
 
 	private static boolean isNothingLeft(@NonNull final OrderBOMLineQuantities quantities, @NonNull final Quantity qtyToIssue)
@@ -128,8 +174,15 @@ class BOMLineQtyToIssueCalculator
 		return quantities.getProjectedRemainingQtyToIssue(qtyToIssue).signum() <= 0;
 	}
 
+	/** Rounds what is still open, not what was issued: with 6 kg per piece, 11 open kg are 2 pieces. */
+	private static Quantity roundOpenQtyUp(@NonNull final Quantity qtyToIssue, @NonNull final OrderBOMLineQuantities quantities)
+	{
+		final Quantity qtyOpen = quantities.getProjectedRemainingQtyToIssue(qtyToIssue);
+		return quantities.getQtyIssuedOrReceived().add(UnroundedQtyConverter.roundToUOMPrecision(qtyOpen, RoundingMode.CEILING));
+	}
+
 	/**
-	 * @return how much of the main line's open quantity was already issued on the Variant lines without quantity.
+	 * @return how much of the main line's open quantity was already issued on the Variant lines without quantity, not rounded.
 	 * If the group has several main lines, the issues of the variants fill them up one after the other.
 	 */
 	private Quantity getQtyReplacedByVariants(@NonNull final I_PP_Order_BOMLine mainLine, @NonNull final List<I_PP_Order_BOMLine> groupLines)
@@ -170,7 +223,7 @@ class BOMLineQtyToIssueCalculator
 
 	private Quantity convert(@NonNull final Quantity qty, @NonNull final I_PP_Order_BOMLine bomLine, @NonNull final UomId uomId)
 	{
-		return uomConversionBL.convertQuantityTo(qty, ProductId.ofRepoId(bomLine.getM_Product_ID()), uomId);
+		return qtyConverter.convert(qty, ProductId.ofRepoId(bomLine.getM_Product_ID()), uomId);
 	}
 
 	private boolean isVariantWithoutQty(@NonNull final I_PP_Order_BOMLine bomLine)

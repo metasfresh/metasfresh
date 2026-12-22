@@ -54,10 +54,13 @@ import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class IssueRawMaterialsCommandTest
@@ -207,6 +210,24 @@ class IssueRawMaterialsCommandTest
 			schedule = scheduleFor(variant);
 			issueOnMobile("4");
 			assertThat(getStoredStatus()).isEqualTo(PPOrderRoutingActivityStatus.IN_PROGRESS);
+		}
+
+		/** Only a variant group makes an issue complete another line. */
+		@Test
+		void jobIsLoadedAgain_onlyIfTheOrderHasAVariantGroup()
+		{
+			schedule = scheduleFor(component);
+			issueOnMobile("4");
+			verify(supportingServices, times(2)).getIssueSchedules(any()); // the test itself loads the job once
+
+			component.setVariantGroup(null);
+			InterfaceWrapperHelper.saveRecord(component);
+			variant.setVariantGroup(null);
+			InterfaceWrapperHelper.saveRecord(variant);
+			clearInvocations(supportingServices);
+			schedule = scheduleFor(component);
+			issueOnMobile("5");
+			verify(supportingServices, times(1)).getIssueSchedules(any());
 		}
 
 		private void issueOnMobile(final String qty)

@@ -57,7 +57,7 @@ export const ManufacturingJobScreen = {
         await RawMaterialIssueLineScreen.waitForScreen();
     }),
 
-    expectIssueButton: async ({ index, qtyToIssue, qtyIssued, noIndicators }) => await step(`${NAME} - Expect line button at index ${index}`, async () => {
+    expectIssueButton: async ({ index, qtyToIssue, qtyIssued, indicatorColor, noIndicators }) => await step(`${NAME} - Expect line button at index ${index}`, async () => {
         const lineButton = locateIssueButton({ index });
 
         if (qtyToIssue !== undefined) {
@@ -65,6 +65,9 @@ export const ManufacturingJobScreen = {
         }
         if (qtyIssued !== undefined) {
             await expectButtonAttribute({ lineButton, attribute: 'data-qtycurrent', value: qtyIssued });
+        }
+        if (indicatorColor !== undefined) {
+            await expect(lineButton.locator(`.indicator-color-${indicatorColor}`)).toBeVisible();
         }
         if (noIndicators) {
             await expect(lineButton.getByTestId('indicator')).toHaveCount(0);

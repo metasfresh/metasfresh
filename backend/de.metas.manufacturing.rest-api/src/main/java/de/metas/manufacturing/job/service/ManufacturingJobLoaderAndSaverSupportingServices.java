@@ -126,7 +126,7 @@ public class ManufacturingJobLoaderAndSaverSupportingServices
 
 	public OrderBOMLineQuantities getQuantities(@NonNull final I_PP_Order_BOMLine orderBOMLine) {return ppOrderBOMBL.getQuantities(orderBOMLine);}
 
-	public BOMLineQtyToIssue getQtyToIssue(@NonNull final I_PP_Order_BOMLine orderBOMLine, @NonNull final List<I_PP_Order_BOMLine> orderBOMLines) {return ppOrderBOMBL.getQtyToIssue(orderBOMLine, orderBOMLines);}
+	public BOMLineQtyToIssue getTotalQtyToIssue(@NonNull final I_PP_Order_BOMLine orderBOMLine, @NonNull final List<I_PP_Order_BOMLine> orderBOMLines) {return ppOrderBOMBL.getTotalQtyToIssue(orderBOMLine, orderBOMLines);}
 
 	public ImmutableListMultimap<PPOrderBOMLineId, PPOrderIssueSchedule> getIssueSchedules(@NonNull final PPOrderId ppOrderId)
 	{

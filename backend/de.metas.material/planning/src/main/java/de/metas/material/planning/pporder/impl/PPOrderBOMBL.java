@@ -654,9 +654,9 @@ public class PPOrderBOMBL implements IPPOrderBOMBL
 	}
 
 	@Override
-	public BOMLineQtyToIssue getQtyToIssue(@NonNull final I_PP_Order_BOMLine orderBOMLine, @NonNull final List<I_PP_Order_BOMLine> orderBOMLines)
+	public BOMLineQtyToIssue getTotalQtyToIssue(@NonNull final I_PP_Order_BOMLine orderBOMLine, @NonNull final List<I_PP_Order_BOMLine> orderBOMLines)
 	{
-		return new BOMLineQtyToIssueCalculator(uomConversionService, this::getQuantities).getQtyToIssue(orderBOMLine, orderBOMLines);
+		return new BOMLineQtyToIssueCalculator(uomConversionService, this::getQuantities).getTotalQtyToIssue(orderBOMLine, orderBOMLines);
 	}
 
 	@Override
@@ -684,7 +684,7 @@ public class PPOrderBOMBL implements IPPOrderBOMBL
 
 		// what was issued on a Variant instead of this line does not have to be issued on this line
 		final PPOrderId orderId = PPOrderId.ofRepoId(line.getPP_Order_ID());
-		quantities.assertQtyToIssueToleranceIsRespected(getQtyToIssue(line, getOrderBOMLines(orderId)).getQty());
+		quantities.assertQtyToIssueToleranceIsRespected(getTotalQtyToIssue(line, getOrderBOMLines(orderId)).getQty());
 	}
 
 	@Override

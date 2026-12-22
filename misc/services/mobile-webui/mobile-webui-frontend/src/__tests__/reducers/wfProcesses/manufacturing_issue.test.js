@@ -39,9 +39,9 @@ describe('reducers: manufacturing issue tests', () => {
 
   describe('updateActivityBottomUp', () => {
     // e.g. a Variant line nobody issued on, because its main line is issued completely
-    it('nothing issued on the line, but nothing left in its variant group', () => {
+    it('nothing issued on the line, but its variant group has what it needs', () => {
       const lines = normalizeLines([
-        { qtyToIssue: 0, qtyIssued: 0, nothingLeftInVariantGroup: true, steps: [{ id: '1', qtyToIssue: 0 }] },
+        { qtyToIssue: 0, qtyIssued: 0, variantGroupFulfilled: true, steps: [{ id: '1', qtyToIssue: 0 }] },
       ]);
       const draftActivityDataStored = { lines };
       updateActivityBottomUp({ draftActivityDataStored });
