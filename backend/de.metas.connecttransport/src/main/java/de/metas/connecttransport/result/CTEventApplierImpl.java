@@ -33,10 +33,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.X_M_Delivery_Planning;
+import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -115,12 +117,13 @@ public class CTEventApplierImpl implements CTEventApplier
 	public void applyAll(@NonNull final List<JsonCTEvent> events)
 	{
 		final TreeSet<String> reEnteredOrders = new TreeSet<>();
-		final CTEtaClock etaClock = new CTEtaClock(events);
+		final Set<String> toursReportedWithoutTour = new HashSet<>();
+		final CTEtaClock etaClock = new CTEtaClock(events, this::getTourDay);
 		try
 		{
 			for (final JsonCTEvent event : events)
 			{
-				apply(event, reEnteredOrders, etaClock);
+				apply(event, reEnteredOrders, etaClock, toursReportedWithoutTour);
 			}
 		}
 		finally
@@ -146,7 +149,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		}
 	}
 
-	private void apply(final JsonCTEvent event, final TreeSet<String> reEnteredOrders, final CTEtaClock etaClock)
+	private void apply(final JsonCTEvent event, final TreeSet<String> reEnteredOrders, final CTEtaClock etaClock, final Set<String> toursReportedWithoutTour)
 	{
 		final String eventType = StringUtils.trimBlankToNull(event.getEventType());
 		if (!EVENT_TYPE_ORDER_FINISHED.equals(eventType) && !EVENT_TYPE_ORDER_CANCELLED.equals(eventType) && !EVENT_TYPE_TOUR_CANCELLED.equals(eventType)
@@ -179,7 +182,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		}
 
 		final boolean isCustomerSide = isCustomerSide(event, keyParts.getDirection());
-		if ((EVENT_TYPE_ORDER_FINISHED.equals(eventType) || EVENT_TYPE_TOUR_ASSIGNED.equals(eventType)) && !isCustomerSide)
+		if (!isCustomerSide && (EVENT_TYPE_ORDER_FINISHED.equals(eventType) || EVENT_TYPE_TOUR_ASSIGNED.equals(eventType) || EVENT_TYPE_TOUR_FINISHED.equals(eventType)))
 		{
 			return; // the other leg of the stop (the pickup at the depot of a delivery): not the result nor the position of the stop
 		}
@@ -191,7 +194,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		}
 		if (EVENT_TYPE_TOUR_FINISHED.equals(eventType))
 		{
-			applyTourFinished(stopKey, keyParts, tourRef);
+			applyTourFinished(event, stopKey, keyParts, tourRef, toursReportedWithoutTour);
 			return;
 		}
 
@@ -478,11 +481,18 @@ public class CTEventApplierImpl implements CTEventApplier
 	}
 
 	/**
-	 * {@code tour_finished}: the tour of the stop is finished; the stops are not touched (their results come with their own events). The tour is found by the
-	 * stop, not by {@code TOUR_REF}: that is the name of the tour at the time of the event and may differ from the one of the assignment; the name is the
-	 * fallback for a stop that was never assigned.
+	 * {@code tour_finished}: the tour of the stop is finished and takes the actual start ({@code TOUR_START}: spec 1.9 sends it only from the start on, so not with
+	 * {@code tour_assigned}); the stops are not touched (their results come with their own events). The tour is found by the stop, not by {@code TOUR_REF}: that is
+	 * the name of the tour at the time of the event and differs from the one of the assignment. A stop that was never assigned (a tour offer sends no
+	 * {@code tour_assigned}) is reported once per tour name and file. Known limit: a stop moved in Connect-Transport after the last {@code tour_assigned}
+	 * (no file is sent for that) still points to its old tour, which is then finished as well.
 	 */
-	private void applyTourFinished(final String stopKey, final CTStopKey.Parts keyParts, @Nullable final String tourRef)
+	private void applyTourFinished(
+			final JsonCTEvent event,
+			final String stopKey,
+			final CTStopKey.Parts keyParts,
+			@Nullable final String tourRef,
+			final Set<String> toursReportedWithoutTour)
 	{
 		trxManager.runInNewTrx(() -> {
 			final List<I_M_Delivery_Planning> plannings = readPlanningsUnderRunLock(keyParts, stopKey);
@@ -498,32 +508,51 @@ public class CTEventApplierImpl implements CTEventApplier
 					.distinct()
 					.map(tourRepository::getById)
 					.collect(ImmutableList.toImmutableList());
-			final List<I_CT_Tour> toursToFinish = !tours.isEmpty() ? tours : getToursOfRunByTourRef(keyParts, tourRef);
-			if (toursToFinish.isEmpty())
+			if (tours.isEmpty())
 			{
-				reportIssue("event " + EVENT_TYPE_TOUR_FINISHED + " for stop " + stopKey + " not applied: the stop is on no tour");
+				if (toursReportedWithoutTour.add(tourRef != null ? tourRef : stopKey))
+				{
+					reportIssue("event " + EVENT_TYPE_TOUR_FINISHED + " for stop " + stopKey + " (tour " + tourRef + ") not applied: the stop is on no tour");
+				}
 				return;
 			}
-			for (final I_CT_Tour tour : toursToFinish)
+
+			final I_M_Tour_Instance tourInstance = getRunTourInstanceOrNull(keyParts);
+			final Timestamp tourStart = parseTourStart(event.getTourStart(), orgDAO.getTimeZone(OrgId.ofRepoIdOrAny(tourInstance != null ? tourInstance.getAD_Org_ID() : -1)));
+			for (final I_CT_Tour tour : tours)
 			{
+				boolean isChanged = false;
 				if (!tour.isFinished())
 				{
 					tour.setIsFinished(true);
+					isChanged = true;
+				}
+				if (tourStart != null && !tourStart.equals(tour.getTourStart()))
+				{
+					tour.setTourStart(tourStart);
+					isChanged = true;
+				}
+				if (isChanged)
+				{
 					tourRepository.save(tour);
 				}
 			}
 		});
 	}
 
-	private List<I_CT_Tour> getToursOfRunByTourRef(final CTStopKey.Parts keyParts, @Nullable final String tourRef)
+	/** @return the day the tour of the stop departs: the run date of a night tour, the delivery date of the stop's planning for a day tour (as {@code CTDueSend#getTourDay}) */
+	private LocalDate getTourDay(final String stopKey, final CTStopKey.Parts keyParts)
 	{
-		final I_M_Tour_Instance tourInstance = getRunTourInstanceOrNull(keyParts);
-		if (tourRef == null || tourInstance == null)
+		if (keyParts.getTourType().isNight())
 		{
-			return ImmutableList.of();
+			return keyParts.getRunDate();
 		}
-		final I_CT_Tour tour = tourRepository.getActiveByTourRefOrNull(TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID()), tourRef);
-		return tour != null ? ImmutableList.of(tour) : ImmutableList.of();
+		return planningRepository.getByStopKey(keyParts.getRunDate(), stopKey).stream()
+				.map(I_M_Delivery_Planning::getCT_DeliveryDate)
+				.filter(Objects::nonNull)
+				.map(TimeUtil::asLocalDate)
+				.findFirst()
+				.orElse(keyParts.getRunDate()); // no planning: the event is reported anyway
 	}
 
 	@Nullable
