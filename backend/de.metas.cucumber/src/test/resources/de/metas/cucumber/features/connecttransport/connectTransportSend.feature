@@ -1603,7 +1603,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | hourlyN    | S             |
       | hourlyT    | S             |
 
-  @Id:S34380_TC43
+  @Id:S34380_TC44
   Scenario: A delivery address without postcode is not held back: its stop is in the file, the final send tells the dispatcher which address it is
   _Given an order for an address with street and city but without postcode, and an order for an address with postcode, both for today's Nachttour
   _When the final send runs
