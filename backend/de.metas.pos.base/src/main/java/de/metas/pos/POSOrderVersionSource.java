@@ -6,11 +6,11 @@ import org.springframework.stereotype.Component;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Hands out the {@link POSOrder#getVersion()} values. Clients compare them per order to drop snapshots which arrive out of order.
+ * Hands out the {@link POSOrder#getVersion()} values, which tell which of two snapshots of the same order is the newer one.
  * <p>
  * Versions are kept in memory only. They start from the current time in millis, so they still increase after a server restart,
  * as long as the previous run averaged less than one save per millisecond and the wall clock did not step back across the restart
- * by more than the restart took. This relies on POS orders being saved and sent to clients by one app server.
+ * by more than the restart took. This relies on all POS orders being loaded and saved by one app server.
  */
 @Component
 public class POSOrderVersionSource

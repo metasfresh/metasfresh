@@ -34,9 +34,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Every committed save stamps the POS order with a strictly increasing version, and the "order changed" event carries the
- * same version as the order returned to the REST caller. A load gets a version taken before reading. Clients use it to drop
- * snapshots which arrive out of order (the websocket events are debounced, so they can arrive after the REST response of
- * a newer save).
+ * same version as the saved order. A load gets a version taken before reading, so it is never considered newer than a save
+ * which it did not see.
  */
 class POSOrdersRepositoryVersionTest
 {
