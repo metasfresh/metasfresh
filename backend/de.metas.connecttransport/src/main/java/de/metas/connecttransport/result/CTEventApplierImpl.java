@@ -13,6 +13,7 @@ import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTDirection;
 import de.metas.connecttransport.send.CTPickingStartedChecker;
 import de.metas.connecttransport.send.CTRunLock;
+import de.metas.connecttransport.send.CTSendRepository;
 import de.metas.connecttransport.send.CTStopKey;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.deliveryplanning.DeliveryPlanningId;
@@ -112,6 +113,7 @@ public class CTEventApplierImpl implements CTEventApplier
 	@NonNull private final CTIssueReporter issueReporter;
 	@NonNull private final CTShipmentAttachmentService shipmentAttachmentService;
 	@NonNull private final CTPickingStartedChecker pickingStartedChecker;
+	@NonNull private final CTSendRepository sendRepository;
 
 	@Override
 	public void apply(@NonNull final JsonCTEvent event)
@@ -304,7 +306,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			{
 				return; // the same cancel again (a duplicate file, or the other row of the stop): the planning already left the run
 			}
-			reportNoPlanning(eventType, stopKey, keyParts);
+			reportNoPlanning(eventType, stopKey);
 			return;
 		}
 
@@ -454,7 +456,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			final List<I_M_Delivery_Planning> plannings = readPlanningsUnderRunLock(keyParts, stopKey);
 			if (plannings.isEmpty())
 			{
-				reportNoPlanning(EVENT_TYPE_TOUR_ASSIGNED, stopKey, keyParts);
+				reportNoPlanning(EVENT_TYPE_TOUR_ASSIGNED, stopKey);
 				return;
 			}
 			final I_M_Tour_Instance tourInstance = getRunTourInstanceOrNull(keyParts);
@@ -605,7 +607,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			final List<I_M_Delivery_Planning> plannings = readPlanningsUnderRunLock(keyParts, stopKey);
 			if (plannings.isEmpty())
 			{
-				reportNoPlanning(EVENT_TYPE_TOUR_FINISHED, stopKey, keyParts);
+				reportNoPlanning(EVENT_TYPE_TOUR_FINISHED, stopKey);
 				return;
 			}
 
@@ -815,11 +817,11 @@ public class CTEventApplierImpl implements CTEventApplier
 	}
 
 	/** An own key without a planning: an import error for the dispatcher only if metasfresh never issued the key; else an issue only. */
-	private void reportNoPlanning(final String eventType, final String stopKey, final CTStopKey.Parts keyParts)
+	private void reportNoPlanning(final String eventType, final String stopKey)
 	{
 		final String text = "event " + eventType + " for stop " + stopKey + " has no delivery planning";
 		// a key that a send issued stays known after a re-entry or re-keying cleared it from the planning: the event is late, not unknown
-		if (planningRepository.existsInSendOfRunAtAddress(keyParts.getRunDate(), keyParts.getTourType(), keyParts.getBpartnerLocationRepoId()))
+		if (sendRepository.existsInSnapshotByStopKey(stopKey))
 		{
 			reportIssue(text + " (the key was issued by an earlier send, the stop is no longer planned under it)");
 			return;

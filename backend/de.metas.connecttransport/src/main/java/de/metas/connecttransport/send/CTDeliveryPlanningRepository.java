@@ -98,40 +98,6 @@ public class CTDeliveryPlanningRepository
 				.list(I_M_Delivery_Planning.class);
 	}
 
-	/**
-	 * Did metasfresh issue a stop key for the run and the address? Yes if the snapshot of a send of that run (run date, tour type; any status) holds a planning
-	 * whose shipment schedule is at the address (its effective delivery location). The snapshot ({@code CT_Send_Planning}) outlives the key on the planning,
-	 * which a re-entry or a re-keying clears. One query, no entity loads.
-	 */
-	public boolean existsInSendOfRunAtAddress(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType, final int bpartnerLocationRepoId)
-	{
-		final ICompositeQueryFilter<I_M_ShipmentSchedule> noOverrideAtTheAddress = queryBL.createCompositeQueryFilter(I_M_ShipmentSchedule.class)
-				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_BP_Location_Override_ID, null)
-				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_BPartner_Location_ID, bpartnerLocationRepoId);
-		final ICompositeQueryFilter<I_M_ShipmentSchedule> overrideOrNoOverrideAtTheAddress = queryBL.createCompositeQueryFilter(I_M_ShipmentSchedule.class)
-				.setJoinOr()
-				.addEqualsFilter(I_M_ShipmentSchedule.COLUMNNAME_C_BP_Location_Override_ID, bpartnerLocationRepoId)
-				.addFilter(noOverrideAtTheAddress);
-		final IQuery<I_M_ShipmentSchedule> schedulesAtTheAddress = queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)
-				.filter(overrideOrNoOverrideAtTheAddress)
-				.create();
-
-		final IQuery<I_CT_Send> sendsOfTheRun = queryBL.createQueryBuilder(I_CT_Send.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType.getCode())
-				.create();
-		final IQuery<I_CT_Send_Planning> snapshotsOfTheRun = queryBL.createQueryBuilder(I_CT_Send_Planning.class)
-				.addInSubQueryFilter(I_CT_Send_Planning.COLUMNNAME_CT_Send_ID, I_CT_Send.COLUMNNAME_CT_Send_ID, sendsOfTheRun)
-				.create();
-
-		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
-				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID, I_CT_Send_Planning.COLUMNNAME_M_Delivery_Planning_ID, snapshotsOfTheRun)
-				.addInSubQueryFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID, schedulesAtTheAddress)
-				.create()
-				.anyMatch();
-	}
-
 	/** @return {@code true} if an active planning still in a run has the Connect-Transport tour (a planning that left its run no longer belongs to it) */
 	public boolean existsInRunByTourId(final int ctTourRepoId)
 	{

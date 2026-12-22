@@ -827,11 +827,12 @@ public class CTSendService
 			notifyOrdersRemainingInCT(send, dueSend);
 		}
 
-		final Set<DeliveryPlanningId> keyedPlanningIds = writeStops(stops, dueSend, sendId);
+		final Map<DeliveryPlanningId, String> stopKeysByPlanningId = writeStops(stops, dueSend, sendId);
+		final Set<DeliveryPlanningId> keyedPlanningIds = stopKeysByPlanningId.keySet();
 		clearDroppedStops(dueSend, keyedPlanningIds);
 		// the snapshot of this send, under the run's lock: the export runs after this transaction committed, and a later send of the run may
 		// re-key the plannings by then; the file and the lock of a successful final send are derived from it
-		sendRepository.saveSnapshot(send, keyedPlanningIds);
+		sendRepository.saveSnapshot(send, stopKeysByPlanningId);
 
 		if (fileSendId == null)
 		{
@@ -982,11 +983,11 @@ public class CTSendService
 
 	// ------------------------------------------------------------------ stop lifecycle
 
-	/** @return the ids of the plannings that carry a stop key after this send */
-	private Set<DeliveryPlanningId> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final CTSendId ctSendId)
+	/** @return the stop key the send issued, per planning that carries it after this send */
+	private Map<DeliveryPlanningId, String> writeStops(final List<CTStop> stops, final CTDueSend dueSend, final CTSendId ctSendId)
 	{
 		final Timestamp runDate = TimeUtil.asTimestamp(dueSend.getRunDate());
-		final Set<DeliveryPlanningId> keyedPlanningIds = new LinkedHashSet<>();
+		final Map<DeliveryPlanningId, String> stopKeysByPlanningId = new LinkedHashMap<>();
 
 		// read once per send, inside the send transaction after the run's lock was taken (fresh state), not per stop item
 		final ImmutableList<ShipmentScheduleId> scheduleIds = getScheduleIds(stops);
@@ -1021,10 +1022,10 @@ public class CTSendService
 					planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
 				}
 				planningRepository.save(planning);
-				keyedPlanningIds.add(planningId);
+				stopKeysByPlanningId.put(planningId, stop.getKey());
 			}
 		}
-		return keyedPlanningIds;
+		return stopKeysByPlanningId;
 	}
 
 	/**

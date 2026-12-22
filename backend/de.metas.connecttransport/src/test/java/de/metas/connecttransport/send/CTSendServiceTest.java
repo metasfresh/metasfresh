@@ -232,6 +232,7 @@ public class CTSendServiceTest
 		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_O);
 		assertThat(planning.getCT_Send_ID()).as("the planning remembers the send that keyed it").isEqualTo(result.getSendId().getRepoId());
 		assertThat(snapshotRowsOf(planning.getM_Delivery_Planning_ID())).as("in the snapshot of the send: the order is Connect-Transport relevant").isEqualTo(1);
+		assertThat(new CTSendRepository().existsInSnapshotByStopKey(planning.getCT_StopKey())).as("the snapshot keeps the key as issued").isTrue();
 
 		final I_CT_Send send = InterfaceWrapperHelper.load(result.getSendId().getRepoId(), I_CT_Send.class);
 		assertThat(send.getCT_StopCount()).isEqualTo(1);

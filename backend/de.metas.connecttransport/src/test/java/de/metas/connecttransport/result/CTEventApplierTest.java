@@ -17,6 +17,7 @@ import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPickingStartedChecker;
 import de.metas.connecttransport.send.CTRunLock;
+import de.metas.connecttransport.send.CTSendRepository;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
@@ -105,7 +106,8 @@ public class CTEventApplierTest
 				podAttachments,
 				new CTIssueReporter(),
 				shipmentAttachmentService,
-				new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()));
+				new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()),
+				new CTSendRepository());
 	}
 
 	@AfterEach
@@ -865,8 +867,8 @@ public class CTEventApplierTest
 		public void keyNeverIssued_isNotified_evenIfOtherKeysWereIssued()
 		{
 			issuedPlanning(KEY_2, LOCATION_2); // another address, same run
-			issuedPlanning("20261130-N-" + LOCATION_1 + "-D-0-12345", LOCATION_1, RUN_DATE.minusDays(1), CTTourType.NIGHT); // same address, another run
-			issuedPlanning("20261201-T-" + LOCATION_1 + "-D-0-12345", LOCATION_1, RUN_DATE, CTTourType.DAY); // same address and run, the other tour type
+			issuedPlanning("20261130-N-" + LOCATION_1 + "-D-0-12345", LOCATION_1); // same address, another run
+			issuedPlanning("20261201-T-" + LOCATION_1 + "-D-0-12345", LOCATION_1); // same address and run, the other tour type
 
 			applier.apply(finishedTour(KEY_1, "Z", "2026-12-01 18:33:03", T_CANCELLED + 3_600_000L));
 
@@ -874,18 +876,37 @@ public class CTEventApplierTest
 			assertThat(issues()).isZero();
 		}
 
-		/** The address of a schedule is its override if it has one. */
+		/**
+		 * The delivery address changed after the send: the next send keyed the planning at the new address. An event for the old key, which metasfresh
+		 * really issued, is an issue only: the key is looked up as it was issued, not by the current address of the order.
+		 */
 		@Test
-		public void issuedKey_matchesTheOverrideAddressOfTheSchedule()
+		public void eventOfTheOldKey_afterTheDeliveryAddressChanged_isAnIssueOnly_noNotice()
 		{
-			final I_M_ShipmentSchedule schedule = scheduleOfOrder(LOCATION_2, "SO-2");
+			runInstance();
+			final I_M_Delivery_Planning planning = issuedPlanning(KEY_1, LOCATION_1);
+			final I_M_ShipmentSchedule schedule = load(planning.getM_ShipmentSchedule_ID(), I_M_ShipmentSchedule.class);
 			schedule.setC_BPartner_Override_ID(1000001);
-			schedule.setC_BP_Location_Override_ID(LOCATION_1);
+			schedule.setC_BP_Location_Override_ID(LOCATION_2);
 			saveRecord(schedule);
-			final I_M_Delivery_Planning planning = sentPlanning(KEY_2, schedule, X_M_Delivery_Planning.CT_STATUS_P);
-			issuedInSend(planning, RUN_DATE, CTTourType.NIGHT);
+			planning.setCT_StopKey(KEY_2); // the next send keyed it at the new address
+			saveRecord(planning);
+			issuedInSend(planning, KEY_2);
 
-			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED)); // the key of the address of the override: no planning carries it any more
+			applier.apply(finishedTour(KEY_1, "Z", "2026-12-01 18:33:03", T_CANCELLED + 3_600_000L));
+
+			assertNoNoticeButOneIssue(KEY_1);
+		}
+
+		/** Events carry the key in any case. */
+		@Test
+		public void issuedKey_isFoundCaseInsensitive()
+		{
+			issuedPlanning(KEY_1.toLowerCase(), LOCATION_1);
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+			Mockito.clearInvocations(notifier);
+
+			applier.apply(finishedTour(KEY_1, "Z", "2026-12-01 18:33:03", T_CANCELLED + 3_600_000L));
 
 			assertNoNoticeButOneIssue(KEY_1);
 		}
@@ -1484,30 +1505,24 @@ public class CTEventApplierTest
 		return schedule;
 	}
 
-	/** A planning that a send put into its file: its key is one metasfresh issued (the snapshot of the send names it). */
+	/** A planning that a send put into its file: the snapshot of the send names the key metasfresh issued for it. */
 	private static I_M_Delivery_Planning issuedPlanning(final String key, final int locationId)
 	{
-		return issuedPlanning(key, locationId, RUN_DATE, CTTourType.NIGHT);
-	}
-
-	private static I_M_Delivery_Planning issuedPlanning(final String key, final int locationId, final LocalDate runDate, final CTTourType tourType)
-	{
 		final I_M_Delivery_Planning planning = sentPlanning(key, scheduleOfOrder(locationId, "SO-" + locationId), X_M_Delivery_Planning.CT_STATUS_P);
-		planning.setCT_RunDate(TimeUtil.asTimestamp(runDate));
-		saveRecord(planning);
-		issuedInSend(planning, runDate, tourType);
+		issuedInSend(planning, key);
 		return planning;
 	}
 
-	private static void issuedInSend(final I_M_Delivery_Planning planning, final LocalDate runDate, final CTTourType tourType)
+	private static void issuedInSend(final I_M_Delivery_Planning planning, final String key)
 	{
 		final I_CT_Send send = newInstance(I_CT_Send.class);
-		send.setCT_RunDate(TimeUtil.asTimestamp(runDate));
-		send.setCT_TourType(tourType.getCode());
+		send.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
+		send.setCT_TourType(CTTourType.NIGHT.getCode());
 		saveRecord(send);
 		final I_CT_Send_Planning snapshotLine = newInstance(I_CT_Send_Planning.class);
 		snapshotLine.setCT_Send_ID(send.getCT_Send_ID());
 		snapshotLine.setM_Delivery_Planning_ID(planning.getM_Delivery_Planning_ID());
+		snapshotLine.setCT_StopKey(key);
 		saveRecord(snapshotLine);
 	}
 

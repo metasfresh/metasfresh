@@ -16,6 +16,7 @@ import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPickingStartedChecker;
 import de.metas.connecttransport.send.CTRunLock;
+import de.metas.connecttransport.send.CTSendRepository;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
@@ -112,7 +113,8 @@ public class CTPodAttacherTest
 				podAttachments,
 				new CTIssueReporter(),
 				shipmentAttachmentService,
-				new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()));
+				new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()),
+				new CTSendRepository());
 		pendingResultService = new CTPendingResultService(pendingResultRepository, applier);
 		attacher = new CTPodAttacherImpl(planningRepository, runLock, podAttachments, pendingResultService, new CTIssueReporter(), shipmentAttachmentService);
 	}
