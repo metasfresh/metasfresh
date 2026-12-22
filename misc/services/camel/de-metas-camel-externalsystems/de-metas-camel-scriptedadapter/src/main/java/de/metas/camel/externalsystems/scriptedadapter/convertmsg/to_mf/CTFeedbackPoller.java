@@ -262,6 +262,7 @@ public class CTFeedbackPoller
 
 	/**
 	 * A file the sink cannot handle is a failure that tends to stay (a script error, a backend that rejects it): its next attempt waits longer each time.
+	 * This also holds back a file after a transient backend error (a 5xx on a call of the sink): a short outage delays it by up to {@link #MAX_RETRY_WAIT}.
 	 * Transfer failures are not backed off: they are transient and a stalled one ends the poll anyway.
 	 */
 	private void acceptBySink(final CTFeedbackFile file, final String key)

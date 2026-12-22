@@ -38,6 +38,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 
 public class API_Audit_Config_StepDef
 {
+	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final API_Audit_Config_StepDefData apiAuditConfigTable;
 
 	public API_Audit_Config_StepDef(@NonNull final API_Audit_Config_StepDefData apiAuditConfigTable)
@@ -75,15 +76,27 @@ public class API_Audit_Config_StepDef
 	}
 
 	/**
-	 * Deletes the API_Audit_Config records with the given SeqNo (the records a scenario created, and leftovers of a failed run). Records shipped
-	 * by migrations are never touched as long as their SeqNo differs, so use a SeqNo of your own.
+	 * Deactivates the API_Audit_Config records with the given SeqNo (the records a scenario created, and leftovers of a failed run). They are not
+	 * deleted because stored API requests may reference them. Records shipped by migrations are not touched as long as their SeqNo differs, so use a SeqNo of your own.
+	 * The records are saved through the model, so the cache of the audit configs is reset (the running server would otherwise keep matching them).
+	 *
+	 * <p><b>Gherkin usage example</b>:
+	 * <pre>{@code
+	 * And the API_Audit_Config records with SeqNo 9970 are deactivated
+	 * }</pre>
 	 */
-	@And("the API_Audit_Config records with SeqNo {int} are deleted")
-	public void API_Audit_Config_delete(final int seqNo)
+	@And("the API_Audit_Config records with SeqNo {int} are deactivated")
+	public void API_Audit_Config_deactivate(final int seqNo)
 	{
-		Services.get(IQueryBL.class).createQueryBuilder(I_API_Audit_Config.class)
+		final List<I_API_Audit_Config> configs = queryBL.createQueryBuilder(I_API_Audit_Config.class)
 				.addEqualsFilter(I_API_Audit_Config.COLUMNNAME_SeqNo, seqNo)
+				.addOnlyActiveRecordsFilter()
 				.create()
-				.delete();
+				.list();
+		for (final I_API_Audit_Config config : configs)
+		{
+			config.setIsActive(false);
+			saveRecord(config);
+		}
 	}
 }
