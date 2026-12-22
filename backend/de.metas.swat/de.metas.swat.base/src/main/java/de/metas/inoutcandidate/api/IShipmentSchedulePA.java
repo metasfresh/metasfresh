@@ -65,7 +65,7 @@ public interface IShipmentSchedulePA extends ISingletonService
 	boolean existsSheduledForPickingShipmentScheduleForOrder(@NonNull OrderId orderId);
 
 	/** @return {@code true} if an unprocessed schedule of the order has locked delivery data ({@code IsDeliveryDataLocked}) */
-	boolean existsDeliveryDataLockedOpenScheduleForOrder(@NonNull OrderId orderId);
+	boolean existsDeliveryDataLockedUnprocessedScheduleForOrder(@NonNull OrderId orderId);
 
 	/**
 	 * @param invoiceCandidates the query is copied, not modified; only its sales candidates are considered

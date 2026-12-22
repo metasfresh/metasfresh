@@ -1070,7 +1070,7 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 		{
 			throw new AdempiereException(MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_SCHEDULED_FOR_PICKING);
 		}
-		if (shipmentSchedulePA.existsDeliveryDataLockedOpenScheduleForOrder(salesOrderId))
+		if (shipmentSchedulePA.existsDeliveryDataLockedUnprocessedScheduleForOrder(salesOrderId))
 		{
 			throw new AdempiereException(MSG_DeliveryDataLocked);
 		}

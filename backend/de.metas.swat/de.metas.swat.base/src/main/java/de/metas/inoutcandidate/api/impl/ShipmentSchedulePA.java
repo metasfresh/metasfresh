@@ -251,7 +251,7 @@ public class ShipmentSchedulePA implements IShipmentSchedulePA
 	}
 
 	@Override
-	public boolean existsDeliveryDataLockedOpenScheduleForOrder(@NonNull final OrderId orderId)
+	public boolean existsDeliveryDataLockedUnprocessedScheduleForOrder(@NonNull final OrderId orderId)
 	{
 		return queryBL
 				.createQueryBuilder(I_M_ShipmentSchedule.class)
