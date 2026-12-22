@@ -303,7 +303,7 @@ class ManufacturingCoProductReceiptDifferingUOMTest
 		//
 		// (a) WIP nets to EXACTLY zero: neither the main product nor the co-product carries a residual after the close.
 		final PPOrderCosts afterClose = ppOrderCostBL.getByOrderId(orderId);
-		assertThat(afterClose.getResidualCost(acctSchemaId, costElement.getId()).toBigDecimal())
+		assertThat(afterClose.getMainProductCost(acctSchemaId, costElement.getId()).get().getResidualCost().toBigDecimal())
 				.isEqualByComparingTo(BigDecimal.ZERO);
 		final PPOrderCost coProductAfterClose = coProductOrderCost();
 		assertThat(coProductAfterClose.getResidualCost().toBigDecimal()).isEqualByComparingTo(BigDecimal.ZERO);
