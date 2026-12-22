@@ -52,7 +52,7 @@ import java.util.concurrent.TimeUnit;
  * Polls the carrier's feedback folder with ONE SFTP session per poll covering all subfolders.
  * <p>
  * Only {@link #FOLDERS} are listed. A file is looked at once per {@code <folder>/<name>@<mtime>-<size>}
- * key: OWN files are handed to the sink, archived and deleted on the server; FOREIGN files stay on the
+ * key: OWN files are archived, handed to the sink and deleted on the server; FOREIGN files stay on the
  * server and are never downloaded again. A ZIP younger than {@link #ZIP_MIN_AGE} may still be written and is
  * left for a later poll.
  */
