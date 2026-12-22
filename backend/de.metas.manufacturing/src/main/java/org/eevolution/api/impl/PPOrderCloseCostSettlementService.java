@@ -84,7 +84,8 @@ public class PPOrderCloseCostSettlementService
 	}
 
 	/**
-	 * Posts the order and its cost collectors, then creates the cost difference distribution and closes the order.
+	 * Posts the order and its cost collectors, then creates the cost difference distribution and closes the order, if there is a cost remainder and
+	 * the order has inbound costs.
 	 *
 	 * @return {@code true} if and only if it created the distribution and closed the order
 	 */
@@ -96,8 +97,8 @@ public class PPOrderCloseCostSettlementService
 
 	/**
 	 * Posts the order and its cost collectors, then creates the cost difference distribution if the main product or a co-product has a cost remainder.
-	 * Does not close the order. Does nothing when accounting is disabled, when the costing method keeps no order costs, when no raw material was issued by hand
-	 * or when a cost difference distribution of the order is not posted yet.
+	 * Does not close the order. Does nothing for a repair order, when accounting is disabled, when the costing method keeps no order costs, when no raw material was issued by hand
+	 * or when a cost difference distribution of the order is not posted yet. Creates nothing when the order has no inbound costs.
 	 * <p>
 	 * A posting error is rethrown, except inside {@link #runWithSettlementPostingErrorsTolerated(Runnable)}: there it is logged and no distribution is created.
 	 *
@@ -152,8 +153,8 @@ public class PPOrderCloseCostSettlementService
 
 	/**
 	 * True when the order is not a repair order, accounting is enabled, the costing method keeps order costs ({@code PP_Order_Cost}), raw material was issued by hand and no
-	 * {@code CostDifferenceDistribution} collector of the order is waiting to be posted: such a collector was created a moment ago in the same transaction,
-	 * and a second one would be created before the first is posted.
+	 * {@code CostDifferenceDistribution} collector of the order is waiting to be posted: it was created earlier in the same transaction or by an earlier close,
+	 * and a second one, calculated before the first is posted, could distribute the same cost remainder again.
 	 */
 	private boolean isSettlementApplicable(@NonNull final I_PP_Order order)
 	{

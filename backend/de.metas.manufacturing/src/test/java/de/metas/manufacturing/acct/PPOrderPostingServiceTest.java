@@ -32,6 +32,7 @@ import org.adempiere.util.lang.impl.TableRecordReference;
 import org.eevolution.api.PPOrderId;
 import org.eevolution.model.I_PP_Order;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -41,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * A posting that fails or does not finish in time leaves one posting error record on the document: the closes that tolerate
- * the error would otherwise skip the cost difference distribution without a trace.
+ * the error would otherwise skip the cost difference distribution with no record on the document.
  */
 public class PPOrderPostingServiceTest
 {
@@ -63,25 +64,29 @@ public class PPOrderPostingServiceTest
 		InterfaceWrapperHelper.saveRecord(ppOrder);
 	}
 
-	@Test
-	public void stillBeingPosted_beforeThePostAttempt_logsOnePostingError()
+	@Nested
+	class StillBeingPosted
 	{
-		setProcessing();
+		@Test
+		public void beforeThePostAttempt_logsOnePostingError()
+		{
+			setProcessing();
 
-		assertTimesOutAndLogsOnce();
-		Mockito.verifyNoInteractions(postingService);
-	}
+			assertTimesOutAndLogsOnce();
+			Mockito.verifyNoInteractions(postingService);
+		}
 
-	@Test
-	public void stillBeingPosted_afterTheAccountingServiceLockedItFirst_logsOnePostingError()
-	{
-		Mockito.doAnswer(invocation -> {
-					setProcessing();
-					throw new AdempiereException("Already locked");
-				})
-				.when(postingService).postNowAndThrow(Mockito.any());
+		@Test
+		public void afterTheAccountingServiceLockedItFirst_logsOnePostingError()
+		{
+			Mockito.doAnswer(invocation -> {
+						setProcessing();
+						throw new AdempiereException("Already locked");
+					})
+					.when(postingService).postNowAndThrow(Mockito.any());
 
-		assertTimesOutAndLogsOnce();
+			assertTimesOutAndLogsOnce();
+		}
 	}
 
 	@Test

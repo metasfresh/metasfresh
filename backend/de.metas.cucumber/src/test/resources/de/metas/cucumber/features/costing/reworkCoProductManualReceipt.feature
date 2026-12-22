@@ -858,8 +858,8 @@ Feature: Manual rework co-product receipt - cost remainder distribution per clos
       | P_WIP_Acct            | 0           |
 
 # ###############################################################################################################################################
-# Posting error while a close posts first: two co-products whose M_Product.CoProductCostDistributionPercent add up to 110 % make the posting of their
-# receipt cost collectors fail (as in coProductCostDistributionPercent.feature, the scenario with 60 % and 50 %).
+# Posting error while a close posts first: two co-products whose M_Product.CoProductCostDistributionPercent add up to 110 % make the posting of the order's
+# cost collectors fail (as in coProductCostDistributionPercent.feature, the scenario with 60 % and 50 %).
 # ###############################################################################################################################################
   @from:cucumber
   @Id:S34660_postingError_docActionClose_refused

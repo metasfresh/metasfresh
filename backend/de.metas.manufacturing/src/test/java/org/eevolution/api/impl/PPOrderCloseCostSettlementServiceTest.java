@@ -37,6 +37,7 @@ import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order;
 import org.eevolution.model.I_PP_Order_BOMLine;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
@@ -47,8 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Pins the call order «post, then calculate the cost remainder»: the cucumber background posts synchronously
- * ({@code documents are accounted immediately}), so no feature can show a wrong order.
+ * Pins the call order «post, then calculate the cost remainder», and the cases in which a close settles nothing.
  */
 public class PPOrderCloseCostSettlementServiceTest
 {
@@ -110,77 +110,81 @@ public class PPOrderCloseCostSettlementServiceTest
 		inOrder.verify(costDifferenceDistributor).distribute(ppOrderId);
 	}
 
-	@Test
-	public void settleBeforeClose_postsBeforeItCreatesTheDistribution_andDoesNotClose()
+	@Nested
+	class SettleBeforeClose
 	{
-		Mockito.when(costDifferenceDistributor.createDistributionIfResidual(ppOrderId)).thenReturn(true);
+		@Test
+		public void postsBeforeItCreatesTheDistribution_andDoesNotClose()
+		{
+			Mockito.when(costDifferenceDistributor.createDistributionIfResidual(ppOrderId)).thenReturn(true);
 
-		final boolean created = service.settleBeforeClose(ppOrder);
+			final boolean created = service.settleBeforeClose(ppOrder);
 
-		assertThat(created).isTrue();
-		final InOrder inOrder = Mockito.inOrder(ppOrderPostingService, costDifferenceDistributor);
-		inOrder.verify(ppOrderPostingService).postOrderAndCostCollectorsIfNotPosted(ppOrderId);
-		inOrder.verify(costDifferenceDistributor).createDistributionIfResidual(ppOrderId);
-		Mockito.verify(costDifferenceDistributor, Mockito.never()).distribute(Mockito.any());
-	}
+			assertThat(created).isTrue();
+			final InOrder inOrder = Mockito.inOrder(ppOrderPostingService, costDifferenceDistributor);
+			inOrder.verify(ppOrderPostingService).postOrderAndCostCollectorsIfNotPosted(ppOrderId);
+			inOrder.verify(costDifferenceDistributor).createDistributionIfResidual(ppOrderId);
+			Mockito.verify(costDifferenceDistributor, Mockito.never()).distribute(Mockito.any());
+		}
 
-	@Test
-	public void settleBeforeClose_doesNothing_whenNoRawMaterialWasIssuedByHand()
-	{
-		// a packing line with "Issue only for what was received" is issued automatically at each receipt, never by hand
-		givenBOMLines(bomLine(BOMComponentType.Packing, BOMComponentIssueMethod.IssueOnlyForReceived, "3"));
+		@Test
+		public void doesNothing_whenNoRawMaterialWasIssuedByHand()
+		{
+			// a packing line with "Issue only for what was received" is issued automatically at each receipt, never by hand
+			givenBOMLines(bomLine(BOMComponentType.Packing, BOMComponentIssueMethod.IssueOnlyForReceived, "3"));
 
-		final boolean created = service.settleBeforeClose(ppOrder);
+			final boolean created = service.settleBeforeClose(ppOrder);
 
-		assertThat(created).isFalse();
-		Mockito.verifyNoInteractions(ppOrderPostingService);
-		Mockito.verify(costDifferenceDistributor, Mockito.never()).createDistributionIfResidual(Mockito.any());
-	}
+			assertThat(created).isFalse();
+			Mockito.verifyNoInteractions(ppOrderPostingService);
+			Mockito.verify(costDifferenceDistributor, Mockito.never()).createDistributionIfResidual(Mockito.any());
+		}
 
-	@Test
-	public void settleBeforeClose_doesNothing_forARepairOrder()
-	{
-		// the spare parts of a repair order are issued by hand, but their cost goes to the repair project when the order is closed: no cost difference distribution
-		Mockito.when(ppOrder.getDocBaseType()).thenReturn(PPOrderDocBaseType.REPAIR_ORDER.getCode());
+		@Test
+		public void doesNothing_forARepairOrder()
+		{
+			// the spare parts of a repair order are issued by hand, but their cost goes to the repair project when the order is closed: no cost difference distribution
+			Mockito.when(ppOrder.getDocBaseType()).thenReturn(PPOrderDocBaseType.REPAIR_ORDER.getCode());
 
-		final boolean created = service.settleBeforeClose(ppOrder);
+			final boolean created = service.settleBeforeClose(ppOrder);
 
-		assertThat(created).isFalse();
-		Mockito.verifyNoInteractions(ppOrderPostingService);
-		Mockito.verify(costDifferenceDistributor, Mockito.never()).createDistributionIfResidual(Mockito.any());
-	}
+			assertThat(created).isFalse();
+			Mockito.verifyNoInteractions(ppOrderPostingService);
+			Mockito.verify(costDifferenceDistributor, Mockito.never()).createDistributionIfResidual(Mockito.any());
+		}
 
-	@Test
-	public void settleBeforeClose_doesNothing_whenAccountingIsDisabled()
-	{
-		Mockito.when(postingService.isEnabled()).thenReturn(false);
+		@Test
+		public void doesNothing_whenAccountingIsDisabled()
+		{
+			Mockito.when(postingService.isEnabled()).thenReturn(false);
 
-		assertThat(service.settleBeforeClose(ppOrder)).isFalse();
-		Mockito.verifyNoInteractions(ppOrderPostingService);
-	}
+			assertThat(service.settleBeforeClose(ppOrder)).isFalse();
+			Mockito.verifyNoInteractions(ppOrderPostingService);
+		}
 
-	@Test
-	public void settleBeforeClose_doesNothing_whenTheCostingMethodKeepsNoOrderCosts()
-	{
-		Mockito.when(costDifferenceDistributor.hasOrderCosts(ppOrder)).thenReturn(false);
+		@Test
+		public void doesNothing_whenTheCostingMethodKeepsNoOrderCosts()
+		{
+			Mockito.when(costDifferenceDistributor.hasOrderCosts(ppOrder)).thenReturn(false);
 
-		assertThat(service.settleBeforeClose(ppOrder)).isFalse();
-		Mockito.verifyNoInteractions(ppOrderPostingService);
-	}
+			assertThat(service.settleBeforeClose(ppOrder)).isFalse();
+			Mockito.verifyNoInteractions(ppOrderPostingService);
+		}
 
-	/** Mobile finish and «Nachberechnung» create the cost difference distribution and close in one transaction: no second one before the first is posted. */
-	@Test
-	public void settleBeforeClose_doesNothing_whenACostDifferenceDistributionIsNotPostedYet()
-	{
-		final I_PP_Cost_Collector notPostedDistribution = Mockito.mock(I_PP_Cost_Collector.class);
-		Mockito.when(notPostedDistribution.isActive()).thenReturn(true);
-		Mockito.when(notPostedDistribution.getCostCollectorType()).thenReturn(CostCollectorType.CostDifferenceDistribution.getCode());
-		Mockito.when(notPostedDistribution.isPosted()).thenReturn(false);
-		final ImmutableList<I_PP_Cost_Collector> costCollectors = ImmutableList.of(notPostedDistribution);
-		Mockito.when(costCollectorDAO.getByOrderId(ppOrderId)).thenReturn(costCollectors);
+		/** Mobile finish and «Nachberechnung» create the cost difference distribution and close in one transaction: no second one before the first is posted. */
+		@Test
+		public void doesNothing_whenACostDifferenceDistributionIsNotPostedYet()
+		{
+			final I_PP_Cost_Collector notPostedDistribution = Mockito.mock(I_PP_Cost_Collector.class);
+			Mockito.when(notPostedDistribution.isActive()).thenReturn(true);
+			Mockito.when(notPostedDistribution.getCostCollectorType()).thenReturn(CostCollectorType.CostDifferenceDistribution.getCode());
+			Mockito.when(notPostedDistribution.isPosted()).thenReturn(false);
+			final ImmutableList<I_PP_Cost_Collector> costCollectors = ImmutableList.of(notPostedDistribution);
+			Mockito.when(costCollectorDAO.getByOrderId(ppOrderId)).thenReturn(costCollectors);
 
-		assertThat(service.settleBeforeClose(ppOrder)).isFalse();
-		Mockito.verifyNoInteractions(ppOrderPostingService);
+			assertThat(service.settleBeforeClose(ppOrder)).isFalse();
+			Mockito.verifyNoInteractions(ppOrderPostingService);
+		}
 	}
 
 	@Test
@@ -195,27 +199,31 @@ public class PPOrderCloseCostSettlementServiceTest
 		assertThat(service.hasRawMaterialIssuedByHand(ppOrderId)).isTrue();
 	}
 
-	@Test
-	public void postingError_flagNotSet_rethrows()
+	@Nested
+	class PostingError
 	{
-		Mockito.doThrow(new IllegalStateException("posting failed")).when(ppOrderPostingService).postOrderAndCostCollectorsIfNotPosted(ppOrderId);
+		@Test
+		public void flagNotSet_rethrows()
+		{
+			Mockito.doThrow(new IllegalStateException("posting failed")).when(ppOrderPostingService).postOrderAndCostCollectorsIfNotPosted(ppOrderId);
 
-		assertThatThrownBy(() -> service.settleBeforeClose(ppOrder))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessage("posting failed");
-		Mockito.verify(costDifferenceDistributor, Mockito.never()).createDistributionIfResidual(Mockito.any());
-	}
+			assertThatThrownBy(() -> service.settleBeforeClose(ppOrder))
+					.isInstanceOf(IllegalStateException.class)
+					.hasMessage("posting failed");
+			Mockito.verify(costDifferenceDistributor, Mockito.never()).createDistributionIfResidual(Mockito.any());
+		}
 
-	@Test
-	public void postingError_flagSet_createsNoDistribution()
-	{
-		Mockito.doThrow(new IllegalStateException("posting failed")).when(ppOrderPostingService).postOrderAndCostCollectorsIfNotPosted(ppOrderId);
+		@Test
+		public void flagSet_createsNoDistribution()
+		{
+			Mockito.doThrow(new IllegalStateException("posting failed")).when(ppOrderPostingService).postOrderAndCostCollectorsIfNotPosted(ppOrderId);
 
-		final boolean[] created = new boolean[] { true };
-		PPOrderCloseCostSettlementService.runWithSettlementPostingErrorsTolerated(() -> created[0] = service.settleBeforeClose(ppOrder));
+			final boolean[] created = new boolean[] { true };
+			PPOrderCloseCostSettlementService.runWithSettlementPostingErrorsTolerated(() -> created[0] = service.settleBeforeClose(ppOrder));
 
-		assertThat(created[0]).isFalse();
-		Mockito.verify(costDifferenceDistributor, Mockito.never()).createDistributionIfResidual(Mockito.any());
+			assertThat(created[0]).isFalse();
+			Mockito.verify(costDifferenceDistributor, Mockito.never()).createDistributionIfResidual(Mockito.any());
+		}
 	}
 
 	@Test

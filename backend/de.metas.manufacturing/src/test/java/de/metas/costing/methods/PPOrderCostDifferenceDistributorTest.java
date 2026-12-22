@@ -76,6 +76,7 @@ import org.eevolution.api.impl.MockedProductCostingBL;
 import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -348,43 +349,47 @@ public class PPOrderCostDifferenceDistributorTest
 				.isZero();
 	}
 
-	/**
-	 * The main product's cost remainder is 0 (post-calculation amount 60 = accumulated amount 60) while the co-product's is 15
-	 * (post-calculation amount 40, accumulated amount 25): the distribution must still be created.
-	 */
-	@Test
-	public void createDistributionIfResidual_createsTheCollector_whenOnlyTheCoProductHasACostRemainder()
+	@Nested
+	class CreateDistributionIfResidual
 	{
-		final IPPCostCollectorBL costCollectorsService = Mockito.mock(IPPCostCollectorBL.class);
-		Services.registerService(IPPCostCollectorBL.class, costCollectorsService);
-		final I_M_CostElement materialCostElement = givenMaterialCostElement(CostingMethod.AveragePO);
-		final PPOrderCostDifferenceDistributor distributor = givenDistributor(CostingMethod.AveragePO, CostingMethod.AveragePO);
-		final I_PP_Order ppOrder = ppOrder();
-		final PPOrderId ppOrderId = PPOrderId.ofRepoId(ppOrder.getPP_Order_ID());
-		givenOrderCosts(ppOrderId, materialCostElement, "60", "60", "40", "25");
+		/**
+		 * The main product's cost remainder is 0 (post-calculation amount 60 = accumulated amount 60) while the co-product's is 15
+		 * (post-calculation amount 40, accumulated amount 25): the distribution must still be created.
+		 */
+		@Test
+		public void createsTheCollector_whenOnlyTheCoProductHasACostRemainder()
+		{
+			final IPPCostCollectorBL costCollectorsService = Mockito.mock(IPPCostCollectorBL.class);
+			Services.registerService(IPPCostCollectorBL.class, costCollectorsService);
+			final I_M_CostElement materialCostElement = givenMaterialCostElement(CostingMethod.AveragePO);
+			final PPOrderCostDifferenceDistributor distributor = givenDistributor(CostingMethod.AveragePO, CostingMethod.AveragePO);
+			final I_PP_Order ppOrder = ppOrder();
+			final PPOrderId ppOrderId = PPOrderId.ofRepoId(ppOrder.getPP_Order_ID());
+			givenOrderCosts(ppOrderId, materialCostElement, "60", "60", "40", "25");
 
-		final boolean created = distributor.createDistributionIfResidual(ppOrderId);
+			final boolean created = distributor.createDistributionIfResidual(ppOrderId);
 
-		assertThat(created).isTrue();
-		Mockito.verify(costCollectorsService).createCostDifferenceDistribution(Mockito.any(), Mockito.any());
-	}
+			assertThat(created).isTrue();
+			Mockito.verify(costCollectorsService).createCostDifferenceDistribution(Mockito.any(), Mockito.any());
+		}
 
-	/** Nothing to distribute: both the main product's and the co-product's cost remainder are 0. */
-	@Test
-	public void createDistributionIfResidual_createsNothing_whenNeitherMainNorCoProductHasACostRemainder()
-	{
-		final IPPCostCollectorBL costCollectorsService = Mockito.mock(IPPCostCollectorBL.class);
-		Services.registerService(IPPCostCollectorBL.class, costCollectorsService);
-		final I_M_CostElement materialCostElement = givenMaterialCostElement(CostingMethod.AveragePO);
-		final PPOrderCostDifferenceDistributor distributor = givenDistributor(CostingMethod.AveragePO, CostingMethod.AveragePO);
-		final I_PP_Order ppOrder = ppOrder();
-		final PPOrderId ppOrderId = PPOrderId.ofRepoId(ppOrder.getPP_Order_ID());
-		givenOrderCosts(ppOrderId, materialCostElement, "60", "60", "40", "40");
+		/** Nothing to distribute: both the main product's and the co-product's cost remainder are 0. */
+		@Test
+		public void createsNothing_whenNeitherMainNorCoProductHasACostRemainder()
+		{
+			final IPPCostCollectorBL costCollectorsService = Mockito.mock(IPPCostCollectorBL.class);
+			Services.registerService(IPPCostCollectorBL.class, costCollectorsService);
+			final I_M_CostElement materialCostElement = givenMaterialCostElement(CostingMethod.AveragePO);
+			final PPOrderCostDifferenceDistributor distributor = givenDistributor(CostingMethod.AveragePO, CostingMethod.AveragePO);
+			final I_PP_Order ppOrder = ppOrder();
+			final PPOrderId ppOrderId = PPOrderId.ofRepoId(ppOrder.getPP_Order_ID());
+			givenOrderCosts(ppOrderId, materialCostElement, "60", "60", "40", "40");
 
-		final boolean created = distributor.createDistributionIfResidual(ppOrderId);
+			final boolean created = distributor.createDistributionIfResidual(ppOrderId);
 
-		assertThat(created).isFalse();
-		Mockito.verifyNoInteractions(costCollectorsService);
+			assertThat(created).isFalse();
+			Mockito.verifyNoInteractions(costCollectorsService);
+		}
 	}
 
 	private I_M_CostElement givenMaterialCostElement(@NonNull final CostingMethod costingMethod)

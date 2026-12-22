@@ -76,7 +76,7 @@ public class PPOrderPostingService
 	/**
 	 * Posts the order first (it creates the {@code PP_Order_Cost} rows), then each processed cost collector in creation order.
 	 * Documents already posted ({@code Posted='Y'}) are skipped; not posted and posting-error ones are (re)posted.
-	 * A document that is currently being posted elsewhere is waited for, up to 30 seconds per document.
+	 * A document that is currently being posted elsewhere is waited for, up to 30 seconds per wait (at most two waits per document).
 	 * <p>
 	 * A posting error, and a document still being posted after that wait, is recorded on the document (posting error log and {@code AD_Issue},
 	 * both written outside the caller's transaction) and then thrown.

@@ -64,10 +64,10 @@ import java.util.List;
  * Discharges the WIP cost residual of a completed-but-not-closed manufacturing order, for the finished good and for each co-product:
  * the in-stock portion is capitalized onto the product's current cost price, the already-shipped remainder spills to COGS.
  * <p>
- * The residual is recomputed from the order's {@code PP_Order_Cost} rows as {@code issued - received}, i.e. the
+ * The residual is recomputed from the order's {@code PP_Order_Cost} rows as each product's share of the issued cost minus what it received, i.e. the
  * <b>opposite sign</b> of the {@code PP_Order.CostDifference} display column, which is never read here.
  * <p>
- * Posting accumulates the residual back onto the main-product line, so it reads zero afterwards - that
+ * Posting accumulates each residual back onto its own product's line (main product or co-product), so it reads zero afterwards - that
  * self-zeroing is what keeps a re-run (e.g. after a {@code PP_Order_UnClose}) from discharging it twice.
  */
 @Component
@@ -143,7 +143,7 @@ public class PPOrderCostDifferenceDistributor
 	 * Creates the {@code CostDifferenceDistribution} collector (does not close the order) if the main product or any
 	 * co-product has a cost remainder (an amount, not a quantity) that is not zero. A co-product's cost remainder
 	 * alone is enough: the main product's own cost remainder can be 0 (balanced finished good) while a co-product's
-	 * is not.
+	 * is not. Creates nothing when the order has no inbound costs.
 	 *
 	 * @return {@code true} if and only if it created the collector
 	 */
@@ -171,8 +171,8 @@ public class PPOrderCostDifferenceDistributor
 	}
 
 	/**
-	 * Creates the cost details of a {@code CostDifferenceDistribution} collector and capitalizes the adjustment leg
-	 * onto the finished good's {@link CurrentCost}. Driven from each manufacturing costing-method handler, so schema,
+	 * Creates the cost details of a {@code CostDifferenceDistribution} collector and capitalizes each adjustment leg
+	 * onto the {@link CurrentCost} of its own product (finished good or co-product). Driven from each manufacturing costing-method handler, so schema,
 	 * cost element and — on a reversal — the already-negated amounts come from the framework.
 	 */
 	public CostDetailCreateResultsList createCostDetails(
