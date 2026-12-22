@@ -342,6 +342,67 @@ Feature: Receive as issued - the co-product is received automatically at each pr
 
 # ###############################################################################################################################################
   @from:cucumber
+  @Id:S34660_185
+  Scenario: A variant line without a quantity - its issue counts like an issue of its component line, also after a reversal
+    # shape: raw line 120 %, its variant without a quantity (the quantity stands on the component line only), rework -20 %
+    Given metasfresh contains M_Products:
+      | Identifier | X12DE355 |
+      | mainProdV  | PCE      |
+      | rawV       | KGM      |
+      | rawVVar    | KGM      |
+    And metasfresh contains C_UOM_Conversions
+      | M_Product_ID | FROM_C_UOM_ID.X12DE355 | TO_C_UOM_ID.X12DE355 | MultiplyRate |
+      | mainProdV    | PCE                    | KGM                  | 0.2          |
+    And metasfresh contains PP_Product_BOM
+      | Identifier | M_Product_ID | ValidFrom  | PP_Product_BOMVersions_ID |
+      | bomV       | mainProdV    | 2021-01-02 | bomVVersion               |
+    And metasfresh contains PP_Product_BOMLines
+      | Identifier  | PP_Product_BOM_ID | M_Product_ID | ValidFrom  | QtyBatch | IsQtyPercentage | ComponentType | C_UOM_ID.X12DE355 | IssueMethod     | VariantGroup |
+      | rawVLine    | bomV              | rawV         | 2021-01-02 | 120      | true            | CO            | KGM               | Backflush       | 01           |
+      | rawVVarLine | bomV              | rawVVar      | 2021-01-02 | 0        | true            | VA            | KGM               | Backflush       | 01           |
+      | reworkLineV | bomV              | reworkProd   | 2021-01-02 | -20      | true            | CP            | KGM               | ReceiveAsIssued |              |
+    And the PP_Product_BOM identified by bomV is completed
+    And metasfresh contains PP_Product_Plannings
+      | Identifier | AD_Workflow_ID | M_Product_ID | PP_Product_BOMVersions_ID | IsCreatePlan |
+      | prodPlanV  | mobileWorkflow | mainProdV    | bomVVersion               | false        |
+    And metasfresh contains single line completed inventories
+      | M_Inventory_ID | M_InventoryLine_ID | MovementDate | M_Warehouse_ID | M_Product_ID | QtyBook | QtyCount | UOM.X12DE355 | CostPrice | M_HU_ID    |
+      | inventory1     | inventoryLine1     | 2024-03-20   | 540008         | rawV         | 0       | 6.42     | KGM          | 5         | rawVHU     |
+      | inventory2     | inventoryLine2     | 2024-03-20   | 540008         | rawVVar      | 0       | 5.88     | KGM          | 5         | rawVVarHU1 |
+      | inventory3     | inventoryLine3     | 2024-03-20   | 540008         | rawVVar      | 0       | 6.12     | KGM          | 5         | rawVVarHU2 |
+    And create PP_Order:
+      | PP_Order_ID | DocBaseType | M_Product_ID | QtyEntered | S_Resource_ID | DateOrdered             | DatePromised            | DateStartSchedule       | completeDocument | PP_Product_Planning_ID |
+      | ppOrder     | MOP         | mainProdV    | 500        | testResource  | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | 2024-03-26T23:59:00.00Z | Y                | prodPlanV              |
+    And after not more than 60s, PP_Order_BomLines are found
+      | PP_Order_BOMLine_ID | PP_Order_ID | M_Product_ID | QtyRequiered | IsQtyPercentage | C_UOM_ID.X12DE355 | ComponentType |
+      | rawVBomLine         | ppOrder     | rawV         | 120          | true            | KGM               | CO            |
+      | rawVVarBomLine      | ppOrder     | rawVVar      | 0            | true            | KGM               | VA            |
+      | reworkBomLine       | ppOrder     | reworkProd   | -20          | true            | KGM               | CP            |
+    And complete planning for PP_Order:
+      | PP_Order_ID |
+      | ppOrder     |
+
+    # the component line: 6.42 kg x 20 / 120 = 1.07 kg
+    When the handling unit identified by rawVHU is issued whole to PP_Order_BOMLine rawVBomLine
+    Then the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -1.07
+
+    # plus its variant: (6.42 + 5.88) kg x 20 / 120 = 2.05 kg
+    When the handling unit identified by rawVVarHU1 is issued whole to PP_Order_BOMLine rawVVarBomLine
+    Then the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -2.05
+    And after not more than 60s, PP_Cost_Collector are found:
+      | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus |
+      | variantIssue1                   | ppOrder                | rawVVar                 | 5.88        | CO        |
+
+    # the reversed variant issue no longer counts: (6.42 + 6.12) kg x 20 / 120 = 2.09 kg
+    When the PP_Cost_Collector identified by variantIssue1 is reversed as variantIssue1Reversal
+    Then the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -2.05
+    When the handling unit identified by rawVVarHU2 is issued whole to PP_Order_BOMLine rawVVarBomLine
+    Then the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -2.09
+    And the PP_Order_BOMLine reworkBomLine has 3 completed receipt PP_Cost_Collectors
+
+
+# ###############################################################################################################################################
+  @from:cucumber
   @Id:S34660_190
   Scenario: Packing and variant lines in other UOMs never count
     # finished good: 1 PCE = 4 KGM; raw 117 %; foil 0.4 per piece; tray 1 per piece and its variant; rework -17 % (= -(117 - 100))

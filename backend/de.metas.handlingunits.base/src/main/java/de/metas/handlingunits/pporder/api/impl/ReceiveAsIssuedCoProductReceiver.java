@@ -278,6 +278,7 @@ public class ReceiveAsIssuedCoProductReceiver
 	/**
 	 * What was issued on the raw lines, read once per processed issue: the processed (not reversed) issue cost collectors of the order
 	 * and, for catch-weight products, the real weight of their issued HUs.
+	 * An issue on a raw line without quantity (e.g. a Variant line whose quantity stands on its Component line only) is a {@link CostCollectorType#MethodChangeVariance} and counts too.
 	 */
 	private IssuedQtys loadIssuedQtys(@NonNull final PPOrderId orderId, @NonNull final ReceiveAsIssuedLines lines)
 	{
@@ -287,7 +288,7 @@ public class ReceiveAsIssuedCoProductReceiver
 			final PPOrderBOMLineId lineId = PPOrderBOMLineId.ofRepoIdOrNull(costCollector.getPP_Order_BOMLine_ID());
 			if (lineId != null
 					&& lines.isRawLine(lineId)
-					&& CostCollectorType.ofCode(costCollector.getCostCollectorType()).isComponentIssue())
+					&& CostCollectorType.ofCode(costCollector.getCostCollectorType()).isAnyComponentIssue(lineId))
 			{
 				issues.add(costCollector);
 			}
