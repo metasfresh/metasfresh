@@ -1,6 +1,5 @@
 package org.compiere.process;
 
-import de.metas.impexp.DataImportService;
 import de.metas.impexp.processing.IImportProcess;
 import de.metas.impexp.processing.IImportProcessFactory;
 import de.metas.process.JavaProcess;
@@ -8,7 +7,6 @@ import de.metas.process.RunOutOfTrx;
 import de.metas.util.Services;
 import lombok.NonNull;
 import org.adempiere.ad.dao.QueryLimit;
-import org.compiere.SpringContextHolder;
 
 /**
  * {@link IImportProcess} to {@link JavaProcess} adapter.
@@ -19,7 +17,6 @@ import org.compiere.SpringContextHolder;
 public abstract class AbstractImportJavaProcess<ImportRecordType> extends JavaProcess
 {
 	private final IImportProcessFactory importProcessFactory = Services.get(IImportProcessFactory.class);
-	private final SpringContextHolder.Lazy<DataImportService> dataImportServiceHolder = SpringContextHolder.lazyBean(DataImportService.class);
 	private final Class<ImportRecordType> importRecordClass;
 
 	public AbstractImportJavaProcess(@NonNull final Class<ImportRecordType> importRecordClass)
@@ -53,10 +50,4 @@ public abstract class AbstractImportJavaProcess<ImportRecordType> extends JavaPr
 	}
 
 	protected void customizeImportProcess(@NonNull final IImportProcess<ImportRecordType> importProcess) {}
-
-	protected final QueryLimit getBatchSize()
-	{
-		return dataImportServiceHolder.get().getImportBatchSize(getClientId());
-	}
-
 }
