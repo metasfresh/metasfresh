@@ -24,8 +24,10 @@ import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.Services;
+import org.adempiere.ad.trx.api.DeadlockRetryPolicy;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.exceptions.DBDeadLockDetectedException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_Order;
@@ -43,6 +45,7 @@ import org.mockito.InOrder;
 import org.mockito.Mockito;
 
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -105,7 +108,7 @@ public class CTLockServiceTest
 
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository());
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(runLock, new CTDeliveryPlanningRepository()), commentsRepository, runLock, new CTDeliveryPlanningRepository());
+		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(runLock, new CTDeliveryPlanningRepository()), commentsRepository, runLock, new CTDeliveryPlanningRepository(), DeadlockRetryPolicy.builder().backoffMillis(0).build());
 
 		final I_C_UOM uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);
@@ -337,6 +340,27 @@ public class CTLockServiceTest
 		final InOrder inOrder = Mockito.inOrder(runLock);
 		inOrder.verify(runLock).lockById(TourInstanceId.ofRepoId(mondayRun.getM_Tour_Instance_ID()));
 		inOrder.verify(runLock).lockById(TourInstanceId.ofRepoId(tuesdayRun.getM_Tour_Instance_ID()));
+	}
+
+	/** A release locks several runs, so it can deadlock with another multi-run writer: the whole release is run again. */
+	@Test
+	public void release_retriesOnceOnDeadlock()
+	{
+		final I_M_ShipmentSchedule schedule = newSchedule(4, 0, true);
+		final I_M_Delivery_Planning planning = newPlanning(schedule, CTPlanningStatus.PLANNED);
+		Mockito.doThrow(new DBDeadLockDetectedException(new SQLException("deadlock detected", "40P01"), null))
+				.doCallRealMethod()
+				.when(runLock).readUnderRunLocks(any(), any());
+
+		service.releaseByBackOffice(OrderId.ofRepoId(order.getC_Order_ID()), "customer called");
+
+		refresh(planning);
+		refresh(schedule);
+		assertThat(planning.getCT_StopKey()).isNull();
+		assertThat(schedule.isDeliveryDataLocked()).isFalse();
+		Mockito.verify(commentsRepository, Mockito.times(1)).createCommentEntry(anyString(), any());
+		// the failed read, then the second attempt's read of the release and of the re-entry
+		Mockito.verify(runLock, Mockito.times(3)).readUnderRunLocks(any(), any());
 	}
 
 	private I_M_Tour_Instance newRun(final LocalDate runDate)

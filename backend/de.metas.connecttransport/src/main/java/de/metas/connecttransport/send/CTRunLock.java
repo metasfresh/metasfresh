@@ -21,6 +21,9 @@ import java.util.function.Supplier;
  * <p>
  * Lock order: {@code M_Tour} before {@code M_Tour_Instance}. Never lock {@code M_Tour} while holding a run lock
  * ({@link CTTourInstanceRepository#getOrCreateByRun} locks the run tour before the run is locked).
+ * <p>
+ * Callers that lock several runs must run under {@link org.adempiere.ad.trx.api.DeadlockRetryPolicy}: the ascending order holds only within
+ * one read, so two such callers can still deadlock.
  */
 @Component
 @RequiredArgsConstructor

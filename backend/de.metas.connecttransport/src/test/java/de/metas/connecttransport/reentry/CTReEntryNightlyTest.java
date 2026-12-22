@@ -15,6 +15,8 @@ import de.metas.shipping.TransportDirection;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
+import org.adempiere.ad.trx.api.DeadlockRetryPolicy;
+import org.adempiere.exceptions.DBDeadLockDetectedException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_Order;
@@ -28,6 +30,7 @@ import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.time.LocalDate;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
@@ -59,7 +62,7 @@ public class CTReEntryNightlyTest
 		notifier = Mockito.mock(CTNotifier.class);
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(Mockito.mock(DeliveryPlanningService.class), new CTDeliveryPlanningRepository());
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(runLock, new CTDeliveryPlanningRepository()), notifier, runLock, new CTDeliveryPlanningRepository());
+		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(runLock, new CTDeliveryPlanningRepository()), notifier, runLock, new CTDeliveryPlanningRepository(), DeadlockRetryPolicy.builder().backoffMillis(0).build());
 
 		uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);
@@ -338,6 +341,24 @@ public class CTReEntryNightlyTest
 		Mockito.verifyZeroInteractions(notifier);
 		refresh(f.planning);
 		assertThat(f.planning.getCT_ReEntryFromRunDate()).as("the release's state stays").isEqualTo(TimeUtil.asTimestamp(X));
+	}
+
+	/** The nightly re-entry locks several runs, so it can deadlock with another multi-run writer: the whole re-entry is run again. */
+	@Test
+	public void nightly_retriesOnDeadlock()
+	{
+		final Fixture f = sent(CTTourType.DAY, X);
+		Mockito.doThrow(new DBDeadLockDetectedException(new SQLException("deadlock detected", "40P01"), null))
+				.doCallRealMethod()
+				.when(runLock).readUnderRunLocks(any(), any());
+
+		final CTReEntryNightlyResult result = service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
+
+		assertReset(f);
+		assertThat(result.getResetPlanningCount()).isEqualTo(1);
+		Mockito.verify(notifier, Mockito.times(1)).notifyReEntered(ImmutableList.of("SO-1"), ImmutableList.of());
+		// the failed read, then the second attempt's read of the re-entry and of the reset
+		Mockito.verify(runLock, Mockito.times(3)).readUnderRunLocks(any(), any());
 	}
 
 	// ---------------------------------------------------------------- helpers
