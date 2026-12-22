@@ -101,10 +101,24 @@ public class CTEventApplierImpl implements CTEventApplier
 		}
 		finally
 		{
-			if (!reEnteredOrders.isEmpty())
-			{
-				notifier.notifyReEntered(ImmutableList.copyOf(reEnteredOrders), ImmutableList.of());
-			}
+			announce(reEnteredOrders);
+		}
+	}
+
+	/** Also called when a later event of the batch failed: the earlier ones are applied for good, a retry of the file re-enters nothing again. Never throws: it must not hide that error. */
+	private void announce(final TreeSet<String> reEnteredOrders)
+	{
+		if (reEnteredOrders.isEmpty())
+		{
+			return;
+		}
+		try
+		{
+			notifier.notifyReEntered(ImmutableList.copyOf(reEnteredOrders), ImmutableList.of());
+		}
+		catch (final Exception ex)
+		{
+			log.warn("Failed notifying the re-entered orders {}", reEnteredOrders, ex);
 		}
 	}
 

@@ -35,6 +35,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.refresh;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
@@ -321,6 +322,32 @@ public class CTEventApplierTest
 		assertThat(wasWrittenAtLockTime[0]).as("the run is locked before the planning is written").isFalse();
 		refresh(planning);
 		assertThat(planning.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+	}
+
+	/** The events before a failing one stay applied (and are not applied again by the retry): their re-entries must be announced anyway. */
+	@Test
+	public void batchFailingPartWay_stillAnnouncesTheReEntriesAlreadyDone()
+	{
+		sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_P);
+		Mockito.doThrow(new IllegalStateException("boom")).when(planningRepository).getByStopKey(any(), eq(KEY_2));
+
+		assertThatThrownBy(() -> applier.applyAll(ImmutableList.of(cancelled(KEY_1, "Z", "1210", T_CANCELLED), cancelled(KEY_2, "Z", "1210", T_CANCELLED))))
+				.hasRootCauseInstanceOf(IllegalStateException.class)
+				.hasRootCauseMessage("boom");
+
+		verify(notifier).notifyReEntered(ImmutableList.of("SO-1: 1210 Abbruch (roter Stopp): Geopunkt falsch"), ImmutableList.of());
+	}
+
+	@Test
+	public void batchFailingPartWay_aFailingNotification_doesNotHideTheOriginalError()
+	{
+		sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_P);
+		Mockito.doThrow(new IllegalStateException("boom")).when(planningRepository).getByStopKey(any(), eq(KEY_2));
+		Mockito.doThrow(new IllegalArgumentException("notify failed")).when(notifier).notifyReEntered(any(), any());
+
+		assertThatThrownBy(() -> applier.applyAll(ImmutableList.of(cancelled(KEY_1, "Z", "1210", T_CANCELLED), cancelled(KEY_2, "Z", "1210", T_CANCELLED))))
+				.hasRootCauseInstanceOf(IllegalStateException.class)
+				.hasRootCauseMessage("boom");
 	}
 
 	@Nested
