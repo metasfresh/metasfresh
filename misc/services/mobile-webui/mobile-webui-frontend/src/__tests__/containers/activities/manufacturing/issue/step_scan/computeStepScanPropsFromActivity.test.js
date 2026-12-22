@@ -163,6 +163,16 @@ describe('computeStepScanPropsFromActivity', () => {
     expect(result.notIssuableMessageKey).toBeUndefined();
   });
 
+  it('subtracts the issued qty without a floating-point artifact', () => {
+    const result = call_computeStepScanPropsFromActivity({
+      line: { qtyToIssue: 74.52, qtyToIssueMax: 74.52, qtyIssued: 35 },
+      step: { qtyToIssue: 74.52, qtyHUCapacity: 100 },
+    });
+    expect(result.lineQtyToIssueRemaining).toEqual(39.52); // not 39.519999999999996
+    expect(result.qtyToIssueTarget).toEqual(39.52);
+    expect(result.qtyToIssueMax).toEqual(39.52);
+  });
+
   it('nothing left to issue: the backend max of 0 caps the target', () => {
     const result = call_computeStepScanPropsFromActivity({
       line: { qtyToIssue: 0, qtyIssued: 0 },

@@ -1,4 +1,5 @@
 import { getLanguage } from './translations';
+import { round } from './numbers';
 
 const MAX_maximumFractionDigits = 20; // ... to avoid "maximumFractionDigits value is out of range"
 
@@ -44,6 +45,10 @@ export const countDecimalPlaces = (num) => {
   const decimals = str.substring(dotIndex + 1).replace(/0+$/, '');
   return decimals.length;
 };
+
+/** `qty1 - qty2` without the floating-point error of the plain operator: 74.52 - 35 is 39.519999999999996 there. */
+export const subtractQtys = (qty1, qty2) =>
+  round(qty1 - qty2, Math.max(countDecimalPlaces(qty1), countDecimalPlaces(qty2)));
 
 const getDefaultDisplayPrecision = (uom, defaultPrecision = 4) => {
   if (uom === 'kg') {

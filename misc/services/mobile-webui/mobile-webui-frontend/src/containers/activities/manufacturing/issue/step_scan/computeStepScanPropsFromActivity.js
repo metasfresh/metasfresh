@@ -4,6 +4,7 @@ import {
   getScaleDeviceFromActivity,
   getStepByIdFromLine,
 } from '../../../../../reducers/wfProcesses';
+import { subtractQtys } from '../../../../../utils/qtys';
 
 export const computeStepScanPropsFromActivity = ({ activity, lineId, stepId, isProcessedQtyStillOnScale }) => {
   const line = getLineByIdFromActivity(activity, lineId);
@@ -33,12 +34,12 @@ export const computeStepScanPropsFromActivity = ({ activity, lineId, stepId, isP
 
   const qtyToIssueMax = isIssuedQtyStillOnScale
     ? Math.max(lineQtyToIssueMax, 0)
-    : Math.max(stepQtyToIssueMax ?? lineQtyToIssueMax - lineQtyIssued, 0);
+    : Math.max(stepQtyToIssueMax ?? subtractQtys(lineQtyToIssueMax, lineQtyIssued), 0);
 
   const qtyAlreadyOnScale = isIssuedQtyStillOnScale ? Math.max(lineQtyIssued, 0) : undefined;
   //qtyToIssueMax = Math.min(qtyToIssueMax, qtyHUCapacity); // allow exceeding the HU capacity
 
-  const lineQtyToIssueRemaining = Math.max(lineQtyToIssue - lineQtyIssued, 0);
+  const lineQtyToIssueRemaining = Math.max(subtractQtys(lineQtyToIssue, lineQtyIssued), 0);
   // When the qty is weighed, all terms share the line UOM. Otherwise the target is capped purely in the stocking UOM:
   // stepQtyToIssue and qtyToIssueMax are both in the stocking UOM, while lineQtyToIssueRemaining is in the (different)
   // BOM line UOM — mixing it in would wrongly cap the target (e.g. undo the round-up to a whole stocking unit).
