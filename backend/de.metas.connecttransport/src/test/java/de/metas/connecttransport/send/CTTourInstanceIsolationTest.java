@@ -28,7 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 public class CTTourInstanceIsolationTest
 {
-	private static final Timestamp RUN_DATE = TimeUtil.asTimestamp(LocalDate.of(2026, 11, 23));
+	/** the delivery date of the night run of Monday 2026-11-23 */
+	private static final Timestamp DELIVERY_DATE = TimeUtil.asTimestamp(LocalDate.of(2026, 11, 24));
 
 	private I_M_Tour ctTour;
 	private I_M_Tour otherTour;
@@ -45,10 +46,10 @@ public class CTTourInstanceIsolationTest
 		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, ctTour);
 		otherTour = newTour("Other tour");
 
-		// shaped like CTSendService#findOrCreateTourInstance: keyed by the run date, no shipper transportation
+		// shaped like CTTourInstanceRepository#getOrCreateByRun: keyed by the run's delivery date, no shipper transportation
 		ctTourInstance = newInstance(I_M_Tour_Instance.class);
 		ctTourInstance.setM_Tour_ID(ctTour.getM_Tour_ID());
-		ctTourInstance.setDeliveryDate(RUN_DATE);
+		ctTourInstance.setDeliveryDate(DELIVERY_DATE);
 		saveRecord(ctTourInstance);
 	}
 
@@ -94,7 +95,7 @@ public class CTTourInstanceIsolationTest
 	{
 		final I_M_DeliveryDay deliveryDay = newInstance(I_M_DeliveryDay.class);
 		deliveryDay.setM_Tour_ID(tour.getM_Tour_ID());
-		deliveryDay.setDeliveryDate(RUN_DATE);
+		deliveryDay.setDeliveryDate(DELIVERY_DATE);
 		deliveryDay.setProcessed(false);
 		saveRecord(deliveryDay);
 

@@ -123,7 +123,7 @@ public class CTReEntryServiceTest
 		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, tour);
 		final I_M_Tour_Instance run = newInstance(I_M_Tour_Instance.class);
 		run.setM_Tour_ID(tour.getM_Tour_ID());
-		run.setDeliveryDate(Timestamp.valueOf(LocalDate.of(2026, 11, 23).atStartOfDay()));
+		run.setDeliveryDate(Timestamp.valueOf(LocalDate.of(2026, 11, 24).atStartOfDay())); // the run's delivery date (the planning's CT_DeliveryDate)
 		saveRecord(run);
 		final I_M_ShipmentSchedule schedule = newSchedule(true);
 		final I_M_Delivery_Planning planning = newSentPlanning(schedule);

@@ -175,6 +175,21 @@ public class CTSendRepository
 				.anyMatch();
 	}
 
+	/**
+	 * @return the run as its earliest {@code CT_Send} (lowest {@code CT_Send_ID}) froze it, with the delivery date of that send; empty if the
+	 * run has no send yet
+	 */
+	public Optional<CTRun> getRunIfSent(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	{
+		return Optional.ofNullable(queryBL.createQueryBuilder(I_CT_Send.class)
+						.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
+						.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
+						.orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID)
+						.create()
+						.first(I_CT_Send.class))
+				.map(CTRun::ofSend);
+	}
+
 	/** Reads committed data (out of transaction). @return {@code true} if the run has a final send that is pending or succeeded */
 	public boolean hasFinalSendPendingOrSucceeded(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
 	{

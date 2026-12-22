@@ -46,8 +46,8 @@ import java.util.stream.Collectors;
  * (or the cut-off is reached). It is due only if there is no non-final {@code CT_Send} of the same run date, tour type and slot start, in any status
  * (a failed hourly send is not retried, the next hourly slot carries the full snapshot), and only while the run has no final send in status S or P
  * and no {@code M_Tour_Instance.CT_FinalSentAt} (an early "send final now" ends the run's sends).</li>
- * <li>final slot at cut-off + final send delay. It is due only if the run has no final send in status S or P and the tour type has no
- * {@code M_Tour_Instance.CT_FinalSentAt} for the run date. After a failed (E) final send, a retry slot is due every
+ * <li>final slot at cut-off + final send delay. It is due only if the run has no final send in status S or P and its tour instance (on the
+ * run's delivery date, see {@link #getRun}) has no {@code M_Tour_Instance.CT_FinalSentAt}. After a failed (E) final send, a retry slot is due every
  * final send retry minutes until cut-off + final send deadline minutes (inclusive).</li>
  * </ul>
  * Night tour (N) and day tour (T) run in the same slots, one {@link CTDueSend} per tour type. Nothing is due on Saturday, Sunday or a
@@ -120,7 +120,7 @@ public class CTRunCalendar
 		{
 			return Optional.empty(); // shipper not scheduled
 		}
-		final LocalDate deliveryDate = getDeliveryDate(runDate, tourType, nonBusinessDays);
+		final CTRun run = getRun(runDate, tourType, nonBusinessDays);
 
 		if (now.isBefore(slots.getStart()))
 		{
@@ -130,9 +130,9 @@ public class CTRunCalendar
 		{
 			final long hoursSinceStart = Duration.between(slots.getStart(), now).toHours();
 			final Instant slotStart = slots.getStart().plus(Duration.ofHours(hoursSinceStart));
-			return finalSends.exists(runDate, tourType) || sendRepository.hasSend(runDate, tourType, slotStart, false)
+			return finalSends.exists(run) || sendRepository.hasSend(runDate, tourType, slotStart, false)
 					? Optional.empty()
-					: Optional.of(newDueSend(runDate, deliveryDate, tourType, false, slotStart));
+					: Optional.of(newDueSend(run, false, slotStart));
 		}
 		else if (now.isBefore(slots.getFinalStart()) || now.isAfter(slots.getFinalDeadline()))
 		{
@@ -140,7 +140,7 @@ public class CTRunCalendar
 		}
 		else
 		{
-			if (finalSends.exists(runDate, tourType))
+			if (finalSends.exists(run))
 			{
 				return Optional.empty();
 			}
@@ -149,7 +149,7 @@ public class CTRunCalendar
 					slots.getRetryInterval().isZero() ? 0 : Duration.between(slots.getFinalStart(), now).getSeconds() / slots.getRetryInterval().getSeconds()));
 			return sendRepository.hasSend(runDate, tourType, slotStart, true)
 					? Optional.empty()
-					: Optional.of(newDueSend(runDate, deliveryDate, tourType, true, slotStart));
+					: Optional.of(newDueSend(run, true, slotStart));
 		}
 	}
 
@@ -184,9 +184,25 @@ public class CTRunCalendar
 	 * @return {@code true} if the run's delivery date is before {@link #getToday(Instant) today}. The same day bound as the nightly re-entry:
 	 * from that day on, the run's open orders are re-entered for the next runs.
 	 */
-	public boolean isDeliveryOver(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType, @NonNull final Instant now)
+	public boolean isDeliveryOver(@NonNull final CTRun run, @NonNull final Instant now)
 	{
-		return getDeliveryDate(runDate, tourType).isBefore(getToday(now));
+		return run.getDeliveryDate().isBefore(getToday(now));
+	}
+
+	/**
+	 * @return the run with the delivery date its first send froze ({@link CTSendRepository#getRunIfSent}); for a run not sent yet, the
+	 * delivery date {@link #getDeliveryDate computed} from today's calendar. A non-business day added after the run's first send so changes
+	 * neither the run's delivery date nor its tour instance.
+	 */
+	public CTRun getRun(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	{
+		return getRun(runDate, tourType, getNonBusinessDays());
+	}
+
+	private CTRun getRun(final LocalDate runDate, final CTTourType tourType, final Predicate<LocalDate> nonBusinessDays)
+	{
+		return sendRepository.getRunIfSent(runDate, tourType)
+				.orElseGet(() -> CTRun.of(runDate, tourType, getDeliveryDate(runDate, tourType, nonBusinessDays)));
 	}
 
 	/**
@@ -291,12 +307,12 @@ public class CTRunCalendar
 		return orgDAO.getTimeZone(OrgId.ofRepoIdOrAny(shipper.getAD_Org_ID()));
 	}
 
-	private static CTDueSend newDueSend(final LocalDate runDate, final LocalDate deliveryDate, final CTTourType tourType, final boolean isFinal, final Instant slotStart)
+	private static CTDueSend newDueSend(final CTRun run, final boolean isFinal, final Instant slotStart)
 	{
 		return CTDueSend.builder()
-				.runDate(runDate)
-				.deliveryDate(deliveryDate)
-				.tourType(tourType)
+				.runDate(run.getRunDate())
+				.deliveryDate(run.getDeliveryDate())
+				.tourType(run.getTourType())
 				.isFinal(isFinal)
 				.slotStart(slotStart)
 				.build();

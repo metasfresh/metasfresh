@@ -449,7 +449,7 @@ public class CTSendServiceTest
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 		assertThat(tourInstances(nightTour)).hasSize(1);
-		assertThat(TimeUtil.asLocalDate(tourInstances(nightTour).get(0).getDeliveryDate())).isEqualTo(MON);
+		assertThat(TimeUtil.asLocalDate(tourInstances(nightTour).get(0).getDeliveryDate())).as("the run's delivery date").isEqualTo(TUE);
 
 		service.send(due(MON, TUE, CTTourType.DAY, false));
 		assertThat(tourInstances(nightTour)).hasSize(1);
@@ -1463,7 +1463,7 @@ public class CTSendServiceTest
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
 		assertThat(send.getCT_StopCount()).isZero();
 		assertThat(tourInstances(nightTour).get(0).getCT_FinalSentAt()).as("the run is finally sent").isNotNull();
-		assertThat(new CTTourInstanceRepository().hasInstanceWithoutFinalSend(MON, CTTourType.NIGHT)).isFalse();
+		assertThat(new CTTourInstanceRepository().hasInstanceWithoutFinalSend(CTRun.of(MON, CTTourType.NIGHT, TUE))).isFalse();
 		Mockito.verify(notifier, Mockito.never()).notifyUploadFailed(Mockito.any());
 	}
 

@@ -50,6 +50,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.TimeZone;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.refresh;
@@ -65,6 +66,7 @@ import static org.mockito.ArgumentMatchers.anyString;
  */
 public class CTLockServiceTest
 {
+	private TimeZone jvmTimeZoneBackup;
 	private CommentsRepository commentsRepository;
 	private DeliveryPlanningService deliveryPlanningService;
 	private CTLockService service;
@@ -80,6 +82,10 @@ public class CTLockServiceTest
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
+		// dates go to Timestamp in the time source's zone (TimeUtil.asTimestamp) and back in the JVM zone (Timestamp#toLocalDateTime):
+		// pin both to the same zone, as they are in production
+		jvmTimeZoneBackup = TimeZone.getDefault();
+		TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"));
 		SystemTime.setFixedTimeSource(ZonedDateTime.of(2026, 12, 7, 9, 30, 0, 0, ZoneId.of("Europe/Berlin")));
 		Services.registerService(IMsgBL.class, new PlainMsgBL()); // renders an AD_Message as "key - param, param, ..."
 
@@ -115,6 +121,7 @@ public class CTLockServiceTest
 	public void afterEach()
 	{
 		SystemTime.resetTimeSource();
+		TimeZone.setDefault(jvmTimeZoneBackup);
 	}
 
 	// ---------------------------------------------------------------- (i)
@@ -343,7 +350,7 @@ public class CTLockServiceTest
 		}
 		final I_M_Tour_Instance tourInstance = newInstance(I_M_Tour_Instance.class);
 		tourInstance.setM_Tour_ID(nightTour.getM_Tour_ID());
-		tourInstance.setDeliveryDate(TimeUtil.asTimestamp(runDate));
+		tourInstance.setDeliveryDate(TimeUtil.asTimestamp(runDate.plusDays(1))); // the night run's delivery date
 		saveRecord(tourInstance);
 		return tourInstance;
 	}
@@ -351,6 +358,7 @@ public class CTLockServiceTest
 	private static I_M_Delivery_Planning keyedFor(final I_M_Delivery_Planning planning, final LocalDate runDate)
 	{
 		planning.setCT_RunDate(TimeUtil.asTimestamp(runDate));
+		planning.setCT_DeliveryDate(TimeUtil.asTimestamp(runDate.plusDays(1)));
 		planning.setCT_TourType(CTTourType.NIGHT.getCode());
 		saveRecord(planning);
 		return planning;

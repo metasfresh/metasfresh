@@ -23,6 +23,11 @@ public class CTDueSend
 	boolean isFinal;
 	@NonNull Instant slotStart;
 
+	public CTRun getRun()
+	{
+		return CTRun.of(runDate, tourType, deliveryDate);
+	}
+
 	/** @return the day the tour departs: the run date for a night tour, else the delivery date; the delivery-day filter is asked about this day */
 	public LocalDate getTourDay()
 	{

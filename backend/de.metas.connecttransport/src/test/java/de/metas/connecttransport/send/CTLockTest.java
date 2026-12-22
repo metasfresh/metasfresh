@@ -36,6 +36,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.TimeZone;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.refresh;
@@ -49,7 +50,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 public class CTLockTest
 {
+	private TimeZone jvmTimeZoneBackup;
 	private static final LocalDate RUN_DATE = LocalDate.of(2026, 11, 23);
+	/** the night run of {@link #RUN_DATE} delivers the next day: its tour instance is keyed by that date */
+	private static final LocalDate DELIVERY_DATE = RUN_DATE.plusDays(1);
 	private static final Instant NOW = ZonedDateTime.parse("2026-11-23T15:45:00+01:00").toInstant();
 	private static final int P_INSTANCE_ID = 777;
 
@@ -64,6 +68,10 @@ public class CTLockTest
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
+		// dates go to Timestamp in the time source's zone (TimeUtil.asTimestamp) and back in the JVM zone (Timestamp#toLocalDateTime):
+		// pin both to the same zone, as they are in production
+		jvmTimeZoneBackup = TimeZone.getDefault();
+		TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"));
 		SystemTime.setFixedTimeSource(NOW.atZone(ZoneId.of("Europe/Berlin")));
 
 		notifier = Mockito.mock(CTNotifier.class);
@@ -76,7 +84,7 @@ public class CTLockTest
 		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, tour);
 		tourInstance = newInstance(I_M_Tour_Instance.class);
 		tourInstance.setM_Tour_ID(tour.getM_Tour_ID());
-		tourInstance.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE));
+		tourInstance.setDeliveryDate(TimeUtil.asTimestamp(DELIVERY_DATE));
 		saveRecord(tourInstance);
 	}
 
@@ -84,6 +92,7 @@ public class CTLockTest
 	public void afterEach()
 	{
 		SystemTime.resetTimeSource();
+		TimeZone.setDefault(jvmTimeZoneBackup);
 	}
 
 	private CTSendService newSendService()
@@ -359,10 +368,10 @@ public class CTLockTest
 	public void sendFinalNow_runFinallySentUnderTheLock_isRejected()
 	{
 		// the check before the lock passed; under the run's lock the send service found the run finally sent
+		newSend(false, X_CT_Send.CT_SENDSTATUS_S); // the run was sent: "send final now" reads the run from the instance's send
 		final CTSendService sendService = Mockito.mock(CTSendService.class);
 		Mockito.when(sendService.send(Mockito.any())).thenReturn(CTSendResult.superseded());
 		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
-		Mockito.when(calendar.getDeliveryDate(Mockito.any(), Mockito.any())).thenReturn(RUN_DATE.plusDays(1));
 		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar, new CTTourInstanceRepository());
 
 		assertThatThrownBy(() -> finalSendNow.sendNow(tourInstance))
@@ -413,8 +422,9 @@ public class CTLockTest
 	@Test
 	public void deadlinePassed_noFinalSent_notifiesOnce_perRun()
 	{
+		newSend(false, X_CT_Send.CT_SENDSTATUS_S); // the run was sent: its instance came with its first send
 		final CTRunCalendar calendar = deadlineCalendar(true);
-		final CTFinalSendDeadlineMonitor monitor = new CTFinalSendDeadlineMonitor(calendar, notifier, new CTTourInstanceRepository());
+		final CTFinalSendDeadlineMonitor monitor = new CTFinalSendDeadlineMonitor(calendar, notifier, new CTTourInstanceRepository(), new CTSendRepository());
 		final ShipperId shipperId = ShipperId.ofRepoId(1);
 
 		monitor.notifyIfDeadlinePassed(shipperId, NOW);
@@ -427,7 +437,8 @@ public class CTLockTest
 	@Test
 	public void deadlinePassed_twoShippers_bothNotifyOnce()
 	{
-		final CTFinalSendDeadlineMonitor monitor = new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier, new CTTourInstanceRepository());
+		newSend(false, X_CT_Send.CT_SENDSTATUS_S); // the run was sent: its instance came with its first send
+		final CTFinalSendDeadlineMonitor monitor = new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier, new CTTourInstanceRepository(), new CTSendRepository());
 
 		monitor.notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
 		monitor.notifyIfDeadlinePassed(ShipperId.ofRepoId(2), NOW);
@@ -440,7 +451,8 @@ public class CTLockTest
 	@Test
 	public void deadlineNotPassed_noNotification()
 	{
-		new CTFinalSendDeadlineMonitor(deadlineCalendar(false), notifier, new CTTourInstanceRepository()).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
+		newSend(false, X_CT_Send.CT_SENDSTATUS_S); // the run was sent: its instance came with its first send
+		new CTFinalSendDeadlineMonitor(deadlineCalendar(false), notifier, new CTTourInstanceRepository(), new CTSendRepository()).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
 
 		Mockito.verifyZeroInteractions(notifier);
 	}
@@ -448,10 +460,11 @@ public class CTLockTest
 	@Test
 	public void deadlinePassed_butFinalSent_noNotification()
 	{
+		newSend(false, X_CT_Send.CT_SENDSTATUS_S); // the run was sent: its instance came with its first send
 		tourInstance.setCT_FinalSentAt(Timestamp.from(NOW.minusSeconds(60)));
 		saveRecord(tourInstance);
 
-		new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier, new CTTourInstanceRepository()).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
+		new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier, new CTTourInstanceRepository(), new CTSendRepository()).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
 
 		Mockito.verifyZeroInteractions(notifier);
 	}
@@ -460,10 +473,11 @@ public class CTLockTest
 	@Test
 	public void deadlinePassed_onlyATourInstanceOfAShipperTransportation_noNotification()
 	{
+		newSend(false, X_CT_Send.CT_SENDSTATUS_S); // the run was sent: its instance came with its first send
 		tourInstance.setM_ShipperTransportation_ID(4711);
 		saveRecord(tourInstance);
 
-		new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier, new CTTourInstanceRepository()).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
+		new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier, new CTTourInstanceRepository(), new CTSendRepository()).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
 
 		Mockito.verifyZeroInteractions(notifier);
 	}
@@ -471,9 +485,10 @@ public class CTLockTest
 	@Test
 	public void deadlinePassed_noRunInstance_noNotification()
 	{
+		newSend(false, X_CT_Send.CT_SENDSTATUS_S); // the run was sent: its instance came with its first send
 		InterfaceWrapperHelper.delete(tourInstance);
 
-		new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier, new CTTourInstanceRepository()).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
+		new CTFinalSendDeadlineMonitor(deadlineCalendar(true), notifier, new CTTourInstanceRepository(), new CTSendRepository()).notifyIfDeadlinePassed(ShipperId.ofRepoId(1), NOW);
 
 		Mockito.verifyZeroInteractions(notifier);
 	}
@@ -482,7 +497,6 @@ public class CTLockTest
 	{
 		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
 		Mockito.when(calendar.getRunDate(Mockito.any(), Mockito.any())).thenReturn(RUN_DATE);
-		Mockito.when(calendar.getDeliveryDate(Mockito.any(), Mockito.any())).thenReturn(RUN_DATE);
 		Mockito.when(calendar.isFinalSendDeadlinePassed(Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(deadlinePassed);
 		return calendar;
 	}
@@ -500,6 +514,7 @@ public class CTLockTest
 		send.setAD_PInstance_ID(pInstanceId);
 		send.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
 		send.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
+		send.setDeliveryDate(TimeUtil.asTimestamp(DELIVERY_DATE));
 		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
 		send.setIsCT_Final(isFinal);
 		send.setCT_SendStatus(status);
@@ -526,6 +541,7 @@ public class CTLockTest
 		planning.setCT_Send_ID(send != null ? send.getCT_Send_ID() : -1);
 		planning.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
 		planning.setCT_RunDate(TimeUtil.asTimestamp(runDate));
+		planning.setCT_DeliveryDate(TimeUtil.asTimestamp(runDate.plusDays(1))); // as a send keys it: the night run (and Monday's day run) deliver the next day
 		planning.setCT_TourType(tourType);
 		planning.setCT_StopKey(stopKey);
 		saveRecord(planning);

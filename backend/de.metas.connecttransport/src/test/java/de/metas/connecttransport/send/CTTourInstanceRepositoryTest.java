@@ -1,9 +1,11 @@
 package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.CTRunTourTestHelper;
+import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.TourId;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
+import de.metas.tourplanning.model.TourInstanceId;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.util.TimeUtil;
@@ -19,7 +21,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 public class CTTourInstanceRepositoryTest
 {
-	private static final LocalDate RUN_DATE = LocalDate.of(2026, 11, 23);
+	private static final LocalDate RUN_DATE = LocalDate.of(2026, 11, 23); // a Monday
+	/** the night run of {@link #RUN_DATE}: delivers the next day */
+	private static final CTRun RUN = CTRun.of(RUN_DATE, CTTourType.NIGHT, RUN_DATE.plusDays(1));
 
 	private CTTourInstanceRepository repository;
 
@@ -35,7 +39,7 @@ public class CTTourInstanceRepositoryTest
 	{
 		newTour(); // an ordinary tour of the type is not a run tour
 
-		assertThatThrownBy(() -> repository.getOrCreateByRun(RUN_DATE, CTTourType.NIGHT))
+		assertThatThrownBy(() -> repository.getOrCreateByRun(RUN))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining(CTTourInstanceRepository.MSG_NoTourForTourType.toAD_Message());
 	}
@@ -48,7 +52,7 @@ public class CTTourInstanceRepositoryTest
 		runTour.setIsActive(false);
 		saveRecord(runTour);
 
-		assertThatThrownBy(() -> repository.getOrCreateByRun(RUN_DATE, CTTourType.NIGHT))
+		assertThatThrownBy(() -> repository.getOrCreateByRun(RUN))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining(CTTourInstanceRepository.MSG_NoTourForTourType.toAD_Message());
 	}
@@ -59,11 +63,60 @@ public class CTTourInstanceRepositoryTest
 		final I_M_Tour tour = newTour();
 		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, tour);
 
-		final I_M_Tour_Instance created = repository.getOrCreateByRun(RUN_DATE, CTTourType.NIGHT);
+		final I_M_Tour_Instance created = repository.getOrCreateByRun(RUN);
 
 		assertThat(created.getM_Tour_ID()).isEqualTo(tour.getM_Tour_ID());
-		assertThat(TimeUtil.asLocalDate(created.getDeliveryDate())).isEqualTo(RUN_DATE);
-		assertThat(repository.getOrCreateByRun(RUN_DATE, CTTourType.NIGHT).getM_Tour_Instance_ID()).isEqualTo(created.getM_Tour_Instance_ID());
+		assertThat(TimeUtil.asLocalDate(created.getDeliveryDate())).isEqualTo(RUN.getDeliveryDate());
+		assertThat(repository.getOrCreateByRun(RUN).getM_Tour_Instance_ID()).isEqualTo(created.getM_Tour_Instance_ID());
+	}
+
+	/** The run's tour instance carries the day the run delivers, not the run date: a night run of Monday stores Tuesday. */
+	@Test
+	public void getOrCreateByRun_storesTheDeliveryDate()
+	{
+		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, newTour());
+
+		final I_M_Tour_Instance created = repository.getOrCreateByRun(RUN);
+
+		assertThat(TimeUtil.asLocalDate(created.getDeliveryDate())).isEqualTo(LocalDate.of(2026, 11, 24));
+	}
+
+	/**
+	 * The day run of Friday 2026-11-27 delivers on Monday 2026-11-30: its instance is stored on Monday and found by the run. An instance of
+	 * the run tour on the run date (Friday) is not the run's.
+	 */
+	@Test
+	public void dayRunOfFriday_isFoundOnMonday()
+	{
+		final I_M_Tour dayRunTour = newTour();
+		CTRunTourTestHelper.configureRunTour(CTTourType.DAY, dayRunTour);
+		final LocalDate friday = LocalDate.of(2026, 11, 27);
+		final LocalDate monday = LocalDate.of(2026, 11, 30);
+		final CTRun fridayDayRun = CTRun.of(friday, CTTourType.DAY, monday);
+		final I_M_Tour_Instance onTheRunDate = newTourInstance(dayRunTour, friday);
+
+		final I_M_Tour_Instance created = repository.getOrCreateByRun(fridayDayRun);
+
+		assertThat(created.getM_Tour_Instance_ID()).isNotEqualTo(onTheRunDate.getM_Tour_Instance_ID());
+		assertThat(TimeUtil.asLocalDate(created.getDeliveryDate())).isEqualTo(monday);
+		assertThat(repository.getByRun(fridayDayRun)).extracting(I_M_Tour_Instance::getM_Tour_Instance_ID)
+				.containsExactly(created.getM_Tour_Instance_ID());
+		assertThat(repository.hasInstanceWithoutFinalSend(fridayDayRun)).isTrue();
+	}
+
+	/** The run of a tour instance is the one of its earliest send; an instance without a send has none. */
+	@Test
+	public void getRunOfTourInstance_isTheRunOfTheEarliestSend()
+	{
+		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, newTour());
+		final I_M_Tour_Instance tourInstance = repository.getOrCreateByRun(RUN);
+		final TourInstanceId tourInstanceId = TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID());
+		assertThat(repository.getRunOfTourInstance(tourInstanceId)).isEmpty();
+
+		newSend(tourInstance, RUN);
+		newSend(tourInstance, CTRun.of(RUN_DATE.minusDays(7), CTTourType.NIGHT, RUN.getDeliveryDate())); // a later send, of another run
+
+		assertThat(repository.getRunOfTourInstance(tourInstanceId)).contains(RUN);
 	}
 
 	/**
@@ -78,7 +131,7 @@ public class CTTourInstanceRepositoryTest
 		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, runTour);
 		newTourInstance(ordinaryTour);
 
-		final I_M_Tour_Instance result = repository.getOrCreateByRun(RUN_DATE, CTTourType.NIGHT);
+		final I_M_Tour_Instance result = repository.getOrCreateByRun(RUN);
 
 		assertThat(result.getM_Tour_ID()).isEqualTo(runTour.getM_Tour_ID());
 	}
@@ -95,10 +148,10 @@ public class CTTourInstanceRepositoryTest
 		runInstance.setCT_FinalSentAt(TimeUtil.asTimestamp(RUN_DATE));
 		saveRecord(runInstance);
 
-		assertThat(repository.getByRun(RUN_DATE, CTTourType.NIGHT)).extracting(I_M_Tour_Instance::getM_Tour_Instance_ID)
+		assertThat(repository.getByRun(RUN)).extracting(I_M_Tour_Instance::getM_Tour_Instance_ID)
 				.containsExactly(runInstance.getM_Tour_Instance_ID());
-		assertThat(repository.isFinallySent(RUN_DATE, CTTourType.NIGHT)).isTrue();
-		assertThat(repository.hasInstanceWithoutFinalSend(RUN_DATE, CTTourType.NIGHT)).isFalse();
+		assertThat(repository.isFinallySent(RUN)).isTrue();
+		assertThat(repository.hasInstanceWithoutFinalSend(RUN)).isFalse();
 	}
 
 	@Test
@@ -106,8 +159,8 @@ public class CTTourInstanceRepositoryTest
 	{
 		newTourInstance(newTour());
 
-		assertThat(repository.getByRun(RUN_DATE, CTTourType.NIGHT)).isEmpty();
-		assertThat(repository.hasInstanceWithoutFinalSend(RUN_DATE, CTTourType.NIGHT)).isFalse();
+		assertThat(repository.getByRun(RUN)).isEmpty();
+		assertThat(repository.hasInstanceWithoutFinalSend(RUN)).isFalse();
 	}
 
 	@Test
@@ -135,10 +188,25 @@ public class CTTourInstanceRepositoryTest
 
 	private static I_M_Tour_Instance newTourInstance(final I_M_Tour tour)
 	{
+		return newTourInstance(tour, RUN.getDeliveryDate());
+	}
+
+	private static I_M_Tour_Instance newTourInstance(final I_M_Tour tour, final LocalDate deliveryDate)
+	{
 		final I_M_Tour_Instance tourInstance = newInstance(I_M_Tour_Instance.class);
 		tourInstance.setM_Tour_ID(tour.getM_Tour_ID());
-		tourInstance.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE));
+		tourInstance.setDeliveryDate(TimeUtil.asTimestamp(deliveryDate));
 		saveRecord(tourInstance);
 		return tourInstance;
+	}
+
+	private static void newSend(final I_M_Tour_Instance tourInstance, final CTRun run)
+	{
+		final I_CT_Send send = newInstance(I_CT_Send.class);
+		send.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
+		send.setCT_RunDate(TimeUtil.asTimestamp(run.getRunDate()));
+		send.setCT_TourType(run.getTourType().getCode());
+		send.setDeliveryDate(TimeUtil.asTimestamp(run.getDeliveryDate()));
+		saveRecord(send);
 	}
 }

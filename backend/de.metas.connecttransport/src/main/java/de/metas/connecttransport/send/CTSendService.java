@@ -512,12 +512,12 @@ public class CTSendService
 	 */
 	private CTSendResult createSend(final CTDueSend dueSend, final boolean isReUpload, @Nullable final CTSendId fileSendId)
 	{
-		final I_M_Tour_Instance tourInstance = tourInstanceRepository.getOrCreateByRun(dueSend.getRunDate(), dueSend.getTourType());
+		final I_M_Tour_Instance tourInstance = tourInstanceRepository.getOrCreateByRun(dueSend.getRun());
 
 		// One send of a run at a time: the due check ran outside this transaction, so an hourly send that was due when the
 		// scheduler looked may only start now, after "send final now" committed. Such a send must not take the plannings away from the final send.
 		runLock.lock(tourInstance);
-		if (!dueSend.isFinal() && finalSends.exists(dueSend.getRunDate(), dueSend.getTourType()))
+		if (!dueSend.isFinal() && finalSends.exists(dueSend.getRun()))
 		{
 			log.info("Skipping the hourly send of run {} / {}: the run already has its final send", dueSend.getRunDate(), dueSend.getTourType());
 			return CTSendResult.superseded();

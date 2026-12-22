@@ -3,14 +3,11 @@ package de.metas.connecttransport.send;
 import com.google.common.collect.ImmutableSortedSet;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
-import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -73,17 +70,16 @@ public class CTRunLock
 	private Set<TourInstanceId> getTourInstanceIds(final Collection<I_M_Delivery_Planning> plannings)
 	{
 		final Set<TourInstanceId> result = new HashSet<>();
-		final Set<String> seenRuns = new HashSet<>();
+		final Set<CTRun> seenRuns = new HashSet<>();
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
-			final LocalDate runDate = TimeUtil.asLocalDate(planning.getCT_RunDate());
-			final String tourTypeCode = StringUtils.trimBlankToNull(planning.getCT_TourType());
-			if (runDate == null || tourTypeCode == null || !seenRuns.add(runDate + "/" + tourTypeCode))
+			final CTRun run = CTRun.ofPlanningOrNull(planning);
+			if (run == null || !seenRuns.add(run))
 			{
 				continue;
 			}
 
-			tourInstanceRepository.getByRun(runDate, CTTourType.ofCode(tourTypeCode))
+			tourInstanceRepository.getByRun(run)
 					.forEach(tourInstance -> result.add(TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID())));
 		}
 		return result;

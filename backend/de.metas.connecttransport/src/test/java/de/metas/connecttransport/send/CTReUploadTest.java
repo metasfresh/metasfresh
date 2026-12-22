@@ -31,6 +31,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.TimeZone;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.refresh;
@@ -44,7 +45,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 public class CTReUploadTest
 {
+	private TimeZone jvmTimeZoneBackup;
 	private static final LocalDate RUN_DATE = LocalDate.of(2026, 11, 23);
+	/** the night run of {@link #RUN_DATE} delivers the next day */
+	private static final LocalDate DELIVERY_DATE = RUN_DATE.plusDays(1);
 	private static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
 	private static final Instant NOW = ZonedDateTime.parse("2026-11-23T16:00:00+01:00").toInstant();
 
@@ -56,6 +60,10 @@ public class CTReUploadTest
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
+		// dates go to Timestamp in the time source's zone (TimeUtil.asTimestamp) and back in the JVM zone (Timestamp#toLocalDateTime):
+		// pin both to the same zone, as they are in production
+		jvmTimeZoneBackup = TimeZone.getDefault();
+		TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"));
 		SystemTime.setFixedTimeSource(NOW.atZone(ZONE));
 
 		notifier = Mockito.mock(CTNotifier.class);
@@ -67,7 +75,7 @@ public class CTReUploadTest
 		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, tour);
 		tourInstance = newInstance(I_M_Tour_Instance.class);
 		tourInstance.setM_Tour_ID(tour.getM_Tour_ID());
-		tourInstance.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE));
+		tourInstance.setDeliveryDate(TimeUtil.asTimestamp(DELIVERY_DATE)); // the run's tour instance carries the delivery date
 		saveRecord(tourInstance);
 	}
 
@@ -75,6 +83,7 @@ public class CTReUploadTest
 	public void afterEach()
 	{
 		SystemTime.resetTimeSource();
+		TimeZone.setDefault(jvmTimeZoneBackup);
 	}
 
 	// ---------------------------------------------------------------- refused once picking started
@@ -206,7 +215,6 @@ public class CTReUploadTest
 		final I_CT_Send finalSend = newSend();
 		pickingStarted(finallySent(newPlanning(newSchedule(newOrder("ORD-A")), finalSend)));
 		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
-		Mockito.when(calendar.getDeliveryDate(RUN_DATE, CTTourType.NIGHT)).thenReturn(RUN_DATE.plusDays(1));
 		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar, new CTTourInstanceRepository());
 
 		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).isTrue();
@@ -221,14 +229,34 @@ public class CTReUploadTest
 	public void reUpload_notOffered_forARunWhoseDeliveryIsOver()
 	{
 		stampFinalSentAt();
+		newSend();
 		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);
-		Mockito.when(calendar.isDeliveryOver(Mockito.eq(RUN_DATE), Mockito.eq(CTTourType.NIGHT), Mockito.any())).thenReturn(true);
+		Mockito.when(calendar.isDeliveryOver(Mockito.eq(CTRun.of(RUN_DATE, CTTourType.NIGHT, DELIVERY_DATE)), Mockito.any())).thenReturn(true);
 		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar, new CTTourInstanceRepository());
 
 		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).isFalse();
 		assertThatThrownBy(() -> finalSendNow.reUpload(tourInstance))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining(CTFinalSendNow.MSG_ReUploadNotAllowed.toAD_Message());
+	}
+
+	/**
+	 * The re-upload is offered up to and including the run's real delivery date (the date of its tour instance), and refused from the day
+	 * after: the run date is read from the instance's send, never from the instance's date.
+	 */
+	@Test
+	public void reUploadAllowedUntilTheRealDeliveryDate()
+	{
+		stampFinalSentAt();
+		newSend();
+		final CTRunCalendar calendar = new CTRunCalendar(new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTSendRepository(), CTMasterDataLoader.newInstanceForUnitTesting());
+		final CTFinalSendNow finalSendNow = new CTFinalSendNow(sendService, calendar, new CTTourInstanceRepository());
+
+		SystemTime.setFixedTimeSource(DELIVERY_DATE.atTime(23, 30).atZone(ZONE));
+		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).as("on the delivery date").isTrue();
+
+		SystemTime.setFixedTimeSource(DELIVERY_DATE.plusDays(1).atTime(0, 30).atZone(ZONE));
+		assertThat(finalSendNow.isReUploadAllowed(tourInstance)).as("the day after the delivery date").isFalse();
 	}
 
 	// ---------------------------------------------------------------- fixtures
@@ -249,6 +277,7 @@ public class CTReUploadTest
 		final I_CT_Send send = newInstance(I_CT_Send.class);
 		send.setM_Tour_Instance_ID(tourInstance.getM_Tour_Instance_ID());
 		send.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
+		send.setDeliveryDate(TimeUtil.asTimestamp(DELIVERY_DATE));
 		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
 		send.setIsCT_Final(true);
 		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
