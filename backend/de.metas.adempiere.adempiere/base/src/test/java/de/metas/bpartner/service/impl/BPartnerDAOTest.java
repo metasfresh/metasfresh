@@ -1,6 +1,5 @@
 package de.metas.bpartner.service.impl;
 
-import org.adempiere.ad.persistence.TableModelLoader;
 import com.google.common.collect.ImmutableSet;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerContactId;
@@ -12,6 +11,7 @@ import de.metas.bpartner.service.BPartnerQuery;
 import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.organization.OrgId;
 import de.metas.util.Services;
+import org.adempiere.ad.persistence.TableModelLoader;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.exceptions.DBMoreThanOneRecordsFoundException;
 import org.adempiere.test.AdempiereTestHelper;
