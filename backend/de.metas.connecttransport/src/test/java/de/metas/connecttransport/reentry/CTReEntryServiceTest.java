@@ -97,7 +97,7 @@ public class CTReEntryServiceTest
 		service.reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), reason);
 
 		refresh(schedule);
-		assertThat(schedule.isCT_Locked()).isEqualTo(reason == CTReEntryReason.NIGHTLY);
+		assertThat(schedule.isDeliveryDataLocked()).isEqualTo(reason == CTReEntryReason.NIGHTLY);
 	}
 
 
@@ -133,7 +133,7 @@ public class CTReEntryServiceTest
 			refresh(planning);
 			refresh(schedule);
 			assertThat(planning.getCT_StopKey()).as("not written before the run lock").isEqualTo("KEY-1");
-			assertThat(schedule.isCT_Locked()).as("not written before the run lock").isTrue();
+			assertThat(schedule.isDeliveryDataLocked()).as("not written before the run lock").isTrue();
 			return invocation.callRealMethod();
 		}).when(runLock).lockById(ArgumentMatchers.any(TourInstanceId.class));
 
@@ -147,7 +147,7 @@ public class CTReEntryServiceTest
 	private static I_M_ShipmentSchedule newSchedule(final boolean locked)
 	{
 		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
-		schedule.setIsCT_Locked(locked);
+		schedule.setIsDeliveryDataLocked(locked);
 		saveRecord(schedule);
 		return schedule;
 	}

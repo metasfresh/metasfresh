@@ -55,10 +55,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A unit test has no application dictionary, hence the POInfos are registered by reflection; the reset columns
  * (CloningStrategy {@code SK}) are not declared here but parsed from the module's migrations (the {@code AD_Column} INSERT rows and
  * the later {@code UPDATE}s), so the migration is what this test pins. All other CT columns keep the default strategy (Auto) and are copied.
+ * <p>
+ * The lock flag of the shipment schedule was created by this module's migration and then renamed by a core (swat) migration, which
+ * keeps the {@code AD_Column} and so its CloningStrategy; the parsed column names follow that rename.
  */
 public class CTCopyRulesTest
 {
 	private static final Path SQL_DIR = Paths.get("src/main/sql/postgresql/system/99-de.metas.connecttransport");
+	/** The core migration which renames this module's lock flag to its carrier-neutral name. */
+	private static final Path LOCK_RENAME_SQL = Paths.get("../de.metas.swat/de.metas.swat.base/src/main/sql/postgresql/system/48-de.metas.inoutcandidate/5842130_M_ShipmentSchedule_IsDeliveryDataLocked.sql");
+	private static final Pattern RENAME_COLUMN = Pattern.compile("ALTER\\s+TABLE\\s+(\\w+)\\s+RENAME\\s+COLUMN\\s+(\\w+)\\s+TO\\s+(\\w+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern RESET_UPDATE = Pattern.compile(
 			"SET\\s+CloningStrategy\\s*=\\s*'SK'.*?TableName\\s*=\\s*'(\\w+)'\\s*\\)\\s*AND\\s+ColumnName\\s+IN\\s*\\(([^)]*)\\)",
 			Pattern.DOTALL);
@@ -99,7 +105,7 @@ public class CTCopyRulesTest
 						"OrderCutOffTime", "OrderTransmissionStartTime"),
 				poInfo("M_Warehouse", 540107, "M_Warehouse_ID", ImmutableSet.of(), "CarrierPlaceId"),
 				poInfo("M_Tour_Instance", 540108, "M_Tour_Instance_ID", ImmutableSet.of(), "CT_FinalSentAt"),
-				poInfo("M_ShipmentSchedule", 540109, "M_ShipmentSchedule_ID", ImmutableSet.of(), "IsCT_Locked"),
+				poInfo("M_ShipmentSchedule", 540109, "M_ShipmentSchedule_ID", ImmutableSet.of(), "IsDeliveryDataLocked"),
 				poInfo("M_Delivery_Planning", 540110, "M_Delivery_Planning_ID", ImmutableSet.of(),
 						"CT_DeliveryDate", "CT_ReEntryFromRunDate", "CT_RunDate", "CT_Send_ID", "CT_Status", "CT_StopKey", "CT_TourType", "IsCT_FinalSent"));
 		registerPOInfos(poInfos);
@@ -146,7 +152,7 @@ public class CTCopyRulesTest
 	{
 		assertReset(template("M_Warehouse"), "CarrierPlaceId");
 		assertReset(template("M_Tour_Instance"), "CT_FinalSentAt");
-		assertReset(template("M_ShipmentSchedule"), "IsCT_Locked");
+		assertReset(template("M_ShipmentSchedule"), "IsDeliveryDataLocked");
 		assertReset(template("M_Delivery_Planning"),
 				"CT_DeliveryDate", "CT_ReEntryFromRunDate", "CT_RunDate", "CT_Send_ID", "CT_Status", "CT_StopKey", "CT_TourType", "IsCT_FinalSent");
 	}
@@ -160,7 +166,7 @@ public class CTCopyRulesTest
 		assertThat(resetColumnsByTable.keySet()).containsExactlyInAnyOrder("M_Warehouse", "M_Tour_Instance", "M_ShipmentSchedule", "M_Delivery_Planning");
 		assertThat(resetColumnsByTable.get("M_Warehouse")).containsExactly("CarrierPlaceId");
 		assertThat(resetColumnsByTable.get("M_Tour_Instance")).containsExactly("CT_FinalSentAt");
-		assertThat(resetColumnsByTable.get("M_ShipmentSchedule")).containsExactly("IsCT_Locked");
+		assertThat(resetColumnsByTable.get("M_ShipmentSchedule")).containsExactly("IsDeliveryDataLocked");
 		assertThat(resetColumnsByTable.get("M_Delivery_Planning")).hasSize(8).allMatch(name -> name.startsWith("CT_") || name.startsWith("IsCT_"));
 	}
 
@@ -213,7 +219,25 @@ public class CTCopyRulesTest
 				}
 			}
 		}
+
+		applyColumnRenames(stripComments(new String(Files.readAllBytes(LOCK_RENAME_SQL), StandardCharsets.UTF_8)), result);
 		return result;
+	}
+
+	private static void applyColumnRenames(final String sql, final Map<String, Set<String>> result)
+	{
+		final Matcher matcher = RENAME_COLUMN.matcher(sql);
+		int renamed = 0;
+		while (matcher.find())
+		{
+			final Set<String> columns = result.get(matcher.group(1));
+			if (columns != null && columns.remove(matcher.group(2)))
+			{
+				columns.add(matcher.group(3));
+				renamed++;
+			}
+		}
+		assertThat(renamed).as("reset columns renamed by " + LOCK_RENAME_SQL).isEqualTo(1);
 	}
 
 	private static String stripComments(final String sql)

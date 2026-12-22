@@ -240,7 +240,7 @@ public class WarehouseService
 		final List<ShipmentScheduleId> closedShipmentScheduleIds = shipmentScheduleRepository.streamFromSegment(shipmentScheduleSegment)
 				.filter(shipmentSchedule -> !shipmentSchedule.isProcessed())
 				.map(ShipmentSchedule::getId)
-				// an out-of-stock notice records physical reality: it closes schedules locked by the Connect-Transport final send too
+				// an out-of-stock notice records physical reality: it closes schedules with locked delivery data too
 				// (a system close; ShipmentScheduleBL logs it at INFO)
 				.peek(shipmentScheduleBL::closeShipmentSchedule)
 				.collect(ImmutableList.toImmutableList());

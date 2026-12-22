@@ -45,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The final-send lock: the success callback, "send final now" and the final-send deadline notification.
- * (The schedule override block is covered by {@code M_ShipmentSchedule_CTLockTest} in the swat module.)
+ * (The schedule override block is covered by {@code M_ShipmentSchedule_DeliveryDataLockTest} in the swat module.)
  */
 public class CTLockTest
 {
@@ -114,7 +114,7 @@ public class CTLockTest
 		refresh(tourInstance);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
 		assertThat(planning.isCT_FinalSent()).isTrue();
-		assertThat(schedule.isCT_Locked()).isTrue();
+		assertThat(schedule.isDeliveryDataLocked()).isTrue();
 		assertThat(tourInstance.getCT_FinalSentAt()).isEqualTo(Timestamp.from(NOW));
 	}
 
@@ -139,8 +139,8 @@ public class CTLockTest
 		refresh(otherTypeSchedule);
 		assertThat(otherRun.isCT_FinalSent()).isFalse();
 		assertThat(otherType.isCT_FinalSent()).isFalse();
-		assertThat(otherRunSchedule.isCT_Locked()).isFalse();
-		assertThat(otherTypeSchedule.isCT_Locked()).isFalse();
+		assertThat(otherRunSchedule.isDeliveryDataLocked()).isFalse();
+		assertThat(otherTypeSchedule.isDeliveryDataLocked()).isFalse();
 	}
 
 	@Test
@@ -165,11 +165,11 @@ public class CTLockTest
 		refresh(scheduleB);
 		refresh(scheduleC);
 		assertThat(planningA.isCT_FinalSent()).isTrue();
-		assertThat(scheduleA.isCT_Locked()).isTrue();
+		assertThat(scheduleA.isDeliveryDataLocked()).isTrue();
 		assertThat(planningB.isCT_FinalSent()).as("keyed by an hourly send, not in the final file").isFalse();
-		assertThat(scheduleB.isCT_Locked()).isFalse();
+		assertThat(scheduleB.isDeliveryDataLocked()).isFalse();
 		assertThat(planningC.isCT_FinalSent()).as("keyed by no send, not in the final file").isFalse();
-		assertThat(scheduleC.isCT_Locked()).isFalse();
+		assertThat(scheduleC.isDeliveryDataLocked()).isFalse();
 	}
 
 	/**
@@ -184,7 +184,7 @@ public class CTLockTest
 		saveRecord(tourInstance);
 		final I_CT_Send reUpload = newSend(true, X_CT_Send.CT_SENDSTATUS_P);
 		final I_M_ShipmentSchedule finallySentSchedule = newSchedule();
-		finallySentSchedule.setIsCT_Locked(true);
+		finallySentSchedule.setIsDeliveryDataLocked(true);
 		saveRecord(finallySentSchedule);
 		final I_M_Delivery_Planning finallySent = newPlanning(finallySentSchedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-1", reUpload);
 		finallySent.setIsCT_FinalSent(true);
@@ -201,9 +201,9 @@ public class CTLockTest
 		refresh(lateSchedule);
 		assertThat(tourInstance.getCT_FinalSentAt()).as("the re-upload does not move the final-sent time").isEqualTo(firstFinalSentAt);
 		assertThat(late.isCT_FinalSent()).isTrue();
-		assertThat(lateSchedule.isCT_Locked()).isTrue();
+		assertThat(lateSchedule.isDeliveryDataLocked()).isTrue();
 		assertThat(finallySent.isCT_FinalSent()).isTrue();
-		assertThat(finallySentSchedule.isCT_Locked()).isTrue();
+		assertThat(finallySentSchedule.isDeliveryDataLocked()).isTrue();
 	}
 
 	/** A planning that left the run (released) between the final send and its late success is in no file of the run any more: not locked. */
@@ -222,7 +222,7 @@ public class CTLockTest
 		refresh(planning);
 		refresh(schedule);
 		assertThat(planning.isCT_FinalSent()).isFalse();
-		assertThat(schedule.isCT_Locked()).isFalse();
+		assertThat(schedule.isDeliveryDataLocked()).isFalse();
 	}
 
 	@Test
@@ -240,7 +240,7 @@ public class CTLockTest
 		refresh(tourInstance);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
 		assertThat(planning.isCT_FinalSent()).isFalse();
-		assertThat(schedule.isCT_Locked()).isFalse();
+		assertThat(schedule.isDeliveryDataLocked()).isFalse();
 		assertThat(tourInstance.getCT_FinalSentAt()).isNull();
 	}
 
@@ -257,7 +257,7 @@ public class CTLockTest
 		refresh(schedule);
 		refresh(tourInstance);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
-		assertThat(schedule.isCT_Locked()).isFalse();
+		assertThat(schedule.isDeliveryDataLocked()).isFalse();
 		assertThat(tourInstance.getCT_FinalSentAt()).isNull();
 	}
 
@@ -287,7 +287,7 @@ public class CTLockTest
 		refresh(send);
 		refresh(schedule);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
-		assertThat(schedule.isCT_Locked()).isFalse();
+		assertThat(schedule.isDeliveryDataLocked()).isFalse();
 	}
 
 	/**
@@ -404,7 +404,7 @@ public class CTLockTest
 		final I_M_Delivery_Planning planning = newPlanning(schedule, RUN_DATE, X_CT_Send.CT_TOURTYPE_Night, "KEY-1");
 		planning.setIsCT_FinalSent(true);
 		saveRecord(planning);
-		schedule.setIsCT_Locked(true);
+		schedule.setIsDeliveryDataLocked(true);
 		saveRecord(schedule);
 	}
 

@@ -1237,27 +1237,29 @@ public interface I_M_ShipmentSchedule
 	String COLUMNNAME_IsClosed = "IsClosed";
 
 	/**
-	 * Set CT locked.
-	 * The shipment schedule was sent to Connect-Transport and is locked.
+	 * Set Delivery data locked.
+	 * The delivery data of the shipment schedule is locked because a carrier has received it finally;
+ only a system process (shipping, close on stock-out) changes it.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	void setIsCT_Locked (boolean IsCT_Locked);
+	void setIsDeliveryDataLocked (boolean IsDeliveryDataLocked);
 
 	/**
-	 * Get CT locked.
-	 * The shipment schedule was sent to Connect-Transport and is locked.
+	 * Get Delivery data locked.
+	 * The delivery data of the shipment schedule is locked because a carrier has received it finally;
+ only a system process (shipping, close on stock-out) changes it.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	boolean isCT_Locked();
+	boolean isDeliveryDataLocked();
 
-	ModelColumn<I_M_ShipmentSchedule, Object> COLUMN_IsCT_Locked = new ModelColumn<>(I_M_ShipmentSchedule.class, "IsCT_Locked", null);
-	String COLUMNNAME_IsCT_Locked = "IsCT_Locked";
+	ModelColumn<I_M_ShipmentSchedule, Object> COLUMN_IsDeliveryDataLocked = new ModelColumn<>(I_M_ShipmentSchedule.class, "IsDeliveryDataLocked", null);
+	String COLUMNNAME_IsDeliveryDataLocked = "IsDeliveryDataLocked";
 
 	/**
 	 * Set Delivery Stop.

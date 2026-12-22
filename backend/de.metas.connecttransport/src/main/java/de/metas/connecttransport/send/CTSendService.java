@@ -413,7 +413,7 @@ public class CTSendService
 
 	/**
 	 * Marks the given send as succeeded ({@code S}). A <b>final</b> send additionally locks the run: its plannings get
-	 * {@code IsCT_FinalSent = Y}, their shipment schedules {@code IsCT_Locked = Y} and the tour instance {@code CT_FinalSentAt = now} if it
+	 * {@code IsCT_FinalSent = Y}, their shipment schedules {@code IsDeliveryDataLocked = Y} and the tour instance {@code CT_FinalSentAt = now} if it
 	 * is still empty (a re-upload, or a second final send that was pending at the same time, does not move it). An hourly send changes
 	 * nothing but its status.
 	 * <p>
@@ -462,9 +462,9 @@ public class CTSendService
 			}
 
 			final I_M_ShipmentSchedule schedule = schedules.getOrNull(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()));
-			if (schedule != null && !schedule.isCT_Locked())
+			if (schedule != null && !schedule.isDeliveryDataLocked())
 			{
-				schedule.setIsCT_Locked(true);
+				schedule.setIsDeliveryDataLocked(true);
 				shipmentSchedulePA.save(schedule);
 			}
 		}

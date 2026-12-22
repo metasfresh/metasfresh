@@ -19,7 +19,7 @@ public enum CTReEntryReason
 	/** The nightly re-entry of open orders of past runs: the order stays locked. */
 	NIGHTLY(false, false);
 
-	/** the re-entry turns {@code M_ShipmentSchedule.IsCT_Locked} off */
+	/** the re-entry turns {@code M_ShipmentSchedule.IsDeliveryDataLocked} off */
 	private final boolean isReleasingLock;
 
 	/**

@@ -316,10 +316,10 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 	@Override
 	public void closeShipmentSchedule(@NonNull final I_M_ShipmentSchedule scheduleRecord)
 	{
-		if (scheduleRecord.isCT_Locked())
+		if (scheduleRecord.isDeliveryDataLocked())
 		{
-			// this method is a system close: it records what physically happened and passes the Connect-Transport lock
-			logger.info("Closing CT-locked shipment schedule M_ShipmentSchedule_ID={} by a system close", scheduleRecord.getM_ShipmentSchedule_ID());
+			// this method is a system close: it records what physically happened and passes the delivery-data lock
+			logger.info("Closing delivery-data-locked shipment schedule M_ShipmentSchedule_ID={} by a system close", scheduleRecord.getM_ShipmentSchedule_ID());
 		}
 		scheduleRecord.setIsClosed(true);
 		save(scheduleRecord);
@@ -616,7 +616,7 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 				}
 
 				updateRecord(record, userChange);
-				ShipmentScheduleCTLockGuard.assertUserMayChange(record);
+				ShipmentScheduleDeliveryDataLockGuard.assertUserMayChange(record);
 				shipmentSchedulePA.save(record);
 			}
 		}
@@ -836,9 +836,9 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 	}
 
 	@Override
-	public ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull final Set<InvoiceCandidateId> invoiceCandidateIds)
+	public ImmutableSet<OrderLineId> retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(@NonNull final Set<InvoiceCandidateId> invoiceCandidateIds)
 	{
-		return shipmentSchedulePA.retrieveOrderLineIdsWithCTLockedOpenSchedule(invoiceCandidateIds);
+		return shipmentSchedulePA.retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(invoiceCandidateIds);
 	}
 
 	private boolean isCloseIfPartiallyShipped(@NonNull final OrgId orgId)
@@ -1051,9 +1051,9 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 		{
 			throw new AdempiereException(MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_SCHEDULED_FOR_PICKING);
 		}
-		if (shipmentSchedulePA.existsCTLockedShipmentScheduleForOrder(salesOrderId))
+		if (shipmentSchedulePA.existsDeliveryDataLockedOpenScheduleForOrder(salesOrderId))
 		{
-			throw new AdempiereException(IShipmentSchedulePA.MSG_CT_LOCKED_BY_FINAL_SEND);
+			throw new AdempiereException(MSG_DeliveryDataLocked);
 		}
 	}
 

@@ -16,7 +16,7 @@ import de.metas.inoutcandidate.api.ShipmentScheduleUserChangeRequestsList;
 import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.inoutcandidate.model.X_M_ShipmentSchedule;
-import de.metas.inoutcandidate.modelvalidator.M_ShipmentSchedule_CTLock;
+import de.metas.inoutcandidate.modelvalidator.M_ShipmentSchedule_DeliveryDataLock;
 import de.metas.interfaces.I_C_OrderLine;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import de.metas.order.OrderId;
@@ -181,25 +181,25 @@ public class ShipmentScheduleBLTest
 		}
 
 		@Test
-		void lockedByCTFinalSend()
+		void lockedDeliveryData()
 		{
-			shipmentSchedule.setIsCT_Locked(true);
+			shipmentSchedule.setIsDeliveryDataLocked(true);
 			saveRecord(shipmentSchedule);
 
 			assertThatThrownBy(() -> shipmentScheduleBL.assertSalesOrderCanBeReactivated(salesOrderId))
 					.isInstanceOf(AdempiereException.class)
-					.hasMessageContaining(IShipmentSchedulePA.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
+					.hasMessageContaining(IShipmentScheduleBL.MSG_DeliveryDataLocked.toAD_Message());
 		}
 
 		@Test
-		void notLockedByCTFinalSend_otherOrderLockedDoesNotBlock()
+		void deliveryDataNotLocked_otherOrderLockedDoesNotBlock()
 		{
 			final I_C_Order otherOrder = newInstance(I_C_Order.class);
 			otherOrder.setIsSOTrx(true);
 			saveRecord(otherOrder);
 			final I_M_ShipmentSchedule otherSchedule = newInstance(I_M_ShipmentSchedule.class);
 			otherSchedule.setC_Order_ID(otherOrder.getC_Order_ID());
-			otherSchedule.setIsCT_Locked(true);
+			otherSchedule.setIsDeliveryDataLocked(true);
 			saveRecord(otherSchedule);
 
 			shipmentScheduleBL.assertSalesOrderCanBeReactivated(salesOrderId);
@@ -218,23 +218,23 @@ public class ShipmentScheduleBLTest
 	}
 
 	/**
-	 * User change requests ({@code applyUserChangesInTrx}) are refused on a schedule locked by the Connect-Transport final send, with
+	 * User change requests ({@code applyUserChangesInTrx}) are refused on a schedule with locked delivery data, with
 	 * the same message as a window edit; shipping the order ({@code applyShipmentScheduleChanges}) and system closes pass.
 	 */
 	@Nested
-	class userChangesWhileCTLocked
+	class userChangesWhileDeliveryDataLocked
 	{
 		private I_M_ShipmentSchedule newSchedule(final boolean locked)
 		{
 			final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
-			schedule.setIsCT_Locked(locked);
+			schedule.setIsDeliveryDataLocked(locked);
 			saveRecord(schedule);
 			return schedule;
 		}
 
-		private void registerCTLockInterceptor()
+		private void registerDeliveryDataLockInterceptor()
 		{
-			POJOLookupMap.get().addModelValidator(new M_ShipmentSchedule_CTLock(Mockito.mock(IShipmentScheduleUpdater.class)));
+			POJOLookupMap.get().addModelValidator(new M_ShipmentSchedule_DeliveryDataLock(Mockito.mock(IShipmentScheduleUpdater.class)));
 		}
 
 		private ShipmentScheduleId idOf(final I_M_ShipmentSchedule schedule)
@@ -266,7 +266,7 @@ public class ShipmentScheduleBLTest
 		void shipmentCreationChange_lockedSchedule_applied()
 		{
 			final I_M_ShipmentSchedule schedule = newSchedule(true);
-			registerCTLockInterceptor();
+			registerDeliveryDataLockInterceptor();
 
 			shipmentScheduleBL.applyShipmentScheduleChanges(deliveryDateChange(schedule));
 
@@ -292,7 +292,7 @@ public class ShipmentScheduleBLTest
 
 			assertThatThrownBy(() -> shipmentScheduleBL.applyUserChangesInTrx(qtyToDeliverChange(schedule)))
 					.isInstanceOf(AdempiereException.class)
-					.hasMessageContaining(IShipmentSchedulePA.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
+					.hasMessageContaining(IShipmentScheduleBL.MSG_DeliveryDataLocked.toAD_Message());
 		}
 
 		@Test
@@ -316,7 +316,7 @@ public class ShipmentScheduleBLTest
 		void systemClose_lockedSchedule_closedAndLogged()
 		{
 			final I_M_ShipmentSchedule schedule = newSchedule(true);
-			registerCTLockInterceptor();
+			registerDeliveryDataLockInterceptor();
 
 			final Logger logger = (Logger)LoggerFactory.getLogger(ShipmentScheduleBL.class);
 			final Level previousLevel = logger.getLevel();
@@ -340,7 +340,7 @@ public class ShipmentScheduleBLTest
 					.filteredOn(event -> event.getLevel() == Level.INFO)
 					.extracting(ILoggingEvent::getFormattedMessage)
 					.anySatisfy(message -> assertThat(message)
-							.contains("CT-locked")
+							.contains("delivery-data-locked")
 							.contains(String.valueOf(schedule.getM_ShipmentSchedule_ID())));
 		}
 
@@ -358,10 +358,10 @@ public class ShipmentScheduleBLTest
 
 	/**
 	 * User closes over a selection: closing sales invoice candidates (which closes the shipment schedules behind them) and the
-	 * schedule processes. A schedule locked by the Connect-Transport final send blocks them only while it is open for delivery.
+	 * schedule processes. A schedule with locked delivery data blocks them only while it is open for delivery.
 	 */
 	@Nested
-	class userClosesWhileCTLocked
+	class userClosesWhileDeliveryDataLocked
 	{
 		private final IQueryBL queryBL = Services.get(IQueryBL.class);
 
@@ -372,7 +372,7 @@ public class ShipmentScheduleBLTest
 
 			final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
 			schedule.setC_OrderLine_ID(orderLine.getC_OrderLine_ID());
-			schedule.setIsCT_Locked(locked);
+			schedule.setIsDeliveryDataLocked(locked);
 			schedule.setProcessed(processed);
 			schedule.setIsClosed(closed);
 			saveRecord(schedule);
@@ -391,7 +391,7 @@ public class ShipmentScheduleBLTest
 
 		private ImmutableSet<OrderLineId> lockedOpenOrderLinesOfAllCandidates()
 		{
-			return Services.get(IShipmentSchedulePA.class).retrieveOrderLineIdsWithCTLockedOpenSchedule(queryBL.createQueryBuilder(I_C_Invoice_Candidate.class));
+			return Services.get(IShipmentSchedulePA.class).retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(queryBL.createQueryBuilder(I_C_Invoice_Candidate.class));
 		}
 
 		@Test
@@ -407,7 +407,7 @@ public class ShipmentScheduleBLTest
 		@Test
 		void invoiceCandidateOfFullyShippedLockedSchedule_notFound()
 		{
-			// fully shipped: Processed=Y, still IsClosed=N and IsCT_Locked=Y (shipping does not release the lock)
+			// fully shipped: Processed=Y, still IsClosed=N and IsDeliveryDataLocked=Y (shipping does not release the lock)
 			newInvoiceCandidateOf(newSchedule(true, true, false), true);
 
 			assertThat(lockedOpenOrderLinesOfAllCandidates()).isEmpty();
@@ -435,9 +435,9 @@ public class ShipmentScheduleBLTest
 			newSchedule(false, false, false);
 			newSchedule(true, false, false);
 
-			assertThatThrownBy(() -> Services.get(IShipmentSchedulePA.class).assertNoneCTLocked(queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)))
+			assertThatThrownBy(() -> Services.get(IShipmentSchedulePA.class).assertNoneDeliveryDataLocked(queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)))
 					.isInstanceOf(AdempiereException.class)
-					.hasMessageContaining(IShipmentSchedulePA.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
+					.hasMessageContaining(IShipmentScheduleBL.MSG_DeliveryDataLocked.toAD_Message());
 		}
 
 		@Test
@@ -445,7 +445,7 @@ public class ShipmentScheduleBLTest
 		{
 			newSchedule(false, false, false);
 
-			assertThatCode(() -> Services.get(IShipmentSchedulePA.class).assertNoneCTLocked(queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)))
+			assertThatCode(() -> Services.get(IShipmentSchedulePA.class).assertNoneDeliveryDataLocked(queryBL.createQueryBuilder(I_M_ShipmentSchedule.class)))
 					.doesNotThrowAnyException();
 		}
 	}

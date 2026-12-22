@@ -34,7 +34,7 @@ public class CTReEntryService
 	 * Per planning: {@code IsCT_FinalSent = N}, the stop and run fields empty and {@code CT_Status = O}; for every
 	 * reason except {@link CTReEntryReason#NIGHTLY}, {@code CT_ReEntryFromRunDate} = the run date it leaves, so no later send of that run (hourly, final, re-upload)
 	 * carries it.
-	 * Per schedule: {@code IsCT_Locked = N} for every reason except {@link CTReEntryReason#NIGHTLY}.
+	 * Per schedule: {@code IsDeliveryDataLocked = N} for every reason except {@link CTReEntryReason#NIGHTLY}.
 	 * <p>
 	 * Takes the locks of the runs the plannings are keyed for ({@link CTRunLock}) before it writes anything.
 	 */
@@ -79,7 +79,7 @@ public class CTReEntryService
 		}
 
 		final I_M_ShipmentSchedule schedule = shipmentSchedulePA.getById(shipmentScheduleId);
-		schedule.setIsCT_Locked(false);
+		schedule.setIsDeliveryDataLocked(false);
 		shipmentSchedulePA.save(schedule);
 	}
 }

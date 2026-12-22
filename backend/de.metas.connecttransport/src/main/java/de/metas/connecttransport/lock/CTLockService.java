@@ -195,7 +195,7 @@ public class CTLockService
 		remainderPlanning.setCT_ReEntryFromRunDate(candidate.planning.getCT_RunDate()); // the delivered planning keeps its run date: no later send of that run carries the remainder
 		planningRepository.save(remainderPlanning);
 
-		schedule.setIsCT_Locked(false);
+		schedule.setIsDeliveryDataLocked(false);
 		shipmentSchedulePA.save(schedule);
 		return true;
 	}

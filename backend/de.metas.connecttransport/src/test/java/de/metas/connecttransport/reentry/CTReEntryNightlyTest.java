@@ -298,7 +298,7 @@ public class CTReEntryNightlyTest
 		service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
 
 		refresh(f.schedule);
-		assertThat(f.schedule.isCT_Locked()).isTrue();
+		assertThat(f.schedule.isDeliveryDataLocked()).isTrue();
 	}
 
 	// ---------------------------------------------------------------- run lock
@@ -374,7 +374,7 @@ public class CTReEntryNightlyTest
 		schedule.setM_Product_ID(product.getM_Product_ID());
 		schedule.setQtyOrdered_Calculated(BigDecimal.valueOf(qtyOrdered));
 		schedule.setQtyDelivered(BigDecimal.valueOf(qtyDelivered));
-		schedule.setIsCT_Locked(true);
+		schedule.setIsDeliveryDataLocked(true);
 		saveRecord(schedule);
 
 		return new Fixture(schedule, newPlanning(schedule, tourType, deliveryDate, "KEY-1", true));

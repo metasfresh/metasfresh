@@ -1,9 +1,9 @@
 package de.metas.inoutcandidate.modelvalidator;
 
 import com.google.common.collect.ImmutableSet;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.api.IShipmentScheduleUpdater;
-import de.metas.inoutcandidate.api.impl.ShipmentScheduleCTLockGuard;
+import de.metas.inoutcandidate.api.impl.ShipmentScheduleDeliveryDataLockGuard;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
 import org.adempiere.ad.wrapper.POJOLookupMap;
@@ -29,25 +29,25 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * While a schedule is locked by the Connect-Transport final send ({@code IsCT_Locked = Y}), a USER's change of the ten override
- * columns or closing is rejected; unlocked schedules, the CT code's own writes and SYSTEM writes (auto-close on shipment
+ * While a schedule has locked delivery data ({@code IsDeliveryDataLocked = Y}), a USER's change of the ten override
+ * columns or closing is rejected; unlocked schedules, a carrier integration's own writes and SYSTEM writes (auto-close on shipment
  * completion, the delivery-planning shipment date, closing a rejected pick, the recompute) are not affected.
  * <p>
  * The guard is registered with {@code ifUIAction = true}, so the framework calls it only for a save from a window (the WebUI's
  * {@code DefaultSaveHandler} marks the PO as a manual user action). POJO test models are never UI actions, so a user edit is
  * simulated here by calling the guard the way the framework does for such a save ({@link #saveAsUserEdit}).
  */
-class M_ShipmentSchedule_CTLockTest
+class M_ShipmentSchedule_DeliveryDataLockTest
 {
 	private IShipmentScheduleUpdater updater;
-	private M_ShipmentSchedule_CTLock interceptor;
+	private M_ShipmentSchedule_DeliveryDataLock interceptor;
 
 	@BeforeEach
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
 		updater = Mockito.mock(IShipmentScheduleUpdater.class);
-		interceptor = new M_ShipmentSchedule_CTLock(updater);
+		interceptor = new M_ShipmentSchedule_DeliveryDataLock(updater);
 		// default: the shipment-schedule recompute is NOT running, so the guard is active
 		updaterRunning(false);
 	}
@@ -90,7 +90,7 @@ class M_ShipmentSchedule_CTLockTest
 		assertThatThrownBy(() -> saveAsUserEdit(schedule))
 				.as(columnName)
 				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining(IShipmentSchedulePA.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
+				.hasMessageContaining(IShipmentScheduleBL.MSG_DeliveryDataLocked.toAD_Message());
 	}
 
 	/**
@@ -113,7 +113,7 @@ class M_ShipmentSchedule_CTLockTest
 	@Test
 	void guard_runsForUIActionsOnly_beforeChange() throws NoSuchMethodException
 	{
-		final ModelChange modelChange = M_ShipmentSchedule_CTLock.class
+		final ModelChange modelChange = M_ShipmentSchedule_DeliveryDataLock.class
 				.getMethod("rejectChangesWhileLocked", I_M_ShipmentSchedule.class)
 				.getAnnotation(ModelChange.class);
 
@@ -122,7 +122,7 @@ class M_ShipmentSchedule_CTLockTest
 		assertThat(modelChange.ifColumnsChanged())
 				.as("the annotation watches exactly the guard's locked columns plus IsClosed")
 				.containsExactlyInAnyOrderElementsOf(ImmutableSet.<String>builder()
-						.addAll(ShipmentScheduleCTLockGuard.getLockedColumns())
+						.addAll(ShipmentScheduleDeliveryDataLockGuard.getLockedColumns())
 						.add(I_M_ShipmentSchedule.COLUMNNAME_IsClosed)
 						.build());
 	}
@@ -130,7 +130,7 @@ class M_ShipmentSchedule_CTLockTest
 	@Test
 	void lockedColumns_areTheTenDeliveryOverrides()
 	{
-		assertThat(ShipmentScheduleCTLockGuard.getLockedColumns()).containsExactlyInAnyOrder(
+		assertThat(ShipmentScheduleDeliveryDataLockGuard.getLockedColumns()).containsExactlyInAnyOrder(
 				I_M_ShipmentSchedule.COLUMNNAME_QtyOrdered_Override,
 				I_M_ShipmentSchedule.COLUMNNAME_QtyToDeliver_Override,
 				I_M_ShipmentSchedule.COLUMNNAME_DeliveryDate_Override,
@@ -167,7 +167,7 @@ class M_ShipmentSchedule_CTLockTest
 	@Test
 	void lockedFullyShippedSchedule_closingIsNotRejected()
 	{
-		// a fully shipped (processed) schedule has nothing left for Connect-Transport to plan: closing it changes no delivery
+		// a fully shipped (processed) schedule has nothing left for a carrier to plan: closing it changes no delivery
 		final I_M_ShipmentSchedule schedule = newSchedule(true);
 		schedule.setProcessed(true);
 		InterfaceWrapperHelper.save(schedule);
@@ -189,7 +189,7 @@ class M_ShipmentSchedule_CTLockTest
 
 		assertThatThrownBy(() -> saveAsUserEdit(schedule))
 				.isInstanceOf(AdempiereException.class)
-				.hasMessageContaining(IShipmentSchedulePA.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
+				.hasMessageContaining(IShipmentScheduleBL.MSG_DeliveryDataLocked.toAD_Message());
 	}
 
 	@Test
@@ -226,14 +226,14 @@ class M_ShipmentSchedule_CTLockTest
 		// The interceptor is a @Component constructed during Spring start-up; it gets the updater injected and must not call it then.
 		AdempiereTestHelper.get().init(); // reset the registry: no IShipmentScheduleUpdater registered
 		final IShipmentScheduleUpdater injected = Mockito.mock(IShipmentScheduleUpdater.class);
-		assertThatCode(() -> new M_ShipmentSchedule_CTLock(injected)).doesNotThrowAnyException();
+		assertThatCode(() -> new M_ShipmentSchedule_DeliveryDataLock(injected)).doesNotThrowAnyException();
 		Mockito.verifyZeroInteractions(injected);
 	}
 
 	private static I_M_ShipmentSchedule newSchedule(final boolean locked)
 	{
 		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
-		schedule.setIsCT_Locked(locked);
+		schedule.setIsDeliveryDataLocked(locked);
 		saveRecord(schedule);
 		return schedule;
 	}

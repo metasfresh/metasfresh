@@ -28,6 +28,7 @@ import de.metas.async.AsyncBatchId;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.bpartner.ShipmentAllocationBestBeforePolicy;
+import de.metas.i18n.AdMessageKey;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.impl.ShipmentScheduleHeaderAggregationKeyBuilder;
 import de.metas.inoutcandidate.async.CreateMissingShipmentSchedulesWorkpackageProcessor;
@@ -62,6 +63,12 @@ import java.util.Set;
 
 public interface IShipmentScheduleBL extends ISingletonService
 {
+	/**
+	 * A user's change or close of a schedule with locked delivery data ({@code IsDeliveryDataLocked}; set by a carrier integration
+	 * once the carrier received the final data) is refused with this message.
+	 */
+	AdMessageKey MSG_DeliveryDataLocked = AdMessageKey.of("de.metas.inoutcandidate.DeliveryDataLocked");
+
 	/**
 	 * Please use this method to avoid unneeded work packages.
 	 *
@@ -180,17 +187,17 @@ public interface IShipmentScheduleBL extends ISingletonService
 
 	/**
 	 * Applies the changes of a shipment creation (e.g. its movement date as {@code DeliveryDate_Override}). This is shipping the order,
-	 * so it does not check the Connect-Transport final-send lock; a user's change of a schedule goes through {@link #applyUserChangesInTrx}.
+	 * so it does not check the delivery-data lock ({@code IsDeliveryDataLocked}); a user's change of a schedule goes through {@link #applyUserChangesInTrx}.
 	 */
 	void applyShipmentScheduleChanges(ApplyShipmentScheduleChangesRequest request);
 
 	/**
-	 * Closing a sales invoice candidate closes the shipment schedules behind it; a user must not close one whose schedule is locked by the
-	 * Connect-Transport final send and still open for delivery (not processed, not closed).
+	 * Closing a sales invoice candidate closes the shipment schedules behind it; a user must not close one whose schedule has locked delivery
+	 * data and is still open for delivery (not processed, not closed).
 	 *
 	 * @return the order lines of the sales candidates among the given ones whose shipment schedule is locked and still open for delivery
 	 */
-	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull Set<InvoiceCandidateId> invoiceCandidateIds);
+	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(@NonNull Set<InvoiceCandidateId> invoiceCandidateIds);
 
 	boolean isDoNotInvalidateOnChange(@NonNull I_M_ShipmentSchedule sched);
 

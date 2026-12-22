@@ -131,7 +131,7 @@ public class CTLockServiceTest
 		refresh(schedule);
 		assertThat(planning.getCT_StopKey()).isNull();
 		assertThat(planning.getCT_Status()).isEqualTo(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
-		assertThat(schedule.isCT_Locked()).isFalse();
+		assertThat(schedule.isDeliveryDataLocked()).isFalse();
 
 		final ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
 		Mockito.verify(commentsRepository, Mockito.times(1)).createCommentEntry(text.capture(), any());
@@ -165,7 +165,7 @@ public class CTLockServiceTest
 		assertThat(current.getPlannedDischargeQuantity()).isEqualByComparingTo("2");
 
 		refresh(schedule);
-		assertThat(schedule.isCT_Locked()).isFalse();
+		assertThat(schedule.isDeliveryDataLocked()).isFalse();
 		Mockito.verify(commentsRepository, Mockito.times(1)).createCommentEntry(anyString(), any());
 	}
 
@@ -276,7 +276,7 @@ public class CTLockServiceTest
 
 		refresh(otherSchedule);
 		refresh(otherPlanning);
-		assertThat(otherSchedule.isCT_Locked()).isTrue();
+		assertThat(otherSchedule.isDeliveryDataLocked()).isTrue();
 		assertThat(otherPlanning.getCT_StopKey()).isEqualTo("KEY-1");
 	}
 
@@ -298,7 +298,7 @@ public class CTLockServiceTest
 		final List<Integer> lockedTourInstanceIds = new ArrayList<>();
 		Mockito.doAnswer(invocation -> {
 			final TourInstanceId tourInstanceId = invocation.getArgument(0);
-			assertThat(refreshed(schedule).isCT_Locked()).as("nothing written before the run lock").isTrue();
+			assertThat(refreshed(schedule).isDeliveryDataLocked()).as("nothing written before the run lock").isTrue();
 			if (lockedTourInstanceIds.isEmpty())
 			{
 				keyedFor(InterfaceWrapperHelper.load(planning.getM_Delivery_Planning_ID(), I_M_Delivery_Planning.class), MON.plusDays(1));
@@ -313,7 +313,7 @@ public class CTLockServiceTest
 		refresh(planning);
 		assertThat(planning.getCT_StopKey()).isNull();
 		assertThat(planning.getCT_ReEntryFromRunDate()).as("left the run it was keyed for after the lock").isEqualTo(TimeUtil.asTimestamp(MON.plusDays(1)));
-		assertThat(refreshed(schedule).isCT_Locked()).isFalse();
+		assertThat(refreshed(schedule).isDeliveryDataLocked()).isFalse();
 	}
 
 	/** One release over several runs locks them in ascending tour instance order, whatever the order of its schedules. */
@@ -366,7 +366,7 @@ public class CTLockServiceTest
 	{
 		refresh(schedule);
 		refresh(planning);
-		assertThat(schedule.isCT_Locked()).isTrue();
+		assertThat(schedule.isDeliveryDataLocked()).isTrue();
 		assertThat(planning.getCT_StopKey()).isEqualTo("KEY-1");
 		assertThat(plannings(schedule)).hasSize(1);
 		Mockito.verify(commentsRepository, Mockito.never()).createCommentEntry(anyString(), any());
@@ -379,7 +379,7 @@ public class CTLockServiceTest
 		schedule.setM_Product_ID(product.getM_Product_ID());
 		schedule.setQtyOrdered_Calculated(BigDecimal.valueOf(qtyOrdered));
 		schedule.setQtyDelivered(BigDecimal.valueOf(qtyDelivered));
-		schedule.setIsCT_Locked(locked);
+		schedule.setIsDeliveryDataLocked(locked);
 		saveRecord(schedule);
 		return schedule;
 	}

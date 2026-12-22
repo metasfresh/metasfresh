@@ -626,8 +626,8 @@ public class CTSendServiceTest
 		assertThat(service.getStopsJson(finalSend.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-OTHER");
 		assertThat(currentPlanning(released).isCT_FinalSent()).isFalse();
 		assertThat(currentPlanning(released).getCT_StopKey()).isNull();
-		assertThat(refreshed(released.record).isCT_Locked()).as("not locked by the run it left").isFalse();
-		assertThat(refreshed(other.record).isCT_Locked()).isTrue();
+		assertThat(refreshed(released.record).isDeliveryDataLocked()).as("not locked by the run it left").isFalse();
+		assertThat(refreshed(other.record).isDeliveryDataLocked()).isTrue();
 
 		final CTSendResult nextRun = service.send(due(TUE, WED, CTTourType.NIGHT, false));
 		assertThat(nextRun.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(released.id());
@@ -674,8 +674,8 @@ public class CTSendServiceTest
 		assertThat(service.getStopsJson(first.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactlyInAnyOrder("ORD-A", "ORD-B");
 		assertThat(currentPlanning(a).isCT_FinalSent()).isTrue();
 		assertThat(currentPlanning(b).isCT_FinalSent()).isTrue();
-		assertThat(refreshed(a.record).isCT_Locked()).isTrue();
-		assertThat(refreshed(b.record).isCT_Locked()).isTrue();
+		assertThat(refreshed(a.record).isDeliveryDataLocked()).isTrue();
+		assertThat(refreshed(b.record).isDeliveryDataLocked()).isTrue();
 	}
 
 	// ---------------------------------------------------------------- deleting a planning that a send recorded
@@ -1200,9 +1200,9 @@ public class CTSendServiceTest
 				.onInvocationSuccess(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
 		assertThat(currentPlanning(inFile).isCT_FinalSent()).isTrue();
-		assertThat(refreshed(inFile.record).isCT_Locked()).isTrue();
+		assertThat(refreshed(inFile.record).isDeliveryDataLocked()).isTrue();
 		assertThat(currentPlanning(leftOut).isCT_FinalSent()).as("not in the file").isFalse();
-		assertThat(refreshed(leftOut.record).isCT_Locked()).as("not in the file").isFalse();
+		assertThat(refreshed(leftOut.record).isDeliveryDataLocked()).as("not in the file").isFalse();
 
 		invoker.onExport = sendId -> {};
 		leftOut.qtyToDeliver("4");
@@ -1429,8 +1429,8 @@ public class CTSendServiceTest
 
 		new CTSendSuccessListener(new CTSendLookup(new CTSendRepository()), service)
 				.onInvocationSuccess(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
-		assertThat(refreshed(ok.record).isCT_Locked()).isTrue();
-		assertThat(refreshed(tooLong.record).isCT_Locked()).as("not in the file").isFalse();
+		assertThat(refreshed(ok.record).isDeliveryDataLocked()).isTrue();
+		assertThat(refreshed(tooLong.record).isDeliveryDataLocked()).as("not in the file").isFalse();
 	}
 
 	@Test
@@ -1607,7 +1607,7 @@ public class CTSendServiceTest
 		final I_M_Delivery_Planning planning = currentPlanning(night);
 		assertThat(planning.isCT_FinalSent()).isFalse();
 		assertThat(planning.getCT_StopKey()).as("no stale key of the finally sent run").isNull();
-		assertThat(refreshed(night.record).isCT_Locked()).isFalse();
+		assertThat(refreshed(night.record).isDeliveryDataLocked()).isFalse();
 	}
 
 	/**
