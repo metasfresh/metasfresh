@@ -238,6 +238,9 @@ public class ExternalSystemConstants
 	public static final String PARAM_PROCESSED_DIR = "processedDirectory";
 	public static final String PARAM_ERROR_DIR = "errorDirectory";
 
+	// Connect-Transport feedback poller: remote folder that holds the CSV/, PDF/ and ZIP/ subfolders
+	public static final String PARAM_CT_FEEDBACK_REMOTE_BASE_DIR = "ctFeedbackRemoteBaseDir";
+
 	// Shared SFTP auth type values (used by both backend enum and Camel routes)
 	public static final String SFTP_AUTH_TYPE_PASSWORD = "PASSWORD";
 	public static final String SFTP_AUTH_TYPE_SSH_KEY = "SSH_KEY";
