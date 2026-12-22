@@ -16,6 +16,7 @@ import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.location.CountryId;
+import de.metas.location.ICountryDAO;
 import de.metas.location.ILocationDAO;
 import de.metas.location.LocationId;
 import de.metas.order.IOrderDAO;
@@ -24,6 +25,7 @@ import de.metas.order.OrderLineId;
 import de.metas.product.IProductDAO;
 import de.metas.product.ProductCategoryId;
 import de.metas.product.ProductId;
+import de.metas.shipping.IShipperDAO;
 import de.metas.shipping.ShipperId;
 import de.metas.shipping.ShipperRepository;
 import de.metas.tourplanning.api.ITourDAO;
@@ -38,6 +40,7 @@ import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.persistence.TableModelLoader;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.warehouse.WarehouseId;
+import org.adempiere.warehouse.api.IWarehouseDAO;
 import org.compiere.Adempiere;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_BPartner;
@@ -58,13 +61,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
  * Loads the master data Connect-Transport needs (records of core tables, with their Connect-Transport columns) with one query per table
- * instead of one per row. It owns no table: records are read through their owners' DAOs and repositories; warehouses, product categories,
- * countries and shippers are loaded by id with the generic persistence API, because their owners read out of transaction, from a cache or
- * only active records. The depot time windows come from {@link CTDepotTimeWindowRepository}.
+ * instead of one per row. It owns no table: records are read through their owners' DAOs and repositories. Warehouses, product categories,
+ * countries and shippers are read by id in the current transaction and including inactive records. The depot time windows come from
+ * {@link CTDepotTimeWindowRepository}.
  */
 @Service
 @RequiredArgsConstructor
@@ -92,6 +96,9 @@ public class CTMasterDataLoader
 	private final IProductDAO productDAO = Services.get(IProductDAO.class);
 	private final ITourDAO tourDAO = Services.get(ITourDAO.class);
 	private final ICalendarDAO calendarDAO = Services.get(ICalendarDAO.class);
+	private final IWarehouseDAO warehouseDAO = Services.get(IWarehouseDAO.class);
+	private final ICountryDAO countryDAO = Services.get(ICountryDAO.class);
+	private final IShipperDAO shipperDAO = Services.get(IShipperDAO.class);
 
 	/** Most ids in one {@code IN (?, …)} list (bind parameter limit of the JDBC driver); the chunk size of {@link InterfaceWrapperHelper#loadByIds}. */
 	public static final int MAX_IDS_PER_QUERY = TableModelLoader.MAX_IDS_PER_QUERY;
@@ -142,21 +149,21 @@ public class CTMasterDataLoader
 	@NonNull
 	public CTRecordsById<WarehouseId, I_M_Warehouse> getWarehousesByIds(@NonNull final Collection<WarehouseId> ids)
 	{
-		return loadByIds(ids, I_M_Warehouse.class);
+		return getByNonNullIds(ids, warehouseDAO::getByIdsInTrxIncludingInactive, I_M_Warehouse.class);
 	}
 
 	/** In the current transaction (unlike {@code IProductDAO#getProductCategoryById}, which reads out of transaction). */
 	@NonNull
 	public CTRecordsById<ProductCategoryId, I_M_Product_Category> getProductCategoriesByIds(@NonNull final Collection<ProductCategoryId> ids)
 	{
-		return loadByIds(ids, I_M_Product_Category.class);
+		return getByNonNullIds(ids, productDAO::getProductCategoriesByIdsInTrxIncludingInactive, I_M_Product_Category.class);
 	}
 
 	/** In the current transaction, including inactive ones (unlike the cached {@code ICountryDAO#getById}). */
 	@NonNull
 	public CTRecordsById<CountryId, I_C_Country> getCountriesByIds(@NonNull final Collection<CountryId> ids)
 	{
-		return loadByIds(ids, I_C_Country.class);
+		return getByNonNullIds(ids, countryDAO::getByIdsInTrxIncludingInactive, I_C_Country.class);
 	}
 
 	/**
@@ -179,16 +186,18 @@ public class CTMasterDataLoader
 	@NonNull
 	public CTRecordsById<ShipperId, I_M_Shipper> getShippersByIds(@NonNull final Collection<ShipperId> ids)
 	{
-		return loadByIds(ids, I_M_Shipper.class);
+		return getByNonNullIds(ids, shipperDAO::getByIdsInTrxIncludingInactive, I_M_Shipper.class);
 	}
 
-	private static <ID extends RepoIdAware, T> CTRecordsById<ID, T> loadByIds(@NonNull final Collection<ID> ids, @NonNull final Class<T> modelClass)
+	private static <ID extends RepoIdAware, T> CTRecordsById<ID, T> getByNonNullIds(
+			@NonNull final Collection<ID> ids,
+			@NonNull final Function<Set<ID>, List<T>> query,
+			@NonNull final Class<T> modelClass)
 	{
-		final ImmutableSet<Integer> repoIds = ids.stream()
+		final ImmutableSet<ID> nonNullIds = ids.stream()
 				.filter(Objects::nonNull)
-				.map(RepoIdAware::getRepoId)
 				.collect(ImmutableSet.toImmutableSet());
-		return index(repoIds.isEmpty() ? ImmutableList.of() : InterfaceWrapperHelper.loadByIds(repoIds, modelClass), modelClass);
+		return index(nonNullIds.isEmpty() ? ImmutableList.of() : query.apply(nonNullIds), modelClass);
 	}
 
 	/** For owner queries with an {@code IN} list: at most {@link #MAX_IDS_PER_QUERY} ids per query. */
@@ -222,14 +231,14 @@ public class CTMasterDataLoader
 		return shipperRepository.getActiveShipperIdsByGateway(CTShipperGateway.ID)
 				.stream()
 				.findFirst()
-				.map(shipperId -> InterfaceWrapperHelper.load(shipperId, I_M_Shipper.class));
+				.map(shipperDAO::getByIdInTrx);
 	}
 
 	/** Reads committed data (out of transaction). */
 	@NonNull
 	public I_M_Shipper getShipperOutOfTrx(@NonNull final ShipperId shipperId)
 	{
-		return InterfaceWrapperHelper.loadOutOfTrx(shipperId, I_M_Shipper.class);
+		return shipperDAO.getById(shipperId);
 	}
 
 	/** Reads committed data (out of transaction). @return the calendars that have an active non-business day */

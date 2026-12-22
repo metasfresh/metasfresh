@@ -167,6 +167,12 @@ public class WarehouseDAO implements IWarehouseDAO
 	}
 
 	@Override
+	public List<I_M_Warehouse> getByIdsInTrxIncludingInactive(@NonNull final Set<WarehouseId> warehouseIds)
+	{
+		return InterfaceWrapperHelper.loadByRepoIdAwares(warehouseIds, I_M_Warehouse.class);
+	}
+
+	@Override
 	public boolean isAllowAnyDocType(final WarehouseId warehouseId)
 	{
 		return getWarehouseRoutings().isAllowAnyDocType(warehouseId);

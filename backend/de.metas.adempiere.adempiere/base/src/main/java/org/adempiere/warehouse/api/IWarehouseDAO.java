@@ -66,6 +66,9 @@ public interface IWarehouseDAO extends ISingletonService
 
 	<T extends I_M_Warehouse> List<T> getByIds(Collection<WarehouseId> warehouseIds, Class<T> modelType);
 
+	/** Like {@link #getByIds(Collection)}, but reads in the current transaction. Inactive warehouses are returned too. */
+	List<I_M_Warehouse> getByIdsInTrxIncludingInactive(@NonNull Set<WarehouseId> warehouseIds);
+
 	List<I_M_Locator> retrieveActiveLocatorsByValue(@NonNull String locatorValue);
 
 	String getWarehouseName(WarehouseId warehouseId);

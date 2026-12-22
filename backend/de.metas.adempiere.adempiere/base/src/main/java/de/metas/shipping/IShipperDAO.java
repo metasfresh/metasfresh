@@ -10,6 +10,7 @@ import lombok.NonNull;
 import org.adempiere.service.ClientId;
 import org.compiere.model.I_M_Shipper;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -28,6 +29,12 @@ public interface IShipperDAO extends ISingletonService
 	ITranslatableString getShipperName(ShipperId shipperId);
 
 	I_M_Shipper getById(ShipperId id);
+
+	/** Like {@link #getById}, but reads in the current transaction. */
+	I_M_Shipper getByIdInTrx(@NonNull ShipperId id);
+
+	/** Like {@link #getByIds}, but reads in the current transaction and returns inactive shippers too. */
+	List<I_M_Shipper> getByIdsInTrxIncludingInactive(@NonNull Set<ShipperId> shipperIds);
 
 	Optional<ShipperId> getShipperIdByValue(String value, OrgId orgId);
 
