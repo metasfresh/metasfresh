@@ -399,7 +399,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
       | invoice      | ic_goodsA              |
     And validate invoice lines for invoice:
       | C_InvoiceLine_ID | M_Product_ID | QtyInvoiced | LineNetAmt | GroupCompensationPercentage | GroupCompensationBaseAmt |
-      | il_goodsA        | goodsA       | 100         | 120        |                             |                          |
+      | il_goodsA        | goodsA       | 100         | 120        | null                        | null                     |
       | il_rebate        | rebate       | 1           | -5         | null                        | null                     |
     And the ID and document number of invoice invoice are stored in the REST context as invoice_ID and invoiceDocNo
     And the following API_Audit_Config records are created:

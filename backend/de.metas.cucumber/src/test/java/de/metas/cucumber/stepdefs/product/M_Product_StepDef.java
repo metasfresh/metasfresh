@@ -127,7 +127,7 @@ public class M_Product_StepDef
 
 	/**
 	 * Creates (or updates, if a matching {@code Value} already exists) {@link I_M_Product} records.
-	 * <p>
+	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 * Frequently used DataTable columns (full handling is in {@link #createM_Product(DataTableRow)}):
@@ -145,12 +145,12 @@ public class M_Product_StepDef
 	 *      <li>{@code ProductLifeCycleStatus} — (optional) BBS-Status code {@code O}/{@code A}/{@code G}/{@code N}</li>
 	 *     <li>{@code AllowanceChargeServiceCode} (optional) — EDI service code {@code DI}/{@code RAA}/{@code FC}; {@code null} leaves it empty.</li>
 	 * </ul>
-	 * @cucumber.depends StepDefData: M_Product_StepDefData, M_Product_Category_StepDefData, AD_Org_StepDefData, C_CompensationGroup_Schema_StepDefData
+	 * @cucumber.depends StepDefData: M_Product_StepDefData, M_Product_Category_StepDefData, AD_Org_StepDefData, C_CompensationGroup_Schema_StepDefData, M_AttributeSet_StepDefData, M_CustomsTariff_StepDefData
 	 * @cucumber.example
 	 * <pre>{@code
 	 * Given metasfresh contains M_Products:
-	 *   | Identifier         | Name               | OPT.C_CompensationGroup_Schema_ID.Identifier |
-	 *   | schemaProduct | schemaProduct | compGroupSchema | ProductLifeCycleStatus |                            |
+	 *   | Identifier    | Name          | OPT.C_CompensationGroup_Schema_ID.Identifier |
+	 *   | schemaProduct | schemaProduct | compGroupSchema                              |
 	 * }</pre>
 	 */
 	@Given("metasfresh contains M_Products:")
