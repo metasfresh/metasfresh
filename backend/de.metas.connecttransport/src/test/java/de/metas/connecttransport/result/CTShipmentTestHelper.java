@@ -11,6 +11,10 @@ import org.compiere.model.X_M_InOut;
 import org.compiere.util.TimeUtil;
 
 import de.metas.bpartner.service.IBPartnerOrgBL;
+import de.metas.organization.OrgId;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.test.AdempiereTestHelper;
+import org.compiere.model.I_AD_OrgInfo;
 import de.metas.i18n.IMsgBL;
 import de.metas.i18n.impl.PlainMsgBL;
 import de.metas.util.Services;
@@ -18,6 +22,7 @@ import org.mockito.Mockito;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.ZoneId;
 import java.time.LocalDate;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
@@ -92,5 +97,19 @@ public final class CTShipmentTestHelper
 		final IBPartnerOrgBL partnerOrgBL = Mockito.mock(IBPartnerOrgBL.class);
 		Mockito.when(partnerOrgBL.getOrgLanguageOrLoggedInUserLanguage(Mockito.any())).thenReturn(adLanguage);
 		Services.registerService(IBPartnerOrgBL.class, partnerOrgBL);
+	}
+
+	/** An org with a business partner location: the language of the delivery note is that of the business partner */
+	public static OrgId orgWithLocation(final ZoneId timeZone)
+	{
+		final OrgId orgId = AdempiereTestHelper.createOrgWithTimeZone(timeZone);
+		final I_AD_OrgInfo orgInfo = Services.get(IQueryBL.class).createQueryBuilder(I_AD_OrgInfo.class)
+				.addEqualsFilter(I_AD_OrgInfo.COLUMNNAME_AD_Org_ID, orgId)
+				.create()
+				.firstOnly(I_AD_OrgInfo.class);
+		orgInfo.setOrg_BPartner_ID(1000001);
+		orgInfo.setOrgBP_Location_ID(1000002);
+		saveRecord(orgInfo);
+		return orgId;
 	}
 }

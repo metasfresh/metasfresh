@@ -10,6 +10,7 @@ import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
+import de.metas.i18n.Language;
 import de.metas.inout.InOutId;
 import de.metas.util.Services;
 import org.adempiere.ad.trx.api.ITrxManager;
@@ -326,6 +327,8 @@ public class CTShipmentAttachmentServiceTest
 		public void textNotEmpty_noteFileAttachedToPlanningAndShipment_oneEntry()
 		{
 			final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
+			planning.setAD_Org_ID(CTShipmentTestHelper.orgWithLocation(ZoneId.of("Europe/Berlin")).getRepoId());
+			saveRecord(planning);
 			final I_M_InOut shipment = completedShipment(RUN_DATE);
 			carry(shipment, planning);
 
@@ -355,13 +358,26 @@ public class CTShipmentAttachmentServiceTest
 		public void noteTime_isInTheTimeZoneOfTheOrg()
 		{
 			final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
-			planning.setAD_Org_ID(AdempiereTestHelper.createOrgWithTimeZone(ZoneId.of("Pacific/Kiritimati")).getRepoId());
+			planning.setAD_Org_ID(CTShipmentTestHelper.orgWithLocation(ZoneId.of("Pacific/Kiritimati")).getRepoId());
 			saveRecord(planning);
 
 			attachNote(ImmutableList.of(planning), KEY_1, finished(T_FINISHED, "Hinweis", ""));
 
 			// 1796152215069 ms = 2026-12-01T19:10:15Z, Kiritimati is UTC+14
 			assertThat(noteContent(planning)).contains(MSG_PREFIX + "DeliveryNoteTime: 2026-12-02 09:10:15\n");
+		}
+
+		/** An org without a business partner location has no language to take: the labels are in the base language */
+		@Test
+		public void orgWithoutBusinessPartnerLocation_labelsInTheBaseLanguage()
+		{
+			final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
+			planning.setAD_Org_ID(AdempiereTestHelper.createOrgWithTimeZone(ZoneId.of("Europe/Berlin")).getRepoId());
+			saveRecord(planning);
+
+			attachNote(ImmutableList.of(planning), KEY_1, finished(T_FINISHED, "Hinweis", ""));
+
+			assertThat(noteContent(planning)).contains(Language.getBaseLanguage().getAD_Language() + "_de.metas.connecttransport.DeliveryNoteText: Hinweis");
 		}
 
 		@Test

@@ -221,6 +221,17 @@ public class CTShipmentAttachmentService
 		});
 	}
 
+	/** @return true if a planning that still carries a stop key names the shipment or has its schedule on it: only then there is anything to link */
+	public boolean isShipmentOfAStop(@NonNull final I_M_InOut shipment)
+	{
+		if (!planningRepository.getKeyedByInOutId(InOutId.ofRepoId(shipment.getM_InOut_ID())).isEmpty())
+		{
+			return true;
+		}
+		final ImmutableSet<ShipmentScheduleId> scheduleIds = getScheduleIds(shipment);
+		return !scheduleIds.isEmpty() && !planningRepository.getKeyedByScheduleIds(scheduleIds).isEmpty();
+	}
+
 	// ------------------------------------------------------------------ shipments of a stop
 
 	/** @return the shipments of the plannings, each once */
@@ -288,14 +299,18 @@ public class CTShipmentAttachmentService
 						line -> InOutId.ofRepoId(line.getM_InOut_ID())));
 	}
 
+	private ImmutableSet<ShipmentScheduleId> getScheduleIds(final I_M_InOut shipment)
+	{
+		return shipmentScheduleAllocDAO.retrieveSchedulesForInOut(shipment).stream()
+				.map(schedule -> ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID()))
+				.collect(ImmutableSet.toImmutableSet());
+	}
+
 	/** @return the plannings that carry a stop key, name the shipment or have their schedule on it, and whose stop the shipment belongs to */
 	private List<I_M_Delivery_Planning> getStopPlanningsOfShipment(final I_M_InOut shipment)
 	{
 		final InOutId shipmentId = InOutId.ofRepoId(shipment.getM_InOut_ID());
-		final List<I_M_ShipmentSchedule> schedules = shipmentScheduleAllocDAO.retrieveSchedulesForInOut(shipment);
-		final ImmutableSet<ShipmentScheduleId> scheduleIds = schedules.stream()
-				.map(schedule -> ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID()))
-				.collect(ImmutableSet.toImmutableSet());
+		final ImmutableSet<ShipmentScheduleId> scheduleIds = getScheduleIds(shipment);
 
 		final Map<Integer, I_M_Delivery_Planning> planningsById = new LinkedHashMap<>();
 		planningRepository.getKeyedByInOutId(shipmentId).forEach(planning -> planningsById.putIfAbsent(planning.getM_Delivery_Planning_ID(), planning));
@@ -399,18 +414,15 @@ public class CTShipmentAttachmentService
 		return note.toString();
 	}
 
-	/** the language of the org of the first planning; the base language when the org has no business partner to take it from */
+	/** the language of the org of the first planning; the base language when the org has no business partner location to take it from */
 	private String getNoteLanguage(final Collection<I_M_Delivery_Planning> plannings)
 	{
-		try
+		final OrgId orgId = OrgId.ofRepoIdOrAny(plannings.iterator().next().getAD_Org_ID());
+		if (orgDAO.getOrgInfoById(orgId).getOrgBPartnerLocationId() == null)
 		{
-			return partnerOrgBL.getOrgLanguageOrLoggedInUserLanguage(OrgId.ofRepoIdOrAny(plannings.iterator().next().getAD_Org_ID()));
-		}
-		catch (final RuntimeException ex)
-		{
-			log.debug("No language of the org of the delivery note, using the base language", ex);
 			return Language.getBaseLanguage().getAD_Language();
 		}
+		return partnerOrgBL.getOrgLanguageOrLoggedInUserLanguage(orgId);
 	}
 
 	private ZoneId getTimeZone(final Collection<I_M_Delivery_Planning> plannings)

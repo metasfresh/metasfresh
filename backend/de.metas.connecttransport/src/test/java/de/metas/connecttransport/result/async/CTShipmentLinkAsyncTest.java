@@ -77,9 +77,10 @@ public class CTShipmentLinkAsyncTest
 		Mockito.when(builder.bindToThreadInheritedTrx()).thenReturn(builder);
 		Mockito.when(builder.addElement(ArgumentMatchers.any())).thenReturn(builder);
 		final I_M_InOut shipment = completedShipment(RUN_DATE);
-		configureConnectTransport();
+		final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, RUN_DATE.plusDays(1));
+		carry(shipment, planning);
 
-		new CTShipmentLinkEnqueuer().enqueue(shipment);
+		new CTShipmentLinkEnqueuer(service).enqueue(shipment);
 
 		Mockito.verify(queueFactory).getQueueForEnqueuing(ArgumentMatchers.any(Properties.class), ArgumentMatchers.eq(CTShipmentLinkWorkpackageProcessor.class));
 		Mockito.verify(builder).bindToThreadInheritedTrx();
@@ -87,16 +88,53 @@ public class CTShipmentLinkAsyncTest
 		Mockito.verify(builder).buildAndEnqueue();
 	}
 
-	/** An instance without Connect-Transport has no stops: no work package for its shipments */
+	/** The export sysconfig is no part of the decision: a stop that was sent exists whatever the sysconfig says now */
 	@Test
-	public void enqueue_connectTransportNotConfigured_enqueuesNothing()
+	public void enqueue_stopShipment_exportSysconfigBlank_enqueues()
+	{
+		final IWorkPackageQueueFactory queueFactory = Mockito.mock(IWorkPackageQueueFactory.class, Mockito.RETURNS_DEEP_STUBS);
+		Services.registerService(IWorkPackageQueueFactory.class, queueFactory);
+		Services.get(ISysConfigBL.class).setValue("de.metas.connecttransport.ScriptedExportConfigId", "", ClientId.SYSTEM, OrgId.ANY);
+		final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, RUN_DATE.plusDays(1));
+		final I_M_InOut shipment = completedShipment(RUN_DATE);
+		carry(shipment, planning);
+
+		new CTShipmentLinkEnqueuer(service).enqueue(shipment);
+
+		Mockito.verify(queueFactory).getQueueForEnqueuing(ArgumentMatchers.any(Properties.class), ArgumentMatchers.<Class<? extends IWorkpackageProcessor>>any());
+	}
+
+	/** A shipment of no stop has nothing to link: no work package */
+	@Test
+	public void enqueue_shipmentOfNoStop_enqueuesNothing()
 	{
 		final IWorkPackageQueueFactory queueFactory = Mockito.mock(IWorkPackageQueueFactory.class);
 		Services.registerService(IWorkPackageQueueFactory.class, queueFactory);
+		final I_M_Delivery_Planning planningWithoutStop = stopPlanning(KEY_1, RUN_DATE, RUN_DATE.plusDays(1));
+		planningWithoutStop.setCT_StopKey(null);
+		saveRecord(planningWithoutStop);
+		final I_M_InOut shipment = completedShipment(RUN_DATE);
+		carry(shipment, planningWithoutStop);
 
-		new CTShipmentLinkEnqueuer().enqueue(completedShipment(RUN_DATE));
+		new CTShipmentLinkEnqueuer(service).enqueue(shipment);
 
 		Mockito.verifyZeroInteractions(queueFactory);
+	}
+
+	/** The planning names the shipment, its schedule is not allocated to it (yet) */
+	@Test
+	public void enqueue_stopPlanningNamesTheShipment_enqueues()
+	{
+		final IWorkPackageQueueFactory queueFactory = Mockito.mock(IWorkPackageQueueFactory.class, Mockito.RETURNS_DEEP_STUBS);
+		Services.registerService(IWorkPackageQueueFactory.class, queueFactory);
+		final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, RUN_DATE.plusDays(1));
+		final I_M_InOut shipment = completedShipment(RUN_DATE);
+		planning.setM_InOut_ID(shipment.getM_InOut_ID());
+		saveRecord(planning);
+
+		new CTShipmentLinkEnqueuer(service).enqueue(shipment);
+
+		Mockito.verify(queueFactory).getQueueForEnqueuing(ArgumentMatchers.any(Properties.class), ArgumentMatchers.<Class<? extends IWorkpackageProcessor>>any());
 	}
 
 	@Test
@@ -129,11 +167,6 @@ public class CTShipmentLinkAsyncTest
 		processor.setC_Queue_WorkPackage(workPackage);
 
 		assertThatThrownBy(() -> processor.processWorkPackage(workPackage, null)).isInstanceOf(IllegalStateException.class);
-	}
-
-	private static void configureConnectTransport()
-	{
-		Services.get(ISysConfigBL.class).setValue("de.metas.connecttransport.ScriptedExportConfigId", "540001", ClientId.SYSTEM, OrgId.ANY);
 	}
 
 	private static I_C_Queue_WorkPackage workPackageWithElement(final I_M_InOut shipment)
