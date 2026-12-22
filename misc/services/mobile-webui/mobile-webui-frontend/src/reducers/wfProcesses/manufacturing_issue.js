@@ -1,6 +1,7 @@
 import * as CompleteStatus from '../../constants/CompleteStatus';
 import { registerHandler } from './activityStateHandlers';
 import { current, isDraft } from 'immer';
+import { addQtys, subtractQtys } from '../../utils/qtys';
 
 const COMPONENT_TYPE = 'manufacturing/rawMaterialsIssue';
 
@@ -28,7 +29,7 @@ const updateLineFromSteps = ({ draftLine }) => {
   if (draftLine.qtyIssued == null) {
     draftLine.qtyIssued = computeLineQtyIssuedFromSteps({ draftLine });
   }
-  draftLine.qtyToIssueRemaining = Math.max(draftLine.qtyToIssue - draftLine.qtyIssued, 0);
+  draftLine.qtyToIssueRemaining = Math.max(subtractQtys(draftLine.qtyToIssue, draftLine.qtyIssued), 0);
   draftLine.completeStatus = computeLineStatus({ draftLine });
 };
 
@@ -47,7 +48,7 @@ const computeLineStatus = ({ draftLine }) => {
 // @VisibleForTesting
 export const computeLineQtyIssuedFromSteps = ({ draftLine }) => {
   const steps = isDraft(draftLine) ? Object.values(current(draftLine.steps)) : Object.values(draftLine.steps);
-  return steps.reduce((acc, { qtyIssued }) => acc + (qtyIssued ? qtyIssued : 0), 0);
+  return steps.reduce((acc, { qtyIssued }) => addQtys(acc, qtyIssued ? qtyIssued : 0), 0);
 };
 
 const extractDraftMapKeys = (draftMap) => {

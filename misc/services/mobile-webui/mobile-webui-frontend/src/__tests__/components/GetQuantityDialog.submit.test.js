@@ -138,3 +138,15 @@ describe.each([
     expect(mockPutContextCalls.every((c) => c.isInsideTracedEvent)).toBe(true);
   });
 });
+
+it('reports the rejected qty without a floating-point artifact', async () => {
+  const { onQtyChange } = renderDialog({
+    qtyTarget: 39.52,
+    qtyInitial: 30.1,
+    uom: 'kg',
+    qtyRejectedReasons: [{ key: 'R1', caption: 'Reason 1' }],
+  });
+  await click(screen.getByTestId('done-button'));
+  expect(onQtyChange).toHaveBeenCalledTimes(1);
+  expect(onQtyChange.mock.calls[0][0].qtyRejected).toBe(9.42); // not 9.420000000000002
+});

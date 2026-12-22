@@ -10,7 +10,7 @@ import DateInput from '../DateInput';
 import EditableAttributesSection from '../attributes/EditableAttributesSection';
 import * as ws from '../../utils/websocket';
 import { qtyInfos } from '../../utils/qtyInfos';
-import { formatQtyToHumanReadableStr } from '../../utils/qtys';
+import { formatQtyToHumanReadableStr, subtractQtys } from '../../utils/qtys';
 import { useBooleanSetting } from '../../reducers/settings';
 import BarcodeScannerComponent from '../BarcodeScannerComponent';
 import { parseQRCodeString, QRCODE_ERROR_CODE_INVALID_BEST_BEFORE_DATE } from '../../utils/qrCode/hu';
@@ -194,7 +194,7 @@ const GetQuantityDialog = ({
   const isQtyRejectedRequired = Array.isArray(qtyRejectedReasons) && qtyRejectedReasons.length > 0;
   const qtyRejected =
     isQtyRejectedRequired && qtyInfos.isValid(qtyInfo)
-      ? Math.max(qtyTarget - qtyInfos.toNumberOrString(qtyInfo), 0)
+      ? Math.max(subtractQtys(qtyTarget, qtyInfos.toNumberOrString(qtyInfo)), 0)
       : 0;
 
   const isQtyValid =
