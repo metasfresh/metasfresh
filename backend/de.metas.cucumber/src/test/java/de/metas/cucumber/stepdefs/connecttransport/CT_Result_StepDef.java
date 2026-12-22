@@ -97,6 +97,7 @@ public class CT_Result_StepDef
 	private static final String COLUMN_ShipmentSchedule = "ShipmentSchedule";
 	private static final String COLUMN_OverrideTourRef = "OPT.TourRef";
 	private static final String COLUMN_TourRef = "TourRef";
+	private static final String COLUMN_OverrideEventTime = "OPT.EventTime";
 	private static final String COLUMN_StopPosition = "OPT.StopPosition";
 	private static final String COLUMN_DriverName = "DriverName";
 	private static final String COLUMN_DriverEMail = "DriverEMail";
@@ -204,7 +205,7 @@ public class CT_Result_StepDef
 	public void postFeedbackFileForStops(@NonNull final String fileName, @NonNull final DataTable dataTable) throws IOException
 	{
 		final DataTableRows rows = DataTableRows.of(dataTable);
-		CTDataTableColumns.assertOnlyKnownColumns(rows, ImmutableSet.of(COLUMN_FileStop, COLUMN_ShipmentSchedule, COLUMN_OverrideTourRef, COLUMN_StopPosition, COLUMN_EventTime));
+		CTDataTableColumns.assertOnlyKnownColumns(rows, ImmutableSet.of(COLUMN_FileStop, COLUMN_ShipmentSchedule, COLUMN_OverrideTourRef, COLUMN_StopPosition, COLUMN_OverrideEventTime));
 
 		final List<CTFeedbackFile.Row> fileRows = CTFeedbackFile.readCsv(fileName);
 		assertThat(fileRows.stream().map(CTFeedbackFile::getStopKeyOrNull).collect(Collectors.toSet()))
@@ -228,7 +229,7 @@ public class CT_Result_StepDef
 				}
 				row.getAsOptionalString(COLUMN_OverrideTourRef).ifPresent(tourRef -> fileRow.put("TOUR_REF", tourRef));
 				row.getAsOptionalInt(COLUMN_StopPosition).ifPresent(position -> fileRow.put("NR", String.valueOf(position)));
-				row.getAsOptionalString(COLUMN_EventTime).ifPresent(time -> fileRow.put("EVENT_TIMESTAMP", String.valueOf(OffsetDateTime.parse(time).toInstant().toEpochMilli())));
+				row.getAsOptionalString(COLUMN_OverrideEventTime).ifPresent(time -> fileRow.put("EVENT_TIMESTAMP", String.valueOf(OffsetDateTime.parse(time).toInstant().toEpochMilli())));
 			}
 			CTFeedbackFile.rekey(postedRows, fileStop, getStopKey(row.getAsString(COLUMN_ShipmentSchedule)));
 		}
