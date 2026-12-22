@@ -245,7 +245,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
   ]
 }
     """
-    # Invoice_Line = order line number: the goods first, then the bonus lines in schema line order (40, 50).
+    # Invoice_Line = invoice line number: the goods lines of this invoice first (10, 20, 30), then the bonus lines in schema line order (40, 50).
     Then the metasfresh REST-API responds with
     """
 {
@@ -420,7 +420,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
   ]
 }
     """
-    # Invoice_Line = order line number: the goods first (10), then the rebate line (20).
+    # Invoice_Line = invoice line number: the goods line first (10), then the rebate line (20).
     Then the metasfresh REST-API responds with
     """
 {
@@ -448,7 +448,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
       "Lines": [
         {
           "Product_Supplier_ProductNo": "@goodsAValue@",
-          "NetAmt": 120,
+          "NetAmt": 120.0,
           "Line_Type": "Item",
           "PricePerUnit_BeforeDiscount": 1.2,
           "Discount_Percent": 0
@@ -457,7 +457,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
       "Sums": [
         {
           "Tax_Percent": 7,
-          "Tax_BaseAmt": 115,
+          "Tax_BaseAmt": 115.0,
           "TotalLinesAmt": 120,
           "TotalAllowancesChargesAmt": -5
         }
@@ -886,7 +886,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
       "Lines": [
         {
           "Product_Supplier_ProductNo": "@goodsCValue@",
-          "NetAmt": 504,
+          "NetAmt": 504.0,
           "Line_Type": "Item",
           "PricePerUnit_BeforeDiscount": 1.4,
           "Discount_Percent": 0
@@ -1167,7 +1167,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
       "Sums": [
         {
           "Tax_Percent": 7,
-          "Tax_BaseAmt": 1160,
+          "Tax_BaseAmt": 1160.0,
           "TotalLinesAmt": 1160,
           "TotalAllowancesChargesAmt": 0
         },
@@ -1280,7 +1280,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
       "Lines": [
         {
           "Product_Supplier_ProductNo": "@goodsCValue@",
-          "NetAmt": 504,
+          "NetAmt": 504.0,
           "Line_Type": "Item",
           "PricePerUnit_BeforeDiscount": 1.4,
           "Discount_Percent": 0
