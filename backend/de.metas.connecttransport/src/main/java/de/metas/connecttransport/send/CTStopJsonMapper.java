@@ -116,7 +116,7 @@ public class CTStopJsonMapper
 		final I_CT_DepotTimeWindow window = masterData.getDepotTimeWindows().get(stop.getWarehouseId());
 
 		return JsonCTStop.builder()
-				.stopKey(stop.getKey())
+				.stopKey(stop.getKey().getAsString())
 				.runDate(stop.getRunDate().toString())
 				.deliveryDate(stop.getDeliveryDate().toString())
 				.tourType(stop.getTourType().getCode())

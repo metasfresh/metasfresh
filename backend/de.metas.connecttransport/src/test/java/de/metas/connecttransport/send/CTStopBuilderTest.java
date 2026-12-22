@@ -76,7 +76,7 @@ public class CTStopBuilderTest
 
 		assertThat(stops).hasSize(1);
 		final CTStop stop = stops.get(0);
-		assertThat(stop.getKey()).isEqualTo("20261123-N-1012345-D-0-55500");
+		assertThat(stop.getKey().getAsString()).isEqualTo("20261123-N-1012345-D-0-55500");
 		assertThat(stop.getItems()).hasSize(4);
 		assertThat(stop.getWeightKg()).isEqualByComparingTo("132.84");
 		assertThat(stop.getSpace()).isEqualByComparingTo("11");
@@ -129,7 +129,7 @@ public class CTStopBuilderTest
 				line("5000031", "1", "10.00", "Reifen").ctPlaceId("0-55500").warehouseId(WarehouseId.ofRepoId(1000002)).build()));
 
 		assertThat(stops).hasSize(2);
-		assertThat(stops).extracting(CTStop::getKey).containsExactlyInAnyOrder("20261123-N-1012345-D-0-55501", "20261123-N-1012345-D-0-55500");
+		assertThat(stops).extracting(stop -> stop.getKey().getAsString()).containsExactlyInAnyOrder("20261123-N-1012345-D-0-55501", "20261123-N-1012345-D-0-55500");
 		assertThat(stops).extracting(CTStop::getWarehouseId).containsExactlyInAnyOrder(WarehouseId.ofRepoId(1000001), WarehouseId.ofRepoId(1000002));
 	}
 
@@ -155,7 +155,7 @@ public class CTStopBuilderTest
 		assertThat(stops).hasSize(2);
 		final CTStop pickup = stops.stream().filter(s -> s.getDirection() == CTDirection.PICKUP).findFirst().get();
 		assertThat(pickup.getSpace()).isEqualByComparingTo("0");
-		assertThat(pickup.getKey()).isEqualTo("20261123-N-1012345-P-0-55500");
+		assertThat(pickup.getKey().getAsString()).isEqualTo("20261123-N-1012345-P-0-55500");
 	}
 
 	@Test

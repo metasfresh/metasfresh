@@ -775,7 +775,7 @@ public class CTSendService
 				// a planning sent for another run (or whose stop changed) starts without the status of the old one
 				final boolean sentBefore = planning.getCT_StopKey() != null;
 				final boolean sameStop = sentBefore
-						&& stop.getKey().equals(planning.getCT_StopKey())
+						&& stop.getKey().getAsString().equals(planning.getCT_StopKey())
 						&& runDate.equals(planning.getCT_RunDate());
 				// a delivered planning is never reset (same guard as clearDroppedStops)
 				if (sentBefore && !sameStop && !CTPlanningStatus.isDeliveredCode(planning.getCT_Status()))
@@ -783,7 +783,7 @@ public class CTSendService
 					planning.setCT_Status(null);
 				}
 
-				planning.setCT_StopKey(stop.getKey());
+				planning.setCT_StopKey(stop.getKey().getAsString());
 				planning.setCT_RunDate(runDate);
 				planning.setCT_DeliveryDate(TimeUtil.asTimestamp(stop.getDeliveryDate()));
 				planning.setCT_TourType(stop.getTourType().getCode());
