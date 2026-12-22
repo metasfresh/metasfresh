@@ -10,6 +10,7 @@ import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_TourVersion;
 import de.metas.tourplanning.model.I_M_TourVersionLine;
 import de.metas.tourplanning.model.TourId;
+import de.metas.tourplanning.model.TourVersionId;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -58,7 +59,7 @@ public class CTTourMasterDeliveryDayFilter
 
 		final List<I_M_TourVersionLine> lines = masterDataLoader.getActiveTourVersionLinesByLocationIds(locationIdsByRepoId.values());
 		final List<I_M_TourVersion> linesVersions = masterDataLoader.getActiveTourVersionsByIds(
-				lines.stream().map(I_M_TourVersionLine::getM_TourVersion_ID).collect(ImmutableSet.toImmutableSet()));
+				lines.stream().map(line -> TourVersionId.ofRepoId(line.getM_TourVersion_ID())).collect(ImmutableSet.toImmutableSet()));
 		final ImmutableSet<TourId> tourIds = linesVersions.stream().map(version -> TourId.ofRepoId(version.getM_Tour_ID())).collect(ImmutableSet.toImmutableSet());
 
 		// the run tours (sysconfig RunTourId) carry the runs' tour instances; they are no customer tours, whatever their versions

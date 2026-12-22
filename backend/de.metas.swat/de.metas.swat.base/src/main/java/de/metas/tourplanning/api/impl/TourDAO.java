@@ -15,6 +15,7 @@ import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_TourVersion;
 import de.metas.tourplanning.model.I_M_TourVersionLine;
 import de.metas.tourplanning.model.TourId;
+import de.metas.tourplanning.model.TourVersionId;
 import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.calendar.IBusinessDayMatcher;
@@ -88,9 +89,9 @@ public class TourDAO implements ITourDAO
 
 	@Override
 	@NonNull
-	public List<I_M_TourVersion> retrieveActiveTourVersionsByIds(@NonNull final Collection<Integer> tourVersionRepoIds)
+	public List<I_M_TourVersion> retrieveActiveTourVersionsByIds(@NonNull final Collection<TourVersionId> tourVersionIds)
 	{
-		return listActiveIn(I_M_TourVersion.class, I_M_TourVersion.COLUMNNAME_M_TourVersion_ID, tourVersionRepoIds);
+		return listActiveIn(I_M_TourVersion.class, I_M_TourVersion.COLUMNNAME_M_TourVersion_ID, tourVersionIds);
 	}
 
 	@Override

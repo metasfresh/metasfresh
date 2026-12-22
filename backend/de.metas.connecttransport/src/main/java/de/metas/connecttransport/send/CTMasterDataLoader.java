@@ -33,6 +33,7 @@ import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_TourVersion;
 import de.metas.tourplanning.model.I_M_TourVersionLine;
 import de.metas.tourplanning.model.TourId;
+import de.metas.tourplanning.model.TourVersionId;
 import de.metas.util.Services;
 import de.metas.util.lang.RepoIdAware;
 import lombok.NonNull;
@@ -256,9 +257,9 @@ public class CTMasterDataLoader
 	}
 
 	@NonNull
-	public List<I_M_TourVersion> getActiveTourVersionsByIds(@NonNull final Collection<Integer> tourVersionRepoIds)
+	public List<I_M_TourVersion> getActiveTourVersionsByIds(@NonNull final Collection<TourVersionId> tourVersionIds)
 	{
-		return tourDAO.retrieveActiveTourVersionsByIds(tourVersionRepoIds);
+		return tourDAO.retrieveActiveTourVersionsByIds(tourVersionIds);
 	}
 
 	/** @return all active versions of the given tours */

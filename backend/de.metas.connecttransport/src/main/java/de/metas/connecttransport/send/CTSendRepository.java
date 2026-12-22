@@ -27,7 +27,8 @@ import java.util.Optional;
  * (read through {@link CTDeliveryPlanningRepository#getPlanningsOfFile}). The sends of one upload file are linked by {@code CT_FileSend_ID}.
  * <p>
  * Repository Tables: CT_Send (read, create, update), CT_Send_Planning (read, create, delete)
- * Repository Cluster: CTSendRepository, CTDeliveryPlanningRepository (reads CT_Send_Planning to find the plannings of a send's file)
+ * Repository Cluster: CTSendRepository, CTDeliveryPlanningRepository (reads CT_Send_Planning to find the plannings of a send's file),
+ * CTTourInstanceRepository (reads CT_Send to find the run of a tour instance)
  */
 @Repository
 public class CTSendRepository

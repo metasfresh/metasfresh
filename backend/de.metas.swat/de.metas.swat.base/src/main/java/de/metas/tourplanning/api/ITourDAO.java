@@ -8,6 +8,7 @@ import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_TourVersion;
 import de.metas.tourplanning.model.I_M_TourVersionLine;
 import de.metas.tourplanning.model.TourId;
+import de.metas.tourplanning.model.TourVersionId;
 import de.metas.util.ISingletonService;
 
 import java.time.LocalDate;
@@ -36,7 +37,7 @@ public interface ITourDAO extends ISingletonService
 
 	/** @return the active ones of the given tour versions */
 	@NonNull
-	List<I_M_TourVersion> retrieveActiveTourVersionsByIds(@NonNull Collection<Integer> tourVersionRepoIds);
+	List<I_M_TourVersion> retrieveActiveTourVersionsByIds(@NonNull Collection<TourVersionId> tourVersionIds);
 
 	/** @return all active versions of the given tours */
 	@NonNull

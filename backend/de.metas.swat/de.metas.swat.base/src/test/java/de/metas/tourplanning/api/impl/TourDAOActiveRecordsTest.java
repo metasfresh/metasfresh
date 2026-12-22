@@ -8,6 +8,7 @@ import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_TourVersion;
 import de.metas.tourplanning.model.I_M_TourVersionLine;
 import de.metas.tourplanning.model.TourId;
+import de.metas.tourplanning.model.TourVersionId;
 import de.metas.util.Services;
 import org.adempiere.ad.persistence.TableModelLoader;
 import org.adempiere.test.AdempiereTestHelper;
@@ -69,7 +70,7 @@ public class TourDAOActiveRecordsTest
 		final I_M_TourVersion inactive = version(200, false);
 		final I_M_TourVersion otherTour = version(201, true);
 
-		assertThat(tourDAO.retrieveActiveTourVersionsByIds(ImmutableList.of(version.getM_TourVersion_ID(), inactive.getM_TourVersion_ID())))
+		assertThat(tourDAO.retrieveActiveTourVersionsByIds(ImmutableList.of(TourVersionId.ofRepoId(version.getM_TourVersion_ID()), TourVersionId.ofRepoId(inactive.getM_TourVersion_ID()))))
 				.extracting(I_M_TourVersion::getM_TourVersion_ID)
 				.containsExactly(version.getM_TourVersion_ID());
 		assertThat(tourDAO.retrieveActiveTourVersionsByTourIds(ImmutableList.of(TourId.ofRepoId(200))))
