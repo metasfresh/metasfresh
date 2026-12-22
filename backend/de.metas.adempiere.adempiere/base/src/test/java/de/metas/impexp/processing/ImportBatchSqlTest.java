@@ -59,7 +59,7 @@ class ImportBatchSqlTest
 	}
 
 	@Test
-	void keyWalk_withCursor_usesTupleComparisonMatchingTheIndexExpression()
+	void keyWalk_withCursor_usesTupleComparisonInKeyOrder()
 	{
 		final String sql = normalized(ImportBatchSql.toKeyWalkSql("I_Product", "I_Product_ID", "Value", selection(), true));
 		assertThat(sql).contains("AND (AD_Org_ID, COALESCE(Value,''), I_Product_ID) > (?, ?, ?) ORDER BY AD_Org_ID, COALESCE(Value,''), I_Product_ID LIMIT ?)");

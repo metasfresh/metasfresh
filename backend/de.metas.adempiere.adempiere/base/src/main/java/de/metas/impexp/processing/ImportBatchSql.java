@@ -15,16 +15,15 @@ class ImportBatchSql
 {
 	static final String OPEN_AND_ACTIVE = "COALESCE(I_IsImported,'N')='N' AND COALESCE(IsActive,'Y')='Y'";
 
-	/** The order of the key walk; its expressions are those of the index of the import table */
+	/** The order of the key walk */
 	static String toKeyOrder(@NonNull final String key, @NonNull final String group)
 	{
 		return "AD_Org_ID, COALESCE(" + group + ",''), " + key;
 	}
 
 	/**
-	 * Key walk of an import-only table: one batch of rows ordered by {@code (AD_Org_ID, COALESCE(group,''), key)}
-	 * (the expressions of the index of the import table), extended by the further rows of the group of the last row,
-	 * so that a group is never split between two batches.
+	 * Key walk of an import-only table: one batch of rows ordered by {@code (AD_Org_ID, COALESCE(group,''), key)},
+	 * extended by the further rows of the group of the last row, so that a group is never split between two batches.
 	 * <p>
 	 * Parameters: with a cursor {@code (AD_Org_ID, group, key)} first, then the limit.
 	 * Result columns: key, AD_Org_ID, group.
