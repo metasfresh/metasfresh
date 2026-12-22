@@ -1,6 +1,7 @@
 package de.metas.connecttransport.result;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.attachments.AttachmentEntry;
 import de.metas.attachments.AttachmentEntryService;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.tour.CTTourRepository;
@@ -41,6 +42,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.util.stream.Collectors;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -83,6 +86,7 @@ public class CTEventApplierTest
 	private CTNotifier notifier;
 	private CTEventApplierImpl applier;
 	private CTShipmentAttachmentService shipmentAttachmentService;
+	private AttachmentEntryService attachmentService;
 	private CTPickingStartedChecker pickingStartedChecker;
 
 	@BeforeEach
@@ -95,7 +99,7 @@ public class CTEventApplierTest
 		notifier = Mockito.mock(CTNotifier.class);
 		reEntryService = Mockito.spy(new CTReEntryService(runLock, planningRepository, new CTTourRepository()));
 		CTShipmentTestHelper.registerNoteLanguage("de_DE");
-		final AttachmentEntryService attachmentService = AttachmentEntryService.createInstanceForUnitTesting();
+		attachmentService = AttachmentEntryService.createInstanceForUnitTesting();
 		final CTPodAttachments podAttachments = new CTPodAttachments(attachmentService);
 		shipmentAttachmentService = Mockito.spy(new CTShipmentAttachmentService(attachmentService, podAttachments, planningRepository, runLock, new CTIssueReporter()));
 		pickingStartedChecker = Mockito.spy(new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()));
@@ -248,6 +252,53 @@ public class CTEventApplierTest
 		verify(reEntryService, times(1)).reset(any(), eq(CTReEntryReason.CT_CANCELLED));
 		verify(notifier, times(1)).notifyNotDelivered(any());
 		assertThat(issues()).as("the second row of a stop (A_ then Z_) is the same stop again: nothing to report").isZero();
+	}
+
+	/** The reason of a cancelled tour may stand on one row of the stop only; the first row (A_) already takes the planning off the run. */
+	@Test
+	public void tourCancelled_textOnTheDeliveryRowOnly_isInTheNote()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.applyAll(ImmutableList.of(tourCancelled(KEY_1, "A"), tourCancelled(KEY_1, "Z", "Zustellung entfallen")));
+
+		assertThat(noteContent(planning)).contains("Zustellung entfallen").doesNotContain("DeliveryNoteTourCancelled");
+		assertThat(issues()).isZero();
+	}
+
+	/** Both rows have a text: the one of the customer side counts, whatever the order of the rows */
+	@Test
+	public void tourCancelled_textOnBothRows_customerSideTextIsInTheNote()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.applyAll(ImmutableList.of(tourCancelled(KEY_1, "A", "Depot-Text"), tourCancelled(KEY_1, "Z", "Kunden-Text")));
+
+		assertThat(noteContent(planning)).contains("Kunden-Text").doesNotContain("Depot-Text");
+	}
+
+	/** A file with the pickup row only still cancels, and its text counts */
+	@Test
+	public void tourCancelled_pickupRowOnly_cancelsWithItsText()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.applyAll(ImmutableList.of(tourCancelled(KEY_1, "A", "Depot-Text")));
+
+		assertThat(noteContent(planning)).contains("Depot-Text");
+		refresh(planning);
+		assertThat(planning.getCT_StopKey()).isNull();
+	}
+
+	/** A row without a key is not ours: it is ignored and does not stop the rest of the file */
+	@Test
+	public void tourCancelled_rowWithoutKey_isIgnored()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.applyAll(ImmutableList.of(tourCancelled(null, "Z", "Text"), tourCancelled(KEY_1, "Z", "Kunden-Text")));
+
+		assertThat(noteContent(planning)).contains("Kunden-Text");
 	}
 
 	/** A tour cancel re-enters many orders: one notification for the whole file, each order once (A_ and Z_ row of a stop). */
@@ -1498,6 +1549,29 @@ public class CTEventApplierTest
 	private static JsonCTEvent tourCancelled(final String key, final String side)
 	{
 		return event("tour_cancelled", key, side, "1098", T_TOUR_CANCELLED);
+	}
+
+	private static JsonCTEvent tourCancelled(final String key, final String side, final String resultText)
+	{
+		return JsonCTEvent.builder()
+				.eventType("tour_cancelled")
+				.eventTimestamp(T_TOUR_CANCELLED)
+				.orderKey(key)
+				.side(side)
+				.resultCode("1098")
+				.resultText(resultText)
+				.pdfFileName("")
+				.resultSignee("")
+				.build();
+	}
+
+	private String noteContent(final I_M_Delivery_Planning planning)
+	{
+		final List<AttachmentEntry> notes = attachmentService.getByReferencedRecord(planning).stream()
+				.filter(entry -> entry.getTags().hasTagSetToString("ct-doc", "note"))
+				.collect(Collectors.toList());
+		assertThat(notes).hasSize(1);
+		return new String(attachmentService.retrieveData(notes.get(0).getId()), StandardCharsets.UTF_8);
 	}
 
 	private static JsonCTEvent event(final String type, final String key, final String side, final String code, final Long timestamp)

@@ -196,7 +196,7 @@ public class CTShipmentAttachmentService
 		});
 	}
 
-	/** @return the driver's text; for a cancelled tour without one the reason "tour cancelled" (AC24); else {@code null}: the result has no note */
+	/** @return the driver's text; for a cancelled tour without one the reason "tour cancelled"; else {@code null}: the result has no note */
 	private String getNoteText(final JsonCTEvent event, final Collection<I_M_Delivery_Planning> plannings)
 	{
 		final String text = StringUtils.trimBlankToNull(event.getResultText());

@@ -48,12 +48,15 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
-import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
@@ -141,7 +144,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		final CTEtaClock etaClock = new CTEtaClock(events, this::getTourDay);
 		try
 		{
-			for (final JsonCTEvent event : events)
+			for (final JsonCTEvent event : withTourCancelReasonOnEveryRow(events))
 			{
 				apply(event, reEnteredOrders, etaClock, toursReportedWithoutTour, waitForPod);
 			}
@@ -150,6 +153,46 @@ public class CTEventApplierImpl implements CTEventApplier
 		{
 			announce(reEnteredOrders);
 		}
+	}
+
+	/**
+	 * A stop of a cancelled tour has a row for the pickup and one for the delivery, and only one of them may carry the reason. The first row applied takes the
+	 * planning off its run, so the later one finds nothing: every row of the stop gets the reason, the one of the customer side if it has one.
+	 */
+	private static List<JsonCTEvent> withTourCancelReasonOnEveryRow(final List<JsonCTEvent> events)
+	{
+		final Map<String, String> reasons = new HashMap<>();
+		for (final JsonCTEvent event : events)
+		{
+			final String text = StringUtils.trimBlankToNull(event.getResultText());
+			final CTStopKey.Parts keyParts = isTourCancel(event) ? CTStopKey.parse(StringUtils.trimBlankToNull(event.getOrderKey())).orElse(null) : null;
+			if (text == null || keyParts == null)
+			{
+				continue;
+			}
+			if (isCustomerSide(event, keyParts.getDirection()))
+			{
+				reasons.put(toStopRef(event), text);
+			}
+			else
+			{
+				reasons.putIfAbsent(toStopRef(event), text);
+			}
+		}
+		return events.stream()
+				.map(event -> isTourCancel(event) && reasons.containsKey(toStopRef(event)) ? event.toBuilder().resultText(reasons.get(toStopRef(event))).build() : event)
+				.collect(ImmutableList.toImmutableList());
+	}
+
+	private static boolean isTourCancel(final JsonCTEvent event)
+	{
+		return EVENT_TYPE_TOUR_CANCELLED.equals(StringUtils.trimBlankToNull(event.getEventType()));
+	}
+
+	/** The stop and the time of an event: the rows of one stop of one report */
+	private static String toStopRef(final JsonCTEvent event)
+	{
+		return StringUtils.nullToEmpty(event.getOrderKey()).trim().toUpperCase(Locale.ROOT) + "|" + event.getEventTimestamp();
 	}
 
 	/** Also called when a later event of the batch failed: the earlier ones are applied for good, a retry of the file re-enters nothing again. Never throws: it must not hide that error. */

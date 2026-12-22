@@ -476,7 +476,7 @@ public class CTShipmentAttachmentServiceTest
 			assertThat(attachmentService.getByReferencedRecord(shipment)).isEmpty();
 		}
 
-		/** A cancelled tour has usually no driver text: the note states the reason "tour cancelled" (AC24) */
+		/** A cancelled tour has usually no driver text: the note states the reason "tour cancelled" */
 		@Test
 		public void tourCancelledWithoutText_noteStatesTourCancelled()
 		{

@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
  * ({@code ""} = empty); {@code eventTimestamp} and {@code stopPosition} are null when the file value was not numeric.
  */
 @Value
-@Builder
+@Builder(toBuilder = true)
 @JsonDeserialize(builder = JsonCTEvent.JsonCTEventBuilder.class)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class JsonCTEvent

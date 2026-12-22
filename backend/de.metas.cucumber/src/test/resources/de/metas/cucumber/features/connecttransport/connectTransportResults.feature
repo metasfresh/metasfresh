@@ -575,3 +575,85 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
     And CT: the outbound JSON of send "nextN" has stops:
       | stopKey                        | weightKg | space | C_Order_ID |
       | 20261124-N-location2-D-0-55500 | 36.63    | 3     | order2     |
+
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
+
+  @Id:S34380_TC59
+  Scenario: The reason of a cancelled tour that stands on the delivery row only is in the delivery note
+  _Given an order finally sent
+  _When the tour_cancelled file is posted, whose pickup row of the stop has no text and whose delivery row has one
+  _Then the stop is planned again and its delivery note states that text
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | C_BPartner_Location_ID | M_Warehouse_ID |
+      | order1     | true    | customer      | 2026-11-20  | location               | depot          |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1     | tyreA        | 4          | 2026-11-23   | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule1  | line1          | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported OK
+
+    When CT: the feedback file "1796143453134_tour_cancelled_driver.two_example.com.csv" is posted for its stops:
+      | FileStop                     | ShipmentSchedule |
+      | 20261201-T-1000107-D-0-12345 | schedule1        |
+    And CT: the current planning of shipment schedule schedule1 is loaded as planning1
+    Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
+      | M_Delivery_Planning_ID | CT_Status | CT_ResultCode | IsCT_FinalSent |
+      | planning1              | O         | 1098          | N              |
+    And CT: the attachments of the delivery planning planning1 are exactly, in any order:
+      | FileName                            | Document | ContentContains      |
+      | Zustellhinweis-{stop:schedule1}.txt | note     | Zustellung entfallen |
+
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
+
+  @Id:S34380_TC60
+  Scenario: The finished tour of the carrier: the Connect-Transport tour of its stops is marked finished
+  _Given two orders for two addresses planned on one tour
+  _When the tour_finished file of the carrier is posted
+  _Then the tour of the run is finished and has the start of the file
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | C_BPartner_Location_ID | M_Warehouse_ID |
+      | order1     | true    | customer      | 2026-11-20  | location               | depot          |
+      | order2     | true    | customer2     | 2026-11-20  | location2              | depot          |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1     | tyreA        | 4          | 2026-11-23   | depot                         | ctShipper                   |
+      | line2      | order2     | tyreB        | 3          | 2026-11-23   | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And the order identified by order2 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule1  | line1          | N             |
+      | schedule2  | line2          | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 2            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported OK
+    And CT: the feedback file "1796136351971_tour_assigned_dispatch_example.com.csv" is posted for its stops:
+      | FileStop                     | ShipmentSchedule |
+      | 20261201-N-1000101-D-0-12345 | schedule1        |
+      | 20261201-N-1000102-D-0-12345 | schedule2        |
+    Then CT: the Connect-Transport tours of the run of send "finalN" are, in any order:
+      | TourRef              | DriverName | IsFinished | TourStart |
+      | 2026_12_01_Nachttour | driver.one | N          | null      |
+
+    When CT: the feedback file "1796153130889_tour_finished_driver.one_example.com.csv" is posted for its stops:
+      | FileStop                     | ShipmentSchedule |
+      | 20261201-N-1000101-D-0-12345 | schedule1        |
+      | 20261201-N-1000102-D-0-12345 | schedule2        |
+    Then CT: the Connect-Transport tours of the run of send "finalN" are, in any order:
+      | TourRef              | DriverName | IsFinished | TourStart           |
+      | 2026_12_01_Nachttour | driver.one | Y          | 2026-12-01T18:33:03 |
