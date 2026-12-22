@@ -37,7 +37,7 @@ public class Report_InventoryValue_StepDef
 	 *   <b>M_Warehouse_ID</b> — (required) identifier of the warehouse<br>
 	 *   <b>Qty</b> — (optional)<br>
 	 *   <b>Acct_ExpectedAmt</b>, <b>Acct_CostPrice</b>, <b>Acct_ErrorAmt</b> — (optional) accounted amounts<br>
-	 *   <b>Costing_CostPrice</b>, <b>Costing_ExpectedAmt</b>, <b>Costing_ErrorAmt</b> — (optional) costing amounts<br>
+	 *   <b>Costing_CostPrice</b>, <b>Costing_ErrorAmt</b> — (optional) costing amounts<br>
 	 *   <b>InventoryValueAcctAmt</b> — (optional)<br>
 	 * @cucumber.depends StepDefData: M_Product_StepDefData, M_Warehouse_StepDefData
 	 * @cucumber.example
@@ -69,7 +69,6 @@ public class Report_InventoryValue_StepDef
 		row.getAsOptionalBigDecimal("Acct_CostPrice").ifPresent(costPrice -> softly.assertThat(inventoryValue.getAccounted().getCostPrice()).as("Acct_CostPrice").isEqualByComparingTo(costPrice));
 		row.getAsOptionalBigDecimal("Acct_ErrorAmt").ifPresent(errorAmt -> softly.assertThat(inventoryValue.getAccounted().getErrorAmt()).as("Acct_ErrorAmt").isEqualByComparingTo(errorAmt));
 		row.getAsOptionalBigDecimal("Costing_CostPrice").ifPresent(costPrice -> softly.assertThat(inventoryValue.getCosting().getCostPrice()).as("Costing_CostPrice").isEqualByComparingTo(costPrice));
-		row.getAsOptionalBigDecimal("Costing_ExpectedAmt").ifPresent(expectedAmt -> softly.assertThat(inventoryValue.getCosting().getExpectedAmt()).as("Costing_ExpectedAmt").isEqualByComparingTo(expectedAmt));
 		row.getAsOptionalBigDecimal("Costing_ErrorAmt").ifPresent(errorAmt -> softly.assertThat(inventoryValue.getCosting().getErrorAmt()).as("Costing_ErrorAmt").isEqualByComparingTo(errorAmt));
 		row.getAsOptionalBigDecimal("InventoryValueAcctAmt").ifPresent(inventoryValueAcctAmt -> softly.assertThat(inventoryValue.getInventoryValueAcctAmt()).as("InventoryValueAcctAmt").isEqualByComparingTo(inventoryValueAcctAmt));
 

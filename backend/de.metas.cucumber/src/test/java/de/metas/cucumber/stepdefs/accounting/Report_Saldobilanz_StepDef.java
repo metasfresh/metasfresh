@@ -6,6 +6,7 @@ import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDefData;
+import de.metas.organization.OrgId;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Then;
@@ -46,10 +47,11 @@ public class Report_Saldobilanz_StepDef
 
 	@NonNull private final M_Warehouse_StepDefData warehouseTable;
 
-	@Nullable private ImmutableMap<String, BigDecimal> rememberedBalances;
+	@Nullable private RememberedBalances rememberedBalances;
 
 	/**
-	 * Waits until the {@code Fact_Acct_Log} rows that exist now are processed, then remembers the balance ({@code SameYearSum}) of every account of the report.
+	 * Waits until the {@code Fact_Acct_Log} rows that exist now are processed, then remembers the balance ({@code SameYearSum}) of every account of the report,
+	 * together with the date and the organisation. Only the last remembered state is kept.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.depends StepDefData: M_Warehouse_StepDefData
@@ -61,13 +63,19 @@ public class Report_Saldobilanz_StepDef
 	@And("^the Saldobilanz per (.*) for the organisation of warehouse (.*) is remembered$")
 	public void rememberBalances(@NonNull final String date, @NonNull final String warehouseIdentifier) throws InterruptedException
 	{
+		final LocalDate localDate = LocalDate.parse(date);
+		final OrgId orgId = getOrgId(warehouseIdentifier);
+
 		waitUntilSummaryIsUpToDate();
-		rememberedBalances = retrieveBalances(LocalDate.parse(date), warehouseIdentifier);
+		rememberedBalances = new RememberedBalances(localDate, orgId, retrieveBalances(localDate, orgId));
 	}
 
 	/**
-	 * Waits until the balance of each listed account changed by exactly the given amount since the remembered state
+	 * Waits until the {@code Fact_Acct_Log} rows that exist now are processed (not part of the given timeout),
+	 * then until the balance of each listed account changed by exactly the given amount since the remembered state
 	 * (the report reads {@code Fact_Acct_Summary}, which is updated asynchronously after posting).
+	 * The documents must be posted before this step, else an expected change of 0 can pass too early.
+	 * Fails if the date or the organisation differs from the remembered one.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
@@ -89,8 +97,10 @@ public class Report_Saldobilanz_StepDef
 			@NonNull final String warehouseIdentifier,
 			@NonNull final DataTable dataTable) throws InterruptedException
 	{
-		final ImmutableMap<String, BigDecimal> remembered = rememberedBalances;
+		final RememberedBalances remembered = rememberedBalances;
 		assertThat(remembered).as("Saldobilanz remembered before").isNotNull();
+		assertThat(LocalDate.parse(date)).as("Date of the Saldobilanz must be the remembered one").isEqualTo(remembered.getDate());
+		assertThat(getOrgId(warehouseIdentifier)).as("Organisation of warehouse %s must be the remembered one", warehouseIdentifier).isEqualTo(remembered.getOrgId());
 
 		final Map<String, BigDecimal> expectedChanges = new HashMap<>();
 		DataTableRows.of(dataTable).forEach(row -> {
@@ -103,10 +113,11 @@ public class Report_Saldobilanz_StepDef
 
 		final ImmutableList<String> accounts = ImmutableList.copyOf(expectedChanges.keySet());
 		final AtomicReference<Map<String, BigDecimal>> actualChangesRef = new AtomicReference<>(ImmutableMap.of());
+		waitUntilSummaryIsUpToDate();
 		StepDefUtil.tryAndWait(
 				timeoutSec,
 				1000,
-				() -> pollChanges(remembered, LocalDate.parse(date), warehouseIdentifier, accounts, expectedChanges, actualChangesRef),
+				() -> pollChanges(remembered, accounts, expectedChanges, actualChangesRef),
 				// on timeout: fail with the per-account detail instead of a generic timeout message
 				() -> assertChanges(actualChangesRef.get(), expectedChanges));
 	}
@@ -117,14 +128,12 @@ public class Report_Saldobilanz_StepDef
 	 * @return whether every expected change is reached
 	 */
 	private boolean pollChanges(
-			@NonNull final ImmutableMap<String, BigDecimal> remembered,
-			@NonNull final LocalDate date,
-			@NonNull final String warehouseIdentifier,
+			@NonNull final RememberedBalances remembered,
 			@NonNull final List<String> accounts,
 			@NonNull final Map<String, BigDecimal> expectedChanges,
 			@NonNull final AtomicReference<Map<String, BigDecimal>> actualChangesRef)
 	{
-		final Map<String, BigDecimal> actualChanges = computeChanges(remembered, retrieveBalances(date, warehouseIdentifier), accounts);
+		final Map<String, BigDecimal> actualChanges = computeChanges(remembered.getBalances(), retrieveBalances(remembered.getDate(), remembered.getOrgId()), accounts);
 		actualChangesRef.set(actualChanges);
 		return isMatching(actualChanges, expectedChanges);
 	}
@@ -144,7 +153,7 @@ public class Report_Saldobilanz_StepDef
 
 	/**
 	 * Postings of earlier steps reach {@code Fact_Acct_Summary} through {@code Fact_Acct_Log}; wait until the log rows that exist now are processed,
-	 * so the remembered state contains them all. Log rows written later (e.g. by postings running in parallel) do not delay the wait.
+	 * so the report contains them all. Log rows written later (e.g. by postings running in parallel) do not delay the wait.
 	 */
 	private static void waitUntilSummaryIsUpToDate() throws InterruptedException
 	{
@@ -185,14 +194,18 @@ public class Report_Saldobilanz_StepDef
 		});
 	}
 
-	private ImmutableMap<String, BigDecimal> retrieveBalances(@NonNull final LocalDate date, @NonNull final String warehouseIdentifier)
+	private OrgId getOrgId(@NonNull final String warehouseIdentifier)
 	{
 		final I_M_Warehouse warehouse = StepDefDataIdentifier.ofString(warehouseIdentifier).lookupNotNullIn(warehouseTable);
+		return OrgId.ofRepoId(warehouse.getAD_Org_ID());
+	}
 
+	private static ImmutableMap<String, BigDecimal> retrieveBalances(@NonNull final LocalDate date, @NonNull final OrgId orgId)
+	{
 		final Map<String, BigDecimal> balances = new HashMap<>();
 		for (final AccountBalance row : DB.retrieveRowsOutOfTrx(
 				SQL_SELECT,
-				ImmutableList.of(Timestamp.valueOf(date.atStartOfDay()), warehouse.getAD_Org_ID()),
+				ImmutableList.of(Timestamp.valueOf(date.atStartOfDay()), orgId.getRepoId()),
 				rs -> new AccountBalance(rs.getString("namevalue"), coalesce(rs.getBigDecimal("sameyearsum"), BigDecimal.ZERO))))
 		{
 			// the report CROSS JOINs C_AcctSchema: two schemas of the org give two rows per account, which must not be mixed up
@@ -202,6 +215,14 @@ public class Report_Saldobilanz_StepDef
 			}
 		}
 		return ImmutableMap.copyOf(balances);
+	}
+
+	@Value
+	private static class RememberedBalances
+	{
+		@NonNull LocalDate date;
+		@NonNull OrgId orgId;
+		@NonNull ImmutableMap<String, BigDecimal> balances;
 	}
 
 	@Value

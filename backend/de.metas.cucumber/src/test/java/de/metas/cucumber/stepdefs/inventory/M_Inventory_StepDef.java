@@ -281,7 +281,7 @@ public class M_Inventory_StepDef
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>M_Product_ID</b> — (required, identifier-ref) product of the {@code M_InventoryLine} that owns the record<br>
-	 *   <b>M_HU_ID</b> — (required, identifier-ref, null-allowed) {@code M_InventoryLine_HU.M_HU_ID}; {@code null} for a record without HU<br>
+	 *   <b>M_HU_ID</b> — (required, identifier-ref, null-allowed) {@code M_InventoryLine_HU.M_HU_ID}; {@code null} for a record without HU, a blank cell fails<br>
 	 *   <b>QtyBook</b> — (required) {@code M_InventoryLine_HU.QtyBook} as stored<br>
 	 *   <b>QtyCount</b> — (required) {@code M_InventoryLine_HU.QtyCount} as stored<br>
 	 * @cucumber.depends StepDefData: M_Inventory_StepDefData, M_Product_StepDefData, M_HU_StepDefData
@@ -310,10 +310,7 @@ public class M_Inventory_StepDef
 				.stream()
 				.map(row -> toComparableString(
 						row.getAsIdentifier(I_M_InventoryLine.COLUMNNAME_M_Product_ID).lookupIdIn(productTable),
-						row.getAsOptionalIdentifier(I_M_InventoryLine.COLUMNNAME_M_HU_ID)
-								.filter(StepDefDataIdentifier::isNotNullPlaceholder)
-								.map(huIdentifier -> huIdentifier.lookupIdIn(huTable))
-								.orElse(null),
+						row.getAsIdentifier(I_M_InventoryLine.COLUMNNAME_M_HU_ID).lookupIdIn(huTable),
 						row.getAsBigDecimal(I_M_InventoryLine.COLUMNNAME_QtyBook),
 						row.getAsBigDecimal(I_M_InventoryLine.COLUMNNAME_QtyCount)))
 				.collect(ImmutableList.toImmutableList());
