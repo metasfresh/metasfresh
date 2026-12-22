@@ -96,8 +96,11 @@ test('Unpack the last item so the pack-to TU is destroyed while its LU stays liv
     await ApplicationsListScreen.expectVisible();
     await ApplicationsListScreen.startApplication('picking');
     await PickingJobsListScreen.waitForScreen();
-    // The launcher lists every open job of the shared DB (allowPickingAnyCustomer), and other specs leave open
-    // qty-8 jobs behind (e.g. picking_DO_NOT_CREATE_shipment_reappearance.spec.js AC2): pin this run's own product.
+    // The launcher list holds the open jobs of the whole shared DB (allowPickingAnyCustomer), capped to 20 entries
+    // (WorkflowRestAPIService.LaunchersLimit), and other specs leave open jobs behind: narrow it to this run's order,
+    // else this run's job may not be listed at all. The product-level launcher caption shows no documentNo, so the
+    // launcher is still addressed by this run's own product.
+    await PickingJobsListScreen.filterByDocumentNo(masterdata.salesOrders.SO1.documentNo);
     const { pickingJobId } = await PickingJobsListScreen.startJob({ index: 1, productId: masterdata.products.P1.id, qtyToDeliver: 8 });
     await PickingJobScreen.scanPickFromHU({ qrCode: masterdata.handlingUnits.HU1.qrCode });
     await PickingJobScreen.scanPickingSlot({ qrCode: masterdata.pickingSlots.slot1.qrCode });
