@@ -1,5 +1,6 @@
 package de.metas.connecttransport.reentry;
 
+import de.metas.connecttransport.result.CTTourRepository;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import com.google.common.collect.ImmutableList;
@@ -60,7 +61,7 @@ public class CTReEntryNightlyTest
 		notifier = Mockito.mock(CTNotifier.class);
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(Mockito.mock(DeliveryPlanningService.class), new CTDeliveryPlanningRepository());
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(runLock, new CTDeliveryPlanningRepository()), notifier, runLock, new CTDeliveryPlanningRepository());
+		service = new CTReEntryNightlyService(planningEnsurer, new CTReEntryService(runLock, new CTDeliveryPlanningRepository(), new CTTourRepository()), notifier, runLock, new CTDeliveryPlanningRepository());
 
 		uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);

@@ -1,5 +1,6 @@
 package de.metas.connecttransport.reentry;
 
+import de.metas.connecttransport.result.CTTourRepository;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
@@ -15,6 +16,8 @@ import org.springframework.stereotype.Service;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 
 /**
@@ -29,6 +32,7 @@ public class CTReEntryService
 
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
+	@NonNull private final CTTourRepository tourRepository;
 
 	/**
 	 * Per planning: {@code IsCT_FinalSent = N}, the stop and run fields empty and {@code CT_Status = O}; for every
@@ -49,11 +53,18 @@ public class CTReEntryService
 		final List<I_M_Delivery_Planning> plannings = runLock.readUnderRunLocks(
 				() -> planningRepository.getByIds(deliveryPlanningIds),
 				Function.identity());
+		final Set<Integer> leftTourIds = new TreeSet<>();
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
+			if (planning.getCT_Tour_ID() > 0)
+			{
+				leftTourIds.add(planning.getCT_Tour_ID());
+			}
 			resetPlanning(planning, reason);
 			releaseScheduleLock(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()), reason);
 		}
+		// AC22: a tour without a stop left in a run is deactivated
+		leftTourIds.stream().filter(ctTourId -> !planningRepository.existsInRunByTourId(ctTourId)).forEach(tourRepository::deactivate);
 	}
 
 	private void resetPlanning(final I_M_Delivery_Planning planning, final CTReEntryReason reason)

@@ -2,6 +2,7 @@ package de.metas.connecttransport.result;
 
 import com.google.common.collect.ImmutableList;
 import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.result.CTTourRepository;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;
@@ -80,7 +81,7 @@ public class CTEventApplierTest
 		planningRepository = Mockito.spy(new CTDeliveryPlanningRepository());
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
 		notifier = Mockito.mock(CTNotifier.class);
-		reEntryService = Mockito.spy(new CTReEntryService(runLock, planningRepository));
+		reEntryService = Mockito.spy(new CTReEntryService(runLock, planningRepository, new CTTourRepository()));
 		applier = new CTEventApplierImpl(planningRepository, reEntryService, runLock, notifier, new CTTourRepository(), new CTTourInstanceRepository());
 	}
 
@@ -159,6 +160,18 @@ public class CTEventApplierTest
 		assertThat(planning.getCT_ETA_Done()).isNull();
 		assertThat(planning.getCT_AssignedReceivedAt()).isNull();
 		assertThat(planning.getCT_ResultCode()).isEqualTo(1210);
+	}
+
+	/** AC22: the tour whose stops are all cancelled is deactivated. */
+	@Test
+	public void tourCancelled_deactivatesTheEmptiedTour()
+	{
+		runInstance();
+		sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_O);
+		applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+		applier.apply(tourCancelled(KEY_1, "Z"));
+		assertThat(ctTours()).hasSize(1);
+		assertThat(ctTours().get(0).isActive()).as("no stop left on the tour").isFalse();
 	}
 
 	/** Fixture {@code tour_cancelled}: every stop is in the file with its pickup ({@code A_}) and its delivery ({@code Z_}) row, both with the tour code. */

@@ -471,13 +471,10 @@ public class CTEventApplierImpl implements CTEventApplier
 
 	private void deactivateTourIfEmpty(final int ctTourRepoId)
 	{
-		if (planningRepository.existsInRunByTourId(ctTourRepoId))
+		if (!planningRepository.existsInRunByTourId(ctTourRepoId))
 		{
-			return;
+			tourRepository.deactivate(ctTourRepoId);
 		}
-		final I_CT_Tour tour = tourRepository.getById(ctTourRepoId);
-		tour.setIsActive(false);
-		tourRepository.save(tour);
 	}
 
 	/**

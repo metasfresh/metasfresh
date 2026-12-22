@@ -1,5 +1,6 @@
 package de.metas.connecttransport.reentry;
 
+import de.metas.connecttransport.result.CTTourRepository;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.send.CTTourType;
@@ -29,6 +30,7 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.List;
 
+import static org.adempiere.model.InterfaceWrapperHelper.load;
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.refresh;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
@@ -44,7 +46,7 @@ public class CTReEntryServiceTest
 	{
 		AdempiereTestHelper.get().init();
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTReEntryService(runLock, new CTDeliveryPlanningRepository());
+		service = new CTReEntryService(runLock, new CTDeliveryPlanningRepository(), new CTTourRepository());
 	}
 
 	@ParameterizedTest
@@ -91,6 +93,38 @@ public class CTReEntryServiceTest
 		assertThat(planning.getCT_ResultAt()).isEqualTo(resultAt);
 	}
 
+	/** AC22: a tour left without stops (all of them re-entered) is deactivated, like a tour whose last stop is re-pointed. */
+	@ParameterizedTest
+	@EnumSource(CTReEntryReason.class)
+	public void reset_deactivatesTheTourLeftWithoutStops(final CTReEntryReason reason)
+	{
+		final I_M_Delivery_Planning first = newSentPlanning(newSchedule(true));
+		final I_M_Delivery_Planning second = newSentPlanning(newSchedule(true));
+		second.setCT_Tour_ID(first.getCT_Tour_ID());
+		saveRecord(second);
+		final int tourId = first.getCT_Tour_ID();
+
+		service.reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(first.getM_Delivery_Planning_ID()), DeliveryPlanningId.ofRepoId(second.getM_Delivery_Planning_ID())), reason);
+
+		assertThat(load(tourId, I_CT_Tour.class).isActive()).isFalse();
+	}
+
+	@Test
+	public void reset_keepsTheTourWithOtherStops()
+	{
+		final I_M_Delivery_Planning leaving = newSentPlanning(newSchedule(true));
+		final I_M_Delivery_Planning staying = newSentPlanning(newSchedule(true));
+		staying.setCT_Tour_ID(leaving.getCT_Tour_ID());
+		saveRecord(staying);
+		final int tourId = leaving.getCT_Tour_ID();
+
+		service.reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(leaving.getM_Delivery_Planning_ID())), CTReEntryReason.CT_FAILED);
+
+		assertThat(load(tourId, I_CT_Tour.class).isActive()).isTrue();
+		refresh(staying);
+		assertThat(staying.getCT_Tour_ID()).isEqualTo(tourId);
+	}
+
 	/**
 	 * A planning that leaves its run by a CT cancel / CT failure / back-office release remembers that run date: the manual re-upload of
 	 * that run leaves it out. The nightly re-entry of a past run does not.
@@ -133,7 +167,7 @@ public class CTReEntryServiceTest
 	{
 		final I_M_Delivery_Planning planning = newSentPlanning(newSchedule(true));
 
-		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository()).reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), CTReEntryReason.CT_FAILED);
+		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository(), new CTTourRepository()).reset(ImmutableList.of(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID())), CTReEntryReason.CT_FAILED);
 
 		refresh(planning);
 		assertThat(planning.getCT_StopKey()).isNull();

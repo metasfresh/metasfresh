@@ -1,5 +1,6 @@
 package de.metas.connecttransport.lock;
 
+import de.metas.connecttransport.result.CTTourRepository;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import com.google.common.collect.ImmutableList;
 import de.metas.comments.CommentsRepository;
@@ -99,7 +100,7 @@ public class CTLockServiceTest
 
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository());
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
-		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(runLock, new CTDeliveryPlanningRepository()), commentsRepository, runLock, new CTDeliveryPlanningRepository());
+		service = new CTLockService(planningEnsurer, deliveryPlanningService, new CTReEntryService(runLock, new CTDeliveryPlanningRepository(), new CTTourRepository()), commentsRepository, runLock, new CTDeliveryPlanningRepository());
 
 		final I_C_UOM uom = newInstance(I_C_UOM.class);
 		saveRecord(uom);

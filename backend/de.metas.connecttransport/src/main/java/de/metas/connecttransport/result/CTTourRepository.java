@@ -67,6 +67,13 @@ public class CTTourRepository
 		return tour;
 	}
 
+	public void deactivate(final int ctTourRepoId)
+	{
+		final I_CT_Tour tour = getById(ctTourRepoId);
+		tour.setIsActive(false);
+		save(tour);
+	}
+
 	public void save(@NonNull final I_CT_Tour tour)
 	{
 		InterfaceWrapperHelper.saveRecord(tour);
