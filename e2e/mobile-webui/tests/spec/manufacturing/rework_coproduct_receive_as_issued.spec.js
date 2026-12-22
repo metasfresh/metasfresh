@@ -88,8 +88,9 @@ test('reworkReceiveAsIssued_packingAndVariantLinesInOtherUoms_wheelsIssued_rewor
             productCategories: { foilCat: {} },
             warehouses: { wh: { receiveAsSourceHU: true, sourceHUProductCategories: ['foilCat'] } },
             products: {
-                // a cheese wheel: stocked in pieces, weighed in kg; nominal 6 kg per piece, CHF 5 per kg
-                RAW: { uomConversions: [{ from: 'PCE', to: 'KGM', multiplyRate: 6, isCatchUOMForProduct: true }], currentCostPrice: 30 },
+                // a cheese wheel: stocked in pieces, weighed in kg; nominal 6 kg per piece, CHF 5 per kg.
+                // With a product weight, like a real cheese product: the issue then lowers the used-up HU's WeightNet by the nominal weight
+                RAW: { weightNet: 6, uomConversions: [{ from: 'PCE', to: 'KGM', multiplyRate: 6, isCatchUOMForProduct: true }], currentCostPrice: 30 },
                 // LFM does not exist on the test DB; the foil is stocked per centimetre
                 FOIL: { uom: 'CM', currentCostPrice: 0.5, productCategory: 'foilCat' },
                 TRAY: { currentCostPrice: 0.3 },
