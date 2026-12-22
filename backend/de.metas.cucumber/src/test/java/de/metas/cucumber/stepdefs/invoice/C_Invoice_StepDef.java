@@ -390,6 +390,7 @@ public class C_Invoice_StepDef
 	 *   <li>{@code C_Invoice_ID} — identifier of the credited invoice</li>
 	 *   <li>{@code CreditMemo.PriceEntered} — optional; sets this price on every credit memo line. If absent, the lines keep the credited invoice's prices</li>
 	 *   <li>{@code CreditMemo.IsCreditedInvoiceReinvoicable} — optional, default {@code false}; {@code true} gives the credited quantities back to their invoice candidates</li>
+	 *   <li>{@code CreditMemo.IsReferenceOriginalOrder} — optional, default {@code false}; {@code true} makes the credit memo lines reference the credited invoice's order lines</li>
 	 * </ul>
 	 */
 	@And("create credit memo for C_Invoice")
@@ -401,6 +402,7 @@ public class C_Invoice_StepDef
 					final I_C_Invoice invoice = row.getAsIdentifier(COLUMNNAME_C_Invoice_ID).lookupNotNullIn(invoiceTable);
 					final Optional<BigDecimal> creditMemoLineAmt = row.getAsOptionalBigDecimal("CreditMemo.PriceEntered");
 					final boolean creditedInvoiceReinvoicable = row.getAsOptionalBoolean("CreditMemo.IsCreditedInvoiceReinvoicable").orElseFalse();
+					final boolean referenceOriginalOrder = row.getAsOptionalBoolean("CreditMemo.IsReferenceOriginalOrder").orElseFalse();
 					final DocTypeId creditMemoDocTypeId = docTypeBL.getDocTypeId(
 							DocTypeQuery.builder()
 									.docBaseType(invoice.isSOTrx() ? DocBaseType.SalesCreditMemo : DocBaseType.PurchaseCreditMemo)
@@ -413,7 +415,7 @@ public class C_Invoice_StepDef
 					final InvoiceCreditContext creditCtx = InvoiceCreditContext.builder()
 							.docTypeId(creditMemoDocTypeId)
 							.completeAndAllocate(false)
-							.referenceOriginalOrder(false)
+							.referenceOriginalOrder(referenceOriginalOrder)
 							.referenceInvoice(true)
 							.creditedInvoiceReinvoicable(creditedInvoiceReinvoicable).build();
 

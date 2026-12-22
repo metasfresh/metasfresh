@@ -23,6 +23,7 @@
 package de.metas.cucumber.stepdefs.product;
 
 import de.metas.common.util.CoalesceUtil;
+import de.metas.copy_with_details.CopyRecordFactory;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
@@ -61,6 +62,7 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.trx.api.ITrx;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.mm.attributes.AttributeSetId;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.SpringContextHolder;
@@ -69,6 +71,7 @@ import org.compiere.model.I_C_TaxCategory;
 import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_C_UOM_Conversion;
 import org.compiere.model.I_M_Product;
+import org.compiere.model.PO;
 import org.compiere.model.X_M_Product;
 import org.compiere.util.DB;
 
@@ -138,6 +141,7 @@ public class M_Product_StepDef
 	 *     <li>{@code GroupCompensationAmtType} (optional) — {@code P} (percent) or {@code Q} (fixed amount) of a compensation-group discount product.</li>
 	 *     <li>{@code GroupCompensationType} (optional) — {@code D} (discount) or {@code S} (surcharge) of a compensation-group product.</li>
 	 *      <li>{@code ProductLifeCycleStatus} — (optional) BBS-Status code {@code O}/{@code A}/{@code G}/{@code N}</li>
+	 *     <li>{@code AllowanceChargeServiceCode} (optional) — EDI service code {@code DI}/{@code RAA}/{@code FC}; {@code null} leaves it empty.</li>
 	 * </ul>
 	 * <pre>{@code
 	 * Given metasfresh contains M_Products:
@@ -307,6 +311,7 @@ public class M_Product_StepDef
 	 * Optional columns (only the ones present are written):<br>
 	 *   <b>Value</b>, <b>GTIN</b>, <b>UPC</b>, <b>EAN13_ProductCode</b>, <b>IsStocked</b>, <b>IsActive</b>,
 	 *   <b>ProductLifeCycleStatus</b> — BBS-Status code {@code O}/{@code A}/{@code G}/{@code N},
+	 *   <b>AllowanceChargeServiceCode</b> — EDI service code {@code DI}/{@code RAA}/{@code FC}; {@code null} clears it,
 	 *   <b>CoProductCostDistributionPercent</b> — the co-product's cost distribution percent read live at
 	 *   production post-calculation (blank = the co-product carries zero cost, the main/finished product absorbs
 	 *   the entire total inbound costs — there is no fallback to a quantity-based distribution; the sum across a co-product's
@@ -413,6 +418,9 @@ public class M_Product_StepDef
 
 		tableRow.getAsOptionalString(I_M_Product.COLUMNNAME_GroupCompensationType)
 				.ifPresent(productRecord::setGroupCompensationType);
+
+		tableRow.getAsOptionalString(I_M_Product.COLUMNNAME_AllowanceChargeServiceCode)
+				.ifPresent(value -> productRecord.setAllowanceChargeServiceCode(nullToken2Null(value)));
 
 		InterfaceWrapperHelper.saveRecord(productRecord);
 
@@ -528,6 +536,8 @@ public class M_Product_StepDef
 		// Co-product cost distribution percent (blank = zero cost carve; the main product absorbs the rest).
 		row.getAsOptionalBigDecimal(I_M_Product.COLUMNNAME_CoProductCostDistributionPercent)
 				.ifPresent(productRecord::setCoProductCostDistributionPercent);
+		row.getAsOptionalString(I_M_Product.COLUMNNAME_AllowanceChargeServiceCode)
+				.ifPresent(value -> productRecord.setAllowanceChargeServiceCode(nullToken2Null(value)));
 
 		saveRecord(productRecord);
 		productTable.putOrReplace(row.getAsIdentifier(), productRecord);
@@ -535,7 +545,7 @@ public class M_Product_StepDef
 
 	/**
 	 * Verifies M_Product fields. Only checks the columns provided in the data table.
-	 * Supported columns: M_Product_ID.Identifier (required), GTIN, UPC, EAN13_ProductCode.
+	 * Supported columns: M_Product_ID.Identifier (required), GTIN, UPC, EAN13_ProductCode, AllowanceChargeServiceCode ({@code null} expects none).
 	 * The record is refreshed from DB before assertion.
 	 */
 	@Then("M_Product is verified:")
@@ -558,6 +568,30 @@ public class M_Product_StepDef
 				.ifPresent(expected -> assertThat(productRecord.getUPC()).as("UPC").isEqualTo(nullToken2Null(expected)));
 		row.getAsOptionalString(I_M_Product.COLUMNNAME_EAN13_ProductCode)
 				.ifPresent(expected -> assertThat(productRecord.getEAN13_ProductCode()).as("EAN13_ProductCode").isEqualTo(nullToken2Null(expected)));
+		row.getAsOptionalString(I_M_Product.COLUMNNAME_AllowanceChargeServiceCode)
+				.ifPresent(expected -> assertThat(productRecord.getAllowanceChargeServiceCode()).as("AllowanceChargeServiceCode").isEqualTo(nullToken2Null(expected)));
+	}
+
+	/**
+	 * Copies a product including its details, as the "copy record" action of the product window does.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_Product_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And the M_Product identified by bonusWare is copied with details as bonusWareCopy
+	 * </pre>
+	 */
+	@And("^the M_Product identified by (.*) is copied with details as (.*)$")
+	public void copy_M_Product_with_details(@NonNull final String sourceIdentifier, @NonNull final String copyIdentifier)
+	{
+		final I_M_Product source = InterfaceWrapperHelper.load(productTable.get(sourceIdentifier).getM_Product_ID(), I_M_Product.class);
+
+		final PO copy = CopyRecordFactory.getCopyRecordSupport(I_M_Product.Table_Name)
+				.copyToNew(InterfaceWrapperHelper.getPO(source), null)
+				.orElseThrow(() -> new AdempiereException("M_Product " + sourceIdentifier + " was not copied"));
+
+		productTable.putOrReplace(copyIdentifier, InterfaceWrapperHelper.create(copy, I_M_Product.class));
 	}
 
 	@Nullable
