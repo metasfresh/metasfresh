@@ -15,7 +15,12 @@ import de.metas.shipping.TransportDirection;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
+import de.metas.util.Services;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.adempiere.ad.trx.api.DeadlockRetryPolicy;
+import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.DBDeadLockDetectedException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
@@ -348,17 +353,32 @@ public class CTReEntryNightlyTest
 	public void nightly_retriesOnDeadlock()
 	{
 		final Fixture f = sent(CTTourType.DAY, X);
-		Mockito.doThrow(new DBDeadLockDetectedException(new SQLException("deadlock detected", "40P01"), null))
-				.doCallRealMethod()
+		final ITrxManager trxManager = Services.get(ITrxManager.class);
+		final List<String> trxNamesOfReads = new ArrayList<>();
+		Mockito.doAnswer(invocation -> {
+					trxNamesOfReads.add(trxManager.getThreadInheritedTrxName());
+					if (trxNamesOfReads.size() == 1)
+					{
+						throw new DBDeadLockDetectedException(new SQLException("deadlock detected", "40P01"), null);
+					}
+					return invocation.callRealMethod();
+				})
 				.when(runLock).readUnderRunLocks(any(), any());
+		final AtomicReference<String> callerTrxName = new AtomicReference<>();
 
-		final CTReEntryNightlyResult result = service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
+		final CTReEntryNightlyResult result = trxManager.callInNewTrx(() -> {
+			callerTrxName.set(trxManager.getThreadInheritedTrxName());
+			return service.reEnterOpenOrdersOfPastRuns(X.plusDays(1));
+		});
 
 		assertReset(f);
 		assertThat(result.getResetPlanningCount()).isEqualTo(1);
 		Mockito.verify(notifier, Mockito.times(1)).notifyReEntered(ImmutableList.of("SO-1"), ImmutableList.of());
 		// the failed read, then the second attempt's read of the re-entry and of the reset
 		Mockito.verify(runLock, Mockito.times(3)).readUnderRunLocks(any(), any());
+		// each attempt runs in a new transaction of its own: a deadlocked one cannot be reused, and the caller's is not one to roll back
+		assertThat(trxNamesOfReads).doesNotContain(callerTrxName.get()).doesNotContainNull();
+		assertThat(trxNamesOfReads.get(1)).isNotEqualTo(trxNamesOfReads.get(0));
 	}
 
 	// ---------------------------------------------------------------- helpers
