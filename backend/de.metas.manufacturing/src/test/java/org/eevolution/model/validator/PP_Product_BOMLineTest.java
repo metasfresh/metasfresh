@@ -107,6 +107,14 @@ public class PP_Product_BOMLineTest
 		return line;
 	}
 
+	private I_PP_Product_BOMLine savedLine(final BOMComponentType componentType, @Nullable final String variantGroup)
+	{
+		final I_PP_Product_BOMLine line = absoluteQtyLine(componentType, "1");
+		line.setVariantGroup(variantGroup);
+		save(line);
+		return line;
+	}
+
 	private void assertRefusedWithMessage(final I_PP_Product_BOMLine line)
 	{
 		assertThatThrownBy(() -> save(line))
@@ -169,14 +177,6 @@ public class PP_Product_BOMLineTest
 	@Nested
 	class VariantGroupOfMainLineChanged
 	{
-		private I_PP_Product_BOMLine savedLine(final BOMComponentType componentType, @Nullable final String variantGroup)
-		{
-			final I_PP_Product_BOMLine line = absoluteQtyLine(componentType, "1");
-			line.setVariantGroup(variantGroup);
-			save(line);
-			return line;
-		}
-
 		private void changeVariantGroup(final I_PP_Product_BOMLine line, @Nullable final String variantGroup)
 		{
 			line.setVariantGroup(variantGroup);
@@ -294,6 +294,24 @@ public class PP_Product_BOMLineTest
 
 			assertVariantGroup(variant, "01");
 		}
+	}
+
+	/**
+	 * What emptying the variant group of a variant line in the window does: first the callout, then the save.
+	 */
+	@Test
+	void variantLineLosesGroup_calloutPasses_saveIsRefused()
+	{
+		savedLine(BOMComponentType.Component, "01");
+		final I_PP_Product_BOMLine variant = savedLine(BOMComponentType.Variant, "01");
+
+		variant.setVariantGroup(null);
+
+		assertThatCode(() -> new org.eevolution.callout.PP_Product_BOMLine().validateVariantGroup(variant))
+				.doesNotThrowAnyException();
+		assertThatThrownBy(() -> save(variant))
+				.isInstanceOf(LiberoException.class)
+				.hasMessageContaining("MandatoryVariant");
 	}
 
 	@Test
