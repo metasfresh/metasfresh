@@ -122,6 +122,27 @@ public class DocumentPermissionsHelper
 		throw ex;
 	}
 
+	/**
+	 * Asserts that the role may read the window of the given path. Throws without any side effect (no permission-request logging).
+	 * Paths which are not of type Window and non-numeric window IDs are accepted, because they cannot be validated.
+	 * Needs no loaded document, so it can run before the document is loaded.
+	 */
+	public static void assertWindowReadAccess(@NonNull final DocumentPath documentPath, @NonNull final IUserRolePermissions permissions)
+	{
+		if (documentPath.getDocumentType() != DocumentType.Window)
+		{
+			return; // OK
+		}
+
+		final AdWindowId adWindowId = documentPath.getWindowId().toAdWindowIdOrNull();
+		if (adWindowId != null && !permissions.checkWindowPermission(adWindowId).hasReadAccess())
+		{
+			throw DocumentPermissionException.noAccess(DocumentPermission.WindowAccess)
+					.setParameter("Role", permissions.getName())
+					.setParameter("AD_Window_ID", adWindowId);
+		}
+	}
+
 	public static void assertCanView(@NonNull final Document document, @NonNull final IUserRolePermissions permissions)
 	{
 		// In case document type is not Window, return OK because we cannot validate
@@ -130,14 +151,7 @@ public class DocumentPermissionsHelper
 			return; // OK
 		}
 
-		// Check if we have window read permission
-		final AdWindowId adWindowId = document.getDocumentPath().getWindowId().toAdWindowIdOrNull();
-		if (adWindowId != null && !permissions.checkWindowPermission(adWindowId).hasReadAccess())
-		{
-			throw DocumentPermissionException.noAccess(DocumentPermission.WindowAccess)
-					.setParameter("Role", permissions.getName())
-					.setParameter("AD_Window_ID", adWindowId);
-		}
+		assertWindowReadAccess(document.getDocumentPath(), permissions);
 
 		final int adTableId = getAdTableId(document);
 		if (adTableId <= 0)
