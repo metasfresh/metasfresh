@@ -453,9 +453,42 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 		assertThat(sink.accepted).isEmpty();
 		assertThat(remote("CSV", CSV_ORDER_FINISHED_OWN)).exists();
 
+		// the same poller instance keeps running in production: no stuck state, no leaked session
 		sftpServer.setStallingReads(false);
 		clock.advance(Duration.ofMinutes(1));
-		poller().poll();
+		poller.poll();
+
+		assertThat(sink.accepted).containsExactly("CSV/" + CSV_ORDER_FINISHED_OWN);
+		assertThat(remote("CSV", CSV_ORDER_FINISHED_OWN)).doesNotExist();
+	}
+
+	@Test
+	void routeTimerPollsAgainAfterAStalledPoll() throws Exception
+	{
+		placeFixture("CSV", CSV_ORDER_FINISHED_OWN, Duration.ofSeconds(5));
+		sftpServer.setStallingReads(true);
+		final CTFeedbackPoller poller = new CTFeedbackPoller(
+				CTFeedbackPollerConfig.builder()
+						.host("localhost").port(sftpServer.getPort()).username(USER).password(PASSWORD)
+						.remoteBaseDir(REMOTE_BASE).archiveDir(archiveDir).timeoutMs(1000).pollTimeoutMs(1500).build(),
+				backend, sink, clock);
+		context.addRoutes(new ConnectTransportFeedbackRouteBuilder("ctFeedbackStall", poller, Duration.ofSeconds(1), Duration.ofMillis(100), "mock:polled"));
+		context.start();
+
+		final long deadline = System.nanoTime() + Duration.ofSeconds(8).toNanos();
+		while (sftpServer.getOpenedFiles().isEmpty() && System.nanoTime() < deadline)
+		{
+			Thread.sleep(50); // wait for the first poll to be stuck in the download
+		}
+		assertThat(sftpServer.getOpenedFiles()).isNotEmpty();
+		Thread.sleep(2000); // longer than the poll deadline: the stalled poll was dropped
+		sftpServer.setStallingReads(false);
+
+		final long deadline2 = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+		while (sink.accepted.isEmpty() && System.nanoTime() < deadline2)
+		{
+			Thread.sleep(100);
+		}
 
 		assertThat(sink.accepted).containsExactly("CSV/" + CSV_ORDER_FINISHED_OWN);
 		assertThat(remote("CSV", CSV_ORDER_FINISHED_OWN)).doesNotExist();
