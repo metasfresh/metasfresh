@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Hands out the {@link POSOrder#getVersion()} values, which tell which of two snapshots of the same order is the newer one.
+ * Hands out the {@link POSOrder#getVersion()} values, which increase from save to save.
  * <p>
  * Versions are kept in memory only. They start from the current time in millis, so they still increase after a server restart,
  * as long as the previous run averaged less than one save per millisecond and the wall clock did not step back across the restart

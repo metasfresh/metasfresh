@@ -69,7 +69,8 @@ public class POSOrder
 	/**
 	 * Version of this order's state (see {@link POSOrderVersionSource}): stamped on load, before reading, and by every save, after its commit.
 	 * Kept in memory only, not persisted. Null for an order which was neither loaded nor saved and committed yet.
-	 * Of two snapshots of the same order, the one with the greater version is the newer one.
+	 * Of two snapshots of the same order, the one with the greater version is the newer one,
+	 * except after two concurrent saves of that order.
 	 */
 	@EqualsAndHashCode.Exclude @Nullable @Getter @Setter private Long version;
 

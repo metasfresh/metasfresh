@@ -22,11 +22,9 @@ jest.mock('../../../apps/pos/api/orders', () => ({
 /*
  * The cash dialog must survive outdated order snapshots (same flow as the e2e spec pos_cash_sale.spec.js).
  *
- * The backend sends every POS order save as a websocket "order changed" snapshot through a TRAILING 200 ms
- * debouncer (WebsocketSender). So all snapshots of a quick sequence (scan -> checkout -> tap CASH) arrive in one
- * batch, ~200 ms AFTER the add-payment REST response. Applied as they are, the stale ones drop the pending cash
- * payment for a render, so the cash dialog unmounts and re-mounts. Versioned snapshots that are not newer than the
- * order in state are ignored.
+ * The websocket snapshots of a quick sequence (scan -> checkout -> tap CASH) can arrive in one batch, AFTER the
+ * add-payment REST response. Applied as they are, the stale ones drop the pending cash payment for a render, so the
+ * cash dialog unmounts and re-mounts. Versioned snapshots that are not newer than the order in state are ignored.
  *
  * Rendered from POSContent down, because a stale DRAFTED snapshot also swaps the whole payment panel for the
  * order panel, i.e. it unmounts everything below POSContent.
@@ -99,7 +97,7 @@ const checkoutAndTapCash = (store, { checkoutSnapshot, addPaymentVersion }) => {
 };
 
 /*
- * The debounced batch, with the backend's order versions (every save stamps a monotonic version).
+ * The delayed batch, with order versions.
  * The stale snapshots are older than the add-payment REST response already applied, so they must be ignored:
  * the cash dialog must not unmount even for one render, else a tap on OK in that render is lost
  * and no checkout request is sent.

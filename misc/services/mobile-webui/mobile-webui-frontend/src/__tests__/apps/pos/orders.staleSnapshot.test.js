@@ -2,9 +2,8 @@ import { ordersReducer } from '../../../apps/pos/reducers/orders';
 import { POS_TERMINAL_LOAD_DONE, UPDATE_ORDER } from '../../../apps/pos/actionTypes';
 
 /*
- * The backend stamps every saved POS order with a monotonic `version`. Order snapshots reach the frontend through two
- * channels: REST responses (immediately) and websocket events (through a trailing debouncer, so possibly AFTER a newer
- * REST response). A snapshot older than the order we already hold must not overwrite it.
+ * Order snapshots carry a `version` and arrive as REST responses and as websocket events, in any order.
+ * A snapshot older than the order we already hold must not overwrite it.
  */
 
 const ORDER_UUID = 'order-1';

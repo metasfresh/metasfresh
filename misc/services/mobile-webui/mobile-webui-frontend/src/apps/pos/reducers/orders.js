@@ -44,7 +44,6 @@ export function ordersReducer(applicationState, action) {
     case UPDATE_ORDER: {
       const { order } = action.payload;
       if (isNotNewerThanOrderInState({ applicationState, order })) {
-        console.log('Ignoring stale order snapshot', { order });
         return applicationState;
       }
 
@@ -152,15 +151,10 @@ const changeOrder = ({ ordersState, order_uuid, mapper }) => {
 //
 
 /**
- * Order snapshots arrive both as REST responses and as websocket events. The backend sends the websocket events through
- * a trailing debouncer, so a snapshot can arrive after a REST response of a newer save. Applying it would roll the order
- * back for a moment (e.g. drop the pending payment, which unmounts the cash dialog).
+ * A snapshot of the same version was already applied. Applying it again can only drop local changes which are not saved
+ * yet, so it does not count as newer.
  *
- * A snapshot of the same version is the save the frontend already applied (typically the websocket echo of a REST
- * response). Applying it again can only drop local changes which are not saved yet, e.g. a payment whose POST is in
- * flight, so it is ignored too.
- *
- * @returns true if the incoming snapshot carries the backend's order version and it is not greater than the version of
+ * @returns true if the incoming snapshot carries a version and it is not greater than the version of
  * the order in state, or, if the order was already removed from state (e.g. voided), than the version which removed it.
  * A snapshot without a version, or one for an order without a known version, is always applied.
  */
