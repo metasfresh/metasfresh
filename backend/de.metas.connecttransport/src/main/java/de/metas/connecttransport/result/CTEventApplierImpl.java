@@ -72,7 +72,7 @@ import java.util.regex.Pattern;
  * <li>The plannings are read under the lock of their run ({@link CTRunLock#readUnderRunLocks}), as every writer of a run's plannings does.</li>
  * <li>The orders re-entered by the events of one batch ({@link #applyAll}) are announced in one notification, with the result code and its text.</li>
  * </ul>
- * The result text and the proof of delivery are attached elsewhere (delivery note: R7, PDF: R6); they are no columns.
+ * The result text and the proof of delivery are no columns: they are attached to the stop's plannings and shipments ({@link CTShipmentAttachmentService}, {@link CTPodAttacherImpl}).
  * <p>
  * Repository Tables: M_Delivery_Planning (read, update via CTDeliveryPlanningRepository), M_ShipmentSchedule (read)
  */
@@ -108,6 +108,7 @@ public class CTEventApplierImpl implements CTEventApplier
 	@NonNull private final CTPendingResultRepository pendingResultRepository;
 	@NonNull private final CTPodAttachments podAttachments;
 	@NonNull private final CTIssueReporter issueReporter;
+	@NonNull private final CTShipmentAttachmentService shipmentAttachmentService;
 
 	@Override
 	public void apply(@NonNull final JsonCTEvent event)
@@ -317,6 +318,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		}
 
 		final ImmutableList.Builder<DeliveryPlanningId> toReEnter = ImmutableList.builder();
+		final ImmutableList.Builder<I_M_Delivery_Planning> appliedPlannings = ImmutableList.builder();
 		final TreeSet<String> orders = new TreeSet<>();
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
@@ -328,6 +330,7 @@ public class CTEventApplierImpl implements CTEventApplier
 			if (EVENT_TYPE_ORDER_FINISHED.equals(eventType))
 			{
 				applyFinished(planning, eventAt, resultCode);
+				appliedPlannings.add(planning);
 				continue;
 			}
 
@@ -341,9 +344,13 @@ public class CTEventApplierImpl implements CTEventApplier
 				continue;
 			}
 			applyCancelled(planning, eventAt, resultCode);
+			appliedPlannings.add(planning);
 			toReEnter.add(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()));
 			orders.add(describeOrder(planning, stopKey, resultCode));
 		}
+
+		// before the re-entry: it clears the run dates the shipments of the stop are found by
+		attachResultToShipments(appliedPlannings.build(), stopKey, event, resultCode, EVENT_TYPE_ORDER_FINISHED.equals(eventType));
 
 		final ImmutableList<DeliveryPlanningId> toReEnterIds = toReEnter.build();
 		if (!toReEnterIds.isEmpty())
@@ -376,13 +383,16 @@ public class CTEventApplierImpl implements CTEventApplier
 				return false; // stays open
 			}
 			final Timestamp finishedAt = new Timestamp(finish.getEventTimestamp());
+			final ImmutableList.Builder<I_M_Delivery_Planning> appliedPlannings = ImmutableList.builder();
 			for (final I_M_Delivery_Planning planning : plannings)
 			{
 				if (!isOlderThanLastEvent(planning, finishedAt))
 				{
 					applyFinished(planning, finishedAt, resultCode);
+					appliedPlannings.add(planning);
 				}
 			}
+			attachResultToShipments(appliedPlannings.build(), stopKey, finish, resultCode, true);
 			pendingResultRepository.markProcessed(row);
 		}
 		return true;
@@ -397,6 +407,25 @@ public class CTEventApplierImpl implements CTEventApplier
 		return StringUtils.trimBlankToNull(event.getPdfFileName()) != null
 				&& plannings.stream().anyMatch(planning -> !isOlderThanLastEvent(planning, eventAt) && !isFinishedAlready(planning, eventAt, resultCode))
 				&& !podAttachments.hasPod(plannings);
+	}
+
+	/** The delivery note of the result, and for a green stop its proof of delivery, go to the shipments of the stop; the plannings are those the result was applied to. */
+	private void attachResultToShipments(
+			final List<I_M_Delivery_Planning> appliedPlannings,
+			final String stopKey,
+			final JsonCTEvent event,
+			final int resultCode,
+			final boolean isFinished)
+	{
+		if (appliedPlannings.isEmpty())
+		{
+			return;
+		}
+		if (isFinished)
+		{
+			shipmentAttachmentService.linkPodToShipments(appliedPlannings, stopKey);
+		}
+		shipmentAttachmentService.attachDeliveryNote(appliedPlannings, stopKey, event, resultCode);
 	}
 
 	// ------------------------------------------------------------------ tour_assigned / tour_finished

@@ -29,6 +29,8 @@ import java.util.regex.Pattern;
  * the file is not retried.</li>
  * <li>The plannings are read and the PDF attached under the lock of their run ({@link CTRunLock#readUnderRunLocks}); the same file twice attaches once
  * ({@link CTPodAttachments}).</li>
+ * <li>The proof of delivery is linked to the shipments of the stop as well ({@link CTShipmentAttachmentService}), so a PDF that arrives after its result
+ * was applied, or a new PDF of a stop finished again, reaches the shipment.</li>
  * </ul>
  * Repository Tables: M_Delivery_Planning (read via CTDeliveryPlanningRepository), AD_AttachmentEntry (via AttachmentEntryService)
  */
@@ -46,6 +48,7 @@ public class CTPodAttacherImpl implements CTPodAttacher
 	@NonNull private final CTPodAttachments podAttachments;
 	@NonNull private final CTPendingResultService pendingResultService;
 	@NonNull private final CTIssueReporter issueReporter;
+	@NonNull private final CTShipmentAttachmentService shipmentAttachmentService;
 
 	@Override
 	public void attach(@NonNull final String fileName, @NonNull final byte[] content)
@@ -82,6 +85,10 @@ public class CTPodAttacherImpl implements CTPodAttacher
 				return false;
 			}
 			podAttachments.attach(plannings, stopKey, fileName, content, docKind);
+			if (isCustomerSide)
+			{
+				shipmentAttachmentService.linkPodToShipments(plannings, stopKey);
+			}
 			return true;
 		});
 

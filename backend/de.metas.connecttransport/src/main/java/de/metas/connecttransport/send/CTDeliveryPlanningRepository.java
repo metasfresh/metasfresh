@@ -8,6 +8,7 @@ import com.google.common.collect.Maps;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.deliveryplanning.DeliveryPlanningId;
+import de.metas.inout.InOutId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
@@ -105,6 +106,37 @@ public class CTDeliveryPlanningRepository
 				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
 				.create()
 				.anyMatch();
+	}
+
+	/** @return the active plannings that name the shipment and still carry a stop key */
+	@NonNull
+	public List<I_M_Delivery_Planning> getKeyedByInOutId(@NonNull final InOutId shipmentId)
+	{
+		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_M_InOut_ID, shipmentId)
+				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+				.create()
+				.list(I_M_Delivery_Planning.class);
+	}
+
+	/** @return the active plannings of the schedules that still carry a stop key (a planning that left its run is not among them) */
+	@NonNull
+	public List<I_M_Delivery_Planning> getKeyedByScheduleIds(@NonNull final Collection<ShipmentScheduleId> shipmentScheduleIds)
+	{
+		final ImmutableList.Builder<I_M_Delivery_Planning> result = ImmutableList.builder();
+		for (final List<ShipmentScheduleId> chunk : Iterables.partition(ImmutableSet.copyOf(shipmentScheduleIds), CTMasterDataRepository.MAX_IDS_PER_QUERY))
+		{
+			result.addAll(queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
+					.addOnlyActiveRecordsFilter()
+					.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_M_ShipmentSchedule_ID, chunk)
+					.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
+					.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)
+					.create()
+					.list(I_M_Delivery_Planning.class));
+		}
+		return result.build();
 	}
 
 	/** @return the current planning of the schedule: its newest active one */

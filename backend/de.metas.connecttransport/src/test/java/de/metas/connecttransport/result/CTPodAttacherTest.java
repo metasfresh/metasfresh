@@ -32,6 +32,7 @@ import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_AD_Issue;
 import org.compiere.model.I_M_Delivery_Planning;
+import org.compiere.model.I_M_InOut;
 import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
@@ -50,6 +51,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import static de.metas.connecttransport.result.CTShipmentTestHelper.carry;
+import static de.metas.connecttransport.result.CTShipmentTestHelper.completedShipment;
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.refresh;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
@@ -81,6 +84,7 @@ public class CTPodAttacherTest
 	private CTPendingResultService pendingResultService;
 	private CTEventApplierImpl applier;
 	private CTPodAttacherImpl attacher;
+	private CTShipmentAttachmentService shipmentAttachmentService;
 
 	@BeforeEach
 	public void init()
@@ -93,6 +97,7 @@ public class CTPodAttacherTest
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
 		pendingResultRepository = new CTPendingResultRepository();
 		final CTPodAttachments podAttachments = new CTPodAttachments(attachmentService);
+		shipmentAttachmentService = new CTShipmentAttachmentService(attachmentService, podAttachments, planningRepository, runLock, new CTIssueReporter());
 		applier = new CTEventApplierImpl(
 				planningRepository,
 				new CTReEntryService(runLock, planningRepository, new CTTourRepository()),
@@ -102,9 +107,10 @@ public class CTPodAttacherTest
 				new CTTourInstanceRepository(),
 				pendingResultRepository,
 				podAttachments,
-				new CTIssueReporter());
+				new CTIssueReporter(),
+				shipmentAttachmentService);
 		pendingResultService = new CTPendingResultService(pendingResultRepository, applier);
-		attacher = new CTPodAttacherImpl(planningRepository, runLock, podAttachments, pendingResultService, new CTIssueReporter());
+		attacher = new CTPodAttacherImpl(planningRepository, runLock, podAttachments, pendingResultService, new CTIssueReporter(), shipmentAttachmentService);
 	}
 
 	@AfterEach
@@ -694,7 +700,178 @@ public class CTPodAttacherTest
 		}
 	}
 
+	// ------------------------------------------------------------------ shipment of the stop
+
+	/** R6 review condition: the PDF arriving after the result was applied (the wait passed) goes on the shipment as well */
+	@Test
+	public void latePdf_isAttachedToTheShipmentOfTheStop()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		final I_M_InOut shipment = completedShipment(RUN_DATE);
+		carry(shipment, planning);
+		applier.apply(finishedWithPdf(KEY_1, T_FINISHED));
+		SystemTime.setFixedTimeSource(RECEIVED_AT.plusMinutes(31).atZone(SystemTime.zoneId()));
+		pendingResultService.applyDue();
+		assertThat(attachmentService.getByReferencedRecord(shipment)).as("no PDF yet").isEmpty();
+
+		attacher.attach(PDF_1, PDF_BYTES);
+
+		assertThat(shipmentPodContents(shipment)).containsExactly(PDF_BYTES);
+	}
+
+	/** The spec reuses the file name when a stop is finished again: the new PDF replaces the old one on the shipment, the plannings keep both */
+	@Test
+	public void reFinishedStop_newPdfReplacesTheOldOneOnTheShipment()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		final I_M_InOut shipment = completedShipment(RUN_DATE);
+		carry(shipment, planning);
+		applier.apply(finishedWithPdf(KEY_1, T_FINISHED));
+		attacher.attach(PDF_1, PDF_BYTES);
+		assertThat(shipmentPodContents(shipment)).containsExactly(PDF_BYTES);
+
+		applier.apply(finishedWithPdf(KEY_1, T_FINISHED_AGAIN));
+		attacher.attach(PDF_1, PDF_BYTES_2);
+
+		assertThat(shipmentPodContents(shipment)).containsExactly(PDF_BYTES_2);
+		assertThat(podEntries(planning)).hasSize(2);
+	}
+
+	@Test
+	public void pdfOfTheDepotLeg_isNotAttachedToTheShipment()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		final I_M_InOut shipment = completedShipment(RUN_DATE);
+		carry(shipment, planning);
+
+		attacher.attach("A_" + KEY_1 + ".pdf", PDF_BYTES);
+
+		assertThat(attachmentService.getByReferencedRecord(shipment)).isEmpty();
+	}
+
+	/** The result with a text and a PDF: both are on the shipment, the note also on the planning */
+	@Test
+	public void appliedResultWithText_noteAndPdfOnTheShipment()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		final I_M_InOut shipment = completedShipment(RUN_DATE);
+		carry(shipment, planning);
+
+		attacher.attach(PDF_1, PDF_BYTES);
+		applier.apply(finishedWithText(KEY_1, T_FINISHED, "Vor der Tür abgestellt"));
+
+		assertThat(attachmentService.getByReferencedRecord(shipment).stream().map(AttachmentEntry::getFilename).collect(Collectors.toList()))
+				.containsExactlyInAnyOrder(PDF_1, "Zustellhinweis-" + KEY_1 + ".txt");
+		assertThat(attachmentService.getByReferencedRecord(planning).stream().map(AttachmentEntry::getFilename).collect(Collectors.toList()))
+				.containsExactlyInAnyOrder(PDF_1, "Zustellhinweis-" + KEY_1 + ".txt");
+	}
+
+	/** The result waits for its PDF; when the PDF comes, the result is applied and note and PDF reach the shipment */
+	@Test
+	public void resultWaitedForThePdf_thenNoteAndPdfOnTheShipment()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		final I_M_InOut shipment = completedShipment(RUN_DATE);
+		carry(shipment, planning);
+		applier.apply(finishedWithText(KEY_1, T_FINISHED, "Vor der Tür abgestellt"));
+		assertThat(attachmentService.getByReferencedRecord(shipment)).isEmpty();
+
+		attacher.attach(PDF_1, PDF_BYTES);
+
+		assertThat(attachmentService.getByReferencedRecord(shipment).stream().map(AttachmentEntry::getFilename).collect(Collectors.toList()))
+				.containsExactlyInAnyOrder(PDF_1, "Zustellhinweis-" + KEY_1 + ".txt");
+	}
+
+	/** The finish that waited for its PDF is applied by a cancel first: its note is attached like that of any applied result */
+	@Test
+	public void waitingFinishAppliedByATourCancel_noteAttached()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		applier.apply(finishedWithText(KEY_1, T_EARLY, "Vor der Tür abgestellt"));
+
+		applier.apply(cancelEvent("tour_cancelled", KEY_1, "Z", "1098", T_LATE));
+
+		assertThat(noteNames(planning)).containsExactly("Zustellhinweis-" + KEY_1 + ".txt");
+	}
+
+	/** A red stop: the planning re-enters (its stop key and dates are cleared) but keeps the note of the stop; a shipment of the stop gets it too */
+	@Test
+	public void redStop_noteKeptOnTheReEnteredPlanning_andOnTheShipment()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		final I_M_InOut shipment = completedShipment(RUN_DATE);
+		carry(shipment, planning);
+
+		applier.apply(JsonCTEvent.builder().eventType("order_cancelled").eventTimestamp(T_FINISHED).orderKey(KEY_1).side("Z")
+				.resultCode("1210").resultText("Niemand angetroffen").pdfFileName("").build());
+
+		refresh(planning);
+		assertThat(planning.getCT_StopKey()).as("re-entered").isNull();
+		assertThat(noteNames(planning)).containsExactly("Zustellhinweis-" + KEY_1 + ".txt");
+		assertThat(shipmentNoteNames(shipment)).containsExactly("Zustellhinweis-" + KEY_1 + ".txt");
+	}
+
+	/** A red stop without shipment: plannings only */
+	@Test
+	public void redStopWithoutShipment_noteOnThePlanningOnly()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+
+		applier.apply(JsonCTEvent.builder().eventType("order_cancelled").eventTimestamp(T_FINISHED).orderKey(KEY_1).side("Z")
+				.resultCode("1210").resultText("Niemand angetroffen").pdfFileName("").build());
+
+		assertThat(noteNames(planning)).hasSize(1);
+		assertThat(POJOLookupMap.get().getRecords(I_M_InOut.class)).isEmpty();
+	}
+
+	/** A cancel of a stop reported delivered is not applied: its note is not attached either */
+	@Test
+	public void cancelOfADeliveredStop_noNote()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
+		applier.apply(finishedWithPdfName(KEY_1, T_EARLY, ""));
+
+		applier.apply(JsonCTEvent.builder().eventType("order_cancelled").eventTimestamp(T_LATE).orderKey(KEY_1).side("Z")
+				.resultCode("1210").resultText("Niemand angetroffen").pdfFileName("").build());
+
+		assertThat(noteNames(planning)).isEmpty();
+	}
+
 	// ------------------------------------------------------------------ helpers
+
+	private List<byte[]> shipmentPodContents(final I_M_InOut shipment)
+	{
+		return attachmentService.getByReferencedRecord(shipment).stream()
+				.filter(entry -> entry.getTags().hasTagSetToString("ct-doc", "pod"))
+				.map(entry -> attachmentService.retrieveData(entry.getId()))
+				.collect(Collectors.toList());
+	}
+
+	private List<String> noteNames(final Object record)
+	{
+		return attachmentService.getByReferencedRecord(record).stream()
+				.filter(entry -> entry.getTags().hasTagSetToString("ct-doc", "note"))
+				.map(AttachmentEntry::getFilename)
+				.collect(Collectors.toList());
+	}
+
+	private List<String> shipmentNoteNames(final I_M_InOut shipment)
+	{
+		return noteNames(shipment);
+	}
+
+	private static JsonCTEvent finishedWithText(final String key, final long timestamp, final String text)
+	{
+		return JsonCTEvent.builder()
+				.eventType("order_finished")
+				.eventTimestamp(timestamp)
+				.orderKey(key)
+				.side("Z")
+				.resultCode("29999")
+				.resultText(text)
+				.pdfFileName("Z_" + key + ".pdf")
+				.build();
+	}
 
 	private List<AttachmentEntry> podEntries(final I_M_Delivery_Planning planning)
 	{

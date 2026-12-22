@@ -1,0 +1,387 @@
+package de.metas.connecttransport.result;
+
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableListMultimap;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
+import de.metas.attachments.AttachmentEntry;
+import de.metas.attachments.AttachmentEntryCreateRequest;
+import de.metas.attachments.AttachmentEntryId;
+import de.metas.attachments.AttachmentEntryService;
+import de.metas.attachments.AttachmentTags;
+import de.metas.connecttransport.rest.JsonCTEvent;
+import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
+import de.metas.connecttransport.send.CTRunLock;
+import de.metas.document.engine.IDocument;
+import de.metas.inout.IInOutDAO;
+import de.metas.inout.InOutId;
+import de.metas.inout.InOutLineId;
+import de.metas.inout.ShipmentScheduleId;
+import de.metas.inoutcandidate.api.IShipmentScheduleAllocDAO;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.inoutcandidate.model.I_M_ShipmentSchedule_QtyPicked;
+import de.metas.organization.IOrgDAO;
+import de.metas.organization.OrgId;
+import de.metas.util.Check;
+import de.metas.util.Services;
+import de.metas.util.StringUtils;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.adempiere.ad.trx.api.ITrxManager;
+import org.compiere.model.I_M_Delivery_Planning;
+import org.compiere.model.I_M_InOut;
+import org.compiere.model.I_M_InOutLine;
+import org.compiere.util.TimeUtil;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Puts what Connect-Transport reports for a stop on the shipment(s) of the stop: the proof-of-delivery PDF ({@link CTPodAttachments#DOC_POD}) and, when the
+ * result has a text, the delivery note {@code Zustellhinweis-<stop key>.txt} ({@link CTPodAttachments#DOC_NOTE}: result code and its text, time, text, signee).
+ * <ul>
+ * <li>The shipments of a stop are the shipments its plannings name ({@code M_Delivery_Planning.M_InOut_ID}) and the completed, not reversed shipments that
+ * carry the goods of the plannings' schedules ({@code M_ShipmentSchedule_QtyPicked} to {@code M_InOutLine}) and were moved between the run date and the
+ * delivery date of the planning; every shipment once.</li>
+ * <li>One entry is linked to the plannings and the shipments. The entries of a stop are replaced, never the other attachments of a shipment: a newer PDF
+ * (the spec reuses the file name when a stop is finished again) replaces the old PDF on the shipments (the plannings keep both); a newer result
+ * ({@code EVENT_TIMESTAMP}) replaces the note on plannings and shipments, an older one changes nothing, and a newer result without text removes the note.</li>
+ * <li>No shipment yet: the entries stay on the plannings and are linked to the shipment when it is completed ({@link #linkToCompletedShipment}). Only the
+ * entries of the stop a planning is in now are linked: a planning that left its run keeps those of the stop that did not deliver.</li>
+ * <li>The delivery note holds the signee and the driver's free text, which are personal data: neither goes to a log or an issue.</li>
+ * <li>A failure is reported to {@code AD_Issue} and not thrown: the result of a stop must not be lost because its attachment failed.</li>
+ * </ul>
+ * Callers hold the lock of the run of the plannings ({@link CTRunLock}), except {@link #linkToCompletedShipment} which takes it.
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class CTShipmentAttachmentService
+{
+	private static final DateTimeFormatter NOTE_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+	private static final String NOTE_FILE_NAME_PREFIX = "Zustellhinweis-";
+
+	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
+	@NonNull private final IShipmentScheduleAllocDAO shipmentScheduleAllocDAO = Services.get(IShipmentScheduleAllocDAO.class);
+	@NonNull private final IInOutDAO inOutDAO = Services.get(IInOutDAO.class);
+	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
+
+	@NonNull private final AttachmentEntryService attachmentEntryService;
+	@NonNull private final CTPodAttachments stopAttachments;
+	@NonNull private final CTDeliveryPlanningRepository planningRepository;
+	@NonNull private final CTRunLock runLock;
+	@NonNull private final CTIssueReporter issueReporter;
+
+	/** Links the youngest proof of delivery of the plannings to the shipments of the stop. */
+	public void linkPodToShipments(@NonNull final Collection<I_M_Delivery_Planning> plannings, @NonNull final String stopKey)
+	{
+		runReportingFailure("stop " + stopKey, "the proof of delivery is not attached to the shipment", () -> {
+			final AttachmentEntry pod = stopAttachments.getYoungestEntry(plannings, stopKey, CTPodAttachments.DOC_POD);
+			if (pod != null)
+			{
+				keepOnly(getShipmentsOfStop(plannings), stopKey, CTPodAttachments.DOC_POD, pod);
+			}
+		});
+	}
+
+	/**
+	 * Attaches the delivery note of a result of the stop to the plannings and the shipments, replacing the note of an older result.
+	 *
+	 * @param resultCode the code the result was applied with
+	 * @param event      the result, with its {@code EVENT_TIMESTAMP}
+	 */
+	public void attachDeliveryNote(
+			@NonNull final Collection<I_M_Delivery_Planning> plannings,
+			@NonNull final String stopKey,
+			@NonNull final JsonCTEvent event,
+			final int resultCode)
+	{
+		runReportingFailure("stop " + stopKey, "the delivery note is not attached", () -> {
+			final long eventAt = Check.assumeNotNull(event.getEventTimestamp(), "EVENT_TIMESTAMP of the result is set");
+			final List<Object> records = new ArrayList<>(plannings);
+			records.addAll(getShipmentsOfStop(plannings));
+
+			final Map<AttachmentEntryId, AttachmentEntry> existingNotes = new LinkedHashMap<>();
+			records.forEach(record -> stopAttachments.getEntries(record, stopKey, CTPodAttachments.DOC_NOTE)
+					.forEach(entry -> existingNotes.putIfAbsent(entry.getId(), entry)));
+			if (existingNotes.values().stream().anyMatch(note -> getEventAt(note) > eventAt))
+			{
+				return; // the note of a newer result stays
+			}
+
+			final String text = StringUtils.trimBlankToNull(event.getResultText());
+			if (text == null)
+			{
+				records.forEach(record -> stopAttachments.getEntries(record, stopKey, CTPodAttachments.DOC_NOTE)
+						.forEach(note -> attachmentEntryService.unattach(record, note)));
+				return;
+			}
+
+			final byte[] content = formatNote(event, resultCode, text, getTimeZone(plannings)).getBytes(StandardCharsets.UTF_8);
+			final String sha256 = CTPodAttachments.sha256Of(content);
+			AttachmentEntry note = existingNotes.values().stream()
+					.filter(existing -> sha256.equals(existing.getTags().getTagValueOrNull(CTPodAttachments.TAG_SHA256)) && getEventAt(existing) == eventAt)
+					.findFirst()
+					.orElse(null);
+			if (note == null)
+			{
+				final String fileName = NOTE_FILE_NAME_PREFIX + toFileNamePart(stopKey) + ".txt";
+				note = attachmentEntryService.createNewAttachment(records.get(0), AttachmentEntryCreateRequest.builderFromByteArray(fileName, content)
+						.tags(AttachmentTags.ofMap(ImmutableMap.of(
+								CTPodAttachments.TAG_STOP, CTPodAttachments.stopTag(stopKey),
+								CTPodAttachments.TAG_DOC, CTPodAttachments.DOC_NOTE,
+								CTPodAttachments.TAG_FILE, CTPodAttachments.tagValue(fileName),
+								CTPodAttachments.TAG_SHA256, sha256,
+								CTPodAttachments.TAG_EVENT, String.valueOf(eventAt))))
+						.build());
+			}
+			keepOnly(records, stopKey, CTPodAttachments.DOC_NOTE, note);
+		});
+	}
+
+	/**
+	 * Links the proof of delivery and the delivery note of the stops the shipment belongs to (their plannings carry the stop key) to the shipment. Takes the
+	 * lock of the stops' runs, in a transaction of its own.
+	 */
+	public void linkToCompletedShipment(@NonNull final InOutId shipmentId)
+	{
+		runReportingFailure("shipment " + shipmentId.getRepoId(), "the proof of delivery and the delivery note of its stop are not linked", () -> trxManager.runInNewTrx(() -> {
+			final I_M_InOut shipment = inOutDAO.getById(shipmentId);
+			final List<I_M_Delivery_Planning> plannings = runLock.readUnderRunLocks(() -> getStopPlanningsOfShipment(shipment), Function.identity());
+			final Map<String, List<I_M_Delivery_Planning>> planningsByStop = plannings.stream()
+					.collect(Collectors.groupingBy(planning -> CTPendingResultRepository.normalize(planning.getCT_StopKey()), LinkedHashMap::new, Collectors.toList()));
+			planningsByStop.forEach((stopKey, stopPlannings) -> {
+				for (final String docKind : ImmutableList.of(CTPodAttachments.DOC_POD, CTPodAttachments.DOC_NOTE))
+				{
+					final AttachmentEntry entry = stopAttachments.getYoungestEntry(stopPlannings, stopKey, docKind);
+					if (entry != null)
+					{
+						keepOnly(ImmutableList.of(shipment), stopKey, docKind, entry);
+					}
+				}
+			});
+		}));
+	}
+
+	// ------------------------------------------------------------------ shipments of a stop
+
+	/** @return the shipments of the plannings, each once */
+	private ImmutableList<I_M_InOut> getShipmentsOfStop(final Collection<I_M_Delivery_Planning> plannings)
+	{
+		final ImmutableSet<ShipmentScheduleId> scheduleIds = plannings.stream()
+				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
+				.filter(Objects::nonNull)
+				.collect(ImmutableSet.toImmutableSet());
+		final ImmutableListMultimap<ShipmentScheduleId, I_M_ShipmentSchedule_QtyPicked> allocationsBySchedule = shipmentScheduleAllocDAO.retrieveOnShipmentLineRecordsByScheduleIds(scheduleIds);
+		final Map<InOutLineId, InOutId> shipmentIdsByLineId = getShipmentIdsByLineId(allocationsBySchedule.values());
+
+		final ImmutableSet.Builder<InOutId> candidateIds = ImmutableSet.builder();
+		candidateIds.addAll(shipmentIdsByLineId.values());
+		plannings.stream()
+				.map(planning -> InOutId.ofRepoIdOrNull(planning.getM_InOut_ID()))
+				.filter(Objects::nonNull)
+				.forEach(candidateIds::add);
+		final Map<InOutId, I_M_InOut> candidatesById = inOutDAO.getByIds(candidateIds.build(), I_M_InOut.class).stream()
+				.collect(Collectors.toMap(shipment -> InOutId.ofRepoId(shipment.getM_InOut_ID()), Function.identity()));
+
+		final Map<InOutId, I_M_InOut> result = new LinkedHashMap<>();
+		for (final I_M_Delivery_Planning planning : plannings)
+		{
+			final ImmutableSet.Builder<InOutId> planningCandidateIds = ImmutableSet.builder();
+			final InOutId plannedShipmentId = InOutId.ofRepoIdOrNull(planning.getM_InOut_ID());
+			if (plannedShipmentId != null)
+			{
+				planningCandidateIds.add(plannedShipmentId);
+			}
+			final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID());
+			if (scheduleId != null)
+			{
+				allocationsBySchedule.get(scheduleId).stream()
+						.map(allocation -> shipmentIdsByLineId.get(InOutLineId.ofRepoIdOrNull(allocation.getM_InOutLine_ID())))
+						.filter(Objects::nonNull)
+						.forEach(planningCandidateIds::add);
+			}
+
+			for (final InOutId candidateId : planningCandidateIds.build())
+			{
+				final I_M_InOut candidate = candidatesById.get(candidateId);
+				if (candidate != null && belongsToStop(candidate, planning))
+				{
+					result.putIfAbsent(candidateId, candidate);
+				}
+			}
+		}
+		return ImmutableList.copyOf(result.values());
+	}
+
+	private Map<InOutLineId, InOutId> getShipmentIdsByLineId(final Collection<I_M_ShipmentSchedule_QtyPicked> allocations)
+	{
+		final ImmutableSet<InOutLineId> lineIds = allocations.stream()
+				.map(allocation -> InOutLineId.ofRepoIdOrNull(allocation.getM_InOutLine_ID()))
+				.filter(Objects::nonNull)
+				.collect(ImmutableSet.toImmutableSet());
+		if (lineIds.isEmpty())
+		{
+			return ImmutableMap.of();
+		}
+		return inOutDAO.getLinesByIds(lineIds, I_M_InOutLine.class).stream()
+				.collect(ImmutableMap.toImmutableMap(
+						line -> InOutLineId.ofRepoId(line.getM_InOutLine_ID()),
+						line -> InOutId.ofRepoId(line.getM_InOut_ID())));
+	}
+
+	/** @return the plannings that carry a stop key, name the shipment or have their schedule on it, and whose stop the shipment belongs to */
+	private List<I_M_Delivery_Planning> getStopPlanningsOfShipment(final I_M_InOut shipment)
+	{
+		final InOutId shipmentId = InOutId.ofRepoId(shipment.getM_InOut_ID());
+		final List<I_M_ShipmentSchedule> schedules = shipmentScheduleAllocDAO.retrieveSchedulesForInOut(shipment);
+		final ImmutableSet<ShipmentScheduleId> scheduleIds = schedules.stream()
+				.map(schedule -> ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID()))
+				.collect(ImmutableSet.toImmutableSet());
+
+		final Map<Integer, I_M_Delivery_Planning> planningsById = new LinkedHashMap<>();
+		planningRepository.getKeyedByInOutId(shipmentId).forEach(planning -> planningsById.putIfAbsent(planning.getM_Delivery_Planning_ID(), planning));
+		planningRepository.getKeyedByScheduleIds(scheduleIds).forEach(planning -> planningsById.putIfAbsent(planning.getM_Delivery_Planning_ID(), planning));
+		return planningsById.values().stream()
+				.filter(planning -> belongsToStop(shipment, planning))
+				.collect(ImmutableList.toImmutableList());
+	}
+
+	/**
+	 * The shipment the planning names is the shipment of its stop unless it was reversed or voided. Any other shipment is, if it is completed (or closed) and
+	 * was moved between the run date and the delivery date of the planning; a planning without delivery date has the run date only.
+	 */
+	private static boolean belongsToStop(final I_M_InOut shipment, final I_M_Delivery_Planning planning)
+	{
+		final String docStatus = shipment.getDocStatus();
+		if (planning.getM_InOut_ID() == shipment.getM_InOut_ID())
+		{
+			return !IDocument.STATUS_Reversed.equals(docStatus) && !IDocument.STATUS_Voided.equals(docStatus);
+		}
+		if (!IDocument.STATUS_Completed.equals(docStatus) && !IDocument.STATUS_Closed.equals(docStatus))
+		{
+			return false;
+		}
+		if (planning.getCT_RunDate() == null || shipment.getMovementDate() == null)
+		{
+			return false;
+		}
+		final LocalDate runDate = TimeUtil.asLocalDate(planning.getCT_RunDate());
+		final LocalDate deliveryDate = planning.getCT_DeliveryDate() != null ? TimeUtil.asLocalDate(planning.getCT_DeliveryDate()) : runDate;
+		final LocalDate movementDate = TimeUtil.asLocalDate(shipment.getMovementDate());
+		return !movementDate.isBefore(runDate) && !movementDate.isAfter(deliveryDate);
+	}
+
+	// ------------------------------------------------------------------ entries
+
+	/**
+	 * Makes the entry the only one of the stop's document kind on each record: the others are unlinked from the record (an entry without links is deleted),
+	 * the entry is linked to the records that do not have it.
+	 *
+	 * @param entry an entry as it was read in this transaction, after the last change of its links: saving it replaces the links of the stored entry
+	 *              ({@link AttachmentEntryService#getById} reads outside the transaction and does not see an entry that was created in it)
+	 */
+	private void keepOnly(final Collection<?> records, final String stopKey, final String docKind, final AttachmentEntry entry)
+	{
+		final List<Object> recordsToLink = new ArrayList<>();
+		for (final Object record : records)
+		{
+			boolean isLinked = false;
+			for (final AttachmentEntry recordEntry : stopAttachments.getEntries(record, stopKey, docKind))
+			{
+				if (entry.getId().equals(recordEntry.getId()))
+				{
+					isLinked = true;
+				}
+				else
+				{
+					attachmentEntryService.unattach(record, recordEntry);
+				}
+			}
+			if (!isLinked)
+			{
+				recordsToLink.add(record);
+			}
+		}
+
+		if (!recordsToLink.isEmpty())
+		{
+			attachmentEntryService.createAttachmentLinks(ImmutableList.of(entry), recordsToLink);
+		}
+	}
+
+	private static long getEventAt(final AttachmentEntry note)
+	{
+		final String eventAt = note.getTags().getTagValueOrNull(CTPodAttachments.TAG_EVENT);
+		try
+		{
+			return eventAt != null ? Long.parseLong(eventAt) : 0;
+		}
+		catch (final NumberFormatException ex)
+		{
+			return 0;
+		}
+	}
+
+	// ------------------------------------------------------------------ note text
+
+	private static String formatNote(final JsonCTEvent event, final int resultCode, final String text, final ZoneId zone)
+	{
+		final CTResultCode known = CTResultCode.ofCodeOrNull(resultCode);
+		final StringBuilder note = new StringBuilder();
+		note.append("Ergebnis: ").append(resultCode);
+		if (known != null)
+		{
+			note.append(' ').append(known.getDetail());
+		}
+		note.append('\n');
+		note.append("Zeit: ").append(NOTE_TIME_FORMAT.format(Instant.ofEpochMilli(event.getEventTimestamp()).atZone(zone))).append('\n');
+		note.append("Hinweis: ").append(text).append('\n');
+		final String signee = StringUtils.trimBlankToNull(event.getResultSignee());
+		if (signee != null)
+		{
+			note.append("Unterzeichner: ").append(signee).append('\n');
+		}
+		return note.toString();
+	}
+
+	private ZoneId getTimeZone(final Collection<I_M_Delivery_Planning> plannings)
+	{
+		return orgDAO.getTimeZone(OrgId.ofRepoIdOrAny(plannings.iterator().next().getAD_Org_ID()));
+	}
+
+	/** the stop key may hold characters that a file name may not */
+	private static String toFileNamePart(final String stopKey)
+	{
+		return stopKey.replaceAll("[\\\\/:*?\"<>|\\r\\n]", "_");
+	}
+
+	// ------------------------------------------------------------------ failures
+
+	private void runReportingFailure(final String subject, final String consequence, final Runnable action)
+	{
+		try
+		{
+			action.run();
+		}
+		catch (final RuntimeException ex)
+		{
+			// no message of the exception in the issue: nothing of the note (signee, driver text) may end up there
+			issueReporter.report(CTShipmentAttachmentService.class, subject + ": " + consequence + " (" + ex.getClass().getSimpleName() + ")");
+			log.warn("Connect-Transport {}: {}", subject, consequence, ex);
+		}
+	}
+}
