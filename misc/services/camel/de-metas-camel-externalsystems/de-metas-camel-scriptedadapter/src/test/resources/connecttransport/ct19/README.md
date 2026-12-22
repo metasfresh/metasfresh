@@ -13,9 +13,9 @@ Own keys have the form `<A_|Z_><yyyyMMdd>-<N|T>-<C_BPartner_Location_ID>-D-<plac
 
 | File | Case |
 |---|---|
-| `CSV/1796136351971_tour_assigned_dispatch_example.com.csv` | `tour_assigned`: depot start, pickup and delivery stops of two orders, depot end. Own keys. |
-| `CSV/1796153130889_tour_finished_driver.one_example.com.csv` | `tour_finished`: same tour after completion; actual times, result code 3099. Own keys, depot rows. |
-| `CSV/1796143453134_tour_cancelled_driver.two_example.com.csv` | `tour_cancelled`: tour code 1098; three orders (one, two packages, one with a red stop code 405 and a text); several rows per stop. Own keys. |
+| `CSV/1796136351971_tour_assigned_dispatch_example.com.csv` | `tour_assigned`: depot start, pickup and delivery stops of two orders, depot end. Own keys; `ORDER_RESULT_CODE` 3050 (spec: Tour, planned). |
+| `CSV/1796153130889_tour_finished_driver.one_example.com.csv` | `tour_finished`: same tour after completion; actual times, `ORDER_RESULT_CODE` 3099 (spec: Tour, finished OK); `ITEM_RC` 300 / 400. Own keys, depot rows. |
+| `CSV/1796143453134_tour_cancelled_driver.two_example.com.csv` | `tour_cancelled`: tour code 1098; three orders (one, two packages, one with a text `Zustellung entfallen`); several rows per stop. Own keys. `ORDER_RESULT_CODE` of every row is the tour code 1098 (spec: Tour, abort: report a problem). `ITEM_RC` (result of the package): 300 = pickup package OK on the `A_` rows; 405 = delivery package missing on `Z_20261201-T-1000107-…` (spec: for deliveries after the scan 400 = OK, 405 = missing). 405 is not a stop result code. |
 | `CSV/1796152215069_order_finished_driver.one_example.com_Z_20261201-N-1000101-D-0-12345.csv` | `order_finished`, one package, green code 29999 (drop-off permit), `ORDER_RESULT_TEXT` with `%NEWLINE%` and `%u20AC`. Own key, PDF name set but no PDF file (result without proof of delivery). |
 | `CSV/1797537818022_order_finished_driver.one_example.com_Z_20261217-N-1000104-D-0-12345.csv` | `order_finished`, two packages (two rows, same stop), code 202 with signee, text with umlauts (ISO-8859-1 bytes). Own key. |
 | `PDF/Z_20261217-N-1000104-D-0-12345.pdf` | One-page dummy proof of delivery of the two-package stop. |
