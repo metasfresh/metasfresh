@@ -452,6 +452,44 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 
 		assertThat(sink.accepted).isEmpty();
 		assertThat(remote("CSV", CSV_ORDER_FINISHED_OWN)).exists();
+
+		sftpServer.setStallingReads(false);
+		clock.advance(Duration.ofMinutes(1));
+		poller().poll();
+
+		assertThat(sink.accepted).containsExactly("CSV/" + CSV_ORDER_FINISHED_OWN);
+		assertThat(remote("CSV", CSV_ORDER_FINISHED_OWN)).doesNotExist();
+	}
+
+	@Test
+	void shortReadIsNeitherArchivedNorDeletedAndRetried() throws Exception
+	{
+		placeFixture("CSV", CSV_ORDER_FINISHED_OWN, Duration.ofSeconds(5));
+		final CTFeedbackPoller shortReadingPoller = new CTFeedbackPoller(
+				CTFeedbackPollerConfig.builder().host("localhost").port(sftpServer.getPort()).username(USER).password(PASSWORD)
+						.remoteBaseDir(REMOTE_BASE).archiveDir(archiveDir).build(),
+				backend, sink, clock)
+		{
+			@Override
+			byte[] download(final com.jcraft.jsch.ChannelSftp channel, final String remotePath) throws com.jcraft.jsch.SftpException
+			{
+				final byte[] full = super.download(channel, remotePath);
+				return java.util.Arrays.copyOf(full, full.length - 1);
+			}
+		};
+
+		shortReadingPoller.poll();
+
+		assertThat(remote("CSV", CSV_ORDER_FINISHED_OWN)).exists();
+		assertThat(backend.verdictRequests).isEmpty();
+		assertThat(sink.accepted).isEmpty();
+		assertThat(archivedNames("CSV")).isEmpty();
+
+		clock.advance(Duration.ofMinutes(1));
+		poller().poll();
+
+		assertThat(sink.accepted).containsExactly("CSV/" + CSV_ORDER_FINISHED_OWN);
+		assertArchivedByteIdentical("CSV", CSV_ORDER_FINISHED_OWN, fixture("CSV", CSV_ORDER_FINISHED_OWN));
 	}
 
 	@Test

@@ -201,7 +201,7 @@ public class CTFeedbackPoller
 
 			try
 			{
-				handleFile(channel, remoteDir, folder, entry.getFilename(), modified, key);
+				handleFile(channel, remoteDir, folder, entry.getFilename(), modified, entry.getAttrs().getSize(), key);
 			}
 			catch (final RuntimeException | SftpException e)
 			{
@@ -210,10 +210,16 @@ public class CTFeedbackPoller
 		}
 	}
 
-	private void handleFile(final ChannelSftp channel, final String remoteDir, final String folder, final String name, final Instant modified, final String key)
+	private void handleFile(final ChannelSftp channel, final String remoteDir, final String folder, final String name, final Instant modified, final long listedSize, final String key)
 			throws SftpException
 	{
-		final CTFeedbackFile file = new CTFeedbackFile(folder, name, download(channel, remoteDir + "/" + name), modified);
+		final byte[] content = download(channel, remoteDir + "/" + name);
+		if (content.length != listedSize)
+		{
+			// the server copy may be the only one: never archive/delete after a short read
+			throw new IllegalStateException("Downloaded " + content.length + " bytes of " + key + " but the server lists " + listedSize);
+		}
+		final CTFeedbackFile file = new CTFeedbackFile(folder, name, content, modified);
 
 		if (backend.getVerdict(file) == CTFeedbackVerdict.OWN)
 		{
@@ -242,7 +248,7 @@ public class CTFeedbackPoller
 		}
 	}
 
-	private static byte[] download(final ChannelSftp channel, final String remotePath) throws SftpException
+	byte[] download(final ChannelSftp channel, final String remotePath) throws SftpException
 	{
 		final ByteArrayOutputStream out = new ByteArrayOutputStream();
 		channel.get(remotePath, out);
