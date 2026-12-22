@@ -282,6 +282,18 @@ public class PP_Product_BOMLineTest
 					.isInstanceOf(LiberoException.class)
 					.hasMessageContaining("MandatoryVariant");
 		}
+
+		@Test
+		void packingLineLosesSharedGroup_variantStaysWithComponentLine()
+		{
+			savedLine(BOMComponentType.Component, "01");
+			final I_PP_Product_BOMLine packing = savedLine(BOMComponentType.Packing, "01");
+			final I_PP_Product_BOMLine variant = savedLine(BOMComponentType.Variant, "01");
+
+			changeVariantGroup(packing, null);
+
+			assertVariantGroup(variant, "01");
+		}
 	}
 
 	@Test

@@ -27,6 +27,7 @@ import de.metas.material.planning.pporder.LiberoException;
 import de.metas.product.ProductId;
 import de.metas.util.Check;
 import de.metas.util.Services;
+import lombok.NonNull;
 import org.adempiere.ad.callout.spi.IProgramaticCalloutProvider;
 import org.adempiere.ad.modelvalidator.annotations.Init;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
@@ -45,6 +46,8 @@ import java.util.List;
 public class PP_Product_BOMLine
 {
 	static final AdMessageKey MSG_CoProductQtyMustBeNegative = AdMessageKey.of("org.eevolution.model.validator.PP_Product_BOMLine.CoProductQtyMustBeNegative");
+
+	@NonNull private final IProductBOMBL productBOMBL = Services.get(IProductBOMBL.class);
 
 	@Init
 	public void init()
@@ -89,7 +92,7 @@ public class PP_Product_BOMLine
 		//
 		// For Co-Products, Qty must be negative (zero is refused too):
 		if (componentType.isCoProduct()
-				&& Services.get(IProductBOMBL.class).getQtyExcludingScrap(bomLine).signum() >= 0)
+				&& productBOMBL.getQtyExcludingScrap(bomLine).signum() >= 0)
 		{
 			throw new LiberoException(MSG_CoProductQtyMustBeNegative);
 		}
@@ -99,7 +102,7 @@ public class PP_Product_BOMLine
 			throw new LiberoException("@MandatoryVariant@");
 		}
 
-		final boolean valid = Services.get(IProductBOMBL.class).isValidVariantGroup(bomLine);
+		final boolean valid = productBOMBL.isValidVariantGroup(bomLine);
 		if (!valid)
 		{
 			throw new LiberoException("@NoSuchVariantGroup@");
@@ -123,7 +126,7 @@ public class PP_Product_BOMLine
 			for (I_PP_Product_BOMLine bl : bomLines)
 			{
 				final BOMComponentType componentType = BOMComponentType.ofCode(bl.getComponentType());
-				if (componentType.isVariant() && !Services.get(IProductBOMBL.class).isValidVariantGroup(bl))
+				if (componentType.isVariant() && !productBOMBL.isValidVariantGroup(bl))
 				{
 					bl.setVariantGroup(bomLine.getVariantGroup());
 					bomDAO.save(bl);
@@ -136,6 +139,6 @@ public class PP_Product_BOMLine
 	public void checkingBOMCycle(final I_PP_Product_BOMLine bomLine)
 	{
 		final ProductId productId = ProductId.ofRepoId(bomLine.getM_Product_ID());
-		Services.get(IProductBOMBL.class).checkCycles(productId);
+		productBOMBL.checkCycles(productId);
 	}
 }
