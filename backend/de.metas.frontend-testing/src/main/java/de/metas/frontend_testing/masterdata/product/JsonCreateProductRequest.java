@@ -84,6 +84,9 @@ public class JsonCreateProductRequest
 	/** {@code M_Product.CoProductCostDistributionPercent}; when {@code null} the column stays unset. */
 	@Nullable BigDecimal coProductCostDistributionPercent;
 
+	/** {@code M_Product.Weight}: net weight in kg of one stock unit; when {@code null} the column stays unset. */
+	@Nullable BigDecimal weightNet;
+
 	@Nullable String valuePrefix;
 	@Nullable RandomValueSpec randomValue;
 	@Nullable GTIN gtin;
