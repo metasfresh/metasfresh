@@ -157,6 +157,10 @@ public class CreateProductCommand
 			productRecord.setIsSerialNoPicked(isSerialNoPicked);
 		}
 		productRecord.setM_Product_Category_ID(resolveProductCategoryId().getRepoId());
+		if (request.getWeightNet() != null)
+		{
+			productRecord.setWeight(request.getWeightNet());
+		}
 		productRecord.setIsSold(CoalesceUtil.coalesceNotNull(request.getIsSold(), true));
 		productRecord.setIsPurchased(CoalesceUtil.coalesceNotNull(request.getIsPurchased(), true));
 		if (request.getGuaranteeDaysMin() != null)
