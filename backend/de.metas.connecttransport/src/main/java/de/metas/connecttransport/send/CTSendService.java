@@ -135,6 +135,12 @@ public class CTSendService
 					fileSendId = result.getSendId();
 				}
 			}
+			catch (final CTRunDeliveryDateTakenException ex)
+			{
+				failedCount++;
+				log.warn("The run of {} is not sent: its delivery date belongs to another run", dueSend, ex);
+				notifyRunDeliveryDateTaken(ex, dueSend);
+			}
 			catch (final Exception ex)
 			{
 				failedCount++;
@@ -247,12 +253,27 @@ public class CTSendService
 
 	private CTSendResult sendInOwnFile(@NonNull final CTDueSend dueSend, final boolean isReUpload)
 	{
-		final CTSendResult result = trxManager.callInNewTrx(() -> createSend(dueSend, isReUpload, null));
+		final CTSendResult result;
+		try
+		{
+			result = trxManager.callInNewTrx(() -> createSend(dueSend, isReUpload, null));
+		}
+		catch (final CTRunDeliveryDateTakenException ex)
+		{
+			notifyRunDeliveryDateTaken(ex, dueSend);
+			throw ex;
+		}
 		if (!result.isSuperseded())
 		{
 			exportFile(Check.assumeNotNull(result.getSendId(), "a not superseded send has an id: {}", result));
 		}
 		return result;
+	}
+
+	private void notifyRunDeliveryDateTaken(final CTRunDeliveryDateTakenException ex, final CTDueSend dueSend)
+	{
+		// in a transaction of its own: a notification goes out on commit, and the caller's transaction (a process) rolls back when rethrown
+		trxManager.runInNewTrx(() -> notifier.notifyRunDeliveryDateTaken(ex.getRun(), ex.getOtherRun(), dueSend.getSlotStart()));
 	}
 
 	/** Exports the file of the given file send and stores the outcome on every send of the file. */

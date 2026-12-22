@@ -3,6 +3,7 @@ package de.metas.connecttransport.notify;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
+import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.error.IErrorManager;
@@ -69,6 +70,9 @@ public class CTNotifier
 	/** Per endpoint name: when the last throttled notification was sent. Per JVM, in memory (accepted limit: restart resets it). */
 	private final Map<String, Instant> lastFetchFailedNotificationByEndpoint = new ConcurrentHashMap<>();
 
+	/** Run and slot of the refused runs already notified. Per JVM, in memory (accepted limit: a restart can notify a slot once more). */
+	private final Set<String> notifiedRefusedSlots = ConcurrentHashMap.newKeySet();
+
 	public void notifyUploadFailed(@NonNull final I_CT_Send send)
 	{
 		final String text = "Connect-Transport send " + send.getDocumentNo() + " failed: " + send.getErrorMsg();
@@ -92,6 +96,21 @@ public class CTNotifier
 	public void notifyFinalSendDeadlinePassed(@NonNull final CTDueSend run)
 	{
 		report("Connect-Transport final send of run " + describe(run) + " has not succeeded before its deadline", null, MSG_FinalSendDeadlinePassed, describe(run));
+	}
+
+	/**
+	 * The run is not sent because its delivery date already belongs to {@code otherRun}. Nothing marks its slot as handled, so it stays due
+	 * and is reported at every scheduler tick: the users are notified once per run and slot.
+	 */
+	public void notifyRunDeliveryDateTaken(@NonNull final CTRun run, @NonNull final CTRun otherRun, @NonNull final Instant slotStart)
+	{
+		final String runText = run.getRunDate() + " " + run.getTourType().getCode();
+		final String text = "Connect-Transport run " + runText + ": not sent, the delivery date " + run.getDeliveryDate()
+				+ " already belongs to the run of " + otherRun.getRunDate() + "; check the calendar of non-business days";
+
+		final boolean notifyUsers = notifiedRefusedSlots.add(runText + " " + slotStart);
+		report(text, null, notifyUsers, CTTourInstanceRepository.MSG_RunDeliveryDateTaken,
+				runText, run.getDeliveryDate().toString(), otherRun.getRunDate().toString());
 	}
 
 	public void notifyOnToursOfBothTourTypes(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)

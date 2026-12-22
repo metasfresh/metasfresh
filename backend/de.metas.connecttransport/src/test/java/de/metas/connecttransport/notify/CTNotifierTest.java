@@ -4,6 +4,8 @@ import com.google.common.collect.ImmutableList;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
+import de.metas.connecttransport.send.CTRun;
+import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.i18n.AdMessageKey;
 import de.metas.notification.INotificationBL;
@@ -116,6 +118,27 @@ public class CTNotifierTest
 			assertThat(r.getContentADMessage()).isEqualTo(expectedMessage);
 			assertThat(r.getContentADMessageParams()).containsExactly(expectedMessageParams);
 		});
+	}
+
+	/** A refused run stays due until the calendar is fixed, so every scheduler tick reports it: the users are told once per run and slot. */
+	@Test
+	public void notifyRunDeliveryDateTaken_notifiesOncePerRunAndSlot()
+	{
+		final LocalDate friday = LocalDate.of(2026, 11, 27);
+		final CTRun run = CTRun.of(LocalDate.of(2026, 11, 26), CTTourType.DAY, friday);
+		final CTRun otherRun = CTRun.of(LocalDate.of(2026, 11, 25), CTTourType.DAY, friday);
+
+		notifier.notifyRunDeliveryDateTaken(run, otherRun, Instant.parse("2026-11-26T05:30:00Z"));
+		notifier.notifyRunDeliveryDateTaken(run, otherRun, Instant.parse("2026-11-26T05:30:00Z")); // next tick, same slot
+
+		assertThat(sentNotifications()).hasSize(2).allSatisfy(r -> {
+			assertThat(r.getContentADMessage()).isEqualTo(CTTourInstanceRepository.MSG_RunDeliveryDateTaken);
+			assertThat(r.getContentADMessageParams()).containsExactly("2026-11-26 T", "2026-11-27", "2026-11-25");
+		});
+
+		notifier.notifyRunDeliveryDateTaken(run, otherRun, Instant.parse("2026-11-26T06:30:00Z"));
+
+		assertThat(sentNotifications()).hasSize(4);
 	}
 
 	private static CTDueSend run()

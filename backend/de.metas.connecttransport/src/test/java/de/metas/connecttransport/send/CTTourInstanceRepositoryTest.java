@@ -104,6 +104,29 @@ public class CTTourInstanceRepositoryTest
 		assertThat(repository.hasInstanceWithoutFinalSend(fridayDayRun)).isTrue();
 	}
 
+	/**
+	 * Wednesday's day run was sent while Thursday was a non-business day, so it delivers on Friday; then Thursday became a working day again,
+	 * and its day run delivers on Friday too. Friday's instance stays Wednesday's: it is not Thursday's, and Thursday's run cannot get one.
+	 */
+	@Test
+	public void takenDeliveryDate_isNotThisRunsInstance()
+	{
+		CTRunTourTestHelper.configureRunTour(CTTourType.DAY, newTour());
+		final LocalDate friday = LocalDate.of(2026, 11, 27);
+		final CTRun wednesdayRun = CTRun.of(LocalDate.of(2026, 11, 25), CTTourType.DAY, friday);
+		final CTRun thursdayRun = CTRun.of(LocalDate.of(2026, 11, 26), CTTourType.DAY, friday);
+		final I_M_Tour_Instance wednesdayInstance = repository.getOrCreateByRun(wednesdayRun);
+		newSend(wednesdayInstance, wednesdayRun);
+		wednesdayInstance.setCT_FinalSentAt(TimeUtil.asTimestamp(wednesdayRun.getRunDate()));
+		saveRecord(wednesdayInstance);
+		assertThat(repository.isFinallySent(wednesdayRun)).isTrue();
+
+		assertThat(repository.isFinallySent(thursdayRun)).isFalse();
+		assertThat(repository.hasInstanceWithoutFinalSend(thursdayRun)).isFalse();
+		assertThat(repository.getByRun(thursdayRun)).isEmpty();
+		assertThatThrownBy(() -> repository.getOrCreateByRun(thursdayRun)).isInstanceOf(CTRunDeliveryDateTakenException.class);
+	}
+
 	/** The run of a tour instance is the one of its earliest send; an instance without a send has none. */
 	@Test
 	public void getRunOfTourInstance_isTheRunOfTheEarliestSend()

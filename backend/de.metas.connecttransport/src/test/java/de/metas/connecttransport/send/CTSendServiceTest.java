@@ -35,6 +35,7 @@ import de.metas.notification.INotificationBL;
 import de.metas.organization.OrgId;
 import de.metas.process.PInstanceId;
 import de.metas.shipping.MPackageRepository;
+import de.metas.shipping.ShipperId;
 import de.metas.shipping.ShipperRepository;
 import de.metas.shipping.ShipperTransportationDocSubTypeGuard;
 import de.metas.tourplanning.model.I_M_Tour;
@@ -54,6 +55,8 @@ import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_AD_User;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
+import org.compiere.model.I_C_Calendar;
+import org.compiere.model.I_C_NonBusinessDay;
 import org.compiere.model.I_C_Country;
 import org.compiere.model.I_C_Location;
 import org.compiere.model.I_C_Order;
@@ -102,6 +105,7 @@ public class CTSendServiceTest
 	private static final LocalDate MON = LocalDate.of(2026, 11, 23);
 	private static final LocalDate TUE = MON.plusDays(1);
 	private static final LocalDate WED = MON.plusDays(2);
+	private static final LocalDate THU = MON.plusDays(3);
 	private static final LocalDate FRI = MON.plusDays(4);
 	private static final LocalDate NEXT_MON = MON.plusDays(7);
 
@@ -1675,6 +1679,59 @@ public class CTSendServiceTest
 		assertThat(currentPlanning(s).getCT_StopKey()).isNotNull();
 	}
 
+	// ---------------------------------------------------------------- delivery date of another run (a non-business day removed after a send)
+
+	@Test
+	public void dayRunWhoseDeliveryDateBelongsToAFinallySentRun_isDueAndRefused()
+	{
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
+		final CTRunCalendar runCalendar = runCalendar();
+		final ShipperId shipperId = ShipperId.ofRepoId(ctShipper.getM_Shipper_ID());
+		final I_C_NonBusinessDay thursdayOff = nonBusinessDay(THU);
+		final CTDueSend wednesdayRun = runCalendar.getDueSend(at(WED, 14, 40), shipperId, CTTourType.DAY).orElseThrow(AssertionError::new);
+		assertThat(wednesdayRun.getDeliveryDate()).isEqualTo(FRI);
+		succeed(service.send(wednesdayRun)); // finally sent
+		thursdayOff.setIsActive(false);
+		saveRecord(thursdayOff);
+
+		final CTDueSend thursdayRun = runCalendar.getDueSend(at(THU, 7, 35), shipperId, CTTourType.DAY).orElseThrow(AssertionError::new);
+		assertThat(thursdayRun.getDeliveryDate()).isEqualTo(FRI);
+		final CTFileSendResult result = service.sendInOneFile(ImmutableList.of(thursdayRun));
+
+		assertThat(result.getSendCount()).isZero();
+		assertThat(result.getFailedCount()).isEqualTo(1);
+		assertThat(sendRunDates()).containsExactly(WED);
+		Mockito.verify(notifier, Mockito.times(1)).notifyRunDeliveryDateTaken(
+				ArgumentMatchers.argThat((CTRun run) -> run.getRunDate().equals(THU)),
+				ArgumentMatchers.argThat((CTRun run) -> run.getRunDate().equals(WED)),
+				ArgumentMatchers.eq(thursdayRun.getSlotStart()));
+	}
+
+	@Test
+	public void dayRunWhoseDeliveryDateBelongsToAnotherRun_isRefusedNotMerged()
+	{
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
+		service.send(due(WED, FRI, CTTourType.DAY, false));
+
+		assertThatThrownBy(() -> service.send(due(THU, FRI, CTTourType.DAY, false))).isInstanceOf(CTRunDeliveryDateTakenException.class);
+
+		assertThat(sendRunDates()).containsExactly(WED);
+		Mockito.verify(notifier, Mockito.times(1)).notifyRunDeliveryDateTaken(Mockito.any(), Mockito.any(), Mockito.any());
+	}
+
+	@Test
+	public void refusedRun_inSlotFile_otherRunsAreStillSent()
+	{
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
+		service.send(due(WED, FRI, CTTourType.DAY, false));
+
+		final CTFileSendResult result = service.sendInOneFile(ImmutableList.of(due(THU, FRI, CTTourType.DAY, false), due(THU, FRI, CTTourType.NIGHT, false)));
+
+		assertThat(result.getSendCount()).isEqualTo(1);
+		assertThat(result.getFailedCount()).isEqualTo(1);
+		assertThat(sendRunDates()).containsExactly(WED, THU);
+	}
+
 	// ---------------------------------------------------------------- address limit (spec 2.2: street, postcode, city and country name together, 200 characters)
 
 	@Test
@@ -1720,6 +1777,42 @@ public class CTSendServiceTest
 	}
 
 	// ---------------------------------------------------------------- helpers
+
+	private CTRunCalendar runCalendar()
+	{
+		ctShipper.setOrderTransmissionStartTime(Timestamp.valueOf("1970-01-01 06:30:00"));
+		ctShipper.setOrderCutOffTime(Timestamp.valueOf("1970-01-01 14:30:00"));
+		saveRecord(ctShipper);
+		return new CTRunCalendar(new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTSendRepository(), CTMasterDataLoader.newInstanceForUnitTesting());
+	}
+
+	private static Instant at(final LocalDate date, final int hour, final int minute)
+	{
+		return date.atTime(hour, minute).atZone(ORG_ZONE).toInstant();
+	}
+
+	private static I_C_NonBusinessDay nonBusinessDay(final LocalDate date)
+	{
+		final I_C_Calendar calendar = newInstance(I_C_Calendar.class);
+		saveRecord(calendar);
+		final I_C_NonBusinessDay nonBusinessDay = newInstance(I_C_NonBusinessDay.class);
+		nonBusinessDay.setC_Calendar_ID(calendar.getC_Calendar_ID());
+		nonBusinessDay.setDate1(TimeUtil.asTimestamp(date));
+		nonBusinessDay.setName("holiday");
+		saveRecord(nonBusinessDay);
+		return nonBusinessDay;
+	}
+
+	/** the run dates of the sends, in the order the sends were created */
+	private static List<LocalDate> sendRunDates()
+	{
+		return Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class)
+				.orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID)
+				.create()
+				.stream()
+				.map(send -> TimeUtil.asLocalDate(send.getCT_RunDate()))
+				.collect(ImmutableList.toImmutableList());
+	}
 
 	private void succeed(final CTSendResult result)
 	{

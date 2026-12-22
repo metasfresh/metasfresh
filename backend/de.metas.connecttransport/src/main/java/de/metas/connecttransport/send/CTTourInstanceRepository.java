@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.i18n.AdMessageKey;
 import de.metas.tourplanning.model.I_M_Tour;
@@ -11,7 +12,6 @@ import org.adempiere.service.ISysConfigBL;
 import lombok.NonNull;
 import org.adempiere.ad.dao.ForUpdate;
 import org.adempiere.ad.dao.IQueryBL;
-import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.util.TimeUtil;
@@ -29,6 +29,10 @@ import java.util.List;
  * Keying by the delivery date assumes that each run (run date and tour type) has its own delivery date: a night run delivers the next
  * calendar day, a day run the next working day. The run's first send freezes that date ({@link CTRunCalendar#getRun}).
  * <p>
+ * A non-business day removed after a day run's first send breaks that assumption: two day runs then compute the same delivery date. An
+ * instance whose earliest send belongs to another run is never this run's, and {@link #getOrCreateByRun} refuses such a run
+ * ({@link CTRunDeliveryDateTakenException}) instead of merging it into the other run's instance.
+ * <p>
  * The core tour planning does not share these instances: the run tours have no tour versions, so they have no delivery days
  * ({@code CTTourInstanceIsolationTest}).
  * <p>
@@ -39,6 +43,9 @@ import java.util.List;
 public class CTTourInstanceRepository
 {
 	public static final AdMessageKey MSG_NoTourForTourType = AdMessageKey.of("de.metas.connecttransport.NoTourForTourType");
+
+	/** {0} = run (run date and tour type), {1} = its delivery date, {2} = run date of the run the delivery date belongs to */
+	public static final AdMessageKey MSG_RunDeliveryDateTaken = AdMessageKey.of("de.metas.connecttransport.RunDeliveryDateTaken");
 
 	/** {@code M_Tour_ID} of the Connect-Transport run tour of the night tours; a tour is a run tour only if it is named here (not by its {@code TourType}) */
 	public static final String SYSCONFIG_RunTourId_Night = "de.metas.connecttransport.RunTourId.Night";
@@ -107,31 +114,26 @@ public class CTTourInstanceRepository
 	/** @return the tour instances of the run, ordered by {@code M_Tour_Instance_ID} (normally one) */
 	public List<I_M_Tour_Instance> getByRun(@NonNull final CTRun run)
 	{
-		return queryByRun(run).create().list(I_M_Tour_Instance.class);
+		return findOwnInstances(run);
 	}
 
 	/** @return {@code true} if the run has a tour instance with {@code CT_FinalSentAt} */
 	public boolean isFinallySent(@NonNull final CTRun run)
 	{
-		return queryByRun(run)
-				.addNotNull(I_M_Tour_Instance.COLUMNNAME_CT_FinalSentAt)
-				.create()
-				.anyMatch();
+		return findOwnInstances(run).stream().anyMatch(tourInstance -> tourInstance.getCT_FinalSentAt() != null);
 	}
 
 	/** @return {@code true} if the run has a tour instance without {@code CT_FinalSentAt} */
 	public boolean hasInstanceWithoutFinalSend(@NonNull final CTRun run)
 	{
-		return queryByRun(run)
-				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_CT_FinalSentAt, null)
-				.create()
-				.anyMatch();
+		return findOwnInstances(run).stream().anyMatch(tourInstance -> tourInstance.getCT_FinalSentAt() == null);
 	}
 
 	/**
 	 * @return the run's tour instance: the one of the configured run tour of the tour type ({@link #getRunTourId}) on the run's delivery date;
 	 * created for that tour if it has none yet
-	 * @throws AdempiereException if no active run tour is configured for the tour type
+	 * @throws AdempiereException              if no active run tour is configured for the tour type
+	 * @throws CTRunDeliveryDateTakenException if the run tour's instance on the run's delivery date belongs to another run
 	 */
 	public I_M_Tour_Instance getOrCreateByRun(@NonNull final CTRun run)
 	{
@@ -141,10 +143,15 @@ public class CTTourInstanceRepository
 				.filter(I_M_Tour::isActive)
 				.orElseThrow(() -> new AdempiereException(MSG_NoTourForTourType, tourType.getCode(), getRunTourSysConfigName(tourType)));
 
-		final I_M_Tour_Instance existing = queryByRun(run).create().first(I_M_Tour_Instance.class);
-		if (existing != null)
+		final CTRun takingRun = findTakingRun(run).orElse(null);
+		if (takingRun != null)
 		{
-			return existing;
+			throw new CTRunDeliveryDateTakenException(run, takingRun);
+		}
+		final List<I_M_Tour_Instance> ownInstances = findOwnInstances(run);
+		if (!ownInstances.isEmpty())
+		{
+			return ownInstances.get(0);
 		}
 
 		final I_M_Tour_Instance created = InterfaceWrapperHelper.newInstance(I_M_Tour_Instance.class);
@@ -183,10 +190,35 @@ public class CTTourInstanceRepository
 	}
 
 	/**
-	 * The one resolver of the run's instances: those of the run tour of the run's tour type on the run's delivery date, without a shipper
-	 * transportation; none if no run tour is configured.
+	 * @return the run's instances: those {@link #findInstancesAtKey at the run's key} that have no send yet (created in this transaction, before
+	 * its first {@code CT_Send}) or whose earliest send is of this run
 	 */
-	private IQueryBuilder<I_M_Tour_Instance> queryByRun(final CTRun run)
+	private List<I_M_Tour_Instance> findOwnInstances(final CTRun run)
+	{
+		return findInstancesAtKey(run).stream()
+				.filter(tourInstance -> getRunOfInstance(tourInstance).map(run::isSameRun).orElse(true))
+				.collect(ImmutableList.toImmutableList());
+	}
+
+	/** @return the other run an instance {@link #findInstancesAtKey at the run's key} belongs to, if any */
+	private Optional<CTRun> findTakingRun(final CTRun run)
+	{
+		return findInstancesAtKey(run).stream()
+				.map(tourInstance -> getRunOfInstance(tourInstance).orElse(null))
+				.filter(otherRun -> otherRun != null && !run.isSameRun(otherRun))
+				.findFirst();
+	}
+
+	private Optional<CTRun> getRunOfInstance(final I_M_Tour_Instance tourInstance)
+	{
+		return getRunOfTourInstance(TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID()));
+	}
+
+	/**
+	 * @return the instances of the run tour of the run's tour type on the run's delivery date, without a shipper transportation, ordered by
+	 * {@code M_Tour_Instance_ID}; none if no run tour is configured
+	 */
+	private List<I_M_Tour_Instance> findInstancesAtKey(final CTRun run)
 	{
 		// -1 matches no tour: without a configured run tour the run has no instance
 		final int runTourRepoId = getRunTourId(run.getTourType()).map(TourId::getRepoId).orElse(-1);
@@ -195,6 +227,8 @@ public class CTTourInstanceRepository
 				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_DeliveryDate, TimeUtil.asTimestamp(run.getDeliveryDate()))
 				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_ShipperTransportation_ID, null)
 				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_ID, runTourRepoId)
-				.orderBy(I_M_Tour_Instance.COLUMNNAME_M_Tour_Instance_ID);
+				.orderBy(I_M_Tour_Instance.COLUMNNAME_M_Tour_Instance_ID)
+				.create()
+				.list(I_M_Tour_Instance.class);
 	}
 }
