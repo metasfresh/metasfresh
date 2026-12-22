@@ -702,7 +702,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
   ]
 }
     """
-    # Invoice_Line = order line number: the goods first (10, 20, 30), then the bonus lines in schema line order (40, 50).
+    # Invoice_Line = invoice line number: the goods lines of this invoice first, then the bonus lines in schema line order.
     Then the metasfresh REST-API responds with
     """
 {
@@ -721,7 +721,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
           "AllowanceCharge_ServiceCode": "DI",
           "AllowanceCharge_Percent": 3,
           "AllowanceCharge_BaseAmt": 1160,
-          "Invoice_Line": 40,
+          "Invoice_Line": 30,
           "Product_Supplier_ProductNo": "@discountGoodsValue@",
           "Product_Name": "@discountGoodsName@",
           "Tax_Percent": 7,
@@ -733,7 +733,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
           "AllowanceCharge_ServiceCode": "DI",
           "AllowanceCharge_Percent": 0.6,
           "AllowanceCharge_BaseAmt": 720,
-          "Invoice_Line": 50,
+          "Invoice_Line": 40,
           "Product_Supplier_ProductNo": "@discountCartonValue@",
           "Product_Name": "@discountCartonName@",
           "Tax_Percent": 19,
@@ -846,7 +846,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
   ]
 }
     """
-    # Invoice_Line = order line number: the goods first (10, 20, 30), then the bonus lines in schema line order (40, 50).
+    # Invoice_Line = invoice line number: the goods lines of this invoice first, then the bonus lines in schema line order.
     Then the metasfresh REST-API responds with
     """
 {
@@ -863,7 +863,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
           "AllowanceCharge_ServiceCode": "DI",
           "AllowanceCharge_Percent": 3,
           "AllowanceCharge_BaseAmt": 504,
-          "Invoice_Line": 40,
+          "Invoice_Line": 20,
           "Product_Supplier_ProductNo": "@discountGoodsValue@",
           "Product_Name": "@discountGoodsName@",
           "Tax_Percent": 7,
@@ -875,7 +875,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
           "AllowanceCharge_ServiceCode": "DI",
           "AllowanceCharge_Percent": 0.6,
           "AllowanceCharge_BaseAmt": 504,
-          "Invoice_Line": 50,
+          "Invoice_Line": 30,
           "Product_Supplier_ProductNo": "@discountCartonValue@",
           "Product_Name": "@discountCartonName@",
           "Tax_Percent": 19,
@@ -897,6 +897,20 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
           "Line_Type": "Item",
           "PricePerUnit_BeforeDiscount": 0,
           "Discount_Percent": 0
+        }
+      ],
+      "Sums": [
+        {
+          "Tax_Percent": 7,
+          "Tax_BaseAmt": 488.88,
+          "TotalLinesAmt": 504,
+          "TotalAllowancesChargesAmt": -15.12
+        },
+        {
+          "Tax_Percent": 19,
+          "Tax_BaseAmt": -3.02,
+          "TotalLinesAmt": 0,
+          "TotalAllowancesChargesAmt": -3.02
         }
       ]
     }
@@ -932,6 +946,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
   ]
 }
     """
+    # Invoice_Line = invoice line number: the goods lines of this invoice first, then the bonus lines in schema line order.
     Then the metasfresh REST-API responds with
     """
 {
@@ -942,16 +957,58 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
       "DocType_Base": "ARC",
       "AllowancesAndCharges": [
         {
-          "Product_Supplier_ProductNo": "@discountGoodsValue@",
+          "AllowanceCharge_Type": "Allowance",
+          "AllowanceCharge_ServiceCode": "DI",
           "AllowanceCharge_Percent": null,
           "AllowanceCharge_BaseAmt": null,
+          "Invoice_Line": 30,
+          "Product_Supplier_ProductNo": "@discountGoodsValue@",
+          "Product_Name": "@discountGoodsName@",
+          "Tax_Percent": 7,
+          "Tax_Amount": -2.44,
           "AllowanceCharge_Amt": -34.8
         },
         {
-          "Product_Supplier_ProductNo": "@discountCartonValue@",
+          "AllowanceCharge_Type": "Allowance",
+          "AllowanceCharge_ServiceCode": "DI",
           "AllowanceCharge_Percent": null,
           "AllowanceCharge_BaseAmt": null,
+          "Invoice_Line": 40,
+          "Product_Supplier_ProductNo": "@discountCartonValue@",
+          "Product_Name": "@discountCartonName@",
+          "Tax_Percent": 19,
+          "Tax_Amount": -0.82,
           "AllowanceCharge_Amt": -4.32
+        }
+      ],
+      "Lines": [
+        {
+          "Product_Supplier_ProductNo": "@goodsAValue@",
+          "NetAmt": 720,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.2,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@goodsBValue@",
+          "NetAmt": 440,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.1,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@carton10Value@",
+          "NetAmt": 0,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@crateValue@",
+          "NetAmt": 0,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -1106,6 +1163,20 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
           "PricePerUnit_BeforeDiscount": 0,
           "Discount_Percent": 0
         }
+      ],
+      "Sums": [
+        {
+          "Tax_Percent": 7,
+          "Tax_BaseAmt": 1160,
+          "TotalLinesAmt": 1160,
+          "TotalAllowancesChargesAmt": 0
+        },
+        {
+          "Tax_Percent": 19,
+          "Tax_BaseAmt": 0,
+          "TotalLinesAmt": 0,
+          "TotalAllowancesChargesAmt": 0
+        }
       ]
     }
   ]
@@ -1169,7 +1240,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
   ]
 }
     """
-    # Invoice_Line = order line number: the goods first (10, 20, 30), then the bonus lines in schema line order (40, 50).
+    # Invoice_Line = invoice line number: the goods lines of this invoice first, then the bonus lines in schema line order.
     Then the metasfresh REST-API responds with
     """
 {
@@ -1177,13 +1248,16 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
     {
       "Invoice_ID": @invoiceCatchUp_ID@,
       "Invoice_DocumentNo": "@invoiceCatchUpDocNo@",
+      "Invoice_TotalLines": 504,
+      "Invoice_TotalAllowancesCharges": -57.26,
+      "Invoice_TotalVATBaseAmt": 446.74,
       "AllowancesAndCharges": [
         {
           "AllowanceCharge_Type": "Allowance",
           "AllowanceCharge_ServiceCode": "DI",
           "AllowanceCharge_Percent": 3,
           "AllowanceCharge_BaseAmt": 1664,
-          "Invoice_Line": 40,
+          "Invoice_Line": 20,
           "Product_Supplier_ProductNo": "@discountGoodsValue@",
           "Product_Name": "@discountGoodsName@",
           "Tax_Percent": 7,
@@ -1195,7 +1269,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
           "AllowanceCharge_ServiceCode": "DI",
           "AllowanceCharge_Percent": 0.6,
           "AllowanceCharge_BaseAmt": 1224,
-          "Invoice_Line": 50,
+          "Invoice_Line": 30,
           "Product_Supplier_ProductNo": "@discountCartonValue@",
           "Product_Name": "@discountCartonName@",
           "Tax_Percent": 19,
@@ -1217,6 +1291,20 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
           "Line_Type": "Item",
           "PricePerUnit_BeforeDiscount": 0,
           "Discount_Percent": 0
+        }
+      ],
+      "Sums": [
+        {
+          "Tax_Percent": 7,
+          "Tax_BaseAmt": 454.08,
+          "TotalLinesAmt": 504,
+          "TotalAllowancesChargesAmt": -49.92
+        },
+        {
+          "Tax_Percent": 19,
+          "Tax_BaseAmt": -7.34,
+          "TotalLinesAmt": 0,
+          "TotalAllowancesChargesAmt": -7.34
         }
       ]
     }
@@ -1329,6 +1417,116 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
       | rev_cartonBonus  | discountCarton  | -1          | null                        | null                     |
       | rev_carton10     | cartonProduct10 | -60         | null                        | null                     |
       | rev_crate        | crateProduct    | -40         | null                        | null                     |
+    And the following API_Audit_Config records are created:
+      | Identifier | SeqNo | OPT.Method | OPT.PathPrefix   | IsForceProcessedAsync | IsSynchronousAuditLoggingEnabled | IsWrapApiResponse |
+      | c_1        | 10    | GET        | api/v2/processes | N                     | Y                                | N                 |
+    And add HTTP headers
+      | Key          | Value                          |
+      | Content-Type | application/json;charset=UTF-8 |
+      | accept       | application/json;charset=UTF-8 |
+    # the reversal document: the same entries with the opposite sign, without percentage and base
+    And the ID and document number of invoice reversalPart1 are stored in the REST context as reversalPart1_ID and reversalPart1DocNo
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/C_Invoice_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "C_Invoice_ID",
+      "value": "@reversalPart1_ID@"
+    }
+  ]
+}
+    """
+    # Invoice_Line = invoice line number: the goods lines of this invoice first, then the bonus lines in schema line order.
+    Then the metasfresh REST-API responds with
+    """
+{
+  "metasfresh_INVOIC": [
+    {
+      "Invoice_ID": @reversalPart1_ID@,
+      "Invoice_DocumentNo": "@reversalPart1DocNo@",
+      "Invoice_TotalLines": -1160,
+      "Invoice_TotalAllowancesCharges": 39.12,
+      "Invoice_TotalVATBaseAmt": -1120.88,
+      "Invoice_TotalLinesWithSurchargeAmt": -1160,
+      "Invoice_GrandTotal": -1198.82,
+      "AllowancesAndCharges": [
+        {
+          "AllowanceCharge_Type": "Allowance",
+          "AllowanceCharge_ServiceCode": "DI",
+          "AllowanceCharge_Percent": null,
+          "AllowanceCharge_BaseAmt": null,
+          "Invoice_Line": 30,
+          "Product_Supplier_ProductNo": "@discountGoodsValue@",
+          "Product_Name": "@discountGoodsName@",
+          "Tax_Percent": 7,
+          "Tax_Amount": 2.44,
+          "AllowanceCharge_Amt": 34.8
+        },
+        {
+          "AllowanceCharge_Type": "Allowance",
+          "AllowanceCharge_ServiceCode": "DI",
+          "AllowanceCharge_Percent": null,
+          "AllowanceCharge_BaseAmt": null,
+          "Invoice_Line": 40,
+          "Product_Supplier_ProductNo": "@discountCartonValue@",
+          "Product_Name": "@discountCartonName@",
+          "Tax_Percent": 19,
+          "Tax_Amount": 0.82,
+          "AllowanceCharge_Amt": 4.32
+        }
+      ],
+      "Lines": [
+        {
+          "Product_Supplier_ProductNo": "@goodsAValue@",
+          "NetAmt": -720,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.2,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@goodsBValue@",
+          "NetAmt": -440,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.1,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@carton10Value@",
+          "NetAmt": 0,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@crateValue@",
+          "NetAmt": 0,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
+        }
+      ],
+      "Sums": [
+        {
+          "Tax_Percent": 7,
+          "Tax_BaseAmt": -1125.2,
+          "TotalLinesAmt": -1160,
+          "TotalAllowancesChargesAmt": 34.8
+        },
+        {
+          "Tax_Percent": 19,
+          "Tax_BaseAmt": 4.32,
+          "TotalLinesAmt": 0,
+          "TotalAllowancesChargesAmt": 4.32
+        }
+      ]
+    }
+  ]
+}
+    """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
     # the reversal gives the quantities back to the candidates; wait until their recompute is done
     Then validate C_Invoice_Candidate:
       | C_Invoice_Candidate_ID | QtyToInvoice |
@@ -1370,13 +1568,6 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
       | ilRe_cartonBonus | discountCarton  | 1           | -4.32      | 0.6                         | 720                      |
       | ilRe_carton10    | cartonProduct10 | 60          | 0          | null                        | null                     |
       | ilRe_crate       | crateProduct    | 40          | 0          | null                        | null                     |
-    And the following API_Audit_Config records are created:
-      | Identifier | SeqNo | OPT.Method | OPT.PathPrefix   | IsForceProcessedAsync | IsSynchronousAuditLoggingEnabled | IsWrapApiResponse |
-      | c_1        | 10    | GET        | api/v2/processes | N                     | Y                                | N                 |
-    And add HTTP headers
-      | Key          | Value                          |
-      | Content-Type | application/json;charset=UTF-8 |
-      | accept       | application/json;charset=UTF-8 |
     And the ID and document number of invoice invoiceRe1 are stored in the REST context as invoiceRe1_ID and invoiceRe1DocNo
     When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/C_Invoice_EDI_Export_JSON/invoke' and fulfills with '200' status code
     """
@@ -1389,7 +1580,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
   ]
 }
     """
-    # Invoice_Line = order line number: the goods first (10, 20, 30), then the bonus lines in schema line order (40, 50).
+    # Invoice_Line = invoice line number: the goods lines of this invoice first, then the bonus lines in schema line order.
     Then the metasfresh REST-API responds with
     """
 {
@@ -1397,13 +1588,18 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
     {
       "Invoice_ID": @invoiceRe1_ID@,
       "Invoice_DocumentNo": "@invoiceRe1DocNo@",
+      "Invoice_TotalLines": 1160,
+      "Invoice_TotalAllowancesCharges": -39.12,
+      "Invoice_TotalVATBaseAmt": 1120.88,
+      "Invoice_TotalLinesWithSurchargeAmt": 1160,
+      "Invoice_GrandTotal": 1198.82,
       "AllowancesAndCharges": [
         {
           "AllowanceCharge_Type": "Allowance",
           "AllowanceCharge_ServiceCode": "DI",
           "AllowanceCharge_Percent": 3,
           "AllowanceCharge_BaseAmt": 1160,
-          "Invoice_Line": 40,
+          "Invoice_Line": 30,
           "Product_Supplier_ProductNo": "@discountGoodsValue@",
           "Product_Name": "@discountGoodsName@",
           "Tax_Percent": 7,
@@ -1415,7 +1611,7 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
           "AllowanceCharge_ServiceCode": "DI",
           "AllowanceCharge_Percent": 0.6,
           "AllowanceCharge_BaseAmt": 720,
-          "Invoice_Line": 50,
+          "Invoice_Line": 40,
           "Product_Supplier_ProductNo": "@discountCartonValue@",
           "Product_Name": "@discountCartonName@",
           "Tax_Percent": 19,
@@ -1451,6 +1647,20 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
           "Line_Type": "Item",
           "PricePerUnit_BeforeDiscount": 0,
           "Discount_Percent": 0
+        }
+      ],
+      "Sums": [
+        {
+          "Tax_Percent": 7,
+          "Tax_BaseAmt": 1125.2,
+          "TotalLinesAmt": 1160,
+          "TotalAllowancesChargesAmt": -34.8
+        },
+        {
+          "Tax_Percent": 19,
+          "Tax_BaseAmt": -4.32,
+          "TotalLinesAmt": 0,
+          "TotalAllowancesChargesAmt": -4.32
         }
       ]
     }
