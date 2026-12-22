@@ -53,6 +53,7 @@ import de.metas.ui.web.window.descriptor.DocumentFieldDescriptor;
 import de.metas.ui.web.window.descriptor.factory.DocumentDescriptorFactory;
 import de.metas.ui.web.window.events.DocumentWebsocketPublisher;
 import de.metas.ui.web.window.exceptions.DocumentNotFoundException;
+import de.metas.ui.web.window.exceptions.DocumentPermissionException;
 import de.metas.ui.web.window.exceptions.InvalidDocumentPathException;
 import de.metas.ui.web.window.invalidation.DocumentToInvalidate;
 import de.metas.ui.web.window.invalidation.IncludedDocumentToInvalidate;
@@ -237,6 +238,27 @@ public class DocumentCollection
 			DocumentPermissionsHelper.assertCanView(rootDocument, UserSession.getCurrentPermissions());
 
 			return rootDocumentProcessor.apply(rootDocument);
+		}
+	}
+
+	/**
+	 * Asserts that the current user is allowed to view the given root document,
+	 * i.e. has read access to its window and view access to its underlying record (client, org and record level).
+	 *
+	 * @throws DocumentPermissionException if the user has no read access to the window (checked first, whether or not the record exists),
+	 *                                     or is not allowed to view the record
+	 * @throws DocumentNotFoundException if the user may open the window but the document does not exist
+	 */
+	public void assertCanViewRootDocument(@NonNull final DocumentPath documentPath)
+	{
+		// check the window access first
+		DocumentPermissionsHelper.assertWindowReadAccess(documentPath, UserSession.getCurrentPermissions());
+
+		final Document rootDocument = getOrLoadDocument(DocumentKey.ofRootDocumentPath(documentPath.getRootDocumentPath()));
+
+		try (@SuppressWarnings("unused") final IAutoCloseable readLock = rootDocument.lockForReading())
+		{
+			DocumentPermissionsHelper.assertCanView(rootDocument, UserSession.getCurrentPermissions());
 		}
 	}
 
