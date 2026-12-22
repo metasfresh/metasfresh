@@ -37,7 +37,8 @@ import java.util.stream.Collectors;
 /**
  * Reports Connect-Transport problems: always an {@code AD_Issue} (English text, for support), plus a translated user notification
  * ({@code AD_Message}) to every user of the role named by sysconfig {@value #SYSCONFIG_NotifyRoleId}. Without a (valid) role only the
- * {@code AD_Issue} is written and a warning logged; a notification problem never propagates to the caller.
+ * {@code AD_Issue} is written and a warning logged; a notification problem never propagates to the caller. A refused run
+ * is reported only once per run and slot ({@link #notifyRunDeliveryDateTaken}).
  */
 @Component
 @Slf4j
@@ -70,7 +71,7 @@ public class CTNotifier
 	/** Per endpoint name: when the last throttled notification was sent. Per JVM, in memory (accepted limit: restart resets it). */
 	private final Map<String, Instant> lastFetchFailedNotificationByEndpoint = new ConcurrentHashMap<>();
 
-	/** Run and slot of the refused runs already notified. Per JVM, in memory (accepted limit: a restart can notify a slot once more). */
+	/** Run and slot of the refused runs already reported. Per JVM, in memory (accepted limit: a restart can report a slot once more). */
 	private final Set<String> notifiedRefusedSlots = ConcurrentHashMap.newKeySet();
 
 	public void notifyUploadFailed(@NonNull final I_CT_Send send)
@@ -100,16 +101,19 @@ public class CTNotifier
 
 	/**
 	 * The run is not sent because its delivery date already belongs to {@code otherRun}. Nothing marks its slot as handled, so it stays due
-	 * and is reported at every scheduler tick: the users are notified once per run and slot.
+	 * and comes here at every scheduler tick: it is reported (log, {@code AD_Issue}, notification) once per run and slot.
 	 */
 	public void notifyRunDeliveryDateTaken(@NonNull final CTRun run, @NonNull final CTRun otherRun, @NonNull final Instant slotStart)
 	{
 		final String runText = run.describe();
+		if (!notifiedRefusedSlots.add(runText + " " + slotStart))
+		{
+			return;
+		}
 		final String text = "Connect-Transport run " + runText + ": not sent, the delivery date " + run.getDeliveryDate()
 				+ " already belongs to the run of " + otherRun.getRunDate() + "; check the calendar of non-business days";
 
-		final boolean notifyUsers = notifiedRefusedSlots.add(runText + " " + slotStart);
-		report(text, null, notifyUsers, CTTourInstanceRepository.MSG_RunDeliveryDateTaken,
+		report(text, null, CTTourInstanceRepository.MSG_RunDeliveryDateTaken,
 				runText, run.getDeliveryDate().toString(), otherRun.getRunDate().toString());
 	}
 

@@ -590,7 +590,7 @@ public class CT_Send_StepDef
 			final String what = "stop " + i + " of " + sendIdentifier + ": ";
 			row.getAsOptionalString("stopKey")
 					.map(expected -> CTStopKeyExpectation.resolve(expected, bpartnerLocationTable).orElse(null))
-					.ifPresent(expected -> softly.assertThat(stop.getStopKey()).as(what + "stopKey").isEqualTo(expected));
+					.ifPresent(expected -> softly.assertThat(stop.getStopKey().getAsString()).as(what + "stopKey").isEqualTo(expected));
 			row.getAsOptionalBigDecimal("weightKg")
 					.ifPresent(expected -> softly.assertThat(stop.getWeightKg()).as(what + "weightKg").isEqualByComparingTo(expected));
 			row.getAsOptionalBigDecimal("space")

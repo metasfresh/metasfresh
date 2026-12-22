@@ -10,12 +10,12 @@ import de.metas.tourplanning.model.I_M_TourVersionLine;
 import de.metas.tourplanning.model.TourId;
 import de.metas.tourplanning.model.TourVersionId;
 import de.metas.util.ISingletonService;
+import lombok.NonNull;
 
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Properties;
-import lombok.NonNull;
 
 /**
  * @author cg

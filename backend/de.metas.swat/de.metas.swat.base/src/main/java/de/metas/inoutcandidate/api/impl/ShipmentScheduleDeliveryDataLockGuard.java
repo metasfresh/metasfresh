@@ -60,7 +60,7 @@ public class ShipmentScheduleDeliveryDataLockGuard
 		}
 	}
 
-	private static AdempiereException newLockedException()
+	static AdempiereException newLockedException()
 	{
 		return new AdempiereException(IShipmentScheduleBL.MSG_DeliveryDataLocked);
 	}

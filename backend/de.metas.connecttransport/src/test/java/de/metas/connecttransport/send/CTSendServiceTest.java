@@ -998,7 +998,7 @@ public class CTSendServiceTest
 	{
 		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 		return service.getStopsJson(result.getSendId()).stream()
-				.filter(st -> st.getStopKey().contains("-" + s.location.getC_BPartner_Location_ID() + "-"))
+				.filter(st -> st.getStopKey().getAsString().contains("-" + s.location.getC_BPartner_Location_ID() + "-"))
 				.findFirst().get().getEmail();
 	}
 
@@ -1020,7 +1020,7 @@ public class CTSendServiceTest
 
 		final List<JsonCTStop> stops = service.getStopsJson(result.getSendId());
 		assertThat(stops).hasSize(2); // two locations: s and second use different C_BPartner_Location records
-		final JsonCTStop stop = stops.stream().filter(st -> st.getStopKey().contains("-" + s.location.getC_BPartner_Location_ID() + "-")).findFirst().get();
+		final JsonCTStop stop = stops.stream().filter(st -> st.getStopKey().getAsString().contains("-" + s.location.getC_BPartner_Location_ID() + "-")).findFirst().get();
 		assertThat(stop.getRunDate()).isEqualTo("2026-11-23");
 		assertThat(stop.getDeliveryDate()).isEqualTo("2026-11-24");
 		assertThat(stop.getTourType()).isEqualTo("N");
@@ -1096,7 +1096,7 @@ public class CTSendServiceTest
 		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
 		final JsonCTStop stop = service.getStopsJson(result.getSendId()).stream()
-				.filter(st -> st.getStopKey().contains("-" + s.location.getC_BPartner_Location_ID() + "-"))
+				.filter(st -> st.getStopKey().getAsString().contains("-" + s.location.getC_BPartner_Location_ID() + "-"))
 				.findFirst().get();
 		assertThat(stop.getLatitude()).as("latitude").isNull();
 		assertThat(stop.getLongitude()).as("longitude").isNull();

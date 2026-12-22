@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.collect.ImmutableList;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.tourplanning.model.I_M_Tour;
@@ -129,6 +130,27 @@ public class CTTourInstanceRepositoryTest
 		assertThatThrownBy(() -> repository.getOrCreateByRun(thursdayRun)).isInstanceOf(CTRunDeliveryDateTakenException.class);
 	}
 
+	/** The instances of several runs at once: each run's own ones, not those at another run's date or on another run's tour. */
+	@Test
+	public void getByRuns_areTheInstancesAtEachRunsKey()
+	{
+		final I_M_Tour nightRunTour = newTour();
+		final I_M_Tour dayRunTour = newTour();
+		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, nightRunTour);
+		CTRunTourTestHelper.configureRunTour(CTTourType.DAY, dayRunTour);
+		final LocalDate nextDate = RUN.getDeliveryDate().plusDays(1);
+		final CTRun dayRun = CTRun.of(RUN.getDeliveryDate(), CTTourType.DAY, nextDate);
+		final I_M_Tour_Instance nightInstance = newTourInstance(nightRunTour, RUN.getDeliveryDate());
+		newSend(nightInstance, RUN);
+		final I_M_Tour_Instance dayInstance = newTourInstance(dayRunTour, nextDate);
+		newTourInstance(nightRunTour, nextDate); // the night tour on the day run's date
+		newTourInstance(dayRunTour, RUN.getDeliveryDate()); // the day tour on the night run's date
+
+		assertThat(repository.getByRuns(ImmutableList.of(RUN, dayRun))).extracting(I_M_Tour_Instance::getM_Tour_Instance_ID)
+				.containsExactly(nightInstance.getM_Tour_Instance_ID(), dayInstance.getM_Tour_Instance_ID());
+		assertThat(repository.getByRuns(ImmutableList.of())).isEmpty();
+	}
+
 	/**
 	 * Two concurrent sends of a run are serialised by the row lock of the run tour, taken before both lookups. The in-memory DAO ignores
 	 * {@code FOR UPDATE}: this pins the call order (lock before lookup); PostgreSQL provides the blocking.
@@ -144,8 +166,7 @@ public class CTTourInstanceRepositoryTest
 
 		final InOrder inOrder = Mockito.inOrder(spy);
 		inOrder.verify(spy).lockRunTourForNoKeyUpdate(TourId.ofRepoId(runTour.getM_Tour_ID()));
-		inOrder.verify(spy).findTakingRun(RUN);
-		inOrder.verify(spy).findOwnInstances(RUN);
+		inOrder.verify(spy).findInstancesAtKeys(ImmutableList.of(RUN));
 	}
 
 	/** The run of a tour instance is the one of its earliest send; an instance without a send has none. */

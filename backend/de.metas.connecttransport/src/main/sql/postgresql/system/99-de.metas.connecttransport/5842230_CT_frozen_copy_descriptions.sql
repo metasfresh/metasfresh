@@ -2,6 +2,7 @@
 -- Own AD_Elements get a de/en description; columns on shared elements get a DB comment,
 -- which element propagation does not overwrite.
 -- fr_CH is not translated: it repeats the German base text and stays IsTranslated='N'.
+-- IDs allocated from idserver.metas.de (central ID server): AD_MigrationScript 5842230 (file prefix)
 
 UPDATE AD_Element SET Description='Lieferdatum, mit dem der Stopp gesendet wurde. Eingefrorene Kopie: spätere Änderungen am Kalender der arbeitsfreien Tage ändern sie nicht.', Updated=TO_TIMESTAMP('2026-12-22 18:00:01','YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100 WHERE AD_Element_ID=585665;
 UPDATE AD_Element_Trl SET Description='Lieferdatum, mit dem der Stopp gesendet wurde. Eingefrorene Kopie: spätere Änderungen am Kalender der arbeitsfreien Tage ändern sie nicht.', IsTranslated='Y', Updated=TO_TIMESTAMP('2026-12-22 18:00:02','YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100 WHERE AD_Element_ID=585665 AND AD_Language='de_DE';

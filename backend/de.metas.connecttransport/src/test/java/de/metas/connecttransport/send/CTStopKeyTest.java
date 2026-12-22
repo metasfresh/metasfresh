@@ -3,6 +3,7 @@ package de.metas.connecttransport.send;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import de.metas.JsonObjectMapperHolder;
 import de.metas.bpartner.BPartnerLocationId;
+import de.metas.connecttransport.send.json.JsonCTStop;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -46,5 +47,18 @@ class CTStopKeyTest
 
 		assertThat(json).isEqualTo("\"" + key.getAsString() + "\"");
 		assertThat(JsonObjectMapperHolder.sharedJsonObjectMapper().readValue(json, CTStopKey.class)).isEqualTo(key);
+	}
+
+	/** The wire format the export script reads: {@code stopKey} is a plain string. */
+	@Test
+	void jsonStop_stopKeyIsAPlainString() throws JsonProcessingException
+	{
+		final String json = "{\"stopKey\":\"20261123-N-1012345-D-0-55500\",\"runDate\":\"2026-11-23\",\"deliveryDate\":\"2026-11-24\",\"tourType\":\"N\","
+				+ "\"direction\":\"D\",\"weightKg\":1,\"space\":1,\"customerNo\":\"C1\",\"customerName\":\"Customer\"}";
+
+		final JsonCTStop stop = JsonObjectMapperHolder.sharedJsonObjectMapper().readValue(json, JsonCTStop.class);
+
+		assertThat(JsonObjectMapperHolder.sharedJsonObjectMapper().writeValueAsString(stop))
+				.contains("\"stopKey\":\"20261123-N-1012345-D-0-55500\"");
 	}
 }

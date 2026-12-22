@@ -120,7 +120,7 @@ public class CTNotifierTest
 		});
 	}
 
-	/** A refused run stays due until the calendar is fixed, so every scheduler tick reports it: the users are told once per run and slot. */
+	/** A refused run stays due until the calendar is fixed, so every scheduler tick refuses it: it is reported once per run and slot. */
 	@Test
 	public void notifyRunDeliveryDateTaken_notifiesOncePerRunAndSlot()
 	{
@@ -131,6 +131,8 @@ public class CTNotifierTest
 		notifier.notifyRunDeliveryDateTaken(run, otherRun, Instant.parse("2026-11-26T05:30:00Z"));
 		notifier.notifyRunDeliveryDateTaken(run, otherRun, Instant.parse("2026-11-26T05:30:00Z")); // next tick, same slot
 
+		assertThat(issueCount()).as("one AD_Issue per run and slot").isEqualTo(1);
+
 		assertThat(sentNotifications()).hasSize(2).allSatisfy(r -> {
 			assertThat(r.getContentADMessage()).isEqualTo(CTTourInstanceRepository.MSG_RunDeliveryDateTaken);
 			assertThat(r.getContentADMessageParams()).containsExactly("2026-11-26 T", "2026-11-27", "2026-11-25");
@@ -139,6 +141,7 @@ public class CTNotifierTest
 		notifier.notifyRunDeliveryDateTaken(run, otherRun, Instant.parse("2026-11-26T06:30:00Z"));
 
 		assertThat(sentNotifications()).hasSize(4);
+		assertThat(issueCount()).isEqualTo(2);
 	}
 
 	private static CTDueSend run()

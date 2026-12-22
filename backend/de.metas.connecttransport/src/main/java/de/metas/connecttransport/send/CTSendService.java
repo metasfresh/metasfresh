@@ -138,7 +138,6 @@ public class CTSendService
 			catch (final CTRunDeliveryDateTakenException ex)
 			{
 				failedCount++;
-				log.warn("The run of {} is not sent: its delivery date belongs to another run", dueSend, ex);
 				notifyRunDeliveryDateTaken(ex, dueSend);
 			}
 			catch (final Exception ex)

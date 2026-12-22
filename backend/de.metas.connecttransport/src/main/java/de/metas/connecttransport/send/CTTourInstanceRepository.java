@@ -1,6 +1,8 @@
 package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.i18n.AdMessageKey;
 import de.metas.tourplanning.model.I_M_Tour;
@@ -8,18 +10,22 @@ import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourId;
 import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.Services;
-import org.adempiere.service.ISysConfigBL;
 import lombok.NonNull;
 import org.adempiere.ad.dao.ForUpdate;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.service.ISysConfigBL;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Repository;
 
 import javax.annotation.Nullable;
-import java.util.Optional;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * The tour instance of a Connect-Transport run ({@link CTRun}): an active {@code M_Tour_Instance} of the run tour of the run's tour type,
@@ -114,19 +120,34 @@ public class CTTourInstanceRepository
 	/** @return the tour instances of the run, ordered by {@code M_Tour_Instance_ID} (normally one) */
 	public List<I_M_Tour_Instance> getByRun(@NonNull final CTRun run)
 	{
-		return findOwnInstances(run);
+		return getByRuns(ImmutableList.of(run));
+	}
+
+	/**
+	 * A run's instances are those at its key (run tour of its tour type, its delivery date) that have no send yet (created in this transaction,
+	 * before its first {@code CT_Send}) or whose earliest send is of this run.
+	 *
+	 * @return the tour instances of the runs, ordered by {@code M_Tour_Instance_ID}
+	 */
+	public List<I_M_Tour_Instance> getByRuns(@NonNull final Collection<CTRun> runs)
+	{
+		final List<I_M_Tour_Instance> tourInstances = findInstancesAtKeys(runs);
+		final ImmutableMap<TourInstanceId, CTRun> runsOfInstances = getRunsOfTourInstances(toTourInstanceIds(tourInstances));
+		return tourInstances.stream()
+				.filter(tourInstance -> runs.stream().anyMatch(run -> isAtKey(tourInstance, run) && isOwn(tourInstance, run, runsOfInstances)))
+				.collect(ImmutableList.toImmutableList());
 	}
 
 	/** @return {@code true} if the run has a tour instance with {@code CT_FinalSentAt} */
 	public boolean isFinallySent(@NonNull final CTRun run)
 	{
-		return findOwnInstances(run).stream().anyMatch(tourInstance -> tourInstance.getCT_FinalSentAt() != null);
+		return getByRun(run).stream().anyMatch(tourInstance -> tourInstance.getCT_FinalSentAt() != null);
 	}
 
 	/** @return {@code true} if the run has a tour instance without {@code CT_FinalSentAt} */
 	public boolean hasInstanceWithoutFinalSend(@NonNull final CTRun run)
 	{
-		return findOwnInstances(run).stream().anyMatch(tourInstance -> tourInstance.getCT_FinalSentAt() == null);
+		return getByRun(run).stream().anyMatch(tourInstance -> tourInstance.getCT_FinalSentAt() == null);
 	}
 
 	/**
@@ -149,15 +170,20 @@ public class CTTourInstanceRepository
 		// before both lookups: a concurrent send that commits between an unlocked lookup and the insert would go unseen
 		lockRunTourForNoKeyUpdate(TourId.ofRepoId(tour.getM_Tour_ID()));
 
-		final CTRun takingRun = findTakingRun(run).orElse(null);
+		final List<I_M_Tour_Instance> tourInstances = findInstancesAtKeys(ImmutableList.of(run));
+		final ImmutableMap<TourInstanceId, CTRun> runsOfInstances = getRunsOfTourInstances(toTourInstanceIds(tourInstances));
+		final CTRun takingRun = tourInstances.stream()
+				.filter(tourInstance -> !isOwn(tourInstance, run, runsOfInstances))
+				.map(tourInstance -> runsOfInstances.get(toTourInstanceId(tourInstance)))
+				.findFirst()
+				.orElse(null);
 		if (takingRun != null)
 		{
 			throw new CTRunDeliveryDateTakenException(run, takingRun);
 		}
-		final List<I_M_Tour_Instance> ownInstances = findOwnInstances(run);
-		if (!ownInstances.isEmpty())
+		if (!tourInstances.isEmpty())
 		{
-			return ownInstances.get(0);
+			return tourInstances.get(0);
 		}
 
 		final I_M_Tour_Instance created = InterfaceWrapperHelper.newInstance(I_M_Tour_Instance.class);
@@ -174,12 +200,24 @@ public class CTTourInstanceRepository
 	 */
 	public Optional<CTRun> getRunOfTourInstance(@NonNull final TourInstanceId tourInstanceId)
 	{
-		return Optional.ofNullable(queryBL.createQueryBuilder(I_CT_Send.class)
-						.addEqualsFilter(I_CT_Send.COLUMNNAME_M_Tour_Instance_ID, tourInstanceId)
-						.orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID)
-						.create()
-						.first(I_CT_Send.class))
-				.map(CTRun::ofSend);
+		return Optional.ofNullable(getRunsOfTourInstances(ImmutableSet.of(tourInstanceId)).get(tourInstanceId));
+	}
+
+	/** @return the run of each of the tour instances that has a send ({@link #getRunOfTourInstance}); one query */
+	private ImmutableMap<TourInstanceId, CTRun> getRunsOfTourInstances(@NonNull final Collection<TourInstanceId> tourInstanceIds)
+	{
+		if (tourInstanceIds.isEmpty())
+		{
+			return ImmutableMap.of();
+		}
+		final Map<TourInstanceId, CTRun> result = new HashMap<>();
+		queryBL.createQueryBuilder(I_CT_Send.class)
+				.addInArrayFilter(I_CT_Send.COLUMNNAME_M_Tour_Instance_ID, tourInstanceIds)
+				.orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID)
+				.create()
+				.list(I_CT_Send.class)
+				.forEach(send -> result.computeIfAbsent(TourInstanceId.ofRepoId(send.getM_Tour_Instance_ID()), id -> CTRun.ofSend(send)));
+		return ImmutableMap.copyOf(result);
 	}
 
 	/**
@@ -206,45 +244,49 @@ public class CTTourInstanceRepository
 	}
 
 	/**
-	 * @return the run's instances: those {@link #findInstancesAtKey at the run's key} that have no send yet (created in this transaction, before
-	 * its first {@code CT_Send}) or whose earliest send is of this run
+	 * @return the instances of the run tours of the runs' tour types on the runs' delivery dates, without a shipper transportation, ordered by
+	 * {@code M_Tour_Instance_ID}; none for a tour type without a configured run tour. With several runs, not every instance is at a run's key
+	 * ({@link #isAtKey}).
 	 */
-	List<I_M_Tour_Instance> findOwnInstances(final CTRun run)
+	List<I_M_Tour_Instance> findInstancesAtKeys(@NonNull final Collection<CTRun> runs)
 	{
-		return findInstancesAtKey(run).stream()
-				.filter(tourInstance -> getRunOfInstance(tourInstance).map(run::isSameRun).orElse(true))
-				.collect(ImmutableList.toImmutableList());
-	}
-
-	/** @return the other run an instance {@link #findInstancesAtKey at the run's key} belongs to, if any */
-	Optional<CTRun> findTakingRun(final CTRun run)
-	{
-		return findInstancesAtKey(run).stream()
-				.map(tourInstance -> getRunOfInstance(tourInstance).orElse(null))
-				.filter(otherRun -> otherRun != null && !run.isSameRun(otherRun))
-				.findFirst();
-	}
-
-	private Optional<CTRun> getRunOfInstance(final I_M_Tour_Instance tourInstance)
-	{
-		return getRunOfTourInstance(TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID()));
-	}
-
-	/**
-	 * @return the instances of the run tour of the run's tour type on the run's delivery date, without a shipper transportation, ordered by
-	 * {@code M_Tour_Instance_ID}; none if no run tour is configured
-	 */
-	private List<I_M_Tour_Instance> findInstancesAtKey(final CTRun run)
-	{
-		// -1 matches no tour: without a configured run tour the run has no instance
-		final int runTourRepoId = getRunTourId(run.getTourType()).map(TourId::getRepoId).orElse(-1);
+		final ImmutableSet<TourId> runTourIds = runs.stream()
+				.map(run -> getRunTourId(run.getTourType()).orElse(null))
+				.filter(Objects::nonNull)
+				.collect(ImmutableSet.toImmutableSet());
+		if (runTourIds.isEmpty())
+		{
+			return ImmutableList.of();
+		}
 		return queryBL.createQueryBuilder(I_M_Tour_Instance.class)
 				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_DeliveryDate, TimeUtil.asTimestamp(run.getDeliveryDate()))
+				.addInArrayFilter(I_M_Tour_Instance.COLUMNNAME_DeliveryDate, runs.stream().map(run -> TimeUtil.asTimestamp(run.getDeliveryDate())).collect(ImmutableSet.toImmutableSet()))
 				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_ShipperTransportation_ID, null)
-				.addEqualsFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_ID, runTourRepoId)
+				.addInArrayFilter(I_M_Tour_Instance.COLUMNNAME_M_Tour_ID, runTourIds)
 				.orderBy(I_M_Tour_Instance.COLUMNNAME_M_Tour_Instance_ID)
 				.create()
 				.list(I_M_Tour_Instance.class);
+	}
+
+	private boolean isAtKey(final I_M_Tour_Instance tourInstance, final CTRun run)
+	{
+		return run.getDeliveryDate().equals(TimeUtil.asLocalDate(tourInstance.getDeliveryDate()))
+				&& getRunTourId(run.getTourType()).filter(runTourId -> runTourId.getRepoId() == tourInstance.getM_Tour_ID()).isPresent();
+	}
+
+	private static boolean isOwn(final I_M_Tour_Instance tourInstance, final CTRun run, final Map<TourInstanceId, CTRun> runsOfInstances)
+	{
+		final CTRun runOfInstance = runsOfInstances.get(toTourInstanceId(tourInstance));
+		return runOfInstance == null || run.isSameRun(runOfInstance);
+	}
+
+	private static TourInstanceId toTourInstanceId(final I_M_Tour_Instance tourInstance)
+	{
+		return TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID());
+	}
+
+	private static ImmutableSet<TourInstanceId> toTourInstanceIds(final List<I_M_Tour_Instance> tourInstances)
+	{
+		return tourInstances.stream().map(CTTourInstanceRepository::toTourInstanceId).collect(ImmutableSet.toImmutableSet());
 	}
 }

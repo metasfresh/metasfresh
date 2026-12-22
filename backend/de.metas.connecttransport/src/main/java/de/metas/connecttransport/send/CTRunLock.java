@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSortedSet;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Component;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -75,19 +77,13 @@ public class CTRunLock
 
 	private Set<TourInstanceId> getTourInstanceIds(final Collection<I_M_Delivery_Planning> plannings)
 	{
-		final Set<TourInstanceId> result = new HashSet<>();
-		final Set<CTRun> seenRuns = new HashSet<>();
-		for (final I_M_Delivery_Planning planning : plannings)
-		{
-			final CTRun run = CTRun.ofPlanningOrNull(planning);
-			if (run == null || !seenRuns.add(run))
-			{
-				continue;
-			}
-
-			tourInstanceRepository.getByRun(run)
-					.forEach(tourInstance -> result.add(TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID())));
-		}
-		return result;
+		final ImmutableSet<CTRun> runs = plannings.stream()
+				.map(CTRun::ofPlanningOrNull)
+				.filter(Objects::nonNull)
+				.collect(ImmutableSet.toImmutableSet());
+		return tourInstanceRepository.getByRuns(runs)
+				.stream()
+				.map(tourInstance -> TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID()))
+				.collect(ImmutableSet.toImmutableSet());
 	}
 }

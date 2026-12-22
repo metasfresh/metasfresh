@@ -1,4 +1,4 @@
--- IDs allocated from idserver.metas.de (central ID server): AD_MigrationScript 584215 (file prefix) /*From ID Server*/
+-- IDs allocated from idserver.metas.de (central ID server): AD_MigrationScript 5842150 (file prefix) /*From ID Server*/
 -- Connect-Transport: the tour instance of a run carries the run's real delivery date, no longer the run date.
 -- Repairs dev / test databases where the run's tour instance still carries the run date. The run of an instance is the one of its earliest
 -- CT_Send (lowest CT_Send_ID), the rule of CTTourInstanceRepository#getRunOfTourInstance. Matches no row on a database without

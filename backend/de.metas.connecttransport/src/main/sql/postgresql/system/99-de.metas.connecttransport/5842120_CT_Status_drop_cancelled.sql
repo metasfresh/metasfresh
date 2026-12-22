@@ -1,4 +1,4 @@
--- IDs allocated from idserver.metas.de (central ID server): AD_MigrationScript 584212 (file prefix)
+-- IDs allocated from idserver.metas.de (central ID server): AD_MigrationScript 5842120 (file prefix)
 -- Connect-Transport: drop the unused value C (cancelled) of the "CT Delivery Planning Status" list. Nothing writes it.
 
 SELECT backup_table('m_delivery_planning', '_ct_status_c');
