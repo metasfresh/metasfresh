@@ -66,9 +66,9 @@ import java.util.function.Function;
 
 /**
  * Loads the master data Connect-Transport needs (records of core tables, with their Connect-Transport columns) with one query per table
- * instead of one per row. It owns no table: records are read through their owners' DAOs and repositories. Warehouses, product categories,
- * countries and shippers are read by id in the current transaction and including inactive records. The depot time windows come from
- * {@link CTDepotTimeWindowRepository}.
+ * instead of one per row. It owns no table: records are read through their owners' DAOs and repositories. The {@code get…ByIds} methods for
+ * warehouses, product categories, countries and shippers read in the current transaction and include inactive records. The depot time windows
+ * come from {@link CTDepotTimeWindowRepository}.
  */
 @Service
 @RequiredArgsConstructor

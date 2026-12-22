@@ -26,9 +26,9 @@ package de.metas.location;
  */
 
 import java.util.List;
-import java.util.Set;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 
 import lombok.NonNull;
 import org.compiere.model.I_C_Country;
