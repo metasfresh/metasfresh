@@ -12,6 +12,8 @@ import org.compiere.model.I_C_DocType;
 import org.compiere.model.X_C_DocType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.annotation.Nullable;
 
@@ -66,6 +68,51 @@ class EDIDocumentBL_updateEdiExportStatus_Invoice_Test
 		ediDocumentBL.updateEdiExportStatus(invoice);
 
 		assertThat(invoice.getEDI_ExportStatus()).isEqualTo(EDIExportStatus.DontSend.getCode());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void invoiceWithoutBPartner_isDontSend(final boolean isSOTrx)
+	{
+		final I_C_Invoice invoice = completedSalesInvoice(docType(DocBaseType.SalesInvoice, null));
+		invoice.setIsSOTrx(isSOTrx);
+		invoice.setDocStatus(DocStatus.Drafted.getCode());
+		invoice.setEDI_ExportStatus(EDIExportStatus.Pending.getCode());
+		invoice.setC_BPartner_ID(0);
+		invoice.setC_BPartner_Location_ID(0);
+
+		ediDocumentBL.updateEdiExportStatus(invoice);
+
+		assertThat(invoice.getEDI_ExportStatus()).isEqualTo(EDIExportStatus.DontSend.getCode());
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void invoiceWithoutBPartnerLocation_isDontSend(final boolean isSOTrx)
+	{
+		final I_C_Invoice invoice = completedSalesInvoice(docType(DocBaseType.SalesInvoice, null));
+		invoice.setIsSOTrx(isSOTrx);
+		invoice.setDocStatus(DocStatus.Drafted.getCode());
+		invoice.setC_BPartner_Location_ID(0);
+
+		ediDocumentBL.updateEdiExportStatus(invoice);
+
+		assertThat(invoice.getEDI_ExportStatus()).isEqualTo(EDIExportStatus.DontSend.getCode());
+	}
+
+	@Test
+	void salesInvoice_bpartnerClearedAndSetAgain_isNotDontSend()
+	{
+		final I_C_Invoice invoice = completedSalesInvoice(docType(DocBaseType.SalesInvoice, null));
+		invoice.setC_BPartner_ID(0);
+		invoice.setC_BPartner_Location_ID(0);
+		ediDocumentBL.updateEdiExportStatus(invoice);
+
+		invoice.setC_BPartner_ID(ediInvoicRecipientLocation.getC_BPartner_ID());
+		invoice.setC_BPartner_Location_ID(ediInvoicRecipientLocation.getC_BPartner_Location_ID());
+		ediDocumentBL.updateEdiExportStatus(invoice);
+
+		assertThat(invoice.getEDI_ExportStatus()).isNotEqualTo(EDIExportStatus.DontSend.getCode());
 	}
 
 	private I_C_DocType docType(@SuppressWarnings("SameParameterValue") final DocBaseType docBaseType, @Nullable final String docSubType)
