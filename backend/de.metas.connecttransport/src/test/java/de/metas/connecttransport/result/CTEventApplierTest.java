@@ -82,6 +82,7 @@ public class CTEventApplierTest
 	private CTNotifier notifier;
 	private CTEventApplierImpl applier;
 	private CTShipmentAttachmentService shipmentAttachmentService;
+	private CTPickingStartedChecker pickingStartedChecker;
 
 	@BeforeEach
 	public void init()
@@ -95,6 +96,7 @@ public class CTEventApplierTest
 		final AttachmentEntryService attachmentService = AttachmentEntryService.createInstanceForUnitTesting();
 		final CTPodAttachments podAttachments = new CTPodAttachments(attachmentService);
 		shipmentAttachmentService = Mockito.spy(new CTShipmentAttachmentService(attachmentService, podAttachments, planningRepository, runLock, new CTIssueReporter()));
+		pickingStartedChecker = Mockito.spy(new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()));
 		applier = new CTEventApplierImpl(
 				planningRepository,
 				reEntryService,
@@ -106,7 +108,7 @@ public class CTEventApplierTest
 				podAttachments,
 				new CTIssueReporter(),
 				shipmentAttachmentService,
-				new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()),
+				pickingStartedChecker,
 				new CTSendRepository());
 	}
 
@@ -743,6 +745,21 @@ public class CTEventApplierTest
 			applier.apply(tourCancelled(KEY_1, "Z"));
 
 			verify(notifier, times(1)).notifyAfterPickingStarted(ArgumentMatchers.eq("SO-1"), ArgumentMatchers.eq(CTLateChange.CANCELLED), any());
+		}
+
+		/** The picking check is one batch query for all plannings of the stop, not one per planning. */
+		@Test
+		public void cancelOfAStopWithManyPlannings_checksPickingInOneQuery()
+		{
+			pickingStarted(sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_P));
+			sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-2"), X_M_Delivery_Planning.CT_STATUS_P);
+			sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-3"), X_M_Delivery_Planning.CT_STATUS_P);
+
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+
+			verify(pickingStartedChecker, times(1)).getScheduleIdsInPicking(any());
+			verify(notifier, times(1)).notifyAfterPickingStarted(any(), any(), any());
+			verify(notifier).notifyAfterPickingStarted(ArgumentMatchers.eq("SO-1"), ArgumentMatchers.eq(CTLateChange.CANCELLED), any());
 		}
 
 		@Test

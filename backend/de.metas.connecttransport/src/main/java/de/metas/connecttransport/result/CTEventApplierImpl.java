@@ -1,6 +1,7 @@
 package de.metas.connecttransport.result;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.model.I_CT_PendingResult;
 import de.metas.connecttransport.model.I_CT_Tour;
@@ -804,11 +805,16 @@ public class CTEventApplierImpl implements CTEventApplier
 
 	private void notifyAfterPickingStarted(final List<I_M_Delivery_Planning> plannings, final String stopKey, final CTLateChange change, final String detail)
 	{
+		// one query for all plannings of the stop
+		final Set<ShipmentScheduleId> scheduleIdsInPicking = pickingStartedChecker.getScheduleIdsInPicking(plannings.stream()
+				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
+				.filter(Objects::nonNull)
+				.collect(ImmutableSet.toImmutableSet()));
 		final TreeSet<String> orderNos = new TreeSet<>();
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
 			final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID());
-			if (scheduleId != null && pickingStartedChecker.isPickingStarted(scheduleId))
+			if (scheduleId != null && scheduleIdsInPicking.contains(scheduleId))
 			{
 				orderNos.add(getOrderNo(planning, stopKey));
 			}

@@ -25,9 +25,4 @@ public class CTPickingStartedChecker
 	{
 		return pickingJobRepository.retrieveScheduleIdsWithPickingJobLine(scheduleIds);
 	}
-
-	public boolean isPickingStarted(@NonNull final ShipmentScheduleId scheduleId)
-	{
-		return !getScheduleIdsInPicking(ImmutableSet.of(scheduleId)).isEmpty();
-	}
 }
