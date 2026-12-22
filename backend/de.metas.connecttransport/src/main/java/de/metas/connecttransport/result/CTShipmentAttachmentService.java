@@ -1,5 +1,6 @@
 package de.metas.connecttransport.result;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableListMultimap;
 import com.google.common.collect.ImmutableMap;
@@ -30,8 +31,8 @@ import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.adempiere.ad.trx.api.DeadlockRetryPolicy;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.ad.trx.api.ITrxSavepoint;
@@ -40,6 +41,7 @@ import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.I_M_InOut;
 import org.compiere.model.I_M_InOutLine;
 import org.compiere.util.TimeUtil;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -76,7 +78,6 @@ import java.util.stream.Collectors;
  * Callers hold the lock of the run of the plannings ({@link CTRunLock}), except {@link #linkToCompletedShipment} which takes it.
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class CTShipmentAttachmentService
 {
@@ -100,6 +101,35 @@ public class CTShipmentAttachmentService
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final CTIssueReporter issueReporter;
+	@NonNull private final DeadlockRetryPolicy deadlockRetryPolicy;
+
+	@Autowired
+	public CTShipmentAttachmentService(
+			@NonNull final AttachmentEntryService attachmentEntryService,
+			@NonNull final CTPodAttachments stopAttachments,
+			@NonNull final CTDeliveryPlanningRepository planningRepository,
+			@NonNull final CTRunLock runLock,
+			@NonNull final CTIssueReporter issueReporter)
+	{
+		this(attachmentEntryService, stopAttachments, planningRepository, runLock, issueReporter, DeadlockRetryPolicy.DEFAULT);
+	}
+
+	@VisibleForTesting
+	public CTShipmentAttachmentService(
+			@NonNull final AttachmentEntryService attachmentEntryService,
+			@NonNull final CTPodAttachments stopAttachments,
+			@NonNull final CTDeliveryPlanningRepository planningRepository,
+			@NonNull final CTRunLock runLock,
+			@NonNull final CTIssueReporter issueReporter,
+			@NonNull final DeadlockRetryPolicy deadlockRetryPolicy)
+	{
+		this.attachmentEntryService = attachmentEntryService;
+		this.stopAttachments = stopAttachments;
+		this.planningRepository = planningRepository;
+		this.runLock = runLock;
+		this.issueReporter = issueReporter;
+		this.deadlockRetryPolicy = deadlockRetryPolicy;
+	}
 
 	/** Links the youngest proof of delivery of the plannings to the shipments of the stop. */
 	public void linkPodToShipments(@NonNull final Collection<I_M_Delivery_Planning> plannings, @NonNull final String stopKey)
@@ -209,27 +239,31 @@ public class CTShipmentAttachmentService
 
 	/**
 	 * Links the proof of delivery and the delivery note of the stops the shipment belongs to (their plannings carry the stop key) to the shipment. Takes the
-	 * lock of the stops' runs, in a transaction of its own.
+	 * lock of the stops' runs, in a transaction of its own; repeated as a whole on a DB deadlock (the stops can be of several runs). The caller must not
+	 * hold row locks.
 	 *
 	 * @throws RuntimeException if the entries cannot be linked: the caller decides what to do (this is no best-effort step)
 	 */
 	public void linkToCompletedShipment(@NonNull final InOutId shipmentId)
 	{
-		trxManager.runInNewTrx(() -> {
-			final I_M_InOut shipment = inOutDAO.getById(shipmentId);
-			final List<I_M_Delivery_Planning> plannings = runLock.readUnderRunLocks(() -> getStopPlanningsOfShipment(shipment), Function.identity());
-			final Map<String, List<I_M_Delivery_Planning>> planningsByStop = plannings.stream()
-					.collect(Collectors.groupingBy(planning -> CTPendingResultRepository.normalize(planning.getCT_StopKey()), LinkedHashMap::new, Collectors.toList()));
-			planningsByStop.forEach((stopKey, stopPlannings) -> {
-				for (final String docKind : ImmutableList.of(CTPodAttachments.DOC_POD, CTPodAttachments.DOC_NOTE))
+		deadlockRetryPolicy.run(() -> trxManager.runInNewTrx(() -> linkToCompletedShipmentInTrx(shipmentId)), shipmentId);
+	}
+
+	private void linkToCompletedShipmentInTrx(@NonNull final InOutId shipmentId)
+	{
+		final I_M_InOut shipment = inOutDAO.getById(shipmentId);
+		final List<I_M_Delivery_Planning> plannings = runLock.readUnderRunLocks(() -> getStopPlanningsOfShipment(shipment), Function.identity());
+		final Map<String, List<I_M_Delivery_Planning>> planningsByStop = plannings.stream()
+				.collect(Collectors.groupingBy(planning -> CTPendingResultRepository.normalize(planning.getCT_StopKey()), LinkedHashMap::new, Collectors.toList()));
+		planningsByStop.forEach((stopKey, stopPlannings) -> {
+			for (final String docKind : ImmutableList.of(CTPodAttachments.DOC_POD, CTPodAttachments.DOC_NOTE))
+			{
+				final AttachmentEntry entry = stopAttachments.getYoungestEntry(stopPlannings, stopKey, docKind).orElse(null);
+				if (entry != null)
 				{
-					final AttachmentEntry entry = stopAttachments.getYoungestEntry(stopPlannings, stopKey, docKind).orElse(null);
-					if (entry != null)
-					{
-						keepOnly(ImmutableList.of(shipment), stopKey, docKind, entry);
-					}
+					keepOnly(ImmutableList.of(shipment), stopKey, docKind, entry);
 				}
-			});
+			}
 		});
 	}
 
