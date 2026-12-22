@@ -107,6 +107,8 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class ReceiveAsIssuedCoProductReceiver
 {
+	private static final int SCALING_PRECISION = 12;
+
 	private static final Logger logger = LogManager.getLogger(ReceiveAsIssuedCoProductReceiver.class);
 
 	@NonNull private final IPPOrderBOMBL ppOrderBOMBL;
@@ -343,6 +345,8 @@ public class ReceiveAsIssuedCoProductReceiver
 				.filter(Objects::nonNull)
 				.collect(ImmutableSet.toImmutableSet());
 		final SnapshotWeights weights = retrieveSnapshotWeights(snapshotIds, huIds);
+		final ImmutableSet<HuId> weightedHuIdsWithoutRecord = retrieveWeightedHuIdsWithoutRecord(
+				issueCostCollectors, catchUomIdByCostCollectorId.keySet(), huIdsByCostCollector, weights);
 		final List<I_M_HU_Storage_Snapshot> storages = huSnapshotDAO.retrieveHUStorageSnapshots(snapshotIds, huIds);
 
 		final Map<PPCostCollectorId, I_PP_Order_Qty> issuedQtyByCostCollectorId = new HashMap<>();
@@ -366,7 +370,7 @@ public class ReceiveAsIssuedCoProductReceiver
 			}
 
 			final ImmutableSet<HuId> costCollectorHuIds = huIdsByCostCollector.get(TableRecordReference.of(I_PP_Cost_Collector.Table_Name, costCollectorId));
-			final Quantity totalWeightNet = sumWeightNet(costCollector, costCollectorHuIds, weights, catchUomId);
+			final Quantity totalWeightNet = sumWeightNet(costCollector, costCollectorHuIds, weights, weightedHuIdsWithoutRecord, catchUomId);
 			if (totalWeightNet != null)
 			{
 				result.put(costCollectorId, scaleToIssuedQty(totalWeightNet, costCollector, costCollectorHuIds, storages, issuedQtyByCostCollectorId.get(costCollectorId)));
@@ -420,6 +424,45 @@ public class ReceiveAsIssuedCoProductReceiver
 	}
 
 	/**
+	 * Reads, once for all of them, the HUs for which the snapshot of their issue has no {@code WeightNet} record.
+	 *
+	 * @return those of them that have a {@code WeightNet} attribute, i.e. whose snapshot should have a record
+	 */
+	private ImmutableSet<HuId> retrieveWeightedHuIdsWithoutRecord(
+			@NonNull final List<I_PP_Cost_Collector> issueCostCollectors,
+			@NonNull final Set<PPCostCollectorId> catchWeightCostCollectorIds,
+			@NonNull final ImmutableSetMultimap<TableRecordReference, HuId> huIdsByCostCollector,
+			@NonNull final SnapshotWeights weights)
+	{
+		final Set<HuId> huIdsWithoutRecord = new HashSet<>();
+		for (final I_PP_Cost_Collector costCollector : issueCostCollectors)
+		{
+			final PPCostCollectorId costCollectorId = PPCostCollectorId.ofRepoId(costCollector.getPP_Cost_Collector_ID());
+			final String snapshotId = extractSnapshotId(costCollector);
+			if (snapshotId == null || !catchWeightCostCollectorIds.contains(costCollectorId))
+			{
+				continue;
+			}
+			for (final HuId huId : huIdsByCostCollector.get(TableRecordReference.of(I_PP_Cost_Collector.Table_Name, costCollectorId)))
+			{
+				if (!weights.getRecorded().contains(SnapshotHu.of(snapshotId, huId)))
+				{
+					huIdsWithoutRecord.add(huId);
+				}
+			}
+		}
+		if (huIdsWithoutRecord.isEmpty())
+		{
+			return ImmutableSet.of();
+		}
+
+		return huAttributesDAO.retrieveAllAttributesNoCache(huIdsWithoutRecord).stream()
+				.filter(huAttribute -> AttributeId.equals(AttributeId.ofRepoId(huAttribute.getM_Attribute_ID()), weights.getWeightNetAttributeId()))
+				.map(huAttribute -> HuId.ofRepoId(huAttribute.getM_HU_ID()))
+				.collect(ImmutableSet.toImmutableSet());
+	}
+
+	/**
 	 * @return sum of the HUs' {@code WeightNet} at the issue in the given UOM, or {@code null} if there is no HU or any of them had no positive {@code WeightNet}
 	 */
 	@Nullable
@@ -427,6 +470,7 @@ public class ReceiveAsIssuedCoProductReceiver
 			@NonNull final I_PP_Cost_Collector costCollector,
 			@NonNull final Collection<HuId> huIds,
 			@NonNull final SnapshotWeights weights,
+			@NonNull final Set<HuId> weightedHuIdsWithoutRecord,
 			@NonNull final UomId uomId)
 	{
 		if (huIds.isEmpty())
@@ -448,7 +492,7 @@ public class ReceiveAsIssuedCoProductReceiver
 			final Quantity weightNet = weights.getPositive().get(key);
 			if (weightNet == null)
 			{
-				if (!weights.getRecorded().contains(key) && hasWeightNetAttribute(huId, weights.getWeightNetAttributeId()))
+				if (weightedHuIdsWithoutRecord.contains(huId) && !weights.getRecorded().contains(key))
 				{
 					throw newSnapshotIncompleteException("The HU snapshot has no WeightNet", costCollector, huId);
 				}
@@ -493,16 +537,11 @@ public class ReceiveAsIssuedCoProductReceiver
 			throw newSnapshotIncompleteException("The HU snapshot has no quantity", costCollector, huIds.iterator().next());
 		}
 
+		// not rounded to the UOM precision: that would add up over the issues; the quantity to receive is rounded once, at the end
 		final BigDecimal weightNet = totalWeightNet.toBigDecimal()
 				.multiply(issuedQty.getQty())
-				.divide(huQty.toBigDecimal(), uomDAO.getStandardPrecision(totalWeightNet.getUomId()).toInt(), RoundingMode.HALF_UP);
+				.divide(huQty.toBigDecimal(), SCALING_PRECISION, RoundingMode.HALF_UP);
 		return Quantitys.of(weightNet, totalWeightNet.getUomId());
-	}
-
-	private boolean hasWeightNetAttribute(@NonNull final HuId huId, @NonNull final AttributeId weightNetAttributeId)
-	{
-		return huAttributesDAO.retrieveAllAttributesNoCache(ImmutableSet.of(huId)).stream()
-				.anyMatch(huAttribute -> AttributeId.equals(AttributeId.ofRepoId(huAttribute.getM_Attribute_ID()), weightNetAttributeId));
 	}
 
 	private static AdempiereException newSnapshotIncompleteException(

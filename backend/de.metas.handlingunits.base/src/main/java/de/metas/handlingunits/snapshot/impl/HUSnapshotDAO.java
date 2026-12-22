@@ -42,6 +42,8 @@ import de.metas.handlingunits.snapshot.ISnapshotRestorer;
 
 public class HUSnapshotDAO implements IHUSnapshotDAO
 {
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
+
 	private final String createSnapshotId()
 	{
 		return UUID.randomUUID().toString();
@@ -77,7 +79,7 @@ public class HUSnapshotDAO implements IHUSnapshotDAO
 			return ImmutableList.of();
 		}
 
-		return Services.get(IQueryBL.class)
+		return queryBL
 				.createQueryBuilder(I_M_HU_Attribute_Snapshot.class)
 				.addInArrayFilter(I_M_HU_Attribute_Snapshot.COLUMNNAME_Snapshot_UUID, snapshotIds)
 				.addInArrayFilter(I_M_HU_Attribute_Snapshot.COLUMNNAME_M_HU_ID, huIds)
@@ -96,7 +98,7 @@ public class HUSnapshotDAO implements IHUSnapshotDAO
 			return ImmutableList.of();
 		}
 
-		return Services.get(IQueryBL.class)
+		return queryBL
 				.createQueryBuilder(I_M_HU_Storage_Snapshot.class)
 				.addInArrayFilter(I_M_HU_Storage_Snapshot.COLUMNNAME_Snapshot_UUID, snapshotIds)
 				.addInArrayFilter(I_M_HU_Storage_Snapshot.COLUMNNAME_M_HU_ID, huIds)

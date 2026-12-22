@@ -32,6 +32,9 @@ const createMasterdata = async ({ productWeightKg } = {}) => {
         request: {
             login: { user: { language: "en_US" } },
             mobileConfig: {},
+            // the jobs list is capped by the launchers limit and sorted by DocumentNo; the orders of the sibling specs that
+            // share the one E2E DB would crowd this spec's order out of the list
+            sysconfigs: { 'WorkflowRestAPIService.LaunchersLimit': '10000' },
             warehouses: { "wh": {} },
             products: {
                 "COMP_CW": {
