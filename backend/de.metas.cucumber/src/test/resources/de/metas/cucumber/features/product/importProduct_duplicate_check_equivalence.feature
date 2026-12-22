@@ -3,12 +3,12 @@
 Feature: Product import - the duplicate checks flag the rows that the correlated checks flag
   The "not unique" checks (search key, UPC, vendor product number) compare the not yet imported staging rows of one client per organization.
   The staging rows of this feature are inserted directly, so that every column that takes part in a check can be set.
+  The organizations are new in each run, so no other staging row can be a duplicate of a row of this feature.
 
   Background:
     Given infrastructure and metasfresh are running
     And the existing user with login 'metasfresh' receives a random a API token for the existing role with name 'WebUI'
     And metasfresh has date and time 2022-05-17T13:30:13+01:00[Europe/Berlin]
-    And all I_Product staging records are deleted
     And metasfresh contains AD_Org:
       | AD_Org_ID.Identifier | Name        |
       | org_1                | ImportOrg 1 |

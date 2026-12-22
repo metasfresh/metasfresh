@@ -33,6 +33,7 @@ import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.ValueAndName;
 import de.metas.cucumber.stepdefs.attribute.M_AttributeSetInstance_StepDefData;
+import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.cucumber.stepdefs.discountschema.M_DiscountSchema_StepDefData;
 import de.metas.cucumber.stepdefs.hu.M_HU_PI_Item_Product_StepDefData;
 import de.metas.cucumber.stepdefs.org.AD_Org_StepDefData;
@@ -69,7 +70,6 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
-import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.mm.attributes.AttributeSetInstanceId;
 import org.adempiere.mm.attributes.keys.AttributesKeys;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -82,7 +82,6 @@ import org.compiere.model.I_M_PriceList_Version;
 import org.compiere.model.I_M_PricingSystem;
 import org.compiere.model.I_M_Product;
 import org.compiere.model.I_M_ProductPrice;
-import org.compiere.util.DB;
 import org.compiere.util.Env;
 
 import java.math.BigDecimal;
@@ -122,6 +121,7 @@ public class M_PriceList_StepDef
 	@NonNull private final AD_Org_StepDefData orgTable;
 	@NonNull private final M_DiscountSchema_StepDefData discountSchemaTable;
 	@NonNull private final C_TaxCategory_StepDef taxCategoryStepDef;
+	@NonNull private final TestContext restTestContext;
 
 	/**
 	 * Summary text of the last "apply to derivative price lists" process run in this scenario
@@ -283,8 +283,8 @@ public class M_PriceList_StepDef
 
 	/**
 	 * Optional column {@code M_PriceList_Version_Name} sets the version's name (the column name of {@code I_Product},
-	 * which refers to it); other versions of the client with that name are deactivated, see
-	 * {@link #deactivateOtherVersionsWithName}. Without it the name stays as it is (the {@code Name} column is not read).
+	 * which refers to it); {@code @name@} tokens are replaced by the REST context variable of that name. The product import takes the oldest active
+	 * version with the name, so give it a name that is unique per run. Without the column the name stays as it is (the {@code Name} column is not read).
 	 */
 	@And("metasfresh contains M_PriceList_Versions")
 	public void add_M_PriceListVersion(@NonNull final DataTable dataTable)
@@ -573,7 +573,7 @@ public class M_PriceList_StepDef
 		m_priceList_Version.setM_PriceList_ID(priceList.getM_PriceList_ID());
 		m_priceList_Version.setDescription(description);
 		m_priceList_Version.setValidFrom(Timestamp.from(validFrom.toInstant()));
-		final String name = row.getAsOptionalString(COLUMN_VERSION_NAME).orElse(null);
+		final String name = row.getAsOptionalString(COLUMN_VERSION_NAME).map(restTestContext::resolveVariables).orElse(null);
 
 		saveRecord(m_priceList_Version);
 		if (name != null)
@@ -581,21 +581,8 @@ public class M_PriceList_StepDef
 			// a second save: the first one derives the name from the price list and the valid-from date (interceptor M_PriceList_Version.updatePLVName)
 			m_priceList_Version.setName(name);
 			saveRecord(m_priceList_Version);
-			deactivateOtherVersionsWithName(name, m_priceList_Version.getM_PriceList_Version_ID());
 		}
 		row.getAsIdentifier().putOrReplace(priceListVersionTable, m_priceList_Version);
-	}
-
-	/**
-	 * The product import resolves the version of a staging row by its name and takes the oldest active one,
-	 * so a same-named version left behind by an earlier test run would shadow the one of this run.
-	 */
-	private static void deactivateOtherVersionsWithName(@NonNull final String name, final int keepPriceListVersionId)
-	{
-		DB.executeUpdateAndThrowExceptionOnFail(
-				"UPDATE M_PriceList_Version SET IsActive='N' WHERE Name=? AND AD_Client_ID=? AND IsActive='Y' AND M_PriceList_Version_ID<>?",
-				new Object[] { name, StepDefConstants.CLIENT_ID.getRepoId(), keepPriceListVersionId },
-				ITrx.TRXNAME_None);
 	}
 
 	@And("metasfresh contains M_ProductPrices")

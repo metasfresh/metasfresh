@@ -10,11 +10,12 @@ Feature: Data import in background - REST upload of products in batches, invento
     Given infrastructure and metasfresh are running
     And the existing user with login 'metasfresh' receives a random a API token for the existing role with name 'WebUI'
     And metasfresh has date and time 2026-12-17T10:00:00+01:00[Europe/Berlin]
-    And all I_Product staging records are deleted
-    And no M_Product of the REST background import scenarios exists
-    And AD_Note table is reset
+    And no open I_Product staging record exists
+    And REST context variable 'run' is set to a unique key
     And temporarily set sys config int value 3 for sys config "Import.BatchSize"
 
+  # The values are unique per run (@run@); the comments leave that part out, e.g. IMP_RB_01 is IMP_RB_@run@_01.
+  #
   # Batch derivation:
   # The upload hands the import to one work package, as for any table. There the product import validates every row
   # once and schedules the first batch (work package 1); the row with the unknown UOM fails the validation, is flagged
@@ -35,27 +36,27 @@ Feature: Data import in background - REST upload of products in batches, invento
     And C_DataImport config "RestBgProd" using AD_ImpFormat "RestBgProd"
     When the following CSV is imported in background via data import config "RestBgProd":
       """
-      IMP_RB_01,IMP Rest Background 01,Standard,PCE
-      IMP_RB_02,IMP Rest Background 02,Standard,PCE
-      IMP_RB_BAD,IMP Rest Background Bad,Standard,NOUOM
-      IMP_RB_03,IMP Rest Background 03,Standard,PCE
-      IMP_RB_04,IMP Rest Background 04,Standard,PCE
-      IMP_RB_05,IMP Rest Background 05,Standard,PCE
-      IMP_RB_06,IMP Rest Background 06,Standard,PCE
-      IMP_RB_07,IMP Rest Background 07,Standard,PCE
+      IMP_RB_@run@_01,IMP Rest Background 01,Standard,PCE
+      IMP_RB_@run@_02,IMP Rest Background 02,Standard,PCE
+      IMP_RB_@run@_BAD,IMP Rest Background Bad,Standard,NOUOM
+      IMP_RB_@run@_03,IMP Rest Background 03,Standard,PCE
+      IMP_RB_@run@_04,IMP Rest Background 04,Standard,PCE
+      IMP_RB_@run@_05,IMP Rest Background 05,Standard,PCE
+      IMP_RB_@run@_06,IMP Rest Background 06,Standard,PCE
+      IMP_RB_@run@_07,IMP Rest Background 07,Standard,PCE
       """
     Then the last import run used 5 import work packages
     And the last background upload inserted all lines and scheduled the import
     And load imported I_Product records by Value:
-      | Identifier | Value      |
-      | RB01       | IMP_RB_01  |
-      | RB02       | IMP_RB_02  |
-      | RB03       | IMP_RB_03  |
-      | RB04       | IMP_RB_04  |
-      | RB05       | IMP_RB_05  |
-      | RB06       | IMP_RB_06  |
-      | RB07       | IMP_RB_07  |
-      | RBBAD      | IMP_RB_BAD |
+      | Identifier | Value            |
+      | RB01       | IMP_RB_@run@_01  |
+      | RB02       | IMP_RB_@run@_02  |
+      | RB03       | IMP_RB_@run@_03  |
+      | RB04       | IMP_RB_@run@_04  |
+      | RB05       | IMP_RB_@run@_05  |
+      | RB06       | IMP_RB_@run@_06  |
+      | RB07       | IMP_RB_@run@_07  |
+      | RBBAD      | IMP_RB_@run@_BAD |
     And validate I_Product:
       | Identifier | I_IsImported |
       | RB01       | Y            |

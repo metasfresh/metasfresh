@@ -5,20 +5,23 @@ import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
+import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.impexp.processing.ImportRecordsSelection;
 import de.metas.process.AdProcessId;
 import de.metas.process.IADProcessDAO;
 import de.metas.process.ProcessInfo;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
+import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import lombok.NonNull;
+import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.trx.api.ITrx;
-import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
+import org.compiere.model.IQuery;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_I_BPartner;
 import org.compiere.process.ImportBPartner;
@@ -26,9 +29,11 @@ import org.compiere.util.DB;
 
 import java.math.BigDecimal;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.*;
@@ -42,50 +47,29 @@ public class I_BPartner_Import_StepDef
 	private final I_BPartner_Import_StepDefData iBPartnerTable;
 	private final C_BPartner_StepDefData bPartnerTable;
 	private final ImportRun_StepDef importRun;
+	private final TestContext restTestContext;
 	private final IADProcessDAO adProcessDAO = Services.get(IADProcessDAO.class);
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	private final Set<Integer> createdIBPartnerIds = new HashSet<>();
 
 	public I_BPartner_Import_StepDef(
 			@NonNull final I_BPartner_Import_StepDefData iBPartnerTable,
 			@NonNull final C_BPartner_StepDefData bPartnerTable,
-			@NonNull final ImportRun_StepDef importRun)
+			@NonNull final ImportRun_StepDef importRun,
+			@NonNull final TestContext restTestContext)
 	{
 		this.iBPartnerTable = iBPartnerTable;
 		this.bPartnerTable = bPartnerTable;
 		this.importRun = importRun;
+		this.restTestContext = restTestContext;
 	}
 
-	/**
-	 * Deletes all I_BPartner staging records of the test client, so that a run of the real import process
-	 * (which takes every open row of the client) sees only the rows of the scenario.
-	 */
-	@Given("all I_BPartner staging records are deleted")
-	public void all_I_BPartner_staging_records_are_deleted()
+	/** Removes the rows of this scenario that are not imported, also after a failure: the next start of the import would take them, too. */
+	@After
+	public void deleteOpenIBPartners()
 	{
-		DB.executeUpdateAndThrowExceptionOnFail(
-				"DELETE FROM I_BPartner WHERE AD_Client_ID=" + StepDefConstants.CLIENT_ID.getRepoId(),
-				ITrx.TRXNAME_None);
-	}
-
-	/**
-	 * Neutralises C_BPartner records of the test client left over from earlier runs whose Value starts with the given prefix,
-	 * so that a re-run of a scenario on the same database creates its partners again.
-	 * <p>
-	 * Deactivating alone is not enough: the import matches only active partners, but the unique index on
-	 * (Value, AD_Client_ID, AD_Org_ID) ignores IsActive, so a new partner with the old value would fail with a duplicate key.
-	 * Therefore the leftovers are deactivated and their Value is renamed (to {@code zz_old_<C_BPartner_ID>_<Value>}, which no longer
-	 * matches the prefix, so the step is idempotent). Only test values (prefix {@code IMP_}) are allowed.
-	 */
-	@Given("no C_BPartner with a value starting with {string} exists")
-	public void no_C_BPartner_with_a_value_starting_with_exists(@NonNull final String valuePrefix)
-	{
-		if (!valuePrefix.startsWith("IMP_"))
-		{
-			throw new AdempiereException("Only test values starting with IMP_ may be neutralised, but got: " + valuePrefix);
-		}
-		DB.executeUpdateAndThrowExceptionOnFail(
-				"UPDATE C_BPartner SET IsActive='N', Value='zz_old_' || C_BPartner_ID || '_' || Value WHERE AD_Client_ID=? AND Value LIKE ?",
-				new Object[] { StepDefConstants.CLIENT_ID.getRepoId(), valuePrefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" },
-				ITrx.TRXNAME_None);
+		ImportStagingRows.deleteOpenRows(I_I_BPartner.Table_Name, createdIBPartnerIds);
+		createdIBPartnerIds.clear();
 	}
 
 	/**
@@ -94,7 +78,7 @@ public class I_BPartner_Import_StepDef
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>Identifier</b> — (required) alias for cross-step reference<br>
-	 *   <b>BPValue</b> — (optional) BPartner search key to resolve<br>
+	 *   <b>BPValue</b> — (optional) BPartner search key to resolve; {@code @name@} tokens are replaced by the REST context variable of that name<br>
 	 *   <b>IsCustomer</b> — (optional) Customer flag (Y/N), defaults to N<br>
 	 *   <b>IsVendor</b> — (optional) Vendor flag (Y/N), defaults to N<br>
 	 *   <b>Name</b> — (optional) partner name<br>
@@ -114,6 +98,7 @@ public class I_BPartner_Import_StepDef
 			record.setAD_Org_ID(StepDefConstants.ORG_ID.getRepoId());
 
 			row.getAsOptionalString(I_I_BPartner.COLUMNNAME_BPValue)
+					.map(restTestContext::resolveVariables)
 					.ifPresent(record::setBPValue);
 			row.getAsOptionalString(I_I_BPartner.COLUMNNAME_Name)
 					.ifPresent(record::setName);
@@ -125,6 +110,7 @@ public class I_BPartner_Import_StepDef
 
 			record.setI_IsImported(false);
 			InterfaceWrapperHelper.saveRecord(record);
+			createdIBPartnerIds.add(record.getI_BPartner_ID());
 
 			DB.executeUpdateAndSaveErrorOnFail(
 					"UPDATE I_BPartner SET C_BPartner_ID = NULL WHERE I_BPartner_ID = " + record.getI_BPartner_ID(),
@@ -226,13 +212,12 @@ public class I_BPartner_Import_StepDef
 	{
 		final AdProcessId processId = adProcessDAO.retrieveProcessIdByClass(ImportBPartner.class);
 
-		importRun.resetMarks();
-
 		final ProcessInfo.ProcessInfoBuilder builder = ProcessInfo.builder()
 				.setAD_Process_ID(processId.getRepoId())
 				.addParameter("AD_Client_ID", BigDecimal.valueOf(StepDefConstants.CLIENT_ID.getRepoId()));
 		parameters.forEach(builder::addParameter);
 
+		importRun.resetMarks();
 		builder.buildAndPrepareExecution()
 				.executeSync()
 				.getResult();
@@ -282,21 +267,33 @@ public class I_BPartner_Import_StepDef
 			});
 
 			row.getAsOptionalString("I_IsImported").ifPresent(expected -> assertThat(
-					DB.getSQLValueStringEx(ITrx.TRXNAME_None, "SELECT I_IsImported FROM I_BPartner WHERE I_BPartner_ID = ?", iBPartnerId))
+					// read as string: the model getter is a boolean and does not know the value E
+					queryIBPartner(iBPartnerId).first(I_I_BPartner.COLUMNNAME_I_IsImported, String.class))
 					.as("I_BPartner[%s].I_IsImported (I_BPartner_ID=%d)", rowIdentifier, iBPartnerId)
 					.isEqualTo(expected));
 
 			row.getAsOptionalString("I_ErrorMsg_Contains").ifPresent(expected -> assertThat(
-					DB.getSQLValueStringEx(ITrx.TRXNAME_None, "SELECT I_ErrorMsg FROM I_BPartner WHERE I_BPartner_ID = ?", iBPartnerId))
+					queryIBPartner(iBPartnerId).firstOnlyNotNull(I_I_BPartner.class).getI_ErrorMsg())
 					.as("I_BPartner[%s].I_ErrorMsg (I_BPartner_ID=%d)", rowIdentifier, iBPartnerId)
 					.contains(expected));
 
 			row.getAsOptionalInt("C_BPartner_Count").ifPresent(expected -> assertThat(
-					DB.getSQLValueEx(ITrx.TRXNAME_None,
-									 "SELECT COUNT(1) FROM C_BPartner WHERE AD_Client_ID = ? AND IsActive = 'Y' AND Value = (SELECT BPValue FROM I_BPartner WHERE I_BPartner_ID = ?)",
-									 StepDefConstants.CLIENT_ID.getRepoId(), iBPartnerId))
+					queryBL.createQueryBuilderOutOfTrx(I_C_BPartner.class)
+							.addOnlyActiveRecordsFilter()
+							.addEqualsFilter(I_C_BPartner.COLUMNNAME_AD_Client_ID, StepDefConstants.CLIENT_ID)
+							.addEqualsFilter(I_C_BPartner.COLUMNNAME_Value, queryIBPartner(iBPartnerId).firstOnlyNotNull(I_I_BPartner.class).getBPValue())
+							.create()
+							.count())
 					.as("active C_BPartner records with the BPValue of I_BPartner[%s] (I_BPartner_ID=%d), all orgs of the client", rowIdentifier, iBPartnerId)
 					.isEqualTo(expected));
 		});
+	}
+
+	/** Reads the row from the database: the import commits in its own transaction. */
+	private IQuery<I_I_BPartner> queryIBPartner(final int iBPartnerId)
+	{
+		return queryBL.createQueryBuilderOutOfTrx(I_I_BPartner.class)
+				.addEqualsFilter(I_I_BPartner.COLUMNNAME_I_BPartner_ID, iBPartnerId)
+				.create();
 	}
 }

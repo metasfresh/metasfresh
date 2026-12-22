@@ -5,15 +5,17 @@ import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.org.AD_Org_StepDefData;
 import de.metas.product.model.I_M_Product_PlanningSchema;
+import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.adempiere.ad.trx.api.ITrx;
+import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
-import org.compiere.util.DB;
+import org.compiere.model.I_I_Product;
+import org.eevolution.model.I_PP_Product_Planning;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +31,7 @@ public class M_Product_PlanningSchema_StepDef
 	@NonNull private final M_Product_PlanningSchema_StepDefData planningSchemaTable;
 	@NonNull private final I_Product_StepDefData iProductTable;
 	@NonNull private final AD_Org_StepDefData orgTable;
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final List<Integer> createdSchemaIds = new ArrayList<>();
 
 	/**
@@ -63,7 +66,7 @@ public class M_Product_PlanningSchema_StepDef
 	 * Asserts that the product of each imported I_Product row has exactly one active PP_Product_Planning for the product,
 	 * the given schema and the schema's org.
 	 * IsPurchased is not checked: it is not copied from the schema today (out of scope).
-	 * Reads by SQL because the import commits in its own transaction.
+	 * Reads out of transaction because the import commits in its own transaction.
 	 *
 	 * @cucumber.columns
 	 * <b>Identifier</b> — (required) the I_Product row; its M_Product_ID is the imported product<br>
@@ -79,14 +82,22 @@ public class M_Product_PlanningSchema_StepDef
 	{
 		final StepDefDataIdentifier iProductIdentifier = row.getAsIdentifier();
 		final int iProductId = iProductIdentifier.lookupNotNullIn(iProductTable).getI_Product_ID();
-		final int productId = DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COALESCE(M_Product_ID, 0) FROM I_Product WHERE I_Product_ID=?", iProductId);
+		final int productId = queryBL.createQueryBuilderOutOfTrx(I_I_Product.class)
+				.addEqualsFilter(I_I_Product.COLUMNNAME_I_Product_ID, iProductId)
+				.create()
+				.firstOnlyNotNull(I_I_Product.class)
+				.getM_Product_ID();
 		assertThat(productId).as("I_Product[%s].M_Product_ID", iProductIdentifier).isGreaterThan(0);
 
 		final I_M_Product_PlanningSchema schema = row.getAsIdentifier("M_Product_PlanningSchema_Identifier").lookupNotNullIn(planningSchemaTable);
 		final int schemaId = schema.getM_Product_PlanningSchema_ID();
-		final int matchingPlannings = DB.getSQLValueEx(ITrx.TRXNAME_None,
-				"SELECT COUNT(1) FROM PP_Product_Planning WHERE M_Product_ID=? AND M_Product_PlanningSchema_ID=? AND AD_Org_ID=? AND IsActive='Y'",
-				productId, schemaId, schema.getAD_Org_ID());
+		final int matchingPlannings = queryBL.createQueryBuilderOutOfTrx(I_PP_Product_Planning.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_PP_Product_Planning.COLUMNNAME_M_Product_ID, productId)
+				.addEqualsFilter(I_PP_Product_Planning.COLUMNNAME_M_Product_PlanningSchema_ID, schemaId)
+				.addEqualsFilter(I_PP_Product_Planning.COLUMNNAME_AD_Org_ID, schema.getAD_Org_ID())
+				.create()
+				.count();
 		assertThat(matchingPlannings)
 				.as("active PP_Product_Planning rows of M_Product_ID=%s (I_Product[%s]) from M_Product_PlanningSchema_ID=%s with the schema's org",
 					productId, iProductIdentifier, schemaId)
@@ -96,11 +107,18 @@ public class M_Product_PlanningSchema_StepDef
 	@After
 	public void deleteCreatedSchemas()
 	{
-		for (final int schemaId : createdSchemaIds)
+		if (createdSchemaIds.isEmpty())
 		{
-			DB.executeUpdateAndThrowExceptionOnFail("DELETE FROM PP_Product_Planning WHERE M_Product_PlanningSchema_ID=" + schemaId, ITrx.TRXNAME_None);
-			DB.executeUpdateAndThrowExceptionOnFail("DELETE FROM M_Product_PlanningSchema WHERE M_Product_PlanningSchema_ID=" + schemaId, ITrx.TRXNAME_None);
+			return;
 		}
+		queryBL.createQueryBuilderOutOfTrx(I_PP_Product_Planning.class)
+				.addInArrayFilter(I_PP_Product_Planning.COLUMNNAME_M_Product_PlanningSchema_ID, createdSchemaIds)
+				.create()
+				.deleteDirectly();
+		queryBL.createQueryBuilderOutOfTrx(I_M_Product_PlanningSchema.class)
+				.addInArrayFilter(I_M_Product_PlanningSchema.COLUMNNAME_M_Product_PlanningSchema_ID, createdSchemaIds)
+				.create()
+				.deleteDirectly();
 		createdSchemaIds.clear();
 	}
 }

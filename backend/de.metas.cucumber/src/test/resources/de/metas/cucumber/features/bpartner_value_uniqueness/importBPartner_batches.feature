@@ -10,11 +10,12 @@ Feature: Business partner import - one start imports every open row in backgroun
     Given infrastructure and metasfresh are running
     And the existing user with login 'metasfresh' receives a random a API token for the existing role with name 'WebUI'
     And metasfresh has date and time 2026-12-17T10:00:00+01:00[Europe/Berlin]
-    And all I_BPartner staging records are deleted
-    And AD_Note table is reset
-    And no C_BPartner with a value starting with 'IMP_T3' exists
+    And no open I_BPartner staging record exists
+    And REST context variable 'run' is set to a unique key
     And temporarily set sys config int value 3 for sys config "Import.BatchSize"
 
+  # The values are unique per run (@run@), so that no partner of an earlier run is found; they do not change the order of the rows.
+  #
   # Failing rows: BPContactGreeting names a greeting that does not exist. The statement "Flag records with invalid
   # Greeting" of BPartnerImportTableSqlUpdater (the update with the message 'ERR=Invalid Greeting, ',
   # BPartnerImportTableSqlUpdater.java:293) sets I_IsImported='E' for a row with a greeting name and no C_Greeting_ID.
@@ -34,17 +35,17 @@ Feature: Business partner import - one start imports every open row in backgroun
   # Notification: imported 6 (P1-P6), failed 4 (P1F, P3F, P5F, P6F), created 6, updated 0 (no partner existed before).
   Scenario: T3 failed rows do not end the run
     Given metasfresh contains I_BPartner:
-      | Identifier | BPValue    | Name               | IsCustomer | IsVendor | BPContactGreeting    |
-      | P1         | IMP_T3_P1  | IMP_T3 Partner P1  | Y          | N        |                      |
-      | P1F        | IMP_T3_P1F | IMP_T3 Partner P1F | Y          | N        | IMP_NO_SUCH_GREETING |
-      | P2         | IMP_T3_P2  | IMP_T3 Partner P2  | Y          | N        |                      |
-      | P3         | IMP_T3_P3  | IMP_T3 Partner P3  | Y          | N        |                      |
-      | P3F        | IMP_T3_P3F | IMP_T3 Partner P3F | Y          | N        | IMP_NO_SUCH_GREETING |
-      | P4         | IMP_T3_P4  | IMP_T3 Partner P4  | Y          | N        |                      |
-      | P5         | IMP_T3_P5  | IMP_T3 Partner P5  | Y          | N        |                      |
-      | P5F        | IMP_T3_P5F | IMP_T3 Partner P5F | Y          | N        | IMP_NO_SUCH_GREETING |
-      | P6         | IMP_T3_P6  | IMP_T3 Partner P6  | Y          | N        |                      |
-      | P6F        | IMP_T3_P6F | IMP_T3 Partner P6F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | Identifier | BPValue          | Name               | IsCustomer | IsVendor | BPContactGreeting    |
+      | P1         | IMP_T3_@run@_P1  | IMP_T3 Partner P1  | Y          | N        |                      |
+      | P1F        | IMP_T3_@run@_P1F | IMP_T3 Partner P1F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | P2         | IMP_T3_@run@_P2  | IMP_T3 Partner P2  | Y          | N        |                      |
+      | P3         | IMP_T3_@run@_P3  | IMP_T3 Partner P3  | Y          | N        |                      |
+      | P3F        | IMP_T3_@run@_P3F | IMP_T3 Partner P3F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | P4         | IMP_T3_@run@_P4  | IMP_T3 Partner P4  | Y          | N        |                      |
+      | P5         | IMP_T3_@run@_P5  | IMP_T3 Partner P5  | Y          | N        |                      |
+      | P5F        | IMP_T3_@run@_P5F | IMP_T3 Partner P5F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | P6         | IMP_T3_@run@_P6  | IMP_T3 Partner P6  | Y          | N        |                      |
+      | P6F        | IMP_T3_@run@_P6F | IMP_T3 Partner P6F | Y          | N        | IMP_NO_SUCH_GREETING |
     When the ImportBPartner process is invoked and the run has finished
     Then the last import run used 5 import work packages
     And validate I_BPartner:
@@ -72,17 +73,17 @@ Feature: Business partner import - one start imports every open row in backgroun
   # Notification: imported 0, failed 1 (P1F), created 0, updated 0.
   Scenario: T3b validate only ends after one work package
     Given metasfresh contains I_BPartner:
-      | Identifier | BPValue    | Name               | IsCustomer | IsVendor | BPContactGreeting    |
-      | P1         | IMP_T3_P1  | IMP_T3 Partner P1  | Y          | N        |                      |
-      | P1F        | IMP_T3_P1F | IMP_T3 Partner P1F | Y          | N        | IMP_NO_SUCH_GREETING |
-      | P2         | IMP_T3_P2  | IMP_T3 Partner P2  | Y          | N        |                      |
-      | P3         | IMP_T3_P3  | IMP_T3 Partner P3  | Y          | N        |                      |
-      | P3F        | IMP_T3_P3F | IMP_T3 Partner P3F | Y          | N        | IMP_NO_SUCH_GREETING |
-      | P4         | IMP_T3_P4  | IMP_T3 Partner P4  | Y          | N        |                      |
-      | P5         | IMP_T3_P5  | IMP_T3 Partner P5  | Y          | N        |                      |
-      | P5F        | IMP_T3_P5F | IMP_T3 Partner P5F | Y          | N        | IMP_NO_SUCH_GREETING |
-      | P6         | IMP_T3_P6  | IMP_T3 Partner P6  | Y          | N        |                      |
-      | P6F        | IMP_T3_P6F | IMP_T3 Partner P6F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | Identifier | BPValue          | Name               | IsCustomer | IsVendor | BPContactGreeting    |
+      | P1         | IMP_T3_@run@_P1  | IMP_T3 Partner P1  | Y          | N        |                      |
+      | P1F        | IMP_T3_@run@_P1F | IMP_T3 Partner P1F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | P2         | IMP_T3_@run@_P2  | IMP_T3 Partner P2  | Y          | N        |                      |
+      | P3         | IMP_T3_@run@_P3  | IMP_T3 Partner P3  | Y          | N        |                      |
+      | P3F        | IMP_T3_@run@_P3F | IMP_T3 Partner P3F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | P4         | IMP_T3_@run@_P4  | IMP_T3 Partner P4  | Y          | N        |                      |
+      | P5         | IMP_T3_@run@_P5  | IMP_T3 Partner P5  | Y          | N        |                      |
+      | P5F        | IMP_T3_@run@_P5F | IMP_T3 Partner P5F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | P6         | IMP_T3_@run@_P6  | IMP_T3 Partner P6  | Y          | N        |                      |
+      | P6F        | IMP_T3_@run@_P6F | IMP_T3 Partner P6F | Y          | N        | IMP_NO_SUCH_GREETING |
     When the ImportBPartner process is invoked with parameters and the run has finished:
       | Name           | Value |
       | IsValidateOnly | Y     |
@@ -110,17 +111,17 @@ Feature: Business partner import - one start imports every open row in backgroun
   # would stay 'N'.
   Scenario: T3c a batch follows the BPValue order, whatever the physical order of the rows is
     Given metasfresh contains I_BPartner:
-      | Identifier | BPValue    | Name               | IsCustomer | IsVendor | BPContactGreeting    |
-      | P6F        | IMP_T3_P6F | IMP_T3 Partner P6F | Y          | N        | IMP_NO_SUCH_GREETING |
-      | P6         | IMP_T3_P6  | IMP_T3 Partner P6  | Y          | N        |                      |
-      | P5F        | IMP_T3_P5F | IMP_T3 Partner P5F | Y          | N        | IMP_NO_SUCH_GREETING |
-      | P5         | IMP_T3_P5  | IMP_T3 Partner P5  | Y          | N        |                      |
-      | P4         | IMP_T3_P4  | IMP_T3 Partner P4  | Y          | N        |                      |
-      | P3F        | IMP_T3_P3F | IMP_T3 Partner P3F | Y          | N        | IMP_NO_SUCH_GREETING |
-      | P3         | IMP_T3_P3  | IMP_T3 Partner P3  | Y          | N        |                      |
-      | P2         | IMP_T3_P2  | IMP_T3 Partner P2  | Y          | N        |                      |
-      | P1F        | IMP_T3_P1F | IMP_T3 Partner P1F | Y          | N        | IMP_NO_SUCH_GREETING |
-      | P1         | IMP_T3_P1  | IMP_T3 Partner P1  | Y          | N        |                      |
+      | Identifier | BPValue          | Name               | IsCustomer | IsVendor | BPContactGreeting    |
+      | P6F        | IMP_T3_@run@_P6F | IMP_T3 Partner P6F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | P6         | IMP_T3_@run@_P6  | IMP_T3 Partner P6  | Y          | N        |                      |
+      | P5F        | IMP_T3_@run@_P5F | IMP_T3 Partner P5F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | P5         | IMP_T3_@run@_P5  | IMP_T3 Partner P5  | Y          | N        |                      |
+      | P4         | IMP_T3_@run@_P4  | IMP_T3 Partner P4  | Y          | N        |                      |
+      | P3F        | IMP_T3_@run@_P3F | IMP_T3 Partner P3F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | P3         | IMP_T3_@run@_P3  | IMP_T3 Partner P3  | Y          | N        |                      |
+      | P2         | IMP_T3_@run@_P2  | IMP_T3 Partner P2  | Y          | N        |                      |
+      | P1F        | IMP_T3_@run@_P1F | IMP_T3 Partner P1F | Y          | N        | IMP_NO_SUCH_GREETING |
+      | P1         | IMP_T3_@run@_P1  | IMP_T3 Partner P1  | Y          | N        |                      |
     When the ImportBPartner process is invoked with parameters and the run has finished:
       | Name           | Value |
       | IsValidateOnly | Y     |

@@ -1,6 +1,7 @@
 package de.metas.cucumber.stepdefs.data_import;
 
 import com.google.common.collect.ImmutableSet;
+import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.impexp.processing.IImportProcessFactory;
 import de.metas.product.impexp.ProductImportProcess;
 import de.metas.util.Services;
@@ -8,6 +9,7 @@ import io.cucumber.datatable.DataTable;
 import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.compiere.model.I_I_Product;
 
 import java.util.Map;
@@ -17,8 +19,10 @@ import java.util.Map;
  * {@code I_Product}. The registration is undone by the step {@code the product import test double is removed} or, at
  * the latest, at the end of the scenario, so it cannot leak into other scenarios.
  */
+@RequiredArgsConstructor
 public class ProductImportTestDouble_StepDef
 {
+	@NonNull private final TestContext restTestContext;
 	private final IImportProcessFactory importProcessFactory = Services.get(IImportProcessFactory.class);
 	private boolean registered = false;
 
@@ -33,7 +37,7 @@ public class ProductImportTestDouble_StepDef
 	}
 
 	/**
-	 * @cucumber.columns <b>Value</b> — (required) the {@code I_Product.Value} of a row whose import fails
+	 * @cucumber.columns <b>Value</b> — (required) the {@code I_Product.Value} of a row whose import fails; {@code @name@} tokens are replaced by the REST context variable of that name
 	 */
 	@Given("the product import fails importing the rows with values:")
 	public void failImportingRows(@NonNull final DataTable dataTable)
@@ -42,7 +46,7 @@ public class ProductImportTestDouble_StepDef
 		final ImmutableSet.Builder<String> values = ImmutableSet.builder();
 		for (final Map<String, String> row : dataTable.asMaps())
 		{
-			values.add(row.get("Value"));
+			values.add(restTestContext.resolveVariables(row.get("Value")));
 		}
 		TestDoubleProductImportProcess.failImportForValues(values.build());
 	}

@@ -7,6 +7,7 @@ import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.ValueAndName;
+import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.cucumber.stepdefs.org.AD_Org_StepDefData;
 import de.metas.cucumber.stepdefs.pricing.M_PriceList_Version_StepDefData;
 import de.metas.cucumber.stepdefs.productCategory.M_Product_Category_StepDefData;
@@ -15,6 +16,7 @@ import de.metas.process.IADProcessDAO;
 import de.metas.process.ProcessInfo;
 import de.metas.util.Check;
 import de.metas.util.Services;
+import de.metas.util.StringUtils;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.After;
 import io.cucumber.java.en.And;
@@ -24,9 +26,11 @@ import io.cucumber.java.en.When;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
+import org.adempiere.ad.dao.ICompositeQueryUpdaterExecutor;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.model.InterfaceWrapperHelper;
+import org.compiere.model.IQuery;
 import org.compiere.model.I_I_Product;
 import org.compiere.model.I_M_PriceList_Version;
 import org.compiere.model.I_M_Product;
@@ -41,6 +45,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,8 +64,13 @@ public class I_Product_StepDef
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
 	@NonNull private final ImportRun_StepDef importRun;
 	@NonNull private final ProductImportTestDouble_StepDef productImportTestDouble;
+	@NonNull private final TestContext restTestContext;
 	private final IADProcessDAO adProcessDAO = Services.get(IADProcessDAO.class);
-	private final Map<String, Boolean> defaultProductCategoryFlagsBefore = new LinkedHashMap<>();
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	/** M_Product_Category_ID to the IsDefault it had before; only categories whose flag this scenario changed */
+	private final Map<Integer, Boolean> changedDefaultProductCategoryFlags = new LinkedHashMap<>();
+	/** also filled by the work packages of a run, see {@link #while_the_product_import_runs_metasfresh_contains_I_Product} */
+	private final Set<Integer> createdIProductIds = ConcurrentHashMap.newKeySet();
 	private final Map<StepDefDataIdentifier, RememberedState> rememberedStates = new HashMap<>();
 	/** rows saved by a work package of the run; registered in {@link #iProductTable} by the step thread when the run is finished */
 	private final Map<StepDefDataIdentifier, I_I_Product> rowsSavedDuringRun = new ConcurrentHashMap<>();
@@ -77,42 +87,20 @@ public class I_Product_StepDef
 				ITrx.TRXNAME_None);
 	}
 
-	/**
-	 * Neutralises the products that earlier runs of {@code importProduct_large_batches.feature} left behind, so that its scenarios can be
-	 * repeated on the same database: its counts of products by search key span all organisations of the client, and every run creates new
-	 * organisations. The leftovers are deactivated and their Value is renamed to {@code zz_old_<M_Product_ID>_<Value>} (which no longer
-	 * matches, so the step is idempotent). Only the values of that feature match ({@code IMP_T<n>_...} and {@code IMP_<name>_T1});
-	 * products of other features are not touched.
-	 */
-	@Given("no M_Product of the large import batches scenarios exists")
-	public void no_M_Product_of_the_large_import_batches_scenarios_exists()
+	/** Removes the rows of this scenario that are not imported, also after a failure: the next start of the import would take them, too. */
+	@After
+	public void deleteOpenIProducts()
 	{
-		DB.executeUpdateAndThrowExceptionOnFail(
-				"UPDATE M_Product SET IsActive='N', Value='zz_old_' || M_Product_ID || '_' || Value"
-						+ " WHERE AD_Client_ID=? AND Value ~ '^IMP_(T[0-9]+[A-Z]*_.*|[A-Z0-9]+(_O[0-9])?_T1)$'",
-				new Object[] { StepDefConstants.CLIENT_ID.getRepoId() },
-				ITrx.TRXNAME_None);
-	}
-
-	/**
-	 * Same as {@link #no_M_Product_of_the_large_import_batches_scenarios_exists()} for the products of {@code importProduct_rest_background.feature}
-	 * (search keys {@code IMP_RB_...}), so that the feature can be repeated on the same database: it asserts the products as created, not updated.
-	 */
-	@Given("no M_Product of the REST background import scenarios exists")
-	public void no_M_Product_of_the_rest_background_import_scenarios_exists()
-	{
-		DB.executeUpdateAndThrowExceptionOnFail(
-				"UPDATE M_Product SET IsActive='N', Value='zz_old_' || M_Product_ID || '_' || Value"
-						+ " WHERE AD_Client_ID=? AND Value LIKE 'IMP\\_RB\\_%'",
-				new Object[] { StepDefConstants.CLIENT_ID.getRepoId() },
-				ITrx.TRXNAME_None);
+		ImportStagingRows.deleteOpenRows(I_I_Product.Table_Name, createdIProductIds);
+		createdIProductIds.clear();
 	}
 
 	/**
 	 * Creates I_Product staging records for import testing.
 	 * <p>
 	 * Value and Name are auto-generated from the Identifier when not provided,
-	 * ensuring unique data across test runs and scenarios.
+	 * ensuring unique data across test runs and scenarios. In Value, BPartner_Value and M_PriceList_Version_Name
+	 * {@code @name@} tokens are replaced by the REST context variable of that name.
 	 *
 	 * @cucumber.columns
 	 * <b>Identifier</b> — (required) alias for cross-step reference<br>
@@ -182,8 +170,8 @@ public class I_Product_StepDef
 		else
 		{
 			final ValueAndName valueAndName = row.suggestValueAndName();
-			record.setValue(valueAndName.getValue());
-			record.setName(valueAndName.getName());
+			record.setValue(restTestContext.resolveVariables(valueAndName.getValue()));
+			record.setName(restTestContext.resolveVariables(valueAndName.getName()));
 		}
 
 		row.getAsOptionalString(I_I_Product.COLUMNNAME_ProductType)
@@ -193,6 +181,7 @@ public class I_Product_StepDef
 		row.getAsOptionalString(I_I_Product.COLUMNNAME_X12DE355)
 				.ifPresent(record::setX12DE355);
 		row.getAsOptionalString(I_I_Product.COLUMNNAME_BPartner_Value)
+				.map(restTestContext::resolveVariables)
 				.ifPresent(record::setBPartner_Value);
 		row.getAsOptionalString(I_I_Product.COLUMNNAME_UPC)
 				.ifPresent(record::setUPC);
@@ -201,6 +190,7 @@ public class I_Product_StepDef
 		row.getAsOptionalString(I_I_Product.COLUMNNAME_VendorProductNo)
 				.ifPresent(record::setVendorProductNo);
 		row.getAsOptionalString(I_I_Product.COLUMNNAME_M_PriceList_Version_Name)
+				.map(restTestContext::resolveVariables)
 				.ifPresent(record::setM_PriceList_Version_Name);
 		row.getAsOptionalBigDecimal(I_I_Product.COLUMNNAME_PriceList)
 				.ifPresent(record::setPriceList);
@@ -218,9 +208,10 @@ public class I_Product_StepDef
 		return record;
 	}
 
-	private static void saveIProduct(@NonNull final I_I_Product record)
+	private void saveIProduct(@NonNull final I_I_Product record)
 	{
 		InterfaceWrapperHelper.saveRecord(record);
+		createdIProductIds.add(record.getI_Product_ID());
 
 		// The PO framework auto-fills C_BPartner_ID from context; null it out so the import resolves it from BPartner_Value.
 		// This cannot be done via InterfaceWrapperHelper because the generated setter takes int (not nullable).
@@ -291,8 +282,6 @@ public class I_Product_StepDef
 		final AdProcessId processId = adProcessDAO.retrieveProcessIdByClass(ImportProduct.class);
 		final int adClientId = StepDefConstants.CLIENT_ID.getRepoId();
 
-		importRun.resetMarks();
-
 		final ProcessInfo.ProcessInfoBuilder builder = ProcessInfo.builder()
 				.setAD_Process_ID(processId.getRepoId())
 				.addParameter("AD_Client_ID", BigDecimal.valueOf(adClientId));
@@ -307,6 +296,7 @@ public class I_Product_StepDef
 			}
 		});
 
+		importRun.resetMarks();
 		builder.buildAndPrepareExecution()
 				.executeSync()
 				.getResult();
@@ -381,8 +371,8 @@ public class I_Product_StepDef
 		});
 
 		row.getAsOptionalString("I_IsImported").ifPresent(expected -> {
-			final String dbImported = DB.getSQLValueStringEx(ITrx.TRXNAME_None,
-					"SELECT I_IsImported FROM I_Product WHERE I_Product_ID=?", record.getI_Product_ID());
+			// read as string: the model getter is a boolean and does not know the value E
+			final String dbImported = queryIProduct(record.getI_Product_ID()).first(I_I_Product.COLUMNNAME_I_IsImported, String.class);
 			assertThat(dbImported)
 					.as("I_Product[%s].I_IsImported", rowIdentifier)
 					.isEqualTo(expected);
@@ -499,7 +489,7 @@ public class I_Product_StepDef
 	 *
 	 * @cucumber.columns
 	 * <b>Identifier</b> — (required) alias for cross-step reference<br>
-	 * <b>Value</b> — (required) product search key to look up in I_Product<br>
+	 * <b>Value</b> — (required) product search key to look up in I_Product; {@code @name@} tokens are replaced by the REST context variable of that name<br>
 	 */
 	@Then("load imported I_Product records by Value:")
 	public void load_imported_I_Product_records_by_Value(@NonNull final DataTable dataTable)
@@ -510,7 +500,7 @@ public class I_Product_StepDef
 	private void loadIProductByValue(@NonNull final DataTableRow row)
 	{
 		final StepDefDataIdentifier identifier = row.getAsIdentifier();
-		final String value = row.getAsString("Value");
+		final String value = restTestContext.resolveVariables(row.getAsString("Value"));
 
 		final I_I_Product record = Services.get(IQueryBL.class)
 				.createQueryBuilderOutOfTrx(I_I_Product.class)
@@ -536,8 +526,16 @@ public class I_Product_StepDef
 		String updated;
 	}
 
+	private IQuery<I_I_Product> queryIProduct(final int iProductId)
+	{
+		return queryBL.createQueryBuilderOutOfTrx(I_I_Product.class)
+				.addEqualsFilter(I_I_Product.COLUMNNAME_I_Product_ID, iProductId)
+				.create();
+	}
+
 	private RememberedState retrieveState(final int iProductId)
 	{
+		// SQL because of xmin, which is no column of the model: only xmin proves that the row was not written at all, not even with equal values
 		final List<RememberedState> states = DB.retrieveRowsOutOfTrx(
 				"SELECT xmin::text, I_IsImported, I_ErrorMsg, Updated::text FROM I_Product WHERE I_Product_ID=?",
 				Collections.<Object>singletonList(iProductId),
@@ -562,7 +560,7 @@ public class I_Product_StepDef
 
 	/**
 	 * Makes the given category (loaded by identifier, or created with a value derived from the identifier) the only default product category of the client.
-	 * The previous flags are restored after the scenario.
+	 * There can be only one, so the category that is the default now loses the flag; it gets it back after the scenario, also after a failure.
 	 */
 	@Given("the product category {string} is the only default product category of the client")
 	public void the_product_category_is_the_only_default_product_category_of_the_client(@NonNull final String categoryIdentifierString)
@@ -580,54 +578,77 @@ public class I_Product_StepDef
 			productCategoryTable.putOrReplace(identifier, category);
 		}
 
-		final int clientId = StepDefConstants.CLIENT_ID.getRepoId();
-		final List<Object[]> before = new ArrayList<>(); // M_Product_Category_ID, IsDefault
-		DB.retrieveRowsOutOfTrx(
-				"SELECT M_Product_Category_ID, IsDefault FROM M_Product_Category WHERE AD_Client_ID=?",
-				Collections.<Object>singletonList(clientId),
-				rs -> {
-					before.add(new Object[] { rs.getInt(1), rs.getString(2) });
-					return Boolean.TRUE;
-				});
-		for (final Object[] flag : before)
-		{
-			defaultProductCategoryFlagsBefore.putIfAbsent(String.valueOf(flag[0]), "Y".equals(flag[1]));
-		}
-
 		final int categoryId = category.getM_Product_Category_ID();
-		DB.executeUpdateAndThrowExceptionOnFail(
-				"UPDATE M_Product_Category SET IsDefault=(CASE WHEN M_Product_Category_ID=" + categoryId + " THEN 'Y' ELSE 'N' END) WHERE AD_Client_ID=" + clientId,
-				ITrx.TRXNAME_None);
+		final List<Integer> otherDefaultCategoryIds = queryBL.createQueryBuilderOutOfTrx(I_M_Product_Category.class)
+				.addEqualsFilter(I_M_Product_Category.COLUMNNAME_AD_Client_ID, StepDefConstants.CLIENT_ID)
+				.addEqualsFilter(I_M_Product_Category.COLUMNNAME_IsDefault, true)
+				.addNotEqualsFilter(I_M_Product_Category.COLUMNNAME_M_Product_Category_ID, categoryId)
+				.create()
+				.listDistinct(I_M_Product_Category.COLUMNNAME_M_Product_Category_ID, Integer.class);
+		// first the others: a unique index allows only one active default category
+		otherDefaultCategoryIds.forEach(otherCategoryId -> changeDefaultProductCategoryFlag(otherCategoryId, false));
+		changeDefaultProductCategoryFlag(categoryId, true);
+	}
+
+	private void changeDefaultProductCategoryFlag(final int categoryId, final boolean isDefault)
+	{
+		final boolean isDefaultBefore = setDefaultProductCategoryFlag(categoryId, isDefault);
+		if (isDefaultBefore != isDefault)
+		{
+			changedDefaultProductCategoryFlags.putIfAbsent(categoryId, isDefaultBefore);
+		}
+	}
+
+	/** @return the flag before */
+	private static boolean setDefaultProductCategoryFlag(final int categoryId, final boolean isDefault)
+	{
+		final I_M_Product_Category category = InterfaceWrapperHelper.loadOutOfTrx(categoryId, I_M_Product_Category.class);
+		final boolean isDefaultBefore = category.isDefault();
+		category.setIsDefault(isDefault);
+		InterfaceWrapperHelper.saveRecord(category);
+		return isDefaultBefore;
 	}
 
 	@After
 	public void restoreDefaultProductCategoryFlags()
 	{
-		defaultProductCategoryFlagsBefore.forEach((categoryId, wasDefault) -> DB.executeUpdateAndThrowExceptionOnFail(
-				"UPDATE M_Product_Category SET IsDefault='" + (wasDefault ? "Y" : "N") + "' WHERE M_Product_Category_ID=" + categoryId,
-				ITrx.TRXNAME_None));
-		defaultProductCategoryFlagsBefore.clear();
+		// first those that lose the flag: a unique index allows only one active default category
+		changedDefaultProductCategoryFlags.forEach((categoryId, wasDefault) -> {
+			if (!wasDefault)
+			{
+				setDefaultProductCategoryFlag(categoryId, false);
+			}
+		});
+		changedDefaultProductCategoryFlags.forEach((categoryId, wasDefault) -> {
+			if (wasDefault)
+			{
+				setDefaultProductCategoryFlag(categoryId, true);
+			}
+		});
+		changedDefaultProductCategoryFlags.clear();
 	}
 
 	@Then("exactly {int} M_Product exist with the value of I_Product {string}")
 	public void exactly_n_M_Product_exist_with_the_value_of_I_Product(final int expectedCount, @NonNull final String iProductIdentifierString)
 	{
 		final I_I_Product record = StepDefDataIdentifier.ofString(iProductIdentifierString).lookupNotNullIn(iProductTable);
-		final int count = DB.getSQLValueEx(ITrx.TRXNAME_None,
-				"SELECT COUNT(1) FROM M_Product WHERE AD_Client_ID=? AND Value=?",
-				StepDefConstants.CLIENT_ID.getRepoId(), record.getValue());
+		final int count = queryBL.createQueryBuilderOutOfTrx(I_M_Product.class)
+				.addEqualsFilter(I_M_Product.COLUMNNAME_AD_Client_ID, StepDefConstants.CLIENT_ID)
+				.addEqualsFilter(I_M_Product.COLUMNNAME_Value, record.getValue())
+				.create()
+				.count();
 		assertThat(count)
 				.as("M_Product records with Value='%s' (I_Product[%s]), all orgs of the client", record.getValue(), iProductIdentifierString)
 				.isEqualTo(expectedCount);
 	}
 
 	/**
-	 * Updates I_Product rows by direct SQL (the row validation reads with SQL, too).
+	 * Updates only the given columns of I_Product rows, directly in the database: the model has no setter for I_IsImported=E.
 	 *
 	 * @cucumber.columns
 	 * <b>Identifier</b> — (required) the I_Product row<br>
 	 * <b>Name, VendorProductNo, IsActive (Y/N), M_PriceList_Version_Name, PriceList, PriceStd, M_ProductPlanningSchema_Selector, X12DE355, I_IsImported, I_ErrorMsg</b> — (optional) new values<br>
-	 * <b>C_BPartner_ID.Identifier</b> — (optional) identifier of a previously loaded C_BPartner<br>
+	 * <b>C_BPartner_ID</b> — (optional) identifier of a previously loaded C_BPartner<br>
 	 */
 	@And("update I_Product:")
 	public void update_I_Product(@NonNull final DataTable dataTable)
@@ -654,43 +675,34 @@ public class I_Product_StepDef
 		TestDoubleProductImportProcess.beforeBatch(batchNo, () -> updates.forEach(Runnable::run));
 	}
 
-	/** @return the SQL update of the row, resolved now (identifiers, values) and executed when run */
+	/** @return the update of the row, resolved now (identifiers, values) and executed when run */
 	private Runnable prepareIProductUpdate(@NonNull final DataTableRow row)
 	{
 		final StepDefDataIdentifier identifier = row.getAsIdentifier();
 		final I_I_Product record = identifier.lookupNotNullIn(iProductTable);
 
-		final List<String> sets = new ArrayList<>();
-		final List<Object> params = new ArrayList<>();
+		final Map<String, Object> newValues = new LinkedHashMap<>();
 		for (final String column : new String[] {
 				I_I_Product.COLUMNNAME_Name, I_I_Product.COLUMNNAME_VendorProductNo, I_I_Product.COLUMNNAME_M_PriceList_Version_Name,
 				I_I_Product.COLUMNNAME_M_ProductPlanningSchema_Selector, I_I_Product.COLUMNNAME_X12DE355,
 				I_I_Product.COLUMNNAME_I_IsImported, I_I_Product.COLUMNNAME_I_ErrorMsg })
 		{
-			row.getAsOptionalString(column).ifPresent(value -> {
-				sets.add(column + "=?");
-				params.add(value);
-			});
+			row.getAsOptionalString(column).ifPresent(value -> newValues.put(column, value));
 		}
 		for (final String column : new String[] { I_I_Product.COLUMNNAME_PriceList, I_I_Product.COLUMNNAME_PriceStd })
 		{
-			row.getAsOptionalBigDecimal(column).ifPresent(value -> {
-				sets.add(column + "=?");
-				params.add(value);
-			});
+			row.getAsOptionalBigDecimal(column).ifPresent(value -> newValues.put(column, value));
 		}
-		row.getAsOptionalBoolean(I_I_Product.COLUMNNAME_IsActive).ifPresent(value -> {
-			sets.add("IsActive=?");
-			params.add(value ? "Y" : "N");
-		});
-		row.getAsOptionalIdentifier("C_BPartner_ID.Identifier").ifPresent(bpIdentifier -> {
-			sets.add("C_BPartner_ID=?");
-			params.add(InterfaceWrapperHelper.getId(bpIdentifier.lookupNotNullIn(bpartnerTable)));
-		});
+		row.getAsOptionalBoolean(I_I_Product.COLUMNNAME_IsActive)
+				.ifPresent(value -> newValues.put(I_I_Product.COLUMNNAME_IsActive, StringUtils.ofBoolean(value)));
+		row.getAsOptionalIdentifier(I_I_Product.COLUMNNAME_C_BPartner_ID)
+				.ifPresent(bpIdentifier -> newValues.put(I_I_Product.COLUMNNAME_C_BPartner_ID, bpIdentifier.lookupNotNullIn(bpartnerTable).getC_BPartner_ID()));
 
-		assertThat(sets).as("update I_Product[%s] needs at least one column to update", identifier).isNotEmpty();
-		params.add(record.getI_Product_ID());
-		final String sql = "UPDATE I_Product SET " + String.join(", ", sets) + " WHERE I_Product_ID=?";
-		return () -> DB.executeUpdateAndThrowExceptionOnFail(sql, params.toArray(), ITrx.TRXNAME_None);
+		assertThat(newValues).as("update I_Product[%s] needs at least one column to update", identifier).isNotEmpty();
+		return () -> {
+			final ICompositeQueryUpdaterExecutor<I_I_Product> updater = queryIProduct(record.getI_Product_ID()).updateDirectly();
+			newValues.forEach(updater::addSetColumnValue);
+			assertThat(updater.execute()).as("updated rows of I_Product[%s]", identifier).isEqualTo(1);
+		};
 	}
 }

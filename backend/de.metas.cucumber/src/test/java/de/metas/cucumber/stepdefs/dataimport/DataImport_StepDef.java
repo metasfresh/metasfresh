@@ -1,5 +1,6 @@
 package de.metas.cucumber.stepdefs.dataimport;
 
+import com.google.common.collect.ImmutableList;
 import de.metas.cucumber.stepdefs.C_DataImport_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
@@ -7,6 +8,7 @@ import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.cucumber.stepdefs.data_import.ImportRun_StepDef;
+import de.metas.cucumber.stepdefs.data_import.ImportStagingRows;
 import de.metas.impexp.DataImportRequest;
 import de.metas.impexp.DataImportResult;
 import de.metas.impexp.DataImportService;
@@ -14,6 +16,7 @@ import de.metas.impexp.config.DataImportConfigId;
 import de.metas.user.UserId;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
+import io.cucumber.java.After;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -63,6 +66,9 @@ public class DataImport_StepDef
 
 	/** The result of the last upload of {@link #the_following_CSV_is_imported_in_background_via_data_import_config(String, String)}. */
 	@Nullable private DataImportResult lastBackgroundUploadResult;
+
+	/** The data import configs created by this scenario: C_DataImport_ID to the name of the import table. */
+	private final Map<Integer, String> importTableNameByDataImportId = new HashMap<>();
 
 	/**
 	 * Creates an AD_ImpFormat record (comma-separated, UTF-8) and its column rows.
@@ -183,6 +189,16 @@ public class DataImport_StepDef
 		InterfaceWrapperHelper.saveRecord(config);
 
 		dataImportTable.putOrReplace(configIdentifier, config);
+		importTableNameByDataImportId.put(config.getC_DataImport_ID(), adTableDAO.retrieveTableName(format.getAD_Table_ID()));
+	}
+
+	/** Removes the rows this scenario loaded and did not import (failed ones), also after a failure: later imports would take them again. */
+	@After
+	public void deleteOpenImportRows()
+	{
+		importTableNameByDataImportId.forEach((dataImportId, importTableName) ->
+				ImportStagingRows.deleteOpenRowsOfDataImports(importTableName, ImmutableList.of(dataImportId)));
+		importTableNameByDataImportId.clear();
 	}
 
 	/**
@@ -228,6 +244,8 @@ public class DataImport_StepDef
 	 * <p>
 	 * The step takes the marks of the import run (see {@link ImportRun_StepDef}) before the upload and returns when
 	 * the run is finished, so that the run steps ({@code the last import run ...}) can assert on it.
+	 * <p>
+	 * {@code @name@} tokens of the CSV are replaced by the REST context variable of that name.
 	 */
 	@When("the following CSV is imported in background via data import config {string}:")
 	public void the_following_CSV_is_imported_in_background_via_data_import_config(
@@ -240,7 +258,7 @@ public class DataImport_StepDef
 		final I_AD_ImpFormat format = InterfaceWrapperHelper.load(config.getAD_ImpFormat_ID(), I_AD_ImpFormat.class);
 		final String importTableName = adTableDAO.retrieveTableName(format.getAD_Table_ID());
 
-		final ByteArrayResource csvResource = new ByteArrayResource(csvContent.getBytes(StandardCharsets.UTF_8));
+		final ByteArrayResource csvResource = new ByteArrayResource(restTestContext.resolveVariables(csvContent).getBytes(StandardCharsets.UTF_8));
 		final Params additionalParameters = nextImportParameters != null ? nextImportParameters : Params.EMPTY;
 		nextImportParameters = null;
 

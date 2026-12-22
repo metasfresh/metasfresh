@@ -2,19 +2,32 @@ package de.metas.cucumber.stepdefs.data_import;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import de.metas.async.api.IQueueDAO;
+import de.metas.async.api.IWorkpackageParamDAO;
+import de.metas.async.model.I_C_Queue_WorkPackage;
 import de.metas.cucumber.stepdefs.StepDefConstants;
+import de.metas.impexp.async.AsyncImportWorkpackageProcessor;
+import de.metas.impexp.format.ImportTableDescriptor;
 import de.metas.user.UserId;
 import de.metas.util.Check;
+import de.metas.util.Services;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
-import org.adempiere.ad.trx.api.ITrx;
-import org.compiere.util.DB;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.IQueryBuilder;
+import org.adempiere.ad.dao.impl.CompareQueryFilter;
+import org.compiere.model.IQuery;
+import org.compiere.model.I_AD_Message;
+import org.compiere.model.I_AD_Note;
+import org.compiere.model.I_M_Inventory;
 import org.compiere.util.Env;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -28,8 +41,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Slf4j
 public class ImportRun_StepDef
 {
-	private static final String IMPORT_PROCESSOR_CLASSNAME = "de.metas.impexp.async.AsyncImportWorkpackageProcessor";
-
 	static final String MSG_ImportRunFinished = "org.adempiere.impexp.async.Event_ImportRunFinished";
 	static final String MSG_ImportRunStopped = "org.adempiere.impexp.async.Event_ImportRunStopped";
 	static final String MSG_ImportRunFinishedUnflagged = "org.adempiere.impexp.async.Event_ImportRunFinishedUnflagged";
@@ -38,31 +49,48 @@ public class ImportRun_StepDef
 	private static final ImmutableList<String> RUN_END_MESSAGES = ImmutableList.of(
 			MSG_ImportRunFinished, MSG_ImportRunStopped, MSG_ImportRunFinishedUnflagged, MSG_RecordsImported);
 
-	private static final String FROM_IMPORT_WORKPACKAGES = "C_Queue_WorkPackage wp"
-			+ " JOIN C_Queue_PackageProcessor pp ON pp.C_Queue_PackageProcessor_ID=wp.C_Queue_PackageProcessor_ID"
-			+ " WHERE pp.Classname='" + IMPORT_PROCESSOR_CLASSNAME + "' AND wp.C_Queue_WorkPackage_ID>?";
-
 	private static final long POLL_INTERVAL_MS = 2_000;
 	private static final long PROGRESS_LOG_INTERVAL_MS = 60_000;
 	public static final int DEFAULT_TIMEOUT_SECONDS = 120;
 
 	private final ObjectMapper jsonMapper = new ObjectMapper();
 
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final IWorkpackageParamDAO workpackageParamDAO = Services.get(IWorkpackageParamDAO.class);
+	@NonNull private final IQueueDAO queueDAO = Services.get(IQueueDAO.class);
+
 	private int lastWorkPackageId = 0;
 	private int lastNoteId = 0;
 	private int lastInventoryId = 0;
 
-	/** Remembers the current max ids of work packages, notes and inventory documents; everything created later belongs to the run to be started. */
-	@Given("the import run marks are reset")
-	public void resetMarks()
+	/**
+	 * The import would take every open row of the client, so the counts of a scenario are right only if there are none but its own.
+	 */
+	@Given("no open {word} staging record exists")
+	public void assertNoOpenStagingRecordExists(@NonNull final String importTableName)
 	{
-		lastWorkPackageId = DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COALESCE(MAX(C_Queue_WorkPackage_ID), 0) FROM C_Queue_WorkPackage");
-		lastNoteId = DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COALESCE(MAX(AD_Note_ID), 0) FROM AD_Note");
-		lastInventoryId = DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COALESCE(MAX(M_Inventory_ID), 0) FROM M_Inventory");
+		ImportStagingRows.assertNoOpenRows(importTableName);
 	}
 
 	/**
-	 * Waits until the import run started after the last mark is finished, see class doc of the steps in
+	 * Remembers the current max IDs of work packages, notes and inventory documents; everything created later belongs to the run to be started.
+	 * The ID is the marker, because a work package or document that the import creates by mistake must be counted, too.
+	 */
+	@Given("the import run marks are reset")
+	public void resetMarks()
+	{
+		lastWorkPackageId = retrieveMaxId(I_C_Queue_WorkPackage.class, I_C_Queue_WorkPackage.COLUMNNAME_C_Queue_WorkPackage_ID);
+		lastNoteId = retrieveMaxId(I_AD_Note.class, I_AD_Note.COLUMNNAME_AD_Note_ID);
+		lastInventoryId = retrieveMaxId(I_M_Inventory.class, I_M_Inventory.COLUMNNAME_M_Inventory_ID);
+	}
+
+	private int retrieveMaxId(@NonNull final Class<?> modelClass, @NonNull final String keyColumnName)
+	{
+		return queryBL.createQueryBuilderOutOfTrx(modelClass).create().maxInt(keyColumnName);
+	}
+
+	/**
+	 * Waits until the last started import run is finished, see class doc of the steps in
 	 * {@code I_Product_StepDef}. Fails fast when an import work package ended with an error.
 	 */
 	public void waitUntilRunFinished(final int timeoutSeconds, @NonNull final String importTableName) throws InterruptedException
@@ -100,10 +128,12 @@ public class ImportRun_StepDef
 
 	private boolean isRunFinished()
 	{
-		final int openWorkPackages = DB.getSQLValueEx(ITrx.TRXNAME_None,
-				"SELECT COUNT(1) FROM " + FROM_IMPORT_WORKPACKAGES + " AND wp.Processed='N' AND wp.IsError='N'",
-				lastWorkPackageId);
-		if (openWorkPackages > 0)
+		final boolean hasOpenWorkPackages = queryImportWorkPackages()
+				.addEqualsFilter(I_C_Queue_WorkPackage.COLUMNNAME_Processed, false)
+				.addEqualsFilter(I_C_Queue_WorkPackage.COLUMNNAME_IsError, false)
+				.create()
+				.anyMatch();
+		if (hasOpenWorkPackages)
 		{
 			return false;
 		}
@@ -113,30 +143,48 @@ public class ImportRun_StepDef
 			return true; // synchronous run, nothing was queued
 		}
 
-		return countNotes(RUN_END_MESSAGES, false) > 0;
+		return !retrieveNoteParams(RUN_END_MESSAGES, false).isEmpty();
+	}
+
+	/** @return query for the import work packages created since the last mark, in the order they were created */
+	private IQueryBuilder<I_C_Queue_WorkPackage> queryImportWorkPackages()
+	{
+		return queryBL.createQueryBuilderOutOfTrx(I_C_Queue_WorkPackage.class)
+				.addEqualsFilter(I_C_Queue_WorkPackage.COLUMNNAME_C_Queue_PackageProcessor_ID, queueDAO.retrievePackageProcessorIdByClass(AsyncImportWorkpackageProcessor.class))
+				.addCompareFilter(I_C_Queue_WorkPackage.COLUMNNAME_C_Queue_WorkPackage_ID, CompareQueryFilter.Operator.GREATER, lastWorkPackageId)
+				.orderBy(I_C_Queue_WorkPackage.COLUMNNAME_C_Queue_WorkPackage_ID);
 	}
 
 	private int countImportWorkPackages()
 	{
-		return DB.getSQLValueEx(ITrx.TRXNAME_None, "SELECT COUNT(1) FROM " + FROM_IMPORT_WORKPACKAGES, lastWorkPackageId);
+		return queryImportWorkPackages().create().count();
 	}
 
+	@Nullable
 	private String retrieveFirstWorkPackageError()
 	{
-		return DB.getSQLValueStringEx(ITrx.TRXNAME_None,
-				"SELECT 'C_Queue_WorkPackage_ID=' || wp.C_Queue_WorkPackage_ID || ': ' || COALESCE(wp.ErrorMsg, '')"
-						+ " FROM " + FROM_IMPORT_WORKPACKAGES + " AND wp.IsError='Y' ORDER BY wp.C_Queue_WorkPackage_ID LIMIT 1",
-				lastWorkPackageId);
+		final I_C_Queue_WorkPackage workPackage = queryImportWorkPackages()
+				.addEqualsFilter(I_C_Queue_WorkPackage.COLUMNNAME_IsError, true)
+				.create()
+				.first(I_C_Queue_WorkPackage.class);
+		return workPackage != null
+				? "C_Queue_WorkPackage_ID=" + workPackage.getC_Queue_WorkPackage_ID() + ": " + workPackage.getErrorMsg()
+				: null;
 	}
 
 	private String describeProgress(@NonNull final String importTableName)
 	{
-		final int processed = DB.getSQLValueEx(ITrx.TRXNAME_None,
-				"SELECT COUNT(1) FROM " + FROM_IMPORT_WORKPACKAGES + " AND wp.Processed='Y'", lastWorkPackageId);
+		final int processed = queryImportWorkPackages()
+				.addEqualsFilter(I_C_Queue_WorkPackage.COLUMNNAME_Processed, true)
+				.create()
+				.count();
 		final int total = countImportWorkPackages();
-		final int openRows = DB.getSQLValueEx(ITrx.TRXNAME_None,
-				"SELECT COUNT(1) FROM " + importTableName + " WHERE AD_Client_ID=? AND Processed<>'Y' AND I_IsImported<>'Y'",
-				StepDefConstants.CLIENT_ID.getRepoId());
+		final int openRows = queryBL.createQueryBuilderOutOfTrx(importTableName)
+				.addEqualsFilter(ImportTableDescriptor.COLUMNNAME_AD_Client_ID, StepDefConstants.CLIENT_ID)
+				.addNotEqualsFilter(ImportTableDescriptor.COLUMNNAME_Processed, true)
+				.addNotEqualsFilter(ImportTableDescriptor.COLUMNNAME_I_IsImported, "Y")
+				.create()
+				.count();
 		return "import work packages processed=" + processed + " of " + total + ", open " + importTableName + " rows of the client=" + openRows;
 	}
 
@@ -147,32 +195,27 @@ public class ImportRun_StepDef
 				.orElseThrow(() -> new AssertionError("No logged-in context user: the import run notification steps count only the notes of the context user, so they cannot run without one"));
 	}
 
-	private int countNotes(@NonNull final List<String> messageValues, final boolean forContextUserOnly)
-	{
-		return retrieveNoteParams(messageValues, forContextUserOnly).size();
-	}
-
+	/** @return the message parameters (JSON) of the notes with the given messages that were created since the last mark */
 	private List<String> retrieveNoteParams(@NonNull final List<String> messageValues, final boolean forContextUserOnly)
 	{
-		final StringBuilder sql = new StringBuilder("SELECT COALESCE(n.AD_Message_ParamsJSON, '[]') FROM AD_Note n"
-				+ " JOIN AD_Message m ON m.AD_Message_ID=n.AD_Message_ID"
-				+ " WHERE n.AD_Note_ID>? AND m.Value IN (");
-		final List<Object> sqlParams = new ArrayList<>();
-		sqlParams.add(lastNoteId);
-		for (int i = 0; i < messageValues.size(); i++)
-		{
-			sql.append(i == 0 ? "?" : ",?");
-			sqlParams.add(messageValues.get(i));
-		}
-		sql.append(")");
+		final IQuery<I_AD_Message> messages = queryBL.createQueryBuilderOutOfTrx(I_AD_Message.class)
+				.addInArrayFilter(I_AD_Message.COLUMNNAME_Value, messageValues)
+				.create();
+
+		final IQueryBuilder<I_AD_Note> notes = queryBL.createQueryBuilderOutOfTrx(I_AD_Note.class)
+				.addCompareFilter(I_AD_Note.COLUMNNAME_AD_Note_ID, CompareQueryFilter.Operator.GREATER, lastNoteId)
+				.addInSubQueryFilter(I_AD_Note.COLUMNNAME_AD_Message_ID, I_AD_Message.COLUMNNAME_AD_Message_ID, messages)
+				.orderBy(I_AD_Note.COLUMNNAME_AD_Note_ID);
 		if (forContextUserOnly)
 		{
-			sql.append(" AND n.AD_User_ID=?");
-			sqlParams.add(getContextUserId());
+			notes.addEqualsFilter(I_AD_Note.COLUMNNAME_AD_User_ID, getContextUserId());
 		}
-		sql.append(" ORDER BY n.AD_Note_ID");
 
-		return DB.retrieveRowsOutOfTrx(sql, sqlParams, rs -> rs.getString(1));
+		return notes.create()
+				.list(I_AD_Note.class)
+				.stream()
+				.map(note -> note.getAD_Message_ParamsJSON() != null ? note.getAD_Message_ParamsJSON() : "[]")
+				.collect(Collectors.toList());
 	}
 
 	@Then("the last import run used {int} import work packages")
@@ -189,13 +232,12 @@ public class ImportRun_StepDef
 	@Then("the last import run's work packages have parameter Limit {int}")
 	public void assertWorkPackageLimit(final int expectedLimit)
 	{
-		final List<Integer> limits = DB.retrieveRowsOutOfTrx(
-				"SELECT COALESCE((SELECT p.P_Number FROM C_Queue_WorkPackage_Param p"
-						+ " WHERE p.C_Queue_WorkPackage_ID=wp.C_Queue_WorkPackage_ID AND p.ParameterName='Limit'), -1)::int" // -1 = no such parameter
-						+ " FROM " + FROM_IMPORT_WORKPACKAGES
-						+ " ORDER BY wp.C_Queue_WorkPackage_ID",
-				ImmutableList.<Object>of(lastWorkPackageId),
-				rs -> rs.getInt(1));
+		final List<Integer> limits = queryImportWorkPackages()
+				.create()
+				.list(I_C_Queue_WorkPackage.class)
+				.stream()
+				.map(workPackage -> workpackageParamDAO.retrieveWorkpackageParams(workPackage).getParameterAsInt("Limit", -1)) // -1 = no such parameter
+				.collect(Collectors.toList());
 		assertThat(limits)
 				.as("parameter Limit of the import work packages since the last mark (%s work packages in all)", countImportWorkPackages())
 				.isNotEmpty()
@@ -206,9 +248,12 @@ public class ImportRun_StepDef
 	@Then("the last import run created {int} M_Inventory documents")
 	public void assertInventoryCount(final int expectedCount)
 	{
-		assertThat(DB.getSQLValueEx(ITrx.TRXNAME_None,
-				"SELECT COUNT(1) FROM M_Inventory WHERE M_Inventory_ID>? AND AD_Client_ID=?",
-				lastInventoryId, StepDefConstants.CLIENT_ID.getRepoId()))
+		final int count = queryBL.createQueryBuilderOutOfTrx(I_M_Inventory.class)
+				.addCompareFilter(I_M_Inventory.COLUMNNAME_M_Inventory_ID, CompareQueryFilter.Operator.GREATER, lastInventoryId)
+				.addEqualsFilter(I_M_Inventory.COLUMNNAME_AD_Client_ID, StepDefConstants.CLIENT_ID)
+				.create()
+				.count();
+		assertThat(count)
 				.as("M_Inventory documents created since the last mark")
 				.isEqualTo(expectedCount);
 	}

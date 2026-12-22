@@ -8,6 +8,7 @@ import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.org.AD_Org_StepDefData;
 import de.metas.product.impexp.MProductImportTableSqlUpdater;
 import de.metas.util.Check;
+import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.After;
@@ -15,7 +16,9 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.adempiere.ad.trx.api.ITrx;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.compiere.model.I_I_Product;
 import org.compiere.util.DB;
 
 import java.math.BigDecimal;
@@ -33,8 +36,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Compares the three "not unique" checks of the product import (search key, UPC, vendor product number) between
  * a fixed copy of their correlated-subquery form and the form the production code builds.
  * <p>
- * The staging rows are inserted directly (not through the import process), so that every column that takes part
+ * The staging rows are created directly (not through the import process), so that every column that takes part
  * in a check can be set, including rows of a second client and rows that are already imported.
+ * All checks compare rows of one organisation, so with organisations of its own a scenario is independent of all other staging rows.
  */
 @RequiredArgsConstructor
 public class ProductImportDuplicateCheckEquivalence_StepDef
@@ -55,6 +59,7 @@ public class ProductImportDuplicateCheckEquivalence_StepDef
 	@NonNull private final AD_Org_StepDefData orgTable;
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
 
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	private final Map<String, Integer> iProductIdByIdentifier = new LinkedHashMap<>();
 
 	/**
@@ -66,14 +71,12 @@ public class ProductImportDuplicateCheckEquivalence_StepDef
 	@Given("metasfresh contains I_Product duplicate check rows:")
 	public void metasfresh_contains_I_Product_duplicate_check_rows(@NonNull final DataTable dataTable)
 	{
-		DataTableRows.of(dataTable).forEach(this::insertRow);
+		DataTableRows.of(dataTable).forEach(this::createRow);
 	}
 
-	private void insertRow(@NonNull final DataTableRow row)
+	private void createRow(@NonNull final DataTableRow row)
 	{
 		final String identifier = row.getAsIdentifier().getAsString();
-		final int iProductId = DB.retrieveRowsOutOfTrx("SELECT nextval('i_product_id')", null, rs -> rs.getInt(1)).get(0);
-
 		final int orgId = orgTable.getIdAsInt(row.getAsIdentifier("AD_Org_ID"));
 		final int clientId = row.getAsOptionalInt("AD_Client_ID").orElse(StepDefConstants.CLIENT_ID.getRepoId());
 		final Integer bpartnerId = row.getAsOptionalIdentifier("C_BPartner_ID")
@@ -81,25 +84,30 @@ public class ProductImportDuplicateCheckEquivalence_StepDef
 				.orElse(null);
 		final BigDecimal qtyCU = row.getAsOptionalBigDecimal("QtyCU").orElse(null);
 
-		DB.executeUpdateAndThrowExceptionOnFail(
-				"INSERT INTO I_Product (I_Product_ID, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,"
-						+ " IsActive, I_IsImported, IsScalePrice, Value, UPC, C_BPartner_ID, VendorProductNo, M_PriceList_Version_Name, M_HU_PI_Value, QtyCU)"
-						+ " VALUES (?, ?, ?, now(), 100, now(), 100, ?, ?, ?, ?::text, ?::text, ?::numeric, ?::text, ?::text, ?::text, ?::numeric)",
-				new Object[] {
-						iProductId, clientId, orgId,
-						optionalString(row, "IsActive", "Y"),
-						optionalString(row, "I_IsImported", "N"),
-						optionalString(row, "IsScalePrice", "N"),
-						blankToNull(row, "Value"),
-						blankToNull(row, "UPC"),
-						bpartnerId,
-						blankToNull(row, "VendorProductNo"),
-						blankToNull(row, "M_PriceList_Version_Name"),
-						blankToNull(row, "M_HU_PI_Value"),
-						qtyCU },
-				ITrx.TRXNAME_None);
+		final I_I_Product record = InterfaceWrapperHelper.newInstance(I_I_Product.class);
+		InterfaceWrapperHelper.saveRecord(record);
+		iProductIdByIdentifier.put(identifier, record.getI_Product_ID());
 
-		iProductIdByIdentifier.put(identifier, iProductId);
+		// Not via the setters: saving fills empty columns with defaults (e.g. C_BPartner_ID from the context) and always uses the client of the context,
+		// but a blank cell shall be NULL and some rows belong to another client.
+		final int countUpdated = queryBL.createQueryBuilderOutOfTrx(I_I_Product.class)
+				.addEqualsFilter(I_I_Product.COLUMNNAME_I_Product_ID, record.getI_Product_ID())
+				.create()
+				.updateDirectly()
+				.addSetColumnValue(I_I_Product.COLUMNNAME_AD_Client_ID, clientId)
+				.addSetColumnValue(I_I_Product.COLUMNNAME_AD_Org_ID, orgId)
+				.addSetColumnValue(I_I_Product.COLUMNNAME_IsActive, optionalString(row, "IsActive", "Y"))
+				.addSetColumnValue(I_I_Product.COLUMNNAME_I_IsImported, optionalString(row, "I_IsImported", "N"))
+				.addSetColumnValue(I_I_Product.COLUMNNAME_IsScalePrice, optionalString(row, "IsScalePrice", "N"))
+				.addSetColumnValue(I_I_Product.COLUMNNAME_Value, blankToNull(row, "Value"))
+				.addSetColumnValue(I_I_Product.COLUMNNAME_UPC, blankToNull(row, "UPC"))
+				.addSetColumnValue(I_I_Product.COLUMNNAME_C_BPartner_ID, bpartnerId)
+				.addSetColumnValue(I_I_Product.COLUMNNAME_VendorProductNo, blankToNull(row, "VendorProductNo"))
+				.addSetColumnValue(I_I_Product.COLUMNNAME_M_PriceList_Version_Name, blankToNull(row, "M_PriceList_Version_Name"))
+				.addSetColumnValue(I_I_Product.COLUMNNAME_M_HU_PI_Value, blankToNull(row, "M_HU_PI_Value"))
+				.addSetColumnValue(I_I_Product.COLUMNNAME_QtyCU, qtyCU)
+				.execute();
+		assertThat(countUpdated).as("updated rows of I_Product[%s]", identifier).isEqualTo(1);
 	}
 
 	private static String optionalString(@NonNull final DataTableRow row, @NonNull final String columnName, @NonNull final String defaultValue)
@@ -175,15 +183,16 @@ public class ProductImportDuplicateCheckEquivalence_StepDef
 	}
 
 	@After
-	public void deleteInsertedRows()
+	public void deleteCreatedRows()
 	{
 		if (iProductIdByIdentifier.isEmpty())
 		{
 			return;
 		}
-		DB.executeUpdateAndThrowExceptionOnFail(
-				"DELETE FROM I_Product WHERE I_Product_ID IN (" + iProductIdByIdentifier.values().stream().map(String::valueOf).collect(Collectors.joining(",")) + ")",
-				ITrx.TRXNAME_None);
+		queryBL.createQueryBuilderOutOfTrx(I_I_Product.class)
+				.addInArrayFilter(I_I_Product.COLUMNNAME_I_Product_ID, iProductIdByIdentifier.values())
+				.create()
+				.deleteDirectly();
 		iProductIdByIdentifier.clear();
 	}
 
