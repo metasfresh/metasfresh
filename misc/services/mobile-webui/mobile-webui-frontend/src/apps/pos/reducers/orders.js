@@ -151,12 +151,8 @@ const changeOrder = ({ ordersState, order_uuid, mapper }) => {
 //
 
 /**
- * A snapshot of the same version was already applied. Applying it again can only drop local changes which are not saved
- * yet, so it does not count as newer.
- *
- * @returns true if the incoming snapshot carries a version and it is not greater than the version of
- * the order in state, or, if the order was already removed from state (e.g. voided), than the version which removed it.
- * A snapshot without a version, or one for an order without a known version, is always applied.
+ * @returns true if the snapshot has a version, not greater than the known one (of the order in state, or which removed it).
+ * The same version counts as not newer, because applying it again can only drop local changes which are not saved yet.
  */
 const isNotNewerThanOrderInState = ({ applicationState, order }) => {
   const ordersState = applicationState.orders;

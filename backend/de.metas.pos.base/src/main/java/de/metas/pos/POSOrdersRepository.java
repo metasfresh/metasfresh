@@ -17,6 +17,10 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+/**
+ * Repository Tables: C_POS_Order, C_POS_OrderLine, C_POS_Payment
+ * Repository Cluster: POSOrdersRepository, POSOrdersLoaderAndSaver
+ */
 @Repository
 @RequiredArgsConstructor
 public class POSOrdersRepository

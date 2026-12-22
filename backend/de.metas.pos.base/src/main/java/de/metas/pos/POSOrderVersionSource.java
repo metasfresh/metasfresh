@@ -8,9 +8,8 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * Hands out the {@link POSOrder#getVersion()} values, which increase from save to save.
  * <p>
- * Versions are kept in memory only. They start from the current time in millis, so they still increase after a server restart,
- * as long as the previous run averaged less than one save per millisecond and the wall clock did not step back across the restart
- * by more than the restart took. This relies on all POS orders being loaded and saved by one app server.
+ * Kept in memory and based on the current time in millis: assumes that one app server loads and saves all POS orders, and that
+ * the wall clock does not step back across a restart by more than the restart took.
  */
 @Component
 public class POSOrderVersionSource
@@ -26,9 +25,8 @@ public class POSOrderVersionSource
 	}
 
 	/**
-	 * @return the version for an order loaded from DB, to be taken BEFORE reading it: not lower than the version of any save
-	 * stamped so far (so a delayed event of an earlier save is not considered newer), and lower than the version of any
-	 * later save (so the event of a save which commits while reading is not considered older)
+	 * @return the version for an order loaded from DB, to be taken BEFORE reading it: not lower than any version returned so far,
+	 * and lower than any version {@link #next()} returns later
 	 */
 	public long current()
 	{
