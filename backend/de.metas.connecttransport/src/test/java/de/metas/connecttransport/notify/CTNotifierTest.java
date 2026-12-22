@@ -292,6 +292,22 @@ public class CTNotifierTest
 		assertOneIssueAndNotificationToEveryRoleUser("re-entered for picking: SO-7; waiting remainders: SO-8", CTNotifier.MSG_OrdersReEntered, "SO-7", "SO-8");
 	}
 
+	/** A warning notice, not an error: no AD_Issue. One text with every order, its result code and the text of the code. */
+	@Test
+	public void notifyNotDelivered_isAWarningNoticeWithoutIssue_listingTheOrders()
+	{
+		notifier.notifyNotDelivered(ImmutableList.of("SO-7: 1210 Abbruch (roter Stopp): Geopunkt falsch", "SO-8: 1098 Abbruch: Problem melden"));
+
+		assertThat(issueCount()).isZero();
+		final List<UserNotificationRequest> sent = sentNotifications();
+		assertThat(recipientUserIds(sent)).containsExactly(USER_1, USER_2);
+		assertThat(sent).allSatisfy(r -> {
+			assertThat(r.getContentADMessage()).isEqualTo(CTNotifier.MSG_OrdersNotDelivered);
+			assertThat(r.getContentADMessageParams()).containsExactly("SO-7: 1210 Abbruch (roter Stopp): Geopunkt falsch; SO-8: 1098 Abbruch: Problem melden");
+			assertThat(r.getSeverity()).isEqualTo(de.metas.notification.impl.NotificationSeverity.Warning);
+		});
+	}
+
 	@Test
 	public void notifyImportError()
 	{

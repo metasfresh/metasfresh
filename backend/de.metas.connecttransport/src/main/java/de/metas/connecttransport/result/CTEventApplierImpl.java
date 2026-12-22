@@ -114,7 +114,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		}
 		try
 		{
-			notifier.notifyReEntered(ImmutableList.copyOf(reEnteredOrders), ImmutableList.of());
+			notifier.notifyNotDelivered(ImmutableList.copyOf(reEnteredOrders));
 		}
 		catch (final Exception ex)
 		{

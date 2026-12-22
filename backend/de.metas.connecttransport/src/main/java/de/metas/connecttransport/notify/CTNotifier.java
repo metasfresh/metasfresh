@@ -67,6 +67,7 @@ public class CTNotifier
 	public static final AdMessageKey MSG_PostalMissing = AdMessageKey.of("de.metas.connecttransport.PostalMissing");
 	public static final AdMessageKey MSG_OrdersRemainInCT = AdMessageKey.of("de.metas.connecttransport.OrdersRemainInCT");
 	public static final AdMessageKey MSG_OrdersReEntered = AdMessageKey.of("de.metas.connecttransport.OrdersReEntered");
+	public static final AdMessageKey MSG_OrdersNotDelivered = AdMessageKey.of("de.metas.connecttransport.OrdersNotDelivered");
 	public static final AdMessageKey MSG_ImportError = AdMessageKey.of("de.metas.connecttransport.ImportError");
 	public static final AdMessageKey MSG_FetchFailed = AdMessageKey.of("de.metas.connecttransport.FetchFailed");
 	public static final AdMessageKey MSG_ShipperWithoutOrderCutOffTime = AdMessageKey.of("de.metas.connecttransport.ShipperWithoutOrderCutOffTime");
@@ -238,6 +239,18 @@ public class CTNotifier
 	{
 		report("Connect-Transport: orders re-entered for picking: " + join(orderNos) + "; waiting remainders: " + join(waitingRemainderOrderNos), null,
 				MSG_OrdersReEntered, join(orderNos), join(waitingRemainderOrderNos));
+	}
+
+	/**
+	 * Connect-Transport reported stops as not delivered (a red stop or a cancelled tour); their orders are planned again. A warning notice, no issue.
+	 *
+	 * @param orderLines one entry per order: order number, result code and the text of the code
+	 */
+	public void notifyNotDelivered(@NonNull final Collection<String> orderLines)
+	{
+		final String orders = String.join("; ", orderLines);
+		log.info("Connect-Transport: not delivered, planned again: {}", orders);
+		notifyRoleUsers("orders not delivered, planned again: " + orders, null, NotificationSeverity.Warning, MSG_OrdersNotDelivered, orders);
 	}
 
 	public void notifyImportError(@NonNull final String text)

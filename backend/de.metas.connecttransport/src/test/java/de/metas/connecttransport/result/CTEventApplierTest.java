@@ -153,7 +153,7 @@ public class CTEventApplierTest
 		assertThat(open.getCT_ResultAt()).isEqualTo(new Timestamp(T_TOUR_CANCELLED));
 		assertThat(open.getCT_ReEntryFromRunDate()).isEqualTo(TimeUtil.asTimestamp(RUN_DATE));
 		verify(reEntryService, times(1)).reset(any(), eq(CTReEntryReason.CT_CANCELLED));
-		verify(notifier, times(1)).notifyReEntered(any(), any());
+		verify(notifier, times(1)).notifyNotDelivered(any());
 		assertThat(issues()).as("the second row of a stop (A_ then Z_) is the same stop again: nothing to report").isZero();
 	}
 
@@ -167,8 +167,8 @@ public class CTEventApplierTest
 		applier.applyAll(ImmutableList.of(
 				tourCancelled(KEY_1, "A"), tourCancelled(KEY_2, "A"), tourCancelled(KEY_1, "Z"), tourCancelled(KEY_2, "Z")));
 
-		verify(notifier, times(1)).notifyReEntered(
-				ImmutableList.of("SO-1: 1098 Abbruch: Problem melden", "SO-2: 1098 Abbruch: Problem melden"), ImmutableList.of());
+		verify(notifier, times(1)).notifyNotDelivered(
+				ImmutableList.of("SO-1: 1098 Abbruch: Problem melden", "SO-2: 1098 Abbruch: Problem melden"));
 	}
 
 	@Test
@@ -335,7 +335,7 @@ public class CTEventApplierTest
 				.hasRootCauseInstanceOf(IllegalStateException.class)
 				.hasRootCauseMessage("boom");
 
-		verify(notifier).notifyReEntered(ImmutableList.of("SO-1: 1210 Abbruch (roter Stopp): Geopunkt falsch"), ImmutableList.of());
+		verify(notifier).notifyNotDelivered(ImmutableList.of("SO-1: 1210 Abbruch (roter Stopp): Geopunkt falsch"));
 	}
 
 	@Test
@@ -343,7 +343,7 @@ public class CTEventApplierTest
 	{
 		sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_P);
 		Mockito.doThrow(new IllegalStateException("boom")).when(planningRepository).getByStopKey(any(), eq(KEY_2));
-		Mockito.doThrow(new IllegalArgumentException("notify failed")).when(notifier).notifyReEntered(any(), any());
+		Mockito.doThrow(new IllegalArgumentException("notify failed")).when(notifier).notifyNotDelivered(any());
 
 		assertThatThrownBy(() -> applier.applyAll(ImmutableList.of(cancelled(KEY_1, "Z", "1210", T_CANCELLED), cancelled(KEY_2, "Z", "1210", T_CANCELLED))))
 				.hasRootCauseInstanceOf(IllegalStateException.class)
@@ -478,7 +478,7 @@ public class CTEventApplierTest
 			assertThat(planning.getCT_StopKey()).isEqualTo(KEY_1);
 			assertThat(planning.getCT_ResultCode()).isEqualTo(29999);
 			verify(reEntryService, Mockito.never()).reset(any(), any());
-			verify(notifier, Mockito.never()).notifyReEntered(any(), any());
+			verify(notifier, Mockito.never()).notifyNotDelivered(any());
 			assertThat(issues()).as("the odd event is reported").isEqualTo(1);
 		}
 
@@ -489,7 +489,7 @@ public class CTEventApplierTest
 
 			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
 
-			verify(notifier).notifyReEntered(ImmutableList.of("SO-4711: 1210 Abbruch (roter Stopp): Geopunkt falsch"), ImmutableList.of());
+			verify(notifier).notifyNotDelivered(ImmutableList.of("SO-4711: 1210 Abbruch (roter Stopp): Geopunkt falsch"));
 		}
 	}
 
@@ -565,7 +565,7 @@ public class CTEventApplierTest
 			assertThat(issues()).isZero();
 			verify(reEntryService, Mockito.never()).reset(any(), any());
 			verify(planningRepository, Mockito.never()).save(any());
-			verify(notifier, Mockito.never()).notifyReEntered(any(), any());
+			verify(notifier, Mockito.never()).notifyNotDelivered(any());
 		}
 	}
 
