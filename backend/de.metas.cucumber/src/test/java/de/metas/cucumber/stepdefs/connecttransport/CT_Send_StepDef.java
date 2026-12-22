@@ -137,7 +137,7 @@ public class CT_Send_StepDef
 			I_CT_Send.COLUMNNAME_CT_RunDate,
 			I_CT_Send.COLUMNNAME_DeliveryDate);
 	private static final ImmutableSet<String> STOP_COLUMNS = ImmutableSet.of("stopKey", "weightKg", "space", "itemCount", "email", I_C_Order.COLUMNNAME_C_Order_ID);
-	private static final ImmutableSet<String> FILE_STOP_COLUMNS = ImmutableSet.of("stopKey", "tourType", "itemCount", "orderReferences", I_C_Order.COLUMNNAME_C_Order_ID);
+	private static final ImmutableSet<String> FILE_STOP_COLUMNS = ImmutableSet.of("stopKey", "tourType", "itemCount", "orderReferences", "latitude", "longitude", I_C_Order.COLUMNNAME_C_Order_ID);
 
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
@@ -654,6 +654,7 @@ public class CT_Send_StepDef
 	 *   <b>tourType</b> — (optional) expected tour type of the stop ({@code N}, {@code T})<br>
 	 *   <b>itemCount</b> — (optional) expected number of items<br>
 	 *   <b>orderReferences</b> — (optional) expected {@code orderReference} of every item, comma separated; {@code {order:<identifier>}} stands for the document number of that order<br>
+	 *   <b>latitude</b>, <b>longitude</b> — (optional) expected coordinates of the delivery address; {@code null} = the stop carries none<br>
 	 *   <b>C_Order_ID</b> — (optional) identifiers of the orders of the stop, comma separated, in the order of their document numbers in the JSON<br>
 	 * @cucumber.depends StepDefData: CT_StepDefData, C_BPartner_Location_StepDefData, C_Order_StepDefData
 	 * @cucumber.example
@@ -688,6 +689,8 @@ public class CT_Send_StepDef
 			row.getAsOptionalString("orderReferences")
 					.ifPresent(expected -> softly.assertThat(textsOf(stop.path("items"), "orderReference")).as(what + "orderReference of the items")
 							.containsExactlyElementsOf(splitAndResolveOrderDocumentNos(expected)));
+			assertCoordinate(softly, what + "latitude", stop.path("latitude"), row.getAsOptionalString("latitude"));
+			assertCoordinate(softly, what + "longitude", stop.path("longitude"), row.getAsOptionalString("longitude"));
 			if (row.getAsOptionalString(I_C_Order.COLUMNNAME_C_Order_ID).isPresent())
 			{
 				final List<String> expectedDocumentNos = row.getAsIdentifierList(I_C_Order.COLUMNNAME_C_Order_ID)
@@ -738,6 +741,21 @@ public class CT_Send_StepDef
 		final JsonNode stops = JsonObjectMapperHolder.sharedJsonObjectMapper().readTree(result.getSingleReportDataResource().getInputStream());
 		assertThat(stops.isArray()).as("outbound JSON of %s is an array of stops: %s", sendIdentifier, stops).isTrue();
 		return stops;
+	}
+
+	private static void assertCoordinate(final SoftAssertions softly, final String what, final JsonNode actual, final java.util.Optional<String> expected)
+	{
+		expected.ifPresent(expectedText -> {
+			if ("null".equals(expectedText))
+			{
+				softly.assertThat(actual.isMissingNode() || actual.isNull()).as(what + " is absent: " + actual).isTrue();
+			}
+			else
+			{
+				softly.assertThat(actual.isNumber() || actual.isTextual()).as(what + " is present: " + actual).isTrue();
+				softly.assertThat(new java.math.BigDecimal(actual.asText())).as(what).isEqualByComparingTo(new java.math.BigDecimal(expectedText));
+			}
+		});
 	}
 
 	/** @return the text of every element of the given array; of its field {@code fieldName} if given */

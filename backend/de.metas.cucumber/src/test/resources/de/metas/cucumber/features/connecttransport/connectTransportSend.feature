@@ -1641,3 +1641,40 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: 1 notification contains "addresses without postcode are sent without postcode (the place ID consists of the customer number only): "
     And CT: 1 notification contains "Postfreie Strasse 7, Ortlos, orders {order:orderNoPc}"
     And CT: 0 notifications contain "Musterstrasse 5"
+
+  @Id:S34380_TC57
+  Scenario: A stop carries the geo coordinates of its delivery address, and none when the address has none
+  _Given an order for an address with latitude and longitude, and an order for an address without coordinates, both for today's Nachttour
+  _When the 07:30 slot is due
+  _Then the upload file has both stops, the first with the address coordinates, the second with none
+    Given metasfresh contains C_BPartner_Locations:
+      | Identifier  | C_BPartner_ID.Identifier | GLN           | OPT.IsBillToDefault | OPT.IsShipToDefault | Address1         | Postal | City     | Latitude  | Longitude |
+      | geoLocation | customer                 | 4000000000057 | false               | false               | Koordinatenweg 1 | 11111  | Geostadt | 48.137154 | 11.576124 |
+    And metasfresh contains M_TourVersionLines:
+      | M_TourVersion_ID   | C_BPartner_Location_ID | IsToBeFetched | SeqNo |
+      | customerNightTourV | geoLocation            | N             | 20    |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | orderGeo   | true    | customer                 | 2026-11-20  | geoLocation                           | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier    | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1   | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+      | line_orderGeo | orderGeo              | tyreB                   | 2          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And the order identified by orderGeo is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier        | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1   | line_order1               | N             |
+      | schedule_orderGeo | line_orderGeo             | N             |
+
+    When CT: the scheduler ticks at 2026-11-23T07:35
+
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_StopCount |
+      | hourlyN    | N           | N          | 2            |
+      | hourlyT    | T           | N          | 0            |
+    And CT: the upload file of send "hourlyN" has stops:
+      | stopKey                          | latitude  | longitude | C_Order_ID |
+      | 20261123-N-location-D-0-55500    | null      | null      | order1     |
+      | 20261123-N-geoLocation-D-0-55500 | 48.137154 | 11.576124 | orderGeo   |
