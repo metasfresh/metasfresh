@@ -1,0 +1,158 @@
+/*
+ * #%L
+ * de-metas-camel-scriptedadapter
+ * %%
+ * Copyright (C) 2026 metas GmbH
+ * %%
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation, either version 2 of the
+ * License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this program. If not, see
+ * <http://www.gnu.org/licenses/gpl-2.0.html>.
+ * #L%
+ */
+
+package de.metas.camel.externalsystems.scriptedadapter.convertmsg.to_mf;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import de.metas.camel.externalsystems.common.JsonObjectMapperHolder;
+import lombok.NonNull;
+import org.apache.camel.Exchange;
+import org.apache.camel.ProducerTemplate;
+import org.apache.camel.component.http.HttpMethods;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * The metasfresh REST endpoints of the Connect-Transport feedback ({@code <api v2 base>/connecttransport/...}).
+ * <p>
+ * The calls go through Camel's HTTP component, so the Camel core attaches the metasfresh API authorization to them like to every other call
+ * to the metasfresh API (the URL starts with {@code metasfresh.api.baseurl}). File contents are sent but never logged here.
+ */
+public class CTMetasfreshFeedbackClient implements CTFeedbackBackend
+{
+	private static final String PATH = "/connecttransport";
+
+	@NonNull private final ProducerTemplate producerTemplate;
+	@NonNull private final String baseUrl;
+	private final ObjectMapper objectMapper = JsonObjectMapperHolder.sharedJsonObjectMapper();
+
+	/** @param apiV2BaseUrl the value of {@code metasfresh.api.v2.baseurl}, e.g. {@code http://localhost:8282/api/v2} */
+	public CTMetasfreshFeedbackClient(@NonNull final ProducerTemplate producerTemplate, @NonNull final String apiV2BaseUrl)
+	{
+		this.producerTemplate = producerTemplate;
+		this.baseUrl = apiV2BaseUrl.replaceAll("/+$", "") + PATH;
+	}
+
+	/** @return {@link Instant#MAX} when the backend has no (valid) value: then nothing is fetched */
+	@Override
+	@NonNull
+	public Instant getFetchFrom()
+	{
+		final JsonNode response = readTree(send(HttpMethods.GET, "/fetchConfig", null));
+		final JsonNode fetchFrom = response.get("fetchFrom");
+		if (fetchFrom == null || fetchFrom.isNull() || fetchFrom.asText().isBlank())
+		{
+			return Instant.MAX;
+		}
+		return OffsetDateTime.parse(fetchFrom.asText()).toInstant();
+	}
+
+	@Override
+	@NonNull
+	public CTFeedbackVerdict getVerdict(@NonNull final CTFeedbackFile file)
+	{
+		final Map<String, Object> request = new LinkedHashMap<>();
+		request.put("folder", file.getFolder());
+		request.put("name", file.getName());
+		request.put("content", file.getContent());
+
+		final JsonNode verdict = readTree(send(HttpMethods.POST, "/fileVerdict", request)).get("verdict");
+		if (verdict == null)
+		{
+			throw new IllegalStateException("The file verdict answer has no verdict");
+		}
+		// anything but a clear answer must never lead to a delete on the server
+		return CTFeedbackVerdict.valueOf(verdict.asText());
+	}
+
+	/** @param eventsJson the output of the import script: {@code {"events":[...]}} */
+	public void postEvents(@NonNull final String eventsJson)
+	{
+		sendRaw(HttpMethods.POST, "/events", eventsJson);
+	}
+
+	public void postPod(@NonNull final String fileName, @NonNull final byte[] content)
+	{
+		final Map<String, Object> request = new LinkedHashMap<>();
+		request.put("fileName", fileName);
+		request.put("content", content);
+		send(HttpMethods.POST, "/pod", request);
+	}
+
+	public void postImportError(@NonNull final String endpointName, @NonNull final String fileName, @NonNull final String errorText)
+	{
+		final Map<String, Object> request = new LinkedHashMap<>();
+		request.put("endpointName", endpointName);
+		request.put("fileName", fileName);
+		request.put("errorText", errorText);
+		send(HttpMethods.POST, "/importError", request);
+	}
+
+	private String send(final HttpMethods method, final String path, final Object request)
+	{
+		try
+		{
+			return sendRaw(method, path, request != null ? objectMapper.writeValueAsString(request) : null);
+		}
+		catch (final IOException e)
+		{
+			throw new IllegalStateException("Cannot serialize the request to " + path, e);
+		}
+	}
+
+	private String sendRaw(final HttpMethods method, final String path, final String body)
+	{
+		final Exchange result = producerTemplate.request(baseUrl + path, exchange -> {
+			exchange.getIn().setHeader(Exchange.HTTP_METHOD, method);
+			exchange.getIn().setHeader(Exchange.CONTENT_TYPE, "application/json;charset=UTF-8");
+			if (body != null)
+			{
+				exchange.getIn().setBody(body.getBytes(StandardCharsets.UTF_8));
+			}
+		});
+		if (result.getException() != null)
+		{
+			// the exception names the URL and the status, never the request body
+			throw new IllegalStateException("Call to metasfresh " + method + " " + PATH + path + " failed: " + result.getException().getMessage(), result.getException());
+		}
+		final String response = result.getMessage().getBody(String.class);
+		return response != null ? response : "";
+	}
+
+	private JsonNode readTree(final String json)
+	{
+		try
+		{
+			return objectMapper.readTree(json);
+		}
+		catch (final IOException e)
+		{
+			throw new IllegalStateException("Unreadable answer of metasfresh: " + e.getMessage(), e);
+		}
+	}
+}
