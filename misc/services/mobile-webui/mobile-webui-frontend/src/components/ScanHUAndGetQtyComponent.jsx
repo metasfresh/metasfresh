@@ -75,6 +75,9 @@ const ScanHUAndGetQtyComponent = ({
   const [progressStatus, setProgressStatus] = useState(STATUS_NOT_INITIALIZED);
   const [confirmationDialogProps, setConfirmationDialogProps] = useState(undefined);
   const [isProcessing, setProcessing] = useState(false);
+  // synchronous twin of isProcessing: state is only visible after the next render, so two taps handled
+  // before that render would both pass a state-only check
+  const isResultInFlightRef = useRef(false);
   // GRAI Flow-Through: when graiScanEnabled, the confirmed qty result is stashed here and the GRAI
   // capture is shown inline (non-skippable) before the pick is reported, so qty + GRAIs go out in one
   // atomic onResult call.
@@ -228,12 +231,21 @@ const ScanHUAndGetQtyComponent = ({
   // Mirrors GetQuantityDialog.fireOnQtyChange: isProcessing is what suppresses the scan target while
   // the pick's POST is in flight, and it has to be cleared on the error branch too.
   const fireOnResult = (onResultPayload) => {
+    if (isResultInFlightRef.current) {
+      return undefined;
+    }
+    const clearInFlight = () => {
+      isResultInFlightRef.current = false;
+      setProcessing(false);
+    };
+
+    isResultInFlightRef.current = true;
     setProcessing(true);
     try {
       const promise = onResult(onResultPayload)?.catch?.((error) => toastErrorFromObj(error));
-      return doFinally(promise, () => setProcessing(false));
+      return doFinally(promise, clearInFlight);
     } catch (error) {
-      setProcessing(false);
+      clearInFlight();
       throw error;
     }
   };
@@ -345,6 +357,16 @@ const ScanHUAndGetQtyComponent = ({
     return onResult(result);
   };
 
+  // The dialog knows the qty context (entered qty, rejected qty, reason); the caller's prompt may also
+  // need what the SCANNED HU is (e.g. the manufacturing issue screen names the HU's remainder, not the
+  // order-side shortfall), so `resolvedBarcodeData` is handed over too. Memoised because this wrapper is
+  // the first dependency of GetQuantityDialog's own `getConfirmationPrompt` useCallback; an inline arrow
+  // would invalidate that memo on every render of this component.
+  const getConfirmationPromptForQtyWithHU = useCallback(
+    (qtyInput, context) => getConfirmationPromptForQty(qtyInput, { ...context, resolvedBarcodeData }),
+    [getConfirmationPromptForQty, resolvedBarcodeData]
+  );
+
   const onCloseDialog = () => {
     setProgressStatus(STATUS_READ_HU_BARCODE);
     onCloseCallback?.();
@@ -435,7 +457,9 @@ const ScanHUAndGetQtyComponent = ({
           lotNo={resolvedBarcodeData.lotNo}
           isShowCloseTargetButton={isShowCloseTargetButton}
           //
-          getConfirmationPromptForQty={getConfirmationPromptForQty}
+          // `undefined` when the caller passes no prompt callback: GetQuantityDialog's "no prop -> no
+          // prompt" contract is a truthiness check, which a bare wrapper would always satisfy.
+          getConfirmationPromptForQty={getConfirmationPromptForQty ? getConfirmationPromptForQtyWithHU : undefined}
           validateQtyEntered={validateQtyEntered}
           onQtyChange={onQtyEntered}
           onCloseDialog={onCloseDialog}
@@ -470,11 +494,7 @@ const ScanHUAndGetQtyComponent = ({
             captionKey="activities.picking.graiScan.save.buttonCaption"
             testId="grai-save-button"
             disabled={!canSave}
-            onClick={() =>
-              onResult({ ...pendingGraiResult, setGrais: true, graiCodes: assignedGrais })?.catch?.((error) =>
-                toastErrorFromObj(error)
-              )
-            }
+            onClick={() => fireOnResult({ ...pendingGraiResult, setGrais: true, graiCodes: assignedGrais })}
             additionalCssClass="action-button"
           />
         </GraiCapturePanel>
