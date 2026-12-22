@@ -24,6 +24,7 @@ import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
+import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.InterfaceWrapperHelperUtils;
 import de.metas.cucumber.stepdefs.StepDefConstants;
@@ -92,6 +93,7 @@ import org.compiere.util.TimeUtil;
 import javax.annotation.Nullable;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -101,6 +103,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -743,18 +746,26 @@ public class CT_Send_StepDef
 		return stops;
 	}
 
-	private static void assertCoordinate(final SoftAssertions softly, final String what, final JsonNode actual, final java.util.Optional<String> expected)
+	private static void assertCoordinate(final SoftAssertions softly, final String what, final JsonNode actual, final Optional<String> expected)
 	{
 		expected.ifPresent(expectedText -> {
-			if ("null".equals(expectedText))
+			if (DataTableUtil.isNullPlaceholder(expectedText))
 			{
 				softly.assertThat(actual.isMissingNode() || actual.isNull()).as(what + " is absent: " + actual).isTrue();
+				return;
 			}
-			else
+
+			final BigDecimal actualValue;
+			try
 			{
-				softly.assertThat(actual.isNumber() || actual.isTextual()).as(what + " is present: " + actual).isTrue();
-				softly.assertThat(new java.math.BigDecimal(actual.asText())).as(what).isEqualByComparingTo(new java.math.BigDecimal(expectedText));
+				actualValue = new BigDecimal(actual.asText());
 			}
+			catch (final NumberFormatException e)
+			{
+				softly.fail(what + " is not a number: " + actual);
+				return;
+			}
+			softly.assertThat(actualValue).as(what).isEqualByComparingTo(new BigDecimal(expectedText));
 		});
 	}
 
