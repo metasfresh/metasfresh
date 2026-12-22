@@ -42,7 +42,7 @@ const MaterialReceiptActivity = (props) => {
             hazardSymbols={showHazardsAndAllergens ? lineItem.hazardSymbols : null}
             allergens={showHazardsAndAllergens ? lineItem.allergens : null}
             completeStatus={lineItem.completeStatus || CompleteStatus.NOT_STARTED}
-            disabled={!isUserEditable}
+            disabled={!isUserEditable || lineItem.readOnly}
             onClick={() => onButtonClick({ lineId })}
           >
             <ButtonQuantityProp

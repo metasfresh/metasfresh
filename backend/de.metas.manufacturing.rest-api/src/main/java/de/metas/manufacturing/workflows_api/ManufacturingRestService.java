@@ -1,11 +1,13 @@
 package de.metas.manufacturing.workflows_api;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import de.metas.common.util.time.SystemTime;
 import de.metas.handlingunits.picking.QtyRejectedReasonCode;
 import de.metas.handlingunits.pporder.api.issue_schedule.PPOrderIssueScheduleId;
 import de.metas.handlingunits.pporder.api.issue_schedule.PPOrderIssueScheduleProcessRequest;
 import de.metas.i18n.TranslatableStrings;
+import de.metas.manufacturing.job.model.FinishedGoodsReceiveLine;
 import de.metas.manufacturing.job.model.ManufacturingJob;
 import de.metas.manufacturing.job.model.ManufacturingJobActivity;
 import de.metas.manufacturing.job.model.ManufacturingJobFacets;
@@ -142,7 +144,7 @@ public class ManufacturingRestService
 		if (event.getIssueTo() != null)
 		{
 			final JsonManufacturingOrderEvent.IssueTo issueTo = event.getIssueTo();
-			return manufacturingJobService.issueRawMaterials(job, PPOrderIssueScheduleProcessRequest.builder()
+			manufacturingJobService.issueRawMaterials(job, PPOrderIssueScheduleProcessRequest.builder()
 					.activityId(PPOrderRoutingActivityId.ofRepoId(job.getPpOrderId(), event.getWfActivityId()))
 					.issueScheduleId(PPOrderIssueScheduleId.ofString(issueTo.getIssueStepId()))
 					.huWeightGrossBeforeIssue(issueTo.getHuWeightGrossBeforeIssue())
@@ -152,15 +154,30 @@ public class ManufacturingRestService
 					// Manual issues from mobile UI shall fail for IssueOnlyForReceived lines
 					.failIfIssueOnlyForReceived(true)
 					.build());
+			// reload: the issue can book other documents (e.g. automatic receipts), which the job returned by the issue does not show
+			return manufacturingJobService.getJobById(job.getPpOrderId());
 		}
 		else if (event.getReceiveFrom() != null)
 		{
 			final JsonManufacturingOrderEvent.ReceiveFrom receiveFrom = event.getReceiveFrom();
+			// Manual receipts from mobile UI shall fail for lines that are received automatically (Receive as issued)
+			assertManualReceiptAllowed(job.getFinishedGoodsReceiveLineById(receiveFrom.getFinishedGoodsReceiveLineId()));
 			return manufacturingJobService.receiveGoods(receiveFrom, job, SystemTime.asZonedDateTime());
 		}
 		else
 		{
 			throw new AdempiereException("Cannot handle: " + event);
+		}
+	}
+
+	@VisibleForTesting
+	static void assertManualReceiptAllowed(@NonNull final FinishedGoodsReceiveLine receiveLine)
+	{
+		if (!receiveLine.isAllowManualReceipt())
+		{
+			throw new AdempiereException("Cannot manually receive a BOM line configured as ReceiveAsIssued")
+					.markAsUserValidationError()
+					.setParameter("receiveLine", receiveLine);
 		}
 	}
 

@@ -59,6 +59,7 @@ import org.eevolution.api.PPOrderDocBaseType;
 import org.eevolution.api.PPOrderId;
 import org.eevolution.api.PPOrderRouting;
 import org.eevolution.api.PPOrderRoutingActivity;
+import org.eevolution.api.impl.PPOrderCloseCostSettlementService;
 import org.eevolution.model.validator.PPOrderChangedEventFactory;
 import org.eevolution.productioncandidate.service.PPOrderCandidateService;
 
@@ -385,6 +386,10 @@ public class MPPOrder extends X_PP_Order implements IDocument
 			setDocStatus(newDocStatus);
 			setDocAction(ACTION_None);
 		}
+
+		//
+		// Post the order and its cost collectors and distribute the cost remainders (amounts in the accounting schema's currency, no quantity) first, so that the order's P_WIP_Acct balance ends at 0 (except in the cases that PPOrderCloseCostSettlementService#settleBeforeClose names)
+		SpringContextHolder.instance.getBean(PPOrderCloseCostSettlementService.class).settleBeforeClose(this);
 
 		//
 		// Validate BOM Lines before closing them

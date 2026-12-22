@@ -45,4 +45,15 @@ class JsonFinishedGoodsReceiveLineTest
 
 		assertThat(json.get("catchWeightScanRequired").asBoolean()).isTrue();
 	}
+
+	@Test
+	void readOnly_whenReceiveAsIssued()
+	{
+		final JsonNode defaultJson = jsonMapper.valueToTree(lineBuilder().build());
+		assertThat(defaultJson.has("readOnly")).isTrue();
+		assertThat(defaultJson.get("readOnly").asBoolean()).isFalse();
+
+		final JsonNode readOnlyJson = jsonMapper.valueToTree(lineBuilder().readOnly(true).build());
+		assertThat(readOnlyJson.get("readOnly").asBoolean()).isTrue();
+	}
 }

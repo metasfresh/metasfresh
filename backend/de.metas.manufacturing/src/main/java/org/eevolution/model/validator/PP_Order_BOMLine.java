@@ -41,6 +41,7 @@ import org.adempiere.warehouse.WarehouseId;
 import org.adempiere.warehouse.api.IWarehouseBL;
 import org.adempiere.warehouse.api.IWarehouseDAO;
 import org.compiere.model.ModelValidator;
+import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.PPOrderBOMLineId;
 import org.eevolution.api.PPOrderId;
@@ -116,6 +117,17 @@ public class PP_Order_BOMLine
 		//
 		// Validate Issuing Tolerance
 		PPOrderBOMBL.extractIssuingToleranceSpec(orderBOMLine);
+	}
+
+	/**
+	 * Same rule as for the BOM line ({@link BOMComponentIssueMethod#assertAllowedForComponentType}), for code or users that change
+	 * these columns of an existing order line. New order lines are not checked: they take the values of the BOM line as they are.
+	 */
+	@ModelChange(timings = { ModelValidator.TYPE_BEFORE_CHANGE },
+			ifColumnsChanged = { I_PP_Order_BOMLine.COLUMNNAME_IssueMethod, I_PP_Order_BOMLine.COLUMNNAME_ComponentType })
+	public void checkIssueMethodAllowedForComponentType(final I_PP_Order_BOMLine orderBOMLine)
+	{
+		BOMComponentIssueMethod.assertAllowedForComponentType(orderBOMLine.getIssueMethod(), orderBOMLine.getComponentType());
 	}
 
 	@ModelChange(timings = { ModelValidator.TYPE_AFTER_NEW, ModelValidator.TYPE_AFTER_CHANGE })

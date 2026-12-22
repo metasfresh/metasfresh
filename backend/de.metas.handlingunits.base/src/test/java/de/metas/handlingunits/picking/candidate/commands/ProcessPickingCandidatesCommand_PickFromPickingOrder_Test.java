@@ -11,6 +11,7 @@ import de.metas.handlingunits.picking.PickFrom;
 import de.metas.handlingunits.picking.PickingCandidate;
 import de.metas.handlingunits.picking.PickingCandidateId;
 import de.metas.handlingunits.picking.PickingCandidateIssueToBOMLine;
+import de.metas.handlingunits.pporder.api.impl.ReceiveAsIssuedCoProductReceiver;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.product.ProductId;
 import de.metas.product.ResourceId;
@@ -67,6 +68,7 @@ public class ProcessPickingCandidatesCommand_PickFromPickingOrder_Test
 	public void init()
 	{
 		helper = new ProcessPickingCandidatesCommandTestHelper();
+		ReceiveAsIssuedCoProductReceiver.newInstanceForUnitTesting(); // registers the bean the issue processor uses
 	}
 
 	@Builder(builderMethodName = "preparePickingCandidate", buildMethodName = "createAndProcess", builderClassName = "PickingCandidateBuilder")

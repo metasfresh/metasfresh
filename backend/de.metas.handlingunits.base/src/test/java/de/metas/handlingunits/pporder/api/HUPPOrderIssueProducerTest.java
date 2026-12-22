@@ -20,6 +20,7 @@ import de.metas.handlingunits.model.I_PP_Order_Qty;
 import de.metas.handlingunits.model.X_M_HU;
 import de.metas.handlingunits.model.X_M_HU_PI_Version;
 import de.metas.handlingunits.pporder.api.HUPPOrderIssueProducer.ProcessIssueCandidatesPolicy;
+import de.metas.handlingunits.pporder.api.impl.ReceiveAsIssuedCoProductReceiver;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
 import de.metas.material.planning.pporder.IPPOrderBOMDAO;
 import de.metas.material.planning.pporder.OrderBOMLineQtyChangeRequest;
@@ -145,6 +146,7 @@ public class HUPPOrderIssueProducerTest extends AbstractHUTest
 	protected void initialize()
 	{
 		SpringContextHolder.registerJUnitBean(new EventLogService(mock(EventLogsRepository.class)));
+		ReceiveAsIssuedCoProductReceiver.newInstanceForUnitTesting(); // registers the bean the issue processor uses
 
 		// Services
 		final MRPTestHelper mrpTestHelper = new MRPTestHelper(false); // initEnv=false
