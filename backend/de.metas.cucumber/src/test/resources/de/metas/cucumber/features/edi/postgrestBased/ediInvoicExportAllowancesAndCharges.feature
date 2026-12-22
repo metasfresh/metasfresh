@@ -591,3 +591,872 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
     Then M_Product is verified:
       | M_Product_ID | AllowanceChargeServiceCode |
       | bonusCopy    | DI                         |
+
+  # ################################################################################################
+  # ################################################################################################
+  @Id:S34433_PART
+  @from:cucumber
+  @allure.label.epic:E0292_EDI
+  @allure.label.feature:F00359_EDI_INVOICE_JSON
+  @F00359
+  Scenario: partial invoices: each carries both bonuses on the goods it invoices; the credit memo of the first one states no percentage and base
+    # - Same order as the full invoice. First delivery: A, B and both bonus lines. Second delivery: C.
+    # - First invoice: 3 % of 1160,00 = 34,80; 0,6 % of the carton goods 720,00 = 4,32.
+    # - Second invoice: 3 % of 504,00 = 15,12; 0,6 % of 504,00 = 3,02.
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.Bill_Location_ID.Identifier | DeliveryRule | DateOrdered | PreparationDate      | M_Warehouse_ID | POReference |
+      | salesOrder | true    | store         | storeLoc               | centralLoc                      | F            | 2026-07-01  | 2026-06-30T22:00:00Z | mainWarehouse  | S34433-PART |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | M_HU_PI_Item_Product_ID |
+      | ol_goodsA  | salesOrder | goodsA       | 600        | pipCarton10             |
+      | ol_goodsB  | salesOrder | goodsB       | 400        | pipCrate                |
+      | ol_goodsC  | salesOrder | goodsC       | 360        | pipCarton12             |
+    When the order identified by salesOrder is completed
+
+    Then validate the created order lines
+      | C_OrderLine_ID | C_Order_ID | M_Product_ID   | QtyOrdered | IsGroupCompensationLine | price  | C_Flatrate_Term_ID |
+      | ol_goodsBonus  | salesOrder | discountGoods  | 1          | true                    | -49.92 | bonusTerm          |
+      | ol_cartonBonus | salesOrder | discountCarton | 1          | true                    | -7.34  | bonusTerm          |
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier     | C_OrderLine_ID | IsToRecompute |
+      | ss_goodsA      | ol_goodsA      | N             |
+      | ss_goodsB      | ol_goodsB      | N             |
+      | ss_goodsC      | ol_goodsC      | N             |
+      | ss_goodsBonus  | ol_goodsBonus  | N             |
+      | ss_cartonBonus | ol_cartonBonus | N             |
+    When 'generate shipments' process is invoked with QuantityType=D, IsCompleteShipments=true and IsShipToday=false
+      | M_ShipmentSchedule_ID |
+      | ss_goodsA             |
+      | ss_goodsB             |
+      | ss_goodsBonus         |
+      | ss_cartonBonus        |
+    Then after not more than 60s, M_InOut is found:
+      | M_ShipmentSchedule_ID | M_InOut_ID |
+      | ss_goodsA             | shipment1  |
+    And validate the created shipment lines
+      | M_InOutLine_ID | M_InOut_ID | M_Product_ID    | MovementQty |
+      | carton10_line  | shipment1  | cartonProduct10 | 60          |
+      | crate_line     | shipment1  | crateProduct    | 40          |
+    And after not more than 60s locate up2date invoice candidates by order line:
+      | C_OrderLine_ID | C_Invoice_Candidate_ID |
+      | ol_goodsA      | ic_goodsA              |
+      | ol_goodsB      | ic_goodsB              |
+      | ol_goodsC      | ic_goodsC              |
+      | ol_goodsBonus  | ic_goodsBonus          |
+      | ol_cartonBonus | ic_cartonBonus         |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID | M_InOutLine_ID |
+      | ic_pmCarton10          | carton10_line  |
+      | ic_pmCrate             | crate_line     |
+    # invoicing demands all goods and bonus candidates of the group; a candidate with nothing to invoice keeps QtyInvoiced 0
+    And after not more than 60s, C_Invoice_Candidates are not marked as 'to recompute'
+      | C_Invoice_Candidate_ID |
+      | ic_goodsA              |
+      | ic_goodsB              |
+      | ic_goodsC              |
+      | ic_goodsBonus          |
+      | ic_cartonBonus         |
+    Then validate C_Invoice_Candidate:
+      | C_Invoice_Candidate_ID | NetAmtToInvoice |
+      | ic_goodsA              | 720             |
+      | ic_goodsB              | 440             |
+      | ic_goodsC              | 0               |
+      | ic_goodsBonus          | -34.8           |
+      | ic_cartonBonus         | -4.32           |
+    And process invoice candidates together and wait 60s for C_Invoice_Candidate to be processed
+      | C_Invoice_Candidate_ID | IgnoreInvoiceSchedule | QtyInvoiced |
+      | ic_goodsA              | Y                     | 600         |
+      | ic_goodsB              | Y                     | 400         |
+      | ic_goodsC              | Y                     | 0           |
+      | ic_goodsBonus          | Y                     | 1           |
+      | ic_cartonBonus         | Y                     | 1           |
+      | ic_pmCarton10          | Y                     | 60          |
+      | ic_pmCrate             | Y                     | 40          |
+    And after not more than 60s, C_Invoice are found:
+      | C_Invoice_ID | C_Invoice_Candidate_ID |
+      | invoicePart1 | ic_goodsA              |
+    And validate invoice lines for invoicePart1:
+      | C_InvoiceLine_ID | M_Product_ID    | QtyInvoiced | LineNetAmt | GroupCompensationPercentage | GroupCompensationBaseAmt |
+      | il1_goodsA       | goodsA          | 600         | 720        | null                        | null                     |
+      | il1_goodsB       | goodsB          | 400         | 440        | null                        | null                     |
+      | il1_goodsBonus   | discountGoods   | 1           | -34.8      | 3                           | 1160                     |
+      | il1_cartonBonus  | discountCarton  | 1           | -4.32      | 0.6                         | 720                      |
+      | il1_carton10     | cartonProduct10 | 60          | 0          | null                        | null                     |
+      | il1_crate        | crateProduct    | 40          | 0          | null                        | null                     |
+    And the following API_Audit_Config records are created:
+      | Identifier | SeqNo | OPT.Method | OPT.PathPrefix   | IsForceProcessedAsync | IsSynchronousAuditLoggingEnabled | IsWrapApiResponse |
+      | c_1        | 10    | GET        | api/v2/processes | N                     | Y                                | N                 |
+    And add HTTP headers
+      | Key          | Value                          |
+      | Content-Type | application/json;charset=UTF-8 |
+      | accept       | application/json;charset=UTF-8 |
+    And the ID and document number of invoice invoicePart1 are stored in the REST context as invoicePart1_ID and invoicePart1DocNo
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/C_Invoice_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "C_Invoice_ID",
+      "value": "@invoicePart1_ID@"
+    }
+  ]
+}
+    """
+    # Invoice_Line = order line number: the goods first (10, 20, 30), then the bonus lines in schema line order (40, 50).
+    Then the metasfresh REST-API responds with
+    """
+{
+  "metasfresh_INVOIC": [
+    {
+      "Invoice_ID": @invoicePart1_ID@,
+      "Invoice_DocumentNo": "@invoicePart1DocNo@",
+      "Invoice_TotalLines": 1160,
+      "Invoice_TotalAllowancesCharges": -39.12,
+      "Invoice_TotalVATBaseAmt": 1120.88,
+      "Invoice_TotalLinesWithSurchargeAmt": 1160,
+      "Invoice_GrandTotal": 1198.82,
+      "AllowancesAndCharges": [
+        {
+          "AllowanceCharge_Type": "Allowance",
+          "AllowanceCharge_ServiceCode": "DI",
+          "AllowanceCharge_Percent": 3,
+          "AllowanceCharge_BaseAmt": 1160,
+          "Invoice_Line": 40,
+          "Product_Supplier_ProductNo": "@discountGoodsValue@",
+          "Product_Name": "@discountGoodsName@",
+          "Tax_Percent": 7,
+          "Tax_Amount": -2.44,
+          "AllowanceCharge_Amt": -34.8
+        },
+        {
+          "AllowanceCharge_Type": "Allowance",
+          "AllowanceCharge_ServiceCode": "DI",
+          "AllowanceCharge_Percent": 0.6,
+          "AllowanceCharge_BaseAmt": 720,
+          "Invoice_Line": 50,
+          "Product_Supplier_ProductNo": "@discountCartonValue@",
+          "Product_Name": "@discountCartonName@",
+          "Tax_Percent": 19,
+          "Tax_Amount": -0.82,
+          "AllowanceCharge_Amt": -4.32
+        }
+      ],
+      "Lines": [
+        {
+          "Product_Supplier_ProductNo": "@goodsAValue@",
+          "NetAmt": 720,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.2,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@goodsBValue@",
+          "NetAmt": 440,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.1,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@carton10Value@",
+          "NetAmt": 0,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@crateValue@",
+          "NetAmt": 0,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
+        }
+      ],
+      "Sums": [
+        {
+          "Tax_Percent": 7,
+          "Tax_BaseAmt": 1125.2,
+          "TotalLinesAmt": 1160,
+          "TotalAllowancesChargesAmt": -34.8
+        },
+        {
+          "Tax_Percent": 19,
+          "Tax_BaseAmt": -4.32,
+          "TotalLinesAmt": 0,
+          "TotalAllowancesChargesAmt": -4.32
+        }
+      ]
+    }
+  ]
+}
+    """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
+
+    # second delivery: the remaining goods line
+    When 'generate shipments' process is invoked with QuantityType=D, IsCompleteShipments=true and IsShipToday=false
+      | M_ShipmentSchedule_ID |
+      | ss_goodsC             |
+    Then after not more than 60s, M_InOut is found:
+      | M_ShipmentSchedule_ID | M_InOut_ID |
+      | ss_goodsC             | shipment2  |
+    And validate the created shipment lines
+      | M_InOutLine_ID | M_InOut_ID | M_Product_ID    | MovementQty |
+      | carton12_line  | shipment2  | cartonProduct12 | 30          |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID | M_InOutLine_ID |
+      | ic_pmCarton12          | carton12_line  |
+    And after not more than 60s, C_Invoice_Candidates are not marked as 'to recompute'
+      | C_Invoice_Candidate_ID |
+      | ic_goodsC              |
+      | ic_goodsBonus          |
+      | ic_cartonBonus         |
+    Then validate C_Invoice_Candidate:
+      | C_Invoice_Candidate_ID | NetAmtToInvoice |
+      | ic_goodsC              | 504             |
+      | ic_goodsBonus          | -15.12          |
+      | ic_cartonBonus         | -3.02           |
+    # QtyInvoiced of a bonus candidate counts both invoices
+    And process invoice candidates together and wait 60s for C_Invoice_Candidate to be processed
+      | C_Invoice_Candidate_ID | IgnoreInvoiceSchedule | QtyInvoiced |
+      | ic_goodsA              | Y                     | 600         |
+      | ic_goodsB              | Y                     | 400         |
+      | ic_goodsC              | Y                     | 360         |
+      | ic_goodsBonus          | Y                     | 2           |
+      | ic_cartonBonus         | Y                     | 2           |
+      | ic_pmCarton12          | Y                     | 30          |
+    And after not more than 60s, C_Invoice are found:
+      | C_Invoice_ID | C_Invoice_Candidate_ID |
+      | invoicePart2 | ic_goodsC              |
+    And validate invoice lines for invoicePart2:
+      | C_InvoiceLine_ID | M_Product_ID    | QtyInvoiced | LineNetAmt | GroupCompensationPercentage | GroupCompensationBaseAmt |
+      | il2_goodsC       | goodsC          | 360         | 504        | null                        | null                     |
+      | il2_goodsBonus   | discountGoods   | 1           | -15.12     | 3                           | 504                      |
+      | il2_cartonBonus  | discountCarton  | 1           | -3.02      | 0.6                         | 504                      |
+      | il2_carton12     | cartonProduct12 | 30          | 0          | null                        | null                     |
+    And the ID and document number of invoice invoicePart2 are stored in the REST context as invoicePart2_ID and invoicePart2DocNo
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/C_Invoice_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "C_Invoice_ID",
+      "value": "@invoicePart2_ID@"
+    }
+  ]
+}
+    """
+    # Invoice_Line = order line number: the goods first (10, 20, 30), then the bonus lines in schema line order (40, 50).
+    Then the metasfresh REST-API responds with
+    """
+{
+  "metasfresh_INVOIC": [
+    {
+      "Invoice_ID": @invoicePart2_ID@,
+      "Invoice_DocumentNo": "@invoicePart2DocNo@",
+      "Invoice_TotalLines": 504,
+      "Invoice_TotalAllowancesCharges": -18.14,
+      "Invoice_TotalVATBaseAmt": 485.86,
+      "AllowancesAndCharges": [
+        {
+          "AllowanceCharge_Type": "Allowance",
+          "AllowanceCharge_ServiceCode": "DI",
+          "AllowanceCharge_Percent": 3,
+          "AllowanceCharge_BaseAmt": 504,
+          "Invoice_Line": 40,
+          "Product_Supplier_ProductNo": "@discountGoodsValue@",
+          "Product_Name": "@discountGoodsName@",
+          "Tax_Percent": 7,
+          "Tax_Amount": -1.06,
+          "AllowanceCharge_Amt": -15.12
+        },
+        {
+          "AllowanceCharge_Type": "Allowance",
+          "AllowanceCharge_ServiceCode": "DI",
+          "AllowanceCharge_Percent": 0.6,
+          "AllowanceCharge_BaseAmt": 504,
+          "Invoice_Line": 50,
+          "Product_Supplier_ProductNo": "@discountCartonValue@",
+          "Product_Name": "@discountCartonName@",
+          "Tax_Percent": 19,
+          "Tax_Amount": -0.57,
+          "AllowanceCharge_Amt": -3.02
+        }
+      ],
+      "Lines": [
+        {
+          "Product_Supplier_ProductNo": "@goodsCValue@",
+          "NetAmt": 504,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.4,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@carton12Value@",
+          "NetAmt": 0,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
+        }
+      ]
+    }
+  ]
+}
+    """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
+
+    # credit memo of the first invoice: prices are copied, percentage and base are not
+    And create credit memo for C_Invoice
+      | CreditMemo  | C_Invoice_ID | CreditMemo.IsReferenceOriginalOrder |
+      | creditMemo1 | invoicePart1 | true                                |
+    And the invoice identified by creditMemo1 is completed
+    And validate invoice lines for creditMemo1:
+      | C_InvoiceLine_ID | M_Product_ID    | QtyInvoiced | LineNetAmt | GroupCompensationPercentage | GroupCompensationBaseAmt |
+      | cm1_goodsA       | goodsA          | 600         | 720        | null                        | null                     |
+      | cm1_goodsB       | goodsB          | 400         | 440        | null                        | null                     |
+      | cm1_goodsBonus   | discountGoods   | 1           | -34.8      | null                        | null                     |
+      | cm1_cartonBonus  | discountCarton  | 1           | -4.32      | null                        | null                     |
+      | cm1_carton10     | cartonProduct10 | 60          | 0          | null                        | null                     |
+      | cm1_crate        | crateProduct    | 40          | 0          | null                        | null                     |
+    And the ID and document number of invoice creditMemo1 are stored in the REST context as creditMemo1_ID and creditMemo1DocNo
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/C_Invoice_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "C_Invoice_ID",
+      "value": "@creditMemo1_ID@"
+    }
+  ]
+}
+    """
+    Then the metasfresh REST-API responds with
+    """
+{
+  "metasfresh_INVOIC": [
+    {
+      "Invoice_ID": @creditMemo1_ID@,
+      "Invoice_DocumentNo": "@creditMemo1DocNo@",
+      "DocType_Base": "ARC",
+      "AllowancesAndCharges": [
+        {
+          "Product_Supplier_ProductNo": "@discountGoodsValue@",
+          "AllowanceCharge_Percent": null,
+          "AllowanceCharge_BaseAmt": null,
+          "AllowanceCharge_Amt": -34.8
+        },
+        {
+          "Product_Supplier_ProductNo": "@discountCartonValue@",
+          "AllowanceCharge_Percent": null,
+          "AllowanceCharge_BaseAmt": null,
+          "AllowanceCharge_Amt": -4.32
+        }
+      ]
+    }
+  ]
+}
+    """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
+
+  # ################################################################################################
+  # ################################################################################################
+  @Id:S34433_CATCHUP
+  @from:cucumber
+  @allure.label.epic:E0292_EDI
+  @allure.label.feature:F00359_EDI_INVOICE_JSON
+  @F00359
+  Scenario: catch-up: the first invoice has no bonus, the later invoice carries the bonus on all goods invoiced so far
+    # - Same order as the full invoice. First delivery: A and B without the bonus lines. Second delivery: C and both bonus lines.
+    # - Second invoice: 3 % of 1664,00 = 49,92; 0,6 % of the carton goods 1224,00 = 7,34.
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.Bill_Location_ID.Identifier | DeliveryRule | DateOrdered | PreparationDate      | M_Warehouse_ID | POReference    |
+      | salesOrder | true    | store         | storeLoc               | centralLoc                      | F            | 2026-07-01  | 2026-06-30T22:00:00Z | mainWarehouse  | S34433-CATCHUP |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | M_HU_PI_Item_Product_ID |
+      | ol_goodsA  | salesOrder | goodsA       | 600        | pipCarton10             |
+      | ol_goodsB  | salesOrder | goodsB       | 400        | pipCrate                |
+      | ol_goodsC  | salesOrder | goodsC       | 360        | pipCarton12             |
+    When the order identified by salesOrder is completed
+
+    Then validate the created order lines
+      | C_OrderLine_ID | C_Order_ID | M_Product_ID   | QtyOrdered | IsGroupCompensationLine | price  | C_Flatrate_Term_ID |
+      | ol_goodsBonus  | salesOrder | discountGoods  | 1          | true                    | -49.92 | bonusTerm          |
+      | ol_cartonBonus | salesOrder | discountCarton | 1          | true                    | -7.34  | bonusTerm          |
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier     | C_OrderLine_ID | IsToRecompute |
+      | ss_goodsA      | ol_goodsA      | N             |
+      | ss_goodsB      | ol_goodsB      | N             |
+      | ss_goodsC      | ol_goodsC      | N             |
+      | ss_goodsBonus  | ol_goodsBonus  | N             |
+      | ss_cartonBonus | ol_cartonBonus | N             |
+    When 'generate shipments' process is invoked with QuantityType=D, IsCompleteShipments=true and IsShipToday=false
+      | M_ShipmentSchedule_ID |
+      | ss_goodsA             |
+      | ss_goodsB             |
+    Then after not more than 60s, M_InOut is found:
+      | M_ShipmentSchedule_ID | M_InOut_ID |
+      | ss_goodsA             | shipment1  |
+    And validate the created shipment lines
+      | M_InOutLine_ID | M_InOut_ID | M_Product_ID    | MovementQty |
+      | carton10_line  | shipment1  | cartonProduct10 | 60          |
+      | crate_line     | shipment1  | crateProduct    | 40          |
+    And after not more than 60s locate up2date invoice candidates by order line:
+      | C_OrderLine_ID | C_Invoice_Candidate_ID |
+      | ol_goodsA      | ic_goodsA              |
+      | ol_goodsB      | ic_goodsB              |
+      | ol_goodsC      | ic_goodsC              |
+      | ol_goodsBonus  | ic_goodsBonus          |
+      | ol_cartonBonus | ic_cartonBonus         |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID | M_InOutLine_ID |
+      | ic_pmCarton10          | carton10_line  |
+      | ic_pmCrate             | crate_line     |
+    # invoicing demands all goods and bonus candidates of the group; a candidate with nothing to invoice keeps QtyInvoiced 0
+    And after not more than 60s, C_Invoice_Candidates are not marked as 'to recompute'
+      | C_Invoice_Candidate_ID |
+      | ic_goodsA              |
+      | ic_goodsB              |
+      | ic_goodsC              |
+      | ic_goodsBonus          |
+      | ic_cartonBonus         |
+    Then validate C_Invoice_Candidate:
+      | C_Invoice_Candidate_ID | NetAmtToInvoice |
+      | ic_goodsA              | 720             |
+      | ic_goodsB              | 440             |
+      | ic_goodsC              | 0               |
+      | ic_goodsBonus          | 0               |
+      | ic_cartonBonus         | 0               |
+    And process invoice candidates together and wait 60s for C_Invoice_Candidate to be processed
+      | C_Invoice_Candidate_ID | IgnoreInvoiceSchedule | QtyInvoiced |
+      | ic_goodsA              | Y                     | 600         |
+      | ic_goodsB              | Y                     | 400         |
+      | ic_goodsC              | Y                     | 0           |
+      | ic_goodsBonus          | Y                     | 0           |
+      | ic_cartonBonus         | Y                     | 0           |
+      | ic_pmCarton10          | Y                     | 60          |
+      | ic_pmCrate             | Y                     | 40          |
+    And after not more than 60s, C_Invoice are found:
+      | C_Invoice_ID  | C_Invoice_Candidate_ID |
+      | invoiceGoods1 | ic_goodsA              |
+    And validate invoice lines for invoiceGoods1:
+      | C_InvoiceLine_ID | M_Product_ID    | QtyInvoiced | LineNetAmt | GroupCompensationPercentage | GroupCompensationBaseAmt |
+      | il1_goodsA       | goodsA          | 600         | 720        | null                        | null                     |
+      | il1_goodsB       | goodsB          | 400         | 440        | null                        | null                     |
+      | il1_carton10     | cartonProduct10 | 60          | 0          | null                        | null                     |
+      | il1_crate        | crateProduct    | 40          | 0          | null                        | null                     |
+    And the following API_Audit_Config records are created:
+      | Identifier | SeqNo | OPT.Method | OPT.PathPrefix   | IsForceProcessedAsync | IsSynchronousAuditLoggingEnabled | IsWrapApiResponse |
+      | c_1        | 10    | GET        | api/v2/processes | N                     | Y                                | N                 |
+    And add HTTP headers
+      | Key          | Value                          |
+      | Content-Type | application/json;charset=UTF-8 |
+      | accept       | application/json;charset=UTF-8 |
+    And the ID and document number of invoice invoiceGoods1 are stored in the REST context as invoiceGoods1_ID and invoiceGoods1DocNo
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/C_Invoice_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "C_Invoice_ID",
+      "value": "@invoiceGoods1_ID@"
+    }
+  ]
+}
+    """
+    Then the metasfresh REST-API responds with
+    """
+{
+  "metasfresh_INVOIC": [
+    {
+      "Invoice_ID": @invoiceGoods1_ID@,
+      "Invoice_DocumentNo": "@invoiceGoods1DocNo@",
+      "Invoice_TotalLines": 1160,
+      "Invoice_TotalAllowancesCharges": 0,
+      "AllowancesAndCharges": [],
+      "Lines": [
+        {
+          "Product_Supplier_ProductNo": "@goodsAValue@",
+          "NetAmt": 720,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.2,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@goodsBValue@",
+          "NetAmt": 440,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.1,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@carton10Value@",
+          "NetAmt": 0,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@crateValue@",
+          "NetAmt": 0,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
+        }
+      ]
+    }
+  ]
+}
+    """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
+
+    # second delivery: the remaining goods line and both bonus lines
+    When 'generate shipments' process is invoked with QuantityType=D, IsCompleteShipments=true and IsShipToday=false
+      | M_ShipmentSchedule_ID |
+      | ss_goodsC             |
+      | ss_goodsBonus         |
+      | ss_cartonBonus        |
+    Then after not more than 60s, M_InOut is found:
+      | M_ShipmentSchedule_ID | M_InOut_ID |
+      | ss_goodsC             | shipment2  |
+    And validate the created shipment lines
+      | M_InOutLine_ID | M_InOut_ID | M_Product_ID    | MovementQty |
+      | carton12_line  | shipment2  | cartonProduct12 | 30          |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID | M_InOutLine_ID |
+      | ic_pmCarton12          | carton12_line  |
+    And after not more than 60s, C_Invoice_Candidates are not marked as 'to recompute'
+      | C_Invoice_Candidate_ID |
+      | ic_goodsC              |
+      | ic_goodsBonus          |
+      | ic_cartonBonus         |
+    Then validate C_Invoice_Candidate:
+      | C_Invoice_Candidate_ID | NetAmtToInvoice |
+      | ic_goodsC              | 504             |
+      | ic_goodsBonus          | -49.92          |
+      | ic_cartonBonus         | -7.34           |
+    And process invoice candidates together and wait 60s for C_Invoice_Candidate to be processed
+      | C_Invoice_Candidate_ID | IgnoreInvoiceSchedule | QtyInvoiced |
+      | ic_goodsA              | Y                     | 600         |
+      | ic_goodsB              | Y                     | 400         |
+      | ic_goodsC              | Y                     | 360         |
+      | ic_goodsBonus          | Y                     | 1           |
+      | ic_cartonBonus         | Y                     | 1           |
+      | ic_pmCarton12          | Y                     | 30          |
+    And after not more than 60s, C_Invoice are found:
+      | C_Invoice_ID   | C_Invoice_Candidate_ID |
+      | invoiceCatchUp | ic_goodsC              |
+    And validate invoice lines for invoiceCatchUp:
+      | C_InvoiceLine_ID | M_Product_ID    | QtyInvoiced | LineNetAmt | GroupCompensationPercentage | GroupCompensationBaseAmt |
+      | il2_goodsC       | goodsC          | 360         | 504        | null                        | null                     |
+      | il2_goodsBonus   | discountGoods   | 1           | -49.92     | 3                           | 1664                     |
+      | il2_cartonBonus  | discountCarton  | 1           | -7.34      | 0.6                         | 1224                     |
+      | il2_carton12     | cartonProduct12 | 30          | 0          | null                        | null                     |
+    And the ID and document number of invoice invoiceCatchUp are stored in the REST context as invoiceCatchUp_ID and invoiceCatchUpDocNo
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/C_Invoice_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "C_Invoice_ID",
+      "value": "@invoiceCatchUp_ID@"
+    }
+  ]
+}
+    """
+    # Invoice_Line = order line number: the goods first (10, 20, 30), then the bonus lines in schema line order (40, 50).
+    Then the metasfresh REST-API responds with
+    """
+{
+  "metasfresh_INVOIC": [
+    {
+      "Invoice_ID": @invoiceCatchUp_ID@,
+      "Invoice_DocumentNo": "@invoiceCatchUpDocNo@",
+      "AllowancesAndCharges": [
+        {
+          "AllowanceCharge_Type": "Allowance",
+          "AllowanceCharge_ServiceCode": "DI",
+          "AllowanceCharge_Percent": 3,
+          "AllowanceCharge_BaseAmt": 1664,
+          "Invoice_Line": 40,
+          "Product_Supplier_ProductNo": "@discountGoodsValue@",
+          "Product_Name": "@discountGoodsName@",
+          "Tax_Percent": 7,
+          "Tax_Amount": -3.49,
+          "AllowanceCharge_Amt": -49.92
+        },
+        {
+          "AllowanceCharge_Type": "Allowance",
+          "AllowanceCharge_ServiceCode": "DI",
+          "AllowanceCharge_Percent": 0.6,
+          "AllowanceCharge_BaseAmt": 1224,
+          "Invoice_Line": 50,
+          "Product_Supplier_ProductNo": "@discountCartonValue@",
+          "Product_Name": "@discountCartonName@",
+          "Tax_Percent": 19,
+          "Tax_Amount": -1.39,
+          "AllowanceCharge_Amt": -7.34
+        }
+      ],
+      "Lines": [
+        {
+          "Product_Supplier_ProductNo": "@goodsCValue@",
+          "NetAmt": 504,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.4,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@carton12Value@",
+          "NetAmt": 0,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
+        }
+      ]
+    }
+  ]
+}
+    """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
+
+  # ################################################################################################
+  # ################################################################################################
+  @Id:S34433_REVERSAL
+  @from:cucumber
+  @allure.label.epic:E0292_EDI
+  @allure.label.feature:F00359_EDI_INVOICE_JSON
+  @F00359
+  Scenario: reversal and re-invoice: the reversal states no percentage and base, the new invoice states them again
+    # - Same order as the full invoice. First delivery: A, B and both bonus lines.
+    # - The first invoice is reversed and the same quantities are invoiced again.
+    # - New invoice: 3 % of 1160,00 = 34,80; 0,6 % of the carton goods 720,00 = 4,32.
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.Bill_Location_ID.Identifier | DeliveryRule | DateOrdered | PreparationDate      | M_Warehouse_ID | POReference     |
+      | salesOrder | true    | store         | storeLoc               | centralLoc                      | F            | 2026-07-01  | 2026-06-30T22:00:00Z | mainWarehouse  | S34433-REVERSAL |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | M_HU_PI_Item_Product_ID |
+      | ol_goodsA  | salesOrder | goodsA       | 600        | pipCarton10             |
+      | ol_goodsB  | salesOrder | goodsB       | 400        | pipCrate                |
+      | ol_goodsC  | salesOrder | goodsC       | 360        | pipCarton12             |
+    When the order identified by salesOrder is completed
+
+    Then validate the created order lines
+      | C_OrderLine_ID | C_Order_ID | M_Product_ID   | QtyOrdered | IsGroupCompensationLine | price  | C_Flatrate_Term_ID |
+      | ol_goodsBonus  | salesOrder | discountGoods  | 1          | true                    | -49.92 | bonusTerm          |
+      | ol_cartonBonus | salesOrder | discountCarton | 1          | true                    | -7.34  | bonusTerm          |
+    And after not more than 60s, M_ShipmentSchedules are found:
+      | Identifier     | C_OrderLine_ID | IsToRecompute |
+      | ss_goodsA      | ol_goodsA      | N             |
+      | ss_goodsB      | ol_goodsB      | N             |
+      | ss_goodsC      | ol_goodsC      | N             |
+      | ss_goodsBonus  | ol_goodsBonus  | N             |
+      | ss_cartonBonus | ol_cartonBonus | N             |
+    When 'generate shipments' process is invoked with QuantityType=D, IsCompleteShipments=true and IsShipToday=false
+      | M_ShipmentSchedule_ID |
+      | ss_goodsA             |
+      | ss_goodsB             |
+      | ss_goodsBonus         |
+      | ss_cartonBonus        |
+    Then after not more than 60s, M_InOut is found:
+      | M_ShipmentSchedule_ID | M_InOut_ID |
+      | ss_goodsA             | shipment1  |
+    And validate the created shipment lines
+      | M_InOutLine_ID | M_InOut_ID | M_Product_ID    | MovementQty |
+      | carton10_line  | shipment1  | cartonProduct10 | 60          |
+      | crate_line     | shipment1  | crateProduct    | 40          |
+    And after not more than 60s locate up2date invoice candidates by order line:
+      | C_OrderLine_ID | C_Invoice_Candidate_ID |
+      | ol_goodsA      | ic_goodsA              |
+      | ol_goodsB      | ic_goodsB              |
+      | ol_goodsC      | ic_goodsC              |
+      | ol_goodsBonus  | ic_goodsBonus          |
+      | ol_cartonBonus | ic_cartonBonus         |
+    And after not more than 60s, C_Invoice_Candidate are found:
+      | C_Invoice_Candidate_ID | M_InOutLine_ID |
+      | ic_pmCarton10          | carton10_line  |
+      | ic_pmCrate             | crate_line     |
+    # invoicing demands all goods and bonus candidates of the group; a candidate with nothing to invoice keeps QtyInvoiced 0
+    And after not more than 60s, C_Invoice_Candidates are not marked as 'to recompute'
+      | C_Invoice_Candidate_ID |
+      | ic_goodsA              |
+      | ic_goodsB              |
+      | ic_goodsC              |
+      | ic_goodsBonus          |
+      | ic_cartonBonus         |
+    Then validate C_Invoice_Candidate:
+      | C_Invoice_Candidate_ID | NetAmtToInvoice |
+      | ic_goodsA              | 720             |
+      | ic_goodsB              | 440             |
+      | ic_goodsC              | 0               |
+      | ic_goodsBonus          | -34.8           |
+      | ic_cartonBonus         | -4.32           |
+    And process invoice candidates together and wait 60s for C_Invoice_Candidate to be processed
+      | C_Invoice_Candidate_ID | IgnoreInvoiceSchedule | QtyInvoiced |
+      | ic_goodsA              | Y                     | 600         |
+      | ic_goodsB              | Y                     | 400         |
+      | ic_goodsC              | Y                     | 0           |
+      | ic_goodsBonus          | Y                     | 1           |
+      | ic_cartonBonus         | Y                     | 1           |
+      | ic_pmCarton10          | Y                     | 60          |
+      | ic_pmCrate             | Y                     | 40          |
+    And after not more than 60s, C_Invoice are found:
+      | C_Invoice_ID | C_Invoice_Candidate_ID |
+      | invoicePart1 | ic_goodsA              |
+    And validate invoice lines for invoicePart1:
+      | C_InvoiceLine_ID | M_Product_ID    | QtyInvoiced | LineNetAmt | GroupCompensationPercentage | GroupCompensationBaseAmt |
+      | il1_goodsA       | goodsA          | 600         | 720        | null                        | null                     |
+      | il1_goodsB       | goodsB          | 400         | 440        | null                        | null                     |
+      | il1_goodsBonus   | discountGoods   | 1           | -34.8      | 3                           | 1160                     |
+      | il1_cartonBonus  | discountCarton  | 1           | -4.32      | 0.6                         | 720                      |
+      | il1_carton10     | cartonProduct10 | 60          | 0          | null                        | null                     |
+      | il1_crate        | crateProduct    | 40          | 0          | null                        | null                     |
+
+    And the invoice identified by invoicePart1 is reversed
+    And the reversal of invoice invoicePart1 is identified by reversalPart1
+    And validate invoice lines for reversalPart1:
+      | C_InvoiceLine_ID | M_Product_ID    | QtyInvoiced | GroupCompensationPercentage | GroupCompensationBaseAmt |
+      | rev_goodsA       | goodsA          | -600        | null                        | null                     |
+      | rev_goodsB       | goodsB          | -400        | null                        | null                     |
+      | rev_goodsBonus   | discountGoods   | -1          | null                        | null                     |
+      | rev_cartonBonus  | discountCarton  | -1          | null                        | null                     |
+      | rev_carton10     | cartonProduct10 | -60         | null                        | null                     |
+      | rev_crate        | crateProduct    | -40         | null                        | null                     |
+    # the reversal gives the quantities back to the candidates; wait until their recompute is done
+    Then validate C_Invoice_Candidate:
+      | C_Invoice_Candidate_ID | QtyToInvoice |
+      | ic_goodsA              | 600          |
+      | ic_goodsB              | 400          |
+      | ic_goodsBonus          | 1            |
+      | ic_cartonBonus         | 1            |
+      | ic_pmCarton10          | 60           |
+      | ic_pmCrate             | 40           |
+    And after not more than 60s, C_Invoice_Candidates are not marked as 'to recompute'
+      | C_Invoice_Candidate_ID |
+      | ic_goodsA              |
+      | ic_goodsB              |
+      | ic_goodsBonus          |
+      | ic_cartonBonus         |
+    Then validate C_Invoice_Candidate:
+      | C_Invoice_Candidate_ID | NetAmtToInvoice |
+      | ic_goodsA              | 720             |
+      | ic_goodsB              | 440             |
+      | ic_goodsBonus          | -34.8           |
+      | ic_cartonBonus         | -4.32           |
+    And process invoice candidates together and wait 60s for C_Invoice_Candidate to be processed
+      | C_Invoice_Candidate_ID | IgnoreInvoiceSchedule | QtyInvoiced |
+      | ic_goodsA              | Y                     | 600         |
+      | ic_goodsB              | Y                     | 400         |
+      | ic_goodsC              | Y                     | 0           |
+      | ic_goodsBonus          | Y                     | 1           |
+      | ic_cartonBonus         | Y                     | 1           |
+      | ic_pmCarton10          | Y                     | 60          |
+      | ic_pmCrate             | Y                     | 40          |
+    And after not more than 60s, C_Invoice are found:
+      | C_Invoice_ID | C_Invoice_Candidate_ID |
+      | invoiceRe1   | ic_goodsA              |
+    And validate invoice lines for invoiceRe1:
+      | C_InvoiceLine_ID | M_Product_ID    | QtyInvoiced | LineNetAmt | GroupCompensationPercentage | GroupCompensationBaseAmt |
+      | ilRe_goodsA      | goodsA          | 600         | 720        | null                        | null                     |
+      | ilRe_goodsB      | goodsB          | 400         | 440        | null                        | null                     |
+      | ilRe_goodsBonus  | discountGoods   | 1           | -34.8      | 3                           | 1160                     |
+      | ilRe_cartonBonus | discountCarton  | 1           | -4.32      | 0.6                         | 720                      |
+      | ilRe_carton10    | cartonProduct10 | 60          | 0          | null                        | null                     |
+      | ilRe_crate       | crateProduct    | 40          | 0          | null                        | null                     |
+    And the following API_Audit_Config records are created:
+      | Identifier | SeqNo | OPT.Method | OPT.PathPrefix   | IsForceProcessedAsync | IsSynchronousAuditLoggingEnabled | IsWrapApiResponse |
+      | c_1        | 10    | GET        | api/v2/processes | N                     | Y                                | N                 |
+    And add HTTP headers
+      | Key          | Value                          |
+      | Content-Type | application/json;charset=UTF-8 |
+      | accept       | application/json;charset=UTF-8 |
+    And the ID and document number of invoice invoiceRe1 are stored in the REST context as invoiceRe1_ID and invoiceRe1DocNo
+    When a 'POST' request with the below payload and headers from context is sent to the metasfresh REST-API 'api/v2/processes/C_Invoice_EDI_Export_JSON/invoke' and fulfills with '200' status code
+    """
+{
+  "processParameters": [
+    {
+      "name": "C_Invoice_ID",
+      "value": "@invoiceRe1_ID@"
+    }
+  ]
+}
+    """
+    # Invoice_Line = order line number: the goods first (10, 20, 30), then the bonus lines in schema line order (40, 50).
+    Then the metasfresh REST-API responds with
+    """
+{
+  "metasfresh_INVOIC": [
+    {
+      "Invoice_ID": @invoiceRe1_ID@,
+      "Invoice_DocumentNo": "@invoiceRe1DocNo@",
+      "AllowancesAndCharges": [
+        {
+          "AllowanceCharge_Type": "Allowance",
+          "AllowanceCharge_ServiceCode": "DI",
+          "AllowanceCharge_Percent": 3,
+          "AllowanceCharge_BaseAmt": 1160,
+          "Invoice_Line": 40,
+          "Product_Supplier_ProductNo": "@discountGoodsValue@",
+          "Product_Name": "@discountGoodsName@",
+          "Tax_Percent": 7,
+          "Tax_Amount": -2.44,
+          "AllowanceCharge_Amt": -34.8
+        },
+        {
+          "AllowanceCharge_Type": "Allowance",
+          "AllowanceCharge_ServiceCode": "DI",
+          "AllowanceCharge_Percent": 0.6,
+          "AllowanceCharge_BaseAmt": 720,
+          "Invoice_Line": 50,
+          "Product_Supplier_ProductNo": "@discountCartonValue@",
+          "Product_Name": "@discountCartonName@",
+          "Tax_Percent": 19,
+          "Tax_Amount": -0.82,
+          "AllowanceCharge_Amt": -4.32
+        }
+      ],
+      "Lines": [
+        {
+          "Product_Supplier_ProductNo": "@goodsAValue@",
+          "NetAmt": 720,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.2,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@goodsBValue@",
+          "NetAmt": 440,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.1,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@carton10Value@",
+          "NetAmt": 0,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
+        },
+        {
+          "Product_Supplier_ProductNo": "@crateValue@",
+          "NetAmt": 0,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
+        }
+      ]
+    }
+  ]
+}
+    """
+    And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+    And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+    And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
