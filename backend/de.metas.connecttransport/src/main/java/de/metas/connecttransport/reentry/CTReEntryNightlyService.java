@@ -1,27 +1,29 @@
 package de.metas.connecttransport.reentry;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningEnsurer;
+import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.IOrderDAO;
 import de.metas.order.OrderId;
 import de.metas.util.Services;
 import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 import lombok.Value;
+import org.adempiere.ad.trx.api.DeadlockRetryPolicy;
+import org.adempiere.ad.trx.api.ITrxManager;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Nullable;
@@ -42,23 +44,61 @@ import java.util.TreeSet;
  * (until the back-office releases it). One notification lists the reset orders and the waiting remainders, when either list is not empty.
  */
 @Service
-@RequiredArgsConstructor
 public class CTReEntryNightlyService
 {
-	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
 	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
+	private final ITrxManager trxManager = Services.get(ITrxManager.class);
 
 	@NonNull private final CTPlanningEnsurer planningEnsurer;
 	@NonNull private final CTReEntryService reEntryService;
 	@NonNull private final CTNotifier notifier;
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
+	@NonNull private final DeadlockRetryPolicy deadlockRetryPolicy;
+
+	@Autowired
+	public CTReEntryNightlyService(
+			@NonNull final CTPlanningEnsurer planningEnsurer,
+			@NonNull final CTReEntryService reEntryService,
+			@NonNull final CTNotifier notifier,
+			@NonNull final CTRunLock runLock,
+			@NonNull final CTDeliveryPlanningRepository planningRepository)
+	{
+		this(planningEnsurer, reEntryService, notifier, runLock, planningRepository, DeadlockRetryPolicy.DEFAULT);
+	}
+
+	@VisibleForTesting
+	CTReEntryNightlyService(
+			@NonNull final CTPlanningEnsurer planningEnsurer,
+			@NonNull final CTReEntryService reEntryService,
+			@NonNull final CTNotifier notifier,
+			@NonNull final CTRunLock runLock,
+			@NonNull final CTDeliveryPlanningRepository planningRepository,
+			@NonNull final DeadlockRetryPolicy deadlockRetryPolicy)
+	{
+		this.planningEnsurer = planningEnsurer;
+		this.reEntryService = reEntryService;
+		this.notifier = notifier;
+		this.runLock = runLock;
+		this.planningRepository = planningRepository;
+		this.deadlockRetryPolicy = deadlockRetryPolicy;
+	}
 
 	/**
+	 * Runs and commits in a transaction of its own, independently of the caller's transaction; repeated as a whole on a DB deadlock.
+	 * The caller must not hold row locks.
+	 *
 	 * @param today the day {@code D} of the nightly run, in the org time zone
 	 */
 	public CTReEntryNightlyResult reEnterOpenOrdersOfPastRuns(@NonNull final LocalDate today)
+	{
+		// New transaction: a deadlock aborts the whole DB transaction, so only a transaction of its own can be run again.
+		// Removable once the process framework itself repeats a process transaction on a deadlock.
+		return deadlockRetryPolicy.call(() -> trxManager.callInNewTrx(() -> reEnterInTrx(today)), today);
+	}
+
+	private CTReEntryNightlyResult reEnterInTrx(final LocalDate today)
 	{
 		// decided under the locks of the runs of the plannings to reset: a release or a send of such a run that committed meanwhile is seen
 		final Candidates candidates = runLock.readUnderRunLocks(() -> retrieveCandidates(today), Candidates::getToReset);
@@ -87,7 +127,7 @@ public class CTReEntryNightlyService
 		{
 			final I_M_ShipmentSchedule schedule = openSchedules.getScheduleIfOpenAndCurrent(planning);
 			if (schedule == null
-					|| X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status())
+					|| CTPlanningStatus.isDeliveredCode(planning.getCT_Status())
 					|| !isDeliveryOver(planning, today))
 			{
 				continue;
@@ -130,7 +170,7 @@ public class CTReEntryNightlyService
 		}
 
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> currentPlannings = planningEnsurer.getCurrentPlannings(scheduleIds);
-		final ImmutableMap<ShipmentScheduleId, I_M_ShipmentSchedule> openSchedules = shipmentSchedulePA.getByIds(scheduleIds).entrySet().stream()
+		final ImmutableMap<ShipmentScheduleId, I_M_ShipmentSchedule> openSchedules = shipmentScheduleBL.getByIds(scheduleIds).entrySet().stream()
 				.filter(entry -> isOpen(entry.getValue()))
 				.collect(ImmutableMap.toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
 		final ImmutableSet<OrderId> orderIds = openSchedules.values().stream()

@@ -57,6 +57,18 @@ public class ShipperDAO implements IShipperDAO
 	}
 
 	@Override
+	public I_M_Shipper getByIdInTrx(@NonNull final ShipperId id)
+	{
+		return InterfaceWrapperHelper.load(id, I_M_Shipper.class);
+	}
+
+	@Override
+	public List<I_M_Shipper> getByIdsInTrxIncludingInactive(@NonNull final Set<ShipperId> shipperIds)
+	{
+		return InterfaceWrapperHelper.loadByRepoIdAwares(shipperIds, I_M_Shipper.class);
+	}
+
+	@Override
 	@NonNull
 	public Optional<ShipperId> getShipperIdByShipperPartnerId(@NonNull final BPartnerId shipperPartnerId)
 	{

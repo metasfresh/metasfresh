@@ -384,7 +384,7 @@ public interface I_M_Delivery_Planning
 
 	/**
 	 * Set CT delivery date.
-	 * Delivery date with which the stop was sent to Connect-Transport.
+	 * Delivery date the stop was sent with. A frozen copy: later changes to the calendar of non-business days do not change it.
 	 *
 	 * <br>Type: Date
 	 * <br>Mandatory: false
@@ -394,7 +394,7 @@ public interface I_M_Delivery_Planning
 
 	/**
 	 * Get CT delivery date.
-	 * Delivery date with which the stop was sent to Connect-Transport.
+	 * Delivery date the stop was sent with. A frozen copy: later changes to the calendar of non-business days do not change it.
 	 *
 	 * <br>Type: Date
 	 * <br>Mandatory: false
@@ -910,7 +910,8 @@ public interface I_M_Delivery_Planning
 
 	/**
 	 * Set CT final sent.
-	 * The stop was sent to Connect-Transport with the final send.
+	 * Set when the stop's final send succeeded. Kept as an indexed flag for the selection and the nightly re-entry;
+ the same fact as the final send's snapshot.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -920,7 +921,8 @@ public interface I_M_Delivery_Planning
 
 	/**
 	 * Get CT final sent.
-	 * The stop was sent to Connect-Transport with the final send.
+	 * Set when the stop's final send succeeded. Kept as an indexed flag for the selection and the nightly re-entry;
+ the same fact as the final send's snapshot.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true

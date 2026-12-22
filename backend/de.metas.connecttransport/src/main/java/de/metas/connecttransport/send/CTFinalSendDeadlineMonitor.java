@@ -28,6 +28,7 @@ public class CTFinalSendDeadlineMonitor
 	@NonNull private final CTRunCalendar runCalendar;
 	@NonNull private final CTNotifier notifier;
 	@NonNull private final CTTourInstanceRepository tourInstanceRepository;
+	@NonNull private final CTSendRepository sendRepository;
 
 	public void notifyIfDeadlinePassed(@NonNull final ShipperId shipperId, @NonNull final Instant now)
 	{
@@ -39,7 +40,9 @@ public class CTFinalSendDeadlineMonitor
 
 		for (final CTTourType tourType : CTTourType.values())
 		{
-			if (!tourInstanceRepository.hasInstanceWithoutFinalSend(runDate, tourType))
+			// a run has an instance only once it is sent: the instance of a run not sent yet is never looked for
+			final CTRun run = sendRepository.getRunIfSent(runDate, tourType).orElse(null);
+			if (run == null || !tourInstanceRepository.hasInstanceWithoutFinalSend(run))
 			{
 				continue;
 			}
@@ -51,7 +54,7 @@ public class CTFinalSendDeadlineMonitor
 
 			notifier.notifyFinalSendDeadlinePassed(CTDueSend.builder()
 					.runDate(runDate)
-					.deliveryDate(runCalendar.getDeliveryDate(runDate, tourType))
+					.deliveryDate(run.getDeliveryDate())
 					.tourType(tourType)
 					.isFinal(true)
 					.slotStart(now)

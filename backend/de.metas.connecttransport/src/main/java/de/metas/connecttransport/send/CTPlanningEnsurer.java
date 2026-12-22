@@ -7,7 +7,7 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.deliveryplanning.DeliveryPlanningService;
 import de.metas.inout.ShipmentScheduleId;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
 import lombok.NonNull;
@@ -34,7 +34,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CTPlanningEnsurer
 {
-	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 	@NonNull private final DeliveryPlanningService deliveryPlanningService;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 
@@ -48,7 +48,7 @@ public class CTPlanningEnsurer
 	 */
 	public ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> getCurrentPlannings(@NonNull final Collection<ShipmentScheduleId> shipmentScheduleIds)
 	{
-		return getCurrentPlannings(shipmentScheduleIds, CTMasterDataRepository.MAX_IDS_PER_QUERY);
+		return getCurrentPlannings(shipmentScheduleIds, CTMasterDataLoader.MAX_IDS_PER_QUERY);
 	}
 
 	/** @param maxIdsPerQuery the schedules are queried in chunks of this size (bind parameter limit of the JDBC driver) */
@@ -77,7 +77,7 @@ public class CTPlanningEnsurer
 		}
 
 		// created in the given order (getByIds returns the records in database order)
-		final Map<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = shipmentSchedulePA.getByIds(ImmutableSet.copyOf(withoutPlanning));
+		final Map<ShipmentScheduleId, I_M_ShipmentSchedule> schedules = shipmentScheduleBL.getByIds(ImmutableSet.copyOf(withoutPlanning));
 		withoutPlanning.forEach(shipmentScheduleId -> deliveryPlanningService.generateOutgoingDeliveryPlanning(schedules.get(shipmentScheduleId)));
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> created = getCurrentPlannings(withoutPlanning);
 		for (final ShipmentScheduleId shipmentScheduleId : withoutPlanning)

@@ -1,7 +1,7 @@
 package de.metas.rest_api.invoicecandidates.impl;
 
 import com.google.common.collect.ImmutableList;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.interfaces.I_C_OrderLine;
 import de.metas.invoicecandidate.api.IInvoiceCandidateListeners;
@@ -24,8 +24,8 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * An external close request must not close a sales invoice candidate whose shipment schedule is locked by the Connect-Transport
- * final send and still open for delivery: that would close the schedule.
+ * An external close request must not close a sales invoice candidate whose shipment schedule has locked delivery data
+ * and is still open for delivery: that would close the schedule.
  */
 class CloseInvoiceCandidatesServiceTest
 {
@@ -49,7 +49,7 @@ class CloseInvoiceCandidatesServiceTest
 		schedule.setC_OrderLine_ID(orderLine.getC_OrderLine_ID());
 		schedule.setAD_Table_ID(InterfaceWrapperHelper.getTableId(I_C_OrderLine.class));
 		schedule.setRecord_ID(orderLine.getC_OrderLine_ID());
-		schedule.setIsCT_Locked(locked);
+		schedule.setIsDeliveryDataLocked(locked);
 		saveRecord(schedule);
 		return schedule;
 	}
@@ -83,7 +83,7 @@ class CloseInvoiceCandidatesServiceTest
 
 		assertThat(items).hasSize(2);
 		assertThat(items.get(0).getStatus()).isEqualTo(CloseInvoiceCandidateStatus.Error);
-		assertThat(items.get(0).getError().getMessage()).contains(IShipmentSchedulePA.MSG_CT_LOCKED_BY_FINAL_SEND.toAD_Message());
+		assertThat(items.get(0).getError().getMessage()).contains(IShipmentScheduleBL.MSG_DeliveryDataLocked.toAD_Message());
 		assertThat(items.get(1).getStatus()).isEqualTo(CloseInvoiceCandidateStatus.Closed);
 
 		refresh(lockedSchedule);

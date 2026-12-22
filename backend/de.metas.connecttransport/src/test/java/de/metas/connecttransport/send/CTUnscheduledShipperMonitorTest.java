@@ -35,9 +35,9 @@ public class CTUnscheduledShipperMonitorTest
 		AdempiereTestHelper.get().init();
 		orgId = AdempiereTestHelper.createOrgWithTimeZone(ORG_ZONE);
 		notifier = Mockito.mock(CTNotifier.class);
-		final CTMasterDataRepository masterDataRepository = new CTMasterDataRepository();
-		final CTRunCalendar runCalendar = new CTRunCalendar(new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTSendRepository(), masterDataRepository);
-		monitor = new CTUnscheduledShipperMonitor(runCalendar, notifier, masterDataRepository);
+		final CTMasterDataLoader masterDataLoader = CTMasterDataLoader.newInstanceForUnitTesting();
+		final CTRunCalendar runCalendar = new CTRunCalendar(new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTSendRepository(), masterDataLoader);
+		monitor = new CTUnscheduledShipperMonitor(runCalendar, notifier, masterDataLoader);
 	}
 
 	@Test

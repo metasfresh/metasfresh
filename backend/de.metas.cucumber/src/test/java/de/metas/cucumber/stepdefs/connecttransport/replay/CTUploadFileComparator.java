@@ -145,7 +145,7 @@ public final class CTUploadFileComparator
 		{
 			if (!"D".equals(stop.getDirection()))
 			{
-				diffs.add(stop.getStopKey() + ": produced stop has direction " + stop.getDirection() + " but only deliveries are replayed");
+				diffs.add(stop.getStopKey().getAsString() + ": produced stop has direction " + stop.getDirection() + " but only deliveries are replayed");
 			}
 			final String key = stopKey(tourName(stop), stop.getDepotPlaceId(), addressPlaceId(stop));
 			if (result.put(key, stop) != null)

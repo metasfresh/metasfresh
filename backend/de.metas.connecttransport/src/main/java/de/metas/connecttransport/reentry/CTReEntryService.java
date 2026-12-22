@@ -2,16 +2,16 @@ package de.metas.connecttransport.reentry;
 
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
+import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.model.X_M_Delivery_Planning;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
@@ -28,7 +28,7 @@ import java.util.function.Function;
 @RequiredArgsConstructor
 public class CTReEntryService
 {
-	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
@@ -38,7 +38,7 @@ public class CTReEntryService
 	 * Per planning: {@code IsCT_FinalSent = N}, the stop and run fields empty and {@code CT_Status = O}; for every
 	 * reason except {@link CTReEntryReason#NIGHTLY}, {@code CT_ReEntryFromRunDate} = the run date it leaves, so no later send of that run (hourly, final, re-upload)
 	 * carries it.
-	 * Per schedule: {@code IsCT_Locked = N} for every reason except {@link CTReEntryReason#NIGHTLY}.
+	 * Per schedule: {@code IsDeliveryDataLocked = N} for every reason except {@link CTReEntryReason#NIGHTLY}.
 	 * <p>
 	 * Takes the locks of the runs the plannings are keyed for ({@link CTRunLock}) before it writes anything.
 	 */
@@ -78,7 +78,7 @@ public class CTReEntryService
 		planning.setCT_Send_ID(-1); // the planning is no longer in the file of that send
 		planning.setCT_RunDate(null);
 		planning.setCT_DeliveryDate(null);
-		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_O);
+		planning.setCT_Status(CTPlanningStatus.WAITING_FOR_TOUR.getCode());
 		// the tour belongs to the run the planning leaves; the next tour_assigned sets the one of its new run. The result of that run stays.
 		planning.setCT_Tour_ID(-1);
 		planning.setCT_StopSeqNo(0);
@@ -95,8 +95,8 @@ public class CTReEntryService
 			return;
 		}
 
-		final I_M_ShipmentSchedule schedule = shipmentSchedulePA.getById(shipmentScheduleId);
-		schedule.setIsCT_Locked(false);
-		shipmentSchedulePA.save(schedule);
+		final I_M_ShipmentSchedule schedule = shipmentScheduleBL.getById(shipmentScheduleId);
+		schedule.setIsDeliveryDataLocked(false);
+		shipmentScheduleBL.save(schedule);
 	}
 }

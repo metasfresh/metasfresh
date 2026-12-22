@@ -401,7 +401,7 @@ public class CTPodAttacherTest
 		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, tour);
 		final I_M_Tour_Instance run = newInstance(I_M_Tour_Instance.class);
 		run.setM_Tour_ID(tour.getM_Tour_ID());
-		run.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE));
+		run.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE.plusDays(1))); // the run instance is keyed by the delivery date of the run
 		saveRecord(run);
 		final I_M_Delivery_Planning planning = sentPlanning(KEY_1);
 		final boolean[] wasAttachedAtLockTime = { false };
@@ -690,7 +690,7 @@ public class CTPodAttacherTest
 			CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, tour);
 			final I_M_Tour_Instance run = newInstance(I_M_Tour_Instance.class);
 			run.setM_Tour_ID(tour.getM_Tour_ID());
-			run.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE));
+			run.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE.plusDays(1))); // the run instance is keyed by the delivery date of the run
 			saveRecord(run);
 			sentPlanning(KEY_1);
 			final int[] rowsAtLockTime = { -1 };
@@ -929,7 +929,7 @@ public class CTPodAttacherTest
 		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
 		schedule.setC_BPartner_ID(1000001);
 		schedule.setC_BPartner_Location_ID(Integer.parseInt(key.split("-")[2]));
-		schedule.setIsCT_Locked(true);
+		schedule.setIsDeliveryDataLocked(true);
 		saveRecord(schedule);
 
 		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);

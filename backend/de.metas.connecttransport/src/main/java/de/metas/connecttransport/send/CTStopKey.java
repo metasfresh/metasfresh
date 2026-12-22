@@ -1,11 +1,11 @@
 package de.metas.connecttransport.send;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonValue;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.util.Check;
 import lombok.NonNull;
 import lombok.Value;
-import lombok.experimental.UtilityClass;
-import org.adempiere.exceptions.AdempiereException;
 
 import javax.annotation.Nullable;
 import java.time.LocalDate;
@@ -17,8 +17,11 @@ import java.util.regex.Pattern;
 
 /**
  * Stop key {@code <run yyyymmdd>-<N|T>-<C_BPartner_Location_ID>-<D|P>-<CarrierPlaceId>}, e.g. {@code 20261123-N-1012345-D-0-55500}.
+ * <p>
+ * The parts are bounded (8 + 1 + 1 + 1 + 10 + 1 + 1 + 1 + 20 = 44 characters, at most {@link #MAX_LENGTH}), so a longer key is a programming
+ * error: it is refused, never truncated.
  */
-@UtilityClass
+@Value
 public class CTStopKey
 {
 	public static final int MAX_LENGTH = 48;
@@ -27,8 +30,17 @@ public class CTStopKey
 	private static final Pattern PARTS = Pattern.compile("^(\\d{8})-([NT])-(\\d+)-([DP])-.+$", Pattern.CASE_INSENSITIVE);
 	private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
-	/** @throws AdempiereException if the key is longer than {@link #MAX_LENGTH}; the key is never truncated */
-	public static String of(
+	@NonNull String asString;
+
+	private CTStopKey(@NonNull final String asString)
+	{
+		Check.assumeNotEmpty(asString, "asString may not be empty");
+		Check.assume(asString.length() <= MAX_LENGTH, "CT stop key longer than " + MAX_LENGTH + " characters: " + asString);
+		this.asString = asString;
+	}
+
+	@NonNull
+	public static CTStopKey of(
 			@NonNull final LocalDate runDate,
 			@NonNull final CTTourType tourType,
 			@NonNull final BPartnerLocationId bpartnerLocationId,
@@ -41,11 +53,21 @@ public class CTStopKey
 				+ "-" + bpartnerLocationId.getRepoId()
 				+ "-" + direction.getCode()
 				+ "-" + ctPlaceId;
-		if (key.length() > MAX_LENGTH)
-		{
-			throw new AdempiereException("CT stop key longer than " + MAX_LENGTH + " characters: " + key).setParameter("length", key.length());
-		}
-		return key;
+		return new CTStopKey(key);
+	}
+
+	@NonNull
+	@JsonCreator
+	public static CTStopKey ofString(@NonNull final String asString)
+	{
+		return new CTStopKey(asString);
+	}
+
+	@NonNull
+	@JsonValue
+	public String getAsString()
+	{
+		return asString;
 	}
 
 	/** @return the parts of a key metasfresh sent; empty if {@code key} is not of that format or its date is not a date. Case-insensitive. */

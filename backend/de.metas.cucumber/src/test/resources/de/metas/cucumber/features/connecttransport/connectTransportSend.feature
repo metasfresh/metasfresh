@@ -298,15 +298,15 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_Delivery_Planning_ID | IsCT_FinalSent |
       | planning1              | N              |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order1       | N           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order1       | N                    |
     When the CT upload of send "finalN" is reported OK
     Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey                    |
       | planning1              | Y              | 20261123-N-location-D-0-55500 |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order1       | Y           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order1       | Y                    |
     And validate CT_Send:
       | CT_Send_ID | CT_SendStatus |
       | finalN     | S             |
@@ -318,7 +318,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     When the M_ShipmentSchedule_CloseShipmentSchedules process is run for selection:
       | M_ShipmentSchedule_ID |
       | schedule_order1       |
-    Then the M_ShipmentSchedule_CloseShipmentSchedules process is rejected with error code "CT_LOCKED_BY_FINAL_SEND"
+    Then the M_ShipmentSchedule_CloseShipmentSchedules process is rejected with error code "DELIVERY_DATA_LOCKED"
     And CT: changing the delivery date of shipment schedule schedule_order1 to 2026-11-30 with the process is rejected because it is CT-locked
     And after not more than 120s, C_Invoice_Candidate are found:
       | C_Invoice_Candidate_ID.Identifier | C_OrderLine_ID.Identifier |
@@ -396,8 +396,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalT     | T           | Y          | P             | 0            |
     When the CT upload of send "finalN" is reported OK
     Then validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order1       | Y           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order1       | Y                    |
 
     When 'generate shipments' process is invoked individually for each M_ShipmentSchedule
       | M_ShipmentSchedule_ID | QuantityType | IsCompleteShipments | IsShipToday | QtyToDeliver_Override_For_M_ShipmentSchedule_ID |
@@ -409,8 +409,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_ShipmentSchedule_ID | IsClosed |
       | schedule_order1       | true     |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order1       | Y           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order1       | Y                    |
 
   @Id:S34380_TC25
   Scenario: A locked order ships at loading from the delivery planning; a close of a still-open locked schedule stays refused
@@ -444,11 +444,11 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalT     | T           | Y          | P             | 0            |
     When the CT upload of send "finalN" is reported OK
     Then validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order1       | Y           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order1       | Y                    |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order2       | Y           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order2       | Y                    |
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
 
     When the delivery planning identified by planning1 generates a shipment:
@@ -461,20 +461,20 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_ShipmentSchedule_ID | QtyDelivered | OPT.Processed |
       | schedule_order1       | 4            | true          |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order1       | Y           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order1       | Y                    |
 
     And CT: closing shipment schedule schedule_order2 is rejected because it is CT-locked
     When the M_ShipmentSchedule_CloseShipmentSchedules process is run for selection:
       | M_ShipmentSchedule_ID |
       | schedule_order2       |
-    Then the M_ShipmentSchedule_CloseShipmentSchedules process is rejected with error code "CT_LOCKED_BY_FINAL_SEND"
+    Then the M_ShipmentSchedule_CloseShipmentSchedules process is rejected with error code "DELIVERY_DATA_LOCKED"
     And after not more than 30s, validate shipment schedules:
       | M_ShipmentSchedule_ID | IsClosed |
       | schedule_order2       | false    |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order2       | Y           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order2       | Y                    |
 
   @Id:S34380_TC24
   Scenario: Early "send final now" ends the run's sends: no hourly send after it, the lock covers exactly the final file, a later order goes into the next day's run
@@ -534,11 +534,11 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | hourlyT3   | T           | N          | S             | 0            | false           |
 
     Then validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order1       | Y           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order1       | Y                    |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order2       | N           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order2       | N                    |
     And CT: the current planning of shipment schedule schedule_order1 is loaded as planning1
     And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent |
@@ -632,8 +632,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey | CT_Status |
       | planning1              | N              | null       | O         |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order1       | N           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order1       | N                    |
     And the order identified by order1 is reactivated
 
     When the order identified by order1 is completed
@@ -696,11 +696,11 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
 
     When the CT upload of send "finalN" is reported OK
     Then validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order1       | N           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order1       | N                    |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order2       | Y           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order2       | Y                    |
     And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey | CT_ReEntryFromRunDate |
       | planning1              | N              | null       | 2026-11-23            |
@@ -790,17 +790,17 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | stopKey                       | weightKg | space | C_Order_ID    |
       | 20261123-N-location-D-0-55500 | 72.42    | 6     | order1,order2 |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order2       | N           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order2       | N                    |
 
     When the CT upload of send "reUploadN" is reported OK
     Then CT: CT_FinalSentAt of the tour instance of send finalN is still the remembered value
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order1       | Y           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order1       | Y                    |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order2       | Y           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order2       | Y                    |
     And CT: the current planning of shipment schedule schedule_order2 is loaded as planning2
     And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent |
@@ -871,8 +871,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
 
     When the CT upload of send "reUploadN" is reported OK
     Then validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order3       | N           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order3       | N                    |
 
   @Id:S34380_TC11
   Scenario: The weekdays of the customer tours decide whether an order is in a run; a customer tour without weekdays holds its orders back
@@ -1047,8 +1047,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_StopKey | CT_Status |
       | planningT              | N              | null       | O         |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_orderT       | Y           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_orderT       | Y                    |
     And CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | IsCT_FinalSent | CT_Status |
       | planningD              | Y              | D         |
@@ -1154,8 +1154,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalT     | E             | SFTP connection refused |
     And CT: 1 notification contains "failed: SFTP connection refused"
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order1       | N           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order1       | N                    |
 
     # the failed file carried the final sends of both runs: both are retried, again in one file
     When CT: the scheduler ticks at 2026-11-23T14:45
@@ -1165,8 +1165,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | retryT     | T           | Y          | P             | 0            |
     When the CT upload of send "retryN" is reported OK
     Then validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order1       | Y           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order1       | Y                    |
 
   @Id:S34380_TC41
   Scenario: Final upload partly imported ("Import failed"): counts as sent, the run is locked, no retry, the notice names the failing stop
@@ -1198,7 +1198,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalT     | S             |
     And CT: 1 notification contains "was imported partly, failed: 20261123-N-1-D-0-55500 (1302): Unknown ORDER_KEY"
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
       | schedule_order1       | Y           |
     When CT: the scheduler ticks at 2026-11-23T14:45
     Then CT: no new send exists
@@ -1236,7 +1236,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalT     | U             |
     And CT: 1 notification contains "result unknown"
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
       | schedule_order1       | Y           |
     And CT: CT_FinalSentAt of the tour instance of send finalN is set
     And CT: no new send exists
@@ -1271,7 +1271,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalT     | R             |
     And CT: 1 notification contains "HTTP 400: Invalid token"
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
       | schedule_order1       | N           |
     When CT: the scheduler ticks at 2026-11-23T14:45
     Then CT: no new send exists
@@ -1302,8 +1302,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     And CT: the scheduler ticks at 2026-11-23T15:36
     Then CT: 1 notification contains "final send of run 2026-11-23 N has not succeeded before its deadline"
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order1       | N           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order1       | N                    |
 
   @Id:S34380_TC17
   Scenario: A copied sales order keeps the tour-type override and carries no Connect-Transport state
@@ -1345,8 +1345,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | Identifier   | C_OrderLine_ID | IsToRecompute |
       | copySchedule | copyLine       | N             |
     Then validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | copySchedule          | N           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | copySchedule          | N                    |
     And CT: the order copy is not Connect-Transport relevant
     And CT: shipment schedule copySchedule has 0 active delivery plannings
 
@@ -1397,8 +1397,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | M_Delivery_Planning_ID | PlannedLoadedQuantity | IsCT_FinalSent | CT_StopKey |
       | planningNew            | 2                     | N              | null       |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order1       | N           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order1       | N                    |
 
     When CT: the scheduler ticks at 2026-11-24T07:35
     Then CT: the new sends are:
@@ -1440,8 +1440,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
     Then CT: back-office release of order order1 is refused with de.metas.connecttransport.ReleaseDeliveredCompleteShipmentFirst
     And CT: shipment schedule schedule_order1 has 1 active delivery plannings
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
-      | schedule_order1       | Y           |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
+      | schedule_order1       | Y                    |
 
     When CT: the scheduler ticks at 2026-11-24T07:35
     Then CT: the new sends are:

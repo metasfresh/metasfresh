@@ -4,6 +4,8 @@ import com.google.common.collect.ImmutableList;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
+import de.metas.connecttransport.send.CTRun;
+import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.connecttransport.send.CTUploadOutcome;
 import de.metas.i18n.AdMessageKey;
@@ -119,6 +121,30 @@ public class CTNotifierTest
 		});
 	}
 
+	/** A refused run stays due until the calendar is fixed, so every scheduler tick refuses it: it is reported once per run and slot. */
+	@Test
+	public void notifyRunDeliveryDateTaken_notifiesOncePerRunAndSlot()
+	{
+		final LocalDate friday = LocalDate.of(2026, 11, 27);
+		final CTRun run = CTRun.of(LocalDate.of(2026, 11, 26), CTTourType.DAY, friday);
+		final CTRun otherRun = CTRun.of(LocalDate.of(2026, 11, 25), CTTourType.DAY, friday);
+
+		notifier.notifyRunDeliveryDateTaken(run, otherRun, Instant.parse("2026-11-26T05:30:00Z"));
+		notifier.notifyRunDeliveryDateTaken(run, otherRun, Instant.parse("2026-11-26T05:30:00Z")); // next tick, same slot
+
+		assertThat(issueCount()).as("one AD_Issue per run and slot").isEqualTo(1);
+
+		assertThat(sentNotifications()).hasSize(2).allSatisfy(r -> {
+			assertThat(r.getContentADMessage()).isEqualTo(CTTourInstanceRepository.MSG_RunDeliveryDateTaken);
+			assertThat(r.getContentADMessageParams()).containsExactly("2026-11-26 T", "2026-11-27", "2026-11-25");
+		});
+
+		notifier.notifyRunDeliveryDateTaken(run, otherRun, Instant.parse("2026-11-26T06:30:00Z"));
+
+		assertThat(sentNotifications()).hasSize(4);
+		assertThat(issueCount()).isEqualTo(2);
+	}
+
 	private static CTDueSend run()
 	{
 		return CTDueSend.builder()
@@ -148,6 +174,7 @@ public class CTNotifierTest
 		final I_CT_Send send = InterfaceWrapperHelper.newInstance(I_CT_Send.class);
 		send.setDocumentNo(documentNo);
 		send.setCT_RunDate(java.sql.Timestamp.valueOf("2026-12-07 00:00:00"));
+		send.setDeliveryDate(java.sql.Timestamp.valueOf("2026-12-08 00:00:00"));
 		send.setCT_TourType(de.metas.connecttransport.model.X_CT_Send.CT_TOURTYPE_Night);
 		InterfaceWrapperHelper.saveRecord(send);
 		return send;

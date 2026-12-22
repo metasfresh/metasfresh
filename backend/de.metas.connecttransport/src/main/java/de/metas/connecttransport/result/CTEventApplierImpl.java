@@ -13,6 +13,7 @@ import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTDirection;
 import de.metas.connecttransport.send.CTPickingStartedChecker;
+import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTSendRepository;
 import de.metas.connecttransport.send.CTStopKey;
@@ -21,7 +22,7 @@ import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.common.util.time.SystemTime;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleEffectiveBL;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.IOrderDAO;
 import de.metas.order.OrderId;
@@ -37,7 +38,6 @@ import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
@@ -101,7 +101,7 @@ public class CTEventApplierImpl implements CTEventApplier
 	private static final DateTimeFormatter TOUR_START_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm[:ss]");
 
 	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
-	@NonNull private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+	@NonNull private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 	@NonNull private final IShipmentScheduleEffectiveBL scheduleEffectiveBL = Services.get(IShipmentScheduleEffectiveBL.class);
 	@NonNull private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
@@ -384,7 +384,7 @@ public class CTEventApplierImpl implements CTEventApplier
 				continue;
 			}
 
-			if (X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()))
+			if (CTPlanningStatus.DELIVERED.getCode().equals(planning.getCT_Status()))
 			{
 				// AC23 / AC37: a delivered stop never re-enters. A tour cancel spares it as a matter of course; a cancel of the stop itself is odd
 				if (EVENT_TYPE_ORDER_CANCELLED.equals(eventType))
@@ -512,7 +512,7 @@ public class CTEventApplierImpl implements CTEventApplier
 
 			// a delivered stop and a stop of a newer event are not touched
 			final List<I_M_Delivery_Planning> toAssign = plannings.stream()
-					.filter(planning -> !X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()))
+					.filter(planning -> !CTPlanningStatus.DELIVERED.getCode().equals(planning.getCT_Status()))
 					.filter(planning -> planning.getCT_LastEventAt() == null || !eventAt.before(planning.getCT_LastEventAt()))
 					.collect(ImmutableList.toImmutableList());
 			if (toAssign.isEmpty())
@@ -562,7 +562,7 @@ public class CTEventApplierImpl implements CTEventApplier
 				&& planning.getCT_StopSeqNo() == stopSeqNo
 				&& Objects.equals(planning.getCT_ETA_Arrived(), arrivedAt)
 				&& Objects.equals(planning.getCT_ETA_Done(), doneAt)
-				&& X_M_Delivery_Planning.CT_STATUS_P.equals(planning.getCT_Status()))
+				&& CTPlanningStatus.PLANNED.getCode().equals(planning.getCT_Status()))
 		{
 			return false;
 		}
@@ -571,7 +571,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		planning.setCT_StopSeqNo(stopSeqNo);
 		planning.setCT_ETA_Arrived(arrivedAt);
 		planning.setCT_ETA_Done(doneAt);
-		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
+		planning.setCT_Status(CTPlanningStatus.PLANNED.getCode());
 		planning.setCT_AssignedReceivedAt(SystemTime.asTimestamp());
 		planning.setCT_LastEventAt(eventAt);
 		planningRepository.save(planning);
@@ -712,10 +712,13 @@ public class CTEventApplierImpl implements CTEventApplier
 				.orElse(keyParts.getRunDate()); // no planning: the event is reported anyway
 	}
 
+	/** @return the tour instance of the stop's run (keyed by the delivery date its first send froze); {@code null} if the run has no send or no instance */
 	@Nullable
 	private I_M_Tour_Instance getRunTourInstanceOrNull(final CTStopKey.Parts keyParts)
 	{
-		return tourInstanceRepository.getByRun(keyParts.getRunDate(), keyParts.getTourType()).stream().findFirst().orElse(null);
+		return sendRepository.getRunIfSent(keyParts.getRunDate(), keyParts.getTourType())
+				.flatMap(run -> tourInstanceRepository.getByRun(run).stream().findFirst())
+				.orElse(null);
 	}
 
 	@Nullable
@@ -764,7 +767,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		{
 			return; // the same event again
 		}
-		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_D);
+		planning.setCT_Status(CTPlanningStatus.DELIVERED.getCode());
 		saveResult(planning, eventAt, resultCode);
 	}
 
@@ -775,7 +778,7 @@ public class CTEventApplierImpl implements CTEventApplier
 
 	private static boolean isFinishedAlready(final I_M_Delivery_Planning planning, final Timestamp eventAt, final int resultCode)
 	{
-		return X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status())
+		return CTPlanningStatus.DELIVERED.getCode().equals(planning.getCT_Status())
 				&& planning.getCT_ResultCode() == resultCode
 				&& eventAt.equals(planning.getCT_ResultAt())
 				&& eventAt.equals(planning.getCT_LastEventAt());
@@ -783,7 +786,7 @@ public class CTEventApplierImpl implements CTEventApplier
 
 	private void applyCancelled(final I_M_Delivery_Planning planning, final Timestamp eventAt, final int resultCode)
 	{
-		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_F);
+		planning.setCT_Status(CTPlanningStatus.FAILED.getCode());
 		saveResult(planning, eventAt, resultCode);
 	}
 
@@ -805,7 +808,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		return planningRepository.getByLastEvent(eventAt, resultCode).stream()
 				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
 				.filter(Objects::nonNull)
-				.map(shipmentSchedulePA::getById)
+				.map(shipmentScheduleBL::getById)
 				.map(this::getLocationRepoId)
 				.anyMatch(locationRepoId -> locationRepoId == keyParts.getBpartnerLocationRepoId());
 	}
@@ -831,7 +834,7 @@ public class CTEventApplierImpl implements CTEventApplier
 	private String getOrderNo(final I_M_Delivery_Planning planning, final String stopKey)
 	{
 		final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID());
-		final OrderId orderId = scheduleId != null ? OrderId.ofRepoIdOrNull(shipmentSchedulePA.getById(scheduleId).getC_Order_ID()) : null;
+		final OrderId orderId = scheduleId != null ? OrderId.ofRepoIdOrNull(shipmentScheduleBL.getById(scheduleId).getC_Order_ID()) : null;
 		return orderId != null ? orderDAO.getById(orderId).getDocumentNo() : stopKey;
 	}
 

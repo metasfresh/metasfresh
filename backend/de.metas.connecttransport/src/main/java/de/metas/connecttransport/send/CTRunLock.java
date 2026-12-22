@@ -1,19 +1,18 @@
 package de.metas.connecttransport.send;
 
+import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSortedSet;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
-import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -21,6 +20,12 @@ import java.util.function.Supplier;
 /**
  * The lock of a Connect-Transport run (its tour instance row, held until the end of the transaction): every writer of the run's plannings
  * and schedules takes it before reading them, so the writers of one run are serialised. Several runs are locked in ascending id order.
+ * <p>
+ * Lock order: {@code M_Tour} before {@code M_Tour_Instance}. Never lock {@code M_Tour} while holding a run lock
+ * ({@link CTTourInstanceRepository#getOrCreateByRun} locks the run tour before the run is locked).
+ * <p>
+ * Callers that lock several runs must run under {@link org.adempiere.ad.trx.api.DeadlockRetryPolicy}: the ascending order holds only within
+ * one read, so two such callers can still deadlock.
  */
 @Component
 @RequiredArgsConstructor
@@ -72,20 +77,13 @@ public class CTRunLock
 
 	private Set<TourInstanceId> getTourInstanceIds(final Collection<I_M_Delivery_Planning> plannings)
 	{
-		final Set<TourInstanceId> result = new HashSet<>();
-		final Set<String> seenRuns = new HashSet<>();
-		for (final I_M_Delivery_Planning planning : plannings)
-		{
-			final LocalDate runDate = TimeUtil.asLocalDate(planning.getCT_RunDate());
-			final String tourTypeCode = StringUtils.trimBlankToNull(planning.getCT_TourType());
-			if (runDate == null || tourTypeCode == null || !seenRuns.add(runDate + "/" + tourTypeCode))
-			{
-				continue;
-			}
-
-			tourInstanceRepository.getByRun(runDate, CTTourType.ofCode(tourTypeCode))
-					.forEach(tourInstance -> result.add(TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID())));
-		}
-		return result;
+		final ImmutableSet<CTRun> runs = plannings.stream()
+				.map(CTRun::ofPlanningOrNull)
+				.filter(Objects::nonNull)
+				.collect(ImmutableSet.toImmutableSet());
+		return tourInstanceRepository.getByRuns(runs)
+				.stream()
+				.map(tourInstance -> TourInstanceId.ofRepoId(tourInstance.getM_Tour_Instance_ID()))
+				.collect(ImmutableSet.toImmutableSet());
 	}
 }

@@ -33,7 +33,7 @@ import java.util.Optional;
 
 /**
  * Repository Tables: M_Warehouse, M_Locator
- * Repository Cluster: HUWarehouseDAO, WarehouseDAO, WarehouseRepository, CTMasterDataRepository (reads M_Warehouse by id in transaction)
+ * Repository Cluster: HUWarehouseDAO, WarehouseDAO, WarehouseRepository
  */
 public interface IHUWarehouseDAO extends ISingletonService
 {

@@ -7,6 +7,7 @@ import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.IQueryFilter;
 import org.adempiere.exceptions.AdempiereException;
 
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.invoicecandidate.api.IInvoiceCandBL;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
@@ -66,10 +67,10 @@ public class C_Invoice_Candidate_Close extends JavaProcess implements IProcessPr
 			throw new AdempiereException("@NoSelection@");
 		}
 
-		// closing a sales candidate closes its shipment schedules: a user must not close one locked by the Connect-Transport final send
-		if (!shipmentSchedulePA.retrieveOrderLineIdsWithCTLockedOpenSchedule(selectedCandidatesQuery).isEmpty())
+		// closing a sales candidate closes its shipment schedules: a user must not close one with locked delivery data
+		if (!shipmentSchedulePA.retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(selectedCandidatesQuery).isEmpty())
 		{
-			throw new AdempiereException(IShipmentSchedulePA.MSG_CT_LOCKED_BY_FINAL_SEND);
+			throw new AdempiereException(IShipmentScheduleBL.MSG_DeliveryDataLocked);
 		}
 
 		invoiceCandBL.closeInvoiceCandidates(selectedCandidates);

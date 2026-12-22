@@ -17,6 +17,7 @@ import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPickingStartedChecker;
+import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTSendRepository;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
@@ -171,7 +172,7 @@ public class CTEventApplierTest
 		assertThat(planning.getCT_ResultCode()).isEqualTo(1210);
 		assertThat(planning.getCT_ResultAt()).isEqualTo(new Timestamp(T_CANCELLED));
 		assertThat(planning.getCT_LastEventAt()).isEqualTo(new Timestamp(T_CANCELLED));
-		assertThat(schedule.isCT_Locked()).as("the order is released").isFalse();
+		assertThat(schedule.isDeliveryDataLocked()).as("the order is released").isFalse();
 		assertThat(issues()).isZero();
 	}
 
@@ -465,7 +466,7 @@ public class CTEventApplierTest
 		CTRunTourTestHelper.configureRunTour(CTTourType.NIGHT, tour);
 		final I_M_Tour_Instance run = newInstance(I_M_Tour_Instance.class);
 		run.setM_Tour_ID(tour.getM_Tour_ID());
-		run.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE));
+		run.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE.plusDays(1))); // the run instance is keyed by the delivery date of the run
 		saveRecord(run);
 		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
 		final boolean[] wasWrittenAtLockTime = { false };
@@ -680,7 +681,7 @@ public class CTEventApplierTest
 			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
 			Mockito.clearInvocations(planningRepository, reEntryService);
 			// the order was meanwhile locked again by something else: a duplicate must not release it again
-			schedule.setIsCT_Locked(true);
+			schedule.setIsDeliveryDataLocked(true);
 			saveRecord(schedule);
 
 			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
@@ -688,7 +689,7 @@ public class CTEventApplierTest
 			verify(reEntryService, Mockito.never()).reset(any(), any());
 			verify(planningRepository, Mockito.never()).save(any());
 			refresh(schedule);
-			assertThat(schedule.isCT_Locked()).isTrue();
+			assertThat(schedule.isDeliveryDataLocked()).isTrue();
 			refresh(planning);
 			assertThat(planning.getCT_StopKey()).isNull();
 			assertThat(issues()).isZero();
@@ -1235,7 +1236,7 @@ public class CTEventApplierTest
 		{
 			assertThat(FRIDAY_RUN.getDayOfWeek()).isEqualTo(DayOfWeek.FRIDAY);
 			assertThat(FRIDAY_RUN.plusDays(3).getDayOfWeek()).isEqualTo(DayOfWeek.MONDAY);
-			runInstance(CTTourType.DAY, FRIDAY_RUN);
+			runInstance(CTTourType.DAY, FRIDAY_RUN, FRIDAY_RUN.plusDays(3));
 			final I_M_Delivery_Planning planning = sentPlanning(DAY_KEY, schedule(LOCATION_1, true), X_M_Delivery_Planning.CT_STATUS_O, CTTourType.DAY, FRIDAY_RUN, FRIDAY_RUN.plusDays(3));
 
 			applier.applyAll(ImmutableList.of(
@@ -1251,7 +1252,7 @@ public class CTEventApplierTest
 		@Test
 		public void tourAssigned_nightTourOfAFridayRun_etasOnTheRunDate()
 		{
-			runInstance(CTTourType.NIGHT, FRIDAY_RUN);
+			runInstance(CTTourType.NIGHT, FRIDAY_RUN, FRIDAY_RUN.plusDays(3));
 			final I_M_Delivery_Planning planning = sentPlanning(NIGHT_FRIDAY_KEY, schedule(LOCATION_1, true), X_M_Delivery_Planning.CT_STATUS_O, CTTourType.NIGHT, FRIDAY_RUN, FRIDAY_RUN.plusDays(3));
 
 			applier.apply(assigned(NIGHT_FRIDAY_KEY, "Z", 3, TOUR_A, "23:10", "23:15", "", T_ASSIGNED));
@@ -1441,22 +1442,30 @@ public class CTEventApplierTest
 	private static final String DAY_KEY = "20270115-T-" + LOCATION_1 + "-D-0-12345";
 	private static final String NIGHT_FRIDAY_KEY = "20270115-N-" + LOCATION_1 + "-D-0-12345";
 
-	/** The night run of {@link #RUN_DATE}: its tour instance belongs to an org with a time zone different from UTC. */
+	/** The night run of {@link #RUN_DATE}, delivering the next day: its tour instance belongs to an org with a time zone different from UTC. */
 	private static I_M_Tour_Instance runInstance()
 	{
-		return runInstance(CTTourType.NIGHT, RUN_DATE);
+		return runInstance(CTTourType.NIGHT, RUN_DATE, RUN_DATE.plusDays(1));
 	}
 
-	private static I_M_Tour_Instance runInstance(final CTTourType tourType, final LocalDate runDate)
+	/** The run's tour instance (keyed by its delivery date) and the run's first send, which created it: the run is found through that send. */
+	private static I_M_Tour_Instance runInstance(final CTTourType tourType, final LocalDate runDate, final LocalDate deliveryDate)
 	{
 		final I_M_Tour tour = newInstance(I_M_Tour.class);
 		tour.setName("Run tour " + tourType.getCode());
 		tour.setTourType(tourType.getCode());
 		saveRecord(tour);
 		CTRunTourTestHelper.configureRunTour(tourType, tour);
-		final I_M_Tour_Instance instance = new CTTourInstanceRepository().getOrCreateByRun(runDate, tourType);
+		final I_M_Tour_Instance instance = new CTTourInstanceRepository().getOrCreateByRun(CTRun.of(runDate, tourType, deliveryDate));
 		instance.setAD_Org_ID(AdempiereTestHelper.createOrgWithTimeZone(ZONE).getRepoId());
 		saveRecord(instance);
+
+		final I_CT_Send send = newInstance(I_CT_Send.class);
+		send.setCT_RunDate(TimeUtil.asTimestamp(runDate));
+		send.setCT_TourType(tourType.getCode());
+		send.setDeliveryDate(TimeUtil.asTimestamp(deliveryDate));
+		send.setM_Tour_Instance_ID(instance.getM_Tour_Instance_ID());
+		saveRecord(send);
 		return instance;
 	}
 
@@ -1611,6 +1620,7 @@ public class CTEventApplierTest
 		final I_CT_Send send = newInstance(I_CT_Send.class);
 		send.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
 		send.setCT_TourType(CTTourType.NIGHT.getCode());
+		send.setDeliveryDate(TimeUtil.asTimestamp(RUN_DATE.plusDays(1)));
 		saveRecord(send);
 		final I_CT_Send_Planning snapshotLine = newInstance(I_CT_Send_Planning.class);
 		snapshotLine.setCT_Send_ID(send.getCT_Send_ID());
@@ -1637,7 +1647,7 @@ public class CTEventApplierTest
 		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
 		schedule.setC_BPartner_ID(1000001);
 		schedule.setC_BPartner_Location_ID(locationId);
-		schedule.setIsCT_Locked(locked);
+		schedule.setIsDeliveryDataLocked(locked);
 		saveRecord(schedule);
 		return schedule;
 	}

@@ -305,7 +305,7 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
       | finalT     | T           | Y          | P             | 0            |
     When the CT upload of send "finalN" is reported OK
     Then validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
       | schedule1             | Y           |
 
     When CT: the feedback file "1796160947958_order_cancelled_driver.three_example.com_Z_20261201-T-1000103-D-0-12345.csv" is posted for its stops:
@@ -316,7 +316,7 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
       | M_Delivery_Planning_ID | CT_Status | CT_ResultCode | CT_ResultAt             | CT_StopKey | IsCT_FinalSent |
       | planning1              | O         | 1210          | 2026-12-01T22:35:47.958 | null       | N              |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
       | schedule1             | N           |
     And CT: the attachments of the delivery planning planning1 are exactly, in any order:
       | FileName                            | Document | ContentContains         |
@@ -368,7 +368,7 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
       | M_Delivery_Planning_ID | CT_StopKey                    | CT_ResultCode | IsCT_FinalSent |
       | planning1              | 20261123-N-location-D-0-55500 | 0             | Y              |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
       | schedule1             | Y           |
     And CT: the attachments of the delivery planning planning1 are exactly, in any order:
       | FileName | Document |
@@ -558,7 +558,7 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
       | FileName                            | Document | ContentContains  |
       | Zustellhinweis-{stop:schedule2}.txt | note     | Tour abgebrochen |
     And validate shipment schedules:
-      | M_ShipmentSchedule_ID | IsCT_Locked |
+      | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
       | schedule1             | Y           |
       | schedule2             | N           |
     And CT: the Connect-Transport tours of the run of send "finalN" are, in any order:

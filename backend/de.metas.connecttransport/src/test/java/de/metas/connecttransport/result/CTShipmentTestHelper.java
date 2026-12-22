@@ -41,7 +41,7 @@ public final class CTShipmentTestHelper
 		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
 		schedule.setC_BPartner_ID(1000001);
 		schedule.setC_BPartner_Location_ID(Integer.parseInt(stopKey.split("-")[2]));
-		schedule.setIsCT_Locked(true);
+		schedule.setIsDeliveryDataLocked(true);
 		saveRecord(schedule);
 
 		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);

@@ -40,6 +40,7 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.lock.api.ILock;
 import de.metas.process.PInstanceId;
 import de.metas.shipping.MPackageRepository;
+import de.metas.shipping.ShipperId;
 import de.metas.shipping.ShipperRepository;
 import de.metas.shipping.ShipperTransportationDocSubTypeGuard;
 import de.metas.tourplanning.model.I_M_Tour;
@@ -59,6 +60,8 @@ import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_AD_User;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
+import org.compiere.model.I_C_Calendar;
+import org.compiere.model.I_C_NonBusinessDay;
 import org.compiere.model.I_C_Country;
 import org.compiere.model.I_C_Location;
 import org.compiere.model.I_C_Order;
@@ -109,6 +112,7 @@ public class CTSendServiceTest
 	private static final LocalDate MON = LocalDate.of(2026, 11, 23);
 	private static final LocalDate TUE = MON.plusDays(1);
 	private static final LocalDate WED = MON.plusDays(2);
+	private static final LocalDate THU = MON.plusDays(3);
 	private static final LocalDate FRI = MON.plusDays(4);
 	private static final LocalDate NEXT_MON = MON.plusDays(7);
 
@@ -160,12 +164,12 @@ public class CTSendServiceTest
 				new ShipperTransportationDocSubTypeGuard());
 
 		final CTPlanningEnsurer planningEnsurer = new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository());
-		final CTScheduleSelector selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(new CTMasterDataRepository()), new CTTourMasterDeliveryDayFilter(new CTMasterDataRepository(), new CTTourInstanceRepository()), planningEnsurer, new CTMasterDataRepository());
+		final CTScheduleSelector selector = new CTScheduleSelector(new CTShipperShippingTypeFilter(CTMasterDataLoader.newInstanceForUnitTesting()), new CTTourMasterDeliveryDayFilter(CTMasterDataLoader.newInstanceForUnitTesting(), new CTTourInstanceRepository()), planningEnsurer, CTMasterDataLoader.newInstanceForUnitTesting());
 		invoker = new StubInvoker();
 		notifier = Mockito.mock(CTNotifier.class);
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
 		sendRepository = new CTSendRepository();
-		service = new CTSendService(selector, planningEnsurer, invoker, notifier, new CTStopJsonMapper(new CTMasterDataRepository(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository(), sendRepository, new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder());
+		service = new CTSendService(selector, planningEnsurer, invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), sendRepository, new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder());
 
 		ctShipper = newInstance(I_M_Shipper.class);
 		ctShipper.setAD_Org_ID(orgId.getRepoId());
@@ -459,7 +463,7 @@ public class CTSendServiceTest
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
 		assertThat(tourInstances(nightTour)).hasSize(1);
-		assertThat(TimeUtil.asLocalDate(tourInstances(nightTour).get(0).getDeliveryDate())).isEqualTo(MON);
+		assertThat(TimeUtil.asLocalDate(tourInstances(nightTour).get(0).getDeliveryDate())).as("the run's delivery date").isEqualTo(TUE);
 
 		service.send(due(MON, TUE, CTTourType.DAY, false));
 		assertThat(tourInstances(nightTour)).hasSize(1);
@@ -509,27 +513,25 @@ public class CTSendServiceTest
 	}
 
 	@Test
-	public void reUpload_leavesOutReleasedDeliveredCancelledAndClosedOrders()
+	public void reUpload_leavesOutReleasedDeliveredAndClosedOrders()
 	{
 		final ScheduleBuilder open = schedule().orderNo("ORD-OPEN");
 		final ScheduleBuilder released = schedule().orderNo("ORD-RELEASED");
 		final ScheduleBuilder delivered = schedule().orderNo("ORD-DELIVERED");
-		final ScheduleBuilder cancelled = schedule().orderNo("ORD-CANCELLED");
 		final ScheduleBuilder closed = schedule().orderNo("ORD-CLOSED");
 		final CTSendResult firstFinal = service.send(due(MON, TUE, CTTourType.NIGHT, true));
 		service.markFileSuccess(InterfaceWrapperHelper.load(firstFinal.getSendId().getRepoId(), I_CT_Send.class));
 
 		new CTReEntryService(new CTRunLock(new CTTourInstanceRepository()), new CTDeliveryPlanningRepository(), new CTTourRepository()).reset(
 				ImmutableList.of(DeliveryPlanningId.ofRepoId(currentPlanning(released).getM_Delivery_Planning_ID())), CTReEntryReason.BACKOFFICE_RELEASE);
-		setStatus(delivered, X_M_Delivery_Planning.CT_STATUS_D);
-		setStatus(cancelled, X_M_Delivery_Planning.CT_STATUS_C);
+		setStatus(delivered, CTPlanningStatus.DELIVERED);
 		closed.closed(true);
 
 		final CTSendResult reUpload = service.reUpload(due(MON, TUE, CTTourType.NIGHT, true));
 
 		assertThat(reUpload.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(open.id());
 		assertThat(currentPlanning(released).getCT_Send_ID()).as("the released order is not in the re-upload").isLessThanOrEqualTo(0);
-		// the file itself: the delivered / cancelled / closed orders keep their stop key of the run, but they are not in this send's file
+		// the file itself: the delivered / closed orders keep their stop key of the run, but they are not in this send's file
 		assertThat(service.getStopsJson(reUpload.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-OPEN");
 	}
 
@@ -638,8 +640,8 @@ public class CTSendServiceTest
 		assertThat(service.getStopsJson(finalSend.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactly("ORD-OTHER");
 		assertThat(currentPlanning(released).isCT_FinalSent()).isFalse();
 		assertThat(currentPlanning(released).getCT_StopKey()).isNull();
-		assertThat(refreshed(released.record).isCT_Locked()).as("not locked by the run it left").isFalse();
-		assertThat(refreshed(other.record).isCT_Locked()).isTrue();
+		assertThat(refreshed(released.record).isDeliveryDataLocked()).as("not locked by the run it left").isFalse();
+		assertThat(refreshed(other.record).isDeliveryDataLocked()).isTrue();
 
 		final CTSendResult nextRun = service.send(due(TUE, WED, CTTourType.NIGHT, false));
 		assertThat(nextRun.getSelection().getSelected()).extracting(CTScheduleLine::getShipmentScheduleId).containsExactly(released.id());
@@ -686,8 +688,8 @@ public class CTSendServiceTest
 		assertThat(service.getStopsJson(first.getSendId())).flatExtracting(JsonCTStop::getOrderNos).containsExactlyInAnyOrder("ORD-A", "ORD-B");
 		assertThat(currentPlanning(a).isCT_FinalSent()).isTrue();
 		assertThat(currentPlanning(b).isCT_FinalSent()).isTrue();
-		assertThat(refreshed(a.record).isCT_Locked()).isTrue();
-		assertThat(refreshed(b.record).isCT_Locked()).isTrue();
+		assertThat(refreshed(a.record).isDeliveryDataLocked()).isTrue();
+		assertThat(refreshed(b.record).isDeliveryDataLocked()).isTrue();
 	}
 
 	// ---------------------------------------------------------------- deleting a planning that a send recorded
@@ -778,10 +780,10 @@ public class CTSendServiceTest
 		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().count()).as("no send created").isZero();
 	}
 
-	private void setStatus(final ScheduleBuilder s, final String ctStatus)
+	private void setStatus(final ScheduleBuilder s, final CTPlanningStatus ctStatus)
 	{
 		final I_M_Delivery_Planning planning = currentPlanning(s);
-		planning.setCT_Status(ctStatus);
+		planning.setCT_Status(ctStatus.getCode());
 		saveRecord(planning);
 	}
 
@@ -932,7 +934,7 @@ public class CTSendServiceTest
 		Mockito.when(stubbedSelector.select(dueSend)).thenReturn(selection);
 		// the file is built (to check it has data rows) before the export: from the send's snapshot, empty here
 		Mockito.when(stubbedSelector.getLines(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(ImmutableMap.of());
-		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(new CTMasterDataRepository(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder());
+		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder());
 	}
 
 	// ---------------------------------------------------------------- Z_EMAIL fallback chain
@@ -1006,7 +1008,7 @@ public class CTSendServiceTest
 	{
 		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 		return service.getStopsJson(result.getSendId()).stream()
-				.filter(st -> st.getStopKey().contains("-" + s.location.getC_BPartner_Location_ID() + "-"))
+				.filter(st -> st.getStopKey().getAsString().contains("-" + s.location.getC_BPartner_Location_ID() + "-"))
 				.findFirst().get().getEmail();
 	}
 
@@ -1028,7 +1030,7 @@ public class CTSendServiceTest
 
 		final List<JsonCTStop> stops = service.getStopsJson(result.getSendId());
 		assertThat(stops).hasSize(2); // two locations: s and second use different C_BPartner_Location records
-		final JsonCTStop stop = stops.stream().filter(st -> st.getStopKey().contains("-" + s.location.getC_BPartner_Location_ID() + "-")).findFirst().get();
+		final JsonCTStop stop = stops.stream().filter(st -> st.getStopKey().getAsString().contains("-" + s.location.getC_BPartner_Location_ID() + "-")).findFirst().get();
 		assertThat(stop.getRunDate()).isEqualTo("2026-11-23");
 		assertThat(stop.getDeliveryDate()).isEqualTo("2026-11-24");
 		assertThat(stop.getTourType()).isEqualTo("N");
@@ -1104,7 +1106,7 @@ public class CTSendServiceTest
 		final CTSendResult result = service.send(due(MON, TUE, CTTourType.NIGHT, false));
 
 		final JsonCTStop stop = service.getStopsJson(result.getSendId()).stream()
-				.filter(st -> st.getStopKey().contains("-" + s.location.getC_BPartner_Location_ID() + "-"))
+				.filter(st -> st.getStopKey().getAsString().contains("-" + s.location.getC_BPartner_Location_ID() + "-"))
 				.findFirst().get();
 		assertThat(stop.getLatitude()).as("latitude").isNull();
 		assertThat(stop.getLongitude()).as("longitude").isNull();
@@ -1212,9 +1214,9 @@ public class CTSendServiceTest
 				.onInvocationSuccess(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
 
 		assertThat(currentPlanning(inFile).isCT_FinalSent()).isTrue();
-		assertThat(refreshed(inFile.record).isCT_Locked()).isTrue();
+		assertThat(refreshed(inFile.record).isDeliveryDataLocked()).isTrue();
 		assertThat(currentPlanning(leftOut).isCT_FinalSent()).as("not in the file").isFalse();
-		assertThat(refreshed(leftOut.record).isCT_Locked()).as("not in the file").isFalse();
+		assertThat(refreshed(leftOut.record).isDeliveryDataLocked()).as("not in the file").isFalse();
 
 		invoker.onExport = sendId -> {};
 		leftOut.qtyToDeliver("4");
@@ -1441,8 +1443,8 @@ public class CTSendServiceTest
 
 		new CTSendSuccessListener(new CTSendLookup(new CTSendRepository()), service)
 				.onInvocationSuccess(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
-		assertThat(refreshed(ok.record).isCT_Locked()).isTrue();
-		assertThat(refreshed(tooLong.record).isCT_Locked()).as("not in the file").isFalse();
+		assertThat(refreshed(ok.record).isDeliveryDataLocked()).isTrue();
+		assertThat(refreshed(tooLong.record).isDeliveryDataLocked()).as("not in the file").isFalse();
 	}
 
 	@Test
@@ -1515,7 +1517,7 @@ public class CTSendServiceTest
 		final BPartnerLocationId locationId = BPartnerLocationId.ofRepoId(bpartner.getC_BPartner_ID(), withoutPostal.location.getC_BPartner_Location_ID());
 		final BPartnerLocationId otherLocationId = BPartnerLocationId.ofRepoId(bpartner.getC_BPartner_ID(), otherWithoutPostal.location.getC_BPartner_Location_ID());
 
-		final List<String> texts = new CTStopJsonMapper(new CTMasterDataRepository(), invoiceEmailSource).describeStopsWithoutPostal(ImmutableList.of(
+		final List<String> texts = new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource).describeStopsWithoutPostal(ImmutableList.of(
 				stopOf(locationId, CTDirection.DELIVERY, "ORD-DELIVERY"),
 				stopOf(otherLocationId, CTDirection.DELIVERY, "ORD-OTHER"),
 				stopOf(locationId, CTDirection.PICKUP, "ORD-RETURN")));
@@ -1527,7 +1529,7 @@ public class CTSendServiceTest
 
 	private CTStop stopOf(final BPartnerLocationId locationId, final CTDirection direction, final String orderNo)
 	{
-		return new CTStop("key-" + orderNo, MON, MON, CTTourType.NIGHT, direction, locationId, WarehouseId.ofRepoId(warehouse.getM_Warehouse_ID()),
+		return new CTStop(CTStopKey.ofString("key-" + orderNo), MON, MON, CTTourType.NIGHT, direction, locationId, WarehouseId.ofRepoId(warehouse.getM_Warehouse_ID()),
 				ImmutableList.of(new CTStopItem(ShipmentScheduleId.ofRepoId(1), orderNo, orderNo, "P1", "Product", BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE)),
 				BigDecimal.ONE, BigDecimal.ONE);
 	}
@@ -1560,7 +1562,7 @@ public class CTSendServiceTest
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
 		assertThat(send.getCT_StopCount()).isZero();
 		assertThat(tourInstances(nightTour).get(0).getCT_FinalSentAt()).as("the run is finally sent").isNotNull();
-		assertThat(new CTTourInstanceRepository().hasInstanceWithoutFinalSend(MON, CTTourType.NIGHT)).isFalse();
+		assertThat(new CTTourInstanceRepository().hasInstanceWithoutFinalSend(CTRun.of(MON, CTTourType.NIGHT, TUE))).isFalse();
 		Mockito.verify(notifier, Mockito.never()).notifyUploadFailed(Mockito.any());
 	}
 
@@ -1635,18 +1637,15 @@ public class CTSendServiceTest
 		Mockito.verify(notifier, Mockito.never()).notifyOrdersRemainInCT(Mockito.any(), Mockito.any());
 	}
 
-	/** An order CT reported delivered or cancelled needs no removal by hand: it is not in the notice. */
+	/** An order CT reported delivered needs no removal by hand: it is not in the notice. */
 	@Test
-	public void runThatBecomesEmpty_ordersCTReportedDeliveredOrCancelled_areNotInTheNotice()
+	public void runThatBecomesEmpty_ordersCTReportedDelivered_areNotInTheNotice()
 	{
 		final ScheduleBuilder delivered = schedule().orderNo("ORD-D");
-		final ScheduleBuilder cancelledByCT = schedule().orderNo("ORD-C");
 		final ScheduleBuilder open = schedule().orderNo("ORD-O");
 		succeed(service.send(due(MON, TUE, CTTourType.NIGHT, false)));
-		setStatus(delivered, X_M_Delivery_Planning.CT_STATUS_D);
-		setStatus(cancelledByCT, X_M_Delivery_Planning.CT_STATUS_C);
+		setStatus(delivered, CTPlanningStatus.DELIVERED);
 		delivered.closed(true);
-		cancelledByCT.closed(true);
 		open.closed(true);
 
 		service.send(due(MON, TUE, CTTourType.NIGHT, false));
@@ -1707,7 +1706,7 @@ public class CTSendServiceTest
 		final I_M_Delivery_Planning planning = currentPlanning(night);
 		assertThat(planning.isCT_FinalSent()).isFalse();
 		assertThat(planning.getCT_StopKey()).as("no stale key of the finally sent run").isNull();
-		assertThat(refreshed(night.record).isCT_Locked()).isFalse();
+		assertThat(refreshed(night.record).isDeliveryDataLocked()).isFalse();
 	}
 
 	/**
@@ -1760,9 +1759,9 @@ public class CTSendServiceTest
 	{
 		final ScheduleBuilder s = schedule().orderNo("ORD-X");
 		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
-		final CTScheduleSelector failingSelector = Mockito.spy(new CTScheduleSelector(new CTShipperShippingTypeFilter(new CTMasterDataRepository()), new CTTourMasterDeliveryDayFilter(new CTMasterDataRepository(), new CTTourInstanceRepository()), new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), new CTMasterDataRepository()));
+		final CTScheduleSelector failingSelector = Mockito.spy(new CTScheduleSelector(new CTShipperShippingTypeFilter(CTMasterDataLoader.newInstanceForUnitTesting()), new CTTourMasterDeliveryDayFilter(CTMasterDataLoader.newInstanceForUnitTesting(), new CTTourInstanceRepository()), new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), CTMasterDataLoader.newInstanceForUnitTesting()));
 		Mockito.doThrow(new AdempiereException("master data gone")).when(failingSelector).getLines(ArgumentMatchers.any(), ArgumentMatchers.any());
-		final CTSendService failingService = new CTSendService(failingSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(new CTMasterDataRepository(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, new CTMasterDataRepository(), new CTSendRepository(), new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder());
+		final CTSendService failingService = new CTSendService(failingSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder());
 
 		final CTSendResult result = failingService.send(dueSend);
 
@@ -1773,6 +1772,59 @@ public class CTSendServiceTest
 		assertThat(invoker.calls).noneMatch(call -> call.startsWith("export:"));
 		assertThat(invoker.calls).as("the export-status row is closed as failed, not left pending").contains("exportFailed:" + send.getCT_Send_ID());
 		assertThat(currentPlanning(s).getCT_StopKey()).isNotNull();
+	}
+
+	// ---------------------------------------------------------------- delivery date of another run (a non-business day removed after a send)
+
+	@Test
+	public void dayRunWhoseDeliveryDateBelongsToAFinallySentRun_isDueAndRefused()
+	{
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
+		final CTRunCalendar runCalendar = runCalendar();
+		final ShipperId shipperId = ShipperId.ofRepoId(ctShipper.getM_Shipper_ID());
+		final I_C_NonBusinessDay thursdayOff = nonBusinessDay(THU);
+		final CTDueSend wednesdayRun = runCalendar.getDueSend(at(WED, 14, 40), shipperId, CTTourType.DAY).orElseThrow(AssertionError::new);
+		assertThat(wednesdayRun.getDeliveryDate()).isEqualTo(FRI);
+		succeed(service.send(wednesdayRun)); // finally sent
+		thursdayOff.setIsActive(false);
+		saveRecord(thursdayOff);
+
+		final CTDueSend thursdayRun = runCalendar.getDueSend(at(THU, 7, 35), shipperId, CTTourType.DAY).orElseThrow(AssertionError::new);
+		assertThat(thursdayRun.getDeliveryDate()).isEqualTo(FRI);
+		final CTFileSendResult result = service.sendInOneFile(ImmutableList.of(thursdayRun));
+
+		assertThat(result.getSendCount()).isZero();
+		assertThat(result.getFailedCount()).isEqualTo(1);
+		assertThat(sendRunDates()).containsExactly(WED);
+		Mockito.verify(notifier, Mockito.times(1)).notifyRunDeliveryDateTaken(
+				ArgumentMatchers.argThat((CTRun run) -> run.getRunDate().equals(THU)),
+				ArgumentMatchers.argThat((CTRun run) -> run.getRunDate().equals(WED)),
+				ArgumentMatchers.eq(thursdayRun.getSlotStart()));
+	}
+
+	@Test
+	public void dayRunWhoseDeliveryDateBelongsToAnotherRun_isRefusedNotMerged()
+	{
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
+		service.send(due(WED, FRI, CTTourType.DAY, false));
+
+		assertThatThrownBy(() -> service.send(due(THU, FRI, CTTourType.DAY, false))).isInstanceOf(CTRunDeliveryDateTakenException.class);
+
+		assertThat(sendRunDates()).containsExactly(WED);
+		Mockito.verify(notifier, Mockito.times(1)).notifyRunDeliveryDateTaken(Mockito.any(), Mockito.any(), Mockito.any());
+	}
+
+	@Test
+	public void refusedRun_inSlotFile_otherRunsAreStillSent()
+	{
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
+		service.send(due(WED, FRI, CTTourType.DAY, false));
+
+		final CTFileSendResult result = service.sendInOneFile(ImmutableList.of(due(THU, FRI, CTTourType.DAY, false), due(THU, FRI, CTTourType.NIGHT, false)));
+
+		assertThat(result.getSendCount()).isEqualTo(1);
+		assertThat(result.getFailedCount()).isEqualTo(1);
+		assertThat(sendRunDates()).containsExactly(WED, THU);
 	}
 
 	// ---------------------------------------------------------------- address limit (spec 2.2: street, postcode, city and country name together, 200 characters)
@@ -1822,11 +1874,16 @@ public class CTSendServiceTest
 	// ---------------------------------------------------------------- one upload at a time
 
 	private static final Instant UPLOAD_TIME = Instant.parse("2026-11-23T14:00:00Z");
+	/**
+	 * The fixed clock takes the JVM's zone: a date is written with the clock's zone and read back with the JVM's ({@code TimeUtil}), so a clock in
+	 * another zone would shift the run dates of the sends.
+	 */
+	private static final ZoneId JVM_ZONE = ZoneId.systemDefault();
 
 	/** Sends the run as the scheduler does and leaves the upload awaiting its answer (status P, export invoked at {@link #UPLOAD_TIME}). */
 	private I_CT_Send uploadAwaitingResponse()
 	{
-		SystemTime.setFixedTimeSource(UPLOAD_TIME.atZone(ORG_ZONE));
+		SystemTime.setFixedTimeSource(UPLOAD_TIME.atZone(JVM_ZONE));
 		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
 		final CTFileSendResult result = service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false)));
 		assertThat(result.getSendCount()).isEqualTo(1);
@@ -1844,7 +1901,7 @@ public class CTSendServiceTest
 			uploadAwaitingResponse();
 			invoker.calls.clear();
 
-			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(5 * 60).atZone(ORG_ZONE));
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(5 * 60).atZone(JVM_ZONE));
 			final CTFileSendResult result = service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true)));
 
 			assertThat(result.getSendCount()).as("the due send is skipped").isZero();
@@ -1864,7 +1921,7 @@ public class CTSendServiceTest
 		{
 			schedule();
 			final I_CT_Send awaiting = uploadAwaitingResponse();
-			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(5 * 60).atZone(ORG_ZONE));
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(5 * 60).atZone(JVM_ZONE));
 			final CTDueSend finalSend = due(MON, TUE, CTTourType.NIGHT, true);
 			assertThat(service.sendInOneFile(ImmutableList.of(finalSend)).getSendCount()).isZero();
 
@@ -1892,12 +1949,12 @@ public class CTSendServiceTest
 			final I_CT_Send awaiting = uploadAwaitingResponse();
 			final CTDueSend finalSend = due(MON, TUE, CTTourType.NIGHT, true);
 
-			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(15 * 60).atZone(ORG_ZONE));
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(15 * 60).atZone(JVM_ZONE));
 			assertThat(service.sendInOneFile(ImmutableList.of(finalSend)).getSendCount()).as("after 15 minutes").isZero();
 			refresh(awaiting);
 			assertThat(awaiting.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
 
-			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(17 * 60).atZone(ORG_ZONE));
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(17 * 60).atZone(JVM_ZONE));
 			assertThat(service.sendInOneFile(ImmutableList.of(finalSend)).getSendCount()).as("after 17 minutes").isEqualTo(1);
 			refresh(awaiting);
 			assertThat(awaiting.getCT_SendStatus()).as("treated as outcome U").isEqualTo(X_CT_Send.CT_SENDSTATUS_U);
@@ -1918,7 +1975,7 @@ public class CTSendServiceTest
 			schedule();
 			final I_CT_Send awaiting = uploadAwaitingResponse();
 
-			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(17 * 60).atZone(ORG_ZONE));
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(17 * 60).atZone(JVM_ZONE));
 			service.markExpiredUploadsResultUnknown();
 
 			refresh(awaiting);
@@ -1941,10 +1998,10 @@ public class CTSendServiceTest
 			uploadAwaitingResponse();
 			final CTDueSend finalSend = due(MON, TUE, CTTourType.NIGHT, true);
 
-			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(20 * 60).atZone(ORG_ZONE));
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(20 * 60).atZone(JVM_ZONE));
 			assertThat(service.sendInOneFile(ImmutableList.of(finalSend)).getSendCount()).as("after 20 minutes, read timeout 30 minutes").isZero();
 
-			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(31 * 60 + 1).atZone(ORG_ZONE));
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(31 * 60 + 1).atZone(JVM_ZONE));
 			assertThat(service.sendInOneFile(ImmutableList.of(finalSend)).getSendCount()).as("after the read timeout plus the margin").isEqualTo(1);
 		}
 		finally
@@ -1984,7 +2041,7 @@ public class CTSendServiceTest
 		{
 			schedule();
 			uploadAwaitingResponse();
-			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(60).atZone(ORG_ZONE));
+			SystemTime.setFixedTimeSource(UPLOAD_TIME.plusSeconds(60).atZone(JVM_ZONE));
 			final I_M_Tour_Instance tourInstance = tourInstances(nightTour).get(0);
 			final CTRunCalendar runCalendar = Mockito.mock(CTRunCalendar.class);
 			Mockito.when(runCalendar.getDeliveryDate(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(TUE);
@@ -2005,6 +2062,42 @@ public class CTSendServiceTest
 	}
 
 	// ---------------------------------------------------------------- helpers
+
+	private CTRunCalendar runCalendar()
+	{
+		ctShipper.setOrderTransmissionStartTime(Timestamp.valueOf("1970-01-01 06:30:00"));
+		ctShipper.setOrderCutOffTime(Timestamp.valueOf("1970-01-01 14:30:00"));
+		saveRecord(ctShipper);
+		return new CTRunCalendar(new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTSendRepository(), CTMasterDataLoader.newInstanceForUnitTesting());
+	}
+
+	private static Instant at(final LocalDate date, final int hour, final int minute)
+	{
+		return date.atTime(hour, minute).atZone(ORG_ZONE).toInstant();
+	}
+
+	private static I_C_NonBusinessDay nonBusinessDay(final LocalDate date)
+	{
+		final I_C_Calendar calendar = newInstance(I_C_Calendar.class);
+		saveRecord(calendar);
+		final I_C_NonBusinessDay nonBusinessDay = newInstance(I_C_NonBusinessDay.class);
+		nonBusinessDay.setC_Calendar_ID(calendar.getC_Calendar_ID());
+		nonBusinessDay.setDate1(TimeUtil.asTimestamp(date));
+		nonBusinessDay.setName("holiday");
+		saveRecord(nonBusinessDay);
+		return nonBusinessDay;
+	}
+
+	/** the run dates of the sends, in the order the sends were created */
+	private static List<LocalDate> sendRunDates()
+	{
+		return Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class)
+				.orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID)
+				.create()
+				.stream()
+				.map(send -> TimeUtil.asLocalDate(send.getCT_RunDate()))
+				.collect(ImmutableList.toImmutableList());
+	}
 
 	private void succeed(final CTSendResult result)
 	{

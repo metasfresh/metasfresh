@@ -4,7 +4,6 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableSet;
 import de.metas.common.rest_api.common.JsonExternalId;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.invoicecandidate.api.IInvoiceCandBL;
 import de.metas.invoicecandidate.api.IInvoiceCandDAO;
@@ -78,13 +77,13 @@ public class CloseInvoiceCandidatesService
 	@VisibleForTesting
 	List<JsonCloseInvoiceCandidatesResponseItem> closeInvoiceCandidateRecords(final List<I_C_Invoice_Candidate> invoiceCandidateRecords)
 	{
-		final ImmutableSet<OrderLineId> orderLineIdsWithCTLockedOpenSchedule = retrieveOrderLineIdsWithCTLockedOpenSchedule(invoiceCandidateRecords);
+		final ImmutableSet<OrderLineId> orderLineIdsWithDeliveryDataLockedOpenSchedule = retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(invoiceCandidateRecords);
 
 		final List<JsonCloseInvoiceCandidatesResponseItem> responseItems = new ArrayList<>();
 
 		for (final I_C_Invoice_Candidate invoiceCandidateRecord : invoiceCandidateRecords)
 		{
-			trxManager.runInNewTrx(() -> responseItems.add(closeInvoiceCandidateRecord(invoiceCandidateRecord, orderLineIdsWithCTLockedOpenSchedule)));
+			trxManager.runInNewTrx(() -> responseItems.add(closeInvoiceCandidateRecord(invoiceCandidateRecord, orderLineIdsWithDeliveryDataLockedOpenSchedule)));
 		}
 
 		return responseItems;
@@ -92,18 +91,18 @@ public class CloseInvoiceCandidatesService
 
 	/**
 	 * One query for the whole request: closing a sales candidate closes its shipment schedules, and an external close request must
-	 * not close one locked by the Connect-Transport final send (like the user process {@code C_Invoice_Candidate_Close}).
+	 * not close one with locked delivery data (like the user process {@code C_Invoice_Candidate_Close}).
 	 */
-	private ImmutableSet<OrderLineId> retrieveOrderLineIdsWithCTLockedOpenSchedule(@NonNull final List<I_C_Invoice_Candidate> invoiceCandidateRecords)
+	private ImmutableSet<OrderLineId> retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(@NonNull final List<I_C_Invoice_Candidate> invoiceCandidateRecords)
 	{
-		return shipmentScheduleBL.retrieveOrderLineIdsWithCTLockedOpenSchedule(invoiceCandidateRecords.stream()
+		return shipmentScheduleBL.retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(invoiceCandidateRecords.stream()
 				.map(record -> InvoiceCandidateId.ofRepoId(record.getC_Invoice_Candidate_ID()))
 				.collect(ImmutableSet.toImmutableSet()));
 	}
 
 	private JsonCloseInvoiceCandidatesResponseItem closeInvoiceCandidateRecord(
 			@NonNull final I_C_Invoice_Candidate invoiceCandidateRecord,
-			@NonNull final ImmutableSet<OrderLineId> orderLineIdsWithCTLockedOpenSchedule)
+			@NonNull final ImmutableSet<OrderLineId> orderLineIdsWithDeliveryDataLockedOpenSchedule)
 	{
 		final String adLanguage = Env.getADLanguageOrBaseLanguage();
 
@@ -115,9 +114,9 @@ public class CloseInvoiceCandidatesService
 
 		try
 		{
-			if (orderLineIdsWithCTLockedOpenSchedule.contains(OrderLineId.ofRepoIdOrNull(invoiceCandidateRecord.getC_OrderLine_ID())))
+			if (orderLineIdsWithDeliveryDataLockedOpenSchedule.contains(OrderLineId.ofRepoIdOrNull(invoiceCandidateRecord.getC_OrderLine_ID())))
 			{
-				throw new AdempiereException(IShipmentSchedulePA.MSG_CT_LOCKED_BY_FINAL_SEND);
+				throw new AdempiereException(IShipmentScheduleBL.MSG_DeliveryDataLocked);
 			}
 			invoiceCandBL.closeInvoiceCandidate(invoiceCandidateRecord);
 			responseItemBuilder.status(JsonCloseInvoiceCandidatesResponseItem.CloseInvoiceCandidateStatus.Closed);

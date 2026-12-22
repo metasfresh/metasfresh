@@ -39,7 +39,7 @@ public class CTTourMasterDeliveryDayFilterTest
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
-		filter = new CTTourMasterDeliveryDayFilter(new CTMasterDataRepository(), new CTTourInstanceRepository());
+		filter = new CTTourMasterDeliveryDayFilter(CTMasterDataLoader.newInstanceForUnitTesting(), new CTTourInstanceRepository());
 		location = location();
 		assertThat(MONDAY.getDayOfWeek()).isEqualTo(DayOfWeek.MONDAY);
 	}
