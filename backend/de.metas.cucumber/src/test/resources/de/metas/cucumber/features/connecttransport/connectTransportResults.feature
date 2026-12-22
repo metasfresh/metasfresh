@@ -2,9 +2,10 @@
 @allure.label.epic:E0360_Transport_Extralogistik
 @allure.label.feature:F29093_Tour
 @ghActions:run_on_executor5
-Feature: Connect-Transport stop results - the delivery note and the proof of delivery are on the shipment of the stop
+Feature: Connect-Transport feedback - the results and the planned tours of the stops
   ## The result of a delivered stop (text, signee, proof-of-delivery PDF) is posted through the feedback endpoints the poller uses. The proof of delivery and the
   ## delivery note are attached to the stop's delivery plannings and to its shipment(s); a stop whose shipment does not exist yet gets them when the shipment is completed.
+  ## The planned tour (tour_assigned) and a cancelled tour (tour_cancelled) of the dispatcher are posted as the carrier's files, converted by the poller's import script.
   ## Run day in all scenarios: Monday 2026-11-23, cut-off 14:30, final send 14:40.
 
   Background:
@@ -36,13 +37,13 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
       | plv                    | tyreB        | 90.00    | PCE               | Normal                        |
 
     And metasfresh contains C_BPartners without locations:
-      | Identifier  | IsCustomer | M_PricingSystem_ID |
-      | customer    | Y          | ps                 |
-      | customer2   | Y          | ps                 |
+      | Identifier | IsCustomer | M_PricingSystem_ID |
+      | customer   | Y          | ps                 |
+      | customer2  | Y          | ps                 |
     And metasfresh contains C_BPartner_Locations:
-      | Identifier  | C_BPartner_ID.Identifier | OPT.IsBillToDefault | OPT.IsShipToDefault | Address1        | Postal | City        |
-      | location    | customer                 | true                | true                | Musterstrasse 5 | 12345  | Musterstadt |
-      | location2   | customer2                | true                | true                | Beispielweg 7   | 12346  | Musterstadt |
+      | Identifier | C_BPartner_ID | IsBillToDefault | IsShipToDefault | Address1        | Postal | City        |
+      | location   | customer      | true            | true            | Musterstrasse 5 | 12345  | Musterstadt |
+      | location2  | customer2     | true            | true            | Beispielweg 7   | 12346  | Musterstadt |
 
     And metasfresh contains M_Warehouse:
       | Identifier | CarrierPlaceId |
@@ -63,8 +64,8 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
       | customerNightTour | N        |
     And CT: the run tours are nightTour (Nachttour) and dayTour (Tagtour)
     And metasfresh contains M_TourVersions:
-      | Identifier          | M_Tour_ID         | ValidFrom  | IsWeekly | OnMonday | OnTuesday | OnWednesday | OnThursday | OnFriday | OnSaturday | OnSunday |
-      | customerNightTourV  | customerNightTour | 2000-01-01 | Y        | Y        | Y         | Y           | Y          | Y        | Y          | Y        |
+      | Identifier         | M_Tour_ID         | ValidFrom  | IsWeekly | OnMonday | OnTuesday | OnWednesday | OnThursday | OnFriday | OnSaturday | OnSunday |
+      | customerNightTourV | customerNightTour | 2000-01-01 | Y        | Y        | Y         | Y           | Y          | Y        | Y          | Y        |
     And metasfresh contains M_TourVersionLines:
       | M_TourVersion_ID   | C_BPartner_Location_ID | IsToBeFetched | SeqNo |
       | customerNightTourV | location               | N             | 10    |
@@ -73,15 +74,19 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
       | Identifier | M_Warehouse_ID | MovementDate |
       | stock      | depot          | 2026-11-20   |
     And metasfresh contains M_InventoriesLines:
-      | Identifier  | M_Inventory_ID.Identifier | M_Product_ID.Identifier | UOM.X12DE355 | QtyCount | QtyBook |
-      | stock_tyreA | stock                     | tyreA                   | PCE          | 1000     | 0       |
-      | stock_tyreB | stock                     | tyreB                   | PCE          | 1000     | 0       |
+      | Identifier  | M_Inventory_ID | M_Product_ID | UOM.X12DE355 | QtyCount | QtyBook |
+      | stock_tyreA | stock          | tyreA        | PCE          | 1000     | 0       |
+      | stock_tyreB | stock          | tyreB        | PCE          | 1000     | 0       |
     And the inventory identified by stock is completed
 
     And metasfresh contains ExternalSystem_Config with ScriptedExportConversion
       | ExternalSystem_Config_ID | ExternalSystem_Config_ScriptedExportConversion_ID | AD_Process_OutboundData_ID.Value | TableName |
       | ctConfig                 | ctScriptedConfig                                  | CT_Send_OutboundJSON             | CT_Send   |
     And the CT scripted-export config "ctScriptedConfig" is used
+
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
 
   @Id:S34380_TC52
   Scenario: The proof of delivery and the delivery note of a stop are on its shipment, also when the shipment is completed after the result
@@ -91,19 +96,19 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
   _When the result and the PDF of the second stop are posted before its shipment exists, and the shipment is completed afterwards
   _Then the entries stay on the planning until the completion, and then the shipment carries them too
     Given metasfresh contains C_Orders:
-      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
-      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
-      | order2     | true    | customer2                | 2026-11-20  | location2                             | depot                         |
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | C_BPartner_Location_ID | M_Warehouse_ID |
+      | order1     | true    | customer      | 2026-11-20  | location               | depot          |
+      | order2     | true    | customer2     | 2026-11-20  | location2              | depot          |
     And metasfresh contains C_OrderLines:
-      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
-      | line1      | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
-      | line2      | order2                | tyreB                   | 3          | 2026-11-23       | depot                         | ctShipper                   |
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1     | tyreA        | 4          | 2026-11-23   | depot                         | ctShipper                   |
+      | line2      | order2     | tyreB        | 3          | 2026-11-23   | depot                         | ctShipper                   |
     And the order identified by order1 is completed
     And the order identified by order2 is completed
     And after not more than 30s, M_ShipmentSchedules are found:
-      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
-      | schedule1  | line1                     | N             |
-      | schedule2  | line2                     | N             |
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule1  | line1          | N             |
+      | schedule2  | line2          | N             |
     When CT: the scheduler ticks at 2026-11-23T14:40
     Then CT: the new sends are:
       | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
@@ -122,31 +127,31 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
       | schedule1             | shipment1  |
     And the shipment identified by shipment1 is completed
     When CT: the result of the stop of shipment schedule schedule1 is posted:
-      | EventType      | EventTime                 | ResultCode | OPT.ResultText         | OPT.ResultSignee | OPT.NamesPdf |
-      | order_finished | 2026-11-23T16:10:00+01:00 | 29999      | Vor der Tür abgestellt | M. Muster        | Y            |
+      | EventType      | EventTime                 | ResultCode | ResultText             | ResultSignee | NamesPdf |
+      | order_finished | 2026-11-23T16:10:00+01:00 | 29999      | Vor der Tür abgestellt | M. Muster    | Y        |
     And CT: the proof of delivery PDF of the stop of shipment schedule schedule1 is posted with the content "%PDF-1.4 stop one"
     And CT: the current planning of shipment schedule schedule1 is loaded as planning1
     Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
       | M_Delivery_Planning_ID | CT_Status |
       | planning1              | D         |
     And CT: the attachments of the shipment shipment1 are exactly, in any order:
-      | FileName                            | Document | OPT.ContentContains    |
+      | FileName                            | Document | ContentContains        |
       | Z_{stop:schedule1}.pdf              | pod      | %PDF-1.4 stop one      |
       | Zustellhinweis-{stop:schedule1}.txt | note     | Vor der Tür abgestellt |
     And CT: the attachments of the delivery planning planning1 are exactly, in any order:
-      | FileName                            | Document | OPT.ContentContains    |
-      | Z_{stop:schedule1}.pdf              | pod      | %PDF-1.4 stop one      |
-      | Zustellhinweis-{stop:schedule1}.txt | note     | M. Muster              |
+      | FileName                            | Document | ContentContains   |
+      | Z_{stop:schedule1}.pdf              | pod      | %PDF-1.4 stop one |
+      | Zustellhinweis-{stop:schedule1}.txt | note     | M. Muster         |
 
     # second stop: the result and the PDF come before the shipment
     When CT: the result of the stop of shipment schedule schedule2 is posted:
-      | EventType      | EventTime                 | ResultCode | OPT.ResultText     | OPT.NamesPdf |
-      | order_finished | 2026-11-23T16:40:00+01:00 | 29999      | Beim Nachbarn      | Y            |
+      | EventType      | EventTime                 | ResultCode | ResultText    | NamesPdf |
+      | order_finished | 2026-11-23T16:40:00+01:00 | 29999      | Beim Nachbarn | Y        |
     And CT: the proof of delivery PDF of the stop of shipment schedule schedule2 is posted with the content "%PDF-1.4 stop two"
     Then CT: the attachments of the delivery planning planning2 are exactly, in any order:
-      | FileName                            | Document | OPT.ContentContains |
-      | Z_{stop:schedule2}.pdf              | pod      | %PDF-1.4 stop two   |
-      | Zustellhinweis-{stop:schedule2}.txt | note     | Beim Nachbarn       |
+      | FileName                            | Document | ContentContains   |
+      | Z_{stop:schedule2}.pdf              | pod      | %PDF-1.4 stop two |
+      | Zustellhinweis-{stop:schedule2}.txt | note     | Beim Nachbarn     |
 
     When 'generate shipments' process is invoked individually for each M_ShipmentSchedule
       | M_ShipmentSchedule_ID | QuantityType | IsCompleteShipments | IsShipToday |
@@ -156,13 +161,17 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
       | schedule2             | shipment2  |
     And the shipment identified by shipment2 is completed
     Then CT: the attachments of the shipment shipment2 are exactly, in any order:
-      | FileName                            | Document | OPT.ContentContains |
-      | Z_{stop:schedule2}.pdf              | pod      | %PDF-1.4 stop two   |
-      | Zustellhinweis-{stop:schedule2}.txt | note     | Beim Nachbarn       |
+      | FileName                            | Document | ContentContains   |
+      | Z_{stop:schedule2}.pdf              | pod      | %PDF-1.4 stop two |
+      | Zustellhinweis-{stop:schedule2}.txt | note     | Beim Nachbarn     |
     And CT: the attachments of the shipment shipment1 are exactly, in any order:
       | FileName                            | Document |
       | Z_{stop:schedule1}.pdf              | pod      |
       | Zustellhinweis-{stop:schedule1}.txt | note     |
+
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
 
   @Id:S34380_TC46
   Scenario: A green result with its PDF: the stop is delivered with its result code, and the PDF and the delivery note are on both plannings of its two orders
@@ -170,19 +179,19 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
   _When the result file of the stop (code 202, signee, two packages) is posted, and the PDF named by it afterwards
   _Then nothing is applied before the PDF, and after it both plannings are delivered with the code and carry the PDF and the delivery note
     Given metasfresh contains C_Orders:
-      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
-      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
-      | order2     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | C_BPartner_Location_ID | M_Warehouse_ID |
+      | order1     | true    | customer      | 2026-11-20  | location               | depot          |
+      | order2     | true    | customer      | 2026-11-20  | location               | depot          |
     And metasfresh contains C_OrderLines:
-      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
-      | line1      | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
-      | line2      | order2                | tyreB                   | 3          | 2026-11-23       | depot                         | ctShipper                   |
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1     | tyreA        | 4          | 2026-11-23   | depot                         | ctShipper                   |
+      | line2      | order2     | tyreB        | 3          | 2026-11-23   | depot                         | ctShipper                   |
     And the order identified by order1 is completed
     And the order identified by order2 is completed
     And after not more than 30s, M_ShipmentSchedules are found:
-      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
-      | schedule1  | line1                     | N             |
-      | schedule2  | line2                     | N             |
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule1  | line1          | N             |
+      | schedule2  | line2          | N             |
     When CT: the scheduler ticks at 2026-11-23T14:40
     Then CT: the new sends are:
       | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
@@ -207,18 +216,22 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
     And CT: the current planning of shipment schedule schedule1 is loaded as planning1
     And CT: the current planning of shipment schedule schedule2 is loaded as planning2
     Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
-      | M_Delivery_Planning_ID | CT_Status | CT_ResultCode | IsCT_FinalSent |
-      | planning1              | D         | 202           | Y              |
-      | planning2              | D         | 202           | Y              |
+      | M_Delivery_Planning_ID | CT_Status | CT_ResultCode | CT_ResultAt             | IsCT_FinalSent |
+      | planning1              | D         | 202           | 2026-12-17T21:03:38.022 | Y              |
+      | planning2              | D         | 202           | 2026-12-17T21:03:38.022 | Y              |
     And CT: the attachments of the delivery planning planning1 are exactly, in any order:
-      | FileName                            | Document | OPT.ContentContains                            |
+      | FileName                            | Document | ContentContains                                |
       | Z_{stop:schedule1}.pdf              | pod      | %PDF-                                          |
       | Zustellhinweis-{stop:schedule1}.txt | note     | Lieferung für das Büro, Unterschrift vorhanden |
     And CT: the attachments of the delivery planning planning2 are exactly, in any order:
-      | FileName                            | Document | OPT.ContentContains |
-      | Z_{stop:schedule1}.pdf              | pod      | %PDF-               |
-      | Zustellhinweis-{stop:schedule1}.txt | note     | Mustermann          |
+      | FileName                            | Document | ContentContains |
+      | Z_{stop:schedule1}.pdf              | pod      | %PDF-           |
+      | Zustellhinweis-{stop:schedule1}.txt | note     | Mustermann      |
     And CT: 0 notifications contain "for stop"
+
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
 
   @Id:S34380_TC47
   Scenario: A green result whose PDF does not come is applied after the wait time, without the PDF
@@ -226,15 +239,15 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
   _When the result file names a PDF that never arrives, and the pending results are applied before and after the wait of 30 minutes
   _Then the stop is not delivered before the wait is over; after it the stop is delivered with its code and the delivery note, and has no PDF
     Given metasfresh contains C_Orders:
-      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
-      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | C_BPartner_Location_ID | M_Warehouse_ID |
+      | order1     | true    | customer      | 2026-11-20  | location               | depot          |
     And metasfresh contains C_OrderLines:
-      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
-      | line1      | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1     | tyreA        | 4          | 2026-11-23   | depot                         | ctShipper                   |
     And the order identified by order1 is completed
     And after not more than 30s, M_ShipmentSchedules are found:
-      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
-      | schedule1  | line1                     | N             |
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule1  | line1          | N             |
     When CT: the scheduler ticks at 2026-11-23T14:40
     Then CT: the new sends are:
       | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
@@ -259,11 +272,15 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
       | M_Delivery_Planning_ID | CT_Status | CT_ResultCode | IsCT_FinalSent |
       | planning1              | D         | 29999         | Y              |
     And CT: the attachments of the delivery planning planning1 are exactly, in any order:
-      | FileName                            | Document | OPT.ContentContains              |
+      | FileName                            | Document | ContentContains                  |
       | Zustellhinweis-{stop:schedule1}.txt | note     | Ware am Nebeneingang abgestellt. |
     And CT: the attachments of the delivery planning planning1 are exactly, in any order:
-      | FileName                            | Document | OPT.ContentContains             |
+      | FileName                            | Document | ContentContains                 |
       | Zustellhinweis-{stop:schedule1}.txt | note     | Beleg liegt bei, Betrag 12,50 € |
+
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
 
   @Id:S34380_TC48
   Scenario: A red result: the order is reported not delivered with the code and the reason, its lock is released, and the next run sends it again
@@ -271,15 +288,15 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
   _When the result file of the carrier reports the stop cancelled (code 1210, "customer not met")
   _Then the planning is open again and keeps the code, the reason is its delivery note, the lock is released, the dispatcher is told once, and the next day's run has the order
     Given metasfresh contains C_Orders:
-      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
-      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | C_BPartner_Location_ID | M_Warehouse_ID |
+      | order1     | true    | customer      | 2026-11-20  | location               | depot          |
     And metasfresh contains C_OrderLines:
-      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
-      | line1      | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1     | tyreA        | 4          | 2026-11-23   | depot                         | ctShipper                   |
     And the order identified by order1 is completed
     And after not more than 30s, M_ShipmentSchedules are found:
-      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
-      | schedule1  | line1                     | N             |
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule1  | line1          | N             |
     Given CT: the users of the role "WebUI" are notified of problems
     When CT: the scheduler ticks at 2026-11-23T14:40
     Then CT: the new sends are:
@@ -296,13 +313,13 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
       | 20261201-T-1000103-D-0-12345 | schedule1        |
     And CT: the current planning of shipment schedule schedule1 is loaded as planning1
     Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
-      | M_Delivery_Planning_ID | CT_Status | CT_ResultCode | CT_StopKey | IsCT_FinalSent |
-      | planning1              | O         | 1210          | null       | N              |
+      | M_Delivery_Planning_ID | CT_Status | CT_ResultCode | CT_ResultAt             | CT_StopKey | IsCT_FinalSent |
+      | planning1              | O         | 1210          | 2026-12-01T22:35:47.958 | null       | N              |
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule1             | N           |
     And CT: the attachments of the delivery planning planning1 are exactly, in any order:
-      | FileName                            | Document | OPT.ContentContains     |
+      | FileName                            | Document | ContentContains         |
       | Zustellhinweis-{stop:schedule1}.txt | note     | Kunde nicht angetroffen |
     And CT: the user with login "metasfresh" has 1 notice of the message "de.metas.connecttransport.OrdersNotDelivered" containing "{order:order1}: 1210 Abbruch (roter Stopp): Geopunkt falsch"
 
@@ -315,21 +332,25 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
       | stopKey                       | weightKg | space | C_Order_ID |
       | 20261124-N-location-D-0-55500 | 48.00    | 4     | order1     |
 
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
+
   @Id:S34380_TC50
   Scenario: A file with a key of the old ERP changes nothing and is no notice
   _Given an order finally sent
   _When the file of the carrier for an order of the old ERP (a key not of our format) is posted
   _Then the planning, its result and its attachments are as before, and no notice or issue names the key
     Given metasfresh contains C_Orders:
-      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
-      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | C_BPartner_Location_ID | M_Warehouse_ID |
+      | order1     | true    | customer      | 2026-11-20  | location               | depot          |
     And metasfresh contains C_OrderLines:
-      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
-      | line1      | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1     | tyreA        | 4          | 2026-11-23   | depot                         | ctShipper                   |
     And the order identified by order1 is completed
     And after not more than 30s, M_ShipmentSchedules are found:
-      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
-      | schedule1  | line1                     | N             |
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule1  | line1          | N             |
     When CT: the scheduler ticks at 2026-11-23T14:40
     Then CT: the new sends are:
       | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
@@ -354,25 +375,29 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
     And CT: 0 notifications contain "351-70001-7700001"
     And CT: 0 notifications contain "for stop"
 
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
+
   @Id:S34380_TC44
   Scenario: The planned tour of the dispatcher: the stops get their tour, position, driver and ETAs
   _Given two orders for two addresses, both sent with the final send
   _When the tour_assigned file of the carrier is posted
   _Then a Connect-Transport tour with the tour reference and the driver exists in the run, and both stops are planned on it with the position NR and their ETAs
     Given metasfresh contains C_Orders:
-      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
-      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
-      | order2     | true    | customer2                | 2026-11-20  | location2                             | depot                         |
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | C_BPartner_Location_ID | M_Warehouse_ID |
+      | order1     | true    | customer      | 2026-11-20  | location               | depot          |
+      | order2     | true    | customer2     | 2026-11-20  | location2              | depot          |
     And metasfresh contains C_OrderLines:
-      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
-      | line1      | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
-      | line2      | order2                | tyreB                   | 3          | 2026-11-23       | depot                         | ctShipper                   |
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1     | tyreA        | 4          | 2026-11-23   | depot                         | ctShipper                   |
+      | line2      | order2     | tyreB        | 3          | 2026-11-23   | depot                         | ctShipper                   |
     And the order identified by order1 is completed
     And the order identified by order2 is completed
     And after not more than 30s, M_ShipmentSchedules are found:
-      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
-      | schedule1  | line1                     | N             |
-      | schedule2  | line2                     | N             |
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule1  | line1          | N             |
+      | schedule2  | line2          | N             |
     When CT: the scheduler ticks at 2026-11-23T14:40
     Then CT: the new sends are:
       | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
@@ -394,13 +419,17 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
     And CT: the current planning of shipment schedule schedule1 is loaded as planning1
     And CT: the current planning of shipment schedule schedule2 is loaded as planning2
     Then CT: the Connect-Transport tours of the run of send "finalN" are, in any order:
-      | TourRef              | DriverName | DriverEMail            | IsActive | IsFinished | OPT.TourStart |
-      | 2026_12_01_Nachttour | driver.one | driver.one@example.com | Y        | N          | null          |
+      | TourRef              | DriverName | DriverEMail            | IsActive | IsFinished | TourStart |
+      | 2026_12_01_Nachttour | driver.one | driver.one@example.com | Y        | N          | null      |
     And CT: validate the Connect-Transport columns of M_Delivery_Planning:
-      | M_Delivery_Planning_ID | CT_Status | TourRef              | CT_StopSeqNo | CT_ETA_Arrived   | CT_ETA_Done      | IsCT_FinalSent |
-      | planning1              | P         | 2026_12_01_Nachttour | 5            | 2026-11-23T17:28 | 2026-11-23T17:33 | Y              |
-      | planning2              | P         | 2026_12_01_Nachttour | 4            | 2026-11-23T17:13 | 2026-11-23T17:18 | Y              |
+      | M_Delivery_Planning_ID | CT_Status | TourRef              | CT_StopSeqNo | CT_ETA_Arrived   | CT_ETA_Done      | CT_AssignedReceivedAt | IsCT_FinalSent |
+      | planning1              | P         | 2026_12_01_Nachttour | 5            | 2026-11-23T17:28 | 2026-11-23T17:33 | 2026-11-23T14:40      | Y              |
+      | planning2              | P         | 2026_12_01_Nachttour | 4            | 2026-11-23T17:13 | 2026-11-23T17:18 | 2026-11-23T14:40      | Y              |
     And CT: 0 notifications contain "for stop"
+
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
 
   @Id:S34380_TC45
   Scenario: A newer tour_assigned moves a stop to another tour; the older file replayed afterwards changes nothing
@@ -408,19 +437,19 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
   _When a newer file moves the stop of order1 to another tour at position 1, and then the first file is posted again
   _Then the stop of order1 is on the other tour, the stop of order2 and both tours stay as they are, and the replay changes nothing
     Given metasfresh contains C_Orders:
-      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
-      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
-      | order2     | true    | customer2                | 2026-11-20  | location2                             | depot                         |
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | C_BPartner_Location_ID | M_Warehouse_ID |
+      | order1     | true    | customer      | 2026-11-20  | location               | depot          |
+      | order2     | true    | customer2     | 2026-11-20  | location2              | depot          |
     And metasfresh contains C_OrderLines:
-      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
-      | line1      | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
-      | line2      | order2                | tyreB                   | 3          | 2026-11-23       | depot                         | ctShipper                   |
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1     | tyreA        | 4          | 2026-11-23   | depot                         | ctShipper                   |
+      | line2      | order2     | tyreB        | 3          | 2026-11-23   | depot                         | ctShipper                   |
     And the order identified by order1 is completed
     And the order identified by order2 is completed
     And after not more than 30s, M_ShipmentSchedules are found:
-      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
-      | schedule1  | line1                     | N             |
-      | schedule2  | line2                     | N             |
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule1  | line1          | N             |
+      | schedule2  | line2          | N             |
     When CT: the scheduler ticks at 2026-11-23T14:40
     Then CT: the new sends are:
       | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
@@ -440,8 +469,8 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
 
     # a later file of the carrier: the dispatcher moved the stop of order1 to a second tour as its first stop
     When CT: the feedback file "1796136351971_tour_assigned_dispatch_example.com.csv" is posted for its stops:
-      | FileStop                     | ShipmentSchedule | OPT.TourRef            | OPT.StopPosition | OPT.EventTime             |
-      | 20261201-N-1000101-D-0-12345 | schedule1        | 2026_12_01_Nachttour_2 | 1                | 2026-12-01T16:00:00+01:00 |
+      | FileStop                     | ShipmentSchedule | TourRef                | StopPosition | EventTime                 |
+      | 20261201-N-1000101-D-0-12345 | schedule1        | 2026_12_01_Nachttour_2 | 1            | 2026-12-01T16:00:00+01:00 |
     And CT: the current planning of shipment schedule schedule1 is loaded as planning1
     And CT: the current planning of shipment schedule schedule2 is loaded as planning2
     Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
@@ -470,25 +499,29 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
       | 2026_12_01_Nachttour_2 | driver.one | Y        |
     And CT: 0 notifications contain "for stop"
 
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
+
   @Id:S34380_TC49
   Scenario: A cancelled tour: the open stop is reported not delivered and planned again, the stop delivered before stays delivered
   _Given two orders for two addresses on a planned tour, the stop of order1 delivered
   _When the tour_cancelled file of the carrier is posted
   _Then order1 stays delivered and on its tour, order2 is open again without tour, with the tour code, and unlocked; the dispatcher is told about order2 only, and the next day's run has order2 only
     Given metasfresh contains C_Orders:
-      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
-      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
-      | order2     | true    | customer2                | 2026-11-20  | location2                             | depot                         |
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | C_BPartner_Location_ID | M_Warehouse_ID |
+      | order1     | true    | customer      | 2026-11-20  | location               | depot          |
+      | order2     | true    | customer2     | 2026-11-20  | location2              | depot          |
     And metasfresh contains C_OrderLines:
-      | Identifier | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
-      | line1      | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
-      | line2      | order2                | tyreB                   | 3          | 2026-11-23       | depot                         | ctShipper                   |
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1     | tyreA        | 4          | 2026-11-23   | depot                         | ctShipper                   |
+      | line2      | order2     | tyreB        | 3          | 2026-11-23   | depot                         | ctShipper                   |
     And the order identified by order1 is completed
     And the order identified by order2 is completed
     And after not more than 30s, M_ShipmentSchedules are found:
-      | Identifier | C_OrderLine_ID.Identifier | IsToRecompute |
-      | schedule1  | line1                     | N             |
-      | schedule2  | line2                     | N             |
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule1  | line1          | N             |
+      | schedule2  | line2          | N             |
     And CT: the users of the role "WebUI" are notified of problems
     When CT: the scheduler ticks at 2026-11-23T14:40
     Then CT: the new sends are:
@@ -502,7 +535,7 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
       | 20261201-N-1000102-D-0-12345 | schedule2        |
     # the driver delivered the stop of order1 (a green stop, no PDF named) before the tour was cancelled
     And CT: the result of the stop of shipment schedule schedule1 is posted:
-      | EventType      | EventTime                 | ResultCode | OPT.ResultText         |
+      | EventType      | EventTime                 | ResultCode | ResultText             |
       | order_finished | 2026-12-01T17:00:00+01:00 | 29999      | Vor der Tür abgestellt |
     And CT: the current planning of shipment schedule schedule1 is loaded as planning1
     Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
@@ -520,6 +553,10 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
       | M_Delivery_Planning_ID | CT_Status | CT_ResultCode | TourRef              | IsCT_FinalSent |
       | planning1              | D         | 29999         | 2026_12_01_Nachttour | Y              |
       | planning2              | O         | 1098          | null                 | N              |
+    # the file has no driver text for this stop: its delivery note states the reason "tour cancelled"
+    And CT: the attachments of the delivery planning planning2 are exactly, in any order:
+      | FileName                            | Document | ContentContains  |
+      | Zustellhinweis-{stop:schedule2}.txt | note     | Tour abgebrochen |
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsCT_Locked |
       | schedule1             | Y           |

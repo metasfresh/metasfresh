@@ -1,5 +1,9 @@
 package de.metas.cucumber.stepdefs.connecttransport;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import de.metas.cucumber.stepdefs.note.AD_Note_StepDef;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.JsonObjectMapperHolder;
@@ -27,10 +31,8 @@ import de.metas.organization.OrgId;
 import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.Services;
 import org.adempiere.ad.dao.IQueryBL;
-import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
-import org.compiere.model.I_AD_Note;
 import org.compiere.model.I_AD_Role;
 import org.compiere.model.I_AD_User;
 import de.metas.cucumber.stepdefs.deliveryplanning.M_Delivery_Planning_StepDefData;
@@ -55,7 +57,7 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
+import java.util.function.Function;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -79,7 +81,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @RequiredArgsConstructor
 public class CT_Result_StepDef
 {
-	private static final Pattern ORDER_PLACEHOLDER = Pattern.compile("\\{order:([^}]+)}");
 	private static final Pattern STOP_PLACEHOLDER = Pattern.compile("\\{stop:([^}]+)}");
 	private static final long ATTACHMENTS_MAX_WAIT_MS = 30_000;
 	private static final String ENDPOINT_EVENTS = "/api/v2/connecttransport/events";
@@ -87,23 +88,21 @@ public class CT_Result_StepDef
 	private static final String COLUMN_EventType = "EventType";
 	private static final String COLUMN_EventTime = "EventTime";
 	private static final String COLUMN_ResultCode = "ResultCode";
-	private static final String COLUMN_ResultText = "OPT.ResultText";
-	private static final String COLUMN_ResultSignee = "OPT.ResultSignee";
-	private static final String COLUMN_NamesPdf = "OPT.NamesPdf";
+	private static final String COLUMN_ResultText = "ResultText";
+	private static final String COLUMN_ResultSignee = "ResultSignee";
+	private static final String COLUMN_NamesPdf = "NamesPdf";
 	private static final String COLUMN_FileName = "FileName";
 	private static final String COLUMN_Document = "Document";
-	private static final String COLUMN_ContentContains = "OPT.ContentContains";
+	private static final String COLUMN_ContentContains = "ContentContains";
 	private static final String COLUMN_FileStop = "FileStop";
 	private static final String COLUMN_ShipmentSchedule = "ShipmentSchedule";
-	private static final String COLUMN_OverrideTourRef = "OPT.TourRef";
 	private static final String COLUMN_TourRef = "TourRef";
-	private static final String COLUMN_OverrideEventTime = "OPT.EventTime";
-	private static final String COLUMN_StopPosition = "OPT.StopPosition";
+	private static final String COLUMN_StopPosition = "StopPosition";
 	private static final String COLUMN_DriverName = "DriverName";
 	private static final String COLUMN_DriverEMail = "DriverEMail";
 	private static final String COLUMN_IsActive = "IsActive";
 	private static final String COLUMN_IsFinished = "IsFinished";
-	private static final String COLUMN_TourStart = "OPT.TourStart";
+	private static final String COLUMN_TourStart = "TourStart";
 	private static final String PROCESS_ApplyPendingResults = "CT_ApplyPendingResults";
 
 	@NonNull private final CTDeliveryPlanningRepository deliveryPlanningRepository = SpringContextHolder.instance.getBean(CTDeliveryPlanningRepository.class);
@@ -119,6 +118,7 @@ public class CT_Result_StepDef
 	@NonNull private final M_InOut_StepDefData shipmentTable;
 	@NonNull private final CT_StepDefData ctSendTable;
 	@NonNull private final C_Order_StepDefData orderTable;
+	@NonNull private final AD_Note_StepDef noteStepDef;
 
 	/** The last key seen of the stop of a shipment schedule: a re-entered planning has no key any more, the notes it keeps are still named after it */
 	private final Map<String, String> lastKnownStopKeys = new HashMap<>();
@@ -134,13 +134,13 @@ public class CT_Result_StepDef
 	 *   <b>EventType</b> — (required) {@code order_finished}, {@code order_cancelled}, ...<br>
 	 *   <b>EventTime</b> — (required) the time of the event as ISO offset date-time; it is the {@code EVENT_TIMESTAMP}<br>
 	 *   <b>ResultCode</b> — (required) {@code ORDER_RESULT_CODE}<br>
-	 *   <b>OPT.ResultText</b> — (optional) {@code ORDER_RESULT_TEXT}<br>
-	 *   <b>OPT.ResultSignee</b> — (optional) the signee<br>
-	 *   <b>OPT.NamesPdf</b> — (optional, default N) {@code Y}: the event names the proof-of-delivery PDF {@code Z_<stop key>.pdf}, so the result waits for it
+	 *   <b>ResultText</b> — (optional) {@code ORDER_RESULT_TEXT}<br>
+	 *   <b>ResultSignee</b> — (optional) the signee<br>
+	 *   <b>NamesPdf</b> — (optional, default N) {@code Y}: the event names the proof-of-delivery PDF {@code Z_<stop key>.pdf}, so the result waits for it
 	 * @cucumber.example
 	 * <pre>{@code
 	 * When CT: the result of the stop of shipment schedule schedule1 is posted:
-	 *   | EventType      | EventTime                 | ResultCode | OPT.ResultText         | OPT.NamesPdf |
+	 *   | EventType      | EventTime                 | ResultCode | ResultText         | NamesPdf |
 	 *   | order_finished | 2026-11-23T16:10:00+01:00 | 29999      | Vor der Tür abgestellt | Y            |
 	 * }</pre>
 	 */
@@ -184,15 +184,15 @@ public class CT_Result_StepDef
 	}
 
 	/**
-	 * Posts a feedback file of the carrier (a spec 1.9 fixture) to {@code POST /api/v2/connecttransport/events} as the poller does, with the stops of the file put on the stops of the
-	 * scenario: the key of each listed stop of the file is replaced by the key of the stop of the shipment schedule (in the {@code ORDER_KEY} and the PDF file name). The rows of the stops
-	 * of the file that are not listed (orders this scenario does not have) are left out of the posted file.
+	 * Posts a feedback file of the carrier (a spec 1.9 fixture) to {@code POST /api/v2/connecttransport/events} as the poller does (the events are made by the poller's import script),
+	 * with the stops of the file put on the stops of the scenario: in the events of each listed stop of the file the stop key and the PDF file name get the key of the stop of the
+	 * shipment schedule. The events of the stops of the file that are not listed (orders this scenario does not have) are left out.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>FileStop</b> — (required) the key of a stop of the file, without {@code A_} / {@code Z_}<br>
 	 *   <b>ShipmentSchedule</b> — (required) identifier of the shipment schedule whose current stop key replaces it<br>
-	 *   <b>OPT.TourRef</b>, <b>OPT.StopPosition</b>, <b>OPT.EventTime</b> — (optional) replace {@code TOUR_REF}, {@code NR} and {@code EVENT_TIMESTAMP} (ISO offset date-time) in the rows of that stop,
+	 *   <b>TourRef</b>, <b>StopPosition</b>, <b>EventTime</b> — (optional) replace {@code TOUR_REF}, {@code NR} and {@code EVENT_TIMESTAMP} (ISO offset date-time) in the events of that stop,
 	 *   to make the file a later one of the carrier
 	 * @cucumber.example
 	 * <pre>{@code
@@ -205,35 +205,35 @@ public class CT_Result_StepDef
 	public void postFeedbackFileForStops(@NonNull final String fileName, @NonNull final DataTable dataTable) throws IOException
 	{
 		final DataTableRows rows = DataTableRows.of(dataTable);
-		CTDataTableColumns.assertOnlyKnownColumns(rows, ImmutableSet.of(COLUMN_FileStop, COLUMN_ShipmentSchedule, COLUMN_OverrideTourRef, COLUMN_StopPosition, COLUMN_OverrideEventTime));
+		CTDataTableColumns.assertOnlyKnownColumns(rows, ImmutableSet.of(COLUMN_FileStop, COLUMN_ShipmentSchedule, COLUMN_TourRef, COLUMN_StopPosition, COLUMN_EventTime));
+		final Map<String, DataTableRow> rowsByFileStop = rows.toList().stream()
+				.collect(Collectors.toMap(row -> row.getAsString(COLUMN_FileStop), Function.identity()));
 
-		final List<CTFeedbackFile.Row> fileRows = CTFeedbackFile.readCsv(fileName);
-		assertThat(fileRows.stream().map(CTFeedbackFile::getStopKeyOrNull).collect(Collectors.toSet()))
-				.as("stops of file %s", fileName)
-				.containsAll(rows.toList().stream().map(row -> row.getAsString(COLUMN_FileStop)).collect(Collectors.toList()));
-
-		// the rows keep their order (the times of the stops are read in the order of the rows); the depot stops and other rows without a stop of ours are in the file as they are,
-		// the stops of the file this scenario has no order for are left out
-		final Set<String> listedFileStops = rows.toList().stream().map(row -> row.getAsString(COLUMN_FileStop)).collect(Collectors.toSet());
-		final List<CTFeedbackFile.Row> postedRows = fileRows.stream()
-				.filter(fileRow -> CTFeedbackFile.getStopKeyOrNull(fileRow) == null || listedFileStops.contains(CTFeedbackFile.getStopKeyOrNull(fileRow)))
-				.collect(Collectors.toList());
-		for (final DataTableRow row : rows.toList())
+		final ObjectNode request = CTFeedbackFile.toEventsRequest(fileName);
+		final ArrayNode postedEvents = request.arrayNode();
+		final Set<String> foundFileStops = new HashSet<>();
+		for (final JsonNode node : request.get("events"))
 		{
-			final String fileStop = row.getAsString(COLUMN_FileStop);
-			for (final CTFeedbackFile.Row fileRow : postedRows)
+			final ObjectNode event = (ObjectNode)node;
+			final String fileStop = event.get("orderKey").asText();
+			final DataTableRow row = rowsByFileStop.get(fileStop);
+			if (row == null)
 			{
-				if (!fileStop.equals(CTFeedbackFile.getStopKeyOrNull(fileRow)))
-				{
-					continue;
-				}
-				row.getAsOptionalString(COLUMN_OverrideTourRef).ifPresent(tourRef -> fileRow.put("TOUR_REF", tourRef));
-				row.getAsOptionalInt(COLUMN_StopPosition).ifPresent(position -> fileRow.put("NR", String.valueOf(position)));
-				row.getAsOptionalString(COLUMN_OverrideEventTime).ifPresent(time -> fileRow.put("EVENT_TIMESTAMP", String.valueOf(OffsetDateTime.parse(time).toInstant().toEpochMilli())));
+				continue;
 			}
-			CTFeedbackFile.rekey(postedRows, fileStop, getStopKey(row.getAsString(COLUMN_ShipmentSchedule)));
+			foundFileStops.add(fileStop);
+			final String stopKey = getStopKey(row.getAsString(COLUMN_ShipmentSchedule));
+			event.put("orderKey", stopKey);
+			event.put("pdfFileName", event.get("pdfFileName").asText().replace(fileStop, stopKey));
+			row.getAsOptionalString(COLUMN_TourRef).ifPresent(tourRef -> event.put("tourRef", tourRef));
+			row.getAsOptionalInt(COLUMN_StopPosition).ifPresent(position -> event.put("stopPosition", position));
+			row.getAsOptionalString(COLUMN_EventTime).ifPresent(time -> event.put("eventTimestamp", OffsetDateTime.parse(time).toInstant().toEpochMilli()));
+			postedEvents.add(event);
 		}
-		post(ENDPOINT_EVENTS, new JsonCTEventsRequest(CTFeedbackFile.toEvents(postedRows)));
+		assertThat(foundFileStops).as("stops of file %s", fileName).containsAll(rowsByFileStop.keySet());
+
+		request.set("events", postedEvents);
+		post(ENDPOINT_EVENTS, request);
 	}
 
 	/**
@@ -248,7 +248,7 @@ public class CT_Result_StepDef
 	@When("^CT: the feedback file \"([^\"]*)\" is posted as it is$")
 	public void postFeedbackFileAsItIs(@NonNull final String fileName) throws IOException
 	{
-		post(ENDPOINT_EVENTS, new JsonCTEventsRequest(CTFeedbackFile.toEvents(CTFeedbackFile.readCsv(fileName))));
+		post(ENDPOINT_EVENTS, CTFeedbackFile.toEventsRequest(fileName));
 	}
 
 	/**
@@ -302,7 +302,7 @@ public class CT_Result_StepDef
 		assertThat(role).as("role %s", roleName).isNotNull();
 		sysConfigBL.setValue(CTNotifier.SYSCONFIG_NotifyRoleId, String.valueOf(role.getAD_Role_ID()), ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		isNotifyRoleSet = true;
-		noteIdBaseline = queryBL.createQueryBuilder(I_AD_Note.class).create().maxInt(I_AD_Note.COLUMNNAME_AD_Note_ID);
+		noteIdBaseline = noteStepDef.getMaxNoteId();
 	}
 
 	@After
@@ -318,6 +318,8 @@ public class CT_Result_StepDef
 	/**
 	 * Asserts how many user notices (AD_Note) with the AD_Message exist for the user, created since the scenario's users were set to be notified, and contain the text in their parameters;
 	 * {@code {order:<identifier>}} in the text stands for the document number of that order. Waits up to 30 s: the notices are written after the commit.
+	 * The step returns as soon as the count matches: a notice written later is not seen. So an expected count of 0 proves something only after an assertion that already
+	 * waited for a notice of the same notification (e.g. the one of the other order).
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
@@ -328,18 +330,11 @@ public class CT_Result_StepDef
 	@Then("^CT: the user with login \"([^\"]*)\" has (\\d+) notices? of the message \"([^\"]*)\" containing \"(.*)\"$")
 	public void assertUserNotices(@NonNull final String login, final int expectedCount, @NonNull final String adMessageValue, @NonNull final String text)
 	{
-		final String expectedText = resolveOrderDocumentNos(text);
+		final String expectedText = CTOrderPlaceholders.resolve(text, orderTable);
 		final long deadline = System.currentTimeMillis() + ATTACHMENTS_MAX_WAIT_MS;
 		while (true)
 		{
-			final long count = queryBL.createQueryBuilder(I_AD_Note.class)
-					.addCompareFilter(I_AD_Note.COLUMNNAME_AD_Note_ID, CompareQueryFilter.Operator.GREATER, noteIdBaseline)
-					.addEqualsFilter(I_AD_Note.COLUMNNAME_AD_User_ID, getUserId(login))
-					.create()
-					.stream(I_AD_Note.class)
-					.filter(note -> adMessageValue.equals(note.getAD_Message().getValue()))
-					.filter(note -> note.getAD_Message_ParamsJSON() != null && note.getAD_Message_ParamsJSON().contains(expectedText))
-					.count();
+			final long count = noteStepDef.countNotices(getUserId(login), adMessageValue, expectedText, noteIdBaseline);
 			if (count == expectedCount || System.currentTimeMillis() > deadline)
 			{
 				assertThat(count).as("notices of message %s for %s containing '%s'", adMessageValue, login, expectedText).isEqualTo(expectedCount);
@@ -356,19 +351,6 @@ public class CT_Result_StepDef
 		return user.getAD_User_ID();
 	}
 
-	/** Replaces {@code {order:<identifier>}} by the document number of that order. */
-	private String resolveOrderDocumentNos(final String text)
-	{
-		final Matcher matcher = ORDER_PLACEHOLDER.matcher(text);
-		final StringBuffer result = new StringBuffer();
-		while (matcher.find())
-		{
-			matcher.appendReplacement(result, Matcher.quoteReplacement(orderTable.get(matcher.group(1)).getDocumentNo()));
-		}
-		matcher.appendTail(result);
-		return result.toString();
-	}
-
 	/**
 	 * Asserts the Connect-Transport tours of the tour instance of the run of a send: exactly these, in any order, the deactivated ones included.
 	 *
@@ -378,7 +360,7 @@ public class CT_Result_StepDef
 	 *   <b>DriverName</b>, <b>DriverEMail</b> — (optional) the driver of the tour<br>
 	 *   <b>IsActive</b> — (optional, default Y)<br>
 	 *   <b>IsFinished</b> — (optional, default N)<br>
-	 *   <b>OPT.TourStart</b> — (optional, null-allowed) the start as local date-time of the org ({@code yyyy-MM-ddTHH:mm:ss}); {@code null} = not set
+	 *   <b>TourStart</b> — (optional, null-allowed) the start as local date-time of the org ({@code yyyy-MM-ddTHH:mm:ss}); {@code null} = not set
 	 * @cucumber.depends StepDefData: CT_StepDefData
 	 * @cucumber.example
 	 * <pre>{@code
@@ -431,12 +413,12 @@ public class CT_Result_StepDef
 	 * @cucumber.columns
 	 *   <b>FileName</b> — (required) the file name of the attachment; {@code {stop:schedule1}} stands for the stop key of the current planning of shipment schedule {@code schedule1}<br>
 	 *   <b>Document</b> — (required) {@code pod} (proof of delivery), {@code note} (delivery note) or {@code poc-depot}<br>
-	 *   <b>OPT.ContentContains</b> — (optional) a text the content contains
+	 *   <b>ContentContains</b> — (optional) a text the content contains
 	 * @cucumber.depends StepDefData: M_InOut_StepDefData, M_Delivery_Planning_StepDefData
 	 * @cucumber.example
 	 * <pre>{@code
 	 * Then CT: the attachments of the shipment shipment1 are exactly, in any order:
-	 *   | FileName                        | Document | OPT.ContentContains    |
+	 *   | FileName                        | Document | ContentContains    |
 	 *   | Zustellhinweis-{stop:schedule1}.txt | note | Vor der Tür abgestellt |
 	 * }</pre>
 	 */

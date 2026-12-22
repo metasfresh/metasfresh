@@ -1,7 +1,7 @@
 package de.metas.cucumber.stepdefs.connecttransport;
 
 import com.google.common.collect.ImmutableSet;
-import de.metas.connecttransport.model.I_CT_Tour;
+import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
@@ -16,7 +16,7 @@ import io.cucumber.java.en.Then;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.assertj.core.api.SoftAssertions;
-import org.adempiere.model.InterfaceWrapperHelper;
+import org.compiere.SpringContextHolder;
 import org.compiere.model.I_M_Delivery_Planning;
 
 import javax.annotation.Nullable;
@@ -49,9 +49,12 @@ public class CT_Delivery_Planning_StepDef
 			I_M_Delivery_Planning.COLUMNNAME_CT_StopSeqNo,
 			COLUMN_TourRef,
 			I_M_Delivery_Planning.COLUMNNAME_CT_ETA_Arrived,
-			I_M_Delivery_Planning.COLUMNNAME_CT_ETA_Done);
+			I_M_Delivery_Planning.COLUMNNAME_CT_ETA_Done,
+			I_M_Delivery_Planning.COLUMNNAME_CT_ResultAt,
+			I_M_Delivery_Planning.COLUMNNAME_CT_AssignedReceivedAt);
 
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
+	@NonNull private final CTTourRepository tourRepository = SpringContextHolder.instance.getBean(CTTourRepository.class);
 	@NonNull private final M_Delivery_Planning_StepDefData deliveryPlanningTable;
 	@NonNull private final C_BPartner_Location_StepDefData bpartnerLocationTable;
 
@@ -69,6 +72,8 @@ public class CT_Delivery_Planning_StepDef
 	 *   <b>CT_ResultCode</b>, <b>CT_StopSeqNo</b> — (optional) expected result code of the last result and the position {@code NR} on the tour; {@code 0} = none<br>
 	 *   <b>TourRef</b> — (optional, null-allowed) the reference of the planning's {@code CT_Tour}; {@code null} = the planning is on no tour<br>
 	 *   <b>CT_ETA_Arrived</b>, <b>CT_ETA_Done</b> — (optional, null-allowed) expected ETAs as local date-time of the org ({@code yyyy-MM-ddTHH:mm})<br>
+	 *   <b>CT_ResultAt</b>, <b>CT_AssignedReceivedAt</b> — (optional, null-allowed) the time of the applied result and the time the tour assignment was received, as local date-time of the org
+	 *   ({@code yyyy-MM-ddTHH:mm[:ss.SSS]})<br>
 	 * @cucumber.depends StepDefData: M_Delivery_Planning_StepDefData, C_BPartner_Location_StepDefData
 	 * @cucumber.example
 	 * <pre>{@code
@@ -110,13 +115,15 @@ public class CT_Delivery_Planning_StepDef
 				.ifPresent(expected -> softly.assertThat(getTourRefOrNull(planning)).as(COLUMN_TourRef).isEqualTo(DataTableUtil.nullToken2Null(expected)));
 		assertNullableLocalDateTime(row, I_M_Delivery_Planning.COLUMNNAME_CT_ETA_Arrived, planning.getCT_ETA_Arrived(), planning, softly);
 		assertNullableLocalDateTime(row, I_M_Delivery_Planning.COLUMNNAME_CT_ETA_Done, planning.getCT_ETA_Done(), planning, softly);
+		assertNullableLocalDateTime(row, I_M_Delivery_Planning.COLUMNNAME_CT_ResultAt, planning.getCT_ResultAt(), planning, softly);
+		assertNullableLocalDateTime(row, I_M_Delivery_Planning.COLUMNNAME_CT_AssignedReceivedAt, planning.getCT_AssignedReceivedAt(), planning, softly);
 		softly.assertAll();
 	}
 
 	@Nullable
-	private static String getTourRefOrNull(@NonNull final I_M_Delivery_Planning planning)
+	private String getTourRefOrNull(@NonNull final I_M_Delivery_Planning planning)
 	{
-		return planning.getCT_Tour_ID() > 0 ? InterfaceWrapperHelper.load(planning.getCT_Tour_ID(), I_CT_Tour.class).getTourRef() : null;
+		return planning.getCT_Tour_ID() > 0 ? tourRepository.getById(planning.getCT_Tour_ID()).getTourRef() : null;
 	}
 
 	/** Compares the time as local date-time in the time zone of the org of the planning; a {@code null} cell asserts that the time is not set. */
