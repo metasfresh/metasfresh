@@ -109,11 +109,15 @@ public class PP_Product_BOMLine
 		ProductBOMDAO.extractIssuingToleranceSpec(bomLine);
 	}
 
+	/**
+	 * After the variant group of a main line (component or packing) changed, moves the variant lines
+	 * whose group no longer has a main line to the main line's new group.
+	 */
 	@ModelChange(timings = { ModelValidator.TYPE_AFTER_CHANGE }, ifColumnsChanged = I_PP_Order_BOMLine.COLUMNNAME_VariantGroup)
 	public void setVariantGroupToVA(final I_PP_Product_BOMLine bomLine)
 	{
 		final BOMComponentType currentComponentType = BOMComponentType.ofCode(bomLine.getComponentType());
-		if (currentComponentType.isComponent())
+		if (currentComponentType.isComponentOrPacking())
 		{
 			final IProductBOMDAO bomDAO = Services.get(IProductBOMDAO.class);
 			final List<I_PP_Product_BOMLine> bomLines = bomDAO.retrieveLines(bomLine.getPP_Product_BOM());
@@ -136,7 +140,7 @@ public class PP_Product_BOMLine
 		for (I_PP_Product_BOMLine bl : bomLines)
 		{
 			final BOMComponentType componentType = BOMComponentType.ofCode(bl.getComponentType());
-			if (componentType.isComponent() && bomLine.getVariantGroup().equals(bl.getVariantGroup()))
+			if (componentType.isComponentOrPacking() && bomLine.getVariantGroup().equals(bl.getVariantGroup()))
 			{
 				return false;
 			}
