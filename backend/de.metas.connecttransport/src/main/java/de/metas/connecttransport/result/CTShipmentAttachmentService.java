@@ -58,14 +58,14 @@ import java.util.stream.Collectors;
 
 /**
  * Puts what Connect-Transport reports for a stop on the shipment(s) of the stop: the proof-of-delivery PDF ({@link CTPodAttachments#DOC_POD}) and, when the
- * result has a text, the delivery note {@code Zustellhinweis-<stop key>.txt} ({@link CTPodAttachments#DOC_NOTE}: result code and its text, time, text, signee).
+ * result has a text (or is the cancel of a tour, whose note then states "tour cancelled"), the delivery note {@code Zustellhinweis-<stop key>.txt} ({@link CTPodAttachments#DOC_NOTE}: result code and its text, time, text, signee).
  * <ul>
  * <li>The shipments of a stop are the completed shipments its plannings name ({@code M_Delivery_Planning.M_InOut_ID}) and the completed, not reversed shipments that
  * carry the goods of the plannings' schedules ({@code M_ShipmentSchedule_QtyPicked} to {@code M_InOutLine}) and were moved between the run date and the
  * delivery date of the planning; every shipment once.</li>
  * <li>One entry is linked to the plannings and the shipments. The entries of a stop are replaced, never the other attachments of a shipment: a newer PDF
  * (the spec reuses the file name when a stop is finished again) replaces the old PDF on the shipments (the plannings keep both); a newer result
- * ({@code EVENT_TIMESTAMP}) replaces the note on plannings and shipments, an older one changes nothing, and a newer result without text removes the note.</li>
+ * ({@code EVENT_TIMESTAMP}) replaces the note on plannings and shipments, an older one changes nothing, and a newer result without a note text removes the note.</li>
  * <li>No shipment yet: the entries stay on the plannings and are linked to the shipment when it is completed ({@link #linkToCompletedShipment}). Only the
  * entries of the stop a planning is in now are linked: a planning that left its run keeps those of the stop that did not deliver.</li>
  * <li>The labels of the delivery note are AD_Messages in the language of the org; the result-code text in it is the carrier's (spec 1.9, {@link CTResultCode}) and stays as it is.</li>
@@ -85,6 +85,7 @@ public class CTShipmentAttachmentService
 	private static final AdMessageKey MSG_Time = AdMessageKey.of("de.metas.connecttransport.DeliveryNoteTime");
 	private static final AdMessageKey MSG_Text = AdMessageKey.of("de.metas.connecttransport.DeliveryNoteText");
 	private static final AdMessageKey MSG_Signee = AdMessageKey.of("de.metas.connecttransport.DeliveryNoteSignee");
+	private static final AdMessageKey MSG_TourCancelled = AdMessageKey.of("de.metas.connecttransport.DeliveryNoteTourCancelled");
 	private static final String NOTE_FILE_NAME_PREFIX = "Zustellhinweis-";
 
 	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
@@ -165,7 +166,7 @@ public class CTShipmentAttachmentService
 				return; // the note of a newer result stays
 			}
 
-			final String text = StringUtils.trimBlankToNull(event.getResultText());
+			final String text = getNoteText(event, plannings);
 			if (text == null)
 			{
 				records.forEach(record -> stopAttachments.getEntries(record, stopKey, CTPodAttachments.DOC_NOTE)
@@ -193,6 +194,17 @@ public class CTShipmentAttachmentService
 			}
 			keepOnly(records, stopKey, CTPodAttachments.DOC_NOTE, note);
 		});
+	}
+
+	/** @return the driver's text; for a cancelled tour without one the reason "tour cancelled" (AC24); else {@code null}: the result has no note */
+	private String getNoteText(final JsonCTEvent event, final Collection<I_M_Delivery_Planning> plannings)
+	{
+		final String text = StringUtils.trimBlankToNull(event.getResultText());
+		if (text == null && CTEventApplierImpl.EVENT_TYPE_TOUR_CANCELLED.equals(StringUtils.trimBlankToNull(event.getEventType())))
+		{
+			return msgBL.getMsg(getNoteLanguage(plannings), MSG_TourCancelled);
+		}
+		return text;
 	}
 
 	/**

@@ -476,6 +476,33 @@ public class CTShipmentAttachmentServiceTest
 			assertThat(attachmentService.getByReferencedRecord(shipment)).isEmpty();
 		}
 
+		/** A cancelled tour has usually no driver text: the note states the reason "tour cancelled" (AC24) */
+		@Test
+		public void tourCancelledWithoutText_noteStatesTourCancelled()
+		{
+			final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
+			planning.setAD_Org_ID(CTShipmentTestHelper.orgWithLocation(ZoneId.of("Europe/Berlin")).getRepoId());
+			saveRecord(planning);
+			final I_M_InOut shipment = completedShipment(RUN_DATE);
+			carry(shipment, planning);
+
+			attachNote(ImmutableList.of(planning), KEY_1, tourCancelled(T_FINISHED, ""));
+
+			assertThat(noteContent(planning)).contains(MSG_PREFIX + "DeliveryNoteText: " + MSG_PREFIX + "DeliveryNoteTourCancelled\n");
+			assertThat(noteEntries(shipment)).hasSize(1);
+		}
+
+		/** A driver text of a cancelled tour is kept as it is */
+		@Test
+		public void tourCancelledWithText_noteKeepsTheText()
+		{
+			final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
+
+			attachNote(ImmutableList.of(planning), KEY_1, tourCancelled(T_FINISHED, "Zustellung entfallen"));
+
+			assertThat(noteContent(planning)).contains("Zustellung entfallen").doesNotContain("DeliveryNoteTourCancelled");
+		}
+
 		/** The same result again, after the shipment appeared: the shipment gets the entry, nothing is doubled */
 		@Test
 		public void sameResultAgain_shipmentAppearedMeanwhile_linkedNotDoubled()
@@ -688,6 +715,21 @@ public class CTShipmentAttachmentServiceTest
 				.orderKey(KEY_1)
 				.side("Z")
 				.resultCode("1210")
+				.resultText(text)
+				.pdfFileName("")
+				.resultSignee("")
+				.build();
+	}
+
+	/** A stop of a cancelled tour: the tour code, the driver text usually empty */
+	private static JsonCTEvent tourCancelled(final long timestamp, final String text)
+	{
+		return JsonCTEvent.builder()
+				.eventType("tour_cancelled")
+				.eventTimestamp(timestamp)
+				.orderKey(KEY_1)
+				.side("Z")
+				.resultCode("1098")
 				.resultText(text)
 				.pdfFileName("")
 				.resultSignee("")
