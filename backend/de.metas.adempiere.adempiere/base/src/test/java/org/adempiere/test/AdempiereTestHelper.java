@@ -32,7 +32,6 @@ import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.mm.attributes.AttributeSetInstanceId;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.model.PlainContextAware;
-import org.adempiere.util.agg.key.impl.AggregationKeyRegistry;
 import org.adempiere.util.lang.IContextAware;
 import org.adempiere.util.proxy.Cached;
 import org.adempiere.util.proxy.impl.JavaAssistInterceptor;
@@ -165,9 +164,6 @@ public class AdempiereTestHelper
 			Services.clear();
 
 			SpringContextHolder.instance.clearJUnitRegisteredBeans();
-
-			// keeps its registrations in static fields, so Services.clear() alone would leak them into the next test
-			AggregationKeyRegistry.resetForUnitTesting();
 
 			//
 			// Register our cache interceptor
