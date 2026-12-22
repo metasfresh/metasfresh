@@ -458,9 +458,9 @@ public class C_InvoiceLine_StepDef
 				.ifPresent(reason -> softly.assertThat(invoiceLine.getReason()).as("Reason").isEqualTo(DataTableUtil.nullToken2Null(reason)));
 
 		row.getAsOptionalString(I_C_InvoiceLine.COLUMNNAME_GroupCompensationPercentage)
-				.ifPresent(expected -> assertNullableBigDecimal(softly, invoiceLine, I_C_InvoiceLine.COLUMNNAME_GroupCompensationPercentage, invoiceLine.getGroupCompensationPercentage(), expected));
+				.ifPresent(expected -> assertNullableBigDecimal(softly, invoiceLine, I_C_InvoiceLine.COLUMNNAME_GroupCompensationPercentage, expected));
 		row.getAsOptionalString(I_C_InvoiceLine.COLUMNNAME_GroupCompensationBaseAmt)
-				.ifPresent(expected -> assertNullableBigDecimal(softly, invoiceLine, I_C_InvoiceLine.COLUMNNAME_GroupCompensationBaseAmt, invoiceLine.getGroupCompensationBaseAmt(), expected));
+				.ifPresent(expected -> assertNullableBigDecimal(softly, invoiceLine, I_C_InvoiceLine.COLUMNNAME_GroupCompensationBaseAmt, expected));
 
 		softly.assertAll();
 
@@ -470,17 +470,16 @@ public class C_InvoiceLine_StepDef
 	/**
 	 * The generated BigDecimal getters return zero for an empty column, so emptiness is checked on the column itself.
 	 *
-	 * @param actual   the getter's value of {@code columnName}
 	 * @param expected a number, or the {@code null} placeholder for an empty column
 	 */
 	private static void assertNullableBigDecimal(
 			@NonNull final SoftAssertions softly,
 			@NonNull final I_C_InvoiceLine invoiceLine,
 			@NonNull final String columnName,
-			@NonNull final BigDecimal actual,
 			@NonNull final String expected)
 	{
 		final boolean isActualNull = InterfaceWrapperHelper.isNull(invoiceLine, columnName);
+		final BigDecimal actual = InterfaceWrapperHelper.getValueOrNull(invoiceLine, columnName);
 		if (DataTableUtil.nullToken2Null(expected) == null)
 		{
 			softly.assertThat(isActualNull).as("%s is null (actual value: %s)", columnName, actual).isTrue();

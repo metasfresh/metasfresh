@@ -128,6 +128,8 @@ public class M_Product_StepDef
 	/**
 	 * Creates (or updates, if a matching {@code Value} already exists) {@link I_M_Product} records.
 	 * <p>
+	 * @cucumber.stepdef
+	 * @cucumber.columns
 	 * Frequently used DataTable columns (full handling is in {@link #createM_Product(DataTableRow)}):
 	 * <ul>
 	 *     <li>{@code Identifier} (required) — identifier for later reference.</li>
@@ -143,6 +145,8 @@ public class M_Product_StepDef
 	 *      <li>{@code ProductLifeCycleStatus} — (optional) BBS-Status code {@code O}/{@code A}/{@code G}/{@code N}</li>
 	 *     <li>{@code AllowanceChargeServiceCode} (optional) — EDI service code {@code DI}/{@code RAA}/{@code FC}; {@code null} leaves it empty.</li>
 	 * </ul>
+	 * @cucumber.depends StepDefData: M_Product_StepDefData, M_Product_Category_StepDefData, AD_Org_StepDefData, C_CompensationGroup_Schema_StepDefData
+	 * @cucumber.example
 	 * <pre>{@code
 	 * Given metasfresh contains M_Products:
 	 *   | Identifier         | Name               | OPT.C_CompensationGroup_Schema_ID.Identifier |
@@ -305,7 +309,9 @@ public class M_Product_StepDef
 
 	/**
 	 * Updates existing products, looked up by their feature-file identifier.
-	 * <p>
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
 	 * Required column:<br>
 	 *   <b>M_Product_ID.Identifier</b> — identifier of a product created/loaded earlier in the scenario<br>
 	 * Optional columns (only the ones present are written):<br>
@@ -316,7 +322,8 @@ public class M_Product_StepDef
 	 *   production post-calculation (blank = the co-product carries zero cost, the main/finished product absorbs
 	 *   the entire total inbound costs — there is no fallback to a quantity-based distribution; the sum across a co-product's
 	 *   siblings must not exceed 100%, see the guard on {@code PPOrderCosts})
-	 *
+	 * @cucumber.depends StepDefData: M_Product_StepDefData
+	 * @cucumber.example
 	 * <pre>{@code
 	 * When update M_Product:
 	 *   | M_Product_ID.Identifier | ProductLifeCycleStatus |
@@ -545,8 +552,19 @@ public class M_Product_StepDef
 
 	/**
 	 * Verifies M_Product fields. Only checks the columns provided in the data table.
-	 * Supported columns: M_Product_ID.Identifier (required), GTIN, UPC, EAN13_ProductCode, AllowanceChargeServiceCode ({@code null} expects none).
 	 * The record is refreshed from DB before assertion.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>M_Product_ID</b> — (required, identifier-ref) the product<br>
+	 *   <b>GTIN</b>, <b>UPC</b>, <b>EAN13_ProductCode</b>, <b>AllowanceChargeServiceCode</b> — (optional) expected value; {@code null} expects none<br>
+	 * @cucumber.depends StepDefData: M_Product_StepDefData
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Then M_Product is verified:
+	 *   | M_Product_ID | AllowanceChargeServiceCode |
+	 *   | bonusWare    | DI                         |
+	 * }</pre>
 	 */
 	@Then("M_Product is verified:")
 	public void m_product_is_verified(@NonNull final DataTable dataTable)
@@ -585,10 +603,8 @@ public class M_Product_StepDef
 	@And("^the M_Product identified by (.*) is copied with details as (.*)$")
 	public void copy_M_Product_with_details(@NonNull final String sourceIdentifier, @NonNull final String copyIdentifier)
 	{
-		final I_M_Product source = InterfaceWrapperHelper.load(productTable.get(sourceIdentifier).getM_Product_ID(), I_M_Product.class);
-
 		final PO copy = CopyRecordFactory.getCopyRecordSupport(I_M_Product.Table_Name)
-				.copyToNew(InterfaceWrapperHelper.getPO(source), null)
+				.copyToNew(InterfaceWrapperHelper.getPO(productTable.get(sourceIdentifier)), null)
 				.orElseThrow(() -> new AdempiereException("M_Product " + sourceIdentifier + " was not copied"));
 
 		productTable.putOrReplace(copyIdentifier, InterfaceWrapperHelper.create(copy, I_M_Product.class));

@@ -383,8 +383,9 @@ public class C_Invoice_StepDef
 
 	/**
 	 * Credits the given invoices, i.e. creates a drafted credit memo that references the invoice and copies its lines.
-	 * <p>
-	 * Columns:
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
 	 * <ul>
 	 *   <li>{@code CreditMemo} — identifier of the new credit memo</li>
 	 *   <li>{@code C_Invoice_ID} — identifier of the credited invoice</li>
@@ -392,6 +393,13 @@ public class C_Invoice_StepDef
 	 *   <li>{@code CreditMemo.IsCreditedInvoiceReinvoicable} — optional, default {@code false}; {@code true} gives the credited quantities back to their invoice candidates</li>
 	 *   <li>{@code CreditMemo.IsReferenceOriginalOrder} — optional, default {@code false}; {@code true} makes the credit memo lines reference the credited invoice's order lines</li>
 	 * </ul>
+	 * @cucumber.depends StepDefData: C_Invoice_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And create credit memo for C_Invoice
+	 *   | CreditMemo  | C_Invoice_ID | CreditMemo.IsReferenceOriginalOrder |
+	 *   | creditMemo1 | invoice1     | true                                |
+	 * </pre>
 	 */
 	@And("create credit memo for C_Invoice")
 	public void create_credit_memo_for_invoice(@NonNull final DataTable dataTable)
