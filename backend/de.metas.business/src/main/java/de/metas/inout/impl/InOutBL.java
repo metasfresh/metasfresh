@@ -737,7 +737,8 @@ public class InOutBL implements IInOutBL
 		final BPartnerId bpartnerId = BPartnerId.ofRepoId(inout.getC_BPartner_ID());
 		final I_C_BPartner_Location bpartnerLocation = bpartnerBL.getBPartnerLocationByIdInTrx(BPartnerLocationId.ofRepoId(bpartnerId, inout.getC_BPartner_Location_ID()));
 
-		final String locationEmail = bpartnerLocation.getEMail();
+		// the document's location may be inactive (then it is not found): its e-mail is not used, but the contact part still applies
+		final String locationEmail = bpartnerLocation != null ? bpartnerLocation.getEMail() : null;
 		if (!Check.isEmpty(locationEmail))
 		{
 			return locationEmail;

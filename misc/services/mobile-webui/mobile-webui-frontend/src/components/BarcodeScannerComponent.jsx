@@ -1,5 +1,6 @@
 import PropTypes from 'prop-types';
 import React, { useCallback, useRef, useState } from 'react';
+import { toast } from 'react-toastify';
 import { toastError, toastErrorFromObj } from '../utils/toast';
 import { useIsSettingsLoaded, useNumber, usePositiveNumberSetting } from '../reducers/settings';
 import { beep } from '../utils/audio';
@@ -13,12 +14,26 @@ import BarcodeScannerFooter from './BarcodeScanner/BarcodeScannerFooter';
 
 const TOAST_ID = 'BarcodeScannerComponentError';
 
+// One error toast at a time (a repeated scan error must not stack). Every toast gets its own id: a toast shown right
+// after the previous one was closed must not reuse that id, else it flashes and disappears (the closed toast's removal
+// still hits the same id).
+let lastErrorToastId = null;
+let errorToastSeq = 0;
+const showErrorToast = (showToast) => {
+  if (lastErrorToastId && toast.isActive(lastErrorToastId)) {
+    return;
+  }
+  lastErrorToastId = `${TOAST_ID}-${++errorToastSeq}`;
+  showToast(lastErrorToastId);
+};
+
 const BarcodeScannerComponent = ({
   testId,
   resolveScannedBarcode,
   onResolvedResult,
   inputPlaceholderText,
   invisible,
+  isCoexistingWithTypedInput,
 }) => {
   const { enabledModes, defaultMode, okBeepParams, errorBeepParams, scanDuplicatesIntervalMillis } = useConfigParams({
     invisible,
@@ -76,7 +91,7 @@ const BarcodeScannerComponent = ({
       console.debug('Got resolvedResult', resolvedResult);
 
       if (resolvedResult.error) {
-        toastError({ plainMessage: resolvedResult.error, toastId: TOAST_ID });
+        showErrorToast((toastId) => toastError({ plainMessage: resolvedResult.error, toastId }));
         beep(errorBeepParams);
         scanningStatus.done = false; // not done yet
         onError?.();
@@ -87,7 +102,7 @@ const BarcodeScannerComponent = ({
       }
     } catch (error) {
       beep(errorBeepParams);
-      toastErrorFromObj(error, TOAST_ID);
+      showErrorToast((toastId) => toastErrorFromObj(error, toastId));
       onError?.();
     } finally {
       scanningStatus.running = false;
@@ -108,7 +123,7 @@ const BarcodeScannerComponent = ({
   );
 
   return (
-    <div className="barcode-scanner">
+    <div className={'barcode-scanner'}>
       {!invisible && isProcessing && <Spinner />}
       {/* HardwareModePanel is rendered in EVERY visible mode:
             HARDWARE → full scan-prompt UI + off-screen <input>
@@ -126,6 +141,7 @@ const BarcodeScannerComponent = ({
         invisible={invisible || activeMode !== MODE.HARDWARE}
         isProcessing={isProcessing}
         disabled={isProcessing || activeMode === MODE.MANUAL}
+        isCoexistingWithTypedInput={isCoexistingWithTypedInput}
         onBarcodeScanned={validateScannedBarcodeAndForward}
         testId={testId}
       />
@@ -166,10 +182,12 @@ BarcodeScannerComponent.propTypes = {
   inputPlaceholderText: PropTypes.string,
   onResolvedResult: PropTypes.func.isRequired,
   invisible: PropTypes.bool,
+  isCoexistingWithTypedInput: PropTypes.bool,
 };
 
 BarcodeScannerComponent.defaultProps = {
   invisible: false,
+  isCoexistingWithTypedInput: false,
 };
 
 export default BarcodeScannerComponent;

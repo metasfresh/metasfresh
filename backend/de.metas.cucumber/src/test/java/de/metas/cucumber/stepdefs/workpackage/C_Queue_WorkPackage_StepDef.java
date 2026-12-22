@@ -79,10 +79,10 @@ public class C_Queue_WorkPackage_StepDef
 	private static final Logger logger = LogManager.getLogger(C_Queue_WorkPackage_StepDef.class);
 
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
-	private final IWorkpackageParamDAO workpackageParamDAO = Services.get(IWorkpackageParamDAO.class);
 	private final ITrxManager trxManager = Services.get(ITrxManager.class);
 	private final IADTableDAO tableDAO = Services.get(IADTableDAO.class);
 	private final IQueueDAO queueDAO = Services.get(IQueueDAO.class);
+	private final IWorkpackageParamDAO workpackageParamDAO = Services.get(IWorkpackageParamDAO.class);
 	private final IWorkpackageProcessorFactory workpackageProcessorFactory = Services.get(IWorkpackageProcessorFactory.class);
 
 	private static final String MAIL_WP_PROCESSOR_INTERNAL_NAME = "MailWorkpackageProcessor";
@@ -473,11 +473,14 @@ public class C_Queue_WorkPackage_StepDef
 	 * @cucumber.stepdef
 	 * @cucumber.example
 	 * <pre>
-	 * When the held "GenerateInOutFromShipmentSchedules" workpackage is processed in one transaction
+	 * When the held "GenerateInOutFromShipmentSchedules" workpackage is processed in one transaction as shipmentWorkPackage
 	 * </pre>
+	 * The optional {@code as <identifier>} stores the processed workpackage, e.g. to check its async batch on the created records.
 	 */
-	@And("^the held \"(.*)\" workpackage is processed in one transaction$")
-	public void process_held_workpackage_in_one_transaction(@NonNull final String processorShortName)
+	@And("^the held \"(.*)\" workpackage is processed in one transaction(?: as (.*))?$")
+	public void process_held_workpackage_in_one_transaction(
+			@NonNull final String processorShortName,
+			@Nullable final String workPackageIdentifier)
 	{
 		final I_C_Queue_WorkPackage workPackage = retrieveOldestPendingWorkPackage(processorShortName)
 				.orElseThrow(() -> new AdempiereException("No pending C_Queue_WorkPackage found for processor")
@@ -496,9 +499,14 @@ public class C_Queue_WorkPackage_StepDef
 
 		trxManager.runInNewTrx(localTrxName -> processClaimedWorkPackage(workPackageId, processorShortName, localTrxName, true));
 
-		assertThat(retrieveWorkPackage(workPackageId).isProcessed())
+		final I_C_Queue_WorkPackage processedWorkPackage = retrieveWorkPackage(workPackageId);
+		assertThat(processedWorkPackage.isProcessed())
 				.as("Processed of C_Queue_WorkPackage_ID=%s of processor %s after the one-transaction run", workPackageId.getRepoId(), processorShortName)
 				.isTrue();
+		if (workPackageIdentifier != null)
+		{
+			workPackageTable.putOrReplace(workPackageIdentifier, processedWorkPackage);
+		}
 	}
 
 	/**
@@ -753,32 +761,6 @@ public class C_Queue_WorkPackage_StepDef
 	}
 
 	/**
-	 * Like {@code there are N pending "<processor>" workpackages}, but waits up to the given timeout for the count to reach the expected value,
-	 * e.g. for the routine runs that earlier steps scheduled to finish before a step that must be the only one to schedule a run.
-	 * The workpackages are counted for every client.
-	 *
-	 * @cucumber.stepdef
-	 * @cucumber.example
-	 * <pre>
-	 * And after not more than 60s, there are 0 pending "UpdateInvalidInvoiceCandidatesWorkpackageProcessor" workpackages
-	 * </pre>
-	 */
-	@And("^after not more than (\\d+)s, there (?:is|are) (\\d+) pending \"(.*)\" workpackages?$")
-	public void wait_for_pending_workpackage_count(final int timeoutSec, final int expectedCount, @NonNull final String processorShortName) throws InterruptedException
-	{
-		try
-		{
-			StepDefUtil.tryAndWait(timeoutSec, 500, () -> workPackageQueueUtil.countPendingWorkPackages(processorShortName) == expectedCount);
-		}
-		catch (final Throwable timeout)
-		{
-			// fail with the actual count, not with the generic timeout message
-			assert_pending_workpackage_count(expectedCount, processorShortName);
-			throw timeout;
-		}
-	}
-
-	/**
 	 * Asserts that exactly one {@code C_Queue_WorkPackage} of the given processor is pending (not processed, not errored, ready for processing)
 	 * and carries the given integer parameter value (read from its persisted {@code C_Queue_WorkPackage_Param}s), and remembers it under the given identifier.
 	 * <p>
@@ -830,6 +812,32 @@ public class C_Queue_WorkPackage_StepDef
 		final I_C_Queue_WorkPackage workPackage = retrieveWorkPackage(QueueWorkPackageId.ofRepoId(workPackageTable.get(workPackageIdentifier).getC_Queue_WorkPackage_ID()));
 		assertThat(workPackage.isProcessed()).as("Processed of C_Queue_WorkPackage %s (ID=%s)", workPackageIdentifier, workPackage.getC_Queue_WorkPackage_ID()).isTrue();
 		assertThat(workPackage.isError()).as("IsError of C_Queue_WorkPackage %s (ID=%s)", workPackageIdentifier, workPackage.getC_Queue_WorkPackage_ID()).isFalse();
+	}
+
+	/**
+	 * Like {@code there are N pending "<processor>" workpackages}, but waits up to the given timeout for the count to reach the expected value,
+	 * e.g. for the routine runs that earlier steps scheduled to finish before a step that must be the only one to schedule a run.
+	 * The workpackages are counted for every client.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And after not more than 60s, there are 0 pending "UpdateInvalidInvoiceCandidatesWorkpackageProcessor" workpackages
+	 * </pre>
+	 */
+	@And("^after not more than (\\d+)s, there (?:is|are) (\\d+) pending \"(.*)\" workpackages?$")
+	public void wait_for_pending_workpackage_count(final int timeoutSec, final int expectedCount, @NonNull final String processorShortName) throws InterruptedException
+	{
+		try
+		{
+			StepDefUtil.tryAndWait(timeoutSec, 500, () -> workPackageQueueUtil.countPendingWorkPackages(processorShortName) == expectedCount);
+		}
+		catch (final Throwable timeout)
+		{
+			// fail with the actual count, not with the generic timeout message
+			assert_pending_workpackage_count(expectedCount, processorShortName);
+			throw timeout;
+		}
 	}
 
 	private Optional<I_C_Queue_WorkPackage> retrieveOldestPendingWorkPackage(@NonNull final String processorShortName)

@@ -24,12 +24,14 @@ import {
 } from './WindowActions';
 import { CLOSE_PROCESS_MODAL } from '../constants/ActionTypes';
 import {
+  getDownloadFileUrl,
   getProcessData,
   getProcessFileUrl,
   getProcessLayout,
   startProcess,
 } from '../api/process';
 import { logDiagEvent } from '../utils/diagnostics';
+import { getSettingFromStateAsPositiveInt } from '../utils/settings';
 
 export const handleProcessResponse = ({
   response,
@@ -39,7 +41,7 @@ export const handleProcessResponse = ({
   contextWindowId,
   contextViewId,
 }) => {
-  return async (dispatch) => {
+  return async (dispatch, getState) => {
     const { error, summary, action } = response.data;
 
     if (error) {
@@ -112,6 +114,18 @@ export const handleProcessResponse = ({
               processId,
               pinstanceId,
               filename: action.filename,
+            });
+
+            break;
+          }
+          case 'downloadFiles': {
+            await downloadFilesOneByOne({
+              files: action.files,
+              pauseMillis: getSettingFromStateAsPositiveInt(
+                getState(),
+                'process.downloadFiles.pauseMillis',
+                300
+              ),
             });
 
             break;
@@ -351,6 +365,42 @@ export const createProcess = ({
       }
     }
   };
+};
+
+const DOWNLOAD_FRAME_NAME = 'processDownloadFrame';
+
+// Every download link targets one hidden iframe (created once, never removed): when the API is
+// on another origin the browser ignores `download`, and a dead link (e.g. 404) would otherwise
+// replace the WebUI page and stop the remaining downloads.
+const getDownloadFrame = () => {
+  let frame = document.getElementsByName(DOWNLOAD_FRAME_NAME)[0];
+  if (!frame) {
+    frame = document.createElement('iframe');
+    frame.name = DOWNLOAD_FRAME_NAME;
+    frame.style.display = 'none';
+    document.body.appendChild(frame);
+  }
+  return frame;
+};
+
+const downloadFilesOneByOne = async ({ files, pauseMillis }) => {
+  const frame = getDownloadFrame();
+
+  for (let i = 0; i < files.length; i++) {
+    if (i > 0) {
+      await new Promise((resolve) => setTimeout(resolve, pauseMillis));
+    }
+
+    const { token, filename } = files[i];
+    const link = document.createElement('a');
+    link.href = getDownloadFileUrl(token);
+    link.download = filename;
+    link.target = frame.name;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
 };
 
 const openProcessFile = ({ processId, pinstanceId, filename }) => {

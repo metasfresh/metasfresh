@@ -28,6 +28,7 @@ import de.metas.bpartner.BPGroupId;
 import de.metas.bpartner.BPartnerId;
 import de.metas.bpartner.BPartnerLocationId;
 import de.metas.bpartner.service.IBPGroupDAO;
+import de.metas.bpartner.service.IBPartnerBL;
 import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.cache.CCache;
 import de.metas.common.util.CoalesceUtil;
@@ -77,6 +78,7 @@ import static org.compiere.model.CalloutOrder.SYSCONFIG_DEFAULT_INVOICE_RULE;
 public class BPartnerEffectiveBL
 {
 	@NonNull private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
+	@NonNull private final IBPartnerBL bpartnerBL = Services.get(IBPartnerBL.class);
 	@NonNull private final IBPGroupDAO bpGroupDAO = Services.get(IBPGroupDAO.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	@NonNull private final IPaymentTermRepository paymentTermRepository = Services.get(IPaymentTermRepository.class);
@@ -290,7 +292,7 @@ public class BPartnerEffectiveBL
 			if (billBPartnerId != null)
 			{
 				final BPartnerLocationId billLocationId = BPartnerLocationId.ofRepoIdOrNull(billBPartnerId, bpGroup.getBill_Location_ID());
-				final UserId billUserId = UserId.ofRepoIdOrNull(bpGroup.getBill_User_ID());
+				final UserId billUserId = activeUserIdOrNull(bpGroup.getBill_User_ID());
 				return BillBPartnerResolution.of(billBPartnerId, billLocationId, billUserId);
 			}
 		}
@@ -302,12 +304,20 @@ public class BPartnerEffectiveBL
 			if (billBPartnerId != null)
 			{
 				final BPartnerLocationId billLocationId = BPartnerLocationId.ofRepoIdOrNull(billBPartnerId, parentGroup.getBill_Location_ID());
-				final UserId billUserId = UserId.ofRepoIdOrNull(parentGroup.getBill_User_ID());
+				final UserId billUserId = activeUserIdOrNull(parentGroup.getBill_User_ID());
 				return BillBPartnerResolution.of(billBPartnerId, billLocationId, billUserId);
 			}
 		}
 
 		return null;
+	}
+
+	/** An inactive contact is never preset as the bill-to contact. */
+	@Nullable
+	private UserId activeUserIdOrNull(final int userRepoId)
+	{
+		final UserId userId = UserId.ofRepoIdOrNull(userRepoId);
+		return userId != null && bpartnerBL.isActiveContact(userId) ? userId : null;
 	}
 
 	@Nullable

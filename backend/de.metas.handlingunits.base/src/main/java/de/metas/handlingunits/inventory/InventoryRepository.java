@@ -57,6 +57,7 @@ import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.impl.ModelColumnNameValue;
 import org.adempiere.ad.table.api.impl.TableIdsCache;
 import org.adempiere.ad.trx.api.ITrxManager;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.warehouse.api.IWarehouseDAO;
 import org.compiere.model.I_M_Inventory;
 import org.compiere.util.TimeUtil;
@@ -95,6 +96,10 @@ import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
  * #L%
  */
 
+/**
+ * Repository Tables: M_Inventory, M_InventoryLine, M_InventoryLine_HU, M_HU_Assignment
+ * Repository Cluster: InventoryRepository, InventoryLoaderAndSaver, InventoryDAO
+ */
 public final class InventoryRepository
 {
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
@@ -134,6 +139,21 @@ public final class InventoryRepository
 	I_M_Inventory getRecordById(@NonNull final InventoryId inventoryId)
 	{
 		return inventoryDAO.getById(inventoryId);
+	}
+
+	/**
+	 * @return the reversal document of the given inventory; fails if the inventory has not been reversed
+	 */
+	@NonNull
+	I_M_Inventory getReversalRecord(@NonNull final InventoryId inventoryId)
+	{
+		final I_M_Inventory inventoryRecord = getRecordById(inventoryId);
+		final InventoryId reversalId = InventoryId.ofRepoIdOrNull(inventoryRecord.getReversal_ID());
+		if (reversalId == null)
+		{
+			throw new AdempiereException("M_Inventory " + inventoryId + " has no reversal document");
+		}
+		return getRecordById(reversalId);
 	}
 
 	public Inventory toInventory(@NonNull final I_M_Inventory inventoryRecord)
@@ -325,6 +345,16 @@ public final class InventoryRepository
 				.andCollect(I_M_InventoryLine_HU.COLUMN_M_HU_ID)
 				.create()
 				.idsAsSet(HuId::ofRepoId);
+	}
+
+	/**
+	 * @return the {@code M_InventoryLine.M_HU_ID} of the given line, or {@code null} if the line has no HU set
+	 */
+	@Nullable
+	HuId getLineHuId(@NonNull final InventoryLineId inventoryLineId)
+	{
+		final I_M_InventoryLine lineRecord = inventoryDAO.getLineById(inventoryLineId, I_M_InventoryLine.class);
+		return HuId.ofRepoIdOrNull(lineRecord.getM_HU_ID());
 	}
 
 	private static InventoryAndLineId extractInventoryAndLineId(final I_M_InventoryLine_HU inventoryLineHU)

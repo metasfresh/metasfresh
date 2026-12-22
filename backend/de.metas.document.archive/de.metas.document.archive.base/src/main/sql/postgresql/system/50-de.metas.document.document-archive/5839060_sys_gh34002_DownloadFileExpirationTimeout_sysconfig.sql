@@ -1,0 +1,3 @@
+-- AD_SysConfig 541877 (ID server): how long a process download link (e.g. Download PDF) stays valid after its last use
+INSERT INTO AD_SysConfig (AD_Client_ID,AD_Org_ID,AD_SysConfig_ID,ConfigurationLevel,Created,CreatedBy,Description,EntityType,IsActive,Name,Updated,UpdatedBy,Value)
+VALUES (0,0,541877 /*From ID Server*/,'S',TO_TIMESTAMP('2026-12-08 13:00:00','YYYY-MM-DD HH24:MI:SS'),100,'How many minutes a download link of a process (e.g. Download PDF) stays valid after its last use. Default is 60. On modification, restart the instance to load the new setting.','D','Y','de.metas.ui.web.process.download.FileExpirationTimeoutInMinutes',TO_TIMESTAMP('2026-12-08 13:00:00','YYYY-MM-DD HH24:MI:SS'),100,'60');

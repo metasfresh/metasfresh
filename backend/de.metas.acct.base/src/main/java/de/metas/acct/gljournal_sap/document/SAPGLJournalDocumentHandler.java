@@ -1,12 +1,18 @@
 package de.metas.acct.gljournal_sap.document;
 
+import com.google.common.collect.ImmutableList;
 import de.metas.acct.api.IFactAcctDAO;
+import de.metas.acct.gljournal_sap.SAPGLJournal;
+import de.metas.acct.gljournal_sap.SAPGLJournalLine;
 import de.metas.acct.gljournal_sap.service.SAPGLJournalService;
 import de.metas.acct.model.I_SAP_GLJournal;
 import de.metas.document.engine.DocumentHandler;
 import de.metas.document.engine.DocumentTableFields;
 import de.metas.document.engine.IDocument;
 import de.metas.util.Services;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.MPeriod;
 import org.compiere.model.X_GL_Journal;
@@ -15,13 +21,13 @@ import org.compiere.util.TimeUtil;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.stream.Collectors;
 
+@RequiredArgsConstructor
 public class SAPGLJournalDocumentHandler implements DocumentHandler
 {
-	private final IFactAcctDAO factAcctDAO = Services.get(IFactAcctDAO.class);
-	private final SAPGLJournalService glJournalService;
-
-	public SAPGLJournalDocumentHandler(final SAPGLJournalService glJournalService) {this.glJournalService = glJournalService;}
+	@NonNull private final IFactAcctDAO factAcctDAO = Services.get(IFactAcctDAO.class);
+	@NonNull private final SAPGLJournalService glJournalService;
 
 	private static I_SAP_GLJournal extractRecord(final DocumentTableFields docFields)
 	{
@@ -88,6 +94,7 @@ public class SAPGLJournalDocumentHandler implements DocumentHandler
 				glJournalRecord,
 				glJournal -> {
 					glJournal.assertHasLines();
+					assertNoLineWithTaxAndNoTaxSOPOType(glJournal);
 					glJournal.updateLineAcctAmounts(glJournalService.getCurrencyConverter());
 					glJournal.assertTotalsBalanced();
 					glJournal.setProcessed(true);
@@ -96,6 +103,20 @@ public class SAPGLJournalDocumentHandler implements DocumentHandler
 
 		glJournalRecord.setDocAction(IDocument.ACTION_None);
 		return IDocument.STATUS_Completed;
+	}
+
+	private void assertNoLineWithTaxAndNoTaxSOPOType(final SAPGLJournal glJournal)
+	{
+		final ImmutableList<SAPGLJournalLine> lines = glJournal.getLinesWithTaxAndNoTaxSOPOType();
+		if (lines.isEmpty())
+		{
+			return;
+		}
+
+		final String linesDescription = lines.stream()
+				.map(glJournalService::describeLine)
+				.collect(Collectors.joining(", "));
+		throw new AdempiereException(SAPGLJournal.MSG_TaxSOPOTypeMissing, linesDescription);
 	}
 
 	private static void assertPeriodOpen(final I_SAP_GLJournal glJournalRecord)

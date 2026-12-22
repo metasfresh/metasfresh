@@ -39,6 +39,7 @@ import de.metas.cucumber.stepdefs.bpgroup.C_BP_Group_StepDefData;
 import de.metas.cucumber.stepdefs.warehouse.M_Warehouse_StepDefData;
 import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.cucumber.stepdefs.discountschema.M_DiscountSchema_StepDefData;
+import de.metas.cucumber.stepdefs.doctype.C_DocType_StepDefData;
 import de.metas.cucumber.stepdefs.dunning.C_Dunning_StepDefData;
 import de.metas.cucumber.stepdefs.org.AD_Org_StepDefData;
 import de.metas.cucumber.stepdefs.paymentterm.C_PaymentTerm_StepDefData;
@@ -95,6 +96,7 @@ import static de.metas.contracts.bpartner.process.C_BPartner_MoveToAnotherOrg_Pr
 import static de.metas.cucumber.stepdefs.StepDefConstants.ORG_ID;
 import static de.metas.cucumber.stepdefs.StepDefConstants.TABLECOLUMN_IDENTIFIER;
 import static de.metas.invoicecandidate.model.I_C_BPartner.COLUMNNAME_PO_InvoiceLine_Aggregation_ID;
+import static de.metas.invoicecandidate.model.I_C_BPartner.COLUMNNAME_SO_InvoiceLine_Aggregation_ID;
 import static de.metas.invoicecandidate.model.I_C_BPartner.COLUMNNAME_SO_Invoice_Aggregation_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.compiere.model.I_C_BPartner.COLUMNNAME_AD_Language;
@@ -121,6 +123,7 @@ import static org.compiere.model.I_C_BPartner.COLUMNNAME_PO_PricingSystem_ID;
 import static org.compiere.model.I_C_BPartner.COLUMNNAME_PO_TransportDays;
 import static org.compiere.model.I_C_BPartner.COLUMNNAME_PaymentRule;
 import static org.compiere.model.I_C_BPartner.COLUMNNAME_PaymentRulePO;
+import static org.compiere.model.I_C_BPartner.COLUMNNAME_SO_DocTypeTarget_ID;
 import static org.compiere.model.I_C_BPartner.COLUMNNAME_Value;
 import static org.compiere.model.I_C_BPartner_Location.COLUMNNAME_C_BPartner_Location_ID;
 import static org.compiere.model.I_M_Product.COLUMNNAME_M_Product_ID;
@@ -137,6 +140,7 @@ public class C_BPartner_StepDef
 	@NonNull private final M_Product_StepDefData productTable;
 	@NonNull private final M_DiscountSchema_StepDefData discountSchemaTable;
 	@NonNull private final C_Dunning_StepDefData dunningTable;
+	@NonNull private final C_DocType_StepDefData docTypeTable;
 	@NonNull private final C_PaymentTerm_StepDefData paymentTermTable;
 	@NonNull private final AD_Org_StepDefData orgTable;
 	@NonNull private final C_Aggregation_StepDefData aggregationTable;
@@ -172,6 +176,9 @@ public class C_BPartner_StepDef
 	 *   <li>{@code IsFactorer} — {@code Y}/{@code N}; marks the partner as the factorer resolved for its {@code AD_Org_ID}</li>
 	 *   <li>{@code IsInvoiceEmailEnabled} — {@code Y}/{@code N}; when {@code Y}, invoices are emailable to the bill-to location email even without a bill contact</li>
 	 * </ul>
+	 * {@code SO_DocTypeTarget_ID} (optional, identifier-ref) — the partner's sales order type (resolved via
+	 * {@link C_DocType_StepDefData}).
+	 * <p>
 	 * {@code M_DiscountSchema_ID} (optional, identifier-ref) — the sales-side discount schema (resolved via
 	 * {@link M_DiscountSchema_StepDefData}); mirrors the already-supported {@code PO_DiscountSchema_ID} column but on
 	 * the sales side, so a customer partner's discount schema can be exercised end-to-end via the pricing engine.
@@ -261,6 +268,8 @@ public class C_BPartner_StepDef
 	 *                   <b>VATaxID</b> — (optional) new VAT-ID value; use {@code null} token to clear<br>
 	 *                   <b>Name</b> — (optional) new partner name<br>
 	 *                   <b>IsActive</b> — (optional) {@code Y}/{@code N}; activates or deactivates the partner<br>
+	 *                   <b>SO_DocTypeTarget_ID</b> — (optional) step-def identifier of the C_DocType (e.g. from {@code load C_DocType:}) to set as the partner's sales order type<br>
+	 *                   <b>IsEInvoiceRecipeint</b> — (optional) {@code Y}/{@code N}; marks the partner as an e-invoice recipient (note: column name is misspelled in the DB)<br>
 	 * @cucumber.example
 	 * <pre>
 	 * And update C_BPartner:
@@ -445,6 +454,13 @@ public class C_BPartner_StepDef
 					.value(paymentTermValue)
 					.build()).getRepoId());
 		}
+		else
+		{
+			// identifier of a payment term created by "metasfresh contains C_PaymentTerm"; unknown identifiers fail
+			row.getAsOptionalIdentifier(I_C_BPartner.COLUMNNAME_C_PaymentTerm_ID)
+					.map(paymentTermTable::getId)
+					.ifPresent(paymentTermId -> bPartnerRecord.setC_PaymentTerm_ID(paymentTermId.getRepoId()));
+		}
 
 		final String paymentTermPOValue = row.getAsOptionalString(I_C_BPartner.COLUMNNAME_PO_PaymentTerm_ID + ".Value").orElse(null);
 		if (Check.isNotBlank(paymentTermPOValue))
@@ -453,6 +469,9 @@ public class C_BPartner_StepDef
 					.value(paymentTermPOValue)
 					.build()).getRepoId());
 		}
+
+		row.getAsOptionalIdentifier(COLUMNNAME_SO_DocTypeTarget_ID)
+				.ifPresent(docTypeIdentifier -> bPartnerRecord.setSO_DocTypeTarget_ID(docTypeIdentifier.lookupNotNullIdIn(docTypeTable).getRepoId()));
 
 		row.getAsOptionalEnum(COLUMNNAME_PaymentRule, PaymentRule.class).ifPresent(paymentRule -> bPartnerRecord.setPaymentRule(paymentRule.getCode()));
 		row.getAsOptionalEnum(COLUMNNAME_PaymentRulePO, PaymentRule.class).ifPresent(paymentRulePO -> bPartnerRecord.setPaymentRulePO(paymentRulePO.getCode()));
@@ -628,6 +647,8 @@ public class C_BPartner_StepDef
 				.filter(EmptyUtil::isNotBlank)
 				.ifPresent(bPartner::setPO_InvoiceRule);
 
+		row.getAsOptionalBoolean(I_C_BPartner.COLUMNNAME_IsEInvoiceRecipeint).ifPresent(bPartner::setIsEInvoiceRecipeint);
+
 		row.getAsOptionalIdentifier(COLUMNNAME_M_PricingSystem_ID)
 				.map(pricingSystemTable::get)
 				.ifPresent(pricingSystem -> bPartner.setM_PricingSystem_ID(pricingSystem.getM_PricingSystem_ID()));
@@ -635,6 +656,10 @@ public class C_BPartner_StepDef
 		row.getAsOptionalIdentifier(COLUMNNAME_SO_Invoice_Aggregation_ID)
 				.map(aggregationTable::get)
 				.ifPresent(aggregationRecord -> bPartner.setSO_Invoice_Aggregation_ID(aggregationRecord.getC_Aggregation_ID()));
+
+		row.getAsOptionalIdentifier(COLUMNNAME_SO_InvoiceLine_Aggregation_ID)
+				.map(aggregationTable::get)
+				.ifPresent(aggregationRecord -> bPartner.setSO_InvoiceLine_Aggregation_ID(aggregationRecord.getC_Aggregation_ID()));
 
 		row.getAsOptionalIdentifier(COLUMNNAME_PO_InvoiceLine_Aggregation_ID)
 				.map(aggregationTable::get)
@@ -653,6 +678,9 @@ public class C_BPartner_StepDef
 
 		row.getAsOptionalBoolean(I_C_BPartner.COLUMNNAME_IsActive)
 				.ifPresent(bPartner::setIsActive);
+
+		row.getAsOptionalIdentifier(COLUMNNAME_SO_DocTypeTarget_ID)
+				.ifPresent(docTypeIdentifier -> bPartner.setSO_DocTypeTarget_ID(docTypeIdentifier.lookupNotNullIdIn(docTypeTable).getRepoId()));
 
 		InterfaceWrapperHelper.save(bPartner);
 

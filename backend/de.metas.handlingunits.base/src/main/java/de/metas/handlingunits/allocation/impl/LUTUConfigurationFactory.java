@@ -236,8 +236,8 @@ public class LUTUConfigurationFactory implements ILUTUConfigurationFactory
 		else
 		{
 			luPIItem = (luPIId != null)
-					? handlingUnitsDAO.getTUPIItemForLUPIAndItemProduct(bpartnerId, luPIId, HUPIItemProductId.ofRepoId(tuPIItemProduct.getM_HU_PI_Item_Product_ID())).orElse(null)
-					: handlingUnitsDAO.retrieveDefaultParentPIItem(tuPI, X_M_HU_PI_Version.HU_UNITTYPE_LoadLogistiqueUnit, bpartnerId);
+					? handlingUnitsDAO.getTUPIItemForLUPIAndItemProduct(bpartnerId, luPIId, HUPIItemProductId.ofRepoId(tuPIItemProduct.getM_HU_PI_Item_Product_ID()), cuProductId).orElse(null)
+					: handlingUnitsDAO.retrieveDefaultParentPIItem(tuPI, X_M_HU_PI_Version.HU_UNITTYPE_LoadLogistiqueUnit, bpartnerId, cuProductId);
 		}
 
 		if (luPIItem != null)
@@ -274,6 +274,33 @@ public class LUTUConfigurationFactory implements ILUTUConfigurationFactory
 		}
 
 		return lutuConfiguration;
+	}
+
+	@Override
+	@Nullable
+	public HuPackingInstructionsId getLUPIIdSupersededByProductSpecificLUItem(
+			@Nullable final I_M_HU_LUTU_Configuration storedLUTUConfiguration,
+			@Nullable final HUPIItemProductId tuPIItemProductId,
+			@NonNull final ProductId productId,
+			@Nullable final BPartnerId bpartnerId)
+	{
+		if (storedLUTUConfiguration == null)
+		{
+			return null;
+		}
+
+		final HuPackingInstructionsId luPIId = HuPackingInstructionsId.ofRepoIdOrNull(storedLUTUConfiguration.getM_LU_HU_PI_ID());
+		if (luPIId == null || tuPIItemProductId == null || storedLUTUConfiguration.getM_LU_HU_PI_Item_ID() <= 0)
+		{
+			return null;
+		}
+
+		final boolean superseded = handlingUnitsDAO
+				.getTUPIItemForLUPIAndItemProduct(bpartnerId, luPIId, tuPIItemProductId, productId)
+				.filter(luPIItem -> luPIItem.getM_Product_ID() > 0)
+				.filter(luPIItem -> luPIItem.getM_HU_PI_Item_ID() != storedLUTUConfiguration.getM_LU_HU_PI_Item_ID())
+				.isPresent();
+		return superseded ? luPIId : null;
 	}
 
 	@Override
@@ -759,7 +786,8 @@ public class LUTUConfigurationFactory implements ILUTUConfigurationFactory
 			final I_M_HU_PI_Item luPI_Item = handlingUnitsDAO.retrieveParentPIItemsForParentPI(
 							tuPI,
 							HuUnitType.LU,
-							ILUTUConfigurationFactory.extractBPartnerIdOrNull(lutuConfigurationNew))
+							ILUTUConfigurationFactory.extractBPartnerIdOrNull(lutuConfigurationNew),
+							ProductId.ofRepoIdOrNull(lutuConfigurationNew.getM_Product_ID()))
 					//
 					.stream()
 					.filter(piItem -> piItem.getM_HU_PI_Version_ID() == luPIV.getM_HU_PI_Version_ID())

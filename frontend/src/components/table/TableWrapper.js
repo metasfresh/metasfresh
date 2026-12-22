@@ -14,6 +14,7 @@ import TableContextMenu from './TableContextMenu';
 import TableFilter from './TableFilter';
 import Table from './Table';
 import TablePagination from './TablePagination';
+import { isMouseDownOnScrollbar } from '../../utils/scrollbarPress';
 
 class TableWrapper extends PureComponent {
   constructor(props) {
@@ -30,6 +31,7 @@ class TableWrapper extends PureComponent {
       },
       promptOpen: false,
       isBatchEntry: false,
+      isBatchEntryOpenedAutomatically: false,
     };
   }
 
@@ -107,11 +109,18 @@ class TableWrapper extends PureComponent {
     }
   };
 
-  handleBatchEntryToggle = () => {
+  /**
+   * Opens the batch entry if it is closed, else closes it.
+   * @param {Object} [options] also the click event when used as a click handler
+   * @param {boolean} [options.isAutomatic] true when the tab opens the batch entry by itself, not the user
+   */
+  handleBatchEntryToggle = (options) => {
     const { isBatchEntry } = this.state;
 
     this.setState({
       isBatchEntry: !isBatchEntry,
+      isBatchEntryOpenedAutomatically:
+        !isBatchEntry && options?.isAutomatic === true,
     });
   };
 
@@ -205,6 +214,11 @@ class TableWrapper extends PureComponent {
       parentView,
       deselectTableRows,
     } = this.props;
+
+    // a press on the list's own scrollbar targets the wrapper itself; it is not a click outside the table
+    if (limitOnClickOutside && isMouseDownOnScrollbar(event)) {
+      return;
+    }
 
     const parentNode = event.target.parentNode;
     const closeIncluded =
@@ -335,7 +349,12 @@ class TableWrapper extends PureComponent {
       pending,
     } = this.props;
 
-    const { contextMenu, promptOpen, isBatchEntry } = this.state;
+    const {
+      contextMenu,
+      promptOpen,
+      isBatchEntry,
+      isBatchEntryOpenedAutomatically,
+    } = this.state;
 
     const showPagination = !!(page && pageLength);
     const isAllowDeleteRow = !isModal && tabInfo?.allowDelete;
@@ -387,6 +406,7 @@ class TableWrapper extends PureComponent {
                 docId,
                 tabIndex,
                 isBatchEntry,
+                isBatchEntryOpenedAutomatically,
                 quickInputSupport,
                 newRecordInputMode,
                 pending,

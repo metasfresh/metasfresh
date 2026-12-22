@@ -77,7 +77,7 @@ public class ExecuteReportStrategyUtil
 				.onErrorThrowException(true)
 				.executeSync();
 
-		return processExecutor.getResult().getReportDataResource();
+		return processExecutor.getResult().getSingleReportDataResource();
 	}
 
 	/**

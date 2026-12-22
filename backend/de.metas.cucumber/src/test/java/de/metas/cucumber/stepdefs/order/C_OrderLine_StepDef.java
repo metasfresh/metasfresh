@@ -58,6 +58,7 @@ import de.metas.material.event.commons.AttributesKey;
 import de.metas.order.IOrderDAO;
 import de.metas.order.IOrderLineBL;
 import de.metas.order.OrderLineId;
+import de.metas.order.compensationGroup.OrderGroupRepository;
 import de.metas.organization.IOrgDAO;
 import de.metas.organization.OrgId;
 import de.metas.ordercandidate.model.I_C_OLCand;
@@ -70,6 +71,7 @@ import de.metas.uom.UomId;
 import de.metas.uom.X12DE355;
 import de.metas.util.NumberUtils;
 import de.metas.util.Services;
+import de.metas.util.lang.Percent;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
@@ -182,6 +184,7 @@ public class C_OrderLine_StepDef
 	 *       a local date in the order line's org time zone.</li>
 	 *   <li>{@code Price} (optional) — sets a manual price on the line</li>
 	 *   <li>{@code C_CompensationGroup_CalibrationRule_ID} (optional, identifier-ref) — the calibration rule the line refers to</li>
+	 *   <li>{@code OPT.BPartner_QtyItemCapacity} (optional, BigDecimal) — the CUs-per-TU capacity of the line as seen by the business partner</li>
 	 * </ul>
 	 */
 	@Given("metasfresh contains C_OrderLines:")
@@ -257,6 +260,12 @@ public class C_OrderLine_StepDef
 		if (qtyItemCapacity != null)
 		{
 			orderLine.setQtyItemCapacity(qtyItemCapacity);
+		}
+
+		final BigDecimal bPartnerQtyItemCapacity = DataTableUtil.extractBigDecimalOrNullForColumnName(tableRow, "OPT." + I_C_OrderLine.COLUMNNAME_BPartner_QtyItemCapacity);
+		if (bPartnerQtyItemCapacity != null)
+		{
+			orderLine.setBPartner_QtyItemCapacity(bPartnerQtyItemCapacity);
 		}
 
 		final String warehouseIdentifier = DataTableUtil.extractStringOrNullForColumnName(tableRow, "OPT." + I_C_OrderLine.COLUMNNAME_M_Warehouse_ID + "." + TABLECOLUMN_IDENTIFIER);
@@ -611,7 +620,8 @@ public class C_OrderLine_StepDef
 	 *   <ul>
 	 *     <li>{@code C_OrderLine_ID} — required, identifier of the line to update</li>
 	 *     <li>{@code C_Flatrate_Term_ID}, {@code QtyEntered}, {@code M_HU_PI_Item_Product_ID},
-	 *         {@code M_AttributeSetInstance_ID}, {@code QtyOrdered}, {@code C_Project_ID}, {@code Description} — optional,
+	 *         {@code M_AttributeSetInstance_ID}, {@code QtyOrdered}, {@code C_Project_ID}, {@code Description},
+	 *         {@code IsAllowSeparateInvoicing}, {@code M_Product_ID} — optional,
 	 *         each is applied only when the column is present</li>
 	 *     <li>{@code AsUIAction} — optional, defaults to {@code N}</li>
 	 *   </ul>
@@ -793,6 +803,10 @@ public class C_OrderLine_StepDef
 			orderLine.setM_AttributeSetInstance_ID(asiId);
 		}
 
+		DataTableRow.singleRow(row)
+				.getAsOptionalBoolean(I_C_OrderLine.COLUMNNAME_IsAllowSeparateInvoicing)
+				.ifPresent(orderLine::setIsAllowSeparateInvoicing);
+
 		final String projectIdentifier = DataTableUtil.extractStringOrNullForColumnName(row, "OPT." + I_C_OrderLine.COLUMNNAME_C_Project_ID + "." + TABLECOLUMN_IDENTIFIER);
 		if (Check.isNotBlank(projectIdentifier))
 		{
@@ -805,6 +819,11 @@ public class C_OrderLine_StepDef
 		{
 			orderLine.setDescription(description);
 		}
+
+		DataTableRow.singleRow(row).getAsOptionalIdentifier(COLUMNNAME_M_Product_ID)
+				.ifPresent(productIdentifier -> orderLine.setM_Product_ID(productTable.getIdOptional(productIdentifier)
+						.orElseGet(() -> productIdentifier.getAsId(ProductId.class))
+						.getRepoId()));
 
 		if (asUIAction)
 		{
@@ -1160,7 +1179,7 @@ public class C_OrderLine_StepDef
 						.isEqualTo(vendorBPartnerId.getRepoId()));
 
 		row.getAsOptionalString(I_C_OrderLine.COLUMNNAME_GroupCompensationCalibrationFactor)
-				.ifPresent(expected -> assertNullableBigDecimal(softly, InterfaceWrapperHelper.<BigDecimal>getValueOrNull(orderLine, I_C_OrderLine.COLUMNNAME_GroupCompensationCalibrationFactor), expected, "GroupCompensationCalibrationFactor", identifierStr));
+				.ifPresent(expected -> assertNullableBigDecimal(softly, Percent.toFractionBigDecimalOrNull(OrderGroupRepository.getCalibrationFactor(orderLine)), expected, "GroupCompensationCalibrationFactor", identifierStr));
 
 		row.getAsOptionalString(I_C_OrderLine.COLUMNNAME_GroupCompensationQtyEnteredUncalibrated)
 				.ifPresent(expected -> assertNullableBigDecimal(softly, InterfaceWrapperHelper.<BigDecimal>getValueOrNull(orderLine, I_C_OrderLine.COLUMNNAME_GroupCompensationQtyEnteredUncalibrated), expected, "GroupCompensationQtyEnteredUncalibrated", identifierStr));

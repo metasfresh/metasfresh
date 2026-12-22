@@ -39,9 +39,16 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableSet;
 
 import de.metas.bpartner.BPartnerLocationId;
+import de.metas.bpartner.service.IBPartnerDAO;
+import de.metas.inout.IInOutDAO;
+import de.metas.inout.InOutId;
 import de.metas.inout.invoicecandidate.M_InOutLine_Handler;
 import de.metas.invoicecandidate.api.IInvoiceLineAttribute;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
+import de.metas.order.IOrderBL;
+import de.metas.order.OrderId;
+import de.metas.util.Services;
+import de.metas.util.StringUtils;
 import lombok.Builder;
 import lombok.NonNull;
 
@@ -61,13 +68,24 @@ public class AggregationKeyEvaluationContext implements Evaluatee2
 	public static final String ATTRIBUTE_CODE_AggregatePer_InOut_BPLocation_ID = "InOut_BPL_ID";
 	@VisibleForTesting
 	public static final String ATTRIBUTE_CODE_AggregatePer_ProductAttributes = "ProductAttributes";
+	/**
+	 * Sales only: the delivery location's own VAT ID (the buyer's VAT ID of the delivery address, never the partner's header VAT ID),
+	 * so that invoice candidates whose deliveries carry different buyer VAT IDs never end up on the same invoice.
+	 */
+	@VisibleForTesting
+	public static final String ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID = "ShipTo_BuyerVATaxID";
 
 	/** All supported attribute codes */
 	private static final Set<String> ATTRIBUTE_CODES = ImmutableSet.<String> builder()
 			.add(ATTRIBUTE_CODE_AggregatePer_M_InOut_ID)
 			.add(ATTRIBUTE_CODE_AggregatePer_InOut_BPLocation_ID)
 			.add(ATTRIBUTE_CODE_AggregatePer_ProductAttributes)
+			.add(ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID)
 			.build();
+
+	@NonNull private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
+	@NonNull private final IOrderBL orderBL = Services.get(IOrderBL.class);
+	@NonNull private final IInOutDAO inoutDAO = Services.get(IInOutDAO.class);
 
 	private final I_C_Invoice_Candidate invoiceCandidate;
 	private final ImmutableSet<IInvoiceLineAttribute> invoiceLineAttributes;
@@ -111,6 +129,10 @@ public class AggregationKeyEvaluationContext implements Evaluatee2
 		{
 			return getInvoiceLineAttributesKey().toString();
 		}
+		else if (ATTRIBUTE_CODE_AggregatePer_ShipTo_BuyerVATaxID.equals(variableName))
+		{
+			return computeShipToBuyerVATaxID().orElse("-");
+		}
 
 		return null;
 	}
@@ -151,17 +173,55 @@ public class AggregationKeyEvaluationContext implements Evaluatee2
 		final I_M_InOutLine inoutLine = getInOutLine().orElse(null);
 		if (inoutLine != null)
 		{
-			final I_M_InOut inout = inoutLine.getM_InOut();
+			final I_M_InOut inout = inoutDAO.getById(InOutId.ofRepoId(inoutLine.getM_InOut_ID()));
 			return Optional.of(BPartnerLocationId.ofRepoId(inout.getC_BPartner_ID(), inout.getC_BPartner_Location_ID()));
 		}
 
-		final I_C_Order order = invoiceCandidate.getC_Order();
-		if (order != null)
+		final OrderId orderId = OrderId.ofRepoIdOrNull(invoiceCandidate.getC_Order_ID());
+		if (orderId != null)
 		{
+			final I_C_Order order = orderBL.getById(orderId);
 			return Optional.of(BPartnerLocationId.ofRepoId(order.getC_BPartner_ID(), order.getC_BPartner_Location_ID()));
 		}
 
 		return Optional.empty();
+	}
+
+	/**
+	 * The ship-to of the shipment line; without a shipment line, the order's ship-to (the drop-ship location, if any).
+	 * Only the location's own VAT ID counts, like for the buyer VAT ID snapshot of the invoice.
+	 */
+	private Optional<String> computeShipToBuyerVATaxID()
+	{
+		if (!invoiceCandidate.isSOTrx())
+		{
+			return Optional.empty();
+		}
+
+		final BPartnerLocationId shipToLocationId = computeShipToLocationIdForBuyerVATaxID();
+		if (shipToLocationId == null)
+		{
+			return Optional.empty();
+		}
+
+		return StringUtils.trimBlankToOptional(bpartnerDAO.getBPartnerLocationByIdEvenInactiveNotNull(shipToLocationId).getVATaxID());
+	}
+
+	@Nullable
+	private BPartnerLocationId computeShipToLocationIdForBuyerVATaxID()
+	{
+		if (getInOutLine().isPresent())
+		{
+			return getShipReceiptBPLocationId().orElse(null);
+		}
+
+		final OrderId orderId = OrderId.ofRepoIdOrNull(invoiceCandidate.getC_Order_ID());
+		if (orderId != null)
+		{
+			return orderBL.getShipToLocationId(orderBL.getById(orderId)).getBpartnerLocationId();
+		}
+
+		return null;
 	}
 
 	public ArrayKey getInvoiceLineAttributesKey()

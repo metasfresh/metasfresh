@@ -24,6 +24,10 @@ public enum AccountType implements ReferenceListAwareEnum
 
 	public static AccountType ofCode(@NonNull String code) {return index.ofCode(code);}
 
+	public boolean isRevenue() {return Revenue.equals(this);}
+
+	public boolean isExpense() {return Expense.equals(this);}
+
 	public boolean isBalanceSheet() {return Asset.equals(this) || Liability.equals(this) || OwnerSEquity.equals(this);}
 
 	// public boolean isActiva()

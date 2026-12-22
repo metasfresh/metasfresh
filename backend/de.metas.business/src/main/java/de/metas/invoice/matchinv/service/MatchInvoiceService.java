@@ -2,6 +2,7 @@ package de.metas.invoice.matchinv.service;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSetMultimap;
 import com.google.common.collect.Maps;
 import de.metas.inout.IInOutBL;
 import de.metas.inout.InOutId;
@@ -74,6 +75,11 @@ public class MatchInvoiceService
 	public I_M_MatchInv getRecordByIdOurOfTrx(final MatchInvId matchInvId) {return matchInvoiceRepository.getRecordByIdOutOfTrx(matchInvId);}
 
 	public Set<MatchInvId> getIdsProcessedButNotPostedByInOutLineIds(final Set<InOutLineId> inoutLineIds) {return matchInvoiceRepository.getIdsProcessedButNotPostedByInOutLineIds(inoutLineIds);}
+
+	/**
+	 * @see MatchInvoiceRepository#getMaterialInOutLineIdsByInvoiceLineId(Set)
+	 */
+	public ImmutableSetMultimap<InvoiceAndLineId, InOutLineId> getMaterialInOutLineIdsByInvoiceLineId(@NonNull final Set<InvoiceAndLineId> invoiceAndLineIds) {return matchInvoiceRepository.getMaterialInOutLineIdsByInvoiceLineId(invoiceAndLineIds);}
 
 	public Set<MatchInvId> getIdsProcessedButNotPostedByInvoiceLineIds(final Set<InvoiceAndLineId> invoiceAndLineIds) {return matchInvoiceRepository.getIdsProcessedButNotPostedByInvoiceLineIds(invoiceAndLineIds);}
 
