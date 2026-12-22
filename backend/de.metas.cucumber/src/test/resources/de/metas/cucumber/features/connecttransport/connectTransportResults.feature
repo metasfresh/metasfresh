@@ -657,3 +657,46 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
     Then CT: the Connect-Transport tours of the run of send "finalN" are, in any order:
       | TourRef              | DriverName | IsFinished | TourStart           |
       | 2026_12_01_Nachttour | driver.one | Y          | 2026-12-01T18:33:03 |
+
+
+  # ##########################################################################################################################
+  # ##########################################################################################################################
+
+  @Id:S34380_TC61
+  Scenario: A red pickup and then a red delivery of the same stop: the delivery note holds both reasons
+  _Given an order finally sent
+  _When the pickup at the depot is reported cancelled, and later the delivery with another reason
+  _Then the stop is planned again with the code of the first report, and its one delivery note has both reasons
+    Given metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID | DateOrdered | C_BPartner_Location_ID | M_Warehouse_ID |
+      | order1     | true    | customer      | 2026-11-20  | location               | depot          |
+    And metasfresh contains C_OrderLines:
+      | Identifier | C_Order_ID | M_Product_ID | QtyEntered | DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line1      | order1     | tyreA        | 4          | 2026-11-23   | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier | C_OrderLine_ID | IsToRecompute |
+      | schedule1  | line1          | N             |
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_SendStatus | CT_StopCount |
+      | finalN     | N           | Y          | P             | 1            |
+      | finalT     | T           | Y          | P             | 0            |
+    When the CT upload of send "finalN" is reported OK
+
+    When CT: the result of the stop of shipment schedule schedule1 is posted:
+      | EventType       | EventTime                 | ResultCode | Side | ResultText   |
+      | order_cancelled | 2026-11-23T15:00:00+01:00 | 1110       | A    | Depot war zu |
+    When CT: the result of the stop of shipment schedule schedule1 is posted:
+      | EventType       | EventTime                 | ResultCode | Side | ResultText              |
+      | order_cancelled | 2026-11-23T18:00:00+01:00 | 1210       | Z    | Kunde nicht angetroffen |
+    And CT: the current planning of shipment schedule schedule1 is loaded as planning1
+    Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
+      | M_Delivery_Planning_ID | CT_Status | CT_ResultCode |
+      | planning1              | O         | 1110          |
+    And CT: the attachments of the delivery planning planning1 are exactly, in any order:
+      | FileName                            | Document | ContentContains |
+      | Zustellhinweis-{stop:schedule1}.txt | note     | Depot war zu    |
+    And CT: the attachments of the delivery planning planning1 are exactly, in any order:
+      | FileName                            | Document | ContentContains         |
+      | Zustellhinweis-{stop:schedule1}.txt | note     | Kunde nicht angetroffen |

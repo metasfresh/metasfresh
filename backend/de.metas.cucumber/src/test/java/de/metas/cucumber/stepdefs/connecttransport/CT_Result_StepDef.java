@@ -88,6 +88,7 @@ public class CT_Result_StepDef
 	private static final String COLUMN_EventType = "EventType";
 	private static final String COLUMN_EventTime = "EventTime";
 	private static final String COLUMN_ResultCode = "ResultCode";
+	private static final String COLUMN_Side = "Side";
 	private static final String COLUMN_ResultText = "ResultText";
 	private static final String COLUMN_ResultSignee = "ResultSignee";
 	private static final String COLUMN_NamesPdf = "NamesPdf";
@@ -134,6 +135,7 @@ public class CT_Result_StepDef
 	 *   <b>EventType</b> — (required) {@code order_finished}, {@code order_cancelled}, ...<br>
 	 *   <b>EventTime</b> — (required) the time of the event as ISO offset date-time; it is the {@code EVENT_TIMESTAMP}<br>
 	 *   <b>ResultCode</b> — (required) {@code ORDER_RESULT_CODE}<br>
+	 *   <b>Side</b> — (optional, default Z) the leg of the stop: {@code A} pickup, {@code Z} delivery<br>
 	 *   <b>ResultText</b> — (optional) {@code ORDER_RESULT_TEXT}<br>
 	 *   <b>ResultSignee</b> — (optional) the signee<br>
 	 *   <b>NamesPdf</b> — (optional, default N) {@code Y}: the event names the proof-of-delivery PDF {@code Z_<stop key>.pdf}, so the result waits for it
@@ -148,7 +150,7 @@ public class CT_Result_StepDef
 	public void postResult(@NonNull final String scheduleIdentifier, @NonNull final DataTable dataTable) throws IOException
 	{
 		final DataTableRows rows = DataTableRows.of(dataTable);
-		CTDataTableColumns.assertOnlyKnownColumns(rows, ImmutableSet.of(COLUMN_EventType, COLUMN_EventTime, COLUMN_ResultCode, COLUMN_ResultText, COLUMN_ResultSignee, COLUMN_NamesPdf));
+		CTDataTableColumns.assertOnlyKnownColumns(rows, ImmutableSet.of(COLUMN_EventType, COLUMN_EventTime, COLUMN_ResultCode, COLUMN_ResultText, COLUMN_ResultSignee, COLUMN_NamesPdf, COLUMN_Side));
 		final String stopKey = getStopKey(scheduleIdentifier);
 
 		final ImmutableList.Builder<JsonCTEvent> events = ImmutableList.builder();
@@ -158,7 +160,7 @@ public class CT_Result_StepDef
 					.eventType(row.getAsString(COLUMN_EventType))
 					.eventTimestamp(OffsetDateTime.parse(row.getAsString(COLUMN_EventTime)).toInstant().toEpochMilli())
 					.orderKey(stopKey)
-					.side("Z")
+					.side(row.getAsOptionalString(COLUMN_Side).orElse("Z"))
 					.resultCode(row.getAsString(COLUMN_ResultCode))
 					.resultText(row.getAsOptionalString(COLUMN_ResultText).orElse(""))
 					.resultSignee(row.getAsOptionalString(COLUMN_ResultSignee).orElse(""))
