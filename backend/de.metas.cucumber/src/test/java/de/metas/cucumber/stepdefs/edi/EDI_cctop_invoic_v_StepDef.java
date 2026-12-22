@@ -224,7 +224,8 @@ public class EDI_cctop_invoic_v_StepDef
 	/**
 	 * Asserts the field names of the single invoice in the last INVOIC JSON export response:
 	 * every {@code Lines} element has {@code Line_Type}, {@code PricePerUnit_BeforeDiscount} and {@code Discount_Percent} (any value),
-	 * {@code AllowancesAndCharges} is an array, and each of its elements has exactly the allowance / charge entry keys.
+	 * {@code AllowancesAndCharges} is an array, and each of its elements has exactly the allowance / charge entry keys,
+	 * and every {@code Sums} element has {@code TotalLinesAmt} and {@code TotalAllowancesChargesAmt}.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.depends TestContext (the response of the INVOIC JSON export request)
@@ -249,6 +250,12 @@ public class EDI_cctop_invoic_v_StepDef
 			assertThat(ImmutableList.copyOf(entry.fieldNames())).as("keys of AllowancesAndCharges entry %s", entry)
 					.containsExactlyInAnyOrderElementsOf(ALLOWANCE_CHARGE_ENTRY_KEYS);
 		}
+
+		for (final JsonNode sum : getSums(invoice))
+		{
+			assertThat(ImmutableList.copyOf(sum.fieldNames())).as("keys of Sums entry %s", sum)
+					.contains("TotalLinesAmt", "TotalAllowancesChargesAmt");
+		}
 	}
 
 	/** Reads decimals as {@link BigDecimal}, so that amounts are not rounded to doubles. */
@@ -272,6 +279,15 @@ public class EDI_cctop_invoic_v_StepDef
 		final JsonNode lines = invoice.get("Lines");
 		assertThat(lines != null && lines.isArray() && lines.size() > 0).as("Lines is a non-empty array: %s", invoice).isTrue();
 		return lines;
+	}
+
+	/** Non-empty, so that a per-rate assertion cannot pass without checking anything. */
+	@NonNull
+	private static JsonNode getSums(@NonNull final JsonNode invoice)
+	{
+		final JsonNode sums = invoice.get("Sums");
+		assertThat(sums != null && sums.isArray() && sums.size() > 0).as("Sums is a non-empty array: %s", invoice).isTrue();
+		return sums;
 	}
 
 	@NonNull

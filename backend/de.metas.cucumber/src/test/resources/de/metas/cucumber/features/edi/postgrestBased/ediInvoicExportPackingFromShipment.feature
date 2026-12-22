@@ -527,7 +527,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Tax_Exempt": false,
           "SurchargeAmt": 0.0,
           "Tax_BaseAmtWithSurchargeAmt": 52.5,
-          "Tax_AmtWithSurchargeAmt": 9.98
+          "Tax_AmtWithSurchargeAmt": 9.98,
+          "TotalLinesAmt": 52.5,
+          "TotalAllowancesChargesAmt": 0
         },
         {
           "TotalAmt": 411.95,
@@ -537,7 +539,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Tax_Exempt": false,
           "SurchargeAmt": 0.0,
           "Tax_BaseAmtWithSurchargeAmt": 385.0,
-          "Tax_AmtWithSurchargeAmt": 26.95
+          "Tax_AmtWithSurchargeAmt": 26.95,
+          "TotalLinesAmt": 385,
+          "TotalAllowancesChargesAmt": 0
         }
       ],
       "Version": "0.3"
@@ -1994,7 +1998,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Tax_Exempt": false,
           "SurchargeAmt": 0.0,
           "Tax_BaseAmtWithSurchargeAmt": 204.0,
-          "Tax_AmtWithSurchargeAmt": 38.76
+          "Tax_AmtWithSurchargeAmt": 38.76,
+          "TotalLinesAmt": 204.0,
+          "TotalAllowancesChargesAmt": 0
         },
         {
           "TotalAmt": 2348.86,
@@ -2004,7 +2010,9 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Tax_Exempt": false,
           "SurchargeAmt": 0.0,
           "Tax_BaseAmtWithSurchargeAmt": 2195.2,
-          "Tax_AmtWithSurchargeAmt": 153.66
+          "Tax_AmtWithSurchargeAmt": 153.66,
+          "TotalLinesAmt": 2195.2,
+          "TotalAllowancesChargesAmt": 0
         }
       ],
       "Version": "0.3"
@@ -2165,13 +2173,17 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "TotalAmt": 0.0,
           "Tax_Amt": 0.0,
           "Tax_BaseAmt": 0,
-          "Tax_Percent": 19
+          "Tax_Percent": 19,
+          "TotalLinesAmt": 0,
+          "TotalAllowancesChargesAmt": 0
         },
         {
           "TotalAmt": 512.0,
           "Tax_Amt": 33.5,
           "Tax_BaseAmt": 478.5,
-          "Tax_Percent": 7
+          "Tax_Percent": 7,
+          "TotalLinesAmt": 478.5,
+          "TotalAllowancesChargesAmt": 0
         }
       ]
     }
@@ -2328,13 +2340,17 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "TotalAmt": 0.0,
           "Tax_Amt": 0.0,
           "Tax_BaseAmt": 0,
-          "Tax_Percent": 19
+          "Tax_Percent": 19,
+          "TotalLinesAmt": 0,
+          "TotalAllowancesChargesAmt": 0
         },
         {
           "TotalAmt": 341.33,
           "Tax_Amt": 22.33,
           "Tax_BaseAmt": 319.0,
-          "Tax_Percent": 7
+          "Tax_Percent": 7,
+          "TotalLinesAmt": 319.0,
+          "TotalAllowancesChargesAmt": 0
         }
       ]
     }
@@ -4195,13 +4211,17 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "TotalAmt": 0.0,
           "Tax_Amt": 0.0,
           "Tax_BaseAmt": 0,
-          "Tax_Percent": 19
+          "Tax_Percent": 19,
+          "TotalLinesAmt": 0,
+          "TotalAllowancesChargesAmt": 0
         },
         {
           "TotalAmt": 512.0,
           "Tax_Amt": 33.5,
           "Tax_BaseAmt": 478.5,
-          "Tax_Percent": 7
+          "Tax_Percent": 7,
+          "TotalLinesAmt": 478.5,
+          "TotalAllowancesChargesAmt": 0
         }
       ]
     }

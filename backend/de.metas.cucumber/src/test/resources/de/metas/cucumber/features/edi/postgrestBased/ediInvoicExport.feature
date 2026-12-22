@@ -188,7 +188,9 @@ Feature: EDI INVOIC export via postgREST
           "Tax_Exempt": false,
           "SurchargeAmt": 0.0,
           "Tax_BaseAmtWithSurchargeAmt": 5.0,
-          "Tax_AmtWithSurchargeAmt": 0.95
+          "Tax_AmtWithSurchargeAmt": 0.95,
+          "TotalLinesAmt": 5.0,
+          "TotalAllowancesChargesAmt": 0
         }
       ],
       "Version": "0.3"
@@ -623,7 +625,9 @@ Feature: EDI INVOIC export via postgREST
           "Tax_Exempt": false,
           "SurchargeAmt": 0.0,
           "Tax_BaseAmtWithSurchargeAmt": 5.0,
-          "Tax_AmtWithSurchargeAmt": 0.95
+          "Tax_AmtWithSurchargeAmt": 0.95,
+          "TotalLinesAmt": 5.0,
+          "TotalAllowancesChargesAmt": 0
         }
       ],
       "Version": "0.3"
@@ -1194,8 +1198,8 @@ Feature: EDI INVOIC export via postgREST
         { "EANCOM_LocationType": "DP", "GLN": "2222222222222", "Address1": "delivAddr", "City": "delivCity" }
       ],
       "Sums": [
-        { "Tax_Percent": 19.0, "Tax_BaseAmt": 52.5, "Tax_Amt": 9.98, "Tax_Exempt": false },
-        { "Tax_Percent": 7.0, "Tax_BaseAmt": 385.0, "Tax_Amt": 26.95, "Tax_Exempt": false }
+        { "Tax_Percent": 19.0, "Tax_BaseAmt": 52.5, "Tax_Amt": 9.98, "Tax_Exempt": false, "TotalLinesAmt": 52.5, "TotalAllowancesChargesAmt": 0 },
+        { "Tax_Percent": 7.0, "Tax_BaseAmt": 385.0, "Tax_Amt": 26.95, "Tax_Exempt": false, "TotalLinesAmt": 385.0, "TotalAllowancesChargesAmt": 0 }
       ]
     }
   ]
@@ -1369,8 +1373,8 @@ Feature: EDI INVOIC export via postgREST
         { "EANCOM_LocationType": "DP", "GLN": "2222222222222", "Address1": "delivAddr", "City": "delivCity" }
       ],
       "Sums": [
-        { "Tax_Percent": 19.0, "Tax_BaseAmt": 75.0, "Tax_Amt": 14.25, "Tax_Exempt": false },
-        { "Tax_Percent": 7.0, "Tax_BaseAmt": 533.5, "Tax_Amt": 37.35, "Tax_Exempt": false }
+        { "Tax_Percent": 19.0, "Tax_BaseAmt": 75.0, "Tax_Amt": 14.25, "Tax_Exempt": false, "TotalLinesAmt": 75.0, "TotalAllowancesChargesAmt": 0 },
+        { "Tax_Percent": 7.0, "Tax_BaseAmt": 533.5, "Tax_Amt": 37.35, "Tax_Exempt": false, "TotalLinesAmt": 533.5, "TotalAllowancesChargesAmt": 0 }
       ]
     }
   ]
@@ -1579,8 +1583,8 @@ Feature: EDI INVOIC export via postgREST
         { "EANCOM_LocationType": "DP", "GLN": "2222222222222", "Address1": "delivAddr", "City": "delivCity" }
       ],
       "Sums": [
-        { "Tax_Percent": 19.0, "Tax_BaseAmt": 0.0, "Tax_Amt": 0.0, "TotalAmt": 0.0, "Tax_Exempt": false },
-        { "Tax_Percent": 7.0, "Tax_BaseAmt": 385.0, "Tax_Amt": 26.95, "Tax_Exempt": false }
+        { "Tax_Percent": 19.0, "Tax_BaseAmt": 0.0, "Tax_Amt": 0.0, "TotalAmt": 0.0, "Tax_Exempt": false, "TotalLinesAmt": 0.0, "TotalAllowancesChargesAmt": 0 },
+        { "Tax_Percent": 7.0, "Tax_BaseAmt": 385.0, "Tax_Amt": 26.95, "Tax_Exempt": false, "TotalLinesAmt": 385.0, "TotalAllowancesChargesAmt": 0 }
       ]
     }
   ]
@@ -1752,8 +1756,8 @@ Feature: EDI INVOIC export via postgREST
         { "EANCOM_LocationType": "DP", "GLN": "2222222222222", "Address1": "delivAddr", "City": "delivCity" }
       ],
       "Sums": [
-        { "Tax_Percent": 19.0, "Tax_BaseAmt": 0.0, "Tax_Amt": 0.0, "TotalAmt": 0.0, "Tax_Exempt": false },
-        { "Tax_Percent": 7.0, "Tax_BaseAmt": 533.5, "Tax_Amt": 37.35, "Tax_Exempt": false }
+        { "Tax_Percent": 19.0, "Tax_BaseAmt": 0.0, "Tax_Amt": 0.0, "TotalAmt": 0.0, "Tax_Exempt": false, "TotalLinesAmt": 0.0, "TotalAllowancesChargesAmt": 0 },
+        { "Tax_Percent": 7.0, "Tax_BaseAmt": 533.5, "Tax_Amt": 37.35, "Tax_Exempt": false, "TotalLinesAmt": 533.5, "TotalAllowancesChargesAmt": 0 }
       ]
     }
   ]
