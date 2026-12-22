@@ -30,7 +30,6 @@ import lombok.ToString;
 import lombok.Value;
 import org.adempiere.exceptions.AdempiereException;
 
-import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.Comparator;
@@ -415,21 +414,19 @@ public final class PPOrderCosts
 	}
 
 	/**
-	 * The order's not-yet-discharged WIP cost for the given accounting schema and cost element.
-	 * Positive =&gt; more was issued into the order than was received out of it.
-	 *
-	 * @return {@code null} if there is no main-product cost row for that schema and cost element - the costing
-	 * engine explodes the client's cost elements against the schema being posted, so a handler can be asked for
-	 * a costing method this order has no rows for.
+	 * @return {@code true} if the main-product row or any co-product row of the given accounting schema and cost element has a cost remainder
+	 * ({@link PPOrderCost#getResidualCost()}: an amount in the schema's currency, no quantity) that is not zero. The main product's cost remainder
+	 * can be zero while a co-product's is not (its receipt was valued differently from its share of the order's cost).
 	 */
-	@Nullable
-	public CostAmount getResidualCost(
+	public boolean hasAnyResidualCost(
 			@NonNull final AcctSchemaId acctSchemaId,
 			@NonNull final CostElementId costElementId)
 	{
-		return getMainProductCost(acctSchemaId, costElementId)
-				.map(PPOrderCost::getResidualCost)
-				.orElse(null);
+		return costs.values().stream()
+				.filter(cost -> cost.isMainProduct() || cost.isCoProduct())
+				.filter(cost -> acctSchemaId.equals(cost.getAcctSchemaId()))
+				.filter(cost -> costElementId.equals(cost.getCostElementId()))
+				.anyMatch(cost -> !cost.getResidualCost().isZero());
 	}
 
 	/**

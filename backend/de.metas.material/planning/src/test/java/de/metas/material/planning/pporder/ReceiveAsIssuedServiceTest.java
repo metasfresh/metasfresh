@@ -35,6 +35,7 @@ class ReceiveAsIssuedServiceTest
 	class AssertCanReceive
 	{
 		private ReceiveAsIssuedService service;
+		private IUOMConversionDAO uomConversionDAO;
 		private I_C_UOM kg;
 		private I_C_UOM pce;
 		private I_PP_Product_BOM bom;
@@ -45,6 +46,7 @@ class ReceiveAsIssuedServiceTest
 		void beforeEach()
 		{
 			AdempiereTestHelper.get().init();
+			uomConversionDAO = Services.get(IUOMConversionDAO.class);
 			service = ReceiveAsIssuedService.newInstanceForUnitTesting();
 			kg = BusinessTestHelper.createUomKg();
 			pce = BusinessTestHelper.createUomPCE();
@@ -81,7 +83,7 @@ class ReceiveAsIssuedServiceTest
 
 		private void conversion()
 		{
-			Services.get(IUOMConversionDAO.class).createUOMConversion(CreateUOMConversionRequest.builder()
+			uomConversionDAO.createUOMConversion(CreateUOMConversionRequest.builder()
 					.productId(cheeseProductId)
 					.fromUomId(UomId.ofRepoId(pce.getC_UOM_ID()))
 					.toUomId(UomId.ofRepoId(kg.getC_UOM_ID()))
@@ -138,7 +140,7 @@ class ReceiveAsIssuedServiceTest
 
 		private void catchUomConversion(final I_C_UOM catchUom)
 		{
-			Services.get(IUOMConversionDAO.class).createUOMConversion(CreateUOMConversionRequest.builder()
+			uomConversionDAO.createUOMConversion(CreateUOMConversionRequest.builder()
 					.productId(cheeseProductId)
 					.fromUomId(UomId.ofRepoId(pce.getC_UOM_ID()))
 					.toUomId(UomId.ofRepoId(catchUom.getC_UOM_ID()))
@@ -149,7 +151,7 @@ class ReceiveAsIssuedServiceTest
 
 		private void productConversion(final I_C_UOM from, final I_C_UOM to, final String multiplier)
 		{
-			Services.get(IUOMConversionDAO.class).createUOMConversion(CreateUOMConversionRequest.builder()
+			uomConversionDAO.createUOMConversion(CreateUOMConversionRequest.builder()
 					.productId(cheeseProductId)
 					.fromUomId(UomId.ofRepoId(from.getC_UOM_ID()))
 					.toUomId(UomId.ofRepoId(to.getC_UOM_ID()))
