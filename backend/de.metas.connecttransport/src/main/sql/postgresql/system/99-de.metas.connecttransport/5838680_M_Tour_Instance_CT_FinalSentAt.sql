@@ -26,13 +26,13 @@ INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive, Created,
                        AD_Table_ID, AD_Element_ID, ColumnName, AD_Reference_ID, AD_Reference_Value_ID, AD_Val_Rule_ID, FieldLength,
                        IsKey, IsParent, IsMandatory, IsUpdateable, IsAlwaysUpdateable, IsIdentifier, SeqNo,
                        IsSelectionColumn, IsTranslated, IsEncrypted, IsAllowLogging,
-                       DefaultValue, EntityType, PersonalDataCategory, Version, IsForceIncludeInGeneratedModel)
+                       DefaultValue, EntityType, PersonalDataCategory, Version, IsForceIncludeInGeneratedModel, CloningStrategy)
 VALUES
 (593905 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-06 10:00:35','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-06 10:00:35','YYYY-MM-DD HH24:MI:SS'), 100,
      540609, 585683, 'CT_FinalSentAt', 16, NULL, NULL, 29,
      'N', 'N', 'N', 'Y', 'N', 'N', NULL,
      'N', 'N', 'N', 'Y',
-     NULL, 'de.metas.connecttransport', 'NP', 0, 'Y');
+     NULL, 'de.metas.connecttransport', 'NP', 0, 'Y', 'SK');
 INSERT INTO AD_Column_Trl (AD_Language, AD_Column_ID, Name, IsTranslated, AD_Client_ID, AD_Org_ID, Created, Createdby, Updated, UpdatedBy, IsActive)
 SELECT l.AD_Language, t.AD_Column_ID, t.ColumnName, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.Createdby, t.Updated, t.UpdatedBy, 'Y'
 FROM AD_Language l, AD_Column t
