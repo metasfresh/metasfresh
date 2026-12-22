@@ -53,7 +53,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Rework co-product lines are tested in kg, once with an absolute quantity ({@code IsQtyPercentage}=N, {@code QtyBOM})
  * and once with a percentage ({@code IsQtyPercentage}=Y, {@code QtyBatch}).
  * <p>
- * Also tests what a change of {@code PP_Product_BOMLine.VariantGroup} of a main line does to the variant lines.
+ * Also tests a change of {@code PP_Product_BOMLine.VariantGroup}: of a main line (effect on its variant lines)
+ * and of a variant line (callout, then save).
  */
 public class PP_Product_BOMLineTest
 {
