@@ -1,6 +1,6 @@
 package de.metas.connecttransport.send;
 
-import de.metas.connecttransport.result.CTTourRepository;
+import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.CTTourMasterTestHelper;
 import de.metas.tourplanning.model.I_M_TourVersionLine;

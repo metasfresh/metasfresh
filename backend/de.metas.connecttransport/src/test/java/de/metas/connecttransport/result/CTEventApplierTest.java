@@ -2,7 +2,7 @@ package de.metas.connecttransport.result;
 
 import com.google.common.collect.ImmutableList;
 import de.metas.common.util.time.SystemTime;
-import de.metas.connecttransport.result.CTTourRepository;
+import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.model.X_CT_Send;

@@ -1,5 +1,6 @@
 package de.metas.connecttransport.result;
 
+import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.model.I_CT_Tour;
 import org.junit.jupiter.api.Assumptions;
 import org.adempiere.model.InterfaceWrapperHelper;

@@ -1,4 +1,4 @@
-package de.metas.connecttransport.result;
+package de.metas.connecttransport.tour;
 
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.tourplanning.model.TourInstanceId;

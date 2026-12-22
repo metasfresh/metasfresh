@@ -1,6 +1,7 @@
 package de.metas.connecttransport.result;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.reentry.CTReEntryReason;

@@ -1,6 +1,6 @@
 package de.metas.connecttransport.reentry;
 
-import de.metas.connecttransport.result.CTTourRepository;
+import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.send.CTTourType;

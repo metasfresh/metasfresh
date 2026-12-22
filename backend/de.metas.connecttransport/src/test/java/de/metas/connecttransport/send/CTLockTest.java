@@ -1,6 +1,6 @@
 package de.metas.connecttransport.send;
 
-import de.metas.connecttransport.result.CTTourRepository;
+import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;

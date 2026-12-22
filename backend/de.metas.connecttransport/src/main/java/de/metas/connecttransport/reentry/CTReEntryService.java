@@ -1,6 +1,6 @@
 package de.metas.connecttransport.reentry;
 
-import de.metas.connecttransport.result.CTTourRepository;
+import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;

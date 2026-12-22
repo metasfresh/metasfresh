@@ -1,6 +1,6 @@
 package de.metas.connecttransport.lock;
 
-import de.metas.connecttransport.result.CTTourRepository;
+import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import com.google.common.collect.ImmutableList;
 import de.metas.comments.CommentsRepository;

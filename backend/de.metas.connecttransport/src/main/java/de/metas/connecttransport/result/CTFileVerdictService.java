@@ -1,5 +1,6 @@
 package de.metas.connecttransport.result;
 
+import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.connecttransport.send.CTStopKey;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
