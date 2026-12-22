@@ -1,11 +1,13 @@
 package de.metas.connecttransport.result;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.reentry.CTReEntryReason;
 import de.metas.connecttransport.reentry.CTReEntryService;
 import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTDirection;
+import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTStopKey;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.error.IErrorManager;
@@ -14,6 +16,8 @@ import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleEffectiveBL;
 import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.order.IOrderDAO;
+import de.metas.order.OrderId;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
@@ -27,6 +31,8 @@ import org.springframework.stereotype.Service;
 import javax.annotation.Nullable;
 import java.sql.Timestamp;
 import java.util.List;
+import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -42,7 +48,10 @@ import java.util.regex.Pattern;
  * <li>{@code order_finished} (green stop): {@code CT_Status} D, {@code CT_ResultCode}, {@code CT_ResultAt}. The pickup at the depot is the other leg of a
  * delivery stop and is no delivery: its green result is ignored.</li>
  * <li>{@code order_cancelled} (red stop) and {@code tour_cancelled}: {@code CT_Status} F with the code and the time, then the planning re-enters
- * ({@link CTReEntryService#reset} with {@link CTReEntryReason#CT_FAILED}). {@code tour_cancelled} spares the stops already delivered.</li>
+ * ({@link CTReEntryService#reset}, reason {@link CTReEntryReason#CT_FAILED} / {@link CTReEntryReason#CT_CANCELLED}). A delivered planning never re-enters
+ * (AC23 / AC37): {@code tour_cancelled} spares it, an {@code order_cancelled} for it is reported and not applied.</li>
+ * <li>The plannings are read under the lock of their run ({@link CTRunLock#readUnderRunLocks}), as every writer of a run's plannings does.</li>
+ * <li>The orders re-entered by the events of one batch ({@link #applyAll}) are announced in one notification, with the result code and its text.</li>
  * </ul>
  * The result text and the proof of delivery are attached elsewhere (delivery note: R7, PDF: R6); they are no columns.
  * <p>
@@ -62,16 +71,44 @@ public class CTEventApplierImpl implements CTEventApplier
 	private static final Pattern INTEGER = Pattern.compile("-?\\d{1,9}");
 	private static final int ISSUE_SUMMARY_MAX_LENGTH = 2000;
 
-	private final ITrxManager trxManager = Services.get(ITrxManager.class);
-	private final IErrorManager errorManager = Services.get(IErrorManager.class);
-	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
-	private final IShipmentScheduleEffectiveBL scheduleEffectiveBL = Services.get(IShipmentScheduleEffectiveBL.class);
+	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
+	@NonNull private final IErrorManager errorManager = Services.get(IErrorManager.class);
+	@NonNull private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+	@NonNull private final IShipmentScheduleEffectiveBL scheduleEffectiveBL = Services.get(IShipmentScheduleEffectiveBL.class);
+	@NonNull private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
 	@NonNull private final CTReEntryService reEntryService;
+	@NonNull private final CTRunLock runLock;
+	@NonNull private final CTNotifier notifier;
 
 	@Override
 	public void apply(@NonNull final JsonCTEvent event)
+	{
+		applyAll(ImmutableList.of(event));
+	}
+
+	@Override
+	public void applyAll(@NonNull final List<JsonCTEvent> events)
+	{
+		final TreeSet<String> reEnteredOrders = new TreeSet<>();
+		try
+		{
+			for (final JsonCTEvent event : events)
+			{
+				apply(event, reEnteredOrders);
+			}
+		}
+		finally
+		{
+			if (!reEnteredOrders.isEmpty())
+			{
+				notifier.notifyReEntered(ImmutableList.copyOf(reEnteredOrders), ImmutableList.of());
+			}
+		}
+	}
+
+	private void apply(final JsonCTEvent event, final TreeSet<String> reEnteredOrders)
 	{
 		final String eventType = StringUtils.trimBlankToNull(event.getEventType());
 		if (!EVENT_TYPE_ORDER_FINISHED.equals(eventType) && !EVENT_TYPE_ORDER_CANCELLED.equals(eventType) && !EVENT_TYPE_TOUR_CANCELLED.equals(eventType))
@@ -97,22 +134,24 @@ public class CTEventApplierImpl implements CTEventApplier
 			return;
 		}
 
-		final Integer resultCode = getResultCodeToApply(event, eventType, stopKey);
-		if (resultCode == null)
-		{
-			return;
-		}
-		if (EVENT_TYPE_ORDER_FINISHED.equals(eventType) && !isCustomerSide(event, keyParts.getDirection()))
+		final boolean isCustomerSide = isCustomerSide(event, keyParts.getDirection());
+		if (EVENT_TYPE_ORDER_FINISHED.equals(eventType) && !isCustomerSide)
 		{
 			return; // the other leg of the stop (the pickup at the depot of a delivery): not the result of the stop
 		}
 
-		trxManager.runInNewTrx(() -> apply(eventType, stopKey, keyParts, new Timestamp(event.getEventTimestamp()), resultCode));
+		final Integer resultCode = getResultCodeToApply(event, eventType, stopKey, getExpectedKind(keyParts.getDirection(), isCustomerSide));
+		if (resultCode == null)
+		{
+			return;
+		}
+
+		trxManager.runInNewTrx(() -> apply(eventType, stopKey, keyParts, new Timestamp(event.getEventTimestamp()), resultCode, reEnteredOrders));
 	}
 
 	/** @return the code to store, or {@code null} if the event is not applied (reported, unless it is a "no result") */
 	@Nullable
-	private Integer getResultCodeToApply(final JsonCTEvent event, final String eventType, final String stopKey)
+	private Integer getResultCodeToApply(final JsonCTEvent event, final String eventType, final String stopKey, final CTResultCode.Kind expectedKind)
 	{
 		final String codeText = StringUtils.trimBlankToNull(event.getResultCode());
 		final Integer code = codeText != null && INTEGER.matcher(codeText).matches() ? Integer.valueOf(codeText) : null;
@@ -133,13 +172,19 @@ public class CTEventApplierImpl implements CTEventApplier
 		}
 
 		final CTResultCode known = CTResultCode.ofCodeOrNull(code);
-		final CTResultCode.Outcome expected = EVENT_TYPE_ORDER_FINISHED.equals(eventType) ? CTResultCode.Outcome.FINISHED : CTResultCode.Outcome.CANCELLED;
-		if (known != null && (!known.isStopCode() || known.getOutcome() != expected))
+		if (known == null)
 		{
-			reportIssue("event " + eventType + " for stop " + stopKey + " not applied: ORDER_RESULT_CODE " + code + " (" + known.getDetail() + ") does not fit the event");
+			// the event type says what happened: applied, but someone should look at the new code
+			reportIssue("event " + eventType + " for stop " + stopKey + ": ORDER_RESULT_CODE " + code + " is not in the table of spec 1.9; applied by the event type");
+			return code;
+		}
+		final CTResultCode.Outcome expectedOutcome = EVENT_TYPE_ORDER_FINISHED.equals(eventType) ? CTResultCode.Outcome.FINISHED : CTResultCode.Outcome.CANCELLED;
+		if (known.getKind() != expectedKind || known.getOutcome() != expectedOutcome)
+		{
+			reportIssue("event " + eventType + " for stop " + stopKey + " not applied: ORDER_RESULT_CODE " + code + " (" + known.getDetail() + ") does not fit the event and the side of the stop");
 			return null;
 		}
-		return code; // a code that is not in the table is applied by the event type
+		return code;
 	}
 
 	private static boolean isCustomerSide(final JsonCTEvent event, final CTDirection direction)
@@ -148,9 +193,25 @@ public class CTEventApplierImpl implements CTEventApplier
 		return side == null || side.equalsIgnoreCase(direction == CTDirection.DELIVERY ? "Z" : "A");
 	}
 
-	private void apply(final String eventType, final String stopKey, final CTStopKey.Parts keyParts, final Timestamp eventAt, final int resultCode)
+	/** The leg of the stop the row is about: at the customer a delivery is delivered / a pickup is picked up, at the depot it is the other way round. */
+	private static CTResultCode.Kind getExpectedKind(final CTDirection direction, final boolean isCustomerSide)
 	{
-		final List<I_M_Delivery_Planning> plannings = planningRepository.getByStopKey(keyParts.getRunDate(), stopKey);
+		final boolean isDeliveryLeg = (direction == CTDirection.DELIVERY) == isCustomerSide;
+		return isDeliveryLeg ? CTResultCode.Kind.DELIVERY : CTResultCode.Kind.PICKUP;
+	}
+
+	private void apply(
+			final String eventType,
+			final String stopKey,
+			final CTStopKey.Parts keyParts,
+			final Timestamp eventAt,
+			final int resultCode,
+			final TreeSet<String> reEnteredOrders)
+	{
+		// the lock of the run is held until the end of the transaction: no send / nightly re-entry of that run overwrites what is decided here
+		final List<I_M_Delivery_Planning> plannings = runLock.readUnderRunLocks(
+				() -> planningRepository.getByStopKey(keyParts.getRunDate(), stopKey),
+				Function.identity());
 		if (plannings.isEmpty())
 		{
 			if (!EVENT_TYPE_ORDER_FINISHED.equals(eventType) && isAlreadyCancelled(keyParts, eventAt, resultCode))
@@ -162,6 +223,7 @@ public class CTEventApplierImpl implements CTEventApplier
 		}
 
 		final ImmutableList.Builder<DeliveryPlanningId> toReEnter = ImmutableList.builder();
+		final TreeSet<String> orders = new TreeSet<>();
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
 			if (planning.getCT_LastEventAt() != null && eventAt.before(planning.getCT_LastEventAt()))
@@ -172,17 +234,28 @@ public class CTEventApplierImpl implements CTEventApplier
 			if (EVENT_TYPE_ORDER_FINISHED.equals(eventType))
 			{
 				applyFinished(planning, eventAt, resultCode);
+				continue;
 			}
-			else if (!(EVENT_TYPE_TOUR_CANCELLED.equals(eventType) && X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status())))
+
+			if (X_M_Delivery_Planning.CT_STATUS_D.equals(planning.getCT_Status()))
 			{
-				applyCancelled(planning, eventAt, resultCode);
-				toReEnter.add(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()));
+				// AC23 / AC37: a delivered stop never re-enters. A tour cancel spares it as a matter of course; a cancel of the stop itself is odd
+				if (EVENT_TYPE_ORDER_CANCELLED.equals(eventType))
+				{
+					reportIssue("event " + eventType + " for stop " + stopKey + " not applied: the stop was reported delivered");
+				}
+				continue;
 			}
+			applyCancelled(planning, eventAt, resultCode);
+			toReEnter.add(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()));
+			orders.add(describeOrder(planning, stopKey, resultCode));
 		}
+
 		final ImmutableList<DeliveryPlanningId> toReEnterIds = toReEnter.build();
 		if (!toReEnterIds.isEmpty())
 		{
-			reEntryService.reset(toReEnterIds, CTReEntryReason.CT_FAILED);
+			reEntryService.reset(toReEnterIds, EVENT_TYPE_TOUR_CANCELLED.equals(eventType) ? CTReEntryReason.CT_CANCELLED : CTReEntryReason.CT_FAILED);
+			reEnteredOrders.addAll(orders);
 		}
 	}
 
@@ -214,12 +287,13 @@ public class CTEventApplierImpl implements CTEventApplier
 	}
 
 	/**
-	 * A cancel re-enters the planning, which clears its stop key: the stop can no longer be found by its key. It is recognised by what the cancel leaves
-	 * behind: the run it left, the event's time and code, and the address of the key.
+	 * A cancel re-enters the planning, which clears its stop key: the stop can no longer be found by its key, and the next send may key the planning
+	 * for another run. It is recognised by what the cancel leaves on the planning and what neither of those clears: the event's time, its code and the
+	 * address of the key.
 	 */
 	private boolean isAlreadyCancelled(final CTStopKey.Parts keyParts, final Timestamp eventAt, final int resultCode)
 	{
-		return planningRepository.getReEnteredByEvent(keyParts.getRunDate(), eventAt, resultCode).stream()
+		return planningRepository.getByLastEvent(eventAt, resultCode).stream()
 				.map(planning -> ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()))
 				.filter(Objects::nonNull)
 				.map(shipmentSchedulePA::getById)
@@ -230,6 +304,16 @@ public class CTEventApplierImpl implements CTEventApplier
 	private int getLocationRepoId(final I_M_ShipmentSchedule schedule)
 	{
 		return scheduleEffectiveBL.getBPartnerLocationId(schedule).getRepoId();
+	}
+
+	/** @return {@code <order no>: <code> <text of the code>}, for the notification of the re-entered orders */
+	private String describeOrder(final I_M_Delivery_Planning planning, final String stopKey, final int resultCode)
+	{
+		final ShipmentScheduleId scheduleId = ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID());
+		final OrderId orderId = scheduleId != null ? OrderId.ofRepoIdOrNull(shipmentSchedulePA.getById(scheduleId).getC_Order_ID()) : null;
+		final String orderNo = orderId != null ? orderDAO.getById(orderId).getDocumentNo() : stopKey;
+		final CTResultCode known = CTResultCode.ofCodeOrNull(resultCode);
+		return orderNo + ": " + resultCode + (known != null ? " " + known.getDetail() : "");
 	}
 
 	private void reportIssue(final String text)

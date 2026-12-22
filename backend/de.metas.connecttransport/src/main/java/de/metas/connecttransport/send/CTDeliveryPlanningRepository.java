@@ -81,16 +81,14 @@ public class CTDeliveryPlanningRepository
 	}
 
 	/**
-	 * @return the plannings that left the run {@code runDate} (stop key cleared, {@code CT_ReEntryFromRunDate} = the run) because of the Connect-Transport
-	 * event at {@code eventAt} with {@code resultCode}: what an applied cancel leaves behind
+	 * @return the plannings whose last applied Connect-Transport event is the one at {@code eventAt} with {@code resultCode}. The re-entry that follows a cancel
+	 * and the next send that keys the planning again leave both fields alone.
 	 */
 	@NonNull
-	public List<I_M_Delivery_Planning> getReEnteredByEvent(@NonNull final LocalDate runDate, @NonNull final Timestamp eventAt, final int resultCode)
+	public List<I_M_Delivery_Planning> getByLastEvent(@NonNull final Timestamp eventAt, final int resultCode)
 	{
 		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey, null)
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_ReEntryFromRunDate, TimeUtil.asTimestamp(runDate))
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_LastEventAt, eventAt)
 				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_ResultCode, resultCode)
 				.orderBy(I_M_Delivery_Planning.COLUMNNAME_M_Delivery_Planning_ID)

@@ -13,7 +13,6 @@ import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.InOrder;
 import org.mockito.Mockito;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -58,9 +57,7 @@ public class CTRestControllerTest
 
 		controller.events(new JsonCTEventsRequest(Arrays.asList(first, second)));
 
-		final InOrder inOrder = Mockito.inOrder(eventApplier);
-		inOrder.verify(eventApplier).apply(first);
-		inOrder.verify(eventApplier).apply(second);
+		verify(eventApplier).applyAll(Arrays.asList(first, second));
 	}
 
 	@Test
@@ -82,16 +79,14 @@ public class CTRestControllerTest
 	}
 
 	@Test
-	public void events_aFailingEvent_isNotAcknowledged_andTheNextOnesAreNotApplied()
+	public void events_aFailingBatch_isNotAcknowledged()
 	{
 		final JsonCTEvent first = JsonCTEvent.builder().eventType("order_finished").orderKey("k1").eventTimestamp(1L).build();
 		final JsonCTEvent second = JsonCTEvent.builder().eventType("order_cancelled").orderKey("k2").eventTimestamp(2L).build();
-		Mockito.doThrow(new IllegalStateException("boom")).when(eventApplier).apply(first);
+		Mockito.doThrow(new IllegalStateException("boom")).when(eventApplier).applyAll(Arrays.asList(first, second));
 
 		assertThatThrownBy(() -> controller.events(new JsonCTEventsRequest(Arrays.asList(first, second))))
 				.isInstanceOf(IllegalStateException.class);
-
-		verify(eventApplier, never()).apply(second);
 	}
 
 	@Test

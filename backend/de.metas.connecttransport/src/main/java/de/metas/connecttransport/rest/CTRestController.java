@@ -42,7 +42,7 @@ public class CTRestController
 	public void events(@RequestBody @NonNull final JsonCTEventsRequest request)
 	{
 		final CTEventApplier applier = eventApplier.orElseThrow(() -> notImplemented("events"));
-		request.getEvents().forEach(applier::apply);
+		applier.applyAll(request.getEvents());
 	}
 
 	@PostMapping("/pod")
