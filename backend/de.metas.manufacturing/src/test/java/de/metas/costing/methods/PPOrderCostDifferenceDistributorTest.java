@@ -66,6 +66,7 @@ import org.compiere.model.I_C_UOM;
 import org.compiere.model.I_M_CostElement;
 import org.compiere.util.Env;
 import org.eevolution.api.CostCollectorType;
+import org.eevolution.api.IPPCostCollectorBL;
 import org.eevolution.api.IPPOrderCostBL;
 import org.eevolution.api.PPOrderCost;
 import org.eevolution.api.PPOrderCosts;
@@ -75,9 +76,11 @@ import org.eevolution.api.impl.MockedProductCostingBL;
 import org.eevolution.model.I_PP_Cost_Collector;
 import org.eevolution.model.I_PP_Order;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.Mockito;
 
 import java.math.BigDecimal;
 import java.util.Map;
@@ -105,6 +108,7 @@ public class PPOrderCostDifferenceDistributorTest
 	private final ClientId orderClientId = ClientId.ofRepoId(1);
 	private final OrgId orderOrgId = OrgId.ofRepoId(0);
 	private ProductId finishedGoodId;
+	private IPPOrderCostBL ppOrderCostBL;
 
 	@BeforeEach
 	public void beforeEach()
@@ -112,6 +116,7 @@ public class PPOrderCostDifferenceDistributorTest
 		AdempiereTestHelper.get().init();
 		Env.setClientId(Env.getCtx(), orderClientId);
 		Env.setOrgId(Env.getCtx(), orderOrgId);
+		ppOrderCostBL = Services.get(IPPOrderCostBL.class);
 
 		uomEach = BusinessTestHelper.createUomEach();
 		uomEachId = UomId.ofRepoId(uomEach.getC_UOM_ID());
@@ -342,6 +347,121 @@ public class PPOrderCostDifferenceDistributorTest
 				.create()
 				.count())
 				.isZero();
+	}
+
+	@Nested
+	class CreateDistributionIfResidual
+	{
+		/**
+		 * The main product's cost remainder is 0 (post-calculation amount 60 = accumulated amount 60) while the co-product's is 15
+		 * (post-calculation amount 40, accumulated amount 25): the distribution must still be created.
+		 */
+		@Test
+		public void createsTheCollector_whenOnlyTheCoProductHasACostRemainder()
+		{
+			final IPPCostCollectorBL costCollectorsService = Mockito.mock(IPPCostCollectorBL.class);
+			Services.registerService(IPPCostCollectorBL.class, costCollectorsService);
+			final I_M_CostElement materialCostElement = givenMaterialCostElement(CostingMethod.AveragePO);
+			final PPOrderCostDifferenceDistributor distributor = givenDistributor(CostingMethod.AveragePO, CostingMethod.AveragePO);
+			final I_PP_Order ppOrder = ppOrder();
+			final PPOrderId ppOrderId = PPOrderId.ofRepoId(ppOrder.getPP_Order_ID());
+			givenOrderCosts(ppOrderId, materialCostElement, "60", "60", "40", "25");
+
+			final boolean created = distributor.createDistributionIfResidual(ppOrderId);
+
+			assertThat(created).isTrue();
+			Mockito.verify(costCollectorsService).createCostDifferenceDistribution(Mockito.any(), Mockito.any());
+		}
+
+		/** Nothing to distribute: both the main product's and the co-product's cost remainder are 0. */
+		@Test
+		public void createsNothing_whenNeitherMainNorCoProductHasACostRemainder()
+		{
+			final IPPCostCollectorBL costCollectorsService = Mockito.mock(IPPCostCollectorBL.class);
+			Services.registerService(IPPCostCollectorBL.class, costCollectorsService);
+			final I_M_CostElement materialCostElement = givenMaterialCostElement(CostingMethod.AveragePO);
+			final PPOrderCostDifferenceDistributor distributor = givenDistributor(CostingMethod.AveragePO, CostingMethod.AveragePO);
+			final I_PP_Order ppOrder = ppOrder();
+			final PPOrderId ppOrderId = PPOrderId.ofRepoId(ppOrder.getPP_Order_ID());
+			givenOrderCosts(ppOrderId, materialCostElement, "60", "60", "40", "40");
+
+			final boolean created = distributor.createDistributionIfResidual(ppOrderId);
+
+			assertThat(created).isFalse();
+			Mockito.verifyNoInteractions(costCollectorsService);
+		}
+	}
+
+	private I_M_CostElement givenMaterialCostElement(@NonNull final CostingMethod costingMethod)
+	{
+		final I_M_CostElement materialCostElement = InterfaceWrapperHelper.newInstanceOutOfTrx(I_M_CostElement.class);
+		materialCostElement.setAD_Org_ID(OrgId.ANY.getRepoId());
+		materialCostElement.setName("Material " + costingMethod);
+		materialCostElement.setCostElementType(CostElementType.Material.getCode());
+		materialCostElement.setCostingMethod(costingMethod.getCode());
+		materialCostElement.setIsCalculated(false);
+		InterfaceWrapperHelper.saveRecord(materialCostElement);
+		return materialCostElement;
+	}
+
+	/**
+	 * Rows of an order whose raw material issue accumulated 100: a main-product row and a co-product row, each with the given post-calculation
+	 * amount and accumulated amount in the accounting schema's currency (cost remainder = post-calculation amount - accumulated amount).
+	 */
+	private void givenOrderCosts(
+			@NonNull final PPOrderId ppOrderId,
+			@NonNull final I_M_CostElement materialCostElement,
+			@NonNull final String mainPostCalculationAmt,
+			@NonNull final String mainAccumulatedAmt,
+			@NonNull final String coProductPostCalculationAmt,
+			@NonNull final String coProductAccumulatedAmt)
+	{
+		// looked up here, not in a field: the DAO is the one registered by givenDistributor, and registering replaces it only while nothing has used it yet
+		final AcctSchemaId orderAcctSchemaId = Services.get(IAcctSchemaDAO.class).getByClientAndOrg(orderClientId, orderOrgId).getId();
+		final CostElementId costElementId = CostElementId.ofRepoId(materialCostElement.getM_CostElement_ID());
+		final ProductId componentProductId = BusinessTestHelper.createProductId("component", uomEach);
+		final ProductId coProductId = BusinessTestHelper.createProductId("co-product", uomEach);
+
+		final ImmutableList.Builder<PPOrderCost> costs = ImmutableList.builder();
+		costs.add(orderCost(PPOrderCostTrxType.MaterialIssue, componentProductId, orderAcctSchemaId, costElementId, "100", "100"));
+		costs.add(orderCost(PPOrderCostTrxType.MainProduct, finishedGoodId, orderAcctSchemaId, costElementId, mainPostCalculationAmt, mainAccumulatedAmt));
+		costs.add(orderCost(PPOrderCostTrxType.CoProduct, coProductId, orderAcctSchemaId, costElementId, coProductPostCalculationAmt, coProductAccumulatedAmt));
+
+		ppOrderCostBL.save(PPOrderCosts.builder()
+				.orderId(ppOrderId)
+				.costs(costs.build())
+				.build());
+	}
+
+	private PPOrderCost orderCost(
+			@NonNull final PPOrderCostTrxType trxType,
+			@NonNull final ProductId productId,
+			@NonNull final AcctSchemaId orderAcctSchemaId,
+			@NonNull final CostElementId costElementId,
+			@NonNull final String postCalculationAmt,
+			@NonNull final String accumulatedAmt)
+	{
+		return PPOrderCost.builder()
+				.trxType(trxType)
+				.costSegmentAndElement(CostSegmentAndElement.builder()
+						.costingLevel(CostingLevel.Client)
+						.acctSchemaId(orderAcctSchemaId)
+						.costTypeId(CostTypeId.ofRepoId(1))
+						.clientId(orderClientId)
+						.orgId(orderOrgId)
+						.productId(productId)
+						.attributeSetInstanceId(AttributeSetInstanceId.NONE)
+						.costElementId(costElementId)
+						.build())
+				.price(CostPrice.builder()
+						.ownCostPrice(CostAmount.zero(currencyId))
+						.componentsCostPrice(CostAmount.zero(currencyId))
+						.uomId(uomEachId)
+						.build())
+				.accumulatedQty(Quantity.zero(uomEach))
+				.accumulatedAmount(CostAmount.of(new BigDecimal(accumulatedAmt), currencyId))
+				.postCalculationAmount(CostAmount.of(new BigDecimal(postCalculationAmt), currencyId))
+				.build();
 	}
 
 	/** Standard costing accumulates nothing, so the order's rows exist (created when the order is posted) but carry a zero residual. */

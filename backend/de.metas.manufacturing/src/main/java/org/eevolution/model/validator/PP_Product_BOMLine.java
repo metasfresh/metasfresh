@@ -27,16 +27,17 @@ import de.metas.material.planning.pporder.LiberoException;
 import de.metas.product.ProductId;
 import de.metas.util.Check;
 import de.metas.util.Services;
+import lombok.NonNull;
 import org.adempiere.ad.callout.spi.IProgramaticCalloutProvider;
 import org.adempiere.ad.modelvalidator.annotations.Init;
 import org.adempiere.ad.modelvalidator.annotations.ModelChange;
 import org.adempiere.ad.modelvalidator.annotations.Validator;
 import org.compiere.model.ModelValidator;
+import org.eevolution.api.BOMComponentIssueMethod;
 import org.eevolution.api.BOMComponentType;
 import org.eevolution.api.IProductBOMBL;
 import org.eevolution.api.IProductBOMDAO;
 import org.eevolution.api.impl.ProductBOMDAO;
-import org.eevolution.model.I_PP_Order_BOMLine;
 import org.eevolution.model.I_PP_Product_BOMLine;
 
 import java.util.List;
@@ -45,6 +46,8 @@ import java.util.List;
 public class PP_Product_BOMLine
 {
 	static final AdMessageKey MSG_CoProductQtyMustBeNegative = AdMessageKey.of("org.eevolution.model.validator.PP_Product_BOMLine.CoProductQtyMustBeNegative");
+
+	@NonNull private final IProductBOMBL productBOMBL = Services.get(IProductBOMBL.class);
 
 	@Init
 	public void init()
@@ -68,6 +71,20 @@ public class PP_Product_BOMLine
 
 	}
 
+	/**
+	 * Refuses an issue method that does not suit the component type, judged on the values after the save,
+	 * so changing both columns in one save to a suitable pair passes.
+	 * Checked only when one of the two columns changes, so lines that were saved before this check stay editable in their other columns.
+	 * A BOM copy is not checked: it takes the values of the original lines as they are.
+	 */
+	@ModelChange(timings = { ModelValidator.TYPE_BEFORE_NEW, ModelValidator.TYPE_BEFORE_CHANGE },
+			ifColumnsChanged = { I_PP_Product_BOMLine.COLUMNNAME_IssueMethod, I_PP_Product_BOMLine.COLUMNNAME_ComponentType },
+			skipIfCopying = true)
+	public void checkIssueMethodAllowedForComponentType(final I_PP_Product_BOMLine bomLine)
+	{
+		BOMComponentIssueMethod.assertAllowedForComponentType(bomLine.getIssueMethod(), bomLine.getComponentType());
+	}
+
 	private void validate(final I_PP_Product_BOMLine bomLine)
 	{
 		final BOMComponentType componentType = BOMComponentType.ofCode(bomLine.getComponentType());
@@ -75,7 +92,7 @@ public class PP_Product_BOMLine
 		//
 		// For Co-Products, Qty must be negative (zero is refused too):
 		if (componentType.isCoProduct()
-				&& Services.get(IProductBOMBL.class).getQtyExcludingScrap(bomLine).signum() >= 0)
+				&& productBOMBL.getQtyExcludingScrap(bomLine).signum() >= 0)
 		{
 			throw new LiberoException(MSG_CoProductQtyMustBeNegative);
 		}
@@ -85,7 +102,7 @@ public class PP_Product_BOMLine
 			throw new LiberoException("@MandatoryVariant@");
 		}
 
-		final boolean valid = Services.get(IProductBOMBL.class).isValidVariantGroup(bomLine);
+		final boolean valid = productBOMBL.isValidVariantGroup(bomLine);
 		if (!valid)
 		{
 			throw new LiberoException("@NoSuchVariantGroup@");
@@ -94,18 +111,22 @@ public class PP_Product_BOMLine
 		ProductBOMDAO.extractIssuingToleranceSpec(bomLine);
 	}
 
-	@ModelChange(timings = { ModelValidator.TYPE_AFTER_CHANGE }, ifColumnsChanged = I_PP_Order_BOMLine.COLUMNNAME_VariantGroup)
+	/**
+	 * After the variant group of a main line (component or packing) changed, moves the variant lines
+	 * whose group no longer has a main line to the main line's new group.
+	 */
+	@ModelChange(timings = { ModelValidator.TYPE_AFTER_CHANGE }, ifColumnsChanged = I_PP_Product_BOMLine.COLUMNNAME_VariantGroup)
 	public void setVariantGroupToVA(final I_PP_Product_BOMLine bomLine)
 	{
 		final BOMComponentType currentComponentType = BOMComponentType.ofCode(bomLine.getComponentType());
-		if (currentComponentType.isComponent())
+		if (currentComponentType.isComponentOrPacking())
 		{
 			final IProductBOMDAO bomDAO = Services.get(IProductBOMDAO.class);
 			final List<I_PP_Product_BOMLine> bomLines = bomDAO.retrieveLines(bomLine.getPP_Product_BOM());
 			for (I_PP_Product_BOMLine bl : bomLines)
 			{
 				final BOMComponentType componentType = BOMComponentType.ofCode(bl.getComponentType());
-				if (componentType.isVariant() && noAccordinglyVariantGroup(bl))
+				if (componentType.isVariant() && !productBOMBL.isValidVariantGroup(bl))
 				{
 					bl.setVariantGroup(bomLine.getVariantGroup());
 					bomDAO.save(bl);
@@ -114,26 +135,10 @@ public class PP_Product_BOMLine
 		}
 	}
 
-	private boolean noAccordinglyVariantGroup(final I_PP_Product_BOMLine bomLine)
-	{
-		final IProductBOMDAO bomDAO = Services.get(IProductBOMDAO.class);
-		final List<I_PP_Product_BOMLine> bomLines = bomDAO.retrieveLines(bomLine.getPP_Product_BOM());
-		for (I_PP_Product_BOMLine bl : bomLines)
-		{
-			final BOMComponentType componentType = BOMComponentType.ofCode(bl.getComponentType());
-			if (componentType.isComponent() && bomLine.getVariantGroup().equals(bl.getVariantGroup()))
-			{
-				return false;
-			}
-		}
-
-		return true;
-	}
-
 	@ModelChange(timings = { ModelValidator.TYPE_AFTER_NEW, ModelValidator.TYPE_AFTER_CHANGE }, skipIfCopying = true)
 	public void checkingBOMCycle(final I_PP_Product_BOMLine bomLine)
 	{
 		final ProductId productId = ProductId.ofRepoId(bomLine.getM_Product_ID());
-		Services.get(IProductBOMBL.class).checkCycles(productId);
+		productBOMBL.checkCycles(productId);
 	}
 }

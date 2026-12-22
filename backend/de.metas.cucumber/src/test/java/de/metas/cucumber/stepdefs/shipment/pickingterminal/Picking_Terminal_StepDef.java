@@ -25,6 +25,8 @@ package de.metas.cucumber.stepdefs.shipment.pickingterminal;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.hu.M_HU_StepDefData;
+import de.metas.cucumber.stepdefs.pporder.PP_Order_BOMLine_StepDefData;
+import de.metas.cucumber.stepdefs.pporder.PP_Order_StepDefData;
 import de.metas.cucumber.stepdefs.shipmentschedule.M_ShipmentSchedule_StepDefData;
 import de.metas.cucumber.stepdefs.shipmentschedule.ShipmentScheduleRecomputeRaceHarness;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
@@ -33,8 +35,11 @@ import de.metas.handlingunits.inventory.InventoryService;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_M_Picking_Candidate;
 import de.metas.handlingunits.model.I_M_ShipmentSchedule_QtyPicked;
+import de.metas.handlingunits.picking.PackToSpec;
+import de.metas.handlingunits.picking.PickFrom;
 import de.metas.handlingunits.picking.PickingCandidate;
 import de.metas.handlingunits.picking.PickingCandidateId;
+import de.metas.handlingunits.picking.PickingCandidateIssueToBOMLine;
 import de.metas.handlingunits.picking.PickingCandidateRepository;
 import de.metas.handlingunits.picking.PickingCandidateService;
 import de.metas.handlingunits.picking.PickingCandidateStatus;
@@ -42,6 +47,8 @@ import de.metas.handlingunits.picking.candidate.commands.ProcessPickingCandidate
 import de.metas.handlingunits.picking.candidate.commands.ProcessPickingCandidatesRequest;
 import de.metas.handlingunits.picking.slot.IHUPickingSlotBL;
 import de.metas.inout.ShipmentScheduleId;
+import de.metas.product.ProductId;
+import de.metas.uom.IUOMDAO;
 import de.metas.uom.UomId;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
@@ -51,6 +58,10 @@ import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.SpringContextHolder;
+import org.eevolution.api.PPOrderBOMLineId;
+import org.eevolution.api.PPOrderId;
+import org.eevolution.model.I_PP_Order;
+import org.eevolution.model.I_PP_Order_BOMLine;
 import com.google.common.collect.ImmutableSet;
 
 import java.math.BigDecimal;
@@ -71,7 +82,10 @@ public class Picking_Terminal_StepDef
 	private final M_ShipmentSchedule_StepDefData shipmentScheduleTable;
 	private final M_HU_StepDefData huTable;
 	private final ShipmentScheduleRecomputeRaceHarness recomputeRaceHarness;
+	private final PP_Order_StepDefData ppOrderTable;
+	private final PP_Order_BOMLine_StepDefData ppOrderBOMLineTable;
 
+	private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	private final PickingCandidateRepository pickingCandidateRepository = SpringContextHolder.instance.getBean(PickingCandidateRepository.class);
 	private final PickingCandidateService pickingCandidateService = SpringContextHolder.instance.getBean(PickingCandidateService.class);
 	private final IHUPickingSlotBL huPickingSlotBL = Services.get(IHUPickingSlotBL.class);
@@ -81,11 +95,15 @@ public class Picking_Terminal_StepDef
 	public Picking_Terminal_StepDef(
 			@NonNull final M_ShipmentSchedule_StepDefData shipmentScheduleTable,
 			@NonNull final M_HU_StepDefData huTable,
-			@NonNull final ShipmentScheduleRecomputeRaceHarness recomputeRaceHarness)
+			@NonNull final ShipmentScheduleRecomputeRaceHarness recomputeRaceHarness,
+			@NonNull final PP_Order_StepDefData ppOrderTable,
+			@NonNull final PP_Order_BOMLine_StepDefData ppOrderBOMLineTable)
 	{
 		this.shipmentScheduleTable = shipmentScheduleTable;
 		this.huTable = huTable;
 		this.recomputeRaceHarness = recomputeRaceHarness;
+		this.ppOrderTable = ppOrderTable;
+		this.ppOrderBOMLineTable = ppOrderBOMLineTable;
 	}
 
 	@And("the following qty is picked")
@@ -175,6 +193,59 @@ public class Picking_Terminal_StepDef
 				.build();
 
 		processPickingCandidatesCommand.execute();
+	}
+
+	/**
+	 * Creates a picking candidate that picks from the given <b>picking order</b> (a manufacturing order that is produced while picking) and processes it with the real
+	 * {@link ProcessPickingCandidatesCommand}: the HU is issued to the BOM line, the picked quantity of the finished good is received (virtual HU) and the order is closed,
+	 * all in one transaction.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns <b>M_ShipmentSchedule_ID</b> — (required, identifier-ref) the shipment schedule of the finished good<br>
+	 * <b>PP_Order_ID</b> — (required, identifier-ref) the picking order<br>
+	 * <b>PP_Order_BOMLine_ID</b> — (required, identifier-ref) the BOM line the raw material is issued to<br>
+	 * <b>M_HU_ID</b> — (required, identifier-ref) the HU the raw material is issued from<br>
+	 * <b>QtyPicked</b> — (required) quantity of the finished good and its UOM (X12DE355), e.g. {@code 3 PCE}<br>
+	 * <b>QtyToIssue</b> — (required) quantity of the raw material and its UOM (X12DE355), e.g. {@code 90 KGM}<br>
+	 * @cucumber.depends StepDefData: M_ShipmentSchedule_StepDefData, M_HU_StepDefData, PP_Order_StepDefData, PP_Order_BOMLine_StepDefData
+	 * @cucumber.example <pre>
+	 * And the following qty is picked from the picking order
+	 *   | M_ShipmentSchedule_ID | PP_Order_ID | PP_Order_BOMLine_ID | M_HU_ID | QtyPicked | QtyToIssue |
+	 *   | sched1                | ppOrder     | inputBomLine        | inputHU | 3 PCE     | 90 KGM     |
+	 * </pre>
+	 */
+	@And("the following qty is picked from the picking order")
+	public void pick_from_picking_order(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(row -> {
+			final I_M_ShipmentSchedule shipmentSchedule = row.getAsIdentifier(I_M_ShipmentSchedule.COLUMNNAME_M_ShipmentSchedule_ID).lookupNotNullIn(shipmentScheduleTable);
+			final I_PP_Order pickingOrder = row.getAsIdentifier(I_PP_Order.COLUMNNAME_PP_Order_ID).lookupNotNullIn(ppOrderTable);
+			final I_PP_Order_BOMLine bomLine = row.getAsIdentifier(I_PP_Order_BOMLine.COLUMNNAME_PP_Order_BOMLine_ID).lookupNotNullIn(ppOrderBOMLineTable);
+			final I_M_HU hu = row.getAsIdentifier(I_M_HU.COLUMNNAME_M_HU_ID).lookupNotNullIn(huTable);
+
+			final PickingCandidate pickingCandidate = PickingCandidate.builder()
+					.shipmentScheduleId(ShipmentScheduleId.ofRepoId(shipmentSchedule.getM_ShipmentSchedule_ID()))
+					.pickFrom(PickFrom.ofPickingOrderId(PPOrderId.ofRepoId(pickingOrder.getPP_Order_ID())))
+					.qtyPicked(row.getAsQuantity("QtyPicked", null, uomDAO::getByX12DE355))
+					.packToSpec(PackToSpec.VIRTUAL)
+					.issueToPickingOrder(PickingCandidateIssueToBOMLine.builder()
+							.issueToOrderBOMLineId(PPOrderBOMLineId.ofRepoId(bomLine.getPP_Order_BOMLine_ID()))
+							.issueFromHUId(HuId.ofRepoId(hu.getM_HU_ID()))
+							.productId(ProductId.ofRepoId(bomLine.getM_Product_ID()))
+							.qtyToIssue(row.getAsQuantity("QtyToIssue", null, uomDAO::getByX12DE355))
+							.build())
+					.build();
+			pickingCandidateRepository.save(pickingCandidate);
+
+			ProcessPickingCandidatesCommand.builder()
+					.pickingCandidateRepository(pickingCandidateRepository)
+					.inventoryService(inventoryService)
+					.request(ProcessPickingCandidatesRequest.builder()
+							.pickingCandidateId(pickingCandidate.getId())
+							.build())
+					.build()
+					.execute();
+		});
 	}
 
 	/**

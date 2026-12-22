@@ -20,6 +20,7 @@ import { QTY_NOT_FOUND_REASON_NOT_FOUND } from "../../utils/screens/picking/GetQ
  * - TC2: drafted job over a partially-delivered schedule (qty still open)                    => STAYS listed.
  * - TC3: the "new orders" path (no drafted job): fully-picked + completed order              => NOT listed (unregressed).
  * - TC4: drafted job over two schedules, one delivered + one still to pick                   => STAYS listed.
+ * - TC5: as TC1, but the picker who started the job logged out (the job is now unassigned) => NOT listed for another picker.
  *
  * How the "drafted job over delivered schedules" state is reached (the way it arises in real life):
  *  1. start the picking job in the mobile UI and pick (the job stays Drafted: it is never completed),
@@ -34,7 +35,7 @@ import { QTY_NOT_FOUND_REASON_NOT_FOUND } from "../../utils/screens/picking/GetQ
 // Processed/QtyToDeliver flip is asynchronous (shipment schedule recompute), so one early look proves nothing.
 const LAUNCHER_SETTLE_ATTEMPTS = 6;
 
-const createMasterdata = async ({ twoLines = true, createShipmentPolicy = 'NO' } = {}) => {
+const createMasterdata = async ({ twoLines = true, createShipmentPolicy = 'NO', secondPicker = false } = {}) => {
     const lines = [{ product: 'P1', qty: 12, piItemProduct: 'TU1' }];
     if (twoLines) {
         lines.push({ product: 'P2', qty: 12, piItemProduct: 'TU2' });
@@ -43,7 +44,9 @@ const createMasterdata = async ({ twoLines = true, createShipmentPolicy = 'NO' }
     return await Backend.createMasterdata({
         language: 'en_US',
         request: {
-            login: { user: { language: 'en_US' } },
+            login: secondPicker
+                ? { user: { language: 'en_US' }, picker2: { language: 'en_US' } }
+                : { user: { language: 'en_US' } },
             mobileConfig: {
                 picking: {
                     aggregationType: "sales_order",
@@ -277,4 +280,47 @@ test('TC4: drafted picking job over two schedules, one delivered and one still t
     await deliverPickedQtyBackOffice({ masterdata, pickingJobId, expectedPickedP1: '12 PCE', expectP2NothingPicked: true });
 
     await expectOrderInLauncher({ documentNo, salesOrderId });
+});
+
+// noinspection JSUnusedLocalSymbols
+test('TC5: unassigned drafted job (picker logged out) over a delivered order must NOT appear in another picker\'s launcher', async ({ page }) => {
+    // === ALLURE METADATA ===
+    allure.epic('E0105: Picking');
+    allure.tag('F00230: MobileUI Picking');
+    allure.tag('F00230');
+    allure.tag('TC5');
+    allure.story('Picking launcher - unassigned drafted job over a delivered order stays out of the launcher after logout');
+    allure.severity('critical');
+
+    const masterdata = await createMasterdata({ twoLines: true, secondPicker: true });
+
+    // Picker A picks both lines completely, never completes the job.
+    const { pickingJobId, documentNo } = await startJobAndPick({ masterdata, pickP1: true, pickP2: true });
+
+    // The order is delivered through "Generate shipments"; the job stays Drafted.
+    await deliverPickedQtyBackOffice({ masterdata, pickingJobId, expectedPickedP1: '12 PCE', expectedPickedP2: '12 PCE' });
+
+    // Picker A logs out: this clears the picker of the drafted job, which makes it visible to every picker.
+    await test.step('Picker A logs out', async () => {
+        await PickingJobsListScreen.goBack();
+        await ApplicationsListScreen.logout();
+    });
+
+    // Logout errors are swallowed by the app, so prove the job really lost its picker (and is still Drafted).
+    await Backend.expect({
+        title: 'after logout the job is still Drafted and has no picker',
+        pickings: { [pickingJobId]: { docStatus: 'Drafted', pickerAssigned: false } },
+    });
+
+    // Picker B opens the launcher: nothing is left to pick, so the order must not be offered.
+    await LoginScreen.login(masterdata.login.picker2);
+    await ApplicationsListScreen.expectVisible();
+    await openPickingLauncherFor(documentNo);
+    await expectOrderNotInLauncher({ documentNo });
+
+    // The job is hidden, not voided, and not re-assigned.
+    await Backend.expect({
+        title: 'the job is hidden from picker B, not voided and not re-assigned',
+        pickings: { [pickingJobId]: { docStatus: 'Drafted', pickerAssigned: false } },
+    });
 });

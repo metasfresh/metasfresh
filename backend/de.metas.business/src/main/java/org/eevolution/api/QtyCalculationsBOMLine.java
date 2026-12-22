@@ -22,7 +22,6 @@
 
 package org.eevolution.api;
 
-import com.google.common.annotations.VisibleForTesting;
 import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.uom.IUOMConversionBL;
@@ -161,7 +160,6 @@ public final class QtyCalculationsBOMLine
 		return ProductBOMQtys.computeQtyWithScrap(qtyRequired, scrap);
 	}
 
-	@VisibleForTesting
 	public Quantity getQtyRequiredForOneFinishedGood()
 	{
 		if (qtyPercentage)

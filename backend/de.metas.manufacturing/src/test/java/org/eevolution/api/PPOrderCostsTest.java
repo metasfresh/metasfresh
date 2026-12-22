@@ -807,7 +807,7 @@ public class PPOrderCostsTest
 	}
 
 	@Test
-	public void getResidualCost_isIssuedMinusReceived()
+	public void mainProductResidualCost_isIssuedMinusReceived()
 	{
 		final PPOrderCosts orderCosts = PPOrderCosts.builder()
 				.orderId(ppOrderId)
@@ -818,12 +818,13 @@ public class PPOrderCostsTest
 		orderCosts.updatePostCalculationAmounts(costingPrecision);
 
 		// 340 issued - 300 received
-		assertThat(orderCosts.getResidualCost(acctSchemaId, costElementId))
+		assertThat(orderCosts.getMainProductCost(acctSchemaId, costElementId).get().getResidualCost())
 				.isEqualTo(CostAmount.of(40, currencyId));
+		assertThat(orderCosts.hasAnyResidualCost(acctSchemaId, costElementId)).isTrue();
 	}
 
 	@Test
-	public void getResidualCost_isNullWhenThereIsNoMainProductRowForThatSchemaAndElement()
+	public void hasAnyResidualCost_isFalseWhenThereIsNoRowForThatSchemaAndElement()
 	{
 		final PPOrderCosts orderCosts = PPOrderCosts.builder()
 				.orderId(ppOrderId)
@@ -831,8 +832,8 @@ public class PPOrderCostsTest
 				.cost(materialIssueCost(productId2, "34", "-10", "340"))
 				.build();
 
-		assertThat(orderCosts.getResidualCost(AcctSchemaId.ofRepoId(2), costElementId)).isNull();
-		assertThat(orderCosts.getResidualCost(acctSchemaId, CostElementId.ofRepoId(2))).isNull();
+		assertThat(orderCosts.hasAnyResidualCost(AcctSchemaId.ofRepoId(2), costElementId)).isFalse();
+		assertThat(orderCosts.hasAnyResidualCost(acctSchemaId, CostElementId.ofRepoId(2))).isFalse();
 	}
 
 	/**

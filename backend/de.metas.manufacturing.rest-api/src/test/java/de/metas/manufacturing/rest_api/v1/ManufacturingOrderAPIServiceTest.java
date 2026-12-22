@@ -61,6 +61,7 @@ import de.metas.handlingunits.model.I_PP_Order_BOMLine;
 import de.metas.handlingunits.model.X_M_HU;
 import de.metas.handlingunits.model.X_M_HU_PI_Version;
 import de.metas.handlingunits.pporder.api.IHUPPCostCollectorBL;
+import de.metas.handlingunits.pporder.api.impl.ReceiveAsIssuedCoProductReceiver;
 import de.metas.handlingunits.reservation.HUReservationRepository;
 import de.metas.handlingunits.reservation.HUReservationService;
 import de.metas.handlingunits.storage.IHUStorage;
@@ -547,6 +548,7 @@ public class ManufacturingOrderAPIServiceTest
 		public void beforeEach()
 		{
 			huTestHelper = HUTestHelper.newInstanceOutOfTrx();
+			ReceiveAsIssuedCoProductReceiver.newInstanceForUnitTesting(); // registers the bean the issue processor uses
 			uomEach = huTestHelper.uomEach;
 
 			plantId = createPlant("plant");
