@@ -235,6 +235,15 @@ public class HUQRCodesRepository
 				.map(HUQRCodesRepository::toHUQRCode);
 	}
 
+	public List<HUQRCode> getQRCodesByHuId(@NonNull final HuId huId)
+	{
+		return queryByHuId(huId)
+				.create()
+				.stream()
+				.map(HUQRCodesRepository::toHUQRCode)
+				.collect(ImmutableList.toImmutableList());
+	}
+
 	/**
 	 * Same as {@link #getFirstQRCodeByHuId(HuId)}, but also considers {@code M_HU_QRCode_Assignment} rows with {@code IsActive='N'},
 	 * i.e. it still finds the QR code of an HU whose assignments were deactivated because the HU was destroyed.
@@ -245,15 +254,6 @@ public class HUQRCodesRepository
 				.create()
 				.firstOptional(I_M_HU_QRCode.class)
 				.map(HUQRCodesRepository::toHUQRCode);
-	}
-
-	public List<HUQRCode> getQRCodesByHuId(@NonNull final HuId huId)
-	{
-		return queryByHuId(huId)
-				.create()
-				.stream()
-				.map(HUQRCodesRepository::toHUQRCode)
-				.collect(ImmutableList.toImmutableList());
 	}
 
 	public Optional<HUQRCode> getSingleQRCodeByHuIdOrEmpty(@NonNull final HuId huId)
