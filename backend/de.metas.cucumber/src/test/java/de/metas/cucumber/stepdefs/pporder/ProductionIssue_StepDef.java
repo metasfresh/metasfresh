@@ -24,9 +24,11 @@ package de.metas.cucumber.stepdefs.pporder;
 
 import de.metas.cucumber.stepdefs.hu.M_HU_StepDefData;
 import de.metas.handlingunits.HuId;
+import de.metas.handlingunits.allocation.transfer.HUTransformService;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.pporder.api.HUPPOrderIssueProducer;
 import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
+import de.metas.product.ProductId;
 import de.metas.quantity.Quantity;
 import de.metas.uom.IUOMDAO;
 import de.metas.uom.X12DE355;
@@ -34,6 +36,7 @@ import de.metas.util.Services;
 import io.cucumber.java.en.And;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
 
 import org.eevolution.api.PPOrderId;
@@ -116,6 +119,38 @@ public class ProductionIssue_StepDef
 	{
 		final Quantity qtyToIssue = Quantity.of(new BigDecimal(qty), uomDAO.getByX12DE355(X12DE355.ofCode(uomCode)));
 		issueToBOMLine(huIdentifier, bomLineIdentifier, qtyToIssue);
+	}
+
+	/**
+	 * Issues the given quantity as the mobile manufacturing app does it ({@code PPOrderIssueScheduleService#issue}): the quantity is split off to a new CU, which is then issued whole.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And 2 PCE are split off the handling unit identified by wheelHU1 and issued to PP_Order_BOMLine wheelBomLine
+	 * </pre>
+	 */
+	@And("^(\\S+) (\\S+) are split off the handling unit identified by (\\S+) and issued to PP_Order_BOMLine (\\S+)$")
+	public void split_off_and_issue_to_bom_line(
+			@NonNull final String qty,
+			@NonNull final String uomCode,
+			@NonNull final String huIdentifier,
+			@NonNull final String bomLineIdentifier)
+	{
+		final Quantity qtyToIssue = Quantity.of(new BigDecimal(qty), uomDAO.getByX12DE355(X12DE355.ofCode(uomCode)));
+		final I_M_HU hu = huTable.get(huIdentifier);
+		final I_PP_Order_BOMLine bomLine = ppOrderBOMLineTable.get(bomLineIdentifier);
+
+		Services.get(ITrxManager.class).runInThreadInheritedTrx(() -> huPPOrderBL.createIssueProducer(PPOrderId.ofRepoId(bomLine.getPP_Order_ID()))
+				.fixedQtyToIssue(qtyToIssue)
+				.processCandidates(HUPPOrderIssueProducer.ProcessIssueCandidatesPolicy.ALWAYS)
+				.createIssues(HUTransformService.newInstance()
+						.husToNewCUs(HUTransformService.HUsToNewCUsRequest.builder()
+								.sourceHU(hu)
+								.productId(ProductId.ofRepoId(bomLine.getM_Product_ID()))
+								.qtyCU(qtyToIssue)
+								.build())
+						.getNewCUs()));
 	}
 
 	/** @param qtyToIssue the quantity to issue; {@code null} issues the whole HU */

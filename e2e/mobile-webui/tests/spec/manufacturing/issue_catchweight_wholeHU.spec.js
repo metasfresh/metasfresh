@@ -26,7 +26,7 @@ const HU_C_WEIGHT_LEFT = '34.500';
 // whole while HU_C - which holds two pieces - can only give up part of itself
 const LINE_DEMAND_KG = (HU_A_PIECES + HU_B_PIECES + 1) * NOMINAL_KG_PER_PIECE;
 
-const createMasterdata = async () => {
+const createMasterdata = async ({ productWeightKg } = {}) => {
     return await Backend.createMasterdata({
         language: "en_US",
         request: {
@@ -35,6 +35,7 @@ const createMasterdata = async () => {
             warehouses: { "wh": {} },
             products: {
                 "COMP_CW": {
+                    weightNet: productWeightKg,
                     uomConversions: [{ from: 'PCE', to: 'KGM', multiplyRate: NOMINAL_KG_PER_PIECE, isCatchUOMForProduct: true }],
                 },
                 // A second component that is only issued for what was received. Its presence is what makes
@@ -167,6 +168,47 @@ test.describe('Manufacturing issue of whole catch-weight HUs across UOMs', () =>
                         storages: { 'COMP_CW': `${HU_C_PIECES_LEFT} PCE` },
                         attributes: { 'WeightNet': HU_C_WEIGHT_LEFT },
                     },
+                },
+            });
+        });
+    });
+
+    // With a product weight (as a real cheese product has), issuing lowers the used-up HU's WeightNet by the nominal weight;
+    // the HUs still on stock must keep their real weight.
+    // noinspection JSUnusedLocalSymbols
+    test('Issuing catch-weight HUs of a product with a product weight keeps the weight of what stays on stock', async ({ page }) => {
+        allure.epic('E0160: Manufacturing Execution');
+        allure.tag('F8030: MobileUI Manufacturing');
+        allure.tag('F8030');
+        allure.story('Whole-HU issue when the stocking UOM differs from the recipe line UOM');
+        allure.severity('critical');
+
+        const masterdata = await createMasterdata({ productWeightKg: NOMINAL_KG_PER_PIECE });
+
+        await LoginScreen.login(masterdata.login.user);
+        await ApplicationsListScreen.expectVisible();
+        await ApplicationsListScreen.startApplication('mfg');
+        await ManufacturingJobsListScreen.waitForScreen();
+        await ManufacturingJobsListScreen.startJob({ documentNo: masterdata.manufacturingOrders.PP1.documentNo });
+
+        await test.step('The first HU is issued: the second keeps its weight', async () => {
+            await ManufacturingJobScreen.issueRawProduct({ index: 1, qrCode: masterdata.handlingUnits.HU_A.qrCode });
+            await ManufacturingJobScreen.expectIssueButton({ index: 1, qtyIssued: `${HU_A_PIECES * NOMINAL_KG_PER_PIECE} kg` });
+            await Backend.expect({
+                title: 'weight of the untouched HU',
+                hus: { 'HU_B': { huStatus: 'A', attributes: { 'WeightNet': HU_B_WEIGHT } } },
+            });
+        });
+
+        await test.step('The third HU gives up one piece: the rest keeps its weight', async () => {
+            await ManufacturingJobScreen.issueRawProduct({ index: 1, qrCode: masterdata.handlingUnits.HU_B.qrCode });
+            await ManufacturingJobScreen.expectIssueButton({ index: 1, qtyIssued: `${(HU_A_PIECES + HU_B_PIECES) * NOMINAL_KG_PER_PIECE} kg` });
+            await ManufacturingJobScreen.issueRawProduct({ index: 1, qrCode: masterdata.handlingUnits.HU_C.qrCode });
+            await ManufacturingJobScreen.expectIssueButton({ index: 1, qtyIssued: `${LINE_DEMAND_KG} kg` });
+            await Backend.expect({
+                title: 'weight left in the partially issued HU',
+                hus: {
+                    'HU_C': { huStatus: 'A', storages: { 'COMP_CW': `${HU_C_PIECES_LEFT} PCE` }, attributes: { 'WeightNet': HU_C_WEIGHT_LEFT } },
                 },
             });
         });

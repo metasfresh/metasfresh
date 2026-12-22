@@ -23,6 +23,16 @@ package de.metas.handlingunits.snapshot.impl;
  */
 
 
+import com.google.common.collect.ImmutableList;
+import de.metas.handlingunits.HuId;
+import de.metas.handlingunits.model.I_M_HU_Attribute_Snapshot;
+import de.metas.handlingunits.model.I_M_HU_Storage_Snapshot;
+import de.metas.util.Services;
+import lombok.NonNull;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.mm.attributes.AttributeId;
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 import de.metas.handlingunits.model.I_M_HU;
@@ -56,4 +66,41 @@ public class HUSnapshotDAO implements IHUSnapshotDAO
 		return new M_HU_Snapshot_ProducerAndRestorer();
 	}
 
+	@Override
+	public List<I_M_HU_Attribute_Snapshot> retrieveHUAttributeSnapshots(
+			@NonNull final Collection<String> snapshotIds,
+			@NonNull final Collection<HuId> huIds,
+			@NonNull final AttributeId attributeId)
+	{
+		if (snapshotIds.isEmpty() || huIds.isEmpty())
+		{
+			return ImmutableList.of();
+		}
+
+		return Services.get(IQueryBL.class)
+				.createQueryBuilder(I_M_HU_Attribute_Snapshot.class)
+				.addInArrayFilter(I_M_HU_Attribute_Snapshot.COLUMNNAME_Snapshot_UUID, snapshotIds)
+				.addInArrayFilter(I_M_HU_Attribute_Snapshot.COLUMNNAME_M_HU_ID, huIds)
+				.addEqualsFilter(I_M_HU_Attribute_Snapshot.COLUMNNAME_M_Attribute_ID, attributeId)
+				.create()
+				.list();
+	}
+
+	@Override
+	public List<I_M_HU_Storage_Snapshot> retrieveHUStorageSnapshots(
+			@NonNull final Collection<String> snapshotIds,
+			@NonNull final Collection<HuId> huIds)
+	{
+		if (snapshotIds.isEmpty() || huIds.isEmpty())
+		{
+			return ImmutableList.of();
+		}
+
+		return Services.get(IQueryBL.class)
+				.createQueryBuilder(I_M_HU_Storage_Snapshot.class)
+				.addInArrayFilter(I_M_HU_Storage_Snapshot.COLUMNNAME_Snapshot_UUID, snapshotIds)
+				.addInArrayFilter(I_M_HU_Storage_Snapshot.COLUMNNAME_M_HU_ID, huIds)
+				.create()
+				.list();
+	}
 }
