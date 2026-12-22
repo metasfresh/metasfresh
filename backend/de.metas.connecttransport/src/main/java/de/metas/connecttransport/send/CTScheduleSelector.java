@@ -8,7 +8,7 @@ import de.metas.bpartner.BPartnerLocationId;
 import de.metas.common.util.CoalesceUtil;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleEffectiveBL;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.OrderId;
 import de.metas.product.ProductCategoryId;
@@ -55,7 +55,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class CTScheduleSelector
 {
-	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 	private final IShipmentScheduleEffectiveBL scheduleEffectiveBL = Services.get(IShipmentScheduleEffectiveBL.class);
 
 	@NonNull private final CTShippingTypeFilter shippingTypeFilter;
@@ -72,7 +72,7 @@ public class CTScheduleSelector
 		final ImmutableList.Builder<ShipmentScheduleId> unsupportedTourFrequency = ImmutableList.builder();
 
 		// only schedules of Connect-Transport shippers are loaded; the (replaceable) shippingTypeFilter is still applied to the candidates
-		final List<I_M_ShipmentSchedule> candidates = shipmentSchedulePA.retrieveOpenOfShipperGateway(CTShipperGateway.ID);
+		final List<I_M_ShipmentSchedule> candidates = shipmentScheduleBL.retrieveOpenOfShipperGateway(CTShipperGateway.ID);
 
 		// loaded once per send, not per schedule
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> currentPlannings = planningEnsurer.getCurrentPlannings(toIds(candidates));

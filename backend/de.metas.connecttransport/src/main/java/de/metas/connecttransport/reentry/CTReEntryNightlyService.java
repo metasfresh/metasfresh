@@ -11,7 +11,6 @@ import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.IOrderDAO;
 import de.metas.order.OrderId;
@@ -45,7 +44,6 @@ import java.util.TreeSet;
 @RequiredArgsConstructor
 public class CTReEntryNightlyService
 {
-	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
 	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 
@@ -130,7 +128,7 @@ public class CTReEntryNightlyService
 		}
 
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> currentPlannings = planningEnsurer.getCurrentPlannings(scheduleIds);
-		final ImmutableMap<ShipmentScheduleId, I_M_ShipmentSchedule> openSchedules = shipmentSchedulePA.getByIds(scheduleIds).entrySet().stream()
+		final ImmutableMap<ShipmentScheduleId, I_M_ShipmentSchedule> openSchedules = shipmentScheduleBL.getByIds(scheduleIds).entrySet().stream()
 				.filter(entry -> isOpen(entry.getValue()))
 				.collect(ImmutableMap.toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
 		final ImmutableSet<OrderId> orderIds = openSchedules.values().stream()

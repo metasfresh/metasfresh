@@ -13,7 +13,7 @@ import de.metas.bpartner.service.IBPartnerDAO;
 import de.metas.calendar.CalendarId;
 import de.metas.connecttransport.model.I_CT_DepotTimeWindow;
 import de.metas.inout.ShipmentScheduleId;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.location.CountryId;
 import de.metas.location.ILocationDAO;
@@ -72,7 +72,7 @@ import java.util.Objects;
 public class CTMasterDataRepository
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
-	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final IBPartnerDAO bpartnerDAO = Services.get(IBPartnerDAO.class);
 	private final ILocationDAO locationDAO = Services.get(ILocationDAO.class);
@@ -84,7 +84,7 @@ public class CTMasterDataRepository
 	@NonNull
 	public CTRecordsById<ShipmentScheduleId, I_M_ShipmentSchedule> getShipmentSchedulesByIds(@NonNull final Collection<ShipmentScheduleId> ids)
 	{
-		return index(ids.isEmpty() ? ImmutableList.of() : shipmentSchedulePA.getByIds(ImmutableSet.copyOf(ids)).values(), I_M_ShipmentSchedule.class);
+		return index(ids.isEmpty() ? ImmutableList.of() : shipmentScheduleBL.getByIds(ImmutableSet.copyOf(ids)).values(), I_M_ShipmentSchedule.class);
 	}
 
 	@NonNull

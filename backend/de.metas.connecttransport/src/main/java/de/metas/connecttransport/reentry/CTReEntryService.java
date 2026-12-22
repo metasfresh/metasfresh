@@ -5,7 +5,7 @@ import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.util.Services;
 import lombok.NonNull;
@@ -25,7 +25,7 @@ import java.util.function.Function;
 @RequiredArgsConstructor
 public class CTReEntryService
 {
-	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 
 	@NonNull private final CTRunLock runLock;
 	@NonNull private final CTDeliveryPlanningRepository planningRepository;
@@ -78,8 +78,8 @@ public class CTReEntryService
 			return;
 		}
 
-		final I_M_ShipmentSchedule schedule = shipmentSchedulePA.getById(shipmentScheduleId);
+		final I_M_ShipmentSchedule schedule = shipmentScheduleBL.getById(shipmentScheduleId);
 		schedule.setIsDeliveryDataLocked(false);
-		shipmentSchedulePA.save(schedule);
+		shipmentScheduleBL.save(schedule);
 	}
 }

@@ -122,6 +122,29 @@ public class ShipmentScheduleBLTest
 	}
 
 	@Test
+	public void retrieveActiveByOrderId_delegates()
+	{
+		final OrderId orderId = OrderId.ofRepoId(1000001);
+		final ShipmentScheduleId scheduleId1 = newScheduleOfOrder(orderId, true);
+		newScheduleOfOrder(orderId, false);
+		final ShipmentScheduleId scheduleId2 = newScheduleOfOrder(orderId, true);
+		newScheduleOfOrder(OrderId.ofRepoId(1000002), true);
+
+		assertThat(shipmentScheduleBL.retrieveActiveByOrderId(orderId))
+				.extracting(schedule -> ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID()))
+				.containsExactly(scheduleId1, scheduleId2);
+	}
+
+	private static ShipmentScheduleId newScheduleOfOrder(final OrderId orderId, final boolean isActive)
+	{
+		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
+		schedule.setC_Order_ID(orderId.getRepoId());
+		schedule.setIsActive(isActive);
+		saveRecord(schedule);
+		return ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID());
+	}
+
+	@Test
 	public void updateQtyOrdered()
 	{
 		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);

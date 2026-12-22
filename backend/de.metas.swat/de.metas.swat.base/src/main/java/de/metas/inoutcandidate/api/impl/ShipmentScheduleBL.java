@@ -49,6 +49,7 @@ import de.metas.product.ProductId;
 import de.metas.project.ProjectId;
 import de.metas.project.service.ProjectRepository;
 import de.metas.quantity.Quantity;
+import de.metas.shipping.ShipperGatewayId;
 import de.metas.quantity.Quantitys;
 import de.metas.storage.IStorageEngine;
 import de.metas.storage.IStorageEngineService;
@@ -528,6 +529,24 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 	public Map<ShipmentScheduleId, I_M_ShipmentSchedule> getByIds(@NonNull final Set<ShipmentScheduleId> ids)
 	{
 		return shipmentSchedulePA.getByIds(ids);
+	}
+
+	@Override
+	public List<I_M_ShipmentSchedule> retrieveActiveByOrderId(@NonNull final OrderId orderId)
+	{
+		return shipmentSchedulePA.retrieveActiveByOrderId(orderId);
+	}
+
+	@Override
+	public List<I_M_ShipmentSchedule> retrieveOpenOfShipperGateway(@NonNull final ShipperGatewayId shipperGatewayId)
+	{
+		return shipmentSchedulePA.retrieveOpenOfShipperGateway(shipperGatewayId);
+	}
+
+	@Override
+	public void save(@NonNull final I_M_ShipmentSchedule shipmentSchedule)
+	{
+		shipmentSchedulePA.save(shipmentSchedule);
 	}
 
 	@Override

@@ -13,7 +13,7 @@ import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.IMsgBL;
 import de.metas.inout.ShipmentScheduleId;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
+import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.IOrderDAO;
 import de.metas.order.OrderId;
@@ -70,7 +70,7 @@ public class CTSendService
 {
 	public static final AdMessageKey MSG_ExportFailed = AdMessageKey.of("de.metas.connecttransport.ExportFailed");
 
-	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
+	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final ITrxManager trxManager = Services.get(ITrxManager.class);
 	private final IMsgBL msgBL = Services.get(IMsgBL.class);
@@ -465,7 +465,7 @@ public class CTSendService
 			if (schedule != null && !schedule.isDeliveryDataLocked())
 			{
 				schedule.setIsDeliveryDataLocked(true);
-				shipmentSchedulePA.save(schedule);
+				shipmentScheduleBL.save(schedule);
 			}
 		}
 
@@ -639,7 +639,7 @@ public class CTSendService
 	private List<String> getOrderDocumentNos(final List<ShipmentScheduleId> shipmentScheduleIds)
 	{
 		final Set<OrderId> orderIds = new LinkedHashSet<>();
-		for (final I_M_ShipmentSchedule schedule : shipmentSchedulePA.getByIds(ImmutableSet.copyOf(shipmentScheduleIds)).values())
+		for (final I_M_ShipmentSchedule schedule : shipmentScheduleBL.getByIds(ImmutableSet.copyOf(shipmentScheduleIds)).values())
 		{
 			final OrderId orderId = OrderId.ofRepoIdOrNull(schedule.getC_Order_ID());
 			if (orderId != null)

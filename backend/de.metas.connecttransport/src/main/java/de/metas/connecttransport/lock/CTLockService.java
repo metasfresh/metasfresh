@@ -19,7 +19,6 @@ import de.metas.i18n.TranslatableStrings;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.api.IShipmentScheduleAllocDAO;
 import de.metas.inoutcandidate.api.IShipmentScheduleBL;
-import de.metas.inoutcandidate.api.IShipmentSchedulePA;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.order.IOrderDAO;
 import de.metas.order.OrderId;
@@ -65,7 +64,6 @@ public class CTLockService
 	public static final AdMessageKey MSG_OrderNotCTRelevant = AdMessageKey.of("de.metas.connecttransport.OrderNotCTRelevant");
 	public static final AdMessageKey MSG_LockReleasedComment = AdMessageKey.of("de.metas.connecttransport.LockReleasedComment");
 
-	private final IShipmentSchedulePA shipmentSchedulePA = Services.get(IShipmentSchedulePA.class);
 	private final IOrderDAO orderDAO = Services.get(IOrderDAO.class);
 	private final IShipmentScheduleBL shipmentScheduleBL = Services.get(IShipmentScheduleBL.class);
 	private final IShipmentScheduleAllocDAO shipmentScheduleAllocDAO = Services.get(IShipmentScheduleAllocDAO.class);
@@ -133,7 +131,7 @@ public class CTLockService
 	 */
 	private List<ScheduleAndPlanning> retrieveSchedulesWithPlanning(final OrderId orderId)
 	{
-		final List<I_M_ShipmentSchedule> schedules = shipmentSchedulePA.retrieveActiveByOrderId(orderId);
+		final List<I_M_ShipmentSchedule> schedules = shipmentScheduleBL.retrieveActiveByOrderId(orderId);
 		final ImmutableMap<ShipmentScheduleId, I_M_Delivery_Planning> currentPlannings = planningEnsurer.getCurrentPlannings(
 				schedules.stream().map(schedule -> ShipmentScheduleId.ofRepoId(schedule.getM_ShipmentSchedule_ID())).collect(ImmutableList.toImmutableList()));
 
@@ -196,7 +194,7 @@ public class CTLockService
 		planningRepository.save(remainderPlanning);
 
 		schedule.setIsDeliveryDataLocked(false);
-		shipmentSchedulePA.save(schedule);
+		shipmentScheduleBL.save(schedule);
 		return true;
 	}
 

@@ -41,6 +41,7 @@ import de.metas.process.PInstanceId;
 import de.metas.product.ProductId;
 import de.metas.project.ProjectId;
 import de.metas.quantity.Quantity;
+import de.metas.shipping.ShipperGatewayId;
 import de.metas.storage.IStorageQuery;
 import de.metas.uom.UomId;
 import de.metas.util.ISingletonService;
@@ -166,6 +167,19 @@ public interface IShipmentScheduleBL extends ISingletonService
 	I_M_ShipmentSchedule getById(ShipmentScheduleId id);
 
 	Map<ShipmentScheduleId,I_M_ShipmentSchedule> getByIds(Set<ShipmentScheduleId> ids);
+
+	/**
+	 * @return the active shipment schedules of the order, ordered by their ID
+	 */
+	List<I_M_ShipmentSchedule> retrieveActiveByOrderId(@NonNull OrderId orderId);
+
+	/**
+	 * @return the schedules still to be delivered (active, not processed, not closed, no delivery stop) whose shipper uses the given gateway,
+	 * ordered by their ID
+	 */
+	List<I_M_ShipmentSchedule> retrieveOpenOfShipperGateway(@NonNull ShipperGatewayId shipperGatewayId);
+
+	void save(@NonNull I_M_ShipmentSchedule shipmentSchedule);
 
 	Map<ShipmentScheduleId, I_M_ShipmentSchedule> getByIdsOutOfTrx(Set<ShipmentScheduleId> ids);
 
