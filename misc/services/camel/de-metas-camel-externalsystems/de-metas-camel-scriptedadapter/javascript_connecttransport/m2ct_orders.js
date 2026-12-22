@@ -121,7 +121,7 @@ function itemDescription(stop, item) {
 
 /** the place ID of the customer address: customer number and postcode; the customer number alone if the address has no postcode */
 function customerPlaceId(stop) {
-	return isBlank(stop.postal) || String(stop.postal).trim() === '' ? stop.customerNo : stop.customerNo + '-' + stop.postal;
+	return str(stop.postal).trim() === '' ? stop.customerNo : stop.customerNo + '-' + stop.postal;
 }
 
 function depotParty(stop) {
