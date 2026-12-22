@@ -175,7 +175,8 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": null,
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item"
         }
       ],
       "Sums": [
@@ -262,7 +263,10 @@ Feature: EDI INVOIC export via postgREST
           "Product_DepositType": "NRC",
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -338,7 +342,10 @@ Feature: EDI INVOIC export via postgREST
           "Product_DepositType": "RC",
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -603,7 +610,8 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": null,
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         }
       ],
       "Sums": [
@@ -717,7 +725,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": null,
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         },
         {
           "Invoice_Line": 20,
@@ -727,7 +738,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": { "IsPackagingMaterial": true },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ],
       "Partners": [
@@ -814,7 +828,10 @@ Feature: EDI INVOIC export via postgREST
           "Product_Buyer_CU_GTIN": "4055555000019",
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -894,7 +911,10 @@ Feature: EDI INVOIC export via postgREST
           "Product_Buyer_CU_GTIN": "4055555000026",
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -1090,7 +1110,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": null,
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.0,
+          "Discount_Percent": null
         },
         {
           "Invoice_Line": 20,
@@ -1103,7 +1126,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": null,
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.0,
+          "Discount_Percent": null
         },
         {
           "Invoice_Line": 30,
@@ -1127,7 +1153,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": { "IsPackagingMaterial": true },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.5,
+          "Discount_Percent": null
         },
         {
           "Invoice_Line": 40,
@@ -1151,7 +1180,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": { "IsPackagingMaterial": true },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.5,
+          "Discount_Percent": null
         }
       ],
       "Partners": [
@@ -1282,7 +1314,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": null,
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.0,
+          "Discount_Percent": null
         },
         {
           "Invoice_Line": 20,
@@ -1306,7 +1341,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": { "IsPackagingMaterial": true },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.5,
+          "Discount_Percent": null
         },
         {
           "Invoice_Line": 30,
@@ -1317,7 +1355,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": null,
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": -16.5,
+          "Discount_Percent": null
         }
       ],
       "Partners": [
@@ -1456,7 +1497,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": null,
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.0,
+          "Discount_Percent": null
         },
         {
           "Invoice_Line": 20,
@@ -1469,7 +1513,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": null,
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.0,
+          "Discount_Percent": null
         },
         {
           "Invoice_Line": 30,
@@ -1492,7 +1539,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": { "IsPackagingMaterial": true },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0.0,
+          "Discount_Percent": null
         },
         {
           "Invoice_Line": 40,
@@ -1515,7 +1565,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": { "IsPackagingMaterial": true },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0.0,
+          "Discount_Percent": null
         }
       ],
       "Partners": [
@@ -1645,7 +1698,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": null,
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.0,
+          "Discount_Percent": null
         },
         {
           "Invoice_Line": 20,
@@ -1668,7 +1724,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": { "IsPackagingMaterial": true },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0.0,
+          "Discount_Percent": null
         },
         {
           "Invoice_Line": 30,
@@ -1679,7 +1738,10 @@ Feature: EDI INVOIC export via postgREST
           "Packaging": null,
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": -16.5,
+          "Discount_Percent": null
         }
       ],
       "Partners": [
@@ -1835,7 +1897,10 @@ Feature: EDI INVOIC export via postgREST
           "Product_Description": "markerProductDescription",
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -1916,7 +1981,10 @@ Feature: EDI INVOIC export via postgREST
           "Product_Buyer_CU_GTIN": "7640119467344",
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -1997,7 +2065,10 @@ Feature: EDI INVOIC export via postgREST
           "Product_Buyer_CU_GTIN": "7640119467344",
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -2077,14 +2148,20 @@ Feature: EDI INVOIC export via postgREST
           "Invoice_QtyInvoiced_UOM": "PCE",
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 23,
           "Invoice_QtyInvoiced_UOM": "PCE",
           "QtyCUsPerTU": null,
           "QtyCUsPerTU_UOM": null,
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 7.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -2226,7 +2303,10 @@ Feature: EDI INVOIC export via postgREST
       "Lines": [
         {
           "Order_POReference": "0021234567",
-          "Order_IsPOReferenceBuyerOrderNo": true
+          "Order_IsPOReferenceBuyerOrderNo": true,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -2319,7 +2399,10 @@ Feature: EDI INVOIC export via postgREST
       "Lines": [
         {
           "Order_POReference": "REF-ESR-OFF",
-          "Order_IsPOReferenceBuyerOrderNo": false
+          "Order_IsPOReferenceBuyerOrderNo": false,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -2452,7 +2535,10 @@ Feature: EDI INVOIC export via postgREST
       "Lines": [
         {
           "Order_POReference": "0029999993",
-          "Order_IsPOReferenceBuyerOrderNo": false
+          "Order_IsPOReferenceBuyerOrderNo": false,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -2583,7 +2669,10 @@ Feature: EDI INVOIC export via postgREST
       "Lines": [
         {
           "Order_POReference": "0021234569",
-          "Order_IsPOReferenceBuyerOrderNo": true
+          "Order_IsPOReferenceBuyerOrderNo": true,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -2728,11 +2817,17 @@ Feature: EDI INVOIC export via postgREST
       "Lines": [
         {
           "Order_POReference": "0021234570",
-          "Order_IsPOReferenceBuyerOrderNo": true
+          "Order_IsPOReferenceBuyerOrderNo": true,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         },
         {
           "Order_POReference": "REF-B",
-          "Order_IsPOReferenceBuyerOrderNo": false
+          "Order_IsPOReferenceBuyerOrderNo": false,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -2850,11 +2945,17 @@ Feature: EDI INVOIC export via postgREST
       "Lines": [
         {
           "Order_POReference": "INVOICE-REF",
-          "Order_IsPOReferenceBuyerOrderNo": false
+          "Order_IsPOReferenceBuyerOrderNo": false,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         },
         {
           "Order_POReference": "INVOICE-REF",
-          "Order_IsPOReferenceBuyerOrderNo": false
+          "Order_IsPOReferenceBuyerOrderNo": false,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -2946,7 +3047,10 @@ Feature: EDI INVOIC export via postgREST
       "Lines": [
         {
           "Order_POReference": "INVOICE-REF",
-          "Order_IsPOReferenceBuyerOrderNo": false
+          "Order_IsPOReferenceBuyerOrderNo": false,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -3022,7 +3126,10 @@ Feature: EDI INVOIC export via postgREST
       "Lines": [
         {
           "Order_POReference": null,
-          "Order_IsPOReferenceBuyerOrderNo": false
+          "Order_IsPOReferenceBuyerOrderNo": false,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -3096,7 +3203,10 @@ Feature: EDI INVOIC export via postgREST
       "Lines": [
         {
           "Order_POReference": null,
-          "Order_IsPOReferenceBuyerOrderNo": false
+          "Order_IsPOReferenceBuyerOrderNo": false,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -3227,7 +3337,10 @@ Feature: EDI INVOIC export via postgREST
       "Lines": [
         {
           "Order_POReference": "0021234567",
-          "Order_IsPOReferenceBuyerOrderNo": true
+          "Order_IsPOReferenceBuyerOrderNo": true,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -3359,7 +3472,10 @@ Feature: EDI INVOIC export via postgREST
       "Lines": [
         {
           "ORDERS_Line": null,
-          "Order_POReference": "0021234567"
+          "Order_POReference": "0021234567",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -3506,11 +3622,17 @@ Feature: EDI INVOIC export via postgREST
       "Lines": [
         {
           "Order_POReference": "0021234570",
-          "Order_IsPOReferenceBuyerOrderNo": true
+          "Order_IsPOReferenceBuyerOrderNo": true,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         },
         {
           "Order_POReference": "REF-B",
-          "Order_IsPOReferenceBuyerOrderNo": false
+          "Order_IsPOReferenceBuyerOrderNo": false,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -3647,15 +3769,24 @@ Feature: EDI INVOIC export via postgREST
       "Lines": [
         {
           "Order_POReference": "REF-A",
-          "Order_IsPOReferenceBuyerOrderNo": true
+          "Order_IsPOReferenceBuyerOrderNo": true,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         },
         {
           "Order_POReference": "REF-A",
-          "Order_IsPOReferenceBuyerOrderNo": false
+          "Order_IsPOReferenceBuyerOrderNo": false,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         },
         {
           "Order_POReference": "REF-A",
-          "Order_IsPOReferenceBuyerOrderNo": false
+          "Order_IsPOReferenceBuyerOrderNo": false,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -3768,11 +3899,17 @@ Feature: EDI INVOIC export via postgREST
       "Lines": [
         {
           "Order_POReference": "REF-A",
-          "Order_IsPOReferenceBuyerOrderNo": true
+          "Order_IsPOReferenceBuyerOrderNo": true,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         },
         {
           "Order_POReference": "REF-A",
-          "Order_IsPOReferenceBuyerOrderNo": false
+          "Order_IsPOReferenceBuyerOrderNo": false,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -3920,11 +4057,17 @@ Feature: EDI INVOIC export via postgREST
       "Lines": [
         {
           "Order_POReference": "0021234570",
-          "Order_IsPOReferenceBuyerOrderNo": true
+          "Order_IsPOReferenceBuyerOrderNo": true,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         },
         {
           "Order_POReference": "0021234570",
-          "Order_IsPOReferenceBuyerOrderNo": false
+          "Order_IsPOReferenceBuyerOrderNo": false,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 5.0,
+          "Discount_Percent": 0
         }
       ]
     }

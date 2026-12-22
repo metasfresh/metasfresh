@@ -410,7 +410,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Packaging": null,
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         },
         {
           "Invoice_Line": 20,
@@ -443,7 +444,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Packaging": null,
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         },
         {
           "Invoice_QtyInvoiced": 15,
@@ -477,7 +479,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         },
         {
           "Invoice_QtyInvoiced": 20,
@@ -511,7 +514,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         }
       ],
       "Sums": [
@@ -1839,7 +1843,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Packaging": null,
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         },
         {
           "Invoice_Line": 20,
@@ -1872,7 +1877,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Packaging": null,
           "QtyCUsPerTU": 10,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         },
         {
           "Invoice_Line": 30,
@@ -1905,7 +1911,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Packaging": null,
           "QtyCUsPerTU": 12,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         },
         {
           "Invoice_QtyInvoiced": 10,
@@ -1939,7 +1946,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         },
         {
           "Invoice_QtyInvoiced": 136,
@@ -1973,7 +1981,8 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item"
         }
       ],
       "Sums": [
@@ -2130,7 +2139,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC1@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 30,
@@ -2142,7 +2154,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ],
       "Sums": [
@@ -2287,7 +2302,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC1b@",
           "QtyCUsPerTU": 10,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 20,
@@ -2299,7 +2317,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ],
       "Sums": [
@@ -2460,7 +2481,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo1@"
+          "Shipment_DocumentNo": "@shipmentDocNo1@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 220,
@@ -2470,7 +2494,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 10,
@@ -2482,7 +2509,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo1@"
+          "Shipment_DocumentNo": "@shipmentDocNo1@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 20,
@@ -2494,7 +2524,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -2646,7 +2679,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2b@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo1@"
+          "Shipment_DocumentNo": "@shipmentDocNo1@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 220,
@@ -2657,7 +2693,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2b@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 10,
@@ -2669,7 +2708,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo1@"
+          "Shipment_DocumentNo": "@shipmentDocNo1@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 20,
@@ -2681,7 +2723,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -2836,7 +2881,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2c@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 10,
@@ -2848,7 +2896,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 20,
@@ -2860,7 +2911,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -3011,7 +3065,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2d@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 220,
@@ -3021,7 +3078,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2d@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 10,
@@ -3033,7 +3093,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 20,
@@ -3045,7 +3108,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -3201,7 +3267,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2e@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 110,
@@ -3211,7 +3280,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2e@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 10,
@@ -3223,7 +3295,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 20,
@@ -3235,7 +3310,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -3376,7 +3454,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC1d_d@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": null
         }
       ]
     }
@@ -3511,7 +3592,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC1d_e@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": null
         }
       ]
     }
@@ -3630,7 +3714,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC1d_b@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo1@"
+          "Shipment_DocumentNo": "@shipmentDocNo1@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": null
         }
       ]
     }
@@ -3748,7 +3835,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC1d_c@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": null
+          "Shipment_DocumentNo": null,
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": null
         }
       ]
     }
@@ -3905,7 +3995,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2f@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo1@"
+          "Shipment_DocumentNo": "@shipmentDocNo1@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": -220,
@@ -3915,7 +4008,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC2f@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": -10,
@@ -3927,7 +4023,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo1@"
+          "Shipment_DocumentNo": "@shipmentDocNo1@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": -20,
@@ -3939,7 +4038,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo2@"
+          "Shipment_DocumentNo": "@shipmentDocNo2@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ]
     }
@@ -4067,7 +4169,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Product_Supplier_ProductNo": "@goodsValue_S27050_TC1e@",
           "QtyCUsPerTU": 11,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 1.45,
+          "Discount_Percent": 0
         },
         {
           "Invoice_QtyInvoiced": 30,
@@ -4079,7 +4184,10 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           },
           "QtyCUsPerTU": 1,
           "QtyCUsPerTU_UOM": "PCE",
-          "Shipment_DocumentNo": "@shipmentDocNo@"
+          "Shipment_DocumentNo": "@shipmentDocNo@",
+          "Line_Type": "Item",
+          "PricePerUnit_BeforeDiscount": 0,
+          "Discount_Percent": 0
         }
       ],
       "Sums": [
