@@ -64,6 +64,7 @@ public class CTNotifier
 	public static final AdMessageKey MSG_OrdersOnTourWithUnsupportedFrequency = AdMessageKey.of("de.metas.connecttransport.OrdersOnTourWithUnsupportedFrequency");
 	public static final AdMessageKey MSG_NameTooLong = AdMessageKey.of("de.metas.connecttransport.NameTooLong");
 	public static final AdMessageKey MSG_AddressTooLong = AdMessageKey.of("de.metas.connecttransport.AddressTooLong");
+	public static final AdMessageKey MSG_PostalMissing = AdMessageKey.of("de.metas.connecttransport.PostalMissing");
 	public static final AdMessageKey MSG_OrdersRemainInCT = AdMessageKey.of("de.metas.connecttransport.OrdersRemainInCT");
 	public static final AdMessageKey MSG_OrdersReEntered = AdMessageKey.of("de.metas.connecttransport.OrdersReEntered");
 	public static final AdMessageKey MSG_ImportError = AdMessageKey.of("de.metas.connecttransport.ImportError");
@@ -208,6 +209,18 @@ public class CTNotifier
 		report("Connect-Transport run " + describe(run) + ": not sent, the address (street, postcode, city and country name) of the delivery address or of the depot is longer than "
 						+ maxLength + " characters (Connect-Transport would not create the order): orders " + join(orderNos), null,
 				MSG_AddressTooLong, describe(run), join(orderNos), maxLength);
+	}
+
+	/**
+	 * The stops of the run whose delivery address has no postcode are sent all the same (the place ID is the customer number only); the dispatcher is
+	 * told which addresses they are.
+	 *
+	 * @param addresses one text per address: the customer, the street, the city and the order numbers
+	 */
+	public void notifyPostalMissing(@NonNull final CTDueSend run, @NonNull final Collection<String> addresses)
+	{
+		report("Connect-Transport run " + describe(run) + ": sent, but the delivery address has no postcode (the place ID consists of the customer number only): " + String.join("; ", addresses), null,
+				MSG_PostalMissing, describe(run), String.join("; ", addresses));
 	}
 
 	/**

@@ -196,6 +196,44 @@ public class CTStopJsonMapper
 		return new StopsOverLimit(nameTooLong.build(), addressTooLong.build());
 	}
 
+	/**
+	 * @return one text per stop whose customer address has no postcode (null or blank): customer name and number, street, city and the order
+	 * numbers of the stop. Such a stop is sent all the same, its place ID is the customer number only.
+	 */
+	public List<String> describeStopsWithoutPostal(@NonNull final List<CTStop> stops)
+	{
+		if (stops.isEmpty())
+		{
+			return ImmutableList.of();
+		}
+		final CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations = masterDataRepository.getBPartnerLocationsByIds(
+				stops.stream().map(CTStop::getBpartnerLocationId).collect(ImmutableSet.toImmutableSet()));
+		final CTRecordsById<BPartnerId, I_C_BPartner> bpartners = masterDataRepository.getBPartnersByIds(
+				stops.stream().map(stop -> stop.getBpartnerLocationId().getBpartnerId()).collect(ImmutableSet.toImmutableSet()));
+		final Set<LocationId> addressIds = new LinkedHashSet<>();
+		locations.getRecords().forEach(location -> addIfNotNull(addressIds, LocationId.ofRepoIdOrNull(location.getC_Location_ID())));
+		final CTRecordsById<LocationId, I_C_Location> addresses = masterDataRepository.getLocationsByIds(addressIds);
+
+		final ImmutableList.Builder<String> result = ImmutableList.builder();
+		for (final CTStop stop : stops)
+		{
+			final I_C_BPartner_Location location = locations.get(stop.getBpartnerLocationId());
+			final I_C_Location address = addresses.getOrNull(LocationId.ofRepoIdOrNull(location.getC_Location_ID()));
+			if (address != null && StringUtils.trimBlankToNull(address.getPostal()) != null)
+			{
+				continue;
+			}
+			final I_C_BPartner bpartner = bpartners.get(stop.getBpartnerLocationId().getBpartnerId());
+			final String orderNos = stop.getItems().stream().map(CTStopItem::getOrderNo).distinct().collect(Collectors.joining(", "));
+			result.add(Joiner.on(", ").skipNulls().join(
+					getCustomerName(location, bpartner) + " (" + bpartner.getValue() + ")",
+					address != null ? StringUtils.trimBlankToNull(address.getAddress1()) : null,
+					address != null ? StringUtils.trimBlankToNull(address.getCity()) : null,
+					"orders " + orderNos));
+		}
+		return result.build();
+	}
+
 	@Value
 	public static class StopsOverLimit
 	{

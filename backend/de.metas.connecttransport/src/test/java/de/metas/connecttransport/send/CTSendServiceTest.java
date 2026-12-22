@@ -1454,6 +1454,46 @@ public class CTSendServiceTest
 		Mockito.verify(notifier, Mockito.never()).notifyNameTooLong(Mockito.any(), Mockito.any(), Mockito.anyInt());
 	}
 
+	/**
+	 * A delivery address without postcode is not held back: the stop is in the file (its place ID is the customer number only), and the
+	 * final send tells the dispatcher which address it is.
+	 */
+	@Test
+	public void missingPostal_sentAndNotified()
+	{
+		final ScheduleBuilder withPostal = schedule().orderNo("ORD-OK");
+		final ScheduleBuilder withoutPostal = schedule().orderNo("ORD-NOPOSTAL").address("Postfreie Strasse 7", null, "Ortlos", country("X4", "Land"));
+		final List<String> fileOrderNos = new ArrayList<>();
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+		invoker.onExport = sendId -> service.getFileStopsJson(sendId).forEach(stop -> fileOrderNos.addAll(stop.getOrderNos()));
+		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
+
+		final CTSendResult result = service.send(dueSend);
+
+		assertThat(fileOrderNos).as("the stop without postcode is in the file").containsExactlyInAnyOrder("ORD-OK", "ORD-NOPOSTAL");
+		assertThat(InterfaceWrapperHelper.load(result.getSendId().getRepoId(), I_CT_Send.class).getCT_StopCount()).isEqualTo(2);
+		assertThat(currentPlanning(withoutPostal).getCT_StopKey()).as("keyed").isNotNull();
+		assertThat(currentPlanning(withPostal).getCT_StopKey()).isNotNull();
+		Mockito.verify(notifier, Mockito.times(1)).notifyPostalMissing(
+				ArgumentMatchers.eq(dueSend),
+				ArgumentMatchers.argThat((Collection<String> addresses) -> addresses.size() == 1
+						&& addresses.iterator().next().contains("Postfreie Strasse 7")
+						&& addresses.iterator().next().contains("Ortlos")
+						&& addresses.iterator().next().contains("ORD-NOPOSTAL")
+						&& !addresses.iterator().next().contains("ORD-OK")));
+	}
+
+	@Test
+	public void hourlySend_aStopWithoutPostal_isSent_butNotNotified()
+	{
+		final ScheduleBuilder withoutPostal = schedule().orderNo("ORD-NOPOSTAL").address("Postfreie Strasse 7", "  ", "Ortlos", country("X5", "Land"));
+
+		service.send(due(MON, TUE, CTTourType.NIGHT, false));
+
+		assertThat(currentPlanning(withoutPostal).getCT_StopKey()).isNotNull();
+		Mockito.verify(notifier, Mockito.never()).notifyPostalMissing(Mockito.any(), Mockito.any());
+	}
+
 	// ---------------------------------------------------------------- a file without data rows / a run that becomes empty
 
 	/**

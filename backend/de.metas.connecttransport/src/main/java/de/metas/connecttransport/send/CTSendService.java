@@ -810,6 +810,15 @@ public class CTSendService
 			notifier.notifyAddressTooLong(dueSend, getOrderDocumentNos(getScheduleIds(overLimit.getAddressTooLong())), CTStopJsonMapper.MAX_ADDRESS_LENGTH);
 		}
 		final List<CTStop> stops = builtStops.stream().filter(stop -> !overLimit.contains(stop)).collect(ImmutableList.toImmutableList());
+		// not held back, but the dispatcher is told: the place ID of such a stop is the customer number only
+		if (dueSend.isFinal())
+		{
+			final List<String> withoutPostal = stopJsonMapper.describeStopsWithoutPostal(stops);
+			if (!withoutPostal.isEmpty())
+			{
+				notifier.notifyPostalMissing(dueSend, withoutPostal);
+			}
+		}
 
 		final I_CT_Send send = sendRepository.createPending(tourInstance, dueSend, stops.size(), fileSendId);
 		final CTSendId sendId = CTSendId.ofRepoId(send.getCT_Send_ID());

@@ -133,6 +133,18 @@ class MetasfreshToConnectTransportJavaScriptTest
 	}
 
 	@Test
+	void placeIdWithoutPostal_isCustomerNoOnly() throws IOException
+	{
+		final String[] lines = normalizeEol(helper.executeScript("connecttransport/ct_export_request_no_postal.json")).split("\n");
+		assertThat(lines).hasSize(2); // header + 1 row: a stop without postcode is sent
+		final List<String> header = splitFields(lines[0]);
+
+		final String zPlaceId = splitFields(lines[1]).get(header.indexOf("Z_PLACE_ID"));
+		assertThat(zPlaceId).isEqualTo("10009");
+		assertThat(zPlaceId).doesNotContain("undefined").doesNotContain("null");
+	}
+
+	@Test
 	void givenOrderReference_whenExecuteScript_thenItemDescriptionStartsWithIt_andOrderErpRefKeepsTheOrderNos() throws IOException
 	{
 		final String[] lines = normalizeEol(helper.executeScript("connecttransport/ct_export_request_order_reference.json")).split("\n");

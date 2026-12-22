@@ -44,9 +44,9 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | customer    | Y          | ps                 |
       | dayCustomer | Y          | ps                 |
     And metasfresh contains C_BPartner_Locations:
-      | Identifier  | C_BPartner_ID.Identifier | OPT.IsBillToDefault | OPT.IsShipToDefault |
-      | location    | customer                 | true                | true                |
-      | dayLocation | dayCustomer              | true                | true                |
+      | Identifier  | C_BPartner_ID.Identifier | OPT.IsBillToDefault | OPT.IsShipToDefault | Address1        | Postal | City        |
+      | location    | customer                 | true                | true                | Musterstrasse 5 | 12345  | Musterstadt |
+      | dayLocation | dayCustomer              | true                | true                | Tagweg 3        | 54321  | Tagstadt    |
 
     And metasfresh contains M_Warehouse:
       | Identifier | CarrierPlaceId |
@@ -1602,3 +1602,42 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | CT_Send_ID | CT_SendStatus |
       | hourlyN    | S             |
       | hourlyT    | S             |
+
+  @Id:S34380_TC43
+  Scenario: A delivery address without postcode is not held back: its stop is in the file, the final send tells the dispatcher which address it is
+  _Given an order for an address with street and city but without postcode, and an order for an address with postcode, both for today's Nachttour
+  _When the final send runs
+  _Then both stops are in the upload file, and one notice names the address without postcode and its order, not the other one
+    Given metasfresh contains C_BPartner_Locations:
+      | Identifier       | C_BPartner_ID.Identifier | GLN           | OPT.IsBillToDefault | OPT.IsShipToDefault | Address1            | City   |
+      | noPostalLocation | customer                 | 4000000000035 | false               | false               | Postfreie Strasse 7 | Ortlos |
+    And metasfresh contains M_TourVersionLines:
+      | M_TourVersion_ID   | C_BPartner_Location_ID | IsToBeFetched | SeqNo |
+      | customerNightTourV | noPostalLocation       | N             | 20    |
+    And metasfresh contains C_Orders:
+      | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
+      | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
+      | orderNoPc  | true    | customer                 | 2026-11-20  | noPostalLocation                      | depot                         |
+    And metasfresh contains C_OrderLines:
+      | Identifier     | C_Order_ID.Identifier | M_Product_ID.Identifier | QtyEntered | OPT.DatePromised | OPT.M_Warehouse_ID.Identifier | OPT.M_Shipper_ID.Identifier |
+      | line_order1    | order1                | tyreA                   | 4          | 2026-11-23       | depot                         | ctShipper                   |
+      | line_orderNoPc | orderNoPc             | tyreB                   | 2          | 2026-11-23       | depot                         | ctShipper                   |
+    And the order identified by order1 is completed
+    And the order identified by orderNoPc is completed
+    And after not more than 30s, M_ShipmentSchedules are found:
+      | Identifier         | C_OrderLine_ID.Identifier | IsToRecompute |
+      | schedule_order1    | line_order1               | N             |
+      | schedule_orderNoPc | line_orderNoPc            | N             |
+
+    When CT: the scheduler ticks at 2026-11-23T14:40
+    Then CT: the new sends are:
+      | Identifier | CT_TourType | IsCT_Final | CT_StopCount |
+      | finalN     | N           | Y          | 2            |
+      | finalT     | T           | Y          | 0            |
+    And CT: the upload file of send "finalN" has stops:
+      | stopKey                               | C_Order_ID |
+      | 20261123-N-location-D-0-55500         | order1     |
+      | 20261123-N-noPostalLocation-D-0-55500 | orderNoPc  |
+    And CT: 1 notification contains "the delivery address has no postcode (the place ID consists of the customer number only): "
+    And CT: 1 notification contains "Postfreie Strasse 7, Ortlos, orders {order:orderNoPc}"
+    And CT: 0 notifications contain "Musterstrasse 5"
