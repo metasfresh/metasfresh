@@ -273,10 +273,8 @@ public class HUQRCodesService
 	}
 
 	/**
-	 * Returns the first QR code of the given HU, generating one if the HU has none.
-	 * <p>
-	 * A destroyed HU keeps the QR code it had: no new one is generated for it. That QR code no longer resolves to the HU
-	 * (see {@link #getHuIdByQRCodeIfExists(HUQRCode)}), because destroying the HU deactivated the assignment.
+	 * Returns the first active QR code of the given HU; if there is none and the HU is destroyed, the first deactivated one, which does not resolve to the HU.
+	 * If there is neither, generates one, or fails if generating is switched off.
 	 */
 	@NonNull
 	public HUQRCode getFirstQRCodeByHuId(@NonNull final HuId huId)
