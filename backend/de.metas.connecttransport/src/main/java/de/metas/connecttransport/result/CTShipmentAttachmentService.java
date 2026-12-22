@@ -36,7 +36,6 @@ import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.ad.trx.api.ITrxSavepoint;
 import org.adempiere.ad.trx.api.OnTrxMissingPolicy;
-import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.I_M_InOut;
 import org.compiere.model.I_M_InOutLine;
@@ -51,11 +50,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -89,10 +86,6 @@ public class CTShipmentAttachmentService
 	private static final AdMessageKey MSG_Text = AdMessageKey.of("de.metas.connecttransport.DeliveryNoteText");
 	private static final AdMessageKey MSG_Signee = AdMessageKey.of("de.metas.connecttransport.DeliveryNoteSignee");
 	private static final AdMessageKey MSG_TourCancelled = AdMessageKey.of("de.metas.connecttransport.DeliveryNoteTourCancelled");
-	private static final AdMessageKey MSG_LegPickup = AdMessageKey.of("de.metas.connecttransport.DeliveryNoteLegPickup");
-	private static final AdMessageKey MSG_LegDelivery = AdMessageKey.of("de.metas.connecttransport.DeliveryNoteLegDelivery");
-	/** the {@code EVENT_TIMESTAMP} of the report of the other leg a note holds */
-	private static final String TAG_OTHER_LEG_EVENT = "ct-event-other-leg";
 	private static final String NOTE_FILE_NAME_PREFIX = "Zustellhinweis-";
 
 	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
@@ -189,78 +182,18 @@ public class CTShipmentAttachmentService
 					.orElse(null);
 			if (note == null)
 			{
-				note = createNote(records.get(0), stopKey, content, ImmutableMap.of(CTPodAttachments.TAG_EVENT, String.valueOf(eventAt)));
+				final String fileName = NOTE_FILE_NAME_PREFIX + toFileNamePart(stopKey) + ".txt";
+				note = attachmentEntryService.createNewAttachment(records.get(0), AttachmentEntryCreateRequest.builderFromByteArray(fileName, content)
+						.tags(AttachmentTags.ofMap(ImmutableMap.of(
+								CTPodAttachments.TAG_STOP, CTPodAttachments.stopTag(stopKey),
+								CTPodAttachments.TAG_DOC, CTPodAttachments.DOC_NOTE,
+								CTPodAttachments.TAG_FILE, CTPodAttachments.tagValue(fileName),
+								CTPodAttachments.TAG_SHA256, sha256,
+								CTPodAttachments.TAG_EVENT, String.valueOf(eventAt))))
+						.build());
 			}
 			keepOnly(records, stopKey, CTPodAttachments.DOC_NOTE, note);
 		});
-	}
-
-	/**
-	 * Adds the reason the other leg of a red stop reports to the note of the stop: a section per leg under its heading, on the plannings and on whatever the note is
-	 * linked to (the plannings have left the run, so their shipments are not found by their dates any more). A report that is not newer than the one the note
-	 * already holds for that leg changes nothing; a report without text adds nothing.
-	 *
-	 * @param leg the leg of this report; the note so far is of the other one
-	 */
-	public void addReasonOfTheOtherLeg(
-			@NonNull final Collection<I_M_Delivery_Planning> plannings,
-			@NonNull final String stopKey,
-			@NonNull final JsonCTEvent event,
-			final int resultCode,
-			@NonNull final CTResultCode.Kind leg)
-	{
-		final String text = StringUtils.trimBlankToNull(event.getResultText());
-		if (text == null)
-		{
-			return;
-		}
-		runReportingFailure("stop " + stopKey, "the reason of the other leg is not added to the delivery note", () -> {
-			final long eventAt = Check.assumeNotNull(event.getEventTimestamp(), "EVENT_TIMESTAMP of the result is set");
-			final AttachmentEntry existing = stopAttachments.getYoungestEntry(plannings, stopKey, CTPodAttachments.DOC_NOTE).orElse(null);
-			final String otherLegEventAt = existing != null ? existing.getTags().getTagValueOrNull(TAG_OTHER_LEG_EVENT) : null;
-			if (otherLegEventAt != null && Long.parseLong(otherLegEventAt) >= eventAt)
-			{
-				return;
-			}
-
-			final String language = getNoteLanguage(plannings);
-			final StringBuilder content = new StringBuilder();
-			if (existing != null)
-			{
-				if (otherLegEventAt == null)
-				{
-					content.append(msgBL.getMsg(language, leg == CTResultCode.Kind.PICKUP ? MSG_LegDelivery : MSG_LegPickup)).append(":\n");
-				}
-				content.append(new String(attachmentEntryService.retrieveData(existing.getId()), StandardCharsets.UTF_8));
-			}
-			content.append(msgBL.getMsg(language, leg == CTResultCode.Kind.PICKUP ? MSG_LegPickup : MSG_LegDelivery)).append(":\n");
-			content.append(formatNote(event, resultCode, text, getTimeZone(plannings), language));
-
-			final Set<Object> records = new LinkedHashSet<>();
-			plannings.forEach(planning -> records.add(TableRecordReference.of(planning)));
-			if (existing != null)
-			{
-				records.addAll(existing.getLinkedRecords());
-			}
-			final AttachmentEntry note = createNote(records.iterator().next(), stopKey, content.toString().getBytes(StandardCharsets.UTF_8), ImmutableMap.of(
-					CTPodAttachments.TAG_EVENT, String.valueOf(Math.max(eventAt, existing != null ? getEventAt(existing) : eventAt)),
-					TAG_OTHER_LEG_EVENT, String.valueOf(eventAt)));
-			keepOnly(records, stopKey, CTPodAttachments.DOC_NOTE, note);
-		});
-	}
-
-	private AttachmentEntry createNote(final Object record, final String stopKey, final byte[] content, final Map<String, String> eventTags)
-	{
-		final String fileName = NOTE_FILE_NAME_PREFIX + toFileNamePart(stopKey) + ".txt";
-		return attachmentEntryService.createNewAttachment(record, AttachmentEntryCreateRequest.builderFromByteArray(fileName, content)
-				.tags(AttachmentTags.ofMap(ImmutableMap.<String, String>builder()
-						.put(CTPodAttachments.TAG_STOP, CTPodAttachments.stopTag(stopKey))
-						.put(CTPodAttachments.TAG_DOC, CTPodAttachments.DOC_NOTE)
-						.put(CTPodAttachments.TAG_FILE, CTPodAttachments.tagValue(fileName))
-						.put(CTPodAttachments.TAG_SHA256, CTPodAttachments.sha256Of(content))
-						.putAll(eventTags)
-						.build()))
-				.build());
 	}
 
 	/** @return the driver's text; for a cancelled tour without one the reason "tour cancelled"; else {@code null}: the result has no note */

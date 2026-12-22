@@ -350,10 +350,6 @@ public class CTEventApplierImpl implements CTEventApplier
 			{
 				return; // the same cancel again (a duplicate file, or the other row of the stop): the planning already left the run
 			}
-			if (EVENT_TYPE_ORDER_CANCELLED.equals(eventType) && addReasonOfTheOtherLeg(stopEvent))
-			{
-				return;
-			}
 			reportNoPlanning(eventType, stopKey);
 			return;
 		}
@@ -812,42 +808,6 @@ public class CTEventApplierImpl implements CTEventApplier
 				.map(shipmentSchedulePA::getById)
 				.map(this::getLocationRepoId)
 				.anyMatch(locationRepoId -> locationRepoId == keyParts.getBpartnerLocationRepoId());
-	}
-
-	/**
-	 * A stop has a red report per leg (pickup, delivery), each in a file of its own. The first one takes the planning off its run, so the second finds it by what
-	 * the send put into its file under the key, and adds its reason to the delivery note; the applied result stays.
-	 *
-	 * @return false if no planning of the key left the run by a red report of the other leg
-	 */
-	private boolean addReasonOfTheOtherLeg(final StopEvent stopEvent)
-	{
-		final CTResultCode code = CTResultCode.ofCodeOrNull(stopEvent.getResultCode());
-		if (code == null)
-		{
-			return false;
-		}
-		final LocalDate runDate = stopEvent.getKeyParts().getRunDate();
-		final List<I_M_Delivery_Planning> plannings = planningRepository.getByIds(sendRepository.getPlanningIdsInSnapshotByStopKey(stopEvent.getStopKey()))
-				.stream()
-				.filter(planning -> planning.getCT_ReEntryFromRunDate() != null && runDate.equals(TimeUtil.asLocalDate(planning.getCT_ReEntryFromRunDate())))
-				.filter(planning -> isCancelOfTheOtherLeg(planning.getCT_ResultCode(), code.getKind()))
-				.collect(ImmutableList.toImmutableList());
-		if (plannings.isEmpty())
-		{
-			return false;
-		}
-		shipmentAttachmentService.addReasonOfTheOtherLeg(plannings, stopEvent.getStopKey(), stopEvent.getEvent(), stopEvent.getResultCode(), code.getKind());
-		return true;
-	}
-
-	private static boolean isCancelOfTheOtherLeg(final int appliedResultCode, final CTResultCode.Kind leg)
-	{
-		final CTResultCode applied = CTResultCode.ofCodeOrNull(appliedResultCode);
-		return applied != null
-				&& applied.getOutcome() == CTResultCode.Outcome.CANCELLED
-				&& applied.getKind() != CTResultCode.Kind.TOUR
-				&& applied.getKind() != leg;
 	}
 
 	private int getLocationRepoId(final I_M_ShipmentSchedule schedule)

@@ -34,7 +34,6 @@ import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_AD_Issue;
 import org.compiere.model.I_M_Delivery_Planning;
-import org.compiere.model.I_M_InOut;
 import org.compiere.model.X_M_Delivery_Planning;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
@@ -43,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.util.stream.Collectors;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.DayOfWeek;
@@ -51,7 +51,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.stream.Collectors;
 
 import static org.adempiere.model.InterfaceWrapperHelper.load;
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
@@ -300,92 +299,6 @@ public class CTEventApplierTest
 		applier.applyAll(ImmutableList.of(tourCancelled(null, "Z", "Text"), tourCancelled(KEY_1, "Z", "Kunden-Text")));
 
 		assertThat(noteContent(planning)).contains("Kunden-Text");
-	}
-
-	/** The pickup is red-marked at the depot, later the delivery: the second report finds the planning already off its run and adds its reason to the note */
-	@Nested
-	public class CancelOfTheOtherLeg
-	{
-		private static final long T_DELIVERY = T_CANCELLED + 60_000;
-
-		private I_M_Delivery_Planning planning;
-		private I_M_InOut shipment;
-
-		@BeforeEach
-		public void cancelThePickup()
-		{
-			planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
-			issuedInSend(planning, KEY_1);
-			shipment = CTShipmentTestHelper.completedShipment(RUN_DATE);
-			CTShipmentTestHelper.carry(shipment, planning);
-			applier.apply(orderCancelled("A", "1110", "Depot zu", T_CANCELLED));
-		}
-
-		@Test
-		public void deliveryCancel_bothReasonsLabelled_noIssue()
-		{
-			applier.apply(orderCancelled("Z", "1210", "Kunde weg", T_DELIVERY));
-
-			for (final Object record : ImmutableList.of(planning, shipment))
-			{
-				assertThat(noteContent(record)).containsSubsequence(
-						"DeliveryNoteLegPickup:", "1110", "Depot zu",
-						"DeliveryNoteLegDelivery:", "1210", "Kunde weg");
-			}
-			assertThat(issues()).isZero();
-			verify(notifier, never()).notifyImportError(any());
-			refresh(planning);
-			assertThat(planning.getCT_ResultCode()).as("the applied result is not rewritten").isEqualTo(1110);
-		}
-
-		@Test
-		public void theSameReportAgain_andAnOlderOne_changeNothing()
-		{
-			applier.apply(orderCancelled("Z", "1210", "Kunde weg", T_DELIVERY));
-			final String content = noteContent(planning);
-
-			applier.apply(orderCancelled("Z", "1210", "Kunde weg", T_DELIVERY));
-			applier.apply(orderCancelled("Z", "1220", "Veraltet", T_DELIVERY - 1));
-			applier.apply(orderCancelled("A", "1110", "Depot zu", T_CANCELLED));
-
-			assertThat(noteContent(planning)).isEqualTo(content);
-			assertThat(issues()).isZero();
-		}
-
-		@Test
-		public void deliveryCancelWithoutText_keepsTheNote_noIssue()
-		{
-			final String content = noteContent(planning);
-
-			applier.apply(orderCancelled("Z", "1210", "", T_DELIVERY));
-
-			assertThat(noteContent(planning)).isEqualTo(content);
-			assertThat(issues()).isZero();
-		}
-
-		/** Another report of the same leg is not the other leg: reported as before */
-		@Test
-		public void anotherPickupCancel_isReported()
-		{
-			applier.apply(orderCancelled("A", "1120", "Nochmal", T_DELIVERY));
-
-			assertThat(noteContent(planning)).doesNotContain("Nochmal");
-			assertThat(issues()).isEqualTo(1);
-		}
-
-		private JsonCTEvent orderCancelled(final String side, final String code, final String text, final long timestamp)
-		{
-			return JsonCTEvent.builder()
-					.eventType("order_cancelled")
-					.eventTimestamp(timestamp)
-					.orderKey(KEY_1)
-					.side(side)
-					.resultCode(code)
-					.resultText(text)
-					.pdfFileName("")
-					.resultSignee("")
-					.build();
-		}
 	}
 
 	/** A tour cancel re-enters many orders: one notification for the whole file, each order once (A_ and Z_ row of a stop). */
@@ -1652,9 +1565,9 @@ public class CTEventApplierTest
 				.build();
 	}
 
-	private String noteContent(final Object record)
+	private String noteContent(final I_M_Delivery_Planning planning)
 	{
-		final List<AttachmentEntry> notes = attachmentService.getByReferencedRecord(record).stream()
+		final List<AttachmentEntry> notes = attachmentService.getByReferencedRecord(planning).stream()
 				.filter(entry -> entry.getTags().hasTagSetToString("ct-doc", "note"))
 				.collect(Collectors.toList());
 		assertThat(notes).hasSize(1);

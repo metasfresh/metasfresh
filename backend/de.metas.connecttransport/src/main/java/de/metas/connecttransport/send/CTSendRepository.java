@@ -1,6 +1,5 @@
 package de.metas.connecttransport.send;
 
-import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.connecttransport.model.X_CT_Send;
@@ -123,18 +122,6 @@ public class CTSendRepository
 				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_StopKey, stopKey, UpperCaseQueryFilterModifier.instance)
 				.create()
 				.anyMatch();
-	}
-
-	/** @return the plannings a send put into its file under the stop key, also those that left the key since */
-	public ImmutableSet<DeliveryPlanningId> getPlanningIdsInSnapshotByStopKey(@NonNull final String stopKey)
-	{
-		return queryBL.createQueryBuilder(I_CT_Send_Planning.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_CT_Send_Planning.COLUMNNAME_CT_StopKey, stopKey, UpperCaseQueryFilterModifier.instance)
-				.create()
-				.stream()
-				.map(snapshotLine -> DeliveryPlanningId.ofRepoId(snapshotLine.getM_Delivery_Planning_ID()))
-				.collect(ImmutableSet.toImmutableSet());
 	}
 
 	/** Writes the snapshot of the send: one {@code CT_Send_Planning} per given planning. */
