@@ -40,7 +40,6 @@ import de.metas.handlingunits.model.I_M_HU_Storage_Snapshot;
 import de.metas.handlingunits.model.I_PP_Order_Qty;
 import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
 import de.metas.handlingunits.pporder.api.IHUPPOrderQtyBL;
-import de.metas.handlingunits.pporder.api.IHUPPOrderQtyDAO;
 import de.metas.handlingunits.snapshot.IHUSnapshotDAO;
 import de.metas.logging.LogManager;
 import de.metas.material.planning.pporder.DraftPPOrderQuantities;
@@ -123,7 +122,6 @@ public class ReceiveAsIssuedCoProductReceiver
 	@NonNull private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
 	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	@NonNull private final IPPCostCollectorDAO ppCostCollectorDAO = Services.get(IPPCostCollectorDAO.class);
-	@NonNull private final IHUPPOrderQtyDAO huPPOrderQtyDAO = Services.get(IHUPPOrderQtyDAO.class);
 	@NonNull private final IHUSnapshotDAO huSnapshotDAO = Services.get(IHUSnapshotDAO.class);
 	@NonNull private final ReceiveAsIssuedService receiveAsIssuedService;
 
@@ -345,7 +343,7 @@ public class ReceiveAsIssuedCoProductReceiver
 		final List<I_M_HU_Storage_Snapshot> storages = huSnapshotDAO.retrieveHUStorageSnapshots(snapshotIds, huIds);
 
 		final Map<PPCostCollectorId, I_PP_Order_Qty> issuedQtyByCostCollectorId = new HashMap<>();
-		for (final I_PP_Order_Qty orderQty : huPPOrderQtyDAO.retrieveOrderQtys(PPOrderId.ofRepoId(issueCostCollectors.get(0).getPP_Order_ID())))
+		for (final I_PP_Order_Qty orderQty : huPPOrderQtyBL.retrieveOrderQtys(PPOrderId.ofRepoId(issueCostCollectors.get(0).getPP_Order_ID())))
 		{
 			final PPCostCollectorId costCollectorId = PPCostCollectorId.ofRepoIdOrNull(orderQty.getPP_Cost_Collector_ID());
 			if (costCollectorId != null)

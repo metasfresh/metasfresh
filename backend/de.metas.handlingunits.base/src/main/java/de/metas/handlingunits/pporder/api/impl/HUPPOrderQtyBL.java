@@ -30,6 +30,7 @@ import org.eevolution.model.I_PP_Order_BOMLine;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
+import java.util.List;
 
 /*
  * #%L
@@ -59,6 +60,13 @@ public class HUPPOrderQtyBL implements IHUPPOrderQtyBL
 	private final IHUTrxBL huTrxBL = Services.get(IHUTrxBL.class);
 	private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
 	private final IHUPPOrderQtyDAO huPPOrderQtyDAO = Services.get(IHUPPOrderQtyDAO.class);
+
+	@Override
+	@NonNull
+	public List<I_PP_Order_Qty> retrieveOrderQtys(@NonNull final PPOrderId ppOrderId)
+	{
+		return huPPOrderQtyDAO.retrieveOrderQtys(ppOrderId);
+	}
 
 	@Override
 	public void reverseDraftCandidate(final I_PP_Order_Qty candidate)

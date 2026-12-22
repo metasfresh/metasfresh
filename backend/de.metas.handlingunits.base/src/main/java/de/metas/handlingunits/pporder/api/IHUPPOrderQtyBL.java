@@ -9,6 +9,8 @@ import lombok.NonNull;
 import org.compiere.model.I_C_UOM;
 import org.eevolution.api.PPOrderId;
 
+import java.util.List;
+
 /*
  * #%L
  * de.metas.handlingunits.base
@@ -34,6 +36,9 @@ import org.eevolution.api.PPOrderId;
 public interface IHUPPOrderQtyBL extends ISingletonService
 {
 	void reverseDraftCandidate(I_PP_Order_Qty candidate);
+
+	@NonNull
+	List<I_PP_Order_Qty> retrieveOrderQtys(@NonNull PPOrderId ppOrderId);
 
 	static I_C_UOM extractUOM(@NonNull final I_PP_Order_Qty ppOrderQty)
 	{

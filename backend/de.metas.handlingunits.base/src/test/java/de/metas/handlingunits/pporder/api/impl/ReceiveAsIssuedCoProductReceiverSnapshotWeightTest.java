@@ -20,7 +20,6 @@ import de.metas.i18n.TranslatableStrings;
 import de.metas.handlingunits.model.I_M_HU_Attribute;
 import de.metas.handlingunits.pporder.api.IHUPPOrderBL;
 import de.metas.handlingunits.pporder.api.IHUPPOrderQtyBL;
-import de.metas.handlingunits.pporder.api.IHUPPOrderQtyDAO;
 import de.metas.handlingunits.snapshot.IHUSnapshotDAO;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
 import de.metas.material.planning.pporder.OrderBOMLineQuantities;
@@ -108,7 +107,6 @@ class ReceiveAsIssuedCoProductReceiverSnapshotWeightTest
 		final IAttributeDAO attributeDAO = mock(IAttributeDAO.class);
 		final IHUAttributesDAO huAttributesDAO = mock(IHUAttributesDAO.class);
 		final IHUPPOrderQtyBL huPPOrderQtyBL = mock(IHUPPOrderQtyBL.class);
-		final IHUPPOrderQtyDAO huPPOrderQtyDAO = mock(IHUPPOrderQtyDAO.class);
 		final IHUSnapshotDAO huSnapshotDAO = mock(IHUSnapshotDAO.class);
 		final IHUAssignmentDAO huAssignmentDAO = mock(IHUAssignmentDAO.class);
 		final IUOMConversionBL uomConversionBL = mock(IUOMConversionBL.class);
@@ -120,7 +118,6 @@ class ReceiveAsIssuedCoProductReceiverSnapshotWeightTest
 		Services.registerService(IPPOrderBL.class, ppOrderBL);
 		Services.registerService(IHUPPOrderBL.class, huPPOrderBL);
 		Services.registerService(IHUPPOrderQtyBL.class, huPPOrderQtyBL);
-		Services.registerService(IHUPPOrderQtyDAO.class, huPPOrderQtyDAO);
 		Services.registerService(IHUSnapshotDAO.class, huSnapshotDAO);
 		Services.registerService(IHandlingUnitsBL.class, mock(IHandlingUnitsBL.class));
 		Services.registerService(IHUAssignmentDAO.class, huAssignmentDAO);
@@ -164,7 +161,7 @@ class ReceiveAsIssuedCoProductReceiverSnapshotWeightTest
 		when(huAssignmentDAO.retrieveHUsByRecordRefs(any())).thenAnswer(invocation -> assignments.build());
 		when(huSnapshotDAO.retrieveHUAttributeSnapshots(any(), any(), any())).thenReturn(weightSnapshots);
 		when(huSnapshotDAO.retrieveHUStorageSnapshots(any(), any())).thenReturn(storageSnapshots);
-		when(huPPOrderQtyDAO.retrieveOrderQtys(ORDER_ID)).thenReturn(orderQtys);
+		when(huPPOrderQtyBL.retrieveOrderQtys(ORDER_ID)).thenReturn(orderQtys);
 		when(huAttributesDAO.retrieveAllAttributesNoCache(any())).thenReturn(huAttributes);
 		when(huPPOrderBL.receivingByOrCoProduct(any())).thenReturn(receiptProducer);
 
