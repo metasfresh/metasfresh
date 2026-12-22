@@ -328,7 +328,7 @@ FROM report.open_account_balance_report(
 					<textElement>
 						<font fontName="Arial" size="9" isBold="true"/>
 					</textElement>
-					<textFieldExpression><![CDATA[$R{parm2} + " : " + $F{partnervalue} + " " +$F{partnername}]]></textFieldExpression>
+					<textFieldExpression><![CDATA[$R{parm2} + " " + ($F{partnervalue} == null ? $R{no_partner} : $F{partnervalue} + " " + $F{partnername})]]></textFieldExpression>
 				</textField>
 				<textField isStretchWithOverflow="true" pattern="#,##0.00" isBlankWhenNull="true">
 					<reportElement key="textField-109" x="386" y="-1" width="112" height="12" uuid="6291b06a-be63-4e96-a74a-639f7559ff99"/>
