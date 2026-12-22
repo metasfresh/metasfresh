@@ -28,4 +28,11 @@ public class JsonCreateRoleRequest
 	@Nullable List<Identifier> includedRoles;
 
 	@Nullable List<JsonRoleTableAccessRequest> tableAccess;
+
+	/**
+	 * {@code AD_Window_ID}s (JSON strings) the role gets no access to. A new role gets access to all windows of its user level;
+	 * the access to the windows listed here is removed again, so that the role cannot open them.
+	 * Include no role that has access to these windows (e.g. set {@code includedRoles} to an empty list).
+	 */
+	@Nullable List<Identifier> windowsWithoutAccess;
 }
