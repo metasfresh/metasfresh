@@ -17,7 +17,11 @@ import { OperatorContextErrorPanel } from '../../components/OperatorContextError
 // 20s screen wait.
 import { JOB_START_ARRIVAL_TIMEOUT, JOB_START_TAP_ATTEMPTS, recoverToLauncherList } from '../jobStartRecovery';
 
+import { waitForNoInFlightXhr } from '../../inFlightXhr';
+
 const NAME = 'PickingJobsListScreen';
+// The query the launcher list uses to (re)load its job buttons.
+const LAUNCHERS_QUERY_URL_PATTERN = /\/userWorkflows\/launchers\/query/;
 /** @returns {import('@playwright/test').Locator} */
 const containerElement = () => page.locator('#WFLaunchersScreen');
 // The job (workflow-process) screen reached after starting a launcher. This id mirrors the private
@@ -95,7 +99,7 @@ export const PickingJobsListScreen = {
         await PickingJobsListScanScreen.waitForScreen();
     }),
 
-    startJob: async ({ index, documentNo, qtyToDeliver, customerLocationId }) => {
+    startJob: async ({ index, documentNo, qtyToDeliver, productId, customerLocationId }) => {
         if (documentNo != null) {
             return await test.step(`${NAME} - Start job by documentNo ${documentNo}`, async () => {
                 for (let attempt = 1; attempt <= JOB_START_TAP_ATTEMPTS; attempt++) {
@@ -117,7 +121,7 @@ export const PickingJobsListScreen = {
             });
         } else if (index != null) {
             return await test.step(`${NAME} - Start job by index ${index - 1}`, async () => {
-                await tapLauncherUntilJobScreen({ index, qtyToDeliver, customerLocationId });
+                await tapLauncherUntilJobScreen({ index, qtyToDeliver, productId, customerLocationId });
                 return {
                     pickingJobId: await PickingJobScreen.getPickingJobId(),
                 }
@@ -202,6 +206,17 @@ export const PickingJobsListScreen = {
         await PickingJobsListScreen.waitForScreen();
     }),
 
+    /**
+     * Expect that the (filtered) list shows NO job at all - only once the list has really been loaded.
+     * `expectJobButtons([])` cannot say that: right after a filter / re-open the list is still empty while
+     * its spinner is about to be shown, so a count of 0 would pass before the launchers were even fetched.
+     */
+    expectNoJobButtons: async () => await test.step(`${NAME} - Expect no job buttons (after the list was loaded)`, async () => {
+        await waitForNoInFlightXhr(page, { urlPattern: LAUNCHERS_QUERY_URL_PATTERN, timeout: SLOW_ACTION_TIMEOUT });
+        await page.locator('.loading').waitFor({ state: 'detached', timeout: SLOW_ACTION_TIMEOUT });
+        await expect(locateJobButtons()).toHaveCount(0);
+    }),
+
     goBack: async () => await test.step(`${NAME} - Go back`, async () => {
         await PickingJobsListScreen.expectVisible();
         await page.locator(ID_BACK_BUTTON).tap();
@@ -218,12 +233,12 @@ export const PickingJobsListScreen = {
  *        list; a retry that is already back on a populated list can pass a shorter budget.
  * @returns {Promise<import('@playwright/test').Locator>} the locator to tap
  */
-const resolveLauncherTapTarget = async ({ index, qtyToDeliver, customerLocationId, settleTimeout = SLOW_ACTION_TIMEOUT }) => {
+const resolveLauncherTapTarget = async ({ index, qtyToDeliver, productId, customerLocationId, settleTimeout = SLOW_ACTION_TIMEOUT }) => {
     await page.locator('.loading').waitFor({ state: 'detached', timeout: settleTimeout });
 
-    const byAttribute = qtyToDeliver != null || customerLocationId != null;
+    const byAttribute = qtyToDeliver != null || productId != null || customerLocationId != null;
     const identified = byAttribute
-        ? locateJobButtons({ qtyToDeliver, customerLocationId })
+        ? locateJobButtons({ qtyToDeliver, productId, customerLocationId })
         : locateJobButtons({ index });
     await identified.waitFor({ state: 'visible', timeout: settleTimeout });
 
@@ -248,12 +263,12 @@ const resolveLauncherTapTarget = async ({ index, qtyToDeliver, customerLocationI
  * the trailing full-settle waitForScreen throws and the test fails loud (a genuine broken start is
  * never swallowed).
  */
-const tapLauncherUntilJobScreen = async ({ index, qtyToDeliver, customerLocationId }) => {
+const tapLauncherUntilJobScreen = async ({ index, qtyToDeliver, productId, customerLocationId }) => {
     for (let attempt = 1; attempt <= JOB_START_TAP_ATTEMPTS; attempt++) {
         // First attempt settles the freshly-navigated (websocket-populating) list on the full budget;
         // a retry is already back on a populated list, so it re-settles on a short budget.
         const settleTimeout = attempt === 1 ? SLOW_ACTION_TIMEOUT : FAST_ACTION_TIMEOUT;
-        const target = await resolveLauncherTapTarget({ index, qtyToDeliver, customerLocationId, settleTimeout });
+        const target = await resolveLauncherTapTarget({ index, qtyToDeliver, productId, customerLocationId, settleTimeout });
         await target.tap();
 
         const hasArrived = await jobScreenElement()

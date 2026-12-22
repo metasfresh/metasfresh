@@ -35,6 +35,7 @@ import de.metas.util.collections.CollectionUtils;
 import lombok.Builder;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.warehouse.WarehouseId;
@@ -57,27 +58,44 @@ class POSOrdersLoaderAndSaver
 {
 	@NonNull private final IQueryBL queryBL;
 	@NonNull private final POSOrderEventDispatcher eventDispatcher;
+	@NonNull private final POSOrderVersionSource versionSource;
+	@NonNull private final ITrxManager trxManager;
 
 	private final HashMap<POSOrderId, I_C_POS_Order> orderRecordsById = new HashMap<>();
 	private final HashMap<POSOrderExternalId, Optional<I_C_POS_Order>> orderRecordsByExternalId = new HashMap<>();
 	private final HashMap<POSOrderId, ImmutableList<I_C_POS_OrderLine>> lineRecords = new HashMap<>();
 	private final HashMap<POSOrderId, ImmutableList<I_C_POS_Payment>> paymentRecords = new HashMap<>();
 
-	POSOrder loadFromRecord(@NonNull final I_C_POS_Order orderRecord)
+	/**
+	 * @param versionBeforeRead {@link POSOrderVersionSource#current()}, taken BEFORE the record was read
+	 */
+	POSOrder loadFromRecord(@NonNull final I_C_POS_Order orderRecord, final long versionBeforeRead)
 	{
 		addToCacheAndWarmUp(ImmutableList.of(orderRecord));
-		return fromRecord(orderRecord);
+		return withVersion(fromRecord(orderRecord), versionBeforeRead);
 	}
 
-	List<POSOrder> loadFromRecords(@NonNull final List<I_C_POS_Order> orderRecords)
+	/**
+	 * @param versionBeforeRead {@link POSOrderVersionSource#current()}, taken BEFORE the records were read
+	 */
+	List<POSOrder> loadFromRecords(@NonNull final List<I_C_POS_Order> orderRecords, final long versionBeforeRead)
 	{
 		addToCacheAndWarmUp(orderRecords);
-		return orderRecords.stream().map(this::fromRecord).collect(ImmutableList.toImmutableList());
+		return orderRecords.stream()
+				.map(orderRecord -> withVersion(fromRecord(orderRecord), versionBeforeRead))
+				.collect(ImmutableList.toImmutableList());
 	}
 
 	POSOrder getById(final @NonNull POSOrderId posOrderId)
 	{
-		return fromRecord(getOrderRecordById(posOrderId));
+		final long versionBeforeRead = versionSource.current();
+		return withVersion(fromRecord(getOrderRecordById(posOrderId)), versionBeforeRead);
+	}
+
+	private static POSOrder withVersion(@NonNull final POSOrder order, final long version)
+	{
+		order.setVersion(version);
+		return order;
 	}
 
 	public POSOrderId getIdByExternalId(final @NonNull POSOrderExternalId externalId)
@@ -555,7 +573,12 @@ class POSOrdersLoaderAndSaver
 			putPaymentRecordsToCache(posOrderId, paymentRecordsNew);
 		}
 
-		eventDispatcher.fireOrderChanged(order);
+		// Only after commit: a load which still reads the old content must get a lower version than this save.
+		// Known limit: the callbacks of two concurrent saves are not ordered, so the older content can get the greater version.
+		trxManager.runAfterCommit(() -> {
+			order.setVersion(versionSource.next());
+			eventDispatcher.fireOrderChanged(order);
+		});
 	}
 
 	private static @NonNull POSPaymentExternalId extractExternalId(final I_C_POS_Payment record)

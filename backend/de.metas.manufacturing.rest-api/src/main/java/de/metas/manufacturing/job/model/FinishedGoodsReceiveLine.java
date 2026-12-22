@@ -28,6 +28,8 @@ public class FinishedGoodsReceiveLine
 	@NonNull Quantity qtyToReceive;
 	@NonNull Quantity qtyReceived;
 	@Nullable PPOrderBOMLineId coProductBOMLineId;
+	/** {@code false} if the quantity of this line is received automatically (issue method "Receive as issued"), so the operator must not receive it by hand */
+	boolean allowManualReceipt;
 
 	@Nullable ReceivingTarget receivingTarget;
 	@Nullable UomId catchWeightUOMId;
@@ -44,6 +46,7 @@ public class FinishedGoodsReceiveLine
 			@NonNull final Quantity qtyToReceive,
 			@NonNull final Quantity qtyReceived,
 			@Nullable final PPOrderBOMLineId coProductBOMLineId,
+			final boolean allowManualReceipt,
 			@Nullable final ReceivingTarget receivingTarget,
 			@Nullable final UomId catchWeightUOMId,
 			@Nullable final HUPIItemProductId tuPIItemProductId)
@@ -55,6 +58,7 @@ public class FinishedGoodsReceiveLine
 		this.qtyToReceive = qtyToReceive;
 		this.qtyReceived = qtyReceived;
 		this.coProductBOMLineId = coProductBOMLineId;
+		this.allowManualReceipt = allowManualReceipt;
 
 		this.receivingTarget = receivingTarget;
 		this.tuPIItemProductId = tuPIItemProductId;

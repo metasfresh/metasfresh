@@ -29,6 +29,7 @@ import de.metas.bpartner.BPartnerLocationId;
 import de.metas.common.handlingunits.JsonHUQRCode;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
+import de.metas.cucumber.stepdefs.M_Product_StepDefData;
 import de.metas.cucumber.stepdefs.attribute.M_Attribute_StepDefData;
 import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.cucumber.stepdefs.order.C_Order_StepDefData;
@@ -65,6 +66,7 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_AD_WF_Node;
 import org.compiere.model.I_AD_Workflow;
 import org.compiere.model.I_C_Order;
+import org.compiere.model.I_M_Product;
 import org.eevolution.model.I_PP_Order;
 
 import javax.annotation.Nullable;
@@ -73,6 +75,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -95,6 +98,7 @@ public class Workflow_RestController_StepDef
 	private final JsonWFLineManufacturingMaterialReceipt_StepDefData materialReceiptLineTable;
 	private final JsonWFManufacturingReceivingTargetValues_StepDefData receivingTargetValuesTable;
 	private final M_Attribute_StepDefData attributeTable;
+	private final M_Product_StepDefData productTable;
 	private final TestContext testContext;
 
 	@And("update duration for AD_Workflow nodes")
@@ -201,6 +205,74 @@ public class Workflow_RestController_StepDef
 			final JsonWFManufacturingReceivingTargetValues receivingTargetValues = objectMapper.treeToValue(availableReceivingTargetValues.get(0), JsonWFManufacturingReceivingTargetValues.class);
 			row.getAsIdentifier("WorkflowReceivingTargetValues").put(receivingTargetValuesTable, receivingTargetValues);
 		}
+	}
+
+	/**
+	 * Extracts the lines of the manufacturing material receipt activity from the context's API response, one table row per line.
+	 * A line is found by the name of its product, which the line's product caption (value and name) contains.
+	 * <p>
+	 * Columns: {@code WorkflowProcess}, {@code WorkflowActivity}, {@code WorkflowLine} (identifiers to store), {@code M_Product_ID} (identifier of the product of the line),
+	 * {@code WorkflowReceivingTargetValues} (identifier to store the line's first receiving target values under; optional),
+	 * {@code ReadOnly} (optional, expected value of the line's {@code readOnly} flag, {@code true} / {@code false}).
+	 * <p>
+	 * Example:
+	 * <pre>
+	 * And process response and extract manufacturing receive lines by product:
+	 *   | WorkflowProcess | WorkflowActivity             | M_Product_ID | WorkflowLine | WorkflowReceivingTargetValues | ReadOnly |
+	 *   | mfgWorkflow     | workflowManufacturingReceipt | reworkProd   | reworkLine   | reworkTarget                  | true     |
+	 * </pre>
+	 */
+	@And("process response and extract manufacturing receive lines by product:")
+	public void extract_manufacturing_receive_lines_by_product(@NonNull final DataTable dataTable) throws JsonProcessingException
+	{
+		final JsonNode response = objectMapper.readValue(testContext.getApiResponse().getContent(), JsonNode.class);
+		final WFProcessId wfProcessId = WFProcessId.ofString(response.at("/id").asText());
+
+		final JsonNode receiptActivity = StreamSupport.stream(response.at("/activities").spliterator(), false)
+				.filter(activityNode -> MANUFACTURING_RECEIVE_FROM_ACTIVITY_COMPONENT_TYPE.equals(activityNode.at("/componentType").asText()))
+				.findFirst()
+				.orElseThrow(() -> new AssertionError("No " + MANUFACTURING_RECEIVE_FROM_ACTIVITY_COMPONENT_TYPE + " activity in " + response));
+		final WFActivityId wfActivityId = WFActivityId.ofString(receiptActivity.at("/activityId").asText());
+
+		DataTableRows.of(dataTable).forEach(row -> {
+			row.getAsIdentifier("WorkflowProcess").putOrReplace(workflowProcessTable, wfProcessId);
+			row.getAsIdentifier("WorkflowActivity").putOrReplace(workflowActivityTable, wfActivityId);
+
+			final String productName = row.getAsIdentifier(I_M_Product.COLUMNNAME_M_Product_ID).lookupNotNullIn(productTable).getName();
+			final List<JsonNode> linesOfProduct = StreamSupport.stream(receiptActivity.at("/componentProps/lines").spliterator(), false)
+					.filter(lineNode -> lineNode.at("/productName").asText().contains(productName))
+					.collect(Collectors.toList());
+			assertThat(linesOfProduct).as("receipt lines of product " + productName).hasSize(1);
+			final JsonNode lineNode = linesOfProduct.get(0);
+
+			try
+			{
+				row.getAsIdentifier("WorkflowLine").putOrReplace(materialReceiptLineTable, objectMapper.treeToValue(lineNode, JsonWFLineManufacturingMaterialReceipt.class));
+
+				final JsonNode targetValues = lineNode.at("/availableReceivingTargets/values");
+				row.getAsOptionalIdentifier("WorkflowReceivingTargetValues").ifPresent(identifier -> {
+					assertThat(targetValues.size()).as("receiving target values of product " + productName).isGreaterThanOrEqualTo(1);
+					try
+					{
+						identifier.putOrReplace(receivingTargetValuesTable, objectMapper.treeToValue(targetValues.get(0), JsonWFManufacturingReceivingTargetValues.class));
+					}
+					catch (final JsonProcessingException e)
+					{
+						throw new AssertionError(e);
+					}
+				});
+			}
+			catch (final JsonProcessingException e)
+			{
+				throw new AssertionError(e);
+			}
+
+			final Boolean expectedReadOnly = row.getAsOptionalBoolean("ReadOnly").toBooleanOrNull();
+			if (expectedReadOnly != null)
+			{
+				assertThat(lineNode.at("/readOnly").asBoolean()).as("readOnly of the receipt line of product " + productName).isEqualTo(expectedReadOnly);
+			}
+		});
 	}
 
 	/**

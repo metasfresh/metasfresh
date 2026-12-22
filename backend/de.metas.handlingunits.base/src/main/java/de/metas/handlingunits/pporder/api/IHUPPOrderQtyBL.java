@@ -1,6 +1,5 @@
 package de.metas.handlingunits.pporder.api;
 
-import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.model.I_PP_Order_Qty;
 import de.metas.material.planning.pporder.DraftPPOrderQuantities;
 import de.metas.uom.IUOMDAO;
@@ -10,7 +9,7 @@ import lombok.NonNull;
 import org.compiere.model.I_C_UOM;
 import org.eevolution.api.PPOrderId;
 
-import java.util.Set;
+import java.util.List;
 
 /*
  * #%L
@@ -38,6 +37,9 @@ public interface IHUPPOrderQtyBL extends ISingletonService
 {
 	void reverseDraftCandidate(I_PP_Order_Qty candidate);
 
+	@NonNull
+	List<I_PP_Order_Qty> retrieveOrderQtys(@NonNull PPOrderId ppOrderId);
+
 	static I_C_UOM extractUOM(@NonNull final I_PP_Order_Qty ppOrderQty)
 	{
 		final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
@@ -54,5 +56,14 @@ public interface IHUPPOrderQtyBL extends ISingletonService
 
 	boolean isReceipt(@NonNull final I_PP_Order_Qty ppOrderQty);
 
-	Set<HuId> getFinishedGoodsReceivedHUIds(@NonNull PPOrderId ppOrderId);
+	/**
+	 * @return the finished goods HUs received (processed) on the given order whose label was not printed yet, plus their top-level HUs.
+	 */
+	@NonNull
+	FinishedGoodsReceivedHUsToLabel getFinishedGoodsReceivedHUsToLabel(@NonNull PPOrderId ppOrderId);
+
+	/**
+	 * Marks the receipt candidates of the given HUs as "label printed", so that {@link #getFinishedGoodsReceivedHUsToLabel(PPOrderId)} does not return them again.
+	 */
+	void markHULabelPrinted(@NonNull FinishedGoodsReceivedHUsToLabel husToLabel);
 }

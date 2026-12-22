@@ -1,5 +1,6 @@
 package de.metas.handlingunits.pporder.api.impl;
 
+import com.google.common.collect.ImmutableSet;
 import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.exceptions.HUException;
@@ -7,8 +8,10 @@ import de.metas.handlingunits.hutransaction.IHUTrxBL;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_PP_Order_Qty;
 import de.metas.handlingunits.model.X_M_HU;
+import de.metas.handlingunits.pporder.api.FinishedGoodsReceivedHUsToLabel;
 import de.metas.handlingunits.pporder.api.IHUPPOrderQtyBL;
 import de.metas.handlingunits.pporder.api.IHUPPOrderQtyDAO;
+import de.metas.handlingunits.pporder.api.PPOrderQtyId;
 import de.metas.handlingunits.pporder.api.UpdateDraftReceiptCandidateRequest;
 import de.metas.handlingunits.pporder.api.impl.hu_pporder_issue_producer.ReverseDraftIssues;
 import de.metas.material.planning.pporder.DraftPPOrderBOMLineQuantities;
@@ -27,8 +30,7 @@ import org.eevolution.model.I_PP_Order_BOMLine;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.List;
 
 /*
  * #%L
@@ -58,6 +60,13 @@ public class HUPPOrderQtyBL implements IHUPPOrderQtyBL
 	private final IHUTrxBL huTrxBL = Services.get(IHUTrxBL.class);
 	private final IUOMConversionBL uomConversionBL = Services.get(IUOMConversionBL.class);
 	private final IHUPPOrderQtyDAO huPPOrderQtyDAO = Services.get(IHUPPOrderQtyDAO.class);
+
+	@Override
+	@NonNull
+	public List<I_PP_Order_Qty> retrieveOrderQtys(@NonNull final PPOrderId ppOrderId)
+	{
+		return huPPOrderQtyDAO.retrieveOrderQtys(ppOrderId);
+	}
 
 	@Override
 	public void reverseDraftCandidate(final I_PP_Order_Qty candidate)
@@ -188,20 +197,39 @@ public class HUPPOrderQtyBL implements IHUPPOrderQtyBL
 	}
 
 	@Override
-	public Set<HuId> getFinishedGoodsReceivedHUIds(@NonNull final PPOrderId ppOrderId)
+	@NonNull
+	public FinishedGoodsReceivedHUsToLabel getFinishedGoodsReceivedHUsToLabel(@NonNull final PPOrderId ppOrderId)
 	{
-		final HashSet<HuId> receivedHUIds = new HashSet<>();
+		final ImmutableSet.Builder<HuId> huIds = ImmutableSet.builder();
+		final ImmutableSet.Builder<PPOrderQtyId> receiptCandidateIds = ImmutableSet.builder();
 		huPPOrderQtyDAO.retrieveOrderQtyForFinishedGoodsReceive(ppOrderId)
 				.stream()
 				.filter(I_PP_Order_Qty::isProcessed)
+				.filter(candidate -> !candidate.isHULabelPrinted())
 				.forEach(processedCandidate -> {
+					receiptCandidateIds.add(PPOrderQtyId.ofRepoId(processedCandidate.getPP_Order_Qty_ID()));
+
 					final HuId huId = HuId.ofRepoId(processedCandidate.getM_HU_ID());
-					receivedHUIds.add(huId);
+					huIds.add(huId);
 
 					final I_M_HU parentHU = handlingUnitsBL.getTopLevelParent(huId);
-					receivedHUIds.add(HuId.ofRepoId(parentHU.getM_HU_ID()));
+					huIds.add(HuId.ofRepoId(parentHU.getM_HU_ID()));
 				});
 
-		return receivedHUIds;
+		return FinishedGoodsReceivedHUsToLabel.builder()
+				.huIds(huIds.build())
+				.receiptCandidateIds(receiptCandidateIds.build())
+				.build();
+	}
+
+	@Override
+	public void markHULabelPrinted(@NonNull final FinishedGoodsReceivedHUsToLabel husToLabel)
+	{
+		for (final PPOrderQtyId receiptCandidateId : husToLabel.getReceiptCandidateIds())
+		{
+			final I_PP_Order_Qty receiptCandidate = huPPOrderQtyDAO.retrieveById(receiptCandidateId);
+			receiptCandidate.setIsHULabelPrinted(true);
+			huPPOrderQtyDAO.save(receiptCandidate);
+		}
 	}
 }

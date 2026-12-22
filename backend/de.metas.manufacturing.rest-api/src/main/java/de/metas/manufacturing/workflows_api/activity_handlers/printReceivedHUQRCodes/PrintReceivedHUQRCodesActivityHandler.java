@@ -5,6 +5,7 @@ import de.metas.handlingunits.HuId;
 import de.metas.handlingunits.HuUnitType;
 import de.metas.handlingunits.IHandlingUnitsBL;
 import de.metas.handlingunits.model.I_M_HU;
+import de.metas.handlingunits.pporder.api.FinishedGoodsReceivedHUsToLabel;
 import de.metas.handlingunits.report.HUReportExecutor;
 import de.metas.handlingunits.report.HUToReport;
 import de.metas.handlingunits.report.HUToReportWrapper;
@@ -44,7 +45,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Consumer;
 
 @Component
@@ -89,8 +89,9 @@ public class PrintReceivedHUQRCodesActivityHandler implements WFActivityHandler,
 		final WFActivity wfActivity = request.getWfActivity();
 		wfActivity.getWfActivityType().assertExpected(HANDLED_ACTIVITY_TYPE);
 
-		final ImmutableList<HUToReport> hus = getHusToPrint(getPPOrderId(wfProcess));
-		printReceivedFinishedGoods(hus);
+		final FinishedGoodsReceivedHUsToLabel husToLabel = manufacturingJobService.getFinishedGoodsReceivedHUsToLabel(getPPOrderId(wfProcess));
+		printReceivedFinishedGoods(toHUsToReport(husToLabel));
+		manufacturingJobService.markHULabelPrinted(husToLabel);
 
 		return withActivityCompleted(wfProcess, wfActivity);
 	}
@@ -114,16 +115,15 @@ public class PrintReceivedHUQRCodesActivityHandler implements WFActivityHandler,
 		return getJob(wfProcess).getPpOrderId();
 	}
 
-	private ImmutableList<HUToReport> getHusToPrint(final PPOrderId ppOrderId)
+	private ImmutableList<HUToReport> toHUsToReport(@NonNull final FinishedGoodsReceivedHUsToLabel husToLabel)
 	{
-		final Set<HuId> huIds = manufacturingJobService.getFinishedGoodsReceivedHUIds(ppOrderId);
-		if (huIds.isEmpty())
+		if (husToLabel.isEmpty())
 		{
 			throw new AdempiereException(MSG_NoFinishedGoodsAvailableForLabeling)
 					.markAsUserValidationError();
 		}
 
-		return handlingUnitsBL.getByIds(huIds)
+		return handlingUnitsBL.getByIds(husToLabel.getHuIds())
 				.stream()
 				.filter(I_M_HU::isActive)
 				.map(HUToReportWrapper::of)

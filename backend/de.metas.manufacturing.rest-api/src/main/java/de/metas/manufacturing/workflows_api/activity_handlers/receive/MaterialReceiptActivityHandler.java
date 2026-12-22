@@ -225,6 +225,7 @@ public class MaterialReceiptActivityHandler implements WFActivityHandler
 		return JsonFinishedGoodsReceiveLine.builder()
 				.id(line.getId().toJson())
 				.coproduct(!line.isMainFinishedGood())
+				.readOnly(!line.isAllowManualReceipt())
 				.skipReceiveTargetStep(lineConfig.isSkipReceiveTargetStep())
 				.catchWeightScanRequired(lineConfig.isCatchWeightScanRequired())
 				.receiveOnePiecePerScan(lineConfig.isReceiveOnePiecePerScan())
