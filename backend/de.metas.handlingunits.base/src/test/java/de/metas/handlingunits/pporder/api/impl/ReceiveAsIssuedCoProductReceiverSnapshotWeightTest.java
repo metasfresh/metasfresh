@@ -79,9 +79,13 @@ class ReceiveAsIssuedCoProductReceiverSnapshotWeightTest
 	private static final PPOrderId ORDER_ID = PPOrderId.ofRepoId(1000);
 	private static final ProductId RAW_PRODUCT_ID = ProductId.ofRepoId(10);
 	private static final ProductId CO_PRODUCT_ID = ProductId.ofRepoId(11);
+	private static final ProductId PACKING_PRODUCT_ID = ProductId.ofRepoId(12);
 	private static final int RAW_LINE_ID = 101;
 	private static final int VARIANT_LINE_ID = 103;
+	private static final int PACKING_LINE_ID = 104;
+	private static final int PACKING_VARIANT_LINE_ID = 105;
 	private static final String VARIANT_GROUP = "01";
+	private static final String PACKING_VARIANT_GROUP = "02";
 	private static final AttributeId WEIGHT_NET_ID = AttributeId.ofRepoId(60);
 
 	private IHUPPOrderBL huPPOrderBL;
@@ -142,10 +146,16 @@ class ReceiveAsIssuedCoProductReceiverSnapshotWeightTest
 		// a Variant line without quantity, as maintained in practice: the quantity stands on the Component line only
 		final I_PP_Order_BOMLine variantLine = bomLine(VARIANT_LINE_ID, RAW_PRODUCT_ID, BOMComponentType.Variant, BOMComponentIssueMethod.Issue);
 		variantLine.setVariantGroup(VARIANT_GROUP);
+		final I_PP_Order_BOMLine packingLine = bomLine(PACKING_LINE_ID, PACKING_PRODUCT_ID, BOMComponentType.Packing, BOMComponentIssueMethod.IssueOnlyForReceived);
+		packingLine.setVariantGroup(PACKING_VARIANT_GROUP);
+		final I_PP_Order_BOMLine packingVariantLine = bomLine(PACKING_VARIANT_LINE_ID, PACKING_PRODUCT_ID, BOMComponentType.Variant, BOMComponentIssueMethod.Issue);
+		packingVariantLine.setVariantGroup(PACKING_VARIANT_GROUP);
 		final ImmutableList<I_PP_Order_BOMLine> bomLines = ImmutableList.of(
 				rawLine,
 				bomLine(102, CO_PRODUCT_ID, BOMComponentType.CoProduct, BOMComponentIssueMethod.ReceiveAsIssued),
-				variantLine);
+				variantLine,
+				packingLine,
+				packingVariantLine);
 		when(ppOrderBOMBL.getOrderBOMLines(ORDER_ID)).thenReturn(bomLines);
 		final I_PP_Order order = newInstance(I_PP_Order.class);
 		when(ppOrderBL.getById(ORDER_ID)).thenReturn(order);
@@ -153,6 +163,8 @@ class ReceiveAsIssuedCoProductReceiverSnapshotWeightTest
 				.line(calculationLine(RAW_LINE_ID, RAW_PRODUCT_ID, BOMComponentType.Component, "1.2"))
 				.line(calculationLine(102, CO_PRODUCT_ID, BOMComponentType.CoProduct, "-0.2"))
 				.line(calculationLine(VARIANT_LINE_ID, RAW_PRODUCT_ID, BOMComponentType.Variant, "0"))
+				.line(calculationLine(PACKING_LINE_ID, PACKING_PRODUCT_ID, BOMComponentType.Packing, "1"))
+				.line(calculationLine(PACKING_VARIANT_LINE_ID, PACKING_PRODUCT_ID, BOMComponentType.Variant, "0"))
 				.build());
 		when(ppOrderBOMBL.getQuantities(any(I_PP_Order_BOMLine.class))).thenReturn(OrderBOMLineQuantities.ofQtyRequired(Quantity.zero(kg)));
 
@@ -270,6 +282,17 @@ class ReceiveAsIssuedCoProductReceiverSnapshotWeightTest
 		receiver.receiveForIssue(variantIssue);
 
 		assertReceived("2.05"); // (6.42 kg + 5.88 kg) x 0.2 / 1.2
+	}
+
+	@Test
+	void issueOnVariantOfPackingLine_doesNotCount()
+	{
+		issue(1, "snapshot-1", PACKING_VARIANT_LINE_ID, CostCollectorType.ComponentIssue);
+		final I_PP_Cost_Collector rawIssue = weighedIssue(2, "6.42", RAW_LINE_ID, CostCollectorType.ComponentIssue);
+
+		receiver.receiveForIssue(rawIssue);
+
+		assertReceived("1.07"); // 6.42 kg x 0.2 / 1.2
 	}
 
 	/**
