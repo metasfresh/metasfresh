@@ -44,6 +44,13 @@ public class CTRun
 				TimeUtil.asLocalDate(send.getDeliveryDate()));
 	}
 
+	/** @return the label of the run in messages: run date and tour type code, e.g. {@code 2026-11-23 N} */
+	@NonNull
+	public String describe()
+	{
+		return runDate + " " + tourType.getCode();
+	}
+
 	/** @return {@code true} if both are the same run (run date and tour type), whatever their delivery dates */
 	public boolean isSameRun(@NonNull final CTRun other)
 	{

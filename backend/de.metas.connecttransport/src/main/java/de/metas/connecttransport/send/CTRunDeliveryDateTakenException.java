@@ -17,7 +17,7 @@ public class CTRunDeliveryDateTakenException extends AdempiereException
 	public CTRunDeliveryDateTakenException(@NonNull final CTRun run, @NonNull final CTRun otherRun)
 	{
 		super(CTTourInstanceRepository.MSG_RunDeliveryDateTaken,
-				run.getRunDate() + " " + run.getTourType().getCode(),
+				run.describe(),
 				run.getDeliveryDate().toString(),
 				otherRun.getRunDate().toString());
 		this.run = run;

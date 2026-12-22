@@ -104,7 +104,7 @@ public class CTNotifier
 	 */
 	public void notifyRunDeliveryDateTaken(@NonNull final CTRun run, @NonNull final CTRun otherRun, @NonNull final Instant slotStart)
 	{
-		final String runText = run.getRunDate() + " " + run.getTourType().getCode();
+		final String runText = run.describe();
 		final String text = "Connect-Transport run " + runText + ": not sent, the delivery date " + run.getDeliveryDate()
 				+ " already belongs to the run of " + otherRun.getRunDate() + "; check the calendar of non-business days";
 
@@ -279,7 +279,7 @@ public class CTNotifier
 
 	private static String describe(final CTDueSend run)
 	{
-		return run.getRunDate() + " " + run.getTourType().getCode();
+		return run.getRun().describe();
 	}
 
 	private static String join(final Collection<String> values)
