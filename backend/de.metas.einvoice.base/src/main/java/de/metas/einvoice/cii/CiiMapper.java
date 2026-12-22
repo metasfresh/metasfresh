@@ -515,10 +515,16 @@ public class CiiMapper
 			netUnitPrice = line.getPriceActual();
 		}
 
+		// EN 16931 BR-27: the item net price (BT-146) must not be negative. A bonus / compensation-group
+		// discount line (e.g. qty 1 x price -3,84) is therefore emitted as qty -1 x price +3,84: negate
+		// BT-146 and BT-129 together so the line total stays the same. BT-131 is deliberately left untouched.
+		final boolean flipSign = netUnitPrice.signum() < 0;
+		final BigDecimal bt146NetPrice = flipSign ? netUnitPrice.negate() : netUnitPrice;
+
 		final LineTradeAgreementType tradeAgreement = new LineTradeAgreementType();
 		final TradePriceType netPrice = new TradePriceType();
 		final AmountType priceAmount = new AmountType();
-		priceAmount.setValue(netUnitPrice);
+		priceAmount.setValue(bt146NetPrice);
 		netPrice.setChargeAmount(priceAmount);
 		tradeAgreement.setNetPriceProductTradePrice(netPrice);
 		item.setSpecifiedLineTradeAgreement(tradeAgreement);
@@ -526,7 +532,7 @@ public class CiiMapper
 		// BT-129 Billed quantity + BT-130 unit code (mandatory EN16931 — fail fast if missing)
 		final LineTradeDeliveryType delivery = new LineTradeDeliveryType();
 		final QuantityType qty = new QuantityType();
-		qty.setValue(line.getQtyInvoiced());
+		qty.setValue(flipSign ? line.getQtyInvoiced().negate() : line.getQtyInvoiced());
 		final I_C_UOM uom = repo.getUOM(line.getC_UOM_ID());
 		final String x12UnitCode = uom != null ? uom.getX12DE355() : null;
 		if (x12UnitCode == null || x12UnitCode.isEmpty())

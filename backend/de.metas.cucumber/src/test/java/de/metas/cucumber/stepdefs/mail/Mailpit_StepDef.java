@@ -192,24 +192,7 @@ public class Mailpit_StepDef
 			@NonNull final String fromAddress,
 			@NonNull final String invoiceIdentifier)
 	{
-		final String latestMessageId = pollForLatestMessageId();
-
-		final JsonNode message = parse(httpGet(apiBaseUrl() + "/api/v1/message/" + latestMessageId));
-
-		final String actualFrom = message.path("From").path("Address").asText("");
-		if (!fromAddress.equals(actualFrom))
-		{
-			throw new AdempiereException("Mailpit message From mismatch — expected '" + fromAddress + "' but got '" + actualFrom + "'");
-		}
-
-		// Find the PDF attachment (invoice archive; filename ends with .pdf)
-		final String pdfPartId = findPdfAttachmentPartId(message);
-		if (pdfPartId == null)
-		{
-			throw new AdempiereException("Mailpit message has no PDF attachment (.pdf). Attachments: " + message.path("Attachments"));
-		}
-
-		final byte[] pdfBytes = httpGetBytes(apiBaseUrl() + "/api/v1/message/" + latestMessageId + "/part/" + pdfPartId);
+		final byte[] pdfBytes = fetchLatestMessagePdfAttachment(fromAddress);
 
 		// Write to a temp file because ZUGFeRDValidator requires a filesystem path
 		Path tmpPdf = null;
@@ -268,6 +251,36 @@ public class Mailpit_StepDef
 				}
 			}
 		}
+	}
+
+	/**
+	 * Polls Mailpit until a message arrives, asserts it was sent from {@code fromAddress} and returns the bytes of its
+	 * first {@code .pdf} attachment (the invoice archive PDF).
+	 * <p>
+	 * Shared by {@link #mailpit_received_zugferd_pdf_of_invoice(String, String)} and by steps in other packages that need
+	 * to inspect the very same attachment (e.g. the embedded e-invoice XML).
+	 */
+	@NonNull
+	public byte[] fetchLatestMessagePdfAttachment(@NonNull final String fromAddress)
+	{
+		final String latestMessageId = pollForLatestMessageId();
+
+		final JsonNode message = parse(httpGet(apiBaseUrl() + "/api/v1/message/" + latestMessageId));
+
+		final String actualFrom = message.path("From").path("Address").asText("");
+		if (!fromAddress.equals(actualFrom))
+		{
+			throw new AdempiereException("Mailpit message From mismatch — expected '" + fromAddress + "' but got '" + actualFrom + "'");
+		}
+
+		// Find the PDF attachment (invoice archive; filename ends with .pdf)
+		final String pdfPartId = findPdfAttachmentPartId(message);
+		if (pdfPartId == null)
+		{
+			throw new AdempiereException("Mailpit message has no PDF attachment (.pdf). Attachments: " + message.path("Attachments"));
+		}
+
+		return httpGetBytes(apiBaseUrl() + "/api/v1/message/" + latestMessageId + "/part/" + pdfPartId);
 	}
 
 	@Nullable
