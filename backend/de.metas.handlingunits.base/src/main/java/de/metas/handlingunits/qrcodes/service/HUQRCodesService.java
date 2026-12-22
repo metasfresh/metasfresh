@@ -272,6 +272,12 @@ public class HUQRCodesService
 		return result.build();
 	}
 
+	/**
+	 * Returns the first QR code of the given HU, generating one if the HU has none.
+	 * <p>
+	 * A destroyed HU keeps the QR code it had: no new one is generated for it. That QR code no longer resolves to the HU
+	 * (see {@link #getHuIdByQRCodeIfExists(HUQRCode)}), because destroying the HU deactivated the assignment.
+	 */
 	@NonNull
 	public HUQRCode getFirstQRCodeByHuId(@NonNull final HuId huId)
 	{
@@ -280,7 +286,14 @@ public class HUQRCodesService
 		{
 			return existingQRCode;
 		}
-		else if (isGenerateQRCodesIfMissing())
+
+		final HUQRCode qrCodeOfDestroyedHU = getFirstQRCodeOfDestroyedHU(huId).orElse(null);
+		if (qrCodeOfDestroyedHU != null)
+		{
+			return qrCodeOfDestroyedHU;
+		}
+
+		if (isGenerateQRCodesIfMissing())
 		{
 			return generateForExistingHUs(ImmutableSet.of(huId)).getFirstQRCode(huId);
 		}
@@ -288,6 +301,13 @@ public class HUQRCodesService
 		{
 			throw new AdempiereException("No QR Code attached to HU " + huId.getRepoId());
 		}
+	}
+
+	private Optional<HUQRCode> getFirstQRCodeOfDestroyedHU(@NonNull final HuId huId)
+	{
+		return handlingUnitsBL.isDestroyed(huId)
+				? huQRCodesRepository.getFirstQRCodeByHuIdIncludingInactive(huId)
+				: Optional.empty();
 	}
 
 	public Optional<HUQRCode> getSingleQRCodeByHuIdOrEmpty(@NonNull final HuId huId)

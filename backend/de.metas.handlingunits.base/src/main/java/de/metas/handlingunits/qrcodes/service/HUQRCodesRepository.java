@@ -34,6 +34,10 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
+/**
+ * Repository Tables: M_HU_QRCode, M_HU_QRCode_Assignment
+ * Repository Cluster: HUQRCodesRepository
+ */
 @Repository
 public class HUQRCodesRepository
 {
@@ -231,6 +235,18 @@ public class HUQRCodesRepository
 				.map(HUQRCodesRepository::toHUQRCode);
 	}
 
+	/**
+	 * Same as {@link #getFirstQRCodeByHuId(HuId)}, but also considers {@code M_HU_QRCode_Assignment} rows with {@code IsActive='N'},
+	 * i.e. it still finds the QR code of an HU whose assignments were deactivated because the HU was destroyed.
+	 */
+	public Optional<HUQRCode> getFirstQRCodeByHuIdIncludingInactive(@NonNull final HuId huId)
+	{
+		return collectQRCodes(queryAssignmentsByHuIdIncludingInactive(huId))
+				.create()
+				.firstOptional(I_M_HU_QRCode.class)
+				.map(HUQRCodesRepository::toHUQRCode);
+	}
+
 	public List<HUQRCode> getQRCodesByHuId(@NonNull final HuId huId)
 	{
 		return queryByHuId(huId)
@@ -266,9 +282,18 @@ public class HUQRCodesRepository
 
 	private IQueryBuilder<I_M_HU_QRCode> queryByHuId(final @NonNull HuId sourceHuId)
 	{
+		return collectQRCodes(queryAssignmentsByHuIdIncludingInactive(sourceHuId).addOnlyActiveRecordsFilter());
+	}
+
+	private IQueryBuilder<I_M_HU_QRCode_Assignment> queryAssignmentsByHuIdIncludingInactive(@NonNull final HuId huId)
+	{
 		return queryBL.createQueryBuilder(I_M_HU_QRCode_Assignment.class)
-				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_ID, sourceHuId)
+				.addEqualsFilter(I_M_HU_QRCode_Assignment.COLUMNNAME_M_HU_ID, huId);
+	}
+
+	private static IQueryBuilder<I_M_HU_QRCode> collectQRCodes(@NonNull final IQueryBuilder<I_M_HU_QRCode_Assignment> assignmentsQuery)
+	{
+		return assignmentsQuery
 				.andCollect(I_M_HU_QRCode_Assignment.COLUMN_M_HU_QRCode_ID)
 				.orderBy(I_M_HU_QRCode.COLUMNNAME_M_HU_QRCode_ID);
 	}

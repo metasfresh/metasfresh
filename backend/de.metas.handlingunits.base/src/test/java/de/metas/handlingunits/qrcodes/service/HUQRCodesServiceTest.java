@@ -37,11 +37,13 @@ import de.metas.handlingunits.model.I_M_HU_PI;
 import de.metas.handlingunits.model.I_M_HU_PI_Item;
 import de.metas.handlingunits.model.I_M_HU_PI_Item_Product;
 import de.metas.handlingunits.model.I_M_HU_QRCode;
+import de.metas.handlingunits.model.X_M_HU;
 import de.metas.handlingunits.model.X_M_HU_PI_Version;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
 import de.metas.handlingunits.qrcodes.ean13.EAN13HUQRCode;
 import de.metas.handlingunits.qrcodes.gs1.GS1HUQRCode;
+import de.metas.handlingunits.qrcodes.interceptor.M_HU;
 import de.metas.handlingunits.qrcodes.mobile.MobileQRCodeMessages;
 import de.metas.handlingunits.qrcodes.model.HUQRCode;
 import de.metas.handlingunits.qrcodes.model.HUQRCodePackingInfo;
@@ -58,6 +60,7 @@ import de.metas.util.collections.CollectionUtils;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.Value;
+import org.adempiere.ad.modelvalidator.IModelInterceptorRegistry;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.mm.attributes.api.AttributeConstants;
@@ -349,6 +352,86 @@ class HUQRCodesServiceTest
 			assertThat(huQRCodesService.getQRCodeByHuId(huId))
 					.isEqualTo(qrCode)
 					.isNotSameAs(qrCode);
+		}
+	}
+
+	@Nested
+	class getFirstQRCodeByHuId
+	{
+		@BeforeEach
+		void beforeEach()
+		{
+			setGenerateQRCodeIfMissing(true);
+			Services.get(IModelInterceptorRegistry.class).addModelInterceptor(new M_HU(huQRCodesService));
+		}
+
+		private void setHUStatus(@NonNull final HuId huId, @NonNull final String huStatus)
+		{
+			final I_M_HU hu = InterfaceWrapperHelper.load(huId, I_M_HU.class);
+			hu.setHUStatus(huStatus);
+			InterfaceWrapperHelper.save(hu);
+		}
+
+		private int countQRCodes()
+		{
+			return Services.get(IQueryBL.class).createQueryBuilder(I_M_HU_QRCode.class).create().count();
+		}
+
+		@Test
+		void destroyedHU_keepsItsQRCode()
+		{
+			final HuId huId = createVHU(null);
+			final HUQRCode qrCode = huQRCodesService.getFirstQRCodeByHuId(huId);
+
+			setHUStatus(huId, X_M_HU.HUSTATUS_Destroyed);
+
+			assertThat(huQRCodesService.getFirstQRCodeByHuId(huId)).isEqualTo(qrCode);
+			assertThat(countQRCodes()).isEqualTo(1);
+			// scanning the label of the destroyed HU still resolves to no HU
+			assertThat(huQRCodesService.getHuIdByQRCodeIfExists(qrCode)).isEmpty();
+		}
+
+		@Test
+		void destroyedHU_withSeveralQRCodes_keepsTheFirstOne()
+		{
+			final HuId huId = createTU();
+			final HUQRCode firstQRCode = huQRCodesService.getFirstQRCodeByHuId(huId);
+			final HUQRCode secondQRCode = HUQRCode.builder()
+					.id(HUQRCodeUniqueId.ofUUID(UUID.randomUUID()))
+					.packingInfo(firstQRCode.getPackingInfo())
+					.attributes(ImmutableList.of())
+					.build();
+			huQRCodesService.assign(secondQRCode, huId, true);
+
+			setHUStatus(huId, X_M_HU.HUSTATUS_Destroyed);
+
+			assertThat(huQRCodesService.getFirstQRCodeByHuId(huId)).isEqualTo(firstQRCode);
+		}
+
+		@Test
+		void destroyedHU_keepsItsQRCode_whenGeneratingIsSwitchedOff()
+		{
+			final HuId huId = createVHU(null);
+			final HUQRCode qrCode = huQRCodesService.getFirstQRCodeByHuId(huId);
+			setGenerateQRCodeIfMissing(false);
+
+			setHUStatus(huId, X_M_HU.HUSTATUS_Destroyed);
+
+			assertThat(huQRCodesService.getFirstQRCodeByHuId(huId)).isEqualTo(qrCode);
+		}
+
+		@Test
+		void activeHU_withoutActiveQRCode_getsANewOne()
+		{
+			final HuId huId = createVHU(null);
+			final HUQRCode qrCode = huQRCodesService.getFirstQRCodeByHuId(huId);
+			setHUStatus(huId, X_M_HU.HUSTATUS_Destroyed);
+			setHUStatus(huId, X_M_HU.HUSTATUS_Active);
+
+			final HUQRCode newQRCode = huQRCodesService.getFirstQRCodeByHuId(huId);
+
+			assertThat(newQRCode).isNotEqualTo(qrCode);
+			assertThat(huQRCodesService.getHuIdByQRCodeIfExists(newQRCode)).contains(huId);
 		}
 	}
 
