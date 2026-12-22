@@ -6,6 +6,8 @@ import de.metas.attachments.AttachmentEntryService;
 import de.metas.connecttransport.result.CTIssueReporter;
 import de.metas.connecttransport.result.CTPodAttachments;
 import de.metas.connecttransport.result.CTShipmentAttachmentService;
+import de.metas.connecttransport.result.async.CTShipmentLinkEnqueuer;
+import de.metas.inout.InOutId;
 import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTRunLock;
@@ -18,6 +20,7 @@ import org.compiere.model.I_M_InOut;
 import org.compiere.util.Env;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -47,6 +50,7 @@ public class CTShipmentCompleteInterceptorTest
 	private CTPodAttachments podAttachments;
 	private CTShipmentAttachmentService service;
 	private M_InOut_CTStopAttachments interceptor;
+	private CTShipmentLinkEnqueuer linkEnqueuer;
 
 	@BeforeEach
 	public void init()
@@ -61,7 +65,13 @@ public class CTShipmentCompleteInterceptorTest
 				new CTDeliveryPlanningRepository(),
 				new CTRunLock(new CTTourInstanceRepository()),
 				new CTIssueReporter());
-		interceptor = new M_InOut_CTStopAttachments(service);
+		// the work package that the interceptor enqueues runs the link
+		linkEnqueuer = Mockito.mock(CTShipmentLinkEnqueuer.class);
+		Mockito.doAnswer(invocation -> {
+			service.linkToCompletedShipment(InOutId.ofRepoId(((I_M_InOut)invocation.getArgument(0)).getM_InOut_ID()));
+			return null;
+		}).when(linkEnqueuer).enqueue(Mockito.any());
+		interceptor = new M_InOut_CTStopAttachments(linkEnqueuer);
 	}
 
 	@Test
@@ -188,6 +198,16 @@ public class CTShipmentCompleteInterceptorTest
 		assertThat(attachmentService.retrieveData(pods.get(0).getId())).isEqualTo(newer);
 	}
 
+	@Test
+	public void completedShipment_enqueuesTheLink()
+	{
+		final I_M_InOut shipment = completedShipment(RUN_DATE);
+
+		interceptor.linkStopAttachments(shipment);
+
+		Mockito.verify(linkEnqueuer).enqueue(shipment);
+	}
+
 	/** A receipt (not a shipment) is none of ours */
 	@Test
 	public void notASalesTransaction_isSkipped()
@@ -201,6 +221,7 @@ public class CTShipmentCompleteInterceptorTest
 
 		interceptor.linkStopAttachments(receipt);
 
+		Mockito.verifyZeroInteractions(linkEnqueuer);
 		assertThat(attachmentService.getByReferencedRecord(receipt)).isEmpty();
 	}
 
@@ -213,7 +234,7 @@ public class CTShipmentCompleteInterceptorTest
 	private void attachResult(final String stopKey, final String text, final I_M_Delivery_Planning... plannings)
 	{
 		podAttachments.attach(ImmutableList.copyOf(plannings), stopKey, "Z_" + stopKey + ".pdf", ("%PDF-1.4 " + stopKey).getBytes(StandardCharsets.ISO_8859_1), CTPodAttachments.DOC_POD);
-		service.attachDeliveryNote(ImmutableList.copyOf(plannings), stopKey, JsonCTEvent.builder()
+		service.attachFinishedResult(ImmutableList.copyOf(plannings), stopKey, JsonCTEvent.builder()
 				.eventType("order_finished").eventTimestamp(1796152215069L).orderKey(stopKey).side("Z")
 				.resultCode("29999").resultText(text).pdfFileName("Z_" + stopKey + ".pdf").resultSignee("").build(), 29999);
 	}

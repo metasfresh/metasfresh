@@ -14,7 +14,6 @@ import lombok.RequiredArgsConstructor;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Component;
 
-import javax.annotation.Nullable;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -136,14 +135,12 @@ public class CTPodAttachments
 	}
 
 	/** @return the youngest entry of the stop's document kind that is linked to any of the records */
-	@Nullable
-	public AttachmentEntry getYoungestEntry(@NonNull final Collection<?> records, @NonNull final String stopKey, @NonNull final String docKind)
+	public Optional<AttachmentEntry> getYoungestEntry(@NonNull final Collection<?> records, @NonNull final String stopKey, @NonNull final String docKind)
 	{
 		return records.stream()
 				.flatMap(record -> getEntries(record, stopKey, docKind).stream())
 				.max(Comparator.comparing((AttachmentEntry entry) -> entry.getCreatedUpdatedInfo().getCreated())
-						.thenComparingInt(entry -> AttachmentEntryId.getRepoId(entry.getId())))
-				.orElse(null);
+						.thenComparingInt(entry -> AttachmentEntryId.getRepoId(entry.getId())));
 	}
 
 	private List<AttachmentEntry> getEntries(final Object record, final String docKind)

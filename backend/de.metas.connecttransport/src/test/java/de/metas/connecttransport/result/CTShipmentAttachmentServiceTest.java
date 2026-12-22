@@ -11,6 +11,10 @@ import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.inout.InOutId;
+import de.metas.util.Services;
+import org.adempiere.ad.trx.api.ITrxManager;
+import org.adempiere.ad.trx.api.impl.PlainTrx;
+import org.adempiere.ad.trx.api.OnTrxMissingPolicy;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_AD_Issue;
@@ -25,6 +29,7 @@ import org.mockito.Mockito;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -35,6 +40,7 @@ import static de.metas.connecttransport.result.CTShipmentTestHelper.shipment;
 import static de.metas.connecttransport.result.CTShipmentTestHelper.stopPlanning;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The proof of delivery and the delivery note of a stop on the shipment(s) of the stop: which shipments a stop has, what is attached, what a newer result replaces.
@@ -155,6 +161,21 @@ public class CTShipmentAttachmentServiceTest
 			assertThat(attachmentService.getByReferencedRecord(reversed)).isEmpty();
 		}
 
+		/** A draft shipment is no shipment of the stop, also when the planning names it: the completion links the entries */
+		@Test
+		public void draftShipmentNamedByThePlanning_isIgnored()
+		{
+			final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
+			final I_M_InOut draft = shipment(X_M_InOut.DOCSTATUS_Drafted, RUN_DATE);
+			planning.setM_InOut_ID(draft.getM_InOut_ID());
+			saveRecord(planning);
+			attachPod(planning);
+
+			service.linkPodToShipments(ImmutableList.of(planning), KEY_1);
+
+			assertThat(attachmentService.getByReferencedRecord(draft)).isEmpty();
+		}
+
 		@Test
 		public void shipmentOfAnotherStop_getsNothing()
 		{
@@ -252,7 +273,7 @@ public class CTShipmentAttachmentServiceTest
 			assertThat(attachmentService.getByReferencedRecord(shipment)).isEmpty();
 		}
 
-		/** The spec reuses the file name when a stop is finished again: the shipment holds the newest PDF only; the plannings keep both (R6) */
+		/** The spec reuses the file name when a stop is finished again: the shipment holds the newest PDF only; the plannings keep both */
 		@Test
 		public void newPdfOfAFinishedAgainStop_replacesTheOldOneOnTheShipment()
 		{
@@ -320,6 +341,20 @@ public class CTShipmentAttachmentServiceTest
 					.contains("Vor der Tür abgestellt")
 					.contains("M. Muster")
 					.contains("2026-12-01");
+		}
+
+		/** The time of the note is the time of the result in the time zone of the planning's org */
+		@Test
+		public void noteTime_isInTheTimeZoneOfTheOrg()
+		{
+			final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
+			planning.setAD_Org_ID(AdempiereTestHelper.createOrgWithTimeZone(ZoneId.of("Pacific/Kiritimati")).getRepoId());
+			saveRecord(planning);
+
+			attachNote(ImmutableList.of(planning), KEY_1, finished(T_FINISHED, "Hinweis", ""));
+
+			// 1796152215069 ms = 2026-12-01T19:10:15Z, Kiritimati is UTC+14
+			assertThat(noteContent(planning)).contains("Zeit: 2026-12-02 09:10:15\n");
 		}
 
 		@Test
@@ -467,6 +502,53 @@ public class CTShipmentAttachmentServiceTest
 		assertThat(issues().get(0).getIssueSummary()).contains(KEY_1);
 	}
 
+	/** A failure after the new PoD was attached must not leave the shipment without a PoD: the old one is unlinked only after the new one is linked */
+	@Test
+	public void linkOfTheNewPodFails_oldPodStaysOnTheShipment()
+	{
+		final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
+		final I_M_InOut shipment = completedShipment(RUN_DATE);
+		carry(shipment, planning);
+		podAttachments.attach(ImmutableList.of(planning), KEY_1, PDF_1, PDF_BYTES, CTPodAttachments.DOC_POD);
+		service.linkPodToShipments(ImmutableList.of(planning), KEY_1);
+		podAttachments.attach(ImmutableList.of(planning), KEY_1, PDF_1, PDF_BYTES_2, CTPodAttachments.DOC_POD);
+		Mockito.doAnswer(invocation -> {
+			if (((Collection<?>)invocation.getArgument(1)).iterator().next() instanceof I_M_InOut)
+			{
+				throw new IllegalStateException("attachment store down");
+			}
+			return invocation.callRealMethod();
+		}).when(attachmentService).createAttachmentLinks(Mockito.anyCollection(), Mockito.anyCollection());
+
+		service.linkPodToShipments(ImmutableList.of(planning), KEY_1);
+
+		assertThat(podEntries(shipment)).hasSize(1);
+		assertThat(attachmentService.retrieveData(podEntries(shipment).get(0).getId())).isEqualTo(PDF_BYTES);
+		assertThat(issues()).hasSize(1);
+	}
+
+	/** In a running transaction the work runs under a savepoint, gone again afterwards (a failed SQL statement aborts the transaction otherwise, and the result of the stop is lost with it) */
+	@Test
+	public void runningTransaction_workRunsUnderASavepoint_gonePassedSuccessAndFailure()
+	{
+		final ITrxManager trxManager = Services.get(ITrxManager.class);
+		final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
+		final boolean[] savepointDuringWork = { false };
+		Mockito.doAnswer(invocation -> {
+			savepointDuringWork[0] = ((PlainTrx)trxManager.getThreadInheritedTrx(OnTrxMissingPolicy.Fail)).hasActiveSavepoints();
+			throw new IllegalStateException("attachment store down");
+		}).when(attachmentService).createNewAttachment(Mockito.<Object>any(), Mockito.any(AttachmentEntryCreateRequest.class));
+
+		trxManager.runInNewTrx(() -> {
+			attachNote(ImmutableList.of(planning), KEY_1, finished(T_FINISHED, "Hinweis", ""));
+
+			assertThat(((PlainTrx)trxManager.getThreadInheritedTrx(OnTrxMissingPolicy.Fail)).hasActiveSavepoints()).as("after the failure").isFalse();
+		});
+
+		assertThat(savepointDuringWork[0]).as("during the work").isTrue();
+		assertThat(issues()).hasSize(1);
+	}
+
 	/** The text of the note holds a signee and driver free text: neither goes to the issue text */
 	@Test
 	public void attachmentFailure_issueTextHoldsNoNoteContent()
@@ -479,19 +561,25 @@ public class CTShipmentAttachmentServiceTest
 		assertThat(issues().get(0).getIssueSummary()).doesNotContain("Geheimer Fahrertext").doesNotContain("Erika Mustermann");
 	}
 
+	/** The link on completion is no best-effort step: its failure goes to the caller (the work package fails and stays in the queue) */
 	@Test
-	public void linkToCompletedShipment_unknownShipment_isReported_notThrown()
+	public void linkToCompletedShipment_failure_isThrown()
 	{
-		service.linkToCompletedShipment(InOutId.ofRepoId(999999));
-
-		assertThat(issues()).hasSize(1);
+		assertThatThrownBy(() -> service.linkToCompletedShipment(InOutId.ofRepoId(999999))).isInstanceOf(RuntimeException.class);
 	}
 
 	// ------------------------------------------------------------------ helpers
 
 	private void attachNote(final Collection<I_M_Delivery_Planning> plannings, final String stopKey, final JsonCTEvent event)
 	{
-		service.attachDeliveryNote(plannings, stopKey, event, Integer.parseInt(event.getResultCode()));
+		if ("order_finished".equals(event.getEventType()))
+		{
+			service.attachFinishedResult(plannings, stopKey, event, Integer.parseInt(event.getResultCode()));
+		}
+		else
+		{
+			service.attachCancelledResult(plannings, stopKey, event, Integer.parseInt(event.getResultCode()));
+		}
 	}
 
 	private void attachPod(final I_M_Delivery_Planning... plannings)

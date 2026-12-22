@@ -49,6 +49,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class CT_Result_StepDef
 {
 	private static final Pattern STOP_PLACEHOLDER = Pattern.compile("\\{stop:([^}]+)}");
+	private static final long ATTACHMENTS_MAX_WAIT_MS = 30_000;
 	private static final String ENDPOINT_EVENTS = "/api/v2/connecttransport/events";
 	private static final String ENDPOINT_POD = "/api/v2/connecttransport/pod";
 	private static final String COLUMN_EventType = "EventType";
@@ -126,7 +127,7 @@ public class CT_Result_StepDef
 	}
 
 	/**
-	 * Asserts the attachments a shipment or a delivery planning has: exactly these, in any order. The document is the {@code ct-doc} tag of the entry.
+	 * Asserts the attachments a shipment or a delivery planning has: exactly these, in any order; waits up to 30 s for them (the link to a shipment completed after the result is an async work package). The document is the {@code ct-doc} tag of the entry.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.columns
@@ -147,6 +148,29 @@ public class CT_Result_StepDef
 		final DataTableRows rows = DataTableRows.of(dataTable);
 		CTDataTableColumns.assertOnlyKnownColumns(rows, ImmutableSet.of(COLUMN_FileName, COLUMN_Document, COLUMN_ContentContains));
 		final Object record = recordType.equals("shipment") ? shipmentTable.get(identifier) : deliveryPlanningTable.get(identifier);
+
+		// the entries of a stop reach a shipment that is completed after the result by an async work package
+		final long deadline = System.currentTimeMillis() + ATTACHMENTS_MAX_WAIT_MS;
+		while (true)
+		{
+			try
+			{
+				assertAttachments(recordType, identifier, rows, record);
+				return;
+			}
+			catch (final AssertionError ex)
+			{
+				if (System.currentTimeMillis() > deadline)
+				{
+					throw ex;
+				}
+				sleep();
+			}
+		}
+	}
+
+	private void assertAttachments(final String recordType, final String identifier, final DataTableRows rows, final Object record)
+	{
 		final List<AttachmentEntry> entries = attachmentEntryService.getByReferencedRecord(record);
 
 		final List<String> expected = rows.toList().stream()
@@ -185,6 +209,19 @@ public class CT_Result_StepDef
 		}
 		matcher.appendTail(result);
 		return result.toString();
+	}
+
+	private static void sleep()
+	{
+		try
+		{
+			Thread.sleep(500);
+		}
+		catch (final InterruptedException ex)
+		{
+			Thread.currentThread().interrupt();
+			throw new AdempiereException("Interrupted while waiting for the attachments", ex);
+		}
 	}
 
 	private String getStopKey(final String scheduleIdentifier)

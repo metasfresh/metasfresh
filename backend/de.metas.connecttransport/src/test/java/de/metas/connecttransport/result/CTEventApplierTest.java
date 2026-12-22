@@ -74,6 +74,7 @@ public class CTEventApplierTest
 	private CTRunLock runLock;
 	private CTNotifier notifier;
 	private CTEventApplierImpl applier;
+	private CTShipmentAttachmentService shipmentAttachmentService;
 
 	@BeforeEach
 	public void init()
@@ -85,6 +86,7 @@ public class CTEventApplierTest
 		reEntryService = Mockito.spy(new CTReEntryService(runLock, planningRepository, new CTTourRepository()));
 		final AttachmentEntryService attachmentService = AttachmentEntryService.createInstanceForUnitTesting();
 		final CTPodAttachments podAttachments = new CTPodAttachments(attachmentService);
+		shipmentAttachmentService = Mockito.spy(new CTShipmentAttachmentService(attachmentService, podAttachments, planningRepository, runLock, new CTIssueReporter()));
 		applier = new CTEventApplierImpl(
 				planningRepository,
 				reEntryService,
@@ -95,7 +97,7 @@ public class CTEventApplierTest
 				new CTPendingResultRepository(),
 				podAttachments,
 				new CTIssueReporter(),
-				new CTShipmentAttachmentService(attachmentService, podAttachments, planningRepository, runLock, new CTIssueReporter()));
+				shipmentAttachmentService);
 	}
 
 	@AfterEach
@@ -153,6 +155,21 @@ public class CTEventApplierTest
 		assertThat(planning.getCT_LastEventAt()).isEqualTo(new Timestamp(T_CANCELLED));
 		assertThat(schedule.isCT_Locked()).as("the order is released").isFalse();
 		assertThat(issues()).isZero();
+	}
+
+	/** The note of a red stop is attached while the plannings still carry the stop's key and dates (the re-entry clears them, and the shipments are found by them) */
+	@Test
+	public void orderCancelled_noteAttachedBeforeTheReEntry()
+	{
+		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, schedule(LOCATION_1, true), X_M_Delivery_Planning.CT_STATUS_P);
+
+		applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+
+		final org.mockito.InOrder inOrder = Mockito.inOrder(shipmentAttachmentService, reEntryService);
+		inOrder.verify(shipmentAttachmentService).attachCancelledResult(any(), eq(KEY_1), any(), eq(1210));
+		inOrder.verify(reEntryService).reset(any(), eq(CTReEntryReason.CT_FAILED));
+		refresh(planning);
+		assertThat(planning.getCT_StopKey()).isNull();
 	}
 
 	/** A re-entered order never carries the tour of the run it left (the re-entry clears it, the next {@code tour_assigned} sets the new one). */

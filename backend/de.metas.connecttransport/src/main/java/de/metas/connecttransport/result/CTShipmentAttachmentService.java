@@ -28,7 +28,10 @@ import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.ad.trx.api.ITrxManager;
+import org.adempiere.ad.trx.api.ITrxSavepoint;
+import org.adempiere.ad.trx.api.OnTrxMissingPolicy;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.model.I_M_InOut;
 import org.compiere.model.I_M_InOutLine;
@@ -53,7 +56,7 @@ import java.util.stream.Collectors;
  * Puts what Connect-Transport reports for a stop on the shipment(s) of the stop: the proof-of-delivery PDF ({@link CTPodAttachments#DOC_POD}) and, when the
  * result has a text, the delivery note {@code Zustellhinweis-<stop key>.txt} ({@link CTPodAttachments#DOC_NOTE}: result code and its text, time, text, signee).
  * <ul>
- * <li>The shipments of a stop are the shipments its plannings name ({@code M_Delivery_Planning.M_InOut_ID}) and the completed, not reversed shipments that
+ * <li>The shipments of a stop are the completed shipments its plannings name ({@code M_Delivery_Planning.M_InOut_ID}) and the completed, not reversed shipments that
  * carry the goods of the plannings' schedules ({@code M_ShipmentSchedule_QtyPicked} to {@code M_InOutLine}) and were moved between the run date and the
  * delivery date of the planning; every shipment once.</li>
  * <li>One entry is linked to the plannings and the shipments. The entries of a stop are replaced, never the other attachments of a shipment: a newer PDF
@@ -61,6 +64,7 @@ import java.util.stream.Collectors;
  * ({@code EVENT_TIMESTAMP}) replaces the note on plannings and shipments, an older one changes nothing, and a newer result without text removes the note.</li>
  * <li>No shipment yet: the entries stay on the plannings and are linked to the shipment when it is completed ({@link #linkToCompletedShipment}). Only the
  * entries of the stop a planning is in now are linked: a planning that left its run keeps those of the stop that did not deliver.</li>
+ * <li>The delivery note is German by design: the customer's language, as the result-code texts of spec 1.9 it quotes ({@link CTResultCode}).</li>
  * <li>The delivery note holds the signee and the driver's free text, which are personal data: neither goes to a log or an issue.</li>
  * <li>A failure is reported to {@code AD_Issue} and not thrown: the result of a stop must not be lost because its attachment failed.</li>
  * </ul>
@@ -88,13 +92,28 @@ public class CTShipmentAttachmentService
 	/** Links the youngest proof of delivery of the plannings to the shipments of the stop. */
 	public void linkPodToShipments(@NonNull final Collection<I_M_Delivery_Planning> plannings, @NonNull final String stopKey)
 	{
+		if (plannings.isEmpty())
+		{
+			return;
+		}
 		runReportingFailure("stop " + stopKey, "the proof of delivery is not attached to the shipment", () -> {
-			final AttachmentEntry pod = stopAttachments.getYoungestEntry(plannings, stopKey, CTPodAttachments.DOC_POD);
+			final AttachmentEntry pod = stopAttachments.getYoungestEntry(plannings, stopKey, CTPodAttachments.DOC_POD).orElse(null);
 			if (pod != null)
 			{
 				keepOnly(getShipmentsOfStop(plannings), stopKey, CTPodAttachments.DOC_POD, pod);
 			}
 		});
+	}
+
+	/** The result of a green stop: its proof of delivery and its delivery note go to the shipments, see {@link #attachCancelledResult} for the note. */
+	public void attachFinishedResult(
+			@NonNull final Collection<I_M_Delivery_Planning> plannings,
+			@NonNull final String stopKey,
+			@NonNull final JsonCTEvent event,
+			final int resultCode)
+	{
+		linkPodToShipments(plannings, stopKey);
+		attachDeliveryNote(plannings, stopKey, event, resultCode);
 	}
 
 	/**
@@ -103,12 +122,25 @@ public class CTShipmentAttachmentService
 	 * @param resultCode the code the result was applied with
 	 * @param event      the result, with its {@code EVENT_TIMESTAMP}
 	 */
-	public void attachDeliveryNote(
+	public void attachCancelledResult(
 			@NonNull final Collection<I_M_Delivery_Planning> plannings,
 			@NonNull final String stopKey,
 			@NonNull final JsonCTEvent event,
 			final int resultCode)
 	{
+		attachDeliveryNote(plannings, stopKey, event, resultCode);
+	}
+
+	private void attachDeliveryNote(
+			@NonNull final Collection<I_M_Delivery_Planning> plannings,
+			@NonNull final String stopKey,
+			@NonNull final JsonCTEvent event,
+			final int resultCode)
+	{
+		if (plannings.isEmpty())
+		{
+			return;
+		}
 		runReportingFailure("stop " + stopKey, "the delivery note is not attached", () -> {
 			final long eventAt = Check.assumeNotNull(event.getEventTimestamp(), "EVENT_TIMESTAMP of the result is set");
 			final List<Object> records = new ArrayList<>(plannings);
@@ -155,10 +187,12 @@ public class CTShipmentAttachmentService
 	/**
 	 * Links the proof of delivery and the delivery note of the stops the shipment belongs to (their plannings carry the stop key) to the shipment. Takes the
 	 * lock of the stops' runs, in a transaction of its own.
+	 *
+	 * @throws RuntimeException if the entries cannot be linked: the caller decides what to do (this is no best-effort step)
 	 */
 	public void linkToCompletedShipment(@NonNull final InOutId shipmentId)
 	{
-		runReportingFailure("shipment " + shipmentId.getRepoId(), "the proof of delivery and the delivery note of its stop are not linked", () -> trxManager.runInNewTrx(() -> {
+		trxManager.runInNewTrx(() -> {
 			final I_M_InOut shipment = inOutDAO.getById(shipmentId);
 			final List<I_M_Delivery_Planning> plannings = runLock.readUnderRunLocks(() -> getStopPlanningsOfShipment(shipment), Function.identity());
 			final Map<String, List<I_M_Delivery_Planning>> planningsByStop = plannings.stream()
@@ -166,14 +200,14 @@ public class CTShipmentAttachmentService
 			planningsByStop.forEach((stopKey, stopPlannings) -> {
 				for (final String docKind : ImmutableList.of(CTPodAttachments.DOC_POD, CTPodAttachments.DOC_NOTE))
 				{
-					final AttachmentEntry entry = stopAttachments.getYoungestEntry(stopPlannings, stopKey, docKind);
+					final AttachmentEntry entry = stopAttachments.getYoungestEntry(stopPlannings, stopKey, docKind).orElse(null);
 					if (entry != null)
 					{
 						keepOnly(ImmutableList.of(shipment), stopKey, docKind, entry);
 					}
 				}
 			});
-		}));
+		});
 	}
 
 	// ------------------------------------------------------------------ shipments of a stop
@@ -261,19 +295,19 @@ public class CTShipmentAttachmentService
 	}
 
 	/**
-	 * The shipment the planning names is the shipment of its stop unless it was reversed or voided. Any other shipment is, if it is completed (or closed) and
-	 * was moved between the run date and the delivery date of the planning; a planning without delivery date has the run date only.
+	 * A shipment is the shipment of the planning's stop if it is completed (or closed; a draft, reversed or voided one is none) and either the planning names
+	 * it or it was moved between the run date and the delivery date of the planning; a planning without delivery date has the run date only.
 	 */
 	private static boolean belongsToStop(final I_M_InOut shipment, final I_M_Delivery_Planning planning)
 	{
 		final String docStatus = shipment.getDocStatus();
-		if (planning.getM_InOut_ID() == shipment.getM_InOut_ID())
-		{
-			return !IDocument.STATUS_Reversed.equals(docStatus) && !IDocument.STATUS_Voided.equals(docStatus);
-		}
 		if (!IDocument.STATUS_Completed.equals(docStatus) && !IDocument.STATUS_Closed.equals(docStatus))
 		{
 			return false;
+		}
+		if (planning.getM_InOut_ID() == shipment.getM_InOut_ID())
+		{
+			return true;
 		}
 		if (planning.getCT_RunDate() == null || shipment.getMovementDate() == null)
 		{
@@ -296,30 +330,26 @@ public class CTShipmentAttachmentService
 	 */
 	private void keepOnly(final Collection<?> records, final String stopKey, final String docKind, final AttachmentEntry entry)
 	{
-		final List<Object> recordsToLink = new ArrayList<>();
+		final List<Object> recordsToLink = records.stream()
+				.filter(record -> stopAttachments.getEntries(record, stopKey, docKind).stream().noneMatch(recordEntry -> entry.getId().equals(recordEntry.getId())))
+				.collect(Collectors.toList());
+
+		// the new entry first: a failure leaves the old one where it is
+		if (!recordsToLink.isEmpty())
+		{
+			attachmentEntryService.createAttachmentLinks(ImmutableList.of(entry), recordsToLink);
+		}
+
+		// read again: an old entry linked to several records changes with every unlink, a snapshot read before would put the links back
 		for (final Object record : records)
 		{
-			boolean isLinked = false;
 			for (final AttachmentEntry recordEntry : stopAttachments.getEntries(record, stopKey, docKind))
 			{
-				if (entry.getId().equals(recordEntry.getId()))
-				{
-					isLinked = true;
-				}
-				else
+				if (!entry.getId().equals(recordEntry.getId()))
 				{
 					attachmentEntryService.unattach(record, recordEntry);
 				}
 			}
-			if (!isLinked)
-			{
-				recordsToLink.add(record);
-			}
-		}
-
-		if (!recordsToLink.isEmpty())
-		{
-			attachmentEntryService.createAttachmentLinks(ImmutableList.of(entry), recordsToLink);
 		}
 	}
 
@@ -371,17 +401,40 @@ public class CTShipmentAttachmentService
 
 	// ------------------------------------------------------------------ failures
 
+	/** Runs the action under a savepoint of the running transaction: a failure rolls back to it, so that the transaction of the caller stays usable and nothing half-done is committed. */
 	private void runReportingFailure(final String subject, final String consequence, final Runnable action)
 	{
+		final ITrx trx = trxManager.getThreadInheritedTrx(OnTrxMissingPolicy.ReturnTrxNone);
+		final ITrxSavepoint savepoint = trxManager.isActive(trx) ? trx.createTrxSavepoint(null) : null;
 		try
 		{
 			action.run();
+			if (savepoint != null)
+			{
+				trx.releaseSavepoint(savepoint);
+			}
 		}
 		catch (final RuntimeException ex)
 		{
+			if (savepoint != null)
+			{
+				rollbackToSavepoint(trx, savepoint);
+			}
 			// no message of the exception in the issue: nothing of the note (signee, driver text) may end up there
 			issueReporter.report(CTShipmentAttachmentService.class, subject + ": " + consequence + " (" + ex.getClass().getSimpleName() + ")");
 			log.warn("Connect-Transport {}: {}", subject, consequence, ex);
+		}
+	}
+
+	private void rollbackToSavepoint(final ITrx trx, final ITrxSavepoint savepoint)
+	{
+		try
+		{
+			trx.rollback(savepoint);
+		}
+		catch (final RuntimeException ex)
+		{
+			log.warn("Failed rolling back to the savepoint of the Connect-Transport attachments", ex);
 		}
 	}
 }

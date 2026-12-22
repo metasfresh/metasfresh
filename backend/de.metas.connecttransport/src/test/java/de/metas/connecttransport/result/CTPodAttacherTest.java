@@ -500,7 +500,7 @@ public class CTPodAttacherTest
 		assertThat(pendingRows()).allMatch(I_CT_PendingResult::isProcessed);
 	}
 
-	/** An entry of the stop that is no PoD (R7 adds the delivery note with the stop tag) does not release the wait. */
+	/** An entry of the stop that is no PoD (the delivery note carries the stop tag too) does not release the wait. */
 	@Test
 	public void entryOfTheStopWithoutPodTag_doesNotReleaseTheWait()
 	{
@@ -702,7 +702,7 @@ public class CTPodAttacherTest
 
 	// ------------------------------------------------------------------ shipment of the stop
 
-	/** R6 review condition: the PDF arriving after the result was applied (the wait passed) goes on the shipment as well */
+	/** The PDF arriving after the result was applied (the wait passed) goes on the shipment as well */
 	@Test
 	public void latePdf_isAttachedToTheShipmentOfTheStop()
 	{

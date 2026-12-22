@@ -349,8 +349,15 @@ public class CTEventApplierImpl implements CTEventApplier
 			orders.add(describeOrder(planning, stopKey, resultCode));
 		}
 
-		// before the re-entry: it clears the run dates the shipments of the stop are found by
-		attachResultToShipments(appliedPlannings.build(), stopKey, event, resultCode, EVENT_TYPE_ORDER_FINISHED.equals(eventType));
+		// the note stays on the plannings that are re-entered next, and goes to the shipments of the stop, which are found by the dates of the planning as they are now
+		if (EVENT_TYPE_ORDER_FINISHED.equals(eventType))
+		{
+			shipmentAttachmentService.attachFinishedResult(appliedPlannings.build(), stopKey, event, resultCode);
+		}
+		else
+		{
+			shipmentAttachmentService.attachCancelledResult(appliedPlannings.build(), stopKey, event, resultCode);
+		}
 
 		final ImmutableList<DeliveryPlanningId> toReEnterIds = toReEnter.build();
 		if (!toReEnterIds.isEmpty())
@@ -392,7 +399,7 @@ public class CTEventApplierImpl implements CTEventApplier
 					appliedPlannings.add(planning);
 				}
 			}
-			attachResultToShipments(appliedPlannings.build(), stopKey, finish, resultCode, true);
+			shipmentAttachmentService.attachFinishedResult(appliedPlannings.build(), stopKey, finish, resultCode);
 			pendingResultRepository.markProcessed(row);
 		}
 		return true;
@@ -407,25 +414,6 @@ public class CTEventApplierImpl implements CTEventApplier
 		return StringUtils.trimBlankToNull(event.getPdfFileName()) != null
 				&& plannings.stream().anyMatch(planning -> !isOlderThanLastEvent(planning, eventAt) && !isFinishedAlready(planning, eventAt, resultCode))
 				&& !podAttachments.hasPod(plannings);
-	}
-
-	/** The delivery note of the result, and for a green stop its proof of delivery, go to the shipments of the stop; the plannings are those the result was applied to. */
-	private void attachResultToShipments(
-			final List<I_M_Delivery_Planning> appliedPlannings,
-			final String stopKey,
-			final JsonCTEvent event,
-			final int resultCode,
-			final boolean isFinished)
-	{
-		if (appliedPlannings.isEmpty())
-		{
-			return;
-		}
-		if (isFinished)
-		{
-			shipmentAttachmentService.linkPodToShipments(appliedPlannings, stopKey);
-		}
-		shipmentAttachmentService.attachDeliveryNote(appliedPlannings, stopKey, event, resultCode);
 	}
 
 	// ------------------------------------------------------------------ tour_assigned / tour_finished

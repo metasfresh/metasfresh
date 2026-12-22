@@ -123,7 +123,7 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
     And the shipment identified by shipment1 is completed
     When CT: the result of the stop of shipment schedule schedule1 is posted:
       | EventType      | EventTime                 | ResultCode | OPT.ResultText         | OPT.ResultSignee | OPT.NamesPdf |
-      | order_finished | 2026-11-23T16:10:00+01:00 | 29999      | Vor der Tuer abgestellt | M. Muster        | Y            |
+      | order_finished | 2026-11-23T16:10:00+01:00 | 29999      | Vor der Tür abgestellt | M. Muster        | Y            |
     And CT: the proof of delivery PDF of the stop of shipment schedule schedule1 is posted with the content "%PDF-1.4 stop one"
     And CT: the current planning of shipment schedule schedule1 is loaded as planning1
     Then CT: validate the Connect-Transport columns of M_Delivery_Planning:
@@ -132,7 +132,7 @@ Feature: Connect-Transport stop results - the delivery note and the proof of del
     And CT: the attachments of the shipment shipment1 are exactly, in any order:
       | FileName                            | Document | OPT.ContentContains    |
       | Z_{stop:schedule1}.pdf              | pod      | %PDF-1.4 stop one      |
-      | Zustellhinweis-{stop:schedule1}.txt | note     | Vor der Tuer abgestellt |
+      | Zustellhinweis-{stop:schedule1}.txt | note     | Vor der Tür abgestellt |
     And CT: the attachments of the delivery planning planning1 are exactly, in any order:
       | FileName                            | Document | OPT.ContentContains    |
       | Z_{stop:schedule1}.pdf              | pod      | %PDF-1.4 stop one      |
