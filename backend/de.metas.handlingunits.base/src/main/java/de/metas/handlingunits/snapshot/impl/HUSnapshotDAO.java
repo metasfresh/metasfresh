@@ -40,6 +40,10 @@ import de.metas.handlingunits.snapshot.IHUSnapshotDAO;
 import de.metas.handlingunits.snapshot.ISnapshotProducer;
 import de.metas.handlingunits.snapshot.ISnapshotRestorer;
 
+/**
+ * Repository Tables: M_HU_Snapshot, M_HU_Item_Snapshot, M_HU_Item_Storage_Snapshot, M_HU_Attribute_Snapshot, M_HU_Storage_Snapshot
+ * Repository Cluster: HUSnapshotDAO, M_HU_Snapshot_ProducerAndRestorer, M_HU_SnapshotHandler, M_HU_Item_SnapshotHandler, M_HU_Item_Storage_SnapshotHandler, M_HU_Attribute_SnapshotHandler, M_HU_Storage_SnapshotHandler
+ */
 public class HUSnapshotDAO implements IHUSnapshotDAO
 {
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);

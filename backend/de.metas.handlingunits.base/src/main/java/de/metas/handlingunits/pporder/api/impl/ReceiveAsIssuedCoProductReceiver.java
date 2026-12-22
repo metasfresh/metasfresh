@@ -62,6 +62,7 @@ import lombok.Builder;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
+import lombok.With;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.mm.attributes.AttributeId;
 import org.adempiere.mm.attributes.api.IAttributeDAO;
@@ -311,16 +312,10 @@ public class ReceiveAsIssuedCoProductReceiver
 	}
 
 	/**
-	 * A catch-weight product (e.g. a cheese wheel stocked in pieces, weighed in kg) has a cost collector {@code MovementQty} which, converted with the nominal piece-to-kg rate, gives the nominal weight;
-	 * its real quantity comes from the {@code WeightNet} of the issued HUs.
-	 * <p>
-	 * That weight is read from the HU snapshot taken at the issue ({@code PP_Cost_Collector.Snapshot_UUID}), never from the HU itself:
-	 * the issue uses the HU up, and its current {@code WeightNet} then says nothing about what was issued.
-	 * The snapshot holds the whole HU, which may be more than was issued, so its weight is scaled by issued quantity / snapshot storage quantity.
-	 * The issued quantity is the one of the {@code PP_Order_Qty} record, which is in the HU's unit, and not {@code MovementQty}: that one is converted at the rate of the issue, which can differ from the current rate.
-	 * A conversion is only needed if the two units differ, and then uses the current rate.
+	 * Real weight of the issued quantity of catch-weight products, read from the HU snapshot taken at each issue: the issue itself changes the HU's {@code WeightNet}.
+	 * The share of a partly issued HU is taken from {@code PP_Order_Qty}, not from {@code MovementQty}, which is converted at the rate of the issue.
 	 *
-	 * @return the real weight in the product's catch UOM per cost collector, only for the cost collectors of catch-weight products whose issued HUs all had a positive {@code WeightNet}
+	 * @return the weight in the product's catch UOM per cost collector, only where all issued HUs had a positive {@code WeightNet}
 	 * @throws AdempiereException if a weight must exist but cannot be read from the snapshot
 	 */
 	private Map<PPCostCollectorId, Quantity> loadCatchWeights(@NonNull final List<I_PP_Cost_Collector> issueCostCollectors)
@@ -344,9 +339,9 @@ public class ReceiveAsIssuedCoProductReceiver
 				.map(ReceiveAsIssuedCoProductReceiver::extractSnapshotId)
 				.filter(Objects::nonNull)
 				.collect(ImmutableSet.toImmutableSet());
-		final SnapshotWeights weights = retrieveSnapshotWeights(snapshotIds, huIds);
-		final ImmutableSet<HuId> weightedHuIdsWithoutRecord = retrieveWeightedHuIdsWithoutRecord(
-				issueCostCollectors, catchUomIdByCostCollectorId.keySet(), huIdsByCostCollector, weights);
+		final SnapshotWeights recordedWeights = retrieveSnapshotWeights(snapshotIds, huIds);
+		final SnapshotWeights weights = recordedWeights.withWeightedHuIdsWithoutRecord(
+				retrieveWeightedHuIdsWithoutRecord(issueCostCollectors, catchUomIdByCostCollectorId.keySet(), huIdsByCostCollector, recordedWeights));
 		final List<I_M_HU_Storage_Snapshot> storages = huSnapshotDAO.retrieveHUStorageSnapshots(snapshotIds, huIds);
 
 		final Map<PPCostCollectorId, I_PP_Order_Qty> issuedQtyByCostCollectorId = new HashMap<>();
@@ -359,6 +354,8 @@ public class ReceiveAsIssuedCoProductReceiver
 			}
 		}
 
+		final QtysAtIssue qtysAtIssue = new QtysAtIssue(storages, issuedQtyByCostCollectorId);
+
 		final Map<PPCostCollectorId, Quantity> result = new HashMap<>();
 		for (final I_PP_Cost_Collector costCollector : issueCostCollectors)
 		{
@@ -370,10 +367,10 @@ public class ReceiveAsIssuedCoProductReceiver
 			}
 
 			final ImmutableSet<HuId> costCollectorHuIds = huIdsByCostCollector.get(TableRecordReference.of(I_PP_Cost_Collector.Table_Name, costCollectorId));
-			final Quantity totalWeightNet = sumWeightNet(costCollector, costCollectorHuIds, weights, weightedHuIdsWithoutRecord, catchUomId);
+			final Quantity totalWeightNet = sumWeightNet(costCollector, costCollectorHuIds, weights, catchUomId);
 			if (totalWeightNet != null)
 			{
-				result.put(costCollectorId, scaleToIssuedQty(totalWeightNet, costCollector, costCollectorHuIds, storages, issuedQtyByCostCollectorId.get(costCollectorId)));
+				result.put(costCollectorId, scaleToIssuedQty(totalWeightNet, costCollector, costCollectorHuIds, qtysAtIssue));
 			}
 		}
 		return result;
@@ -420,13 +417,11 @@ public class ReceiveAsIssuedCoProductReceiver
 				positive.put(key, Quantitys.of(weightNet, uomId));
 			}
 		}
-		return new SnapshotWeights(weightNetAttributeId, recorded, positive);
+		return new SnapshotWeights(weightNetAttributeId, recorded, positive, ImmutableSet.of());
 	}
 
 	/**
-	 * Reads, once for all of them, the HUs for which the snapshot of their issue has no {@code WeightNet} record.
-	 *
-	 * @return those of them that have a {@code WeightNet} attribute, i.e. whose snapshot should have a record
+	 * @return the HUs without a {@code WeightNet} snapshot record that have a {@code WeightNet} attribute, i.e. should have one; read in one query
 	 */
 	private ImmutableSet<HuId> retrieveWeightedHuIdsWithoutRecord(
 			@NonNull final List<I_PP_Cost_Collector> issueCostCollectors,
@@ -470,7 +465,6 @@ public class ReceiveAsIssuedCoProductReceiver
 			@NonNull final I_PP_Cost_Collector costCollector,
 			@NonNull final Collection<HuId> huIds,
 			@NonNull final SnapshotWeights weights,
-			@NonNull final Set<HuId> weightedHuIdsWithoutRecord,
 			@NonNull final UomId uomId)
 	{
 		if (huIds.isEmpty())
@@ -492,7 +486,7 @@ public class ReceiveAsIssuedCoProductReceiver
 			final Quantity weightNet = weights.getPositive().get(key);
 			if (weightNet == null)
 			{
-				if (weightedHuIdsWithoutRecord.contains(huId) && !weights.getRecorded().contains(key))
+				if (weights.getWeightedHuIdsWithoutRecord().contains(huId) && !weights.getRecorded().contains(key))
 				{
 					throw newSnapshotIncompleteException("The HU snapshot has no WeightNet", costCollector, huId);
 				}
@@ -511,10 +505,10 @@ public class ReceiveAsIssuedCoProductReceiver
 			@NonNull final Quantity totalWeightNet,
 			@NonNull final I_PP_Cost_Collector costCollector,
 			@NonNull final Set<HuId> huIds,
-			@NonNull final List<I_M_HU_Storage_Snapshot> storages,
-			@Nullable final I_PP_Order_Qty issuedQty)
+			@NonNull final QtysAtIssue qtysAtIssue)
 	{
 		final ProductId productId = ProductId.ofRepoId(costCollector.getM_Product_ID());
+		final I_PP_Order_Qty issuedQty = qtysAtIssue.getIssuedQtyByCostCollectorId().get(PPCostCollectorId.ofRepoId(costCollector.getPP_Cost_Collector_ID()));
 		if (issuedQty == null)
 		{
 			throw newSnapshotIncompleteException("The issue has no PP_Order_Qty", costCollector, huIds.iterator().next());
@@ -523,7 +517,7 @@ public class ReceiveAsIssuedCoProductReceiver
 		final String snapshotId = extractSnapshotId(costCollector);
 
 		Quantity huQty = Quantitys.zero(issuedUomId);
-		for (final I_M_HU_Storage_Snapshot storage : storages)
+		for (final I_M_HU_Storage_Snapshot storage : qtysAtIssue.getStorages())
 		{
 			if (storage.getM_Product_ID() == productId.getRepoId()
 					&& Objects.equals(storage.getSnapshot_UUID(), snapshotId)
@@ -537,11 +531,10 @@ public class ReceiveAsIssuedCoProductReceiver
 			throw newSnapshotIncompleteException("The HU snapshot has no quantity", costCollector, huIds.iterator().next());
 		}
 
-		// not rounded to the UOM precision: that would add up over the issues; the quantity to receive is rounded once, at the end
-		final BigDecimal weightNet = totalWeightNet.toBigDecimal()
+		// not rounded to the UOM precision: the quantity to receive is rounded once, at the end
+		return totalWeightNet
 				.multiply(issuedQty.getQty())
 				.divide(huQty.toBigDecimal(), SCALING_PRECISION, RoundingMode.HALF_UP);
-		return Quantitys.of(weightNet, totalWeightNet.getUomId());
 	}
 
 	private static AdempiereException newSnapshotIncompleteException(
@@ -570,6 +563,15 @@ public class ReceiveAsIssuedCoProductReceiver
 		/** snapshot and HU for which there is a WeightNet record, positive or not */
 		@NonNull Set<SnapshotHu> recorded;
 		@NonNull Map<SnapshotHu, Quantity> positive;
+		@With @NonNull Set<HuId> weightedHuIdsWithoutRecord;
+	}
+
+	@Value
+	private static class QtysAtIssue
+	{
+		/** quantities of the HUs before their issue */
+		@NonNull List<I_M_HU_Storage_Snapshot> storages;
+		@NonNull Map<PPCostCollectorId, I_PP_Order_Qty> issuedQtyByCostCollectorId;
 	}
 
 	@Builder

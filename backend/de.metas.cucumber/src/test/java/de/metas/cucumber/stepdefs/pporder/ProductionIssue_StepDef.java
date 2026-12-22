@@ -55,6 +55,7 @@ public class ProductionIssue_StepDef
 {
 	private final IHUPPOrderBL huPPOrderBL = Services.get(IHUPPOrderBL.class);
 	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
+	@NonNull private final ITrxManager trxManager = Services.get(ITrxManager.class);
 
 	@NonNull private final PP_Order_BOMLine_StepDefData ppOrderBOMLineTable;
 	@NonNull private final M_HU_StepDefData huTable;
@@ -141,7 +142,7 @@ public class ProductionIssue_StepDef
 		final I_M_HU hu = huTable.get(huIdentifier);
 		final I_PP_Order_BOMLine bomLine = ppOrderBOMLineTable.get(bomLineIdentifier);
 
-		Services.get(ITrxManager.class).runInThreadInheritedTrx(() -> huPPOrderBL.createIssueProducer(PPOrderId.ofRepoId(bomLine.getPP_Order_ID()))
+		trxManager.runInThreadInheritedTrx(() -> huPPOrderBL.createIssueProducer(PPOrderId.ofRepoId(bomLine.getPP_Order_ID()))
 				.fixedQtyToIssue(qtyToIssue)
 				.processCandidates(HUPPOrderIssueProducer.ProcessIssueCandidatesPolicy.ALWAYS)
 				.createIssues(HUTransformService.newInstance()

@@ -80,7 +80,6 @@ class ReceiveAsIssuedCoProductReceiverSnapshotWeightTest
 	private static final PPOrderId ORDER_ID = PPOrderId.ofRepoId(1000);
 	private static final ProductId RAW_PRODUCT_ID = ProductId.ofRepoId(10);
 	private static final ProductId CO_PRODUCT_ID = ProductId.ofRepoId(11);
-	private static final HuId HU_ID = HuId.ofRepoId(50);
 	private static final AttributeId WEIGHT_NET_ID = AttributeId.ofRepoId(60);
 
 	private IHUPPOrderBL huPPOrderBL;
