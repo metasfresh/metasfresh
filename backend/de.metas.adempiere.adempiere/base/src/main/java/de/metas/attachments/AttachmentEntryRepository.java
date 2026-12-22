@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_AD_AttachmentEntry;
 import org.compiere.model.I_AD_Attachment_MultiRef;
 import org.compiere.model.X_AD_AttachmentEntry;
@@ -23,6 +24,7 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.Optional;
 
 import static org.adempiere.model.InterfaceWrapperHelper.load;
 import static org.adempiere.model.InterfaceWrapperHelper.loadOutOfTrx;
@@ -71,6 +73,29 @@ class AttachmentEntryRepository
 				.map(this::forRecord)
 				.collect(ImmutableMap.toImmutableMap(AttachmentEntry::getId, entry -> entry));
 
+	}
+
+	/**
+	 * Loads the attachment entry only if it is actively linked to the given record: the entry is selected through its link in one query,
+	 * so nothing of an entry which belongs to another record is loaded or converted.
+	 *
+	 * @return the active attachment entry with the given ID, or empty if there is no such entry linked to the given record
+	 */
+	public Optional<AttachmentEntry> getByIdAndReferencedRecord(
+			@NonNull final AttachmentEntryId id,
+			@NonNull final TableRecordReference referencedRecord)
+	{
+		return queryBL
+				.createQueryBuilder(I_AD_Attachment_MultiRef.class)
+				.addOnlyActiveRecordsFilter()
+				.addEqualsFilter(I_AD_Attachment_MultiRef.COLUMN_AD_AttachmentEntry_ID, id)
+				.addEqualsFilter(I_AD_Attachment_MultiRef.COLUMN_Record_ID, referencedRecord.getRecord_ID())
+				.addEqualsFilter(I_AD_Attachment_MultiRef.COLUMNNAME_AD_Table_ID, referencedRecord.getAD_Table_ID())
+				.andCollect(I_AD_Attachment_MultiRef.COLUMN_AD_AttachmentEntry_ID)
+				.addOnlyActiveRecordsFilter() // the entry itself must be active too, not only its link
+				.create()
+				.firstOnlyOptional(I_AD_AttachmentEntry.class)
+				.map(this::forRecord);
 	}
 
 	private I_AD_AttachmentEntry retrieveAttachmentEntryRecordInTrx(@NonNull final AttachmentEntryId attachmentEntryId)
