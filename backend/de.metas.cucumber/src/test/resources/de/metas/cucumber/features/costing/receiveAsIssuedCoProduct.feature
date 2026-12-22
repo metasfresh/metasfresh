@@ -391,7 +391,7 @@ Feature: Receive as issued - the co-product is received automatically at each pr
     Then the PP_Order_BOMLine reworkBomLine has QtyDeliveredActual -2.05
     And after not more than 60s, PP_Cost_Collector are found:
       | PP_Cost_Collector_ID.Identifier | PP_Order_ID.Identifier | M_Product_ID.Identifier | MovementQty | DocStatus |
-      | variantIssue1                   | ppOrder                | rawVVar                 | 5.88        | CO        |
+      | variantIssue1                   | ppOrder                | rawVVar                 | 5.880       | CO        |
 
     # the reversed variant issue no longer counts: (6.42 + 6.12) kg x 20 / 120 = 2.09 kg
     When the PP_Cost_Collector identified by variantIssue1 is reversed as variantIssue1Reversal
