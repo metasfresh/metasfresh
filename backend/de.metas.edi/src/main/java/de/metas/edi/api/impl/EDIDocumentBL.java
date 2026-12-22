@@ -164,7 +164,13 @@ public class EDIDocumentBL
 		try (final MDC.MDCCloseable ignored = TableRecordMDC.putTableRecordReference(invoice))
 		{
 			// Invoices have no dropship concept — use the raw location directly.
-			final BPartnerLocationId bpl = BPartnerLocationId.ofRepoId(invoice.getC_BPartner_ID(), invoice.getC_BPartner_Location_ID());
+			final BPartnerLocationId bpl = BPartnerLocationId.ofRepoIdOrNull(invoice.getC_BPartner_ID(), invoice.getC_BPartner_Location_ID());
+			if (bpl == null)
+			{
+				// partner or location not set (yet), e.g. the user cleared the partner of a drafted invoice
+				setEdiExportStatus(invoice, false);
+				return;
+			}
 
 			// a payment-bonus credit memo is an internal settlement document of the payment allocation; it is not sent to the customer
 			final boolean isDocumentEligibleForEDI = !isPaymentBonusCreditMemo(invoice);
