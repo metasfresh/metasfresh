@@ -6,10 +6,13 @@
 	<property name="com.jaspersoft.studio.unit." value="pixel"/>
 	<parameter name="AD_PInstance_ID" class="java.lang.Integer"/>
 	<queryString>
-		<![CDATA[select t.* , s.T_Selection_id as hu
+		<![CDATA[select t.*, s.T_Selection_ID as hu
 from T_Selection s
-                    join "de.metas.handlingunits".HU_Label(s.T_Selection_id, 'Lot-Nummer', 'HU_BestBeforeDate') as t on 1=1
-where s.ad_pinstance_id=$P{AD_PInstance_ID};]]>
+         join M_HU hu on hu.M_HU_ID = s.T_Selection_ID
+         join M_HU_PI_Version piv on piv.M_HU_PI_Version_ID = hu.M_HU_PI_Version_ID
+                                 and piv.HU_UnitType = 'LU'
+         join "de.metas.handlingunits".hu_label(s.T_Selection_ID, 'Lot-Nummer', 'HU_BestBeforeDate') as t on true
+where s.AD_PInstance_ID = $P{AD_PInstance_ID};]]>
 	</queryString>
 	<field name="prod_name" class="java.lang.String">
 		<property name="com.jaspersoft.studio.field.label" value="prod_name"/>
