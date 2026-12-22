@@ -32,8 +32,12 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -49,6 +53,7 @@ import java.util.Set;
 public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 {
 	static final String SCRIPT_IDENTIFIER = "ct2m_events";
+	static final String STATE_FILE_NAME = "import-errors-notified.txt";
 	private static final int MAX_NOTIFIED_FILES = 5000;
 	private static final int MAX_ERROR_TEXT_LENGTH = 500;
 
@@ -56,9 +61,10 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 	@NonNull private final JavaScriptRepo javaScriptRepo;
 	@NonNull private final JavaScriptExecutorService javaScriptExecutorService;
 	@NonNull private final String endpointName;
+	@NonNull private final Path notifiedFilesFile;
 	private final ObjectMapper objectMapper = JsonObjectMapperHolder.sharedJsonObjectMapper();
 
-	/** Files whose import error was reported already; bounded, oldest first out (a restart forgets it: one more notice per file). */
+	/** Files whose import error was reported already; bounded, oldest first out. Persisted in {@link #STATE_FILE_NAME}, so a restart does not notify again. */
 	private final Set<String> notifiedFiles = Collections.newSetFromMap(new LinkedHashMap<String, Boolean>()
 	{
 		@Override
@@ -72,12 +78,15 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 			@NonNull final CTMetasfreshFeedbackClient client,
 			@NonNull final JavaScriptRepo javaScriptRepo,
 			@NonNull final JavaScriptExecutorService javaScriptExecutorService,
-			@NonNull final String endpointName)
+			@NonNull final String endpointName,
+			@NonNull final Path stateDir)
 	{
 		this.client = client;
 		this.javaScriptRepo = javaScriptRepo;
 		this.javaScriptExecutorService = javaScriptExecutorService;
 		this.endpointName = endpointName;
+		this.notifiedFilesFile = stateDir.resolve(STATE_FILE_NAME);
+		loadNotifiedFiles();
 	}
 
 	@Override
@@ -149,7 +158,43 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 		// the file content never goes into the text; the exception message names the script and its error only
 		client.postImportError(endpointName, file.getFolder() + "/" + file.getName(), shorten(cause.getMessage()));
 		notifiedFiles.add(identity);
+		persistNotifiedFile(identity);
 		log.warn("Import of {} failed; metasfresh was notified once: {}", identity, shorten(cause.getMessage()));
+	}
+
+	private void loadNotifiedFiles()
+	{
+		if (!Files.exists(notifiedFilesFile))
+		{
+			return;
+		}
+		try
+		{
+			final List<String> lines = Files.readAllLines(notifiedFilesFile, StandardCharsets.UTF_8);
+			lines.stream().skip(Math.max(0, lines.size() - MAX_NOTIFIED_FILES)).forEach(notifiedFiles::add);
+			if (lines.size() > MAX_NOTIFIED_FILES)
+			{
+				Files.write(notifiedFilesFile, notifiedFiles, StandardCharsets.UTF_8);
+			}
+		}
+		catch (final IOException e)
+		{
+			// worst case: one more notice per failing file
+			log.warn("Cannot read {}: {}", notifiedFilesFile, e.toString());
+		}
+	}
+
+	private void persistNotifiedFile(final String identity)
+	{
+		try
+		{
+			Files.createDirectories(notifiedFilesFile.getParent());
+			Files.write(notifiedFilesFile, (identity + "\n").getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+		}
+		catch (final IOException e)
+		{
+			log.warn("Cannot record the notified file in {}: {}", notifiedFilesFile, e.toString());
+		}
 	}
 
 	private static String identityOf(final CTFeedbackFile file)

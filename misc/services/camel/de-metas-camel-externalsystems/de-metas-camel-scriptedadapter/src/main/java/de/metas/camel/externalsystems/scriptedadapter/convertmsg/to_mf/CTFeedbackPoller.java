@@ -41,8 +41,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -61,6 +63,9 @@ public class CTFeedbackPoller
 {
 	static final List<String> FOLDERS = List.of("CSV", "PDF", "ZIP");
 	static final Duration ZIP_MIN_AGE = Duration.ofSeconds(60);
+	/** The wait after the first failed attempt; it doubles with every further one up to {@link #MAX_RETRY_WAIT}. */
+	static final Duration FIRST_RETRY_WAIT = Duration.ofMinutes(1);
+	static final Duration MAX_RETRY_WAIT = Duration.ofMinutes(60);
 	private static final String STATE_FILE_NAME = "seen.txt";
 	private static final String SEEN_PREFIX = "S\t";
 	private static final String PENDING_DELETE_PREFIX = "P\t";
@@ -73,6 +78,8 @@ public class CTFeedbackPoller
 	private final Set<String> seenKeys = new HashSet<>();
 	/** Own files that were processed and archived but could not be deleted on the server yet. */
 	private final Set<String> pendingDeleteKeys = new HashSet<>();
+	/** Files whose processing failed: how often in a row, and when the next attempt is due (in memory: a restart tries once at once). */
+	private final Map<String, Retry> retries = new HashMap<>();
 
 	public CTFeedbackPoller(
 			@NonNull final CTFeedbackPollerConfig config,
@@ -194,6 +201,11 @@ public class CTFeedbackPoller
 			{
 				continue;
 			}
+			final Retry retry = retries.get(key);
+			if (retry != null && clock.instant().isBefore(retry.dueAt))
+			{
+				continue;
+			}
 			if ("ZIP".equals(folder) && Duration.between(modified, clock.instant()).compareTo(ZIP_MIN_AGE) < 0)
 			{
 				continue;
@@ -205,7 +217,20 @@ public class CTFeedbackPoller
 			}
 			catch (final RuntimeException | SftpException e)
 			{
-				log.warn("Could not process {}; it stays on the server and is retried at the next poll", key, e);
+				final Retry failedRetry = retries.get(key);
+				if (failedRetry == null)
+				{
+					log.warn("Could not process {}; it stays on the server and is retried at the next poll", key, e);
+				}
+				else if (failedRetry.failures == 1)
+				{
+					log.warn("Could not process {}; it stays on the server and is retried at {}", key, failedRetry.dueAt, e);
+				}
+				else
+				{
+					// the same file fails again and again: no stack trace each time
+					log.warn("Could not process {} ({} failures in a row); it stays on the server and is retried at {}: {}", key, failedRetry.failures, failedRetry.dueAt, e.toString());
+				}
 			}
 		}
 	}
@@ -224,7 +249,7 @@ public class CTFeedbackPoller
 		if (backend.getVerdict(file) == CTFeedbackVerdict.OWN)
 		{
 			archive(file, key);
-			sink.accept(file);
+			acceptBySink(file, key);
 			markPendingDelete(key);
 			deleteOnServer(channel, remoteDir + "/" + name, key);
 		}
@@ -232,6 +257,24 @@ public class CTFeedbackPoller
 		{
 			// foreign: no content is kept, only the key
 			markSeen(key);
+		}
+	}
+
+	/**
+	 * A file the sink cannot handle is a failure that tends to stay (a script error, a backend that rejects it): its next attempt waits longer each time.
+	 * Transfer failures are not backed off: they are transient and a stalled one ends the poll anyway.
+	 */
+	private void acceptBySink(final CTFeedbackFile file, final String key)
+	{
+		try
+		{
+			sink.accept(file);
+			retries.remove(key);
+		}
+		catch (final RuntimeException e)
+		{
+			retries.compute(key, (k, previous) -> Retry.after(previous, clock.instant()));
+			throw e;
 		}
 	}
 
@@ -299,6 +342,7 @@ public class CTFeedbackPoller
 	/** Drops state of files that are gone from the server (the carrier purges old files), so the state does not grow forever. */
 	private void forgetFilesNotListedAnymore(final Set<String> listedKeys)
 	{
+		retries.keySet().retainAll(listedKeys);
 		final boolean changed = seenKeys.retainAll(listedKeys) | pendingDeleteKeys.retainAll(listedKeys);
 		if (changed)
 		{
@@ -340,6 +384,33 @@ public class CTFeedbackPoller
 		catch (final IOException e)
 		{
 			throw new UncheckedIOException("Cannot record the poll state in " + config.getArchiveDir(), e);
+		}
+	}
+
+	private static final class Retry
+	{
+		final int failures;
+		final Instant dueAt;
+
+		private Retry(final int failures, final Instant dueAt)
+		{
+			this.failures = failures;
+			this.dueAt = dueAt;
+		}
+
+		static Retry after(final Retry previous, final Instant now)
+		{
+			final int failures = previous == null ? 1 : previous.failures + 1;
+			Duration wait = FIRST_RETRY_WAIT;
+			for (int i = 1; i < failures && wait.compareTo(MAX_RETRY_WAIT) < 0; i++)
+			{
+				wait = wait.multipliedBy(2);
+			}
+			if (wait.compareTo(MAX_RETRY_WAIT) > 0)
+			{
+				wait = MAX_RETRY_WAIT;
+			}
+			return new Retry(failures, now.plus(wait));
 		}
 	}
 }

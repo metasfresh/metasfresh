@@ -33,11 +33,13 @@ import org.apache.camel.impl.DefaultCamelContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -56,6 +58,9 @@ class CTFeedbackToMetasfreshSinkTest
 	private static final String OWN_CSV_NAME = "1796152215069_order_finished_driver.one_example.com_Z_20261201-N-1000101-D-0-12345.csv";
 	private static final String ENDPOINT_NAME = "ct-feedback-test";
 	private static final Instant MODIFIED = Instant.parse("2026-12-01T10:00:00Z");
+
+	@TempDir
+	Path stateDir;
 
 	private final ObjectMapper objectMapper = new ObjectMapper();
 	private HttpServer server;
@@ -93,11 +98,17 @@ class CTFeedbackToMetasfreshSinkTest
 		camelContext.start();
 		producerTemplate = camelContext.createProducerTemplate();
 		client = new CTMetasfreshFeedbackClient(producerTemplate, "http://127.0.0.1:" + server.getAddress().getPort() + "/api/v2");
-		sink = new CTFeedbackToMetasfreshSink(
+		sink = newSink();
+	}
+
+	private CTFeedbackToMetasfreshSink newSink()
+	{
+		return new CTFeedbackToMetasfreshSink(
 				client,
 				new JavaScriptRepo(Paths.get(System.getProperty("user.dir")).resolve("javascript_connecttransport").toString()),
 				new JavaScriptExecutorService(),
-				ENDPOINT_NAME);
+				ENDPOINT_NAME,
+				stateDir);
 	}
 
 	@AfterEach
@@ -180,6 +191,18 @@ class CTFeedbackToMetasfreshSinkTest
 		assertThat(body.get("fileName").asText()).isEqualTo("CSV/broken.csv");
 		assertThat(body.get("errorText").asText()).isNotEmpty();
 		assertThat(calls.get(0).body).doesNotContain("unterminated");
+	}
+
+	@Test
+	void importErrorNotice_isNotRepeatedAfterARestart()
+	{
+		final CTFeedbackFile broken = file("CSV", "broken.csv", "\"ORDER_KEY\"\r\n\"unterminated".getBytes(StandardCharsets.ISO_8859_1), MODIFIED);
+		assertThatThrownBy(() -> sink.accept(broken)).isInstanceOf(IllegalStateException.class);
+
+		final CTFeedbackToMetasfreshSink afterRestart = newSink();
+		assertThatThrownBy(() -> afterRestart.accept(broken)).isInstanceOf(IllegalStateException.class);
+
+		assertThat(calls).extracting(c -> c.path).containsExactly("/importError");
 	}
 
 	@Test

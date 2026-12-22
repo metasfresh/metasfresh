@@ -25,7 +25,9 @@ package de.metas.cucumber.stepdefs.apiauditfilter;
 import de.metas.cucumber.stepdefs.DataTableUtil;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
+import de.metas.util.Services;
 import lombok.NonNull;
+import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_API_Audit_Config;
 
@@ -70,5 +72,18 @@ public class API_Audit_Config_StepDef
 			final String recordIdentifier = DataTableUtil.extractRecordIdentifier(tableRow, I_API_Audit_Config.Table_Name);
 			apiAuditConfigTable.put(recordIdentifier, auditConfig);
 		}
+	}
+
+	/**
+	 * Deletes the API_Audit_Config records with the given SeqNo (the records a scenario created, and leftovers of a failed run). Records shipped
+	 * by migrations are never touched as long as their SeqNo differs, so use a SeqNo of your own.
+	 */
+	@And("the API_Audit_Config records with SeqNo {int} are deleted")
+	public void API_Audit_Config_delete(final int seqNo)
+	{
+		Services.get(IQueryBL.class).createQueryBuilder(I_API_Audit_Config.class)
+				.addEqualsFilter(I_API_Audit_Config.COLUMNNAME_SeqNo, seqNo)
+				.create()
+				.delete();
 	}
 }

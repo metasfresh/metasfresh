@@ -327,6 +327,32 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 	}
 
 	@Test
+	void ownFileThatKeepsFailingIsRetriedWithABackoff_notAtEveryPoll() throws Exception
+	{
+		placeFixture("CSV", CSV_ORDER_FINISHED_OWN, Duration.ofSeconds(5));
+		sink.failAlways = true;
+		final CTFeedbackPoller poller = poller();
+
+		for (int minute = 0; minute < 10; minute++)
+		{
+			poller.poll();
+			clock.advance(Duration.ofMinutes(1));
+		}
+
+		// attempts at minute 0, 1, 3, 7 (the wait doubles); nothing is downloaded or asked for a verdict in between
+		assertThat(sink.attempts).isEqualTo(4);
+		assertThat(backend.verdictRequests).hasSize(4);
+		assertThat(remote("CSV", CSV_ORDER_FINISHED_OWN)).exists();
+
+		// once the sink works again the file is processed at the next due attempt
+		sink.failAlways = false;
+		clock.advance(Duration.ofMinutes(10));
+		poller.poll();
+		assertThat(sink.accepted).containsExactly("CSV/" + CSV_ORDER_FINISHED_OWN);
+		assertThat(remote("CSV", CSV_ORDER_FINISHED_OWN)).doesNotExist();
+	}
+
+	@Test
 	void failedDownloadOfOneFileDoesNotStopTheRestOfThePoll() throws Exception
 	{
 		// listed, but cannot be read: a dangling link
@@ -831,10 +857,17 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 	{
 		final List<String> accepted = new ArrayList<>();
 		boolean failNext;
+		boolean failAlways;
+		int attempts;
 
 		@Override
 		public void accept(final CTFeedbackFile file)
 		{
+			attempts++;
+			if (failAlways)
+			{
+				throw new IllegalStateException("cannot import");
+			}
 			if (failNext)
 			{
 				failNext = false;

@@ -39,6 +39,7 @@ import org.compiere.model.I_AD_User;
 import org.compiere.model.I_API_Request_Audit;
 
 import javax.annotation.Nullable;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -68,6 +69,17 @@ public class API_Request_Audit_StepDef
 	public void directly_validate_API_Request_Audit(@NonNull final DataTable table) throws InterruptedException
 	{
 		validateApiRequestAudit(table, null);
+	}
+
+	/** Asserts that no stored API request (its body or its path) contains the text: the proof that the audit did not keep a request. */
+	@And("no API_Request_Audit record stores the text {string}")
+	public void no_API_Request_Audit_stores_text(@NonNull final String text)
+	{
+		final List<I_API_Request_Audit> storing = queryBL.createQueryBuilder(I_API_Request_Audit.class)
+				.addStringLikeFilter(I_API_Request_Audit.COLUMNNAME_Body, "%" + text + "%", false)
+				.create()
+				.list();
+		assertThat(storing).as("API_Request_Audit records whose body contains '%s'", text).isEmpty();
 	}
 
 	@And("on API_Request_Audit record we update the statusCode value from path")
