@@ -30,7 +30,7 @@ UPDATE AD_Message_Trl SET IsTranslated='Y',Updated=TO_TIMESTAMP('2026-12-23 10:0
 ;
 
 -- =============================================================================
--- ACCOUNT_WITH_OTHER_REFERENCE  -> de.metas.banking.CashJournal.AccountWithOtherReference  (AD_Message_ID 546116, ErrorCode CASH_JOURNAL_ACCOUNT_WITH_OTHER_REFERENCE)
+-- ACCOUNT_WITH_OTHER_REFERENCE  -> de.metas.banking.CashJournal.AccountWithOtherReference  (AD_Message_ID 546116, ErrorCode CASH_JOURNAL_ACCOUNT_OTHER_REFERENCE)
 -- =============================================================================
 INSERT INTO AD_Message (AD_Client_ID,AD_Message_ID,AD_Org_ID,Created,CreatedBy,EntityType,IsActive,MsgText,MsgType,Updated,UpdatedBy,Value)
 VALUES (0,546116 /*From ID Server*/,0,TO_TIMESTAMP('2026-12-23 10:00:00','YYYY-MM-DD HH24:MI:SS'),100,'D','Y','Eine Zeile mit Konto kann keine Rechnung, keine Zahlung, keinen Geschäftspartner, keine Umbuchung zwischen Bankkonten und keinen Ausgleich durch ein Hauptbuchjournal haben.','E',TO_TIMESTAMP('2026-12-23 10:00:00','YYYY-MM-DD HH24:MI:SS'),100,'de.metas.banking.CashJournal.AccountWithOtherReference')
@@ -83,7 +83,7 @@ UPDATE AD_Message_Trl SET IsTranslated='Y',Updated=TO_TIMESTAMP('2026-12-23 10:0
 ;
 
 -- =============================================================================
--- TAX_DIRECTION_MISMATCH_ON_COMPLETE  -> de.metas.banking.CashJournal.TaxDirectionMismatchOnComplete  (AD_Message_ID 546118, ErrorCode CASH_JOURNAL_TAX_DIRECTION_MISMATCH_ON_COMPLETE)
+-- TAX_DIRECTION_MISMATCH_ON_COMPLETE  -> de.metas.banking.CashJournal.TaxDirectionMismatchOnComplete  (AD_Message_ID 546118, ErrorCode CASH_JOURNAL_TAX_DIRECTION_ON_COMPLETE)
 -- params: {0} = line number, {1} = tax name, {2} = direction (translated)
 -- =============================================================================
 INSERT INTO AD_Message (AD_Client_ID,AD_Message_ID,AD_Org_ID,Created,CreatedBy,EntityType,IsActive,MsgText,MsgType,Updated,UpdatedBy,Value)

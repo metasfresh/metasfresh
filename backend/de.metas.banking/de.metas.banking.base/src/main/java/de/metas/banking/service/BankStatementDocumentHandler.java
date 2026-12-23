@@ -253,10 +253,6 @@ public class BankStatementDocumentHandler implements DocumentHandler
 			}
 		}
 
-		//
-		// Reconcile payments
-		services.markReconciled(extractPaymentReconcileRequests(lines));
-
 		// Account (Konto) lines of a cash journal have no payment to reconcile, they are reconciled by completing
 		for (final I_C_BankStatementLine line : lines)
 		{
@@ -266,6 +262,10 @@ public class BankStatementDocumentHandler implements DocumentHandler
 				services.save(line);
 			}
 		}
+
+		//
+		// Reconcile payments
+		services.markReconciled(extractPaymentReconcileRequests(lines));
 
 		//
 		bankStatement.setProcessed(true);
