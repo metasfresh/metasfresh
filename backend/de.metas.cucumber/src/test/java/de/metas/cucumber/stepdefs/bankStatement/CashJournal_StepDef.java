@@ -345,15 +345,36 @@ public class CashJournal_StepDef
 	@When("^C_BankStatementLine (.*) is reconciled as bank transfer with C_BankStatementLine (.*) expecting error code (.*)$")
 	public void reconcileAsBankTransferExpectingError(@NonNull final String identifier, @NonNull final String counterpartIdentifier, @NonNull final String errorCode)
 	{
+		final ReconcileAsBankTransferRequest request = bankTransferRequest(identifier, counterpartIdentifier);
+		StepDefUtil.assertRefusedWithErrorCode(errorCode, () -> bankStatementBL.reconcileAsBankTransfer(request));
+	}
+
+	/**
+	 * Reconciles the line as a bank transfer with a line of another journal, as the "reconcile as bank transfer" action does.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And C_BankStatementLine kbl is reconciled as bank transfer with C_BankStatementLine counterpartLine
+	 * </pre>
+	 */
+	@When("^C_BankStatementLine (\\S+) is reconciled as bank transfer with C_BankStatementLine (\\S+)$")
+	public void reconcileAsBankTransfer(@NonNull final String identifier, @NonNull final String counterpartIdentifier)
+	{
+		bankStatementBL.reconcileAsBankTransfer(bankTransferRequest(identifier, counterpartIdentifier));
+	}
+
+	@NonNull
+	private ReconcileAsBankTransferRequest bankTransferRequest(@NonNull final String identifier, @NonNull final String counterpartIdentifier)
+	{
 		final I_C_BankStatementLine line = reload(bankStatementLineTable.get(identifier));
 		final I_C_BankStatementLine counterpartLine = reload(bankStatementLineTable.get(counterpartIdentifier));
-		final ReconcileAsBankTransferRequest request = ReconcileAsBankTransferRequest.builder()
+		return ReconcileAsBankTransferRequest.builder()
 				.bankStatementId(BankStatementId.ofRepoId(line.getC_BankStatement_ID()))
 				.bankStatementLineId(BankStatementLineId.ofRepoId(line.getC_BankStatementLine_ID()))
 				.counterpartBankStatementId(BankStatementId.ofRepoId(counterpartLine.getC_BankStatement_ID()))
 				.counterpartBankStatementLineId(BankStatementLineId.ofRepoId(counterpartLine.getC_BankStatementLine_ID()))
 				.build();
-		StepDefUtil.assertRefusedWithErrorCode(errorCode, () -> bankStatementBL.reconcileAsBankTransfer(request));
 	}
 
 	/**
@@ -397,10 +418,32 @@ public class CashJournal_StepDef
 	@When("^C_BankStatementLine (.*) is marked as cleared by SAP_GLJournalLine (.*) expecting error code (.*)$")
 	public void markAsClearedByGLJournalLineExpectingError(@NonNull final String identifier, @NonNull final String glJournalLineIdentifier, @NonNull final String errorCode)
 	{
-		final I_C_BankStatementLine line = reload(bankStatementLineTable.get(identifier));
+		final BankStatementLineId lineId = lineId(identifier);
 		final SAPGLJournalLineId glJournalLineId = glJournalLineTable.getId(StepDefDataIdentifier.ofString(glJournalLineIdentifier));
-		final BankStatementLineId lineId = BankStatementLineId.ofRepoId(line.getC_BankStatementLine_ID());
 		StepDefUtil.assertRefusedWithErrorCode(errorCode, () -> bankStatementBL.markAsReconciledWithGLJournalLine(lineId, glJournalLineId));
+	}
+
+	/**
+	 * Marks the line as cleared by a line of a SAP GL journal, as the open-item handler of the GL journal does.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And C_BankStatementLine kbl is marked as cleared by SAP_GLJournalLine glLine
+	 * </pre>
+	 */
+	@When("^C_BankStatementLine (\\S+) is marked as cleared by SAP_GLJournalLine (\\S+)$")
+	public void markAsClearedByGLJournalLine(@NonNull final String identifier, @NonNull final String glJournalLineIdentifier)
+	{
+		final BankStatementLineId lineId = lineId(identifier);
+		final SAPGLJournalLineId glJournalLineId = glJournalLineTable.getId(StepDefDataIdentifier.ofString(glJournalLineIdentifier));
+		bankStatementBL.markAsReconciledWithGLJournalLine(lineId, glJournalLineId);
+	}
+
+	@NonNull
+	private BankStatementLineId lineId(@NonNull final String identifier)
+	{
+		return BankStatementLineId.ofRepoId(reload(bankStatementLineTable.get(identifier)).getC_BankStatementLine_ID());
 	}
 
 	/**
