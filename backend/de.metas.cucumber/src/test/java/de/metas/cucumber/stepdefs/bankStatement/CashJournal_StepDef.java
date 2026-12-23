@@ -29,6 +29,7 @@ import de.metas.banking.BankStatementId;
 import de.metas.banking.BankStatementLineId;
 import de.metas.banking.payment.BankStatementLineMultiPaymentLinkRequest;
 import de.metas.banking.payment.BankStatementLineMultiPaymentLinkRequest.PaymentToLink;
+import de.metas.banking.model.I_C_BankStatementLine_Ref;
 import de.metas.banking.payment.IBankStatementPaymentBL;
 import de.metas.banking.service.IBankStatementBL;
 import de.metas.banking.service.ReconcileAsBankTransferRequest;
@@ -36,7 +37,6 @@ import de.metas.currency.Amount;
 import de.metas.currency.ICurrencyDAO;
 import de.metas.cucumber.stepdefs.gljournal_sap.SAP_GLJournalLine_StepDefData;
 import de.metas.payment.PaymentId;
-import io.cucumber.java.en.When;
 import de.metas.acct.api.IAcctSchemaBL;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
@@ -65,6 +65,7 @@ import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
+import io.cucumber.java.en.When;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
@@ -574,6 +575,7 @@ public class CashJournal_StepDef
 	 *   <b>Identifier</b> — (required)<br>
 	 *   <b>IsReconciled</b>, <b>StmtAmt</b>, <b>Description</b> — (optional)<br>
 	 *   <b>C_Payment_ID</b> — (optional) identifier of the linked payment, or {@code -} for none<br>
+	 *   <b>IsMultiplePaymentOrInvoice</b> — (optional)<br>
 	 *   <b>Link_BankStatementLine_ID</b>, <b>ReconciledBy_SAP_GLJournalLine_ID</b> — (optional) only {@code -}: asserts that the bank transfer counterpart / the GL journal line is not set<br>
 	 */
 	@Then("validate cash journal C_BankStatementLines:")
@@ -593,6 +595,8 @@ public class CashJournal_StepDef
 				final int expectedPaymentId = id.isNullPlaceholder() || "-".equals(id.getAsString()) ? 0 : id.lookupNotNullIn(paymentTable).getC_Payment_ID();
 				softly.assertThat(line.getC_Payment_ID()).as("%s C_Payment_ID", identifier).isEqualTo(expectedPaymentId);
 			});
+			row.getAsOptionalBoolean(I_C_BankStatementLine.COLUMNNAME_IsMultiplePaymentOrInvoice)
+					.ifPresent(v -> softly.assertThat(line.isMultiplePaymentOrInvoice()).as("%s IsMultiplePaymentOrInvoice", identifier).isEqualTo(v));
 			row.getAsOptionalString(I_C_BankStatementLine.COLUMNNAME_Link_BankStatementLine_ID).ifPresent(v -> {
 				assertThat(v).as("only '-' is supported in column Link_BankStatementLine_ID").isEqualTo("-");
 				softly.assertThat(line.getLink_BankStatementLine_ID()).as("%s Link_BankStatementLine_ID", identifier).isLessThanOrEqualTo(0);
@@ -616,6 +620,17 @@ public class CashJournal_StepDef
 				.create()
 				.count();
 		assertThat(count).as("C_Payment records created for C_BankStatementLine %s", identifier).isZero();
+	}
+
+	@Then("^no C_BankStatementLine_Ref exists for C_BankStatementLine (\\S+)$")
+	public void assertNoLineRefs(@NonNull final String identifier)
+	{
+		final I_C_BankStatementLine line = reload(bankStatementLineTable.get(identifier));
+		final int count = queryBL.createQueryBuilder(I_C_BankStatementLine_Ref.class)
+				.addEqualsFilter(I_C_BankStatementLine_Ref.COLUMNNAME_C_BankStatementLine_ID, line.getC_BankStatementLine_ID())
+				.create()
+				.count();
+		assertThat(count).as("C_BankStatementLine_Ref records of C_BankStatementLine %s", identifier).isZero();
 	}
 
 	/**

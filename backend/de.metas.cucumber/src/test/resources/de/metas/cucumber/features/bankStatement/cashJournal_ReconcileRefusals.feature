@@ -93,9 +93,10 @@ Feature: Cash journal - reconcile actions are refused on an account (Konto) line
     And the payment identified by payment2 is completed
     When C_BankStatementLine kbl is reconciled with several payments payment1, payment2 expecting error code CASH_JOURNAL_ACCOUNT_OTHER_REFERENCE
     Then validate cash journal C_BankStatementLines:
-      | Identifier | IsReconciled | C_Payment_ID | Link_BankStatementLine_ID | ReconciledBy_SAP_GLJournalLine_ID |
-      | kbl        | N            | -            | -                         | -                                 |
+      | Identifier | IsReconciled | IsMultiplePaymentOrInvoice | C_Payment_ID | Link_BankStatementLine_ID | ReconciledBy_SAP_GLJournalLine_ID |
+      | kbl        | N            | N                          | -            | -                         | -                                 |
     And no C_Payment exists for C_BankStatementLine kbl
+    And no C_BankStatementLine_Ref exists for C_BankStatementLine kbl
 
 
 # ############################################################################################################################################
