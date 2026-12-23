@@ -11,7 +11,6 @@ import de.metas.invoice.service.IInvoiceBL;
 import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.invoicecandidate.api.IInvoiceCandDAO;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
-import de.metas.order.compensationGroup.GroupCompensationAmtType;
 import de.metas.util.Services;
 import lombok.Builder;
 import lombok.NonNull;
@@ -89,7 +88,7 @@ public class InvoiceLineCompensationPercentAndBaseService
 
 		final I_C_Invoice_Candidate candidate = candidates.get(0);
 		return compute(ComputeRequest.builder()
-				.percentCompensationLine(isPercentCompensationLine(candidate))
+				.percentCompensationLine(PercentCompensationLineInvoicing.isPercentCompensationLine(candidate))
 				.candidateCount(candidates.size())
 				.priceOrDiscountOverridden(PercentCompensationLineInvoicing.isPriceOverridden(candidate))
 				.candidatePercentage(getBigDecimalOrNull(candidate, I_C_Invoice_Candidate.COLUMNNAME_GroupCompensationPercentage))
@@ -97,12 +96,6 @@ public class InvoiceLineCompensationPercentAndBaseService
 				.lineNetAmt(invoiceLine.getLineNetAmt())
 				.earlierLines(() -> loadEarlierLines(InvoiceCandidateId.ofRepoId(candidate.getC_Invoice_Candidate_ID())))
 				.build());
-	}
-
-	private static boolean isPercentCompensationLine(@NonNull final I_C_Invoice_Candidate candidate)
-	{
-		return candidate.isGroupCompensationLine()
-				&& GroupCompensationAmtType.Percent.getAdRefListValue().equals(candidate.getGroupCompensationAmtType());
 	}
 
 	/** The generated getters return zero for an empty column, but here empty and zero differ. */

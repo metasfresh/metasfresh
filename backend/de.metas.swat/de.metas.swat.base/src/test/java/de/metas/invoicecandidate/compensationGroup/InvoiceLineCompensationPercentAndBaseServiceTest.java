@@ -276,6 +276,19 @@ class InvoiceLineCompensationPercentAndBaseServiceTest
 		}
 
 		@Test
+		void candidateWithoutCompensationGroup_null()
+		{
+			final I_C_Invoice_Candidate candidate = candidate("3", "550");
+			candidate.setC_Order_CompensationGroup_ID(-1);
+			saveRecord(candidate);
+			final I_C_InvoiceLine invoiceLine = draftInvoiceLineWithStaleValues("-16.50");
+
+			service.updateInvoiceLine(invoiceLine, ImmutableList.of(candidate));
+
+			assertBothNull(invoiceLine);
+		}
+
+		@Test
 		void discountOverride_null()
 		{
 			final I_C_Invoice_Candidate candidate = candidate("3", "550");
@@ -356,6 +369,7 @@ class InvoiceLineCompensationPercentAndBaseServiceTest
 	{
 		final I_C_Invoice_Candidate candidate = newInstance(I_C_Invoice_Candidate.class);
 		candidate.setIsGroupCompensationLine(true);
+		candidate.setC_Order_CompensationGroup_ID(1);
 		candidate.setGroupCompensationAmtType(X_C_Invoice_Candidate.GROUPCOMPENSATIONAMTTYPE_Percent);
 		if (percentage != null)
 		{
