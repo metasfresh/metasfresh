@@ -318,6 +318,7 @@ class IssueRawMaterialsCommandTest
 			doReturn(null).when(supportingServices).getFirstQRCodeByHuId(any());
 			doReturn(Quantity.of("10", uomKg)).when(supportingServices).getHUCapacity(any(), any(), any());
 			doReturn(false).when(supportingServices).isEmptyingEligible(any());
+			doReturn(true).when(supportingServices).isTopLevelHU(any());
 			doAnswer(invocation -> ImmutableListMultimap.of(schedule.getPpOrderBOMLineId(), schedule)).when(supportingServices).getIssueSchedules(any());
 		}
 
