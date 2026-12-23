@@ -209,6 +209,21 @@ public class ExternalSystemEndpointService
 				.collect(ImmutableMap.toImmutableMap(HideableColumn::getColumnName, HideableColumn::getValueWhenHidden));
 	}
 
+	/**
+	 * The same reset for an endpoint about to be inserted, for {@code FormToken} only: a new record may still
+	 * carry what was entered before that type was chosen, and the send refuses a ticked file upload or array
+	 * fan-out. Other new records are left as they are, because a writer outside a window may insert a
+	 * half-configured one (see the class documentation).
+	 */
+	public void resetFieldsHiddenForNewFormTokenEndpoint(@NonNull final I_ExternalSystem_Endpoint endpoint)
+	{
+		if (TransportType.HTTP.getCode().equals(endpoint.getTransportType())
+				&& EndpointAuthType.FormToken.getCode().equals(endpoint.getAuthType()))
+		{
+			resetFieldsHiddenByTheNewConfiguration(endpoint);
+		}
+	}
+
 	/** Puts every field the endpoint's new configuration hides back to its column default. */
 	public void resetFieldsHiddenByTheNewConfiguration(@NonNull final I_ExternalSystem_Endpoint endpoint)
 	{

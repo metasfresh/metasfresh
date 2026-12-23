@@ -595,6 +595,35 @@ public class ExternalSystemEndpointServiceTest
 		}
 
 		@Test
+		void newFormTokenEndpoint_resetsWhatWasEnteredBeforeFormTokenWasChosen()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.HTTP.getCode());
+			endpoint.setAuthType("FormToken");
+			endpoint.setAuthToken("token");
+			endpoint.setIsFileUpload(true);
+			endpoint.setIsArrayFanOut(true);
+
+			service.resetFieldsHiddenForNewFormTokenEndpoint(endpoint);
+
+			assertThat(endpoint.isFileUpload()).isFalse();
+			assertThat(endpoint.isArrayFanOut()).isFalse();
+			assertThat(endpoint.getAuthToken()).isEqualTo("token");
+		}
+
+		@Test
+		void newEndpointWithoutFormToken_isLeftAsItIs()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.SFTP.getCode());
+			endpoint.setPassword("secret");
+
+			service.resetFieldsHiddenForNewFormTokenEndpoint(endpoint);
+
+			assertThat(endpoint.getPassword()).isEqualTo("secret");
+		}
+
+		@Test
 		void basicToToken_keepsTheFileUploadFlag()
 		{
 			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();

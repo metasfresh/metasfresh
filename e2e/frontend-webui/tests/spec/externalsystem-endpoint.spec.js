@@ -916,6 +916,7 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
       allure.description(`
 ## ExternalSystem_Endpoint — AuthType=FormToken (${label})
 
+0. On a new endpoint tick array fan-out and file upload, then choose FormToken -> saved with both unticked
 1. Save an HTTP + Token endpoint with file upload and array fan-out ticked -> no response timeout field
 2. Switch to FormToken -> response timeout shown; file upload, array fan-out and content type hidden and reset
 3. Remove the token -> the endpoint is invalid; type it again and a timeout -> saved
@@ -930,6 +931,22 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
       await LoginPage.goto();
       await LoginPage.login(masterdata.login.user);
       await LoginPage.expectLoggedIn();
+
+      await test.step('A flag ticked on a new endpoint before FormToken is chosen is not kept', async () => {
+        await openNewEndpoint(page);
+        await selectListValue(page, 'TransportType', 'HTTP');
+        await tickCheckbox(page, 'IsArrayFanOut');
+        await tickCheckbox(page, 'IsFileUpload');
+        await selectListValue(page, 'AuthType', 'FormToken');
+        await selectListValue(page, 'OutboundHttpMethod', 'POST');
+        await fillTextField(page, 'HttpEndPoint', 'https://example.com/api/upload');
+        await fillTextField(page, 'AuthToken', 'new-record-token');
+        const newRecordId = await savedRecordId(page);
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, newRecordId, 'after saving the new FormToken endpoint');
+        const fields = (await getRecordData(String(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID), newRecordId)).fieldsByName;
+        expect(fields.IsArrayFanOut.value, 'the hidden array fan-out flag must not be saved ticked').toBe(false);
+        expect(fields.IsFileUpload.value, 'the hidden file-upload flag must not be saved ticked').toBe(false);
+      });
 
       let recordId;
       await test.step('Save an HTTP + Token endpoint with file upload and array fan-out', async () => {
