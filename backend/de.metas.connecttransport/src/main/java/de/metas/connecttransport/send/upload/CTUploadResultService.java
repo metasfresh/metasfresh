@@ -336,7 +336,10 @@ public class CTUploadResultService
 		{
 			// a rejection (see #rejection, which carries REJECTED_RUN_LOCKED for any rejection): a file carries one send per run, and what a
 			// rejection means depends on the run, so each run is described by its own send
-			late.forEach(send -> notifier.notifyUploadLateAnswer(send, resolveLateRejection(send), result.getLateAnswerDetail()));
+			// an hourly send without stops had nothing in the file, so there is nothing to tell about its run; a final send is locked either way
+			late.stream()
+					.filter(send -> send.isCT_Final() || send.getCT_StopCount() > 0)
+					.forEach(send -> notifier.notifyUploadLateAnswer(send, resolveLateRejection(send), result.getLateAnswerDetail()));
 		}
 		else
 		{

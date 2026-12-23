@@ -193,6 +193,31 @@ public class CTSendErrorListenerTest
 		assertLateRejectionNotices(emptyFinal, hourly);
 	}
 
+	/**
+	 * An hourly send without stops had nothing in the file: a late rejection has nothing to tell about its run (no orders to send again), so only
+	 * the final send's run is noticed, whichever comes first.
+	 */
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void lateAnswer_rejected_afterUnknown_ofAFileWithAnEmptyHourlySend_noticesOnlyTheFinalSend(final boolean hourlyFirst)
+	{
+		final I_CT_Send first = newSend(555, X_CT_Send.CT_SENDSTATUS_U, !hourlyFirst);
+		final I_CT_Send second = newSend(555, X_CT_Send.CT_SENDSTATUS_U, hourlyFirst);
+		final I_CT_Send emptyHourly = hourlyFirst ? first : second;
+		final I_CT_Send finalSend = hourlyFirst ? second : first;
+		emptyHourly.setCT_StopCount(0);
+		first.setCT_FileSend_ID(first.getCT_Send_ID());
+		second.setCT_FileSend_ID(first.getCT_Send_ID());
+		InterfaceWrapperHelper.saveRecord(first);
+		InterfaceWrapperHelper.saveRecord(second);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(400, "{\"reason\":\"Invalid token\"}"));
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyUploadLateAnswer(Mockito.any(), Mockito.any(), Mockito.any());
+		Mockito.verify(notifier).notifyUploadLateAnswer(
+				Mockito.argThat(send -> send.getCT_Send_ID() == finalSend.getCT_Send_ID()), Mockito.eq(CTLateAnswer.REJECTED_RUN_LOCKED), Mockito.eq("HTTP 400: Invalid token"));
+	}
+
 	/** One late-rejection notice per run of the file: "run locked" for the final send's run, "nothing is locked" for the hourly send's run */
 	private void assertLateRejectionNotices(final I_CT_Send finalSend, final I_CT_Send hourly)
 	{
