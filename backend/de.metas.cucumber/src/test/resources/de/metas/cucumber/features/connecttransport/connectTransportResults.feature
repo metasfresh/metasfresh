@@ -306,7 +306,7 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
     When the CT upload of send "finalN" is reported OK
     Then validate shipment schedules:
       | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
-      | schedule1             | Y           |
+      | schedule1             | Y                    |
 
     When CT: the feedback file "1796160947958_order_cancelled_driver.three_example.com_Z_20261201-T-1000103-D-0-12345.csv" is posted for its stops:
       | FileStop                     | ShipmentSchedule |
@@ -317,7 +317,7 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
       | planning1              | O         | 1210          | 2026-12-01T22:35:47.958 | null       | N              |
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
-      | schedule1             | N           |
+      | schedule1             | N                    |
     And CT: the attachments of the delivery planning planning1 are exactly, in any order:
       | FileName                            | Document | ContentContains         |
       | Zustellhinweis-{stop:schedule1}.txt | note     | Kunde nicht angetroffen |
@@ -369,7 +369,7 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
       | planning1              | 20261123-N-location-D-0-55500 | 0             | Y              |
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
-      | schedule1             | Y           |
+      | schedule1             | Y                    |
     And CT: the attachments of the delivery planning planning1 are exactly, in any order:
       | FileName | Document |
     And CT: 0 notifications contain "351-70001-7700001"
@@ -559,8 +559,8 @@ Feature: Connect-Transport feedback - the results and the planned tours of the s
       | Zustellhinweis-{stop:schedule2}.txt | note     | Tour abgebrochen |
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
-      | schedule1             | Y           |
-      | schedule2             | N           |
+      | schedule1             | Y                    |
+      | schedule2             | N                    |
     And CT: the Connect-Transport tours of the run of send "finalN" are, in any order:
       | TourRef              | DriverName | IsActive |
       | 2026_12_01_Nachttour | driver.one | Y        |

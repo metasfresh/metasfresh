@@ -32,6 +32,7 @@ import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.cucumber.stepdefs.message.AD_Message_StepDefData;
 import de.metas.cucumber.stepdefs.util.IdentifiersResolver;
 import de.metas.util.Check;
+import de.metas.user.UserId;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.And;
@@ -201,7 +202,7 @@ public class AD_Note_StepDef
 	}
 
 	/** @return the number of the user's notes with the message, newer than {@code afterNoteId}, whose message parameters contain the text */
-	public long countNotices(final int userId, @NonNull final String adMessageValue, @NonNull final String paramsContain, final int afterNoteId)
+	public long countNotices(@NonNull final UserId userId, @NonNull final String adMessageValue, @NonNull final String paramsContain, final int afterNoteId)
 	{
 		return queryBL.createQueryBuilder(I_AD_Note.class)
 				.addCompareFilter(I_AD_Note.COLUMNNAME_AD_Note_ID, CompareQueryFilter.Operator.GREATER, afterNoteId)

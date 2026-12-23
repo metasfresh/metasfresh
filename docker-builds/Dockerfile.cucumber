@@ -37,8 +37,9 @@ RUN --mount=type=secret,id=mvn-settings,dst=/root/.m2/settings.xml mvn --batch-m
 # Copied to their repo path and kept after the dependency and compile layers, so that a migration edit does not invalidate their cache.
 COPY backend/de.metas.swat/de.metas.swat.base/src/main/sql/postgresql/system/47-de.metas.invoicecandidate/ /backend/de.metas.swat/de.metas.swat.base/src/main/sql/postgresql/system/47-de.metas.invoicecandidate/
 
-# The Connect-Transport import script of the camel poller: connecttransport/connectTransportResults.feature runs it on its feedback fixtures.
+# The Connect-Transport import script of the camel poller and its feedback fixtures: connecttransport/connectTransportResults.feature runs the one on the other.
 COPY misc/services/camel/de-metas-camel-externalsystems/de-metas-camel-scriptedadapter/javascript_connecttransport/ct2m_events.js /misc/services/camel/de-metas-camel-externalsystems/de-metas-camel-scriptedadapter/javascript_connecttransport/ct2m_events.js
+COPY misc/services/camel/de-metas-camel-externalsystems/de-metas-camel-scriptedadapter/src/test/resources/connecttransport/ct19/ /misc/services/camel/de-metas-camel-externalsystems/de-metas-camel-scriptedadapter/src/test/resources/connecttransport/ct19/
 
 COPY docker-builds/mvn/settings.xml /root/.m2/
 COPY docker-builds/cucumber/compose.yml /compose.yml

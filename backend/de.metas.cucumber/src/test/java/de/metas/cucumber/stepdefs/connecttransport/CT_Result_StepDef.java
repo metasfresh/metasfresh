@@ -5,34 +5,37 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
-import de.metas.JsonObjectMapperHolder;
 import de.metas.attachments.AttachmentEntry;
 import de.metas.attachments.AttachmentEntryService;
+import de.metas.common.externalsystem.connecttransport.JsonCTPodRequest;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Tour;
 import de.metas.connecttransport.notify.CTNotifier;
-import de.metas.common.externalsystem.connecttransport.JsonCTPodRequest;
 import de.metas.connecttransport.rest.JsonCTEvent;
 import de.metas.connecttransport.rest.JsonCTEventsRequest;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
+import de.metas.cucumber.stepdefs.api.APIRequest;
+import de.metas.cucumber.stepdefs.api.RESTUtil;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
-import de.metas.cucumber.stepdefs.StepDefConstants;
-import de.metas.cucumber.stepdefs.api.APIRequest;
-import de.metas.cucumber.stepdefs.api.RESTUtil;
 import de.metas.cucumber.stepdefs.deliveryplanning.M_Delivery_Planning_StepDefData;
 import de.metas.cucumber.stepdefs.note.AD_Note_StepDef;
 import de.metas.cucumber.stepdefs.order.C_Order_StepDefData;
 import de.metas.cucumber.stepdefs.shipment.M_InOut_StepDefData;
 import de.metas.cucumber.stepdefs.shipmentschedule.M_ShipmentSchedule_StepDefData;
+import de.metas.cucumber.stepdefs.StepDefConstants;
+import de.metas.cucumber.stepdefs.StepDefUtil;
 import de.metas.inout.ShipmentScheduleId;
+import de.metas.JsonObjectMapperHolder;
+import de.metas.logging.LogManager;
 import de.metas.organization.IOrgDAO;
 import de.metas.organization.OrgId;
 import de.metas.process.AdProcessId;
 import de.metas.process.IADProcessDAO;
 import de.metas.process.ProcessInfo;
 import de.metas.tourplanning.model.TourInstanceId;
+import de.metas.user.UserId;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.After;
@@ -45,11 +48,12 @@ import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
-import org.compiere.SpringContextHolder;
 import org.compiere.model.I_AD_Role;
 import org.compiere.model.I_AD_User;
 import org.compiere.model.I_M_Delivery_Planning;
+import org.compiere.SpringContextHolder;
 import org.compiere.util.TimeUtil;
+import org.slf4j.Logger;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -82,7 +86,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class CT_Result_StepDef
 {
 	private static final Pattern STOP_PLACEHOLDER = Pattern.compile("\\{stop:([^}]+)}");
-	private static final long ATTACHMENTS_MAX_WAIT_MS = 30_000;
+	/** the notices and the shipment's attachments are written after the commit, the latter by an async work package */
+	private static final int MAX_WAIT_SECONDS = 30;
+	private static final long CHECKING_INTERVAL_MS = 500;
+	private static final Logger logger = LogManager.getLogger(CT_Result_StepDef.class);
 	private static final String ENDPOINT_EVENTS = "/api/v2/connecttransport/events";
 	private static final String ENDPOINT_POD = "/api/v2/connecttransport/pod";
 	private static final String COLUMN_EventType = "EventType";
@@ -328,27 +335,21 @@ public class CT_Result_StepDef
 	 * }</pre>
 	 */
 	@Then("^CT: the user with login \"([^\"]*)\" has (\\d+) notices? of the message \"([^\"]*)\" containing \"(.*)\"$")
-	public void assertUserNotices(@NonNull final String login, final int expectedCount, @NonNull final String adMessageValue, @NonNull final String text)
+	public void assertUserNotices(@NonNull final String login, final int expectedCount, @NonNull final String adMessageValue, @NonNull final String text) throws InterruptedException
 	{
 		final String expectedText = CTOrderPlaceholders.resolve(text, orderTable);
-		final long deadline = System.currentTimeMillis() + ATTACHMENTS_MAX_WAIT_MS;
-		while (true)
-		{
-			final long count = noteStepDef.countNotices(getUserId(login), adMessageValue, expectedText, noteIdBaseline);
-			if (count == expectedCount || System.currentTimeMillis() > deadline)
-			{
-				assertThat(count).as("notices of message %s for %s containing '%s'", adMessageValue, login, expectedText).isEqualTo(expectedCount);
-				return;
-			}
-			sleep();
-		}
+		final UserId userId = getUserId(login);
+		final long[] lastCount = { -1 };
+		StepDefUtil.tryAndWait(MAX_WAIT_SECONDS, CHECKING_INTERVAL_MS,
+				() -> (lastCount[0] = noteStepDef.countNotices(userId, adMessageValue, expectedText, noteIdBaseline)) == expectedCount,
+				() -> logger.error("notices of message {} for {} containing '{}': expected {}, last counted {}", adMessageValue, login, expectedText, expectedCount, lastCount[0]));
 	}
 
-	private int getUserId(final String login)
+	private UserId getUserId(final String login)
 	{
 		final I_AD_User user = queryBL.createQueryBuilder(I_AD_User.class).addEqualsFilter(I_AD_User.COLUMNNAME_Login, login).create().firstOnly(I_AD_User.class);
 		assertThat(user).as("user with login %s", login).isNotNull();
-		return user.getAD_User_ID();
+		return UserId.ofRepoId(user.getAD_User_ID());
 	}
 
 	/**
@@ -423,30 +424,28 @@ public class CT_Result_StepDef
 	 * }</pre>
 	 */
 	@Then("^CT: the attachments of the (shipment|delivery planning) (\\S+) are exactly, in any order:$")
-	public void assertAttachments(@NonNull final String recordType, @NonNull final String identifier, @NonNull final DataTable dataTable)
+	public void assertAttachments(@NonNull final String recordType, @NonNull final String identifier, @NonNull final DataTable dataTable) throws InterruptedException
 	{
 		final DataTableRows rows = DataTableRows.of(dataTable);
 		CTDataTableColumns.assertOnlyKnownColumns(rows, ImmutableSet.of(COLUMN_FileName, COLUMN_Document, COLUMN_ContentContains));
 		final Object record = recordType.equals("shipment") ? shipmentTable.get(identifier) : deliveryPlanningTable.get(identifier);
 
 		// the entries of a stop reach a shipment that is completed after the result by an async work package
-		final long deadline = System.currentTimeMillis() + ATTACHMENTS_MAX_WAIT_MS;
-		while (true)
-		{
-			try
-			{
-				assertAttachments(recordType, identifier, rows, record);
-				return;
-			}
-			catch (final AssertionError ex)
-			{
-				if (System.currentTimeMillis() > deadline)
-				{
-					throw ex;
-				}
-				sleep();
-			}
-		}
+		final AssertionError[] lastMismatch = { null };
+		StepDefUtil.tryAndWait(MAX_WAIT_SECONDS, CHECKING_INTERVAL_MS,
+				() -> {
+					try
+					{
+						assertAttachments(recordType, identifier, rows, record);
+						return true;
+					}
+					catch (final AssertionError ex)
+					{
+						lastMismatch[0] = ex;
+						return false;
+					}
+				},
+				() -> logger.error("attachments of {} {} do not match: {}", recordType, identifier, lastMismatch[0] != null ? lastMismatch[0].getMessage() : "-"));
 	}
 
 	private void assertAttachments(final String recordType, final String identifier, final DataTableRows rows, final Object record)
@@ -489,19 +488,6 @@ public class CT_Result_StepDef
 		}
 		matcher.appendTail(result);
 		return result.toString();
-	}
-
-	private static void sleep()
-	{
-		try
-		{
-			Thread.sleep(500);
-		}
-		catch (final InterruptedException ex)
-		{
-			Thread.currentThread().interrupt();
-			throw new AdempiereException("Interrupted while waiting for the attachments", ex);
-		}
 	}
 
 	private String getStopKey(final String scheduleIdentifier)

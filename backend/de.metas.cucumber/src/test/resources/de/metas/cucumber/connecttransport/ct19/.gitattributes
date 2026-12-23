@@ -1,3 +1,0 @@
-# byte-exact fixtures: ISO-8859-1, CRLF between rows, no trailing newline
-*.csv -text
-*.pdf binary
