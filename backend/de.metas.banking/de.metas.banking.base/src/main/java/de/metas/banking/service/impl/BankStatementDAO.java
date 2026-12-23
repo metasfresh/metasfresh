@@ -28,12 +28,14 @@ import de.metas.util.Check;
 import de.metas.util.GuavaCollectors;
 import de.metas.util.Services;
 import lombok.NonNull;
+import org.adempiere.ad.dao.ForUpdate;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.impl.CompareQueryFilter.Operator;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.banking.model.I_C_BankStatement;
 import org.adempiere.model.InterfaceWrapperHelper;
+import org.compiere.model.I_C_BP_BankAccount;
 import org.compiere.model.I_C_BankStatementLine;
 import org.compiere.model.I_Fact_Acct;
 import org.compiere.util.TimeUtil;
@@ -248,6 +250,16 @@ public class BankStatementDAO implements IBankStatementDAO
 										   .addEqualsFilter(I_C_BankStatement.COLUMNNAME_DocStatus, docStatus.getCode())
 										   .create()
 										   .firstId(BankStatementId::ofRepoIdOrNull));
+	}
+
+	@Override
+	public void lockBankAccount(@NonNull final BankAccountId bankAccountId)
+	{
+		queryBL.createQueryBuilder(I_C_BP_BankAccount.class)
+				.addEqualsFilter(I_C_BP_BankAccount.COLUMNNAME_C_BP_BankAccount_ID, bankAccountId)
+				.create()
+				.setForUpdate(ForUpdate.FOR_NO_KEY_UPDATE)
+				.firstOnlyNotNull(I_C_BP_BankAccount.class);
 	}
 
 	@Override

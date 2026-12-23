@@ -269,6 +269,17 @@ public class CashJournal_StepDef
 
 	private I_C_BankStatement newStatement(@NonNull final DataTableRow row)
 	{
+		final I_C_BankStatement record = newUnsavedStatement(
+				row.getAsIdentifier(I_C_BankStatement.COLUMNNAME_C_BP_BankAccount_ID),
+				row.getAsOptionalLocalDateTime(I_C_BankStatement.COLUMNNAME_StatementDate).orElseThrow(() -> new IllegalArgumentException("Missing column StatementDate")),
+				row.getAsOptionalString(I_C_BankStatement.COLUMNNAME_Name).orElseGet(() -> row.suggestValueAndName().getName()));
+		record.setBeginningBalance(row.getAsOptionalBigDecimal(I_C_BankStatement.COLUMNNAME_BeginningBalance).orElse(BigDecimal.ZERO));
+		return record;
+	}
+
+	/** A new, not yet saved draft journal (default CMB document type) of the known cash bank account; {@code statementDate} in the organisation's time zone. */
+	I_C_BankStatement newUnsavedStatement(@NonNull final StepDefDataIdentifier bankAccountIdentifier, @NonNull final LocalDateTime statementDate, @NonNull final String name)
+	{
 		final OrgId orgId = StepDefConstants.ORG_ID;
 		final I_C_BankStatement record = InterfaceWrapperHelper.newInstance(I_C_BankStatement.class);
 		record.setAD_Org_ID(orgId.getRepoId());
@@ -277,10 +288,10 @@ public class CashJournal_StepDef
 				.defaultDocType(true)
 				.clientAndOrgId(StepDefConstants.CLIENT_ID, orgId)
 				.build()).getRepoId());
-		record.setName(row.getAsOptionalString(I_C_BankStatement.COLUMNNAME_Name).orElseGet(() -> row.suggestValueAndName().getName()));
-		record.setC_BP_BankAccount_ID(row.getAsIdentifier(I_C_BankStatement.COLUMNNAME_C_BP_BankAccount_ID).lookupNotNullIn(bankAccountTable).getC_BP_BankAccount_ID());
-		record.setStatementDate(toTimestamp(row.getAsOptionalLocalDateTime(I_C_BankStatement.COLUMNNAME_StatementDate).orElseThrow(() -> new IllegalArgumentException("Missing column StatementDate")), orgId));
-		record.setBeginningBalance(row.getAsOptionalBigDecimal(I_C_BankStatement.COLUMNNAME_BeginningBalance).orElse(BigDecimal.ZERO));
+		record.setName(name);
+		record.setC_BP_BankAccount_ID(bankAccountIdentifier.lookupNotNullIn(bankAccountTable).getC_BP_BankAccount_ID());
+		record.setStatementDate(toTimestamp(statementDate, orgId));
+		record.setBeginningBalance(BigDecimal.ZERO);
 		return record;
 	}
 
