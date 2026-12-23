@@ -1,0 +1,557 @@
+/*
+ * #%L
+ * de.metas.cucumber
+ * %%
+ * Copyright (C) 2026 metas GmbH
+ * %%
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation, either version 2 of the
+ * License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this program. If not, see
+ * <http://www.gnu.org/licenses/gpl-2.0.html>.
+ * #L%
+ */
+
+package de.metas.cucumber.stepdefs.bankStatement;
+
+import com.google.common.collect.ImmutableList;
+import de.metas.acct.api.AcctSchemaId;
+import de.metas.acct.api.IAcctSchemaBL;
+import de.metas.acct.api.impl.ElementValueId;
+import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
+import de.metas.cucumber.stepdefs.C_BP_BankAccount_StepDefData;
+import de.metas.cucumber.stepdefs.DataTableRow;
+import de.metas.cucumber.stepdefs.DataTableRows;
+import de.metas.cucumber.stepdefs.DataTableUtil;
+import de.metas.cucumber.stepdefs.StepDefConstants;
+import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
+import de.metas.cucumber.stepdefs.StepDefUtil;
+import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDef;
+import de.metas.cucumber.stepdefs.accounting.C_ElementValue_StepDefData;
+import de.metas.cucumber.stepdefs.invoice.C_Invoice_StepDefData;
+import de.metas.cucumber.stepdefs.payment.C_Payment_StepDefData;
+import de.metas.cucumber.stepdefs.tax.C_Tax_StepDefData;
+import de.metas.document.DocBaseType;
+import de.metas.document.DocTypeQuery;
+import de.metas.document.IDocTypeDAO;
+import de.metas.document.engine.IDocument;
+import de.metas.document.engine.IDocumentBL;
+import de.metas.organization.IOrgDAO;
+import de.metas.organization.OrgId;
+import de.metas.util.Services;
+import io.cucumber.datatable.DataTable;
+import io.cucumber.java.en.And;
+import io.cucumber.java.en.Given;
+import io.cucumber.java.en.Then;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.impl.CompareQueryFilter;
+import org.adempiere.model.InterfaceWrapperHelper;
+import org.adempiere.service.ClientId;
+import org.assertj.core.api.SoftAssertions;
+import org.compiere.model.I_C_BP_BankAccount;
+import org.compiere.model.I_C_BankStatement;
+import org.compiere.model.I_C_BankStatementLine;
+import org.compiere.model.I_C_Payment;
+import org.compiere.util.TimeUtil;
+
+import javax.annotation.Nullable;
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Step definitions for hand-entered cash journals ("Kassenbuch": a {@code C_BankStatement} of a cash bank account and its lines).
+ *
+ * <p>Statements and lines are saved through {@link InterfaceWrapperHelper#save}: the model interceptors fire, the window callouts do not.
+ * Completing and voiding go through the document engine. Use {@code Wait until documents <identifier> is posted} afterwards.
+ *
+ * <p>Column names are written bare; an {@code OPT.} prefix is accepted too.
+ *
+ * <p><b>Gherkin usage example</b>:
+ * <pre>{@code
+ * And metasfresh contains C_BankStatement:
+ *   | Identifier | C_BP_BankAccount_ID | StatementDate       | BeginningBalance |
+ *   | kb         | cashAcct            | 2026-12-04T23:59:00 | 512.00           |
+ * And metasfresh contains C_BankStatementLines:
+ *   | Identifier | C_BankStatement_ID | StmtAmt |
+ *   | kbl        | kb                 | -23.00  |
+ * And the C_BankStatement kb is completed
+ * }</pre>
+ */
+@RequiredArgsConstructor
+public class CashJournal_StepDef
+{
+	@NonNull private final C_BankStatement_StepDefData bankStatementTable;
+	@NonNull private final C_BankStatementLine_StepDefData bankStatementLineTable;
+	@NonNull private final C_BP_BankAccount_StepDefData bankAccountTable;
+	@NonNull private final C_BPartner_StepDefData bpartnerTable;
+	@NonNull private final C_Invoice_StepDefData invoiceTable;
+	@NonNull private final C_Payment_StepDefData paymentTable;
+	@NonNull private final C_Tax_StepDefData taxTable;
+	@NonNull private final C_ElementValue_StepDefData elementValueTable;
+	@NonNull private final C_ElementValue_StepDef elementValueStepDef;
+
+	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
+	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
+	@NonNull private final IDocTypeDAO docTypeDAO = Services.get(IDocTypeDAO.class);
+	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
+	@NonNull private final IAcctSchemaBL acctSchemaBL = Services.get(IAcctSchemaBL.class);
+
+	//
+	// C_BankStatement
+	//
+
+	/**
+	 * Creates drafted cash journals (document type: the default {@code DocBaseType=CMB} of {@link StepDefConstants#ORG_ID}).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (required) alias of the journal<br>
+	 *   <b>C_BP_BankAccount_ID</b> — (required, identifier-ref) the cash bank account<br>
+	 *   <b>StatementDate</b> — (required) ISO local date-time, interpreted in the organisation's time zone<br>
+	 *   <b>BeginningBalance</b> — (optional) default 0<br>
+	 *   <b>Name</b> — (optional) auto-generated when absent<br>
+	 * @cucumber.depends StepDefData: C_BP_BankAccount_StepDefData, C_BankStatement_StepDefData
+	 */
+	@Given("metasfresh contains C_BankStatement:")
+	public void createStatements(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(row -> {
+			final I_C_BankStatement record = newStatement(row);
+			InterfaceWrapperHelper.save(record);
+			bankStatementTable.putOrReplace(row.getAsIdentifier(), record);
+		});
+	}
+
+	/** Same columns as {@code metasfresh contains C_BankStatement:}; additionally asserts that no journal of that name exists afterwards. */
+	@Given("metasfresh contains C_BankStatement expecting error code {word}:")
+	public void createStatementExpectingError(@NonNull final String errorCode, @NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(row -> {
+			final I_C_BankStatement record = newStatement(row);
+			StepDefUtil.assertRefusedWithErrorCode(errorCode, () -> InterfaceWrapperHelper.save(record));
+
+			final int count = queryBL.createQueryBuilder(I_C_BankStatement.class)
+					.addEqualsFilter(I_C_BankStatement.COLUMNNAME_Name, record.getName())
+					.create()
+					.count();
+			assertThat(count).as("C_BankStatement with Name=%s after the refused save", record.getName()).isZero();
+		});
+	}
+
+	private I_C_BankStatement newStatement(@NonNull final DataTableRow row)
+	{
+		final OrgId orgId = StepDefConstants.ORG_ID;
+		final I_C_BankStatement record = InterfaceWrapperHelper.newInstance(I_C_BankStatement.class);
+		record.setAD_Org_ID(orgId.getRepoId());
+		record.setC_DocType_ID(docTypeDAO.getDocTypeId(DocTypeQuery.builder()
+				.docBaseType(DocBaseType.BankStatement)
+				.defaultDocType(true)
+				.clientAndOrgId(StepDefConstants.CLIENT_ID, orgId)
+				.build()).getRepoId());
+		record.setName(row.getAsOptionalString(I_C_BankStatement.COLUMNNAME_Name).orElseGet(() -> row.suggestValueAndName().getName()));
+		record.setC_BP_BankAccount_ID(row.getAsIdentifier(I_C_BankStatement.COLUMNNAME_C_BP_BankAccount_ID).lookupNotNullIn(bankAccountTable).getC_BP_BankAccount_ID());
+		record.setStatementDate(toTimestamp(row.getAsOptionalLocalDateTime(I_C_BankStatement.COLUMNNAME_StatementDate).orElseThrow(() -> new IllegalArgumentException("Missing column StatementDate")), orgId));
+		record.setBeginningBalance(row.getAsOptionalBigDecimal(I_C_BankStatement.COLUMNNAME_BeginningBalance).orElse(BigDecimal.ZERO));
+		return record;
+	}
+
+	/** Saves the already known journal again; the save is refused with the given error code. */
+	@And("^the C_BankStatement (\\S+) is saved expecting error code (\\S+)$")
+	public void saveStatementExpectingError(@NonNull final String identifier, @NonNull final String errorCode)
+	{
+		final I_C_BankStatement record = bankStatementTable.get(identifier);
+		StepDefUtil.assertRefusedWithErrorCode(errorCode, () -> InterfaceWrapperHelper.save(record));
+	}
+
+	/**
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>C_BP_BankAccount_ID</b> — (optional, identifier-ref)<br>
+	 *   <b>StatementDate</b> — (optional) ISO local date-time, organisation time zone<br>
+	 *   <b>BeginningBalance</b> — (optional)<br>
+	 */
+	@And("the C_BankStatement {word} is updated:")
+	public void updateStatement(@NonNull final String identifier, @NonNull final DataTable dataTable)
+	{
+		final I_C_BankStatement record = reload(bankStatementTable.get(identifier));
+		applyStatementUpdate(record, DataTableRows.of(dataTable).singleRow());
+		InterfaceWrapperHelper.save(record);
+		bankStatementTable.putOrReplace(StepDefDataIdentifier.ofString(identifier), record);
+	}
+
+	@And("the C_BankStatement {word} is updated expecting error code {word}:")
+	public void updateStatementExpectingError(@NonNull final String identifier, @NonNull final String errorCode, @NonNull final DataTable dataTable)
+	{
+		final I_C_BankStatement record = reload(bankStatementTable.get(identifier));
+		final DataTableRow row = DataTableRows.of(dataTable).singleRow();
+		StepDefUtil.assertRefusedWithErrorCode(errorCode, () -> {
+			applyStatementUpdate(record, row);
+			InterfaceWrapperHelper.save(record);
+		});
+	}
+
+	private void applyStatementUpdate(@NonNull final I_C_BankStatement record, @NonNull final DataTableRow row)
+	{
+		row.getAsOptionalIdentifier(I_C_BankStatement.COLUMNNAME_C_BP_BankAccount_ID)
+				.ifPresent(id -> record.setC_BP_BankAccount_ID(id.lookupNotNullIn(bankAccountTable).getC_BP_BankAccount_ID()));
+		row.getAsOptionalLocalDateTime(I_C_BankStatement.COLUMNNAME_StatementDate)
+				.ifPresent(ldt -> record.setStatementDate(toTimestamp(ldt, OrgId.ofRepoId(record.getAD_Org_ID()))));
+		row.getAsOptionalBigDecimal(I_C_BankStatement.COLUMNNAME_BeginningBalance).ifPresent(record::setBeginningBalance);
+	}
+
+	@And("^the C_BankStatement (\\S+) is (completed|voided)$")
+	public void processStatement(@NonNull final String identifier, @NonNull final String action)
+	{
+		final I_C_BankStatement record = reload(bankStatementTable.get(identifier));
+		final boolean isComplete = "completed".equals(action);
+		documentBL.processEx(record,
+				isComplete ? IDocument.ACTION_Complete : IDocument.ACTION_Void,
+				isComplete ? IDocument.STATUS_Completed : IDocument.STATUS_Voided);
+		bankStatementTable.putOrReplace(StepDefDataIdentifier.ofString(identifier), reload(record));
+	}
+
+	@And("^the C_BankStatement (\\S+) is completed expecting error code (\\S+)$")
+	public void completeStatementExpectingError(@NonNull final String identifier, @NonNull final String errorCode)
+	{
+		final I_C_BankStatement record = reload(bankStatementTable.get(identifier));
+		StepDefUtil.assertRefusedWithErrorCode(errorCode,
+				() -> documentBL.processEx(record, IDocument.ACTION_Complete, IDocument.STATUS_Completed));
+	}
+
+	//
+	// C_BankStatementLine
+	//
+
+	/**
+	 * Creates lines of drafted cash journals ({@code TrxAmt} := {@code StmtAmt}, currency of the journal's bank account).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (required)<br>
+	 *   <b>C_BankStatement_ID</b> — (required, identifier-ref)<br>
+	 *   <b>StmtAmt</b> — (required)<br>
+	 *   <b>C_ValidCombination_ID</b> — (optional, identifier of a {@code C_ElementValue}) resolved to the account in the primary accounting schema<br>
+	 *   <b>C_Tax_ID</b>, <b>C_BPartner_ID</b>, <b>C_Invoice_ID</b> — (optional, identifier-ref)<br>
+	 *   <b>Description</b> — (optional)<br>
+	 *   <b>StatementLineDate</b> — (optional, local date) default: the journal's day<br>
+	 * @cucumber.depends StepDefData: C_BankStatement_StepDefData, C_ElementValue_StepDefData, C_Tax_StepDefData, C_BPartner_StepDefData, C_Invoice_StepDefData
+	 */
+	@Given("metasfresh contains C_BankStatementLines:")
+	public void createLines(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(row -> {
+			final I_C_BankStatement statement = reload(row.getAsIdentifier(I_C_BankStatementLine.COLUMNNAME_C_BankStatement_ID).lookupNotNullIn(bankStatementTable));
+			final OrgId orgId = OrgId.ofRepoId(statement.getAD_Org_ID());
+			final ZoneId zoneId = orgDAO.getTimeZone(orgId);
+			final LocalDate statementDay = TimeUtil.asLocalDate(statement.getStatementDate(), zoneId);
+			final I_C_BP_BankAccount bankAccount = InterfaceWrapperHelper.load(statement.getC_BP_BankAccount_ID(), I_C_BP_BankAccount.class);
+
+			final I_C_BankStatementLine line = InterfaceWrapperHelper.newInstance(I_C_BankStatementLine.class);
+			line.setAD_Org_ID(statement.getAD_Org_ID());
+			line.setC_BankStatement_ID(statement.getC_BankStatement_ID());
+			line.setC_Currency_ID(bankAccount.getC_Currency_ID());
+			final BigDecimal stmtAmt = row.getAsBigDecimal(I_C_BankStatementLine.COLUMNNAME_StmtAmt);
+			line.setStmtAmt(stmtAmt);
+			line.setTrxAmt(stmtAmt);
+			final Timestamp lineDate = dayStart(
+					row.getAsOptionalLocalDate(I_C_BankStatementLine.COLUMNNAME_StatementLineDate).orElse(statementDay), zoneId);
+			line.setStatementLineDate(lineDate);
+			line.setDateAcct(lineDate);
+			line.setValutaDate(lineDate);
+			applyLineColumns(line, row, false);
+			InterfaceWrapperHelper.save(line);
+			bankStatementLineTable.putOrReplace(row.getAsIdentifier(), line);
+		});
+	}
+
+	/**
+	 * Changes a drafted line; a column given with an empty cell is cleared, an absent column is left as is.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>StmtAmt</b>, <b>C_ValidCombination_ID</b>, <b>C_Tax_ID</b>, <b>C_BPartner_ID</b>, <b>C_Invoice_ID</b>, <b>Description</b>, <b>StatementLineDate</b> — all optional, as in {@code metasfresh contains C_BankStatementLines:}
+	 */
+	@And("the C_BankStatementLine {word} is updated:")
+	public void updateLine(@NonNull final String identifier, @NonNull final DataTable dataTable)
+	{
+		final I_C_BankStatementLine line = reload(bankStatementLineTable.get(identifier));
+		applyLineUpdate(line, DataTableRows.of(dataTable).singleRow());
+		InterfaceWrapperHelper.save(line);
+		bankStatementLineTable.putOrReplace(StepDefDataIdentifier.ofString(identifier), line);
+	}
+
+	@And("the C_BankStatementLine {word} is updated expecting error code {word}:")
+	public void updateLineExpectingError(@NonNull final String identifier, @NonNull final String errorCode, @NonNull final DataTable dataTable)
+	{
+		final I_C_BankStatementLine line = reload(bankStatementLineTable.get(identifier));
+		final DataTableRow row = DataTableRows.of(dataTable).singleRow();
+		StepDefUtil.assertRefusedWithErrorCode(errorCode, () -> {
+			applyLineUpdate(line, row);
+			InterfaceWrapperHelper.save(line);
+		});
+	}
+
+	private void applyLineUpdate(@NonNull final I_C_BankStatementLine line, @NonNull final DataTableRow row)
+	{
+		row.getAsOptionalBigDecimal(I_C_BankStatementLine.COLUMNNAME_StmtAmt).ifPresent(amt -> {
+			line.setStmtAmt(amt);
+			line.setTrxAmt(amt);
+		});
+		final ZoneId zoneId = orgDAO.getTimeZone(OrgId.ofRepoId(line.getAD_Org_ID()));
+		row.getAsOptionalLocalDate(I_C_BankStatementLine.COLUMNNAME_StatementLineDate).ifPresent(date -> {
+			final Timestamp ts = dayStart(date, zoneId);
+			line.setStatementLineDate(ts);
+			line.setDateAcct(ts);
+			line.setValutaDate(ts);
+		});
+		applyLineColumns(line, row, true);
+	}
+
+	/**
+	 * @param clearOnEmptyCell if {@code true}, a present column with an empty cell (or the null placeholder) clears the field
+	 */
+	private void applyLineColumns(@NonNull final I_C_BankStatementLine line, @NonNull final DataTableRow row, final boolean clearOnEmptyCell)
+	{
+		final OrgId orgId = OrgId.ofRepoId(line.getAD_Org_ID());
+
+		final Optional<StepDefDataIdentifier> account = cellIdentifier(row, I_C_BankStatementLine.COLUMNNAME_C_ValidCombination_ID, clearOnEmptyCell);
+		if (account != null)
+		{
+			if (account.isPresent())
+			{
+				final AcctSchemaId acctSchemaId = acctSchemaBL.getPrimaryAcctSchema(StepDefConstants.CLIENT_ID).getId();
+				final ElementValueId elementValueId = account.get().lookupNotNullIdIn(elementValueTable);
+				line.setC_ValidCombination_ID(elementValueStepDef.getOrCreateAccountId(elementValueId, acctSchemaId, ClientId.ofRepoId(line.getAD_Client_ID()), orgId).getRepoId());
+			}
+			else
+			{
+				line.setC_ValidCombination_ID(0);
+			}
+		}
+
+		final Optional<StepDefDataIdentifier> tax = cellIdentifier(row, I_C_BankStatementLine.COLUMNNAME_C_Tax_ID, clearOnEmptyCell);
+		if (tax != null)
+		{
+			line.setC_Tax_ID(tax.map(id -> id.lookupNotNullIdIn(taxTable).getRepoId()).orElse(0));
+		}
+
+		final Optional<StepDefDataIdentifier> bpartner = cellIdentifier(row, I_C_BankStatementLine.COLUMNNAME_C_BPartner_ID, clearOnEmptyCell);
+		if (bpartner != null)
+		{
+			line.setC_BPartner_ID(bpartner.map(id -> id.lookupNotNullIn(bpartnerTable).getC_BPartner_ID()).orElse(0));
+		}
+
+		final Optional<StepDefDataIdentifier> invoice = cellIdentifier(row, I_C_BankStatementLine.COLUMNNAME_C_Invoice_ID, clearOnEmptyCell);
+		if (invoice != null)
+		{
+			line.setC_Invoice_ID(invoice.map(id -> id.lookupNotNullIn(invoiceTable).getC_Invoice_ID()).orElse(0));
+		}
+
+		final String description = cellString(row, I_C_BankStatementLine.COLUMNNAME_Description);
+		if (row.asMap().containsKey(I_C_BankStatementLine.COLUMNNAME_Description) || row.asMap().containsKey("OPT." + I_C_BankStatementLine.COLUMNNAME_Description))
+		{
+			line.setDescription(description);
+		}
+	}
+
+	/**
+	 * @return {@code null} if the column is absent (or empty and {@code !clearOnEmptyCell}); an empty Optional if the cell is empty / the null placeholder ("clear"); else the identifier
+	 */
+	@Nullable
+	private static Optional<StepDefDataIdentifier> cellIdentifier(@NonNull final DataTableRow row, @NonNull final String columnName, final boolean clearOnEmptyCell)
+	{
+		final String column = effectiveColumn(row, columnName);
+		if (column == null)
+		{
+			return null;
+		}
+		final String value = cellString(row, columnName);
+		if (value == null)
+		{
+			return clearOnEmptyCell ? Optional.empty() : null;
+		}
+		return Optional.of(StepDefDataIdentifier.ofString(value));
+	}
+
+	@Nullable
+	private static String effectiveColumn(@NonNull final DataTableRow row, @NonNull final String columnName)
+	{
+		if (row.asMap().containsKey(columnName))
+		{
+			return columnName;
+		}
+		final String optColumn = "OPT." + columnName;
+		return row.asMap().containsKey(optColumn) ? optColumn : null;
+	}
+
+	/**
+	 * @return the trimmed cell value; {@code null} if the column is absent, the cell is blank or holds the null placeholder
+	 */
+	@Nullable
+	private static String cellString(@NonNull final DataTableRow row, @NonNull final String columnName)
+	{
+		final String column = effectiveColumn(row, columnName);
+		if (column == null)
+		{
+			return null;
+		}
+		final String value = row.asMap().get(column);
+		if (value == null || value.trim().isEmpty() || DataTableUtil.isNullPlaceholder(value.trim()))
+		{
+			return null;
+		}
+		return value.trim();
+	}
+
+	//
+	// Validations
+	//
+
+	/**
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (required)<br>
+	 *   <b>BeginningBalance</b>, <b>EndingBalance</b>, <b>StatementDifference</b>, <b>DocStatus</b> — (optional)<br>
+	 *   <b>C_BP_BankAccount_ID</b> — (optional, identifier-ref)<br>
+	 *   <b>StatementDate</b> — (optional, local date, organisation time zone)<br>
+	 */
+	@Then("validate cash journal C_BankStatement:")
+	public void validateStatements(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(row -> {
+			final StepDefDataIdentifier identifier = row.getAsIdentifier();
+			final I_C_BankStatement record = reload(bankStatementTable.get(identifier));
+			final SoftAssertions softly = new SoftAssertions();
+			row.getAsOptionalBigDecimal(I_C_BankStatement.COLUMNNAME_BeginningBalance)
+					.ifPresent(v -> softly.assertThat(record.getBeginningBalance()).as("%s BeginningBalance", identifier).isEqualByComparingTo(v));
+			row.getAsOptionalBigDecimal(I_C_BankStatement.COLUMNNAME_EndingBalance)
+					.ifPresent(v -> softly.assertThat(record.getEndingBalance()).as("%s EndingBalance", identifier).isEqualByComparingTo(v));
+			row.getAsOptionalBigDecimal(I_C_BankStatement.COLUMNNAME_StatementDifference)
+					.ifPresent(v -> softly.assertThat(record.getStatementDifference()).as("%s StatementDifference", identifier).isEqualByComparingTo(v));
+			row.getAsOptionalString(I_C_BankStatement.COLUMNNAME_DocStatus)
+					.ifPresent(v -> softly.assertThat(record.getDocStatus()).as("%s DocStatus", identifier).isEqualTo(v));
+			row.getAsOptionalIdentifier(I_C_BankStatement.COLUMNNAME_C_BP_BankAccount_ID)
+					.ifPresent(id -> softly.assertThat(record.getC_BP_BankAccount_ID()).as("%s C_BP_BankAccount_ID", identifier)
+							.isEqualTo(id.lookupNotNullIn(bankAccountTable).getC_BP_BankAccount_ID()));
+			row.getAsOptionalLocalDate(I_C_BankStatement.COLUMNNAME_StatementDate)
+					.ifPresent(v -> softly.assertThat(TimeUtil.asLocalDate(record.getStatementDate(), orgDAO.getTimeZone(OrgId.ofRepoId(record.getAD_Org_ID()))))
+							.as("%s StatementDate", identifier).isEqualTo(v));
+			softly.assertAll();
+		});
+	}
+
+	/**
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (required)<br>
+	 *   <b>IsReconciled</b>, <b>StmtAmt</b>, <b>Description</b> — (optional)<br>
+	 *   <b>C_Payment_ID</b> — (optional) identifier of the linked payment, or {@code -} for none<br>
+	 */
+	@Then("validate cash journal C_BankStatementLines:")
+	public void validateLines(@NonNull final DataTable dataTable)
+	{
+		DataTableRows.of(dataTable).forEach(row -> {
+			final StepDefDataIdentifier identifier = row.getAsIdentifier();
+			final I_C_BankStatementLine line = reload(bankStatementLineTable.get(identifier));
+			final SoftAssertions softly = new SoftAssertions();
+			row.getAsOptionalBoolean(I_C_BankStatementLine.COLUMNNAME_IsReconciled)
+					.ifPresent(v -> softly.assertThat(line.isReconciled()).as("%s IsReconciled", identifier).isEqualTo(v));
+			row.getAsOptionalBigDecimal(I_C_BankStatementLine.COLUMNNAME_StmtAmt)
+					.ifPresent(v -> softly.assertThat(line.getStmtAmt()).as("%s StmtAmt", identifier).isEqualByComparingTo(v));
+			row.getAsOptionalString(I_C_BankStatementLine.COLUMNNAME_Description)
+					.ifPresent(v -> softly.assertThat(line.getDescription()).as("%s Description", identifier).isEqualTo(v));
+			row.getAsOptionalIdentifier(I_C_BankStatementLine.COLUMNNAME_C_Payment_ID).ifPresent(id -> {
+				final int expectedPaymentId = id.isNullPlaceholder() || "-".equals(id.getAsString()) ? 0 : id.lookupNotNullIn(paymentTable).getC_Payment_ID();
+				softly.assertThat(line.getC_Payment_ID()).as("%s C_Payment_ID", identifier).isEqualTo(expectedPaymentId);
+			});
+			softly.assertAll();
+		});
+	}
+
+	@Then("^no C_Payment exists for C_BankStatementLine (\\S+)$")
+	public void assertNoPayment(@NonNull final String identifier)
+	{
+		final I_C_BankStatementLine line = reload(bankStatementLineTable.get(identifier));
+		assertThat(line.getC_Payment_ID()).as("C_BankStatementLine %s C_Payment_ID", identifier).isLessThanOrEqualTo(0);
+		final int count = queryBL.createQueryBuilder(I_C_Payment.class)
+				.addEqualsFilter(I_C_Payment.COLUMNNAME_C_BankStatementLine_ID, line.getC_BankStatementLine_ID())
+				.create()
+				.count();
+		assertThat(count).as("C_Payment records created for C_BankStatementLine %s", identifier).isZero();
+	}
+
+	/**
+	 * Asserts the exact set of the bank account's journals of that day (organisation time zone), voided and reversed ones left out,
+	 * and loads them into the step data. Rows are matched to the journals in ascending {@code C_BankStatement_ID} order.
+	 *
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (required) alias to store the journal under<br>
+	 *   <b>DocStatus</b> — (required) expected document status<br>
+	 */
+	@Then("^the cash journals of bank account (\\S+) on (\\d{4}-\\d{2}-\\d{2}) are:$")
+	public void assertCashJournalsOfDay(@NonNull final String bankAccountIdentifier, @NonNull final String day, @NonNull final DataTable dataTable)
+	{
+		final int bankAccountId = bankAccountTable.get(bankAccountIdentifier).getC_BP_BankAccount_ID();
+		final ZoneId zoneId = orgDAO.getTimeZone(StepDefConstants.ORG_ID);
+		final LocalDate date = LocalDate.parse(day);
+		final Timestamp from = dayStart(date, zoneId);
+		final Timestamp to = dayStart(date.plusDays(1), zoneId);
+
+		final List<I_C_BankStatement> statements = queryBL.createQueryBuilder(I_C_BankStatement.class)
+				.addEqualsFilter(I_C_BankStatement.COLUMNNAME_C_BP_BankAccount_ID, bankAccountId)
+				.addCompareFilter(I_C_BankStatement.COLUMNNAME_StatementDate, CompareQueryFilter.Operator.GREATER_OR_EQUAL, from)
+				.addCompareFilter(I_C_BankStatement.COLUMNNAME_StatementDate, CompareQueryFilter.Operator.LESS, to)
+				.addNotEqualsFilter(I_C_BankStatement.COLUMNNAME_DocStatus, IDocument.STATUS_Voided)
+				.addNotEqualsFilter(I_C_BankStatement.COLUMNNAME_DocStatus, IDocument.STATUS_Reversed)
+				.orderBy(I_C_BankStatement.COLUMNNAME_C_BankStatement_ID)
+				.create()
+				.list(I_C_BankStatement.class);
+
+		final ImmutableList<DataTableRow> rows = DataTableRows.of(dataTable).stream().collect(ImmutableList.toImmutableList());
+		assertThat(statements).as("non-voided/non-reversed cash journals of bank account %s on %s", bankAccountIdentifier, day).hasSize(rows.size());
+		for (int i = 0; i < rows.size(); i++)
+		{
+			final DataTableRow row = rows.get(i);
+			final I_C_BankStatement statement = statements.get(i);
+			assertThat(statement.getDocStatus()).as("DocStatus of %s", row.getAsIdentifier()).isEqualTo(row.getAsString(I_C_BankStatement.COLUMNNAME_DocStatus));
+			bankStatementTable.putOrReplace(row.getAsIdentifier(), statement);
+		}
+	}
+
+	//
+	// helpers
+	//
+
+	private Timestamp toTimestamp(@NonNull final LocalDateTime localDateTime, @NonNull final OrgId orgId)
+	{
+		return Timestamp.from(localDateTime.atZone(orgDAO.getTimeZone(orgId)).toInstant());
+	}
+
+	private static Timestamp dayStart(@NonNull final LocalDate date, @NonNull final ZoneId zoneId)
+	{
+		return Timestamp.from(date.atStartOfDay(zoneId).toInstant());
+	}
+
+	private static <T> T reload(@NonNull final T record)
+	{
+		InterfaceWrapperHelper.refresh(record);
+		return record;
+	}
+}

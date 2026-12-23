@@ -28,6 +28,7 @@ import de.metas.acct.gljournal_sap.SAPGLJournalId;
 import de.metas.acct.model.I_SAP_GLJournal;
 import de.metas.allocation.api.PaymentAllocationId;
 import de.metas.cucumber.stepdefs.C_BP_BankAccount_StepDefData;
+import de.metas.cucumber.stepdefs.bankStatement.C_BankStatement_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.M_Locator_StepDefData;
 import de.metas.cucumber.stepdefs.StepDefData;
@@ -106,6 +107,7 @@ public class IdentifiersResolver
 	@NonNull private final M_Locator_StepDefData locatorTable;
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
 	@NonNull private final C_BP_BankAccount_StepDefData bankAccountTable;
+	@NonNull private final C_BankStatement_StepDefData bankStatementTable;
 	@NonNull private final C_BP_BankAccount_DirectDebitMandate_StepDefData mandateTable;
 
 	/**
@@ -115,7 +117,7 @@ public class IdentifiersResolver
 	{
 		return ImmutableList.of(invoiceTable, paymentTable, allocationTable, matchInvTable, inOutTable, inventoryTable, orderTable, orderLineTable,
 				dunningDocTable, ppCostCollectorTable, costRevaluationTable, shipperTransportationTable, ppOrderTable, sapGLJournalTable,
-				customsInvoiceTable, locatorTable, bpartnerTable, bankAccountTable, mandateTable);
+				customsInvoiceTable, locatorTable, bpartnerTable, bankAccountTable, bankStatementTable, mandateTable);
 	}
 
 	@NonNull
@@ -234,6 +236,9 @@ public class IdentifiersResolver
 				.ifPresent(result::add);
 		bankAccountTable.getIdOptional(identifier)
 				.map(id -> TableRecordReference.of(I_C_BP_BankAccount.Table_Name, id))
+				.ifPresent(result::add);
+		bankStatementTable.getOptional(identifier)
+				.map(TableRecordReference::of)
 				.ifPresent(result::add);
 		mandateTable.getOptional(identifier)
 				.map(TableRecordReference::of)
