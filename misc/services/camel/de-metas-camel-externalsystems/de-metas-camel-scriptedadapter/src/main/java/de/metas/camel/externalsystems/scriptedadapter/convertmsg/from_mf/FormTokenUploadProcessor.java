@@ -66,15 +66,12 @@ import static de.metas.camel.externalsystems.scriptedadapter.ScriptedAdapterCons
 public class FormTokenUploadProcessor
 {
 	/** Set while the upload awaits its response, so that only a failure of exactly that call is classified as TIMEOUT / TRANSPORT. */
-	@VisibleForTesting
-	static final String EXCHANGE_PROPERTY_UPLOAD_IN_FLIGHT = "formTokenUploadInFlight";
+	@VisibleForTesting static final String EXCHANGE_PROPERTY_UPLOAD_IN_FLIGHT = "formTokenUploadInFlight";
 
-	@VisibleForTesting
-	static final String UPLOAD_FILENAME_PATTERN = "{table}_{recordid}_{timestamp}.csv";
+	@VisibleForTesting static final String UPLOAD_FILENAME_PATTERN = "{table}_{recordid}_{timestamp}.csv";
 
 	/** The response body handed to metasfresh is cut here, so one error stays a sane size. */
-	@VisibleForTesting
-	static final int MAX_RESPONSE_BODY_LENGTH = 200_000;
+	@VisibleForTesting static final int MAX_RESPONSE_BODY_LENGTH = 200_000;
 
 	/**
 	 * Builds the request. {@code bridgeEndpoint} keeps the request on the endpoint URL (incl. its own query such as {@code output=json}), so
