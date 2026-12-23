@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { test } from '../../playwright.config';
 import { allure } from 'allure-playwright';
 import { FRONTEND_BASE_URL, FAST_ACTION_TIMEOUT, newUnique, SLOW_ACTION_TIMEOUT } from '../utils/common';
-import { assertRecordIsValid, getRecordData, getValidationStatus } from '../utils/WebAPIValidation';
+import { assertRecordIsValid, getFieldLabelFromLayout, getRecordData, getValidationStatus, getWindowLayout } from '../utils/WebAPIValidation';
 import { Backend } from '../utils/Backend';
 import { LoginPage } from '../utils/pages/LoginPage';
 import { loginWithMasterdataUser } from '../utils/LoginHelper';
@@ -897,15 +897,15 @@ async function expectAuthTypeFields(page, { formToken }) {
 }
 
 const FORM_TOKEN_CASES = [
-  { language: 'de_DE', label: 'German', timeoutCaption: 'Antwort-Timeout (Sek.)' },
-  { language: 'en_US', label: 'English', timeoutCaption: 'Response timeout (sec)' },
+  { language: 'de_DE', label: 'German' },
+  { language: 'en_US', label: 'English' },
 ];
 
 test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
   // the caption check below is about a desktop screen: at the default 1280 px most captions of this column are cut off
   test.use({ viewport: { width: 1920, height: 1080 } });
 
-  FORM_TOKEN_CASES.forEach(({ language, label, timeoutCaption }) => {
+  FORM_TOKEN_CASES.forEach(({ language, label }) => {
     test(`switching to FormToken and back shows and hides its fields, and saves (${label})`, async ({ page }) => {
       allure.epic('E0292: EDI');
       allure.tag('F00380: ExternalSystem Scripted-Import-Processor');
@@ -997,6 +997,9 @@ test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
         });
 
         const timeoutLabel = page.locator('.form-field-FormTokenReadTimeoutSec label.form-control-label');
+        // the expected caption comes from the window layout in the login language, not from a literal
+        const timeoutCaption = getFieldLabelFromLayout(await getWindowLayout(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID), 'FormTokenReadTimeoutSec');
+        expect(timeoutCaption, 'the timeout field must be part of the window layout').toBeTruthy();
         await expect(timeoutLabel).toHaveText(timeoutCaption);
         expect(
           await timeoutLabel.evaluate((element) => element.scrollWidth <= element.clientWidth),
