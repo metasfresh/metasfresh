@@ -148,6 +148,12 @@ const readNewCardIds = async (request, { pageLength }) => {
 const findLaneId = (board, orderId) =>
     board.lanes.find((lane) => lane.cards.some((card) => String(card.cardId) === orderId))?.laneId;
 
+/** The keys of the test's orders in the given lane, in the order in which the board lists them; other cards are left out. */
+const orderKeysInLane = (board, laneId, orders) =>
+    board.lanes.find((lane) => lane.laneId === laneId).cards
+        .map((card) => Object.keys(orders).find((key) => orders[key].id === String(card.cardId)))
+        .filter((key) => key !== undefined);
+
 /** Opens the board in the browser and waits until the page has subscribed to the board's change events. */
 const openBoardPage = async () => await test.step('Open the board in the browser', async () => {
     const page = getPage();
@@ -490,6 +496,66 @@ test.describe('Record access for board cards', () => {
             await expectOrdersInLane(1, orders, [], 'the card left the second lane');
             await expect(page.locator('.board .card', { hasText: x.partnerCode }), 'the hidden card is nowhere on the page').toHaveCount(0);
             await expectNoErrorNotification();
+        });
+    });
+
+    test('a user who sees part of a lane moves cards by the positions they see', async ({ page }) => {
+        describeTest();
+
+        const masterdata = await createMasterdata({
+            ...PARTIAL_ACCESS_MASTERDATA,
+            orders: {
+                x: { organisation: 'org2', lines: [] },
+                x2: { organisation: 'org2', lines: [] },
+                m1: {},
+                m2: {},
+                m3: {},
+            },
+        });
+        const { orders } = masterdata;
+        const { x, x2, m1, m2, m3 } = orders;
+        const defaultUser = await openSession('default user', masterdata.login.defaultUser);
+
+        const [lane1, , lane3] = (await readBoard(defaultUser)).lanes;
+        expect(lane3.cards, 'precondition: the third lane is empty, so the positions below count this test\'s cards only').toEqual([]);
+        const addToLane3 = async (order) =>
+            await expectOk(await addCard(defaultUser, { laneId: lane3.laneId, orderId: order.id }), 'adding a card to the third lane');
+
+        /** Checks what the user of one organisation sees, on the page and when reading the board, and that the other cards kept their order. */
+        const expectThirdLane = async (expectedKeys, what) => {
+            // the page first: it shows the order the server has pushed after the change
+            await expectOrdersInLane(2, orders, expectedKeys, `on the page: ${what}`);
+            const board = await readBoard(page.request);
+            expect(orderKeysInLane(board, lane3.laneId, orders), `when reading the board: ${what}`).toEqual(expectedKeys);
+            const allKeys = orderKeysInLane(await readBoard(defaultUser), lane3.laneId, orders);
+            expect(allKeys.filter((key) => !expectedKeys.includes(key)), 'the cards this user does not see are still there, in the same order')
+                .toEqual(['x', 'x2']);
+        };
+
+        await test.step('Default user puts the orders of the other organisation on the third lane, one more order on the first', async () => {
+            await addToLane3(x);
+            await addToLane3(x2);
+            await expectOk(await addCard(defaultUser, { laneId: lane1.laneId, orderId: m3.id }), 'adding a card to the first lane');
+        });
+
+        await loginAs('user of one organisation', masterdata.login.oneOrg);
+        await openBoardPage();
+        await test.step('Default user adds two orders of the own organisation below them', async () => {
+            // one by one, so that the page shows the order of the lane from the pushed changes
+            await addToLane3(m1);
+            await expectOrdersInLane(2, orders, ['m1'], 'the third lane shows the first own card');
+            await addToLane3(m2);
+            await expectOrdersInLane(2, orders, ['m1', 'm2'], 'the third lane shows the own cards in the order they were added');
+        });
+
+        await test.step('The user of one organisation moves the first card they see to the last position they see', async () => {
+            await expectOk(await moveCard(page.request, m1.id, { position: 1 }), 'moving the card within the lane');
+            await expectThirdLane(['m2', 'm1'], 'the card is at the position the user moved it to');
+        });
+
+        await test.step('The user of one organisation moves a card from another lane to the top', async () => {
+            await expectOk(await moveCard(page.request, m3.id, { laneId: lane3.laneId, position: 0 }), 'moving the card into the lane');
+            await expectThirdLane(['m3', 'm2', 'm1'], 'the card is before the first one the user saw');
         });
     });
 
