@@ -53,9 +53,7 @@ public class CTFeedbackPollerConfig
 	@NonNull
 	public static CTFeedbackPollerConfig ofParameters(@NonNull final Map<String, String> params)
 	{
-		final String remoteBaseDir = params.getOrDefault(
-				ExternalSystemConstants.PARAM_CT_FEEDBACK_REMOTE_BASE_DIR,
-				params.getOrDefault(ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_REMOTE_PATH, "/"));
+		final String remoteBaseDir = params.getOrDefault(ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_REMOTE_PATH, "/");
 		final String port = params.get(ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PORT);
 
 		return CTFeedbackPollerConfig.builder()

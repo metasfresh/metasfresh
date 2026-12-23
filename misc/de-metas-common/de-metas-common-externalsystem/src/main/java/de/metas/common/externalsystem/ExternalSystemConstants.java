@@ -238,8 +238,12 @@ public class ExternalSystemConstants
 	public static final String PARAM_PROCESSED_DIR = "processedDirectory";
 	public static final String PARAM_ERROR_DIR = "errorDirectory";
 
-	// Connect-Transport feedback poller: remote folder that holds the CSV/, PDF/ and ZIP/ subfolders
-	public static final String PARAM_CT_FEEDBACK_REMOTE_BASE_DIR = "ctFeedbackRemoteBaseDir";
+	/**
+	 * The import script of the Connect-Transport feedback files. A scripted-import child with an SFTP endpoint and this script is polled by
+	 * the Connect-Transport feedback route (one login for the CSV/, PDF/ and ZIP/ subfolders of the endpoint's remote path), not by the
+	 * generic SFTP route.
+	 */
+	public static final String SCRIPTEDADAPTER_CONNECT_TRANSPORT_FEEDBACK_SCRIPT_IDENTIFIER = "ct2m_events";
 
 	// Shared SFTP auth type values (used by both backend enum and Camel routes)
 	public static final String SFTP_AUTH_TYPE_PASSWORD = "PASSWORD";
