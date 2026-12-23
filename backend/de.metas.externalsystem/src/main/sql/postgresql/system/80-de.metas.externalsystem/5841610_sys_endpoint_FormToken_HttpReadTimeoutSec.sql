@@ -1,6 +1,7 @@
 -- ExternalSystem_Endpoint:
 --  * AuthType list value "FormToken": the token is sent as a multipart/form-data field instead of a header.
---  * optional column HttpReadTimeoutSec: seconds to wait for the HTTP response; empty = unchanged default behaviour.
+--  * optional column HttpReadTimeoutSec: seconds to wait for the response to a FormToken upload; empty = unchanged default behaviour.
+--    Shown for AuthType FormToken only: no other authentication type reads it.
 -- The token field is now shown for AuthType FormToken as well.
 --
 -- IDs allocated from idserver.metas.de on 2026-12-21:
@@ -48,7 +49,7 @@ VALUES (585740 /*From ID Server*/, 0, 0, 'Y',
     TO_TIMESTAMP('2026-12-21 10:10:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
     'HttpReadTimeoutSec', 'HTTP-Antwort-Timeout (Sek.)', 'HTTP-Antwort-Timeout (Sek.)',
     'Wartezeit in Sekunden auf die Antwort des HTTP-Endpunkts.',
-    'Leer: unverändertes Standardverhalten. Nur für ausgehende HTTP-Aufrufe.',
+    'Leer: unverändertes Standardverhalten. Wirkt nur beim Datei-Upload mit dem Authentifizierungstyp Formular-Token.',
     'de.metas.externalsystem');
 
 INSERT INTO AD_Element_Trl (AD_Element_ID, AD_Language, AD_Client_ID, AD_Org_ID, IsActive,
@@ -62,7 +63,7 @@ WHERE l.IsActive='Y' AND l.IsSystemLanguage='Y' AND t.AD_Element_ID=585740
 
 UPDATE AD_Element_Trl SET Name='HTTP read timeout (sec)', PrintName='HTTP read timeout (sec)',
     Description='Seconds to wait for the response of the HTTP endpoint.',
-    Help='Empty: unchanged default behaviour. Outbound HTTP calls only.', IsTranslated='Y',
+    Help='Empty: unchanged default behaviour. Only applies to the file upload with authentication type Form token.', IsTranslated='Y',
     Updated=TO_TIMESTAMP('2026-12-21 10:10:01', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
 WHERE AD_Language='en_US' AND AD_Element_ID=585740;
 
@@ -126,9 +127,9 @@ VALUES (0, 0, 'Y',
     TO_TIMESTAMP('2026-12-21 10:12:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
     789548 /*From ID Server*/, 548506, 594006,
     'HTTP-Antwort-Timeout (Sek.)', 'Wartezeit in Sekunden auf die Antwort des HTTP-Endpunkts.',
-    'Leer: unverändertes Standardverhalten. Nur für ausgehende HTTP-Aufrufe.',
+    'Leer: unverändertes Standardverhalten. Wirkt nur beim Datei-Upload mit dem Authentifizierungstyp Formular-Token.',
     'Y', 'N', 'N', 'N',
-    0, 0, '@TransportType/X@=''HTTP''', 'de.metas.externalsystem', 'N');
+    0, 0, '@TransportType/X@=''HTTP'' & @AuthType/X@=''FormToken''', 'de.metas.externalsystem', 'N');
 
 INSERT INTO AD_Field_Trl (AD_Language, AD_Field_ID, Name, Description, Help, IsTranslated,
     AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy, IsActive)
@@ -165,7 +166,7 @@ WHERE AD_Field_ID=755946;
 -- 7. French texts (fr_CH), propagated to the column and field
 UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'Délai de réponse HTTP (s)', PrintName = 'Délai de réponse HTTP (s)',
        Description = 'Temps d''attente en secondes de la réponse du point de terminaison HTTP.',
-       Help = 'Vide : comportement par défaut inchangé. Uniquement pour les appels HTTP sortants.',
+       Help = 'Vide : comportement par défaut inchangé. S''applique uniquement à l''envoi de fichier avec le type d''authentification Jeton de formulaire.',
        Updated = TO_TIMESTAMP('2026-12-21 10:15:00', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Element_ID = 585740 AND AD_Language = 'fr_CH';
 SELECT update_TRL_Tables_On_AD_Element_TRL_Update(585740, 'fr_CH');
