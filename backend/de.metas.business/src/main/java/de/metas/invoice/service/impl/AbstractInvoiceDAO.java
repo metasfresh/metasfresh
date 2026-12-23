@@ -499,6 +499,12 @@ public abstract class AbstractInvoiceDAO implements IInvoiceDAO
 	}
 
 	@Override
+	public List<org.compiere.model.I_C_InvoiceLine> getLinesByIdsInTrx(@NonNull final Collection<InvoiceLineId> invoiceLineIds)
+	{
+		return loadByRepoIdAwares(ImmutableSet.copyOf(invoiceLineIds), org.compiere.model.I_C_InvoiceLine.class);
+	}
+
+	@Override
 	public org.compiere.model.I_C_InvoiceLine getByIdOutOfTrx(@NonNull final InvoiceLineId invoiceLineId)
 	{
 		return loadOutOfTrx(invoiceLineId, I_C_InvoiceLine.class);

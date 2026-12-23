@@ -2,12 +2,16 @@ package de.metas.invoicecandidate.compensationGroup;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import de.metas.document.engine.DocStatus;
+import de.metas.invoice.InvoiceId;
+import de.metas.invoice.InvoiceLineId;
 import de.metas.invoice.service.IInvoiceBL;
+import de.metas.invoice.service.IInvoiceDAO;
 import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.invoicecandidate.api.IInvoiceCandDAO;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
-import de.metas.invoicecandidate.model.I_C_Invoice_Line_Alloc;
 import de.metas.invoicecandidate.model.X_C_Invoice_Candidate;
 import de.metas.util.Services;
 import lombok.Builder;
@@ -54,8 +58,9 @@ public class InvoiceLineCompensationPercentAndBaseService
 	/** Max. difference between the line amount and percentage x base. */
 	private static final BigDecimal AMOUNT_TOLERANCE = new BigDecimal("0.01");
 
-	private final IInvoiceCandDAO invoiceCandDAO = Services.get(IInvoiceCandDAO.class);
-	private final IInvoiceBL invoiceBL = Services.get(IInvoiceBL.class);
+	@NonNull private final IInvoiceCandDAO invoiceCandDAO = Services.get(IInvoiceCandDAO.class);
+	@NonNull private final IInvoiceBL invoiceBL = Services.get(IInvoiceBL.class);
+	@NonNull private final IInvoiceDAO invoiceDAO = Services.get(IInvoiceDAO.class);
 
 	/**
 	 * Sets {@code GroupCompensationPercentage} and {@code GroupCompensationBaseAmt} of the invoice line, or sets both to {@code null}
@@ -129,11 +134,28 @@ public class InvoiceLineCompensationPercentAndBaseService
 	@VisibleForTesting
 	ImmutableList<EarlierLine> loadEarlierLines(@NonNull final InvoiceCandidateId invoiceCandidateId)
 	{
+		final ImmutableList<InvoiceLineId> invoiceLineIds = invoiceCandDAO.retrieveIlaForIc(invoiceCandidateId)
+				.stream()
+				.map(allocation -> InvoiceLineId.ofRepoId(allocation.getC_InvoiceLine_ID()))
+				.collect(ImmutableList.toImmutableList());
+
+		final ImmutableMap<InvoiceLineId, I_C_InvoiceLine> invoiceLines = invoiceDAO.getLinesByIdsInTrx(invoiceLineIds)
+				.stream()
+				.collect(ImmutableMap.toImmutableMap(line -> InvoiceLineId.ofRepoId(line.getC_InvoiceLine_ID()), line -> line));
+
+		final ImmutableSet<InvoiceId> invoiceIds = invoiceLines.values()
+				.stream()
+				.map(line -> InvoiceId.ofRepoId(line.getC_Invoice_ID()))
+				.collect(ImmutableSet.toImmutableSet());
+		final ImmutableMap<InvoiceId, I_C_Invoice> invoices = invoiceDAO.getByIdsInTrx(invoiceIds)
+				.stream()
+				.collect(ImmutableMap.toImmutableMap(invoice -> InvoiceId.ofRepoId(invoice.getC_Invoice_ID()), invoice -> invoice));
+
 		final ImmutableList.Builder<EarlierLine> result = ImmutableList.builder();
-		for (final I_C_Invoice_Line_Alloc allocation : invoiceCandDAO.retrieveIlaForIc(invoiceCandidateId))
+		for (final InvoiceLineId invoiceLineId : invoiceLineIds)
 		{
-			final I_C_InvoiceLine invoiceLine = allocation.getC_InvoiceLine();
-			final I_C_Invoice invoice = invoiceLine.getC_Invoice();
+			final I_C_InvoiceLine invoiceLine = invoiceLines.get(invoiceLineId);
+			final I_C_Invoice invoice = invoices.get(InvoiceId.ofRepoId(invoiceLine.getC_Invoice_ID()));
 			if (DocStatus.ofNullableCodeOrUnknown(invoice.getDocStatus()).isReversedOrVoided())
 			{
 				continue;

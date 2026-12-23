@@ -157,7 +157,7 @@ public class InvoiceCandBLCreateInvoices implements IInvoiceGenerator
 	private final transient DimensionService dimensionService = SpringContextHolder.instance.getBean(DimensionService.class);
 	private final transient DocTypeInvoicingPoolService docTypeInvoicingPoolService = SpringContextHolder.instance.getBean(DocTypeInvoicingPoolService.class);
 	private final transient IUserBL userBL = Services.get(IUserBL.class);
-	private final InvoiceLineCompensationPercentAndBaseService compensationPercentAndBaseService = new InvoiceLineCompensationPercentAndBaseService();
+	@NonNull private final transient InvoiceLineCompensationPercentAndBaseService compensationPercentAndBaseService = new InvoiceLineCompensationPercentAndBaseService();
 
 	//
 	// Parameters
