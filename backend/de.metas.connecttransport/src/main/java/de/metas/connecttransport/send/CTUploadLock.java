@@ -21,7 +21,7 @@ import java.util.Optional;
 @Component
 public class CTUploadLock
 {
-	private final ILockManager lockManager = Services.get(ILockManager.class);
+	@NonNull private final ILockManager lockManager = Services.get(ILockManager.class);
 
 	/** @return the lock; empty if another caller holds it, i.e. an upload is being sent right now */
 	@NonNull

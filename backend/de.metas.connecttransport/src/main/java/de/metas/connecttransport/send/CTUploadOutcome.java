@@ -3,6 +3,7 @@ package de.metas.connecttransport.send;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import de.metas.common.util.CoalesceUtil;
 import de.metas.util.Check;
 import de.metas.util.StringUtils;
 import lombok.Builder;
@@ -129,8 +130,8 @@ public class CTUploadOutcome
 			steps.add(FailedStep.builder()
 					.orderKey(text(node, "order_key"))
 					.tourRef(text(node, "tour_ref"))
-					.code(returnCode != null && code != null ? returnCode + "/" + code : (returnCode != null ? returnCode : code))
-					.error(text(node, "error") != null ? text(node, "error") : code)
+					.code(returnCode != null && code != null ? returnCode + "/" + code : CoalesceUtil.coalesce(returnCode, code))
+					.error(CoalesceUtil.coalesceNotNull(text(node, "error"), code))
 					.build());
 			return;
 		}
