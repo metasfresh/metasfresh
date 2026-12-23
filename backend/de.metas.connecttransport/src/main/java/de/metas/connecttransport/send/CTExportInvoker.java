@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send;
 
+import de.metas.externalsystem.endpoint.ExternalSystemEndpointId;
 import lombok.NonNull;
 
 import javax.annotation.Nullable;
@@ -33,6 +34,13 @@ public interface CTExportInvoker
 	 */
 	@NonNull
 	default Optional<Duration> getUploadResponseTimeout()
+	{
+		return Optional.empty();
+	}
+
+	/** @return the endpoint the export uploads to; empty if no export is configured (then nothing is uploaded) */
+	@NonNull
+	default Optional<ExternalSystemEndpointId> getUploadEndpointId()
 	{
 		return Optional.empty();
 	}

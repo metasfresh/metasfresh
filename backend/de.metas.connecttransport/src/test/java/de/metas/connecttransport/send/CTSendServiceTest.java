@@ -30,6 +30,7 @@ import de.metas.deliveryplanning.interceptor.M_ShipmentSchedule;
 import de.metas.document.dimension.DimensionService;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
 import de.metas.externalsystem.ExternalSystemInvocationError;
+import de.metas.externalsystem.endpoint.ExternalSystemEndpointId;
 import de.metas.handlingunits.model.I_M_Picking_Job_Line;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.inout.ShipmentScheduleId;
@@ -107,6 +108,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 public class CTSendServiceTest
 {
+	private static final ExternalSystemEndpointId UPLOAD_ENDPOINT_ID = ExternalSystemEndpointId.ofRepoId(4711);
+
 	private static final ZoneId ORG_ZONE = ZoneId.of("Europe/Berlin");
 	// 2026-11-23 is a Monday
 	private static final LocalDate MON = LocalDate.of(2026, 11, 23);
@@ -2014,7 +2017,7 @@ public class CTSendServiceTest
 	public void concurrentUpload_isRefused_whileAnotherHoldsTheUploadLock()
 	{
 		schedule();
-		final ILock otherUpload = new CTUploadLock().tryLock().orElseThrow(() -> new AssertionError("the upload lock is free"));
+		final ILock otherUpload = new CTUploadLock().tryLock(UPLOAD_ENDPOINT_ID).orElseThrow(() -> new AssertionError("the upload lock is free"));
 		try
 		{
 			assertThat(service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false))).getSendCount()).as("scheduler tick").isZero();
@@ -2030,7 +2033,24 @@ public class CTSendServiceTest
 		}
 
 		assertThat(service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false))).getSendCount()).as("lock released").isEqualTo(1);
-		assertThat(new CTUploadLock().tryLock()).as("the service released its lock").isPresent();
+		assertThat(new CTUploadLock().tryLock(UPLOAD_ENDPOINT_ID)).as("the service released its lock").isPresent();
+	}
+
+	/** The lock is the endpoint's: Connect-Transport takes one file at a time per endpoint, an upload to another endpoint does not block. */
+	@Test
+	public void uploadLockOfAnotherEndpoint_doesNotBlock()
+	{
+		schedule();
+		final ILock otherEndpointUpload = new CTUploadLock().tryLock(ExternalSystemEndpointId.ofRepoId(UPLOAD_ENDPOINT_ID.getRepoId() + 1))
+				.orElseThrow(() -> new AssertionError("the upload lock is free"));
+		try
+		{
+			assertThat(service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false))).getSendCount()).isEqualTo(1);
+		}
+		finally
+		{
+			otherEndpointUpload.unlockAll();
+		}
 	}
 
 	@Test
@@ -2140,6 +2160,12 @@ public class CTSendServiceTest
 		public Optional<Duration> getUploadResponseTimeout()
 		{
 			return Optional.ofNullable(responseTimeout);
+		}
+
+		@Override
+		public Optional<ExternalSystemEndpointId> getUploadEndpointId()
+		{
+			return Optional.of(UPLOAD_ENDPOINT_ID);
 		}
 
 		@Override

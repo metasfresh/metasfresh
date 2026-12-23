@@ -10,6 +10,7 @@ import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.externalsystem.ExternalSystemInvocationError;
+import de.metas.externalsystem.endpoint.ExternalSystemEndpointId;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.IMsgBL;
@@ -320,10 +321,13 @@ public class CTSendService
 	private <T> T underUploadLock(@NonNull final Supplier<T> whenBusy, @NonNull final Supplier<T> upload)
 	{
 		markExpiredUploadsResultUnknown();
-		final ILock lock = uploadLock.tryLock().orElse(null);
+		// without a configured export there is no endpoint to lock (and nothing is uploaded)
+		final ExternalSystemEndpointId endpointId = exportInvoker.getUploadEndpointId().orElse(null);
+		final ILock lock = endpointId != null ? uploadLock.tryLock(endpointId).orElse(null) : null;
 		try
 		{
-			return lock == null || isUploadAwaitingResponse() ? whenBusy.get() : upload.get();
+			final boolean isLockedByAnother = endpointId != null && lock == null;
+			return isLockedByAnother || isUploadAwaitingResponse() ? whenBusy.get() : upload.get();
 		}
 		finally
 		{

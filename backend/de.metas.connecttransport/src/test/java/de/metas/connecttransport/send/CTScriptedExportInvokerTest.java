@@ -99,6 +99,7 @@ public class CTScriptedExportInvokerTest
 						.build());
 
 		assertThat(invoker.getUploadResponseTimeout()).contains(Duration.ofSeconds(900));
+		assertThat(invoker.getUploadEndpointId()).as("the endpoint the upload lock is taken on").contains(ExternalSystemEndpointId.ofRepoId(1));
 	}
 
 	@Test
@@ -110,6 +111,7 @@ public class CTScriptedExportInvokerTest
 
 		setConfigIdSysConfig("");
 		assertThat(invoker.getUploadResponseTimeout()).as("no export configured").isEmpty();
+		assertThat(invoker.getUploadEndpointId()).as("no export configured").isEmpty();
 	}
 
 	@Test
