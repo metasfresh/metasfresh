@@ -301,6 +301,7 @@ public class CTUploadResultService
 		if (send.isCT_Final())
 		{
 			lockFinallySentRun(send);
+			notifier.forgetRetriedRejectionsOfFinalSend(send);
 		}
 	}
 

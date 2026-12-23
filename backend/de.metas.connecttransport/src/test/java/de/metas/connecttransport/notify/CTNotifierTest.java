@@ -209,34 +209,73 @@ public class CTNotifierTest
 	}
 
 	/**
-	 * A rejection that is retried (5xx, 408, 429) repeats in every send slot (a final send in each retry slot until the deadline, an hourly send with the next hourly send), each time with a new send: the dispatcher hears of it once per run and
-	 * HTTP status, and never again while it persists, however long that takes (the answer body, e.g. an error page with a request id, does not
-	 * matter); an AD_Issue every time.
+	 * AC36 (3): a rejection that is retried (5xx, 408, 429) is noticed once per send. A final send is retried in each retry slot until the deadline,
+	 * each time with a new {@code CT_Send}: those retries are one send, so the dispatcher hears of it once per HTTP status, however long it
+	 * persists (the answer body, e.g. an error page with a request id, does not matter); an AD_Issue every time.
 	 */
 	@Test
-	public void notifyUploadRejectedRetried_oncePerRunAndHttpStatus()
+	public void notifyUploadRejectedRetried_retriesOfTheFinalSend_onceForEachHttpStatus()
 	{
-		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-2001"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 1\"}")));
+		notifier.notifyUploadRejectedRetried(finalSend("CT-2001"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 1\"}")));
 		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T10:05:00+01:00"));
-		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-2002"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 2\"}")));
+		notifier.notifyUploadRejectedRetried(finalSend("CT-2002"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 2\"}")));
 
 		assertThat(issueCount()).isEqualTo(2);
 		assertThat(sentNotifications()).as("one notice, to both role users").hasSize(2);
 
-		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-2003"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+		notifier.notifyUploadRejectedRetried(finalSend("CT-2003"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
 		assertThat(sentNotifications()).as("another HTTP status is another failure").hasSize(4);
 
 		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T13:00:00+01:00"));
-		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-2004"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 3\"}")));
+		notifier.notifyUploadRejectedRetried(finalSend("CT-2004"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 3\"}")));
 		assertThat(issueCount()).isEqualTo(4);
-		assertThat(sentNotifications()).as("the same failure hours later: no new notice").hasSize(4);
+		assertThat(sentNotifications()).as("the same failure of the same final send hours later: no new notice").hasSize(4);
 
-		final I_CT_Send sendOfAnotherRun = sendWithDocumentNo("CT-2005");
-		sendOfAnotherRun.setCT_RunDate(Timestamp.valueOf("2026-12-08 00:00:00"));
-		InterfaceWrapperHelper.saveRecord(sendOfAnotherRun);
-		notifier.notifyUploadRejectedRetried(sendOfAnotherRun, CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 4\"}")));
-		assertThat(sentNotifications()).as("the same status for another run is another failure").hasSize(6);
+		final I_CT_Send finalSendOfAnotherRun = finalSend("CT-2005");
+		finalSendOfAnotherRun.setCT_RunDate(Timestamp.valueOf("2026-12-08 00:00:00"));
+		InterfaceWrapperHelper.saveRecord(finalSendOfAnotherRun);
+		notifier.notifyUploadRejectedRetried(finalSendOfAnotherRun, CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 4\"}")));
+		assertThat(sentNotifications()).as("the final send of another run is another send").hasSize(6);
 		assertThat(sentNotifications().get(0).getContentADMessage()).isEqualTo(CTNotifier.MSG_UploadRejected);
+	}
+
+	/**
+	 * AC36 (3) "once per send": an hourly send rejected in the morning does not silence the final send of the same run rejected with the same status
+	 * in the afternoon (Logics L16: the dispatcher needs a clear signal for the final transmission); each hourly send is a send of its own.
+	 */
+	@Test
+	public void notifyUploadRejectedRetried_hourlySendsAndTheFinalSendOfARun_areNoticedEach()
+	{
+		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-3001"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T11:30:00+01:00"));
+		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-3002"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+		assertThat(sentNotifications()).as("two hourly sends: two notices").hasSize(4);
+
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T15:40:00+01:00"));
+		notifier.notifyUploadRejectedRetried(finalSend("CT-3003"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+		assertThat(sentNotifications()).as("the final send is noticed after the hourly ones").hasSize(6);
+		assertThat(issueCount()).isEqualTo(3);
+	}
+
+	/** A re-upload after the final send went through is a send of its own: its rejection is noticed again */
+	@Test
+	public void notifyUploadRejectedRetried_afterTheFinalSendWentThrough_theReUploadIsNoticed()
+	{
+		notifier.notifyUploadRejectedRetried(finalSend("CT-4001"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+		final I_CT_Send finalSendThatWentThrough = finalSend("CT-4002");
+		notifier.forgetRetriedRejectionsOfFinalSend(finalSendThatWentThrough);
+
+		notifier.notifyUploadRejectedRetried(finalSend("CT-4003"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+
+		assertThat(sentNotifications()).as("the rejected re-upload is noticed").hasSize(4);
+	}
+
+	private static I_CT_Send finalSend(final String documentNo)
+	{
+		final I_CT_Send send = sendWithDocumentNo(documentNo);
+		send.setIsCT_Final(true);
+		InterfaceWrapperHelper.saveRecord(send);
+		return send;
 	}
 
 	/** A response body can be a whole page: the AD_Issue summary stays within its column (2000). */
