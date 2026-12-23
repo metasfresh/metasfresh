@@ -23,7 +23,10 @@
 package de.metas.cucumber.stepdefs.bankStatement;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import de.metas.acct.api.AccountId;
 import de.metas.acct.api.AcctSchemaId;
+import de.metas.acct.api.IAccountDAO;
 import de.metas.acct.api.IAcctSchemaBL;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
@@ -70,13 +73,22 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.impl.CompareQueryFilter;
+import org.adempiere.ad.expression.api.IExpressionEvaluator;
+import org.adempiere.ad.expression.api.IExpressionFactory;
+import org.adempiere.ad.expression.api.IStringExpression;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.assertj.core.api.SoftAssertions;
+import org.compiere.model.I_AD_Column;
+import org.compiere.model.I_AD_Val_Rule;
 import org.compiere.model.I_C_BP_BankAccount;
+import org.compiere.model.I_C_BP_BankAccount_Acct;
 import org.compiere.model.I_C_BankStatement;
 import org.compiere.model.I_C_BankStatementLine;
+import org.compiere.model.I_C_ElementValue;
 import org.compiere.model.I_C_Payment;
+import org.compiere.util.DB;
+import org.compiere.util.Evaluatees;
 import org.compiere.util.TimeUtil;
 
 import java.math.BigDecimal;
@@ -129,6 +141,7 @@ public class CashJournal_StepDef
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	@NonNull private final IDocTypeDAO docTypeDAO = Services.get(IDocTypeDAO.class);
 	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
+	@NonNull private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
 	@NonNull private final IAcctSchemaBL acctSchemaBL = Services.get(IAcctSchemaBL.class);
 	@NonNull private final IBankStatementBL bankStatementBL = Services.get(IBankStatementBL.class);
 	@NonNull private final IBankStatementPaymentBL bankStatementPaymentBL = Services.get(IBankStatementPaymentBL.class);
@@ -749,6 +762,128 @@ public class CashJournal_StepDef
 			assigned.add(statement.getC_BankStatement_ID());
 			bankStatementTable.putOrReplace(row.getAsIdentifier(), statement);
 		}
+	}
+
+	//
+	// Lists of the cash journal line (validation rules of C_ValidCombination_ID and C_Tax_ID)
+	//
+
+	/**
+	 * Loads the {@code C_ElementValue}s that the cash bank account's accounting-schema record uses as {@code B_Asset_Acct} / {@code B_InTransit_Acct}
+	 * (primary accounting schema), so that scenarios can assert that they are not offered as the account of a line.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (required) alias to store the element value under<br>
+	 *   <b>AccountConceptualName</b> — (required) {@code B_Asset_Acct} or {@code B_InTransit_Acct}<br>
+	 * @cucumber.depends StepDefData: C_BP_BankAccount_StepDefData, C_ElementValue_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And load C_ElementValues of the cash accounts of C_BP_BankAccount cashAcct:
+	 *   | Identifier | AccountConceptualName |
+	 *   | cashAsset  | B_Asset_Acct          |
+	 * </pre>
+	 */
+	@And("^load C_ElementValues of the cash accounts of C_BP_BankAccount (\\S+):$")
+	public void loadCashAccountElementValues(@NonNull final String bankAccountIdentifier, @NonNull final DataTable dataTable)
+	{
+		final AcctSchemaId acctSchemaId = acctSchemaBL.getPrimaryAcctSchema(StepDefConstants.CLIENT_ID).getId();
+		final I_C_BP_BankAccount_Acct bankAccountAcct = queryBL.createQueryBuilder(I_C_BP_BankAccount_Acct.class)
+				.addEqualsFilter(I_C_BP_BankAccount_Acct.COLUMNNAME_C_BP_BankAccount_ID, bankAccountTable.get(bankAccountIdentifier).getC_BP_BankAccount_ID())
+				.addEqualsFilter(I_C_BP_BankAccount_Acct.COLUMNNAME_C_AcctSchema_ID, acctSchemaId)
+				.create()
+				.firstOnlyNotNull(I_C_BP_BankAccount_Acct.class);
+
+		DataTableRows.of(dataTable).forEach(row -> {
+			final String conceptualName = row.getAsString("AccountConceptualName");
+			final int combinationId;
+			switch (conceptualName)
+			{
+				case I_C_BP_BankAccount_Acct.COLUMNNAME_B_Asset_Acct:
+					combinationId = bankAccountAcct.getB_Asset_Acct();
+					break;
+				case I_C_BP_BankAccount_Acct.COLUMNNAME_B_InTransit_Acct:
+					combinationId = bankAccountAcct.getB_InTransit_Acct();
+					break;
+				default:
+					throw new IllegalArgumentException("AccountConceptualName must be B_Asset_Acct or B_InTransit_Acct but was " + conceptualName);
+			}
+			final ElementValueId elementValueId = accountDAO.getElementValueIdByAccountId(AccountId.ofRepoId(combinationId));
+			elementValueTable.putOrReplace(row.getAsIdentifier(), InterfaceWrapperHelper.load(elementValueId.getRepoId(), I_C_ElementValue.class));
+		});
+	}
+
+	/**
+	 * Evaluates the validation rule of the line's column as the window's dropdown does and checks which of the listed records it offers.
+	 * The rule's context is {@code AD_Client_ID}, {@code AD_Org_ID}, {@code C_BankStatement_ID} and {@code TrxAmt} of the line.
+	 *
+	 * <p>For {@code C_ValidCombination_ID} an account is offered if any of its combinations is; the combination of the account (primary accounting schema,
+	 * the line's organisation) is created first if missing.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (required) {@code C_ElementValue} identifier for {@code C_ValidCombination_ID}, {@code C_Tax} identifier for {@code C_Tax_ID}<br>
+	 *   <b>Offered</b> — (required) {@code Y} / {@code N}<br>
+	 * @cucumber.depends StepDefData: C_BankStatementLine_StepDefData, C_ElementValue_StepDefData, C_Tax_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Then for C_BankStatementLine kbl the validation rule of column C_Tax_ID offers:
+	 *   | Identifier | Offered |
+	 *   | taxP19     | Y       |
+	 *   | taxS19     | N       |
+	 * </pre>
+	 */
+	@Then("^for C_BankStatementLine (.*) the validation rule of column (C_ValidCombination_ID|C_Tax_ID) offers:$")
+	public void assertValidationRuleOffers(@NonNull final String identifier, @NonNull final String columnName, @NonNull final DataTable dataTable)
+	{
+		final I_C_BankStatementLine line = reload(bankStatementLineTable.get(identifier));
+		final boolean isAccountColumn = I_C_BankStatementLine.COLUMNNAME_C_ValidCombination_ID.equals(columnName);
+		final DataTableRows rows = DataTableRows.of(dataTable);
+
+		if (isAccountColumn)
+		{
+			// make sure the combination of every listed account exists, else "not offered" would be trivially true
+			final AcctSchemaId acctSchemaId = acctSchemaBL.getPrimaryAcctSchema(StepDefConstants.CLIENT_ID).getId();
+			rows.forEach(row -> elementValueStepDef.getOrCreateAccountId(
+					row.getAsIdentifier().lookupNotNullIdIn(elementValueTable),
+					acctSchemaId,
+					ClientId.ofRepoId(line.getAD_Client_ID()),
+					OrgId.ofRepoId(line.getAD_Org_ID())));
+		}
+
+		final I_AD_Column column = queryBL.createQueryBuilder(I_AD_Column.class)
+				.addEqualsFilter(I_AD_Column.COLUMNNAME_AD_Table_ID, InterfaceWrapperHelper.getTableId(I_C_BankStatementLine.class))
+				.addEqualsFilter(I_AD_Column.COLUMNNAME_ColumnName, columnName)
+				.create()
+				.firstOnlyNotNull(I_AD_Column.class);
+		assertThat(column.getAD_Val_Rule_ID()).as("AD_Column %s of C_BankStatementLine: AD_Val_Rule_ID", columnName).isGreaterThan(0);
+		final I_AD_Val_Rule valRule = InterfaceWrapperHelper.load(column.getAD_Val_Rule_ID(), I_AD_Val_Rule.class);
+
+		final String validationSql = Services.get(IExpressionFactory.class)
+				.compile(valRule.getCode(), IStringExpression.class)
+				.evaluate(Evaluatees.ofMap(ImmutableMap.of(
+								"AD_Client_ID", line.getAD_Client_ID(),
+								"AD_Org_ID", line.getAD_Org_ID(),
+								"C_BankStatement_ID", line.getC_BankStatement_ID(),
+								"TrxAmt", line.getTrxAmt())),
+						IExpressionEvaluator.OnVariableNotFound.Fail);
+
+		final String selectSql = isAccountColumn
+				? "SELECT DISTINCT Account_ID FROM C_ValidCombination WHERE " + validationSql
+				: "SELECT C_Tax_ID FROM C_Tax WHERE " + validationSql;
+		final Set<Integer> offeredIds = new HashSet<>(DB.retrieveRowsOutOfTrx(selectSql, null, rs -> rs.getInt(1)));
+
+		final SoftAssertions softly = new SoftAssertions();
+		rows.forEach(row -> {
+			final StepDefDataIdentifier recordIdentifier = row.getAsIdentifier();
+			final int recordId = isAccountColumn
+					? recordIdentifier.lookupNotNullIdIn(elementValueTable).getRepoId()
+					: recordIdentifier.lookupNotNullIdIn(taxTable).getRepoId();
+			softly.assertThat(offeredIds.contains(recordId))
+					.as("%s offered by the validation rule of %s of C_BankStatementLine %s (TrxAmt=%s)", recordIdentifier, columnName, identifier, line.getTrxAmt())
+					.isEqualTo(row.getAsBoolean("Offered"));
+		});
+		softly.assertAll();
 	}
 
 	//

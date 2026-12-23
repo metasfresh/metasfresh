@@ -59,6 +59,8 @@ public class CashJournalLineChecks
 
 	/**
 	 * @return {@code true} if a tax of the given type may be used for a line of the given direction; a tax for both directions fits always
+	 *
+	 * <p>The tax dropdown of the line applies the same rule in SQL: AD_Val_Rule {@code C_BankStatementLine_CashJournal_Tax} (with {@code @TrxAmt@}) - keep both in sync.
 	 */
 	public static boolean isTaxFitting(@NonNull final SOPOType taxSopoType, @NonNull final TaxSOPOType direction)
 	{

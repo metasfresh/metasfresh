@@ -81,6 +81,7 @@ public class C_ElementValue_StepDef
 	 * @cucumber.columns
 	 *   <b>Identifier</b> — (required) alias for cross-step reference<br>
 	 *   <b>AccountType</b> — (required) {@code A} (asset), {@code L} (liability), {@code O} (owner's equity), {@code E} (expense), {@code R} (revenue) or {@code M} (memo)<br>
+	 *   <b>IsOpenItem</b> — (optional) default {@code N}<br>
 	 * @cucumber.depends C_ElementValue_StepDefData
 	 * @cucumber.example
 	 * <pre>
@@ -114,7 +115,12 @@ public class C_ElementValue_StepDef
 							.build())
 					.getId();
 
-			elementValueTable.putOrReplace(identifier, InterfaceWrapperHelper.load(elementValueId.getRepoId(), I_C_ElementValue.class));
+			final I_C_ElementValue elementValue = InterfaceWrapperHelper.load(elementValueId.getRepoId(), I_C_ElementValue.class);
+			row.getAsOptionalBoolean(I_C_ElementValue.COLUMNNAME_IsOpenItem).ifPresent(isOpenItem -> {
+				elementValue.setIsOpenItem(isOpenItem);
+				InterfaceWrapperHelper.save(elementValue);
+			});
+			elementValueTable.putOrReplace(identifier, elementValue);
 		});
 	}
 

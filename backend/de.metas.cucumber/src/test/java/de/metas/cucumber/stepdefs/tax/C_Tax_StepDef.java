@@ -102,6 +102,7 @@ public class C_Tax_StepDef
 	 *     <li>{@code C_Country_ID.CountryCode}, {@code To_Country_ID.CountryCode} — ISO country codes</li>
 	 *     <li>{@code AD_Org_ID} — identifier of an existing {@code AD_Org}</li>
 	 *     <li>{@code IsTaxExempt}, {@code IsReverseCharge}, {@code IsWholeTax}, {@code IsDocumentLevel} — {@code Y}/{@code N}/{@code true}/{@code false}</li>
+	 *     <li>{@code IsSummary} — {@code Y}/{@code N}/{@code true}/{@code false} (optional, default as the table default)</li>
 	 *     <li>{@code SeqNo} — integer; auto-assigned if missing</li>
 	 *     <li>{@code EN16931VATCategory} — EN16931 VAT category code (e.g. {@code S}), required for e-invoice mapping</li>
 	 *     <li>{@code TypeOfDestCountry}, {@code ValidFrom} — as documented in {@link I_C_Tax}</li>
@@ -215,6 +216,8 @@ public class C_Tax_StepDef
 				.ifPresent(taxRecord::setTypeOfDestCountry);
 		tableRow.getAsOptionalBoolean(I_C_Tax.COLUMNNAME_IsReverseCharge)
 				.ifPresent(taxRecord::setIsReverseCharge);
+		tableRow.getAsOptionalBoolean(I_C_Tax.COLUMNNAME_IsSummary)
+				.ifPresent(taxRecord::setIsSummary);
 		tableRow.getAsOptionalBoolean(I_C_Tax.COLUMNNAME_IsWholeTax)
 				.ifPresent(taxRecord::setIsWholeTax);
 		tableRow.getAsOptionalBoolean(I_C_Tax.COLUMNNAME_IsDocumentLevel)
