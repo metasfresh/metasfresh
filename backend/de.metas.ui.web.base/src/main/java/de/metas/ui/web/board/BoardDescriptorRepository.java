@@ -39,6 +39,7 @@ import org.compiere.util.Evaluatees;
 import org.slf4j.Logger;
 import org.springframework.stereotype.Repository;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Joiner;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.ImmutableList;
@@ -55,6 +56,10 @@ import de.metas.i18n.ITranslatableString;
 import de.metas.i18n.TranslatableStrings;
 import de.metas.logging.LogManager;
 import de.metas.money.CurrencyId;
+import de.metas.security.IUserRolePermissions;
+import de.metas.security.UserRolePermissionsKey;
+import de.metas.security.impl.AccessSqlStringExpression;
+import de.metas.security.permissions.Access;
 import de.metas.ui.web.base.model.I_WEBUI_Board;
 import de.metas.ui.web.base.model.I_WEBUI_Board_CardField;
 import de.metas.ui.web.base.model.I_WEBUI_Board_Lane;
@@ -87,6 +92,7 @@ import de.metas.ui.web.window.descriptor.sql.DocumentFieldValueLoader;
 import de.metas.ui.web.window.descriptor.sql.SqlDocumentEntityDataBindingDescriptor;
 import de.metas.ui.web.window.descriptor.sql.SqlDocumentFieldDataBindingDescriptor;
 import de.metas.ui.web.window.descriptor.sql.SqlLookupDescriptor;
+import de.metas.ui.web.window.model.sql.SqlDocumentQueryBuilder;
 import de.metas.util.NumberUtils;
 import de.metas.util.Services;
 import de.metas.util.collections.CollectionUtils;
@@ -125,6 +131,7 @@ public class BoardDescriptorRepository
 	private final WebsocketSender websocketSender;
 	private final CurrencyRepository currenciesRepo;
 	private final LookupDescriptorProviders lookupDescriptorProviders;
+	private final ITrxManager trxManager = Services.get(ITrxManager.class);
 
 	private final CCache<Integer, BoardDescriptor> boardDescriptors = CCache.<Integer, BoardDescriptor> builder()
 			.cacheName(I_WEBUI_Board.Table_Name + "#BoardDescriptor")
@@ -347,12 +354,22 @@ public class BoardDescriptorRepository
 		return retrieveCards(boardId, onlyCardIds);
 	}
 
+	/**
+	 * @throws EntityNotFoundException (answered as 404) if the card query does not return the card:
+	 *             it is not on this board, or its record is inactive, not readable for the logged in user or not a record of the board's window
+	 */
 	public BoardCard getCard(final int boardId, final int cardId)
 	{
 		Preconditions.checkArgument(cardId >= 0, "cardId >= 0"); // zero is OK because we might have recordId=0
 		final Set<Integer> onlyCardIds = ImmutableSet.of(cardId);
 
-		return CollectionUtils.singleElement(retrieveCards(boardId, onlyCardIds));
+		final List<BoardCard> cards = retrieveCards(boardId, onlyCardIds);
+		if (cards.isEmpty())
+		{
+			throw new EntityNotFoundException("No card found for ID=" + cardId)
+					.setParameter("boardId", boardId);
+		}
+		return CollectionUtils.singleElement(cards);
 	}
 
 	public List<BoardCard> getCards(final int boardId, final Collection<Integer> cardIds)
@@ -377,18 +394,17 @@ public class BoardDescriptorRepository
 		final List<Object> sqlParams = new ArrayList<>();
 		final CompositeStringExpression.Builder sqlExpr;
 		{
-			final IStringExpression sqlSelectDocument = buildSqlSelectDocument(boardDescriptor);
+			final IStringExpression sqlSelectDocument = buildSqlSelectDocument(boardDescriptor, buildSqlWindowWhereClause(boardDescriptor));
 
 			final String tableAlias = "r";
 			final String keyColumnNameFQ = tableAlias + "." + keyColumnName;
 			final String userIdColumnNameFQ = tableAlias + "." + userIdColumnName;
-			final SqlLookupDescriptor documentLookup = SqlLookupDescriptor.cast(boardDescriptor.getLookupDescriptor());
 
 			sqlExpr = IStringExpression.composer()
 					.append("SELECT ")
 					.append("\n  a." + I_WEBUI_Board_RecordAssignment.COLUMNNAME_WEBUI_Board_Lane_ID)
 					.append("\n, a." + I_WEBUI_Board_RecordAssignment.COLUMNNAME_Record_ID)
-					.append("\n, (").append(documentLookup.getSqlForFetchingLookupByIdExpression().toStringExpression(keyColumnNameFQ)).append(") AS card$caption")
+					.append("\n, (").append(buildSqlCardCaption(boardDescriptor, keyColumnNameFQ)).append(") AS card$caption")
 					//
 					.append("\n, u." + I_AD_User.COLUMNNAME_AD_User_ID + " AS card$user_id")
 					.append("\n, u." + I_AD_User.COLUMNNAME_Avatar_ID + " AS card$user_avatar_id")
@@ -407,9 +423,14 @@ public class BoardDescriptorRepository
 			{
 				sqlExpr.append("\n AND ").append(DB.buildSqlList(I_WEBUI_Board_RecordAssignment.COLUMNNAME_Record_ID, onlyCardIds, sqlParams));
 			}
+
+			// The order of the cards within their lane. Keep it the same as in retrieveCardIdsOrdered:
+			// the position of a dropped card is counted in the order shown here, but the card is placed by the order read there.
+			// If the two differ, moved cards silently land in the wrong place.
+			sqlExpr.append("\n ORDER BY a." + I_WEBUI_Board_RecordAssignment.COLUMNNAME_SeqNo + ", a." + I_WEBUI_Board_RecordAssignment.COLUMNNAME_WEBUI_Board_RecordAssignment_ID);
 		}
 
-		final String sql = sqlExpr.build().evaluate(Evaluatees.empty(), OnVariableNotFound.Fail);
+		final String sql = evaluateSql(sqlExpr.build());
 
 		return retrieveCardsFromSql(sql, sqlParams, boardDescriptor);
 	}
@@ -440,18 +461,17 @@ public class BoardDescriptorRepository
 		final List<Object> sqlParams = new ArrayList<>();
 		final CompositeStringExpression.Builder sqlExpr;
 		{
-			final IStringExpression sqlSelectDocument = buildSqlSelectDocument(boardDescriptor);
+			final IStringExpression sqlSelectDocument = buildSqlSelectDocument(boardDescriptor, buildSqlWindowWhereClause(boardDescriptor));
 
 			final String tableAlias = "r";
 			final String keyColumnNameFQ = tableAlias + "." + keyColumnName;
 			final String userIdColumnNameFQ = tableAlias + "." + userIdColumnName;
-			final SqlLookupDescriptor documentLookup = SqlLookupDescriptor.cast(boardDescriptor.getLookupDescriptor());
 
 			sqlExpr = IStringExpression.composer()
 					.append("SELECT ")
 					.append("\n  NULL AS " + I_WEBUI_Board_RecordAssignment.COLUMNNAME_WEBUI_Board_Lane_ID)
 					.append("\n, " + keyColumnNameFQ + " AS " + I_WEBUI_Board_RecordAssignment.COLUMNNAME_Record_ID)
-					.append("\n, (").append(documentLookup.getSqlForFetchingLookupByIdExpression().toStringExpression(keyColumnNameFQ)).append(") AS card$caption")
+					.append("\n, (").append(buildSqlCardCaption(boardDescriptor, keyColumnNameFQ)).append(") AS card$caption")
 					//
 					.append("\n, u." + I_AD_User.COLUMNNAME_AD_User_ID + " AS card$user_id")
 					.append("\n, u." + I_AD_User.COLUMNNAME_Avatar_ID + " AS card$user_avatar_id")
@@ -466,12 +486,38 @@ public class BoardDescriptorRepository
 					.append("\n " + DB.buildSqlList(keyColumnNameFQ, cardIds, sqlParams));
 		}
 
-		final String sql = sqlExpr.build().evaluate(Evaluatees.empty(), OnVariableNotFound.Fail);
+		final String sql = evaluateSql(sqlExpr.build());
 
 		return retrieveCardsFromSql(sql, sqlParams, boardDescriptor);
 	}
 
-	private static IStringExpression buildSqlSelectDocument(final BoardDescriptor boardDescriptor)
+	/** A method of its own only so that tests can replace it: the lookup behind it needs a database. */
+	@VisibleForTesting
+	IStringExpression buildSqlCardCaption(final BoardDescriptor boardDescriptor, final String keyColumnNameFQ)
+	{
+		final SqlLookupDescriptor documentLookup = SqlLookupDescriptor.cast(boardDescriptor.getLookupDescriptor());
+		return documentLookup.getSqlForFetchingLookupByIdExpression().toStringExpression(keyColumnNameFQ);
+	}
+
+	/**
+	 * @return the condition that the board's window puts on its own records, with the context variables of the logged in user filled in; empty if the window has none.
+	 *         It depends on the user, so it must not be kept in the cached {@link BoardDescriptor}.
+	 */
+	private String buildSqlWindowWhereClause(final BoardDescriptor boardDescriptor)
+	{
+		return SqlDocumentQueryBuilder.newInstance(documentDescriptors.getDocumentEntityDescriptor(boardDescriptor.getDocumentWindowId()))
+				.getSqlWhere()
+				.toSqlStringInlineParams();
+	}
+
+	/**
+	 * Selects the records that can be cards. It filters twice, and both are needed:
+	 * by the access rules of the logged in user's role (inner select), and by the condition of the board's window, so that a card is never a record which the window would not show.
+	 * The window's condition is applied by a subquery that selects only the key. Do not use the window's whole query instead:
+	 * it also selects the window's virtual columns, and the database may then compute those for every record of the table.
+	 * For the same reason the condition cannot refer to a virtual column: that fails with an SQL error.
+	 */
+	private static IStringExpression buildSqlSelectDocument(final BoardDescriptor boardDescriptor, final String sqlWindowWhereClause)
 	{
 		final String tableName = boardDescriptor.getTableName();
 		final String tableAlias = boardDescriptor.getTableAlias();
@@ -501,17 +547,42 @@ public class BoardDescriptorRepository
 			sql.append("\n, ").appendAllJoining("\n, ", sqlSelectDisplayNamesList); // DisplayName fields
 		}
 
-		sql.append("\n FROM (")
+		final IStringExpression sqlInnerExpr = IStringExpression.composer()
 				.append("\n   SELECT ")
 				.append("\n   ").append(Joiner.on("\n   , ").join(sqlSelectValuesList))
 				.append("\n FROM ").append(tableName)
 				.append("\n WHERE IsActive='Y'")
+				.wrap(AccessSqlStringExpression.wrapper(tableName, IUserRolePermissions.SQL_FULLYQUALIFIED, Access.READ)) // security
+				.build();
+
+		sql.append("\n FROM (")
+				.append(sqlInnerExpr)
 				.append("\n ) " + tableAlias); // FROM
+
+		if (!sqlWindowWhereClause.isEmpty())
+		{
+			// the table gets the window's alias, because the window's condition may be written with it
+			sql.append("\n WHERE " + tableAlias + "." + keyColumnName + " IN (SELECT " + tableAlias + "." + keyColumnName + " FROM " + tableName + " " + tableAlias + " WHERE ")
+					.append(sqlWindowWhereClause)
+					.append(")");
+		}
 
 		return sql.build();
 	}
 
-	private List<BoardCard> retrieveCardsFromSql(final String sql, final List<Object> sqlParams, final BoardDescriptor boardDescriptor)
+	/**
+	 * Fills the access rules into a card query. The permissions key comes from the context of the logged in user,
+	 * the same source the window's condition uses, so both always belong to the same user.
+	 * Fails if nobody is logged in: a card query must never run without access rules.
+	 */
+	private static String evaluateSql(final IStringExpression sql)
+	{
+		final String permissionsKey = UserRolePermissionsKey.fromContext(Env.getCtx()).toPermissionsKeyString();
+		return sql.evaluate(Evaluatees.ofSingleton(AccessSqlStringExpression.PARAM_UserRolePermissionsKey.getName(), permissionsKey), OnVariableNotFound.Fail);
+	}
+
+	@VisibleForTesting
+	List<BoardCard> retrieveCardsFromSql(final String sql, final List<Object> sqlParams, final BoardDescriptor boardDescriptor)
 	{
 		PreparedStatement pstmt = null;
 		ResultSet rs = null;
@@ -763,6 +834,21 @@ public class BoardDescriptorRepository
 		return orderedCardIdsNew;
 	}
 
+	/**
+	 * Puts the card at the given position of the lane it is already assigned to.
+	 * The position comes from the user's screen, which shows only the cards this user may see, so it is counted among those (read with one query for the whole lane).
+	 */
+	private LaneCardsSequence placeCardInLane(final int boardId, final int laneId, final int cardId, final int position)
+	{
+		return changeCardsOrder(boardId, laneId, cardIds -> {
+			final Set<Integer> visibleCardIds = getCards(boardId, cardIds.getCardIds())
+					.stream()
+					.map(BoardCard::getCardId)
+					.collect(ImmutableSet.toImmutableSet());
+			cardIds.addCardIdAtPosition(cardId, position, visibleCardIds);
+		});
+	}
+
 	public BoardCard addCardForDocumentId(final int boardId, final int laneId, @NonNull final DocumentId documentId, final int position)
 	{
 		final BoardDescriptor board = getBoardDescriptor(boardId);
@@ -772,7 +858,7 @@ public class BoardDescriptorRepository
 
 		final JSONBoardChangedEventsListBuilder eventsCollector = JSONBoardChangedEventsList.builder();
 
-		Services.get(ITrxManager.class).run(ITrx.TRXNAME_ThreadInherited, () -> {
+		final BoardCard card = trxManager.callInThreadInheritedTrx(() -> {
 			try
 			{
 				final I_WEBUI_Board_RecordAssignment assignment = InterfaceWrapperHelper.newInstance(I_WEBUI_Board_RecordAssignment.class);
@@ -791,11 +877,13 @@ public class BoardDescriptorRepository
 						.setParameter("cardId", cardId);
 			}
 
-			final LaneCardsSequence orderedCardIds = changeCardsOrder(boardId, laneId, cardIds -> cardIds.addCardIdAtPosition(cardId, position));
+			final LaneCardsSequence orderedCardIds = placeCardInLane(boardId, laneId, cardId, position);
 			eventsCollector.event(JSONBoardLaneChangedEvent.of(boardId, laneId, orderedCardIds.getCardIds()));
-		});
 
-		final BoardCard card = getCard(boardId, cardId);
+			// Read the card back within the transaction: if the card query does not return it (e.g. its record is inactive), this fails and the assignment is rolled back.
+			// Read after the transaction, a card that nobody can open would stay on the board.
+			return getCard(boardId, cardId);
+		});
 
 		sendEvents(board, eventsCollector.build());
 		return card;
@@ -807,7 +895,7 @@ public class BoardDescriptorRepository
 
 		final JSONBoardChangedEventsListBuilder eventsCollector = JSONBoardChangedEventsList.builder();
 
-		Services.get(ITrxManager.class).run(ITrx.TRXNAME_ThreadInherited, () -> {
+		trxManager.run(ITrx.TRXNAME_ThreadInherited, () -> {
 			final int laneId = getLaneIdForCardId(boardId, cardId);
 
 			final int deletedCount = Services.get(IQueryBL.class)
@@ -830,10 +918,14 @@ public class BoardDescriptorRepository
 	public BoardCard changeCard(final int boardId, final int cardId, final BoardCardChangeRequest request)
 	{
 		final BoardDescriptor board = getBoardDescriptor(boardId);
+		if (request.getNewLaneId() > 0)
+		{
+			board.assertLaneIdExists(request.getNewLaneId()); // before anything is written: a card must stay in a lane of its own board
+		}
 
 		final JSONBoardChangedEventsListBuilder eventsCollector = JSONBoardChangedEventsList.builder();
 
-		Services.get(ITrxManager.class)
+		trxManager
 				.run(ITrx.TRXNAME_ThreadInherited, () -> {
 					final int oldLaneId = getLaneIdForCardId(boardId, cardId);
 					int laneIdEffective = oldLaneId;
@@ -848,7 +940,7 @@ public class BoardDescriptorRepository
 						final LaneCardsSequence oldLane_cardIds = changeCardsOrder(boardId, oldLaneId, cardIds -> cardIds.removeCardId(cardId)); // update cards order in old lane
 						eventsCollector.event(JSONBoardLaneChangedEvent.of(boardId, oldLane_cardIds.getLaneId(), oldLane_cardIds.getCardIds()));
 
-						final LaneCardsSequence newLane_cardIds = changeCardsOrder(boardId, newLaneId, cardIds -> cardIds.addCardIdAtPosition(cardId, request.getNewPosition())); // update cards order in new lane
+						final LaneCardsSequence newLane_cardIds = placeCardInLane(boardId, newLaneId, cardId, request.getNewPosition()); // update cards order in new lane
 						eventsCollector.event(JSONBoardLaneChangedEvent.of(boardId, newLane_cardIds.getLaneId(), newLane_cardIds.getCardIds()));
 
 						laneIdEffective = newLaneId;
@@ -858,7 +950,7 @@ public class BoardDescriptorRepository
 					if (!positionChanged && request.getNewPosition() >= 0)
 					{
 						final int newPosition = request.getNewPosition();
-						final LaneCardsSequence laneCardIds = changeCardsOrder(boardId, laneIdEffective, cardIds -> cardIds.addCardIdAtPosition(cardId, newPosition)); // update card's order
+						final LaneCardsSequence laneCardIds = placeCardInLane(boardId, laneIdEffective, cardId, newPosition); // update card's order
 						eventsCollector.event(JSONBoardLaneChangedEvent.of(boardId, laneCardIds.getLaneId(), laneCardIds.getCardIds()));
 
 						positionChanged = true;
@@ -891,7 +983,8 @@ public class BoardDescriptorRepository
 
 	@EqualsAndHashCode
 	@ToString
-	private static final class LaneCardsSequence
+	@VisibleForTesting
+	static final class LaneCardsSequence
 	{
 		private final int laneId;
 		private final List<Integer> cardIds;
@@ -912,29 +1005,37 @@ public class BoardDescriptorRepository
 			return laneId;
 		}
 
-		private List<Integer> getCardIds()
+		List<Integer> getCardIds()
 		{
 			return cardIds;
 		}
 
-		public void addCardIdAtPosition(final int cardId, final int position)
+		/**
+		 * @param position where the user dropped the card, counted among the other cards this user sees ({@code visibleCardIds}):
+		 *            the card goes right before the one at that position; right behind the last of them if the position is negative or beyond them;
+		 *            to the end of the lane if the user sees no other card. If the user sees all cards, this is the plain position in the lane.
+		 *            Cards the user does not see keep their order.
+		 */
+		public void addCardIdAtPosition(final int cardId, final int position, final Set<Integer> visibleCardIds)
 		{
 			Preconditions.checkArgument(cardId > 0, "cardId > 0");
 
-			if (position < 0)
+			cardIds.remove((Object)cardId);
+
+			final List<Integer> visibleOtherCardIds = cardIds.stream()
+					.filter(visibleCardIds::contains)
+					.collect(ImmutableList.toImmutableList());
+			if (visibleOtherCardIds.isEmpty())
 			{
-				cardIds.remove((Object)cardId);
 				cardIds.add(cardId);
 			}
-			else if (position == Integer.MAX_VALUE || position > cardIds.size() - 1)
+			else if (position < 0 || position >= visibleOtherCardIds.size())
 			{
-				cardIds.remove((Object)cardId);
-				cardIds.add(cardId);
+				cardIds.add(cardIds.indexOf(visibleOtherCardIds.get(visibleOtherCardIds.size() - 1)) + 1, cardId);
 			}
 			else
 			{
-				cardIds.remove((Object)cardId);
-				cardIds.add(position, cardId);
+				cardIds.add(cardIds.indexOf(visibleOtherCardIds.get(position)), cardId);
 			}
 		}
 

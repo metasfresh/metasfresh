@@ -80,7 +80,7 @@ public final class BoardDescriptor
 	{
 		if (lanes.get(laneId) == null)
 		{
-			throw new AdempiereException("Lane ID=" + laneId + " found for board ID=" + getBoardId())
+			throw new AdempiereException("Lane ID=" + laneId + " not found for board ID=" + getBoardId())
 					.setParameter("board", this)
 					.setParameter("laneId", laneId);
 		}
