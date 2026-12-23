@@ -33,17 +33,11 @@ public interface CTExportInvoker
 	 * configured or no export is configured
 	 */
 	@NonNull
-	default Optional<Duration> getUploadResponseTimeout()
-	{
-		return Optional.empty();
-	}
+	Optional<Duration> getUploadResponseTimeout();
 
 	/** @return the endpoint the export uploads to; empty if no export is configured (then nothing is uploaded) */
 	@NonNull
-	default Optional<ExternalSystemEndpointId> getUploadEndpointId()
-	{
-		return Optional.empty();
-	}
+	Optional<ExternalSystemEndpointId> getUploadEndpointId();
 
 	/** Call after the send transaction committed. Never throws: a failure is reported in the outcome. */
 	@NonNull CTExportOutcome export(@NonNull CTSendId ctSendId);

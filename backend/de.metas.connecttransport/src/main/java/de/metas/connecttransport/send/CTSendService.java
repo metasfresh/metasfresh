@@ -253,7 +253,7 @@ public class CTSendService
 	private void removeFromSnapshot(final CTSendId ctSendId, final Set<ShipmentScheduleId> scheduleIds, final int stopCountInFile)
 	{
 		final I_CT_Send send = sendRepository.getById(ctSendId);
-		runLock.lockById(TourInstanceId.ofRepoId(send.getM_Tour_Instance_ID()));
+		runLock.lockRunOf(send);
 		sendRepository.refresh(send);
 		final ImmutableList<I_M_Delivery_Planning> leftOut = planningRepository.getPlanningsOfFile(send).stream()
 				.filter(planning -> scheduleIds.contains(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID())))
