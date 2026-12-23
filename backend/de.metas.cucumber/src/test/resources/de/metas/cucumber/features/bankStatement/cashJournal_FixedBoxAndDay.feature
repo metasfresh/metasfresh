@@ -130,3 +130,25 @@ Feature: Cash journal - cash box and day stay fixed once a Kassenbuch has lines
     And validate cash journal C_BankStatement:
       | Identifier | StatementDifference |
       | kb         | 0                   |
+
+
+
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
+  @from:cucumber
+  Scenario: TC26: moving a Kassenbuch with lines onto a day with another Kassenbuch is refused as fixed day (not as duplicate day)
+    And a new cash bank account cashAcct in EUR exists
+    And metasfresh contains C_BankStatement:
+      | Identifier | C_BP_BankAccount_ID | StatementDate       |
+      | kb         | cashAcct            | 2026-12-04T23:59:00 |
+      | kb5        | cashAcct            | 2026-12-05T08:00:00 |
+    And metasfresh contains C_BankStatementLines:
+      | Identifier | C_BankStatement_ID | StmtAmt | C_ValidCombination_ID |
+      | kbl        | kb                 | -23.00  | expense               |
+    When the C_BankStatement kb is updated expecting error code CASH_JOURNAL_BOX_DAY_FIXED:
+      | StatementDate       |
+      | 2026-12-05T10:00:00 |
+    Then validate cash journal C_BankStatement:
+      | Identifier | StatementDate       |
+      | kb         | 2026-12-04T23:59:00 |

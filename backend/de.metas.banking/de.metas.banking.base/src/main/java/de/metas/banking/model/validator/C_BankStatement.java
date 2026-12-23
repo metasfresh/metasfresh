@@ -50,13 +50,27 @@ public class C_BankStatement
 	}
 
 	/**
+	 * Single entry point so that the order of the checks is explicit (not left to the method-name order of the interceptor framework):
+	 * box and day fixed first, then one Kassenbuch per day.
+	 */
+	@ModelChange(timings = { ModelValidator.TYPE_BEFORE_NEW, ModelValidator.TYPE_BEFORE_CHANGE })
+	public void checkOnSave(@NonNull final I_C_BankStatement record, @NonNull final ModelChangeType changeType)
+	{
+		if (!changeType.isNew()
+				&& InterfaceWrapperHelper.isValueChanged(record, I_C_BankStatement.COLUMNNAME_StatementDate, I_C_BankStatement.COLUMNNAME_C_BP_BankAccount_ID))
+		{
+			assertBoxAndDayFixedOnceLinesExist(record);
+		}
+		assertOnePerDay(record, changeType);
+	}
+
+	/**
 	 * Once a Kassenbuch has lines, its cash box and its calendar day (of the {@code StatementDate} in the organization's time zone) stay fixed; the time of day may change.
-	 * Applies if the old or the new cash box is a cash bank account. Runs before {@link #assertOnePerDay}.
+	 * Applies if the old or the new cash box is a cash bank account. Checked before {@link #assertOnePerDay}.
 	 *
 	 * @throws AdempiereException {@link CashJournalMessages#BOX_DAY_FIXED}
 	 */
-	@ModelChange(timings = ModelValidator.TYPE_BEFORE_CHANGE, ifColumnsChanged = { I_C_BankStatement.COLUMNNAME_StatementDate, I_C_BankStatement.COLUMNNAME_C_BP_BankAccount_ID })
-	public void assertBoxAndDayFixedOnceLinesExist(@NonNull final I_C_BankStatement record)
+	private void assertBoxAndDayFixedOnceLinesExist(@NonNull final I_C_BankStatement record)
 	{
 		final I_C_BankStatement old = InterfaceWrapperHelper.createOld(record, I_C_BankStatement.class);
 
@@ -98,8 +112,7 @@ public class C_BankStatement
 	 *
 	 * @throws AdempiereException {@link CashJournalMessages#DUPLICATE_DAY}, naming the existing Kassenbuch
 	 */
-	@ModelChange(timings = { ModelValidator.TYPE_BEFORE_NEW, ModelValidator.TYPE_BEFORE_CHANGE })
-	public void assertOnePerDay(@NonNull final I_C_BankStatement record, @NonNull final ModelChangeType changeType)
+	private void assertOnePerDay(@NonNull final I_C_BankStatement record, @NonNull final ModelChangeType changeType)
 	{
 		if (!changeType.isNew()
 				&& !InterfaceWrapperHelper.isValueChanged(record, I_C_BankStatement.COLUMNNAME_StatementDate, I_C_BankStatement.COLUMNNAME_C_BP_BankAccount_ID))
