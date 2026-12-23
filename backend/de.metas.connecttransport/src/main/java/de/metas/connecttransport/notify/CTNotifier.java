@@ -79,7 +79,7 @@ public class CTNotifier
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 
 	/**
-	 * Per key of a failure that repeats by itself (a connect / auth failure at every poll, a retried rejection at every tick): when its last
+	 * Per key of a failure that repeats by itself (a connect / auth failure at every poll, a retried rejection in every send slot): when its last
 	 * notification was sent. Per JVM, in memory (accepted limit: a restart resets it, at most one extra notification).
 	 */
 	private final Map<String, Instant> lastRepeatedFailureNotificationByKey = new ConcurrentHashMap<>();
@@ -97,28 +97,34 @@ public class CTNotifier
 	/** The file was rejected (an HTTP answer that is neither a success nor "Import failed", nothing imported): {0} = send, {1} = the reason of Connect-Transport */
 	public void notifyUploadRejected(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
-		final String reason = outcome.describeRejection();
-		report("Connect-Transport rejected send " + send.getDocumentNo() + ": " + reason,
-				userNotice(MSG_UploadRejected, send.getDocumentNo(), reason)
-						.withTarget(targetOf(send)));
+		reportRejection(send, outcome);
 	}
 
 	/**
-	 * Like {@link #notifyUploadRejected}, for a rejection that is retried ({@link CTUploadOutcome.Kind#REJECTED_RETRY}): it repeats at every tick, so the dispatcher is told
+	 * Like {@link #notifyUploadRejected}, for a rejection that is retried ({@link CTUploadOutcome.Kind#REJECTED_RETRY}): it repeats in every send slot (a final send in each retry slot until the deadline, an hourly send with the next hourly send), so the dispatcher is told
 	 * once per run and HTTP status (remembered per server, in memory: after a restart it can be told once more); the {@code AD_Issue} is written every time.
 	 */
 	public void notifyUploadRejectedRetried(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
-		final String reason = outcome.describeRejection();
-		final String text = "Connect-Transport rejected send " + send.getDocumentNo() + ": " + reason;
 		if (isRepeatedFailureNotificationDue("rejected " + CTRun.ofSend(send).describe() + " HTTP " + outcome.getHttpCode(), null))
 		{
-			report(text, userNotice(MSG_UploadRejected, send.getDocumentNo(), reason).withTarget(targetOf(send)));
+			reportRejection(send, outcome);
 		}
 		else
 		{
-			logAndCreateIssue(text);
+			logAndCreateIssue(rejectionText(send, outcome));
 		}
+	}
+
+	private void reportRejection(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
+	{
+		report(rejectionText(send, outcome), userNotice(MSG_UploadRejected, send.getDocumentNo(), outcome.describeRejection()).withTarget(targetOf(send)));
+	}
+
+	@NonNull
+	private static String rejectionText(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
+	{
+		return "Connect-Transport rejected send " + send.getDocumentNo() + ": " + outcome.describeRejection();
 	}
 
 	/** The file was imported except the failing orders and tours (they are named with Connect-Transport's error text): counts as sent */

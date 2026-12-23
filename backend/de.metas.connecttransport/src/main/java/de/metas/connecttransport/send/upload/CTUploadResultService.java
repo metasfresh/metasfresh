@@ -103,7 +103,7 @@ public class CTUploadResultService
 						.build());
 				return;
 			case REJECTED_RETRY:
-				// nothing imported, and a retry can help: failed, retried at every tick; the dispatcher is told about a failure that repeats once, not at every retry
+				// nothing imported, and a retry can help: failed; a final send is retried in each final-send retry slot until the deadline, an hourly send's orders go with the next hourly send. The dispatcher is told about a failure that repeats once, not at every retry
 				markFile(sendOfFile, rejection(outcome)
 						.status(CTSendStatus.ERROR)
 						.notice(marked -> notifier.notifyUploadRejectedRetried(marked.get(0), outcome))
