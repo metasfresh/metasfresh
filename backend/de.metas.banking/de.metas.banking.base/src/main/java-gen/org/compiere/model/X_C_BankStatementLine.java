@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_C_BankStatementLine extends org.compiere.model.PO implements I_C_BankStatementLine, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 274718146L;
+	private static final long serialVersionUID = 1127780434L;
 
     /** Standard Constructor */
     public X_C_BankStatementLine (final Properties ctx, final int C_BankStatementLine_ID, @Nullable final String trxName)
@@ -221,6 +221,21 @@ public class X_C_BankStatementLine extends org.compiere.model.PO implements I_C_
 	}
 
 	@Override
+	public void setC_Tax_ID (final int C_Tax_ID)
+	{
+		if (C_Tax_ID < 1) 
+			set_Value (COLUMNNAME_C_Tax_ID, null);
+		else 
+			set_Value (COLUMNNAME_C_Tax_ID, C_Tax_ID);
+	}
+
+	@Override
+	public int getC_Tax_ID() 
+	{
+		return get_ValueAsInt(COLUMNNAME_C_Tax_ID);
+	}
+
+	@Override
 	public void setCurrencyRate (final @Nullable BigDecimal CurrencyRate)
 	{
 		set_Value (COLUMNNAME_CurrencyRate, CurrencyRate);
@@ -231,6 +246,33 @@ public class X_C_BankStatementLine extends org.compiere.model.PO implements I_C_
 	{
 		final BigDecimal bd = get_ValueAsBigDecimal(COLUMNNAME_CurrencyRate);
 		return bd != null ? bd : BigDecimal.ZERO;
+	}
+
+	@Override
+	public org.compiere.model.I_C_ValidCombination getC_ValidCombination()
+	{
+		return get_ValueAsPO(COLUMNNAME_C_ValidCombination_ID, org.compiere.model.I_C_ValidCombination.class);
+	}
+
+	@Override
+	public void setC_ValidCombination(final org.compiere.model.I_C_ValidCombination C_ValidCombination)
+	{
+		set_ValueFromPO(COLUMNNAME_C_ValidCombination_ID, org.compiere.model.I_C_ValidCombination.class, C_ValidCombination);
+	}
+
+	@Override
+	public void setC_ValidCombination_ID (final int C_ValidCombination_ID)
+	{
+		if (C_ValidCombination_ID < 1) 
+			set_Value (COLUMNNAME_C_ValidCombination_ID, null);
+		else 
+			set_Value (COLUMNNAME_C_ValidCombination_ID, C_ValidCombination_ID);
+	}
+
+	@Override
+	public int getC_ValidCombination_ID() 
+	{
+		return get_ValueAsInt(COLUMNNAME_C_ValidCombination_ID);
 	}
 
 	@Override

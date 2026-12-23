@@ -324,6 +324,28 @@ public interface I_C_BankStatementLine
 	String COLUMNNAME_CreatedBy = "CreatedBy";
 
 	/**
+	 * Set Tax.
+	 * Tax identifier
+	 *
+	 * <br>Type: Search
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setC_Tax_ID (int C_Tax_ID);
+
+	/**
+	 * Get Tax.
+	 * Tax identifier
+	 *
+	 * <br>Type: Search
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	int getC_Tax_ID();
+
+	String COLUMNNAME_C_Tax_ID = "C_Tax_ID";
+
+	/**
 	 * Set Currency Rate.
 	 *
 	 * <br>Type: Number
@@ -343,6 +365,33 @@ public interface I_C_BankStatementLine
 
 	ModelColumn<I_C_BankStatementLine, Object> COLUMN_CurrencyRate = new ModelColumn<>(I_C_BankStatementLine.class, "CurrencyRate", null);
 	String COLUMNNAME_CurrencyRate = "CurrencyRate";
+
+	/**
+	 * Set Combination.
+	 * Valid Account Combination
+	 *
+	 * <br>Type: Search
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setC_ValidCombination_ID (int C_ValidCombination_ID);
+
+	/**
+	 * Get Combination.
+	 * Valid Account Combination
+	 *
+	 * <br>Type: Search
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	int getC_ValidCombination_ID();
+
+	@Nullable org.compiere.model.I_C_ValidCombination getC_ValidCombination();
+
+	void setC_ValidCombination(@Nullable org.compiere.model.I_C_ValidCombination C_ValidCombination);
+
+	ModelColumn<I_C_BankStatementLine, org.compiere.model.I_C_ValidCombination> COLUMN_C_ValidCombination_ID = new ModelColumn<>(I_C_BankStatementLine.class, "C_ValidCombination_ID", org.compiere.model.I_C_ValidCombination.class);
+	String COLUMNNAME_C_ValidCombination_ID = "C_ValidCombination_ID";
 
 	/**
 	 * Set Accounting Date.
@@ -390,6 +439,7 @@ public interface I_C_BankStatementLine
 
 	/**
 	 * Set Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -399,6 +449,7 @@ public interface I_C_BankStatementLine
 
 	/**
 	 * Get Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
