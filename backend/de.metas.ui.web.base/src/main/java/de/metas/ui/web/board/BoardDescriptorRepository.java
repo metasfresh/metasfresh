@@ -39,6 +39,7 @@ import org.compiere.util.Evaluatees;
 import org.slf4j.Logger;
 import org.springframework.stereotype.Repository;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Joiner;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.ImmutableList;
@@ -471,7 +472,8 @@ public class BoardDescriptorRepository
 		return retrieveCardsFromSql(sql, sqlParams, boardDescriptor);
 	}
 
-	private static IStringExpression buildSqlSelectDocument(final BoardDescriptor boardDescriptor)
+	@VisibleForTesting
+	static IStringExpression buildSqlSelectDocument(final BoardDescriptor boardDescriptor)
 	{
 		final String tableName = boardDescriptor.getTableName();
 		final String tableAlias = boardDescriptor.getTableAlias();
