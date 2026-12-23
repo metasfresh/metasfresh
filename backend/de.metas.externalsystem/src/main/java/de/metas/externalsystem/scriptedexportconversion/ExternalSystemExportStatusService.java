@@ -350,6 +350,20 @@ public class ExternalSystemExportStatusService
 			@Nullable final AdIssueId adIssueId,
 			@Nullable final String message)
 	{
+		markError(pInstanceId, adIssueId, message, null);
+	}
+
+	/**
+	 * Like {@link #markError(PInstanceId, AdIssueId, String)}, and stores the HTTP status of the failed call.
+	 *
+	 * @param httpResponseCode the status the external system answered with; {@code null} if there was no answer
+	 */
+	public void markError(
+			@NonNull final PInstanceId pInstanceId,
+			@Nullable final AdIssueId adIssueId,
+			@Nullable final String message,
+			@Nullable final HttpStatus httpResponseCode)
+	{
 		final ScriptedExportConversionStatus existing = repo.getLatestByPInstanceId(pInstanceId).orElse(null);
 		if (existing == null)
 		{
@@ -366,7 +380,7 @@ public class ExternalSystemExportStatusService
 
 		repo.update(existing
 				.withStatus(ExternalSystemExportStatus.Error)
-				.withHttpResponseCode(null)
+				.withHttpResponseCode(httpResponseCode)
 				.withAdIssueId(resolvedAdIssueId)
 				.withStatusMessage(StringUtils.trunc(message, STATUS_MESSAGE_MAX_LENGTH)));
 	}
@@ -435,7 +449,7 @@ public class ExternalSystemExportStatusService
 
 		repo.update(existing
 				.withStatus(newStatus)
-				.withHttpResponseCode(httpResponseCode)
+				.withHttpResponseCode(null)
 				.withAdIssueId(adIssueId)
 				.withStatusMessage(message));
 	}

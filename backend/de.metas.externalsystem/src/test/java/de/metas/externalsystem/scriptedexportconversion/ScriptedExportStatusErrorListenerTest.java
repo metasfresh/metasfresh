@@ -22,10 +22,13 @@
 
 package de.metas.externalsystem.scriptedexportconversion;
 
+import com.google.common.base.Strings;
 import de.metas.error.AdIssueId;
 import de.metas.error.IErrorManager;
 import de.metas.error.IssueCreateRequest;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
+import de.metas.externalsystem.ExternalSystemInvocationError;
+import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.externalsystem.ExternalSystemExportStatus;
 import de.metas.externalsystem.model.I_ExternalSystem_Config_ScriptedExportConversion;
 import de.metas.process.PInstanceId;
@@ -41,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mockito;
+import org.springframework.http.HttpStatus;
 
 import java.util.Optional;
 
@@ -111,7 +115,7 @@ public class ScriptedExportStatusErrorListenerTest
 		assertThat(before).isPresent();
 		assertThat(before.get().getStatus()).isEqualTo(ExternalSystemExportStatus.Enqueued);
 
-		listener.onInvocationError(pInstanceId, ExternalSystemInvocationContext.UNKNOWN, "Something went wrong");
+		listener.onInvocationError(pInstanceId, ExternalSystemInvocationContext.UNKNOWN, ExternalSystemInvocationError.ofMessage("Something went wrong"));
 
 		final Optional<ScriptedExportConversionStatus> after = repo.getLatestByPInstanceId(pInstanceId);
 		assertThat(after).isPresent();
@@ -123,11 +127,55 @@ public class ScriptedExportStatusErrorListenerTest
 	}
 
 	/**
-	 * A failed HTTPS upload reports an envelope with the response body, up to 200,000 characters; {@code StatusMessage} holds 255 and the
-	 * {@code AD_Issue} summary 2000: the row is still written, with the texts cut to the columns.
+	 * A failed upload answered with an HTTP status: the row stores the readable message and the status code, as the success path stores its
+	 * code.
 	 */
 	@Test
-	void longEnvelopeTruncated()
+	void failedUpload_storesTheHttpStatusCode()
+	{
+		final PInstanceId pInstanceId = enqueuedRow(1003);
+
+		listener.onInvocationError(pInstanceId, ExternalSystemInvocationContext.UNKNOWN, ExternalSystemInvocationError.builder()
+				.message("HTTP 400: Invalid token")
+				.httpUploadFailure(HttpUploadFailure.builder().kind(HttpUploadFailure.Kind.HTTP_STATUS).httpStatus(400).responseBody("Invalid token").build())
+				.build());
+
+		final ScriptedExportConversionStatus after = repo.getLatestByPInstanceId(pInstanceId).get();
+		assertThat(after.getStatus()).isEqualTo(ExternalSystemExportStatus.Error);
+		assertThat(after.getStatusMessage()).isEqualTo("HTTP 400: Invalid token");
+		assertThat(after.getHttpResponseCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+	}
+
+	/** An upload without a response (timeout, transport failure) has no HTTP status code. */
+	@Test
+	void failedUploadWithoutResponse_storesNoHttpStatusCode()
+	{
+		final PInstanceId pInstanceId = enqueuedRow(1004);
+
+		listener.onInvocationError(pInstanceId, ExternalSystemInvocationContext.UNKNOWN, ExternalSystemInvocationError.builder()
+				.message("The upload got no response within the read timeout")
+				.httpUploadFailure(HttpUploadFailure.builder().kind(HttpUploadFailure.Kind.TIMEOUT).responseBody("").build())
+				.build());
+
+		final ScriptedExportConversionStatus after = repo.getLatestByPInstanceId(pInstanceId).get();
+		assertThat(after.getStatusMessage()).isEqualTo("The upload got no response within the read timeout");
+		assertThat(after.getHttpResponseCode()).isNull();
+	}
+
+	/** {@code StatusMessage} holds 255 characters: a longer message (e.g. a response body excerpt) is cut to the column. */
+	@Test
+	void longMessageTruncated()
+	{
+		final PInstanceId pInstanceId = enqueuedRow(1002);
+
+		listener.onInvocationError(pInstanceId, ExternalSystemInvocationContext.UNKNOWN, ExternalSystemInvocationError.ofMessage("HTTP 500: " + Strings.repeat("0123456789", 100)));
+
+		final ScriptedExportConversionStatus after = repo.getLatestByPInstanceId(pInstanceId).get();
+		assertThat(after.getStatus()).isEqualTo(ExternalSystemExportStatus.Error);
+		assertThat(after.getStatusMessage()).hasSize(255).startsWith("HTTP 500: 0123");
+	}
+
+	private PInstanceId enqueuedRow(final int pInstanceRepoId)
 	{
 		final I_M_InOut inout = InterfaceWrapperHelper.newInstance(I_M_InOut.class);
 		InterfaceWrapperHelper.saveRecord(inout);
@@ -135,23 +183,10 @@ public class ScriptedExportStatusErrorListenerTest
 		final I_ExternalSystem_Config_ScriptedExportConversion cfg = createConfig(getM_InOutTableId());
 		final ExternalSystemScriptedExportConversionConfigId configId =
 				ExternalSystemScriptedExportConversionConfigId.ofRepoId(cfg.getExternalSystem_Config_ScriptedExportConversion_ID());
-		final PInstanceId pInstanceId = PInstanceId.ofRepoId(1002);
+		final PInstanceId pInstanceId = PInstanceId.ofRepoId(pInstanceRepoId);
 		statusService.recordPending(configId, sourceRecord);
 		statusService.markEnqueued(configId, sourceRecord, pInstanceId);
-
-		final StringBuilder envelope = new StringBuilder("{\"ctUpload\":1,\"kind\":\"HTTP\",\"httpCode\":500,\"body\":\"");
-		for (int i = 0; i < 20_000; i++)
-		{
-			envelope.append("0123456789");
-		}
-		envelope.append("\"}");
-
-		listener.onInvocationError(pInstanceId, ExternalSystemInvocationContext.UNKNOWN, envelope.toString());
-
-		final ScriptedExportConversionStatus after = repo.getLatestByPInstanceId(pInstanceId).get();
-		assertThat(after.getStatus()).isEqualTo(ExternalSystemExportStatus.Error);
-		assertThat(after.getStatusMessage()).hasSize(255).startsWith("{\"ctUpload\":1");
-		Mockito.verify(errorManager).createIssue(Mockito.argThat((IssueCreateRequest request) -> request.getSummary().length() == 2000));
+		return pInstanceId;
 	}
 
 	// -----------------------------------------------------------------------
@@ -164,7 +199,7 @@ public class ScriptedExportStatusErrorListenerTest
 		assertThatCode(() -> listener.onInvocationError(
 				unknownPInstance,
 				ExternalSystemInvocationContext.UNKNOWN,
-				"Some error"))
+				ExternalSystemInvocationError.ofMessage("Some error")))
 				.doesNotThrowAnyException();
 	}
 

@@ -24,6 +24,8 @@ package de.metas.externalsystem.scriptedexportconversion;
 
 import de.metas.externalsystem.IExternalSystemInvocationErrorListener;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
+import de.metas.externalsystem.ExternalSystemInvocationError;
+import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.logging.LogManager;
 import de.metas.process.PInstanceId;
 import lombok.NonNull;
@@ -68,10 +70,14 @@ public class ScriptedExportStatusErrorListener implements IExternalSystemInvocat
 	public void onInvocationError(
 			@NonNull final PInstanceId pInstanceId,
 			@NonNull final ExternalSystemInvocationContext context,
-			@NonNull final String errorMessage)
+			@NonNull final ExternalSystemInvocationError error)
 	{
 		logger.debug("Handling invocation error for pInstanceId={}, context={}", pInstanceId, context);
-		// adIssueId=null: markError creates the AD_Issue via IErrorManager
-		exportStatusService.markError(pInstanceId, null, errorMessage);
+		// adIssueId=null: markError creates the AD_Issue via IErrorManager; a failed upload's HTTP status is stored like the success path's
+		exportStatusService.markError(
+				pInstanceId,
+				null,
+				error.getMessage(),
+				error.getHttpUploadFailure().flatMap(HttpUploadFailure::getKnownHttpStatus).orElse(null));
 	}
 }

@@ -23,6 +23,7 @@
 package de.metas.rest_api.v2.externlasystem;
 
 import com.google.common.annotations.VisibleForTesting;
+import de.metas.JsonObjectMapperHolder;
 import de.metas.RestUtils;
 import de.metas.common.externalsystem.JsonESRuntimeParameterUpsertRequest;
 import de.metas.common.externalsystem.JsonExternalSystemInfo;
@@ -31,6 +32,7 @@ import de.metas.common.externalsystem.JsonRuntimeParameterUpsertItem;
 import de.metas.common.externalsystem.status.JsonExternalStatusResponse;
 import de.metas.common.rest_api.common.JsonMetasfreshId;
 import de.metas.common.rest_api.v2.CreatePInstanceLogRequest;
+import de.metas.common.externalsystem.error.JsonHttpUploadFailure;
 import de.metas.common.rest_api.v2.JsonError;
 import de.metas.common.rest_api.v2.JsonErrorItem;
 import de.metas.common.rest_api.v2.JsonPInstanceLog;
@@ -47,6 +49,8 @@ import de.metas.externalsystem.ExternalSystemParentConfigId;
 import de.metas.externalsystem.ExternalSystemProcesses;
 import de.metas.externalsystem.ExternalSystemRepository;
 import de.metas.externalsystem.ExternalSystemType;
+import de.metas.externalsystem.ExternalSystemInvocationError;
+import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.externalsystem.IExternalSystemInvocationErrorListener;
 import de.metas.externalsystem.IExternalSystemInvocationSuccessListener;
 import de.metas.externalsystem.audit.CreateExportAuditRequest;
@@ -83,6 +87,7 @@ import org.springframework.util.StringUtils;
 import javax.annotation.Nullable;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -184,9 +189,8 @@ public class ExternalSystemService
 				.filter(error -> error.getErrorContext() != null)
 				.findFirst()
 				.ifPresent(error -> {
-					final String errorMessage = buildAggregatedErrorMessage(jsonError);
 					final ExternalSystemInvocationContext errorContext = ExternalSystemInvocationContext.ofCodeOrUnknown(error.getErrorContext());
-					notifyExternalSystemErrorListeners(pInstanceId, errorContext, errorMessage);
+					notifyExternalSystemErrorListeners(pInstanceId, errorContext, buildInvocationError(jsonError));
 				});
 
 		return JsonCreateIssueResponse.builder()
@@ -194,12 +198,33 @@ public class ExternalSystemService
 				.build();
 	}
 
-	private String buildAggregatedErrorMessage(@NonNull final JsonError jsonError)
+	/** @return the messages of all items, and the failure of an outbound HTTP upload that the first such item carries */
+	@NonNull
+	private static ExternalSystemInvocationError buildInvocationError(@NonNull final JsonError jsonError)
 	{
-		return jsonError.getErrors()
-				.stream()
-				.map(JsonErrorItem::getMessage)
-				.collect(Collectors.joining("; "));
+		return ExternalSystemInvocationError.builder()
+				.message(jsonError.getErrors()
+						.stream()
+						.map(JsonErrorItem::getMessage)
+						.collect(Collectors.joining("; ")))
+				.httpUploadFailure(jsonError.getErrors()
+						.stream()
+						.map(item -> JsonHttpUploadFailure.ofErrorItemOrNull(item, JsonObjectMapperHolder.sharedJsonObjectMapper()))
+						.filter(Objects::nonNull)
+						.findFirst()
+						.map(ExternalSystemService::toHttpUploadFailure)
+						.orElse(null))
+				.build();
+	}
+
+	@NonNull
+	private static HttpUploadFailure toHttpUploadFailure(@NonNull final JsonHttpUploadFailure json)
+	{
+		return HttpUploadFailure.builder()
+				.kind(HttpUploadFailure.Kind.valueOf(json.getKind().name()))
+				.httpStatus(json.getHttpStatus())
+				.responseBody(json.getResponseBody())
+				.build();
 	}
 
 	public void storeExternalPinstanceLog(@NonNull final CreatePInstanceLogRequest request, @NonNull final PInstanceId pInstanceId)
@@ -225,7 +250,7 @@ public class ExternalSystemService
 	private void notifyExternalSystemErrorListeners(
 			@NonNull final PInstanceId pInstanceId,
 			@NonNull final ExternalSystemInvocationContext errorContext,
-			@NonNull final String errorMessage)
+			@NonNull final ExternalSystemInvocationError error)
 	{
 		try
 		{
@@ -238,7 +263,7 @@ public class ExternalSystemService
 
 				try
 				{
-					listener.onInvocationError(pInstanceId, errorContext, errorMessage);
+					listener.onInvocationError(pInstanceId, errorContext, error);
 				}
 				catch (final Exception e)
 				{
