@@ -20,8 +20,7 @@ public class CTFinalSends
 	 */
 	public boolean exists(@NonNull final CTRun run)
 	{
-		return sendRepository.hasFinalSendPendingOrSucceeded(run.getRunDate(), run.getTourType())
-				|| sendRepository.hasFinalSendRejectedWithoutRetry(run.getRunDate(), run.getTourType())
+		return sendRepository.hasFinalSendThatEndsTheRun(run.getRunDate(), run.getTourType())
 				|| tourInstanceRepository.isFinallySent(run);
 	}
 }

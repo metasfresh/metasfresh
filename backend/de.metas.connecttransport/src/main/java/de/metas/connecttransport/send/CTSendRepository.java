@@ -192,29 +192,18 @@ public class CTSendRepository
 				.map(CTRun::ofSend);
 	}
 
-	/** Reads committed data (out of transaction). @return {@code true} if the run has a final send that is pending or succeeded */
-	public boolean hasFinalSendPendingOrSucceeded(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
-	{
-		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
-				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.SENT, CTSendStatus.RESULT_UNKNOWN, CTSendStatus.PENDING)
-				.create()
-				.anyMatch();
-	}
-
 	/**
-	 * Reads committed data (out of transaction). @return {@code true} if the run has a final send that Connect-Transport rejected for good (status
-	 * {@code R}, see {@link de.metas.connecttransport.send.upload.CTUploadOutcome.Kind#REJECTED_FINAL}); the final send is not retried automatically
+	 * Reads committed data (out of transaction). @return {@code true} if the run has a final send that ends it: pending, sent, result unknown, or
+	 * rejected for good (status {@code R}, see {@link de.metas.connecttransport.send.upload.CTUploadOutcome.Kind#REJECTED_FINAL}); an errored
+	 * final send ({@code E}) does not, it is retried
 	 */
-	public boolean hasFinalSendRejectedWithoutRetry(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
+	public boolean hasFinalSendThatEndsTheRun(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
 	{
 		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_RunDate, TimeUtil.asTimestamp(runDate))
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_TourType, tourType)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, true)
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.REJECTED)
+				.addInArrayFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.SENT, CTSendStatus.RESULT_UNKNOWN, CTSendStatus.PENDING, CTSendStatus.REJECTED)
 				.create()
 				.anyMatch();
 	}
