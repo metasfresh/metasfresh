@@ -38,6 +38,7 @@ import org.springframework.stereotype.Component;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Map;
 
 import javax.annotation.Nullable;
@@ -133,7 +134,7 @@ public class SftpDeliveryProcessor implements Processor
 	@NonNull
 	static Map<String, String> buildFilenameVariables(@NonNull final MsgFromMfContext context, @Nullable final Integer fanOutIndex)
 	{
-		final var variables = new java.util.HashMap<String, String>();
+		final var variables = new HashMap<String, String>();
 		if (!Check.isBlank(context.getOutboundDocumentNo()))
 		{
 			variables.put("documentno", context.getOutboundDocumentNo());

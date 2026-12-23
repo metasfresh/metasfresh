@@ -56,6 +56,7 @@ import org.apache.camel.LoggingLevel;
 import org.apache.camel.RuntimeCamelException;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.http.common.HttpMethods;
+import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
 import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.HttpEntity;
@@ -895,7 +896,7 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 	{
 		for (Throwable t = throwable; t != null; t = t.getCause() == t ? null : t.getCause())
 		{
-			if (t instanceof ConnectException || t instanceof org.apache.hc.client5.http.ConnectTimeoutException)
+			if (t instanceof ConnectException || t instanceof ConnectTimeoutException)
 			{
 				return false;
 			}

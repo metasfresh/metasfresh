@@ -1,8 +1,10 @@
 package de.metas.connecttransport.notify;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
 import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
@@ -28,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
@@ -173,9 +176,9 @@ public class CTNotifierTest
 	{
 		final I_CT_Send send = InterfaceWrapperHelper.newInstance(I_CT_Send.class);
 		send.setDocumentNo(documentNo);
-		send.setCT_RunDate(java.sql.Timestamp.valueOf("2026-12-07 00:00:00"));
-		send.setDeliveryDate(java.sql.Timestamp.valueOf("2026-12-08 00:00:00"));
-		send.setCT_TourType(de.metas.connecttransport.model.X_CT_Send.CT_TOURTYPE_Night);
+		send.setCT_RunDate(Timestamp.valueOf("2026-12-07 00:00:00"));
+		send.setDeliveryDate(Timestamp.valueOf("2026-12-08 00:00:00"));
+		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
 		InterfaceWrapperHelper.saveRecord(send);
 		return send;
 	}
@@ -192,7 +195,7 @@ public class CTNotifierTest
 	public void notifyUploadPartlyImported_namesTheFailingStops()
 	{
 		final String body = "{\"result\":[{\"order_key\":\"A_K1\",\"returncode\":1302,\"error\":\"Unknown\"}],\"reason\":\"Import failed\"}";
-		final CTUploadOutcome outcome = CTUploadOutcome.parse("{\"ctUpload\":1,\"kind\":\"HTTP\",\"httpCode\":500,\"body\":" + new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(body) + "}");
+		final CTUploadOutcome outcome = CTUploadOutcome.parse("{\"ctUpload\":1,\"kind\":\"HTTP\",\"httpCode\":500,\"body\":" + new ObjectMapper().valueToTree(body) + "}");
 
 		notifier.notifyUploadPartlyImported(sendWithDocumentNo("CT-1003"), outcome);
 

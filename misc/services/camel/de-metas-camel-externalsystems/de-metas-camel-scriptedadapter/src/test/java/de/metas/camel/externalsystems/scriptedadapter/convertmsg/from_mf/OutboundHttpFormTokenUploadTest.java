@@ -33,6 +33,7 @@ import de.metas.camel.externalsystems.scriptedadapter.oauth2.OAuth2TokenManager;
 import de.metas.common.externalsystem.JsonExternalSystemName;
 import de.metas.common.externalsystem.JsonExternalSystemRequest;
 import de.metas.common.rest_api.common.JsonMetasfreshId;
+import java.net.ServerSocket;
 import lombok.NonNull;
 import org.apache.camel.Exchange;
 import org.apache.camel.builder.AdviceWith;
@@ -53,6 +54,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
@@ -232,7 +234,7 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 	void connectionRefused_raisesTheEnvelopeWithKindTransport() throws Exception
 	{
 		final int closedPort;
-		try (final java.net.ServerSocket socket = new java.net.ServerSocket(0))
+		try (final ServerSocket socket = new ServerSocket(0))
 		{
 			closedPort = socket.getLocalPort();
 		}
@@ -330,7 +332,7 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 	{
 		String method;
 		String path;
-		Map<String, String> headers = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+		Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 		byte[] body;
 	}
 
