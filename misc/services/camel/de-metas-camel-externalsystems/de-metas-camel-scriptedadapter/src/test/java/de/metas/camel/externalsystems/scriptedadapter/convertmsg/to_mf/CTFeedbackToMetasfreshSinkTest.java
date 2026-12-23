@@ -25,9 +25,9 @@ package de.metas.camel.externalsystems.scriptedadapter.convertmsg.to_mf;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
+import de.metas.camel.externalsystems.common.ExternalSystemCamelConstants;
 import de.metas.camel.externalsystems.scriptedadapter.JavaScriptExecutorService;
 import de.metas.camel.externalsystems.scriptedadapter.JavaScriptRepo;
-import de.metas.camel.externalsystems.common.ExternalSystemCamelConstants;
 import org.apache.camel.CamelContext;
 import org.apache.camel.Exchange;
 import org.apache.camel.ProducerTemplate;
@@ -50,6 +50,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -71,7 +72,7 @@ class CTFeedbackToMetasfreshSinkTest
 	private HttpServer server;
 	private CamelContext camelContext;
 	private ProducerTemplate producerTemplate;
-	private final List<Call> calls = new java.util.concurrent.CopyOnWriteArrayList<>();
+	private final List<Call> calls = new CopyOnWriteArrayList<>();
 	private final Map<String, Integer> statusByPath = new ConcurrentHashMap<>();
 	private final Map<String, String> responseByPath = new ConcurrentHashMap<>();
 	private CTMetasfreshFeedbackClient client;
@@ -398,7 +399,7 @@ class CTFeedbackToMetasfreshSinkTest
 
 	private static CTFeedbackFile file(final String folder, final String name, final byte[] content, final Instant modified)
 	{
-		return new CTFeedbackFile(folder, name, content, modified);
+		return CTFeedbackFile.of(CTFeedbackFolder.valueOf(folder), name, content, modified);
 	}
 
 	private byte[] fixture(final String relativePath) throws IOException

@@ -92,13 +92,13 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 	{
 		switch (file.getFolder())
 		{
-			case "CSV":
+			case CSV:
 				acceptCsv(file);
 				break;
-			case "PDF":
+			case PDF:
 				client.postPod(file.getName(), file.getContent());
 				break;
-			case "ZIP":
+			case ZIP:
 				// archived by the poller, nothing to import
 				break;
 			default:
@@ -116,7 +116,7 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 		catch (final RuntimeException e)
 		{
 			reportImportErrorOnce(file, e);
-			throw new CTFeedbackImportFailedException("Cannot import " + identityOf(file) + ": " + CTFeedbackErrorText.of(e), e);
+			throw new CTFeedbackImportFailedException("Cannot import " + file.getKey() + ": " + CTFeedbackErrorText.of(e), e);
 		}
 
 		if (eventsJson != null)
@@ -148,7 +148,7 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 
 	private void reportImportErrorOnce(final CTFeedbackFile file, final RuntimeException cause)
 	{
-		final String identity = identityOf(file);
+		final String identity = file.getKey().getAsString();
 		if (notifiedFiles.contains(identity))
 		{
 			return;
@@ -178,7 +178,7 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 		catch (final IOException e)
 		{
 			// worst case: one more notice per failing file
-			log.warn("Cannot read {}: {}", notifiedFilesFile, e.toString());
+			log.warn("Cannot read {}", notifiedFilesFile, e);
 		}
 	}
 
@@ -191,13 +191,9 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 		}
 		catch (final IOException e)
 		{
-			log.warn("Cannot record the notified file in {}: {}", notifiedFilesFile, e.toString());
+			log.warn("Cannot record the notified file in {}", notifiedFilesFile, e);
 		}
 	}
 
-	private static String identityOf(final CTFeedbackFile file)
-	{
-		return file.getFolder() + "/" + file.getName() + "@" + file.getModified().getEpochSecond() + "-" + file.getContent().length;
-	}
 
 }

@@ -41,6 +41,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -66,7 +67,7 @@ public class EmbeddedSftpServer implements Closeable
 	private final List<Path> openedDirectories = new CopyOnWriteArrayList<>();
 	private final List<Path> openedFiles = new CopyOnWriteArrayList<>();
 	private volatile boolean failingRemovals;
-	private final java.util.concurrent.CountDownLatch releaseReads = new java.util.concurrent.CountDownLatch(1);
+	private final CountDownLatch releaseReads = new CountDownLatch(1);
 	private volatile boolean stallingReads;
 
 	public EmbeddedSftpServer(final Path rootDir, final String username, final String password) throws IOException

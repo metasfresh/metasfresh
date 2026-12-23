@@ -28,6 +28,7 @@ import com.jcraft.jsch.JSchException;
 import com.jcraft.jsch.Session;
 import com.jcraft.jsch.SftpException;
 import lombok.NonNull;
+import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.annotation.Nullable;
@@ -43,6 +44,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -63,7 +65,6 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public class CTFeedbackPoller
 {
-	static final List<String> FOLDERS = List.of("CSV", "PDF", "ZIP");
 	static final Duration ZIP_MIN_AGE = Duration.ofSeconds(60);
 	/** The wait after the first failed attempt; it doubles with every further one up to {@link #MAX_RETRY_WAIT}. */
 	static final Duration FIRST_RETRY_WAIT = Duration.ofMinutes(1);
@@ -152,7 +153,7 @@ public class CTFeedbackPoller
 			channel.connect(config.getTimeoutMs());
 
 			final Set<String> listedKeys = new HashSet<>();
-			for (final String folder : FOLDERS)
+			for (final CTFeedbackFolder folder : CTFeedbackFolder.values())
 			{
 				pollFolder(channel, folder, listedKeys);
 			}
@@ -197,7 +198,7 @@ public class CTFeedbackPoller
 	}
 
 	@SuppressWarnings("unchecked")
-	private void pollFolder(final ChannelSftp channel, final String folder, final Set<String> listedKeys) throws SftpException
+	private void pollFolder(final ChannelSftp channel, final CTFeedbackFolder folder, final Set<String> listedKeys) throws SftpException
 	{
 		final String remoteDir = config.getRemoteBaseDir().replaceAll("/+$", "") + "/" + folder;
 		final List<ChannelSftp.LsEntry> entries;
@@ -220,8 +221,8 @@ public class CTFeedbackPoller
 			{
 				continue;
 			}
-			final Instant modified = Instant.ofEpochSecond(entry.getAttrs().getMTime());
-			final String key = folder + "/" + entry.getFilename() + "@" + modified.getEpochSecond() + "-" + entry.getAttrs().getSize();
+			final CTFeedbackFileKey fileKey = new CTFeedbackFileKey(folder, entry.getFilename(), Instant.ofEpochSecond(entry.getAttrs().getMTime()), entry.getAttrs().getSize());
+			final String key = fileKey.getAsString();
 			listedKeys.add(key);
 			if (pendingDeleteKeys.contains(key))
 			{
@@ -233,18 +234,18 @@ public class CTFeedbackPoller
 				continue;
 			}
 			final Retry retry = retries.get(key);
-			if (retry != null && clock.instant().isBefore(retry.dueAt))
+			if (retry != null && clock.instant().isBefore(retry.getDueAt()))
 			{
 				continue;
 			}
-			if ("ZIP".equals(folder) && Duration.between(modified, clock.instant()).compareTo(ZIP_MIN_AGE) < 0)
+			if (folder == CTFeedbackFolder.ZIP && Duration.between(fileKey.getModified(), clock.instant()).compareTo(ZIP_MIN_AGE) < 0)
 			{
 				continue;
 			}
 
 			try
 			{
-				handleFile(channel, remoteDir, folder, entry.getFilename(), modified, entry.getAttrs().getSize(), key);
+				handleFile(channel, remoteDir, fileKey);
 				reportedFileKeys.remove(key);
 			}
 			catch (final RuntimeException | SftpException e)
@@ -255,36 +256,32 @@ public class CTFeedbackPoller
 				{
 					log.warn("Could not process {}; it stays on the server and is retried at the next poll", key, e);
 				}
-				else if (failedRetry.failures == 1)
+				else if (failedRetry.getFailures() == 1)
 				{
-					log.warn("Could not process {}; it stays on the server and is retried at {}", key, failedRetry.dueAt, e);
+					log.warn("Could not process {}; it stays on the server and is retried at {}", key, failedRetry.getDueAt(), e);
 				}
 				else
 				{
 					// the same file fails again and again: no stack trace each time
-					log.warn("Could not process {} ({} failures in a row); it stays on the server and is retried at {}: {}", key, failedRetry.failures, failedRetry.dueAt, e.toString());
+					log.warn("Could not process {} ({} failures in a row); it stays on the server and is retried at {}: {}", key, failedRetry.getFailures(), failedRetry.getDueAt(), e.toString());
 				}
 			}
 		}
 	}
 
-	private void handleFile(final ChannelSftp channel, final String remoteDir, final String folder, final String name, final Instant modified, final long listedSize, final String key)
-			throws SftpException
+	private void handleFile(final ChannelSftp channel, final String remoteDir, final CTFeedbackFileKey fileKey) throws SftpException
 	{
-		final byte[] content = download(channel, remoteDir + "/" + name);
-		if (content.length != listedSize)
-		{
-			// the server copy may be the only one: never archive/delete after a short read
-			throw new IllegalStateException("Downloaded " + content.length + " bytes of " + key + " but the server lists " + listedSize);
-		}
-		final CTFeedbackFile file = new CTFeedbackFile(folder, name, content, modified);
+		final String remotePath = remoteDir + "/" + fileKey.getName();
+		// the server copy may be the only one: a short read fails here, before anything is archived or deleted
+		final CTFeedbackFile file = new CTFeedbackFile(fileKey, download(channel, remotePath));
+		final String key = fileKey.getAsString();
 
 		if (backend.getVerdict(file) == CTFeedbackVerdict.OWN)
 		{
-			archive(file, key);
+			archive(file);
 			acceptBySink(file, key);
 			markPendingDelete(key);
-			deleteOnServer(channel, remoteDir + "/" + name, key);
+			deleteOnServer(channel, remotePath, key);
 		}
 		else
 		{
@@ -354,17 +351,30 @@ public class CTFeedbackPoller
 		return out.toByteArray();
 	}
 
-	private void archive(final CTFeedbackFile file, final String key)
+	/**
+	 * Keeps a byte-identical copy of an own file, named by its key. A retried file (the sink failed before) finds its copy already there and
+	 * is not archived a second time.
+	 */
+	private void archive(final CTFeedbackFile file)
+	{
+		final Path directory = config.getArchiveDir().resolve(file.getFolder().name());
+		final String fileName = file.getKey().getArchiveFileName();
+		if (isArchivedAlready(directory.resolve(fileName), file.getContent()))
+		{
+			return;
+		}
+		ScriptedImportConversionLocalArchiver.archive(directory.toString(), fileName, file.getContent());
+	}
+
+	private static boolean isArchivedAlready(final Path archived, final byte[] content)
 	{
 		try
 		{
-			final Path target = config.getArchiveDir().resolve(file.getFolder());
-			Files.createDirectories(target);
-			Files.write(target.resolve(key.substring(file.getFolder().length() + 1)), file.getContent());
+			return Files.isRegularFile(archived) && Arrays.equals(Files.readAllBytes(archived), content);
 		}
 		catch (final IOException e)
 		{
-			throw new UncheckedIOException("Cannot archive " + key, e);
+			throw new UncheckedIOException("Cannot read the archived copy " + archived, e);
 		}
 	}
 
@@ -444,18 +454,13 @@ public class CTFeedbackPoller
 		}
 	}
 
-	private static final class Retry
+	@Value
+	private static class Retry
 	{
-		final int failures;
-		final Instant dueAt;
+		int failures;
+		@NonNull Instant dueAt;
 
-		private Retry(final int failures, final Instant dueAt)
-		{
-			this.failures = failures;
-			this.dueAt = dueAt;
-		}
-
-		static Retry after(final Retry previous, final Instant now)
+		static Retry after(@Nullable final Retry previous, @NonNull final Instant now)
 		{
 			final int failures = previous == null ? 1 : previous.failures + 1;
 			Duration wait = FIRST_RETRY_WAIT;

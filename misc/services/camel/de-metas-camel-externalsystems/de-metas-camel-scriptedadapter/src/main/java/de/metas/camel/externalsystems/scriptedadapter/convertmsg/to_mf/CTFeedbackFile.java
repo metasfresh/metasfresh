@@ -23,15 +23,43 @@
 package de.metas.camel.externalsystems.scriptedadapter.convertmsg.to_mf;
 
 import lombok.NonNull;
+import lombok.ToString;
 import lombok.Value;
 
 import java.time.Instant;
 
+/** A downloaded feedback file. */
 @Value
 public class CTFeedbackFile
 {
-	@NonNull String folder;
-	@NonNull String name;
-	@NonNull byte[] content;
-	@NonNull Instant modified;
+	@NonNull CTFeedbackFileKey key;
+	@NonNull @ToString.Exclude byte[] content;
+
+	/** @throws IllegalArgumentException if the content does not have the listed size (a short read must never be archived or deleted) */
+	public CTFeedbackFile(@NonNull final CTFeedbackFileKey key, @NonNull final byte[] content)
+	{
+		if (content.length != key.getSize())
+		{
+			throw new IllegalArgumentException("Downloaded " + content.length + " bytes of " + key + " but the server lists " + key.getSize());
+		}
+		this.key = key;
+		this.content = content;
+	}
+
+	public static CTFeedbackFile of(@NonNull final CTFeedbackFolder folder, @NonNull final String name, @NonNull final byte[] content, @NonNull final Instant modified)
+	{
+		return new CTFeedbackFile(new CTFeedbackFileKey(folder, name, modified, content.length), content);
+	}
+
+	@NonNull
+	public CTFeedbackFolder getFolder()
+	{
+		return key.getFolder();
+	}
+
+	@NonNull
+	public String getName()
+	{
+		return key.getName();
+	}
 }

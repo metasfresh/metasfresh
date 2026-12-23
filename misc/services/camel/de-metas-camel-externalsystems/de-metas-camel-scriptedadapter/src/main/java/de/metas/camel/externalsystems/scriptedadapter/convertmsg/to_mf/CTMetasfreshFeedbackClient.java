@@ -100,7 +100,7 @@ public class CTMetasfreshFeedbackClient implements CTFeedbackBackend
 	@NonNull
 	public CTFeedbackVerdict getVerdict(@NonNull final CTFeedbackFile file)
 	{
-		final JsonCTFileVerdictRequest request = new JsonCTFileVerdictRequest(file.getFolder(), file.getName(), file.getContent());
+		final JsonCTFileVerdictRequest request = new JsonCTFileVerdictRequest(file.getFolder().name(), file.getName(), file.getContent());
 		final JsonCTFileVerdictResponse response = convert(readAnswer(send(HttpMethods.POST, "/fileVerdict", request)), JsonCTFileVerdictResponse.class);
 		// anything but a clear answer must never lead to a delete on the server
 		return CTFeedbackVerdict.valueOf(response.getVerdict());

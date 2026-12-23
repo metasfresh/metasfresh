@@ -44,6 +44,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -280,7 +281,7 @@ class ConnectTransportFeedbackPollingRouteBuilderTest extends CamelTestSupport
 				.build();
 	}
 
-	private void placeOwnCsv() throws IOException, java.net.URISyntaxException
+	private void placeOwnCsv() throws IOException, URISyntaxException
 	{
 		final Path fixtures = Paths.get(getClass().getResource("/connecttransport/ct19/README.md").toURI()).getParent();
 		Files.copy(fixtures.resolve("CSV").resolve(OWN_CSV), remoteOwnCsv());
