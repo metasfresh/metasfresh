@@ -68,15 +68,16 @@ public class CTSendErrorListenerTest
 		assertThat(send.getErrorMsg()).isEqualTo("HTTP 503: Service unavailable");
 		assertThat(tourInstanceOf(send).getCT_FinalSentAt()).as("not locked").isNull();
 		assertThat(finalSends.exists(RUN)).as("the existing retry applies").isFalse();
-		Mockito.verify(notifier, Mockito.times(1)).notifyUploadRejected(Mockito.any(), Mockito.any());
+		Mockito.verify(notifier, Mockito.times(1)).notifyUploadRejectedRetried(Mockito.any(), Mockito.any());
+		Mockito.verify(notifier, Mockito.never()).notifyUploadRejected(Mockito.any(), Mockito.any());
 	}
 
 	/**
-	 * A 5xx rejection is retried at every tick (a new send each time) until the deadline; the dispatcher is told about that failure once, not at every
-	 * tick. A different failure of the same run is a new notice.
+	 * A 5xx rejection is retried at every tick (a new send each time) until the deadline: each retry's rejection goes to the notice of a retried
+	 * rejection, which tells the dispatcher once per run and HTTP status in its window ({@code CTNotifierTest}); never the notice of a final rejection.
 	 */
 	@Test
-	public void rejected5xx_retriedAtEveryTick_notifiesOncePerFailure()
+	public void rejected5xx_retriedAtEveryTick_goesToTheRetriedRejectionNotice()
 	{
 		final I_CT_Send first = newSend(555, X_CT_Send.CT_SENDSTATUS_P, true);
 		final I_CT_Send retry = newSendOfRun(556, first);
@@ -85,13 +86,14 @@ public class CTSendErrorListenerTest
 		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(500, "{\"reason\":\"Error: Invalid Record Length\"}"));
 		listener.onInvocationError(PInstanceId.ofRepoId(556), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(500, "{\"reason\":\"Error: Invalid Record Length\"}"));
 
-		Mockito.verify(notifier, Mockito.times(1)).notifyUploadRejected(Mockito.any(), Mockito.any());
+		Mockito.verify(notifier, Mockito.times(2)).notifyUploadRejectedRetried(Mockito.any(), Mockito.any());
 		InterfaceWrapperHelper.refresh(retry);
 		assertThat(retry.getCT_SendStatus()).as("still marked failed, and retried").isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
 
 		listener.onInvocationError(PInstanceId.ofRepoId(557), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(500, "{\"reason\":\"Another failure\"}"));
 
-		Mockito.verify(notifier, Mockito.times(2)).notifyUploadRejected(Mockito.any(), Mockito.any());
+		Mockito.verify(notifier, Mockito.times(3)).notifyUploadRejectedRetried(Mockito.any(), Mockito.any());
+		Mockito.verify(notifier, Mockito.never()).notifyUploadRejected(Mockito.any(), Mockito.any());
 		InterfaceWrapperHelper.refresh(secondRetry);
 		assertThat(secondRetry.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
 	}

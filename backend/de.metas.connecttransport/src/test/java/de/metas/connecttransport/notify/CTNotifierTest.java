@@ -208,6 +208,29 @@ public class CTNotifierTest
 		assertOneIssueAndNotificationToEveryRoleUser("CT-1003", CTNotifier.MSG_UploadPartlyImported, "CT-1003", "K1 (1302): Unknown");
 	}
 
+	/**
+	 * A rejection that is retried (5xx, 408, 429) repeats at every tick, each time with a new send: the dispatcher hears of it once per run and
+	 * HTTP status in the notification window (the answer body, e.g. an error page with a request id, does not matter); an AD_Issue every time.
+	 */
+	@Test
+	public void notifyUploadRejectedRetried_oncePerRunAndHttpStatusInTheWindow()
+	{
+		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-2001"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 1\"}")));
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T10:05:00+01:00"));
+		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-2002"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 2\"}")));
+
+		assertThat(issueCount()).isEqualTo(2);
+		assertThat(sentNotifications()).as("one notice, to both role users").hasSize(2);
+
+		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-2003"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+		assertThat(sentNotifications()).as("another HTTP status is another failure").hasSize(4);
+
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T11:01:00+01:00"));
+		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-2004"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 3\"}")));
+		assertThat(sentNotifications()).as("after the window").hasSize(6);
+		assertThat(sentNotifications().get(0).getContentADMessage()).isEqualTo(CTNotifier.MSG_UploadRejected);
+	}
+
 	/** A response body can be a whole page: the AD_Issue summary stays within its column (2000). */
 	@Test
 	public void notifyUploadRejected_withAHugeReason_isCutToTheIssueColumn()

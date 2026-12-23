@@ -455,7 +455,7 @@ public class CTSendService
 				// nothing imported, and a retry can help: failed, retried at every tick; the dispatcher is told about a failure that repeats once, not at every retry
 				markFile(sendOfFile, rejection(outcome)
 						.status(CTSendStatus.ERROR)
-						.notice(marked -> notifyRejectedUnlessRepeated(marked.get(0), sendOfFile, outcome))
+						.notice(marked -> notifier.notifyUploadRejectedRetried(marked.get(0), outcome))
 						.build());
 				return;
 			default:
@@ -473,14 +473,6 @@ public class CTSendService
 	public void markFileError(@NonNull final I_CT_Send sendOfFile, @NonNull final String errorMessage)
 	{
 		markFileError(sendOfFile, ExternalSystemInvocationError.ofMessage(errorMessage));
-	}
-
-	private void notifyRejectedUnlessRepeated(@NonNull final I_CT_Send markedSend, @NonNull final I_CT_Send sendOfFile, @NonNull final CTUploadOutcome outcome)
-	{
-		if (!sendRepository.hasEarlierFailedSendWithMessage(sendOfFile, outcome.toStoredMessage()))
-		{
-			notifier.notifyUploadRejected(markedSend, outcome);
-		}
 	}
 
 	private static FileResult.FileResultBuilder rejection(@NonNull final CTUploadOutcome outcome)
