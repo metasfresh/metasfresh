@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_C_InvoiceLine extends org.compiere.model.PO implements I_C_InvoiceLine, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1018604301L;
+	private static final long serialVersionUID = 1930375111L;
 
     /** Standard Constructor */
     public X_C_InvoiceLine (final Properties ctx, final int C_InvoiceLine_ID, @Nullable final String trxName)
@@ -567,6 +567,32 @@ public class X_C_InvoiceLine extends org.compiere.model.PO implements I_C_Invoic
 	public java.lang.String getExternalIds() 
 	{
 		return get_ValueAsString(COLUMNNAME_ExternalIds);
+	}
+
+	@Override
+	public void setGroupCompensationBaseAmt (final @Nullable BigDecimal GroupCompensationBaseAmt)
+	{
+		set_ValueNoCheck (COLUMNNAME_GroupCompensationBaseAmt, GroupCompensationBaseAmt);
+	}
+
+	@Override
+	public BigDecimal getGroupCompensationBaseAmt() 
+	{
+		final BigDecimal bd = get_ValueAsBigDecimal(COLUMNNAME_GroupCompensationBaseAmt);
+		return bd != null ? bd : BigDecimal.ZERO;
+	}
+
+	@Override
+	public void setGroupCompensationPercentage (final @Nullable BigDecimal GroupCompensationPercentage)
+	{
+		set_ValueNoCheck (COLUMNNAME_GroupCompensationPercentage, GroupCompensationPercentage);
+	}
+
+	@Override
+	public BigDecimal getGroupCompensationPercentage() 
+	{
+		final BigDecimal bd = get_ValueAsBigDecimal(COLUMNNAME_GroupCompensationPercentage);
+		return bd != null ? bd : BigDecimal.ZERO;
 	}
 
 	@Override

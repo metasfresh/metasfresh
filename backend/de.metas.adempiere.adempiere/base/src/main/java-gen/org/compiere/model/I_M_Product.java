@@ -73,6 +73,29 @@ public interface I_M_Product
 	String COLUMNNAME_AD_Org_ID = "AD_Org_ID";
 
 	/**
+	 * Set EDI service code (UN/EDIFACT 7161).
+	 * Code that marks this product's allowance or charge as a header allowance / charge in the EDI invoice export (INVOIC). Empty = no code.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setAllowanceChargeServiceCode (@Nullable java.lang.String AllowanceChargeServiceCode);
+
+	/**
+	 * Get EDI service code (UN/EDIFACT 7161).
+	 * Code that marks this product's allowance or charge as a header allowance / charge in the EDI invoice export (INVOIC). Empty = no code.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getAllowanceChargeServiceCode();
+
+	ModelColumn<I_M_Product, Object> COLUMN_AllowanceChargeServiceCode = new ModelColumn<>(I_M_Product.class, "AllowanceChargeServiceCode", null);
+	String COLUMNNAME_AllowanceChargeServiceCode = "AllowanceChargeServiceCode";
+
+	/**
 	 * Set Alternative Products.
 	 *
 	 * <br>Type: Text
@@ -445,6 +468,7 @@ public interface I_M_Product
 
 	/**
 	 * Set Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -454,6 +478,7 @@ public interface I_M_Product
 
 	/**
 	 * Get Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: false
@@ -2020,6 +2045,7 @@ public interface I_M_Product
 
 	/**
 	 * Set Name.
+	 * Alphanumeric identifier of the entity.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: true
@@ -2029,6 +2055,7 @@ public interface I_M_Product
 
 	/**
 	 * Get Name.
+	 * Alphanumeric identifier of the entity.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: true

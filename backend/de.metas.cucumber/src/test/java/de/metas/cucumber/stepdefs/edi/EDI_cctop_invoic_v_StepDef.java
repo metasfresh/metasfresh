@@ -22,6 +22,7 @@
 
 package de.metas.cucumber.stepdefs.edi;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.ImmutableList;
 import de.metas.JsonObjectMapperHolder;
@@ -80,6 +81,18 @@ public class EDI_cctop_invoic_v_StepDef
 {
 	private static final String COLUMNNAME_EDIErrorMsg_AD_Message = "EDIErrorMsg.AD_Message";
 	private static final List<String> SYSTEM_LANGUAGES = ImmutableList.of("de_DE", "de_CH", "en_US");
+	private static final BigDecimal ALLOWANCE_CHARGE_AMT_TOLERANCE = new BigDecimal("0.01");
+	private static final List<String> ALLOWANCE_CHARGE_ENTRY_KEYS = ImmutableList.of(
+			"AllowanceCharge_Type",
+			"AllowanceCharge_ServiceCode",
+			"AllowanceCharge_Percent",
+			"AllowanceCharge_BaseAmt",
+			"Invoice_Line",
+			"Product_Supplier_ProductNo",
+			"Product_Name",
+			"Tax_Percent",
+			"Tax_Amount",
+			"AllowanceCharge_Amt");
 	private static final String TAGNAME_GTIN = "GTIN";
 	private static final String TAGNAME_CONTACT = "Contact";
 	private static final String TAGNAME_EANCOM_LOCATIONTYPE = "eancom_locationtype";
@@ -140,20 +153,149 @@ public class EDI_cctop_invoic_v_StepDef
 	@And("the INVOIC JSON response lists its Lines in this Invoice_Line order:")
 	public void validate_INVOIC_JSON_lines_order(@NonNull final DataTable dataTable) throws IOException
 	{
-		final JsonNode invoices = JsonObjectMapperHolder.sharedJsonObjectMapper()
-				.readTree(testContext.getApiResponseBodyAsString())
-				.get("metasfresh_INVOIC");
-		assertThat(invoices).as("metasfresh_INVOIC").isNotNull();
-		assertThat(invoices.size()).as("number of invoices in metasfresh_INVOIC").isEqualTo(1);
-
 		final List<Integer> actualLineNos = new ArrayList<>();
-		invoices.get(0).get("Lines").forEach(line -> actualLineNos.add(line.get("Invoice_Line").asInt()));
+		getSingleInvoicJsonInvoice().get("Lines").forEach(line -> actualLineNos.add(line.get("Invoice_Line").asInt()));
 
 		final List<Integer> expectedLineNos = DataTableRows.of(dataTable).stream()
 				.map(row -> row.getAsInt("Invoice_Line"))
 				.collect(ImmutableList.toImmutableList());
 
 		assertThat(actualLineNos).as("Invoice_Line of the INVOIC JSON Lines, in array order").containsExactlyElementsOf(expectedLineNos);
+	}
+
+	/**
+	 * Asserts that no element of the {@code Lines} of the single invoice in the last INVOIC JSON export response has the given field.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends TestContext (the response of the INVOIC JSON export request)
+	 * @cucumber.example
+	 * <pre>
+	 * And no Lines entry of the INVOIC JSON response has the key "Discount_Amt"
+	 * </pre>
+	 */
+	@And("no Lines entry of the INVOIC JSON response has the key {string}")
+	public void validate_INVOIC_JSON_lines_have_no_key(@NonNull final String key) throws IOException
+	{
+		for (final JsonNode line : getNonEmptyLines(getSingleInvoicJsonInvoice()))
+		{
+			assertThat(line.has(key)).as("Lines entry has the key %s: %s", key, line).isFalse();
+		}
+	}
+
+	/**
+	 * Asserts for every {@code AllowancesAndCharges} entry of the single invoice in the last INVOIC JSON export response:
+	 * {@code AllowanceCharge_Percent} and {@code AllowanceCharge_BaseAmt} are both JSON null, or both numbers with
+	 * {@code | |AllowanceCharge_Amt| - Percent * BaseAmt / 100 | <= 0.01}.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends TestContext (the response of the INVOIC JSON export request)
+	 * @cucumber.example
+	 * <pre>
+	 * And every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule
+	 * </pre>
+	 */
+	@And("every AllowancesAndCharges entry of the INVOIC JSON response satisfies the percentage and base rule")
+	public void validate_INVOIC_JSON_allowances_percentage_and_base() throws IOException
+	{
+		for (final JsonNode entry : getAllowancesAndCharges(getSingleInvoicJsonInvoice()))
+		{
+			final JsonNode percent = entry.get("AllowanceCharge_Percent");
+			final JsonNode baseAmt = entry.get("AllowanceCharge_BaseAmt");
+			assertThat(percent).as("AllowanceCharge_Percent of %s", entry).isNotNull();
+			assertThat(baseAmt).as("AllowanceCharge_BaseAmt of %s", entry).isNotNull();
+
+			if (percent.isNull() && baseAmt.isNull())
+			{
+				continue;
+			}
+
+			assertThat(percent.isNumber() && baseAmt.isNumber()).as("Percent and BaseAmt both null or both numbers: %s", entry).isTrue();
+
+			final JsonNode amt = entry.get("AllowanceCharge_Amt");
+			assertThat(amt != null && amt.isNumber()).as("AllowanceCharge_Amt is a number: %s", entry).isTrue();
+
+			final BigDecimal computedAmt = percent.decimalValue().multiply(baseAmt.decimalValue()).movePointLeft(2);
+			assertThat(amt.decimalValue().abs().subtract(computedAmt).abs())
+					.as("| |AllowanceCharge_Amt| - Percent * BaseAmt / 100 | of %s", entry)
+					.isLessThanOrEqualTo(ALLOWANCE_CHARGE_AMT_TOLERANCE);
+		}
+	}
+
+	/**
+	 * Asserts the field names of the single invoice in the last INVOIC JSON export response:
+	 * {@code Lines} is a non-empty array and every element has {@code Line_Type}, {@code PricePerUnit_BeforeDiscount} and {@code Discount_Percent} (any value),
+	 * {@code AllowancesAndCharges} is an array, and each of its elements has exactly the allowance / charge entry keys,
+	 * and {@code Sums} is a non-empty array and every element has {@code TotalLinesAmt} and {@code TotalAllowancesChargesAmt}.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends TestContext (the response of the INVOIC JSON export request)
+	 * @cucumber.example
+	 * <pre>
+	 * And every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys
+	 * </pre>
+	 */
+	@And("every Lines and AllowancesAndCharges entry of the INVOIC JSON response has its keys")
+	public void validate_INVOIC_JSON_keys() throws IOException
+	{
+		final JsonNode invoice = getSingleInvoicJsonInvoice();
+
+		for (final JsonNode line : getNonEmptyLines(invoice))
+		{
+			assertThat(ImmutableList.copyOf(line.fieldNames())).as("keys of Lines entry %s", line)
+					.contains("Line_Type", "PricePerUnit_BeforeDiscount", "Discount_Percent");
+		}
+
+		for (final JsonNode entry : getAllowancesAndCharges(invoice))
+		{
+			assertThat(ImmutableList.copyOf(entry.fieldNames())).as("keys of AllowancesAndCharges entry %s", entry)
+					.containsExactlyInAnyOrderElementsOf(ALLOWANCE_CHARGE_ENTRY_KEYS);
+		}
+
+		for (final JsonNode sum : getSums(invoice))
+		{
+			assertThat(ImmutableList.copyOf(sum.fieldNames())).as("keys of Sums entry %s", sum)
+					.contains("TotalLinesAmt", "TotalAllowancesChargesAmt");
+		}
+	}
+
+	/** Reads decimals as {@link BigDecimal}, so that amounts are not rounded to doubles. */
+	@NonNull
+	private JsonNode getSingleInvoicJsonInvoice() throws IOException
+	{
+		final JsonNode invoices = JsonObjectMapperHolder.sharedJsonObjectMapper()
+				.reader()
+				.with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+				.readTree(testContext.getApiResponseBodyAsString())
+				.get("metasfresh_INVOIC");
+		assertThat(invoices).as("metasfresh_INVOIC").isNotNull();
+		assertThat(invoices.size()).as("number of invoices in metasfresh_INVOIC").isEqualTo(1);
+		return invoices.get(0);
+	}
+
+	/** Non-empty, so that a per-line assertion cannot pass without checking anything. */
+	@NonNull
+	private static JsonNode getNonEmptyLines(@NonNull final JsonNode invoice)
+	{
+		final JsonNode lines = invoice.get("Lines");
+		assertThat(lines != null && lines.isArray() && lines.size() > 0).as("Lines is a non-empty array: %s", invoice).isTrue();
+		return lines;
+	}
+
+	/** Non-empty, so that a per-rate assertion cannot pass without checking anything. */
+	@NonNull
+	private static JsonNode getSums(@NonNull final JsonNode invoice)
+	{
+		final JsonNode sums = invoice.get("Sums");
+		assertThat(sums != null && sums.isArray() && sums.size() > 0).as("Sums is a non-empty array: %s", invoice).isTrue();
+		return sums;
+	}
+
+	@NonNull
+	private static JsonNode getAllowancesAndCharges(@NonNull final JsonNode invoice)
+	{
+		final JsonNode entries = invoice.get("AllowancesAndCharges");
+		assertThat(entries != null && entries.isArray()).as("AllowancesAndCharges is an array: %s", invoice).isTrue();
+		return entries;
 	}
 
 	/**

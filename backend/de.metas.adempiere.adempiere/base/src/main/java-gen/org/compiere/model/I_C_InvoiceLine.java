@@ -684,6 +684,7 @@ public interface I_C_InvoiceLine
 
 	/**
 	 * Set Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: Text
 	 * <br>Mandatory: false
@@ -693,6 +694,7 @@ public interface I_C_InvoiceLine
 
 	/**
 	 * Get Description.
+	 * Optional short description of the record.
 	 *
 	 * <br>Type: Text
 	 * <br>Mandatory: false
@@ -731,6 +733,50 @@ public interface I_C_InvoiceLine
 
 	ModelColumn<I_C_InvoiceLine, Object> COLUMN_ExternalIds = new ModelColumn<>(I_C_InvoiceLine.class, "ExternalIds", null);
 	String COLUMNNAME_ExternalIds = "ExternalIds";
+
+	/**
+	 * Set Compensation base amount.
+	 * Base amount for calculating percentage group compensation
+	 *
+	 * <br>Type: Amount
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setGroupCompensationBaseAmt (@Nullable BigDecimal GroupCompensationBaseAmt);
+
+	/**
+	 * Get Compensation base amount.
+	 * Base amount for calculating percentage group compensation
+	 *
+	 * <br>Type: Amount
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	BigDecimal getGroupCompensationBaseAmt();
+
+	ModelColumn<I_C_InvoiceLine, Object> COLUMN_GroupCompensationBaseAmt = new ModelColumn<>(I_C_InvoiceLine.class, "GroupCompensationBaseAmt", null);
+	String COLUMNNAME_GroupCompensationBaseAmt = "GroupCompensationBaseAmt";
+
+	/**
+	 * Set Compensation percentage.
+	 *
+	 * <br>Type: Number
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setGroupCompensationPercentage (@Nullable BigDecimal GroupCompensationPercentage);
+
+	/**
+	 * Get Compensation percentage.
+	 *
+	 * <br>Type: Number
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	BigDecimal getGroupCompensationPercentage();
+
+	ModelColumn<I_C_InvoiceLine, Object> COLUMN_GroupCompensationPercentage = new ModelColumn<>(I_C_InvoiceLine.class, "GroupCompensationPercentage", null);
+	String COLUMNNAME_GroupCompensationPercentage = "GroupCompensationPercentage";
 
 	/**
 	 * Set Account Override.
@@ -1079,7 +1125,7 @@ public interface I_C_InvoiceLine
 	String COLUMNNAME_PriceActual = "PriceActual";
 
 	/**
-	 * Set Price imp..
+	 * Set Price Imp..
 	 *
 	 * <br>Type: CostPrice
 	 * <br>Mandatory: true
@@ -1088,7 +1134,7 @@ public interface I_C_InvoiceLine
 	void setPriceEntered (BigDecimal PriceEntered);
 
 	/**
-	 * Get Price imp..
+	 * Get Price Imp..
 	 *
 	 * <br>Type: CostPrice
 	 * <br>Mandatory: true
