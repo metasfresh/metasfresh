@@ -277,28 +277,65 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 		assertThat(errorItems.get(0).getMessage()).startsWith("The upload was sent completely, but got no response: ");
 	}
 
+	/**
+	 * The HTTP client resends a 503 by itself. If that resend cannot connect, nothing of it reached the receiver (and the first attempt was answered
+	 * 503, so nothing was imported): a TRANSPORT failure (retried), never a TIMEOUT (result unknown, the run would be locked without its file).
+	 */
+	@Test
+	void resendAfter503CannotConnect_raisesATransportFailure() throws Exception
+	{
+		final ServerSocket server = new ServerSocket(0);
+		final int port = server.getLocalPort();
+		final Thread answerer = new Thread(() -> {
+			try (final Socket socket = server.accept())
+			{
+				readTheWholeRequest(socket.getInputStream());
+				socket.getOutputStream().write("HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+				socket.getOutputStream().flush();
+				// nobody listens any more: the client's own resend gets "connection refused"
+				server.close();
+			}
+			catch (final IOException e)
+			{
+				throw new RuntimeException(e);
+			}
+		});
+		answerer.start();
+
+		send("A;B", 900, port);
+		answerer.join(10_000);
+
+		assertThat(errorItems).hasSize(1);
+		assertThat(failureOf(errorItems.get(0))).isEqualTo(JsonHttpUploadFailure.ofTransport());
+		assertThat(errorItems.get(0).getStackTrace()).contains("Connect");
+	}
+
+	private static void readTheWholeRequest(final InputStream in) throws IOException
+	{
+		final StringBuilder head = new StringBuilder();
+		while (!head.toString().endsWith("\r\n\r\n"))
+		{
+			final int b = in.read();
+			if (b < 0)
+			{
+				return;
+			}
+			head.append((char)b);
+		}
+		final Matcher contentLength = Pattern.compile("(?i)content-length:\\s*(\\d+)").matcher(head);
+		long remaining = contentLength.find() ? Long.parseLong(contentLength.group(1)) : 0;
+		while (remaining > 0 && in.read() >= 0)
+		{
+			remaining--;
+		}
+	}
+
 	/** Reads the request head and its body (Content-Length bytes), then closes the connection without any response */
 	private static void readTheWholeRequestThenClose(final ServerSocket server)
 	{
 		try (final Socket socket = server.accept())
 		{
-			final InputStream in = socket.getInputStream();
-			final StringBuilder head = new StringBuilder();
-			while (!head.toString().endsWith("\r\n\r\n"))
-			{
-				final int b = in.read();
-				if (b < 0)
-				{
-					return;
-				}
-				head.append((char)b);
-			}
-			final Matcher contentLength = Pattern.compile("(?i)content-length:\\s*(\\d+)").matcher(head);
-			long remaining = contentLength.find() ? Long.parseLong(contentLength.group(1)) : 0;
-			while (remaining > 0 && in.read() >= 0)
-			{
-				remaining--;
-			}
+			readTheWholeRequest(socket.getInputStream());
 		}
 		catch (final IOException e)
 		{

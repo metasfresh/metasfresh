@@ -37,7 +37,6 @@ import org.apache.camel.Exchange;
 import org.apache.camel.InvalidPayloadException;
 import org.apache.camel.RuntimeCamelException;
 import org.apache.camel.http.common.HttpMethods;
-import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
 import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.io.entity.ByteArrayEntity;
@@ -47,8 +46,6 @@ import org.springframework.stereotype.Component;
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.net.ConnectException;
-import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
@@ -166,7 +163,8 @@ public class FormTokenUploadProcessor
 	 * <ul>
 	 * <li>{@code TIMEOUT} (result unknown, not resent): no answer within the read timeout, or the connection closed after the whole request was
 	 * sent. The receiver's import runs to its end in that case; its spec asks not to send the file again right away.</li>
-	 * <li>{@code TRANSPORT} (retried): no connection, or the upload was not completed.</li>
+	 * <li>{@code TRANSPORT} (retried): no connection (this wins, also when the HTTP client resent the request by itself after a 503 / 429 and that
+	 * resend could not connect: nothing of it reached the receiver), or the upload was not completed.</li>
 	 * </ul>
 	 */
 	public void wrapFailure(@NonNull final Exchange exchange)
@@ -179,10 +177,29 @@ public class FormTokenUploadProcessor
 		final Exception caught = exchange.getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class);
 		final AtomicBoolean sent = exchange.getProperty(EXCHANGE_PROPERTY_UPLOAD_SENT, AtomicBoolean.class);
 		final boolean isUploadSent = sent != null && sent.get();
-		final JsonHttpUploadFailure failure = caught != null && (isReadTimeout(caught) || isUploadSent) ? JsonHttpUploadFailure.ofTimeout() : JsonHttpUploadFailure.ofTransport();
-		log.warn("FormToken upload failed without a response ({})", failure.getKind(), caught);
+		final HttpUploadFailedException wrapped;
+		if (caught == null || HttpUploadFailureCauses.isConnectFailure(caught))
+		{
+			// nothing of the last attempt reached the receiver (also when the client's own resend after a 503 / 429 cannot connect): retried
+			wrapped = new HttpUploadFailedException(JsonHttpUploadFailure.ofTransport(), caught);
+		}
+		else if (HttpUploadFailureCauses.isReadTimeout(caught))
+		{
+			wrapped = new HttpUploadFailedException(JsonHttpUploadFailure.ofTimeout(), caught);
+		}
+		else if (isUploadSent)
+		{
+			// the last attempt's request was sent completely and the connection closed before its answer: the receiver may be importing it,
+			// so it is not resent
+			wrapped = new HttpUploadFailedException(JsonHttpUploadFailure.ofTimeout(), "The upload was sent completely, but got no response: " + caught.getMessage(), caught);
+		}
+		else
+		{
+			wrapped = new HttpUploadFailedException(JsonHttpUploadFailure.ofTransport(), caught);
+		}
+		log.warn("FormToken upload failed without a response ({})", wrapped.getFailure().getKind(), caught);
 
-		exchange.setProperty(Exchange.EXCEPTION_CAUGHT, new HttpUploadFailedException(failure, caught));
+		exchange.setProperty(Exchange.EXCEPTION_CAUGHT, wrapped);
 	}
 
 	/** @return {@code true} if the upload was in flight; it is not in flight anymore afterwards */
@@ -191,7 +208,7 @@ public class FormTokenUploadProcessor
 		return Boolean.TRUE.equals(exchange.removeProperty(EXCHANGE_PROPERTY_UPLOAD_IN_FLIGHT));
 	}
 
-	/** The request body; it records when it was written completely (the HTTP client writes it into the connection once, after the request head) */
+	/** The request body; it records whether the current attempt wrote it completely into the connection (after the request head) */
 	private static final class SentTrackingEntity extends HttpEntityWrapper
 	{
 		private final AtomicBoolean sent;
@@ -205,30 +222,12 @@ public class FormTokenUploadProcessor
 		@Override
 		public void writeTo(final OutputStream outStream) throws IOException
 		{
+			// per attempt: the HTTP client may resend the request by itself (e.g. after a 503), and only the last attempt counts
+			sent.set(false);
 			super.writeTo(outStream);
 			outStream.flush();
 			sent.set(true);
 		}
-	}
-
-	/**
-	 * A read timeout: the request went out, the answer did not come. A {@link ConnectTimeoutException} <b>is</b> a {@link SocketTimeoutException}
-	 * (httpclient5), so it must be checked first: a connect timeout is a transport failure (retried), not a timeout (result unknown).
-	 */
-	private static boolean isReadTimeout(@NonNull final Throwable throwable)
-	{
-		for (Throwable t = throwable; t != null; t = t.getCause() == t ? null : t.getCause())
-		{
-			if (t instanceof ConnectException || t instanceof ConnectTimeoutException)
-			{
-				return false;
-			}
-			if (t instanceof SocketTimeoutException)
-			{
-				return true;
-			}
-		}
-		return false;
 	}
 
 	@NonNull

@@ -153,12 +153,15 @@ public class ErrorProcessorTest
 		assertThat(jsonError.getErrors().get(0).getSourceMethodName()).isEqualTo(stackTraceElements[0].getMethodName());
 	}
 
-	/** The connection closed after the whole upload was sent: no response, but not a read timeout either; the message names the cause */
+	/** The connection closed after the whole upload was sent: the caller words the message, which names the cause */
 	@Test
 	public void givenHttpUploadFailedException_ofTimeoutCausedByAClosedConnection_whenGetErrorItem_thenTheMessageNamesTheCause()
 	{
 		final Exchange ex = new DefaultExchange(new DefaultCamelContext());
-		ex.setProperty(Exchange.EXCEPTION_CAUGHT, new HttpUploadFailedException(JsonHttpUploadFailure.ofTimeout(), new IOException("The target server failed to respond")));
+		ex.setProperty(Exchange.EXCEPTION_CAUGHT, new HttpUploadFailedException(
+				JsonHttpUploadFailure.ofTimeout(),
+				"The upload was sent completely, but got no response: The target server failed to respond",
+				new IOException("The target server failed to respond")));
 
 		final JsonErrorItem errorItem = ErrorProcessor.getErrorItem(ex);
 
