@@ -42,8 +42,13 @@ public class CTSendErrorListenerTest
 
 	private static ExternalSystemInvocationError withoutResponse(final HttpUploadFailure.Kind kind)
 	{
+		return withoutResponse(kind, "The upload failed without a response");
+	}
+
+	private static ExternalSystemInvocationError withoutResponse(final HttpUploadFailure.Kind kind, final String message)
+	{
 		return ExternalSystemInvocationError.builder()
-				.message("The upload failed without a response")
+				.message(message)
 				.httpUploadFailure(HttpUploadFailure.builder().kind(kind).build())
 				.build();
 	}
@@ -328,20 +333,20 @@ public class CTSendErrorListenerTest
 		assertThat(captor.getValue().getCT_Send_ID()).isEqualTo(send.getCT_Send_ID());
 	}
 
-	/** An upload without any response is reported as an upload failure, too: the dispatcher reads a sentence. */
+	/** An upload without any response is reported as an upload failure, too: the dispatcher reads a sentence, with the cause the route reported. */
 	@Test
 	public void transportFailureOfTheUpload_isStoredAndNoticedAsReadableText()
 	{
 		final I_CT_Send send = newSend(515, X_CT_Send.CT_SENDSTATUS_P);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(515), ExternalSystemInvocationContext.UNKNOWN, withoutResponse(HttpUploadFailure.Kind.TRANSPORT));
+		listener.onInvocationError(PInstanceId.ofRepoId(515), ExternalSystemInvocationContext.UNKNOWN, withoutResponse(HttpUploadFailure.Kind.TRANSPORT, "The upload failed without a response: Connection refused"));
 
 		final ArgumentCaptor<I_CT_Send> captor = ArgumentCaptor.forClass(I_CT_Send.class);
 		Mockito.verify(notifier).notifyUploadFailed(captor.capture());
-		assertThat(captor.getValue().getErrorMsg()).isEqualTo("No connection to Connect-Transport, or the upload was not completed");
+		assertThat(captor.getValue().getErrorMsg()).isEqualTo("No connection to Connect-Transport, or the upload was not completed (The upload failed without a response: Connection refused)");
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
-		assertThat(send.getErrorMsg()).isEqualTo("No connection to Connect-Transport, or the upload was not completed");
+		assertThat(send.getErrorMsg()).isEqualTo("No connection to Connect-Transport, or the upload was not completed (The upload failed without a response: Connection refused)");
 	}
 
 	@Test

@@ -1,7 +1,6 @@
 package de.metas.connecttransport.send.upload;
 
 import com.google.common.collect.ImmutableSet;
-import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
@@ -20,7 +19,9 @@ import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
+import de.metas.util.Check;
 import de.metas.util.Services;
+import de.metas.util.StringUtils;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -114,8 +115,7 @@ public class CTUploadResultService
 				// transport error, or a plain message (SFTP, file building): failed, retried
 				markFile(sendOfFile, FileResult.builder()
 						.status(CTSendStatus.ERROR)
-						// an upload without any response has a readable reason; a plain message is kept as it is
-						.errorMsg(CoalesceUtil.coalesceNotNull(outcome.getReason(), errorMessage))
+						.errorMsg(storedTransportErrorMsg(outcome, errorMessage))
 						.notice(marked -> notifier.notifyUploadFailed(marked.get(0)))
 						.build());
 		}
@@ -248,7 +248,7 @@ public class CTUploadResultService
 	{
 		final I_CT_Send send = sendRepository.getById(ctSendId);
 		// same lock order as the send transaction (tour instance first), so overlapping sends of a run cannot deadlock
-		lockRunOf(send);
+		runLock.lockRunOf(send);
 		sendRepository.refresh(send);
 		if (!isPendingOrAwaitingLateAnswer(send, result.isAnswer()))
 		{
@@ -348,9 +348,23 @@ public class CTUploadResultService
 		return answer;
 	}
 
-	private void lockRunOf(final I_CT_Send send)
+	/**
+	 * An upload without any response gets its readable reason, followed by the route's own message (which names the cause, e.g. "Connection refused");
+	 * a plain message (SFTP, file building) is kept as it is.
+	 */
+	@Nullable
+	private static String storedTransportErrorMsg(@NonNull final CTUploadOutcome outcome, @Nullable final String errorMessage)
 	{
-		runLock.lockById(TourInstanceId.ofRepoId(send.getM_Tour_Instance_ID()));
+		final String reason = outcome.getReason();
+		if (reason == null)
+		{
+			return errorMessage;
+		}
+		if (Check.isBlank(errorMessage))
+		{
+			return reason;
+		}
+		return StringUtils.trunc(reason + " (" + errorMessage + ")", CTUploadOutcome.MAX_STORED_MESSAGE_LENGTH);
 	}
 
 	/**
