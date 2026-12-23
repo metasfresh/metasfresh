@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_C_BPartner_Location extends org.compiere.model.PO implements I_C_BPartner_Location, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1727319638L;
+	private static final long serialVersionUID = -613271398L;
 
     /** Standard Constructor */
     public X_C_BPartner_Location (final Properties ctx, final int C_BPartner_Location_ID, @Nullable final String trxName)
@@ -191,6 +191,18 @@ public class X_C_BPartner_Location extends org.compiere.model.PO implements I_C_
 	public int getC_SalesRegion_ID() 
 	{
 		return get_ValueAsInt(COLUMNNAME_C_SalesRegion_ID);
+	}
+
+	@Override
+	public void setDeliveryInfo (final @Nullable java.lang.String DeliveryInfo)
+	{
+		set_Value (COLUMNNAME_DeliveryInfo, DeliveryInfo);
+	}
+
+	@Override
+	public java.lang.String getDeliveryInfo() 
+	{
+		return get_ValueAsString(COLUMNNAME_DeliveryInfo);
 	}
 
 	@Override

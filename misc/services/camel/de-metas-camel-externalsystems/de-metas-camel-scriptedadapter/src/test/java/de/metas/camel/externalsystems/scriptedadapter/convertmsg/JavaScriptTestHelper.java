@@ -5,6 +5,7 @@ import de.metas.camel.externalsystems.scriptedadapter.JavaScriptRepo;
 import lombok.Builder;
 import lombok.NonNull;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -20,26 +21,28 @@ public class JavaScriptTestHelper
 	@NonNull private final JavaScriptExecutorService javaScriptExecutorService;
 
 	@Builder
-	private JavaScriptTestHelper(@NonNull final String scriptIdentifier)
+	private JavaScriptTestHelper(
+			@NonNull final String scriptIdentifier,
+			@Nullable final String scriptDirName)
 	{
 		this.scriptIdentifier = scriptIdentifier;
 
 		final Path projectRoot = Paths.get(System.getProperty("user.dir"));
-		final Path scriptDir = projectRoot.resolve("javascript_dynamics365");
+		final Path scriptDir = projectRoot.resolve(scriptDirName != null ? scriptDirName : "javascript_dynamics365");
 
 		javaScriptRepo = new JavaScriptRepo(scriptDir.toString());
 		javaScriptExecutorService = new JavaScriptExecutorService();
 	}
 
 	@NonNull
-	private String getResourceAsString(final String jsonValidRequest) throws IOException
+	public String getResourceAsString(final String jsonValidRequest) throws IOException
 	{
 		final InputStream inputStream = this.getClass().getClassLoader().getResourceAsStream(jsonValidRequest);
 		assertThat(inputStream).isNotNull();
 		return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
 	}
 
-	private String executeScript(String requestResourceName) throws IOException
+	public String executeScript(String requestResourceName) throws IOException
 	{
 		return javaScriptExecutorService.executeScript(
 				scriptIdentifier,

@@ -1179,6 +1179,7 @@ public class C_Order_StepDef
 	 *   <li>{@code C_DocType_ID} (optional) — identifier of the expected {@code C_DocType} of the order itself; unlike {@code DocBaseType},
 	 *       it does not fall back to {@code C_DocTypeTarget_ID}, so it detects an order that was completed without its {@code C_DocType_ID}</li>
 	 *   <li>{@code IsApproved} (optional) — expected approval flag</li>
+	 *   <li>{@code TourType} (optional) — expected tour-type override of the order</li>
 	 *   <li>{@code M_Tour_ID} (optional) — identifier of the expected {@code M_Tour}; {@code null} expects the order to have no tour</li>
 	 *   <li>{@code PreparationDate} (optional) — expected date as {@code LocalDate} in the org's time zone; {@code null} expects it to be empty</li>
 	 * </ul>
@@ -1223,6 +1224,7 @@ public class C_Order_StepDef
 	 *     change when both columns are given<br>
 	 *   <b>AsUIAction</b> — (optional, boolean) {@code Y} saves the order as a user edit in the WebUI (flags the
 	 *     record as a manual user action, like {@code AsUIAction} of {@code update C_OrderLine:}); default {@code N}<br>
+	 *   <b>TourType</b> — (optional, string) tour-type override of the order ({@code N} night tour, {@code T} day tour)<br>
 	 * @cucumber.depends StepDefData: C_Order_StepDefData, M_Shipper_StepDefData, M_Tour_StepDefData, C_BPartner_StepDefData, C_BPartner_Location_StepDefData
 	 * @cucumber.example
 	 * <pre>
@@ -1295,6 +1297,8 @@ public class C_Order_StepDef
 				.ifPresent(order::setM_Shipper_ID);
 		tableRow.getAsOptionalBoolean(I_C_Order.COLUMNNAME_IsPOReferenceBuyerOrderNo)
 				.ifPresent(order::setIsPOReferenceBuyerOrderNo);
+		tableRow.getAsOptionalString(I_C_Order.COLUMNNAME_TourType)
+				.ifPresent(order::setTourType);
 		final boolean asUIAction = tableRow.getAsOptionalBoolean("AsUIAction").orElseFalse();
 		if (asUIAction)
 		{
@@ -1403,6 +1407,9 @@ public class C_Order_StepDef
 
 		final SoftAssertions softly = new SoftAssertions();
 		final OrgId orgId = OrgId.ofRepoId(order.getAD_Org_ID());
+
+		row.getAsOptionalString(I_C_Order.COLUMNNAME_TourType)
+				.ifPresent(tourType -> softly.assertThat(order.getTourType()).as("TourType for Identifier=%s", identifierStr).isEqualTo(tourType));
 
 		row.getAsOptionalIdentifier(COLUMNNAME_C_BPartner_ID)
 				.ifPresent(bpartnerIdentifier -> {

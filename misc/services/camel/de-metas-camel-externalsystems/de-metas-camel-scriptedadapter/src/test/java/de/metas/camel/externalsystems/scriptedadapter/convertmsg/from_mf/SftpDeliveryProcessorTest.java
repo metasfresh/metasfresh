@@ -260,6 +260,92 @@ class SftpDeliveryProcessorTest
 	}
 
 	@Test
+	void charsetConfigured_buildSftpUri_appendsCharsetOption() throws Exception
+	{
+		try (final CamelContext camelContext = new DefaultCamelContext())
+		{
+			camelContext.start();
+
+			final String uri = new SftpDeliveryProcessor().buildSftpUri(
+					passwordEndpointBuilder().sftpCharset("cp1252").build(),
+					22, "outgoing", SFTP_USER, "PASSWORD", "delivery.json", camelContext, "sftpDeliveryPrivateKey-test");
+
+			assertThat(uri).contains("&charset=cp1252");
+		}
+	}
+
+	@Test
+	void charsetNotConfigured_buildSftpUri_hasNoCharsetOption() throws Exception
+	{
+		try (final CamelContext camelContext = new DefaultCamelContext())
+		{
+			camelContext.start();
+
+			final SftpDeliveryProcessor processor = new SftpDeliveryProcessor();
+			final String uriWithoutCharset = processor.buildSftpUri(
+					passwordEndpointBuilder().build(),
+					22, "outgoing", SFTP_USER, "PASSWORD", "delivery.json", camelContext, "sftpDeliveryPrivateKey-test");
+			final String uriWithBlankCharset = processor.buildSftpUri(
+					passwordEndpointBuilder().sftpCharset("  ").build(),
+					22, "outgoing", SFTP_USER, "PASSWORD", "delivery.json", camelContext, "sftpDeliveryPrivateKey-test");
+
+			assertThat(uriWithoutCharset).doesNotContain("charset");
+			assertThat(uriWithBlankCharset).isEqualTo(uriWithoutCharset);
+		}
+	}
+
+	@Test
+	void charsetCp1252_process_writesEuroSignAsSingleByte0x80() throws Exception
+	{
+		try (final EmbeddedSftpServer sftpServer = new EmbeddedSftpServer(sftpRootDir, SFTP_USER, SFTP_PASS);
+			 final CamelContext camelContext = new DefaultCamelContext())
+		{
+			camelContext.start();
+
+			final JsonExternalSystemEndpoint endpoint = passwordEndpointBuilder()
+					.sftpPort(sftpServer.getPort())
+					.sftpRemotePath("")
+					.sftpFilenamePattern("charset_test.txt")
+					.sftpCharset("cp1252")
+					.build();
+
+			final MsgFromMfContext context = MsgFromMfContext.builder()
+					.orgCode("testOrg")
+					.scriptingRequestBody("{}")
+					.scriptIdentifier("testScript")
+					.endpointParameters(endpoint)
+					.outboundRecordTableName("C_Order")
+					.outboundRecordId("1")
+					.build();
+			context.setScriptReturnValue("price € 5");
+
+			final Exchange exchange = new DefaultExchange(camelContext);
+			exchange.setProperty(ROUTE_MSG_FROM_MF_CONTEXT, context);
+
+			new SftpDeliveryProcessor().process(exchange);
+
+			final byte[] written = Files.readAllBytes(sftpRootDir.resolve("charset_test.txt"));
+			assertThat(written).containsExactly('p', 'r', 'i', 'c', 'e', ' ', (byte)0x80, ' ', '5');
+			// round trip: the Euro sign survives a cp1252 decode
+			assertThat(new String(written, java.nio.charset.Charset.forName("windows-1252"))).isEqualTo("price € 5");
+		}
+	}
+
+	private static JsonExternalSystemEndpoint.JsonExternalSystemEndpointBuilder passwordEndpointBuilder()
+	{
+		return JsonExternalSystemEndpoint.builder()
+				.value("test-endpoint")
+				.transportType("SFTP")
+				.sftpHost("localhost")
+				.sftpPort(22)
+				.sftpUsername(SFTP_USER)
+				.sftpAuthType("PASSWORD")
+				.password(SFTP_PASS)
+				.sftpRemotePath("outgoing")
+				.sftpFilenamePattern("delivery.json");
+	}
+
+	@Test
 	void sshKeyAuth_process_alwaysUnbindsKeyBean_evenWhenDeliveryFails() throws Exception
 	{
 		// The embedded server only accepts PASSWORD auth, so an SSH_KEY delivery to it fails at send time.

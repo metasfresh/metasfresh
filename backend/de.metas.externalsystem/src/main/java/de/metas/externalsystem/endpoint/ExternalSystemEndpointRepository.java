@@ -129,6 +129,7 @@ public class ExternalSystemEndpointRepository
 				.sshPrivateKey(endpointRecord.getSshPrivateKey())
 				.sftpRemotePath(endpointRecord.getSftpRemotePath())
 				.sftpFilenamePattern(endpointRecord.getSftpFilenamePattern())
+				.sftpCharset(endpointRecord.getSftpCharset())
 				.sftpPollingIntervalMs(endpointRecord.getSftpPollingIntervalMs() > 0 ? endpointRecord.getSftpPollingIntervalMs() : null)
 				// LOCAL_FILE transport fields
 				.localRootLocation(endpointRecord.getLocalRootLocation())

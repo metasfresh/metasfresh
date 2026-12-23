@@ -729,6 +729,8 @@ Feature: Invoice candidates of a split shipment - the second shipment's lines st
   # A later shipment workpackage must still ship the schedules an earlier shipment of the same order closed, even when a
   # schedule recompute marked them processed in between. The recompute is held after the picking job and released
   # between the two workpackages.
+  # Lines 1 and 2 carry the other shipper: the enqueuer orders the workpackages by header key, and a key with a shipper
+  # sorts before one without (NULL), so the shipper-B workpackage (lines 1, 2) runs first and line 3 is in the second one.
   @from:cucumber
   @allure.label.epic:E0340_Invoicing
   @allure.label.feature:F00701_Sales_Invoice_Candidates
@@ -741,9 +743,9 @@ Feature: Invoice candidates of a split shipment - the second shipment's lines st
       | SO         | true    | customer                 | 2024-03-26  |
     And metasfresh contains C_OrderLines:
       | C_Order_ID.Identifier | Identifier | M_Product_ID.Identifier | QtyEntered | OPT.M_HU_PI_Item_Product_ID.Identifier | OPT.M_Shipper_ID.Identifier |
-      | SO                    | L1         | product1                | 6          | TUx1_P1                                |                             |
-      | SO                    | L2         | product2                | 5          | TUx1_P2                                |                             |
-      | SO                    | L3         | product3                | 6          | TUx1_P3                                | shipperB                    |
+      | SO                    | L1         | product1                | 6          | TUx1_P1                                | shipperB                    |
+      | SO                    | L2         | product2                | 5          | TUx1_P2                                | shipperB                    |
+      | SO                    | L3         | product3                | 6          | TUx1_P3                                |                             |
     And the order identified by SO is completed
     And after not more than 60s, M_ShipmentSchedules are found:
       | Identifier        | C_OrderLine_ID.Identifier | IsToRecompute |

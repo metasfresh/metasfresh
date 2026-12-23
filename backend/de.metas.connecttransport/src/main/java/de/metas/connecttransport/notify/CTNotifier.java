@@ -1,0 +1,293 @@
+package de.metas.connecttransport.notify;
+
+import de.metas.common.util.time.SystemTime;
+import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.send.CTDueSend;
+import de.metas.connecttransport.send.CTRun;
+import de.metas.connecttransport.send.CTTourInstanceRepository;
+import de.metas.connecttransport.send.CTTourType;
+import de.metas.error.IErrorManager;
+import de.metas.error.IssueCreateRequest;
+import de.metas.i18n.AdMessageKey;
+import de.metas.notification.INotificationBL;
+import de.metas.notification.UserNotificationRequest;
+import de.metas.notification.UserNotificationRequest.TargetRecordAction;
+import de.metas.notification.impl.NotificationSeverity;
+import de.metas.security.IRoleDAO;
+import de.metas.security.RoleId;
+import de.metas.user.UserId;
+import de.metas.util.Services;
+import de.metas.util.StringUtils;
+import lombok.NonNull;
+import lombok.extern.slf4j.Slf4j;
+import org.adempiere.service.ISysConfigBL;
+import org.springframework.stereotype.Component;
+
+import javax.annotation.Nullable;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+
+/**
+ * Reports Connect-Transport problems: always an {@code AD_Issue} (English text, for support), plus a translated user notification
+ * ({@code AD_Message}) to every user of the role named by sysconfig {@value #SYSCONFIG_NotifyRoleId}. Without a (valid) role only the
+ * {@code AD_Issue} is written and a warning logged; a notification problem never propagates to the caller. A refused run
+ * is reported only once per run and slot ({@link #notifyRunDeliveryDateTaken}).
+ */
+@Component
+@Slf4j
+public class CTNotifier
+{
+	public static final String SYSCONFIG_NotifyRoleId = "de.metas.connecttransport.NotifyRoleId";
+
+	public static final AdMessageKey MSG_UploadFailed = AdMessageKey.of("de.metas.connecttransport.UploadFailed");
+	public static final AdMessageKey MSG_FinalSendDeadlinePassed = AdMessageKey.of("de.metas.connecttransport.FinalSendDeadlinePassed");
+	public static final AdMessageKey MSG_WarehouseWithoutPlaceId = AdMessageKey.of("de.metas.connecttransport.WarehouseWithoutPlaceId");
+	public static final AdMessageKey MSG_OrdersWithoutTourType = AdMessageKey.of("de.metas.connecttransport.OrdersWithoutTourType");
+	public static final AdMessageKey MSG_OrdersOnToursOfBothTourTypes = AdMessageKey.of("de.metas.connecttransport.OrdersOnToursOfBothTourTypes");
+	public static final AdMessageKey MSG_OrdersOnTourWithUnsupportedFrequency = AdMessageKey.of("de.metas.connecttransport.OrdersOnTourWithUnsupportedFrequency");
+	public static final AdMessageKey MSG_NameTooLong = AdMessageKey.of("de.metas.connecttransport.NameTooLong");
+	public static final AdMessageKey MSG_AddressTooLong = AdMessageKey.of("de.metas.connecttransport.AddressTooLong");
+	public static final AdMessageKey MSG_OrdersRemainInCT = AdMessageKey.of("de.metas.connecttransport.OrdersRemainInCT");
+	public static final AdMessageKey MSG_OrdersReEntered = AdMessageKey.of("de.metas.connecttransport.OrdersReEntered");
+	public static final AdMessageKey MSG_ImportError = AdMessageKey.of("de.metas.connecttransport.ImportError");
+	public static final AdMessageKey MSG_FetchFailed = AdMessageKey.of("de.metas.connecttransport.FetchFailed");
+	public static final AdMessageKey MSG_ShipperWithoutOrderCutOffTime = AdMessageKey.of("de.metas.connecttransport.ShipperWithoutOrderCutOffTime");
+
+	/** A connect / auth failure repeats at every poll, so it notifies at most once per endpoint in this window. */
+	static final Duration FETCH_FAILED_NOTIFICATION_WINDOW = Duration.ofMinutes(60);
+
+	private final IErrorManager errorManager = Services.get(IErrorManager.class);
+	private final INotificationBL notificationBL = Services.get(INotificationBL.class);
+	private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
+	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
+
+	/** Per endpoint name: when the last throttled notification was sent. Per JVM, in memory (accepted limit: restart resets it). */
+	private final Map<String, Instant> lastFetchFailedNotificationByEndpoint = new ConcurrentHashMap<>();
+
+	/** Run and slot of the refused runs already reported. Per JVM, in memory (accepted limit: a restart can report a slot once more). */
+	private final Set<String> notifiedRefusedSlots = ConcurrentHashMap.newKeySet();
+
+	public void notifyUploadFailed(@NonNull final I_CT_Send send)
+	{
+		final String text = "Connect-Transport send " + send.getDocumentNo() + " failed: " + send.getErrorMsg();
+		report(text, TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()), MSG_UploadFailed, send.getDocumentNo(), send.getErrorMsg());
+	}
+
+	/** A Connect-Transport shipper without {@code OrderCutOffTime}: its orders are not transmitted on a schedule */
+	public void notifyShipperWithoutOrderCutOffTime(@NonNull final String shipperName)
+	{
+		report("Connect-Transport shipper " + shipperName + " has no order cut-off time: its orders are not transmitted to Connect-Transport", null,
+				MSG_ShipperWithoutOrderCutOffTime, shipperName);
+	}
+
+	/** @param sysConfigName the system configuration that names the run tour of the tour type */
+	public void notifyRunTourNotConfigured(@NonNull final CTTourType tourType, @NonNull final String sysConfigName)
+	{
+		report("No active Connect-Transport run tour is configured for the tour type " + tourType.getCode() + " (system configuration " + sysConfigName + "): its runs are not sent", null,
+				CTTourInstanceRepository.MSG_NoTourForTourType, tourType.getCode(), sysConfigName);
+	}
+
+	public void notifyFinalSendDeadlinePassed(@NonNull final CTDueSend run)
+	{
+		report("Connect-Transport final send of run " + describe(run) + " has not succeeded before its deadline", null, MSG_FinalSendDeadlinePassed, describe(run));
+	}
+
+	/**
+	 * The run is not sent because its delivery date already belongs to {@code otherRun}. Nothing marks its slot as handled, so it stays due
+	 * and comes here at every scheduler tick: it is reported (log, {@code AD_Issue}, notification) once per run and slot.
+	 */
+	public void notifyRunDeliveryDateTaken(@NonNull final CTRun run, @NonNull final CTRun otherRun, @NonNull final Instant slotStart)
+	{
+		final String runText = run.describe();
+		if (!notifiedRefusedSlots.add(runText + " " + slotStart))
+		{
+			return;
+		}
+		final String text = "Connect-Transport run " + runText + ": not sent, the delivery date " + run.getDeliveryDate()
+				+ " already belongs to the run of " + otherRun.getRunDate() + "; check the calendar of non-business days";
+
+		report(text, null, CTTourInstanceRepository.MSG_RunDeliveryDateTaken,
+				runText, run.getDeliveryDate().toString(), otherRun.getRunDate().toString());
+	}
+
+	public void notifyOnToursOfBothTourTypes(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
+	{
+		report("Connect-Transport run " + describe(run) + ": not sent, the delivery address is on tours of both tour types and the order has no tour type: orders " + join(orderNos), null,
+				MSG_OrdersOnToursOfBothTourTypes, describe(run), join(orderNos));
+	}
+
+	public void notifyOnTourWithUnsupportedFrequency(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
+	{
+		report("Connect-Transport run " + describe(run) + ": held back, the tour of the delivery address does not run every week: orders " + join(orderNos), null,
+				MSG_OrdersOnTourWithUnsupportedFrequency, describe(run), join(orderNos));
+	}
+
+	public void notifyWarehouseWithoutPlaceId(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
+	{
+		report("Connect-Transport run " + describe(run) + ": not sent, the warehouse has no carrier place ID (depot code, CarrierPlaceId): orders " + join(orderNos), null,
+				MSG_WarehouseWithoutPlaceId, describe(run), join(orderNos));
+	}
+
+	public void notifyWithoutTourType(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
+	{
+		report("Connect-Transport run " + describe(run) + ": not sent, the order has no tour type and the delivery address is on no tour with a tour type: orders " + join(orderNos), null,
+				MSG_OrdersWithoutTourType, describe(run), join(orderNos));
+	}
+
+	/** @param maxLength the Connect-Transport limit of {@code A_NAME} / {@code Z_NAME}, in characters */
+	public void notifyNameTooLong(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos, final int maxLength)
+	{
+		report("Connect-Transport run " + describe(run) + ": not sent, the name of the delivery address is longer than " + maxLength
+						+ " characters (Connect-Transport would not create the order): orders " + join(orderNos), null,
+				MSG_NameTooLong, describe(run), join(orderNos), maxLength);
+	}
+
+	/** @param maxLength the Connect-Transport limit of the address (street, postcode, city and country name together), in characters */
+	public void notifyAddressTooLong(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos, final int maxLength)
+	{
+		report("Connect-Transport run " + describe(run) + ": not sent, the address (street, postcode, city and country name) of the delivery address or of the depot is longer than "
+						+ maxLength + " characters (Connect-Transport would not create the order): orders " + join(orderNos), null,
+				MSG_AddressTooLong, describe(run), join(orderNos), maxLength);
+	}
+
+	/**
+	 * The run has nothing to send any more, so its tour is not in the upload file and Connect-Transport does not remove the orders sent
+	 * for it before: the dispatcher removes them by hand.
+	 */
+	public void notifyOrdersRemainInCT(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
+	{
+		report("Connect-Transport run " + describe(run) + ": nothing to send any more, the tour is not in the file, so Connect-Transport keeps the orders sent before;"
+						+ " remove them by hand in Connect-Transport: orders " + join(orderNos), null,
+				MSG_OrdersRemainInCT, describe(run), join(orderNos));
+	}
+
+	public void notifyReEntered(@NonNull final Collection<String> orderNos, @NonNull final Collection<String> waitingRemainderOrderNos)
+	{
+		report("Connect-Transport: orders re-entered for picking: " + join(orderNos) + "; waiting remainders: " + join(waitingRemainderOrderNos), null,
+				MSG_OrdersReEntered, join(orderNos), join(waitingRemainderOrderNos));
+	}
+
+	public void notifyImportError(@NonNull final String text)
+	{
+		report("Connect-Transport import error: " + text, null, MSG_ImportError, text);
+	}
+
+	/**
+	 * @param fileName the file that failed; empty for a connect / auth failure (repeated at every poll, hence throttled)
+	 */
+	public void notifyFetchFailed(@NonNull final String endpointName, @Nullable final String fileName, @NonNull final String errorText)
+	{
+		final String file = StringUtils.trimBlankToNull(fileName);
+		final String fileOrDash = file != null ? file : "-";
+		final String text = "Connect-Transport file fetch / import failed: " + endpointName + " " + fileOrDash + ": " + errorText;
+
+		final boolean notifyUsers = file != null || isFetchFailedNotificationDue(endpointName);
+		report(text, null, notifyUsers, MSG_FetchFailed, endpointName, fileOrDash, errorText);
+	}
+
+	// ------------------------------------------------------------------
+
+	private boolean isFetchFailedNotificationDue(final String endpointName)
+	{
+		final Instant now = SystemTime.asInstant();
+		final boolean[] due = { false };
+		lastFetchFailedNotificationByEndpoint.compute(endpointName, (name, last) -> {
+			if (last == null || !now.isBefore(last.plus(FETCH_FAILED_NOTIFICATION_WINDOW)))
+			{
+				due[0] = true;
+				return now;
+			}
+			return last;
+		});
+		return due[0];
+	}
+
+	private void report(final String issueText, @Nullable final TargetRecordAction target, final AdMessageKey userMessage, final Object... userMessageParams)
+	{
+		report(issueText, target, true, userMessage, userMessageParams);
+	}
+
+	private void report(
+			final String issueText,
+			@Nullable final TargetRecordAction target,
+			final boolean notifyUsers,
+			final AdMessageKey userMessage,
+			final Object... userMessageParams)
+	{
+		log.warn(issueText);
+		createIssue(issueText);
+		if (notifyUsers)
+		{
+			notifyRoleUsers(issueText, target, userMessage, userMessageParams);
+		}
+	}
+
+	private void createIssue(final String text)
+	{
+		try
+		{
+			errorManager.createIssue(IssueCreateRequest.builder()
+					.summary(text)
+					.loggerName(CTNotifier.class.getName())
+					.build());
+		}
+		catch (final Exception ex)
+		{
+			log.warn("Failed creating the AD_Issue for: {}", text, ex);
+		}
+	}
+
+	private void notifyRoleUsers(final String text, @Nullable final TargetRecordAction target, final AdMessageKey userMessage, final Object... userMessageParams)
+	{
+		try
+		{
+			final RoleId roleId = RoleId.ofRepoIdOrNull(sysConfigBL.getIntValue(SYSCONFIG_NotifyRoleId, -1));
+			if (roleId == null)
+			{
+				log.warn("Sysconfig {} is not set: nobody is notified about: {}", SYSCONFIG_NotifyRoleId, text);
+				return;
+			}
+
+			final Set<UserId> userIds = roleDAO.retrieveUserIdsForRoleId(roleId);
+			if (userIds.isEmpty())
+			{
+				log.warn("Role {} (sysconfig {}) has no users: nobody is notified about: {}", roleId, SYSCONFIG_NotifyRoleId, text);
+				return;
+			}
+
+			final List<UserNotificationRequest> requests = userIds.stream()
+					.map(userId -> UserNotificationRequest.builder()
+							.recipientUserId(userId)
+							.subjectPlain("Connect-Transport") // product name, the same in every language
+							.contentADMessage(userMessage)
+							.contentADMessageParams(Arrays.asList(userMessageParams))
+							.severity(NotificationSeverity.Error)
+							.important(true)
+							.targetAction(target)
+							.build())
+					.collect(Collectors.toList());
+			notificationBL.sendAfterCommit(requests);
+		}
+		catch (final Exception ex)
+		{
+			log.warn("Failed notifying the role users about: {}", text, ex);
+		}
+	}
+
+	private static String describe(final CTDueSend run)
+	{
+		return run.getRun().describe();
+	}
+
+	private static String join(final Collection<String> values)
+	{
+		return values.isEmpty() ? "-" : String.join(", ", values);
+	}
+}

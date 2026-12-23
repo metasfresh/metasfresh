@@ -24,5 +24,11 @@ package de.metas.impexp;
 
 public interface ImportRecordsAsyncExecutor
 {
+	/**
+	 * Boolean work package parameter that an implementation sets on every work package it schedules.
+	 * A work package and a synchronous import can carry the same request; this marker lets the import process tell them apart.
+	 */
+	String PARAM_IsAsyncImportWorkpackage = "IsAsyncImportWorkpackage";
+
 	AsyncImportRecordsResponse schedule(ImportRecordsRequest request);
 }

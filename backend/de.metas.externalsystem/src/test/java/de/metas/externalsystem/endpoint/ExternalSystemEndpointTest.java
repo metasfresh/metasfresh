@@ -98,6 +98,7 @@ class ExternalSystemEndpointTest
 				.sftpAuthType(SftpAuthType.PASSWORD)
 				.sftpRemotePath("/upload/edi")
 				.sftpFilenamePattern("order_{date}.edi")
+				.sftpCharset("cp1252")
 				.build();
 
 		// then
@@ -108,6 +109,8 @@ class ExternalSystemEndpointTest
 		assertThat(endpoint.getSftpAuthType()).isEqualTo(SftpAuthType.PASSWORD);
 		assertThat(endpoint.getSftpRemotePath()).isEqualTo("/upload/edi");
 		assertThat(endpoint.getSftpFilenamePattern()).isEqualTo("order_{date}.edi");
+		assertThat(endpoint.getSftpCharset()).isEqualTo("cp1252");
+		assertThat(endpoint.toJson().getSftpCharset()).isEqualTo("cp1252");
 		// the HTTP fields were never set on this builder -- TransportType.SFTP does not null them
 		assertThat(endpoint.getEndpointUrl()).isNull();
 		assertThat(endpoint.getMethod()).isNull();

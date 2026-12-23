@@ -34,6 +34,7 @@ import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateBL;
 import de.metas.inoutcandidate.location.ShipmentScheduleLocationsUpdater;
 import de.metas.inoutcandidate.location.adapter.ShipmentScheduleDocumentLocationAdapterFactory;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
+import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.lang.SOTrx;
 import de.metas.lock.api.ILockManager;
 import de.metas.logging.LogManager;
@@ -49,6 +50,7 @@ import de.metas.project.ProjectId;
 import de.metas.project.service.ProjectRepository;
 import de.metas.quantity.Quantity;
 import de.metas.quantity.Quantitys;
+import de.metas.shipping.ShipperGatewayId;
 import de.metas.storage.IStorageEngine;
 import de.metas.storage.IStorageEngineService;
 import de.metas.storage.IStorageQuery;
@@ -315,6 +317,11 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 	@Override
 	public void closeShipmentSchedule(@NonNull final I_M_ShipmentSchedule scheduleRecord)
 	{
+		if (scheduleRecord.isDeliveryDataLocked())
+		{
+			// this method is a system close: it records what physically happened and passes the delivery-data lock
+			logger.info("Closing delivery-data-locked shipment schedule M_ShipmentSchedule_ID={} by a system close", scheduleRecord.getM_ShipmentSchedule_ID());
+		}
 		scheduleRecord.setIsClosed(true);
 		save(scheduleRecord);
 	}
@@ -525,6 +532,24 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 	}
 
 	@Override
+	public List<I_M_ShipmentSchedule> retrieveActiveByOrderId(@NonNull final OrderId orderId)
+	{
+		return shipmentSchedulePA.retrieveActiveByOrderId(orderId);
+	}
+
+	@Override
+	public List<I_M_ShipmentSchedule> retrieveOpenOfShipperGateway(@NonNull final ShipperGatewayId shipperGatewayId)
+	{
+		return shipmentSchedulePA.retrieveOpenOfShipperGateway(shipperGatewayId);
+	}
+
+	@Override
+	public void save(@NonNull final I_M_ShipmentSchedule shipmentSchedule)
+	{
+		shipmentSchedulePA.save(shipmentSchedule);
+	}
+
+	@Override
 	public Map<ShipmentScheduleId, I_M_ShipmentSchedule> getByIdsOutOfTrx(final Set<ShipmentScheduleId> ids)
 	{
 		return shipmentSchedulePA.getByIdsOutOfTrx(ids);
@@ -610,6 +635,7 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 				}
 
 				updateRecord(record, userChange);
+				ShipmentScheduleDeliveryDataLockGuard.assertUserMayChange(record);
 				shipmentSchedulePA.save(record);
 			}
 		}
@@ -828,6 +854,12 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 		}
 	}
 
+	@Override
+	public ImmutableSet<OrderLineId> retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(@NonNull final Set<InvoiceCandidateId> invoiceCandidateIds)
+	{
+		return shipmentSchedulePA.retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(invoiceCandidateIds);
+	}
+
 	private boolean isCloseIfPartiallyShipped(@NonNull final OrgId orgId)
 	{
 		final boolean isCloseIfPartiallyInvoiced =
@@ -1037,6 +1069,10 @@ public class ShipmentScheduleBL implements IShipmentScheduleBL
 		if (shipmentSchedulePA.existsSheduledForPickingShipmentScheduleForOrder(salesOrderId))
 		{
 			throw new AdempiereException(MSG_REACTIVATION_VOID_NOT_ALLOWED_BECAUSE_SCHEDULED_FOR_PICKING);
+		}
+		if (shipmentSchedulePA.existsDeliveryDataLockedUnprocessedScheduleForOrder(salesOrderId))
+		{
+			throw new AdempiereException(MSG_DeliveryDataLocked);
 		}
 	}
 
