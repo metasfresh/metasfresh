@@ -23,6 +23,7 @@
 -- View: public.edi_invoic_json_allowancecharge_v
 -- The bonus and surcharge lines of the INVOIC JSON: the rows of edi_invoic_json_line_v whose order line is a compensation line.
 -- Read by c_invoice_export_edi_invoic_json_v for the header list AllowancesAndCharges and the totals that exclude these lines.
+-- Has dependents: c_invoice_export_edi_invoic_json_v (the INVOIC JSON): change it only via db_alter_view in a new migration script.
 
 CREATE OR REPLACE VIEW edi_invoic_json_allowancecharge_v AS
 SELECT v.c_invoice_id,
