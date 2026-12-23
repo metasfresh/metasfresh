@@ -92,6 +92,11 @@ public interface IBankStatementDAO extends ISingletonService
 			@NonNull ZoneId zone,
 			@Nullable BankStatementId excludeId);
 
+	/**
+	 * @return {@code true} if the bank statement has at least one line (active or not)
+	 */
+	boolean hasLines(@NonNull BankStatementId bankStatementId);
+
 	I_C_BankStatementLine getLineById(BankStatementLineId lineId);
 
 	List<I_C_BankStatementLine> getLinesByIds(@NonNull Set<BankStatementLineId> lineIds);

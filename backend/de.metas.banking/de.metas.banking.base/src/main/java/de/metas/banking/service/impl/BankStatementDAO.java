@@ -281,6 +281,15 @@ public class BankStatementDAO implements IBankStatementDAO
 	}
 
 	@Override
+	public boolean hasLines(@NonNull final BankStatementId bankStatementId)
+	{
+		return queryBL.createQueryBuilder(I_C_BankStatementLine.class)
+				.addEqualsFilter(I_C_BankStatementLine.COLUMNNAME_C_BankStatement_ID, bankStatementId)
+				.create()
+				.anyMatch();
+	}
+
+	@Override
 	@NonNull
 	public BankStatementId createBankStatement(@NonNull final BankStatementCreateRequest request)
 	{

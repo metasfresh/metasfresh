@@ -19,8 +19,11 @@ import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_C_BankStatement;
 import org.compiere.model.ModelValidator;
 
+import javax.annotation.Nullable;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -44,6 +47,49 @@ public class C_BankStatement
 		this.cashStatementBL = cashStatementBL;
 		this.orgDAO = orgDAO;
 		this.bankAccountService = bankAccountService;
+	}
+
+	/**
+	 * Once a Kassenbuch has lines, its cash box and its calendar day (of the {@code StatementDate} in the organization's time zone) stay fixed; the time of day may change.
+	 * Applies if the old or the new cash box is a cash bank account. Runs before {@link #assertOnePerDay}.
+	 *
+	 * @throws AdempiereException {@link CashJournalMessages#BOX_DAY_FIXED}
+	 */
+	@ModelChange(timings = ModelValidator.TYPE_BEFORE_CHANGE, ifColumnsChanged = { I_C_BankStatement.COLUMNNAME_StatementDate, I_C_BankStatement.COLUMNNAME_C_BP_BankAccount_ID })
+	public void assertBoxAndDayFixedOnceLinesExist(@NonNull final I_C_BankStatement record)
+	{
+		final I_C_BankStatement old = InterfaceWrapperHelper.createOld(record, I_C_BankStatement.class);
+
+		final BankAccountId newBankAccountId = BankAccountId.ofRepoIdOrNull(record.getC_BP_BankAccount_ID());
+		final BankAccountId oldBankAccountId = BankAccountId.ofRepoIdOrNull(old.getC_BP_BankAccount_ID());
+		if (!isCashBank(newBankAccountId) && !isCashBank(oldBankAccountId))
+		{
+			return;
+		}
+
+		final ZoneId orgZone = orgDAO.getTimeZone(OrgId.ofRepoId(record.getAD_Org_ID()));
+		final boolean boxChanged = !Objects.equals(newBankAccountId, oldBankAccountId);
+		final boolean dayChanged = !Objects.equals(toDay(record.getStatementDate(), orgZone), toDay(old.getStatementDate(), orgZone));
+		if (!boxChanged && !dayChanged)
+		{
+			return; // e.g. only the time of day changed
+		}
+
+		if (bankStatementDAO.hasLines(BankStatementId.ofRepoId(record.getC_BankStatement_ID())))
+		{
+			throw new AdempiereException(CashJournalMessages.BOX_DAY_FIXED).markAsUserValidationError();
+		}
+	}
+
+	private boolean isCashBank(@Nullable final BankAccountId bankAccountId)
+	{
+		return bankAccountId != null && bankAccountService.isCashBank(bankAccountId);
+	}
+
+	@Nullable
+	private static LocalDate toDay(@Nullable final Timestamp statementDate, @NonNull final ZoneId zone)
+	{
+		return statementDate != null ? statementDate.toInstant().atZone(zone).toLocalDate() : null;
 	}
 
 	/**
