@@ -278,7 +278,7 @@ public class ReceiveAsIssuedCoProductReceiver
 	/**
 	 * What was issued on the raw lines, read once per processed issue: the processed (not reversed) issue cost collectors of the order
 	 * and, for catch-weight products, the real weight of their issued HUs.
-	 * An issue on a raw line without quantity (e.g. a Variant line whose quantity stands on its Component line only) is a {@link CostCollectorType#MethodChangeVariance} and counts too.
+	 * An issue on a raw line without quantity counts too: on a Variant line it is a component issue, on a Component line it is a {@link CostCollectorType#MethodChangeVariance}.
 	 */
 	private IssuedQtys loadIssuedQtys(@NonNull final PPOrderId orderId, @NonNull final ReceiveAsIssuedLines lines)
 	{
