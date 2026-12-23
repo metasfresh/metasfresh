@@ -447,7 +447,7 @@ public class ExternalSystemExportStatusService
 
 		repo.update(existing
 				.withStatus(newStatus)
-				.withHttpResponseCode(null)
+				.withHttpResponseCode(httpResponseCode)
 				.withAdIssueId(adIssueId)
 				.withStatusMessage(message));
 	}
