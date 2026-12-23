@@ -206,7 +206,7 @@ public class CTSendRepository
 
 	/**
 	 * Reads committed data (out of transaction). @return {@code true} if the run has a failed final send that Connect-Transport rejected in a way a
-	 * retry cannot change (status {@code R}, HTTP 4xx); the final send is not retried automatically
+	 * retry cannot change (status {@code R}: an HTTP 4xx, or any rejection that arrived after the result was declared unknown); the final send is not retried automatically
 	 */
 	public boolean hasFinalSendRejectedWithoutRetry(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
 	{
