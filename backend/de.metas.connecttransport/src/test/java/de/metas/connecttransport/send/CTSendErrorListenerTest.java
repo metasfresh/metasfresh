@@ -19,6 +19,8 @@ import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
@@ -164,6 +166,32 @@ public class CTSendErrorListenerTest
 		final ArgumentCaptor<I_CT_Send> noticed = ArgumentCaptor.forClass(I_CT_Send.class);
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadLateAnswer(noticed.capture(), Mockito.eq(CTLateAnswer.REJECTED_RUN_LOCKED), Mockito.eq("HTTP 400: Invalid token"));
 		assertThat(noticed.getValue().getCT_Send_ID()).as("the final send decides: its run is locked and needs the re-upload").isEqualTo(finalSend.getCT_Send_ID());
+	}
+
+	/**
+	 * A file of an hourly send with stops and a final send without any (its run had nothing to send, but its final send is locked as sent): a late
+	 * rejection says the run is locked, and names the send with stops, whichever of the two comes first in the file.
+	 */
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void lateAnswer_rejected_afterUnknown_ofAFileWithAnHourlySendWithStopsAndAnEmptyFinalSend_isOrderIndependent(final boolean hourlyFirst)
+	{
+		final I_CT_Send first = newSend(555, X_CT_Send.CT_SENDSTATUS_U, !hourlyFirst);
+		final I_CT_Send second = newSend(555, X_CT_Send.CT_SENDSTATUS_U, hourlyFirst);
+		final I_CT_Send hourly = hourlyFirst ? first : second;
+		final I_CT_Send emptyFinal = hourlyFirst ? second : first;
+		emptyFinal.setCT_StopCount(0);
+		first.setCT_FileSend_ID(first.getCT_Send_ID());
+		second.setCT_FileSend_ID(first.getCT_Send_ID());
+		InterfaceWrapperHelper.saveRecord(first);
+		InterfaceWrapperHelper.saveRecord(second);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(400, "{\"reason\":\"Invalid token\"}"));
+
+		final ArgumentCaptor<I_CT_Send> noticed = ArgumentCaptor.forClass(I_CT_Send.class);
+		Mockito.verify(notifier, Mockito.times(1)).notifyUploadLateAnswer(noticed.capture(), Mockito.any(), Mockito.eq("HTTP 400: Invalid token"));
+		Mockito.verify(notifier).notifyUploadLateAnswer(Mockito.any(), Mockito.eq(CTLateAnswer.REJECTED_RUN_LOCKED), Mockito.any());
+		assertThat(noticed.getValue().getCT_Send_ID()).as("the send with stops is named").isEqualTo(hourly.getCT_Send_ID());
 	}
 
 	@Test
