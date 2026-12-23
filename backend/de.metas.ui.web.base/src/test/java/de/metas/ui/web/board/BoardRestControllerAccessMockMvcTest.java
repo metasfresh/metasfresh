@@ -355,7 +355,7 @@ class BoardRestControllerAccessMockMvcTest
 	{
 		final MockHttpServletRequestBuilder request = boardRequests(VIEW_ID_OfBoardWindow, DocumentId.NEW_ID_STRING).get(ADD_CARD);
 
-		assertThat(outcomeOf(request)).as("a card for a record that does not exist yet is refused").isInstanceOf(Exception.class);
+		assertThat(outcomeOf(request)).as("a card for a record that does not exist yet is refused").isInstanceOf(IllegalArgumentException.class);
 
 		assertThat(writtenCalls()).isEmpty();
 	}

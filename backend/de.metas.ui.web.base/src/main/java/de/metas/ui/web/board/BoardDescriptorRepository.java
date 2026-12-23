@@ -424,7 +424,9 @@ public class BoardDescriptorRepository
 				sqlExpr.append("\n AND ").append(DB.buildSqlList(I_WEBUI_Board_RecordAssignment.COLUMNNAME_Record_ID, onlyCardIds, sqlParams));
 			}
 
-			// The order the lanes are kept in (see retrieveCardIdsOrdered). Without it the database answers in any order and a reopened board shows its cards shuffled.
+			// The order of the cards within their lane. Keep it the same as in retrieveCardIdsOrdered:
+			// the position of a dropped card is counted in the order shown here, but the card is placed by the order read there.
+			// If the two differ, moved cards silently land in the wrong place.
 			sqlExpr.append("\n ORDER BY a." + I_WEBUI_Board_RecordAssignment.COLUMNNAME_SeqNo + ", a." + I_WEBUI_Board_RecordAssignment.COLUMNNAME_WEBUI_Board_RecordAssignment_ID);
 		}
 

@@ -78,8 +78,7 @@ public class JsonCreateMasterdataRequest
 	@Nullable Map<String, JsonLoginUserRequest> login;
 
 	/**
-	 * Additional organisations. No role is granted access to them, so only roles with access to all organisations see their records;
-	 * created BEFORE {@code roles}, so that the roles of the same request do not get them either.
+	 * Additional organisations. No role is granted access to them, so only roles with access to all organisations see their records.
 	 * See {@link de.metas.frontend_testing.masterdata.org.CreateOrgCommand}.
 	 */
 	@Nullable Map<String, JsonCreateOrgRequest> orgs;

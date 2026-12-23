@@ -154,7 +154,7 @@ public class CreateMasterdataCommand
 		applyAdProcessFlags();
 
 		// IMPORTANT: the order is very important
-		// Orgs come BEFORE roles: saving an org grants it to every automatically maintained role that exists by then.
+		// Orgs come first, so that everything below can refer to them. No role gets access to them, see CreateOrgCommand.
 		final ImmutableMap<String, JsonCreateOrgResponse> orgs = createOrgs();
 		// Roles come BEFORE login: a login user may reference a role by identifier (JsonLoginUserRequest.role),
 		// which must already exist in the context. Everything created below may then be reachable through that role.
