@@ -19,6 +19,7 @@ public interface I_M_Delivery_Planning
 
 	/**
 	 * Set Actual Discharge Quantity.
+	 * The quantity actually discharged.
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: true
@@ -28,6 +29,7 @@ public interface I_M_Delivery_Planning
 
 	/**
 	 * Get Actual Discharge Quantity.
+	 * The quantity actually discharged.
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: true
@@ -358,11 +360,174 @@ public interface I_M_Delivery_Planning
 	String COLUMNNAME_CreatedBy = "CreatedBy";
 
 	/**
+	 * Set CT delivery date.
+	 * Delivery date with which the stop was sent to Connect-Transport.
+	 *
+	 * <br>Type: Date
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_DeliveryDate (@Nullable java.sql.Timestamp CT_DeliveryDate);
+
+	/**
+	 * Get CT delivery date.
+	 * Delivery date with which the stop was sent to Connect-Transport.
+	 *
+	 * <br>Type: Date
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.sql.Timestamp getCT_DeliveryDate();
+
+	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_DeliveryDate = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_DeliveryDate", null);
+	String COLUMNNAME_CT_DeliveryDate = "CT_DeliveryDate";
+
+	/**
+	 * Set CT re-entry from run.
+	 * Run date the order was taken out of by a cancel, a failure or a release;
+ no later send of that run (hourly, final, re-upload) carries it. Cleared when a later run includes it.
+	 *
+	 * <br>Type: Date
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_ReEntryFromRunDate (@Nullable java.sql.Timestamp CT_ReEntryFromRunDate);
+
+	/**
+	 * Get CT re-entry from run.
+	 * Run date the order was taken out of by a cancel, a failure or a release;
+ no later send of that run (hourly, final, re-upload) carries it. Cleared when a later run includes it.
+	 *
+	 * <br>Type: Date
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.sql.Timestamp getCT_ReEntryFromRunDate();
+
+	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_ReEntryFromRunDate = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_ReEntryFromRunDate", null);
+	String COLUMNNAME_CT_ReEntryFromRunDate = "CT_ReEntryFromRunDate";
+
+	/**
+	 * Set CT run date.
+	 * Date of the Connect-Transport run in which the stop was sent.
+	 *
+	 * <br>Type: Date
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_RunDate (@Nullable java.sql.Timestamp CT_RunDate);
+
+	/**
+	 * Get CT run date.
+	 * Date of the Connect-Transport run in which the stop was sent.
+	 *
+	 * <br>Type: Date
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.sql.Timestamp getCT_RunDate();
+
+	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_RunDate = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_RunDate", null);
+	String COLUMNNAME_CT_RunDate = "CT_RunDate";
+
+	/**
+	 * Set CT send.
+	 * Send run to Connect-Transport for a tour instance.
+	 *
+	 * <br>Type: TableDir
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_Send_ID (int CT_Send_ID);
+
+	/**
+	 * Get CT send.
+	 * Send run to Connect-Transport for a tour instance.
+	 *
+	 * <br>Type: TableDir
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	int getCT_Send_ID();
+
+	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_Send_ID = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_Send_ID", null);
+	String COLUMNNAME_CT_Send_ID = "CT_Send_ID";
+
+	/**
+	 * Set CT status.
+	 * Status of the stop according to Connect-Transport.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_Status (@Nullable java.lang.String CT_Status);
+
+	/**
+	 * Get CT status.
+	 * Status of the stop according to Connect-Transport.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getCT_Status();
+
+	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_Status = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_Status", null);
+	String COLUMNNAME_CT_Status = "CT_Status";
+
+	/**
+	 * Set CT stop key.
+	 * Key of the stop in the Connect-Transport interface.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_StopKey (@Nullable java.lang.String CT_StopKey);
+
+	/**
+	 * Get CT stop key.
+	 * Key of the stop in the Connect-Transport interface.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getCT_StopKey();
+
+	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_StopKey = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_StopKey", null);
+	String COLUMNNAME_CT_StopKey = "CT_StopKey";
+
+	/**
+	 * Set CT tour type.
+	 * Tour type (night tour or day tour) in Connect-Transport.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_TourType (@Nullable java.lang.String CT_TourType);
+
+	/**
+	 * Get CT tour type.
+	 * Tour type (night tour or day tour) in Connect-Transport.
+	 *
+	 * <br>Type: List
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getCT_TourType();
+
+	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_CT_TourType = new ModelColumn<>(I_M_Delivery_Planning.class, "CT_TourType", null);
+	String COLUMNNAME_CT_TourType = "CT_TourType";
+
+	/**
 	 * Set UOM.
 	 * Unit of Measure
 	 *
 	 * <br>Type: Search
-	 * <br>Mandatory: false
+	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
 	void setC_UOM_ID (int C_UOM_ID);
@@ -372,7 +537,7 @@ public interface I_M_Delivery_Planning
 	 * Unit of Measure
 	 *
 	 * <br>Type: Search
-	 * <br>Mandatory: false
+	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
 	int getC_UOM_ID();
@@ -560,6 +725,29 @@ public interface I_M_Delivery_Planning
 	String COLUMNNAME_IsClosed = "IsClosed";
 
 	/**
+	 * Set CT final sent.
+	 * The stop was sent to Connect-Transport with the final send.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsCT_FinalSent (boolean IsCT_FinalSent);
+
+	/**
+	 * Get CT final sent.
+	 * The stop was sent to Connect-Transport with the final send.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isCT_FinalSent();
+
+	ModelColumn<I_M_Delivery_Planning, Object> COLUMN_IsCT_FinalSent = new ModelColumn<>(I_M_Delivery_Planning.class, "IsCT_FinalSent", null);
+	String COLUMNNAME_IsCT_FinalSent = "IsCT_FinalSent";
+
+	/**
 	 * Set Is Delivered.
 	 *
 	 * <br>Type: YesNo
@@ -584,8 +772,7 @@ public interface I_M_Delivery_Planning
 
 	/**
 	 * Set Ready for Receipt.
-	 * Indicates whether the material receipt can be done for this row. A delivery planning is ready once it is allocated to a completed delivery instruction;
- a row with no delivery planning is always ready.
+	 * Indicates whether the material receipt can be done for this row. A delivery planning is ready once it is allocated to a completed delivery instruction.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -595,8 +782,7 @@ public interface I_M_Delivery_Planning
 
 	/**
 	 * Get Ready for Receipt.
-	 * Indicates whether the material receipt can be done for this row. A delivery planning is ready once it is allocated to a completed delivery instruction;
- a row with no delivery planning is always ready.
+	 * Indicates whether the material receipt can be done for this row. A delivery planning is ready once it is allocated to a completed delivery instruction.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
@@ -898,6 +1084,7 @@ public interface I_M_Delivery_Planning
 
 	/**
 	 * Set Planned Discharge Quantity.
+	 * The quantity planned for discharge.
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: true
@@ -907,6 +1094,7 @@ public interface I_M_Delivery_Planning
 
 	/**
 	 * Get Planned Discharge Quantity.
+	 * The quantity planned for discharge.
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: true
@@ -1093,17 +1281,17 @@ public interface I_M_Delivery_Planning
 	 * Quantity of the order line not yet covered by any delivery planning: ordered quantity less the planned quantities of all plannings for that line.
 	 *
 	 * <br>Type: Quantity
-	 * <br>Mandatory: false
+	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	void setQtyTotalOpenPlanned (@Nullable BigDecimal QtyTotalOpenPlanned);
+	void setQtyTotalOpenPlanned (BigDecimal QtyTotalOpenPlanned);
 
 	/**
 	 * Get Open Quantity (planned).
 	 * Quantity of the order line not yet covered by any delivery planning: ordered quantity less the planned quantities of all plannings for that line.
 	 *
 	 * <br>Type: Quantity
-	 * <br>Mandatory: false
+	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
 	BigDecimal getQtyTotalOpenPlanned();

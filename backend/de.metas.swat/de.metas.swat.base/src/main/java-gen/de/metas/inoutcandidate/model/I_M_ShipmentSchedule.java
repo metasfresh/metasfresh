@@ -378,6 +378,7 @@ public interface I_M_ShipmentSchedule
 
 	/**
 	 * Set Carrier Material Assignment.
+	 * The goods type assigned to the carrier product for shipment handling.
 	 *
 	 * <br>Type: Search
 	 * <br>Mandatory: false
@@ -387,6 +388,7 @@ public interface I_M_ShipmentSchedule
 
 	/**
 	 * Get Carrier Material Assignment.
+	 * The goods type assigned to the carrier product for shipment handling.
 	 *
 	 * <br>Type: Search
 	 * <br>Mandatory: false
@@ -403,6 +405,7 @@ public interface I_M_ShipmentSchedule
 
 	/**
 	 * Set Carrier Product.
+	 * The carrier product for shipment handling.
 	 *
 	 * <br>Type: TableDir
 	 * <br>Mandatory: false
@@ -412,6 +415,7 @@ public interface I_M_ShipmentSchedule
 
 	/**
 	 * Get Carrier Product.
+	 * The carrier product for shipment handling.
 	 *
 	 * <br>Type: TableDir
 	 * <br>Mandatory: false
@@ -557,7 +561,7 @@ public interface I_M_ShipmentSchedule
 	String COLUMNNAME_C_BPartner_Override_ID = "C_BPartner_Override_ID";
 
 	/**
-	 * Set Vendor.
+	 * Set C_BPartner_Vendor_ID.
 	 *
 	 * <br>Type: Search
 	 * <br>Mandatory: false
@@ -566,7 +570,7 @@ public interface I_M_ShipmentSchedule
 	void setC_BPartner_Vendor_ID (int C_BPartner_Vendor_ID);
 
 	/**
-	 * Get Vendor.
+	 * Get C_BPartner_Vendor_ID.
 	 *
 	 * <br>Type: Search
 	 * <br>Mandatory: false
@@ -1231,6 +1235,31 @@ public interface I_M_ShipmentSchedule
 
 	ModelColumn<I_M_ShipmentSchedule, Object> COLUMN_IsClosed = new ModelColumn<>(I_M_ShipmentSchedule.class, "IsClosed", null);
 	String COLUMNNAME_IsClosed = "IsClosed";
+
+	/**
+	 * Set Delivery data locked.
+	 * The delivery data of the shipment schedule is locked because a carrier has received it finally;
+ only a system process (shipping, close on stock-out) changes it.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	void setIsDeliveryDataLocked (boolean IsDeliveryDataLocked);
+
+	/**
+	 * Get Delivery data locked.
+	 * The delivery data of the shipment schedule is locked because a carrier has received it finally;
+ only a system process (shipping, close on stock-out) changes it.
+	 *
+	 * <br>Type: YesNo
+	 * <br>Mandatory: true
+	 * <br>Virtual Column: false
+	 */
+	boolean isDeliveryDataLocked();
+
+	ModelColumn<I_M_ShipmentSchedule, Object> COLUMN_IsDeliveryDataLocked = new ModelColumn<>(I_M_ShipmentSchedule.class, "IsDeliveryDataLocked", null);
+	String COLUMNNAME_IsDeliveryDataLocked = "IsDeliveryDataLocked";
 
 	/**
 	 * Set Delivery Stop.
@@ -2035,7 +2064,7 @@ public interface I_M_ShipmentSchedule
 
 	/**
 	 * Set Packaging capacity.
-	 * Capacity in the respective product's unit of measuerement
+	 * Capacity in the respective product's unit of measurement
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: false
@@ -2047,7 +2076,7 @@ public interface I_M_ShipmentSchedule
 
 	/**
 	 * Get Packaging capacity.
-	 * Capacity in the respective product's unit of measuerement
+	 * Capacity in the respective product's unit of measurement
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: false

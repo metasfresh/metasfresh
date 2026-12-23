@@ -40,6 +40,8 @@ import org.compiere.model.I_M_Shipper;
 import org.compiere.util.Env;
 import org.compiere.util.TimeUtil;
 
+import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalTime;
 
 @RequiredArgsConstructor
@@ -83,6 +85,7 @@ public class M_Shipper_StepDef
 	 *   <b>IsCreateDeliveryPlanning</b> — (optional)<br>
 	 *   <b>PriorityRule</b> — (optional) the shipper's priority rule code (1=Urgent, 3=High, 5=Medium,
 	 *     7=Low, 9=Minor); left empty (the AD column default) when omitted<br>
+	 *   <b>OrderTransmissionStartTime</b>, <b>OrderCutOffTime</b> — (optional) start of the order transmission and order cut-off, time of day {@code HH:mm}<br>
 	 *   <b>DocumentCopies</b> — (optional) number of delivery-note copies printed for shipments with this
 	 *     shipper; 0 means "print nothing"; left NULL (fall back to the partner / doc-type copies) when omitted<br>
 	 *   <b>LeadTimeDays</b> — (optional) the shipper's lead time in working days (Mon-Fri); opts the shipper's
@@ -146,6 +149,8 @@ public class M_Shipper_StepDef
 		row.getAsOptionalString(I_M_Shipper.COLUMNNAME_PriorityRule)
 				.map(StringUtils::trimBlankToNull)
 				.ifPresent(record::setPriorityRule);
+		row.getAsOptionalLocalTime(I_M_Shipper.COLUMNNAME_OrderTransmissionStartTime).map(M_Shipper_StepDef::toTimeOfDay).ifPresent(record::setOrderTransmissionStartTime);
+		row.getAsOptionalLocalTime(I_M_Shipper.COLUMNNAME_OrderCutOffTime).map(M_Shipper_StepDef::toTimeOfDay).ifPresent(record::setOrderCutOffTime);
 
 		row.getAsOptionalBigDecimal(I_M_Shipper.COLUMNNAME_DocumentCopies)
 				.ifPresent(record::setDocumentCopies);
@@ -168,6 +173,8 @@ public class M_Shipper_StepDef
 	 *   <b>Identifier</b> — (required, identifier-ref) alias from a prior {@code contains M_Shippers}<br>
 	 *   <b>PriorityRule</b> — (optional) the shipper's new priority rule code (1=Urgent, 3=High, 5=Medium,
 	 *     7=Low, 9=Minor)<br>
+	 *   <b>ShipperGateway</b> — (optional) the shipper's gateway, e.g. {@code connecttransport} for a Connect-Transport shipper<br>
+	 *   <b>OrderTransmissionStartTime</b>, <b>OrderCutOffTime</b> — (optional) start of the order transmission and order cut-off, time of day {@code HH:mm}<br>
 	 *   <b>LeadTimeDays</b> — (optional) the shipper's lead time in working days (Mon-Fri); setting it on an
 	 *     already-known shipper models the *Lieferweg* window gaining a lead time later, without re-saving
 	 *     any order that already references the shipper<br>
@@ -192,6 +199,11 @@ public class M_Shipper_StepDef
 		row.getAsOptionalString(I_M_Shipper.COLUMNNAME_PriorityRule)
 				.map(StringUtils::trimBlankToNull)
 				.ifPresent(record::setPriorityRule);
+		row.getAsOptionalString(I_M_Shipper.COLUMNNAME_ShipperGateway)
+				.map(StringUtils::trimBlankToNull)
+				.ifPresent(record::setShipperGateway);
+		row.getAsOptionalLocalTime(I_M_Shipper.COLUMNNAME_OrderTransmissionStartTime).map(M_Shipper_StepDef::toTimeOfDay).ifPresent(record::setOrderTransmissionStartTime);
+		row.getAsOptionalLocalTime(I_M_Shipper.COLUMNNAME_OrderCutOffTime).map(M_Shipper_StepDef::toTimeOfDay).ifPresent(record::setOrderCutOffTime);
 
 		row.getAsOptionalInt(I_M_Shipper.COLUMNNAME_LeadTimeDays)
 				.ifPresent(record::setLeadTimeDays);
@@ -201,4 +213,9 @@ public class M_Shipper_StepDef
 		shipperTable.putOrReplace(row.getAsIdentifier(), record);
 	}
 
+	/** A time-of-day column stores its time on the date 1970-01-01. */
+	private static Timestamp toTimeOfDay(@NonNull final LocalTime time)
+	{
+		return Timestamp.valueOf(LocalDate.of(1970, 1, 1).atTime(time));
+	}
 }

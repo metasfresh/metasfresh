@@ -484,6 +484,13 @@ public class ProductDAO implements IProductDAO
 	}
 
 	@Override
+	@NonNull
+	public ImmutableList<I_M_Product_Category> getProductCategoriesByIdsInTrxIncludingInactive(@NonNull final Set<ProductCategoryId> productCategoryIds)
+	{
+		return ImmutableList.copyOf(InterfaceWrapperHelper.loadByRepoIdAwares(productCategoryIds, I_M_Product_Category.class));
+	}
+
+	@Override
 	public String getProductCategoryNameById(@NonNull final ProductCategoryId id)
 	{
 		return getProductCategoryById(id).getName();

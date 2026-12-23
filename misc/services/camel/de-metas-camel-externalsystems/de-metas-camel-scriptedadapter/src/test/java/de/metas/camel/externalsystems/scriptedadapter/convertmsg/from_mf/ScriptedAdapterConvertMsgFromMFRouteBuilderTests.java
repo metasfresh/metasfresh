@@ -41,6 +41,8 @@ import org.apache.camel.Processor;
 import org.apache.camel.builder.AdviceWith;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.mock.MockEndpoint;
+import org.apache.camel.model.ProcessorDefinitionHelper;
+import org.apache.camel.model.ToDynamicDefinition;
 import org.apache.camel.support.DefaultExchange;
 import org.apache.camel.test.junit5.CamelContextConfiguration;
 import org.apache.camel.test.junit5.CamelTestSupport;
@@ -66,6 +68,7 @@ import static de.metas.camel.externalsystems.scriptedadapter.convertmsg.from_mf.
 import static de.metas.camel.externalsystems.scriptedadapter.convertmsg.from_mf.ScriptedAdapterConvertMsgFromMFRouteBuilder.ScriptedExportConversion_FanOutIteration_ROUTE_ID;
 import static de.metas.camel.externalsystems.scriptedadapter.convertmsg.from_mf.ScriptedAdapterConvertMsgFromMFRouteBuilder.ScriptedExportConversion_FanOutOkCallback_EP_ID;
 import static de.metas.camel.externalsystems.scriptedadapter.convertmsg.from_mf.ScriptedAdapterConvertMsgFromMFRouteBuilder.ScriptedExportConversion_OkCallback_EP_ID;
+import static de.metas.camel.externalsystems.scriptedadapter.convertmsg.from_mf.ScriptedAdapterConvertMsgFromMFRouteBuilder.ScriptedExportConversion_OkCallback_SFTP_EP_ID;
 import static de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_FROM_MF_METASFRESH_INPUT;
 import static de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_JAVASCRIPT_IDENTIFIER;
 import static de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_OUTBOUND_ENDPOINT_PARAMETERS;
@@ -76,6 +79,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class ScriptedAdapterConvertMsgFromMFRouteBuilderTests extends CamelTestSupport
 {
 	private static final String MOCK_ATTACHMENT_ENDPOINT = "mock:AttachmentEndpoint";
+
+	/** Stubbed out: no real SFTP server in a route test. Reset per test (JUnit instantiates the class per test method). */
+	private final SftpDeliveryProcessor sftpDeliveryProcessor = Mockito.mock(SftpDeliveryProcessor.class);
 
 	/**
 	 * Used to parse and verify the results.
@@ -111,7 +117,7 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilderTests extends CamelTestS
 		Mockito.when(oauth2TokenManager.getAccessToken(Mockito.anyString(), Mockito.nullable(String.class), Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
 				.thenReturn("dummy-oauth2-token");
 
-		return new ScriptedAdapterConvertMsgFromMFRouteBuilder(oauthTokenManager, oauth2TokenManager, new SftpDeliveryProcessor());
+		return new ScriptedAdapterConvertMsgFromMFRouteBuilder(oauthTokenManager, oauth2TokenManager, sftpDeliveryProcessor);
 	}
 
 	@Test
@@ -844,6 +850,127 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilderTests extends CamelTestS
 
 		// /ok callback must NOT fire when pInstanceId is absent.
 		assertThat(okCallbackCount.get()).isEqualTo(0);
+	}
+
+	/**
+	 * Single-send over SFTP, pInstance PRESENT: after the file was put, the route must report success once via
+	 * {@code /externalstatus/<pInstance>/ok?httpResponseCode=200} (a Camel SFTP put has no HTTP response code, so 200 is literal),
+	 * and it must do so BEFORE the attachment step so a failing attachment cannot /error an already-delivered file.
+	 */
+	@Test
+	void singleSend_sftp_withPInstanceId_okCallbackFiresOnceBeforeAttachment() throws Exception
+	{
+		final List<String> events = new ArrayList<>();
+		final List<String> okUris = new ArrayList<>();
+		final AtomicReference<String> bodyAtAttachment = new AtomicReference<>();
+		final Exchange exchange = prepareSftpExchange("42");
+		adviceSftpRoute(events, okUris, bodyAtAttachment);
+
+		context.start();
+		template.send("direct:" + ScriptedExportConversion_ConvertMsgFromMF_ROUTE_ID, exchange);
+
+		// exactly one /ok, with the literal 200 (a SFTP put has no HTTP response code), fired between put and attachment
+		assertThat(okUris).hasSize(1);
+		assertThat(okUris.get(0)).contains("/externalstatus/${header." + HEADER_PINSTANCE_ID + "}/ok?httpResponseCode=200");
+		assertThat(events).containsExactly("sftp", "ok", "attachment");
+		// the delivered message is restored for the attachment step
+		assertThat(bodyAtAttachment.get()).isNotNull();
+	}
+
+	/** Single-send over SFTP, pInstance ABSENT: no /ok. */
+	@Test
+	void singleSend_sftp_withoutPInstanceId_okCallbackNotInvoked() throws Exception
+	{
+		final List<String> events = new ArrayList<>();
+		final List<String> okUris = new ArrayList<>();
+		final Exchange exchange = prepareSftpExchange(null);
+		adviceSftpRoute(events, okUris, new AtomicReference<>());
+
+		context.start();
+		template.send("direct:" + ScriptedExportConversion_ConvertMsgFromMF_ROUTE_ID, exchange);
+
+		assertThat(events).containsExactly("sftp", "attachment");
+	}
+
+	private void adviceSftpRoute(
+			@NonNull final List<String> events,
+			@NonNull final List<String> okUris,
+			@NonNull final AtomicReference<String> bodyAtAttachment) throws Exception
+	{
+		try
+		{
+			Mockito.doAnswer(invocation -> {
+				events.add("sftp");
+				return null;
+			}).when(sftpDeliveryProcessor).process(Mockito.any());
+		}
+		catch (final Exception e)
+		{
+			throw new RuntimeException(e);
+		}
+
+		AdviceWith.adviceWith(context,
+				ScriptedExportConversion_ConvertMsgFromMF_ROUTE_ID,
+				advice -> {
+					// Record the configured /ok URI of the SFTP node (a replaced node no longer exposes it).
+					ProcessorDefinitionHelper.filterTypeInOutputs(advice.getOriginalRoute().getOutputs(), ToDynamicDefinition.class)
+							.forEach(def -> {
+								if (ScriptedExportConversion_OkCallback_SFTP_EP_ID.equals(def.getId()))
+								{
+									okUris.add(def.getUri());
+								}
+							});
+					advice.weaveById(ScriptedExportConversion_OkCallback_SFTP_EP_ID)
+							.replace()
+							.process(ex -> events.add("ok"));
+					advice.interceptSendToEndpoint("direct:" + MF_ATTACHMENT_ROUTE_ID)
+							.skipSendToOriginalEndpoint()
+							.process(ex -> {
+								events.add("attachment");
+								bodyAtAttachment.set(ex.getIn().getBody(String.class));
+							});
+				});
+	}
+
+	private Exchange prepareSftpExchange(final String pInstanceId)
+	{
+		final JavaScriptRepo javaScriptRepo = new JavaScriptRepo(context.resolvePropertyPlaceholders("{{" + PROPERTY_SCRIPTING_REPO_BASE_DIR + "}}"));
+		javaScriptRepo.save("testScript", "function transform(m) { return JSON.stringify({result: \"ok\"}); }");
+
+		final Exchange exchange = new DefaultExchange(template.getCamelContext());
+		if (pInstanceId != null)
+		{
+			exchange.getIn().setHeader(HEADER_PINSTANCE_ID, pInstanceId);
+		}
+		final JsonExternalSystemRequest.JsonExternalSystemRequestBuilder request = JsonExternalSystemRequest.builder()
+				.orgCode("orgCode")
+				.externalSystemName(JsonExternalSystemName.of("externalSystemName"))
+				.command("command")
+				.externalSystemConfigId(JsonMetasfreshId.of(1))
+				.traceId("traceId")
+				.externalSystemChildConfigValue("externalSystemChildConfigValue")
+				.parameter(PARAM_SCRIPTEDADAPTER_FROM_MF_METASFRESH_INPUT, "{}")
+				.parameter(PARAM_SCRIPTEDADAPTER_JAVASCRIPT_IDENTIFIER, "testScript")
+				.parameter(PARAM_SCRIPTEDADAPTER_OUTBOUND_ENDPOINT_PARAMETERS, """
+						{
+						  "value" : "value",
+						  "transportType" : "SFTP",
+						  "sftpHost" : "sftp.example.test",
+						  "sftpPort" : 22,
+						  "sftpUsername" : "user",
+						  "sftpAuthType" : "PASSWORD",
+						  "password" : "password",
+						  "sftpRemotePath" : "out",
+						  "sftpFilenamePattern" : "file.json"
+						}""")
+				.parameter(PARAM_SCRIPTEDADAPTER_OUTBOUND_RECORD_TABLE_NAME, "TableName")
+				.parameter(PARAM_SCRIPTEDADAPTER_OUTBOUND_RECORD_ID, "123");
+		if (pInstanceId != null)
+		{
+			request.adPInstanceId(JsonMetasfreshId.of(Integer.parseInt(pInstanceId)));
+		}
+		exchange.getIn().setBody(request.build());
+		return exchange;
 	}
 
 	/**

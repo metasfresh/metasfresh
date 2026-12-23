@@ -23,6 +23,7 @@
 package de.metas.calendar.impl;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import de.metas.cache.CCache;
 import de.metas.calendar.CalendarId;
 import de.metas.calendar.CalendarNonBusinessDays;
@@ -202,5 +203,18 @@ public abstract class AbstractCalendarDAO implements ICalendarDAO
 		}
 
 		return calendarNames.get(0);
+	}
+
+	@Override
+	@NonNull
+	public ImmutableSet<CalendarId> getCalendarIdsWithActiveNonBusinessDays()
+	{
+		return queryBL.createQueryBuilderOutOfTrx(I_C_NonBusinessDay.class)
+				.addOnlyActiveRecordsFilter()
+				.create()
+				.listDistinct(I_C_NonBusinessDay.COLUMNNAME_C_Calendar_ID, Integer.class)
+				.stream()
+				.map(CalendarId::ofRepoId)
+				.collect(ImmutableSet.toImmutableSet());
 	}
 }

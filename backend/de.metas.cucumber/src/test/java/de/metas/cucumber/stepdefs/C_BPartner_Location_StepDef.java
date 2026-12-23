@@ -109,6 +109,7 @@ public class C_BPartner_Location_StepDef
 	 *                   <b>EMail</b> — (optional) new email address; use {@code null} token to clear<br>
 	 *                   <b>GLN</b> — (optional) new GLN; use {@code null} token to clear<br>
 	 *                   <b>VATaxID</b> — (optional) new VAT-ID value; use {@code null} token to clear<br>
+	 *                   <b>DeliveryInfo</b> — (optional) standing delivery note of this address (e.g. for the driver)<br>
 	 *                   <b>C_Location_ID</b> — (optional, identifier-ref) a {@code C_Location} to use as the new address<br>
 	 * @cucumber.example
 	 * <pre>
@@ -365,6 +366,7 @@ public class C_BPartner_Location_StepDef
 		row.getAsOptionalString(I_C_BPartner_Location.COLUMNNAME_VATaxID)
 				.ifPresent(vataxId -> bPartnerLocation.setVATaxID(DataTableUtil.nullToken2Null(vataxId)));
 
+		row.getAsOptionalString(I_C_BPartner_Location.COLUMNNAME_DeliveryInfo).ifPresent(bPartnerLocation::setDeliveryInfo);
 		row.getAsOptionalIdentifier(I_C_BPartner_Location.COLUMNNAME_C_Location_ID)
 				.filter(StepDefDataIdentifier::isNotNullPlaceholder)
 				.map(locationIdentifier -> locationIdentifier.lookupNotNullIn(locationTable))

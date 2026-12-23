@@ -6,6 +6,7 @@ import de.metas.document.location.IDocumentLocationBL;
 import de.metas.document.location.impl.DocumentLocationBL;
 import de.metas.greeting.GreetingRepository;
 import de.metas.inoutcandidate.api.IShipmentScheduleUpdater;
+import de.metas.inoutcandidate.api.impl.ShipmentScheduleHeaderAggregationKeyBuilder;
 import de.metas.inoutcandidate.api.impl.ShipmentScheduleUpdater;
 import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateBL;
 import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateRepository;
@@ -16,6 +17,7 @@ import de.metas.util.Services;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.ad.wrapper.POJOLookupMap;
 import org.adempiere.test.AdempiereTestHelper;
+import org.adempiere.util.agg.key.IAggregationKeyRegistry;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_BPartner;
 import org.compiere.model.I_C_BPartner_Location;
@@ -43,6 +45,13 @@ class M_ShipmentScheduleSegmentFlagTest
 	void beforeEach()
 	{
 		AdempiereTestHelper.get().init();
+
+		// AggregationKeyRegistry keeps its handlers in static maps that AdempiereTestHelper does not reset, so a test class
+		// that ran earlier in the same surefire fork (e.g. any ReceiptScheduleTestBase subclass) can leave the shipment
+		// schedule header-aggregation-key handler registered. The interceptor's BEFORE_CHANGE key update would then require
+		// a C_BPartner_Location_ID this schedule does not have. Start from the empty registry this test is written for.
+		Services.get(IAggregationKeyRegistry.class).clearHandlers(ShipmentScheduleHeaderAggregationKeyBuilder.REGISTRATION_KEY);
+
 		trxManager = Services.get(ITrxManager.class);
 		invalidateRepository = Mockito.mock(IShipmentScheduleInvalidateRepository.class);
 	}

@@ -282,6 +282,27 @@ public interface I_C_BPartner_Location
 	String COLUMNNAME_C_SalesRegion_ID = "C_SalesRegion_ID";
 
 	/**
+	 * Set Delivery info.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setDeliveryInfo (@Nullable java.lang.String DeliveryInfo);
+
+	/**
+	 * Get Delivery info.
+	 *
+	 * <br>Type: String
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.lang.String getDeliveryInfo();
+
+	ModelColumn<I_C_BPartner_Location, Object> COLUMN_DeliveryInfo = new ModelColumn<>(I_C_BPartner_Location.class, "DeliveryInfo", null);
+	String COLUMNNAME_DeliveryInfo = "DeliveryInfo";
+
+	/**
 	 * Set eMail.
 	 *
 	 * <br>Type: String
@@ -915,6 +936,7 @@ public interface I_C_BPartner_Location
 
 	/**
 	 * Set Name.
+	 * Alphanumeric identifier of the entity.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: true
@@ -924,6 +946,7 @@ public interface I_C_BPartner_Location
 
 	/**
 	 * Get Name.
+	 * Alphanumeric identifier of the entity.
 	 *
 	 * <br>Type: String
 	 * <br>Mandatory: true

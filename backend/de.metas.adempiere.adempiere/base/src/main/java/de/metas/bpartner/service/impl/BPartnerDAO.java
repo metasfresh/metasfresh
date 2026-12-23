@@ -26,6 +26,7 @@ import com.google.common.base.Predicates;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterables;
 import de.metas.bpartner.BPGroupId;
 import de.metas.bpartner.BPartnerContactId;
 import de.metas.bpartner.BPartnerId;
@@ -80,6 +81,7 @@ import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.IQueryOrderBy.Direction;
 import org.adempiere.ad.dao.IQueryOrderBy.Nulls;
 import org.adempiere.ad.dao.QueryLimit;
+import org.adempiere.ad.persistence.TableModelLoader;
 import org.adempiere.ad.table.api.AdTableId;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.exceptions.AdempiereException;
@@ -111,6 +113,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -426,6 +429,30 @@ public class BPartnerDAO implements IBPartnerDAO
 		final BPartnerId bpartnerId = BPartnerId.ofRepoId(bPartner.getC_BPartner_ID());
 
 		return retrieveDefaultContactOrNull(ctx, bpartnerId, trxName, clazz);
+	}
+
+	@Override
+	@NonNull
+	public ImmutableMap<BPartnerLocationId, String> retrieveShipToDefaultContactEMailsByLocationIds(@NonNull final Set<BPartnerLocationId> locationIds)
+	{
+		final Map<Integer, BPartnerLocationId> locationIdsByRepoId = new LinkedHashMap<>();
+		locationIds.forEach(locationId -> locationIdsByRepoId.put(locationId.getRepoId(), locationId));
+
+		final Map<BPartnerLocationId, String> result = new LinkedHashMap<>();
+		for (final List<Integer> chunk : Iterables.partition(locationIdsByRepoId.keySet(), TableModelLoader.MAX_IDS_PER_QUERY))
+		{
+			queryBL.createQueryBuilder(I_AD_User.class)
+					.addOnlyActiveRecordsFilter()
+					.addInArrayFilter(I_AD_User.COLUMNNAME_C_BPartner_Location_ID, chunk)
+					.addEqualsFilter(I_AD_User.COLUMNNAME_IsShipToContact_Default, true)
+					.addNotNull(I_AD_User.COLUMNNAME_EMail)
+					.orderBy(I_AD_User.COLUMNNAME_AD_User_ID)
+					.create()
+					.stream(I_AD_User.class)
+					.filter(contact -> !Check.isBlank(contact.getEMail()))
+					.forEach(contact -> result.putIfAbsent(locationIdsByRepoId.get(contact.getC_BPartner_Location_ID()), contact.getEMail().trim()));
+		}
+		return ImmutableMap.copyOf(result);
 	}
 
 	@Override

@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_M_Shipper extends org.compiere.model.PO implements I_M_Shipper, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -1042660192L;
+	private static final long serialVersionUID = 104406675L;
 
     /** Standard Constructor */
     public X_M_Shipper (final Properties ctx, final int M_Shipper_ID, @Nullable final String trxName)
@@ -163,6 +163,30 @@ public class X_M_Shipper extends org.compiere.model.PO implements I_M_Shipper, o
 	}
 
 	@Override
+	public void setOrderCutOffTime (final @Nullable java.sql.Timestamp OrderCutOffTime)
+	{
+		set_Value (COLUMNNAME_OrderCutOffTime, OrderCutOffTime);
+	}
+
+	@Override
+	public java.sql.Timestamp getOrderCutOffTime() 
+	{
+		return get_ValueAsTimestamp(COLUMNNAME_OrderCutOffTime);
+	}
+
+	@Override
+	public void setOrderTransmissionStartTime (final @Nullable java.sql.Timestamp OrderTransmissionStartTime)
+	{
+		set_Value (COLUMNNAME_OrderTransmissionStartTime, OrderTransmissionStartTime);
+	}
+
+	@Override
+	public java.sql.Timestamp getOrderTransmissionStartTime() 
+	{
+		return get_ValueAsTimestamp(COLUMNNAME_OrderTransmissionStartTime);
+	}
+
+	@Override
 	public void setPickupTimeFrom (final java.sql.Timestamp PickupTimeFrom)
 	{
 		set_Value (COLUMNNAME_PickupTimeFrom, PickupTimeFrom);
@@ -228,6 +252,8 @@ public class X_M_Shipper extends org.compiere.model.PO implements I_M_Shipper, o
 	public static final String SHIPPERGATEWAY_DPD = "dpd";
 	/** nShift = nshift */
 	public static final String SHIPPERGATEWAY_NShift = "nshift";
+	/** ConnectTransport = connecttransport */
+	public static final String SHIPPERGATEWAY_ConnectTransport = "connecttransport";
 	@Override
 	public void setShipperGateway (final @Nullable java.lang.String ShipperGateway)
 	{

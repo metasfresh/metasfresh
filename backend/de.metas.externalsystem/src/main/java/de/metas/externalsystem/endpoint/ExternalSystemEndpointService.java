@@ -137,6 +137,7 @@ public class ExternalSystemEndpointService
 				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_SftpUsername, VISIBLE_FOR_SFTP),
 				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_SftpRemotePath, VISIBLE_FOR_SFTP),
 				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_SftpFilenamePattern, VISIBLE_FOR_SFTP),
+				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_SftpCharset, VISIBLE_FOR_SFTP),
 				hideableWithColumnDefault(I_ExternalSystem_Endpoint.COLUMNNAME_SftpPollingIntervalMs, VISIBLE_FOR_SFTP,
 						60_000),
 				// SFTP authentication
