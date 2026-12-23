@@ -28,7 +28,8 @@ import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 /**
  * The HTTP client of a {@code FormToken} upload does not resend a request by itself (httpclient5 resends a 503 / 429, a POST included, after
  * Retry-After). A resend could outlast metasfresh's wait for the upload's answer (read timeout plus a margin) and would send a file again while
- * its answer is unknown; metasfresh retries in its own send slots instead. Set on the upload endpoint only ({@link FormTokenUploadProcessor#prepareRequest}), not on the HTTP component.
+ * its answer is unknown; metasfresh retries in its own send slots instead. Set on the upload endpoint only
+ * ({@link FormTokenUploadProcessor#prepareRequest}), not on the HTTP component.
  */
 public class FormTokenHttpClientConfigurer implements HttpClientConfigurer
 {
