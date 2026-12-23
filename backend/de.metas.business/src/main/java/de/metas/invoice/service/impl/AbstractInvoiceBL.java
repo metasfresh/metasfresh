@@ -78,6 +78,7 @@ import de.metas.invoice.InvoiceAndLineId;
 import de.metas.invoice.InvoiceCreditContext;
 import de.metas.invoice.InvoiceDocBaseType;
 import de.metas.invoice.InvoiceId;
+import de.metas.invoice.InvoiceLineId;
 import de.metas.invoice.InvoicePaymentStatus;
 import de.metas.invoice.InvoiceTax;
 import de.metas.invoice.location.adapter.InvoiceDocumentLocationAdapterFactory;
@@ -218,6 +219,12 @@ public abstract class AbstractInvoiceBL implements IInvoiceBL
 	public List<org.compiere.model.I_C_Invoice> getByIds(@NonNull final Collection<InvoiceId> invoiceIds)
 	{
 		return invoiceDAO.getByIdsInTrx(invoiceIds);
+	}
+
+	@Override
+	public List<org.compiere.model.I_C_InvoiceLine> getLinesByIds(@NonNull final Collection<InvoiceLineId> invoiceLineIds)
+	{
+		return invoiceDAO.getLinesByIdsInTrx(invoiceLineIds);
 	}
 
 	@Override

@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
@@ -71,7 +72,7 @@ class InvoiceLineCompensationPercentAndBaseServiceTest
 		void partialSecondInvoice()
 		{
 			assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("3", "1664", "-15.12")
-							.earlierLines(ImmutableList.of(earlier("3", "1160", false)))
+							.earlierLines(() -> ImmutableList.of(earlier("3", "1160", false)))
 							.build()),
 					"3", "504");
 		}
@@ -80,7 +81,7 @@ class InvoiceLineCompensationPercentAndBaseServiceTest
 		void cartonSecondInvoice()
 		{
 			assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("0.6", "1224", "-3.02")
-							.earlierLines(ImmutableList.of(earlier("0.6", "720", false)))
+							.earlierLines(() -> ImmutableList.of(earlier("0.6", "720", false)))
 							.build()),
 					"0.6", "504");
 		}
@@ -95,7 +96,7 @@ class InvoiceLineCompensationPercentAndBaseServiceTest
 		void roundingGap()
 		{
 			assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("0.6", "201.50", "-0.61")
-							.earlierLines(ImmutableList.of(earlier("0.6", "100.75", false)))
+							.earlierLines(() -> ImmutableList.of(earlier("0.6", "100.75", false)))
 							.build()),
 					"0.6", "100.75");
 		}
@@ -140,31 +141,42 @@ class InvoiceLineCompensationPercentAndBaseServiceTest
 		@Test
 		void percentageChanged_null()
 		{
-			assertEmpty(request("3", "1664", "-15.12").earlierLines(ImmutableList.of(earlier("2", "1160", false))));
+			assertEmpty(request("3", "1664", "-15.12").earlierLines(() -> ImmutableList.of(earlier("2", "1160", false))));
 		}
 
 		@Test
 		void earlierBaseNull_null()
 		{
-			assertEmpty(request("3", "1664", "-15.12").earlierLines(ImmutableList.of(earlier("3", null, false))));
+			assertEmpty(request("3", "1664", "-15.12").earlierLines(() -> ImmutableList.of(earlier("3", null, false))));
 		}
 
 		@Test
 		void earlierLineOnCreditMemo_null()
 		{
-			assertEmpty(request("3", "1664", "-15.12").earlierLines(ImmutableList.of(earlier("3", "1160", true))));
+			assertEmpty(request("3", "1664", "-15.12").earlierLines(() -> ImmutableList.of(earlier("3", "1160", true))));
 		}
 
 		@Test
 		void baseNotPositive_null()
 		{
-			assertEmpty(request("3", "1160", "0").earlierLines(ImmutableList.of(earlier("3", "1160", false))));
+			assertEmpty(request("3", "1160", "0").earlierLines(() -> ImmutableList.of(earlier("3", "1160", false))));
 		}
 
 		@Test
 		void ruleViolated_null()
 		{
 			assertEmpty(request("3", "1160", "-40.00"));
+		}
+
+		@Test
+		void cheapRulesFailed_historyNotLoaded()
+		{
+			final Supplier<ImmutableList<EarlierLine>> historyNotExpected = () -> {
+				throw new AssertionError("earlier lines must not be loaded");
+			};
+			assertEmpty(request("3", "550", "-16.50").percentCompensationLine(false).earlierLines(historyNotExpected));
+			assertEmpty(request("3", "550", "-16.50").candidateCount(2).earlierLines(historyNotExpected));
+			assertEmpty(request("3", "550", "-16.50").priceOrDiscountOverridden(true).earlierLines(historyNotExpected));
 		}
 
 		@Test
@@ -299,7 +311,7 @@ class InvoiceLineCompensationPercentAndBaseServiceTest
 				.candidatePercentage(new BigDecimal(percentage))
 				.candidateCumulativeBaseAmt(new BigDecimal(cumulativeBaseAmt))
 				.lineNetAmt(new BigDecimal(lineNetAmt))
-				.earlierLines(ImmutableList.of());
+				.earlierLines(() -> ImmutableList.of());
 	}
 
 	private static EarlierLine earlier(final String percentage, @Nullable final String baseAmt, final boolean onCreditMemo)

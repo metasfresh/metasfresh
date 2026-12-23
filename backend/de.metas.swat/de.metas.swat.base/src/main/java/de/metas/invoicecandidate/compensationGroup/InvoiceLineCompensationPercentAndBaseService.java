@@ -8,11 +8,10 @@ import de.metas.document.engine.DocStatus;
 import de.metas.invoice.InvoiceId;
 import de.metas.invoice.InvoiceLineId;
 import de.metas.invoice.service.IInvoiceBL;
-import de.metas.invoice.service.IInvoiceDAO;
 import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.invoicecandidate.api.IInvoiceCandDAO;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
-import de.metas.invoicecandidate.model.X_C_Invoice_Candidate;
+import de.metas.order.compensationGroup.GroupCompensationAmtType;
 import de.metas.util.Services;
 import lombok.Builder;
 import lombok.NonNull;
@@ -25,6 +24,7 @@ import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /*
  * #%L
@@ -60,7 +60,6 @@ public class InvoiceLineCompensationPercentAndBaseService
 
 	@NonNull private final IInvoiceCandDAO invoiceCandDAO = Services.get(IInvoiceCandDAO.class);
 	@NonNull private final IInvoiceBL invoiceBL = Services.get(IInvoiceBL.class);
-	@NonNull private final IInvoiceDAO invoiceDAO = Services.get(IInvoiceDAO.class);
 
 	/**
 	 * Sets {@code GroupCompensationPercentage} and {@code GroupCompensationBaseAmt} of the invoice line, or sets both to {@code null}
@@ -83,40 +82,27 @@ public class InvoiceLineCompensationPercentAndBaseService
 			@NonNull final I_C_InvoiceLine invoiceLine,
 			@NonNull final List<I_C_Invoice_Candidate> candidates)
 	{
-		if (candidates.size() != 1)
+		if (candidates.isEmpty())
 		{
 			return Optional.empty();
 		}
 
 		final I_C_Invoice_Candidate candidate = candidates.get(0);
-		final boolean percentCompensationLine = isPercentCompensationLine(candidate);
-		final boolean priceOrDiscountOverridden = isPriceOrDiscountOverridden(candidate);
-		if (!percentCompensationLine || priceOrDiscountOverridden)
-		{
-			return Optional.empty(); // don't query the history for lines that get no values anyway
-		}
-
 		return compute(ComputeRequest.builder()
-				.percentCompensationLine(percentCompensationLine)
+				.percentCompensationLine(isPercentCompensationLine(candidate))
 				.candidateCount(candidates.size())
-				.priceOrDiscountOverridden(priceOrDiscountOverridden)
+				.priceOrDiscountOverridden(PercentCompensationLineInvoicing.isPriceOverridden(candidate))
 				.candidatePercentage(getBigDecimalOrNull(candidate, I_C_Invoice_Candidate.COLUMNNAME_GroupCompensationPercentage))
 				.candidateCumulativeBaseAmt(getBigDecimalOrNull(candidate, I_C_Invoice_Candidate.COLUMNNAME_GroupCompensationBaseAmt))
 				.lineNetAmt(invoiceLine.getLineNetAmt())
-				.earlierLines(loadEarlierLines(InvoiceCandidateId.ofRepoId(candidate.getC_Invoice_Candidate_ID())))
+				.earlierLines(() -> loadEarlierLines(InvoiceCandidateId.ofRepoId(candidate.getC_Invoice_Candidate_ID())))
 				.build());
 	}
 
 	private static boolean isPercentCompensationLine(@NonNull final I_C_Invoice_Candidate candidate)
 	{
 		return candidate.isGroupCompensationLine()
-				&& X_C_Invoice_Candidate.GROUPCOMPENSATIONAMTTYPE_Percent.equals(candidate.getGroupCompensationAmtType());
-	}
-
-	private static boolean isPriceOrDiscountOverridden(@NonNull final I_C_Invoice_Candidate candidate)
-	{
-		return !InterfaceWrapperHelper.isNull(candidate, I_C_Invoice_Candidate.COLUMNNAME_PriceEntered_Override)
-				|| !InterfaceWrapperHelper.isNull(candidate, I_C_Invoice_Candidate.COLUMNNAME_Discount_Override);
+				&& GroupCompensationAmtType.Percent.getAdRefListValue().equals(candidate.getGroupCompensationAmtType());
 	}
 
 	/** The generated getters return zero for an empty column, but here empty and zero differ. */
@@ -139,7 +125,7 @@ public class InvoiceLineCompensationPercentAndBaseService
 				.map(allocation -> InvoiceLineId.ofRepoId(allocation.getC_InvoiceLine_ID()))
 				.collect(ImmutableList.toImmutableList());
 
-		final ImmutableMap<InvoiceLineId, I_C_InvoiceLine> invoiceLines = invoiceDAO.getLinesByIdsInTrx(invoiceLineIds)
+		final ImmutableMap<InvoiceLineId, I_C_InvoiceLine> invoiceLines = invoiceBL.getLinesByIds(invoiceLineIds)
 				.stream()
 				.collect(ImmutableMap.toImmutableMap(line -> InvoiceLineId.ofRepoId(line.getC_InvoiceLine_ID()), line -> line));
 
@@ -147,7 +133,7 @@ public class InvoiceLineCompensationPercentAndBaseService
 				.stream()
 				.map(line -> InvoiceId.ofRepoId(line.getC_Invoice_ID()))
 				.collect(ImmutableSet.toImmutableSet());
-		final ImmutableMap<InvoiceId, I_C_Invoice> invoices = invoiceDAO.getByIdsInTrx(invoiceIds)
+		final ImmutableMap<InvoiceId, I_C_Invoice> invoices = invoiceBL.getByIds(invoiceIds)
 				.stream()
 				.collect(ImmutableMap.toImmutableMap(invoice -> InvoiceId.ofRepoId(invoice.getC_Invoice_ID()), invoice -> invoice));
 
@@ -187,7 +173,7 @@ public class InvoiceLineCompensationPercentAndBaseService
 			return Optional.empty();
 		}
 
-		final ImmutableList<EarlierLine> earlierLines = request.getEarlierLines();
+		final ImmutableList<EarlierLine> earlierLines = request.getEarlierLines().get();
 		// a credit memo gives quantities back, so the earlier bases no longer add up
 		if (earlierLines.stream().anyMatch(EarlierLine::isOnCreditMemo))
 		{
@@ -231,7 +217,8 @@ public class InvoiceLineCompensationPercentAndBaseService
 		@Nullable BigDecimal candidatePercentage;
 		@Nullable BigDecimal candidateCumulativeBaseAmt;
 		@NonNull BigDecimal lineNetAmt;
-		@NonNull ImmutableList<EarlierLine> earlierLines;
+		/** asked only if the line passes the rules that need no history */
+		@NonNull Supplier<ImmutableList<EarlierLine>> earlierLines;
 	}
 
 	@Value

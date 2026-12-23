@@ -39,6 +39,7 @@ import de.metas.invoice.InvoiceAndLineId;
 import de.metas.invoice.InvoiceCreditContext;
 import de.metas.invoice.InvoiceDocBaseType;
 import de.metas.invoice.InvoiceId;
+import de.metas.invoice.InvoiceLineId;
 import de.metas.invoice.InvoicePaymentStatus;
 import de.metas.invoice.InvoiceTax;
 import de.metas.invoice.service.impl.AdjustmentChargeCreateRequest;
@@ -167,6 +168,11 @@ public interface IInvoiceBL extends ISingletonService
 	void writeOffInvoice(I_C_Invoice invoice, BigDecimal openAmt, String description);
 
 	List<I_C_Invoice> getByIds(@NonNull Collection<InvoiceId> invoiceIds);
+
+	/**
+	 * @return the invoice lines with the given IDs, in no particular order; loaded within the current transaction
+	 */
+	List<org.compiere.model.I_C_InvoiceLine> getLinesByIds(@NonNull Collection<InvoiceLineId> invoiceLineIds);
 
 	List<I_C_InvoiceLine> getLines(@NonNull InvoiceId invoiceId);
 

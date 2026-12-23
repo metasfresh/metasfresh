@@ -202,7 +202,7 @@ public class PercentCompensationLineInvoicing
 		return openAmount;
 	}
 
-	private static boolean isPriceOverridden(@NonNull final I_C_Invoice_Candidate ic)
+	static boolean isPriceOverridden(@NonNull final I_C_Invoice_Candidate ic)
 	{
 		return !InterfaceWrapperHelper.isNull(ic, I_C_Invoice_Candidate.COLUMNNAME_PriceEntered_Override)
 				|| !InterfaceWrapperHelper.isNull(ic, I_C_Invoice_Candidate.COLUMNNAME_Discount_Override);
