@@ -24,12 +24,14 @@ package de.metas.camel.externalsystems.scriptedadapter.convertmsg.to_mf;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import de.metas.camel.externalsystems.common.ExternalSystemCamelConstants;
 import de.metas.camel.externalsystems.common.JsonObjectMapperHolder;
 import lombok.NonNull;
 import org.apache.camel.Exchange;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.component.http.HttpMethods;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -40,8 +42,9 @@ import java.util.Map;
 /**
  * The metasfresh REST endpoints of the Connect-Transport feedback ({@code <api v2 base>/connecttransport/...}).
  * <p>
- * The calls go through Camel's HTTP component, so the Camel core attaches the metasfresh API authorization to them like to every other call
- * to the metasfresh API (the URL starts with {@code metasfresh.api.baseurl}). File contents are sent but never logged here.
+ * The calls go through Camel's HTTP component and carry the configured Importeur's token, so metasfresh records the results under that user
+ * and not under Camel's service user (the Camel core turns the token into the authorization of the call). File contents are sent but never
+ * logged here.
  */
 public class CTMetasfreshFeedbackClient implements CTFeedbackBackend
 {
@@ -49,13 +52,25 @@ public class CTMetasfreshFeedbackClient implements CTFeedbackBackend
 
 	@NonNull private final ProducerTemplate producerTemplate;
 	@NonNull private final String baseUrl;
+	@NonNull private final String endpointName;
+	@NonNull private final String mfAuthToken;
 	private final ObjectMapper objectMapper = JsonObjectMapperHolder.sharedJsonObjectMapper();
 
-	/** @param apiV2BaseUrl the value of {@code metasfresh.api.v2.baseurl}, e.g. {@code http://localhost:8282/api/v2} */
-	public CTMetasfreshFeedbackClient(@NonNull final ProducerTemplate producerTemplate, @NonNull final String apiV2BaseUrl)
+	/**
+	 * @param apiV2BaseUrl the value of {@code metasfresh.api.v2.baseurl}, e.g. {@code http://localhost:8282/api/v2}
+	 * @param endpointName the configured endpoint, named in the reports of failed fetches
+	 * @param mfAuthToken  the API token of the configuration's Importeur
+	 */
+	public CTMetasfreshFeedbackClient(
+			@NonNull final ProducerTemplate producerTemplate,
+			@NonNull final String apiV2BaseUrl,
+			@NonNull final String endpointName,
+			@NonNull final String mfAuthToken)
 	{
 		this.producerTemplate = producerTemplate;
 		this.baseUrl = apiV2BaseUrl.replaceAll("/+$", "") + PATH;
+		this.endpointName = endpointName;
+		this.mfAuthToken = mfAuthToken;
 	}
 
 	/** @return {@link Instant#MAX} when the backend has no (valid) value: then nothing is fetched */
@@ -109,7 +124,8 @@ public class CTMetasfreshFeedbackClient implements CTFeedbackBackend
 		send(HttpMethods.POST, "/pod", request);
 	}
 
-	public void postImportError(@NonNull final String endpointName, @NonNull final String fileName, @NonNull final String errorText)
+	@Override
+	public void reportFetchFailure(@Nullable final String fileName, @NonNull final String errorText)
 	{
 		final Map<String, Object> request = new LinkedHashMap<>();
 		request.put("endpointName", endpointName);
@@ -133,6 +149,7 @@ public class CTMetasfreshFeedbackClient implements CTFeedbackBackend
 	private String sendRaw(final HttpMethods method, final String path, final String body)
 	{
 		final Exchange result = producerTemplate.request(baseUrl + path, exchange -> {
+			exchange.setProperty(ExternalSystemCamelConstants.PROPERTY_MF_AUTH_TOKEN, mfAuthToken);
 			exchange.getIn().setHeader(Exchange.HTTP_METHOD, method);
 			exchange.getIn().setHeader(Exchange.CONTENT_TYPE, "application/json;charset=UTF-8");
 			if (body != null)

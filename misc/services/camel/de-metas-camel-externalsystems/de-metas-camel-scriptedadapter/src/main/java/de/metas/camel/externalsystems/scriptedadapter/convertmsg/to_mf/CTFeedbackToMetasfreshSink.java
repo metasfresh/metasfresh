@@ -52,15 +52,13 @@ import java.util.Set;
 @Slf4j
 public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 {
-	static final String SCRIPT_IDENTIFIER = "ct2m_events";
 	static final String STATE_FILE_NAME = "import-errors-notified.txt";
 	private static final int MAX_NOTIFIED_FILES = 5000;
-	private static final int MAX_ERROR_TEXT_LENGTH = 500;
 
 	@NonNull private final CTMetasfreshFeedbackClient client;
 	@NonNull private final JavaScriptRepo javaScriptRepo;
 	@NonNull private final JavaScriptExecutorService javaScriptExecutorService;
-	@NonNull private final String endpointName;
+	@NonNull private final String scriptIdentifier;
 	@NonNull private final Path notifiedFilesFile;
 	private final ObjectMapper objectMapper = JsonObjectMapperHolder.sharedJsonObjectMapper();
 
@@ -78,13 +76,13 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 			@NonNull final CTMetasfreshFeedbackClient client,
 			@NonNull final JavaScriptRepo javaScriptRepo,
 			@NonNull final JavaScriptExecutorService javaScriptExecutorService,
-			@NonNull final String endpointName,
+			@NonNull final String scriptIdentifier,
 			@NonNull final Path stateDir)
 	{
 		this.client = client;
 		this.javaScriptRepo = javaScriptRepo;
 		this.javaScriptExecutorService = javaScriptExecutorService;
-		this.endpointName = endpointName;
+		this.scriptIdentifier = scriptIdentifier;
 		this.notifiedFilesFile = stateDir.resolve(STATE_FILE_NAME);
 		loadNotifiedFiles();
 	}
@@ -118,7 +116,7 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 		catch (final RuntimeException e)
 		{
 			reportImportErrorOnce(file, e);
-			throw new IllegalStateException("Cannot import " + identityOf(file) + ": " + shorten(e.getMessage()), e);
+			throw new CTFeedbackImportFailedException("Cannot import " + identityOf(file) + ": " + CTFeedbackErrorText.of(e), e);
 		}
 
 		if (eventsJson != null)
@@ -131,7 +129,7 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 	private String toEventsJson(final CTFeedbackFile file)
 	{
 		final String csv = new String(file.getContent(), StandardCharsets.ISO_8859_1);
-		final String output = javaScriptExecutorService.executeScript(SCRIPT_IDENTIFIER, javaScriptRepo.get(SCRIPT_IDENTIFIER), csv);
+		final String output = javaScriptExecutorService.executeScript(scriptIdentifier, javaScriptRepo.get(scriptIdentifier), csv);
 		final JsonNode events;
 		try
 		{
@@ -156,10 +154,10 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 			return;
 		}
 		// the file content never goes into the text; the exception message names the script and its error only
-		client.postImportError(endpointName, file.getFolder() + "/" + file.getName(), shorten(cause.getMessage()));
+		client.reportFetchFailure(file.getFolder() + "/" + file.getName(), CTFeedbackErrorText.of(cause));
 		notifiedFiles.add(identity);
 		persistNotifiedFile(identity);
-		log.warn("Import of {} failed; metasfresh was notified once: {}", identity, shorten(cause.getMessage()));
+		log.warn("Import of {} failed; metasfresh was notified once", identity, cause);
 	}
 
 	private void loadNotifiedFiles()
@@ -202,9 +200,4 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 		return file.getFolder() + "/" + file.getName() + "@" + file.getModified().getEpochSecond() + "-" + file.getContent().length;
 	}
 
-	private static String shorten(final String text)
-	{
-		final String result = text == null || text.isBlank() ? "unknown error" : text;
-		return result.length() <= MAX_ERROR_TEXT_LENGTH ? result : result.substring(0, MAX_ERROR_TEXT_LENGTH);
-	}
 }

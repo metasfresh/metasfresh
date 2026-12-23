@@ -42,7 +42,9 @@ public class CTFeedbackPollerConfig
 	@NonNull String host;
 	int port;
 	@NonNull String username;
+	/** Set for password authentication only. */
 	@Nullable String password;
+	/** Set for key authentication only. */
 	@Nullable String privateKey;
 	@NonNull String remoteBaseDir;
 	@NonNull Path archiveDir;
@@ -50,9 +52,11 @@ public class CTFeedbackPollerConfig
 	/** Upper bound for one whole poll; the session is dropped when it is exceeded (a stalled transfer does not time out by itself). */
 	@Builder.Default int pollTimeoutMs = 600_000;
 
+	/** The endpoint's authentication type decides which credential is used, as for the generic SFTP route; the other one is never offered. */
 	@NonNull
 	public static CTFeedbackPollerConfig ofParameters(@NonNull final Map<String, String> params)
 	{
+		final boolean keyAuthentication = ExternalSystemConstants.SFTP_AUTH_TYPE_SSH_KEY.equals(require(params, ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_AUTH_TYPE));
 		final String remoteBaseDir = params.getOrDefault(ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_REMOTE_PATH, "/");
 		final String port = params.get(ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PORT);
 
@@ -60,8 +64,8 @@ public class CTFeedbackPollerConfig
 				.host(require(params, ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_HOST))
 				.port(port == null || port.isBlank() ? 22 : Integer.parseInt(port.trim()))
 				.username(require(params, ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_USERNAME))
-				.password(params.get(ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PASSWORD))
-				.privateKey(params.get(ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PRIVATE_KEY))
+				.password(keyAuthentication ? null : require(params, ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PASSWORD))
+				.privateKey(keyAuthentication ? require(params, ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PRIVATE_KEY) : null)
 				.remoteBaseDir(remoteBaseDir.startsWith("/") ? remoteBaseDir : "/" + remoteBaseDir)
 				.archiveDir(archiveDirOf(params, remoteBaseDir))
 				.build();

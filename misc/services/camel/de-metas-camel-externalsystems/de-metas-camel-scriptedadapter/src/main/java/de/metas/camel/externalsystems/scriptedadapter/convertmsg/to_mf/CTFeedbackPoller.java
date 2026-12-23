@@ -30,6 +30,8 @@ import com.jcraft.jsch.SftpException;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 
+import javax.annotation.Nullable;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -66,6 +68,8 @@ public class CTFeedbackPoller
 	/** The wait after the first failed attempt; it doubles with every further one up to {@link #MAX_RETRY_WAIT}. */
 	static final Duration FIRST_RETRY_WAIT = Duration.ofMinutes(1);
 	static final Duration MAX_RETRY_WAIT = Duration.ofMinutes(60);
+	/** While polls keep failing, metasfresh is told again after this time. */
+	static final Duration POLL_FAILURE_REPORT_INTERVAL = Duration.ofMinutes(60);
 	private static final String STATE_FILE_NAME = "seen.txt";
 	private static final String SEEN_PREFIX = "S\t";
 	private static final String PENDING_DELETE_PREFIX = "P\t";
@@ -80,6 +84,10 @@ public class CTFeedbackPoller
 	private final Set<String> pendingDeleteKeys = new HashSet<>();
 	/** Files whose processing failed: how often in a row, and when the next attempt is due (in memory: a restart tries once at once). */
 	private final Map<String, Retry> retries = new HashMap<>();
+	/** Files whose failure was reported to metasfresh already (in memory: after a restart a file that still fails is reported once more). */
+	private final Set<String> reportedFileKeys = new HashSet<>();
+	/** When the current streak of failed polls was last reported; {@code null} while polls succeed. */
+	@Nullable private Instant pollFailureReportedAt;
 
 	public CTFeedbackPoller(
 			@NonNull final CTFeedbackPollerConfig config,
@@ -94,7 +102,30 @@ public class CTFeedbackPoller
 		loadState();
 	}
 
+	/**
+	 * One poll. A failed poll is reported to metasfresh at its first occurrence and then once per {@link #POLL_FAILURE_REPORT_INTERVAL} while
+	 * the failure lasts, and thrown on.
+	 */
 	public synchronized void poll()
+	{
+		try
+		{
+			pollOnce();
+			pollFailureReportedAt = null;
+		}
+		catch (final RuntimeException e)
+		{
+			final Instant now = clock.instant();
+			if (pollFailureReportedAt == null || !now.isBefore(pollFailureReportedAt.plus(POLL_FAILURE_REPORT_INTERVAL)))
+			{
+				reportToMetasfresh(null, e);
+				pollFailureReportedAt = now;
+			}
+			throw e;
+		}
+	}
+
+	private void pollOnce()
 	{
 		if (clock.instant().isBefore(backend.getFetchFrom()))
 		{
@@ -214,9 +245,11 @@ public class CTFeedbackPoller
 			try
 			{
 				handleFile(channel, remoteDir, folder, entry.getFilename(), modified, entry.getAttrs().getSize(), key);
+				reportedFileKeys.remove(key);
 			}
 			catch (final RuntimeException | SftpException e)
 			{
+				reportFileFailureOnce(key, e);
 				final Retry failedRetry = retries.get(key);
 				if (failedRetry == null)
 				{
@@ -276,6 +309,28 @@ public class CTFeedbackPoller
 		{
 			retries.compute(key, (k, previous) -> Retry.after(previous, clock.instant()));
 			throw e;
+		}
+	}
+
+	/** The sink reports an import error itself ({@link CTFeedbackImportFailedException}); any other failure of a file is reported here, once. */
+	private void reportFileFailureOnce(final String key, final Exception e)
+	{
+		if (!(e instanceof CTFeedbackImportFailedException) && reportedFileKeys.add(key))
+		{
+			reportToMetasfresh(key, e);
+		}
+	}
+
+	/** A failing report must not hide the failure it reports: it is logged, and the caller goes on as before. */
+	private void reportToMetasfresh(@Nullable final String fileKey, final Exception failure)
+	{
+		try
+		{
+			backend.reportFetchFailure(fileKey, CTFeedbackErrorText.of(failure));
+		}
+		catch (final RuntimeException e)
+		{
+			log.warn("Could not report the feedback fetch failure of {} to metasfresh", fileKey != null ? fileKey : "the poll", e);
 		}
 	}
 
@@ -344,6 +399,7 @@ public class CTFeedbackPoller
 	private void forgetFilesNotListedAnymore(final Set<String> listedKeys)
 	{
 		retries.keySet().retainAll(listedKeys);
+		reportedFileKeys.retainAll(listedKeys);
 		final boolean changed = seenKeys.retainAll(listedKeys) | pendingDeleteKeys.retainAll(listedKeys);
 		if (changed)
 		{

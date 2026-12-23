@@ -24,13 +24,21 @@ package de.metas.camel.externalsystems.scriptedadapter.convertmsg.to_mf;
 
 import lombok.NonNull;
 
+import javax.annotation.Nullable;
 import java.time.Instant;
 
-/** The backend's REST contract the poller depends on: fetch configuration and file verdict. */
+/** The backend's REST contract the poller depends on: fetch configuration, file verdict and the report of a failed fetch. */
 public interface CTFeedbackBackend
 {
 	/** @return the instant before which no file is fetched */
 	@NonNull Instant getFetchFrom();
 
 	@NonNull CTFeedbackVerdict getVerdict(@NonNull CTFeedbackFile file);
+
+	/**
+	 * Reports a failure of the fetch to metasfresh, which records an issue and notifies the dispatchers.
+	 *
+	 * @param fileName the poller's key of the file that could not be processed; {@code null} if the poll as a whole failed
+	 */
+	void reportFetchFailure(@Nullable String fileName, @NonNull String errorText);
 }

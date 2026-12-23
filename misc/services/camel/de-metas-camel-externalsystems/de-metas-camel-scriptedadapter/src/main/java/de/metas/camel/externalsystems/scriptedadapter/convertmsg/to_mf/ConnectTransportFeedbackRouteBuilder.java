@@ -22,12 +22,22 @@
 
 package de.metas.camel.externalsystems.scriptedadapter.convertmsg.to_mf;
 
+import de.metas.camel.externalsystems.common.CamelRoutesGroup;
 import lombok.NonNull;
 import org.apache.camel.builder.RouteBuilder;
 
 import java.time.Duration;
 
-/** Runs a {@link CTFeedbackPoller} on a timer. Not an option of the shared scripted-import routes. */
+import static de.metas.camel.externalsystems.common.ExternalSystemCamelConstants.MF_ERROR_ROUTE_ID;
+import static org.apache.camel.builder.endpoint.StaticEndpointBuilders.direct;
+
+/**
+ * Runs a {@link CTFeedbackPoller} on a timer. Not an option of the shared scripted-import routes; started and stopped by
+ * {@link ConnectTransportFeedbackPollingRouteBuilder}.
+ * <p>
+ * A failed poll goes to the error route like the failures of the other polling routes; the poller itself tells metasfresh (see
+ * {@link CTFeedbackPoller#poll()}). The route keeps polling.
+ */
 public class ConnectTransportFeedbackRouteBuilder extends RouteBuilder
 {
 	static final Duration MIN_PERIOD = Duration.ofMinutes(1);
@@ -35,23 +45,20 @@ public class ConnectTransportFeedbackRouteBuilder extends RouteBuilder
 	@NonNull private final String routeId;
 	@NonNull private final CTFeedbackPoller poller;
 	@NonNull private final Duration period;
-	@NonNull private final String afterPollUri;
 
 	public ConnectTransportFeedbackRouteBuilder(
 			@NonNull final String routeId,
 			@NonNull final CTFeedbackPoller poller,
-			@NonNull final Duration period,
-			@NonNull final String afterPollUri)
+			@NonNull final Duration period)
 	{
-		this(routeId, poller, period, MIN_PERIOD, afterPollUri);
+		this(routeId, poller, period, MIN_PERIOD);
 	}
 
 	ConnectTransportFeedbackRouteBuilder(
 			@NonNull final String routeId,
 			@NonNull final CTFeedbackPoller poller,
 			@NonNull final Duration period,
-			@NonNull final Duration minPeriod,
-			@NonNull final String afterPollUri)
+			@NonNull final Duration minPeriod)
 	{
 		if (period.compareTo(minPeriod) < 0)
 		{
@@ -60,16 +67,20 @@ public class ConnectTransportFeedbackRouteBuilder extends RouteBuilder
 		this.routeId = routeId;
 		this.poller = poller;
 		this.period = period;
-		this.afterPollUri = afterPollUri;
 	}
 
 	@Override
 	public void configure()
 	{
+		errorHandler(defaultErrorHandler());
+		onException(Exception.class)
+				.handled(true)
+				.to(direct(MF_ERROR_ROUTE_ID));
+
 		// no fixedRate: a slow poll must delay the next one, never trigger a catch-up burst of logins
 		from("timer:" + routeId + "?period=" + period.toMillis())
 				.routeId(routeId)
-				.process(exchange -> poller.poll())
-				.to(afterPollUri);
+				.group(CamelRoutesGroup.START_ON_DEMAND.getCode())
+				.process(exchange -> poller.poll());
 	}
 }

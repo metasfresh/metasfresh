@@ -23,6 +23,10 @@
 package de.metas.camel.externalsystems.scriptedadapter.convertmsg.to_mf;
 
 import de.metas.camel.externalsystems.scriptedadapter.sftp.EmbeddedSftpServer;
+import de.metas.camel.externalsystems.common.CamelRoutesGroup;
+import de.metas.camel.externalsystems.common.ExternalSystemCamelConstants;
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.component.mock.MockEndpoint;
 import org.apache.camel.test.junit5.CamelTestSupport;
 import org.junit.jupiter.api.AfterEach;
@@ -53,6 +57,7 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import static org.apache.camel.builder.endpoint.StaticEndpointBuilders.direct;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -91,6 +96,20 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 	private final MutableClock clock = new MutableClock(CUT_OVER.plus(Duration.ofHours(1)));
 	private final FakeBackend backend = new FakeBackend(CUT_OVER);
 	private final RecordingSink sink = new RecordingSink();
+
+	/** Stands in for the camel core's error route, which the feedback route sends its failures to. */
+	@Override
+	protected RouteBuilder createRouteBuilder()
+	{
+		return new RouteBuilder()
+		{
+			@Override
+			public void configure()
+			{
+				from(direct(ExternalSystemCamelConstants.MF_ERROR_ROUTE_ID)).to("mock:errorRoute");
+			}
+		};
+	}
 
 	@BeforeEach
 	void startSftp() throws Exception
@@ -438,6 +457,68 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 	}
 
 	@Test
+	void failedPollIsReportedToMetasfresh_oncePerHourWhileTheFailureLasts() throws Exception
+	{
+		final CTFeedbackPoller poller = unreachablePoller();
+
+		org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, poller::poll);
+		clock.advance(Duration.ofMinutes(1));
+		org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, poller::poll);
+
+		assertThat(backend.reportedFailures).hasSize(1);
+		assertThat(backend.reportedFailures.get(0)).startsWith("-: ").contains("Feedback poll failed");
+
+		clock.advance(CTFeedbackPoller.POLL_FAILURE_REPORT_INTERVAL);
+		org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, poller::poll);
+
+		assertThat(backend.reportedFailures).hasSize(2);
+	}
+
+	@Test
+	void afterASuccessfulPollTheNextFailedPollIsReportedAtOnce()
+	{
+		final CTFeedbackPoller poller = poller();
+		backend.failingFetchConfig = true;
+		org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, poller::poll);
+		backend.failingFetchConfig = false;
+		clock.advance(Duration.ofMinutes(1));
+		poller.poll();
+
+		backend.failingFetchConfig = true;
+		clock.advance(Duration.ofMinutes(1));
+		org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, poller::poll);
+
+		assertThat(backend.reportedFailures).hasSize(2);
+	}
+
+	@Test
+	void fileThatCannotBeProcessedIsReportedToMetasfreshOnce() throws Exception
+	{
+		placeFixture("CSV", CSV_ORDER_FINISHED_OWN, Duration.ofSeconds(5));
+		Files.write(archiveDir.resolve("CSV"), new byte[] { 0 }); // a file where the archive folder must be
+		final CTFeedbackPoller poller = poller();
+
+		poller.poll();
+		clock.advance(Duration.ofMinutes(1));
+		poller.poll();
+
+		assertThat(backend.reportedFailures).hasSize(1);
+		assertThat(backend.reportedFailures.get(0)).startsWith("CSV/" + CSV_ORDER_FINISHED_OWN + "@").contains("Cannot archive");
+	}
+
+	@Test
+	void importErrorTheSinkReportedAlreadyIsNotReportedAgain() throws Exception
+	{
+		placeFixture("CSV", CSV_ORDER_FINISHED_OWN, Duration.ofSeconds(5));
+		sink.failWithReportedImportError = true;
+
+		poller().poll();
+
+		assertThat(remote("CSV", CSV_ORDER_FINISHED_OWN)).exists();
+		assertThat(backend.reportedFailures).isEmpty();
+	}
+
+	@Test
 	void stalledServerDoesNotBlockThePollerForGood() throws Exception
 	{
 		try (java.net.ServerSocket silent = new java.net.ServerSocket(0))
@@ -498,7 +579,7 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 						.host("localhost").port(sftpServer.getPort()).username(USER).password(PASSWORD)
 						.remoteBaseDir(REMOTE_BASE).archiveDir(archiveDir).timeoutMs(1000).pollTimeoutMs(1500).build(),
 				backend, sink, clock);
-		context.addRoutes(new ConnectTransportFeedbackRouteBuilder("ctFeedbackStall", poller, Duration.ofSeconds(1), Duration.ofMillis(100), "mock:polled"));
+		context.addRoutes(new ConnectTransportFeedbackRouteBuilder("ctFeedbackStall", poller, Duration.ofSeconds(1), Duration.ofMillis(100)));
 		context.start();
 
 		final long deadline = System.nanoTime() + Duration.ofSeconds(8).toNanos();
@@ -577,7 +658,7 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 				}
 			}
 		};
-		context.addRoutes(new ConnectTransportFeedbackRouteBuilder("ctFeedbackRate", poller, Duration.ofMillis(periodMs), Duration.ofMillis(100), "mock:polled"));
+		context.addRoutes(new ConnectTransportFeedbackRouteBuilder("ctFeedbackRate", poller, Duration.ofMillis(periodMs), Duration.ofMillis(100)));
 		context.start();
 
 		Thread.sleep(8 * periodMs); // the timer's first run is delayed by its default 1 s, then one slow poll of 4 periods
@@ -593,7 +674,7 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 	@Test
 	void routeUsesFixedDelayNotFixedRate() throws Exception
 	{
-		context.addRoutes(new ConnectTransportFeedbackRouteBuilder("ctFeedbackUri", poller(), Duration.ofMinutes(1), "mock:polled"));
+		context.addRoutes(new ConnectTransportFeedbackRouteBuilder("ctFeedbackUri", poller(), Duration.ofMinutes(1)));
 
 		final String uri = context.getRouteDefinition("ctFeedbackUri").getInput().getEndpointUri();
 
@@ -606,6 +687,8 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 		final java.util.Map<String, String> a = new java.util.HashMap<>();
 		a.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_HOST, "h");
 		a.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_USERNAME, USER);
+		a.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_AUTH_TYPE, de.metas.common.externalsystem.ExternalSystemConstants.SFTP_AUTH_TYPE_PASSWORD);
+		a.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PASSWORD, PASSWORD);
 		final java.util.Map<String, String> b = new java.util.HashMap<>(a);
 		a.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ROUTE_KEY, "route-1");
 		b.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ROUTE_KEY, "route-2");
@@ -621,22 +704,41 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 	void routePollsOnStart() throws Exception
 	{
 		placeFixture("CSV", CSV_ORDER_FINISHED_OWN, Duration.ofSeconds(5));
-		final MockEndpoint polled = getMockEndpoint("mock:polled");
-		polled.expectedMessageCount(1);
 
-		context.addRoutes(new ConnectTransportFeedbackRouteBuilder("ctFeedbackTest", poller(), Duration.ofMinutes(1), "mock:polled"));
+		context.addRoutes(new ConnectTransportFeedbackRouteBuilder("ctFeedbackTest", poller(), Duration.ofMinutes(1)));
 		context.start();
 
-		polled.assertIsSatisfied(10_000);
+		awaitUntil(() -> !sink.accepted.isEmpty(), Duration.ofSeconds(10));
 		assertThat(sink.accepted).containsExactly("CSV/" + CSV_ORDER_FINISHED_OWN);
 		assertThat(sftpServer.getSessionCount()).isEqualTo(1);
+	}
+
+	@Test
+	void routeIsStartedOnDemandOnly() throws Exception
+	{
+		context.addRoutes(new ConnectTransportFeedbackRouteBuilder("ctFeedbackGroup", poller(), Duration.ofMinutes(1)));
+
+		assertThat(context.getRouteDefinition("ctFeedbackGroup").getGroup()).isEqualTo(CamelRoutesGroup.START_ON_DEMAND.getCode());
+	}
+
+	@Test
+	void failedPollGoesToTheErrorRoute_andTheRouteKeepsPolling() throws Exception
+	{
+		final MockEndpoint errorRoute = getMockEndpoint("mock:errorRoute");
+		errorRoute.expectedMinimumMessageCount(2);
+		context.addRoutes(new ConnectTransportFeedbackRouteBuilder("ctFeedbackFailing", unreachablePoller(), Duration.ofMillis(200), Duration.ofMillis(100)));
+		context.start();
+
+		errorRoute.assertIsSatisfied(10_000);
+		assertThat(errorRoute.getExchanges().get(0).getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class)).hasMessageContaining("Feedback poll failed");
+		assertThat(backend.reportedFailures).hasSize(1); // the poller reports the streak once; the error route logs every failure
 	}
 
 	@Test
 	void routeRejectsPeriodBelowOneMinute()
 	{
 		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-				() -> new ConnectTransportFeedbackRouteBuilder("ctFeedbackTest", poller(), Duration.ofSeconds(59), "mock:polled"));
+				() -> new ConnectTransportFeedbackRouteBuilder("ctFeedbackTest", poller(), Duration.ofSeconds(59)));
 	}
 
 	@Test
@@ -658,6 +760,7 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PORT, "2222");
 		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_USERNAME, USER);
 		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PASSWORD, PASSWORD);
+		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_AUTH_TYPE, de.metas.common.externalsystem.ExternalSystemConstants.SFTP_AUTH_TYPE_PASSWORD);
 		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_REMOTE_PATH, "feedback_dir");
 		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_PROCESSED_DIR, archiveDir.toString());
 
@@ -672,11 +775,58 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 	}
 
 	@Test
+	void passwordAuth_usesThePasswordOnly_aLeftOverKeyIsNotOffered()
+	{
+		final java.util.Map<String, String> params = authParams(de.metas.common.externalsystem.ExternalSystemConstants.SFTP_AUTH_TYPE_PASSWORD);
+
+		final CTFeedbackPollerConfig config = CTFeedbackPollerConfig.ofParameters(params);
+
+		assertThat(config.getPassword()).isEqualTo(PASSWORD);
+		assertThat(config.getPrivateKey()).isNull();
+	}
+
+	@Test
+	void sshKeyAuth_usesTheKeyOnly()
+	{
+		final java.util.Map<String, String> params = authParams(de.metas.common.externalsystem.ExternalSystemConstants.SFTP_AUTH_TYPE_SSH_KEY);
+
+		final CTFeedbackPollerConfig config = CTFeedbackPollerConfig.ofParameters(params);
+
+		assertThat(config.getPrivateKey()).isEqualTo("-----BEGIN KEY-----");
+		assertThat(config.getPassword()).isNull();
+	}
+
+	@Test
+	void missingAuthTypeOrCredential_isRefused()
+	{
+		final java.util.Map<String, String> withoutType = authParams(de.metas.common.externalsystem.ExternalSystemConstants.SFTP_AUTH_TYPE_PASSWORD);
+		withoutType.remove(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_AUTH_TYPE);
+		final java.util.Map<String, String> keyAuthWithoutKey = authParams(de.metas.common.externalsystem.ExternalSystemConstants.SFTP_AUTH_TYPE_SSH_KEY);
+		keyAuthWithoutKey.remove(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PRIVATE_KEY);
+
+		org.junit.jupiter.api.Assertions.assertThrows(org.apache.camel.RuntimeCamelException.class, () -> CTFeedbackPollerConfig.ofParameters(withoutType));
+		org.junit.jupiter.api.Assertions.assertThrows(org.apache.camel.RuntimeCamelException.class, () -> CTFeedbackPollerConfig.ofParameters(keyAuthWithoutKey));
+	}
+
+	private static java.util.Map<String, String> authParams(final String authType)
+	{
+		final java.util.Map<String, String> params = new java.util.HashMap<>();
+		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_HOST, "h");
+		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_USERNAME, USER);
+		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PASSWORD, PASSWORD);
+		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PRIVATE_KEY, "-----BEGIN KEY-----");
+		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_AUTH_TYPE, authType);
+		return params;
+	}
+
+	@Test
 	void anExplicitProcessedFolderIsNotSharedWithOtherRoutes()
 	{
 		final java.util.Map<String, String> params = new java.util.HashMap<>();
 		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_HOST, "h");
 		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_USERNAME, USER);
+		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_AUTH_TYPE, de.metas.common.externalsystem.ExternalSystemConstants.SFTP_AUTH_TYPE_PASSWORD);
+		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SFTP_POLLING_ENDPOINT_PASSWORD, PASSWORD);
 		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_SCRIPTEDADAPTER_TO_MF_ROUTE_KEY, "route-1");
 		params.put(de.metas.common.externalsystem.ExternalSystemConstants.PARAM_PROCESSED_DIR, archiveDir.toString());
 
@@ -699,6 +849,29 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 						.remoteBaseDir(REMOTE_BASE)
 						.archiveDir(archiveDir)
 						.build(),
+				backend, sink, clock);
+	}
+
+	private static void awaitUntil(final java.util.function.BooleanSupplier condition, final Duration timeout) throws InterruptedException
+	{
+		final long deadline = System.nanoTime() + timeout.toNanos();
+		while (!condition.getAsBoolean() && System.nanoTime() < deadline)
+		{
+			Thread.sleep(50);
+		}
+	}
+
+	/** Nothing listens on the port: every poll fails at the login. */
+	private CTFeedbackPoller unreachablePoller() throws IOException
+	{
+		final int port;
+		try (java.net.ServerSocket socket = new java.net.ServerSocket(0))
+		{
+			port = socket.getLocalPort();
+		}
+		return new CTFeedbackPoller(
+				CTFeedbackPollerConfig.builder().host("localhost").port(port).username(USER).password(PASSWORD)
+						.remoteBaseDir(REMOTE_BASE).archiveDir(archiveDir).timeoutMs(1000).build(),
 				backend, sink, clock);
 	}
 
@@ -830,6 +1003,9 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 		private final Instant fetchFrom;
 		final Set<String> ownNames = new HashSet<>();
 		final List<String> verdictRequests = new ArrayList<>();
+		/** {@code <file or ->: <error text>} per reported failure */
+		final List<String> reportedFailures = new ArrayList<>();
+		boolean failingFetchConfig;
 
 		FakeBackend(final Instant fetchFrom)
 		{
@@ -839,7 +1015,17 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 		@Override
 		public Instant getFetchFrom()
 		{
+			if (failingFetchConfig)
+			{
+				throw new IllegalStateException("Call to metasfresh GET /connecttransport/fetchConfig failed: 503");
+			}
 			return fetchFrom;
+		}
+
+		@Override
+		public void reportFetchFailure(final String fileName, final String errorText)
+		{
+			reportedFailures.add((fileName != null ? fileName : "-") + ": " + errorText);
 		}
 
 		@Override
@@ -858,6 +1044,7 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 		final List<String> accepted = new ArrayList<>();
 		boolean failNext;
 		boolean failAlways;
+		boolean failWithReportedImportError;
 		int attempts;
 
 		@Override
@@ -867,6 +1054,10 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 			if (failAlways)
 			{
 				throw new IllegalStateException("cannot import");
+			}
+			if (failWithReportedImportError)
+			{
+				throw new CTFeedbackImportFailedException("the import script failed", new IllegalStateException("script error"));
 			}
 			if (failNext)
 			{

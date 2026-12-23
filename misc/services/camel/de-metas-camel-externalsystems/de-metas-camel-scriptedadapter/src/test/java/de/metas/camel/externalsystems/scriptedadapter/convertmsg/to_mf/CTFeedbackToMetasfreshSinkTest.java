@@ -27,9 +27,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import de.metas.camel.externalsystems.scriptedadapter.JavaScriptExecutorService;
 import de.metas.camel.externalsystems.scriptedadapter.JavaScriptRepo;
+import de.metas.camel.externalsystems.common.ExternalSystemCamelConstants;
 import org.apache.camel.CamelContext;
+import org.apache.camel.Exchange;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.impl.DefaultCamelContext;
+import org.apache.camel.spi.CamelEvent;
+import org.apache.camel.support.EventNotifierSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,6 +61,7 @@ class CTFeedbackToMetasfreshSinkTest
 {
 	private static final String OWN_CSV_NAME = "1796152215069_order_finished_driver.one_example.com_Z_20261201-N-1000101-D-0-12345.csv";
 	private static final String ENDPOINT_NAME = "ct-feedback-test";
+	private static final String IMPORTEUR_TOKEN = "importeur-token";
 	private static final Instant MODIFIED = Instant.parse("2026-12-01T10:00:00Z");
 
 	@TempDir
@@ -83,7 +88,8 @@ class CTFeedbackToMetasfreshSinkTest
 			{
 				body = in.readAllBytes();
 			}
-			calls.add(new Call(exchange.getRequestMethod(), path, new String(body, StandardCharsets.UTF_8), exchange.getRequestHeaders().getFirst("Content-Type")));
+			calls.add(new Call(exchange.getRequestMethod(), path, new String(body, StandardCharsets.UTF_8), exchange.getRequestHeaders().getFirst("Content-Type"),
+					exchange.getRequestHeaders().getFirst("Authorization")));
 			final byte[] response = responseByPath.getOrDefault(path, "").getBytes(StandardCharsets.UTF_8);
 			exchange.sendResponseHeaders(statusByPath.getOrDefault(path, 200), response.length == 0 ? -1 : response.length);
 			if (response.length > 0)
@@ -95,19 +101,44 @@ class CTFeedbackToMetasfreshSinkTest
 		server.start();
 
 		camelContext = new DefaultCamelContext();
+		// stands in for the camel core's MetasfreshAuthorizationTokenNotifier: the explicit token of an exchange becomes its Authorization header
+		camelContext.getManagementStrategy().addEventNotifier(new EventNotifierSupport()
+		{
+			@Override
+			public void notify(final CamelEvent event)
+			{
+				final Exchange exchange = ((CamelEvent.ExchangeSendingEvent)event).getExchange();
+				final String token = exchange.getProperty(ExternalSystemCamelConstants.PROPERTY_MF_AUTH_TOKEN, String.class);
+				if (token != null)
+				{
+					exchange.getIn().setHeader("Authorization", token);
+				}
+			}
+
+			@Override
+			public boolean isEnabled(final CamelEvent event)
+			{
+				return event instanceof CamelEvent.ExchangeSendingEvent;
+			}
+		});
 		camelContext.start();
 		producerTemplate = camelContext.createProducerTemplate();
-		client = new CTMetasfreshFeedbackClient(producerTemplate, "http://127.0.0.1:" + server.getAddress().getPort() + "/api/v2");
+		client = new CTMetasfreshFeedbackClient(producerTemplate, "http://127.0.0.1:" + server.getAddress().getPort() + "/api/v2", ENDPOINT_NAME, IMPORTEUR_TOKEN);
 		sink = newSink();
 	}
 
 	private CTFeedbackToMetasfreshSink newSink()
 	{
+		return newSink("ct2m_events");
+	}
+
+	private CTFeedbackToMetasfreshSink newSink(final String scriptIdentifier)
+	{
 		return new CTFeedbackToMetasfreshSink(
 				client,
 				new JavaScriptRepo(Paths.get(System.getProperty("user.dir")).resolve("javascript_connecttransport").toString()),
 				new JavaScriptExecutorService(),
-				ENDPOINT_NAME,
+				scriptIdentifier,
 				stateDir);
 	}
 
@@ -181,7 +212,7 @@ class CTFeedbackToMetasfreshSinkTest
 		// the poller calls the sink again at every poll while the file stays on the server
 		for (int poll = 0; poll < 3; poll++)
 		{
-			assertThatThrownBy(() -> sink.accept(broken)).isInstanceOf(IllegalStateException.class);
+			assertThatThrownBy(() -> sink.accept(broken)).isInstanceOf(CTFeedbackImportFailedException.class);
 		}
 
 		assertThat(calls).hasSize(1);
@@ -194,13 +225,25 @@ class CTFeedbackToMetasfreshSinkTest
 	}
 
 	@Test
+	void theConfiguredScriptIsRun()
+	{
+		final CTFeedbackToMetasfreshSink sinkWithAnotherScript = newSink("no_such_feedback_script");
+
+		assertThatThrownBy(() -> sinkWithAnotherScript.accept(file("CSV", OWN_CSV_NAME, fixture("CSV/" + OWN_CSV_NAME), MODIFIED)))
+				.isInstanceOf(CTFeedbackImportFailedException.class);
+
+		assertThat(calls).extracting(c -> c.path).containsExactly("/importError");
+		assertThat(parse(calls.get(0).body).get("errorText").asText()).contains("no_such_feedback_script");
+	}
+
+	@Test
 	void importErrorNotice_isNotRepeatedAfterARestart()
 	{
 		final CTFeedbackFile broken = file("CSV", "broken.csv", "\"ORDER_KEY\"\r\n\"unterminated".getBytes(StandardCharsets.ISO_8859_1), MODIFIED);
-		assertThatThrownBy(() -> sink.accept(broken)).isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> sink.accept(broken)).isInstanceOf(CTFeedbackImportFailedException.class);
 
 		final CTFeedbackToMetasfreshSink afterRestart = newSink();
-		assertThatThrownBy(() -> afterRestart.accept(broken)).isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> afterRestart.accept(broken)).isInstanceOf(CTFeedbackImportFailedException.class);
 
 		assertThat(calls).extracting(c -> c.path).containsExactly("/importError");
 	}
@@ -210,8 +253,8 @@ class CTFeedbackToMetasfreshSinkTest
 	{
 		final byte[] content = "\"ORDER_KEY\";\"EVENT_TYPE\"\r\n\"unterminated".getBytes(StandardCharsets.ISO_8859_1);
 
-		assertThatThrownBy(() -> sink.accept(file("CSV", "broken.csv", content, MODIFIED))).isInstanceOf(IllegalStateException.class);
-		assertThatThrownBy(() -> sink.accept(file("CSV", "broken.csv", content, MODIFIED.plusSeconds(60)))).isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> sink.accept(file("CSV", "broken.csv", content, MODIFIED))).isInstanceOf(CTFeedbackImportFailedException.class);
+		assertThatThrownBy(() -> sink.accept(file("CSV", "broken.csv", content, MODIFIED.plusSeconds(60)))).isInstanceOf(CTFeedbackImportFailedException.class);
 
 		assertThat(calls).extracting(c -> c.path).containsExactly("/importError", "/importError");
 	}
@@ -224,8 +267,8 @@ class CTFeedbackToMetasfreshSinkTest
 
 		assertThatThrownBy(() -> sink.accept(broken)).isInstanceOf(RuntimeException.class);
 		statusByPath.put("/importError", 200);
-		assertThatThrownBy(() -> sink.accept(broken)).isInstanceOf(IllegalStateException.class);
-		assertThatThrownBy(() -> sink.accept(broken)).isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> sink.accept(broken)).isInstanceOf(CTFeedbackImportFailedException.class);
+		assertThatThrownBy(() -> sink.accept(broken)).isInstanceOf(CTFeedbackImportFailedException.class);
 
 		assertThat(calls).extracting(c -> c.path).containsExactly("/importError", "/importError");
 	}
@@ -241,6 +284,33 @@ class CTFeedbackToMetasfreshSinkTest
 	}
 
 	// ---- client ----
+
+	@Test
+	void everyCall_carriesTheImporteurToken()
+	{
+		responseByPath.put("/fetchConfig", "{\"fetchFrom\":null}");
+		responseByPath.put("/fileVerdict", "{\"verdict\":\"FOREIGN\"}");
+
+		client.getFetchFrom();
+		client.getVerdict(file("CSV", "x.csv", new byte[] { 1 }, MODIFIED));
+		client.postEvents("{\"events\":[]}");
+		client.postPod("Z_x.pdf", new byte[] { 1 });
+		client.reportFetchFailure(null, "poll failed");
+
+		assertThat(calls).hasSize(5).allSatisfy(call -> assertThat(call.authorization).isEqualTo(IMPORTEUR_TOKEN));
+	}
+
+	@Test
+	void failedPoll_isReportedAsImportErrorWithoutFileName()
+	{
+		client.reportFetchFailure(null, "Feedback poll failed: Auth fail");
+
+		assertThat(calls).extracting(c -> c.path).containsExactly("/importError");
+		final JsonNode body = parse(calls.get(0).body);
+		assertThat(body.get("endpointName").asText()).isEqualTo(ENDPOINT_NAME);
+		assertThat(body.get("fileName") == null || body.get("fileName").isNull()).isTrue();
+		assertThat(body.get("errorText").asText()).isEqualTo("Feedback poll failed: Auth fail");
+	}
 
 	@Test
 	void fetchConfig_isParsed()
@@ -346,13 +416,15 @@ class CTFeedbackToMetasfreshSinkTest
 		final String path;
 		final String body;
 		final String contentType;
+		final String authorization;
 
-		Call(final String method, final String path, final String body, final String contentType)
+		Call(final String method, final String path, final String body, final String contentType, final String authorization)
 		{
 			this.method = method;
 			this.path = path;
 			this.body = body;
 			this.contentType = contentType;
+			this.authorization = authorization;
 		}
 	}
 }
