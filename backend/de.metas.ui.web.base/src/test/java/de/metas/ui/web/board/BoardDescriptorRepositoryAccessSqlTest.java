@@ -7,6 +7,7 @@ import de.metas.security.RoleId;
 import de.metas.security.UserRolePermissionsKey;
 import de.metas.security.impl.AccessSqlStringExpression;
 import de.metas.security.permissions.Access;
+import de.metas.ui.web.view.descriptor.SqlAndParams;
 import de.metas.ui.web.window.datatypes.WindowId;
 import de.metas.ui.web.window.descriptor.LookupDescriptorProvider;
 import de.metas.user.UserId;
@@ -15,6 +16,7 @@ import de.metas.websocket.WebsocketTopicName;
 import org.adempiere.ad.expression.api.IExpressionEvaluator.OnVariableNotFound;
 import org.adempiere.ad.expression.api.IStringExpression;
 import org.adempiere.ad.expression.exceptions.ExpressionEvaluationException;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.service.ClientId;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.util.Evaluatee;
@@ -124,5 +126,20 @@ class BoardDescriptorRepositoryAccessSqlTest
 
 		assertThatThrownBy(() -> sqlExpr.evaluate(Evaluatees.empty(), OnVariableNotFound.Fail))
 				.isInstanceOf(ExpressionEvaluationException.class);
+	}
+
+	@Test
+	void windowRecordsQuery_withoutParameters_isUsedAsText()
+	{
+		assertThat(BoardDescriptorRepository.toSqlWithoutParams(SqlAndParams.of(SQL_WindowRecords))).isEqualTo(SQL_WindowRecords);
+	}
+
+	@Test
+	void windowRecordsQuery_withParameters_isRefused()
+	{
+		// its '?' would be filled with the parameters of the card query around it
+		assertThatThrownBy(() -> BoardDescriptorRepository.toSqlWithoutParams(SqlAndParams.of("SELECT 1 WHERE AD_Client_ID=?", 1000000)))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining("parameters");
 	}
 }

@@ -76,6 +76,7 @@ import de.metas.ui.web.document.filter.DocumentFilterParam;
 import de.metas.ui.web.exceptions.EntityNotFoundException;
 import de.metas.websocket.sender.WebsocketSender;
 import de.metas.websocket.WebsocketTopicName;
+import de.metas.ui.web.view.descriptor.SqlAndParams;
 import de.metas.ui.web.websocket.WebsocketTopicNames;
 import de.metas.ui.web.window.WindowConstants;
 import de.metas.ui.web.window.datatypes.DocumentId;
@@ -486,10 +487,24 @@ public class BoardDescriptorRepository
 	 */
 	private String buildSqlWindowRecords(final BoardDescriptor boardDescriptor)
 	{
-		return SqlDocumentQueryBuilder.newInstance(documentDescriptors.getDocumentEntityDescriptor(boardDescriptor.getDocumentWindowId()))
+		return toSqlWithoutParams(SqlDocumentQueryBuilder.newInstance(documentDescriptors.getDocumentEntityDescriptor(boardDescriptor.getDocumentWindowId()))
 				.noSorting(true)
-				.getSql()
-				.getSql();
+				.getSql());
+	}
+
+	/** @return the text of a query that is put into the card query as it is, so it must not have parameters of its own */
+	@VisibleForTesting
+	static String toSqlWithoutParams(final SqlAndParams sqlAndParams)
+	{
+		if (sqlAndParams.hasParams())
+		{
+			// its '?' would be filled with the parameters of the card query around it
+			throw new AdempiereException("The query for the records of the board's window is expected to have no parameters")
+					.setParameter("sql", sqlAndParams.getSql())
+					.setParameter("sqlParams", sqlAndParams.getSqlParams());
+		}
+
+		return sqlAndParams.getSql();
 	}
 
 	/**
