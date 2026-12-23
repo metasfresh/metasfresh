@@ -79,8 +79,8 @@ class BoardDescriptorRepositoryAccessSqlTest
 {
 	private static final UserRolePermissionsKey PERMISSIONS_KEY = UserRolePermissionsKey.of(RoleId.ofRepoId(540010), UserId.ofRepoId(540011), ClientId.ofRepoId(1000000), LocalDate.parse("2026-12-23"));
 
-	/** Stands for the query that opens the records of the board's window. */
-	private static final String SQL_WindowRecords = "SELECT /*window*/ 1";
+	/** Stands for the condition that the board's window puts on its records. */
+	private static final String SQL_WindowWhereClause = "/*window*/ (IsSOTrx='Y')";
 
 	private static final int BOARD_ID = 540000;
 	private static final int LANE_ID = 540001;
@@ -129,7 +129,7 @@ class BoardDescriptorRepositoryAccessSqlTest
 				mock(CurrencyRepository.class),
 				mock(LookupDescriptorProviders.class)));
 		doReturn(board).when(repo).getBoardDescriptor(BOARD_ID);
-		doReturn(SQL_WindowRecords).when(repo).buildSqlWindowRecords(board);
+		doReturn(SQL_WindowWhereClause).when(repo).buildSqlWindowWhereClause(board);
 		doReturn(IStringExpression.composer().append("/*caption*/ NULL").build()).when(repo).buildSqlCardCaption(any(), anyString());
 		doAnswer(invocation -> {
 			executedSqls.add(invocation.getArgument(0));
@@ -198,7 +198,7 @@ class BoardDescriptorRepositoryAccessSqlTest
 	@Test
 	void cardQuery_containsTheAccessRulesOfTheRole()
 	{
-		final IStringExpression sqlExpr = BoardDescriptorRepository.buildSqlSelectDocument(board, SQL_WindowRecords);
+		final IStringExpression sqlExpr = BoardDescriptorRepository.buildSqlSelectDocument(board, SQL_WindowWhereClause);
 
 		final Evaluatee ctx = Evaluatees.ofSingleton(AccessSqlStringExpression.PARAM_UserRolePermissionsKey.getName(), PERMISSIONS_KEY.toPermissionsKeyString());
 		final String sql = sqlExpr.evaluate(ctx, OnVariableNotFound.Fail);
@@ -210,36 +210,54 @@ class BoardDescriptorRepositoryAccessSqlTest
 	@Test
 	void cardQuery_keepsOnlyRecordsOfTheWindow()
 	{
-		final IStringExpression sqlExpr = BoardDescriptorRepository.buildSqlSelectDocument(board, SQL_WindowRecords);
+		final IStringExpression sqlExpr = BoardDescriptorRepository.buildSqlSelectDocument(board, SQL_WindowWhereClause);
 
 		final Evaluatee ctx = Evaluatees.ofSingleton(AccessSqlStringExpression.PARAM_UserRolePermissionsKey.getName(), PERMISSIONS_KEY.toPermissionsKeyString());
 		final String sql = sqlExpr.evaluate(ctx, OnVariableNotFound.Fail);
 
+		// the subquery reads nothing but the key of the records that match the window's condition: no other field of the window
 		assertThat(sql)
-				.contains("WHERE master.C_Order_ID IN (SELECT w.C_Order_ID FROM (SELECT /*window*/ 1) w)")
+				.endsWith("WHERE master.C_Order_ID IN (SELECT master.C_Order_ID FROM C_Order master WHERE /*window*/ (IsSOTrx='Y'))")
 				.contains("WHERE IsActive='Y'");
+	}
+
+	@Test
+	void cardQuery_windowWithoutCondition_hasNoSubquery()
+	{
+		final Evaluatee ctx = Evaluatees.ofSingleton(AccessSqlStringExpression.PARAM_UserRolePermissionsKey.getName(), PERMISSIONS_KEY.toPermissionsKeyString());
+
+		for (final String noCondition : new String[] { null, "", "  " })
+		{
+			final String sql = BoardDescriptorRepository.buildSqlSelectDocument(board, noCondition).evaluate(ctx, OnVariableNotFound.Fail);
+
+			assertThat(sql)
+					.as("condition <%s>", noCondition)
+					.doesNotContain(" IN (")
+					.containsPattern(Pattern.compile("WHERE IsActive='Y'\\s+AND /\\*access\\*/ 1=1\\s*\\) master$"));
+		}
 	}
 
 	@Test
 	void cardQuery_withoutPermissionsKey_fails()
 	{
-		final IStringExpression sqlExpr = BoardDescriptorRepository.buildSqlSelectDocument(board, SQL_WindowRecords);
+		final IStringExpression sqlExpr = BoardDescriptorRepository.buildSqlSelectDocument(board, SQL_WindowWhereClause);
 
 		assertThatThrownBy(() -> sqlExpr.evaluate(Evaluatees.empty(), OnVariableNotFound.Fail))
 				.isInstanceOf(ExpressionEvaluationException.class);
 	}
 
 	@Test
-	void windowRecordsQuery_withoutParameters_isUsedAsText()
+	void windowCondition_withoutParameters_isUsedAsText()
 	{
-		assertThat(BoardDescriptorRepository.toSqlWithoutParams(SqlAndParams.of(SQL_WindowRecords))).isEqualTo(SQL_WindowRecords);
+		assertThat(BoardDescriptorRepository.toSqlWithoutParams(SqlAndParams.of(SQL_WindowWhereClause))).isEqualTo(SQL_WindowWhereClause);
+		assertThat(BoardDescriptorRepository.toSqlWithoutParams(SqlAndParams.EMPTY)).isEmpty();
 	}
 
 	@Test
-	void windowRecordsQuery_withParameters_isRefused()
+	void windowCondition_withParameters_isRefused()
 	{
 		// its '?' would be filled with the parameters of the card query around it
-		assertThatThrownBy(() -> BoardDescriptorRepository.toSqlWithoutParams(SqlAndParams.of("SELECT 1 WHERE AD_Client_ID=?", 1000000)))
+		assertThatThrownBy(() -> BoardDescriptorRepository.toSqlWithoutParams(SqlAndParams.of("AD_Client_ID=?", 1000000)))
 				.isInstanceOf(AdempiereException.class)
 				.hasMessageContaining("parameters");
 	}

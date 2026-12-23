@@ -15,6 +15,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import javax.annotation.Nullable;
+
 import de.metas.ui.web.window.descriptor.LookupDescriptorProviders;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.element.api.AdWindowId;
@@ -395,7 +397,7 @@ public class BoardDescriptorRepository
 		final List<Object> sqlParams = new ArrayList<>();
 		final CompositeStringExpression.Builder sqlExpr;
 		{
-			final IStringExpression sqlSelectDocument = buildSqlSelectDocument(boardDescriptor, buildSqlWindowRecords(boardDescriptor));
+			final IStringExpression sqlSelectDocument = buildSqlSelectDocument(boardDescriptor, buildSqlWindowWhereClause(boardDescriptor));
 
 			final String tableAlias = "r";
 			final String keyColumnNameFQ = tableAlias + "." + keyColumnName;
@@ -460,7 +462,7 @@ public class BoardDescriptorRepository
 		final List<Object> sqlParams = new ArrayList<>();
 		final CompositeStringExpression.Builder sqlExpr;
 		{
-			final IStringExpression sqlSelectDocument = buildSqlSelectDocument(boardDescriptor, buildSqlWindowRecords(boardDescriptor));
+			final IStringExpression sqlSelectDocument = buildSqlSelectDocument(boardDescriptor, buildSqlWindowWhereClause(boardDescriptor));
 
 			final String tableAlias = "r";
 			final String keyColumnNameFQ = tableAlias + "." + keyColumnName;
@@ -499,25 +501,24 @@ public class BoardDescriptorRepository
 	}
 
 	/**
-	 * @return the query that opens the records of the board's window, with the window's own filter.
-	 *         It depends on the current user, so it is built on every request and never kept in the cached {@link BoardDescriptor}.
+	 * @return the condition that the board's window puts on its own records (as opening a record applies it), or an empty string if the window has none.
+	 *         Its context variables are filled in for the current user, so it is built on every request and never kept in the cached {@link BoardDescriptor}.
 	 */
 	@VisibleForTesting
-	String buildSqlWindowRecords(final BoardDescriptor boardDescriptor)
+	String buildSqlWindowWhereClause(final BoardDescriptor boardDescriptor)
 	{
 		return toSqlWithoutParams(SqlDocumentQueryBuilder.newInstance(documentDescriptors.getDocumentEntityDescriptor(boardDescriptor.getDocumentWindowId()))
-				.noSorting(true)
-				.getSql());
+				.getSqlWhere());
 	}
 
-	/** @return the text of a query that is put into the card query as it is, so it must not have parameters of its own */
+	/** @return the text of an SQL that is put into the card query as it is, so it must not have parameters of its own */
 	@VisibleForTesting
 	static String toSqlWithoutParams(final SqlAndParams sqlAndParams)
 	{
 		if (sqlAndParams.hasParams())
 		{
 			// its '?' would be filled with the parameters of the card query around it
-			throw new AdempiereException("The query for the records of the board's window is expected to have no parameters")
+			throw new AdempiereException("The condition of the board's window is expected to have no parameters")
 					.setParameter("sql", sqlAndParams.getSql())
 					.setParameter("sqlParams", sqlAndParams.getSqlParams());
 		}
@@ -526,10 +527,18 @@ public class BoardDescriptorRepository
 	}
 
 	/**
-	 * @param sqlWindowRecords the query that opens the records of the board's window; only records it returns can be cards
+	 * Only records that match the window's own condition can be cards. The condition is applied by a subquery that reads nothing but the key from the table,
+	 * the way {@link SqlDocumentQueryBuilder#getSqlMaxLineNo()} applies it.
+	 * The whole query that opens the window's records is not used here on purpose: it also selects the window's virtual columns,
+	 * and the database may then compute those for every record of the table.
+	 * Limitation: a condition that refers to a virtual column of the table fails with an SQL error, because the subquery does not select virtual columns;
+	 * no window delivered with the application has such a condition.
+	 * The access rules of the role are not part of this condition, they are in the inner select.
+	 *
+	 * @param sqlWindowWhereClause the condition that the board's window puts on its own records; null or blank if it has none
 	 */
 	@VisibleForTesting
-	static IStringExpression buildSqlSelectDocument(final BoardDescriptor boardDescriptor, final String sqlWindowRecords)
+	static IStringExpression buildSqlSelectDocument(final BoardDescriptor boardDescriptor, @Nullable final String sqlWindowWhereClause)
 	{
 		final String tableName = boardDescriptor.getTableName();
 		final String tableAlias = boardDescriptor.getTableAlias();
@@ -569,9 +578,15 @@ public class BoardDescriptorRepository
 
 		sql.append("\n FROM (")
 				.append(sqlInnerExpr)
-				.append("\n ) " + tableAlias) // FROM
-				// IN and not EXISTS: the window's query uses the same alias and the inner select has only the card's columns
-				.append("\n WHERE " + tableAlias + "." + keyColumnName + " IN (SELECT w." + keyColumnName + " FROM (").append(sqlWindowRecords).append(") w)");
+				.append("\n ) " + tableAlias); // FROM
+
+		if (sqlWindowWhereClause != null && !sqlWindowWhereClause.trim().isEmpty())
+		{
+			// the subquery has the table under the window's alias, because the condition may use that alias
+			sql.append("\n WHERE " + tableAlias + "." + keyColumnName + " IN (SELECT " + tableAlias + "." + keyColumnName + " FROM " + tableName + " " + tableAlias + " WHERE ")
+					.append(sqlWindowWhereClause)
+					.append(")");
+		}
 
 		return sql.build();
 	}
@@ -993,7 +1008,7 @@ public class BoardDescriptorRepository
 	}
 
 	/**
-	 * Puts a card into a lane at the position the user asked for. The user counts only the cards he or she sees, so the position is taken among those:
+	 * Puts a card into a lane at the position the user asked for. The user counts only the cards the user sees, so the position is taken among those:
 	 * the card goes right before the visible card which is at that position (the placed card itself not counted),
 	 * or right behind the last visible card if the position is negative or beyond them, or to the end of the lane if no other card is visible.
 	 * The other cards, visible or not, keep their order.
