@@ -24,6 +24,7 @@ import de.metas.handlingunits.qrcodes.service.HUQRCodesService;
 import de.metas.i18n.ITranslatableString;
 import de.metas.manufacturing.job.model.LocatorInfo;
 import de.metas.manufacturing.job.model.ValidateLocatorInfo;
+import de.metas.material.planning.pporder.BOMLineQtyToIssue;
 import de.metas.material.planning.pporder.IPPOrderBOMBL;
 import de.metas.material.planning.pporder.OrderBOMLineQuantities;
 import de.metas.material.planning.pporder.PPOrderQuantities;
@@ -60,6 +61,7 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -123,6 +125,8 @@ public class ManufacturingJobLoaderAndSaverSupportingServices
 	public PPOrderQuantities getQuantities(@NonNull final I_PP_Order order) {return ppOrderBOMBL.getQuantities(order);}
 
 	public OrderBOMLineQuantities getQuantities(@NonNull final I_PP_Order_BOMLine orderBOMLine) {return ppOrderBOMBL.getQuantities(orderBOMLine);}
+
+	public BOMLineQtyToIssue getTotalQtyToIssue(@NonNull final I_PP_Order_BOMLine orderBOMLine, @NonNull final List<I_PP_Order_BOMLine> orderBOMLines) {return ppOrderBOMBL.getTotalQtyToIssue(orderBOMLine, orderBOMLines);}
 
 	public ImmutableListMultimap<PPOrderBOMLineId, PPOrderIssueSchedule> getIssueSchedules(@NonNull final PPOrderId ppOrderId)
 	{

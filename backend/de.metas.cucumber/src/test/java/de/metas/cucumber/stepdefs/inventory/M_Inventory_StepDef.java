@@ -23,6 +23,7 @@
 package de.metas.cucumber.stepdefs.inventory;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import de.metas.common.util.time.SystemTime;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
@@ -52,8 +53,10 @@ import de.metas.handlingunits.inventory.InventoryLineHU;
 import de.metas.handlingunits.inventory.InventoryService;
 import de.metas.handlingunits.model.I_M_HU;
 import de.metas.handlingunits.model.I_M_InventoryLine;
+import de.metas.handlingunits.model.I_M_InventoryLine_HU;
 import de.metas.handlingunits.model.I_M_ShipmentSchedule;
 import de.metas.i18n.AdMessageKey;
+import de.metas.inventory.IInventoryDAO;
 import de.metas.inventory.InventoryAndLineId;
 import de.metas.inventory.InventoryId;
 import de.metas.inventory.InventoryLineId;
@@ -73,6 +76,7 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.exceptions.AdempiereException;
+import lombok.Value;
 import org.adempiere.mm.attributes.AttributeSetInstanceId;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
@@ -88,6 +92,7 @@ import org.compiere.model.I_M_Product;
 import org.compiere.model.X_M_InventoryLine;
 import org.jetbrains.annotations.NotNull;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -109,6 +114,7 @@ public class M_Inventory_StepDef
 	@NonNull private final InventoryService inventoryService = SpringContextHolder.instance.getBean(InventoryService.class);
 	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
 	@NonNull private final IWarehouseBL warehouseBL = Services.get(IWarehouseBL.class);
+	@NonNull private final IInventoryDAO inventoryDAO = Services.get(IInventoryDAO.class);
 	@NonNull private final IUOMDAO uomDAO = Services.get(IUOMDAO.class);
 	@NonNull private final IHandlingUnitsBL handlingUnitsBL = Services.get(IHandlingUnitsBL.class);
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
@@ -248,13 +254,46 @@ public class M_Inventory_StepDef
 		final HuId huId = StepDefDataIdentifier.ofString(huIdentifier).lookupIdIn(huTable);
 		final InventoryId knownInventoryId = inventoryTable.getId(inventoryIdentifier);
 
-		final List<InventoryId> otherInventoryIds = inventoryService.retrieveAllLinesForHU(huId)
+		final ImmutableList<InventoryId> otherInventoryIds = retrieveOtherInventoryIdsForHU(huId, knownInventoryId);
+		assertThat(otherInventoryIds).as("M_Inventory_IDs (other than %s) referencing M_HU %s", knownInventoryId, huId).isEmpty();
+	}
+
+	/**
+	 * Identifies the one {@code M_Inventory}, other than the given one, that references the given {@code M_HU}.
+	 * Fails if there is not exactly one such inventory.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: M_HU_StepDefData, M_Inventory_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And the M_Inventory for the M_HU identified by looseHU other than the inventory identified by initialLoose is identified by importedDraft
+	 * </pre>
+	 * @see InventoryService#retrieveAllLinesForHU(HuId)
+	 */
+	@And("^the M_Inventory for the M_HU identified by (.*) other than the inventory identified by (.*) is identified by (.*)$")
+	public void identifyOtherInventoryForHU(@NonNull final String huIdentifier, @NonNull final String knownInventoryIdentifier, @NonNull final String newInventoryIdentifier)
+	{
+		final HuId huId = StepDefDataIdentifier.ofString(huIdentifier).lookupIdIn(huTable);
+		final InventoryId knownInventoryId = inventoryTable.getId(knownInventoryIdentifier);
+
+		final ImmutableList<InventoryId> otherInventoryIds = retrieveOtherInventoryIdsForHU(huId, knownInventoryId);
+		assertThat(otherInventoryIds).as("M_Inventory_IDs (other than %s) referencing M_HU %s", knownInventoryId, huId).hasSize(1);
+
+		inventoryTable.put(newInventoryIdentifier, inventoryDAO.getById(otherInventoryIds.get(0)));
+	}
+
+	/**
+	 * @return the distinct {@code M_Inventory_ID}s, other than {@code knownInventoryId}, whose lines reference the given {@code M_HU}
+	 */
+	@NonNull
+	private ImmutableList<InventoryId> retrieveOtherInventoryIdsForHU(@NonNull final HuId huId, @NonNull final InventoryId knownInventoryId)
+	{
+		return inventoryService.retrieveAllLinesForHU(huId)
 				.stream()
 				.map(line -> InventoryId.ofRepoId(line.getM_Inventory_ID()))
 				.filter(inventoryId -> !InventoryId.equals(inventoryId, knownInventoryId))
 				.distinct()
 				.collect(ImmutableList.toImmutableList());
-		assertThat(otherInventoryIds).as("M_Inventory_IDs (other than %s) referencing M_HU %s", knownInventoryId, huId).isEmpty();
 	}
 
 	/**
@@ -302,10 +341,98 @@ public class M_Inventory_StepDef
 		assertThat(actualLines).as("M_InventoryLines (other than those of %s) referencing M_HU %s", knownInventoryId, huId).containsExactlyInAnyOrderElementsOf(expectedLines);
 	}
 
+	/**
+	 * Asserts exactly the stored {@code M_InventoryLine_HU} records of the given {@code M_Inventory}, i.e. which HUs the inventory counts and with which quantities.
+	 * The quantities are compared as stored, in the record's {@code C_UOM_ID}; {@code null} compares as 0.
+	 * An {@code M_InventoryLine} without {@code M_InventoryLine_HU} records contributes no row. The order of the rows does not matter.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>M_Product_ID</b> — (required, identifier-ref) product of the {@code M_InventoryLine} that owns the record<br>
+	 *   <b>M_HU_ID</b> — (required, identifier-ref, null-allowed) {@code M_InventoryLine_HU.M_HU_ID}; {@code null} for a record without HU, a blank cell fails<br>
+	 *   <b>QtyBook</b> — (required) {@code M_InventoryLine_HU.QtyBook} as stored<br>
+	 *   <b>QtyCount</b> — (required) {@code M_InventoryLine_HU.QtyCount} as stored<br>
+	 * @cucumber.depends StepDefData: M_Inventory_StepDefData, M_Product_StepDefData, M_HU_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And the M_InventoryLine_HUs of the inventory identified by importedDraft are:
+	 *   | M_Product_ID | M_HU_ID | QtyBook | QtyCount |
+	 *   | product      | looseHU | 40      | 35       |
+	 * </pre>
+	 */
+	@And("^the M_InventoryLine_HUs of the inventory identified by (.*) are:$")
+	public void validateInventoryLineHUs(@NonNull final String inventoryIdentifier, @NonNull final DataTable dataTable)
+	{
+		final InventoryId inventoryId = inventoryTable.getId(inventoryIdentifier);
+
+		final List<String> actualRows = retrieveStoredInventoryLineHUs(inventoryId)
+				.stream()
+				.map(StoredInventoryLineHU::toComparableString)
+				.collect(ImmutableList.toImmutableList());
+
+		final List<String> expectedRows = DataTableRows.of(dataTable)
+				.stream()
+				.map(this::extractExpectedInventoryLineHU)
+				.collect(ImmutableList.toImmutableList());
+
+		assertThat(actualRows).as("M_InventoryLine_HUs of M_Inventory %s", inventoryId).containsExactlyInAnyOrderElementsOf(expectedRows);
+	}
+
+	private String extractExpectedInventoryLineHU(@NonNull final DataTableRow row)
+	{
+		return toComparableString(
+				row.getAsIdentifier(I_M_InventoryLine.COLUMNNAME_M_Product_ID).lookupIdIn(productTable),
+				row.getAsIdentifier(I_M_InventoryLine_HU.COLUMNNAME_M_HU_ID).lookupIdIn(huTable),
+				row.getAsBigDecimal(I_M_InventoryLine_HU.COLUMNNAME_QtyBook),
+				row.getAsBigDecimal(I_M_InventoryLine_HU.COLUMNNAME_QtyCount));
+	}
+
+	/**
+	 * @return the stored active {@code M_InventoryLine_HU} records of the inventory's lines, each with the product of its {@code M_InventoryLine}
+	 */
+	@NonNull
+	private ImmutableList<StoredInventoryLineHU> retrieveStoredInventoryLineHUs(@NonNull final InventoryId inventoryId)
+	{
+		final Map<InventoryLineId, ProductId> productIdsByLineId = inventoryDAO.retrieveLinesForInventoryId(inventoryId)
+				.stream()
+				.collect(ImmutableMap.toImmutableMap(
+						line -> InventoryLineId.ofRepoId(line.getM_InventoryLine_ID()),
+						line -> ProductId.ofRepoId(line.getM_Product_ID())));
+
+		return inventoryService.retrieveInventoryLineHURecords(productIdsByLineId.keySet())
+				.stream()
+				.map(lineHU -> StoredInventoryLineHU.of(productIdsByLineId.get(InventoryLineId.ofRepoId(lineHU.getM_InventoryLine_ID())), lineHU))
+				.collect(ImmutableList.toImmutableList());
+	}
+
+	@Value(staticConstructor = "of")
+	private static class StoredInventoryLineHU
+	{
+		@NonNull ProductId productId;
+		@NonNull I_M_InventoryLine_HU lineHU;
+
+		private String toComparableString()
+		{
+			return M_Inventory_StepDef.toComparableString(productId, HuId.ofRepoIdOrNull(lineHU.getM_HU_ID()), lineHU.getQtyBook(), lineHU.getQtyCount());
+		}
+	}
+
+	private static String toComparableString(@NonNull final ProductId productId, @Nullable final HuId huId, @NonNull final BigDecimal qtyBook, @NonNull final BigDecimal qtyCount)
+	{
+		return "M_Product_ID=" + productId.getRepoId()
+				+ ", M_HU_ID=" + (huId != null ? huId.getRepoId() : "null")
+				+ ", " + toComparableString(qtyBook, qtyCount);
+	}
+
 	private static String toComparableString(@NonNull final String docStatus, @NonNull final BigDecimal qtyBook, @NonNull final BigDecimal qtyCount)
 	{
 		return "DocStatus=" + docStatus
-				+ ", QtyBook=" + qtyBook.stripTrailingZeros().toPlainString()
+				+ ", " + toComparableString(qtyBook, qtyCount);
+	}
+
+	private static String toComparableString(@NonNull final BigDecimal qtyBook, @NonNull final BigDecimal qtyCount)
+	{
+		return "QtyBook=" + qtyBook.stripTrailingZeros().toPlainString()
 				+ ", QtyCount=" + qtyCount.stripTrailingZeros().toPlainString();
 	}
 

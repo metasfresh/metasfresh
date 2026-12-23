@@ -140,6 +140,8 @@ const translations = {
     },
     manufacturing: {
       confirmEmptyHUPrompt: 'This will write off the remaining %(qty)s and empty the HU. Continue?',
+      nothingLeftToIssue: 'Nothing left to issue',
+      notAllowedByTolerance: 'The issuing tolerance of this line does not allow any quantity',
     },
     picking: {
       PickingLine: 'Packing line',
