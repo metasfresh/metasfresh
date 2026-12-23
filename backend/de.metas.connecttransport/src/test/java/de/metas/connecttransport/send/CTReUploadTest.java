@@ -249,7 +249,7 @@ public class CTReUploadTest
 	 * does not run without that confirmation (checked before any other refusal, nothing is sent).
 	 */
 	@Test
-	public void refusedWithoutPlanningNotStartedConfirmation()
+	public void refusedWithoutReUploadConfirmation()
 	{
 		stampFinalSentAt();
 		final CTRunCalendar calendar = Mockito.mock(CTRunCalendar.class);

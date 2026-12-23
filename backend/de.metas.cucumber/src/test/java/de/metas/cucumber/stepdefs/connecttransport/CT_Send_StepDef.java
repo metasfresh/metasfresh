@@ -1256,7 +1256,7 @@ public class CT_Send_StepDef
 		if (PROCESS_ReUpload.equals(processValue))
 		{
 			// the dispatcher confirms that planning in Connect-Transport has not started
-			processInfo.addParameter("IsPlanningNotStarted", true);
+			processInfo.addParameter("IsReUploadConfirmed", true);
 		}
 		processInfo.buildAndPrepareExecution().executeSync().getResult().propagateErrorIfAny();
 	}

@@ -1,15 +1,16 @@
 -- Connect-Transport (CT): the re-upload asks the dispatcher to confirm that planning in Connect-Transport has not started yet: Connect-Transport takes
--- no file that touches a tour after the start of its planning. The process refuses to run without the confirmation (message ReUploadPlanningNotConfirmed).
+-- no file that touches a tour after the start of its planning. The process refuses to run without the confirmation (message ReUploadPlanningNotConfirmed),
+-- so the Yes/No parameter itself is not mandatory (a Yes/No parameter always has a value).
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
 --   AD_MigrationScript 5841670 (file prefix)
---   AD_Element 585741 (IsPlanningNotStarted)
+--   AD_Element 585741 (IsReUploadConfirmed)
 --   AD_Process_Para 543385 (process 585711 "Connect-Transport re-upload")
 --   AD_Message 546095
--- Base-language texts are German, en_US is translated.
+-- Base-language texts are German, en_US and fr_CH are translated.
 
 -- 1. AD_Element of the parameter
 INSERT INTO AD_Element (AD_Element_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, ColumnName, Name, PrintName, Description, EntityType)
-VALUES (585741 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-22 10:00:00','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-22 10:00:00','YYYY-MM-DD HH24:MI:SS'), 100, 'IsPlanningNotStarted', 'Planung in Connect-Transport noch nicht begonnen', 'Planung in Connect-Transport noch nicht begonnen', 'Bestätigung, dass die Planung der Touren dieses Laufs in Connect-Transport noch nicht begonnen hat', 'de.metas.connecttransport')
+VALUES (585741 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-22 10:00:00','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-22 10:00:00','YYYY-MM-DD HH24:MI:SS'), 100, 'IsReUploadConfirmed', 'Planung in Connect-Transport noch nicht begonnen', 'Planung in Connect-Transport noch nicht begonnen', 'Bestätigung, dass die Planung der Touren dieses Laufs in Connect-Transport noch nicht begonnen hat', 'de.metas.connecttransport')
 ;
 
 INSERT INTO AD_Element_Trl (AD_Language, AD_Element_ID, Name, PrintName, Description, Help, IsTranslated, AD_Client_ID, AD_Org_ID, Created, Createdby, Updated, UpdatedBy)
@@ -27,15 +28,15 @@ UPDATE AD_Element_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-22
 WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Element_ID = 585741
 ;
 
--- 2. The mandatory Yes/No parameter, default N
+-- 2. The Yes/No parameter, default N
 INSERT INTO AD_Process_Para (AD_Client_ID, AD_Org_ID, AD_Process_Para_ID /*From ID Server*/, AD_Process_ID, AD_Element_ID, AD_Reference_ID, ColumnName, Created, CreatedBy, Description, EntityType, FieldLength, DefaultValue, IsActive, IsAutocomplete, IsCentrallyMaintained, IsEncrypted, IsMandatory, IsRange, Name, SeqNo, Updated, UpdatedBy)
-VALUES (0, 0, 543385 /*From ID Server*/, 585711, 585741, 20, 'IsPlanningNotStarted', TO_TIMESTAMP('2026-12-22 10:00:03','YYYY-MM-DD HH24:MI:SS'), 100, 'Bestätigung, dass die Planung der Touren dieses Laufs in Connect-Transport noch nicht begonnen hat', 'de.metas.connecttransport', 1, 'N', 'Y', 'N', 'Y', 'N', 'Y', 'N', 'Planung in Connect-Transport noch nicht begonnen', 10, TO_TIMESTAMP('2026-12-22 10:00:03','YYYY-MM-DD HH24:MI:SS'), 100)
+VALUES (0, 0, 543385 /*From ID Server*/, 585711, 585741, 20, 'IsReUploadConfirmed', TO_TIMESTAMP('2026-12-22 10:00:03','YYYY-MM-DD HH24:MI:SS'), 100, 'Bestätigung, dass die Planung der Touren dieses Laufs in Connect-Transport noch nicht begonnen hat', 'de.metas.connecttransport', 1, 'N', 'Y', 'N', 'Y', 'N', 'N', 'N', 'Planung in Connect-Transport noch nicht begonnen', 10, TO_TIMESTAMP('2026-12-22 10:00:03','YYYY-MM-DD HH24:MI:SS'), 100)
 ;
 
 INSERT INTO AD_Process_Para_Trl (AD_Language, AD_Process_Para_ID, Description, Help, Name, IsTranslated, AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy)
 SELECT l.AD_Language, t.AD_Process_Para_ID, t.Description, t.Help, t.Name, 'N', t.AD_Client_ID, t.AD_Org_ID, t.Created, t.CreatedBy, t.Updated, t.UpdatedBy
 FROM AD_Language l, AD_Process_Para t
-WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND l.IsBaseLanguage = 'N' AND t.AD_Process_Para_ID = 543385
+WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Process_Para_ID = 543385
 AND NOT EXISTS (SELECT 1 FROM AD_Process_Para_Trl tt WHERE tt.AD_Language = l.AD_Language AND tt.AD_Process_Para_ID = t.AD_Process_Para_ID)
 ;
 
@@ -44,7 +45,7 @@ WHERE AD_Language = 'en_US' AND AD_Process_Para_ID = 543385
 ;
 
 UPDATE AD_Process_Para_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-22 10:00:05','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Language = 'de_CH' AND AD_Process_Para_ID = 543385
+WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Process_Para_ID = 543385
 ;
 
 -- 3. The process description (the dialog text) says why: Connect-Transport takes no file that touches a tour once its planning has begun
@@ -78,4 +79,23 @@ WHERE AD_Language = 'en_US' AND AD_Message_ID = 546095
 
 UPDATE AD_Message_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-22 10:00:11','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Message_ID = 546095
+;
+
+-- 5. fr_CH texts
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'La course n''est pas retransmise : la confirmation que la planification dans Connect-Transport n''a pas encore commencé est manquante', Updated = TO_TIMESTAMP('2026-12-22 10:00:12','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546095
+;
+
+UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'Planification dans Connect-Transport pas encore commencée', PrintName = 'Planification dans Connect-Transport pas encore commencée', Description = 'Confirmation que la planification des tournées de cette course dans Connect-Transport n''a pas encore commencé', Updated = TO_TIMESTAMP('2026-12-22 10:00:13','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'fr_CH' AND AD_Element_ID = 585741
+;
+
+SELECT update_TRL_Tables_On_AD_Element_TRL_Update(585741, 'fr_CH');
+
+UPDATE AD_Process_Para_Trl SET IsTranslated = 'Y', Name = 'Planification dans Connect-Transport pas encore commencée', Description = 'Confirmation que la planification des tournées de cette course dans Connect-Transport n''a pas encore commencé', Updated = TO_TIMESTAMP('2026-12-22 10:00:14','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'fr_CH' AND AD_Process_Para_ID = 543385
+;
+
+UPDATE AD_Process_Trl SET IsTranslated = 'Y', Description = 'Renvoyer le fichier à Connect-Transport ? Toutes les commandes ouvertes de cette course sont incluses, y compris celles saisies après l''heure limite. Connect-Transport n''accepte plus de fichier touchant une tournée dont la planification a commencé : ne confirmer que si la planification n''a pas encore commencé.', Updated = TO_TIMESTAMP('2026-12-22 10:00:15','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'fr_CH' AND AD_Process_ID = 585711
 ;
