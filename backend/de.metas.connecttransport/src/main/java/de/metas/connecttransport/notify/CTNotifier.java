@@ -105,7 +105,7 @@ public class CTNotifier
 
 	/**
 	 * Like {@link #notifyUploadRejected}, for a rejection that is retried ({@link CTUploadOutcome.Kind#REJECTED_RETRY}): it repeats at every tick, so the dispatcher is told
-	 * once per run and HTTP status, not again while it persists; the {@code AD_Issue} is written every time.
+	 * once per run and HTTP status (remembered per server, in memory: after a restart it can be told once more); the {@code AD_Issue} is written every time.
 	 */
 	public void notifyUploadRejectedRetried(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
