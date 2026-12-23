@@ -138,10 +138,10 @@ public class CashStatementBL implements ICashStatementBL
 		}
 
 		// Create Statement
-		return createBankStatement(ba, statementDate);
+		return createBankStatement(ba, statementDate, OrgId.ofRepoId(payment.getAD_Org_ID()));
 	}
 
-	private I_C_BankStatement createBankStatement(final I_C_BP_BankAccount account, final LocalDate statementDate)
+	private I_C_BankStatement createBankStatement(final I_C_BP_BankAccount account, final LocalDate statementDate, final OrgId paymentOrgId)
 	{
 		final OrgId orgId = OrgId.ofRepoId(account.getAD_Org_ID());
 		final BankAccountId bankAccountId = BankAccountId.ofRepoId(account.getC_BP_BankAccount_ID());
@@ -150,7 +150,7 @@ public class CashStatementBL implements ICashStatementBL
 				.orgBankAccountId(bankAccountId)
 				.statementDate(statementDate)
 				.name(statementDate.toString())
-				.beginningBalance(computeOpeningBalance(bankAccountId, statementDate, orgDAO.getTimeZone(orgId), null))
+				.beginningBalance(computeOpeningBalance(bankAccountId, statementDate, orgDAO.getTimeZone(paymentOrgId), null))
 				.build());
 
 		return bankStatementDAO.getById(bankStatementId);

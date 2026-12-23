@@ -7,6 +7,7 @@ Feature: Cash journal - opening balance of a Kassenbuch created by a cash paymen
 ## - Earlier means a StatementDate before the day of the payment (organisation time zone); voided and reversed Kassenbuecher never count.
 ## - A draft source counts with its current ending balance; the draft-first order of the one-per-day check plays no role here.
 ## - A cash box without an earlier Kassenbuch starts with 0. A Kassenbuch that already exists is never refilled.
+## - Reversed (RE) Kassenbuecher are not tested: a Kassenbuch cannot be reversed (reactivate/reverse are unsupported), so RE is covered by the query filter only.
 ## - Each scenario creates its own cash bank accounts.
 
   Background:
@@ -31,21 +32,21 @@ Feature: Cash journal - opening balance of a Kassenbuch created by a cash paymen
       | kb         | cashAcct            | 2026-12-04T10:00:00 | 512.00           |
     And metasfresh contains C_BankStatementLines:
       | Identifier | C_BankStatement_ID | StmtAmt |
-      | kb_l | kb | -23.00 |
+      | kb_l       | kb                 | -23.00  |
     And the C_BankStatement kb is completed
     And validate cash journal C_BankStatement:
       | Identifier | EndingBalance | DocStatus |
       | kb         | 489.00        | CO        |
     And metasfresh contains C_Payment
-      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx |
-      | P          | customer      | 5.00 EUR | true      | cashAcct | 2026-12-05 |
+      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx    |
+      | P          | customer      | 5.00 EUR | true      | cashAcct            | 2026-12-05 |
     When the payment identified by P is completed
     Then the cash journals of bank account cashAcct on 2026-12-05 are:
       | Identifier | DocStatus |
       | kbNew      | DR        |
     And validate cash journal C_BankStatement:
       | Identifier | BeginningBalance |
-      | kbNew | 489.00 |
+      | kbNew      | 489.00           |
 
 
 
@@ -60,26 +61,26 @@ Feature: Cash journal - opening balance of a Kassenbuch created by a cash paymen
       | kb1        | cashAcct            | 2026-12-02T10:00:00 | 512.00           |
     And metasfresh contains C_BankStatementLines:
       | Identifier | C_BankStatement_ID | StmtAmt |
-      | kb1_l | kb1 | -23.00 |
+      | kb1_l      | kb1                | -23.00  |
     And the C_BankStatement kb1 is completed
     And metasfresh contains C_BankStatement:
       | Identifier | C_BP_BankAccount_ID | StatementDate       | BeginningBalance |
       | kb2        | cashAcct            | 2026-12-03T10:00:00 | 489.00           |
     And metasfresh contains C_BankStatementLines:
       | Identifier | C_BankStatement_ID | StmtAmt |
-      | kb2_l | kb2 | 100.00 |
+      | kb2_l      | kb2                | 100.00  |
     And the C_BankStatement kb2 is completed
     And the C_BankStatement kb2 is voided
     And metasfresh contains C_Payment
-      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx |
-      | P          | customer      | 5.00 EUR | true      | cashAcct | 2026-12-05 |
+      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx    |
+      | P          | customer      | 5.00 EUR | true      | cashAcct            | 2026-12-05 |
     When the payment identified by P is completed
     Then the cash journals of bank account cashAcct on 2026-12-05 are:
       | Identifier | DocStatus |
       | kbNew      | DR        |
     And validate cash journal C_BankStatement:
       | Identifier | BeginningBalance |
-      | kbNew | 489.00 |
+      | kbNew      | 489.00           |
 
 
 
@@ -94,24 +95,24 @@ Feature: Cash journal - opening balance of a Kassenbuch created by a cash paymen
       | kb         | cashAcct            | 2026-12-04T10:00:00 | 512.00           |
     And metasfresh contains C_BankStatementLines:
       | Identifier | C_BankStatement_ID | StmtAmt |
-      | kb_l | kb | -23.00 |
+      | kb_l       | kb                 | -23.00  |
     And the C_BankStatement kb is completed
     And metasfresh contains C_BankStatement:
       | Identifier | C_BP_BankAccount_ID | StatementDate       | BeginningBalance |
       | kbLater    | cashAcct            | 2026-12-06T10:00:00 | 1000.00          |
     And metasfresh contains C_BankStatementLines:
       | Identifier | C_BankStatement_ID | StmtAmt |
-      | kbLater_l | kbLater | 5.00 |
+      | kbLater_l  | kbLater            | 5.00    |
     And metasfresh contains C_Payment
-      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx |
-      | P          | customer      | 5.00 EUR | true      | cashAcct | 2026-12-05 |
+      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx    |
+      | P          | customer      | 5.00 EUR | true      | cashAcct            | 2026-12-05 |
     When the payment identified by P is completed
     Then the cash journals of bank account cashAcct on 2026-12-05 are:
       | Identifier | DocStatus |
       | kbNew      | DR        |
     And validate cash journal C_BankStatement:
       | Identifier | BeginningBalance |
-      | kbNew | 489.00 |
+      | kbNew      | 489.00           |
 
 
 
@@ -122,15 +123,15 @@ Feature: Cash journal - opening balance of a Kassenbuch created by a cash paymen
   Scenario: TC23: the first Kassenbuch of a cash box starts with 0
     Given a new cash bank account cashAcct in EUR exists
     And metasfresh contains C_Payment
-      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx |
-      | P          | customer      | 5.00 EUR | true      | cashAcct | 2026-12-05 |
+      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx    |
+      | P          | customer      | 5.00 EUR | true      | cashAcct            | 2026-12-05 |
     When the payment identified by P is completed
     Then the cash journals of bank account cashAcct on 2026-12-05 are:
       | Identifier | DocStatus |
       | kbNew      | DR        |
     And validate cash journal C_BankStatement:
       | Identifier | BeginningBalance |
-      | kbNew | 0 |
+      | kbNew      | 0                |
 
 
 
@@ -146,18 +147,18 @@ Feature: Cash journal - opening balance of a Kassenbuch created by a cash paymen
       | kbOther    | otherAcct           | 2026-12-04T10:00:00 | 512.00           |
     And metasfresh contains C_BankStatementLines:
       | Identifier | C_BankStatement_ID | StmtAmt |
-      | kbOther_l | kbOther | -23.00 |
+      | kbOther_l  | kbOther            | -23.00  |
     And the C_BankStatement kbOther is completed
     And metasfresh contains C_Payment
-      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx |
-      | P          | customer      | 5.00 EUR | true      | cashAcct | 2026-12-05 |
+      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx    |
+      | P          | customer      | 5.00 EUR | true      | cashAcct            | 2026-12-05 |
     When the payment identified by P is completed
     Then the cash journals of bank account cashAcct on 2026-12-05 are:
       | Identifier | DocStatus |
       | kbNew      | DR        |
     And validate cash journal C_BankStatement:
       | Identifier | BeginningBalance |
-      | kbNew | 0 |
+      | kbNew      | 0                |
 
 
 
@@ -172,17 +173,17 @@ Feature: Cash journal - opening balance of a Kassenbuch created by a cash paymen
       | kb         | cashAcct            | 2026-12-04T10:00:00 | 100.00           |
     And metasfresh contains C_BankStatementLines:
       | Identifier | C_BankStatement_ID | StmtAmt |
-      | kb_l | kb | 20.00 |
+      | kb_l       | kb                 | 20.00   |
     And metasfresh contains C_Payment
-      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx |
-      | P          | customer      | 5.00 EUR | true      | cashAcct | 2026-12-05 |
+      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx    |
+      | P          | customer      | 5.00 EUR | true      | cashAcct            | 2026-12-05 |
     When the payment identified by P is completed
     Then the cash journals of bank account cashAcct on 2026-12-05 are:
       | Identifier | DocStatus |
       | kbNew      | DR        |
     And validate cash journal C_BankStatement:
       | Identifier | BeginningBalance |
-      | kbNew | 120.00 |
+      | kbNew      | 120.00           |
     And metasfresh contains C_BankStatementLines:
       | Identifier | C_BankStatement_ID | StmtAmt |
       | kb_l2      | kb                 | 30.00   |
@@ -192,7 +193,7 @@ Feature: Cash journal - opening balance of a Kassenbuch created by a cash paymen
       | kb         | 150.00        |
     And validate cash journal C_BankStatement:
       | Identifier | BeginningBalance |
-      | kbNew | 120.00 |
+      | kbNew      | 120.00           |
 
 
 
@@ -207,17 +208,17 @@ Feature: Cash journal - opening balance of a Kassenbuch created by a cash paymen
       | kb         | cashAcct            | 2026-12-04T10:00:00 | 200.00           |
     And metasfresh contains C_BankStatementLines:
       | Identifier | C_BankStatement_ID | StmtAmt |
-      | kb_l | kb | 100.00 |
+      | kb_l       | kb                 | 100.00  |
     And metasfresh contains C_Payment
-      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx |
-      | P          | customer      | 5.00 EUR | true      | cashAcct | 2026-12-05 |
+      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx    |
+      | P          | customer      | 5.00 EUR | true      | cashAcct            | 2026-12-05 |
     When the payment identified by P is completed
     Then the cash journals of bank account cashAcct on 2026-12-05 are:
       | Identifier | DocStatus |
       | kbNew      | DR        |
     And validate cash journal C_BankStatement:
       | Identifier | BeginningBalance |
-      | kbNew | 300.00 |
+      | kbNew      | 300.00           |
 
 
 
@@ -232,24 +233,24 @@ Feature: Cash journal - opening balance of a Kassenbuch created by a cash paymen
       | kbDraft    | cashAcct            | 2026-12-01T10:00:00 | 200.00           |
     And metasfresh contains C_BankStatementLines:
       | Identifier | C_BankStatement_ID | StmtAmt |
-      | kbDraft_l | kbDraft | 100.00 |
+      | kbDraft_l  | kbDraft            | 100.00  |
     And metasfresh contains C_BankStatement:
       | Identifier | C_BP_BankAccount_ID | StatementDate       | BeginningBalance |
       | kbDone     | cashAcct            | 2026-12-03T10:00:00 | 500.00           |
     And metasfresh contains C_BankStatementLines:
       | Identifier | C_BankStatement_ID | StmtAmt |
-      | kbDone_l | kbDone | 12.00 |
+      | kbDone_l   | kbDone             | 12.00   |
     And the C_BankStatement kbDone is completed
     And metasfresh contains C_Payment
-      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx |
-      | P          | customer      | 5.00 EUR | true      | cashAcct | 2026-12-04 |
+      | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx    |
+      | P          | customer      | 5.00 EUR | true      | cashAcct            | 2026-12-04 |
     When the payment identified by P is completed
     Then the cash journals of bank account cashAcct on 2026-12-04 are:
       | Identifier | DocStatus |
       | kbNew      | DR        |
     And validate cash journal C_BankStatement:
       | Identifier | BeginningBalance |
-      | kbNew | 512.00 |
+      | kbNew      | 512.00           |
 
 
 
