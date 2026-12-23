@@ -49,6 +49,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -134,11 +135,14 @@ public class CTSendService
 		// Connect-Transport takes the next file only after the response to the previous one. Nothing is created here, so the due sends are
 		// still due, and are sent by the next tick that finds no upload awaiting its answer.
 		return underUploadLock(
-				() -> {
-					log.info("Skipping the due sends {}: an upload is being sent or still awaits the response of Connect-Transport", dueSends);
-					return new CTFileSendResult(0, 0);
-				},
+				() -> skipDueSends(dueSends),
 				() -> sendInOneFileUnderUploadLock(dueSends));
+	}
+
+	private static CTFileSendResult skipDueSends(@NonNull final List<CTDueSend> dueSends)
+	{
+		log.info("Skipping the due sends {}: an upload is being sent or still awaits the response of Connect-Transport", dueSends);
+		return new CTFileSendResult(0, 0);
 	}
 
 	private CTFileSendResult sendInOneFileUnderUploadLock(@NonNull final List<CTDueSend> dueSends)
@@ -402,8 +406,8 @@ public class CTSendService
 
 	/**
 	 * Applies the failure answer of an upload to every send of its file, by the class of the outcome ({@link CTUploadOutcome}): partly imported -> sent
-	 * ({@code S}, the run is locked); no answer in time -> result unknown ({@code U}); rejected for good (HTTP 4xx) -> {@code R}, not retried; rejected
-	 * (HTTP 5xx, or no 4xx status), transport error or a plain message (SFTP, file building) -> errored ({@code E}, retried). The dispatcher is notified once for the file
+	 * ({@code S}, the run is locked); no answer in time -> result unknown ({@code U}); rejected for good (an HTTP 4xx, or any rejection that
+	 * arrived after the result was declared unknown) -> {@code R}, not retried; rejected (HTTP 5xx, or no 4xx status), transport error or a plain message (SFTP, file building) -> errored ({@code E}, retried). The dispatcher is notified once for the file
 	 * (naming its first marked send).
 	 * <p>
 	 * Only a pending send ({@code P}) is marked: the same failure can be reported twice (synchronously and by the
@@ -443,12 +447,7 @@ public class CTSendService
 				// nothing imported (no 4xx): failed, retried at every tick; the dispatcher is told about a failure that repeats once, not at every retry
 				markFile(sendOfFile, rejection(outcome)
 						.status(CTSendStatus.ERROR)
-						.notice(marked -> {
-							if (!sendRepository.hasEarlierFailedSendWithMessage(sendOfFile, outcome.toStoredMessage()))
-							{
-								notifier.notifyUploadRejected(marked.get(0), outcome);
-							}
-						})
+						.notice(marked -> notifyRejectedUnlessRepeated(marked.get(0), sendOfFile, outcome))
 						.build());
 				return;
 			default:
@@ -458,6 +457,14 @@ public class CTSendService
 						.errorMsg(errorMessage)
 						.notice(marked -> notifier.notifyUploadFailed(marked.get(0)))
 						.build());
+		}
+	}
+
+	private void notifyRejectedUnlessRepeated(@NonNull final I_CT_Send markedSend, @NonNull final I_CT_Send sendOfFile, @NonNull final CTUploadOutcome outcome)
+	{
+		if (!sendRepository.hasEarlierFailedSendWithMessage(sendOfFile, outcome.toStoredMessage()))
+		{
+			notifier.notifyUploadRejected(markedSend, outcome);
 		}
 	}
 
@@ -475,6 +482,15 @@ public class CTSendService
 				.status(CTSendStatus.RESULT_UNKNOWN)
 				.notice(marked -> notifier.notifyUploadResultUnknown(marked.get(0)))
 				.build();
+	}
+
+	/** A final send that was imported is reported once per file */
+	private void notifyFinalImportedOnce(@NonNull final List<I_CT_Send> markedSends)
+	{
+		markedSends.stream()
+				.filter(I_CT_Send::isCT_Final)
+				.findFirst()
+				.ifPresent(notifier::notifyFinalImported);
 	}
 
 	/** What the upload of a file ended with, to be stored on every send of the file */
@@ -505,13 +521,8 @@ public class CTSendService
 	{
 		final List<I_CT_Send> markedSends = new ArrayList<>();
 		final Set<CTSendId> lateSendIds = new LinkedHashSet<>();
-		final RuntimeException failure = forEachSendOfFile(sendOfFile, ctSendId -> {
-			final I_CT_Send markedSend = markSend(ctSendId, result, lateSendIds);
-			if (markedSend != null)
-			{
-				markedSends.add(markedSend);
-			}
-		});
+		final RuntimeException failure = forEachSendOfFile(sendOfFile,
+				ctSendId -> Optional.ofNullable(markSend(ctSendId, result, lateSendIds)).ifPresent(markedSends::add));
 
 		sendRepository.refresh(sendOfFile);
 		noticeOfMarkedSends(markedSends, lateSendIds, result);
@@ -567,32 +578,39 @@ public class CTSendService
 	{
 		// own transaction: the status and the lock of a final send are durable and succeed or fail together;
 		// a failure is logged by forEachSendOfFile (the external-system dispatcher only logs listener exceptions)
-		return trxManager.callInNewTrx(() -> {
-			final I_CT_Send send = sendRepository.getById(ctSendId);
-			// same lock order as the send transaction (tour instance first), so overlapping sends of a run cannot deadlock
-			lockRunOf(send);
-			sendRepository.refresh(send);
-			if (!isPendingOrAwaitingLateAnswer(send, result.isAnswer()))
-			{
-				log.debug("CT_Send_ID={} is not pending (status={}): ignoring the upload result", ctSendId.getRepoId(), send.getCT_SendStatus());
-				return null;
-			}
+		return trxManager.callInNewTrx(() -> markSendInTrx(ctSendId, result, lateSendIds));
+	}
 
-			final boolean isLate = CTSendStatus.ofCode(send.getCT_SendStatus()).isResultUnknown();
-			if (isLate)
-			{
-				lateSendIds.add(ctSendId);
-			}
-			if (result.getStatus().isFailed())
-			{
-				storeFailed(send, result, isLate);
-			}
-			else
-			{
-				storeSent(send, result);
-			}
-			return send;
-		});
+	@Nullable
+	private I_CT_Send markSendInTrx(
+			@NonNull final CTSendId ctSendId,
+			@NonNull final FileResult result,
+			@NonNull final Set<CTSendId> lateSendIds)
+	{
+		final I_CT_Send send = sendRepository.getById(ctSendId);
+		// same lock order as the send transaction (tour instance first), so overlapping sends of a run cannot deadlock
+		lockRunOf(send);
+		sendRepository.refresh(send);
+		if (!isPendingOrAwaitingLateAnswer(send, result.isAnswer()))
+		{
+			log.debug("CT_Send_ID={} is not pending (status={}): ignoring the upload result", ctSendId.getRepoId(), send.getCT_SendStatus());
+			return null;
+		}
+
+		final boolean isLate = CTSendStatus.ofCode(send.getCT_SendStatus()).isResultUnknown();
+		if (isLate)
+		{
+			lateSendIds.add(ctSendId);
+		}
+		if (result.getStatus().isFailed())
+		{
+			storeFailed(send, result, isLate);
+		}
+		else
+		{
+			storeSent(send, result);
+		}
+		return send;
 	}
 
 	private void storeFailed(@NonNull final I_CT_Send send, @NonNull final FileResult result, final boolean isLate)
@@ -686,10 +704,7 @@ public class CTSendService
 		markFile(sendOfFile, FileResult.builder()
 				.status(CTSendStatus.SENT)
 				.lateAnswer(CTLateAnswer.IMPORTED)
-				.notice(marked -> marked.stream()
-						.filter(I_CT_Send::isCT_Final)
-						.findFirst()
-						.ifPresent(notifier::notifyFinalImported))
+				.notice(this::notifyFinalImportedOnce)
 				.build());
 	}
 
