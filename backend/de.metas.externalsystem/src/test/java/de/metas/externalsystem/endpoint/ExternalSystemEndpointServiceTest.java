@@ -52,8 +52,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * after a save, every field the window hides stands at its {@code AD_Column.DefaultValue} -- no value at
  * all for the columns that have none -- and no field the window shows has lost one.
  * <p>
- * The five hideable columns that carry a default are {@code ContentType}, {@code IsFileUpload},
- * {@code SftpPort}, {@code SftpPollingIntervalMs} and {@code Frequency}; that those copies match the
+ * The six hideable columns that carry a default are {@code ContentType}, {@code IsFileUpload},
+ * {@code IsArrayFanOut}, {@code SftpPort}, {@code SftpPollingIntervalMs} and {@code Frequency}; that those copies match the
  * live dictionary is {@code externalSystemEndpointDisplayLogic.feature}'s job, not this suite's.
  */
 public class ExternalSystemEndpointServiceTest
@@ -96,7 +96,7 @@ public class ExternalSystemEndpointServiceTest
 	 * The HTTP-only columns, i.e. the ones no other transport shows, each back at its
 	 * {@code AD_Column.DefaultValue} -- which for a column that has none is no value at all.
 	 * {@code Password} is NOT among them -- SFTP password authentication shows it too, so each test states
-	 * its fate itself -- and neither is {@code IsArrayFanOut}, which has no display logic at all (see
+	 * its fate itself -- and neither is {@code IsArrayFanOut}, which only HTTP + FormToken hides (see
 	 * {@link #assertArrayFanOutPreserved}).
 	 */
 	private static void assertHttpOnlyFieldsResetToTheirColumnDefaults(final I_ExternalSystem_Endpoint endpoint)
@@ -117,9 +117,8 @@ public class ExternalSystemEndpointServiceTest
 	}
 
 	/**
-	 * {@code IsArrayFanOut} carries no display logic: the window shows it under every transport and every
-	 * authentication type, and the outbound dispatch fans out on it under both HTTP and SFTP. Nothing may
-	 * ever clear it.
+	 * The window hides {@code IsArrayFanOut} for HTTP + FormToken only: the outbound dispatch fans out on it
+	 * under both HTTP and SFTP, so no other transport or authentication type may clear it.
 	 */
 	private static void assertArrayFanOutPreserved(final I_ExternalSystem_Endpoint endpoint)
 	{
@@ -578,6 +577,21 @@ public class ExternalSystemEndpointServiceTest
 			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
 
 			assertThat(endpoint.isFileUpload()).isFalse();
+		}
+
+		/** The window offers neither array fan-out nor a content type for FormToken: one upload is one file with a fixed content type. */
+		@Test
+		void basicToFormToken_resetsTheArrayFanOutFlagAndTheContentType()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setIsArrayFanOut(true);
+			endpoint.setContentType("application/xml");
+
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.isArrayFanOut()).isFalse();
+			assertThat(endpoint.getContentType()).isEqualTo("application/json");
 		}
 
 		@Test
