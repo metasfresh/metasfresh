@@ -50,6 +50,8 @@ UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'Planification dans Connect
 WHERE AD_Language = 'fr_CH' AND AD_Element_ID = 585741
 ;
 
+SELECT update_TRL_Tables_On_AD_Element_TRL_Update(585741, 'fr_CH');
+
 UPDATE AD_Process_Para_Trl SET IsTranslated = 'Y', Name = 'Planification dans Connect-Transport pas encore commencée', Description = 'Confirmation que la planification des tournées de cette course dans Connect-Transport n''a pas encore commencé', Updated = TO_TIMESTAMP('2026-12-22 11:00:16','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'fr_CH' AND AD_Process_Para_ID = 543385
 ;
