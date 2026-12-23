@@ -4,7 +4,7 @@ import { allure } from 'allure-playwright';
 import { Backend } from '../utils/Backend';
 import { LoginPage } from '../utils/pages/LoginPage';
 import { DashboardPage } from '../utils/pages/DashboardPage';
-import { getPage } from '../utils/common';
+import { FRONTEND_BASE_URL, getPage, SLOW_ACTION_TIMEOUT } from '../utils/common';
 import { SALES_ORDER_WINDOW_ID } from '../utils/WindowIds';
 import { WEBAPI_BASE_URL } from '../utils/WebAPIValidation';
 
@@ -28,6 +28,10 @@ import { WEBAPI_BASE_URL } from '../utils/WebAPIValidation';
  *
  * Role without access to the orders: created with `windowsWithoutAccess: [sales order window]` and with
  * `includedRoles: []`, because the default included role (WebUI) has access to that window.
+ *
+ * Role that sees only a part of the orders: created with `includedRoles: []` only. It may open the sales order window,
+ * but has access to the main organisation only (the default included role sees all organisations), so it cannot open
+ * an order of the second organisation. The default user sees both.
  */
 
 const BOARD_ID = 540000;
@@ -64,6 +68,20 @@ const expectRefusedByRecordPermission = async (response, what) => {
     expect(status >= 400 && status !== 401, `${what} must be refused (was ${shown})`).toBe(true);
     expect(exceptionOf(text), `${what} must be refused by the record permission check (was ${shown})`).toBe(RECORD_PERMISSION_EXCEPTION);
     return text;
+};
+
+/**
+ * Checks that a call was refused because the user cannot see this one record: "not found" (404) or the record permission
+ * exception, never with the card of the order. Which of the two is answered depends on whether another user has the
+ * record open at the moment.
+ */
+const expectRefusedForRecord = async (response, what, order) => {
+    const status = response.status();
+    const text = await response.text();
+    const shown = `${status}: ${text.slice(0, 300)}`;
+    const isRefused = status === 404 || (status >= 400 && exceptionOf(text) === RECORD_PERMISSION_EXCEPTION);
+    expect(isRefused, `${what} must be refused as "not found" or by the record permission check (was ${shown})`).toBe(true);
+    expect(text, `${what}: the refused response must not carry the card`).not.toContain(order.partnerCode);
 };
 
 /** Checks that a call succeeded and returns its JSON body. */
@@ -129,6 +147,31 @@ const readNewCardIds = async (request, { pageLength }) => {
 /** The id of the lane an order's card is in, or undefined if the order is not on the board. */
 const findLaneId = (board, orderId) =>
     board.lanes.find((lane) => lane.cards.some((card) => String(card.cardId) === orderId))?.laneId;
+
+/** Opens the board in the browser and waits until the page has subscribed to the board's change events. */
+const openBoardPage = async () => await test.step('Open the board in the browser', async () => {
+    const page = getPage();
+    let isSubscribed = false;
+    page.on('websocket', (ws) => ws.on('framesent', ({ payload }) => {
+        if (String(payload).includes(`/board/${BOARD_ID}`)) isSubscribed = true;
+    }));
+    await page.goto(`${FRONTEND_BASE_URL}/board/${BOARD_ID}`);
+    await expect.poll(() => isSubscribed, { message: 'the page subscribes to the board', timeout: SLOW_ACTION_TIMEOUT }).toBe(true);
+});
+
+const laneCards = (laneIndex) => getPage().locator('.board-lane').nth(laneIndex).locator('.card');
+
+/** Waits until the lane shows exactly the given ones of the test's orders, in this order; other cards are ignored. */
+const expectOrdersInLane = async (laneIndex, orders, expectedKeys, what) =>
+    await expect.poll(async () => {
+        const texts = await laneCards(laneIndex).allTextContents();
+        return texts
+            .map((text) => Object.keys(orders).find((key) => text.includes(orders[key].partnerCode)))
+            .filter((key) => key !== undefined);
+    }, { message: what, timeout: SLOW_ACTION_TIMEOUT }).toEqual(expectedKeys);
+
+const expectNoErrorNotification = async () =>
+    await expect(getPage().locator('.notification-handler .notification-item.error'), 'no error message pops up').toHaveCount(0);
 
 const mapValues = (object, fn) => Object.fromEntries(Object.entries(object).map(([key, value]) => fn(key, value)));
 
@@ -342,6 +385,152 @@ test.describe('Record access for board cards', () => {
             const second = await addInactive('adding it again');
             expect(second.text, `the first call must leave no card behind (second answer was ${second.shown})`).not.toContain('already added');
             expect(second.exception, `both answers must be the same error (first ${first.shown}, second ${second.shown})`).toBe(first.exception);
+        });
+    });
+
+    /** Two orders of the main organisation, one of a second organisation, and a user who sees the main one only. */
+    const PARTIAL_ACCESS_MASTERDATA = {
+        orgs: { org2: {} },
+        login: {
+            defaultUser: { language: LANGUAGE }, // default role: WebUI, sees all organisations
+            oneOrg: { language: LANGUAGE, role: 'oneOrg' },
+        },
+        roles: { oneOrg: { name: 'OneOrganisation', includedRoles: [] } },
+        orders: { m1: {}, m2: {}, x: { organisation: 'org2', lines: [] } },
+    };
+
+    test('an order of another organisation is hidden and refused', async () => {
+        describeTest();
+
+        const masterdata = await createMasterdata(PARTIAL_ACCESS_MASTERDATA);
+        const { m1, m2, x } = masterdata.orders;
+        const defaultUser = await openSession('default user', masterdata.login.defaultUser);
+        const oneOrg = await openSession('user of one organisation', masterdata.login.oneOrg);
+
+        await test.step('Precondition: the default user can open the order of the other organisation, the other user cannot', async () => {
+            await expectOk(await openOrder(defaultUser, x.id), 'opening the order of the other organisation as the default user');
+            await expectOk(await openOrder(oneOrg, m1.id), 'opening an order of the own organisation');
+            await expectRefusedForRecord(await openOrder(oneOrg, x.id), 'opening the order of the other organisation', x);
+        });
+
+        const [lane1, lane2] = (await readBoard(defaultUser)).lanes;
+        await test.step('Default user puts one order of each organisation on the first lane', async () => {
+            await expectOk(await addCard(defaultUser, { laneId: lane1.laneId, orderId: m1.id }), 'adding the first card');
+            await expectOk(await addCard(defaultUser, { laneId: lane1.laneId, orderId: x.id }), 'adding the second card');
+        });
+        const expectBoardUnchanged = async (after) => {
+            const board = await readBoard(defaultUser);
+            expect(findLaneId(board, m1.id), `${after}: the own organisation's order is still on the first lane`).toBe(lane1.laneId);
+            expect(findLaneId(board, x.id), `${after}: the other organisation's order is still on the first lane`).toBe(lane1.laneId);
+        };
+        await expectBoardUnchanged('before the calls of the other user');
+
+        await test.step('The lists leave out the order of the other organisation', async () => {
+            const board = await readBoard(oneOrg);
+            expect(findLaneId(board, m1.id), 'the board shows the order of the own organisation').toBe(lane1.laneId);
+            expect(findLaneId(board, x.id), 'the board must not show the order of the other organisation').toBeUndefined();
+            expect(JSON.stringify(board), 'the board must not carry its card content').not.toContain(x.partnerCode);
+
+            const both = await expectOk(await getCards(oneOrg, [m1.id, x.id]), 'reading both cards');
+            expect(Object.keys(both), 'only the card of the own organisation is returned').toEqual([m1.id]);
+            const hiddenOnly = await expectOk(await getCards(oneOrg, [x.id]), 'reading the hidden card in a list');
+            expect(hiddenOnly, 'a list of hidden cards only is empty').toEqual({});
+        });
+
+        await test.step('Reading, moving and removing the card of the other organisation is refused', async () => {
+            const own = await expectOk(await getCard(oneOrg, m1.id), 'reading the card of the own organisation');
+            expect(String(own.cardId), 'contrast: the own card can be read alone').toBe(m1.id);
+
+            await expectRefusedForRecord(await getCard(oneOrg, x.id), 'reading the card', x);
+            await expectRefusedForRecord(await moveCard(oneOrg, x.id, { laneId: lane2.laneId, position: 0 }), 'moving the card', x);
+            await expectBoardUnchanged('after the refused move');
+            await expectRefusedForRecord(await removeCard(oneOrg, x.id), 'removing the card', x);
+            await expectBoardUnchanged('after the refused removal');
+        });
+
+        await test.step('Adding the order of the other organisation is refused, and it is not offered', async () => {
+            // the list of cards to add leaves out what is on the board, so the order is taken off first
+            await expectOk(await removeCard(defaultUser, x.id), 'taking the card off as the default user');
+            await expectRefusedForRecord(await addCard(oneOrg, { laneId: lane1.laneId, orderId: x.id }), 'adding the order', x);
+            expect(findLaneId(await readBoard(defaultUser), x.id), 'the order was not added').toBeUndefined();
+
+            const offeredToDefaultUser = await readNewCardIds(defaultUser, { pageLength: 1000 });
+            expect(offeredToDefaultUser, 'contrast: the default user is offered the order').toContain(x.id);
+            const offeredToOneOrg = await readNewCardIds(oneOrg, { pageLength: 1000 });
+            expect(offeredToOneOrg, 'the own organisation\'s order is offered').toContain(m2.id);
+            expect(offeredToOneOrg, 'the other organisation\'s order must not be offered').not.toContain(x.id);
+        });
+    });
+
+    test('the column refreshes for a user who sees part of it', async ({ page }) => {
+        describeTest();
+
+        const masterdata = await createMasterdata(PARTIAL_ACCESS_MASTERDATA);
+        const { orders } = masterdata;
+        const { m1, m2, x } = orders;
+        const defaultUser = await openSession('default user', masterdata.login.defaultUser);
+
+        const [lane1, lane2] = (await readBoard(defaultUser)).lanes;
+        await test.step('Default user puts one order of each organisation on the first lane, one on the second', async () => {
+            await expectOk(await addCard(defaultUser, { laneId: lane1.laneId, orderId: m1.id }), 'adding the first card');
+            await expectOk(await addCard(defaultUser, { laneId: lane1.laneId, orderId: x.id }), 'adding the second card');
+            await expectOk(await addCard(defaultUser, { laneId: lane2.laneId, orderId: m2.id }), 'adding the third card');
+        });
+
+        await loginAs('user of one organisation', masterdata.login.oneOrg);
+        await openBoardPage();
+        await test.step('The board shows only the cards of the own organisation', async () => {
+            await expectOrdersInLane(1, orders, ['m2'], 'the second lane shows the own card');
+            await expectOrdersInLane(0, orders, ['m1'], 'the first lane shows the own card and not the one of the other organisation');
+        });
+
+        await test.step('Another user moves a card into the first lane: the lane refreshes without a reload', async () => {
+            await expectOk(await moveCard(defaultUser, m2.id, { laneId: lane1.laneId, position: 2 }), 'moving the card');
+            await expectOrdersInLane(0, orders, ['m1', 'm2'], 'the first lane shows both own cards and not the one of the other organisation');
+            await expectOrdersInLane(1, orders, [], 'the card left the second lane');
+            await expect(page.locator('.board .card', { hasText: x.partnerCode }), 'the hidden card is nowhere on the page').toHaveCount(0);
+            await expectNoErrorNotification();
+        });
+    });
+
+    test('the refresh keeps the order and empties a column', async () => {
+        describeTest();
+
+        const masterdata = await createMasterdata({
+            login: { defaultUser: { language: LANGUAGE } }, // default role: WebUI
+            orders: { m1: {}, m2: {} },
+        });
+        const { orders } = masterdata;
+        const { m1, m2 } = orders;
+        const secondSession = await openSession('default user', masterdata.login.defaultUser);
+
+        const [lane1, , lane3] = (await readBoard(secondSession)).lanes;
+        expect(lane3.cards, 'precondition: the third lane is empty at the start').toEqual([]);
+        await test.step('Put two orders on the third lane', async () => {
+            await expectOk(await addCard(secondSession, { laneId: lane3.laneId, orderId: m1.id }), 'adding the first card');
+            await expectOk(await addCard(secondSession, { laneId: lane3.laneId, orderId: m2.id }), 'adding the second card');
+        });
+
+        await loginAs('default user', masterdata.login.defaultUser);
+        await openBoardPage();
+        await expect(laneCards(2), 'the third lane shows both cards').toHaveCount(2);
+
+        await test.step('A second session moves the second card before the first one, then the first one back to the top', async () => {
+            // Two moves: the order in which the board lists the cards when it is opened is not defined, so only the
+            // second change is certain to differ from what the page showed before.
+            await expectOk(await moveCard(secondSession, m2.id, { position: 0 }), 'moving the second card to the top');
+            await expectOrdersInLane(2, orders, ['m2', 'm1'], 'the third lane shows the pushed order');
+            await expectOk(await moveCard(secondSession, m1.id, { position: 0 }), 'moving the first card to the top');
+            await expectOrdersInLane(2, orders, ['m1', 'm2'], 'the third lane shows the next pushed order');
+        });
+
+        await test.step('The second session moves the cards out of the lane one by one', async () => {
+            await expectOk(await moveCard(secondSession, m1.id, { laneId: lane1.laneId, position: 0 }), 'moving the first card out');
+            await expectOrdersInLane(2, orders, ['m2'], 'the third lane shows the remaining card');
+            await expectOk(await moveCard(secondSession, m2.id, { laneId: lane1.laneId, position: 0 }), 'moving the last card out');
+            await expect(laneCards(2), 'the third lane is empty').toHaveCount(0);
+            await expectOrdersInLane(0, orders, ['m2', 'm1'], 'the first lane shows the moved cards in the pushed order');
+            await expectNoErrorNotification();
         });
     });
 });
