@@ -93,6 +93,7 @@ import de.metas.ui.web.window.descriptor.sql.DocumentFieldValueLoader;
 import de.metas.ui.web.window.descriptor.sql.SqlDocumentEntityDataBindingDescriptor;
 import de.metas.ui.web.window.descriptor.sql.SqlDocumentFieldDataBindingDescriptor;
 import de.metas.ui.web.window.descriptor.sql.SqlLookupDescriptor;
+import de.metas.ui.web.window.model.sql.SqlDocumentQueryBuilder;
 import de.metas.util.NumberUtils;
 import de.metas.util.Services;
 import de.metas.util.collections.CollectionUtils;
@@ -385,7 +386,7 @@ public class BoardDescriptorRepository
 		final List<Object> sqlParams = new ArrayList<>();
 		final CompositeStringExpression.Builder sqlExpr;
 		{
-			final IStringExpression sqlSelectDocument = buildSqlSelectDocument(boardDescriptor);
+			final IStringExpression sqlSelectDocument = buildSqlSelectDocument(boardDescriptor, buildSqlWindowRecords(boardDescriptor));
 
 			final String tableAlias = "r";
 			final String keyColumnNameFQ = tableAlias + "." + keyColumnName;
@@ -448,7 +449,7 @@ public class BoardDescriptorRepository
 		final List<Object> sqlParams = new ArrayList<>();
 		final CompositeStringExpression.Builder sqlExpr;
 		{
-			final IStringExpression sqlSelectDocument = buildSqlSelectDocument(boardDescriptor);
+			final IStringExpression sqlSelectDocument = buildSqlSelectDocument(boardDescriptor, buildSqlWindowRecords(boardDescriptor));
 
 			final String tableAlias = "r";
 			final String keyColumnNameFQ = tableAlias + "." + keyColumnName;
@@ -479,8 +480,23 @@ public class BoardDescriptorRepository
 		return retrieveCardsFromSql(sql, sqlParams, boardDescriptor);
 	}
 
+	/**
+	 * @return the query that opens the records of the board's window, with the window's own filter.
+	 *         It depends on the current user, so it is built on every request and never kept in the cached {@link BoardDescriptor}.
+	 */
+	private String buildSqlWindowRecords(final BoardDescriptor boardDescriptor)
+	{
+		return SqlDocumentQueryBuilder.newInstance(documentDescriptors.getDocumentEntityDescriptor(boardDescriptor.getDocumentWindowId()))
+				.noSorting(true)
+				.getSql()
+				.getSql();
+	}
+
+	/**
+	 * @param sqlWindowRecords the query that opens the records of the board's window; only records it returns can be cards
+	 */
 	@VisibleForTesting
-	static IStringExpression buildSqlSelectDocument(final BoardDescriptor boardDescriptor)
+	static IStringExpression buildSqlSelectDocument(final BoardDescriptor boardDescriptor, final String sqlWindowRecords)
 	{
 		final String tableName = boardDescriptor.getTableName();
 		final String tableAlias = boardDescriptor.getTableAlias();
@@ -520,7 +536,9 @@ public class BoardDescriptorRepository
 
 		sql.append("\n FROM (")
 				.append(sqlInnerExpr)
-				.append("\n ) " + tableAlias); // FROM
+				.append("\n ) " + tableAlias) // FROM
+				// IN and not EXISTS: the window's query uses the same alias and the inner select has only the card's columns
+				.append("\n WHERE " + tableAlias + "." + keyColumnName + " IN (SELECT w." + keyColumnName + " FROM (").append(sqlWindowRecords).append(") w)");
 
 		return sql.build();
 	}

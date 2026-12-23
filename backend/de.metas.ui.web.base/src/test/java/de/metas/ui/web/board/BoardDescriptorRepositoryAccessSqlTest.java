@@ -61,6 +61,9 @@ class BoardDescriptorRepositoryAccessSqlTest
 {
 	private static final UserRolePermissionsKey PERMISSIONS_KEY = UserRolePermissionsKey.of(RoleId.ofRepoId(540010), UserId.ofRepoId(540011), ClientId.ofRepoId(1000000), LocalDate.parse("2026-12-23"));
 
+	/** Stands for the query that opens the records of the board's window. */
+	private static final String SQL_WindowRecords = "SELECT /*window*/ 1";
+
 	private BoardDescriptor board;
 
 	@BeforeEach
@@ -92,7 +95,7 @@ class BoardDescriptorRepositoryAccessSqlTest
 	@Test
 	void cardQuery_containsTheAccessRulesOfTheRole()
 	{
-		final IStringExpression sqlExpr = BoardDescriptorRepository.buildSqlSelectDocument(board);
+		final IStringExpression sqlExpr = BoardDescriptorRepository.buildSqlSelectDocument(board, SQL_WindowRecords);
 
 		final Evaluatee ctx = Evaluatees.ofSingleton(AccessSqlStringExpression.PARAM_UserRolePermissionsKey.getName(), PERMISSIONS_KEY.toPermissionsKeyString());
 		final String sql = sqlExpr.evaluate(ctx, OnVariableNotFound.Fail);
@@ -102,9 +105,22 @@ class BoardDescriptorRepositoryAccessSqlTest
 	}
 
 	@Test
+	void cardQuery_keepsOnlyRecordsOfTheWindow()
+	{
+		final IStringExpression sqlExpr = BoardDescriptorRepository.buildSqlSelectDocument(board, SQL_WindowRecords);
+
+		final Evaluatee ctx = Evaluatees.ofSingleton(AccessSqlStringExpression.PARAM_UserRolePermissionsKey.getName(), PERMISSIONS_KEY.toPermissionsKeyString());
+		final String sql = sqlExpr.evaluate(ctx, OnVariableNotFound.Fail);
+
+		assertThat(sql)
+				.contains("WHERE master.C_Order_ID IN (SELECT w.C_Order_ID FROM (SELECT /*window*/ 1) w)")
+				.contains("WHERE IsActive='Y'");
+	}
+
+	@Test
 	void cardQuery_withoutPermissionsKey_fails()
 	{
-		final IStringExpression sqlExpr = BoardDescriptorRepository.buildSqlSelectDocument(board);
+		final IStringExpression sqlExpr = BoardDescriptorRepository.buildSqlSelectDocument(board, SQL_WindowRecords);
 
 		assertThatThrownBy(() -> sqlExpr.evaluate(Evaluatees.empty(), OnVariableNotFound.Fail))
 				.isInstanceOf(ExpressionEvaluationException.class);
