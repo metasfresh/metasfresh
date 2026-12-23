@@ -29,9 +29,11 @@ import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.DataTableUtil;
 import de.metas.cucumber.stepdefs.M_Product_StepDefData;
+import de.metas.cucumber.stepdefs.StepDefConstants;
 import de.metas.cucumber.stepdefs.StepDefDataIdentifier;
 import de.metas.cucumber.stepdefs.ValueAndName;
 import de.metas.cucumber.stepdefs.attribute.M_AttributeSetInstance_StepDefData;
+import de.metas.cucumber.stepdefs.context.TestContext;
 import de.metas.cucumber.stepdefs.discountschema.M_DiscountSchema_StepDefData;
 import de.metas.cucumber.stepdefs.hu.M_HU_PI_Item_Product_StepDefData;
 import de.metas.cucumber.stepdefs.org.AD_Org_StepDefData;
@@ -119,12 +121,15 @@ public class M_PriceList_StepDef
 	@NonNull private final AD_Org_StepDefData orgTable;
 	@NonNull private final M_DiscountSchema_StepDefData discountSchemaTable;
 	@NonNull private final C_TaxCategory_StepDef taxCategoryStepDef;
+	@NonNull private final TestContext restTestContext;
 
 	/**
 	 * Summary text of the last "apply to derivative price lists" process run in this scenario
 	 * ({@code null} until the process was invoked); read it via {@link #getLastDerivativeProcessSummary()}.
 	 */
 	@Nullable private String lastDerivativeProcessSummary;
+
+	private static final String COLUMN_VERSION_NAME = "M_PriceList_Version_Name";
 
 	@And("metasfresh contains M_PricingSystems")
 	public void add_M_PricingSystem(@NonNull final DataTable dataTable)
@@ -276,6 +281,11 @@ public class M_PriceList_StepDef
 		return CurrencyCode.ofThreeLetterCode(currencyCodeStr);
 	}
 
+	/**
+	 * Optional column {@code M_PriceList_Version_Name} sets the version's name (the column name of {@code I_Product},
+	 * which refers to it); {@code @name@} tokens are replaced by the REST context variable of that name. The product import takes the oldest active
+	 * version with the name, so give it a name that is unique per run. Without the column the name stays as it is (the {@code Name} column is not read).
+	 */
 	@And("metasfresh contains M_PriceList_Versions")
 	public void add_M_PriceListVersion(@NonNull final DataTable dataTable)
 	{
@@ -563,8 +573,15 @@ public class M_PriceList_StepDef
 		m_priceList_Version.setM_PriceList_ID(priceList.getM_PriceList_ID());
 		m_priceList_Version.setDescription(description);
 		m_priceList_Version.setValidFrom(Timestamp.from(validFrom.toInstant()));
+		final String name = row.getAsOptionalString(COLUMN_VERSION_NAME).map(restTestContext::resolveVariables).orElse(null);
 
 		saveRecord(m_priceList_Version);
+		if (name != null)
+		{
+			// a second save: the first one derives the name from the price list and the valid-from date (interceptor M_PriceList_Version.updatePLVName)
+			m_priceList_Version.setName(name);
+			saveRecord(m_priceList_Version);
+		}
 		row.getAsIdentifier().putOrReplace(priceListVersionTable, m_priceList_Version);
 	}
 

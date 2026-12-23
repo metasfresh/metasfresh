@@ -22,6 +22,7 @@
 
 package de.metas.product.impexp;
 
+import com.google.common.annotations.VisibleForTesting;
 import de.metas.impexp.processing.ImportRecordsSelection;
 import de.metas.logging.LogManager;
 import de.metas.product.ProductType;
@@ -173,15 +174,26 @@ public class MProductImportTableSqlUpdater
 
 	private void dbUpdateManufacturers(@NonNull final ImportRecordsSelection selection)
 	{
-		final StringBuilder sql = new StringBuilder("UPDATE ")
-				.append(targetTableName).append(" i ")
-				.append(" SET Manufacturer_ID=(SELECT C_BPartner_ID FROM C_BPartner p")
-				// we can't allow any prefix, because that doesn't perform with larger numbers of bpartners.  
-				.append(" WHERE i.ProductManufacturer ilike p.companyname||'%' AND i.AD_Client_ID=p.AD_Client_ID ORDER BY LENGTH(companyname) LIMIT 1) ")
-				.append("WHERE Manufacturer_ID IS NULL AND i.ProductManufacturer IS NOT NULL")
-				.append(" AND " + COLUMNNAME_I_IsImported + "<>'Y'")
-				.append(selection.toSqlWhereClause("i"));
-		DB.executeUpdateAndThrowExceptionOnFail(sql.toString(), ITrx.TRXNAME_ThreadInherited);
+		final String sqlWhereRowsToUpdate = "i.Manufacturer_ID IS NULL AND i.ProductManufacturer IS NOT NULL"
+				+ " AND i." + COLUMNNAME_I_IsImported + "<>'Y'"
+				+ selection.toSqlWhereClause("i");
+
+		// Each distinct manufacturer name is looked up only once.
+		// MATERIALIZED is needed because otherwise the planner moves the lookup back into every import row.
+		final String sql = "WITH names AS MATERIALIZED ("
+				+ "SELECT DISTINCT i.ProductManufacturer, i.AD_Client_ID FROM " + targetTableName + " i WHERE " + sqlWhereRowsToUpdate
+				+ "), manufacturers AS MATERIALIZED ("
+				+ "SELECT n.ProductManufacturer, n.AD_Client_ID, (SELECT p.C_BPartner_ID FROM C_BPartner p"
+				// we can't allow any prefix, because that doesn't perform with larger numbers of bpartners.
+				+ " WHERE n.ProductManufacturer ilike p.companyname||'%' AND n.AD_Client_ID=p.AD_Client_ID"
+				+ " ORDER BY LENGTH(p.companyname), p.C_BPartner_ID LIMIT 1) AS C_BPartner_ID"
+				+ " FROM names n)"
+				+ " UPDATE " + targetTableName + " i SET Manufacturer_ID=m.C_BPartner_ID"
+				+ " FROM manufacturers m"
+				+ " WHERE i.ProductManufacturer=m.ProductManufacturer AND i.AD_Client_ID=m.AD_Client_ID"
+				+ " AND m.C_BPartner_ID IS NOT NULL"
+				+ " AND " + sqlWhereRowsToUpdate;
+		DB.executeUpdateAndThrowExceptionOnFail(sql, ITrx.TRXNAME_ThreadInherited);
 	}
 
 	private void dbUpdateManufacturersIFA(@NonNull final ImportRecordsSelection selection)
@@ -630,7 +642,7 @@ public class MProductImportTableSqlUpdater
 				.append(" SET " + COLUMNNAME_I_IsImported + "='E', " + COLUMNNAME_I_ErrorMsg + "=" + COLUMNNAME_I_ErrorMsg + "||'ERR=Value not unique,' ")
 				.append("WHERE " + COLUMNNAME_I_IsImported + "<>'Y'")
 				.append(" AND ").append(I_I_Product.COLUMNNAME_IsScalePrice).append(" <>'Y'")
-				.append(" AND (AD_Org_ID, Value) IN (SELECT AD_Org_ID, Value FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID  and I_IsImported <> 'Y' GROUP BY AD_Org_ID, Value, m_pricelist_version_name, M_HU_PI_Value, qtycu HAVING COUNT(*) > 1)")
+				.append(sqlWhereValueNotUnique())
 				.append(selection.toSqlWhereClause("i"));
 		DB.executeUpdateAndThrowExceptionOnFail(sql.toString(), ITrx.TRXNAME_ThreadInherited);
 
@@ -670,7 +682,7 @@ public class MProductImportTableSqlUpdater
 				.append(" SET " + COLUMNNAME_I_IsImported + "='E', " + COLUMNNAME_I_ErrorMsg + "=" + COLUMNNAME_I_ErrorMsg + "||'ERR=UPC not unique,' ")
 				.append("WHERE " + COLUMNNAME_I_IsImported + "<>'Y'")
 				.append(" AND ").append(I_I_Product.COLUMNNAME_IsScalePrice).append(" <>'Y'")
-				.append(" AND (AD_Org_ID, UPC) IN (SELECT AD_Org_ID, UPC FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID GROUP BY AD_Org_ID, UPC, value, m_pricelist_version_name, M_HU_PI_Value, qtycu HAVING COUNT(*) > 1)")
+				.append(sqlWhereUpcNotUnique())
 				.append(selection.toSqlWhereClause("i"));
 		DB.executeUpdateAndThrowExceptionOnFail(sql.toString(), ITrx.TRXNAME_ThreadInherited);
 
@@ -688,8 +700,7 @@ public class MProductImportTableSqlUpdater
 				.append(" SET " + COLUMNNAME_I_IsImported + "='E', " + COLUMNNAME_I_ErrorMsg + "=" + COLUMNNAME_I_ErrorMsg + "||'ERR=VendorProductNo not unique,' ")
 				.append("WHERE " + COLUMNNAME_I_IsImported + "<>'Y'")
 				.append(" AND C_BPartner_ID IS NOT NULL")
-				.append(" AND (AD_Org_ID, C_BPartner_ID, VendorProductNo) IN ")
-				.append(" (SELECT AD_Org_ID, C_BPartner_ID, VendorProductNo FROM I_Product ii WHERE i.AD_Client_ID=ii.AD_Client_ID GROUP BY AD_Org_ID, C_BPartner_ID, VendorProductNo, value, m_pricelist_version_name HAVING COUNT(*) > 1)")
+				.append(sqlWhereVendorProductNoNotUnique())
 				.append(selection.toSqlWhereClause("i"));
 		DB.executeUpdateAndThrowExceptionOnFail(sql.toString(), ITrx.TRXNAME_ThreadInherited);
 
@@ -701,6 +712,36 @@ public class MProductImportTableSqlUpdater
 				.append(" AND " + COLUMNNAME_I_IsImported + "<>'Y'")
 				.append(selection.toSqlWhereClause("i"));
 		DB.executeUpdateAndThrowExceptionOnFail(sql.toString(), ITrx.TRXNAME_ThreadInherited);
+	}
+
+	/**
+	 * Predicate (leading {@code AND}) flagging a staging row {@code i} whose organization and search key are shared by
+	 * another active, not yet imported row of the same client and the same price list version, packing and quantity.
+	 */
+	@VisibleForTesting
+	public static String sqlWhereValueNotUnique()
+	{
+		return " AND (AD_Client_ID, AD_Org_ID, Value) IN (SELECT AD_Client_ID, AD_Org_ID, Value FROM I_Product WHERE I_IsImported <> 'Y' AND COALESCE(IsActive,'Y') = 'Y' GROUP BY AD_Client_ID, AD_Org_ID, Value, M_PriceList_Version_Name, M_HU_PI_Value, QtyCU HAVING COUNT(*) > 1)";
+	}
+
+	/**
+	 * Predicate (leading {@code AND}) flagging a staging row {@code i} whose organization and UPC are shared by
+	 * another row of the same client with the same search key, price list version, packing and quantity.
+	 */
+	@VisibleForTesting
+	public static String sqlWhereUpcNotUnique()
+	{
+		return " AND (AD_Client_ID, AD_Org_ID, UPC) IN (SELECT AD_Client_ID, AD_Org_ID, UPC FROM I_Product GROUP BY AD_Client_ID, AD_Org_ID, UPC, Value, M_PriceList_Version_Name, M_HU_PI_Value, QtyCU HAVING COUNT(*) > 1)";
+	}
+
+	/**
+	 * Predicate (leading {@code AND}) flagging a staging row {@code i} whose organization, business partner and
+	 * vendor product number are shared by another row of the same client with the same search key and price list version.
+	 */
+	@VisibleForTesting
+	public static String sqlWhereVendorProductNoNotUnique()
+	{
+		return " AND (AD_Client_ID, AD_Org_ID, C_BPartner_ID, VendorProductNo) IN (SELECT AD_Client_ID, AD_Org_ID, C_BPartner_ID, VendorProductNo FROM I_Product GROUP BY AD_Client_ID, AD_Org_ID, C_BPartner_ID, VendorProductNo, Value, M_PriceList_Version_Name HAVING COUNT(*) > 1)";
 	}
 
 	private void dbUpdateErrorMessagesIFA(@NonNull final ImportRecordsSelection selection)
