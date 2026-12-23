@@ -74,10 +74,7 @@ import java.util.function.Supplier;
 public class CTSendService
 {
 	public static final AdMessageKey MSG_ExportFailed = AdMessageKey.of("de.metas.connecttransport.ExportFailed");
-	/**
-	 * How long the client waits for the response of an upload when the endpoint has no read timeout (the Connect-Transport import takes up to
-	 * 900 s, spec 2.2).
-	 */
+	/** How long an upload is awaited when the endpoint has no read timeout (the Connect-Transport import takes up to 900 s, spec 2.2). */
 	static final Duration DEFAULT_UPLOAD_RESPONSE_TIMEOUT = Duration.ofSeconds(900);
 	/** The time after the read timeout for the answer to be applied. */
 	static final Duration UPLOAD_RESPONSE_MARGIN = Duration.ofSeconds(60);
