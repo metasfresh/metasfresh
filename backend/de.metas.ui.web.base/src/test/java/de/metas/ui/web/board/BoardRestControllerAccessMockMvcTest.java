@@ -5,8 +5,6 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.util.concurrent.UncheckedExecutionException;
 import de.metas.i18n.TranslatableStrings;
 import de.metas.security.IUserRolePermissions;
-import de.metas.security.RoleId;
-import de.metas.security.UserRolePermissionsKey;
 import de.metas.security.permissions.ElementPermission;
 import de.metas.security.permissions.ElementResource;
 import de.metas.ui.web.config.WebuiExceptionHandler;
@@ -22,9 +20,7 @@ import de.metas.ui.web.window.exceptions.DocumentNotFoundException;
 import de.metas.ui.web.window.exceptions.DocumentPermissionException;
 import de.metas.ui.web.window.exceptions.DocumentPermissionException.DocumentPermission;
 import de.metas.ui.web.window.model.DocumentCollection;
-import de.metas.user.UserId;
 import de.metas.websocket.WebsocketTopicName;
-import org.adempiere.service.ClientId;
 import org.adempiere.test.AdempiereTestHelper;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterEach;
@@ -52,7 +48,6 @@ import org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolv
 
 import javax.servlet.ServletException;
 import java.lang.reflect.Method;
-import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -155,7 +150,6 @@ class BoardRestControllerAccessMockMvcTest
 
 		userSession = mock(UserSession.class);
 		when(userSession.getUserRolePermissions()).thenReturn(permissions);
-		when(userSession.getUserRolePermissionsKey()).thenReturn(UserRolePermissionsKey.of(RoleId.ofRepoId(540010), UserId.ofRepoId(540011), ClientId.ofRepoId(1000000), LocalDate.parse("2026-12-23")));
 
 		boardsRepo = newBoardsRepoMock();
 		viewsRepo = mock(IViewsRepository.class);
