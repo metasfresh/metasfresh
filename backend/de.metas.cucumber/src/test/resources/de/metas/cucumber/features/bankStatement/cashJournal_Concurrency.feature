@@ -14,6 +14,9 @@ Feature: Cash journal - two saves at the same moment
     And metasfresh has date and time 2026-12-04T10:00:00+01:00[Europe/Berlin]
     And documents are accounted immediately
 
+# ############################################################################################################################################
+# ############################################################################################################################################
+# ############################################################################################################################################
   @from:cucumber
   Scenario: TC12b: two saves of a Kassenbuch of the same cash box and day at the same moment - exactly one succeeds
     Given a new cash bank account cashAcct in EUR exists

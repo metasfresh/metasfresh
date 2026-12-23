@@ -74,7 +74,7 @@ public class C_BankStatement
 		}
 
 		// Serializes concurrent saves for the same cash box: the later one waits until the earlier commits, so its day check below sees that journal.
-		bankStatementDAO.lockBankAccount(bankAccountId);
+		bankAccountService.lockBankAccount(bankAccountId);
 
 		final ZoneId orgZone = orgDAO.getTimeZone(OrgId.ofRepoId(record.getAD_Org_ID()));
 		final LocalDate day = record.getStatementDate().toInstant().atZone(orgZone).toLocalDate();

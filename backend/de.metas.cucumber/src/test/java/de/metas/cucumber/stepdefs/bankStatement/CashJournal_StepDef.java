@@ -175,7 +175,11 @@ public class CashJournal_StepDef
 		createBankAccount(identifier, currencyCode, true);
 	}
 
-	/** As {@code a new cash bank account {word} in {word} exists}, but of a normal bank ({@code IsCashBank=N}). */
+	/**
+	 * As {@code a new cash bank account {word} in {word} exists}, but of a normal bank ({@code IsCashBank=N}).
+	 *
+	 * @cucumber.stepdef
+	 */
 	@Given("a new normal bank account {word} in {word} exists")
 	public void createNormalBankAccount(@NonNull final String identifier, @NonNull final String currencyCode)
 	{
@@ -238,14 +242,22 @@ public class CashJournal_StepDef
 		});
 	}
 
-	/** Same columns as {@code metasfresh contains C_BankStatement:}; additionally asserts that no journal of that name exists afterwards. */
+	/**
+	 * Same columns as {@code metasfresh contains C_BankStatement:}; additionally asserts that no journal of that name exists afterwards.
+	 *
+	 * @cucumber.stepdef
+	 */
 	@Given("metasfresh contains C_BankStatement expecting error code {word}:")
 	public void createStatementExpectingError(@NonNull final String errorCode, @NonNull final DataTable dataTable)
 	{
 		createStatementExpectingError(errorCode, null, dataTable);
 	}
 
-	/** As {@code metasfresh contains C_BankStatement expecting error code {word}:}; additionally the refusal message contains the DocumentNo of the already known journal. */
+	/**
+	 * As {@code metasfresh contains C_BankStatement expecting error code {word}:}; additionally the refusal message contains the DocumentNo of the already known journal.
+	 *
+	 * @cucumber.stepdef
+	 */
 	@Given("metasfresh contains C_BankStatement expecting error code {word} naming C_BankStatement {word}:")
 	public void createStatementExpectingErrorNaming(@NonNull final String errorCode, @NonNull final String namedIdentifier, @NonNull final DataTable dataTable)
 	{
@@ -295,7 +307,11 @@ public class CashJournal_StepDef
 		return record;
 	}
 
-	/** Saves the already known journal again; the save is refused with the given error code. */
+	/**
+	 * Saves the already known journal again; the save is refused with the given error code.
+	 *
+	 * @cucumber.stepdef
+	 */
 	@And("^the C_BankStatement (\\S+) is saved expecting error code (\\S+)$")
 	public void saveStatementExpectingError(@NonNull final String identifier, @NonNull final String errorCode)
 	{
@@ -319,13 +335,30 @@ public class CashJournal_StepDef
 		bankStatementTable.putOrReplace(StepDefDataIdentifier.ofString(identifier), record);
 	}
 
+	/**
+	 * Updates the known journal as {@code the C_BankStatement {word} is updated:} does and expects the save to be refused with the error code.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>C_BP_BankAccount_ID</b>, <b>StatementDate</b>, <b>BeginningBalance</b> — all optional, as in {@code the C_BankStatement {word} is updated:}<br>
+	 * @cucumber.example
+	 * <pre>{@code
+	 * And the C_BankStatement kb5 is updated expecting error code CASH_JOURNAL_DUPLICATE_DAY:
+	 *   | StatementDate       |
+	 *   | 2026-12-04T10:00:00 |
+	 * }</pre>
+	 */
 	@And("the C_BankStatement {word} is updated expecting error code {word}:")
 	public void updateStatementExpectingError(@NonNull final String identifier, @NonNull final String errorCode, @NonNull final DataTable dataTable)
 	{
 		updateStatementExpectingError(identifier, errorCode, null, dataTable);
 	}
 
-	/** As {@code the C_BankStatement {word} is updated expecting error code {word}:}; additionally the refusal message contains the DocumentNo of the other, already known journal. */
+	/**
+	 * As {@code the C_BankStatement {word} is updated expecting error code {word}:}; additionally the refusal message contains the DocumentNo of the other, already known journal.
+	 *
+	 * @cucumber.stepdef
+	 */
 	@And("the C_BankStatement {word} is updated expecting error code {word} naming C_BankStatement {word}:")
 	public void updateStatementExpectingErrorNaming(@NonNull final String identifier, @NonNull final String errorCode, @NonNull final String namedIdentifier, @NonNull final DataTable dataTable)
 	{
@@ -369,6 +402,15 @@ public class CashJournal_StepDef
 		row.getAsOptionalBigDecimal(I_C_BankStatement.COLUMNNAME_BeginningBalance).ifPresent(record::setBeginningBalance);
 	}
 
+	/**
+	 * Completes or voids the known journal through the document engine.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * And the C_BankStatement kb is completed
+	 * }</pre>
+	 */
 	@And("^the C_BankStatement (\\S+) is (completed|voided)$")
 	public void processStatement(@NonNull final String identifier, @NonNull final String action)
 	{
@@ -380,6 +422,15 @@ public class CashJournal_StepDef
 		bankStatementTable.putOrReplace(StepDefDataIdentifier.ofString(identifier), reload(record));
 	}
 
+	/**
+	 * Completes the known journal and expects the completion to be refused with the error code.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * And the C_BankStatement kb is completed expecting error code CASH_JOURNAL_TAX_DIRECTION_ON_COMPLETE
+	 * }</pre>
+	 */
 	@And("^the C_BankStatement (\\S+) is completed expecting error code (\\S+)$")
 	public void completeStatementExpectingError(@NonNull final String identifier, @NonNull final String errorCode)
 	{
@@ -450,6 +501,19 @@ public class CashJournal_StepDef
 		bankStatementLineTable.putOrReplace(StepDefDataIdentifier.ofString(identifier), line);
 	}
 
+	/**
+	 * Updates the known line as {@code the C_BankStatementLine {word} is updated:} does and expects the save to be refused with the error code.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>StmtAmt</b>, <b>C_ValidCombination_ID</b>, <b>C_Tax_ID</b>, <b>C_BPartner_ID</b>, <b>C_Invoice_ID</b>, <b>Description</b>, <b>StatementLineDate</b> — all optional, as in {@code the C_BankStatementLine {word} is updated:}<br>
+	 * @cucumber.example
+	 * <pre>{@code
+	 * And the C_BankStatementLine kbl is updated expecting error code CASH_JOURNAL_LINE_ACCOUNT_NOT_ALLOWED:
+	 *   | C_ValidCombination_ID |
+	 *   | cashAssetAccount      |
+	 * }</pre>
+	 */
 	@And("the C_BankStatementLine {word} is updated expecting error code {word}:")
 	public void updateLineExpectingError(@NonNull final String identifier, @NonNull final String errorCode, @NonNull final DataTable dataTable)
 	{
@@ -813,6 +877,15 @@ public class CashJournal_StepDef
 		StepDefUtil.assertThrowsWithAdMessage(() -> bankStatementBL.reconcileAsBankTransfer(request), IBankStatementBL.MSG_LineIsAlreadyReconciled);
 	}
 
+	/**
+	 * Asserts that the known line has no payment and that no {@code C_Payment} points at it.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Then no C_Payment exists for C_BankStatementLine kbl
+	 * }</pre>
+	 */
 	@Then("^no C_Payment exists for C_BankStatementLine (\\S+)$")
 	public void assertNoPayment(@NonNull final String identifier)
 	{
@@ -825,6 +898,15 @@ public class CashJournal_StepDef
 		assertThat(count).as("C_Payment records created for C_BankStatementLine %s", identifier).isZero();
 	}
 
+	/**
+	 * Asserts that the known line has no {@code C_BankStatementLine_Ref}.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Then no C_BankStatementLine_Ref exists for C_BankStatementLine kbl
+	 * }</pre>
+	 */
 	@Then("^no C_BankStatementLine_Ref exists for C_BankStatementLine (\\S+)$")
 	public void assertNoLineRefs(@NonNull final String identifier)
 	{
@@ -840,6 +922,7 @@ public class CashJournal_StepDef
 	 * Asserts the exact set of the bank account's journals of that day (organisation time zone), voided and reversed ones left out,
 	 * and loads them into the step data. The DocStatus multiset must equal the table's; identifiers are assigned per DocStatus in ascending {@code C_BankStatement_ID} order.
 	 *
+	 * @cucumber.stepdef
 	 * @cucumber.columns
 	 *   <b>Identifier</b> — (required) alias to store the journal under<br>
 	 *   <b>DocStatus</b> — (required) expected document status<br>

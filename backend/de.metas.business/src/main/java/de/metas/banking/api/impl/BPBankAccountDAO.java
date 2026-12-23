@@ -12,6 +12,7 @@ import de.metas.organization.OrgId;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
+import org.adempiere.ad.dao.ForUpdate;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.impl.CleanWhitespaceQueryFilterModifier;
 import org.compiere.model.I_C_BP_BankAccount;
@@ -52,6 +53,16 @@ public class BPBankAccountDAO extends de.metas.bpartner.service.impl.BPBankAccou
 			.initialCapacity(100)
 			.expireMinutes(CCache.EXPIREMINUTES_Never)
 			.build();
+
+	@Override
+	public void lockBankAccount(@NonNull final BankAccountId bankAccountId)
+	{
+		queryBL.createQueryBuilder(I_C_BP_BankAccount.class)
+				.addEqualsFilter(I_C_BP_BankAccount.COLUMNNAME_C_BP_BankAccount_ID, bankAccountId)
+				.create()
+				.setForUpdate(ForUpdate.FOR_NO_KEY_UPDATE)
+				.firstOnlyNotNull(I_C_BP_BankAccount.class);
+	}
 
 	@Override
 	public BankAccount getById(@NonNull final BankAccountId bankAccountId)

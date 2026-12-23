@@ -49,7 +49,17 @@ import java.util.concurrent.TimeoutException;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Step definitions that save cash journals ("Kassenbuch") from two database transactions at the same moment.
+ * Step definitions that save cash journals ("Kassenbuch") from two database transactions at the same moment,
+ * to check that the second one is refused (one Kassenbuch per cash box and day) instead of both succeeding.
+ *
+ * <p>Each transaction holds its insert uncommitted for 2 seconds, so the two overlap; the step waits for both (at most 60 seconds each).
+ *
+ * <p><b>Gherkin usage example</b>:
+ * <pre>{@code
+ * Given a new cash bank account cashAcct in EUR exists
+ * When two transactions save a new C_BankStatement for bank account cashAcct and statement date 2026-12-04 at the same time
+ * Then exactly one of them succeeded and the other was refused with error code CASH_JOURNAL_DUPLICATE_DAY
+ * }</pre>
  */
 @RequiredArgsConstructor
 public class CashJournal_Concurrency_StepDef
@@ -64,7 +74,7 @@ public class CashJournal_Concurrency_StepDef
 	@Nullable private Outcome outcome;
 
 	/**
-	 * Result of one of the two parallel transactions: {@code OK}, or the error code of the exception it failed with.
+	 * The results of both parallel transactions (a and b): each is {@code OK}, or the error code of the exception the transaction failed with.
 	 */
 	@Value
 	private static class Outcome
@@ -73,6 +83,20 @@ public class CashJournal_Concurrency_StepDef
 		@NonNull String b;
 	}
 
+	/**
+	 * Saves a new drafted Kassenbuch of the known cash bank account on that day from each of two parallel database transactions, started together,
+	 * and remembers how each of them ended ({@code OK} or its error code) for the next step.
+	 *
+	 * @param bankAccountIdentifier identifier of the cash bank account (see {@code a new cash bank account {word} in {word} exists})
+	 * @param statementDate         ISO local date, organisation time zone
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: C_BP_BankAccount_StepDefData
+	 * @cucumber.example
+	 * <pre>{@code
+	 * When two transactions save a new C_BankStatement for bank account cashAcct and statement date 2026-12-04 at the same time
+	 * }</pre>
+	 * @see #assertOneSucceededOneRefused(String)
+	 */
 	@When("^two transactions save a new C_BankStatement for bank account (\\S+) and statement date (\\S+) at the same time$")
 	public void saveTwoStatementsAtTheSameTime(@NonNull final String bankAccountIdentifier, @NonNull final String statementDate)
 	{
@@ -84,6 +108,16 @@ public class CashJournal_Concurrency_StepDef
 				() -> saveNewStatementAndHoldTrx(identifier, day, 14, "concurrent-b"));
 	}
 
+	/**
+	 * Asserts that, of the two transactions of the previous step, exactly one succeeded and the other one was refused with the given error code.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Then exactly one of them succeeded and the other was refused with error code CASH_JOURNAL_DUPLICATE_DAY
+	 * }</pre>
+	 * @see #saveTwoStatementsAtTheSameTime(String, String)
+	 */
 	@And("^exactly one of them succeeded and the other was refused with error code (\\S+)$")
 	public void assertOneSucceededOneRefused(@NonNull final String errorCode)
 	{
@@ -119,16 +153,30 @@ public class CashJournal_Concurrency_StepDef
 	{
 		final CyclicBarrier startBarrier = new CyclicBarrier(2);
 		final ExecutorService executor = Executors.newFixedThreadPool(2);
+		Throwable primaryFailure = null;
 		try
 		{
 			final Future<String> futureA = executor.submit(inNewTrx(a, startBarrier));
 			final Future<String> futureB = executor.submit(inNewTrx(b, startBarrier));
 			return new Outcome(join(futureA), join(futureB));
 		}
+		catch (final Throwable t)
+		{
+			primaryFailure = t;
+			throw t;
+		}
 		finally
 		{
 			executor.shutdownNow();
-			awaitTermination(executor);
+			final AssertionError terminationFailure = awaitTermination(executor);
+			if (terminationFailure != null)
+			{
+				if (primaryFailure == null)
+				{
+					throw terminationFailure;
+				}
+				primaryFailure.addSuppressed(terminationFailure); // keep the original failure (e.g. the join timeout) as the primary one
+			}
 		}
 	}
 
@@ -174,18 +222,21 @@ public class CashJournal_Concurrency_StepDef
 		}
 	}
 
-	private static void awaitTermination(@NonNull final ExecutorService executor)
+	/** @return the failure if the threads did not terminate in time, else {@code null} */
+	@Nullable
+	private static AssertionError awaitTermination(@NonNull final ExecutorService executor)
 	{
 		try
 		{
 			if (!executor.awaitTermination(TIMEOUT_SECONDS, TimeUnit.SECONDS))
 			{
-				throw new AssertionError("Parallel transaction threads did not terminate within " + TIMEOUT_SECONDS + "s");
+				return new AssertionError("Parallel transaction threads did not terminate within " + TIMEOUT_SECONDS + "s");
 			}
 		}
 		catch (final InterruptedException e)
 		{
 			Thread.currentThread().interrupt();
 		}
+		return null;
 	}
 }

@@ -64,6 +64,15 @@ public class BankAccountService
 		return bankId != null && bankRepo.isCashBank(bankId);
 	}
 
+	/**
+	 * Locks the bank account row until the end of the current transaction; see {@link IBPBankAccountDAO#lockBankAccount(BankAccountId)}.
+	 * Must be called inside a transaction.
+	 */
+	public void lockBankAccount(@NonNull final BankAccountId bankAccountId)
+	{
+		bankAccountDAO.lockBankAccount(bankAccountId);
+	}
+
 	public BankAccount getById(@NonNull final BankAccountId bankAccountId)
 	{
 		return bankAccountDAO.getById(bankAccountId);

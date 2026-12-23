@@ -27,4 +27,12 @@ public interface IBPBankAccountDAO extends de.metas.bpartner.service.IBPBankAcco
 	Optional<BankAccountId> getBankAccountId(@NonNull BankId bankId, @NonNull String accountNo);
 
 	@NonNull Optional<BankAccountId> getBankAccountIdByIBAN(@NonNull String iban);
+
+	/**
+	 * Locks the {@code C_BP_BankAccount} row ({@code FOR NO KEY UPDATE}), so that concurrent transactions that lock the same bank account run one after the other.
+	 * <p>
+	 * Must be called inside a transaction (the thread-inherited one): the lock is held until that transaction commits or rolls back.
+	 * Does not block readers or inserts that merely reference the bank account (foreign key checks), unlike {@code FOR UPDATE}.
+	 */
+	void lockBankAccount(@NonNull BankAccountId bankAccountId);
 }
