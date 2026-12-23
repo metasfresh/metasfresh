@@ -30,6 +30,7 @@ import de.metas.acct.api.IAccountDAO;
 import de.metas.acct.api.IAcctSchemaBL;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
+import de.metas.banking.BankAccountId;
 import de.metas.banking.BankStatementId;
 import de.metas.banking.BankStatementLineId;
 import de.metas.banking.model.I_C_BankStatementLine_Ref;
@@ -37,6 +38,7 @@ import de.metas.banking.payment.BankStatementLineMultiPaymentLinkRequest;
 import de.metas.banking.payment.BankStatementLineMultiPaymentLinkRequest.PaymentToLink;
 import de.metas.banking.payment.IBankStatementPaymentBL;
 import de.metas.banking.service.IBankStatementBL;
+import de.metas.banking.service.ICashStatementBL;
 import de.metas.banking.service.ReconcileAsBankTransferRequest;
 import de.metas.cucumber.stepdefs.C_BP_BankAccount_StepDef;
 import de.metas.cucumber.stepdefs.C_BP_BankAccount_StepDefData;
@@ -61,6 +63,7 @@ import de.metas.document.DocTypeQuery;
 import de.metas.document.IDocTypeDAO;
 import de.metas.document.engine.IDocument;
 import de.metas.document.engine.IDocumentBL;
+import de.metas.i18n.TranslatableStrings;
 import de.metas.money.CurrencyId;
 import de.metas.organization.IOrgDAO;
 import de.metas.organization.OrgId;
@@ -93,6 +96,7 @@ import org.compiere.model.I_C_BankStatementLine;
 import org.compiere.model.I_C_ElementValue;
 import org.compiere.model.I_C_Payment;
 import org.compiere.util.DB;
+import org.compiere.util.Env;
 import org.compiere.util.Evaluatees;
 import org.compiere.util.TimeUtil;
 
@@ -154,6 +158,7 @@ public class CashJournal_StepDef
 	@NonNull private final IAccountDAO accountDAO = Services.get(IAccountDAO.class);
 	@NonNull private final IAcctSchemaBL acctSchemaBL = Services.get(IAcctSchemaBL.class);
 	@NonNull private final IBankStatementBL bankStatementBL = Services.get(IBankStatementBL.class);
+	@NonNull private final ICashStatementBL cashStatementBL = Services.get(ICashStatementBL.class);
 	@NonNull private final IBankStatementPaymentBL bankStatementPaymentBL = Services.get(IBankStatementPaymentBL.class);
 	@NonNull private final ICurrencyDAO currencyDAO = Services.get(ICurrencyDAO.class);
 
@@ -987,6 +992,43 @@ public class CashJournal_StepDef
 			assigned.add(statement.getC_BankStatement_ID());
 			bankStatementTable.putOrReplace(row.getAsIdentifier(), statement);
 		}
+	}
+
+	/**
+	 * Completes the payment and expects the completion to be refused for a later Kassenbuch (gap day): the given error code, and a message that names
+	 * the cash box, the day of the later Kassenbuch and the day of the payment. The days are rendered as the message renders them (current language).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>C_BP_BankAccount_ID</b> — (required, identifier-ref) the cash bank account whose name the message contains<br>
+	 *   <b>LaterDay</b> — (required) ISO date of the later Kassenbuch named in the message<br>
+	 *   <b>PaymentDay</b> — (required) ISO date of the payment named in the message<br>
+	 * @cucumber.depends C_Payment_StepDefData, C_BP_BankAccount_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * When the completion of the payment identified by P is refused with error code CASH_JOURNAL_LATER_EXISTS naming:
+	 *   | C_BP_BankAccount_ID | LaterDay   | PaymentDay |
+	 *   | cashAcct            | 2026-12-05 | 2026-12-04 |
+	 * </pre>
+	 */
+	@When("the completion of the payment identified by {word} is refused with error code {word} naming:")
+	public void completePaymentExpectingLaterExists(@NonNull final String paymentIdentifier, @NonNull final String errorCode, @NonNull final DataTable dataTable)
+	{
+		final DataTableRow row = DataTableRows.of(dataTable).singleRow();
+		final BankAccountId bankAccountId = BankAccountId.ofRepoId(row.getAsIdentifier(I_C_BankStatement.COLUMNNAME_C_BP_BankAccount_ID).lookupNotNullIn(bankAccountTable).getC_BP_BankAccount_ID());
+		final String language = Env.getADLanguageOrBaseLanguage();
+		final String cashBoxName = cashStatementBL.getCashBoxName(bankAccountId);
+		final String laterDay = TranslatableStrings.date(row.getAsLocalDate("LaterDay")).translate(language);
+		final String paymentDay = TranslatableStrings.date(row.getAsLocalDate("PaymentDay")).translate(language);
+
+		final I_C_Payment payment = paymentTable.get(paymentIdentifier);
+		payment.setDocAction(IDocument.ACTION_Complete);
+		assertThatThrownBy(() -> documentBL.processEx(payment, IDocument.ACTION_Complete, IDocument.STATUS_Completed))
+				.isInstanceOfSatisfying(AdempiereException.class, exception -> {
+					assertThat(exception.getErrorCode()).as("ErrorCode of %s", exception).isEqualTo(errorCode);
+					assertThat(exception.getMessage()).as("Message of %s", exception).contains(cashBoxName, laterDay, paymentDay);
+				});
+		paymentTable.putOrReplace(paymentIdentifier, InterfaceWrapperHelper.load(payment.getC_Payment_ID(), I_C_Payment.class));
 	}
 
 	//

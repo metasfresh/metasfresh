@@ -47,7 +47,9 @@ Feature: Cash journal - cash payment dated into a gap day
     And metasfresh contains C_Payment
       | Identifier | C_BPartner_ID | PayAmt   | IsReceipt | C_BP_BankAccount_ID | DateTrx    |
       | P06        | customer      | 5.00 EUR | true      | cashAcct            | 2026-12-06 |
-    When the payment identified by P04 is completed expecting error code CASH_JOURNAL_LATER_EXISTS
+    When the completion of the payment identified by P04 is refused with error code CASH_JOURNAL_LATER_EXISTS naming:
+      | C_BP_BankAccount_ID | LaterDay   | PaymentDay |
+      | cashAcct            | 2026-12-05 | 2026-12-04 |
     Then validate payments
       | C_Payment_ID | DocStatus |
       | P04          | DR        |
