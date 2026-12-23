@@ -226,6 +226,9 @@ public interface IProductDAO extends ISingletonService
 
 	<T extends I_M_Product_Category> T getProductCategoryById(ProductCategoryId id, Class<T> modelClass);
 
+	/** Like {@link #getProductCategoryById(ProductCategoryId)}, for many ids and in the current transaction. Inactive categories are returned too. */
+	ImmutableList<I_M_Product_Category> getProductCategoriesByIdsInTrxIncludingInactive(@NonNull Set<ProductCategoryId> productCategoryIds);
+
 	/**
 	 * @return the given product category id plus all of its ancestor category ids (cycle-safe: an ancestor loop is broken off,
 	 * yielding just the ids seen up to that point, instead of looping forever).

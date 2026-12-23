@@ -49,6 +49,9 @@ public final class ImportRecordsSelection
 	@Nullable @Getter @With private final PInstanceId selectionId;
 	@Getter @With private final boolean empty;
 
+	/** If set, only rows with {@code IsActive='Y'} (or NULL) are selected */
+	@Getter @With private final boolean onlyActiveRows;
+
 	/**
 	 * @return `AND ...` where clause
 	 */
@@ -75,12 +78,18 @@ public final class ImportRecordsSelection
 
 		if (empty)
 		{
-			return "1=2";
+			return prefixWithAND ? " AND 1=2" : "1=2";
 		}
 		else
 		{
 			// AD_Client
 			whereClause.append(importTableAliasWithDot).append(ImportTableDescriptor.COLUMNNAME_AD_Client_ID).append("=").append(clientId.getRepoId());
+
+			// IsActive
+			if (onlyActiveRows)
+			{
+				whereClause.append(" AND COALESCE(").append(importTableAliasWithDot).append(ImportTableDescriptor.COLUMNNAME_IsActive).append(",'Y')='Y'");
+			}
 
 			// Selection_ID
 			if (selectionId != null)

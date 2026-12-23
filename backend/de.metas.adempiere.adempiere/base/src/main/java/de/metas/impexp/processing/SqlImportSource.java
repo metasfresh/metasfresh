@@ -1,5 +1,7 @@
 package de.metas.impexp.processing;
 
+import com.google.common.annotations.VisibleForTesting;
+import com.google.common.collect.ImmutableSet;
 import de.metas.cache.CacheMgt;
 import de.metas.cache.model.CacheInvalidateMultiRequest;
 import de.metas.error.AdIssueId;
@@ -9,23 +11,24 @@ import de.metas.impexp.DataImportRunId;
 import de.metas.impexp.config.DataImportConfigId;
 import de.metas.impexp.format.ImportTableDescriptor;
 import de.metas.organization.OrgId;
+import de.metas.process.IADPInstanceDAO;
 import de.metas.process.PInstanceId;
 import de.metas.util.Check;
 import de.metas.util.ILoggable;
+import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import de.metas.util.collections.IteratorUtils;
 import lombok.Builder;
 import lombok.NonNull;
 import org.adempiere.ad.dao.IQueryBL;
-import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.QueryLimit;
 import org.adempiere.ad.dao.impl.SqlQueryOrderBy;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.db.util.AbstractPreparedStatementBlindIterator;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.exceptions.DBException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
-import org.compiere.model.CreateSelectionResponse;
 import org.compiere.util.DB;
 import org.compiere.util.Env;
 
@@ -34,9 +37,11 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
@@ -46,6 +51,7 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 	// Services
 	@NonNull private final IQueryBL queryBL;
 	@NonNull private final IErrorManager errorManager;
+	@NonNull private final IADPInstanceDAO adPInstanceDAO = Services.get(IADPInstanceDAO.class);
 	@NonNull private final ILoggable loggable;
 
 	// Params
@@ -56,11 +62,20 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 	@NonNull private final ClientId clientId;
 	@NonNull private final QueryLimit limit;
 	@NonNull private final SqlQueryOrderBy sqlOrderBy;
+	@Nullable private final String batchGroupColumnName;
+	private final boolean importOnly;
+	@Nullable private final ImportBatchCursor batchCursor;
+	@NonNull private final Set<Integer> excludedRecordIds;
 
 	//
 	// State
 	@NonNull private final ImportRecordsSelection mainSelection;
+	/** Same as {@link #mainSelection} but also with inactive rows; only for deleting */
+	@NonNull private final ImportRecordsSelection mainSelectionIncludingInactive;
 	@Nullable private ImportRecordsSelection _batchSelection; // lazy
+	/** IDs of the batch (import-only key walk), set together with {@link #_batchSelection} */
+	@Nullable private Set<Integer> _batchRecordIds;
+	@Nullable private ImportBatchCursor _batchEndCursor;
 
 	@Builder
 	private SqlImportSource(
@@ -74,8 +89,18 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 			@Nullable final String importOrderBySql,
 			@NonNull final ClientId clientId,
 			@Nullable final PInstanceId selectionId,
-			@Nullable final QueryLimit limit)
+			@Nullable final QueryLimit limit,
+			final boolean onlyActiveRowsInMainSelection,
+			@Nullable final String batchGroupColumnName,
+			final boolean importOnly,
+			@Nullable final ImportBatchCursor batchCursor,
+			@Nullable final Set<Integer> excludedRecordIds)
 	{
+		if (importOnly && Check.isBlank(batchGroupColumnName))
+		{
+			throw new AdempiereException("batchGroupColumnName is required for an import-only source");
+		}
+
 		this.queryBL = queryBL;
 		this.errorManager = errorManager;
 		this.loggable = loggable;
@@ -86,15 +111,37 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 		this.clientId = clientId;
 		this.limit = limit != null ? limit : QueryLimit.NO_LIMIT;
 		this.sqlOrderBy = SqlQueryOrderBy.of(StringUtils.trimBlankToOptional(importOrderBySql).orElse(tableDescriptor.getKeyColumnName()));
-		this.mainSelection = ImportRecordsSelection.builder()
+		this.batchGroupColumnName = batchGroupColumnName;
+		this.importOnly = importOnly;
+		this.batchCursor = batchCursor;
+		this.excludedRecordIds = excludedRecordIds != null ? ImmutableSet.copyOf(excludedRecordIds) : ImmutableSet.of();
+		this.mainSelectionIncludingInactive = ImportRecordsSelection.builder()
 				.importTableName(tableDescriptor.getTableName())
 				.importKeyColumnName(tableDescriptor.getKeyColumnName())
 				.clientId(clientId)
 				.selectionId(selectionId)
 				.build();
+		this.mainSelection = this.mainSelectionIncludingInactive.withOnlyActiveRows(onlyActiveRowsInMainSelection);
 
 		loggable.addLog("Using " + this.dbFunctions);
 	}
+
+	@VisibleForTesting
+	boolean isImportOnly() {return importOnly;}
+
+	@VisibleForTesting
+	@Nullable
+	ImportBatchCursor getBatchCursor() {return batchCursor;}
+
+	@VisibleForTesting
+	Set<Integer> getExcludedRecordIds() {return excludedRecordIds;}
+
+	@VisibleForTesting
+	QueryLimit getLimit() {return limit;}
+
+	@VisibleForTesting
+	@Nullable
+	String getBatchGroupColumnName() {return batchGroupColumnName;}
 
 	@NonNull
 	@Override
@@ -111,6 +158,9 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 	@NonNull
 	private ImportRecordsSelection createBatchSelection()
 	{
+		this._batchRecordIds = null;
+		this._batchEndCursor = null;
+
 		if (mainSelection.isEmpty())
 		{
 			return mainSelection;
@@ -119,30 +169,117 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 		{
 			return mainSelection;
 		}
+		else if (importOnly)
+		{
+			return createBatchSelectionByKeyWalk();
+		}
 		else
 		{
-			final String importTableName = mainSelection.getImportTableName();
-			final IQueryBuilder<Object> queryBuilder = queryBL.createQueryBuilderOutOfTrx(importTableName)
-					.filter(mainSelection.toQueryFilter(importTableName))
-					.addNotEqualsFilter(ImportTableDescriptor.COLUMNNAME_I_IsImported, "Y") // not already imported, but accept with Errors because might be corrected in the meantime
-					;
+			return createLimitedBatchSelection();
+		}
+	}
 
-			final PInstanceId batchSelectionId = queryBuilder
-					.create()
-					.setOrderBy(sqlOrderBy)
-					.setLimit(limit)
-					.createSelection()
-					.map(CreateSelectionResponse::getSelectionId)
-					.orElse(null);
-			if (batchSelectionId == null)
+	/**
+	 * Partner chain: the first rows in import order. Only open ({@code I_IsImported='N'}), active rows, without the excluded IDs; errors are cleared for the main selection only at the start of the run, so rows flagged by an earlier batch are not taken again.
+	 */
+	@NonNull
+	private ImportRecordsSelection createLimitedBatchSelection()
+	{
+		final PInstanceId batchSelectionId = adPInstanceDAO.createSelectionId();
+		final String sql = ImportBatchSql.toLimitedSelectionSql(
+				mainSelection.getImportTableName(),
+				tableDescriptor.getKeyColumnName(),
+				mainSelection,
+				excludedRecordIds,
+				sqlOrderBy);
+		final int count = DB.executeUpdateAndThrowExceptionOnFail(
+				sql,
+				new Object[] { batchSelectionId, limit.toInt() },
+				ITrx.TRXNAME_None);
+		if (count <= 0)
+		{
+			return mainSelection.withEmpty(true);
+		}
+
+		// keep the IDs in memory: if the batch fails and its rows cannot be flagged, they are excluded from the next batches by these IDs
+		this._batchRecordIds = ImmutableSet.copyOf(retrieveIds(
+				"SELECT T_Selection_ID FROM T_Selection WHERE AD_PInstance_ID=? ORDER BY T_Selection_ID",
+				new Object[] { batchSelectionId },
+				ITrx.TRXNAME_None));
+		return mainSelection.withSelectionId(batchSelectionId);
+	}
+
+	/**
+	 * Import-only: walk the key order from the cursor, see {@link ImportBatchSql#toKeyWalkSql}.
+	 * The only query before the processing of the batch.
+	 */
+	@NonNull
+	private ImportRecordsSelection createBatchSelectionByKeyWalk()
+	{
+		final String sql = ImportBatchSql.toKeyWalkSql(
+				mainSelection.getImportTableName(),
+				tableDescriptor.getKeyColumnName(),
+				Objects.requireNonNull(batchGroupColumnName),
+				mainSelection,
+				batchCursor != null);
+
+		final ArrayList<Object> sqlParams = new ArrayList<>();
+		if (batchCursor != null)
+		{
+			sqlParams.add(batchCursor.getAdOrgId());
+			sqlParams.add(batchCursor.getGroupValue());
+			sqlParams.add(batchCursor.getImportRecordId());
+		}
+		sqlParams.add(limit.toInt());
+
+		final LinkedHashSet<Integer> ids = new LinkedHashSet<>();
+		ImportBatchCursor lastCursor = null;
+		PreparedStatement pstmt = null;
+		ResultSet rs = null;
+		try
+		{
+			pstmt = DB.prepareStatement(sql, ITrx.TRXNAME_None);
+			DB.setParameters(pstmt, sqlParams);
+			rs = pstmt.executeQuery();
+			while (rs.next())
 			{
-				return mainSelection.withEmpty(true);
-			}
-			else
-			{
-				return mainSelection.withSelectionId(batchSelectionId);
+				final int id = rs.getInt(1);
+				ids.add(id);
+				lastCursor = new ImportBatchCursor(rs.getInt(2), rs.getString(3), id); // the result is ordered by (org, group, id)
 			}
 		}
+		catch (final SQLException ex)
+		{
+			throw new DBException(ex, sql, sqlParams);
+		}
+		finally
+		{
+			DB.close(rs, pstmt);
+		}
+
+		if (ids.isEmpty())
+		{
+			return mainSelection.withEmpty(true);
+		}
+
+		final PInstanceId batchSelectionId = DB.createT_Selection(ids, ITrx.TRXNAME_None);
+		this._batchRecordIds = ImmutableSet.copyOf(ids);
+		this._batchEndCursor = lastCursor;
+		return mainSelection.withSelectionId(batchSelectionId);
+	}
+
+	@Override
+	public Optional<ImportBatchCursor> getBatchEndCursor()
+	{
+		getSelection();
+		return Optional.ofNullable(_batchEndCursor);
+	}
+
+	@Override
+	public Set<Integer> getBatchRecordIds()
+	{
+		getSelection();
+		return _batchRecordIds != null ? _batchRecordIds : ImmutableSet.of();
 	}
 
 	@Override
@@ -159,6 +296,18 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 
 	@Override
 	public PInstanceId getMainSelectionId() {return mainSelection.getSelectionId();}
+
+	@Override
+	public PInstanceId createSelectionOfNotImportedRecordsInMainSelection()
+	{
+		final PInstanceId selectionId = adPInstanceDAO.createSelectionId();
+		final int count = DB.executeUpdateAndThrowExceptionOnFail(
+				ImportBatchSql.toNotImportedSelectionSql(mainSelection.getImportTableName(), tableDescriptor.getKeyColumnName(), mainSelection),
+				new Object[] { selectionId },
+				ITrx.TRXNAME_None);
+		loggable.addLog("Rows of the run: " + count + " (selection " + selectionId.getRepoId() + ")");
+		return selectionId;
+	}
 
 	@Override
 	public ActualImportRecordsResult.Error markAsError(
@@ -217,10 +366,10 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 	@Override
 	public int deleteImportedRecordsOfMainSelection()
 	{
-		final String importTableName = mainSelection.getImportTableName();
+		final String importTableName = mainSelectionIncludingInactive.getImportTableName();
 		final String sql = "DELETE FROM " + importTableName
 				+ " WHERE 1=1"
-				+ "\n /* standard import filter */ " +/* AND */mainSelection.toSqlWhereClause(importTableName)
+				+ "\n /* standard import filter */ " +/* AND */mainSelectionIncludingInactive.toSqlWhereClause(importTableName)
 				+ "\n /* only imported */ AND " + ImportTableDescriptor.COLUMNNAME_I_IsImported + "='Y'";
 		return DB.executeUpdateAndThrowExceptionOnFail(sql, ITrx.TRXNAME_ThreadInherited);
 	}
@@ -238,7 +387,7 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 		final StringBuilder sql = new StringBuilder("DELETE FROM " + importTableName + " WHERE 1=1");
 
 		//
-		sql.append("\n /* standard import filter */ ").append(/* AND */getSelection().toSqlWhereClause(importTableName));
+		sql.append("\n /* standard import filter */ ").append(/* AND */mainSelectionIncludingInactive.toSqlWhereClause(importTableName));
 
 		//
 		// Delete mode filters
@@ -351,7 +500,7 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 				+ " " + ImportTableDescriptor.COLUMNNAME_I_IsImported + "='N' "
 				+ " AND " + ImportTableDescriptor.COLUMNNAME_IsActive + "='Y' "
 				+ " " + /* and */ selection.toSqlWhereClause(importTableName)
-				+ " ORDER BY " + sqlOrderBy;
+				+ " ORDER BY " + (importOnly ? ImportBatchSql.toKeyOrder(tableDescriptor.getKeyColumnName(), batchGroupColumnName) : sqlOrderBy);
 
 		return IteratorUtils.asIterator(new AbstractPreparedStatementBlindIterator<ImportRecordType>()
 		{
@@ -364,6 +513,92 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 				return recordLoader.retrieveImportRecord(ctx, rs);
 			}
 		});
+	}
+
+	@Override
+	public int countOpenRecordsInBatchSelection()
+	{
+		return countRecords(getSelection(), ImportBatchSql.OPEN_AND_ACTIVE);
+	}
+
+	@Override
+	public int countImportedRecordsInBatchSelection()
+	{
+		return countRecords(getSelection(), ImportTableDescriptor.COLUMNNAME_I_IsImported + "='Y'");
+	}
+
+	@Override
+	public int countErrorRecordsInMainSelection()
+	{
+		return countRecords(mainSelection, ImportTableDescriptor.COLUMNNAME_I_IsImported + "='E' AND COALESCE(" + ImportTableDescriptor.COLUMNNAME_IsActive + ",'Y')='Y'");
+	}
+
+	@Override
+	public int countOpenRecordsInMainSelection()
+	{
+		return countRecords(mainSelection, ImportBatchSql.OPEN_AND_ACTIVE);
+	}
+
+	private int countRecords(@NonNull final ImportRecordsSelection selection, @NonNull final String sqlCondition)
+	{
+		final String sql = "SELECT COUNT(1) FROM " + selection.getImportTableName()
+				+ " WHERE " + sqlCondition + " " + selection.toSqlWhereClause(selection.getImportTableName());
+		return DB.getSQLValueEx(ITrx.TRXNAME_ThreadInherited, sql);
+	}
+
+	@Override
+	public Set<Integer> retrieveOpenRecordIdsInBatchSelection()
+	{
+		return retrieveBatchRecordIds(ImportBatchSql.OPEN_AND_ACTIVE);
+	}
+
+	@Override
+	public void markNotImportedRecordsOfBatchAsError(@NonNull final Throwable exception)
+	{
+		final Set<Integer> notImportedIds = retrieveBatchRecordIds("COALESCE(" + ImportTableDescriptor.COLUMNNAME_I_IsImported + ",'N')='N'");
+		if (!notImportedIds.isEmpty())
+		{
+			markAsError(notImportedIds, exception);
+		}
+	}
+
+	private Set<Integer> retrieveBatchRecordIds(@NonNull final String sqlCondition)
+	{
+		final ImportRecordsSelection batchSelection = getSelection();
+		final String importTableName = batchSelection.getImportTableName();
+		final String keyColumnName = tableDescriptor.getKeyColumnName();
+
+		final String sql = "SELECT " + keyColumnName + " FROM " + importTableName
+				+ " WHERE " + sqlCondition + " "
+				+ batchSelection.toSqlWhereClause(importTableName)
+				+ (_batchRecordIds != null ? " AND " + DB.buildSqlList(keyColumnName, _batchRecordIds) : "");
+		return retrieveIds(sql, null, ITrx.TRXNAME_ThreadInherited);
+	}
+
+	private static Set<Integer> retrieveIds(@NonNull final String sql, @Nullable final Object[] sqlParams, @Nullable final String trxName)
+	{
+		final Set<Integer> ids = new LinkedHashSet<>();
+		PreparedStatement pstmt = null;
+		ResultSet rs = null;
+		try
+		{
+			pstmt = DB.prepareStatement(sql, trxName);
+			DB.setParameters(pstmt, sqlParams);
+			rs = pstmt.executeQuery();
+			while (rs.next())
+			{
+				ids.add(rs.getInt(1));
+			}
+		}
+		catch (final SQLException ex)
+		{
+			throw new DBException(ex, sql, sqlParams);
+		}
+		finally
+		{
+			DB.close(rs, pstmt);
+		}
+		return ids;
 	}
 
 	@Override
@@ -395,13 +630,24 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 	@Override
 	public void runSQLAfterAllImport()
 	{
+		runSQLAfterAllImport(getSelection());
+	}
+
+	@Override
+	public void runSQLAfterAllImportForMainSelection()
+	{
+		runSQLAfterAllImport(mainSelection);
+	}
+
+	private void runSQLAfterAllImport(@NonNull final ImportRecordsSelection selection)
+	{
 		final List<DBFunction> functions = dbFunctions.getAvailableAfterAllFunctions();
 		if (functions.isEmpty())
 		{
 			return;
 		}
 
-		final DataImportRunId dataImportRunId = getDataImportRunIdOfImportedRecords();
+		final DataImportRunId dataImportRunId = getDataImportRunIdOfImportedRecords(selection);
 		functions.forEach(function -> {
 			try
 			{
@@ -417,9 +663,8 @@ public class SqlImportSource<ImportRecordType> implements ImportSource<ImportRec
 		});
 	}
 
-	private DataImportRunId getDataImportRunIdOfImportedRecords()
+	private DataImportRunId getDataImportRunIdOfImportedRecords(@NonNull final ImportRecordsSelection selection)
 	{
-		final ImportRecordsSelection selection = getSelection();
 		final String importTableName = selection.getImportTableName();
 
 		return DataImportRunId.ofRepoIdOrNull(

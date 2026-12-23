@@ -176,6 +176,8 @@ public class C_BPartner_StepDef
 	 *   <li>{@code IsFactorer} — {@code Y}/{@code N}; marks the partner as the factorer resolved for its {@code AD_Org_ID}</li>
 	 *   <li>{@code IsInvoiceEmailEnabled} — {@code Y}/{@code N}; when {@code Y}, invoices are emailable to the bill-to location email even without a bill contact</li>
 	 * </ul>
+	 * {@code CompanyName} (optional) — {@code @name@} tokens are replaced by the REST context variable of that name.
+	 * <p>
 	 * {@code SO_DocTypeTarget_ID} (optional, identifier-ref) — the partner's sales order type (resolved via
 	 * {@link C_DocType_StepDefData}).
 	 * <p>
@@ -429,7 +431,7 @@ public class C_BPartner_StepDef
 				.map(userTable::get)
 				.ifPresent(salesRepUser -> bPartnerRecord.setSalesRep_ID(salesRepUser.getAD_User_ID()));
 
-		final String companyName = row.getAsOptionalString(I_C_BPartner.COLUMNNAME_CompanyName).orElse(null);
+		final String companyName = row.getAsOptionalString(I_C_BPartner.COLUMNNAME_CompanyName).map(restTestContext::resolveVariables).orElse(null);
 		if (EmptyUtil.isNotBlank(companyName))
 		{
 			bPartnerRecord.setCompanyName(companyName);

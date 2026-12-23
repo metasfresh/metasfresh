@@ -1,12 +1,16 @@
 package de.metas.document.archive.notification.delay.impl;
 
+import com.google.common.collect.ImmutableList;
 import de.metas.document.archive.model.I_C_Doc_Outbound_Log;
+import de.metas.shipping.ShipperGatewayId;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_M_InOut;
 import org.compiere.model.I_M_Shipper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.util.Optional;
 
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.save;
@@ -23,13 +27,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 public class InOutNotificationDelayHandlerTest
 {
+	private static final String GATEWAY_WITHOUT_TRACKING_URL = "noTrackingGateway";
+
 	private InOutNotificationDelayHandler handler;
 
 	@BeforeEach
 	public void init()
 	{
 		AdempiereTestHelper.get().init();
-		handler = new InOutNotificationDelayHandler();
+		handler = new InOutNotificationDelayHandler(Optional.of(ImmutableList.of(() -> ShipperGatewayId.ofString(GATEWAY_WITHOUT_TRACKING_URL))));
 	}
 
 	/**
@@ -86,6 +92,13 @@ public class InOutNotificationDelayHandlerTest
 	{
 		// tracking link present (the value the email will render) → ready
 		assertThat(handler.shouldDelaySending(buildLog(createShipper("nshift"), true, "https://track/x"))).isFalse();
+	}
+
+	@Test
+	public void gatewayWithoutTrackingUrl_noTrackingUrl_doesNotDelay()
+	{
+		// the gateway never provides a tracking link (e.g. it only transmits the orders) → waiting for one would hold the email forever
+		assertThat(handler.shouldDelaySending(buildLog(createShipper(GATEWAY_WITHOUT_TRACKING_URL), true, null))).isFalse();
 	}
 
 	@Test

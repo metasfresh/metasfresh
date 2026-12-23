@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 
 /**
  * @author cg
@@ -175,6 +176,12 @@ public class CountryDAO implements ICountryDAO
 	public I_C_Country getById(@NonNull final CountryId id)
 	{
 		return getIndexedCountries().getByIdOrNull(id);
+	}
+
+	@Override
+	public List<I_C_Country> getByIdsInTrxIncludingInactive(@NonNull final Set<CountryId> countryIds)
+	{
+		return InterfaceWrapperHelper.loadByRepoIdAwares(countryIds, I_C_Country.class);
 	}
 
 	@Override

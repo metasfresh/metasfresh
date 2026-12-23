@@ -191,6 +191,13 @@ public class SftpDeliveryProcessor implements Processor
 			throw new RuntimeCamelException("Unsupported SFTP auth type: " + sftpAuthType);
 		}
 
+		// Optional: the charset Camel uses to turn the String body into file bytes. Unset = Camel's default (unchanged behaviour).
+		final String sftpCharset = endpoint.getSftpCharset();
+		if (!Check.isBlank(sftpCharset))
+		{
+			sb.append("&charset=").append(URLEncoder.encode(sftpCharset.trim(), StandardCharsets.UTF_8));
+		}
+
 		sb.append("&stepwise=false");
 		sb.append("&disconnect=true");
 		// NOTE: Host key verification is disabled for convenience. Consider making this configurable for production use.

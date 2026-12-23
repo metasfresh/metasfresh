@@ -96,6 +96,12 @@
             <version>${metasfresh.version}</version>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>de.metas.connecttransport</groupId>
+            <artifactId>de.metas.connecttransport</artifactId>
+            <version>${metasfresh.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!--
             The two delivery-planning generate processes (M_Delivery_Planning_GenerateReceipt /
             _GenerateShipment) live in this module, and metasfresh-dist-serverRoot does not pull it in

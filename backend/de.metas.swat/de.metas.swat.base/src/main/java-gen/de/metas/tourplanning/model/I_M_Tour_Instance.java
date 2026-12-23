@@ -1,173 +1,168 @@
 package de.metas.tourplanning.model;
 
+import java.math.BigDecimal;
+import javax.annotation.Nullable;
+import org.adempiere.model.ModelColumn;
 
 /** Generated Interface for M_Tour_Instance
- *  @author Adempiere (generated) 
+ *  @author metasfresh (generated) 
  */
-@SuppressWarnings("javadoc")
+@SuppressWarnings("unused")
 public interface I_M_Tour_Instance 
 {
 
-    /** TableName=M_Tour_Instance */
-    public static final String Table_Name = "M_Tour_Instance";
+	String Table_Name = "M_Tour_Instance";
 
-    /** AD_Table_ID=540609 */
-//    public static final int Table_ID = org.compiere.model.MTable.getTable_ID(Table_Name);
+//	/** AD_Table_ID=540609 */
+//	int Table_ID = org.compiere.model.MTable.getTable_ID(Table_Name);
 
-//    org.compiere.util.KeyNamePair Model = new org.compiere.util.KeyNamePair(Table_ID, Table_Name);
-
-    /** AccessLevel = 3 - Client - Org
-     */
-//    java.math.BigDecimal accessLevel = java.math.BigDecimal.valueOf(3);
-
-    /** Load Meta Data */
 
 	/**
-	 * Get Mandant.
-	 * Mandant für diese Installation.
+	 * Get Client.
+	 * Client/Tenant for this installation.
 	 *
 	 * <br>Type: TableDir
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public int getAD_Client_ID();
+	int getAD_Client_ID();
 
-	public org.compiere.model.I_AD_Client getAD_Client();
-
-    /** Column definition for AD_Client_ID */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, org.compiere.model.I_AD_Client> COLUMN_AD_Client_ID = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, org.compiere.model.I_AD_Client>(I_M_Tour_Instance.class, "AD_Client_ID", org.compiere.model.I_AD_Client.class);
-    /** Column name AD_Client_ID */
-    public static final String COLUMNNAME_AD_Client_ID = "AD_Client_ID";
+	String COLUMNNAME_AD_Client_ID = "AD_Client_ID";
 
 	/**
-	 * Set Sektion.
-	 * Organisatorische Einheit des Mandanten
+	 * Set Organisation.
+	 * Organisational entity within client
 	 *
-	 * <br>Type: TableDir
+	 * <br>Type: Search
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public void setAD_Org_ID (int AD_Org_ID);
+	void setAD_Org_ID (int AD_Org_ID);
 
 	/**
-	 * Get Sektion.
-	 * Organisatorische Einheit des Mandanten
+	 * Get Organisation.
+	 * Organisational entity within client
 	 *
-	 * <br>Type: TableDir
+	 * <br>Type: Search
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public int getAD_Org_ID();
+	int getAD_Org_ID();
 
-	public org.compiere.model.I_AD_Org getAD_Org();
-
-	public void setAD_Org(org.compiere.model.I_AD_Org AD_Org);
-
-    /** Column definition for AD_Org_ID */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, org.compiere.model.I_AD_Org> COLUMN_AD_Org_ID = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, org.compiere.model.I_AD_Org>(I_M_Tour_Instance.class, "AD_Org_ID", org.compiere.model.I_AD_Org.class);
-    /** Column name AD_Org_ID */
-    public static final String COLUMNNAME_AD_Org_ID = "AD_Org_ID";
+	String COLUMNNAME_AD_Org_ID = "AD_Org_ID";
 
 	/**
-	 * Get Erstellt.
-	 * Datum, an dem dieser Eintrag erstellt wurde
+	 * Get Created.
+	 * Date this record was created
 	 *
 	 * <br>Type: DateTime
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public java.sql.Timestamp getCreated();
+	java.sql.Timestamp getCreated();
 
-    /** Column definition for Created */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object> COLUMN_Created = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object>(I_M_Tour_Instance.class, "Created", null);
-    /** Column name Created */
-    public static final String COLUMNNAME_Created = "Created";
+	ModelColumn<I_M_Tour_Instance, Object> COLUMN_Created = new ModelColumn<>(I_M_Tour_Instance.class, "Created", null);
+	String COLUMNNAME_Created = "Created";
 
 	/**
-	 * Get Erstellt durch.
-	 * Nutzer, der diesen Eintrag erstellt hat
+	 * Get Created By.
+	 * User who created this records
 	 *
 	 * <br>Type: Table
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public int getCreatedBy();
+	int getCreatedBy();
 
-    /** Column definition for CreatedBy */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, org.compiere.model.I_AD_User> COLUMN_CreatedBy = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, org.compiere.model.I_AD_User>(I_M_Tour_Instance.class, "CreatedBy", org.compiere.model.I_AD_User.class);
-    /** Column name CreatedBy */
-    public static final String COLUMNNAME_CreatedBy = "CreatedBy";
+	String COLUMNNAME_CreatedBy = "CreatedBy";
 
 	/**
-	 * Set Lieferdatum.
+	 * Set CT final sent at.
+	 * Time at which the tour instance was finally sent to Connect-Transport.
+	 *
+	 * <br>Type: DateTime
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setCT_FinalSentAt (@Nullable java.sql.Timestamp CT_FinalSentAt);
+
+	/**
+	 * Get CT final sent at.
+	 * Time at which the tour instance was finally sent to Connect-Transport.
+	 *
+	 * <br>Type: DateTime
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.sql.Timestamp getCT_FinalSentAt();
+
+	ModelColumn<I_M_Tour_Instance, Object> COLUMN_CT_FinalSentAt = new ModelColumn<>(I_M_Tour_Instance.class, "CT_FinalSentAt", null);
+	String COLUMNNAME_CT_FinalSentAt = "CT_FinalSentAt";
+
+	/**
+	 * Set Delivery Date.
 	 *
 	 * <br>Type: DateTime
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public void setDeliveryDate (java.sql.Timestamp DeliveryDate);
+	void setDeliveryDate (java.sql.Timestamp DeliveryDate);
 
 	/**
-	 * Get Lieferdatum.
+	 * Get Delivery Date.
 	 *
 	 * <br>Type: DateTime
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public java.sql.Timestamp getDeliveryDate();
+	java.sql.Timestamp getDeliveryDate();
 
-    /** Column definition for DeliveryDate */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object> COLUMN_DeliveryDate = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object>(I_M_Tour_Instance.class, "DeliveryDate", null);
-    /** Column name DeliveryDate */
-    public static final String COLUMNNAME_DeliveryDate = "DeliveryDate";
+	ModelColumn<I_M_Tour_Instance, Object> COLUMN_DeliveryDate = new ModelColumn<>(I_M_Tour_Instance.class, "DeliveryDate", null);
+	String COLUMNNAME_DeliveryDate = "DeliveryDate";
 
 	/**
-	 * Set Aktiv.
-	 * Der Eintrag ist im System aktiv
+	 * Set Active.
+	 * The record is active in the system
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public void setIsActive (boolean IsActive);
+	void setIsActive (boolean IsActive);
 
 	/**
-	 * Get Aktiv.
-	 * Der Eintrag ist im System aktiv
+	 * Get Active.
+	 * The record is active in the system
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public boolean isActive();
+	boolean isActive();
 
-    /** Column definition for IsActive */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object> COLUMN_IsActive = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object>(I_M_Tour_Instance.class, "IsActive", null);
-    /** Column name IsActive */
-    public static final String COLUMNNAME_IsActive = "IsActive";
+	ModelColumn<I_M_Tour_Instance, Object> COLUMN_IsActive = new ModelColumn<>(I_M_Tour_Instance.class, "IsActive", null);
+	String COLUMNNAME_IsActive = "IsActive";
 
 	/**
-	 * Set Transport Auftrag.
+	 * Set Transportation Order.
 	 *
 	 * <br>Type: Search
 	 * <br>Mandatory: false
 	 * <br>Virtual Column: false
 	 */
-	public void setM_ShipperTransportation_ID (int M_ShipperTransportation_ID);
+	void setM_ShipperTransportation_ID (int M_ShipperTransportation_ID);
 
 	/**
-	 * Get Transport Auftrag.
+	 * Get Transportation Order.
 	 *
 	 * <br>Type: Search
 	 * <br>Mandatory: false
 	 * <br>Virtual Column: false
 	 */
-	public int getM_ShipperTransportation_ID();
+	int getM_ShipperTransportation_ID();
 
-    /** Column definition for M_ShipperTransportation_ID */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object> COLUMN_M_ShipperTransportation_ID = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object>(I_M_Tour_Instance.class, "M_ShipperTransportation_ID", null);
-    /** Column name M_ShipperTransportation_ID */
-    public static final String COLUMNNAME_M_ShipperTransportation_ID = "M_ShipperTransportation_ID";
+	ModelColumn<I_M_Tour_Instance, Object> COLUMN_M_ShipperTransportation_ID = new ModelColumn<>(I_M_Tour_Instance.class, "M_ShipperTransportation_ID", null);
+	String COLUMNNAME_M_ShipperTransportation_ID = "M_ShipperTransportation_ID";
 
 	/**
 	 * Set Tour.
@@ -176,7 +171,7 @@ public interface I_M_Tour_Instance
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public void setM_Tour_ID (int M_Tour_ID);
+	void setM_Tour_ID (int M_Tour_ID);
 
 	/**
 	 * Get Tour.
@@ -185,16 +180,14 @@ public interface I_M_Tour_Instance
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public int getM_Tour_ID();
+	int getM_Tour_ID();
 
-	public de.metas.tourplanning.model.I_M_Tour getM_Tour();
+	de.metas.tourplanning.model.I_M_Tour getM_Tour();
 
-	public void setM_Tour(de.metas.tourplanning.model.I_M_Tour M_Tour);
+	void setM_Tour(de.metas.tourplanning.model.I_M_Tour M_Tour);
 
-    /** Column definition for M_Tour_ID */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, de.metas.tourplanning.model.I_M_Tour> COLUMN_M_Tour_ID = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, de.metas.tourplanning.model.I_M_Tour>(I_M_Tour_Instance.class, "M_Tour_ID", de.metas.tourplanning.model.I_M_Tour.class);
-    /** Column name M_Tour_ID */
-    public static final String COLUMNNAME_M_Tour_ID = "M_Tour_ID";
+	ModelColumn<I_M_Tour_Instance, de.metas.tourplanning.model.I_M_Tour> COLUMN_M_Tour_ID = new ModelColumn<>(I_M_Tour_Instance.class, "M_Tour_ID", de.metas.tourplanning.model.I_M_Tour.class);
+	String COLUMNNAME_M_Tour_ID = "M_Tour_ID";
 
 	/**
 	 * Set Tour Instance.
@@ -203,7 +196,7 @@ public interface I_M_Tour_Instance
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public void setM_Tour_Instance_ID (int M_Tour_Instance_ID);
+	void setM_Tour_Instance_ID (int M_Tour_Instance_ID);
 
 	/**
 	 * Get Tour Instance.
@@ -212,137 +205,121 @@ public interface I_M_Tour_Instance
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public int getM_Tour_Instance_ID();
+	int getM_Tour_Instance_ID();
 
-    /** Column definition for M_Tour_Instance_ID */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object> COLUMN_M_Tour_Instance_ID = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object>(I_M_Tour_Instance.class, "M_Tour_Instance_ID", null);
-    /** Column name M_Tour_Instance_ID */
-    public static final String COLUMNNAME_M_Tour_Instance_ID = "M_Tour_Instance_ID";
+	ModelColumn<I_M_Tour_Instance, Object> COLUMN_M_Tour_Instance_ID = new ModelColumn<>(I_M_Tour_Instance.class, "M_Tour_Instance_ID", null);
+	String COLUMNNAME_M_Tour_Instance_ID = "M_Tour_Instance_ID";
 
 	/**
-	 * Set Verarbeitet.
-	 * Checkbox sagt aus, ob der Beleg verarbeitet wurde.
+	 * Set Processed.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public void setProcessed (boolean Processed);
+	void setProcessed (boolean Processed);
 
 	/**
-	 * Get Verarbeitet.
-	 * Checkbox sagt aus, ob der Beleg verarbeitet wurde.
+	 * Get Processed.
 	 *
 	 * <br>Type: YesNo
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public boolean isProcessed();
+	boolean isProcessed();
 
-    /** Column definition for Processed */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object> COLUMN_Processed = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object>(I_M_Tour_Instance.class, "Processed", null);
-    /** Column name Processed */
-    public static final String COLUMNNAME_Processed = "Processed";
+	ModelColumn<I_M_Tour_Instance, Object> COLUMN_Processed = new ModelColumn<>(I_M_Tour_Instance.class, "Processed", null);
+	String COLUMNNAME_Processed = "Processed";
 
 	/**
-	 * Set Gelieferte Menge (LU).
-	 * Gelieferte Menge (LU)
+	 * Set Shipped Qty (LU).
+	 * Shipped Qty (LU)
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public void setQtyDelivered_LU (java.math.BigDecimal QtyDelivered_LU);
+	void setQtyDelivered_LU (BigDecimal QtyDelivered_LU);
 
 	/**
-	 * Get Gelieferte Menge (LU).
-	 * Gelieferte Menge (LU)
+	 * Get Shipped Qty (LU).
+	 * Shipped Qty (LU)
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public java.math.BigDecimal getQtyDelivered_LU();
+	BigDecimal getQtyDelivered_LU();
 
-    /** Column definition for QtyDelivered_LU */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object> COLUMN_QtyDelivered_LU = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object>(I_M_Tour_Instance.class, "QtyDelivered_LU", null);
-    /** Column name QtyDelivered_LU */
-    public static final String COLUMNNAME_QtyDelivered_LU = "QtyDelivered_LU";
+	ModelColumn<I_M_Tour_Instance, Object> COLUMN_QtyDelivered_LU = new ModelColumn<>(I_M_Tour_Instance.class, "QtyDelivered_LU", null);
+	String COLUMNNAME_QtyDelivered_LU = "QtyDelivered_LU";
 
 	/**
-	 * Set Gelieferte Menge (TU).
-	 * Gelieferte Menge (TU)
+	 * Set Shipped Qty (TU).
+	 * Shipped Qty (TU)
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public void setQtyDelivered_TU (java.math.BigDecimal QtyDelivered_TU);
+	void setQtyDelivered_TU (BigDecimal QtyDelivered_TU);
 
 	/**
-	 * Get Gelieferte Menge (TU).
-	 * Gelieferte Menge (TU)
+	 * Get Shipped Qty (TU).
+	 * Shipped Qty (TU)
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public java.math.BigDecimal getQtyDelivered_TU();
+	BigDecimal getQtyDelivered_TU();
 
-    /** Column definition for QtyDelivered_TU */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object> COLUMN_QtyDelivered_TU = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object>(I_M_Tour_Instance.class, "QtyDelivered_TU", null);
-    /** Column name QtyDelivered_TU */
-    public static final String COLUMNNAME_QtyDelivered_TU = "QtyDelivered_TU";
+	ModelColumn<I_M_Tour_Instance, Object> COLUMN_QtyDelivered_TU = new ModelColumn<>(I_M_Tour_Instance.class, "QtyDelivered_TU", null);
+	String COLUMNNAME_QtyDelivered_TU = "QtyDelivered_TU";
 
 	/**
-	 * Set Bestellte Menge (LU).
-	 * Bestellte Menge (LU)
+	 * Set Qty Ordered (LU).
+	 * Qty Ordered (LU)
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public void setQtyOrdered_LU (java.math.BigDecimal QtyOrdered_LU);
+	void setQtyOrdered_LU (BigDecimal QtyOrdered_LU);
 
 	/**
-	 * Get Bestellte Menge (LU).
-	 * Bestellte Menge (LU)
+	 * Get Qty Ordered (LU).
+	 * Qty Ordered (LU)
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public java.math.BigDecimal getQtyOrdered_LU();
+	BigDecimal getQtyOrdered_LU();
 
-    /** Column definition for QtyOrdered_LU */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object> COLUMN_QtyOrdered_LU = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object>(I_M_Tour_Instance.class, "QtyOrdered_LU", null);
-    /** Column name QtyOrdered_LU */
-    public static final String COLUMNNAME_QtyOrdered_LU = "QtyOrdered_LU";
+	ModelColumn<I_M_Tour_Instance, Object> COLUMN_QtyOrdered_LU = new ModelColumn<>(I_M_Tour_Instance.class, "QtyOrdered_LU", null);
+	String COLUMNNAME_QtyOrdered_LU = "QtyOrdered_LU";
 
 	/**
-	 * Set Bestellte Menge (TU).
-	 * Bestellte Menge (TU)
+	 * Set Qty Ordered (TU).
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public void setQtyOrdered_TU (java.math.BigDecimal QtyOrdered_TU);
+	void setQtyOrdered_TU (BigDecimal QtyOrdered_TU);
 
 	/**
-	 * Get Bestellte Menge (TU).
-	 * Bestellte Menge (TU)
+	 * Get Qty Ordered (TU).
 	 *
 	 * <br>Type: Quantity
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public java.math.BigDecimal getQtyOrdered_TU();
+	BigDecimal getQtyOrdered_TU();
 
-    /** Column definition for QtyOrdered_TU */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object> COLUMN_QtyOrdered_TU = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object>(I_M_Tour_Instance.class, "QtyOrdered_TU", null);
-    /** Column name QtyOrdered_TU */
-    public static final String COLUMNNAME_QtyOrdered_TU = "QtyOrdered_TU";
+	ModelColumn<I_M_Tour_Instance, Object> COLUMN_QtyOrdered_TU = new ModelColumn<>(I_M_Tour_Instance.class, "QtyOrdered_TU", null);
+	String COLUMNNAME_QtyOrdered_TU = "QtyOrdered_TU";
 
 	/**
 	 * Set Ausliefermenge (LU).
@@ -351,7 +328,7 @@ public interface I_M_Tour_Instance
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public void setQtyToDeliver_LU (java.math.BigDecimal QtyToDeliver_LU);
+	void setQtyToDeliver_LU (BigDecimal QtyToDeliver_LU);
 
 	/**
 	 * Get Ausliefermenge (LU).
@@ -360,12 +337,10 @@ public interface I_M_Tour_Instance
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public java.math.BigDecimal getQtyToDeliver_LU();
+	BigDecimal getQtyToDeliver_LU();
 
-    /** Column definition for QtyToDeliver_LU */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object> COLUMN_QtyToDeliver_LU = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object>(I_M_Tour_Instance.class, "QtyToDeliver_LU", null);
-    /** Column name QtyToDeliver_LU */
-    public static final String COLUMNNAME_QtyToDeliver_LU = "QtyToDeliver_LU";
+	ModelColumn<I_M_Tour_Instance, Object> COLUMN_QtyToDeliver_LU = new ModelColumn<>(I_M_Tour_Instance.class, "QtyToDeliver_LU", null);
+	String COLUMNNAME_QtyToDeliver_LU = "QtyToDeliver_LU";
 
 	/**
 	 * Set Ausliefermenge (TU).
@@ -374,7 +349,7 @@ public interface I_M_Tour_Instance
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public void setQtyToDeliver_TU (java.math.BigDecimal QtyToDeliver_TU);
+	void setQtyToDeliver_TU (BigDecimal QtyToDeliver_TU);
 
 	/**
 	 * Get Ausliefermenge (TU).
@@ -383,40 +358,33 @@ public interface I_M_Tour_Instance
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public java.math.BigDecimal getQtyToDeliver_TU();
+	BigDecimal getQtyToDeliver_TU();
 
-    /** Column definition for QtyToDeliver_TU */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object> COLUMN_QtyToDeliver_TU = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object>(I_M_Tour_Instance.class, "QtyToDeliver_TU", null);
-    /** Column name QtyToDeliver_TU */
-    public static final String COLUMNNAME_QtyToDeliver_TU = "QtyToDeliver_TU";
+	ModelColumn<I_M_Tour_Instance, Object> COLUMN_QtyToDeliver_TU = new ModelColumn<>(I_M_Tour_Instance.class, "QtyToDeliver_TU", null);
+	String COLUMNNAME_QtyToDeliver_TU = "QtyToDeliver_TU";
 
 	/**
-	 * Get Aktualisiert.
-	 * Datum, an dem dieser Eintrag aktualisiert wurde
+	 * Get Updated.
+	 * Date this record was updated
 	 *
 	 * <br>Type: DateTime
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public java.sql.Timestamp getUpdated();
+	java.sql.Timestamp getUpdated();
 
-    /** Column definition for Updated */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object> COLUMN_Updated = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, Object>(I_M_Tour_Instance.class, "Updated", null);
-    /** Column name Updated */
-    public static final String COLUMNNAME_Updated = "Updated";
+	ModelColumn<I_M_Tour_Instance, Object> COLUMN_Updated = new ModelColumn<>(I_M_Tour_Instance.class, "Updated", null);
+	String COLUMNNAME_Updated = "Updated";
 
 	/**
-	 * Get Aktualisiert durch.
-	 * Nutzer, der diesen Eintrag aktualisiert hat
+	 * Get Updated By.
+	 * User who updated this records
 	 *
 	 * <br>Type: Table
 	 * <br>Mandatory: true
 	 * <br>Virtual Column: false
 	 */
-	public int getUpdatedBy();
+	int getUpdatedBy();
 
-    /** Column definition for UpdatedBy */
-    public static final org.adempiere.model.ModelColumn<I_M_Tour_Instance, org.compiere.model.I_AD_User> COLUMN_UpdatedBy = new org.adempiere.model.ModelColumn<I_M_Tour_Instance, org.compiere.model.I_AD_User>(I_M_Tour_Instance.class, "UpdatedBy", org.compiere.model.I_AD_User.class);
-    /** Column name UpdatedBy */
-    public static final String COLUMNNAME_UpdatedBy = "UpdatedBy";
+	String COLUMNNAME_UpdatedBy = "UpdatedBy";
 }

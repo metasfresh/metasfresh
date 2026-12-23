@@ -325,6 +325,52 @@ public interface I_M_Shipper
 	String COLUMNNAME_Name = "Name";
 
 	/**
+	 * Set Order cut-off time.
+	 * Time of day until which orders are transmitted to the carrier for the tour of the day. Empty: no orders of this shipper are transmitted on a schedule.
+	 *
+	 * <br>Type: Time
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setOrderCutOffTime (@Nullable java.sql.Timestamp OrderCutOffTime);
+
+	/**
+	 * Get Order cut-off time.
+	 * Time of day until which orders are transmitted to the carrier for the tour of the day. Empty: no orders of this shipper are transmitted on a schedule.
+	 *
+	 * <br>Type: Time
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.sql.Timestamp getOrderCutOffTime();
+
+	ModelColumn<I_M_Shipper, Object> COLUMN_OrderCutOffTime = new ModelColumn<>(I_M_Shipper.class, "OrderCutOffTime", null);
+	String COLUMNNAME_OrderCutOffTime = "OrderCutOffTime";
+
+	/**
+	 * Set Order transmission start time.
+	 * Time of day from which orders are transmitted to the carrier.
+	 *
+	 * <br>Type: Time
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setOrderTransmissionStartTime (@Nullable java.sql.Timestamp OrderTransmissionStartTime);
+
+	/**
+	 * Get Order transmission start time.
+	 * Time of day from which orders are transmitted to the carrier.
+	 *
+	 * <br>Type: Time
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	@Nullable java.sql.Timestamp getOrderTransmissionStartTime();
+
+	ModelColumn<I_M_Shipper, Object> COLUMN_OrderTransmissionStartTime = new ModelColumn<>(I_M_Shipper.class, "OrderTransmissionStartTime", null);
+	String COLUMNNAME_OrderTransmissionStartTime = "OrderTransmissionStartTime";
+
+	/**
 	 * Set Pickup Time From.
 	 *
 	 * <br>Type: Time

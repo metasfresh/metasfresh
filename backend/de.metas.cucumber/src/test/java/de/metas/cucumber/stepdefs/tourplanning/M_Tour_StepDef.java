@@ -49,6 +49,21 @@ public class M_Tour_StepDef
 	private final M_DeliveryDay_StepDefData deliveryDayTable;
 	private final C_BPartner_Location_StepDefData locationTable;
 
+	/**
+	 * Creates {@link I_M_Tour} records; the name is generated from the identifier.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.columns
+	 *   <b>Identifier</b> — (optional) alias under which the tour is stored<br>
+	 *   <b>TourType</b> — (optional) tour type of the tour ({@code N} night tour, {@code T} day tour)<br>
+	 * @cucumber.depends StepDefData: M_Tour_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * Given metasfresh contains M_Tours:
+	 *   | Identifier | TourType |
+	 *   | nightTour  | N        |
+	 * </pre>
+	 */
 	@Given("metasfresh contains M_Tours:")
 	public void metasfresh_contains_M_Tours(@NonNull final DataTable dataTable)
 	{
@@ -79,7 +94,8 @@ public class M_Tour_StepDef
 
 		final I_M_Tour tour = InterfaceWrapperHelper.newInstance(I_M_Tour.class);
 		tour.setName(name);
-			saveRecord(tour);
+		row.getAsOptionalString(I_M_Tour.COLUMNNAME_TourType).ifPresent(tour::setTourType);
+		saveRecord(tour);
 
 		row.getAsOptionalIdentifier().ifPresent(id -> tourTable.putOrReplace(id, tour));
 	}
@@ -93,6 +109,17 @@ public class M_Tour_StepDef
 		tv.setM_Tour_ID(tour.getM_Tour_ID());
 		tv.setName(name);
 		row.getAsOptionalLocalDateTimestamp(I_M_TourVersion.COLUMNNAME_ValidFrom).ifPresent(tv::setValidFrom);
+		// frequency and weekdays (optional): the tour master of e.g. Connect-Transport's delivery weekdays
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_IsWeekly).ifPresent(tv::setIsWeekly);
+		row.getAsOptionalInt(I_M_TourVersion.COLUMNNAME_EveryWeek).ifPresent(tv::setEveryWeek);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_IsMonthly).ifPresent(tv::setIsMonthly);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_OnMonday).ifPresent(tv::setOnMonday);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_OnTuesday).ifPresent(tv::setOnTuesday);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_OnWednesday).ifPresent(tv::setOnWednesday);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_OnThursday).ifPresent(tv::setOnThursday);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_OnFriday).ifPresent(tv::setOnFriday);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_OnSaturday).ifPresent(tv::setOnSaturday);
+		row.getAsOptionalBoolean(I_M_TourVersion.COLUMNNAME_OnSunday).ifPresent(tv::setOnSunday);
 		saveRecord(tv);
 
 		row.getAsOptionalIdentifier().ifPresent(id -> tourVersionTable.putOrReplace(id, tv));

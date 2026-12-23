@@ -7,11 +7,13 @@ import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.invalidation.IShipmentScheduleInvalidateRepository;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.interfaces.I_C_OrderLine;
+import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import de.metas.order.OrderId;
 import de.metas.order.OrderLineId;
 import de.metas.process.PInstanceId;
 import de.metas.product.ProductId;
+import de.metas.shipping.ShipperGatewayId;
 import de.metas.shipping.ShipperId;
 import de.metas.util.ISingletonService;
 import lombok.NonNull;
@@ -61,6 +63,38 @@ public interface IShipmentSchedulePA extends ISingletonService
 	boolean existsExportedShipmentScheduleForOrder(@NonNull final OrderId orderId);
 
 	boolean existsSheduledForPickingShipmentScheduleForOrder(@NonNull OrderId orderId);
+
+	/** @return {@code true} if an unprocessed schedule of the order has locked delivery data ({@code IsDeliveryDataLocked}) */
+	boolean existsDeliveryDataLockedUnprocessedScheduleForOrder(@NonNull OrderId orderId);
+
+	/**
+	 * @param invoiceCandidates the query is copied, not modified; only its sales candidates are considered
+	 * @return the order lines of those candidates whose shipment schedule has locked delivery data and is still open
+	 * for delivery (not processed, not closed); one query
+	 */
+	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(@NonNull IQueryBuilder<I_C_Invoice_Candidate> invoiceCandidates);
+
+	/**
+	 * Like {@link #retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(IQueryBuilder)}, for the given candidates.
+	 */
+	ImmutableSet<OrderLineId> retrieveOrderLineIdsWithDeliveryDataLockedOpenSchedule(@NonNull Set<InvoiceCandidateId> invoiceCandidateIds);
+
+	/**
+	 * For a user process that changes or closes all schedules of a selection: refuses the whole selection with
+	 * {@link IShipmentScheduleBL#MSG_DeliveryDataLocked} if it contains a schedule with locked delivery data.
+	 *
+	 * @param selection the selection's query; it is copied, not modified
+	 */
+	void assertNoneDeliveryDataLocked(@NonNull IQueryBuilder<I_M_ShipmentSchedule> selection);
+
+	/** @return the order's active schedules (processed or not), ordered by {@code M_ShipmentSchedule_ID} */
+	List<I_M_ShipmentSchedule> retrieveActiveByOrderId(@NonNull OrderId orderId);
+
+	/**
+	 * @return the active, unprocessed, not closed schedules without delivery stop whose shipper is an active shipper with the given
+	 * {@code ShipperGateway}, ordered by {@code M_ShipmentSchedule_ID}
+	 */
+	List<I_M_ShipmentSchedule> retrieveOpenOfShipperGateway(@NonNull ShipperGatewayId shipperGatewayId);
 
 	Set<ShipmentScheduleId> retrieveUnprocessedIdsByOrderId(OrderId orderId);
 

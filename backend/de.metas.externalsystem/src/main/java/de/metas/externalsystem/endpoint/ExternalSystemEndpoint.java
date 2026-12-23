@@ -80,6 +80,9 @@ public class ExternalSystemEndpoint
 
 	@Nullable String sftpFilenamePattern;
 
+	/** Charset the outbound SFTP file is written in (e.g. "cp1252"); null = default. */
+	@Nullable String sftpCharset;
+
 	// SFTP inbound-polling settings (poll interval -- SFTP-only).
 	@Nullable Integer sftpPollingIntervalMs;
 
@@ -140,6 +143,7 @@ public class ExternalSystemEndpoint
 				.sshPrivateKey(sshPrivateKey)
 				.sftpRemotePath(sftpRemotePath)
 				.sftpFilenamePattern(sftpFilenamePattern)
+				.sftpCharset(sftpCharset)
 				.arrayFanOut(isArrayFanOut ? Boolean.TRUE : null)
 				.oauthTokenUrl(oauthTokenUrl)
 				.oauthScope(oauthScope)

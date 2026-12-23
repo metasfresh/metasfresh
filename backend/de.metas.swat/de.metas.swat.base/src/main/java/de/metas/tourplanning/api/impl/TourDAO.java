@@ -4,6 +4,8 @@
 package de.metas.tourplanning.api.impl;
 
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterables;
+import de.metas.bpartner.BPartnerLocationId;
 import de.metas.cache.annotation.CacheCtx;
 import de.metas.cache.annotation.CacheTrx;
 import de.metas.calendar.ICalendarBL;
@@ -13,6 +15,7 @@ import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_TourVersion;
 import de.metas.tourplanning.model.I_M_TourVersionLine;
 import de.metas.tourplanning.model.TourId;
+import de.metas.tourplanning.model.TourVersionId;
 import de.metas.util.Check;
 import de.metas.util.Services;
 import de.metas.util.calendar.IBusinessDayMatcher;
@@ -28,6 +31,7 @@ import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.IQueryOrderBy.Direction;
 import org.adempiere.ad.dao.IQueryOrderBy.Nulls;
 import org.adempiere.ad.dao.impl.CompareQueryFilter.Operator;
+import org.adempiere.ad.persistence.TableModelLoader;
 import org.adempiere.ad.trx.api.ITrx;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.util.proxy.Cached;
@@ -37,6 +41,7 @@ import javax.annotation.Nullable;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
@@ -55,6 +60,7 @@ import static org.adempiere.model.InterfaceWrapperHelper.load;
  */
 public class TourDAO implements ITourDAO
 {
+	private final IQueryBL queryBL = Services.get(IQueryBL.class);
 
 	@Override
 	public I_M_Tour getById(@NonNull final TourId tourId)
@@ -68,9 +74,53 @@ public class TourDAO implements ITourDAO
 	}
 
 	@Override
+	@NonNull
+	public List<I_M_Tour> getActiveByIds(@NonNull final Collection<TourId> tourIds)
+	{
+		return listActiveIn(I_M_Tour.class, I_M_Tour.COLUMNNAME_M_Tour_ID, tourIds);
+	}
+
+	@Override
+	@NonNull
+	public List<I_M_TourVersionLine> retrieveActiveTourVersionLinesByLocationIds(@NonNull final Collection<BPartnerLocationId> locationIds)
+	{
+		return listActiveIn(I_M_TourVersionLine.class, I_M_TourVersionLine.COLUMNNAME_C_BPartner_Location_ID, locationIds);
+	}
+
+	@Override
+	@NonNull
+	public List<I_M_TourVersion> retrieveActiveTourVersionsByIds(@NonNull final Collection<TourVersionId> tourVersionIds)
+	{
+		return listActiveIn(I_M_TourVersion.class, I_M_TourVersion.COLUMNNAME_M_TourVersion_ID, tourVersionIds);
+	}
+
+	@Override
+	@NonNull
+	public List<I_M_TourVersion> retrieveActiveTourVersionsByTourIds(@NonNull final Collection<TourId> tourIds)
+	{
+		return listActiveIn(I_M_TourVersion.class, I_M_TourVersion.COLUMNNAME_M_Tour_ID, tourIds);
+	}
+
+	/** One query per {@link TableModelLoader#MAX_IDS_PER_QUERY} ids, so that the bind parameter limit of the JDBC driver is kept. */
+	private <T> List<T> listActiveIn(@NonNull final Class<T> modelClass, @NonNull final String columnName, @NonNull final Collection<?> ids)
+	{
+		final List<T> result = new ArrayList<>();
+		for (final List<?> chunk : Iterables.partition(ImmutableSet.copyOf(ids), TableModelLoader.MAX_IDS_PER_QUERY))
+		{
+			result.addAll(queryBL
+					.createQueryBuilder(modelClass)
+					.addOnlyActiveRecordsFilter()
+					.addInArrayFilter(columnName, chunk)
+					.create()
+					.list(modelClass));
+		}
+		return result;
+	}
+
+	@Override
 	public List<I_M_Tour> retriveAllTours(final Properties ctx)
 	{
-		final IQueryBuilder<I_M_Tour> queryBuilder = Services.get(IQueryBL.class)
+		final IQueryBuilder<I_M_Tour> queryBuilder = queryBL
 				.createQueryBuilder(I_M_Tour.class, ctx, ITrx.TRXNAME_None)
 				.addOnlyActiveRecordsFilter();
 
@@ -94,7 +144,7 @@ public class TourDAO implements ITourDAO
 	{
 		Check.assumeNotNull(tour, "tour not null");
 
-		final IQueryBuilder<I_M_TourVersion> queryBuilder = Services.get(IQueryBL.class)
+		final IQueryBuilder<I_M_TourVersion> queryBuilder = queryBL
 				.createQueryBuilder(I_M_TourVersion.class, tour)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_TourVersion.COLUMN_M_Tour_ID, tour.getM_Tour_ID())
@@ -271,7 +321,7 @@ public class TourDAO implements ITourDAO
 			+ "#" + I_M_TourVersionLine.COLUMNNAME_M_TourVersion_ID)
 	List<I_M_TourVersionLine> retrieveTourVersionLines(@CacheCtx final Properties ctx, final int tourVersionId, @CacheTrx final String trxName)
 	{
-		final IQueryBuilder<I_M_TourVersionLine> queryBuilder = Services.get(IQueryBL.class)
+		final IQueryBuilder<I_M_TourVersionLine> queryBuilder = queryBL
 				.createQueryBuilder(I_M_TourVersionLine.class, ctx, trxName)
 				.addOnlyActiveRecordsFilter()
 				.addEqualsFilter(I_M_TourVersionLine.COLUMN_M_TourVersion_ID, tourVersionId)

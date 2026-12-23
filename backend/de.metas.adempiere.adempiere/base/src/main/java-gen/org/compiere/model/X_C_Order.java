@@ -13,7 +13,7 @@ import javax.annotation.Nullable;
 public class X_C_Order extends org.compiere.model.PO implements I_C_Order, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = -1403637011L;
+	private static final long serialVersionUID = 287988442L;
 
     /** Standard Constructor */
     public X_C_Order (final Properties ctx, final int C_Order_ID, @Nullable final String trxName)
@@ -1577,6 +1577,28 @@ public class X_C_Order extends org.compiere.model.PO implements I_C_Order, org.c
 	}
 
 	@Override
+	public void setIsOrderCancelled (final boolean IsOrderCancelled)
+	{
+		throw new IllegalArgumentException ("IsOrderCancelled is virtual column");	}
+
+	@Override
+	public boolean isOrderCancelled() 
+	{
+		return get_ValueAsBoolean(COLUMNNAME_IsOrderCancelled);
+	}
+
+	@Override
+	public void setIsOrderFullyInvoiced (final boolean IsOrderFullyInvoiced)
+	{
+		throw new IllegalArgumentException ("IsOrderFullyInvoiced is virtual column");	}
+
+	@Override
+	public boolean isOrderFullyInvoiced() 
+	{
+		return get_ValueAsBoolean(COLUMNNAME_IsOrderFullyInvoiced);
+	}
+
+	@Override
 	public void setIsPOReferenceBuyerOrderNo (final boolean IsPOReferenceBuyerOrderNo)
 	{
 		set_Value (COLUMNNAME_IsPOReferenceBuyerOrderNo, IsPOReferenceBuyerOrderNo);
@@ -2366,6 +2388,27 @@ public class X_C_Order extends org.compiere.model.PO implements I_C_Order, org.c
 	{
 		final BigDecimal bd = get_ValueAsBigDecimal(COLUMNNAME_TotalLines);
 		return bd != null ? bd : BigDecimal.ZERO;
+	}
+
+	/** 
+	 * TourType AD_Reference_ID=542170
+	 * Reference name: TourType
+	 */
+	public static final int TOURTYPE_AD_Reference_ID=542170;
+	/** Night = N */
+	public static final String TOURTYPE_Night = "N";
+	/** Day = T */
+	public static final String TOURTYPE_Day = "T";
+	@Override
+	public void setTourType (final @Nullable java.lang.String TourType)
+	{
+		set_Value (COLUMNNAME_TourType, TourType);
+	}
+
+	@Override
+	public java.lang.String getTourType() 
+	{
+		return get_ValueAsString(COLUMNNAME_TourType);
 	}
 
 	@Override
