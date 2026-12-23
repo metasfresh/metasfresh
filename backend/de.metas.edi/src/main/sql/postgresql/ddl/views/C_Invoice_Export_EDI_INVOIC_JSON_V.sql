@@ -47,14 +47,14 @@ SELECT invoic_v.c_invoice_id,
                    -- money
                        'Invoice_Currency_Code', invoic_v.ISO_Code,
                        'Invoice_GrandTotal', invoic_v.GrandTotal,
-                       'Invoice_TotalLines', invoic_v.TotalLines - ac_total.linenetamt,
-                       'Invoice_TotalAllowancesCharges', ac_total.linenetamt,
+                       'Invoice_TotalLines', invoic_v.TotalLines - edi_ac_v.linenetamt,
+                       'Invoice_TotalAllowancesCharges', edi_ac_v.linenetamt,
                    -- tax
                        'Invoice_TotalVAT', invoic_v.TotalVAT,
                        'Invoice_TotalVATBaseAmt', invoic_v.TotalTaxBaseAmt,
                    -- surcharge
                        'Invoice_SurchargeAmt', invoic_v.SurchargeAmt,
-                       'Invoice_TotalLinesWithSurchargeAmt', invoic_v.TotalLinesWithSurchargeAmt - ac_total.linenetamt,
+                       'Invoice_TotalLinesWithSurchargeAmt', invoic_v.TotalLinesWithSurchargeAmt - edi_ac_v.linenetamt,
                        'Invoice_TotalVATWithSurchargeAmt', invoic_v.TotalVatWithSurchargeAmt,
                        'Invoice_GrandTotalWithSurchargeAmt', invoic_v.GrandTotalWithSurchargeAmt,
                        'Partners', edi_119_v.json_data,
@@ -62,7 +62,7 @@ SELECT invoic_v.c_invoice_id,
                        'PaymentDiscounts', edi_140_v.json_data,
                        'AllowancesAndCharges', edi_ac_v.json_data,
                        'Lines', edi_500_v.json_data,
-                       'Sums', edi_901_991_v.json_data,
+                       'Sums', edi_ac_v.sums_json_data,
                        'Version', '0.3'
                    )
            )
@@ -162,53 +162,49 @@ FROM edi_cctop_invoic_v invoic_v
                                    WHERE v.c_invoice_id = invoic_v.c_invoice_id
                                      -- bonus and surcharge lines are listed in AllowancesAndCharges
                                      AND COALESCE(ol_t.isgroupcompensationline, 'N') = 'N') edi_500_v ON TRUE
-         LEFT JOIN LATERAL (SELECT COALESCE(JSON_AGG(JSON_BUILD_OBJECT(
-                                            'AllowanceCharge_Type', ac.allowancecharge_type,
-                                            'AllowanceCharge_ServiceCode', ac.servicecode,
-                                            'AllowanceCharge_Percent', ac.percentage,
-                                            'AllowanceCharge_BaseAmt', ac.baseamt,
-                                            'Invoice_Line', ac.line,
-                                            'Product_Supplier_ProductNo', ac.value,
-                                            'Product_Name', ac.product_name,
-                                            'Tax_Percent', ac.rate,
-                                            'Tax_Amount', ac.taxamtinfo,
-                                            'AllowanceCharge_Amt', ac.linenetamt
-                                        ) ORDER BY ac.line, ac.m_inout_id NULLS LAST), '[]') AS json_data
-                                   FROM edi_invoic_json_allowancecharge_v ac
-                                   WHERE ac.c_invoice_id = invoic_v.c_invoice_id) edi_ac_v ON TRUE
-         LEFT JOIN LATERAL (SELECT COALESCE(SUM(ac.linenetamt), 0) AS linenetamt
-                            FROM edi_invoic_json_allowancecharge_v ac
-                            WHERE ac.c_invoice_id = invoic_v.c_invoice_id) ac_total ON TRUE
-         LEFT JOIN (SELECT c_invoice_id,
-                           JSON_AGG(JSON_BUILD_OBJECT(
-                                            'TotalAmt', TotalAmt,
-                                            'Tax_Amt', TaxAmt,
-                                            'Tax_BaseAmt', TaxBaseAmt,
-                                            'Tax_Percent', Rate,
-                                            'Tax_Exempt', IsTaxExempt = 'Y',
-                                            'SurchargeAmt', SurchargeAmt,
-                                            'Tax_BaseAmtWithSurchargeAmt', TaxBaseAmtWithSurchargeAmt,
-                                            'Tax_AmtWithSurchargeAmt', TaxAmtWithSurchargeAmt,
-                                        -- totals of this tax rate: the lines without bonus and surcharge lines, and the bonus and surcharge lines
-                                            'TotalLinesAmt', (SELECT COALESCE(SUM(il.linenetamt), 0)
-                                                              FROM c_invoiceline il
-                                                                       JOIN c_tax t ON t.c_tax_id = il.c_tax_id
-                                                              WHERE il.c_invoice_id = tax_v.c_invoice_id
-                                                                AND il.isactive = 'Y'
-                                                                AND t.rate = tax_v.rate
-                                                                AND t.istaxexempt = tax_v.istaxexempt)
-                                                - (SELECT COALESCE(SUM(ac.linenetamt), 0)
-                                                   FROM edi_invoic_json_allowancecharge_v ac
-                                                   WHERE ac.c_invoice_id = tax_v.c_invoice_id
-                                                     AND ac.rate = tax_v.rate
-                                                     AND ac.istaxexempt = tax_v.istaxexempt),
-                                            'TotalAllowancesChargesAmt', (SELECT COALESCE(SUM(ac.linenetamt), 0)
-                                                                          FROM edi_invoic_json_allowancecharge_v ac
-                                                                          WHERE ac.c_invoice_id = tax_v.c_invoice_id
-                                                                            AND ac.rate = tax_v.rate
-                                                                            AND ac.istaxexempt = tax_v.istaxexempt)
-                                        ) ORDER BY rate DESC) AS json_data
-                    FROM edi_cctop_901_991_v tax_v
-                    GROUP BY c_invoice_id) edi_901_991_v ON edi_901_991_v.c_invoice_id = invoic_v.c_invoice_id
+         -- the invoice's bonus and surcharge rows are read once: the list, its total and the per-tax-rate totals in Sums come from them
+         LEFT JOIN LATERAL (WITH ac AS (SELECT *
+                                        FROM edi_invoic_json_allowancecharge_v
+                                        WHERE c_invoice_id = invoic_v.c_invoice_id)
+                            SELECT (SELECT COALESCE(JSON_AGG(JSON_BUILD_OBJECT(
+                                                             'AllowanceCharge_Type', ac.allowancecharge_type,
+                                                             'AllowanceCharge_ServiceCode', ac.servicecode,
+                                                             'AllowanceCharge_Percent', ac.percentage,
+                                                             'AllowanceCharge_BaseAmt', ac.baseamt,
+                                                             'Invoice_Line', ac.line,
+                                                             'Product_Supplier_ProductNo', ac.value,
+                                                             'Product_Name', ac.product_name,
+                                                             'Tax_Percent', ac.rate,
+                                                             'Tax_Amount', ac.taxamtinfo,
+                                                             'AllowanceCharge_Amt', ac.linenetamt
+                                                         ) ORDER BY ac.line, ac.m_inout_id NULLS LAST), '[]')
+                                    FROM ac)                                        AS json_data,
+                                   (SELECT COALESCE(SUM(ac.linenetamt), 0) FROM ac) AS linenetamt,
+                                   (SELECT JSON_AGG(JSON_BUILD_OBJECT(
+                                                            'TotalAmt', tax_v.TotalAmt,
+                                                            'Tax_Amt', tax_v.TaxAmt,
+                                                            'Tax_BaseAmt', tax_v.TaxBaseAmt,
+                                                            'Tax_Percent', tax_v.Rate,
+                                                            'Tax_Exempt', tax_v.IsTaxExempt = 'Y',
+                                                            'SurchargeAmt', tax_v.SurchargeAmt,
+                                                            'Tax_BaseAmtWithSurchargeAmt', tax_v.TaxBaseAmtWithSurchargeAmt,
+                                                            'Tax_AmtWithSurchargeAmt', tax_v.TaxAmtWithSurchargeAmt,
+                                                        -- totals of this tax rate: the lines without bonus and surcharge lines, and the bonus and surcharge lines
+                                                            'TotalLinesAmt', (SELECT COALESCE(SUM(il.linenetamt), 0)
+                                                                              FROM c_invoiceline il
+                                                                                       JOIN c_tax t ON t.c_tax_id = il.c_tax_id
+                                                                              WHERE il.c_invoice_id = tax_v.c_invoice_id
+                                                                                AND il.isactive = 'Y'
+                                                                                AND t.rate = tax_v.rate
+                                                                                AND t.istaxexempt = tax_v.istaxexempt)
+                                                                - COALESCE(ac_rate.linenetamt, 0),
+                                                            'TotalAllowancesChargesAmt', COALESCE(ac_rate.linenetamt, 0)
+                                                        ) ORDER BY tax_v.rate DESC)
+                                    FROM edi_cctop_901_991_v tax_v
+                                             LEFT JOIN (SELECT ac.rate, ac.istaxexempt, SUM(ac.linenetamt) AS linenetamt
+                                                        FROM ac
+                                                        GROUP BY ac.rate, ac.istaxexempt) ac_rate
+                                                       ON ac_rate.rate = tax_v.rate AND ac_rate.istaxexempt = tax_v.istaxexempt
+                                    WHERE tax_v.c_invoice_id = invoic_v.c_invoice_id) AS sums_json_data) edi_ac_v ON TRUE
 GROUP BY invoic_v.c_invoice_id
 ;
