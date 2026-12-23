@@ -8,6 +8,9 @@ import de.metas.invoicecandidate.compensationGroup.InvoiceLineCompensationPercen
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
 import de.metas.invoicecandidate.model.I_C_Invoice_Line_Alloc;
 import de.metas.invoicecandidate.model.X_C_Invoice_Candidate;
+import de.metas.money.CurrencyId;
+import de.metas.money.Money;
+import de.metas.util.lang.Percent;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_C_DocType;
@@ -50,6 +53,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class InvoiceLineCompensationPercentAndBaseServiceTest
 {
+	private static final CurrencyId CURRENCY_ID = CurrencyId.ofRepoId(102);
+
 	private InvoiceLineCompensationPercentAndBaseService service;
 
 	@BeforeEach
@@ -212,7 +217,7 @@ class InvoiceLineCompensationPercentAndBaseServiceTest
 
 			assertThat(service.loadEarlierLines(idOf(candidate)))
 					.singleElement()
-					.satisfies(line -> assertThat(line.getBaseAmt()).isEqualByComparingTo("550"));
+					.satisfies(line -> assertThat(line.getBaseAmt()).isEqualTo(money("550")));
 		}
 
 		@Test
@@ -321,19 +326,30 @@ class InvoiceLineCompensationPercentAndBaseServiceTest
 				.percentCompensationLine(true)
 				.candidateCount(1)
 				.priceOrDiscountOverridden(false)
-				.candidatePercentage(new BigDecimal(percentage))
-				.candidateCumulativeBaseAmt(new BigDecimal(cumulativeBaseAmt))
-				.lineNetAmt(new BigDecimal(lineNetAmt))
+				.candidatePercentage(toPercent(percentage))
+				.candidateCumulativeBaseAmt(money(cumulativeBaseAmt))
+				.lineNetAmt(money(lineNetAmt))
 				.earlierLines(() -> ImmutableList.of());
 	}
 
 	private static EarlierLine earlier(final String percentage, @Nullable final String baseAmt, final boolean onCreditMemo)
 	{
 		return EarlierLine.builder()
-				.percentage(toBigDecimal(percentage))
-				.baseAmt(toBigDecimal(baseAmt))
+				.percentage(toPercent(percentage))
+				.baseAmt(baseAmt != null ? money(baseAmt) : null)
 				.onCreditMemo(onCreditMemo)
 				.build();
+	}
+
+	private static Money money(final String value)
+	{
+		return Money.of(value, CURRENCY_ID);
+	}
+
+	@Nullable
+	private static Percent toPercent(@Nullable final String value)
+	{
+		return value != null ? Percent.of(value) : null;
 	}
 
 	@Nullable
@@ -345,8 +361,8 @@ class InvoiceLineCompensationPercentAndBaseServiceTest
 	private static void assertResult(final Optional<PercentAndBase> result, final String percentage, final String baseAmt)
 	{
 		assertThat(result).isPresent();
-		assertThat(result.get().getPercentage()).isEqualByComparingTo(percentage);
-		assertThat(result.get().getBaseAmt()).isEqualByComparingTo(baseAmt);
+		assertThat(result.get().getPercentage()).isEqualByComparingTo(Percent.of(percentage));
+		assertThat(result.get().getBaseAmt()).isEqualTo(money(baseAmt));
 	}
 
 	private static void assertEmpty(final ComputeRequest.ComputeRequestBuilder request)
@@ -368,6 +384,7 @@ class InvoiceLineCompensationPercentAndBaseServiceTest
 	private static I_C_Invoice_Candidate candidate(@Nullable final String percentage, final String cumulativeBaseAmt)
 	{
 		final I_C_Invoice_Candidate candidate = newInstance(I_C_Invoice_Candidate.class);
+		candidate.setC_Currency_ID(CURRENCY_ID.getRepoId());
 		candidate.setIsGroupCompensationLine(true);
 		candidate.setC_Order_CompensationGroup_ID(1);
 		candidate.setGroupCompensationAmtType(X_C_Invoice_Candidate.GROUPCOMPENSATIONAMTTYPE_Percent);
@@ -403,6 +420,7 @@ class InvoiceLineCompensationPercentAndBaseServiceTest
 		final I_C_Invoice invoice = newInstance(I_C_Invoice.class);
 		invoice.setC_DocType_ID(docType.getC_DocType_ID());
 		invoice.setDocStatus(docStatus);
+		invoice.setC_Currency_ID(CURRENCY_ID.getRepoId());
 		saveRecord(invoice);
 
 		final I_C_InvoiceLine invoiceLine = newInstance(I_C_InvoiceLine.class);

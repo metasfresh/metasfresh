@@ -11,7 +11,10 @@ import de.metas.invoice.service.IInvoiceBL;
 import de.metas.invoicecandidate.InvoiceCandidateId;
 import de.metas.invoicecandidate.api.IInvoiceCandDAO;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
+import de.metas.money.CurrencyId;
+import de.metas.money.Money;
 import de.metas.util.Services;
+import de.metas.util.lang.Percent;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.Value;
@@ -73,8 +76,8 @@ public class InvoiceLineCompensationPercentAndBaseService
 	{
 		final PercentAndBase percentAndBase = computeForLine(invoiceLine, candidates).orElse(null);
 
-		invoiceLine.setGroupCompensationPercentage(percentAndBase != null ? percentAndBase.getPercentage() : null);
-		invoiceLine.setGroupCompensationBaseAmt(percentAndBase != null ? percentAndBase.getBaseAmt() : null);
+		invoiceLine.setGroupCompensationPercentage(percentAndBase != null ? percentAndBase.getPercentage().toBigDecimal() : null);
+		invoiceLine.setGroupCompensationBaseAmt(percentAndBase != null ? percentAndBase.getBaseAmt().toBigDecimal() : null);
 	}
 
 	private Optional<PercentAndBase> computeForLine(
@@ -87,13 +90,14 @@ public class InvoiceLineCompensationPercentAndBaseService
 		}
 
 		final I_C_Invoice_Candidate candidate = candidates.get(0);
+		final CurrencyId currencyId = CurrencyId.ofRepoId(candidate.getC_Currency_ID());
 		return compute(ComputeRequest.builder()
 				.percentCompensationLine(PercentCompensationLineInvoicing.isPercentCompensationLine(candidate))
 				.candidateCount(candidates.size())
 				.priceOrDiscountOverridden(PercentCompensationLineInvoicing.isPriceOverridden(candidate))
-				.candidatePercentage(getBigDecimalOrNull(candidate, I_C_Invoice_Candidate.COLUMNNAME_GroupCompensationPercentage))
-				.candidateCumulativeBaseAmt(getBigDecimalOrNull(candidate, I_C_Invoice_Candidate.COLUMNNAME_GroupCompensationBaseAmt))
-				.lineNetAmt(invoiceLine.getLineNetAmt())
+				.candidatePercentage(Percent.ofNullable(getBigDecimalOrNull(candidate, I_C_Invoice_Candidate.COLUMNNAME_GroupCompensationPercentage)))
+				.candidateCumulativeBaseAmt(Money.ofOrNull(getBigDecimalOrNull(candidate, I_C_Invoice_Candidate.COLUMNNAME_GroupCompensationBaseAmt), currencyId))
+				.lineNetAmt(Money.of(invoiceLine.getLineNetAmt(), currencyId))
 				.earlierLines(() -> loadEarlierLines(InvoiceCandidateId.ofRepoId(candidate.getC_Invoice_Candidate_ID())))
 				.build());
 	}
@@ -141,8 +145,10 @@ public class InvoiceLineCompensationPercentAndBaseService
 			}
 
 			result.add(EarlierLine.builder()
-					.percentage(getBigDecimalOrNull(invoiceLine, I_C_InvoiceLine.COLUMNNAME_GroupCompensationPercentage))
-					.baseAmt(getBigDecimalOrNull(invoiceLine, I_C_InvoiceLine.COLUMNNAME_GroupCompensationBaseAmt))
+					.percentage(Percent.ofNullable(getBigDecimalOrNull(invoiceLine, I_C_InvoiceLine.COLUMNNAME_GroupCompensationPercentage)))
+					.baseAmt(Money.ofOrNull(
+							getBigDecimalOrNull(invoiceLine, I_C_InvoiceLine.COLUMNNAME_GroupCompensationBaseAmt),
+							CurrencyId.ofRepoId(invoice.getC_Currency_ID())))
 					.onCreditMemo(invoiceBL.isCreditMemo(invoice))
 					.build());
 		}
@@ -155,8 +161,8 @@ public class InvoiceLineCompensationPercentAndBaseService
 	 */
 	static Optional<PercentAndBase> compute(@NonNull final ComputeRequest request)
 	{
-		final BigDecimal percentage = request.getCandidatePercentage();
-		final BigDecimal cumulativeBaseAmt = request.getCandidateCumulativeBaseAmt();
+		final Percent percentage = request.getCandidatePercentage();
+		final Money cumulativeBaseAmt = request.getCandidateCumulativeBaseAmt();
 		if (!request.isPercentCompensationLine()
 				|| request.getCandidateCount() != 1
 				|| request.isPriceOrDiscountOverridden()
@@ -173,7 +179,7 @@ public class InvoiceLineCompensationPercentAndBaseService
 			return Optional.empty();
 		}
 
-		BigDecimal baseAmt = cumulativeBaseAmt;
+		Money baseAmt = cumulativeBaseAmt;
 		for (final EarlierLine earlierLine : earlierLines)
 		{
 			if (earlierLine.getBaseAmt() == null
@@ -191,8 +197,9 @@ public class InvoiceLineCompensationPercentAndBaseService
 		}
 
 		// compare without signs: a discount line has a negative amount, a surcharge line a positive one
-		final BigDecimal expectedAbsAmt = percentage.multiply(baseAmt).movePointLeft(2);
-		if (request.getLineNetAmt().abs().subtract(expectedAbsAmt).abs().compareTo(AMOUNT_TOLERANCE) > 0)
+		// not Percent.computePercentageOf: it rounds, but the gap is compared unrounded
+		final Money expectedAbsAmt = Money.of(percentage.toBigDecimal().multiply(baseAmt.toBigDecimal()).movePointLeft(2), baseAmt.getCurrencyId());
+		if (request.getLineNetAmt().abs().subtract(expectedAbsAmt).abs().toBigDecimal().compareTo(AMOUNT_TOLERANCE) > 0)
 		{
 			return Optional.empty();
 		}
@@ -207,9 +214,9 @@ public class InvoiceLineCompensationPercentAndBaseService
 		boolean percentCompensationLine;
 		int candidateCount;
 		boolean priceOrDiscountOverridden;
-		@Nullable BigDecimal candidatePercentage;
-		@Nullable BigDecimal candidateCumulativeBaseAmt;
-		@NonNull BigDecimal lineNetAmt;
+		@Nullable Percent candidatePercentage;
+		@Nullable Money candidateCumulativeBaseAmt;
+		@NonNull Money lineNetAmt;
 		/** asked only if the line passes the rules that need no history */
 		@NonNull Supplier<ImmutableList<EarlierLine>> earlierLines;
 	}
@@ -218,15 +225,15 @@ public class InvoiceLineCompensationPercentAndBaseService
 	@Builder
 	static class EarlierLine
 	{
-		@Nullable BigDecimal percentage;
-		@Nullable BigDecimal baseAmt;
+		@Nullable Percent percentage;
+		@Nullable Money baseAmt;
 		boolean onCreditMemo;
 	}
 
 	@Value
 	static class PercentAndBase
 	{
-		@NonNull BigDecimal percentage;
-		@NonNull BigDecimal baseAmt;
+		@NonNull Percent percentage;
+		@NonNull Money baseAmt;
 	}
 }
