@@ -2,7 +2,6 @@ package de.metas.frontend_testing.masterdata.role;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
-import de.metas.adempiere.model.I_AD_Role;
 import de.metas.frontend_testing.masterdata.Identifier;
 import de.metas.frontend_testing.masterdata.MasterdataContext;
 import de.metas.security.IRoleDAO;
@@ -19,7 +18,6 @@ import org.adempiere.ad.element.api.AdWindowId;
 import org.adempiere.ad.table.api.AdTableId;
 import org.adempiere.ad.table.api.IADTableDAO;
 import org.adempiere.exceptions.AdempiereException;
-import org.adempiere.model.InterfaceWrapperHelper;
 
 import java.util.HashSet;
 import java.util.List;
@@ -39,6 +37,7 @@ public class CreateRoleCommand
 	@NonNull private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
 	@NonNull private final IUserRolePermissionsDAO userRolePermissionsDAO = Services.get(IUserRolePermissionsDAO.class);
 	@NonNull private final IADTableDAO adTableDAO = Services.get(IADTableDAO.class);
+	@NonNull private final RoleMasterdataRepository roleMasterdataRepository = new RoleMasterdataRepository();
 
 	@NonNull private final MasterdataContext context;
 	@NonNull private final JsonCreateRoleRequest request;
@@ -74,6 +73,7 @@ public class CreateRoleCommand
 	private RoleId createRole(@NonNull final String name)
 	{
 		final RoleId roleId = roleDAO.createRole(name);
+		removeAutomaticUserAssignments(roleId);
 		limitLoginToMainOrg(roleId);
 
 		userRolePermissionsDAO.createOrgAccess(roleId, MasterdataContext.ORG_ID);
@@ -90,16 +90,23 @@ public class CreateRoleCommand
 	}
 
 	/**
+	 * Saving a new role assigns it to the user who creates it and to the shared user {@code metasfresh} (see {@link de.metas.security.model.interceptor.AD_Role}).
+	 * Other specs log in as that user and take the first role by name, so they would continue with this role and its missing permissions.
+	 */
+	private void removeAutomaticUserAssignments(@NonNull final RoleId roleId)
+	{
+		roleMasterdataRepository.deleteUserAssignments(roleId);
+	}
+
+	/**
 	 * The login offers one entry per organisation of the role, and it completes without a selection step only for a single entry.
 	 * An included role (by default the WebUI role) brings along its access to all organisations, but not its own {@code Login_Org_ID}.
 	 * So without this limit, any additional organisation in the DB would make every spec with such a role stop at the role selection.
 	 * Only the login is limited, not the access to the records of the other organisations.
 	 */
-	private static void limitLoginToMainOrg(@NonNull final RoleId roleId)
+	private void limitLoginToMainOrg(@NonNull final RoleId roleId)
 	{
-		final I_AD_Role role = InterfaceWrapperHelper.load(roleId, I_AD_Role.class);
-		role.setLogin_Org_ID(MasterdataContext.ORG_ID.getRepoId());
-		InterfaceWrapperHelper.save(role);
+		roleMasterdataRepository.setLoginOrg(roleId, MasterdataContext.ORG_ID);
 	}
 
 	private ImmutableList<RoleId> getIncludedRoleIds()

@@ -6,6 +6,7 @@ import de.metas.common.util.time.SystemTime;
 import de.metas.frontend_testing.masterdata.Identifier;
 import de.metas.frontend_testing.masterdata.MasterdataContext;
 import de.metas.organization.OrgId;
+import de.metas.security.IRoleDAO;
 import de.metas.security.IUserRolePermissions;
 import de.metas.security.IUserRolePermissionsDAO;
 import de.metas.security.RoleId;
@@ -13,6 +14,10 @@ import de.metas.security.permissions.Access;
 import de.metas.security.permissions.OrgResource;
 import de.metas.user.UserId;
 import de.metas.util.Services;
+import org.adempiere.ad.modelvalidator.AbstractModelInterceptor;
+import org.adempiere.ad.modelvalidator.IModelInterceptorRegistry;
+import org.adempiere.ad.modelvalidator.IModelValidationEngine;
+import org.adempiere.ad.modelvalidator.ModelChangeType;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.model.I_AD_Client;
@@ -32,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class CreateRoleCommandLoginOrganisationTest
 {
 	private static final OrgId OTHER_ORG_ID = OrgId.ofRepoId(1000001);
+	private static final UserId CREATOR_USER_ID = UserId.ofRepoId(1000002);
 
 	@BeforeEach
 	public void init()
@@ -65,15 +71,56 @@ public class CreateRoleCommandLoginOrganisationTest
 		assertThat(permissions.getLoginOrgs()).extracting(OrgResource::getOrgId).containsExactly(MasterdataContext.ORG_ID);
 	}
 
-	private static IUserRolePermissions createRoleAndGetPermissions(final JsonCreateRoleRequest request)
+	/** Otherwise the specs that log in as the shared user {@code metasfresh} and take the first role would get this one. */
+	@Test
+	public void notAssignedToAnyUser()
 	{
-		final RoleId roleId = CreateRoleCommand.builder()
+		assignNewRolesAutomatically();
+
+		final RoleId roleId = createRole(JsonCreateRoleRequest.builder().build());
+
+		assertThat(Services.get(IRoleDAO.class).retrieveUserIdsForRoleId(roleId)).isEmpty();
+	}
+
+	/** The part of {@link de.metas.security.model.interceptor.AD_Role} which matters here; the rest of it needs DB functions. */
+	private static void assignNewRolesAutomatically()
+	{
+		Services.get(IModelInterceptorRegistry.class).addModelInterceptor(new AbstractModelInterceptor()
+		{
+			@Override
+			protected void onInit(final IModelValidationEngine engine, final I_AD_Client client)
+			{
+				engine.addModelChange(I_AD_Role.Table_Name, this);
+			}
+
+			@Override
+			public void onModelChange(final Object model, final ModelChangeType changeType)
+			{
+				if (changeType.isNew() && changeType.isAfter())
+				{
+					final I_AD_Role role = InterfaceWrapperHelper.create(model, I_AD_Role.class);
+					final RoleId roleId = RoleId.ofRepoId(role.getAD_Role_ID());
+					Services.get(IRoleDAO.class).createUserRoleAssignmentIfMissing(UserId.METASFRESH, roleId);
+					Services.get(IRoleDAO.class).createUserRoleAssignmentIfMissing(CREATOR_USER_ID, roleId);
+				}
+			}
+		});
+	}
+
+	private static RoleId createRole(final JsonCreateRoleRequest request)
+	{
+		return CreateRoleCommand.builder()
 				.context(new MasterdataContext())
 				.request(request)
 				.identifier(Identifier.ofString("role1"))
 				.build()
 				.execute()
 				.getRoleId();
+	}
+
+	private static IUserRolePermissions createRoleAndGetPermissions(final JsonCreateRoleRequest request)
+	{
+		final RoleId roleId = createRole(request);
 
 		// The in-memory DB applies no column defaults, but the role cannot be read without this one.
 		final I_AD_Role role = InterfaceWrapperHelper.load(roleId, I_AD_Role.class);
