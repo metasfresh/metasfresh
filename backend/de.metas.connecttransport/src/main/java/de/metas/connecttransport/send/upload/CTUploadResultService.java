@@ -311,7 +311,7 @@ public class CTUploadResultService
 		return status.isPending() || (isLateAnswer && status.isResultUnknown());
 	}
 
-	/** A late answer has a notice of its own (once per file); the other marked sends get the regular one */
+	/** A late answer has a notice of its own (once per file; a late rejection once per run of the file); the other marked sends get the regular one */
 	private void noticeOfMarkedSends(
 			@NonNull final List<I_CT_Send> markedSends,
 			@NonNull final Set<CTSendId> lateSendIds,
@@ -328,14 +328,24 @@ public class CTUploadResultService
 			result.getNotice().accept(regular);
 		}
 		final CTLateAnswer lateAnswer = result.getLateAnswer();
-		if (!late.isEmpty() && lateAnswer != null)
+		if (late.isEmpty() || lateAnswer == null)
 		{
-			notifier.notifyUploadLateAnswer(noticedLateSend(late), resolveLateAnswer(lateAnswer, late), result.getLateAnswerDetail());
+			return;
+		}
+		if (lateAnswer == CTLateAnswer.REJECTED_RUN_LOCKED)
+		{
+			// a rejection (see #rejection, which carries REJECTED_RUN_LOCKED for any rejection): a file carries one send per run, and what a
+			// rejection means depends on the run, so each run is described by its own send
+			late.forEach(send -> notifier.notifyUploadLateAnswer(send, resolveLateRejection(send), result.getLateAnswerDetail()));
+		}
+		else
+		{
+			notifier.notifyUploadLateAnswer(noticedLateSend(late), lateAnswer, result.getLateAnswerDetail());
 		}
 	}
 
 	/**
-	 * The send a late answer names, whatever the order of the file: a final send with stops (its run is locked and had something in the file),
+	 * The send a late "imported" / "partly imported" answer names, whatever the order of the file: a final send with stops (its run is locked and had something in the file),
 	 * else a send with stops, else a final send, else the first; the first of the best rank.
 	 */
 	@NonNull
@@ -357,17 +367,10 @@ public class CTUploadResultService
 		return (send.getCT_StopCount() > 0 ? 2 : 0) + (send.isCT_Final() ? 1 : 0);
 	}
 
-	/**
-	 * A late rejection reads differently for a file with a final send (that run is locked as sent, with or without stops) and a file of hourly
-	 * sends only (nothing is locked); this depends on the file, not on the send that is named
-	 */
-	private static CTLateAnswer resolveLateAnswer(@NonNull final CTLateAnswer answer, @NonNull final List<I_CT_Send> lateSends)
+	/** A late rejection reads differently for a final send (its run is locked as sent, re-upload) and an hourly one (nothing is locked) */
+	private static CTLateAnswer resolveLateRejection(@NonNull final I_CT_Send send)
 	{
-		if (answer == CTLateAnswer.REJECTED_RUN_LOCKED && lateSends.stream().noneMatch(I_CT_Send::isCT_Final))
-		{
-			return CTLateAnswer.REJECTED_NOT_LOCKED;
-		}
-		return answer;
+		return send.isCT_Final() ? CTLateAnswer.REJECTED_RUN_LOCKED : CTLateAnswer.REJECTED_NOT_LOCKED;
 	}
 
 	/**
