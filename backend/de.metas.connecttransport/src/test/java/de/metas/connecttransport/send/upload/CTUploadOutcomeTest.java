@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send.upload;
 
+import com.google.common.base.Strings;
 import de.metas.externalsystem.HttpUploadFailure;
 import org.junit.jupiter.api.Test;
 
@@ -139,6 +140,38 @@ public class CTUploadOutcomeTest
 
 		assertThat(stored.length()).isLessThanOrEqualTo(CTUploadOutcome.MAX_STORED_MESSAGE_LENGTH);
 		// that a rejection for good is not retried is state, not text: status R, see CTSendErrorListenerTest#rejected4xx_noRetryNotifiesOnce
+	}
+
+	private static final HttpUploadFailure NO_RESPONSE = HttpUploadFailure.builder().kind(HttpUploadFailure.Kind.TRANSPORT).build();
+
+	@Test
+	public void storedMessageOfATransportFailure_isTheReasonFollowedByTheRouteMessage()
+	{
+		assertThat(CTUploadOutcome.of(NO_RESPONSE).toStoredMessage("Connection refused"))
+				.isEqualTo("No connection to Connect-Transport, or the upload was not completed (Connection refused)");
+	}
+
+	@Test
+	public void storedMessageOfATransportFailure_withABlankRouteMessage_isTheReason()
+	{
+		assertThat(CTUploadOutcome.of(NO_RESPONSE).toStoredMessage(" "))
+				.isEqualTo("No connection to Connect-Transport, or the upload was not completed");
+	}
+
+	@Test
+	public void storedMessageOfATransportFailure_isShortEnoughForTheColumn()
+	{
+		final String longMessage = Strings.repeat("x", 3 * CTUploadOutcome.MAX_STORED_MESSAGE_LENGTH);
+
+		assertThat(CTUploadOutcome.of(NO_RESPONSE).toStoredMessage(longMessage))
+				.hasSizeLessThanOrEqualTo(CTUploadOutcome.MAX_STORED_MESSAGE_LENGTH)
+				.startsWith("No connection to Connect-Transport, or the upload was not completed (xxx");
+	}
+
+	@Test
+	public void storedMessageOfAPlainFailure_isTheRouteMessageAsItIs()
+	{
+		assertThat(CTUploadOutcome.of(null).toStoredMessage("SFTP connection refused")).isEqualTo("SFTP connection refused");
 	}
 
 	/** Connect-Transport answers {@code result} as one list of steps per tour: an array of arrays. */

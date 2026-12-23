@@ -19,9 +19,7 @@ import de.metas.inoutcandidate.api.IShipmentScheduleBL;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
-import de.metas.util.Check;
 import de.metas.util.Services;
-import de.metas.util.StringUtils;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -115,7 +113,7 @@ public class CTUploadResultService
 				// transport error, or a plain message (SFTP, file building): failed, retried
 				markFile(sendOfFile, FileResult.builder()
 						.status(CTSendStatus.ERROR)
-						.errorMsg(storedTransportErrorMsg(outcome, errorMessage))
+						.errorMsg(outcome.toStoredMessage(errorMessage))
 						.notice(marked -> notifier.notifyUploadFailed(marked.get(0)))
 						.build());
 		}
@@ -347,25 +345,6 @@ public class CTUploadResultService
 			return CTLateAnswer.REJECTED_NOT_LOCKED;
 		}
 		return answer;
-	}
-
-	/**
-	 * An upload without any response gets its readable reason, followed by the route's own message (which names the cause, e.g. "Connection refused");
-	 * a plain message (SFTP, file building) is kept as it is.
-	 */
-	@Nullable
-	private static String storedTransportErrorMsg(@NonNull final CTUploadOutcome outcome, @Nullable final String errorMessage)
-	{
-		final String reason = outcome.getReason();
-		if (reason == null)
-		{
-			return errorMessage;
-		}
-		if (Check.isBlank(errorMessage))
-		{
-			return reason;
-		}
-		return StringUtils.trunc(reason + " (" + errorMessage + ")", CTUploadOutcome.MAX_STORED_MESSAGE_LENGTH);
 	}
 
 	/**

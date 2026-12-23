@@ -196,6 +196,30 @@ public class CTUploadOutcome
 		return StringUtils.trunc(text, MAX_STORED_MESSAGE_LENGTH);
 	}
 
+	/**
+	 * @param routeMessage the message of the failed call (e.g. "Connection refused", or the plain message of an SFTP / file-building failure)
+	 * @return the text stored in {@code CT_Send.ErrorMsg} for a failure without an answer of Connect-Transport: the readable reason of an upload
+	 * without response, followed by the route's message that names the cause; a plain message as it is
+	 */
+	@NonNull
+	public String toStoredMessage(@NonNull final String routeMessage)
+	{
+		final String text;
+		if (reason == null)
+		{
+			text = routeMessage;
+		}
+		else if (Check.isBlank(routeMessage))
+		{
+			text = reason;
+		}
+		else
+		{
+			text = reason + " (" + routeMessage + ")";
+		}
+		return StringUtils.trunc(text, MAX_STORED_MESSAGE_LENGTH);
+	}
+
 	@NonNull
 	private static String cut(@NonNull final String text)
 	{
