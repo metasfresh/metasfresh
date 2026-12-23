@@ -1,4 +1,4 @@
-package de.metas.connecttransport.send;
+package de.metas.connecttransport.send.upload;
 
 import de.metas.externalsystem.HttpUploadFailure;
 import org.junit.jupiter.api.Test;

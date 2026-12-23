@@ -205,8 +205,8 @@ public class CTSendRepository
 	}
 
 	/**
-	 * Reads committed data (out of transaction). @return {@code true} if the run has a failed final send that Connect-Transport rejected in a way a
-	 * retry cannot change (status {@code R}: an HTTP 4xx other than 408 and 429, or any rejection that arrived after the result was declared unknown); the final send is not retried automatically
+	 * Reads committed data (out of transaction). @return {@code true} if the run has a final send that Connect-Transport rejected for good (status
+	 * {@code R}, see {@link de.metas.connecttransport.send.upload.CTUploadOutcome.Kind#REJECTED_FINAL}); the final send is not retried automatically
 	 */
 	public boolean hasFinalSendRejectedWithoutRetry(@NonNull final LocalDate runDate, @NonNull final CTTourType tourType)
 	{

@@ -4,11 +4,11 @@ import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
-import de.metas.connecttransport.send.CTLateAnswer;
 import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
-import de.metas.connecttransport.send.CTUploadOutcome;
+import de.metas.connecttransport.send.upload.CTLateAnswer;
+import de.metas.connecttransport.send.upload.CTUploadOutcome;
 import de.metas.error.IErrorManager;
 import de.metas.error.IssueCreateRequest;
 import de.metas.i18n.AdMessageKey;
@@ -55,10 +55,6 @@ public class CTNotifier
 	public static final AdMessageKey MSG_UploadRejected = AdMessageKey.of("de.metas.connecttransport.UploadRejected");
 	public static final AdMessageKey MSG_UploadPartlyImported = AdMessageKey.of("de.metas.connecttransport.UploadPartlyImported");
 	public static final AdMessageKey MSG_UploadResultUnknown = AdMessageKey.of("de.metas.connecttransport.UploadResultUnknown");
-	public static final AdMessageKey MSG_UploadLateImported = AdMessageKey.of("de.metas.connecttransport.UploadLateImported");
-	public static final AdMessageKey MSG_UploadLatePartlyImported = AdMessageKey.of("de.metas.connecttransport.UploadLatePartlyImported");
-	public static final AdMessageKey MSG_UploadLateRejectedRunLocked = AdMessageKey.of("de.metas.connecttransport.UploadLateRejectedRunLocked");
-	public static final AdMessageKey MSG_UploadLateRejectedNotLocked = AdMessageKey.of("de.metas.connecttransport.UploadLateRejectedNotLocked");
 	public static final AdMessageKey MSG_FinalImported = AdMessageKey.of("de.metas.connecttransport.FinalImported");
 	public static final AdMessageKey MSG_FinalSendDeadlinePassed = AdMessageKey.of("de.metas.connecttransport.FinalSendDeadlinePassed");
 	public static final AdMessageKey MSG_WarehouseWithoutPlaceId = AdMessageKey.of("de.metas.connecttransport.WarehouseWithoutPlaceId");
@@ -108,7 +104,7 @@ public class CTNotifier
 	}
 
 	/**
-	 * Like {@link #notifyUploadRejected}, for a rejection that is retried (5xx, 408, 429): it repeats at every tick, so the dispatcher is told at
+	 * Like {@link #notifyUploadRejected}, for a rejection that is retried ({@link CTUploadOutcome.Kind#REJECTED_RETRY}): it repeats at every tick, so the dispatcher is told at
 	 * most once per run and HTTP status in {@link #REPEATED_FAILURE_NOTIFICATION_WINDOW}; the {@code AD_Issue} is written every time.
 	 */
 	public void notifyUploadRejectedRetried(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
@@ -151,26 +147,8 @@ public class CTNotifier
 	 */
 	public void notifyUploadLateAnswer(@NonNull final I_CT_Send send, @NonNull final CTLateAnswer answer, @Nullable final String detail)
 	{
-		final AdMessageKey message;
-		switch (answer)
-		{
-			case IMPORTED:
-				message = MSG_UploadLateImported;
-				break;
-			case PARTLY_IMPORTED:
-				message = MSG_UploadLatePartlyImported;
-				break;
-			case REJECTED_RUN_LOCKED:
-				message = MSG_UploadLateRejectedRunLocked;
-				break;
-			case REJECTED_NOT_LOCKED:
-				message = MSG_UploadLateRejectedNotLocked;
-				break;
-			default:
-				throw new IllegalArgumentException("Unsupported answer: " + answer);
-		}
 		report("Connect-Transport send " + send.getDocumentNo() + ": the answer came after the result was declared unknown (" + answer + (detail != null ? ", " + detail : "") + ")",
-				userNotice(message, send.getDocumentNo(), CoalesceUtil.coalesceNotNull(detail, ""))
+				userNotice(answer.getNoticeMessage(), send.getDocumentNo(), CoalesceUtil.coalesceNotNull(detail, ""))
 						.withSeverity(NotificationSeverity.Warning)
 						.withTarget(targetOf(send)));
 	}

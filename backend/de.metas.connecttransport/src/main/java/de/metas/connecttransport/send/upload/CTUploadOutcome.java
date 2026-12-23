@@ -1,4 +1,4 @@
-package de.metas.connecttransport.send;
+package de.metas.connecttransport.send.upload;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -111,10 +111,7 @@ public class CTUploadOutcome
 				.build();
 	}
 
-	/**
-	 * Only a 4xx means the request is refused and resending it unchanged cannot help, and not the transient 408 and 429. A 5xx, a redirect or a
-	 * missing status is retried, too.
-	 */
+	/** @see Kind#REJECTED_FINAL */
 	private static boolean isRefusedForGood(final int httpCode)
 	{
 		return httpCode >= 400 && httpCode < 500

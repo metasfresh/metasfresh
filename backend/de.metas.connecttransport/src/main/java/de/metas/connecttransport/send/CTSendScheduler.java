@@ -1,6 +1,7 @@
 package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.shipping.ShipperId;
 import de.metas.shipping.ShipperRepository;
 import lombok.NonNull;
@@ -30,13 +31,14 @@ public class CTSendScheduler
 	@NonNull private final CTFinalSendDeadlineMonitor deadlineMonitor;
 	@NonNull private final CTUnscheduledShipperMonitor unscheduledShipperMonitor;
 	@NonNull private final CTRunTourConfigMonitor runTourConfigMonitor;
+	@NonNull private final CTUploadResultService uploadResults;
 
 	public CTSendDueResult sendDue(@NonNull final Instant now)
 	{
 		// an upload that got no answer within the read timeout is a result-unknown send, whether or not anything is due now
 		try
 		{
-			sendService.markExpiredUploadsResultUnknown();
+			uploadResults.markExpiredUploadsResultUnknown();
 		}
 		catch (final Exception ex)
 		{

@@ -8,7 +8,7 @@ import de.metas.connecttransport.send.CTDueSend;
 import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
-import de.metas.connecttransport.send.CTUploadOutcome;
+import de.metas.connecttransport.send.upload.CTUploadOutcome;
 import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.i18n.AdMessageKey;
 import de.metas.notification.INotificationBL;

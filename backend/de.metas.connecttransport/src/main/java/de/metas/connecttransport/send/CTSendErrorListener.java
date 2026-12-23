@@ -1,6 +1,7 @@
 package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.model.I_CT_Send;
+import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
 import de.metas.externalsystem.ExternalSystemInvocationError;
 import de.metas.externalsystem.IExternalSystemInvocationErrorListener;
@@ -13,7 +14,7 @@ import org.springframework.stereotype.Component;
 import java.util.Optional;
 
 /**
- * Hands a failed external-system invocation to the {@code CT_Send} of its upload file: {@link CTSendService#markFileError} marks the sends of the file
+ * Hands a failed external-system invocation to the {@code CT_Send} of its upload file: {@link CTUploadResultService#markFileError} marks the sends of the file
  * by the class of the upload outcome and notifies. Applies to every context and dispatches by {@code PInstanceId}, like
  * {@code ScriptedExportStatusErrorListener}; an unrelated invocation is a no-op.
  */
@@ -23,7 +24,7 @@ import java.util.Optional;
 public class CTSendErrorListener implements IExternalSystemInvocationErrorListener
 {
 	@NonNull private final CTSendLookup sendLookup;
-	@NonNull private final CTSendService sendService;
+	@NonNull private final CTUploadResultService uploadResults;
 
 	@Override
 	public boolean applies(@NonNull final ExternalSystemInvocationContext context)
@@ -44,6 +45,6 @@ public class CTSendErrorListener implements IExternalSystemInvocationErrorListen
 			return;
 		}
 
-		sendService.markFileError(sendOpt.get(), error);
+		uploadResults.markFileError(sendOpt.get(), error);
 	}
 }
