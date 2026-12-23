@@ -44,36 +44,46 @@ public class CTFileVerdictService
 
 	@NonNull private final CTTourRepository tourRepository;
 
+	/**
+	 * A file that cannot be read is foreign. A failure to look the content up in metasfresh is no verdict: it is thrown, so the poller keeps
+	 * the file and asks again.
+	 */
 	@NonNull
 	public CTFileVerdict getVerdict(@NonNull final String folder, @NonNull final String name, @NonNull final byte[] content)
 	{
-		try
+		switch (folder.toUpperCase(Locale.ROOT))
 		{
-			switch (folder.toUpperCase(Locale.ROOT))
-			{
-				case "CSV":
-					return isOwnCsv(content) ? CTFileVerdict.OWN : CTFileVerdict.FOREIGN;
-				case "PDF":
-					return isOwnPdfName(name) ? CTFileVerdict.OWN : CTFileVerdict.FOREIGN;
-				case "ZIP":
-					return isOwnZip(content) ? CTFileVerdict.OWN : CTFileVerdict.FOREIGN;
-				default:
-					return CTFileVerdict.FOREIGN;
-			}
+			case "CSV":
+				return isOwnCsv(content) ? CTFileVerdict.OWN : CTFileVerdict.FOREIGN;
+			case "PDF":
+				return isOwnPdfName(name) ? CTFileVerdict.OWN : CTFileVerdict.FOREIGN;
+			case "ZIP":
+				return isOwnZip(content) ? CTFileVerdict.OWN : CTFileVerdict.FOREIGN;
+			default:
+				return CTFileVerdict.FOREIGN;
 		}
-		catch (final RuntimeException | IOException e)
-		{
-			// no file name / content in the log: only the folder and the problem class
-			log.debug("Unreadable {} file, treated as foreign: {}", folder, e.getClass().getSimpleName());
-			return CTFileVerdict.FOREIGN;
-		}
+	}
+
+	private static void logUnreadable(final String folder, final Exception e)
+	{
+		// no file name / content in the log: only the folder and the problem class
+		log.debug("Unreadable {} file, treated as foreign: {}", folder, e.getClass().getSimpleName());
 	}
 
 	private static boolean isOwnCsv(final byte[] content)
 	{
-		// a lastmileinfo row never makes a file ours: those files are left in the folder, whatever key they carry
-		final List<String> orderKeys = CTFeedbackCsv.columnValues(new String(content, StandardCharsets.ISO_8859_1), "ORDER_KEY",
-				row -> !"lastmileinfo".equalsIgnoreCase(row.get("EVENT_TYPE")));
+		final List<String> orderKeys;
+		try
+		{
+			// a lastmileinfo row never makes a file ours: those files are left in the folder, whatever key they carry
+			orderKeys = CTFeedbackCsv.columnValues(new String(content, StandardCharsets.ISO_8859_1), "ORDER_KEY",
+					row -> !"lastmileinfo".equalsIgnoreCase(row.get("EVENT_TYPE")));
+		}
+		catch (final IllegalArgumentException e)
+		{
+			logUnreadable("CSV", e);
+			return false;
+		}
 		return orderKeys.stream().anyMatch(key -> CTStopKey.isOwnFormat(stripSidePrefix(key)));
 	}
 
@@ -84,7 +94,22 @@ public class CTFileVerdictService
 		return CTStopKey.isOwnFormat(stripSidePrefix(withoutExtension));
 	}
 
-	private boolean isOwnZip(final byte[] content) throws IOException
+	private boolean isOwnZip(final byte[] content)
+	{
+		final Set<String> tourRefs;
+		try
+		{
+			tourRefs = readTourRefs(content);
+		}
+		catch (final IOException | IllegalArgumentException e)
+		{
+			logUnreadable("ZIP", e);
+			return false;
+		}
+		return tourRepository.isAnyTourRefKnown(tourRefs);
+	}
+
+	private static Set<String> readTourRefs(final byte[] content) throws IOException
 	{
 		final Set<String> tourRefs = new HashSet<>();
 		try (InputStream in = new ByteArrayInputStream(content); ZipInputStream zip = new ZipInputStream(in))
@@ -108,7 +133,7 @@ public class CTFileVerdictService
 				}
 			}
 		}
-		return tourRepository.isAnyTourRefKnown(tourRefs);
+		return tourRefs;
 	}
 
 	private static byte[] readLimited(final InputStream in) throws IOException

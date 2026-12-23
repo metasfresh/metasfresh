@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -22,6 +23,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 public class CTFileVerdictServiceTest
 {
@@ -37,7 +39,7 @@ public class CTFileVerdictServiceTest
 	}
 
 	@Test
-	public void verdict_ownFormatWithoutPlanning_isOwn()
+	public void ownFormatWithoutPlanning_isOwn()
 	{
 		// no planning / tour exists for this key: the format alone decides
 		final byte[] csv = csv("\"1\";\"Z_20261201-N-1000101-D-0-12345\";\"T1\";\"order_finished\"");
@@ -46,7 +48,7 @@ public class CTFileVerdictServiceTest
 	}
 
 	@Test
-	public void verdict_ownFormat_pickupSideAndLowerCase_isOwn()
+	public void ownFormat_pickupSideAndLowerCase_isOwn()
 	{
 		final byte[] csv = csv("\"1\";\"a_20261201-t-1000101-p-0-12345\";\"\";\"order_finished\"");
 
@@ -54,7 +56,7 @@ public class CTFileVerdictServiceTest
 	}
 
 	@Test
-	public void verdict_oldErpKey_isForeign()
+	public void oldErpKey_isForeign()
 	{
 		final byte[] csv = csv("\"1\";\"Z_351-70001-7700001\";\"T1\";\"order_finished\"");
 
@@ -62,7 +64,7 @@ public class CTFileVerdictServiceTest
 	}
 
 	@Test
-	public void verdict_lastmileinfo_isForeign()
+	public void lastmileinfo_isForeign()
 	{
 		final byte[] csv = "\"DRIVER\";\"LAT\";\"LON\"\r\n\"d\";\"1.0\";\"2.0\"".getBytes(StandardCharsets.ISO_8859_1);
 
@@ -70,7 +72,7 @@ public class CTFileVerdictServiceTest
 	}
 
 	@Test
-	public void verdict_lastmileinfoWithAnOwnKeyInTheRealShape_isForeign()
+	public void lastmileinfoWithAnOwnKeyInTheRealShape_isForeign()
 	{
 		// the real lastmileinfo file has the full header; even a stop key in it must not make the file ours (it is left in the folder)
 		final byte[] csv = ("\"NR\";\"ORDER_KEY\";\"EVENT_TYPE\"\r\n\"1\";\"Z_20261201-N-1000101-D-0-12345\";\"lastmileinfo\"").getBytes(StandardCharsets.ISO_8859_1);
@@ -79,7 +81,7 @@ public class CTFileVerdictServiceTest
 	}
 
 	@Test
-	public void verdict_lastmileinfoRowsDoNotCount_inAMixedFile()
+	public void lastmileinfoRowsDoNotCount_inAMixedFile()
 	{
 		final byte[] csv = ("\"NR\";\"ORDER_KEY\";\"EVENT_TYPE\"\r\n\"1\";\"Z_20261201-N-1000101-D-0-12345\";\"lastmileinfo\"\r\n\"2\";\"Z_20261201-N-1000102-D-0-12345\";\"order_finished\"").getBytes(StandardCharsets.ISO_8859_1);
 
@@ -87,7 +89,7 @@ public class CTFileVerdictServiceTest
 	}
 
 	@Test
-	public void verdict_realFixtures()
+	public void realFixtures()
 	{
 		final Path dir = Paths.get("../../misc/services/camel/de-metas-camel-externalsystems/de-metas-camel-scriptedadapter/src/test/resources/connecttransport/ct19/CSV");
 		Assumptions.assumeTrue(Files.isDirectory(dir), "fixtures not checked out");
@@ -110,7 +112,7 @@ public class CTFileVerdictServiceTest
 	}
 
 	@Test
-	public void verdict_mixedFile_anyOwnKeyIsOwn()
+	public void mixedFile_anyOwnKeyIsOwn()
 	{
 		final byte[] csv = csv("\"1\";\"Z_351-70001-7700001\";\"\";\"order_finished\"", "\"2\";\"Z_20261201-N-1000101-D-0-12345\";\"\";\"order_finished\"");
 
@@ -118,21 +120,21 @@ public class CTFileVerdictServiceTest
 	}
 
 	@Test
-	public void verdict_garbageOrEmptyCsv_isForeign()
+	public void garbageOrEmptyCsv_isForeign()
 	{
 		assertThat(service.getVerdict("CSV", "x.csv", new byte[0])).isEqualTo(CTFileVerdict.FOREIGN);
 		assertThat(service.getVerdict("CSV", "x.csv", "\"unterminated".getBytes(StandardCharsets.ISO_8859_1))).isEqualTo(CTFileVerdict.FOREIGN);
 	}
 
 	@Test
-	public void verdict_pdf_byFileName()
+	public void pdf_byFileName()
 	{
 		assertThat(service.getVerdict("PDF", "Z_20261217-N-1000104-D-0-12345.pdf", new byte[] { 1 })).isEqualTo(CTFileVerdict.OWN);
 		assertThat(service.getVerdict("PDF", "Z_351-70001-7700001.pdf", new byte[] { 1 })).isEqualTo(CTFileVerdict.FOREIGN);
 	}
 
 	@Test
-	public void verdict_zipOfKnownTourRef_isOwn()
+	public void zipOfKnownTourRef_isOwn()
 	{
 		tour("TOUR-A", false);
 
@@ -140,7 +142,7 @@ public class CTFileVerdictServiceTest
 	}
 
 	@Test
-	public void verdict_zipOfKnownTourRef_inactiveTourCountsToo()
+	public void zipOfKnownTourRef_inactiveTourCountsToo()
 	{
 		tour("TOUR-OLD", true);
 
@@ -148,7 +150,7 @@ public class CTFileVerdictServiceTest
 	}
 
 	@Test
-	public void verdict_zipOfUnknownTourRef_isForeign()
+	public void zipOfUnknownTourRef_isForeign()
 	{
 		tour("TOUR-A", false);
 
@@ -157,7 +159,23 @@ public class CTFileVerdictServiceTest
 	}
 
 	@Test
-	public void verdict_otherFolder_isForeign()
+	public void zipWhoseTourRefsCannotBeLookedUp_isNoVerdict_soThePollerRetries()
+	{
+		final CTFileVerdictService serviceWithFailingLookup = new CTFileVerdictService(new CTTourRepository()
+		{
+			@Override
+			public boolean isAnyTourRefKnown(final Collection<String> tourRefs)
+			{
+				throw new IllegalStateException("database not reachable");
+			}
+		});
+
+		assertThatThrownBy(() -> serviceWithFailingLookup.getVerdict("ZIP", "export.zip", zip("\"TOUR_REF\"\r\n\"TOUR-A\"")))
+				.hasMessage("database not reachable");
+	}
+
+	@Test
+	public void otherFolder_isForeign()
 	{
 		assertThat(service.getVerdict("JPG", "Z_20261217-N-1000104-D-0-12345.jpg", new byte[] { 1 })).isEqualTo(CTFileVerdict.FOREIGN);
 	}
