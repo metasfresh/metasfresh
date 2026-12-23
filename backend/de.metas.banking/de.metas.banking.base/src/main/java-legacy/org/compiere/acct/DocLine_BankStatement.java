@@ -111,7 +111,7 @@ class DocLine_BankStatement extends DocLine<Doc_BankStatement>
 	}   // DocLine_Bank
 
 	/**
-	 * @return the account chosen on the line; present only for a cash journal line with an account, which is posted against it instead of cash in transit
+	 * @return the account of a cash journal line; empty for every other line
 	 */
 	public Optional<AccountId> getCashJournalAccountId()
 	{

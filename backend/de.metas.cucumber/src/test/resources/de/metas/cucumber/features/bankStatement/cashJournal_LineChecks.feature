@@ -1,6 +1,7 @@
 @from:cucumber
 @allure.label.epic:E0340_Invoicing
 @allure.label.feature:F00700_Invoicing
+@allure.label.feature:F00963_Bank_Statement
 @ghActions:run_on_executor5
 Feature: Cash journal - line checks on account (Konto) and tax (Steuer)
 ## A tax needs an account; an account line has no other reference; the tax fits the direction; only cash journals.

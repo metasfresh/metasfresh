@@ -8,6 +8,8 @@ import com.google.common.collect.Maps;
 import de.metas.acct.Account;
 import de.metas.acct.api.AccountId;
 import de.metas.acct.api.AcctSchema;
+import de.metas.acct.api.AcctSchemaId;
+import de.metas.acct.api.ChartOfAccountsId;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.api.PostingType;
 import de.metas.acct.doc.AcctDocContext;
@@ -70,6 +72,7 @@ public class Doc_BankStatement extends Doc<DocLine_BankStatement>
 {
 	private final IBankStatementBL bankStatementBL = SpringContextHolder.instance.getBean(IBankStatementBL.class);
 	private final IPaymentBL paymentBL = Services.get(IPaymentBL.class);
+	private final SAPGLJournalTaxProvider sapGLJournalTaxProvider = SpringContextHolder.instance.getBean(SAPGLJournalTaxProvider.class);
 
 	public Doc_BankStatement(final AcctDocContext ctx)
 	{
@@ -185,19 +188,27 @@ public class Doc_BankStatement extends Doc<DocLine_BankStatement>
 			@NonNull final DocLine_BankStatement line)
 	{
 		final AcctSchema as = fact.getAcctSchema();
-		final OrgId bankOrgId = getBankOrgId();    // Bank Account Organization
-		final BPartnerId bpartnerId = line.getBPartnerId();
 
 		//
 		// BankAsset DR/CR (StmtAmt)
+		return newBankAssetContextFactLine(fact, line)
+				.setAccount(getBankAccountAccount(BankAccountAcctType.B_Asset_Acct, as));
+	}
+
+	/**
+	 * @return a fact line builder with everything the cash leg and the other legs of a cash journal line have in common
+	 * (doc line, currency, bank asset conversion context, org, partner), but still without account and amount
+	 */
+	private FactLineBuilder newBankAssetContextFactLine(
+			@NonNull final Fact fact,
+			@NonNull final DocLine_BankStatement line)
+	{
 		return fact.createLine()
 				.setDocLine(line)
-				.setAccount(getBankAccountAccount(BankAccountAcctType.B_Asset_Acct, as))
-				// .setAmtSourceDrOrCr(line.getStmtAmt())
 				.setCurrencyId(line.getCurrencyId())
 				.setCurrencyConversionCtx(line.getCurrencyConversionCtxForBankAsset())
-				.orgIdIfValid(bankOrgId)
-				.bpartnerIdIfNotNull(bpartnerId);
+				.orgIdIfValid(getBankOrgId())    // Bank Account Organization
+				.bpartnerIdIfNotNull(line.getBPartnerId());
 	}
 
 	/**
@@ -340,15 +351,13 @@ public class Doc_BankStatement extends Doc<DocLine_BankStatement>
 		}
 
 		final boolean isSales = trxAmt.signum() > 0;
-		final BigDecimal grossAmt = trxAmt.abs();
+		final Money grossAmt = Money.of(trxAmt.abs(), line.getCurrencyId());
 		final TaxId taxId = line.getCashJournalTaxId().orElse(null);
 
-		final BigDecimal taxAmt = taxId != null
-				? SpringContextHolder.instance.getBean(SAPGLJournalTaxProvider.class)
-				.calculateTaxAmt(Money.of(grossAmt, line.getCurrencyId()), taxId, true)
-				.toBigDecimal()
-				: BigDecimal.ZERO;
-		final BigDecimal netAmt = grossAmt.subtract(taxAmt);
+		final Money taxAmt = taxId != null
+				? sapGLJournalTaxProvider.calculateTaxAmt(grossAmt, taxId, true)
+				: Money.zero(grossAmt.getCurrencyId());
+		final Money netAmt = grossAmt.subtract(taxAmt);
 
 		final Fact fact = new Fact(this, as, PostingType.Actual);
 
@@ -356,11 +365,11 @@ public class Doc_BankStatement extends Doc<DocLine_BankStatement>
 		final FactLineBuilder bankAssetFactLine = prepareBankAssetFactLine(fact, line);
 		if (isSales)
 		{
-			bankAssetFactLine.setAmtSource(grossAmt, null);
+			bankAssetFactLine.setAmtSource(grossAmt.toBigDecimal(), null);
 		}
 		else
 		{
-			bankAssetFactLine.setAmtSource(null, grossAmt);
+			bankAssetFactLine.setAmtSource(null, grossAmt.toBigDecimal());
 		}
 		bankAssetFactLine.buildAndAdd();
 
@@ -375,7 +384,7 @@ public class Doc_BankStatement extends Doc<DocLine_BankStatement>
 		// Tax on the VAT account of the tax, on the same side as the net amount
 		if (taxId != null && taxAmt.signum() != 0)
 		{
-			final Account taxAccount = SpringContextHolder.instance.getBean(SAPGLJournalTaxProvider.class)
+			final Account taxAccount = sapGLJournalTaxProvider
 					.getTaxAccount(taxId, as.getId(), isSales ? TaxSOPOType.SALES : TaxSOPOType.PURCHASE);
 			final FactLine taxFactLine = newCashJournalAccountLeg(fact, line, taxAmt, isSales)
 					.setAccount(taxAccount)
@@ -392,20 +401,17 @@ public class Doc_BankStatement extends Doc<DocLine_BankStatement>
 	private FactLineBuilder newCashJournalAccountLeg(
 			@NonNull final Fact fact,
 			@NonNull final DocLine_BankStatement line,
-			@NonNull final BigDecimal amt,
+			@NonNull final Money amt,
 			final boolean isSales)
 	{
-		final FactLineBuilder builder = fact.createLine()
-				.setDocLine(line)
-				.setCurrencyId(line.getCurrencyId())
-				.setCurrencyConversionCtx(line.getCurrencyConversionCtxForBankAsset())
-				.orgIdIfValid(getBankOrgId())
-				.bpartnerIdIfNotNull(line.getBPartnerId());
-		return isSales ? builder.setAmtSource(null, amt) : builder.setAmtSource(amt, null);
+		final FactLineBuilder builder = newBankAssetContextFactLine(fact, line);
+		final BigDecimal amtBD = amt.toBigDecimal();
+		return isSales ? builder.setAmtSource(null, amtBD) : builder.setAmtSource(amtBD, null);
 	}
 
 	/**
-	 * The account of the line is a valid combination of one accounting schema; another schema posts the same natural account.
+	 * The account of the line is a valid combination of one accounting schema; another schema posts the same natural account,
+	 * provided it belongs to that schema's chart of accounts, else the posting fails.
 	 */
 	private FactLineBuilder setCashJournalAccount(
 			@NonNull final FactLineBuilder factLine,
@@ -414,15 +420,21 @@ public class Doc_BankStatement extends Doc<DocLine_BankStatement>
 	{
 		final AccountId accountId = line.getCashJournalAccountId().orElseThrow(() -> new AdempiereException("Line has no account: " + line));
 		final MAccount validCombination = services.getAccountById(accountId);
-		if (validCombination.getC_AcctSchema_ID() == as.getId().getRepoId())
+		if (AcctSchemaId.equals(AcctSchemaId.ofRepoId(validCombination.getC_AcctSchema_ID()), as.getId()))
 		{
 			return factLine.setAccount(Account.ofId(accountId));
 		}
-		else
+
+		final ElementValueId elementValueId = validCombination.getElementValueId();
+		final ChartOfAccountsId chartOfAccountsId = services.getElementValueById(elementValueId).getChartOfAccountsId();
+		if (!ChartOfAccountsId.equals(chartOfAccountsId, as.getChartOfAccountsId()))
 		{
-			final ElementValueId elementValueId = validCombination.getElementValueId();
-			return factLine.setAccount(elementValueId);
+			throw newPostingException()
+					.setAcctSchema(as)
+					.setDocLine(line)
+					.addDetailMessage("cash journal line account " + elementValueId + " is not in the chart of accounts of the accounting schema");
 		}
+		return factLine.setAccount(elementValueId);
 	}
 
 	private Fact createFacts_TrxAmt_LineRefs(

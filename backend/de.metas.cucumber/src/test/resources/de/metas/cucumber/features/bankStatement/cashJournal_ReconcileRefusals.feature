@@ -1,6 +1,7 @@
 @from:cucumber
 @allure.label.epic:E0340_Invoicing
 @allure.label.feature:F00700_Invoicing
+@allure.label.feature:F00963_Bank_Statement
 @ghActions:run_on_executor5
 Feature: Cash journal - reconcile actions are refused on an account (Konto) line
 ## A drafted cash journal with a Konto line: bank transfer, several payments, GL journal clearing and a single payment are all refused.

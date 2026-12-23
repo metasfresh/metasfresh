@@ -1,6 +1,7 @@
 @from:cucumber
 @allure.label.epic:E0340_Invoicing
 @allure.label.feature:F00700_Invoicing
+@allure.label.feature:F00963_Bank_Statement
 @ghActions:run_on_executor5
 Feature: Cash journal - posting of a line with account (Konto) and tax (Steuer)
 ## A cash journal (Kassenbuch) line with an account posts cash against the net amount on that account and the tax on the VAT account of the tax,
