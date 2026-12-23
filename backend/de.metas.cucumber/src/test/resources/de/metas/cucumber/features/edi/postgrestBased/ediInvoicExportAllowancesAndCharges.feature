@@ -1028,6 +1028,8 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
   @F00359
   Scenario: catch-up: the first invoice has no bonus, the later invoice carries the bonus on all goods invoiced so far
     # - Same order as the full invoice. First delivery: A and B without the bonus lines. Second delivery: C and both bonus lines.
+    # - First invoice: both bonus candidates are selected with nothing to invoice, because metasfresh refuses to invoice an incomplete bonus group.
+    # - Invoicing approves every selected candidate, and an approved candidate keeps its price. So the user revokes the approval of both bonuses.
     # - Second invoice: 3 % of 1664,00 = 49,92; 0,6 % of the carton goods 1224,00 = 7,34.
     Given metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID | C_BPartner_Location_ID | OPT.Bill_Location_ID.Identifier | DeliveryRule | DateOrdered | PreparationDate      | M_Warehouse_ID | POReference    |
@@ -1201,6 +1203,15 @@ Feature: EDI INVOIC JSON with allowances and charges listed in the header
     And after not more than 60s, C_Invoice_Candidate are found:
       | C_Invoice_Candidate_ID | M_InOutLine_ID |
       | ic_pmCarton12          | carton12_line  |
+    # the user's "revoke approval for invoicing" on both bonus candidates, so that they are priced again
+    And update invoice candidates
+      | C_Invoice_Candidate_ID | ApprovalForInvoicing |
+      | ic_goodsBonus          | false                |
+      | ic_cartonBonus         | false                |
+    And after not more than 60s, C_Invoice_Candidates are invalidated and recomputed:
+      | C_Invoice_Candidate_ID |
+      | ic_goodsBonus          |
+      | ic_cartonBonus         |
     And after not more than 60s, C_Invoice_Candidates are not marked as 'to recompute'
       | C_Invoice_Candidate_ID |
       | ic_goodsC              |
