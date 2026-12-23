@@ -1,5 +1,6 @@
 package de.metas.connecttransport.send.upload;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
@@ -39,6 +40,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Applies the result of an upload to every send of its file: the answer of Connect-Transport (success, {@link CTUploadOutcome failure}), or
@@ -51,10 +53,9 @@ import java.util.function.Consumer;
 public class CTUploadResultService
 {
 	/**
-	 * How long an upload is awaited when the endpoint has no read timeout of its own: an import of Connect-Transport takes up to 900 s. The HTTP
-	 * client then uses its own timeouts (camel-http 4.10 defaults: no response timeout, a socket timeout of 3 minutes for blocking I/O); a client that gives up earlier
-	 * reports a timeout, which marks the send result unknown right away. This window only bounds the wait when neither an answer nor a failure
-	 * arrives (e.g. the integration service is down). Set the endpoint's read timeout to 900 s so the client waits as long as the import takes.
+	 * How long an upload is awaited when no upload endpoint is configured. A {@code FormToken} endpoint always has a read timeout: its own, else
+	 * {@code ExternalSystemEndpoint.DEFAULT_FORM_TOKEN_READ_TIMEOUT} (900 s), which the client also waits. This window only bounds the wait
+	 * when neither an answer nor a failure arrives (e.g. the integration service is down).
 	 */
 	public static final Duration DEFAULT_UPLOAD_RESPONSE_TIMEOUT = Duration.ofSeconds(900);
 	/** The time after the read timeout for the answer to be applied. */
@@ -89,7 +90,8 @@ public class CTUploadResultService
 						.errorMsg(outcome.toStoredMessage())
 						.lateAnswer(CTLateAnswer.PARTLY_IMPORTED)
 						.lateAnswerDetail(outcome.describeFailedSteps())
-						.notice(marked -> notifier.notifyUploadPartlyImported(marked.get(0), outcome))
+						// only a run with stops in the file had anything imported (or failed)
+						.notice(marked -> forEachNamedRunOfFile(marked, CTUploadResultService::hadStops, send -> notifier.notifyUploadPartlyImported(send, outcome)))
 						.build());
 				return;
 			case UNKNOWN:
@@ -99,14 +101,14 @@ public class CTUploadResultService
 				// nothing imported and a retry cannot change that: status R, not retried (CTFinalSends)
 				markFile(sendOfFile, rejection(outcome)
 						.status(CTSendStatus.REJECTED)
-						.notice(marked -> notifier.notifyUploadRejected(marked.get(0), outcome))
+						.notice(marked -> forEachNamedRunOfFile(marked, CTUploadResultService::isLockedOrHadStops, send -> notifier.notifyUploadRejected(send, outcome)))
 						.build());
 				return;
 			case REJECTED_RETRY:
 				// nothing imported, and a retry can help: failed; a final send is retried in each final-send retry slot until the deadline, an hourly send's orders go with the next hourly send. The dispatcher is told about a failure that repeats once, not at every retry
 				markFile(sendOfFile, rejection(outcome)
 						.status(CTSendStatus.ERROR)
-						.notice(marked -> notifier.notifyUploadRejectedRetried(marked.get(0), outcome))
+						.notice(marked -> forEachNamedRunOfFile(marked, CTUploadResultService::isLockedOrHadStops, send -> notifier.notifyUploadRejectedRetried(send, outcome)))
 						.build());
 				return;
 			default:
@@ -114,7 +116,7 @@ public class CTUploadResultService
 				markFile(sendOfFile, FileResult.builder()
 						.status(CTSendStatus.ERROR)
 						.errorMsg(outcome.toStoredMessage(errorMessage))
-						.notice(marked -> notifier.notifyUploadFailed(marked.get(0)))
+						.notice(marked -> forEachNamedRunOfFile(marked, CTUploadResultService::isLockedOrHadStops, notifier::notifyUploadFailed))
 						.build());
 		}
 	}
@@ -137,23 +139,52 @@ public class CTUploadResultService
 	{
 		return FileResult.builder()
 				.status(CTSendStatus.RESULT_UNKNOWN)
-				.notice(marked -> notifier.notifyUploadResultUnknown(marked.get(0)))
+				.notice(marked -> forEachNamedRunOfFile(marked, CTUploadResultService::isLockedOrHadStops, notifier::notifyUploadResultUnknown))
 				.build();
+	}
+
+	/**
+	 * Each notice names the run(s) of the file: a file carries one send per run, so the notice goes out once per run that qualifies, naming that run's
+	 * send. If no send qualifies (the stop counts of a file that failed while it was built are not known yet), the first send of the file stands for it.
+	 *
+	 * @param isNamed which runs are named: see {@link #isLockedOrHadStops}, {@link #hadStops}
+	 */
+	private static void forEachNamedRunOfFile(
+			@NonNull final List<I_CT_Send> sendsOfFile,
+			@NonNull final Predicate<I_CT_Send> isNamed,
+			@NonNull final Consumer<I_CT_Send> notice)
+	{
+		final List<I_CT_Send> named = sendsOfFile.stream().filter(isNamed).collect(ImmutableList.toImmutableList());
+		(named.isEmpty() ? ImmutableList.of(sendsOfFile.get(0)) : named).forEach(notice);
+	}
+
+	/**
+	 * For a notice about the state of a run's send (failed, rejected, result unknown): a final send concerns its run either way (with or without
+	 * stops); an hourly send without stops had nothing in the file, so there is nothing to tell about its run.
+	 */
+	private static boolean isLockedOrHadStops(@NonNull final I_CT_Send send)
+	{
+		return send.isCT_Final() || hadStops(send);
+	}
+
+	/** For a notice about what was imported: only a send with stops in the file had anything imported (or failed in the import) */
+	private static boolean hadStops(@NonNull final I_CT_Send send)
+	{
+		return send.getCT_StopCount() > 0;
 	}
 
 	/** A final send of a file that had stops in it: only for such a send can Connect-Transport have imported anything */
 	private static boolean isFinalWithStops(@NonNull final I_CT_Send send)
 	{
-		return send.isCT_Final() && send.getCT_StopCount() > 0;
+		return send.isCT_Final() && hadStops(send);
 	}
 
-	/** A final send that was imported is reported once per file; a final send of the file without stops had nothing imported, so it is not the one named */
-	private void notifyFinalImportedOnce(@NonNull final List<I_CT_Send> markedSends)
+	/** A final send that was imported is reported for each run of the file; a final send of the file without stops had nothing imported, so it is not named */
+	private void notifyFinalImportedPerRun(@NonNull final List<I_CT_Send> markedSends)
 	{
 		markedSends.stream()
 				.filter(CTUploadResultService::isFinalWithStops)
-				.findFirst()
-				.ifPresent(notifier::notifyFinalImported);
+				.forEach(notifier::notifyFinalImported);
 	}
 
 	/** What the upload of a file ended with, to be stored on every send of the file */
@@ -301,6 +332,7 @@ public class CTUploadResultService
 		if (send.isCT_Final())
 		{
 			lockFinallySentRun(send);
+			notifier.forgetRetriedRejectionsOfFinalSend(send);
 		}
 	}
 
@@ -311,7 +343,7 @@ public class CTUploadResultService
 		return status.isPending() || (isLateAnswer && status.isResultUnknown());
 	}
 
-	/** A late answer has a notice of its own (once per file; a late rejection once per run of the file); the other marked sends get the regular one */
+	/** A late answer has a notice of its own (once per run of the file); the other marked sends get the regular one */
 	private void noticeOfMarkedSends(
 			@NonNull final List<I_CT_Send> markedSends,
 			@NonNull final Set<CTSendId> lateSendIds,
@@ -334,40 +366,15 @@ public class CTUploadResultService
 		}
 		if (lateAnswer == CTLateAnswer.REJECTED_RUN_LOCKED)
 		{
-			// a rejection (see #rejection, which carries REJECTED_RUN_LOCKED for any rejection): a file carries one send per run, and what a
-			// rejection means depends on the run, so each run is described by its own send
-			// an hourly send without stops had nothing in the file, so there is nothing to tell about its run; a final send is locked either way
-			late.stream()
-					.filter(send -> send.isCT_Final() || send.getCT_StopCount() > 0)
-					.forEach(send -> notifier.notifyUploadLateAnswer(send, resolveLateRejection(send), result.getLateAnswerDetail()));
+			// a rejection (see #rejection, which carries REJECTED_RUN_LOCKED for any rejection): what it means depends on the run, so each run
+			// is described by its own send
+			forEachNamedRunOfFile(late, CTUploadResultService::isLockedOrHadStops, send -> notifier.notifyUploadLateAnswer(send, resolveLateRejection(send), result.getLateAnswerDetail()));
 		}
 		else
 		{
-			notifier.notifyUploadLateAnswer(noticedLateSend(late), lateAnswer, result.getLateAnswerDetail());
+			// imported / partly imported: only a run with stops in the file had anything imported, and each such run is named
+			forEachNamedRunOfFile(late, CTUploadResultService::hadStops, send -> notifier.notifyUploadLateAnswer(send, lateAnswer, result.getLateAnswerDetail()));
 		}
-	}
-
-	/**
-	 * The send a late "imported" / "partly imported" answer names, whatever the order of the file: a final send with stops (its run is locked and had something in the file),
-	 * else a send with stops, else a final send, else the first; the first of the best rank.
-	 */
-	@NonNull
-	private static I_CT_Send noticedLateSend(@NonNull final List<I_CT_Send> lateSends)
-	{
-		I_CT_Send noticed = lateSends.get(0);
-		for (final I_CT_Send send : lateSends)
-		{
-			if (lateNoticeRank(send) > lateNoticeRank(noticed))
-			{
-				noticed = send;
-			}
-		}
-		return noticed;
-	}
-
-	private static int lateNoticeRank(@NonNull final I_CT_Send send)
-	{
-		return (send.getCT_StopCount() > 0 ? 2 : 0) + (send.isCT_Final() ? 1 : 0);
 	}
 
 	/** A late rejection reads differently for a final send (its run is locked as sent, re-upload) and an hourly one (nothing is locked) */
@@ -379,14 +386,14 @@ public class CTUploadResultService
 	/**
 	 * Marks every send of the upload file of the given send as succeeded, see {@link #markSend}; one after the other, in send order. A send
 	 * that cannot be marked (it stays pending) does not stop the others of the file; the first such failure is rethrown afterwards. A final send
-	 * that was imported notifies the dispatcher once per file.
+	 * that was imported notifies the dispatcher once per run.
 	 */
 	public void markFileSuccess(@NonNull final I_CT_Send sendOfFile)
 	{
 		markFile(sendOfFile, FileResult.builder()
 				.status(CTSendStatus.SENT)
 				.lateAnswer(CTLateAnswer.IMPORTED)
-				.notice(this::notifyFinalImportedOnce)
+				.notice(this::notifyFinalImportedPerRun)
 				.build());
 	}
 

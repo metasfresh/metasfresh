@@ -59,6 +59,17 @@ public class CTSendSuccessListenerTest
 		Mockito.verify(notifier, Mockito.times(1)).notifyFinalImported(Mockito.any());
 	}
 
+	/** The final send went through: a later re-upload of the run is a send of its own, so the retried rejections noticed so far are forgotten (a rejection is noticed once per send) */
+	@Test
+	public void finalImported_forgetsTheRetriedRejectionsOfTheFinalSend()
+	{
+		final I_CT_Send send = newPendingSend(555, true);
+
+		listener.onInvocationSuccess(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		Mockito.verify(notifier).forgetRetriedRejectionsOfFinalSend(Mockito.argThat(marked -> marked.getCT_Send_ID() == send.getCT_Send_ID()));
+	}
+
 	@Test
 	public void hourlyImported_noNotice()
 	{

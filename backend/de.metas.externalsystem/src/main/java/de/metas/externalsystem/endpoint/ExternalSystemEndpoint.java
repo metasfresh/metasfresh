@@ -115,7 +115,13 @@ public class ExternalSystemEndpoint
 	/** If TRUE the payload is uploaded as multipart/form-data. */
 	@Default boolean isFileUpload = false;
 
-	/** How long to wait for the response to a {@code FormToken} upload (only that authentication type uses it); null = not configured (the client's default applies). */
+	/** The read timeout of a {@code FormToken} endpoint that has none of its own: 15 minutes, the client timeout the receiver asks for (an import can take up to about 7 minutes) */
+	public static final Duration DEFAULT_FORM_TOKEN_READ_TIMEOUT = Duration.ofSeconds(900);
+
+	/**
+	 * How long to wait for the response to a {@code FormToken} upload (only that authentication type uses it); {@link #DEFAULT_FORM_TOKEN_READ_TIMEOUT}
+	 * for a {@code FormToken} endpoint that has none of its own; null for any other endpoint without one.
+	 */
 	@Nullable Duration formTokenReadTimeout;
 
 	/**

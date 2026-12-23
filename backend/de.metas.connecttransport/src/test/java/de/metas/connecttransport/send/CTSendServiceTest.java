@@ -33,6 +33,7 @@ import de.metas.deliveryplanning.interceptor.M_ShipmentSchedule;
 import de.metas.document.dimension.DimensionService;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
 import de.metas.externalsystem.ExternalSystemInvocationError;
+import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.externalsystem.endpoint.ExternalSystemEndpointId;
 import de.metas.handlingunits.model.I_M_Picking_Job_Line;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
@@ -84,6 +85,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatcher;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 
@@ -1326,7 +1328,7 @@ public class CTSendServiceTest
 	}
 
 	@Test
-	public void sendInOneFile_exportFails_everySendOfTheFileIsError_oneNotice()
+	public void sendInOneFile_exportFails_everySendOfTheFileIsError_oneNoticePerRun()
 	{
 		schedule().orderNo("ORD-N");
 		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
@@ -1338,8 +1340,10 @@ public class CTSendServiceTest
 		assertThat(sends).extracting(I_CT_Send::getCT_SendStatus).containsOnly(X_CT_Send.CT_SENDSTATUS_E);
 		assertThat(sends).extracting(I_CT_Send::getErrorMsg).containsOnly("script failed");
 		assertThat(sends).extracting(I_CT_Send::getAD_PInstance_ID).containsOnly(555);
-		Mockito.verify(notifier, Mockito.times(1)).notifyUploadFailed(Mockito.any());
+		// each notice names the run(s) of the file: one notice per run, each naming its own send
+		Mockito.verify(notifier, Mockito.times(2)).notifyUploadFailed(Mockito.any());
 		Mockito.verify(notifier).notifyUploadFailed(Mockito.argThat(send -> send.getCT_Send_ID() == sends.get(0).getCT_Send_ID()));
+		Mockito.verify(notifier).notifyUploadFailed(Mockito.argThat(send -> send.getCT_Send_ID() == sends.get(1).getCT_Send_ID()));
 		assertThat(invoker.calls).as("one export").hasSize(2);
 	}
 
@@ -1362,6 +1366,98 @@ public class CTSendServiceTest
 		assertThat(currentPlanning(day).getCT_TourType()).isEqualTo(X_CT_Send.CT_TOURTYPE_Day);
 		assertThat(tourInstances(nightTour).get(0).getCT_FinalSentAt()).isNotNull();
 		assertThat(tourInstances(dayTour).get(0).getCT_FinalSentAt()).isNotNull();
+	}
+
+	/**
+	 * A file of a final send with stops and an empty final send of another run was imported partly: only the run with stops had anything in the file,
+	 * so only it is named (the failing steps are its own); the empty run gets no "imported partly" notice.
+	 */
+	@Test
+	public void partlyImportedFileWithAnEmptyFinalRun_theNoticeNamesOnlyTheRunWithStops()
+	{
+		schedule().orderNo("ORD-N");
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true), due(MON, TUE, CTTourType.DAY, true)));
+		final List<I_CT_Send> sends = sendsInIdOrder();
+		assertThat(sends).extracting(I_CT_Send::getCT_StopCount).as("precondition: the day run is empty").containsExactly(1, 0);
+
+		new CTSendErrorListener(new CTSendLookup(new CTSendRepository()), uploadResults)
+				.onInvocationError(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN,
+						ExternalSystemInvocationError.builder().message("HTTP 500")
+								.httpUploadFailure(HttpUploadFailure.builder().kind(HttpUploadFailure.Kind.HTTP_STATUS).httpStatus(500)
+										.responseBody("{\"reason\":\"Import failed\",\"result\":[{\"order_key\":\"A_K1\",\"returncode\":1302,\"error\":\"Unknown ORDER_KEY\"}]}").build())
+								.build());
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyUploadPartlyImported(Mockito.any(), Mockito.any());
+		Mockito.verify(notifier).notifyUploadPartlyImported(Mockito.argThat(send -> send.getCT_Send_ID() == sends.get(0).getCT_Send_ID()), Mockito.any());
+	}
+
+	/**
+	 * "Send final now" and the re-upload are sends of their own: a rejection they get is noticed even if an earlier final send of the run was
+	 * rejected with the same HTTP status (their notifier key starts over; the automatic retries of a final send still count as one send).
+	 */
+	@Test
+	public void manualFinalSends_areSendsOfTheirOwn_forTheRejectionNotice()
+	{
+		schedule().orderNo("ORD-N");
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+
+		final CTSendResult sendFinalNow = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		Mockito.verify(notifier).forgetRetriedRejectionsOfFinalSend(Mockito.argThat(send -> send.getCT_Send_ID() == sendFinalNow.getSendId().getRepoId()));
+
+		succeed(sendFinalNow);
+		final CTSendResult reUpload = service.reUpload(due(MON, TUE, CTTourType.NIGHT, true));
+		Mockito.verify(notifier).forgetRetriedRejectionsOfFinalSend(Mockito.argThat(send -> send.getCT_Send_ID() == reUpload.getSendId().getRepoId()));
+	}
+
+	/** The scheduler's own final send is not a manual send: it does not start the notifier key over (its retries are one send) */
+	@Test
+	public void scheduledFinalSend_doesNotStartTheRejectionNoticeOver()
+	{
+		schedule().orderNo("ORD-N");
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true)));
+
+		Mockito.verify(notifier, Mockito.never()).forgetRetriedRejectionsOfFinalSend(Mockito.any());
+	}
+
+	/** A file with the final sends of two runs, both with stops, was imported: the "final send imported" notice names each run */
+	@Test
+	public void successOfAFileWithTwoFinalRuns_theImportedNoticeNamesEachRun()
+	{
+		schedule().orderNo("ORD-N");
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true), due(MON, TUE, CTTourType.DAY, true)));
+
+		new CTSendSuccessListener(new CTSendLookup(new CTSendRepository()), uploadResults)
+				.onInvocationSuccess(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		Mockito.verify(notifier, Mockito.times(2)).notifyFinalImported(Mockito.any());
+		sendsInIdOrder().forEach(send -> Mockito.verify(notifier).notifyFinalImported(Mockito.argThat(noticed -> noticed.getCT_Send_ID() == send.getCT_Send_ID())));
+	}
+
+	/** The late "imported" answer of a file with two runs, both with stops, names each run */
+	@Test
+	public void lateSuccessOfAFileWithTwoRuns_theLateAnswerNoticeNamesEachRun()
+	{
+		schedule().orderNo("ORD-N");
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true), due(MON, TUE, CTTourType.DAY, false)));
+		final List<I_CT_Send> sends = sendsInIdOrder();
+		sends.forEach(send -> {
+			send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_U);
+			saveRecord(send);
+		});
+
+		new CTSendSuccessListener(new CTSendLookup(new CTSendRepository()), uploadResults)
+				.onInvocationSuccess(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		Mockito.verify(notifier, Mockito.times(2)).notifyUploadLateAnswer(Mockito.any(), Mockito.eq(CTLateAnswer.IMPORTED), Mockito.any());
+		sends.forEach(send -> Mockito.verify(notifier).notifyUploadLateAnswer(
+				Mockito.argThat(noticed -> noticed.getCT_Send_ID() == send.getCT_Send_ID()), Mockito.eq(CTLateAnswer.IMPORTED), Mockito.any()));
 	}
 
 	@Test
@@ -1404,7 +1500,7 @@ public class CTSendServiceTest
 	}
 
 	@Test
-	public void errorCallback_appliesToEverySendOfTheFile_oneNotice()
+	public void errorCallback_appliesToEverySendOfTheFile_oneNoticePerRun()
 	{
 		schedule().orderNo("ORD-N");
 		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
@@ -1416,7 +1512,64 @@ public class CTSendServiceTest
 
 		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().list(I_CT_Send.class))
 				.extracting(I_CT_Send::getCT_SendStatus).containsOnly(X_CT_Send.CT_SENDSTATUS_E);
-		Mockito.verify(notifier, Mockito.times(1)).notifyUploadFailed(Mockito.any());
+		// one notice per run of the file, each naming its own send
+		Mockito.verify(notifier, Mockito.times(2)).notifyUploadFailed(Mockito.any());
+		sendsInIdOrder().forEach(send -> Mockito.verify(notifier).notifyUploadFailed(Mockito.argThat(noticed -> noticed.getCT_Send_ID() == send.getCT_Send_ID())));
+	}
+
+	/**
+	 * One file carries the runs of both tour types; each outcome notice names the run(s) of the file. The rejected, retried, partly
+	 * imported and result-unknown notices are one per run, each naming its own send.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = { "REJECTED", "RETRIED", "PARTLY_IMPORTED", "UNKNOWN" })
+	public void errorCallbackOfATwoRunFile_eachOutcomeNoticeNamesEveryRun(final String outcome)
+	{
+		schedule().orderNo("ORD-N");
+		schedule().orderNo("ORD-T").locationTourType(X_CT_Send.CT_TOURTYPE_Day);
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true), due(MON, TUE, CTTourType.DAY, true)));
+		final List<I_CT_Send> sends = sendsInIdOrder();
+		assertThat(sends).as("precondition: two runs in one file").hasSize(2);
+
+		final HttpUploadFailure failure;
+		switch (outcome)
+		{
+			case "REJECTED":
+				failure = HttpUploadFailure.builder().kind(HttpUploadFailure.Kind.HTTP_STATUS).httpStatus(400).responseBody("{\"reason\":\"Invalid token\"}").build();
+				break;
+			case "RETRIED":
+				failure = HttpUploadFailure.builder().kind(HttpUploadFailure.Kind.HTTP_STATUS).httpStatus(503).responseBody("{\"reason\":\"Service unavailable\"}").build();
+				break;
+			case "PARTLY_IMPORTED":
+				failure = HttpUploadFailure.builder().kind(HttpUploadFailure.Kind.HTTP_STATUS).httpStatus(500)
+						.responseBody("{\"reason\":\"Import failed\",\"result\":[{\"order_key\":\"A_K1\",\"returncode\":1302,\"error\":\"Unknown ORDER_KEY\"}]}").build();
+				break;
+			default:
+				failure = HttpUploadFailure.builder().kind(HttpUploadFailure.Kind.TIMEOUT).build();
+		}
+		new CTSendErrorListener(new CTSendLookup(new CTSendRepository()), uploadResults)
+				.onInvocationError(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN,
+						ExternalSystemInvocationError.builder().message("upload failed").httpUploadFailure(failure).build());
+
+		for (final I_CT_Send send : sends)
+		{
+			final ArgumentMatcher<I_CT_Send> isThisSend = noticed -> noticed.getCT_Send_ID() == send.getCT_Send_ID();
+			switch (outcome)
+			{
+				case "REJECTED":
+					Mockito.verify(notifier).notifyUploadRejected(Mockito.argThat(isThisSend), Mockito.any());
+					break;
+				case "RETRIED":
+					Mockito.verify(notifier).notifyUploadRejectedRetried(Mockito.argThat(isThisSend), Mockito.any());
+					break;
+				case "PARTLY_IMPORTED":
+					Mockito.verify(notifier).notifyUploadPartlyImported(Mockito.argThat(isThisSend), Mockito.any());
+					break;
+				default:
+					Mockito.verify(notifier).notifyUploadResultUnknown(Mockito.argThat(isThisSend));
+			}
+		}
 	}
 
 	// ---------------------------------------------------------------- Connect-Transport limits

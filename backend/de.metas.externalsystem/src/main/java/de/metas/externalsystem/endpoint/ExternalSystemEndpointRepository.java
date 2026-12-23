@@ -106,6 +106,7 @@ public class ExternalSystemEndpointRepository
 	@NonNull
 	private static ExternalSystemEndpoint fromRecord(@NonNull final I_ExternalSystem_Endpoint endpointRecord)
 	{
+		final EndpointAuthType authType = EndpointAuthType.ofNullableCode(endpointRecord.getAuthType());
 		return ExternalSystemEndpoint.builder()
 				.id(ExternalSystemEndpointId.ofRepoId(endpointRecord.getExternalSystem_Endpoint_ID()))
 				.value(endpointRecord.getValue())
@@ -115,7 +116,7 @@ public class ExternalSystemEndpointRepository
 				.method(parseHttpMethod(endpointRecord.getOutboundHttpMethod()))
 				.contentType(parseMediaType(endpointRecord.getContentType()))
 				// HTTP authentication fields
-				.authType(EndpointAuthType.ofNullableCode(endpointRecord.getAuthType()))
+				.authType(authType)
 				.clientId(endpointRecord.getClientId())
 				.clientSecret(endpointRecord.getClientSecret())
 				.token(endpointRecord.getAuthToken())
@@ -143,9 +144,19 @@ public class ExternalSystemEndpointRepository
 				.oauthTokenUrl(endpointRecord.getOAuthTokenUrl())
 				.oauthScope(endpointRecord.getOAuthScope())
 				.isFileUpload(endpointRecord.isFileUpload())
-				// not set (0) and a non-positive value both mean: no timeout of its own
-				.formTokenReadTimeout(endpointRecord.getFormTokenReadTimeoutSec() > 0 ? Duration.ofSeconds(endpointRecord.getFormTokenReadTimeoutSec()) : null)
+				.formTokenReadTimeout(formTokenReadTimeoutOf(endpointRecord.getFormTokenReadTimeoutSec(), authType))
 				.build();
+	}
+
+	/** Not set (0) and a non-positive value both mean: no timeout of its own; a {@code FormToken} endpoint then waits the default */
+	@Nullable
+	private static Duration formTokenReadTimeoutOf(final int formTokenReadTimeoutSec, @Nullable final EndpointAuthType authType)
+	{
+		if (formTokenReadTimeoutSec > 0)
+		{
+			return Duration.ofSeconds(formTokenReadTimeoutSec);
+		}
+		return authType == EndpointAuthType.FormToken ? ExternalSystemEndpoint.DEFAULT_FORM_TOKEN_READ_TIMEOUT : null;
 	}
 
 	@Nullable

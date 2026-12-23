@@ -135,6 +135,8 @@ public class CTReUploadTest
 
 		// only the positive "final send imported" notice: nothing about picking
 		Mockito.verify(notifier).notifyFinalImported(ArgumentMatchers.any());
+		// the final send went through: its retried rejections are forgotten (no notice)
+		Mockito.verify(notifier).forgetRetriedRejectionsOfFinalSend(ArgumentMatchers.any());
 		Mockito.verifyNoMoreInteractions(notifier);
 		refresh(tourInstance);
 		assertThat(tourInstance.getCT_FinalSentAt()).isEqualTo(Timestamp.from(NOW));
@@ -159,6 +161,8 @@ public class CTReUploadTest
 
 		// each file that was imported notifies "final send imported"; nothing about picking
 		Mockito.verify(notifier, Mockito.times(2)).notifyFinalImported(ArgumentMatchers.any());
+		// each final send that went through forgets its retried rejections (no notice)
+		Mockito.verify(notifier, Mockito.times(2)).forgetRetriedRejectionsOfFinalSend(ArgumentMatchers.any());
 		Mockito.verifyNoMoreInteractions(notifier);
 		refresh(tourInstance);
 		refresh(planning);

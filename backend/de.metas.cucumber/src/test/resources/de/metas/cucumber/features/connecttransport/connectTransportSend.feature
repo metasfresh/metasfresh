@@ -1152,7 +1152,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | CT_Send_ID | CT_SendStatus | ErrorMsg                |
       | finalN     | E             | SFTP connection refused |
       | finalT     | E             | SFTP connection refused |
-    And CT: 1 notification contains "failed: SFTP connection refused"
+    # one notice per run of the file: the final send of each run failed and is retried
+    And CT: 2 notifications contain "failed: SFTP connection refused"
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
       | schedule_order1       | N                    |
@@ -1196,6 +1197,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | CT_Send_ID | CT_SendStatus |
       | finalN     | S             |
       | finalT     | S             |
+    # only the run with stops had anything in the file: the empty day run gets no "imported partly" notice
     And CT: 1 notification contains "was imported partly, failed: 20261123-N-1-D-0-55500 (1302): Unknown ORDER_KEY"
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
@@ -1207,7 +1209,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
   Scenario: Final upload without any answer: after the read timeout the result is unknown (U), the run is locked, no retry, the dispatcher is notified
   _Given an order whose final upload got no answer
   _When the scheduler ticks 17 minutes after the upload (read timeout 900 s plus a margin of 60 s)
-  _Then the sends are U, the order is locked, no retry send is created, and one notice says the result is unknown
+  _Then the sends are U, the order is locked, no retry send is created, and one notice per run says the result is unknown
     Given metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
       | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
@@ -1234,7 +1236,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | CT_Send_ID | CT_SendStatus |
       | finalN     | U             |
       | finalT     | U             |
-    And CT: 1 notification contains "result unknown"
+    # one notice per run of the file: the final send of each run is result unknown
+    And CT: 2 notifications contain "result unknown"
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
       | schedule_order1       | Y           |
@@ -1245,7 +1248,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
   Scenario: Final upload rejected for good (HTTP 400): status R, nothing is locked, the final send is not retried, the dispatcher is notified
   _Given an order whose final upload was answered with HTTP 400
   _When the retry slot 5 minutes later is reached
-  _Then the sends are R, the order is not locked, no retry send is created, and one notice names the reason
+  _Then the sends are R, the order is not locked, no retry send is created, and one notice per run names the reason
     Given metasfresh contains C_Orders:
       | Identifier | IsSOTrx | C_BPartner_ID.Identifier | DateOrdered | OPT.C_BPartner_Location_ID.Identifier | OPT.M_Warehouse_ID.Identifier |
       | order1     | true    | customer                 | 2026-11-20  | location                              | depot                         |
@@ -1269,7 +1272,8 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | CT_Send_ID | CT_SendStatus |
       | finalN     | R             |
       | finalT     | R             |
-    And CT: 1 notification contains "HTTP 400: Invalid token"
+    # one notice per run of the file: the final send of each run is rejected
+    And CT: 2 notifications contain "HTTP 400: Invalid token"
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
       | schedule_order1       | N           |

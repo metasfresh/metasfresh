@@ -44,7 +44,13 @@ public class HttpUploadFailedException extends RuntimeCamelException
 
 	public HttpUploadFailedException(@NonNull final JsonHttpUploadFailure failure, @Nullable final Throwable cause)
 	{
-		super(buildMessage(failure, cause), cause);
+		this(failure, buildMessage(failure, cause), cause);
+	}
+
+	/** @param message the readable message, when the caller knows the cause better than the failure's kind tells */
+	public HttpUploadFailedException(@NonNull final JsonHttpUploadFailure failure, @NonNull final String message, @Nullable final Throwable cause)
+	{
+		super(message, cause);
 		this.failure = failure;
 	}
 

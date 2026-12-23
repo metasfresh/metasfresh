@@ -34,19 +34,22 @@ import de.metas.common.util.StringUtils;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.camel.Exchange;
+import org.apache.camel.InvalidPayloadException;
 import org.apache.camel.RuntimeCamelException;
 import org.apache.camel.http.common.HttpMethods;
-import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
 import org.apache.hc.core5.http.ContentType;
+import org.apache.hc.core5.http.io.entity.ByteArrayEntity;
+import org.apache.hc.core5.http.io.entity.HttpEntityWrapper;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.Nullable;
-import java.net.ConnectException;
-import java.net.SocketTimeoutException;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.google.common.net.HttpHeaders.AUTHORIZATION;
 import static de.metas.camel.externalsystems.scriptedadapter.ScriptedAdapterConstants.ROUTE_MSG_FROM_MF_CONTEXT;
@@ -67,6 +70,9 @@ public class FormTokenUploadProcessor
 {
 	/** Set while the upload awaits its response, so that only a failure of exactly that call is classified as TIMEOUT / TRANSPORT. */
 	@VisibleForTesting static final String EXCHANGE_PROPERTY_UPLOAD_IN_FLIGHT = "formTokenUploadInFlight";
+
+	/** Holds an {@link AtomicBoolean} that the request entity sets once the whole request body was written to the connection. */
+	private static final String EXCHANGE_PROPERTY_UPLOAD_SENT = "formTokenUploadSent";
 
 	@VisibleForTesting static final String UPLOAD_FILENAME_PATTERN = "{table}_{recordid}_{timestamp}.csv";
 
@@ -104,7 +110,8 @@ public class FormTokenUploadProcessor
 		final String url = endpoint.getEndpointUrl();
 		final StringBuilder uri = new StringBuilder(url)
 				.append(url.contains("?") ? '&' : '?')
-				.append("throwExceptionOnFailure=false&bridgeEndpoint=true");
+				.append("throwExceptionOnFailure=false&bridgeEndpoint=true")
+				.append("&httpClientConfigurer=#class:").append(FormTokenHttpClientConfigurer.class.getName());
 		if (endpoint.getFormTokenReadTimeoutSec() != null)
 		{
 			uri.append("&responseTimeout=").append(TimeUnit.SECONDS.toMillis(endpoint.getFormTokenReadTimeoutSec()));
@@ -117,11 +124,19 @@ public class FormTokenUploadProcessor
 	}
 
 	/** Called right before the HTTP call, so that only that call is classified as TIMEOUT / TRANSPORT and not the preparation or any other step. */
-	public void markInFlight(@NonNull final Exchange exchange)
+	public void markInFlight(@NonNull final Exchange exchange) throws InvalidPayloadException
 	{
 		if (JsonEndpointAuthType.FormToken.equals(getMsgFromMfContext(exchange).getEndpointParameters().getAuthType()))
 		{
 			exchange.setProperty(EXCHANGE_PROPERTY_UPLOAD_IN_FLIGHT, Boolean.TRUE);
+
+			// the HTTP client writes this entity as it is: once it was written completely, a failure without response is no transport failure
+			final AtomicBoolean sent = new AtomicBoolean(false);
+			exchange.setProperty(EXCHANGE_PROPERTY_UPLOAD_SENT, sent);
+			exchange.getIn().setBody(new SentTrackingEntity(
+					exchange.getIn().getMandatoryBody(byte[].class),
+					ContentType.parse(exchange.getIn().getHeader(Exchange.CONTENT_TYPE, String.class)),
+					sent));
 		}
 	}
 
@@ -145,8 +160,12 @@ public class FormTokenUploadProcessor
 
 	/**
 	 * For the route's exception handler: an exception thrown while the upload was in flight (no response at all) becomes the failure of kind
-	 * {@code TIMEOUT} (the request was sent, no answer in time) or {@code TRANSPORT} (no connection / upload not completed), with the
-	 * original exception as its cause. Any other exception is left as it is.
+	 * {@code TIMEOUT} or {@code TRANSPORT}, with the original exception as its cause. Any other exception is left as it is.
+	 * <ul>
+	 * <li>{@code TIMEOUT} (result unknown, not resent): no answer within the read timeout, or the connection closed after the whole request was
+	 * sent. The receiver's import runs to its end in that case; its spec asks not to send the file again right away.</li>
+	 * <li>{@code TRANSPORT} (retried): no connection (also a TLS handshake that breaks off), or the upload was not completed.</li>
+	 * </ul>
 	 */
 	public void wrapFailure(@NonNull final Exchange exchange)
 	{
@@ -156,10 +175,30 @@ public class FormTokenUploadProcessor
 		}
 
 		final Exception caught = exchange.getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class);
-		final JsonHttpUploadFailure failure = caught != null && isReadTimeout(caught) ? JsonHttpUploadFailure.ofTimeout() : JsonHttpUploadFailure.ofTransport();
-		log.warn("FormToken upload failed without a response ({})", failure.getKind(), caught);
+		final AtomicBoolean sent = exchange.getProperty(EXCHANGE_PROPERTY_UPLOAD_SENT, AtomicBoolean.class);
+		final boolean isUploadSent = sent != null && sent.get();
+		final HttpUploadFailedException wrapped;
+		if (caught == null || HttpUploadFailureCauses.isConnectFailure(caught))
+		{
+			// nothing of the upload reached the receiver: retried
+			wrapped = new HttpUploadFailedException(JsonHttpUploadFailure.ofTransport(), caught);
+		}
+		else if (HttpUploadFailureCauses.isReadTimeout(caught))
+		{
+			wrapped = new HttpUploadFailedException(JsonHttpUploadFailure.ofTimeout(), caught);
+		}
+		else if (isUploadSent)
+		{
+			// the request was sent completely and the connection closed before its answer: the receiver may be importing it, so it is not resent
+			wrapped = new HttpUploadFailedException(JsonHttpUploadFailure.ofTimeout(), "The upload was sent completely, but got no response: " + caught.getMessage(), caught);
+		}
+		else
+		{
+			wrapped = new HttpUploadFailedException(JsonHttpUploadFailure.ofTransport(), caught);
+		}
+		log.warn("FormToken upload failed without a response ({})", wrapped.getFailure().getKind(), caught);
 
-		exchange.setProperty(Exchange.EXCEPTION_CAUGHT, new HttpUploadFailedException(failure, caught));
+		exchange.setProperty(Exchange.EXCEPTION_CAUGHT, wrapped);
 	}
 
 	/** @return {@code true} if the upload was in flight; it is not in flight anymore afterwards */
@@ -168,24 +207,24 @@ public class FormTokenUploadProcessor
 		return Boolean.TRUE.equals(exchange.removeProperty(EXCHANGE_PROPERTY_UPLOAD_IN_FLIGHT));
 	}
 
-	/**
-	 * A read timeout: the request went out, the answer did not come. A {@link ConnectTimeoutException} <b>is</b> a {@link SocketTimeoutException}
-	 * (httpclient5), so it must be checked first: a connect timeout is a transport failure (retried), not a timeout (result unknown).
-	 */
-	private static boolean isReadTimeout(@NonNull final Throwable throwable)
+	/** The request body; it records whether it was written completely into the connection (after the request head). There is one attempt only, see {@link FormTokenHttpClientConfigurer} */
+	private static final class SentTrackingEntity extends HttpEntityWrapper
 	{
-		for (Throwable t = throwable; t != null; t = t.getCause() == t ? null : t.getCause())
+		private final AtomicBoolean sent;
+
+		private SentTrackingEntity(@NonNull final byte[] body, @NonNull final ContentType contentType, @NonNull final AtomicBoolean sent)
 		{
-			if (t instanceof ConnectException || t instanceof ConnectTimeoutException)
-			{
-				return false;
-			}
-			if (t instanceof SocketTimeoutException)
-			{
-				return true;
-			}
+			super(new ByteArrayEntity(body, contentType));
+			this.sent = sent;
 		}
-		return false;
+
+		@Override
+		public void writeTo(final OutputStream outStream) throws IOException
+		{
+			super.writeTo(outStream);
+			outStream.flush();
+			sent.set(true);
+		}
 	}
 
 	@NonNull

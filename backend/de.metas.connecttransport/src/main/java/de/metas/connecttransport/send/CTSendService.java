@@ -295,7 +295,14 @@ public class CTSendService
 		}
 		if (!result.isSuperseded())
 		{
-			exportFile(Check.assumeNotNull(result.getSendId(), "a not superseded send has an id: {}", result));
+			final CTSendId sendId = Check.assumeNotNull(result.getSendId(), "a not superseded send has an id: {}", result);
+			if (dueSend.isFinal())
+			{
+				// "send final now" and the re-upload are sends of their own: a rejection they get is told even if an earlier final send of the
+				// run was rejected with the same HTTP status
+				notifier.forgetRetriedRejectionsOfFinalSend(sendRepository.getById(sendId));
+			}
+			exportFile(sendId);
 		}
 		return result;
 	}
