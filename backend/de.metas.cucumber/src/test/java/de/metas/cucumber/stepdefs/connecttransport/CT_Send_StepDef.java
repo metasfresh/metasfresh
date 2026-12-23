@@ -532,7 +532,7 @@ public class CT_Send_StepDef
 	 * }</pre>
 	 */
 	@When("^the CT upload of send \"([^\"]*)\" is reported failed with \"([^\"]*)\"$")
-	public void uploadReportedFailed(@NonNull final String sendIdentifier, @NonNull final String message)
+	public void uploadReportedFailed(@NonNull final String sendIdentifier, @NonNull final String message) throws IOException
 	{
 		postErrorCallback(sendIdentifier, JsonErrorItem.builder()
 				.message(message)
@@ -540,7 +540,7 @@ public class CT_Send_StepDef
 				.build());
 	}
 
-	private void postErrorCallback(@NonNull final String sendIdentifier, @NonNull final JsonErrorItem errorItem)
+	private void postErrorCallback(@NonNull final String sendIdentifier, @NonNull final JsonErrorItem errorItem) throws IOException
 	{
 		final JsonError jsonError = JsonError.ofSingleItem(errorItem);
 		final String payload;
@@ -576,7 +576,7 @@ public class CT_Send_StepDef
 	 * }</pre>
 	 */
 	@When("^the CT upload of send \"([^\"]*)\" is answered with HTTP (\\d+) and the body:$")
-	public void uploadAnsweredWithHttpError(@NonNull final String sendIdentifier, final int httpCode, @NonNull final String responseBody)
+	public void uploadAnsweredWithHttpError(@NonNull final String sendIdentifier, final int httpCode, @NonNull final String responseBody) throws IOException
 	{
 		postErrorCallback(sendIdentifier, JsonHttpUploadFailure.ofHttpStatus(httpCode, responseBody)
 				.toErrorItem()
