@@ -70,18 +70,18 @@ public class CTNotifier
 	public static final AdMessageKey MSG_FetchFailed = AdMessageKey.of("de.metas.connecttransport.FetchFailed");
 	public static final AdMessageKey MSG_ShipperWithoutOrderCutOffTime = AdMessageKey.of("de.metas.connecttransport.ShipperWithoutOrderCutOffTime");
 
-	/**
-	 * A failure that repeats by itself (a connect / auth failure at every poll, a retried rejection at every tick) notifies at most once per key
-	 * (endpoint; run and HTTP status) in this window.
-	 */
-	static final Duration REPEATED_FAILURE_NOTIFICATION_WINDOW = Duration.ofMinutes(60);
+	/** A connect / auth failure repeats at every poll, so it notifies at most once per endpoint in this window. */
+	static final Duration FETCH_FAILED_NOTIFICATION_WINDOW = Duration.ofMinutes(60);
 
 	private final IErrorManager errorManager = Services.get(IErrorManager.class);
 	private final INotificationBL notificationBL = Services.get(INotificationBL.class);
 	private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 
-	/** Per key of a repeated failure: when its last notification was sent. Per JVM, in memory (accepted limit: restart resets it). */
+	/**
+	 * Per key of a failure that repeats by itself (a connect / auth failure at every poll, a retried rejection at every tick): when its last
+	 * notification was sent. Per JVM, in memory (accepted limit: a restart resets it, at most one extra notification).
+	 */
 	private final Map<String, Instant> lastRepeatedFailureNotificationByKey = new ConcurrentHashMap<>();
 
 	/** Run and slot of the refused runs already reported. Per JVM, in memory (accepted limit: a restart can report a slot once more). */
@@ -104,14 +104,14 @@ public class CTNotifier
 	}
 
 	/**
-	 * Like {@link #notifyUploadRejected}, for a rejection that is retried ({@link CTUploadOutcome.Kind#REJECTED_RETRY}): it repeats at every tick, so the dispatcher is told at
-	 * most once per run and HTTP status in {@link #REPEATED_FAILURE_NOTIFICATION_WINDOW}; the {@code AD_Issue} is written every time.
+	 * Like {@link #notifyUploadRejected}, for a rejection that is retried ({@link CTUploadOutcome.Kind#REJECTED_RETRY}): it repeats at every tick, so the dispatcher is told
+	 * once per run and HTTP status, not again while it persists; the {@code AD_Issue} is written every time.
 	 */
 	public void notifyUploadRejectedRetried(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
 		final String reason = outcome.describeRejection();
 		final String text = "Connect-Transport rejected send " + send.getDocumentNo() + ": " + reason;
-		if (isRepeatedFailureNotificationDue("rejected " + CTRun.ofSend(send).describe() + " HTTP " + outcome.getHttpCode()))
+		if (isRepeatedFailureNotificationDue("rejected " + CTRun.ofSend(send).describe() + " HTTP " + outcome.getHttpCode(), null))
 		{
 			report(text, userNotice(MSG_UploadRejected, send.getDocumentNo(), reason).withTarget(targetOf(send)));
 		}
@@ -284,7 +284,7 @@ public class CTNotifier
 		final String fileOrDash = file != null ? file : "-";
 		final String text = "Connect-Transport file fetch / import failed: " + endpointName + " " + fileOrDash + ": " + errorText;
 
-		if (file != null || isRepeatedFailureNotificationDue("fetch " + endpointName))
+		if (file != null || isRepeatedFailureNotificationDue("fetch " + endpointName, FETCH_FAILED_NOTIFICATION_WINDOW))
 		{
 			report(text, MSG_FetchFailed, endpointName, fileOrDash, errorText);
 		}
@@ -296,13 +296,16 @@ public class CTNotifier
 
 	// ------------------------------------------------------------------
 
-	/** @return {@code true} (and starts a new window) if the failure of the given key was not notified within the window */
-	private boolean isRepeatedFailureNotificationDue(@NonNull final String key)
+	/**
+	 * @param window after this time since its last notification the failure notifies again; {@code null}: it notifies once only
+	 * @return {@code true} (and records the notification) if the failure of the given key is to be notified now
+	 */
+	private boolean isRepeatedFailureNotificationDue(@NonNull final String key, @Nullable final Duration window)
 	{
 		final Instant now = SystemTime.asInstant();
 		final boolean[] due = { false };
 		lastRepeatedFailureNotificationByKey.compute(key, (k, last) -> {
-			if (last == null || !now.isBefore(last.plus(REPEATED_FAILURE_NOTIFICATION_WINDOW)))
+			if (last == null || (window != null && !now.isBefore(last.plus(window))))
 			{
 				due[0] = true;
 				return now;

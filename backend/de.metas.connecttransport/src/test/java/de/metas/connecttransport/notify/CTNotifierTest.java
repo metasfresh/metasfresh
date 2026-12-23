@@ -210,10 +210,11 @@ public class CTNotifierTest
 
 	/**
 	 * A rejection that is retried (5xx, 408, 429) repeats at every tick, each time with a new send: the dispatcher hears of it once per run and
-	 * HTTP status in the notification window (the answer body, e.g. an error page with a request id, does not matter); an AD_Issue every time.
+	 * HTTP status, and never again while it persists, however long that takes (the answer body, e.g. an error page with a request id, does not
+	 * matter); an AD_Issue every time.
 	 */
 	@Test
-	public void notifyUploadRejectedRetried_oncePerRunAndHttpStatusInTheWindow()
+	public void notifyUploadRejectedRetried_oncePerRunAndHttpStatus()
 	{
 		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-2001"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 1\"}")));
 		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T10:05:00+01:00"));
@@ -225,9 +226,16 @@ public class CTNotifierTest
 		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-2003"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
 		assertThat(sentNotifications()).as("another HTTP status is another failure").hasSize(4);
 
-		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T11:01:00+01:00"));
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T13:00:00+01:00"));
 		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-2004"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 3\"}")));
-		assertThat(sentNotifications()).as("after the window").hasSize(6);
+		assertThat(issueCount()).isEqualTo(4);
+		assertThat(sentNotifications()).as("the same failure hours later: no new notice").hasSize(4);
+
+		final I_CT_Send sendOfAnotherRun = sendWithDocumentNo("CT-2005");
+		sendOfAnotherRun.setCT_RunDate(Timestamp.valueOf("2026-12-08 00:00:00"));
+		InterfaceWrapperHelper.saveRecord(sendOfAnotherRun);
+		notifier.notifyUploadRejectedRetried(sendOfAnotherRun, CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 4\"}")));
+		assertThat(sentNotifications()).as("the same status for another run is another failure").hasSize(6);
 		assertThat(sentNotifications().get(0).getContentADMessage()).isEqualTo(CTNotifier.MSG_UploadRejected);
 	}
 
