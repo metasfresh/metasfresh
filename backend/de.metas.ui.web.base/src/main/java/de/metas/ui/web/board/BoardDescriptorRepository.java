@@ -35,6 +35,7 @@ import org.compiere.model.I_AD_User;
 import org.compiere.util.DB;
 import org.compiere.util.DisplayType;
 import org.compiere.util.Env;
+import org.compiere.util.Evaluatee;
 import org.compiere.util.Evaluatees;
 import org.slf4j.Logger;
 import org.springframework.stereotype.Repository;
@@ -56,6 +57,10 @@ import de.metas.i18n.ITranslatableString;
 import de.metas.i18n.TranslatableStrings;
 import de.metas.logging.LogManager;
 import de.metas.money.CurrencyId;
+import de.metas.security.IUserRolePermissions;
+import de.metas.security.UserRolePermissionsKey;
+import de.metas.security.impl.AccessSqlStringExpression;
+import de.metas.security.permissions.Access;
 import de.metas.ui.web.base.model.I_WEBUI_Board;
 import de.metas.ui.web.base.model.I_WEBUI_Board_CardField;
 import de.metas.ui.web.base.model.I_WEBUI_Board_Lane;
@@ -126,6 +131,7 @@ public class BoardDescriptorRepository
 	private final WebsocketSender websocketSender;
 	private final CurrencyRepository currenciesRepo;
 	private final LookupDescriptorProviders lookupDescriptorProviders;
+	private final ITrxManager trxManager = Services.get(ITrxManager.class);
 
 	private final CCache<Integer, BoardDescriptor> boardDescriptors = CCache.<Integer, BoardDescriptor> builder()
 			.cacheName(I_WEBUI_Board.Table_Name + "#BoardDescriptor")
@@ -342,32 +348,33 @@ public class BoardDescriptorRepository
 				.build();
 	}
 
-	public List<BoardCard> getCards(final int boardId)
+	/** @return the cards of the board whose records the given role may read */
+	public List<BoardCard> getCards(final int boardId, @NonNull final UserRolePermissionsKey permissionsKey)
 	{
 		final Set<Integer> onlyCardIds = ImmutableSet.of();
-		return retrieveCards(boardId, onlyCardIds);
+		return retrieveCards(boardId, onlyCardIds, permissionsKey);
 	}
 
-	public BoardCard getCard(final int boardId, final int cardId)
+	public BoardCard getCard(final int boardId, final int cardId, @NonNull final UserRolePermissionsKey permissionsKey)
 	{
 		Preconditions.checkArgument(cardId >= 0, "cardId >= 0"); // zero is OK because we might have recordId=0
 		final Set<Integer> onlyCardIds = ImmutableSet.of(cardId);
 
-		return CollectionUtils.singleElement(retrieveCards(boardId, onlyCardIds));
+		return CollectionUtils.singleElement(retrieveCards(boardId, onlyCardIds, permissionsKey));
 	}
 
-	public List<BoardCard> getCards(final int boardId, final Collection<Integer> cardIds)
+	public List<BoardCard> getCards(final int boardId, final Collection<Integer> cardIds, @NonNull final UserRolePermissionsKey permissionsKey)
 	{
 		Preconditions.checkArgument(!cardIds.isEmpty(), "cardIds shall not be empty");
-		return retrieveCards(boardId, cardIds);
+		return retrieveCards(boardId, cardIds, permissionsKey);
 	}
 
-	private int getLaneIdForCardId(final int boardId, final int cardId)
+	private int getLaneIdForCardId(final int boardId, final int cardId, @NonNull final UserRolePermissionsKey permissionsKey)
 	{
-		return getCard(boardId, cardId).getLaneId();
+		return getCard(boardId, cardId, permissionsKey).getLaneId();
 	}
 
-	private List<BoardCard> retrieveCards(final int boardId, final Collection<Integer> onlyCardIds)
+	private List<BoardCard> retrieveCards(final int boardId, final Collection<Integer> onlyCardIds, @NonNull final UserRolePermissionsKey permissionsKey)
 	{
 		final BoardDescriptor boardDescriptor = getBoardDescriptor(boardId);
 
@@ -410,7 +417,7 @@ public class BoardDescriptorRepository
 			}
 		}
 
-		final String sql = sqlExpr.build().evaluate(Evaluatees.empty(), OnVariableNotFound.Fail);
+		final String sql = evaluateSql(sqlExpr.build(), permissionsKey);
 
 		return retrieveCardsFromSql(sql, sqlParams, boardDescriptor);
 	}
@@ -425,7 +432,7 @@ public class BoardDescriptorRepository
 				.listDistinct(I_WEBUI_Board_RecordAssignment.COLUMNNAME_Record_ID, Integer.class);
 	}
 
-	public List<BoardCard> retrieveCardCandidates(final int boardId, final List<Integer> cardIds)
+	public List<BoardCard> retrieveCardCandidates(final int boardId, final List<Integer> cardIds, @NonNull final UserRolePermissionsKey permissionsKey)
 	{
 		if (cardIds.isEmpty())
 		{
@@ -467,7 +474,7 @@ public class BoardDescriptorRepository
 					.append("\n " + DB.buildSqlList(keyColumnNameFQ, cardIds, sqlParams));
 		}
 
-		final String sql = sqlExpr.build().evaluate(Evaluatees.empty(), OnVariableNotFound.Fail);
+		final String sql = evaluateSql(sqlExpr.build(), permissionsKey);
 
 		return retrieveCardsFromSql(sql, sqlParams, boardDescriptor);
 	}
@@ -503,14 +510,26 @@ public class BoardDescriptorRepository
 			sql.append("\n, ").appendAllJoining("\n, ", sqlSelectDisplayNamesList); // DisplayName fields
 		}
 
-		sql.append("\n FROM (")
+		final IStringExpression sqlInnerExpr = IStringExpression.composer()
 				.append("\n   SELECT ")
 				.append("\n   ").append(Joiner.on("\n   , ").join(sqlSelectValuesList))
 				.append("\n FROM ").append(tableName)
 				.append("\n WHERE IsActive='Y'")
+				.wrap(AccessSqlStringExpression.wrapper(tableName, IUserRolePermissions.SQL_FULLYQUALIFIED, Access.READ)) // security
+				.build();
+
+		sql.append("\n FROM (")
+				.append(sqlInnerExpr)
 				.append("\n ) " + tableAlias); // FROM
 
 		return sql.build();
+	}
+
+	/** Evaluates a card query for the given role; without the role's key the access rules in the query cannot be resolved. */
+	private static String evaluateSql(final IStringExpression sql, @NonNull final UserRolePermissionsKey permissionsKey)
+	{
+		final Evaluatee evalCtx = Evaluatees.ofSingleton(AccessSqlStringExpression.PARAM_UserRolePermissionsKey.getName(), permissionsKey.toPermissionsKeyString());
+		return sql.evaluate(evalCtx, OnVariableNotFound.Fail);
 	}
 
 	private List<BoardCard> retrieveCardsFromSql(final String sql, final List<Object> sqlParams, final BoardDescriptor boardDescriptor)
@@ -765,7 +784,7 @@ public class BoardDescriptorRepository
 		return orderedCardIdsNew;
 	}
 
-	public BoardCard addCardForDocumentId(final int boardId, final int laneId, @NonNull final DocumentId documentId, final int position)
+	public BoardCard addCardForDocumentId(final int boardId, final int laneId, @NonNull final DocumentId documentId, final int position, @NonNull final UserRolePermissionsKey permissionsKey)
 	{
 		final BoardDescriptor board = getBoardDescriptor(boardId);
 		board.assertLaneIdExists(laneId);
@@ -774,7 +793,7 @@ public class BoardDescriptorRepository
 
 		final JSONBoardChangedEventsListBuilder eventsCollector = JSONBoardChangedEventsList.builder();
 
-		Services.get(ITrxManager.class).run(ITrx.TRXNAME_ThreadInherited, () -> {
+		final BoardCard card = trxManager.callInThreadInheritedTrx(() -> {
 			try
 			{
 				final I_WEBUI_Board_RecordAssignment assignment = InterfaceWrapperHelper.newInstance(I_WEBUI_Board_RecordAssignment.class);
@@ -795,22 +814,23 @@ public class BoardDescriptorRepository
 
 			final LaneCardsSequence orderedCardIds = changeCardsOrder(boardId, laneId, cardIds -> cardIds.addCardIdAtPosition(cardId, position));
 			eventsCollector.event(JSONBoardLaneChangedEvent.of(boardId, laneId, orderedCardIds.getCardIds()));
-		});
 
-		final BoardCard card = getCard(boardId, cardId);
+			// load the card within the transaction: if the query does not return the record, nothing stays stored
+			return getCard(boardId, cardId, permissionsKey);
+		});
 
 		sendEvents(board, eventsCollector.build());
 		return card;
 	}
 
-	public void removeCard(final int boardId, final int cardId)
+	public void removeCard(final int boardId, final int cardId, @NonNull final UserRolePermissionsKey permissionsKey)
 	{
 		final BoardDescriptor board = getBoardDescriptor(boardId);
 
 		final JSONBoardChangedEventsListBuilder eventsCollector = JSONBoardChangedEventsList.builder();
 
-		Services.get(ITrxManager.class).run(ITrx.TRXNAME_ThreadInherited, () -> {
-			final int laneId = getLaneIdForCardId(boardId, cardId);
+		trxManager.run(ITrx.TRXNAME_ThreadInherited, () -> {
+			final int laneId = getLaneIdForCardId(boardId, cardId, permissionsKey);
 
 			final int deletedCount = Services.get(IQueryBL.class)
 					.createQueryBuilder(I_WEBUI_Board_RecordAssignment.class)
@@ -829,15 +849,15 @@ public class BoardDescriptorRepository
 		sendEvents(board, eventsCollector.build());
 	}
 
-	public BoardCard changeCard(final int boardId, final int cardId, final BoardCardChangeRequest request)
+	public BoardCard changeCard(final int boardId, final int cardId, final BoardCardChangeRequest request, @NonNull final UserRolePermissionsKey permissionsKey)
 	{
 		final BoardDescriptor board = getBoardDescriptor(boardId);
 
 		final JSONBoardChangedEventsListBuilder eventsCollector = JSONBoardChangedEventsList.builder();
 
-		Services.get(ITrxManager.class)
+		trxManager
 				.run(ITrx.TRXNAME_ThreadInherited, () -> {
-					final int oldLaneId = getLaneIdForCardId(boardId, cardId);
+					final int oldLaneId = getLaneIdForCardId(boardId, cardId, permissionsKey);
 					int laneIdEffective = oldLaneId;
 
 					boolean positionChanged = false;
@@ -867,7 +887,7 @@ public class BoardDescriptorRepository
 					}
 				});
 
-		final BoardCard card = getCard(boardId, cardId);
+		final BoardCard card = getCard(boardId, cardId, permissionsKey);
 
 		sendEvents(board, eventsCollector.build());
 		return card;

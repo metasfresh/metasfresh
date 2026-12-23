@@ -143,7 +143,7 @@ public class BoardRestController
 		final String adLanguage = userSession.getAD_Language();
 		final BoardDescriptor boardDescriptor = boardsRepo.getBoardDescriptor(boardId);
 
-		final Multimap<Integer, JSONBoardCard> cardsByLaneId = boardsRepo.getCards(boardId)
+		final Multimap<Integer, JSONBoardCard> cardsByLaneId = boardsRepo.getCards(boardId, userSession.getUserRolePermissionsKey())
 				.stream()
 				.map(card -> JSONBoardCard.of(card, adLanguage))
 				.collect(GuavaCollectors.toImmutableListMultimap(JSONBoardCard::getLaneId));
@@ -171,7 +171,7 @@ public class BoardRestController
 		userSession.assertLoggedIn();
 
 		final int position = request.getPosition() != null ? request.getPosition() : Integer.MAX_VALUE;
-		final BoardCard card = boardsRepo.addCardForDocumentId(boardId, request.getLaneId(), request.getDocumentId(), position);
+		final BoardCard card = boardsRepo.addCardForDocumentId(boardId, request.getLaneId(), request.getDocumentId(), position, userSession.getUserRolePermissionsKey());
 		invalidateAllNewCardsViews(boardId);
 		return JSONBoardCard.of(card, userSession.getAD_Language());
 	}
@@ -181,7 +181,7 @@ public class BoardRestController
 	{
 		userSession.assertLoggedIn();
 
-		final BoardCard card = boardsRepo.getCard(boardId, cardId);
+		final BoardCard card = boardsRepo.getCard(boardId, cardId, userSession.getUserRolePermissionsKey());
 		return JSONBoardCard.of(card, userSession.getAD_Language());
 	}
 
@@ -193,7 +193,7 @@ public class BoardRestController
 		userSession.assertLoggedIn();
 
 		final Set<Integer> cardIds = DocumentIdsSelection.ofCommaSeparatedString(cardIdsListStr).toIntSet();
-		final List<BoardCard> cards = boardsRepo.getCards(boardId, cardIds);
+		final List<BoardCard> cards = boardsRepo.getCards(boardId, cardIds, userSession.getUserRolePermissionsKey());
 
 		final String adLanguage = userSession.getAD_Language();
 		return cards.stream()
@@ -206,7 +206,7 @@ public class BoardRestController
 	{
 		userSession.assertLoggedIn();
 
-		boardsRepo.removeCard(boardId, cardId);
+		boardsRepo.removeCard(boardId, cardId, userSession.getUserRolePermissionsKey());
 		invalidateAllNewCardsViews(boardId);
 	}
 
@@ -215,7 +215,7 @@ public class BoardRestController
 	{
 		userSession.assertLoggedIn();
 
-		final BoardCard card = boardsRepo.changeCard(boardId, cardId, createBoardCardChangeRequest(changes));
+		final BoardCard card = boardsRepo.changeCard(boardId, cardId, createBoardCardChangeRequest(changes), userSession.getUserRolePermissionsKey());
 		return JSONBoardCard.of(card, userSession.getAD_Language());
 	}
 
@@ -388,7 +388,7 @@ public class BoardRestController
 				.filter(cardIdFilter)
 				.collect(ImmutableList.toImmutableList());
 
-		final List<JSONBoardCard> jsonCards = boardsRepo.retrieveCardCandidates(boardId, cardIds)
+		final List<JSONBoardCard> jsonCards = boardsRepo.retrieveCardCandidates(boardId, cardIds, userSession.getUserRolePermissionsKey())
 				.stream()
 				.map(card -> JSONBoardCard.of(card, adLanguage))
 				.sorted(FixedOrderByKeyComparator.notMatchedAtTheEnd(cardIds, JSONBoardCard::getCardId))
