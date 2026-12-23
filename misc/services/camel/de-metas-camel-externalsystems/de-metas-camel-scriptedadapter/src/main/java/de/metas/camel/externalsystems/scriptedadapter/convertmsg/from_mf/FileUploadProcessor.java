@@ -142,7 +142,18 @@ public class FileUploadProcessor
 				.addBinaryBody(PART_NAME_FILE, fileBytes, fileMimeType, fileName)
 				.build();
 
-		// Serialise entity to bytes so Camel's HTTP component can send it
+		setMultipartBody(exchange, multipartEntity);
+
+		// Set the file-modified-date header (ISO-8601, current instant)
+		exchange.getIn().setHeader(HEADER_X_FILE_MODIFIED_DATE, Instant.now().toString());
+	}
+
+	/**
+	 * Serialises the given multipart entity to bytes (so Camel's HTTP component can send it) and makes it the request body, with its
+	 * {@code Content-Type} header (which includes the boundary).
+	 */
+	static void setMultipartBody(@NonNull final Exchange exchange, @NonNull final HttpEntity multipartEntity)
+	{
 		final byte[] multipartBytes;
 		try (final ByteArrayOutputStream baos = new ByteArrayOutputStream())
 		{
@@ -154,12 +165,8 @@ public class FileUploadProcessor
 			throw new RuntimeCamelException("Failed to serialise multipart entity", e);
 		}
 
-		// Override body + Content-Type header (includes boundary)
 		exchange.getIn().setBody(multipartBytes);
 		exchange.getIn().setHeader(Exchange.CONTENT_TYPE, multipartEntity.getContentType());
-
-		// Set the file-modified-date header (ISO-8601, current instant)
-		exchange.getIn().setHeader(HEADER_X_FILE_MODIFIED_DATE, Instant.now().toString());
 	}
 
 	private static boolean isFileUploadRequested(@NonNull final JsonExternalSystemEndpoint endpointParameters)

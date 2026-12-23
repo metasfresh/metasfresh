@@ -103,7 +103,7 @@ class OAuth2RouteTest extends CamelTestSupport
 						Mockito.anyString()))
 				.thenReturn("test-oauth2-bearer-token");
 
-		return new ScriptedAdapterConvertMsgFromMFRouteBuilder(oauthTokenManager, oauth2TokenManager, new SftpDeliveryProcessor());
+		return new ScriptedAdapterConvertMsgFromMFRouteBuilder(oauthTokenManager, oauth2TokenManager, new SftpDeliveryProcessor(), new FormTokenUploadProcessor());
 	}
 
 	/**

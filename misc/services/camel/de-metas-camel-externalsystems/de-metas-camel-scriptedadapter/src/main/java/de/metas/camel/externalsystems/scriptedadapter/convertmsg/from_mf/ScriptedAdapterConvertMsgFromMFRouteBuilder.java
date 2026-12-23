@@ -33,7 +33,6 @@ import de.metas.camel.externalsystems.common.JsonObjectMapperHolder;
 import de.metas.camel.externalsystems.common.ProcessorHelper;
 import de.metas.camel.externalsystems.scriptedadapter.JavaScriptExecutorService;
 import de.metas.camel.externalsystems.scriptedadapter.JavaScriptRepo;
-import de.metas.camel.externalsystems.scriptedadapter.filename.FilenamePatternResolver;
 import de.metas.camel.externalsystems.scriptedadapter.oauth.OAuthAccessToken;
 import de.metas.camel.externalsystems.scriptedadapter.oauth.OAuthAccessTokenRequest;
 import de.metas.camel.externalsystems.scriptedadapter.oauth.OAuthIdentity;
@@ -56,27 +55,16 @@ import org.apache.camel.LoggingLevel;
 import org.apache.camel.RuntimeCamelException;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.http.common.HttpMethods;
-import org.apache.hc.client5.http.ConnectTimeoutException;
-import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
-import org.apache.hc.core5.http.ContentType;
-import org.apache.hc.core5.http.HttpEntity;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.net.ConnectException;
 import java.net.MalformedURLException;
-import java.net.SocketTimeoutException;
 import java.net.URL;
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
 
 import static com.google.common.net.HttpHeaders.AUTHORIZATION;
 import static de.metas.camel.externalsystems.common.ExternalSystemCamelConstants.HEADER_ERROR_CONTEXT;
@@ -170,12 +158,6 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 	@VisibleForTesting
 	static final String EXCHANGE_PROPERTY_EXTERNAL_SYSTEM_RESPONSE = "externalSystemResponse";
 
-	/** Set while a {@code FormToken} upload awaits its response, so a failure of exactly that call can be turned into an outcome envelope. */
-	@VisibleForTesting
-	static final String EXCHANGE_PROPERTY_FORM_TOKEN_UPLOAD_IN_FLIGHT = "formTokenUploadInFlight";
-
-	private static final String DEFAULT_UPLOAD_FILENAME_PATTERN = "{table}_{recordid}_{timestamp}.csv";
-
 	private JavaScriptRepo javaScriptRepo;
 
 	@NonNull
@@ -186,6 +168,9 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 
 	@NonNull
 	private final SftpDeliveryProcessor sftpDeliveryProcessor;
+
+	@NonNull
+	private final FormTokenUploadProcessor formTokenUploadProcessor;
 
 	private final FileUploadProcessor fileUploadProcessor = new FileUploadProcessor();
 
@@ -203,7 +188,7 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 		//@formatter:off
 		errorHandler(defaultErrorHandler());
 		onException(Exception.class)
-				.process(this::wrapFormTokenUploadFailure)
+				.process(formTokenUploadProcessor::wrapFailure)
 				.to(direct(MF_ERROR_ROUTE_ID));
 
 		from(direct(ScriptedExportConversion_ConvertMsgFromMF_ROUTE_ID))
@@ -271,17 +256,17 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 								.when(header(HEADER_AUTH_TYPE).isEqualTo(JsonEndpointAuthType.Basic))
 									.process(this::prepareHttpRequestForBasicAuth)
 								.when(header(HEADER_AUTH_TYPE).isEqualTo(JsonEndpointAuthType.FormToken))
-									.process(this::prepareHttpRequestForFormToken)
+									.process(formTokenUploadProcessor::prepareRequest)
 								.otherwise()
 									.throwException(new RuntimeCamelException("Unsupported authentication type"))
 							.end()
 
 							// Make the rest-call and handle the case of a stale OAuth/OAuth2 token
 							.process(fileUploadProcessor::applyFileUploadBodyIfRequested)
-							.process(this::markFormTokenUploadInFlight)
+							.process(formTokenUploadProcessor::markInFlight)
 							.toD("${header." + Exchange.HTTP_URI + "}").id(ScriptedExportConversion_ConvertMsgFromMF_OUTBOUND_HTTP_EP_ID)
-							// a FormToken upload does not throw on a non-2xx response (the response body is part of the outcome): raise it here
-							.process(this::raiseFormTokenUploadFailureIfAny)
+							// a FormToken upload does not throw on a non-2xx response (the response body is part of the failure): raise it here
+							.process(formTokenUploadProcessor::raiseFailureIfAny)
 							.choice()
 								.when(simple("${header.CamelHttpResponseCode} == 401 && ${header." + HEADER_AUTH_TYPE + "} == 'OAuth'"))
 									.log(LoggingLevel.WARN, "Received 401, refreshing OAuth token and retrying once...")
@@ -769,147 +754,6 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 		exchange.getIn().setHeader(Exchange.CONTENT_TYPE, resolveContentType(endpointParameters));
 		exchange.getIn().setHeader(Exchange.HTTP_METHOD, HttpMethods.valueOf(endpointParameters.getMethod()));
 		exchange.getIn().setBody(msgFromMfContext.getScriptReturnValue());
-	}
-
-	/**
-	 * A {@code FormToken} upload: {@code multipart/form-data} with the form field {@code token} (never a header) and the
-	 * file field {@code upload}. The call does not throw on a non-2xx response ({@code throwExceptionOnFailure=false}),
-	 * {@link #raiseFormTokenUploadFailureIfAny} turns it into the outcome envelope; {@code bridgeEndpoint} keeps the
-	 * request on the endpoint URL (incl. its own query such as {@code output=json}), so the Camel options are not sent.
-	 * <p>
-	 * Single-request path only: the fan-out sub-route does not support this authentication type (one upload is one file).
-	 */
-	private void prepareHttpRequestForFormToken(@NonNull final Exchange exchange)
-	{
-		final MsgFromMfContext msgFromMfContext = getMsgFromMfContext(exchange);
-
-		final JsonExternalSystemEndpoint endpointParameters = msgFromMfContext.getEndpointParameters();
-		Check.assumeEquals(endpointParameters.getAuthType(), JsonEndpointAuthType.FormToken);
-		Check.assumeNotEmpty(endpointParameters.getEndpointUrl(), "endpointUrl must not be empty for FormToken auth");
-		Check.assumeNotEmpty(endpointParameters.getToken(), "token must not be empty for FormToken auth");
-		if (Boolean.TRUE.equals(endpointParameters.getIsFileUpload()))
-		{
-			// the multipart body of the FormToken upload is built here; the generic file-upload body (JSON document + base64 file) would replace it
-			throw new RuntimeCamelException("IsFileUpload cannot be combined with authentication type FormToken: the FormToken upload builds its own multipart body. Clear IsFileUpload on the endpoint");
-		}
-
-		// SftpCharset / SftpFilenamePattern are SFTP-only columns in the window, so an endpoint saved there has neither: the production
-		// upload is UTF-8 under the default file name. They are honoured when a JSON endpoint carries them anyway (e.g. a migration).
-		final Charset charset = Check.isBlank(endpointParameters.getSftpCharset())
-				? StandardCharsets.UTF_8
-				: Charset.forName(endpointParameters.getSftpCharset().trim());
-
-		final HttpEntity multipartEntity = MultipartEntityBuilder.create()
-				.addTextBody("token", endpointParameters.getToken(), ContentType.TEXT_PLAIN)
-				.addBinaryBody("upload",
-						Objects.requireNonNull(msgFromMfContext.getScriptReturnValue(), "scriptReturnValue").getBytes(charset),
-						ContentType.create("text/plain"),
-						buildUploadFileName(msgFromMfContext, endpointParameters))
-				.build();
-
-		final ByteArrayOutputStream body = new ByteArrayOutputStream();
-		try
-		{
-			multipartEntity.writeTo(body);
-		}
-		catch (final IOException e)
-		{
-			throw new RuntimeCamelException("Failed to serialise the multipart upload", e);
-		}
-
-		final String url = endpointParameters.getEndpointUrl();
-		final StringBuilder uri = new StringBuilder(url)
-				.append(url.contains("?") ? '&' : '?')
-				.append("throwExceptionOnFailure=false&bridgeEndpoint=true");
-		if (endpointParameters.getHttpReadTimeoutSec() != null)
-		{
-			uri.append("&responseTimeout=").append(TimeUnit.SECONDS.toMillis(endpointParameters.getHttpReadTimeoutSec()));
-		}
-
-		exchange.getIn().removeHeaders("CamelHttp*");
-		exchange.getIn().removeHeader(AUTHORIZATION);
-		exchange.getIn().setHeader(Exchange.HTTP_URI, uri.toString());
-		exchange.getIn().setHeader(Exchange.CONTENT_TYPE, multipartEntity.getContentType());
-		exchange.getIn().setHeader(Exchange.HTTP_METHOD, HttpMethods.valueOf(endpointParameters.getMethod()));
-		exchange.getIn().setBody(body.toByteArray());
-	}
-
-	/** Right before the HTTP call, so that only that call is classified as TIMEOUT / TRANSPORT and not the preparation or any other step. */
-	private void markFormTokenUploadInFlight(@NonNull final Exchange exchange)
-	{
-		if (JsonEndpointAuthType.FormToken.equals(getMsgFromMfContext(exchange).getEndpointParameters().getAuthType()))
-		{
-			exchange.setProperty(EXCHANGE_PROPERTY_FORM_TOKEN_UPLOAD_IN_FLIGHT, Boolean.TRUE);
-		}
-	}
-
-	@NonNull
-	private static String buildUploadFileName(@NonNull final MsgFromMfContext context, @NonNull final JsonExternalSystemEndpoint endpoint)
-	{
-		final Map<String, String> variables = SftpDeliveryProcessor.buildFilenameVariables(context, null);
-
-		final String pattern = Check.isBlank(endpoint.getSftpFilenamePattern()) ? DEFAULT_UPLOAD_FILENAME_PATTERN : endpoint.getSftpFilenamePattern();
-		return FilenamePatternResolver.resolve(pattern, variables);
-	}
-
-	/** @return {@code true} if a {@code FormToken} upload was in flight; it is not in flight anymore afterwards */
-	private static boolean takeFormTokenUploadInFlight(@NonNull final Exchange exchange)
-	{
-		return Boolean.TRUE.equals(exchange.removeProperty(EXCHANGE_PROPERTY_FORM_TOKEN_UPLOAD_IN_FLIGHT));
-	}
-
-	/** Called right after the upload's HTTP call: a response that is not 2xx becomes the {@code HTTP} outcome envelope. */
-	private void raiseFormTokenUploadFailureIfAny(@NonNull final Exchange exchange)
-	{
-		if (!takeFormTokenUploadInFlight(exchange))
-		{
-			return;
-		}
-
-		final Integer responseCode = exchange.getIn().getHeader(Exchange.HTTP_RESPONSE_CODE, Integer.class);
-		if (responseCode != null && responseCode >= 200 && responseCode < 300)
-		{
-			return;
-		}
-		throw CTUploadEnvelope.exceptionOf(CTUploadEnvelope.ofHttp(
-				responseCode != null ? responseCode : 0,
-				exchange.getIn().getBody(String.class)));
-	}
-
-	/**
-	 * An exception thrown while a {@code FormToken} upload was in flight (no response at all) becomes the
-	 * {@code TIMEOUT} (the request was sent, no answer in time) or {@code TRANSPORT} (no connection / upload not completed)
-	 * outcome envelope. Any other exception is left as it is.
-	 */
-	private void wrapFormTokenUploadFailure(@NonNull final Exchange exchange)
-	{
-		if (!takeFormTokenUploadInFlight(exchange))
-		{
-			return;
-		}
-
-		final Exception caught = exchange.getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class);
-		final boolean isTimeout = caught != null && isReadTimeout(caught);
-		log.warn("FormToken upload failed without a response ({}): {}", isTimeout ? "TIMEOUT" : "TRANSPORT", caught == null ? null : caught.toString());
-
-		exchange.setProperty(Exchange.EXCEPTION_CAUGHT, CTUploadEnvelope.exceptionOf(isTimeout ? CTUploadEnvelope.ofTimeout() : CTUploadEnvelope.ofTransport()));
-	}
-
-	/** A read timeout (connect timeouts are no {@link SocketTimeoutException}): the request went out, the answer did not come. */
-	private static boolean isReadTimeout(@NonNull final Throwable throwable)
-	{
-		for (Throwable t = throwable; t != null; t = t.getCause() == t ? null : t.getCause())
-		{
-			if (t instanceof ConnectException || t instanceof ConnectTimeoutException)
-			{
-				return false;
-			}
-			if (t instanceof SocketTimeoutException)
-			{
-				return true;
-			}
-		}
-		return false;
 	}
 
 	private void forceRefreshOAuth2Token(@NonNull final Exchange exchange)
