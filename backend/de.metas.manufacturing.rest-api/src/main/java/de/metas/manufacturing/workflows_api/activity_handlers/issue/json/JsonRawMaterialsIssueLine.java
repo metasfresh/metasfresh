@@ -29,6 +29,7 @@ public class JsonRawMaterialsIssueLine
 	@Nullable JsonQtyToleranceSpec qtyToIssueTolerance;
 
 	@NonNull BigDecimal qtyIssued;
+	boolean isVariantGroupFulfilled;
 	int seqNo;
 	@NonNull List<JsonRawMaterialsIssueLineStep> steps;
 
@@ -47,14 +48,12 @@ public class JsonRawMaterialsIssueLine
 				.qtyToIssueMax(from.getQtyToIssueMax().map(qty -> qty.toBigDecimal()).orElse(null))
 				.qtyToIssueTolerance(JsonQtyToleranceSpec.ofNullable(from.getIssuingToleranceSpec()))
 				.qtyIssued(from.getQtyIssued().toBigDecimal())
+				.isVariantGroupFulfilled(from.isVariantGroupFulfilled())
 				.seqNo(from.getSeqNo())
 				.readOnly(!from.isAllowManualIssue())
 				.steps(from.getSteps()
 						.stream()
-						.map(step -> JsonRawMaterialsIssueLineStep.of(
-								step,
-								from.getRemainingQtyToIssueMaxInUOM(step.getQtyToIssue().getUomId()).toBigDecimal(),
-								jsonOpts))
+						.map(step -> JsonRawMaterialsIssueLineStep.of(step, from, jsonOpts))
 						.collect(ImmutableList.toImmutableList()));
 	}
 }

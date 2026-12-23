@@ -222,6 +222,8 @@ public class JsonCreateProductRequest
 		boolean percentage;
 		@Nullable X12DE355 uom;
 		@Nullable BOMComponentType componentType;
+		/** links a Variant line to its main line (Component or Packing) */
+		@Nullable String variantGroup;
 		@Nullable BOMComponentIssueMethod issueMethod;
 		@Nullable String pickingInstruction;
 		@Nullable BigDecimal issuingTolerancePerc;

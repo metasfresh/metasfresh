@@ -18,6 +18,7 @@ import de.metas.manufacturing.job.service.ManufacturingJobLoaderAndSaver;
 import de.metas.manufacturing.job.service.ManufacturingJobLoaderAndSaverSupportingServices;
 import de.metas.quantity.Quantity;
 import de.metas.user.UserId;
+import de.metas.util.Check;
 import lombok.Builder;
 import lombok.NonNull;
 import org.adempiere.ad.trx.api.ITrxManager;
@@ -105,7 +106,7 @@ public class IssueRawMaterialsCommand
 					.setParameter("job", job);
 		}
 
-		save();
+		saveActivityStatuses();
 	}
 
 	private RawMaterialsIssueStep issueToStep(final RawMaterialsIssueStep step)
@@ -230,9 +231,22 @@ public class IssueRawMaterialsCommand
 		return mobileUIManufacturingConfigRepository.getConfig(responsibleId, clientId);
 	}
 
-	private void save()
+	private void saveActivityStatuses()
 	{
-		newSaver().saveActivityStatuses(job);
+		final ManufacturingJobLoaderAndSaver loaderAndSaver = newSaver();
+		if (hasVariantGroups())
+		{
+			// the issue can also complete other lines, i.e. those which share their quantity with the issued line
+			job = loaderAndSaver.load(job.getPpOrderId());
+		}
+		loaderAndSaver.saveActivityStatuses(job);
+	}
+
+	private boolean hasVariantGroups()
+	{
+		return loadingAndSavingSupportServices.getOrderBOMLines(job.getPpOrderId())
+				.stream()
+				.anyMatch(bomLine -> !Check.isBlank(bomLine.getVariantGroup()));
 	}
 
 	@NonNull

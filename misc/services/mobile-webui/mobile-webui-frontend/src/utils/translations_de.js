@@ -144,6 +144,8 @@ const translations = {
     },
     manufacturing: {
       confirmEmptyHUPrompt: 'Die verbleibende Menge %(qty)s wird abgeschrieben und die HU geleert. Fortfahren?',
+      nothingLeftToIssue: 'Es ist nichts mehr zuzuteilen',
+      notAllowedByTolerance: 'Die Zuteilungstoleranz dieser Zeile lässt keine Menge zu',
     },
     picking: {
       PickingLine: 'Packzeile',

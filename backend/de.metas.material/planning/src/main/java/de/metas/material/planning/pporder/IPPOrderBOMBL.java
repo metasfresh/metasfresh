@@ -93,6 +93,14 @@ public interface IPPOrderBOMBL extends ISingletonService
 	Quantity getQtyToIssue(I_PP_Order_BOMLine orderBOMLine);
 
 	/**
+	 * Gets how much may be issued in total on the given line. That is the line's required quantity, except in a variant group
+	 * (a Component or Packing line and the Variant lines without quantity which may replace it): there, the lines share the quantity.
+	 *
+	 * @param orderBOMLines all BOM lines of the order
+	 */
+	BOMLineQtyToIssue getTotalQtyToIssue(I_PP_Order_BOMLine orderBOMLine, List<I_PP_Order_BOMLine> orderBOMLines);
+
+	/**
 	 * Gets qty which is required to issue (i.e. target quantity), without considering how much was issued until now.
 	 *
 	 * @return qty required to issue (positive value)
@@ -145,7 +153,8 @@ public interface IPPOrderBOMBL extends ISingletonService
 
 	void voidBOMLine(I_PP_Order_BOMLine line);
 
-	void validateBeforeClose(I_PP_Order_BOMLine line);
+	/** @param orderBOMLines all BOM lines of the order */
+	void validateBeforeClose(I_PP_Order_BOMLine line, List<I_PP_Order_BOMLine> orderBOMLines);
 
 	void close(I_PP_Order_BOMLine line);
 
