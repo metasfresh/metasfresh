@@ -9,8 +9,11 @@ import de.metas.security.RoleId;
 import de.metas.security.UserRolePermissionsKey;
 import de.metas.security.impl.AccessSqlStringExpression;
 import de.metas.security.permissions.Access;
+import de.metas.ui.web.base.model.I_WEBUI_Board_RecordAssignment;
 import de.metas.ui.web.exceptions.EntityNotFoundException;
 import de.metas.ui.web.view.descriptor.SqlAndParams;
+import de.metas.ui.web.window.datatypes.DocumentId;
+import de.metas.ui.web.window.datatypes.DocumentPath;
 import de.metas.ui.web.window.datatypes.WindowId;
 import de.metas.ui.web.window.descriptor.LookupDescriptorProvider;
 import de.metas.ui.web.window.descriptor.LookupDescriptorProviders;
@@ -23,6 +26,7 @@ import org.adempiere.ad.expression.api.IExpressionEvaluator.OnVariableNotFound;
 import org.adempiere.ad.expression.api.IStringExpression;
 import org.adempiere.ad.expression.exceptions.ExpressionEvaluationException;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.adempiere.test.AdempiereTestHelper;
 import org.compiere.util.Evaluatee;
@@ -159,6 +163,36 @@ class BoardDescriptorRepositoryAccessSqlTest
 		assertThatThrownBy(() -> repo.getCard(BOARD_ID, CARD_ID, PERMISSIONS_KEY))
 				.isInstanceOf(EntityNotFoundException.class) // answered with 404
 				.hasMessageContaining(String.valueOf(CARD_ID));
+	}
+
+	@Test
+	void changeCard_laneOfAnotherBoard_isRefusedBeforeAnythingIsReadOrWritten()
+	{
+		final int laneIdOfAnotherBoard = 540999;
+
+		final I_WEBUI_Board_RecordAssignment assignment = InterfaceWrapperHelper.newInstance(I_WEBUI_Board_RecordAssignment.class);
+		assignment.setWEBUI_Board_ID(BOARD_ID);
+		assignment.setWEBUI_Board_Lane_ID(LANE_ID);
+		assignment.setRecord_ID(CARD_ID);
+		assignment.setSeqNo(0);
+		InterfaceWrapperHelper.save(assignment);
+
+		final BoardDescriptorRepository repo = newRepositoryWithoutDatabase();
+		cardsFound = ImmutableList.of(BoardCard.builder()
+				.cardId(CARD_ID)
+				.laneId(LANE_ID)
+				.caption(TranslatableStrings.constant("card"))
+				.description(TranslatableStrings.constant("description"))
+				.documentPath(DocumentPath.rootDocumentPath(WindowId.of(143), DocumentId.of(CARD_ID)))
+				.build());
+
+		assertThatThrownBy(() -> repo.changeCard(BOARD_ID, CARD_ID, BoardCardChangeRequest.builder().newLaneId(laneIdOfAnotherBoard).build(), PERMISSIONS_KEY))
+				.isInstanceOf(AdempiereException.class)
+				.hasMessageContaining("Lane ID=" + laneIdOfAnotherBoard);
+
+		assertThat(executedSqls).isEmpty();
+		InterfaceWrapperHelper.refresh(assignment);
+		assertThat(assignment.getWEBUI_Board_Lane_ID()).as("lane of the card").isEqualTo(LANE_ID);
 	}
 
 	@Test

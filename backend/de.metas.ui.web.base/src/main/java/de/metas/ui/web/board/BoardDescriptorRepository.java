@@ -929,6 +929,10 @@ public class BoardDescriptorRepository
 	public BoardCard changeCard(final int boardId, final int cardId, final BoardCardChangeRequest request, @NonNull final UserRolePermissionsKey permissionsKey)
 	{
 		final BoardDescriptor board = getBoardDescriptor(boardId);
+		if (request.getNewLaneId() > 0)
+		{
+			board.assertLaneIdExists(request.getNewLaneId()); // a card can be moved only to a lane of its own board
+		}
 
 		final JSONBoardChangedEventsListBuilder eventsCollector = JSONBoardChangedEventsList.builder();
 
