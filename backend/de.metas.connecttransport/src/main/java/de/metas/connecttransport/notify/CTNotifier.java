@@ -96,7 +96,7 @@ public class CTNotifier
 				userNotice(MSG_UploadFailed, send.getDocumentNo(), send.getErrorMsg()));
 	}
 
-	/** The file was rejected (HTTP >= 400, nothing imported): {0} = send, {1} = the reason of Connect-Transport */
+	/** The file was rejected (an HTTP answer that is neither a success nor "Import failed", nothing imported): {0} = send, {1} = the reason of Connect-Transport */
 	public void notifyUploadRejected(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
 		final String reason = outcome.describeRejection();
