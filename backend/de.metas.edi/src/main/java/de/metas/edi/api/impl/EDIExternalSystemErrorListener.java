@@ -24,6 +24,7 @@ package de.metas.edi.api.impl;
 
 import de.metas.edi.api.EDIExportStatus;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
+import de.metas.externalsystem.ExternalSystemInvocationError;
 import de.metas.externalsystem.IExternalSystemInvocationErrorListener;
 import de.metas.logging.LogManager;
 import de.metas.process.PInstanceId;
@@ -57,8 +58,9 @@ public class EDIExternalSystemErrorListener implements IExternalSystemInvocation
 	public void onInvocationError(
 			@NonNull final PInstanceId pInstanceId,
 			@NonNull final ExternalSystemInvocationContext errorContext,
-			@NonNull final String errorMessage)
+			@NonNull final ExternalSystemInvocationError error)
 	{
+		final String errorMessage = error.getMessage();
 		//safety check
 		if (!applies(errorContext))
 		{

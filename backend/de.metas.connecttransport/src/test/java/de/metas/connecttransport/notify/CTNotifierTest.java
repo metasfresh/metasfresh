@@ -1,6 +1,5 @@
 package de.metas.connecttransport.notify;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
@@ -9,7 +8,8 @@ import de.metas.connecttransport.send.CTDueSend;
 import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
-import de.metas.connecttransport.send.CTUploadOutcome;
+import de.metas.connecttransport.send.upload.CTUploadOutcome;
+import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.i18n.AdMessageKey;
 import de.metas.notification.INotificationBL;
 import de.metas.notification.UserNotificationRequest;
@@ -184,10 +184,15 @@ public class CTNotifierTest
 		return send;
 	}
 
+	private static HttpUploadFailure httpAnswer(final int httpCode, final String body)
+	{
+		return HttpUploadFailure.builder().kind(HttpUploadFailure.Kind.HTTP_STATUS).httpStatus(httpCode).responseBody(body).build();
+	}
+
 	@Test
 	public void notifyUploadRejected()
 	{
-		notifier.notifyUploadRejected(sendWithDocumentNo("CT-1002"), CTUploadOutcome.parse("{\"ctUpload\":1,\"kind\":\"HTTP\",\"httpCode\":400,\"body\":\"{\\\"reason\\\":\\\"Invalid token\\\"}\"}"));
+		notifier.notifyUploadRejected(sendWithDocumentNo("CT-1002"), CTUploadOutcome.of(httpAnswer(400, "{\"reason\":\"Invalid token\"}")));
 
 		assertOneIssueAndNotificationToEveryRoleUser("CT-1002", CTNotifier.MSG_UploadRejected, "CT-1002", "HTTP 400: Invalid token");
 	}
@@ -196,11 +201,42 @@ public class CTNotifierTest
 	public void notifyUploadPartlyImported_namesTheFailingStops()
 	{
 		final String body = "{\"result\":[{\"order_key\":\"A_K1\",\"returncode\":1302,\"error\":\"Unknown\"}],\"reason\":\"Import failed\"}";
-		final CTUploadOutcome outcome = CTUploadOutcome.parse("{\"ctUpload\":1,\"kind\":\"HTTP\",\"httpCode\":500,\"body\":" + new ObjectMapper().valueToTree(body) + "}");
+		final CTUploadOutcome outcome = CTUploadOutcome.of(httpAnswer(500, body));
 
 		notifier.notifyUploadPartlyImported(sendWithDocumentNo("CT-1003"), outcome);
 
 		assertOneIssueAndNotificationToEveryRoleUser("CT-1003", CTNotifier.MSG_UploadPartlyImported, "CT-1003", "K1 (1302): Unknown");
+	}
+
+	/**
+	 * A rejection that is retried (5xx, 408, 429) repeats in every send slot (a final send in each retry slot until the deadline, an hourly send with the next hourly send), each time with a new send: the dispatcher hears of it once per run and
+	 * HTTP status, and never again while it persists, however long that takes (the answer body, e.g. an error page with a request id, does not
+	 * matter); an AD_Issue every time.
+	 */
+	@Test
+	public void notifyUploadRejectedRetried_oncePerRunAndHttpStatus()
+	{
+		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-2001"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 1\"}")));
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T10:05:00+01:00"));
+		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-2002"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 2\"}")));
+
+		assertThat(issueCount()).isEqualTo(2);
+		assertThat(sentNotifications()).as("one notice, to both role users").hasSize(2);
+
+		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-2003"), CTUploadOutcome.of(httpAnswer(503, "{\"reason\":\"Service unavailable\"}")));
+		assertThat(sentNotifications()).as("another HTTP status is another failure").hasSize(4);
+
+		SystemTime.setFixedTimeSource(ZonedDateTime.parse("2026-12-07T13:00:00+01:00"));
+		notifier.notifyUploadRejectedRetried(sendWithDocumentNo("CT-2004"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 3\"}")));
+		assertThat(issueCount()).isEqualTo(4);
+		assertThat(sentNotifications()).as("the same failure hours later: no new notice").hasSize(4);
+
+		final I_CT_Send sendOfAnotherRun = sendWithDocumentNo("CT-2005");
+		sendOfAnotherRun.setCT_RunDate(Timestamp.valueOf("2026-12-08 00:00:00"));
+		InterfaceWrapperHelper.saveRecord(sendOfAnotherRun);
+		notifier.notifyUploadRejectedRetried(sendOfAnotherRun, CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Error, request 4\"}")));
+		assertThat(sentNotifications()).as("the same status for another run is another failure").hasSize(6);
+		assertThat(sentNotifications().get(0).getContentADMessage()).isEqualTo(CTNotifier.MSG_UploadRejected);
 	}
 
 	/** A response body can be a whole page: the AD_Issue summary stays within its column (2000). */
@@ -212,7 +248,7 @@ public class CTNotifierTest
 		{
 			body.append("0123456789");
 		}
-		final CTUploadOutcome outcome = CTUploadOutcome.parse("{\"ctUpload\":1,\"kind\":\"HTTP\",\"httpCode\":502,\"body\":\"" + body + "\"}");
+		final CTUploadOutcome outcome = CTUploadOutcome.of(httpAnswer(502, body.toString()));
 
 		notifier.notifyUploadRejected(sendWithDocumentNo("CT-1006"), outcome);
 

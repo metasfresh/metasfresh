@@ -98,12 +98,12 @@ public class CTFinalSendNow
 	/**
 	 * Re-checks {@link #isReUploadAllowed} and re-uploads the run (also re-checked by {@link CTSendService#reUpload} under the run's lock).
 	 *
-	 * @param planningNotStarted the dispatcher's confirmation that the planning of the run's tours in Connect-Transport has not started
+	 * @param reUploadConfirmed the dispatcher's confirmation that the planning of the run's tours in Connect-Transport has not started
 	 * @throws AdempiereException {@link #MSG_ReUploadPlanningNotConfirmed} without the confirmation, before anything else is checked
 	 */
-	public CTSendResult reUpload(@NonNull final I_M_Tour_Instance tourInstance, final boolean planningNotStarted)
+	public CTSendResult reUpload(@NonNull final I_M_Tour_Instance tourInstance, final boolean reUploadConfirmed)
 	{
-		if (!planningNotStarted)
+		if (!reUploadConfirmed)
 		{
 			throw new AdempiereException(MSG_ReUploadPlanningNotConfirmed);
 		}

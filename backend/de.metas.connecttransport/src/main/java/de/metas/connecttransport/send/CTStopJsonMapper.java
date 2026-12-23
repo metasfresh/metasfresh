@@ -56,7 +56,7 @@ public class CTStopJsonMapper
 	public static final String COLUMNNAME_C_OrderLine_EndCustomerReference = "EndCustomerReference";
 
 	/**
-	 * Connect-Transport limit of {@code A_NAME} / {@code Z_NAME}, in characters (spec 2.2, "Höchstlängen"). CT does not truncate: a longer name
+	 * Connect-Transport limit of {@code A_NAME} / {@code Z_NAME}, in characters. CT does not truncate: a longer name
 	 * makes CT drop the stop, and since its import deletes an order before re-creating it, the version already in CT vanishes too. Only the
 	 * customer name can exceed it ({@code C_BPartner_Location.BPartnerName} is varchar(255)); the depot name ({@code M_Warehouse.Name},
 	 * varchar(60)) and {@code C_BPartner.Name} (varchar(100)) cannot.
@@ -64,7 +64,7 @@ public class CTStopJsonMapper
 	public static final int MAX_NAME_LENGTH = 200;
 
 	/**
-	 * Connect-Transport limit of the address: street, postcode, city and country name together, in characters (spec 2.2, "Höchstlängen"); same
+	 * Connect-Transport limit of the address: street, postcode, city and country name together, in characters; same
 	 * consequence as the name. Street (100), postcode (10) and city (60) plus a country name (up to 60) can exceed it.
 	 */
 	public static final int MAX_ADDRESS_LENGTH = 200;
@@ -282,7 +282,7 @@ public class CTStopJsonMapper
 	}
 
 	/**
-	 * The address as Connect-Transport builds it to check its limit (spec 2.2, "Höchstlängen"): street, postcode, city and country name, e.g.
+	 * The address as Connect-Transport builds it to check its limit: street, postcode, city and country name, e.g.
 	 * {@code Biberacher Straße 20, 88400 Biberach an der Riß, Deutschland}; blank parts left out. CT names the country itself from the country
 	 * code; the country's name in metasfresh ({@code C_Country.Name}, German) stands in for it.
 	 */
@@ -300,7 +300,7 @@ public class CTStopJsonMapper
 				country != null ? StringUtils.trimBlankToNull(country.getName()) : null);
 	}
 
-	/** "Zeichen" in the spec: every character counts once */
+	/** Connect-Transport counts every character once */
 	private static int length(@NonNull final String value)
 	{
 		return value.codePointCount(0, value.length());

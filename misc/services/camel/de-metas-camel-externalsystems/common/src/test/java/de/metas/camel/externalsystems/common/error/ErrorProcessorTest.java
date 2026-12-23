@@ -25,6 +25,7 @@ package de.metas.camel.externalsystems.common.error;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import de.metas.camel.externalsystems.common.JsonObjectMapperHolder;
+import de.metas.common.externalsystem.error.JsonHttpUploadFailure;
 import de.metas.common.rest_api.common.JsonMetasfreshId;
 import de.metas.common.rest_api.v2.JsonApiResponse;
 import de.metas.common.rest_api.v2.JsonError;
@@ -37,6 +38,7 @@ import org.apache.camel.support.DefaultExchange;
 import org.junit.jupiter.api.Test;
 
 import javax.annotation.Nullable;
+import java.net.SocketTimeoutException;
 import java.util.HashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -148,6 +150,35 @@ public class ErrorProcessorTest
 		assertThat(jsonError.getErrors().size()).isEqualTo(1);
 		assertThat(jsonError.getErrors().get(0).getSourceClassName()).isEqualTo(stackTraceElements[0].getClassName());
 		assertThat(jsonError.getErrors().get(0).getSourceMethodName()).isEqualTo(stackTraceElements[0].getMethodName());
+	}
+
+	/** A failed upload reaches the receiver as a readable message plus the structured failure, and keeps the stack trace of its cause. */
+	@Test
+	public void givenHttpUploadFailedException_whenGetErrorItem_thenCarriesTheFailure()
+	{
+		final Exchange ex = new DefaultExchange(new DefaultCamelContext());
+		final SocketTimeoutException cause = new SocketTimeoutException("Read timed out");
+		ex.setProperty(Exchange.EXCEPTION_CAUGHT, new HttpUploadFailedException(JsonHttpUploadFailure.ofTimeout(), cause));
+
+		final JsonErrorItem errorItem = ErrorProcessor.getErrorItem(ex);
+
+		assertThat(errorItem.getMessage()).isEqualTo("The upload got no response within the read timeout");
+		assertThat(errorItem.getErrorCode()).isEqualTo(JsonHttpUploadFailure.ERROR_CODE);
+		assertThat(JsonHttpUploadFailure.ofErrorItemOrNull(errorItem, JsonObjectMapperHolder.sharedJsonObjectMapper())).isEqualTo(JsonHttpUploadFailure.ofTimeout());
+		assertThat(errorItem.getStackTrace()).contains("SocketTimeoutException: Read timed out");
+	}
+
+	@Test
+	public void givenOtherException_whenGetErrorItem_thenNoUploadFailure()
+	{
+		final Exchange ex = new DefaultExchange(new DefaultCamelContext());
+		ex.setProperty(Exchange.EXCEPTION_CAUGHT, new IllegalStateException("script failed"));
+
+		final JsonErrorItem errorItem = ErrorProcessor.getErrorItem(ex);
+
+		assertThat(errorItem.getMessage()).isEqualTo("script failed");
+		assertThat(errorItem.getErrorCode()).isNull();
+		assertThat(errorItem.getParameters()).isEmpty();
 	}
 
 	private HttpOperationFailedException createException(@Nullable final String responseBody)

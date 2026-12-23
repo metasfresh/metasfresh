@@ -52,8 +52,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * after a save, every field the window hides stands at its {@code AD_Column.DefaultValue} -- no value at
  * all for the columns that have none -- and no field the window shows has lost one.
  * <p>
- * The five hideable columns that carry a default are {@code ContentType}, {@code IsFileUpload},
- * {@code SftpPort}, {@code SftpPollingIntervalMs} and {@code Frequency}; that those copies match the
+ * The six hideable columns that carry a default are {@code ContentType}, {@code IsFileUpload},
+ * {@code IsArrayFanOut}, {@code SftpPort}, {@code SftpPollingIntervalMs} and {@code Frequency}; that those copies match the
  * live dictionary is {@code externalSystemEndpointDisplayLogic.feature}'s job, not this suite's.
  */
 public class ExternalSystemEndpointServiceTest
@@ -96,7 +96,7 @@ public class ExternalSystemEndpointServiceTest
 	 * The HTTP-only columns, i.e. the ones no other transport shows, each back at its
 	 * {@code AD_Column.DefaultValue} -- which for a column that has none is no value at all.
 	 * {@code Password} is NOT among them -- SFTP password authentication shows it too, so each test states
-	 * its fate itself -- and neither is {@code IsArrayFanOut}, which has no display logic at all (see
+	 * its fate itself -- and neither is {@code IsArrayFanOut}, which only HTTP + FormToken hides (see
 	 * {@link #assertArrayFanOutPreserved}).
 	 */
 	private static void assertHttpOnlyFieldsResetToTheirColumnDefaults(final I_ExternalSystem_Endpoint endpoint)
@@ -117,9 +117,8 @@ public class ExternalSystemEndpointServiceTest
 	}
 
 	/**
-	 * {@code IsArrayFanOut} carries no display logic: the window shows it under every transport and every
-	 * authentication type, and the outbound dispatch fans out on it under both HTTP and SFTP. Nothing may
-	 * ever clear it.
+	 * The window hides {@code IsArrayFanOut} for HTTP + FormToken only: the outbound dispatch fans out on it
+	 * under both HTTP and SFTP, so no other transport or authentication type may clear it.
 	 */
 	private static void assertArrayFanOutPreserved(final I_ExternalSystem_Endpoint endpoint)
 	{
@@ -556,7 +555,7 @@ public class ExternalSystemEndpointServiceTest
 		void basicToFormToken_clearsTheUsernameAndPassword_keepsTheTokenAndTheReadTimeout()
 		{
 			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
-			endpoint.setHttpReadTimeoutSec(900);
+			endpoint.setFormTokenReadTimeoutSec(900);
 
 			endpoint.setAuthType("FormToken");
 			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
@@ -564,32 +563,101 @@ public class ExternalSystemEndpointServiceTest
 			assertThat(endpoint.getLoginUsername()).isNull();
 			assertThat(endpoint.getPassword()).isNull();
 			assertThat(endpoint.getAuthToken()).isEqualTo("token");
-			assertThat(endpoint.getHttpReadTimeoutSec()).isEqualTo(900);
+			assertThat(endpoint.getFormTokenReadTimeoutSec()).isEqualTo(900);
+		}
+
+		/** The window does not offer the file-upload flag for FormToken (that upload builds its own multipart body): switching to it resets the flag. */
+		@Test
+		void basicToFormToken_resetsTheFileUploadFlag()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setIsFileUpload(true);
+
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.isFileUpload()).isFalse();
+		}
+
+		/** The window offers neither array fan-out nor a content type for FormToken: one upload is one file with a fixed content type. */
+		@Test
+		void basicToFormToken_resetsTheArrayFanOutFlagAndTheContentType()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setIsArrayFanOut(true);
+			endpoint.setContentType("application/xml");
+
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.isArrayFanOut()).isFalse();
+			assertThat(endpoint.getContentType()).isEqualTo("application/json");
 		}
 
 		@Test
-		void formTokenToBasic_clearsTheHttpReadTimeout()
+		void newFormTokenEndpoint_resetsWhatWasEnteredBeforeFormTokenWasChosen()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.HTTP.getCode());
+			endpoint.setAuthType("FormToken");
+			endpoint.setAuthToken("token");
+			endpoint.setIsFileUpload(true);
+			endpoint.setIsArrayFanOut(true);
+
+			service.resetFieldsHiddenForNewFormTokenEndpoint(endpoint);
+
+			assertThat(endpoint.isFileUpload()).isFalse();
+			assertThat(endpoint.isArrayFanOut()).isFalse();
+			assertThat(endpoint.getAuthToken()).isEqualTo("token");
+		}
+
+		@Test
+		void newEndpointWithoutFormToken_isLeftAsItIs()
+		{
+			final I_ExternalSystem_Endpoint endpoint = InterfaceWrapperHelper.newInstance(I_ExternalSystem_Endpoint.class);
+			endpoint.setTransportType(TransportType.SFTP.getCode());
+			endpoint.setPassword("secret");
+
+			service.resetFieldsHiddenForNewFormTokenEndpoint(endpoint);
+
+			assertThat(endpoint.getPassword()).isEqualTo("secret");
+		}
+
+		@Test
+		void basicToToken_keepsTheFileUploadFlag()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setIsFileUpload(true);
+
+			endpoint.setAuthType("Token");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.isFileUpload()).isTrue();
+		}
+
+		@Test
+		void formTokenToBasic_clearsTheFormTokenReadTimeout()
 		{
 			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
 			endpoint.setAuthType("FormToken");
-			endpoint.setHttpReadTimeoutSec(900);
+			endpoint.setFormTokenReadTimeoutSec(900);
 
 			endpoint.setAuthType("Basic");
 			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
 
-			assertThat(endpoint.getHttpReadTimeoutSec()).isZero();
+			assertThat(endpoint.getFormTokenReadTimeoutSec()).isZero();
 		}
 
 		@Test
-		void switchingToSftp_clearsTheHttpReadTimeout()
+		void switchingToSftp_clearsTheFormTokenReadTimeout()
 		{
 			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
-			endpoint.setHttpReadTimeoutSec(900);
+			endpoint.setFormTokenReadTimeoutSec(900);
 
 			endpoint.setTransportType(TransportType.SFTP.getCode());
 			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
 
-			assertThat(endpoint.getHttpReadTimeoutSec()).isZero();
+			assertThat(endpoint.getFormTokenReadTimeoutSec()).isZero();
 		}
 
 		@Test

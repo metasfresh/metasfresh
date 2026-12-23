@@ -56,10 +56,8 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class ExternalSystemExportStatusService
 {
-	/** The length of {@code ExternalSystem_ScriptedExportConversion_Status.StatusMessage}: an error message (e.g. the outcome of an HTTPS upload, up to 200,000 characters) is cut to it. */
+	/** The length of {@code ExternalSystem_ScriptedExportConversion_Status.StatusMessage}: a longer error message is cut to it. */
 	private static final int STATUS_MESSAGE_MAX_LENGTH = 255;
-	/** The length of {@code AD_Issue.IssueSummary}. */
-	private static final int ISSUE_SUMMARY_MAX_LENGTH = 2000;
 
 	private static final Logger log = LogManager.getLogger(ExternalSystemExportStatusService.class);
 
@@ -350,6 +348,20 @@ public class ExternalSystemExportStatusService
 			@Nullable final AdIssueId adIssueId,
 			@Nullable final String message)
 	{
+		markError(pInstanceId, adIssueId, message, null);
+	}
+
+	/**
+	 * Like {@link #markError(PInstanceId, AdIssueId, String)}, and stores the HTTP status of the failed call.
+	 *
+	 * @param httpResponseCode the status the external system answered with; {@code null} if there was no answer
+	 */
+	public void markError(
+			@NonNull final PInstanceId pInstanceId,
+			@Nullable final AdIssueId adIssueId,
+			@Nullable final String message,
+			@Nullable final HttpStatus httpResponseCode)
+	{
 		final ScriptedExportConversionStatus existing = repo.getLatestByPInstanceId(pInstanceId).orElse(null);
 		if (existing == null)
 		{
@@ -360,13 +372,13 @@ public class ExternalSystemExportStatusService
 		final AdIssueId resolvedAdIssueId = adIssueId != null
 				? adIssueId
 				: errorManager.createIssue(IssueCreateRequest.builder()
-						.summary(StringUtils.trunc(message, ISSUE_SUMMARY_MAX_LENGTH))
+						.summary(message)
 						.sourceClassname(ExternalSystemExportStatusService.class.getName())
 						.build());
 
 		repo.update(existing
 				.withStatus(ExternalSystemExportStatus.Error)
-				.withHttpResponseCode(null)
+				.withHttpResponseCode(httpResponseCode)
 				.withAdIssueId(resolvedAdIssueId)
 				.withStatusMessage(StringUtils.trunc(message, STATUS_MESSAGE_MAX_LENGTH)));
 	}

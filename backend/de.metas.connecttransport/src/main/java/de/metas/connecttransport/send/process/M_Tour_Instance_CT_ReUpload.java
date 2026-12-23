@@ -12,16 +12,16 @@ import org.compiere.SpringContextHolder;
 
 /**
  * "Connect-Transport re-upload" of the selected run after its final send: ignores the lock and sends every open Connect-Transport order of
- * the run; see {@link de.metas.connecttransport.send.CTSendService#reUpload}. The dispatcher confirms with the parameter {@value #PARAM_IsPlanningNotStarted} that planning in Connect-Transport has not started yet.
+ * the run; see {@link de.metas.connecttransport.send.CTSendService#reUpload}. The dispatcher confirms with the parameter {@value #PARAM_IsReUploadConfirmed} that planning in Connect-Transport has not started yet.
  */
 public class M_Tour_Instance_CT_ReUpload extends JavaProcess implements IProcessPrecondition
 {
-	private static final String PARAM_IsPlanningNotStarted = "IsPlanningNotStarted";
+	private static final String PARAM_IsReUploadConfirmed = "IsReUploadConfirmed";
 
 	@NonNull private final CTFinalSendNow finalSendNow = SpringContextHolder.instance.getBean(CTFinalSendNow.class);
 
-	@Param(parameterName = PARAM_IsPlanningNotStarted, mandatory = true)
-	private boolean planningNotStarted;
+	@Param(parameterName = PARAM_IsReUploadConfirmed)
+	private boolean reUploadConfirmed;
 
 	@Override
 	public ProcessPreconditionsResolution checkPreconditionsApplicable(@NonNull final IProcessPreconditionsContext context)
@@ -52,7 +52,7 @@ public class M_Tour_Instance_CT_ReUpload extends JavaProcess implements IProcess
 	protected String doIt()
 	{
 		// the precondition is re-checked inside: the state can change between offering and running
-		finalSendNow.reUpload(getRecord(I_M_Tour_Instance.class), planningNotStarted);
+		finalSendNow.reUpload(getRecord(I_M_Tour_Instance.class), reUploadConfirmed);
 		return MSG_OK;
 	}
 }

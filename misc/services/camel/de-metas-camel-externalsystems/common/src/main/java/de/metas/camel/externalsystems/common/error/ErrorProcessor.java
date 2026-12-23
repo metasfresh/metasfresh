@@ -54,13 +54,15 @@ public class ErrorProcessor
 	public JsonErrorItem getErrorItem(@NonNull final Exchange exchange)
 	{
 
-		final JsonErrorItem.JsonErrorItemBuilder errorBuilder = JsonErrorItem
-				.builder()
-				.orgCode(exchange.getIn().getHeader(HEADER_ORG_CODE, String.class))
-				.errorContext(exchange.getIn().getHeader(HEADER_ERROR_CONTEXT, String.class));
-
 		final Exception exception = CoalesceUtil.coalesce(exchange.getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class),
 														  exchange.getIn().getHeader(Exchange.EXCEPTION_CAUGHT, Exception.class));
+
+		// a failed upload also hands over its structured outcome, so the receiver needs not parse the message
+		final JsonErrorItem.JsonErrorItemBuilder errorBuilder = (exception instanceof HttpUploadFailedException
+				? ((HttpUploadFailedException)exception).getFailure().toErrorItem()
+				: JsonErrorItem.builder())
+				.orgCode(exchange.getIn().getHeader(HEADER_ORG_CODE, String.class))
+				.errorContext(exchange.getIn().getHeader(HEADER_ERROR_CONTEXT, String.class));
 		if (exception == null)
 		{
 			errorBuilder.message("No error message available!");

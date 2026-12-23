@@ -1,9 +1,12 @@
-package de.metas.connecttransport.send;
+package de.metas.connecttransport.send.upload;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import de.metas.JsonObjectMapperHolder;
 import de.metas.common.util.CoalesceUtil;
+import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.util.Check;
 import de.metas.util.StringUtils;
 import lombok.Builder;
@@ -14,11 +17,11 @@ import javax.annotation.Nullable;
 import java.util.stream.Collectors;
 
 /**
- * How an upload of an order file ended, as the Camel route reports it: the message of the error callback is the envelope
- * {@code {"ctUpload":1,"kind":"HTTP"|"TIMEOUT"|"TRANSPORT","httpCode":<int or null>,"body":"<response body>"}}.
+ * What a failed upload of an order file means for Connect-Transport: the {@link HttpUploadFailure} of the error callback (kind, HTTP status,
+ * response body) read with the answers Connect-Transport gives. {@link Kind} is the single place of the classification rules.
  * <p>
- * Any other message (the SFTP delivery, a failure while building the file, ...) is a {@link Kind#TRANSPORT} outcome: it keeps its semantics
- * (failed, retried).
+ * A failure without an upload failure (the SFTP delivery, a failure while building the file, ...) is a {@link Kind#TRANSPORT} outcome: it keeps
+ * its semantics (failed, retried).
  */
 @Value
 @Builder
@@ -55,36 +58,35 @@ public class CTUploadOutcome
 	/** A reason or a list of failing steps shown to the dispatcher (notice, {@code AD_Issue}) is cut here: a response body can be a whole page. */
 	public static final int MAX_TEXT_LENGTH = 1000;
 
-	private static final int ENVELOPE_VERSION = 1;
 	private static final int HTTP_REQUEST_TIMEOUT = 408;
 	private static final int HTTP_TOO_MANY_REQUESTS = 429;
 	private static final String REASON_IMPORT_FAILED = "Import failed";
 	private static final String REASON_TRANSPORT = "No connection to Connect-Transport, or the upload was not completed";
-	private static final ObjectMapper objectMapper = new ObjectMapper();
+	private static final ObjectMapper objectMapper = JsonObjectMapperHolder.sharedJsonObjectMapper();
 
 	@NonNull Kind kind;
 	@Nullable Integer httpCode;
-	/** what Connect-Transport answered; for a TRANSPORT envelope (no connection, upload not completed) a readable text; {@code null} for a timeout and for a message that is no envelope */
+	/** what Connect-Transport answered; for a TRANSPORT failure (no connection, upload not completed) a readable text; {@code null} for a timeout and without an upload failure */
 	@Nullable String reason;
 	@NonNull @Builder.Default ImmutableList<FailedStep> failedSteps = ImmutableList.of();
 	/** Partly imported without a failing step found in {@code result} (unexpected structure): an excerpt of {@code result} to tell the dispatcher something */
 	@Nullable String resultExcerpt;
 
+	/** @param uploadFailure how the upload failed; {@code null} if the failure was no upload failure (the plain message is kept by the caller) */
 	@NonNull
-	public static CTUploadOutcome parse(@NonNull final String errorMessage)
+	public static CTUploadOutcome of(@Nullable final HttpUploadFailure uploadFailure)
 	{
-		final JsonNode envelope = readJson(errorMessage);
-		if (envelope == null || envelope.path("ctUpload").asInt(-1) != ENVELOPE_VERSION)
+		if (uploadFailure == null)
 		{
 			return builder().kind(Kind.TRANSPORT).build();
 		}
 
-		switch (envelope.path("kind").asText(""))
+		switch (uploadFailure.getKind())
 		{
-			case "TIMEOUT":
+			case TIMEOUT:
 				return builder().kind(Kind.UNKNOWN).build();
-			case "HTTP":
-				return parseHttp(envelope.path("httpCode").asInt(0), envelope.path("body").asText(""));
+			case HTTP_STATUS:
+				return parseHttp(CoalesceUtil.coalesceNotNull(uploadFailure.getHttpStatus(), 0), uploadFailure.getResponseBody());
 			default:
 				return builder().kind(Kind.TRANSPORT).reason(REASON_TRANSPORT).build();
 		}
@@ -109,10 +111,7 @@ public class CTUploadOutcome
 				.build();
 	}
 
-	/**
-	 * Only a 4xx means the request is refused and resending it unchanged cannot help, and not the transient 408 and 429. A 5xx, a redirect or a
-	 * missing status is retried, too.
-	 */
+	/** @see Kind#REJECTED_FINAL */
 	private static boolean isRefusedForGood(final int httpCode)
 	{
 		return httpCode >= 400 && httpCode < 500
@@ -120,7 +119,7 @@ public class CTUploadOutcome
 	}
 
 	/**
-	 * Spec 2.2: {@code result} holds, per tour, a list of processing steps; a failing step has an {@code error}. The nesting is walked (arrays and
+	 * In the answer of Connect-Transport, {@code result} holds, per tour, a list of processing steps; a failing step has an {@code error}. The nesting is walked (arrays and
 	 * objects at any depth) and every object with a non-empty {@code error} is a failing step.
 	 */
 	private static ImmutableList<FailedStep> parseFailedSteps(@Nullable final JsonNode response)
@@ -135,7 +134,7 @@ public class CTUploadOutcome
 
 	private static void collectFailedSteps(@NonNull final JsonNode node, @NonNull final ImmutableList.Builder<FailedStep> steps)
 	{
-		// a failing step has an `error`; the step of a tour with too many stops carries the `code` MAX_TOUR_STOPS_EXCEEDED (spec 2.2), a working one only returncode and message
+		// a failing step has an `error`; the step of a tour with too many stops carries the `code` MAX_TOUR_STOPS_EXCEEDED, a working one only returncode and message
 		if (node.isObject() && (text(node, "error") != null || text(node, "code") != null))
 		{
 			final String returnCode = text(node, "returncode");
@@ -197,6 +196,30 @@ public class CTUploadOutcome
 		return StringUtils.trunc(text, MAX_STORED_MESSAGE_LENGTH);
 	}
 
+	/**
+	 * @param routeMessage the message of the failed call (e.g. "Connection refused", or the plain message of an SFTP / file-building failure)
+	 * @return the text stored in {@code CT_Send.ErrorMsg} for a failure without an answer of Connect-Transport: the readable reason of an upload
+	 * without response, followed by the route's message that names the cause; a plain message as it is
+	 */
+	@NonNull
+	public String toStoredMessage(@NonNull final String routeMessage)
+	{
+		final String text;
+		if (reason == null)
+		{
+			text = routeMessage;
+		}
+		else if (Check.isBlank(routeMessage))
+		{
+			text = reason;
+		}
+		else
+		{
+			text = reason + " (" + routeMessage + ")";
+		}
+		return StringUtils.trunc(text, MAX_STORED_MESSAGE_LENGTH);
+	}
+
 	@NonNull
 	private static String cut(@NonNull final String text)
 	{
@@ -223,8 +246,9 @@ public class CTUploadOutcome
 			final JsonNode node = objectMapper.readTree(text);
 			return node != null && node.isObject() ? node : null;
 		}
-		catch (final Exception e)
+		catch (final JsonProcessingException e)
 		{
+			// the body of an error page (or any other text) is no JSON: it is then the reason itself
 			return null;
 		}
 	}

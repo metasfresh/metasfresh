@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import de.metas.externalsystem.ExternalSystemExportStatus;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
+import de.metas.externalsystem.endpoint.ExternalSystemEndpointId;
 import de.metas.externalsystem.endpoint.ExternalSystemEndpointRepository;
 import de.metas.externalsystem.scriptedexportconversion.ExternalSystemExportStatusService;
 import de.metas.externalsystem.scriptedexportconversion.ExternalSystemInvocationResult;
@@ -45,10 +46,14 @@ public class CTScriptedExportInvoker implements CTExportInvoker
 	@NonNull
 	public Optional<Duration> getUploadResponseTimeout()
 	{
-		return getConfig()
-				.map(config -> endpointRepository.getById(config.getExternalSystemEndpointId()).getHttpReadTimeoutSec())
-				.filter(timeoutSec -> timeoutSec > 0)
-				.map(Duration::ofSeconds);
+		return getUploadEndpointId().map(endpointId -> endpointRepository.getById(endpointId).getFormTokenReadTimeout());
+	}
+
+	@Override
+	@NonNull
+	public Optional<ExternalSystemEndpointId> getUploadEndpointId()
+	{
+		return getConfig().map(ExternalSystemScriptedExportConversionConfig::getExternalSystemEndpointId);
 	}
 
 	@Override

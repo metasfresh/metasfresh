@@ -1,5 +1,6 @@
 -- Connect-Transport (CT): upload outcome follow-ups.
 -- * CT_Send status list value R "Rejected": rejected for good (an HTTP 4xx other than 408 and 429, or any rejection that arrived after the result was declared unknown), the final send is not retried automatically
+-- * check constraint of CT_Send.CT_SendStatus: allows the list values U (result unknown, previous script) and R
 -- * CT_Send.CT_ExportedAt: when the export of the send was invoked (set by code); an upload awaits its answer for the read timeout after it, then its result is unknown
 --   (Connect-Transport integration state: EntityType de.metas.connecttransport; internal, set and read by code only, hence no AD_Field)
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
@@ -7,7 +8,7 @@
 --   AD_Ref_List 544426
 --   AD_Element 585742 (CT_ExportedAt)
 --   AD_Column 594007 (CT_Send.CT_ExportedAt)
--- Base-language texts are German, en_US is translated.
+-- Base-language texts are German, en_US and fr_CH are translated.
 
 -- 1. Status R (reference 542164)
 INSERT INTO AD_Ref_List (AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, AD_Reference_ID, AD_Ref_List_ID, Value, Name, EntityType, ValueName)
@@ -33,13 +34,11 @@ UPDATE AD_Ref_List_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-2
 WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Ref_List_ID = 544426
 ;
 
--- the fr_CH text of the status U of the previous script
-UPDATE AD_Ref_List_Trl SET IsTranslated = 'Y', Name = 'Résultat inconnu', Updated = TO_TIMESTAMP('2026-12-22 11:00:04','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Language = 'fr_CH' AND AD_Ref_List_ID = 544425
-;
+SELECT public.db_alter_table('CT_Send', 'ALTER TABLE public.CT_Send DROP CONSTRAINT IF EXISTS CT_Send_CT_SendStatus_Check');
+SELECT public.db_alter_table('CT_Send', 'ALTER TABLE public.CT_Send ADD CONSTRAINT CT_Send_CT_SendStatus_Check CHECK (CT_SendStatus IN (''P'', ''S'', ''E'', ''U'', ''R''))');
 
 -- 2. Element and column CT_ExportedAt
-ALTER TABLE CT_Send ADD COLUMN IF NOT EXISTS CT_ExportedAt TIMESTAMP WITH TIME ZONE;
+SELECT public.db_alter_table('CT_Send', 'ALTER TABLE public.CT_Send ADD COLUMN CT_ExportedAt TIMESTAMP WITH TIME ZONE');
 
 INSERT INTO AD_Element (AD_Element_ID, AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, ColumnName, Name, PrintName, Description, EntityType)
 VALUES (585742 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-22 11:01:00','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-22 11:01:00','YYYY-MM-DD HH24:MI:SS'), 100, 'CT_ExportedAt', 'Exportiert am', 'Exportiert am', 'Zeitpunkt, zu dem der Export der Übertragung angestoßen wurde; ab dann wartet sie auf die Antwort von Connect-Transport', 'de.metas.connecttransport')
@@ -70,7 +69,7 @@ INSERT INTO AD_Column (AD_Column_ID, AD_Client_ID, AD_Org_ID, IsActive, Created,
                        IsSelectionColumn, IsTranslated, IsEncrypted, IsAllowLogging,
                        DefaultValue, EntityType, PersonalDataCategory, Version, IsForceIncludeInGeneratedModel)
 SELECT 594007 /*From ID Server*/, 0, 0, 'Y', TO_TIMESTAMP('2026-12-22 11:01:04','YYYY-MM-DD HH24:MI:SS'), 100, TO_TIMESTAMP('2026-12-22 11:01:04','YYYY-MM-DD HH24:MI:SS'), 100,
-       t.AD_Table_ID, 585742, 'CT_ExportedAt', 16, NULL, NULL, 35,
+       t.AD_Table_ID, 585742, 'CT_ExportedAt', 16, NULL, NULL, 29,
        'N', 'N', 'N', 'Y', 'N', 'N', NULL,
        'N', 'N', 'N', 'Y',
        NULL, 'de.metas.connecttransport', 'NP', 0, 'Y'

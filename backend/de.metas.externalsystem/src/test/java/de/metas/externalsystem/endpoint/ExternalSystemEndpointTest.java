@@ -33,6 +33,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
+import java.time.Duration;
+
 import static org.adempiere.model.InterfaceWrapperHelper.newInstance;
 import static org.adempiere.model.InterfaceWrapperHelper.saveRecord;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
@@ -206,14 +208,14 @@ class ExternalSystemEndpointTest
 	}
 
 	@Test
-	void getById_httpReadTimeoutSec_roundTripsToJson()
+	void getById_formTokenReadTimeout_roundTripsToJson()
 	{
 		// given
 		final I_ExternalSystem_Endpoint endpointRecord = newInstance(I_ExternalSystem_Endpoint.class);
 		endpointRecord.setValue("FormTokenEndpoint");
 		endpointRecord.setTransportType(X_ExternalSystem_Endpoint.TRANSPORTTYPE_HTTP);
 		endpointRecord.setAuthType(X_ExternalSystem_Endpoint.AUTHTYPE_FormToken);
-		endpointRecord.setHttpReadTimeoutSec(900);
+		endpointRecord.setFormTokenReadTimeoutSec(900);
 		saveRecord(endpointRecord);
 
 		// when
@@ -222,12 +224,12 @@ class ExternalSystemEndpointTest
 
 		// then
 		assertThat(endpoint.getAuthType()).isEqualTo(EndpointAuthType.FormToken);
-		assertThat(endpoint.getHttpReadTimeoutSec()).isEqualTo(900);
-		assertThat(endpoint.toJson().getHttpReadTimeoutSec()).isEqualTo(900);
+		assertThat(endpoint.getFormTokenReadTimeout()).isEqualTo(Duration.ofSeconds(900));
+		assertThat(endpoint.toJson().getFormTokenReadTimeoutSec()).isEqualTo(900);
 	}
 
 	@Test
-	void getById_httpReadTimeoutSecNotSet_isNull()
+	void getById_formTokenReadTimeoutNotSet_isNull()
 	{
 		final I_ExternalSystem_Endpoint endpointRecord = newInstance(I_ExternalSystem_Endpoint.class);
 		endpointRecord.setValue("NoTimeoutEndpoint");
@@ -237,7 +239,7 @@ class ExternalSystemEndpointTest
 		final ExternalSystemEndpoint endpoint = externalSystemEndpointRepository.getById(
 				ExternalSystemEndpointId.ofRepoId(endpointRecord.getExternalSystem_Endpoint_ID()));
 
-		assertThat(endpoint.getHttpReadTimeoutSec()).isNull();
-		assertThat(endpoint.toJson().getHttpReadTimeoutSec()).isNull();
+		assertThat(endpoint.getFormTokenReadTimeout()).isNull();
+		assertThat(endpoint.toJson().getFormTokenReadTimeoutSec()).isNull();
 	}
 }

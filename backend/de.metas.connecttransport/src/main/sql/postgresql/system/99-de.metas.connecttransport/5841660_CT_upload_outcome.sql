@@ -1,5 +1,5 @@
 -- Connect-Transport (CT): the outcome classes of an upload (rejected, partly imported, result unknown, final imported): the list value U
--- "Result unknown" of the send status and the dispatcher notices. Base-language texts are German, en_US is translated.
+-- "Result unknown" of the send status and the dispatcher notices. Base-language texts are German, en_US and fr_CH are translated.
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
 --   AD_MigrationScript 5841660 (file prefix)
 --   AD_Ref_List 544425
@@ -23,6 +23,10 @@ WHERE AD_Language = 'en_US' AND AD_Ref_List_ID = 544425
 
 UPDATE AD_Ref_List_Trl SET IsTranslated = 'Y', Updated = TO_TIMESTAMP('2026-12-22 09:00:02','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Ref_List_ID = 544425
+;
+
+UPDATE AD_Ref_List_Trl SET IsTranslated = 'Y', Name = 'Résultat inconnu', Updated = TO_TIMESTAMP('2026-12-22 09:00:03','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'fr_CH' AND AD_Ref_List_ID = 544425
 ;
 
 -- de.metas.connecttransport.UploadRejected: notification
@@ -91,4 +95,21 @@ WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Message_ID = 546094
 
 UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'The final Connect-Transport transmission of run {0} was imported', Updated = TO_TIMESTAMP('2026-12-22 09:10:17','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Language = 'en_US' AND AD_Message_ID = 546094
+;
+
+-- fr_CH texts of the notices
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Connect-Transport a rejeté la transmission {0} : {1}', Updated = TO_TIMESTAMP('2026-12-22 09:10:31','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546091
+;
+
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'La transmission Connect-Transport {0} a été importée partiellement, échec : {1}', Updated = TO_TIMESTAMP('2026-12-22 09:10:32','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546092
+;
+
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'Transmission Connect-Transport {0} : résultat inconnu, veuillez vérifier l''état des commandes dans Connect-Transport', Updated = TO_TIMESTAMP('2026-12-22 09:10:33','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546093
+;
+
+UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'L''envoi final Connect-Transport de la course {0} a été importé', Updated = TO_TIMESTAMP('2026-12-22 09:10:34','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
+WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546094
 ;

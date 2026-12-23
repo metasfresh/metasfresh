@@ -1,11 +1,11 @@
 package de.metas.connecttransport.send;
 
-import com.google.common.collect.ImmutableMap;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
+import de.metas.connecttransport.send.upload.CTLateAnswer;
+import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
-import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.process.PInstanceId;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import org.adempiere.model.InterfaceWrapperHelper;
@@ -29,7 +29,7 @@ public class CTSendSuccessListenerTest
 		notifier = Mockito.mock(CTNotifier.class);
 		listener = new CTSendSuccessListener(
 				new CTSendLookup(new CTSendRepository()),
-				new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder(), new CTUploadLock()));
+				new CTUploadResultService(Mockito.mock(CTExportInvoker.class), notifier, new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository()));
 	}
 
 	private static I_CT_Send newPendingSend(final int pInstanceId, final boolean isFinal)
@@ -42,6 +42,7 @@ public class CTSendSuccessListenerTest
 		send.setAD_PInstance_ID(pInstanceId);
 		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
 		send.setIsCT_Final(isFinal);
+		send.setCT_StopCount(1); // an uploaded file has data rows; a file without any is not uploaded
 		InterfaceWrapperHelper.saveRecord(send);
 		return send;
 	}

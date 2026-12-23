@@ -254,6 +254,29 @@ public interface I_ExternalSystem_Endpoint
 	String COLUMNNAME_ExternalSystem_Endpoint_ID = "ExternalSystem_Endpoint_ID";
 
 	/**
+	 * Set Form token: response timeout (sec).
+	 * Seconds to wait for the response to an upload with authentication type Form token.
+	 *
+	 * <br>Type: Integer
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	void setFormTokenReadTimeoutSec (int FormTokenReadTimeoutSec);
+
+	/**
+	 * Get Form token: response timeout (sec).
+	 * Seconds to wait for the response to an upload with authentication type Form token.
+	 *
+	 * <br>Type: Integer
+	 * <br>Mandatory: false
+	 * <br>Virtual Column: false
+	 */
+	int getFormTokenReadTimeoutSec();
+
+	ModelColumn<I_ExternalSystem_Endpoint, Object> COLUMN_FormTokenReadTimeoutSec = new ModelColumn<>(I_ExternalSystem_Endpoint.class, "FormTokenReadTimeoutSec", null);
+	String COLUMNNAME_FormTokenReadTimeoutSec = "FormTokenReadTimeoutSec";
+
+	/**
 	 * Set Frequency.
 	 * Frequency of events
 	 *
@@ -298,29 +321,6 @@ public interface I_ExternalSystem_Endpoint
 
 	ModelColumn<I_ExternalSystem_Endpoint, Object> COLUMN_HttpEndPoint = new ModelColumn<>(I_ExternalSystem_Endpoint.class, "HttpEndPoint", null);
 	String COLUMNNAME_HttpEndPoint = "HttpEndPoint";
-
-	/**
-	 * Set HTTP read timeout (sec).
-	 * Seconds to wait for the response of the HTTP endpoint.
-	 *
-	 * <br>Type: Integer
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	void setHttpReadTimeoutSec (int HttpReadTimeoutSec);
-
-	/**
-	 * Get HTTP read timeout (sec).
-	 * Seconds to wait for the response of the HTTP endpoint.
-	 *
-	 * <br>Type: Integer
-	 * <br>Mandatory: false
-	 * <br>Virtual Column: false
-	 */
-	int getHttpReadTimeoutSec();
-
-	ModelColumn<I_ExternalSystem_Endpoint, Object> COLUMN_HttpReadTimeoutSec = new ModelColumn<>(I_ExternalSystem_Endpoint.class, "HttpReadTimeoutSec", null);
-	String COLUMNNAME_HttpReadTimeoutSec = "HttpReadTimeoutSec";
 
 	/**
 	 * Set Import Filename Pattern.

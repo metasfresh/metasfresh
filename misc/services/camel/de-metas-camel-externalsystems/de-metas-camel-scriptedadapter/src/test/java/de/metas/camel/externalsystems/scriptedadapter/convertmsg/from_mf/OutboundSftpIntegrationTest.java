@@ -106,7 +106,7 @@ class OutboundSftpIntegrationTest extends CamelTestSupport
 		Mockito.when(oauth2TokenManager.getAccessToken(Mockito.anyString(), Mockito.nullable(String.class), Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
 				.thenReturn("dummy-oauth2-token");
 
-		return new ScriptedAdapterConvertMsgFromMFRouteBuilder(oauthTokenManager, oauth2TokenManager, new SftpDeliveryProcessor());
+		return new ScriptedAdapterConvertMsgFromMFRouteBuilder(oauthTokenManager, oauth2TokenManager, new SftpDeliveryProcessor(), new FormTokenUploadProcessor());
 	}
 
 	@Test

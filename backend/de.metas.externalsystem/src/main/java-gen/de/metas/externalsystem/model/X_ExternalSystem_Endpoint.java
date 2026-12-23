@@ -12,7 +12,7 @@ import javax.annotation.Nullable;
 public class X_ExternalSystem_Endpoint extends org.compiere.model.PO implements I_ExternalSystem_Endpoint, org.compiere.model.I_Persistent 
 {
 
-	private static final long serialVersionUID = 1474425460L;
+	private static final long serialVersionUID = 1809335924L;
 
     /** Standard Constructor */
     public X_ExternalSystem_Endpoint (final Properties ctx, final int ExternalSystem_Endpoint_ID, @Nullable final String trxName)
@@ -162,6 +162,18 @@ public class X_ExternalSystem_Endpoint extends org.compiere.model.PO implements 
 	}
 
 	@Override
+	public void setFormTokenReadTimeoutSec (final int FormTokenReadTimeoutSec)
+	{
+		set_Value (COLUMNNAME_FormTokenReadTimeoutSec, FormTokenReadTimeoutSec);
+	}
+
+	@Override
+	public int getFormTokenReadTimeoutSec() 
+	{
+		return get_ValueAsInt(COLUMNNAME_FormTokenReadTimeoutSec);
+	}
+
+	@Override
 	public void setFrequency (final int Frequency)
 	{
 		set_Value (COLUMNNAME_Frequency, Frequency);
@@ -183,18 +195,6 @@ public class X_ExternalSystem_Endpoint extends org.compiere.model.PO implements 
 	public java.lang.String getHttpEndPoint() 
 	{
 		return get_ValueAsString(COLUMNNAME_HttpEndPoint);
-	}
-
-	@Override
-	public void setHttpReadTimeoutSec (final int HttpReadTimeoutSec)
-	{
-		set_Value (COLUMNNAME_HttpReadTimeoutSec, HttpReadTimeoutSec);
-	}
-
-	@Override
-	public int getHttpReadTimeoutSec() 
-	{
-		return get_ValueAsInt(COLUMNNAME_HttpReadTimeoutSec);
 	}
 
 	@Override

@@ -4,11 +4,11 @@ import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
-import de.metas.connecttransport.send.CTLateAnswer;
 import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
-import de.metas.connecttransport.send.CTUploadOutcome;
+import de.metas.connecttransport.send.upload.CTLateAnswer;
+import de.metas.connecttransport.send.upload.CTUploadOutcome;
 import de.metas.error.IErrorManager;
 import de.metas.error.IssueCreateRequest;
 import de.metas.i18n.AdMessageKey;
@@ -55,10 +55,6 @@ public class CTNotifier
 	public static final AdMessageKey MSG_UploadRejected = AdMessageKey.of("de.metas.connecttransport.UploadRejected");
 	public static final AdMessageKey MSG_UploadPartlyImported = AdMessageKey.of("de.metas.connecttransport.UploadPartlyImported");
 	public static final AdMessageKey MSG_UploadResultUnknown = AdMessageKey.of("de.metas.connecttransport.UploadResultUnknown");
-	public static final AdMessageKey MSG_UploadLateImported = AdMessageKey.of("de.metas.connecttransport.UploadLateImported");
-	public static final AdMessageKey MSG_UploadLatePartlyImported = AdMessageKey.of("de.metas.connecttransport.UploadLatePartlyImported");
-	public static final AdMessageKey MSG_UploadLateRejectedRunLocked = AdMessageKey.of("de.metas.connecttransport.UploadLateRejectedRunLocked");
-	public static final AdMessageKey MSG_UploadLateRejectedNotLocked = AdMessageKey.of("de.metas.connecttransport.UploadLateRejectedNotLocked");
 	public static final AdMessageKey MSG_FinalImported = AdMessageKey.of("de.metas.connecttransport.FinalImported");
 	public static final AdMessageKey MSG_FinalSendDeadlinePassed = AdMessageKey.of("de.metas.connecttransport.FinalSendDeadlinePassed");
 	public static final AdMessageKey MSG_WarehouseWithoutPlaceId = AdMessageKey.of("de.metas.connecttransport.WarehouseWithoutPlaceId");
@@ -78,16 +74,16 @@ public class CTNotifier
 	/** A connect / auth failure repeats at every poll, so it notifies at most once per endpoint in this window. */
 	static final Duration FETCH_FAILED_NOTIFICATION_WINDOW = Duration.ofMinutes(60);
 
-	/** The length of {@code AD_Issue.IssueSummary}. */
-	private static final int ISSUE_SUMMARY_MAX_LENGTH = 2000;
-
 	private final IErrorManager errorManager = Services.get(IErrorManager.class);
 	private final INotificationBL notificationBL = Services.get(INotificationBL.class);
 	private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
 	private final ISysConfigBL sysConfigBL = Services.get(ISysConfigBL.class);
 
-	/** Per endpoint name: when the last throttled notification was sent. Per JVM, in memory (accepted limit: restart resets it). */
-	private final Map<String, Instant> lastFetchFailedNotificationByEndpoint = new ConcurrentHashMap<>();
+	/**
+	 * Per key of a failure that repeats by itself (a connect / auth failure at every poll, a retried rejection in every send slot): when its last
+	 * notification was sent. Per JVM, in memory (accepted limit: a restart resets it, at most one extra notification).
+	 */
+	private final Map<String, Instant> lastRepeatedFailureNotificationByKey = new ConcurrentHashMap<>();
 
 	/** Run and slot of the refused runs already reported. Per JVM, in memory (accepted limit: a restart can report a slot once more). */
 	private final Set<String> notifiedRefusedSlots = ConcurrentHashMap.newKeySet();
@@ -102,10 +98,34 @@ public class CTNotifier
 	/** The file was rejected (an HTTP answer that is neither a success nor "Import failed", nothing imported): {0} = send, {1} = the reason of Connect-Transport */
 	public void notifyUploadRejected(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
-		final String reason = outcome.describeRejection();
-		report("Connect-Transport rejected send " + send.getDocumentNo() + ": " + reason,
-				userNotice(MSG_UploadRejected, send.getDocumentNo(), reason)
-						.withTarget(targetOf(send)));
+		reportRejection(send, outcome);
+	}
+
+	/**
+	 * Like {@link #notifyUploadRejected}, for a rejection that is retried ({@link CTUploadOutcome.Kind#REJECTED_RETRY}): it repeats in every send slot (a final send in each retry slot until the deadline, an hourly send with the next hourly send), so the dispatcher is told
+	 * once per run and HTTP status (remembered per server, in memory: after a restart it can be told once more); the {@code AD_Issue} is written every time.
+	 */
+	public void notifyUploadRejectedRetried(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
+	{
+		if (isRepeatedFailureNotificationDue("rejected " + CTRun.ofSend(send).describe() + " HTTP " + outcome.getHttpCode(), null))
+		{
+			reportRejection(send, outcome);
+		}
+		else
+		{
+			logAndCreateIssue(rejectionText(send, outcome));
+		}
+	}
+
+	private void reportRejection(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
+	{
+		report(rejectionText(send, outcome), userNotice(MSG_UploadRejected, send.getDocumentNo(), outcome.describeRejection()).withTarget(targetOf(send)));
+	}
+
+	@NonNull
+	private static String rejectionText(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
+	{
+		return "Connect-Transport rejected send " + send.getDocumentNo() + ": " + outcome.describeRejection();
 	}
 
 	/** The file was imported except the failing orders and tours (they are named with Connect-Transport's error text): counts as sent */
@@ -134,26 +154,8 @@ public class CTNotifier
 	 */
 	public void notifyUploadLateAnswer(@NonNull final I_CT_Send send, @NonNull final CTLateAnswer answer, @Nullable final String detail)
 	{
-		final AdMessageKey message;
-		switch (answer)
-		{
-			case IMPORTED:
-				message = MSG_UploadLateImported;
-				break;
-			case PARTLY_IMPORTED:
-				message = MSG_UploadLatePartlyImported;
-				break;
-			case REJECTED_RUN_LOCKED:
-				message = MSG_UploadLateRejectedRunLocked;
-				break;
-			case REJECTED_NOT_LOCKED:
-				message = MSG_UploadLateRejectedNotLocked;
-				break;
-			default:
-				throw new IllegalArgumentException("Unsupported answer: " + answer);
-		}
 		report("Connect-Transport send " + send.getDocumentNo() + ": the answer came after the result was declared unknown (" + answer + (detail != null ? ", " + detail : "") + ")",
-				userNotice(message, send.getDocumentNo(), CoalesceUtil.coalesceNotNull(detail, ""))
+				userNotice(answer.getNoticeMessage(), send.getDocumentNo(), CoalesceUtil.coalesceNotNull(detail, ""))
 						.withSeverity(NotificationSeverity.Warning)
 						.withTarget(targetOf(send)));
 	}
@@ -316,7 +318,7 @@ public class CTNotifier
 		final String fileOrDash = file != null ? file : "-";
 		final String text = "Connect-Transport file fetch / import failed: " + endpointName + " " + fileOrDash + ": " + errorText;
 
-		if (file != null || isFetchFailedNotificationDue(endpointName))
+		if (file != null || isRepeatedFailureNotificationDue("fetch " + endpointName, FETCH_FAILED_NOTIFICATION_WINDOW))
 		{
 			report(text, MSG_FetchFailed, endpointName, fileOrDash, errorText);
 		}
@@ -328,12 +330,16 @@ public class CTNotifier
 
 	// ------------------------------------------------------------------
 
-	private boolean isFetchFailedNotificationDue(final String endpointName)
+	/**
+	 * @param window after this time since its last notification the failure notifies again; {@code null}: it notifies once only
+	 * @return {@code true} (and records the notification) if the failure of the given key is to be notified now
+	 */
+	private boolean isRepeatedFailureNotificationDue(@NonNull final String key, @Nullable final Duration window)
 	{
 		final Instant now = SystemTime.asInstant();
 		final boolean[] due = { false };
-		lastFetchFailedNotificationByEndpoint.compute(endpointName, (name, last) -> {
-			if (last == null || !now.isBefore(last.plus(FETCH_FAILED_NOTIFICATION_WINDOW)))
+		lastRepeatedFailureNotificationByKey.compute(key, (k, last) -> {
+			if (last == null || (window != null && !now.isBefore(last.plus(window))))
 			{
 				due[0] = true;
 				return now;
@@ -366,7 +372,7 @@ public class CTNotifier
 		try
 		{
 			errorManager.createIssue(IssueCreateRequest.builder()
-					.summary(StringUtils.trunc(text, ISSUE_SUMMARY_MAX_LENGTH))
+					.summary(text)
 					.loggerName(CTNotifier.class.getName())
 					.build());
 		}

@@ -31,6 +31,7 @@ import lombok.Value;
 import org.springframework.http.MediaType;
 
 import javax.annotation.Nullable;
+import java.time.Duration;
 
 @Builder
 @Value
@@ -114,8 +115,8 @@ public class ExternalSystemEndpoint
 	/** If TRUE the payload is uploaded as multipart/form-data. */
 	@Default boolean isFileUpload = false;
 
-	/** Seconds to wait for the response to a {@code FormToken} upload (only that authentication type uses it); null = not configured (the client's default applies). */
-	@Nullable Integer httpReadTimeoutSec;
+	/** How long to wait for the response to a {@code FormToken} upload (only that authentication type uses it); null = not configured (the client's default applies). */
+	@Nullable Duration formTokenReadTimeout;
 
 	/**
 	 * Converts this endpoint to a JSON DTO. The transport type (HTTP, SFTP, or LOCAL_FILE) is always
@@ -151,7 +152,7 @@ public class ExternalSystemEndpoint
 				.oauthTokenUrl(oauthTokenUrl)
 				.oauthScope(oauthScope)
 				.isFileUpload(isFileUpload ? Boolean.TRUE : null)
-				.httpReadTimeoutSec(httpReadTimeoutSec)
+				.formTokenReadTimeoutSec(formTokenReadTimeout != null ? Math.toIntExact(formTokenReadTimeout.getSeconds()) : null)
 				.build();
 	}
 }

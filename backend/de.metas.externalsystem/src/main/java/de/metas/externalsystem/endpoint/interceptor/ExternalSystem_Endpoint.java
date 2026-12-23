@@ -52,4 +52,10 @@ public class ExternalSystem_Endpoint
 	{
 		externalSystemEndpointService.resetFieldsHiddenByTheNewConfiguration(endpoint);
 	}
+
+	@ModelChange(timings = ModelValidator.TYPE_BEFORE_NEW)
+	public void resetFieldsHiddenForNewFormTokenEndpoint(@NonNull final I_ExternalSystem_Endpoint endpoint)
+	{
+		externalSystemEndpointService.resetFieldsHiddenForNewFormTokenEndpoint(endpoint);
+	}
 }

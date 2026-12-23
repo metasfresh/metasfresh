@@ -22,7 +22,6 @@
 
 package de.metas.camel.externalsystems.scriptedadapter.convertmsg.from_mf;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -32,6 +31,8 @@ import de.metas.camel.externalsystems.scriptedadapter.oauth.OAuthTokenManager;
 import de.metas.camel.externalsystems.scriptedadapter.oauth2.OAuth2TokenManager;
 import de.metas.common.externalsystem.JsonExternalSystemName;
 import de.metas.common.externalsystem.JsonExternalSystemRequest;
+import de.metas.common.externalsystem.error.JsonHttpUploadFailure;
+import de.metas.common.rest_api.v2.JsonErrorItem;
 import de.metas.common.rest_api.common.JsonMetasfreshId;
 import lombok.NonNull;
 import org.apache.camel.Exchange;
@@ -89,7 +90,7 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 	private static final RecordingServer receiver = new RecordingServer();
 	private static final RecordingServer metasfresh = new RecordingServer();
 	private static String scriptBaseDir = "";
-	private final List<String> errorMessages = new CopyOnWriteArrayList<>();
+	private final List<JsonErrorItem> errorItems = new CopyOnWriteArrayList<>();
 
 	@AfterEach
 	void resetServers()
@@ -129,9 +130,9 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 	protected RouteBuilder[] createRouteBuilders()
 	{
 		final ScriptedAdapterConvertMsgFromMFRouteBuilder routeBuilder = new ScriptedAdapterConvertMsgFromMFRouteBuilder(
-				Mockito.mock(OAuthTokenManager.class), Mockito.mock(OAuth2TokenManager.class), new SftpDeliveryProcessor());
+				Mockito.mock(OAuthTokenManager.class), Mockito.mock(OAuth2TokenManager.class), new SftpDeliveryProcessor(), new FormTokenUploadProcessor());
 
-		// stands in for the error route of the core service: records the message it would post as JsonError
+		// stands in for the error route of the core service: records the error item it would post as JsonError
 		final RouteBuilder errorRoute = new RouteBuilder()
 		{
 			@Override
@@ -139,7 +140,7 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 			{
 				from(direct(MF_ERROR_ROUTE_ID))
 						.routeId(MF_ERROR_ROUTE_ID)
-						.process(exchange -> errorMessages.add(ErrorProcessor.getErrorItem(exchange).getMessage()));
+						.process(exchange -> errorItems.add(ErrorProcessor.getErrorItem(exchange)));
 			}
 		};
 		return new RouteBuilder[] { routeBuilder, errorRoute };
@@ -152,7 +153,7 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 
 		send("ORDER_KEY;NAME\n\u00e4;\u00fc", 900);
 
-		assertThat(errorMessages).isEmpty();
+		assertThat(errorItems).isEmpty();
 		assertThat(receiver.requests()).hasSize(1);
 		final RecordedRequest request = receiver.requests().get(0);
 		assertThat(request.method).isEqualTo("POST");
@@ -164,76 +165,78 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 		assertThat(bodyLatin1).containsPattern("name=\"token\"\r\n(Content-Type: [^\r]*\r\n)?\r\n" + TOKEN + "\r\n");
 		assertThat(bodyLatin1).containsPattern("name=\"upload\"; filename=\"[^\"]+\\.csv\"");
 		assertThat(bodyLatin1).containsIgnoringCase("Content-Type: text/plain");
-		// the bytes are written in the endpoint charset (ISO-8859-1): a single 0xE4 / 0xFC, not the UTF-8 pairs
-		assertThat(bodyLatin1).contains("ORDER_KEY;NAME\n\u00e4;\u00fc");
+		// always UTF-8 and the default file name: the SFTP charset and file name pattern of the endpoint do not apply to an HTTP upload
+		assertThat(new String(request.body, StandardCharsets.UTF_8)).contains("ORDER_KEY;NAME\n\u00e4;\u00fc");
+		assertThat(bodyLatin1).containsPattern("name=\"upload\"; filename=\"C_Order_42_[^\"]+\\.csv\"");
 
 		assertThat(metasfresh.requests()).extracting(r -> r.method + " " + r.path)
 				.contains("POST /api/v2/externalstatus/4711/ok?httpResponseCode=200");
 	}
 
 	@Test
-	void http500ImportFailed_raisesTheEnvelopeWithKindHttp() throws Exception
+	void http500ImportFailed_raisesTheFailureWithItsStatusAndBody() throws Exception
 	{
 		final String responseBody = "{\"result\":[{\"order_key\":\"K1\",\"error\":\"bad\"}],\"reason\":\"Import failed\"}";
 		receiver.respond(500, responseBody);
 
 		send("A;B", 900);
 
-		assertEnvelope(500, responseBody, "HTTP");
+		assertHttpStatusFailure(500, responseBody);
 		assertThat(metasfresh.requests()).noneMatch(r -> r.path.contains("/ok"));
 	}
 
 	@Test
-	void http500OtherReason_raisesTheEnvelopeWithKindHttp() throws Exception
+	void http500OtherReason_raisesTheFailureWithItsStatusAndBody() throws Exception
 	{
 		final String responseBody = "{\"reason\":\"Internal error\"}";
 		receiver.respond(500, responseBody);
 
 		send("A;B", 900);
 
-		assertEnvelope(500, responseBody, "HTTP");
+		assertHttpStatusFailure(500, responseBody);
 	}
 
 	@Test
-	void http400_raisesTheEnvelopeWithKindHttp() throws Exception
+	void http400_raisesTheFailureWithItsStatusAndBody() throws Exception
 	{
 		final String responseBody = "{\"reason\":\"Invalid token\"}";
 		receiver.respond(400, responseBody);
 
 		send("A;B", 900);
 
-		assertEnvelope(400, responseBody, "HTTP");
+		assertHttpStatusFailure(400, responseBody);
 	}
 
+	/** The receiver gets the response body for its own interpretation; the readable message (the AD_Issue summary) carries an excerpt only. */
 	@Test
-	void responseBodyIsCutAt200000Characters() throws Exception
+	void responseBodyIsCutAt200000Characters_andTheMessageCarriesAnExcerpt() throws Exception
 	{
 		receiver.respond(500, "x".repeat(250_000));
 
 		send("A;B", 900);
 
-		assertThat(errorMessages).hasSize(1);
-		final JsonNode envelope = objectMapper.readTree(errorMessages.get(0));
-		assertThat(envelope.get("body").asText()).hasSize(200_000);
+		assertThat(errorItems).hasSize(1);
+		assertThat(failureOf(errorItems.get(0)).getResponseBody()).hasSize(200_000);
+		assertThat(errorItems.get(0).getMessage()).isEqualTo("HTTP 500: " + "x".repeat(1000));
 	}
 
 	@Test
-	void noResponseWithinTheReadTimeout_raisesTheEnvelopeWithKindTimeout() throws Exception
+	void noResponseWithinTheReadTimeout_raisesATimeoutFailure() throws Exception
 	{
 		receiver.respondAfter(3_000, 200, "late");
 
 		send("A;B", 1);
 
-		assertThat(errorMessages).hasSize(1);
-		final JsonNode envelope = objectMapper.readTree(errorMessages.get(0));
-		assertThat(envelope.get("ctUpload").asInt()).isEqualTo(1);
-		assertThat(envelope.get("kind").asText()).isEqualTo("TIMEOUT");
-		assertThat(envelope.get("httpCode").isNull()).isTrue();
+		assertThat(errorItems).hasSize(1);
+		assertThat(failureOf(errorItems.get(0))).isEqualTo(JsonHttpUploadFailure.ofTimeout());
+		assertThat(errorItems.get(0).getMessage()).isEqualTo("The upload got no response within the read timeout");
+		// the stack trace of the AD_Issue is the one of the timeout, not only of the wrapper
+		assertThat(errorItems.get(0).getStackTrace()).contains("SocketTimeoutException");
 		assertThat(metasfresh.requests()).noneMatch(r -> r.path.contains("/ok"));
 	}
 
 	@Test
-	void connectionRefused_raisesTheEnvelopeWithKindTransport() throws Exception
+	void connectionRefused_raisesATransportFailure() throws Exception
 	{
 		final int closedPort;
 		try (final ServerSocket socket = new ServerSocket(0))
@@ -243,11 +246,10 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 
 		send("A;B", 900, closedPort);
 
-		assertThat(errorMessages).hasSize(1);
-		final JsonNode envelope = objectMapper.readTree(errorMessages.get(0));
-		assertThat(envelope.get("ctUpload").asInt()).isEqualTo(1);
-		assertThat(envelope.get("kind").asText()).isEqualTo("TRANSPORT");
-		assertThat(envelope.get("httpCode").isNull()).isTrue();
+		assertThat(errorItems).hasSize(1);
+		assertThat(failureOf(errorItems.get(0))).isEqualTo(JsonHttpUploadFailure.ofTransport());
+		assertThat(errorItems.get(0).getMessage()).startsWith("The upload failed without a response: ");
+		assertThat(errorItems.get(0).getStackTrace()).contains("Connect");
 	}
 
 	/** A configuration error, not a transport failure: nothing is sent and the message names the conflicting flag. */
@@ -257,17 +259,35 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 		send("A;B", 900, receiver.getPort(), true);
 
 		assertThat(receiver.requests()).isEmpty();
-		assertThat(errorMessages).hasSize(1);
-		assertThat(errorMessages.get(0)).contains("IsFileUpload").contains("FormToken");
-		assertThat(errorMessages.get(0)).doesNotContain("ctUpload");
+		assertThat(errorItems).hasSize(1);
+		assertThat(errorItems.get(0).getMessage()).contains("IsFileUpload").contains("FormToken");
+		assertThat(errorItems.get(0).getErrorCode()).as("no upload failure").isNull();
 	}
 
-	private void assertEnvelope(final int httpCode, final String body, final String kind) throws IOException
+	/** One FormToken upload is one file: an endpoint configured to fan out a JSON array is refused with a message that names the cause. */
+	@Test
+	void arrayFanOutOnAFormTokenEndpoint_isRejectedWithAClearMessage() throws Exception
 	{
-		assertThat(errorMessages).hasSize(1);
-		final JsonNode expected = objectMapper.readTree(objectMapper.writeValueAsString(
-				Map.of("ctUpload", 1, "kind", kind, "httpCode", httpCode, "body", body)));
-		assertThat(objectMapper.readTree(errorMessages.get(0))).isEqualTo(expected);
+		send("[{\"a\":1},{\"a\":2}]", 900, receiver.getPort(), false, true);
+
+		assertThat(receiver.requests()).isEmpty();
+		assertThat(errorItems).hasSize(1);
+		assertThat(errorItems.get(0).getMessage()).contains("IsArrayFanOut").contains("FormToken");
+	}
+
+	private void assertHttpStatusFailure(final int httpStatus, final String body)
+	{
+		assertThat(errorItems).hasSize(1);
+		assertThat(failureOf(errorItems.get(0))).isEqualTo(JsonHttpUploadFailure.ofHttpStatus(httpStatus, body));
+		assertThat(errorItems.get(0).getMessage()).isEqualTo("HTTP " + httpStatus + ": " + body);
+	}
+
+	@NonNull
+	private static JsonHttpUploadFailure failureOf(@NonNull final JsonErrorItem errorItem)
+	{
+		final JsonHttpUploadFailure failure = JsonHttpUploadFailure.ofErrorItemOrNull(errorItem, objectMapper);
+		assertThat(failure).as("upload failure of %s", errorItem).isNotNull();
+		return failure;
 	}
 
 	private void send(@NonNull final String csv, final int readTimeoutSec) throws Exception
@@ -281,6 +301,11 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 	}
 
 	private void send(@NonNull final String csv, final int readTimeoutSec, final int receiverPort, final boolean isFileUpload) throws Exception
+	{
+		send(csv, readTimeoutSec, receiverPort, isFileUpload, false);
+	}
+
+	private void send(@NonNull final String csv, final int readTimeoutSec, final int receiverPort, final boolean isFileUpload, final boolean isArrayFanOut) throws Exception
 	{
 		final JavaScriptRepo javaScriptRepo = new JavaScriptRepo(context.resolvePropertyPlaceholders("{{" + PROPERTY_SCRIPTING_REPO_BASE_DIR + "}}"));
 		scriptBaseDir = context.resolvePropertyPlaceholders("{{" + PROPERTY_SCRIPTING_REPO_BASE_DIR + "}}");
@@ -308,9 +333,11 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 								  "authType" : "FormToken",
 								  "token" : "%s",
 								  "sftpCharset" : "%s",
-								  "httpReadTimeoutSec" : %d,
-								  "isFileUpload" : %b
-								}""".formatted(receiverPort, TOKEN, charset, readTimeoutSec, isFileUpload))
+								  "sftpFilenamePattern" : "sftp_{recordid}.txt",
+								  "formTokenReadTimeoutSec" : %d,
+								  "isFileUpload" : %b,
+								  "arrayFanOut" : %b
+								}""".formatted(receiverPort, TOKEN, charset, readTimeoutSec, isFileUpload, isArrayFanOut))
 						.parameter(PARAM_SCRIPTEDADAPTER_OUTBOUND_RECORD_TABLE_NAME, "C_Order")
 						.parameter(PARAM_SCRIPTEDADAPTER_OUTBOUND_RECORD_ID, "42")
 						.build());

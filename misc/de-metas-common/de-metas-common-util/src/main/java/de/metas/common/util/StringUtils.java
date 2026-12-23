@@ -62,6 +62,14 @@ public final class StringUtils
 		return untrimmedStringOrNull.trim();
 	}
 
+	/** @return the given string cut to {@code maxLength} characters if it is longer */
+	@Contract("!null, _ -> !null")
+	@Nullable
+	public static String trunc(@Nullable final String str, final int maxLength)
+	{
+		return str != null && str.length() > maxLength ? str.substring(0, maxLength) : str;
+	}
+
 	@Nullable
 	public static String trimBlankToNull(@Nullable final String str)
 	{
