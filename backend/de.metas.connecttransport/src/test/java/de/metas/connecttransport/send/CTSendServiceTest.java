@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.CTTourMasterTestHelper;
+import de.metas.connecttransport.send.upload.CTLateAnswer;
 import de.metas.connecttransport.send.upload.CTUploadResultService;
 import de.metas.tourplanning.model.I_M_TourVersionLine;
 import com.google.common.collect.ImmutableList;
@@ -1588,6 +1589,32 @@ public class CTSendServiceTest
 
 		Mockito.verify(notifier, Mockito.times(1)).notifyFinalImported(Mockito.any());
 		Mockito.verify(notifier).notifyFinalImported(Mockito.argThat(send -> X_CT_Send.CT_TOURTYPE_Night.equals(send.getCT_TourType())));
+	}
+
+	/**
+	 * The same file, but its upload got no answer in time (both sends result unknown, as {@link CTUploadResultService#markExpiredUploadsResultUnknown}
+	 * leaves them): the late "imported" answer names the run with stops, not the empty one that is the first send of the file.
+	 */
+	@Test
+	public void sendInOneFile_finalSendsWhereOneRunIsEmpty_theLateAnswerNoticeNamesTheRunWithStops()
+	{
+		schedule().orderNo("ORD-N");
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.DAY, true), due(MON, TUE, CTTourType.NIGHT, true)));
+		final List<I_CT_Send> sends = Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().list(I_CT_Send.class);
+		sends.forEach(send -> {
+			send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_U);
+			saveRecord(send);
+		});
+
+		new CTSendSuccessListener(new CTSendLookup(new CTSendRepository()), uploadResults)
+				.onInvocationSuccess(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyUploadLateAnswer(Mockito.any(), Mockito.eq(CTLateAnswer.IMPORTED), Mockito.any());
+		Mockito.verify(notifier).notifyUploadLateAnswer(
+				Mockito.argThat(send -> X_CT_Send.CT_TOURTYPE_Night.equals(send.getCT_TourType())),
+				Mockito.eq(CTLateAnswer.IMPORTED),
+				Mockito.any());
 	}
 
 	@Test

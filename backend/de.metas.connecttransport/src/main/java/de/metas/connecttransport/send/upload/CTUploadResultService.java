@@ -141,12 +141,17 @@ public class CTUploadResultService
 				.build();
 	}
 
+	/** A final send of a file that had stops in it: only for such a send can Connect-Transport have imported anything */
+	private static boolean isFinalWithStops(@NonNull final I_CT_Send send)
+	{
+		return send.isCT_Final() && send.getCT_StopCount() > 0;
+	}
+
 	/** A final send that was imported is reported once per file; a final send of the file without stops had nothing imported, so it is not the one named */
 	private void notifyFinalImportedOnce(@NonNull final List<I_CT_Send> markedSends)
 	{
 		markedSends.stream()
-				.filter(I_CT_Send::isCT_Final)
-				.filter(send -> send.getCT_StopCount() > 0)
+				.filter(CTUploadResultService::isFinalWithStops)
 				.findFirst()
 				.ifPresent(notifier::notifyFinalImported);
 	}
@@ -313,7 +318,8 @@ public class CTUploadResultService
 			@NonNull final FileResult result)
 	{
 		final List<I_CT_Send> regular = new ArrayList<>();
-		// the noticed late send is the first final one (its run is locked), else the first late one, like the regular notice of markFileSuccess
+		// the noticed late send is the first final one with stops (its run is locked and had something imported, as in notifyFinalImportedOnce),
+		// else the first late one
 		I_CT_Send noticedLate = null;
 		for (final I_CT_Send send : markedSends)
 		{
@@ -321,7 +327,7 @@ public class CTUploadResultService
 			{
 				regular.add(send);
 			}
-			else if (noticedLate == null || (send.isCT_Final() && !noticedLate.isCT_Final()))
+			else if (noticedLate == null || (isFinalWithStops(send) && !isFinalWithStops(noticedLate)))
 			{
 				noticedLate = send;
 			}

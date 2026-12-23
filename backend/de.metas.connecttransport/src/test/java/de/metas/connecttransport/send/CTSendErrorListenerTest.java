@@ -290,6 +290,7 @@ public class CTSendErrorListenerTest
 		send.setAD_PInstance_ID(pInstanceId);
 		send.setCT_SendStatus(status);
 		send.setIsCT_Final(isFinal);
+		send.setCT_StopCount(1); // an uploaded file has data rows; a file without any is not uploaded
 		send.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
 		send.setDeliveryDate(TimeUtil.asTimestamp(RUN.getDeliveryDate()));
 		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
@@ -305,6 +306,7 @@ public class CTSendErrorListenerTest
 		send.setAD_PInstance_ID(pInstanceId);
 		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
 		send.setIsCT_Final(true);
+		send.setCT_StopCount(1); // an uploaded file has data rows; a file without any is not uploaded
 		send.setCT_RunDate(sameRunAs.getCT_RunDate());
 		send.setDeliveryDate(sameRunAs.getDeliveryDate());
 		send.setCT_TourType(sameRunAs.getCT_TourType());
