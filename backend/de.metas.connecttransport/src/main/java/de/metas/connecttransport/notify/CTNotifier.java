@@ -102,8 +102,9 @@ public class CTNotifier
 
 	/**
 	 * Like {@link #notifyUploadRejected}, for a rejection that is retried ({@link CTUploadOutcome.Kind#REJECTED_RETRY}): the dispatcher is told once per send
-	 * and HTTP status (AC36). A final send is retried in each retry slot until the deadline, each time with a new {@code CT_Send}: those retries are one
-	 * send, until the final send goes through ({@link #forgetRetriedRejectionsOfFinalSend}); each hourly send is a send of its own. Remembered per server,
+	 * and HTTP status. A final send is retried in each retry slot until the deadline, each time with a new {@code CT_Send}: those retries are one
+	 * send, until the final send goes through or a manual final send ("send final now", re-upload) starts a send of its own
+	 * ({@link #forgetRetriedRejectionsOfFinalSend}); each hourly send is a send of its own. Remembered per server,
 	 * in memory: after a restart it can be told once more. The {@code AD_Issue} is written every time.
 	 */
 	public void notifyUploadRejectedRetried(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
@@ -119,8 +120,8 @@ public class CTNotifier
 	}
 
 	/**
-	 * The final send of the run went through (imported, partly imported or result unknown): a later re-upload of the run is a send of its own, so its
-	 * rejection is told again.
+	 * A new final send of the run starts: the final send went through (imported, partly imported or result unknown), or a manual final send ("send final
+	 * now", re-upload) was created. A rejection of the new final send is told again, even with the same HTTP status.
 	 */
 	public void forgetRetriedRejectionsOfFinalSend(@NonNull final I_CT_Send finalSend)
 	{

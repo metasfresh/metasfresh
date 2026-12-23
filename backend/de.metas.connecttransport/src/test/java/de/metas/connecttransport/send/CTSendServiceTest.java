@@ -1390,6 +1390,36 @@ public class CTSendServiceTest
 		Mockito.verify(notifier).notifyUploadPartlyImported(Mockito.argThat(send -> send.getCT_Send_ID() == sends.get(0).getCT_Send_ID()), Mockito.any());
 	}
 
+	/**
+	 * "Send final now" and the re-upload are sends of their own: a rejection they get is noticed even if an earlier final send of the run was
+	 * rejected with the same HTTP status (their notifier key starts over; the automatic retries of a final send still count as one send).
+	 */
+	@Test
+	public void manualFinalSends_areSendsOfTheirOwn_forTheRejectionNotice()
+	{
+		schedule().orderNo("ORD-N");
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+
+		final CTSendResult sendFinalNow = service.send(due(MON, TUE, CTTourType.NIGHT, true));
+		Mockito.verify(notifier).forgetRetriedRejectionsOfFinalSend(Mockito.argThat(send -> send.getCT_Send_ID() == sendFinalNow.getSendId().getRepoId()));
+
+		succeed(sendFinalNow);
+		final CTSendResult reUpload = service.reUpload(due(MON, TUE, CTTourType.NIGHT, true));
+		Mockito.verify(notifier).forgetRetriedRejectionsOfFinalSend(Mockito.argThat(send -> send.getCT_Send_ID() == reUpload.getSendId().getRepoId()));
+	}
+
+	/** The scheduler's own final send is not a manual send: it does not start the notifier key over (its retries are one send) */
+	@Test
+	public void scheduledFinalSend_doesNotStartTheRejectionNoticeOver()
+	{
+		schedule().orderNo("ORD-N");
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true)));
+
+		Mockito.verify(notifier, Mockito.never()).forgetRetriedRejectionsOfFinalSend(Mockito.any());
+	}
+
 	/** AC39: a file with the final sends of two runs, both with stops, was imported: the "final send imported" notice names each run */
 	@Test
 	public void successOfAFileWithTwoFinalRuns_theImportedNoticeNamesEachRun()
