@@ -59,7 +59,8 @@ public interface IProductBOMBL extends ISingletonService
 	 * Checks if a BOMLine which is a <code>X_PP_Product_BOMLine.COMPONENTTYPE_Variant</code> has a valid VariantGroup<br>
 	 *
 	 * Valid variant group means that exists at least one other BOMLine which has Component Type <code>X_PP_Order_BOMLine.COMPONENTTYPE_Component</code>
-	 * or <code>X_PP_Order_BOMLine.COMPONENTTYPE_Packing</code> and same VariantGroup.
+	 * or <code>X_PP_Order_BOMLine.COMPONENTTYPE_Packing</code> and same VariantGroup.<br>
+	 * A Variant line with an empty group is not checked here: returns true.
 	 */
 	boolean isValidVariantGroup(I_PP_Product_BOMLine bomLine);
 
