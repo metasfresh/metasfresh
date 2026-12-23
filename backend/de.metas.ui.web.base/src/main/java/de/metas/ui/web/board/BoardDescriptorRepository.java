@@ -802,6 +802,31 @@ public class BoardDescriptorRepository
 		return orderedCardIdsNew;
 	}
 
+	/** Puts the card into the lane, at the given position among the cards the role may see. */
+	private LaneCardsSequence placeCardInLane(final int boardId, final int laneId, final int cardId, final int position, @NonNull final UserRolePermissionsKey permissionsKey)
+	{
+		return changeCardsOrder(boardId, laneId, laneCardIds -> {
+			final List<Integer> otherCardIds = new ArrayList<>(laneCardIds.getCardIds());
+			otherCardIds.remove((Object)cardId);
+
+			laneCardIds.addCardIdAtPosition(cardId, position, retrieveVisibleCardIds(boardId, otherCardIds, permissionsKey));
+		});
+	}
+
+	/** @return those of the given cards that the role may see; one query for all of them, none if no card is given */
+	private Set<Integer> retrieveVisibleCardIds(final int boardId, final Collection<Integer> cardIds, @NonNull final UserRolePermissionsKey permissionsKey)
+	{
+		if (cardIds.isEmpty())
+		{
+			return ImmutableSet.of();
+		}
+
+		return getCards(boardId, cardIds, permissionsKey)
+				.stream()
+				.map(BoardCard::getCardId)
+				.collect(ImmutableSet.toImmutableSet());
+	}
+
 	public BoardCard addCardForDocumentId(final int boardId, final int laneId, @NonNull final DocumentId documentId, final int position, @NonNull final UserRolePermissionsKey permissionsKey)
 	{
 		final BoardDescriptor board = getBoardDescriptor(boardId);
@@ -830,7 +855,7 @@ public class BoardDescriptorRepository
 						.setParameter("cardId", cardId);
 			}
 
-			final LaneCardsSequence orderedCardIds = changeCardsOrder(boardId, laneId, cardIds -> cardIds.addCardIdAtPosition(cardId, position));
+			final LaneCardsSequence orderedCardIds = placeCardInLane(boardId, laneId, cardId, position, permissionsKey);
 			eventsCollector.event(JSONBoardLaneChangedEvent.of(boardId, laneId, orderedCardIds.getCardIds()));
 
 			// load the card within the transaction: if the query does not return the record, nothing stays stored
@@ -888,7 +913,7 @@ public class BoardDescriptorRepository
 						final LaneCardsSequence oldLane_cardIds = changeCardsOrder(boardId, oldLaneId, cardIds -> cardIds.removeCardId(cardId)); // update cards order in old lane
 						eventsCollector.event(JSONBoardLaneChangedEvent.of(boardId, oldLane_cardIds.getLaneId(), oldLane_cardIds.getCardIds()));
 
-						final LaneCardsSequence newLane_cardIds = changeCardsOrder(boardId, newLaneId, cardIds -> cardIds.addCardIdAtPosition(cardId, request.getNewPosition())); // update cards order in new lane
+						final LaneCardsSequence newLane_cardIds = placeCardInLane(boardId, newLaneId, cardId, request.getNewPosition(), permissionsKey); // update cards order in new lane
 						eventsCollector.event(JSONBoardLaneChangedEvent.of(boardId, newLane_cardIds.getLaneId(), newLane_cardIds.getCardIds()));
 
 						laneIdEffective = newLaneId;
@@ -898,7 +923,7 @@ public class BoardDescriptorRepository
 					if (!positionChanged && request.getNewPosition() >= 0)
 					{
 						final int newPosition = request.getNewPosition();
-						final LaneCardsSequence laneCardIds = changeCardsOrder(boardId, laneIdEffective, cardIds -> cardIds.addCardIdAtPosition(cardId, newPosition)); // update card's order
+						final LaneCardsSequence laneCardIds = placeCardInLane(boardId, laneIdEffective, cardId, newPosition, permissionsKey); // update card's order
 						eventsCollector.event(JSONBoardLaneChangedEvent.of(boardId, laneCardIds.getLaneId(), laneCardIds.getCardIds()));
 
 						positionChanged = true;
@@ -929,6 +954,44 @@ public class BoardDescriptorRepository
 		}
 	}
 
+	/**
+	 * Puts a card into a lane at the position the user asked for. The user counts only the cards he or she sees, so the position is taken among those:
+	 * the card goes right before the visible card which is at that position (the placed card itself not counted),
+	 * or right behind the last visible card if the position is negative or beyond them, or to the end of the lane if no other card is visible.
+	 * The other cards, visible or not, keep their order.
+	 *
+	 * @param laneCardIds all cards of the lane, in their order; may or may not contain the card to place
+	 * @param visibleCardIds the cards the user may see
+	 * @return the cards of the lane in their new order
+	 */
+	@VisibleForTesting
+	static List<Integer> placeCardAtVisiblePosition(final List<Integer> laneCardIds, final Set<Integer> visibleCardIds, final int cardId, final int position)
+	{
+		final List<Integer> cardIds = new ArrayList<>(laneCardIds);
+		cardIds.remove((Object)cardId);
+
+		final List<Integer> visibleOtherCardIds = cardIds.stream()
+				.filter(visibleCardIds::contains)
+				.collect(ImmutableList.toImmutableList());
+
+		final int index;
+		if (visibleOtherCardIds.isEmpty())
+		{
+			index = cardIds.size();
+		}
+		else if (position < 0 || position >= visibleOtherCardIds.size())
+		{
+			index = cardIds.indexOf(visibleOtherCardIds.get(visibleOtherCardIds.size() - 1)) + 1;
+		}
+		else
+		{
+			index = cardIds.indexOf(visibleOtherCardIds.get(position));
+		}
+
+		cardIds.add(index, cardId);
+		return cardIds;
+	}
+
 	@EqualsAndHashCode
 	@ToString
 	private static final class LaneCardsSequence
@@ -957,25 +1020,14 @@ public class BoardDescriptorRepository
 			return cardIds;
 		}
 
-		public void addCardIdAtPosition(final int cardId, final int position)
+		/** @param visibleCardIds the cards of this lane that the user may see; the position counts only those */
+		public void addCardIdAtPosition(final int cardId, final int position, final Set<Integer> visibleCardIds)
 		{
 			Preconditions.checkArgument(cardId > 0, "cardId > 0");
 
-			if (position < 0)
-			{
-				cardIds.remove((Object)cardId);
-				cardIds.add(cardId);
-			}
-			else if (position == Integer.MAX_VALUE || position > cardIds.size() - 1)
-			{
-				cardIds.remove((Object)cardId);
-				cardIds.add(cardId);
-			}
-			else
-			{
-				cardIds.remove((Object)cardId);
-				cardIds.add(position, cardId);
-			}
+			final List<Integer> cardIdsNew = placeCardAtVisiblePosition(cardIds, visibleCardIds, cardId, position);
+			cardIds.clear();
+			cardIds.addAll(cardIdsNew);
 		}
 
 		public void removeCardId(final int cardId)
