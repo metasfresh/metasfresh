@@ -2,7 +2,7 @@
 -- products writes more than 200 entries per product otherwise.
 -- Earlier scripts (5577380, on newer branches also 5771480) already did this, but the value was switched back to 'Y' on some instances afterwards.
 -- The setting 'K' (log only the key of a new record) is kept.
-SELECT backup_table('ad_sysconfig', '_5842290');
+SELECT backup_table('ad_sysconfig');
 
 UPDATE AD_SysConfig SET
     Value='N',
