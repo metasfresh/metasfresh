@@ -51,6 +51,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -58,6 +59,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
@@ -250,6 +253,57 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 		assertThat(failureOf(errorItems.get(0))).isEqualTo(JsonHttpUploadFailure.ofTransport());
 		assertThat(errorItems.get(0).getMessage()).startsWith("The upload failed without a response: ");
 		assertThat(errorItems.get(0).getStackTrace()).contains("Connect");
+	}
+
+	/**
+	 * Spec 2.2 § Response: if the client breaks off after the upload was sent completely, the import still runs to its end on the server ("Die Datei
+	 * in diesem Fall nicht sofort erneut senden"). A connection that closes after the whole request was sent, without a response, is therefore a
+	 * TIMEOUT (result unknown, not resent), not a TRANSPORT failure (retried).
+	 */
+	@Test
+	void connectionClosedAfterTheUploadWasSent_raisesATimeoutFailure() throws Exception
+	{
+		try (final ServerSocket server = new ServerSocket(0))
+		{
+			final Thread closer = new Thread(() -> readTheWholeRequestThenClose(server));
+			closer.start();
+
+			send("A;B", 900, server.getLocalPort());
+			closer.join(10_000);
+		}
+
+		assertThat(errorItems).hasSize(1);
+		assertThat(failureOf(errorItems.get(0))).isEqualTo(JsonHttpUploadFailure.ofTimeout());
+		assertThat(errorItems.get(0).getMessage()).startsWith("The upload was sent completely, but got no response: ");
+	}
+
+	/** Reads the request head and its body (Content-Length bytes), then closes the connection without any response */
+	private static void readTheWholeRequestThenClose(final ServerSocket server)
+	{
+		try (final Socket socket = server.accept())
+		{
+			final InputStream in = socket.getInputStream();
+			final StringBuilder head = new StringBuilder();
+			while (!head.toString().endsWith("\r\n\r\n"))
+			{
+				final int b = in.read();
+				if (b < 0)
+				{
+					return;
+				}
+				head.append((char)b);
+			}
+			final Matcher contentLength = Pattern.compile("(?i)content-length:\\s*(\\d+)").matcher(head);
+			long remaining = contentLength.find() ? Long.parseLong(contentLength.group(1)) : 0;
+			while (remaining > 0 && in.read() >= 0)
+			{
+				remaining--;
+			}
+		}
+		catch (final IOException e)
+		{
+			throw new RuntimeException(e);
+		}
 	}
 
 	/** A configuration error, not a transport failure: nothing is sent and the message names the conflicting flag. */

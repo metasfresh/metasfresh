@@ -38,6 +38,7 @@ import org.apache.camel.support.DefaultExchange;
 import org.junit.jupiter.api.Test;
 
 import javax.annotation.Nullable;
+import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.util.HashMap;
 
@@ -150,6 +151,19 @@ public class ErrorProcessorTest
 		assertThat(jsonError.getErrors().size()).isEqualTo(1);
 		assertThat(jsonError.getErrors().get(0).getSourceClassName()).isEqualTo(stackTraceElements[0].getClassName());
 		assertThat(jsonError.getErrors().get(0).getSourceMethodName()).isEqualTo(stackTraceElements[0].getMethodName());
+	}
+
+	/** The connection closed after the whole upload was sent: no response, but not a read timeout either; the message names the cause */
+	@Test
+	public void givenHttpUploadFailedException_ofTimeoutCausedByAClosedConnection_whenGetErrorItem_thenTheMessageNamesTheCause()
+	{
+		final Exchange ex = new DefaultExchange(new DefaultCamelContext());
+		ex.setProperty(Exchange.EXCEPTION_CAUGHT, new HttpUploadFailedException(JsonHttpUploadFailure.ofTimeout(), new IOException("The target server failed to respond")));
+
+		final JsonErrorItem errorItem = ErrorProcessor.getErrorItem(ex);
+
+		assertThat(errorItem.getMessage()).isEqualTo("The upload was sent completely, but got no response: The target server failed to respond");
+		assertThat(JsonHttpUploadFailure.ofErrorItemOrNull(errorItem, JsonObjectMapperHolder.sharedJsonObjectMapper())).isEqualTo(JsonHttpUploadFailure.ofTimeout());
 	}
 
 	/** A failed upload reaches the receiver as a readable message plus the structured failure, and keeps the stack trace of its cause. */

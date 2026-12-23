@@ -30,6 +30,7 @@ import lombok.NonNull;
 import org.apache.camel.RuntimeCamelException;
 
 import javax.annotation.Nullable;
+import java.net.SocketTimeoutException;
 
 /**
  * An outbound HTTP upload that failed: the message is readable, {@link #getFailure()} is the structured outcome that
@@ -57,9 +58,24 @@ public class HttpUploadFailedException extends RuntimeCamelException
 				final String body = failure.getResponseBody();
 				return "HTTP " + failure.getHttpStatus() + (Check.isBlank(body) ? "" : ": " + StringUtils.trunc(body, MAX_BODY_LENGTH_IN_MESSAGE));
 			case TIMEOUT:
-				return "The upload got no response within the read timeout";
+				// the request went out completely: either the answer did not come within the read timeout, or the connection closed before it came
+				return cause == null || isReadTimeout(cause)
+						? "The upload got no response within the read timeout"
+						: "The upload was sent completely, but got no response: " + cause.getMessage();
 			default:
 				return "The upload failed without a response" + (cause != null ? ": " + cause.getMessage() : "");
 		}
+	}
+
+	private static boolean isReadTimeout(@NonNull final Throwable throwable)
+	{
+		for (Throwable t = throwable; t != null; t = t.getCause() == t ? null : t.getCause())
+		{
+			if (t instanceof SocketTimeoutException)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 }
