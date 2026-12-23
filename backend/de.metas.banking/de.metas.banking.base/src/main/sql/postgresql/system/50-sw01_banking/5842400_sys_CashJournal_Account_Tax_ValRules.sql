@@ -6,6 +6,8 @@
 -- Plain accounts of the line's accounting schema and organisation (dimensions: same list as AD_Val_Rule 540695,
 -- C_Valid_Combination_OnlyNonSpecificSet), without open-item accounts (a Kassenbuch line has no invoice to settle) and without the
 -- cash box's own asset / in-transit accounts (B_Asset_Acct, B_InTransit_Acct of the journal's bank account).
+-- Only change to the dimension list of 540695: the accounting schema comes from getC_AcctSchema_ID(@AD_Client_ID@,@AD_Org_ID@) instead of @C_AcctSchema_ID@,
+-- because a bank statement (line) has no accounting-schema field, so @C_AcctSchema_ID@ is not in the context.
 -- =============================================================================
 INSERT INTO AD_Val_Rule (AD_Client_ID,AD_Org_ID,AD_Val_Rule_ID,Code,Created,CreatedBy,EntityType,IsActive,Name,Type,Updated,UpdatedBy)
 VALUES (0,0,540816 /*From ID Server*/,
