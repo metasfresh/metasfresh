@@ -565,7 +565,7 @@ public class CTEventApplierTest
 		}
 	}
 
-	// ------------------------------------------------------------------ late changes and import errors (R9)
+	// ------------------------------------------------------------------ late changes and import errors
 
 	@Nested
 	public class LateChangeRules

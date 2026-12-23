@@ -1,4 +1,4 @@
--- Connect-Transport (CT): pending results (A3). An order_finished whose proof-of-delivery PDF is not attached yet is stored in the new table
+-- Connect-Transport (CT): pending results. An order_finished whose proof-of-delivery PDF is not attached yet is stored in the new table
 -- CT_PendingResult and applied when the PDF arrives, or by the scheduler process CT_ApplyPendingResults once the wait time has passed
 -- (sysconfig de.metas.connecttransport.PodWaitMinutes, shipped 30). The AD_Scheduler stays INACTIVE; it is activated per instance when the
 -- instance is configured. CT_StopKey is stored in upper case: the lookups compare it with an equality on the stored value (index friendly).
