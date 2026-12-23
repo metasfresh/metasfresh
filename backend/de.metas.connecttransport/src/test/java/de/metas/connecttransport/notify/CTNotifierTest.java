@@ -13,6 +13,7 @@ import de.metas.connecttransport.send.CTUploadOutcome;
 import de.metas.i18n.AdMessageKey;
 import de.metas.notification.INotificationBL;
 import de.metas.notification.UserNotificationRequest;
+import de.metas.notification.impl.NotificationSeverity;
 import de.metas.organization.OrgId;
 import de.metas.user.UserId;
 import de.metas.util.Services;
@@ -255,7 +256,7 @@ public class CTNotifierTest
 		assertThat(sent).allSatisfy(r -> {
 			assertThat(r.getContentADMessage()).isEqualTo(CTNotifier.MSG_FinalImported);
 			assertThat(r.getContentADMessageParams()).containsExactly("2026-12-07 N");
-			assertThat(r.getSeverity()).isEqualTo(de.metas.notification.impl.NotificationSeverity.Notice);
+			assertThat(r.getSeverity()).isEqualTo(NotificationSeverity.Notice);
 		});
 	}
 

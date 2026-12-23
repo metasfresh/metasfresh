@@ -33,7 +33,6 @@ import de.metas.camel.externalsystems.scriptedadapter.oauth2.OAuth2TokenManager;
 import de.metas.common.externalsystem.JsonExternalSystemName;
 import de.metas.common.externalsystem.JsonExternalSystemRequest;
 import de.metas.common.rest_api.common.JsonMetasfreshId;
-import java.net.ServerSocket;
 import lombok.NonNull;
 import org.apache.camel.Exchange;
 import org.apache.camel.builder.AdviceWith;
@@ -50,7 +49,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -100,7 +102,7 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 	static void stopServers() throws IOException
 	{
 		// the script repo writes into the module directory (as the other route tests do): leave nothing behind
-		java.nio.file.Files.deleteIfExists(java.nio.file.Paths.get(scriptBaseDir, SCRIPT_IDENTIFIER + ".js"));
+		Files.deleteIfExists(Paths.get(scriptBaseDir, SCRIPT_IDENTIFIER + ".js"));
 		receiver.stop();
 		metasfresh.stop();
 	}
