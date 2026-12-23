@@ -22,7 +22,6 @@ import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.tour.CTTourRepository;
-import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.process.RunOutOfTrx;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
@@ -926,21 +925,6 @@ public class CTPodAttacherTest
 
 	private static I_M_Delivery_Planning sentPlanning(final String key)
 	{
-		final I_M_ShipmentSchedule schedule = newInstance(I_M_ShipmentSchedule.class);
-		schedule.setC_BPartner_ID(1000001);
-		schedule.setC_BPartner_Location_ID(Integer.parseInt(key.split("-")[2]));
-		schedule.setIsDeliveryDataLocked(true);
-		saveRecord(schedule);
-
-		final I_M_Delivery_Planning planning = newInstance(I_M_Delivery_Planning.class);
-		planning.setM_ShipmentSchedule_ID(schedule.getM_ShipmentSchedule_ID());
-		planning.setIsCT_FinalSent(true);
-		planning.setCT_StopKey(key);
-		planning.setCT_RunDate(TimeUtil.asTimestamp(RUN_DATE));
-		planning.setCT_DeliveryDate(TimeUtil.asTimestamp(RUN_DATE.plusDays(1)));
-		planning.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
-		planning.setCT_Status(X_M_Delivery_Planning.CT_STATUS_P);
-		saveRecord(planning);
-		return planning;
+		return CTShipmentTestHelper.stopPlanning(key, RUN_DATE, RUN_DATE.plusDays(1));
 	}
 }

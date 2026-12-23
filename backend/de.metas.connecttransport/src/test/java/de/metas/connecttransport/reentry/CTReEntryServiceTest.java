@@ -93,7 +93,7 @@ public class CTReEntryServiceTest
 		assertThat(planning.getCT_ResultAt()).isEqualTo(resultAt);
 	}
 
-	/** AC22: a tour left without stops (all of them re-entered) is deactivated, like a tour whose last stop is re-pointed. */
+	/** A tour left without stops (all of them re-entered) is deactivated, like a tour whose last stop is re-pointed. */
 	@ParameterizedTest
 	@EnumSource(CTReEntryReason.class)
 	public void reset_deactivatesTheTourLeftWithoutStops(final CTReEntryReason reason)

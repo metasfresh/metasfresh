@@ -41,6 +41,7 @@ import org.compiere.util.TimeUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mockito;
 
 import java.nio.charset.StandardCharsets;
@@ -147,173 +148,6 @@ public class CTEventApplierTest
 		assertThat(otherStop.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_P);
 		assertThat(otherStop.getCT_ResultCode()).isZero();
 		assertThat(issues()).isZero();
-	}
-
-	@Test
-	public void orderCancelled_notDeliveredWithReason_releasesAndReEnters()
-	{
-		final I_M_ShipmentSchedule schedule = schedule(LOCATION_1, true);
-		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, schedule, X_M_Delivery_Planning.CT_STATUS_P);
-		final boolean[] wasFailedWhenReset = { false };
-		Mockito.doAnswer(invocation -> {
-			refresh(planning);
-			wasFailedWhenReset[0] = X_M_Delivery_Planning.CT_STATUS_F.equals(planning.getCT_Status()) && planning.getCT_ResultCode() == 1210;
-			return invocation.callRealMethod();
-		}).when(reEntryService).reset(any(), eq(CTReEntryReason.CT_FAILED));
-
-		applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
-
-		assertThat(wasFailedWhenReset[0]).as("status F with the code is written before the re-entry").isTrue();
-		refresh(planning);
-		refresh(schedule);
-		assertThat(planning.getCT_StopKey()).isNull();
-		assertThat(planning.isCT_FinalSent()).isFalse();
-		assertThat(planning.getCT_ReEntryFromRunDate()).isEqualTo(TimeUtil.asTimestamp(RUN_DATE));
-		assertThat(planning.getCT_ResultCode()).isEqualTo(1210);
-		assertThat(planning.getCT_ResultAt()).isEqualTo(new Timestamp(T_CANCELLED));
-		assertThat(planning.getCT_LastEventAt()).isEqualTo(new Timestamp(T_CANCELLED));
-		assertThat(schedule.isDeliveryDataLocked()).as("the order is released").isFalse();
-		assertThat(issues()).isZero();
-	}
-
-	/** The note of a red stop is attached before the re-entry that follows the cancel */
-	@Test
-	public void orderCancelled_noteAttachedBeforeTheReEntry()
-	{
-		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, schedule(LOCATION_1, true), X_M_Delivery_Planning.CT_STATUS_P);
-
-		applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
-
-		final org.mockito.InOrder inOrder = Mockito.inOrder(shipmentAttachmentService, reEntryService);
-		inOrder.verify(shipmentAttachmentService).attachCancelledResult(any(), eq(KEY_1), any(), eq(1210));
-		inOrder.verify(reEntryService).reset(any(), eq(CTReEntryReason.CT_FAILED));
-		refresh(planning);
-		assertThat(planning.getCT_StopKey()).isNull();
-	}
-
-	/** A re-entered order never carries the tour of the run it left (the re-entry clears it, the next {@code tour_assigned} sets the new one). */
-	@Test
-	public void orderCancelled_clearsTheTourOfTheRun()
-	{
-		runInstance();
-		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_O);
-		applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
-
-		applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
-
-		refresh(planning);
-		assertThat(planning.getCT_StopKey()).isNull();
-		assertThat(planning.getCT_Tour_ID()).isLessThanOrEqualTo(0);
-		assertThat(planning.getCT_StopSeqNo()).isZero();
-		assertThat(planning.getCT_ETA_Arrived()).isNull();
-		assertThat(planning.getCT_ETA_Done()).isNull();
-		assertThat(planning.getCT_AssignedReceivedAt()).isNull();
-		assertThat(planning.getCT_ResultCode()).isEqualTo(1210);
-	}
-
-	/** AC22: the tour whose stops are all cancelled is deactivated. */
-	@Test
-	public void tourCancelled_deactivatesTheEmptiedTour()
-	{
-		runInstance();
-		sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_O);
-		applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
-		applier.apply(tourCancelled(KEY_1, "Z"));
-		assertThat(ctTours()).hasSize(1);
-		assertThat(ctTours().get(0).isActive()).as("no stop left on the tour").isFalse();
-	}
-
-	/** Fixture {@code tour_cancelled}: every stop is in the file with its pickup ({@code A_}) and its delivery ({@code Z_}) row, both with the tour code. */
-	@Test
-	public void tourCancelled_sparesDelivered()
-	{
-		final I_M_Delivery_Planning delivered = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_D);
-		delivered.setCT_ResultCode(29999);
-		// delivered BEFORE the tour was cancelled: only the rule "a delivered stop is spared" keeps it, not the ordering of the timestamps
-		delivered.setCT_LastEventAt(new Timestamp(T_TOUR_CANCELLED - 1));
-		saveRecord(delivered);
-		final I_M_Delivery_Planning open = sentPlanning(KEY_2, LOCATION_2, X_M_Delivery_Planning.CT_STATUS_P);
-
-		for (final String key : ImmutableList.of(KEY_1, KEY_2))
-		{
-			applier.apply(tourCancelled(key, "A"));
-			applier.apply(tourCancelled(key, "Z"));
-		}
-
-		refresh(delivered);
-		assertThat(delivered.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
-		assertThat(delivered.getCT_StopKey()).isEqualTo(KEY_1);
-		assertThat(delivered.getCT_ResultCode()).isEqualTo(29999);
-		assertThat(delivered.getCT_LastEventAt()).isEqualTo(new Timestamp(T_TOUR_CANCELLED - 1));
-		refresh(open);
-		assertThat(open.getCT_StopKey()).isNull();
-		assertThat(open.getCT_ResultCode()).as("the tour code").isEqualTo(1098);
-		assertThat(open.getCT_ResultAt()).isEqualTo(new Timestamp(T_TOUR_CANCELLED));
-		assertThat(open.getCT_ReEntryFromRunDate()).isEqualTo(TimeUtil.asTimestamp(RUN_DATE));
-		verify(reEntryService, times(1)).reset(any(), eq(CTReEntryReason.CT_CANCELLED));
-		verify(notifier, times(1)).notifyNotDelivered(any());
-		assertThat(issues()).as("the second row of a stop (A_ then Z_) is the same stop again: nothing to report").isZero();
-	}
-
-	/** The reason of a cancelled tour may stand on one row of the stop only; the first row (A_) already takes the planning off the run. */
-	@Test
-	public void tourCancelled_textOnTheDeliveryRowOnly_isInTheNote()
-	{
-		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
-
-		applier.applyAll(ImmutableList.of(tourCancelled(KEY_1, "A"), tourCancelled(KEY_1, "Z", "Zustellung entfallen")));
-
-		assertThat(noteContent(planning)).contains("Zustellung entfallen").doesNotContain("DeliveryNoteTourCancelled");
-		assertThat(issues()).isZero();
-	}
-
-	/** Both rows have a text: the one of the customer side counts, whatever the order of the rows */
-	@Test
-	public void tourCancelled_textOnBothRows_customerSideTextIsInTheNote()
-	{
-		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
-
-		applier.applyAll(ImmutableList.of(tourCancelled(KEY_1, "A", "Depot-Text"), tourCancelled(KEY_1, "Z", "Kunden-Text")));
-
-		assertThat(noteContent(planning)).contains("Kunden-Text").doesNotContain("Depot-Text");
-	}
-
-	/** A file with the pickup row only still cancels, and its text counts */
-	@Test
-	public void tourCancelled_pickupRowOnly_cancelsWithItsText()
-	{
-		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
-
-		applier.applyAll(ImmutableList.of(tourCancelled(KEY_1, "A", "Depot-Text")));
-
-		assertThat(noteContent(planning)).contains("Depot-Text");
-		refresh(planning);
-		assertThat(planning.getCT_StopKey()).isNull();
-	}
-
-	/** A row without a key is not ours: it is ignored and does not stop the rest of the file */
-	@Test
-	public void tourCancelled_rowWithoutKey_isIgnored()
-	{
-		final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
-
-		applier.applyAll(ImmutableList.of(tourCancelled(null, "Z", "Text"), tourCancelled(KEY_1, "Z", "Kunden-Text")));
-
-		assertThat(noteContent(planning)).contains("Kunden-Text");
-	}
-
-	/** A tour cancel re-enters many orders: one notification for the whole file, each order once (A_ and Z_ row of a stop). */
-	@Test
-	public void tourCancelled_manyOrders_oneNotificationPerBatch()
-	{
-		sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_P);
-		sentPlanning(KEY_2, scheduleOfOrder(LOCATION_2, "SO-2"), X_M_Delivery_Planning.CT_STATUS_P);
-
-		applier.applyAll(ImmutableList.of(
-				tourCancelled(KEY_1, "A"), tourCancelled(KEY_2, "A"), tourCancelled(KEY_1, "Z"), tourCancelled(KEY_2, "Z")));
-
-		verify(notifier, times(1)).notifyNotDelivered(
-				ImmutableList.of("SO-1: 1098 Abbruch: Problem melden", "SO-2: 1098 Abbruch: Problem melden"));
 	}
 
 	@Test
@@ -625,7 +459,7 @@ public class CTEventApplierTest
 			verify(reEntryService, Mockito.never()).reset(any(), any());
 		}
 
-		/** AC23 / AC37: a delivered stop never re-enters, also not on a newer red result of the same stop. */
+		/** A delivered stop never re-enters, also not on a newer red result of the same stop. */
 		@Test
 		public void orderCancelled_afterDelivered_doesNotReEnter()
 		{
@@ -1544,7 +1378,6 @@ public class CTEventApplierTest
 				+ planning.getCT_ETA_Done() + "|" + planning.getCT_AssignedReceivedAt() + "|" + planning.getCT_LastEventAt() + "|" + planning.getCT_StopKey();
 	}
 
-
 	private static JsonCTEvent finished(final String key, final String side, final String code, final Long timestamp)
 	{
 		return event("order_finished", key, side, code, timestamp);
@@ -1684,5 +1517,182 @@ public class CTEventApplierTest
 	private static String issueSummary()
 	{
 		return POJOLookupMap.get().getRecords(I_AD_Issue.class).get(0).getIssueSummary();
+	}
+
+	/** order_cancelled: the stop failed and re-enters */
+	@Nested
+	class OrderCancelled
+	{
+		@Test
+		public void notDeliveredWithReason_releasesAndReEnters()
+		{
+			final I_M_ShipmentSchedule schedule = schedule(LOCATION_1, true);
+			final I_M_Delivery_Planning planning = sentPlanning(KEY_1, schedule, X_M_Delivery_Planning.CT_STATUS_P);
+			final boolean[] wasFailedWhenReset = { false };
+			Mockito.doAnswer(invocation -> {
+				refresh(planning);
+				wasFailedWhenReset[0] = X_M_Delivery_Planning.CT_STATUS_F.equals(planning.getCT_Status()) && planning.getCT_ResultCode() == 1210;
+				return invocation.callRealMethod();
+			}).when(reEntryService).reset(any(), eq(CTReEntryReason.CT_FAILED));
+
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+
+			assertThat(wasFailedWhenReset[0]).as("status F with the code is written before the re-entry").isTrue();
+			refresh(planning);
+			refresh(schedule);
+			assertThat(planning.getCT_StopKey()).isNull();
+			assertThat(planning.isCT_FinalSent()).isFalse();
+			assertThat(planning.getCT_ReEntryFromRunDate()).isEqualTo(TimeUtil.asTimestamp(RUN_DATE));
+			assertThat(planning.getCT_ResultCode()).isEqualTo(1210);
+			assertThat(planning.getCT_ResultAt()).isEqualTo(new Timestamp(T_CANCELLED));
+			assertThat(planning.getCT_LastEventAt()).isEqualTo(new Timestamp(T_CANCELLED));
+			assertThat(schedule.isDeliveryDataLocked()).as("the order is released").isFalse();
+			assertThat(issues()).isZero();
+		}
+
+		/** The note of a red stop is attached before the re-entry that follows the cancel */
+		@Test
+		public void noteAttachedBeforeTheReEntry()
+		{
+			final I_M_Delivery_Planning planning = sentPlanning(KEY_1, schedule(LOCATION_1, true), X_M_Delivery_Planning.CT_STATUS_P);
+
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+
+			final InOrder inOrder = Mockito.inOrder(shipmentAttachmentService, reEntryService);
+			inOrder.verify(shipmentAttachmentService).attachCancelledResult(any(), eq(KEY_1), any(), eq(1210));
+			inOrder.verify(reEntryService).reset(any(), eq(CTReEntryReason.CT_FAILED));
+			refresh(planning);
+			assertThat(planning.getCT_StopKey()).isNull();
+		}
+
+		/** A re-entered order never carries the tour of the run it left (the re-entry clears it, the next {@code tour_assigned} sets the new one). */
+		@Test
+		public void clearsTheTourOfTheRun()
+		{
+			runInstance();
+			final I_M_Delivery_Planning planning = sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_O);
+			applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+
+			applier.apply(cancelled(KEY_1, "Z", "1210", T_CANCELLED));
+
+			refresh(planning);
+			assertThat(planning.getCT_StopKey()).isNull();
+			assertThat(planning.getCT_Tour_ID()).isLessThanOrEqualTo(0);
+			assertThat(planning.getCT_StopSeqNo()).isZero();
+			assertThat(planning.getCT_ETA_Arrived()).isNull();
+			assertThat(planning.getCT_ETA_Done()).isNull();
+			assertThat(planning.getCT_AssignedReceivedAt()).isNull();
+			assertThat(planning.getCT_ResultCode()).isEqualTo(1210);
+		}
+	}
+
+	/** tour_cancelled: every stop of the tour re-enters */
+	@Nested
+	class TourCancelled
+	{
+		/** The tour whose stops are all cancelled is deactivated. */
+		@Test
+		public void deactivatesTheEmptiedTour()
+		{
+			runInstance();
+			sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_O);
+			applier.apply(assigned(KEY_1, "Z", 5, TOUR_A, "17:28", "17:33", "", T_ASSIGNED));
+			applier.apply(tourCancelled(KEY_1, "Z"));
+			assertThat(ctTours()).hasSize(1);
+			assertThat(ctTours().get(0).isActive()).as("no stop left on the tour").isFalse();
+		}
+
+		/** Fixture {@code tour_cancelled}: every stop is in the file with its pickup ({@code A_}) and its delivery ({@code Z_}) row, both with the tour code. */
+		@Test
+		public void sparesDelivered()
+		{
+			final I_M_Delivery_Planning delivered = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_D);
+			delivered.setCT_ResultCode(29999);
+			// delivered BEFORE the tour was cancelled: only the rule "a delivered stop is spared" keeps it, not the ordering of the timestamps
+			delivered.setCT_LastEventAt(new Timestamp(T_TOUR_CANCELLED - 1));
+			saveRecord(delivered);
+			final I_M_Delivery_Planning open = sentPlanning(KEY_2, LOCATION_2, X_M_Delivery_Planning.CT_STATUS_P);
+
+			for (final String key : ImmutableList.of(KEY_1, KEY_2))
+			{
+				applier.apply(tourCancelled(key, "A"));
+				applier.apply(tourCancelled(key, "Z"));
+			}
+
+			refresh(delivered);
+			assertThat(delivered.getCT_Status()).isEqualTo(X_M_Delivery_Planning.CT_STATUS_D);
+			assertThat(delivered.getCT_StopKey()).isEqualTo(KEY_1);
+			assertThat(delivered.getCT_ResultCode()).isEqualTo(29999);
+			assertThat(delivered.getCT_LastEventAt()).isEqualTo(new Timestamp(T_TOUR_CANCELLED - 1));
+			refresh(open);
+			assertThat(open.getCT_StopKey()).isNull();
+			assertThat(open.getCT_ResultCode()).as("the tour code").isEqualTo(1098);
+			assertThat(open.getCT_ResultAt()).isEqualTo(new Timestamp(T_TOUR_CANCELLED));
+			assertThat(open.getCT_ReEntryFromRunDate()).isEqualTo(TimeUtil.asTimestamp(RUN_DATE));
+			verify(reEntryService, times(1)).reset(any(), eq(CTReEntryReason.CT_CANCELLED));
+			verify(notifier, times(1)).notifyNotDelivered(any());
+			assertThat(issues()).as("the second row of a stop (A_ then Z_) is the same stop again: nothing to report").isZero();
+		}
+
+		/** The reason of a cancelled tour may stand on one row of the stop only; the first row (A_) already takes the planning off the run. */
+		@Test
+		public void textOnTheDeliveryRowOnly_isInTheNote()
+		{
+			final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+			applier.applyAll(ImmutableList.of(tourCancelled(KEY_1, "A"), tourCancelled(KEY_1, "Z", "Zustellung entfallen")));
+
+			assertThat(noteContent(planning)).contains("Zustellung entfallen").doesNotContain("DeliveryNoteTourCancelled");
+			assertThat(issues()).isZero();
+		}
+
+		/** Both rows have a text: the one of the customer side counts, whatever the order of the rows */
+		@Test
+		public void textOnBothRows_customerSideTextIsInTheNote()
+		{
+			final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+			applier.applyAll(ImmutableList.of(tourCancelled(KEY_1, "A", "Depot-Text"), tourCancelled(KEY_1, "Z", "Kunden-Text")));
+
+			assertThat(noteContent(planning)).contains("Kunden-Text").doesNotContain("Depot-Text");
+		}
+
+		/** A file with the pickup row only still cancels, and its text counts */
+		@Test
+		public void pickupRowOnly_cancelsWithItsText()
+		{
+			final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+			applier.applyAll(ImmutableList.of(tourCancelled(KEY_1, "A", "Depot-Text")));
+
+			assertThat(noteContent(planning)).contains("Depot-Text");
+			refresh(planning);
+			assertThat(planning.getCT_StopKey()).isNull();
+		}
+
+		/** A row without a key is not ours: it is ignored and does not stop the rest of the file */
+		@Test
+		public void rowWithoutKey_isIgnored()
+		{
+			final I_M_Delivery_Planning planning = sentPlanning(KEY_1, LOCATION_1, X_M_Delivery_Planning.CT_STATUS_P);
+
+			applier.applyAll(ImmutableList.of(tourCancelled(null, "Z", "Text"), tourCancelled(KEY_1, "Z", "Kunden-Text")));
+
+			assertThat(noteContent(planning)).contains("Kunden-Text");
+		}
+
+		/** A tour cancel re-enters many orders: one notification for the whole file, each order once (A_ and Z_ row of a stop). */
+		@Test
+		public void manyOrders_oneNotificationPerBatch()
+		{
+			sentPlanning(KEY_1, scheduleOfOrder(LOCATION_1, "SO-1"), X_M_Delivery_Planning.CT_STATUS_P);
+			sentPlanning(KEY_2, scheduleOfOrder(LOCATION_2, "SO-2"), X_M_Delivery_Planning.CT_STATUS_P);
+
+			applier.applyAll(ImmutableList.of(
+					tourCancelled(KEY_1, "A"), tourCancelled(KEY_2, "A"), tourCancelled(KEY_1, "Z"), tourCancelled(KEY_2, "Z")));
+
+			verify(notifier, times(1)).notifyNotDelivered(
+					ImmutableList.of("SO-1: 1098 Abbruch: Problem melden", "SO-2: 1098 Abbruch: Problem melden"));
+		}
 	}
 }

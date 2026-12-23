@@ -17,6 +17,7 @@ import org.adempiere.service.ClientId;
 import org.adempiere.service.ISysConfigBL;
 import org.adempiere.test.AdempiereTestHelper;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.stereotype.Service;
@@ -53,59 +54,11 @@ public class CTRestControllerTest
 	}
 
 	@Test
-	public void events_areHandedToTheApplier_inOrder()
-	{
-		final JsonCTEvent first = JsonCTEvent.builder().eventType("order_finished").orderKey("k1").eventTimestamp(1L).build();
-		final JsonCTEvent second = JsonCTEvent.builder().eventType("order_cancelled").orderKey("k2").eventTimestamp(2L).build();
-
-		controller.events(new JsonCTEventsRequest(Arrays.asList(first, second)));
-
-		verify(eventApplier).applyAll(Arrays.asList(first, second));
-	}
-
-	@Test
-	public void events_theResultHandlingIsASpringBean_soTheEndpointDoesNotAnswer501()
-	{
-		assertThat(CTEventApplier.class).isAssignableFrom(CTEventApplierImpl.class);
-		assertThat(CTEventApplierImpl.class).hasAnnotation(Service.class);
-	}
-
-	@Test
-	public void events_aFailingBatch_isNotAcknowledged()
-	{
-		final JsonCTEvent first = JsonCTEvent.builder().eventType("order_finished").orderKey("k1").eventTimestamp(1L).build();
-		final JsonCTEvent second = JsonCTEvent.builder().eventType("order_cancelled").orderKey("k2").eventTimestamp(2L).build();
-		Mockito.doThrow(new IllegalStateException("boom")).when(eventApplier).applyAll(Arrays.asList(first, second));
-
-		assertThatThrownBy(() -> controller.events(new JsonCTEventsRequest(Arrays.asList(first, second))))
-				.isInstanceOf(IllegalStateException.class);
-	}
-
-	@Test
 	public void pod_isHandedToThePodAttacher()
 	{
 		controller.pod(new JsonCTPodRequest("Z_20261217-N-1000104-D-0-12345.pdf", new byte[] { 1, 2, 3 }));
 
 		verify(podAttacher).attach("Z_20261217-N-1000104-D-0-12345.pdf", new byte[] { 1, 2, 3 });
-	}
-
-	@Test
-	public void importError_notifiesFetchFailed()
-	{
-		controller.importError(new JsonCTImportError("ct-endpoint", "CSV/x.csv@1-2", "script failed"));
-
-		verify(notifier).notifyFetchFailed("ct-endpoint", "CSV/x.csv@1-2", "script failed");
-	}
-
-	@Test
-	public void importError_ofAFailedPoll_hasNoFileName() throws Exception
-	{
-		final JsonCTImportError request = JsonObjectMapperHolder.sharedJsonObjectMapper()
-				.readValue("{\"endpointName\":\"ct-endpoint\",\"fileName\":null,\"errorText\":\"Feedback poll failed: Auth fail\"}", JsonCTImportError.class);
-
-		controller.importError(request);
-
-		verify(notifier).notifyFetchFailed("ct-endpoint", null, "Feedback poll failed: Auth fail");
 	}
 
 	@Test
@@ -120,31 +73,94 @@ public class CTRestControllerTest
 		verify(eventApplier, never()).apply(any());
 	}
 
-	@Test
-	public void fetchConfig_fromSysconfig()
+	/** POST events */
+	@Nested
+	class Events
 	{
-		Services.get(ISysConfigBL.class).setValue(CTFetchConfig.SYSCONFIG_FetchFrom, "2027-01-18T14:40:00Z", ClientId.SYSTEM, OrgId.ANY);
+		@Test
+		public void areHandedToTheApplier_inOrder()
+		{
+			final JsonCTEvent first = JsonCTEvent.builder().eventType("order_finished").orderKey("k1").eventTimestamp(1L).build();
+			final JsonCTEvent second = JsonCTEvent.builder().eventType("order_cancelled").orderKey("k2").eventTimestamp(2L).build();
 
-		assertThat(controller.fetchConfig().getFetchFrom()).isEqualTo("2027-01-18T14:40:00Z");
+			controller.events(new JsonCTEventsRequest(Arrays.asList(first, second)));
+
+			verify(eventApplier).applyAll(Arrays.asList(first, second));
+		}
+
+		@Test
+		public void theResultHandlingIsASpringBean_soTheEndpointDoesNotAnswer501()
+		{
+			assertThat(CTEventApplier.class).isAssignableFrom(CTEventApplierImpl.class);
+			assertThat(CTEventApplierImpl.class).hasAnnotation(Service.class);
+		}
+
+		@Test
+		public void aFailingBatch_isNotAcknowledged()
+		{
+			final JsonCTEvent first = JsonCTEvent.builder().eventType("order_finished").orderKey("k1").eventTimestamp(1L).build();
+			final JsonCTEvent second = JsonCTEvent.builder().eventType("order_cancelled").orderKey("k2").eventTimestamp(2L).build();
+			Mockito.doThrow(new IllegalStateException("boom")).when(eventApplier).applyAll(Arrays.asList(first, second));
+
+			assertThatThrownBy(() -> controller.events(new JsonCTEventsRequest(Arrays.asList(first, second))))
+					.isInstanceOf(IllegalStateException.class);
+		}
 	}
 
-	@Test
-	public void fetchConfig_withOffset_isNormalisedToUtc()
+	/** GET fetchConfig */
+	@Nested
+	class FetchConfig
 	{
-		Services.get(ISysConfigBL.class).setValue(CTFetchConfig.SYSCONFIG_FetchFrom, "2027-01-18T15:40:00+01:00", ClientId.SYSTEM, OrgId.ANY);
+		@Test
+		public void fromSysconfig()
+		{
+			Services.get(ISysConfigBL.class).setValue(CTFetchConfig.SYSCONFIG_FetchFrom, "2027-01-18T14:40:00Z", ClientId.SYSTEM, OrgId.ANY);
 
-		assertThat(controller.fetchConfig().getFetchFrom()).isEqualTo("2027-01-18T14:40:00Z");
+			assertThat(controller.fetchConfig().getFetchFrom()).isEqualTo("2027-01-18T14:40:00Z");
+		}
+
+		@Test
+		public void withOffset_isNormalisedToUtc()
+		{
+			Services.get(ISysConfigBL.class).setValue(CTFetchConfig.SYSCONFIG_FetchFrom, "2027-01-18T15:40:00+01:00", ClientId.SYSTEM, OrgId.ANY);
+
+			assertThat(controller.fetchConfig().getFetchFrom()).isEqualTo("2027-01-18T14:40:00Z");
+		}
+
+		@Test
+		public void unsetOrInvalid_isNull_soNothingIsFetched()
+		{
+			assertThat(controller.fetchConfig().getFetchFrom()).isNull();
+			verify(notifier, never()).notifyFetchFailed(any(), any(), any()); // unset is a valid "not yet", not an error
+
+			Services.get(ISysConfigBL.class).setValue(CTFetchConfig.SYSCONFIG_FetchFrom, "tomorrow-ish", ClientId.SYSTEM, OrgId.ANY);
+			assertThat(controller.fetchConfig().getFetchFrom()).isNull();
+			// a set but unreadable value switches the feed off: somebody must be told
+			verify(notifier).notifyFetchFailed(eq("Connect-Transport fetch-from"), isNull(), contains(CTFetchConfig.SYSCONFIG_FetchFrom));
+		}
 	}
 
-	@Test
-	public void fetchConfig_unsetOrInvalid_isNull_soNothingIsFetched()
+	/** POST importError */
+	@Nested
+	class ImportError
 	{
-		assertThat(controller.fetchConfig().getFetchFrom()).isNull();
-		verify(notifier, never()).notifyFetchFailed(any(), any(), any()); // unset is a valid "not yet", not an error
+		@Test
+		public void notifiesFetchFailed()
+		{
+			controller.importError(new JsonCTImportError("ct-endpoint", "CSV/x.csv@1-2", "script failed"));
 
-		Services.get(ISysConfigBL.class).setValue(CTFetchConfig.SYSCONFIG_FetchFrom, "tomorrow-ish", ClientId.SYSTEM, OrgId.ANY);
-		assertThat(controller.fetchConfig().getFetchFrom()).isNull();
-		// a set but unreadable value switches the feed off: somebody must be told
-		verify(notifier).notifyFetchFailed(eq("Connect-Transport fetch-from"), isNull(), contains(CTFetchConfig.SYSCONFIG_FetchFrom));
+			verify(notifier).notifyFetchFailed("ct-endpoint", "CSV/x.csv@1-2", "script failed");
+		}
+
+		@Test
+		public void ofAFailedPoll_hasNoFileName() throws Exception
+		{
+			final JsonCTImportError request = JsonObjectMapperHolder.sharedJsonObjectMapper()
+					.readValue("{\"endpointName\":\"ct-endpoint\",\"fileName\":null,\"errorText\":\"Feedback poll failed: Auth fail\"}", JsonCTImportError.class);
+
+			controller.importError(request);
+
+			verify(notifier).notifyFetchFailed("ct-endpoint", null, "Feedback poll failed: Auth fail");
+		}
 	}
 }
