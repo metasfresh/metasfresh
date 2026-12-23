@@ -1,6 +1,6 @@
 -- ExternalSystem_Endpoint:
 --  * AuthType list value "FormToken": the token is sent as a multipart/form-data field instead of a header.
---  * optional column FormTokenReadTimeoutSec: seconds to wait for the response to a FormToken upload; empty = the HTTP client's own timeouts.
+--  * optional column FormTokenReadTimeoutSec: seconds to wait for the response to a FormToken upload; empty = 900 s (15 minutes).
 --    Shown for AuthType FormToken only: no other authentication type reads it.
 -- The token field is now shown for AuthType FormToken as well; the file-upload flag is not offered for it (the FormToken upload builds its
 -- own multipart body).
@@ -54,7 +54,7 @@ VALUES (585766 /*From ID Server*/, 0, 0, 'Y',
     TO_TIMESTAMP('2026-12-21 10:10:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
     'FormTokenReadTimeoutSec', 'Formular-Token: Antwort-Timeout (Sek.)', 'Formular-Token: Antwort-Timeout (Sek.)',
     'Wartezeit in Sekunden auf die Antwort beim Upload mit dem Authentifizierungstyp Formular-Token.',
-    'Leer: Es gelten die Standard-Timeouts des HTTP-Clients. Wirkt nur beim Authentifizierungstyp Formular-Token.',
+    'Leer: 900 Sekunden (15 Minuten). Wirkt nur beim Authentifizierungstyp Formular-Token.',
     'de.metas.externalsystem');
 
 INSERT INTO AD_Element_Trl (AD_Element_ID, AD_Language, AD_Client_ID, AD_Org_ID, IsActive,
@@ -68,7 +68,7 @@ WHERE l.IsActive='Y' AND l.IsSystemLanguage='Y' AND t.AD_Element_ID=585766
 
 UPDATE AD_Element_Trl SET Name='Form token: response timeout (sec)', PrintName='Form token: response timeout (sec)',
     Description='Seconds to wait for the response to an upload with authentication type Form token.',
-    Help='Empty: the default timeouts of the HTTP client apply. Only applies to authentication type Form token.', IsTranslated='Y',
+    Help='Empty: 900 seconds (15 minutes). Only applies to authentication type Form token.', IsTranslated='Y',
     Updated=TO_TIMESTAMP('2026-12-21 10:10:01', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy=100
 WHERE AD_Language='en_US' AND AD_Element_ID=585766;
 
@@ -132,7 +132,7 @@ VALUES (0, 0, 'Y',
     TO_TIMESTAMP('2026-12-21 10:12:00', 'YYYY-MM-DD HH24:MI:SS'), 100,
     789587 /*From ID Server*/, 548506, 594054,
     'Formular-Token: Antwort-Timeout (Sek.)', 'Wartezeit in Sekunden auf die Antwort beim Upload mit dem Authentifizierungstyp Formular-Token.',
-    'Leer: Es gelten die Standard-Timeouts des HTTP-Clients. Wirkt nur beim Authentifizierungstyp Formular-Token.',
+    'Leer: 900 Sekunden (15 Minuten). Wirkt nur beim Authentifizierungstyp Formular-Token.',
     'Y', 'N', 'N', 'N',
     0, 0, '@TransportType/X@=''HTTP'' & @AuthType/X@=''FormToken''', 'de.metas.externalsystem', 'N');
 
@@ -177,7 +177,7 @@ WHERE AD_Field_ID=780750;
 -- 7. French texts (fr_CH), propagated to the column and field
 UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'Jeton de formulaire : délai de réponse (s)', PrintName = 'Jeton de formulaire : délai de réponse (s)',
        Description = 'Temps d''attente en secondes de la réponse à un envoi avec le type d''authentification Jeton de formulaire.',
-       Help = 'Vide : les délais par défaut du client HTTP s''appliquent. S''applique uniquement au type d''authentification Jeton de formulaire.',
+       Help = 'Vide : 900 secondes (15 minutes). S''applique uniquement au type d''authentification Jeton de formulaire.',
        Updated = TO_TIMESTAMP('2026-12-21 10:15:00', 'YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
 WHERE AD_Element_ID = 585766 AND AD_Language = 'fr_CH';
 SELECT update_TRL_Tables_On_AD_Element_TRL_Update(585766, 'fr_CH');

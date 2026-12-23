@@ -228,6 +228,23 @@ class ExternalSystemEndpointTest
 		assertThat(endpoint.toJson().getFormTokenReadTimeoutSec()).isEqualTo(900);
 	}
 
+	/** AC12 (client timeout 900 s): a FormToken endpoint without a read timeout of its own waits 900 s, not the HTTP client's default */
+	@Test
+	void getById_formTokenEndpointWithoutReadTimeout_waits900Seconds()
+	{
+		final I_ExternalSystem_Endpoint endpointRecord = newInstance(I_ExternalSystem_Endpoint.class);
+		endpointRecord.setValue("FormTokenEndpointWithoutTimeout");
+		endpointRecord.setTransportType(X_ExternalSystem_Endpoint.TRANSPORTTYPE_HTTP);
+		endpointRecord.setAuthType(X_ExternalSystem_Endpoint.AUTHTYPE_FormToken);
+		saveRecord(endpointRecord);
+
+		final ExternalSystemEndpoint endpoint = externalSystemEndpointRepository.getById(
+				ExternalSystemEndpointId.ofRepoId(endpointRecord.getExternalSystem_Endpoint_ID()));
+
+		assertThat(endpoint.getFormTokenReadTimeout()).isEqualTo(Duration.ofSeconds(900));
+		assertThat(endpoint.toJson().getFormTokenReadTimeoutSec()).as("sent to the integration explicitly").isEqualTo(900);
+	}
+
 	@Test
 	void getById_formTokenReadTimeoutNotSet_isNull()
 	{

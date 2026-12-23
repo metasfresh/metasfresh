@@ -27,6 +27,7 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.audit.apirequest.HttpMethod;
 import de.metas.cache.CCache;
 import de.metas.externalsystem.model.I_ExternalSystem_Endpoint;
+import de.metas.externalsystem.model.X_ExternalSystem_Endpoint;
 import de.metas.util.Check;
 import lombok.NonNull;
 import lombok.Value;
@@ -143,9 +144,19 @@ public class ExternalSystemEndpointRepository
 				.oauthTokenUrl(endpointRecord.getOAuthTokenUrl())
 				.oauthScope(endpointRecord.getOAuthScope())
 				.isFileUpload(endpointRecord.isFileUpload())
-				// not set (0) and a non-positive value both mean: no timeout of its own
-				.formTokenReadTimeout(endpointRecord.getFormTokenReadTimeoutSec() > 0 ? Duration.ofSeconds(endpointRecord.getFormTokenReadTimeoutSec()) : null)
+				.formTokenReadTimeout(formTokenReadTimeoutOf(endpointRecord))
 				.build();
+	}
+
+	/** Not set (0) and a non-positive value both mean: no timeout of its own; a {@code FormToken} endpoint then waits the default */
+	@Nullable
+	private static Duration formTokenReadTimeoutOf(@NonNull final I_ExternalSystem_Endpoint endpointRecord)
+	{
+		if (endpointRecord.getFormTokenReadTimeoutSec() > 0)
+		{
+			return Duration.ofSeconds(endpointRecord.getFormTokenReadTimeoutSec());
+		}
+		return X_ExternalSystem_Endpoint.AUTHTYPE_FormToken.equals(endpointRecord.getAuthType()) ? ExternalSystemEndpoint.DEFAULT_FORM_TOKEN_READ_TIMEOUT : null;
 	}
 
 	@Nullable

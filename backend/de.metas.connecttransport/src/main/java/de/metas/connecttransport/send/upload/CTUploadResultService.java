@@ -52,10 +52,9 @@ import java.util.function.Consumer;
 public class CTUploadResultService
 {
 	/**
-	 * How long an upload is awaited when the endpoint has no read timeout of its own: an import of Connect-Transport takes up to 900 s. The HTTP
-	 * client then uses its own timeouts (camel-http 4.10 defaults: no response timeout, a socket timeout of 3 minutes for blocking I/O); a client that gives up earlier
-	 * reports a timeout, which marks the send result unknown right away. This window only bounds the wait when neither an answer nor a failure
-	 * arrives (e.g. the integration service is down). Set the endpoint's read timeout to 900 s so the client waits as long as the import takes.
+	 * How long an upload is awaited when no upload endpoint is configured. A {@code FormToken} endpoint always has a read timeout: its own, else
+	 * {@code ExternalSystemEndpoint.DEFAULT_FORM_TOKEN_READ_TIMEOUT} (900 s, AC12), which the client also waits. This window only bounds the wait
+	 * when neither an answer nor a failure arrives (e.g. the integration service is down).
 	 */
 	public static final Duration DEFAULT_UPLOAD_RESPONSE_TIMEOUT = Duration.ofSeconds(900);
 	/** The time after the read timeout for the answer to be applied. */
