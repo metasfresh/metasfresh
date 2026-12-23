@@ -1,6 +1,7 @@
 package de.metas.connecttransport.tour;
 
 import de.metas.connecttransport.model.I_CT_Tour;
+import de.metas.organization.OrgId;
 import de.metas.tourplanning.model.TourInstanceId;
 import de.metas.util.Services;
 import lombok.NonNull;
@@ -51,27 +52,37 @@ public class CTTourRepository
 	}
 
 	@NonNull
-	public I_CT_Tour getById(final int ctTourRepoId)
+	public I_CT_Tour getById(@NonNull final CTTourId ctTourId)
 	{
-		return InterfaceWrapperHelper.load(ctTourRepoId, I_CT_Tour.class);
+		return InterfaceWrapperHelper.load(ctTourId, I_CT_Tour.class);
 	}
 
 	/** @return a new, not yet saved tour of the tour instance */
 	@NonNull
-	public I_CT_Tour newTour(@NonNull final TourInstanceId tourInstanceId, final int orgRepoId, @NonNull final String tourRef)
+	public I_CT_Tour newTour(@NonNull final TourInstanceId tourInstanceId, @NonNull final OrgId orgId, @NonNull final String tourRef)
 	{
 		final I_CT_Tour tour = InterfaceWrapperHelper.newInstance(I_CT_Tour.class);
-		tour.setAD_Org_ID(orgRepoId);
+		tour.setAD_Org_ID(orgId.getRepoId());
 		tour.setM_Tour_Instance_ID(tourInstanceId.getRepoId());
 		tour.setTourRef(tourRef);
 		return tour;
 	}
 
-	public void deactivate(final int ctTourRepoId)
+	public void deactivateAll(@NonNull final Collection<CTTourId> ctTourIds)
 	{
-		final I_CT_Tour tour = getById(ctTourRepoId);
-		tour.setIsActive(false);
-		save(tour);
+		if (ctTourIds.isEmpty())
+		{
+			return;
+		}
+		queryBL.createQueryBuilder(I_CT_Tour.class)
+				.addOnlyActiveRecordsFilter()
+				.addInArrayFilter(I_CT_Tour.COLUMNNAME_CT_Tour_ID, ctTourIds)
+				.create()
+				.list(I_CT_Tour.class)
+				.forEach(tour -> {
+					tour.setIsActive(false);
+					save(tour);
+				});
 	}
 
 	public void save(@NonNull final I_CT_Tour tour)

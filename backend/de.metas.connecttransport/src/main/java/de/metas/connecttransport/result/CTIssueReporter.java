@@ -8,7 +8,7 @@ import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-/** Reports a feedback file or event that cannot be applied to {@code AD_Issue}, with the log line. Never throws: it must not hide the error it reports. */
+/** Writes Connect-Transport errors to {@code AD_Issue}. Never throws: it must not hide the error it reports. */
 @Component
 @Slf4j
 public class CTIssueReporter
@@ -17,10 +17,17 @@ public class CTIssueReporter
 
 	@NonNull private final IErrorManager errorManager = Services.get(IErrorManager.class);
 
+	/** A feedback file or event that cannot be applied: logged, and written as {@code Connect-Transport <text>}. */
 	public void report(@NonNull final Class<?> reportingClass, @NonNull final String text)
 	{
 		final String message = "Connect-Transport " + text;
 		log.warn(message);
+		createIssue(reportingClass, message);
+	}
+
+	/** Writes the message as it is, without logging it. */
+	public void createIssue(@NonNull final Class<?> reportingClass, @NonNull final String message)
+	{
 		try
 		{
 			errorManager.createIssue(IssueCreateRequest.builder()

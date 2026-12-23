@@ -25,8 +25,7 @@ import java.util.regex.Pattern;
 public class CTStopKey
 {
 	public static final int MAX_LENGTH = 48;
-	/** The shape of a key {@link #of} builds (a key metasfresh sent); the planning it belongs to is not looked at. */
-	private static final Pattern OWN_FORMAT = Pattern.compile("^\\d{8}-[NT]-\\d+-[DP]-.+$", Pattern.CASE_INSENSITIVE);
+	/** The shape of a key {@link #of} builds (a key metasfresh sent), with its parts as groups; the planning it belongs to is not looked at. */
 	private static final Pattern PARTS = Pattern.compile("^(\\d{8})-([NT])-(\\d+)-([DP])-.+$", Pattern.CASE_INSENSITIVE);
 	private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
@@ -109,6 +108,6 @@ public class CTStopKey
 	/** @return true if the key (without its {@code A_} / {@code Z_} side prefix) has the format of the keys metasfresh sends */
 	public static boolean isOwnFormat(@Nullable final String key)
 	{
-		return key != null && OWN_FORMAT.matcher(key).matches();
+		return key != null && PARTS.matcher(key).matches();
 	}
 }

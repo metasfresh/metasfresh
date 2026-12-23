@@ -65,9 +65,4 @@ public enum CTResultCode
 		}
 		return null;
 	}
-
-	public boolean isStopCode()
-	{
-		return kind != Kind.TOUR;
-	}
 }

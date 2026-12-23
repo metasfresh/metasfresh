@@ -7,6 +7,7 @@ import com.google.common.collect.Iterables;
 import com.google.common.collect.Maps;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
+import de.metas.connecttransport.tour.CTTourId;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.InOutId;
 import de.metas.inout.ShipmentScheduleId;
@@ -97,15 +98,23 @@ public class CTDeliveryPlanningRepository
 				.list(I_M_Delivery_Planning.class);
 	}
 
-	/** @return {@code true} if an active planning still in a run has the Connect-Transport tour (a planning that left its run no longer belongs to it) */
-	public boolean existsInRunByTourId(final int ctTourRepoId)
+	/** @return those of the Connect-Transport tours that an active planning still in a run has (a planning that left its run no longer belongs to its tour) */
+	@NonNull
+	public ImmutableSet<CTTourId> getTourIdsInRun(@NonNull final Collection<CTTourId> ctTourIds)
 	{
+		if (ctTourIds.isEmpty())
+		{
+			return ImmutableSet.of();
+		}
 		return queryBL.createQueryBuilder(I_M_Delivery_Planning.class)
 				.addOnlyActiveRecordsFilter()
-				.addEqualsFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID, ctTourRepoId)
+				.addInArrayFilter(I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID, ctTourIds)
 				.addNotNull(I_M_Delivery_Planning.COLUMNNAME_CT_StopKey)
 				.create()
-				.anyMatch();
+				.listDistinct(I_M_Delivery_Planning.COLUMNNAME_CT_Tour_ID, Integer.class)
+				.stream()
+				.map(CTTourId::ofRepoId)
+				.collect(ImmutableSet.toImmutableSet());
 	}
 
 	/** @return the active plannings that name the shipment and still carry a stop key */

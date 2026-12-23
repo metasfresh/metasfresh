@@ -141,7 +141,7 @@ public class CTShipmentLinkAsyncTest
 	public void processor_linksTheEntriesToTheShipmentOfTheWorkPackage()
 	{
 		final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, RUN_DATE.plusDays(1));
-		podAttachments.attach(ImmutableList.of(planning), KEY_1, "Z_" + KEY_1 + ".pdf", "%PDF-1.4".getBytes(StandardCharsets.ISO_8859_1), CTPodAttachments.DOC_POD);
+		podAttachments.attach(ImmutableList.of(planning), new CTPodAttachments.StopDocument(KEY_1, "Z_" + KEY_1 + ".pdf", "%PDF-1.4".getBytes(StandardCharsets.ISO_8859_1), CTPodAttachments.DOC_POD));
 		final I_M_InOut shipment = completedShipment(RUN_DATE);
 		carry(shipment, planning);
 		SpringContextHolder.registerJUnitBean(CTShipmentAttachmentService.class, service);

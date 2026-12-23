@@ -10,6 +10,8 @@ import de.metas.attachments.AttachmentEntryService;
 import de.metas.attachments.AttachmentEntryService.AttachmentEntryQuery;
 import de.metas.attachments.AttachmentTags;
 import lombok.NonNull;
+import lombok.ToString;
+import lombok.Value;
 import lombok.RequiredArgsConstructor;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Component;
@@ -55,13 +57,12 @@ public class CTPodAttachments
 	 *
 	 * @return false if all plannings had it already
 	 */
-	public boolean attach(
-			@NonNull final Collection<I_M_Delivery_Planning> plannings,
-			@NonNull final String stopKey,
-			@NonNull final String fileName,
-			@NonNull final byte[] content,
-			@NonNull final String docKind)
+	public boolean attach(@NonNull final Collection<I_M_Delivery_Planning> plannings, @NonNull final StopDocument document)
 	{
+		final String stopKey = document.getStopKey();
+		final String fileName = document.getFileName();
+		final byte[] content = document.getContent();
+		final String docKind = document.getDocKind();
 		final String sha256 = sha256Of(content);
 
 		// one attachment query per planning: the attachment API queries one record at a time, and a stop has 1-3 plannings
@@ -69,12 +70,13 @@ public class CTPodAttachments
 		AttachmentEntry existingEntry = null;
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
-			final Optional<AttachmentEntry> entry = getEntries(planning, docKind).stream()
+			final AttachmentEntry entry = getEntries(planning, docKind).stream()
 					.filter(candidate -> sha256.equals(candidate.getTags().getTagValueOrNull(TAG_SHA256)))
-					.findFirst();
-			if (entry.isPresent())
+					.findFirst()
+					.orElse(null);
+			if (entry != null)
 			{
-				existingEntry = entry.get();
+				existingEntry = entry;
 			}
 			else
 			{
@@ -103,6 +105,16 @@ public class CTPodAttachments
 				.build();
 		attachmentEntryService.createNewAttachment(toLink.size() == 1 ? toLink.get(0) : toLink, request);
 		return true;
+	}
+
+	/** A PDF of a stop: the proof of delivery ({@link #DOC_POD}) or the confirmation of the depot leg ({@link #DOC_DEPOT_POC}) */
+	@Value
+	public static class StopDocument
+	{
+		@NonNull String stopKey;
+		@NonNull String fileName;
+		@NonNull @ToString.Exclude byte[] content;
+		@NonNull String docKind;
 	}
 
 	/** @return the value of the {@value #TAG_STOP} tag of the stop */

@@ -18,6 +18,7 @@ import de.metas.document.engine.IDocument;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.IMsgBL;
 import de.metas.i18n.Language;
+import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.IInOutDAO;
 import de.metas.inout.InOutId;
 import de.metas.inout.InOutLineId;
@@ -203,7 +204,7 @@ public class CTShipmentAttachmentService
 				return;
 			}
 
-			final byte[] content = formatNote(event, resultCode, text, getTimeZone(plannings), getNoteLanguage(plannings)).getBytes(StandardCharsets.UTF_8);
+			final byte[] content = formatNote(event, resultCode, text, plannings).getBytes(StandardCharsets.UTF_8);
 			final String sha256 = CTPodAttachments.sha256Of(content);
 			AttachmentEntry note = existingNotes.values().stream()
 					.filter(existing -> sha256.equals(existing.getTags().getTagValueOrNull(CTPodAttachments.TAG_SHA256)) && getEventAt(existing) == eventAt)
@@ -229,7 +230,7 @@ public class CTShipmentAttachmentService
 	private String getNoteText(final JsonCTEvent event, final Collection<I_M_Delivery_Planning> plannings)
 	{
 		final String text = StringUtils.trimBlankToNull(event.getResultText());
-		if (text == null && CTEventApplierImpl.EVENT_TYPE_TOUR_CANCELLED.equals(StringUtils.trimBlankToNull(event.getEventType())))
+		if (text == null && CTEventType.ofCodeOrNull(event.getEventType()) == CTEventType.TOUR_CANCELLED)
 		{
 			return msgBL.getMsg(getNoteLanguage(plannings), MSG_TourCancelled);
 		}
@@ -352,9 +353,9 @@ public class CTShipmentAttachmentService
 		final InOutId shipmentId = InOutId.ofRepoId(shipment.getM_InOut_ID());
 		final ImmutableSet<ShipmentScheduleId> scheduleIds = getScheduleIds(shipment);
 
-		final Map<Integer, I_M_Delivery_Planning> planningsById = new LinkedHashMap<>();
-		planningRepository.getKeyedByInOutId(shipmentId).forEach(planning -> planningsById.putIfAbsent(planning.getM_Delivery_Planning_ID(), planning));
-		planningRepository.getKeyedByScheduleIds(scheduleIds).forEach(planning -> planningsById.putIfAbsent(planning.getM_Delivery_Planning_ID(), planning));
+		final Map<DeliveryPlanningId, I_M_Delivery_Planning> planningsById = new LinkedHashMap<>();
+		planningRepository.getKeyedByInOutId(shipmentId).forEach(planning -> planningsById.putIfAbsent(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()), planning));
+		planningRepository.getKeyedByScheduleIds(scheduleIds).forEach(planning -> planningsById.putIfAbsent(DeliveryPlanningId.ofRepoId(planning.getM_Delivery_Planning_ID()), planning));
 		return planningsById.values().stream()
 				.filter(planning -> belongsToStop(shipment, planning))
 				.collect(ImmutableList.toImmutableList());
@@ -434,8 +435,11 @@ public class CTShipmentAttachmentService
 
 	// ------------------------------------------------------------------ note text
 
-	private String formatNote(final JsonCTEvent event, final int resultCode, final String text, final ZoneId zone, final String adLanguage)
+	/** In the language and the time zone of the org of the stop's plannings */
+	private String formatNote(final JsonCTEvent event, final int resultCode, final String text, final Collection<I_M_Delivery_Planning> plannings)
 	{
+		final ZoneId zone = getTimeZone(plannings);
+		final String adLanguage = getNoteLanguage(plannings);
 		final CTResultCode known = CTResultCode.ofCodeOrNull(resultCode);
 		final StringBuilder note = new StringBuilder();
 		note.append(msgBL.getMsg(adLanguage, MSG_Result)).append(": ").append(resultCode);

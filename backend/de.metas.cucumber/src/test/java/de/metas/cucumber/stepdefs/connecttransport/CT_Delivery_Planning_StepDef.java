@@ -1,6 +1,7 @@
 package de.metas.cucumber.stepdefs.connecttransport;
 
 import com.google.common.collect.ImmutableSet;
+import de.metas.connecttransport.tour.CTTourId;
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.cucumber.stepdefs.C_BPartner_Location_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
@@ -123,7 +124,7 @@ public class CT_Delivery_Planning_StepDef
 	@Nullable
 	private String getTourRefOrNull(@NonNull final I_M_Delivery_Planning planning)
 	{
-		return planning.getCT_Tour_ID() > 0 ? tourRepository.getById(planning.getCT_Tour_ID()).getTourRef() : null;
+		return planning.getCT_Tour_ID() > 0 ? tourRepository.getById(CTTourId.ofRepoId(planning.getCT_Tour_ID())).getTourRef() : null;
 	}
 
 	/** Compares the time as local date-time in the time zone of the org of the planning; a {@code null} cell asserts that the time is not set. */

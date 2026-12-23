@@ -38,7 +38,7 @@ final class CTEtaClock
 		for (final JsonCTEvent event : events)
 		{
 			final String tourRef = StringUtils.trimBlankToNull(event.getTourRef());
-			if (tourRef == null || !CTEventApplierImpl.EVENT_TYPE_TOUR_ASSIGNED.equals(StringUtils.trimBlankToNull(event.getEventType())))
+			if (tourRef == null || CTEventType.ofCodeOrNull(event.getEventType()) != CTEventType.TOUR_ASSIGNED)
 			{
 				continue;
 			}

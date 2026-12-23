@@ -187,9 +187,9 @@ public class CTShipmentCompleteInterceptorTest
 	public void finishedAgainStop_newestPdfOnly()
 	{
 		final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
-		podAttachments.attach(ImmutableList.of(planning), KEY_1, PDF_1, PDF_BYTES, CTPodAttachments.DOC_POD);
+		podAttachments.attach(ImmutableList.of(planning), new CTPodAttachments.StopDocument(KEY_1, PDF_1, PDF_BYTES, CTPodAttachments.DOC_POD));
 		final byte[] newer = "%PDF-1.4 newer".getBytes(StandardCharsets.ISO_8859_1);
-		podAttachments.attach(ImmutableList.of(planning), KEY_1, PDF_1, newer, CTPodAttachments.DOC_POD);
+		podAttachments.attach(ImmutableList.of(planning), new CTPodAttachments.StopDocument(KEY_1, PDF_1, newer, CTPodAttachments.DOC_POD));
 		final I_M_InOut shipment = completedShipment(RUN_DATE);
 		carry(shipment, planning);
 
@@ -235,7 +235,7 @@ public class CTShipmentCompleteInterceptorTest
 	/** The result of the stop as the feedback import leaves it on the plannings: the PDF and the delivery note */
 	private void attachResult(final String stopKey, final String text, final I_M_Delivery_Planning... plannings)
 	{
-		podAttachments.attach(ImmutableList.copyOf(plannings), stopKey, "Z_" + stopKey + ".pdf", ("%PDF-1.4 " + stopKey).getBytes(StandardCharsets.ISO_8859_1), CTPodAttachments.DOC_POD);
+		podAttachments.attach(ImmutableList.copyOf(plannings), new CTPodAttachments.StopDocument(stopKey, "Z_" + stopKey + ".pdf", ("%PDF-1.4 " + stopKey).getBytes(StandardCharsets.ISO_8859_1), CTPodAttachments.DOC_POD));
 		service.attachFinishedResult(ImmutableList.copyOf(plannings), stopKey, JsonCTEvent.builder()
 				.eventType("order_finished").eventTimestamp(1796152215069L).orderKey(stopKey).side("Z")
 				.resultCode("29999").resultText(text).pdfFileName("Z_" + stopKey + ".pdf").resultSignee("").build(), 29999);

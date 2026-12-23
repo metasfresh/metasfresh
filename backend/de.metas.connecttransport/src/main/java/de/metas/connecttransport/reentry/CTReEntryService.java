@@ -1,8 +1,10 @@
 package de.metas.connecttransport.reentry;
 
+import com.google.common.collect.ImmutableSet;
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
 import de.metas.connecttransport.send.CTPlanningStatus;
 import de.metas.connecttransport.send.CTRunLock;
+import de.metas.connecttransport.tour.CTTourId;
 import de.metas.connecttransport.tour.CTTourRepository;
 import de.metas.deliveryplanning.DeliveryPlanningId;
 import de.metas.inout.ShipmentScheduleId;
@@ -15,9 +17,9 @@ import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.function.Function;
 
 /**
@@ -53,18 +55,25 @@ public class CTReEntryService
 		final List<I_M_Delivery_Planning> plannings = runLock.readUnderRunLocks(
 				() -> planningRepository.getByIds(deliveryPlanningIds),
 				Function.identity());
-		final Set<Integer> leftTourIds = new TreeSet<>();
+		final Set<CTTourId> leftTourIds = new HashSet<>();
 		for (final I_M_Delivery_Planning planning : plannings)
 		{
-			if (planning.getCT_Tour_ID() > 0)
+			final CTTourId ctTourId = CTTourId.ofRepoIdOrNull(planning.getCT_Tour_ID());
+			if (ctTourId != null)
 			{
-				leftTourIds.add(planning.getCT_Tour_ID());
+				leftTourIds.add(ctTourId);
 			}
 			resetPlanning(planning, reason);
 			releaseScheduleLock(ShipmentScheduleId.ofRepoIdOrNull(planning.getM_ShipmentSchedule_ID()), reason);
 		}
-		// AC22: a tour without a stop left in a run is deactivated
-		leftTourIds.stream().filter(ctTourId -> !planningRepository.existsInRunByTourId(ctTourId)).forEach(tourRepository::deactivate);
+		deactivateToursWithoutStopInRun(leftTourIds);
+	}
+
+	/** A tour without a stop left in a run is deactivated: one query for the tours that still have one. */
+	public void deactivateToursWithoutStopInRun(@NonNull final Set<CTTourId> ctTourIds)
+	{
+		final Set<CTTourId> stillUsed = planningRepository.getTourIdsInRun(ctTourIds);
+		tourRepository.deactivateAll(ctTourIds.stream().filter(ctTourId -> !stillUsed.contains(ctTourId)).collect(ImmutableSet.toImmutableSet()));
 	}
 
 	private void resetPlanning(final I_M_Delivery_Planning planning, final CTReEntryReason reason)

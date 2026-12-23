@@ -1,6 +1,7 @@
 package de.metas.connecttransport.notify;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.connecttransport.result.CTIssueReporter;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
@@ -65,7 +66,7 @@ public class CTNotifierTest
 		userRole(ROLE_ID + 1, OTHER_ROLE_USER);
 		setRoleSysConfig(String.valueOf(ROLE_ID));
 
-		notifier = new CTNotifier();
+		notifier = new CTNotifier(new CTIssueReporter());
 	}
 
 	@AfterEach

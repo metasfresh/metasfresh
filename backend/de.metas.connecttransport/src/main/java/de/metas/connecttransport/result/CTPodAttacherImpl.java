@@ -1,14 +1,13 @@
 package de.metas.connecttransport.result;
 
 import de.metas.connecttransport.send.CTDeliveryPlanningRepository;
-import de.metas.connecttransport.send.CTDirection;
 import de.metas.connecttransport.send.CTRunLock;
 import de.metas.connecttransport.send.CTStopKey;
+import de.metas.util.Services;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.adempiere.ad.trx.api.ITrxManager;
-import de.metas.util.Services;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.springframework.stereotype.Service;
 
@@ -32,7 +31,6 @@ import java.util.regex.Pattern;
  * <li>The proof of delivery is linked to the shipments of the stop as well ({@link CTShipmentAttachmentService}), so a PDF that arrives after its result
  * was applied, or a new PDF of a stop finished again, reaches the shipment.</li>
  * </ul>
- * Repository Tables: M_Delivery_Planning (read via CTDeliveryPlanningRepository), AD_AttachmentEntry (via AttachmentEntryService)
  */
 @Service
 @RequiredArgsConstructor
@@ -72,7 +70,7 @@ public class CTPodAttacherImpl implements CTPodAttacher
 			return;
 		}
 
-		final boolean isCustomerSide = nameMatcher.group(1).equalsIgnoreCase(keyParts.getDirection() == CTDirection.DELIVERY ? "Z" : "A");
+		final boolean isCustomerSide = keyParts.getDirection().isCustomerSide(nameMatcher.group(1));
 		final String docKind = isCustomerSide ? CTPodAttachments.DOC_POD : CTPodAttachments.DOC_DEPOT_POC;
 
 		final boolean isAttachedToStop = trxManager.callInNewTrx(() -> {
@@ -84,7 +82,7 @@ public class CTPodAttacherImpl implements CTPodAttacher
 				issueReporter.report(CTPodAttacherImpl.class, "proof of delivery " + fileName + " for stop " + stopKey + " has no delivery planning");
 				return false;
 			}
-			podAttachments.attach(plannings, stopKey, fileName, content, docKind);
+			podAttachments.attach(plannings, new CTPodAttachments.StopDocument(stopKey, fileName, content, docKind));
 			if (isCustomerSide)
 			{
 				shipmentAttachmentService.linkPodToShipments(plannings, stopKey);

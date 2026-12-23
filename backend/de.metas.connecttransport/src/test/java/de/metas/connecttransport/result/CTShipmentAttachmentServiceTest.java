@@ -263,7 +263,7 @@ public class CTShipmentAttachmentServiceTest
 			final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
 			final I_M_InOut shipment = completedShipment(RUN_DATE);
 			carry(shipment, planning);
-			podAttachments.attach(ImmutableList.of(planning), KEY_1, "A_" + KEY_1 + ".pdf", PDF_BYTES, CTPodAttachments.DOC_DEPOT_POC);
+			podAttachments.attach(ImmutableList.of(planning), new CTPodAttachments.StopDocument(KEY_1, "A_" + KEY_1 + ".pdf", PDF_BYTES, CTPodAttachments.DOC_DEPOT_POC));
 
 			service.linkPodToShipments(ImmutableList.of(planning), KEY_1);
 
@@ -289,10 +289,10 @@ public class CTShipmentAttachmentServiceTest
 			final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
 			final I_M_InOut shipment = completedShipment(RUN_DATE);
 			carry(shipment, planning);
-			podAttachments.attach(ImmutableList.of(planning), KEY_1, PDF_1, PDF_BYTES, CTPodAttachments.DOC_POD);
+			podAttachments.attach(ImmutableList.of(planning), new CTPodAttachments.StopDocument(KEY_1, PDF_1, PDF_BYTES, CTPodAttachments.DOC_POD));
 			service.linkPodToShipments(ImmutableList.of(planning), KEY_1);
 
-			podAttachments.attach(ImmutableList.of(planning), KEY_1, PDF_1, PDF_BYTES_2, CTPodAttachments.DOC_POD);
+			podAttachments.attach(ImmutableList.of(planning), new CTPodAttachments.StopDocument(KEY_1, PDF_1, PDF_BYTES_2, CTPodAttachments.DOC_POD));
 			service.linkPodToShipments(ImmutableList.of(planning), KEY_1);
 
 			assertThat(podEntries(shipment)).hasSize(1);
@@ -311,9 +311,9 @@ public class CTShipmentAttachmentServiceTest
 			attachmentService.createNewAttachment(shipment, AttachmentEntryCreateRequest.builderFromByteArray("other.pdf", PDF_BYTES_2)
 					.tags(AttachmentTags.ofMap(ImmutableMap.of("ct-stop", KEY_2, "ct-doc", "pod")))
 					.build());
-			podAttachments.attach(ImmutableList.of(planning), KEY_1, PDF_1, PDF_BYTES, CTPodAttachments.DOC_POD);
+			podAttachments.attach(ImmutableList.of(planning), new CTPodAttachments.StopDocument(KEY_1, PDF_1, PDF_BYTES, CTPodAttachments.DOC_POD));
 			service.linkPodToShipments(ImmutableList.of(planning), KEY_1);
-			podAttachments.attach(ImmutableList.of(planning), KEY_1, PDF_1, PDF_BYTES_2, CTPodAttachments.DOC_POD);
+			podAttachments.attach(ImmutableList.of(planning), new CTPodAttachments.StopDocument(KEY_1, PDF_1, PDF_BYTES_2, CTPodAttachments.DOC_POD));
 
 			service.linkPodToShipments(ImmutableList.of(planning), KEY_1);
 
@@ -563,9 +563,9 @@ public class CTShipmentAttachmentServiceTest
 		final I_M_Delivery_Planning planning = stopPlanning(KEY_1, RUN_DATE, DELIVERY_DATE);
 		final I_M_InOut shipment = completedShipment(RUN_DATE);
 		carry(shipment, planning);
-		podAttachments.attach(ImmutableList.of(planning), KEY_1, PDF_1, PDF_BYTES, CTPodAttachments.DOC_POD);
+		podAttachments.attach(ImmutableList.of(planning), new CTPodAttachments.StopDocument(KEY_1, PDF_1, PDF_BYTES, CTPodAttachments.DOC_POD));
 		service.linkPodToShipments(ImmutableList.of(planning), KEY_1);
-		podAttachments.attach(ImmutableList.of(planning), KEY_1, PDF_1, PDF_BYTES_2, CTPodAttachments.DOC_POD);
+		podAttachments.attach(ImmutableList.of(planning), new CTPodAttachments.StopDocument(KEY_1, PDF_1, PDF_BYTES_2, CTPodAttachments.DOC_POD));
 		Mockito.doAnswer(invocation -> {
 			if (((Collection<?>)invocation.getArgument(1)).iterator().next() instanceof I_M_InOut)
 			{
@@ -695,7 +695,7 @@ public class CTShipmentAttachmentServiceTest
 
 	private void attachPod(final I_M_Delivery_Planning... plannings)
 	{
-		podAttachments.attach(ImmutableList.copyOf(plannings), KEY_1, PDF_1, PDF_BYTES, CTPodAttachments.DOC_POD);
+		podAttachments.attach(ImmutableList.copyOf(plannings), new CTPodAttachments.StopDocument(KEY_1, PDF_1, PDF_BYTES, CTPodAttachments.DOC_POD));
 	}
 
 	private List<AttachmentEntry> podEntries(final Object record)
