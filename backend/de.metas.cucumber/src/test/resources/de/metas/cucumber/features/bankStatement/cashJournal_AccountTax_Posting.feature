@@ -1,6 +1,5 @@
 @from:cucumber
-@allure.label.epic:E0340_Invoicing
-@allure.label.feature:F00700_Invoicing
+@allure.label.epic:E0220_Financial
 @allure.label.feature:F00963_Bank_Statement
 @ghActions:run_on_executor5
 Feature: Cash journal - posting of a line with account (Konto) and tax (Steuer)
