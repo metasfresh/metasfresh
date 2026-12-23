@@ -9,6 +9,7 @@ import de.metas.util.Services;
 import lombok.NonNull;
 import com.google.common.collect.ImmutableList;
 import org.adempiere.ad.dao.IQueryBL;
+import org.adempiere.ad.dao.IQueryBuilder;
 import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_M_Delivery_Planning;
@@ -215,10 +216,7 @@ public class CTSendRepository
 	@NonNull
 	public ImmutableList<I_CT_Send> getUploadsWithoutResponseSince(@NonNull final Instant exportedBefore)
 	{
-		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
-				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.PENDING)
-				.addNotNull(I_CT_Send.COLUMNNAME_CT_ExportedAt)
-				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_ExportedAt, CompareQueryFilter.Operator.LESS, Timestamp.from(exportedBefore))
+		return pendingExportedSends(CompareQueryFilter.Operator.LESS, exportedBefore)
 				.orderBy(I_CT_Send.COLUMNNAME_CT_Send_ID)
 				.create()
 				.listImmutable(I_CT_Send.class);
@@ -244,12 +242,18 @@ public class CTSendRepository
 	 */
 	public boolean hasUploadAwaitingResponse(@NonNull final Instant exportedAfter)
 	{
+		return pendingExportedSends(CompareQueryFilter.Operator.GREATER_OR_EQUAL, exportedAfter)
+				.create()
+				.anyMatch();
+	}
+
+	/** Out of transaction: the pending sends whose export was invoked ({@code CT_ExportedAt} set) and whose {@code CT_ExportedAt} compares as given */
+	private IQueryBuilder<I_CT_Send> pendingExportedSends(@NonNull final CompareQueryFilter.Operator exportedAtOperator, @NonNull final Instant exportedAt)
+	{
 		return queryBL.createQueryBuilderOutOfTrx(I_CT_Send.class)
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_CT_SendStatus, CTSendStatus.PENDING)
 				.addNotNull(I_CT_Send.COLUMNNAME_CT_ExportedAt)
-				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_ExportedAt, CompareQueryFilter.Operator.GREATER_OR_EQUAL, Timestamp.from(exportedAfter))
-				.create()
-				.anyMatch();
+				.addCompareFilter(I_CT_Send.COLUMNNAME_CT_ExportedAt, exportedAtOperator, Timestamp.from(exportedAt));
 	}
 
 	/** @return the send whose {@code AD_PInstance_ID} is the given one (the lowest {@code CT_Send_ID} if several) */
