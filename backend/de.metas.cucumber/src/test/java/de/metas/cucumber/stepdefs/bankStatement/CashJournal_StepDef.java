@@ -919,6 +919,29 @@ public class CashJournal_StepDef
 	}
 
 	/**
+	 * Loads the one and only line of the known journal into the step data, e.g. the line that a completed cash payment created.
+	 * Fails if the journal has no line or more than one.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: C_BankStatement_StepDefData
+	 * @cucumber.example
+	 * <pre>
+	 * And the only line of C_BankStatement kb is loaded as kbl
+	 * </pre>
+	 */
+	@And("^the only line of C_BankStatement (\\S+) is loaded as (\\S+)$")
+	public void loadOnlyLine(@NonNull final String statementIdentifier, @NonNull final String lineIdentifier)
+	{
+		final I_C_BankStatement statement = reload(bankStatementTable.get(statementIdentifier));
+		final List<I_C_BankStatementLine> lines = queryBL.createQueryBuilder(I_C_BankStatementLine.class)
+				.addEqualsFilter(I_C_BankStatementLine.COLUMNNAME_C_BankStatement_ID, statement.getC_BankStatement_ID())
+				.create()
+				.list(I_C_BankStatementLine.class);
+		assertThat(lines).as("lines of C_BankStatement %s", statementIdentifier).hasSize(1);
+		bankStatementLineTable.putOrReplace(StepDefDataIdentifier.ofString(lineIdentifier), lines.get(0));
+	}
+
+	/**
 	 * Asserts the exact set of the bank account's journals of that day (organisation time zone), voided and reversed ones left out,
 	 * and loads them into the step data. The DocStatus multiset must equal the table's; identifiers are assigned per DocStatus in ascending {@code C_BankStatement_ID} order.
 	 *
