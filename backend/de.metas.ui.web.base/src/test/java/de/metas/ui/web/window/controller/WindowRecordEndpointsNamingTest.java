@@ -53,7 +53,8 @@ class WindowRecordEndpointsNamingTest
 	private static final ImmutableSet<String> ENDPOINTS_WithoutRecord = ImmutableSet.of(
 			WindowRestController.ENDPOINT + WINDOW_ID, // delete several records; each one is checked when it is deleted
 			WindowRestController.ENDPOINT + WINDOW_ID + "/layout",
-			WindowRestController.ENDPOINT + WINDOW_ID + "/{tabId}/layout");
+			WindowRestController.ENDPOINT + WINDOW_ID + "/{tabId}/layout",
+			WindowRestController.ENDPOINT + "/health");
 
 	@Test
 	void endpointsBelowTheWindowEndpoint_addressTheRecordWithTheExpectedVariableNames() throws Exception
