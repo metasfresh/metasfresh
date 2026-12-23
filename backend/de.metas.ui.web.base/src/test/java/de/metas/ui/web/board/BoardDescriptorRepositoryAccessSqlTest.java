@@ -1,5 +1,7 @@
 package de.metas.ui.web.board;
 
+import com.google.common.collect.ImmutableList;
+import de.metas.currency.CurrencyRepository;
 import de.metas.i18n.TranslatableStrings;
 import de.metas.security.IUserRolePermissions;
 import de.metas.security.IUserRolePermissionsDAO;
@@ -10,9 +12,12 @@ import de.metas.security.permissions.Access;
 import de.metas.ui.web.view.descriptor.SqlAndParams;
 import de.metas.ui.web.window.datatypes.WindowId;
 import de.metas.ui.web.window.descriptor.LookupDescriptorProvider;
+import de.metas.ui.web.window.descriptor.LookupDescriptorProviders;
+import de.metas.ui.web.window.descriptor.factory.DocumentDescriptorFactory;
 import de.metas.user.UserId;
 import de.metas.util.Services;
 import de.metas.websocket.WebsocketTopicName;
+import de.metas.websocket.sender.WebsocketSender;
 import org.adempiere.ad.expression.api.IExpressionEvaluator.OnVariableNotFound;
 import org.adempiere.ad.expression.api.IStringExpression;
 import org.adempiere.ad.expression.exceptions.ExpressionEvaluationException;
@@ -25,13 +30,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 /*
@@ -66,7 +77,16 @@ class BoardDescriptorRepositoryAccessSqlTest
 	/** Stands for the query that opens the records of the board's window. */
 	private static final String SQL_WindowRecords = "SELECT /*window*/ 1";
 
+	private static final int BOARD_ID = 540000;
+	private static final int LANE_ID = 540001;
+	private static final int CARD_ID = 1000123;
+
 	private BoardDescriptor board;
+
+	/** The card queries the repository would have sent to the database. */
+	private final List<String> executedSqls = new ArrayList<>();
+	/** What the (absent) database answers to each card query. */
+	private List<BoardCard> cardsFound = ImmutableList.of();
 
 	@BeforeEach
 	void beforeEach()
@@ -82,9 +102,10 @@ class BoardDescriptorRepositoryAccessSqlTest
 		Services.registerService(IUserRolePermissionsDAO.class, permissionsDAO);
 
 		board = BoardDescriptor.builder()
-				.boardId(540000)
+				.boardId(BOARD_ID)
 				.caption(TranslatableStrings.constant("board"))
-				.websocketEndpoint(WebsocketTopicName.ofString("/board/540000"))
+				.websocketEndpoint(WebsocketTopicName.ofString("/board/" + BOARD_ID))
+				.lane(LANE_ID, BoardLaneDescriptor.builder().laneId(LANE_ID).caption(TranslatableStrings.constant("lane")).build())
 				.documentWindowId(WindowId.of(143))
 				.documentLookupDescriptorProvider(mock(LookupDescriptorProvider.class))
 				.tableName("C_Order")
@@ -92,6 +113,40 @@ class BoardDescriptorRepositoryAccessSqlTest
 				.keyColumnName("C_Order_ID")
 				.userIdColumnName("UpdatedBy")
 				.build();
+	}
+
+	/** @return a repository that builds its card queries as usual, but collects them in {@link #executedSqls} and answers {@link #cardsFound} instead of asking a database */
+	private BoardDescriptorRepository newRepositoryWithoutDatabase()
+	{
+		final BoardDescriptorRepository repo = spy(new BoardDescriptorRepository(
+				mock(DocumentDescriptorFactory.class),
+				mock(WebsocketSender.class),
+				mock(CurrencyRepository.class),
+				mock(LookupDescriptorProviders.class)));
+		doReturn(board).when(repo).getBoardDescriptor(BOARD_ID);
+		doReturn(SQL_WindowRecords).when(repo).buildSqlWindowRecords(board);
+		doReturn(IStringExpression.composer().append("/*caption*/ NULL").build()).when(repo).buildSqlCardCaption(any(), anyString());
+		doAnswer(invocation -> {
+			executedSqls.add(invocation.getArgument(0));
+			return cardsFound;
+		}).when(repo).retrieveCardsFromSql(anyString(), any(), any());
+		return repo;
+	}
+
+	@Test
+	void cards_areReadInTheOrderOfTheirLane()
+	{
+		final BoardDescriptorRepository repo = newRepositoryWithoutDatabase();
+
+		repo.getCards(BOARD_ID, PERMISSIONS_KEY);
+		repo.getCards(BOARD_ID, ImmutableList.of(CARD_ID), PERMISSIONS_KEY);
+
+		assertThat(executedSqls).hasSize(2);
+		for (final String sql : executedSqls)
+		{
+			// the order in which the cards of a lane are kept; without it the database is free to answer in any order
+			assertThat(sql).containsPattern(Pattern.compile("ORDER BY a\\.SeqNo, a\\.WEBUI_Board_RecordAssignment_ID\\s*$"));
+		}
 	}
 
 	@Test

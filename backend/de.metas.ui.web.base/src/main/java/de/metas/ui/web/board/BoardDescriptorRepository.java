@@ -392,13 +392,12 @@ public class BoardDescriptorRepository
 			final String tableAlias = "r";
 			final String keyColumnNameFQ = tableAlias + "." + keyColumnName;
 			final String userIdColumnNameFQ = tableAlias + "." + userIdColumnName;
-			final SqlLookupDescriptor documentLookup = SqlLookupDescriptor.cast(boardDescriptor.getLookupDescriptor());
 
 			sqlExpr = IStringExpression.composer()
 					.append("SELECT ")
 					.append("\n  a." + I_WEBUI_Board_RecordAssignment.COLUMNNAME_WEBUI_Board_Lane_ID)
 					.append("\n, a." + I_WEBUI_Board_RecordAssignment.COLUMNNAME_Record_ID)
-					.append("\n, (").append(documentLookup.getSqlForFetchingLookupByIdExpression().toStringExpression(keyColumnNameFQ)).append(") AS card$caption")
+					.append("\n, (").append(buildSqlCardCaption(boardDescriptor, keyColumnNameFQ)).append(") AS card$caption")
 					//
 					.append("\n, u." + I_AD_User.COLUMNNAME_AD_User_ID + " AS card$user_id")
 					.append("\n, u." + I_AD_User.COLUMNNAME_Avatar_ID + " AS card$user_avatar_id")
@@ -417,6 +416,9 @@ public class BoardDescriptorRepository
 			{
 				sqlExpr.append("\n AND ").append(DB.buildSqlList(I_WEBUI_Board_RecordAssignment.COLUMNNAME_Record_ID, onlyCardIds, sqlParams));
 			}
+
+			// the order of the cards within their lane, as retrieveCardIdsOrdered reads it
+			sqlExpr.append("\n ORDER BY a." + I_WEBUI_Board_RecordAssignment.COLUMNNAME_SeqNo + ", a." + I_WEBUI_Board_RecordAssignment.COLUMNNAME_WEBUI_Board_RecordAssignment_ID);
 		}
 
 		final String sql = evaluateSql(sqlExpr.build(), permissionsKey);
@@ -455,13 +457,12 @@ public class BoardDescriptorRepository
 			final String tableAlias = "r";
 			final String keyColumnNameFQ = tableAlias + "." + keyColumnName;
 			final String userIdColumnNameFQ = tableAlias + "." + userIdColumnName;
-			final SqlLookupDescriptor documentLookup = SqlLookupDescriptor.cast(boardDescriptor.getLookupDescriptor());
 
 			sqlExpr = IStringExpression.composer()
 					.append("SELECT ")
 					.append("\n  NULL AS " + I_WEBUI_Board_RecordAssignment.COLUMNNAME_WEBUI_Board_Lane_ID)
 					.append("\n, " + keyColumnNameFQ + " AS " + I_WEBUI_Board_RecordAssignment.COLUMNNAME_Record_ID)
-					.append("\n, (").append(documentLookup.getSqlForFetchingLookupByIdExpression().toStringExpression(keyColumnNameFQ)).append(") AS card$caption")
+					.append("\n, (").append(buildSqlCardCaption(boardDescriptor, keyColumnNameFQ)).append(") AS card$caption")
 					//
 					.append("\n, u." + I_AD_User.COLUMNNAME_AD_User_ID + " AS card$user_id")
 					.append("\n, u." + I_AD_User.COLUMNNAME_Avatar_ID + " AS card$user_avatar_id")
@@ -481,11 +482,20 @@ public class BoardDescriptorRepository
 		return retrieveCardsFromSql(sql, sqlParams, boardDescriptor);
 	}
 
+	/** @return the SQL that reads the caption of the card whose record has the given key */
+	@VisibleForTesting
+	IStringExpression buildSqlCardCaption(final BoardDescriptor boardDescriptor, final String keyColumnNameFQ)
+	{
+		final SqlLookupDescriptor documentLookup = SqlLookupDescriptor.cast(boardDescriptor.getLookupDescriptor());
+		return documentLookup.getSqlForFetchingLookupByIdExpression().toStringExpression(keyColumnNameFQ);
+	}
+
 	/**
 	 * @return the query that opens the records of the board's window, with the window's own filter.
 	 *         It depends on the current user, so it is built on every request and never kept in the cached {@link BoardDescriptor}.
 	 */
-	private String buildSqlWindowRecords(final BoardDescriptor boardDescriptor)
+	@VisibleForTesting
+	String buildSqlWindowRecords(final BoardDescriptor boardDescriptor)
 	{
 		return toSqlWithoutParams(SqlDocumentQueryBuilder.newInstance(documentDescriptors.getDocumentEntityDescriptor(boardDescriptor.getDocumentWindowId()))
 				.noSorting(true)
@@ -565,7 +575,8 @@ public class BoardDescriptorRepository
 		return sql.evaluate(evalCtx, OnVariableNotFound.Fail);
 	}
 
-	private List<BoardCard> retrieveCardsFromSql(final String sql, final List<Object> sqlParams, final BoardDescriptor boardDescriptor)
+	@VisibleForTesting
+	List<BoardCard> retrieveCardsFromSql(final String sql, final List<Object> sqlParams, final BoardDescriptor boardDescriptor)
 	{
 		PreparedStatement pstmt = null;
 		ResultSet rs = null;
