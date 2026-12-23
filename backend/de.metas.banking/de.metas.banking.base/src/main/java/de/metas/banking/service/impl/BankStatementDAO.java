@@ -281,6 +281,33 @@ public class BankStatementDAO implements IBankStatementDAO
 	}
 
 	@Override
+	public Optional<I_C_BankStatement> getLatestActiveStatementBefore(
+			@NonNull final BankAccountId bankAccountId,
+			@NonNull final LocalDate day,
+			@NonNull final ZoneId zone,
+			@Nullable final BankStatementId excludeId)
+	{
+		final Timestamp dayStart = TimeUtil.asTimestamp(day.atStartOfDay(zone));
+
+		final IQueryBuilder<I_C_BankStatement> queryBuilder = queryBL.createQueryBuilder(I_C_BankStatement.class)
+				.addEqualsFilter(I_C_BankStatement.COLUMNNAME_C_BP_BankAccount_ID, bankAccountId)
+				.addCompareFilter(I_C_BankStatement.COLUMNNAME_StatementDate, Operator.LESS, dayStart)
+				.addNotInArrayFilter(I_C_BankStatement.COLUMNNAME_DocStatus, ImmutableList.of(IDocument.STATUS_Voided, IDocument.STATUS_Reversed));
+		if (excludeId != null)
+		{
+			queryBuilder.addNotEqualsFilter(I_C_BankStatement.COLUMNNAME_C_BankStatement_ID, excludeId);
+		}
+
+		return queryBuilder
+				.orderBy()
+				.addColumnDescending(I_C_BankStatement.COLUMNNAME_StatementDate)
+				.addColumnDescending(I_C_BankStatement.COLUMNNAME_C_BankStatement_ID)
+				.endOrderBy()
+				.create()
+				.firstOptional(I_C_BankStatement.class);
+	}
+
+	@Override
 	public boolean hasLines(@NonNull final BankStatementId bankStatementId)
 	{
 		return queryBL.createQueryBuilder(I_C_BankStatementLine.class)

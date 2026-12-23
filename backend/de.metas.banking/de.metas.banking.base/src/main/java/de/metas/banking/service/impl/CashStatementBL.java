@@ -12,6 +12,7 @@ import de.metas.banking.service.ICashStatementBL;
 import de.metas.bpartner.BPartnerId;
 import de.metas.money.CurrencyId;
 import de.metas.money.Money;
+import de.metas.organization.IOrgDAO;
 import de.metas.organization.OrgId;
 import de.metas.payment.PaymentDirection;
 import de.metas.util.Check;
@@ -27,12 +28,15 @@ import org.compiere.model.Query;
 import org.compiere.util.TimeUtil;
 
 import javax.annotation.Nullable;
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Properties;
 
 public class CashStatementBL implements ICashStatementBL
 {
 	private final IBankStatementDAO bankStatementDAO = Services.get(IBankStatementDAO.class);
+	private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 
 	// metas: us025b
 	@Override
@@ -64,6 +68,18 @@ public class CashStatementBL implements ICashStatementBL
 		final I_C_BankStatement bankStatement = bankStatementDAO.getById(bankStatementId);
 		final I_C_BankStatementLine bankStatementLine = bankStatementDAO.getLineById(bankStatementLineId);
 		bankStatmentPaymentBL.linkSinglePayment(bankStatement, bankStatementLine, payment);
+	}
+
+	@Override
+	public BigDecimal computeOpeningBalance(
+			@NonNull final BankAccountId bankAccountId,
+			@NonNull final LocalDate day,
+			@NonNull final ZoneId zone,
+			@Nullable final BankStatementId excludeId)
+	{
+		return bankStatementDAO.getLatestActiveStatementBefore(bankAccountId, day, zone, excludeId)
+				.map(I_C_BankStatement::getEndingBalance)
+				.orElse(BigDecimal.ZERO);
 	}
 
 	@Override
@@ -127,11 +143,14 @@ public class CashStatementBL implements ICashStatementBL
 
 	private I_C_BankStatement createBankStatement(final I_C_BP_BankAccount account, final LocalDate statementDate)
 	{
+		final OrgId orgId = OrgId.ofRepoId(account.getAD_Org_ID());
+		final BankAccountId bankAccountId = BankAccountId.ofRepoId(account.getC_BP_BankAccount_ID());
 		final BankStatementId bankStatementId = bankStatementDAO.createBankStatement(BankStatementCreateRequest.builder()
-				.orgId(OrgId.ofRepoId(account.getAD_Org_ID()))
-				.orgBankAccountId(BankAccountId.ofRepoId(account.getC_BP_BankAccount_ID()))
+				.orgId(orgId)
+				.orgBankAccountId(bankAccountId)
 				.statementDate(statementDate)
 				.name(statementDate.toString())
+				.beginningBalance(computeOpeningBalance(bankAccountId, statementDate, orgDAO.getTimeZone(orgId), null))
 				.build());
 
 		return bankStatementDAO.getById(bankStatementId);

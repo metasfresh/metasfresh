@@ -93,6 +93,21 @@ public interface IBankStatementDAO extends ISingletonService
 			@Nullable BankStatementId excludeId);
 
 	/**
+	 * Finds the latest active (neither voided nor reversed) bank statement of the given bank account whose {@code StatementDate} lies before the start of the given day.
+	 * <p>
+	 * Latest means the highest {@code StatementDate}, then the highest ID. Unlike {@link #getActiveStatementOfDay}, a draft does not come first here:
+	 * a draft counts like any other statement.
+	 *
+	 * @param zone      the time zone in which the day starts (the organization's)
+	 * @param excludeId a statement to leave out, typically the one being saved; {@code null} to leave none out
+	 */
+	Optional<I_C_BankStatement> getLatestActiveStatementBefore(
+			@NonNull BankAccountId bankAccountId,
+			@NonNull LocalDate day,
+			@NonNull ZoneId zone,
+			@Nullable BankStatementId excludeId);
+
+	/**
 	 * @return {@code true} if the bank statement has at least one line (active or not)
 	 */
 	boolean hasLines(@NonNull BankStatementId bankStatementId);
