@@ -74,6 +74,19 @@ public class CashJournalLineChecks
 		}
 	}
 
+	/**
+	 * Refuses a line with an invalid account (Konto) / tax (Steuer) combination. Checks, in this order:
+	 * <ol>
+	 * <li>nothing to check if the line has neither account nor tax and neither changed (no cash journal lookup for ordinary lines)</li>
+	 * <li>the statement must be a cash journal, else {@code ACCOUNT_TAX_NOT_CASH}</li>
+	 * <li>a tax needs an account, else {@code TAX_WITHOUT_ACCOUNT}</li>
+	 * <li>an account excludes invoice, payment, partner, multi-payment-or-invoice, bank transfer, bank account to and GL journal references, else {@code ACCOUNT_WITH_OTHER_REFERENCE}</li>
+	 * <li>if the line is new or account, tax or amount changed: the tax direction must fit the sign of {@code TrxAmt}, else {@code TAX_DIRECTION_MISMATCH}; a zero amount has no direction</li>
+	 * </ol>
+	 * Caller contract: call it from the before-new / before-change interceptor, so {@code isNew} tells an insert from an update and the changed-column checks see the pending changes.
+	 *
+	 * @throws AdempiereException with the {@link CashJournalMessages} key of the first failing check
+	 */
 	public void assertValidOnSave(@NonNull final I_C_BankStatementLine line, final boolean isNew)
 	{
 		final boolean hasAccount = line.getC_ValidCombination_ID() > 0;
