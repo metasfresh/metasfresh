@@ -41,6 +41,7 @@ import de.metas.invoicecandidate.api.IInvoiceLineRW;
 import de.metas.invoicecandidate.api.IInvoicingParams;
 import de.metas.invoicecandidate.api.InvoiceCandidateInOutLineToUpdate;
 import de.metas.invoicecandidate.api.InvoiceCandidate_Constants;
+import de.metas.invoicecandidate.compensationGroup.InvoiceLineCompensationPercentAndBaseService;
 import de.metas.invoicecandidate.model.I_C_Invoice;
 import de.metas.invoicecandidate.model.I_C_InvoiceCandidate_InOutLine;
 import de.metas.invoicecandidate.model.I_C_Invoice_Candidate;
@@ -156,6 +157,7 @@ public class InvoiceCandBLCreateInvoices implements IInvoiceGenerator
 	private final transient DimensionService dimensionService = SpringContextHolder.instance.getBean(DimensionService.class);
 	private final transient DocTypeInvoicingPoolService docTypeInvoicingPoolService = SpringContextHolder.instance.getBean(DocTypeInvoicingPoolService.class);
 	private final transient IUserBL userBL = Services.get(IUserBL.class);
+	private final InvoiceLineCompensationPercentAndBaseService compensationPercentAndBaseService = new InvoiceLineCompensationPercentAndBaseService();
 
 	//
 	// Parameters
@@ -732,6 +734,7 @@ public class InvoiceCandBLCreateInvoices implements IInvoiceGenerator
 				invoiceBL.setTaxAmt(invoiceLine);
 
 				final List<I_C_Invoice_Candidate> candsForIlVO = aggregate.getCandsFor(ilVO);
+				compensationPercentAndBaseService.updateInvoiceLine(invoiceLine, candsForIlVO);
 
 				final List<String> externalIds = candsForIlVO
 						.stream()
