@@ -1,5 +1,5 @@
 -- Connect-Transport (CT): upload outcome follow-ups.
--- * CT_Send status list value R "Rejected": the file was rejected for good (HTTP 4xx), the final send is not retried automatically (was a text marker in ErrorMsg)
+-- * CT_Send status list value R "Rejected": the file was rejected for good (HTTP 4xx), the final send is not retried automatically
 -- * CT_Send.CT_ExportedAt: when the export of the send was invoked (set by code); an upload awaits its answer for the read timeout after it, then its result is unknown
 --   (Connect-Transport integration state: EntityType de.metas.connecttransport; internal, set and read by code only, hence no AD_Field)
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
