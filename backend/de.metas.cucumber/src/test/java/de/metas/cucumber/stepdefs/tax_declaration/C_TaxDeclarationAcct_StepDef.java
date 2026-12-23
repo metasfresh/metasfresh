@@ -102,6 +102,35 @@ public class C_TaxDeclarationAcct_StepDef
 	}
 
 	/**
+	 * Asserts the total number of snapshot rows of the declaration that reference the given document, so a row that must not be there fails the scenario
+	 * ({@code contains entries for documents} ignores rows that are not listed).
+	 *
+	 * <pre>{@code
+	 * Then the C_TaxDeclarationAcct for declaration 'td1' has 2 entries for document kb
+	 * }</pre>
+	 */
+	@Then("the C_TaxDeclarationAcct for declaration {string} has {int} entries for document {word}")
+	public void c_tax_declaration_acct_has_entry_count(
+			@NonNull final String declarationIdentifier,
+			final int expectedCount,
+			@NonNull final String documentIdentifier)
+	{
+		final I_C_TaxDeclaration decl = taxDeclarationTable.get(StepDefDataIdentifier.ofString(declarationIdentifier));
+		final TableRecordReference ref = identifiersResolver.getTableRecordReference(StepDefDataIdentifier.ofString(documentIdentifier));
+
+		final int count = queryBL.createQueryBuilder(I_C_TaxDeclarationAcct.class)
+				.addEqualsFilter(I_C_TaxDeclarationAcct.COLUMNNAME_C_TaxDeclaration_ID, decl.getC_TaxDeclaration_ID())
+				.addEqualsFilter(I_C_TaxDeclarationAcct.COLUMNNAME_AD_Table_ID, adTableDAO.retrieveAdTableId(ref.getTableName()).getRepoId())
+				.addEqualsFilter(I_C_TaxDeclarationAcct.COLUMNNAME_Record_ID, ref.getRecord_ID())
+				.create()
+				.count();
+
+		assertThat(count)
+				.as("C_TaxDeclarationAcct rows of declaration %s for document %s", declarationIdentifier, documentIdentifier)
+				.isEqualTo(expectedCount);
+	}
+
+	/**
 	 * Makes the snapshot rows of the declaration that reference the given document point to a document that no longer exists.
 	 *
 	 * <p>Stands in for a source document that was removed after the declaration was built (e.g. data cleanup or archive).

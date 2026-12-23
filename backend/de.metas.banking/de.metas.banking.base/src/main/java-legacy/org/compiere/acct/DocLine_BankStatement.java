@@ -1,6 +1,7 @@
 package org.compiere.acct;
 
 import com.google.common.collect.ImmutableList;
+import de.metas.acct.api.AccountId;
 import de.metas.banking.model.BankStatementLineAmounts;
 import de.metas.banking.service.IBankStatementBL;
 import de.metas.bpartner.BPartnerId;
@@ -12,6 +13,7 @@ import de.metas.organization.OrgId;
 import de.metas.payment.PaymentCurrencyContext;
 import de.metas.payment.PaymentId;
 import de.metas.payment.api.IPaymentBL;
+import de.metas.tax.api.TaxId;
 import de.metas.util.Services;
 import lombok.Getter;
 import lombok.NonNull;
@@ -26,6 +28,7 @@ import org.compiere.util.Env;
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 class DocLine_BankStatement extends DocLine<Doc_BankStatement>
 {
@@ -52,6 +55,15 @@ class DocLine_BankStatement extends DocLine<Doc_BankStatement>
 	@Getter
 	private final BigDecimal fixedCurrencyRate;
 
+	/**
+	 * The account (Konto) of a cash journal line, empty for every other line.
+	 */
+	@Nullable private final AccountId cashJournalAccountId;
+	/**
+	 * The tax (Steuer) of a cash journal line with an account, empty for every other line.
+	 */
+	@Nullable private final TaxId cashJournalTaxId;
+
 	private CurrencyConversionContext _currencyConversionContextForBankAsset; // lazy
 	private CurrencyConversionContext _currencyConversionContextForBankInTransit; // lazy
 
@@ -61,6 +73,10 @@ class DocLine_BankStatement extends DocLine<Doc_BankStatement>
 			@NonNull final ImmutableList<BankStatementLineReferenceAcctInfo> lineRefs)
 	{
 		super(InterfaceWrapperHelper.getPO(line), doc);
+		this.cashJournalAccountId = AccountId.ofRepoIdOrNull(line.getC_ValidCombination_ID());
+		this.cashJournalTaxId = TaxId.ofRepoIdOrNull(line.getC_Tax_ID());
+		// the tax of the line is posted only by the account leg, so that no other fact line built for this line inherits the tax and its VAT code
+		setTaxId(null);
 		this._lineRefs = lineRefs;
 
 		final PaymentId paymentId = PaymentId.ofRepoIdOrNull(line.getC_Payment_ID());
@@ -93,6 +109,22 @@ class DocLine_BankStatement extends DocLine<Doc_BankStatement>
 		}
 
 	}   // DocLine_Bank
+
+	/**
+	 * @return the account chosen on the line; present only for a cash journal line with an account, which is posted against it instead of cash in transit
+	 */
+	public Optional<AccountId> getCashJournalAccountId()
+	{
+		return Optional.ofNullable(cashJournalAccountId);
+	}
+
+	/**
+	 * @return the tax chosen on the line; it is only ever set together with an account ({@link #getCashJournalAccountId()})
+	 */
+	public Optional<TaxId> getCashJournalTaxId()
+	{
+		return Optional.ofNullable(cashJournalTaxId);
+	}
 
 	public final List<BankStatementLineReferenceAcctInfo> getReferences()
 	{

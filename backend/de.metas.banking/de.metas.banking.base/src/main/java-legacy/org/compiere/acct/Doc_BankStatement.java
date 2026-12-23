@@ -6,9 +6,14 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Maps;
 import de.metas.acct.Account;
+import de.metas.acct.api.AccountId;
 import de.metas.acct.api.AcctSchema;
+import de.metas.acct.api.impl.ElementValueId;
 import de.metas.acct.api.PostingType;
 import de.metas.acct.doc.AcctDocContext;
+import de.metas.acct.gljournal_sap.TaxSOPOType;
+import de.metas.acct.gljournal_sap.service.SAPGLJournalTaxProvider;
+import de.metas.acct.vatcode.VATCodeAmountType;
 import de.metas.banking.BankAccount;
 import de.metas.banking.BankAccountId;
 import de.metas.banking.BankStatementId;
@@ -22,9 +27,11 @@ import de.metas.common.util.CoalesceUtil;
 import de.metas.currency.CurrencyConversionContext;
 import de.metas.document.DocBaseType;
 import de.metas.money.CurrencyId;
+import de.metas.money.Money;
 import de.metas.organization.OrgId;
 import de.metas.payment.PaymentId;
 import de.metas.payment.api.IPaymentBL;
+import de.metas.tax.api.TaxId;
 import de.metas.util.NumberUtils;
 import de.metas.util.Services;
 import lombok.Builder;
@@ -35,6 +42,7 @@ import org.compiere.SpringContextHolder;
 import org.compiere.model.I_C_BankStatement;
 import org.compiere.model.I_C_BankStatementLine;
 import org.compiere.model.I_C_Payment;
+import org.compiere.model.MAccount;
 
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
@@ -234,7 +242,18 @@ public class Doc_BankStatement extends Doc<DocLine_BankStatement>
 	{
 		final Fact fact;
 		final List<BankStatementLineReferenceAcctInfo> lineReferences = line.getReferences();
-		if (lineReferences.isEmpty())
+		if (line.getCashJournalAccountId().isPresent())
+		{
+			if (!lineReferences.isEmpty())
+			{
+				throw newPostingException()
+						.setAcctSchema(as)
+						.setDocLine(line)
+						.addDetailMessage("cash journal line with account must not have references");
+			}
+			fact = createFacts_TrxAmt_CashJournalAccountLine(as, line);
+		}
+		else if (lineReferences.isEmpty())
 		{
 			fact = createFacts_TrxAmt_SimpleLine(as, line);
 		}
@@ -300,6 +319,110 @@ public class Doc_BankStatement extends Doc<DocLine_BankStatement>
 		bankInTransitFactLineBuilder.buildAndAdd();
 
 		return fact;
+	}
+
+	/**
+	 * Cash journal line with an account: cash against the net amount on that account and the tax on the VAT account of the tax.
+	 * The line amount is gross; the VAT direction (and so the VAT account and codes) follows only the sign of the amount:
+	 * a cash out is a purchase (input VAT, debit legs), a cash in is a sales (output VAT, credit legs).
+	 *
+	 * @return the fact, or {@code null} for a zero amount line, which posts nothing
+	 */
+	@Nullable
+	private Fact createFacts_TrxAmt_CashJournalAccountLine(
+			@NonNull final AcctSchema as,
+			@NonNull final DocLine_BankStatement line)
+	{
+		final BigDecimal trxAmt = line.getTrxAmt();
+		if (trxAmt.signum() == 0)
+		{
+			return null;
+		}
+
+		final boolean isSales = trxAmt.signum() > 0;
+		final BigDecimal grossAmt = trxAmt.abs();
+		final TaxId taxId = line.getCashJournalTaxId().orElse(null);
+
+		final BigDecimal taxAmt = taxId != null
+				? SpringContextHolder.instance.getBean(SAPGLJournalTaxProvider.class)
+				.calculateTaxAmt(Money.of(grossAmt, line.getCurrencyId()), taxId, true)
+				.toBigDecimal()
+				: BigDecimal.ZERO;
+		final BigDecimal netAmt = grossAmt.subtract(taxAmt);
+
+		final Fact fact = new Fact(this, as, PostingType.Actual);
+
+		// Cash: DR for a cash in, CR for a cash out
+		final FactLineBuilder bankAssetFactLine = prepareBankAssetFactLine(fact, line);
+		if (isSales)
+		{
+			bankAssetFactLine.setAmtSource(grossAmt, null);
+		}
+		else
+		{
+			bankAssetFactLine.setAmtSource(null, grossAmt);
+		}
+		bankAssetFactLine.buildAndAdd();
+
+		// Net amount on the account of the line: CR for a cash in, DR for a cash out
+		final FactLine netFactLine = setCashJournalAccount(newCashJournalAccountLeg(fact, line, netAmt, isSales), as, line)
+				.buildAndAdd();
+		if (netFactLine != null && taxId != null)
+		{
+			netFactLine.setTaxIdAndUpdateVatCode(taxId, isSales, VATCodeAmountType.Net);
+		}
+
+		// Tax on the VAT account of the tax, on the same side as the net amount
+		if (taxId != null && taxAmt.signum() != 0)
+		{
+			final Account taxAccount = SpringContextHolder.instance.getBean(SAPGLJournalTaxProvider.class)
+					.getTaxAccount(taxId, as.getId(), isSales ? TaxSOPOType.SALES : TaxSOPOType.PURCHASE);
+			final FactLine taxFactLine = newCashJournalAccountLeg(fact, line, taxAmt, isSales)
+					.setAccount(taxAccount)
+					.buildAndAddNotNull();
+			taxFactLine.setTaxIdAndUpdateVatCode(taxId, isSales, VATCodeAmountType.Tax);
+		}
+
+		return fact;
+	}
+
+	/**
+	 * @return a fact line builder for a leg of a cash journal line with an account, still without its account
+	 */
+	private FactLineBuilder newCashJournalAccountLeg(
+			@NonNull final Fact fact,
+			@NonNull final DocLine_BankStatement line,
+			@NonNull final BigDecimal amt,
+			final boolean isSales)
+	{
+		final FactLineBuilder builder = fact.createLine()
+				.setDocLine(line)
+				.setCurrencyId(line.getCurrencyId())
+				.setCurrencyConversionCtx(line.getCurrencyConversionCtxForBankAsset())
+				.orgIdIfValid(getBankOrgId())
+				.bpartnerIdIfNotNull(line.getBPartnerId());
+		return isSales ? builder.setAmtSource(null, amt) : builder.setAmtSource(amt, null);
+	}
+
+	/**
+	 * The account of the line is a valid combination of one accounting schema; another schema posts the same natural account.
+	 */
+	private FactLineBuilder setCashJournalAccount(
+			@NonNull final FactLineBuilder factLine,
+			@NonNull final AcctSchema as,
+			@NonNull final DocLine_BankStatement line)
+	{
+		final AccountId accountId = line.getCashJournalAccountId().orElseThrow(() -> new AdempiereException("Line has no account: " + line));
+		final MAccount validCombination = services.getAccountById(accountId);
+		if (validCombination.getC_AcctSchema_ID() == as.getId().getRepoId())
+		{
+			return factLine.setAccount(Account.ofId(accountId));
+		}
+		else
+		{
+			final ElementValueId elementValueId = validCombination.getElementValueId();
+			return factLine.setAccount(elementValueId);
+		}
 	}
 
 	private Fact createFacts_TrxAmt_LineRefs(
