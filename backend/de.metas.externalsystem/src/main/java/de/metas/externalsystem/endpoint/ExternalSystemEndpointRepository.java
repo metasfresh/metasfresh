@@ -27,7 +27,6 @@ import com.google.common.collect.ImmutableSet;
 import de.metas.audit.apirequest.HttpMethod;
 import de.metas.cache.CCache;
 import de.metas.externalsystem.model.I_ExternalSystem_Endpoint;
-import de.metas.externalsystem.model.X_ExternalSystem_Endpoint;
 import de.metas.util.Check;
 import lombok.NonNull;
 import lombok.Value;
@@ -107,6 +106,7 @@ public class ExternalSystemEndpointRepository
 	@NonNull
 	private static ExternalSystemEndpoint fromRecord(@NonNull final I_ExternalSystem_Endpoint endpointRecord)
 	{
+		final EndpointAuthType authType = EndpointAuthType.ofNullableCode(endpointRecord.getAuthType());
 		return ExternalSystemEndpoint.builder()
 				.id(ExternalSystemEndpointId.ofRepoId(endpointRecord.getExternalSystem_Endpoint_ID()))
 				.value(endpointRecord.getValue())
@@ -116,7 +116,7 @@ public class ExternalSystemEndpointRepository
 				.method(parseHttpMethod(endpointRecord.getOutboundHttpMethod()))
 				.contentType(parseMediaType(endpointRecord.getContentType()))
 				// HTTP authentication fields
-				.authType(EndpointAuthType.ofNullableCode(endpointRecord.getAuthType()))
+				.authType(authType)
 				.clientId(endpointRecord.getClientId())
 				.clientSecret(endpointRecord.getClientSecret())
 				.token(endpointRecord.getAuthToken())
@@ -144,19 +144,19 @@ public class ExternalSystemEndpointRepository
 				.oauthTokenUrl(endpointRecord.getOAuthTokenUrl())
 				.oauthScope(endpointRecord.getOAuthScope())
 				.isFileUpload(endpointRecord.isFileUpload())
-				.formTokenReadTimeout(formTokenReadTimeoutOf(endpointRecord))
+				.formTokenReadTimeout(formTokenReadTimeoutOf(endpointRecord.getFormTokenReadTimeoutSec(), authType))
 				.build();
 	}
 
 	/** Not set (0) and a non-positive value both mean: no timeout of its own; a {@code FormToken} endpoint then waits the default */
 	@Nullable
-	private static Duration formTokenReadTimeoutOf(@NonNull final I_ExternalSystem_Endpoint endpointRecord)
+	private static Duration formTokenReadTimeoutOf(final int formTokenReadTimeoutSec, @Nullable final EndpointAuthType authType)
 	{
-		if (endpointRecord.getFormTokenReadTimeoutSec() > 0)
+		if (formTokenReadTimeoutSec > 0)
 		{
-			return Duration.ofSeconds(endpointRecord.getFormTokenReadTimeoutSec());
+			return Duration.ofSeconds(formTokenReadTimeoutSec);
 		}
-		return X_ExternalSystem_Endpoint.AUTHTYPE_FormToken.equals(endpointRecord.getAuthType()) ? ExternalSystemEndpoint.DEFAULT_FORM_TOKEN_READ_TIMEOUT : null;
+		return authType == EndpointAuthType.FormToken ? ExternalSystemEndpoint.DEFAULT_FORM_TOKEN_READ_TIMEOUT : null;
 	}
 
 	@Nullable
