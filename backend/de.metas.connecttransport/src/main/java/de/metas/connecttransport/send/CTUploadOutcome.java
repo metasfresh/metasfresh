@@ -59,13 +59,12 @@ public class CTUploadOutcome
 	private static final int HTTP_REQUEST_TIMEOUT = 408;
 	private static final int HTTP_TOO_MANY_REQUESTS = 429;
 	private static final String REASON_IMPORT_FAILED = "Import failed";
-	private static final String REASON_TIMEOUT = "No answer from Connect-Transport within the read timeout";
 	private static final String REASON_TRANSPORT = "No connection to Connect-Transport, or the upload was not completed";
 	private static final ObjectMapper objectMapper = new ObjectMapper();
 
 	@NonNull Kind kind;
 	@Nullable Integer httpCode;
-	/** what Connect-Transport answered; for an upload without any answer a readable text; {@code null} for a message that is no envelope */
+	/** what Connect-Transport answered; for a TRANSPORT envelope (no connection, upload not completed) a readable text; {@code null} for a timeout and for a message that is no envelope */
 	@Nullable String reason;
 	@NonNull @Builder.Default ImmutableList<FailedStep> failedSteps = ImmutableList.of();
 	/** Partly imported without a failing step found in {@code result} (unexpected structure): an excerpt of {@code result} to tell the dispatcher something */
@@ -83,7 +82,7 @@ public class CTUploadOutcome
 		switch (envelope.path("kind").asText(""))
 		{
 			case "TIMEOUT":
-				return builder().kind(Kind.UNKNOWN).reason(REASON_TIMEOUT).build();
+				return builder().kind(Kind.UNKNOWN).build();
 			case "HTTP":
 				return parseHttp(envelope.path("httpCode").asInt(0), envelope.path("body").asText(""));
 			default:

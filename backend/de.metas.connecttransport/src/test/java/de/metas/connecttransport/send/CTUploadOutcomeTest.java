@@ -111,7 +111,6 @@ public class CTUploadOutcomeTest
 		final CTUploadOutcome outcome = CTUploadOutcome.parse("{\"ctUpload\":1,\"kind\":\"TIMEOUT\",\"httpCode\":null,\"body\":\"\"}");
 
 		assertThat(outcome.getKind()).isEqualTo(CTUploadOutcome.Kind.UNKNOWN);
-		assertThat(outcome.getReason()).isEqualTo("No answer from Connect-Transport within the read timeout");
 	}
 
 	@Test
