@@ -40,6 +40,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Applies the result of an upload to every send of its file: the answer of Connect-Transport (success, {@link CTUploadOutcome failure}), or
@@ -90,7 +91,7 @@ public class CTUploadResultService
 						.lateAnswer(CTLateAnswer.PARTLY_IMPORTED)
 						.lateAnswerDetail(outcome.describeFailedSteps())
 						// only a run with stops in the file had anything imported (or failed)
-						.notice(marked -> forEachRunWithStops(marked, send -> notifier.notifyUploadPartlyImported(send, outcome)))
+						.notice(marked -> forEachNamedRunOfFile(marked, CTUploadResultService::hadStops, send -> notifier.notifyUploadPartlyImported(send, outcome)))
 						.build());
 				return;
 			case UNKNOWN:
@@ -100,14 +101,14 @@ public class CTUploadResultService
 				// nothing imported and a retry cannot change that: status R, not retried (CTFinalSends)
 				markFile(sendOfFile, rejection(outcome)
 						.status(CTSendStatus.REJECTED)
-						.notice(marked -> forEachRunOfFile(marked, send -> notifier.notifyUploadRejected(send, outcome)))
+						.notice(marked -> forEachNamedRunOfFile(marked, CTUploadResultService::isLockedOrHadStops, send -> notifier.notifyUploadRejected(send, outcome)))
 						.build());
 				return;
 			case REJECTED_RETRY:
 				// nothing imported, and a retry can help: failed; a final send is retried in each final-send retry slot until the deadline, an hourly send's orders go with the next hourly send. The dispatcher is told about a failure that repeats once, not at every retry
 				markFile(sendOfFile, rejection(outcome)
 						.status(CTSendStatus.ERROR)
-						.notice(marked -> forEachRunOfFile(marked, send -> notifier.notifyUploadRejectedRetried(send, outcome)))
+						.notice(marked -> forEachNamedRunOfFile(marked, CTUploadResultService::isLockedOrHadStops, send -> notifier.notifyUploadRejectedRetried(send, outcome)))
 						.build());
 				return;
 			default:
@@ -115,7 +116,7 @@ public class CTUploadResultService
 				markFile(sendOfFile, FileResult.builder()
 						.status(CTSendStatus.ERROR)
 						.errorMsg(outcome.toStoredMessage(errorMessage))
-						.notice(marked -> forEachRunOfFile(marked, notifier::notifyUploadFailed))
+						.notice(marked -> forEachNamedRunOfFile(marked, CTUploadResultService::isLockedOrHadStops, notifier::notifyUploadFailed))
 						.build());
 		}
 	}
@@ -138,34 +139,44 @@ public class CTUploadResultService
 	{
 		return FileResult.builder()
 				.status(CTSendStatus.RESULT_UNKNOWN)
-				.notice(marked -> forEachRunOfFile(marked, notifier::notifyUploadResultUnknown))
+				.notice(marked -> forEachNamedRunOfFile(marked, CTUploadResultService::isLockedOrHadStops, notifier::notifyUploadResultUnknown))
 				.build();
 	}
 
 	/**
-	 * AC39, each notice names the run(s) of the file: a file carries one send per run, so the notice goes out once per run, naming that run's send.
-	 * An hourly send without stops had nothing in the file, so there is nothing to tell about its run; a final send is locked either way. If no send
-	 * qualifies (the stop counts of a file that failed while it was built are not known yet), the first send of the file stands for it.
+	 * Each notice names the run(s) of the file: a file carries one send per run, so the notice goes out once per run that qualifies, naming that run's
+	 * send. If no send qualifies (the stop counts of a file that failed while it was built are not known yet), the first send of the file stands for it.
+	 *
+	 * @param isNamed which runs are named: see {@link #isLockedOrHadStops}, {@link #hadStops}
 	 */
-	private static void forEachRunOfFile(@NonNull final List<I_CT_Send> sendsOfFile, @NonNull final Consumer<I_CT_Send> notice)
+	private static void forEachNamedRunOfFile(
+			@NonNull final List<I_CT_Send> sendsOfFile,
+			@NonNull final Predicate<I_CT_Send> isNamed,
+			@NonNull final Consumer<I_CT_Send> notice)
 	{
-		final List<I_CT_Send> runSends = sendsOfFile.stream()
-				.filter(send -> send.isCT_Final() || send.getCT_StopCount() > 0)
-				.collect(ImmutableList.toImmutableList());
-		if (runSends.isEmpty())
-		{
-			notice.accept(sendsOfFile.get(0));
-		}
-		else
-		{
-			runSends.forEach(notice);
-		}
+		final List<I_CT_Send> named = sendsOfFile.stream().filter(isNamed).collect(ImmutableList.toImmutableList());
+		(named.isEmpty() ? ImmutableList.of(sendsOfFile.get(0)) : named).forEach(notice);
+	}
+
+	/**
+	 * For a notice about the state of a run's send (failed, rejected, result unknown): a final send concerns its run either way (with or without
+	 * stops); an hourly send without stops had nothing in the file, so there is nothing to tell about its run.
+	 */
+	private static boolean isLockedOrHadStops(@NonNull final I_CT_Send send)
+	{
+		return send.isCT_Final() || hadStops(send);
+	}
+
+	/** For a notice about what was imported: only a send with stops in the file had anything imported (or failed in the import) */
+	private static boolean hadStops(@NonNull final I_CT_Send send)
+	{
+		return send.getCT_StopCount() > 0;
 	}
 
 	/** A final send of a file that had stops in it: only for such a send can Connect-Transport have imported anything */
 	private static boolean isFinalWithStops(@NonNull final I_CT_Send send)
 	{
-		return send.isCT_Final() && send.getCT_StopCount() > 0;
+		return send.isCT_Final() && hadStops(send);
 	}
 
 	/** A final send that was imported is reported for each run (AC39); a final send of the file without stops had nothing imported, so it is not named */
@@ -174,13 +185,6 @@ public class CTUploadResultService
 		markedSends.stream()
 				.filter(CTUploadResultService::isFinalWithStops)
 				.forEach(notifier::notifyFinalImported);
-	}
-
-	/** Each send that had stops in the file; if none had (not expected for an uploaded file), the first send of the file stands for it */
-	private static void forEachRunWithStops(@NonNull final List<I_CT_Send> sendsOfFile, @NonNull final Consumer<I_CT_Send> notice)
-	{
-		final List<I_CT_Send> withStops = sendsOfFile.stream().filter(send -> send.getCT_StopCount() > 0).collect(ImmutableList.toImmutableList());
-		(withStops.isEmpty() ? ImmutableList.of(sendsOfFile.get(0)) : withStops).forEach(notice);
 	}
 
 	/** What the upload of a file ended with, to be stored on every send of the file */
@@ -364,12 +368,12 @@ public class CTUploadResultService
 		{
 			// a rejection (see #rejection, which carries REJECTED_RUN_LOCKED for any rejection): what it means depends on the run, so each run
 			// is described by its own send
-			forEachRunOfFile(late, send -> notifier.notifyUploadLateAnswer(send, resolveLateRejection(send), result.getLateAnswerDetail()));
+			forEachNamedRunOfFile(late, CTUploadResultService::isLockedOrHadStops, send -> notifier.notifyUploadLateAnswer(send, resolveLateRejection(send), result.getLateAnswerDetail()));
 		}
 		else
 		{
 			// imported / partly imported: only a run with stops in the file had anything imported (AC39: each such run is named)
-			forEachRunWithStops(late, send -> notifier.notifyUploadLateAnswer(send, lateAnswer, result.getLateAnswerDetail()));
+			forEachNamedRunOfFile(late, CTUploadResultService::hadStops, send -> notifier.notifyUploadLateAnswer(send, lateAnswer, result.getLateAnswerDetail()));
 		}
 	}
 
