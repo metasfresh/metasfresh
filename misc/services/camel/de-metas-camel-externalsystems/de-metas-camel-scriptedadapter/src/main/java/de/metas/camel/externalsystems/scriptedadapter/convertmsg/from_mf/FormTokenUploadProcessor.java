@@ -110,7 +110,8 @@ public class FormTokenUploadProcessor
 		final String url = endpoint.getEndpointUrl();
 		final StringBuilder uri = new StringBuilder(url)
 				.append(url.contains("?") ? '&' : '?')
-				.append("throwExceptionOnFailure=false&bridgeEndpoint=true");
+				.append("throwExceptionOnFailure=false&bridgeEndpoint=true")
+				.append("&httpClientConfigurer=#class:").append(FormTokenHttpClientConfigurer.class.getName());
 		if (endpoint.getFormTokenReadTimeoutSec() != null)
 		{
 			uri.append("&responseTimeout=").append(TimeUnit.SECONDS.toMillis(endpoint.getFormTokenReadTimeoutSec()));
@@ -163,8 +164,7 @@ public class FormTokenUploadProcessor
 	 * <ul>
 	 * <li>{@code TIMEOUT} (result unknown, not resent): no answer within the read timeout, or the connection closed after the whole request was
 	 * sent. The receiver's import runs to its end in that case; its spec asks not to send the file again right away.</li>
-	 * <li>{@code TRANSPORT} (retried): no connection (this wins, also when the HTTP client resent the request by itself after a 503 / 429 and that
-	 * resend could not connect: nothing of it reached the receiver), or the upload was not completed.</li>
+	 * <li>{@code TRANSPORT} (retried): no connection (also a TLS handshake that breaks off), or the upload was not completed.</li>
 	 * </ul>
 	 */
 	public void wrapFailure(@NonNull final Exchange exchange)
@@ -180,7 +180,7 @@ public class FormTokenUploadProcessor
 		final HttpUploadFailedException wrapped;
 		if (caught == null || HttpUploadFailureCauses.isConnectFailure(caught))
 		{
-			// nothing of the last attempt reached the receiver (also when the client's own resend after a 503 / 429 cannot connect): retried
+			// nothing of the upload reached the receiver: retried
 			wrapped = new HttpUploadFailedException(JsonHttpUploadFailure.ofTransport(), caught);
 		}
 		else if (HttpUploadFailureCauses.isReadTimeout(caught))
@@ -189,8 +189,7 @@ public class FormTokenUploadProcessor
 		}
 		else if (isUploadSent)
 		{
-			// the last attempt's request was sent completely and the connection closed before its answer: the receiver may be importing it,
-			// so it is not resent
+			// the request was sent completely and the connection closed before its answer: the receiver may be importing it, so it is not resent
 			wrapped = new HttpUploadFailedException(JsonHttpUploadFailure.ofTimeout(), "The upload was sent completely, but got no response: " + caught.getMessage(), caught);
 		}
 		else
@@ -208,7 +207,7 @@ public class FormTokenUploadProcessor
 		return Boolean.TRUE.equals(exchange.removeProperty(EXCHANGE_PROPERTY_UPLOAD_IN_FLIGHT));
 	}
 
-	/** The request body; it records whether the current attempt wrote it completely into the connection (after the request head) */
+	/** The request body; it records whether it was written completely into the connection (after the request head). There is one attempt only, see {@link FormTokenHttpClientConfigurer} */
 	private static final class SentTrackingEntity extends HttpEntityWrapper
 	{
 		private final AtomicBoolean sent;
@@ -222,8 +221,6 @@ public class FormTokenUploadProcessor
 		@Override
 		public void writeTo(final OutputStream outStream) throws IOException
 		{
-			// per attempt: the HTTP client may resend the request by itself (e.g. after a 503), and only the last attempt counts
-			sent.set(false);
 			super.writeTo(outStream);
 			outStream.flush();
 			sent.set(true);

@@ -52,6 +52,7 @@ import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -59,6 +60,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -278,26 +280,50 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 	}
 
 	/**
-	 * The HTTP client resends a 503 by itself. If that resend cannot connect, nothing of it reached the receiver (and the first attempt was answered
-	 * 503, so nothing was imported): a TRANSPORT failure (retried), never a TIMEOUT (result unknown, the run would be locked without its file).
+	 * A 503 / 429 is retried by the send slots only, never by the HTTP client within the same upload: the client's own resend (after Retry-After,
+	 * with the full read timeout again) could outlast the upload guard, so a definite answer would become "result unknown" and the next file would
+	 * go out while the resend is still in flight. The 503 is reported once, as the answer it is.
 	 */
 	@Test
-	void resendAfter503CannotConnect_raisesATransportFailure() throws Exception
+	void http503_isReportedOnce_withoutAResendByTheHttpClient() throws Exception
 	{
 		final ServerSocket server = new ServerSocket(0);
 		final int port = server.getLocalPort();
+		final AtomicInteger requests = new AtomicInteger();
 		final Thread answerer = new Thread(() -> {
-			try (final Socket socket = server.accept())
+			try
 			{
-				readTheWholeRequest(socket.getInputStream());
-				socket.getOutputStream().write("HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
-				socket.getOutputStream().flush();
-				// nobody listens any more: the client's own resend gets "connection refused"
-				server.close();
+				try (final Socket socket = server.accept())
+				{
+					requests.incrementAndGet();
+					readTheWholeRequest(socket.getInputStream());
+					socket.getOutputStream().write("HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+					socket.getOutputStream().flush();
+				}
+				// a resend of the client would be accepted and counted here
+				server.setSoTimeout(3_000);
+				try (final Socket resend = server.accept())
+				{
+					requests.incrementAndGet();
+				}
+			}
+			catch (final SocketTimeoutException expected)
+			{
+				// no resend
 			}
 			catch (final IOException e)
 			{
 				throw new RuntimeException(e);
+			}
+			finally
+			{
+				try
+				{
+					server.close();
+				}
+				catch (final IOException ignored)
+				{
+				}
 			}
 		});
 		answerer.start();
@@ -305,9 +331,38 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 		send("A;B", 900, port);
 		answerer.join(10_000);
 
+		assertThat(requests.get()).as("the HTTP client does not resend the upload").isEqualTo(1);
+		assertThat(errorItems).hasSize(1);
+		assertThat(failureOf(errorItems.get(0)).getKind()).isEqualTo(JsonHttpUploadFailure.Kind.HTTP_STATUS);
+		assertThat(failureOf(errorItems.get(0)).getHttpStatus()).isEqualTo(503);
+	}
+
+	/** A TLS handshake that breaks off: nothing of the upload reached the receiver, so it is a TRANSPORT failure (retried), never "result unknown" */
+	@Test
+	void tlsHandshakeFailure_raisesATransportFailure() throws Exception
+	{
+		try (final ServerSocket server = new ServerSocket(0))
+		{
+			final Thread resetter = new Thread(() -> {
+				try (final Socket socket = server.accept())
+				{
+					// read a part of the ClientHello, then break the connection off
+					socket.getInputStream().read(new byte[16]);
+					socket.setSoLinger(true, 0);
+				}
+				catch (final IOException e)
+				{
+					throw new RuntimeException(e);
+				}
+			});
+			resetter.start();
+
+			sendTo("A;B", 900, "https://localhost:" + server.getLocalPort() + "/sil-import/test?output=json");
+			resetter.join(10_000);
+		}
+
 		assertThat(errorItems).hasSize(1);
 		assertThat(failureOf(errorItems.get(0))).isEqualTo(JsonHttpUploadFailure.ofTransport());
-		assertThat(errorItems.get(0).getStackTrace()).contains("Connect");
 	}
 
 	private static void readTheWholeRequest(final InputStream in) throws IOException
@@ -398,6 +453,16 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 
 	private void send(@NonNull final String csv, final int readTimeoutSec, final int receiverPort, final boolean isFileUpload, final boolean isArrayFanOut) throws Exception
 	{
+		send(csv, readTimeoutSec, "http://localhost:" + receiverPort + "/sil-import/test?output=json", isFileUpload, isArrayFanOut);
+	}
+
+	private void sendTo(@NonNull final String csv, final int readTimeoutSec, @NonNull final String endpointUrl) throws Exception
+	{
+		send(csv, readTimeoutSec, endpointUrl, false, false);
+	}
+
+	private void send(@NonNull final String csv, final int readTimeoutSec, @NonNull final String endpointUrl, final boolean isFileUpload, final boolean isArrayFanOut) throws Exception
+	{
 		final JavaScriptRepo javaScriptRepo = new JavaScriptRepo(context.resolvePropertyPlaceholders("{{" + PROPERTY_SCRIPTING_REPO_BASE_DIR + "}}"));
 		scriptBaseDir = context.resolvePropertyPlaceholders("{{" + PROPERTY_SCRIPTING_REPO_BASE_DIR + "}}");
 		javaScriptRepo.save(SCRIPT_IDENTIFIER, "function transform(m) { return " + objectMapper.writeValueAsString(csv) + "; }");
@@ -419,7 +484,7 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 								{
 								  "value" : "form-token-endpoint",
 								  "transportType" : "HTTP",
-								  "endpointUrl" : "http://localhost:%d/sil-import/test?output=json",
+								  "endpointUrl" : "%s",
 								  "method" : "POST",
 								  "authType" : "FormToken",
 								  "token" : "%s",
@@ -428,7 +493,7 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 								  "formTokenReadTimeoutSec" : %d,
 								  "isFileUpload" : %b,
 								  "arrayFanOut" : %b
-								}""".formatted(receiverPort, TOKEN, charset, readTimeoutSec, isFileUpload, isArrayFanOut))
+								}""".formatted(endpointUrl, TOKEN, charset, readTimeoutSec, isFileUpload, isArrayFanOut))
 						.parameter(PARAM_SCRIPTEDADAPTER_OUTBOUND_RECORD_TABLE_NAME, "C_Order")
 						.parameter(PARAM_SCRIPTEDADAPTER_OUTBOUND_RECORD_ID, "42")
 						.build());

@@ -38,8 +38,7 @@ import java.net.UnknownHostException;
 class HttpUploadFailureCauses
 {
 	/**
-	 * A failure to connect: nothing of the request reached the receiver. This holds also for a resend the HTTP client makes by itself (e.g. after a 503),
-	 * so it wins over anything an earlier attempt sent.
+	 * A failure to connect: nothing of the request reached the receiver.
 	 */
 	static boolean isConnectFailure(@NonNull final Throwable throwable)
 	{
