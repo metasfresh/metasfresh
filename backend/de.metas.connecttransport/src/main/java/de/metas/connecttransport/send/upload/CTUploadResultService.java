@@ -89,7 +89,8 @@ public class CTUploadResultService
 						.errorMsg(outcome.toStoredMessage())
 						.lateAnswer(CTLateAnswer.PARTLY_IMPORTED)
 						.lateAnswerDetail(outcome.describeFailedSteps())
-						.notice(marked -> forEachRunOfFile(marked, send -> notifier.notifyUploadPartlyImported(send, outcome)))
+						// only a run with stops in the file had anything imported (or failed)
+						.notice(marked -> forEachRunWithStops(marked, send -> notifier.notifyUploadPartlyImported(send, outcome)))
 						.build());
 				return;
 			case UNKNOWN:

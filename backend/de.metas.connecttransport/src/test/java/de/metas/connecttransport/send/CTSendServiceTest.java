@@ -1366,6 +1366,30 @@ public class CTSendServiceTest
 		assertThat(tourInstances(dayTour).get(0).getCT_FinalSentAt()).isNotNull();
 	}
 
+	/**
+	 * A file of a final send with stops and an empty final send of another run was imported partly: only the run with stops had anything in the file,
+	 * so only it is named (the failing steps are its own); the empty run gets no "imported partly" notice.
+	 */
+	@Test
+	public void partlyImportedFileWithAnEmptyFinalRun_theNoticeNamesOnlyTheRunWithStops()
+	{
+		schedule().orderNo("ORD-N");
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true), due(MON, TUE, CTTourType.DAY, true)));
+		final List<I_CT_Send> sends = sendsInIdOrder();
+		assertThat(sends).extracting(I_CT_Send::getCT_StopCount).as("precondition: the day run is empty").containsExactly(1, 0);
+
+		new CTSendErrorListener(new CTSendLookup(new CTSendRepository()), uploadResults)
+				.onInvocationError(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN,
+						ExternalSystemInvocationError.builder().message("HTTP 500")
+								.httpUploadFailure(HttpUploadFailure.builder().kind(HttpUploadFailure.Kind.HTTP_STATUS).httpStatus(500)
+										.responseBody("{\"reason\":\"Import failed\",\"result\":[{\"order_key\":\"A_K1\",\"returncode\":1302,\"error\":\"Unknown ORDER_KEY\"}]}").build())
+								.build());
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyUploadPartlyImported(Mockito.any(), Mockito.any());
+		Mockito.verify(notifier).notifyUploadPartlyImported(Mockito.argThat(send -> send.getCT_Send_ID() == sends.get(0).getCT_Send_ID()), Mockito.any());
+	}
+
 	/** AC39: a file with the final sends of two runs, both with stops, was imported: the "final send imported" notice names each run */
 	@Test
 	public void successOfAFileWithTwoFinalRuns_theImportedNoticeNamesEachRun()
