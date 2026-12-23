@@ -35,6 +35,8 @@ import * as fs from 'node:fs';
  * 9. Switching transport away and back (LOCAL_FILE <-> SFTP) leaves no foreign transport values behind
  * 10. Switching HTTP + Basic -> SFTP + PASSWORD keeps the password, because both configurations show it
  * 11. The LOCAL_FILE field labels render in German and in English
+ * 12. AuthType=FormToken -> response timeout shown; file upload, array fan-out and content type hidden; the token is
+ *     mandatory; switching the saved endpoint back shows them again and clears the timeout (German and English)
  */
 
 const EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID = 541967;
@@ -862,6 +864,143 @@ they cannot see is the only thing the clearing exists to prevent.
     expect(emptyish(sshKeyRecord.fieldsByName.Password.value), 'the password must be cleared once the window stops showing it').toBe(true);
 
     await saveStill(page, 'endpoint-window-switched-SFTP-to-ssh-key.png');
+  });
+});
+
+/** Tick an unticked checkbox field the way a user does (click on its box); waits for the PATCH. */
+async function tickCheckbox(page, fieldName) {
+  const checkbox = page.locator(`.form-field-${fieldName} input[type="checkbox"]`);
+  await commitField(page, fieldName, () => page.locator(`.form-field-${fieldName} label.input-checkbox`).click());
+  await expect(checkbox, `${fieldName} is ticked`).toBeChecked();
+}
+
+/** The fields an HTTP endpoint offers for every authentication type but FormToken. */
+const NOT_OFFERED_FOR_FORM_TOKEN = ['IsFileUpload', 'IsArrayFanOut', 'ContentType'];
+
+async function expectAuthTypeFields(page, { formToken }) {
+  const timeout = page.locator('.form-field-FormTokenReadTimeoutSec');
+  if (formToken) {
+    await expect(timeout).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+  } else {
+    await expect(timeout).toBeHidden({ timeout: SLOW_ACTION_TIMEOUT });
+  }
+  for (const fieldName of NOT_OFFERED_FOR_FORM_TOKEN) {
+    const field = page.locator(`.form-field-${fieldName}`);
+    if (formToken) {
+      await expect(field, `${fieldName} is not offered for FormToken`).toBeHidden({ timeout: SLOW_ACTION_TIMEOUT });
+    } else {
+      await expect(field, `${fieldName} is offered`).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+    }
+  }
+  // the token itself is sent by both authentication types this scenario switches between
+  await expect(page.locator('.form-field-AuthToken')).toBeVisible({ timeout: SLOW_ACTION_TIMEOUT });
+}
+
+const FORM_TOKEN_CASES = [
+  { language: 'de_DE', label: 'German', timeoutCaption: 'Antwort-Timeout (Sek.)' },
+  { language: 'en_US', label: 'English', timeoutCaption: 'Response timeout (sec)' },
+];
+
+test.describe('ExternalSystem Endpoint — FormToken authentication', () => {
+  // the caption check below is about a desktop screen: at the default 1280 px most captions of this column are cut off
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  FORM_TOKEN_CASES.forEach(({ language, label, timeoutCaption }) => {
+    test(`switching to FormToken and back shows and hides its fields, and saves (${label})`, async ({ page }) => {
+      allure.epic('E0292: EDI');
+      allure.tag('F00380: ExternalSystem Scripted-Import-Processor');
+      allure.tag('F00380');
+      allure.story('AuthType FormToken display and mandatory logic');
+      allure.severity('critical');
+
+      allure.description(`
+## ExternalSystem_Endpoint — AuthType=FormToken (${label})
+
+1. Save an HTTP + Token endpoint with file upload and array fan-out ticked -> no response timeout field
+2. Switch to FormToken -> response timeout shown; file upload, array fan-out and content type hidden and reset
+3. Remove the token -> the endpoint is invalid; type it again and a timeout -> saved
+4. Switch back to Token -> the hidden fields are back, the timeout field is gone and its value cleared
+      `);
+
+      test.setTimeout(240000);
+
+      const masterdata = await Backend.createMasterdata({
+        request: { login: { user: { language } } },
+      });
+      await LoginPage.goto();
+      await LoginPage.login(masterdata.login.user);
+      await LoginPage.expectLoggedIn();
+
+      let recordId;
+      await test.step('Save an HTTP + Token endpoint with file upload and array fan-out', async () => {
+        await openNewEndpoint(page);
+        await selectListValue(page, 'TransportType', 'HTTP');
+        await selectListValue(page, 'AuthType', 'Token');
+        await selectListValue(page, 'OutboundHttpMethod', 'POST');
+        await fillTextField(page, 'HttpEndPoint', 'https://example.com/api/upload?output=json');
+        await fillTextField(page, 'AuthToken', 'first-token');
+        await tickCheckbox(page, 'IsFileUpload');
+        await tickCheckbox(page, 'IsArrayFanOut');
+        recordId = await savedRecordId(page);
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, recordId, 'after saving the HTTP + Token endpoint');
+        await expectAuthTypeFields(page, { formToken: false });
+      });
+
+      const getFields = async () => (await getRecordData(String(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID), recordId)).fieldsByName;
+
+      await test.step('Switch to FormToken', async () => {
+        await selectListValue(page, 'AuthType', 'FormToken');
+        await expectAuthTypeFields(page, { formToken: true });
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, recordId, 'after switching to FormToken');
+
+        await page.reload();
+        await expectAuthTypeFields(page, { formToken: true });
+        const fields = await getFields();
+        expect(fields.IsFileUpload.value, 'the hidden file-upload flag is reset').toBe(false);
+        expect(fields.IsArrayFanOut.value, 'the hidden array fan-out flag is reset').toBe(false);
+      });
+
+      await test.step('The token is mandatory', async () => {
+        const token = page.locator('.form-field-AuthToken input[type="text"]');
+        await fillFieldLocator(page, 'AuthToken', token, '');
+        const status = await getValidationStatus(String(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID), recordId);
+        expect(status.valid, `a FormToken endpoint without token must be invalid: ${JSON.stringify(status)}`).toBe(false);
+        expect(status.missingFields.map((missing) => missing.field)).toContain('AuthToken');
+      });
+
+      await test.step('Type the token and a response timeout, save', async () => {
+        await fillTextField(page, 'AuthToken', 'form-token');
+        await fillNumericField(page, 'FormTokenReadTimeoutSec', '120');
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, recordId, 'after saving the FormToken endpoint');
+
+        await page.reload();
+        await expect(page.locator('.form-field-FormTokenReadTimeoutSec input')).toHaveValue('120', { timeout: SLOW_ACTION_TIMEOUT });
+        await expectStoredColumnValue('the FormToken endpoint stores the token', {
+          tableName: 'ExternalSystem_Endpoint', recordId, columnName: 'AuthToken', expectedValue: 'form-token',
+        });
+
+        const timeoutLabel = page.locator('.form-field-FormTokenReadTimeoutSec label.form-control-label');
+        await expect(timeoutLabel).toHaveText(timeoutCaption);
+        expect(
+          await timeoutLabel.evaluate((element) => element.scrollWidth <= element.clientWidth),
+          'the timeout caption must not be cut off'
+        ).toBe(true);
+        await saveStill(page, `endpoint-window-FormToken-${language}.png`);
+      });
+
+      await test.step('Switch back to Token', async () => {
+        await selectListValue(page, 'AuthType', 'Token');
+        await expectAuthTypeFields(page, { formToken: false });
+        await assertRecordIsValid(EXTERNAL_SYSTEM_ENDPOINT_WINDOW_ID, recordId, 'after switching back to Token');
+
+        await page.reload();
+        await expectAuthTypeFields(page, { formToken: false });
+        const fields = await getFields();
+        expect(fields.AuthType.value.key).toBe('Token');
+        expect(emptyish(fields.FormTokenReadTimeoutSec.value), 'the hidden timeout is cleared').toBe(true);
+        await saveStill(page, `endpoint-window-FormToken-switched-back-to-Token-${language}.png`);
+      });
+    });
   });
 });
 
