@@ -38,6 +38,7 @@ import de.metas.banking.payment.BankStatementLineMultiPaymentLinkRequest.Payment
 import de.metas.banking.payment.IBankStatementPaymentBL;
 import de.metas.banking.service.IBankStatementBL;
 import de.metas.banking.service.ReconcileAsBankTransferRequest;
+import de.metas.bpartner.service.IBPartnerOrgBL;
 import de.metas.cucumber.stepdefs.C_BP_BankAccount_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
@@ -53,6 +54,7 @@ import de.metas.cucumber.stepdefs.invoice.C_Invoice_StepDefData;
 import de.metas.cucumber.stepdefs.payment.C_Payment_StepDefData;
 import de.metas.cucumber.stepdefs.tax.C_Tax_StepDefData;
 import de.metas.currency.Amount;
+import de.metas.currency.CurrencyCode;
 import de.metas.currency.ICurrencyDAO;
 import de.metas.document.DocBaseType;
 import de.metas.document.DocTypeQuery;
@@ -76,6 +78,7 @@ import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.ad.expression.api.IExpressionEvaluator;
 import org.adempiere.ad.expression.api.IExpressionFactory;
 import org.adempiere.ad.expression.api.IStringExpression;
+import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.service.ClientId;
 import org.assertj.core.api.SoftAssertions;
@@ -83,6 +86,7 @@ import org.compiere.model.I_AD_Column;
 import org.compiere.model.I_AD_Val_Rule;
 import org.compiere.model.I_C_BP_BankAccount;
 import org.compiere.model.I_C_BP_BankAccount_Acct;
+import org.compiere.model.I_C_Bank;
 import org.compiere.model.I_C_BankStatement;
 import org.compiere.model.I_C_BankStatementLine;
 import org.compiere.model.I_C_ElementValue;
@@ -100,9 +104,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import javax.annotation.Nullable;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Step definitions for hand-entered cash journals ("Kassenbuch": a {@code C_BankStatement} of a cash bank account and its lines).
@@ -146,6 +152,51 @@ public class CashJournal_StepDef
 	@NonNull private final IBankStatementBL bankStatementBL = Services.get(IBankStatementBL.class);
 	@NonNull private final IBankStatementPaymentBL bankStatementPaymentBL = Services.get(IBankStatementPaymentBL.class);
 	@NonNull private final ICurrencyDAO currencyDAO = Services.get(ICurrencyDAO.class);
+	@NonNull private final IBPartnerOrgBL bpartnerOrgBL = Services.get(IBPartnerOrgBL.class);
+
+	//
+	// Cash bank account
+	//
+
+	/**
+	 * Creates a NEW cash box: a {@code C_Bank} with {@code IsCashBank=Y} and a {@code C_BP_BankAccount} of the organisation's business partner with a unique {@code AccountNo}.
+	 * Unlike {@code metasfresh contains organization bank accounts} it never re-uses an existing account, so the scenario starts without any journal
+	 * (a cash box has one active journal per day, and the database outlives the scenarios).
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.depends StepDefData: C_BP_BankAccount_StepDefData
+	 */
+	@Given("a new cash bank account {word} in {word} exists")
+	public void createCashBankAccount(@NonNull final String identifier, @NonNull final String currencyCode)
+	{
+		createBankAccount(identifier, currencyCode, true);
+	}
+
+	/** As {@code a new cash bank account {word} in {word} exists}, but of a normal bank ({@code IsCashBank=N}). */
+	@Given("a new normal bank account {word} in {word} exists")
+	public void createNormalBankAccount(@NonNull final String identifier, @NonNull final String currencyCode)
+	{
+		createBankAccount(identifier, currencyCode, false);
+	}
+
+	private void createBankAccount(@NonNull final String identifier, @NonNull final String currencyCode, final boolean isCashBank)
+	{
+		final I_C_Bank bank = InterfaceWrapperHelper.newInstance(I_C_Bank.class);
+		bank.setName(isCashBank ? "Cash" : "Bank");
+		bank.setRoutingNo("000000"); // mandatory column; a cash "bank" has no real routing number
+		bank.setIsCashBank(isCashBank);
+		InterfaceWrapperHelper.saveRecord(bank);
+
+		final OrgId orgId = StepDefConstants.ORG_ID;
+		final I_C_BP_BankAccount account = InterfaceWrapperHelper.newInstance(I_C_BP_BankAccount.class);
+		account.setC_BPartner_ID(bpartnerOrgBL.retrieveLinkedBPartnerId(orgId).orElseThrow(() -> new AdempiereException("No linked BPartner found for " + orgId)).getRepoId());
+		account.setC_Currency_ID(currencyDAO.getByCurrencyCode(CurrencyCode.ofThreeLetterCode(currencyCode)).getId().getRepoId());
+		account.setC_Bank_ID(bank.getC_Bank_ID());
+		account.setAccountNo((isCashBank ? "cash-" : "bank-") + UUID.randomUUID());
+		InterfaceWrapperHelper.saveRecord(account);
+
+		bankAccountTable.putOrReplace(identifier, account);
+	}
 
 	//
 	// C_BankStatement
@@ -177,15 +228,28 @@ public class CashJournal_StepDef
 	@Given("metasfresh contains C_BankStatement expecting error code {word}:")
 	public void createStatementExpectingError(@NonNull final String errorCode, @NonNull final DataTable dataTable)
 	{
+		createStatementExpectingError(errorCode, null, dataTable);
+	}
+
+	/** As {@code metasfresh contains C_BankStatement expecting error code {word}:}; additionally the refusal message contains the DocumentNo of the already known journal. */
+	@Given("metasfresh contains C_BankStatement expecting error code {word} naming C_BankStatement {word}:")
+	public void createStatementExpectingErrorNaming(@NonNull final String errorCode, @NonNull final String namedIdentifier, @NonNull final DataTable dataTable)
+	{
+		createStatementExpectingError(errorCode, namedIdentifier, dataTable);
+	}
+
+	private void createStatementExpectingError(@NonNull final String errorCode, @Nullable final String namedIdentifier, @NonNull final DataTable dataTable)
+	{
 		DataTableRows.of(dataTable).forEach(row -> {
 			final I_C_BankStatement record = newStatement(row);
-			StepDefUtil.assertRefusedWithErrorCode(errorCode, () -> InterfaceWrapperHelper.save(record));
+			assertRefused(errorCode, namedIdentifier, () -> InterfaceWrapperHelper.save(record));
 
 			final int count = queryBL.createQueryBuilder(I_C_BankStatement.class)
 					.addEqualsFilter(I_C_BankStatement.COLUMNNAME_Name, record.getName())
+					.addEqualsFilter(I_C_BankStatement.COLUMNNAME_C_BP_BankAccount_ID, record.getC_BP_BankAccount_ID())
 					.create()
 					.count();
-			assertThat(count).as("C_BankStatement with Name=%s after the refused save", record.getName()).isZero();
+			assertThat(count).as("C_BankStatement with Name=%s of C_BP_BankAccount_ID=%s after the refused save", record.getName(), record.getC_BP_BankAccount_ID()).isZero();
 		});
 	}
 
@@ -233,12 +297,42 @@ public class CashJournal_StepDef
 	@And("the C_BankStatement {word} is updated expecting error code {word}:")
 	public void updateStatementExpectingError(@NonNull final String identifier, @NonNull final String errorCode, @NonNull final DataTable dataTable)
 	{
+		updateStatementExpectingError(identifier, errorCode, null, dataTable);
+	}
+
+	/** As {@code the C_BankStatement {word} is updated expecting error code {word}:}; additionally the refusal message contains the DocumentNo of the other, already known journal. */
+	@And("the C_BankStatement {word} is updated expecting error code {word} naming C_BankStatement {word}:")
+	public void updateStatementExpectingErrorNaming(@NonNull final String identifier, @NonNull final String errorCode, @NonNull final String namedIdentifier, @NonNull final DataTable dataTable)
+	{
+		updateStatementExpectingError(identifier, errorCode, namedIdentifier, dataTable);
+	}
+
+	private void updateStatementExpectingError(@NonNull final String identifier, @NonNull final String errorCode, @Nullable final String namedIdentifier, @NonNull final DataTable dataTable)
+	{
 		final I_C_BankStatement record = reload(bankStatementTable.get(identifier));
 		final DataTableRow row = DataTableRows.of(dataTable).singleRow();
-		StepDefUtil.assertRefusedWithErrorCode(errorCode, () -> {
+		assertRefused(errorCode, namedIdentifier, () -> {
 			applyStatementUpdate(record, row);
 			InterfaceWrapperHelper.save(record);
 		});
+	}
+
+	/** Asserts the refusal's error code and, if {@code namedIdentifier} is given, that its message contains that journal's DocumentNo. */
+	private void assertRefused(@NonNull final String errorCode, @Nullable final String namedIdentifier, @NonNull final Runnable action)
+	{
+		if (namedIdentifier == null)
+		{
+			StepDefUtil.assertRefusedWithErrorCode(errorCode, action);
+			return;
+		}
+
+		final String documentNo = reload(bankStatementTable.get(namedIdentifier)).getDocumentNo();
+		assertThat(documentNo).as("DocumentNo of C_BankStatement %s", namedIdentifier).isNotBlank();
+		assertThatThrownBy(action::run)
+				.isInstanceOfSatisfying(AdempiereException.class, exception -> {
+					assertThat(exception.getErrorCode()).as("ErrorCode of %s", exception).isEqualTo(errorCode);
+					assertThat(exception.getMessage()).as("Message of %s", exception).contains(documentNo);
+				});
 	}
 
 	private void applyStatementUpdate(@NonNull final I_C_BankStatement record, @NonNull final DataTableRow row)

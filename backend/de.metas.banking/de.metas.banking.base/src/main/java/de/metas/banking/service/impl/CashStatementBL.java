@@ -1,5 +1,6 @@
 package de.metas.banking.service.impl;
 
+import com.google.common.annotations.VisibleForTesting;
 import de.metas.banking.BankAccountId;
 import de.metas.banking.BankStatementId;
 import de.metas.banking.BankStatementLineId;
@@ -13,7 +14,9 @@ import de.metas.money.CurrencyId;
 import de.metas.money.Money;
 import de.metas.organization.OrgId;
 import de.metas.payment.PaymentDirection;
+import de.metas.util.Check;
 import de.metas.util.Services;
+import lombok.NonNull;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.InterfaceWrapperHelper;
 import org.compiere.model.I_C_BP_BankAccount;
@@ -23,6 +26,7 @@ import org.compiere.model.I_C_Payment;
 import org.compiere.model.Query;
 import org.compiere.util.TimeUtil;
 
+import javax.annotation.Nullable;
 import java.time.LocalDate;
 import java.util.Properties;
 
@@ -60,6 +64,27 @@ public class CashStatementBL implements ICashStatementBL
 		final I_C_BankStatement bankStatement = bankStatementDAO.getById(bankStatementId);
 		final I_C_BankStatementLine bankStatementLine = bankStatementDAO.getLineById(bankStatementLineId);
 		bankStatmentPaymentBL.linkSinglePayment(bankStatement, bankStatementLine, payment);
+	}
+
+	@Override
+	public String getCashBoxName(@NonNull final BankAccountId bankAccountId)
+	{
+		final I_C_BP_BankAccount bankAccount = InterfaceWrapperHelper.load(bankAccountId, I_C_BP_BankAccount.class);
+		return toCashBoxName(bankAccount.getName(), bankAccount.getAccountNo(), bankAccountId);
+	}
+
+	@VisibleForTesting
+	static String toCashBoxName(@Nullable final String name, @Nullable final String accountNo, @NonNull final BankAccountId bankAccountId)
+	{
+		if (Check.isNotBlank(name))
+		{
+			return name;
+		}
+		if (Check.isNotBlank(accountNo))
+		{
+			return accountNo;
+		}
+		return String.valueOf(bankAccountId.getRepoId());
 	}
 
 	private static Money extractPayAmt(final I_C_Payment payment)

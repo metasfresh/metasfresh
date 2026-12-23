@@ -15,7 +15,9 @@ import org.adempiere.banking.model.I_C_BankStatement;
 import org.compiere.model.I_C_BankStatementLine;
 import org.compiere.model.I_C_Payment;
 
+import javax.annotation.Nullable;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
@@ -74,6 +76,21 @@ public interface IBankStatementDAO extends ISingletonService
 	I_C_BankStatement getById(@NonNull BankStatementId bankStatementId);
 
 	Optional<BankStatementId> getFirstIdMatching(@NonNull BankAccountId orgBankAccountId, @NonNull LocalDate statementDate, @NonNull String name, @NonNull DocStatus docStatus);
+
+	/**
+	 * Finds the active (neither voided nor reversed) bank statement of the given bank account whose {@code StatementDate} lies on the given calendar day.
+	 * <p>
+	 * If there are several (existing duplicates), a draft comes first, then the latest {@code StatementDate}, then the highest ID.
+	 * This draft-first order is specific to this method.
+	 *
+	 * @param zone      the time zone in which the day starts and ends (the organization's)
+	 * @param excludeId a statement to leave out, typically the one being saved; {@code null} to leave none out
+	 */
+	Optional<I_C_BankStatement> getActiveStatementOfDay(
+			@NonNull BankAccountId bankAccountId,
+			@NonNull LocalDate day,
+			@NonNull ZoneId zone,
+			@Nullable BankStatementId excludeId);
 
 	I_C_BankStatementLine getLineById(BankStatementLineId lineId);
 

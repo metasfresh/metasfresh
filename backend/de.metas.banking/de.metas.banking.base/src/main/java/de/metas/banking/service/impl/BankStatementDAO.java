@@ -1,5 +1,6 @@
 package de.metas.banking.service.impl;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.banking.BankAccountId;
 import de.metas.banking.BankStatementAndLineAndRefId;
@@ -37,7 +38,9 @@ import org.compiere.model.I_C_BankStatementLine;
 import org.compiere.model.I_Fact_Acct;
 import org.compiere.util.TimeUtil;
 
+import javax.annotation.Nullable;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Collection;
@@ -245,6 +248,36 @@ public class BankStatementDAO implements IBankStatementDAO
 										   .addEqualsFilter(I_C_BankStatement.COLUMNNAME_DocStatus, docStatus.getCode())
 										   .create()
 										   .firstId(BankStatementId::ofRepoIdOrNull));
+	}
+
+	@Override
+	public Optional<I_C_BankStatement> getActiveStatementOfDay(
+			@NonNull final BankAccountId bankAccountId,
+			@NonNull final LocalDate day,
+			@NonNull final ZoneId zone,
+			@Nullable final BankStatementId excludeId)
+	{
+		final Timestamp from = TimeUtil.asTimestamp(day.atStartOfDay(zone));
+		final Timestamp to = TimeUtil.asTimestamp(day.plusDays(1).atStartOfDay(zone));
+
+		final IQueryBuilder<I_C_BankStatement> queryBuilder = queryBL.createQueryBuilder(I_C_BankStatement.class)
+				.addEqualsFilter(I_C_BankStatement.COLUMNNAME_C_BP_BankAccount_ID, bankAccountId)
+				.addCompareFilter(I_C_BankStatement.COLUMNNAME_StatementDate, Operator.GREATER_OR_EQUAL, from)
+				.addCompareFilter(I_C_BankStatement.COLUMNNAME_StatementDate, Operator.LESS, to)
+				.addNotInArrayFilter(I_C_BankStatement.COLUMNNAME_DocStatus, ImmutableList.of(IDocument.STATUS_Voided, IDocument.STATUS_Reversed));
+		if (excludeId != null)
+		{
+			queryBuilder.addNotEqualsFilter(I_C_BankStatement.COLUMNNAME_C_BankStatement_ID, excludeId);
+		}
+
+		return queryBuilder
+				.orderBy()
+				.addColumnAscending(I_C_BankStatement.COLUMNNAME_Processed) // drafts first
+				.addColumnDescending(I_C_BankStatement.COLUMNNAME_StatementDate)
+				.addColumnDescending(I_C_BankStatement.COLUMNNAME_C_BankStatement_ID)
+				.endOrderBy()
+				.create()
+				.firstOptional(I_C_BankStatement.class);
 	}
 
 	@Override

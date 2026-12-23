@@ -36,9 +36,7 @@ Feature: Cash journal - lines without account (Konto) and cash refunds via credi
       | Identifier | C_BPartner_ID | IsShipToDefault | IsBillToDefault |
       | custLoc    | customer      | Y               | Y               |
       | vendLoc    | vendor        | Y               | Y               |
-    And metasfresh contains organization bank accounts
-      | Identifier | C_Currency_ID | IsCashBank |
-      | cashAcct   | EUR           | Y          |
+    And a new cash bank account cashAcct in EUR exists
 
 
 

@@ -35,6 +35,7 @@ import de.metas.banking.service.IBankStatementListenerService;
 import de.metas.banking.service.ICashStatementBL;
 import de.metas.banking.spi.impl.BankStatementDocumentRepostingSupplier;
 import de.metas.impexp.processing.IImportProcessFactory;
+import de.metas.organization.IOrgDAO;
 import de.metas.payment.api.IPaymentBL;
 import de.metas.util.Services;
 import org.adempiere.ad.callout.spi.IProgramaticCalloutProvider;
@@ -79,6 +80,7 @@ public class Banking extends AbstractModuleInterceptor
 
 		// Bank statement:
 		{
+			engine.addModelValidator(new de.metas.banking.model.validator.C_BankStatement(bankStatementBL, Services.get(IBankStatementDAO.class), cashStatementBL, Services.get(IOrgDAO.class), bankAccountService));
 			engine.addModelValidator(new de.metas.banking.model.validator.C_BankStatementLine(bankStatementBL, CashJournalLineChecks.newInstance()));
 		}
 

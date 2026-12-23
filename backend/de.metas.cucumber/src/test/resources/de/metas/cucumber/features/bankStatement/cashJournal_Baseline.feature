@@ -14,9 +14,7 @@ Feature: Cash journal - plain cash line without account
     And load C_AcctSchema:
       | C_AcctSchema_ID | Name                  |
       | acctSchema      | metas fresh UN/34 CHF |
-    And metasfresh contains organization bank accounts
-      | Identifier | C_Currency_ID | IsCashBank |
-      | cashAcct   | EUR           | Y          |
+    And a new cash bank account cashAcct in EUR exists
 
 
 
