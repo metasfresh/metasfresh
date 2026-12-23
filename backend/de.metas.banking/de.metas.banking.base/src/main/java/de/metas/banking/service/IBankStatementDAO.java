@@ -108,6 +108,22 @@ public interface IBankStatementDAO extends ISingletonService
 			@Nullable BankStatementId excludeId);
 
 	/**
+	 * Finds the latest active (neither voided nor reversed) bank statement of the given bank account that is dated after the given day but not after {@code today}:
+	 * {@code StatementDate} from the start of {@code day + 1} up to (excluding) the start of {@code today + 1}, both in the given zone.
+	 * <p>
+	 * Latest means the highest {@code StatementDate}, then the highest ID. Drafts and completed statements count alike. A statement dated after {@code today} (saved early) is never found.
+	 *
+	 * @param day   the day after which the statement must be dated
+	 * @param today the last day that counts
+	 * @param zone  the time zone in which the days start (the organization's)
+	 */
+	Optional<I_C_BankStatement> getLatestActiveStatementAfterDayUpTo(
+			@NonNull BankAccountId bankAccountId,
+			@NonNull LocalDate day,
+			@NonNull LocalDate today,
+			@NonNull ZoneId zone);
+
+	/**
 	 * @return {@code true} if the bank statement has at least one line (active or not)
 	 */
 	boolean hasLines(@NonNull BankStatementId bankStatementId);

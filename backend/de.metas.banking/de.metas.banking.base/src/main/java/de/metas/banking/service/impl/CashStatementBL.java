@@ -11,6 +11,7 @@ import de.metas.banking.service.BankStatementLineCreateRequest;
 import de.metas.banking.service.IBankStatementDAO;
 import de.metas.banking.service.ICashStatementBL;
 import de.metas.bpartner.BPartnerId;
+import de.metas.common.util.time.SystemTime;
 import de.metas.i18n.TranslatableStrings;
 import de.metas.money.CurrencyId;
 import de.metas.money.Money;
@@ -145,6 +146,17 @@ public class CashStatementBL implements ICashStatementBL
 						.markAsUserValidationError();
 			}
 			return existing;
+		}
+
+		final LocalDate today = SystemTime.asLocalDate(orgZone);
+		final I_C_BankStatement later = bankStatementDAO.getLatestActiveStatementAfterDayUpTo(bankAccountId, day, today, orgZone).orElse(null);
+		if (later != null)
+		{
+			throw new AdempiereException(CashJournalMessages.LATER_EXISTS,
+					getCashBoxName(bankAccountId),
+					TranslatableStrings.date(TimeUtil.asLocalDate(later.getStatementDate(), orgZone)),
+					TranslatableStrings.date(day))
+					.markAsUserValidationError();
 		}
 
 		// Create Statement
