@@ -59,6 +59,7 @@ public class CTUploadOutcome
 	private static final int HTTP_REQUEST_TIMEOUT = 408;
 	private static final int HTTP_TOO_MANY_REQUESTS = 429;
 	private static final String REASON_IMPORT_FAILED = "Import failed";
+	private static final String REASON_TIMEOUT = "No answer from Connect-Transport within the read timeout";
 	private static final String REASON_TRANSPORT = "No connection to Connect-Transport, or the upload was not completed";
 	private static final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -82,7 +83,7 @@ public class CTUploadOutcome
 		switch (envelope.path("kind").asText(""))
 		{
 			case "TIMEOUT":
-				return builder().kind(Kind.UNKNOWN).build();
+				return builder().kind(Kind.UNKNOWN).reason(REASON_TIMEOUT).build();
 			case "HTTP":
 				return parseHttp(envelope.path("httpCode").asInt(0), envelope.path("body").asText(""));
 			default:
