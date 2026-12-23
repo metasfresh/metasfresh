@@ -14,6 +14,7 @@ import org.compiere.model.I_C_DocType;
 import org.compiere.model.I_C_Invoice;
 import org.compiere.model.I_C_InvoiceLine;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import javax.annotation.Nullable;
@@ -57,179 +58,236 @@ class InvoiceLineCompensationPercentAndBaseServiceTest
 		service = new InvoiceLineCompensationPercentAndBaseService();
 	}
 
-	@Test
-	void compute_firstInvoice()
+	@Nested
+	class Compute
 	{
-		assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("3", "550", "-16.50").build()), "3", "550");
+		@Test
+		void firstInvoice()
+		{
+			assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("3", "550", "-16.50").build()), "3", "550");
+		}
+
+		@Test
+		void partialSecondInvoice()
+		{
+			assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("3", "1664", "-15.12")
+							.earlierLines(ImmutableList.of(earlier("3", "1160", false)))
+							.build()),
+					"3", "504");
+		}
+
+		@Test
+		void cartonSecondInvoice()
+		{
+			assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("0.6", "1224", "-3.02")
+							.earlierLines(ImmutableList.of(earlier("0.6", "720", false)))
+							.build()),
+					"0.6", "504");
+		}
+
+		@Test
+		void catchUp()
+		{
+			assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("3", "1664", "-49.92").build()), "3", "1664");
+		}
+
+		@Test
+		void roundingGap()
+		{
+			assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("0.6", "201.50", "-0.61")
+							.earlierLines(ImmutableList.of(earlier("0.6", "100.75", false)))
+							.build()),
+					"0.6", "100.75");
+		}
+
+		@Test
+		void surcharge()
+		{
+			assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("3", "1000", "30").build()), "3", "1000");
+		}
+
+		@Test
+		void zeroPercent()
+		{
+			assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("0", "500", "0").build()), "0", "500");
+		}
+
+		@Test
+		void fixedAmount_null()
+		{
+			assertEmpty(request("3", "550", "-16.50").percentCompensationLine(false));
+		}
+
+		@Test
+		void twoCandidates_null()
+		{
+			assertEmpty(request("3", "550", "-16.50").candidateCount(2));
+		}
+
+		@Test
+		void override_null()
+		{
+			assertEmpty(request("3", "550", "-16.50").priceOrDiscountOverridden(true));
+		}
+
+		@Test
+		void candidatePercentageNull_null()
+		{
+			assertEmpty(request("3", "550", "-16.50").candidatePercentage(null));
+			assertEmpty(request("3", "550", "-16.50").candidateCumulativeBaseAmt(null));
+		}
+
+		@Test
+		void percentageChanged_null()
+		{
+			assertEmpty(request("3", "1664", "-15.12").earlierLines(ImmutableList.of(earlier("2", "1160", false))));
+		}
+
+		@Test
+		void earlierBaseNull_null()
+		{
+			assertEmpty(request("3", "1664", "-15.12").earlierLines(ImmutableList.of(earlier("3", null, false))));
+		}
+
+		@Test
+		void earlierLineOnCreditMemo_null()
+		{
+			assertEmpty(request("3", "1664", "-15.12").earlierLines(ImmutableList.of(earlier("3", "1160", true))));
+		}
+
+		@Test
+		void baseNotPositive_null()
+		{
+			assertEmpty(request("3", "1160", "0").earlierLines(ImmutableList.of(earlier("3", "1160", false))));
+		}
+
+		@Test
+		void ruleViolated_null()
+		{
+			assertEmpty(request("3", "1160", "-40.00"));
+		}
+
+		@Test
+		void gapOfExactlyOneCent()
+		{
+			assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("1", "101", "-1.02").build()), "1", "101");
+		}
+
+		@Test
+		void gapAboveOneCent_null()
+		{
+			assertEmpty(request("1", "101", "-1.0201"));
+		}
+
+		@Test
+		void gapIsNotRounded_null()
+		{
+			// 1.0149 - 1.003 = 0.0119; rounding 1.0149 to cents first would leave a gap of 0.007
+			assertEmpty(request("1", "101.49", "-1.003"));
+		}
 	}
 
-	@Test
-	void compute_partialSecondInvoice()
+	@Nested
+	class LoadEarlierLines
 	{
-		assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("3", "1664", "-15.12")
-						.earlierLines(ImmutableList.of(earlier("3", "1160", false)))
-						.build()),
-				"3", "504");
+		@Test
+		void ignoresReversedAndReversalInvoices()
+		{
+			final I_C_Invoice_Candidate candidate = candidate("3", "1664");
+			earlierInvoiceLine(candidate, "RE", "ARI", "3", "1160");
+			earlierInvoiceLine(candidate, "RE", "ARI", null, null);
+			earlierInvoiceLine(candidate, "CO", "ARI", "3", "550");
+
+			assertThat(service.loadEarlierLines(idOf(candidate)))
+					.singleElement()
+					.satisfies(line -> assertThat(line.getBaseAmt()).isEqualByComparingTo("550"));
+		}
+
+		@Test
+		void ignoresVoidedInvoice()
+		{
+			final I_C_Invoice_Candidate candidate = candidate("3", "1664");
+			earlierInvoiceLine(candidate, "VO", "ARI", "3", "1160");
+
+			assertThat(service.loadEarlierLines(idOf(candidate))).isEmpty();
+		}
+
+		@Test
+		void flagsCreditMemo()
+		{
+			final I_C_Invoice_Candidate candidate = candidate("3", "1664");
+			earlierInvoiceLine(candidate, "CO", "ARI", "3", "1160");
+			earlierInvoiceLine(candidate, "CO", "ARC", null, null);
+
+			final ImmutableList<EarlierLine> earlierLines = service.loadEarlierLines(idOf(candidate));
+
+			assertThat(earlierLines).extracting(EarlierLine::isOnCreditMemo).containsExactly(false, true);
+			assertThat(earlierLines.get(1).getPercentage()).isNull();
+			assertThat(earlierLines.get(1).getBaseAmt()).isNull();
+		}
 	}
 
-	@Test
-	void compute_cartonSecondInvoice()
+	@Nested
+	class UpdateInvoiceLine
 	{
-		assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("0.6", "1224", "-3.02")
-						.earlierLines(ImmutableList.of(earlier("0.6", "720", false)))
-						.build()),
-				"0.6", "504");
-	}
+		@Test
+		void twoCandidatesWithDifferentPercentages_null()
+		{
+			final I_C_InvoiceLine invoiceLine = draftInvoiceLineWithStaleValues("-16.50");
 
-	@Test
-	void compute_catchUp()
-	{
-		assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("3", "1664", "-49.92").build()), "3", "1664");
-	}
+			service.updateInvoiceLine(invoiceLine, ImmutableList.of(candidate("3", "550"), candidate("0.6", "550")));
 
-	@Test
-	void compute_roundingGap()
-	{
-		assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("0.6", "201.50", "-0.61")
-						.earlierLines(ImmutableList.of(earlier("0.6", "100.75", false)))
-						.build()),
-				"0.6", "100.75");
-	}
+			assertBothNull(invoiceLine);
+		}
 
-	@Test
-	void compute_surcharge()
-	{
-		assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("3", "1000", "30").build()), "3", "1000");
-	}
+		@Test
+		void setsBothOrNeither()
+		{
+			final I_C_Invoice_Candidate candidate = candidate("3", "1664");
+			earlierInvoiceLine(candidate, "CO", "ARI", "3", "1160");
 
-	@Test
-	void compute_zeroPercent()
-	{
-		assertResult(InvoiceLineCompensationPercentAndBaseService.compute(request("0", "500", "0").build()), "0", "500");
-	}
+			final I_C_InvoiceLine invoiceLine = draftInvoiceLineWithStaleValues("-15.12");
+			service.updateInvoiceLine(invoiceLine, ImmutableList.of(candidate));
+			assertThat(invoiceLine.getGroupCompensationPercentage()).isEqualByComparingTo("3");
+			assertThat(invoiceLine.getGroupCompensationBaseAmt()).isEqualByComparingTo("504");
 
-	@Test
-	void compute_fixedAmount_null()
-	{
-		assertEmpty(request("3", "550", "-16.50").percentCompensationLine(false));
-	}
+			final I_C_InvoiceLine lineWithoutCandidatePercentage = draftInvoiceLineWithStaleValues("0");
+			service.updateInvoiceLine(lineWithoutCandidatePercentage, ImmutableList.of(candidate(null, "550")));
+			assertBothNull(lineWithoutCandidatePercentage);
 
-	@Test
-	void compute_twoCandidates_null()
-	{
-		assertEmpty(request("3", "550", "-16.50").candidateCount(2));
-	}
+			final I_C_Invoice_Candidate overriddenCandidate = candidate("3", "550");
+			overriddenCandidate.setPriceEntered_Override(new BigDecimal("-20"));
+			saveRecord(overriddenCandidate);
+			final I_C_InvoiceLine lineWithOverride = draftInvoiceLineWithStaleValues("-16.50");
+			service.updateInvoiceLine(lineWithOverride, ImmutableList.of(overriddenCandidate));
+			assertBothNull(lineWithOverride);
+		}
 
-	@Test
-	void compute_override_null()
-	{
-		assertEmpty(request("3", "550", "-16.50").priceOrDiscountOverridden(true));
-	}
+		@Test
+		void discountOverride_null()
+		{
+			final I_C_Invoice_Candidate candidate = candidate("3", "550");
+			candidate.setDiscount_Override(new BigDecimal("10"));
+			saveRecord(candidate);
+			final I_C_InvoiceLine invoiceLine = draftInvoiceLineWithStaleValues("-16.50");
 
-	@Test
-	void compute_candidatePercentageNull_null()
-	{
-		assertEmpty(request("3", "550", "-16.50").candidatePercentage(null));
-		assertEmpty(request("3", "550", "-16.50").candidateCumulativeBaseAmt(null));
-	}
+			service.updateInvoiceLine(invoiceLine, ImmutableList.of(candidate));
 
-	@Test
-	void compute_percentageChanged_null()
-	{
-		assertEmpty(request("3", "1664", "-15.12").earlierLines(ImmutableList.of(earlier("2", "1160", false))));
-	}
+			assertBothNull(invoiceLine);
+		}
 
-	@Test
-	void compute_earlierBaseNull_null()
-	{
-		assertEmpty(request("3", "1664", "-15.12").earlierLines(ImmutableList.of(earlier("3", null, false))));
-	}
+		@Test
+		void amountTypeNotPercent_null()
+		{
+			final I_C_Invoice_Candidate candidate = candidate("3", "550");
+			candidate.setGroupCompensationAmtType(X_C_Invoice_Candidate.GROUPCOMPENSATIONAMTTYPE_PriceAndQty);
+			saveRecord(candidate);
+			final I_C_InvoiceLine invoiceLine = draftInvoiceLineWithStaleValues("-16.50");
 
-	@Test
-	void compute_earlierLineOnCreditMemo_null()
-	{
-		assertEmpty(request("3", "1664", "-15.12").earlierLines(ImmutableList.of(earlier("3", "1160", true))));
-	}
+			service.updateInvoiceLine(invoiceLine, ImmutableList.of(candidate));
 
-	@Test
-	void compute_baseNotPositive_null()
-	{
-		assertEmpty(request("3", "1160", "0").earlierLines(ImmutableList.of(earlier("3", "1160", false))));
-	}
-
-	@Test
-	void compute_ruleViolated_null()
-	{
-		assertEmpty(request("3", "1160", "-40.00"));
-	}
-
-	@Test
-	void updateInvoiceLine_twoCandidatesWithDifferentPercentages_null()
-	{
-		final I_C_InvoiceLine invoiceLine = draftInvoiceLineWithStaleValues("-16.50");
-
-		service.updateInvoiceLine(invoiceLine, ImmutableList.of(candidate("3", "550"), candidate("0.6", "550")));
-
-		assertBothNull(invoiceLine);
-	}
-
-	@Test
-	void history_ignoresReversedAndReversalInvoices()
-	{
-		final I_C_Invoice_Candidate candidate = candidate("3", "1664");
-		earlierInvoiceLine(candidate, "RE", "ARI", "3", "1160");
-		earlierInvoiceLine(candidate, "RE", "ARI", null, null);
-		earlierInvoiceLine(candidate, "CO", "ARI", "3", "550");
-
-		assertThat(service.loadEarlierLines(idOf(candidate)))
-				.singleElement()
-				.satisfies(line -> assertThat(line.getBaseAmt()).isEqualByComparingTo("550"));
-	}
-
-	@Test
-	void history_ignoresVoidedInvoice()
-	{
-		final I_C_Invoice_Candidate candidate = candidate("3", "1664");
-		earlierInvoiceLine(candidate, "VO", "ARI", "3", "1160");
-
-		assertThat(service.loadEarlierLines(idOf(candidate))).isEmpty();
-	}
-
-	@Test
-	void history_flagsCreditMemo()
-	{
-		final I_C_Invoice_Candidate candidate = candidate("3", "1664");
-		earlierInvoiceLine(candidate, "CO", "ARI", "3", "1160");
-		earlierInvoiceLine(candidate, "CO", "ARC", null, null);
-
-		final ImmutableList<EarlierLine> earlierLines = service.loadEarlierLines(idOf(candidate));
-
-		assertThat(earlierLines).extracting(EarlierLine::isOnCreditMemo).containsExactly(false, true);
-		assertThat(earlierLines.get(1).getPercentage()).isNull();
-		assertThat(earlierLines.get(1).getBaseAmt()).isNull();
-	}
-
-	@Test
-	void updateInvoiceLine_setsBothOrNeither()
-	{
-		final I_C_Invoice_Candidate candidate = candidate("3", "1664");
-		earlierInvoiceLine(candidate, "CO", "ARI", "3", "1160");
-
-		final I_C_InvoiceLine invoiceLine = draftInvoiceLineWithStaleValues("-15.12");
-		service.updateInvoiceLine(invoiceLine, ImmutableList.of(candidate));
-		assertThat(invoiceLine.getGroupCompensationPercentage()).isEqualByComparingTo("3");
-		assertThat(invoiceLine.getGroupCompensationBaseAmt()).isEqualByComparingTo("504");
-
-		final I_C_InvoiceLine lineWithoutCandidatePercentage = draftInvoiceLineWithStaleValues("0");
-		service.updateInvoiceLine(lineWithoutCandidatePercentage, ImmutableList.of(candidate(null, "550")));
-		assertBothNull(lineWithoutCandidatePercentage);
-
-		final I_C_Invoice_Candidate overriddenCandidate = candidate("3", "550");
-		overriddenCandidate.setPriceEntered_Override(new BigDecimal("-20"));
-		saveRecord(overriddenCandidate);
-		final I_C_InvoiceLine lineWithOverride = draftInvoiceLineWithStaleValues("-16.50");
-		service.updateInvoiceLine(lineWithOverride, ImmutableList.of(overriddenCandidate));
-		assertBothNull(lineWithOverride);
+			assertBothNull(invoiceLine);
+		}
 	}
 
 	private static ComputeRequest.ComputeRequestBuilder request(final String percentage, final String cumulativeBaseAmt, final String lineNetAmt)
