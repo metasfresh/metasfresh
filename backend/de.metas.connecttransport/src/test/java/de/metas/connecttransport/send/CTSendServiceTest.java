@@ -1569,6 +1569,25 @@ public class CTSendServiceTest
 		assertThat(tourInstances(nightTour).get(0).getCT_FinalSentAt()).as("the run is finally sent").isNotNull();
 		assertThat(new CTTourInstanceRepository().hasInstanceWithoutFinalSend(CTRun.of(MON, CTTourType.NIGHT, TUE))).isFalse();
 		Mockito.verify(notifier, Mockito.never()).notifyUploadFailed(Mockito.any());
+		Mockito.verify(notifier, Mockito.never().description("nothing was uploaded, so nothing was imported")).notifyFinalImported(Mockito.any());
+	}
+
+	/**
+	 * A file of two final sends where only one run has stops: CT imports the stops of that run only, so the "final send imported" notice names that
+	 * run, not the empty one, even if the empty one is the first send of the file.
+	 */
+	@Test
+	public void sendInOneFile_finalSendsWhereOneRunIsEmpty_theImportedNoticeNamesTheRunWithStops()
+	{
+		schedule().orderNo("ORD-N");
+		invoker.outcome = CTExportOutcome.ok(PInstanceId.ofRepoId(321));
+		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.DAY, true), due(MON, TUE, CTTourType.NIGHT, true)));
+
+		new CTSendSuccessListener(new CTSendLookup(new CTSendRepository()), uploadResults)
+				.onInvocationSuccess(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN, HttpStatus.OK);
+
+		Mockito.verify(notifier, Mockito.times(1)).notifyFinalImported(Mockito.any());
+		Mockito.verify(notifier).notifyFinalImported(Mockito.argThat(send -> X_CT_Send.CT_TOURTYPE_Night.equals(send.getCT_TourType())));
 	}
 
 	@Test
@@ -1753,6 +1772,7 @@ public class CTSendServiceTest
 		assertThat(invoker.calls).containsExactly("pending:" + sendId, "notExported:" + sendId);
 		assertThat(InterfaceWrapperHelper.load(sendId, I_CT_Send.class).getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
 		assertThat(tourInstances(nightTour).get(0).getCT_FinalSentAt()).isEqualTo(finalSentAt);
+		Mockito.verify(notifier, Mockito.times(1).description("only the first final send was imported; the empty re-upload uploaded nothing")).notifyFinalImported(Mockito.any());
 		Mockito.verify(notifier, Mockito.times(1)).notifyOrdersRemainInCT(
 				Mockito.any(),
 				ArgumentMatchers.argThat((Collection<String> nos) -> nos.size() == 1 && nos.contains("ORD-RU")));

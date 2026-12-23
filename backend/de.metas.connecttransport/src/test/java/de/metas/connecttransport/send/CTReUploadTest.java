@@ -306,6 +306,7 @@ public class CTReUploadTest
 		send.setDeliveryDate(TimeUtil.asTimestamp(DELIVERY_DATE));
 		send.setCT_TourType(X_CT_Send.CT_TOURTYPE_Night);
 		send.setIsCT_Final(true);
+		send.setCT_StopCount(1); // an uploaded file has data rows; a file without any is not uploaded
 		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
 		saveRecord(send);
 		return send;

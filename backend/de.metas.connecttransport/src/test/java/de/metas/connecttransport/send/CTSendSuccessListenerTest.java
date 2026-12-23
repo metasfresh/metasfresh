@@ -42,6 +42,7 @@ public class CTSendSuccessListenerTest
 		send.setAD_PInstance_ID(pInstanceId);
 		send.setCT_SendStatus(X_CT_Send.CT_SENDSTATUS_P);
 		send.setIsCT_Final(isFinal);
+		send.setCT_StopCount(1); // an uploaded file has data rows; a file without any is not uploaded
 		InterfaceWrapperHelper.saveRecord(send);
 		return send;
 	}

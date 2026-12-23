@@ -143,11 +143,12 @@ public class CTUploadResultService
 				.build();
 	}
 
-	/** A final send that was imported is reported once per file */
+	/** A final send that was imported is reported once per file; a final send of the file without stops had nothing imported, so it is not the one named */
 	private void notifyFinalImportedOnce(@NonNull final List<I_CT_Send> markedSends)
 	{
 		markedSends.stream()
 				.filter(I_CT_Send::isCT_Final)
+				.filter(send -> send.getCT_StopCount() > 0)
 				.findFirst()
 				.ifPresent(notifier::notifyFinalImported);
 	}
@@ -378,6 +379,18 @@ public class CTUploadResultService
 				.status(CTSendStatus.SENT)
 				.lateAnswer(CTLateAnswer.IMPORTED)
 				.notice(this::notifyFinalImportedOnce)
+				.build());
+	}
+
+	/**
+	 * Marks every send of a file that was not uploaded because it has no data rows as sent: a final send still counts as its run's final send. Nothing
+	 * reached Connect-Transport, so there is no answer to apply and no "final send imported" notice.
+	 */
+	public void markFileNotUploaded(@NonNull final I_CT_Send sendOfFile)
+	{
+		markFile(sendOfFile, FileResult.builder()
+				.status(CTSendStatus.SENT)
+				.notice(markedSends -> {})
 				.build());
 	}
 

@@ -342,7 +342,8 @@ public class CTSendService
 	private void exportFile(@NonNull final CTSendId fileSendId)
 	{
 		// CT rejects a file without data rows: such a file is not uploaded. There is nothing to deliver to CT, so every send of the file is
-		// marked succeeded right away; a final send then still counts as its run's final send (CT_FinalSentAt, no deadline notice).
+		// marked sent right away; a final send then still counts as its run's final send (CT_FinalSentAt, no deadline notice), but nothing
+		// was imported, so the dispatcher gets no "final send imported" notice.
 		final int stopCountOfFile;
 		try
 		{
@@ -360,7 +361,7 @@ public class CTSendService
 		if (stopCountOfFile == 0)
 		{
 			exportInvoker.recordNotExported(fileSendId);
-			uploadResults.markFileSuccess(sendRepository.getById(fileSendId));
+			uploadResults.markFileNotUploaded(sendRepository.getById(fileSendId));
 			return;
 		}
 
