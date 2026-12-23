@@ -30,6 +30,7 @@ import de.metas.camel.externalsystems.scriptedadapter.JavaScriptRepo;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -126,6 +127,7 @@ public class CTFeedbackToMetasfreshSink implements CTFeedbackFileSink
 	}
 
 	/** @return the script output, or null if it holds no events */
+	@Nullable
 	private String toEventsJson(final CTFeedbackFile file)
 	{
 		final String csv = new String(file.getContent(), StandardCharsets.ISO_8859_1);
