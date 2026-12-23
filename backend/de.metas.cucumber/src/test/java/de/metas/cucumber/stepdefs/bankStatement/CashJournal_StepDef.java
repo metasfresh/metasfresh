@@ -24,6 +24,19 @@ package de.metas.cucumber.stepdefs.bankStatement;
 
 import com.google.common.collect.ImmutableList;
 import de.metas.acct.api.AcctSchemaId;
+import de.metas.acct.gljournal_sap.SAPGLJournalLineId;
+import de.metas.banking.BankStatementId;
+import de.metas.banking.BankStatementLineId;
+import de.metas.banking.payment.BankStatementLineMultiPaymentLinkRequest;
+import de.metas.banking.payment.BankStatementLineMultiPaymentLinkRequest.PaymentToLink;
+import de.metas.banking.payment.IBankStatementPaymentBL;
+import de.metas.banking.service.IBankStatementBL;
+import de.metas.banking.service.ReconcileAsBankTransferRequest;
+import de.metas.currency.Amount;
+import de.metas.currency.ICurrencyDAO;
+import de.metas.cucumber.stepdefs.gljournal_sap.SAP_GLJournalLine_StepDefData;
+import de.metas.payment.PaymentId;
+import io.cucumber.java.en.When;
 import de.metas.acct.api.IAcctSchemaBL;
 import de.metas.acct.api.impl.ElementValueId;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
@@ -44,6 +57,7 @@ import de.metas.document.DocTypeQuery;
 import de.metas.document.IDocTypeDAO;
 import de.metas.document.engine.IDocument;
 import de.metas.document.engine.IDocumentBL;
+import de.metas.money.CurrencyId;
 import de.metas.organization.IOrgDAO;
 import de.metas.organization.OrgId;
 import de.metas.util.Services;
@@ -108,12 +122,16 @@ public class CashJournal_StepDef
 	@NonNull private final C_Tax_StepDefData taxTable;
 	@NonNull private final C_ElementValue_StepDefData elementValueTable;
 	@NonNull private final C_ElementValue_StepDef elementValueStepDef;
+	@NonNull private final SAP_GLJournalLine_StepDefData glJournalLineTable;
 
 	@NonNull private final IQueryBL queryBL = Services.get(IQueryBL.class);
 	@NonNull private final IOrgDAO orgDAO = Services.get(IOrgDAO.class);
 	@NonNull private final IDocTypeDAO docTypeDAO = Services.get(IDocTypeDAO.class);
 	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
 	@NonNull private final IAcctSchemaBL acctSchemaBL = Services.get(IAcctSchemaBL.class);
+	@NonNull private final IBankStatementBL bankStatementBL = Services.get(IBankStatementBL.class);
+	@NonNull private final IBankStatementPaymentBL bankStatementPaymentBL = Services.get(IBankStatementPaymentBL.class);
+	@NonNull private final ICurrencyDAO currencyDAO = Services.get(ICurrencyDAO.class);
 
 	//
 	// C_BankStatement
@@ -310,6 +328,98 @@ public class CashJournal_StepDef
 		});
 	}
 
+	//
+	// Reconcile actions of the bank statement reconciliation windows
+	//
+
+	/**
+	 * Reconciles the line as a bank transfer with a line of another journal, as the "reconcile as bank transfer" action does; expects it to be refused.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And C_BankStatementLine kbl is reconciled as bank transfer with C_BankStatementLine counterpartLine expecting error code CASH_JOURNAL_ACCOUNT_OTHER_REFERENCE
+	 * </pre>
+	 */
+	@When("^C_BankStatementLine (.*) is reconciled as bank transfer with C_BankStatementLine (.*) expecting error code (.*)$")
+	public void reconcileAsBankTransferExpectingError(@NonNull final String identifier, @NonNull final String counterpartIdentifier, @NonNull final String errorCode)
+	{
+		final I_C_BankStatementLine line = reload(bankStatementLineTable.get(identifier));
+		final I_C_BankStatementLine counterpartLine = reload(bankStatementLineTable.get(counterpartIdentifier));
+		final ReconcileAsBankTransferRequest request = ReconcileAsBankTransferRequest.builder()
+				.bankStatementId(BankStatementId.ofRepoId(line.getC_BankStatement_ID()))
+				.bankStatementLineId(BankStatementLineId.ofRepoId(line.getC_BankStatementLine_ID()))
+				.counterpartBankStatementId(BankStatementId.ofRepoId(counterpartLine.getC_BankStatement_ID()))
+				.counterpartBankStatementLineId(BankStatementLineId.ofRepoId(counterpartLine.getC_BankStatementLine_ID()))
+				.build();
+		StepDefUtil.assertRefusedWithErrorCode(errorCode, () -> bankStatementBL.reconcileAsBankTransfer(request));
+	}
+
+	/**
+	 * Reconciles the line with several completed payments (comma-separated identifiers), each for its full amount, as the "reconcile with several payments"
+	 * action does; expects it to be refused.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And C_BankStatementLine kbl is reconciled with several payments payment1, payment2 expecting error code CASH_JOURNAL_ACCOUNT_OTHER_REFERENCE
+	 * </pre>
+	 */
+	@When("^C_BankStatementLine (.*) is reconciled with several payments (.*) expecting error code (.*)$")
+	public void reconcileWithSeveralPaymentsExpectingError(@NonNull final String identifier, @NonNull final String paymentIdentifiers, @NonNull final String errorCode)
+	{
+		final I_C_BankStatementLine line = reload(bankStatementLineTable.get(identifier));
+		final BankStatementLineMultiPaymentLinkRequest.BankStatementLineMultiPaymentLinkRequestBuilder request = BankStatementLineMultiPaymentLinkRequest.builder()
+				.bankStatementLineId(BankStatementLineId.ofRepoId(line.getC_BankStatementLine_ID()));
+		for (final String paymentIdentifier : paymentIdentifiers.split(","))
+		{
+			final I_C_Payment payment = reload(paymentTable.get(paymentIdentifier.trim()));
+			final BigDecimal statementAmt = payment.isReceipt() ? payment.getPayAmt() : payment.getPayAmt().negate();
+			request.paymentToLink(PaymentToLink.builder()
+					.paymentId(PaymentId.ofRepoId(payment.getC_Payment_ID()))
+					.statementLineAmt(Amount.of(statementAmt, currencyDAO.getCurrencyCodeById(CurrencyId.ofRepoId(payment.getC_Currency_ID()))))
+					.build());
+		}
+		final BankStatementLineMultiPaymentLinkRequest builtRequest = request.build();
+		StepDefUtil.assertRefusedWithErrorCode(errorCode, () -> bankStatementPaymentBL.linkMultiPayments(builtRequest));
+	}
+
+	/**
+	 * Marks the line as cleared by a line of a SAP GL journal, as the open-item handler of the GL journal does; expects it to be refused.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And C_BankStatementLine kbl is marked as cleared by SAP_GLJournalLine glLine expecting error code CASH_JOURNAL_ACCOUNT_OTHER_REFERENCE
+	 * </pre>
+	 */
+	@When("^C_BankStatementLine (.*) is marked as cleared by SAP_GLJournalLine (.*) expecting error code (.*)$")
+	public void markAsClearedByGLJournalLineExpectingError(@NonNull final String identifier, @NonNull final String glJournalLineIdentifier, @NonNull final String errorCode)
+	{
+		final I_C_BankStatementLine line = reload(bankStatementLineTable.get(identifier));
+		final SAPGLJournalLineId glJournalLineId = glJournalLineTable.getId(StepDefDataIdentifier.ofString(glJournalLineIdentifier));
+		final BankStatementLineId lineId = BankStatementLineId.ofRepoId(line.getC_BankStatementLine_ID());
+		StepDefUtil.assertRefusedWithErrorCode(errorCode, () -> bankStatementBL.markAsReconciledWithGLJournalLine(lineId, glJournalLineId));
+	}
+
+	/**
+	 * Links the line to a payment, as the "reconcile with payment" action does; expects it to be refused.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * And C_BankStatementLine kbl is linked to payment payment1 expecting error code CASH_JOURNAL_ACCOUNT_OTHER_REFERENCE
+	 * </pre>
+	 */
+	@When("^C_BankStatementLine (.*) is linked to payment (.*) expecting error code (.*)$")
+	public void linkToPaymentExpectingError(@NonNull final String identifier, @NonNull final String paymentIdentifier, @NonNull final String errorCode)
+	{
+		final I_C_BankStatementLine line = reload(bankStatementLineTable.get(identifier));
+		final I_C_BankStatement statement = reload(InterfaceWrapperHelper.load(line.getC_BankStatement_ID(), I_C_BankStatement.class));
+		final PaymentId paymentId = PaymentId.ofRepoId(paymentTable.get(paymentIdentifier).getC_Payment_ID());
+		StepDefUtil.assertRefusedWithErrorCode(errorCode, () -> bankStatementPaymentBL.linkSinglePayment(statement, line, paymentId));
+	}
+
 	private void applyLineUpdate(@NonNull final I_C_BankStatementLine line, @NonNull final DataTableRow row)
 	{
 		row.getAsOptionalBigDecimal(I_C_BankStatementLine.COLUMNNAME_StmtAmt).ifPresent(amt -> {
@@ -464,6 +574,7 @@ public class CashJournal_StepDef
 	 *   <b>Identifier</b> — (required)<br>
 	 *   <b>IsReconciled</b>, <b>StmtAmt</b>, <b>Description</b> — (optional)<br>
 	 *   <b>C_Payment_ID</b> — (optional) identifier of the linked payment, or {@code -} for none<br>
+	 *   <b>Link_BankStatementLine_ID</b>, <b>ReconciledBy_SAP_GLJournalLine_ID</b> — (optional) only {@code -}: asserts that the bank transfer counterpart / the GL journal line is not set<br>
 	 */
 	@Then("validate cash journal C_BankStatementLines:")
 	public void validateLines(@NonNull final DataTable dataTable)
@@ -481,6 +592,15 @@ public class CashJournal_StepDef
 			row.getAsOptionalIdentifier(I_C_BankStatementLine.COLUMNNAME_C_Payment_ID).ifPresent(id -> {
 				final int expectedPaymentId = id.isNullPlaceholder() || "-".equals(id.getAsString()) ? 0 : id.lookupNotNullIn(paymentTable).getC_Payment_ID();
 				softly.assertThat(line.getC_Payment_ID()).as("%s C_Payment_ID", identifier).isEqualTo(expectedPaymentId);
+			});
+			row.getAsOptionalString(I_C_BankStatementLine.COLUMNNAME_Link_BankStatementLine_ID).ifPresent(v -> {
+				assertThat(v).as("only '-' is supported in column Link_BankStatementLine_ID").isEqualTo("-");
+				softly.assertThat(line.getLink_BankStatementLine_ID()).as("%s Link_BankStatementLine_ID", identifier).isLessThanOrEqualTo(0);
+			});
+			row.getAsOptionalString(I_C_BankStatementLine.COLUMNNAME_ReconciledBy_SAP_GLJournalLine_ID).ifPresent(v -> {
+				assertThat(v).as("only '-' is supported in column ReconciledBy_SAP_GLJournalLine_ID").isEqualTo("-");
+				softly.assertThat(line.getReconciledBy_SAP_GLJournalLine_ID()).as("%s ReconciledBy_SAP_GLJournalLine_ID", identifier).isLessThanOrEqualTo(0);
+				softly.assertThat(line.getReconciledBy_SAP_GLJournal_ID()).as("%s ReconciledBy_SAP_GLJournal_ID", identifier).isLessThanOrEqualTo(0);
 			});
 			softly.assertAll();
 		});
