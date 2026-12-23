@@ -256,7 +256,7 @@ public class CTSendErrorListenerTest
 		finalSends = new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository());
 		listener = new CTSendErrorListener(
 				new CTSendLookup(new CTSendRepository()),
-				new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder()));
+				new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), PickingJobRepository.newInstanceForUnitTesting(), new CTStopBuilder(), new CTUploadLock()));
 	}
 
 	private I_CT_Send newSend(final int pInstanceId, final String status)

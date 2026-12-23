@@ -3,10 +3,6 @@ package de.metas.connecttransport.send;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.I_CT_Send_Planning;
 import de.metas.deliveryplanning.DeliveryPlanningId;
-import de.metas.lock.api.ILock;
-import de.metas.lock.api.ILockManager;
-import de.metas.lock.api.LockOwner;
-import de.metas.lock.exceptions.LockFailedException;
 import de.metas.process.PInstanceId;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.util.Services;
@@ -15,7 +11,6 @@ import com.google.common.collect.ImmutableList;
 import org.adempiere.ad.dao.IQueryBL;
 import org.adempiere.ad.dao.impl.CompareQueryFilter;
 import org.adempiere.model.InterfaceWrapperHelper;
-import org.adempiere.util.lang.impl.TableRecordReference;
 import org.compiere.model.I_M_Delivery_Planning;
 import org.compiere.util.TimeUtil;
 import org.springframework.stereotype.Repository;
@@ -39,7 +34,6 @@ import java.util.Optional;
 public class CTSendRepository
 {
 	private final IQueryBL queryBL = Services.get(IQueryBL.class);
-	private final ILockManager lockManager = Services.get(ILockManager.class);
 
 	@NonNull
 	public I_CT_Send getById(@NonNull final CTSendId ctSendId)
@@ -266,32 +260,6 @@ public class CTSendRepository
 				.addEqualsFilter(I_CT_Send.COLUMNNAME_IsCT_Final, isFinal)
 				.create()
 				.anyMatch();
-	}
-
-	/**
-	 * Takes the lock that makes "no upload awaits its response" and "create and export the next send" one step across all callers (scheduler
-	 * ticks, manual actions, application instances): the caller holds it from its check until the outcome of its export is stored and then
-	 * {@link ILock#unlockAll() releases} it. A lock left behind by a crashed instance is cleaned up automatically.
-	 *
-	 * @return the lock; empty if another caller holds it, i.e. an upload is being sent right now
-	 */
-	@NonNull
-	public Optional<ILock> tryLockUploads()
-	{
-		try
-		{
-			return Optional.of(lockManager
-					.lock()
-					.setOwner(LockOwner.newOwner("CTUpload"))
-					.setFailIfAlreadyLocked(true)
-					.setAutoCleanup(true)
-					.addRecord(TableRecordReference.of(I_CT_Send.Table_Name, 0))
-					.acquire());
-		}
-		catch (final LockFailedException e)
-		{
-			return Optional.empty();
-		}
 	}
 
 	/**
