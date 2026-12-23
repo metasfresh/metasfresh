@@ -403,8 +403,8 @@ public class CTSendService
 
 	/**
 	 * Applies the failure answer of an upload to every send of its file, by the class of the outcome ({@link CTUploadOutcome}): partly imported -> sent
-	 * ({@code S}, the run is locked); no answer in time -> result unknown ({@code U}); rejected for good (an HTTP 4xx, or any rejection that
-	 * arrived after the result was declared unknown) -> {@code R}, not retried; rejected (HTTP 5xx, or no 4xx status), transport error or a plain message (SFTP, file building) -> errored ({@code E}, retried). The dispatcher is notified once for the file
+	 * ({@code S}, the run is locked); no answer in time -> result unknown ({@code U}); rejected for good (an HTTP 4xx other than 408 and 429, or any
+	 * rejection that arrived after the result was declared unknown) -> {@code R}, not retried; rejected (any other status), transport error or a plain message (SFTP, file building) -> errored ({@code E}, retried). The dispatcher is notified once for the file
 	 * (naming its first marked send).
 	 * <p>
 	 * Only a pending send ({@code P}) is marked: the same failure can be reported twice (synchronously and by the
@@ -434,14 +434,14 @@ public class CTSendService
 				markFile(sendOfFile, resultUnknown());
 				return;
 			case REJECTED_FINAL:
-				// nothing imported and a retry cannot change that (HTTP 4xx): status R, not retried (CTFinalSends)
+				// nothing imported and a retry cannot change that (HTTP 4xx other than 408 and 429): status R, not retried (CTFinalSends)
 				markFile(sendOfFile, rejection(outcome)
 						.status(CTSendStatus.REJECTED)
 						.notice(marked -> notifier.notifyUploadRejected(marked.get(0), outcome))
 						.build());
 				return;
 			case REJECTED_RETRY:
-				// nothing imported (no 4xx): failed, retried at every tick; the dispatcher is told about a failure that repeats once, not at every retry
+				// nothing imported, and a retry can help: failed, retried at every tick; the dispatcher is told about a failure that repeats once, not at every retry
 				markFile(sendOfFile, rejection(outcome)
 						.status(CTSendStatus.ERROR)
 						.notice(marked -> notifyRejectedUnlessRepeated(marked.get(0), sendOfFile, outcome))

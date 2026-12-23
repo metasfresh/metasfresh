@@ -26,9 +26,9 @@ public class CTUploadOutcome
 {
 	public enum Kind
 	{
-		/** HTTP 5xx or any status below 400 that is no success: none at all, a redirect (not "Import failed"): nothing imported, the final send is retried */
+		/** HTTP 5xx, the transient 408 and 429, or any status below 400 that is no success: none at all, a redirect (not "Import failed"): nothing imported, the final send is retried */
 		REJECTED_RETRY,
-		/** HTTP 4xx, the transient 408 and 429 included (not "Import failed"): nothing imported, not retried */
+		/** HTTP 4xx other than 408 and 429 (not "Import failed"): nothing imported, not retried */
 		REJECTED_FINAL,
 		/** HTTP >= 400 with reason "Import failed": the file was imported except the failing steps; counts as sent */
 		PARTLY_IMPORTED,
@@ -56,6 +56,8 @@ public class CTUploadOutcome
 	public static final int MAX_TEXT_LENGTH = 1000;
 
 	private static final int ENVELOPE_VERSION = 1;
+	private static final int HTTP_REQUEST_TIMEOUT = 408;
+	private static final int HTTP_TOO_MANY_REQUESTS = 429;
 	private static final String REASON_IMPORT_FAILED = "Import failed";
 	private static final String REASON_TRANSPORT = "No connection to Connect-Transport, or the upload was not completed";
 	private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -101,11 +103,20 @@ public class CTUploadOutcome
 					.build();
 		}
 		return builder()
-				// only a 4xx means the request is refused and resending it unchanged cannot help; a 5xx, a redirect or a missing status is retried
-				.kind(httpCode >= 400 && httpCode < 500 ? Kind.REJECTED_FINAL : Kind.REJECTED_RETRY)
+				.kind(isRefusedForGood(httpCode) ? Kind.REJECTED_FINAL : Kind.REJECTED_RETRY)
 				.httpCode(httpCode)
 				.reason(reason)
 				.build();
+	}
+
+	/**
+	 * Only a 4xx means the request is refused and resending it unchanged cannot help, and not the transient 408 and 429. A 5xx, a redirect or a
+	 * missing status is retried, too.
+	 */
+	private static boolean isRefusedForGood(final int httpCode)
+	{
+		return httpCode >= 400 && httpCode < 500
+				&& httpCode != HTTP_REQUEST_TIMEOUT && httpCode != HTTP_TOO_MANY_REQUESTS;
 	}
 
 	/**

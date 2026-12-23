@@ -46,13 +46,13 @@ public class CTUploadOutcomeTest
 		}
 	}
 
-	/** Every 4xx is final, the transient ones (408, 429) included. */
+	/** 408 (request timeout) and 429 (too many requests) are transient: the same file can be accepted later, so they are retried like a 5xx. */
 	@Test
-	public void transient4xx_isRejectedFinal()
+	public void transient4xx_isRejectedRetry()
 	{
 		for (final int code : new int[] { 408, 429 })
 		{
-			assertThat(CTUploadOutcome.parse(http(code, "")).getKind()).as("HTTP %s", code).isEqualTo(CTUploadOutcome.Kind.REJECTED_FINAL);
+			assertThat(CTUploadOutcome.parse(http(code, "")).getKind()).as("HTTP %s", code).isEqualTo(CTUploadOutcome.Kind.REJECTED_RETRY);
 		}
 	}
 
@@ -186,7 +186,7 @@ public class CTUploadOutcomeTest
 
 	/**
 	 * The spec's own rejection example (nothing imported): an HTTP 500 whose reason is not "Import failed". By the outcome rules (a 5xx is retried,
-	 * a 4xx is not) it is a rejection that is retried.
+	 * a 4xx other than 408 and 429 is not) it is a rejection that is retried.
 	 */
 	@Test
 	public void specRejectionExample_isARetriedRejection()
