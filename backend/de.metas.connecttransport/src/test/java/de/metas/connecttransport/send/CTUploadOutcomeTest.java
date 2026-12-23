@@ -36,6 +36,26 @@ public class CTUploadOutcomeTest
 		assertThat(outcome.getReason()).isEqualTo("Invalid token");
 	}
 
+	/** Not a rejection (that starts at HTTP 400): no status at all, or a redirect that is not followed; nothing imported, so it is retried. */
+	@Test
+	public void statusBelow400_isRejectedRetry()
+	{
+		for (final int code : new int[] { 0, 301, 302 })
+		{
+			assertThat(CTUploadOutcome.parse(http(code, "")).getKind()).as("HTTP %s", code).isEqualTo(CTUploadOutcome.Kind.REJECTED_RETRY);
+		}
+	}
+
+	/** 408 (request timeout) and 429 (too many requests) are transient: the same file can be accepted later, so they are retried like a 5xx. */
+	@Test
+	public void transient4xx_isRejectedRetry()
+	{
+		for (final int code : new int[] { 408, 429 })
+		{
+			assertThat(CTUploadOutcome.parse(http(code, "")).getKind()).as("HTTP %s", code).isEqualTo(CTUploadOutcome.Kind.REJECTED_RETRY);
+		}
+	}
+
 	/** A body that is no JSON (an HTML error page of a proxy) is a rejection with the cut body as its reason. */
 	@Test
 	public void bodyThatIsNoJson_isARejectionWithTheBodyAsReason()
@@ -166,7 +186,7 @@ public class CTUploadOutcomeTest
 
 	/**
 	 * The spec's own rejection example (nothing imported): an HTTP 500 whose reason is not "Import failed". By the outcome rules (a 5xx is retried,
-	 * a 4xx is not) it is a rejection that is retried.
+	 * a 4xx other than 408 and 429 is not) it is a rejection that is retried.
 	 */
 	@Test
 	public void specRejectionExample_isARetriedRejection()

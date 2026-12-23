@@ -568,6 +568,19 @@ public class ExternalSystemEndpointServiceTest
 		}
 
 		@Test
+		void formTokenToBasic_clearsTheHttpReadTimeout()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setAuthType("FormToken");
+			endpoint.setHttpReadTimeoutSec(900);
+
+			endpoint.setAuthType("Basic");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.getHttpReadTimeoutSec()).isZero();
+		}
+
+		@Test
 		void switchingToSftp_clearsTheHttpReadTimeout()
 		{
 			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();

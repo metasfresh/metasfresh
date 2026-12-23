@@ -1,8 +1,7 @@
 -- Connect-Transport (CT): upload outcome follow-ups.
--- * CT_Send status list value R "Rejected": the file was rejected for good (HTTP 4xx), the final send is not retried automatically (was a text marker in ErrorMsg)
+-- * CT_Send status list value R "Rejected": rejected for good (an HTTP 4xx other than 408 and 429, or any rejection that arrived after the result was declared unknown), the final send is not retried automatically
 -- * CT_Send.CT_ExportedAt: when the export of the send was invoked (set by code); an upload awaits its answer for the read timeout after it, then its result is unknown
 --   (Connect-Transport integration state: EntityType de.metas.connecttransport; internal, set and read by code only, hence no AD_Field)
--- * text of the notice "result unknown" without the pointer to a mail; fr_CH texts of the re-upload confirmation
 -- IDs allocated from idserver.metas.de (central ID server), one call per ID:
 --   AD_MigrationScript 5841680 (file prefix)
 --   AD_Ref_List 544426
@@ -86,27 +85,3 @@ WHERE l.IsActive = 'Y' AND l.IsSystemLanguage = 'Y' AND t.AD_Column_ID = 594007
 ;
 
 SELECT update_TRL_Tables_On_AD_Element_TRL_Update(585742, NULL);
-
--- 3. The notice "result unknown" does not rely on a mail that the dispatcher may not receive
-UPDATE AD_Message SET MsgText = 'Connect-Transport-Übertragung {0}: Ergebnis unbekannt, bitte den Stand der Aufträge in Connect-Transport prüfen', Updated = TO_TIMESTAMP('2026-12-22 11:02:00','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE Value = 'de.metas.connecttransport.UploadResultUnknown'
-;
-
-UPDATE AD_Message_Trl SET MsgText = 'Connect-Transport transmission {0}: result unknown, please check the state of the orders in Connect-Transport', Updated = TO_TIMESTAMP('2026-12-22 11:02:01','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Language = 'en_US' AND AD_Message_ID = (SELECT AD_Message_ID FROM AD_Message WHERE Value = 'de.metas.connecttransport.UploadResultUnknown')
-;
-
-UPDATE AD_Message_Trl SET MsgText = 'Connect-Transport-Übertragung {0}: Ergebnis unbekannt, bitte den Stand der Aufträge in Connect-Transport prüfen', Updated = TO_TIMESTAMP('2026-12-22 11:02:02','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Language IN ('de_DE', 'de_CH') AND AD_Message_ID = (SELECT AD_Message_ID FROM AD_Message WHERE Value = 'de.metas.connecttransport.UploadResultUnknown')
-;
-
--- 4. fr_CH texts of the re-upload confirmation (parameter element 585741, message 546095)
-UPDATE AD_Element_Trl SET IsTranslated = 'Y', Name = 'Planification dans Connect-Transport pas encore commencée', PrintName = 'Planification dans Connect-Transport pas encore commencée', Description = 'Confirmation que la planification des tournées de cette course dans Connect-Transport n''a pas encore commencé', Updated = TO_TIMESTAMP('2026-12-22 11:03:00','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Language = 'fr_CH' AND AD_Element_ID = 585741
-;
-
-SELECT update_TRL_Tables_On_AD_Element_TRL_Update(585741, 'fr_CH');
-
-UPDATE AD_Message_Trl SET IsTranslated = 'Y', MsgText = 'La course n''est pas rechargée: la confirmation que la planification dans Connect-Transport n''a pas encore commencé manque', Updated = TO_TIMESTAMP('2026-12-22 11:03:01','YYYY-MM-DD HH24:MI:SS'), UpdatedBy = 100
-WHERE AD_Language = 'fr_CH' AND AD_Message_ID = 546095
-;

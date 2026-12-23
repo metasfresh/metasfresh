@@ -120,7 +120,7 @@ public class JsonExternalSystemEndpoint
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	Boolean isFileUpload;
 
-	/** Seconds to wait for the HTTP response; unset = the client's default. */
+	/** Seconds to wait for the response to a {@code FormToken} upload (only that authentication type uses it); unset = the client's default. */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	Integer httpReadTimeoutSec;
 }

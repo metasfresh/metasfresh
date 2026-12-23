@@ -40,4 +40,7 @@ public enum CTSendStatus implements ReferenceListAwareEnum
 	public boolean isPending() {return this == PENDING;}
 
 	public boolean isResultUnknown() {return this == RESULT_UNKNOWN;}
+
+	/** errored (retried) or rejected for good */
+	public boolean isFailed() {return this == ERROR || this == REJECTED;}
 }

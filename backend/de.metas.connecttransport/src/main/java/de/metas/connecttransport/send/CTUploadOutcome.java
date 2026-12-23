@@ -3,7 +3,9 @@ package de.metas.connecttransport.send;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import de.metas.common.util.CoalesceUtil;
 import de.metas.util.Check;
+import de.metas.util.StringUtils;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.Value;
@@ -24,9 +26,9 @@ public class CTUploadOutcome
 {
 	public enum Kind
 	{
-		/** HTTP 5xx (not "Import failed"): nothing imported, the final send is retried */
+		/** HTTP 5xx, the transient 408 and 429, or any status below 400 that is no success: none at all, a redirect (not "Import failed"): nothing imported, the final send is retried */
 		REJECTED_RETRY,
-		/** HTTP 4xx (not "Import failed"): nothing imported, not retried */
+		/** HTTP 4xx other than 408 and 429 (not "Import failed"): nothing imported, not retried */
 		REJECTED_FINAL,
 		/** HTTP >= 400 with reason "Import failed": the file was imported except the failing steps; counts as sent */
 		PARTLY_IMPORTED,
@@ -54,11 +56,15 @@ public class CTUploadOutcome
 	public static final int MAX_TEXT_LENGTH = 1000;
 
 	private static final int ENVELOPE_VERSION = 1;
+	private static final int HTTP_REQUEST_TIMEOUT = 408;
+	private static final int HTTP_TOO_MANY_REQUESTS = 429;
 	private static final String REASON_IMPORT_FAILED = "Import failed";
+	private static final String REASON_TRANSPORT = "No connection to Connect-Transport, or the upload was not completed";
 	private static final ObjectMapper objectMapper = new ObjectMapper();
 
 	@NonNull Kind kind;
 	@Nullable Integer httpCode;
+	/** what Connect-Transport answered; for a TRANSPORT envelope (no connection, upload not completed) a readable text; {@code null} for a timeout and for a message that is no envelope */
 	@Nullable String reason;
 	@NonNull @Builder.Default ImmutableList<FailedStep> failedSteps = ImmutableList.of();
 	/** Partly imported without a failing step found in {@code result} (unexpected structure): an excerpt of {@code result} to tell the dispatcher something */
@@ -80,7 +86,7 @@ public class CTUploadOutcome
 			case "HTTP":
 				return parseHttp(envelope.path("httpCode").asInt(0), envelope.path("body").asText(""));
 			default:
-				return builder().kind(Kind.TRANSPORT).build();
+				return builder().kind(Kind.TRANSPORT).reason(REASON_TRANSPORT).build();
 		}
 	}
 
@@ -97,11 +103,20 @@ public class CTUploadOutcome
 					.build();
 		}
 		return builder()
-				// only a 5xx is retried; any other failure (4xx) means the file itself is refused, resending it unchanged cannot help
-				.kind(httpCode >= 500 ? Kind.REJECTED_RETRY : Kind.REJECTED_FINAL)
+				.kind(isRefusedForGood(httpCode) ? Kind.REJECTED_FINAL : Kind.REJECTED_RETRY)
 				.httpCode(httpCode)
 				.reason(reason)
 				.build();
+	}
+
+	/**
+	 * Only a 4xx means the request is refused and resending it unchanged cannot help, and not the transient 408 and 429. A 5xx, a redirect or a
+	 * missing status is retried, too.
+	 */
+	private static boolean isRefusedForGood(final int httpCode)
+	{
+		return httpCode >= 400 && httpCode < 500
+				&& httpCode != HTTP_REQUEST_TIMEOUT && httpCode != HTTP_TOO_MANY_REQUESTS;
 	}
 
 	/**
@@ -128,8 +143,8 @@ public class CTUploadOutcome
 			steps.add(FailedStep.builder()
 					.orderKey(text(node, "order_key"))
 					.tourRef(text(node, "tour_ref"))
-					.code(returnCode != null && code != null ? returnCode + "/" + code : (returnCode != null ? returnCode : code))
-					.error(text(node, "error") != null ? text(node, "error") : code)
+					.code(returnCode != null && code != null ? returnCode + "/" + code : CoalesceUtil.coalesce(returnCode, code))
+					.error(CoalesceUtil.coalesceNotNull(text(node, "error"), code))
 					.build());
 			return;
 		}
@@ -179,13 +194,13 @@ public class CTUploadOutcome
 			default:
 				text = kind.name();
 		}
-		return text.length() > MAX_STORED_MESSAGE_LENGTH ? text.substring(0, MAX_STORED_MESSAGE_LENGTH) : text;
+		return StringUtils.trunc(text, MAX_STORED_MESSAGE_LENGTH);
 	}
 
 	@NonNull
 	private static String cut(@NonNull final String text)
 	{
-		return text.length() > MAX_TEXT_LENGTH ? text.substring(0, MAX_TEXT_LENGTH) : text;
+		return StringUtils.trunc(text, MAX_TEXT_LENGTH);
 	}
 
 	@NonNull

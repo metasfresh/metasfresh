@@ -220,22 +220,29 @@ public class CTStopJsonMapper
 		}
 
 		final ImmutableList.Builder<String> result = ImmutableList.builder();
-		stopsByAddress.forEach((locationId, addressStops) -> {
-			final I_C_BPartner_Location location = customers.getLocations().get(locationId);
-			final I_C_Location address = getCustomerAddressOrNull(customers.getAddresses(), location);
-			final I_C_BPartner bpartner = customers.getBpartners().get(locationId.getBpartnerId());
-			final String orderNos = addressStops.stream().flatMap(stop -> stop.getItems().stream()).map(CTStopItem::getOrderNo).distinct().collect(Collectors.joining(", "));
-			result.add(Joiner.on(", ").skipNulls().join(
-					getCustomerName(location, bpartner) + " (" + bpartner.getValue() + ")",
-					address != null ? StringUtils.trimBlankToNull(address.getAddress1()) : null,
-					address != null ? StringUtils.trimBlankToNull(address.getCity()) : null,
-					"orders " + orderNos));
-		});
+		stopsByAddress.forEach((locationId, addressStops) -> result.add(describeAddressWithoutPostal(customers, locationId, addressStops)));
 		return result.build();
 	}
 
+	@NonNull
+	private String describeAddressWithoutPostal(
+			@NonNull final CustomerMasterData customers,
+			@NonNull final BPartnerLocationId locationId,
+			@NonNull final List<CTStop> addressStops)
+	{
+		final I_C_BPartner_Location location = customers.getLocations().get(locationId);
+		final I_C_Location address = getCustomerAddressOrNull(customers.getAddresses(), location);
+		final I_C_BPartner bpartner = customers.getBpartners().get(locationId.getBpartnerId());
+		final String orderNos = addressStops.stream().flatMap(stop -> stop.getItems().stream()).map(CTStopItem::getOrderNo).distinct().collect(Collectors.joining(", "));
+		return Joiner.on(", ").skipNulls().join(
+				getCustomerName(location, bpartner) + " (" + bpartner.getValue() + ")",
+				address != null ? StringUtils.trimBlankToNull(address.getAddress1()) : null,
+				address != null ? StringUtils.trimBlankToNull(address.getCity()) : null,
+				"orders " + orderNos);
+	}
+
 	/** the customer-side master data of the stops: bpartner locations, bpartners and the addresses of the locations (and of {@code extraAddressIds}) */
-	private CustomerMasterData loadCustomerMasterData(final List<CTStop> stops, final Set<LocationId> extraAddressIds)
+	private CustomerMasterData loadCustomerMasterData(@NonNull final List<CTStop> stops, @NonNull final Set<LocationId> extraAddressIds)
 	{
 		final CTRecordsById<BPartnerLocationId, I_C_BPartner_Location> locations = masterDataLoader.getBPartnerLocationsByIds(
 				stops.stream().map(CTStop::getBpartnerLocationId).collect(ImmutableSet.toImmutableSet()));
@@ -249,7 +256,7 @@ public class CTStopJsonMapper
 
 	/** @return the address (C_Location) of the bpartner location, or {@code null} if it has none */
 	@Nullable
-	private static I_C_Location getCustomerAddressOrNull(final CTRecordsById<LocationId, I_C_Location> addresses, final I_C_BPartner_Location location)
+	private static I_C_Location getCustomerAddressOrNull(@NonNull final CTRecordsById<LocationId, I_C_Location> addresses, @NonNull final I_C_BPartner_Location location)
 	{
 		return addresses.getOrNull(LocationId.ofRepoIdOrNull(location.getC_Location_ID()));
 	}

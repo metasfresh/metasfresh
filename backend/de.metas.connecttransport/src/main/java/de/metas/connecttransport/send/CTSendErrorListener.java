@@ -12,10 +12,9 @@ import org.springframework.stereotype.Component;
 import java.util.Optional;
 
 /**
- * Marks the {@code CT_Send}s of the upload file behind a failed external-system invocation as {@code E} and notifies once. Applies to every context and
- * dispatches by {@code PInstanceId}, like {@code ScriptedExportStatusErrorListener}; an unrelated invocation is a no-op.
- * <p>
- * The terminal-aware marking lives in {@link CTSendService#markFileError}.
+ * Hands a failed external-system invocation to the {@code CT_Send} of its upload file: {@link CTSendService#markFileError} marks the sends of the file
+ * by the class of the upload outcome and notifies. Applies to every context and dispatches by {@code PInstanceId}, like
+ * {@code ScriptedExportStatusErrorListener}; an unrelated invocation is a no-op.
  */
 @Component
 @Slf4j

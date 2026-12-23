@@ -1,5 +1,6 @@
 package de.metas.connecttransport.notify;
 
+import de.metas.common.util.CoalesceUtil;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.send.CTDueSend;
@@ -21,6 +22,8 @@ import de.metas.user.UserId;
 import de.metas.util.Services;
 import de.metas.util.StringUtils;
 import lombok.NonNull;
+import lombok.Value;
+import lombok.With;
 import lombok.extern.slf4j.Slf4j;
 import org.adempiere.service.ISysConfigBL;
 import org.springframework.stereotype.Component;
@@ -92,30 +95,36 @@ public class CTNotifier
 	public void notifyUploadFailed(@NonNull final I_CT_Send send)
 	{
 		final String text = "Connect-Transport send " + send.getDocumentNo() + " failed: " + send.getErrorMsg();
-		report(text, TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()), MSG_UploadFailed, send.getDocumentNo(), send.getErrorMsg());
+		report(text, userNotice(MSG_UploadFailed, send.getDocumentNo(), send.getErrorMsg())
+				.withTarget(targetOf(send)));
 	}
 
-	/** The file was rejected (HTTP >= 400, nothing imported): {0} = send, {1} = the reason of Connect-Transport */
+	/** The file was rejected (an HTTP answer that is neither a success nor "Import failed", nothing imported): {0} = send, {1} = the reason of Connect-Transport */
 	public void notifyUploadRejected(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
 		final String reason = outcome.describeRejection();
-		report("Connect-Transport rejected send " + send.getDocumentNo() + ": " + reason, TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()),
-				NotificationSeverity.Error, MSG_UploadRejected, send.getDocumentNo(), reason);
+		report("Connect-Transport rejected send " + send.getDocumentNo() + ": " + reason,
+				userNotice(MSG_UploadRejected, send.getDocumentNo(), reason)
+						.withTarget(targetOf(send)));
 	}
 
 	/** The file was imported except the failing orders and tours (they are named with Connect-Transport's error text): counts as sent */
 	public void notifyUploadPartlyImported(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
 		final String failedSteps = outcome.describeFailedSteps();
-		report("Connect-Transport send " + send.getDocumentNo() + " was imported partly, failed: " + failedSteps, TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()),
-				NotificationSeverity.Warning, MSG_UploadPartlyImported, send.getDocumentNo(), failedSteps);
+		report("Connect-Transport send " + send.getDocumentNo() + " was imported partly, failed: " + failedSteps,
+				userNotice(MSG_UploadPartlyImported, send.getDocumentNo(), failedSteps)
+						.withSeverity(NotificationSeverity.Warning)
+						.withTarget(targetOf(send)));
 	}
 
 	/** No answer within the read timeout: counts as sent, the dispatcher checks the state of the orders in Connect-Transport */
 	public void notifyUploadResultUnknown(@NonNull final I_CT_Send send)
 	{
-		report("Connect-Transport send " + send.getDocumentNo() + ": result unknown", TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()),
-				NotificationSeverity.Warning, MSG_UploadResultUnknown, send.getDocumentNo());
+		report("Connect-Transport send " + send.getDocumentNo() + ": result unknown",
+				userNotice(MSG_UploadResultUnknown, send.getDocumentNo())
+						.withSeverity(NotificationSeverity.Warning)
+						.withTarget(targetOf(send)));
 	}
 
 	/**
@@ -144,7 +153,9 @@ public class CTNotifier
 				throw new IllegalArgumentException("Unsupported answer: " + answer);
 		}
 		report("Connect-Transport send " + send.getDocumentNo() + ": the answer came after the result was declared unknown (" + answer + (detail != null ? ", " + detail : "") + ")",
-				TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()), NotificationSeverity.Warning, message, send.getDocumentNo(), detail != null ? detail : "");
+				userNotice(message, send.getDocumentNo(), CoalesceUtil.coalesceNotNull(detail, ""))
+						.withSeverity(NotificationSeverity.Warning)
+						.withTarget(targetOf(send)));
 	}
 
 	/** The final send of a run was imported (positive notice, no issue) */
@@ -152,27 +163,29 @@ public class CTNotifier
 	{
 		final String run = CTRun.ofSend(send).describe();
 		log.info("Connect-Transport final send {} of run {} was imported", send.getDocumentNo(), run);
-		notifyRoleUsers("final send of run " + run + " imported", TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID()),
-				NotificationSeverity.Notice, MSG_FinalImported, run);
+		notifyRoleUsers("final send of run " + run + " imported",
+				userNotice(MSG_FinalImported, run)
+						.withSeverity(NotificationSeverity.Notice)
+						.withTarget(targetOf(send)));
 	}
 
 	/** A Connect-Transport shipper without {@code OrderCutOffTime}: its orders are not transmitted on a schedule */
 	public void notifyShipperWithoutOrderCutOffTime(@NonNull final String shipperName)
 	{
-		report("Connect-Transport shipper " + shipperName + " has no order cut-off time: its orders are not transmitted to Connect-Transport", null,
+		report("Connect-Transport shipper " + shipperName + " has no order cut-off time: its orders are not transmitted to Connect-Transport",
 				MSG_ShipperWithoutOrderCutOffTime, shipperName);
 	}
 
 	/** @param sysConfigName the system configuration that names the run tour of the tour type */
 	public void notifyRunTourNotConfigured(@NonNull final CTTourType tourType, @NonNull final String sysConfigName)
 	{
-		report("No active Connect-Transport run tour is configured for the tour type " + tourType.getCode() + " (system configuration " + sysConfigName + "): its runs are not sent", null,
+		report("No active Connect-Transport run tour is configured for the tour type " + tourType.getCode() + " (system configuration " + sysConfigName + "): its runs are not sent",
 				CTTourInstanceRepository.MSG_NoTourForTourType, tourType.getCode(), sysConfigName);
 	}
 
 	public void notifyFinalSendDeadlinePassed(@NonNull final CTDueSend run)
 	{
-		report("Connect-Transport final send of run " + describe(run) + " has not succeeded before its deadline", null, MSG_FinalSendDeadlinePassed, describe(run));
+		report("Connect-Transport final send of run " + describe(run) + " has not succeeded before its deadline", MSG_FinalSendDeadlinePassed, describe(run));
 	}
 
 	/**
@@ -189,31 +202,31 @@ public class CTNotifier
 		final String text = "Connect-Transport run " + runText + ": not sent, the delivery date " + run.getDeliveryDate()
 				+ " already belongs to the run of " + otherRun.getRunDate() + "; check the calendar of non-business days";
 
-		report(text, null, CTTourInstanceRepository.MSG_RunDeliveryDateTaken,
+		report(text, CTTourInstanceRepository.MSG_RunDeliveryDateTaken,
 				runText, run.getDeliveryDate().toString(), otherRun.getRunDate().toString());
 	}
 
 	public void notifyOnToursOfBothTourTypes(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
 	{
-		report("Connect-Transport run " + describe(run) + ": not sent, the delivery address is on tours of both tour types and the order has no tour type: orders " + join(orderNos), null,
+		report("Connect-Transport run " + describe(run) + ": not sent, the delivery address is on tours of both tour types and the order has no tour type: orders " + join(orderNos),
 				MSG_OrdersOnToursOfBothTourTypes, describe(run), join(orderNos));
 	}
 
 	public void notifyOnTourWithUnsupportedFrequency(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
 	{
-		report("Connect-Transport run " + describe(run) + ": held back, the tour of the delivery address does not run every week: orders " + join(orderNos), null,
+		report("Connect-Transport run " + describe(run) + ": held back, the tour of the delivery address does not run every week: orders " + join(orderNos),
 				MSG_OrdersOnTourWithUnsupportedFrequency, describe(run), join(orderNos));
 	}
 
 	public void notifyWarehouseWithoutPlaceId(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
 	{
-		report("Connect-Transport run " + describe(run) + ": not sent, the warehouse has no carrier place ID (depot code, CarrierPlaceId): orders " + join(orderNos), null,
+		report("Connect-Transport run " + describe(run) + ": not sent, the warehouse has no carrier place ID (depot code, CarrierPlaceId): orders " + join(orderNos),
 				MSG_WarehouseWithoutPlaceId, describe(run), join(orderNos));
 	}
 
 	public void notifyWithoutTourType(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
 	{
-		report("Connect-Transport run " + describe(run) + ": not sent, the order has no tour type and the delivery address is on no tour with a tour type: orders " + join(orderNos), null,
+		report("Connect-Transport run " + describe(run) + ": not sent, the order has no tour type and the delivery address is on no tour with a tour type: orders " + join(orderNos),
 				MSG_OrdersWithoutTourType, describe(run), join(orderNos));
 	}
 
@@ -221,7 +234,7 @@ public class CTNotifier
 	public void notifyNameTooLong(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos, final int maxLength)
 	{
 		report("Connect-Transport run " + describe(run) + ": not sent, the name of the delivery address is longer than " + maxLength
-						+ " characters (Connect-Transport would not create the order): orders " + join(orderNos), null,
+						+ " characters (Connect-Transport would not create the order): orders " + join(orderNos),
 				MSG_NameTooLong, describe(run), join(orderNos), maxLength);
 	}
 
@@ -229,7 +242,7 @@ public class CTNotifier
 	public void notifyAddressTooLong(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos, final int maxLength)
 	{
 		report("Connect-Transport run " + describe(run) + ": not sent, the address (street, postcode, city and country name) of the delivery address or of the depot is longer than "
-						+ maxLength + " characters (Connect-Transport would not create the order): orders " + join(orderNos), null,
+						+ maxLength + " characters (Connect-Transport would not create the order): orders " + join(orderNos),
 				MSG_AddressTooLong, describe(run), join(orderNos), maxLength);
 	}
 
@@ -241,7 +254,7 @@ public class CTNotifier
 	 */
 	public void notifyPostalMissing(@NonNull final CTDueSend run, @NonNull final Collection<String> addresses)
 	{
-		report("Connect-Transport run " + describe(run) + ": addresses without postcode are sent without postcode (the place ID consists of the customer number only): " + String.join("; ", addresses), null,
+		report("Connect-Transport run " + describe(run) + ": addresses without postcode are sent without postcode (the place ID consists of the customer number only): " + String.join("; ", addresses),
 				MSG_PostalMissing, describe(run), String.join("; ", addresses));
 	}
 
@@ -252,13 +265,13 @@ public class CTNotifier
 	public void notifyOrdersRemainInCT(@NonNull final CTDueSend run, @NonNull final Collection<String> orderNos)
 	{
 		report("Connect-Transport run " + describe(run) + ": nothing to send any more, the tour is not in the file, so Connect-Transport keeps the orders sent before;"
-						+ " remove them by hand in Connect-Transport: orders " + join(orderNos), null,
+						+ " remove them by hand in Connect-Transport: orders " + join(orderNos),
 				MSG_OrdersRemainInCT, describe(run), join(orderNos));
 	}
 
 	public void notifyReEntered(@NonNull final Collection<String> orderNos, @NonNull final Collection<String> waitingRemainderOrderNos)
 	{
-		report("Connect-Transport: orders re-entered for picking: " + join(orderNos) + "; waiting remainders: " + join(waitingRemainderOrderNos), null,
+		report("Connect-Transport: orders re-entered for picking: " + join(orderNos) + "; waiting remainders: " + join(waitingRemainderOrderNos),
 				MSG_OrdersReEntered, join(orderNos), join(waitingRemainderOrderNos));
 	}
 
@@ -271,7 +284,9 @@ public class CTNotifier
 	{
 		final String orders = String.join("; ", orderLines);
 		log.info("Connect-Transport: not delivered, planned again: {}", orders);
-		notifyRoleUsers("orders not delivered, planned again: " + orders, null, NotificationSeverity.Warning, MSG_OrdersNotDelivered, orders);
+		notifyRoleUsers("orders not delivered, planned again: " + orders,
+				userNotice(MSG_OrdersNotDelivered, orders)
+						.withSeverity(NotificationSeverity.Warning));
 	}
 
 	/**
@@ -282,13 +297,14 @@ public class CTNotifier
 	 */
 	public void notifyAfterPickingStarted(@NonNull final String orderNo, @NonNull final CTLateChange reason, @NonNull final String detail)
 	{
-		report("Connect-Transport order " + orderNo + " " + reason.getIssueText() + " after picking started: " + detail, null,
-				NotificationSeverity.Warning, reason.getMessage(), orderNo, detail);
+		report("Connect-Transport order " + orderNo + " " + reason.getIssueText() + " after picking started: " + detail,
+				userNotice(reason.getMessage(), orderNo, detail)
+						.withSeverity(NotificationSeverity.Warning));
 	}
 
 	public void notifyImportError(@NonNull final String text)
 	{
-		report("Connect-Transport import error: " + text, null, MSG_ImportError, text);
+		report("Connect-Transport import error: " + text, MSG_ImportError, text);
 	}
 
 	/**
@@ -300,8 +316,14 @@ public class CTNotifier
 		final String fileOrDash = file != null ? file : "-";
 		final String text = "Connect-Transport file fetch / import failed: " + endpointName + " " + fileOrDash + ": " + errorText;
 
-		final boolean notifyUsers = file != null || isFetchFailedNotificationDue(endpointName);
-		report(text, null, notifyUsers, MSG_FetchFailed, endpointName, fileOrDash, errorText);
+		if (file != null || isFetchFailedNotificationDue(endpointName))
+		{
+			report(text, MSG_FetchFailed, endpointName, fileOrDash, errorText);
+		}
+		else
+		{
+			logAndCreateIssue(text);
+		}
 	}
 
 	// ------------------------------------------------------------------
@@ -321,31 +343,22 @@ public class CTNotifier
 		return due[0];
 	}
 
-	private void report(final String issueText, @Nullable final TargetRecordAction target, final AdMessageKey userMessage, final Object... userMessageParams)
+	/** An error that concerns no single record */
+	private void report(@NonNull final String issueText, @NonNull final AdMessageKey userMessage, final Object... userMessageParams)
 	{
-		report(issueText, target, NotificationSeverity.Error, userMessage, userMessageParams);
+		report(issueText, userNotice(userMessage, userMessageParams));
 	}
 
-	private void report(final String issueText, @Nullable final TargetRecordAction target, final NotificationSeverity severity, final AdMessageKey userMessage, final Object... userMessageParams)
+	private void report(@NonNull final String issueText, @NonNull final UserNotice notice)
+	{
+		logAndCreateIssue(issueText);
+		notifyRoleUsers(issueText, notice);
+	}
+
+	private void logAndCreateIssue(@NonNull final String issueText)
 	{
 		log.warn(issueText);
 		createIssue(issueText);
-		notifyRoleUsers(issueText, target, severity, userMessage, userMessageParams);
-	}
-
-	private void report(
-			final String issueText,
-			@Nullable final TargetRecordAction target,
-			final boolean notifyUsers,
-			final AdMessageKey userMessage,
-			final Object... userMessageParams)
-	{
-		log.warn(issueText);
-		createIssue(issueText);
-		if (notifyUsers)
-		{
-			notifyRoleUsers(issueText, target, NotificationSeverity.Error, userMessage, userMessageParams);
-		}
 	}
 
 	private void createIssue(final String text)
@@ -363,7 +376,7 @@ public class CTNotifier
 		}
 	}
 
-	private void notifyRoleUsers(final String text, @Nullable final TargetRecordAction target, final NotificationSeverity severity, final AdMessageKey userMessage, final Object... userMessageParams)
+	private void notifyRoleUsers(@NonNull final String text, @NonNull final UserNotice notice)
 	{
 		try
 		{
@@ -385,11 +398,11 @@ public class CTNotifier
 					.map(userId -> UserNotificationRequest.builder()
 							.recipientUserId(userId)
 							.subjectPlain("Connect-Transport") // product name, the same in every language
-							.contentADMessage(userMessage)
-							.contentADMessageParams(Arrays.asList(userMessageParams))
-							.severity(severity)
+							.contentADMessage(notice.getMessage())
+							.contentADMessageParams(notice.getParams())
+							.severity(notice.getSeverity())
 							.important(true)
-							.targetAction(target)
+							.targetAction(notice.getTarget())
 							.build())
 					.collect(Collectors.toList());
 			notificationBL.sendAfterCommit(requests);
@@ -398,6 +411,27 @@ public class CTNotifier
 		{
 			log.warn("Failed notifying the role users about: {}", text, ex);
 		}
+	}
+
+	/** @return an error notice without a target record */
+	private static UserNotice userNotice(@NonNull final AdMessageKey message, final Object... params)
+	{
+		return new UserNotice(message, Arrays.asList(params), NotificationSeverity.Error, null);
+	}
+
+	private static TargetRecordAction targetOf(@NonNull final I_CT_Send send)
+	{
+		return TargetRecordAction.of(I_CT_Send.Table_Name, send.getCT_Send_ID());
+	}
+
+	/** What the role users get: the translated text, its severity and the record it opens */
+	@Value
+	private static class UserNotice
+	{
+		@NonNull AdMessageKey message;
+		@NonNull List<Object> params;
+		@With @NonNull NotificationSeverity severity;
+		@With @Nullable TargetRecordAction target;
 	}
 
 	private static String describe(final CTDueSend run)

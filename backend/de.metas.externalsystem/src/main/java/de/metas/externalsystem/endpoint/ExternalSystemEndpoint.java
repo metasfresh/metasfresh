@@ -114,7 +114,7 @@ public class ExternalSystemEndpoint
 	/** If TRUE the payload is uploaded as multipart/form-data. */
 	@Default boolean isFileUpload = false;
 
-	/** Seconds to wait for the HTTP response; null = not configured (the client's default applies). */
+	/** Seconds to wait for the response to a {@code FormToken} upload (only that authentication type uses it); null = not configured (the client's default applies). */
 	@Nullable Integer httpReadTimeoutSec;
 
 	/**

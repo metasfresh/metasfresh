@@ -49,10 +49,14 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
@@ -98,7 +102,7 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 	static void stopServers() throws IOException
 	{
 		// the script repo writes into the module directory (as the other route tests do): leave nothing behind
-		java.nio.file.Files.deleteIfExists(java.nio.file.Paths.get(scriptBaseDir, SCRIPT_IDENTIFIER + ".js"));
+		Files.deleteIfExists(Paths.get(scriptBaseDir, SCRIPT_IDENTIFIER + ".js"));
 		receiver.stop();
 		metasfresh.stop();
 	}
@@ -232,7 +236,7 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 	void connectionRefused_raisesTheEnvelopeWithKindTransport() throws Exception
 	{
 		final int closedPort;
-		try (final java.net.ServerSocket socket = new java.net.ServerSocket(0))
+		try (final ServerSocket socket = new ServerSocket(0))
 		{
 			closedPort = socket.getLocalPort();
 		}
@@ -330,7 +334,7 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 	{
 		String method;
 		String path;
-		Map<String, String> headers = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+		Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 		byte[] body;
 	}
 

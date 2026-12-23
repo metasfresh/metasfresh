@@ -169,7 +169,7 @@ public class CTSendServiceTest
 		notifier = Mockito.mock(CTNotifier.class);
 		runLock = Mockito.spy(new CTRunLock(new CTTourInstanceRepository()));
 		sendRepository = new CTSendRepository();
-		service = new CTSendService(selector, planningEnsurer, invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), sendRepository, new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder());
+		service = new CTSendService(selector, planningEnsurer, invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), sendRepository, new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder(), new CTUploadLock());
 
 		ctShipper = newInstance(I_M_Shipper.class);
 		ctShipper.setAD_Org_ID(orgId.getRepoId());
@@ -934,7 +934,7 @@ public class CTSendServiceTest
 		Mockito.when(stubbedSelector.select(dueSend)).thenReturn(selection);
 		// the file is built (to check it has data rows) before the export: from the send's snapshot, empty here
 		Mockito.when(stubbedSelector.getLines(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(ImmutableMap.of());
-		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder());
+		return new CTSendService(stubbedSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder(), new CTUploadLock());
 	}
 
 	// ---------------------------------------------------------------- Z_EMAIL fallback chain
@@ -1761,7 +1761,7 @@ public class CTSendServiceTest
 		final CTDueSend dueSend = due(MON, TUE, CTTourType.NIGHT, true);
 		final CTScheduleSelector failingSelector = Mockito.spy(new CTScheduleSelector(new CTShipperShippingTypeFilter(CTMasterDataLoader.newInstanceForUnitTesting()), new CTTourMasterDeliveryDayFilter(CTMasterDataLoader.newInstanceForUnitTesting(), new CTTourInstanceRepository()), new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), CTMasterDataLoader.newInstanceForUnitTesting()));
 		Mockito.doThrow(new AdempiereException("master data gone")).when(failingSelector).getLines(ArgumentMatchers.any(), ArgumentMatchers.any());
-		final CTSendService failingService = new CTSendService(failingSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder());
+		final CTSendService failingService = new CTSendService(failingSelector, new CTPlanningEnsurer(deliveryPlanningService, new CTDeliveryPlanningRepository()), invoker, notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), invoiceEmailSource), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), runLock, CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder(), new CTUploadLock());
 
 		final CTSendResult result = failingService.send(dueSend);
 
@@ -1888,7 +1888,7 @@ public class CTSendServiceTest
 		final CTFileSendResult result = service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false)));
 		assertThat(result.getSendCount()).isEqualTo(1);
 		final I_CT_Send send = sendsInIdOrder().get(0);
-		assertThat(send.getCT_ExportedAt()).as("the export time is set with the clock of the system").isEqualTo(java.sql.Timestamp.from(UPLOAD_TIME));
+		assertThat(send.getCT_ExportedAt()).as("the export time is set with the clock of the system").isEqualTo(Timestamp.from(UPLOAD_TIME));
 		return send;
 	}
 
@@ -2015,7 +2015,7 @@ public class CTSendServiceTest
 	public void concurrentUpload_isRefused_whileAnotherHoldsTheUploadLock()
 	{
 		schedule();
-		final ILock otherUpload = sendRepository.tryLockUploads().orElseThrow(() -> new AssertionError("the upload lock is free"));
+		final ILock otherUpload = new CTUploadLock().tryLock().orElseThrow(() -> new AssertionError("the upload lock is free"));
 		try
 		{
 			assertThat(service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false))).getSendCount()).as("scheduler tick").isZero();
@@ -2031,7 +2031,7 @@ public class CTSendServiceTest
 		}
 
 		assertThat(service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, false))).getSendCount()).as("lock released").isEqualTo(1);
-		assertThat(sendRepository.tryLockUploads()).as("the service released its lock").isPresent();
+		assertThat(new CTUploadLock().tryLock()).as("the service released its lock").isPresent();
 	}
 
 	@Test

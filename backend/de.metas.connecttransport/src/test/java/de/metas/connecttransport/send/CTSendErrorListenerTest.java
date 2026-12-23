@@ -256,7 +256,7 @@ public class CTSendErrorListenerTest
 		finalSends = new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository());
 		listener = new CTSendErrorListener(
 				new CTSendLookup(new CTSendRepository()),
-				new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder()));
+				new CTSendService(Mockito.mock(CTScheduleSelector.class), Mockito.mock(CTPlanningEnsurer.class), Mockito.mock(CTExportInvoker.class), notifier, new CTStopJsonMapper(CTMasterDataLoader.newInstanceForUnitTesting(), bpartnerIds -> ImmutableMap.of()), new CTFinalSends(new CTTourInstanceRepository(), new CTSendRepository()), new CTTourInstanceRepository(), new CTRunLock(new CTTourInstanceRepository()), CTMasterDataLoader.newInstanceForUnitTesting(), new CTSendRepository(), new CTDeliveryPlanningRepository(), new CTPickingStartedChecker(PickingJobRepository.newInstanceForUnitTesting()), new CTStopBuilder(), new CTUploadLock()));
 	}
 
 	private I_CT_Send newSend(final int pInstanceId, final String status)
@@ -318,6 +318,22 @@ public class CTSendErrorListenerTest
 		final ArgumentCaptor<I_CT_Send> captor = ArgumentCaptor.forClass(I_CT_Send.class);
 		Mockito.verify(notifier).notifyUploadFailed(captor.capture());
 		assertThat(captor.getValue().getCT_Send_ID()).isEqualTo(send.getCT_Send_ID());
+	}
+
+	/** An upload without any response is reported as an envelope, too: the dispatcher reads a sentence, not the JSON. */
+	@Test
+	public void transportFailureOfTheUpload_isStoredAndNoticedAsReadableText()
+	{
+		final I_CT_Send send = newSend(515, X_CT_Send.CT_SENDSTATUS_P);
+
+		listener.onInvocationError(PInstanceId.ofRepoId(515), ExternalSystemInvocationContext.UNKNOWN, "{\"ctUpload\":1,\"kind\":\"TRANSPORT\",\"httpCode\":null,\"body\":\"\"}");
+
+		final ArgumentCaptor<I_CT_Send> captor = ArgumentCaptor.forClass(I_CT_Send.class);
+		Mockito.verify(notifier).notifyUploadFailed(captor.capture());
+		assertThat(captor.getValue().getErrorMsg()).isEqualTo("No connection to Connect-Transport, or the upload was not completed");
+		InterfaceWrapperHelper.refresh(send);
+		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
+		assertThat(send.getErrorMsg()).isEqualTo("No connection to Connect-Transport, or the upload was not completed");
 	}
 
 	@Test
