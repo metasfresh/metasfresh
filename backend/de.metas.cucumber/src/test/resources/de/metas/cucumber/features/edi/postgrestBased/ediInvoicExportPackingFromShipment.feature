@@ -1258,7 +1258,7 @@ Feature: EDI INVOIC JSON of invoices made from shipments with packing material l
           "Tax_Percent": 19,
           "Discount_Days": 0,
           "Discount_Percent": 0,
-          "Discount_BaseAmt": 75,
+          "Discount_BaseAmt": 75.0,
           "Discount_Amt": 0.0
         }
       ],
