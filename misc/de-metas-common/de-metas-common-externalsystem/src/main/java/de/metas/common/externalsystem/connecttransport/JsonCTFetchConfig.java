@@ -1,4 +1,4 @@
-package de.metas.connecttransport.rest;
+package de.metas.common.externalsystem.connecttransport;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonInclude;

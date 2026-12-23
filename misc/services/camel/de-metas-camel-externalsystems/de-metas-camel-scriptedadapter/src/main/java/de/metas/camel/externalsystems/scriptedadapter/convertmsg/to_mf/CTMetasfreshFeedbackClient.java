@@ -26,6 +26,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import de.metas.camel.externalsystems.common.ExternalSystemCamelConstants;
 import de.metas.camel.externalsystems.common.JsonObjectMapperHolder;
+import de.metas.common.externalsystem.connecttransport.JsonCTFetchConfig;
+import de.metas.common.externalsystem.connecttransport.JsonCTFileVerdictRequest;
+import de.metas.common.externalsystem.connecttransport.JsonCTFileVerdictResponse;
+import de.metas.common.externalsystem.connecttransport.JsonCTImportError;
+import de.metas.common.externalsystem.connecttransport.JsonCTPodRequest;
+import de.metas.common.rest_api.v2.JsonApiResponse;
 import lombok.NonNull;
 import org.apache.camel.Exchange;
 import org.apache.camel.ProducerTemplate;
@@ -36,8 +42,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * The metasfresh REST endpoints of the Connect-Transport feedback ({@code <api v2 base>/connecttransport/...}).
@@ -78,36 +82,28 @@ public class CTMetasfreshFeedbackClient implements CTFeedbackBackend
 	@NonNull
 	public Instant getFetchFrom()
 	{
-		final JsonNode response = readAnswer(send(HttpMethods.GET, "/fetchConfig", null));
+		final JsonNode answer = readAnswer(send(HttpMethods.GET, "/fetchConfig", null));
 		// the key must be there (null = "not configured" is an answer): a missing key is a changed or foreign answer, not "never fetch"
-		if (!response.has("fetchFrom"))
+		if (!answer.has("fetchFrom"))
 		{
 			throw new IllegalStateException("The fetchConfig answer of metasfresh has no 'fetchFrom'");
 		}
-		final JsonNode fetchFrom = response.get("fetchFrom");
-		if (fetchFrom.isNull() || fetchFrom.asText().isBlank())
+		final String fetchFrom = convert(answer, JsonCTFetchConfig.class).getFetchFrom();
+		if (fetchFrom == null || fetchFrom.isBlank())
 		{
 			return Instant.MAX;
 		}
-		return OffsetDateTime.parse(fetchFrom.asText()).toInstant();
+		return OffsetDateTime.parse(fetchFrom).toInstant();
 	}
 
 	@Override
 	@NonNull
 	public CTFeedbackVerdict getVerdict(@NonNull final CTFeedbackFile file)
 	{
-		final Map<String, Object> request = new LinkedHashMap<>();
-		request.put("folder", file.getFolder());
-		request.put("name", file.getName());
-		request.put("content", file.getContent());
-
-		final JsonNode verdict = readAnswer(send(HttpMethods.POST, "/fileVerdict", request)).get("verdict");
-		if (verdict == null)
-		{
-			throw new IllegalStateException("The file verdict answer has no verdict");
-		}
+		final JsonCTFileVerdictRequest request = new JsonCTFileVerdictRequest(file.getFolder(), file.getName(), file.getContent());
+		final JsonCTFileVerdictResponse response = convert(readAnswer(send(HttpMethods.POST, "/fileVerdict", request)), JsonCTFileVerdictResponse.class);
 		// anything but a clear answer must never lead to a delete on the server
-		return CTFeedbackVerdict.valueOf(verdict.asText());
+		return CTFeedbackVerdict.valueOf(response.getVerdict());
 	}
 
 	/** @param eventsJson the output of the import script: {@code {"events":[...]}} */
@@ -118,20 +114,13 @@ public class CTMetasfreshFeedbackClient implements CTFeedbackBackend
 
 	public void postPod(@NonNull final String fileName, @NonNull final byte[] content)
 	{
-		final Map<String, Object> request = new LinkedHashMap<>();
-		request.put("fileName", fileName);
-		request.put("content", content);
-		send(HttpMethods.POST, "/pod", request);
+		send(HttpMethods.POST, "/pod", new JsonCTPodRequest(fileName, content));
 	}
 
 	@Override
 	public void reportFetchFailure(@Nullable final String fileName, @NonNull final String errorText)
 	{
-		final Map<String, Object> request = new LinkedHashMap<>();
-		request.put("endpointName", endpointName);
-		request.put("fileName", fileName);
-		request.put("errorText", errorText);
-		send(HttpMethods.POST, "/importError", request);
+		send(HttpMethods.POST, "/importError", new JsonCTImportError(endpointName, fileName, errorText));
 	}
 
 	private String send(final HttpMethods method, final String path, final Object request)
@@ -167,7 +156,7 @@ public class CTMetasfreshFeedbackClient implements CTFeedbackBackend
 	}
 
 	/**
-	 * The answer object. A configuration of the metasfresh API audit may wrap it as {@code {"requestId":..,"endpointResponse":{..}}}: that is unwrapped.
+	 * The answer object. A configuration of the metasfresh API audit may wrap it into a {@link JsonApiResponse}: that is unwrapped.
 	 * Anything that is not a JSON object is an error.
 	 */
 	private JsonNode readAnswer(final String json)
@@ -175,13 +164,25 @@ public class CTMetasfreshFeedbackClient implements CTFeedbackBackend
 		JsonNode answer = readTree(json);
 		if (answer != null && answer.has("endpointResponse"))
 		{
-			answer = answer.get("endpointResponse");
+			answer = objectMapper.valueToTree(convert(answer, JsonApiResponse.class).getEndpointResponse());
 		}
 		if (answer == null || !answer.isObject())
 		{
 			throw new IllegalStateException("Unexpected answer of metasfresh: not a JSON object");
 		}
 		return answer;
+	}
+
+	private <T> T convert(final JsonNode answer, final Class<T> type)
+	{
+		try
+		{
+			return objectMapper.treeToValue(answer, type);
+		}
+		catch (final IOException | IllegalArgumentException e)
+		{
+			throw new IllegalStateException("Unexpected answer of metasfresh: not a " + type.getSimpleName() + ": " + e.getMessage(), e);
+		}
 	}
 
 	private JsonNode readTree(final String json)

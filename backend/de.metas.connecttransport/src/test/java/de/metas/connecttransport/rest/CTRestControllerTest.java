@@ -1,11 +1,16 @@
 package de.metas.connecttransport.rest;
 
+import de.metas.common.externalsystem.connecttransport.JsonCTFileVerdictRequest;
+import de.metas.common.externalsystem.connecttransport.JsonCTFileVerdictResponse;
+import de.metas.common.externalsystem.connecttransport.JsonCTImportError;
+import de.metas.common.externalsystem.connecttransport.JsonCTPodRequest;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.result.CTEventApplier;
 import de.metas.connecttransport.result.CTEventApplierImpl;
 import de.metas.connecttransport.result.CTFileVerdict;
 import de.metas.connecttransport.result.CTFileVerdictService;
 import de.metas.connecttransport.result.CTPodAttacher;
+import de.metas.JsonObjectMapperHolder;
 import de.metas.organization.OrgId;
 import de.metas.util.Services;
 import org.adempiere.service.ClientId;
@@ -15,10 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Arrays;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -46,7 +49,7 @@ public class CTRestControllerTest
 		podAttacher = Mockito.mock(CTPodAttacher.class);
 		notifier = Mockito.mock(CTNotifier.class);
 		verdictService = Mockito.mock(CTFileVerdictService.class);
-		controller = new CTRestController(Optional.of(eventApplier), Optional.of(podAttacher), notifier, verdictService, new CTFetchConfig(notifier));
+		controller = new CTRestController(eventApplier, podAttacher, notifier, verdictService, new CTFetchConfig(notifier));
 	}
 
 	@Test
@@ -60,17 +63,6 @@ public class CTRestControllerTest
 		verify(eventApplier).applyAll(Arrays.asList(first, second));
 	}
 
-	@Test
-	public void events_withoutApplierBean_is501_andNothingIsLost()
-	{
-		final CTRestController withoutApplier = new CTRestController(Optional.empty(), Optional.of(podAttacher), notifier, verdictService, new CTFetchConfig(notifier));
-
-		assertThatThrownBy(() -> withoutApplier.events(new JsonCTEventsRequest(Arrays.asList(JsonCTEvent.builder().build()))))
-				.isInstanceOf(ResponseStatusException.class)
-				.hasMessageContaining("501");
-	}
-
-	/** The 501 of {@link #events_withoutApplierBean_is501_andNothingIsLost} is only for an instance without the result handling: this module has it, as a Spring bean. */
 	@Test
 	public void events_theResultHandlingIsASpringBean_soTheEndpointDoesNotAnswer501()
 	{
@@ -103,6 +95,17 @@ public class CTRestControllerTest
 		controller.importError(new JsonCTImportError("ct-endpoint", "CSV/x.csv@1-2", "script failed"));
 
 		verify(notifier).notifyFetchFailed("ct-endpoint", "CSV/x.csv@1-2", "script failed");
+	}
+
+	@Test
+	public void importError_ofAFailedPoll_hasNoFileName() throws Exception
+	{
+		final JsonCTImportError request = JsonObjectMapperHolder.sharedJsonObjectMapper()
+				.readValue("{\"endpointName\":\"ct-endpoint\",\"fileName\":null,\"errorText\":\"Feedback poll failed: Auth fail\"}", JsonCTImportError.class);
+
+		controller.importError(request);
+
+		verify(notifier).notifyFetchFailed("ct-endpoint", null, "Feedback poll failed: Auth fail");
 	}
 
 	@Test
