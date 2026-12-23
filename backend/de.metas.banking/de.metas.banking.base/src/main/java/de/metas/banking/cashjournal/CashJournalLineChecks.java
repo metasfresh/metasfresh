@@ -3,6 +3,7 @@ package de.metas.banking.cashjournal;
 import com.google.common.collect.ImmutableSet;
 import de.metas.acct.gljournal_sap.TaxSOPOType;
 import de.metas.banking.service.IBankStatementBL;
+import de.metas.i18n.ITranslatableString;
 import de.metas.i18n.TranslatableStrings;
 import de.metas.tax.api.ITaxBL;
 import de.metas.tax.api.SOPOType;
@@ -120,6 +121,38 @@ public class CashJournalLineChecks
 		}
 	}
 
+	/**
+	 * Re-checks the tax direction of a line when its cash journal is completed: the {@code SOPOType} of the tax may have been changed since the line was saved.
+	 * Lines without account, without tax or with a zero amount are not checked.
+	 * Caller contract: only call it for lines of a cash journal.
+	 *
+	 * @throws AdempiereException {@link CashJournalMessages#TAX_DIRECTION_MISMATCH_ON_COMPLETE} (with the line number) if the tax does not fit the sign of {@code TrxAmt}
+	 */
+	public void assertTaxFitsOnComplete(@NonNull final I_C_BankStatementLine line)
+	{
+		if (line.getC_ValidCombination_ID() <= 0 || line.getC_Tax_ID() <= 0)
+		{
+			return;
+		}
+
+		final TaxSOPOType direction = directionOf(line.getTrxAmt()).orElse(null);
+		if (direction == null)
+		{
+			return;
+		}
+
+		final Tax tax = taxBL.getTaxById(TaxId.ofRepoId(line.getC_Tax_ID()));
+		if (!isTaxFitting(tax, direction))
+		{
+			throw new AdempiereException(
+					CashJournalMessages.TAX_DIRECTION_MISMATCH_ON_COMPLETE,
+					line.getLine(),
+					tax.getName(),
+					directionText(direction))
+					.markAsUserValidationError();
+		}
+	}
+
 	private void assertTaxFitsDirection(final I_C_BankStatementLine line)
 	{
 		final TaxSOPOType direction = directionOf(line.getTrxAmt()).orElse(null);
@@ -129,15 +162,22 @@ public class CashJournalLineChecks
 		}
 
 		final Tax tax = taxBL.getTaxById(TaxId.ofRepoId(line.getC_Tax_ID()));
-		final SOPOType taxSopoType = tax.getSopoType() != null ? tax.getSopoType() : SOPOType.BOTH; // X_C_Tax default
-		if (!isTaxFitting(taxSopoType, direction))
+		if (!isTaxFitting(tax, direction))
 		{
-			throw new AdempiereException(
-					CashJournalMessages.TAX_DIRECTION_MISMATCH,
-					tax.getName(),
-					TranslatableStrings.adMessage(direction.isSales() ? CashJournalMessages.DIRECTION_SALES : CashJournalMessages.DIRECTION_PURCHASE))
+			throw new AdempiereException(CashJournalMessages.TAX_DIRECTION_MISMATCH, tax.getName(), directionText(direction))
 					.markAsUserValidationError();
 		}
+	}
+
+	private static boolean isTaxFitting(final Tax tax, final TaxSOPOType direction)
+	{
+		final SOPOType taxSopoType = tax.getSopoType() != null ? tax.getSopoType() : SOPOType.BOTH; // X_C_Tax default
+		return isTaxFitting(taxSopoType, direction);
+	}
+
+	private static ITranslatableString directionText(final TaxSOPOType direction)
+	{
+		return TranslatableStrings.adMessage(direction.isSales() ? CashJournalMessages.DIRECTION_SALES : CashJournalMessages.DIRECTION_PURCHASE);
 	}
 
 	/**

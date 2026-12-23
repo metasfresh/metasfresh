@@ -610,6 +610,34 @@ public class CashJournal_StepDef
 		});
 	}
 
+	/**
+	 * Asserts that the line is reconciled and that the reconcile actions do not take it: reconciling it as bank transfer is refused with
+	 * {@link IBankStatementBL#MSG_LineIsAlreadyReconciled}, which the actions use to refuse lines that are not open.
+	 * The refusal comes before the counterpart is loaded, so the counterpart ids are placeholders that only differ from the line's.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>
+	 * Then C_BankStatementLine kbl is not offered as open for reconciliation
+	 * </pre>
+	 */
+	@Then("^C_BankStatementLine (.*) is not offered as open for reconciliation$")
+	public void assertNotOpenForReconciliation(@NonNull final String identifier)
+	{
+		final I_C_BankStatementLine line = reload(bankStatementLineTable.get(identifier));
+		assertThat(line.isReconciled()).as("%s IsReconciled", identifier).isTrue();
+
+		final BankStatementId bankStatementId = BankStatementId.ofRepoId(line.getC_BankStatement_ID());
+		final BankStatementLineId lineId = BankStatementLineId.ofRepoId(line.getC_BankStatementLine_ID());
+		final ReconcileAsBankTransferRequest request = ReconcileAsBankTransferRequest.builder()
+				.bankStatementId(bankStatementId)
+				.bankStatementLineId(lineId)
+				.counterpartBankStatementId(BankStatementId.ofRepoId(bankStatementId.getRepoId() + 1))
+				.counterpartBankStatementLineId(BankStatementLineId.ofRepoId(lineId.getRepoId() + 1))
+				.build();
+		StepDefUtil.assertThrowsWithAdMessage(() -> bankStatementBL.reconcileAsBankTransfer(request), IBankStatementBL.MSG_LineIsAlreadyReconciled);
+	}
+
 	@Then("^no C_Payment exists for C_BankStatementLine (\\S+)$")
 	public void assertNoPayment(@NonNull final String identifier)
 	{

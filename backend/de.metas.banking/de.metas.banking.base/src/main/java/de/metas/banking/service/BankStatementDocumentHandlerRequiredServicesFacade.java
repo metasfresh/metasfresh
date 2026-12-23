@@ -16,7 +16,9 @@ import de.metas.banking.BankAccountId;
 import de.metas.banking.BankStatementId;
 import de.metas.banking.BankStatementLineId;
 import de.metas.banking.BankStatementLineReferenceList;
+import de.metas.banking.api.BankAccountService;
 import de.metas.banking.api.IBPBankAccountDAO;
+import de.metas.banking.cashjournal.CashJournalLineChecks;
 import de.metas.banking.payment.IBankStatementPaymentBL;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.IMsgBL;
@@ -53,6 +55,7 @@ class BankStatementDocumentHandlerRequiredServicesFacade
 {
 	private final IBankStatementPaymentBL bankStatmentPaymentBL;
 	private final IBankStatementBL bankStatementBL;
+	private final BankAccountService bankAccountService;
 
 	private final IBankStatementDAO bankStatementDAO = Services.get(IBankStatementDAO.class);
 	private final IBPBankAccountDAO bpBankAccountDAO = Services.get(IBPBankAccountDAO.class);
@@ -62,10 +65,29 @@ class BankStatementDocumentHandlerRequiredServicesFacade
 
 	public BankStatementDocumentHandlerRequiredServicesFacade(
 			@NonNull final IBankStatementPaymentBL bankStatmentPaymentBL,
-			@NonNull final IBankStatementBL bankStatementBL)
+			@NonNull final IBankStatementBL bankStatementBL,
+			@NonNull final BankAccountService bankAccountService)
 	{
 		this.bankStatmentPaymentBL = bankStatmentPaymentBL;
 		this.bankStatementBL = bankStatementBL;
+		this.bankAccountService = bankAccountService;
+	}
+
+	/**
+	 * @return {@code true} if the bank account is a cash bank account, i.e. its statements are cash journals (Kassenbuch)
+	 */
+	public boolean isCashBank(@NonNull final BankAccountId bankAccountId)
+	{
+		return bankAccountService.isCashBank(bankAccountId);
+	}
+
+	/**
+	 * Refuses the line of a cash journal whose tax no longer fits its direction; see {@link CashJournalLineChecks#assertTaxFitsOnComplete}.
+	 * Caller contract: only call it for lines of a cash journal, see {@link #isCashBank(BankAccountId)}.
+	 */
+	public void assertCashJournalLineTaxFitsOnComplete(@NonNull final I_C_BankStatementLine line)
+	{
+		CashJournalLineChecks.newInstance().assertTaxFitsOnComplete(line);
 	}
 
 	public BankAccount getBankAccountById(@NonNull final BankAccountId bankAccountId)

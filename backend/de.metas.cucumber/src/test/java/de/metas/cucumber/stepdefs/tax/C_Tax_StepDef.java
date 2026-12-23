@@ -419,6 +419,8 @@ public class C_Tax_StepDef
 				.ifPresent(taxRecord::setIsDocumentLevel);
 		row.getAsOptionalBigDecimal(I_C_Tax.COLUMNNAME_Rate)
 				.ifPresent(taxRecord::setRate);
+		row.getAsOptionalString(I_C_Tax.COLUMNNAME_SOPOType)
+				.ifPresent(taxRecord::setSOPOType);
 
 		InterfaceWrapperHelper.saveRecord(taxRecord);
 

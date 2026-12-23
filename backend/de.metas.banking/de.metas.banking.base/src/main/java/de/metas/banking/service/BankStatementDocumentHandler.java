@@ -179,12 +179,18 @@ public class BankStatementDocumentHandler implements DocumentHandler
 		{
 			throw AdempiereException.noLines();
 		}
+		final boolean isCashBank = services.isCashBank(BankAccountId.ofRepoId(bankStatement.getC_BP_BankAccount_ID()));
 		// Lines
 		BigDecimal total = BigDecimal.ZERO;
 		Timestamp minDate = bankStatement.getStatementDate();
 		Timestamp maxDate = minDate;
 		for (final I_C_BankStatementLine line : lines)
 		{
+			if (isCashBank)
+			{
+				services.assertCashJournalLineTaxFitsOnComplete(line);
+			}
+
 			total = total.add(line.getStmtAmt());
 			if (line.getDateAcct().before(minDate))
 			{
@@ -250,6 +256,16 @@ public class BankStatementDocumentHandler implements DocumentHandler
 		//
 		// Reconcile payments
 		services.markReconciled(extractPaymentReconcileRequests(lines));
+
+		// Account (Konto) lines of a cash journal have no payment to reconcile, they are reconciled by completing
+		for (final I_C_BankStatementLine line : lines)
+		{
+			if (line.getC_ValidCombination_ID() > 0)
+			{
+				line.setIsReconciled(true);
+				services.save(line);
+			}
+		}
 
 		//
 		bankStatement.setProcessed(true);

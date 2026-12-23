@@ -120,7 +120,8 @@ public class BankStatementDocumentHandlerTest
 
 		final BankStatementDocumentHandlerRequiredServicesFacade servicesFacade = new BankStatementDocumentHandlerRequiredServicesFacade(
 				bankStatementPaymentBL,
-				bankStatementBL);
+				bankStatementBL,
+				bankAccountService);
 		handler = new BankStatementDocumentHandler(servicesFacade);
 
 		final IModelInterceptorRegistry modelInterceptorRegistry = Services.get(IModelInterceptorRegistry.class);
