@@ -57,10 +57,12 @@ public class CTUploadOutcome
 
 	private static final int ENVELOPE_VERSION = 1;
 	private static final String REASON_IMPORT_FAILED = "Import failed";
+	private static final String REASON_TRANSPORT = "No connection to Connect-Transport, or the upload was not completed";
 	private static final ObjectMapper objectMapper = new ObjectMapper();
 
 	@NonNull Kind kind;
 	@Nullable Integer httpCode;
+	/** what Connect-Transport answered; for an upload without any answer a readable text; {@code null} for a message that is no envelope */
 	@Nullable String reason;
 	@NonNull @Builder.Default ImmutableList<FailedStep> failedSteps = ImmutableList.of();
 	/** Partly imported without a failing step found in {@code result} (unexpected structure): an excerpt of {@code result} to tell the dispatcher something */
@@ -82,7 +84,7 @@ public class CTUploadOutcome
 			case "HTTP":
 				return parseHttp(envelope.path("httpCode").asInt(0), envelope.path("body").asText(""));
 			default:
-				return builder().kind(Kind.TRANSPORT).build();
+				return builder().kind(Kind.TRANSPORT).reason(REASON_TRANSPORT).build();
 		}
 	}
 

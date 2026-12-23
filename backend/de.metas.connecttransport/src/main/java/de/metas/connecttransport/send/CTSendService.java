@@ -454,7 +454,8 @@ public class CTSendService
 				// transport error, or a plain message (SFTP, file building): failed, retried
 				markFile(sendOfFile, FileResult.builder()
 						.status(CTSendStatus.ERROR)
-						.errorMsg(errorMessage)
+						// the envelope of an upload without any response has a readable reason; a plain message is kept as it is
+						.errorMsg(CoalesceUtil.coalesceNotNull(outcome.getReason(), errorMessage))
 						.notice(marked -> notifier.notifyUploadFailed(marked.get(0)))
 						.build());
 		}
