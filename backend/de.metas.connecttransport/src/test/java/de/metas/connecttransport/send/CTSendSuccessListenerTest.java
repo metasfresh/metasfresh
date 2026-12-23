@@ -59,7 +59,7 @@ public class CTSendSuccessListenerTest
 		Mockito.verify(notifier, Mockito.times(1)).notifyFinalImported(Mockito.any());
 	}
 
-	/** The final send went through: a later re-upload of the run is a send of its own, so the retried rejections noticed so far are forgotten (AC36 "once per send") */
+	/** The final send went through: a later re-upload of the run is a send of its own, so the retried rejections noticed so far are forgotten (a rejection is noticed once per send) */
 	@Test
 	public void finalImported_forgetsTheRetriedRejectionsOfTheFinalSend()
 	{

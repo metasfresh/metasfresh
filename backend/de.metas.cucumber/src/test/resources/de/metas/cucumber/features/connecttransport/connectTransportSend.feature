@@ -1152,7 +1152,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | CT_Send_ID | CT_SendStatus | ErrorMsg                |
       | finalN     | E             | SFTP connection refused |
       | finalT     | E             | SFTP connection refused |
-    # one notice per run of the file (AC39): the final send of each run failed and is retried
+    # one notice per run of the file: the final send of each run failed and is retried
     And CT: 2 notifications contain "failed: SFTP connection refused"
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
@@ -1236,7 +1236,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | CT_Send_ID | CT_SendStatus |
       | finalN     | U             |
       | finalT     | U             |
-    # one notice per run of the file (AC39): the final send of each run is result unknown
+    # one notice per run of the file: the final send of each run is result unknown
     And CT: 2 notifications contain "result unknown"
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
@@ -1272,7 +1272,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | CT_Send_ID | CT_SendStatus |
       | finalN     | R             |
       | finalT     | R             |
-    # one notice per run of the file (AC39): the final send of each run is rejected
+    # one notice per run of the file: the final send of each run is rejected
     And CT: 2 notifications contain "HTTP 400: Invalid token"
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsDeliveryDataLocked |

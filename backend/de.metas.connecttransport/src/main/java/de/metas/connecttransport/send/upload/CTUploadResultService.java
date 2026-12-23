@@ -54,7 +54,7 @@ public class CTUploadResultService
 {
 	/**
 	 * How long an upload is awaited when no upload endpoint is configured. A {@code FormToken} endpoint always has a read timeout: its own, else
-	 * {@code ExternalSystemEndpoint.DEFAULT_FORM_TOKEN_READ_TIMEOUT} (900 s, AC12), which the client also waits. This window only bounds the wait
+	 * {@code ExternalSystemEndpoint.DEFAULT_FORM_TOKEN_READ_TIMEOUT} (900 s), which the client also waits. This window only bounds the wait
 	 * when neither an answer nor a failure arrives (e.g. the integration service is down).
 	 */
 	public static final Duration DEFAULT_UPLOAD_RESPONSE_TIMEOUT = Duration.ofSeconds(900);
@@ -179,7 +179,7 @@ public class CTUploadResultService
 		return send.isCT_Final() && hadStops(send);
 	}
 
-	/** A final send that was imported is reported for each run (AC39); a final send of the file without stops had nothing imported, so it is not named */
+	/** A final send that was imported is reported for each run of the file; a final send of the file without stops had nothing imported, so it is not named */
 	private void notifyFinalImportedPerRun(@NonNull final List<I_CT_Send> markedSends)
 	{
 		markedSends.stream()
@@ -343,7 +343,7 @@ public class CTUploadResultService
 		return status.isPending() || (isLateAnswer && status.isResultUnknown());
 	}
 
-	/** A late answer has a notice of its own (once per run of the file, AC39); the other marked sends get the regular one */
+	/** A late answer has a notice of its own (once per run of the file); the other marked sends get the regular one */
 	private void noticeOfMarkedSends(
 			@NonNull final List<I_CT_Send> markedSends,
 			@NonNull final Set<CTSendId> lateSendIds,
@@ -372,7 +372,7 @@ public class CTUploadResultService
 		}
 		else
 		{
-			// imported / partly imported: only a run with stops in the file had anything imported (AC39: each such run is named)
+			// imported / partly imported: only a run with stops in the file had anything imported, and each such run is named
 			forEachNamedRunOfFile(late, CTUploadResultService::hadStops, send -> notifier.notifyUploadLateAnswer(send, lateAnswer, result.getLateAnswerDetail()));
 		}
 	}
@@ -386,7 +386,7 @@ public class CTUploadResultService
 	/**
 	 * Marks every send of the upload file of the given send as succeeded, see {@link #markSend}; one after the other, in send order. A send
 	 * that cannot be marked (it stays pending) does not stop the others of the file; the first such failure is rethrown afterwards. A final send
-	 * that was imported notifies the dispatcher once per run (AC39).
+	 * that was imported notifies the dispatcher once per run.
 	 */
 	public void markFileSuccess(@NonNull final I_CT_Send sendOfFile)
 	{

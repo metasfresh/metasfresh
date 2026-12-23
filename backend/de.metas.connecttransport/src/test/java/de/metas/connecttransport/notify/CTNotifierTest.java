@@ -209,7 +209,7 @@ public class CTNotifierTest
 	}
 
 	/**
-	 * AC36 (3): a rejection that is retried (5xx, 408, 429) is noticed once per send. A final send is retried in each retry slot until the deadline,
+	 * A rejection that is retried (5xx, 408, 429) is noticed once per send. A final send is retried in each retry slot until the deadline,
 	 * each time with a new {@code CT_Send}: those retries are one send, so the dispatcher hears of it once per HTTP status, however long it
 	 * persists (the answer body, e.g. an error page with a request id, does not matter); an AD_Issue every time.
 	 */
@@ -240,8 +240,8 @@ public class CTNotifierTest
 	}
 
 	/**
-	 * AC36 (3) "once per send": an hourly send rejected in the morning does not silence the final send of the same run rejected with the same status
-	 * in the afternoon (Logics L16: the dispatcher needs a clear signal for the final transmission); each hourly send is a send of its own.
+	 * Once per send: an hourly send rejected in the morning does not silence the final send of the same run rejected with the same status
+	 * in the afternoon (the dispatcher needs a clear signal for the final transmission); each hourly send is a send of its own.
 	 */
 	@Test
 	public void notifyUploadRejectedRetried_hourlySendsAndTheFinalSendOfARun_areNoticedEach()

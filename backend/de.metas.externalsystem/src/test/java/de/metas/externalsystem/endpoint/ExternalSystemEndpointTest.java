@@ -228,7 +228,7 @@ class ExternalSystemEndpointTest
 		assertThat(endpoint.toJson().getFormTokenReadTimeoutSec()).isEqualTo(900);
 	}
 
-	/** AC12 (client timeout 900 s): a FormToken endpoint without a read timeout of its own waits 900 s, not the HTTP client's default */
+	/** Client timeout 900 s: a FormToken endpoint without a read timeout of its own waits 900 s, not the HTTP client's default */
 	@Test
 	void getById_formTokenEndpointWithoutReadTimeout_waits900Seconds()
 	{

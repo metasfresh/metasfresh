@@ -1338,7 +1338,7 @@ public class CTSendServiceTest
 		assertThat(sends).extracting(I_CT_Send::getCT_SendStatus).containsOnly(X_CT_Send.CT_SENDSTATUS_E);
 		assertThat(sends).extracting(I_CT_Send::getErrorMsg).containsOnly("script failed");
 		assertThat(sends).extracting(I_CT_Send::getAD_PInstance_ID).containsOnly(555);
-		// AC39: each notice names the run(s) of the file: one notice per run, each naming its own send
+		// each notice names the run(s) of the file: one notice per run, each naming its own send
 		Mockito.verify(notifier, Mockito.times(2)).notifyUploadFailed(Mockito.any());
 		Mockito.verify(notifier).notifyUploadFailed(Mockito.argThat(send -> send.getCT_Send_ID() == sends.get(0).getCT_Send_ID()));
 		Mockito.verify(notifier).notifyUploadFailed(Mockito.argThat(send -> send.getCT_Send_ID() == sends.get(1).getCT_Send_ID()));
@@ -1420,7 +1420,7 @@ public class CTSendServiceTest
 		Mockito.verify(notifier, Mockito.never()).forgetRetriedRejectionsOfFinalSend(Mockito.any());
 	}
 
-	/** AC39: a file with the final sends of two runs, both with stops, was imported: the "final send imported" notice names each run */
+	/** A file with the final sends of two runs, both with stops, was imported: the "final send imported" notice names each run */
 	@Test
 	public void successOfAFileWithTwoFinalRuns_theImportedNoticeNamesEachRun()
 	{
@@ -1436,7 +1436,7 @@ public class CTSendServiceTest
 		sendsInIdOrder().forEach(send -> Mockito.verify(notifier).notifyFinalImported(Mockito.argThat(noticed -> noticed.getCT_Send_ID() == send.getCT_Send_ID())));
 	}
 
-	/** AC39: the late "imported" answer of a file with two runs, both with stops, names each run */
+	/** The late "imported" answer of a file with two runs, both with stops, names each run */
 	@Test
 	public void lateSuccessOfAFileWithTwoRuns_theLateAnswerNoticeNamesEachRun()
 	{
@@ -1510,13 +1510,13 @@ public class CTSendServiceTest
 
 		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().list(I_CT_Send.class))
 				.extracting(I_CT_Send::getCT_SendStatus).containsOnly(X_CT_Send.CT_SENDSTATUS_E);
-		// AC39: one notice per run of the file, each naming its own send
+		// one notice per run of the file, each naming its own send
 		Mockito.verify(notifier, Mockito.times(2)).notifyUploadFailed(Mockito.any());
 		sendsInIdOrder().forEach(send -> Mockito.verify(notifier).notifyUploadFailed(Mockito.argThat(noticed -> noticed.getCT_Send_ID() == send.getCT_Send_ID())));
 	}
 
 	/**
-	 * AC39: one file carries the runs of both tour types (AC12); each outcome notice names the run(s) of the file. The rejected, retried, partly
+	 * One file carries the runs of both tour types; each outcome notice names the run(s) of the file. The rejected, retried, partly
 	 * imported and result-unknown notices are one per run, each naming its own send.
 	 */
 	@ParameterizedTest
