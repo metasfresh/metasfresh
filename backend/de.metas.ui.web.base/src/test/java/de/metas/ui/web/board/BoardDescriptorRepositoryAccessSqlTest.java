@@ -9,6 +9,7 @@ import de.metas.security.RoleId;
 import de.metas.security.UserRolePermissionsKey;
 import de.metas.security.impl.AccessSqlStringExpression;
 import de.metas.security.permissions.Access;
+import de.metas.ui.web.exceptions.EntityNotFoundException;
 import de.metas.ui.web.view.descriptor.SqlAndParams;
 import de.metas.ui.web.window.datatypes.WindowId;
 import de.metas.ui.web.window.descriptor.LookupDescriptorProvider;
@@ -147,6 +148,17 @@ class BoardDescriptorRepositoryAccessSqlTest
 			// the order in which the cards of a lane are kept; without it the database is free to answer in any order
 			assertThat(sql).containsPattern(Pattern.compile("ORDER BY a\\.SeqNo, a\\.WEBUI_Board_RecordAssignment_ID\\s*$"));
 		}
+	}
+
+	@Test
+	void getCard_queryDoesNotReturnTheRecord_isNotFound()
+	{
+		final BoardDescriptorRepository repo = newRepositoryWithoutDatabase();
+		cardsFound = ImmutableList.of(); // as for a card that is not on the board, or whose record is deactivated
+
+		assertThatThrownBy(() -> repo.getCard(BOARD_ID, CARD_ID, PERMISSIONS_KEY))
+				.isInstanceOf(EntityNotFoundException.class) // answered with 404
+				.hasMessageContaining(String.valueOf(CARD_ID));
 	}
 
 	@Test

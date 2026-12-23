@@ -357,12 +357,20 @@ public class BoardDescriptorRepository
 		return retrieveCards(boardId, onlyCardIds, permissionsKey);
 	}
 
+	/** @throws EntityNotFoundException if the board has no such card for the given role */
 	public BoardCard getCard(final int boardId, final int cardId, @NonNull final UserRolePermissionsKey permissionsKey)
 	{
 		Preconditions.checkArgument(cardId >= 0, "cardId >= 0"); // zero is OK because we might have recordId=0
 		final Set<Integer> onlyCardIds = ImmutableSet.of(cardId);
 
-		return CollectionUtils.singleElement(retrieveCards(boardId, onlyCardIds, permissionsKey));
+		final List<BoardCard> cards = retrieveCards(boardId, onlyCardIds, permissionsKey);
+		if (cards.isEmpty())
+		{
+			// not on this board, or its record is not returned by the card query (e.g. deactivated)
+			throw new EntityNotFoundException("No card found for ID=" + cardId)
+					.setParameter("boardId", boardId);
+		}
+		return CollectionUtils.singleElement(cards);
 	}
 
 	public List<BoardCard> getCards(final int boardId, final Collection<Integer> cardIds, @NonNull final UserRolePermissionsKey permissionsKey)

@@ -10,6 +10,7 @@ import de.metas.security.UserRolePermissionsKey;
 import de.metas.security.permissions.ElementPermission;
 import de.metas.security.permissions.ElementResource;
 import de.metas.ui.web.config.WebuiExceptionHandler;
+import de.metas.ui.web.exceptions.EntityNotFoundException;
 import de.metas.ui.web.login.exceptions.NotLoggedInException;
 import de.metas.ui.web.session.UserSession;
 import de.metas.ui.web.view.IViewsRepository;
@@ -52,6 +53,7 @@ import org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolv
 import javax.servlet.ServletException;
 import java.lang.reflect.Method;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
@@ -140,8 +142,8 @@ class BoardRestControllerAccessMockMvcTest
 	private DocumentCollection documentCollection;
 	private MockMvc mockMvc;
 
-	/** If set, the (mocked) repository fails to add a card, as it does for a record that cannot be put on the board. */
-	private RuntimeException addCardFailure;
+	/** The (mocked) repository methods that fail, by name, each with its failure. */
+	private final Map<String, RuntimeException> repositoryFailures = new HashMap<>();
 
 	@BeforeEach
 	void beforeEach()
@@ -218,9 +220,10 @@ class BoardRestControllerAccessMockMvcTest
 
 		return mock(BoardDescriptorRepository.class, invocation -> {
 			final Method method = invocation.getMethod();
-			if (addCardFailure != null && "addCardForDocumentId".equals(method.getName()))
+			final RuntimeException failure = repositoryFailures.get(method.getName());
+			if (failure != null)
 			{
-				throw addCardFailure;
+				throw failure;
 			}
 
 			final Class<?> returnType = method.getReturnType();
@@ -366,9 +369,19 @@ class BoardRestControllerAccessMockMvcTest
 	@Test
 	void addCard_repositoryRefuses_isAnError()
 	{
-		addCardFailure = new IllegalStateException("record cannot be put on the board");
+		final RuntimeException addCardFailure = new IllegalStateException("record cannot be put on the board");
+		repositoryFailures.put("addCardForDocumentId", addCardFailure);
 
 		assertThat(outcomeOf(boardRequests(VIEW_ID_OfBoardWindow).get(ADD_CARD))).isSameAs(addCardFailure);
+	}
+
+	@Test
+	void cardIsNotOnTheBoard_isNotFound()
+	{
+		// what the repository answers when its query does not return the card
+		repositoryFailures.put("getCard", new EntityNotFoundException("No card found"));
+
+		assertThat(outcomeOf(boardRequests(VIEW_ID_OfBoardWindow).get(GET_CARD))).isEqualTo(404);
 	}
 
 	@Test
