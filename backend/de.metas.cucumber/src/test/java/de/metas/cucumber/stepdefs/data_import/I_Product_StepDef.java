@@ -1,5 +1,6 @@
 package de.metas.cucumber.stepdefs.data_import;
 
+import de.metas.bpartner.BPartnerId;
 import de.metas.cucumber.stepdefs.DataTableRow;
 import de.metas.cucumber.stepdefs.DataTableRows;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
@@ -410,6 +411,7 @@ public class I_Product_StepDef
 	 * <b>NotExpected_M_Product_Identifier</b> — (optional) assert the product differs from the M_Product stored under this identifier<br>
 	 * <b>AD_Org_ID</b> — (optional) identifier of a previously created AD_Org; assert the product belongs to it<br>
 	 * <b>M_Product_Category_ID</b> — (optional) identifier of a previously created M_Product_Category; assert the product has it<br>
+	 * <b>Manufacturer_ID</b> — (optional) identifier of a previously created C_BPartner; assert it is the product's manufacturer; {@code -} asserts that the product has none<br>
 	 * <b>M_Product_Identifier</b> — (optional) store resulting M_Product for later reference<br>
 	 */
 	@Then("validate M_Product for I_Product:")
@@ -477,6 +479,11 @@ public class I_Product_StepDef
 				assertThat(product.getM_Product_Category_ID())
 						.as("M_Product.M_Product_Category_ID for I_Product[%s]", iProductIdentifier)
 						.isEqualTo(categoryIdentifier.lookupNotNullIn(productCategoryTable).getM_Product_Category_ID()));
+
+		row.getAsOptionalIdentifier(I_M_Product.COLUMNNAME_Manufacturer_ID).ifPresent(manufacturerIdentifier ->
+				assertThat(BPartnerId.ofRepoIdOrNull(product.getManufacturer_ID()))
+						.as("M_Product.Manufacturer_ID for I_Product[%s]", iProductIdentifier)
+						.isEqualTo(manufacturerIdentifier.lookupIdIn(bpartnerTable)));
 
 		// Optionally store the M_Product for later reference
 		row.getAsOptionalIdentifier("M_Product_Identifier").ifPresent(productIdentifier ->

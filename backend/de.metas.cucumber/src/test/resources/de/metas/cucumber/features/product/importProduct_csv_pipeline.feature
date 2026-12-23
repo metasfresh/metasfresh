@@ -132,3 +132,48 @@ Feature: Product Import via full CSV pipeline
       | iProd_1              | csvProd001 | Widget Alpha        | Y         | I           | Y        |
       | iProd_2              | csvProd002 | Consulting Service  | N         | S           | Y        |
       | iProd_3              | csvProd003 | Basic Item          | Y         | I           | Y        |
+
+  # The manufacturer is the partner whose company name is the beginning of the manufacturer name, in any upper/lower case.
+  # If several partners match, the one with the shortest company name is taken.
+  @from:cucumber
+  Scenario: CSV import finds the manufacturer by the beginning of its name
+    Given no product with value 'mfrProd001' exists
+    And no product with value 'mfrProd002' exists
+    And no product with value 'mfrProd003' exists
+    And no product with value 'mfrProd004' exists
+    And no product with value 'mfrProd005' exists
+    And metasfresh contains C_BPartners without locations:
+      | Identifier     | Value             | CompanyName         |
+      | bp_single      | mfrPartner_single | Mfrtest Solo        |
+      | bp_group_north | mfrPartner_north  | Mfrtest Group North |
+      | bp_group       | mfrPartner_group  | Mfrtest Group       |
+    And AD_ImpFormat "ManufacturerCSV" for table "I_Product" with columns:
+      | ColumnName            | DataType |
+      | Value                 | S        |
+      | Name                  | S        |
+      | ProductCategory_Value | S        |
+      | X12DE355              | S        |
+      | ProductManufacturer   | S        |
+    And C_DataImport config "ManufacturerCSV" using AD_ImpFormat "ManufacturerCSV"
+    When the following CSV is imported via data import config "ManufacturerCSV":
+      """
+      mfrProd001,Manufacturer lower case,Standard,PCE,mfrtest solo ltd
+      mfrProd002,Manufacturer upper case,Standard,PCE,MFRTEST SOLO LTD
+      mfrProd003,Manufacturer two partners,Standard,PCE,Mfrtest Group North Ltd
+      mfrProd004,Manufacturer name inside,Standard,PCE,The Mfrtest Solo Ltd
+      mfrProd005,Manufacturer missing,Standard,PCE,
+      """
+    Then load imported I_Product records by Value:
+      | Identifier | Value      |
+      | iProd_1    | mfrProd001 |
+      | iProd_2    | mfrProd002 |
+      | iProd_3    | mfrProd003 |
+      | iProd_4    | mfrProd004 |
+      | iProd_5    | mfrProd005 |
+    And validate M_Product for I_Product:
+      | I_Product_Identifier | Value      | Manufacturer_ID |
+      | iProd_1              | mfrProd001 | bp_single       |
+      | iProd_2              | mfrProd002 | bp_single       |
+      | iProd_3              | mfrProd003 | bp_group        |
+      | iProd_4              | mfrProd004 | -               |
+      | iProd_5              | mfrProd005 | -               |

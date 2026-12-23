@@ -174,15 +174,26 @@ public class MProductImportTableSqlUpdater
 
 	private void dbUpdateManufacturers(@NonNull final ImportRecordsSelection selection)
 	{
-		final StringBuilder sql = new StringBuilder("UPDATE ")
-				.append(targetTableName).append(" i ")
-				.append(" SET Manufacturer_ID=(SELECT C_BPartner_ID FROM C_BPartner p")
-				// we can't allow any prefix, because that doesn't perform with larger numbers of bpartners.  
-				.append(" WHERE i.ProductManufacturer ilike p.companyname||'%' AND i.AD_Client_ID=p.AD_Client_ID ORDER BY LENGTH(companyname) LIMIT 1) ")
-				.append("WHERE Manufacturer_ID IS NULL AND i.ProductManufacturer IS NOT NULL")
-				.append(" AND " + COLUMNNAME_I_IsImported + "<>'Y'")
-				.append(selection.toSqlWhereClause("i"));
-		DB.executeUpdateAndThrowExceptionOnFail(sql.toString(), ITrx.TRXNAME_ThreadInherited);
+		final String sqlWhereRowsToUpdate = "i.Manufacturer_ID IS NULL AND i.ProductManufacturer IS NOT NULL"
+				+ " AND i." + COLUMNNAME_I_IsImported + "<>'Y'"
+				+ selection.toSqlWhereClause("i");
+
+		// Each distinct manufacturer name is looked up only once.
+		// MATERIALIZED is needed because otherwise the planner moves the lookup back into every import row.
+		final String sql = "WITH names AS MATERIALIZED ("
+				+ "SELECT DISTINCT i.ProductManufacturer, i.AD_Client_ID FROM " + targetTableName + " i WHERE " + sqlWhereRowsToUpdate
+				+ "), manufacturers AS MATERIALIZED ("
+				+ "SELECT n.ProductManufacturer, n.AD_Client_ID, (SELECT p.C_BPartner_ID FROM C_BPartner p"
+				// we can't allow any prefix, because that doesn't perform with larger numbers of bpartners.
+				+ " WHERE n.ProductManufacturer ilike p.companyname||'%' AND n.AD_Client_ID=p.AD_Client_ID"
+				+ " ORDER BY LENGTH(p.companyname), p.C_BPartner_ID LIMIT 1) AS C_BPartner_ID"
+				+ " FROM names n)"
+				+ " UPDATE " + targetTableName + " i SET Manufacturer_ID=m.C_BPartner_ID"
+				+ " FROM manufacturers m"
+				+ " WHERE i.ProductManufacturer=m.ProductManufacturer AND i.AD_Client_ID=m.AD_Client_ID"
+				+ " AND m.C_BPartner_ID IS NOT NULL"
+				+ " AND " + sqlWhereRowsToUpdate;
+		DB.executeUpdateAndThrowExceptionOnFail(sql, ITrx.TRXNAME_ThreadInherited);
 	}
 
 	private void dbUpdateManufacturersIFA(@NonNull final ImportRecordsSelection selection)
