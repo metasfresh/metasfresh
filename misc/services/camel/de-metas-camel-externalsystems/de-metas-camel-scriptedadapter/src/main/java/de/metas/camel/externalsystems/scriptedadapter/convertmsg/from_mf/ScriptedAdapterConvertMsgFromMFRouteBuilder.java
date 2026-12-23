@@ -852,14 +852,19 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 		return FilenamePatternResolver.resolve(pattern, variables);
 	}
 
+	/** @return {@code true} if a {@code FormToken} upload was in flight; it is not in flight anymore afterwards */
+	private static boolean takeFormTokenUploadInFlight(@NonNull final Exchange exchange)
+	{
+		return Boolean.TRUE.equals(exchange.removeProperty(EXCHANGE_PROPERTY_FORM_TOKEN_UPLOAD_IN_FLIGHT));
+	}
+
 	/** Called right after the upload's HTTP call: a response that is not 2xx becomes the {@code HTTP} outcome envelope. */
 	private void raiseFormTokenUploadFailureIfAny(@NonNull final Exchange exchange)
 	{
-		if (!Boolean.TRUE.equals(exchange.getProperty(EXCHANGE_PROPERTY_FORM_TOKEN_UPLOAD_IN_FLIGHT, Boolean.class)))
+		if (!takeFormTokenUploadInFlight(exchange))
 		{
 			return;
 		}
-		exchange.removeProperty(EXCHANGE_PROPERTY_FORM_TOKEN_UPLOAD_IN_FLIGHT);
 
 		final Integer responseCode = exchange.getIn().getHeader(Exchange.HTTP_RESPONSE_CODE, Integer.class);
 		if (responseCode != null && responseCode >= 200 && responseCode < 300)
@@ -878,11 +883,10 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 	 */
 	private void wrapFormTokenUploadFailure(@NonNull final Exchange exchange)
 	{
-		if (!Boolean.TRUE.equals(exchange.getProperty(EXCHANGE_PROPERTY_FORM_TOKEN_UPLOAD_IN_FLIGHT, Boolean.class)))
+		if (!takeFormTokenUploadInFlight(exchange))
 		{
 			return;
 		}
-		exchange.removeProperty(EXCHANGE_PROPERTY_FORM_TOKEN_UPLOAD_IN_FLIGHT);
 
 		final Exception caught = exchange.getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class);
 		final boolean isTimeout = caught != null && isReadTimeout(caught);
