@@ -1,6 +1,5 @@
 package de.metas.connecttransport.notify;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.model.I_CT_Send;
@@ -10,6 +9,7 @@ import de.metas.connecttransport.send.CTRun;
 import de.metas.connecttransport.send.CTTourInstanceRepository;
 import de.metas.connecttransport.send.CTTourType;
 import de.metas.connecttransport.send.CTUploadOutcome;
+import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.i18n.AdMessageKey;
 import de.metas.notification.INotificationBL;
 import de.metas.notification.UserNotificationRequest;
@@ -184,10 +184,15 @@ public class CTNotifierTest
 		return send;
 	}
 
+	private static HttpUploadFailure httpAnswer(final int httpCode, final String body)
+	{
+		return HttpUploadFailure.builder().kind(HttpUploadFailure.Kind.HTTP_STATUS).httpStatus(httpCode).responseBody(body).build();
+	}
+
 	@Test
 	public void notifyUploadRejected()
 	{
-		notifier.notifyUploadRejected(sendWithDocumentNo("CT-1002"), CTUploadOutcome.parse("{\"ctUpload\":1,\"kind\":\"HTTP\",\"httpCode\":400,\"body\":\"{\\\"reason\\\":\\\"Invalid token\\\"}\"}"));
+		notifier.notifyUploadRejected(sendWithDocumentNo("CT-1002"), CTUploadOutcome.of(httpAnswer(400, "{\"reason\":\"Invalid token\"}")));
 
 		assertOneIssueAndNotificationToEveryRoleUser("CT-1002", CTNotifier.MSG_UploadRejected, "CT-1002", "HTTP 400: Invalid token");
 	}
@@ -196,7 +201,7 @@ public class CTNotifierTest
 	public void notifyUploadPartlyImported_namesTheFailingStops()
 	{
 		final String body = "{\"result\":[{\"order_key\":\"A_K1\",\"returncode\":1302,\"error\":\"Unknown\"}],\"reason\":\"Import failed\"}";
-		final CTUploadOutcome outcome = CTUploadOutcome.parse("{\"ctUpload\":1,\"kind\":\"HTTP\",\"httpCode\":500,\"body\":" + new ObjectMapper().valueToTree(body) + "}");
+		final CTUploadOutcome outcome = CTUploadOutcome.of(httpAnswer(500, body));
 
 		notifier.notifyUploadPartlyImported(sendWithDocumentNo("CT-1003"), outcome);
 
@@ -212,7 +217,7 @@ public class CTNotifierTest
 		{
 			body.append("0123456789");
 		}
-		final CTUploadOutcome outcome = CTUploadOutcome.parse("{\"ctUpload\":1,\"kind\":\"HTTP\",\"httpCode\":502,\"body\":\"" + body + "\"}");
+		final CTUploadOutcome outcome = CTUploadOutcome.of(httpAnswer(502, body.toString()));
 
 		notifier.notifyUploadRejected(sendWithDocumentNo("CT-1006"), outcome);
 

@@ -1,14 +1,14 @@
 package de.metas.connecttransport.send;
 
 import com.google.common.collect.ImmutableMap;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import de.metas.common.util.time.SystemTime;
 import de.metas.connecttransport.CTRunTourTestHelper;
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.model.X_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
+import de.metas.externalsystem.ExternalSystemInvocationError;
+import de.metas.externalsystem.HttpUploadFailure;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.process.PInstanceId;
 import de.metas.tourplanning.model.I_M_Tour;
@@ -30,19 +30,24 @@ public class CTSendErrorListenerTest
 	private static final LocalDate RUN_DATE = LocalDate.of(2026, 11, 23);
 	private static final CTRun RUN = CTRun.of(RUN_DATE, CTTourType.NIGHT, RUN_DATE.plusDays(1));
 
-	private static String envelope(final int httpCode, final String responseBody)
+	/** An upload answered by Connect-Transport with the given HTTP status and body, as the error callback reports it */
+	private static ExternalSystemInvocationError httpAnswer(final int httpCode, final String responseBody)
 	{
-		try
-		{
-			return new ObjectMapper().writeValueAsString(ImmutableMap.of("ctUpload", 1, "kind", "HTTP", "httpCode", httpCode, "body", responseBody));
-		}
-		catch (final JsonProcessingException e)
-		{
-			throw new RuntimeException(e);
-		}
+		return ExternalSystemInvocationError.builder()
+				.message("HTTP " + httpCode + ": " + responseBody)
+				.httpUploadFailure(HttpUploadFailure.builder().kind(HttpUploadFailure.Kind.HTTP_STATUS).httpStatus(httpCode).responseBody(responseBody).build())
+				.build();
 	}
 
-	private static final String TIMEOUT_ENVELOPE = "{\"ctUpload\":1,\"kind\":\"TIMEOUT\",\"httpCode\":null,\"body\":\"\"}";
+	private static ExternalSystemInvocationError withoutResponse(final HttpUploadFailure.Kind kind)
+	{
+		return ExternalSystemInvocationError.builder()
+				.message("The upload failed without a response")
+				.httpUploadFailure(HttpUploadFailure.builder().kind(kind).build())
+				.build();
+	}
+
+	private static final ExternalSystemInvocationError TIMEOUT = withoutResponse(HttpUploadFailure.Kind.TIMEOUT);
 	private static final String IMPORT_FAILED_BODY = "{\"result\":[{\"order_key\":\"Z_20261123-N-17-D-0-90001\",\"returncode\":1302,\"error\":\"Unknown ORDER_KEY\"},{\"tour_ref\":\"Tour 4\",\"code\":20015,\"error\":\"TOUR_NAME too long\"}],\"reason\":\"Import failed\"}";
 
 	private I_M_Tour_Instance tourInstanceOf(final I_CT_Send send)
@@ -55,8 +60,8 @@ public class CTSendErrorListenerTest
 	{
 		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_P, true);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(503, "{\"reason\":\"Service unavailable\"}"));
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(503, "{\"reason\":\"Service unavailable\"}"));
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(503, "{\"reason\":\"Service unavailable\"}"));
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(503, "{\"reason\":\"Service unavailable\"}"));
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
@@ -77,14 +82,14 @@ public class CTSendErrorListenerTest
 		final I_CT_Send retry = newSendOfRun(556, first);
 		final I_CT_Send secondRetry = newSendOfRun(557, first);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(500, "{\"reason\":\"Error: Invalid Record Length\"}"));
-		listener.onInvocationError(PInstanceId.ofRepoId(556), ExternalSystemInvocationContext.UNKNOWN, envelope(500, "{\"reason\":\"Error: Invalid Record Length\"}"));
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(500, "{\"reason\":\"Error: Invalid Record Length\"}"));
+		listener.onInvocationError(PInstanceId.ofRepoId(556), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(500, "{\"reason\":\"Error: Invalid Record Length\"}"));
 
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadRejected(Mockito.any(), Mockito.any());
 		InterfaceWrapperHelper.refresh(retry);
 		assertThat(retry.getCT_SendStatus()).as("still marked failed, and retried").isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(557), ExternalSystemInvocationContext.UNKNOWN, envelope(500, "{\"reason\":\"Another failure\"}"));
+		listener.onInvocationError(PInstanceId.ofRepoId(557), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(500, "{\"reason\":\"Another failure\"}"));
 
 		Mockito.verify(notifier, Mockito.times(2)).notifyUploadRejected(Mockito.any(), Mockito.any());
 		InterfaceWrapperHelper.refresh(secondRetry);
@@ -98,7 +103,7 @@ public class CTSendErrorListenerTest
 	{
 		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_U, true);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(500, IMPORT_FAILED_BODY));
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(500, IMPORT_FAILED_BODY));
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).as("the answer is known now: sent, partly imported").isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
@@ -113,7 +118,7 @@ public class CTSendErrorListenerTest
 	{
 		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_U, true);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(400, "{\"reason\":\"Invalid token\"}"));
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(400, "{\"reason\":\"Invalid token\"}"));
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_R);
@@ -125,7 +130,7 @@ public class CTSendErrorListenerTest
 	{
 		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_U, false);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(400, "{\"reason\":\"Invalid token\"}"));
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(400, "{\"reason\":\"Invalid token\"}"));
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_R);
@@ -146,7 +151,7 @@ public class CTSendErrorListenerTest
 
 		assertThat(hourly.getCT_Send_ID()).as("precondition: the hourly send is the first send of the file").isLessThan(finalSend.getCT_Send_ID());
 
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(400, "{\"reason\":\"Invalid token\"}"));
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(400, "{\"reason\":\"Invalid token\"}"));
 
 		final ArgumentCaptor<I_CT_Send> noticed = ArgumentCaptor.forClass(I_CT_Send.class);
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadLateAnswer(noticed.capture(), Mockito.eq(CTLateAnswer.REJECTED_RUN_LOCKED), Mockito.eq("HTTP 400: Invalid token"));
@@ -158,8 +163,8 @@ public class CTSendErrorListenerTest
 	{
 		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_U, true);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, TIMEOUT_ENVELOPE);
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, "connection reset");
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, TIMEOUT);
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, ExternalSystemInvocationError.ofMessage("connection reset"));
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_U);
@@ -171,7 +176,7 @@ public class CTSendErrorListenerTest
 	{
 		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_P, true);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(400, "{\"reason\":\"Invalid token\"}"));
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(400, "{\"reason\":\"Invalid token\"}"));
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).as("rejected for good").isEqualTo(X_CT_Send.CT_SENDSTATUS_R);
@@ -187,7 +192,7 @@ public class CTSendErrorListenerTest
 	{
 		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_P, true);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(500, IMPORT_FAILED_BODY));
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(500, IMPORT_FAILED_BODY));
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).as("counts as sent").isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
@@ -206,7 +211,7 @@ public class CTSendErrorListenerTest
 	{
 		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_P, true);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, TIMEOUT_ENVELOPE);
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, TIMEOUT);
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_U);
@@ -228,8 +233,8 @@ public class CTSendErrorListenerTest
 		finallySentRun.setCT_FinalSentAt(SystemTime.asTimestamp());
 		InterfaceWrapperHelper.saveRecord(finallySentRun);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, envelope(500, IMPORT_FAILED_BODY));
-		listener.onInvocationError(PInstanceId.ofRepoId(556), ExternalSystemInvocationContext.UNKNOWN, envelope(500, IMPORT_FAILED_BODY));
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(500, IMPORT_FAILED_BODY));
+		listener.onInvocationError(PInstanceId.ofRepoId(556), ExternalSystemInvocationContext.UNKNOWN, httpAnswer(500, IMPORT_FAILED_BODY));
 
 		InterfaceWrapperHelper.refresh(sendFinalNow);
 		InterfaceWrapperHelper.refresh(reUpload);
@@ -310,7 +315,7 @@ public class CTSendErrorListenerTest
 	{
 		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_P);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, "put failed");
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, ExternalSystemInvocationError.ofMessage("put failed"));
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);
@@ -320,13 +325,13 @@ public class CTSendErrorListenerTest
 		assertThat(captor.getValue().getCT_Send_ID()).isEqualTo(send.getCT_Send_ID());
 	}
 
-	/** An upload without any response is reported as an envelope, too: the dispatcher reads a sentence, not the JSON. */
+	/** An upload without any response is reported as an upload failure, too: the dispatcher reads a sentence. */
 	@Test
 	public void transportFailureOfTheUpload_isStoredAndNoticedAsReadableText()
 	{
 		final I_CT_Send send = newSend(515, X_CT_Send.CT_SENDSTATUS_P);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(515), ExternalSystemInvocationContext.UNKNOWN, "{\"ctUpload\":1,\"kind\":\"TRANSPORT\",\"httpCode\":null,\"body\":\"\"}");
+		listener.onInvocationError(PInstanceId.ofRepoId(515), ExternalSystemInvocationContext.UNKNOWN, withoutResponse(HttpUploadFailure.Kind.TRANSPORT));
 
 		final ArgumentCaptor<I_CT_Send> captor = ArgumentCaptor.forClass(I_CT_Send.class);
 		Mockito.verify(notifier).notifyUploadFailed(captor.capture());
@@ -341,7 +346,7 @@ public class CTSendErrorListenerTest
 	{
 		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_P);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(999), ExternalSystemInvocationContext.UNKNOWN, "put failed");
+		listener.onInvocationError(PInstanceId.ofRepoId(999), ExternalSystemInvocationContext.UNKNOWN, ExternalSystemInvocationError.ofMessage("put failed"));
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_P);
@@ -353,7 +358,7 @@ public class CTSendErrorListenerTest
 	{
 		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_S);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, "late duplicate error");
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, ExternalSystemInvocationError.ofMessage("late duplicate error"));
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_S);
@@ -365,8 +370,8 @@ public class CTSendErrorListenerTest
 	{
 		final I_CT_Send send = newSend(555, X_CT_Send.CT_SENDSTATUS_P);
 
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, "first failure");
-		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, "second failure");
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, ExternalSystemInvocationError.ofMessage("first failure"));
+		listener.onInvocationError(PInstanceId.ofRepoId(555), ExternalSystemInvocationContext.UNKNOWN, ExternalSystemInvocationError.ofMessage("second failure"));
 
 		InterfaceWrapperHelper.refresh(send);
 		assertThat(send.getCT_SendStatus()).isEqualTo(X_CT_Send.CT_SENDSTATUS_E);

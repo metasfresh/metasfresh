@@ -9,6 +9,7 @@ import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.connecttransport.notify.CTNotifier;
 import de.metas.connecttransport.send.json.JsonCTStop;
 import de.metas.deliveryplanning.DeliveryPlanningId;
+import de.metas.externalsystem.ExternalSystemInvocationError;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.i18n.AdMessageKey;
 import de.metas.i18n.IMsgBL;
@@ -415,9 +416,10 @@ public class CTSendService
 	 * The notice goes out after those transactions committed. A send that cannot be marked does not stop the others of the file; the first such
 	 * failure is rethrown after the notice, the further ones are attached to it as suppressed.
 	 */
-	public void markFileError(@NonNull final I_CT_Send sendOfFile, @NonNull final String errorMessage)
+	public void markFileError(@NonNull final I_CT_Send sendOfFile, @NonNull final ExternalSystemInvocationError error)
 	{
-		final CTUploadOutcome outcome = CTUploadOutcome.parse(errorMessage);
+		final String errorMessage = error.getMessage();
+		final CTUploadOutcome outcome = CTUploadOutcome.of(error.getHttpUploadFailure().orElse(null));
 		switch (outcome.getKind())
 		{
 			case PARTLY_IMPORTED:
@@ -451,11 +453,17 @@ public class CTSendService
 				// transport error, or a plain message (SFTP, file building): failed, retried
 				markFile(sendOfFile, FileResult.builder()
 						.status(CTSendStatus.ERROR)
-						// the envelope of an upload without any response has a readable reason; a plain message is kept as it is
+						// an upload without any response has a readable reason; a plain message is kept as it is
 						.errorMsg(CoalesceUtil.coalesceNotNull(outcome.getReason(), errorMessage))
 						.notice(marked -> notifier.notifyUploadFailed(marked.get(0)))
 						.build());
 		}
+	}
+
+	/** A failure that is no upload failure (SFTP delivery, building the file): failed and retried, the message is kept as it is */
+	public void markFileError(@NonNull final I_CT_Send sendOfFile, @NonNull final String errorMessage)
+	{
+		markFileError(sendOfFile, ExternalSystemInvocationError.ofMessage(errorMessage));
 	}
 
 	private void notifyRejectedUnlessRepeated(@NonNull final I_CT_Send markedSend, @NonNull final I_CT_Send sendOfFile, @NonNull final CTUploadOutcome outcome)

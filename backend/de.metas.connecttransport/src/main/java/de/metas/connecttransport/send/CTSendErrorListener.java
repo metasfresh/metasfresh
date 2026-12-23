@@ -2,6 +2,7 @@ package de.metas.connecttransport.send;
 
 import de.metas.connecttransport.model.I_CT_Send;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
+import de.metas.externalsystem.ExternalSystemInvocationError;
 import de.metas.externalsystem.IExternalSystemInvocationErrorListener;
 import de.metas.process.PInstanceId;
 import lombok.NonNull;
@@ -34,7 +35,7 @@ public class CTSendErrorListener implements IExternalSystemInvocationErrorListen
 	public void onInvocationError(
 			@NonNull final PInstanceId pInstanceId,
 			@NonNull final ExternalSystemInvocationContext context,
-			@NonNull final String errorMessage)
+			@NonNull final ExternalSystemInvocationError error)
 	{
 		final Optional<I_CT_Send> sendOpt = sendLookup.findByPInstanceId(pInstanceId);
 		if (!sendOpt.isPresent())
@@ -43,6 +44,6 @@ public class CTSendErrorListener implements IExternalSystemInvocationErrorListen
 			return;
 		}
 
-		sendService.markFileError(sendOpt.get(), errorMessage);
+		sendService.markFileError(sendOpt.get(), error);
 	}
 }

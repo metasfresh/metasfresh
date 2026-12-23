@@ -29,6 +29,7 @@ import de.metas.deliveryplanning.MeansOfTransportationService;
 import de.metas.deliveryplanning.interceptor.M_ShipmentSchedule;
 import de.metas.document.dimension.DimensionService;
 import de.metas.externalsystem.ExternalSystemInvocationContext;
+import de.metas.externalsystem.ExternalSystemInvocationError;
 import de.metas.handlingunits.model.I_M_Picking_Job_Line;
 import de.metas.handlingunits.picking.job.repository.PickingJobRepository;
 import de.metas.inout.ShipmentScheduleId;
@@ -1402,14 +1403,14 @@ public class CTSendServiceTest
 		service.sendInOneFile(ImmutableList.of(due(MON, TUE, CTTourType.NIGHT, true), due(MON, TUE, CTTourType.DAY, true)));
 
 		new CTSendErrorListener(new CTSendLookup(new CTSendRepository()), service)
-				.onInvocationError(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN, "SFTP connection refused");
+				.onInvocationError(PInstanceId.ofRepoId(321), ExternalSystemInvocationContext.UNKNOWN, ExternalSystemInvocationError.ofMessage("SFTP connection refused"));
 
 		assertThat(Services.get(IQueryBL.class).createQueryBuilder(I_CT_Send.class).create().list(I_CT_Send.class))
 				.extracting(I_CT_Send::getCT_SendStatus).containsOnly(X_CT_Send.CT_SENDSTATUS_E);
 		Mockito.verify(notifier, Mockito.times(1)).notifyUploadFailed(Mockito.any());
 	}
 
-	// ---------------------------------------------------------------- Connect-Transport limits (spec 2.2 "Hoechstlaengen")
+	// ---------------------------------------------------------------- Connect-Transport limits
 
 	/**
 	 * CT does not truncate A_NAME / Z_NAME (200 characters): a longer name makes CT drop the stop, and as the import deletes an order before
@@ -1825,7 +1826,7 @@ public class CTSendServiceTest
 		assertThat(sendRunDates()).containsExactly(WED, THU);
 	}
 
-	// ---------------------------------------------------------------- address limit (spec 2.2: street, postcode, city and country name together, 200 characters)
+	// ---------------------------------------------------------------- address limit (street, postcode, city and country name together, 200 characters)
 
 	@Test
 	public void finalSend_aStopWhoseAddressIsLongerThan200Characters_isLeftOut_notKeyed_andNotified()

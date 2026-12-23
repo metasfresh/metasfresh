@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.metas.JsonObjectMapperHolder;
+import de.metas.common.externalsystem.error.JsonHttpUploadFailure;
 import de.metas.common.rest_api.v2.JsonError;
 import de.metas.common.rest_api.v2.JsonErrorItem;
 import de.metas.common.util.time.SystemTime;
@@ -100,9 +101,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
@@ -533,14 +532,17 @@ public class CT_Send_StepDef
 	 * }</pre>
 	 */
 	@When("^the CT upload of send \"([^\"]*)\" is reported failed with \"([^\"]*)\"$")
-	public void uploadReportedFailed(@NonNull final String sendIdentifier, @NonNull final String message) throws IOException
+	public void uploadReportedFailed(@NonNull final String sendIdentifier, @NonNull final String message)
 	{
-		final JsonError jsonError = JsonError.builder()
-				.error(JsonErrorItem.builder()
-						.message(message)
-						.errorContext(ExternalSystemInvocationContext.UNKNOWN.getCode())
-						.build())
-				.build();
+		postErrorCallback(sendIdentifier, JsonErrorItem.builder()
+				.message(message)
+				.errorContext(ExternalSystemInvocationContext.UNKNOWN.getCode())
+				.build());
+	}
+
+	private void postErrorCallback(@NonNull final String sendIdentifier, @NonNull final JsonErrorItem errorItem)
+	{
+		final JsonError jsonError = JsonError.ofSingleItem(errorItem);
 		final String payload;
 		try
 		{
@@ -561,8 +563,8 @@ public class CT_Send_StepDef
 	}
 
 	/**
-	 * Reports the upload of a send as answered by Connect-Transport with an HTTP status >= 400: posts the real error callback with the outcome
-	 * envelope the HTTPS route builds ({@code {"ctUpload":1,"kind":"HTTP","httpCode":..,"body":..}}); the doc string is the response body.
+	 * Reports the upload of a send as answered by Connect-Transport with an HTTP status >= 400: posts the real error callback with the error item
+	 * the HTTPS route builds (readable message plus the structured upload failure with status and body); the doc string is the response body.
 	 *
 	 * @cucumber.stepdef
 	 * @cucumber.example
@@ -576,19 +578,11 @@ public class CT_Send_StepDef
 	@When("^the CT upload of send \"([^\"]*)\" is answered with HTTP (\\d+) and the body:$")
 	public void uploadAnsweredWithHttpError(@NonNull final String sendIdentifier, final int httpCode, @NonNull final String responseBody)
 	{
-		final Map<String, Object> envelope = new LinkedHashMap<>();
-		envelope.put("ctUpload", 1);
-		envelope.put("kind", "HTTP");
-		envelope.put("httpCode", httpCode);
-		envelope.put("body", responseBody);
-		try
-		{
-			uploadReportedFailed(sendIdentifier, JsonObjectMapperHolder.sharedJsonObjectMapper().writeValueAsString(envelope));
-		}
-		catch (final IOException e)
-		{
-			throw AdempiereException.wrapIfNeeded(e);
-		}
+		postErrorCallback(sendIdentifier, JsonHttpUploadFailure.ofHttpStatus(httpCode, responseBody)
+				.toErrorItem()
+				.message("HTTP " + httpCode + ": " + responseBody)
+				.errorContext(ExternalSystemInvocationContext.UNKNOWN.getCode())
+				.build());
 	}
 
 	/**
