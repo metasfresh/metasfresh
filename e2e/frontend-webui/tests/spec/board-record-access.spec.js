@@ -579,11 +579,9 @@ test.describe('Record access for board cards', () => {
 
         await loginAs('default user', masterdata.login.defaultUser);
         await openBoardPage();
-        await expect(laneCards(2), 'the third lane shows both cards').toHaveCount(2);
+        await expectOrdersInLane(2, orders, ['m1', 'm2'], 'the opened board shows the cards in the order of their lane');
 
         await test.step('A second session moves the second card before the first one, then the first one back to the top', async () => {
-            // Two moves: the order in which the board lists the cards when it is opened is not defined, so only the
-            // second change is certain to differ from what the page showed before.
             await expectOk(await moveCard(secondSession, m2.id, { position: 0 }), 'moving the second card to the top');
             await expectOrdersInLane(2, orders, ['m2', 'm1'], 'the third lane shows the pushed order');
             await expectOk(await moveCard(secondSession, m1.id, { position: 0 }), 'moving the first card to the top');
