@@ -333,6 +333,8 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 							.process(this::prepareHttpRequestForSasAuth)
 						.when(header(HEADER_AUTH_TYPE).isEqualTo(JsonEndpointAuthType.Basic))
 							.process(this::prepareHttpRequestForBasicAuth)
+						.when(header(HEADER_AUTH_TYPE).isEqualTo(JsonEndpointAuthType.FormToken))
+							.throwException(new RuntimeCamelException("IsArrayFanOut cannot be combined with authentication type FormToken: one FormToken upload is one file. Clear IsArrayFanOut on the endpoint"))
 						.otherwise()
 							.throwException(new RuntimeCamelException("Unsupported authentication type"))
 					.end()

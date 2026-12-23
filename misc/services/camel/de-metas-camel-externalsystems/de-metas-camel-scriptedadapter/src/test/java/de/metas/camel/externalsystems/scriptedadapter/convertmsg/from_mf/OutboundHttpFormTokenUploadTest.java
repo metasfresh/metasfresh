@@ -264,6 +264,17 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 		assertThat(errorItems.get(0).getErrorCode()).as("no upload failure").isNull();
 	}
 
+	/** One FormToken upload is one file: an endpoint configured to fan out a JSON array is refused with a message that names the cause. */
+	@Test
+	void arrayFanOutOnAFormTokenEndpoint_isRejectedWithAClearMessage() throws Exception
+	{
+		send("[{\"a\":1},{\"a\":2}]", 900, receiver.getPort(), false, true);
+
+		assertThat(receiver.requests()).isEmpty();
+		assertThat(errorItems).hasSize(1);
+		assertThat(errorItems.get(0).getMessage()).contains("IsArrayFanOut").contains("FormToken");
+	}
+
 	private void assertHttpStatusFailure(final int httpStatus, final String body)
 	{
 		assertThat(errorItems).hasSize(1);
@@ -290,6 +301,11 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 	}
 
 	private void send(@NonNull final String csv, final int readTimeoutSec, final int receiverPort, final boolean isFileUpload) throws Exception
+	{
+		send(csv, readTimeoutSec, receiverPort, isFileUpload, false);
+	}
+
+	private void send(@NonNull final String csv, final int readTimeoutSec, final int receiverPort, final boolean isFileUpload, final boolean isArrayFanOut) throws Exception
 	{
 		final JavaScriptRepo javaScriptRepo = new JavaScriptRepo(context.resolvePropertyPlaceholders("{{" + PROPERTY_SCRIPTING_REPO_BASE_DIR + "}}"));
 		scriptBaseDir = context.resolvePropertyPlaceholders("{{" + PROPERTY_SCRIPTING_REPO_BASE_DIR + "}}");
@@ -319,8 +335,9 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 								  "sftpCharset" : "%s",
 								  "sftpFilenamePattern" : "sftp_{recordid}.txt",
 								  "formTokenReadTimeoutSec" : %d,
-								  "isFileUpload" : %b
-								}""".formatted(receiverPort, TOKEN, charset, readTimeoutSec, isFileUpload))
+								  "isFileUpload" : %b,
+								  "arrayFanOut" : %b
+								}""".formatted(receiverPort, TOKEN, charset, readTimeoutSec, isFileUpload, isArrayFanOut))
 						.parameter(PARAM_SCRIPTEDADAPTER_OUTBOUND_RECORD_TABLE_NAME, "C_Order")
 						.parameter(PARAM_SCRIPTEDADAPTER_OUTBOUND_RECORD_ID, "42")
 						.build());

@@ -59,7 +59,7 @@ import static de.metas.camel.externalsystems.scriptedadapter.ScriptedAdapterCons
  * into an {@link HttpUploadFailedException} with the status and body, and {@link #wrapFailure} turns an exception of the call itself (no
  * response) into one of kind {@code TIMEOUT} or {@code TRANSPORT}. The receiver interprets the failure; nothing here is specific to it.
  * <p>
- * Single-request path only: the fan-out sub-route does not support this authentication type (one upload is one file).
+ * Single-request path only: the fan-out sub-route refuses this authentication type with a message that names the cause (one upload is one file).
  */
 @Slf4j
 @Component
@@ -171,7 +171,10 @@ public class FormTokenUploadProcessor
 		return Boolean.TRUE.equals(exchange.removeProperty(EXCHANGE_PROPERTY_UPLOAD_IN_FLIGHT));
 	}
 
-	/** A read timeout (connect timeouts are no {@link SocketTimeoutException}): the request went out, the answer did not come. */
+	/**
+	 * A read timeout: the request went out, the answer did not come. A {@link ConnectTimeoutException} <b>is</b> a {@link SocketTimeoutException}
+	 * (httpclient5), so it must be checked first: a connect timeout is a transport failure (retried), not a timeout (result unknown).
+	 */
 	private static boolean isReadTimeout(@NonNull final Throwable throwable)
 	{
 		for (Throwable t = throwable; t != null; t = t.getCause() == t ? null : t.getCause())

@@ -40,8 +40,7 @@ public class HttpUploadFailedException extends RuntimeCamelException
 	/** The response body is cut here for the message only: the message becomes the {@code AD_Issue} summary (2000 characters). */
 	private static final int MAX_BODY_LENGTH_IN_MESSAGE = 1000;
 
-	@Getter
-	@NonNull private final JsonHttpUploadFailure failure;
+	@Getter @NonNull private final JsonHttpUploadFailure failure;
 
 	public HttpUploadFailedException(@NonNull final JsonHttpUploadFailure failure, @Nullable final Throwable cause)
 	{
