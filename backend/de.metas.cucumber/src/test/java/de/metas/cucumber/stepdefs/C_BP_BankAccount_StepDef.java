@@ -240,8 +240,7 @@ public class C_BP_BankAccount_StepDef
 		final BPartnerId bpartnerId;
 		if (isOrgBankAccount)
 		{
-			final OrgId orgId = Env.getOrgId();
-			bpartnerId = bpartnerOrgBL.retrieveLinkedBPartnerId(orgId).orElseThrow(() -> new AdempiereException("No linked BPartner found for " + orgId));
+			bpartnerId = getOrgBPartnerId();
 		}
 		else
 		{
@@ -272,18 +271,33 @@ public class C_BP_BankAccount_StepDef
 		// "metasfresh contains C_Bank:" step.
 		if (row.getAsOptionalBoolean(I_C_Bank.COLUMNNAME_IsCashBank).orElseFalse() && bpBankAccount.getC_Bank_ID() <= 0)
 		{
-			final I_C_Bank cashBank = newInstance(I_C_Bank.class);
-			cashBank.setName("Cash");
-			cashBank.setRoutingNo("000000"); // mandatory column; a cash "bank" has no real routing number
-			cashBank.setIsCashBank(true);
-			saveRecord(cashBank);
-			bpBankAccount.setC_Bank_ID(cashBank.getC_Bank_ID());
+			bpBankAccount.setC_Bank_ID(createBank(true).getC_Bank_ID());
 		}
 
 		InterfaceWrapperHelper.save(bpBankAccount);
 
 		final String bankAccountIdentifier = DataTableUtil.extractStringForColumnName(row, TABLECOLUMN_IDENTIFIER);
 		bpBankAccountTable.putOrReplace(bankAccountIdentifier, bpBankAccount);
+	}
+
+	/** @return the business partner linked to the login organization, the owner of the organization bank accounts */
+	@NonNull
+	public BPartnerId getOrgBPartnerId()
+	{
+		final OrgId orgId = Env.getOrgId();
+		return bpartnerOrgBL.retrieveLinkedBPartnerId(orgId).orElseThrow(() -> new AdempiereException("No linked BPartner found for " + orgId));
+	}
+
+	/** Creates and saves a minimal {@code C_Bank}; {@code isCashBank=true} makes it a cash box's "bank" (name "Cash"). */
+	@NonNull
+	public I_C_Bank createBank(final boolean isCashBank)
+	{
+		final I_C_Bank bank = newInstance(I_C_Bank.class);
+		bank.setName(isCashBank ? "Cash" : "Bank");
+		bank.setRoutingNo("000000"); // mandatory column; a cash "bank" has no real routing number
+		bank.setIsCashBank(isCashBank);
+		saveRecord(bank);
+		return bank;
 	}
 
 	private CurrencyId extractCurrencyId(final @NonNull DataTableRow row)

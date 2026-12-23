@@ -80,7 +80,7 @@ public class Banking extends AbstractModuleInterceptor
 
 		// Bank statement:
 		{
-			engine.addModelValidator(new de.metas.banking.model.validator.C_BankStatement(bankStatementBL, Services.get(IBankStatementDAO.class), cashStatementBL, Services.get(IOrgDAO.class), bankAccountService));
+			engine.addModelValidator(new de.metas.banking.model.validator.C_BankStatement(Services.get(IBankStatementDAO.class), cashStatementBL, Services.get(IOrgDAO.class), bankAccountService));
 			engine.addModelValidator(new de.metas.banking.model.validator.C_BankStatementLine(bankStatementBL, CashJournalLineChecks.newInstance()));
 		}
 

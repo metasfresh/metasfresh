@@ -4,7 +4,6 @@ import de.metas.banking.BankAccountId;
 import de.metas.banking.BankStatementId;
 import de.metas.banking.api.BankAccountService;
 import de.metas.banking.cashjournal.CashJournalMessages;
-import de.metas.banking.service.IBankStatementBL;
 import de.metas.banking.service.IBankStatementDAO;
 import de.metas.banking.service.ICashStatementBL;
 import de.metas.document.engine.DocStatus;
@@ -30,20 +29,17 @@ import java.util.Optional;
 @Interceptor(I_C_BankStatement.class)
 public class C_BankStatement
 {
-	private final IBankStatementBL bankStatementBL;
 	private final IBankStatementDAO bankStatementDAO;
 	private final ICashStatementBL cashStatementBL;
 	private final IOrgDAO orgDAO;
 	private final BankAccountService bankAccountService;
 
 	public C_BankStatement(
-			@NonNull final IBankStatementBL bankStatementBL,
 			@NonNull final IBankStatementDAO bankStatementDAO,
 			@NonNull final ICashStatementBL cashStatementBL,
 			@NonNull final IOrgDAO orgDAO,
 			@NonNull final BankAccountService bankAccountService)
 	{
-		this.bankStatementBL = bankStatementBL;
 		this.bankStatementDAO = bankStatementDAO;
 		this.cashStatementBL = cashStatementBL;
 		this.orgDAO = orgDAO;

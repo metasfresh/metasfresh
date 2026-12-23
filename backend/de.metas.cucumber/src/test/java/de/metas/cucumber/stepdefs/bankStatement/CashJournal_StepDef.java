@@ -38,7 +38,7 @@ import de.metas.banking.payment.BankStatementLineMultiPaymentLinkRequest.Payment
 import de.metas.banking.payment.IBankStatementPaymentBL;
 import de.metas.banking.service.IBankStatementBL;
 import de.metas.banking.service.ReconcileAsBankTransferRequest;
-import de.metas.bpartner.service.IBPartnerOrgBL;
+import de.metas.cucumber.stepdefs.C_BP_BankAccount_StepDef;
 import de.metas.cucumber.stepdefs.C_BP_BankAccount_StepDefData;
 import de.metas.cucumber.stepdefs.C_BPartner_StepDefData;
 import de.metas.cucumber.stepdefs.DataTableRow;
@@ -67,6 +67,7 @@ import de.metas.organization.OrgId;
 import de.metas.payment.PaymentId;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
+import io.cucumber.java.After;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -100,6 +101,7 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -135,6 +137,8 @@ public class CashJournal_StepDef
 	@NonNull private final C_BankStatement_StepDefData bankStatementTable;
 	@NonNull private final C_BankStatementLine_StepDefData bankStatementLineTable;
 	@NonNull private final C_BP_BankAccount_StepDefData bankAccountTable;
+	@NonNull private final C_BP_BankAccount_StepDef bankAccountStepDef;
+	private final List<I_C_BP_BankAccount> createdBankAccounts = new ArrayList<>();
 	@NonNull private final C_BPartner_StepDefData bpartnerTable;
 	@NonNull private final C_Invoice_StepDefData invoiceTable;
 	@NonNull private final C_Payment_StepDefData paymentTable;
@@ -152,7 +156,6 @@ public class CashJournal_StepDef
 	@NonNull private final IBankStatementBL bankStatementBL = Services.get(IBankStatementBL.class);
 	@NonNull private final IBankStatementPaymentBL bankStatementPaymentBL = Services.get(IBankStatementPaymentBL.class);
 	@NonNull private final ICurrencyDAO currencyDAO = Services.get(ICurrencyDAO.class);
-	@NonNull private final IBPartnerOrgBL bpartnerOrgBL = Services.get(IBPartnerOrgBL.class);
 
 	//
 	// Cash bank account
@@ -181,21 +184,32 @@ public class CashJournal_StepDef
 
 	private void createBankAccount(@NonNull final String identifier, @NonNull final String currencyCode, final boolean isCashBank)
 	{
-		final I_C_Bank bank = InterfaceWrapperHelper.newInstance(I_C_Bank.class);
-		bank.setName(isCashBank ? "Cash" : "Bank");
-		bank.setRoutingNo("000000"); // mandatory column; a cash "bank" has no real routing number
-		bank.setIsCashBank(isCashBank);
-		InterfaceWrapperHelper.saveRecord(bank);
+		final I_C_Bank bank = bankAccountStepDef.createBank(isCashBank);
 
-		final OrgId orgId = StepDefConstants.ORG_ID;
 		final I_C_BP_BankAccount account = InterfaceWrapperHelper.newInstance(I_C_BP_BankAccount.class);
-		account.setC_BPartner_ID(bpartnerOrgBL.retrieveLinkedBPartnerId(orgId).orElseThrow(() -> new AdempiereException("No linked BPartner found for " + orgId)).getRepoId());
+		account.setC_BPartner_ID(bankAccountStepDef.getOrgBPartnerId().getRepoId());
 		account.setC_Currency_ID(currencyDAO.getByCurrencyCode(CurrencyCode.ofThreeLetterCode(currencyCode)).getId().getRepoId());
 		account.setC_Bank_ID(bank.getC_Bank_ID());
 		account.setAccountNo((isCashBank ? "cash-" : "bank-") + UUID.randomUUID());
 		InterfaceWrapperHelper.saveRecord(account);
 
+		createdBankAccounts.add(account);
 		bankAccountTable.putOrReplace(identifier, account);
+	}
+
+	/**
+	 * Deactivates the bank accounts created by {@code a new cash/normal bank account ...}: the shared step {@code metasfresh contains organization bank accounts}
+	 * looks up the single active account of the organization's partner and currency, and fails when there are several.
+	 */
+	@After
+	public void deactivateCreatedBankAccounts()
+	{
+		for (final I_C_BP_BankAccount account : createdBankAccounts)
+		{
+			account.setIsActive(false);
+			InterfaceWrapperHelper.saveRecord(account);
+		}
+		createdBankAccounts.clear();
 	}
 
 	//
