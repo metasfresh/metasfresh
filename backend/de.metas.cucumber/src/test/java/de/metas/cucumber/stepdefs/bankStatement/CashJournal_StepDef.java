@@ -70,8 +70,10 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -430,7 +432,7 @@ public class CashJournal_StepDef
 	 *   <b>Identifier</b> — (required)<br>
 	 *   <b>BeginningBalance</b>, <b>EndingBalance</b>, <b>StatementDifference</b>, <b>DocStatus</b> — (optional)<br>
 	 *   <b>C_BP_BankAccount_ID</b> — (optional, identifier-ref)<br>
-	 *   <b>StatementDate</b> — (optional, local date, organisation time zone)<br>
+	 *   <b>StatementDate</b> — (optional) ISO local date-time or plain date, organisation time zone<br>
 	 */
 	@Then("validate cash journal C_BankStatement:")
 	public void validateStatements(@NonNull final DataTable dataTable)
@@ -450,9 +452,8 @@ public class CashJournal_StepDef
 			row.getAsOptionalIdentifier(I_C_BankStatement.COLUMNNAME_C_BP_BankAccount_ID)
 					.ifPresent(id -> softly.assertThat(record.getC_BP_BankAccount_ID()).as("%s C_BP_BankAccount_ID", identifier)
 							.isEqualTo(id.lookupNotNullIn(bankAccountTable).getC_BP_BankAccount_ID()));
-			row.getAsOptionalLocalDate(I_C_BankStatement.COLUMNNAME_StatementDate)
-					.ifPresent(v -> softly.assertThat(TimeUtil.asLocalDate(record.getStatementDate(), orgDAO.getTimeZone(OrgId.ofRepoId(record.getAD_Org_ID()))))
-							.as("%s StatementDate", identifier).isEqualTo(v));
+			row.getAsOptionalString(I_C_BankStatement.COLUMNNAME_StatementDate)
+					.ifPresent(v -> assertStatementDate(softly, identifier, record, v));
 			softly.assertAll();
 		});
 	}
@@ -499,7 +500,7 @@ public class CashJournal_StepDef
 
 	/**
 	 * Asserts the exact set of the bank account's journals of that day (organisation time zone), voided and reversed ones left out,
-	 * and loads them into the step data. Rows are matched to the journals in ascending {@code C_BankStatement_ID} order.
+	 * and loads them into the step data. The DocStatus multiset must equal the table's; identifiers are assigned per DocStatus in ascending {@code C_BankStatement_ID} order.
 	 *
 	 * @cucumber.columns
 	 *   <b>Identifier</b> — (required) alias to store the journal under<br>
@@ -526,11 +527,20 @@ public class CashJournal_StepDef
 
 		final ImmutableList<DataTableRow> rows = DataTableRows.of(dataTable).stream().collect(ImmutableList.toImmutableList());
 		assertThat(statements).as("non-voided/non-reversed cash journals of bank account %s on %s", bankAccountIdentifier, day).hasSize(rows.size());
-		for (int i = 0; i < rows.size(); i++)
+		assertThat(statements.stream().map(I_C_BankStatement::getDocStatus).collect(ImmutableList.toImmutableList()))
+				.as("DocStatus of the cash journals of bank account %s on %s", bankAccountIdentifier, day)
+				.containsExactlyInAnyOrderElementsOf(rows.stream().map(row -> row.getAsString(I_C_BankStatement.COLUMNNAME_DocStatus)).collect(ImmutableList.toImmutableList()));
+
+		final Set<Integer> assigned = new HashSet<>();
+		// identifiers are assigned per DocStatus: the n-th table row of a status gets the n-th journal (ascending C_BankStatement_ID) of that status
+		for (final DataTableRow row : rows)
 		{
-			final DataTableRow row = rows.get(i);
-			final I_C_BankStatement statement = statements.get(i);
-			assertThat(statement.getDocStatus()).as("DocStatus of %s", row.getAsIdentifier()).isEqualTo(row.getAsString(I_C_BankStatement.COLUMNNAME_DocStatus));
+			final String docStatus = row.getAsString(I_C_BankStatement.COLUMNNAME_DocStatus);
+			final I_C_BankStatement statement = statements.stream()
+					.filter(s -> docStatus.equals(s.getDocStatus()) && !assigned.contains(s.getC_BankStatement_ID()))
+					.findFirst()
+					.orElseThrow(() -> new IllegalStateException("no journal left for " + row));
+			assigned.add(statement.getC_BankStatement_ID());
 			bankStatementTable.putOrReplace(row.getAsIdentifier(), statement);
 		}
 	}
@@ -538,6 +548,25 @@ public class CashJournal_StepDef
 	//
 	// helpers
 	//
+
+	/**
+	 * @param expected ISO local date-time (compared to the statement's date-time in the organisation's time zone) or plain date (compared to its date part)
+	 */
+	private void assertStatementDate(@NonNull final SoftAssertions softly, @NonNull final StepDefDataIdentifier identifier, @NonNull final I_C_BankStatement record, @NonNull final String expected)
+	{
+		final ZoneId zoneId = orgDAO.getTimeZone(OrgId.ofRepoId(record.getAD_Org_ID()));
+		final String expectedTrimmed = expected.trim();
+		if (expectedTrimmed.contains("T"))
+		{
+			softly.assertThat(record.getStatementDate().toInstant().atZone(zoneId).toLocalDateTime())
+					.as("%s StatementDate", identifier).isEqualTo(LocalDateTime.parse(expectedTrimmed));
+		}
+		else
+		{
+			softly.assertThat(TimeUtil.asLocalDate(record.getStatementDate(), zoneId))
+					.as("%s StatementDate", identifier).isEqualTo(LocalDate.parse(expectedTrimmed));
+		}
+	}
 
 	private Timestamp toTimestamp(@NonNull final LocalDateTime localDateTime, @NonNull final OrgId orgId)
 	{
