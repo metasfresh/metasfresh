@@ -77,9 +77,6 @@ public class CTNotifier
 	/** A connect / auth failure repeats at every poll, so it notifies at most once per endpoint in this window. */
 	static final Duration FETCH_FAILED_NOTIFICATION_WINDOW = Duration.ofMinutes(60);
 
-	/** The length of {@code AD_Issue.IssueSummary}. */
-	private static final int ISSUE_SUMMARY_MAX_LENGTH = 2000;
-
 	private final IErrorManager errorManager = Services.get(IErrorManager.class);
 	private final INotificationBL notificationBL = Services.get(INotificationBL.class);
 	private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
@@ -338,7 +335,7 @@ public class CTNotifier
 		try
 		{
 			errorManager.createIssue(IssueCreateRequest.builder()
-					.summary(StringUtils.trunc(text, ISSUE_SUMMARY_MAX_LENGTH))
+					.summary(text)
 					.loggerName(CTNotifier.class.getName())
 					.build());
 		}
