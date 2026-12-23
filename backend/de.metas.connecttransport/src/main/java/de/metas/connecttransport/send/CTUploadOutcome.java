@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import de.metas.util.Check;
+import de.metas.util.StringUtils;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.Value;
@@ -24,9 +25,9 @@ public class CTUploadOutcome
 {
 	public enum Kind
 	{
-		/** HTTP 5xx (not "Import failed"): nothing imported, the final send is retried */
+		/** HTTP 5xx or any status below 400 that is no success: none at all, a redirect (not "Import failed"): nothing imported, the final send is retried */
 		REJECTED_RETRY,
-		/** HTTP 4xx (not "Import failed"): nothing imported, not retried */
+		/** HTTP 4xx, the transient 408 and 429 included (not "Import failed"): nothing imported, not retried */
 		REJECTED_FINAL,
 		/** HTTP >= 400 with reason "Import failed": the file was imported except the failing steps; counts as sent */
 		PARTLY_IMPORTED,
@@ -97,8 +98,8 @@ public class CTUploadOutcome
 					.build();
 		}
 		return builder()
-				// only a 5xx is retried; any other failure (4xx) means the file itself is refused, resending it unchanged cannot help
-				.kind(httpCode >= 500 ? Kind.REJECTED_RETRY : Kind.REJECTED_FINAL)
+				// only a 4xx means the request is refused and resending it unchanged cannot help; a 5xx, a redirect or a missing status is retried
+				.kind(httpCode >= 400 && httpCode < 500 ? Kind.REJECTED_FINAL : Kind.REJECTED_RETRY)
 				.httpCode(httpCode)
 				.reason(reason)
 				.build();
@@ -179,13 +180,13 @@ public class CTUploadOutcome
 			default:
 				text = kind.name();
 		}
-		return text.length() > MAX_STORED_MESSAGE_LENGTH ? text.substring(0, MAX_STORED_MESSAGE_LENGTH) : text;
+		return StringUtils.trunc(text, MAX_STORED_MESSAGE_LENGTH);
 	}
 
 	@NonNull
 	private static String cut(@NonNull final String text)
 	{
-		return text.length() > MAX_TEXT_LENGTH ? text.substring(0, MAX_TEXT_LENGTH) : text;
+		return StringUtils.trunc(text, MAX_TEXT_LENGTH);
 	}
 
 	@NonNull

@@ -36,6 +36,26 @@ public class CTUploadOutcomeTest
 		assertThat(outcome.getReason()).isEqualTo("Invalid token");
 	}
 
+	/** Not a rejection (that starts at HTTP 400): no status at all, or a redirect that is not followed; nothing imported, so it is retried. */
+	@Test
+	public void statusBelow400_isRejectedRetry()
+	{
+		for (final int code : new int[] { 0, 301, 302 })
+		{
+			assertThat(CTUploadOutcome.parse(http(code, "")).getKind()).as("HTTP %s", code).isEqualTo(CTUploadOutcome.Kind.REJECTED_RETRY);
+		}
+	}
+
+	/** Every 4xx is final, the transient ones (408, 429) included. */
+	@Test
+	public void transient4xx_isRejectedFinal()
+	{
+		for (final int code : new int[] { 408, 429 })
+		{
+			assertThat(CTUploadOutcome.parse(http(code, "")).getKind()).as("HTTP %s", code).isEqualTo(CTUploadOutcome.Kind.REJECTED_FINAL);
+		}
+	}
+
 	/** A body that is no JSON (an HTML error page of a proxy) is a rejection with the cut body as its reason. */
 	@Test
 	public void bodyThatIsNoJson_isARejectionWithTheBodyAsReason()
