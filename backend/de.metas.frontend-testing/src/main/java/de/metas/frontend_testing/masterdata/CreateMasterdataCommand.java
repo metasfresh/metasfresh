@@ -46,6 +46,9 @@ import de.metas.frontend_testing.masterdata.mailbox.CreateMailboxCommand;
 import de.metas.frontend_testing.masterdata.mailbox.JsonMailboxResponse;
 import de.metas.frontend_testing.masterdata.mobile_configuration.JsonMobileConfigResponse;
 import de.metas.frontend_testing.masterdata.mobile_configuration.MobileConfigCommand;
+import de.metas.frontend_testing.masterdata.org.CreateOrgCommand;
+import de.metas.frontend_testing.masterdata.org.JsonCreateOrgRequest;
+import de.metas.frontend_testing.masterdata.org.JsonCreateOrgResponse;
 import de.metas.frontend_testing.masterdata.orgseller.ConfigureOrgSellerCommand;
 import de.metas.frontend_testing.masterdata.orgseller.JsonOrgSellerRequest;
 import de.metas.frontend_testing.masterdata.picking_slot.JsonPickingSlotCreateRequest;
@@ -151,6 +154,8 @@ public class CreateMasterdataCommand
 		applyAdProcessFlags();
 
 		// IMPORTANT: the order is very important
+		// Orgs come BEFORE roles: saving an org grants it to every automatically maintained role that exists by then.
+		final ImmutableMap<String, JsonCreateOrgResponse> orgs = createOrgs();
 		// Roles come BEFORE login: a login user may reference a role by identifier (JsonLoginUserRequest.role),
 		// which must already exist in the context. Everything created below may then be reachable through that role.
 		final ImmutableMap<String, JsonCreateRoleResponse> roles = createRoles();
@@ -218,6 +223,7 @@ public class CreateMasterdataCommand
 				.previousSysconfigs(previousSysconfigs.isEmpty() ? null : previousSysconfigs.toList())
 				.mobileConfig(mobileConfig)
 				.login(login)
+				.orgs(orgs.isEmpty() ? null : orgs)
 				.roles(roles.isEmpty() ? null : roles)
 				.mailboxes(mailboxes.isEmpty() ? null : mailboxes)
 				.bpGroups(bpGroups.isEmpty() ? null : bpGroups)
@@ -277,6 +283,21 @@ public class CreateMasterdataCommand
 				.request(request)
 				.identifier(Identifier.ofString(identifier))
 				.build().execute();
+	}
+
+	private ImmutableMap<String, JsonCreateOrgResponse> createOrgs()
+	{
+		return process(request.getOrgs(), this::createOrg);
+	}
+
+	private JsonCreateOrgResponse createOrg(final String identifier, final JsonCreateOrgRequest request)
+	{
+		return CreateOrgCommand.builder()
+				.context(context)
+				.request(request)
+				.identifier(Identifier.ofString(identifier))
+				.build()
+				.execute();
 	}
 
 	private ImmutableMap<String, JsonCreateRoleResponse> createRoles()

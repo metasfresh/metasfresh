@@ -14,6 +14,7 @@ import de.metas.frontend_testing.masterdata.huQRCodes.JsonGenerateHUQRCodeRespon
 import de.metas.frontend_testing.masterdata.inventory.JsonInventoryResponse;
 import de.metas.frontend_testing.masterdata.mailbox.JsonMailboxResponse;
 import de.metas.frontend_testing.masterdata.mobile_configuration.JsonMobileConfigResponse;
+import de.metas.frontend_testing.masterdata.org.JsonCreateOrgResponse;
 import de.metas.frontend_testing.masterdata.picking_slot.JsonPickingSlotCreateResponse;
 import de.metas.frontend_testing.masterdata.pos.JsonPOSTerminalResponse;
 import de.metas.frontend_testing.masterdata.pp_order.JsonPPOrderResponse;
@@ -53,6 +54,7 @@ public class JsonCreateMasterdataResponse
 
 	@Nullable @JsonInclude(JsonInclude.Include.NON_EMPTY) JsonMobileConfigResponse mobileConfig;
 	@NonNull Map<String, JsonLoginUserResponse> login;
+	@Nullable @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, JsonCreateOrgResponse> orgs;
 	@Nullable @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, JsonCreateRoleResponse> roles;
 	@Nullable @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, JsonMailboxResponse> mailboxes;
 	@Nullable @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, JsonBPGroupResponse> bpGroups;

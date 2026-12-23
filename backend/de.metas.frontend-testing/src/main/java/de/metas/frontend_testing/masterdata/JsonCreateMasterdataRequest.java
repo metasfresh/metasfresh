@@ -4,6 +4,7 @@ import de.metas.frontend_testing.masterdata.adprocess.JsonSetAdProcessFlagsReque
 import de.metas.frontend_testing.masterdata.attribute.JsonCreateAttributeRequest;
 import de.metas.frontend_testing.masterdata.bpartner.JsonBPGroupRequest;
 import de.metas.frontend_testing.masterdata.bpartner.JsonCreateBPartnerRequest;
+import de.metas.frontend_testing.masterdata.org.JsonCreateOrgRequest;
 import de.metas.frontend_testing.masterdata.orgseller.JsonOrgSellerRequest;
 import de.metas.frontend_testing.masterdata.compensation_group.JsonCalibrationRuleRequest;
 import de.metas.frontend_testing.masterdata.compensation_group.JsonCompensationGroupSchemaRequest;
@@ -75,6 +76,13 @@ public class JsonCreateMasterdataRequest
 
 	@Nullable JsonMobileConfigRequest mobileConfig;
 	@Nullable Map<String, JsonLoginUserRequest> login;
+
+	/**
+	 * Additional organisations. No role is granted access to them, so only roles with access to all organisations see their records;
+	 * created BEFORE {@code roles}, so that the roles of the same request do not get them either.
+	 * See {@link de.metas.frontend_testing.masterdata.org.CreateOrgCommand}.
+	 */
+	@Nullable Map<String, JsonCreateOrgRequest> orgs;
 
 	/**
 	 * Purpose-built roles, applied BEFORE {@code login} so a login user can reference one by identifier

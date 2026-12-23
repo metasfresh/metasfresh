@@ -3,6 +3,9 @@ package de.metas.frontend_testing.masterdata.sales_order;
 import com.google.common.base.Stopwatch;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import de.metas.document.DocBaseType;
+import de.metas.document.DocSubType;
+import de.metas.document.DocTypeQuery;
 import de.metas.document.IDocTypeBL;
 import de.metas.document.DocTypeId;
 import de.metas.bpartner.BPartnerId;
@@ -21,6 +24,7 @@ import de.metas.logging.LogManager;
 import de.metas.order.OrderFactory;
 import de.metas.order.OrderLineBuilder;
 import de.metas.order.OrderLineId;
+import de.metas.organization.OrgId;
 import de.metas.shipping.ShipperId;
 import de.metas.picking.api.ShipmentScheduleAndJobScheduleIdSet;
 import de.metas.product.IProductBL;
@@ -34,6 +38,7 @@ import lombok.NonNull;
 import lombok.Value;
 import org.adempiere.ad.trx.api.ITrxManager;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.model.InterfaceWrapperHelper;
 import org.adempiere.warehouse.WarehouseId;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_UOM;
@@ -70,10 +75,26 @@ public class SalesOrderCreateCommand
 
 	public JsonSalesOrderCreateResponse execute()
 	{
+		assertNoLinesIfHeaderOnly();
+
 		final JsonSalesOrderCreateResponse response = trxManager.callInThreadInheritedTrx(this::execute0);
 		trxManager.runInThreadInheritedTrx(this::createSchedules);
 		waitForShipmentSchedulesToBeValid();
 		return response;
+	}
+
+	/** An order of another organisation or a deactivated one stays a drafted header; see {@link JsonSalesOrderCreateRequest#getOrganisation()}. */
+	private boolean isHeaderOnly() {return request.getOrganisation() != null || isInactive();}
+
+	private boolean isInactive() {return Boolean.FALSE.equals(request.getActive());}
+
+	private void assertNoLinesIfHeaderOnly()
+	{
+		if (isHeaderOnly() && !request.getLines().isEmpty())
+		{
+			throw new AdempiereException("salesOrders: `" + identifier.getAsString() + "` sets `organisation` or `active`=false,"
+					+ " which creates an order header only, so its `lines` must be empty");
+		}
 	}
 
 	private JsonSalesOrderCreateResponse execute0()
@@ -107,7 +128,7 @@ public class SalesOrderCreateCommand
 		}
 		request.getLines().forEach(this::createOrderLine);
 
-		final I_C_Order salesOrderRecord = salesOrderFactory.createAndComplete();
+		final I_C_Order salesOrderRecord = isHeaderOnly() ? createHeaderOnly() : salesOrderFactory.createAndComplete();
 
 		// Store order line IDs in context so manufacturing orders can reference them
 		for (int i = 0; i < lineCreateRequestAndBuilders.size(); i++)
@@ -120,8 +141,39 @@ public class SalesOrderCreateCommand
 		return JsonSalesOrderCreateResponse.builder()
 				.id(String.valueOf(salesOrderRecord.getC_Order_ID()))
 				.documentNo(salesOrderRecord.getDocumentNo())
-				.docTypeName(docTypeBL.getNameById(DocTypeId.ofRepoId(salesOrderRecord.getC_DocType_ID())).translate(context.getAdLanguage()))
+				// the target document type, because a drafted order has no C_DocType_ID yet
+				.docTypeName(docTypeBL.getNameById(DocTypeId.ofRepoId(salesOrderRecord.getC_DocTypeTarget_ID())).translate(context.getAdLanguage()))
 				.build();
+	}
+
+	private I_C_Order createHeaderOnly()
+	{
+		final OrgId orgId = request.getOrganisation() != null
+				? context.getId(request.getOrganisation(), OrgId.class)
+				: MasterdataContext.ORG_ID;
+
+		final I_C_Order salesOrderRecord = salesOrderFactory
+				.orgId(orgId)
+				.docType(getStandardOrderDocTypeId())
+				.createDraftOrderHeader();
+
+		if (isInactive())
+		{
+			salesOrderRecord.setIsActive(false);
+			InterfaceWrapperHelper.saveRecord(salesOrderRecord);
+		}
+
+		return salesOrderRecord;
+	}
+
+	/** Resolved for the main organisation, because a new organisation has no document types of its own. */
+	private DocTypeId getStandardOrderDocTypeId()
+	{
+		return docTypeBL.getDocTypeId(DocTypeQuery.builder()
+				.docBaseType(DocBaseType.SalesOrder)
+				.docSubType(DocSubType.StandardOrder)
+				.clientAndOrgId(MasterdataContext.CLIENT_ID, MasterdataContext.ORG_ID)
+				.build());
 	}
 
 	private void createOrderLine(final JsonSalesOrderCreateRequest.Line salesOrderLine)
