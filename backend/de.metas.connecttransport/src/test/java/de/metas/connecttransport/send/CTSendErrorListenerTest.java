@@ -79,11 +79,11 @@ public class CTSendErrorListenerTest
 	}
 
 	/**
-	 * A 5xx rejection is retried at every tick (a new send each time) until the deadline: each retry's rejection goes to the notice of a retried
-	 * rejection, which tells the dispatcher once per run and HTTP status in its window ({@code CTNotifierTest}); never the notice of a final rejection.
+	 * A 5xx rejection of a final send is retried in each final-send retry slot (a new send each time) until the deadline: each retry's rejection goes
+	 * to the notice of a retried rejection, which tells the dispatcher once per run and HTTP status ({@code CTNotifierTest}); never the notice of a final rejection.
 	 */
 	@Test
-	public void rejected5xx_retriedAtEveryTick_goesToTheRetriedRejectionNotice()
+	public void rejected5xx_retriedInEachSendSlot_goesToTheRetriedRejectionNotice()
 	{
 		final I_CT_Send first = newSend(555, X_CT_Send.CT_SENDSTATUS_P, true);
 		final I_CT_Send retry = newSendOfRun(556, first);

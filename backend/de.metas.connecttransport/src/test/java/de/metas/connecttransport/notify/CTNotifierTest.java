@@ -209,7 +209,7 @@ public class CTNotifierTest
 	}
 
 	/**
-	 * A rejection that is retried (5xx, 408, 429) repeats at every tick, each time with a new send: the dispatcher hears of it once per run and
+	 * A rejection that is retried (5xx, 408, 429) repeats in every send slot (a final send in each retry slot until the deadline, an hourly send with the next hourly send), each time with a new send: the dispatcher hears of it once per run and
 	 * HTTP status, and never again while it persists, however long that takes (the answer body, e.g. an error page with a request id, does not
 	 * matter); an AD_Issue every time.
 	 */
