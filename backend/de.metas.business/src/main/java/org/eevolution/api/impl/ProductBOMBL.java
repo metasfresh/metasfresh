@@ -126,6 +126,11 @@ public class ProductBOMBL implements IProductBOMBL
 			return true;
 		}
 
+		if (Check.isEmpty(bomLine.getVariantGroup()))
+		{
+			return true;
+		}
+
 		boolean isComponentOrPacking = false;
 		final List<I_PP_Product_BOMLine> bomLines = bomDAO.retrieveLines(bomLine.getPP_Product_BOM());
 		for (final I_PP_Product_BOMLine bl : bomLines)
