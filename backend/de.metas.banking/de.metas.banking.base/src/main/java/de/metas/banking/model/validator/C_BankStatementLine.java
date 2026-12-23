@@ -25,6 +25,7 @@ package de.metas.banking.model.validator;
 import com.google.common.annotations.VisibleForTesting;
 import de.metas.banking.BankStatementId;
 import de.metas.banking.BankStatementLineId;
+import de.metas.banking.cashjournal.CashJournalLineChecks;
 import de.metas.banking.model.BankStatementLineAmounts;
 import de.metas.banking.service.IBankStatementBL;
 import de.metas.cache.CacheMgt;
@@ -46,10 +47,14 @@ import org.compiere.util.DB;
 public class C_BankStatementLine
 {
 	private final IBankStatementBL bankStatementBL;
+	private final CashJournalLineChecks cashJournalLineChecks;
 
-	public C_BankStatementLine(@NonNull final IBankStatementBL bankStatementBL)
+	public C_BankStatementLine(
+			@NonNull final IBankStatementBL bankStatementBL,
+			@NonNull final CashJournalLineChecks cashJournalLineChecks)
 	{
 		this.bankStatementBL = bankStatementBL;
+		this.cashJournalLineChecks = cashJournalLineChecks;
 	}
 
 	@ModelChange(timings = { ModelValidator.TYPE_BEFORE_NEW, ModelValidator.TYPE_BEFORE_CHANGE })
@@ -80,6 +85,7 @@ public class C_BankStatementLine
 		}
 
 		BankStatementLineAmounts.of(bankStatementLine).assertNoDifferences();
+		cashJournalLineChecks.assertValidOnSave(bankStatementLine, changeType.isNew());
 		assertReconcilationConsistent(bankStatementLine);
 	}
 

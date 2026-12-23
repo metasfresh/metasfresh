@@ -4,8 +4,11 @@ import org.adempiere.ad.modelvalidator.annotations.Interceptor;
 import org.compiere.model.I_C_BankStatementLine;
 
 import de.metas.banking.BankStatementId;
+import de.metas.banking.cashjournal.CashJournalLineChecks;
 import de.metas.banking.model.validator.C_BankStatementLine;
 import de.metas.banking.service.IBankStatementBL;
+import de.metas.tax.api.ITaxBL;
+import de.metas.util.Services;
 import lombok.NonNull;
 
 /*
@@ -35,7 +38,7 @@ public class C_BankStatementLine_MockedInterceptor extends C_BankStatementLine
 {
 	public C_BankStatementLine_MockedInterceptor(@NonNull final IBankStatementBL bankStatementBL)
 	{
-		super(bankStatementBL);
+		super(bankStatementBL, new CashJournalLineChecks(bankStatementBL, Services.get(ITaxBL.class)));
 	}
 
 	@Override

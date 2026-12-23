@@ -24,6 +24,7 @@ package de.metas.banking.model.validator;
 
 import de.metas.acct.posting.IDocumentRepostingSupplierService;
 import de.metas.banking.api.BankAccountService;
+import de.metas.banking.cashjournal.CashJournalLineChecks;
 import de.metas.banking.impexp.BankStatementImportProcess;
 import de.metas.banking.model.I_I_Datev_Payment;
 import de.metas.banking.payment.IPaySelectionBL;
@@ -78,7 +79,7 @@ public class Banking extends AbstractModuleInterceptor
 
 		// Bank statement:
 		{
-			engine.addModelValidator(new de.metas.banking.model.validator.C_BankStatementLine(bankStatementBL));
+			engine.addModelValidator(new de.metas.banking.model.validator.C_BankStatementLine(bankStatementBL, CashJournalLineChecks.newInstance()));
 		}
 
 		// de.metas.banking.payment sub-module (code moved from swat main validator)
