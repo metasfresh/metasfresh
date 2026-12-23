@@ -556,7 +556,7 @@ public class ExternalSystemEndpointServiceTest
 		void basicToFormToken_clearsTheUsernameAndPassword_keepsTheTokenAndTheReadTimeout()
 		{
 			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
-			endpoint.setHttpReadTimeoutSec(900);
+			endpoint.setFormTokenReadTimeoutSec(900);
 
 			endpoint.setAuthType("FormToken");
 			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
@@ -564,32 +564,57 @@ public class ExternalSystemEndpointServiceTest
 			assertThat(endpoint.getLoginUsername()).isNull();
 			assertThat(endpoint.getPassword()).isNull();
 			assertThat(endpoint.getAuthToken()).isEqualTo("token");
-			assertThat(endpoint.getHttpReadTimeoutSec()).isEqualTo(900);
+			assertThat(endpoint.getFormTokenReadTimeoutSec()).isEqualTo(900);
+		}
+
+		/** The window does not offer the file-upload flag for FormToken (that upload builds its own multipart body): switching to it resets the flag. */
+		@Test
+		void basicToFormToken_resetsTheFileUploadFlag()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setIsFileUpload(true);
+
+			endpoint.setAuthType("FormToken");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.isFileUpload()).isFalse();
 		}
 
 		@Test
-		void formTokenToBasic_clearsTheHttpReadTimeout()
+		void basicToToken_keepsTheFileUploadFlag()
+		{
+			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
+			endpoint.setIsFileUpload(true);
+
+			endpoint.setAuthType("Token");
+			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
+
+			assertThat(endpoint.isFileUpload()).isTrue();
+		}
+
+		@Test
+		void formTokenToBasic_clearsTheFormTokenReadTimeout()
 		{
 			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
 			endpoint.setAuthType("FormToken");
-			endpoint.setHttpReadTimeoutSec(900);
+			endpoint.setFormTokenReadTimeoutSec(900);
 
 			endpoint.setAuthType("Basic");
 			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
 
-			assertThat(endpoint.getHttpReadTimeoutSec()).isZero();
+			assertThat(endpoint.getFormTokenReadTimeoutSec()).isZero();
 		}
 
 		@Test
-		void switchingToSftp_clearsTheHttpReadTimeout()
+		void switchingToSftp_clearsTheFormTokenReadTimeout()
 		{
 			final I_ExternalSystem_Endpoint endpoint = newSavedBasicAuthEndpoint();
-			endpoint.setHttpReadTimeoutSec(900);
+			endpoint.setFormTokenReadTimeoutSec(900);
 
 			endpoint.setTransportType(TransportType.SFTP.getCode());
 			service.resetFieldsHiddenByTheNewConfiguration(endpoint);
 
-			assertThat(endpoint.getHttpReadTimeoutSec()).isZero();
+			assertThat(endpoint.getFormTokenReadTimeoutSec()).isZero();
 		}
 
 		@Test

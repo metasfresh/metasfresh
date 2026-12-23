@@ -103,6 +103,8 @@ public class ExternalSystemEndpointService
 	private static final String VISIBLE_FOR_SFTP = "@TransportType/X@='SFTP'";
 	private static final String VISIBLE_FOR_LOCAL_FILE = "@TransportType/X@='LOCAL_FILE'";
 	private static final String VISIBLE_FOR_HTTP_FORM_TOKEN = "@TransportType/X@='HTTP' & @AuthType/X@='FormToken'";
+	/** The FormToken upload builds its own multipart body, so the generic file-upload flag is not offered for it. */
+	private static final String VISIBLE_FOR_HTTP_EXCEPT_FORM_TOKEN = "@TransportType/X@='HTTP' & @AuthType/X@!'FormToken'";
 	private static final String VISIBLE_FOR_HTTP_OAUTH2 = "@TransportType/X@='HTTP' & @AuthType/X@='OAuth2'";
 
 	private ImmutableList<HideableColumn> createHideableColumns()
@@ -111,10 +113,10 @@ public class ExternalSystemEndpointService
 				// HTTP transport
 				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_HttpEndPoint, VISIBLE_FOR_HTTP),
 				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_OutboundHttpMethod, VISIBLE_FOR_HTTP),
-				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_HttpReadTimeoutSec, VISIBLE_FOR_HTTP_FORM_TOKEN),
+				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_FormTokenReadTimeoutSec, VISIBLE_FOR_HTTP_FORM_TOKEN),
 				hideableWithColumnDefault(I_ExternalSystem_Endpoint.COLUMNNAME_ContentType, VISIBLE_FOR_HTTP,
 						"application/json"),
-				hideableWithColumnDefault(I_ExternalSystem_Endpoint.COLUMNNAME_IsFileUpload, VISIBLE_FOR_HTTP,
+				hideableWithColumnDefault(I_ExternalSystem_Endpoint.COLUMNNAME_IsFileUpload, VISIBLE_FOR_HTTP_EXCEPT_FORM_TOKEN,
 						false),
 				// HTTP authentication
 				hideable(I_ExternalSystem_Endpoint.COLUMNNAME_AuthType, VISIBLE_FOR_HTTP),

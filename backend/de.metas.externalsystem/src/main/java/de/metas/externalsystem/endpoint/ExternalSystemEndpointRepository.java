@@ -36,6 +36,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Repository;
 
 import javax.annotation.Nullable;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.Function;
@@ -142,7 +143,8 @@ public class ExternalSystemEndpointRepository
 				.oauthTokenUrl(endpointRecord.getOAuthTokenUrl())
 				.oauthScope(endpointRecord.getOAuthScope())
 				.isFileUpload(endpointRecord.isFileUpload())
-				.httpReadTimeoutSec(endpointRecord.getHttpReadTimeoutSec() > 0 ? endpointRecord.getHttpReadTimeoutSec() : null)
+				// not set (0) and a non-positive value both mean: no timeout of its own
+				.formTokenReadTimeout(endpointRecord.getFormTokenReadTimeoutSec() > 0 ? Duration.ofSeconds(endpointRecord.getFormTokenReadTimeoutSec()) : null)
 				.build();
 	}
 

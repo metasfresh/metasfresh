@@ -75,7 +75,12 @@ import java.util.function.Supplier;
 public class CTSendService
 {
 	public static final AdMessageKey MSG_ExportFailed = AdMessageKey.of("de.metas.connecttransport.ExportFailed");
-	/** How long an upload is awaited when the endpoint has no read timeout (the Connect-Transport import takes up to 900 s, spec 2.2). */
+	/**
+	 * How long an upload is awaited when the endpoint has no read timeout of its own: an import of Connect-Transport takes up to 900 s. The HTTP
+	 * client then uses its own timeouts (camel-http 4.10 defaults: no response timeout, a socket timeout of 3 minutes for blocking I/O); a client that gives up earlier
+	 * reports a timeout, which marks the send result unknown right away. This window only bounds the wait when neither an answer nor a failure
+	 * arrives (e.g. the integration service is down). Set the endpoint's read timeout to 900 s so the client waits as long as the import takes.
+	 */
 	static final Duration DEFAULT_UPLOAD_RESPONSE_TIMEOUT = Duration.ofSeconds(900);
 	/** The time after the read timeout for the answer to be applied. */
 	static final Duration UPLOAD_RESPONSE_MARGIN = Duration.ofSeconds(60);

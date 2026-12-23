@@ -95,7 +95,7 @@ public class CTScriptedExportInvokerTest
 						.id(ExternalSystemEndpointId.ofRepoId(1))
 						.value("ct")
 						.transportType(TransportType.HTTP)
-						.httpReadTimeoutSec(900)
+						.formTokenReadTimeout(Duration.ofSeconds(900))
 						.build());
 
 		assertThat(invoker.getUploadResponseTimeout()).contains(Duration.ofSeconds(900));

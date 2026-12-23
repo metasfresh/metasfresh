@@ -108,9 +108,9 @@ public class FormTokenUploadProcessor
 		final StringBuilder uri = new StringBuilder(url)
 				.append(url.contains("?") ? '&' : '?')
 				.append("throwExceptionOnFailure=false&bridgeEndpoint=true");
-		if (endpoint.getHttpReadTimeoutSec() != null)
+		if (endpoint.getFormTokenReadTimeoutSec() != null)
 		{
-			uri.append("&responseTimeout=").append(TimeUnit.SECONDS.toMillis(endpoint.getHttpReadTimeoutSec()));
+			uri.append("&responseTimeout=").append(TimeUnit.SECONDS.toMillis(endpoint.getFormTokenReadTimeoutSec()));
 		}
 
 		exchange.getIn().removeHeaders("CamelHttp*");

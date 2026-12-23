@@ -318,7 +318,7 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 								  "token" : "%s",
 								  "sftpCharset" : "%s",
 								  "sftpFilenamePattern" : "sftp_{recordid}.txt",
-								  "httpReadTimeoutSec" : %d,
+								  "formTokenReadTimeoutSec" : %d,
 								  "isFileUpload" : %b
 								}""".formatted(receiverPort, TOKEN, charset, readTimeoutSec, isFileUpload))
 						.parameter(PARAM_SCRIPTEDADAPTER_OUTBOUND_RECORD_TABLE_NAME, "C_Order")

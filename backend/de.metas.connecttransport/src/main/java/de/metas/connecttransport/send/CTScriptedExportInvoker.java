@@ -46,9 +46,7 @@ public class CTScriptedExportInvoker implements CTExportInvoker
 	public Optional<Duration> getUploadResponseTimeout()
 	{
 		return getConfig()
-				.map(config -> endpointRepository.getById(config.getExternalSystemEndpointId()).getHttpReadTimeoutSec())
-				.filter(timeoutSec -> timeoutSec > 0)
-				.map(Duration::ofSeconds);
+				.map(config -> endpointRepository.getById(config.getExternalSystemEndpointId()).getFormTokenReadTimeout());
 	}
 
 	@Override
