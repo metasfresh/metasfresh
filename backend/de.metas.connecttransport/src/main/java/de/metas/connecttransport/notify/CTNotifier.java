@@ -213,7 +213,10 @@ public class CTNotifier
 	 */
 	public void notifyUploadPartlyImported(@NonNull final I_CT_Send send, @NonNull final CTUploadOutcome outcome)
 	{
-		report("Connect-Transport send " + send.getDocumentNo() + " was imported partly, " + outcome.toStoredMessage(),
+		final String failed = outcome.hasFailedSteps()
+				? "failed orders: " + outcome.describeFailedOrders() + "; failed tours: " + outcome.describeFailedTours()
+				: "no failed step found in the answer: " + outcome.describeResultExcerpt();
+		report("Connect-Transport send " + send.getDocumentNo() + " was imported partly, " + failed,
 				partlyImportedNotice(send, outcome, MSG_UploadPartlyImported, MSG_UploadPartlyImportedWithoutSteps));
 	}
 

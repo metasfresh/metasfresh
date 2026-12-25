@@ -47,7 +47,10 @@ import de.metas.externalsystem.ExternalSystemInvocationContext;
 import de.metas.handlingunits.model.I_M_Picking_Job;
 import de.metas.handlingunits.model.I_M_Picking_Job_Line;
 import de.metas.handlingunits.model.X_M_Picking_Job;
+import de.metas.i18n.AdMessageId;
 import de.metas.i18n.AdMessageKey;
+import de.metas.i18n.IMsgBL;
+import de.metas.notification.impl.NotificationSeverity;
 import de.metas.inout.ShipmentScheduleId;
 import de.metas.inoutcandidate.model.I_M_ShipmentSchedule;
 import de.metas.inoutcandidate.process.M_ShipmentSchedule_ChangeDeliveryDate;
@@ -66,6 +69,7 @@ import de.metas.security.RoleId;
 import de.metas.tourplanning.model.I_M_Tour;
 import de.metas.tourplanning.model.I_M_Tour_Instance;
 import de.metas.tourplanning.model.TourInstanceId;
+import de.metas.user.UserId;
 import de.metas.util.Services;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Given;
@@ -84,6 +88,7 @@ import org.adempiere.util.lang.impl.TableRecordReference;
 import org.assertj.core.api.SoftAssertions;
 import org.compiere.SpringContextHolder;
 import org.compiere.model.I_AD_Issue;
+import org.compiere.model.I_AD_Note;
 import org.compiere.model.I_C_Order;
 import org.compiere.model.I_C_OrderLine;
 import org.compiere.model.I_M_Delivery_Planning;
@@ -104,6 +109,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -147,6 +153,7 @@ public class CT_Send_StepDef
 	@NonNull private final IDocumentBL documentBL = Services.get(IDocumentBL.class);
 	@NonNull private final IADProcessDAO adProcessDAO = Services.get(IADProcessDAO.class);
 	@NonNull private final IRoleDAO roleDAO = Services.get(IRoleDAO.class);
+	@NonNull private final IMsgBL msgBL = Services.get(IMsgBL.class);
 	@NonNull private final CTSendService sendService = SpringContextHolder.instance.getBean(CTSendService.class);
 	@NonNull private final CTSendScheduler sendScheduler = SpringContextHolder.instance.getBean(CTSendScheduler.class);
 	@NonNull private final CTDeliveryPlanningRepository deliveryPlanningRepository = SpringContextHolder.instance.getBean(CTDeliveryPlanningRepository.class);
@@ -168,6 +175,8 @@ public class CT_Send_StepDef
 	private int lastReportedSendId = 0;
 	/** The highest {@code AD_Issue_ID} that existed when the scenario started. */
 	private int issueIdBaseline = 0;
+	/** The highest {@code AD_Note_ID} that existed when the scenario started. */
+	private int noteIdBaseline = 0;
 	private Timestamp rememberedFinalSentAt;
 
 	// ------------------------------------------------------------------------------------------------------------
@@ -232,6 +241,7 @@ public class CT_Send_StepDef
 		sysConfigBL.setValue(CTTourInstanceRepository.SYSCONFIG_RunTourId_Night, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		sysConfigBL.setValue(CTTourInstanceRepository.SYSCONFIG_RunTourId_Day, "", ClientId.SYSTEM, StepDefConstants.ORG_ID_SYSTEM);
 		issueIdBaseline = queryBL.createQueryBuilder(I_AD_Issue.class).create().maxInt(I_AD_Issue.COLUMNNAME_AD_Issue_ID);
+		noteIdBaseline = queryBL.createQueryBuilder(I_AD_Note.class).create().maxInt(I_AD_Note.COLUMNNAME_AD_Note_ID);
 		lastReportedSendId = 0;
 	}
 
@@ -1202,6 +1212,37 @@ public class CT_Send_StepDef
 				.create()
 				.count();
 		assertThat(count).as("notifications containing '%s'", text).isEqualTo(expectedCount);
+	}
+
+	/**
+	 * Waits up to 30 s until the given number of user notices of the user {@code metasfresh} ({@code AD_Note} rows created during this scenario)
+	 * with the given message, severity and a parameter containing the given text exist, then asserts that exactly that many exist. Notices are
+	 * sent after commit, to every user of the role in sysconfig {@code de.metas.connecttransport.NotifyRoleId} (set it with
+	 * {@code temporarily set sys config int value ...} to a role of {@code metasfresh}). {@code {order:<identifier>}} in the text stands for the
+	 * document number of that order.
+	 *
+	 * @cucumber.stepdef
+	 * @cucumber.example
+	 * <pre>{@code
+	 * Then CT: 1 user notice de.metas.connecttransport.PostalMissing with severity Warning contains "Postfreie Strasse 7, Ortlos: {order:orderNoPc}"
+	 * }</pre>
+	 */
+	@Then("^CT: (\\d+) user notices? (\\S+) with severity (\\w+) contains? \"(.*)\"$")
+	public void assertUserNoticeCount(final int expectedCount, @NonNull final String messageValue, @NonNull final String severity, @NonNull final String text) throws InterruptedException
+	{
+		final AdMessageId messageId = msgBL.getIdByAdMessage(AdMessageKey.of(messageValue))
+				.orElseThrow(() -> new AdempiereException("No AD_Message " + messageValue));
+		final Supplier<Integer> count = () -> queryBL.createQueryBuilder(I_AD_Note.class)
+				.addCompareFilter(I_AD_Note.COLUMNNAME_AD_Note_ID, CompareQueryFilter.Operator.GREATER, noteIdBaseline)
+				.addEqualsFilter(I_AD_Note.COLUMNNAME_AD_Message_ID, messageId)
+				.addEqualsFilter(I_AD_Note.COLUMNNAME_AD_User_ID, UserId.METASFRESH)
+				.addEqualsFilter(I_AD_Note.COLUMNNAME_NotificationSeverity, NotificationSeverity.valueOf(severity))
+				.addStringLikeFilter(I_AD_Note.COLUMNNAME_AD_Message_ParamsJSON, resolveOrderDocumentNos(text), false)
+				.create()
+				.count();
+
+		StepDefUtil.tryAndWait(30, 500, () -> count.get() >= expectedCount);
+		assertThat(count.get()).as("user notices %s containing '%s'", messageValue, text).isEqualTo(expectedCount);
 	}
 
 	// ------------------------------------------------------------------------------------------------------------

@@ -206,7 +206,7 @@ public class CTNotifierTest
 
 		notifier.notifyUploadPartlyImported(sendWithDocumentNo("CT-1003"), outcome);
 
-		assertOneIssueAndNotificationToEveryRoleUser("CT-1003", CTNotifier.MSG_UploadPartlyImported, "CT-1003", "K1 (1302): Unknown", "-");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1003 was imported partly, failed orders: K1 (1302): Unknown; failed tours: -", CTNotifier.MSG_UploadPartlyImported, "CT-1003", "K1 (1302): Unknown", "-");
 	}
 
 	/** The failed orders and the failed tours are parameters of their own, so the words around them stay in the translated text. */
@@ -226,7 +226,7 @@ public class CTNotifierTest
 	{
 		notifier.notifyUploadPartlyImported(sendWithDocumentNo("CT-1009"), CTUploadOutcome.of(httpAnswer(500, "{\"reason\":\"Import failed\",\"result\":\"unexpected shape\"}")));
 
-		assertOneIssueAndNotificationToEveryRoleUser("CT-1009", CTNotifier.MSG_UploadPartlyImportedWithoutSteps, "CT-1009", "\"unexpected shape\"");
+		assertOneIssueAndNotificationToEveryRoleUser("Connect-Transport send CT-1009 was imported partly, no failed step found in the answer: \"unexpected shape\"", CTNotifier.MSG_UploadPartlyImportedWithoutSteps, "CT-1009", "\"unexpected shape\"");
 	}
 
 	/** No connection or the upload not completed: the readable reason is in the translated text, the technical cause is the parameter. */

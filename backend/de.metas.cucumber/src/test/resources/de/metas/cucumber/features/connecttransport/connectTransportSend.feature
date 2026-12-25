@@ -1198,7 +1198,7 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | finalN     | S             |
       | finalT     | S             |
     # only the run with stops had anything in the file: the empty day run gets no "imported partly" notice
-    And CT: 1 notification contains "was imported partly, failed: 20261123-N-1-D-0-55500 (1302): Unknown ORDER_KEY"
+    And CT: 1 notification contains "was imported partly, failed orders: 20261123-N-1-D-0-55500 (1302): Unknown ORDER_KEY; failed tours: -"
     And validate shipment schedules:
       | M_ShipmentSchedule_ID | IsDeliveryDataLocked |
       | schedule_order1       | Y           |
@@ -1611,8 +1611,10 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
   Scenario: A delivery address without postcode is not held back: its stop is in the file, the final send tells the dispatcher which address it is
   _Given an order for an address with street and city but without postcode, and an order for an address with postcode, both for today's Nachttour
   _When the final send runs
-  _Then both stops are in the upload file, and one notice names the address without postcode and its order, not the other one
-    Given metasfresh contains C_BPartner_Locations:
+  _Then both stops are in the upload file, and the dispatcher gets a warning that names the address without postcode and its order, not the other one (no AD_Issue: nothing failed)
+    # the dispatcher role: System Administrator, a role of the user metasfresh
+    Given temporarily set sys config int value 0 for sys config 'de.metas.connecttransport.NotifyRoleId'
+    And metasfresh contains C_BPartner_Locations:
       | Identifier       | C_BPartner_ID.Identifier | GLN           | OPT.IsBillToDefault | OPT.IsShipToDefault | Address1            | City   |
       | noPostalLocation | customer                 | 4000000000035 | false               | false               | Postfreie Strasse 7 | Ortlos |
     And metasfresh contains M_TourVersionLines:
@@ -1642,9 +1644,9 @@ Feature: Connect-Transport send side - from open sales orders to the final send 
       | stopKey                               | C_Order_ID |
       | 20261123-N-location-D-0-55500         | order1     |
       | 20261123-N-noPostalLocation-D-0-55500 | orderNoPc  |
-    And CT: 1 notification contains "addresses without postcode are sent without postcode (the place ID consists of the customer number only): "
-    And CT: 1 notification contains "Postfreie Strasse 7, Ortlos, orders {order:orderNoPc}"
-    And CT: 0 notifications contain "Musterstrasse 5"
+    And CT: 0 notifications contain "addresses without postcode"
+    And CT: 1 user notice de.metas.connecttransport.PostalMissing with severity Warning contains "Postfreie Strasse 7, Ortlos: {order:orderNoPc}"
+    And CT: 0 user notices de.metas.connecttransport.PostalMissing with severity Warning contains "Musterstrasse 5"
 
   @Id:S34380_TC57
   Scenario: A stop carries the geo coordinates of its delivery address, and none when the address has none
