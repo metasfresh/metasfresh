@@ -19,7 +19,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The texts of the Connect-Transport messages are formatted with {@link MessageFormat}, where a single apostrophe starts a quoted section:
- * every text with parameters, in every language, must show each of its parameters (an apostrophe in the text is written twice).
+ * every text with parameters, in every language, must come out as written, with each of its parameters (an apostrophe in the text is
+ * written twice).
  */
 public class CTMessageTextsTest
 {
@@ -31,17 +32,12 @@ public class CTMessageTextsTest
 	public void everyMessageTextWithParameters_showsEachParameter() throws IOException
 	{
 		final List<String> texts = messageTextsWithParameters();
-		assertThat(texts).as("message texts found in %s", MIGRATIONS_DIR.toAbsolutePath()).isNotEmpty();
+		assertThat(texts).as("message texts found in %s", MIGRATIONS_DIR.toAbsolutePath()).hasSizeGreaterThanOrEqualTo(80);
 
 		for (final String text : texts)
 		{
-			final String formatted = MessageFormat.format(text, "P0", "P1", "P2", "P3");
-			final Matcher parameter = PARAMETER.matcher(text);
-			while (parameter.find())
-			{
-				assertThat(formatted).as("formatted <%s>", text).contains("P" + parameter.group(1));
-			}
-			assertThat(formatted).as("formatted <%s>", text).doesNotContain("{");
+			final String expected = PARAMETER.matcher(text.replace("''", "'")).replaceAll("P$1");
+			assertThat(MessageFormat.format(text, "P0", "P1", "P2", "P3")).as("formatted <%s>", text).isEqualTo(expected);
 		}
 	}
 
@@ -52,7 +48,11 @@ public class CTMessageTextsTest
 		{
 			for (final Path file : files.filter(f -> f.toString().endsWith(".sql")).sorted().collect(Collectors.toList()))
 			{
-				final Matcher literal = SQL_STRING_LITERAL.matcher(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+				// comment lines are left out: an apostrophe in a comment would shift the pairing of the quotes
+				final String statements = Files.readAllLines(file, StandardCharsets.UTF_8).stream()
+						.filter(line -> !line.trim().startsWith("--"))
+						.collect(Collectors.joining("\n"));
+				final Matcher literal = SQL_STRING_LITERAL.matcher(statements);
 				while (literal.find())
 				{
 					final String text = literal.group(1).replace("''", "'");
