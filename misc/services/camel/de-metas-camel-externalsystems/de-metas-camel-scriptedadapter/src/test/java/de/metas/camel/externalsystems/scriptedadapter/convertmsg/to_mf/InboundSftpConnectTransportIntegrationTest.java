@@ -509,6 +509,22 @@ public class InboundSftpConnectTransportIntegrationTest extends CamelTestSupport
 		assertThat(backend.reportedFailures).hasSize(2);
 	}
 
+	/** metasfresh restarts: the poll fails and so does its report. The next failed poll is reported, not only after {@link CTFeedbackPoller#POLL_FAILURE_REPORT_INTERVAL}. */
+	@Test
+	void failedPollWhoseReportFailedIsReportedAtTheNextPoll()
+	{
+		final CTFeedbackPoller poller = poller();
+		backend.failingFetchConfig = true;
+		backend.failingReports = 1;
+
+		Assertions.assertThrows(IllegalStateException.class, poller::poll);
+		clock.advance(Duration.ofMinutes(1));
+		Assertions.assertThrows(IllegalStateException.class, poller::poll);
+
+		assertThat(backend.reportedFailures).hasSize(1);
+		assertThat(backend.reportedFailures.get(0)).startsWith("-: ");
+	}
+
 	@Test
 	void fileThatCannotBeProcessedIsReportedToMetasfreshOnce() throws Exception
 	{

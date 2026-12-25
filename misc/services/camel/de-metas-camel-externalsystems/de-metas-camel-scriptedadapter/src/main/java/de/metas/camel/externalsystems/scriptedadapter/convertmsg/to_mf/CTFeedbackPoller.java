@@ -87,7 +87,7 @@ public class CTFeedbackPoller
 	private final Map<String, Retry> retries = new HashMap<>();
 	/** Files whose failure was reported to metasfresh already (in memory: after a restart a file that still fails is reported once more). */
 	private final Set<String> reportedFileKeys = new HashSet<>();
-	/** When the current streak of failed polls was last reported; {@code null} while polls succeed. */
+	/** When the current streak of failed polls was last reported to metasfresh; {@code null} while polls succeed and until a report got through. */
 	@Nullable private Instant pollFailureReportedAt;
 
 	public CTFeedbackPoller(
@@ -105,7 +105,7 @@ public class CTFeedbackPoller
 
 	/**
 	 * One poll. A failed poll is reported to metasfresh at its first occurrence and then once per {@link #POLL_FAILURE_REPORT_INTERVAL} while
-	 * the failure lasts, and thrown on.
+	 * the failure lasts, and thrown on. A report that does not reach metasfresh is made again at the next failed poll.
 	 */
 	public synchronized void poll()
 	{
@@ -117,9 +117,10 @@ public class CTFeedbackPoller
 		catch (final RuntimeException e)
 		{
 			final Instant now = clock.instant();
-			if (pollFailureReportedAt == null || !now.isBefore(pollFailureReportedAt.plus(POLL_FAILURE_REPORT_INTERVAL)))
+			// a report that fails counts as not made: the next failed poll is reported again
+			if ((pollFailureReportedAt == null || !now.isBefore(pollFailureReportedAt.plus(POLL_FAILURE_REPORT_INTERVAL)))
+					&& reportToMetasfresh(null, e))
 			{
-				reportToMetasfresh(null, e);
 				pollFailureReportedAt = now;
 			}
 			throw e;
