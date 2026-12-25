@@ -74,7 +74,7 @@ public class CTPendingResultService
 				final I_CT_PendingResult row = dueRows.next();
 				if (row.isProcessed())
 				{
-					continue; // processed after the snapshot of the due rows, by its PDF or by a cancel
+					continue; // processed after the snapshot of the due rows, by its PDF, by a cancel or by a newer tour_assigned
 				}
 				try
 				{
