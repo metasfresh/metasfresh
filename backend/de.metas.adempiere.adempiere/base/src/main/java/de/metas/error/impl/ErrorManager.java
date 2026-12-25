@@ -48,9 +48,6 @@ public class ErrorManager implements IErrorManager
 {
 	private static final Logger logger = LogManager.getLogger(ErrorManager.class);
 
-	/** The length of {@code AD_Issue.IssueSummary}. */
-	private static final int ISSUE_SUMMARY_MAX_LENGTH = 2000;
-
 	static
 	{
 		LogManager.skipIssueReportingForLoggerName(logger);
@@ -241,8 +238,7 @@ public class ErrorManager implements IErrorManager
 			summary = "??";
 		}
 
-		// the persistence layer would cut it as well, with a warning; cut here, so every caller (and a unit test) stores the same text
-		return StringUtils.trunc(summary, ISSUE_SUMMARY_MAX_LENGTH);
+		return summary;
 	}
 
 	private IssueCategory extractIssueCategory(@Nullable final Throwable t)

@@ -31,7 +31,6 @@ import de.metas.externalsystem.ExternalSystemExportStatus;
 import de.metas.logging.LogManager;
 import de.metas.process.PInstanceId;
 import de.metas.util.Services;
-import de.metas.util.StringUtils;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.adempiere.util.lang.impl.TableRecordReference;
@@ -56,9 +55,6 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class ExternalSystemExportStatusService
 {
-	/** The length of {@code ExternalSystem_ScriptedExportConversion_Status.StatusMessage}: a longer error message is cut to it. */
-	private static final int STATUS_MESSAGE_MAX_LENGTH = 255;
-
 	private static final Logger log = LogManager.getLogger(ExternalSystemExportStatusService.class);
 
 	@NonNull private final ExternalSystemExportStatusRepository repo;
@@ -380,7 +376,7 @@ public class ExternalSystemExportStatusService
 				.withStatus(ExternalSystemExportStatus.Error)
 				.withHttpResponseCode(httpResponseCode)
 				.withAdIssueId(resolvedAdIssueId)
-				.withStatusMessage(StringUtils.trunc(message, STATUS_MESSAGE_MAX_LENGTH)));
+				.withStatusMessage(message));
 	}
 
 	/**

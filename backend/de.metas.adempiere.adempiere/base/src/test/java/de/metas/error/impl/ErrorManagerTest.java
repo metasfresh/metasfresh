@@ -180,22 +180,5 @@ class ErrorManagerTest
 
 			assertThat(issue.getIssueSummary()).isEqualTo("the throwable message extra context");
 		}
-
-		/** A summary can embed a whole response page: it is cut to the column length, the same in every caller and in unit tests. */
-		@Test
-		void cutsALongSummaryToTheColumnLength()
-		{
-			final StringBuilder longSummary = new StringBuilder();
-			for (int i = 0; i < 300; i++)
-			{
-				longSummary.append("0123456789");
-			}
-
-			final I_AD_Issue issue = createIssueAndLoad(IssueCreateRequest.builder()
-					.summary(longSummary.toString())
-					.build());
-
-			assertThat(issue.getIssueSummary()).hasSize(2000).isEqualTo(longSummary.substring(0, 2000));
-		}
 	}
 }
