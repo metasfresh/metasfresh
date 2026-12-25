@@ -178,6 +178,20 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 				.contains("POST /api/v2/externalstatus/4711/ok?httpResponseCode=200");
 	}
 
+	/** The upload succeeded; a failure of the success callback to metasfresh afterwards is no failure of the upload. */
+	@Test
+	void httpOk_failingOkCallback_isNoUploadFailure() throws Exception
+	{
+		receiver.respond(200, "{\"result\":[]}");
+		metasfresh.respond(503, "metasfresh is down");
+
+		send("A;B", 900);
+
+		assertThat(receiver.requests()).hasSize(1);
+		assertThat(errorItems).hasSize(1);
+		assertThat(JsonHttpUploadFailure.ofErrorItemOrNull(errorItems.get(0), objectMapper)).as("no upload failure").isNull();
+	}
+
 	@Test
 	void http500ImportFailed_raisesTheFailureWithItsStatusAndBody() throws Exception
 	{
@@ -258,9 +272,8 @@ class OutboundHttpFormTokenUploadTest extends CamelTestSupport
 	}
 
 	/**
-	 * Spec 2.2 § Response: if the client breaks off after the upload was sent completely, the import still runs to its end on the server ("Die Datei
-	 * in diesem Fall nicht sofort erneut senden"). A connection that closes after the whole request was sent, without a response, is therefore a
-	 * TIMEOUT (result unknown, not resent), not a TRANSPORT failure (retried).
+	 * A connection that closes after the whole request was sent, without a response, is a TIMEOUT (the receiver may still process the upload, so
+	 * its result is unknown), not a TRANSPORT failure (nothing reached the receiver).
 	 */
 	@Test
 	void connectionClosedAfterTheUploadWasSent_raisesATimeoutFailure() throws Exception

@@ -265,8 +265,7 @@ public class ScriptedAdapterConvertMsgFromMFRouteBuilder extends RouteBuilder
 							.process(fileUploadProcessor::applyFileUploadBodyIfRequested)
 							.process(formTokenUploadProcessor::markInFlight)
 							.toD("${header." + Exchange.HTTP_URI + "}").id(ScriptedExportConversion_ConvertMsgFromMF_OUTBOUND_HTTP_EP_ID)
-							// a FormToken upload does not throw on a non-2xx response (the response body is part of the failure): raise it here
-							.process(formTokenUploadProcessor::raiseFailureIfAny)
+							.process(formTokenUploadProcessor::endInFlight)
 							.choice()
 								.when(simple("${header.CamelHttpResponseCode} == 401 && ${header." + HEADER_AUTH_TYPE + "} == 'OAuth'"))
 									.log(LoggingLevel.WARN, "Received 401, refreshing OAuth token and retrying once...")

@@ -38,10 +38,7 @@ import org.springframework.stereotype.Component;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
 import java.util.Map;
-
-import javax.annotation.Nullable;
 
 import static de.metas.camel.externalsystems.scriptedadapter.ScriptedAdapterConstants.ROUTE_MSG_FROM_MF_CONTEXT;
 
@@ -101,7 +98,7 @@ public class SftpDeliveryProcessor implements Processor
 		}
 
 		final Integer fanOutIndex = exchange.getProperty(ScriptedAdapterConvertMsgFromMFRouteBuilder.EXCHANGE_PROPERTY_FAN_OUT_INDEX, Integer.class);
-		final Map<String, String> filenameVariables = buildFilenameVariables(msgFromMfContext, fanOutIndex);
+		final Map<String, String> filenameVariables = OutboundFileHelper.buildFilenameVariables(msgFromMfContext, fanOutIndex);
 		final String resolvedFilename = FilenamePatternResolver.resolve(filenamePattern, filenameVariables);
 
 		final String body = msgFromMfContext.getScriptReturnValue();
@@ -129,23 +126,6 @@ public class SftpDeliveryProcessor implements Processor
 			// Leave no key material behind: drop the in-memory private-key bean (no-op if password auth was used).
 			exchange.getContext().getRegistry().unbind(privateKeyBeanId);
 		}
-	}
-
-	@NonNull
-	static Map<String, String> buildFilenameVariables(@NonNull final MsgFromMfContext context, @Nullable final Integer fanOutIndex)
-	{
-		final var variables = new HashMap<String, String>();
-		if (!Check.isBlank(context.getOutboundDocumentNo()))
-		{
-			variables.put("documentno", context.getOutboundDocumentNo());
-		}
-		variables.put("table", context.getOutboundRecordTableName());
-		variables.put("recordid", context.getOutboundRecordId());
-		if (fanOutIndex != null)
-		{
-			variables.put("index", String.valueOf(fanOutIndex));
-		}
-		return variables;
 	}
 
 	@NonNull
